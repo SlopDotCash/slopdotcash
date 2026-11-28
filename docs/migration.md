@@ -218,6 +218,42 @@ database, chain and deployment acceptance follow implementation. Existing
 approved waivers remain recorded as waivers. STATE-01 through STATE-05 remain
 open until the required source mappings and implementation evidence are complete.
 
+### Native October proposal import
+
+The [native October workflow](../.github/workflows/october-rewards.yml) runs
+on qualified `main` in `slop-production`. For a read-only preview, supply
+the owner-reviewed `reviewed_packet_sha256` and leave `apply` false.
+Eliza defaults to `OCTOBER_REWARDS_REVIEWED_PACKET`. Select `slopdotcash`
+explicitly to use `OCTOBER_SLOP_REWARDS_REVIEWED_PACKET`. Each project uses
+its own protected secret. The packet must name only the selected project
+and bind the current canonical Points checkpoint and verified registry.
+An authorized apply requests the atomic proposal import. The owner finalizes
+the proposal and settles through its existing vault under the
+[October import rules](../spec/settlement/octoberImport.md).
+The commands in the [carried runbook](./october-payout-proposal-import.md)
+refer to the legacy checkout.
+
+#### Slop first-import evidence
+
+The reviewed packet binds `slopCut` with the public Points revision count and
+both private assessment journal cutoffs. `evidence.census` commits to the
+canonical official merge census and each winning merged-request Points row.
+`evidence.assessmentJournal` commits to the scoped private catalog and its
+Points and registry checkpoint. The first import rechecks those bindings. Its
+atomic write also checks the D1 Points revision count and rejects a newer
+assessment in either scoped journal. A repeated import reads the recorded
+proposal at its original reviewed digest.
+
+A missing paying archive source requires `slopCut.archiveReplay` in the
+owner-reviewed packet. Its run ID, attempt, artifact ID and qualification digest
+name a completed protected historical replay from the same main commit. The
+importer verifies the donor and compares its archived dispositions to the exact
+missing sources and winning Points revisions. The approved census digest binds
+those dispositions and the current live source window. A GitHub timeline
+establishes merge identity. The protected replay must also resolve original
+authorship and prior-credit overlap before an archive winner can contribute to
+an import.
+
 ### EVM failed-recipient qualification
 
 The [extended escrow requirement](../spec/operations/extendedQualification.md)
