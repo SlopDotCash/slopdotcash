@@ -69,6 +69,26 @@ function faults(value: CombinedParentMergeResolution): Readonly<Record<string, C
   }
 }
 
+function retabbed(patch: string, marker: "---" | "+++", tab: boolean): string {
+  return patch.split("\n").map((line) => {
+    if (!line.startsWith(`${marker} `)) return line
+    if (tab) return line.endsWith("\t") ? line : `${line}\t`
+    return line.endsWith("\t") ? line.slice(0, -1) : line
+  }).join("\n")
+}
+
+function sideSwapped(patch: string, marker: "---" | "+++"): string {
+  return patch.split("\n").map((line) => {
+    if (!line.startsWith(`${marker} `)) return line
+    const rest = line.slice(4)
+    if (rest.startsWith('"a/')) return `${marker} "b/${rest.slice(3)}`
+    if (rest.startsWith('"b/')) return `${marker} "a/${rest.slice(3)}`
+    if (rest.startsWith("a/")) return `${marker} b/${rest.slice(2)}`
+    if (rest.startsWith("b/")) return `${marker} a/${rest.slice(2)}`
+    return line
+  }).join("\n")
+}
+
 effect function tree(repository: Repository, name: string, text: string) {
   return try orDie(Effect.try(() => repository.tree({ [name]: text })))
 }
@@ -160,9 +180,19 @@ layer(Layer.mergeAll(NodeServices.layer, Layer.provide(pinnedGit, Layer.merge(No
     const input = mergeInput(merged, [{ sha: merged, parents: [left, right] }], ["café.ts"])
     const resolutions = try collectMergeResolutions(input, repository.path)
     const resolution = resolutions[0]
+    const counted = (patch: string) => resolution === undefined ? null : mergeResolutionLineCounts({ ...resolution, patch, patchSha256: sha256Of(patch) }, commitOf(input))
     try same(
       { paths: resolution?.paths, counts: resolution === undefined ? null : mergeResolutionLineCounts(resolution, commitOf(input)) },
       { paths: ["café.ts"], counts: [{ path: "café.ts", additions: 1, deletions: 5 }] },
+    )
+    try same(
+      {
+        tabAddedMinus: counted(retabbed(resolution?.patch ?? "", "---", true)),
+        tabAddedPlus: counted(retabbed(resolution?.patch ?? "", "+++", true)),
+        wrongSideMinus: counted(sideSwapped(resolution?.patch ?? "", "---")),
+        wrongSidePlus: counted(sideSwapped(resolution?.patch ?? "", "+++")),
+      },
+      { tabAddedMinus: null, tabAddedPlus: null, wrongSideMinus: null, wrongSidePlus: null },
     )
   }))
 
@@ -175,9 +205,20 @@ layer(Layer.mergeAll(NodeServices.layer, Layer.provide(pinnedGit, Layer.merge(No
     const input = mergeInput(merged, [{ sha: merged, parents: [left, right] }], ["a b é.ts"])
     const resolutions = try collectMergeResolutions(input, repository.path)
     const resolution = resolutions[0]
+    const counted = (patch: string) => resolution === undefined ? null : mergeResolutionLineCounts({ ...resolution, patch, patchSha256: sha256Of(patch) }, commitOf(input))
     try same(
       { paths: resolution?.paths, counts: resolution === undefined ? null : mergeResolutionLineCounts(resolution, commitOf(input)) },
       { paths: ["a b é.ts"], counts: [{ path: "a b é.ts", additions: 1, deletions: 5 }] },
+    )
+    try same(
+      {
+        tabRemovedMinus: counted(retabbed(resolution?.patch ?? "", "---", false)),
+        tabRemovedPlus: counted(retabbed(resolution?.patch ?? "", "+++", false)),
+        tabRemovedBoth: counted(retabbed(retabbed(resolution?.patch ?? "", "---", false), "+++", false)),
+        wrongSideMinus: counted(sideSwapped(resolution?.patch ?? "", "---")),
+        wrongSidePlus: counted(sideSwapped(resolution?.patch ?? "", "+++")),
+      },
+      { tabRemovedMinus: null, tabRemovedPlus: null, tabRemovedBoth: null, wrongSideMinus: null, wrongSidePlus: null },
     )
   }))
 
