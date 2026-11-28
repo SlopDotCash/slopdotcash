@@ -26,7 +26,8 @@ const noNotices = Layer.mergeAll(
   Layer.succeed(ProjectAudience, { listedBy: () => Effect.succeed(sql`SELECT NULL AS recipient WHERE 0`), owners: () => Effect.succeed(sql`SELECT NULL AS recipient WHERE 0`) }),
   Layer.succeed(Notices, { statements: () => Effect.succeed([]), fanout: () => Effect.succeed([]), payoutRecipient: (project) => Effect.succeed(project.stewardGithubId) }),
 );
-const runtime = ManagedRuntime.make(Layer.mergeAll(d1(await database(mf, "SLOPBOT_DB")), webCrypto, noNotices, clock.layer));
+const db = await database(mf, "SLOPBOT_DB");
+const runtime = ManagedRuntime.make(Layer.mergeAll(d1(db), webCrypto, noNotices, clock.layer));
 const account = { id: 1, login: "value-requests-owner", type: "User" };
 
 type Observed = Omit<ValueRequests, "install"> & { readonly install: Pick<ValueRequests["install"], "known" | "suspended" | "removed" | "sourceTime"> };
@@ -152,7 +153,7 @@ function dispatch(event: Event): Promise<"accepted" | "refused"> {
 }
 
 export const driver: Driver<Observed> & AsyncDisposable = {
-  reset: () => {
+  reset: async () => {
     generation++;
     run = idle;
     lastToken = 0;
@@ -160,6 +161,11 @@ export const driver: Driver<Observed> & AsyncDisposable = {
     tokens.clear();
     installs.length = 0;
     clock.set(start * 1000);
+    await db.batch([
+      db.prepare("DELETE FROM slopbot_value_source_leases"),
+      db.prepare("DELETE FROM slopbot_value_processing"),
+      db.prepare("DELETE FROM slopbot_value_parked_checks"),
+    ]);
   },
   dispatch: (_key, event: Event) => dispatch(event),
   observe: async () => {

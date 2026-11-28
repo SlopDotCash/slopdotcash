@@ -284,8 +284,8 @@ export effect function sendFloors(leg: Leg, instance: Instance) {
   const loaded = try load(bound(leg, instance))
   const journal = loaded.state.journal
   if (journal === undefined) throw new BuybackRefused({ event: "order", issue: "a buyback send needs its network's fee journal" })
-  const held = journal.foreign.map((entry) => entry.reservation).filter((entry) => entry.state !== "Abandoned" && !entry.settled)
-  return { evm: Math.max(nonceFloor(journal.state), ...held.map((entry) => entry.nonce + 1)), solana: solanaSequence(journal.state), ledger: loaded.state.ledger } satisfies Floors
+  const used = journal.foreign.map((entry) => entry.reservation).filter((entry) => entry.state !== "Abandoned")
+  return { evm: Math.max(nonceFloor(journal.state), ...used.map((entry) => entry.nonce + 1)), solana: solanaSequence(journal.state), ledger: loaded.state.ledger } satisfies Floors
 }
 
 export effect function send(leg: Leg, event: Event, by: Sender, facts: Facts = {}) {
