@@ -148,6 +148,18 @@ must equal the reviewed one. Each revision carries the decision
 `owner_october_<dossier digest>` with the October original-contributor
 reason.
 
+A held Slop pull-request pool whose direct accepted merge contains other
+official accepted pull requests uses a terminal-bound
+`nativeDistinctCarrier` selector for its remaining independent work. The
+selector binds the outer accepted object and uses the complete current
+repository census and the canonical positive Points baseline. The verifier
+reconstructs the full submitted range and its first-parent component order,
+including rewarded components nested in that range. It verifies remaining
+signed lines against the actual accepted diff and checks earlier positive
+accepted sources for competing edits. The result changes only the selected
+pool and preserves every component award. Before import, the runner rereads
+the current baseline and repeats the same source checks.
+
 ```quint
 type RecipientCorrection = { uniqueUnit: bool, dossierBound: bool, claimsMatchProof: bool, octoberPool: bool,
   poolUnchanged: bool, oneIdentity: bool, bannedByOccurrence: bool, pool: int, recipients: List[A::Recipient],

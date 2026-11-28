@@ -11,7 +11,7 @@ import { projectOfRegistry } from "../corrections/apply/derive.vibe"
 import { publishedJournal, publishedRegistry } from "../corrections/collect/published.vibe"
 import { type HistoricalPacket, decodeEncodedPacket, decodePacketBytes, digestPattern, digestText, require } from "../corrections/reviewed/packet.vibe"
 import { type BeforeImportCheck, verifyHistoricalNetOutcomes } from "../corrections/reviewed/netOutcome.vibe"
-import { type VerifyNativeCarrier, type VerifyNativeCarrierGroup, verifyNativeCarrierRecipients } from "../corrections/reviewed/nativeRecipient.vibe"
+import { type VerifyNativeCarrier, type VerifyNativeCarrierGroup, type VerifyNativeDistinctCarrier, verifyNativeCarrierRecipients } from "../corrections/reviewed/nativeRecipient.vibe"
 import { reconstructHistoricalPoints } from "../corrections/reviewed/reconstruct.vibe"
 import { type PacketStorage, type ReviewedStorageError, type ReviewedStorageServices, exactMainHead, readPacket, reviewedStorage, trustedMain } from "../corrections/reviewed/transport.vibe"
 import { type HistoricalAssessmentJournalHeads, readHistoricalAssessmentJournalHeads } from "../corrections/reviewed/audit/catalog.vibe"
@@ -135,8 +135,8 @@ effect function retainedActors(packet: HistoricalPacket, baseline: Journal) {
   return actors
 }
 
-effect function published<E, R, G, S>(setPhase: (phase: PublicationPhase) => void, invocation: Invocation,
-  verifyNativeCarrier?: VerifyNativeCarrier<E, R>, verifyNativeCarrierGroup?: VerifyNativeCarrierGroup<G, S>) {
+effect function published<E, R, G, S, D, T>(setPhase: (phase: PublicationPhase) => void, invocation: Invocation,
+  verifyNativeCarrier?: VerifyNativeCarrier<E, R>, verifyNativeCarrierGroup?: VerifyNativeCarrierGroup<G, S>, verifyNativeDistinct?: VerifyNativeDistinctCarrier<D, T>) {
   setPhase("main source verification")
   try exactMainHead("Historical publication source changed")
   setPhase("private packet read")
@@ -199,8 +199,9 @@ effect function published<E, R, G, S>(setPhase: (phase: PublicationPhase) => voi
   setPhase("value record verification")
   try verifyHistoricalValueRecords(packet, { qualifiedReplay: qualification !== undefined })
   setPhase("native original recipient verification")
+  const hasDistinctCarrier = packet.recipientCorrections.some((correction) => correction.nativeDistinctCarrier !== undefined)
   const verifiedNativeCarriers = try verifyNativeCarrierRecipients(packet, project.integrationBranch, verifyNativeCarrier, verifyNativeCarrierGroup,
-    { baselineDigest, revisions: baseline.revisions })
+    { baselineDigest, revisions: baseline.revisions }, verifyNativeDistinct)
   setPhase("historical Points reconstruction")
   const candidate = try reconstructHistoricalPoints({
     packet,
@@ -230,9 +231,12 @@ effect function published<E, R, G, S>(setPhase: (phase: PublicationPhase) => voi
         try verifyOwnerAuthority(packet, project.manifest)
         try verifyHistoricalProtection(packet)
         try verifyCarrierTips(packet, identical)
-        if (packet.recipientCorrections.some((correction) => correction.nativeCarrierAliases !== undefined)) try verifyHistoricalCensus(packet)
+        if (hasDistinctCarrier || packet.recipientCorrections.some((correction) => correction.nativeCarrierAliases !== undefined)) try verifyHistoricalCensus(packet)
+        const currentBaseline = hasDistinctCarrier ? try publishedJournal() : baseline
+        const currentDigest = hasDistinctCarrier ? try batchDigest(currentBaseline) : baselineDigest
+        try require(currentDigest === baselineDigest && currentBaseline.revisions.length === baseline.revisions.length, "Historical Points baseline changed before import")
         const currentNativeCarriers = try verifyNativeCarrierRecipients(packet, project.integrationBranch, verifyNativeCarrier, verifyNativeCarrierGroup,
-          { baselineDigest, revisions: baseline.revisions })
+          { baselineDigest: currentDigest, revisions: currentBaseline.revisions }, verifyNativeDistinct)
         try require(JSON.stringify([...currentNativeCarriers]) === JSON.stringify([...verifiedNativeCarriers]), "Native recipient evidence changed before import")
         for (const check of beforeImport) try check
         setPhase("protected import and readback")
@@ -251,8 +255,8 @@ effect function published<E, R, G, S>(setPhase: (phase: PublicationPhase) => voi
   }))
 }
 
-export effect function reviewed<E = never, R = never, G = never, S = never>(args: ReadonlyArray<string>,
-  verifyNativeCarrier?: VerifyNativeCarrier<E, R>, verifyNativeCarrierGroup?: VerifyNativeCarrierGroup<G, S>) {
+export effect function reviewed<E = never, R = never, G = never, S = never, D = never, T = never>(args: ReadonlyArray<string>,
+  verifyNativeCarrier?: VerifyNativeCarrier<E, R>, verifyNativeCarrierGroup?: VerifyNativeCarrierGroup<G, S>, verifyNativeDistinct?: VerifyNativeDistinctCarrier<D, T>) {
   const [operation, ...rest] = args
   if (operation === "replay-review") return try replayReview(rest)
   try require(operation !== "--replay-assessments", replayUsage)
@@ -260,6 +264,6 @@ export effect function reviewed<E = never, R = never, G = never, S = never>(args
     try trustedMain("Reviewed historical publication requires manual main workflow")
     if (args.length === 1 && operation === "--audit-assessments") return try reviewedServices(auditAssessments(setPhase))
     const invocation = try invocationOf(args)
-    try reviewedServices(published(setPhase, invocation, verifyNativeCarrier, verifyNativeCarrierGroup))
+    try reviewedServices(published(setPhase, invocation, verifyNativeCarrier, verifyNativeCarrierGroup, verifyNativeDistinct))
   })
 }
