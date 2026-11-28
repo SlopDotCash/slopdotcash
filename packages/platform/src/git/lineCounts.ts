@@ -1,5 +1,5 @@
 // spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"
-import { sha256Of, utf8Text } from "./bytes.ts";
+import { sha256Of, textBytes, utf8Text } from "./bytes.ts";
 
 const oid = /^[a-f0-9]{40}$/u;
 const mergeGitVersion = "git version 2.56.0";
@@ -138,18 +138,54 @@ export function decodeGitQuotedPath(value: string): string | null {
   return utf8Text(new Uint8Array(bytes)) ?? null;
 }
 
-function decodedPath(value: string | undefined): string | null {
-  if (value === undefined) return null;
-  if (value === "/dev/null") return value;
+const cEscapeName: Readonly<Record<number, string>> = { 7: "a", 8: "b", 12: "f", 10: "n", 13: "r", 9: "t", 11: "v" };
+
+/** @throws {never} */
+function gitQuotedPath(path: string): string {
+  const bytes = textBytes(path);
+  let quoted = false;
+  for (const byte of bytes) {
+    if (byte < 32 || byte === 34 || byte === 92 || byte === 127 || byte >= 128) {
+      quoted = true;
+      break;
+    }
+  }
+  if (!quoted) return path;
+  let out = '"';
+  for (const byte of bytes) {
+    if (byte === 34) out += '\\"';
+    else if (byte === 92) out += "\\\\";
+    else if (cEscapeName[byte] !== undefined) out += `\\${cEscapeName[byte]}`;
+    else if (byte < 32 || byte === 127 || byte >= 128) out += `\\${byte.toString(8).padStart(3, "0")}`;
+    else out += String.fromCharCode(byte);
+  }
+  return `${out}"`;
+}
+
+function headerPath(line: string | undefined, marker: "---" | "+++", side: "a" | "b", tabbed: boolean): string | null {
+  if (line === undefined || !line.startsWith(`${marker} `)) return null;
+  const rest = line.slice(4);
+  if (rest === "/dev/null") return rest;
+  const hasTab = rest.endsWith("\t");
+  const bare = hasTab ? rest.slice(0, -1) : rest;
+  const decoded = decodeGitQuotedPath(bare);
+  if (decoded === null || !decoded.startsWith(`${side}/`)) return null;
+  const path = decoded.slice(2);
+  if (gitQuotedPath(decoded) !== bare) return null;
+  if (tabbed ? hasTab !== path.includes(" ") : hasTab) return null;
+  return path;
+}
+
+function exactPath(value: string | undefined, path: string): boolean {
+  if (value === undefined) return false;
   const decoded = decodeGitQuotedPath(value);
-  if (decoded === null) return null;
-  return /^[ab]\//u.test(decoded) ? decoded.slice(2) : null;
+  return decoded === path && gitQuotedPath(decoded) === value;
 }
 
 function automaticSection(section: string, resolution: Automatic, counted: ReadonlyArray<LineCount>): LineCount | null {
   const lines = section.split("\n");
-  const oldPath = decodedPath(lines.find((line) => line.startsWith("--- "))?.slice(4));
-  const newPath = decodedPath(lines.find((line) => line.startsWith("+++ "))?.slice(4));
+  const oldPath = headerPath(lines.find((line) => line.startsWith("--- ")), "---", "a", true);
+  const newPath = headerPath(lines.find((line) => line.startsWith("+++ ")), "+++", "b", true);
   const path = newPath === "/dev/null" ? oldPath : newPath;
   if (
     !path ||
@@ -242,7 +278,7 @@ function combinedSection(section: string, file: CombinedParent["files"][number],
     !path ||
     path.includes("\0") ||
     file.path !== path ||
-    decodeGitQuotedPath(lines[0] ?? "") !== path ||
+    !exactPath(lines[0], path) ||
     file.parents.length !== parents ||
     [...file.parents, file.result].some((entry) => !["100644", "100755"].includes(entry.mode) || !oid.test(entry.blobSha))
   )
@@ -252,8 +288,8 @@ function combinedSection(section: string, file: CombinedParent["files"][number],
   if (lines[cursor]?.startsWith("mode ")) {
     if (lines[cursor++] !== `mode ${file.parents.map((parent) => parent.mode).join(",")}..${file.result.mode}`) return null;
   } else if (file.parents.some((parent) => parent.mode !== file.result.mode)) return null;
-  for (let index = 0; index < parents; index++) if (decodedPath(lines[cursor++]?.slice(4)) !== path) return null;
-  if (decodedPath(lines[cursor++]?.slice(4)) !== path) return null;
+  for (let index = 0; index < parents; index++) if (headerPath(lines[cursor++], "---", "a", false) !== path) return null;
+  if (headerPath(lines[cursor++], "+++", "b", false) !== path) return null;
   let remaining: number[] = [];
   let hunks = 0;
   let additions = 0;

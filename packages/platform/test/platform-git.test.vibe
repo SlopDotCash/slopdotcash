@@ -61,6 +61,11 @@ function faults(value: CombinedParentMergeResolution): Readonly<Record<string, C
     hash: { ...value, patchSha256: "0".repeat(64) },
     "mixed-prefix": rehashed({ ...value, patch: value.patch.replace("+++++++++accepted", "+-+++++++accepted") }),
     "overlapping-hunk": rehashed({ ...value, patch: value.patch + value.patch.slice(value.patch.indexOf("@@@@@@@@@@ ")) }),
+    "header-swap-minus": rehashed({ ...value, patch: value.patch.replace("--- a/fix.ts", "+++ b/fix.ts") }),
+    "header-swap-plus": rehashed({ ...value, patch: value.patch.replace("+++ b/fix.ts", "--- a/fix.ts") }),
+    "header-marker": rehashed({ ...value, patch: value.patch.replace("--- a/fix.ts", "zzz a/fix.ts") }),
+    "header-quoted-combined": rehashed({ ...value, patch: value.patch.replace("diff --combined fix.ts", 'diff --combined "fix.ts"') }),
+    "header-quoted-minus": rehashed({ ...value, patch: value.patch.replace("--- a/fix.ts", '--- "a/fix.ts"') }),
   }
 }
 
@@ -84,6 +89,7 @@ const threeParentCases: ReadonlyArray<readonly [string, string]> = [
   ["@@@@ x.ts", "A\nb\nc\nresolved\nd\nE\n"],
   ["fix.ts", "A\nb\nc\nresolved\nd\nE\n"],
   ["café.ts", "A\nb\nc\nresolved\nd\nE\n"],
+  ["a b é.ts", "A\nb\nc\nresolved\nd\nE\n"],
 ]
 
 layer(Layer.mergeAll(NodeServices.layer, Layer.provide(pinnedGit, Layer.merge(NodeServices.layer, outbound))), { excludeTestServices: true, timeout: "30 minutes" })((it) => {
@@ -160,6 +166,21 @@ layer(Layer.mergeAll(NodeServices.layer, Layer.provide(pinnedGit, Layer.merge(No
     )
   }))
 
+  it.effect('Two-parent merge counts a resolved non-ASCII path with a space: git C-quotes the path and appends a tab, and the counts still read it (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier")', () => scoped(effect {
+    const repository = try fixture("nonascii-space")
+    const base = try commit(repository, try tree(repository, "a b é.ts", "one\ntwo\nthree\n"), [], "base")
+    const left = try commit(repository, try tree(repository, "a b é.ts", "one\ntwo main\nthree\n"), [base], "left")
+    const right = try commit(repository, try tree(repository, "a b é.ts", "one\ntwo side\nthree\n"), [base], "right")
+    const merged = try commit(repository, try tree(repository, "a b é.ts", "one\ntwo resolved\nthree\n"), [left, right], "merge")
+    const input = mergeInput(merged, [{ sha: merged, parents: [left, right] }], ["a b é.ts"])
+    const resolutions = try collectMergeResolutions(input, repository.path)
+    const resolution = resolutions[0]
+    try same(
+      { paths: resolution?.paths, counts: resolution === undefined ? null : mergeResolutionLineCounts(resolution, commitOf(input)) },
+      { paths: ["a b é.ts"], counts: [{ path: "a b é.ts", additions: 1, deletions: 5 }] },
+    )
+  }))
+
   it.effect('Octopus merge determinism: a nine-parent delta is retained identically, counted exactly, refused when tampered and recovered natively, and a three-parent octopus reads change prefixes only after its first hunk header (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier")', () => scoped(effect {
     const repository = try fixture("octopus")
     const ids = try orDie(Effect.try(() => octopusMerge(repository)))
@@ -222,7 +243,7 @@ layer(Layer.mergeAll(NodeServices.layer, Layer.provide(pinnedGit, Layer.merge(No
         automatic: false,
         paths: ["fix.ts"],
         counts: [{ path: "fix.ts", additions: 1, deletions: 0 }],
-        tampered: { order: null, "parent-tree": null, blob: null, mode: null, truncated: null, counter: null, hash: null, "mixed-prefix": null, "overlapping-hunk": null },
+        tampered: { order: null, "parent-tree": null, blob: null, mode: null, truncated: null, counter: null, hash: null, "mixed-prefix": null, "overlapping-hunk": null, "header-swap-minus": null, "header-swap-plus": null, "header-marker": null, "header-quoted-combined": null, "header-quoted-minus": null },
         unrepresentable: "Octopus resolution requires complete regular-file snapshots",
         snapshots: true,
         recovery: {
@@ -240,6 +261,7 @@ layer(Layer.mergeAll(NodeServices.layer, Layer.provide(pinnedGit, Layer.merge(No
           { resolutions: 1, paths: ["@@@@ x.ts"], clean: false, counts: [{ path: "@@@@ x.ts", additions: 1, deletions: 0 }] },
           { resolutions: 1, paths: ["fix.ts"], clean: false, counts: [{ path: "fix.ts", additions: 1, deletions: 0 }] },
           { resolutions: 1, paths: ["café.ts"], clean: false, counts: [{ path: "café.ts", additions: 1, deletions: 0 }] },
+          { resolutions: 1, paths: ["a b é.ts"], clean: false, counts: [{ path: "a b é.ts", additions: 1, deletions: 0 }] },
         ],
       },
     )
