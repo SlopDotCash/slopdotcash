@@ -109,3 +109,25 @@ After confirmation, the owner can open **Monthly awards** on ASI’s funding pag
 review the fixed November proposal, finalize it and reserve eligible awards
 with the existing owner wallet flow. The on-chain automatic commitment window
 keeps its ordinary calendar.
+
+
+### Slop first-import evidence
+
+The reviewed packet binds `slopCut` with the public Points revision count and
+both private assessment journal cutoffs. `evidence.census` commits to the
+canonical official merge census and each winning merged-request Points row.
+`evidence.assessmentJournal` commits to the scoped private catalog and its
+Points and registry checkpoint. The first import rechecks those bindings. Its
+atomic write also checks the D1 Points revision count and rejects a newer
+assessment in either scoped journal. A repeated import reads the recorded
+proposal at its original reviewed digest.
+
+A missing paying archive source requires `slopCut.archiveReplay` in the
+owner-reviewed packet. Its run ID, attempt, artifact ID and qualification digest
+name a completed protected historical replay from the same main commit. The
+importer verifies the donor and compares its archived dispositions to the exact
+missing sources and winning Points revisions. The approved census digest binds
+those dispositions and the current live source window. A GitHub timeline
+establishes merge identity. The protected replay must also resolve original
+authorship and prior-credit overlap before an archive winner can contribute to
+an import.
