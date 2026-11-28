@@ -1,5 +1,6 @@
 // spec/settlement/octoberImport.md, "An apply run writes only under the reviewed digest, current main and the production lock"
 import { createHash } from "node:crypto";
+import type { ReplayReference } from "@repo/points/corrections";
 import { githubUserIdFromNodeId } from "@repo/backend/nodeId";
 
 export const octoberPeriod = "2026-10";
@@ -39,6 +40,7 @@ export interface OctoberSlopCut {
   readonly pointsRevisionCount: number;
   readonly jointThrough: number;
   readonly legacyThrough: number;
+  readonly archiveReplay?: ReplayReference;
 }
 
 export interface OctoberReviewedPacket {
@@ -76,6 +78,14 @@ function isDate(value: unknown): value is string {
 
 function isCount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+function archiveReplayOf(input: unknown): ReplayReference {
+  const { runId, attempt, artifactId, qualificationSha256 } = exactRow(input, ["runId", "attempt", "artifactId", "qualificationSha256"],
+    "Invalid protected Slop archive replay reference.");
+  requireReview(isCount(runId) && runId > 0 && isCount(attempt) && attempt > 0 && isCount(artifactId) && artifactId > 0 && isDigest(qualificationSha256),
+    "Invalid protected Slop archive replay reference.");
+  return { runId, attempt, artifactId, qualificationSha256 };
 }
 
 function reviewedIdentity(input: unknown): OctoberReviewedIdentity {
@@ -133,11 +143,13 @@ export function decodeOctoberReviewedPacket(bytes: Uint8Array, reviewedDigest: s
   requireReview(new Set(projects.map(({ id }) => id)).size === projects.length, "October packet repeats a project.");
   let slopCut: OctoberSlopCut | undefined;
   if (hasSlopCut) {
-    const { pointsRevisionCount, jointThrough, legacyThrough } = exactRow(row.slopCut,
-      ["pointsRevisionCount", "jointThrough", "legacyThrough"], "Invalid reviewed Slop assessment cut.");
+    const cutFields = ["pointsRevisionCount", "jointThrough", "legacyThrough"] as const;
+    const hasArchive = typeof row.slopCut === "object" && row.slopCut !== null && Object.hasOwn(row.slopCut, "archiveReplay");
+    const { pointsRevisionCount, jointThrough, legacyThrough, archiveReplay } = exactRow(row.slopCut,
+      hasArchive ? [...cutFields, "archiveReplay" as const] : cutFields, "Invalid reviewed Slop assessment cut.");
     requireReview(projects.length === 1 && projects[0]?.id === "slopdotcash" &&
       isCount(pointsRevisionCount) && pointsRevisionCount > 0 && isCount(jointThrough) && isCount(legacyThrough), "Invalid reviewed Slop assessment cut.");
-    slopCut = { pointsRevisionCount, jointThrough, legacyThrough };
+    slopCut = { pointsRevisionCount, jointThrough, legacyThrough, ...(hasArchive ? { archiveReplay: archiveReplayOf(archiveReplay) } : {}) };
   }
   return { producerGithubId, reviewerGithubId, reviewedAt, enforcementGeneration,
     evidence: evidence as OctoberReviewedPacket["evidence"], projects, ...(slopCut === undefined ? {} : { slopCut }) };

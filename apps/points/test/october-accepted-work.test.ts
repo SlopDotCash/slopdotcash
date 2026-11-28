@@ -92,4 +92,14 @@ test("Slop October refuses all seven paying winners omitted from the live merged
   const first = winners[0]!;
   const rebound = [{ ...first, id: "9".repeat(64) }, ...winners.slice(1)];
   assert.notEqual(slopOctoberCensusText(repository, repositoryNodeId, from, cutoff, [...live, ...recorded], rebound), complete);
+  const authenticated = { evidenceSha256: "6".repeat(64), sources: recorded.map((row, index) => ({ ...row,
+    winners: [{ key: winners[index]!.award.key, revisionId: winners[index]!.id }],
+  })) };
+  const augmented = slopOctoberCensusText(repository, repositoryNodeId, from, cutoff, live, winners, authenticated);
+  assert.equal(JSON.parse(augmented).official.length, 1);
+  assert.equal(JSON.parse(augmented).paying.length, cases.length);
+  assert.notEqual(slopOctoberCensusText(repository, repositoryNodeId, from, cutoff, live, winners,
+    { ...authenticated, evidenceSha256: "7".repeat(64) }), augmented);
+  assert.notEqual(slopOctoberCensusText(repository, repositoryNodeId, from, cutoff, live, winners,
+    { ...authenticated, sources: [{ ...authenticated.sources[0]!, acceptedSha: "c".repeat(40) }, ...authenticated.sources.slice(1)] }), augmented);
 });

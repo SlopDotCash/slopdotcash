@@ -122,10 +122,12 @@ atomic write also checks the D1 Points revision count and rejects a newer
 assessment in either scoped journal. A repeated import reads the recorded
 proposal at its original reviewed digest.
 
-A positive archive winner missing from the live census holds the import. A
-GitHub merge timeline can establish source identity and acceptance. Required
-protected archive evidence additionally binds original authorship and resolved
-prior-credit overlap to the exact winning revision IDs, canonical Points
-checkpoint and assessment cut. The existing protected replay producer must
-issue that verified disposition before settlement can consume it under the
-reviewed packet digest.
+A missing paying archive source requires `slopCut.archiveReplay` in the
+owner-reviewed packet. Its run ID, attempt, artifact ID and qualification digest
+name a completed protected historical replay from the same main commit. The
+importer verifies the donor and compares its archived dispositions to the exact
+missing sources and winning Points revisions. The approved census digest binds
+those dispositions and the current live source window. A GitHub timeline
+establishes merge identity. The protected replay must also resolve original
+authorship and prior-credit overlap before an archive winner can contribute to
+an import.

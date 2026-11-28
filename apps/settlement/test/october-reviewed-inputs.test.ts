@@ -2,6 +2,9 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "vitest";
+import type { HistoricalReplayReceipt } from "@repo/points/corrections";
+import type { SlopOctoberArchiveScope } from "@repo/points/live";
+import { bindOctoberArchive } from "../src/october/archiveEvidence.ts";
 import { prepareOctoberProposal } from "../src/october/plan.ts";
 import {
   assertOctoberReviewedWeights,
@@ -288,4 +291,72 @@ test("First Slop October import refuses an unbound census or assessment cut", ()
   const { slopCut: _, ...legacy } = reviewed;
   const old = new TextEncoder().encode(JSON.stringify(legacy));
   assert.throws(() => prepareOctoberProposal("slopdotcash", old, digest(old), capture, now), /protected assessment cut/);
+});
+
+const archiveReference = { runId: 100, attempt: 2, artifactId: 300, qualificationSha256: "1".repeat(64) };
+
+test("A Slop owner packet accepts only an immutable archive replay reference", () => {
+  const { reviewed } = proposalFixture(slopManifest, slopScope);
+  const valid = { ...reviewed, slopCut: { ...reviewed.slopCut, archiveReplay: archiveReference } };
+  assert.deepEqual(review(valid).slopCut?.archiveReplay, archiveReference);
+  for (const archiveReplay of [{ ...archiveReference, runId: 0 }, { ...archiveReference, artifactId: 1.5 },
+    { ...archiveReference, qualificationSha256: "f" }, { ...archiveReference, sources: [] }]) {
+    assert.throws(() => review({ ...valid, slopCut: { ...valid.slopCut, archiveReplay } }), /invalid protected Slop archive replay reference/i);
+  }
+  assert.equal(review(proposalFixture().reviewed).slopCut, undefined);
+});
+
+function archiveReceiptFixture() {
+  const repository = "SlopDotCash/slopdotcash";
+  const repositoryNodeId = "R_kgDOTqq9PQ";
+  const from = "2026-09-27T00:00:00.000Z";
+  const mergedAt = "2026-10-30T03:01:43.000Z";
+  const live = { id: "PR_live", number: 1000, headSha: "a".repeat(40), mergedAt };
+  const official = [{ ...live, acceptedSha: "b".repeat(40) }];
+  const sourceAudit = { repository, repositoryNodeId, from, through: octoberThrough, sources: [live] };
+  const sourceDigest = digest(new TextEncoder().encode(JSON.stringify(sourceAudit)));
+  const archived = [1792, 1806, 1807, 1813, 1819, 1843, 1856].map((number) => ({
+    id: `PR_${number}`, number, mergedAt, headSha: number.toString(16).padStart(40, "0"), acceptedSha: `c${number.toString(16)}`.padStart(40, "0"),
+    winners: [{ key: number.toString(16).padStart(64, "0"), revisionId: `d${number.toString(16)}`.padStart(64, "0") }],
+  }));
+  const winning = archived.map(({ id, number, winners }) => ({
+    id: winners[0]!.revisionId, previous: null, recordedAt: mergedAt, sourceDigest: "a".repeat(64), sourceRule: "fixture",
+    award: { key: winners[0]!.key, actor: { id: a.githubNodeId, login: a.login }, projectId: "slopdotcash", category: "merged-pull-request",
+      amount: 30, occurredAt: mergedAt, sourceId: id, sourceUrl: `https://github.com/${repository}/pull/${number}`,
+      workUnitId: `work-${number}`, provisional: true },
+  }));
+  const scope = { sourceAudit, sourceDigest, official, winning } satisfies SlopOctoberArchiveScope;
+  const cut = { pointsRevisionCount: 100, jointThrough: 20, legacyThrough: 7 };
+  const assessment = { jointRecords: 2, legacyRecords: 3 };
+  const reviewed = { sourceCommit: "1".repeat(40), reference: archiveReference, pointsBatch: pointsDigest, registryRevision: 2,
+    manifestSha256: "3".repeat(64), enforcementGeneration: 1, cut };
+  const receipt: HistoricalReplayReceipt = { schemaVersion: "1", projectId: "slopdotcash", mode: "assessment-replay", status: "no-scoped-active-assessments",
+    sourceCommit: reviewed.sourceCommit, sourceDigest, sourceCount: sourceAudit.sources.length, sourceRepositoryNodeId: repositoryNodeId,
+    sourceFrom: from, sourceThrough: octoberThrough, expectedPointsDigest: pointsDigest, baselineRevisionCount: cut.pointsRevisionCount,
+    registryRevision: reviewed.registryRevision, registryManifestSha256: reviewed.manifestSha256, enforcementGeneration: reviewed.enforcementGeneration,
+    jointThrough: cut.jointThrough, legacyThrough: cut.legacyThrough, ...assessment, receiptDigest: "4".repeat(64), replay: {
+      snapshotSha256: null, valueCoverageCount: 0, closedUnmergedCoverageCount: 0, valueEventCount: 0, privateReviewManifest: "protected-fixture",
+      qualificationSha256: archiveReference.qualificationSha256, archivedOrdinary: { evidenceSha256: "5".repeat(64), sources: archived },
+    } };
+  return { reviewed, receipt, scope, assessment, archived };
+}
+
+test("An authenticated private replay disposition covers only the exact missing winning archive revisions", () => {
+  const { reviewed, receipt, scope, assessment, archived } = archiveReceiptFixture();
+  assert.deepEqual(bindOctoberArchive(reviewed, receipt, scope, assessment).sources, archived);
+  const bind = (changes: Partial<HistoricalReplayReceipt>) => bindOctoberArchive(reviewed, { ...receipt, ...changes }, scope, assessment);
+  for (const changes of [
+    { sourceCommit: "0".repeat(40) }, { sourceCount: 1195 }, { sourceDigest: "f".repeat(64) }, { expectedPointsDigest: "e".repeat(64) },
+    { baselineRevisionCount: 99 }, { jointThrough: 21 }, { legacyThrough: 9 }, { jointRecords: 3 }, { enforcementGeneration: 2 },
+    { registryManifestSha256: "d".repeat(64) }, { replay: { ...receipt.replay, qualificationSha256: "b".repeat(64) } },
+  ]) assert.throws(() => bind(changes), /differs from the reviewed Slop cut/);
+  const changeArchive = (sources: typeof archived) => bind({ replay: { ...receipt.replay, archivedOrdinary: { evidenceSha256: "5".repeat(64), sources } } });
+  assert.throws(() => bind({ replay: { ...receipt.replay, archivedOrdinary: undefined } }), /no resolved ordinary archive/);
+  assert.throws(() => changeArchive(archived.slice(1)), /exactly the missing paying sources/);
+  assert.throws(() => changeArchive([...archived.slice(1), archived[1]!]), /conflicts with the canonical census/);
+  assert.throws(() => changeArchive([{ ...archived[0]!, number: 1000 }, ...archived.slice(1)]), /conflicts with the canonical census/);
+  assert.throws(() => changeArchive([{ ...archived[0]!, winners: [{ ...archived[0]!.winners[0]!, revisionId: "8".repeat(64) }] },
+    ...archived.slice(1)]), /changed winning keys or revisions/);
+  const stale = [{ ...scope.winning[0]!, id: "9".repeat(64) }, ...scope.winning.slice(1)];
+  assert.throws(() => bindOctoberArchive(reviewed, receipt, { ...scope, winning: stale }, assessment), /changed winning keys or revisions/);
 });
