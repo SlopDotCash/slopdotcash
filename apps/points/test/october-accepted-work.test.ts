@@ -86,20 +86,22 @@ test("Slop October refuses all seven paying winners omitted from the live merged
     assert.throws(() => slopOctoberCensusText(repository, repositoryNodeId, from, cutoff, live, [winning]), /resolved protected archive disposition/);
   }
   const complete = slopOctoberCensusText(repository, repositoryNodeId, from, cutoff, [...live, ...recorded], winners);
-  assert.equal(JSON.parse(complete).paying.length, cases.length);
+  const paying = winners.map(({ id, award }) => [award.sourceId, award.key, id, award.actor.id, award.amount, award.occurredAt]);
+  const completePayload: unknown = JSON.parse(complete);
+  expect(completePayload).toMatchObject({ paying });
   assert.equal(complete, slopOctoberCensusText(repository, repositoryNodeId, from, cutoff, [...recorded].reverse().concat(live), [...winners].reverse()));
   assert.throws(() => slopOctoberCensusText(repository, repositoryNodeId, from, cutoff, [...live, ...recorded.slice(1)], winners), /resolved protected archive disposition/);
-  const first = winners[0]!;
+  const first = winners[0];
   const rebound = [{ ...first, id: "9".repeat(64) }, ...winners.slice(1)];
   assert.notEqual(slopOctoberCensusText(repository, repositoryNodeId, from, cutoff, [...live, ...recorded], rebound), complete);
   const authenticated = { evidenceSha256: "6".repeat(64), sources: recorded.map((row, index) => ({ ...row,
-    winners: [{ key: winners[index]!.award.key, revisionId: winners[index]!.id }],
+    winners: [{ key: winners[index].award.key, revisionId: winners[index].id }],
   })) };
   const augmented = slopOctoberCensusText(repository, repositoryNodeId, from, cutoff, live, winners, authenticated);
-  assert.equal(JSON.parse(augmented).official.length, 1);
-  assert.equal(JSON.parse(augmented).paying.length, cases.length);
+  const augmentedPayload: unknown = JSON.parse(augmented);
+  expect(augmentedPayload).toMatchObject({ official: live, paying });
   assert.notEqual(slopOctoberCensusText(repository, repositoryNodeId, from, cutoff, live, winners,
     { ...authenticated, evidenceSha256: "7".repeat(64) }), augmented);
   assert.notEqual(slopOctoberCensusText(repository, repositoryNodeId, from, cutoff, live, winners,
-    { ...authenticated, sources: [{ ...authenticated.sources[0]!, acceptedSha: "c".repeat(40) }, ...authenticated.sources.slice(1)] }), augmented);
+    { ...authenticated, sources: [{ ...authenticated.sources[0], acceptedSha: "c".repeat(40) }, ...authenticated.sources.slice(1)] }), augmented);
 });

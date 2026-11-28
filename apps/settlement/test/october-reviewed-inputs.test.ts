@@ -320,8 +320,8 @@ function archiveReceiptFixture() {
     winners: [{ key: number.toString(16).padStart(64, "0"), revisionId: `d${number.toString(16)}`.padStart(64, "0") }],
   }));
   const winning = archived.map(({ id, number, winners }) => ({
-    id: winners[0]!.revisionId, previous: null, recordedAt: mergedAt, sourceDigest: "a".repeat(64), sourceRule: "fixture",
-    award: { key: winners[0]!.key, actor: { id: a.githubNodeId, login: a.login }, projectId: "slopdotcash", category: "merged-pull-request",
+    id: winners[0].revisionId, previous: null, recordedAt: mergedAt, sourceDigest: "a".repeat(64), sourceRule: "fixture",
+    award: { key: winners[0].key, actor: { id: a.githubNodeId, login: a.login }, projectId: "slopdotcash", category: "merged-pull-request",
       amount: 30, occurredAt: mergedAt, sourceId: id, sourceUrl: `https://github.com/${repository}/pull/${number}`,
       workUnitId: `work-${number}`, provisional: true },
   }));
@@ -353,10 +353,10 @@ test("An authenticated private replay disposition covers only the exact missing 
   const changeArchive = (sources: typeof archived) => bind({ replay: { ...receipt.replay, archivedOrdinary: { evidenceSha256: "5".repeat(64), sources } } });
   assert.throws(() => bind({ replay: { ...receipt.replay, archivedOrdinary: undefined } }), /no resolved ordinary archive/);
   assert.throws(() => changeArchive(archived.slice(1)), /exactly the missing paying sources/);
-  assert.throws(() => changeArchive([...archived.slice(1), archived[1]!]), /conflicts with the canonical census/);
-  assert.throws(() => changeArchive([{ ...archived[0]!, number: 1000 }, ...archived.slice(1)]), /conflicts with the canonical census/);
-  assert.throws(() => changeArchive([{ ...archived[0]!, winners: [{ ...archived[0]!.winners[0]!, revisionId: "8".repeat(64) }] },
+  assert.throws(() => changeArchive([...archived.slice(1), archived[1]]), /conflicts with the canonical census/);
+  assert.throws(() => changeArchive([{ ...archived[0], number: 1000 }, ...archived.slice(1)]), /conflicts with the canonical census/);
+  assert.throws(() => changeArchive([{ ...archived[0], winners: [{ ...archived[0].winners[0], revisionId: "8".repeat(64) }] },
     ...archived.slice(1)]), /changed winning keys or revisions/);
-  const stale = [{ ...scope.winning[0]!, id: "9".repeat(64) }, ...scope.winning.slice(1)];
+  const stale = [{ ...scope.winning[0], id: "9".repeat(64) }, ...scope.winning.slice(1)];
   assert.throws(() => bindOctoberArchive(reviewed, receipt, { ...scope, winning: stale }, assessment), /changed winning keys or revisions/);
 });
