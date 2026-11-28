@@ -108,8 +108,9 @@ effect function verifyOneArchive(directory: string, target: ArchiveNativeTarget,
   const graph = (try archiveText(directory, ["rev-list", base])).trim().split("\n")
   const ancestors = new Set(graph)
   try require(ancestors.has(base) && ancestors.size === graph.length && graph.every((sha) => objectId.test(sha)), "Archived accepted ancestor graph is incomplete")
+  try require(!candidates.some(({ id, acceptedSha }) => id !== target.id && acceptedSha === target.acceptedSha), "Archived same-terminal positive ownership is ambiguous")
   const earlier = candidates.filter(({ id, acceptedSha, mergedAt }) => id !== target.id && (mergedAt <= target.mergedAt || ancestors.has(acceptedSha)))
-  try require(earlier.length <= 3000 && earlier.every(({ acceptedSha }) => acceptedSha !== target.acceptedSha), "Archived same-terminal positive ownership is ambiguous")
+  try require(earlier.length <= 3000, "Archived earlier acceptance scope exceeds the native proof bound")
   const earlierIds = [...new Set(earlier.map(({ acceptedSha }) => acceptedSha))].sort()
   const objects = try headers(directory, earlierIds)
   const origins = earlierIds.flatMap((sha) => {
