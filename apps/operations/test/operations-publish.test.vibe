@@ -231,7 +231,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
     const files = try Path.Path
     const api = cloudflareFake({ accountId })
     const served: Served = try acquireRelease(promise(() => serve(api.handler)), (server) => promise(() => server.close()))
-    for (const name of ["slop-notify", attesterName]) try existingWorker(served, name)
+    for (const name of ["eliza-gate", "slop-notify", attesterName]) try existingWorker(served, name)
     const directory = try fs.makeTempDirectoryScoped({ prefix: "slop-publish-" })
     const root = files.join(directory, "checkout")
     const bundle = files.join(directory, "bundle")
@@ -346,6 +346,8 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
       const honest = publishing.served(target, deploymentId) catch (error) => described(error)
       canonical.tampered = true
       const tampered = publishing.served(target, deploymentId) catch (error) => described(error)
+      try existingWorker(served, "slop-stray")
+      const unmappedScript = try settled(publishing.prepare(target))
       effect function lookup(answers: IdentityLookups["answers"], page: number) {
         identity.answers.push(...answers)
         identity.page = page
@@ -420,6 +422,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
       return {
         isolation,
         isolationAsked,
+        unmappedScript,
         unsigned,
         prepared,
         planned,
@@ -449,6 +452,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
     try Effect.try(() => assert.deepStrictEqual(observed, {
       isolation: "isolation: apps/operations/wrangler/notify.staging.jsonc and apps/operations/wrangler/notify.production.jsonc both name d1:1b453124-2709-45af-8389-151a8105c461: staging and production must never share a resource",
       isolationAsked: 0,
+      unmappedScript: "scripts: the account holds Worker scripts that no reviewed configuration or decommission entry maps: slop-stray",
       unsigned: `attesters: ${attesterName} lacks PAYMENT_RPC_URLS, SIGNER_PRIVATE_KEY`,
       prepared: "ok",
       planned: [1, 2].map(() => ({ args: ["deployments", "attesters", "mainnet", "--registry", files.join(bundle, "registry/snapshot.json")], account: accountId, token: true })),

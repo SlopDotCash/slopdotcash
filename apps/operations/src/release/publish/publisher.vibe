@@ -153,6 +153,10 @@ effect function written(path: string, value: unknown) {
   }
 }
 
+function slopWorkerScript(name: string) {
+  return name.startsWith("slop-") || name === "slopbot" || name === "project-payment-keeper"
+}
+
 effect function scriptsMapped(reviewed: ReadonlyArray<Reviewed>) {
   const cloudflare = try Cloudflare
   const answer = try cloudflare.read("scripts", "/workers/scripts")
@@ -161,7 +165,7 @@ effect function scriptsMapped(reviewed: ReadonlyArray<Reviewed>) {
   }
   const mapped = mappedScripts(reviewed)
   const retired = retiredScripts()
-  const unmapped = scripts.map((script) => script.id).filter((name) => !mapped.has(name) && !retired.has(name)).sort()
+  const unmapped = scripts.map((script) => script.id).filter((name) => slopWorkerScript(name) && !mapped.has(name) && !retired.has(name)).sort()
   if (unmapped.length > 0) throw refused(`the account holds Worker scripts that no reviewed configuration or decommission entry maps: ${unmapped.join(", ")}`)
 }
 
