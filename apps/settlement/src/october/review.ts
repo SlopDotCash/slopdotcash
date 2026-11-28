@@ -35,6 +35,12 @@ export interface OctoberProjectReview {
   readonly weights: readonly OctoberReviewedWeight[];
 }
 
+export interface OctoberSlopCut {
+  readonly pointsRevisionCount: number;
+  readonly jointThrough: number;
+  readonly legacyThrough: number;
+}
+
 export interface OctoberReviewedPacket {
   readonly reviewerGithubId: string;
   readonly producerGithubId: string;
@@ -42,6 +48,7 @@ export interface OctoberReviewedPacket {
   readonly enforcementGeneration: number;
   readonly evidence: Readonly<Record<(typeof evidenceKeys)[number], string>>;
   readonly projects: readonly OctoberProjectReview[];
+  readonly slopCut?: OctoberSlopCut;
 }
 
 function requireReview(holds: boolean, message: string): asserts holds {
@@ -112,7 +119,8 @@ export function decodeOctoberReviewedPacket(bytes: Uint8Array, reviewedDigest: s
   }
   const fields = ["schemaVersion", "kind", "period", "through", "approvedTermsSha256", "producerGithubId",
     "reviewerGithubId", "reviewedAt", "enforcementGeneration", "evidence", "projects"] as const;
-  const row = exactRow(raw, fields, "Unexpected October reviewed packet fields.");
+  const hasSlopCut = typeof raw === "object" && raw !== null && Object.hasOwn(raw, "slopCut");
+  const row = exactRow(raw, hasSlopCut ? [...fields, "slopCut" as const] : fields, "Unexpected October reviewed packet fields.");
   requireReview(row.schemaVersion === "1" && row.kind === "reconciled-october-accepted-work" && row.period === octoberPeriod &&
     row.through === octoberThrough && row.approvedTermsSha256 === octoberApprovedTermsDigest, "October packet does not bind approved terms and the complete month.");
   const { producerGithubId, reviewerGithubId, reviewedAt, enforcementGeneration } = row;
@@ -123,8 +131,16 @@ export function decodeOctoberReviewedPacket(bytes: Uint8Array, reviewedDigest: s
   requireReview(Array.isArray(row.projects) && row.projects.length > 0, "October packet chooses no approved project.");
   const projects = row.projects.map(reviewedProject);
   requireReview(new Set(projects.map(({ id }) => id)).size === projects.length, "October packet repeats a project.");
+  let slopCut: OctoberSlopCut | undefined;
+  if (hasSlopCut) {
+    const { pointsRevisionCount, jointThrough, legacyThrough } = exactRow(row.slopCut,
+      ["pointsRevisionCount", "jointThrough", "legacyThrough"], "Invalid reviewed Slop assessment cut.");
+    requireReview(projects.length === 1 && projects[0]?.id === "slopdotcash" &&
+      isCount(pointsRevisionCount) && pointsRevisionCount > 0 && isCount(jointThrough) && isCount(legacyThrough), "Invalid reviewed Slop assessment cut.");
+    slopCut = { pointsRevisionCount, jointThrough, legacyThrough };
+  }
   return { producerGithubId, reviewerGithubId, reviewedAt, enforcementGeneration,
-    evidence: evidence as OctoberReviewedPacket["evidence"], projects };
+    evidence: evidence as OctoberReviewedPacket["evidence"], projects, ...(slopCut === undefined ? {} : { slopCut }) };
 }
 
 export interface OctoberObservedWeight {

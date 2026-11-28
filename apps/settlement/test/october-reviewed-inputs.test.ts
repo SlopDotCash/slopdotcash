@@ -126,8 +126,10 @@ function proposalFixture(registry: unknown = manifest, scope = { id: "eliza", fr
   }));
   const manifestText = JSON.stringify(registry);
   const manifestSha256 = createHash("sha256").update(manifestText).digest("hex");
+  const slop = scope.id === "slopdotcash" ? { censusSha256: packet.evidence.census, assessmentJournalSha256: packet.evidence.assessmentJournal } : undefined;
   const reviewed = {
     ...packet,
+    ...(slop === undefined ? {} : { slopCut: { pointsRevisionCount: 4, jointThrough: 1, legacyThrough: 2 } }),
     projects: [{ ...packet.projects[0], ...scope, manifestSha256, identities, weights }],
   };
   const bytes = new TextEncoder().encode(JSON.stringify(reviewed));
@@ -141,6 +143,7 @@ function proposalFixture(registry: unknown = manifest, scope = { id: "eliza", fr
     verifiedOwnerGithubId: "102",
     publicPointsBatch: pointsDigest,
     privatePointsBatch: pointsDigest,
+    ...(slop === undefined ? {} : { slop }),
     observedWeights: new Map(identities.map(({ githubUserId, githubNodeId }) => [githubUserId, { githubNodeId, acceptedWorkPoints: 1 }])),
     knownIdentities: new Map(identities.map(({ githubUserId, githubNodeId }) => [githubUserId, githubNodeId])),
     eligible: new Set(["42", "43", "44"]),
@@ -274,4 +277,15 @@ test("Slop's reviewed pool requires the explicit manual-only October override", 
     const { bytes, capture, reviewDigest } = proposalFixture(current, slopScope);
     assert.throws(() => prepareOctoberProposal("slopdotcash", bytes, reviewDigest, capture, now), /active receipts and the verified Base asset/);
   }
+});
+
+
+test("First Slop October import refuses an unbound census or assessment cut", () => {
+  const { bytes, capture, reviewDigest, reviewed } = proposalFixture(slopManifest, slopScope);
+  assert.throws(() => prepareOctoberProposal("slopdotcash", bytes, reviewDigest, { ...capture, slop: undefined }, now), /paying-source census/);
+  assert.throws(() => prepareOctoberProposal("slopdotcash", bytes, reviewDigest, { ...capture,
+    slop: { censusSha256: packet.evidence.census, assessmentJournalSha256: "f".repeat(64) } }, now), /protected assessment cut/);
+  const { slopCut: _, ...legacy } = reviewed;
+  const old = new TextEncoder().encode(JSON.stringify(legacy));
+  assert.throws(() => prepareOctoberProposal("slopdotcash", old, digest(old), capture, now), /protected assessment cut/);
 });

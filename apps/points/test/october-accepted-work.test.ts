@@ -1,4 +1,6 @@
 // spec/points/rewardWeights.md, "A month's net weight is its accepted-work credit less its applied debits"
+import assert from "node:assert/strict";
+import { slopOctoberCensusText } from "../src/rewardWeights/slopOctoberCensus.ts";
 import { test, expect } from "vitest";
 import type { Award, Journal, Revision } from "../src/kernels/records/canonical.ts";
 import { octoberAcceptedWork } from "../src/rewardWeights/octoberProjection.ts";
@@ -62,4 +64,32 @@ test("October assessed value retains the author at zero and suppresses equivalen
   expect(weights.get("42")?.acceptedWorkPoints).toBe(45);
   expect(weights.get("43")?.acceptedWorkPoints).toBe(0);
   expect(identities.get("43")).toBe(bob.id);
+});
+
+
+test("Slop October refuses all seven paying winners omitted from the live merged census", () => {
+  const repository = "SlopDotCash/slopdotcash";
+  const repositoryNodeId = "R_kgDOTqq9PQ";
+  const cutoff = "2026-11-01T00:00:00.000Z";
+  const from = "2026-09-27T00:00:00.000Z";
+  const cases = [1792, 1806, 1807, 1813, 1819, 1843, 1856];
+  const mergedAt = "2026-10-30T03:01:43.000Z";
+  const recorded = cases.map((number) => ({ id: `PR_${number}`, number, headSha: "1".repeat(40), mergedAt, acceptedSha: "2".repeat(40) }));
+  const live = [{ id: "PR_live", number: 1000, headSha: "3".repeat(40), mergedAt, acceptedSha: "4".repeat(40) }];
+  const winners = recorded.map(({ id, number }) => ({
+    id: number.toString(16).padStart(64, "0"), previous: null, recordedAt: mergedAt, sourceDigest: "5".repeat(64), sourceRule: "fixture",
+    award: { key: String(number).padStart(64, "0"), actor: { id: "MDQ6VXNlcjQy", login: "fixture" }, projectId: "slopdotcash",
+      category: "merged-pull-request", amount: 30, occurredAt: mergedAt, sourceId: id,
+      sourceUrl: `https://github.com/${repository}/pull/${number}`, workUnitId: `work-${number}`, provisional: true },
+  }));
+  for (const winning of winners) {
+    assert.throws(() => slopOctoberCensusText(repository, repositoryNodeId, from, cutoff, live, [winning]), /resolved protected archive disposition/);
+  }
+  const complete = slopOctoberCensusText(repository, repositoryNodeId, from, cutoff, [...live, ...recorded], winners);
+  assert.equal(JSON.parse(complete).paying.length, cases.length);
+  assert.equal(complete, slopOctoberCensusText(repository, repositoryNodeId, from, cutoff, [...recorded].reverse().concat(live), [...winners].reverse()));
+  assert.throws(() => slopOctoberCensusText(repository, repositoryNodeId, from, cutoff, [...live, ...recorded.slice(1)], winners), /resolved protected archive disposition/);
+  const first = winners[0]!;
+  const rebound = [{ ...first, id: "9".repeat(64) }, ...winners.slice(1)];
+  assert.notEqual(slopOctoberCensusText(repository, repositoryNodeId, from, cutoff, [...live, ...recorded], rebound), complete);
 });
