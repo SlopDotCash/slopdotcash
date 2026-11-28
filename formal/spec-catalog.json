@@ -18425,7 +18425,7 @@
     },
     {
       "path": "spec/points/collectorToken.md",
-      "sha256": "5df8e3036555622b7c6cd6ade6e7af3b79986abfffe731c6b7446d91ef582f23",
+      "sha256": "9f54d95aca78978efa8372e358b9433533b0a34e85e40c13d9b0292b1ef80eee",
       "module": "points__collectorToken",
       "stories": [
         {
@@ -18435,7 +18435,7 @@
       ],
       "rules": [
         {
-          "heading": "Story: Collect with a read-only App token that outlives its one-hour grant / Only a main collection of live data mints the App token, and any failure falls back to the workflow token",
+          "heading": "Story: Collect with a read-only App token that outlives its one-hour grant / Only a live collection outside a pull request mints the App token, and any failure falls back to the workflow token",
           "line": 18,
           "definitions": [
             "Access",
@@ -18453,7 +18453,7 @@
             "chooseCredential",
             "sameGrant",
             "lawGrantIsReadOnly",
-            "alwaysAppTokenOnlyOnMainLiveCollection",
+            "alwaysAppTokenRenewsWhereverItIsMinted",
             "sometimesFallbackCollected"
           ]
         },
