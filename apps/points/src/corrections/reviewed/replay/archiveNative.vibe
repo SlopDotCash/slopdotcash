@@ -1,0 +1,155 @@
+// spec/points/authorship.md, "A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census"
+import { type PublicMergeRepository, gitBytes, publicGitArguments, withPublicGitObjects } from "@repo/platform/git"
+import { sha256Of, textBytes, utf8Text } from "@repo/platform/git/bytes"
+import { refusal, require } from "../packet.vibe"
+import { knownDistinctArchiveLocation } from "./archiveKnownContexts.ts"
+import { type AcceptedPath, archiveOverlap, parseArchivePatch } from "./archiveSignedEdits.ts"
+import { type VerifiedCommit, archiveCommitBatch } from "./archiveNativeCommit.ts"
+
+export interface ArchiveNativeReference {
+  readonly id: string
+  readonly acceptedSha: string
+  readonly mergedAt: string
+}
+
+export interface ArchiveNativeTarget extends ArchiveNativeReference {
+  readonly number: number
+}
+
+export interface ArchiveNativeOrigin {
+  readonly id: string
+  readonly headSha: string
+  readonly members: ReadonlyArray<string>
+  readonly acceptedDeltaSha256: string
+  readonly proofSha256: string
+}
+
+const gitBound = 32 * 1024 * 1024
+const objectId = /^[a-f0-9]{40}$/u
+const batchSize = 32
+const patchOptions = ["--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "--diff-algorithm=myers",
+  "--no-indent-heuristic", "--inter-hunk-context=0", "-U3", "--full-index", "--src-prefix=a/", "--dst-prefix=b/"] as const
+
+effect function archiveBytes(directory: string, args: ReadonlyArray<string>, input?: string) {
+  return try gitBytes({ args: publicGitArguments(directory, args), limit: gitBound, seconds: 180,
+    env: { GIT_ATTR_NOSYSTEM: "1", GIT_NO_REPLACE_OBJECTS: "1", GIT_NO_LAZY_FETCH: "1", HOME: directory, XDG_CONFIG_HOME: directory },
+    ...(input === undefined ? {} : { input: textBytes(input) }) }, "Archived ordinary native Git evidence unavailable")
+}
+
+effect function archiveText(directory: string, args: ReadonlyArray<string>, input?: string) {
+  const text = utf8Text(try archiveBytes(directory, args, input))
+  if (text === undefined) throw refusal("Archived ordinary native Git evidence is not UTF-8")
+  return text
+}
+
+effect function headers(directory: string, ids: ReadonlyArray<string>) {
+  const bySha = new Map<string, VerifiedCommit>()
+  for (let offset = 0; offset < ids.length; offset += batchSize) {
+    const batch = ids.slice(offset, offset + batchSize)
+    const data = try archiveBytes(directory, ["cat-file", "--batch"], batch.join("\n") + "\n")
+    const parsed = try Effect.try(() => archiveCommitBatch(data, batch))
+    for (const row of parsed) bySha.set(row.sha, row)
+  }
+  return bySha
+}
+
+effect function rawDelta(directory: string, base: string, tip: string) {
+  const delta = try archiveBytes(directory, ["diff-tree", "-r", "--no-commit-id", "--raw", "--no-abbrev",
+    "--no-renames", "--no-ext-diff", "--no-textconv", "-z", base, tip, "--"])
+  return { empty: delta.length === 0, digest: sha256Of(delta) }
+}
+
+effect function earlierPatches(directory: string, scope: ReadonlyArray<VerifiedCommit>, paths: ReadonlyArray<string>) {
+  const out = new Map<string, ReadonlyMap<string, AcceptedPath>>()
+  for (let offset = 0; offset < scope.length; offset += batchSize) {
+    const batch = scope.slice(offset, offset + batchSize)
+    try require(batch.every(({ parents }) => parents.length > 0), "Archived earlier acceptance lacks a first parent")
+    const input = batch.map(({ sha, parents }) => sha + " " + parents[0] + "\n").join("")
+    const data = try archiveText(directory, ["--literal-pathspecs", "diff-tree", "--stdin", "-r", "-p", "--always", "--format=%x1e%H",
+      ...patchOptions, "--", ...paths], input)
+    const frames = data.split("\x1e")
+    try require(frames.shift() === "" && frames.length === batch.length, "Archived earlier acceptance patch census incomplete")
+    for (const [index, frame] of frames.entries()) {
+      const row = batch[index]
+      const newline = frame.indexOf("\n")
+      try require(row !== undefined && newline === 40 && frame.slice(0, newline) === row.sha, "Archived earlier acceptance patch order changed")
+      const raw = frame.slice(newline + 1)
+      const parsed = try Effect.try(() => parseArchivePatch(raw.replace(/^\n/u,"").replace(/\n\n$/u,"\n")))
+      try require([...parsed.keys()].every((path) => paths.includes(path)), "Archived earlier acceptance diff crossed the path scope")
+      if (row !== undefined) out.set(row.sha, parsed)
+    }
+  }
+  return out
+}
+
+effect function verifyOneArchive(directory: string, target: ArchiveNativeTarget, candidates: ReadonlyArray<ArchiveNativeReference>) {
+  const initial = try headers(directory, [target.acceptedSha])
+  const terminal = initial.get(target.acceptedSha)
+  if (terminal === undefined || terminal.parents.length !== 2) throw refusal("Archived ordinary source is not an exact two-parent merge")
+  const [base, head] = terminal.parents
+  if (base === undefined || head === undefined || base === head || head === target.acceptedSha) throw refusal("Archived ordinary merge parents are invalid")
+  const mergeBase = (try archiveText(directory, ["merge-base", "--all", base, head])).trim()
+  try require(objectId.test(mergeBase), "Archived ordinary source has no unique submitted merge base")
+  const range = (try archiveText(directory, ["rev-list", "--parents", head, "^" + mergeBase])).trim().split("\n")
+  const submitted = range.map((row) => row.split(" "))
+  try require(submitted.length > 0 && submitted.length <= 100 && new Set(submitted.map((row) => row[0])).size === submitted.length &&
+    submitted.every((row) => row.length === 2 && row.every((sha) => objectId.test(sha))), "Archived ordinary source has unsupported submitted history")
+  const members = submitted.flatMap(([sha]) => sha === undefined ? [] : [sha])
+  const sourceObjects = try headers(directory, [...new Set([base, head, mergeBase, ...members])])
+  try require(submitted.every(([sha, parent]) => sha !== undefined && parent !== undefined &&
+    sourceObjects.get(sha)?.parents.join(" ") === parent), "Archived ordinary submitted object differs from its range")
+  const accepted = try rawDelta(directory, base, target.acceptedSha)
+  const source = try rawDelta(directory, mergeBase, head)
+  try require(!accepted.empty && source.digest === accepted.digest, "Archived accepted edits differ from the original submitted work")
+  const targetPatch = try archiveText(directory, ["diff-tree", "-r", "-p", "--no-commit-id", ...patchOptions, base, target.acceptedSha, "--"])
+  const targetPaths = try Effect.try(() => parseArchivePatch(targetPatch))
+  const paths = [...targetPaths.keys()].sort()
+  try require(paths.length > 0 && paths.length <= 64 && [...targetPaths.values()].every(({ supported }) => supported), "Archived accepted path evidence is unsupported")
+  const graph = (try archiveText(directory, ["rev-list", base])).trim().split("\n")
+  const ancestors = new Set(graph)
+  try require(ancestors.has(base) && ancestors.size === graph.length && graph.every((sha) => objectId.test(sha)), "Archived accepted ancestor graph is incomplete")
+  const earlier = candidates.filter(({ id, acceptedSha, mergedAt }) => id !== target.id && (mergedAt <= target.mergedAt || ancestors.has(acceptedSha)))
+  try require(earlier.length <= 3000 && earlier.every(({ acceptedSha }) => acceptedSha !== target.acceptedSha), "Archived same-terminal positive ownership is ambiguous")
+  const earlierIds = [...new Set(earlier.map(({ acceptedSha }) => acceptedSha))].sort()
+  const objects = try headers(directory, earlierIds)
+  const origins = earlierIds.flatMap((sha) => {
+    const row = objects.get(sha)
+    return row === undefined ? [] : [row]
+  })
+  try require(origins.length === earlierIds.length, "Archived earlier acceptance object census incomplete")
+  const observed = try earlierPatches(directory, origins, paths)
+  const contextual: string[] = []
+  for (const [sha, previous] of observed) {
+    for (const [path, earlierPath] of previous) {
+      const current = targetPaths.get(path)
+      if (current === undefined) throw refusal("Archived prior acceptance crossed the path scope")
+      const overlaps = try Effect.try(() => archiveOverlap(current, earlierPath, sha))
+      for (const { excerpt } of overlaps) {
+        const witness = sha256Of(JSON.stringify([target.acceptedSha, excerpt]))
+        try require((try Effect.try(() => knownDistinctArchiveLocation(witness))), "Archived work has an unresolved earlier positively awarded signed edit")
+        contextual.push(witness)
+      }
+    }
+  }
+  const proofSha256 = try Effect.try(() => sha256Of(JSON.stringify({ target, terminal, base, head, mergeBase, members, earlier,
+    origins, acceptedDelta: accepted.digest, patches: [...observed].map(([sha, patch]) => [sha, [...patch]]), contextual })))
+  return { id: target.id, headSha: head, members, acceptedDeltaSha256: accepted.digest, proofSha256 } satisfies ArchiveNativeOrigin
+}
+
+export effect function verifyArchiveNativeIn(directory: string, targets: ReadonlyArray<ArchiveNativeTarget>, candidates: ReadonlyArray<ArchiveNativeReference>) {
+  try require((try archiveText(directory, ["rev-parse", "--is-shallow-repository"])) === "false\n" &&
+    (try archiveText(directory, ["rev-parse", "--show-object-format"])) === "sha1\n", "Archived Git requires complete native history")
+  const result: ArchiveNativeOrigin[] = []
+  for (const target of targets) result.push(try verifyOneArchive(directory, target, candidates))
+  return result
+}
+
+export effect function verifiedArchiveNative(repository: PublicMergeRepository, targets: ReadonlyArray<ArchiveNativeTarget>, candidates: ReadonlyArray<ArchiveNativeReference>) {
+  try require(targets.length > 0 && new Set(candidates.map(({ id }) => id)).size === candidates.length &&
+    candidates.every(({ acceptedSha }) => objectId.test(acceptedSha)), "Archived positive acceptance identities are incomplete")
+  const through = targets.reduce((latest, { mergedAt }) => mergedAt > latest ? mergedAt : latest, "")
+  const tips = [...new Set([...targets.map(({ acceptedSha }) => acceptedSha), ...candidates.filter(({ mergedAt }) => mergedAt <= through)
+    .map(({ acceptedSha }) => acceptedSha)])]
+  try require(tips.length <= 3000, "Archived native objects exceed the bounded verified replay")
+  return try withPublicGitObjects(repository, tips, (directory) => verifyArchiveNativeIn(directory, targets, candidates))
+}
