@@ -103,6 +103,7 @@ export function decodeGitQuotedPath(value: string): string | null {
   while (i < value.length - 1) {
     const code = value.charCodeAt(i);
     if (code === 92) {
+      if (i + 1 >= value.length - 1) return null;
       const next = value.charCodeAt(i + 1);
       if (next === 34 || next === 92) {
         bytes.push(next);

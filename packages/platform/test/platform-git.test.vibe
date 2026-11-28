@@ -3,6 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices"
 import { sha256Of, textBytes } from "../src/git/bytes.ts"
 import { type CombinedParentMergeResolution, type FileRequest, Git, LEGACY_MERGE_PROFILE, MERGE_GIT_VERSION, type MergeInput, type MergeResolution, type PublicMergeRepository, collectMergeResolutions, collectVerifiedMergeResolutionBatch, collectVerifiedMergeResolutions, createMergeBundle, fileRequestsSha256, gitBytes, mergeRecipe, mergeResolutionLineCounts, publicFiles, recoverFiles, sameMergeRecipeInput, unbundledStore, verifyMergeObjectStore, withPublicGitObjects } from "../src/git/index.ts"
 import { pinnedGitMakeArgs, verifyPinnedGitInstallation } from "../src/git/install.vibe"
+import { decodeGitQuotedPath } from "../src/git/lineCounts.ts"
 import { outbound } from "../src/http.vibe"
 import { type Repository, acceptedMerges, addUnrelatedObjects, bareRepository, borrowObjects, gunzipBase64, hexOfBytes, octopusMerge, replayedTree, twoParentMerge } from "./support/git/fixtures.ts"
 import { pinnedGit } from "./support/git/pinned.vibe"
@@ -191,8 +192,10 @@ layer(Layer.mergeAll(NodeServices.layer, Layer.provide(pinnedGit, Layer.merge(No
         tabAddedPlus: counted(retabbed(resolution?.patch ?? "", "+++", true)),
         wrongSideMinus: counted(sideSwapped(resolution?.patch ?? "", "---")),
         wrongSidePlus: counted(sideSwapped(resolution?.patch ?? "", "+++")),
+        unterminatedQuote: ['"a\\"', '"\\"', '"a\\\\\\"'].map(decodeGitQuotedPath),
+        escapedQuote: decodeGitQuotedPath('"a\\""'),
       },
-      { tabAddedMinus: null, tabAddedPlus: null, wrongSideMinus: null, wrongSidePlus: null },
+      { tabAddedMinus: null, tabAddedPlus: null, wrongSideMinus: null, wrongSidePlus: null, unterminatedQuote: [null, null, null], escapedQuote: 'a"' },
     )
   }))
 

@@ -4801,9 +4801,10 @@ test("the lint refuses, in a project's own code, a comment that is neither a cit
     "// eslint-disable-next-line no-undef -- a global the page defines",
   ]), ["6 code/comments", "7 code/comments", "8 code/comments", "9 code/comments", "10 code/effects", "11 code/effects", "12 code/effects", "13 no-console", "14 code/effects", "15 code/effects"]);
   const quoted = '"Funded by" lists finalized deposits';
-  const quotedCitations = [`// spec/quoted.md, "${quoted}"; ${specFile}, "${ruleHeading}"`, `it('funds (spec/quoted.md, "${quoted}")', () => {})`];
+  const quotedFile = "spec/quoted.md";
+  const quotedCitations = [`// ${quotedFile}, "${quoted}"; ${specFile}, "${ruleHeading}"`, `it('funds (${quotedFile}, "${quoted}")', () => {})`];
   assert.deepEqual(await found("apps/app/src/probe.vibe", quotedCitations.slice(0, 1)), []);
-  const quotedSpec = parseSpec(project, "spec/quoted.md", ruleSpec("pure val funded: bool = true", quoted));
+  const quotedSpec = parseSpec(project, quotedFile, ruleSpec("pure val funded: bool = true", quoted));
   assert.deepEqual(quotedCitations.flatMap((line) => fileCitations("test/probe.test.vibe", line)).map((c) => c.heading), [quoted, ruleHeading, quoted]);
   assert.deepEqual(missingCitations([quotedSpec], fileCitations("test/probe.test.vibe", quotedCitations[1])), []);
   assert.deepEqual([...new Set(await found("apps/app/src/probe.vibe", [
