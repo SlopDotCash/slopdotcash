@@ -75,6 +75,7 @@ export effect function release(args: ReadonlyArray<string>) {
     const facts = try runFacts()
     provide systemGit {
       const anchored = environment !== "Production" || (try isAncestor(second ?? ".", historyAnchor, facts.sha))
+      if (!anchored) try Console.log(`::warning::Production release refused: the release anchor ${historyAnchor} is not an ancestor of ${facts.sha}`)
       try writeOutputs(try releaseCoverage(facts, environment, anchored))
     }
     return
