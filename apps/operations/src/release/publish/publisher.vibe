@@ -9,6 +9,7 @@ import { inheritedSuffix, inspectVersion, workerState } from "../rpc/worker.vibe
 import { type FeeVersionRead, type FeeVersionsRead, type ListedSite, PublicationFailed, Publisher, type ServedSite, type Target } from "../run/publisher.vibe"
 import { identityApp, identityClientId, identityProbes, slopbotHealth, traceApiOrigin, traceBoundary, tracePatience, verifySchedules } from "../verify/probes.vibe"
 import { type Patience, productionRootBytes, propagation, providerChecks, servedMismatches } from "../verify/served.vibe"
+import { slopbotOrigin } from "../../watch/checks.vibe"
 import { Cloudflare, cloudflare, pinnedWrangler } from "../wrangler/cloudflare.vibe"
 import { pagesSecretNames, tableNames } from "../wrangler/outputs.vibe"
 import { type Attester, attesterPlan, settlementProgram } from "./attesters.vibe"
@@ -428,11 +429,7 @@ export function publisher(options: PublisherOptions) {
         const values = try slopbotValueVars()
         const overrides = { vars: { ...(service === "Slopbot" ? values : {}), SLOPBOT_PRODUCER_REVISION: target.sourceSha }, withoutBindings: [] } satisfies Overrides
         const slopbot = try publishWorker(reviewed, publication, { overrides, triggers: true, secrets })
-        const origin = customDomain(reviewed)
-        if (service === "Slopbot") {
-          if (origin === undefined) throw refused(`${reviewed.path} names no custom domain`)
-          try slopbotHealth(origin)
-        }
+        if (service === "Slopbot") try slopbotHealth(customDomain(reviewed) ?? slopbotOrigin)
         return slopbot.tag
       }
       if (service === "Notify") {
