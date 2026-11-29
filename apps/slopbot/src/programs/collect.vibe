@@ -110,6 +110,7 @@ effect function written(args: ReadonlyArray<string>) {
       const discussions = checkpoint === undefined ? undefined : try discussionCache({
         directory: checkpoint.directory,
         kept: checkpoint.kept,
+        ...(checkpoint.confirmedDirectory === undefined ? {} : { confirmedDirectory: checkpoint.confirmedDirectory }),
         repositories: kept.repositories,
       })
       const rest = ingestionGitHub({
