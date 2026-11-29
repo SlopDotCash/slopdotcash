@@ -707,6 +707,22 @@
         "VIBESTACK_QUINT_EVALUATOR"
       ]
     },
+    "@repo/slopbot#build": {
+      "dependsOn": [
+        "gen",
+        "//#gen",
+        "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/migrations/**"
+      ],
+      "outputs": [
+        "dist/**",
+        "generated/**",
+        "storybook-static/**"
+      ]
+    },
     "@repo/slopbot#test": {
       "dependsOn": [
         "gen",

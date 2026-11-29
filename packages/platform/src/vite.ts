@@ -7,6 +7,7 @@ export interface Deployables {
   readonly workers?: Readonly<Record<string, string>>;
   readonly programs?: Readonly<Record<string, string>>;
   readonly nodeCompat?: ReadonlyArray<string>;
+  readonly localPrograms?: ReadonlyArray<string>;
   readonly outDir?: string;
   readonly emptyOutDir?: boolean;
   readonly minify?: boolean;
@@ -23,7 +24,8 @@ const workerConditions = ["workerd", "worker", "import", "default"];
 const nodeConditions = ["node", "import", "default"];
 const workerExternal = [/^cloudflare:/];
 const nodeCompatExternal = [/^cloudflare:/, /^node:/];
-const nodeExternal = [/^node:/, /^miniflare(?:\/|$)/u, /^wrangler(?:\/|$)/u, /^vite(?:\/|$)/u, ...builtinModules];
+const nodeExternal = [/^node:/, ...builtinModules];
+const localNodeExternal = [...nodeExternal, /^miniflare(?:\/|$)/u, /^wrangler(?:\/|$)/u, /^vite(?:\/|$)/u];
 
 function single(entry: string): UserConfig {
   return {
@@ -61,10 +63,10 @@ function environment(target: Target, outDir: string, emptyOutDir: boolean, minif
 /** @throws {never} */
 export function workerBuild(entry: string | Deployables): UserConfig {
   if (typeof entry === "string") return single(entry);
-  const { workers = {}, programs = {}, nodeCompat = [], outDir = "dist", emptyOutDir = true, minify = false } = entry;
+  const { workers = {}, programs = {}, nodeCompat = [], localPrograms = [], outDir = "dist", emptyOutDir = true, minify = false } = entry;
   const targets: ReadonlyArray<readonly [string, Target]> = [
     ...Object.entries(workers).map(([name, input]) => [`worker_${name}`, { input, file: `${name}.js`, conditions: workerConditions, external: nodeCompat.includes(name) ? nodeCompatExternal : workerExternal }] as const),
-    ...Object.entries(programs).map(([name, input]) => [`program_${name}`, { input, file: `programs/${name}.js`, conditions: nodeConditions, external: nodeExternal }] as const),
+    ...Object.entries(programs).map(([name, input]) => [`program_${name}`, { input, file: `programs/${name}.js`, conditions: nodeConditions, external: localPrograms.includes(name) ? localNodeExternal : nodeExternal }] as const),
   ];
   const environments = Object.fromEntries(targets.map(([name, target], index) => [name, environment(target, outDir, emptyOutDir && index === 0, minify)]));
   return {

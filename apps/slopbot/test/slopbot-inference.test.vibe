@@ -2,12 +2,46 @@ import { assert, layer } from "@effect/vitest"
 import type { D1Database } from "@repo/platform/bindings"
 import { webCrypto } from "@repo/platform/crypto"
 import { D1, type Statement, d1, sql } from "@repo/platform/d1"
-import { database, migrate, startWorker } from "@repo/platform/testing"
-import { migrationsDir } from "@repo/platform/testing/paths"
+import { bundle, database, migrate, startWorker } from "@repo/platform/testing"
+import { migrationsDir, repoRoot } from "@repo/platform/testing/paths"
 import type { ProviderCall } from "@repo/platform/testing/providers"
 import { QualificationFailed, qualifyValueModels } from "../src/programs/qualify.vibe"
 import { consumePendingValueRequests } from "../src/value/inference/consumer.vibe"
 import { type World, installed, qualificationProviders, repository, requested, revised, runOn, scripted, seeded, services, unresolvedVerdict } from "./support/inferenceWorker.vibe"
+
+module isolatedProgram {
+  import { execFileSync } from "node:child_process"
+  import { copyFileSync, mkdtempSync, rmSync } from "node:fs"
+  import { tmpdir } from "node:os"
+  import { join } from "node:path"
+  /** @throws {Error} */
+  export function run(built: string, args: ReadonlyArray<string>): string {
+    const dir = mkdtempSync(join(tmpdir(), "slop-bundle-"))
+    try {
+      const target = join(dir, "main.js")
+      copyFileSync(built, target)
+      return execFileSync(process.execPath, [target, ...args], { cwd: dir, encoding: "utf8", env: { PATH: process.env.PATH ?? "" } })
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+  /** @throws {Error} */
+  export function parseJsonLines(text: string): ReadonlyArray<unknown> {
+    const trimmed = text.trim()
+    return trimmed === "" ? [] : trimmed.split("\n").map((line) => JSON.parse(line) as unknown)
+  }
+  /** @throws {never} */
+  export function appRoot(root: string): string {
+    return join(root, "apps/slopbot")
+  }
+}
+import { appRoot, parseJsonLines, run as runIsolatedProgram } from isolatedProgram
+
+schema IsolatedSummary {
+  readonly path: string
+  readonly requests: number
+  readonly outcome: string
+}
 
 service Journey {
   readonly world: World
@@ -191,11 +225,29 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
     })
     const truncated = try failedWith({ ORBIO_API_KEY: "orbio-test-credential", SURPLUS_API_KEY: "surplus-test-credential" })
     const dryRun = try dryRunQualification(world)
-    try same({ missing, malformed, truncated, dryRun: dryRun.map((summary) => [summary.path, summary.requests, summary.outcome]), calls: world.providers.calls.filter(media).length - before }, {
+    const built = try promise(() => bundle(appRoot(repoRoot), { entry: "programs/main" }))
+    const isolatedRaw = try Effect.try(() => parseJsonLines(runIsolatedProgram(built, ["qualify-value-models", "--dry-run"])))
+    const isolatedDryRun = try Schema.decodeUnknownEffect(Schema.Array(IsolatedSummary))(isolatedRaw)
+    const isolatedSettings = try Effect.try(() => runIsolatedProgram(built, ["value-settings"]))
+    try same({
+      missing,
+      malformed,
+      truncated,
+      dryRun: dryRun.map((summary) => [summary.path, summary.requests, summary.outcome]),
+      isolatedDryRun: isolatedDryRun.map((summary) => [summary.path, summary.requests, summary.outcome]),
+      isolatedSettings,
+      calls: world.providers.calls.filter(media).length - before,
+    }, {
       missing: "Slopbot model qualification requires the protected main release and both provider keys.",
       malformed: "Slopbot model qualification failed; no publication is permitted.",
       truncated: "Slopbot model qualification failed; no publication is permitted.",
       dryRun: [["single", 0, "dry-run; no provider calls"], ["joint", 0, "dry-run; no provider calls"]],
+      isolatedDryRun: [
+        ["single", 0, "dry-run; no provider calls"],
+        ["joint", 0, "dry-run; no provider calls"],
+        ["general-review-counterexample", 0, "dry-run; no provider calls"],
+      ],
+      isolatedSettings: "",
       calls: 4,
     })
   }, { timeout: 300_000 })

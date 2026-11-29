@@ -5,5 +5,6 @@ export default defineConfig(
   workerBuild({
     workers: { backup: "src/workers/backup.vibe" },
     programs: { main: "src/programs/main.vibe", local: "src/programs/local.vibe" },
+    localPrograms: ["local"],
   }),
 );

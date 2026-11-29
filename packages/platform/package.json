@@ -10,6 +10,7 @@
       "types": "./.vibe/declarations/src/d1.d.vibe.ts",
       "default": "./src/d1.vibe"
     },
+    "./sqliteD1": "./src/sqliteD1.ts",
     "./r2": {
       "types": "./.vibe/declarations/src/r2.d.vibe.ts",
       "default": "./src/r2.vibe"

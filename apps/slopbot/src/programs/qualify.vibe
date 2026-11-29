@@ -2,8 +2,8 @@
 import { millisOf, nowSeconds } from "@repo/platform/clock"
 import { d1 } from "@repo/platform/d1"
 import { type ModelCall, type ModelReply, Provider, ProviderFailure, providers } from "@repo/platform/providers"
-import { database, migrate, startWorker } from "@repo/platform/testing"
-import { migrationsDir } from "@repo/platform/testing/paths"
+import { openMemoryD1 } from "@repo/platform/sqliteD1"
+import { qualificationMigrations } from "./migrations.ts"
 import { buildPrompt } from "../review/prompt.vibe"
 import { verdictOutput } from "../review/verdict.vibe"
 import { priceUsage } from "../route/calls.vibe"
@@ -221,16 +221,18 @@ const qualificationLedger = { settings: { monthly: qualificationBudgetMicroUsd, 
 
 const unconfigured: ReadonlySet<ModelCall["route"]> = new Set()
 
-effect function pathLedger(path: QualificationPath<unknown>["path"]) {
-  const started = try acquireRelease(sync(() => startWorker({ d1: { SLOPBOT_DB: `qualification-${path}` } })), (worker) => promise(() => worker.dispose()))
-  const applied = try tryPromise({ try: () => migrate(started, "SLOPBOT_DB", migrationsDir), catch: () => new QualificationFailed({ message: failure }) })
-  if (applied.some((file) => file.error !== undefined)) throw new QualificationFailed({ message: failure })
-  return try tryPromise({ try: () => database(started, "SLOPBOT_DB"), catch: () => new QualificationFailed({ message: failure }) })
+effect function pathLedger() {
+  if (qualificationMigrations.length === 0) throw new QualificationFailed({ message: failure })
+  const opened = try acquireRelease(
+    Effect.try({ try: () => openMemoryD1(qualificationMigrations), catch: () => new QualificationFailed({ message: failure }) }),
+    (ledger) => sync(() => ledger.close()),
+  )
+  return opened.database
 }
 
 effect function inferredOnLedger<T>(path: QualificationPath<T>, transport: QualificationTransport, dryRun: boolean) {
   const inner = try Provider
-  const db = try pathLedger(path.path)
+  const db = try pathLedger()
   const deadline = (try nowSeconds()) + 900
   const metered = { configured: dryRun ? unconfigured : inner.configured, complete: transport.complete }
   provide d1(db), InferenceConfig = qualificationLedger, Provider = metered {
