@@ -6,7 +6,7 @@ on:
       operation:
         description: Operation to run
         type: choice
-        options: [sandbox-qualification, inspect-slopbot-runtime, asi-november-closeout]
+        options: [sandbox-qualification, inspect-slopbot-runtime, asi-november-closeout, renew-optional-intake]
         default: sandbox-qualification
       mode:
         description: "Sandbox qualification: plan only by default; execute runs harmless deployed probes after the exact staging release"
@@ -38,6 +38,64 @@ env:
   TURBO_CACHE: "local:rw"
 
 jobs:
+  renew-optional-intake:
+    name: Renew the production optional intake observation
+    if: >-
+      github.repository == 'SlopDotCash/slopdotcash' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor_id == '18633264' &&
+      github.triggering_actor == 'lalalune' &&
+      inputs.operation == 'renew-optional-intake'
+    environment: slop-production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          job: renew-optional-intake
+          verification: "false"
+          publication: "true"
+      - run: pnpm all build --filter=@repo/operations
+      - name: Renew from GitHub's reporting status
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node apps/operations/dist/programs/main.js health renew production operator | tee "$RUNNER_TEMP/slop-intake-renewal.json"
+      - name: Verify the public observation
+        run: |
+          set -euo pipefail
+          iso_millis='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$'
+          if ! stamp=$(jq -ersR --arg iso "$iso_millis" '
+            split("\n")
+            | map(fromjson? | objects | select(.result == "Renewed" and .enabled == true)
+              | .verifiedAt | strings | select(test($iso)))
+            | select(length == 1)
+            | .[0]
+          ' "$RUNNER_TEMP/slop-intake-renewal.json"); then
+            echo '::error::The command did not report one successful renewal.'
+            exit 1
+          fi
+          for attempt in 1 2 3; do
+            if curl --fail --silent --show-error --max-time 15 https://api.slop.cash/api/v1/private-request-intake | jq -e --arg stamp "$stamp" --arg iso "$iso_millis" '
+              .enabled == true and .source == "github-public-status"
+              and (.verifiedAt | strings | test($iso) and . >= $stamp)
+            ' > /dev/null; then
+              printf 'Public intake observation verified at or after %s\n' "$stamp"
+              exit 0
+            fi
+            if [[ "$attempt" != 3 ]]; then sleep 2; fi
+          done
+          echo '::error::The public intake observation did not match the renewal.'
+          exit 1
+
   sandbox-qualification:
     name: Qualify deployed staging sandbox
     if: inputs.operation == 'sandbox-qualification' && github.ref == 'refs/heads/develop'
