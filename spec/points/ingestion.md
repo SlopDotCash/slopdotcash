@@ -42,7 +42,26 @@ on the operator's own runner), the checkpoint directory is that folder's
 8 GiB. A kept answer whose address fixes a commit id may be reused until
 GitHub has not confirmed it for 45 days; every other answer still lapses
 after 48 hours. Every reuse is still a conditional request that GitHub must
-answer 304 with the saved ETag. A checkpoint that is not kept is unchanged.
+answer 304. A checkpoint that is not kept is unchanged.
+
+Operator decision, 29 November 2026: a commit's file page
+(`commits/<sha>?per_page=100&page=<n>`) and a Git commit or tree are
+revalidated with `If-Modified-Since` and the `Last-Modified` saved with the
+answer, in a kept directory and in one that is not. GitHub's ETag for one
+address differs between credentials and the collector's token is new in
+every run and every hour, while GitHub answers the date check alike under
+every credential (measured on a public commit page on that day: 304 without
+spending the allowance under a token, 200 for another credential's ETag). A
+304 by date does not extend the answer's life, so it is read in full again
+once its last full read is as old as the directory allows. A comparison, a
+blob and a pull request discussion page still send the saved ETag, which the
+304 must repeat: the collector reads commit author accounts from a
+comparison, and a date check would not see one change.
+
+A checkpoint directory, kept or not, holds answers for every collected
+repository whose GraphQL node id the registry records, under its registered
+id and under its current GitHub name. The collector says at its start how
+many repositories that is and names any it reads without the directory.
 
 ## Story: Read GitHub without retrying writes or inventing success
 

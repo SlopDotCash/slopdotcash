@@ -1626,13 +1626,13 @@ lemma MonthlyObligationUpdateFrame(m: Monthly, via: string, after: Monthly)
   requires inv(m) && m.phase.Funded? && (after.phase.Funded? || after.phase.Completed?)
   requires via != "adjust" && via != "cut"
   requires after.project == m.project && after.period == m.period && after.now == m.now && after.automatic == m.automatic
-  requires after.earlyCloseAt == m.earlyCloseAt && after.lateProposedAt == m.lateProposedAt && after.changes == m.changes && after.cuts == m.cuts
+  requires after.earlyCloseAt == m.earlyCloseAt && after.changes == m.changes && after.cuts == m.cuts
   requires after.total == m.total && after.cap == m.cap && after.shares == m.shares && after.proposedShares == m.proposedShares
   requires after.sequence == m.sequence && after.latestCutAt == m.latestCutAt && after.frozenAt == m.frozenAt
   requires after.reviewedOctober == m.reviewedOctober && after.revision == m.revision && after.notices == m.notices
   requires after.publicCuts == m.publicCuts && after.banned == m.banned && after.trigger == m.trigger
   requires after.frozenSequence == m.frozenSequence && after.frozenBy == m.frozenBy && after.exclusions == m.exclusions
-  requires after.snapshotDigest == m.snapshotDigest && after.underfundedNotice == m.underfundedNotice && after.pledgedVault == m.pledgedVault
+  requires after.snapshotDigest == m.snapshotDigest && after.underfundedNotice == m.underfundedNotice && after.pledgedVault == m.pledgedVault && after.lateProposedAt == m.lateProposedAt
   ensures alwaysCloseoutOnlyForTheReviewedMonth(after)
   ensures alwaysCloseoutUnchanged(after)
   ensures alwaysAllocationConserved(after)

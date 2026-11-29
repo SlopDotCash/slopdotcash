@@ -4,8 +4,9 @@ import { webCrypto } from "@repo/platform/crypto"
 import { outboundVia } from "@repo/platform/http"
 import { settableClock } from "@repo/platform/testing/clock"
 import { type OpenReference, collectOpen, identities } from "../src/census/collect.vibe"
-import { collectedTargets, fetchRegistry, registeredProjects, registryAnswer } from "../src/census/projects.vibe"
+import { collectedTargets, fetchRegistry, recordedRepositories, registeredProjects, registryAnswer } from "../src/census/projects.vibe"
 import { type RecollectionCause, assertReviewCensusStable, collectReviewCensus, recollectedOnce } from "../src/census/reviews.vibe"
+import { keptRepositories } from "../src/ingestion/discussions.vibe"
 import { Graphql, SourceNodeUnavailable, graphqlClient } from "../src/ingestion/graphql.vibe"
 import { atomicWrite } from "../src/snapshot/files.vibe"
 import { type WindowBounds, publishRefresh, startWindow, observe, windowBounds, windowRun } from "../src/window/window.vibe"
@@ -153,10 +154,18 @@ it.live('Paused, retired, quarantined and unregistered legacy projects are never
     const [owner, name] = id.split("/")
     return { projectId, id, owner, name, displayName: id, githubUrl: `https://github.com/${id}`, description, integrationBranch: "main", aliases: [], expectedNodeId: null, countsFrom: null, role }
   }
+  const kept = keptRepositories([
+    ...(try recordedRepositories(registered)),
+    { id: "ada/before", owner: "ada", name: "after", recordedNodeId: "R_moved" },
+    { id: "ada/unrecorded", owner: "ada", name: "unrecorded", recordedNodeId: null },
+    { id: "ada/claimed", owner: "ada", name: "claimed", recordedNodeId: "R_first" },
+    { id: "ada/claimed", owner: "ada", name: "claimed", recordedNodeId: "R_second" },
+  ])
   try same({
     paths: served.paths,
     views: registered.map((project) => [project.projectId, project.view]),
     targets,
+    kept,
     refusals,
     unregisteredLegacy,
     movedBack,
@@ -178,6 +187,16 @@ it.live('Paused, retired, quarantined and unregistered legacy projects are never
       target("widgets", repository, "The widgets source repository.", "member"),
       target("eliza", "elizaOS/eliza", "The eliza source repository.", "member"),
     ],
+    kept: {
+      repositories: [
+        { name: "elizaos/asi", nodeId: "R_asi" },
+        { name: repository, nodeId: "R_widgets" },
+        { name: "elizaos/eliza", nodeId: "R_eliza" },
+        { name: "ada/before", nodeId: "R_moved" },
+        { name: "ada/after", nodeId: "R_moved" },
+      ],
+      unkept: ["ada/unrecorded", "ada/claimed"],
+    },
     refusals: [["paused-gadgets", "NotCollected"], ["delisted", "NotCollected"], ["held", "NotCollected"]],
     unregisteredLegacy: "NotCollected",
     movedBack: "CensusWindowBack",
@@ -187,7 +206,7 @@ it.live('Paused, retired, quarantined and unregistered legacy projects are never
   })
 })
 
-it.live('A changed review census recollects every source once and a second change stops the collection (spec/points/census.md, "A live collection spends at most 4,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget")', () => effect {
+it.live('A changed review census recollects every source once and a second change stops the collection (spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget")', () => effect {
   const clock = settableClock(start)
   const world = try Effect.try(() => seeded(clock.now))
   const pull = { id: nodeIdOf(world.fake, 4) }
