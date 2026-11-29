@@ -20,14 +20,15 @@ import { commitAwardCalldata } from "../src/chain/evm/actions.ts"
 import { decodeEscrowLogs } from "../src/chain/evm/events.ts"
 import { type MonthlyReservation, type SumTree, SOURCE_SEQUENCE_CALL, commitMonthlyLeafCalldata, monthlyReleaseDigest, monthlyReserveDigest, reserveMonthlyCalldata, sumTree } from "../src/chain/evm/monthlyRoot.ts"
 import { TOTALS_CALL, decodeCounters } from "../src/chain/evm/totals.ts"
-import { ReleaseReady } from "../src/client/reserveRelease.vibe"
+import { monthlyReleases } from "../src/live.vibe"
+import { type ReleaseCall, ReserveReleases } from "../src/reserveRelease/routes.vibe"
 import { type AttesterObjectEnv, attesterRoutes } from "../src/signer/attesterRoutes.vibe"
 import { parseBaseUnits } from "../src/kernels/amounts.ts"
 import { ordinaryFeeBase } from "../src/kernels/fees.ts"
 import { PAYOUT_FEE_BASIS_POINTS, WITHDRAWAL_FEE_BASIS_POINTS } from "../src/kernels/networks.ts"
 import { createJournal, journaled } from "../src/journal/journal.vibe"
 import { MonthlyFacts, awardSource, executionSnapshot } from "../src/monthly/store.vibe"
-import { ReleaseApprover, ReleaseRefused, type OwnerReleaseRequest, checkRelease, prepareRelease } from "../src/reserveRelease/release.vibe"
+import { ReleaseApprover, ReleaseRefused, type OwnerReleaseRequest, prepareRelease } from "../src/reserveRelease/release.vibe"
 import { AttesterConfig, attesterConfig, reviewedDeployment } from "../src/signer/evm.vibe"
 import { publishMonthlyAuthorizations } from "../src/signer/monthlyRoot.vibe"
 import { releaseApprover } from "../src/signer/reserveRelease.vibe"
@@ -466,7 +467,7 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     }))
   })
 
-  it.effect('A proved wrong total is approved over the finalized reserve, the owner signs and free funds return; healthy, partial and stale reviews refuse (spec/settlement/reserveRelease.md, "Current authority and fresh complete wrong-total evidence permit approval"; spec/settlement/reserveRelease.md, "The original balances and allocation survive every recovery step"; spec/settlement/reserveRelease.md, "Finalized release returns the whole untouched reserve"; spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade")', () => effect {
+  it.effect(`A proved wrong total is approved through the Pages service binding, then the owner signs and free funds return; healthy, partial and stale reviews refuse (spec/settlement/reserveRelease.md, "Only an EVM vault's release reaches service approval"; spec/settlement/reserveRelease.md, "Current authority and fresh complete wrong-total evidence permit approval"; spec/settlement/reserveRelease.md, "The original balances and allocation survive every recovery step"; spec/settlement/reserveRelease.md, "Finalized release returns the whole untouched reserve"; spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade")`, () => effect {
     const { escrow } = try Bench
     const authority = try lower(escrow.roles.authority)
     const wrong = try reserved("release-wrong", 0x7e1ea5e1n, 1_000_000n)
@@ -483,13 +484,18 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     provide try releaseLayer([wrong, healthy, partial, stale]) {
       try createJournal()
       const handler = try attesterHandler([wrong, healthy, partial, stale], wrong)
-      const call = try Effect.try(() => JSON.stringify({ request: requestOf(wrong), owner: { githubId: steward } }))
+      const call = { request: requestOf(wrong), owner: { githubId: steward } }
       const malformed = try posted(handler, releasePath, "{\"request\":{}}")
       const unparsable = try posted(handler, releasePath, "{\"request\":")
-      const security = try posted(handler, "/v1/security/monthly-reserve-release", call)
-      const answered = try posted(handler, releasePath, call)
-      const prepared = Schema.decodeUnknownEffect(ReleaseReady)(answered.body) catch () => undefined
-      if (prepared === undefined) return try die(new Error(`the attester route did not answer a ready plan: ${answered.status} ${JSON.stringify(answered.body)}`))
+      const security = try posted(handler, "/v1/security/monthly-reserve-release", JSON.stringify(call))
+      const missing = try Effect.flip(Effect.provide(effect {
+        return try (try ReserveReleases).release(call)
+      }, monthlyReleases({})))
+      const release = (request: ReleaseCall) => Effect.provide(effect {
+        return try (try ReserveReleases).release(request)
+      }, monthlyReleases({ MONTHLY_RELEASE_BASE: { fetch: handler } }))
+      const prepared = try release(call)
+      if (prepared.status !== "ready") return try die(new Error(`the service binding did not answer a ready plan: ${prepared.status}`))
       const forged = (try ReleaseApprover).approve({ network, vault: wrong.vault, period, digest: word(0xa11ce5n), identityAuthority: authority }) catch (error) => error.reason
       const allocationDigest = bytes32(prepared.terms.allocationDigest)
       const allocationRoot = bytes32(prepared.terms.allocationRoot)
@@ -497,7 +503,7 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       const computed = try Effect.try(() => monthlyReleaseDigest({ chainId: escrow.chainId, vault: wrong.vault }, NOVEMBER_2026, { allocationDigest, allocationRoot, expectedRemaining: BigInt(prepared.terms.expectedRemaining), releasedGross: BigInt(prepared.terms.releasedGross) }))
       const sent = try promise(() => escrow.send(escrow.roles.owner.address, wrong.vault, prepared.transaction.data as Hex))
       try finalize(escrow)
-      const checked = try checkRelease({ ...requestOf(wrong), planId: prepared.planId, transactionId: sent.transactionHash }, try registered(wrong))
+      const checked = try release({ ...call, request: { ...call.request, planId: prepared.planId, transactionId: sent.transactionHash } })
       const firstReview = try review(stale)
       try promise(() => escrow.chain.rpc("evm_mine", []))
       try finalize(escrow)
@@ -510,7 +516,7 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       const releasedFree = try freeOf(wrong.vault)
       const owner = try lower(escrow.roles.owner)
       try Effect.try(() => assert.deepStrictEqual({
-        route: { malformed, unparsable, security, ready: [answered.status, prepared.status] },
+        route: { malformed, unparsable, security, unbound: missing._tag, ready: prepared.status },
         forged,
         signer: recoverDigest(computed, `0x${prepared.signatureHex}` as Hex)?.toLowerCase(),
         terms: [prepared.terms.expectedRemaining, prepared.terms.releasedGross],
@@ -528,7 +534,8 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
           malformed: { status: 400, body: { error: "invalid_request" } },
           unparsable: { status: 409, body: { error: "execution_pending_or_rejected" } },
           security: { status: 404, body: "Not found" },
-          ready: [200, "ready"],
+          unbound: "ReleaseUnavailable",
+          ready: "ready",
         },
         forged: "The requested digest is not the finalized release of this reserve",
         signer: authority,
