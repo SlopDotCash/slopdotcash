@@ -1,4 +1,4 @@
-// spec/settlement/monthly.md, "The owner may finalize early; the coordinator freezes at the cutoff unless the default is off"; spec/settlement/monthly.md, "The trusted workflow proposes in the first three days for an active, funded, verified project"
+// spec/settlement/monthly.md, "The owner may finalize early; the coordinator freezes at the cutoff unless the default is off"; spec/settlement/monthly.md, "The trusted workflow proposes in the first three days for an active, funded project with a registered vault"
 import { cutoffSeconds, firstAutomaticPeriod, monthEnd, monthStart, proposalWindowSeconds, validPeriod } from "../../gen/settlement__monthly.ts";
 
 export type Period = number & { readonly __brand: "Period" };

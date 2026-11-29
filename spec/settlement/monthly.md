@@ -39,8 +39,8 @@ import maintainerShare as S from "./maintainerShare"
 import asiNovemberCloseout as C from "./asiNovemberCloseout"
 type Role = ProjectOwner | Steward | RepositoryAdmin | Writer | NoRole
 type AuthorityFact = { actor: int, role: Role, banned: bool, revision: int }
-type Eligibility = { revision: int, active: bool, verifiedPool: bool, paused: bool, restricted: bool, retired: bool,
-  vaultRegistered: bool, networkServed: bool, receiptPolicyActive: bool, monthlyPoolReward: bool }
+type Eligibility = { revision: int, active: bool, paused: bool, restricted: bool, retired: bool,
+  vaultRegistered: bool, networkServed: bool, monthlyPoolReward: bool }
 type RevisionFact = { number: int, effectivePeriod: int, monthlyAmount: M::Amount, maximum: M::Amount, rewardStartAt: int,
   vault: str, asset: str, feePolicy: str, exclusions: List[X::Exclusion] }
 type MonthlyPhase = Unopened | Collecting | NoProposal | Proposed | Frozen | Funded | Completed
@@ -61,8 +61,8 @@ type Monthly = { project: str, period: int, phase: MonthlyPhase, skip: SkipReaso
   latestCutAt: int, frozenAt: int, pledgedVault: str, earlyCloseAt: int, reviewedOctober: bool }
 pure val noRevision: RevisionFact = { number: 0, effectivePeriod: 0, monthlyAmount: M::zero, maximum: M::zero, rewardStartAt: 0,
   vault: "", asset: "", feePolicy: "", exclusions: List() }
-pure val noEligibility: Eligibility = { revision: 0, active: false, verifiedPool: false, paused: false, restricted: false,
-  retired: false, vaultRegistered: false, networkServed: false, receiptPolicyActive: false, monthlyPoolReward: false }
+pure val noEligibility: Eligibility = { revision: 0, active: false, paused: false, restricted: false,
+  retired: false, vaultRegistered: false, networkServed: false, monthlyPoolReward: false }
 pure val initial: Monthly = { project: "eliza", period: 0, phase: Unopened, skip: NoSkip, now: 1793491200, automatic: true,
   settingsSequence: 0, eligibility: noEligibility, revision: noRevision, currentRevision: noRevision, cap: M::zero,
   snapshotDigest: "", exclusions: List(), shares: List(), total: M::zero, sequence: 0, trigger: NoTrigger, frozenSequence: 0,
@@ -102,13 +102,21 @@ pure def canObserveRevision(m: Monthly, revision: RevisionFact): bool =
 pure def observeRevision(m: Monthly, revision: RevisionFact): Monthly = { ...m, currentRevision: revision }
 ```
 
-### The trusted workflow proposes in the first three days for an active, funded, verified project
+### The trusted workflow proposes in the first three days for an active, funded project with a registered vault
 
 The proposal is stored once, during the first three UTC days after the month
-ends, for an active verified monthly-pool project with an active receipt
-policy, a reward start before the month ends and a registered vault, whose
+ends, for an active monthly-pool project that is neither paused nor retired,
+with a reward start before the month ends and a registered vault, whose
 escrow policy is effective for the month and whose monthly amount is
-positive. The revision used is the current one the month observed. The pool
+positive. Operator decision, 29 November 2026: the stored repository receipt
+authority (`authority.state`) and the receipt policy state do not decide
+this. A project activated by the [setup check](../backend/projects.md) keeps
+an unverified stored authority and a pending receipt policy until a later
+revision adds its repository proof, and that activation already requires the
+owner's current GitHub authority, an installed Slopbot and admission
+clearance. The receipt policy governs signed run receipts only, never
+whether merged work counts. The revision used is the current one the month
+observed. The pool
 equals that revision's monthly amount: unallocated funds never raise a later
 month. Apart from a published maintainer share, weights come only from a
 complete accepted-work snapshot minus that revision's own payout exclusion
@@ -149,8 +157,7 @@ pure def proposalShares(snapshot: X::WorkSnapshot, exclusions: List[X::Exclusion
   mergedShares(points, S::maintainerShares(pool, S::shareWeights(record, exclusions)))
 pure def proposalWindowOpen(m: Monthly): bool = m.now >= monthEnd(m.period) and m.now < monthEnd(m.period) + proposalWindowSeconds
 pure def projectMayPropose(e: Eligibility, revision: RevisionFact): bool = e.revision == revision.number and e.revision > 0
-  and e.active and e.verifiedPool and not(e.paused) and not(e.retired) and e.vaultRegistered
-  and e.receiptPolicyActive and e.monthlyPoolReward
+  and e.active and not(e.paused) and not(e.retired) and e.vaultRegistered and e.monthlyPoolReward
 pure def canPropose(m: Monthly, snapshot: X::WorkSnapshot, exclusions: List[X::Exclusion], revision: RevisionFact, basisPoints: int,
   record: S::DecisionRecord): bool =
   val weights = X::rewardWeights(snapshot, exclusions)
@@ -704,8 +711,8 @@ pure def sometimesLateCutHoldsDefaultOff(m: Monthly): bool = m.phase == Proposed
 pure val periodValues = Set(202611, 202610)
 pure val nowValues = Set(1793491300, 1793577600, 1795046500, 1796083300, 1796169600, 1796256100, 1796342400, 1796342600, 1796343000)
 pure val reasonLengthValues = Set(19, 20, 500)
-pure val eligible: Eligibility = { revision: 1, active: true, verifiedPool: true, paused: false, restricted: false,
-  retired: false, vaultRegistered: true, networkServed: true, receiptPolicyActive: true, monthlyPoolReward: true }
+pure val eligible: Eligibility = { revision: 1, active: true, paused: false, restricted: false,
+  retired: false, vaultRegistered: true, networkServed: true, monthlyPoolReward: true }
 pure val eligibilityValues = Set(eligible, { ...eligible, paused: true }, { ...eligible, revision: 2 }, { ...eligible, restricted: true })
 pure val revisionSample: RevisionFact = { number: 1, effectivePeriod: 202609, monthlyAmount: List(10), maximum: M::maxU128,
   rewardStartAt: 1790000000, vault: "vault", asset: "usdc", feePolicy: "v2", exclusions: List() }

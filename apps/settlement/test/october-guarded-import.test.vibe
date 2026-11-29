@@ -132,7 +132,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       const facts = {
         current: { number: 1, manifest, manifestSha256: proposal.manifestSha256 },
         served: new Set([proposal.network]),
-        eligibility: { revision: 1, active: true, verifiedPool: true, paused: false, restricted: false, retired: false, vaultRegistered: true, networkServed: true, receiptPolicyActive: true, monthlyPoolReward: true },
+        eligibility: { revision: 1, active: true, paused: false, restricted: false, retired: false, vaultRegistered: true, networkServed: true, monthlyPoolReward: true },
       } satisfies MonthFacts
       const consumed = try loadedMonth({ projectId: "eliza", period }, facts)
       try Effect.sync(() => {
