@@ -46,6 +46,10 @@ layer(Layer.merge(NodeServices.layer, webCrypto), { excludeTestServices: true })
     const args = ["readiness", "--registry", registry, "--extended-testnets"]
     try fs.writeFileString(registry, JSON.stringify(snapshot))
     const dispatcher = (network: string, service: string, binding: string) => JSON.stringify({ vars: { PAYMENT_NETWORKS: JSON.stringify([network]) }, services: [{ binding, service }] })
+    const { genesisHash: _genesis, ...registered } = { ...solanaPin, factory: null, factoryCodeSha256: null, registrar: null }
+    const registeredPins = try paymentDeployments({ projects: [{ id: "registered", escrow: { deployments: [registered] } }] }, { testnet: true, network: "solana-devnet", scope: "ordinary" })
+    const withFactory = try paymentDeployments({ projects: [{ id: "registered", escrow: { deployments: [{ ...registered, factory: address }] } }] }, { testnet: true, network: "solana-devnet", scope: "ordinary" }).pipe(Effect.flip)
+    try sync(() => assert.deepStrictEqual({ registeredPins, withFactory: withFactory.message }, { registeredPins: [{ projectId: "registered", ...solanaPin, chain: "solana" }], withFactory: "registered solana-devnet: deployment record is incomplete" }))
     for (const network of testnets) {
       const attester = `${directory}/${network}-attester.json`
       const dispatch = `${directory}/${network}-dispatcher.json`
