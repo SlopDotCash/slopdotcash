@@ -7,6 +7,9 @@ export const maxDiscussionAgeMs = 48 * 60 * 60 * 1_000
 export const maxDiscussionBodyBytes = 2 * 1024 * 1024
 export const maxImmutableBodyBytes = 8 * 1024 * 1024
 export const discussionReserveBytes = 256 * 1024 * 1024
+export const keptImmutableAgeMs = 45 * 24 * 60 * 60 * 1_000
+export const keptDiscussionEntries = 500_000
+export const keptDiscussionBytes = 8 * 1024 * 1024 * 1024
 export const maxMetadataBytes = 2_048
 export const entryName = /^[a-f0-9]{64}\.bin$/u
 
@@ -36,6 +39,7 @@ export interface CheckpointRepository {
 export interface DiscussionCacheOptions {
   readonly directory: string
   readonly repositories: ReadonlyArray<CheckpointRepository>
+  readonly kept?: boolean
 }
 
 export interface CachedDiscussion {
@@ -55,12 +59,14 @@ export interface DiscussionCache {
 export interface DiscussionCheckpoint {
   readonly directory: string
   readonly deadlineMs: number
+  readonly kept: boolean
 }
 
 interface Admission {
   readonly nodeId: string
   readonly href: string
   readonly maxBody: number
+  readonly maxAgeMs: number
   readonly reserve: number
   valid(value: unknown): boolean
   admitted(): boolean
@@ -134,16 +140,26 @@ export effect function discussionCheckpoint() {
   const directory = try Config.withDefault(Config.String("SLOP_DISCUSSION_CHECKPOINT"), "")
   const deadline = try Config.withDefault(Config.String("SLOP_DISCUSSION_DEADLINE_MS"), "")
   if (directory === "" && deadline === "") return undefined
+  const kept = (try Config.withDefault(Config.String("SLOP_DISCUSSION_KEPT"), "")) === "1"
   const actions = try Config.withDefault(Config.String("GITHUB_ACTIONS"), "")
   const ref = try Config.withDefault(Config.String("GITHUB_REF"), "")
   const event = try Config.withDefault(Config.String("GITHUB_EVENT_NAME"), "")
   const deadlineMs = deadline.trim() === "" ? Number.NaN : Number(deadline)
   const now = try Clock.currentTimeMillis
   try refuseIf(actions !== "true" || ref !== "refs/heads/main" || !["push", "workflow_dispatch"].includes(event) || directory === "" || !Number.isSafeInteger(deadlineMs) || deadlineMs <= now, "Invalid trusted production discussion checkpoint settings")
-  return { directory, deadlineMs } satisfies DiscussionCheckpoint
+  return { directory, deadlineMs, kept } satisfies DiscussionCheckpoint
 }
 
-effect function retained(fs: FileSystem.FileSystem, directory: string, sizes: Map<string, number>) {
+interface Retention {
+  readonly entries: number
+  readonly bytes: number
+  readonly immutableAgeMs: number
+}
+
+const checkpointRetention: Retention = { entries: maxDiscussionEntries, bytes: maxDiscussionBytes, immutableAgeMs: maxDiscussionAgeMs }
+const keptRetention: Retention = { entries: keptDiscussionEntries, bytes: keptDiscussionBytes, immutableAgeMs: keptImmutableAgeMs }
+
+effect function retained(fs: FileSystem.FileSystem, directory: string, sizes: Map<string, number>, retention: Retention) {
   try fs.makeDirectory(directory, { recursive: true, mode: 0o700 })
   const root = try fs.lstat(directory)
   try refuseIf(root.type !== "Directory", "Invalid GitHub discussion cache directory")
@@ -153,7 +169,7 @@ effect function retained(fs: FileSystem.FileSystem, directory: string, sizes: Ma
     const size = Number((try fs.lstat(`${directory}/${entry.name}`)).size)
     total += size
     sizes.set(entry.name, size)
-    try refuseIf(sizes.size > maxDiscussionEntries || total > maxDiscussionBytes, "GitHub discussion cache exceeds its retention bounds")
+    try refuseIf(sizes.size > retention.entries || total > retention.bytes, "GitHub discussion cache exceeds its retention bounds")
   }
   return total
 }
@@ -168,10 +184,11 @@ export effect function discussionCache(options: DiscussionCacheOptions) {
   const fs = try FileSystem.FileSystem
   const crypto = try Experimental.Crypto.Crypto
   const directory = options.directory
+  const retention = options.kept === true ? keptRetention : checkpointRetention
   const sizes = new Map<string, number>()
   const writing = new Set<string>()
   const publicPulls = new Set<string>()
-  let totalBytes = retained(fs, directory, sizes) catch effect (error) => {
+  let totalBytes = retained(fs, directory, sizes, retention) catch effect (error) => {
     if (error._tag === "CheckpointInvalid") throw error
     throw new CheckpointInvalid({ message: "Invalid GitHub discussion cache directory" })
   }
@@ -181,7 +198,7 @@ export effect function discussionCache(options: DiscussionCacheOptions) {
   }
 
   function cached(admission: Admission): DiscussionEntry {
-    const { nodeId, href, maxBody, reserve } = admission
+    const { nodeId, href, maxBody, maxAgeMs, reserve } = admission
 
     effect function name() {
       return `${try digest(JSON.stringify(["1", nodeId, href, accept, apiVersion]))}.bin`
@@ -208,7 +225,7 @@ export effect function discussionCache(options: DiscussionCacheOptions) {
         if (
           metadata?.version !== 1 || metadata.key !== file ||
           typeof metadata.etag !== "string" || !etagPattern.test(metadata.etag) ||
-          typeof observedAt !== "number" || !Number.isSafeInteger(observedAt) || observedAt > now || now - observedAt > maxDiscussionAgeMs ||
+          typeof observedAt !== "number" || !Number.isSafeInteger(observedAt) || observedAt > now || now - observedAt > maxAgeMs ||
           metadata.digest !== try digest(bytes) || !(try validBody(bytes))
         ) return undefined
         return { etag: metadata.etag, bytes } satisfies CachedDiscussion
@@ -230,7 +247,7 @@ export effect function discussionCache(options: DiscussionCacheOptions) {
         const metadata = utf8(`${JSON.stringify({ version: 1, key: file, etag, observedAt: try Clock.currentTimeMillis, digest: try digest(bytes) })}\n`)
         const size = metadata.length + bytes.length
         const previous = sizes.get(file) ?? 0
-        if ((previous === 0 && sizes.size >= maxDiscussionEntries) || totalBytes + size - previous > maxDiscussionBytes - reserve || writing.has(file)) return
+        if ((previous === 0 && sizes.size >= retention.entries) || totalBytes + size - previous > retention.bytes - reserve || writing.has(file)) return
         const temporary = `${directory}/${file}.${try provideService(randomId(), Experimental.Crypto.Crypto, crypto)}.tmp`
         const content = new Uint8Array(size)
         content.set(metadata, 0)
@@ -268,7 +285,7 @@ export effect function discussionCache(options: DiscussionCacheOptions) {
     if (read !== null && validator !== undefined) {
       const nodeId = repositories.get((read[1] ?? "").toLowerCase())
       if (nodeId === undefined) return undefined
-      return cached({ nodeId, href, maxBody: maxImmutableBodyBytes, reserve: discussionReserveBytes, valid: validator, admitted: () => true, observe: () => undefined })
+      return cached({ nodeId, href, maxBody: maxImmutableBodyBytes, maxAgeMs: retention.immutableAgeMs, reserve: discussionReserveBytes, valid: validator, admitted: () => true, observe: () => undefined })
     }
     const match = discussionPath.exec(parsed.pathname)
     if (match === null) return undefined
@@ -289,11 +306,12 @@ export effect function discussionCache(options: DiscussionCacheOptions) {
       nodeId,
       href,
       maxBody: maxDiscussionBodyBytes,
+      maxAgeMs: maxDiscussionAgeMs,
       reserve: 0,
       valid: (value) => matchesDiscussion(value, number, pullUrl, repository, nodeId, fragment),
       admitted: () => fragment === undefined || publicPulls.has(pullUrl),
       observe: () => {
-        if (fragment === undefined && publicPulls.size < maxDiscussionEntries) publicPulls.add(pullUrl)
+        if (fragment === undefined && publicPulls.size < retention.entries) publicPulls.add(pullUrl)
       },
     })
   }

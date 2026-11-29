@@ -19163,18 +19163,18 @@
     },
     {
       "path": "spec/points/ingestion.md",
-      "sha256": "dc5395ba91aa2ad343bdbd6903dbfaac87ec8b19fb39bf70c635129963224525",
+      "sha256": "88df2f233f001e26a9b9300e36f7cb79e6a95499be936627bfc6f2ce24840197",
       "module": "points__ingestion",
       "stories": [
         {
           "heading": "Story: Read GitHub without retrying writes or inventing success",
-          "line": 37
+          "line": 47
         }
       ],
       "rules": [
         {
           "heading": "Story: Read GitHub without retrying writes or inventing success / A read classifies each response and waits only for a rate limit",
-          "line": 39,
+          "line": 49,
           "definitions": [
             "Method",
             "Origin",
@@ -19228,7 +19228,7 @@
         },
         {
           "heading": "Story: Read GitHub without retrying writes or inventing success / A multi-part leaderboard is read as one content-addressed generation",
-          "line": 151,
+          "line": 161,
           "definitions": [
             "Part",
             "PartsManifest",
@@ -19243,7 +19243,7 @@
         },
         {
           "heading": "Story: Read GitHub without retrying writes or inventing success / Simulation samples include limits, authorization refusals and generations",
-          "line": 181,
+          "line": 191,
           "definitions": [
             "xValues",
             "atValues",
@@ -19768,18 +19768,18 @@
     },
     {
       "path": "spec/points/localGitObjects.md",
-      "sha256": "ffa134b188c00bff566054445528a26fedac064780176015032b612495dfe573",
+      "sha256": "56adb964a2119788e6208d3f399dc44f467419d9449fdc3fcdd3ce978284b697",
       "module": "points__localGitObjects",
       "stories": [
         {
           "heading": "Story: Read immutable Git objects without spending the GitHub allowance",
-          "line": 15
+          "line": 20
         }
       ],
       "rules": [
         {
           "heading": "Story: Read immutable Git objects without spending the GitHub allowance / A Git tree or commit read is answered from a local clone only when the answer is certain to equal GitHub's",
-          "line": 22,
+          "line": 27,
           "definitions": [
             "maxTreeEntries",
             "maxLocalBytes",
@@ -19810,7 +19810,7 @@
         },
         {
           "heading": "Story: Read immutable Git objects without spending the GitHub allowance / Simulation samples include exact, conditional and recursive commit reads and uncertain objects",
-          "line": 94,
+          "line": 99,
           "definitions": [
             "treeRead",
             "gitReadValues",

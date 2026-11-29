@@ -80,6 +80,7 @@ effect function written(args: ReadonlyArray<string>) {
       const journal = try publishedJournalReader()
       const discussions = checkpoint === undefined ? undefined : try discussionCache({
         directory: checkpoint.directory,
+        kept: checkpoint.kept,
         repositories: repositories.flatMap((repository) => repository.expectedNodeId === null ? [] : [{ name: repository.id, nodeId: repository.expectedNodeId }]),
       })
       const rest = ingestionGitHub({

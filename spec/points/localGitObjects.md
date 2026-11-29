@@ -11,6 +11,11 @@ anonymously into the runner's temporary directory (never into the bundle)
 and names them with `SLOP_LOCAL_GIT_DIR` (`<root>/<owner>/<repo>.git`). This
 machine is the collector's local reader. Everything it does not answer
 locally is the [ingestion read](./ingestion.md) to GitHub, unchanged.
+Operator decision, 29 November 2026: when the runner keeps a folder
+(`vars.SLOP_COLLECTOR_HOME`), the clones live in its `local-git` directory,
+cover every collected repository and are fetched instead of cloned again. A
+clone whose fetch failed still answers the objects it holds, which a commit
+id fixes.
 
 ## Story: Read immutable Git objects without spending the GitHub allowance
 
