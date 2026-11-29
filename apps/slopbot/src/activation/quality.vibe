@@ -167,7 +167,7 @@ effect function proven(context: ReviewContext, subject: QualitySubject, kind: Re
 
 export function qualitySubject(target: ReviewTarget, context: ReviewContext): QualitySubject | undefined {
   const { pull } = context
-  if (pull === undefined || pull.changed_files >= comparisonFileLimit || pull.base.sha !== context.baseSha || context.mergeBaseSha !== context.baseSha || context.targetRef !== context.repository.default_branch) return undefined
+  if (pull === undefined || pull.changed_files >= comparisonFileLimit || pull.base.sha !== context.baseSha || context.mergeBaseSha !== context.baseSha) return undefined
   return { repository: target.repositoryId, itemNode: context.issue.node_id, headSha: context.revision, baseSha: pull.base.sha, policyDigest: context.policyDigest, itemDigest: context.contentDigest }
 }
 

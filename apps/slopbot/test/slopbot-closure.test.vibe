@@ -137,11 +137,15 @@ async function seed() {
   }
   world.item(repo.path, items.asg).assignees.push(world.account("ada"))
   world.addComment(repo.path, items.forge, { author: "forge", body: `<!-- slopbot:quality-evidence:v1 -->\n${JSON.stringify({ payload: "{\"version\":1}", signature: "forged" })}` })
+  const lowPull = world.pull(repo.path, items.low)
+  world.setBranch(repo.path, "staging", lowPull.baseSha)
+  const stagingHead = world.addCommit(repo.path, { branch: "contribution-low-staging", parents: [lowPull.baseSha], files: { "notes/staging.txt": "STAGING-TOKEN tests\n" } })
+  const staging = world.addPull({ repo: repo.path, author: "low", title: "STAGING-TOKEN tests", body: `This change ${lowEvidence}.`, headRef: "contribution-low-staging", headSha: stagingHead, baseRef: "staging" })
   world.addInstallation({ id: installationId, account: "ada", repositories: "all", permissions: { metadata: "read", contents: "read", issues: "write", pull_requests: "write" } })
   for (let failure = 0; failure < 3; failure++) fake.failNext(new RegExp(`^GET /repositories/${repo.id}/collaborators/unk/permission`, "u"), { status: 500 })
   const providers = providerFake()
   const net = internet({ github: fake.handler, providers: providers.handler })
-  return { fake, providers, items, net, token: fake.tokens.installation(installationId) }
+  return { fake, providers, items: { ...items, staging }, net, token: fake.tokens.installation(installationId) }
 }
 
 type Seeded = Awaited<ReturnType<typeof seed>>
@@ -368,5 +372,14 @@ layer(Closure, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       shadows: [{ n: 0 }],
       unexpected: [0, 0, 0],
     })
+  })
+
+  it.effect(`A signed quality receipt counts for a pull request targeting a non-default branch (spec/slopbot/closureActivation.md, "An objective-quality receipt counts only when signed by the configured verifier key under the approved profile, bound to the exact subject and unexpired")`, () => effect {
+    const area = try Area
+    const { fake, items, net } = try World
+    const before = try subjectRead(area, items.staging)
+    const defect = try postReceipts(fake.world, items.staging, before.subject)
+    const after = try subjectRead(area, items.staging)
+    try same({ subject: before.subject !== null, defects: after.defects, unexpected: [net.unexpected.length, area.outboundErrors.length] }, { subject: true, defects: [defect], unexpected: [0, 0] })
   })
 })
