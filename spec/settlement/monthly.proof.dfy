@@ -1632,7 +1632,7 @@ lemma MonthlyObligationUpdateFrame(m: Monthly, via: string, after: Monthly)
   requires after.reviewedOctober == m.reviewedOctober && after.revision == m.revision && after.notices == m.notices
   requires after.publicCuts == m.publicCuts && after.banned == m.banned && after.trigger == m.trigger
   requires after.frozenSequence == m.frozenSequence && after.frozenBy == m.frozenBy && after.exclusions == m.exclusions
-  requires after.snapshotDigest == m.snapshotDigest && after.underfundedNotice == m.underfundedNotice && after.pledgedVault == m.pledgedVault
+  requires after.snapshotDigest == m.snapshotDigest && after.underfundedNotice == m.underfundedNotice && after.pledgedVault == m.pledgedVault && after.lateProposedAt == m.lateProposedAt
   ensures alwaysCloseoutOnlyForTheReviewedMonth(after)
   ensures alwaysCloseoutUnchanged(after)
   ensures alwaysAllocationConserved(after)

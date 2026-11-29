@@ -1,4 +1,4 @@
-// spec/points/census.md, "A live collection spends at most 4,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/points/census.md, "An optional discussion probe starts only with two available points and never waits for quota to probe"; spec/points/quotaRecovery.md, "Quota waits use the strictest safe observation from the drained pass"
+// spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/points/census.md, "An optional discussion probe starts only with two available points and never waits for quota to probe"; spec/points/quotaRecovery.md, "Quota waits use the strictest safe observation from the drained pass"
 import { boundedBytes } from "@repo/platform/browser"
 import { millisOf } from "@repo/platform/clock"
 import { ConfigInvalid } from "@repo/platform/config"
