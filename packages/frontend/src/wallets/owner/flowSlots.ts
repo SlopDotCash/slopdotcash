@@ -70,7 +70,7 @@ function legacySolanaSetting(record: Readonly<Record<string, unknown>>): OwnedSl
   if (typeof wallet !== "string" || typeof decimals !== "number" || !Number.isInteger(decimals) || decimals < 0 || decimals > 36 || typeof cap !== "string" || typeof enabled !== "boolean" || (enabled && cap === "0") || typeof solanaBlockhash !== "string") return undefined;
   if (hashSource !== undefined && (record.hash === null || (hashSource !== "wallet" && hashSource !== "recovery"))) return undefined;
   const plan = planOf(planText({ kind: "solanaSetting", cap, enabled, blockhash: solanaBlockhash }));
-  return legacySlot(record.attemptId, "prepared", plan, legacyHash(record.hash, true), hashSource === "recovery");
+  return legacySlot(record.attemptId, "prepared", plan, legacyHash(record.hash, true), hashSource !== "wallet");
 }
 
 /** @throws {never} */
