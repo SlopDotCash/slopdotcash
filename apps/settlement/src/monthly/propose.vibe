@@ -1,9 +1,9 @@
-// spec/settlement/monthly.md, "The trusted workflow proposes in the first three days for an active, funded, verified project"; spec/settlement/maintainerShare.md, "Story: Take the maintainer share out of the monthly amount"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read"; spec/settlement/monthly.md, "A month that is not proposed in its window gets no proposal"; spec/settlement/monthly.md, "The allocation is conserved within the month's pool"; spec/settlement/payoutExclusions.md, "A complete accepted-work snapshot carries every actor's categories separately"
+// spec/settlement/monthly.md, "The trusted workflow proposes in the first three days for an active, funded, verified project"; spec/settlement/maintainerShare.md, "Story: Take the maintainer share out of the monthly amount"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read"; spec/settlement/monthly.md, "A month with no complete ledger in its window is proposed late, with its cutoff 72 hours after the proposal is stored"; spec/settlement/monthly.md, "A month proposed neither in its window nor late gets no proposal"; spec/settlement/monthly.md, "The allocation is conserved within the month's pool"; spec/settlement/payoutExclusions.md, "A complete accepted-work snapshot carries every actor's categories separately"
 import { nowSeconds } from "@repo/platform/clock"
 import { D1 } from "@repo/platform/d1"
 import { ClosedMonth, type PointWeight } from "@repo/ports/points"
 import type { WorkRow, WorkSnapshot } from "../../gen/settlement__payoutExclusions.ts"
-import { type Event, type Monthly, apply, canCloseProposalWindow, closeProposalWindow, noShareRecord, projectMayPropose, proposalWindowOpen } from "../../gen/settlement__monthly.effect.vibe"
+import { type Event, type Monthly, apply, canCloseProposalWindow, closeProposalWindow, lateProposalOpen, noShareRecord, projectMayPropose, proposalWindowOpen } from "../../gen/settlement__monthly.effect.vibe"
 import { fromAmount } from "../kernels/amounts.ts"
 import { formatPeriod } from "../kernels/calendar.ts"
 import { type ShareSplit, countedRepositoriesOf, shareBasisPointsOf, splitMonth } from "./maintainerShare.vibe"
@@ -29,10 +29,12 @@ function failed(projectId: string, reason: Failure): Proposed {
   return { kind: "Failed", projectId, reason }
 }
 
-function windowSkip(month: Monthly): Skip {
-  if (!canCloseProposalWindow(month)) return "WindowNotOpen"
-  const reason = closeProposalWindow(month).skip
-  return reason === "NotEligible" || reason === "Unfunded" ? reason : "WindowPassed"
+function windowSkip(month: Monthly): Skip | undefined {
+  if (canCloseProposalWindow(month)) {
+    const reason = closeProposalWindow(month).skip
+    return reason === "NotEligible" || reason === "Unfunded" ? reason : "WindowPassed"
+  }
+  return proposalWindowOpen(month) || lateProposalOpen(month) ? undefined : "WindowNotOpen"
 }
 
 effect function rowOf(weight: PointWeight) {
@@ -49,7 +51,8 @@ export effect function proposeProject(key: MonthKey) {
   const rows = try readRows(key)
   if (rows.base !== undefined && rows.proposed.length === rows.base.recipient_count) return { kind: "AlreadyProposed", projectId } satisfies Proposed
   const opened = try stateOf(key, unproposed(rows), facts, now)
-  if (!proposalWindowOpen(opened)) return skipped(projectId, windowSkip(opened))
+  const outside = windowSkip(opened)
+  if (outside !== undefined) return skipped(projectId, outside)
   const current = facts.current
   if (current === undefined) return skipped(projectId, "NotEligible")
   const revision = opened.currentRevision

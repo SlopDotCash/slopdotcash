@@ -1,7 +1,8 @@
 # Monthly allocations
 
 PRD sections 6 and 7 fix the calendar UTC month, starting with 2026-11, and a
-cutoff 72 hours after the month ends. One instance is one project's month:
+cutoff 72 hours after the month ends, or 72 hours after a late proposal is
+stored. One instance is one project's month:
 its proposal, owner changes and public cuts, freeze, funding-time exclusions
 and obligations. Source anchors are development `backend/payments/README.md`
 ("Monthly allocations" steps 1–5), `backend/payments/monthly.ts`,
@@ -58,7 +59,7 @@ type Monthly = { project: str, period: int, phase: MonthlyPhase, skip: SkipReaso
   exclusions: List[X::Exclusion], shares: List[A::Share], total: M::Amount, sequence: int, trigger: Trigger, frozenSequence: int, frozenBy: int,
   obligations: List[Obligation], banned: List[BanExclusion], underfundedNotice: bool, coordinatorRetries: int,
   proposedShares: List[A::Share], changes: List[Change], cuts: List[Cut], publicCuts: List[Cut], notices: List[CutNotice],
-  latestCutAt: int, frozenAt: int, pledgedVault: str, earlyCloseAt: int, reviewedOctober: bool }
+  latestCutAt: int, frozenAt: int, pledgedVault: str, earlyCloseAt: int, reviewedOctober: bool, lateProposedAt: int }
 pure val noRevision: RevisionFact = { number: 0, effectivePeriod: 0, monthlyAmount: M::zero, maximum: M::zero, rewardStartAt: 0,
   vault: "", asset: "", feePolicy: "", exclusions: List() }
 pure val noEligibility: Eligibility = { revision: 0, active: false, verifiedPool: false, paused: false, restricted: false,
@@ -68,7 +69,7 @@ pure val initial: Monthly = { project: "eliza", period: 0, phase: Unopened, skip
   snapshotDigest: "", exclusions: List(), shares: List(), total: M::zero, sequence: 0, trigger: NoTrigger, frozenSequence: 0,
   frozenBy: 0, obligations: List(), banned: List(),
   underfundedNotice: false, coordinatorRetries: 0, proposedShares: List(), changes: List(), cuts: List(), publicCuts: List(),
-  notices: List(), latestCutAt: 0, frozenAt: 0, pledgedVault: "", earlyCloseAt: 0, reviewedOctober: false }
+  notices: List(), latestCutAt: 0, frozenAt: 0, pledgedVault: "", earlyCloseAt: 0, reviewedOctober: false, lateProposedAt: 0 }
 pure val firstAutomaticPeriod = 202611
 pure val cutoffSeconds = 259200
 pure val proposalWindowSeconds = 259200
@@ -89,7 +90,7 @@ pure def monthStart(period: int): int =
   val dayOfYear = (153 * (if (month > 2) month - 3 else month + 9) + 2) / 5
   (era * 146097 + yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear - 719468) * 86400
 pure def monthEnd(period: int): int = monthStart(nextPeriod(period))
-pure def cutoff(m: Monthly): int = monthEnd(m.period) + cutoffSeconds
+pure def cutoff(m: Monthly): int = (if (m.lateProposedAt > 0) m.lateProposedAt else monthEnd(m.period)) + cutoffSeconds
 pure def canOpenMonth(m: Monthly, project: str, period: int): bool = m.phase == Unopened and project != "" and validPeriod(period)
 pure def openMonth(m: Monthly, project: str, period: int): Monthly = { ...m, phase: Collecting, project: project, period: period }
 pure def canObserveClock(m: Monthly, now: int): bool = m.phase != Unopened and now > m.now
@@ -105,8 +106,8 @@ pure def observeRevision(m: Monthly, revision: RevisionFact): Monthly = { ...m, 
 ### The trusted workflow proposes in the first three days for an active, funded, verified project
 
 The proposal is stored once, during the first three UTC days after the month
-ends, for an active verified monthly-pool project with an active receipt
-policy, a reward start before the month ends and a registered vault, whose
+ends or late (the rule after the closeout), for an active verified
+monthly-pool project with an active receipt policy, a reward start before the month ends and a registered vault, whose
 escrow policy is effective for the month and whose monthly amount is
 positive. The revision used is the current one the month observed. The pool
 equals that revision's monthly amount: unallocated funds never raise a later
@@ -116,7 +117,7 @@ list; for the November 2026 exception
 projects that list covers nobody in 2026-11. A month with no weighted contributor gets
 an empty proposal that pays nothing. The shared allocator breaks equal
 remainders by permanent actor ID. A paused project gets no proposal; a later
-run inside the window proposes it once it is active again.
+run inside the window, or a late run, proposes it once it is active again.
 
 When the revision sets a [maintainer share](./maintainerShare.md) for the
 month (`basisPoints` above zero, at most 30%), the proposal also needs the
@@ -155,7 +156,8 @@ pure def canPropose(m: Monthly, snapshot: X::WorkSnapshot, exclusions: List[X::E
   record: S::DecisionRecord): bool =
   val weights = X::rewardWeights(snapshot, exclusions)
   val pool = maintainerPool(revision, exclusions, basisPoints, record)
-  m.phase == Collecting and proposalWindowOpen(m) and revision == m.currentRevision and projectMayPropose(m.eligibility, revision)
+  m.phase == Collecting and (proposalWindowOpen(m) or lateProposalOpen(m))
+    and revision == m.currentRevision and projectMayPropose(m.eligibility, revision)
     and revision.rewardStartAt < monthEnd(m.period) and exclusions == revision.exclusions
     and X::novemberException(m.project, exclusions) and revision.effectivePeriod <= m.period and M::validAmount(revision.monthlyAmount) and M::positiveAmount(revision.monthlyAmount)
     and M::withinMaximum(revision.monthlyAmount, revision.maximum)
@@ -166,7 +168,8 @@ pure def propose(m: Monthly, snapshot: X::WorkSnapshot, exclusions: List[X::Excl
   record: S::DecisionRecord): Monthly =
   val shares = proposalShares(snapshot, exclusions, revision, basisPoints, record)
   { ...m, phase: Proposed, revision: revision, cap: revision.monthlyAmount, snapshotDigest: snapshot.digest,
-    exclusions: exclusions, shares: shares, proposedShares: shares, total: if (shares.length() == 0) M::zero else A::allocatedTotal(shares) }
+    exclusions: exclusions, shares: shares, proposedShares: shares, total: if (shares.length() == 0) M::zero else A::allocatedTotal(shares),
+    lateProposedAt: lateProposalAt(m.period, m.now) }
 pure def sometimesMaintainerWithoutPointsPaid(m: Monthly): bool = m.phase == Proposed and m.earlyCloseAt == 0
   and m.shares.some(s => s.actor == 4 and M::positiveAmount(s.amount))
 ```
@@ -212,19 +215,78 @@ pure def sometimesCloseoutFinalizedEarly(m: Monthly): bool = m.earlyCloseAt > 0 
 pure val weight_proposeCloseout = 3
 ```
 
-### A month that is not proposed in its window gets no proposal
+### A month with no complete ledger in its window is proposed late, with its cutoff 72 hours after the proposal is stored
+
+Operator decision, 29 November 2026. The run in the first three days stays.
+From 2026-11 on, a month with no stored proposal can still be proposed after
+its window by the same trusted workflow, once a complete closed-month ledger
+exists. A late proposal follows every rule of a proposal inside the window:
+the same eligibility, the current revision and its monthly amount, the same
+exclusions, maintainer share and conservation, and a complete accepted-work
+snapshot. Only the time bound differs. The late path stays open until 24
+hours before the following month ends, which is 27 to 30 days after the
+month ended. The limit follows the vault contract: a month's allocation can
+be committed on chain only until 72 hours after the following month ends
+([monthly commitment](./monthlyCommitment.md) `windowClosesAt`, the
+contract's `monthlyWindow`), so the cutoff of the latest late proposal still
+falls 24 hours before that commitment window closes. The late path also ends
+inside the calendar month after the proposed month, so the workflow's
+default of the previous month reaches it on every day it is open.
+
+A project that is paused, not eligible, unfunded or under an active review
+budget when a run observes it is refused exactly as inside the window, and
+passing time gives it no proposal: its month closes once the three-day
+window has passed (next rule). The reason is derived from the facts each run
+observes and is not stored. A project that was paused inside the window and
+is active, eligible and funded at a later run before the late path closes is
+therefore proposed then, as a project that became active again inside the
+window already is.
+
+A proposal stored after its window records the time it was stored
+(`lateProposedAt`, the stored proposal's `created_at`), and the month's
+cutoff is 72 hours after that time instead of 72 hours after the month
+ended. Every rule that names the cutoff follows it: changes close at that
+cutoff while the month freezes there without the owner, cuts close 24 hours
+before it, the automatic freeze happens at it, and the owner may finalize
+before it once any cut notice has ended. A proposal stored inside the window
+records no late time and keeps the cutoff 72 hours after the month ended.
+The reviewed closeout month and every month before 2026-11 keep their own
+timing whenever their proposal was stored. A stored proposal is never
+replaced, so a repeat run changes nothing.
+
+```quint
+pure val lateProposalMarginSeconds = 86400
+pure def lateProposalClosesAt(period: int): int = monthEnd(nextPeriod(period)) - lateProposalMarginSeconds
+pure def lateProposalOpen(m: Monthly): bool = m.period >= firstAutomaticPeriod
+  and m.now >= monthEnd(m.period) + proposalWindowSeconds and m.now < lateProposalClosesAt(m.period)
+pure def lateProposalAt(period: int, storedAt: int): int =
+  if (period >= firstAutomaticPeriod and storedAt >= monthEnd(period) + proposalWindowSeconds) storedAt else 0
+pure def sometimesProposedLate(m: Monthly): bool = m.phase == Proposed and m.lateProposedAt > 0
+pure def sometimesLateCutAfterTheMonthEndCutoff(m: Monthly): bool = m.lateProposedAt > 0 and m.automatic
+  and m.latestCutAt >= monthEnd(m.period) + cutoffSeconds
+pure def sometimesLateProposalFrozenAtItsCutoff(m: Monthly): bool = m.trigger == AutomaticTrigger and m.lateProposedAt > 0
+  and m.frozenAt >= m.lateProposedAt + cutoffSeconds
+```
+
+### A month proposed neither in its window nor late gets no proposal
 
 The reason comes from the current revision and eligibility the month
 observed: an eligible project with no positive monthly amount is unfunded;
-an inactive, paused or unregistered project is not eligible; an eligible
-funded project whose proposal never ran in the window, for example because
-its snapshot was incomplete, passed its window.
+an inactive, paused or unregistered project is not eligible. Either closes
+once the three-day window has passed. An eligible funded month from 2026-11
+on stays open for a late proposal until the late path closes, and an earlier
+month until its three-day window has passed; a month whose proposal never
+ran by then, for example because its snapshot was never complete, passed its
+window.
 
 ```quint
 pure def skipReason(m: Monthly): SkipReason =
   if (not(m.eligibility.active) or m.eligibility.paused or not(m.eligibility.vaultRegistered) or m.currentRevision.number == 0) NotEligible
   else if (not(M::positiveAmount(m.currentRevision.monthlyAmount))) Unfunded else WindowPassed
-pure def canCloseProposalWindow(m: Monthly): bool = m.phase == Collecting and m.now >= monthEnd(m.period) + proposalWindowSeconds
+pure def proposalClosesAt(m: Monthly): int =
+  if (m.period >= firstAutomaticPeriod and skipReason(m) == WindowPassed) lateProposalClosesAt(m.period)
+  else monthEnd(m.period) + proposalWindowSeconds
+pure def canCloseProposalWindow(m: Monthly): bool = m.phase == Collecting and m.now >= proposalClosesAt(m)
 pure def closeProposalWindow(m: Monthly): Monthly = { ...m, phase: NoProposal, skip: skipReason(m) }
 ```
 
@@ -630,7 +692,10 @@ pure def stepPeriodFixed(before: Monthly, after: Monthly): bool = before.phase !
 
 In the samples November 2026 ends at 1796083200, its cuts close at
 1796256000 while the default is on, and its cutoff is 1796342400; October
-2026 ends at 1793491200 and its cutoff is 1793750400.
+2026 ends at 1793491200 and its cutoff is 1793750400. A November 2026 month
+proposed late at 1796860900 has its cuts close at 1797033700 while the
+default is on and its cutoff at 1797120100, and the late path of November
+2026 closes at 1798675200.
 
 Discovered by simulation: with the earlier weights few sampled runs of 20
 events ever proposed a month, because the clock usually passed the proposal
@@ -691,6 +756,8 @@ pure def sometimesAdjustAfterCutoffWithDefaultOff(m: Monthly): bool = m.phase ==
   and m.now >= cutoff(m)
 pure def sometimesSkipped(m: Monthly): bool = m.phase == NoProposal and m.skip == NotEligible
 pure def sometimesWindowPassed(m: Monthly): bool = m.phase == NoProposal and m.skip == WindowPassed
+pure def sometimesLatePathPassed(m: Monthly): bool = m.phase == NoProposal and m.skip == WindowPassed
+  and m.period >= firstAutomaticPeriod
 pure def sometimesUnfunded(m: Monthly): bool = m.phase == NoProposal and m.skip == Unfunded
 pure def sometimesPolicyChangedBlocksFreeze(m: Monthly): bool = m.phase == Proposed and m.now >= cutoff(m) and m.automatic
   and not(financialTermsSame(m.revision, m.currentRevision))
@@ -702,7 +769,8 @@ pure def sometimesCutThenOwnerFinalized(m: Monthly): bool = m.trigger == OwnerTr
 pure def sometimesOptedOutFrozenByOwner(m: Monthly): bool = m.trigger == OwnerTrigger and not(m.automatic)
 pure def sometimesLateCutHoldsDefaultOff(m: Monthly): bool = m.phase == Proposed and not(m.automatic) and cutNoticeOutlastsCutoff(m)
 pure val periodValues = Set(202611, 202610)
-pure val nowValues = Set(1793491300, 1793577600, 1795046500, 1796083300, 1796169600, 1796256100, 1796342400, 1796342600, 1796343000)
+pure val nowValues = Set(1793491300, 1793577600, 1795046500, 1796083300, 1796169600, 1796256100, 1796342400, 1796342600, 1796343000,
+  1796860900, 1797120100, 1798675300)
 pure val reasonLengthValues = Set(19, 20, 500)
 pure val eligible: Eligibility = { revision: 1, active: true, verifiedPool: true, paused: false, restricted: false,
   retired: false, vaultRegistered: true, networkServed: true, receiptPolicyActive: true, monthlyPoolReward: true }
@@ -758,6 +826,33 @@ pure val weight_createObligations = 2
 pure val weight_recordReserved = 2
 pure val weight_recordPaid = 2
 pure val weight_recordConflict = 1
+pure val eval_witness_sometimesProposedLate = (
+  ("openMonth", "eliza", 202611),
+  ("observeEligibility", eligible),
+  ("observeRevision", revisionSample),
+  ("observeClock", 1796860900),
+  ("propose", snapshotSample, List(), revisionSample, 0, noShareRecord))
+pure val eval_witness_sometimesLateCutAfterTheMonthEndCutoff = (
+  ("openMonth", "eliza", 202611),
+  ("observeEligibility", eligible),
+  ("observeRevision", revisionSample),
+  ("observeClock", 1796860900),
+  ("propose", snapshotSample, List(), revisionSample, 0, noShareRecord),
+  ("cut", 2, List(2), 20, 0, { actor: 9, role: ProjectOwner, banned: false, revision: 1 }))
+pure val eval_witness_sometimesLateProposalFrozenAtItsCutoff = (
+  ("openMonth", "eliza", 202611),
+  ("observeEligibility", eligible),
+  ("observeRevision", revisionSample),
+  ("observeClock", 1796860900),
+  ("propose", snapshotSample, List(), revisionSample, 0, noShareRecord),
+  ("observeClock", 1797120100),
+  "autoFreeze")
+pure val eval_witness_sometimesLatePathPassed = (
+  ("openMonth", "eliza", 202611),
+  ("observeEligibility", eligible),
+  ("observeRevision", revisionSample),
+  ("observeClock", 1798675300),
+  "closeProposalWindow")
 pure val eval_witness_sometimesPledgedFrozenWithinCutNotice = (
   ("openMonth", "eliza", 202611),
   ("observeEligibility", eligible),
