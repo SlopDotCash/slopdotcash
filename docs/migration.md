@@ -23,6 +23,15 @@ referral reactivation conditions, custom referral links, public referred
 projects, provisional EVM vault funding and manual release coverage options.
 Earlier snapshots remain in the original project history.
 
+## Production cutover
+
+The 29 November 2026 operator decision permits the first new-history
+production release to replace the archived deployment at
+`bd8ab0f67fa344e04e06910ad15257184c6e41a2` without the new history’s
+agent-client records. Later releases check their own served revision and
+require records for affected agent workflows. An unreadable served revision
+or any other unrelated revision requires records for every workflow.
+
 ## Vibestack tooling
 
 `vibestack/`, `SPEC.md`, the agent skills and the root engineering
