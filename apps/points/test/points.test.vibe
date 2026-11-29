@@ -4622,10 +4622,8 @@ import { seededGithub, slopbotFake } from fakes
   const from = Date.parse("2026-10-31T12:20:56Z")
   const to = Date.parse("2026-11-18T00:20:56Z")
 
-  effect function driftingSplitSearch(reconcileOnRetry: boolean) {
-    const middle = Date.parse("2026-11-09T06:20:56Z")
-    const closedAt = [...Array.from({ length: 140 }, () => from), ...Array.from({ length: 447 }, () => middle)]
-    const parentRange = try searchRange(from, to)
+  effect function splitSearch(window: { readonly from: number; readonly to: number }, closedAt: ReadonlyArray<number>, drift: (parentStarts: number) => number) {
+    const parentRange = try searchRange(window.from, window.to)
     const queries: string[] = []
     const stats = { searchSliceCount: 0 }
     let parentStarts = 0
@@ -4634,29 +4632,51 @@ import { seededGithub, slopbotFake } from fakes
       queries.push(range)
       const [low = "", high = ""] = range.split("..")
       const lowest = Date.parse(low)
-      const through = Date.parse(high) + 999
+      const through = Date.parse(high)
       const ids = closedAt.flatMap((at, index) => (at >= lowest && at <= through ? [`I_${index}`] : []))
       const offset = Number(after ?? 0)
       const nodes = ids.slice(offset, offset + 100).map((id) => ({ id }))
       const end = offset + nodes.length
       if (range === parentRange && after === null) parentStarts += 1
-      const drift = range === parentRange && (!reconcileOnRetry || parentStarts === 1) ? 5 : 0
-      return { totalCount: ids.length + drift, nodes, hasNextPage: end < ids.length, endCursor: end < ids.length ? String(end) : null }
+      return { totalCount: ids.length + (range === parentRange ? drift(parentStarts) : 0), nodes, hasNextPage: end < ids.length, endCursor: end < ids.length ? String(end) : null }
     }
 
-    const collected = collectSearch({ read: (range, after) => Effect.sync(() => read(range, after)), id: (node: Reference) => node.id, stats }, from, to) catch (error) => `${error._tag}: ${error.message}`
-    return { collected: typeof collected === "string" ? collected : collected.map((node) => node.id), parentStarts, slices: stats.searchSliceCount, queries: queries.length }
+    const collected = collectSearch({ read: (range, after) => Effect.sync(() => read(range, after)), id: (node: Reference) => node.id, stats }, window.from, window.to) catch (error) => `${error._tag}: ${error.message}`
+    return { collected: typeof collected === "string" ? collected : collected.map((node) => node.id), parentStarts, slices: stats.searchSliceCount, queries }
   }
 
-  it.effect('A split Search range whose children disagree with the parent is repeated once and a second disagreement refuses the snapshot (spec/points/census.md, "A split Search range whose children disagree with the parent count is repeated once"; spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass")', () => effect {
+  effect function driftingSplitSearch(reconcileOnRetry: boolean) {
+    const middle = Date.parse("2026-11-09T06:20:56Z")
+    const closedAt = [...Array.from({ length: 140 }, () => from), ...Array.from({ length: 447 }, () => middle)]
+    const { queries, ...searched } = try splitSearch({ from, to }, closedAt, (parentStarts) => (!reconcileOnRetry || parentStarts === 1 ? 5 : 0))
+    return { ...searched, queries: queries.length }
+  }
+
+  it.effect('A split Search range covers every second of a window that starts off the second, and one whose children disagree with the parent is repeated once and a second disagreement refuses the snapshot (spec/points/census.md, "A split Search range whose children disagree with the parent count is repeated once"; spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass")', () => effect {
     const reconciled = try driftingSplitSearch(true)
     const drifting = try driftingSplitSearch(false)
     const parentRange = try searchRange(from, to)
+    const burst = [
+      ...Array.from({ length: 609 }, () => Date.parse("2026-11-06T22:53:40Z")),
+      ...Array.from({ length: 52 }, () => Date.parse("2026-11-06T22:54:11Z")),
+      ...Array.from({ length: 411 }, () => Date.parse("2026-11-06T22:54:30Z")),
+    ]
+    const offSecond = try splitSearch({ from: Date.parse("2026-11-06T22:53:25.997Z"), to: Date.parse("2026-11-06T22:54:57.997Z") }, burst, () => 0)
     try same(
-      { reconciled, drifting },
+      { reconciled, drifting, offSecond },
       {
         reconciled: { collected: Array.from({ length: 587 }, (_, index) => `I_${index}`), parentStarts: 2, slices: 4, queries: 19 },
         drifting: { collected: `SearchIncomplete: Split GitHub Search returned 587 unique references but parent reported 592 for ${parentRange}`, parentStarts: 2, slices: 6, queries: 26 },
+        offSecond: {
+          collected: Array.from({ length: 1072 }, (_, index) => `I_${index}`),
+          parentStarts: 1,
+          slices: 3,
+          queries: [
+            "2026-11-06T22:53:26.000Z..2026-11-06T22:54:57.000Z",
+            ...Array.from({ length: 7 }, () => "2026-11-06T22:53:26.000Z..2026-11-06T22:54:11.000Z"),
+            ...Array.from({ length: 5 }, () => "2026-11-06T22:54:12.000Z..2026-11-06T22:54:57.000Z"),
+          ],
+        },
       },
     )
   })

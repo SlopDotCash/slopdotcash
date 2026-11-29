@@ -318,7 +318,15 @@ pure val agreeingProbesValues = Set(0, 1, 2, 3, 4)
 
 The closed and merged references of the live collection come from GitHub
 Search (`collectSearchReferences`, `collectSearchReferenceRange` in
-`scripts/generate-leaderboard.ts`). A range whose first page reports a
+`scripts/generate-leaderboard.ts`). GitHub records a close or merge time to
+the whole second and compares it with a range's bounds exactly, so a range
+names whole seconds only: for a window from `from` up to but not including
+`to` it runs from the first whole second at or after `from` through the last
+whole second before `to`, and every split falls on a whole second. The two
+halves of a split then cover each second of their parent exactly once,
+whatever millisecond the collection time carries (the old collector got the
+same ranges by truncating its collection time to a whole second,
+`parseIsoDate`). A range whose first page reports a
 `totalCount` of 950 or more, or whose cursor pages deduplicate by node ID to a
 count other than that `totalCount`, is split at its midpoint into two halves,
 each collected the same way; a range of one second (1,000 ms) or less is never

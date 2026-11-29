@@ -18018,7 +18018,7 @@
     },
     {
       "path": "spec/points/census.md",
-      "sha256": "06c6af798d0bce09c0200b29decb9ad0428ee6d882023c62f669ff82e6fec657",
+      "sha256": "f3f500ba8bc5e5da1cbb39bc2975cf51e5d9a18b453404315a3b58f137dff480",
       "module": "points__census",
       "stories": [
         {
@@ -18027,7 +18027,7 @@
         },
         {
           "heading": "Story: Reapply the current bands to eligible unpaid September and October work only",
-          "line": 445
+          "line": 453
         }
       ],
       "rules": [
@@ -18182,7 +18182,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / An optional discussion probe starts only with two available points and never waits for quota to probe",
-          "line": 358,
+          "line": 366,
           "definitions": [
             "probeCost",
             "ProbeAnswer",
@@ -18201,7 +18201,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / Simulation samples include repeated cursors, count changes and blocked items",
-          "line": 398,
+          "line": 406,
           "definitions": [
             "human",
             "emptyPage",
@@ -18219,7 +18219,7 @@
         },
         {
           "heading": "Story: Reapply the current bands to eligible unpaid September and October work only / The band reapplication touches only eligible unpaid work from 1 September through 31 October 2026",
-          "line": 451,
+          "line": 459,
           "definitions": [
             "AwardStage",
             "BandedWork",
