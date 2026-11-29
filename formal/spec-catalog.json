@@ -14337,7 +14337,7 @@
     },
     {
       "path": "spec/frontend/walletConsent.md",
-      "sha256": "9bd469b776b9ed0149867346d82aed3bc6741566776aec8bd8b6ef7b86daab0d",
+      "sha256": "eb0c077fdb200c1d26765eb69fe33ee84ad9a9543e96e1d0e91a22429722c44e",
       "module": "frontend__walletConsent",
       "stories": [
         {
@@ -14407,7 +14407,7 @@
         },
         {
           "heading": "Story: Sign exactly the binding the server prepared / Posting names the expected account; a 401 asks to sign in again, and closing discards late replies",
-          "line": 167,
+          "line": 172,
           "definitions": [
             "PostResult",
             "canPost",
@@ -14420,7 +14420,7 @@
         },
         {
           "heading": "Story: Sign exactly the binding the server prepared / Rules",
-          "line": 192,
+          "line": 197,
           "definitions": [
             "signedPhase",
             "alwaysSignatureMatchesPrepared",
@@ -14487,7 +14487,7 @@
         },
         {
           "target": "../backend/bindingConsent.md",
-          "line": 129
+          "line": 134
         }
       ]
     },
