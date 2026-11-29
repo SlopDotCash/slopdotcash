@@ -227,10 +227,13 @@ function updatePhase(rows: ProjectRows) {
 function startsOf(revisions: ReadonlyArray<Revisioned>) {
   const starts: Array<{ repositoryId: number; month: number }> = []
   for (const entry of revisions) {
-    for (const repositoryId of repositoryIdsOf(entry.manifest)) {
+    const ids = repositoryIdsOf(entry.manifest)
+    for (const [index, repositoryId] of ids.entries()) {
       if (starts.some((start) => start.repositoryId === repositoryId)) continue
       const created = monthOf(entry.row.created_at)
-      starts.push({ repositoryId, month: starts.length === 0 ? created : nextMonth(created) })
+      const explicit = entry.kind === "AdminException" ? entry.manifest.repositories[index]?.countsFrom : undefined
+      const month = starts.length === 0 ? created : explicit !== undefined ? monthOf(explicit) : created + 1
+      starts.push({ repositoryId, month })
     }
   }
   return starts
@@ -239,9 +242,9 @@ function startsOf(revisions: ReadonlyArray<Revisioned>) {
 function economicOf(revisions: ReadonlyArray<Revisioned>) {
   return revisions.flatMap((entry, index) => {
     const previous = revisions[index - 1]?.manifest
-    if (entry.kind !== "OwnerUpdate" || previous === undefined) return []
+    if ((entry.kind !== "OwnerUpdate" && entry.kind !== "RepositoryAppended" && entry.kind !== "AdminException") || previous === undefined) return []
     if (sameJson(previous.reward, entry.manifest.reward) && sameJson(previous.rewardAsset, entry.manifest.rewardAsset)) return []
-    const fromMonth = nextMonth(monthOf(entry.row.created_at))
+    const fromMonth = monthOf(entry.row.created_at) + 1
     return fromMonth > clockStart ? [{ fromMonth, revision: entry.row.revision }] : []
   })
 }
