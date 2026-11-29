@@ -10,9 +10,18 @@ export interface Retired {
 
 const inactiveExecutor = "Inactive payment executor role: Slop deploys no relayer and no dispatcher (PRD PAY-04); removal only by an owner-approved operator plan";
 
-const productionStacks = ["slop-payments-base-mainnet", "slop-payments-ethereum", "slop-payments-robinhood-mainnet", "slop-payments-solana-mainnet"] as const;
+const paymentStacks = [
+  "slop-payments-base-mainnet",
+  "slop-payments-ethereum",
+  "slop-payments-robinhood-mainnet",
+  "slop-payments-solana-mainnet",
+  "slop-payments-base-sepolia-staging",
+  "slop-payments-ethereum-sepolia-staging",
+  "slop-payments-robinhood-testnet-staging",
+  "slop-payments-solana-devnet-staging",
+] as const;
 
-export const retired: ReadonlyArray<Retired> = productionStacks.flatMap((stack) => [
+export const retired: ReadonlyArray<Retired> = paymentStacks.flatMap((stack) => [
   { kind: "script", name: `${stack}-relayer`, reason: inactiveExecutor },
   { kind: "script", name: `${stack}-dispatcher`, reason: inactiveExecutor },
 ]);

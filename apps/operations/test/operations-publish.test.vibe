@@ -231,7 +231,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
     const files = try Path.Path
     const api = cloudflareFake({ accountId })
     const served: Served = try acquireRelease(promise(() => serve(api.handler)), (server) => promise(() => server.close()))
-    for (const name of ["eliza-gate", "slop-notify", attesterName]) try existingWorker(served, name)
+    for (const name of ["eliza-gate", "slop-notify", attesterName, "slop-payments-base-sepolia-staging-dispatcher", "slop-payments-solana-devnet-staging-relayer"]) try existingWorker(served, name)
     const directory = try fs.makeTempDirectoryScoped({ prefix: "slop-publish-" })
     const root = files.join(directory, "checkout")
     const bundle = files.join(directory, "bundle")
