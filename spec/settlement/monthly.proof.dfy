@@ -1626,6 +1626,7 @@ lemma MonthlyObligationUpdateFrame(m: Monthly, via: string, after: Monthly)
   requires inv(m) && m.phase.Funded? && (after.phase.Funded? || after.phase.Completed?)
   requires via != "adjust" && via != "cut"
   requires after.project == m.project && after.period == m.period && after.now == m.now && after.automatic == m.automatic
+  requires after.lateProposedAt == m.lateProposedAt
   requires after.earlyCloseAt == m.earlyCloseAt && after.changes == m.changes && after.cuts == m.cuts
   requires after.total == m.total && after.cap == m.cap && after.shares == m.shares && after.proposedShares == m.proposedShares
   requires after.sequence == m.sequence && after.latestCutAt == m.latestCutAt && after.frozenAt == m.frozenAt
