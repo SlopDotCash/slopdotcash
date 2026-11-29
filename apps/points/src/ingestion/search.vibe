@@ -23,8 +23,12 @@ export interface SearchSlicing<R, E, Q> {
   readonly stats: SearchStats
 }
 
+function secondAtOrAfter(millis: number) {
+  return Math.ceil(millis / 1_000) * 1_000
+}
+
 export effect function searchRange(from: number, to: number) {
-  return `${try isoAt(from)}..${try isoAt(to - 1_000)}`
+  return `${try isoAt(secondAtOrAfter(from))}..${try isoAt(secondAtOrAfter(to) - 1_000)}`
 }
 
 export function midpoint(from: number, to: number) {
@@ -81,7 +85,7 @@ effect function collectRange<R, E, Q, CE, CQ>(slicing: SearchSlicing<R, E, Q>, f
 
 export effect function collectSearch<R, E, Q, CE = never, CQ = never>(slicing: SearchSlicing<R, E, Q>, from: number, to: number, complete: LeafCompletion<R, CE, CQ> = (leaf) => Effect.succeed(leaf)): ReadonlyArray<R>!(E | CE | SearchIncomplete | SearchCountChanged)!(Q | CQ) {
   effect function attempted(attempt: number): ReadonlyArray<R>!(E | CE | SearchIncomplete | SearchCountChanged)!(Q | CQ) {
-    return collectRange(slicing, from, to, complete) catch effect (error) => {
+    return collectRange(slicing, secondAtOrAfter(from), secondAtOrAfter(to), complete) catch effect (error) => {
       if (!(error instanceof SearchSplitMismatch)) throw error
       if (splitOutcome(attempt, error.childrenUnique, error.parentCount) !== "SplitRepeated") throw new SearchIncomplete({ message: error.message })
       return try attempted(attempt + 1)
