@@ -1,4 +1,4 @@
-// spec/points/window.md, "A hosted feed outage is read again on the configured delays; any other failure stops at once"; spec/points/census.md, "A live collection spends at most 4,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/points/projectionTransport.md, "A reset read of the published index or a shard is repeated at most three times"; spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"
+// spec/points/window.md, "A hosted feed outage is read again on the configured delays; any other failure stops at once"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/points/projectionTransport.md, "A reset read of the published index or a shard is repeated at most three times"; spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"
 import { assert, describe, it } from "@effect/vitest"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { github } from "@repo/platform/github"
@@ -248,7 +248,7 @@ describe('Publish one complete window with exact counts (spec/points/window.md, 
   })
 })
 
-describe('Collect a complete inventory and a decision for every item (spec/points/census.md, "A live collection spends at most 4,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget")', () => {
+describe('Collect a complete inventory and a decision for every item (spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget")', () => {
   it.live("a joint member outside the census is held only when every probe agrees, else the census recollects once", () => effect {
     const ids = ["PR_joint"]
     const confirmed = try probedWith(["missing", "missing", "missing"], (wait) => probeUnavailableSources(ids, firstAttempt, true, wait))

@@ -9,6 +9,8 @@ export interface SqlMigration {
 
 export interface MemoryD1 {
   readonly database: D1Database;
+  /** @throws {Error} */
+  reset(): void;
   /** @throws {never} */
   close(): void;
 }
@@ -35,18 +37,27 @@ export function openMemoryD1(migrations: ReadonlyArray<SqlMigration>): MemoryD1 
     closed = true;
     raw.close();
   };
+  let snapshot: Uint8Array;
   try {
     raw.exec("PRAGMA foreign_keys = ON;");
     for (const migration of migrations) {
       raw.exec(migration.sql);
     }
+    snapshot = raw.serialize();
   } catch (error) {
     close();
     throw error;
   }
 
-  const totalChanges = raw.prepare("SELECT total_changes() AS count");
-  const lastRowId = raw.prepare("SELECT last_insert_rowid() AS id");
+  let totalChanges = raw.prepare("SELECT total_changes() AS count");
+  let lastRowId = raw.prepare("SELECT last_insert_rowid() AS id");
+
+  const reset = () => {
+    raw.deserialize(snapshot);
+    raw.exec("PRAGMA foreign_keys = ON;");
+    totalChanges = raw.prepare("SELECT total_changes() AS count");
+    lastRowId = raw.prepare("SELECT last_insert_rowid() AS id");
+  };
 
   const execute = (query: string, params: ReadonlyArray<SqlValue>): D1Result => {
     const statement = raw.prepare(query);
@@ -113,5 +124,5 @@ export function openMemoryD1(migrations: ReadonlyArray<SqlMigration>): MemoryD1 
     }),
   };
 
-  return { database, close };
+  return { database, reset, close };
 }
