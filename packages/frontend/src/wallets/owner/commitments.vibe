@@ -12,7 +12,7 @@ import { type EvmConnection, evmRequest, sendTransaction } from "../core/evm.vib
 import type { SolanaConnection } from "../core/solana.vibe"
 import { type Deployment, type MonthlySetting, type ProjectReward, MONTHLY_CAP_CALL, MONTHLY_ENABLED_CALL, awardCommitted, baseUnits, evmChainIdOf, commitmentCall, deploymentOf, settingCall, settingOf, vaultMonthlyCap } from "./commitmentCalls.ts"
 import { type Call, callPlan, recordedVaultReviewOf, reviewedVaultOf, samePlannedCall } from "./evmCalls.ts"
-import { type EvmVault, VaultActionRefused, readVault, readWalletTransaction, requireVaultWallet } from "./evmVault.vibe"
+import { type EvmVault, VaultActionRefused, enterVaultWallet, readVault, readWalletTransaction, requireVaultWallet } from "./evmVault.vibe"
 import { expectedOf, vaultEvents } from "./evmEvidence.ts"
 import { settingTarget } from "./ownerDecisions.ts"
 import type { EvmCallPlan, OwnerPlan, SolanaCommitmentPlan, SolanaSettingPlan } from "./ownerPlans.schema.ts"
@@ -98,7 +98,7 @@ effect function plannedCall(vault: EvmVault, plan: OwnerPlan | undefined, call: 
 }
 
 export effect function sendEvmCommitment<E>(connection: EvmConnection, vault: EvmVault, verified: VerifiedCommitment, beforePrompt: (plan: EvmCallPlan) => void!E) {
-  try requireVaultWallet(connection, vault)
+  try enterVaultWallet(connection, vault)
   if (connection.address.toLowerCase() !== vault.owner.toLowerCase()) throw refused(commitmentMessages.ownerWallet)
   const totals = try readVault(connection, vault, "finalized", commitmentMessages.assetPolicy)
   const commitment = try commitmentOf(vault, verified)
@@ -142,7 +142,7 @@ export interface SettingReview {
 }
 
 export effect function reviewEvmSetting(connection: EvmConnection, vault: EvmVault, automatic: boolean, reward: ProjectReward) {
-  try requireVaultWallet(connection, vault)
+  try enterVaultWallet(connection, vault)
   if (connection.address.toLowerCase() !== vault.owner.toLowerCase()) throw refused(commitmentMessages.settingOwner)
   const totals = try readVault(connection, vault, "finalized")
   const cap = try evmRequest(connection, "eth_call", [{ to: vault.vault, data: MONTHLY_CAP_CALL }, "finalized"])

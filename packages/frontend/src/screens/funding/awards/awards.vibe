@@ -12,7 +12,7 @@ import { type SolanaConnection, connectSolana } from "../../../wallets/core/sola
 import { sessionSlots } from "../../../wallets/core/slots.ts"
 import { type Deployment, deploymentOf } from "../../../wallets/owner/commitmentCalls.ts"
 import { type ChainStatus, type SolanaCommitmentReview, type VerifiedCommitment, checkEvmCommitment, checkSolanaCommitment, commitmentMessages, evmVaultOf, familyOf, requestCommitment, reviewSolanaCommitment, sendEvmCommitment, sendSolanaCommitment } from "../../../wallets/owner/commitments.vibe"
-import { type EvmVault, readVault, requireVaultWallet } from "../../../wallets/owner/evmVault.vibe"
+import { type EvmVault, enterVaultWallet, readVault } from "../../../wallets/owner/evmVault.vibe"
 import { readText, slotOfText } from "../../../wallets/owner/flowSlots.ts"
 import { type MonthlySlotKeys, monthlyNotice, ownerMonthlyPage } from "../../../wallets/owner/ownerMonthly.vibe"
 import { type ReleaseMonth, type ReleaseReady, type ReleaseStatus, checkRelease, heldMessage, releaseMessages, requestRelease, sendEvmRelease } from "../../../wallets/owner/reserveRelease.vibe"
@@ -254,7 +254,7 @@ function reviewOf(target: Reservable, githubUserId: string): CommitmentReview {
 
 effect function evmVaultFor(target: Reservable, connection: Connection) {
   if (target.evm === undefined || connection.family !== "evm") throw stopped(awardMessages.unsupported)
-  try requireVaultWallet(connection.evm, target.evm)
+  try enterVaultWallet(connection.evm, target.evm)
   if (connection.address.toLowerCase() !== target.evm.owner.toLowerCase()) throw stopped(commitmentMessages.ownerWallet)
   return { vault: target.evm, wallet: connection.evm }
 }

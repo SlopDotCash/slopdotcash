@@ -7,7 +7,7 @@ import { type EvmConnection, evmRequest, sendTransaction } from "../core/evm.vib
 import { failureOf, providerRequest } from "../core/injected.ts"
 import { type Call, callPlan, hexQuantity, pledgeCall, releaseCall } from "./evmCalls.ts"
 import { type AtomicBatchReceipts, type WalletReceipt, blockHashOf, blockNumberOf, expectedOf, isTransactionHash, matchesCall, receiptDeposits, transactionOf } from "./evmEvidence.ts"
-import { type EvmVault, VaultActionRefused, batchProgress, checkBatchDeposit, readVault, readWalletTransaction, receiptState, requireVaultWallet, reviewTransfer, sendBatch } from "./evmVault.vibe"
+import { type EvmVault, VaultActionRefused, batchProgress, checkBatchDeposit, enterVaultWallet, readVault, readWalletTransaction, receiptState, requireVaultWallet, reviewTransfer, sendBatch } from "./evmVault.vibe"
 import type { EvmBatchPlan } from "./ownerPlans.schema.ts"
 import { lockRefusal } from "./pledgeRefusals.ts"
 
@@ -127,7 +127,7 @@ export effect function lockedTotal(connection: EvmConnection, vault: EvmVault) {
 }
 
 export effect function lockFacts(connection: EvmConnection, vault: EvmVault, count: number, amount: string, deposit: string) {
-  try requireVaultWallet(connection, vault)
+  try enterVaultWallet(connection, vault)
   const depositText = deposit.trim()
   const depositReview = depositText === "" ? undefined : try reviewTransfer(connection, vault, "deposit", depositText, "finalized", true)
   const decimals = depositReview?.decimals ?? (try readVault(connection, vault, "finalized")).decimals
@@ -199,7 +199,7 @@ export effect function sendLock<E>(connection: EvmConnection, vault: EvmVault, f
 }
 
 export effect function sendRelease<E>(connection: EvmConnection, vault: EvmVault, period: number, beforePrompt: void!E) {
-  try requireVaultWallet(connection, vault)
+  try enterVaultWallet(connection, vault)
   const call = try Effect.try({ try: () => releaseCall(vault.vault, period), catch: (caught) => refused(caught instanceof Error ? caught.message : evmLockMessages.invalidMonth) })
   return try sendCall(connection, vault, call, beforePrompt)
 }

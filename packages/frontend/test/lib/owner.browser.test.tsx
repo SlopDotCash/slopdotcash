@@ -159,10 +159,12 @@ function fakeChain(options: {
   readonly factoryObservation?: FactoryObservation;
   readonly lockBatch?: LockBatchReport;
   readonly batchRefusal?: () => Error;
+  readonly walletOn?: number;
 }) {
   const free = 10n ** 19n;
   const mined: Mined[] = [];
   const seen: string[] = [];
+  let walletOn = options.walletOn ?? chainId;
   let finalized = options.lockBatch === "conflictingHead" ? 10n : 0n;
   let lockBatch: { readonly id: string; readonly entries: ReadonlyArray<Mined> } | undefined;
   const notSentWithReceipt = options.lockBatch === "notSentWithReceipt" || options.lockBatch === "notSentWithMalformedReceipt";
@@ -237,7 +239,11 @@ function fakeChain(options: {
       seen.push(method);
       const [first] = params as ReadonlyArray<Record<string, string>>;
       if (method === "eth_requestAccounts" || method === "eth_accounts") return Promise.resolve([options.wallet ?? account.address]);
-      if (method === "eth_chainId") return Promise.resolve(quantity(BigInt(chainId)));
+      if (method === "eth_chainId") return Promise.resolve(quantity(BigInt(walletOn)));
+      if (method === "wallet_switchEthereumChain") {
+        walletOn = Number(first?.chainId);
+        return Promise.resolve(null);
+      }
       if (method === "eth_call") {
         try {
           return Promise.resolve(read(String(first?.to), String(first?.data)));
@@ -607,8 +613,8 @@ describe("Atomic batch deposit", () => {
     expect(result).toEqual({ needed: [true, false], approved: ["Counted", "Done"], included: ["Received", "Sent"], counted: ["Counted", "Done", null], prompts: 2 });
   });
 
-  it("a deposit whose allowance already covers the amount asks the wallet for the deposit alone, with no approval", async () => {
-    const chain = fakeChain({ atomic: true, send: "mine", approved: true });
+  it("a wallet on another network switches, and a deposit whose allowance already covers the amount asks it for the deposit alone, with no approval", async () => {
+    const chain = fakeChain({ atomic: true, send: "mine", approved: true, walletOn: 1 });
     const runtime = started();
     const result = await runtime.runPromise(Effect.gen(function* () {
       announce("4d6e9f0a-1b2c-4d3e-9f5a-6b7c8d9e0f1a", chain.provider);
