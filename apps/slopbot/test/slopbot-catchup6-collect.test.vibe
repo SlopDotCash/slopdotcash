@@ -18,6 +18,7 @@ import { invalidConcurrency, valueFeedConcurrency } from "../src/value/collect/w
 import { collect } from "../src/programs/collect.vibe"
 import { reviewedReplay } from "../src/programs/replay.vibe"
 import { type CollectWorld, type Feed, collectWorld, emptyHistory, feedOf, inDirectory } from "./support/collectWorld.vibe"
+import { conditionalGitHub } from "./support/conditional.ts"
 import { type Seeded, acceptanceRecorder, githubOver, mergedAt, policyOf, repository, requested, seeded } from "./support/evidenceWorker.vibe"
 import { githubOverKept, pullUrl, registeredKept, repository as keptRepository, seededKept } from "./support/retainedWorker.vibe"
 
@@ -446,8 +447,8 @@ interface Written {
   readonly ledger: ReadonlyArray<{ readonly category: string; readonly actor: { readonly login: string }; readonly source: { readonly url: string } }>
 }
 
-effect function collected(world: CollectWorld, settings: Readonly<Record<string, string>>) {
-  provide ConfigProvider.layer(ConfigProvider.fromUnknown(settings)), outboundVia({ fetch: async (request) => asFetch(world.handler)(request) }) {
+effect function collected(world: CollectWorld, settings: Readonly<Record<string, string>>, fetch: (request: Request) => Promise<Response> = async (request) => asFetch(world.handler)(request)) {
+  provide ConfigProvider.layer(ConfigProvider.fromUnknown(settings)), outboundVia({ fetch }) {
     const run = Effect.map(inDirectory(world.outputDirectory, collect([world.registryPath, "--cutoff", world.cutoffAt])), (code) => code === temporaryFailure ? "deferred" : "completed")
     const outcome: string = run catch (error) => error._tag
     return outcome
@@ -515,6 +516,53 @@ describe('Collect publishes a verified window (spec/points/window.md, "Publicati
         repeated: [],
         missing: "RegistrySnapshotMissing",
         missingRequests: 0,
+        unexpected: [],
+      })
+    }
+  })
+
+  it.live('slopbot collect with a kept folder saves the commit pages it read, and the next collect revalidates each of them instead of reading it in full (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit")', () => effect {
+    provide NodeServices.layer, webCrypto {
+      const fs = try FileSystem.FileSystem
+      const world = try collectWorld()
+      const kept = `${world.outputDirectory}/kept`
+      try Effect.try(() => {
+        const github = world.github.fake.world
+        const base = github.repo("ada/widgets").branches.get(github.repo("ada/widgets").defaultBranch) ?? ""
+        const at = (days: number) => new Date(Date.parse(world.cutoffAt) - days * 86_400_000).toISOString()
+        const original = github.addCommit("ada/widgets", { branch: "original", parents: [base], author: "ada", date: at(6), files: { "src/carried.ts": "carried\n" } })
+        const closed = github.addPull({ repo: "ada/widgets", author: "ada", title: "Add carried", state: "closed", createdAt: at(6), closedAt: at(5), headSha: original, headRef: "original", commits: [original] })
+        const copy = github.addCommit("ada/widgets", { branch: "copy", parents: [base], date: at(4), files: { "src/carried.ts": "carried\n" } })
+        const merge = github.addCommit("ada/widgets", { branch: "carried-merge", parents: [base, copy], author: "grace", date: at(3), files: { "src/carried.ts": "carried\n" } })
+        const carried = github.addPull({ repo: "ada/widgets", author: "grace", title: "Carry", createdAt: at(4), mergedAt: at(3), mergeCommit: merge, mergedBy: "grace", commits: [copy], headSha: copy, headRef: "copy", files: [{ path: "src/carried.ts", additions: 1, deletions: 0, status: "added" }] })
+        github.addComment("ada/widgets", carried, { author: "grace", body: `Carries #${closed}.`, createdAt: at(3) })
+      })
+      const github = conditionalGitHub(asFetch(world.handler), "\"kept\"")
+      const settings = { ...world.env, SLOP_DISCUSSION_CHECKPOINT: kept, SLOP_DISCUSSION_KEPT: "1", SLOP_DISCUSSION_DEADLINE_MS: String((try Clock.currentTimeMillis) + 3_600_000) }
+      const commitPages = (from: number, status: number) => [...new Set(github.reads.slice(from).filter((read) => read.status === status && commitPage.test(read.page)).map((read) => read.page))].sort()
+
+      const first = try collected(world, settings, github.fetch)
+      const saved = commitPages(0, 200)
+      const files = (try fs.readDirectory(kept)).filter((name) => /^[a-f0-9]{64}\.bin$/u.test(name)).length
+
+      const beforeSecond = github.reads.length
+      const second = try collected(world, settings, github.fetch)
+
+      try same({
+        first,
+        savedCommitPages: saved.length > 0,
+        keptFiles: files >= saved.length,
+        second,
+        readInFullAgain: commitPages(beforeSecond, 200),
+        revalidated: commitPages(beforeSecond, 304),
+        unexpected: world.unexpected.map((request) => request.url),
+      }, {
+        first: "completed",
+        savedCommitPages: true,
+        keptFiles: true,
+        second: "completed",
+        readInFullAgain: [],
+        revalidated: saved,
         unexpected: [],
       })
     }

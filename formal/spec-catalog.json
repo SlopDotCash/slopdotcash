@@ -19181,18 +19181,18 @@
     },
     {
       "path": "spec/points/ingestion.md",
-      "sha256": "88df2f233f001e26a9b9300e36f7cb79e6a95499be936627bfc6f2ce24840197",
+      "sha256": "511acf3975a6574b404ff9af82cd570521b50cefc75d07de9708e708086c3444",
       "module": "points__ingestion",
       "stories": [
         {
           "heading": "Story: Read GitHub without retrying writes or inventing success",
-          "line": 47
+          "line": 52
         }
       ],
       "rules": [
         {
           "heading": "Story: Read GitHub without retrying writes or inventing success / A read classifies each response and waits only for a rate limit",
-          "line": 49,
+          "line": 54,
           "definitions": [
             "Method",
             "Origin",
@@ -19246,7 +19246,7 @@
         },
         {
           "heading": "Story: Read GitHub without retrying writes or inventing success / A multi-part leaderboard is read as one content-addressed generation",
-          "line": 161,
+          "line": 166,
           "definitions": [
             "Part",
             "PartsManifest",
@@ -19261,7 +19261,7 @@
         },
         {
           "heading": "Story: Read GitHub without retrying writes or inventing success / Simulation samples include limits, authorization refusals and generations",
-          "line": 191,
+          "line": 196,
           "definitions": [
             "xValues",
             "atValues",

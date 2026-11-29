@@ -1,5 +1,6 @@
 // spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit"
 import { randomId, sha256Hex, utf8 } from "@repo/platform/crypto"
+import type { RecordedRepository } from "../census/projects.vibe"
 
 export const maxDiscussionEntries = 100_000
 export const maxDiscussionBytes = 1024 * 1024 * 1024
@@ -36,6 +37,16 @@ export interface CheckpointRepository {
   readonly nodeId: string
 }
 
+export interface KeptRepositories {
+  readonly repositories: ReadonlyArray<CheckpointRepository>
+  readonly unkept: ReadonlyArray<string>
+}
+
+export interface KeptAnswers {
+  readonly saved: number
+  readonly reused: number
+}
+
 export interface DiscussionCacheOptions {
   readonly directory: string
   readonly repositories: ReadonlyArray<CheckpointRepository>
@@ -54,6 +65,7 @@ export interface DiscussionEntry {
 
 export interface DiscussionCache {
   entry(url: string, headers: Readonly<Record<string, string>>): DiscussionEntry | undefined
+  stats(): KeptAnswers
 }
 
 export interface DiscussionCheckpoint {
@@ -128,6 +140,21 @@ function matchesDiscussion(value: unknown, number: number, pullUrl: string, repo
     head !== undefined && (head.repo === null || record(head.repo)?.private === false)
 }
 
+function keptNames(target: RecordedRepository) {
+  return [...new Set([target.id.toLowerCase(), `${target.owner}/${target.name}`.toLowerCase()])].filter((name) => canonicalRepo.test(name))
+}
+
+export function keptRepositories(targets: ReadonlyArray<RecordedRepository>): KeptRepositories {
+  const nodes = new Map<string, string | null>()
+  for (const target of targets) {
+    const nodeId = target.recordedNodeId !== null && repositoryNode.test(target.recordedNodeId) ? target.recordedNodeId : null
+    for (const name of keptNames(target)) nodes.set(name, nodes.has(name) && nodes.get(name) !== nodeId ? null : nodeId)
+  }
+  const repositories = [...nodes].flatMap(([name, nodeId]) => nodeId === null ? [] : [{ name, nodeId }])
+  const unkept = targets.filter((target) => !keptNames(target).some((name) => typeof nodes.get(name) === "string")).map((target) => target.id)
+  return { repositories, unkept: [...new Set(unkept)] }
+}
+
 export effect function parsedJson(bytes: Uint8Array) {
   return Effect.try(() => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown) catch () => undefined
 }
@@ -188,6 +215,8 @@ export effect function discussionCache(options: DiscussionCacheOptions) {
   const sizes = new Map<string, number>()
   const writing = new Set<string>()
   const publicPulls = new Set<string>()
+  let saved = 0
+  let reused = 0
   let totalBytes = retained(fs, directory, sizes, retention) catch effect (error) => {
     if (error._tag === "CheckpointInvalid") throw error
     throw new CheckpointInvalid({ message: "Invalid GitHub discussion cache directory" })
@@ -199,6 +228,7 @@ export effect function discussionCache(options: DiscussionCacheOptions) {
 
   function cached(admission: Admission): DiscussionEntry {
     const { nodeId, href, maxBody, maxAgeMs, reserve } = admission
+    let offered: string | undefined = undefined
 
     effect function name() {
       return `${try digest(JSON.stringify(["1", nodeId, href, accept, apiVersion]))}.bin`
@@ -236,7 +266,9 @@ export effect function discussionCache(options: DiscussionCacheOptions) {
       read: () => effect {
         const file = try name()
         if (!sizes.has(file)) return undefined
-        return stored(file) catch () => undefined
+        const found = stored(file) catch () => undefined
+        offered = found?.etag
+        return found
       },
       save: (etag, bytes) => effect {
         if (!admission.admitted()) return
@@ -265,7 +297,8 @@ export effect function discussionCache(options: DiscussionCacheOptions) {
           if (previous > 0) sizes.set(file, previous)
           else sizes.delete(file)
           fs.remove(temporary, { force: true }) catch () => undefined
-        }
+        } else if (offered === etag) reused += 1
+        else saved += 1
         writing.delete(file)
       },
     }
@@ -316,5 +349,5 @@ export effect function discussionCache(options: DiscussionCacheOptions) {
     })
   }
 
-  return { entry } satisfies DiscussionCache
+  return { entry, stats: () => ({ saved, reused }) } satisfies DiscussionCache
 }
