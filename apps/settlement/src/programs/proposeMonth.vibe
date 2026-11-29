@@ -1,4 +1,4 @@
-// spec/settlement/monthly.md, "The trusted workflow proposes in the first three days for an active, funded project with a registered vault"; spec/settlement/monthly.md, "A month that is not proposed in its window gets no proposal"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read"
+// spec/settlement/monthly.md, "The trusted workflow proposes in the first three days for an active, funded project with a registered vault"; spec/settlement/monthly.md, "A month with no complete ledger in its window is proposed late, with its cutoff 72 hours after the proposal is stored"; spec/settlement/monthly.md, "A month proposed neither in its window nor late gets no proposal"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read"
 import { nowSeconds } from "@repo/platform/clock"
 import { github } from "@repo/platform/github"
 import { collectorRenewal } from "@repo/points/collect"

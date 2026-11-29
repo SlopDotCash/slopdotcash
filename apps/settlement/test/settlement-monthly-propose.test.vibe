@@ -11,6 +11,7 @@ import { migrationsDir } from "@repo/platform/testing/paths"
 import { worker } from "@repo/platform/worker"
 import { type ProjectView, Registry, Restrictions } from "@repo/ports/backend"
 import { ClosedMonth } from "@repo/ports/points"
+import { cutoff } from "../gen/settlement__monthly.effect.vibe"
 import { loadMonth, monthlyFacts, proposalWrites } from "../src/monthly/store.vibe"
 import { monthlyCommitmentRoutes } from "../src/monthlyCommitment/publication.vibe"
 import { proposeMonth } from "../src/programs/proposeMonth.vibe"
@@ -230,6 +231,21 @@ effect function same(actual: unknown, expected: unknown) {
 
 const insideWindow = settableClock(Date.parse("2026-12-01T12:00:00.000Z"))
 
+effect function runAt(env: Env, views: ReadonlyArray<ProjectView>, ledgers: Readonly<Record<string, Ledger>>, at: string) {
+  insideWindow.set(Date.parse(at))
+  ledgerReads.length = 0
+  provide services(env, views, ledgers) {
+    const refused = proposeMonth([]) catch effect (error) => {
+      return error._tag
+    }
+    return { refused, reads: [...ledgerReads] }
+  }
+}
+
+function secondsAt(iso: string) {
+  return Date.parse(iso) / 1000
+}
+
 const fixtureCaller = Layer.succeed(Caller, {
   current: () => effect { throw new Unauthenticated() },
 })
@@ -250,7 +266,7 @@ effect function ask(env: Env, path: string) {
 }
 
 layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
-  it.effect(`A closed month is proposed once from the closed ledger, a repeat adds nothing, a self-service project with unverified repository authority and a pending receipt policy is proposed like any other, paused, retired, vaultless or unfunded projects get no proposal and no ledger read, and an unusable ledger fails the run (spec/settlement/monthly.md, "Story: Propose one month once from accepted work"; spec/settlement/monthly.md, "The trusted workflow proposes in the first three days for an active, funded project with a registered vault"; spec/settlement/monthly.md, "A month that is not proposed in its window gets no proposal"; spec/settlement/payoutExclusions.md, "A complete accepted-work snapshot carries every actor's categories separately")`, () => effect {
+  it.effect(`A closed month is proposed once from the closed ledger, a repeat adds nothing, a self-service project with unverified repository authority and a pending receipt policy is proposed like any other, paused, retired, vaultless or unfunded projects get no proposal and no ledger read, and an unusable ledger fails the run (spec/settlement/monthly.md, "Story: Propose one month once from accepted work"; spec/settlement/monthly.md, "The trusted workflow proposes in the first three days for an active, funded project with a registered vault"; spec/settlement/monthly.md, "A month proposed neither in its window nor late gets no proposal"; spec/settlement/payoutExclusions.md, "A complete accepted-work snapshot carries every actor's categories separately")`, () => effect {
     const { env } = try Journey
     const active = try registered(env, "alpha", "1000", {})
     const paused = try registered(env, "paused-pool", "1000", { rowStatus: "Paused", manifestStatus: "Paused" })
@@ -594,5 +610,64 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
         leftoverAfterParts: [{ n: 0 }],
       })
     }
+  })
+
+  it.effect(`A month with no complete ledger in its window is proposed on a later day once the ledger exists, with its cutoff 72 hours after it was stored; a paused or unfunded project gains nothing, a repeat adds nothing, and the late path closes 24 hours before the following month ends (spec/settlement/monthly.md, "A month with no complete ledger in its window is proposed late, with its cutoff 72 hours after the proposal is stored"; spec/settlement/monthly.md, "A month proposed neither in its window nor late gets no proposal")`, () => effect {
+    const { env } = try Journey
+    const views = [
+      try registered(env, "late-prompt", "1000", {}),
+      try registered(env, "late-waiting", "1000", {}),
+      try registered(env, "late-edge", "1000", {}),
+      try registered(env, "late-missed", "1000", {}),
+      try registered(env, "late-paused", "1000", { rowStatus: "Paused", manifestStatus: "Paused" }),
+      try registered(env, "late-unfunded", "0", {}),
+    ]
+    const journeyProjects = new Set(views.map((view) => view.projectId))
+    const weights = [{ githubId: "1001", login: "first", points: 3 }, { githubId: "1002", login: "second", points: 1 }]
+    const prompt = try ledgersOf({ "late-prompt": weights })
+    const onDayTen = try ledgersOf({ "late-prompt": weights, "late-waiting": weights, "late-paused": weights, "late-unfunded": weights })
+    const atLastSecond = try ledgersOf({ "late-prompt": weights, "late-waiting": weights, "late-edge": weights, "late-paused": weights, "late-unfunded": weights })
+    const every = try ledgersOf({ "late-prompt": weights, "late-waiting": weights, "late-edge": weights, "late-missed": weights, "late-paused": weights, "late-unfunded": weights })
+    const stored = effect {
+      return (try proposals(env)).filter((row) => journeyProjects.has(row.project_id)).map((row) => [row.project_id, row.created_at])
+    }
+    const inWindow = try runAt(env, views, prompt, "2026-12-02T12:00:00.000Z")
+    const afterWindow = try stored
+    const stillWaiting = try runAt(env, views, prompt, "2026-12-10T12:00:00.000Z")
+    const dayTen = try runAt(env, views, onDayTen, "2026-12-10T12:00:00.000Z")
+    const afterDayTen = try stored
+    const rows = try proposedRows(env, "late-waiting")
+    const repeat = try runAt(env, views, onDayTen, "2026-12-10T12:00:00.000Z")
+    const lastSecond = try runAt(env, views, atLastSecond, "2026-12-30T23:59:59.000Z")
+    const closed = try runAt(env, views, every, "2026-12-31T00:00:00.000Z")
+    const months: unknown[] = []
+    provide services(env, views, every) {
+      for (const projectId of ["late-prompt", "late-waiting", "late-edge", "late-missed"]) {
+        const month = try loadMonth({ projectId, period: 202611 as never })
+        months.push([projectId, month.state.phase, month.state.lateProposedAt, cutoff(month.state)])
+      }
+    }
+    const afterClose = try stored
+    const rowsAfterClose = try proposedRows(env, "late-waiting")
+    insideWindow.set(Date.parse("2026-12-01T12:00:00.000Z"))
+    try same({ inWindow, afterWindow, stillWaiting, dayTen, afterDayTen, rows: rows.map((row) => [row.github_user_id, row.gross_base]), repeat, unchanged: JSON.stringify(rowsAfterClose) === JSON.stringify(rows), lastSecond, closed, afterClose, months }, {
+      inWindow: { refused: "ProposalsFailed", reads: ["late-prompt", "late-waiting", "late-edge", "late-missed"] },
+      afterWindow: [["late-prompt", "2026-12-02T12:00:00.000Z"]],
+      stillWaiting: { refused: "ProposalsFailed", reads: ["late-waiting", "late-edge", "late-missed"] },
+      dayTen: { refused: "ProposalsFailed", reads: ["late-waiting", "late-edge", "late-missed"] },
+      afterDayTen: [["late-prompt", "2026-12-02T12:00:00.000Z"], ["late-waiting", "2026-12-10T12:00:00.000Z"]],
+      rows: [["1001", "750"], ["1002", "250"]],
+      repeat: { refused: "ProposalsFailed", reads: ["late-edge", "late-missed"] },
+      unchanged: true,
+      lastSecond: { refused: "ProposalsFailed", reads: ["late-edge", "late-missed"] },
+      closed: { refused: undefined, reads: [] },
+      afterClose: [["late-edge", "2026-12-30T23:59:59.000Z"], ["late-prompt", "2026-12-02T12:00:00.000Z"], ["late-waiting", "2026-12-10T12:00:00.000Z"]],
+      months: [
+        ["late-prompt", "Proposed", 0, secondsAt("2026-12-04T00:00:00.000Z")],
+        ["late-waiting", "Proposed", secondsAt("2026-12-10T12:00:00.000Z"), secondsAt("2026-12-13T12:00:00.000Z")],
+        ["late-edge", "Proposed", secondsAt("2026-12-30T23:59:59.000Z"), secondsAt("2027-01-02T23:59:59.000Z")],
+        ["late-missed", "Collecting", 0, secondsAt("2026-12-04T00:00:00.000Z")],
+      ],
+    })
   })
 })
