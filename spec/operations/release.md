@@ -63,7 +63,7 @@ type Release = { phase: ReleasePhase, configured: bool, environment: Environment
   checkedSource: int, artifactDigest: int, servedDigest: int, passed: List[GateReceipt],
   dataKind: DataKind, registryDigest: int, githubDigest: int, snapshotDigest: int, dataEnvironment: Environment, dataRecordedAt: int,
   checkpointRun: int, reusedPending: int, revalidated: int, deadlineReached: bool,
-  manualRun: bool, skipProofs: bool, skipBrowserTests: bool, bootstrapData: bool, services: List[ServiceRow],
+  manualRun: bool, skipProofs: bool, skipBrowserTests: bool, skipTests: bool, bootstrapData: bool, services: List[ServiceRow],
   deployment: int, attempt: int, lock: PublicationLock, fee: F::Runtime, variables: ServiceVariables, anchored: bool,
   feeRotation: int, restoredFrom: int }
 pure val noRef: RunRef = { kind: LocalTree, branch: "", repository: "", githubEnvironment: "" }
@@ -75,7 +75,7 @@ pure val initial: Release = { phase: Candidate, configured: false, environment: 
   checkedSource: 0, artifactDigest: 0, servedDigest: 0, passed: List(), dataKind: NoData, registryDigest: 0,
   githubDigest: 0, snapshotDigest: 0, dataEnvironment: Production, dataRecordedAt: 0,
   checkpointRun: 0, reusedPending: 0, revalidated: 0, deadlineReached: false, manualRun: false, skipProofs: false,
-  skipBrowserTests: false, bootstrapData: false, services: List(), deployment: 0, attempt: 0,
+  skipBrowserTests: false, skipTests: false, bootstrapData: false, services: List(), deployment: 0, attempt: 0,
   lock: freeLock, fee: F::initial, variables: { notify: false, vettingBackup: false, vettingRetention: false, slopbot: false },
   anchored: false, feeRotation: 0, restoredFrom: 0 }
 pure val selfRun = 1
@@ -110,17 +110,17 @@ pure def alwaysConfiguredBeforeProgress(r: Release): bool = (r.phase != Candidat
 pure def lawPullRequestsNeverPublish(environment: Environment, ref: RunRef, by: Actor): bool =
   (ref.kind == PullRequestRef or ref.kind == ForkHead or ref.kind == TagRef or ref.kind == LocalTree or ref.kind == ScheduledRef)
     implies not(canConfigure(initial, environment, ref, by))
-pure def canSelectManualCoverage(r: Release, skipProofs: bool, skipBrowserTests: bool, by: Actor): bool =
+pure def canSelectManualCoverage(r: Release, skipProofs: bool, skipBrowserTests: bool, skipTests: bool, by: Actor): bool =
   r.phase == Candidate and r.configured and r.manualRun and by == TrustedWorkflow and r.passed.length() == 0
-    and not(r.skipProofs or r.skipBrowserTests)
-pure def selectManualCoverage(r: Release, skipProofs: bool, skipBrowserTests: bool, by: Actor): Release =
-  { ...r, skipProofs: skipProofs, skipBrowserTests: skipBrowserTests }
+    and not(r.skipProofs or r.skipBrowserTests or r.skipTests)
+pure def selectManualCoverage(r: Release, skipProofs: bool, skipBrowserTests: bool, skipTests: bool, by: Actor): Release =
+  { ...r, skipProofs: skipProofs, skipBrowserTests: skipBrowserTests, skipTests: skipTests }
 pure def coverageRequest(r: Release): Coverage::Requests = {
   kind: if (r.manualRun) Coverage::ManualDispatch else Coverage::DeployingPush,
   target: if (r.environment == Production) Coverage::Main else Coverage::Development,
-  skipProofs: r.skipProofs, skipBrowserTests: r.skipBrowserTests,
+  skipProofs: r.skipProofs, skipBrowserTests: r.skipBrowserTests, skipTests: r.skipTests,
   resumeDiscussions: r.checkpointRun > 0, usePublishedData: r.dataKind == RetainedSnapshot, dataFromRun: r.restoredFrom > 0 }
-pure def alwaysOptionsOnlyManual(r: Release): bool = (r.skipProofs or r.skipBrowserTests) implies r.manualRun
+pure def alwaysOptionsOnlyManual(r: Release): bool = (r.skipProofs or r.skipBrowserTests or r.skipTests) implies r.manualRun
 pure def alwaysPublicationAnchored(r: Release): bool =
   (r.configured and r.environment == Production) implies (r.anchored or r.phase == Refused)
 pure def sometimesUnanchoredRefused(r: Release): bool =
@@ -253,7 +253,9 @@ verified receipts of one quality job together. Passed quality cannot be
 inferred from a deployment, a prior revision or an absent result.
 Exhaustive verification timeouts retain their exact warning under STATE-05.
 A proof omission records no proof result, and browser smoke records no full
-browser pass. Both inventory receipts are always required.
+browser pass. A manual release that omits its tests (operator decision,
+29 November 2026) records no type, unit, isolation, identity or browser
+result. Both inventory receipts are always required.
 
 ```quint
 pure def canBuild(r: Release, artifactDigest: int): bool = r.phase == Candidate and r.configured and artifactDigest > 0
@@ -266,7 +268,7 @@ pure val allGates: List[QualityGate] = List(Types, Models, Proofs, ModelInventor
 pure def hasGate(r: Release, gate: QualityGate): bool = r.passed.some(p => p.gate == gate and p.source == r.source and p.artifact == r.artifactDigest)
 pure def allGatesPassed(r: Release): bool =
   Coverage::releaseReceiptsPass(coverageRequest(r), {
-    common: hasGate(r, Types) and hasGate(r, Unit) and hasGate(r, Isolation) and hasGate(r, Identity),
+    codeTests: hasGate(r, Types) and hasGate(r, Unit) and hasGate(r, Isolation) and hasGate(r, Identity),
     modelInventory: hasGate(r, ModelInventory), proofInventory: hasGate(r, ProofInventory),
     stateModels: hasGate(r, Models), staticProofs: hasGate(r, Proofs),
     browserSmoke: hasGate(r, BrowserSmoke), browserComplete: hasGate(r, Browser) })
@@ -318,7 +320,7 @@ pure def alwaysOneLockHolder(r: Release): bool =
     and (r.lock.holder != NoWorkflow and r.lock.holder != ReleaseWorkflow implies lockWorkflow(r.environment, r.lock.holder))
     and r.lock.waiting.every(w => w > selfRun and w < r.lock.nextRival and w != r.lock.holderRun)
     and r.lock.otherHolds >= 0 and r.lock.rivalsPublished >= 0
-    and (not(r.configured) implies not(r.skipProofs or r.skipBrowserTests) and not(r.manualRun))
+    and (not(r.configured) implies not(r.skipProofs or r.skipBrowserTests or r.skipTests) and not(r.manualRun))
 pure def alwaysExclusiveWhilePublishing(r: Release): bool =
   (r.phase == Publishing or r.phase == PublicationUncertain) implies lockHeld(r) and r.services.length() > 0
 pure def stepLockTakenOnlyWhenFree(before: Release, after: Release): bool =
@@ -718,9 +720,11 @@ pure val servedValues = Set({ deployment: 1, digest: 7, environment: Production,
 pure val feeConfigValues = Set({ ...F::liveAll, buybackMode: F::Off }, { ...F::liveAll, keys: List(F::Base), buybackMode: F::Off },
   { ...F::liveAll, converterMode: F::DryRun, buybackMode: F::Off, keys: List() })
 pure val gatesValues = Set(Set(Types, Unit, Isolation, Identity, ModelInventory, ProofInventory, Models, Proofs, Browser),
-  Set(Types, Unit, Isolation, Identity, ModelInventory, ProofInventory, BrowserSmoke), Set(Types, Unit))
+  Set(Types, Unit, Isolation, Identity, ModelInventory, ProofInventory, BrowserSmoke), Set(Types, Unit),
+  Set(ModelInventory, ProofInventory))
 pure val skipProofsValues = Set(true, false)
 pure val skipBrowserTestsValues = Set(true, false)
+pure val skipTestsValues = Set(true, false)
 pure val weight_configure = 2
 pure val weight_build = 2
 pure val weight_collectData = 2
