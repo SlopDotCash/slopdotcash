@@ -8,7 +8,7 @@ import { repositoriesOf } from "../journal/build.vibe"
 import { readRegistry } from "../snapshot/adaptPr.vibe"
 import { batchRecorded } from "../corrections/apply/apply.vibe"
 import { projectOfRegistry } from "../corrections/apply/derive.vibe"
-import { publishedJournal, publishedRegistry } from "../corrections/collect/published.vibe"
+import { publishedCheckpoint, publishedJournal, publishedRegistry } from "../corrections/collect/published.vibe"
 import { type HistoricalPacket, decodeEncodedPacket, decodePacketBytes, digestPattern, digestText, require } from "../corrections/reviewed/packet.vibe"
 import { type BeforeImportCheck, verifyHistoricalNetOutcomes } from "../corrections/reviewed/netOutcome.vibe"
 import { type VerifyNativeCarrier, type VerifyNativeCarrierGroup, verifyNativeCarrierRecipients } from "../corrections/reviewed/nativeRecipient.vibe"
@@ -164,7 +164,7 @@ effect function published<E, R, G, S>(setPhase: (phase: PublicationPhase) => voi
   setPhase("financial protection verification")
   const protection = try verifyHistoricalProtection(packet)
   setPhase("public Points read")
-  const baseline = try publishedJournal()
+  const baseline = try publishedCheckpoint()
   setPhase("recipient and account restriction verification")
   try verifyRecipientAccounts(packet)
   const bans = try participationBans(try retainedActors(packet, baseline))
