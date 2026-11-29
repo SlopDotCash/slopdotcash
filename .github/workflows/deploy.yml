@@ -554,10 +554,19 @@ jobs:
           SLOP_REGISTRY_SNAPSHOT: ${{ runner.temp }}/slop-release/registry/snapshot.json
           SLOP_LOCAL_GIT_DIR: ${{ steps.local_git.outputs.directory }}
           SLOP_DEFER_RETAINED_ATTRIBUTION: ${{ inputs.defer_retained_attribution == true && '1' || '' }}
+          SLOP_COLLECT_PROGRESS_S: "300"
           COLLECTOR_HOME: ${{ steps.collector_home.outputs.directory }}
         run: |
           set -euo pipefail
           collect=(node apps/slopbot/dist/programs/main.js collect "$RUNNER_TEMP/repository-registry.json")
+          collect_log=""
+          if [ -n "${COLLECTOR_HOME:-}" ] && [ ! -L "$COLLECTOR_HOME/logs" ] && mkdir -p "$COLLECTOR_HOME/logs" 2>/dev/null; then
+            chmod 700 "$COLLECTOR_HOME/logs"
+            find "$COLLECTOR_HOME/logs" -maxdepth 1 -type f -name 'collect-*.log' -mtime +30 -delete
+            collect_log="$COLLECTOR_HOME/logs/collect-${GITHUB_RUN_ID:-0}-${GITHUB_RUN_ATTEMPT:-0}.log"
+            ln -sfn "$(basename "$collect_log")" "$COLLECTOR_HOME/logs/latest.log"
+            echo "Collection log on this runner: $collect_log"
+          fi
           hosted_collection_deadline=""
           if [ "$GITHUB_REF" = refs/heads/main ]; then
             if [ -n "${COLLECTOR_HOME:-}" ]; then
@@ -597,7 +606,11 @@ jobs:
               attempt_command=(timeout --signal=TERM --kill-after=10s "$((remaining_seconds + 100))" "${collect[@]}")
             fi
             feed_status=0
-            "${attempt_command[@]}" || feed_status=$?
+            if [ -n "$collect_log" ]; then
+              "${attempt_command[@]}" > >(tee >(while IFS= read -r line; do TZ=UTC printf '%(%Y-%m-%dT%H:%M:%SZ)T %s\n' -1 "$line"; done >> "$collect_log")) 2>&1 || feed_status=$?
+            else
+              "${attempt_command[@]}" || feed_status=$?
+            fi
             if [ "$feed_status" -ne 75 ]; then
               break
             fi

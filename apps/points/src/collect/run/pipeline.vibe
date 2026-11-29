@@ -50,6 +50,7 @@ export interface CollectRequest extends CollectOptions {
   readonly memo?: MemoSession
   readonly implementation?: ImplementationRequest
   readonly evidenceToken?: Redacted.Redacted<string>
+  readonly onPhase?: (phase: string) => void!!
 }
 
 export interface OpenCollection {
@@ -303,6 +304,7 @@ effect function generation(request: CollectRequest, bounds: WindowBounds, regist
   if (request.memo !== undefined) try request.memo.beginPass()
   request.implementation?.memo?.beginPass()
   const verificationFromMs = bounds.toMs - verificationWindowDays * dayMs
+  if (request.onPhase !== undefined) try request.onPhase("listing merged pull requests, issues and reviews")
   const collected = try collectMergedWork({
     targets,
     nowMs: bounds.toMs,
@@ -313,13 +315,17 @@ effect function generation(request: CollectRequest, bounds: WindowBounds, regist
     recollection,
   }, (repository, reservedCost) => openCollection(repository, reservedCost, bounds, ids, views), commitLineLoader(undefined, request.memo?.commitLines))
   try confirmReviewCensus(collected)
+  if (request.onPhase !== undefined) try request.onPhase("reading accepted implementation evidence")
   const implementation = request.implementation === undefined ? undefined : try implementationFacts({ repositories: collected.collections, windowFrom: bounds.from, recordedThrough: bounds.to, request: request.implementation })
+  if (request.onPhase !== undefined) try request.onPhase("verifying run evidence")
   const { work, evidence } = try verifiedEvidence(collected, { bounds, ids, views }, registry.targets.map((target) => target.id), request.evidenceToken)
+  if (request.onPhase !== undefined) try request.onPhase("commit attributions and value histories")
   const { value, held } = try valueInputs(work, recollection)
   const contexts = try valueContextPullRequests(value.jointValueDecisions, censusSourceIds(work))
   const deadline = request.discussionCheckpoint?.deadlineMs
   const checkedAt = try Clock.currentTimeMillis
   if (deadline !== undefined && checkedAt >= deadline) throw new CollectDeferred({ message: checkpointMessage })
+  if (request.onPhase !== undefined) try request.onPhase("penalties, bans and source metadata")
   const bans = try participationBans()
   const cutoff = bounds.to
   const feeds = try penaltyFeeds([...new Set(registry.registered.map((repository) => repository.projectId))].sort(), cutoff)
@@ -349,6 +355,7 @@ effect function generation(request: CollectRequest, bounds: WindowBounds, regist
     source,
     ...(implementation === undefined ? {} : { implementation }),
   }
+  if (request.onPhase !== undefined) try request.onPhase("assembling the snapshot")
   const raw = try (try SnapshotAssembly).assemble(collection)
   const censuses = work.collections.flatMap((repository) => [repository.open.census.issues.census, repository.open.census.pullRequests.census])
   return { censuses, collection, raw }
