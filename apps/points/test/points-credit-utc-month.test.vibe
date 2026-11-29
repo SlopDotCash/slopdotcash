@@ -1,0 +1,83 @@
+import { assert, it } from "@effect/vitest"
+import type { Actor, ScoreEvent, ScoringFacts } from "../src/score/facts.vibe"
+import { scoreSnapshot } from "../src/score/snapshot.vibe"
+
+const repoName = "SlopDotCash/slop"
+const contributor: Actor = {
+  id: "U_utc_credit",
+  login: "utccredit",
+  avatarUrl: "https://avatars.githubusercontent.com/utccredit",
+  url: "https://github.com/utccredit",
+  kind: "User",
+}
+
+function evaluatedEvent(id: string, occurredAt: string, workUnitId: string, sourceNumber: number): ScoreEvent {
+  return {
+    id,
+    actor: contributor,
+    category: "evaluated-contribution",
+    points: 10,
+    scoreThirds: 30,
+    workUnitId,
+    occurredAt,
+    repository: repoName,
+    source: {
+      id: `EXT_${id}`,
+      kind: "external",
+      number: sourceNumber,
+      title: `Contribution ${id}`,
+      url: `https://example.test/contributions/${id}`,
+    },
+    reason: "Evaluated external work.",
+  }
+}
+
+function snapshotFacts(evaluated: ReadonlyArray<ScoreEvent>): ScoringFacts {
+  return {
+    windowFrom: "2026-10-15T00:00:00.000Z",
+    windowTo: "2026-11-19T00:00:00.000Z",
+    merged: [],
+    closedUnmerged: [],
+    contexts: [],
+    joint: [],
+    evaluated,
+    attributionHolds: new Set(),
+    heldUnits: [],
+    openReviewedAt: [],
+    penalties: [],
+    projects: new Map([[repoName, "slop"]]),
+    bans: new Map(),
+    activity: new Map(),
+  }
+}
+
+it.effect('Ledger credit deduplication keys CreditKey.month by UTC month across positive and negative timezone offsets (spec/points/journal.md, "One current accepted unit is credited once with its whole value")', () => effect {
+  const negativeOffsetSameUtcMonth = try scoreSnapshot(snapshotFacts([
+    evaluatedEvent("neg-utc", "2026-11-01T00:30:00.000Z", "wu_slop_neg_dup", 1),
+    evaluatedEvent("neg-offset", "2026-10-31T22:30:00-03:00", "wu_slop_neg_dup", 2),
+  ]))
+  const positiveOffsetSameUtcMonth = try scoreSnapshot(snapshotFacts([
+    evaluatedEvent("pos-utc", "2026-10-31T22:30:00.000Z", "wu_slop_pos_dup", 3),
+    evaluatedEvent("pos-offset", "2026-11-01T01:00:00+02:00", "wu_slop_pos_dup", 4),
+  ]))
+  const distinctUtcMonthsSameNegPrefix = try scoreSnapshot(snapshotFacts([
+    evaluatedEvent("oct-utc", "2026-10-20T12:00:00.000Z", "wu_slop_cross_neg", 5),
+    evaluatedEvent("nov-via-neg-offset", "2026-10-31T22:30:00-03:00", "wu_slop_cross_neg", 6),
+  ]))
+  const distinctUtcMonthsSamePosPrefix = try scoreSnapshot(snapshotFacts([
+    evaluatedEvent("nov-utc", "2026-11-15T12:00:00.000Z", "wu_slop_cross_pos", 7),
+    evaluatedEvent("oct-via-pos-offset", "2026-11-01T01:00:00+02:00", "wu_slop_cross_pos", 8),
+  ]))
+
+  try Effect.try(() => assert.deepStrictEqual({
+    negativeIds: negativeOffsetSameUtcMonth.ledger.map((event) => event.id),
+    positiveIds: positiveOffsetSameUtcMonth.ledger.map((event) => event.id),
+    crossNegIds: distinctUtcMonthsSameNegPrefix.ledger.map((event) => event.id),
+    crossPosIds: distinctUtcMonthsSamePosPrefix.ledger.map((event) => event.id),
+  }, {
+    negativeIds: ["neg-offset"],
+    positiveIds: ["pos-offset"],
+    crossNegIds: ["oct-utc", "nov-via-neg-offset"],
+    crossPosIds: ["nov-utc", "oct-via-pos-offset"],
+  }))
+})

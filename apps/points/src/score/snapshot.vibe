@@ -114,7 +114,7 @@ function ledgerOf(bans: ReadonlyMap<string, number>, projects: ReadonlyMap<strin
       const key: CreditKey = {
         actor: event.actor.id,
         project,
-        month: event.occurredAt.slice(0, 7),
+        month: (try isoAt(occurredAt)).slice(0, 7),
         unit: event.workUnitId ?? `wu_${project}_${workUnitSlug(event.source.id)}`,
         source: event.source.id,
         merged: event.category === "merged-pull-request",
