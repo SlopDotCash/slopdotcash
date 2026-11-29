@@ -5,7 +5,8 @@ import type { Fetcher } from "@repo/platform/bindings"
 import { GitHub, github } from "@repo/platform/github"
 import { outboundVia } from "@repo/platform/http"
 import { settableClock } from "@repo/platform/testing/clock"
-import type { GitHubFake } from "@repo/platform/testing/github"
+import { type GitHubFake, conditionalGitHub } from "@repo/platform/testing/github"
+import { asFetch } from "@repo/platform/testing/quotes"
 import { discussionCache } from "../src/ingestion/discussions.vibe"
 import { Graphql, executeNodeBatch, graphqlClient } from "../src/ingestion/graphql.vibe"
 import { Ingestion, ingestionGitHub } from "../src/ingestion/read.vibe"
@@ -16,6 +17,7 @@ import { failNext, fetcherOf, gatewayText, notModified, pullNodeIds, repository,
 schema Repo { id: number; full_name: string }
 schema Commit { sha: string }
 schema Pull { number: number; node_id: string; html_url: string }
+schema Compared { status: string }
 
 const repoPath = `/repos/${repository}`
 const repoMatch = /^GET \/repos\/ada\/widgets$/u
@@ -111,7 +113,7 @@ it.live('Rate-limited reads wait only for a rate limit, never retry a write and 
   }
 })
 
-it.live('A trusted main run revalidates a checkpointed discussion with its recorded validator and refetches when the validator changed (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit")', () => effect {
+it.live('A trusted main run revalidates a checkpointed discussion with its recorded validator, refetches when the validator changed, and revalidates a kept commit page by date under another token (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit")', () => effect {
   const clock = settableClock(start)
   const world = try Effect.try(() => seeded(clock.now))
   const fake = world.fake
@@ -159,7 +161,31 @@ it.live('A trusted main run revalidates a checkpointed discussion with its recor
       const checkpointLater = try keptPass(commitPath, false)
       clock.advance(46 * day)
       const keptExpired = try keptPass(commitPath, true)
-      return { observed, revalidated, changed, keptObserved, keptLater, checkpointLater, keptExpired }
+
+      const github = conditionalGitHub(asFetch(fake.handler), "Mon, 16 Nov 2026 12:00:00 GMT")
+      const datedDirectory = try fs.makeTempDirectoryScoped()
+      const nextToken = try Effect.try(() => fake.tokens.user("grace"))
+      const commitPage = `${repoPath}/commits/${world.commit}?per_page=100&page=1`
+      const comparison = `${repoPath}/compare/${world.commit}...${world.commit}`
+
+      effect function datedPass(path: string, token: string) {
+        const cache = try discussionCache({ directory: datedDirectory, repositories, kept: true })
+        const live = Layer.provide(ingestionGitHub({ token: Redacted.make(token), discussions: cache }), outboundVia({ fetch: github.fetch }))
+        const before = github.reads.length
+        provide live {
+          if (path === commitPage) try (try GitHub).json(path, Commit)
+          else try (try GitHub).json(path, Compared)
+          return github.reads.slice(before).map((read) => [read.validator, read.status])
+        }
+      }
+
+      const datedSaved = [try datedPass(commitPage, world.token), try datedPass(comparison, world.token)]
+      const datedNextToken = [try datedPass(commitPage, nextToken), try datedPass(comparison, nextToken)]
+      clock.advance(30 * day)
+      const datedConfirmed = try datedPass(commitPage, nextToken)
+      clock.advance(16 * day)
+      const datedLapsed = try datedPass(commitPage, nextToken)
+      return { observed, revalidated, changed, keptObserved, keptLater, checkpointLater, keptExpired, datedSaved, datedNextToken, datedConfirmed, datedLapsed }
     })
     try same(outcome, {
       observed: { number: 1, statuses: [200], entries: 1 },
@@ -169,6 +195,10 @@ it.live('A trusted main run revalidates a checkpointed discussion with its recor
       keptLater: [[keptTag], [null]],
       checkpointLater: [null],
       keptExpired: [null],
+      datedSaved: [[["none", 200]], [["none", 200]]],
+      datedNextToken: [[["date", 304]], [["etag", 200]]],
+      datedConfirmed: [["date", 304]],
+      datedLapsed: [["none", 200]],
     })
   }
 })

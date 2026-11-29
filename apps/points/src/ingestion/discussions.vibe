@@ -17,6 +17,7 @@ export const entryName = /^[a-f0-9]{64}\.bin$/u
 const canonicalRepo = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/u
 const repositoryNode = /^[A-Za-z0-9_=-]{1,128}$/u
 const etagPattern = /^(?:W\/)?"[!#-~]{1,256}"$/u
+const httpDate = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/u
 const discussionPath = /^\/repos\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/(pulls|issues)\/([1-9]\d*)(?:\/(comments|reviews))?$/u
 const collectionPage = /^\?per_page=100&page=[1-9]\d{0,5}$/u
 const repositoryRead = /^\/repos\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/(.+)$/u
@@ -53,14 +54,19 @@ export interface DiscussionCacheOptions {
   readonly kept?: boolean
 }
 
-export interface CachedDiscussion {
+export interface Validators {
   readonly etag: string
+  readonly lastModified?: string
+}
+
+export interface CachedDiscussion extends Validators {
   readonly bytes: Uint8Array
 }
 
 export interface DiscussionEntry {
   read(): (CachedDiscussion | undefined)!!
-  save(etag: string, bytes: Uint8Array): void!!
+  save(validators: Validators, bytes: Uint8Array): void!!
+  confirm(cached: CachedDiscussion): void!!
 }
 
 export interface DiscussionCache {
@@ -80,6 +86,7 @@ interface Admission {
   readonly maxBody: number
   readonly maxAgeMs: number
   readonly reserve: number
+  readonly byDate: boolean
   valid(value: unknown): boolean
   admitted(): boolean
   observe(): void
@@ -101,26 +108,37 @@ function listed(value: unknown, pullUrl: string, fragment: Exclude<Fragment, und
   })
 }
 
-function immutableValidator(path: string, search: string): ((value: unknown) => boolean) | undefined {
+interface Immutable {
+  readonly byDate: boolean
+  valid(value: unknown): boolean
+}
+
+function immutableRead(path: string, search: string): Immutable | undefined {
   const commit = commitRead.exec(path)
   if (commit !== null) {
     if (!collectionPage.test(search)) return undefined
-    return (value) => {
-      const data = record(value)
-      return data?.sha === commit[1] && Array.isArray(data.files) && data.files.length <= 100
+    return {
+      byDate: true,
+      valid: (value) => {
+        const data = record(value)
+        return data?.sha === commit[1] && Array.isArray(data.files) && data.files.length <= 100
+      },
     }
   }
   const compare = compareRead.exec(path)
   if (compare !== null) {
     if (search !== "" && !collectionPage.test(search)) return undefined
-    return (value) => {
-      const data = record(value)
-      return record(data?.base_commit)?.sha === compare[1] && typeof data?.status === "string" && Array.isArray(data.commits)
+    return {
+      byDate: false,
+      valid: (value) => {
+        const data = record(value)
+        return record(data?.base_commit)?.sha === compare[1] && typeof data?.status === "string" && Array.isArray(data.commits)
+      },
     }
   }
   const gitObject = objectRead.exec(path)
   if (gitObject === null || (search !== "" && !(gitObject[1] === "trees" && search === "?recursive=1"))) return undefined
-  return (value) => record(value)?.sha === gitObject[2]
+  return { byDate: gitObject[1] !== "blobs", valid: (value) => record(value)?.sha === gitObject[2] }
 }
 
 function matchesDiscussion(value: unknown, number: number, pullUrl: string, repository: string, nodeId: string, fragment: Fragment) {
@@ -227,8 +245,7 @@ export effect function discussionCache(options: DiscussionCacheOptions) {
   }
 
   function cached(admission: Admission): DiscussionEntry {
-    const { nodeId, href, maxBody, maxAgeMs, reserve } = admission
-    let offered: string | undefined = undefined
+    const { nodeId, href, maxBody, maxAgeMs, reserve, byDate } = admission
 
     effect function name() {
       return `${try digest(JSON.stringify(["1", nodeId, href, accept, apiVersion]))}.bin`
@@ -258,48 +275,58 @@ export effect function discussionCache(options: DiscussionCacheOptions) {
           typeof observedAt !== "number" || !Number.isSafeInteger(observedAt) || observedAt > now || now - observedAt > maxAgeMs ||
           metadata.digest !== try digest(bytes) || !(try validBody(bytes))
         ) return undefined
-        return { etag: metadata.etag, bytes } satisfies CachedDiscussion
+        const lastModified = metadata.lastModified
+        return byDate && typeof lastModified === "string" && httpDate.test(lastModified)
+          ? { etag: metadata.etag, lastModified, bytes } satisfies CachedDiscussion
+          : { etag: metadata.etag, bytes } satisfies CachedDiscussion
       })
+    }
+
+    effect function written(validators: Validators, bytes: Uint8Array) {
+      if (!admission.admitted()) return false
+      if (!(try validBody(bytes))) return false
+      admission.observe()
+      const { etag } = validators
+      if (!etagPattern.test(etag)) return false
+      const lastModified = byDate && validators.lastModified !== undefined && httpDate.test(validators.lastModified) ? validators.lastModified : undefined
+      const file = try name()
+      const metadata = utf8(`${JSON.stringify({ version: 1, key: file, etag, ...(lastModified === undefined ? {} : { lastModified }), observedAt: try Clock.currentTimeMillis, digest: try digest(bytes) })}\n`)
+      const size = metadata.length + bytes.length
+      const previous = sizes.get(file) ?? 0
+      if ((previous === 0 && sizes.size >= retention.entries) || totalBytes + size - previous > retention.bytes - reserve || writing.has(file)) return false
+      const temporary = `${directory}/${file}.${try provideService(randomId(), Experimental.Crypto.Crypto, crypto)}.tmp`
+      const content = new Uint8Array(size)
+      content.set(metadata, 0)
+      content.set(bytes, metadata.length)
+      writing.add(file)
+      sizes.set(file, size)
+      totalBytes += size - previous
+      const placed = effect {
+        try fs.writeFile(temporary, content, { flag: "wx", mode: 0o600 })
+        try fs.rename(temporary, `${directory}/${file}`)
+        return true
+      } catch () => false
+      if (!placed) {
+        totalBytes -= size - previous
+        if (previous > 0) sizes.set(file, previous)
+        else sizes.delete(file)
+        fs.remove(temporary, { force: true }) catch () => undefined
+      }
+      writing.delete(file)
+      return placed
     }
 
     return {
       read: () => effect {
         const file = try name()
         if (!sizes.has(file)) return undefined
-        const found = stored(file) catch () => undefined
-        offered = found?.etag
-        return found
+        return stored(file) catch () => undefined
       },
-      save: (etag, bytes) => effect {
-        if (!admission.admitted()) return
-        if (!(try validBody(bytes))) return
-        admission.observe()
-        if (!etagPattern.test(etag)) return
-        const file = try name()
-        const metadata = utf8(`${JSON.stringify({ version: 1, key: file, etag, observedAt: try Clock.currentTimeMillis, digest: try digest(bytes) })}\n`)
-        const size = metadata.length + bytes.length
-        const previous = sizes.get(file) ?? 0
-        if ((previous === 0 && sizes.size >= retention.entries) || totalBytes + size - previous > retention.bytes - reserve || writing.has(file)) return
-        const temporary = `${directory}/${file}.${try provideService(randomId(), Experimental.Crypto.Crypto, crypto)}.tmp`
-        const content = new Uint8Array(size)
-        content.set(metadata, 0)
-        content.set(bytes, metadata.length)
-        writing.add(file)
-        sizes.set(file, size)
-        totalBytes += size - previous
-        const written = effect {
-          try fs.writeFile(temporary, content, { flag: "wx", mode: 0o600 })
-          try fs.rename(temporary, `${directory}/${file}`)
-          return true
-        } catch () => false
-        if (!written) {
-          totalBytes -= size - previous
-          if (previous > 0) sizes.set(file, previous)
-          else sizes.delete(file)
-          fs.remove(temporary, { force: true }) catch () => undefined
-        } else if (offered === etag) reused += 1
-        else saved += 1
-        writing.delete(file)
+      save: (validators, bytes) => effect {
+        if (try written(validators, bytes)) saved += 1
+      },
+      confirm: (cached) => effect {
+        if (cached.lastModified !== undefined || (try written(cached, cached.bytes))) reused += 1
       },
     }
   }
@@ -314,11 +341,11 @@ export effect function discussionCache(options: DiscussionCacheOptions) {
     if (parsed === null || parsed.origin !== "https://api.github.com" || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || !headersMatch(headers)) return undefined
     const href = parsed.href
     const read = repositoryRead.exec(parsed.pathname)
-    const validator = read === null ? undefined : immutableValidator(read[2] ?? "", parsed.search)
-    if (read !== null && validator !== undefined) {
+    const immutable = read === null ? undefined : immutableRead(read[2] ?? "", parsed.search)
+    if (read !== null && immutable !== undefined) {
       const nodeId = repositories.get((read[1] ?? "").toLowerCase())
       if (nodeId === undefined) return undefined
-      return cached({ nodeId, href, maxBody: maxImmutableBodyBytes, maxAgeMs: retention.immutableAgeMs, reserve: discussionReserveBytes, valid: validator, admitted: () => true, observe: () => undefined })
+      return cached({ nodeId, href, maxBody: maxImmutableBodyBytes, maxAgeMs: retention.immutableAgeMs, reserve: discussionReserveBytes, byDate: immutable.byDate, valid: immutable.valid, admitted: () => true, observe: () => undefined })
     }
     const match = discussionPath.exec(parsed.pathname)
     if (match === null) return undefined
@@ -341,6 +368,7 @@ export effect function discussionCache(options: DiscussionCacheOptions) {
       maxBody: maxDiscussionBodyBytes,
       maxAgeMs: maxDiscussionAgeMs,
       reserve: 0,
+      byDate: false,
       valid: (value) => matchesDiscussion(value, number, pullUrl, repository, nodeId, fragment),
       admitted: () => fragment === undefined || publicPulls.has(pullUrl),
       observe: () => {
