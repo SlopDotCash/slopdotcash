@@ -335,7 +335,7 @@ module workflowShape {
     readonly hosted?: boolean
     readonly workflowRun?: Readonly<Record<string, unknown>>
   }
-  interface Context { readonly github: unknown; readonly inputs: unknown; readonly vars: unknown; readonly runner: unknown }
+  interface Context { readonly github: unknown; readonly inputs: unknown; readonly vars: unknown; readonly runner: unknown; readonly steps?: unknown }
   export interface Ran { readonly code: number | null; readonly lines: ReadonlyArray<string> }
   export interface DeadlineScenario { readonly ref: string; readonly hosted: boolean; readonly setupTime: number; readonly firstRunTime: number }
 
@@ -378,7 +378,7 @@ module workflowShape {
   /** @throws {Error} */
   function evaluate(expression: string, context: Context): unknown {
     const source = expression.replace(/([=!])=/gu, "$1==")
-    return new Function("github", "inputs", "vars", "runner", `return (${source});`)(context.github, context.inputs, context.vars, context.runner)
+    return new Function("github", "inputs", "vars", "runner", "steps", "cancelled", `return (${source});`)(context.github, context.inputs, context.vars, context.runner, context.steps ?? {}, () => false)
   }
 
   /** @throws {Error} */
@@ -413,10 +413,14 @@ timeout() { echo "timeout $3"; shift 3; "$@"; }
 node() {
   case "$1 $2" in
     "apps/slopbot/dist/programs/main.js collect")
-      echo "collect $SLOP_DISCUSSION_DEADLINE_MS"
+      echo "collect $SLOP_DISCUSSION_DEADLINE_MS\${SLOP_COLLECTION_MEMO:+ from \${SLOP_COLLECTION_MEMO#$RUNNER_TEMP/}}"
       calls=$((calls + 1))
       if [ "$calls" -eq 1 ]; then
         clock=$((clock + FIRST_RUN_TIME))
+        if [ -n "\${SLOP_COLLECTION_MEMO_OUT:-}" ]; then
+          mkdir -p "$(dirname "$SLOP_COLLECTION_MEMO_OUT")"
+          echo partial > "$SLOP_COLLECTION_MEMO_OUT"
+        fi
         return 75
       fi
       mkdir -p public/data
@@ -469,6 +473,8 @@ mkdir -p "$BUNDLE/github"
     const prepare = jobOf(deploy, "prepare")
     const restoreMemo = jobOf(deploy, "restore_memo")
     const reserve = stepOf(prepare, "Reserve checked bundle time for hosted main collection")
+    const memoSteps = [stepOf(prepare, "Save the collection memo for the next trusted collection"), stepOf(prepare, "Save accepted implementation evidence for the next trusted collection")]
+    const savesMemo = (ref: string, outcome: string) => memoSteps.map((step) => runs(step.if, { ...contextOf({ ref }), steps: { live_ledger: { outcome } } }))
     const lane = (run: Run) => {
       const context = contextOf(run)
       return {
@@ -518,6 +524,7 @@ mkdir -p "$BUNDLE/github"
     }
     return {
       prepareNeedsMemo: (prepare.needs ?? []).includes("restore_memo"),
+      savesMemo: { collected: savesMemo("main", "success"), stopped: savesMemo("main", "failure"), skipped: savesMemo("main", "skipped"), staging: savesMemo("develop", "failure") },
       lanes: {
         freshOnCollector: lane({ ref: "main", event: "push", collectorRunner: "slop-collector", hosted: false }),
         freshHosted: lane({ ref: "main", event: "push" }),
@@ -1238,7 +1245,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       coverage: { maintainerSkill: "pages=true", contributorSkill: "pages=true", readme: "pages=false" },
     }))
   }), { timeout: 180_000 })
-  it.effect('Keep published contribution data fresh without a person watching it (spec/operations/dailyCollection.md, "Story: Keep published contribution data fresh without a person watching it"; spec/operations/dailyCollection.md, "A daily tick starts one fresh collection only when none runs"; spec/operations/dailyCollection.md, "A superseded collection is published by a retained-data release at most three times and never replaces newer data"; spec/operations/dailyCollection.md, "A failed collection with a checkpoint is resumed once, never a resume of a resume"; spec/operations/dailyCollection.md, "A follow-up acts only on a completed trusted main release, and publishes before it resumes"; spec/operations/dailyCollection.md, "Live data older than 48 hours fails the daily run"; spec/points/retainedFreshness.md, "A manual main release on retained data prepares in its own concurrency group")', () => effect {
+  it.effect('Keep published contribution data fresh without a person watching it (spec/operations/dailyCollection.md, "Story: Keep published contribution data fresh without a person watching it"; spec/operations/dailyCollection.md, "A daily tick starts one fresh collection only when none runs"; spec/operations/dailyCollection.md, "A superseded collection is published by a retained-data release at most three times and never replaces newer data"; spec/operations/dailyCollection.md, "A failed collection with a checkpoint is resumed once, never a resume of a resume"; spec/operations/dailyCollection.md, "A follow-up acts only on a completed trusted main release, and publishes before it resumes"; spec/operations/dailyCollection.md, "Live data older than 48 hours fails the daily run"; spec/points/retainedFreshness.md, "A manual main release on retained data prepares in its own concurrency group"; spec/points/collectionMemo.md, "A collection that stops before its snapshot keeps the answers it recorded and the earlier answers it did not reach")', () => effect {
     const fresh = "2026-11-19T01:00:00Z"
     const stale = "2026-11-07T12:34:00Z"
     const fast = { skip_proofs: "true", skip_browser_tests: "true" }
@@ -1346,6 +1353,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       busyResume: { code: 1, dispatched: 0, reruns: [] },
       workflows: {
         prepareNeedsMemo: true,
+        savesMemo: { collected: [true, true], stopped: [true, true], skipped: [false, false], staging: [false, false] },
         lanes: {
           freshOnCollector: { runsOn: "slop-collector", group: "slop-quality-refs/heads/main-collect", timeout: "1440", deadline: "72000", reserves: false, restoresMemo: true },
           freshHosted: { runsOn: "ubuntu-24.04", group: "slop-quality-refs/heads/main-collect", timeout: "360", deadline: "19200", reserves: true, restoresMemo: true },
@@ -1354,11 +1362,11 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
           staging: { runsOn: "ubuntu-24.04", group: "slop-quality-refs/heads/develop-push", timeout: "360", deadline: "19200", reserves: false, restoresMemo: false },
         },
         deadlines: {
-          hostedRetryKeepsDeadline: { code: 0, lines: ["timeout 19300", "collect 119700000", "sleep 60", "timeout 18540", "collect 119700000"], freshDigest: "fresh_digest=ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356" },
-          slowSetupKeepsReservation: { code: 0, lines: ["timeout 18220", "collect 120820000", "sleep 60", "timeout 17460", "collect 120820000"], freshDigest: "fresh_digest=ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356" },
+          hostedRetryKeepsDeadline: { code: 0, lines: ["timeout 19300", "collect 119700000", "sleep 60", "timeout 18540", "collect 119700000 from collection-memo/collection-memo.json"], freshDigest: "fresh_digest=ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356" },
+          slowSetupKeepsReservation: { code: 0, lines: ["timeout 18220", "collect 120820000", "sleep 60", "timeout 17460", "collect 120820000 from collection-memo/collection-memo.json"], freshDigest: "fresh_digest=ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356" },
           retryThatCannotFitFallsBack: { code: 0, lines: ["timeout 19300", "collect 119700000", "fallback https://slop.cash/data/leaderboard.json"], freshDigest: "" },
           setupExhaustsBudget: { code: 1, lines: [], freshDigest: "" },
-          collectorRunnerWindow: { code: 0, lines: ["timeout 72100", "collect 172500000", "sleep 60", "timeout 72100", "collect 172500000"], freshDigest: "fresh_digest=ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356" },
+          collectorRunnerWindow: { code: 0, lines: ["timeout 72100", "collect 172500000", "sleep 60", "timeout 72100", "collect 172500000 from collection-memo/collection-memo.json"], freshDigest: "fresh_digest=ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356" },
           stagingUnwrapped: { code: 0, lines: ["collect", "sleep 60", "collect"], freshDigest: "fresh_digest=ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356" },
         },
         daily: {

@@ -1,7 +1,7 @@
-// spec/points/collectionMemo.md, "Story: Reach the same collection with fewer reads"; spec/points/collectionMemo.md, "Only a trusted main collection may use a collection memo, and a memo produced after now fails the collection"; spec/points/collectionMemo.md, "A collection runs in full without a usable memo, when forced or when the attribution rules changed"; spec/points/collectionMemo.md, "Commit statistics are reused only for the same repository node, commit node and object id"; spec/points/collectionMemo.md, "A collection reuses an earlier answer only while every input it was derived from is unchanged"; spec/points/collectionMemo.md, "The next memo records exactly the live version of every fenced answer and is written only after the snapshot"
+// spec/points/collectionMemo.md, "Story: Reach the same collection with fewer reads"; spec/points/collectionMemo.md, "Only a trusted main collection may use a collection memo, and a memo produced after now fails the collection"; spec/points/collectionMemo.md, "A collection runs in full without a usable memo, when forced or when the attribution rules changed"; spec/points/collectionMemo.md, "Commit statistics are reused only for the same repository node, commit node and object id"; spec/points/collectionMemo.md, "A collection reuses an earlier answer only while every input it was derived from is unchanged"; spec/points/collectionMemo.md, "The next memo records exactly the live version of every fenced answer and is written only after the snapshot"; spec/points/collectionMemo.md, "A collection that stops before its snapshot keeps the answers it recorded and the earlier answers it did not reach"
 import { isoAt, millisOf } from "@repo/platform/clock"
 import { randomId, sha256Hex, utf8 } from "@repo/platform/crypto"
-import { type CommitLine, type Event, type MemoFile, type MemoRun, type ModeReason, type RunContext, Rejected, auditOneIn, auditedAt, changedCodeAuditOneIn, commitLineFor, enabled, fullIntervalMs, initial, machineOver, memoWithinBounds, trustedMemoUse } from "../../../gen/points__collectionMemo.effect.vibe"
+import { type CommitLine, type Event, type MemoFile, type MemoRun, type ModeReason, type RunContext, Rejected, auditOneIn, auditedAt, carriedPrior, changedCodeAuditOneIn, commitLineFor, enabled, fullIntervalMs, initial, machineOver, memoWithinBounds, trustedMemoUse } from "../../../gen/points__collectionMemo.effect.vibe"
 
 export const collectionMemoFormat = "slop-collection-memo-v2"
 const collectionMemoFormatV1 = "slop-collection-memo-v1"
@@ -322,6 +322,10 @@ function lineOf(row: CommitLineRow): CommitLine {
   return { repositoryNodeId: row[0], commitNodeId: row[1], oid: row[2], additions: row[3], deletions: row[4] }
 }
 
+function sortedRows(rows: ReadonlyMap<string, CommitLineRow>) {
+  return [...rows.entries()].sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)).map(([, row]) => row)
+}
+
 export function commitLineMemo(rows: ReadonlyArray<CommitLineRow> = []) {
   const known = new Map<string, CommitLineRow>()
   const seen = new Map<string, CommitLineRow>()
@@ -349,7 +353,10 @@ export function commitLineMemo(rows: ReadonlyArray<CommitLineRow> = []) {
       counts.read = 0
     },
     rows() {
-      return [...seen.entries()].sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)).map(([, row]) => row)
+      return sortedRows(seen)
+    },
+    knownRows() {
+      return sortedRows(known)
     },
   }
 }
@@ -446,6 +453,8 @@ export interface MemoSession {
   snapshotWritten(): void!Rejected
   memoKept(kept: boolean, producedAtMs: number): void!Rejected
   serialize(cutoffAt: string, producedAt: string): string
+  partial(cutoffAt: string, producedAt: string): string | undefined
+  partialKept(): void!Rejected
 }
 
 export interface OpenMemoOptions {
@@ -472,12 +481,19 @@ const reasonText: Readonly<Record<ModeReason, string>> = {
 
 function interner(first: number) {
   const ids = new Map<string, number>()
-  return (key: string) => {
-    const known = ids.get(key)
-    if (known !== undefined) return known
-    const assigned = first + ids.size
-    ids.set(key, assigned)
-    return assigned
+  const keys = new Map<number, string>()
+  return {
+    of(key: string) {
+      const known = ids.get(key)
+      if (known !== undefined) return known
+      const assigned = first + ids.size
+      ids.set(key, assigned)
+      keys.set(assigned, key)
+      return assigned
+    },
+    key(id: number) {
+      return keys.get(id)
+    },
   }
 }
 
@@ -490,55 +506,73 @@ export effect function memoRun() {
   return try machineOver(() => Ref.get(held), (next) => Ref.set(held, next))
 }
 
+interface MemoSource {
+  readonly entries: ReadonlyArray<AttributionMemoEntry>
+  readonly lapsed: ReadonlySet<string>
+  readonly producedAtMs: number
+  readonly lastFullAt: string
+  readonly sameRules: boolean
+  readonly sameCode: boolean
+}
+
 export effect function openSession(options: OpenMemoOptions) {
   const { memo, codeDigest } = options
   const rulesVersion = options.rulesVersion ?? attributionRulesVersion
-  const outcomeNumber = interner(1)
-  const versionNumber = interner(0)
-  const resultNumber = interner(0)
-  const attributions: Array<{ readonly outcomeId: number; readonly version: number; readonly result: number; readonly held: boolean; readonly expired: boolean }> = []
-  const currentEntries: Array<readonly [string, AttributionMemoEntry]> = []
-  let expiredCount = 0
-  if (memo !== null) {
-    for (const entry of memo.attributions) {
-      const computedAt = entry.computedAt ?? memo.lastFullAt
-      const expired = options.nowMs - millisOf(computedAt) >= (try attributionRefreshAge(entry.outcomeId))
-      attributions.push({ outcomeId: outcomeNumber(entry.outcomeId), version: versionNumber(versionKey(entry)), result: resultNumber(canonicalJson(entry.result)), held: entry.result.kind === "hold", expired })
-      if (expired) expiredCount += 1
-      else currentEntries.push([entry.outcomeId, entry] as const)
-    }
-  }
-  const memoFile: MemoFile = memo === null
-    ? { usable: false, producedAt: 0, lastFullAt: 0, sameRules: false, sameCode: false, attributions: [] }
-    : {
-        usable: true,
-        producedAt: millisOf(memo.producedAt),
-        lastFullAt: millisOf(memo.lastFullAt),
-        sameRules: memo.attributionRulesVersion === rulesVersion,
-        sameCode: memo.attributionCodeDigest === codeDigest,
-        attributions,
-      }
-  const opening: Event = { type: "openMemo", memo: memoFile, context: options.context, forced: options.forceFull, now: options.nowMs }
-  let machine = try memoRun()
-  const opened = try machine.send(opening)
-  if (opened.refusal === "UntrustedRun") throw new MemoRefused({ message: untrustedMemoUse })
-  if (opened.refusal === "FutureMemo") throw invalid("memo was produced in the future")
-  const mode = opened.mode === "IncrementalCollection" ? "incremental" : "full"
-  const prior = new Map<string, AttributionMemoEntry>(mode === "incremental" ? currentEntries : [])
-  const expired = mode === "incremental" ? expiredCount : 0
-  const lastFullAt = memo === null ? try isoAt(options.nowMs) : memo.lastFullAt
+  const outcomes = interner(1)
+  const versions = interner(0)
+  const results = interner(0)
+  const openedAt = try isoAt(options.nowMs)
+  const prior = new Map<string, AttributionMemoEntry>()
   const commitLines = commitLineMemo(memo === null ? [] : memo.commitLines)
   const next = new Map<string, AttributionMemoEntry>()
   const notReusable = new Map<string, number>()
   const stats: MemoStats = { reused: 0, live: 0, audited: 0, auditMismatches: 0, fenceMisses: 0 }
-  let run = opened
+  const lapsed = new Set<string>()
+  for (const entry of memo?.attributions ?? []) {
+    if (options.nowMs - millisOf(entry.computedAt ?? memo?.lastFullAt ?? openedAt) >= (try attributionRefreshAge(entry.outcomeId))) lapsed.add(entry.outcomeId)
+  }
+  let source: MemoSource | null = memo === null ? null : {
+    entries: memo.attributions,
+    lapsed,
+    producedAtMs: millisOf(memo.producedAt),
+    lastFullAt: memo.lastFullAt,
+    sameRules: memo.attributionRulesVersion === rulesVersion,
+    sameCode: memo.attributionCodeDigest === codeDigest,
+  }
+  let machine = try memoRun()
+  let run = initial
+  let expired = 0
+
+  effect function open() {
+    const attributions: Array<{ readonly outcomeId: number; readonly version: number; readonly result: number; readonly held: boolean; readonly expired: boolean }> = []
+    const current: Array<readonly [string, AttributionMemoEntry]> = []
+    for (const entry of source?.entries ?? []) {
+      const isExpired = source?.lapsed.has(entry.outcomeId) === true
+      attributions.push({ outcomeId: outcomes.of(entry.outcomeId), version: versions.of(versionKey(entry)), result: results.of(canonicalJson(entry.result)), held: entry.result.kind === "hold", expired: isExpired })
+      if (!isExpired) current.push([entry.outcomeId, entry] as const)
+    }
+    const memoFile: MemoFile = source === null
+      ? { usable: false, producedAt: 0, lastFullAt: 0, sameRules: false, sameCode: false, attributions: [] }
+      : { usable: true, producedAt: source.producedAtMs, lastFullAt: millisOf(source.lastFullAt), sameRules: source.sameRules, sameCode: source.sameCode, attributions }
+    machine = try memoRun()
+    run = try machine.send({ type: "openMemo", memo: memoFile, context: options.context, forced: options.forceFull, now: options.nowMs })
+    const incremental = run.mode === "IncrementalCollection"
+    prior.clear()
+    if (incremental) for (const [outcomeId, entry] of current) prior.set(outcomeId, entry)
+    expired = incremental ? attributions.length - current.length : 0
+  }
+
+  try open()
+  if (run.refusal === "UntrustedRun") throw new MemoRefused({ message: untrustedMemoUse })
+  if (run.refusal === "FutureMemo") throw invalid("memo was produced in the future")
+  const lastFullAt = source === null ? openedAt : source.lastFullAt
 
   function liveResult(live: LiveAnswer) {
     return live.kind === "held" ? undefined : live.kind === "fenced" ? live.entry.result : live.result
   }
 
   function resultOf(live: LiveAnswer) {
-    return resultNumber(canonicalJson(liveResult(live) ?? { kind: "held" }))
+    return results.of(canonicalJson(liveResult(live) ?? { kind: "held" }))
   }
 
   function heldOf(live: LiveAnswer) {
@@ -551,11 +585,36 @@ export effect function openSession(options: OpenMemoOptions) {
 
   function priorVersion(outcomeId: string) {
     const entry = prior.get(outcomeId)
-    return entry === undefined ? versionNumber(`unrecorded\0${outcomeId}`) : versionNumber(versionKey(entry))
+    return entry === undefined ? versions.of(`unrecorded\0${outcomeId}`) : versions.of(versionKey(entry))
   }
 
   function reuseEvent(outcomeId: string, sample: number): Event {
-    return { type: "reuse", outcomeId: outcomeNumber(outcomeId), version: priorVersion(outcomeId), sample }
+    return { type: "reuse", outcomeId: outcomes.of(outcomeId), version: priorVersion(outcomeId), sample }
+  }
+
+  function partialEntries() {
+    if (!enabled(run, { type: "keepPartialMemo" })) return undefined
+    const carried = carriedPrior(run).flatMap((answer) => {
+      const entry = prior.get(outcomes.key(answer.outcomeId) ?? "")
+      return entry === undefined ? [] : [entry]
+    })
+    return [...next.values(), ...carried]
+  }
+
+  function fileOf(entries: ReadonlyArray<AttributionMemoEntry>, lines: ReadonlyArray<CommitLineRow>, fullAt: string, cutoffAt: string, producedAt: string) {
+    const file: CollectionMemoFile = {
+      format: collectionMemoFormat,
+      producedAt,
+      cutoffAt,
+      lastFullAt: fullAt,
+      attributionCodeDigest: codeDigest,
+      attributionRulesVersion,
+      commitLines: lines,
+      attributions: entries
+        .map((entry) => ({ ...entry, computedAt: entry.computedAt ?? producedAt }))
+        .sort((left, right) => (left.outcomeId < right.outcomeId ? -1 : left.outcomeId > right.outcomeId ? 1 : 0)),
+    }
+    return `${JSON.stringify(file)}\n`
   }
 
   effect function answering() {
@@ -563,12 +622,20 @@ export effect function openSession(options: OpenMemoOptions) {
   }
 
   return {
-    mode,
-    reason: reasonText[opened.reason],
+    get mode() {
+      return run.mode === "IncrementalCollection" ? "incremental" as const : "full" as const
+    },
+    get reason() {
+      return reasonText[run.reason]
+    },
     codeDigest,
     lastFullAt,
-    auditOneIn: opened.auditRate,
-    expired,
+    get auditOneIn() {
+      return run.auditRate
+    },
+    get expired() {
+      return expired
+    },
     commitLines,
     prior,
     next,
@@ -578,8 +645,13 @@ export effect function openSession(options: OpenMemoOptions) {
       return run
     },
     effect beginPass() {
-      machine = try memoRun()
-      run = try machine.send(opening)
+      const attempted = partialEntries()
+      if (attempted !== undefined) {
+        try machine.send({ type: "keepPartialMemo" })
+        source = { entries: attempted.map((entry) => ({ ...entry, computedAt: entry.computedAt ?? openedAt })), lapsed: new Set(), producedAtMs: options.nowMs, lastFullAt, sameRules: true, sameCode: true }
+        try Console.error(`[slop.cash] recollection opens on the ${attempted.length} attribution answers the first attempt kept`)
+      }
+      try open()
       commitLines.beginPass()
       next.clear()
       notReusable.clear()
@@ -594,11 +666,11 @@ export effect function openSession(options: OpenMemoOptions) {
       for (const kind of kinds) notReusable.set(kind, (notReusable.get(kind) ?? 0) + 1)
     },
     effect audits(outcomeId: string, cutoffAt: string) {
-      return auditedAt(try auditSample(outcomeId, cutoffAt), opened.auditRate)
+      return auditedAt(try auditSample(outcomeId, cutoffAt), run.auditRate)
     },
     effect audit(outcomeId: string, sample: number, live: LiveAnswer) {
       const before = run
-      run = try machine.send({ type: "audit", outcomeId: outcomeNumber(outcomeId), version: priorVersion(outcomeId), sample, result: resultOf(live), held: heldOf(live), fenced: live.kind === "fenced" })
+      run = try machine.send({ type: "audit", outcomeId: outcomes.of(outcomeId), version: priorVersion(outcomeId), sample, result: resultOf(live), held: heldOf(live), fenced: live.kind === "fenced" })
       recordedEntry(outcomeId, live)
       stats.audited += 1
       const differs = run.mismatch && !before.mismatch
@@ -623,8 +695,8 @@ export effect function openSession(options: OpenMemoOptions) {
     },
     effect computeLive(outcomeId: string, live: LiveAnswer) {
       try answering()
-      const version = live.kind === "fenced" ? versionNumber(versionKey(live.entry)) : versionNumber(`unfenced\0${outcomeId}`)
-      run = try machine.send({ type: "computeLive", outcomeId: outcomeNumber(outcomeId), version, result: resultOf(live), held: heldOf(live), fenced: live.kind === "fenced" })
+      const version = live.kind === "fenced" ? versions.of(versionKey(live.entry)) : versions.of(`unfenced\0${outcomeId}`)
+      run = try machine.send({ type: "computeLive", outcomeId: outcomes.of(outcomeId), version, result: resultOf(live), held: heldOf(live), fenced: live.kind === "fenced" })
       recordedEntry(outcomeId, live)
     },
     effect snapshotWritten() {
@@ -635,19 +707,14 @@ export effect function openSession(options: OpenMemoOptions) {
       run = try machine.send(kept ? { type: "writeMemo", producedAt: producedAtMs } : { type: "failMemoWrite" })
     },
     serialize(cutoffAt: string, producedAt: string) {
-      const file: CollectionMemoFile = {
-        format: collectionMemoFormat,
-        producedAt,
-        cutoffAt,
-        lastFullAt: mode === "full" ? producedAt : lastFullAt,
-        attributionCodeDigest: codeDigest,
-        attributionRulesVersion,
-        commitLines: commitLines.rows(),
-        attributions: [...next.values()]
-          .map((entry) => ({ ...entry, computedAt: entry.computedAt ?? producedAt }))
-          .sort((left, right) => (left.outcomeId < right.outcomeId ? -1 : left.outcomeId > right.outcomeId ? 1 : 0)),
-      }
-      return `${JSON.stringify(file)}\n`
+      return fileOf([...next.values()], commitLines.rows(), run.mode === "FullCollection" ? producedAt : lastFullAt, cutoffAt, producedAt)
+    },
+    partial(cutoffAt: string, producedAt: string) {
+      const entries = partialEntries()
+      return entries === undefined ? undefined : fileOf(entries, commitLines.knownRows(), lastFullAt, cutoffAt, producedAt)
+    },
+    effect partialKept() {
+      run = try machine.send({ type: "keepPartialMemo" })
     },
   } satisfies MemoSession
 }
@@ -717,4 +784,22 @@ export effect function writeMemo(opened: OpenedMemo, cutoffAt: string) {
     return false
   }
   try session.memoKept(written, producedAtMs)
+}
+
+export effect function writePartialMemo(opened: OpenedMemo, cutoffAt: string) {
+  const { session, output } = opened
+  if (output === undefined) return false
+  const contents = session.partial(cutoffAt, try isoAt(try Clock.currentTimeMillis))
+  if (contents === undefined) return false
+  const outcome = effect {
+    try kept(output, contents)
+    try session.partialKept()
+    try Console.error(`${collectionMemoStatsLines(session).trimEnd()}\n[slop.cash] partial collection memo kept: ${session.next.size} attribution answers recorded before the collection stopped`)
+    return true
+  }
+  const written = outcome catch effect (error) => {
+    try Console.error(`[slop.cash] partial collection memo not written: ${messageOf(error)}`)
+    return false
+  }
+  return written
 }

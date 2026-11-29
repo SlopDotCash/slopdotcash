@@ -10,7 +10,8 @@ with fewer GitHub reads (`scripts/collection-memo.ts`,
 collection's memo session, from opening the previous memo to writing the
 next. The memo only saves reads: every reused answer is the answer a full
 collection would compute from the same inputs, and failing to keep the memo
-never fails the release.
+never fails the release. A session that ends before its snapshot keeps a
+partial memo of what it answered (operator decision, 29 November 2026).
 
 The memo (`slop-collection-memo-v2`, with `slop-collection-memo-v1` accepted
 on read as rules version 1 dated at `lastFullAt`) holds `producedAt`,
@@ -57,7 +58,7 @@ pure val maxCommitLines = 2000000
 pure val maxAttributions = 200000
 type CollectionMode = FullCollection | IncrementalCollection
 type ModeReason = NoPreviousMemo | FullRequested | RulesChanged | CodeChanged | MemoMatches
-type MemoPhase = Unopened | Auditing | Answering | SnapshotWritten | MemoWritten | MemoNotWritten | MemoRefused
+type MemoPhase = Unopened | Auditing | Answering | SnapshotWritten | MemoWritten | MemoNotWritten | MemoRefused | PartialMemoKept
 type MemoRefusal = NotRefused | UntrustedRun | FutureMemo
 type RunContext = { actions: bool, gitRef: str, eventName: str }
 type PriorAnswer = { outcomeId: int, version: int, result: int, held: bool, expired: bool }
@@ -245,7 +246,7 @@ settings rather than its reads, and the shell treats it as unfenced; an
 unfenced computation is never recorded, and the shell counts why
 (`attributions not recorded for reuse`).
 After a full run `lastFullAt` is the memo's `producedAt`; after an
-incremental run it is the previous one. The memo is written to
+incremental run it is the previous one. The complete memo is written to
 `SLOP_COLLECTION_MEMO_OUT` only after the snapshot itself was written, and a
 failure to write it is logged (`collection memo not written`) and never fails
 the release: the next collection then runs in full.
@@ -279,6 +280,45 @@ pure def sometimesReusedAndWritten(r: MemoRun): bool =
 pure def sometimesHoldRecorded(r: MemoRun): bool = r.answers.some(a => a.held and a.recorded) and r.phase == MemoWritten
 pure def sometimesUnfencedNotRecorded(r: MemoRun): bool = r.answers.some(a => not(a.recorded)) and r.phase == MemoWritten
 pure def sometimesMemoNotWritten(r: MemoRun): bool = r.phase == MemoNotWritten
+```
+
+### A collection that stops before its snapshot keeps the answers it recorded and the earlier answers it did not reach
+
+Operator decision, 29 November 2026. A session that ends after its memo was
+opened and before its snapshot was written (the checkpoint deadline, a failed
+read, a deferred value feed or a recollection within the same run) keeps a
+partial memo once it has recorded at least one answer. The partial memo holds
+every answer recorded in this pass and, unless an audit found a difference,
+every earlier answer inside its refresh age that this pass did not reach, as
+it was recorded with its `computedAt`; after an audit difference, and in a
+full collection, it carries no earlier answer. It also holds every commit
+statistic the session knows, keeps the session's `lastFullAt`, and is written
+to `SLOP_COLLECTION_MEMO_OUT` in the memo's own format. The next session reads it
+as it reads a complete memo: the mode, the fence, the re-read inputs, the
+refresh age and the audit sample apply unchanged, so a carried or partial
+answer is reused only where a complete memo's would be. A complete memo is
+still written only after the snapshot. Failing to keep a partial memo is
+logged (`partial collection memo not written`) and changes nothing else.
+
+When a collection recollects within the same run, the second attempt opens a
+new session on the first attempt's partial memo, when it kept one, instead of
+the memo the run restored; a forced full collection stays full. The release
+workflow saves the memo file of a failed collection step as it saves a
+successful one's, and a retry of the collection step in the same job reads
+the partial memo the first attempt kept.
+
+```quint
+pure def carriedPrior(r: MemoRun): List[PriorAnswer] =
+  if (r.mismatch) List() else r.prior.select(p => not(p.expired) and not(answered(r, p.outcomeId)))
+pure def partialMemo(r: MemoRun): List[PriorAnswer] = r.nextMemo.concat(carriedPrior(r))
+pure def canKeepPartialMemo(r: MemoRun): bool = (r.phase == Auditing or r.phase == Answering) and r.nextMemo.length() > 0
+pure def keepPartialMemo(r: MemoRun): MemoRun = { ...r, phase: PartialMemoKept }
+pure def sometimesPartialMemoCarriesEarlierAnswer(r: MemoRun): bool =
+  r.phase == PartialMemoKept and carriedPrior(r).length() > 0 and partialMemo(r).length() > carriedPrior(r).length()
+pure def sometimesPartialMemoAfterMismatchCarriesNothing(r: MemoRun): bool =
+  r.phase == PartialMemoKept and r.mismatch and r.prior.length() > r.answers.length() and carriedPrior(r) == List()
+pure def sometimesPartialMemoOfFullCollection(r: MemoRun): bool =
+  r.phase == PartialMemoKept and r.mode == FullCollection and partialMemo(r).length() > 0
 ```
 
 ### Simulation samples include a matching, a changed-rules, a changed-code, an expired and a future memo, and a held earlier answer
@@ -322,4 +362,10 @@ pure val eval_witness_sometimesUnfencedNotRecorded = (("openMemo", matchingMemo,
 pure val eval_witness_sometimesHoldReused = (("openMemo", matchingMemo, trustedRun, false, 1000), "finishAudit", ("reuse", 2, 1, 7))
 pure val eval_witness_sometimesMemoNotWritten = (("openMemo", matchingMemo, trustedRun, false, 1000), "finishAudit",
   "writeSnapshot", "failMemoWrite")
+pure val eval_witness_sometimesPartialMemoCarriesEarlierAnswer = (("openMemo", matchingMemo, trustedRun, false, 1000), "finishAudit",
+  ("reuse", 1, 0, 7), "keepPartialMemo")
+pure val eval_witness_sometimesPartialMemoAfterMismatchCarriesNothing = (("openMemo", matchingMemo, trustedRun, false, 1000),
+  ("audit", 2, 1, 50, 99, false, true), "keepPartialMemo")
+pure val eval_witness_sometimesPartialMemoOfFullCollection = (("openMemo", { ...matchingMemo, sameRules: false }, trustedRun, false, 1000),
+  "finishAudit", ("computeLive", 1, 0, 1, false, true), "keepPartialMemo")
 ```

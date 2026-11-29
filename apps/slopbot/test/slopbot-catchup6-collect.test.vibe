@@ -9,7 +9,7 @@ import { temporaryFailure } from "@repo/platform/program"
 import type { GitHubFake } from "@repo/platform/testing/github"
 import { internet } from "@repo/platform/testing/internet"
 import { asFetch } from "@repo/platform/testing/quotes"
-import { type AuthorRow, type OpenedMemo, attributionChangedCodeAuditOneIn, attributionRulesDigest, attributionRulesHash, auditSample, audited, auditedAt, graphqlClient, openMemoFromEnv, writeMemo } from "@repo/points/collect"
+import { type AuthorRow, type OpenedMemo, attributionChangedCodeAuditOneIn, attributionRulesDigest, attributionRulesHash, auditSample, audited, auditedAt, graphqlClient, openMemoFromEnv, writeMemo, writePartialMemo } from "@repo/points/collect"
 import { type CensusOutcome, type ValueCensus, ValueInputs } from "@repo/ports/points"
 import { historyOrigin } from "@repo/ports/slopbot"
 import type { RegisteredRepository } from "../src/value/evidence/types.vibe"
@@ -86,12 +86,36 @@ effect function attributed(reads: Reads, opened: OpenedMemo, cutoffAt: string, c
   }
 }
 
-effect function withResult(path: string, into: string, result: Readonly<Record<string, unknown>>) {
+type MemoEntry = Readonly<Record<string, unknown>>
+
+effect function memoEntries(path: string) {
   const fs = try FileSystem.FileSystem
   const text = try fs.readFileString(path)
-  const file = try Effect.try(() => JSON.parse(text) as { readonly attributions: ReadonlyArray<Readonly<Record<string, unknown>>> })
-  const attributions = file.attributions.map((entry) => ({ ...entry, result }))
-  try fs.writeFileString(into, `${JSON.stringify({ ...file, attributions })}\n`)
+  return try Effect.try(() => JSON.parse(text) as { readonly attributions: ReadonlyArray<MemoEntry> })
+}
+
+effect function withEntries(path: string, into: string, edit: (entry: MemoEntry) => ReadonlyArray<MemoEntry>) {
+  const fs = try FileSystem.FileSystem
+  const file = try memoEntries(path)
+  try fs.writeFileString(into, `${JSON.stringify({ ...file, attributions: file.attributions.flatMap(edit) })}\n`)
+}
+
+effect function withResult(path: string, into: string, result: Readonly<Record<string, unknown>>) {
+  try withEntries(path, into, (entry) => [{ ...entry, result }])
+}
+
+effect function recordedOutcomes(path: string) {
+  return (try memoEntries(path)).attributions.map((entry) => String(entry["outcomeId"])).sort()
+}
+
+effect function stoppedAfterAttributions(reads: Reads, opened: OpenedMemo, cutoffAt: string, attribution: ReadonlyArray<CensusOutcome>) {
+  const feed = feedOf()
+  feed.failing.set("joint:1", Number.POSITIVE_INFINITY)
+  provide inputsOver(reads, feed, { memo: { session: opened.session, cutoffAt } }) {
+    const result = try loaded({ value: valueOutcomes(1), attribution })
+    const kept = try writePartialMemo(opened, cutoffAt)
+    return { stopped: result.kind, kept, stats: { ...opened.session.stats } }
+  }
 }
 
 effect function withAuthors(path: string, into: string, row: AuthorRow) {
@@ -256,6 +280,71 @@ describe('Reach the same collection with fewer reads (spec/points/collectionMemo
         reused: { holds: [[outcome.id, limitation]], stats: stats(1, 0, 0, 0, 0), recorded: [outcome.id], discovery: 0 },
         cleanAudit: { holds: [[outcome.id, limitation]], stats: stats(0, 0, 1, 0, 0), recorded: [outcome.id], discovery: 1 },
         mismatchedAudit: { holds: [[outcome.id, limitation]], stats: stats(0, 0, 1, 1, 0), recorded: [outcome.id], discovery: 1 },
+      })
+    }
+  })
+
+  it.live('a collection stopped after its attributions keeps what it recorded and the earlier answer it did not reach, the next collection reuses that, an audit difference carries nothing, and a recollection reuses its first attempt (spec/points/collectionMemo.md, "A collection that stops before its snapshot keeps the answers it recorded and the earlier answers it did not reach")', () => effect {
+    provide NodeServices.layer, webCrypto {
+      const fs = try FileSystem.FileSystem
+      const directory = try fs.makeTempDirectory()
+      const world = try seeded()
+      const reads = widgetsReads(world)
+      const outcome = try attributionOutcome(world)
+      const census = { value: [], attribution: [outcome] } satisfies ValueCensus
+      const cutoffAt = try cutoffWhere(outcome.id, false)
+      const auditCutoff = try cutoffWhere(outcome.id, true)
+      const unreached = "PR_unreached"
+
+      const nothingAnswered = try writePartialMemo(try memoFrom("", `${directory}/nothing.json`), cutoffAt)
+      const nothingWritten = try fs.exists(`${directory}/nothing.json`)
+
+      try attributed(reads, try memoFrom("", `${directory}/first.json`), cutoffAt, census)
+      try withEntries(`${directory}/first.json`, `${directory}/earlier.json`, (entry) => [{ ...entry, outcomeId: unreached }])
+      const stopped = try stoppedAfterAttributions(reads, try memoFrom(`${directory}/earlier.json`, `${directory}/partial.json`), cutoffAt, [outcome])
+      const partial = try recordedOutcomes(`${directory}/partial.json`)
+
+      const beforeNext = requested(world, discoveryRead)
+      const next = try attributed(reads, try memoFrom(`${directory}/partial.json`, `${directory}/next.json`), cutoffAt, census)
+      const nextDiscovery = requested(world, discoveryRead) - beforeNext
+
+      try withEntries(`${directory}/first.json`, `${directory}/differs.json`, (entry) => [{ ...entry, result: { kind: "hold", limitations: ["Different limitation"] } }, { ...entry, outcomeId: unreached }])
+      const differed = try stoppedAfterAttributions(reads, try memoFrom(`${directory}/differs.json`, `${directory}/after-difference.json`), auditCutoff, [outcome])
+      const afterDifference = try recordedOutcomes(`${directory}/after-difference.json`)
+
+      const recollected = try memoFrom("", `${directory}/recollected.json`)
+      provide inputsOver(reads, feedOf(), { memo: { session: recollected.session, cutoffAt } }) {
+        try loaded(census)
+      }
+      const firstAttempt = { mode: recollected.session.mode, stats: { ...recollected.session.stats } }
+      const beforeSecond = requested(world, discoveryRead)
+      try recollected.session.beginPass()
+      provide inputsOver(reads, feedOf(), { memo: { session: recollected.session, cutoffAt } }) {
+        try loaded(census)
+      }
+      const secondAttempt = { mode: recollected.session.mode, stats: { ...recollected.session.stats }, discovery: requested(world, discoveryRead) - beforeSecond }
+      try writeMemo(recollected, cutoffAt)
+
+      try same({
+        nothing: { kept: nothingAnswered, written: nothingWritten },
+        stopped,
+        partial,
+        next: { kind: next.result.kind, stats: next.stats, discovery: nextDiscovery },
+        differed,
+        afterDifference,
+        firstAttempt,
+        secondAttempt,
+        recollected: try recordedOutcomes(`${directory}/recollected.json`),
+      }, {
+        nothing: { kept: false, written: false },
+        stopped: { stopped: "ValueEvidenceRefused", kept: true, stats: stats(0, 1, 0, 0, 0) },
+        partial: [outcome.id, unreached].sort(),
+        next: { kind: "loaded", stats: stats(1, 0, 0, 0, 0), discovery: 0 },
+        differed: { stopped: "ValueEvidenceRefused", kept: true, stats: stats(0, 0, 1, 1, 0) },
+        afterDifference: [outcome.id],
+        firstAttempt: { mode: "full", stats: stats(0, 1, 0, 0, 0) },
+        secondAttempt: { mode: "incremental", stats: stats(1, 0, 0, 0, 0), discovery: 0 },
+        recollected: [outcome.id],
       })
     }
   })
@@ -428,6 +517,25 @@ describe('Collect publishes a verified window (spec/points/window.md, "Publicati
         missingRequests: 0,
         unexpected: [],
       })
+    }
+  })
+
+  it.live('slopbot collect stopped by the value feed after its attributions keeps a partial memo, and the next collect reads and replaces it at the same path (spec/points/collectionMemo.md, "A collection that stops before its snapshot keeps the answers it recorded and the earlier answers it did not reach")', () => effect {
+    provide NodeServices.layer, webCrypto {
+      const world = try collectWorld()
+      const unlinked = try Effect.try(() => {
+        const listed = world.github.fake.world.repo("ada/widgets")
+        const base = listed.branches.get(listed.defaultBranch) ?? ""
+        const commit = world.github.fake.world.addCommit("ada/widgets", { branch: "unlinked", parents: [base], files: { "src/unlinked.ts": "unlinked\n" } })
+        return world.github.fake.world.addPull({ repo: "ada/widgets", author: "grace", title: "Unlinked commit", mergedAt: new Date(Date.parse(world.cutoffAt) - 3 * 86_400_000).toISOString(), commits: [commit], headSha: commit, headRef: "unlinked", files: [{ path: "src/unlinked.ts", additions: 1, deletions: 0, status: "added" }] })
+      })
+      const memo = `${world.outputDirectory}/memo/collection-memo.json`
+      world.feed.failing.set(`joint:${unlinked}`, Number.POSITIVE_INFINITY)
+      const stopped = try collected(world, { ...world.env, SLOP_COLLECTION_MEMO_OUT: memo })
+      const partial = try recordedOutcomes(memo)
+      world.feed.failing.clear()
+      const next = try collected(world, { ...world.env, SLOP_COLLECTION_MEMO: memo, SLOP_COLLECTION_MEMO_OUT: memo })
+      try same({ stopped, kept: partial.length, next, complete: try recordedOutcomes(memo) }, { stopped: "ValueEvidenceRefused", kept: 1, next: "completed", complete: partial })
     }
   })
 })
