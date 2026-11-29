@@ -4,6 +4,7 @@ import { isoAt } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { bundleSite, pagesBounds, verifyPagesManifest } from "../manifest/pages.vibe"
 import { verifyBundle } from "../manifest/release.vibe"
+import { productionRootBytes } from "../verify/served.vibe"
 import { EvidenceRefused, type Verification, artifactBytesLimits, deployLogName, sealEvidence } from "./bundle.vibe"
 import { pagesDeployment } from "./deployment.vibe"
 import { ipFamily, observedTls, resolvedAddresses } from "./network.ts"
@@ -264,14 +265,17 @@ export effect function captureEvidence(input: CaptureInput) {
   try verifyPagesManifest(site)
   const artifacts = try siteArtifacts(site)
   const index = artifactAt(artifacts, "index.html")
+  const publishedIndex = try productionRootBytes(index)
+  if (publishedIndex === undefined) throw refused("the built index could not accept the production analytics beacon")
+  const productionArtifacts = artifacts.map((artifact) => artifact.path === "index.html" ? { ...artifact, bytes: publishedIndex } : artifact)
   const asset = assetReference.exec(new TextDecoder().decode(index))?.[1]
   if (asset === undefined) throw refused("the built index omitted a hashed /assets reference")
   const buildManifest = try committedBuild(artifactAt(artifacts, "skill-manifest.json"), sourceSha)
   const deployment = try pagesDeployment(input.root, "Production", input.deploymentId, sourceSha)
   const started = try Clock.currentTimeMillis
   const cacheKey = `${sourceSha}-${started}`
-  const remoteArtifacts = [...try servedArtifacts(deployment.origin, artifacts, cacheKey), ...try servedArtifacts(productionOrigin, artifacts, cacheKey)]
-  const network = try productionNetwork(cacheKey, asset, index)
+  const remoteArtifacts = [...try servedArtifacts(deployment.origin, artifacts, cacheKey), ...try servedArtifacts(productionOrigin, productionArtifacts, cacheKey)]
+  const network = try productionNetwork(cacheKey, asset, publishedIndex)
   const skill: Array<{ readonly path: string; readonly bytes: number; readonly sha256: string }> = []
   for (const artifact of artifacts) {
     if (skillPaths.has(artifact.path)) skill.push({ path: artifact.path, bytes: artifact.bytes.length, sha256: try sha256Hex(artifact.bytes) })

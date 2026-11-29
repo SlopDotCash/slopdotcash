@@ -56,14 +56,13 @@
       "invocation_logs": false
     }
   },
-  "expectedSecrets": [
+  "expectedSecrets": [],
+  "optionalSecrets": [
     "RPC_URL_BASE",
     "RPC_URL_ETHEREUM",
     "RPC_URL_ROBINHOOD",
     "RPC_URL_SOLANA",
-    "SOLANA_RECOVERY_RPC_URL"
-  ],
-  "optionalSecrets": [
+    "SOLANA_RECOVERY_RPC_URL",
     "JUPITER_API_KEY"
   ]
 }

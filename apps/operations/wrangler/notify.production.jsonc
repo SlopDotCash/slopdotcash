@@ -37,9 +37,10 @@
     }
   },
   "expectedSecrets": [
+    "ADMIN_EMAILS"
+  ],
+  "optionalSecrets": [
     "ACTIVITY_MAIL_PILOT",
-    "ADMIN_EMAILS",
-    "GITHUB_INTAKE_STATUS_TOKEN",
     "NOTIFY_UNSUBSCRIBE_KEY",
     "SECURITY_MAIL_PILOT"
   ]

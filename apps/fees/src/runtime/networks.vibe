@@ -152,9 +152,13 @@ export function isTokenAddress(network: Network, value: string) {
 }
 
 export function expectedSecrets(environment: Environment): ReadonlyArray<SecretName> {
-  return environment === "Staging" ? [...rpcSecrets, ...serviceSecrets] : [...keySecrets, ...rpcSecrets, ...serviceSecrets]
+  return environment === "Staging" ? [] : [...keySecrets, ...rpcSecrets, ...serviceSecrets]
+}
+
+export function optionalSecretsFor(environment: Environment): ReadonlyArray<SecretName> {
+  return environment === "Staging" ? [...rpcSecrets, ...serviceSecrets, ...optionalSecrets] : [...optionalSecrets]
 }
 
 export function allowedSecrets(environment: Environment): ReadonlyArray<SecretName> {
-  return [...expectedSecrets(environment), ...optionalSecrets]
+  return [...expectedSecrets(environment), ...optionalSecretsFor(environment)]
 }

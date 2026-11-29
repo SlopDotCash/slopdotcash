@@ -1,5 +1,6 @@
 import { assert, layer } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
+import { withProductionBeacon } from "@repo/platform/config"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { type Handler, database, migrate, startWorker } from "@repo/platform/testing"
 import { type Served, serve } from "@repo/platform/testing/chains"
@@ -131,7 +132,8 @@ function siteHost(site: Site): Handler {
     const path = url.pathname === "/" ? "index.html" : url.pathname.slice(1)
     const bytes = site.files.get(path)
     if (bytes === undefined) return new Response("not found", { status: 404 })
-    const served = site.tampered && path === "index.html" ? new TextEncoder().encode("<!doctype html><title>other</title>\n") : bytes
+    const rendered = url.host === "slop.cash" && path === "index.html" ? new TextEncoder().encode(withProductionBeacon(new TextDecoder().decode(bytes)) ?? "") : bytes
+    const served = site.tampered && path === "index.html" ? new TextEncoder().encode("<!doctype html><title>other</title>\n") : rendered
     return new Response(served, { status: 200, headers: { "x-content-type-options": securityHeader } })
   }
 }
@@ -265,7 +267,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
     try written(files.join(feeRoot, "apps/app/wrangler/pages.production.jsonc"), `${JSON.stringify(privateSite, null, 2)}\n`)
     try written(files.join(bundle, "apps/fees/dist/submissionFee.js"), "export default { scheduled: () => undefined }\n")
     try written(files.join(bundle, "apps/app/dist/_worker.js"), "export default { fetch: (request, env) => env.ASSETS.fetch(request) }\n")
-    try written(files.join(site, "index.html"), "<!doctype html><title>slop.cash</title>\n")
+    try written(files.join(site, "index.html"), "<!doctype html><html><head><title>slop.cash</title></head><body></body></html>\n")
     try written(files.join(site, "skill-manifest.json"), "{}\n")
     try written(files.join(site, "_headers"), `/*\n  X-Content-Type-Options: ${securityHeader}\n`)
     try written(files.join(site, "_redirects"), "/old /new 301\n")

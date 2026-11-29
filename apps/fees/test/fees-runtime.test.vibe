@@ -3,7 +3,7 @@ import { ExperimentalNodeFileSystem } from "vibelang-runtime/experimental/platfo
 import type { Network, Runtime } from "../gen/fees__runtime.ts"
 import { buybackSigns, conversionSigns, networkSigns, replacementSigns, runs } from "../gen/fees__runtime.effect.vibe"
 import { type Derived, type ReadinessSettings, type Release, isolateRuntime, preflight, presentSecrets, summary, unpublished } from "../src/runtime/config.vibe"
-import { type FeeVars, databaseBinding, expectedSecrets, keySecrets, networkOrder, optionalSecrets, varNames } from "../src/runtime/networks.vibe"
+import { type FeeVars, databaseBinding, expectedSecrets, keySecrets, networkOrder, optionalSecrets, optionalSecretsFor, varNames } from "../src/runtime/networks.vibe"
 import { decodeReviewed, reviewedFacts } from "../src/runtime/reviewed.vibe"
 
 schema Crons { crons: ReadonlyArray<string> }
@@ -201,7 +201,7 @@ layer(ExperimentalNodeFileSystem.layer)((it) => {
       databases: [[databaseBinding, "slop-staging"]],
       sharesProduction: false,
       secrets: [...expectedSecrets("Staging")],
-      optionalSecrets: [...optionalSecrets],
+      optionalSecrets: [...optionalSecretsFor("Staging")],
       dryRunWithOptional: true,
       unknownVars: [],
       line: "fee-converter mode dry_run; networks base,ethereum,robinhood,solana",

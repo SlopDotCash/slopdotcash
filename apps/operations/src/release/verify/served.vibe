@@ -1,5 +1,6 @@
 // spec/operations/release.md, "Served bytes are verified against the deployment's own source"
 import { boundedBytes } from "@repo/platform/browser"
+import { withProductionBeacon } from "@repo/platform/config"
 import { sha256Hex } from "@repo/platform/crypto"
 import type { FileRecord } from "../manifest/inventory.vibe"
 import { Cloudflare } from "../wrangler/cloudflare.vibe"
@@ -36,6 +37,13 @@ effect function servesExactly(origin: string, record: FileRecord, token: string)
   if (response?.status !== 200) return false
   const bytes = boundedBytes(response, record.bytes, record.path) catch () => undefined
   return bytes !== undefined && bytes.length === record.bytes && (try sha256Hex(bytes)) === record.sha256
+}
+
+export effect function productionRootBytes(raw: Uint8Array) {
+  const html = Effect.try(() => new TextDecoder("utf-8", { fatal: true }).decode(raw)) catch () => undefined
+  if (html === undefined) return undefined
+  const rendered = withProductionBeacon(html)
+  return rendered === undefined ? undefined : new TextEncoder().encode(rendered)
 }
 
 export effect function servedMismatches(origin: string, records: ReadonlyArray<FileRecord>, token: string, patience: Patience) {

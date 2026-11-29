@@ -1,13 +1,14 @@
 // spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled"; spec/operations/release.md, "The static site publishes last and a lost response is reconciled from the provider"; spec/operations/release.md, "Served bytes are verified against the deployment's own source"; spec/fees/runtime.md, "The release variable gates production publication, never a running Worker"; spec/settlement/directTransfers.md, "Story: Import each disclosed transaction once and never change it"
 import { ed25519KeyPair, sha256Hex } from "@repo/platform/crypto"
 import type { Environment, Service } from "../../../gen/operations__release.effect.vibe"
+import type { FileRecord } from "../manifest/inventory.vibe"
 import { bundleSite, pagesManifestName, verifyPagesManifest } from "../manifest/pages.vibe"
 import { retiredScripts } from "../retired.ts"
 import { inheritedMessage } from "../rpc/rotate.vibe"
 import { inheritedSuffix, inspectVersion, workerState } from "../rpc/worker.vibe"
 import { type FeeVersionRead, type FeeVersionsRead, type ListedSite, PublicationFailed, Publisher, type ServedSite, type Target } from "../run/publisher.vibe"
 import { identityApp, identityClientId, identityProbes, slopbotHealth, traceApiOrigin, traceBoundary, tracePatience, verifySchedules } from "../verify/probes.vibe"
-import { type Patience, propagation, providerChecks, servedMismatches } from "../verify/served.vibe"
+import { type Patience, productionRootBytes, propagation, providerChecks, servedMismatches } from "../verify/served.vibe"
 import { Cloudflare, cloudflare, pinnedWrangler } from "../wrangler/cloudflare.vibe"
 import { pagesSecretNames, tableNames } from "../wrangler/outputs.vibe"
 import { type Attester, attesterPlan, settlementProgram } from "./attesters.vibe"
@@ -313,6 +314,22 @@ effect function feeVersions() {
   return { latestUpload: { versionId: latest.id, rotation: try inheritedSuffix(latest.annotations) }, activeVersions } satisfies FeeVersionsRead
 }
 
+effect function canonicalRecordsFor(siteDirectory: string, records: ReadonlyArray<FileRecord>, environment: Environment) {
+  if (environment !== "Production") return records
+  const fs = try FileSystem.FileSystem
+  const files = try Path.Path
+  const index = records.find((record) => record.path === "index.html")
+  if (index === undefined) throw refused("deployment manifest is missing index.html")
+  const raw = fs.readFile(files.join(siteDirectory, "index.html")) catch effect () => {
+    throw refused("index.html is unreadable")
+  }
+  if (raw.length !== index.bytes || (try sha256Hex(raw)) !== index.sha256) throw refused("index.html changed after local manifest verification")
+  const rendered = try productionRootBytes(raw)
+  if (rendered === undefined) throw refused("index.html could not accept the production analytics beacon")
+  const published = { path: "index.html", bytes: rendered.length, sha256: try sha256Hex(rendered) } satisfies FileRecord
+  return records.map((record) => record.path === "index.html" ? published : record)
+}
+
 export function publisher(options: PublisherOptions) {
   const patience = options.patience ?? propagation
   const live = Layer.effect(Publisher, effect {
@@ -541,7 +558,7 @@ export function publisher(options: PublisherOptions) {
       const records = [...local.manifest.files, { path: pagesManifestName, bytes: local.bytes.length, sha256: try sha256Hex(local.bytes) }]
       const deploymentOrigin = new URL(url).origin
       const canonical = siteOrigins[target.environment]
-      const mismatched = [...try servedMismatches(deploymentOrigin, records, target.sourceSha, patience), ...try servedMismatches(canonical, records, target.sourceSha, patience)]
+      const mismatched = [...try servedMismatches(deploymentOrigin, records, target.sourceSha, patience), ...try servedMismatches(canonical, try canonicalRecordsFor(siteDirectory, records, target.environment), target.sourceSha, patience)]
       const artifactSha256 = mismatched.length === 0 ? target.manifestSha256 : `served:${try sha256Hex(mismatched.join("\n"))}`
       const dnsTlsHeaders = try providerChecks(canonical, ready.site.file.name, siteDirectory)
       const result = { deploymentId, artifactSha256, environment: target.environment, dnsTlsHeaders } satisfies ServedSite

@@ -168,14 +168,15 @@ effect function publishServices(run: Run, heads: Heads, target: Target, root: st
     try heads.observe()
     if ((try settle(run, root, branch, target.sourceSha)) === "Superseded") return "Superseded" satisfies Settled
     const inherited = service === "FeeConverter" && run.environment === "Production"
-    const settings = service === "FeeConverter" ? (publisher.feeSettings(target) catch () => undefined) : undefined
-    const feeConfig: WorkerConfig = settings === undefined ? inertFee : { ...settings, source: state.source }
+    const readFee = service === "FeeConverter" ? (publisher.feeSettings(target) catch (error) => `${service} publication failed: ${error.message}`) : undefined
+    const feeConfig: WorkerConfig = typeof readFee === "object" ? { ...readFee, source: state.source } : inertFee
+    const feeRefusal = typeof readFee === "string" ? readFee : undefined
     const unread = (message: string) => ({ config: { ...reviewedSubmissionFee, mode: "FeeUnknown" }, refusal: `${service} publication failed: ${message}` }) satisfies SubmissionFeeReview
     const submissionFee: SubmissionFeeReview = service === "SubmissionFee" ? (publisher.submissionFee(target) catch (error) => unread(error.message)) : { config: reviewedSubmissionFee, refusal: undefined }
     const before = try versionsAt(run, inherited, "PartiallyPublished", service)
     if (!canPublishService(state, service, feeConfig, state.source, before, submissionFee.config)) {
       try run.send({ type: "failService", service })
-      return try stop(run, "PartiallyPublished", inherited && !inheritsRotation(before) ? inheritanceRefusal(before) : submissionFee.refusal ?? `${service} is not publishable: its reviewed configuration fails the runtime guard`, "abandon")
+      return try stop(run, "PartiallyPublished", inherited && !inheritsRotation(before) ? inheritanceRefusal(before) : feeRefusal ?? submissionFee.refusal ?? `${service} is not publishable: its reviewed configuration fails the runtime guard`, "abandon")
     }
     const tag = publisher.publish(service, target) catch effect (error) => {
       try run.send({ type: "failService", service })
