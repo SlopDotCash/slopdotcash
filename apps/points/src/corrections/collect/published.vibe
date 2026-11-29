@@ -1,4 +1,4 @@
-// spec/points/quotaRecovery.md, "Only trusted production runs can restore the original campaign"
+// spec/points/quotaRecovery.md, "Only trusted production runs can restore the original campaign"; spec/points/assessmentAudit.md, "A read-only assessment audit reports a conclusion only at a complete, current journal cut"
 import { boundedBytes } from "@repo/platform/browser"
 import { randomId, sha256Hex } from "@repo/platform/crypto"
 import type { Journal } from "../../kernels/records/canonical.ts"
@@ -200,9 +200,13 @@ effect function publishedProjection(origin: string) {
   }
 }
 
+function revisionPrefix(earlier: Journal, later: Journal) {
+  return earlier.revisions.every((revision, position) => later.revisions[position]?.id === revision.id)
+}
+
 export effect function retainedHistory(checkpoint: Journal, published: Journal) {
   const [earlier, later] = checkpoint.revisions.length > published.revisions.length ? [published, checkpoint] : [checkpoint, published]
-  if (earlier.revisions.some((revision, position) => later.revisions[position]?.id !== revision.id)) throw unavailable("Published points history diverged from its checkpoint")
+  if (!revisionPrefix(earlier, later)) throw unavailable("Published points history diverged from its checkpoint")
   const covered = new Set(later.coverage.map((entry) => encoded(entry)))
   return {
     ...later,
@@ -213,6 +217,15 @@ export effect function retainedHistory(checkpoint: Journal, published: Journal) 
 
 export effect function publishedJournal(origin: string = publishedOrigin) {
   return try retainedHistory(try pagedJournal(origin), try publishedProjection(origin))
+}
+
+export effect function publishedAuditCheckpoint(origin: string = publishedOrigin) {
+  const checkpoint = try pagedJournal(origin)
+  const projection = try publishedProjection(origin)
+  if (checkpoint.revisions.length !== projection.revisions.length || !revisionPrefix(checkpoint, projection)) {
+    throw unavailable("Published points revisions differ from the audit checkpoint")
+  }
+  return checkpoint
 }
 
 effect function registryRead(origin: string, path: string) {

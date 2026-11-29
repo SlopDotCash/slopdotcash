@@ -1,6 +1,8 @@
-import { assert, layer } from "@effect/vitest"
+import { assert, it, layer } from "@effect/vitest"
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { type Answer, Area, areaLayer } from "@repo/platform/testing/area"
+import { publishedAuditCheckpoint, publishedJournal } from "../src/corrections/collect/published.vibe"
 import { type Coverage, type Journal, type Revision, type RevisionBody, journalText } from "../src/kernels/records/canonical.ts"
 import { batchDigest, journalFile, pointKey, pointRevisionId } from "../src/kernels/records/ids.vibe"
 import { projectionFiles } from "../src/publication/projections.vibe"
@@ -129,6 +131,47 @@ effect function recoveredBy(fake: Site, environment: Environment, bootstrap: boo
   if (typeof outcome === "string") return { outcome, waits }
   return { outcome: outcome === null ? "Bootstrapped" : journalText(outcome), waits }
 }
+
+it.effect('The assessment audit binds the exact checkpoint when Pages refreshes its envelope (spec/points/assessmentAudit.md, "A read-only assessment audit reports a conclusion only at a complete, current journal cut")', () => effect {
+  provide Layer.mergeAll(NodeHttpServer.layerTest, FetchHttpClient.layer, webCrypto) {
+    const at = (day: string) => `2026-11-${day}T00:00:00.000Z`
+    const first = try revision({ project: "alpha", actor: "MDQ6VXNlcjEwMQ==", login: "alice", source: "issue-101", amount: 30, occurredAt: at("03"), recordedAt: at("20"), previous: null })
+    const second = try revision({ project: "beta", actor: "MDQ6VXNlcjEwMg==", login: "bob", source: "issue-102", amount: 10, occurredAt: at("04"), recordedAt: at("20"), previous: null })
+    const third = try revision({ project: "gamma", actor: "MDQ6VXNlcjEwMw==", login: "carol", source: "issue-103", amount: 20, occurredAt: at("05"), recordedAt: at("28"), previous: null })
+    const coverage = [covering("acme/alpha", at("23"), "b")]
+    const checkpoint = (try fixture(at("23"), coverage, [first, second])).journal
+    const digest = try batchDigest(checkpoint)
+    const newer = (try fixture(at("29"), coverage, checkpoint.revisions)).journal
+    const files = try Ref.make(try pagesOf(newer))
+    const address = (try HttpServer.HttpServer).address
+    const origin = `http://127.0.0.1:${"port" in address ? address.port : 0}`
+    try HttpServer.serveEffect(effect {
+      const request = try HttpServerRequest.HttpServerRequest
+      const url = new URL(request.url, origin)
+      if (url.pathname === "/api/v1/points/journal") {
+        const after = url.searchParams.get("after")
+        const page = { batch: digest, total: checkpoint.revisions.length, generatedAt: checkpoint.generatedAt, coverage: checkpoint.coverage }
+        if (after === "0") return HttpServerResponse.jsonUnsafe({ ...page, next: 1, revisions: [first] })
+        if (after === "1" && url.searchParams.get("batch") === digest) return HttpServerResponse.jsonUnsafe({ ...page, next: null, revisions: [second] })
+        return HttpServerResponse.empty({ status: 409 })
+      }
+      const text = (try Ref.get(files))[url.pathname]
+      return text === undefined ? HttpServerResponse.empty({ status: 404 }) : HttpServerResponse.text(text, { contentType: "application/json" })
+    })
+    const unchanged = try publishedAuditCheckpoint(origin)
+    try same(try batchDigest(unchanged), digest)
+    try same(unchanged, checkpoint)
+    const expanded = (try fixture(at("29"), [...coverage, covering("acme/beta", at("29"), "c")], checkpoint.revisions)).journal
+    try Ref.set(files, try pagesOf(expanded))
+    try same(try publishedAuditCheckpoint(origin), checkpoint)
+    try same(try publishedJournal(origin), expanded)
+    for (const revisions of [[first], [first, second, third], [second, first]]) {
+      try Ref.set(files, try pagesOf((try fixture(at("29"), coverage, revisions)).journal))
+      const outcome = publishedAuditCheckpoint(origin) catch effect (error) => error._tag
+      try same(outcome, "PublishedInputUnavailable")
+    }
+  }
+})
 
 layer(Layer.mergeAll(Published, webCrypto, FetchHttpClient.layer), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
   it.effect('Import on real migrations: a racing import or a protected change refuses the whole batch and readers see the previous history (spec/points/publication.md, "Story: Keep published history stable when imports race or fail"; spec/points/publication.md, "A publisher stages a candidate without changing what readers see"; spec/points/publication.md, "An admissible candidate preserves every public record in exact order"; spec/points/publication.md, "Refusal and interruption leave the public history untouched"; spec/points/periods.md, "A period freezes only when settlement has frozen, reserved or completed it, or an obligation exists"; spec/points/periods.md, "Direct transfers, owner allocation changes and unmapped legacy obligations also freeze their project-months")', () => effect {

@@ -3,7 +3,7 @@ import { GitHub } from "@repo/platform/github"
 import { textBytes } from "@repo/platform/git/bytes"
 import type { Journal } from "../../../kernels/records/canonical.ts"
 import { batchDigest } from "../../../kernels/records/ids.vibe"
-import { publishedJournal, publishedRegistry } from "../../collect/published.vibe"
+import { publishedAuditCheckpoint, publishedRegistry } from "../../collect/published.vibe"
 import { type SourceAudit, digestPattern, digestText, refusal, require } from "../packet.vibe"
 import { exactMainHead } from "../transport.vibe"
 import { PublicRepository, historicalSourceAudit } from "../verify.vibe"
@@ -168,7 +168,7 @@ export effect function auditedScope(setPhase: (phase: AuditPhase) => void, repla
   }
   const catalog = try readHistoricalAssessmentCatalog(scope, undefined, setPhase)
   setPhase("public Points read")
-  const baseline = try publishedJournal()
+  const baseline = try publishedAuditCheckpoint()
   setPhase("public Points baseline comparison")
   try require((try batchDigest(baseline)) === inputs.expectedPointsDigest && baseline.revisions.length === catalog.heads.d1PointsCount, "Assessment audit Points baseline differs from the public journal")
   setPhase("assessment source reconciliation")
