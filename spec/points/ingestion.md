@@ -34,6 +34,16 @@ would reach the run's quota deadline stops the run with a checkpoint, and the
 checkpoint then refuses every later read. Times and delays are integer
 milliseconds from the transport's verified clock.
 
+Operator decision, 29 November 2026: on a runner that keeps a folder between
+runs (`vars.SLOP_COLLECTOR_HOME`, used only when the collection already runs
+on the operator's own runner), the checkpoint directory is that folder's
+`discussions` directory and the collector is told so with
+`SLOP_DISCUSSION_KEPT=1`. A kept directory may hold 500,000 answers and
+8 GiB. A kept answer whose address fixes a commit id may be reused until
+GitHub has not confirmed it for 45 days; every other answer still lapses
+after 48 hours. Every reuse is still a conditional request that GitHub must
+answer 304 with the saved ETag. A checkpoint that is not kept is unchanged.
+
 ## Story: Read GitHub without retrying writes or inventing success
 
 ### A read classifies each response and waits only for a rate limit

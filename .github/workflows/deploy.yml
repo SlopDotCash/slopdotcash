@@ -403,8 +403,14 @@ jobs:
         if: inputs.use_published_data != true
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential libcurl4-openssl-dev libssl-dev libexpat1-dev zlib1g-dev xz-utils
+          missing=()
+          for package in build-essential libcurl4-openssl-dev libssl-dev libexpat1-dev zlib1g-dev xz-utils; do
+            dpkg -s "$package" > /dev/null 2>&1 || missing+=("$package")
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends "${missing[@]}"
+          fi
           node apps/points/dist/programs/main.js git install "$RUNNER_TEMP/value-merge-git"
           printf '%s\n' "$RUNNER_TEMP/value-merge-git/bin" >> "$GITHUB_PATH"
 
@@ -430,6 +436,38 @@ jobs:
             mv "$RUNNER_TEMP/restored-collection/leaderboard-discussions" "$RUNNER_TEMP/leaderboard-discussions"
           fi
 
+      - name: Use the collector's kept folder
+        id: collector_home
+        if: >-
+          github.ref == 'refs/heads/main' && inputs.use_published_data != true &&
+          vars.SLOP_COLLECTOR_RUNNER != '' && inputs.parallel_collection != true &&
+          vars.SLOP_COLLECTOR_HOME != ''
+        continue-on-error: true
+        env:
+          COLLECTOR_HOME: ${{ vars.SLOP_COLLECTOR_HOME }}
+        run: |
+          set -euo pipefail
+          home="$COLLECTOR_HOME"
+          if [[ "$home" != /* ]] || [ -L "$home" ] || [ ! -d "$home" ] || [ ! -w "$home" ] ||
+            [ -L "$home/local-git" ] || [ -L "$home/discussions" ]; then
+            echo "::warning::The collector's kept folder is not a writable directory on this runner; this run keeps nothing"
+            exit 0
+          fi
+          mkdir -p "$home/local-git" "$home/discussions"
+          chmod 700 "$home/local-git" "$home/discussions"
+          restored="$RUNNER_TEMP/leaderboard-discussions"
+          if [ -d "$restored" ]; then
+            find "$restored" -maxdepth 1 -type f -name '*.bin' -exec cp --update=none -t "$home/discussions" {} +
+            rm -rf "$restored"
+          fi
+          find "$home/discussions" -mindepth 1 -maxdepth 1 \
+            ! \( -type f -regextype posix-extended -regex '.*/[a-f0-9]{64}\.bin' \) -exec rm -rf -- {} +
+          find "$home/discussions" -maxdepth 1 -type f -name '*.bin' -mtime +45 -delete
+          touch "$RUNNER_TEMP/collector-home-start"
+          echo "Kept GitHub answers before this run: $(find "$home/discussions" -maxdepth 1 -name '*.bin' | wc -l) files, $(du -sh "$home/discussions" | cut -f1)"
+          echo "Kept Git mirrors before this run: $(du -sh "$home/local-git" | cut -f1)"
+          echo "directory=$home" >> "$GITHUB_OUTPUT"
+
       - name: Mint collector token
         id: collector-token
         if: >-
@@ -452,26 +490,48 @@ jobs:
         continue-on-error: true
         env:
           LOCAL_GIT_REPOSITORIES: ${{ github.repository }} ${{ vars.LOCAL_GIT_REPOSITORIES }}
+          COLLECTOR_HOME: ${{ steps.collector_home.outputs.directory }}
           GIT_TERMINAL_PROMPT: "0"
         run: |
           set -uo pipefail
           root="$RUNNER_TEMP/local-git"
-          for repository in $LOCAL_GIT_REPOSITORIES; do
+          repositories="$LOCAL_GIT_REPOSITORIES"
+          limit=900
+          if [ -n "${COLLECTOR_HOME:-}" ]; then
+            root="$COLLECTOR_HOME/local-git"
+            limit=3600
+            collected="$(node -e 'console.log(JSON.parse(fs.readFileSync(process.argv[1], "utf8")).targets.map((target) => target.owner + "/" + target.name).join(" "))' "$RUNNER_TEMP/repository-registry.json")" ||
+              echo "::warning::Could not list the collected repositories; only the named ones are mirrored"
+            repositories="$repositories ${collected:-}"
+          fi
+          for repository in $repositories; do
             if ! [[ "$repository" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
               echo "::warning::Skipping invalid repository name $repository"
               continue
             fi
             target="$root/$repository.git"
-            [ -d "$target" ] && continue
+            if [ -d "$target" ]; then
+              if [ -n "${COLLECTOR_HOME:-}" ]; then
+                if timeout "$limit" git -C "$target" fetch --quiet --no-tags origin \
+                    '+refs/heads/*:refs/heads/*' '+refs/pull/*/head:refs/pull/*/head'; then
+                  echo "Fetched $repository ($(du -sh "$target" | cut -f1))"
+                else
+                  echo "::warning::Could not fetch $repository; its kept mirror answers only what it already holds"
+                fi
+              fi
+              continue
+            fi
             mkdir -p "$(dirname "$target")"
-            if timeout 900 git clone --bare --quiet --no-tags \
-                "https://github.com/$repository.git" "$target" &&
-              timeout 900 git -C "$target" fetch --quiet --no-tags origin \
-                '+refs/pull/*/head:refs/pull/*/head'; then
+            rm -rf "$target.partial"
+            if timeout "$limit" git clone --bare --quiet --no-tags \
+                "https://github.com/$repository.git" "$target.partial" &&
+              timeout "$limit" git -C "$target.partial" fetch --quiet --no-tags origin \
+                '+refs/pull/*/head:refs/pull/*/head' &&
+              mv "$target.partial" "$target"; then
               echo "Cloned $repository ($(du -sh "$target" | cut -f1))"
             else
               echo "::warning::Could not clone $repository; its Git objects are read from GitHub"
-              rm -rf "$target"
+              rm -rf "$target.partial"
             fi
           done
           if compgen -G "$root/*/*.git" > /dev/null; then
@@ -494,12 +554,17 @@ jobs:
           SLOP_REGISTRY_SNAPSHOT: ${{ runner.temp }}/slop-release/registry/snapshot.json
           SLOP_LOCAL_GIT_DIR: ${{ steps.local_git.outputs.directory }}
           SLOP_DEFER_RETAINED_ATTRIBUTION: ${{ inputs.defer_retained_attribution == true && '1' || '' }}
+          COLLECTOR_HOME: ${{ steps.collector_home.outputs.directory }}
         run: |
           set -euo pipefail
           collect=(node apps/slopbot/dist/programs/main.js collect "$RUNNER_TEMP/repository-registry.json")
           hosted_collection_deadline=""
           if [ "$GITHUB_REF" = refs/heads/main ]; then
-            export SLOP_DISCUSSION_CHECKPOINT="$RUNNER_TEMP/leaderboard-discussions"
+            if [ -n "${COLLECTOR_HOME:-}" ]; then
+              export SLOP_DISCUSSION_CHECKPOINT="$COLLECTOR_HOME/discussions" SLOP_DISCUSSION_KEPT=1
+            else
+              export SLOP_DISCUSSION_CHECKPOINT="$RUNNER_TEMP/leaderboard-discussions"
+            fi
             mkdir -p "$SLOP_DISCUSSION_CHECKPOINT"
             collector_started=$(date +%s)
             if [ -n "${SLOP_PREPARE_COLLECT_UNTIL_SECONDS:-}" ]; then
@@ -577,6 +642,26 @@ jobs:
           path: ${{ runner.temp }}/collection-memo/accepted-implementation-memo.json
           if-no-files-found: ignore
           retention-days: 14
+
+      - name: Stage this run's kept reads for the checkpoint artifact
+        if: >-
+          !cancelled() && steps.collector_home.outputs.directory != '' &&
+          (steps.live_ledger.outcome == 'success' || steps.live_ledger.outcome == 'failure')
+        env:
+          COLLECTOR_HOME: ${{ steps.collector_home.outputs.directory }}
+        run: |
+          set -euo pipefail
+          read -r touched bytes < <(find "$COLLECTOR_HOME/discussions" -maxdepth 1 -type f -name '*.bin' \
+            -newer "$RUNNER_TEMP/collector-home-start" -printf '%s\n' | awk '{ bytes += $1 } END { print NR, bytes + 0 }')
+          echo "Kept GitHub answers after this run: $(find "$COLLECTOR_HOME/discussions" -maxdepth 1 -name '*.bin' | wc -l) files, $(du -sh "$COLLECTOR_HOME/discussions" | cut -f1); $touched new or confirmed in this run"
+          if [ "$touched" -le 100000 ] && [ "$bytes" -le 1073741824 ]; then
+            mkdir -p "$RUNNER_TEMP/leaderboard-discussions"
+            find "$COLLECTOR_HOME/discussions" -maxdepth 1 -type f -name '*.bin' -newer "$RUNNER_TEMP/collector-home-start" \
+              -exec cp -t "$RUNNER_TEMP/leaderboard-discussions" {} +
+          else
+            echo "::notice::This run's reads exceed what a checkpoint artifact may hold; they stay in the kept folder only"
+          fi
+          echo "Kept Git mirrors after this run: $(du -sh "$COLLECTOR_HOME/local-git" | cut -f1)"
 
       - name: Save public discussion reads for a subsequent trusted run
         if: >-

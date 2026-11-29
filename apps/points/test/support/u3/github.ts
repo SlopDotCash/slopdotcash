@@ -55,6 +55,23 @@ export function notModified(fake: GitHubFake, match: RegExp, etag: string): void
 }
 
 /** @throws {never} */
+export function revalidating(fake: GitHubFake, etag: string): { readonly fetcher: Fetcher; readonly validators: Array<string | null> } {
+  const validators: Array<string | null> = [];
+  const fetcher: Fetcher = {
+    fetch: async (request) => {
+      const sent = request.headers.get("if-none-match");
+      validators.push(sent);
+      if (sent === etag) return new Response(null, { status: 304, headers: { etag } });
+      const response = await fake.fetch(request);
+      const headers = new Headers(response.headers);
+      headers.set("etag", etag);
+      return new Response(await response.arrayBuffer(), { status: response.status, headers });
+    },
+  };
+  return { fetcher, validators };
+}
+
+/** @throws {never} */
 export function statuses(fake: GitHubFake, from: number): ReadonlyArray<number | "disconnected"> {
   return fake.requests.slice(from).map((request) => request.status);
 }

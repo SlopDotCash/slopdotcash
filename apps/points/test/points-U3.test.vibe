@@ -11,7 +11,7 @@ import { Graphql, executeNodeBatch, graphqlClient } from "../src/ingestion/graph
 import { Ingestion, ingestionGitHub } from "../src/ingestion/read.vibe"
 import { checkpointDirectoryName, restoreCheckpoint } from "../src/ingestion/restore.vibe"
 import { type ArchivedFile, type Checkpoint, checkedOutCommit, checkpointOf, resumedRun, servedCheckpoint } from "./support/u3/archive.ts"
-import { failNext, fetcherOf, gatewayText, notModified, pullNodeIds, repository, seeded, start, statuses, withEtag, withRateLimit } from "./support/u3/github.ts"
+import { failNext, fetcherOf, gatewayText, notModified, pullNodeIds, repository, revalidating, seeded, start, statuses, withEtag, withRateLimit } from "./support/u3/github.ts"
 
 schema Repo { id: number; full_name: string }
 schema Commit { sha: string }
@@ -20,6 +20,8 @@ schema Pull { number: number; node_id: string; html_url: string }
 const repoPath = `/repos/${repository}`
 const repoMatch = /^GET \/repos\/ada\/widgets$/u
 const pullMatch = /^GET \/repos\/ada\/widgets\/pulls\/1$/u
+const keptTag = "\"kept\""
+const day = 24 * 60 * 60 * 1_000
 const secondaryLimitMessages = [
   "You have exceeded a secondary rate limit. Please wait a few minutes before you try again.",
   "You have triggered an abuse detection mechanism. Please wait a few minutes before you try again.",
@@ -134,12 +136,39 @@ it.live('A trusted main run revalidates a checkpointed discussion with its recor
       const observed = try pass("etag", "\"v1\"")
       const revalidated = try pass("notModified", "\"v1\"")
       const changed = try pass("notModified", "\"v2\"")
-      return { observed, revalidated, changed }
+
+      const { fetcher: conditional, validators } = revalidating(fake, keptTag)
+      const commitPath = `${repoPath}/git/commits/${world.commit}`
+      const pullPath = `${repoPath}/pulls/${world.pull}`
+
+      effect function keptPass(path: string, kept: boolean) {
+        const cache = try discussionCache({ directory, repositories, kept })
+        const live = Layer.provide(ingestionGitHub({ token: Redacted.make(world.token), discussions: cache }), outboundVia(conditional))
+        const before = validators.length
+        provide live {
+          if (path === commitPath) try (try GitHub).json(path, Commit)
+          else try (try GitHub).json(path, Pull)
+          return validators.slice(before)
+        }
+      }
+
+      const keptObserved = [try keptPass(commitPath, true), try keptPass(pullPath, true)]
+      clock.advance(3 * day)
+      const keptLater = [try keptPass(commitPath, true), try keptPass(pullPath, true)]
+      clock.advance(10 * day)
+      const checkpointLater = try keptPass(commitPath, false)
+      clock.advance(46 * day)
+      const keptExpired = try keptPass(commitPath, true)
+      return { observed, revalidated, changed, keptObserved, keptLater, checkpointLater, keptExpired }
     })
     try same(outcome, {
       observed: { number: 1, statuses: [200], entries: 1 },
       revalidated: { number: 1, statuses: [304], entries: 1 },
       changed: { number: 1, statuses: [304, 200], entries: 1 },
+      keptObserved: [[null], ["\"v1\""]],
+      keptLater: [[keptTag], [null]],
+      checkpointLater: [null],
+      keptExpired: [null],
     })
   }
 })
