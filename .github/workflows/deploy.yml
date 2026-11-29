@@ -535,6 +535,9 @@ jobs:
               if [ -n "$hosted_collection_deadline" ] && [ "$(( $(date +%s) + 60 ))" -ge "$hosted_collection_deadline" ]; then
                 break
               fi
+              if [ -n "${SLOP_COLLECTION_MEMO_OUT:-}" ] && [ -f "$SLOP_COLLECTION_MEMO_OUT" ]; then
+                export SLOP_COLLECTION_MEMO="$SLOP_COLLECTION_MEMO_OUT"
+              fi
               echo "::warning::Hosted value feed unavailable; retrying in 60 seconds."
               sleep 60
             fi
@@ -554,7 +557,7 @@ jobs:
       - name: Save the collection memo for the next trusted collection
         if: >-
           !cancelled() && github.ref == 'refs/heads/main' &&
-          steps.live_ledger.outcome == 'success'
+          (steps.live_ledger.outcome == 'success' || steps.live_ledger.outcome == 'failure')
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: collection-memo-${{ github.run_attempt }}
@@ -565,7 +568,7 @@ jobs:
       - name: Save accepted implementation evidence for the next trusted collection
         if: >-
           !cancelled() && github.ref == 'refs/heads/main' &&
-          steps.live_ledger.outcome == 'success'
+          (steps.live_ledger.outcome == 'success' || steps.live_ledger.outcome == 'failure')
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: accepted-implementation-memo-${{ github.run_attempt }}
