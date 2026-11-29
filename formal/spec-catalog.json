@@ -15006,7 +15006,7 @@
     },
     {
       "path": "spec/operations/dailyCollection.md",
-      "sha256": "ae62027bd70bfa0191f353615cc765d8df24efeb183b85e6b191c433d2e09f51",
+      "sha256": "68f30d89a1a065a430c70c8b012732587b10512bd6861fe6e12ee03a604f6735",
       "module": "operations__dailyCollection",
       "stories": [
         {
@@ -15033,7 +15033,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A superseded collection is published by a retained-data release at most three times and never replaces newer data",
-          "line": 66,
+          "line": 72,
           "definitions": [
             "maxPublishAttempts",
             "failedJobReruns",
@@ -15054,7 +15054,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A failed collection with a checkpoint is resumed once, never a resume of a resume",
-          "line": 108,
+          "line": 114,
           "definitions": [
             "resumeQuietMinutes",
             "resumePollMinutes",
@@ -15067,8 +15067,22 @@
           ]
         },
         {
-          "heading": "Story: Keep published contribution data fresh without a person watching it / A follow-up acts only on a completed trusted main release, and publishes before it resumes",
-          "line": 132,
+          "heading": "Story: Keep published contribution data fresh without a person watching it / A failed collection that cannot be resumed starts afresh, at most twice a UTC day",
+          "line": 140,
+          "definitions": [
+            "maxFreshStartsPerDay",
+            "freshStartAllowed",
+            "canFreshStart",
+            "freshStart",
+            "alwaysFreshStartsCapped",
+            "lawFreshStartNeverPastCap",
+            "sometimesFreshStartAfterEarlyFailure",
+            "sometimesFreshStartsStopAtCap"
+          ]
+        },
+        {
+          "heading": "Story: Keep published contribution data fresh without a person watching it / A follow-up acts only on a completed trusted main release, and publishes before it resumes or starts afresh",
+          "line": 175,
           "definitions": [
             "FollowedRun",
             "ReleaseRead",
@@ -15077,12 +15091,13 @@
             "followUpOf",
             "lawFollowUpOnlyTrustedCompleted",
             "lawResumeNeverResumedAgain",
+            "lawFreshOnlyAfterFailure",
             "lawPublishedReleaseNotRepublished"
           ]
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / Live data older than 48 hours fails the daily run",
-          "line": 164,
+          "line": 212,
           "definitions": [
             "staleLiveMillis",
             "liveDataStale",
@@ -15092,13 +15107,14 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / Simulation samples cover trusted and untrusted runs and the stale boundary",
-          "line": 178,
+          "line": 226,
           "definitions": [
             "trustedRun",
             "followedValues",
             "repositoryValues",
             "releaseValues",
             "liveAgeMillisValues",
+            "failedTodayValues",
             "liveValues",
             "dataValues",
             "liveAtValues",
