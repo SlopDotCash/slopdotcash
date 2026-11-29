@@ -83,13 +83,13 @@ effect function origin(projectId: string, actor: string) {
 const shares: ReadonlyArray<readonly [string, string]> = [["77", "100000000"], ["101", "500000000"], ["102", "400000000"]]
 const closeoutShares: ReadonlyArray<readonly [string, string]> = [["77", "30000000"], ["101", "70000000"], ["102", "50000000"]]
 
-effect function proposed(env: Env, projectId: string, closeout = false) {
+effect function proposed(env: Env, projectId: string, closeout = false, storedAt = "2026-12-01T00:11:00.000Z") {
   const manifest = manifestOf(projectId)
   const manifestSha256 = try sha256Hex(manifest)
   try seed(env, "INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (?, 1, ?, ?, 'Activated automatically', '2026-10-01T00:00:00.000Z')", projectId, manifest, manifestSha256)
   try seed(env, "INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (?, 'active', 1, ?, ?, '2026-10-01T00:00:00.000Z', '2026-10-01T00:00:00.000Z')", projectId, manifest, manifestSha256)
   if (closeout) try seed(env, "INSERT INTO monthly_reward_bases (project_id, period, manifest, manifest_sha256, source_snapshot_sha256, cap_base, recipient_count, created_at, early_close_at) VALUES (?, '2026-11', ?, ?, ?, '150000000', 3, '2026-11-19T00:30:00.000Z', '2026-11-19T00:00:00.000Z')", projectId, manifest, manifestSha256, "b".repeat(64))
-  else try seed(env, "INSERT INTO monthly_reward_bases (project_id, period, manifest, manifest_sha256, source_snapshot_sha256, cap_base, recipient_count, created_at) VALUES (?, '2026-11', ?, ?, ?, '1000000000', 3, '2026-12-01T00:11:00.000Z')", projectId, manifest, manifestSha256, "a".repeat(64))
+  else try seed(env, "INSERT INTO monthly_reward_bases (project_id, period, manifest, manifest_sha256, source_snapshot_sha256, cap_base, recipient_count, created_at) VALUES (?, '2026-11', ?, ?, ?, '1000000000', 3, ?)", projectId, manifest, manifestSha256, "a".repeat(64), storedAt)
   for (const [actor, gross] of closeout ? closeoutShares : shares) try seed(env, "INSERT INTO monthly_reward_base_rows (project_id, period, github_user_id, github_login, gross_base, source_digest) VALUES (?, '2026-11', ?, ?, ?, ?)", projectId, actor, `user${actor}`, gross, try origin(projectId, actor))
   views.set(projectId, { projectId, revision: 1, manifestSha256, rowStatus: "Active", manifestStatus: "Active", listingTier: "Community", retirement: "NotRetired", stewardGithubId: steward, stewardAccount: userStewarded.has(projectId) ? "UserSteward" : "OrganizationSteward", listing: listers.has(projectId) ? { fromApplication: true, applicantGithubId: listers.get(projectId) } : { fromApplication: false }, repositories: [{ id: "9001", nodeId: "R_1", fullName: `slop/${projectId}`, integrationBranch: "main", aliases: [] }], closureConsent: false })
 }
@@ -448,6 +448,45 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "30
       afterCutoffCut: [409, "cutoff_passed"], afterCutoffChange: [409, "cutoff_passed"],
       otherVault: 200, otherVaultNoticeLocksAtCutoff: false,
       sierraChanges: 1, sierraNotices: 0,
+    })
+  })
+
+  it.effect(`A proposal stored after its window keeps 72 hours of owner review from the time it was stored: the owner view, the cut window, the cut notice and the automatic freeze follow that cutoff, and a proposal stored inside the window keeps the cutoff 72 hours after the month ended (spec/settlement/monthly.md, "A month with no complete ledger in its window is proposed late, with its cutoff 72 hours after the proposal is stored"; spec/settlement/monthly.md, "The owner may finalize early; the coordinator freezes at the cutoff unless the default is off")`, () => effect {
+    const { env } = try Journey
+    clock.set(Date.parse("2026-12-10T12:00:00.000Z"))
+    try proposed(env, "xray", false, "2026-12-10T12:00:00.000Z")
+    try proposed(env, "yankee")
+    const reason = "Half of the reviewed work was reverted upstream."
+    const late = try ask(env, "/xray/monthly/2026-11", { as: steward })
+    const prompt = try ask(env, "/yankee/monthly/2026-11", { as: steward })
+    const promptChange = try ask(env, "/yankee/monthly/2026-11/allocations", { as: steward, json: { githubUserId: "102", grossBase: "400000000", expectedSequence: 0 } })
+    clock.set(Date.parse("2026-12-11T12:00:00.000Z"))
+    const cut = try ask(env, "/xray/monthly/2026-11/allocations", { as: steward, json: { githubUserId: "101", grossBase: "450000000", expectedSequence: 0, reason } })
+    const notice = try noticeDetail(env, "monthly-cut:xray:2026-11:1")
+    clock.set(Date.parse("2026-12-12T12:00:00.000Z"))
+    const lateCut = try ask(env, "/xray/monthly/2026-11/allocations", { as: steward, json: { githubUserId: "102", grossBase: "350000000", expectedSequence: 1, reason } })
+    const kept = try ask(env, "/xray/monthly/2026-11/allocations", { as: steward, json: { githubUserId: "102", grossBase: "400000000", expectedSequence: 1 } })
+    clock.set(Date.parse("2026-12-13T11:59:59.000Z"))
+    const before = try coordinate(env)
+    clock.set(Date.parse("2026-12-13T12:00:00.000Z"))
+    const at = try coordinate(env)
+    const afterCutoff = try ask(env, "/xray/monthly/2026-11", { as: steward })
+    try same({
+      late: [late.status, field(late.body, "cutoffAt")],
+      prompt: [prompt.status, field(prompt.body, "cutoffAt")], promptChange: errorOf(promptChange),
+      cut: cut.status, noticeLocksAtLateCutoff: notice.includes("The month locks at 2026-12-13 12:00 UTC"),
+      lateCut: [...errorOf(lateCut), String(field(lateCut.body, "message")).includes("2026-12-12 12:00 UTC")],
+      kept: [kept.status, field(kept.body, "proposal", "allocationSequence")],
+      frozenBefore: before.frozen.includes("xray/2026-11"), frozenAt: at.frozen.includes("xray/2026-11"),
+      run: [field(afterCutoff.body, "run", "trigger"), field(afterCutoff.body, "run", "frozenAt")],
+    }, {
+      late: [200, "2026-12-13T12:00:00.000Z"],
+      prompt: [200, "2026-12-04T00:00:00.000Z"], promptChange: [409, "cutoff_passed"],
+      cut: 200, noticeLocksAtLateCutoff: true,
+      lateCut: [409, "cut_notice_window", true],
+      kept: [200, 2],
+      frozenBefore: false, frozenAt: true,
+      run: ["automatic", "2026-12-13T12:00:00.000Z"],
     })
   })
 

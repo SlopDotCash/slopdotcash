@@ -1,4 +1,4 @@
-// spec/settlement/monthly.md, "Only a current owner, steward or repository administrator changes another recipient's amount"; spec/settlement/monthly.md, "A change below the proposed amount is a public cut with a reason and one Inbox notice"; spec/settlement/monthly.md, "Turning the automatic default on never locks a cut with less than 24 hours of notice"; spec/settlement/monthly.md, "The owner may finalize early; the coordinator freezes at the cutoff unless the default is off"; spec/settlement/monthly.md, "A stored pledge in the vault that pays the month freezes it at the cutoff, never for a retired project"; spec/settlement/asiNovemberCloseout.md, "A month freezes before its calendar end only from a reviewed closeout base, and a written base never changes"; spec/settlement/monthly.md, "The public cut list is exactly each contributor's latest change when that change is a cut"; spec/settlement/monthlySettings.md, "The default starts on, and each change appends the next sequence"
+// spec/settlement/monthly.md, "Only a current owner, steward or repository administrator changes another recipient's amount"; spec/settlement/monthly.md, "A change below the proposed amount is a public cut with a reason and one Inbox notice"; spec/settlement/monthly.md, "Turning the automatic default on never locks a cut with less than 24 hours of notice"; spec/settlement/monthly.md, "The owner may finalize early; the coordinator freezes at the cutoff unless the default is off"; spec/settlement/monthly.md, "A stored pledge in the vault that pays the month freezes it at the cutoff, never for a retired project"; spec/settlement/asiNovemberCloseout.md, "A month freezes before its calendar end only from a reviewed closeout base, and a written base never changes"; spec/settlement/monthly.md, "The public cut list is exactly each contributor's latest change when that change is a cut"; spec/settlement/monthlySettings.md, "The default starts on, and each change appends the next sequence"; spec/settlement/monthly.md, "A month with no complete ledger in its window is proposed late, with its cutoff 72 hours after the proposal is stored"
 import { isoAt, nowSeconds } from "@repo/platform/clock"
 import { type Statement, first, rows, sql } from "@repo/platform/d1"
 import { type Actor, Refused } from "@repo/platform/http"
@@ -12,7 +12,7 @@ import { type SettingsAuthority, Rejected as SettingRejected } from "../../gen/s
 import { type MonthlyAwardState, type MonthlyAwardView, type MonthlyCut, type MonthlyOwnerView } from "../client/monthly.vibe"
 import { getPaymentsProjectsByIdMonthlyByPeriod as viewRows, getPaymentsProjectsByIdMonthlyByPeriodCuts as cutRows, postPaymentsProjectsByIdMonthlyByPeriodAllocations as changeRows, postPaymentsProjectsByIdMonthlyByPeriodFinalize as finalizeRows, postPaymentsProjectsByIdMonthlySettings as settingRows } from "../client/refusals.vibe"
 import { formatBaseUnits, fromAmount, parseBaseUnits } from "../kernels/amounts.ts"
-import { type Period, automaticCutoffAt, formatPeriod, parsePeriod } from "../kernels/calendar.ts"
+import { type Period, FIRST_PERIOD, formatPeriod, parsePeriod } from "../kernels/calendar.ts"
 import { chainAwards, holdsAward } from "../payments/chainAwards.vibe"
 import { fundMonth } from "./coordinator.vibe"
 import { type MonthFacts, type MonthKey, type MonthRows, type MonthlyManifest, CutReasonMissing, ManifestInvalid, MonthlyFacts, ProjectChanged, amountOf, manifestOf, readRows, revisionFence, sendMonth, servedDeploymentOf, stateOf } from "./store.vibe"
@@ -158,16 +158,19 @@ interface CutNotice {
   readonly gross: bigint
   readonly reason: string
   readonly cutAt: number
-  readonly automatic: boolean
+  readonly locksAt: number | undefined
+}
+
+function automaticCutoffOf(state: Monthly): number | undefined {
+  return state.period >= FIRST_PERIOD ? cutoff(state) : undefined
 }
 
 effect function cutNoticeText(notice: CutNotice) {
   const fields = try rewardFieldsOf(notice.manifestText)
   const asset = fields.rewardAsset
   const earliest = try utcMinute(notice.cutAt + cutNoticeSeconds)
-  const cutoffAt = automaticCutoffAt(notice.key.period)
-  const locks = notice.automatic && cutoffAt !== undefined
-    ? `The month locks at ${try utcMinute(cutoffAt)}, or earlier if the owner finalizes it, but not before ${earliest}.`
+  const locks = notice.locksAt !== undefined
+    ? `The month locks at ${try utcMinute(notice.locksAt)}, or earlier if the owner finalizes it, but not before ${earliest}.`
     : `The month locks when the owner finalizes it, not before ${earliest}.`
   return `${fields.name ?? notice.key.projectId}, ${monthName(notice.key.period)}: the owner set your amount to ${try rewardText(notice.gross, asset)}. The proposed amount was ${try rewardText(notice.proposed, asset)}. Owner's reason: ${notice.reason} ${locks}`
 }
@@ -248,7 +251,7 @@ export effect function monthView(authorized: Authorized, loaded: Loaded) {
   const base = monthRows.base
   const shares = new Map(state.shares.map((share) => [String(share.actor), fromAmount(share.amount).toString()]))
   const latestCut = monthRows.cuts.reduce<string | null>((latest, row) => latest === null || row.created_at > latest ? row.created_at : latest, null)
-  const cutoffAt = automaticCutoffAt(loaded.key.period)
+  const cutoffAt = automaticCutoffOf(state)
   return {
     projectId: project.projectId,
     period: formatPeriod(loaded.key.period),
@@ -371,7 +374,7 @@ export effect function changeAllocation(projectId: string, periodText: string, a
   const guards = [...(try participationGuards(authorized)), try freezeGuard(authorized, key, loaded.state, event.type === "cut")]
   const proposed = loaded.rows.proposed.find((row) => row.github_user_id === String(target))
   const notices = event.type === "cut"
-    ? try cutNoticeStatements({ key, manifestText: authorized.facts.current?.manifest ?? "", proposed: parseBaseUnits(proposed?.gross_base ?? "0") ?? 0n, gross, reason, cutAt: loaded.state.now, automatic: freezesAtCutoff(loaded.state) }, target, loaded.state.sequence + 1)
+    ? try cutNoticeStatements({ key, manifestText: authorized.facts.current?.manifest ?? "", proposed: parseBaseUnits(proposed?.gross_base ?? "0") ?? 0n, gross, reason, cutAt: loaded.state.now, locksAt: freezesAtCutoff(loaded.state) ? automaticCutoffOf(loaded.state) : undefined }, target, loaded.state.sequence + 1)
     : []
   sendMonth(key, event, { reason: event.type === "cut" ? reason : undefined, alongside: [...guards, ...notices] }) catch effect (error) => match (error) {
     when Rejected: throw (try changeRaced(authorized, key, request));

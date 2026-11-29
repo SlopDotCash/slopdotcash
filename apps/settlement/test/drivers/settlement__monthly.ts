@@ -19,7 +19,7 @@ const PROJECT = "eliza";
 const NETWORK = "base-sepolia";
 const SERVED: ReadonlySet<string> = new Set([NETWORK]);
 const START = 1793491200;
-const noEligibility: Eligibility = { revision: 0, active: false, verifiedPool: false, paused: false, restricted: false, retired: false, vaultRegistered: false, networkServed: false, receiptPolicyActive: false, monthlyPoolReward: false };
+const noEligibility: Eligibility = { revision: 0, active: false, paused: false, restricted: false, retired: false, vaultRegistered: false, networkServed: false, monthlyPoolReward: false };
 const u128 = 340282366920938463463374607431768211455n;
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -198,7 +198,7 @@ const initialView = (w: World): Monthly => ({
   eligibility: w.facts.eligibility, revision: { number: 0, effectivePeriod: 0, monthlyAmount: [0], maximum: [0], rewardStartAt: 0, vault: "", asset: "", feePolicy: "", exclusions: [] },
   currentRevision: w.facts.current ?? { number: 0, effectivePeriod: 0, monthlyAmount: [0], maximum: [0], rewardStartAt: 0, vault: "", asset: "", feePolicy: "", exclusions: [] },
   cap: [0], snapshotDigest: "", exclusions: [], shares: [], proposedShares: [], total: [0], sequence: 0, changes: [], cuts: [], publicCuts: [], notices: [], latestCutAt: 0, frozenAt: 0, trigger: "NoTrigger",
-  frozenSequence: 0, frozenBy: 0, obligations: [], banned: [], underfundedNotice: false, coordinatorRetries: 0, pledgedVault: "", earlyCloseAt: 0, reviewedOctober: false,
+  frozenSequence: 0, frozenBy: 0, obligations: [], banned: [], underfundedNotice: false, coordinatorRetries: 0, pledgedVault: "", earlyCloseAt: 0, reviewedOctober: false, lateProposedAt: 0,
 });
 
 const canonicalAmount = (amount: ReadonlyArray<number>) => toAmount(fromAmount([...amount]));

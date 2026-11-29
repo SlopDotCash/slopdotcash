@@ -26,7 +26,7 @@ const NETWORK = "base-sepolia";
 const SERVED: ReadonlySet<string> = new Set([NETWORK]);
 const START = 1793491200;
 const ZERO_REVISION: RevisionFact = { number: 0, effectivePeriod: 0, monthlyAmount: [0], maximum: [0], rewardStartAt: 0, vault: "", asset: "", feePolicy: "", exclusions: [] };
-const NO_ELIGIBILITY: Eligibility = { revision: 0, active: false, verifiedPool: false, paused: false, restricted: false, retired: false, vaultRegistered: false, networkServed: false, receiptPolicyActive: false, monthlyPoolReward: false };
+const NO_ELIGIBILITY: Eligibility = { revision: 0, active: false, paused: false, restricted: false, retired: false, vaultRegistered: false, networkServed: false, monthlyPoolReward: false };
 const NO_SHARE_RECORD: DecisionRecord = { period: 0, repositories: [], deciders: [], decisions: [], digest: "" };
 const NO_CURSOR: MonthlySettlement["cursor"] = { period: 0, root: "", leafCount: 0, position: 0, passed: [] };
 
@@ -339,7 +339,7 @@ const observed = async (w: World): Promise<MonthlySettlement> => {
   if (w.period === undefined) {
     return view({ month: { project: PROJECT, period: 0, phase: "Unopened", skip: "NoSkip", now: Math.floor(w.clock.now() / 1000), automatic: true, settingsSequence: 0, eligibility: w.facts.eligibility, revision: ZERO_REVISION,
       currentRevision: w.facts.current ?? ZERO_REVISION, cap: [0], snapshotDigest: "", exclusions: [], shares: [], proposedShares: [], total: [0], sequence: 0, changes: [], cuts: [], publicCuts: [], notices: [], latestCutAt: 0, frozenAt: 0,
-      trigger: "NoTrigger", frozenSequence: 0, frozenBy: 0, obligations: [], banned: [], underfundedNotice: false, coordinatorRetries: 0, pledgedVault: "", earlyCloseAt: 0, reviewedOctober: false }, escrow: w.chain.escrow, headTime: w.chain.headTime, cursor: w.chain.cursor ?? NO_CURSOR, leaves: [...(w.chain.leaves ?? [])] });
+      trigger: "NoTrigger", frozenSequence: 0, frozenBy: 0, obligations: [], banned: [], underfundedNotice: false, coordinatorRetries: 0, pledgedVault: "", earlyCloseAt: 0, reviewedOctober: false, lateProposedAt: 0 }, escrow: w.chain.escrow, headTime: w.chain.headTime, cursor: w.chain.cursor ?? NO_CURSOR, leaves: [...(w.chain.leaves ?? [])] });
   }
   const settlement = await run(w, loadSettlement(keyOf(w)));
   const month = settlement.state.month;
