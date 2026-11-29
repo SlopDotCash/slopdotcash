@@ -8,7 +8,8 @@ import { type CheckResult, type RegisteredVault, evaluateVault, fieldOf, registe
 export type { CheckResult } from "./registry.vibe"
 
 const siteOrigin = "https://slop.cash"
-const slopbotHealthUrl = "https://slopbot.slop.cash/health"
+export const slopbotOrigin = "https://slopbot.slop.cash"
+const slopbotHealthUrl = `${slopbotOrigin}/health`
 const identityProbeUrl = "https://identity.slop.cash/v1/oauth/authorize"
 const intakeStatusUrl = "https://api.slop.cash/api/v1/private-request-intake"
 
