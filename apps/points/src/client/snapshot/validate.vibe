@@ -1255,13 +1255,10 @@ export effect function validatePaymentSnapshot(raw: unknown, repositories: Repos
   if (payment.kind === "refused") throw new SnapshotInvalid({ message: payment.message })
   return try validateSnapshot(payment.snapshot, repositories)
 }
-export effect function validatePublishable(raw: unknown, repositories: RepositoryRegistry, now: number) {
-  const snapshot = try validateSnapshot(raw, repositories)
-  const order = orderingProblem(snapshot.leaders, false) ?? ranksProblem(snapshot.leaders, false)
-  if (order !== undefined) throw new SnapshotInvalid({ message: order })
+export function publicationRegistryProblem(snapshot: LeaderboardSnapshot, repositories: RepositoryRegistry) {
   const targets = repositories.targets
   if (snapshot.repositories.length !== targets.length || snapshot.repositories.some((repository, index) => repository.id !== targets[index]?.id)) {
-    throw new SnapshotInvalid({ message: "snapshot.repositories must list the complete target repository registry for publication" })
+    return "snapshot.repositories must list the complete target repository registry for publication"
   }
   for (let index = 0; index < snapshot.repositories.length; index++) {
     const published = snapshot.repositories[index]
@@ -1269,9 +1266,18 @@ export effect function validatePublishable(raw: unknown, repositories: Repositor
     if (published === undefined || current === undefined) continue
     const expected = { ...current, role: index === 0 ? "primary" : "member" }
     for (const key of publishedRepositoryKeys) {
-      if (published[key] !== expected[key]) throw new SnapshotInvalid({ message: `snapshot.repositories[${index}].${key} does not match the target repository registry` })
+      if (published[key] !== expected[key]) return `snapshot.repositories[${index}].${key} does not match the target repository registry`
     }
   }
+  return undefined
+}
+
+export effect function validatePublishable(raw: unknown, repositories: RepositoryRegistry, now: number) {
+  const snapshot = try validateSnapshot(raw, repositories)
+  const order = orderingProblem(snapshot.leaders, false) ?? ranksProblem(snapshot.leaders, false)
+  if (order !== undefined) throw new SnapshotInvalid({ message: order })
+  const registryProblem = publicationRegistryProblem(snapshot, repositories)
+  if (registryProblem !== undefined) throw new SnapshotInvalid({ message: registryProblem })
   if (!Number.isFinite(now)) throw new SnapshotInvalid({ message: "publication time must be finite" })
   if (millis(snapshot.generatedAt) > now + 5 * 60 * 1000) throw new SnapshotInvalid({ message: "snapshot.generatedAt cannot be in the future" })
   return snapshot

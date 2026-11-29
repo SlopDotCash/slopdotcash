@@ -239,6 +239,7 @@ jobs:
     timeout-minutes: ${{ (github.ref == 'refs/heads/main' && inputs.use_published_data != true && vars.SLOP_COLLECTOR_RUNNER != '' && inputs.parallel_collection != true) && 1440 || 360 }}
     outputs:
       environment: ${{ steps.target.outputs.environment }}
+      points_import: ${{ steps.points_data.outputs.import }}
       manifest_sha256: ${{ steps.manifest.outputs.manifest_sha256 }}
       eligible: ${{ steps.coverage.outputs.eligible }}
       state_models: ${{ steps.coverage.outputs.state_models }}
@@ -772,19 +773,28 @@ jobs:
           node apps/settlement/dist/programs/main.js cycle-index --out "$BUNDLE/site/data/cycles"
 
       - name: Build the public Points data
+        id: points_data
         env:
+          RETAIN_ON_REGISTRY_CHANGE: >-
+            ${{ github.ref == 'refs/heads/main' && !inputs.data_from_run &&
+                (inputs.use_published_data == true || (steps.live_ledger.outcome == 'success' && steps.live_ledger.outputs.fresh_digest == '')) }}
           FRESH_LEADERBOARD_SHA256: ${{ steps.live_ledger.outputs.fresh_digest || steps.restored_ledger.outputs.fresh_digest }}
           POINTS_PROTECTION_URL: ${{ github.ref == 'refs/heads/main' && 'https://slop.cash/api/v1/operator/protected-point-months' || '' }}
           POINTS_PROTECTION_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.POINTS_PROTECTION_TOKEN || '' }}
         run: |
           set -euo pipefail
           cp "$BUNDLE/github/leaderboard.json" "$BUNDLE/site/data/leaderboard.json"
-          fresh=()
+          journal_options=()
           if [ -n "$FRESH_LEADERBOARD_SHA256" ]; then
-            fresh=(--fresh-snapshot "$FRESH_LEADERBOARD_SHA256")
+            journal_options+=(--fresh-snapshot "$FRESH_LEADERBOARD_SHA256")
+          fi
+          if [ "$RETAIN_ON_REGISTRY_CHANGE" = true ]; then
+            journal_options+=(--retain-on-registry-change)
           fi
           node apps/points/dist/programs/main.js journal build "$RUNNER_TEMP/repository-registry.json" "$BUNDLE/site/data" "$BUNDLE/registry/snapshot.json" \
-            --online --bootstrap --environment "$SLOP_RELEASE_ENVIRONMENT" "${fresh[@]}"
+            --online --bootstrap --environment "$SLOP_RELEASE_ENVIRONMENT" "${journal_options[@]}"
+          import=$(jq -er 'if .publication == "candidate" then "true" elif .publication == "retained" then "false" else error("Points publication state is missing") end' .points-build/report.json)
+          echo "import=$import" >> "$GITHUB_OUTPUT"
           if [ "${{ inputs.use_published_data == true }}" = true ]; then
             node apps/points/dist/programs/main.js profiles publish "$RUNNER_TEMP/published-profiles.json" "$BUNDLE/site/data/profiles.json" --current
           fi
@@ -1214,7 +1224,10 @@ jobs:
         run: node "$BUNDLE/apps/points/dist/programs/main.js" registry "$BUNDLE/registry/snapshot.json" "$RUNNER_TEMP/repository-registry.json"
 
       - name: Refuse older retained production data
-        if: steps.release-input.outputs.superseded != 'true' && inputs.use_published_data == true && (inputs.rotate_robinhood_rpc_from || '') == '' && (inputs.rotate_solana_rpc_from || '') == ''
+        if: >-
+          steps.release-input.outputs.superseded != 'true' &&
+          (inputs.use_published_data == true || needs.prepare.outputs.points_import == 'false') &&
+          (inputs.rotate_robinhood_rpc_from || '') == '' && (inputs.rotate_solana_rpc_from || '') == ''
         run: node "$BUNDLE/apps/points/dist/programs/main.js" retained-fresh "$BUNDLE/site" "$RUNNER_TEMP/repository-registry.json"
 
       - name: Require scoped Cloudflare credentials
@@ -1345,6 +1358,12 @@ jobs:
           apps/operations/node_modules/.bin/wrangler secret list --name slop-fee-converter --format=json > "$converter_secrets"
           node "$BUNDLE/apps/fees/dist/programs/main.js" preflight apps/fees/wrangler/feeConverter.production.jsonc "$converter_secrets"
 
+      - name: Verify the retained production Points journal is unchanged
+        if: >-
+          steps.release-input.outputs.superseded != 'true' && needs.prepare.outputs.points_import == 'false' &&
+          (inputs.rotate_robinhood_rpc_from || '') == '' && (inputs.rotate_solana_rpc_from || '') == ''
+        run: node "$BUNDLE/apps/points/dist/programs/main.js" journal verify-retained "$BUNDLE/site/data"
+
       - name: Publish and verify the production release
         if: steps.release-input.outputs.superseded != 'true' && (inputs.rotate_robinhood_rpc_from || '') == '' && (inputs.rotate_solana_rpc_from || '') == ''
         id: publish
@@ -1402,7 +1421,7 @@ jobs:
           retention-days: 30
 
       - name: Import the published Points journal
-        if: steps.publish.outputs.deployment != ''
+        if: steps.publish.outputs.deployment != '' && needs.prepare.outputs.points_import == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
