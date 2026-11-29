@@ -16618,7 +16618,7 @@
     },
     {
       "path": "spec/operations/release.md",
-      "sha256": "bf9f85f3b15b780f793a9e699a18d5eba700f20687e1f4c33dd360a92454958a",
+      "sha256": "96bdc3e0e524b8e953f5963989a692f188565331013e2867ec17635d590c2ff9",
       "module": "operations__release",
       "stories": [
         {
@@ -16627,7 +16627,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed",
-          "line": 282
+          "line": 284
         }
       ],
       "rules": [
@@ -16738,7 +16738,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / One holder at a time: a release run or another workflow that writes the environment's data",
-          "line": 284,
+          "line": 286,
           "definitions": [
             "lockWorkflow",
             "canWorkflowTakeLock",
@@ -16758,7 +16758,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Production publishes only the current main head; staging publishes a checked ancestor and never rolls back",
-          "line": 331,
+          "line": 333,
           "definitions": [
             "ancestorOrEqual",
             "noRollback",
@@ -16794,7 +16794,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Workers publish before the static site, each only when its own release variable is enabled",
-          "line": 418,
+          "line": 420,
           "definitions": [
             "feeVariable",
             "row",
@@ -16819,7 +16819,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / The submission-fee Worker publishes only its reviewed private configuration, and live mode only with every contract and the resolver key",
-          "line": 504,
+          "line": 506,
           "definitions": [
             "FeeMode",
             "SubmissionFeeConfig",
@@ -16833,7 +16833,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / A production fee-converter release keeps the RPC rotation of every active version",
-          "line": 556,
+          "line": 558,
           "definitions": [
             "FeeVersion",
             "FeeVersions",
@@ -16848,7 +16848,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / The static site publishes last and a lost response is reconciled from the provider",
-          "line": 598,
+          "line": 600,
           "definitions": [
             "ListedDeployment",
             "DeploymentListing",
@@ -16868,7 +16868,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Served bytes are verified against the deployment's own source",
-          "line": 633,
+          "line": 635,
           "definitions": [
             "ServedObservation",
             "canVerifyServed",
@@ -16883,7 +16883,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Simulation samples exercise admitted and refused runs and conflicting evidence",
-          "line": 661,
+          "line": 663,
           "definitions": [
             "goodRef",
             "refValues",
@@ -16913,6 +16913,7 @@
             "gatesValues",
             "skipProofsValues",
             "skipBrowserTestsValues",
+            "skipTestsValues",
             "weight_configure",
             "weight_build",
             "weight_collectData",
@@ -16963,32 +16964,32 @@
         },
         {
           "target": "./intakeHealth.md",
-          "line": 295
+          "line": 297
         },
         {
           "target": "./escrowQualification.md",
-          "line": 658
+          "line": 660
         }
       ]
     },
     {
       "path": "spec/operations/releaseCoverage.md",
-      "sha256": "cf8e7ae4b032269407d1500c08bd3544451b08f1a69778640a41db029c91def8",
+      "sha256": "8d30e4e24b76d5890b1a41f6a911214c69c7945c175d8c1d0d141080ca67193c",
       "module": "operations__releaseCoverage",
       "stories": [
         {
           "heading": "Story: Resolve the exact coverage for a trusted release",
-          "line": 21
+          "line": 25
         },
         {
           "heading": "Story: Retain independent verification coverage outside releases",
-          "line": 158
+          "line": 174
         }
       ],
       "rules": [
         {
           "heading": "Story: Resolve the exact coverage for a trusted release / Only a manual release on the target branch can request either option",
-          "line": 23,
+          "line": 27,
           "definitions": [
             "RunKind",
             "Target",
@@ -17006,7 +17007,7 @@
         },
         {
           "heading": "Story: Resolve the exact coverage for a trusted release / A resumed collection is a fresh manual main collection that revalidates every reused response",
-          "line": 70,
+          "line": 81,
           "definitions": [
             "CollectionOutcome",
             "ReusedResponse",
@@ -17023,7 +17024,7 @@
         },
         {
           "heading": "Story: Resolve the exact coverage for a trusted release / A fresh trusted main collection reuses its memo run's discussion reads only when no explicit resume names a run",
-          "line": 107,
+          "line": 118,
           "definitions": [
             "reusesMemoDiscussions",
             "lawMemoDiscussionsOnlyFreshMain",
@@ -17033,18 +17034,19 @@
         },
         {
           "heading": "Story: Resolve the exact coverage for a trusted release / Source-bound receipts satisfy only the lanes they actually ran",
-          "line": 134,
+          "line": 145,
           "definitions": [
             "CheckReceipts",
             "releaseReceiptsPass",
             "fullFormalEvidence",
             "lawInventoriesNeverOmitted",
+            "lawCodeTestsNeedTheirOwnReceipt",
             "lawSmokeNeedsItsOwnReceipt"
           ]
         },
         {
           "heading": "Story: Retain independent verification coverage outside releases / Pull requests select affected work and nightly verification always runs in full",
-          "line": 160,
+          "line": 176,
           "definitions": [
             "Affected",
             "RequestChecks",
@@ -17057,7 +17059,7 @@
         },
         {
           "heading": "Story: Retain independent verification coverage outside releases / Simulation includes default, manual, pull request and nightly inputs",
-          "line": 193,
+          "line": 209,
           "definitions": [
             "defaultReleaseRequest",
             "requestValues",
@@ -17073,11 +17075,11 @@
       "references": [
         {
           "target": "./release.md",
-          "line": 14
+          "line": 18
         },
         {
           "target": "../points/collectionMemo.md",
-          "line": 111
+          "line": 122
         }
       ]
     },

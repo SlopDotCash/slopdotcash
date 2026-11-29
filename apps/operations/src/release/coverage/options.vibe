@@ -20,7 +20,7 @@ export effect function writeOutputs(values: Readonly<Record<string, string | num
 
 export effect function selectCoverage(run: Run, facts: RunFacts) {
   if (facts.ref.kind !== "WorkflowDispatch") return
-  try run.send({ type: "selectManualCoverage", skipProofs: facts.options.skipProofs, skipBrowserTests: facts.options.skipBrowserTests })
+  try run.send({ type: "selectManualCoverage", skipProofs: facts.options.skipProofs, skipBrowserTests: facts.options.skipBrowserTests, skipTests: facts.options.skipTests })
 }
 
 function refusalOf(request: Requests) {
@@ -48,6 +48,7 @@ export effect function releaseCoverage(facts: RunFacts, environment: Environment
     static_proofs: checks.staticProofs,
     browser_smoke: checks.browserSmoke,
     browser_complete: checks.browserComplete,
+    code_tests: checks.codeTests,
     common: checks.common,
   }
 }

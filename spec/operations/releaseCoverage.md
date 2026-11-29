@@ -4,7 +4,11 @@ PRD sections 9 and 12 at main `21663f12cd276dfc7b4c913e3b9fbe34c153f99a`
 allow two independent options for an explicit manual release to main or
 develop. `skip_proofs` omits the state-model run and static proof run.
 `skip_browser_tests` requires the browser smoke lane against the built bundle.
-Both default to false. They are distinct from the two data options:
+Operator decision, 29 November 2026: a third option, `skip_tests`, omits the
+code test lane (the type check and the unit, isolation and identity journeys)
+and both browser lanes, so a manual release can publish as soon as its bundle
+is built and both inventories are checked. All three default to false. They
+are distinct from the two data options:
 `use_published_data`, for a manual main or develop release, retains the
 last snapshot that environment published, and `discussion_resume_run`, for a
 manual main release only, resumes public PR discussion reads from a recent
@@ -22,10 +26,12 @@ A release that omits any full lane supplies no evidence for that lane.
 
 ### Only a manual release on the target branch can request either option
 
-Deploying pushes require full browser, model and proof coverage. Each manual
-option changes only its own lane selection. The common gates include both
-inventories, build and code, data, integration, installer, sandbox,
-environment, source and deployed-byte checks. Route and environment identity
+Deploying pushes require full code test, browser, model and proof coverage.
+`skip_proofs` and `skip_browser_tests` each change only their own lane
+selection. `skip_tests` omits the code test lane and runs no browser lane,
+whatever `skip_browser_tests` asks. The common gates include both
+inventories, build, data, integration, installer, sandbox, environment,
+source and deployed-byte checks, and no option omits them. Route and environment identity
 remain separate release admission rules. `data_from_run` is accepted only
 on an explicit manual main release that also asks for `use_published_data`,
 and changes no lane selection.
@@ -33,10 +39,10 @@ and changes no lane selection.
 ```quint
 type RunKind = DeployingPush | ManualDispatch | PullRequest | ScheduledNightly
 type Target = Main | Development | OtherBranch
-type Requests = { kind: RunKind, target: Target, skipProofs: bool, skipBrowserTests: bool,
+type Requests = { kind: RunKind, target: Target, skipProofs: bool, skipBrowserTests: bool, skipTests: bool,
   resumeDiscussions: bool, usePublishedData: bool, dataFromRun: bool }
 type ReleaseChecks = { eligible: bool, stateModels: bool, staticProofs: bool,
-  browserSmoke: bool, browserComplete: bool, common: bool }
+  browserSmoke: bool, browserComplete: bool, codeTests: bool, common: bool }
 pure def releaseTarget(request: Requests): bool = request.target == Main or request.target == Development
 pure def deploying(request: Requests): bool = releaseTarget(request) and
   (request.kind == DeployingPush or request.kind == ManualDispatch)
@@ -51,20 +57,25 @@ pure def coverage(request: Requests): ReleaseChecks =
   val manual = explicitManual(request)
   { eligible: allowed, stateModels: allowed and not(manual and request.skipProofs),
     staticProofs: allowed and not(manual and request.skipProofs),
-    browserSmoke: manual and request.skipBrowserTests,
-    browserComplete: allowed and not(manual and request.skipBrowserTests), common: allowed }
+    browserSmoke: manual and request.skipBrowserTests and not(request.skipTests),
+    browserComplete: allowed and not(manual and (request.skipBrowserTests or request.skipTests)),
+    codeTests: allowed and not(manual and request.skipTests), common: allowed }
 pure def lawPushRunsEverything(request: Requests): bool =
   (request.kind == DeployingPush and releaseTarget(request)
     and not(request.resumeDiscussions or request.usePublishedData or request.dataFromRun)) implies
     coverage(request).eligible and coverage(request).stateModels and coverage(request).staticProofs
-      and coverage(request).browserComplete and not(coverage(request).browserSmoke) and coverage(request).common
+      and coverage(request).browserComplete and not(coverage(request).browserSmoke)
+      and coverage(request).codeTests and coverage(request).common
 pure def lawOnlyManualCanOmit(request: Requests): bool = coverage(request).eligible implies
   (not(coverage(request).staticProofs) implies explicitManual(request) and request.skipProofs)
-    and (not(coverage(request).browserComplete) implies explicitManual(request) and request.skipBrowserTests and coverage(request).browserSmoke)
+    and (not(coverage(request).browserComplete) implies explicitManual(request)
+      and (request.skipTests or (request.skipBrowserTests and coverage(request).browserSmoke)))
+    and (not(coverage(request).codeTests) implies explicitManual(request) and request.skipTests)
     and coverage(request).common
 pure def lawSeparateOptions(request: Requests): bool = coverage(request).eligible implies
-  coverage(request).browserComplete != coverage(request).browserSmoke and
-  coverage(request).stateModels == coverage(request).staticProofs and coverage(request).common
+  (coverage(request).codeTests iff (coverage(request).browserComplete != coverage(request).browserSmoke))
+    and not(coverage(request).browserComplete and coverage(request).browserSmoke)
+    and coverage(request).stateModels == coverage(request).staticProofs and coverage(request).common
 ```
 
 ### A resumed collection is a fresh manual main collection that revalidates every reused response
@@ -135,22 +146,27 @@ pure def lawPushMayReuseMemoDiscussions(request: Requests): bool =
 
 The release machine checks the required receipts for its exact revision and
 artifact. Each boolean passed to this helper represents only checked same-run
-receipts. Common receipts include the independently checked model and proof
-inventories even when the two verification lanes are omitted. A nightly or
-prior run has its own evidence record and cannot fill a missing release receipt.
+receipts. The independently checked model and proof inventories are required
+of every release, even when the verification lanes or the test lanes are
+omitted. A release that omits its code test lane requires no code test
+receipt and records none. A nightly or prior run has its own evidence record
+and cannot fill a missing release receipt.
 
 ```quint
-type CheckReceipts = { common: bool, modelInventory: bool, proofInventory: bool,
+type CheckReceipts = { codeTests: bool, modelInventory: bool, proofInventory: bool,
   stateModels: bool, staticProofs: bool, browserSmoke: bool, browserComplete: bool }
 pure def releaseReceiptsPass(request: Requests, receipts: CheckReceipts): bool =
   val required = coverage(request)
-  required.eligible and receipts.common and receipts.modelInventory and receipts.proofInventory
+  required.eligible and receipts.modelInventory and receipts.proofInventory
+    and (required.codeTests implies receipts.codeTests)
     and (required.stateModels implies receipts.stateModels) and (required.staticProofs implies receipts.staticProofs)
     and (required.browserSmoke implies receipts.browserSmoke) and (required.browserComplete implies receipts.browserComplete)
 pure def fullFormalEvidence(receipts: CheckReceipts): bool =
   receipts.modelInventory and receipts.proofInventory and receipts.stateModels and receipts.staticProofs
 pure def lawInventoriesNeverOmitted(request: Requests, receipts: CheckReceipts): bool =
-  releaseReceiptsPass(request, receipts) implies receipts.common and receipts.modelInventory and receipts.proofInventory
+  releaseReceiptsPass(request, receipts) implies receipts.modelInventory and receipts.proofInventory
+pure def lawCodeTestsNeedTheirOwnReceipt(request: Requests, receipts: CheckReceipts): bool =
+  (releaseReceiptsPass(request, receipts) and coverage(request).codeTests) implies receipts.codeTests
 pure def lawSmokeNeedsItsOwnReceipt(request: Requests, receipts: CheckReceipts): bool =
   (releaseReceiptsPass(request, receipts) and coverage(request).browserSmoke) implies receipts.browserSmoke
 ```
@@ -194,7 +210,7 @@ pure def lawNightlyIsIndependent(request: Requests, defaultBranch: bool): bool =
 
 ```quint
 pure val defaultReleaseRequest: Requests = { kind: DeployingPush, target: Main, skipProofs: false, skipBrowserTests: false,
-  resumeDiscussions: false, usePublishedData: false, dataFromRun: false }
+  skipTests: false, resumeDiscussions: false, usePublishedData: false, dataFromRun: false }
 pure val requestValues = Set(defaultReleaseRequest,
   { ...defaultReleaseRequest, kind: ManualDispatch, target: Development, skipProofs: true },
   { ...defaultReleaseRequest, kind: ManualDispatch, skipBrowserTests: true },
@@ -210,13 +226,17 @@ pure val requestValues = Set(defaultReleaseRequest,
   { ...defaultReleaseRequest, kind: ManualDispatch, usePublishedData: true, dataFromRun: true },
   { ...defaultReleaseRequest, kind: ManualDispatch, target: Development, usePublishedData: true, dataFromRun: true },
   { ...defaultReleaseRequest, kind: ManualDispatch, dataFromRun: true },
-  { ...defaultReleaseRequest, usePublishedData: true, dataFromRun: true })
+  { ...defaultReleaseRequest, usePublishedData: true, dataFromRun: true },
+  { ...defaultReleaseRequest, kind: ManualDispatch, skipTests: true },
+  { ...defaultReleaseRequest, kind: ManualDispatch, usePublishedData: true, skipProofs: true, skipBrowserTests: true, skipTests: true },
+  { ...defaultReleaseRequest, skipTests: true })
 pure val responsesValues = Set(List(), List({ matchesLive: true, revalidated: true }),
   List({ matchesLive: false, revalidated: true }, { matchesLive: true, revalidated: false }))
-pure val fullReceipts: CheckReceipts = { common: true, modelInventory: true, proofInventory: true, stateModels: true,
+pure val fullReceipts: CheckReceipts = { codeTests: true, modelInventory: true, proofInventory: true, stateModels: true,
   staticProofs: true, browserSmoke: true, browserComplete: true }
 pure val receiptsValues = Set(fullReceipts, { ...fullReceipts, proofInventory: false },
-  { ...fullReceipts, browserComplete: false }, { ...fullReceipts, stateModels: false, staticProofs: false })
+  { ...fullReceipts, browserComplete: false }, { ...fullReceipts, stateModels: false, staticProofs: false },
+  { ...fullReceipts, codeTests: false, browserSmoke: false, browserComplete: false })
 pure val noAffected: Affected = { browserUI: false, browserAPI: false, rootSkill: false, sandbox: false,
   installer: false, solanaFixture: false, evmInputs: false, modelInputs: false, modelTooling: false, proofInputs: false }
 pure val affectedValues = Set(noAffected, { ...noAffected, browserUI: true, modelInputs: true, proofInputs: true },

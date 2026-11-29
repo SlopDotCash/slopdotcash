@@ -886,6 +886,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
     const complete = try receipts("receipts", fullGates, manifestSha256)
     const withoutUnit = try receipts("partial", fullGates.filter((gate) => gate !== "Unit"), manifestSha256)
     const otherArtifact = try receipts("stale", fullGates, "0".repeat(64))
+    const inventoriesOnly = try receipts("untested", ["ModelInventory", "ProofInventory"], manifestSha256)
 
     try written(event, JSON.stringify({
       repository: { full_name: repository },
@@ -899,6 +900,13 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
     const missingReceipt = try publishing("Production", withoutUnit)
     const staleReceipt = try publishing("Production", otherArtifact)
     const outsideLock = try publishing("Production", complete, { GITHUB_JOB: "quality" })
+    try written(event, JSON.stringify({ repository: { full_name: repository }, inputs: { use_published_data: false, skip_proofs: true, skip_browser_tests: true, skip_tests: true } }))
+    const untestedChecks = try exit(Effect.provide(effect { return try releaseCoverage(try runFacts(), "Production", true) }, ConfigProvider.layer(ConfigProvider.fromUnknown({ ...base, GITHUB_EVENT_NAME: "workflow_dispatch" }))))
+    const untested = {
+      push: try publishing("Production", inventoriesOnly, { GITHUB_JOB: "quality" }),
+      manual: try publishing("Production", inventoriesOnly, { GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_JOB: "quality" }),
+      checks: Exit.isSuccess(untestedChecks) ? untestedChecks.value : described(Cause.squash(untestedChecks.cause)),
+    }
     try written(event, JSON.stringify({ repository: { full_name: repository }, inputs: { rotate_robinhood_rpc_from: "3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b", rotate_solana_rpc_from: "" } }))
     const rotationEnded = try published("Production", complete, { GITHUB_EVENT_NAME: "workflow_dispatch" })
     const rotationStopped = Exit.isFailure(rotationEnded) ? Cause.squash(rotationEnded.cause) : undefined
@@ -1148,7 +1156,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
     }
 
     try Effect.try(() => assert.deepStrictEqual({
-      withoutSite, retainedWithoutTime, registrySnapshot, manifested, verified, pullRequest, wrongEnvironment, untrusted, lacksHistory, missingReceipt, staleReceipt, outsideLock, rotation, beforeCurrent,
+      withoutSite, retainedWithoutTime, registrySnapshot, manifested, verified, pullRequest, wrongEnvironment, untrusted, lacksHistory, missingReceipt, staleReceipt, outsideLock, untested, rotation, beforeCurrent,
       current, currentCalls, movedAfterWorkers, retained, restoredCollection, advanced, advancedCalls, rewritten, rewrittenCalls,
       staging, coverage,
     }, {
@@ -1164,6 +1172,11 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       missingReceipt: "ReleaseRefused:check",
       staleReceipt: "ReleaseRefused:recordGates",
       outsideLock: "LockUnobserved",
+      untested: {
+        push: "ReleaseRefused:check",
+        manual: "LockUnobserved",
+        checks: { eligible: true, state_models: false, static_proofs: false, browser_smoke: false, browser_complete: false, code_tests: false, common: true },
+      },
       rotation: "Refused: An RPC rotation run publishes no Worker or static site",
       beforeCurrent: [],
       current: "ReleaseStopped:PartiallyPublished",

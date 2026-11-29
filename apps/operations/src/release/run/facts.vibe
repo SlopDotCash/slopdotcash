@@ -16,6 +16,7 @@ schema RunEvent {
 export interface ManualOptions {
   readonly skipProofs: boolean
   readonly skipBrowserTests: boolean
+  readonly skipTests: boolean
   readonly usePublishedData: boolean
   readonly dataFromRun: string
   readonly discussionResumeRun: string
@@ -133,6 +134,7 @@ export effect function runFacts() {
     options: {
       skipProofs: chosen(inputs, "skip_proofs"),
       skipBrowserTests: chosen(inputs, "skip_browser_tests"),
+      skipTests: chosen(inputs, "skip_tests"),
       usePublishedData: chosen(inputs, "use_published_data"),
       dataFromRun: given(inputs, "data_from_run"),
       discussionResumeRun: given(inputs, "discussion_resume_run"),
