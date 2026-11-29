@@ -44,6 +44,11 @@ GitHub has not confirmed it for 45 days; every other answer still lapses
 after 48 hours. Every reuse is still a conditional request that GitHub must
 answer 304 with the saved ETag. A checkpoint that is not kept is unchanged.
 
+A checkpoint directory, kept or not, holds answers for every collected
+repository whose GraphQL node id the registry records, under its registered
+id and under its current GitHub name. The collector says at its start how
+many repositories that is and names any it reads without the directory.
+
 ## Story: Read GitHub without retrying writes or inventing success
 
 ### A read classifies each response and waits only for a rate limit
