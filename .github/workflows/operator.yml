@@ -6,10 +6,10 @@ on:
       operation:
         description: Operation to run
         type: choice
-        options: [sandbox-qualification, inspect-slopbot-runtime, asi-november-closeout]
+        options: [sandbox-qualification, inspect-slopbot-runtime, asi-november-closeout, scanner-backup-restore]
         default: sandbox-qualification
       mode:
-        description: "Sandbox qualification: plan only by default; execute runs harmless deployed probes after the exact staging release"
+        description: "Sandbox qualification or scanner restore: plan is read-only; execute runs the reviewed operation"
         type: choice
         options: [plan, execute]
         default: plan
@@ -28,6 +28,10 @@ on:
       preview_sha256:
         description: Exact SHA-256 returned by the reviewed ASI preview for apply
         type: string
+      restore_selection:
+        description: "Scanner restore selection: UTC day, page, object ordinal; execute also needs both receipt hashes and the Worker version from plan"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -185,3 +189,42 @@ jobs:
           ASI_CLOSEOUT_PREVIEW_SHA256: ${{ inputs.preview_sha256 }}
           ASI_CLOSEOUT_MODE: ${{ inputs.asi_mode }}
         run: node apps/settlement/dist/programs/main.js asi-november-closeout "$RUNNER_TEMP/asi-closeout/registry/snapshot.json"
+
+  scanner-backup-restore:
+    name: Verify an isolated production scanner backup restore
+    if: >-
+      github.repository == 'SlopDotCash/slopdotcash' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor_id == '18633264' &&
+      github.triggering_actor == 'lalalune' &&
+      inputs.operation == 'scanner-backup-restore'
+    environment: slop-production
+    concurrency:
+      group: slop-production
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          job: scanner-backup-restore
+          verification: "false"
+          publication: "true"
+      - run: pnpm all build --filter=@repo/operations
+      - name: Check the selection or verify the reviewed restore receipt
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          RESTORE_MODE: ${{ inputs.mode }}
+        run: |
+          set -euo pipefail
+          input=$(jq -er '.inputs.restore_selection | select(type == "string" and test("^[0-9a-f -]{10,220}$"))' "$GITHUB_EVENT_PATH")
+          read -r -a selection <<< "$input"
+          mode=inspect
+          if [[ "$RESTORE_MODE" == execute ]]; then mode=execute; fi
+          node apps/operations/dist/programs/main.js qualify production-restore "$mode" "${selection[@]}"
