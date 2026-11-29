@@ -8,7 +8,7 @@ import { type CallFailure, type CallOptions, call } from "../../platform/api.vib
 import type { Session } from "../../session/session.vibe"
 import { type EvmBindingTerms, type SolanaBindingContext, attesterKey, evmChainIdOf, attesterSignature, canonicalJson, destinationSignature, expectedEvmBinding, expectedSolanaMessage, preparedMessage, withoutDestinationSignature } from "./bindingPlan.ts"
 import { type WalletChoice, type WalletError } from "./discovery.vibe"
-import { type EvmConnection, connectEvm, evmAccount, evmChainId, signTypedData } from "./evm.vibe"
+import { type EvmConnection, connectEvm, evmAccount, evmChainId, signTypedData, switchChain } from "./evm.vibe"
 import { accountChangedMessage, checkActor } from "./registration.vibe"
 import { type SolanaConnection, connectSolana, solanaSignTransaction } from "./solana.vibe"
 
@@ -94,6 +94,8 @@ const unverifiedSolana = "The prepared binding could not be verified."
 const differsSolana = "The prepared transaction differs from the reviewed destination binding."
 const invalidSignature = "Invalid wallet signature. Nothing submitted."
 const accountMoved = "The wallet account changed. Connect and review again."
+const switchNetwork = (label: string) => `Switch your wallet to ${label}, then review again.`
+const cannotSwitch = (label: string, chainId: bigint) => `Your wallet could not switch to ${label} (chain id ${chainId}). Add or turn on that network in your wallet, then review again.`
 
 const options: CallOptions = { limitBytes: consentLimitBytes, deadlineMs: consentDeadlineMs }
 
@@ -256,6 +258,13 @@ export const payoutBinding = Layer.effect(PayoutBinding, effect {
     return try stopped(error.message)
   }
 
+  effect function offNetwork(connection: EvmConnection, chainId: bigint, label: string) {
+    if ((try evmChainId(connection)) === chainId) return ""
+    const refused = switchChain(connection, chainId) catch (error) => error._tag === "WalletFailed" ? cannotSwitch(label, chainId) : error.message
+    if (refused !== undefined) return refused
+    return (try evmChainId(connection)) === chainId ? "" : switchNetwork(label)
+  }
+
   effect function signEvm(review: Review, connection: EvmConnection, state: Consent) {
     const chainId = evmChainIdOf(review.payment.network)
     if (chainId === undefined) return try stopped(unavailable)
@@ -267,9 +276,9 @@ export const payoutBinding = Layer.effect(PayoutBinding, effect {
       try Ref.update(flow, (held) => ({ ...held, problem: accountMoved }))
       return try view()
     }
-    const network = evmChainId(connection) catch (error) => ({ failed: error })
-    if (typeof network !== "bigint") return try walletStopped(network.failed)
-    if (network !== chainId) return try stopped(`Switch your wallet to ${networkLabel(review.payment.network)}, then review again.`)
+    const off = offNetwork(connection, chainId, networkLabel(review.payment.network)) catch (error) => ({ failed: error })
+    if (typeof off !== "string") return try walletStopped(off.failed)
+    if (off !== "") return try stopped(off)
     const signature = signTypedData(connection, chainId, review.expected) catch (error) => ({ failed: error })
     if (typeof signature !== "string") return try walletStopped(signature.failed)
     try edit((current) => ({ ...current, signature }))
