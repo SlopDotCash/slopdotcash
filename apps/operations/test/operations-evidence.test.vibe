@@ -10,7 +10,7 @@ import { repoRoot } from "@repo/platform/testing/paths"
 import { asFetch, parsedJson } from "@repo/platform/testing/quotes"
 import { FormData, Request as ApiRequest, Response } from "miniflare"
 import { InspectRefused, InspectUsage, inspect } from "../src/programs/inspect.vibe"
-import { AgentClientsRefused, agentClientGate, requiredClients } from "../src/release/evidence/agentClients.vibe"
+import { AgentClientsRefused, agentClientGate, legacyServedRevision, requiredClients } from "../src/release/evidence/agentClients.vibe"
 import { EvidenceRefused, type Verification, sealEvidence, validateEvidence } from "../src/release/evidence/bundle.vibe"
 import { captureEvidence, committedBuild, remoteArtifactPaths, servedArtifacts } from "../src/release/evidence/capture.vibe"
 import { evidence } from "../src/release/evidence/command.vibe"
@@ -476,6 +476,12 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, syste
     try written(records, agentRecords(released, everyRecord(released)))
     const staleSource = try gate(head)
     try fs.remove(records)
+    served.revision = undefined
+    const unreadableServed = try gate(head)
+    served.revision = "f".repeat(40)
+    const unrelatedServed = try gate(head)
+    served.revision = legacyServedRevision
+    const cutover = try gate(head)
     served.revision = head
     const nothingChanged = try gate(unrelated)
     const log = new TextEncoder().encode(`[Slop] published and verified ${unrelated}\n`)
@@ -483,7 +489,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, syste
     try sealEvidence(out, verification(unrelated, { bytes: log.length, sha256: try sha256Hex(log) }), log)
     const releasedWithoutRecords = try settled(configured(evidence(["validate", out]), { GITHUB_SHA: unrelated }))
 
-    try Effect.try(() => assert.deepStrictEqual({ complete, commanded, missingClient, missingModel, missingVersion, placeholderProvider, failed, staleSource: staleSource.split(": ")[0], nothingChanged, releasedWithoutRecords }, {
+    try Effect.try(() => assert.deepStrictEqual({ complete, commanded, missingClient, missingModel, missingVersion, placeholderProvider, failed, staleSource: staleSource.split(": ")[0], unreadableServed, unrelatedServed, cutover, nothingChanged, releasedWithoutRecords }, {
       complete: "ok",
       commanded: "ok",
       missingClient: `release refused: the affected agent-client workflows lack passing records for ${head}: contributor-skill has no recorded result for muse`,
@@ -492,6 +498,9 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, syste
       placeholderProvider: "the agent-client records do not match their schema: every record names its workflow, exact client, client version, provider, model, source SHA, result and evidence, with no other key",
       failed: `release refused: the affected agent-client workflows lack passing records for ${head}: hermes-agent 1.4.2 (anthropic / claude-opus-4-5) failed slop-skill: the client could not install the skill; hermes-agent 1.4.2 (anthropic / claude-opus-4-5) failed contributor-skill: the client could not install the skill`,
       staleSource: "release refused",
+      unreadableServed: "the agent-client records must be a non-empty regular file within 1 MiB",
+      unrelatedServed: "the agent-client records must be a non-empty regular file within 1 MiB",
+      cutover: "ok",
       nothingChanged: "ok",
       releasedWithoutRecords: "ok",
     }))
