@@ -58,6 +58,13 @@ export interface RegisteredProject {
   readonly project: RegistryProject
 }
 
+export interface RecordedRepository {
+  readonly id: string
+  readonly owner: string
+  readonly name: string
+  readonly recordedNodeId: string | null
+}
+
 export interface CollectedTarget {
   readonly projectId: string
   readonly id: string
@@ -119,38 +126,56 @@ export effect function registeredProjects(answer: RegistryAnswer) {
   }) satisfies RegisteredProject)
 }
 
-effect function expectedNodeId(project: RegistryProject, index: number, repository: RegistryRepository, current: string) {
-  if (current.toLowerCase() === repository.id.toLowerCase()) return null
-  const nodeId = index === 0 ? project.authority.repositoryNodeId : repository.nodeId
-  if (nodeId === undefined || nodeId === "") throw new RegistryMalformed({ message: `${repository.id} has no recorded GraphQL node ID` })
-  return nodeId
+interface ListedRepository extends RecordedRepository {
+  readonly projectId: string
+  readonly repository: RegistryRepository
 }
 
-export effect function collectedTargets(registered: ReadonlyArray<RegisteredProject>) {
-  const targets: CollectedTarget[] = []
+effect function expectedNodeId(listed: ListedRepository) {
+  if (`${listed.owner}/${listed.name}`.toLowerCase() === listed.id.toLowerCase()) return null
+  if (listed.recordedNodeId === null) throw new RegistryMalformed({ message: `${listed.id} has no recorded GraphQL node ID` })
+  return listed.recordedNodeId
+}
+
+effect function listedRepositories(registered: ReadonlyArray<RegisteredProject>) {
+  const listed: ListedRepository[] = []
   for (const { project, view } of registered) {
     if (!collected(view)) continue
     for (const [index, repository] of project.repositories.entries()) {
       const url = URL.parse(repository.githubUrl)
       const [owner, name] = url === null ? [] : url.pathname.split("/").filter((part) => part !== "")
       if (owner === undefined || name === undefined) throw new RegistryMalformed({ message: `${repository.id} has no GitHub repository URL` })
-      targets.push({
-        projectId: project.id,
-        id: repository.id,
-        owner,
-        name,
-        displayName: repository.displayName,
-        githubUrl: repository.githubUrl,
-        description: repository.description,
-        integrationBranch: repository.integrationBranch,
-        aliases: repository.aliases ?? [],
-        expectedNodeId: try expectedNodeId(project, index, repository, `${owner}/${name}`),
-        countsFrom: repository.countsFrom ?? null,
-        role: targets.length === 0 ? "primary" : "member",
-      })
+      const nodeId = index === 0 ? project.authority.repositoryNodeId : repository.nodeId
+      listed.push({ projectId: project.id, repository, id: repository.id, owner, name, recordedNodeId: nodeId === undefined || nodeId === "" ? null : nodeId })
     }
   }
+  return listed
+}
+
+export effect function collectedTargets(registered: ReadonlyArray<RegisteredProject>) {
+  const targets: CollectedTarget[] = []
+  for (const listed of try listedRepositories(registered)) {
+    const { repository } = listed
+    targets.push({
+      projectId: listed.projectId,
+      id: repository.id,
+      owner: listed.owner,
+      name: listed.name,
+      displayName: repository.displayName,
+      githubUrl: repository.githubUrl,
+      description: repository.description,
+      integrationBranch: repository.integrationBranch,
+      aliases: repository.aliases ?? [],
+      expectedNodeId: try expectedNodeId(listed),
+      countsFrom: repository.countsFrom ?? null,
+      role: targets.length === 0 ? "primary" : "member",
+    })
+  }
   return targets
+}
+
+export effect function recordedRepositories(registered: ReadonlyArray<RegisteredProject>) {
+  return (try listedRepositories(registered)).map(({ id, owner, name, recordedNodeId }) => ({ id, owner, name, recordedNodeId }) satisfies RecordedRepository)
 }
 
 export effect function fetchRegistry(origin: string = defaultRegistryOrigin) {

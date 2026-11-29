@@ -236,18 +236,18 @@ pure val claimValues = Set(issueClaim, { ...issueClaim, comments: List() }, { ..
 pure val nowValues = Set(1000000000, 1604800000, 1604800001)
 ```
 
-### A live collection spends at most 4,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget
+### A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget
 
 The live GraphQL client of `scripts/generate-leaderboard.ts`
 (`MAX_GENERATION_COST`, `MINIMUM_RATE_LIMIT_RESERVE`, `ensureBudget`,
 `ensureEstimatedBudget`, `runGenerator`) checks each estimated cost before
-it spends it. What is available is the smaller of 4,900 less the larger of
+it spends it. What is available is the smaller of 9,900 less the larger of
 the cost this run spent in the current rate-limit window and the points the
 shared token lost since this run's first response in that window, and the
 reported remaining points less a reserve of 100. A cost that fits is spent.
 One that does not fit waits for the reported reset once, which starts a new
 window with nothing spent; a cost that still does not fit after waiting for
-that same reset, or that exceeds 4,900 on its own, stops the collection with
+that same reset, or that exceeds 9,900 on its own, stops the collection with
 no partial snapshot. Before GitHub has reported a rate limit, the first
 request is sent. A changed review census (`ReviewCensusChangedError`) or an
 enumerated node that became unavailable (`SourceNodeUnavailableError`)
@@ -264,11 +264,16 @@ and the source recorded unavailable in that attempt, with no recollection; a
 probe that resolves the batch, reports other sources or fails otherwise
 discards the attempt and the collection recollects once, as above. The
 recollection holds such a member on its own single probe.
+The 9,900 is GitHub's 10,000-point hourly GraphQL limit for an app
+installation on an Enterprise organization, less the reserve (operator
+decision, 29 November 2026; it was 4,900 for the 5,000-point limit). On a
+smaller reported limit the reserve keeps each window at that limit less 100,
+so a 5,000-point limit still spends at most 4,900.
 Publication is outside the retry. The [ingestion read](./ingestion.md) is a
 separate REST transport with no budget of its own.
 
 ```quint
-pure val maxGenerationCost = 4900
+pure val maxGenerationCost = 9900
 pure val rateLimitReserve = 100
 type Budget = { windowSpent: int, windowDrain: int, remaining: int, waitedForReset: bool }
 type BudgetDecision = SpendNow | WaitForReset | StopCollection
@@ -307,9 +312,11 @@ pure def lawRecollectsOnlyOnceAndOnlyForCensusChurn(attempt: int, cause: RetryCa
   recollects(attempt, cause) implies (attempt == 1 and (cause == ReviewCensusChanged or cause == SourceNodeUnavailable))
 pure val openBudget: Budget = { windowSpent: 0, windowDrain: 0, remaining: 5000, waitedForReset: false }
 pure val budgetValues = Set(openBudget, { ...openBudget, windowSpent: 4800 }, { ...openBudget, remaining: 150 },
-  { ...openBudget, windowDrain: 4900, waitedForReset: true }, { ...openBudget, remaining: 50 })
-pure val costValues = Set(-1, 0, 1, 100, 4900, 4901)
-pure val remainingValues = Set(0, 100, 5000)
+  { ...openBudget, windowDrain: 4900, waitedForReset: true }, { ...openBudget, remaining: 50 },
+  { ...openBudget, remaining: 10000 }, { ...openBudget, remaining: 10000, windowSpent: 9800 },
+  { ...openBudget, remaining: 10000, windowDrain: 9900, waitedForReset: true })
+pure val costValues = Set(-1, 0, 1, 100, 4900, 4901, 9900, 9901)
+pure val remainingValues = Set(0, 100, 5000, 10000)
 pure val attemptValues = Set(1, 2)
 pure val agreeingProbesValues = Set(0, 1, 2, 3, 4)
 ```
