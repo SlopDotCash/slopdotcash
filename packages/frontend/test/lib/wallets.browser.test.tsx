@@ -49,11 +49,18 @@ function testProvider(answers: (method: string, params: ReadonlyArray<unknown>) 
   };
 }
 
-function evmWallet(send: () => Promise<unknown>) {
+function evmWallet(send: () => Promise<unknown>, network = { on: baseSepolia, known: [baseSepolia] }) {
   const signatures: string[] = [];
+  let chain = network.on;
   const provider = testProvider(async (method, params) => {
     if (method === "eth_requestAccounts" || method === "eth_accounts") return [evmAccount.address];
-    if (method === "eth_chainId") return `0x${baseSepolia.toString(16)}`;
+    if (method === "eth_chainId") return `0x${chain.toString(16)}`;
+    if (method === "wallet_switchEthereumChain") {
+      const asked = Number((params[0] as { chainId: string }).chainId);
+      if (!network.known.includes(asked)) throw Object.assign(new Error("Unrecognized chain ID."), { code: 4902 });
+      chain = asked;
+      return null;
+    }
     if (method === "personal_sign") return evmAccount.signMessage({ message: { raw: params[0] as Hex } });
     if (method === "eth_signTypedData_v4") {
       const typed = JSON.parse(String(params[1])) as { domain: { name: string; version: string; chainId: string; verifyingContract: Address }; message: Record<string, string> };
@@ -379,10 +386,10 @@ describe("Ask the wallet once per saved attempt and keep an uncertain one", () =
 
 // spec/frontend/walletConsent.md, "Story: Sign exactly the binding the server prepared"; spec/frontend/walletConsent.md, "Replacing a saved wallet needs an explicit choice"; spec/frontend/walletConsent.md, "The prepared and signed bytes must equal the server's message before posting"; spec/backend/wallets.md, "The server issues an expiring challenge for the exact current registry claim"; spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"; spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes"; spec/settlement/signer.md, "A binding needs the account's current intent and the wallet's own signature"
 describe("Sign exactly the binding the server prepared", () => {
-  it("an EVM wallet is confirmed on each EVM chain and then binds a reserved payment, every request naming the expected account", async () => {
+  it("an EVM wallet on another network is confirmed on each EVM chain, switches and binds a reserved payment, every request naming the expected account", async () => {
     const backend = fakeBackend(undefined);
     const runtime = started(backend.fetch);
-    const wallet = evmWallet(() => Promise.resolve("0x"));
+    const wallet = evmWallet(() => Promise.resolve("0x"), { on: 1, known: [1, baseSepolia] });
     const outcome = await runtime.runPromise(Effect.gen(function* () {
       const choice = yield* WalletChoice;
       announce("8e0c1c55-1c7a-4c2b-9a6e-3b2f1a0c0d21", "Payout wallet", wallet);
@@ -456,6 +463,30 @@ describe("Sign exactly the binding the server prepared", () => {
       saved: true,
       prompts: [],
       posts: [],
+    });
+  });
+
+  it("a wallet that cannot move to the payment's network is told so, and nothing is signed or posted for it", async () => {
+    const backend = fakeBackend(undefined);
+    const runtime = started(backend.fetch);
+    const wallet = evmWallet(() => Promise.resolve("0x"), { on: 1, known: [1] });
+    const outcome = await runtime.runPromise(Effect.gen(function* () {
+      const choice = yield* WalletChoice;
+      announce("8e0c1c55-1c7a-4c2b-9a6e-3b2f1a0c0d61", "Payout wallet", wallet);
+      const id = (yield* choice.current()).find((offer) => offer.name === "Payout wallet")?.id ?? 0;
+      const binding = yield* PayoutBinding;
+      yield* binding.follow(Number(actor), evmAddress);
+      yield* binding.open({ paymentId: "obligation-6", chain: "base", network: "base-sepolia", vault: evmVault, claimId: "claim-base-1", claimAddress: evmAddress }, actor);
+      yield* binding.choose(id);
+      yield* binding.prepare();
+      const signed = yield* binding.sign();
+      return { phase: signed.consent.phase, explained: signed.problem !== "" };
+    }));
+    expect({ ...outcome, signed: wallet.seen.includes("eth_signTypedData_v4"), authorized: backend.seen.some((call) => call.path.endsWith("/bind-authorize")) }).toStrictEqual({
+      phase: "Closed",
+      explained: true,
+      signed: false,
+      authorized: false,
     });
   });
 

@@ -124,7 +124,12 @@ dialog rebuilds it from the claim, network, vault, version and expiry it
 expects and continues only when the two are identical byte for byte. The
 wallet signs exactly those bytes for the connected wallet and the server's
 current intent. On an EVM network the dialog re-checks the wallet's account
-and chain, asks the claim address to sign the compared typed data and posts
+and chain. A wallet on another chain is asked to switch to the payment's
+network, and the review stops with nothing signed when it declines, cannot
+("Your wallet could not switch to <network> (chain id <id>). Add or turn on
+that network in your wallet, then review again.") or stays where it was
+("Switch your wallet to <network>, then review again."). The dialog then
+asks the claim address to sign the compared typed data and posts
 the signature: recovering the signer is the server's
 ([binding consent](../backend/bindingConsent.md)). On Solana the signed
 binding transaction must verify for the claim before anything is posted
