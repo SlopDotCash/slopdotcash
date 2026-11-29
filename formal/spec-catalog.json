@@ -19913,7 +19913,7 @@
     },
     {
       "path": "spec/points/participation.md",
-      "sha256": "93d11fcdc232adfc6323fc86d4a63401f896c8286d6009b65e4f9fe76af7cc31",
+      "sha256": "b266529cf70923c19788d2192afcce9fe8f27caf92481926a92051473d6c13f8",
       "module": "points__participation",
       "stories": [
         {
@@ -19932,6 +19932,8 @@
             "XClaim",
             "Participation",
             "participationEnd",
+            "launch",
+            "historicalLinkedAt",
             "initial",
             "isMember",
             "activeMember",
@@ -19948,7 +19950,7 @@
         },
         {
           "heading": "Story: Keep historical participation awards and grant no new ones / An X account is claimed once, forever, by its first actor",
-          "line": 54,
+          "line": 60,
           "definitions": [
             "awardedActor",
             "awardedX",
@@ -19970,7 +19972,7 @@
         },
         {
           "heading": "Story: Keep historical participation awards and grant no new ones / Stored awards include rows recorded on the cutoff day, which never count",
-          "line": 89,
+          "line": 95,
           "definitions": [
             "effectiveX",
             "canRetainStoredAward",
@@ -19980,7 +19982,7 @@
         },
         {
           "heading": "Story: Keep historical participation awards and grant no new ones / Earlier awards, claims and membership facts never change",
-          "line": 111,
+          "line": 117,
           "definitions": [
             "stepAwardsPermanent",
             "stepNoAwardFromCutoff",
@@ -19998,8 +20000,8 @@
           ]
         },
         {
-          "heading": "Story: Keep historical participation awards and grant no new ones / Simulation samples cross the cutoff",
-          "line": 139,
+          "heading": "Story: Keep historical participation awards and grant no new ones / Simulation samples cover historical records and later activity",
+          "line": 145,
           "definitions": [
             "actorValues",
             "xIdValues",
