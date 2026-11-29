@@ -1,9 +1,9 @@
 // spec/points/payoutRecognition.md, "A finalized ordinary monthly vault payment earns recognition once per recipient, project and month"; spec/points/recovery.md, "Recovery requires both verified public copies from the requested environment"; spec/points/recovery.md, "Bootstrap starts an empty journal only when no public copy exists"; spec/points/publication.md, "A publisher stages a candidate without changing what readers see"; spec/points/publication.md, "Refusal and interruption leave the public history untouched"; spec/points/historicalImport.md, "Each import has its own hold and published rules stay prior until a release"; spec/points/publication.md, "An admissible candidate preserves every public record in exact order"; spec/points/protectedMonths.md, "A candidate holds every new revision that would change a protected project month"
 import { isoNow } from "@repo/platform/clock"
 import { d1Http, registryDatabases } from "@repo/platform/d1Http"
-import { journalText } from "../kernels/records/canonical.ts"
+import { type Journal, journalText } from "../kernels/records/canonical.ts"
 import { type ReviewedMergeGroups, holdProtected, reviewedMergeGroups } from "../journal/hold.vibe"
-import { type Store, finish, openStore } from "../journal/ledger.vibe"
+import { type Repositories, type Store, finish, openStore } from "../journal/ledger.vibe"
 import { repositoriesOf, readSnapshots } from "../journal/build.vibe"
 import { reconcilePenalties } from "../journal/penalties.vibe"
 import { applyRetainedReviews } from "../journal/retained.vibe"
@@ -15,7 +15,7 @@ import { admittedOffline } from "../evaluations/offline.vibe"
 import { applyEvaluations } from "../evaluations/journal.vibe"
 import { evaluationEvents } from "../evaluations/manifests.vibe"
 import { readRegistry } from "../snapshot/adaptPr.vibe"
-import { validatePublishable } from "../client/snapshot/validate.vibe"
+import { publicationRegistryProblem, validatePublishable } from "../client/snapshot/validate.vibe"
 import type { CensusPhase } from "../../gen/points__census.ts"
 import { historicalHolds, publicationHeld } from "../historicalImport/hold.vibe"
 import { importJournal } from "../publication/import.vibe"
@@ -36,7 +36,7 @@ schema CapturedRepository { readonly id: string; readonly countsFrom?: string }
 schema CapturedProject { readonly repositories: ReadonlyArray<CapturedRepository> }
 schema CapturedRegistry { readonly schemaVersion: number; readonly projects: ReadonlyArray<CapturedProject> }
 
-const usage = "journal build <registry.json> <public data directory> <registry snapshot.json> [--online] [--bootstrap] [--environment production|staging] [--fresh-snapshot <sha256>] | journal import <public data directory> <registry.json> --current-origin https://slop.cash"
+const usage = "journal build <registry.json> <public data directory> <registry snapshot.json> [--online] [--bootstrap] [--environment production|staging] [--fresh-snapshot <sha256>] [--retain-on-registry-change] | journal verify-retained <public data directory> | journal import <public data directory> <registry.json> --current-origin https://slop.cash"
 const historyPath = "data/points/history.json"
 const reviewHistoryPath = "data/accepted-review-history.json"
 const cyclesDirectory = "cycles"
@@ -51,6 +51,7 @@ interface BuildArguments {
   readonly snapshot: string
   readonly online: boolean
   readonly bootstrap: boolean
+  readonly retainOnRegistryChange: boolean
   readonly environment: Environment
   readonly freshSnapshot?: string
 }
@@ -133,12 +134,14 @@ effect function buildArguments(args: ReadonlyArray<string>) {
   if (registry === undefined || directory === undefined || snapshot === undefined || snapshot.startsWith("--")) throw refused(`Usage: ${usage}`)
   let online = false
   let bootstrap = false
+  let retainOnRegistryChange = false
   let environment: Environment = "Production"
   let freshSnapshot: string | undefined = undefined
   for (let position = 0; position < flags.length; position++) {
     const flag = flags[position]
     if (flag === "--online") online = true
     else if (flag === "--bootstrap") bootstrap = true
+    else if (flag === "--retain-on-registry-change") retainOnRegistryChange = true
     else if (flag === "--environment") {
       environment = try environmentOf(flags[position + 1])
       position += 1
@@ -149,7 +152,8 @@ effect function buildArguments(args: ReadonlyArray<string>) {
     } else throw refused(`Usage: ${usage}`)
   }
   if (freshSnapshot !== undefined && !online) throw refused("Fresh collection evidence requires online journal protection")
-  return { registry, directory, snapshot, online, bootstrap, environment, ...(freshSnapshot === undefined ? {} : { freshSnapshot }) } satisfies BuildArguments
+  if (retainOnRegistryChange && (!online || environment !== "Production" || freshSnapshot !== undefined)) throw refused("Retaining the journal after a registry change requires the published production snapshot")
+  return { registry, directory, snapshot, online, bootstrap, retainOnRegistryChange, environment, ...(freshSnapshot === undefined ? {} : { freshSnapshot }) } satisfies BuildArguments
 }
 
 effect function writeBuildFile(name: string, text: string) {
@@ -179,6 +183,14 @@ effect function heldIn(store: Store, holding: Holding | null) {
   return try holdProtected(store, holding.known, holding.protection, holding.groups)
 }
 
+effect function writeBuildProjection(directory: string, repositories: Repositories, journal: Journal, generatedAt: string, publication: "candidate" | "retained") {
+  const projection = try projectionFiles(journal, repositories.registry)
+  try writeProjection(directory, projection)
+  const points = projection.members.reduce((sum, member) => sum + member.total, 0)
+  try writeBuildFile("report.json", `${JSON.stringify({ generatedAt, publication, revisionCount: journal.revisions.length, contributors: projection.members.length, points, coverage: journal.coverage }, null, 2)}\n`)
+  return projection.members.length
+}
+
 effect function build(args: ReadonlyArray<string>) {
   const parsed = try buildArguments(args)
   const files = try Path.Path
@@ -190,6 +202,18 @@ effect function build(args: ReadonlyArray<string>) {
   const repositories = repositoriesOf(registry, try countsFromOf(parsed.snapshot))
   const origin = origins[parsed.environment]
   const snapshots = try readSnapshots(try snapshotTexts(parsed.directory), registry, parsed.freshSnapshot)
+  const latestSnapshot = snapshots.at(-1)?.snapshot
+  const registryProblem = parsed.online && parsed.environment === "Production" && latestSnapshot !== undefined
+    ? publicationRegistryProblem(latestSnapshot, registry)
+    : undefined
+  if (registryProblem !== undefined) {
+    if (!parsed.retainOnRegistryChange) throw new JournalInputInvalid({ path: files.join(parsed.directory, "leaderboard.json"), message: registryProblem })
+    if (published === null) throw new JournalInputInvalid({ path: origin, message: "No verified production Points journal to retain" })
+    try writeBuildProjection(parsed.directory, repositories, published, recordedAt, "retained")
+    try writeBuildFile("held.json", `${JSON.stringify({ generatedAt: recordedAt, held: [] })}\n`)
+    try Console.log(`[points] retained the verified published journal: ${registryProblem}`)
+    return
+  }
   let holding: Holding | null = null
   if (published !== null || parsed.freshSnapshot !== undefined) {
     holding = { known: new Set(store.revisions.map((revision) => revision.id)), protection: try resolveProtection(try committedMonths(), try protectionEnvironment(), origin), groups: reviewedMergeGroups(snapshots, repositories) }
@@ -207,12 +231,9 @@ effect function build(args: ReadonlyArray<string>) {
   const held = heldAfterSnapshots + (try heldIn(store, holding))
   if (held > 0) try Console.log(`[points] held ${held} candidate revisions in months with a recorded payment`)
   const finished = try finish(store, recognizedAt)
-  const projection = try projectionFiles(finished.journal, repositories.registry)
-  try writeProjection(parsed.directory, projection)
-  const points = projection.members.reduce((sum, member) => sum + member.total, 0)
-  try writeBuildFile("report.json", `${JSON.stringify({ generatedAt: recognizedAt, revisionCount: finished.journal.revisions.length, contributors: projection.members.length, points, coverage: finished.journal.coverage }, null, 2)}\n`)
+  const contributors = try writeBuildProjection(parsed.directory, repositories, finished.journal, recognizedAt, "candidate")
   try writeBuildFile("held.json", finished.review)
-  try Console.log(`[points] ${projection.members.length} contributors; ${finished.journal.revisions.length} historical revisions; ${finished.held.length} held for owner review`)
+  try Console.log(`[points] ${contributors} contributors; ${finished.journal.revisions.length} historical revisions; ${finished.held.length} held for owner review`)
 }
 
 effect function censusPhaseOf(directory: string, registryPath: string) {
@@ -246,9 +267,21 @@ effect function importInto(args: ReadonlyArray<string>) {
   }
 }
 
+effect function verifyRetained(args: ReadonlyArray<string>) {
+  const [directory, ...extra] = args
+  if (directory === undefined || extra.length > 0) throw refused(`Usage: ${usage}`)
+  const candidate = try readProjection(directory)
+  const current = try recoverPublished({ environment: "Production", bootstrap: false, wait: waitFor })
+  if (current === null || journalText(candidate) !== journalText(current)) {
+    throw new JournalInputInvalid({ path: directory, message: "Published Points changed after the retained release was prepared" })
+  }
+  try Console.log("[points] verified the retained production journal is unchanged")
+}
+
 export effect function journal(args: ReadonlyArray<string>) {
   const [subcommand, ...rest] = args
   if (subcommand === "build") return try build(rest)
+  if (subcommand === "verify-retained") return try verifyRetained(rest)
   if (subcommand === "import") return try importInto(rest)
   throw refused(`Usage: ${usage}`)
 }
