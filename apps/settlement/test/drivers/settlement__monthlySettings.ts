@@ -24,7 +24,7 @@ const clock = settableClock(START * 1000);
 const facts = { revision: 1 };
 const factsLayer = Layer.succeed(MonthlyFacts, {
   of: () => Effect.sync(() => ({
-    eligibility: { revision: facts.revision, active: true, verifiedPool: true, paused: false, restricted: false, retired: false, vaultRegistered: true, networkServed: true, receiptPolicyActive: true, monthlyPoolReward: true },
+    eligibility: { revision: facts.revision, active: true, paused: false, restricted: false, retired: false, vaultRegistered: true, networkServed: true, monthlyPoolReward: true },
     current: { number: facts.revision, manifest: "{}", manifestSha256: sha("{}") },
     served: new Set<string>(),
   })),

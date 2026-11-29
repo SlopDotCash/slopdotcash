@@ -19,7 +19,7 @@ const PROJECT = "eliza";
 const NETWORK = "base-sepolia";
 const SERVED: ReadonlySet<string> = new Set([NETWORK]);
 const START = 1793491200;
-const noEligibility: Eligibility = { revision: 0, active: false, verifiedPool: false, paused: false, restricted: false, retired: false, vaultRegistered: false, networkServed: false, receiptPolicyActive: false, monthlyPoolReward: false };
+const noEligibility: Eligibility = { revision: 0, active: false, paused: false, restricted: false, retired: false, vaultRegistered: false, networkServed: false, monthlyPoolReward: false };
 const u128 = 340282366920938463463374607431768211455n;
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");

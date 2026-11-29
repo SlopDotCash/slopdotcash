@@ -51,7 +51,7 @@ effect function ledger() {
 }
 
 layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
-  it.effect(`Retained publication timestamps must not stand in for complete November source coverage (spec/settlement/monthly.md, "The trusted workflow proposes in the first three days for an active, funded, verified project"; spec/points/rewardWeights.md, "One month's weights follow the journal until settlement freezes them")`, () => effect {
+  it.effect(`Retained publication timestamps must not stand in for complete November source coverage (spec/settlement/monthly.md, "The trusted workflow proposes in the first three days for an active, funded project with a registered vault"; spec/points/rewardWeights.md, "One month's weights follow the journal until settlement freezes them")`, () => effect {
     const { db } = try Bench
     const repo = { id: repository, githubUrl: "https://github.com/acme/widgets", displayName: "Widgets", description: "", integrationBranch: "main", aliases: ["acme/legacy-widgets"] }
     const future = { ...repo, id: "acme/future-widgets", githubUrl: "https://github.com/acme/future-widgets", aliases: [], countsFrom: until }

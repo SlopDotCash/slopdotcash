@@ -188,7 +188,7 @@ effect function attesterLayer(stack: "test" | "production", now: number, standin
   const facts = Layer.succeed(MonthlyFacts, {
     of: () => effect {
       return {
-        eligibility: { revision: 1, active: true, verifiedPool: true, paused: false, restricted: standing.restricted ?? false, retired: standing.retired ?? false, vaultRegistered: true, networkServed: true, receiptPolicyActive: true, monthlyPoolReward: true },
+        eligibility: { revision: 1, active: true, paused: false, restricted: standing.restricted ?? false, retired: standing.retired ?? false, vaultRegistered: true, networkServed: true, monthlyPoolReward: true },
         current: { number: 1, manifest, manifestSha256 },
         served: new Set([network]),
       }
