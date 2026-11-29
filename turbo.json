@@ -625,13 +625,28 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/migrations/**",
-        "$TURBO_ROOT$/frozen.json"
+        "$TURBO_ROOT$/frozen.json",
+        "$TURBO_ROOT$/apps/*/src/**/tables.ts",
+        "$TURBO_ROOT$/apps/security/wrangler/sandbox.staging.jsonc",
+        "$TURBO_ROOT$/apps/security/sandbox/**"
       ],
       "outputs": [
         ".cache/test-result-*.json"
       ],
       "env": [
         "VIBESTACK_QUINT_EVALUATOR"
+      ]
+    },
+    "@repo/security#build": {
+      "dependsOn": [
+        "gen",
+        "//#gen",
+        "^build"
+      ],
+      "outputs": [
+        "dist/**",
+        "generated/**",
+        "sandbox/.build/**"
       ]
     },
     "@repo/security#test": {

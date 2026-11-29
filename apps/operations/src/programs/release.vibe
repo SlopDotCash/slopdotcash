@@ -138,11 +138,14 @@ export effect function release(args: ReadonlyArray<string>) {
     return
   }
   if (command === "publish" && environment !== undefined && second !== undefined && third !== undefined && rest.length === 0) {
+    const files = try Path.Path
     const facts = try runFacts()
     const access = github({ token: try githubToken(), userAgent: "slop-release" })
-    const root = fourth ?? "."
+    const root = files.resolve(fourth ?? ".")
+    const bundle = files.resolve(second)
+    const receipts = files.resolve(third)
     provide Layer.mergeAll(access, systemGit, publisher({ root })) {
-      const released = try publishRelease({ environment, facts, bundle: second, receipts: third, root, anchor: historyAnchor })
+      const released = try publishRelease({ environment, facts, bundle, receipts, root, anchor: historyAnchor })
       try Console.log(released.outcome === "Verified"
         ? `[Slop] published and verified ${released.sourceSha} as deployment ${released.deployment}`
         : `[Slop] superseded: ${released.sourceSha} was not published`)

@@ -708,6 +708,9 @@ jobs:
               cp -R "$dist" "$BUNDLE/apps/$app/dist"
             fi
           done
+          test -f apps/security/sandbox/.build/merge.mjs
+          mkdir -p "$BUNDLE/apps/security/sandbox/.build"
+          cp apps/security/sandbox/.build/merge.mjs "$BUNDLE/apps/security/sandbox/.build/merge.mjs"
 
       - name: Publish the global skills, discovery index and sitemap
         run: node apps/contributor/dist/programs/main.js site --out "$BUNDLE/site" --registry "$BUNDLE/registry/snapshot.json"

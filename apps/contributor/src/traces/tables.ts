@@ -11,4 +11,5 @@ export const writes = [
   "trace_licensing_events",
   "trace_licences",
   "trace_licence_events",
+  "trace_read_grants",
 ] as const;

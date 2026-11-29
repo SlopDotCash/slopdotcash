@@ -2,6 +2,7 @@
 
 export const writes = [
   "security_payment_consents",
+  "security_direct_payment_plans",
   "security_direct_payments",
   "security_direct_nonce_reservations",
   "security_direct_transfer_receipts",

@@ -2,8 +2,8 @@
 export const writes = [
   "wallet_claims",
   "payment_wallet_challenges",
+  "payment_wallet_proposals",
   "payment_wallet_authorizations",
   "wallet_possession_challenges",
   "wallet_possession_attestations",
-  "payment_outbox",
 ] as const;

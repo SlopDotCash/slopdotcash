@@ -111,7 +111,7 @@ effect function bundledMain(reviewed: Reviewed, publication: Publication) {
   const builder = builderOf(reviewed)
   const relative = files.normalize(files.join("apps", reviewed.app, "wrangler", main))
   if (!relative.startsWith(`apps/${builder}/`)) throw refused(`${reviewed.path} names an entry outside apps/${builder}`)
-  const built = files.join(publication.bundle, relative)
+  const built = files.resolve(publication.bundle, relative)
   const info = fs.stat(built) catch () => undefined
   if (info?.type !== "File") throw refused(`the release bundle has no built ${relative} for ${reviewed.file.name}`)
   return built
@@ -127,7 +127,7 @@ effect function generatedConfig(reviewed: Reviewed, publication: Publication, ov
     ...kept,
     main: try bundledMain(reviewed, publication),
     vars,
-    ...reviewed.file.d1_databases === undefined ? {} : { d1_databases: reviewed.file.d1_databases.map((database) => ({ ...database, migrations_dir: files.join(publication.root, "migrations") })) },
+    ...reviewed.file.d1_databases === undefined ? {} : { d1_databases: reviewed.file.d1_databases.map((database) => ({ ...database, migrations_dir: files.resolve(publication.root, "migrations") })) },
     ...reviewed.file.services === undefined ? {} : { services },
     ...overrides.crons === undefined ? {} : { triggers: { crons: overrides.crons } },
     ...extra,
@@ -226,15 +226,33 @@ export effect function publishWorker(reviewed: Reviewed, publication: Publicatio
 
 export effect function publishContainerWorker(reviewed: Reviewed, publication: Publication) {
   const cloudflare = try Cloudflare
+  const fs = try FileSystem.FileSystem
   const files = try Path.Path
   const name = reviewed.file.name
   const [container, ...others] = reviewed.file.containers ?? []
   if (container === undefined || others.length > 0) throw refused(`${reviewed.path} must declare exactly one container`)
   const listed = try checkedSecrets(reviewed)
-  const context = files.dirname(files.join(publication.root, "apps", reviewed.app, "wrangler", container.image))
+  const sourceContext = files.dirname(files.resolve(publication.root, "apps", reviewed.app, "wrangler", container.image))
+  const mergeSource = files.resolve(publication.bundle, "apps", reviewed.app, "sandbox", ".build", "merge.mjs")
+  const mergeInfo = fs.stat(mergeSource) catch () => undefined
+  if (mergeInfo?.type !== "File") throw refused(`the release bundle has no built apps/${reviewed.app}/sandbox/.build/merge.mjs for ${name}`)
+  const context = files.join(publication.workspace, `${name}-context`)
+  fs.remove(context, { recursive: true, force: true }) catch () => undefined
+  fs.copy(sourceContext, context) catch effect () => {
+    throw refused(`the container context of ${name} could not be staged`)
+  }
+  const buildDir = files.join(context, ".build")
+  fs.remove(buildDir, { recursive: true, force: true }) catch () => undefined
+  fs.makeDirectory(buildDir, { recursive: true }) catch effect () => {
+    throw refused(`the container build directory of ${name} could not be created`)
+  }
+  fs.copyFile(mergeSource, files.join(buildDir, "merge.mjs")) catch effect () => {
+    throw refused(`the verified sandbox bundle of ${name} could not be staged`)
+  }
+  const stagedImage = files.join(context, files.basename(container.image))
   const tag = `${name}:${publication.sourceSha}`
   const repository = `registry.cloudflare.com/${cloudflare.accountId}/${name}`
-  const base = (try generatedConfig(reviewed, publication, noOverrides, {})).path
+  const base = (try generatedConfig(reviewed, publication, noOverrides, { containers: (reviewed.file.containers ?? []).map((entry) => ({ ...entry, image: stagedImage })) })).path
   try cloudflare.wrangler(`${name} container build`, { args: ["containers", "build", context, "--tag", tag, "--config", base], seconds: containerSeconds })
   try cloudflare.wrangler(`${name} container push`, { args: ["containers", "push", tag, "--config", base], seconds: containerSeconds })
   const inspected = try cloudflare.docker(`${name} container digest`, { args: ["image", "inspect", `${repository}:${publication.sourceSha}`, "--format", "{{json .RepoDigests}}"] })

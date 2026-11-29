@@ -1,7 +1,7 @@
 import { assert, layer } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
-import type { Handler } from "@repo/platform/testing"
+import { type Handler, database, migrate, startWorker } from "@repo/platform/testing"
 import { type Served, serve } from "@repo/platform/testing/chains"
 import { cloudflareApi as cloudflareFake } from "@repo/platform/testing/cloudflare"
 import { migrationsDir, repoRoot } from "@repo/platform/testing/paths"
@@ -9,12 +9,13 @@ import { asFetch } from "@repo/platform/testing/quotes"
 import { Response } from "miniflare"
 import { createPagesManifest } from "../src/release/manifest/pages.vibe"
 import { ConfigRefused, pagesOf, readReviewed } from "../src/release/publish/config.vibe"
-import { type Publication, configsFor } from "../src/release/publish/order.vibe"
+import { type Publication, configsFor, publishContainerWorker } from "../src/release/publish/order.vibe"
 import { publisher } from "../src/release/publish/publisher.vibe"
 import { type SubmissionFeeContext, defaultSolanaReleaseTerms, publishSubmissionFee } from "../src/release/publish/submissionFee.vibe"
+import { tableOwners, undeclaredTable } from "../src/release/publish/tables.vibe"
 import { PublicationFailed, Publisher, type Target } from "../src/release/run/publisher.vibe"
 import { identityApp } from "../src/release/verify/probes.vibe"
-import { ToolFailed, cloudflare, pinnedWrangler } from "../src/release/wrangler/cloudflare.vibe"
+import { Cloudflare, ToolFailed, cloudflare, pinnedWrangler } from "../src/release/wrangler/cloudflare.vibe"
 import { steppedClock } from "@repo/platform/testing/clock"
 
 const accountId = "0123456789abcdef0123456789abcdef"
@@ -419,6 +420,71 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
         recovered: try lookup([spent, { status: 200 }], 404),
         drifted: try lookup([{ status: 200, contract: { ...identityContract, permissions: { contents: "read" } } }], 200),
       }
+      const repoOwners = try tableOwners(repoRoot)
+      const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOP_DB: "publish-tables-journey" } })), (started) => promise(() => started.dispose()))
+      const applied = try promise(() => migrate(mf, "SLOP_DB", migrationsDir))
+      const failedMigration = applied.find((entry) => entry.error !== undefined)
+      if (failedMigration !== undefined) throw new ConfigRefused({ message: `migration ${failedMigration.file} failed: ${failedMigration.error}` })
+      const repoDb = try promise(() => database(mf, "SLOP_DB"))
+      const repoRows = try promise(() => repoDb.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all())
+      const repoTableNames = repoRows.results.flatMap((row) => typeof row.name === "string" ? [row.name] : [])
+      const repoUndeclared = undeclaredTable(repoOwners, repoTableNames)
+      const sandboxReviewed = (try readReviewed(repoRoot)).find((entry) => entry.app === "security" && entry.worker === "sandbox" && entry.environment === "Staging")
+      if (sandboxReviewed === undefined) throw new ConfigRefused({ message: "missing staging sandbox config" })
+      const sandboxPublication = { root: repoRoot, bundle, workspace: feeWorkspace, sourceSha, environment: "Staging" } satisfies Publication
+      const containerDigest = `sha256:${"a".repeat(64)}`
+      const containerVersion = "11111111-2222-4333-8444-555555555555"
+      const containerObserved: { buildHasMerge: boolean; baseImageAbsolute: boolean; deployedDigest: string } = { buildHasMerge: false, baseImageAbsolute: false, deployedDigest: "" }
+      const containerStub = Layer.succeed(Cloudflare, {
+        accountId,
+        wrangler: (step, call) => effect {
+          if (step.endsWith(" secrets")) return "[]"
+          if (step.endsWith(" container build")) {
+            const contextPath = call.args[2] ?? ""
+            const configPath = call.args[call.args.indexOf("--config") + 1] ?? ""
+            const text = fs.readFileString(configPath) catch () => "{}"
+            const parsed = Effect.try(() => JSON.parse(text) as { containers?: ReadonlyArray<{ image?: string }> }) catch () => ({ containers: [] })
+            const imagePath = parsed.containers?.[0]?.image ?? ""
+            containerObserved.buildHasMerge = (fs.stat(files.join(contextPath, ".build", "merge.mjs")) catch () => undefined)?.type === "File"
+            containerObserved.baseImageAbsolute = files.isAbsolute(imagePath) && (fs.stat(imagePath) catch () => undefined)?.type === "File"
+            return ""
+          }
+          if (step.endsWith(" container push")) return ""
+          if (step.endsWith(" deploy")) {
+            const configPath = call.args[call.args.indexOf("--config") + 1] ?? ""
+            const text = fs.readFileString(configPath) catch () => "{}"
+            const parsed = Effect.try(() => JSON.parse(text) as { containers?: ReadonlyArray<{ image?: string }> }) catch () => ({ containers: [] })
+            containerObserved.deployedDigest = parsed.containers?.[0]?.image ?? ""
+            return `Current Version ID: ${containerVersion}\n`
+          }
+          if (step.endsWith(" version")) {
+            return JSON.stringify({
+              id: containerVersion,
+              annotations: { "workers/tag": sourceSha },
+              resources: {
+                bindings: [
+                  { name: "SLOP_RELEASE_SHA", type: "plain_text", text: sourceSha },
+                  { name: "RUNNER_IMAGE_SHA256", type: "plain_text", text: "a".repeat(64) },
+                ],
+              },
+            })
+          }
+          if (step.endsWith(" read-back")) {
+            return call.args[0] === "deployments"
+              ? JSON.stringify({ versions: [{ version_id: containerVersion, percentage: 100 }] })
+              : JSON.stringify([{ id: containerVersion, annotations: { "workers/tag": sourceSha, "workers/message": `slop.cash release ${sourceSha}` } }])
+          }
+          return ""
+        },
+        docker: () => Effect.succeed(JSON.stringify([`registry.cloudflare.com/${accountId}/${sandboxReviewed.file.name}@${containerDigest}`])),
+        node: () => Effect.succeed(""),
+        read: () => Effect.succeed({}),
+        write: () => Effect.succeed({}),
+      })
+      const sandboxMissingMerge = Effect.provide(publishContainerWorker(sandboxReviewed, sandboxPublication), containerStub) catch (error) => described(error)
+      try written(files.join(bundle, "apps/security/dist/sandbox.js"), "export default { fetch: () => new Response('ok') }\n")
+      try written(files.join(bundle, "apps/security/sandbox/.build/merge.mjs"), "export default {}\n")
+      const sandboxTag = Effect.provide(publishContainerWorker(sandboxReviewed, sandboxPublication), containerStub) catch (error) => described(error)
       return {
         isolation,
         isolationAsked,
@@ -443,9 +509,12 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
         tampered: typeof tampered === "object" ? { matches: tampered.artifactSha256 === target.manifestSha256, served: tampered.artifactSha256.startsWith("served:") } : tampered,
         identityChecks,
         submissionFee,
+        repoTables: { owned: repoOwners.size, undeclared: repoUndeclared },
+        sandboxContainer: { missingMerge: sandboxMissingMerge, tag: sandboxTag, ...containerObserved },
       }
     }
-    const services = Layer.provideMerge(Layer.mergeAll(publisher({ root, wrangler: pinnedWrangler(repoRoot), patience: { rounds: 1, delaySeconds: 0 } }), cloudflare({ root: feeRoot, wrangler: pinnedWrangler(repoRoot) })), config)
+    const cwd = files.resolve()
+    const services = Layer.provideMerge(Layer.mergeAll(publisher({ root: files.relative(cwd, root), wrangler: files.relative(cwd, pinnedWrangler(repoRoot)), patience: { rounds: 1, delaySeconds: 0 } }), cloudflare({ root: feeRoot, wrangler: pinnedWrangler(repoRoot) })), config)
     const observed = try routed(Effect.provide(journey, services), asFetch(outbound))
     const migrations = (try fs.readDirectory(migrationsDir)).length
 
@@ -506,6 +575,14 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
         feeServing: { percentage: 100, tag: sourceSha },
         schedules: [...feeCrons].sort(),
         liveStray: { outcome: "Submission fee resolver secret inventory is not ready", uploads: 0 },
+      },
+      repoTables: { owned: 219, undeclared: undefined },
+      sandboxContainer: {
+        missingMerge: "the release bundle has no built apps/security/sandbox/.build/merge.mjs for slop-vetting-sandbox-staging",
+        tag: sourceSha,
+        buildHasMerge: true,
+        baseImageAbsolute: true,
+        deployedDigest: `registry.cloudflare.com/${accountId}/slop-vetting-sandbox-staging@sha256:${"a".repeat(64)}`,
       },
     }))
   }), 600_000)

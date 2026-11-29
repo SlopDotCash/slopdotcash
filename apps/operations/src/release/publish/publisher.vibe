@@ -248,7 +248,7 @@ effect function storeConfig(store: Store, root: string, workspace: string) {
   try written(path, {
     name: store.config.file.name,
     compatibility_date: store.config.file.compatibility_date,
-    d1_databases: [{ ...store.database, migrations_dir: files.join(root, "migrations") }],
+    d1_databases: [{ ...store.database, migrations_dir: files.resolve(root, "migrations") }],
   })
   return path
 }
@@ -302,12 +302,24 @@ function onlyConfig(found: ReadonlyArray<Reviewed> | string) {
   return only ?? "no reviewed configuration"
 }
 
+effect function feeVersions() {
+  const state = try workerState()
+  const latest = try inspectVersion(state.latest.id)
+  const activeVersions: FeeVersionRead[] = []
+  for (const split of state.active.versions) {
+    const active = try inspectVersion(split.version_id)
+    activeVersions.push({ versionId: active.id, rotation: try inheritedSuffix(active.annotations) })
+  }
+  return { latestUpload: { versionId: latest.id, rotation: try inheritedSuffix(latest.annotations) }, activeVersions } satisfies FeeVersionsRead
+}
+
 export function publisher(options: PublisherOptions) {
   const patience = options.patience ?? propagation
   const live = Layer.effect(Publisher, effect {
     const services = try Effect.context<Cloudflare | FileSystem.FileSystem | Path.Path | HttpClient.HttpClient | Experimental.Crypto.Crypto>()
     const fs = try FileSystem.FileSystem
     const files = try Path.Path
+    const root = files.resolve(options.root)
     const workspace = try fs.makeTempDirectoryScoped({ prefix: "slop-release-" })
     const prepared = try Ref.make<Prepared | undefined>(undefined)
     const published = try Ref.make<Published>({ attesters: undefined, notify: undefined, clientId: undefined })
@@ -325,7 +337,8 @@ export function publisher(options: PublisherOptions) {
     }
 
     effect function prepare(target: Target) {
-      const reviewed = try staged("configuration", readReviewed(options.root))
+      const bundle = files.resolve(target.bundle)
+      const reviewed = try staged("configuration", readReviewed(root))
       const issue = isolationIssue(reviewed)
       if (issue !== undefined) throw new PublicationFailed({ stage: "isolation", message: issue })
       const site = pagesOf(reviewed, target.environment)
@@ -333,13 +346,13 @@ export function publisher(options: PublisherOptions) {
       const store = databaseOf(reviewed, target.environment)
       if (store === undefined) throw new PublicationFailed({ stage: "migrations", message: "no reviewed configuration binds this environment's D1 database" })
       try staged("scripts", scriptsMapped(reviewed))
-      const attesters = try staged("attesters", attesterPlan(reviewed, target.environment, target.bundle))
+      const attesters = try staged("attesters", attesterPlan(reviewed, target.environment, bundle))
       const scannerKey = try staged("scanner key", scannerPublicKey())
-      try staged("pages", pagesReady(site, target, workspace))
-      const config = try staged("migrations", storeConfig(store, options.root, workspace))
-      try staged("migrations", migrated(store, config, options.root))
-      try staged("tables", tablesOwned(store, config, options.root))
-      try staged("disclosures", disclosed(store, options.root, target.bundle))
+      try staged("pages", pagesReady(site, { ...target, bundle }, workspace))
+      const config = try staged("migrations", storeConfig(store, root, workspace))
+      try staged("migrations", migrated(store, config, root))
+      try staged("tables", tablesOwned(store, config, root))
+      try staged("disclosures", disclosed(store, root, bundle))
       const variables = try staged("variables", releaseVariables())
       try Ref.set(published, { attesters: undefined, notify: undefined, clientId: undefined })
       try Ref.set(prepared, { target, reviewed, site, store, storeConfig: config, scannerKey, attesters, ...variables })
@@ -347,7 +360,7 @@ export function publisher(options: PublisherOptions) {
 
     effect function publishService(service: Service, target: Target) {
       const ready = try preparedFor(target)
-      const publication = { root: options.root, bundle: target.bundle, workspace, sourceSha: target.sourceSha, environment: target.environment } satisfies Publication
+      const publication = { root, bundle: files.resolve(target.bundle), workspace, sourceSha: target.sourceSha, environment: target.environment } satisfies Publication
       if (service === "PaymentAttesters") {
         const tags: string[] = []
         const bound: Array<PublishedAttesters["bound"][number]> = []
@@ -439,10 +452,11 @@ export function publisher(options: PublisherOptions) {
       fs.makeDirectory(directory, { recursive: true }) catch effect () => {
         throw refused("the Pages publication directory could not be created")
       }
-      fs.copy(try bundleSite(target.bundle), output) catch effect () => {
+      const bundle = files.resolve(target.bundle)
+      fs.copy(try bundleSite(bundle), output) catch effect () => {
         throw refused("the verified site could not be staged for publication")
       }
-      fs.copyFile(files.join(target.bundle, "apps", "app", "dist", "_worker.js"), files.join(output, "_worker.js")) catch effect () => {
+      fs.copyFile(files.join(bundle, "apps", "app", "dist", "_worker.js"), files.join(output, "_worker.js")) catch effect () => {
         throw refused("the Pages Worker could not be staged for publication")
       }
       const current = try Ref.get(published)
@@ -453,7 +467,8 @@ export function publisher(options: PublisherOptions) {
       const services = siteServices(ready.site, target.environment, current, attesters.bound)
       if (typeof services === "string") throw refused(services)
       const kept = Object.fromEntries(Object.entries(ready.site.raw).filter(([key]) => !reviewOnlyKeys.has(key)))
-      try written(files.join(directory, "wrangler.json"), { ...kept, vars, services, pages_build_output_dir: "./site" })
+      const databases = ready.site.file.d1_databases === undefined ? {} : { d1_databases: ready.site.file.d1_databases.map((database) => ({ ...database, migrations_dir: files.resolve(root, "migrations") })) }
+      try written(files.join(directory, "wrangler.json"), { ...kept, ...databases, vars, services, pages_build_output_dir: "./site" })
       try Ref.set(writtenVars, vars)
       try cloudflare.wrangler("pages deploy", {
         args: ["pages", "deploy", "--cwd", directory, `--project-name=${ready.site.file.name}`, `--branch=${branches[target.environment]}`, `--commit-hash=${target.sourceSha}`, "--commit-dirty=false", "--no-bundle"],
@@ -517,22 +532,11 @@ export function publisher(options: PublisherOptions) {
       return try identityClientId(origin)
     }
 
-    effect function feeVersions() {
-      const state = try workerState()
-      const latest = try inspectVersion(state.latest.id)
-      const activeVersions: FeeVersionRead[] = []
-      for (const split of state.active.versions) {
-        const active = try inspectVersion(split.version_id)
-        activeVersions.push({ versionId: active.id, rotation: try inheritedSuffix(active.annotations) })
-      }
-      return { latestUpload: { versionId: latest.id, rotation: try inheritedSuffix(latest.annotations) }, activeVersions } satisfies FeeVersionsRead
-    }
-
     effect function served(target: Target, deploymentId: string) {
       const ready = try preparedFor(target)
       const url = (try Ref.get(listedUrls)).get(deploymentId)
       if (url === undefined) throw refused(`deployment ${deploymentId} is not in this attempt's provider listing`)
-      const siteDirectory = try bundleSite(target.bundle)
+      const siteDirectory = try bundleSite(files.resolve(target.bundle))
       const local = try verifyPagesManifest(siteDirectory)
       const records = [...local.manifest.files, { path: pagesManifestName, bytes: local.bytes.length, sha256: try sha256Hex(local.bytes) }]
       const deploymentOrigin = new URL(url).origin

@@ -6,4 +6,5 @@ export const enforcementTables = [
   "project_vetting_reinstatements",
   "vetting_admission_exemptions",
   "vetting_admission_exemption_revocations",
+  "vetting_grandfathered_projects",
 ] as const;

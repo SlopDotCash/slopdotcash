@@ -107,6 +107,9 @@ effect function environment() {
 
 export function cloudflare(options: CloudflareOptions) {
   return Layer.effect(Cloudflare, effect {
+    const files = try Path.Path
+    const root = files.resolve(options.root)
+    const wrangler = options.wrangler.includes("/") ? files.resolve(options.wrangler) : options.wrangler
     const accountId = try Config.String("CLOUDFLARE_ACCOUNT_ID")
     if (!accountPattern.test(accountId)) throw new ToolFailed({ tool: "cloudflare", step: "credentials", message: "CLOUDFLARE_ACCOUNT_ID must be a 32-character hexadecimal account id" })
     const token = try Config.Redacted("CLOUDFLARE_API_TOKEN")
@@ -129,7 +132,7 @@ export function cloudflare(options: CloudflareOptions) {
 
     effect function execute(tool: string, command: string, step: string, call: Call) {
       const ran = scoped(effect {
-        const handle = try spawner.spawn(ChildProcess.make(command, call.args, { cwd: call.cwd ?? options.root, env: call.quiet === true ? { ...env, WRANGLER_LOG: "error" } : env, extendEnv: false, stdin: "ignore" }))
+        const handle = try spawner.spawn(ChildProcess.make(command, call.args, { cwd: call.cwd ?? root, env: call.quiet === true ? { ...env, WRANGLER_LOG: "error" } : env, extendEnv: false, stdin: "ignore" }))
         const [stdout, stderr, code] = try.all [collected(handle.stdout, outputLimit), collected(handle.stderr, errorLimit), handle.exitCode]
         return { stdout, stderr, code: Number(code) }
       })
@@ -168,7 +171,7 @@ export function cloudflare(options: CloudflareOptions) {
 
     return {
       accountId,
-      wrangler: (step: string, call: Call) => execute("wrangler", options.wrangler, step, call),
+      wrangler: (step: string, call: Call) => execute("wrangler", wrangler, step, call),
       docker: (step: string, call: Call) => execute("docker", "docker", step, call),
       node: (step: string, call: Call) => execute("node", "node", step, call),
       read: (step: string, path: string, bound?: ReadBound) => exchange(step, HttpClientRequest.get(`${api}/accounts/${accountId}${path}`), bound?.seconds ?? apiSeconds),

@@ -32,7 +32,8 @@ export effect function stagingAcceptance(root: string, deploymentId: string) {
 export effect function staging(args: ReadonlyArray<string>) {
   const [command, deploymentId, root, ...rest] = args
   if (command !== "accept" || deploymentId === undefined || rest.length > 0) throw new StagingUsage({ message: `usage: ${usage}` })
-  const checkout = root ?? "."
+  const files = try Path.Path
+  const checkout = files.resolve(root ?? ".")
   provide cloudflare({ root: checkout, wrangler: pinnedWrangler(checkout) }) {
     const deployment = try stagingAcceptance(checkout, deploymentId)
     try Console.log(`Staging ${deployment.url} and ${deployment.canonical}: roots, OAuth persistence, browser binding, callback routing, browser isolation, anonymous account and write authentication verified. Interactive login acceptance is separate.`)
