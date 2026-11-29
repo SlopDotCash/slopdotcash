@@ -129,6 +129,11 @@ function lastLine(bytes: Uint8Array) {
   return (lines.at(-1) ?? "no diagnostic").slice(0, 300)
 }
 
+function lastLines(bytes: Uint8Array) {
+  const lines = new TextDecoder().decode(bytes).split(/\r?\n/u).map((line) => line.trimEnd()).filter((line) => line.trim() !== "")
+  return lines.slice(-25).map((line) => line.slice(0, 300)).join("\n")
+}
+
 effect function environment() {
   const values: Record<string, string> = {}
   for (const name of inherited) {
@@ -173,7 +178,10 @@ export function cloudflare(options: CloudflareOptions) {
         const detail = error instanceof OutputLimit ? `${tool} exceeded its output bound` : `${tool} did not finish within its bound`
         throw new ToolFailed({ tool, step, message: `${step}: ${detail}`, command: commandFailure(undefined) })
       }
-      if (output.code !== 0) throw new ToolFailed({ tool, step, message: `${tool} exited ${output.code}: ${lastLine(output.stderr)}`, command: commandFailure(output) })
+      if (output.code !== 0) {
+        try Console.error(`[release] ${tool} failed at ${step}; its last error lines:\n${lastLines(output.stderr)}`)
+        throw new ToolFailed({ tool, step, message: `${tool} exited ${output.code}: ${lastLine(output.stderr)}`, command: commandFailure(output) })
+      }
       return new TextDecoder().decode(output.stdout)
     }
 
