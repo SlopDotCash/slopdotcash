@@ -1,7 +1,7 @@
 // spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"; spec/points/penalties.md, "Accepted-work credits are keyed by author, project and UTC month"
 import { type Bucket, type Penalties, type PenaltyRow, initial as noPenalties, standing } from "../../gen/points__penalties.effect.vibe"
 import { periodOf } from "../../gen/points__periods.effect.vibe"
-import { type Actor, FactsRefused, type Penalty, instantAtIso } from "./facts.vibe"
+import { type Actor, FactsRefused, type Penalty, instantAtIso, millisAt } from "./facts.vibe"
 import { consume } from "./standing.ts"
 
 export interface Credited {
@@ -24,6 +24,8 @@ export function eventPoints(event: Pick<Credited, "points" | "scoreThirds">) {
 interface Keyed {
   readonly key: string
   readonly bucket: Bucket
+  readonly at: number
+  readonly instant: number
 }
 
 export effect function deductions(events: ReadonlyArray<Credited>, penalties: ReadonlyArray<Penalty>, projects: ReadonlyMap<string, string>) {
@@ -39,29 +41,31 @@ export effect function deductions(events: ReadonlyArray<Credited>, penalties: Re
   effect function keyed(actor: Actor, repository: string, occurredAt: string, sourceId: string) {
     const project = projects.get(repository)
     if (project === undefined) throw new FactsRefused({ reason: "score repository is not registered", sourceId })
-    const period = periodOf(try instantAtIso(occurredAt, sourceId))
-    return { key: `${actor.id}\u0000${project}\u0000${occurredAt.slice(0, 7)}`, bucket: { actor: number(actors, actor.id), project: number(projectNumbers, project), period } } satisfies Keyed
+    const at = try millisAt(occurredAt, sourceId)
+    const instant = try instantAtIso(occurredAt, sourceId)
+    const period = periodOf(instant)
+    return { key: `${actor.id}\u0000${project}\u0000${period}`, bucket: { actor: number(actors, actor.id), project: number(projectNumbers, project), period }, at, instant } satisfies Keyed
   }
+  const timed: Array<Keyed & { readonly penalty: Penalty }> = []
+  for (const penalty of penalties) {
+    const resolved = try keyed(penalty.actor, penalty.repository, penalty.occurredAt, penalty.id)
+    timed.push({ ...resolved, penalty })
+  }
+  const ordered = timed.sort((left, right) => left.at - right.at || left.penalty.id.localeCompare(right.penalty.id))
   const buckets = new Map<string, Penalties>()
   const bucketOf = new Map<string, Bucket>()
-  const ordered = [...penalties].sort((left, right) => left.occurredAt.localeCompare(right.occurredAt) || left.id.localeCompare(right.id))
-  for (const penalty of ordered) {
-    const { key, bucket } = try keyed(penalty.actor, penalty.repository, penalty.occurredAt, penalty.id)
-    const recordedAt = try instantAtIso(penalty.occurredAt, penalty.id)
-    const row: PenaltyRow = { item: penalty.id, bucket, revision: penalty.id, category: penalty.category, tableVersion: penalty.tableVersion, debit: Math.max(0, penalty.debitThirds * 10), recordedAt, moderatorReview: false, reversed: false, reason: "AppealUpheld", reversedAt: 0 }
+  const byBucket = new Map<string, Penalty[]>()
+  for (const { penalty, key, bucket, instant } of ordered) {
+    const row: PenaltyRow = { item: penalty.id, bucket, revision: penalty.id, category: penalty.category, tableVersion: penalty.tableVersion, debit: Math.max(0, penalty.debitThirds * 10), recordedAt: instant, moderatorReview: false, reversed: false, reason: "AppealUpheld", reversedAt: 0 }
     const found = buckets.get(key) ?? noPenalties
     buckets.set(key, { ...found, rows: [...found.rows, row] })
     bucketOf.set(key, bucket)
+    byBucket.set(key, [...(byBucket.get(key) ?? []), penalty])
   }
   for (const [index, event] of events.entries()) {
     const { key, bucket } = try keyed(event.actor, event.repository, event.occurredAt, event.actor.id)
     const found = buckets.get(key)
     if (found !== undefined) buckets.set(key, { ...found, credits: [...found.credits, { source: index + 1, bucket, points: eventPoints(event) }] })
-  }
-  const byBucket = new Map<string, Penalty[]>()
-  for (const penalty of ordered) {
-    const { key } = try keyed(penalty.actor, penalty.repository, penalty.occurredAt, penalty.id)
-    byBucket.set(key, [...(byBucket.get(key) ?? []), penalty])
   }
   const actorPoints = new Map<string, number>()
   const byPenalty = new Map<string, number>()

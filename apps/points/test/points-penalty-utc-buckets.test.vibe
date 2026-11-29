@@ -1,0 +1,71 @@
+import { assert, it } from "@effect/vitest"
+import type { Actor, Penalty } from "../src/score/facts.vibe"
+import { type Credited, deductions } from "../src/score/penalties.vibe"
+
+const repository = "SlopDotCash/slop"
+const projects = new Map([[repository, "slop"]])
+const alice: Actor = {
+  id: "U_alice",
+  login: "alice",
+  avatarUrl: "https://avatars.githubusercontent.com/alice",
+  url: "https://github.com/alice",
+  kind: "User",
+}
+
+function creditAt(occurredAt: string, scoreThirds: number): Credited {
+  return { actor: alice, points: scoreThirds / 3, scoreThirds, repository, occurredAt }
+}
+
+function penaltyAt(id: string, occurredAt: string, debitThirds: number): Penalty {
+  return { id, actor: alice, repository, occurredAt, category: "Spam", tableVersion: 2, debitThirds }
+}
+
+it.effect('Penalty deductions key credits and debits by UTC month rather than raw ISO prefix (spec/points/penalties.md, "Accepted-work credits are keyed by author, project and UTC month"; spec/points/penalties.md, "Standing is the month\'s accepted-work credits minus active debits, never below zero, whatever the order")', () => effect {
+  const sameUtcMonth = try deductions(
+    [creditAt("2026-12-01T01:00:00+02:00", 30)],
+    [penaltyAt("pen-nov", "2026-11-30T23:30:00Z", 15)],
+    projects,
+  )
+  const negativeOffsetSameMonth = try deductions(
+    [creditAt("2026-10-31T22:00:00-05:00", 30)],
+    [penaltyAt("pen-nov-neg", "2026-11-02T12:00:00Z", 12)],
+    projects,
+  )
+  const crossMonthIsolation = try deductions(
+    [creditAt("2026-11-15T12:00:00Z", 30)],
+    [penaltyAt("pen-oct", "2026-11-01T01:00:00+02:00", 15)],
+    projects,
+  )
+  const splitPrefixBuckets = try deductions(
+    [creditAt("2026-10-20T12:00:00Z", 10), creditAt("2026-11-20T12:00:00Z", 20)],
+    [penaltyAt("pen-oct-split", "2026-11-01T01:00:00+02:00", 15), penaltyAt("pen-nov-split", "2026-11-15T12:00:00Z", 15)],
+    projects,
+  )
+
+  try Effect.try(() => assert.deepStrictEqual({
+    sameUtcMonth: { byActor: [...sameUtcMonth.byActor], byPenalty: [...sameUtcMonth.byPenalty] },
+    negativeOffsetSameMonth: { byActor: [...negativeOffsetSameMonth.byActor], byPenalty: [...negativeOffsetSameMonth.byPenalty] },
+    crossMonthIsolation: { byActor: [...crossMonthIsolation.byActor], byPenalty: [...crossMonthIsolation.byPenalty] },
+    splitPrefixBuckets: { byActor: [...splitPrefixBuckets.byActor], byPenalty: [...splitPrefixBuckets.byPenalty] },
+  }, {
+    sameUtcMonth: { byActor: [[alice.id, 15]], byPenalty: [["pen-nov", 15]] },
+    negativeOffsetSameMonth: { byActor: [[alice.id, 12]], byPenalty: [["pen-nov-neg", 12]] },
+    crossMonthIsolation: { byActor: [], byPenalty: [] },
+    splitPrefixBuckets: { byActor: [[alice.id, 25]], byPenalty: [["pen-oct-split", 10], ["pen-nov-split", 15]] },
+  }))
+})
+
+it.effect('Penalty deductions consume bucket credits in UTC chronological order across timezone offsets (spec/points/penalties.md, "Standing is the month\'s accepted-work credits minus active debits, never below zero, whatever the order")', () => effect {
+  const result = try deductions(
+    [creditAt("2026-11-10T12:00:00Z", 15)],
+    [
+      penaltyAt("pen-later", "2026-11-05T00:30:00Z", 15),
+      penaltyAt("pen-earlier", "2026-11-05T01:00:00+02:00", 15),
+    ],
+    projects,
+  )
+  try Effect.try(() => assert.deepStrictEqual(
+    { byActor: [...result.byActor], byPenalty: [...result.byPenalty] },
+    { byActor: [[alice.id, 15]], byPenalty: [["pen-earlier", 15]] },
+  ))
+})
