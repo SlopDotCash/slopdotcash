@@ -269,7 +269,7 @@ effect function automatedReviews(pull: MergedPull, mergedAt: number, credited: R
   for (const review of pull.automatedReviews) {
     if (sameActor(review.author, pull.author) || credited.has(review.author.id) || review.workUnitId.includes("_legacy_")) continue
     if (pull.ratification === null || !pull.ratification.proposals.includes(review.id)) continue
-    if ((try millisAt(review.createdAt, review.id)) > mergedAt || context.ledger.scored(pull.repository, review.id)) continue
+    if ((try millisAt(review.createdAt, review.id)) >= mergedAt || context.ledger.scored(pull.repository, review.id)) continue
     const thirds = automatedThirds[review.reviewLoad]
     const scored = try local.credit({
       id: `${pull.id}:automated-review:${review.id}`,

@@ -1399,6 +1399,16 @@ import { seededGithub, slopbotFake } from fakes
     ]))
   })
 
+  it.effect('Automated review at the merge instant earns no credit: a review created exactly when its pull request merges is post-merge, like a human review submitted at that instant (spec/points/reviews.md, "Qualification excludes bots, self-review, repeated comments, empty reviews, and post-merge reviews")', () => effect {
+    const atMerge: AutomatedReview = { id: "IC_auto1", kind: "comment", url: `https://github.com/${repository}/pull/701#IC_auto1`, author: quin, createdAt: "2026-11-08T10:00:00Z", reviewLoad: "deep", workUnitId: "wu_slop_auto", traceUpload: true }
+    const merged = pull(701, "2026-11-08T10:00:00Z", leo, [commit("m1", leo, 10, 0), commit("m2", nia, 10, 0)], { ratification: ratification(leo, "head-701", { coRatifiers: [mia], proposals: ["IC_auto1"] }), automatedReviews: [atMerge] })
+    const scoring = try scoreSnapshot(facts([merged]))
+    try Effect.try(() => assert.deepStrictEqual(plain({ credited: scoring.ledger.map((event) => [event.id, event.scoreThirds]), held: scoring.held }), {
+      credited: [["PR_701:merged", 4.5], ["PR_701:merged:U_nia", 4.5]],
+      held: [],
+    }))
+  })
+
   const vic = actor("vic")
   const lee = actor("lee")
   const oscar = actor("oscar")
