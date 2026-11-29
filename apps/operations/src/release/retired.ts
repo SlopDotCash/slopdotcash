@@ -9,6 +9,7 @@ export interface Retired {
 }
 
 const inactiveExecutor = "Inactive payment executor role: Slop deploys no relayer and no dispatcher (PRD PAY-04); removal only by an owner-approved operator plan";
+const inactiveTestnetKeeper = "Operator-deployed testnet payment keeper outside Slop's site/Worker release workflow (PRD PAY-04); removal only by an owner-approved operator plan";
 
 const paymentStacks = [
   "slop-payments-base-mainnet",
@@ -21,10 +22,19 @@ const paymentStacks = [
   "slop-payments-solana-devnet-staging",
 ] as const;
 
-export const retired: ReadonlyArray<Retired> = paymentStacks.flatMap((stack) => [
-  { kind: "script", name: `${stack}-relayer`, reason: inactiveExecutor },
-  { kind: "script", name: `${stack}-dispatcher`, reason: inactiveExecutor },
-]);
+const testnetKeepers = [
+  "slop-testnet-keeper-base-sepolia",
+  "slop-testnet-keeper-ethereum-sepolia",
+  "slop-testnet-keeper-robinhood-testnet",
+] as const;
+
+export const retired: ReadonlyArray<Retired> = [
+  ...paymentStacks.flatMap((stack) => [
+    { kind: "script" as const, name: `${stack}-relayer`, reason: inactiveExecutor },
+    { kind: "script" as const, name: `${stack}-dispatcher`, reason: inactiveExecutor },
+  ]),
+  ...testnetKeepers.map((name) => ({ kind: "script" as const, name, reason: inactiveTestnetKeeper })),
+];
 
 /** @throws {never} */
 export function retiredScripts(): ReadonlySet<string> {
