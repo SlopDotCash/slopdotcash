@@ -112,7 +112,7 @@ effect function stepped(current: Dispatch, event: DispatchEvent) {
   return applyDispatch(current, event) catch () => undefined
 }
 
-interface Leased {
+export interface Leased {
   readonly deployment: PaymentDeployment
   readonly asset: VaultAsset
   readonly obligationId: string
@@ -126,7 +126,7 @@ effect function projected(leased: Leased, rows: ObligationRows, requests: Readon
   return try project(projection, rows)
 }
 
-effect function acquire(leased: Leased) {
+export effect function acquire(leased: Leased) {
   return try update(obligationAggregate(leased.obligationId), (rows) => effect {
     const current = try projected(leased, rows, [])
     if (current === undefined || (try delivered(current.settlement, { tag: "TakeLease", token: leaseHorizon + 1 })) === undefined) return { value: false, writes: [] } satisfies Decision<boolean>
@@ -139,7 +139,7 @@ effect function acquire(leased: Leased) {
 
 const leaseRead: DispatchRequest = { token: ownToken, phase: "LeaseRead", binding: noBinding, key: "" }
 
-effect function capture(leased: Leased) {
+export effect function capture(leased: Leased) {
   const { state } = try load(obligationAggregate(leased.obligationId))
   const current = try projected(leased, state, [leaseRead])
   if (current === undefined) return undefined
@@ -147,7 +147,8 @@ effect function capture(leased: Leased) {
   return next === undefined ? undefined : request(next.delivery, ownToken)
 }
 
-type Prepared = { readonly kind: "Park" } | { readonly kind: "Send"; readonly request: DispatchRequest; readonly projected: Projected } | { readonly kind: "Lost" }
+export type Prepared = { readonly kind: "Park" } | { readonly kind: "Send"; readonly request: DispatchRequest; readonly projected: Projected } | { readonly kind: "Lost" }
+export type PrepareMode = "any" | "park" | "reuse" | "prepare"
 
 const lost: Prepared = { kind: "Lost" }
 const parked: Prepared = { kind: "Park" }
@@ -156,13 +157,13 @@ function sending(sent: DispatchRequest, current: Projected): Prepared {
   return { kind: "Send", request: sent, projected: current }
 }
 
-effect function prepare(leased: Leased, claimed: DispatchRequest, key: string) {
+export effect function prepare(leased: Leased, claimed: DispatchRequest, key: string, mode: PrepareMode = "any") {
   return try update(obligationAggregate(leased.obligationId), (rows) => effect {
     const current = try projected(leased, rows, [claimed])
     if (current === undefined) return { value: lost, writes: [] } satisfies Decision<Prepared>
     const delivery = current.settlement.delivery
     const now = try isoNow()
-    if (canPark(delivery, ownToken)) {
+    if ((mode === "any" || mode === "park") && canPark(delivery, ownToken)) {
       const after = try stepped(delivery, { type: "park", token: ownToken })
       if (after === undefined) return { value: lost, writes: [] } satisfies Decision<Prepared>
       const state = after.queue === "Ready" ? "ready" : "held"
@@ -170,7 +171,8 @@ effect function prepare(leased: Leased, claimed: DispatchRequest, key: string) {
       if (state === "held") writes.push(...try heldNotices(leased.deployment, leased.obligationId, current.reservation.githubUserId, now))
       return { value: parked, writes } satisfies Decision<Prepared>
     }
-    if (claimed.key !== "") {
+    if (mode === "park") return { value: lost, writes: [] } satisfies Decision<Prepared>
+    if (mode === "reuse" || (mode === "any" && claimed.key !== "")) {
       const reused = try stepped(delivery, { type: "reuse", token: ownToken })
       if (reused === undefined) return { value: lost, writes: [] } satisfies Decision<Prepared>
       return { value: sending(request(reused, ownToken), current), writes: [] } satisfies Decision<Prepared>
@@ -184,27 +186,38 @@ effect function prepare(leased: Leased, claimed: DispatchRequest, key: string) {
   })
 }
 
-effect function ambiguous(leased: Leased, sent: DispatchRequest) {
+export effect function ambiguous(leased: Leased, sent: DispatchRequest) {
   return try update(obligationAggregate(leased.obligationId), (rows) => effect {
-    const current = try projected(leased, rows, [sent])
-    if (current === undefined || (try delivered(current.settlement, { tag: "NoteAmbiguity", token: ownToken })) === undefined) return { value: undefined, writes: [] } satisfies Decision<undefined>
+    const current = try projected(leased, rows, [sent], "captured-reply")
+    if (current === undefined || (try delivered(current.settlement, { tag: "NoteAmbiguity", token: ownToken })) === undefined) return { value: false, writes: [] } satisfies Decision<boolean>
     const now = try isoNow()
     return {
-      value: undefined,
+      value: true,
       writes: [
         sql`UPDATE payment_attempts SET state = 'unknown' WHERE id = ${sent.key} AND state IN ('prepared', 'unknown')`,
         sql`UPDATE payment_outbox SET state = 'ready', lease_token = NULL, lease_until = NULL, updated_at = ${now} WHERE obligation_id = ${leased.obligationId} AND lease_token = ${leased.lease}`,
       ],
-    } satisfies Decision<undefined>
+    } satisfies Decision<boolean>
   })
 }
 
-effect function succeeded(leased: Leased, sent: DispatchRequest, transaction: string) {
+export interface RecordedSuccess {
+  readonly applied: boolean
+  readonly accepted: boolean
+}
+
+const unappliedSuccess: RecordedSuccess = { applied: false, accepted: false }
+
+function recordedSuccess(accepted: boolean): RecordedSuccess {
+  return { applied: true, accepted }
+}
+
+export effect function recordSuccess(leased: Leased, sent: DispatchRequest, transaction: string) {
   return try update(obligationAggregate(leased.obligationId), (rows) => effect {
     const current = try projected(leased, rows, [sent], "captured-reply")
-    if (current === undefined) return { value: false, writes: [] } satisfies Decision<boolean>
+    if (current === undefined) return { value: unappliedSuccess, writes: [] } satisfies Decision<RecordedSuccess>
     const next = try delivered(current.settlement, { tag: "NoteSuccess", token: ownToken, tx: transaction })
-    if (next === undefined) return { value: false, writes: [] } satisfies Decision<boolean>
+    if (next === undefined) return { value: unappliedSuccess, writes: [] } satisfies Decision<RecordedSuccess>
     const accepted = attempt(next.delivery, sent.key).tx === transaction
     const owned = current.settlement.delivery.token === ownToken && current.settlement.delivery.queue === "Processing"
     const now = try isoNow()
@@ -212,8 +225,12 @@ effect function succeeded(leased: Leased, sent: DispatchRequest, transaction: st
     if (accepted) writes.push(sql`UPDATE payment_attempts SET state = 'submitted', transaction_id = ${transaction} WHERE id = ${sent.key} AND ((transaction_id IS NULL AND state IN ('prepared', 'unknown', 'submitted', 'failed')) OR (transaction_id = ${transaction} AND state IN ('prepared', 'unknown', 'submitted')))`)
     if (owned) writes.push(sql`UPDATE payment_outbox SET state = ${outboxStates[accepted ? "Submitted" : "Held"]}, lease_token = NULL, lease_until = NULL, updated_at = ${now} WHERE obligation_id = ${leased.obligationId} AND lease_token = ${leased.lease}`)
     if (owned && !accepted) writes.push(...try heldNotices(leased.deployment, leased.obligationId, current.reservation.githubUserId, now))
-    return { value: accepted, writes } satisfies Decision<boolean>
+    return { value: recordedSuccess(accepted), writes } satisfies Decision<RecordedSuccess>
   })
+}
+
+effect function succeeded(leased: Leased, sent: DispatchRequest, transaction: string) {
+  return (try recordSuccess(leased, sent, transaction)).accepted
 }
 
 export effect function dispatchPayment(deployment: PaymentDeployment, asset: VaultAsset, obligationId: string) {
