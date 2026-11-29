@@ -5,7 +5,7 @@ import { parsePeriod } from "@repo/settlement/kernels/calendar"
 import { type CallFailure, call } from "../../platform/api.vibe"
 import { type EvmConnection, evmRequest, sendTransaction } from "../core/evm.vibe"
 import { callPlan } from "./evmCalls.ts"
-import { type EvmVault, VaultActionRefused, requireVaultWallet } from "./evmVault.vibe"
+import { type EvmVault, VaultActionRefused, enterVaultWallet, requireVaultWallet } from "./evmVault.vibe"
 import type { EvmReleasePlan, OwnerPlan } from "./ownerPlans.schema.ts"
 
 export type { ReleaseReady }
@@ -94,7 +94,7 @@ export function releasePlanOf(from: string, vault: EvmVault, ready: ReleaseReady
 }
 
 export effect function sendEvmRelease<E>(connection: EvmConnection, vault: EvmVault, ready: ReleaseReady, beforePrompt: (plan: EvmReleasePlan) => void!E) {
-  try requireVaultWallet(connection, vault)
+  try enterVaultWallet(connection, vault)
   const owner = vault.owner.toLowerCase()
   if (connection.address.toLowerCase() !== owner) throw refused(releaseMessages.ownerWallet)
   const { transaction } = ready

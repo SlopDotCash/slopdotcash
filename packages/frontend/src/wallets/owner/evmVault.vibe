@@ -9,7 +9,7 @@ import { EVM_NATIVE_ASSET } from "@repo/settlement/kernels/networks"
 import { type ApprovalEvidence, approvalSettled } from "../../../gen/frontend__batchedDeposit.ts"
 import { networkLabel } from "../../kernels/assetText.ts"
 import { WalletFailed } from "../core/discovery.vibe"
-import { type EvmConnection, evmChainId, evmRequest, requireSelected, sendTransaction } from "../core/evm.vibe"
+import { type EvmConnection, evmChainId, evmRequest, offChainMessage, reachChain, requireSelected, sendTransaction } from "../core/evm.vibe"
 import { failureOf } from "../core/injected.ts"
 import { type Call, type Operation, type Step, type VaultCallTerms, type VaultReview, allowanceData, balanceOfData, batchCalls, batchPlan, callPlan, codeBytes, hexQuantity, quantityValue, samePlannedCall, transferCall, wordValue } from "./evmCalls.ts"
 import { type BatchReport, type ExpectedCall, type WalletReceipt, atomicSupported, batchReferenceOf, batchRefusedCode, batchReport, blockHashOf, blockNumberOf, canonicalReceipt, canonicalReceiptAtIndex, expectedOf, isTransactionHash, matchesCall, receiptOf, receiptStatus, transactionOf, vaultEvents } from "./evmEvidence.ts"
@@ -111,7 +111,13 @@ function same(left: string, right: string): boolean {
 
 export effect function requireVaultWallet(connection: EvmConnection, vault: EvmVault) {
   const chain = try evmChainId(connection)
-  if (chain !== vault.chainId) throw refused(`Switch your wallet to ${networkLabel(vault.network)}, then review again.`)
+  if (chain !== vault.chainId) throw refused(offChainMessage("elsewhere", networkLabel(vault.network), vault.chainId))
+  try requireSelected(connection, vault.chainId)
+}
+
+export effect function enterVaultWallet(connection: EvmConnection, vault: EvmVault) {
+  const reach = try reachChain(connection, vault.chainId)
+  if (reach !== "reached") throw refused(offChainMessage(reach, networkLabel(vault.network), vault.chainId))
   try requireSelected(connection, vault.chainId)
 }
 
@@ -220,7 +226,7 @@ effect function walletBalance(connection: EvmConnection, vault: EvmVault, native
 }
 
 export effect function reviewTransfer(connection: EvmConnection, vault: EvmVault, operation: Operation, amount: string, evidence: Evidence, extraCall: boolean = false) {
-  try requireVaultWallet(connection, vault)
+  try enterVaultWallet(connection, vault)
   const terms = termsOf(vault)
   if (evidence === "latest" && (operation !== "deposit" || terms.native || !same(connection.address, vault.owner))) throw refused(evmVaultMessages.waitRegistered)
   const totals = try readVault(connection, vault, evidence)

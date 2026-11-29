@@ -87,6 +87,24 @@ export effect function switchChain(connection: EvmConnection, chainId: bigint) {
   try evmRequest(connection, "wallet_switchEthereumChain", [{ chainId: `0x${chainId.toString(16)}` }])
 }
 
+export type Reach = "reached" | "unable" | "elsewhere"
+
+export function offChainMessage(reach: Exclude<Reach, "reached">, label: string, chainId: bigint): string {
+  return reach === "unable"
+    ? `Your wallet could not switch to ${label} (chain id ${chainId}). Add or turn on that network in your wallet, then review again.`
+    : `Switch your wallet to ${label}, then review again.`
+}
+
+export effect function reachChain(connection: EvmConnection, chainId: bigint) {
+  if ((try evmChainId(connection)) === chainId) return "reached" satisfies Reach
+  const refusal = switchChain(connection, chainId) catch effect (error) => {
+    if (error._tag !== "WalletFailed") throw error
+    return "unable" satisfies Reach
+  }
+  if (refusal === "unable") return refusal
+  return ((try evmChainId(connection)) === chainId ? "reached" : "elsewhere") satisfies Reach
+}
+
 export effect function personalSign(connection: EvmConnection, message: string) {
   const signature = try evmRequest(connection, "personal_sign", [utf8Hex(message), connection.address])
   if (typeof signature !== "string") throw new WalletFailed({ message: "Your wallet did not return a signature." })
