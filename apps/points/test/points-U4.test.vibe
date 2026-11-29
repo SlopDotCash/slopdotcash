@@ -206,7 +206,7 @@ it.live('Paused, retired, quarantined and unregistered legacy projects are never
   })
 })
 
-it.live('A changed review census recollects every source once and a second change stops the collection (spec/points/census.md, "A live collection spends at most 4,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget")', () => effect {
+it.live('A changed review census recollects every source once and a second change stops the collection (spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget")', () => effect {
   const clock = settableClock(start)
   const world = try Effect.try(() => seeded(clock.now))
   const pull = { id: nodeIdOf(world.fake, 4) }

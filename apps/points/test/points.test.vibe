@@ -546,7 +546,7 @@ import { seededGithub, slopbotFake } from fakes
     return { batches, fetcher }
   }
 
-  it.live('A GitHub GraphQL collection splits a batch the gateway cannot build, waits once for a drained window and then stops (spec/points/census.md, "A live collection spends at most 4,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget")', () => effect {
+  it.live('A GitHub GraphQL collection splits a batch the gateway cannot build, waits once for a drained window and then stops (spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget")', () => effect {
     const clock = settableClock(start)
     const world = try Effect.try(() => seeded(clock.now))
     const fake = world.fake
@@ -3389,7 +3389,7 @@ import { seededGithub, slopbotFake } from fakes
     return { outcome: typeof outcome === "string" ? outcome : "Published", written, bytes }
   }
 
-  it.live('Collect merged work end to end through the ValueInputs port (spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/census.md, "Only a complete census is ready for publication"; spec/points/census.md, "A live collection spends at most 4,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/points/modelAttribution.md, "The status is complete, partial, invalid or missing, in that order"; spec/points/scoringPolicy.md, "A valid ratification takes precedence and a later assessment cannot replace it")', () => effect {
+  it.live('Collect merged work end to end through the ValueInputs port (spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/census.md, "Only a complete census is ready for publication"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/points/modelAttribution.md, "The status is complete, partial, invalid or missing, in that order"; spec/points/scoringPolicy.md, "A valid ratification takes precedence and a later assessment cannot replace it")', () => effect {
     const world = try Effect.try(() => seeded())
     provide Layer.mergeAll(NodeServices.layer, Layer.provide(systemGit, NodeServices.layer), webCrypto, scoringInputs(world)) {
     const fs = try FileSystem.FileSystem
