@@ -70,6 +70,12 @@ financial history, and each recipient's participation ban and the current
 revision's [payout exclusions](./payoutExclusions.md). The reviewed
 eligibility of every recipient must equal the current one, or the import
 refuses; eligible recipients split the whole pool by largest remainder.
+A first Slop import also checks its reviewed winning merged-request source
+census against canonical public Points and official repository evidence. A
+winner missing from that census holds the import until protected review binds
+its archive disposition. The approved assessment cut names both scoped
+journals. The private Points revision count and absence of newer scoped
+assessment records are checked in the same write as the other import guards.
 
 ```quint
 pure def entryFor(o: OctoberImport, project: int): PacketEntry =
