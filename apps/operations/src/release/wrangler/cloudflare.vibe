@@ -73,6 +73,39 @@ effect function collected<E>(stream: Stream.Stream<Uint8Array, E>, limit: number
   return bytes
 }
 
+effect function collectedTail<E>(stream: Stream.Stream<Uint8Array, E>, limit: number) {
+  let chunks: Uint8Array[] = []
+  let size = 0
+  try Stream.runForEach(stream, (chunk) => effect {
+    if (chunk.length >= limit) {
+      chunks = [chunk.slice(chunk.length - limit)]
+      size = limit
+      return
+    }
+    chunks.push(chunk)
+    size += chunk.length
+    while (size > limit) {
+      const head = chunks[0]
+      if (head === undefined) break
+      const overflow = size - limit
+      if (head.length <= overflow) {
+        chunks.shift()
+        size -= head.length
+      } else {
+        chunks[0] = head.slice(overflow)
+        size = limit
+      }
+    }
+  })
+  const bytes = new Uint8Array(size)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.length
+  }
+  return bytes
+}
+
 function categoryOf(text: string, timedOut: boolean): CommandCategory {
   if (/unauthorized|authentication|forbidden|\b(?:401|403)\b/iu.test(text)) return "authentication"
   if (/rate.?limit|\b429\b/iu.test(text)) return "rate-limit"
@@ -133,11 +166,12 @@ export function cloudflare(options: CloudflareOptions) {
     effect function execute(tool: string, command: string, step: string, call: Call) {
       const ran = scoped(effect {
         const handle = try spawner.spawn(ChildProcess.make(command, call.args, { cwd: call.cwd ?? root, env: call.quiet === true ? { ...env, WRANGLER_LOG: "error" } : env, extendEnv: false, stdin: "ignore" }))
-        const [stdout, stderr, code] = try.all [collected(handle.stdout, outputLimit), collected(handle.stderr, errorLimit), handle.exitCode]
+        const [stdout, stderr, code] = try.all [collected(handle.stdout, outputLimit), collectedTail(handle.stderr, errorLimit), handle.exitCode]
         return { stdout, stderr, code: Number(code) }
       })
-      const output = timeout(ran, Duration.seconds(call.seconds ?? defaultSeconds)) catch effect () => {
-        throw new ToolFailed({ tool, step, message: `${tool} did not finish within its bound or exceeded its output bound`, command: commandFailure(undefined) })
+      const output = timeout(ran, Duration.seconds(call.seconds ?? defaultSeconds)) catch effect (error) => {
+        const detail = error instanceof OutputLimit ? `${tool} exceeded its output bound` : `${tool} did not finish within its bound`
+        throw new ToolFailed({ tool, step, message: `${step}: ${detail}`, command: commandFailure(undefined) })
       }
       if (output.code !== 0) throw new ToolFailed({ tool, step, message: `${tool} exited ${output.code}: ${lastLine(output.stderr)}`, command: commandFailure(output) })
       return new TextDecoder().decode(output.stdout)

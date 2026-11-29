@@ -487,6 +487,9 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
       try written(files.join(bundle, "apps/security/dist/sandbox.js"), "export default { fetch: () => new Response('ok') }\n")
       try written(files.join(bundle, "apps/security/sandbox/.build/merge.mjs"), "export default {}\n")
       const sandboxTag = Effect.provide(publishContainerWorker(sandboxReviewed, sandboxPublication), containerStub) catch (error) => described(error)
+      const tool = try Cloudflare
+      const noisyOk = (try tool.node("noisy build", { args: ["-e", "process.stderr.write('x'.repeat(96 * 1024) + '\\n'); process.stdout.write('built\\n')"] })).trim()
+      const noisyFail = tool.node("noisy fail", { args: ["-e", "process.stderr.write('x'.repeat(96 * 1024) + '\\nfinal stderr cause\\n'); process.exitCode = 1"] }) catch (error) => described(error)
       return {
         isolation,
         isolationAsked,
@@ -513,6 +516,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
         submissionFee,
         repoTables: { owned: repoOwners.size, undeclared: repoUndeclared },
         sandboxContainer: { missingMerge: sandboxMissingMerge, tag: sandboxTag, ...containerObserved },
+        stderrTail: { noisyOk, noisyFail },
       }
     }
     const cwd = files.resolve()
@@ -586,6 +590,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
         baseImageAbsolute: true,
         deployedDigest: `registry.cloudflare.com/${accountId}/slop-vetting-sandbox-staging@sha256:${"a".repeat(64)}`,
       },
+      stderrTail: { noisyOk: "built", noisyFail: "noisy fail: node exited 1: final stderr cause" },
     }))
   }), 600_000)
 })
