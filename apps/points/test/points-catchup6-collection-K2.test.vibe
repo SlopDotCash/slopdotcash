@@ -197,6 +197,126 @@ it.live(`Read immutable Git objects without spending the GitHub allowance (spec/
   }
 })
 
+it.live(`A commit page is answered from a local clone only behind its setting, and one that differs from GitHub's stops the collection (spec/points/localGitObjects.md, "Story: Read immutable Git objects without spending the GitHub allowance")`, () => effect {
+  const clock = settableClock(start)
+  const world = try Effect.try(() => seeded(clock.now))
+  const fake = world.fake
+  provide NodeServices.layer, systemGit, clock.layer {
+    const fs = try FileSystem.FileSystem
+    const checked = try scoped(effect {
+      const temporary = try fs.makeTempDirectoryScoped()
+      const recordedText = try fs.readFileString(`${fixtures}/github-commit-pages.json`)
+      const recorded = try Effect.try(() => JSON.parse(recordedText) as { readonly responses: Readonly<Record<string, Body>> })
+      const paths = Object.keys(recorded.responses)
+      const [renamePage = "", addedPage = "", javaPage = ""] = paths
+      const mirrors = `${temporary}/mirrors`
+      const asi = try bare(mirrors, "SlopDotCash", "asi")
+      try git(asi, ["unpack-objects", "-q"], try fs.readFile(`${fixtures}/commit-pages-asi.pack`))
+      const eliza = try bare(mirrors, "elizaOS", "eliza")
+      try git(eliza, ["unpack-objects", "-q"], try fs.readFile(`${fixtures}/commit-pages-eliza.pack`))
+      const synthetic = try bare(mirrors, "owner", "repo")
+      const one = try git(synthetic, ["hash-object", "-w", "--stdin"], "one\n")
+      const two = try git(synthetic, ["hash-object", "-w", "--stdin"], "two\n")
+      const baseTree = try git(synthetic, ["mktree"], `100644 blob ${one}\ta.txt\n100644 blob ${one}\tkeep.txt\n`)
+      const base = try git(synthetic, ["commit-tree", baseTree, "-m", "base"])
+      effect function child(tree: string) {
+        const made = try git(synthetic, ["mktree"], tree)
+        return try git(synthetic, ["commit-tree", made, "-p", base, "-m", "child"])
+      }
+      const plain = try child(`100644 blob ${two}\ta.txt\n100644 blob ${one}\tkeep.txt\n100644 blob ${two}\tnew.txt\n`)
+      const modeOnly = try child(`100755 blob ${one}\ta.txt\n100644 blob ${one}\tkeep.txt\n`)
+      const spacedPath = try child(`100644 blob ${one}\ta.txt\n100644 blob ${two}\tb c.txt\n100644 blob ${one}\tkeep.txt\n`)
+      const typeChange = try child(`120000 blob ${one}\ta.txt\n100644 blob ${one}\tkeep.txt\n`)
+      const unchanged = try git(synthetic, ["commit-tree", baseTree, "-p", base, "-m", "same tree"])
+      const version = try git(synthetic, ["--version"])
+      const page = (sha: string, query = "?per_page=100&page=1") => `/repos/owner/repo/commits/${sha}${query}`
+
+      const off = try localGitObjects(mirrors)
+      const whenOff = { read: try body(off, renamePage), stats: try off.stats(), hook: off.commitPages === undefined }
+      const unmeasured = try localGitObjects(mirrors, { commitPages: { gitVersions: ["git version 0.0.0"], auditOneIn: 1, auditSalt: "day" } })
+      const whenUnmeasured = { read: try body(unmeasured, renamePage), hook: unmeasured.commitPages === undefined }
+
+      const on = try localGitObjects(mirrors, { commitPages: { gitVersions: [version], auditOneIn: 4_294_967_295, auditSalt: "day" } })
+      const recordedReads = try Effect.forEach(paths, (path) => body(on, path))
+      const secondPage = try body(on, renamePage.replace("&page=1", "&page=2"))
+      const shaped = try body(on, page(plain))
+      const empty = try body(on, page(unchanged))
+      const declined = try Effect.forEach([page(modeOnly), page(spacedPath), page(typeChange), page(zeros)], (path) => body(on, path))
+      const unoffered = try Effect.forEach([
+        page(plain, ""),
+        page(plain, "?per_page=30&page=1"),
+        page(plain, "?per_page=100"),
+        renamePage.replace("SlopDotCash/asi", "slopdotcash/ASI"),
+      ], (path) => body(on, path))
+      const onStats = try on.stats()
+
+      const auditing = try localGitObjects(mirrors, { commitPages: { gitVersions: [version], auditOneIn: 1, auditSalt: "day" } })
+      answers(fake, exact("GET", renamePage), [() => jsonAnswer(recorded.responses[renamePage])])
+      answers(fake, exact("GET", addedPage), [() => jsonAnswer({ ...recorded.responses[addedPage], stats: { total: 1, additions: 1, deletions: 0 } })])
+      const from = fake.requests.length
+      const transport = Layer.provide(ingestionGitHub({ token: Redacted.make(world.token), localGitObjects: auditing }), outboundVia(fetcherOf(fake)))
+      const audited = try (effect {
+        provide transport {
+          const reads = try GitHub
+          const agreed = try reads.json(renamePage, Schema.Unknown)
+          const differed = reads.json(addedPage, Schema.Unknown) catch () => "refused"
+          const afterwards = reads.json(javaPage, Schema.Unknown) catch () => "refused"
+          return { agreed, differed, afterwards, asked: fake.requests.slice(from).map((request) => request.url) }
+        }
+      })
+      const auditStats = try auditing.stats()
+
+      const shadowing = try localGitObjects(mirrors, { commitPages: { gitVersions: [version], auditOneIn: 4_294_967_295, auditSalt: "day", shadow: true } })
+      const altered = { ...recorded.responses[addedPage], stats: { total: 1, additions: 1, deletions: 0 } }
+      answers(fake, exact("GET", addedPage), [() => jsonAnswer(altered)])
+      answers(fake, exact("GET", javaPage), [() => jsonAnswer(recorded.responses[javaPage])])
+      const shadowTransport = Layer.provide(ingestionGitHub({ token: Redacted.make(world.token), localGitObjects: shadowing }), outboundVia(fetcherOf(fake)))
+      const shadowed = try (effect {
+        provide shadowTransport {
+          const reads = try GitHub
+          return [try reads.json(addedPage, Schema.Unknown), try reads.json(javaPage, Schema.Unknown)]
+        }
+      })
+      const shadowStats = try shadowing.stats()
+
+      const header = recorded.responses[renamePage] ?? {}
+      return {
+        actual: { whenOff, whenUnmeasured, recordedReads, secondPage, shaped, empty, declined, unoffered, onStats, audited, auditStats, shadowed, shadowStats },
+        expected: {
+          whenOff: { read: null, stats: { served: 0, declined: 0 }, hook: true },
+          whenUnmeasured: { read: null, hook: true },
+          recordedReads: paths.map((path) => recorded.responses[path]),
+          secondPage: { ...header, files: [] },
+          shaped: {
+            sha: plain,
+            html_url: `https://github.com/owner/repo/commit/${plain}`,
+            parents: [{ sha: base }],
+            stats: { total: 3, additions: 2, deletions: 1 },
+            files: [
+              { sha: two, filename: "a.txt", status: "modified", additions: 1, deletions: 1, changes: 2, blob_url: `https://github.com/owner/repo/blob/${plain}/a.txt`, patch: "@@ -1 +1 @@\n-one\n+two" },
+              { sha: two, filename: "new.txt", status: "added", additions: 1, deletions: 0, changes: 1, blob_url: `https://github.com/owner/repo/blob/${plain}/new.txt`, patch: "@@ -0,0 +1 @@\n+two" },
+            ],
+          },
+          empty: { sha: unchanged, html_url: `https://github.com/owner/repo/commit/${unchanged}`, parents: [{ sha: base }], stats: { total: 0, additions: 0, deletions: 0 }, files: [] },
+          declined: [null, null, null, null],
+          unoffered: [null, null, null, null],
+          onStats: { served: 0, declined: 0, commitPages: { served: paths.length + 3, declined: 4, audited: 0, mismatches: 0 } },
+          audited: {
+            agreed: recorded.responses[renamePage],
+            differed: "refused",
+            afterwards: "refused",
+            asked: [`${githubApi}${renamePage}`, `${githubApi}${addedPage}`],
+          },
+          auditStats: { served: 0, declined: 0, commitPages: { served: 2, declined: 0, audited: 2, mismatches: 1 } },
+          shadowed: [altered, recorded.responses[javaPage]],
+          shadowStats: { served: 0, declined: 0, commitPages: { served: 2, declined: 0, audited: 2, mismatches: 1 } },
+        },
+      }
+    })
+    try same(checked.actual, checked.expected)
+  }
+})
+
 it.live('Read GitHub without retrying writes or inventing success: every exact GET retries two gateway errors (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit")', () => effect {
   const clock = settableClock(start)
   const world = try Effect.try(() => seeded(clock.now))

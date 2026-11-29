@@ -6,7 +6,7 @@ import { ConfigInvalid } from "@repo/platform/config"
 import { github, rateLimitHints, secondaryLimitMessage } from "@repo/platform/github"
 import { type Event, type Method, type Origin, type Page, type Read, Machine, initial, machineOver } from "../../gen/points__ingestion.effect.vibe"
 import { type CachedDiscussion, type DiscussionCache, type DiscussionEntry, parsedJson } from "./discussions.vibe"
-import type { LocalGitObjects } from "./localGit.vibe"
+import { type LocalGitObjects, commitPageAuditMessage } from "./localGit.vibe"
 import { replayed } from "./replayed.ts"
 
 export const requestTimeoutMs = 60_000
@@ -236,8 +236,11 @@ export function ingestion(options: TransportOptions = {}) {
         throw transportError(request, checkpointMessage)
       }
       if (begun.phase === "Checkpointed") throw transportError(request, checkpointMessage)
+      const pages = options.localGitObjects?.commitPages
+      if (pages?.refuted() === true) throw transportError(request, commitPageAuditMessage)
       const local = options.localGitObjects === undefined || address === null ? undefined : try options.localGitObjects.read(address, headers)
-      if (local !== undefined) return try orDie(Effect.try(() => replayed(request, 200, { "content-type": "application/json; charset=utf-8" }, local)))
+      const audited = local !== undefined && address !== null && pages?.auditDue(address) === true
+      if (local !== undefined && !audited) return try orDie(Effect.try(() => replayed(request, 200, { "content-type": "application/json; charset=utf-8" }, local)))
       const discussion = options.discussions?.entry(url, headers)
       let validator = discussion === undefined ? undefined : try discussion.read()
       const identity = immutableRead(url)
@@ -260,6 +263,7 @@ export function ingestion(options: TransportOptions = {}) {
         const state = try stepped(machine, { type: "respond", x: { status: answer.status, primaryDelay: hints.primaryDelay, retryAfter: hints.retryAfter, secondaryMessage } })
         if (state.phase === "Checkpointed") throw transportError(request, checkpointMessage)
         if (state.phase === "Returned") {
+          if (audited && local !== undefined && address !== null && pages !== undefined && answer.status === 200 && !(try pages.compared(address, local, answer.bytes))) throw transportError(request, commitPageAuditMessage)
           try retain(key, identity, answer)
           try remembered(discussion, answer, revalidated)
           return try orDie(Effect.try(() => replayed(request, answer.status, answer.headers, answer.bytes)))

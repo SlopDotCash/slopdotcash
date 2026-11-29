@@ -1,0 +1,114 @@
+{
+ "recorded": "GitHub REST commit pages fetched 29 November 2026, reduced to the fields the collector reads",
+ "responses": {
+  "/repos/SlopDotCash/asi/commits/f00b90fa139e1892dd53a5cac686f2b88cbadb5b?per_page=100&page=1": {
+   "sha": "f00b90fa139e1892dd53a5cac686f2b88cbadb5b",
+   "html_url": "https://github.com/SlopDotCash/asi/commit/f00b90fa139e1892dd53a5cac686f2b88cbadb5b",
+   "parents": [
+    {
+     "sha": "08ae96908716d2813dbde890ff63df26059f7a25"
+    }
+   ],
+   "stats": {
+    "total": 11,
+    "additions": 6,
+    "deletions": 5
+   },
+   "files": [
+    {
+     "sha": "a485a65ccf7d024c20164a337f0ea2e0eafe3a52",
+     "filename": "outputs/reference_life_control_calibration/discounted-sarsa-horizon-2026-10-15/plot-audit-2026-11-01/MANIFEST.sha256",
+     "status": "modified",
+     "additions": 1,
+     "deletions": 2,
+     "changes": 3,
+     "blob_url": "https://github.com/SlopDotCash/asi/blob/f00b90fa139e1892dd53a5cac686f2b88cbadb5b/outputs%2Freference_life_control_calibration%2Fdiscounted-sarsa-horizon-2026-10-15%2Fplot-audit-2026-11-01%2FMANIFEST.sha256",
+     "patch": "@@ -1,3 +1,2 @@\n-7ad758f89f53dfce1afd005e8480f6c4259e3fbfc641a24ebced4f6bbf12c6d8  README.md\n+a6fa2d639bec2d51e13ff7e5e13e374b8ab04556aa9f6b9171a5ce02f6399c52  README.md\n 8277441af10a94669f60a6f61c18f819e712c709127f735cd6b7cfe51f23042c  plot_checked.py\n-d37759cfde02528f3e40dad3e29d1b703ed15763eaa29ebb40b66e03586df523  test_plot_checked.py"
+    },
+    {
+     "sha": "3e2ab716d40db5d0f967d3d9102cee7a61c720d6",
+     "filename": "outputs/reference_life_control_calibration/discounted-sarsa-horizon-2026-10-15/plot-audit-2026-11-01/README.md",
+     "status": "modified",
+     "additions": 1,
+     "deletions": 1,
+     "changes": 2,
+     "blob_url": "https://github.com/SlopDotCash/asi/blob/f00b90fa139e1892dd53a5cac686f2b88cbadb5b/outputs%2Freference_life_control_calibration%2Fdiscounted-sarsa-horizon-2026-10-15%2Fplot-audit-2026-11-01%2FREADME.md",
+     "patch": "@@ -23,5 +23,5 @@ output directory outside the experiment and record directories:\n \n ```text\n python outputs/reference_life_control_calibration/discounted-sarsa-horizon-2026-10-15/plot-audit-2026-11-01/plot_checked.py --records outputs/reference_life_control_calibration/discounted-sarsa-horizon-2026-10-15 --out /new/outside/path\n-python -m pytest outputs/reference_life_control_calibration/discounted-sarsa-horizon-2026-10-15/plot-audit-2026-11-01/test_plot_checked.py -q -o addopts=\"\"\n+python -m pytest tests/test_riverswim_discount_plot_checked.py -q -o addopts=\"\"\n ```"
+    },
+    {
+     "sha": "a3fbd17d0f754cd27044b84c57ad42acefcc8e13",
+     "filename": "tests/test_riverswim_discount_plot_checked.py",
+     "status": "renamed",
+     "additions": 4,
+     "deletions": 2,
+     "changes": 6,
+     "blob_url": "https://github.com/SlopDotCash/asi/blob/f00b90fa139e1892dd53a5cac686f2b88cbadb5b/tests%2Ftest_riverswim_discount_plot_checked.py",
+     "patch": "@@ -11,8 +11,9 @@\n \n import pytest\n \n-HERE = Path(__file__).resolve().parent\n-ROOT = HERE.parent\n+REPOSITORY = Path(__file__).resolve().parents[1]\n+ROOT = REPOSITORY / \"outputs/reference_life_control_calibration/discounted-sarsa-horizon-2026-10-15\"\n+HERE = ROOT / \"plot-audit-2026-11-01\"\n spec = importlib.util.spec_from_file_location(\"plot_checked\", HERE / \"plot_checked.py\")\n plot = importlib.util.module_from_spec(spec)\n spec.loader.exec_module(plot)\n@@ -68,6 +69,7 @@ def test_refuses_frozen_paths() -> None:\n \n \n def test_render_creates_nested_output_and_refuses_overwrite(tmp_path: Path) -> None:\n+    pytest.importorskip(\"matplotlib\")\n     output = tmp_path / \"new\" / \"nested\"\n     command = [\n         sys.executable,",
+     "previous_filename": "outputs/reference_life_control_calibration/discounted-sarsa-horizon-2026-10-15/plot-audit-2026-11-01/test_plot_checked.py"
+    }
+   ]
+  },
+  "/repos/SlopDotCash/asi/commits/496bfb428bc642694f625de07c93b097f1042565?per_page=100&page=1": {
+   "sha": "496bfb428bc642694f625de07c93b097f1042565",
+   "html_url": "https://github.com/SlopDotCash/asi/commit/496bfb428bc642694f625de07c93b097f1042565",
+   "parents": [
+    {
+     "sha": "7219aa2092eccc4971f94ad36c7aab51537c7a64"
+    }
+   ],
+   "stats": {
+    "total": 49,
+    "additions": 41,
+    "deletions": 8
+   },
+   "files": [
+    {
+     "sha": "2d338e0edd223db70b4d443380cd33272054ea1f",
+     "filename": "alberta_framework/steps/step5.py",
+     "status": "modified",
+     "additions": 11,
+     "deletions": 8,
+     "changes": 19,
+     "blob_url": "https://github.com/SlopDotCash/asi/blob/496bfb428bc642694f625de07c93b097f1042565/alberta_framework%2Fsteps%2Fstep5.py",
+     "patch": "@@ -350,14 +350,17 @@ def _state_feature_dim(state: DifferentialTDState) -> int:\n             dtype=jnp.float32,\n         )\n     _trusted_array(\"state.step_count\", state.step_count, shape=(), dtype=jnp.int32)\n-    if type(state.birth_timestamp) is not float or not math.isfinite(state.birth_timestamp):\n-        raise ValueError(\"state.birth_timestamp must be a finite built-in float\")\n-    if (\n-        type(state.uptime_s) is not float\n-        or not math.isfinite(state.uptime_s)\n-        or state.uptime_s < 0.0\n-    ):\n-        raise ValueError(\"state.uptime_s must be a finite non-negative built-in float\")\n+    for name in (\"birth_timestamp\", \"uptime_s\"):\n+        value = getattr(state, name)\n+        # lax.scan returns the initialized Python clocks as scalar JAX arrays.\n+        if isinstance(value, jax.Array):\n+            if value.shape != () or not jnp.issubdtype(value.dtype, jnp.floating):\n+                raise ValueError(f\"state.{name} must be a scalar floating array\")\n+            value = float(value)\n+        if type(value) is not float or not math.isfinite(value):\n+            raise ValueError(f\"state.{name} must be a finite float\")\n+        if name == \"uptime_s\" and value < 0.0:\n+            raise ValueError(\"state.uptime_s must be non-negative\")\n     return feature_dim\n \n "
+    },
+    {
+     "sha": "38247f15dd868c764534af6e07b8487613b82432",
+     "filename": "tests/test_step5_scan_continuation.py",
+     "status": "added",
+     "additions": 30,
+     "deletions": 0,
+     "changes": 30,
+     "blob_url": "https://github.com/SlopDotCash/asi/blob/496bfb428bc642694f625de07c93b097f1042565/tests%2Ftest_step5_scan_continuation.py",
+     "patch": "@@ -0,0 +1,30 @@\n+\"\"\"Continue Step 5 learning from its own returned scan state.\"\"\"\n+\n+import jax\n+import jax.numpy as jnp\n+import numpy as np\n+\n+from alberta_framework.steps.step5 import make_step5_td_learner, run_step5_scan\n+\n+\n+def test_step5_scan_continues_without_resetting_learning() -> None:\n+    learner = make_step5_td_learner()\n+    initial = learner.init(2)\n+    observations = jnp.array([[1.0, 0.0], [0.0, 1.0], [0.5, 0.5], [1.0, 1.0]])\n+    rewards = jnp.array([1.0, 0.5, -0.25, 1.5])\n+    following = jnp.roll(observations, -1, axis=0)\n+    first = run_step5_scan(learner, initial, observations[:2], rewards[:2], following[:2])\n+    continued = run_step5_scan(\n+        learner, first.state, observations[2:], rewards[2:], following[2:],\n+    )\n+    whole = run_step5_scan(learner, initial, observations, rewards, following)\n+    assert int(continued.state.step_count) == 4\n+    assert float(continued.state.uptime_s) >= float(first.state.uptime_s)\n+    for left, right in zip(\n+        jax.tree.leaves(continued.state.replace(uptime_s=0.0)),\n+        jax.tree.leaves(whole.state.replace(uptime_s=0.0)), strict=True,\n+    ):\n+        np.testing.assert_allclose(left, right, rtol=1e-6, atol=1e-7)\n+    np.testing.assert_allclose(\n+        jnp.concatenate([first.metrics, continued.metrics]), whole.metrics, rtol=1e-6, atol=1e-7,\n+    )"
+    }
+   ]
+  },
+  "/repos/elizaOS/eliza/commits/6b24975d1c2a7f037f94643a0347d421c213a7fc?per_page=100&page=1": {
+   "sha": "6b24975d1c2a7f037f94643a0347d421c213a7fc",
+   "html_url": "https://github.com/elizaOS/eliza/commit/6b24975d1c2a7f037f94643a0347d421c213a7fc",
+   "parents": [
+    {
+     "sha": "f3a6930177ca69a6134d2f817ed50c63aceda13a"
+    }
+   ],
+   "stats": {
+    "total": 17,
+    "additions": 12,
+    "deletions": 5
+   },
+   "files": [
+    {
+     "sha": "6febcb1dacae82ecf7d9db7f54d0a44e2d813f13",
+     "filename": "packages/os/android/notifications/src/main/java/ai/elizaos/app/NativeNotificationProjector.java",
+     "status": "modified",
+     "additions": 12,
+     "deletions": 5,
+     "changes": 17,
+     "blob_url": "https://github.com/elizaOS/eliza/blob/6b24975d1c2a7f037f94643a0347d421c213a7fc/packages%2Fos%2Fandroid%2Fnotifications%2Fsrc%2Fmain%2Fjava%2Fai%2Felizaos%2Fapp%2FNativeNotificationProjector.java",
+     "patch": "@@ -84,11 +84,7 @@ static boolean post(Context context, Class<? extends Activity> tapComponent, Str\n                 .addExtras(extras).build();\n         String tag = TAG + key;\n         manager.notify(tag, 0, post);\n-        boolean accepted = false;\n-        for (StatusBarNotification active : manager.getActiveNotifications()) {\n-            if (active.getId() == 0 && tag.equals(active.getTag()) && owner.equals(active.getNotification().extras.getString(OWNER))) accepted = true;\n-        }\n-        if (!accepted) { receipts.edit().remove(key).apply(); return false; }\n+        if (!listed(manager, tag, owner)) { receipts.edit().remove(key).apply(); return false; }\n         if (!group.isEmpty()) {\n             SharedPreferences.Editor retired = receipts.edit();\n             for (StatusBarNotification active : manager.getActiveNotifications()) {\n@@ -103,6 +99,17 @@ static boolean post(Context context, Class<? extends Activity> tapComponent, Str\n         return true;\n     }\n \n+    private static boolean listed(NotificationManager manager, String tag, String owner) throws InterruptedException {\n+        long end = android.os.SystemClock.elapsedRealtime() + 2000;\n+        do {\n+            for (StatusBarNotification active : manager.getActiveNotifications()) {\n+                if (active.getId() == 0 && tag.equals(active.getTag()) && owner.equals(active.getNotification().extras.getString(OWNER))) return true;\n+            }\n+            Thread.sleep(20);\n+        } while (android.os.SystemClock.elapsedRealtime() < end);\n+        return false;\n+    }\n+\n     /** Call before native deep-link capture. Only current-profile, private-token taps become routes. */\n     static boolean onOpened(Context context, Class<? extends Activity> tapComponent, Intent intent, String currentOwner) {\n         if (intent == null || !intent.hasExtra(OWNER)) return false;"
+    }
+   ]
+  }
+ }
+}

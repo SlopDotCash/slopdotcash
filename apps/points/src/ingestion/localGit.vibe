@@ -1,21 +1,47 @@
 // spec/points/localGitObjects.md, "A Git tree or commit read is answered from a local clone only when the answer is certain to equal GitHub's"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { isoAt } from "@repo/platform/clock"
-import { Git } from "@repo/platform/git"
+import { Git, runGit } from "@repo/platform/git"
 import { githubApi, githubJson } from "@repo/platform/github"
 import { type GitObjectKind, type GitQuery, type GitRead, type LocalObject, type LocalReads, Machine, canCrash, initial, machineOver, maxTreeEntries } from "../../gen/points__localGitObjects.effect.vibe"
+
+export interface CommitPageStats {
+  readonly served: number
+  readonly declined: number
+  readonly audited: number
+  readonly mismatches: number
+}
 
 export interface LocalGitStats {
   readonly served: number
   readonly declined: number
+  readonly commitPages?: CommitPageStats
 }
 
 export type LocalAnswer = Uint8Array | undefined
+
+export interface LocalCommitPages {
+  auditDue(url: URL): boolean
+  compared(url: URL, local: Uint8Array, github: Uint8Array): boolean!!
+  refuted(): boolean
+}
+
+export interface CommitPageOptions {
+  readonly gitVersions: ReadonlyArray<string>
+  readonly auditOneIn: number
+  readonly auditSalt: string
+  readonly shadow?: boolean
+}
+
+export interface LocalGitOptions {
+  readonly commitPages?: CommitPageOptions
+}
 
 export interface LocalGitObjects {
   read(url: URL, headers?: Readonly<Record<string, string>>): LocalAnswer!!
   stats(): LocalGitStats!!
   close(): void!!
+  readonly commitPages?: LocalCommitPages
 }
 
 interface GitObject {
@@ -45,9 +71,47 @@ interface Reads {
 
 interface Repository {
   readonly fullName: string
+  readonly gitDir: string
   readonly objects: CatFile
   readonly sizes: CatFile
   readonly reads: Reads
+}
+
+interface Change {
+  readonly oldMode: string
+  readonly newMode: string
+  readonly oldSha: string
+  readonly newSha: string
+  readonly status: string
+  readonly path: string
+  readonly previous?: string
+}
+
+interface PageFile {
+  readonly sha: string
+  readonly filename: string
+  readonly status: string
+  readonly additions: number
+  readonly deletions: number
+  readonly changes: number
+  readonly blob_url: string
+  readonly patch?: string
+  readonly previous_filename?: string
+}
+
+interface Listing {
+  readonly parents: ReadonlyArray<string>
+  readonly files: ReadonlyArray<PageFile>
+}
+
+type Listed = Listing | undefined
+
+interface CommitPages {
+  readonly options: CommitPageOptions
+  readonly services: Context.Context<Git | ChildProcessSpawner.ChildProcessSpawner>
+  readonly attributes: string
+  readonly listings: Map<string, Listed>
+  readonly counts: { served: number; declined: number; audited: number; mismatches: number }
 }
 
 interface RawEntry {
@@ -79,6 +143,29 @@ const blobModes = new Set(["100644", "100755", "120000"])
 const signatureHeaders = new Set(["gpgsig", "gpgsig-sha256", "mergetag"])
 const strictUtf8 = new TextDecoder("utf-8", { fatal: true })
 const encoder = new TextEncoder()
+const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+const commitPagePath = /^\/repos\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/commits\/([a-f0-9]{40})$/u
+const commitPageQuery = /^\?per_page=100&page=([1-9]\d{0,3})$/u
+const commitPageSize = 100
+const maxPageFiles = 99
+const maxFilePatchBytes = 60_000
+const maxCommitPatchBytes = 500_000
+const maxCommitLines = 15_000
+const maxListingBytes = 1024 * 1024
+const maxDiffBytes = 2 * 1024 * 1024
+const maxKeptListings = 32
+const diffSeconds = 60
+const zeroSha = "0".repeat(40)
+export const measuredGitVersions: ReadonlyArray<string> = ["git version 2.43.0"]
+export const commitPageAuditOneIn = 20
+export const commitPageAuditMessage = "A locally answered commit page differed from GitHub's"
+const headingAttributes = "*.py diff=python\n*.java diff=java\n*.html diff=html\n"
+const measuredHeadingExtensions = new Set(["", "css", "go", "gradle", "html", "java", "js", "json", "jsonl", "md", "mjs", "py", "rs", "sh", "sol", "svg", "toml", "ts", "tsx", "vibe", "yaml", "yml"])
+const measuredPath = /^[A-Za-z0-9_.()/@[\]-]+$/u
+const fileModes = new Set(["100644", "100755", "120000"])
+const statuses: Readonly<Record<string, string>> = { A: "added", D: "removed", M: "modified", R: "renamed" }
+const hunkStart = /^@@ -(\d+)(?:,\d+)? \+\d+(?:,\d+)? @@/u
+const diffSettings = ["-c", "core.quotepath=false", "-c", "diff.algorithm=myers", "-c", "diff.renames=true", "-c", "diff.context=3", "-c", "diff.interHunkContext=1", "-c", "diff.indentHeuristic=true", "-c", "diff.suppressBlankEmpty=false", "-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false"]
 const missing: Built = { kind: "missing" }
 const wrongType: Built = { kind: "wrongType" }
 const uncertain: Built = { kind: "uncertain" }
@@ -307,6 +394,246 @@ effect function commitBody(repository: Repository, sha: string) {
   } satisfies Built
 }
 
+function parentsOf(content: Uint8Array) {
+  const text = latin1(content)
+  const split = text.indexOf("\n\n")
+  if (split < 0) return undefined
+  const parents: string[] = []
+  for (const line of text.slice(0, split).split("\n")) {
+    if (!line.startsWith("parent ")) continue
+    const parent = line.slice("parent ".length)
+    if (!fullSha.test(parent)) return undefined
+    parents.push(parent)
+  }
+  return parents
+}
+
+function strictText(bytes: Uint8Array) {
+  try {
+    return strictUtf8.decode(bytes)
+  } catch {
+    return undefined
+  }
+}
+
+function changesOf(listing: Uint8Array) {
+  const changes: Change[] = []
+  let at = 0
+  while (at < listing.length) {
+    const headerEnd = listing.indexOf(0, at)
+    if (headerEnd < 0 || listing[at] !== 58) return undefined
+    const [oldMode = "", newMode = "", oldSha = "", newSha = "", status = "", ...extra] = latin1(listing.subarray(at + 1, headerEnd)).split(" ")
+    if (extra.length > 0 || !fullSha.test(oldSha) || !fullSha.test(newSha) || status === "") return undefined
+    const renamed = status.startsWith("R") || status.startsWith("C")
+    const firstEnd = listing.indexOf(0, headerEnd + 1)
+    const secondEnd = renamed && firstEnd >= 0 ? listing.indexOf(0, firstEnd + 1) : firstEnd
+    if (firstEnd < 0 || secondEnd < 0) return undefined
+    const first = strictText(listing.subarray(headerEnd + 1, firstEnd))
+    const second = renamed ? strictText(listing.subarray(firstEnd + 1, secondEnd)) : first
+    if (first === undefined || second === undefined) return undefined
+    changes.push({ oldMode, newMode, oldSha, newSha, status: status.slice(0, 1), path: second, ...(renamed ? { previous: first } : {}) })
+    at = secondEnd + 1
+  }
+  return changes
+}
+
+interface Section {
+  readonly patch?: string
+  readonly binary: boolean
+}
+
+function sectionsOf(diff: string) {
+  const sections: Array<{ hunks: string[] | undefined; binary: boolean }> = []
+  for (const line of diff.split("\n")) {
+    if (line.startsWith("diff --git ")) {
+      sections.push({ hunks: undefined, binary: false })
+      continue
+    }
+    const current = sections.at(-1)
+    if (current === undefined) {
+      if (line === "") continue
+      return undefined
+    }
+    if (current.hunks !== undefined) current.hunks.push(line)
+    else if (line.startsWith("@@")) current.hunks = [line]
+    else if (line.startsWith("Binary files ") || line.startsWith("GIT binary patch")) current.binary = true
+  }
+  return sections.map((section): Section => {
+    if (section.hunks === undefined) return { binary: section.binary }
+    const hunks = section.hunks.at(-1) === "" ? section.hunks.slice(0, -1) : section.hunks
+    return { patch: hunks.join("\n"), binary: section.binary }
+  })
+}
+
+function extensionOf(path: string) {
+  const name = path.slice(path.lastIndexOf("/") + 1)
+  const dot = name.lastIndexOf(".")
+  return dot > 0 ? name.slice(dot + 1).toLowerCase() : ""
+}
+
+function blobUrl(fullName: string, sha: string, path: string) {
+  return `https://github.com/${fullName}/blob/${sha}/${encodeURIComponent(path)}`
+}
+
+function pageFiles(fullName: string, sha: string, parent: string | undefined, changes: ReadonlyArray<Change>, sections: ReadonlyArray<Section>) {
+  if (changes.length > maxPageFiles || sections.length !== changes.length) return undefined
+  const files: PageFile[] = []
+  let patchBytes = 0
+  let lines = 0
+  for (const [index, change] of changes.entries()) {
+    const section = sections[index]
+    const status = statuses[change.status]
+    const added = change.status === "A"
+    const removed = change.status === "D"
+    if (section === undefined || status === undefined) return undefined
+    if (!measuredPath.test(change.path) || (change.previous !== undefined && !measuredPath.test(change.previous))) return undefined
+    if (added ? change.oldMode !== "000000" || change.oldSha !== zeroSha : !fileModes.has(change.oldMode)) return undefined
+    if (removed ? change.newMode !== "000000" || change.newSha !== zeroSha : !fileModes.has(change.newMode)) return undefined
+    if (!added && !removed && change.oldMode !== change.newMode) return undefined
+    if (removed && parent === undefined) return undefined
+    const patch = section.patch
+    if (section.binary && patch !== undefined) return undefined
+    let additions = 0
+    let deletions = 0
+    if (patch !== undefined) {
+      const bytes = encoder.encode(patch).length
+      if (bytes > maxFilePatchBytes) return undefined
+      patchBytes += bytes
+      let afterFirstLine = false
+      for (const line of patch.split("\n")) {
+        if (line.startsWith("+")) additions += 1
+        else if (line.startsWith("-")) deletions += 1
+        else if (line.startsWith("@@")) {
+          const start = hunkStart.exec(line)
+          if (start === null) return undefined
+          if (Number(start[1]) > 1) afterFirstLine = true
+        }
+      }
+      if (afterFirstLine && !measuredHeadingExtensions.has(extensionOf(change.path))) return undefined
+    }
+    lines += additions + deletions
+    files.push({
+      sha: removed ? change.oldSha : change.newSha,
+      filename: change.path,
+      status,
+      additions,
+      deletions,
+      changes: additions + deletions,
+      blob_url: blobUrl(fullName, removed ? parent ?? sha : sha, change.path),
+      ...(patch === undefined ? {} : { patch }),
+      ...(change.previous === undefined ? {} : { previous_filename: change.previous }),
+    })
+  }
+  if (patchBytes > maxCommitPatchBytes || lines > maxCommitLines || new Set(files.map((file) => file.filename)).size !== files.length) return undefined
+  return files
+}
+
+effect function diffTree(repository: Repository, pages: CommitPages, parent: string | undefined, sha: string, format: ReadonlyArray<string>, limit: number) {
+  const target = parent === undefined ? ["--root", sha] : [parent, sha]
+  const args = ["--git-dir", repository.gitDir, "--attr-source", emptyTree, "-c", `core.attributesFile=${pages.attributes}`, ...diffSettings, "diff-tree", "-r", "-M", "--no-commit-id", ...format, ...target]
+  provide pages.services {
+    const output = runGit({ args, limit, seconds: diffSeconds }, "local commit page diff failed") catch () => undefined
+    return output === undefined || output.status !== 0 ? undefined : output.stdout
+  }
+}
+
+effect function listingOf(repository: Repository, pages: CommitPages, sha: string) {
+  const object = try repository.objects.read(sha)
+  if (object === undefined || object.type !== "commit" || object.content === undefined) return undefined
+  const parents = parentsOf(object.content)
+  if (parents === undefined) return undefined
+  const parent = parents[0]
+  const raw = try diffTree(repository, pages, parent, sha, ["--raw", "-z", "--no-abbrev"], maxListingBytes)
+  const changes = raw === undefined ? undefined : changesOf(raw)
+  if (changes === undefined || changes.length > maxPageFiles) return undefined
+  const diff = try diffTree(repository, pages, parent, sha, ["-p", "--no-color", "--no-ext-diff", "--no-textconv", "--full-index", "--inter-hunk-context=1"], maxDiffBytes)
+  const text = diff === undefined ? undefined : strictText(diff)
+  const sections = text === undefined ? undefined : sectionsOf(text)
+  const files = sections === undefined ? undefined : pageFiles(repository.fullName, sha, parent, changes, sections)
+  return files === undefined ? undefined : { parents, files }
+}
+
+effect function commitPage(repository: Repository, pages: CommitPages, sha: string, page: number) {
+  const key = `${repository.fullName}:${sha}`
+  if (!pages.listings.has(key)) {
+    const listing = try listingOf(repository, pages, sha)
+    if (pages.listings.size >= maxKeptListings) pages.listings.delete(pages.listings.keys().next().value ?? "")
+    pages.listings.set(key, listing)
+  }
+  const listing = pages.listings.get(key)
+  if (listing === undefined) {
+    pages.counts.declined += 1
+    return undefined
+  }
+  const additions = listing.files.reduce((sum, file) => sum + file.additions, 0)
+  const deletions = listing.files.reduce((sum, file) => sum + file.deletions, 0)
+  pages.counts.served += 1
+  return encoder.encode(JSON.stringify({
+    sha,
+    html_url: `https://github.com/${repository.fullName}/commit/${sha}`,
+    parents: listing.parents.map((parent) => ({ sha: parent })),
+    stats: { total: additions + deletions, additions, deletions },
+    files: listing.files.slice((page - 1) * commitPageSize, page * commitPageSize),
+  }))
+}
+
+function fnv(text: string) {
+  let hash = 0x811c9dc5
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index)
+    hash = Math.imul(hash, 0x01000193) >>> 0
+  }
+  return hash
+}
+
+type Fields = Readonly<Record<string, unknown>>
+
+function fieldsOf(value: unknown): Fields | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? value as Fields : undefined
+}
+
+function consumedPage(bytes: Uint8Array) {
+  const text = strictText(bytes)
+  if (text === undefined) return undefined
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    return undefined
+  }
+  const page = fieldsOf(parsed)
+  const stats = fieldsOf(page?.["stats"])
+  const parents = page?.["parents"]
+  const files = page?.["files"]
+  if (page === undefined || stats === undefined || !Array.isArray(parents) || !Array.isArray(files)) return undefined
+  return JSON.stringify([
+    page["sha"],
+    page["html_url"],
+    parents.map((parent: unknown) => fieldsOf(parent)?.["sha"] ?? null),
+    [stats["total"], stats["additions"], stats["deletions"]],
+    files.map((file: unknown) => {
+      const row = fieldsOf(file)
+      return [row?.["sha"] ?? null, row?.["filename"] ?? null, row?.["status"] ?? null, row?.["additions"] ?? null, row?.["deletions"] ?? null, row?.["changes"] ?? null, row?.["blob_url"] ?? null, row?.["patch"] ?? null, row?.["previous_filename"] ?? null]
+    }),
+  ])
+}
+
+effect function commitPagesWith(options: CommitPageOptions | undefined) {
+  if (options === undefined) return undefined
+  const fs = try FileSystem.FileSystem
+  const services = try Effect.context<Git | ChildProcessSpawner.ChildProcessSpawner>()
+  const version = runGit({ args: ["--version"], limit: 1024, seconds: diffSeconds }, "git version unavailable") catch () => undefined
+  const reported = version === undefined || version.status !== 0 ? "" : latin1(version.stdout).trim()
+  if (!options.gitVersions.includes(reported)) {
+    try Console.error(`[slop.cash] local commit pages: off, ${reported === "" ? "git" : reported} is not a measured version`)
+    return undefined
+  }
+  const directory = try fs.makeTempDirectoryScoped()
+  const attributes = `${directory}/attributes`
+  try fs.writeFileString(attributes, headingAttributes)
+  return { options, services, attributes, listings: new Map<string, Listed>(), counts: { served: 0, declined: 0, audited: 0, mismatches: 0 } } satisfies CommitPages
+}
+
 function localObject(built: Built, bytes: LocalAnswer): LocalObject {
   switch (built.kind) {
     case "served":
@@ -375,6 +702,7 @@ effect function repositoryAt(fullName: string, gitDir: string, outer: Scope.Scop
   const died = () => crashed(reads)
   return {
     fullName,
+    gitDir,
     objects: try catFile(gitDir, "--batch", outer, died),
     sizes: try catFile(gitDir, "--batch-check", outer, died),
     reads,
@@ -386,9 +714,11 @@ effect function isDirectory(path: string) {
   return (try fs.stat(path)).type === "Directory"
 }
 
-export effect function localGitObjects(root: string) {
+export effect function localGitObjects(root: string, options: LocalGitOptions = {}) {
   const fs = try FileSystem.FileSystem
   const outer = try Scope.fork(try Effect.scope)
+  const pages = (try orDie(commitPagesWith(options.commitPages))) ?? undefined
+  const shadow = options.commitPages?.shadow === true
   const repositories = new Map<string, Repository>()
   const owners = try fs.readDirectory(root)
   for (const owner of owners) {
@@ -406,7 +736,15 @@ export effect function localGitObjects(root: string) {
   return {
     read: (url, headers = {}) => effect {
       const match = objectPath.exec(url.pathname)
-      if (match === null) return undefined
+      if (match === null) {
+        if (pages === undefined) return undefined
+        const asked = commitPagePath.exec(url.pathname)
+        const page = commitPageQuery.exec(url.search)
+        const found = asked === null ? undefined : repositories.get(`${asked[1] ?? ""}/${asked[2] ?? ""}`.toLowerCase())
+        const offered = gitReadOf(url, "CommitObject", headers)
+        if (asked === null || page === null || found === undefined || found.fullName !== `${asked[1] ?? ""}/${asked[2] ?? ""}` || !offered.apiOrigin || !offered.exactAddress || !offered.plainAccept || offered.rangeOrConditional) return undefined
+        return try commitPage(found, pages, asked[3] ?? "", Number(page[1]))
+      }
       const [, owner = "", name = "", kind = "", sha = ""] = match
       const repository = repositories.get(`${owner}/${name}`.toLowerCase())
       if (repository === undefined) return undefined
@@ -418,17 +756,40 @@ export effect function localGitObjects(root: string) {
       return {
         served: states.reduce((total, state) => total + state.localServed, 0),
         declined: states.reduce((total, state) => total + state.declined, 0),
+        ...(pages === undefined ? {} : { commitPages: { ...pages.counts } }),
       } satisfies LocalGitStats
     },
     close: () => Scope.close(outer, Exit.void),
+    ...(pages === undefined ? {} : {
+      commitPages: {
+        auditDue: (url) => commitPagePath.test(url.pathname) && (shadow || fnv(`${pages.options.auditSalt}:${url.pathname}`) % pages.options.auditOneIn === 0),
+        compared: (url, local, github) => effect {
+          pages.counts.audited += 1
+          const expected = consumedPage(github)
+          if (expected !== undefined && expected === consumedPage(local)) return true
+          pages.counts.mismatches += 1
+          try Console.error(`[slop.cash] local commit pages: ${commitPageAuditMessage}: ${url.pathname}${url.search}`)
+          return shadow
+        },
+        refuted: () => !shadow && pages.counts.mismatches > 0,
+      } satisfies LocalCommitPages,
+    }),
   } satisfies LocalGitObjects
 }
 
 export effect function localGitObjectsFromEnv() {
   const directory = try Config.withDefault(Config.String("SLOP_LOCAL_GIT_DIR"), "")
-  return directory === "" ? undefined : try localGitObjects(directory)
+  if (directory === "") return undefined
+  const commitPages = try Config.withDefault(Config.String("SLOP_LOCAL_COMMIT_PAGES"), "")
+  if (commitPages !== "shadow" && commitPages !== "serve") return try localGitObjects(directory)
+  const day = Math.floor((try Clock.currentTimeMillis) / 86_400_000)
+  return try localGitObjects(directory, { commitPages: { gitVersions: measuredGitVersions, auditOneIn: commitPageAuditOneIn, auditSalt: String(day), shadow: commitPages === "shadow" } })
 }
 
 export function localGitSummary(stats: LocalGitStats) {
-  return `[slop.cash] local git objects: ${stats.served} served from local clones, ${stats.declined} read from GitHub instead`
+  const objects = `[slop.cash] local git objects: ${stats.served} served from local clones, ${stats.declined} read from GitHub instead`
+  const pages = stats.commitPages
+  return pages === undefined
+    ? objects
+    : `${objects}; commit pages: ${pages.served} served from local clones, ${pages.declined} read from GitHub instead, ${pages.audited} also read from GitHub and compared, ${pages.mismatches} differed`
 }
