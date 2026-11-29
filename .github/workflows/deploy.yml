@@ -875,8 +875,12 @@ jobs:
           job: release-code
           verification: ${{ needs.prepare.outputs.code_tests == 'true' && 'true' || 'false' }}
           solana: ${{ needs.prepare.outputs.code_tests == 'true' && 'true' || 'false' }}
-      - if: needs.prepare.outputs.code_tests == 'true'
-        run: pnpm all typecheck test --concurrency=3
+      - name: Typecheck packages and prepare generated declarations
+        if: needs.prepare.outputs.code_tests == 'true'
+        run: pnpm all typecheck --concurrency=1
+      - name: Run all package tests
+        if: needs.prepare.outputs.code_tests == 'true'
+        run: pnpm all test --concurrency=3
       - run: pnpm formal:check
       - name: Write the source-bound receipt
         env:
