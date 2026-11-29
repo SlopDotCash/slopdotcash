@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { type Hex, keccak256 } from "viem";
+import { keccak256 } from "viem";
 import { outcome } from "@repo/platform/testing/area";
 import type { Options } from "../../gen/fees__buyback.conformance.ts";
 import type { Buyback, Event } from "../../gen/fees__buyback.ts";
@@ -70,7 +70,7 @@ async function sendFacts(event: Extract<Event, { type: "approveOrder" | "order" 
   const nonce = solana ? floors.solana : floors.evm;
   const maximum = solana ? 1_000_000 : 50_000;
   const bytes = solana ? solanaSend(instance, event.request.tx) : await gweiSigned(generation, 8453, nonce, maximum);
-  const txId = txText(event.request.tx, "txId" in bytes ? bytes.txId : keccak256(bytes.rawTx as Hex));
+  const txId = txText(event.request.tx, "txId" in bytes ? bytes.txId : keccak256(bytes.rawTx));
   const limits = solana ? { perTransaction: 5_000_000n, perDay: 20_000_000n, additionalFeeReserve: 0n } : { perTransaction: 100_000n * gwei, perDay: 1_000_000n * gwei, additionalFeeReserve: 50_000n * gwei };
   const signed = { txId, rawTx: bytes.rawTx, nonce, maximumWei: solana ? String(maximum) : (BigInt(maximum) * gwei).toString(), intentHash: bytes.intentHash, limits };
   const terms = { provider: "debridge" as const, orderId: orderText(event.request.orderId), takeToken: "0x5fc5360d0400a0fd4f2af552add042d716f1d168", takeAmount: String(event.request.takeAmount), takeChainId: "4663", receiver: leg.held.wallets[0] ?? "", nativeFee: String(event.request.nativeFee), salt: "1" };

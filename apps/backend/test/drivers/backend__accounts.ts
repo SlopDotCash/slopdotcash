@@ -20,6 +20,9 @@ const participationPointsEnd = 1792800000;
 const flowLifetime = 300;
 const assertionLifetime = 90;
 const workerClock = -2;
+const noticeSource = -7;
+const noticeCaseId = "sc_accounts_conformance";
+const noticeProjectId = "accounts-conformance-project";
 const assertionKey = Buffer.alloc(32, 2).toString("base64url");
 const unknownToken = `slop_assert_v1_${"U".repeat(43)}`;
 const refusals = ["Rejected", "OverLimit", "EmailUnavailable"];
@@ -43,11 +46,21 @@ const mf = startWorker({ d1: { SLOP_DB: "accounts-conformance" } });
 const failed = (await migrate(mf, "SLOP_DB", migrationsDir)).find((applied) => applied.error !== undefined);
 if (failed !== undefined) throw new Error(`migration ${failed.file} failed: ${failed.error}`);
 const db = await database(mf, "SLOP_DB");
+const noticeManifest = JSON.stringify({ id: noticeProjectId, status: "paused" });
+const noticeSeededAt = new Date(launchClock * 1000).toISOString();
+await db.batch([
+  db.prepare("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (?, 1, ?, ?, 'Listed', ?)").bind(noticeProjectId, noticeManifest, "a".repeat(64), noticeSeededAt),
+  db.prepare("INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (?, 'paused', 1, ?, ?, ?, ?)").bind(noticeProjectId, noticeManifest, "a".repeat(64), noticeSeededAt, noticeSeededAt),
+  db.prepare(`INSERT INTO security_cases (id, project_id, advisory_repository, advisory_ghsa, reporter_github_id, reporter_github_login, submission_state,
+      receipt_state, remediation_state, award_state, payment_state, disclosure_state, recognition, appeal_state, revision, created_at, updated_at)
+    VALUES (?, ?, 'example/accounts', 'GHSA-1111-2222-3333', '7', 'reporter', 'claimed',
+      'received', 'not-started', 'not-applicable', 'not-applicable', 'embargoed', 'private', 'none', 1, ?, ?)`).bind(noticeCaseId, noticeProjectId, noticeSeededAt, noticeSeededAt),
+]);
 const clock = settableClock(launchClock * 1000);
 const settings = Layer.orDie(identitySettings({
   SLOP_ENVIRONMENT: "local",
+  IDENTITY_PUBLIC_ORIGIN: "http://127.0.0.1:8788",
   IDENTITY_ALLOW_LOOPBACK: "1",
-  IDENTITY_PUBLIC_ORIGIN: "http://127.0.0.1:8787",
   GITHUB_APP_CLIENT_ID: "Iv1.conformance",
   GITHUB_APP_CLIENT_SECRET: "conformance-client-secret",
   IDENTITY_STATE_KEY: Buffer.alloc(32, 1).toString("base64url"),
@@ -127,6 +140,11 @@ async function seed() {
     db.prepare("DELETE FROM identity_oauth_flows"),
     db.prepare("DELETE FROM identity_assertions"),
     db.prepare("DELETE FROM identity_rate_limits"),
+    db.prepare("DELETE FROM security_notification_outbox"),
+    db.prepare("DELETE FROM activity_notification_outbox"),
+    db.prepare("DELETE FROM notification_email_verifications"),
+    db.prepare("DELETE FROM notification_email_preferences"),
+    db.prepare("DELETE FROM notification_email_destinations"),
     db.prepare("INSERT INTO points_members (actor_id, github_id, login, joined_at, public, welcome) VALUES (?, ?, ?, ?, 0, 5)").bind(legacy, githubOf(11), loginOf("octo"), iso(participationPointsEnd - 1000)),
     db.prepare("INSERT INTO points_x_claims (x_id, actor_id, claimed_at) VALUES (?, ?, ?)").bind(xId, legacy, at),
     db.prepare("INSERT INTO points_x_links (actor_id, x_id, username, verified_at, public) VALUES (?, ?, ?, ?, 0)").bind(legacy, xId, "octo_x", at),
@@ -176,6 +194,23 @@ async function signIn(event: Extract<Event, { token: number }>): Promise<"accept
 
 function pollFacts(flowId: number, capability: number, audience: Audience): PollFacts {
   return { flowId: knownFlow(flowId), capability: capabilityOf(capability), audience, localRoute: false, binding: true };
+}
+
+async function saveNotice(event: Extract<Event, { type: "saveNotice" }>, by: unknown): Promise<"accepted" | "refused"> {
+  if (senderNumber(by) !== noticeSource || event.key <= 0 || event.key >= 1000 || event.githubId <= 0) return "refused";
+  const recipient = githubOf(event.githubId);
+  const member = (await db.prepare("SELECT actor_id FROM points_members WHERE github_id = ?").bind(recipient).all()).results[0];
+  if (member === undefined) return "refused";
+  const at = new Date(clock.now()).toISOString();
+  const eventKey = `accounts-g${generation}-k${event.key}`;
+  if (event.kind === "SecurityCase" || event.kind === "SecurityReportReceived") {
+    await db.prepare("INSERT OR IGNORE INTO security_notification_outbox (event_key, recipient_github_id, case_id, state, next_attempt_at, created_at, updated_at) VALUES (?, ?, ?, 'queued', ?, ?, ?)")
+      .bind(eventKey, recipient, noticeCaseId, at, at, at).run();
+  } else {
+    await db.prepare("INSERT OR IGNORE INTO activity_notification_outbox (event_key, recipient_github_id, essential, state, next_attempt_at, created_at, updated_at) VALUES (?, ?, 0, 'queued', ?, ?, ?)")
+      .bind(eventKey, recipient, at, at, at).run();
+  }
+  return "accepted";
 }
 
 async function identityPoll(event: Extract<Event, { type: "identityPoll" }>) {
@@ -259,7 +294,7 @@ async function dispatch(event: Event, by: unknown): Promise<"accepted" | "refuse
     case "identityCompleteCallback":
       return outcome(completeCallback(senderNumber(by), knownFlow(event.flowId), { actorId: githubOf(event.github.actor), login: loginOf(event.github.login), nodeId: event.github.nodeId > 0 ? actorOf(event.github.nodeId) : undefined }));
     case "identityPoll": return identityPoll(event);
-    case "saveNotice": throw new Error("saveNotice adds an operations notice: the accounts store neither loads nor writes notification rows, which operations' Notices port owns");
+    case "saveNotice": return saveNotice(event, by);
     default: {
       const _exhaustive: never = event;
       return _exhaustive;

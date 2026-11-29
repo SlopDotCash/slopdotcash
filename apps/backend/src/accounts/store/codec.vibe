@@ -108,6 +108,8 @@ effect function flowStatus(row: XFlowRow) {
   throw new RowMismatch({ text: "points_x_flows.status", issue: row.status })
 }
 
+const participationPointsEndIso = "2026-10-24T00:00:00.000Z"
+
 export function accountReads(scope: Statement): ReadonlyArray<Statement> {
   const githubScope = sql`SELECT github_id FROM points_members WHERE actor_id IN (${scope})`
   return [
@@ -116,7 +118,7 @@ export function accountReads(scope: Statement): ReadonlyArray<Statement> {
     sql`SELECT actor_id, x_id, username, verified_at, public FROM points_x_links WHERE actor_id IN (${scope}) ORDER BY rowid`,
     sql`SELECT state_hash, browser_hash, session_hash, actor_id, expires_at, status FROM points_x_flows WHERE actor_id IN (${scope}) ORDER BY rowid`,
     sql`SELECT x_id, actor_id, claimed_at FROM points_x_claims WHERE actor_id IN (${scope}) ORDER BY rowid`,
-    sql`SELECT actor_id, awarded_at, points FROM points_x_awards WHERE actor_id IN (${scope}) ORDER BY rowid`,
+    sql`SELECT actor_id, awarded_at, points FROM points_x_awards WHERE actor_id IN (${scope}) AND awarded_at < ${participationPointsEndIso} ORDER BY rowid`,
     sql`SELECT telegram_id, actor_id FROM points_telegram_claims WHERE actor_id IN (${scope}) ORDER BY rowid`,
     sql`SELECT actor_id FROM points_telegram_links WHERE actor_id IN (${scope}) ORDER BY rowid`,
     sql`SELECT github_id, enabled, security_enabled, destination_version, revision FROM notification_email_preferences WHERE github_id IN (${githubScope}) ORDER BY rowid`,
@@ -134,7 +136,7 @@ export function accountVersion(scope: Statement): Statement {
     (SELECT json_group_array(json_array(actor_id, x_id, username, verified_at, public)) FROM points_x_links WHERE actor_id IN (${scope})),
     (SELECT json_group_array(json_array(state_hash, browser_hash, session_hash, actor_id, expires_at, status)) FROM points_x_flows WHERE actor_id IN (${scope})),
     (SELECT json_group_array(json_array(x_id, actor_id, claimed_at)) FROM points_x_claims WHERE actor_id IN (${scope})),
-    (SELECT json_group_array(json_array(actor_id, awarded_at, points)) FROM points_x_awards WHERE actor_id IN (${scope})),
+    (SELECT json_group_array(json_array(actor_id, awarded_at, points)) FROM points_x_awards WHERE actor_id IN (${scope}) AND awarded_at < ${participationPointsEndIso}),
     (SELECT json_group_array(json_array(telegram_id, actor_id)) FROM points_telegram_claims WHERE actor_id IN (${scope})),
     (SELECT json_group_array(actor_id) FROM points_telegram_links WHERE actor_id IN (${scope})),
     (SELECT json_group_array(json_array(github_id, enabled, security_enabled, destination_version, revision)) FROM notification_email_preferences WHERE github_id IN (${githubScope})),

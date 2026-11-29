@@ -177,6 +177,33 @@ function problemText(text: string): string {
   return text.trim() ? text : "the driver failed without an error message";
 }
 
+function errorDetail(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  try {
+    const text = JSON.stringify(value);
+    return text && text.length <= 160 ? text : `${(text ?? String(value)).slice(0, 157)}...`;
+  } catch {
+    return String(value);
+  }
+}
+
+function errorText(error: unknown): string {
+  if (error instanceof Error) {
+    if (error.message.trim()) return error.message;
+    const tag = "_tag" in error && typeof error._tag === "string" && error._tag.trim() ? error._tag.trim() : "";
+    const label = tag || (error.name && error.name !== "Error" ? error.name : "");
+    if (!label) return "";
+    const details = Object.entries(error)
+      .filter(([key, value]) => key !== "_tag" && key !== "message" && !(key === "name" && (!tag || value === tag || value === "Error")) && value !== undefined)
+      .slice(0, 4)
+      .map(([key, value]) => `${key}=${errorDetail(value)}`)
+      .join(", ");
+    return details ? `${label}: ${details}` : label;
+  }
+  return String(error);
+}
+
 function readDriverVerdict(stdout: string): DriverVerdict | undefined {
   const terminal = stdout.trimEnd().split("\n").at(-1) ?? "";
   try {
@@ -246,7 +273,7 @@ async function main(name: string, foundFile: string, mode: TestProfile) {
 }
 
 if (import.meta.main) {
-  const verdict = await main(process.argv[2], process.argv[3], process.argv[4] === "nightly" ? "nightly" : "normal").then((summary) => ({ summary }), (error) => ({ problem: problemText(error instanceof Error ? error.message : String(error)) }));
+  const verdict = await main(process.argv[2], process.argv[3], process.argv[4] === "nightly" ? "nightly" : "normal").then((summary) => ({ summary }), (error) => ({ problem: problemText(errorText(error)) }));
   if ("problem" in verdict) process.exitCode ||= 1;
   // The last line is the verdict, whatever the driver wrote; a driver may leave a server or a timer running.
   process.stdout.write(`\n${JSON.stringify(verdict)}\n`, () => process.exit());

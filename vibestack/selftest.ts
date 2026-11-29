@@ -4427,6 +4427,10 @@ export const driver = {
   assert.match(blank.result[2], /did not get as far as comparing/);
   assert.match(blank.result[3] ?? "", /the driver failed without an error message/);
   assert.deepEqual(blank.kept, [false]);
+  const tagged = await checkDriver(driver.replace("reset() { state = 0; }", 'reset() { throw Object.assign(new Error(""), { _tag: "ConfigInvalid", name: "ORIGIN", issue: "missing" }); }'));
+  assert.equal(tagged.result[0], false, tagged.result.join("\n"));
+  assert.match(tagged.result[3] ?? "", /ConfigInvalid: name=ORIGIN, issue=missing/);
+  assert.deepEqual(tagged.kept, [false]);
   const failedExit = await checkDriver(`${driver}\nprocess.exitCode = 7;`);
   assert.equal(failedExit.result[0], false, failedExit.result.join("\n"));
   assert.match(failedExit.result[3] ?? "", /did not finish: exited with status 7/);

@@ -70,6 +70,7 @@ export interface Ledger {
   readonly deployment: Deployment
   readonly accrual: Accrual
   readonly day: number
+  readonly postingPaused: boolean
   readonly state: Publication
   readonly posts: ReadonlyArray<PostRow>
   readonly files: ReadonlyMap<number, PostedFile>
@@ -125,7 +126,7 @@ function mismatch(issue: string) {
 
 const postColumns = sql`p.rowid AS attempt, p.id, p.period, p.epoch, p.network, p.distributor, p.token, p.poster, p.merkle_root, p.total_base, p.tx_id, p.raw_tx, p.evm_nonce, p.state, p.reason, p.block_number, p.void_acknowledged_at, p.created_at, p.finalized_at, g.maximum_wei, g.actual_wei, g.settled_day`
 
-function aggregate(deployment: Deployment, accrual: Accrual, day: number): Aggregate<Ledger, RowMismatch | NotAState, never> {
+function aggregate(deployment: Deployment, accrual: Accrual, day: number, postingPaused: boolean): Aggregate<Ledger, RowMismatch | NotAState, never> {
   const network = deployment.networkKey
   return {
     name: `referral publication on ${network}`,
@@ -135,7 +136,7 @@ function aggregate(deployment: Deployment, accrual: Accrual, day: number): Aggre
       sql`SELECT period, epoch, merkle_root, tree_total_base FROM referral_accrual_files ORDER BY epoch`,
       sql`SELECT body, observed_at, error_at FROM referral_claim_cache WHERE id = 'program'`,
     ],
-    decode: (found) => ledgerOf(deployment, accrual, day, found),
+    decode: (found) => ledgerOf(deployment, accrual, day, postingPaused, found),
   }
 }
 
@@ -144,7 +145,7 @@ effect function cachedClaims(row: CacheRow | undefined) {
   return Schema.decodeUnknownEffect(Schema.fromJsonString(CachedClaims))(row.body) catch effect () => { throw new RowMismatch({ text: "referral_claim_cache", issue: "body is not a claim snapshot" }) }
 }
 
-effect function ledgerOf(deployment: Deployment, accrual: Accrual, day: number, [postRows, fileRows, cacheRows]: ReadonlyArray<Rows>) {
+effect function ledgerOf(deployment: Deployment, accrual: Accrual, day: number, postingPaused: boolean, [postRows, fileRows, cacheRows]: ReadonlyArray<Rows>) {
   const posts = try decoded(PostRow, postRows ?? [], "referral_root_posts")
   const fileList = try decoded(FileRow, fileRows ?? [], "referral_accrual_files")
   const cache = (try decoded(CacheRow, cacheRows ?? [], "referral_claim_cache"))[0]
@@ -210,13 +211,13 @@ effect function ledgerOf(deployment: Deployment, accrual: Accrual, day: number, 
     day,
     settledGas,
     nativeHold: pending?.row.maximum_wei ?? 0,
-    postingPaused: false,
+    postingPaused,
     distributorPaused: snapshot === undefined ? false : snapshot.paused || snapshot.latestPaused,
     cacheFresh: cache !== undefined && cache.body !== null && cache.error_at === null && snapshot?.claimedEpochs !== undefined && (cache.observed_at ?? "") >= lastFinalized && observedRoots,
-    network: deployment.network,
+    network: bound ? deployment.network : "RobinhoodTestnet",
     activated: bound && deployment.network === "RobinhoodMainnet",
   } satisfies Publication)
-  return { deployment, accrual, day, state, posts, files, snapshot } satisfies Ledger
+  return { deployment, accrual, day, postingPaused, state, posts, files, snapshot } satisfies Ledger
 }
 
 function parseClaimed(text: string) {
@@ -231,9 +232,9 @@ function parseClaimed(text: string) {
   return limbs
 }
 
-export effect function openLedger(deployment: Deployment, accrual: Accrual) {
+export effect function openLedger(deployment: Deployment, accrual: Accrual, postingPaused = false) {
   const day = utcDay(try Clock.currentTimeMillis)
-  return (try load(aggregate(deployment, accrual, day))).state
+  return (try load(aggregate(deployment, accrual, day, postingPaused))).state
 }
 
 function pendingRow(ledger: Ledger) {
@@ -330,9 +331,9 @@ export effect function applyInSession(session: Session, event: Event, by: string
 }
 
 export effect function commit(session: Session, events: ReadonlyArray<{ readonly event: Event; readonly by: string; readonly evidence?: Evidence }>) {
-  const { deployment, accrual } = session.ledger
+  const { deployment, accrual, postingPaused } = session.ledger
   const day = utcDay(try Clock.currentTimeMillis)
-  const committed = try update(aggregate(deployment, accrual, day), (fresh) => effect {
+  const committed = try update(aggregate(deployment, accrual, day, postingPaused), (fresh) => effect {
     let state = session.state
     const writes: Statement[] = []
     if (fresh.state.currentAttempt !== session.ledger.state.currentAttempt || fresh.posts.length !== session.ledger.posts.length) throw new RowMismatch({ text: "referral_root_posts", issue: "the journal changed during this run" })
@@ -342,7 +343,7 @@ export effect function commit(session: Session, events: ReadonlyArray<{ readonly
     }
     return { value: state, writes }
   })
-  const ledger = try load(aggregate(deployment, accrual, day))
+  const ledger = try load(aggregate(deployment, accrual, day, committed.postingPaused))
   return { ledger: ledger.state, state: committed } satisfies Session
 }
 

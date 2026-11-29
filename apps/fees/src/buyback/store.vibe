@@ -77,7 +77,7 @@ effect function admitted(leg: Leg, journal: Journal, kind: BuybackSendKind, requ
   const units = try unitsOf(signed.maximumWei, leg.network, "the reserved maximum")
   const send: BuybackSend = { network: leg.network, kind, runId: try runNumber(journal, runId, event), tx: request.tx, nonce: signed.nonce, maximum: Number(units) }
   if (!buybackSendAdmitted(fee, send)) return try refuse(event, "the network's fee journal does not admit this buyback send")
-  const held = journal.foreign.map((entry) => entry.reservation).filter((entry) => entry.state !== "Abandoned" && !entry.settled)
+  const held = journal.foreign.map((entry) => entry.reservation).filter((entry) => entry.state !== "Abandoned")
   if (leg.network !== "Solana" && held.some((entry) => entry.nonce >= signed.nonce)) return try refuse(event, "another buyback send holds this nonce or a later one")
 }
 

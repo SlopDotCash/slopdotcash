@@ -159,7 +159,8 @@ effect function cutoffMember(name: string, githubId: string, joinedAt: string, a
   const actorId = `cutoff-${name}`
   const token = `cutoff-session-${name}-`.padEnd(48, "x")
   try area.sql("INSERT INTO points_members (actor_id, github_id, login, joined_at, public, welcome) VALUES (?, ?, ?, ?, 1, 5)", actorId, githubId, actorId, joinedAt)
-  try area.sql("INSERT INTO points_sessions (token_hash, actor_id, expires_at) VALUES (?, ?, ?)", try sha256Hex(token), actorId, "2099-01-01T00:00:00.000Z")
+  const expiresAt = try isoAt((try Clock.currentTimeMillis) + 3_600_000)
+  try area.sql("INSERT INTO points_sessions (token_hash, actor_id, expires_at) VALUES (?, ?, ?)", try sha256Hex(token), actorId, expiresAt)
   if (awardedAt !== undefined) {
     try area.sql("INSERT INTO points_x_claims (x_id, actor_id, claimed_at) VALUES (?, ?, ?)", `x-${actorId}`, actorId, awardedAt)
     try area.sql("INSERT INTO points_x_awards (actor_id, x_id, awarded_at, points) VALUES (?, ?, ?, 10)", actorId, `x-${actorId}`, awardedAt)
@@ -251,8 +252,9 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "30
       try cutoffMember("day", "9102", "2026-10-01T00:00:00.000Z", "2026-10-24T08:00:00.000Z"),
       try cutoffMember("late", "9103", "2026-10-25T00:00:00.000Z", undefined),
     ]
-    const cutoff = { members: [] as unknown[], people: personTotals(try get("/api/v1/points/people"), "cutoff-") }
+    const cutoff = { members: [] as unknown[], people: personTotals(try get("/api/v1/points/people"), "cutoff-"), daySignOut: 0 }
     for (const member of cutoffMembers) cutoff.members.push(try cutoffTotals(member))
+    cutoff.daySignOut = (try post(at.account, "/api/v1/points/signout", {}, cutoffMembers[1])).status
     try same({
       me: [me.actor, me.public, me.welcome, me.socialPoints, me.referralCode],
       forged,
@@ -317,6 +319,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "30
           ["cutoff-late", [0, 0], [0, 0]],
         ],
         people: [["cutoff-before", 5, 10], ["cutoff-day", 5, 0], ["cutoff-late", 0, 0]],
+        daySignOut: 200,
       },
       unexpected: [[], []],
     })

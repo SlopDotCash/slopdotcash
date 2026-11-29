@@ -1,14 +1,14 @@
-import { Effect, Layer, ManagedRuntime } from "effect";
+import { Cause, Effect, Exit, Layer, ManagedRuntime } from "effect";
 import { webCrypto } from "@repo/platform/crypto";
 import { D1, d1, sql } from "@repo/platform/d1";
 import { rolesFrom } from "@repo/platform/roles";
 import { database, migrate, startWorker } from "@repo/platform/testing";
-import { outcome } from "@repo/platform/testing/area";
 import { migrationsDir } from "@repo/platform/testing/paths";
 import type { Driver, Options } from "../../gen/backend__access.conformance.ts";
-import type { Access, Event } from "../../gen/backend__access.ts";
+import type { Access, Award, Event } from "../../gen/backend__access.ts";
 import { AccessJournal, type AccountRecord } from "@repo/ports/security";
-import { admitted, eventOf, loadAccess, send } from "../../src/access/store.vibe";
+import { activeBans, admitted, eventOf, historyOf, loadAccess, restrictionStateOf, send } from "../../src/access/store.vibe";
+import { openProjectAppeals } from "../../src/projects/enforcement/reducers.vibe";
 
 const mf = startWorker({ d1: { SLOP_DB: "access-conformance" } });
 const failed = (await migrate(mf, "SLOP_DB", migrationsDir)).find((applied) => applied.error !== undefined);
@@ -45,12 +45,16 @@ const journalOverD1 = Layer.succeed(AccessJournal, {
   ]),
 });
 
+const allocationService = -2;
+const accessRefusals = new Set(["Rejected", "NotAnEvent", "DecisionNotNext", "AccountDecisionUnrecordable"]);
 const moderators = new Set([18633264, 202660855]);
 const moderatorIds = [...moderators].join(",");
 const runtime = ManagedRuntime.make(Layer.mergeAll(d1(await database(mf, "SLOP_DB")), webCrypto, journalOverD1, Layer.orDie(rolesFrom({ ADMIN_GITHUB_IDS: moderatorIds, PROJECT_MODERATOR_GITHUB_IDS: moderatorIds }))));
 let generation = 0;
+let syntheticRecord = 0;
 const projects = new Map<number, { id: string; row: number }>();
 const decisions = new Map<number, number>();
+let awards: Award[] = [];
 
 const actorOf = (model: number) => (model <= 0 || moderators.has(model) ? model : 900_000_000 + generation * 100 + model);
 const modelActorOf = (real: number) => (real <= 0 || moderators.has(real) ? real : real - 900_000_000 - generation * 100);
@@ -95,6 +99,32 @@ function modelAppealIds(state: Access): Map<number, number> {
 
 const decisionTypes = ["recordVettingBan", "decideProjectBan", "reinstateProject", "reinstateAccounts", "denyAppeal"] as const;
 
+async function settleAccess<A>(effect: Effect.Effect<A, unknown, ManagedRuntime.ManagedRuntime.Services<typeof runtime>>): Promise<"accepted" | "refused"> {
+  const exit = await runtime.runPromiseExit(effect);
+  if (Exit.isSuccess(exit)) return "accepted";
+  const error = Cause.squash(exit.cause);
+  const tag = typeof error === "object" && error !== null && "_tag" in error && typeof error._tag === "string" ? error._tag : "";
+  if (accessRefusals.has(tag)) return "refused";
+  throw error;
+}
+
+async function syncProjectRequest(projectRow: number, wantedOpen: boolean) {
+  const projectId = projectIdOf(projectRow);
+  if (projectId === "") return;
+  const loaded = await runtime.runPromise(loadAccess());
+  const state = restrictionStateOf(loaded, projectId);
+  if (state === "clear") return;
+  const open = openProjectAppeals(historyOf(loaded, projectId), false, 0).length > 0;
+  if (open === wantedOpen) return;
+  syntheticRecord += 1;
+  const at = new Date(0).toISOString();
+  if (wantedOpen) {
+    await exec(written({ id: `enf_project_req_${generation}_${syntheticRecord}`, projectId, action: "request_reinstatement", stateAfter: state, appealAfter: "requested", actor: { githubId: "999", login: "project-steward" }, role: "project-steward", source: "owner-request", issuer: null, at }));
+  } else {
+    await exec(written({ id: `enf_project_den_${generation}_${syntheticRecord}`, projectId, action: "deny_reinstatement", stateAfter: state, appealAfter: "denied", actor: { githubId: "18633264", login: "member-18633264" }, role: "project-moderator", source: "admin-panel", issuer: null, at }));
+  }
+}
+
 async function translated(event: Event): Promise<Event> {
   switch (event.type) {
     case "recordVettingBan":
@@ -104,13 +134,19 @@ async function translated(event: Event): Promise<Event> {
       return { ...event, project: await projectOf(event.project), decision: await decisionOf(event.decision), accounts: event.accounts.map(actorOf) };
     case "reserveAward":
     case "payAward":
-      throw new Error(`${event.type} needs settlement's reserved obligations, which no port exposes to the backend`);
+      return event;
     case "appeal":
       return { ...event, project: await projectOf(event.project) };
-    case "reinstateAccounts":
-      return { ...event, decision: await decisionOf(event.decision), project: await projectOf(event.project), targets: event.targets.map(actorOf) };
-    case "denyAppeal":
-      return { ...event, project: await projectOf(event.project), decision: await decisionOf(event.decision) };
+    case "reinstateAccounts": {
+      const project = await projectOf(event.project);
+      await syncProjectRequest(project, event.projectRequest === "ProjectRequestOpen");
+      return { ...event, decision: await decisionOf(event.decision), project, targets: event.targets.map(actorOf) };
+    }
+    case "denyAppeal": {
+      const project = await projectOf(event.project);
+      await syncProjectRequest(project, event.projectRequest === "ProjectRequestOpen");
+      return { ...event, project, decision: await decisionOf(event.decision) };
+    }
   }
 }
 
@@ -155,10 +191,23 @@ function decided(real: Event, sender: number) {
   });
 }
 
-async function dispatched(event: Event, by: number) {
+async function dispatched(event: Event, by: number): Promise<"accepted" | "refused"> {
+  if (event.type === "reserveAward") {
+    if (by !== allocationService || event.awardId <= 0 || event.recipient <= 0 || awards.some((award) => award.id === event.awardId)) return "refused";
+    const loaded = await runtime.runPromise(loadAccess());
+    const target = String(actorOf(event.recipient));
+    if (activeBans(loaded).some((ban) => ban.githubId === target)) return "refused";
+    awards = [...awards, { id: event.awardId, recipient: event.recipient, funded: true, paid: false }];
+    return "accepted";
+  }
+  if (event.type === "payAward") {
+    if (by !== allocationService || !awards.some((award) => award.id === event.awardId && award.funded && !award.paid)) return "refused";
+    awards = awards.map((award) => award.id === event.awardId ? { ...award, paid: true } : award);
+    return "accepted";
+  }
   const real = await translated(event);
   const sender = actorOf(by);
-  const result = await outcome(decided(real, sender), runtime);
+  const result = await settleAccess(decided(real, sender));
   if (result === "accepted") remember(event, real);
   return result;
 }
@@ -178,7 +227,7 @@ async function observed(): Promise<Access> {
     bans: bans.map((ban) => ({ enforcement: decision(ban.enforcement), project: byRow.get(ban.project) ?? 0, target: modelActorOf(ban.target), decidedBy: modelActorOf(ban.decidedBy) })),
     releases: releases.map((release) => ({ decision: decision(release.decision), enforcement: decision(release.enforcement), target: modelActorOf(release.target), decidedBy: modelActorOf(release.decidedBy) })),
     appeals: state.appeals.filter((appeal) => appealIds.has(appeal.id)).map((appeal) => ({ ...appeal, id: appealIds.get(appeal.id) ?? 0, project: byRow.get(appeal.project) ?? 0, target: modelActorOf(appeal.target), decidedBy: modelActorOf(appeal.decidedBy) })),
-    awards: [],
+    awards,
     decisions: state.decisions.filter((real) => back.has(real) || state.enforcements.some((entry) => entry.id === real && ours(entry.project))).map(decision),
     lastAppeal: appealIds.size,
   };
@@ -189,6 +238,7 @@ export const driver: Driver & AsyncDisposable = {
     generation++;
     projects.clear();
     decisions.clear();
+    awards = [];
   },
   dispatch: (_key, event: Event, by) => dispatched(event, Number(by)),
   receive: async (_key, raw, by) => {

@@ -83,7 +83,7 @@ function journalOf(instance: PoolInstance, event: string) {
 
 function holding(instance: PoolInstance, journal: Journal, ledger: Ledger) {
   const closed = new Set(ledger.sends.filter(closedUnlanded).flatMap((record) => record.txs.map((txId) => instance.names.number("tx", txId))))
-  return journal.foreign.map((entry) => entry.reservation).filter((entry) => entry.state !== "Abandoned" && !entry.settled && !closed.has(entry.tx))
+  return journal.foreign.map((entry) => entry.reservation).filter((entry) => entry.state !== "Abandoned" && (entry.settled || !closed.has(entry.tx)))
 }
 
 effect function admitted(instance: PoolInstance, loaded: Loaded, journal: Journal, kind: BuybackSendKind, tx: number, signed: SignedFacts, runId: string, event: string) {

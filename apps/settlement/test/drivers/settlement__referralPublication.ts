@@ -18,7 +18,7 @@ import { blankSetup } from "../../src/referrals/accrual.vibe";
 import type { Deployment } from "../../src/referrals/distributor.vibe";
 import { type Evidence, type Session, applyInSession, commit, dayText, openLedger, periodText, sessionOf } from "../../src/referrals/publication.vibe";
 
-const SLOTS = 32;
+const SLOTS = 64;
 const DAY_MILLIS = 86_400_000;
 const mf = startWorker({ d1: Object.fromEntries(Array.from({ length: SLOTS }, (_, slot) => [`POSTS_${slot}`, `referral-publication-conformance-${slot}`])) });
 const clock = settableClock(1);
@@ -36,8 +36,10 @@ const deployments: Readonly<Record<PostingNetwork, Deployment>> = {
 interface World {
   readonly db: D1Database;
   readonly runtime: Runtime;
+  dirty: boolean;
   deployment: Deployment;
   accrual: Accrual;
+  postingPaused: boolean;
   base: Session;
   current: Session;
   pending: Array<{ readonly event: Event; readonly by: string }>;
@@ -93,14 +95,16 @@ async function attempt<A>(program: Shell<A>): Promise<{ readonly accepted: A } |
 
 async function reopen() {
   const state = live();
-  state.base = sessionOf(await run(openLedger(state.deployment, state.accrual)));
+  state.base = sessionOf(await run(openLedger(state.deployment, state.accrual, state.postingPaused)));
   let current = state.base;
   for (const step of state.pending) current = await run(applyInSession(current, step.event, step.by));
   state.current = current;
 }
 
 async function seedFile(root: Root) {
-  const { db } = live();
+  const state = live();
+  const { db } = state;
+  state.dirty = true;
   const period = periodText(root.period);
   const found = await db.prepare("SELECT epoch FROM referral_accrual_files WHERE period = ?").bind(period).all();
   if (found.results.length > 0) return;
@@ -153,10 +157,18 @@ async function send(model: Event, by: unknown) {
   const sender = typeof by === "string" ? by : "";
   const event = shellTerms(model);
   clock.advance(1);
-  if (event.type === "setPostingPaused")
-    throw new Error("the frozen referral schema stores no poster operational pause, so setPostingPaused has no shell operation (owner decision in the contracts-referrals:U2 report)");
   const verdict = await attempt(applyInSession(state.current, event, sender));
   if (verdict === "refused") return "refused" as const;
+  if (event.type === "setPostingPaused") {
+    if (state.pending.length === 0) {
+      state.postingPaused = event.paused;
+      await reopen();
+    } else {
+      state.pending.push({ event, by: sender });
+      state.current = verdict.accepted;
+    }
+    return "accepted" as const;
+  }
   if (event.type === "prepare" || event.type === "discardPrepared") {
     if (event.type === "prepare") {
       state.accrual = event.a;
@@ -174,8 +186,9 @@ async function send(model: Event, by: unknown) {
   if (event.type === "journal") {
     await seedFile(state.current.state.prepared);
     const steps = [...state.pending, { event, by: sender, evidence: evidenceFor(event, state) }];
+    state.postingPaused = verdict.accepted.state.postingPaused;
     state.pending = [];
-    state.base = sessionOf(await run(openLedger(state.deployment, state.accrual)));
+    state.base = sessionOf(await run(openLedger(state.deployment, state.accrual, state.postingPaused)));
     await run(commit(state.base, steps));
     await reopen();
     return "accepted" as const;
@@ -211,19 +224,25 @@ type View = ReturnType<typeof project>;
 
 export const driver: Driver<View> & AsyncDisposable = {
   reset: async () => {
+    const deployment = deployments.RobinhoodTestnet;
+    const accrual = blankSetup(new Map()).start;
+    clock.set(1);
+    if (world !== undefined && !world.dirty) {
+      await world.db.prepare("DELETE FROM referral_claim_cache").run();
+      const base = sessionOf(await world.runtime.runPromise(openLedger(deployment, accrual)));
+      world = { ...world, deployment, accrual, postingPaused: false, base, current: base, pending: [], refreshes: 0 };
+      return;
+    }
     slot += 1;
     if (slot >= SLOTS) throw new Error(`the referral publication driver has only ${SLOTS} fresh databases`);
     const binding = `POSTS_${slot}`;
     const failed = (await migrate(mf, binding, migrationsDir)).find((applied) => applied.error !== undefined);
     if (failed !== undefined) throw new Error(`migration ${failed.file} failed: ${failed.error}`);
     await world?.runtime.dispose();
-    clock.set(1);
     const db = await database(mf, binding);
     const runtime = runtimeOver(db);
-    const deployment = deployments.RobinhoodTestnet;
-    const accrual = blankSetup(new Map()).start;
     const base = sessionOf(await runtime.runPromise(openLedger(deployment, accrual)));
-    world = { db, runtime, deployment, accrual, base, current: base, pending: [], refreshes: 0 };
+    world = { db, runtime, dirty: false, deployment, accrual, postingPaused: false, base, current: base, pending: [], refreshes: 0 };
   },
   dispatch: (_key, event, by) => send(event, by),
   observe: async () => {
