@@ -14,11 +14,6 @@ export const requiredClients: ReadonlyArray<string> = ["claude-code", "codex", "
 
 export const allWorkflows: ReadonlyArray<Workflow> = ["slop-skill", "contributor-skill"]
 
-// Operator decision, 29 November 2026: the first production release of this
-// codebase replaces the legacy site, which serves exactly this revision from
-// another history. That one release needs no agent-client records. Every later
-// release finds a revision of this history served and is gated as before; an
-// unreadable or unrelated served revision still requires every workflow.
 export const legacyServedRevision = "bd8ab0f67fa344e04e06910ad15257184c6e41a2"
 
 const recordsBytesLimit = 1024 * 1024
