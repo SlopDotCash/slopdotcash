@@ -165,12 +165,13 @@ export effect function productionRestore(args: ReadonlyArray<string>) {
     if (restored === undefined && attempt === "1") {
       const queue = try queueId()
       const api = try ControlPlane
-      // A provider timeout can leave delivery uncertain. Reconcile for this run ID without re-enqueueing.
       api.call("enqueueing restore", "POST", `queues/${queue}/messages`, {
         content_type: "json",
         body: { kind: "restore", day, key: selected.copy.key, checkId },
       }) catch effect (error) => {
-        if (error.status >= 400 && error.status < 500 && error.status !== 408) throw error
+        if (error.status >= 400 && error.status < 500 && error.status !== 408) {
+          throw new ProductionRestoreRefused({ message: `Restore queue submission refused (HTTP ${error.status})` })
+        }
       }
     }
     const deadline = (try Clock.currentTimeMillis) + 180_000
