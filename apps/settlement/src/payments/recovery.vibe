@@ -9,7 +9,7 @@ import { type AttemptIdentity, type AttemptStatus, PaymentExecutor, type ServedV
 import { projectionFor } from "./ledger.vibe"
 import type { NetworkKey } from "../kernels/networks.ts"
 import { type ObligationRows, attemptStates, obligationAggregate, outboxStates, project } from "./obligation.vibe"
-import { type PaymentDeployment, failureTag, sameAddress } from "./terms.vibe"
+import { type PaymentDeployment, failureTag, networkOf, sameAddress } from "./terms.vibe"
 
 export error RecoveryFailed { failures: ReadonlyArray<string> }
 
@@ -31,7 +31,7 @@ effect function stepped(current: Dispatch, event: DispatchEvent) {
   return applyDispatch(current, event) catch () => undefined
 }
 
-interface Observed {
+export interface Observed {
   readonly served: ServedVault
   readonly obligationId: string
   readonly key: string
@@ -54,24 +54,37 @@ function outboxWrite(before: Dispatch, after: Dispatch, obligationId: string, no
   return [sql`UPDATE payment_outbox SET state = ${outboxStates[after.queue]}, lease_token = NULL, lease_until = NULL, updated_at = ${now} WHERE obligation_id = ${obligationId} AND state = ${outboxStates[before.queue === "NeedsWallet" || before.queue === "Indexed" ? "Ready" : before.queue]}`]
 }
 
-effect function recoverOne(observed: Observed, status: ObservationStatusOf, transaction: string, retiredBy: string | undefined) {
+export interface RecoveryOutcome {
+  readonly applied: boolean
+  readonly changed: boolean
+}
+
+const recoveryUnapplied: RecoveryOutcome = { applied: false, changed: false }
+const recoveryUnchanged: RecoveryOutcome = { applied: true, changed: false }
+const recoveryChanged: RecoveryOutcome = { applied: true, changed: true }
+
+export effect function recoverWith(observed: Observed, status: ObservationStatusOf, transaction: string, retiredBy: string | undefined) {
   return try update(obligationAggregate(observed.obligationId), (rows) => effect {
     const delivery = try deliveryOf(observed, rows)
-    if (delivery === undefined) return { value: false, writes: [] } satisfies Decision<boolean>
+    if (delivery === undefined) return { value: recoveryUnapplied, writes: [] } satisfies Decision<RecoveryOutcome>
     const prior = attempt(delivery, observed.key)
     const observation: ExecutorObservation = { target: delivery.target, key: observed.key, tx: transaction, status }
     const next = try stepped(delivery, { type: "recoverExecutor", observed: observation })
-    if (next === undefined) return { value: false, writes: [] } satisfies Decision<boolean>
+    if (next === undefined) return { value: recoveryUnapplied, writes: [] } satisfies Decision<RecoveryOutcome>
     const changed = attempt(next, observed.key)
-    if (changed.status === prior.status && changed.tx === prior.tx && next.queue === delivery.queue) return { value: false, writes: [] } satisfies Decision<boolean>
+    if (changed.status === prior.status && changed.tx === prior.tx && next.queue === delivery.queue) return { value: recoveryUnchanged, writes: [] } satisfies Decision<RecoveryOutcome>
     const now = try isoNow()
     const writes: Statement[] = []
     if (status === "UnsignedTombstone") writes.push(sql`INSERT INTO payment_attempt_failures (attempt_id, transaction_id, observed_at, evidence_json) VALUES (${observed.key}, NULL, ${now}, ${JSON.stringify({ kind: "unsigned-attempt-retired", successorClaimId: retiredBy ?? "" })}) ON CONFLICT(attempt_id) DO NOTHING`)
     const tx = changed.tx === "" ? null : changed.tx
     writes.push(sql`UPDATE payment_attempts SET state = ${attemptStates[changed.status === "NoAttempt" ? "Unknown" : changed.status]}, transaction_id = ${tx} WHERE id = ${observed.key} AND state = ${attemptStates[prior.status === "NoAttempt" ? "Unknown" : prior.status]} AND transaction_id IS ${prior.tx === "" ? null : prior.tx}`)
     writes.push(...outboxWrite(delivery, next, observed.obligationId, now))
-    return { value: true, writes } satisfies Decision<boolean>
+    return { value: recoveryChanged, writes } satisfies Decision<RecoveryOutcome>
   })
+}
+
+effect function recoverOne(observed: Observed, status: ObservationStatusOf, transaction: string, retiredBy: string | undefined) {
+  return (try recoverWith(observed, status, transaction, retiredBy)).changed
 }
 
 type ObservationStatusOf = ExecutorObservation["status"]
@@ -150,33 +163,41 @@ effect function finalizedRevert(deployment: PaymentDeployment, transaction: stri
 
 const inspectionId = 1
 
+export effect function inspectAttempt(observed: Observed, id: number) {
+  const { state } = try load(obligationAggregate(observed.obligationId))
+  const before = try deliveryOf(observed, state)
+  if (before === undefined) return undefined
+  const inspected = try stepped(before, { type: "inspectFailure", inspectionId: id, key: observed.key })
+  return inspected?.inspections.find((entry) => entry.id === id)
+}
+
+export effect function settleAttempt(observed: Observed, captured: Inspection, failure: Extract<DispatchEvent, { type: "settleFailure" }>["failure"], evidence: string) {
+  return try update(obligationAggregate(observed.obligationId), (rows) => effect {
+    const delivery = try deliveryOf(observed, rows, captured)
+    if (delivery === undefined) return { value: recoveryUnapplied, writes: [] } satisfies Decision<RecoveryOutcome>
+    const prior = attempt(delivery, captured.key)
+    const next = try stepped(delivery, { type: "settleFailure", inspectionId: captured.id, failure })
+    if (next === undefined) return { value: recoveryUnapplied, writes: [] } satisfies Decision<RecoveryOutcome>
+    if (attempt(next, captured.key).status !== "Failed" || prior.status === "Failed") return { value: recoveryUnchanged, writes: [] } satisfies Decision<RecoveryOutcome>
+    const now = try isoNow()
+    return {
+      value: recoveryChanged,
+      writes: [
+        sql`INSERT INTO payment_attempt_failures (attempt_id, transaction_id, observed_at, evidence_json) VALUES (${captured.key}, ${captured.tx}, ${now}, ${evidence}) ON CONFLICT(attempt_id) DO NOTHING`,
+        sql`UPDATE payment_attempts SET state = 'failed' WHERE id = ${captured.key} AND state IN ('submitted', 'unknown') AND transaction_id = ${captured.tx}`,
+        ...outboxWrite(delivery, next, observed.obligationId, now),
+      ],
+    } satisfies Decision<RecoveryOutcome>
+  })
+}
+
 effect function retireReverted(served: ServedVault, row: SubmittedRow) {
   const observed = { served, obligationId: row.obligation_id, key: row.id } satisfies Observed
-  const { state } = try load(obligationAggregate(row.obligation_id))
-  const before = try deliveryOf(observed, state)
-  if (before === undefined) return false
-  const inspected = try stepped(before, { type: "inspectFailure", inspectionId, key: row.id })
-  if (inspected === undefined) return false
-  const captured = inspected.inspections.find((entry) => entry.id === inspectionId)
+  const captured = try inspectAttempt(observed, inspectionId)
   if (captured === undefined || captured.tx !== row.transaction_id) return false
   const proof = try finalizedRevert(served.deployment, captured.tx)
   if (proof === undefined || proof.height <= 0) return false
-  return try update(obligationAggregate(row.obligation_id), (rows) => effect {
-    const delivery = try deliveryOf(observed, rows, captured)
-    if (delivery === undefined) return { value: false, writes: [] } satisfies Decision<boolean>
-    const prior = attempt(delivery, captured.key)
-    const next = try stepped(delivery, { type: "settleFailure", inspectionId, failure: { key: captured.key, tx: captured.tx, network: delivery.target.network, scope: delivery.target.scope, height: proof.height, finalized: true, reverted: true } })
-    if (next === undefined || attempt(next, captured.key).status !== "Failed" || prior.status === "Failed") return { value: false, writes: [] } satisfies Decision<boolean>
-    const now = try isoNow()
-    return {
-      value: true,
-      writes: [
-        sql`INSERT INTO payment_attempt_failures (attempt_id, transaction_id, observed_at, evidence_json) VALUES (${captured.key}, ${captured.tx}, ${now}, ${proof.evidence}) ON CONFLICT(attempt_id) DO NOTHING`,
-        sql`UPDATE payment_attempts SET state = 'failed' WHERE id = ${captured.key} AND state IN ('submitted', 'unknown') AND transaction_id = ${captured.tx}`,
-        ...outboxWrite(delivery, next, row.obligation_id, now),
-      ],
-    } satisfies Decision<boolean>
-  })
+  return (try settleAttempt(observed, captured, { key: captured.key, tx: captured.tx, network: networkOf(served.deployment.chain), scope: served.deployment.scope, height: proof.height, finalized: true, reverted: true }, proof.evidence)).changed
 }
 
 function servedFor(vaults: ReadonlyArray<ServedVault>, row: SubmittedRow) {
