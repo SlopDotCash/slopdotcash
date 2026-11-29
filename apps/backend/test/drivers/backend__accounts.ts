@@ -46,6 +46,8 @@ const db = await database(mf, "SLOP_DB");
 const clock = settableClock(launchClock * 1000);
 const settings = Layer.orDie(identitySettings({
   SLOP_ENVIRONMENT: "local",
+  IDENTITY_ALLOW_LOOPBACK: "1",
+  IDENTITY_PUBLIC_ORIGIN: "http://127.0.0.1:8787",
   GITHUB_APP_CLIENT_ID: "Iv1.conformance",
   GITHUB_APP_CLIENT_SECRET: "conformance-client-secret",
   IDENTITY_STATE_KEY: Buffer.alloc(32, 1).toString("base64url"),

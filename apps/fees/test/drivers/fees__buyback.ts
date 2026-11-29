@@ -6,7 +6,7 @@ import type { Buyback, Event } from "../../gen/fees__buyback.ts";
 import type { Network } from "../../gen/fees__runtime.ts";
 import type { IncomeEntry, Leg } from "../../src/buyback/codec.vibe";
 import { type Facts, ledgerOf, send, sendFloors } from "../../src/buyback/store.vibe";
-import { type GenerationNames, generationInstance, generationNames, gweiSigned, heldLease, hex, journalDriver, journalHarness, senderOf } from "../support/journal.ts";
+import { type GenerationNames, generationInstance, generationNames, gweiSigned, heldLease, hex, journalDriver, journalHarness, senderOf, solanaSend } from "../support/journal.ts";
 
 const buybackStart = 1_794_441_600_000;
 const gwei = 1_000_000_000n;
@@ -56,8 +56,7 @@ function orderText(order: number): string {
   return text;
 }
 
-function txText(tx: number, rawTx: string): string {
-  const txId = leg.network === "Solana" ? `g${generation}solana${hex(tx, 24)}` : keccak256(rawTx as Hex);
+function txText(tx: number, txId: string): string {
   names.bind("tx", txId, tx);
   return txId;
 }
@@ -69,10 +68,10 @@ async function sendFacts(event: Extract<Event, { type: "approveOrder" | "order" 
   const floors = await runtime.runPromise(sendFloors({ ...leg, journal: instance }, instance));
   const solana = leg.network === "Solana";
   const nonce = solana ? floors.solana : floors.evm;
-  const maximum = solana ? event.request.nativeFee : 50_000;
-  const bytes = solana ? { rawTx: `g${generation}-solana-order-${event.request.tx}`, intentHash: `g${generation}-intent-${event.request.tx}` } : await gweiSigned(generation, 8453, nonce, maximum);
-  const txId = txText(event.request.tx, bytes.rawTx);
-  const limits = solana ? { perTransaction: 50_000_000n, perDay: 100_000_000n, additionalFeeReserve: 0n } : { perTransaction: 100_000n * gwei, perDay: 1_000_000n * gwei, additionalFeeReserve: 50_000n * gwei };
+  const maximum = solana ? 1_000_000 : 50_000;
+  const bytes = solana ? solanaSend(instance, event.request.tx) : await gweiSigned(generation, 8453, nonce, maximum);
+  const txId = txText(event.request.tx, "txId" in bytes ? bytes.txId : keccak256(bytes.rawTx as Hex));
+  const limits = solana ? { perTransaction: 5_000_000n, perDay: 20_000_000n, additionalFeeReserve: 0n } : { perTransaction: 100_000n * gwei, perDay: 1_000_000n * gwei, additionalFeeReserve: 50_000n * gwei };
   const signed = { txId, rawTx: bytes.rawTx, nonce, maximumWei: solana ? String(maximum) : (BigInt(maximum) * gwei).toString(), intentHash: bytes.intentHash, limits };
   const terms = { provider: "debridge" as const, orderId: orderText(event.request.orderId), takeToken: "0x5fc5360d0400a0fd4f2af552add042d716f1d168", takeAmount: String(event.request.takeAmount), takeChainId: "4663", receiver: leg.held.wallets[0] ?? "", nativeFee: String(event.request.nativeFee), salt: "1" };
   return { runId, signed, balance: String(event.request.balance), summary: JSON.stringify({ provider: "debridge", orderId: terms.orderId }), takeAmount: terms.takeAmount, ...event.type === "order" ? { terms } : {} };
@@ -83,7 +82,8 @@ async function observed(): Promise<Buyback> {
 }
 
 async function factsFor(event: Event): Promise<Facts> {
-  const base: Facts = { runId: `${leg.scope}buyback-decisions`, wallet: leg.held.wallets[leg.network === "Solana" ? 1 : 0] ?? "", token: leg.network === "Solana" ? "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" : "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", balance: "0" };
+  const token = leg.network === "Solana" ? `g${hex(generation, 8)}EPjFWdd5AufqSSqeM2qN1xzybapC8G4wE` : `0x${hex(generation, 8)}833589fcd6edb6e08f4c7c32d4f71b54`;
+  const base: Facts = { runId: `${leg.scope}buyback-decisions`, wallet: leg.held.wallets[leg.network === "Solana" ? 1 : 0] ?? "", token, balance: "0" };
   const receipt = async (tx: number) => ({ ...base, receipt: { landedTxId: names.text("tx", tx) ?? "", actualWei: "1000", blockHash: `0x${hex(generation, 64)}`, paid: String((await observed()).orderAmount) } });
   switch (event.type) {
     case "decide": return { ...base, detail: "DLN ERROR_LOW_GIVE_AMOUNT: no route", takeAmount: String(event.quote.takeAmount) };

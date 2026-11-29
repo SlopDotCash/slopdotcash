@@ -88,7 +88,7 @@ function compact(value: number): number[] {
   return value < 128 ? [value] : [(value & 127) | 128, value >> 7];
 }
 
-function solanaSend(instance: Instance, nonce: number): Signed {
+export function solanaSend(instance: Instance, nonce: number): Signed {
   const seed = solanaSeed(generationOf(instance));
   const blockhash = sha256(new TextEncoder().encode(`fee journal blockhash ${instance.scope}${nonce}`));
   const message = Uint8Array.from([1, 0, 1, ...compact(2), ...ed25519.getPublicKey(seed), ...solanaProgram, ...blockhash, ...compact(1), 1, ...compact(0), ...compact(1), nonce & 255]);
