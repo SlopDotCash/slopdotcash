@@ -98,10 +98,10 @@ export function gatewayText(fake: GitHubFake, times: number): void {
 }
 
 /** @throws {never} */
-export function withRateLimit(fake: GitHubFake, remaining: number, resetAt: number): void {
+export function withRateLimit(fake: GitHubFake, remaining: number, resetAt: number, limit = 5000): void {
   fake.alterNext(/^POST \/graphql$/u, async (response) => {
     const body = (await response.json()) as { readonly data?: Readonly<Record<string, unknown>> };
-    const rateLimit = { cost: 1, limit: 5000, remaining, resetAt: new Date(resetAt).toISOString() };
+    const rateLimit = { cost: 1, limit, remaining, resetAt: new Date(resetAt).toISOString() };
     return new Response(JSON.stringify({ ...body, data: { ...body.data, rateLimit } }), { status: response.status, headers: response.headers });
   });
 }

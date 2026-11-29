@@ -131,7 +131,7 @@ function actor(login: string) {
   return { id: `U_${login}`, login, avatarUrl: `https://avatars.example/${login}`, url: `https://github.com/${login}`, kind: "User" }
 }
 
-it.live('Collect merged work end to end (spec/points/census.md, "Story: Collect a complete inventory and a decision for every item"; spec/points/authorship.md, "Commit identity, observations and line evidence remain bound together"; spec/points/census.md, "A live collection spends at most 4,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget")', () => effect {
+it.live('Collect merged work end to end (spec/points/census.md, "Story: Collect a complete inventory and a decision for every item"; spec/points/authorship.md, "Commit identity, observations and line evidence remain bound together"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget")', () => effect {
   const world = try Effect.try(() => seeded())
   const work = try Effect.provide(effect {
     const collected = try collectMergedWork({

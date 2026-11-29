@@ -219,7 +219,7 @@ function batchRecorder(fake: GitHubFake) {
   return { batches, fetcher }
 }
 
-it.live('A GitHub GraphQL collection splits a batch the gateway cannot build, waits once for a drained window and then stops (spec/points/census.md, "A live collection spends at most 4,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget")', () => effect {
+it.live('A GitHub GraphQL collection splits a batch the gateway cannot build, waits once for a drained window and then stops (spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget")', () => effect {
   const clock = settableClock(start)
   const world = try Effect.try(() => seeded(clock.now))
   const fake = world.fake
@@ -303,6 +303,17 @@ it.live('A GitHub GraphQL collection splits a batch the gateway cannot build, wa
         requests: 31,
       },
     )
+  }
+  const enterpriseWaits: number[] = []
+  const enterprise = graphqlClient({ token: Redacted.make(world.token), sleep: (millis) => effect { enterpriseWaits.push(millis) } })
+  provide Layer.provide(enterprise, outboundVia(batchRecorder(fake).fetcher)), clock.layer {
+    const graphql = try Graphql
+    const enterpriseResetAt = clock.now() + 3_600_000
+    withRateLimit(fake, 10_000, enterpriseResetAt, 10_000)
+    try graphql.execute(rateLimitQuery)
+    const spentAtOnce = graphql.ensureBudget(9_800) catch (error) => error._tag
+    const overCap = graphql.ensureBudget(9_901) catch (error) => error._tag
+    try same({ spentAtOnce, overCap, waits: enterpriseWaits }, { spentAtOnce: undefined, overCap: "BudgetExceeded", waits: [] })
   }
 })
 
