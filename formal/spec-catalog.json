@@ -25664,7 +25664,7 @@
     },
     {
       "path": "spec/settlement/allocation.md",
-      "sha256": "a9618b70cea50d8cab94e05f79c09e94a085dcc041d49fcc3064ad62a033433d",
+      "sha256": "57b53e433d7f62eca07dc4358c6a2f60235496c86aa25d59b4d211cd0f712d45",
       "module": "settlement__allocation",
       "stories": [
         {
@@ -25712,7 +25712,7 @@
         },
         {
           "heading": "Story: Allocate the complete monthly pool without losing or creating units / Each share is its quota rounded down, or one unit more",
-          "line": 76,
+          "line": 77,
           "definitions": [
             "quota",
             "withinOneUnit",
@@ -25721,7 +25721,7 @@
         },
         {
           "heading": "Story: Allocate the complete monthly pool without losing or creating units / Equal weights favour the lower actor ID",
-          "line": 93,
+          "line": 94,
           "definitions": [
             "lawTieFavorsLowerActor",
             "lowerValues",
