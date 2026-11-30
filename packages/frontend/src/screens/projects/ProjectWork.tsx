@@ -1,7 +1,7 @@
 // spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"; spec/frontend/snapshotCache.md, "A cached snapshot is fresh for 60 seconds, stale 8 hours after generation, and a failed read retries once after 400 ms unless aborted"; spec/frontend/views.md, "Suggested work lists the wanted issues first, unclaimed before taken, at most ten, and a failed wanted read leaves the suggestions as before"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"; spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"
 import { type WantedItem, wantedAnchor, wantedLinkLabel } from "@repo/backend/client";
 import type { WorkItem } from "@repo/points/client";
-import { Alert, Button, DataState, ExternalLink, Status, sectionTitle } from "@repo/ui";
+import { Alert, Button, DataState, ExternalLink, sectionTitle, Skeleton } from "@repo/ui";
 import { ChevronDown, CircleDot, GitPullRequest, Star } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { snapshotErrorShown, type WantedRead } from "../../../gen/frontend__views.ts";
@@ -103,7 +103,7 @@ export function ProjectWork({ work, wanted, items, onRetry }: ProjectWorkProps) 
       <h2 className={sectionTitle}>Suggested work</h2>
       <Expandable entries={items} render={(item) => ({ key: `slop:${item.number}`, node: <SlopItem item={item} /> })} empty={null} />
       {work.status === "loading" ? (
-        <Status presentation={{ tone: "Neutral", icon: "Spinner", label: "Loading work…" }} />
+        <Skeleton shape="list" count={5} label="Loading work" />
       ) : work.status === "failed" ? (
         snapshotErrorShown(true, wanted.read) ? (
           <Alert
