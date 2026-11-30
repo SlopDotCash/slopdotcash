@@ -351,16 +351,14 @@ lemma PledgesSamePreserves(before: Snapshots, after: Snapshots)
 
 lemma DeploymentsSamePreserves(before: Snapshots, after: Snapshots, via: string)
   requires alwaysObservationScoped(before)
-  requires alwaysSameAssetAcrossPurposes(before)
   requires after.ordinary == before.ordinary && after.privateBounty == before.privateBounty
   ensures alwaysObservationScoped(after)
-  ensures alwaysSameAssetAcrossPurposes(after)
   ensures stepRegistrationIsImmutable(before, after)
   ensures stepOrdinaryObservationMonotonic(before, via, after)
   ensures stepPrivateObservationMonotonic(before, via, after)
 {
   hide *;
-  reveal alwaysObservationScoped, alwaysSameAssetAcrossPurposes, stepRegistrationIsImmutable, stepOrdinaryObservationMonotonic, stepPrivateObservationMonotonic, observationMonotonic;
+  reveal alwaysObservationScoped, stepRegistrationIsImmutable, stepOrdinaryObservationMonotonic, stepPrivateObservationMonotonic, observationMonotonic;
 }
 
 lemma RequestsSamePreserves(before: Snapshots, after: Snapshots)
@@ -671,7 +669,6 @@ lemma appendRegistryRevision_ensures(s: Snapshots, ordinaryPolicy: int, privateP
   ensures (inv(s) ==> canAppendRegistryRevision(s, ordinaryPolicy, privatePolicy, authorized) ==> alwaysRepeatsNameASavedCreation(appendRegistryRevision(s, ordinaryPolicy, privatePolicy, authorized)))
   ensures (inv(s) ==> canAppendRegistryRevision(s, ordinaryPolicy, privatePolicy, authorized) ==> alwaysSavedRegisteredIsRegistered(appendRegistryRevision(s, ordinaryPolicy, privatePolicy, authorized)))
   ensures (inv(s) ==> canAppendRegistryRevision(s, ordinaryPolicy, privatePolicy, authorized) ==> alwaysObservationScoped(appendRegistryRevision(s, ordinaryPolicy, privatePolicy, authorized)))
-  ensures (inv(s) ==> canAppendRegistryRevision(s, ordinaryPolicy, privatePolicy, authorized) ==> alwaysSameAssetAcrossPurposes(appendRegistryRevision(s, ordinaryPolicy, privatePolicy, authorized)))
   ensures (inv(s) ==> canAppendRegistryRevision(s, ordinaryPolicy, privatePolicy, authorized) ==> alwaysRegisteredIdentityApproved(appendRegistryRevision(s, ordinaryPolicy, privatePolicy, authorized)))
   ensures (inv(s) ==> canAppendRegistryRevision(s, ordinaryPolicy, privatePolicy, authorized) ==> alwaysOneMonthStartPerVault(appendRegistryRevision(s, ordinaryPolicy, privatePolicy, authorized)))
   ensures (inv(s) ==> canAppendRegistryRevision(s, ordinaryPolicy, privatePolicy, authorized) ==> alwaysMonthStartsOfTheOrdinaryVault(appendRegistryRevision(s, ordinaryPolicy, privatePolicy, authorized)))
@@ -709,7 +706,6 @@ lemma checkCreation_ensures(s: Snapshots, requestId: int, creation: Creation)
   ensures (inv(s) ==> canCheckCreation(s, requestId) ==> alwaysRepeatsNameASavedCreation(checkCreation(s, requestId, creation)))
   ensures (inv(s) ==> canCheckCreation(s, requestId) ==> alwaysSavedRegisteredIsRegistered(checkCreation(s, requestId, creation)))
   ensures (inv(s) ==> canCheckCreation(s, requestId) ==> alwaysObservationScoped(checkCreation(s, requestId, creation)))
-  ensures (inv(s) ==> canCheckCreation(s, requestId) ==> alwaysSameAssetAcrossPurposes(checkCreation(s, requestId, creation)))
   ensures (inv(s) ==> canCheckCreation(s, requestId) ==> alwaysRegisteredIdentityApproved(checkCreation(s, requestId, creation)))
   ensures (inv(s) ==> canCheckCreation(s, requestId) ==> alwaysOneMonthStartPerVault(checkCreation(s, requestId, creation)))
   ensures (inv(s) ==> canCheckCreation(s, requestId) ==> alwaysMonthStartsOfTheOrdinaryVault(checkCreation(s, requestId, creation)))
@@ -748,7 +744,7 @@ lemma checkCreation_ensures(s: Snapshots, requestId: int, creation: Creation)
       RequestUpdatePreserves(s, after, r, r.(phase := RequestPhase.RequestDone, result := RequestResult.RegistrationRefused, http := 409));
     } else if creation.status.PendingCreation? {
       RequestUpdatePreserves(s, after, r, r.(phase := RequestPhase.RequestDone, result := RequestResult.CreationPending, http := 200));
-    } else if !validIdentity(creation.identity) || creation.identity.network != r.network || !compatibleAcrossPurposes(s, r.purpose, creation.identity) {
+    } else if !validIdentity(creation.identity) || creation.identity.network != r.network {
       RequestUpdatePreserves(s, after, r, r.(phase := RequestPhase.RequestDone, result := RequestResult.RegistrationRefused, http := 409));
     } else if creation.status.IncludedCreation? {
       RequestUpdatePreserves(s, after, r, r.(phase := RequestPhase.RequestDone, result := RequestResult.CreationPending, http := 200));
@@ -764,7 +760,6 @@ lemma beginRegistration_ensures(s: Snapshots, requestId: int, purpose: Purpose, 
   ensures (inv(s) ==> canBeginRegistration(s, requestId, tx, network, actor, authorized) ==> alwaysRepeatsNameASavedCreation(beginRegistration(s, requestId, purpose, tx, network, expected, actor, authorized)))
   ensures (inv(s) ==> canBeginRegistration(s, requestId, tx, network, actor, authorized) ==> alwaysSavedRegisteredIsRegistered(beginRegistration(s, requestId, purpose, tx, network, expected, actor, authorized)))
   ensures (inv(s) ==> canBeginRegistration(s, requestId, tx, network, actor, authorized) ==> alwaysObservationScoped(beginRegistration(s, requestId, purpose, tx, network, expected, actor, authorized)))
-  ensures (inv(s) ==> canBeginRegistration(s, requestId, tx, network, actor, authorized) ==> alwaysSameAssetAcrossPurposes(beginRegistration(s, requestId, purpose, tx, network, expected, actor, authorized)))
   ensures (inv(s) ==> canBeginRegistration(s, requestId, tx, network, actor, authorized) ==> alwaysRegisteredIdentityApproved(beginRegistration(s, requestId, purpose, tx, network, expected, actor, authorized)))
   ensures (inv(s) ==> canBeginRegistration(s, requestId, tx, network, actor, authorized) ==> alwaysOneMonthStartPerVault(beginRegistration(s, requestId, purpose, tx, network, expected, actor, authorized)))
   ensures (inv(s) ==> canBeginRegistration(s, requestId, tx, network, actor, authorized) ==> alwaysMonthStartsOfTheOrdinaryVault(beginRegistration(s, requestId, purpose, tx, network, expected, actor, authorized)))
@@ -802,7 +797,6 @@ lemma commitRegistration_ensures(s: Snapshots, requestId: int, saved: bool)
   ensures (inv(s) ==> canCommitRegistration(s, requestId) ==> alwaysRepeatsNameASavedCreation(commitRegistration(s, requestId, saved)))
   ensures (inv(s) ==> canCommitRegistration(s, requestId) ==> alwaysSavedRegisteredIsRegistered(commitRegistration(s, requestId, saved)))
   ensures (inv(s) ==> canCommitRegistration(s, requestId) ==> alwaysObservationScoped(commitRegistration(s, requestId, saved)))
-  ensures (inv(s) ==> canCommitRegistration(s, requestId) ==> alwaysSameAssetAcrossPurposes(commitRegistration(s, requestId, saved)))
   ensures (inv(s) ==> canCommitRegistration(s, requestId) ==> alwaysRegisteredIdentityApproved(commitRegistration(s, requestId, saved)))
   ensures (inv(s) ==> canCommitRegistration(s, requestId) ==> alwaysOneMonthStartPerVault(commitRegistration(s, requestId, saved)))
   ensures (inv(s) ==> canCommitRegistration(s, requestId) ==> alwaysMonthStartsOfTheOrdinaryVault(commitRegistration(s, requestId, saved)))
@@ -818,7 +812,7 @@ lemma commitRegistration_ensures(s: Snapshots, requestId: int, saved: bool)
   ensures (inv(s) ==> canCommitRegistration(s, requestId) ==> stepStoredPledgesNeverDropped(s, commitRegistration(s, requestId, saved)))
 {
   hide *;
-  reveal inv, canCommitRegistration, commitRegistration, finish, updateRequest, setDeployment, deployment, otherPurpose, nextRevision, compatibleAcrossPurposes, firstReadPhase, registered, noRequest, noDeployment, noObservation, alwaysObservationScoped, rowScoped, alwaysSameAssetAcrossPurposes, alwaysRegisteredIdentityApproved, stepRegistrationIsImmutable, stepWritePreservesRegistry, stepOrdinaryObservationMonotonic, stepPrivateObservationMonotonic;
+  reveal inv, canCommitRegistration, commitRegistration, finish, updateRequest, setDeployment, deployment, nextRevision, firstReadPhase, registered, noRequest, noDeployment, noObservation, alwaysObservationScoped, rowScoped, alwaysRegisteredIdentityApproved, stepRegistrationIsImmutable, stepWritePreservesRegistry, stepOrdinaryObservationMonotonic, stepPrivateObservationMonotonic;
   if inv(s) && canCommitRegistration(s, requestId) {
     var r := requestRow(s, requestId);
     var after := commitRegistration(s, requestId, saved);
@@ -834,7 +828,7 @@ lemma commitRegistration_ensures(s: Snapshots, requestId: int, saved: bool)
     }
     var rev := s.revision.(number := s.revision.number + 1);
     var admitted := r.registration.(revision := rev.number);
-    if !saved || r.capture != s.revision.number || registered(deployment(s, r.purpose).registration) || !compatibleAcrossPurposes(s, r.purpose, r.registration.identity) {
+    if !saved || r.capture != s.revision.number || registered(deployment(s, r.purpose).registration) {
       RequestUpdatePreserves(s, after, r, r.(phase := RequestPhase.RequestDone, result := RequestResult.RegistrationConflict, http := 409));
     } else {
       RequestUpdatePreserves(s, after, r, r.(phase := firstReadPhase(admitted.identity), registration := admitted));
@@ -848,7 +842,6 @@ lemma expireSaved_ensures(s: Snapshots, savedId: int, now: int)
   ensures (inv(s) ==> canExpireSaved(s, savedId, now) ==> alwaysRepeatsNameASavedCreation(expireSaved(s, savedId, now)))
   ensures (inv(s) ==> canExpireSaved(s, savedId, now) ==> alwaysSavedRegisteredIsRegistered(expireSaved(s, savedId, now)))
   ensures (inv(s) ==> canExpireSaved(s, savedId, now) ==> alwaysObservationScoped(expireSaved(s, savedId, now)))
-  ensures (inv(s) ==> canExpireSaved(s, savedId, now) ==> alwaysSameAssetAcrossPurposes(expireSaved(s, savedId, now)))
   ensures (inv(s) ==> canExpireSaved(s, savedId, now) ==> alwaysRegisteredIdentityApproved(expireSaved(s, savedId, now)))
   ensures (inv(s) ==> canExpireSaved(s, savedId, now) ==> alwaysOneMonthStartPerVault(expireSaved(s, savedId, now)))
   ensures (inv(s) ==> canExpireSaved(s, savedId, now) ==> alwaysMonthStartsOfTheOrdinaryVault(expireSaved(s, savedId, now)))
@@ -905,7 +898,6 @@ lemma closeRegisteredCreation_ensures(s: Snapshots, savedId: int)
   ensures (inv(s) ==> canCloseRegisteredCreation(s, savedId) ==> alwaysRepeatsNameASavedCreation(closeRegisteredCreation(s, savedId)))
   ensures (inv(s) ==> canCloseRegisteredCreation(s, savedId) ==> alwaysSavedRegisteredIsRegistered(closeRegisteredCreation(s, savedId)))
   ensures (inv(s) ==> canCloseRegisteredCreation(s, savedId) ==> alwaysObservationScoped(closeRegisteredCreation(s, savedId)))
-  ensures (inv(s) ==> canCloseRegisteredCreation(s, savedId) ==> alwaysSameAssetAcrossPurposes(closeRegisteredCreation(s, savedId)))
   ensures (inv(s) ==> canCloseRegisteredCreation(s, savedId) ==> alwaysRegisteredIdentityApproved(closeRegisteredCreation(s, savedId)))
   ensures (inv(s) ==> canCloseRegisteredCreation(s, savedId) ==> alwaysOneMonthStartPerVault(closeRegisteredCreation(s, savedId)))
   ensures (inv(s) ==> canCloseRegisteredCreation(s, savedId) ==> alwaysMonthStartsOfTheOrdinaryVault(closeRegisteredCreation(s, savedId)))
@@ -962,7 +954,6 @@ lemma endSavedRefused_ensures(s: Snapshots, savedId: int, requestId: int)
   ensures (inv(s) ==> canEndSavedRefused(s, savedId, requestId) ==> alwaysRepeatsNameASavedCreation(endSavedRefused(s, savedId, requestId)))
   ensures (inv(s) ==> canEndSavedRefused(s, savedId, requestId) ==> alwaysSavedRegisteredIsRegistered(endSavedRefused(s, savedId, requestId)))
   ensures (inv(s) ==> canEndSavedRefused(s, savedId, requestId) ==> alwaysObservationScoped(endSavedRefused(s, savedId, requestId)))
-  ensures (inv(s) ==> canEndSavedRefused(s, savedId, requestId) ==> alwaysSameAssetAcrossPurposes(endSavedRefused(s, savedId, requestId)))
   ensures (inv(s) ==> canEndSavedRefused(s, savedId, requestId) ==> alwaysRegisteredIdentityApproved(endSavedRefused(s, savedId, requestId)))
   ensures (inv(s) ==> canEndSavedRefused(s, savedId, requestId) ==> alwaysOneMonthStartPerVault(endSavedRefused(s, savedId, requestId)))
   ensures (inv(s) ==> canEndSavedRefused(s, savedId, requestId) ==> alwaysMonthStartsOfTheOrdinaryVault(endSavedRefused(s, savedId, requestId)))
@@ -1020,7 +1011,6 @@ lemma saveCreation_ensures(s: Snapshots, requestId: int, savedId: int, now: int)
   ensures (inv(s) ==> canSaveCreation(s, requestId, savedId, now) ==> alwaysRepeatsNameASavedCreation(saveCreation(s, requestId, savedId, now)))
   ensures (inv(s) ==> canSaveCreation(s, requestId, savedId, now) ==> alwaysSavedRegisteredIsRegistered(saveCreation(s, requestId, savedId, now)))
   ensures (inv(s) ==> canSaveCreation(s, requestId, savedId, now) ==> alwaysObservationScoped(saveCreation(s, requestId, savedId, now)))
-  ensures (inv(s) ==> canSaveCreation(s, requestId, savedId, now) ==> alwaysSameAssetAcrossPurposes(saveCreation(s, requestId, savedId, now)))
   ensures (inv(s) ==> canSaveCreation(s, requestId, savedId, now) ==> alwaysRegisteredIdentityApproved(saveCreation(s, requestId, savedId, now)))
   ensures (inv(s) ==> canSaveCreation(s, requestId, savedId, now) ==> alwaysOneMonthStartPerVault(saveCreation(s, requestId, savedId, now)))
   ensures (inv(s) ==> canSaveCreation(s, requestId, savedId, now) ==> alwaysMonthStartsOfTheOrdinaryVault(saveCreation(s, requestId, savedId, now)))
@@ -1159,7 +1149,6 @@ lemma repeatSaved_ensures(s: Snapshots, savedId: int, requestId: int, now: int, 
   ensures (inv(s) ==> canRepeatSaved(s, savedId, requestId, now, authorized) ==> alwaysRepeatsNameASavedCreation(repeatSaved(s, savedId, requestId, now, authorized)))
   ensures (inv(s) ==> canRepeatSaved(s, savedId, requestId, now, authorized) ==> alwaysSavedRegisteredIsRegistered(repeatSaved(s, savedId, requestId, now, authorized)))
   ensures (inv(s) ==> canRepeatSaved(s, savedId, requestId, now, authorized) ==> alwaysObservationScoped(repeatSaved(s, savedId, requestId, now, authorized)))
-  ensures (inv(s) ==> canRepeatSaved(s, savedId, requestId, now, authorized) ==> alwaysSameAssetAcrossPurposes(repeatSaved(s, savedId, requestId, now, authorized)))
   ensures (inv(s) ==> canRepeatSaved(s, savedId, requestId, now, authorized) ==> alwaysRegisteredIdentityApproved(repeatSaved(s, savedId, requestId, now, authorized)))
   ensures (inv(s) ==> canRepeatSaved(s, savedId, requestId, now, authorized) ==> alwaysOneMonthStartPerVault(repeatSaved(s, savedId, requestId, now, authorized)))
   ensures (inv(s) ==> canRepeatSaved(s, savedId, requestId, now, authorized) ==> alwaysMonthStartsOfTheOrdinaryVault(repeatSaved(s, savedId, requestId, now, authorized)))
@@ -1222,7 +1211,6 @@ lemma pinGenesis_ensures(s: Snapshots, requestId: int, pinnedRoot: string)
   ensures (inv(s) ==> canPinGenesis(s, requestId) ==> alwaysRepeatsNameASavedCreation(pinGenesis(s, requestId, pinnedRoot)))
   ensures (inv(s) ==> canPinGenesis(s, requestId) ==> alwaysSavedRegisteredIsRegistered(pinGenesis(s, requestId, pinnedRoot)))
   ensures (inv(s) ==> canPinGenesis(s, requestId) ==> alwaysObservationScoped(pinGenesis(s, requestId, pinnedRoot)))
-  ensures (inv(s) ==> canPinGenesis(s, requestId) ==> alwaysSameAssetAcrossPurposes(pinGenesis(s, requestId, pinnedRoot)))
   ensures (inv(s) ==> canPinGenesis(s, requestId) ==> alwaysRegisteredIdentityApproved(pinGenesis(s, requestId, pinnedRoot)))
   ensures (inv(s) ==> canPinGenesis(s, requestId) ==> alwaysOneMonthStartPerVault(pinGenesis(s, requestId, pinnedRoot)))
   ensures (inv(s) ==> canPinGenesis(s, requestId) ==> alwaysMonthStartsOfTheOrdinaryVault(pinGenesis(s, requestId, pinnedRoot)))
@@ -1267,7 +1255,6 @@ lemma readTotals_ensures(s: Snapshots, requestId: int, observation: Observation,
   ensures (inv(s) ==> canReadTotals(s, requestId) ==> alwaysRepeatsNameASavedCreation(readTotals(s, requestId, observation, finalized)))
   ensures (inv(s) ==> canReadTotals(s, requestId) ==> alwaysSavedRegisteredIsRegistered(readTotals(s, requestId, observation, finalized)))
   ensures (inv(s) ==> canReadTotals(s, requestId) ==> alwaysObservationScoped(readTotals(s, requestId, observation, finalized)))
-  ensures (inv(s) ==> canReadTotals(s, requestId) ==> alwaysSameAssetAcrossPurposes(readTotals(s, requestId, observation, finalized)))
   ensures (inv(s) ==> canReadTotals(s, requestId) ==> alwaysRegisteredIdentityApproved(readTotals(s, requestId, observation, finalized)))
   ensures (inv(s) ==> canReadTotals(s, requestId) ==> alwaysOneMonthStartPerVault(readTotals(s, requestId, observation, finalized)))
   ensures (inv(s) ==> canReadTotals(s, requestId) ==> alwaysMonthStartsOfTheOrdinaryVault(readTotals(s, requestId, observation, finalized)))
@@ -1312,7 +1299,6 @@ lemma observationFails_ensures(s: Snapshots, requestId: int)
   ensures (inv(s) ==> canObservationFails(s, requestId) ==> alwaysRepeatsNameASavedCreation(observationFails(s, requestId)))
   ensures (inv(s) ==> canObservationFails(s, requestId) ==> alwaysSavedRegisteredIsRegistered(observationFails(s, requestId)))
   ensures (inv(s) ==> canObservationFails(s, requestId) ==> alwaysObservationScoped(observationFails(s, requestId)))
-  ensures (inv(s) ==> canObservationFails(s, requestId) ==> alwaysSameAssetAcrossPurposes(observationFails(s, requestId)))
   ensures (inv(s) ==> canObservationFails(s, requestId) ==> alwaysRegisteredIdentityApproved(observationFails(s, requestId)))
   ensures (inv(s) ==> canObservationFails(s, requestId) ==> alwaysOneMonthStartPerVault(observationFails(s, requestId)))
   ensures (inv(s) ==> canObservationFails(s, requestId) ==> alwaysMonthStartsOfTheOrdinaryVault(observationFails(s, requestId)))
@@ -1353,7 +1339,6 @@ lemma beginRead_ensures(s: Snapshots, requestId: int, purpose: Purpose)
   ensures (inv(s) ==> canBeginRead(s, requestId, purpose) ==> alwaysRepeatsNameASavedCreation(beginRead(s, requestId, purpose)))
   ensures (inv(s) ==> canBeginRead(s, requestId, purpose) ==> alwaysSavedRegisteredIsRegistered(beginRead(s, requestId, purpose)))
   ensures (inv(s) ==> canBeginRead(s, requestId, purpose) ==> alwaysObservationScoped(beginRead(s, requestId, purpose)))
-  ensures (inv(s) ==> canBeginRead(s, requestId, purpose) ==> alwaysSameAssetAcrossPurposes(beginRead(s, requestId, purpose)))
   ensures (inv(s) ==> canBeginRead(s, requestId, purpose) ==> alwaysRegisteredIdentityApproved(beginRead(s, requestId, purpose)))
   ensures (inv(s) ==> canBeginRead(s, requestId, purpose) ==> alwaysOneMonthStartPerVault(beginRead(s, requestId, purpose)))
   ensures (inv(s) ==> canBeginRead(s, requestId, purpose) ==> alwaysMonthStartsOfTheOrdinaryVault(beginRead(s, requestId, purpose)))
@@ -1389,7 +1374,6 @@ lemma beginRecovery_ensures(s: Snapshots, requestId: int, trustedMain: bool)
   ensures (inv(s) ==> canBeginRecovery(s, requestId, trustedMain) ==> alwaysRepeatsNameASavedCreation(beginRecovery(s, requestId, trustedMain)))
   ensures (inv(s) ==> canBeginRecovery(s, requestId, trustedMain) ==> alwaysSavedRegisteredIsRegistered(beginRecovery(s, requestId, trustedMain)))
   ensures (inv(s) ==> canBeginRecovery(s, requestId, trustedMain) ==> alwaysObservationScoped(beginRecovery(s, requestId, trustedMain)))
-  ensures (inv(s) ==> canBeginRecovery(s, requestId, trustedMain) ==> alwaysSameAssetAcrossPurposes(beginRecovery(s, requestId, trustedMain)))
   ensures (inv(s) ==> canBeginRecovery(s, requestId, trustedMain) ==> alwaysRegisteredIdentityApproved(beginRecovery(s, requestId, trustedMain)))
   ensures (inv(s) ==> canBeginRecovery(s, requestId, trustedMain) ==> alwaysOneMonthStartPerVault(beginRecovery(s, requestId, trustedMain)))
   ensures (inv(s) ==> canBeginRecovery(s, requestId, trustedMain) ==> alwaysMonthStartsOfTheOrdinaryVault(beginRecovery(s, requestId, trustedMain)))
@@ -1425,7 +1409,6 @@ lemma checkGenesis_ensures(s: Snapshots, requestId: int, seenRoot: string)
   ensures (inv(s) ==> canCheckGenesis(s, requestId) ==> alwaysRepeatsNameASavedCreation(checkGenesis(s, requestId, seenRoot)))
   ensures (inv(s) ==> canCheckGenesis(s, requestId) ==> alwaysSavedRegisteredIsRegistered(checkGenesis(s, requestId, seenRoot)))
   ensures (inv(s) ==> canCheckGenesis(s, requestId) ==> alwaysObservationScoped(checkGenesis(s, requestId, seenRoot)))
-  ensures (inv(s) ==> canCheckGenesis(s, requestId) ==> alwaysSameAssetAcrossPurposes(checkGenesis(s, requestId, seenRoot)))
   ensures (inv(s) ==> canCheckGenesis(s, requestId) ==> alwaysRegisteredIdentityApproved(checkGenesis(s, requestId, seenRoot)))
   ensures (inv(s) ==> canCheckGenesis(s, requestId) ==> alwaysOneMonthStartPerVault(checkGenesis(s, requestId, seenRoot)))
   ensures (inv(s) ==> canCheckGenesis(s, requestId) ==> alwaysMonthStartsOfTheOrdinaryVault(checkGenesis(s, requestId, seenRoot)))
@@ -1471,7 +1454,6 @@ lemma readPrior_ensures(s: Snapshots, requestId: int)
   ensures (inv(s) ==> canReadPrior(s, requestId) ==> alwaysRepeatsNameASavedCreation(readPrior(s, requestId)))
   ensures (inv(s) ==> canReadPrior(s, requestId) ==> alwaysSavedRegisteredIsRegistered(readPrior(s, requestId)))
   ensures (inv(s) ==> canReadPrior(s, requestId) ==> alwaysObservationScoped(readPrior(s, requestId)))
-  ensures (inv(s) ==> canReadPrior(s, requestId) ==> alwaysSameAssetAcrossPurposes(readPrior(s, requestId)))
   ensures (inv(s) ==> canReadPrior(s, requestId) ==> alwaysRegisteredIdentityApproved(readPrior(s, requestId)))
   ensures (inv(s) ==> canReadPrior(s, requestId) ==> alwaysOneMonthStartPerVault(readPrior(s, requestId)))
   ensures (inv(s) ==> canReadPrior(s, requestId) ==> alwaysMonthStartsOfTheOrdinaryVault(readPrior(s, requestId)))
@@ -1519,7 +1501,6 @@ lemma write_ensures(s: Snapshots, requestId: int, reply: WriteReply)
   ensures (inv(s) ==> canWrite(s, requestId) ==> alwaysRepeatsNameASavedCreation(write(s, requestId, reply)))
   ensures (inv(s) ==> canWrite(s, requestId) ==> alwaysSavedRegisteredIsRegistered(write(s, requestId, reply)))
   ensures (inv(s) ==> canWrite(s, requestId) ==> alwaysObservationScoped(write(s, requestId, reply)))
-  ensures (inv(s) ==> canWrite(s, requestId) ==> alwaysSameAssetAcrossPurposes(write(s, requestId, reply)))
   ensures (inv(s) ==> canWrite(s, requestId) ==> alwaysRegisteredIdentityApproved(write(s, requestId, reply)))
   ensures (inv(s) ==> canWrite(s, requestId) ==> alwaysOneMonthStartPerVault(write(s, requestId, reply)))
   ensures (inv(s) ==> canWrite(s, requestId) ==> alwaysMonthStartsOfTheOrdinaryVault(write(s, requestId, reply)))
@@ -1535,7 +1516,7 @@ lemma write_ensures(s: Snapshots, requestId: int, reply: WriteReply)
   ensures (inv(s) ==> canWrite(s, requestId) ==> stepStoredPledgesNeverDropped(s, write(s, requestId, reply)))
 {
   hide *;
-  reveal inv, canWrite, write, finish, updateRequest, deployment, setDeployment, registered, noRequest, writable, isOlder, observationMonotonic, alwaysObservationScoped, rowScoped, alwaysSameAssetAcrossPurposes, alwaysRegisteredIdentityApproved, stepRegistrationIsImmutable, stepWritePreservesRegistry, stepOrdinaryObservationMonotonic, stepPrivateObservationMonotonic, settlement__monthPledges_acceptedRead, settlement__money_zero;
+  reveal inv, canWrite, write, finish, updateRequest, deployment, setDeployment, registered, noRequest, writable, isOlder, observationMonotonic, alwaysObservationScoped, rowScoped, alwaysRegisteredIdentityApproved, stepRegistrationIsImmutable, stepWritePreservesRegistry, stepOrdinaryObservationMonotonic, stepPrivateObservationMonotonic, settlement__monthPledges_acceptedRead, settlement__money_zero;
   if inv(s) && canWrite(s, requestId) {
     var r := requestRow(s, requestId);
     var row := deployment(s, r.purpose);

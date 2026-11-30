@@ -9,6 +9,7 @@ import { closeoutLedger, currentPointsBatch, protectedScope } from "@repo/points
 import type { PointWeight } from "@repo/ports/points"
 import type { WorkRow } from "../../gen/settlement__payoutExclusions.ts"
 import { type Event, type Monthly, apply } from "../../gen/settlement__monthly.effect.vibe"
+import type { Packet } from "../../gen/settlement__asiNovemberCloseout.ts"
 import { closeoutGross } from "../../gen/settlement__asiNovemberCloseout.effect.vibe"
 import { fromAmount } from "../kernels/amounts.ts"
 import { formatPeriod, periodStartSeconds } from "../kernels/calendar.ts"
@@ -90,7 +91,7 @@ effect function workRowOf(weight: PointWeight) {
   return { actor, acceptedWork: amountOf(try orDie(Effect.try(() => BigInt(weight.points)))), participation: 0, recognition: 0 } satisfies WorkRow
 }
 
-export effect function proposeCloseout(key: MonthKey, snapshotSha256: string, weights: ReadonlyArray<PointWeight>, repositories: ReadonlyArray<string>) {
+export effect function proposeCloseout(key: MonthKey, snapshotSha256: string, weights: ReadonlyArray<PointWeight>, repositories: ReadonlyArray<string>, packet: Packet) {
   const facts = try (try MonthlyFacts).of(key.projectId)
   const current = facts.current
   if (current === undefined) throw refusal("ASI registry authority is unavailable.")
@@ -103,7 +104,7 @@ export effect function proposeCloseout(key: MonthKey, snapshotSha256: string, we
     logins.set(row.actor, weight.login)
   }
   const revision = opened.currentRevision
-  const event: Event = { type: "proposeCloseout", snapshot: { project: key.projectId, period: key.period, digest: snapshotSha256, coverage: "CompleteCoverage", rows: workRows }, exclusions: revision.exclusions, revision }
+  const event: Event = { type: "proposeCloseout", snapshot: { project: key.projectId, period: key.period, digest: snapshotSha256, coverage: "CompleteCoverage", rows: workRows }, exclusions: revision.exclusions, revision, packet }
   const next = apply(opened, event) catch effect () => {
     throw refusal(coverageRefused)
   }
