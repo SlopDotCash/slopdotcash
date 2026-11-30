@@ -356,11 +356,11 @@ pure val weight_recordPair = 12
 pure val weight_recover = 14
 pure def sometimesSameRequestRecovered(b: DirectBounty): bool = b.priorIntents.some(prior => prior.retirement.kind == SameRequest)
 pure val eval_witness_sometimesSameRequestRecovered = (
-  ("admit", termsEvm, 1, directApproval, { network: R::Base, asset: "asset", feeWallet: "fees" }),
-  ("observeWallets", payerOne, reporterOne, true),
+  ("admit", termsEvm, 1, directApproval, { network: R::Base, asset: "asset", feeWallet: "fees" }, 1),
+  ("observeWallets", payerOne, reporterOne, true, 1),
   ("consent", reporterOne, 1, true, 2),
   ("prepare", evmIntent, 2, true, true, 1),
-  ("observeWallets", payerOne, reporterRenewed, true),
+  ("observeWallets", payerOne, reporterRenewed, true, 1),
   ("consent", reporterRenewed, 3, true, 2),
   ("recover", renewedResearcherIntent, sameRequestRetirement, 4, false, 1)
 )
