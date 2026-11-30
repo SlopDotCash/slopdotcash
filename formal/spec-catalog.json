@@ -10919,7 +10919,7 @@
     },
     {
       "path": "spec/frontend/feePages.md",
-      "sha256": "0ad4a7a105ec8e5f5ec18d1e9f92c27261ccb0614a83d2bb3ec3dc133499b096",
+      "sha256": "ad8eed3dd64337430802f067cfc8ed1771a1251fe29265bd2b7f11b379e724b1",
       "module": "frontend__feePages",
       "stories": [
         {
@@ -10958,7 +10958,7 @@
         },
         {
           "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / Nothing is offered while the deposit is switched off, and a recorded deposit is still shown",
-          "line": 130,
+          "line": 132,
           "definitions": [
             "PayPage",
             "FreshRead",
@@ -10994,7 +10994,7 @@
         },
         {
           "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / The wallet is asked only after a fresh read shows the same amount due, from one saved attempt per item",
-          "line": 196,
+          "line": 198,
           "definitions": [
             "recordWaitSeconds",
             "depositedWithinHour",
@@ -11022,7 +11022,7 @@
         },
         {
           "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / A deposit is received at canonical inclusion and finished only at finality, and a deposit from the tab blocks another for an hour",
-          "line": 274,
+          "line": 276,
           "definitions": [
             "autoAskLimit",
             "autoFastAsks",
@@ -11041,7 +11041,7 @@
         },
         {
           "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / Rules",
-          "line": 330,
+          "line": 332,
           "definitions": [
             "alwaysAttemptSaved",
             "alwaysOnlyDueOffersWays",
@@ -11112,11 +11112,11 @@
         },
         {
           "target": "./batchedDeposit.md",
-          "line": 280
+          "line": 282
         },
         {
           "target": "./ownerVault.md",
-          "line": 295
+          "line": 297
         }
       ]
     },
