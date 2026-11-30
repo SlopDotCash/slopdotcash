@@ -1,0 +1,24 @@
+// spec/slopbot/eventLog.md, "The public page answers at most 1,000 records after a sequence, oldest first, with the newest sequence"
+import { handleRaw } from "@repo/platform/http"
+import { route } from "@repo/platform/route"
+import { EventPage, eventPage, pageBounds } from "./log.vibe"
+
+export const githubEventsPath = "/v1/github-events"
+
+export const githubEvents = route({ method: "GET", path: githubEventsPath, access: "public", limitKib: 1, request: undefined, answer: EventPage, rejected: "Invalid event-log query", cache: "no-store" })
+
+const headers = { "cache-control": "no-store", "x-content-type-options": "nosniff" }
+
+function json(body: unknown, status: number) {
+  return HttpServerResponse.jsonUnsafe(body, { status, headers, contentType: "application/json" })
+}
+
+effect function answered(query: URLSearchParams) {
+  const bounds = pageBounds(query.get("after"), query.get("limit"))
+  if (bounds === undefined) return json({ error: "Invalid event-log query" }, 400)
+  const page = eventPage(bounds.after, bounds.limit) catch () => undefined
+  if (page === undefined) return json({ error: "Event log is unavailable" }, 503)
+  return json(page, 200)
+}
+
+export const eventLogRoutes = handleRaw(githubEvents, (input) => answered(input.query))

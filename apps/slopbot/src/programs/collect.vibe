@@ -1,9 +1,9 @@
-// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/census.md, "An optional discussion probe starts only with two available points and never waits for quota to probe"; spec/points/collectorToken.md, "A request carrying the original App token gets a fresh one from ten minutes before expiry"; spec/operations/releaseCoverage.md, "A resumed collection is a fresh manual main collection that revalidates every reused response"; spec/points/collectionMemo.md, "The next memo records exactly the live version of every fenced answer and is written only after the snapshot"; spec/points/collectionMemo.md, "A collection that stops before its snapshot keeps the answers it recorded and the earlier answers it did not reach"; spec/points/localGitObjects.md, "A Git tree or commit read is answered from a local clone only when the answer is certain to equal GitHub's"; spec/operations/release.md, "Normal releases need verified registry and GitHub collections for this environment"
+// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/keptNodeAnswers.md, "A verifying collection reads every node live, counts each reusable answer that differs from GitHub's, and uses only the live answer"; spec/points/census.md, "An optional discussion probe starts only with two available points and never waits for quota to probe"; spec/points/collectorToken.md, "A request carrying the original App token gets a fresh one from ten minutes before expiry"; spec/operations/releaseCoverage.md, "A resumed collection is a fresh manual main collection that revalidates every reused response"; spec/points/collectionMemo.md, "The next memo records exactly the live version of every fenced answer and is written only after the snapshot"; spec/points/collectionMemo.md, "A collection that stops before its snapshot keeps the answers it recorded and the earlier answers it did not reach"; spec/points/localGitObjects.md, "A Git tree or commit read is answered from a local clone only when the answer is certain to equal GitHub's"; spec/operations/release.md, "Normal releases need verified registry and GitHub collections for this environment"
 import { isoAt } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { systemGit } from "@repo/platform/git"
 import { temporaryFailure } from "@repo/platform/program"
-import { Graphql, actionsToken, collectArguments, collectionMemoFormat, collectorRenewal, collectSnapshot, collectedTargets, discussionCache, discussionCheckpoint, fetchRegistry, graphqlClient, implementationCodeDigest, ingestionGitHub, keptRepositories, localGitObjectsFromEnv, localGitSummary, nativeLineProofReader, nativeProofReader, openImplementationMemo, openMemoFromEnv, publishedJournalReader, recordedRepositories, registrySnapshotManifests, snapshotAssembly, writeImplementationMemo, writeMemo, writePartialMemo } from "@repo/points/collect"
+import { Graphql, actionsToken, keptGraphql, keptNodeOptions, keptNodeSummary, recordVerification, collectArguments, collectionMemoFormat, collectorRenewal, collectSnapshot, collectedTargets, discussionCache, discussionCheckpoint, fetchRegistry, graphqlClient, implementationCodeDigest, ingestionGitHub, keptRepositories, localGitObjectsFromEnv, localGitSummary, nativeLineProofReader, nativeProofReader, openImplementationMemo, openMemoFromEnv, publishedJournalReader, recordedRepositories, registrySnapshotManifests, snapshotAssembly, writeImplementationMemo, writeMemo, writePartialMemo } from "@repo/points/collect"
 import { collectValueInputs } from "../value/collect/inputs.vibe"
 import { jointEvidence } from "../value/collect/jointEvidence.vibe"
 import { valueFeedConcurrency } from "../value/collect/warmup.vibe"
@@ -20,9 +20,14 @@ effect function setting(name: string) {
 }
 
 export effect function registryOrigin() {
+  const tier = try deploymentTier()
+  return tier === "production" ? "https://slop.cash" : "https://staging.slop.cash"
+}
+
+effect function deploymentTier() {
   const tier = try setting("VITE_SLOP_ENVIRONMENT")
-  if (tier === "" || tier === "production") return "https://slop.cash"
-  if (tier === "staging") return "https://staging.slop.cash"
+  if (tier === "" || tier === "production") return "production"
+  if (tier === "staging") return "staging"
   throw new DeploymentTierInvalid({ message: "Invalid deployment tier" })
 }
 
@@ -85,10 +90,13 @@ effect function written(args: ReadonlyArray<string>) {
   const feedConcurrency = try valueFeedConcurrency()
   const deferRetainedAttribution = (try setting("SLOP_DEFER_RETAINED_ATTRIBUTION")) === "1"
   const token = try actionsToken()
+  const tier = try deploymentTier()
   const origin = try registryOrigin()
   const registered = try fetchRegistry(origin)
   const repositories = try collectedTargets(registered)
   const kept = keptRepositories(try recordedRepositories(registered))
+  const keptNodes = tier === "production" ? try keptNodeOptions(repositories.map((target) => `${target.owner}/${target.name}`), (try setting("SLOP_COLLECTION_FULL")) === "true") : undefined
+  if (keptNodes !== undefined) try Console.error(`[slop.cash] kept node answers: ${keptNodes.verifying ? "verifying every node against GitHub" : "reusing unchanged answers"}; event log ${keptNodes.logComplete ? "read to its end" : "incomplete, so nothing is reused"}, ${keptNodes.events.length} events in the last seven days`)
   if (checkpoint !== undefined) try Console.error(`[slop.cash] GitHub answers are kept for ${repositories.length - kept.unkept.length} of ${repositories.length} collected repositories${kept.unkept.length === 0 ? "" : `; not kept for lack of a usable recorded node ID: ${kept.unkept.join(", ")}`}`)
   const cutoffMs = options.cutoffMs ?? (try Clock.currentTimeMillis)
   const cutoffAt = try isoAt(cutoffMs)
@@ -118,7 +126,7 @@ effect function written(args: ReadonlyArray<string>) {
         ...(discussions === undefined ? {} : { discussions }),
         ...(local === undefined ? {} : { localGitObjects: local }),
       })
-      const graph = graphqlClient({ token })
+      const graph = keptNodes === undefined ? graphqlClient({ token }) : Layer.provide(keptGraphql(keptNodes), graphqlClient({ token }))
       const reads = Layer.mergeAll(rest, graph, acceptanceWith(collectRetainedMergeReferences))
       const inputs = Layer.provide(collectValueInputs({
         repositories,
@@ -164,6 +172,10 @@ effect function written(args: ReadonlyArray<string>) {
       const snapshot = try Effect.ensuring(Effect.tapError(collected, () => keepPartial), local === undefined ? Effect.void : local.close())
       if (local !== undefined) try Console.error(localGitSummary(try local.stats()))
       if (discussions !== undefined) try Console.error(`[slop.cash] kept GitHub answers: ${discussions.stats().saved} saved, ${discussions.stats().reused} reused`)
+      if (keptNodes !== undefined) {
+        try Console.error(keptNodeSummary(keptNodes.stats))
+        try recordVerification(keptNodes, keptNodes.stats)
+      }
       if (opened !== undefined) try writeMemo(opened, snapshot.source.cutoffAt)
       if (opened?.output !== undefined && implementationDigest !== undefined && implementationMemo !== undefined) try writeImplementationMemo(implementationMemo, implementationDigest, opened.output)
     })
