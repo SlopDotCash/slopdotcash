@@ -1,10 +1,11 @@
 // spec/points/disputes.md, "Only the recipient of the current revision files, and a repeated filing returns the first"; spec/points/disputes.md, "Triage runs under an expiring lease, a saved draft is reused, and every outcome escalates"; spec/points/disputes.md, "Only a moderator other than the recipient reads and decides an escalated dispute, once, with a reason"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
-import { Alert, Button, ExternalLink, Field, ListItem, Textarea } from "@repo/ui";
+import { Alert, Button, DataState, ExternalLink, Field, ListItem, Textarea } from "@repo/ui";
 import { type FormEvent, useState } from "react";
 import { formatDateTime } from "../../app/format.ts";
 import { run, useMounted } from "../../app/hooks.ts";
 import { disputeStateLabel } from "../../flows/account/disputes.vibe";
 import type { AwardList, Dispute } from "./fixtures.ts";
+import { RowsSkeleton } from "./InboxItem.tsx";
 import { type InboxRuntime, answerReview, pointsReview, requestReview } from "./runtime.vibe";
 
 export type DisputedAward = AwardList["awards"][number];
@@ -174,7 +175,7 @@ export function PointsDisputes({ shown, busy = false, error, onRetry, onOlder, o
           {error}
         </Alert>
       ) : null}
-      {busy ? <p role="status">Loading…</p> : null}
+      {busy && shown.kind === "none" ? <DataState status="Loading" skeleton={<RowsSkeleton rows={2} />} /> : null}
       {shown.kind === "detail" ? (
         <DisputeDetailView dispute={shown.dispute} busy={busy} onDecide={onDecide} onRetryTriage={onRetryTriage} />
       ) : shown.kind === "filing" ? (

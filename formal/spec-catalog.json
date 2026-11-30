@@ -15807,7 +15807,7 @@
     },
     {
       "path": "spec/operations/index.md",
-      "sha256": "cbc14d7c23d0f33a30dd3b71d669ea003e73b4ced1b9ca47412cd37e5c0a3353",
+      "sha256": "42141335ec067afb633eac918b8e6a5e60fcb23ff90d2e0e706924548a76ba86",
       "module": "operations",
       "stories": [],
       "rules": [],
@@ -33728,22 +33728,22 @@
     },
     {
       "path": "spec/slopbot/assessmentInbox.md",
-      "sha256": "b31eaccb971474fdcbc4bf2358e51ebc6f10ba785734b599e88e4a25bbb2acd8",
+      "sha256": "5699795635597e96214cebd90d6c84a9c69b3bf37bd9b9a9507cac22aee13e0e",
       "module": "slopbot__assessmentInbox",
       "stories": [
         {
           "heading": "Story: Show one unresolved assessment and its retry status",
-          "line": 19
+          "line": 23
         },
         {
           "heading": "Story: Keep a private assessment read bound to the current authority",
-          "line": 65
+          "line": 69
         }
       ],
       "rules": [
         {
           "heading": "Story: Show one unresolved assessment and its retry status / Only a matching accepted final outcome at or after the gap resolves it",
-          "line": 21,
+          "line": 25,
           "definitions": [
             "PrKey",
             "RetryStatus",
@@ -33764,9 +33764,8 @@
         },
         {
           "heading": "Story: Keep a private assessment read bound to the current authority / A read captures its actor, project scope and exact registry binding",
-          "line": 67,
+          "line": 71,
           "definitions": [
-            "QueueRoute",
             "QueuePhase",
             "RepoPermission",
             "RegistryBinding",
@@ -33776,16 +33775,17 @@
             "emptyBinding",
             "initial",
             "validScope",
+            "inScope",
             "authenticated",
-            "failureStatus",
             "canRead",
             "read",
-            "lawMissingContextReturnsEmpty"
+            "lawMissingContextReturnsEmpty",
+            "lawUnscopedMemberNeverChecks"
           ]
         },
         {
           "heading": "Story: Keep a private assessment read bound to the current authority / Denial clears the item and uncertain authority is retryable",
-          "line": 118,
+          "line": 129,
           "definitions": [
             "exactInstallation",
             "assessable",
@@ -33797,13 +33797,12 @@
             "alwaysFailedReadHasNoItem",
             "stepOnlyCurrentOwnedResponsePublishes",
             "lawDeniedOrUncertainAuthorityHasNoItem",
-            "lawBundledUnavailableKeepsOrdinaryInbox",
             "lawDifferentManifestNeverPublishes"
           ]
         },
         {
           "heading": "Story: Keep a private assessment read bound to the current authority / A departed page or changed actor cannot display a late queue response",
-          "line": 166,
+          "line": 172,
           "definitions": [
             "BrowserRead",
             "BrowserQueue",
@@ -33815,13 +33814,13 @@
             "sometimesQueueEmpty",
             "sometimesQueueRefused",
             "sometimesDirectUnavailable",
-            "sometimesOrdinaryInboxSurvivesQueueFailure",
+            "sometimesScopedProjectChecked",
             "sometimesExhaustedGapVisible"
           ]
         },
         {
           "heading": "Story: Keep a private assessment read bound to the current authority / Simulation exercises coincident and conflicting observations",
-          "line": 201,
+          "line": 208,
           "definitions": [
             "sampleBinding",
             "sampleKey",
@@ -33858,7 +33857,7 @@
       "references": [
         {
           "target": "./valueRequests.md",
-          "line": 16
+          "line": 20
         }
       ]
     },
@@ -35398,7 +35397,7 @@
     },
     {
       "path": "spec/slopbot/index.md",
-      "sha256": "99de0e65282595c2b975dddc839fa6d46500025544f980f0eff2653fc5ced80d",
+      "sha256": "632c7c32c3f05ffc32f25e0f6b8556d47d342aec9d5e0ef599aa1dadb39f0da9",
       "module": "slopbot",
       "stories": [],
       "rules": [],
@@ -37799,7 +37798,7 @@
     },
     {
       "path": "spec/slopbot/valueInference.md",
-      "sha256": "e0b5229ee8d115938708a145a9d2f30a66f39d564c767c9b371e98f7487f273c",
+      "sha256": "18d7ab8778534c98f79a55f1e3c879e69fdbb454ba4eb452bd6276692b0d0bc7",
       "module": "slopbot__valueInference",
       "stories": [
         {
@@ -38086,7 +38085,7 @@
     },
     {
       "path": "spec/slopbot/valueRequests.md",
-      "sha256": "ddc2a16071c56e4762775a8c13a1f3d1279c0a9d95b2a4fe2d69285e56fa4353",
+      "sha256": "da0d9bc29fc56d08b20cafd4d2389d826b25f39a7edb67f30c875e685220ee7b",
       "module": "slopbot__valueRequests",
       "stories": [
         {

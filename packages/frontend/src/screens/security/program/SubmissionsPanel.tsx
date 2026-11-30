@@ -67,7 +67,7 @@ export function SubmissionsPanel({ list, cases, focusId, grantError, shows = eve
   const caseOf = (submission: SubmissionView) => cases.find((record) => record.id === submission.caseId);
   const ordered = orderedSubmissions(list.submissions, focusId, caseOf, shows);
   const quiet = grantError === null && !list.authorityUnavailable && list.refreshError === null;
-  if (quiet && !hasCaseRows && shownSubmissions(list.submissions, focusId).length === 0) return empty;
+  if (quiet && cases.length === 0 && shownSubmissions(list.submissions, focusId).length === 0) return empty;
   return (
     <section id="security-submissions" aria-labelledby="security-submissions-heading" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
