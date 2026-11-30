@@ -14061,7 +14061,7 @@
     },
     {
       "path": "spec/frontend/views.md",
-      "sha256": "94fc4591fbaa5fb87bd784100fd02a7d087c7e3c54cf38189c7b606b6cf55f97",
+      "sha256": "3cb530f800fafdaacb34ef4d85aa4009cfb484c5cb89fecfec2a49854b201cc8",
       "module": "frontend__views",
       "stories": [
         {
@@ -14070,11 +14070,11 @@
         },
         {
           "heading": "Story: Read a contributor's profile",
-          "line": 233
+          "line": 245
         },
         {
           "heading": "Story: Read the sponsor statistics without mistaking them for scores",
-          "line": 305
+          "line": 317
         }
       ],
       "rules": [
@@ -14128,17 +14128,23 @@
             "noWanted",
             "wantedOrder",
             "wantedListed",
+            "wantedUrls",
+            "suggestionsAfterWanted",
             "snapshotErrorShown",
             "lawUnclaimedFirst",
             "lawAtMostTen",
             "lawFailedReadChangesNothing",
+            "lawFailedReadKeepsSuggestions",
+            "lawNoSuggestionRepeatsAWanted",
+            "lawOtherSuggestionsFollow",
+            "suggestionsValues",
             "issuesValues",
             "wantedReadValues"
           ]
         },
         {
           "heading": "Story: Read a project's rewards and activity at a glance / A cycle reminds viewers to check funding from seven days before close only for an unsettled monthly pool with a non-zero cap",
-          "line": 159,
+          "line": 171,
           "definitions": [
             "ReminderLifecycle",
             "ReminderInput",
@@ -14151,7 +14157,7 @@
         },
         {
           "heading": "Story: Read a project's rewards and activity at a glance / Cycle archive filters keep only selections that a published cycle supports",
-          "line": 191,
+          "line": 203,
           "definitions": [
             "CycleRecord",
             "ArchiveFilter",
@@ -14168,7 +14174,7 @@
         },
         {
           "heading": "Story: Read a contributor's profile / A profile login resolves through membership, current actors, directory and journal in that order, and any current source vetoes a stale login",
-          "line": 241,
+          "line": 253,
           "definitions": [
             "ProfileSource",
             "MemberRecord",
@@ -14195,7 +14201,7 @@
         },
         {
           "heading": "Story: Read the sponsor statistics without mistaking them for scores / Who-builds counts come only from the committed 2026-09-17 snapshot pinned by its digest",
-          "line": 310,
+          "line": 322,
           "definitions": [
             "whoBuildsDate",
             "whoBuildsSha256",
@@ -14206,7 +14212,7 @@
         },
         {
           "heading": "Story: Read the sponsor statistics without mistaking them for scores / Model outcome statistics aggregate self-reported identities against accepted outcomes and never change a score",
-          "line": 329,
+          "line": 341,
           "definitions": [
             "ModelDeclaration",
             "declarationCounts",
@@ -14243,7 +14249,7 @@
         },
         {
           "target": "../points/modelAttribution.md",
-          "line": 339
+          "line": 351
         }
       ]
     },
