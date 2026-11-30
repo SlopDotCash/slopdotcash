@@ -16643,22 +16643,22 @@
     },
     {
       "path": "spec/operations/release.md",
-      "sha256": "af413aa00e8e466c029b64368617bf385174051a344f35c58ec6a3ca2a46297a",
+      "sha256": "f03291f15acef2c5ca351383535c794c95a49f3ca9b0b3447b1b14b3f7779495",
       "module": "operations__release",
       "stories": [
         {
           "heading": "Story: Admit only a trusted run of the exact environment branch",
-          "line": 28
+          "line": 36
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed",
-          "line": 284
+          "line": 306
         }
       ],
       "rules": [
         {
           "heading": "Story: Admit only a trusted run of the exact environment branch / A release starts from a push or manual dispatch of the environment's branch in the canonical repository",
-          "line": 30,
+          "line": 38,
           "definitions": [
             "Environment",
             "RefKind",
@@ -16704,7 +16704,7 @@
         },
         {
           "heading": "Story: Admit only a trusted run of the exact environment branch / Normal releases need verified registry and GitHub collections for this environment",
-          "line": 130,
+          "line": 140,
           "definitions": [
             "canCollectData",
             "collectData",
@@ -16724,7 +16724,7 @@
         },
         {
           "heading": "Story: Admit only a trusted run of the exact environment branch / A fresh manual main release may resume discussion reads only through live revalidation",
-          "line": 203,
+          "line": 213,
           "definitions": [
             "CheckpointAttempt",
             "checkpointMaxAgeHours",
@@ -16746,10 +16746,11 @@
         },
         {
           "heading": "Story: Admit only a trusted run of the exact environment branch / Every required check binds the same source and built artifact",
-          "line": 248,
+          "line": 258,
           "definitions": [
             "canBuild",
             "build",
+            "laneSelected",
             "canRecordGates",
             "recordGates",
             "allGates",
@@ -16758,12 +16759,13 @@
             "canCheck",
             "check",
             "alwaysGatesBindArtifact",
+            "alwaysOmittedLaneUnrecorded",
             "alwaysCheckedComplete"
           ]
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / One holder at a time: a release run or another workflow that writes the environment's data",
-          "line": 286,
+          "line": 308,
           "definitions": [
             "lockWorkflow",
             "canWorkflowTakeLock",
@@ -16783,7 +16785,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Production publishes only the current main head; staging publishes a checked ancestor and never rolls back",
-          "line": 333,
+          "line": 355,
           "definitions": [
             "ancestorOrEqual",
             "noRollback",
@@ -16819,7 +16821,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Workers publish before the static site, each only when its own release variable is enabled",
-          "line": 420,
+          "line": 442,
           "definitions": [
             "feeVariable",
             "row",
@@ -16844,7 +16846,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / The submission-fee Worker publishes only its reviewed private configuration, and live mode only with every contract and the resolver key",
-          "line": 506,
+          "line": 529,
           "definitions": [
             "FeeMode",
             "SubmissionFeeConfig",
@@ -16858,7 +16860,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / A production fee-converter release keeps the RPC rotation of every active version",
-          "line": 558,
+          "line": 583,
           "definitions": [
             "FeeVersion",
             "FeeVersions",
@@ -16873,7 +16875,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / The static site publishes last and a lost response is reconciled from the provider",
-          "line": 600,
+          "line": 625,
           "definitions": [
             "ListedDeployment",
             "DeploymentListing",
@@ -16893,7 +16895,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Served bytes are verified against the deployment's own source",
-          "line": 635,
+          "line": 660,
           "definitions": [
             "ServedObservation",
             "canVerifyServed",
@@ -16908,7 +16910,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Simulation samples exercise admitted and refused runs and conflicting evidence",
-          "line": 668,
+          "line": 687,
           "definitions": [
             "goodRef",
             "refValues",
@@ -16984,20 +16986,28 @@
           "line": 18
         },
         {
-          "target": "../points/journal.md",
-          "line": 156
-        },
-        {
-          "target": "./intakeHealth.md",
-          "line": 297
-        },
-        {
-          "target": "../points/retainedFreshness.md",
-          "line": 643
+          "target": "../governance.md",
+          "line": 29
         },
         {
           "target": "./escrowQualification.md",
-          "line": 665
+          "line": 33
+        },
+        {
+          "target": "../points/journal.md",
+          "line": 166
+        },
+        {
+          "target": "./releaseCoverage.md",
+          "line": 264
+        },
+        {
+          "target": "./intakeHealth.md",
+          "line": 319
+        },
+        {
+          "target": "../points/retainedFreshness.md",
+          "line": 668
         }
       ]
     },
