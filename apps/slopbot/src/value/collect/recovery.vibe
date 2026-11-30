@@ -1,9 +1,9 @@
-// spec/slopbot/valueEvidence.md, "A blob, tree or binary claim counts only when its git object hash matches the bytes read"; spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"
+// spec/slopbot/valueEvidence.md, "A blob, tree or binary claim counts only when its git object hash matches the bytes read"; spec/slopbot/repositoryScope.md, "A current path lookup must also match the permanent repository ID"; spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"
 import { type PublicMergeRepository, collectVerifiedMergeResolutions, recoverFiles, withPublicGitObjects } from "@repo/platform/git"
 import { type MergeRecipe, mergeRecipe, validMergeRecipe } from "@repo/platform/git/evidence"
 import { canonicalJson } from "@repo/points/collect"
 import { collectEvidence } from "../evidence/collect.vibe"
-import { EvidenceRefused, type RegisteredRepository } from "../evidence/types.vibe"
+import { EvidenceRefused, type RegisteredRepository, sourceMatchesRegistration } from "../evidence/types.vibe"
 import { fileRecoveryCapture, recoveredFiles } from "../proofs/recovery.vibe"
 import { mergeInputOf } from "../workUnits/merge.vibe"
 import type { WorkUnitSource } from "../workUnits/types.vibe"
@@ -37,9 +37,14 @@ function requiredObjects(source: WorkUnitSource) {
   ]
 }
 
+function recordedPath(source: WorkUnitSource, repository: PublicMergeRepository, policy: RegisteredRepository | null) {
+  const current = repository.full_name ?? ""
+  return policy === null ? current.toLowerCase() === source.evidence.repository.toLowerCase() : sourceMatchesRegistration(policy, current, repository.node_id)
+}
+
 export effect function recoverValueSourceFiles(source: WorkUnitSource, repository: PublicMergeRepository, directory: string, policy: RegisteredRepository | null, negotiatedDiff = false) {
   const { evidence } = source
-  if (repository.private !== false || repository.id !== evidence.repositoryDatabaseId || repository.node_id !== evidence.repositoryNodeId || repository.full_name?.toLowerCase() !== evidence.repository.toLowerCase())
+  if (repository.private !== false || repository.id !== evidence.repositoryDatabaseId || repository.node_id !== evidence.repositoryNodeId || !recordedPath(source, repository, policy))
     throw refused("Immutable file recovery repository differs")
   const capture = fileRecoveryCapture()
   const listing = { repository: evidence.repository, number: evidence.pull.number, policy, negotiatedDiff }
