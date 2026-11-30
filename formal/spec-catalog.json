@@ -28970,7 +28970,7 @@
     },
     {
       "path": "spec/settlement/monthlyCommitment.md",
-      "sha256": "0ac1f6c39056d8cd14d4725c84f8571c1a604cd0028cff0279eff9896dab0bfb",
+      "sha256": "d6d1583cbfb52a5501aec96938ed8428d65b1ccc0d9fe4b4d92203e1017ee7a6",
       "module": "settlement__monthlyCommitment",
       "stories": [
         {
@@ -28983,7 +28983,7 @@
         },
         {
           "heading": "Story: The journal keeps every signature and never widens the allocation",
-          "line": 376
+          "line": 378
         }
       ],
       "rules": [
@@ -29092,7 +29092,7 @@
         },
         {
           "heading": "Story: Admission and completion come only from finalized contract state / A finalized root the journal never signed holds the month for investigation",
-          "line": 336,
+          "line": 338,
           "definitions": [
             "unknownRoot",
             "canInvestigate",
@@ -29103,7 +29103,7 @@
         },
         {
           "heading": "Story: Admission and completion come only from finalized contract state / An admitted month stays resumable after opt-out or the window closes",
-          "line": 355,
+          "line": 357,
           "definitions": [
             "canComplete",
             "complete"
@@ -29111,7 +29111,7 @@
         },
         {
           "heading": "Story: Admission and completion come only from finalized contract state / An unadmitted month whose window closes is refused and funds stay free",
-          "line": 366,
+          "line": 368,
           "definitions": [
             "canCloseWindow",
             "closeWindow"
@@ -29119,7 +29119,7 @@
         },
         {
           "heading": "Story: The journal keeps every signature and never widens the allocation / The first authorization, signed attempts and freeze time are immutable",
-          "line": 378,
+          "line": 380,
           "definitions": [
             "stepFirstAuthorizationImmutable",
             "stepAttemptsAppendOnly",
@@ -29132,7 +29132,7 @@
         },
         {
           "heading": "Story: The journal keeps every signature and never widens the allocation / Every attempt is within the frozen allocation and the cap",
-          "line": 399,
+          "line": 401,
           "definitions": [
             "alwaysAuthorizedMonthKept",
             "alwaysViewNamesAuthority",
@@ -29170,7 +29170,7 @@
         },
         {
           "heading": "Story: The journal keeps every signature and never widens the allocation / Simulation samples",
-          "line": 467,
+          "line": 469,
           "definitions": [
             "familyValues",
             "monthSample",
