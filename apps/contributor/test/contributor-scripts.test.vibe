@@ -20,6 +20,8 @@ import {
   theLiveReportRunsThroughGhAndRetriesAChangedInventory,
 } from "./support/scripts/reports.ts"
 import { theOpenedCommandRecordsOneEventOnItsOwnRun } from "./support/scripts/opened.ts"
+import { theSessionCleanerRedactsKeypairArraysAndBotTokens } from "./support/scripts/cleaner.ts"
+import { theSessionCleanerRedactsIncomingWebhookUrls } from "./support/scripts/webhooks.ts"
 
 const slow = { timeout: 120_000 }
 
@@ -63,4 +65,12 @@ it.effect.skipIf(!posix)('live-report --json reads GitHub through gh, reports th
 
 it.effect('The opened command validates the pull request, exchanges a fresh assertion and records one pull_request_opened event on its own reused run (spec/contributor/openedRun.md, "One invocation validates the PR, reuses its own run and records one exact event"; spec/contributor/sessionExchange.md, "Assertion consumption survives signing errors and a lost session reply")', () => effect {
   try Effect.tryPromise(() => theOpenedCommandRecordsOneEventOnItsOwnRun())
+}, slow)
+
+it.effect('The session cleaner redacts keypair byte arrays and bot tokens in assistant text, tool arguments and tool results (spec/contributor/sessionCleaner.md, "Story: Keep only openly licensed in-repo content and redact everything else")', () => effect {
+  try Effect.tryPromise(() => theSessionCleanerRedactsKeypairArraysAndBotTokens())
+}, slow)
+
+it.effect('The session cleaner redacts Slack, Discord and Zapier incoming-webhook URLs in assistant text, tool arguments and tool results and keeps webhook documentation (spec/contributor/sessionCleaner.md, "Story: Keep only openly licensed in-repo content and redact everything else")', () => effect {
+  try Effect.tryPromise(() => theSessionCleanerRedactsIncomingWebhookUrls())
 }, slow)

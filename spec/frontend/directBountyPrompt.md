@@ -10,7 +10,7 @@ receipts. A browser hash is only a verification candidate.
 One instance represents a validated storage key for an exact case, generation,
 actor and purpose in one shared browser context. The shell also checks the
 payer, wallet account, network and complete request bytes. It applies the
-same per-slot rules for any two overlapping views of the key. Browser tabs
+same rules for any two overlapping views of the key. Browser tabs
 with independent storage are outside this atomicity claim. Older records
 with a candidate and no prompt identity remain readable.
 
@@ -25,8 +25,11 @@ Each live view has at most one awaiting wallet call. Before prompting, the
 shell verifies the live user and action, expected wallet and chain, exact
 available nonce and gas simulation. A synchronous reread rejects a conflicting
 entry, even when the view observed an earlier empty slot: each slot follows
-the [wallet attempt storage](./walletAttempt.md) protocol. A failed marker
-write acquires no prompt. IDs are opaque and fresh for this journal, with no
+the [wallet attempt storage](./walletAttempt.md) protocol. Neither slot is
+prompted while the view's copy of either slot holds a marker with no recorded
+hash or with bytes other than that slot's prepared transaction, so an uncertain
+first leg also holds the second, and the reverse. A failed marker write
+acquires no prompt. IDs are opaque and fresh for this journal, with no
 production count cap.
 
 ```quint
@@ -101,7 +104,7 @@ rereading storage. A valid hash may persist after navigation while the old
 view cannot render it. If storage fails, its mounted view remembers the known
 hash only under the same identity. A definitive user decline removes only its
 own marker when no hash or candidate has been recorded. An uncertain result
-keeps the marker and cannot start another signature for that nonce.
+keeps the marker and cannot start another signature for either slot.
 
 ```quint
 pure def samePrompt(row: WA::Attempt, pending: Pending): bool = row.identity == pending.identity and row.bytesId == pending.bytesId
