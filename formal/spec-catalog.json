@@ -5328,7 +5328,7 @@
     },
     {
       "path": "spec/contributor/installation.md",
-      "sha256": "b4fa72465e75a84c2098c29f7345e765443b11626212ab42bdc188736d1c9b8f",
+      "sha256": "a24210ec1255e2f26dc83c12f7eac9f4e8b8028ccfcf9b3993e9c441a278cde5",
       "module": "contributor__installation",
       "stories": [
         {
@@ -5383,7 +5383,7 @@
         },
         {
           "heading": "Story: Install, update, and roll back a verified project skill / An exact unchanged release keeps the installed identity",
-          "line": 137,
+          "line": 138,
           "definitions": [
             "canVerify",
             "verify",
@@ -5399,7 +5399,7 @@
         },
         {
           "heading": "Story: Install, update, and roll back a verified project skill / Atomic publication keeps the committed target through cleanup and readback failure",
-          "line": 173,
+          "line": 174,
           "definitions": [
             "canPrepareLink",
             "prepareLink",
@@ -5415,7 +5415,7 @@
         },
         {
           "heading": "Story: Install, update, and roll back a verified project skill / Finish reports its first failure and leaves unrelated attempt artifacts alone",
-          "line": 204,
+          "line": 205,
           "definitions": [
             "canCleanup",
             "cleanup",
@@ -5431,7 +5431,7 @@
         },
         {
           "heading": "Story: Install, update, and roll back a verified project skill / Local authorization uses only the verified installed files",
-          "line": 232,
+          "line": 233,
           "definitions": [
             "canAuthorizeLocal",
             "authorizeLocal",
@@ -5464,7 +5464,7 @@
         },
         {
           "heading": "Story: Install, update, and roll back a verified project skill / Every installation attempt eventually releases its lock",
-          "line": 296,
+          "line": 297,
           "definitions": [
             "leadsToLockReleased",
             "fair_recordFailure",
@@ -5476,7 +5476,7 @@
         },
         {
           "heading": "Story: Install, update, and roll back a verified project skill / Simulation samples cover admitted and refused reads, both projects and a flagged view",
-          "line": 313,
+          "line": 314,
           "definitions": [
             "v1",
             "versionValues",
@@ -5514,7 +5514,7 @@
         },
         {
           "target": "./localReceipt.md",
-          "line": 241
+          "line": 242
         }
       ]
     },
