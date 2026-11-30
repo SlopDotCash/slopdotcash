@@ -33543,7 +33543,7 @@
     },
     {
       "path": "spec/slopbot/closeAttempt.md",
-      "sha256": "38fa9f0640176e98c832f4f69add6a8526d1d39e7674ad53e3d95de222794e01",
+      "sha256": "67d04e1f7bbcd3b8681634276e468be74b0712acf1fbe257060d17db58864088",
       "module": "slopbot__closeAttempt",
       "stories": [
         {
@@ -33552,11 +33552,11 @@
         },
         {
           "heading": "Story: Confirm or release an attempt only on GitHub's evidence",
-          "line": 166
+          "line": 167
         },
         {
           "heading": "Story: A maintainer reopen or an upheld appeal undoes Slopbot's own close",
-          "line": 267
+          "line": 270
         }
       ],
       "rules": [
@@ -33592,7 +33592,7 @@
         },
         {
           "heading": "Story: Recheck every gate before the slot is reserved and the request is sent / The request is sent at most once, by the reserving lease, on the reservation's recheck or a later one",
-          "line": 92,
+          "line": 93,
           "definitions": [
             "canRequestClose",
             "requestClose",
@@ -33608,7 +33608,7 @@
         },
         {
           "heading": "Story: Recheck every gate before the slot is reserved and the request is sent / A close that a later recheck or capacity refuses is labeled instead and never retried for this revision",
-          "line": 124,
+          "line": 125,
           "definitions": [
             "RefusalReason",
             "CapacityRefusal",
@@ -33627,7 +33627,7 @@
         },
         {
           "heading": "Story: Confirm or release an attempt only on GitHub's evidence / Only GitHub's own close event confirms and only a definitive refusal releases",
-          "line": 168,
+          "line": 169,
           "definitions": [
             "CloseActor",
             "CloseEvidence",
@@ -33644,6 +33644,7 @@
             "closedBySlopbot",
             "alwaysConfirmedHasCloseTime",
             "alwaysRejectedIdsOrdered",
+            "stepRetryNeedsFreshRecheck",
             "alwaysCandidateStaysEligible",
             "stepRejectedHistoryRetained",
             "stepConfirmedIsFinal",
@@ -33654,7 +33655,7 @@
         },
         {
           "heading": "Story: Confirm or release an attempt only on GitHub's evidence / A confirmed scam closure notifies each moderator once and adds the moderator label",
-          "line": 226,
+          "line": 229,
           "definitions": [
             "slopModerators",
             "moderatorPenaltyRecorded",
@@ -33672,7 +33673,7 @@
         },
         {
           "heading": "Story: A maintainer reopen or an upheld appeal undoes Slopbot's own close / A reopen or appeal of the revision stops any further reservation or request",
-          "line": 269,
+          "line": 272,
           "definitions": [
             "canObserveReopen",
             "observeReopen",
@@ -33687,7 +33688,7 @@
         },
         {
           "heading": "Story: A maintainer reopen or an upheld appeal undoes Slopbot's own close / Slopbot reopens its own close, read fresh, after a maintainer reopen or an upheld appeal",
-          "line": 298,
+          "line": 301,
           "definitions": [
             "CurrentItemState",
             "unreadItem",
@@ -33708,7 +33709,7 @@
         },
         {
           "heading": "Story: A maintainer reopen or an upheld appeal undoes Slopbot's own close / Simulation samples cover stale rechecks, lost leases, changed fences and refusals",
-          "line": 335,
+          "line": 341,
           "definitions": [
             "candidateTriage",
             "candidateConfirm",
@@ -33767,7 +33768,7 @@
         },
         {
           "target": "./closure.md",
-          "line": 126
+          "line": 127
         }
       ]
     },
