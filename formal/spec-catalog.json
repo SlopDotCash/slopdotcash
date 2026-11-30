@@ -33863,7 +33863,7 @@
     },
     {
       "path": "spec/slopbot/closeCapacity.md",
-      "sha256": "82493d0a8d751e8f14d9f9a5ef603ffb823f216ebd14833e82a2b10858f64419",
+      "sha256": "70d565a06aeb1e8e1551b0255f251bf952f37853aa5d0bd8261bc4760c12bd74",
       "module": "slopbot__closeCapacity",
       "stories": [
         {
@@ -33933,7 +33933,7 @@
         },
         {
           "heading": "Story: Reserve a close slot before any GitHub request / A reservation, its confirmation and its rejection are each recorded once, on GitHub's evidence",
-          "line": 128,
+          "line": 131,
           "definitions": [
             "CloseActor",
             "CloseEvidence",
@@ -33958,7 +33958,7 @@
         },
         {
           "heading": "Story: Reserve a close slot before any GitHub request / Simulation samples exercise caps, aging closes, reversals, stale fences and lost leases",
-          "line": 180,
+          "line": 183,
           "definitions": [
             "currentFence",
             "requestValues",
@@ -33983,7 +33983,7 @@
         },
         {
           "target": "./closeAttempt.md",
-          "line": 94
+          "line": 97
         }
       ]
     },
