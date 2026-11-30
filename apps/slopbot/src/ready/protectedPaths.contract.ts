@@ -63,6 +63,10 @@ export const ownerPatternsAnchorOnlyWithASlash = exactly<readonly [string, strin
   [["packages/@scope/auth/**", "packages/@scope/auth/login.ts"], true],
   [["packages/@scope/auth/**", "packages/scope/auth/login.ts"], false],
   [["src/c++/", "src/c++/main.cc"], true],
+  [["**/x.ts", "a/b/x.ts"], true],
+  [["*-*-*-*-*-*-*.lock", "deps/a-b-c-d-e-f-g.lock"], true],
+  [["*-*-*-*-*-*-*.lock", `${"-".repeat(400)}x`], false],
+  [["secret", "secret/a\nb.ts"], true],
 ], ([pattern, path]) => ownerPatternMatches(pattern, path));
 
 export const theFirstProtectedChangeNamesItsPath = exactly<ReadonlyArray<GitHubFile>, string | null>([

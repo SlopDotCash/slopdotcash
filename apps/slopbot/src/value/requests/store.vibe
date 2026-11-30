@@ -75,6 +75,8 @@ schema CheckRow { repository_id: number; owner: string; repo: string; checked_at
 schema DueRow { delivery_id: string; installation_id: number; repository_id: number; owner: string; repo: string; pull_request_number: number }
 schema ParkedRow { repository_id: number; owner: string; repo: string }
 
+export error ParkedChecksFailed { repositories: ReadonlyArray<number> }
+
 const parkedRow = sql`p.state = 'waiting' AND p.outcome = 'parked' AND p.retry_at IS NULL`
 
 function installationRead(scope: Statement): Statement {
@@ -321,6 +323,11 @@ export effect function checkParked(target: Target, registry: RegistryObservation
   }
 }
 
+effect function checkedTarget(target: Target) {
+  const { observation } = try observe(target)
+  return (try checkParked(target, observation)) ?? 0
+}
+
 export effect function resumeParked(limit = parkedChecksPerRun) {
   const targets = try rows(ParkedRow, sql`SELECT parked.repository_id, parked.owner, parked.repo FROM (
       SELECT DISTINCT r.repository_id, r.owner, r.repo FROM slopbot_value_processing p
@@ -329,10 +336,16 @@ export effect function resumeParked(limit = parkedChecksPerRun) {
       ON c.repository_id = parked.repository_id AND c.owner = parked.owner AND c.repo = parked.repo
     ORDER BY c.checked_at IS NOT NULL, c.checked_at, parked.repository_id, parked.owner, parked.repo LIMIT ${limit}`)
   let resumed = 0
+  const failed: number[] = []
   for (const target of targets) {
-    const { observation } = try observe({ owner: target.owner, repo: target.repo, repositoryId: target.repository_id })
-    resumed += (try checkParked({ repositoryId: target.repository_id, owner: target.owner, repo: target.repo }, observation)) ?? 0
+    const outcome = try exit(checkedTarget({ repositoryId: target.repository_id, owner: target.owner, repo: target.repo }))
+    if (Exit.isSuccess(outcome)) resumed += outcome.value
+    else {
+      failed.push(target.repository_id)
+      try Effect.logError("slopbot parked check failed", { repository: target.repository_id }, outcome.cause)
+    }
   }
+  if (failed.length > 0) throw new ParkedChecksFailed({ repositories: failed })
   return resumed
 }
 

@@ -99,38 +99,42 @@ layer(Production, { excludeTestServices: true, timeout: "480 seconds" })((it) =>
     })
   })
 
-  it.effect('A failed parked repository lookup is reported and another due request is still claimed (spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "A parked request resumes when its repository is active again, checked in rotation")', () => effect {
+  it.effect('A failed parked repository lookup is reported, the next parked repository still resumes, and another due request is still claimed (spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "A parked request resumes when its repository is active again, checked in rotation")', () => effect {
     const area = try Area
     const at = "2026-11-02T00:00:00.000Z"
-    const manifest = JSON.stringify({
-      id: "cron-poison",
+    const manifestOf = (id: string, repositoryId: string, repo: string) => JSON.stringify({
+      id,
       status: "active",
       listingTier: "community",
       steward: { github: { actorId: "101", nodeId: "U_ada", login: "ada" } },
-      authority: { repositoryId: "7001", repositoryNodeId: "R_alpha01" },
+      authority: { repositoryId, repositoryNodeId: `R_${repo}01` },
       terms: { repositoryLicense: { state: "unknown", spdx: null, url: null, commitSha: null, fileSha256: null } },
-      repositories: [{ id: "ada/alpha", githubUrl: "https://github.com/ada/alpha" }],
+      repositories: [{ id: `ada/${repo}`, githubUrl: `https://github.com/ada/${repo}` }],
       reward: { chain: null, fundingState: "unfunded", committedMinor: "0", paymentMode: "points" },
       funding: {},
     })
+    const manifest = manifestOf("cron-poison", "7001", "alpha")
+    const active = manifestOf("cron-active", "7003", "gamma")
     const digest = "a".repeat(64)
-    try area.sql("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('cron-poison', 1, ?, ?, 'created', ?), ('cron-poison', 2, ?, ?, 'missing revision kind', ?)", manifest, digest, at, manifest, digest, at)
-    try area.sql("INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('cron-poison', 'active', 2, ?, ?, ?, ?)", manifest, digest, at, at)
-    try area.sql("INSERT INTO project_repositories (repository_key, project_id) VALUES ('ada/alpha', 'cron-poison')")
-    try area.sql("INSERT INTO slopbot_deliveries (delivery_id, event, received_at) VALUES ('cron-due', 'pull_request', ?), ('cron-parked', 'pull_request', ?)", at, at)
-    try area.sql("INSERT INTO slopbot_value_requests (delivery_id, installation_id, repository_id, owner, repo, pull_request_number, received_at) VALUES ('cron-due', 501, 7002, 'ada', 'beta', 1, ?), ('cron-parked', 501, 7001, 'ada', 'alpha', 1, ?)", at, at)
-    try area.sql("INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, outcome, updated_at) VALUES ('cron-parked', '', '', 'waiting', 'parked', ?)", at)
+    try area.sql("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('cron-poison', 1, ?, ?, 'created', ?), ('cron-poison', 2, ?, ?, 'missing revision kind', ?), ('cron-active', 1, ?, ?, 'Created', ?)", manifest, digest, at, manifest, digest, at, active, digest, at)
+    try area.sql("INSERT INTO project_revision_kinds (project_id, revision, kind) VALUES ('cron-active', 1, 'Created')")
+    try area.sql("INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('cron-poison', 'active', 2, ?, ?, ?, ?), ('cron-active', 'active', 1, ?, ?, ?, ?)", manifest, digest, at, at, active, digest, at, at)
+    try area.sql("INSERT INTO project_repositories (repository_key, project_id) VALUES ('ada/alpha', 'cron-poison'), ('ada/gamma', 'cron-active')")
+    try area.sql("INSERT INTO slopbot_deliveries (delivery_id, event, received_at) VALUES ('cron-due', 'pull_request', ?), ('cron-parked', 'pull_request', ?), ('cron-resumed', 'pull_request', ?)", at, at, at)
+    try area.sql("INSERT INTO slopbot_value_requests (delivery_id, installation_id, repository_id, owner, repo, pull_request_number, received_at) VALUES ('cron-due', 501, 7002, 'ada', 'beta', 1, ?), ('cron-parked', 501, 7001, 'ada', 'alpha', 1, ?), ('cron-resumed', 501, 7003, 'ada', 'gamma', 1, ?)", at, at, at)
+    try area.sql("INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, outcome, updated_at) VALUES ('cron-parked', '', '', 'waiting', 'parked', ?), ('cron-resumed', '', '', 'waiting', 'parked', ?)", at, at)
 
     const cron = try area.scheduled("*/5 * * * *")
-    const processed = try area.sql("SELECT delivery_id, state, outcome, retry_at, updated_at = ? AS original FROM slopbot_value_processing WHERE delivery_id IN ('cron-due', 'cron-parked') ORDER BY delivery_id", at)
-    const parkedChecks = try area.sql("SELECT repository_id FROM slopbot_value_parked_checks WHERE repository_id IN (7001, 7002)")
+    const processed = try area.sql("SELECT delivery_id, state, outcome, retry_at IS NOT NULL AS scheduled, updated_at = ? AS original FROM slopbot_value_processing WHERE delivery_id IN ('cron-due', 'cron-parked', 'cron-resumed') ORDER BY delivery_id", at)
+    const parkedChecks = try area.sql("SELECT repository_id FROM slopbot_value_parked_checks WHERE repository_id IN (7001, 7002, 7003)")
     assert.deepStrictEqual({ cron: cron.outcome, processed, parkedChecks }, {
       cron: "exception",
       processed: [
-        { delivery_id: "cron-due", state: "waiting", outcome: "parked", retry_at: null, original: 0 },
-        { delivery_id: "cron-parked", state: "waiting", outcome: "parked", retry_at: null, original: 1 },
+        { delivery_id: "cron-due", state: "waiting", outcome: "parked", scheduled: 0, original: 0 },
+        { delivery_id: "cron-parked", state: "waiting", outcome: "parked", scheduled: 0, original: 1 },
+        { delivery_id: "cron-resumed", state: "waiting", outcome: "retry", scheduled: 1, original: 0 },
       ],
-      parkedChecks: [],
+      parkedChecks: [{ repository_id: 7003 }],
     })
   })
 })
