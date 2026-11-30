@@ -8662,7 +8662,7 @@
     },
     {
       "path": "spec/fees/conversion.md",
-      "sha256": "0bc8e652998c6b955374866a46f731a6555b0fbf2500390f5737aa444a0027a2",
+      "sha256": "2dc4798cc24c0e68e59ad1defffd365a9e076585843f06e01db43704a69c7d38",
       "module": "fees__conversion",
       "stories": [
         {
@@ -8675,23 +8675,23 @@
         },
         {
           "heading": "Story: Evaluate each wallet token once per run and record why it waits",
-          "line": 257
+          "line": 261
         },
         {
           "heading": "Story: Sign only a reserved, inspected, same-wallet send",
-          "line": 343
+          "line": 347
         },
         {
           "heading": "Story: Reconcile every send from finalized evidence before another starts",
-          "line": 571
+          "line": 581
         },
         {
           "heading": "Story: Claim only accrued fees from reviewed vaults",
-          "line": 795
+          "line": 805
         },
         {
           "heading": "Story: Keep every journal record and its evidence",
-          "line": 850
+          "line": 862
         }
       ],
       "rules": [
@@ -8807,7 +8807,7 @@
         },
         {
           "heading": "Story: Evaluate each wallet token once per run and record why it waits / Each evaluation records one outcome from the pinned order of checks",
-          "line": 259,
+          "line": 263,
           "definitions": [
             "RouteResult",
             "Quote",
@@ -8840,7 +8840,7 @@
         },
         {
           "heading": "Story: Sign only a reserved, inspected, same-wallet send / Native gas is reserved before signing and committed atomically with the signed row",
-          "line": 345,
+          "line": 349,
           "definitions": [
             "EvmFees",
             "RouteInspection",
@@ -8883,7 +8883,7 @@
         },
         {
           "heading": "Story: Sign only a reserved, inspected, same-wallet send / A recorded send without a reservation is imported at its own worst case",
-          "line": 501,
+          "line": 505,
           "definitions": [
             "RecordedSend",
             "recordedMaximum",
@@ -8898,7 +8898,7 @@
         },
         {
           "heading": "Story: Reconcile every send from finalized evidence before another starts / Only a finalized receipt of one of the row's own attempts settles it",
-          "line": 573,
+          "line": 583,
           "definitions": [
             "SendReceipt",
             "landedIn",
@@ -8917,7 +8917,7 @@
         },
         {
           "heading": "Story: Reconcile every send from finalized evidence before another starts / An unknown send is rebroadcast unchanged; only proven expiry retires it",
-          "line": 638,
+          "line": 648,
           "definitions": [
             "DeadlineEvidence",
             "Coverage",
@@ -8949,7 +8949,7 @@
         },
         {
           "heading": "Story: Reconcile every send from finalized evidence before another starts / A same-nonce EVM replacement changes only its fees, in bounded steps",
-          "line": 736,
+          "line": 746,
           "definitions": [
             "NetworkFeeObservation",
             "replacementDeadlineMarginMs",
@@ -8967,7 +8967,7 @@
         },
         {
           "heading": "Story: Claim only accrued fees from reviewed vaults / A claim delivers the accrued amount to the configured fee wallet and shares the native budget",
-          "line": 797,
+          "line": 807,
           "definitions": [
             "VaultClaim",
             "claimAdmitted",
@@ -8978,7 +8978,7 @@
         },
         {
           "heading": "Story: Keep every journal record and its evidence / Rows and reservations are append-only and settled records never change",
-          "line": 852,
+          "line": 864,
           "definitions": [
             "settledState",
             "rowFrozen",
@@ -9077,7 +9077,7 @@
         },
         {
           "target": "../settlement/feeReplacement.md",
-          "line": 749
+          "line": 759
         }
       ]
     },
