@@ -72,6 +72,8 @@ pure def choice(s: LinkRegistry, name: NameEvidence, sameOrigin: bool, team: boo
   else if (github == LookupUnavailable) GitHubUnavailable
   else if (namesHeld(s, actor).length() >= 5) AtLifetimeLimit
   else Accepted
+pure def lawTeamNeverAccepted(s: LinkRegistry, name: NameEvidence, sameOrigin: bool, github: GitHubEvidence, actor: str): bool =
+  choice(s, name, sameOrigin, true, github, actor) != Accepted
 ```
 
 ### The reservation and change of active name commit together
@@ -171,8 +173,6 @@ pure def lawUnsafeReferralCannotRedirect(s: LinkRegistry, route: ReferralPath, k
     | RedirectResult(redirect) => isMethodDenied(redirect.result)
     | _ => false
   }
-pure def lawTeamNeverAccepted(s: LinkRegistry, name: NameEvidence, sameOrigin: bool, github: GitHubEvidence, actor: str): bool =
-  choice(s, name, sameOrigin, true, github, actor) != Accepted
 pure def isMethodDenied(result: Redirect): bool = match result { | MethodDenied => true | _ => false }
 pure val sValues = Set(initial)
 pure val actorValues = Set("", "alice-id", "bob-id")
