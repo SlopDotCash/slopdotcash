@@ -11,7 +11,7 @@ import { JoinPoints, type JoinPointsProps } from "./JoinPoints.tsx";
 import { loginRuntime, startSignIn, watchSignIn } from "./signIn.vibe";
 import { useView } from "./useView.ts";
 import { WalletSignIn, type WalletSignInProps } from "./WalletSignIn.tsx";
-import { signInWithWallet, watchWalletOffers } from "./walletSignIn.vibe";
+import { signInWithWallet, watchWalletOffers } from "./walletAccess.vibe";
 
 export type LoginViewProps = Omit<JoinPointsProps, "session"> & {
   /** The settled session: signed in shows the redirect in place of the sign-in. */
