@@ -182,7 +182,7 @@ function validators(fake: GitHubFake) {
   return { seen, fetcher }
 }
 
-it.live('A resumed collection revalidates commit-addressed pages and never keeps another commit, a branch name or an unregistered repository (spec/points/ingestion.md, "Story: Read GitHub without retrying writes or inventing success"; spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit")', () => effect {
+it.live('A resumed collection revalidates commit-addressed pages and never keeps another commit, a branch name or an unregistered repository (spec/points/ingestion.md, "Story: Read GitHub without retrying writes or inventing success"; spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
   const clock = settableClock(start)
   const world = try Effect.try(() => seeded(clock.now))
   const sha = "a".repeat(40)

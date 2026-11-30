@@ -26,7 +26,7 @@ function answers(fake: GitHubFake, match: RegExp, replies: ReadonlyArray<Reply>)
   for (const reply of replies) fake.alterNext(match, reply)
 }
 
-it.live('Exact evidence pages retry a server error twice and a commit file page once without spending quota attempts (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit")', () => effect {
+it.live('Exact evidence pages retry a server error twice and a commit file page once without spending quota attempts (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
   const clock = settableClock(start)
   const world = try Effect.try(() => seeded(clock.now))
   const fake = world.fake

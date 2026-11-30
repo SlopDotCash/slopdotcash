@@ -149,7 +149,9 @@ artifact. Each boolean passed to this helper represents only checked same-run
 receipts. The independently checked model and proof inventories are required
 of every release, even when the verification lanes or the test lanes are
 omitted. A release that omits its code test lane requires no code test
-receipt and records none. A nightly or prior run has its own evidence record
+receipt; the [release machine](./release.md) records none, as it records no
+receipt for any lane its request omits ("Every required check binds the same
+source and built artifact"). A nightly or prior run has its own evidence record
 and cannot fill a missing release receipt.
 
 ```quint

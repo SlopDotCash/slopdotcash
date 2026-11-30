@@ -417,7 +417,7 @@ import { seededGithub, slopbotFake } from fakes
     try Effect.try(() => assert.deepStrictEqual(actual, expected))
   }
 
-  it.live('Rate-limited reads wait only for a rate limit, never retry a write and stop at the checkpoint (spec/points/ingestion.md, "Story: Read GitHub without retrying writes or inventing success"; spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit")', () => effect {
+  it.live('Rate-limited reads wait only for a rate limit, never retry a write and stop at the checkpoint (spec/points/ingestion.md, "Story: Read GitHub without retrying writes or inventing success"; spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
     const clock = settableClock(start)
     const world = try Effect.try(() => seeded(clock.now))
     const fake = world.fake
@@ -497,7 +497,7 @@ import { seededGithub, slopbotFake } from fakes
     }
   })
 
-  it.live('A trusted main run revalidates a checkpointed discussion with its recorded validator and refetches when the validator changed (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit")', () => effect {
+  it.live('A trusted main run revalidates a checkpointed discussion with its recorded validator and refetches when the validator changed (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
     const clock = settableClock(start)
     const world = try Effect.try(() => seeded(clock.now))
     const fake = world.fake
@@ -674,7 +674,7 @@ import { seededGithub, slopbotFake } from fakes
   const encoder = new TextEncoder()
   const decoder = new TextDecoder()
 
-  it.live('A resumed collection restores only the exact trusted checkpoint and refuses a mismatched digest or an unsafe entry (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit")', () => effect {
+  it.live('A resumed collection restores only the exact trusted checkpoint and refuses a mismatched digest or an unsafe entry (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
     const clock = settableClock(start)
     const world = try Effect.try(() => seeded(clock.now))
     const fake = world.fake
@@ -3489,7 +3489,7 @@ import { seededGithub, slopbotFake } from fakes
   const validationFailed = () => webJson({ message: "Validation Failed" }, { status: 422 })
   const limited = () => webResponse("limited", { status: 429, headers: { "retry-after": "3" } })
 
-  it.live('Exact evidence pages retry a server error twice and a commit file page once without spending quota attempts (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit")', () => effect {
+  it.live('Exact evidence pages retry a server error twice and a commit file page once without spending quota attempts (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
     const clock = settableClock(start)
     const world = try Effect.try(() => seeded(clock.now))
     const fake = world.fake
@@ -4479,7 +4479,7 @@ import { seededGithub, slopbotFake } from fakes
   const gatewayFailed = () => webResponse("bad gateway", { status: 502 })
   const limited = () => webResponse("limited", { status: 429, headers: { "retry-after": "3" } })
 
-  it.live('Per-item list pages retry two server errors and an exact commit file page two gateway errors on budgets of their own (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit")', () => effect {
+  it.live('Per-item list pages retry two server errors and an exact commit file page two gateway errors on budgets of their own (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
     const clock = settableClock(start)
     const world = try Effect.try(() => seeded(clock.now))
     const fake = world.fake
@@ -4855,7 +4855,7 @@ import { seededGithub, slopbotFake } from fakes
     return { seen, fetcher }
   }
 
-  it.live('A resumed collection revalidates commit-addressed pages and never keeps another commit, a branch name or an unregistered repository (spec/points/ingestion.md, "Story: Read GitHub without retrying writes or inventing success"; spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit")', () => effect {
+  it.live('A resumed collection revalidates commit-addressed pages and never keeps another commit, a branch name or an unregistered repository (spec/points/ingestion.md, "Story: Read GitHub without retrying writes or inventing success"; spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
     const clock = settableClock(start)
     const world = try Effect.try(() => seeded(clock.now))
     const sha = "a".repeat(40)

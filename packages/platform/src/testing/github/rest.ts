@@ -1,4 +1,4 @@
-// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit"
+// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"
 import { type Credential, type Credentials, granted } from "./oauth.ts";
 import {
   type Access, type Account, type Advisory, type App, type Comment, type Commit, type Deployment, type GitHubWorld, type Installation, type Item, type Label,
