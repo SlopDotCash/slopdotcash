@@ -72,8 +72,16 @@ pure def sometimesTickSkippedWhileCollecting(d: DailyCollection): bool = d.colle
 ### A superseded collection is published by a retained-data release at most three times and never replaces newer data
 
 A main release whose own fresh collection succeeded but which did not publish
-Pages (main moved meanwhile, or a later job failed) is published by a
-retained-data release that names it in `data_from_run`. Before each attempt
+it (main moved meanwhile, or a later job failed) is published by a
+retained-data release that names it in `data_from_run` and sets `data_only`
+and `skip_tests`: it publishes the collection's data as the live data
+generation and imports its Points journal without deploying code
+([collected data goes live without a code release](../points/retainedFreshness.md)).
+A release published its data when its "Verify Cloudflare deployment commit
+metadata" step succeeded or, for a data-only run, its "Publish collected data
+without a code release" job succeeded with its "Publish the collected data
+generation" step, so a failed journal import after the data went live is
+rerun once like any other failed publishing run. Before each attempt
 the controller stops when the live site already serves this collection or a
 newer one: the live profiles' generation time is at least the time the
 release's "Generate live contributor profiles" step started. A publishing

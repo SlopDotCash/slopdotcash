@@ -136,6 +136,7 @@ module actionsSimulation {
     readonly profilesAt?: string
     readonly restore?: string
     readonly published?: boolean
+    readonly dataPublished?: boolean
     readonly prepare?: string
   }
 
@@ -206,6 +207,7 @@ module actionsSimulation {
       },
     ]
     if (shape.restore !== undefined) list.push({ name: "Restore trusted production discussion reads", status: "completed", conclusion: shape.restore })
+    if (shape.dataPublished !== undefined) list.push({ name: "Publish collected data without a code release", status: "completed", conclusion: shape.dataPublished ? "success" : "failure", steps: [{ name: "Publish the collected data generation", status: "completed", conclusion: shape.dataPublished ? "success" : "failure" }] })
     return list
   }
 
@@ -1250,7 +1252,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
     const fresh = "2026-11-19T01:00:00Z"
     const stale = "2026-11-07T12:34:00Z"
     const fast = { skip_proofs: "true", skip_browser_tests: "true" }
-    const publishing = { ...fast, use_published_data: "true", data_from_run: "1" }
+    const publishing = { ...fast, skip_tests: "true", use_published_data: "true", data_from_run: "1", data_only: "true" }
     const superseded: Outcome = { conclusion: "success", published: false }
     effect function daily(options: WorldOptions, args: ReadonlyArray<string>) {
       const world = actionsWorld(options)
@@ -1268,6 +1270,8 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
     const decided = {
       publishes: try followed(actionRun(1), {}, []),
       published: try followed(actionRun(1), { published: true }, []),
+      publishedByData: try followed(actionRun(1), { dataPublished: true }, []),
+      dataPublishFailed: try followed(actionRun(1), { dataPublished: false }, []),
       resumes: try followed(actionRun(1), { collect: "failure" }),
       resumedAgain: try followed(failedRun(1), { collect: "failure", restore: "success" }),
       noCheckpoint: try followed(failedRun(1), { collect: "failure" }, []),
@@ -1329,6 +1333,8 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       decided: {
         publishes: { code: 0, dispatched: ["publish"] },
         published: none,
+        publishedByData: none,
+        dataPublishFailed: { code: 0, dispatched: ["publish"] },
         resumes: { code: 0, dispatched: ["resume"] },
         resumedAgain: { code: 0, dispatched: ["fresh"] },
         noCheckpoint: { code: 0, dispatched: ["fresh"] },

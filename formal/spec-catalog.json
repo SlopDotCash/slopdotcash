@@ -15011,7 +15011,7 @@
     },
     {
       "path": "spec/operations/dailyCollection.md",
-      "sha256": "68f30d89a1a065a430c70c8b012732587b10512bd6861fe6e12ee03a604f6735",
+      "sha256": "2ecd852f88225c486e9394e0b32ca5a4ea325a15112c963ccd8add46896bf374",
       "module": "operations__dailyCollection",
       "stories": [
         {
@@ -15059,7 +15059,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A failed collection with a checkpoint is resumed once, never a resume of a resume",
-          "line": 114,
+          "line": 122,
           "definitions": [
             "resumeQuietMinutes",
             "resumePollMinutes",
@@ -15073,7 +15073,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A failed collection that cannot be resumed starts afresh, at most twice a UTC day",
-          "line": 140,
+          "line": 148,
           "definitions": [
             "maxFreshStartsPerDay",
             "freshStartAllowed",
@@ -15087,7 +15087,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A follow-up acts only on a completed trusted main release, and publishes before it resumes or starts afresh",
-          "line": 175,
+          "line": 183,
           "definitions": [
             "FollowedRun",
             "ReleaseRead",
@@ -15102,7 +15102,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / Live data older than 48 hours fails the daily run",
-          "line": 212,
+          "line": 220,
           "definitions": [
             "staleLiveMillis",
             "liveDataStale",
@@ -15112,7 +15112,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / Simulation samples cover trusted and untrusted runs and the stale boundary",
-          "line": 226,
+          "line": 234,
           "definitions": [
             "trustedRun",
             "followedValues",
@@ -15136,6 +15136,10 @@
         {
           "target": "../points/retainedFreshness.md",
           "line": 15
+        },
+        {
+          "target": "../points/retainedFreshness.md",
+          "line": 79
         }
       ]
     },
@@ -21015,12 +21019,16 @@
     },
     {
       "path": "spec/points/retainedFreshness.md",
-      "sha256": "bfa35a52bbbe02c49a3c03dcb0019e9ba0515a13fe51d639de306d83aa2c22f7",
+      "sha256": "f98099ceddbe49d625bb32874bff004c51e7de4ad2eec8718d4109d6a5b0d36e",
       "module": "points__retainedFreshness",
       "stories": [
         {
           "heading": "Story: A retained release never moves production back to older data",
           "line": 19
+        },
+        {
+          "heading": "Story: Collected data goes live without a code release",
+          "line": 115
         }
       ],
       "rules": [
@@ -21056,6 +21064,57 @@
             "lawCollectorRunnerOnlyInCollectLane",
             "lawOnlyPullRequestLaneCancels",
             "branchValues"
+          ]
+        },
+        {
+          "heading": "Story: Collected data goes live without a code release / The site serves each data file from the live generation, and otherwise from its own release",
+          "line": 131,
+          "definitions": [
+            "DataSource",
+            "LiveGeneration",
+            "dataSource",
+            "lawNoPointerServesRelease",
+            "lawUnlistedPathServesRelease",
+            "lawDamagedFileServesRelease"
+          ]
+        },
+        {
+          "heading": "Story: Collected data goes live without a code release / A generation goes live only from the operator key, complete, and not older than the live data",
+          "line": 157,
+          "definitions": [
+            "Submission",
+            "goesLive",
+            "lawUnauthorizedNeverLive",
+            "lawIncompleteNeverLive",
+            "lawOlderNeverLive",
+            "lawSameDataGoesLive",
+            "sValues",
+            "timesValues",
+            "generationValues",
+            "pathValues"
+          ]
+        },
+        {
+          "heading": "Story: Collected data goes live without a code release / A data-only main run publishes a trusted collection's data without deploying code",
+          "line": 196,
+          "definitions": [
+            "dataOnlyAllowed",
+            "deploysCode",
+            "lawDataOnlyNeedsManualMainCollection",
+            "lawDataOnlyDeploysNoCode",
+            "fromRunValues"
+          ]
+        },
+        {
+          "heading": "Story: Collected data goes live without a code release / A retained leaderboard is listed in the current registry's order, with repositories active since added empty",
+          "line": 222,
+          "definitions": [
+            "onlyTargets",
+            "adaptedRepositories",
+            "lawAdaptedListsEveryTarget",
+            "lawDroppedRepositoryKept",
+            "deployedValues",
+            "targetsValues"
           ]
         }
       ],

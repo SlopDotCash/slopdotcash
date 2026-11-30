@@ -62,6 +62,8 @@ const profilesStep = "Generate live contributor profiles"
 const restoreJob = "Restore trusted production discussion reads"
 const deployJob = "Deploy trusted production bundle"
 const publishedStep = "Verify Cloudflare deployment commit metadata"
+const dataJob = "Publish collected data without a code release"
+const dataStep = "Publish the collected data generation"
 const fast = { skip_proofs: "true", skip_browser_tests: "true" }
 const liveProfiles = "https://slop.cash/data/profiles.json"
 const userAgent = "slop-daily-collection"
@@ -110,7 +112,8 @@ function releaseOf(jobs: ReadonlyArray<RunJob>): Release {
     collected: job?.conclusion === "success" && collect?.conclusion === "success",
     collectionFailed: collect?.conclusion === "failure",
     resumed: jobs.find((candidate) => candidate.name === restoreJob)?.conclusion === "success",
-    published: stepNamed(jobs.find((candidate) => candidate.name === deployJob), publishedStep)?.conclusion === "success",
+    published: stepNamed(jobs.find((candidate) => candidate.name === deployJob), publishedStep)?.conclusion === "success"
+      || jobs.find((candidate) => candidate.name === dataJob && stepNamed(candidate, dataStep)?.conclusion === "success")?.conclusion === "success",
     profilesStartedAt: stepNamed(job, profilesStep)?.started_at ?? undefined,
   }
 }
@@ -309,7 +312,7 @@ effect function publishCollection(repository: string, id: number, started: strin
       try Console.log("The live site already serves this collection or a newer one.")
       return
     }
-    const publishing = try dispatch(repository, { ...fast, use_published_data: "true", data_from_run: String(id) })
+    const publishing = try dispatch(repository, { ...fast, skip_tests: "true", use_published_data: "true", data_from_run: String(id), data_only: "true" })
     try Console.log(`Publishing release ${id}'s collection through release ${publishing}.`)
     let result = try waitForRun(repository, publishing)
     if (result.conclusion !== "success" && result.conclusion !== "cancelled" && !(try newer())) {

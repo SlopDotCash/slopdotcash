@@ -111,3 +111,134 @@ pure def lawOnlyPullRequestLaneCancels(eventKind: R::RefKind, branch: str, usePu
   cancelsRunningPreparation(eventKind) iff preparationLane(eventKind, branch, usePublishedData, parallel) == PullRequestLane
 pure val branchValues = Set("main", "development")
 ```
+
+## Story: Collected data goes live without a code release
+
+> As the operator, I want a successful collection's data to reach the site
+> even when a code release fails, is superseded by a newer `main` or waits on
+> a release gate, without the site ever going back to older data.
+
+Operator decision, 29 November 2026, reversing the 25 October rule that data
+moves only on a release. The site's data files (`/data/*`) live in a data
+generation: one complete set of files stored in the production data bucket
+under the generation's name, with a manifest that lists each file's path,
+size and SHA-256 and the generation times of its leaderboard and profiles.
+The live generation is the one the bucket's current pointer names. A release
+still bakes its own data files into its Pages deployment; they are served
+only where no live generation lists the path. Staging has its own bucket and
+no publisher, so staging always serves its release's files.
+
+### The site serves each data file from the live generation, and otherwise from its own release
+
+A read of `/data/<path>` answers the stored file of the live generation when
+the pointer exists and the generation's manifest lists the path, with the
+digest it was stored under. A leaderboard part (`/data/leaderboard/<sha256>.part`)
+is named by its own digest, so once a generation is live a stored part is
+answered by that digest even when a newer generation no longer lists it, and
+a reader holding the previous part list finishes its read. A HEAD or an
+unchanged (`If-None-Match`) read checks the stored size and digest without
+reading the body. With no pointer, an unlisted path, or a storage
+read that fails or returns other bytes, it answers the file of the deployed
+release, as before this story. A failed publication never moves the pointer,
+so the last good generation stays live.
+
+```quint
+type DataSource = FromGeneration | FromRelease
+type LiveGeneration = { present: bool, paths: Set[str] }
+pure def dataSource(generation: LiveGeneration, path: str, storedIntact: bool): DataSource =
+  if (generation.present and generation.paths.contains(path) and storedIntact) FromGeneration else FromRelease
+pure def lawNoPointerServesRelease(generation: LiveGeneration, path: str, storedIntact: bool): bool =
+  not(generation.present) implies dataSource(generation, path, storedIntact) == FromRelease
+pure def lawUnlistedPathServesRelease(generation: LiveGeneration, path: str, storedIntact: bool): bool =
+  not(generation.paths.contains(path)) implies dataSource(generation, path, storedIntact) == FromRelease
+pure def lawDamagedFileServesRelease(generation: LiveGeneration, path: str): bool = dataSource(generation, path, false) == FromRelease
+```
+
+### A generation goes live only from the operator key, complete, and not older than the live data
+
+Only a request carrying the configured operator secret (`PUBLIC_DATA_TOKEN`,
+at least 32 characters) may store a file or finish a generation; without the
+secret configured or presented the route answers 404, and a write never
+overwrites a stored file. Finishing reads back every file the manifest lists
+and moves the pointer only when each one is stored with the listed size and
+SHA-256 and the times the manifest declares for its leaderboard and profiles
+(the publisher reads them from those two files) are each valid and at least
+those of the current generation. With no current generation there is nothing
+to compare here, and the publishing run's own refusal of data older than
+what the site serves (the first rule of this file) is the guard. Equal times
+pass, so publishing the data a release already serves is allowed. A time more
+than five minutes in the future is refused. The pointer
+is written only if it has not changed since it was read, so two publishers
+cannot both move it.
+
+```quint
+type Submission = { authorized: bool, complete: bool, times: SnapshotTimes }
+pure def goesLive(s: Submission, published: SnapshotTimes): bool = s.authorized and s.complete and retainedCurrent(s.times, published)
+pure def lawUnauthorizedNeverLive(s: Submission, published: SnapshotTimes): bool =
+  not(s.authorized) implies not(goesLive(s, published))
+pure def lawIncompleteNeverLive(s: Submission, published: SnapshotTimes): bool = not(s.complete) implies not(goesLive(s, published))
+pure def lawOlderNeverLive(s: Submission, published: SnapshotTimes): bool =
+  not(retainedCurrent(s.times, published)) implies not(goesLive(s, published))
+pure def lawSameDataGoesLive(times: SnapshotTimes): bool =
+  (times.leaderboard.valid and times.profiles.valid) implies goesLive({ authorized: true, complete: true, times: times }, times)
+pure val sValues = Set(
+  { authorized: true, complete: true, times: { leaderboard: { valid: true, millis: 2 }, profiles: { valid: true, millis: 2 } } },
+  { authorized: false, complete: true, times: { leaderboard: { valid: true, millis: 2 }, profiles: { valid: true, millis: 2 } } },
+  { authorized: true, complete: false, times: { leaderboard: { valid: true, millis: 2 }, profiles: { valid: true, millis: 2 } } },
+  { authorized: true, complete: true, times: { leaderboard: { valid: true, millis: 1 }, profiles: { valid: true, millis: 3 } } })
+pure val timesValues = Set(
+  { leaderboard: { valid: true, millis: 2 }, profiles: { valid: true, millis: 2 } },
+  { leaderboard: { valid: false, millis: 2 }, profiles: { valid: true, millis: 2 } })
+pure val generationValues = Set({ present: true, paths: Set("/data/profiles.json") }, { present: false, paths: Set() })
+pure val pathValues = Set("/data/profiles.json", "/data/record.json")
+```
+
+### A data-only main run publishes a trusted collection's data without deploying code
+
+A manual main release with `data_only`, `use_published_data` and
+`data_from_run` prepares the named trusted collection's data in the retained
+lane exactly as a retained-data release does (the restored bundle's digest,
+the profile census, the reward lifecycle and Points build with the
+protected-months hold), runs no code or browser checks, deploys no Worker or
+Pages, and does not compare its commit with the live `main`. Its publishing
+job refuses older data (the rule above), publishes the bundle's data
+directory as a generation, and then imports the Points journal exactly as a
+release does. Every production release that publishes Pages also publishes
+its data directory as a generation right after, before its journal import,
+so a release's own fresh data goes live by the same path; when the live
+generation is already newer the publisher logs it and publishes nothing,
+and the release goes on.
+
+```quint
+pure def dataOnlyAllowed(eventKind: R::RefKind, branch: str, usePublishedData: bool, fromRun: bool): bool =
+  eventKind == R::WorkflowDispatch and branch == "main" and usePublishedData and fromRun
+pure def deploysCode(dataOnly: bool): bool = not(dataOnly)
+pure def lawDataOnlyNeedsManualMainCollection(eventKind: R::RefKind, branch: str, usePublishedData: bool, fromRun: bool): bool =
+  dataOnlyAllowed(eventKind, branch, usePublishedData, fromRun) implies (eventKind == R::WorkflowDispatch and branch == "main" and fromRun)
+pure def lawDataOnlyDeploysNoCode(dataOnly: bool): bool = dataOnly implies not(deploysCode(dataOnly))
+pure val fromRunValues = Set(true, false)
+```
+
+### A retained leaderboard is listed in the current registry's order, with repositories active since added empty
+
+When the registry's collected repositories are the same ones in another
+order, or include repositories that became active after the leaderboard was
+collected, the publishing run lists the leaderboard's repositories in the
+registry's order and adds each newly active one as a member with no work, as
+long as it has a recorded GraphQL node ID. A leaderboard naming a repository
+that is no longer collected is not adapted, and publication still refuses
+it. When the leaderboard carried the collection's fresh digest, the adapted
+file's digest replaces it, since the adaptation changes only the order and
+the empty members.
+
+```quint
+pure def onlyTargets(deployed: List[str], targets: List[str]): bool = deployed.every(id => targets.some(t => t == id))
+pure def adaptedRepositories(deployed: List[str], targets: List[str]): List[str] =
+  if (onlyTargets(deployed, targets)) targets else deployed
+pure def lawAdaptedListsEveryTarget(deployed: List[str], targets: List[str]): bool =
+  onlyTargets(deployed, targets) implies adaptedRepositories(deployed, targets) == targets
+pure def lawDroppedRepositoryKept(deployed: List[str], targets: List[str]): bool =
+  not(onlyTargets(deployed, targets)) implies adaptedRepositories(deployed, targets) == deployed
+pure val deployedValues = Set(List("a", "b"), List("b", "a"), List("a"), List("a", "c"))
+pure val targetsValues = Set(List("a", "b"), List("b", "a", "d"))
+```
