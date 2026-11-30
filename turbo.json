@@ -602,7 +602,9 @@
       "dependsOn": [
         "gen",
         "//#gen",
-        "^build"
+        "^build",
+        "@repo/points#build",
+        "@repo/contributor#typecheck"
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
