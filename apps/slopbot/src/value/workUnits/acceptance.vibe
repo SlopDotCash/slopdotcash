@@ -161,8 +161,8 @@ export function noChangePromotionDeferralOnly(source: Evidence) {
 }
 
 schema HintCommit { readonly sha: string; readonly parents: ReadonlyArray<Head> }
-schema BranchCommit { readonly sha: string }
-schema Branch { readonly name: string; readonly commit: BranchCommit }
+schema BranchObject { readonly type: string; readonly sha: string }
+schema BranchRef { readonly ref: string; readonly object: BranchObject }
 schema MergeBaseCommit { readonly sha: string }
 schema Ancestry { readonly status: string; readonly merge_base_commit: MergeBaseCommit | null }
 schema RunRepository { readonly node_id: string }
@@ -222,8 +222,8 @@ export effect function collectIndirectAcceptance(source: IndirectSource, changes
   const known = new Set(source.commits.map((commit) => commit.sha))
   const integrations = candidates.filter((candidate) => candidate.parents.length === 2 && known.has(candidate.parents[1]?.sha ?? ""))
   if (integrations.length === 0) return none
-  const current = try answer(`${root}/branches/${encodeURIComponent(branch)}`, Branch)
-  if (current?.name !== branch || !isOid(current.commit.sha)) return unresolved("registered integration branch is unavailable")
+  const current = try answer(`${root}/git/ref/heads/${branch.split("/").map(encodeURIComponent).join("/")}`, BranchRef)
+  if (current?.ref !== `refs/heads/${branch}` || current.object.type !== "commit" || !isOid(current.object.sha)) return unresolved("registered integration branch is unavailable")
   const comparisons = new Map<string, boolean>()
   effect function ancestor(a: string, b: string) {
     const key = `${a}...${b}`
@@ -238,7 +238,7 @@ export effect function collectIndirectAcceptance(source: IndirectSource, changes
   }
   const observations: Observation[] = []
   for (const candidate of candidates) {
-    if (!(try ancestor(candidate.sha, current.commit.sha))) continue
+    if (!(try ancestor(candidate.sha, current.object.sha))) continue
     const runs = try answer(`${root}/actions/runs?head_sha=${candidate.sha}&event=push&branch=${encodeURIComponent(branch)}&per_page=100&page=1`, Runs)
     if (runs === undefined || !Number.isSafeInteger(runs.total_count) || runs.total_count !== runs.workflow_runs.length) return unresolved("branch observation inventory is incomplete")
     for (const run of runs.workflow_runs) {

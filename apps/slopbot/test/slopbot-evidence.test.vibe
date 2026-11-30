@@ -4,6 +4,7 @@ import { collectBranchPolicy, matchesHistoricalIntegrationBranch } from "../src/
 import { collectEvidence, collectReferenceEvidence } from "../src/value/evidence/collect.vibe"
 import { collectContext } from "../src/value/evidence/context.vibe"
 import { EvidenceRefused, type RelatedPullRequest } from "../src/value/evidence/types.vibe"
+import { acceptanceWith } from "../src/value/workUnits/acceptance.vibe"
 import { failNext, rewriteNext } from "./support/proofsWorker.vibe"
 import {
   type Seeded,
@@ -123,6 +124,36 @@ it.live('A merged pull request with paged files collects complete evidence, and 
       unregistered: [null, ["Registered repository scoring policy is unavailable"]],
       misnamed: "Repository policy does not match the evidence source",
     })
+  }
+})
+
+it.live('A renamed integration branch leaves indirect acceptance unresolved and other evidence can still be collected (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier")', () => effect {
+  const world = try seeded()
+  const pull = try Effect.try(() => {
+    const closed = world.fake.world.addPull({ repo: repository, number: 5, author: "ada", state: "closed", headSha: world.head, commits: [world.head] })
+    world.fake.world.addComment(repository, 5, { author: "grace", body: `Integrated in https://github.com/${repository}/commit/${world.merge}.` })
+    world.fake.world.setBranch(repository, "release/develop", world.merge)
+    return closed
+  })
+  const root = `/repos/${repository}`
+  const removed = `${root}/git/ref/heads/development`
+  const policy = { ...policyOf(world), integrationBranch: "development" }
+  try failNext(world.fake, `GET ${root}/branches/development`, { status: 301 })
+  provide githubOver(world), acceptanceWith(() => Effect.succeed({ references: [], limitations: [] })) {
+    const held = try collectEvidence({ repository, number: pull, policy })
+    const independent = try collectEvidence({ repository, number: 3, policy })
+    const current = try collectEvidence({ repository, number: pull, policy: { ...policy, integrationBranch: "release/develop" } })
+    try failNext(world.fake, `GET ${removed}`, { status: 503 })
+    const unavailable = collectEvidence({ repository, number: pull, policy }) catch (error) => error._tag
+    try same({
+      held: held.indirectAcceptance === undefined && held.limitations.includes("Indirect integration: registered integration branch is unavailable"),
+      independent: independent.pull.number,
+      current: current.limitations.includes("Indirect integration: branch observation inventory is incomplete"),
+      exactReads: requested(world, /^GET \/repos\/ada\/widgets\/git\/ref\/heads\/development$/u),
+      slashRefReads: requested(world, /^GET \/repos\/ada\/widgets\/git\/ref\/heads\/release\/develop$/u),
+      aliases: requested(world, /^GET \/repos\/ada\/widgets\/branches\//u),
+      unavailable,
+    }, { held: true, independent: 3, current: true, exactReads: 2, slashRefReads: 1, aliases: 0, unavailable: "GitHubUnavailable" })
   }
 })
 
