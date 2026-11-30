@@ -17,8 +17,9 @@ reach.
 `payoutFee` and `withdrawalFee` in `ProjectEscrow.sol` and `fee_for` in
 `lib.rs` round 2% up once per award or withdrawal. `commitBountyAward` and
 `commit_bounty` require a gross divisible by four and keep a quarter for
-Slop, with no ordinary fee added. The purpose is fixed when the vault is
-created and keys it, so ordinary and bounty funds never share a balance.
+Slop, with no ordinary fee added, leaving three quarters net. The purpose
+is fixed when the vault is created and keys it, so ordinary and bounty
+funds never share a balance.
 
 ```quint
 import money as M from "../settlement/money"
@@ -27,6 +28,10 @@ pure def awardFee(purpose: Purpose, gross: int): int =
   if (purpose == Ordinary) M::ordinaryFee(gross) else M::privateSponsor(gross)
 pure def awardGrossAdmissible(purpose: Purpose, gross: int): bool =
   gross > 0 and (purpose == Ordinary or gross % 4 == 0)
+pure def lawFeeRoundsUp(gross: int): bool = gross > 0 implies
+  M::ordinaryFee(gross) * 50 >= gross and (M::ordinaryFee(gross) - 1) * 50 < gross
+pure def lawBountyQuarter(gross: int): bool = awardGrossAdmissible(Bounty, gross) implies
+  awardFee(Bounty, gross) * 4 == gross and gross - awardFee(Bounty, gross) == M::privateResearcher(gross)
 pure val grossValues = Set(0, 1, 4, 49, 50, 51, 100)
 pure val otherValues = Set(1, 4, 49, 50)
 ```
@@ -39,12 +44,8 @@ or withdrawals pay at least the fee of their combined gross.
 ```quint
 pure def lawFeeWithinGross(gross: int): bool = gross > 0 implies
   M::ordinaryFee(gross) >= 1 and M::ordinaryFee(gross) <= gross
-pure def lawFeeRoundsUp(gross: int): bool = gross > 0 implies
-  M::ordinaryFee(gross) * 50 >= gross and (M::ordinaryFee(gross) - 1) * 50 < gross
 pure def lawSplitNeverLowersFee(gross: int, other: int): bool = (gross > 0 and other > 0) implies
   M::ordinaryFee(gross) + M::ordinaryFee(other) >= M::ordinaryFee(gross + other)
-pure def lawBountyQuarter(gross: int): bool = awardGrossAdmissible(Bounty, gross) implies
-  awardFee(Bounty, gross) * 4 == gross and gross - awardFee(Bounty, gross) == M::privateResearcher(gross)
 ```
 
 ## Story: Reserve each award until it is paid
