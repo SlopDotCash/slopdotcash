@@ -1,4 +1,4 @@
-// spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/backend/projects.md, "A current maintainer removes a project and a lost reply can be retried"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"; spec/frontend/projectDrafts.md, "Each saved setup draft has a strictly greater revision than the record it replaces"; spec/backend/projects.md, "A current repository administrator moves the integration branch with a committed declaration"
+// spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/backend/projects.md, "A current maintainer removes a project and a lost reply can be retried"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"; spec/frontend/projectDrafts.md, "Each saved setup draft has a strictly greater revision than the record it replaces"; spec/backend/projects.md, "A current repository administrator moves the integration branch with a committed declaration"; spec/backend/wantedItems.md, "Story: Post the work a project wants on Slop"
 import type { SetupStatus } from "@repo/backend/client";
 import { Alert, Button, NotFound, PageHeader, StatusIcon } from "@repo/ui";
 import { Exit } from "effect";
@@ -50,6 +50,7 @@ import {
   withField,
 } from "./revision.ts";
 import { type Addition, UpdateForm } from "./UpdateForm.tsx";
+import { WantedWork } from "./WantedWork.tsx";
 
 const page = pageShellClass("lg", "6");
 const fieldIds: Readonly<Record<string, string>> = { monthlyAmount: "monthlyPool", tokenAddress: "rewardAssetAddress", tokenSymbol: "rewardAssetSymbol" };
@@ -304,6 +305,7 @@ function Editor({ runtime, base, actorId, onAccessLost, onReload, loadError, sto
           )}
         </p>
       </div>
+      {review.bountyOnly ? null : <WantedWork runtime={runtime} manifest={manifest} actorId={actorId} onAccessLost={onAccessLost} />}
       <Vault runtime={runtime} manifest={current.manifest} onVaultRegistered={onReload} />
       <p id="security-settings">
         <a href={`/projects/${manifest.slug}/security#security-settings`} className="text-primary underline underline-offset-4">
