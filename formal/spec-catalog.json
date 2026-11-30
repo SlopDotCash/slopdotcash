@@ -36077,7 +36077,7 @@
     },
     {
       "path": "spec/slopbot/review.md",
-      "sha256": "8961e1eda60942263e8b0e2f2add003e5970867c04b1f9d14002071fce39702d",
+      "sha256": "572abdd65606b777a1f0ec4891b4fe66b72b8cc58567c24526f1b6bbece72a69",
       "module": "slopbot__review",
       "stories": [
         {
@@ -36086,7 +36086,7 @@
         },
         {
           "heading": "Story: Read the whole bounded input and keep one disclosed review comment",
-          "line": 483
+          "line": 507
         }
       ],
       "rules": [
@@ -36120,17 +36120,21 @@
           "heading": "Story: Review registered work and preserve incomplete outcomes / A bound review of a paused project's new outside pull request, or one whose submission fee is unpaid, is skipped before the monthly cap",
           "line": 75,
           "definitions": [
+            "intakeHolds",
+            "heldBeforeAdmission",
             "canSkipForIntake",
             "skipForIntake",
             "canSkipForFee",
             "skipForFee",
+            "lawHeldReviewIsNeverAdmitted",
+            "lawIntakeSkipComesBeforeTheFee",
             "stepIntakeAndFeeSkipBeforeAdmission",
             "sometimesSkippedBeforeAdmissionWithoutCalls"
           ]
         },
         {
           "heading": "Story: Review registered work and preserve incomplete outcomes / A bound review of a new item over the month's free-review cap is skipped before any call",
-          "line": 110,
+          "line": 123,
           "definitions": [
             "canAdmitMonthly",
             "admitMonthly",
@@ -36146,7 +36150,7 @@
         },
         {
           "heading": "Story: Review registered work and preserve incomplete outcomes / Each provider step first rechecks the live registry",
-          "line": 149,
+          "line": 171,
           "definitions": [
             "canRecheckRegistry",
             "recheckRegistry",
@@ -36155,7 +36159,7 @@
         },
         {
           "heading": "Story: Review registered work and preserve incomplete outcomes / Each call is recorded free, and only a Surplus spending denial blocks the route",
-          "line": 168,
+          "line": 190,
           "definitions": [
             "noCall",
             "expectedModel",
@@ -36175,7 +36179,7 @@
         },
         {
           "heading": "Story: Review registered work and preserve incomplete outcomes / A closure needs a second, agreeing review, and limited coverage stays advisory",
-          "line": 233,
+          "line": 255,
           "definitions": [
             "hasFinding",
             "agrees",
@@ -36194,7 +36198,7 @@
         },
         {
           "heading": "Story: Review registered work and preserve incomplete outcomes / Every call is free, attributed and accounted",
-          "line": 286,
+          "line": 310,
           "definitions": [
             "alwaysFreeAndAttributed",
             "alwaysOnlySurplusBlocks",
@@ -36206,7 +36210,7 @@
         },
         {
           "heading": "Story: Review registered work and preserve incomplete outcomes / A failed review restarts on a new delivery, and a blocked one only after its reset",
-          "line": 307,
+          "line": 331,
           "definitions": [
             "canRetry",
             "retry",
@@ -36225,7 +36229,7 @@
         },
         {
           "heading": "Story: Review registered work and preserve incomplete outcomes / Simulation samples exercise each call outcome, verdict and coverage",
-          "line": 343,
+          "line": 367,
           "definitions": [
             "sure",
             "okOrbio",
@@ -36261,7 +36265,7 @@
         },
         {
           "heading": "Story: Read the whole bounded input and keep one disclosed review comment / Coverage is complete only when the whole compared diff fits in 120,000 characters and under 300 files, and guidance only when every policy file found is within 64 KiB",
-          "line": 489,
+          "line": 513,
           "definitions": [
             "ComparedFile",
             "DiffTally",
@@ -36294,7 +36298,7 @@
         },
         {
           "heading": "Story: Read the whole bounded input and keep one disclosed review comment / Each item carries one Slopbot review comment, found again only through the App's own actor, and echoed text is neutralized",
-          "line": 571,
+          "line": 595,
           "definitions": [
             "IssueComment",
             "CommentHistory",
@@ -36359,19 +36363,19 @@
         },
         {
           "target": "./reviewCap.md",
-          "line": 113
+          "line": 126
         },
         {
           "target": "./jobQueue.md",
-          "line": 311
+          "line": 335
         },
         {
           "target": "./budgetBlocks.md",
-          "line": 312
+          "line": 336
         },
         {
           "target": "./closure.md",
-          "line": 504
+          "line": 528
         }
       ]
     },
