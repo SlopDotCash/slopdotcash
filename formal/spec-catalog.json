@@ -27593,7 +27593,7 @@
     },
     {
       "path": "spec/settlement/keeperDiagnostics.md",
-      "sha256": "c36fb32f4e28000dc1224d04ee2120e79cadd4d91b2433f4bf8af944528bf04e",
+      "sha256": "593cc7188102170296e959a73f9fc2c9c4a3babf3d79c7f2080d6501fe2a6563",
       "module": "settlement__keeperDiagnostics",
       "stories": [
         {
@@ -27656,7 +27656,20 @@
         }
       ],
       "imports": [],
-      "references": []
+      "references": [
+        {
+          "target": "./keeperLifecycle.md#core-completion-and-per-request-result-delivery-have-independent-lifetimes",
+          "line": 111
+        },
+        {
+          "target": "./keeperLifecycle.md#restart-abandons-only-ephemeral-work-and-unresolved-callers-from-that-instance",
+          "line": 113
+        },
+        {
+          "target": "./keeperLifecycle.md#public-and-wrong-internal-routes-cannot-start-work",
+          "line": 115
+        }
+      ]
     },
     {
       "path": "spec/settlement/keeperLifecycle.md",
