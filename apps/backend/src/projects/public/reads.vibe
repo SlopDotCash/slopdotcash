@@ -2,7 +2,7 @@
 import { RowMismatch, first, rows, sql } from "@repo/platform/d1"
 import type { ProjectFacts } from "../../listing/view.vibe"
 
-schema ListedRow { id: string; revision: number; manifest: string }
+schema ListedRow { id: string; revision: number; listing_tier: string | null; manifest: string }
 schema RevisionListRow { project_id: string; revision: number; manifest: string; manifest_sha256: string; reason: string; created_at: string }
 schema ProjectReadRow { id: string; revision: number; manifest: string; manifest_sha256: string; updated_at: string; listing_tier: string | null; skill_source: string | null; contribution: string | null }
 schema ReceiptRow { manifest: string; manifest_sha256: string }
@@ -17,7 +17,7 @@ export effect function manifestJson(text: string, label: string) {
 }
 
 export effect function listedProjects() {
-  return try rows(ListedRow, sql`SELECT id, revision, manifest FROM projects ORDER BY id`)
+  return try rows(ListedRow, sql`SELECT id, revision, json_extract(manifest, '$.listingTier') AS listing_tier, manifest FROM projects ORDER BY id`)
 }
 
 export effect function listedRevisions() {

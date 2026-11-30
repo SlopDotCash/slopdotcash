@@ -182,7 +182,7 @@ effect function seed(fixture: Fixture, texts: ReadonlyArray<string>) {
 
 effect function stored() {
   const found = try (try Area).sql("SELECT manifest FROM projects ORDER BY id")
-  return try orDie(Effect.try(() => found.map((row) => JSON.parse(String(row.manifest)) as unknown)))
+  return try orDie(Effect.try(() => found.map((row) => JSON.parse(String(row.manifest)) as unknown).filter((manifest) => field(manifest, "listingTier") !== "retired")))
 }
 
 effect function quarantine(moderator: Session, projectId: string) {
@@ -231,7 +231,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       bodies: [first.body, again.body, afterPublish.body, afterQuarantine.body, cached.body],
       detail: [seen(detail), field(detail.body, "project"), field(detail.body, "revision"), field(detail.body, "skillsPublished"), field(detail.body, "vetting")],
       missing: missing.map((answer) => [answer.status, answer.body, answer.headers["x-slop-project-api-contract"] ?? null]),
-      published: [published.status, field(republished[4], "headline")],
+      published: [published.status, field(republished.find((entry) => field(entry, "id") === "zeta"), "headline")],
       revisions: [seen(revisions), zetaRevisions],
       quarantined: quarantined.status,
       closed: closed.map((answer) => [seen(answer), answer.body]),

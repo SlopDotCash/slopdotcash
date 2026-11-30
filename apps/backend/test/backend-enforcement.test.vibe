@@ -308,7 +308,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     })
   })
 
-  it.effect('Administrators hold, delist, change the steward or place a project, and a redeploy closes moderation (spec/backend/projects.md, "Story: Administrators handle exceptions and restrictions, not routine approval"; spec/backend/projects.md, "Administrators hold, delist, change the steward or place a project"; spec/security/enforcement.md, "A moderator quarantines a clear project or bans it, and decides a service ban")', () => effect {
+  it.effect('Administrators hold, delist, change the steward or place a project, and a redeploy closes moderation (spec/backend/projects.md, "Story: Administrators handle exceptions and restrictions, not routine approval"; spec/backend/projects.md, "Administrators hold, delist, change the steward or place a project"; spec/security/enforcement.md, "A moderator quarantines a clear project or bans it, and decides a service ban"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed")', () => effect {
     const area = try Area
     const admin = try member("8")
     const a = try member(moderatorA)
@@ -326,6 +326,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const terms = { ...base.terms, revision: "draft-2" }
     const stewarded = try revise(4, { ...base, listingTier: "community", status: "paused", name: "Renamed", steward: steward52, terms })
     const delisted = try revise(5, { ...base, listingTier: "retired", status: "paused", name: "Renamed", steward: steward52, terms })
+    const retired = try.all [area.get("/api/v1/projects"), area.get("/api/v1/projects/admin-demo"), area.get("/api/v1/project-revisions/admin-demo/6")]
     const kinds = try area.sql("SELECT revision, kind FROM project_revision_kinds WHERE project_id = 'admin-demo' ORDER BY revision")
     try area.redeploy({ vars: { ...roles, ADMIN_GITHUB_IDS: `${roles.ADMIN_GITHUB_IDS},8`, PROJECT_MODERATOR_GITHUB_IDS: "" } })
     const closed = try act(a, "admin-demo", "quarantine")
@@ -336,11 +337,13 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       kinds,
       closed: outcome(closed),
       moderation: [...new Set(moderation)],
+      retired: [(field(retired[0].body, "projects") as ReadonlyArray<unknown>).map((entry) => field(entry, "id")).includes("admin-demo"), retired[1].status, retired[2].status],
     }, {
       revisions: [[200, null], 2, [200, null], [200, null], [409, "stale_revision"], [422, "no_change"], [422, "no_change"], [200, null], [200, null], "paused"],
       kinds: [{ revision: 2, kind: "Placement" }, { revision: 3, kind: "AdminHold" }, { revision: 4, kind: "AdminException" }, { revision: 5, kind: "AdminException" }, { revision: 6, kind: "AdminDelist" }],
       closed: [403, "moderation_unavailable"],
       moderation: ["unconfigured"],
+      retired: [false, 404, 200],
     })
   })
 })
