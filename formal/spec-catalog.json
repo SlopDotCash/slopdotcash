@@ -28009,7 +28009,7 @@
     },
     {
       "path": "spec/settlement/maintainerShare.md",
-      "sha256": "319d06f943611d4b2e0fb05dfe8d85218f0fc274872f283f63f7e3ae86e89637",
+      "sha256": "96cd31da126873e652ea0c3852de940c869e11c79a7024f6f6d816d006b4369c",
       "module": "settlement__maintainerShare",
       "stories": [
         {
@@ -28051,7 +28051,7 @@
         },
         {
           "heading": "Story: Take the maintainer share out of the monthly amount / A change starts with the next UTC month, and a month is proposed only from a complete read",
-          "line": 109,
+          "line": 110,
           "definitions": [
             "SharePhase",
             "DecisionRead",
@@ -28079,10 +28079,11 @@
         },
         {
           "heading": "Story: Take the maintainer share out of the monthly amount / Rules",
-          "line": 161,
+          "line": 166,
           "definitions": [
             "alwaysShareWithinLimits",
             "stepShareStartsNextMonth",
+            "stepRevisionAfterCloseWaitsAMonth",
             "alwaysAmountValid",
             "alwaysProposalIsTheAmount",
             "alwaysMaintainersSplitTheShare",
@@ -28094,12 +28095,13 @@
             "sometimesNoDecisionNoShare",
             "sometimesHeldByFailedRead",
             "sometimesExcludedLeftOut",
-            "sometimesChangeWaitsForNextMonth"
+            "sometimesChangeWaitsForNextMonth",
+            "sometimesChangeAfterCloseWaitsAMonth"
           ]
         },
         {
           "heading": "Story: Take the maintainer share out of the monthly amount / Simulation samples",
-          "line": 195,
+          "line": 208,
           "definitions": [
             "decided",
             "recordValues",
@@ -28136,7 +28138,11 @@
         },
         {
           "target": "./allocation.md",
-          "line": 85
+          "line": 83
+        },
+        {
+          "target": "./allocation.md",
+          "line": 86
         }
       ]
     },
