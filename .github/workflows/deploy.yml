@@ -56,6 +56,10 @@ on:
         description: "Manual main release with use_published_data and data_from_run only: publish that collection's data as the live data generation and import its Points journal, deploying no code"
         type: boolean
         default: false
+      collector_runner:
+        description: "Manual main release only: collect on the self-hosted runner with this label, in its own lane beside other collections"
+        type: string
+        default: ""
       refresh_profiles:
         description: "Manual main only, with no other input: collect a fresh contributor profile census and publish it beside the live leaderboard and Points journal byte for byte; no Points import and no code deployed"
         type: boolean
@@ -241,11 +245,11 @@ jobs:
       (needs.restore_discussions.result == 'success' || needs.restore_discussions.result == 'skipped') &&
       (needs.restore_collection.result == 'success' || needs.restore_collection.result == 'skipped') &&
       (needs.restore_memo.result == 'success' || needs.restore_memo.result == 'skipped')
-    runs-on: ${{ (github.ref == 'refs/heads/main' && inputs.use_published_data != true && vars.SLOP_COLLECTOR_RUNNER != '' && inputs.parallel_collection != true) && vars.SLOP_COLLECTOR_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ (github.ref == 'refs/heads/main' && inputs.use_published_data != true && inputs.collector_runner != '') && inputs.collector_runner || (github.ref == 'refs/heads/main' && inputs.use_published_data != true && vars.SLOP_COLLECTOR_RUNNER != '' && inputs.parallel_collection != true) && vars.SLOP_COLLECTOR_RUNNER || 'ubuntu-24.04' }}
     concurrency:
-      group: slop-quality-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && (inputs.use_published_data == true && 'retained' || inputs.parallel_collection == true && 'collect-parallel' || 'collect') || github.event_name }}
+      group: slop-quality-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && (inputs.use_published_data == true && 'retained' || inputs.collector_runner != '' && format('collect-{0}', inputs.collector_runner) || inputs.parallel_collection == true && 'collect-parallel' || 'collect') || github.event_name }}
       cancel-in-progress: false
-    timeout-minutes: ${{ (github.ref == 'refs/heads/main' && inputs.use_published_data != true && vars.SLOP_COLLECTOR_RUNNER != '' && inputs.parallel_collection != true) && 1440 || 360 }}
+    timeout-minutes: ${{ (github.ref == 'refs/heads/main' && inputs.use_published_data != true && (inputs.collector_runner != '' || (vars.SLOP_COLLECTOR_RUNNER != '' && inputs.parallel_collection != true))) && 1440 || 360 }}
     outputs:
       environment: ${{ steps.target.outputs.environment }}
       manifest_sha256: ${{ steps.manifest.outputs.manifest_sha256 }}
@@ -259,7 +263,7 @@ jobs:
     env:
       VITE_SLOP_ENVIRONMENT: ${{ github.ref == 'refs/heads/develop' && 'staging' || 'production' }}
       SLOP_GITHUB_ENVIRONMENT: ${{ github.ref == 'refs/heads/develop' && 'slop-staging' || 'slop-production' }}
-      SLOP_COLLECTION_DEADLINE_S: ${{ (github.ref == 'refs/heads/main' && inputs.use_published_data != true && vars.SLOP_COLLECTOR_RUNNER != '' && inputs.parallel_collection != true) && '72000' || '19200' }}
+      SLOP_COLLECTION_DEADLINE_S: ${{ (github.ref == 'refs/heads/main' && inputs.use_published_data != true && (inputs.collector_runner != '' || (vars.SLOP_COLLECTOR_RUNNER != '' && inputs.parallel_collection != true))) && '72000' || '19200' }}
       SLOP_POINTS_BOOTSTRAP: "1"
     steps:
       - name: Reserve checked bundle time for hosted main collection
@@ -449,7 +453,7 @@ jobs:
         id: collector_home
         if: >-
           github.ref == 'refs/heads/main' && inputs.use_published_data != true &&
-          vars.SLOP_COLLECTOR_RUNNER != '' && inputs.parallel_collection != true &&
+          (inputs.collector_runner != '' || (vars.SLOP_COLLECTOR_RUNNER != '' && inputs.parallel_collection != true)) &&
           vars.SLOP_COLLECTOR_HOME != ''
         continue-on-error: true
         env:
