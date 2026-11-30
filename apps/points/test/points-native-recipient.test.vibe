@@ -2,7 +2,7 @@
 import { assert, it } from "@effect/vitest"
 import { GitHub } from "@repo/platform/github"
 import type { CorrectionManifest } from "../src/corrections/apply/manifest.vibe"
-import { type NativeCarrierGroupRequest, type NativeCarrierRequest, matchesNativeRecipient, nativeCarrierCorrectionKey, verifyNativeCarrierRecipients } from "../src/corrections/reviewed/nativeRecipient.vibe"
+import { type NativeCarrierGroupRequest, type NativeCarrierRequest, type NativeDistinctCarrierRequest, matchesNativeRecipient, nativeCarrierCorrectionKey, verifyNativeCarrierRecipients } from "../src/corrections/reviewed/nativeRecipient.vibe"
 import type { PacketRecipientCorrection, SourceAudit } from "../src/corrections/reviewed/packet.vibe"
 import type { Revision } from "../src/kernels/records/canonical.ts"
 
@@ -39,19 +39,20 @@ const corrections = {
 const packet = { projectId: "slopdotcash", sourceAudit, corrections, recipientCorrections: [correction] }
 const proof = { sourceSha256, claimIds, recipients: [{ actor, weight: "80" }] }
 
-function githubOf(moved: boolean, reads: string[], direct = false) {
+function githubOf(moved: boolean, reads: string[], direct = false, omitFromConnection?: string) {
   const unsupported = () => die("Unexpected GitHub method")
   return Layer.succeed(GitHub, {
     json: unsupported, pages: unsupported, bytes: unsupported, send: unsupported, status: unsupported,
     graphql: (_query, variables, schema) => effect {
       const ids = variables.ids
       if (!Array.isArray(ids)) {
+        const nodes = [
+          { ...original, headRefOid: original.headSha, mergeCommit: { oid: acceptedSha } },
+          { ...carrier, headRefOid: carrier.headSha, mergeCommit: { oid: direct ? "9".repeat(40) : acceptedSha } },
+        ].filter(({ id }) => id !== omitFromConnection)
         return try orDie(Schema.decodeUnknownEffect(schema)({
           repository: { id: nodeId, nameWithOwner: repository, isPrivate: false, pullRequests: {
-            totalCount: 2, nodes: [
-              { ...original, headRefOid: original.headSha, mergeCommit: { oid: acceptedSha } },
-              { ...carrier, headRefOid: carrier.headSha, mergeCommit: { oid: direct ? "9".repeat(40) : acceptedSha } },
-            ], pageInfo: { hasNextPage: false, endCursor: null },
+            totalCount: nodes.length, nodes, pageInfo: { hasNextPage: false, endCursor: null },
           } },
         }))
       }
@@ -361,4 +362,53 @@ it.effect('A removed later approval must retain its official issue identity and 
       assert.equal(requests.length, 1)
     })
   }
+})
+
+it.effect('A distinct terminal keeps its retained predecessors only with an explicit selector on the reviewed cut (spec/points/reviewedHistory.md, "A reviewed packet applies only to the baseline it was reviewed on and only as reviewed")', () => effect {
+  const earlier = share(carrier, "1", "1", 30)
+  const context = { baselineDigest: baseline.baselineDigest, revisions: [earlier, share(original, "2", "2", 30)] }
+  const ordinary = { ...correction, nativeCarrierSourceId: undefined }
+  const selected = { ...ordinary, nativeDistinctCarrier: { sha: acceptedSha } }
+  const reviewed = { ...packet, baselineDigest: context.baselineDigest, baselineRevisionCount: context.revisions.length, recipientCorrections: [selected] }
+  const retained = { ...proof, retainedSourceIds: [carrier.id] }
+  const requests: NativeDistinctCarrierRequest[] = []
+  const verify = (request: NativeDistinctCarrierRequest) => effect {
+    requests.push(request)
+    return retained
+  }
+  const bound = {
+    carrier: { repository, repositoryNodeId: nodeId, repositoryDatabaseId: 123456, integrationBranch, original, carrier: original, acceptedSha },
+    firstParentSha: baseSha,
+    officialMerges: [{ ...original, acceptedSha }, { ...carrier, acceptedSha: "9".repeat(40) }],
+  }
+  provide githubOf(false, [], true) {
+    const unmarked = verifyNativeCarrierRecipients({ ...reviewed, recipientCorrections: [ordinary] }, integrationBranch, undefined, undefined, context, verify) catch (error) => error._tag
+    const accepted = try verifyNativeCarrierRecipients(reviewed, integrationBranch, undefined, undefined, context, verify)
+    try Effect.try(() => {
+      assert.equal(unmarked, "ReviewedRefused")
+      assert.deepEqual([...accepted], [[nativeCarrierCorrectionKey(selected), retained]])
+      assert.deepEqual(requests, [
+        { ...bound, mode: "discover" },
+        { ...bound, mode: "verify", earlierPositive: {
+          baselineDigest: context.baselineDigest, baselineRevisionCount: context.revisions.length,
+          sources: [{ id: carrier.id, number: carrier.number, mergedAt: carrier.mergedAt, acceptedSha: "9".repeat(40),
+            awards: [{ key: earlier.award.key, revisionId: earlier.id, amount: 30, occurredAt: carrier.mergedAt }] }],
+          laterCandidates: [],
+        } },
+      ])
+    })
+    const badBaseline = verifyNativeCarrierRecipients(reviewed, integrationBranch, undefined, undefined, { ...context, baselineDigest: "0".repeat(64) }, verify) catch (error) => error._tag
+    const badCount = verifyNativeCarrierRecipients(reviewed, integrationBranch, undefined, undefined, { ...context, revisions: [earlier] }, verify) catch (error) => error._tag
+    const stale = { ...sourceAudit, sources: [{ ...original, headSha: "0".repeat(40) }, carrier] }
+    const staleSource = verifyNativeCarrierRecipients({ ...reviewed, sourceAudit: stale }, integrationBranch, undefined, undefined, context, verify) catch (error) => error._tag
+    const omitted = verifyNativeCarrierRecipients({ ...reviewed, sourceAudit: { ...sourceAudit, sources: [carrier] } }, integrationBranch, undefined, undefined, context, verify) catch (error) => error._tag
+    try Effect.try(() => assert.deepEqual([badBaseline, badCount, staleSource, omitted], Array(4).fill("ReviewedRefused")))
+  }
+  for (const missing of [original.id, carrier.id]) {
+    provide githubOf(false, [], true, missing) {
+      const incomplete = verifyNativeCarrierRecipients(reviewed, integrationBranch, undefined, undefined, context, verify) catch (error) => error._tag
+      try Effect.try(() => assert.equal(incomplete, "ReviewedRefused"))
+    }
+  }
+  try Effect.try(() => assert.equal(requests.length, 2))
 })
