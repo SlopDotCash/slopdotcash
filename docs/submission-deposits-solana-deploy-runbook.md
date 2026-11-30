@@ -12,7 +12,7 @@ upgrade authority is removed, and the fee was switched on for Solana on
 They were run on devnet on 25 November 2026 with throwaway keys (below). The repository
 owner signs every transaction in this runbook; no agent and no Slop service
 does. The program is `contracts/solana/programs/slop-submission-deposits`; see
-its [README section](../contracts/solana/README.md#submission-deposits) and the
+its [README section](../packages/contracts/solana/README.md#submission-deposits) and the
 [AI-assisted review note](submission-deposits-solana-ai-review-2026-11-20.md).
 The steps were rehearsed on a local validator
 (`contracts/solana/integration/submission-deposits-rehearsal.e2e.mjs`, which

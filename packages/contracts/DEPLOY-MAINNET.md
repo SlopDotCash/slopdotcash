@@ -105,7 +105,7 @@ project activation, wallet binding or a first payment; continue those under
 `SubmissionDeposits` (`contracts/evm/src/SubmissionDeposits.sol`, not
 upgradeable, separate from the escrow) was deployed on Base and Robinhood Chain
 on 19 November 2026 by the steps in
-[`docs/submission-deposits-deploy-runbook.md`](../docs/submission-deposits-deploy-runbook.md),
+[`docs/submission-deposits-deploy-runbook.md`](../../docs/submission-deposits-deploy-runbook.md),
 from `main` at `3e42b20a` (contract source unchanged since `839399ad`). The
 deployer sent each from the same nonce, so both chains use one address:
 `0xDe40B32A4156ABC2A05987367966d994BcFbf8D8`.
@@ -160,7 +160,7 @@ been published (effective 20 November 2026 23:00 UTC).
 `slop-submission-deposits`
 (`contracts/solana/programs/slop-submission-deposits`, separate from the
 escrow) was deployed on Solana mainnet on 26 November 2026 by the steps in
-[`docs/submission-deposits-solana-deploy-runbook.md`](../docs/submission-deposits-solana-deploy-runbook.md)
+[`docs/submission-deposits-solana-deploy-runbook.md`](../../docs/submission-deposits-solana-deploy-runbook.md)
 (operator decision, 26 November 2026). Its upgrade authority was removed in the
 same sitting, so the program is not upgradeable and cannot be closed.
 
@@ -1189,7 +1189,7 @@ only binding path. Slop does not submit the payout: `pay` is permissionless
 
 This is the sequence for the one first Base qualification transfer that the
 owner approved. The row "First Base qualification transfer" in
-[PRD section 11](../docs/slop-product-requirements.md#11-source-delivery-and-acceptance)
+[PRD section 11](../../docs/slop-product-requirements.md#11-source-delivery-and-acceptance)
 sets its recipient, amounts, vault policy and gas ceiling. Recheck each step
 against that row before you sign, and stop if eligibility, simulation or
 reconciliation fails. The owner must authorize each transaction before a
