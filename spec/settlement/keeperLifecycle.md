@@ -142,7 +142,7 @@ pure def commitAttempt(k: Lifecycle, runId: int, storageCommitted: bool): Lifecy
   else { ...k, liveRun: { ...k.liveRun, stagedBytes: 0, staged: noAttempt, partial: true } }
 pure def committedBytes(k: Lifecycle, bytes: int): bool = bytes > 0 and k.journal.signedBytes > 0 and k.journal.attempts.some(a => a.bytes == bytes)
 pure def canBroadcast(k: Lifecycle, runId: int, bytes: int): bool = matchesRun(k, runId, Working)
-  and k.config.mode == Execute and committedBytes(k, bytes)
+  and k.config.mode == Execute and bytes > 0 and k.journal.signedBytes > 0 and bytes == latestAttempt(k).bytes
   and k.journal.nonceHeld and k.journal.gasHeld and not(k.journal.gasSettled)
 pure def broadcast(k: Lifecycle, runId: int, bytes: int): Lifecycle = { ...k,
   journal: { ...k.journal, sends: k.journal.sends + 1 } }

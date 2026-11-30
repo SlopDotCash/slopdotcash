@@ -9,15 +9,23 @@ wrong next to it and is announced with the control.
 
 ### A disabled or busy control refuses activation and stays named
 
+A disabled control refuses activation and leaves the tab order. A busy
+control refuses activation too, but keeps its focus. Neither state takes
+away a control's name.
+
 ```quint
 type Control = { disabled: bool, busy: bool, named: bool }
 pure def activates(c: Control): bool = not(c.disabled) and not(c.busy)
 pure def focusable(c: Control): bool = not(c.disabled)
+pure def hasName(c: Control): bool = c.named
 pure def lawBusyRefusesActivation(c: Control): bool = c.busy implies not(activates(c))
 pure def lawDisabledRefusesActivation(c: Control): bool = c.disabled implies not(activates(c)) and not(focusable(c))
 pure def lawBusyStaysFocusable(c: Control): bool = c.busy and not(c.disabled) implies focusable(c)
+pure def lawRefusedControlStaysNamed(c: Control): bool =
+  hasName({ ...c, busy: true }) == hasName(c) and hasName({ ...c, disabled: true }) == hasName(c)
 pure val cValues = Set({ disabled: false, busy: false, named: true }, { disabled: true, busy: false, named: true },
-  { disabled: false, busy: true, named: true }, { disabled: true, busy: true, named: true })
+  { disabled: false, busy: true, named: true }, { disabled: true, busy: true, named: true },
+  { disabled: false, busy: false, named: false }, { disabled: false, busy: true, named: false })
 ```
 
 ## Story: Correct a field where it is
@@ -42,7 +50,8 @@ pure val fValues = Set({ invalid: false, hasError: false, hasHint: true }, { inv
 
 A column that can sort the rows tells assistive technology its order, `none`
 while another column sorts, and its header is a button that asks for the
-sort. A column that cannot sort says nothing about order.
+sort. A column that cannot sort never asks to sort, and says nothing about
+order unless the rows are already sorted by it.
 
 ```quint
 type Order = Ascending | Descending | Unsorted
@@ -51,7 +60,7 @@ pure def announcesOrder(column: Column): bool = column.sortable or column.order 
 pure def asksToSort(column: Column): bool = column.sortable
 pure def lawSortableColumnSaysItsOrder(column: Column): bool = column.sortable implies announcesOrder(column)
 pure def lawPlainColumnIsSilent(column: Column): bool =
-  not(column.sortable) and column.order == Unsorted implies not(announcesOrder(column)) and not(asksToSort(column))
+  not(column.sortable) implies not(asksToSort(column)) and (column.order == Unsorted implies not(announcesOrder(column)))
 pure val columnValues = Set({ sortable: true, order: Unsorted }, { sortable: true, order: Descending },
   { sortable: false, order: Unsorted }, { sortable: false, order: Ascending })
 ```
