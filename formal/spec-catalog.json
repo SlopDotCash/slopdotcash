@@ -4995,18 +4995,18 @@
     },
     {
       "path": "spec/contributor/discoverySnapshot.md",
-      "sha256": "b83cbf87bf016814c8d36dd9d3432bf26ef9aa368c353195cb76d6536c88c710",
+      "sha256": "a627f5206a42e96123baedb4cb6ddfa253ca4177ef53765ad751429dcc5f27af",
       "module": "contributor__discoverySnapshot",
       "stories": [
         {
           "heading": "Story: Publish a complete inventory or none",
-          "line": 12
+          "line": 14
         }
       ],
       "rules": [
         {
           "heading": "Story: Publish a complete inventory or none / A changed inventory retries the whole snapshot once and a failed read never publishes",
-          "line": 14,
+          "line": 16,
           "definitions": [
             "SnapshotPhase",
             "Snapshot",
@@ -5039,6 +5039,18 @@
         {
           "target": "./workflow.md",
           "line": 8
+        },
+        {
+          "target": "./reviewEpoch.md",
+          "line": 9
+        },
+        {
+          "target": "../points/census.md",
+          "line": 10
+        },
+        {
+          "target": "./workflow.md",
+          "line": 12
         }
       ]
     },
@@ -5316,7 +5328,7 @@
     },
     {
       "path": "spec/contributor/installation.md",
-      "sha256": "b4fa72465e75a84c2098c29f7345e765443b11626212ab42bdc188736d1c9b8f",
+      "sha256": "a24210ec1255e2f26dc83c12f7eac9f4e8b8028ccfcf9b3993e9c441a278cde5",
       "module": "contributor__installation",
       "stories": [
         {
@@ -5371,7 +5383,7 @@
         },
         {
           "heading": "Story: Install, update, and roll back a verified project skill / An exact unchanged release keeps the installed identity",
-          "line": 137,
+          "line": 138,
           "definitions": [
             "canVerify",
             "verify",
@@ -5387,7 +5399,7 @@
         },
         {
           "heading": "Story: Install, update, and roll back a verified project skill / Atomic publication keeps the committed target through cleanup and readback failure",
-          "line": 173,
+          "line": 174,
           "definitions": [
             "canPrepareLink",
             "prepareLink",
@@ -5403,7 +5415,7 @@
         },
         {
           "heading": "Story: Install, update, and roll back a verified project skill / Finish reports its first failure and leaves unrelated attempt artifacts alone",
-          "line": 204,
+          "line": 205,
           "definitions": [
             "canCleanup",
             "cleanup",
@@ -5419,7 +5431,7 @@
         },
         {
           "heading": "Story: Install, update, and roll back a verified project skill / Local authorization uses only the verified installed files",
-          "line": 232,
+          "line": 233,
           "definitions": [
             "canAuthorizeLocal",
             "authorizeLocal",
@@ -5452,7 +5464,7 @@
         },
         {
           "heading": "Story: Install, update, and roll back a verified project skill / Every installation attempt eventually releases its lock",
-          "line": 296,
+          "line": 297,
           "definitions": [
             "leadsToLockReleased",
             "fair_recordFailure",
@@ -5464,7 +5476,7 @@
         },
         {
           "heading": "Story: Install, update, and roll back a verified project skill / Simulation samples cover admitted and refused reads, both projects and a flagged view",
-          "line": 313,
+          "line": 314,
           "definitions": [
             "v1",
             "versionValues",
@@ -5502,7 +5514,7 @@
         },
         {
           "target": "./localReceipt.md",
-          "line": 241
+          "line": 242
         }
       ]
     },
@@ -5615,7 +5627,7 @@
     },
     {
       "path": "spec/contributor/lockPublication.md",
-      "sha256": "e0fb092f4e4adeb32248fe2383c4921f854d8142a9aa7582ec577264f9c12202",
+      "sha256": "bc852faa12af48f2f7a59f69a792a7ff2e393a4eaf33f5f9dea492c39ed27ace",
       "module": "contributor__lockPublication",
       "stories": [
         {
@@ -5670,7 +5682,7 @@
         },
         {
           "heading": "Story: Return a lock handle only after the whole acquisition is clean / Release renames to a private tombstone and a retry uses only the saved path",
-          "line": 104,
+          "line": 107,
           "definitions": [
             "canBeginRelease",
             "beginRelease",
@@ -5684,7 +5696,7 @@
         },
         {
           "heading": "Story: Return a lock handle only after the whole acquisition is clean / Manual recovery is external and only after every affected process stopped",
-          "line": 128,
+          "line": 131,
           "definitions": [
             "retire",
             "needsRecovery",
@@ -6841,7 +6853,7 @@
     },
     {
       "path": "spec/contributor/skillAuthority.md",
-      "sha256": "edccb818e6bb220063d755f2167a4f2941e3e797ec1d262b528b41b7aca99cf7",
+      "sha256": "b9c3c7597040828fa75c1815dcf156b413203f9e75ec3fe901d828b9acd47b94",
       "module": "contributor__skillAuthority",
       "stories": [
         {
@@ -6850,7 +6862,7 @@
         },
         {
           "heading": "Story: Admit the exact role and rendered payload",
-          "line": 99
+          "line": 102
         }
       ],
       "rules": [
@@ -6890,12 +6902,13 @@
             "canRejectRead",
             "rejectRead",
             "canDownloadComplete",
-            "downloadComplete"
+            "downloadComplete",
+            "stepRetryKeepsAuthority"
           ]
         },
         {
           "heading": "Story: Admit the exact role and rendered payload / A contributor also needs a fresh installable observation of the exact project",
-          "line": 101,
+          "line": 104,
           "definitions": [
             "canCompare",
             "compare",
@@ -6923,7 +6936,7 @@
         },
         {
           "heading": "Story: Admit the exact role and rendered payload / Simulation samples cover every role, refused byte checks and closed project views",
-          "line": 154,
+          "line": 157,
           "definitions": [
             "sha",
             "contributorSelection",
@@ -6956,7 +6969,7 @@
         },
         {
           "target": "./skillRendering.md",
-          "line": 106
+          "line": 109
         }
       ]
     },
@@ -7167,7 +7180,7 @@
     },
     {
       "path": "spec/contributor/traceLicensing.md",
-      "sha256": "560c69aa87f82da38ec141a08ded88d3abaabebd46aa889aca7a56c1947c2d2b",
+      "sha256": "384af82d0aaa4b426931adbf17103909d43b9da0180974640b77469b87f1ae2d",
       "module": "contributor__traceLicensing",
       "stories": [
         {
@@ -7478,7 +7491,7 @@
     },
     {
       "path": "spec/contributor/workflow.md",
-      "sha256": "53cf4ec1debdc6015b866a7295597344757986d128c2011f777dda131a50e680",
+      "sha256": "2e2c3ed35dbac0866647a3472e9c1367e441d037c33018d453ea87103d82a508",
       "module": "contributor__workflow",
       "stories": [
         {
@@ -7501,10 +7514,12 @@
             "GitHubWrite",
             "Tools",
             "Disclosure",
+            "Identity",
             "Contribution",
             "githubCollector",
             "standingService",
             "slopServer",
+            "noIdentity",
             "initial",
             "policyPermits",
             "active"
@@ -7512,7 +7527,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / Every observation is current, and an unavailable project stops active work",
-          "line": 73,
+          "line": 77,
           "definitions": [
             "canObserve",
             "observe",
@@ -7532,7 +7547,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / Suspected malicious code or prompt injection stops the local workflow",
-          "line": 117,
+          "line": 126,
           "definitions": [
             "canInspectRisk",
             "inspectRisk",
@@ -7546,7 +7561,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / The agent never opens, drafts or claims an issue, and never merges, closes or approves",
-          "line": 161,
+          "line": 170,
           "definitions": [
             "permittedWrite",
             "canAgentWrite",
@@ -7557,8 +7572,9 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / Submission requires exact attribution and a fresh pre-submission read",
-          "line": 183,
+          "line": 192,
           "definitions": [
+            "exactAttribution",
             "canSetAttribution",
             "setAttribution",
             "canConfirmSubmissionRead",
@@ -7575,7 +7591,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / Submission carries the evidence its declared change types require",
-          "line": 221,
+          "line": 237,
           "definitions": [
             "evidenceComplete",
             "canReadContributionGuide",
@@ -7593,7 +7609,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / Trace evidence and private-intake health never block submission",
-          "line": 264,
+          "line": 280,
           "definitions": [
             "canObserveEvidence",
             "observeEvidence",
@@ -7604,7 +7620,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / The submitted PR is merged, closed, reopened or revised, and credit needs clear standing and collection",
-          "line": 284,
+          "line": 300,
           "definitions": [
             "canObserveStanding",
             "observeStanding",
@@ -7632,7 +7648,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / Reviewer advice records a recommendation without merge or platform authority",
-          "line": 347,
+          "line": 363,
           "definitions": [
             "canReview",
             "review",
@@ -7661,7 +7677,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / The attribution marker uses the published identity record, refuses placeholder identity and keeps legacy markers readable",
-          "line": 388,
+          "line": 404,
           "definitions": [
             "IdentityField",
             "DisclosureKind",
@@ -7681,7 +7697,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / Samples cover open, paused, flagged and rescanned projects, every sender and each disclosure",
-          "line": 448,
+          "line": 470,
           "definitions": [
             "openView",
             "goodPolicy",
@@ -7694,6 +7710,10 @@
             "viewValues",
             "testedState",
             "cValues",
+            "anthropic",
+            "claudeOpus",
+            "claudeCode",
+            "unknownIdentity",
             "clientValues",
             "modelValues",
             "providerValues",
@@ -7764,23 +7784,23 @@
       "references": [
         {
           "target": "../slopbot/closure.md",
-          "line": 232
+          "line": 248
         },
         {
           "target": "../operations/intakeHealth.md",
-          "line": 268
+          "line": 284
         },
         {
           "target": "./evidence.md",
-          "line": 269
+          "line": 285
         },
         {
           "target": "../backend/access.md",
-          "line": 299
+          "line": 315
         },
         {
           "target": "./prOpened.md",
-          "line": 302
+          "line": 318
         }
       ]
     },
@@ -15596,7 +15616,7 @@
     },
     {
       "path": "spec/operations/intakeHealth.md",
-      "sha256": "bee2ee9217fd599cd68e6f5ffcc4a5f05e9d6099d7b094c26b8848a734ff4af7",
+      "sha256": "8fbbe99a4c9a73f47ddb4d00fad4a841516facd722acd77bee9bb3cb03256bc0",
       "module": "operations__intakeHealth",
       "stories": [
         {
@@ -16643,22 +16663,22 @@
     },
     {
       "path": "spec/operations/release.md",
-      "sha256": "af413aa00e8e466c029b64368617bf385174051a344f35c58ec6a3ca2a46297a",
+      "sha256": "f03291f15acef2c5ca351383535c794c95a49f3ca9b0b3447b1b14b3f7779495",
       "module": "operations__release",
       "stories": [
         {
           "heading": "Story: Admit only a trusted run of the exact environment branch",
-          "line": 28
+          "line": 36
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed",
-          "line": 284
+          "line": 306
         }
       ],
       "rules": [
         {
           "heading": "Story: Admit only a trusted run of the exact environment branch / A release starts from a push or manual dispatch of the environment's branch in the canonical repository",
-          "line": 30,
+          "line": 38,
           "definitions": [
             "Environment",
             "RefKind",
@@ -16704,7 +16724,7 @@
         },
         {
           "heading": "Story: Admit only a trusted run of the exact environment branch / Normal releases need verified registry and GitHub collections for this environment",
-          "line": 130,
+          "line": 140,
           "definitions": [
             "canCollectData",
             "collectData",
@@ -16724,7 +16744,7 @@
         },
         {
           "heading": "Story: Admit only a trusted run of the exact environment branch / A fresh manual main release may resume discussion reads only through live revalidation",
-          "line": 203,
+          "line": 213,
           "definitions": [
             "CheckpointAttempt",
             "checkpointMaxAgeHours",
@@ -16746,10 +16766,11 @@
         },
         {
           "heading": "Story: Admit only a trusted run of the exact environment branch / Every required check binds the same source and built artifact",
-          "line": 248,
+          "line": 258,
           "definitions": [
             "canBuild",
             "build",
+            "laneSelected",
             "canRecordGates",
             "recordGates",
             "allGates",
@@ -16758,12 +16779,13 @@
             "canCheck",
             "check",
             "alwaysGatesBindArtifact",
+            "alwaysOmittedLaneUnrecorded",
             "alwaysCheckedComplete"
           ]
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / One holder at a time: a release run or another workflow that writes the environment's data",
-          "line": 286,
+          "line": 308,
           "definitions": [
             "lockWorkflow",
             "canWorkflowTakeLock",
@@ -16783,7 +16805,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Production publishes only the current main head; staging publishes a checked ancestor and never rolls back",
-          "line": 333,
+          "line": 355,
           "definitions": [
             "ancestorOrEqual",
             "noRollback",
@@ -16819,7 +16841,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Workers publish before the static site, each only when its own release variable is enabled",
-          "line": 420,
+          "line": 442,
           "definitions": [
             "feeVariable",
             "row",
@@ -16844,7 +16866,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / The submission-fee Worker publishes only its reviewed private configuration, and live mode only with every contract and the resolver key",
-          "line": 506,
+          "line": 529,
           "definitions": [
             "FeeMode",
             "SubmissionFeeConfig",
@@ -16858,7 +16880,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / A production fee-converter release keeps the RPC rotation of every active version",
-          "line": 558,
+          "line": 583,
           "definitions": [
             "FeeVersion",
             "FeeVersions",
@@ -16873,7 +16895,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / The static site publishes last and a lost response is reconciled from the provider",
-          "line": 600,
+          "line": 625,
           "definitions": [
             "ListedDeployment",
             "DeploymentListing",
@@ -16893,7 +16915,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Served bytes are verified against the deployment's own source",
-          "line": 635,
+          "line": 660,
           "definitions": [
             "ServedObservation",
             "canVerifyServed",
@@ -16908,7 +16930,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Simulation samples exercise admitted and refused runs and conflicting evidence",
-          "line": 668,
+          "line": 687,
           "definitions": [
             "goodRef",
             "refValues",
@@ -16984,20 +17006,28 @@
           "line": 18
         },
         {
-          "target": "../points/journal.md",
-          "line": 156
-        },
-        {
-          "target": "./intakeHealth.md",
-          "line": 297
-        },
-        {
-          "target": "../points/retainedFreshness.md",
-          "line": 643
+          "target": "../governance.md",
+          "line": 29
         },
         {
           "target": "./escrowQualification.md",
-          "line": 665
+          "line": 33
+        },
+        {
+          "target": "../points/journal.md",
+          "line": 166
+        },
+        {
+          "target": "./releaseCoverage.md",
+          "line": 264
+        },
+        {
+          "target": "./intakeHealth.md",
+          "line": 319
+        },
+        {
+          "target": "../points/retainedFreshness.md",
+          "line": 668
         }
       ]
     },
@@ -18472,7 +18502,7 @@
     },
     {
       "path": "spec/points/collectorToken.md",
-      "sha256": "9f54d95aca78978efa8372e358b9433533b0a34e85e40c13d9b0292b1ef80eee",
+      "sha256": "b23b229766f363cee10e74be60b62b97153b8327cbbb5a977f9c6757ba271560",
       "module": "points__collectorToken",
       "stories": [
         {
@@ -21023,7 +21053,7 @@
     },
     {
       "path": "spec/points/retainedFreshness.md",
-      "sha256": "a9881534b920436f0d30a599a6a4a42e1f28c92a5d5b7c5ec9a1ccfde44ce119",
+      "sha256": "e317788b538321e0e962ab44137f9538984c6880ebdfcf020b005a0b77c69a19",
       "module": "points__retainedFreshness",
       "stories": [
         {
@@ -21091,31 +21121,38 @@
           "line": 169,
           "definitions": [
             "Submission",
+            "futureSlackMs",
+            "notFuture",
             "goesLive",
             "lawUnauthorizedNeverLive",
             "lawIncompleteNeverLive",
             "lawOlderNeverLive",
+            "lawFutureNeverLive",
             "lawSameDataGoesLive",
             "sValues",
             "timesValues",
+            "nowMsValues",
             "generationValues",
             "readValues"
           ]
         },
         {
           "heading": "Story: Collected data goes live without a code release / A data-only main run publishes a trusted collection's data without deploying code",
-          "line": 212,
+          "line": 225,
           "definitions": [
             "dataOnlyAllowed",
             "deploysCode",
-            "lawDataOnlyNeedsManualMainCollection",
+            "lawDataOnlyNeedsManualDispatch",
+            "lawDataOnlyNeedsMain",
+            "lawDataOnlyNeedsPublishedData",
+            "lawDataOnlyNeedsTrustedRun",
             "lawDataOnlyDeploysNoCode",
             "fromRunValues"
           ]
         },
         {
           "heading": "Story: Collected data goes live without a code release / A retained leaderboard is listed in the current registry's order, with repositories active since added empty",
-          "line": 241,
+          "line": 267,
           "definitions": [
             "onlyTargets",
             "adaptedRepositories",
@@ -25664,7 +25701,7 @@
     },
     {
       "path": "spec/settlement/allocation.md",
-      "sha256": "a9618b70cea50d8cab94e05f79c09e94a085dcc041d49fcc3064ad62a033433d",
+      "sha256": "57b53e433d7f62eca07dc4358c6a2f60235496c86aa25d59b4d211cd0f712d45",
       "module": "settlement__allocation",
       "stories": [
         {
@@ -25712,7 +25749,7 @@
         },
         {
           "heading": "Story: Allocate the complete monthly pool without losing or creating units / Each share is its quota rounded down, or one unit more",
-          "line": 76,
+          "line": 77,
           "definitions": [
             "quota",
             "withinOneUnit",
@@ -25721,7 +25758,7 @@
         },
         {
           "heading": "Story: Allocate the complete monthly pool without losing or creating units / Equal weights favour the lower actor ID",
-          "line": 93,
+          "line": 94,
           "definitions": [
             "lawTieFavorsLowerActor",
             "lowerValues",
@@ -25736,7 +25773,7 @@
     },
     {
       "path": "spec/settlement/asiNovemberCloseout.md",
-      "sha256": "b89b3fe79db3251f9628fd8df5e9e5c73809bb6d8ca8e65160483870d3563aa6",
+      "sha256": "761f245142ec9f8b6b6b8f292545ef6e34f41ca7d7e75c76cebe56b583e5ca8c",
       "module": "settlement__asiNovemberCloseout",
       "stories": [
         {
@@ -25786,17 +25823,7 @@
             "importCloseout",
             "stepCloseoutBaseOnlyFromTrustedVerifiedRun",
             "canImportOrdinary",
-            "importOrdinary"
-          ]
-        },
-        {
-          "heading": "Story: Close ASI's November pool early from one reviewed import / The closeout base binds the cutoff-specific source, the Points checkpoint and the registry revision",
-          "line": 128,
-          "definitions": [
-            "heldSourcesAdmitted",
-            "lawUnprovedHeldRefused",
-            "canObserveSources",
-            "observeSources",
+            "importOrdinary",
             "canOwnerFinalize",
             "ownerFinalize",
             "canAutomaticFinalize",
@@ -25808,8 +25835,18 @@
           ]
         },
         {
+          "heading": "Story: Close ASI's November pool early from one reviewed import / The closeout base binds the cutoff-specific source, the Points checkpoint and the registry revision",
+          "line": 140,
+          "definitions": [
+            "heldSourcesAdmitted",
+            "lawUnprovedHeldRefused",
+            "canObserveSources",
+            "observeSources"
+          ]
+        },
+        {
           "heading": "Story: Close ASI's November pool early from one reviewed import / A month freezes before its calendar end only from a reviewed closeout base, and a written base never changes",
-          "line": 180,
+          "line": 183,
           "definitions": [
             "alwaysCloseoutBaseReviewed",
             "alwaysOrdinaryBaseAfterMonth",
@@ -26353,7 +26390,7 @@
     },
     {
       "path": "spec/settlement/directBounty.md",
-      "sha256": "171230ba92361b84ff3f0d3ad5adc0c58386d87cb9a2488f450bb96a7fa3c2f5",
+      "sha256": "56adfef40d643751f57d78e4dfe0ff9ea86b9b2a83544159758c0ee7c2ded412",
       "module": "settlement__directBounty",
       "stories": [
         {
@@ -26470,6 +26507,7 @@
             "payerOne",
             "reporterOne",
             "reporterTwo",
+            "reporterRenewed",
             "termsEvm",
             "termsSolana",
             "evmIntent",
@@ -26479,9 +26517,11 @@
             "bundledTransfer",
             "nextResearcherIntent",
             "nextFeeIntent",
+            "renewedResearcherIntent",
             "nextSolanaIntent",
             "researcherRetirement",
             "feeRetirement",
+            "sameRequestRetirement",
             "solanaRetirement",
             "termsValues",
             "walletValues",
@@ -26509,7 +26549,9 @@
             "weight_prepare",
             "weight_recordTransfer",
             "weight_recordPair",
-            "weight_recover"
+            "weight_recover",
+            "sometimesSameRequestRecovered",
+            "eval_witness_sometimesSameRequestRecovered"
           ]
         }
       ],
@@ -27967,7 +28009,7 @@
     },
     {
       "path": "spec/settlement/maintainerShare.md",
-      "sha256": "319d06f943611d4b2e0fb05dfe8d85218f0fc274872f283f63f7e3ae86e89637",
+      "sha256": "96cd31da126873e652ea0c3852de940c869e11c79a7024f6f6d816d006b4369c",
       "module": "settlement__maintainerShare",
       "stories": [
         {
@@ -28009,7 +28051,7 @@
         },
         {
           "heading": "Story: Take the maintainer share out of the monthly amount / A change starts with the next UTC month, and a month is proposed only from a complete read",
-          "line": 109,
+          "line": 110,
           "definitions": [
             "SharePhase",
             "DecisionRead",
@@ -28037,10 +28079,11 @@
         },
         {
           "heading": "Story: Take the maintainer share out of the monthly amount / Rules",
-          "line": 161,
+          "line": 166,
           "definitions": [
             "alwaysShareWithinLimits",
             "stepShareStartsNextMonth",
+            "stepRevisionAfterCloseWaitsAMonth",
             "alwaysAmountValid",
             "alwaysProposalIsTheAmount",
             "alwaysMaintainersSplitTheShare",
@@ -28052,12 +28095,13 @@
             "sometimesNoDecisionNoShare",
             "sometimesHeldByFailedRead",
             "sometimesExcludedLeftOut",
-            "sometimesChangeWaitsForNextMonth"
+            "sometimesChangeWaitsForNextMonth",
+            "sometimesChangeAfterCloseWaitsAMonth"
           ]
         },
         {
           "heading": "Story: Take the maintainer share out of the monthly amount / Simulation samples",
-          "line": 195,
+          "line": 208,
           "definitions": [
             "decided",
             "recordValues",
@@ -28094,13 +28138,17 @@
         },
         {
           "target": "./allocation.md",
-          "line": 85
+          "line": 83
+        },
+        {
+          "target": "./allocation.md",
+          "line": 86
         }
       ]
     },
     {
       "path": "spec/settlement/money.md",
-      "sha256": "46d114dca63471dc5c15e87ee47776b400284ae3af22d2c7eb525b816c73ecf2",
+      "sha256": "02a0598059dbe2d06aea630063c9f6819c089fdd3c68808b49c2d927b291e87e",
       "module": "settlement__money",
       "stories": [
         {
@@ -30520,7 +30568,7 @@
     },
     {
       "path": "spec/settlement/payoutExclusions.md",
-      "sha256": "4f1d6e2727e67ce39cf5f640fdc065c57668623c9fd13fe72a2503d6d7d4f8a7",
+      "sha256": "e08bef0d9758b91460e9fd3ec36a846313650bd4317824a1360dede37a2b1fe7",
       "module": "settlement__payoutExclusions",
       "stories": [
         {
@@ -30589,7 +30637,7 @@
         },
         {
           "heading": "Story: Keep the exclusion list prospective / Who is excluded in the open month or earlier never changes",
-          "line": 130,
+          "line": 131,
           "definitions": [
             "lawRevisionKeepsPastMonths",
             "alwaysValidList",
@@ -30601,7 +30649,7 @@
         },
         {
           "heading": "Story: Keep the exclusion list prospective / Simulation samples",
-          "line": 144,
+          "line": 145,
           "definitions": [
             "entriesValues",
             "previousValues",
