@@ -11370,7 +11370,7 @@
     },
     {
       "path": "spec/frontend/navigation.md",
-      "sha256": "a0f6fc886803102e537e2f089c6713c8926b7273f0c3cc9cfb468a2d9aa77eee",
+      "sha256": "592188f062e7fc4742822004c931ebf99f42746f89a99d41e1039fe15dff3934",
       "module": "frontend__navigation",
       "stories": [
         {
@@ -11379,7 +11379,7 @@
         },
         {
           "heading": "Story: Open every product route at its existing address",
-          "line": 103
+          "line": 109
         }
       ],
       "rules": [
@@ -11395,7 +11395,7 @@
         },
         {
           "heading": "Story: Resume an authorized destination after signing in / Navigation gates private destinations on a signed-in account",
-          "line": 26,
+          "line": 32,
           "definitions": [
             "navigate",
             "canSignIn",
@@ -11405,7 +11405,7 @@
         },
         {
           "heading": "Story: Resume an authorized destination after signing in / A private read belongs to the current account and navigation lifetime",
-          "line": 49,
+          "line": 55,
           "definitions": [
             "canReceivePrivate",
             "receivePrivate",
@@ -11415,7 +11415,7 @@
         },
         {
           "heading": "Story: Resume an authorized destination after signing in / An identity refresh applies only within the navigation lifetime that requested it",
-          "line": 64,
+          "line": 70,
           "definitions": [
             "canRefreshIdentity",
             "refreshIdentity",
@@ -11425,7 +11425,7 @@
         },
         {
           "heading": "Story: Resume an authorized destination after signing in / A private destination and a cleared sign-out state are reachable",
-          "line": 85,
+          "line": 91,
           "definitions": [
             "sometimesPrivateDestination",
             "sometimesSignedOutAfterUse",
@@ -11435,14 +11435,14 @@
         },
         {
           "heading": "Story: Resume an authorized destination after signing in / Simulation samples exercise missing, matching and conflicting evidence",
-          "line": 94,
+          "line": 100,
           "definitions": [
             "requestEpochValues"
           ]
         },
         {
           "heading": "Story: Open every product route at its existing address / Every existing product route is one Page and only private destinations need an account",
-          "line": 109,
+          "line": 115,
           "definitions": [
             "routedPage",
             "lawPublicDestinationOpensSignedOut",
@@ -11451,7 +11451,7 @@
         },
         {
           "heading": "Story: Open every product route at its existing address / Administration sections and project selection are parameters of the one Administration page",
-          "line": 134,
+          "line": 140,
           "definitions": [
             "AdminSectionParam",
             "AdminView",
@@ -11466,7 +11466,7 @@
         },
         {
           "heading": "Story: Open every product route at its existing address / A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled",
-          "line": 172,
+          "line": 178,
           "definitions": [
             "signInShownInPlace",
             "alwaysSignInInPlaceHoldsNoPrivateData",
@@ -11479,24 +11479,28 @@
       "imports": [],
       "references": [
         {
-          "target": "../app/index.md",
-          "line": 112
-        },
-        {
           "target": "./routes.md",
-          "line": 114
+          "line": 18
         },
         {
-          "target": "./feePages.md",
+          "target": "../app/index.md",
           "line": 118
         },
         {
-          "target": "./requestedRepos.md",
+          "target": "./routes.md",
           "line": 120
         },
         {
+          "target": "./feePages.md",
+          "line": 124
+        },
+        {
+          "target": "./requestedRepos.md",
+          "line": 126
+        },
+        {
           "target": "./emailAction.md",
-          "line": 181
+          "line": 187
         }
       ]
     },
