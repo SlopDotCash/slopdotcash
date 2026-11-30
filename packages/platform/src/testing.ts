@@ -407,5 +407,7 @@ export async function database(mf: Miniflare, binding: string, worker?: string):
 }
 
 export async function storage(mf: Miniflare, binding: string): Promise<R2Bucket> {
-  return mf.getR2Bucket(binding);
+  const found = (await mf.getBindings<Readonly<Record<string, R2Bucket | undefined>>>())[binding];
+  if (found === undefined) throw new Error(`the worker has no R2 binding ${binding}`);
+  return found;
 }

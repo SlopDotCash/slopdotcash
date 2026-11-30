@@ -203,7 +203,7 @@ module actionsSimulation {
         name: "Deploy trusted production bundle",
         status: "completed",
         conclusion: "success",
-        steps: [{ name: "Verify Cloudflare deployment commit metadata", status: "completed", conclusion: shape.published === true ? "success" : "skipped" }],
+        steps: [{ name: "Publish the release's data generation", status: "completed", conclusion: shape.published === true ? "success" : "skipped" }],
       },
     ]
     if (shape.restore !== undefined) list.push({ name: "Restore trusted production discussion reads", status: "completed", conclusion: shape.restore })

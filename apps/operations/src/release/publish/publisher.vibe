@@ -2,7 +2,7 @@
 import { ed25519KeyPair, sha256Hex } from "@repo/platform/crypto"
 import type { Environment, Service } from "../../../gen/operations__release.effect.vibe"
 import type { FileRecord } from "../manifest/inventory.vibe"
-import { bundleSite, pagesManifestName, verifyPagesManifest } from "../manifest/pages.vibe"
+import { bundleSite, liveDataPath, pagesManifestName, verifyPagesManifest } from "../manifest/pages.vibe"
 import { retiredScripts } from "../retired.ts"
 import { inheritedMessage } from "../rpc/rotate.vibe"
 import { inheritedSuffix, inspectVersion, workerState } from "../rpc/worker.vibe"
@@ -328,7 +328,7 @@ effect function canonicalRecordsFor(siteDirectory: string, records: ReadonlyArra
   const rendered = try productionRootBytes(raw)
   if (rendered === undefined) throw refused("index.html could not accept the production analytics beacon")
   const published = { path: "index.html", bytes: rendered.length, sha256: try sha256Hex(rendered) } satisfies FileRecord
-  return records.map((record) => record.path === "index.html" ? published : record)
+  return records.flatMap((record) => liveDataPath(record.path) ? [] : [record.path === "index.html" ? published : record])
 }
 
 export function publisher(options: PublisherOptions) {

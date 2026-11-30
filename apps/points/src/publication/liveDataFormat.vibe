@@ -1,5 +1,5 @@
-// spec/points/retainedFreshness.md, "Story: Collected data goes live without a code release"; spec/points/retainedFreshness.md, "A generation goes live only from the operator key, complete, and not older than the live data"
-import type { GenerationTime } from "../../gen/points__retainedFreshness.effect.vibe"
+// spec/points/retainedFreshness.md, "Story: Collected data goes live without a code release"; spec/points/retainedFreshness.md, "The site serves each data file from the live generation, and otherwise from its own release"; spec/points/retainedFreshness.md, "A generation goes live only from the operator key, complete, and not older than the live data"
+import type { Address, GenerationTime } from "../../gen/points__retainedFreshness.effect.vibe"
 
 export const dataFormat = "slop-data-generation-v1"
 export const dataPointerKey = "current.json"
@@ -8,6 +8,15 @@ export const maxManifestBytes = 1024 * 1024
 
 const dataPathPattern = /^\/data\/[A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/u
 const exactUtc = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u
+const deploymentHost = ".pages.dev"
+
+export schema DataFile { readonly path: string; readonly size: number; readonly sha256: string }
+export schema DataGeneration {
+  readonly format: string
+  readonly leaderboardGeneratedAt: string
+  readonly profilesGeneratedAt: string
+  readonly files: ReadonlyArray<DataFile>
+}
 
 export function dataFileKey(sha256: string): string {
   return `files/${sha256}`
@@ -15,6 +24,10 @@ export function dataFileKey(sha256: string): string {
 
 export function isDataPath(path: string): boolean {
   return dataPathPattern.test(path) && !path.split("/").includes("..")
+}
+
+export function addressOf(url: URL): Address {
+  return url.hostname.endsWith(deploymentHost) ? "DeploymentAddress" : "SiteDomain"
 }
 
 export function generationTime(text: string): GenerationTime {

@@ -124,8 +124,9 @@ generation: one complete set of files stored in the production data bucket
 under the generation's name, with a manifest that lists each file's path,
 size and SHA-256 and the generation times of its leaderboard and profiles.
 The live generation is the one the bucket's current pointer names. A release
-still bakes its own data files into its Pages deployment; they are served
-only where no live generation lists the path. Staging has its own bucket and
+still bakes its own data files into its Pages deployment; they are served at
+the deployment's own address, and on the site's domain only where no live
+generation answers the path. Staging has its own bucket and
 no publisher, so staging always serves its release's files.
 
 ### The site serves each data file from the live generation, and otherwise from its own release
@@ -137,29 +138,40 @@ is named by its own digest, so once a generation is live a stored part is
 answered by that digest even when a newer generation no longer lists it, and
 a reader holding the previous part list finishes its read. A HEAD or an
 unchanged (`If-None-Match`) read checks the stored size and digest without
-reading the body. With no pointer, an unlisted path, or a storage
-read that fails or returns other bytes, it answers the file of the deployed
-release, as before this story. A failed publication never moves the pointer,
-so the last good generation stays live.
+reading the body. With no pointer, an unlisted path that is no stored part,
+or a storage read that fails or returns other bytes, it answers the file of
+the deployed release, as before this story. A read at a deployment's own
+address (a `*.pages.dev` host) always answers the deployed release's file, so
+each deployment serves exactly the bytes it was built with; only the site's
+domain answers from the live generation. A failed publication never moves the
+pointer, so the last good generation stays live.
 
 ```quint
 type DataSource = FromGeneration | FromRelease
+type Address = SiteDomain | DeploymentAddress
 type LiveGeneration = { present: bool, paths: Set[str] }
-pure def dataSource(generation: LiveGeneration, path: str, storedIntact: bool): DataSource =
-  if (generation.present and generation.paths.contains(path) and storedIntact) FromGeneration else FromRelease
-pure def lawNoPointerServesRelease(generation: LiveGeneration, path: str, storedIntact: bool): bool =
-  not(generation.present) implies dataSource(generation, path, storedIntact) == FromRelease
-pure def lawUnlistedPathServesRelease(generation: LiveGeneration, path: str, storedIntact: bool): bool =
-  not(generation.paths.contains(path)) implies dataSource(generation, path, storedIntact) == FromRelease
-pure def lawDamagedFileServesRelease(generation: LiveGeneration, path: str): bool = dataSource(generation, path, false) == FromRelease
+type DataRead = { address: Address, path: str, storedPart: bool }
+pure def dataSource(generation: LiveGeneration, read: DataRead, storedIntact: bool): DataSource =
+  if (read.address == SiteDomain and generation.present and storedIntact and (generation.paths.contains(read.path) or read.storedPart))
+    FromGeneration
+  else FromRelease
+pure def lawNoPointerServesRelease(generation: LiveGeneration, read: DataRead, storedIntact: bool): bool =
+  not(generation.present) implies dataSource(generation, read, storedIntact) == FromRelease
+pure def lawUnlistedPathServesRelease(generation: LiveGeneration, read: DataRead, storedIntact: bool): bool =
+  (not(generation.paths.contains(read.path)) and not(read.storedPart)) implies dataSource(generation, read, storedIntact) == FromRelease
+pure def lawDamagedFileServesRelease(generation: LiveGeneration, read: DataRead): bool = dataSource(generation, read, false) == FromRelease
+pure def lawDeploymentAddressServesRelease(generation: LiveGeneration, read: DataRead, storedIntact: bool): bool =
+  read.address == DeploymentAddress implies dataSource(generation, read, storedIntact) == FromRelease
+pure def lawStoredPartServedByDigest(generation: LiveGeneration, read: DataRead): bool =
+  (read.address == SiteDomain and generation.present and read.storedPart) implies dataSource(generation, read, true) == FromGeneration
 ```
 
 ### A generation goes live only from the operator key, complete, and not older than the live data
 
 Only a request carrying the configured operator secret (`PUBLIC_DATA_TOKEN`,
-at least 32 characters) may store a file or finish a generation; without the
-secret configured or presented the route answers 404, and a write never
-overwrites a stored file. Finishing reads back every file the manifest lists
+at least 32 characters) may store a file, finish a generation or read the
+live generation's manifest; without the secret configured or presented the
+route answers 404, and a write never overwrites a stored file. Finishing reads back every file the manifest lists
 and moves the pointer only when each one is stored with the listed size and
 SHA-256 and the times the manifest declares for its leaderboard and profiles
 (the publisher reads them from those two files) are each valid and at least
@@ -190,7 +202,11 @@ pure val timesValues = Set(
   { leaderboard: { valid: true, millis: 2 }, profiles: { valid: true, millis: 2 } },
   { leaderboard: { valid: false, millis: 2 }, profiles: { valid: true, millis: 2 } })
 pure val generationValues = Set({ present: true, paths: Set("/data/profiles.json") }, { present: false, paths: Set() })
-pure val pathValues = Set("/data/profiles.json", "/data/record.json")
+pure val readValues = Set(
+  { address: SiteDomain, path: "/data/profiles.json", storedPart: false },
+  { address: SiteDomain, path: "/data/record.json", storedPart: false },
+  { address: SiteDomain, path: "/data/leaderboard/a.part", storedPart: true },
+  { address: DeploymentAddress, path: "/data/profiles.json", storedPart: false })
 ```
 
 ### A data-only main run publishes a trusted collection's data without deploying code
@@ -203,11 +219,14 @@ protected-months hold), runs no code or browser checks, deploys no Worker or
 Pages, and does not compare its commit with the live `main`. Its publishing
 job refuses older data (the rule above), publishes the bundle's data
 directory as a generation, and then imports the Points journal exactly as a
-release does. Every production release that publishes Pages also publishes
-its data directory as a generation right after, before its journal import,
-so a release's own fresh data goes live by the same path; when the live
-generation is already newer the publisher logs it and publishes nothing,
-and the release goes on.
+release does. Every production release whose Pages deployment is verified
+publishes its data directory as a generation right after that verification,
+before its intake renewal, evidence capture and journal import, so a
+release's own fresh data goes live by the same path. Publishing, in a release
+or a data-only run, ends only once the site's domain serves every file of the
+live generation exactly and that generation is not older than the run's data.
+When the live generation is newer than the run's data, the publisher logs it
+and publishes nothing, the run skips its journal import, and it goes on.
 
 ```quint
 pure def dataOnlyAllowed(eventKind: R::RefKind, branch: str, usePublishedData: bool, fromRun: bool): bool =
