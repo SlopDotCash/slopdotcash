@@ -75,6 +75,8 @@ const SECRET_SHAPES = [
 // character, so long input is scanned in linear time.
 const URL_CREDENTIALS =
   /((?<![a-z0-9+.-])[a-z][a-z0-9+.-]{0,30}:\/\/)(?:[^\s/@:]+:[^\s/@]+|[^\s/@:]{16,})@/gi;
+const INCOMING_WEBHOOK_URL =
+  /\b((?:hooks\.slack\.com\/(?:actions|services|triggers|workflows)|(?:discord|discordapp)\.com\/api(?:\/v\d+)?\/webhooks|hooks\.zapier\.com\/hooks\/catch)\/)[A-Za-z0-9/_-]+/gi;
 
 const SAFE_ABSOLUTE = new Set(["/dev/null", "/dev/stdout", "/dev/stderr"]);
 // An absolute path with at least two segments, not part of a URL or a word.
@@ -284,6 +286,10 @@ function makeStringCleaner(ctx, counts) {
     s = s.replace(URL_CREDENTIALS, (_m, scheme) => {
       bump(counts, "CREDENTIAL");
       return `${scheme}${CREDENTIAL}@`;
+    });
+    s = s.replace(INCOMING_WEBHOOK_URL, (_m, prefix) => {
+      bump(counts, "CREDENTIAL");
+      return `${prefix}${CREDENTIAL}`;
     });
     // The bare name last, so a secret that contains it is still matched
     // whole above.
