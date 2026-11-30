@@ -10,6 +10,7 @@ import { batchDigest } from "../../kernels/records/ids.vibe"
 import { importStatements } from "../../publication/import.vibe"
 import { protectionEvidence } from "../../publication/protection.vibe"
 import { batchRecorded, isExtension } from "../apply/apply.vibe"
+import { publishedCheckpoint } from "../collect/published.vibe"
 import type { FreezeEvidence } from "../../../gen/points__periods.ts"
 import { freezes, periodOf } from "../../../gen/points__periods.effect.vibe"
 import { instantOf } from "../../kernels/records/instants.ts"
@@ -722,6 +723,12 @@ export effect function verifyCarrierTips(packet: RetirementScope, verified: Veri
   for (const pin of verified.pins) {
     if ((try readBranchTip(`/repos/${packet.sourceAudit.repository}`, repository, pin.ref)) !== pin.tip) throw refusal("Surviving carrier integration branch changed")
   }
+}
+
+export effect function verifyUnchangedBaseline(baseline: Journal, baselineDigest: string) {
+  const current = try publishedCheckpoint()
+  try require(current.revisions.length === baseline.revisions.length && (try batchDigest(current)) === baselineDigest, "Historical Points baseline changed before import")
+  return current
 }
 
 export function protectionScopes(packet: HistoricalPacket) {

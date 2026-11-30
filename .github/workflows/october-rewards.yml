@@ -17,13 +17,14 @@ on:
         description: "Import the selected reviewed proposal after private validation"
         type: boolean
         default: false
-permissions:
-  contents: read
 concurrency:
   group: slop-production
   cancel-in-progress: false
 jobs:
   prepare:
+    permissions:
+      contents: read
+      actions: read
     if: github.ref == 'refs/heads/main'
     environment: slop-production
     runs-on: ubuntu-24.04
@@ -53,4 +54,5 @@ jobs:
           REVIEWED_PACKET_SHA256: ${{ inputs.reviewed_packet_sha256 }}
           OCTOBER_APPLY: ${{ inputs.apply }}
           OCTOBER_PROJECT: ${{ inputs.project }}
+          OCTOBER_GITHUB_READ_TOKEN: ${{ inputs.project == 'slopdotcash' && github.token || '' }}
         run: node apps/settlement/dist/programs/main.js october-rewards "$RUNNER_TEMP/october-rewards/registry/snapshot.json"

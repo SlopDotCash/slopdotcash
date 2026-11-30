@@ -481,6 +481,8 @@ mkdir -p "$BUNDLE/github"
     const prepare = jobOf(deploy, "prepare")
     const restoreMemo = jobOf(deploy, "restore_memo")
     const reserve = stepOf(prepare, "Reserve checked bundle time for hosted main collection")
+    const mint = stepOf(prepare, "Mint collector token")
+    const mints = (run: Run) => runs(mint.if, contextOf(run))
     const memoSteps = [stepOf(prepare, "Save the collection memo for the next trusted collection"), stepOf(prepare, "Save accepted implementation evidence for the next trusted collection")]
     const savesMemo = (ref: string, outcome: string) => memoSteps.map((step) => runs(step.if, { ...contextOf({ ref }), steps: { live_ledger: { outcome } } }))
     const lane = (run: Run) => {
@@ -532,6 +534,13 @@ mkdir -p "$BUNDLE/github"
     }
     return {
       prepareNeedsMemo: (prepare.needs ?? []).includes("restore_memo"),
+      mintsCollectorToken: {
+        mainPush: mints({ ref: "main", event: "push" }),
+        mainManual: mints({ ref: "main", event: "workflow_dispatch", inputs: { use_published_data: false } }),
+        mainRetained: mints({ ref: "main", event: "workflow_dispatch", inputs: { use_published_data: true } }),
+        developPush: mints({ ref: "develop", event: "push" }),
+        developManual: mints({ ref: "develop", event: "workflow_dispatch", inputs: { use_published_data: false } }),
+      },
       savesMemo: { collected: savesMemo("main", "success"), stopped: savesMemo("main", "failure"), skipped: savesMemo("main", "skipped"), staging: savesMemo("develop", "failure") },
       lanes: {
         freshOnCollector: lane({ ref: "main", event: "push", collectorRunner: "slop-collector", hosted: false }),
@@ -960,7 +969,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       recordedAt: "2026-11-17T00:00:00.000Z",
     })
     const stagingManifested = try attempt(["manifest", "staging", stagingBundle])
-    const stagingReceipts = try receipts("staging-receipts", [...fullGates, "BrowserSmoke"], try sha256Hex(try fs.readFile(files.join(stagingBundle, "release-manifest.json"))))
+    const stagingReceipts = try receipts("staging-receipts", fullGates, try sha256Hex(try fs.readFile(files.join(stagingBundle, "release-manifest.json"))))
     try git(origin, ["branch", "develop", tested])
     const divergent = try git(origin, ["commit-tree", `${initial}^{tree}`, "-p", initial, "-m", "divergent"])
     const newer = try git(root, ["commit-tree", `${tested}^{tree}`, "-p", tested, "-m", "newer attempt"])
@@ -1040,7 +1049,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       recordedAt: "2026-11-10T00:00:00.000Z",
     })
     const retainedManifested = try attempt(["manifest", "staging", retainedBundle])
-    const retainedReceipts = try receipts("retained-receipts", [...fullGates, "BrowserSmoke"], try sha256Hex(try fs.readFile(files.join(retainedBundle, "release-manifest.json"))))
+    const retainedReceipts = try receipts("retained-receipts", fullGates, try sha256Hex(try fs.readFile(files.join(retainedBundle, "release-manifest.json"))))
     const stagingRun: Readonly<Record<string, string>> = {
       GITHUB_REF: "refs/heads/develop",
       GITHUB_WORKFLOW_REF: `${repository}/.github/workflows/deploy.yml@refs/heads/develop`,
@@ -1383,6 +1392,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       busyResume: { code: 1, dispatched: 0, reruns: [] },
       workflows: {
         prepareNeedsMemo: true,
+        mintsCollectorToken: { mainPush: true, mainManual: true, mainRetained: false, developPush: false, developManual: false },
         savesMemo: { collected: [true, true], stopped: [true, true], skipped: [false, false], staging: [false, false] },
         lanes: {
           freshOnCollector: { runsOn: "slop-collector", group: "slop-quality-refs/heads/main-collect", timeout: "1440", deadline: "72000", reserves: false, restoresMemo: true },

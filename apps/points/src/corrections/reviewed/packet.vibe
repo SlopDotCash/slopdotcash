@@ -21,6 +21,7 @@ export schema PacketNativeCarrierAlias {
   readonly canonicalSha: string
   readonly repeatedSha: string
 }
+export schema ShaRef { readonly sha: string }
 export schema PacketRecipientCorrection {
   readonly sourceId: string
   readonly workUnitId: string
@@ -29,11 +30,11 @@ export schema PacketRecipientCorrection {
   readonly evidence: string
   readonly nativeCarrierSourceId?: string
   readonly nativeCarrierAliases?: ReadonlyArray<PacketNativeCarrierAlias>
+  readonly nativeDistinctCarrier?: ShaRef
   readonly expectedAfter: ReadonlyArray<ExpectedAward>
   readonly claimIds: ReadonlyArray<string>
   readonly expectedPredecessors: ReadonlyArray<ExpectedPredecessor>
 }
-export schema ShaRef { readonly sha: string }
 export schema PromotionPull {
   readonly node_id: string
   readonly html_url: string
