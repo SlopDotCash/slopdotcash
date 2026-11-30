@@ -35568,7 +35568,7 @@
     },
     {
       "path": "spec/slopbot/readyLabel.md",
-      "sha256": "b7c4b9a70c0ee81eae46415613d544cf7b4275e6dfa1719f5c8388793bac629c",
+      "sha256": "8e674a046f93d7302d65bc98373a66966f8cf68b3e4aab1f0f614d69dc9685fe",
       "module": "slopbot__readyLabel",
       "stories": [
         {
