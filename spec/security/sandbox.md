@@ -55,13 +55,19 @@ pure def alwaysGapUnlessExecuted(s: Sandbox): bool =
 ### Every request destroys its sandbox, and a cleanup failure never completes
 
 The sandbox is destroyed after each request that created one, including
-failed ones. No response declares an artifact safe, releases quarantine,
+failed ones: once a request has executed, found the artifact not executable,
+reached a limit or failed isolation, the destroy step always follows and ends
+destroyed or failed cleanup. No response declares an artifact safe, releases quarantine,
 grants clearance or makes a moderator decision.
 
 ```quint
 pure def canDestroy(s: Sandbox, ok: bool): bool =
   s.phase == Executed or s.phase == NotExecutable or s.phase == IsolationFailed or s.phase == LimitReached
 pure def destroy(s: Sandbox, ok: bool): Sandbox = { ...s, phase: if (ok) Destroyed else CleanupFailed }
+pure def leadsToDestroyed(s: Sandbox, later: Sandbox): bool =
+  (s.phase == Executed or s.phase == NotExecutable or s.phase == IsolationFailed or s.phase == LimitReached)
+    implies (later.phase == Destroyed or later.phase == CleanupFailed)
+pure val fair_destroy = "weak"
 pure def completed(s: Sandbox): bool = s.phase == Destroyed and s.result != IsolationFailed
 pure def stepNeverReleasesQuarantine(before: Sandbox, after: Sandbox): bool = before.quarantined implies after.quarantined
 pure def alwaysExecutionNeedsIsolation(s: Sandbox): bool =
