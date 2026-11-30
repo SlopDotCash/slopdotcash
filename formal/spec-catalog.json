@@ -15310,7 +15310,7 @@
     },
     {
       "path": "spec/operations/dailyCollection.md",
-      "sha256": "a7a518d462070eaf91d8f0c2d066bf539681017a0ce997bb2a92faffce9b6c1f",
+      "sha256": "6a6046d7a885ffd9a21c5a3ba55f7b9911caec241a1ba39ce2063f02a6dfe83d",
       "module": "operations__dailyCollection",
       "stories": [
         {
@@ -15358,7 +15358,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A failed collection with a checkpoint is resumed once, never a resume of a resume",
-          "line": 123,
+          "line": 126,
           "definitions": [
             "resumeQuietMinutes",
             "resumePollMinutes",
@@ -15372,7 +15372,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A failed collection that cannot be resumed starts afresh, at most twice a UTC day",
-          "line": 149,
+          "line": 152,
           "definitions": [
             "maxFreshStartsPerDay",
             "freshStartAllowed",
@@ -15386,7 +15386,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A follow-up acts only on a completed trusted main release, and publishes before it resumes or starts afresh",
-          "line": 185,
+          "line": 188,
           "definitions": [
             "FollowedRun",
             "ReleaseRead",
@@ -15401,7 +15401,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A dispatched collection defers the retained-copy check only once the month's closing data is imported",
-          "line": 224,
+          "line": 227,
           "definitions": [
             "monthEndGuardMillis",
             "catchUpWeekday",
@@ -15415,7 +15415,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / Live data older than 48 hours fails the daily run",
-          "line": 262,
+          "line": 265,
           "definitions": [
             "staleLiveMillis",
             "liveDataStale",
@@ -15425,7 +15425,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / Simulation samples cover trusted and untrusted runs and the stale boundary",
-          "line": 276,
+          "line": 280,
           "definitions": [
             "trustedRun",
             "followedValues",
@@ -15438,7 +15438,7 @@
             "liveValues",
             "dataValues",
             "liveAtValues",
-            "profilesStartedAtValues"
+            "collectStartedAtValues"
           ]
         }
       ],
