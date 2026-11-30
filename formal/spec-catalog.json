@@ -25892,7 +25892,7 @@
     },
     {
       "path": "spec/settlement/attesterActivation.md",
-      "sha256": "8e45e8cb880015bdf5c33a65e914d74acea8b0924be8ec5334c189ddd174c9d1",
+      "sha256": "c3e4f2577e6bedea3cead8341dcb674cf92829423529744b9bf56ffc9194c8cc",
       "module": "settlement__attesterActivation",
       "stories": [
         {
