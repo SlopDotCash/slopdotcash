@@ -11,6 +11,7 @@ import { type ClaimRequest, type ReviewClaim, assertCallClaim, claimReview, fini
 import type { FinishDetail, Finished, ReviewRow } from "../lease/writes.vibe"
 import { recordCalls } from "../route/calls.vibe"
 import type { MonthAdmission } from "./cap.vibe"
+import type { AdmissionHolds } from "./intake.vibe"
 import { type CallRecord, type RouteControl, type RouteStatus, budgetExhausted, stepOf, triageRoute } from "../route/route.vibe"
 import { unregistered } from "../scope/facts.vibe"
 
@@ -160,12 +161,12 @@ export effect function skipAttemptStep(attempt: Attempt) {
   return status
 }
 
-export effect function admitAttempt(attempt: Attempt, admission: MonthAdmission) {
-  return try attempt.review.send({ type: "admitMonthly", ...admission })
+export effect function admitAttempt(attempt: Attempt, admission: MonthAdmission, holds: AdmissionHolds) {
+  return try attempt.review.send({ type: "admitMonthly", ...admission, ...holds })
 }
 
-export effect function refuseAttempt(attempt: Attempt, admission: MonthAdmission) {
-  return try attempt.review.send({ type: "refuseMonthlyCap", ...admission })
+export effect function refuseAttempt(attempt: Attempt, admission: MonthAdmission, holds: AdmissionHolds) {
+  return try attempt.review.send({ type: "refuseMonthlyCap", ...admission, ...holds })
 }
 
 type Rechecked = ReturnType<typeof recheckAttempt>

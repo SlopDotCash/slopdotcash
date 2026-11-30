@@ -186,7 +186,11 @@ blocks its observation, so an observation never falls below the amount an
 open send holds. Only the native asset is limited to finalized receipt
 accounting: a native top-up adds to the balance and never to fee income, so
 a native-asset conversion can never sell gas that was deposited to pay for
-sends (`core.ts` `runNetwork`, `nativeFeeBalance`). Vault accrual is the
+sends (`core.ts` `runNetwork`, `nativeFeeBalance`). A native-asset
+conversion may spend only its finalized native fee income, less what it has
+already sold and less one per-transaction native ceiling of the network,
+which stays in the wallet for gas; it never spends more than the balance,
+and nothing while that remainder is zero or less. Vault accrual is the
 reviewed vault's current accrued fees for this fee wallet, read at one
 pinned block; it falls when anyone claims, and it counts only while the fee
 wallet holds and is proposed for none of the vault's roles (owner,
@@ -508,7 +512,13 @@ reservation of its own worst case: `gas * maxFeePerGas` plus the Base
 allowance, read from the recorded bytes or the node's transaction. The
 import checks neither the per-transaction nor the daily ceiling: the
 liability already exists (`evm.ts` `reconcileNativeGas`, `native-gas.ts`
-`unaccounted`, `importRecorded`). A recorded claim keeps its amount out of
+`unaccounted`, `importRecorded`). A send is imported only while its token
+has no open row. A recorded conversion is imported only when its token is
+evaluated on the network, its input is within the token's spendable
+balance, its minimum output is positive and its value fits the rolling
+24-hour value cap of 5,000 USDC; a recorded claim only when its vault is
+registered and its amount is within the accrued balance. A refused import
+stops that network's reconciliation. A recorded claim keeps its amount out of
 the accrued balance as a new claim would. On Solana a historical send
 without a reservation stops signing instead ("Historical Solana sends need
 verified native-cost reconciliation before signing"), so nothing is
@@ -796,7 +806,9 @@ pure def sometimesRetriedThenConverted(f: Fee): bool = f.rows.some(r => r.kind =
 
 ### A claim delivers the accrued amount to the configured fee wallet and shares the native budget
 
-A claim runs only in a recovery scan of a live network. It names a
+A claim runs only in a recovery scan of a live network. On Robinhood Chain,
+which converts nothing, a claim runs only while buybacks sign there: a live
+buyback in production with Robinhood Chain ready. It names a
 registered reviewed vault and its deployment, pays the token that vault
 accrues to this network's fee wallet, and needs a value of at least 5 USDC
 and ten times its gas cost, and its final priced native fee times ten must
