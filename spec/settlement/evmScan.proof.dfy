@@ -80,6 +80,7 @@ lemma CompletePageFilter(s: EvmScan, pageId: int)
 }
 
 lemma startPage_ensures(s: EvmScan, pageId: int, rpcChain: int)
+  ensures (inv(s) ==> canStartPage(s, pageId, rpcChain) ==> alwaysLegacyCoverageUnverifiedUntilAudited(startPage(s, pageId, rpcChain)))
   ensures (inv(s) ==> canStartPage(s, pageId, rpcChain) ==> alwaysPagesInsideHead(startPage(s, pageId, rpcChain)))
   ensures (inv(s) ==> canStartPage(s, pageId, rpcChain) ==> alwaysUnconfiguredIdle(startPage(s, pageId, rpcChain)))
   ensures (inv(s) ==> canStartPage(s, pageId, rpcChain) ==> alwaysHeldBlocksUncovered(startPage(s, pageId, rpcChain)))
@@ -101,6 +102,7 @@ lemma startPage_ensures(s: EvmScan, pageId: int, rpcChain: int)
 }
 
 lemma failPage_ensures(s: EvmScan, pageId: int)
+  ensures (inv(s) ==> canFailPage(s, pageId) ==> alwaysLegacyCoverageUnverifiedUntilAudited(failPage(s, pageId)))
   ensures (inv(s) ==> canFailPage(s, pageId) ==> alwaysPagesInsideHead(failPage(s, pageId)))
   ensures (inv(s) ==> canFailPage(s, pageId) ==> alwaysUnconfiguredIdle(failPage(s, pageId)))
   ensures (inv(s) ==> canFailPage(s, pageId) ==> alwaysHeldBlocksUncovered(failPage(s, pageId)))
@@ -127,6 +129,7 @@ lemma failPage_ensures(s: EvmScan, pageId: int)
 }
 
 lemma holdBlock_ensures(s: EvmScan, block: int)
+  ensures (inv(s) ==> canHoldBlock(s, block) ==> alwaysLegacyCoverageUnverifiedUntilAudited(holdBlock(s, block)))
   ensures (inv(s) ==> canHoldBlock(s, block) ==> alwaysPagesInsideHead(holdBlock(s, block)))
   ensures (inv(s) ==> canHoldBlock(s, block) ==> alwaysUnconfiguredIdle(holdBlock(s, block)))
   ensures (inv(s) ==> canHoldBlock(s, block) ==> alwaysHeldBlocksUncovered(holdBlock(s, block)))
@@ -153,6 +156,7 @@ lemma holdBlock_ensures(s: EvmScan, block: int)
 }
 
 lemma releaseHold_ensures(s: EvmScan, block: int)
+  ensures (inv(s) ==> canReleaseHold(s, block) ==> alwaysLegacyCoverageUnverifiedUntilAudited(releaseHold(s, block)))
   ensures (inv(s) ==> canReleaseHold(s, block) ==> alwaysPagesInsideHead(releaseHold(s, block)))
   ensures (inv(s) ==> canReleaseHold(s, block) ==> alwaysUnconfiguredIdle(releaseHold(s, block)))
   ensures (inv(s) ==> canReleaseHold(s, block) ==> alwaysHeldBlocksUncovered(releaseHold(s, block)))
@@ -175,6 +179,7 @@ lemma releaseHold_ensures(s: EvmScan, block: int)
 }
 
 lemma verifyPage_ensures(s: EvmScan, index: PageIndex)
+  ensures (inv(s) ==> canVerifyPage(s, index) ==> alwaysLegacyCoverageUnverifiedUntilAudited(verifyPage(s, index)))
   ensures (inv(s) ==> canVerifyPage(s, index) ==> alwaysPagesInsideHead(verifyPage(s, index)))
   ensures (inv(s) ==> canVerifyPage(s, index) ==> alwaysUnconfiguredIdle(verifyPage(s, index)))
   ensures (inv(s) ==> canVerifyPage(s, index) ==> alwaysHeldBlocksUncovered(verifyPage(s, index)))
@@ -209,6 +214,7 @@ lemma verifyPage_ensures(s: EvmScan, index: PageIndex)
 }
 
 lemma completePage_ensures(s: EvmScan, pageId: int)
+  ensures (inv(s) ==> canCompletePage(s, pageId) ==> alwaysLegacyCoverageUnverifiedUntilAudited(completePage(s, pageId)))
   ensures (inv(s) ==> canCompletePage(s, pageId) ==> alwaysPagesInsideHead(completePage(s, pageId)))
   ensures (inv(s) ==> canCompletePage(s, pageId) ==> alwaysUnconfiguredIdle(completePage(s, pageId)))
   ensures (inv(s) ==> canCompletePage(s, pageId) ==> alwaysHeldBlocksUncovered(completePage(s, pageId)))

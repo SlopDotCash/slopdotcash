@@ -24,7 +24,7 @@ import { type CallRecord, runStructuredRoute, triageRoute } from "../route/route
 import { type Routed, routeItem } from "../routing/route.vibe"
 import { type RepositoryRef, observe, unregistered } from "../scope/facts.vibe"
 import { admitMonth, monthlyReviewOpen } from "./cap.vibe"
-import { intakeCapReason, intakeFacts } from "./intake.vibe"
+import { type AdmissionHolds, intakeCapReason, intakeFacts, noHolds } from "./intake.vibe"
 import { buildPrompt, effortOf, modelItemText } from "./prompt.vibe"
 import { type Answer, type Attempt, admitAttempt, attemptControl, bindAttempt, blockAttempt, completeAttempt, finishAttempt, keepCalls, openAttempt, refuseAttempt, startCalls } from "./store.vibe"
 import { type CategoryName, type Verdict, findingOf, hundredths, reviewedOf, validateVerdict, verdictSchema } from "./verdict.vibe"
@@ -109,6 +109,8 @@ export type ReviewOutcome =
 export type Modelled =
   | { readonly kind: "answered"; readonly assessed: Assessed }
   | { readonly kind: "settled"; readonly result: string }
+
+type Admissible = { readonly kind: "admissible"; readonly holds: AdmissionHolds }
 
 const skipReasons: Readonly<Record<Exclude<Route, "SecurityReviewOnly" | "AdvisoryReview" | "MayCloseReview">, string>> = {
   SkipInstallation: "installation removed or suspended",
@@ -405,9 +407,9 @@ effect function skipAttempt(session: Session, reason: string) {
 effect function heldBeforeAdmission(session: Session, bound: Review, fee: FeeTarget) {
   const { context, routed, target } = session
   const outsidePull = routed.exemption === "NotExempt"
-  const intake = try intakeFacts({ projectId: target.projectId, repositoryId: target.repositoryId, authorId: context.issue.user.id, number: target.number })
-  if (canSkipForIntake(bound, intake.paused, outsidePull, intake.reviewedBefore)) {
-    try session.attempt.review.send({ type: "skipForIntake", paused: intake.paused, outsidePull, reviewedBefore: intake.reviewedBefore })
+  const { paused, reviewedBefore } = try intakeFacts({ projectId: target.projectId, repositoryId: target.repositoryId, authorId: context.issue.user.id, number: target.number })
+  if (canSkipForIntake(bound, paused, outsidePull, reviewedBefore)) {
+    try session.attempt.review.send({ type: "skipForIntake", paused, outsidePull, reviewedBefore })
     return try skipAttempt(session, intakeCapReason)
   }
   const mayAsk = try monthlyReviewOpen(target)
@@ -418,8 +420,9 @@ effect function heldBeforeAdmission(session: Session, bound: Review, fee: FeeTar
     author: { id: context.issue.user.id, login: context.issue.user.login },
     openedAt: context.pull?.created_at ?? null,
   }))
-  if (!canSkipForFee(bound, feeWaits)) return undefined
-  try session.attempt.review.send({ type: "skipForFee", feeWaits })
+  const holds: AdmissionHolds = { paused, reviewedBefore, outsidePull, feeWaits }
+  if (!canSkipForFee(bound, paused, outsidePull, reviewedBefore, feeWaits)) return { kind: "admissible", holds } satisfies Admissible
+  try session.attempt.review.send({ type: "skipForFee", ...holds })
   return try skipAttempt(session, feeNeededReason)
 }
 
@@ -436,14 +439,13 @@ effect function runReview<E, R>(session: Session, onSkip: (session: Session) => 
     try finishAttempt(session.attempt, "skipped", { skipReason: skipped })
     return settled(skipped)
   }
-  if (fee !== undefined) {
-    const held = try heldBeforeAdmission(session, bound, fee)
-    if (held !== undefined) return held
-  }
+  const held = fee === undefined ? undefined : try heldBeforeAdmission(session, bound, fee)
+  if (held !== undefined && held.kind !== "admissible") return held
+  const holds = held?.holds ?? noHolds
   const admission = try admitMonth(session.target)
-  if (canAdmitMonthly(bound, admission.alreadyAdmitted, admission.usedThisMonth)) try admitAttempt(session.attempt, admission)
+  if (canAdmitMonthly(bound, admission.alreadyAdmitted, admission.usedThisMonth, holds.paused, holds.outsidePull, holds.reviewedBefore, holds.feeWaits)) try admitAttempt(session.attempt, admission, holds)
   else {
-    try refuseAttempt(session.attempt, admission)
+    try refuseAttempt(session.attempt, admission, holds)
     try finishAttempt(session.attempt, "skipped", { skipReason: monthlyReviewCapReason })
     return settled(monthlyReviewCapReason)
   }

@@ -14,7 +14,9 @@ that decide those states.
 
 The tone is a role of [the design system](../designSystem/). `Emphasis` marks
 the one thing that is current or selected and is never a status. `Negative` is
-reserved for refusals and failures.
+reserved for refusals and failures. A status presentation fits its tone when
+its tone is not `Emphasis`, and is `Negative` only if its state is a refusal or
+a failure.
 
 ```quint
 import designSystem.* from "../designSystem"
@@ -23,13 +25,17 @@ type Presentation = { tone: Tone, icon: Icon, label: str }
 pure def shown(tone: Tone, icon: Icon, label: str): Presentation = { tone: tone, icon: icon, label: label }
 pure def distinguishable(a: Presentation, b: Presentation): bool =
   a.label != b.label and (a.tone != b.tone or a.icon != b.icon)
+pure def fitsStatusTone(p: Presentation, refusalOrFailure: bool): bool =
+  p.tone != Emphasis and (p.tone == Negative implies refusalOrFailure)
 ```
 
 ### Read states show loading, emptiness, staleness and failure differently
 
 Loading and stale reads are announced politely; denied, invalid, unavailable
 and failed reads interrupt. A stale read keeps its retained rows beside the
-notice, and only a failure that can be retried offers Retry.
+notice, and only a failure that can be retried offers Retry. No read state
+takes the `Emphasis` tone, and only a denied, invalid or failed read takes the
+`Negative` tone.
 
 ```quint
 import requests as R from "../frontend/requests"
@@ -60,9 +66,16 @@ pure def lawOnlyCurrentAndStaleShowRows(status: R::ReadStatus): bool =
   readShowsRows(status) implies (status == R::Current or status == R::Stale)
 pure def lawDeniedNeverRetries(status: R::ReadStatus): bool =
   status == R::Denied implies not(readOffersRetry(status))
+pure def lawReadToneFitsStatus(status: R::ReadStatus): bool =
+  fitsStatusTone(readPresentation(status), status == R::Denied or status == R::Invalid or status == R::Failed)
 ```
 
 ### Setup checks never look ready unless they are
+
+A ready check, and only a ready one, takes the `Positive` tone. Each setup
+state differs from every other by its word and by its tone or icon, so no two
+read alike without color. No setup state takes the `Emphasis` tone, and only a
+refused check takes the `Negative` tone.
 
 ```quint
 import presentation as S from "../frontend/presentation"
@@ -76,4 +89,6 @@ pure def lawOnlyReadyLooksReady(status: S::SetupStatus): bool =
   setupPresentation(status).tone == Positive iff status == S::SetupReady
 pure def lawSetupStatesAreDistinguishable(a: S::SetupStatus, b: S::SetupStatus): bool =
   a != b implies distinguishable(setupPresentation(a), setupPresentation(b))
+pure def lawSetupToneFitsStatus(status: S::SetupStatus): bool =
+  fitsStatusTone(setupPresentation(status), status == S::SetupRefused)
 ```

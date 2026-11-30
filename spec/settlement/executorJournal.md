@@ -26,8 +26,12 @@ A new attempt for a key is signed only when the key has no live attempt and
 the step is not already committed on chain (`signNewAttempt` returns the
 journaled attempt for an existing key and refuses other bytes as an
 idempotency collision). Each new attempt takes the signer's next nonce. A
-call whose answer is lost leaves the attempt live, and a later run offers the
-same bytes again while the signer's mined nonce has not passed it. A
+call whose answer is lost leaves the attempt live, and a later run may offer
+the same bytes again while the signer's finalized nonce has not passed it.
+The executor stops offering them once the attempt is mined
+(`sendJournaledUntilFinalized` reads the signer's latest nonce and
+`submitSigned` returns a mined variant's receipt); offering mined bytes again
+under their own nonce cannot land a second transaction. A
 version 2 root is signed only after the same month's legacy key has no live
 attempt: `submitReserve` first rebroadcasts a live legacy attempt and returns.
 A leaf is signed only under the month's admitted version 2 root, below its
@@ -140,8 +144,9 @@ pure val succeededValues = Set(true, false)
 ### A live attempt settles once the finalized nonce passes it and the step is committed, and retires only on a finalized revert of an uncommitted step
 
 `sendJournaledUntilFinalized` runs only once chain state shows the step
-committed (a month root, or the leaf's award). It keeps offering the bytes
-until the finalized nonce passes them, and then the step is settled, even if
+committed (a month root, or the leaf's award). It may offer the bytes again
+until the finalized nonce passes them, stopping once they are mined, and when
+the finalized nonce passes them the step is settled, even if
 this signer's own transaction reverted because another sender committed it
 first. `retireReverted` runs only while the step is uncommitted; it retains
 the attempt with its finalized revert under `<key>:reverted:<transaction>`

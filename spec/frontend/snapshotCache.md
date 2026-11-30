@@ -124,10 +124,13 @@ pure val snapshotStaleAfterMs = 28800000
 pure val snapshotRetries = 1
 pure val snapshotRetryDelayMs = 400
 pure def snapshotCacheFresh(ageMs: int): bool = ageMs >= 0 and ageMs < snapshotCacheMs
+pure def snapshotReusable(ageMs: int, sameRegistry: bool, forced: bool): bool = not(forced) and sameRegistry and snapshotCacheFresh(ageMs)
 pure def snapshotStale(nowMs: int, generatedMs: int): bool = nowMs - generatedMs > snapshotStaleAfterMs
 pure def retryRead(retriesUsed: int, aborted: bool): bool = not(aborted) and retriesUsed >= 0 and retriesUsed < snapshotRetries
 pure def lawFutureCacheIsNotFresh(ageMs: int): bool = ageMs < 0 implies not(snapshotCacheFresh(ageMs))
 pure def lawCacheExpiresAtSixtySeconds(ageMs: int): bool = ageMs >= snapshotCacheMs implies not(snapshotCacheFresh(ageMs))
+pure def lawForcedOrOtherRegistryNeverReused(ageMs: int, sameRegistry: bool, forced: bool): bool =
+  (forced or not(sameRegistry)) implies not(snapshotReusable(ageMs, sameRegistry, forced))
 pure def lawStaleOnlyAfterEightHours(nowMs: int, generatedMs: int): bool =
   snapshotStale(nowMs, generatedMs) iff nowMs >= generatedMs + snapshotStaleAfterMs + 1
 pure def lawAtMostOneRetry(retriesUsed: int, aborted: bool): bool =
@@ -136,4 +139,6 @@ pure val ageMsValues = Set(-1, 0, 59999, 60000)
 pure val nowMsValues = Set(0, 28800000, 28800001)
 pure val generatedMsValues = Set(0, 1)
 pure val retriesUsedValues = Set(0, 1)
+pure val sameRegistryValues = Set(true, false)
+pure val forcedValues = Set(true, false)
 ```
