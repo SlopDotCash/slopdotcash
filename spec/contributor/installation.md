@@ -234,8 +234,9 @@ pure def recoverProcess(i: Installation): Installation =
 Installed `authorize` and `start` validate local provenance, complete hashes
 and receipt schema without a live GitHub or registry authorization call. A
 local checkout is not an installation: working-tree or missing provenance is
-refused, and so is any version other than the active verified one. The
-result is recorded with the version it checked, including refusal. Activating
+refused, and so is any version other than the active verified one.
+Authorization records the checked active version (`LocalAuthorized`); refusal
+records `LocalRefused` with no authorized version (`noVersion`). Activating
 a different version discards the earlier authorization, so `start` of the
 [local receipt](./localReceipt.md) always runs on a version that was itself
 checked, and never during an open installation attempt.
