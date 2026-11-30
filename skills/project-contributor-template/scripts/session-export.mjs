@@ -71,13 +71,28 @@ const SECRET_SHAPES = [
   /\bpypi-[A-Za-z0-9_-]{40,}\b/g,
   /\b[rs]k_(?:live|test)_[A-Za-z0-9]{16,}\b/g,
   /\bSG\.[A-Za-z0-9_-]{16,64}\.[A-Za-z0-9_-]{16,64}\b/g,
-  /\b0x[0-9a-fA-F]{64}\b/g,
-  /(?<![0-9A-Za-z])[1-9A-HJ-NP-Za-km-z]{86,88}(?![0-9A-Za-z])/g,
   new RegExp(`\\[\\s*${BYTE}(?:\\s*,\\s*${BYTE}){31}(?:(?:\\s*,\\s*${BYTE}){32})?\\s*\\]`, "g"),
   /\b(?:mnemonic|seed phrase|recovery phrase)\b\s*[:=]\s*(?:[a-z]{3,8}\s+){11,23}[a-z]{3,8}\b/gi,
   /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{0,40}(?:api[_-]?key|secret|token|passw(?:or)?d|private[_-]?key)[A-Za-z0-9_-]{0,40}["']?\s*[:=]\s*["']?[A-Za-z0-9._~+/=-]{12,}/gi,
   /(?<!-)--[A-Za-z0-9_-]{0,40}(?:api[_-]?key|secret|token|passw(?:or)?d|private[_-]?key)[A-Za-z0-9_-]{0,40}\s+["']?[A-Za-z0-9._~+/=-]{12,}/gi,
 ];
+const KEY_BYTES = [
+  /\b0x[0-9a-fA-F]{64}\b/g,
+  /(?<![0-9A-Za-z])[1-9A-HJ-NP-Za-km-z]{86,88}(?![0-9A-Za-z])/g,
+];
+const PUBLIC_BYTES_LABEL =
+  /(?<![\w$])(?:tx(?:n|id)?|transaction|block|bytes32|signature|sig|hash|digest)(?:[_-]?(?:hash|sig|signature|id))?s?(?![\w$-])["'`]?[^\w]{1,80}$/i;
+const SOLIDITY_BYTES32 =
+  /\bbytes32(?:\s+(?:public|private|internal|constant|immutable)){0,4}\s+([A-Za-z_$][\w$]*)\s*=\s*$/i;
+const KEY_NAME = /key|secret|seed|mnemonic|priv|signer|wallet|\bpk\b|\bsk\b/i;
+
+function isLabelledPublic(text, offset) {
+  const before = text.slice(Math.max(0, offset - 200), offset);
+  if (PUBLIC_BYTES_LABEL.test(before)) return true;
+  const declaration = SOLIDITY_BYTES32.exec(before);
+  return declaration !== null && !KEY_NAME.test(declaration[1]);
+}
+
 // user:password@, or a token alone of 16 or more characters (as `git remote
 // -v` prints it). The lookbehind starts a scheme only at a run's first
 // character, so long input is scanned in linear time.
@@ -287,6 +302,13 @@ function makeStringCleaner(ctx, counts) {
     if (known) s = known(s, () => bump(counts, "CREDENTIAL"));
     for (const re of SECRET_SHAPES) {
       s = s.replace(re, () => {
+        bump(counts, "CREDENTIAL");
+        return CREDENTIAL;
+      });
+    }
+    for (const re of KEY_BYTES) {
+      s = s.replace(re, (value, offset) => {
+        if (isLabelledPublic(s, offset)) return value;
         bump(counts, "CREDENTIAL");
         return CREDENTIAL;
       });

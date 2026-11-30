@@ -37,6 +37,13 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
   const ethereumHexKey = "0x8f2a55949038a9610f50fb23b5883af3b4ecb3c3bb792cbcefbd1542c692be63";
   const digitalOceanToken = `dop_v1_${"0123456789abcdef".repeat(4)}`;
   const publishableKey = `pk_live_${"X".repeat(28)}`;
+  const txHash = `0x${"b".repeat(64)}`;
+  const blockHash = `0x${"c".repeat(64)}`;
+  const domainSeparator = `0x${"d".repeat(64)}`;
+  const signature = "A".repeat(88);
+  const signingKey = `0x${"e".repeat(64)}`;
+  const payer = "C".repeat(88);
+  const signer = "E".repeat(88);
   const context = { repoRoot: templateScripts, homeDir: templateScripts, knownSecrets: [], env: {}, userName: "fixture", keepRepoFiles: true, isRepoFile: () => true };
   const { events, counts } = cleaner.cleanEvents([
     { kind: "assistant", text: `payer ${keypair}` },
@@ -49,11 +56,15 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
     { kind: "tool_result", tool: "shell", text: `Incorrect API key provided: ${groqKey}` },
     { kind: "tool_result", tool: "shell", text: `npm token list\n${npmToken} ${publishableKey}` },
     { kind: "assistant", text: `config ${discordBotToken} ${slackAppToken} ${gitlabPat} ${pypiToken} ${huggingfaceToken} ${googleOAuthSecret} ${stripeRestrictedKey} ${stripeWebhookSecret} ${sendgridApiKey} ${solanaBase58Key} ${ethereumHexKey} ${digitalOceanToken}` },
+    { kind: "tool_call", tool: "shell", args: { command: `cast send --private-key ${signingKey} --tx ${txHash}` } },
+    { kind: "tool_result", tool: "shell", text: `{"blockHash":"${blockHash}","signature":"${signature}"}` },
+    { kind: "tool_result", tool: "shell", text: `Signature: ${signature},  confirmed, finalized\nbytes32 public constant APP_DOMAIN = ${domainSeparator};` },
+    { kind: "assistant", text: `payer ${payer} signer: ${signer}` },
   ], context);
   const serialized = JSON.stringify(events);
-  for (const secret of [keypair, seed, botToken, eightDigitBotToken, groqKey, npmToken, discordBotToken, slackAppToken, gitlabPat, pypiToken, huggingfaceToken, googleOAuthSecret, stripeRestrictedKey, stripeWebhookSecret, sendgridApiKey, solanaBase58Key, ethereumHexKey, digitalOceanToken]) {
+  for (const secret of [keypair, seed, botToken, eightDigitBotToken, groqKey, npmToken, discordBotToken, slackAppToken, gitlabPat, pypiToken, huggingfaceToken, googleOAuthSecret, stripeRestrictedKey, stripeWebhookSecret, sendgridApiKey, solanaBase58Key, ethereumHexKey, digitalOceanToken, signingKey, payer, signer]) {
     expect(serialized).not.toContain(secret);
   }
-  for (const kept of [publicKey, digest, publishableKey, "[1, 2, 3]", neitherSeedNorKeypair, aboveByteRange, oneAboveByte]) expect(serialized).toContain(kept);
-  expect(counts).toEqual({ CREDENTIAL: 20 });
+  for (const kept of [publicKey, digest, publishableKey, txHash, blockHash, domainSeparator, signature, "[1, 2, 3]", neitherSeedNorKeypair, aboveByteRange, oneAboveByte]) expect(serialized).toContain(kept);
+  expect(counts).toEqual({ CREDENTIAL: 23 });
 }
