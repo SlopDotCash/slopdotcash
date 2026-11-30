@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useAction } from "../../app/hooks.ts";
 import type { PageRuntime } from "../../app/runtime.vibe";
 import { useView } from "./useView.ts";
-import { changeWalletSignIn, type WalletSignInState, watchWalletSignInSetting } from "./walletSignIn.vibe";
+import { changeWalletSignIn, type WalletSignInState, watchWalletSignInSetting } from "./walletAccess.vibe";
 export function WalletSignInSetting({ runtime }: { runtime: PageRuntime }) {
   const loaded = useView(runtime, watchWalletSignInSetting);
   const [changed, setChanged] = useState<WalletSignInState | undefined>(undefined);
