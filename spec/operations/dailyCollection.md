@@ -30,10 +30,11 @@ A collection runs while the monthly close on `main` has not completed, or a
 trusted main release has not completed its "Prepare checked browser bundle"
 job. `start` waits up to 30 minutes, polling every 2, for no collection to
 run, then dispatches one fresh collection; otherwise it skips the day. A day
-that dispatches starts a new resume chain. At most two collections are
-dispatched per day: the fresh one and one resume; the retained-data releases
-that publish a superseded collection collect nothing and are counted by the
-next rule.
+that dispatches starts a new resume chain. Every chain, whether a daily tick
+or a fresh start after a failure (below) began it, is dispatched once and
+resumed at most once, so the dispatches never exceed twice the number of days
+and fresh starts together; the retained-data releases that publish a
+superseded collection collect nothing and are counted by the next rule.
 
 ```quint
 type DailyCollection = { tick: int, collecting: bool, collectedAt: int, live: int, peak: int, pendingPublish: bool,
@@ -153,9 +154,10 @@ unexpired checkpoint, or it was itself a resume), is followed by one fresh
 collection on the current `main`, with no resume input. Only a failure
 counts: a cancelled collection is never started again. The controller counts
 the trusted main releases whose collection step failed and finished on the
-current UTC day, this one included. A fresh start is dispatched only while
-that count is at most two, so at most two automatic fresh starts follow
-failures in a day; the daily tick of the next day starts its own. A fresh
+UTC day this one's collection step finished, this one included, however late
+its follow-up runs. A fresh start is dispatched only while that count is at
+most two, so at most two automatic fresh starts follow the failures of a UTC
+day; the daily tick of the next day starts its own. A fresh
 start begins a new chain, which may itself be resumed once. When another
 collection runs or is queued at that moment, the follow-up dispatches nothing:
 that collection has its own follow-up. A third failure in a day ends the day's
