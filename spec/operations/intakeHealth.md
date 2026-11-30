@@ -149,7 +149,7 @@ pure def sometimesWatchAlerted(h: Health): bool = h.alerts > 0
 ```quint
 pure val nowValues = Set(2, 3600002, 10800003, 86400003, 86400004)
 pure val answerValues = Set(ReportingEnabled, ReportingDisabled, Unusable({ reason: Unreachable }), Unusable({ reason: RateLimited }),
-  Unusable({ reason: Malformed }), Unusable({ reason: Unauthorized }))
+  Unusable({ reason: Malformed }), Unusable({ reason: Unauthorized }), Unusable({ reason: Rejected }))
 pure val byValues = Set(IdentityCron, ReleaseJob, OperatorScript, HealthWatch, Contributor, PlatformClock)
 pure val observationValues = Set(NoObservation, Observed({ enabled: true, verifiedAt: 1 }), Observed({ enabled: false, verifiedAt: 1 }),
   Observed({ enabled: true, verifiedAt: 400000 }))
