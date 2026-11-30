@@ -82,7 +82,8 @@ the open month; entries that already cover the open month or earlier keep
 those months. The open month is the calendar UTC month of the observed
 clock: it advances only when the observed time reaches the next month's
 start, and a revision is accepted only while the clock is still inside the
-open month, so the registry can never lag the real month.
+open month, so the registry can never lag the real month. Only the project
+owner revises the list, through a project registry revision.
 
 ```quint
 type ExclusionRegistry = { project: str, now: int, openPeriod: int, revision: int, entries: List[Exclusion], history: List[List[Exclusion]] }

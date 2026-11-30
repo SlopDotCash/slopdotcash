@@ -64,13 +64,13 @@ pure val dataValues = Set("", "payload")
 
 The owner decision of 25 October 2026 lets the attester cancel its own
 obsolete pending binding transaction. The cancelled attempt remains retained
-because its original transaction may still win. Missing evidence is not
-cancellation proof.
+because its original transaction may still win. The cancellation never reuses
+a retired attempt's identity. Missing evidence is not cancellation proof.
 
 ```quint
 pure def canCancelBinding(b: Binding, nonce: int, attempt: int, value: int, destination: str, data: str, by: str): bool =
   b.phase == BindingPending and obsoleteBinding(b) and by == "attester" and b.signedAuthority == b.authority
-    and nonce == b.nonce and attempt > 0 and attempt != b.bindingAttempt
+    and nonce == b.nonce and attempt > 0 and attempt != b.bindingAttempt and not(b.retired.includes(attempt))
     and value == 0 and destination == "attester" and data == ""
 pure def cancelBinding(b: Binding, nonce: int, attempt: int, value: int, destination: str, data: str, by: str): Binding =
   { ...b, phase: CancellationPending, cancellationAttempt: attempt }
@@ -388,10 +388,10 @@ activation for that network. The signing laws below apply to every
 configuration, and a configuration naming a test network cannot activate it.
 
 Staging Pages uses the reviewed Solana devnet test attester for ordinary
-binding preparation and completion. The binding entrypoint refuses private
-binding paths on the test stack. Production Pages uses the mainnet attester
-for ordinary and private binding, subject to the corresponding deployment
-pins.
+binding preparation and completion. A test stack never signs a private
+binding: the binding entrypoint refuses private binding paths on it.
+Production Pages uses the mainnet attester for ordinary and private binding
+on every enabled mainnet, subject to the corresponding deployment pins.
 
 ```quint
 type Stack = TestStack | ProductionStack
@@ -403,6 +403,15 @@ pure def mainnetExecution(activation: List[ServiceNetwork], network: ServiceNetw
 pure def stackMaySign(activation: List[ServiceNetwork], stack: Stack, network: ServiceNetwork, operation: Operation): bool =
   if (stack == TestStack) not(mainnet(network)) and (permittedOperation(IdentityAttester, operation) or operation == Pay)
   else mainnet(network) and mainnetExecution(activation, network) and permittedOperation(IdentityAttester, operation)
+type BindingScope = OrdinaryBinding | PrivateBinding
+pure def stackMayBind(activation: List[ServiceNetwork], stack: Stack, network: ServiceNetwork, scope: BindingScope): bool =
+  stackMaySign(activation, stack, network, Bind) and (stack == ProductionStack or scope == OrdinaryBinding)
+pure def lawTestStackRefusesPrivateBinding(activation: List[ServiceNetwork], network: ServiceNetwork): bool =
+  not(stackMayBind(activation, TestStack, network, PrivateBinding))
+pure def lawTestStackBindsOrdinaryOnTestNetworks(activation: List[ServiceNetwork], network: ServiceNetwork): bool =
+  not(mainnet(network)) implies stackMayBind(activation, TestStack, network, OrdinaryBinding)
+pure def lawProductionBindsBothScopesOnEnabledMainnets(activation: List[ServiceNetwork], network: ServiceNetwork, scope: BindingScope): bool =
+  mainnetExecution(activation, network) implies stackMayBind(activation, ProductionStack, network, scope)
 pure def lawProductionNeverPays(activation: List[ServiceNetwork], network: ServiceNetwork): bool =
   not(stackMaySign(activation, ProductionStack, network, Pay))
 pure def lawTestKeyNeverSignsMainnet(activation: List[ServiceNetwork], network: ServiceNetwork, operation: Operation): bool =
@@ -412,6 +421,7 @@ pure def lawDisabledMainnetSignsNothing(activation: List[ServiceNetwork], networ
 pure def lawProductionNeverSignsTestNetworks(activation: List[ServiceNetwork], network: ServiceNetwork, operation: Operation): bool =
   not(mainnet(network)) implies not(stackMaySign(activation, ProductionStack, network, operation))
 pure val stackValues = Set(TestStack, ProductionStack)
+pure val scopeValues = Set(OrdinaryBinding, PrivateBinding)
 pure val activationValues = Set(reviewedActivation, List(), List(BaseMainnet, SolanaMainnet), List(BaseSepolia))
 pure val networkValues = Set(BaseMainnet, EthereumMainnet, RobinhoodMainnet, SolanaMainnet, BaseSepolia, RobinhoodTestnet, EthereumSepolia, SolanaDevnet, SolanaTestnet)
 ```
