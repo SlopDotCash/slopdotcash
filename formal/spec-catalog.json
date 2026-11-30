@@ -21131,7 +21131,7 @@
     },
     {
       "path": "spec/points/reviewedHistory.md",
-      "sha256": "97272285f147bd975cadec24c90130ef27ac7772aab8145490862f6466cc91e1",
+      "sha256": "dc75103e6f5ce55e3cbe5dfa4c7111c412f47efcfa394bf6bc207c56f0a340ba",
       "module": "points__reviewedHistory",
       "stories": [
         {
@@ -21204,7 +21204,7 @@
         },
         {
           "heading": "Story: Apply a reviewed historical packet only as the owner reviewed it / A duplicate retirement zeroes only an October pool whose every claim an earlier accepted source already covers",
-          "line": 182,
+          "line": 194,
           "definitions": [
             "AcceptedPromotion",
             "promotionKeepsContent",
@@ -21294,7 +21294,7 @@
         },
         {
           "heading": "Story: Apply a reviewed historical packet only as the owner reviewed it / A historical replay scores only the pinned project's one repository",
-          "line": 536,
+          "line": 548,
           "definitions": [
             "HistoricalScope",
             "HistoricalInput",
@@ -21331,7 +21331,7 @@
         },
         {
           "target": "./authorship.md",
-          "line": 548
+          "line": 560
         }
       ]
     },
@@ -29871,7 +29871,7 @@
     },
     {
       "path": "spec/settlement/octoberImport.md",
-      "sha256": "63768d992fa251512e9456f22b1934b9f2409996e511e213d6363b357545ebfb",
+      "sha256": "e00adc69957f472bbcd269203eb63a50fcf9b3d29b20b909ea67c0176426141d",
       "module": "settlement__octoberImport",
       "stories": [
         {
@@ -29923,7 +29923,7 @@
         },
         {
           "heading": "Story: Write each reviewed October proposal once / A proposal already written is never added to or replaced",
-          "line": 104,
+          "line": 110,
           "definitions": [
             "canMonthlyPropose",
             "monthlyPropose",
@@ -29938,7 +29938,7 @@
         },
         {
           "heading": "Story: Write each reviewed October proposal once / Imports, kept workflow proposals, withheld recipients and replays are reachable",
-          "line": 133,
+          "line": 139,
           "definitions": [
             "sometimesImported",
             "sometimesWorkflowProposalKept",
