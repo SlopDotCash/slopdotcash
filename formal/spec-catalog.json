@@ -31042,7 +31042,7 @@
     },
     {
       "path": "spec/settlement/referralAccrual.md",
-      "sha256": "3f1ffbb3b620f6718a2e82540b604babec6b57bf9401b44329fc4a5a45607412",
+      "sha256": "80a8e211f03bb530d11b52096c05a82ffe3c4df1956a5b24a50f33392016cc8d",
       "module": "settlement__referralAccrual",
       "stories": [
         {
@@ -31105,7 +31105,7 @@
         },
         {
           "heading": "Story: File every closed month once at its historical rate / A complete immutable source snapshot is filed in ordinal-month order",
-          "line": 104,
+          "line": 110,
           "definitions": [
             "validSource",
             "canStartMonth",
@@ -31135,7 +31135,7 @@
         },
         {
           "heading": "Story: File every closed month once at its historical rate / Filed records, first-use wallet pins and exact roots commit atomically",
-          "line": 201,
+          "line": 223,
           "definitions": [
             "alwaysConfigured",
             "alwaysUnconfiguredEmpty",
@@ -31166,7 +31166,7 @@
         },
         {
           "heading": "Story: File every closed month once at its historical rate / Simulation distinguishes eligible, excluded and repeated payout evidence",
-          "line": 264,
+          "line": 286,
           "definitions": [
             "leaseIdValues",
             "walletsValues",
