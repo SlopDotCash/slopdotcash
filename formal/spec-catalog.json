@@ -7491,7 +7491,7 @@
     },
     {
       "path": "spec/contributor/workflow.md",
-      "sha256": "53cf4ec1debdc6015b866a7295597344757986d128c2011f777dda131a50e680",
+      "sha256": "2e2c3ed35dbac0866647a3472e9c1367e441d037c33018d453ea87103d82a508",
       "module": "contributor__workflow",
       "stories": [
         {
@@ -7514,10 +7514,12 @@
             "GitHubWrite",
             "Tools",
             "Disclosure",
+            "Identity",
             "Contribution",
             "githubCollector",
             "standingService",
             "slopServer",
+            "noIdentity",
             "initial",
             "policyPermits",
             "active"
@@ -7525,7 +7527,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / Every observation is current, and an unavailable project stops active work",
-          "line": 73,
+          "line": 77,
           "definitions": [
             "canObserve",
             "observe",
@@ -7545,7 +7547,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / Suspected malicious code or prompt injection stops the local workflow",
-          "line": 117,
+          "line": 126,
           "definitions": [
             "canInspectRisk",
             "inspectRisk",
@@ -7559,7 +7561,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / The agent never opens, drafts or claims an issue, and never merges, closes or approves",
-          "line": 161,
+          "line": 170,
           "definitions": [
             "permittedWrite",
             "canAgentWrite",
@@ -7570,8 +7572,9 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / Submission requires exact attribution and a fresh pre-submission read",
-          "line": 183,
+          "line": 192,
           "definitions": [
+            "exactAttribution",
             "canSetAttribution",
             "setAttribution",
             "canConfirmSubmissionRead",
@@ -7588,7 +7591,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / Submission carries the evidence its declared change types require",
-          "line": 221,
+          "line": 237,
           "definitions": [
             "evidenceComplete",
             "canReadContributionGuide",
@@ -7606,7 +7609,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / Trace evidence and private-intake health never block submission",
-          "line": 264,
+          "line": 280,
           "definitions": [
             "canObserveEvidence",
             "observeEvidence",
@@ -7617,7 +7620,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / The submitted PR is merged, closed, reopened or revised, and credit needs clear standing and collection",
-          "line": 284,
+          "line": 300,
           "definitions": [
             "canObserveStanding",
             "observeStanding",
@@ -7645,7 +7648,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / Reviewer advice records a recommendation without merge or platform authority",
-          "line": 347,
+          "line": 363,
           "definitions": [
             "canReview",
             "review",
@@ -7674,7 +7677,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / The attribution marker uses the published identity record, refuses placeholder identity and keeps legacy markers readable",
-          "line": 388,
+          "line": 404,
           "definitions": [
             "IdentityField",
             "DisclosureKind",
@@ -7694,7 +7697,7 @@
         },
         {
           "heading": "Story: Ship useful work through the project's repository / Samples cover open, paused, flagged and rescanned projects, every sender and each disclosure",
-          "line": 448,
+          "line": 470,
           "definitions": [
             "openView",
             "goodPolicy",
@@ -7707,6 +7710,10 @@
             "viewValues",
             "testedState",
             "cValues",
+            "anthropic",
+            "claudeOpus",
+            "claudeCode",
+            "unknownIdentity",
             "clientValues",
             "modelValues",
             "providerValues",
@@ -7777,23 +7784,23 @@
       "references": [
         {
           "target": "../slopbot/closure.md",
-          "line": 232
+          "line": 248
         },
         {
           "target": "../operations/intakeHealth.md",
-          "line": 268
+          "line": 284
         },
         {
           "target": "./evidence.md",
-          "line": 269
+          "line": 285
         },
         {
           "target": "../backend/access.md",
-          "line": 299
+          "line": 315
         },
         {
           "target": "./prOpened.md",
-          "line": 302
+          "line": 318
         }
       ]
     },
