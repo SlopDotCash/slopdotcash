@@ -25,7 +25,7 @@ import { replayReview } from "../corrections/reviewed/replay/review.vibe"
 import { replayUsage } from "../corrections/reviewed/replay/run.vibe"
 import { phased, reviewedServices } from "../corrections/reviewed/replay/services.vibe"
 import { type VerifiedClosedReviews, assertRemovedMergeGroupsPreserved } from "../corrections/reviewed/replay/value.vibe"
-import { enforcementGeneration, historicalStatements, recordHistorical, verifyCarrierTips, verifyHistoricalAcceptedSquashes, verifyHistoricalCensus, verifyHistoricalDuplicateAcceptanceOrder, verifyHistoricalIdenticalAcceptedChanges, verifyHistoricalProtection, verifyHistoricalValueRecords, verifyOwnerAuthority, verifyRecipientAccounts } from "../corrections/reviewed/verify.vibe"
+import { enforcementGeneration, historicalStatements, recordHistorical, verifyCarrierTips, verifyHistoricalAcceptedSquashes, verifyHistoricalCensus, verifyHistoricalDuplicateAcceptanceOrder, verifyHistoricalIdenticalAcceptedChanges, verifyHistoricalProtection, verifyHistoricalValueRecords, verifyOwnerAuthority, verifyRecipientAccounts, verifyUnchangedBaseline } from "../corrections/reviewed/verify.vibe"
 
 module verified {
   import { githubUserIdFromNodeId as decoded } from "@repo/backend/nodeId"
@@ -232,11 +232,9 @@ effect function published<E, R, G, S, D, T>(setPhase: (phase: PublicationPhase) 
         try verifyHistoricalProtection(packet)
         try verifyCarrierTips(packet, identical)
         if (hasDistinctCarrier || packet.recipientCorrections.some((correction) => correction.nativeCarrierAliases !== undefined)) try verifyHistoricalCensus(packet)
-        const currentBaseline = hasDistinctCarrier ? try publishedJournal() : baseline
-        const currentDigest = hasDistinctCarrier ? try batchDigest(currentBaseline) : baselineDigest
-        try require(currentDigest === baselineDigest && currentBaseline.revisions.length === baseline.revisions.length, "Historical Points baseline changed before import")
+        const currentBaseline = hasDistinctCarrier ? try verifyUnchangedBaseline(baseline, baselineDigest) : baseline
         const currentNativeCarriers = try verifyNativeCarrierRecipients(packet, project.integrationBranch, verifyNativeCarrier, verifyNativeCarrierGroup,
-          { baselineDigest: currentDigest, revisions: currentBaseline.revisions }, verifyNativeDistinct)
+          { baselineDigest, revisions: currentBaseline.revisions }, verifyNativeDistinct)
         try require(JSON.stringify([...currentNativeCarriers]) === JSON.stringify([...verifiedNativeCarriers]), "Native recipient evidence changed before import")
         for (const check of beforeImport) try check
         setPhase("protected import and readback")
