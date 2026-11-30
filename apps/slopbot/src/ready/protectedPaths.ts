@@ -81,18 +81,47 @@ export interface ReadyCounts {
 
 const changes: Readonly<Record<string, FileChange>> = { added: "FileAdded", modified: "FileModified", removed: "FileRemoved", renamed: "FileRenamed" };
 
-function escaped(text: string): string {
-  return text.replace(/[.+?^${}()|[\]\\]/gu, (c) => `\\${c}`);
+type GlobStep = "*" | "**" | "**/" | { readonly literal: string };
+
+function globSteps(pattern: string): ReadonlyArray<GlobStep> {
+  return pattern.split(/(\*\*\/|\*\*|\*)/u).flatMap((part): GlobStep[] =>
+    part === "**/" ? [part, "**", { literal: "/" }] : part === "*" || part === "**" ? [part] : part.split("").map((literal) => ({ literal })));
+}
+
+function withSkips(states: boolean[], steps: ReadonlyArray<GlobStep>): boolean[] {
+  steps.forEach((step, index) => {
+    if (!states[index] || typeof step !== "string") return;
+    states[index + 1] = true;
+    if (step === "**/") states[index + 3] = true;
+  });
+  return states;
+}
+
+function advanced(states: ReadonlyArray<boolean>, steps: ReadonlyArray<GlobStep>, char: string): boolean[] {
+  const next = states.map(() => false);
+  steps.forEach((step, index) => {
+    if (!states[index]) return;
+    if (typeof step !== "string") next[index + 1] ||= step.literal === char;
+    else if (step !== "**/") next[index] ||= step === "**" || char !== "/";
+  });
+  return next;
 }
 
 /** @throws {never} */
 export function ownerPatternMatches(pattern: string, path: string): boolean {
   const trimmed = pattern.endsWith("/") ? pattern.slice(0, -1) : pattern;
-  const body = trimmed
-    .split(/(\*\*\/|\*\*|\*)/u)
-    .map((part) => (part === "**/" ? "(?:[^/]*/)*" : part === "**" ? ".*" : part === "*" ? "[^/]*" : escaped(part)))
-    .join("");
-  return new RegExp(`${trimmed.includes("/") ? "^" : "(?:^|/)"}${body}(?:/.*)?$`, "u").test(path);
+  const steps = globSteps(trimmed);
+  const floating = !trimmed.includes("/");
+  let states = steps.map(() => false).concat(false);
+  for (let at = 0; ; at += 1) {
+    states[0] ||= at === 0 || (floating && path[at - 1] === "/");
+    states = withSkips(states, steps);
+    if (states[steps.length] === true && (at === path.length || path[at] === "/")) return true;
+    if (at >= path.length) return false;
+    if (states.includes(true)) states = advanced(states, steps, path[at] ?? "");
+    else if (floating && path.includes("/", at)) at = path.indexOf("/", at);
+    else return false;
+  }
 }
 
 /** @throws {never} */

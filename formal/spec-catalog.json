@@ -37514,7 +37514,7 @@
     },
     {
       "path": "spec/slopbot/valueRequests.md",
-      "sha256": "e65cb5fce92761358b4edb999cde13f633afdf2a2058365298f128ed821a30a1",
+      "sha256": "fe0def2d3a4fdea4b309f61cdf2b4d86b44c877d6f03e14126b0ea0d6ba7d4b5",
       "module": "slopbot__valueRequests",
       "stories": [
         {
@@ -37527,7 +37527,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none",
-          "line": 261
+          "line": 269
         }
       ],
       "rules": [
@@ -37610,14 +37610,18 @@
             "parked",
             "lastChecked",
             "nextInRotation",
+            "checkedNow",
             "canCheckParked",
             "checkParked",
-            "lawInactiveCheckResumesNothing"
+            "canDeferParked",
+            "deferParked",
+            "lawInactiveCheckResumesNothing",
+            "lawFailedReadResumesNothing"
           ]
         },
         {
           "heading": "Story: Lease every source of a group or none / Overlapping groups contend by permanent source ID",
-          "line": 263,
+          "line": 271,
           "definitions": [
             "tokenLive",
             "canClaimGroup",
@@ -37645,7 +37649,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Samples cover siblings, renamed sources, contention and every outcome",
-          "line": 330,
+          "line": 338,
           "definitions": [
             "keyA",
             "keyValues",

@@ -75,6 +75,8 @@ schema CheckRow { repository_id: number; owner: string; repo: string; checked_at
 schema DueRow { delivery_id: string; installation_id: number; repository_id: number; owner: string; repo: string; pull_request_number: number }
 schema ParkedRow { repository_id: number; owner: string; repo: string }
 
+export error ParkedChecksFailed { repositories: ReadonlyArray<number> }
+
 const parkedRow = sql`p.state = 'waiting' AND p.outcome = 'parked' AND p.retry_at IS NULL`
 
 function installationRead(scope: Statement): Statement {
@@ -307,11 +309,15 @@ export effect function ownsRequest(claim: Claim) {
   return tokenLive(current.state, current.names.tokens.get(claim.token) ?? 0)
 }
 
+function parkedTarget(target: Target) {
+  return { repository: target.repositoryId, owner: target.owner, repo: target.repo }
+}
+
 export effect function checkParked(target: Target, registry: RegistryObservation) {
   const now = try nowSeconds()
   const at = try isoAt(now * 1000)
   return update(aggregate(parkedScope(target), { now, run: idle, wanted: [] }), (current) => effect {
-    const next = try apply(current.state, { type: "checkParked", target: { repository: target.repositoryId, owner: target.owner, repo: target.repo }, registry })
+    const next = try apply(current.state, { type: "checkParked", target: parkedTarget(target), registry })
     const resumed = current.state.deliveries.filter((before, index) => parked(before) && !parked(next.deliveries[index] ?? before)).length
     return { value: resumed, writes: [checkWrite(target, at), ...resumed > 0 ? [resumeWrite(target, at)] : []] } satisfies Decision<number>
   }) catch effect (error) => match (error) {
@@ -319,6 +325,24 @@ export effect function checkParked(target: Target, registry: RegistryObservation
     when Conflict: undefined;
     default: throw error;
   }
+}
+
+export effect function deferParked(target: Target) {
+  const now = try nowSeconds()
+  const at = try isoAt(now * 1000)
+  return update(aggregate(parkedScope(target), { now, run: idle, wanted: [] }), (current) => effect {
+    try apply(current.state, { type: "deferParked", target: parkedTarget(target) })
+    return { value: true, writes: [checkWrite(target, at)] } satisfies Decision<boolean>
+  }) catch effect (error) => match (error) {
+    when Rejected: undefined;
+    when Conflict: undefined;
+    default: throw error;
+  }
+}
+
+effect function checkedTarget(target: Target) {
+  const { observation } = try observe(target)
+  return (try checkParked(target, observation)) ?? 0
 }
 
 export effect function resumeParked(limit = parkedChecksPerRun) {
@@ -329,10 +353,18 @@ export effect function resumeParked(limit = parkedChecksPerRun) {
       ON c.repository_id = parked.repository_id AND c.owner = parked.owner AND c.repo = parked.repo
     ORDER BY c.checked_at IS NOT NULL, c.checked_at, parked.repository_id, parked.owner, parked.repo LIMIT ${limit}`)
   let resumed = 0
-  for (const target of targets) {
-    const { observation } = try observe({ owner: target.owner, repo: target.repo, repositoryId: target.repository_id })
-    resumed += (try checkParked({ repositoryId: target.repository_id, owner: target.owner, repo: target.repo }, observation)) ?? 0
+  const failed: number[] = []
+  for (const row of targets) {
+    const target: Target = { repositoryId: row.repository_id, owner: row.owner, repo: row.repo }
+    const outcome = try exit(checkedTarget(target))
+    if (Exit.isSuccess(outcome)) resumed += outcome.value
+    else {
+      failed.push(row.repository_id)
+      try Effect.logError("slopbot parked check failed", { repository: row.repository_id }, outcome.cause)
+      try deferParked(target)
+    }
   }
+  if (failed.length > 0) throw new ParkedChecksFailed({ repositories: failed })
   return resumed
 }
 
