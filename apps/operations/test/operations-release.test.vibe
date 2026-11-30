@@ -481,6 +481,8 @@ mkdir -p "$BUNDLE/github"
     const prepare = jobOf(deploy, "prepare")
     const restoreMemo = jobOf(deploy, "restore_memo")
     const reserve = stepOf(prepare, "Reserve checked bundle time for hosted main collection")
+    const mint = stepOf(prepare, "Mint collector token")
+    const mints = (run: Run) => runs(mint.if, contextOf(run))
     const memoSteps = [stepOf(prepare, "Save the collection memo for the next trusted collection"), stepOf(prepare, "Save accepted implementation evidence for the next trusted collection")]
     const savesMemo = (ref: string, outcome: string) => memoSteps.map((step) => runs(step.if, { ...contextOf({ ref }), steps: { live_ledger: { outcome } } }))
     const lane = (run: Run) => {
@@ -532,6 +534,13 @@ mkdir -p "$BUNDLE/github"
     }
     return {
       prepareNeedsMemo: (prepare.needs ?? []).includes("restore_memo"),
+      mintsCollectorToken: {
+        mainPush: mints({ ref: "main", event: "push" }),
+        mainManual: mints({ ref: "main", event: "workflow_dispatch", inputs: { use_published_data: false } }),
+        mainRetained: mints({ ref: "main", event: "workflow_dispatch", inputs: { use_published_data: true } }),
+        developPush: mints({ ref: "develop", event: "push" }),
+        developManual: mints({ ref: "develop", event: "workflow_dispatch", inputs: { use_published_data: false } }),
+      },
       savesMemo: { collected: savesMemo("main", "success"), stopped: savesMemo("main", "failure"), skipped: savesMemo("main", "skipped"), staging: savesMemo("develop", "failure") },
       lanes: {
         freshOnCollector: lane({ ref: "main", event: "push", collectorRunner: "slop-collector", hosted: false }),
@@ -1383,6 +1392,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       busyResume: { code: 1, dispatched: 0, reruns: [] },
       workflows: {
         prepareNeedsMemo: true,
+        mintsCollectorToken: { mainPush: true, mainManual: true, mainRetained: false, developPush: false, developManual: false },
         savesMemo: { collected: [true, true], stopped: [true, true], skipped: [false, false], staging: [false, false] },
         lanes: {
           freshOnCollector: { runsOn: "slop-collector", group: "slop-quality-refs/heads/main-collect", timeout: "1440", deadline: "72000", reserves: false, restoresMemo: true },

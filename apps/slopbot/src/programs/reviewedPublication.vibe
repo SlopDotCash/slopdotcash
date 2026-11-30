@@ -1,12 +1,13 @@
 // spec/points/reviewedHistory.md, "An owner recipient correction redistributes an unchanged October pool by the reviewed weights"; spec/points/corrections.md, "October replacement PRs credit the verified original contributors by their accepted lines"
-import { systemGit } from "@repo/platform/git"
+import { systemGit, withPublicGitObjects } from "@repo/platform/git"
 import { sha256Of } from "@repo/platform/git/bytes"
-import { type NativeCarrierGroupRequest, type NativeCarrierRequest, type VerifiedNativeCarrierCorrection, publishReviewedHistoricalPoints } from "@repo/points/corrections"
-import { collectEvidence } from "../value/evidence/collect.vibe"
-import type { Evidence, RegisteredRepository } from "../value/evidence/types.vibe"
+import { type NativeCarrierGroupRequest, type NativeCarrierRequest, type NativeDistinctCarrierRequest, type VerifiedNativeCarrierCorrection, publishReviewedHistoricalPoints } from "@repo/points/corrections"
+import { collectEvidence, pullCommits, read } from "../value/evidence/collect.vibe"
+import { type Evidence, Pull, type RegisteredRepository } from "../value/evidence/types.vibe"
 import { collectRetainedMergeReferences } from "../value/retained/reference.vibe"
 import { acceptanceWith } from "../value/workUnits/acceptance.vibe"
-import { CarrierLineProofUnavailable } from "../value/workUnits/carrierLines.vibe"
+import { verifyDistinctCarrier } from "../value/workUnits/carrierDistinct.vibe"
+import { CarrierLineProofUnavailable, readCarrierGit } from "../value/workUnits/carrierLines.vibe"
 import { collectNativeCarrierGroup, verifiedCarrierWeights } from "../value/workUnits/carrierGroup.vibe"
 import { collectNativeCarrierProof } from "../value/workUnits/carrierProof.vibe"
 import { nativeMergeDeferralOnly } from "../value/workUnits/native.vibe"
@@ -64,8 +65,56 @@ export effect function verifiedNativeCarrierGroup(request: NativeCarrierGroupReq
   }
 }
 
+function distinctPullMatches(pull: Pull | undefined, carrier: NativeCarrierRequest): pull is Pull {
+  return pull !== undefined && pull.node_id === carrier.carrier.id && pull.number === carrier.carrier.number &&
+    pull.html_url === `https://github.com/${carrier.repository}/pull/${carrier.carrier.number}` && pull.state === "closed" &&
+    pull.head.sha === carrier.carrier.headSha && Date.parse(pull.merged_at ?? "") === Date.parse(carrier.carrier.mergedAt) &&
+    pull.merge_commit_sha === carrier.acceptedSha && Number.isSafeInteger(pull.commits) && pull.commits > 0
+}
+
+export effect function verifiedNativeDistinctCarrier(request: NativeDistinctCarrierRequest, acquire = withPublicGitObjects) {
+  const { carrier, firstParentSha, officialMerges } = request
+  const root = `/repos/${carrier.repository}`
+  const path = `${root}/pulls/${carrier.carrier.number}`
+  const pull = try read(path, Pull)
+  if (!distinctPullMatches(pull, carrier)) throw new CarrierLineProofUnavailable({ reason: "Distinct carrier lifecycle changed" })
+  const commits = try pullCommits(root, path, pull, request.mode === "verify")
+  const after = try read(path, Pull)
+  const memberIds = new Set(commits.map(({ sha }) => sha))
+  if (!distinctPullMatches(after, carrier) || after.base.sha !== pull.base.sha || after.commits !== pull.commits ||
+    memberIds.size !== pull.commits || memberIds.size !== commits.length || !memberIds.has(pull.head.sha)) {
+    throw new CarrierLineProofUnavailable({ reason: "Distinct carrier submitted membership changed" })
+  }
+  const repository = { id: carrier.repositoryDatabaseId, node_id: carrier.repositoryNodeId, full_name: carrier.repository, private: false }
+  const nativeScope = [firstParentSha, pull.head.sha, carrier.acceptedSha]
+  if (request.mode === "discover") {
+    const submitted = pull.base.sha === firstParentSha ? memberIds : try acquire(repository, nativeScope, (directory) => effect {
+      const range = try readCarrierGit(directory, ["rev-list", pull.head.sha, "^" + firstParentSha])
+      return new Set(range.trimEnd().split("\n"))
+    })
+    if (officialMerges.some(({ id, acceptedSha }) => id !== carrier.carrier.id && acceptedSha !== null && submitted.has(acceptedSha))) {
+      throw new CarrierLineProofUnavailable({ reason: "A direct carrier with accepted components requires the native distinct carrier selector" })
+    }
+    return undefined
+  }
+  if (pull.base.sha !== firstParentSha || officialMerges.some(({ acceptedSha }) => acceptedSha === null)) {
+    throw new CarrierLineProofUnavailable({ reason: "Distinct carrier first-parent census is incomplete" })
+  }
+  const earlier = [...request.earlierPositive.sources, ...request.earlierPositive.laterCandidates].filter(({ mergedAt }) => mergedAt <= carrier.carrier.mergedAt)
+  const proof = try acquire(repository, [...new Set([...nativeScope, ...earlier.map(({ acceptedSha }) => acceptedSha)])],
+    (directory) => verifyDistinctCarrier(directory, {
+      target: carrier, earlierPositive: request.earlierPositive,
+      officialMerges: officialMerges.flatMap((row) => row.acceptedSha === null ? [] : [{ ...row, acceptedSha: row.acceptedSha }]),
+      history: { baseSha: firstParentSha, headSha: pull.head.sha, commitCount: pull.commits,
+        commits: commits.map(({ sha, parents, author }) => ({ sha, parents: parents.map((parent) => parent.sha),
+          author: author === null ? null : { nodeId: author.node_id, type: author.type } })) },
+      authors: new Map(commits.flatMap(({ sha, author }) => author === null ? [] : [[sha, author] as const])),
+    }))
+  return { ...proof.proof, retainedSourceIds: proof.retained.map(({ id }) => id) } satisfies VerifiedNativeCarrierCorrection
+}
+
 export effect function reviewedHistoricalPublication(args: ReadonlyArray<string>) {
   provide systemGit {
-    return try publishReviewedHistoricalPoints(args, verifiedNativeCarrier, verifiedNativeCarrierGroup)
+    return try publishReviewedHistoricalPoints(args, verifiedNativeCarrier, verifiedNativeCarrierGroup, verifiedNativeDistinctCarrier)
   }
 }
