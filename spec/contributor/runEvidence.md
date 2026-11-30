@@ -109,7 +109,7 @@ pure def abstractPhase(s: TraceRun): E::EvidencePhase =
   else if (s.selected.digest == "") E::Undecided
   else if (s.storedDigest == s.selected.digest) E::Stored
   else E::UploadFailed
-pure def refinesE(s: TraceRun): E::Evidence =
+pure def refinesE(s: TraceRun): E::EvidenceState =
   { ...E::initial, phase: abstractPhase(s), digest: s.selected.digest, size: s.selected.size, storedDigest: s.storedDigest }
 pure def sometimesConfirmed(s: TraceRun): bool = s.phase == Confirmed
 pure def sometimesChangedRefused(s: TraceRun): bool = s.failure and s.phase == LocalIdle and s.storedDigest != ""
