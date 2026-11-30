@@ -53,6 +53,28 @@ pure def lawReadingOfAnotherAssetIsRefused(network: int, asset: int, reading: As
   (reading.network != network or reading.asset != asset) implies not(assetVerified(network, asset, reading))
 pure def lawDecimalsBounded(network: int, asset: int, reading: AssetReading): bool =
   assetVerified(network, asset, reading) implies (reading.decimals >= 0 and reading.decimals <= maxRewardAssetDecimals)
+type RewardAssetWrite = AssetCreated | AssetRevised | AssetReplaced | StoredApplicationPublished
+type AssetOutcome = AssetAccepted | AssetRefused | AssetRetry
+pure def chainReadNeeded(write: RewardAssetWrite, storedNetwork: int, storedAsset: int, network: int, asset: int): bool =
+  write == AssetCreated or (write != StoredApplicationPublished and (network != storedNetwork or asset != storedAsset))
+pure def assetOutcome(network: int, asset: int, reading: AssetReading): AssetOutcome =
+  if (assetVerified(network, asset, reading)) AssetAccepted
+  else if (reading.result == ChainReadUnreachable) AssetRetry
+  else AssetRefused
+pure def lawCreationReadsChain(storedNetwork: int, storedAsset: int, network: int, asset: int): bool =
+  chainReadNeeded(AssetCreated, storedNetwork, storedAsset, network, asset)
+pure def lawPublicationReadsNoChain(storedNetwork: int, storedAsset: int, network: int, asset: int): bool =
+  not(chainReadNeeded(StoredApplicationPublished, storedNetwork, storedAsset, network, asset))
+pure def lawUnchangedResubmissionReadsNoChain(write: RewardAssetWrite, network: int, asset: int): bool =
+  write != AssetCreated implies not(chainReadNeeded(write, network, asset, network, asset))
+pure def lawChangedAssetIsRead(write: RewardAssetWrite, storedNetwork: int, storedAsset: int, network: int, asset: int): bool =
+  ((write == AssetRevised or write == AssetReplaced) and (network != storedNetwork or asset != storedAsset))
+    implies chainReadNeeded(write, storedNetwork, storedAsset, network, asset)
+pure def lawUnreachableIsRetry(network: int, asset: int, reading: AssetReading): bool =
+  reading.result == ChainReadUnreachable implies assetOutcome(network, asset, reading) == AssetRetry
+pure def lawChainRefusalIsRefused(network: int, asset: int, reading: AssetReading): bool =
+  reading.result == ChainReadRefused implies assetOutcome(network, asset, reading) == AssetRefused
+pure val writeValues = Set(AssetCreated, AssetRevised, AssetReplaced, StoredApplicationPublished)
 pure val readingValues = Set(noAssetReading, { network: 1, asset: 1, decimals: 6, result: ChainReadDone },
   { network: 1, asset: 2, decimals: 18, result: ChainReadDone }, { network: 1, asset: 1, decimals: 6, result: ChainReadRefused },
   { network: 2, asset: 1, decimals: 9, result: ChainReadDone }, { network: 1, asset: 2, decimals: 37, result: ChainReadDone })

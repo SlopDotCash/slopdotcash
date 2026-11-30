@@ -399,7 +399,7 @@
     },
     {
       "path": "spec/backend/accounts.md",
-      "sha256": "740be3a6b1da177263a3f7ce1db9ef9d5c5e5a50f39e259ca6250ffb51d3e6e0",
+      "sha256": "c20c36fb85345727bfd9d12f520261d649a6c92b3b167673607c52fe91a0549c",
       "module": "backend__accounts",
       "stories": [
         {
@@ -408,15 +408,15 @@
         },
         {
           "heading": "Story: Close and reopen an account without losing history",
-          "line": 302
+          "line": 293
         },
         {
           "heading": "Story: Connect an optional public X profile",
-          "line": 359
+          "line": 360
         },
         {
           "heading": "Story: Keep mail consent tied to the signed-in account",
-          "line": 419
+          "line": 421
         }
       ],
       "rules": [
@@ -465,20 +465,14 @@
             "signIn",
             "canSignInStorageFailed",
             "signInStorageFailed",
-            "welcomeShown",
-            "socialShown",
-            "alwaysParticipationAwardsHistorical",
-            "stepNoNewParticipationAward",
             "stepSignInPreservesEmail",
             "stepPublicationOnlyBySignIn",
-            "hasActor",
-            "lawLateJoinHasNoWelcome",
-            "lawEarlyJoinKeepsWelcome"
+            "hasActor"
           ]
         },
         {
           "heading": "Story: Sign in with GitHub and keep one immutable account / Only the configured owner, while a current administrator, gets a seven-day session",
-          "line": 178,
+          "line": 169,
           "definitions": [
             "ownerSessionLifetime",
             "lifetimeFor",
@@ -488,7 +482,7 @@
         },
         {
           "heading": "Story: Sign in with GitHub and keep one immutable account / An ordinary sign-in cannot reopen a closed account; explicit reopening can",
-          "line": 200,
+          "line": 191,
           "definitions": [
             "canRefuseClosedSignIn",
             "refuseClosedSignIn",
@@ -501,7 +495,7 @@
         },
         {
           "heading": "Story: Sign in with GitHub and keep one immutable account / Sign-out ends only the caller's session and revocation never reaches another account",
-          "line": 225,
+          "line": 216,
           "definitions": [
             "canSignOut",
             "signOut",
@@ -518,7 +512,7 @@
         },
         {
           "heading": "Story: Sign in with GitHub and keep one immutable account / Active memberships are public and a hide request is refused",
-          "line": 261,
+          "line": 252,
           "definitions": [
             "canPublishMembership",
             "publishMembership",
@@ -528,7 +522,7 @@
         },
         {
           "heading": "Story: Sign in with GitHub and keep one immutable account / Public reads show only public open members and never publish anything",
-          "line": 276,
+          "line": 267,
           "definitions": [
             "publicPeople",
             "memberLookup",
@@ -542,7 +536,7 @@
         },
         {
           "heading": "Story: Close and reopen an account without losing history / Confirmed closure ends every session, hides the membership, disconnects X and withdraws both email consents",
-          "line": 307,
+          "line": 298,
           "definitions": [
             "canClose",
             "close",
@@ -554,14 +548,20 @@
         },
         {
           "heading": "Story: Close and reopen an account without losing history / Telegram stays retired and historical participation awards stay frozen",
-          "line": 344,
+          "line": 335,
           "definitions": [
-            "stepTelegramFrozen"
+            "stepTelegramFrozen",
+            "welcomeShown",
+            "socialShown",
+            "alwaysParticipationAwardsHistorical",
+            "stepNoNewParticipationAward",
+            "lawLateJoinHasNoWelcome",
+            "lawEarlyJoinKeepsWelcome"
           ]
         },
         {
           "heading": "Story: Connect an optional public X profile / The X flow is started by a live session and committed only while that session lives",
-          "line": 363,
+          "line": 364,
           "definitions": [
             "canStartX",
             "startX",
@@ -585,7 +585,7 @@
         },
         {
           "heading": "Story: Keep mail consent tied to the signed-in account / Email requests, verification and consent changes need a live session of the same account, and the outbox sees each change",
-          "line": 425,
+          "line": 427,
           "definitions": [
             "otherAccountsRecent",
             "senderMember",
@@ -617,7 +617,7 @@
         },
         {
           "heading": "Story: Keep mail consent tied to the signed-in account / Every account outcome is reachable from the launch state",
-          "line": 517,
+          "line": 519,
           "definitions": [
             "identityStart",
             "canIdentityStart",
@@ -724,11 +724,11 @@
         },
         {
           "target": "./email.md",
-          "line": 429
+          "line": 431
         },
         {
           "target": "./identity.md",
-          "line": 527
+          "line": 529
         }
       ]
     },
@@ -3249,7 +3249,7 @@
     },
     {
       "path": "spec/backend/rewardAsset.md",
-      "sha256": "63b8e4870b399adb92851e13ba1ada3f2af9956c11ea47539beea7ebb22c97f4",
+      "sha256": "9bbc407724deb5bd6e90c935ce1a7b5c1acc4c1f7ff35f3e32a1f40955875ba1",
       "module": "backend__rewardAsset",
       "stories": [
         {
@@ -3270,6 +3270,17 @@
             "lawUnreadAssetIsRefused",
             "lawReadingOfAnotherAssetIsRefused",
             "lawDecimalsBounded",
+            "RewardAssetWrite",
+            "AssetOutcome",
+            "chainReadNeeded",
+            "assetOutcome",
+            "lawCreationReadsChain",
+            "lawPublicationReadsNoChain",
+            "lawUnchangedResubmissionReadsNoChain",
+            "lawChangedAssetIsRead",
+            "lawUnreachableIsRetry",
+            "lawChainRefusalIsRefused",
+            "writeValues",
             "readingValues"
           ]
         }
@@ -17836,7 +17847,7 @@
     },
     {
       "path": "spec/points/authorship.md",
-      "sha256": "618e00ab946dd46fa6c5bb7b43289ba03ee13f065129bef8d6b41c0badec59d9",
+      "sha256": "afe3c13f47d4f8853041a5fcf2ca57efcd76c2be38678b9abc8d7c47e16651c5",
       "module": "points__authorship",
       "stories": [
         {
@@ -17845,7 +17856,7 @@
         },
         {
           "heading": "Story: Hold fresh implementation credit the census cannot prove",
-          "line": 360
+          "line": 362
         }
       ],
       "rules": [
@@ -17908,7 +17919,7 @@
         },
         {
           "heading": "Story: Credit the implementation author without rewarding a carrier PR / Only accepted unique commits contribute line weight, a merge only through its one merge resolution",
-          "line": 140,
+          "line": 142,
           "definitions": [
             "creditedElsewhere",
             "canObserveAcceptance",
@@ -17924,7 +17935,7 @@
         },
         {
           "heading": "Story: Credit the implementation author without rewarding a carrier PR / A late author link repairs a credited fallback by an appended correction",
-          "line": 172,
+          "line": 174,
           "definitions": [
             "canRepair",
             "repair",
@@ -17948,7 +17959,7 @@
         },
         {
           "heading": "Story: Credit the implementation author without rewarding a carrier PR / A fresh complete re-read resolves a held conflict",
-          "line": 208,
+          "line": 210,
           "definitions": [
             "canReread",
             "reread"
@@ -17956,7 +17967,7 @@
         },
         {
           "heading": "Story: Credit the implementation author without rewarding a carrier PR / Recipient line weights sum additions plus deletions over claimed commit paths",
-          "line": 222,
+          "line": 224,
           "definitions": [
             "PathClaim",
             "LineTally",
@@ -17981,7 +17992,7 @@
         },
         {
           "heading": "Story: Credit the implementation author without rewarding a carrier PR / A joint assessment credits a retained copy to its original author, a verified repair to its accepted author, and holds an unverified repair",
-          "line": 280,
+          "line": 282,
           "definitions": [
             "RetainedCopy",
             "CopyCredit",
@@ -18002,7 +18013,7 @@
         },
         {
           "heading": "Story: Credit the implementation author without rewarding a carrier PR / Simulation samples exercise linked, unlinked, conflicting and ineligible evidence",
-          "line": 334,
+          "line": 336,
           "definitions": [
             "actorValues",
             "kindValues",
@@ -18019,7 +18030,7 @@
         },
         {
           "heading": "Story: Hold fresh implementation credit the census cannot prove / A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census",
-          "line": 367,
+          "line": 369,
           "definitions": [
             "CreditSelection",
             "requiresNativeTextProof",
@@ -18034,7 +18045,7 @@
         },
         {
           "heading": "Story: Hold fresh implementation credit the census cannot prove / Earlier accepted work owns its commits across windows, and a standalone assessment that overlaps it waits for joint review",
-          "line": 429,
+          "line": 431,
           "definitions": [
             "ownsAcceptedOrdinaryCommit",
             "usesEarlierOwners",
@@ -18091,7 +18102,7 @@
         },
         {
           "target": "./allocation.md",
-          "line": 297
+          "line": 299
         }
       ]
     },
@@ -20167,7 +20178,7 @@
     },
     {
       "path": "spec/points/penalties.md",
-      "sha256": "c1742ee7c684dad0fef550846551d487ed480540078b6c13f834423efa567a64",
+      "sha256": "1ea8f475e1a4d0dd8671510aa967718a69cb593160f9e7e7bd515a0678fdf111",
       "module": "points__penalties",
       "stories": [
         {
@@ -20176,7 +20187,7 @@
         },
         {
           "heading": "Story: Standing is recomputed from the bucket, and frozen rewards never change",
-          "line": 135
+          "line": 136
         }
       ],
       "rules": [
@@ -20237,7 +20248,7 @@
         },
         {
           "heading": "Story: Standing is recomputed from the bucket, and frozen rewards never change / Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order",
-          "line": 137,
+          "line": 138,
           "definitions": [
             "lawStandingFloor",
             "sometimesLateCreditDebited",
@@ -20246,7 +20257,7 @@
         },
         {
           "heading": "Story: Standing is recomputed from the bucket, and frozen rewards never change / A frozen reward weight is captured once and later Points history cannot change it",
-          "line": 153,
+          "line": 154,
           "definitions": [
             "isFrozen",
             "rewardWeight",
@@ -20259,7 +20270,7 @@
         },
         {
           "heading": "Story: Standing is recomputed from the bucket, and frozen rewards never change / Simulation samples exercise missing, matching and conflicting evidence",
-          "line": 174,
+          "line": 175,
           "definitions": [
             "bucketValues",
             "sourceValues",
@@ -22020,18 +22031,18 @@
     },
     {
       "path": "spec/security/admission.md",
-      "sha256": "fff2c2ad7c8d9970a8eb7f5f090e64bb7109e9975c8f08716978e76d1c51df99",
+      "sha256": "b066d3c26a689a67215b2113341adb132388dc90c470f750760bb1af959d611c",
       "module": "security__admission",
       "stories": [
         {
           "heading": "Story: Review every acquired item before granting admission",
-          "line": 30
+          "line": 36
         }
       ],
       "rules": [
         {
           "heading": "Story: Review every acquired item before granting admission / An assessment is bound to its queued revision, commit and template",
-          "line": 36,
+          "line": 42,
           "definitions": [
             "Disposition",
             "Refusal",
@@ -22056,7 +22067,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / Each attempt starts from nothing and a service failure leaves the assessment pending",
-          "line": 85,
+          "line": 91,
           "definitions": [
             "ServiceFailure",
             "resetRun",
@@ -22070,7 +22081,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / Acquisition binds one shallow fetch of the exact commit",
-          "line": 124,
+          "line": 130,
           "definitions": [
             "FetchOutcome",
             "Fetch",
@@ -22083,7 +22094,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / A replaced template requeues the pending assessment with its original commit",
-          "line": 169,
+          "line": 175,
           "definitions": [
             "canRequeueWithTemplate",
             "requeueWithTemplate",
@@ -22093,7 +22104,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / Every reviewed batch covers the next unreviewed inventory entries",
-          "line": 188,
+          "line": 194,
           "definitions": [
             "canReviewBatch",
             "reviewBatch",
@@ -22108,7 +22119,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / Risky artifacts run in an isolated sandbox without network or secrets",
-          "line": 224,
+          "line": 230,
           "definitions": [
             "BehaviorAnalysis",
             "ArtifactRun",
@@ -22120,7 +22131,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / The primary review decides and an ambiguous or high-risk finding needs the specialist",
-          "line": 253,
+          "line": 259,
           "definitions": [
             "PrimaryOutcome",
             "SpecialistOutcome",
@@ -22139,7 +22150,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / Synthesis decides the repository result and confirmed malice needs trusted evidence",
-          "line": 300,
+          "line": 306,
           "definitions": [
             "reviewsComplete",
             "cleanEvidence",
@@ -22153,7 +22164,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / A reused clean result cites one original clean scan of the same repository and commit",
-          "line": 330,
+          "line": 336,
           "definitions": [
             "ReuseOrigin",
             "canReuse",
@@ -22166,7 +22177,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / Evidence durability precedes a clean or malicious publication",
-          "line": 368,
+          "line": 374,
           "definitions": [
             "Retention",
             "canRetain",
@@ -22177,7 +22188,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / Publication records its intent, sends once, keeps uncertainty and records the result exactly once",
-          "line": 393,
+          "line": 399,
           "definitions": [
             "ReceiptKind",
             "Receipt",
@@ -22209,7 +22220,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / A signed service request binds method, path, timestamp and body digest and is refused outside a five-minute window",
-          "line": 464,
+          "line": 470,
           "definitions": [
             "signatureWindowMs",
             "SignedFields",
@@ -22227,7 +22238,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / An explicit later investigation controls admission while it is open",
-          "line": 515,
+          "line": 521,
           "definitions": [
             "canOpenInvestigation",
             "openInvestigation",
@@ -22242,7 +22253,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / The outcome and the per-assessment record are what enforcement reads",
-          "line": 542,
+          "line": 548,
           "definitions": [
             "Outcome",
             "AssessmentRecord",
@@ -22275,7 +22286,7 @@
         },
         {
           "heading": "Story: Review every acquired item before granting admission / Simulation weights steer runs to each outcome",
-          "line": 603,
+          "line": 609,
           "definitions": [
             "weight_acquire",
             "weight_reviewBatch",
@@ -22305,16 +22316,20 @@
           "line": 15
         },
         {
+          "target": "./enforcement.md",
+          "line": 24
+        },
+        {
           "target": "./sandbox.md",
-          "line": 226
+          "line": 232
         },
         {
           "target": "./evidence.md",
-          "line": 377
+          "line": 383
         },
         {
           "target": "./enforcement.md",
-          "line": 481
+          "line": 487
         }
       ]
     },
@@ -24354,7 +24369,7 @@
     },
     {
       "path": "spec/security/remediation.md",
-      "sha256": "08c6863e73ed6a597bcb5852889a87e2061c1580a4e1591553d3d462d8dffb4c",
+      "sha256": "1c4d60a4f75d4e6b1e6aef172a28e6c7abc5193a3a07ce537818ce8e6a666489",
       "module": "security__remediation",
       "stories": [
         {
@@ -24406,7 +24421,7 @@
         },
         {
           "heading": "Story: Verify remediation and approve exact disclosure independently / Only separately approved exact redacted content is disclosed, with embargo history",
-          "line": 83,
+          "line": 85,
           "definitions": [
             "canDecideDisclosure",
             "decideDisclosure",
@@ -24421,7 +24436,7 @@
         },
         {
           "heading": "Story: Verify remediation and approve exact disclosure independently / Simulation samples",
-          "line": 114,
+          "line": 116,
           "definitions": [
             "byValues",
             "actorValues",

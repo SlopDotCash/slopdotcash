@@ -120,9 +120,10 @@ assertion is refused as `identity_expired` and changes nothing. The
 assertion's GitHub identity is the only identity source. The batch then
 upserts the member, publishes the membership and any existing X link, issues
 a session and deletes every expired session. A first join records
-`joinedAt`; later sign-ins keep it and only update the login. Existing
-private memberships and X links become public here and only here; a public
-read never publishes. A joined node ID that already keys another GitHub
+`joinedAt`; later sign-ins keep it and only update the login. Sign-in
+publishes existing private memberships and X links; otherwise only reopening
+or the member's own publish request makes one public, and a public read never
+publishes. A joined node ID that already keys another GitHub
 account, or a failed batch, leaves the assertion consumed and issues no
 session (503). Sign-in never changes email enrollment.
 
@@ -157,22 +158,12 @@ pure def signIn(s: Accounts, token: int): Accounts = admitMember(token, s)
 pure def canSignInStorageFailed(s: Accounts, token: int): bool = I::canConsume(s.identity, token, I::PointsWeb)
 pure def signInStorageFailed(s: Accounts, token: int): Accounts =
   { ...s, identity: I::consume(s.identity, token, I::PointsWeb), refusedSignIns: s.refusedSignIns.append(token) }
-pure def welcomeShown(m: Member): int = if (m.joinedAt > 0 and m.joinedAt < participationPointsEnd) 5 else 0
-pure def socialShown(s: Accounts, actor: int): int =
-  s.xAwards.select(a => a.actor == actor and a.at < participationPointsEnd).foldl(0, (sum, a) => sum + a.points)
-pure def alwaysParticipationAwardsHistorical(s: Accounts): bool =
-  s.xAwards.every(a => a.at < participationPointsEnd and a.points > 0 and a.actor > 0)
-pure def stepNoNewParticipationAward(before: Accounts, after: Accounts): bool = after.xAwards == before.xAwards
 pure def stepSignInPreservesEmail(before: Accounts, via: str, after: Accounts): bool =
   (via == "signIn" or via == "reopen") implies before.members.every(m => memberByActor(after, m.actor).email == m.email)
 pure def stepPublicationOnlyBySignIn(before: Accounts, via: str, after: Accounts): bool =
   after.members.every(m => (m.public and not(memberByActor(before, m.actor).public) and hasActor(before, m.actor))
     implies (via == "signIn" or via == "reopen" or via == "publishMembership"))
 pure def hasActor(s: Accounts, actor: int): bool = s.members.some(m => m.actor == actor)
-pure def lawLateJoinHasNoWelcome(t: int): bool =
-  t >= participationPointsEnd implies welcomeShown({ ...absentMember, actor: 1, githubId: 1, login: "a", joinedAt: t }) == 0
-pure def lawEarlyJoinKeepsWelcome(t: int): bool =
-  (t > 0 and t < participationPointsEnd) implies welcomeShown({ ...absentMember, actor: 1, githubId: 1, login: "a", joinedAt: t }) == 5
 ```
 
 ### Only the configured owner, while a current administrator, gets a seven-day session
@@ -354,6 +345,16 @@ recorded before that date are never rewritten.
 pure def stepTelegramFrozen(before: Accounts, after: Accounts): bool =
   after.telegramClaims == before.telegramClaims
     and after.members.every(m => m.telegramLinked implies memberByActor(before, m.actor).telegramLinked)
+pure def welcomeShown(m: Member): int = if (m.joinedAt > 0 and m.joinedAt < participationPointsEnd) 5 else 0
+pure def socialShown(s: Accounts, actor: int): int =
+  s.xAwards.select(a => a.actor == actor and a.at < participationPointsEnd).foldl(0, (sum, a) => sum + a.points)
+pure def alwaysParticipationAwardsHistorical(s: Accounts): bool =
+  s.xAwards.every(a => a.at < participationPointsEnd and a.points > 0 and a.actor > 0)
+pure def stepNoNewParticipationAward(before: Accounts, after: Accounts): bool = after.xAwards == before.xAwards
+pure def lawLateJoinHasNoWelcome(t: int): bool =
+  t >= participationPointsEnd implies welcomeShown({ ...absentMember, actor: 1, githubId: 1, login: "a", joinedAt: t }) == 0
+pure def lawEarlyJoinKeepsWelcome(t: int): bool =
+  (t > 0 and t < participationPointsEnd) implies welcomeShown({ ...absentMember, actor: 1, githubId: 1, login: "a", joinedAt: t }) == 5
 ```
 
 ## Story: Connect an optional public X profile
@@ -371,7 +372,8 @@ handler, after its own exchange with X, commits or fails a flow. A cancel, a fai
 exchange, a storage failure, a dead session or another member's reservation
 ends the flow and keeps the previous link. Disconnect deletes the link and
 the member's flows and keeps the reservation; reconnecting needs OAuth
-again. A link cannot be hidden.
+again. The member's live session may make an existing private link public,
+and nothing else changes; a link cannot be hidden.
 
 ```quint
 pure def canStartX(s: Accounts, by: int): bool = senderActor(s, by) > 0 and s.xConfigured
