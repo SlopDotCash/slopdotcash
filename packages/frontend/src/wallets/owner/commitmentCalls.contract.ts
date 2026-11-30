@@ -1,4 +1,4 @@
-// spec/settlement/monthlyCommitment.md, "A journal begins with no authorization"
+// spec/settlement/monthlyCommitment.md, "Every attempt is within the frozen allocation and the cap"
 import { vectors } from "../../kernels/vectors.ts";
 import { vaultMonthlyCap, type MonthlyCap, type ProjectReward } from "./commitmentCalls.ts";
 
