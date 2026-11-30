@@ -10,9 +10,14 @@ The funding line is the passed governance proposal's finalized transfer of
 exactly 2,000,000 program tokens, the whole-root growth limit; each project
 has a lifetime cap of 250,000 program tokens. Both limits are defined here
 once and used by accrual, publication and the distributor. The funding
-evidence names the proposal, its outcome and the finalized transaction. The root watcher must be operated by
-someone other than the root poster. The owner can return the program to off
-at any time; that stops accrual and posting and preserves history.
+evidence names the proposal, its outcome and the finalized transaction. Only
+the owner acts on this configuration. The owner starts a dry run from off,
+which needs the recorded reactivation approval. The owner records the funding
+evidence once and starts the root watcher, which must be operated by someone
+other than the root poster and report a heartbeat. Neither is changed while
+posting. The owner activates posting only from a dry run, once the token,
+funding and watcher are recorded. The owner can return the program to off at
+any time; that stops accrual and posting and preserves history.
 
 ```quint
 type ReferralMode = Off | DryRun | Posting
