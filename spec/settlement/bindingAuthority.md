@@ -278,8 +278,10 @@ pure def stepHistoryRetained(before: Bindings, after: Bindings): bool =
 pure def alwaysAuthorityNotExcludedRole(b: Bindings): bool =
   if (b.deployed)
     if (b.chain == EvmChain) b.authority.current != b.registrar and b.authority.current != b.upgradeAuthority
+      and (b.pendingUpgradeAuthority == "" or b.authority.current != b.pendingUpgradeAuthority)
     else b.authority.current != b.owner and b.authority.current != b.feeRecipient and b.authority.current != b.rotationAuthority
   else b.authority.current != b.registrar and b.authority.current != b.upgradeAuthority
+    and (b.pendingUpgradeAuthority == "" or b.authority.current != b.pendingUpgradeAuthority)
     and b.authority.current != b.owner and b.authority.current != b.feeRecipient and b.authority.current != b.rotationAuthority
 pure def alwaysSolanaDestinationsSafe(b: Bindings): bool = b.chain == SolanaChain implies
   b.history.every(h => h.destination != b.project and h.destination != b.vault)
@@ -288,6 +290,9 @@ pure def stepOnlyRegistrarOrAnyoneRotates(before: Bindings, via: str, after: Bin
 pure def stepDeploymentFixed(before: Bindings, after: Bindings): bool =
   before.deployed implies after.deployed and after.chain == before.chain and after.bindingDelay == before.bindingDelay
     and after.rotationDelay == before.rotationDelay and after.owner == before.owner and after.registrar == before.registrar
+    and after.feeRecipient == before.feeRecipient and after.rotationAuthority == before.rotationAuthority
+    and after.upgradeAuthority == before.upgradeAuthority and after.pendingUpgradeAuthority == before.pendingUpgradeAuthority
+    and after.project == before.project and after.vault == before.vault
 ```
 
 ### With the owner-decision zero delay no cancellation window is ever open
@@ -296,7 +301,11 @@ This is the accepted risk stated above. It follows by arithmetic from a zero
 delay and is a statement of the risk, not evidence of any behavior: on every
 Slop deployment the owner's cancellation is unreachable. The cancellation
 goals below are reachable only on a deployment with a non-zero delay, which
-the contract permits and the owner decision does not use.
+the contract permits and the owner decision does not use. The remaining
+goals are reachable on every deployment: a Solana rotation replaces the
+initial authority, a binding at a later version exists once the authority
+has rotated, an actor is paid at a rebound version, and a zero-delay
+deployment pays.
 
 ```quint
 pure def alwaysZeroDelayLeavesNoVeto(b: Bindings): bool =
