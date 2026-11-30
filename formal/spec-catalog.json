@@ -25948,7 +25948,7 @@
     },
     {
       "path": "spec/settlement/bindingAuthority.md",
-      "sha256": "fdb4802a80335c59df1d1463d7960b59c81ffe37e384151cb5307448f163fff0",
+      "sha256": "3a7e2939e68042a18d04796447022dc5ffbe9bfa4245062e856e7d9dd6e996ad",
       "module": "settlement__bindingAuthority",
       "stories": [
         {
@@ -26081,7 +26081,7 @@
         },
         {
           "heading": "Story: State the guarantees and the accepted risk / With the owner-decision zero delay no cancellation window is ever open",
-          "line": 293,
+          "line": 298,
           "definitions": [
             "alwaysZeroDelayLeavesNoVeto",
             "sometimesCancelledWithDelay",
@@ -26095,7 +26095,7 @@
         },
         {
           "heading": "Story: State the guarantees and the accepted risk / Simulation samples",
-          "line": 315,
+          "line": 324,
           "definitions": [
             "byValues",
             "namedValues",
