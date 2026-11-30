@@ -29942,7 +29942,7 @@
     },
     {
       "path": "spec/settlement/octoberImport.md",
-      "sha256": "e00adc69957f472bbcd269203eb63a50fcf9b3d29b20b909ea67c0176426141d",
+      "sha256": "d5eaedb7f2e0e460acfec2e8aca66b66ad47a3d2777b5e58c1dcb3f3eb210fa3",
       "module": "settlement__octoberImport",
       "stories": [
         {
@@ -30009,7 +30009,7 @@
         },
         {
           "heading": "Story: Write each reviewed October proposal once / Imports, kept workflow proposals, withheld recipients and replays are reachable",
-          "line": 139,
+          "line": 141,
           "definitions": [
             "sometimesImported",
             "sometimesWorkflowProposalKept",
