@@ -15112,7 +15112,7 @@
     },
     {
       "path": "spec/operations/dailyCollection.md",
-      "sha256": "2ecd852f88225c486e9394e0b32ca5a4ea325a15112c963ccd8add46896bf374",
+      "sha256": "fd2644837ebbcec5947f150c10232cd8154e794b798dd6d658979d853d7da9b4",
       "module": "operations__dailyCollection",
       "stories": [
         {
@@ -15160,7 +15160,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A failed collection with a checkpoint is resumed once, never a resume of a resume",
-          "line": 122,
+          "line": 125,
           "definitions": [
             "resumeQuietMinutes",
             "resumePollMinutes",
@@ -15174,7 +15174,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A failed collection that cannot be resumed starts afresh, at most twice a UTC day",
-          "line": 148,
+          "line": 151,
           "definitions": [
             "maxFreshStartsPerDay",
             "freshStartAllowed",
@@ -15188,7 +15188,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A follow-up acts only on a completed trusted main release, and publishes before it resumes or starts afresh",
-          "line": 183,
+          "line": 186,
           "definitions": [
             "FollowedRun",
             "ReleaseRead",
@@ -15202,8 +15202,22 @@
           ]
         },
         {
+          "heading": "Story: Keep published contribution data fresh without a person watching it / A dispatched collection defers the retained-copy check only once the month's closing data is imported",
+          "line": 223,
+          "definitions": [
+            "monthEndGuardMillis",
+            "catchUpWeekday",
+            "deferRetained",
+            "lawUnreadBatchNeverDefers",
+            "lawMonthCloseNeverDefers",
+            "lawMonthEndNeverDefers",
+            "lawSundayNeverDefers",
+            "lawOrdinaryDayDefers"
+          ]
+        },
+        {
           "heading": "Story: Keep published contribution data fresh without a person watching it / Live data older than 48 hours fails the daily run",
-          "line": 220,
+          "line": 261,
           "definitions": [
             "staleLiveMillis",
             "liveDataStale",
@@ -15213,18 +15227,20 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / Simulation samples cover trusted and untrusted runs and the stale boundary",
-          "line": 234,
+          "line": 276,
           "definitions": [
             "trustedRun",
             "followedValues",
             "repositoryValues",
             "releaseValues",
             "liveAgeMillisValues",
+            "millisToNextMonthValues",
+            "weekdayValues",
             "failedTodayValues",
             "liveValues",
             "dataValues",
             "liveAtValues",
-            "profilesStartedAtValues"
+            "collectStartedAtValues"
           ]
         }
       ],
