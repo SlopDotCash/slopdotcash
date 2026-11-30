@@ -11244,7 +11244,7 @@
     },
     {
       "path": "spec/frontend/monthLock.md",
-      "sha256": "ff4501ba01b185d2727a9d1a839fe30484f666fae66096906916db059fa4322c",
+      "sha256": "7f59281d1302e2569be8910a7f7e702752ff14f292f1d8b95acb4684572cee11",
       "module": "frontend__monthLock",
       "stories": [
         {
@@ -11304,7 +11304,7 @@
           ]
         },
         {
-          "heading": "Story: Lock months from the owner's wallet / A failed transaction locks or releases nothing, and an included one waits for the finalized read before the card shows it",
+          "heading": "Story: Lock months from the owner's wallet / A failed transaction locks or releases nothing, an included lock waits for the finalized read before the card shows it, and an included release lowers the shown total at once",
           "line": 135,
           "definitions": [
             "canCheck",
@@ -11313,7 +11313,7 @@
         },
         {
           "heading": "Story: Lock months from the owner's wallet / Rules",
-          "line": 174,
+          "line": 177,
           "definitions": [
             "pendingLock",
             "pendingRelease",
