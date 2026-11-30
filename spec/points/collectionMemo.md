@@ -172,12 +172,17 @@ pure val oidValues = Set("a", "b")
 An earlier answer is a candidate only in incremental mode, only when it is
 younger than its refresh age (`not(expired)`), its recorded fence equals the
 live census fence and every recorded input re-read is unchanged (the same
-`version`). Before any answer is reused, a deterministic sample of the
-candidates, those whose `sample` (the first 32 bits, big-endian, of sha256 of
-`<cutoffAt>` NUL `<outcome id>`) is a multiple of the session's `auditRate`
-(50 when code matches, 10 when code changed without a rules change), is
-recomputed live; one difference in the answer, a hold compared like any other
-answer, discards every reuse of the run. A sampled candidate is never reused. A
+`version`). A deterministic sample of the candidates, those whose `sample`
+(the first 32 bits, big-endian, of sha256 of `<cutoffAt>` NUL `<outcome id>`)
+is a multiple of the session's `auditRate` (50 when code matches, 10 when
+code changed without a rules change), is recomputed live while the session
+audits, and no answer is reused until the audit ends; one difference in the
+answer, a hold compared like any other answer, discards every reuse of the
+run. A sampled candidate is never reused. This machine does not know each
+earlier answer's sample, so it lets the audit end at any time; auditing
+every sampled candidate before the audit ends is an obligation of the shell
+(`attributions` in `apps/slopbot/src/value/collect/inputs.vibe`), not a
+property this machine proves. A
 reused hold is a hold again with the same limitations. A reused answer's
 authors are read live again, and an author no longer eligible for commit credit
 makes the answer live. Every other outcome is computed live.
