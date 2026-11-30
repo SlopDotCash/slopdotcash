@@ -906,6 +906,17 @@
           ]
         },
         {
+          "spec": "spec/backend/wantedItems.md",
+          "rules": [
+            "Story: Post the work a project wants on Slop",
+            "Story: Find the wanted work of a project",
+            "Story: Post the work a project wants on Slop / Only a current owner adds an item, to a repository the project lists, with a title and a description",
+            "Story: Post the work a project wants on Slop / An open item is finished once, as done or withdrawn, and then never changes",
+            "Story: Post the work a project wants on Slop / A write is a same-origin JSON request from a current owner naming an action",
+            "Story: Find the wanted work of a project / The public list serves a project's open items, newest first, at most 50"
+          ]
+        },
+        {
           "spec": "spec/backend/backlogRule.md",
           "rules": [
             "Story: Keep the lists to projects whose maintainers are keeping up"
