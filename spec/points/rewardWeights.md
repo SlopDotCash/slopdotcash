@@ -99,11 +99,11 @@ pure val catValues = Set(J::MergedWork, J::Review, J::Evaluated, J::Evidence, J:
 ### Payout exclusions cover whole months and leave every other weight unchanged
 
 An exclusion names one immutable GitHub actor and the months from its first
-month up to, but not including, its end month (0 means open-ended). Entries
-for one actor never overlap. For November 2026 the exclusion lists of
-`slopdotcash`, `eliza`, `thenetwork` and `asi` stay empty (PRD section 7,
-which names these projects): an exclusion that would cover that month for
-one of them is refused, not silently ignored.
+month up to, but not including, its end month (0 means open-ended). No two
+different entries of one actor overlap. For November 2026 the exclusion
+lists of `slopdotcash`, `eliza`, `thenetwork` and `asi` stay empty (PRD
+section 7, which names these projects): an exclusion that would cover that
+month for one of them is refused, not silently ignored.
 
 ```quint
 type Relationship = Owner | FundedEmployee | RelatedParty
@@ -121,6 +121,8 @@ pure def overlaps(a: Exclusion, b: Exclusion): bool =
   a.actor == b.actor and (b.untilPeriod == 0 or a.fromPeriod < b.untilPeriod) and (a.untilPeriod == 0 or b.fromPeriod < a.untilPeriod)
 pure def novemberAllowed(project: str, x: Exclusion): bool =
   not(novemberEmptyProjects.contains(project) and covers(x, P::november2026))
+pure def alwaysExclusionsDisjoint(s: MonthlyWeights): bool =
+  s.exclusions.every(a => s.exclusions.every(b => a == b or not(overlaps(a, b))))
 pure val projectValues = Set("p", "slopdotcash")
 ```
 

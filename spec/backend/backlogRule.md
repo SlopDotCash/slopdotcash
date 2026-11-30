@@ -253,11 +253,16 @@ The scheduled Slopbot run sends them right after it refreshes merge
 activity; a failure to send never fails that read. No notice names a
 contributor or an amount.
 
-At most one notice is due for a project in a run: before 1 December 2026,
+In any state at most one kind of notice is due: before 1 December 2026,
 only the preview when the project would leave; from 1 December 2026 onward,
 the out notice when it has left rotation, otherwise the warning when
-dormancy is four days away and no catch-up pause is running. Only the
-notice due is sent, and none when nothing is due.
+dormancy is four days away and no catch-up pause is running. Only a notice
+of the kind due is sent, none when nothing is due, and no key is sent
+twice. This machine has no run and does not tie a key to the figures it
+names, so sending at most one notice per project in a run, under the key
+built from that run's figures, is an obligation of the shell
+(`backlogNotices` in `apps/backend/src/projects/backlogNotices.vibe`), not
+a property this machine proves.
 
 ```quint
 pure val inboxKind = "project_revision"

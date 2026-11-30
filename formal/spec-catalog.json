@@ -757,7 +757,7 @@
     },
     {
       "path": "spec/backend/backlogRule.md",
-      "sha256": "b99df6b0a8b26e90c94dec9b221189df14ca41fac2214dd57e377bd5c6654f62",
+      "sha256": "262071e51ea2d8aa1da7b6a5eb3c19c8e0e6521681033681950e7306a085a2da",
       "module": "backend__backlogRule",
       "stories": [
         {
@@ -18530,7 +18530,7 @@
     },
     {
       "path": "spec/points/collectionMemo.md",
-      "sha256": "6575b28a5f3d7fa9db67b6d2a971200ba68bc40351bc887ceef948d83b556331",
+      "sha256": "b7256027c4bc1e63ff63e7199d8e00b5f1316babcc9da9a5a21a1ece7c412700",
       "module": "points__collectionMemo",
       "stories": [
         {
@@ -18634,7 +18634,7 @@
         },
         {
           "heading": "Story: Reach the same collection with fewer reads / The next memo records exactly the live version of every fenced answer and is written only after the snapshot",
-          "line": 236,
+          "line": 241,
           "definitions": [
             "canComputeLive",
             "computeLive",
@@ -18658,7 +18658,7 @@
         },
         {
           "heading": "Story: Reach the same collection with fewer reads / A collection that stops before its snapshot keeps the answers it recorded and the earlier answers it did not reach",
-          "line": 286,
+          "line": 291,
           "definitions": [
             "carriedPrior",
             "partialMemo",
@@ -18671,7 +18671,7 @@
         },
         {
           "heading": "Story: Reach the same collection with fewer reads / Simulation samples include a matching, a changed-rules, a changed-code, an expired and a future memo, and a held earlier answer",
-          "line": 325,
+          "line": 330,
           "definitions": [
             "matchingMemo",
             "expiredMemo",
@@ -21388,7 +21388,7 @@
     },
     {
       "path": "spec/points/reviewedHistory.md",
-      "sha256": "b47b33cce95577603447c64e114698f70f7898d2f314138f3a9c24ac134dd565",
+      "sha256": "23ec0a3d39fc57b093de66617c3cbb55f6dca14419ebf7dc7bcfbbb9765ac0c8",
       "module": "points__reviewedHistory",
       "stories": [
         {
@@ -21461,7 +21461,7 @@
         },
         {
           "heading": "Story: Apply a reviewed historical packet only as the owner reviewed it / A duplicate retirement zeroes only an October pool whose every claim an earlier accepted source already covers",
-          "line": 196,
+          "line": 204,
           "definitions": [
             "AcceptedPromotion",
             "promotionKeepsContent",
@@ -21551,7 +21551,7 @@
         },
         {
           "heading": "Story: Apply a reviewed historical packet only as the owner reviewed it / A historical replay scores only the pinned project's one repository",
-          "line": 551,
+          "line": 559,
           "definitions": [
             "HistoricalScope",
             "HistoricalInput",
@@ -21592,7 +21592,7 @@
         },
         {
           "target": "./authorship.md",
-          "line": 563
+          "line": 571
         }
       ]
     },
@@ -21708,7 +21708,7 @@
     },
     {
       "path": "spec/points/rewardWeights.md",
-      "sha256": "4fabe0d979c1e3333db745eaab7abfbaee4b1e7b17451f5a2dcec8ca0c4edbd1",
+      "sha256": "dd31cb2baf1ceb881471fd401afb11c3ab29fa3982ca853db75078415f1cbba1",
       "module": "points__rewardWeights",
       "stories": [
         {
@@ -21770,12 +21770,13 @@
             "weightsFrom",
             "overlaps",
             "novemberAllowed",
+            "alwaysExclusionsDisjoint",
             "projectValues"
           ]
         },
         {
           "heading": "Story: Derive each month's reward weights from accepted work only / One month's weights follow the journal until settlement freezes them",
-          "line": 127,
+          "line": 129,
           "definitions": [
             "WeightsPhase",
             "MonthlyWeights",
@@ -21805,7 +21806,7 @@
         },
         {
           "heading": "Story: Derive each month's reward weights from accepted work only / Witnesses show exclusion, penalty netting, frozen stability and bans",
-          "line": 198,
+          "line": 200,
           "definitions": [
             "sometimesExcludedActorRemoved",
             "sometimesPenaltyNetted",

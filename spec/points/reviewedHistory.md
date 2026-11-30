@@ -149,10 +149,18 @@ result, whether one or several recipients receive credit, under the decision
 `owner_october_<dossier digest>` with the October reviewed accepted-lines
 reason, and refuses it once the reward period is protected, even when the
 reviewed shares already match the recorded amounts ("An owner-reviewed
-recipient correction redivides the October pool it covers"). How a later
-routine historical reallocation and the rolling snapshot hold the reviewed
-pool, older reviewed records with the original-contributor reason included,
-is the journal's October protection ("A later assessment that reaches an
+recipient correction redivides the October pool it covers"). The journal's
+rescore and reallocation transitions (`canRescoreUnit`,
+`canReallocateUnit`) do not check October protection, and the correction
+above does not model what follows it. Holding the reviewed pool, older
+reviewed records with the original-contributor reason included, against a
+later routine historical reallocation and the rolling snapshot is an
+obligation of the shell, not a property these machines prove: the
+historical correction runner (`planOf` in
+`apps/points/src/corrections/apply/apply.vibe`) derives no new allocation
+for an October pool whose recorded revision carries an owner-reviewed
+October decision, and the snapshot applier holds it as the journal's
+October protection says ("A later assessment that reaches an
 October-protected source holds the overlapping work and records each
 hold").
 
