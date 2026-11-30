@@ -1,0 +1,128 @@
+// spec/points/keptNodeAnswers.md, "A kept answer is reused only when GitHub's updatedAt is unchanged, no logged event names its item since five minutes before it was read, the log covers that time, it is under six days old, its repository still has the name it was read under, and the event log was read to its end"; spec/points/keptNodeAnswers.md, "A verifying collection reads every node live, counts each reusable answer that differs from GitHub's, and uses only the live answer"
+import { boundedBytes } from "@repo/platform/browser"
+import { type Logged, verifies } from "../../../gen/points__keptNodeAnswers.effect.vibe"
+import { type KeptNodeOptions, type KeptNodeStats, keptNodeStats } from "./kept.vibe"
+
+export const eventLogOrigin = "https://slopbot.slop.cash"
+export const keptEventsMs = 7 * 24 * 60 * 60 * 1000
+const eventPageLimit = 1000
+const maxEventPages = 2000
+const maxEventPageBytes = 4 * 1024 * 1024
+const eventTimeoutMs = 30_000
+
+schema LoggedPageEvent {
+  readonly seq: number
+  readonly repository: string
+  readonly itemNumber: number
+  readonly receivedAt: string
+}
+
+schema LoggedPage {
+  readonly events: ReadonlyArray<LoggedPageEvent>
+  readonly newest: number
+}
+
+schema KeptEvent {
+  readonly repository: string
+  readonly number: number
+  readonly receivedAt: number
+}
+
+schema KeptEvents {
+  readonly version: 1
+  readonly seq: number
+  readonly logFrom: number
+  readonly events: ReadonlyArray<KeptEvent>
+}
+
+schema KeptVerification {
+  readonly version: 1
+  readonly at: number
+}
+
+interface LogRead {
+  readonly events: ReadonlyArray<Logged>
+  readonly complete: boolean
+  readonly logFrom: number
+}
+
+const unknownStart = Number.MAX_SAFE_INTEGER
+
+effect function readJson<S extends Schema.Constraint>(schema: S, path: string) {
+  const fs = try FileSystem.FileSystem
+  const text = fs.readFileString(path) catch () => undefined
+  if (text === undefined) return undefined
+  const value = Effect.try(() => JSON.parse(text) as unknown) catch () => undefined
+  return Schema.decodeUnknownEffect(schema)(value) catch () => undefined
+}
+
+effect function writeJson(path: string, value: unknown) {
+  const fs = try FileSystem.FileSystem
+  const temporary = `${path}.tmp`
+  const placed = effect {
+    try fs.writeFileString(temporary, JSON.stringify(value), { mode: 0o600 })
+    try fs.rename(temporary, path)
+    return true
+  } catch () => false
+  if (!placed) fs.remove(temporary, { force: true }) catch () => undefined
+}
+
+effect function eventPage(origin: string, after: number) {
+  const client = try HttpClient.HttpClient
+  const url = `${origin}/v1/github-events?after=${after}&limit=${eventPageLimit}`
+  const read = effect {
+    const response = try client.execute(HttpClientRequest.get(url, { headers: { accept: "application/json" } }))
+    if (response.status !== 200) return undefined
+    const bytes = boundedBytes(response, maxEventPageBytes, "event log") catch () => null
+    if (bytes === null) return undefined
+    const value = Effect.try(() => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown) catch () => undefined
+    return Schema.decodeUnknownEffect(LoggedPage)(value) catch () => undefined
+  }
+  return timeout(provideService(read, FetchHttpClient.RequestInit, { redirect: "error" }), Duration.millis(eventTimeoutMs)) catch () => undefined
+}
+
+effect function readLog(directory: string, origin: string, now: number) {
+  const path = `${directory}/events.json`
+  const kept = try readJson(KeptEvents, path)
+  let seq = kept?.seq ?? 0
+  let logFrom = kept?.logFrom ?? unknownStart
+  const events: KeptEvent[] = (kept?.events ?? []).filter((event) => now - event.receivedAt < keptEventsMs)
+  let complete = false
+  for (let page = 0; page < maxEventPages; page++) {
+    const answer = try eventPage(origin, seq)
+    if (answer === undefined) break
+    for (const event of answer.events) {
+      if (event.seq <= seq) continue
+      const receivedAt = Date.parse(event.receivedAt)
+      if (!Number.isFinite(receivedAt)) continue
+      if (seq === 0 && kept === undefined) logFrom = event.seq === 1 ? receivedAt : unknownStart
+      seq = event.seq
+      if (event.itemNumber > 0 && now - receivedAt < keptEventsMs) events.push({ repository: event.repository.toLowerCase(), number: event.itemNumber, receivedAt })
+    }
+    if (answer.events.length === 0 || seq >= answer.newest) {
+      complete = seq >= answer.newest
+      break
+    }
+  }
+  if (kept === undefined && seq === 0 && complete) logFrom = now
+  try writeJson(path, { version: 1, seq, logFrom, events } satisfies KeptEvents)
+  return { events, complete, logFrom } satisfies LogRead
+}
+
+export effect function keptNodeOptions(collected: ReadonlyArray<string>, forcedFull: boolean, origin: string = eventLogOrigin) {
+  const directory = (try Config.withDefault(Config.String("SLOP_KEPT_NODES"), "")).trim()
+  if (directory === "") return undefined
+  const fs = try FileSystem.FileSystem
+  const info = fs.stat(directory) catch () => undefined
+  if (info?.type !== "Directory") return undefined
+  const now = try Clock.currentTimeMillis
+  const verification = try readJson(KeptVerification, `${directory}/verified.json`)
+  const verifying = verifies({ hasVerified: verification !== undefined, lastVerifiedAt: verification?.at ?? 0 }, now, forcedFull)
+  const log = try readLog(directory, origin, now)
+  return { directory, verifying, events: log.events, logComplete: log.complete, logFrom: log.logFrom, collected, stats: keptNodeStats() } satisfies KeptNodeOptions
+}
+
+export effect function recordVerification(options: KeptNodeOptions, stats: KeptNodeStats) {
+  if (!options.verifying || stats.compared === 0 || stats.differed > 0) return
+  try writeJson(`${options.directory}/verified.json`, { version: 1, at: try Clock.currentTimeMillis } satisfies KeptVerification)
+}

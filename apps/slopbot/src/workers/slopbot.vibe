@@ -1,4 +1,4 @@
-// spec/slopbot/webhookDelivery.md, "Current registration determines valuation and queue scope"; spec/slopbot/historicalImport.md, "The import needs an administrator, a deployed producer and registered accepted work before the API start"; spec/slopbot/submissionFeeGate.md, "Due checks are claimed before they are sent, 20 every five minutes"; spec/slopbot/readyLabel.md, "A due row is claimed before its check is sent, every 10 minutes while pending for 14 days a head and every hour while ready"; spec/slopbot/jobQueue.md, "A failed or contended handler retries with a bounded delay"; spec/slopbot/closureActivation.md, "Only a reviewed production release switches closure on, with a qualified category, and any later release may switch it off"; spec/slopbot/valueRequests.md, "A parked request resumes when its repository is active again, checked in rotation"
+// spec/slopbot/webhookDelivery.md, "Current registration determines valuation and queue scope"; spec/slopbot/eventLog.md, "The public page answers at most 1,000 records after a sequence, oldest first, with the newest sequence"; spec/slopbot/historicalImport.md, "The import needs an administrator, a deployed producer and registered accepted work before the API start"; spec/slopbot/submissionFeeGate.md, "Due checks are claimed before they are sent, 20 every five minutes"; spec/slopbot/readyLabel.md, "A due row is claimed before its check is sent, every 10 minutes while pending for 14 days a head and every hour while ready"; spec/slopbot/jobQueue.md, "A failed or contended handler retries with a bounded delay"; spec/slopbot/closureActivation.md, "Only a reviewed production release switches closure on, with a qualified category, and any later release may switch it off"; spec/slopbot/valueRequests.md, "A parked request resumes when its repository is active again, checked in rotation"
 import type { Fetcher, Queue } from "@repo/platform/bindings"
 import { webCrypto } from "@repo/platform/crypto"
 import { outbound } from "@repo/platform/http"
@@ -20,6 +20,7 @@ import { processPendingPointsDisputes } from "../disputes/pointsTriage.vibe"
 import { dispatchFeeChecks } from "../fee/dispatch.vibe"
 import { checkStandingDeposits } from "../fee/standing.vibe"
 import { submissionFeeMode } from "../fee/store.vibe"
+import { eventLogRoutes } from "../events/routes.vibe"
 import { feedRoutes } from "../feeds/routes.vibe"
 import { dispatchMaintainerHolds } from "../holds/record.vibe"
 import { historicalPublication } from "../import/publication.vibe"
@@ -104,7 +105,7 @@ const notFound = HttpRouter.add("*", "*", HttpServerResponse.text("not found", {
 
 export default worker({
   services,
-  routes: Layer.mergeAll(ingressRoutes, feedRoutes, repositoryAccessRoutes, pointsDisputeRoutes, notFound),
+  routes: Layer.mergeAll(ingressRoutes, feedRoutes, eventLogRoutes, repositoryAccessRoutes, pointsDisputeRoutes, notFound),
   scheduled,
   queue: (message) => settle(message, dispatchJob),
 })

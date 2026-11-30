@@ -1,0 +1,103 @@
+// spec/slopbot/eventLog.md, "A verified delivery for a public repository is recorded once, whatever its registration, and a failed record never changes the webhook's answer"; spec/slopbot/eventLog.md, "The item number comes from the pull request, else the issue, the delivery carries"; spec/slopbot/eventLog.md, "The public page answers at most 1,000 records after a sequence, oldest first, with the newest sequence"
+import { isoNow } from "@repo/platform/clock"
+import { D1, first, rows, sql } from "@repo/platform/d1"
+import { itemNumber, maxEventPage, pageSize, recordedFor, validPage } from "../../gen/slopbot__eventLog.effect.vibe"
+
+type Payload = Readonly<Record<string, unknown>>
+
+const carriers = ["pull_request", "issue", "review", "comment"] as const
+
+function objectAt(payload: Payload, key: string): Payload | undefined {
+  const value = payload[key]
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? value as Payload : undefined
+}
+
+function textAt(payload: Payload | undefined, key: string) {
+  const value = payload?.[key]
+  return typeof value === "string" ? value : ""
+}
+
+function numberAt(payload: Payload | undefined, key: string) {
+  const value = payload?.[key]
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : 0
+}
+
+export interface EventRecord {
+  readonly deliveryId: string
+  readonly event: string
+  readonly action: string
+  readonly repositoryNodeId: string
+  readonly repository: string
+  readonly itemNumber: number
+  readonly nodeIds: ReadonlyArray<string>
+}
+
+export function eventRecord(eventName: string, deliveryId: string, payload: Payload, verified: boolean): EventRecord | undefined {
+  const repository = objectAt(payload, "repository")
+  const fullName = textAt(repository, "full_name").toLowerCase()
+  const repositoryNodeId = textAt(repository, "node_id")
+  const shape = { verified, decoded: true, namesRepository: fullName !== "" && repositoryNodeId !== "", privateRepository: repository?.["private"] !== false, deliveryId }
+  if (!recordedFor(shape)) return undefined
+  const fields = { pullNumber: numberAt(objectAt(payload, "pull_request"), "number"), issueNumber: numberAt(objectAt(payload, "issue"), "number") }
+  const nodeIds = carriers.map((key) => textAt(objectAt(payload, key), "node_id")).filter((id) => id !== "")
+  return { deliveryId, event: eventName, action: textAt(payload, "action"), repositoryNodeId, repository: fullName, itemNumber: itemNumber(fields), nodeIds }
+}
+
+export effect function recordEvent(record: EventRecord) {
+  const at = try isoNow()
+  try (try D1).run(sql`INSERT OR IGNORE INTO github_event_log (delivery_id, event, action, repository_node_id, repository, item_number, node_ids, received_at)
+    VALUES (${record.deliveryId}, ${record.event}, ${record.action}, ${record.repositoryNodeId}, ${record.repository}, ${record.itemNumber}, ${JSON.stringify(record.nodeIds)}, ${at})`)
+}
+
+schema EventRow {
+  readonly seq: number
+  readonly event: string
+  readonly action: string
+  readonly repository_node_id: string
+  readonly repository: string
+  readonly item_number: number
+  readonly node_ids: string
+  readonly received_at: string
+}
+
+schema NewestRow { readonly newest: number }
+
+export schema LoggedEvent {
+  readonly seq: number
+  readonly event: string
+  readonly action: string
+  readonly repositoryNodeId: string
+  readonly repository: string
+  readonly itemNumber: number
+  readonly nodeIds: ReadonlyArray<string>
+  readonly receivedAt: string
+}
+
+export schema EventPage {
+  readonly events: ReadonlyArray<LoggedEvent>
+  readonly newest: number
+}
+
+const NodeIds = Schema.Array(Schema.String)
+
+function nodeIdsOf(text: string): ReadonlyArray<string> {
+  try {
+    const parsed: unknown = JSON.parse(text)
+    return Schema.is(NodeIds)(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+export function pageBounds(afterText: string | null, limitText: string | null) {
+  const after = afterText === null ? 0 : /^(0|[1-9][0-9]{0,15})$/u.test(afterText) ? Number(afterText) : -1
+  const limit = limitText === null ? maxEventPage : /^[1-9][0-9]{0,3}$/u.test(limitText) ? Number(limitText) : 0
+  return validPage(after, limit) && Number.isSafeInteger(after) ? { after, limit: pageSize(limit) } : undefined
+}
+
+export effect function eventPage(after: number, limit: number) {
+  const found = try rows(EventRow, sql`SELECT seq, event, action, repository_node_id, repository, item_number, node_ids, received_at FROM github_event_log WHERE seq > ${after} ORDER BY seq LIMIT ${limit}`)
+  const newest = (try first(NewestRow, sql`SELECT coalesce(max(seq), 0) AS newest FROM github_event_log`))?.newest ?? 0
+  const events = found.map((row) => ({ seq: row.seq, event: row.event, action: row.action, repositoryNodeId: row.repository_node_id, repository: row.repository, itemNumber: row.item_number, nodeIds: nodeIdsOf(row.node_ids), receivedAt: row.received_at }) satisfies LoggedEvent)
+  return { events, newest } satisfies EventPage
+}

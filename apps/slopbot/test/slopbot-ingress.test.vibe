@@ -1,4 +1,4 @@
-// spec/slopbot/webhookDelivery.md, "Story: Authenticate exact bytes before claiming a receipt"; spec/slopbot/installation.md, "Story: Apply installation changes in GitHub's order"; spec/slopbot/jobQueue.md, "Story: Deliver a job at least once and stop after the retry limit"; spec/slopbot/webhookDelivery.md, "An opened pull request carrying the participation footer waits 60 seconds for its receipt while the evidence switch is on"
+// spec/slopbot/webhookDelivery.md, "Story: Authenticate exact bytes before claiming a receipt"; spec/slopbot/eventLog.md, "Story: Keep a record of every GitHub event"; spec/slopbot/installation.md, "Story: Apply installation changes in GitHub's order"; spec/slopbot/jobQueue.md, "Story: Deliver a job at least once and stop after the retry limit"; spec/slopbot/webhookDelivery.md, "An opened pull request carrying the participation footer waits 60 seconds for its receipt while the evidence switch is on"
 import { assert, layer } from "@effect/vitest"
 import { Area, type AreaShape, areaLayer } from "@repo/platform/testing/area"
 import { signature256 } from "@repo/platform/testing/github"
@@ -53,7 +53,7 @@ effect function delivered(area: AreaShape, event: string, payload: unknown, deli
 
 function repository(path: string, id: number, visibility: { readonly private: boolean } = { private: false }) {
   const [owner = "", name = ""] = path.split("/")
-  return { id, name, private: visibility.private, owner: { login: owner } }
+  return { id, node_id: `R_${id}`, name, full_name: path, private: visibility.private, owner: { login: owner } }
 }
 
 function pullEvent(action: string, path: string, repositoryId: number, number: number, sender = 77) {
@@ -99,7 +99,7 @@ effect function prepared(area: AreaShape) {
 }
 
 layer(ingressArea({ SLOPBOT_EVIDENCE_CLOSURE_ENABLED: "true" }), { excludeTestServices: true, timeout: "240 seconds" })((it) => {
-  it.effect('A signed delivery is checked before any write, recorded once and queued only for its registered scope (spec/slopbot/webhookDelivery.md, "Story: Authenticate exact bytes before claiming a receipt"; spec/slopbot/webhookDelivery.md, "Bounded bytes and strict object decoding are required"; spec/slopbot/webhookDelivery.md, "Story: Record the delivery and make independent routing decisions"; spec/slopbot/webhookDelivery.md, "An ordinary pending receipt does not claim exclusive execution"; spec/slopbot/webhookDelivery.md, "Current registration determines valuation and queue scope"; spec/slopbot/repositoryScope.md, "Scope follows registration, status, retirement and restriction in a fixed order"; spec/slopbot/repositoryScope.md, "A current path lookup must also match the permanent repository ID")', () => effect {
+  it.effect('A signed delivery is checked before any write, recorded once and queued only for its registered scope (spec/slopbot/webhookDelivery.md, "Story: Authenticate exact bytes before claiming a receipt"; spec/slopbot/eventLog.md, "A verified delivery for a public repository is recorded once, whatever its registration, and a failed record never changes the webhook\'s answer"; spec/slopbot/eventLog.md, "The public page answers at most 1,000 records after a sequence, oldest first, with the newest sequence"; spec/slopbot/webhookDelivery.md, "Bounded bytes and strict object decoding are required"; spec/slopbot/webhookDelivery.md, "Story: Record the delivery and make independent routing decisions"; spec/slopbot/webhookDelivery.md, "An ordinary pending receipt does not claim exclusive execution"; spec/slopbot/webhookDelivery.md, "Current registration determines valuation and queue scope"; spec/slopbot/repositoryScope.md, "Scope follows registration, status, retirement and restriction in a fixed order"; spec/slopbot/repositoryScope.md, "A current path lookup must also match the permanent repository ID")', () => effect {
     const area = try Area
     try prepared(area)
     const review = pullEvent("opened", "ada/widgets", 7001, 1)
@@ -126,7 +126,11 @@ layer(ingressArea({ SLOPBOT_EVIDENCE_CLOSURE_ENABLED: "true" }), { excludeTestSe
     const receipts = try area.sql("SELECT delivery_id, event, processed_at IS NOT NULL AS processed FROM slopbot_deliveries WHERE delivery_id LIKE 'd-%' ORDER BY delivery_id")
     const values = try area.sql("SELECT delivery_id, installation_id, repository_id, owner, repo, pull_request_number FROM slopbot_value_requests WHERE delivery_id LIKE 'd-%' ORDER BY delivery_id")
     const queued = try eventually(area.sql("SELECT delivery, kind, number FROM ingress_jobs WHERE queue = 'slopbot-jobs' AND delivery LIKE 'd-%' ORDER BY delivery"), (rows) => rows.length >= 2)
-    try same({ refused, written, routed, receipts, values, queued }, {
+    const logged = try area.request("/v1/github-events?after=0&limit=1000")
+    const loggedEvents = (logged.body as { readonly events: ReadonlyArray<{ readonly repository: string; readonly itemNumber: number; readonly nodeIds: ReadonlyArray<string>; readonly action: string }> }).events
+    const eventLog = { status: logged.status, events: loggedEvents.map(({ repository, itemNumber, nodeIds, action }) => [repository, itemNumber, nodeIds.join(","), action]) }
+    const refusedPages = [(try area.request("/v1/github-events?after=-1")).status, (try area.request("/v1/github-events?limit=1001")).status]
+    try same({ refused, written, routed, receipts, values, queued, eventLog, refusedPages }, {
       refused: [[413, "payload too large"], [401, "invalid signature"], [400, "missing delivery id"], [400, "invalid body"], [400, "invalid JSON"], [400, "invalid payload"]],
       written: [{ n: 0 }],
       routed: [
@@ -152,6 +156,19 @@ layer(ingressArea({ SLOPBOT_EVIDENCE_CLOSURE_ENABLED: "true" }), { excludeTestSe
       ],
       values: [{ delivery_id: "d-value", installation_id: 9100, repository_id: 7001, owner: "ada", repo: "widgets", pull_request_number: 2 }],
       queued: [{ delivery: "d-retired-reopen", kind: "human_reopen", number: 6 }, { delivery: "d-retry", kind: "review", number: 1 }],
+      eventLog: {
+        status: 200,
+        events: [
+          ["ada/widgets", 1, "PR_1", "opened"],
+          ["ada/widgets", 2, "PR_2", "closed"],
+          ["ada/unknown", 3, "PR_3", "opened"],
+          ["ada/widgets", 4, "PR_4", "opened"],
+          ["ada/relics", 5, "PR_5", "opened"],
+          ["ada/relics", 6, "PR_6", "reopened"],
+          ["ada/widgets", 7, "PR_7", "opened"],
+        ],
+      },
+      refusedPages: [400, 400],
     })
   })
 
