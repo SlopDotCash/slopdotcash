@@ -133,6 +133,10 @@ effect function boundedBytes(request: HttpServerRequest.HttpServerRequest, limit
   return new Uint8Array(buffer)
 }
 
+export effect function requestBytes(limitBytes: number) {
+  return try boundedBytes(try HttpServerRequest.HttpServerRequest, limitBytes)
+}
+
 export effect function strictBody<S extends Schema.Constraint>(schema: S, limitBytes: number, invalid?: Refusal) {
   const request = try HttpServerRequest.HttpServerRequest
   const bytes = try boundedBytes(request, limitBytes)

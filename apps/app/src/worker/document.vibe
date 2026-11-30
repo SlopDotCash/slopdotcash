@@ -1,5 +1,6 @@
-// spec/frontend/presentation.md, "Only production slop.cash loads the approved first-party Cloudflare beacon"; spec/frontend/presentation.md, "A blocked or failed beacon cannot block the page or its actions"; spec/frontend/presentation.md, "The wordmark and footer domain follow the serving host"
-import type { Fetcher } from "@repo/platform/bindings"
+// spec/frontend/presentation.md, "Only production slop.cash loads the approved first-party Cloudflare beacon"; spec/frontend/presentation.md, "A blocked or failed beacon cannot block the page or its actions"; spec/frontend/presentation.md, "The wordmark and footer domain follow the serving host"; spec/points/retainedFreshness.md, "The site serves each data file from the live generation, and otherwise from its own release"
+import type { Fetcher, R2Bucket } from "@repo/platform/bindings"
+import { liveDataResponse } from "@repo/points/live"
 import { boundedBytes } from "@repo/platform/browser"
 import { type Tier, productionBeaconTag, tierOf } from "@repo/platform/config"
 import { document, documentHeaders } from "./html.ts"
@@ -87,7 +88,9 @@ effect function htmlOf(request: globalThis.Request, response: globalThis.Respons
   return new TextDecoder().decode(bytes)
 }
 
-effect function served(assets: Fetcher, environment: string | undefined, request: globalThis.Request) {
+effect function served(assets: Fetcher, environment: string | undefined, data: R2Bucket | undefined, request: globalThis.Request) {
+  const live = try liveDataResponse(data, request)
+  if (live !== undefined) return live
   const response = try orDie(tryPromise(() => assets.fetch(request)))
   if (request.method !== "GET") return response
   if (response.status < 200 || response.status >= 300 || !(response.headers.get("content-type") ?? "").includes("text/html")) return response
@@ -107,6 +110,6 @@ effect function served(assets: Fetcher, environment: string | undefined, request
   return document(response, headers, try replacedExactly(try htmlOf(request, response), techShell))
 }
 
-export function documents(assets: Fetcher, environment: string | undefined) {
-  return fetcherOf((request) => served(assets, environment, request))
+export function documents(assets: Fetcher, environment: string | undefined, data: R2Bucket | undefined) {
+  return fetcherOf((request) => served(assets, environment, data, request))
 }

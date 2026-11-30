@@ -3,6 +3,7 @@
   "include": [
     "/",
     "/api/v1/*",
+    "/data/*",
     "/sponsors",
     "/sponsors/",
     "/projects/*",

@@ -1,4 +1,4 @@
-// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"
+// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/retainedFreshness.md, "A retained leaderboard is listed in the current registry's order, with repositories active since added empty"
 import { historicalDefinitionProblem } from "@repo/backend/projects/definition"
 import { sha256Hex, utf8 } from "@repo/platform/crypto"
 import { at, compareCodeUnits, isRecord, isScoreThirds, isUnavailableModel, pointsOf } from "../client/snapshot/checks.vibe"
@@ -9,6 +9,7 @@ import {
 } from "../client/snapshot/schema.vibe"
 import { eventThirds } from "../client/snapshot/shares.vibe"
 import { validatePublishable, validateSnapshot } from "../client/snapshot/validate.vibe"
+import { onlyTargets } from "../../gen/points__retainedFreshness.effect.vibe"
 import { atomicWrite, attempt, boundedFile, readSnapshotFile } from "./files.vibe"
 
 export error AdaptRefused { message: string }
@@ -117,13 +118,8 @@ function activated(candidate: Json, registry: RepositoryRegistry): Json | string
   if (sourceRepositories === undefined) return "snapshot.source.repositories must be an array"
   const deployedIds = repositories.map((entry) => String(at(entry, "id")))
   const targetIds = registry.targets.map((repository) => repository.id)
-  let cursor = 0
-  for (const id of deployedIds) {
-    cursor = targetIds.indexOf(id, cursor)
-    if (cursor < 0) return candidate
-    cursor += 1
-  }
-  if (deployedIds.length === targetIds.length) return candidate
+  if (!onlyTargets(deployedIds, targetIds)) return candidate
+  if (deployedIds.length === targetIds.length && deployedIds.every((id, index) => id === targetIds[index])) return candidate
   const nextRepositories: unknown[] = []
   const nextSources: unknown[] = []
   for (const target of registry.targets) {
