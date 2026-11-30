@@ -105,7 +105,9 @@ pure def applyImport(o: OctoberImport, facts: WriteFacts, by: str): OctoberImpor
 
 A normal monthly proposal written first keeps its rows, and the import of
 that project refuses. Replaying an apply run only reads back and verifies an
-imported proposal that equals the reviewed packet.
+imported proposal that equals the reviewed packet. Once the owner has
+reviewed a digest, neither that digest nor its planned packet is ever
+replaced.
 
 ```quint
 pure def canMonthlyPropose(o: OctoberImport, project: int, by: str): bool = by == "monthly" and project > 0
