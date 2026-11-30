@@ -39,6 +39,13 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
   const solanaBase58Key86 = "z".repeat(86);
   const ethereumHexKey = `0x${"a".repeat(64)}`;
   const digitalOceanToken = `dop_v1_${"0123456789abcdef".repeat(4)}`;
+  const googleApiKeyDash = `AIza${"X".repeat(34)}-`;
+  const discordBotTokenDash = `M${"X".repeat(23)}.${"Y".repeat(6)}.${"Z".repeat(25)}-`;
+  const botTokenDash = `1234567890:${"A".repeat(34)}-`;
+  const gitlabPatDash = `glpat-${"x".repeat(19)}-`;
+  const huggingfaceTokenDash = `hf_${"X".repeat(29)}-`;
+  const pypiTokenDash = `pypi-AgEIcHlwaS5vcmc${"X".repeat(24)}-`;
+  const sendgridApiKeyDash = `SG.${"a".repeat(15)}-.${"b".repeat(15)}-`;
   const publishableKey = `pk_live_${"X".repeat(28)}`;
   const txHash = `0x${"b".repeat(64)}`;
   const txHash2 = `0x${"9".repeat(64)}`;
@@ -61,6 +68,7 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
     { kind: "tool_result", tool: "shell", text: `Incorrect API key provided: ${groqKey}` },
     { kind: "tool_result", tool: "shell", text: `npm token list\n${npmToken} ${publishableKey}` },
     { kind: "assistant", text: `config ${stripeLiveKey} ${stripeTestKey} ${discordBotToken} ${slackAppToken} ${gitlabPat} ${pypiToken} ${huggingfaceToken} ${googleOAuthSecret} ${stripeRestrictedKey} ${stripeWebhookSecret} ${sendgridApiKey} ${solanaBase58Key} ${solanaBase58Key86} ${ethereumHexKey} ${digitalOceanToken}` },
+    { kind: "assistant", text: `config ${googleApiKeyDash} ${discordBotTokenDash} ${botTokenDash} ${gitlabPatDash} ${huggingfaceTokenDash} ${pypiTokenDash} ${sendgridApiKeyDash}` },
     { kind: "tool_call", tool: "shell", args: { command: `cast send --private-key ${signingKey} --tx ${txHash}` } },
     { kind: "tool_result", tool: "shell", text: `{"blockHash":"${blockHash}","signature":"${signature}"}` },
     { kind: "tool_result", tool: "shell", text: `Signature: ${signature},  confirmed, finalized\nbytes32 public constant APP_DOMAIN = ${domainSeparator};` },
@@ -68,12 +76,18 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
     { kind: "tool_result", tool: "shell", text: `tx ${txHash} ${txHash2} and ${blockHash}\nkeccak256("x") = ${domainSeparator}` },
     { kind: "tool_result", tool: "shell", text: `bytes32 private constant SIGNER_KEY = ${signingKey};\n{"transactions":["${txHash}"],"deployer":"${ethereumHexKey}"}\ntx ${blockHash} -> ${txHash2}` },
     { kind: "tool_result", tool: "shell", text: `tx ${txHash}\nsigner: ${payer} ${ethereumHexKey}` },
+    { kind: "tool_result", tool: "shell", text: `{"transactions": [\n    "${txHash}",\n    "${txHash2}"\n  ],\n  "deployer": "${ethereumHexKey}"\n}` },
+    { kind: "tool_result", tool: "shell", text: `{"blocks":[["${blockHash}"],["${domainSeparator}"]],"parentHash":"${txHash2}","stateRoot":"${txHash}","topics":["${blockHash}"]}` },
+    { kind: "tool_result", tool: "shell", text: `root: ${txHash2} topic0 = ${blockHash} and ${txHash}` },
+    { kind: "tool_result", tool: "shell", text: `tx ${txHash}\n${ethereumHexKey}` },
+    { kind: "tool_result", tool: "shell", text: `tx ${txHash}${" ".repeat(201)}${ethereumHexKey}` },
+    { kind: "tool_result", tool: "shell", text: `{"transactions": [\n  "${txHash}"\n]\n${ethereumHexKey}` },
     { kind: "assistant", text: `payer ${payer} signer: ${signer}` },
   ], context);
   const serialized = JSON.stringify(events);
-  for (const secret of [keypair, seed, botToken, eightDigitBotToken, groqKey, npmToken, discordBotToken, slackAppToken, gitlabPat, pypiToken, huggingfaceToken, googleOAuthSecret, stripeRestrictedKey, stripeLiveKey, stripeTestKey, stripeWebhookSecret, sendgridApiKey, solanaBase58Key, solanaBase58Key86, ethereumHexKey, digitalOceanToken, signingKey, payer, signer]) {
+  for (const secret of [keypair, seed, botToken, eightDigitBotToken, groqKey, npmToken, discordBotToken, slackAppToken, gitlabPat, pypiToken, huggingfaceToken, googleOAuthSecret, stripeRestrictedKey, stripeLiveKey, stripeTestKey, stripeWebhookSecret, sendgridApiKey, solanaBase58Key, solanaBase58Key86, ethereumHexKey, digitalOceanToken, googleApiKeyDash, discordBotTokenDash, botTokenDash, gitlabPatDash, huggingfaceTokenDash, pypiTokenDash, sendgridApiKeyDash, signingKey, payer, signer]) {
     expect(serialized).not.toContain(secret);
   }
   for (const kept of [publicKey, digest, publishableKey, txHash, txHash2, blockHash, domainSeparator, signature, signature2, "[1, 2, 3]", neitherSeedNorKeypair, aboveByteRange, oneAboveByte]) expect(serialized).toContain(kept);
-  expect(counts).toEqual({ CREDENTIAL: 31 });
+  expect(counts).toEqual({ CREDENTIAL: 42 });
 }

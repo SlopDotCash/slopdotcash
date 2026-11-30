@@ -60,17 +60,17 @@ const SECRET_SHAPES = [
   /\bgithub_pat_[A-Za-z0-9_]{20,}\b/g,
   /\bsk-[A-Za-z0-9_-]{20,}/g,
   /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g,
-  /\bAIza[0-9A-Za-z_-]{35}\b/g,
+  /\bAIza[0-9A-Za-z_-]{35}/g,
   /\b(?:xox[abprs]|xapp)-[A-Za-z0-9-]{10,}/g,
-  /\b[MNO][A-Za-z0-9_-]{22,27}\.[A-Za-z0-9_-]{5,7}\.[A-Za-z0-9_-]{26,40}\b/g,
-  /(?<!\d)\d{8,10}:[A-Za-z0-9_-]{35}\b/g,
+  /\b[MNO][A-Za-z0-9_-]{22,27}\.[A-Za-z0-9_-]{5,7}\.[A-Za-z0-9_-]{26,40}/g,
+  /(?<!\d)\d{8,10}:[A-Za-z0-9_-]{35}/g,
   /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
   /\bBearer\s+[A-Za-z0-9._~+/=-]{20,}/g,
-  /\b(?:glpat-|GOCSPX-|whsec_)[A-Za-z0-9_-]{20,}\b/g,
-  /\b(?:hf_|npm_|gsk_|dop_v1_)[A-Za-z0-9_-]{30,}\b/g,
-  /\bpypi-[A-Za-z0-9_-]{40,}\b/g,
+  /\b(?:glpat-|GOCSPX-|whsec_)[A-Za-z0-9_-]{20,}/g,
+  /\b(?:hf_|npm_|gsk_|dop_v1_)[A-Za-z0-9_-]{30,}/g,
+  /\bpypi-[A-Za-z0-9_-]{40,}/g,
   /\b[rs]k_(?:live|test)_[A-Za-z0-9]{16,}\b/g,
-  /\bSG\.[A-Za-z0-9_-]{16,64}\.[A-Za-z0-9_-]{16,64}\b/g,
+  /\bSG\.[A-Za-z0-9_-]{16,64}\.[A-Za-z0-9_-]{16,64}/g,
   new RegExp(`\\[\\s*${BYTE}(?:\\s*,\\s*${BYTE}){31}(?:(?:\\s*,\\s*${BYTE}){32})?\\s*\\]`, "g"),
   /\b(?:mnemonic|seed phrase|recovery phrase)\b\s*[:=]\s*(?:[a-z]{3,8}\s+){11,23}[a-z]{3,8}\b/gi,
   /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{0,40}(?:api[_-]?key|secret|token|passw(?:or)?d|private[_-]?key)[A-Za-z0-9_-]{0,40}["']?\s*[:=]\s*["']?[A-Za-z0-9._~+/=-]{12,}/gi,
@@ -81,8 +81,9 @@ const KEY_BYTES = [
   /(?<![0-9A-Za-z])[1-9A-HJ-NP-Za-km-z]{86,88}(?![0-9A-Za-z])/g,
 ];
 const PUBLIC_BYTES_LABEL =
-  /(?<![\w$])(?:tx(?:n|id)?|transaction|block|bytes32|signature|sig|hash|digest|keccak256|sha256|sha3-?256|blake2s)(?:[_-]?(?:hash|sig|signature|id))?s?(?![\w$-])(?:\((?:[^()]|\([^()]*\)){0,80}\))?["'`]?[^\w]{1,80}$/i;
+  /(?<![\w$])(?<name>[\w$-]*?)(?:tx(?:n|id)?|transaction|block|bytes32|signature|sig|hash|digest|root|topic|keccak256|sha256|sha3-?256|blake2s)(?:[_-]?(?:hash|sig|signature|id))?s?\d?(?![\w$-])(?:\((?:[^()]|\([^()]*\)){0,80}\))?["'`]?(?<open>[^\w]{1,80})$/i;
 const PUBLIC_BYTES_RUN = /^(?:[ \t,"'`|]|\b(?:and|or)\b)*$/;
+const PUBLIC_BYTES_LIST_RUN = /^[\s,"'`|[\]]*$/;
 const PUBLIC_LOOKBACK = 200;
 const SOLIDITY_BYTES32 =
   /\bbytes32(?:\s+(?:public|private|internal|constant|immutable)){0,4}\s+([A-Za-z_$][\w$]*)\s*=\s*$/i;
@@ -90,9 +91,23 @@ const KEY_NAME = /key|secret|seed|mnemonic|priv|signer|wallet|\bpk\b|\bsk\b/i;
 
 function isLabelledPublic(text, offset) {
   const before = text.slice(Math.max(0, offset - PUBLIC_LOOKBACK), offset);
-  if (PUBLIC_BYTES_LABEL.test(before)) return true;
+  const label = PUBLIC_BYTES_LABEL.exec(before);
+  if (label !== null) return KEY_NAME.test(label.groups.name) ? null : depthAfter(label.groups.open, 0);
   const declaration = SOLIDITY_BYTES32.exec(before);
-  return declaration !== null && !KEY_NAME.test(declaration[1]);
+  return declaration !== null && !KEY_NAME.test(declaration[1]) ? 0 : null;
+}
+
+function depthAfter(text, depth) {
+  for (const ch of text) {
+    if (ch === "[") depth += 1;
+    else if (ch === "]" && depth > 0 && --depth === 0) return null;
+  }
+  return depth;
+}
+
+function runDepth(gap, depth) {
+  if (gap.length > PUBLIC_LOOKBACK || !(depth > 0 ? PUBLIC_BYTES_LIST_RUN : PUBLIC_BYTES_RUN).test(gap)) return null;
+  return depthAfter(gap, depth);
 }
 
 // user:password@, or a token alone of 16 or more characters (as `git remote
@@ -310,10 +325,13 @@ function makeStringCleaner(ctx, counts) {
     }
     for (const re of KEY_BYTES) {
       let publicEnd = -1;
+      let publicDepth = 0;
       s = s.replace(re, (value, offset) => {
-        const runsOn = publicEnd >= 0 && offset - publicEnd <= PUBLIC_LOOKBACK && PUBLIC_BYTES_RUN.test(s.slice(publicEnd, offset));
-        if (runsOn || isLabelledPublic(s, offset)) {
+        const depth = publicEnd < 0 ? null : runDepth(s.slice(publicEnd, offset), publicDepth);
+        const open = depth === null ? isLabelledPublic(s, offset) : depth;
+        if (open !== null) {
           publicEnd = offset + value.length;
+          publicDepth = open;
           return value;
         }
         publicEnd = -1;
