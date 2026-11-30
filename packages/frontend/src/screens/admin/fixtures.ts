@@ -87,6 +87,7 @@ export const projects: ReadonlyArray<AdminProject> = projectsOf([
   listed(clearEnforcement),
   { ...listed(decisionEnforcement, { ...engineManifest, id: "forge", slug: "forge", name: "Forge", repositories: [{ id: "octo-org/forge" }] }), id: "forge" },
   { ...listed(clearEnforcement, { ...engineManifest, id: "docs", slug: "docs", name: "Docs", repositories: [{ id: "octo-org/docs" }] }), id: "docs", status: "paused" },
+  { ...listed(clearEnforcement, { ...engineManifest, id: "prize", slug: "prize", name: "Prize", repositories: [{ id: "octo-org/prize" }], reward: { kind: "external-prize-share", chain: null, currency: null, monthlyCapMinor: "0" }, rewardAsset: undefined }), id: "prize" },
 ]);
 
 export const feeReport: FeeReport = {

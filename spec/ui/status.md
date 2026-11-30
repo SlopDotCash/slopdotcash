@@ -3,7 +3,9 @@
 Every state the interface shows a person maps to one presentation: a tone, an
 icon and a word. The tone is a color role of the design system; the icon and
 the word carry the same meaning for a person who cannot tell the colors apart,
-and the word is the accessible name. The owning specs decide the state; this
+and the word is the accessible name. The owning specs decide the state and
+whether a page shows its notice at all (a contributor profile shows no stale
+notice, [views](../frontend/views.md#story-read-a-contributors-profile)); this
 library only decides how it looks. The award, funding and payment
 presentations belong to [the projections](../frontend/projections.md#payment-states-keep-award-funding-and-settlement-apart)
 that decide those states.
