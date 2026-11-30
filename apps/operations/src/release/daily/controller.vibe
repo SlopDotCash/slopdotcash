@@ -92,6 +92,7 @@ interface Release {
   readonly resumed: boolean
   readonly published: boolean
   readonly profilesStartedAt: string | undefined
+  readonly collectionFinishedAt: string | undefined
 }
 
 interface Decision {
@@ -115,6 +116,7 @@ function releaseOf(jobs: ReadonlyArray<RunJob>): Release {
     published: stepNamed(jobs.find((candidate) => candidate.name === deployJob), publishedStep)?.conclusion === "success"
       || jobs.find((candidate) => candidate.name === dataJob && stepNamed(candidate, dataStep)?.conclusion === "success")?.conclusion === "success",
     profilesStartedAt: stepNamed(job, profilesStep)?.started_at ?? undefined,
+    collectionFinishedAt: collect?.completed_at ?? undefined,
   }
 }
 
@@ -342,25 +344,29 @@ effect function publishCollection(repository: string, id: number, started: strin
   throw failed("Three publishing releases in a row were superseded.")
 }
 
-effect function failedToday(repository: string) {
+effect function failedOnDayOf(repository: string, id: number, finishedAt: string | undefined) {
   const now = try Clock.currentTimeMillis
-  const dayStart = now - (now % dayMillis)
+  const parsed = Date.parse(finishedAt ?? "")
+  const at = Number.isFinite(parsed) ? parsed : now
+  const dayStart = at - (at % dayMillis)
+  const dayEnd = dayStart + dayMillis
   const since = new Date(dayStart - failedLookbackDays * dayMillis).toISOString().slice(0, 10)
-  let failed = 0
-  for (const run of try runsOf(repository, deployWorkflow, `branch=main&status=completed&created=%3E%3D${since}&per_page=100`)) {
-    if (run.conclusion !== "failure" || !trustedMainRelease(followedOf(run), repository)) continue
+  const until = new Date(dayEnd).toISOString().slice(0, 10)
+  let failed = 1
+  for (const run of try runsOf(repository, deployWorkflow, `branch=main&status=completed&created=${since}..${until}&per_page=100`)) {
+    if (run.id === id || run.conclusion !== "failure" || !trustedMainRelease(followedOf(run), repository)) continue
     const prepare = (try jobsOf(repository, run.id)).filter((job) => job.name === prepareJob)
     const collect = stepNamed(prepare.length === 1 ? prepare[0] : undefined, collectStep)
     const finished = Date.parse(collect?.completed_at ?? "")
-    if (collect?.conclusion === "failure" && Number.isFinite(finished) && finished >= dayStart) failed += 1
+    if (collect?.conclusion === "failure" && finished >= dayStart && finished < dayEnd) failed += 1
   }
   return failed
 }
 
-effect function startAfresh(repository: string, id: number) {
-  const failed = try failedToday(repository)
+effect function startAfresh(repository: string, id: number, finishedAt: string | undefined) {
+  const failed = try failedOnDayOf(repository, id, finishedAt)
   if (!freshStartAllowed(failed)) {
-    try Console.log(`::warning::Not started again: ${failed} collections failed today; the next daily collection tries again.`)
+    try Console.log(`::warning::Not started again: ${failed} collections failed that UTC day; the next daily collection tries again.`)
     return
   }
   const busy = try collectionRunning(repository)
@@ -373,7 +379,7 @@ effect function startAfresh(repository: string, id: number) {
   try daily.send({ type: "finishFailed", checkpoint: false })
   try daily.send({ type: "freshStart" })
   const started = try dispatch(repository, fast)
-  try Console.log(`Dispatched fresh collection ${started} after release ${id}'s failed collection (${failed} failed today).`)
+  try Console.log(`Dispatched fresh collection ${started} after release ${id}'s failed collection (${failed} failed that UTC day).`)
 }
 
 export effect function followUpDaily(repository: string, id: number) {
@@ -381,15 +387,16 @@ export effect function followUpDaily(repository: string, id: number) {
   const jobs = try jobsOf(repository, id)
   const artifacts = (try read(`/repos/${repository}/actions/runs/${id}/artifacts?per_page=100`, RunArtifacts)).artifacts
   const decision = decisionOf(run, jobs, artifacts, repository)
+  const release = releaseOf(jobs)
   try Console.log(`Release ${id}: ${decision.action} (${decision.reason}).`)
   if (decision.action === "resume") {
     try resumeCollection(repository, id)
   }
   if (decision.action === "fresh") {
-    try startAfresh(repository, id)
+    try startAfresh(repository, id, release.collectionFinishedAt)
   }
   if (decision.action === "publish") {
-    try publishCollection(repository, id, releaseOf(jobs).profilesStartedAt)
+    try publishCollection(repository, id, release.profilesStartedAt)
   }
 }
 
