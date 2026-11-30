@@ -340,6 +340,14 @@
           "rules": [
             "Story: Keep every private case and obligation through account and role changes"
           ]
+        },
+        {
+          "spec": "spec/backend/walletSignIn.md",
+          "rules": [
+            "Story: Sign in with an authorized payout wallet when GitHub cannot vouch",
+            "Story: Keep a wallet session to what a stolen wallet could not misuse",
+            "Story: Turn wallet sign-in off when a wallet is lost"
+          ]
         }
       ],
       "status": "source-preserved-domain-mapped",
