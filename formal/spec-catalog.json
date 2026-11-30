@@ -7786,7 +7786,7 @@
     },
     {
       "path": "spec/designSystem/index.md",
-      "sha256": "decf3cec0124ac75434f2d8e87e62f6b784ac4a6bb7d073f52017f69e0f433f3",
+      "sha256": "4cbab00f25405a33acd5f7ddd79a0d1b29504a8dee39844cc8fa6ce409daf12b",
       "module": "designSystem",
       "stories": [
         {
