@@ -22,6 +22,13 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
   const eightDigitBotToken = `12345678:${"A".repeat(35)}`;
   const publicKey = `3F${"K".repeat(42)}`;
   const digest = "a".repeat(64);
+  const zaiKey = "0123456789abcdef0123456789abcdef.AbCdEfGhIjKlMnOp";
+  const suiPrivateKey = `suiprivkey1${"q".repeat(44)}`;
+  const firebaseLegacyServerKey = `AAAA${"b".repeat(7)}:APA91b${"C".repeat(120)}`;
+  const alchemyRpcKey = "a1b2c3d4".repeat(4);
+  const azureAccountKey = `eByt${"d".repeat(40)}==`;
+  const alchemyUrlWithoutKey = "https://eth-mainnet.g.alchemy.com/v2/";
+  const alchemyShortSegment = "https://g.alchemy.com/v2/a1b2c3d4";
   const context = { repoRoot: templateScripts, homeDir: templateScripts, knownSecrets: [], env: {}, userName: "fixture", keepRepoFiles: true, isRepoFile: () => true };
   const { events, counts } = cleaner.cleanEvents([
     { kind: "assistant", text: `payer ${keypair}` },
@@ -31,9 +38,13 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
     { kind: "assistant", text: `bot ${botToken} ${eightDigitBotToken}` },
     { kind: "tool_result", tool: "shell", text: `${publicKey} ${digest} [1, 2, 3] ${neitherSeedNorKeypair}` },
     { kind: "tool_result", tool: "shell", text: `lines ${aboveByteRange} ${oneAboveByte}` },
+    { kind: "assistant", text: `config ${zaiKey} ${suiPrivateKey} ${firebaseLegacyServerKey}` },
+    { kind: "tool_call", tool: "shell", args: { command: `AZURE_STORAGE_CONNECTION_STRING="DefaultEndpointsProtocol=https;AccountName=st;AccountKey=${azureAccountKey};EndpointSuffix=core.windows.net"` } },
+    { kind: "tool_result", tool: "shell", text: `rpc ${alchemyUrlWithoutKey} ${alchemyShortSegment} https://eth-mainnet.g.alchemy.com/v2/${alchemyRpcKey}` },
+    { kind: "tool_result", tool: "shell", text: `build 0123456789abcdef0123456789abcdef.ZYXWVUTSRQPONMLKQ` },
   ], context);
   const serialized = JSON.stringify(events);
-  for (const secret of [keypair, seed, botToken, eightDigitBotToken]) expect(serialized).not.toContain(secret);
-  for (const kept of [publicKey, digest, "[1, 2, 3]", neitherSeedNorKeypair, aboveByteRange, oneAboveByte]) expect(serialized).toContain(kept);
-  expect(counts).toEqual({ CREDENTIAL: 6 });
+  for (const secret of [keypair, seed, botToken, eightDigitBotToken, zaiKey, suiPrivateKey, firebaseLegacyServerKey, azureAccountKey, alchemyRpcKey]) expect(serialized).not.toContain(secret);
+  for (const kept of [publicKey, digest, "[1, 2, 3]", neitherSeedNorKeypair, aboveByteRange, oneAboveByte, "AccountName=st", "EndpointSuffix=core.windows.net", alchemyUrlWithoutKey, alchemyShortSegment, "0123456789abcdef0123456789abcdef.ZYXWVUTSRQPONMLKQ"]) expect(serialized).toContain(kept);
+  expect(counts).toEqual({ CREDENTIAL: 11 });
 }

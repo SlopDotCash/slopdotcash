@@ -66,15 +66,19 @@ const SECRET_SHAPES = [
   /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
   /\bBearer\s+[A-Za-z0-9._~+/=-]{20,}/g,
   new RegExp(`\\[\\s*${BYTE}(?:\\s*,\\s*${BYTE}){31}(?:(?:\\s*,\\s*${BYTE}){32})?\\s*\\]`, "g"),
+  /(?<![\w.])[0-9a-f]{32}\.[A-Za-z0-9]{16}(?![\w.])/g,
+  /\bsuiprivkey1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{40,}/g,
+  /\bAAAA[A-Za-z0-9_-]{7}:APA91b[A-Za-z0-9_-]{100,}/g,
   /\b(?:mnemonic|seed phrase|recovery phrase)\b\s*[:=]\s*(?:[a-z]{3,8}\s+){11,23}[a-z]{3,8}\b/gi,
-  /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{0,40}(?:api[_-]?key|secret|token|passw(?:or)?d|private[_-]?key)[A-Za-z0-9_-]{0,40}["']?\s*[:=]\s*["']?[A-Za-z0-9._~+/=-]{12,}/gi,
-  /(?<!-)--[A-Za-z0-9_-]{0,40}(?:api[_-]?key|secret|token|passw(?:or)?d|private[_-]?key)[A-Za-z0-9_-]{0,40}\s+["']?[A-Za-z0-9._~+/=-]{12,}/gi,
+  /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{0,40}(?:api[_-]?key|account[_-]?key|secret|token|passw(?:or)?d|private[_-]?key)[A-Za-z0-9_-]{0,40}["']?\s*[:=]\s*["']?[A-Za-z0-9._~+/=-]{12,}/gi,
+  /(?<!-)--[A-Za-z0-9_-]{0,40}(?:api[_-]?key|account[_-]?key|secret|token|passw(?:or)?d|private[_-]?key)[A-Za-z0-9_-]{0,40}\s+["']?[A-Za-z0-9._~+/=-]{12,}/gi,
 ];
 // user:password@, or a token alone of 16 or more characters (as `git remote
 // -v` prints it). The lookbehind starts a scheme only at a run's first
 // character, so long input is scanned in linear time.
 const URL_CREDENTIALS =
   /((?<![a-z0-9+.-])[a-z][a-z0-9+.-]{0,30}:\/\/)(?:[^\s/@:]+:[^\s/@]+|[^\s/@:]{16,})@/gi;
+const RPC_URL_KEY = /\b((?:[a-z0-9-]+\.)*alchemy\.com\/v2\/)[0-9a-f]{32}\b/gi;
 const INCOMING_WEBHOOK_URL =
   /\b((?:hooks\.slack\.com\/(?:actions|services|triggers|workflows)|(?:discord|discordapp)\.com\/api(?:\/v\d+)?\/webhooks|hooks\.zapier\.com\/hooks\/catch)\/)[A-Za-z0-9/_-]+/gi;
 
@@ -288,6 +292,10 @@ function makeStringCleaner(ctx, counts) {
       return `${scheme}${CREDENTIAL}@`;
     });
     s = s.replace(INCOMING_WEBHOOK_URL, (_m, prefix) => {
+      bump(counts, "CREDENTIAL");
+      return `${prefix}${CREDENTIAL}`;
+    });
+    s = s.replace(RPC_URL_KEY, (_m, prefix) => {
       bump(counts, "CREDENTIAL");
       return `${prefix}${CREDENTIAL}`;
     });
