@@ -2948,7 +2948,7 @@
     },
     {
       "path": "spec/backend/referralCodes.md",
-      "sha256": "dd5650a6b95a8be5792fe5cf74333c50cd1949e334ece8dd81d717bc32926426",
+      "sha256": "36d8d8fbe96a01e73c8c9478b332da8452d0c8e4e5a7f0fa7da4b8fcb9ec5098",
       "module": "backend__referralCodes",
       "stories": [
         {
@@ -2957,7 +2957,7 @@
         },
         {
           "heading": "Story: Follow a referral link to the project form",
-          "line": 113
+          "line": 115
         }
       ],
       "rules": [
@@ -2977,12 +2977,13 @@
             "weight_choose",
             "recordFor",
             "namesHeld",
-            "choice"
+            "choice",
+            "lawTeamNeverAccepted"
           ]
         },
         {
           "heading": "Story: Choose a name for a member's referral link / The reservation and change of active name commit together",
-          "line": 77,
+          "line": 79,
           "definitions": [
             "canChoose",
             "choose",
@@ -2998,7 +2999,7 @@
         },
         {
           "heading": "Story: Follow a referral link to the project form / A current reservation resolves through current open membership",
-          "line": 115,
+          "line": 117,
           "definitions": [
             "Lookup",
             "Redirect",
@@ -3007,14 +3008,13 @@
         },
         {
           "heading": "Story: Follow a referral link to the project form / The referral path without a name opens Settings without a database read",
-          "line": 149,
+          "line": 151,
           "definitions": [
             "ReferralPath",
             "ReferralRoute",
             "linkRoute",
             "lawBareReferralIgnoresLookup",
             "lawUnsafeReferralCannotRedirect",
-            "lawTeamNeverAccepted",
             "isMethodDenied",
             "sValues",
             "actorValues",
@@ -17530,18 +17530,18 @@
     },
     {
       "path": "spec/operations/stagingOrder.md",
-      "sha256": "a2c2fc4f5ea369bf9d998add5f33062ca259f67dba71a995f28f1138c0bab5c0",
+      "sha256": "cf16e16c2f9328c6290569125c2dd3b9a228fe7d6ef0521c8aff8f8dbf80219b",
       "module": "operations__stagingOrder",
       "stories": [
         {
           "heading": "Story: Allow staging publication only from one complete, fresh history read",
-          "line": 29
+          "line": 33
         }
       ],
       "rules": [
         {
           "heading": "Story: Allow staging publication only from one complete, fresh history read / A quota refusal is retried once, from scratch, only when the wait ends inside the shared deadline",
-          "line": 31,
+          "line": 35,
           "definitions": [
             "OrderPhase",
             "StagingOrder",
@@ -17580,7 +17580,7 @@
         },
         {
           "heading": "Story: Allow staging publication only from one complete, fresh history read / Simulation samples cover quota and other refusals, short and long delays, and both deadlines",
-          "line": 103,
+          "line": 107,
           "definitions": [
             "candidateValues",
             "jobDeadlineValues",
@@ -19990,7 +19990,7 @@
     },
     {
       "path": "spec/points/participation.md",
-      "sha256": "b266529cf70923c19788d2192afcce9fe8f27caf92481926a92051473d6c13f8",
+      "sha256": "8adf9b4c068626d3c4fa4c17fd68574e00f094b2656464333bf0b8945fe902db",
       "module": "points__participation",
       "stories": [
         {
@@ -21652,7 +21652,7 @@
     },
     {
       "path": "spec/points/scoringPolicy.md",
-      "sha256": "4af23ce833a64fde649df6f47a816523a7260d6e3c9ea677c56d31c43d9dbe0b",
+      "sha256": "bc70faf3264573e9d0da45f091a4a3be47169027f5b90048eb3bca9638f97aeb",
       "module": "points__scoringPolicy",
       "stories": [
         {
@@ -21704,7 +21704,7 @@
         },
         {
           "heading": "Story: Score each accepted source under the policy of its acceptance time / A released historical import applies the current band to eligible unpaid work",
-          "line": 101,
+          "line": 102,
           "definitions": [
             "Release",
             "canApplyHistorical",
@@ -21714,7 +21714,7 @@
         },
         {
           "heading": "Story: Score each accepted source under the policy of its acceptance time / A valid ratification takes precedence and a later assessment cannot replace it",
-          "line": 117,
+          "line": 118,
           "definitions": [
             "currentAuthority",
             "canRatify",
@@ -21740,7 +21740,7 @@
         },
         {
           "heading": "Story: Score each accepted source under the policy of its acceptance time / A joint member that a sibling's ratification withholds keeps the accepted-merge minimum",
-          "line": 159,
+          "line": 162,
           "definitions": [
             "JointMembership",
             "withheldMember",
@@ -21757,7 +21757,7 @@
         },
         {
           "heading": "Story: Score each accepted source under the policy of its acceptance time / Simulation samples include receipts, declarations, stale heads and held imports",
-          "line": 201,
+          "line": 204,
           "definitions": [
             "legacyPointsValues",
             "srcValues",
@@ -23566,7 +23566,7 @@
     },
     {
       "path": "spec/security/forwarding.md",
-      "sha256": "103b93eea536ab9bf1848ae5f49b2a6d7175d8cb1c5979507c75643c038723f6",
+      "sha256": "7e205b7a4e344823068139d9198186f6c548c7bd5d5237f56eb151945b9d3bdf",
       "module": "security__forwarding",
       "stories": [
         {
@@ -23575,7 +23575,7 @@
         },
         {
           "heading": "Story: Reconcile the exact privately submitted copy and verify its receipt",
-          "line": 151
+          "line": 154
         }
       ],
       "rules": [
@@ -23627,7 +23627,7 @@
         },
         {
           "heading": "Story: Forward the approved saved report using the researcher's consent / Only recognized throttling reopens the same draft without a listing",
-          "line": 126,
+          "line": 127,
           "definitions": [
             "PostResult",
             "canRecordPostResult",
@@ -23640,7 +23640,7 @@
         },
         {
           "heading": "Story: Reconcile the exact privately submitted copy and verify its receipt / A complete matching listing chooses the earliest copy or permits retry after the quiet window",
-          "line": 153,
+          "line": 156,
           "definitions": [
             "Listing",
             "validCreatedCopy",
@@ -23662,7 +23662,7 @@
         },
         {
           "heading": "Story: Reconcile the exact privately submitted copy and verify its receipt / A separate exact advisory read links one verified receipt to the saved case",
-          "line": 221,
+          "line": 224,
           "definitions": [
             "ReadStatus",
             "GitHubState",
@@ -23690,7 +23690,7 @@
         },
         {
           "heading": "Story: Reconcile the exact privately submitted copy and verify its receipt / Simulation samples expose retry, stale ownership and exact receipt paths",
-          "line": 292,
+          "line": 298,
           "definitions": [
             "capturedGrant",
             "revisionsToTry",

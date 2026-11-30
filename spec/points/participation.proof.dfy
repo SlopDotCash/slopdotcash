@@ -126,7 +126,7 @@ lemma initialHolds_ensures()
   assert alwaysAwardsWellFormed(s) by {
     reveal ProofLib.Filter();
     forall a | a in s.awards
-      ensures a.awardedAt <= participationEnd && a.points == 10 && a.actor > 0 && a.xId > 0 &&
+      ensures a.awardedAt < participationEnd + 24 && a.points == 10 && a.actor > 0 && a.xId > 0 &&
         claimedBy(s, a.xId, a.actor) &&
         |ProofLib.Filter((o: XAward) => o.actor == a.actor, s.awards)| == 1 &&
         |ProofLib.Filter((o: XAward) => o.xId == a.xId, s.awards)| == 1
