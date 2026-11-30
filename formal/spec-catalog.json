@@ -13738,7 +13738,7 @@
     },
     {
       "path": "spec/frontend/snapshotCache.md",
-      "sha256": "16aacb19e2f65db6e0e5571472c49c758aae51b41578b4ef9fe769e30f1fb152",
+      "sha256": "0dacf2f915e50039d3ffff544eb92993fe0e0b8f723f5dfcf3b4d275653c0756",
       "module": "frontend__snapshotCache",
       "stories": [
         {
@@ -13817,16 +13817,20 @@
             "snapshotRetries",
             "snapshotRetryDelayMs",
             "snapshotCacheFresh",
+            "snapshotReusable",
             "snapshotStale",
             "retryRead",
             "lawFutureCacheIsNotFresh",
             "lawCacheExpiresAtSixtySeconds",
+            "lawForcedOrOtherRegistryNeverReused",
             "lawStaleOnlyAfterEightHours",
             "lawAtMostOneRetry",
             "ageMsValues",
             "nowMsValues",
             "generatedMsValues",
-            "retriesUsedValues"
+            "retriesUsedValues",
+            "sameRegistryValues",
+            "forcedValues"
           ]
         }
       ],
