@@ -29,3 +29,4 @@ verification remain external evidence boundaries for the future shell.
 - [Slopbot ready-label settings](./readyLabelSettings.md)
 - [Submission fee terms](./submissionFeeTerms.md)
 - [Submission fee settings](./submissionFeeSettings.md)
+- [Wallet sign-in](./walletSignIn.md)

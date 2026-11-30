@@ -1,4 +1,4 @@
-// spec/backend/accounts.md, "A web sign-in consumes one web assertion and opens a public membership"; spec/backend/accounts.md, "Only the configured owner, while a current administrator, gets a seven-day session"; spec/backend/accounts.md, "An ordinary sign-in cannot reopen a closed account; explicit reopening can"; spec/backend/accounts.md, "Sign-out ends only the caller's session and revocation never reaches another account"; spec/backend/accounts.md, "Active memberships are public and a hide request is refused"; spec/backend/accounts.md, "Public reads show only public open members and never publish anything"; spec/backend/accounts.md, "Confirmed closure ends every session, hides the membership, disconnects X and withdraws both email consents"
+// spec/backend/walletSignIn.md, "A wallet session ends at its expiry, at sign-out or when the account closes"; spec/backend/accounts.md, "A web sign-in consumes one web assertion and opens a public membership"; spec/backend/accounts.md, "Only the configured owner, while a current administrator, gets a seven-day session"; spec/backend/accounts.md, "An ordinary sign-in cannot reopen a closed account; explicit reopening can"; spec/backend/accounts.md, "Sign-out ends only the caller's session and revocation never reaches another account"; spec/backend/accounts.md, "Active memberships are public and a hide request is refused"; spec/backend/accounts.md, "Public reads show only public open members and never publish anything"; spec/backend/accounts.md, "Confirmed closure ends every session, hides the membership, disconnects X and withdraws both email consents"
 import { isoNow } from "@repo/platform/clock"
 import { base64url, randomBytes, sha256Hex } from "@repo/platform/crypto"
 import { bytesBody, handleRaw, json } from "@repo/platform/http"
@@ -7,7 +7,7 @@ import { Roles } from "@repo/platform/roles"
 import { Rejected } from "../../../gen/backend__accounts.effect.vibe"
 import { LookedUpMember, People, SessionList, pointsClose, pointsJoin, pointsMe, pointsMember, pointsPeople, pointsRevokeSession, pointsSessions, pointsSignOut, pointsVisibility, projectSession } from "../../client/accounts.vibe"
 import { getPointsMember, getPointsPeople, postPointsAccountClose, postPointsJoin, postPointsSessionsRevoke, postPointsSignout, postPointsVisibility } from "../../client/refusals.vibe"
-import { presentedToken, sessionCookieHeader, sessionMember } from "../../session.vibe"
+import { endWalletSession, presentedToken, sessionCookieHeader, sessionMember, walletSessionMember } from "../../session.vibe"
 import { noFacts } from "../store/codec.vibe"
 import { type Intent, openedExpiry, send } from "../store/store.vibe"
 import { AccountSettings, exchangedVia, okStatus, pointsAnswer, pointsJson, postJson } from "./admission.vibe"
@@ -44,6 +44,7 @@ export type Presented =
   | { readonly kind: "absent" }
   | { readonly kind: "expired" }
   | { readonly kind: "live"; readonly member: MemberView; readonly hash: string }
+  | { readonly kind: "wallet" }
 
 const numericId = /^\d+$/u
 const githubLogin = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/u
@@ -95,11 +96,12 @@ export effect function presentedSession() {
   if (token === undefined) return { kind: "absent" } satisfies Presented
   const hash = try sha256Hex(token)
   const member = try first(MemberView, sql`SELECT ${memberColumns} FROM points_members m JOIN points_sessions s ON s.actor_id = m.actor_id WHERE s.token_hash = ${hash} AND s.expires_at > ${try isoNow()}`)
-  return (member === undefined ? { kind: "expired" } : { kind: "live", member, hash }) satisfies Presented
+  if (member !== undefined) return { kind: "live", member, hash } satisfies Presented
+  return ((try walletSessionMember()) === undefined ? { kind: "expired" } : { kind: "wallet" }) satisfies Presented
 }
 
 function sessionRefusal(presented: Presented) {
-  return presented.kind === "absent" ? bare(postPointsSignout.notSignedInS401) : bare(postPointsSignout.sessionExpiredNoStore, {}, { "set-cookie": clearedSession })
+  return presented.kind === "absent" || presented.kind === "wallet" ? bare(postPointsSignout.notSignedInS401) : bare(postPointsSignout.sessionExpiredNoStore, {}, { "set-cookie": clearedSession })
 }
 
 effect function memberByActor(actor: string) {
@@ -143,13 +145,17 @@ effect function join() {
 
 effect function me() {
   const presented = try presentedSession()
-  if (presented.kind === "absent") return pointsJson(null)
+  if (presented.kind === "absent" || presented.kind === "wallet") return pointsJson(null)
   if (presented.kind === "expired") return pointsJson(null, clearedSession)
   return pointsJson(publicMember(presented.member))
 }
 
 effect function signOut() {
   const presented = try presentedSession()
+  if (presented.kind === "wallet") {
+    try endWalletSession()
+    return pointsJson({ signedOut: true }, clearedSession)
+  }
   if (presented.kind !== "live") return sessionRefusal(presented)
   const signed = send({ kind: "signOut" }, { kind: "session", hash: presented.hash }) catch effect (error) => match (error) {
     when Rejected: undefined;
@@ -238,7 +244,10 @@ effect function lookUpMember(query: URLSearchParams) {
 effect function currentProjectSession() {
   const member = try sessionMember()
   const contract = { "x-slop-project-api-contract": "project-registry-v1" }
-  if (member === undefined) return json({ session: null }, 200, contract)
+  if (member === undefined) {
+    const wallet = try walletSessionMember()
+    return json({ session: wallet === undefined ? null : { githubId: wallet.github_id, githubLogin: wallet.login, admin: false, wallet: true } }, 200, contract)
+  }
   const admin = try (try Roles).has(member.github_id, "administrator")
   return json({ session: { githubId: member.github_id, githubLogin: member.login, admin } }, 200, contract)
 }

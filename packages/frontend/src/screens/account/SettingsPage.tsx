@@ -1,4 +1,4 @@
-// spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"
+// spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"; spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"
 import { PageHeader } from "@repo/ui";
 import { UserRound } from "lucide-react";
 import type { ReactNode } from "react";
@@ -28,6 +28,7 @@ import { TraceLicensing } from "./TraceLicensing.tsx";
 import { useView } from "./useView.ts";
 import { walletPanelOpened } from "./walletPanel.vibe";
 import { WalletManagement } from "./WalletManagement.tsx";
+import { WalletSignInSetting } from "./WalletSignInSetting.tsx";
 
 export const walletsAddress = "/account#wallets";
 export const notificationsAddress = "/account#notifications";
@@ -109,14 +110,23 @@ export function SettingsPage({ runtime }: PageProps) {
   const shown = useSession(runtime);
   if (shown === undefined) return null;
   const section = accountRuntime(runtime);
-  const signedIn = shown.view.status === "signedIn";
+  const member = shown.view.status === "signedIn";
+  const viaWallet = member && shown.view.session.wallet === true;
+  const signedIn = member && !viaWallet;
   const githubId = signedIn ? shown.view.session.githubId : undefined;
   const local = shown.deployment.localBackendOrigin;
+  const walletSignIn = member ? (
+    <SettingsSection id="wallet-sign-in" title="Wallet sign-in">
+      <WalletSignInSetting runtime={runtime} />
+    </SettingsSection>
+  ) : null;
+  if (viaWallet) return <SettingsView>{walletSignIn}</SettingsView>;
   return (
     <SettingsView>
       <Wallets section={section} signInHref={loginHrefFor(shown, walletsAddress)} />
       {signedIn ? <Email section={section} signInHref={loginHrefFor(shown, notificationsAddress)} localMailHref={local === undefined ? undefined : `${local}/__dev/mail`} /> : null}
       {signedIn ? <ReferralSection runtime={runtime} /> : null}
+      {walletSignIn}
       {githubId !== undefined ? (
         <SettingsSection id="trace-licensing" title="Trace licensing">
           <TraceLicensing runtime={runtime} githubId={githubId} />

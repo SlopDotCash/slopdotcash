@@ -1,4 +1,4 @@
-// spec/operations/notifications.md, "Story: Read, acknowledge and escalate private case notices"; spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"; spec/frontend/composition.md, "Account changes erase drafts and preserve every child invariant"; spec/slopbot/assessmentInbox.md, "A read captures its actor, exact registry binding and response route"
+// spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"; spec/operations/notifications.md, "Story: Read, acknowledge and escalate private case notices"; spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"; spec/frontend/composition.md, "Account changes erase drafts and preserve every child invariant"; spec/slopbot/assessmentInbox.md, "A read captures its actor, exact registry binding and response route"
 import type { NotificationsPage } from "@repo/operations/client";
 import { Alert, Button, PageHeader, Spinner } from "@repo/ui";
 import { ChevronLeft, ChevronRight, Inbox as InboxIcon, Settings } from "lucide-react";
@@ -44,7 +44,8 @@ function InboxBody({ runtime, section, view, payment }: BodyProps) {
   if (view === undefined || shown === undefined) return <Spinner label="Loading inbox" />;
   const { status, recipient, page, busy } = view;
   const ready = status === "ready" && page !== undefined;
-  const reviewing = address.searchParams.has("points") || address.searchParams.has("pointsDispute");
+  const github = shown.view.status === "signedIn" && shown.view.session.wallet !== true;
+  const reviewing = github && (address.searchParams.has("points") || address.searchParams.has("pointsDispute"));
   return (
     <>
       {status === "loading" ? <Spinner label="Loading inbox" /> : null}
@@ -62,9 +63,13 @@ function InboxBody({ runtime, section, view, payment }: BodyProps) {
               <PointsReview key={address.search} section={section} actor={recipient} />
             </Suspense>
           ) : null}
-          <Suspense fallback={<Spinner label="Loading reports" />}>
-            <SecurityInbox runtime={runtime} embedded payment={payment} />
-          </Suspense>
+          {github ? (
+            <Suspense fallback={<Spinner label="Loading reports" />}>
+              <SecurityInbox runtime={runtime} embedded payment={payment} />
+            </Suspense>
+          ) : (
+            <p>You signed in with a wallet. Private reports and Points reviews need a GitHub sign-in.</p>
+          )}
         </div>
       ) : null}
       {ready ? <Notices page={page} busy={busy} onMark={(keys) => send(markNotices(keys))} onAcknowledge={(notice) => send(acknowledgeNotice(notice))} /> : null}
@@ -103,6 +108,11 @@ function HeaderActions({ view }: { view: InboxView | undefined }) {
   );
 }
 
+function EmailLink({ runtime }: { runtime: PageRuntime }) {
+  const shown = useSession(runtime);
+  return shown?.view.status === "signedIn" && shown.view.session.wallet === true ? null : <InboxEmailLink runtime={runtime} />;
+}
+
 /** `/inbox`: the signed-in member's notices, the pending email link, and the private queues and reviews that belong to them. */
 export function InboxPage({ runtime, payment }: PageProps & { payment?: PaymentSlot }) {
   const section = inboxRuntime(runtime);
@@ -110,7 +120,7 @@ export function InboxPage({ runtime, payment }: PageProps & { payment?: PaymentS
   return (
     <main className={pageShellClass("md", "8", "py-12")}>
       <PageHeader icon={<InboxIcon className="size-6" />} title="Inbox" actions={<HeaderActions view={view} />} />
-      <InboxEmailLink runtime={runtime} />
+      <EmailLink runtime={runtime} />
       <InboxBody runtime={runtime} section={section} view={view} payment={payment} />
     </main>
   );
