@@ -144,15 +144,17 @@ one source identity. No recipient may be banned at or before the award's
 occurrence. The whole pool, a positive safe total, is divided by the
 reviewed positive weights through the [allocation](./allocation.md)
 largest remainder; a key that loses its share records zero, and the result
-must equal the reviewed one. Each revision carries the decision
+must equal the reviewed one. The [journal](./journal.md) records the
+result, whether one or several recipients receive credit, under the decision
 `owner_october_<dossier digest>` with the October reviewed accepted-lines
-reason. The reason reflects the reviewed shares and applies when one or
-several recipients receive credit. A later routine historical reallocation
-holds the reviewed pool, including older reviewed records with the
-`owner_october_<dossier digest>` decision ID and the original-contributor
-reason. The rolling snapshot also preserves the reviewed pool. Atomic import
-refuses to append the decision once the reward period is protected, even
-when the reviewed shares already match the recorded amounts.
+reason, and refuses it once the reward period is protected, even when the
+reviewed shares already match the recorded amounts ("An owner-reviewed
+recipient correction redivides the October pool it covers"). How a later
+routine historical reallocation and the rolling snapshot hold the reviewed
+pool, older reviewed records with the original-contributor reason included,
+is the journal's October protection ("A later assessment that reaches an
+October-protected source holds the overlapping work and records each
+hold").
 
 A held Slop pull-request pool whose direct accepted merge contains other
 official accepted pull requests uses a terminal-bound
@@ -211,9 +213,10 @@ meets its condition:
   parents, the second is the source head and the first is not, and the
   merge tree equals the head tree; this is required whenever the
   retirement relies on an accepted squash or an earlier acceptance;
-- an owner-reviewed unchanged promotion: the head tree equals its base
-  tree, the accepted tree equals its first parent's tree, and the merge
-  changes no file and no line;
+- at most one owner-reviewed unchanged promotion, with a complete tree
+  proof: its merge has two parents, the second is the source head and the
+  first is not, the head tree equals its base tree, the accepted tree equals
+  its first parent's tree, and the merge changes no file and no line;
 - an accepted squash is another source, accepted earlier, its own first
   accepted source, with one parent and a non-empty set of distinct paths
   whose counts sum to its totals;

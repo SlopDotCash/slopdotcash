@@ -110,7 +110,7 @@ layer(webCrypto, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
     }))
   })
 
-  it.effect('Lists page through Link headers, every answer carries its rate limit, and primary and secondary limits are told apart (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit")', () => effect {
+  it.effect('Lists page through Link headers, every answer carries its rate limit, and primary and secondary limits are told apart (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
     const fake = try promise(() => seeded())
     const token = try promise(async () => fake.tokens.user("contributor"))
     const first = try promise(() => call(fake, `${api}/repos/octocat/hello-world/pulls?state=all&per_page=2`, bearer(token)))
@@ -155,7 +155,7 @@ layer(webCrypto, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
     }))
   })
 
-  it.effect('A lost connection reaches a Worker as a network failure, after the write applied or before it, and a broken fake is never mistaken for one (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit")', () => effect {
+  it.effect('A lost connection reaches a Worker as a network failure, after the write applied or before it, and a broken fake is never mistaken for one (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
     const fake = try promise(() => seeded())
     const token = try promise(async () => fake.tokens.user("octocat"))
     const outbound: Handler = (request) => new URL(request.url).pathname === "/broken" ? Promise.reject(new TypeError("a bug in the fake")) : fake.handler(request)
