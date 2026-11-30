@@ -222,7 +222,7 @@ effect function checkedRecipients(input: ReconstructInput, correction: PacketRec
     new Set(correction.expectedAfter.map((row) => row.key)).size === correction.expectedAfter.length, "Recipient correction repeats a key")
   const candidate = packet.corrections.candidates.find((item) => item.sourceId === correction.sourceId && item.workUnitId === correction.workUnitId)
   try require(candidate !== undefined, "Recipient correction lacks canonical source scope")
-  if (correction.nativeCarrierSourceId !== undefined) {
+  if (correction.nativeCarrierSourceId !== undefined || correction.nativeDistinctCarrier !== undefined) {
     const native = input.verifiedNativeCarriers?.get(nativeCarrierCorrectionKey(correction))
     try require(candidate?.kind === "pull-request" && candidate.proof.status === "held" &&
       matchesNativeRecipient(correction, dossier?.sourceSha256, native), "Recipient correction differs from the verified native carrier evidence")
@@ -384,14 +384,17 @@ export effect function reconstructHistoricalPoints(input: ReconstructInput) {
   try require(isExtension(baseline, result), "Historical candidate does not extend the published baseline")
   const before = latestOf(baseline.revisions)
   const native = input.verifiedNativeCarriers ?? new Map()
+  const retainedSources = new Set<string>()
   const linkedSources = new Set<string>()
   const linkedCorrections = new Set<string>()
   for (const [key, evidence] of native) {
+    for (const id of evidence.retainedSourceIds ?? []) retainedSources.add(id)
     if (evidence.sameTerminalSourceIds === undefined) continue
     for (const id of evidence.sameTerminalSourceIds) linkedSources.add(id)
     linkedCorrections.add(key)
   }
   for (const row of result.revisions.slice(baseline.revisions.length)) {
+    try require(!retainedSources.has(row.award.sourceId), "Historical result changes a retained distinct carrier predecessor")
     if (linkedSources.has(row.award.sourceId)) {
       try require(row.award.category === "merged-pull-request" && linkedCorrections.has(nativeCarrierCorrectionKey(row.award)),
         "Historical result changes an uncorrected linked carrier award")
