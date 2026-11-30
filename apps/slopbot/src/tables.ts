@@ -1,7 +1,8 @@
-// spec/slopbot/submissionFeeGate.md, "One job asks under a lease, and a failed write hands the lease back"; spec/slopbot/reviewCap.md, "A review admits its item before any call, and a full month refuses only a new item"
+// spec/slopbot/eventLog.md, "A verified delivery for a public repository is recorded once, whatever its registration, and a failed record never changes the webhook's answer"; spec/slopbot/submissionFeeGate.md, "One job asks under a lease, and a failed write hands the lease back"; spec/slopbot/reviewCap.md, "A review admits its item before any call, and a full month refuses only a new item"
 import { appealWrites } from "./appeals/tables.ts";
 import { budgetWrites } from "./budget/tables.ts";
 import { closeAttemptWrites } from "./closeAttempt/tables.ts";
+import { eventLogWrites } from "./events/tables.ts";
 import { feeWrites } from "./fee/tables.ts";
 import { holdWrites } from "./holds/tables.ts";
 import { ingressWrites } from "./ingress/tables.ts";
@@ -20,6 +21,7 @@ import { workUnitWrites } from "./value/workUnits/tables.ts";
 
 export const writes = [
   ...ingressWrites,
+  ...eventLogWrites,
   ...installationWrites,
   ...leaseWrites,
   ...routeWrites,
