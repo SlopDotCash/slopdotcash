@@ -3,18 +3,18 @@
   "specs": [
     {
       "path": "spec/app/index.md",
-      "sha256": "1224d8f07a99102c317345bb70b770aed672b942c06f1d88c0271b8a5e1e48fd",
+      "sha256": "fbe3d62cddff1035d8a907f16a3b4ab38f3b667d710b3a03d34c4f27743745e8",
       "module": "app",
       "stories": [
         {
           "heading": "Story: Open a page by its address",
-          "line": 9
+          "line": 11
         }
       ],
       "rules": [
         {
           "heading": "Story: Open a page by its address / The shell shows one route, opened from the address",
-          "line": 15,
+          "line": 17,
           "definitions": [
             "RouteKind",
             "Route",
@@ -28,14 +28,14 @@
         },
         {
           "heading": "Story: Open a page by its address / An old address opens the page that replaced it",
-          "line": 40,
+          "line": 42,
           "definitions": [
             "canonical"
           ]
         },
         {
           "heading": "Story: Open a page by its address / Each address names exactly one route kind, and an address that names none is unknown",
-          "line": 59,
+          "line": 65,
           "definitions": [
             "namedKind",
             "namedPage",
@@ -48,27 +48,50 @@
         },
         {
           "heading": "Story: Open a page by its address / A route carries exactly the identifiers its page needs",
-          "line": 139,
+          "line": 145,
           "definitions": [
             "needsProject",
-            "alwaysRouteCarriesItsIdentifiers",
-            "alwaysOpenedIsNonnegative"
+            "alwaysRouteCarriesItsIdentifiers"
           ]
         },
         {
           "heading": "Story: Open a page by its address / Every opening shows a page",
-          "line": 156,
+          "line": 161,
           "definitions": [
-            "stepOpensOnePage"
+            "stepOpensOnePage",
+            "alwaysOpenedIsNonnegative"
+          ]
+        },
+        {
+          "heading": "Story: Open a page by its address / The record, receipts, deposit and terms addresses are unknown to the shell",
+          "line": 172,
+          "definitions": [
+            "frontendAddresses",
+            "lawFrontendAddressesAreUnknownToTheShell",
+            "segmentValues"
           ]
         },
         {
           "heading": "Story: Open a page by its address / Every kind of page can be reached",
-          "line": 162,
+          "line": 187,
           "definitions": [
+            "sometimesHome",
+            "sometimesHowItWorks",
+            "sometimesSponsors",
+            "sometimesCycleArchive",
             "sometimesCycle",
+            "sometimesPoints",
+            "sometimesAccount",
+            "sometimesLogin",
+            "sometimesEarnings",
+            "sometimesInbox",
+            "sometimesAdmin",
+            "sometimesNewProject",
+            "sometimesVettingEvidence",
+            "sometimesSecurityCases",
+            "sometimesProject",
+            "sometimesManageProject",
             "sometimesProjectSecurity",
-            "sometimesAccountFromX",
             "sometimesUnknown",
             "sometimesProfile",
             "sometimesFee",
@@ -3086,7 +3109,7 @@
     },
     {
       "path": "spec/backend/repoRequests.md",
-      "sha256": "5e3871cf06ada4f4c4145e7733e186033827d1c2fce9f8bd7ca638a90909a396",
+      "sha256": "995c41678f51bca2a51f82e45658ce3efe5f410e85c0ef869585975573a19c29",
       "module": "backend__repoRequests",
       "stories": [
         {
@@ -3182,6 +3205,8 @@
             "boardCount",
             "newestFlaggedAt",
             "boardRow",
+            "onBoard",
+            "lawListedRepositoryNeverOnBoard",
             "alwaysBoardCountsEveryActiveFlag",
             "sometimesTwoAccountsFlagOneRepository",
             "eval_witness_sometimesTwoAccountsFlagOneRepository"
@@ -17661,7 +17686,7 @@
     },
     {
       "path": "spec/points/allocation.md",
-      "sha256": "1f03436a12048641cd80728eb5a75bdd8bc173479dcdcb71b0cd360a4235a2ba",
+      "sha256": "498e2228bcafe5def949e2428b90e6baac3914b4c64903c8091a6ec765445408",
       "module": "points__allocation",
       "stories": [
         {
@@ -17671,7 +17696,7 @@
       ],
       "rules": [
         {
-          "heading": "Story: Divide one work unit's fixed value between its implementation authors / Eligible recipients have unique positive actor IDs and complete nonnegative line evidence",
+          "heading": "Story: Divide one work unit's fixed value between its implementation authors / Eligible recipients have unique positive actor IDs and nonnegative line evidence, complete when there are several",
           "line": 20,
           "definitions": [
             "Recipient",
@@ -17685,7 +17710,7 @@
         },
         {
           "heading": "Story: Divide one work unit's fixed value between its implementation authors / Largest remainder preserves the fixed pool and resolves equal remainders by actor ID",
-          "line": 38,
+          "line": 43,
           "definitions": [
             "floorShare",
             "pointRemainder",
@@ -17700,7 +17725,7 @@
         },
         {
           "heading": "Story: Divide one work unit's fixed value between its implementation authors / Source eligibility and fixed financial history are checked before any allocation is written",
-          "line": 74,
+          "line": 79,
           "definitions": [
             "canWriteAllocation",
             "sizePoints",
@@ -17710,7 +17735,7 @@
         },
         {
           "heading": "Story: Divide one work unit's fixed value between its implementation authors / Simulation samples exercise missing, matching and conflicting evidence",
-          "line": 91,
+          "line": 101,
           "definitions": [
             "actorValues",
             "bandValues",
@@ -20106,7 +20131,7 @@
     },
     {
       "path": "spec/points/payoutRecognition.md",
-      "sha256": "67aa0285f6e9577c2357b46a52db842f503e9ef2bda94cca33f1ae6d395e9773",
+      "sha256": "c409be90dbb1a545af338ff4b3fcf87c4335f4476d0bfab23a6f69bdb6da9195",
       "module": "points__payoutRecognition",
       "stories": [
         {
@@ -20162,6 +20187,10 @@
         {
           "target": "./allocation.md",
           "line": 19
+        },
+        {
+          "target": "./journal.md",
+          "line": 65
         }
       ]
     },
@@ -21912,7 +21941,7 @@
     },
     {
       "path": "spec/points/workUnits.md",
-      "sha256": "0ef7318f39f313c8a78c8dc1a7c1dd21b4d5670fffa8dfafe5c242f840191bf4",
+      "sha256": "8dd5265c80ea6af2106e0706ade3d932b76daae8adaa9cdd00d0965125dd8e35",
       "module": "points__workUnits",
       "stories": [
         {
@@ -21956,7 +21985,7 @@
         },
         {
           "heading": "Story: Value one logical work unit once / A no-change promotion adds no unit and no value; missing trees stay unresolved",
-          "line": 83,
+          "line": 84,
           "definitions": [
             "coveredByAccepted",
             "promotionSeen",
@@ -21970,7 +21999,7 @@
         },
         {
           "heading": "Story: Value one logical work unit once / Acceptance and freezing follow the accepted merge and the reward month",
-          "line": 110,
+          "line": 111,
           "definitions": [
             "canAccept",
             "accept",
@@ -21989,7 +22018,7 @@
         },
         {
           "heading": "Story: Value one logical work unit once / Simulation samples join stacked PRs, refuse forks and classify promotions",
-          "line": 143,
+          "line": 144,
           "definitions": [
             "gValues",
             "unitValues",
@@ -22015,6 +22044,10 @@
         {
           "target": "./journal.md",
           "line": 22
+        },
+        {
+          "target": "./allocation.md",
+          "line": 54
         }
       ]
     },
@@ -24250,18 +24283,18 @@
     },
     {
       "path": "spec/security/program.md",
-      "sha256": "106d050e026878a2894404782152d61944e02780239cc306cbbfba9236499f3e",
+      "sha256": "fb7c585d84d12cdd085ac6f4745dfd29897f32e1f95e4f805df9b101e880d74e",
       "module": "security__program",
       "stories": [
         {
           "heading": "Story: Publish, pause and close an offer without changing received reports",
-          "line": 10
+          "line": 21
         }
       ],
       "rules": [
         {
           "heading": "Story: Publish, pause and close an offer without changing received reports / A program revision needs current owner authority and exact split rules",
-          "line": 12,
+          "line": 23,
           "definitions": [
             "ProgramStatus",
             "FundingState",
@@ -24282,7 +24315,7 @@
         },
         {
           "heading": "Story: Publish, pause and close an offer without changing received reports / Administrators approve a split exception for one exact future revision",
-          "line": 68,
+          "line": 72,
           "definitions": [
             "canApproveFullSplit",
             "approveFullSplit"
@@ -24290,7 +24323,7 @@
         },
         {
           "heading": "Story: Publish, pause and close an offer without changing received reports / Funding state comes only from a fresh finalized bounty-vault snapshot",
-          "line": 84,
+          "line": 88,
           "definitions": [
             "FundingSnapshot",
             "fundingObserver",
@@ -24303,7 +24336,7 @@
         },
         {
           "heading": "Story: Publish, pause and close an offer without changing received reports / Receipt terms come only from the open published revision",
-          "line": 114,
+          "line": 118,
           "definitions": [
             "receiptTerms",
             "alwaysFullAwardPlatformOnly",
@@ -24322,7 +24355,7 @@
         },
         {
           "heading": "Story: Publish, pause and close an offer without changing received reports / Simulation samples cover both projects, both splits and stale funds",
-          "line": 154,
+          "line": 158,
           "definitions": [
             "ownerValues",
             "byValues",
@@ -24348,7 +24381,7 @@
         },
         {
           "target": "./terms.md",
-          "line": 21
+          "line": 32
         }
       ]
     },
