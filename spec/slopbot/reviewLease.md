@@ -25,7 +25,8 @@ shell checks that identity before entry and atomically compares lease and
 status. A missed claim preserves the open review and records neither a
 fresh attempt nor a completed verdict. A usable author slot is a separate
 admission fact. The service generates a distinct token and stores its lease
-expiry before inference. The positive integer token below orders successive
+expiry before inference: a claim's lease ends after the current time and at
+most 1200 seconds (20 minutes) later. The positive integer token below orders successive
 generations for a single review key. Actual opaque tokens remain in the shell.
 
 ```quint

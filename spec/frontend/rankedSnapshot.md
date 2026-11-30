@@ -30,8 +30,9 @@ outcome census can cover more sources than the hydrated subsets. Each
 detailed or review-only row requires a corresponding merged outcome and
 an observed merge time in the half-open verification interval. Each
 detail-eligible source requires full-detail hydration. An ID appearing in
-both hydration classes refuses the build. This unit validates class
-membership and dates. The census owns factual authentication and completeness.
+both hydration classes refuses the build. The build also refuses an empty
+verification interval and a generation time before the interval's end.
+This unit validates class membership and dates. The census owns factual authentication and completeness.
 
 ```quint
 type Hydrated = { node: str, mergedAt: int, knownTime: bool }
@@ -61,11 +62,20 @@ sources. Count distinct directly merged sources, distinct indirect accepted
 sources, distinct detailed sources, and distinct parent PRs of
 non-continuity review rows. Direct and indirect accepted source IDs
 cannot overlap. Count resolved issue ledger rows, one per distinct event.
-An absent legacy closed-unmerged count supplies zero. Both the 35-day
+Every ledger row has a unique non-empty event ID and a non-empty source,
+every review row names its parent PR, and every published queue ID is
+non-empty. An absent legacy closed-unmerged count supplies zero. Every
+published count is non-negative. The merged count is at least the distinct
+directly merged sources, and the closed-unmerged count is at least the
+distinct indirect accepted sources. The detailed count is at least the
+distinct detailed sources. Merged plus closed-unmerged is at least the
+distinct parent PRs of non-continuity review rows. The resolved count is at
+least the resolved issue ledger rows. Both the 35-day
 verification interval and the scoring window span `verificationMillis` ending at
 the same scoring cutoff (`to - from == verificationMillis` and
-`to - scoringFrom == verificationMillis`). Source timestamps match the artifact
-and scoring cutoff.
+`to - scoringFrom == verificationMillis`). The artifact is fetched at the
+instant it is generated, its cutoff is the window end, and it is generated at
+or after the window end.
 
 ```quint
 type EventKind = DirectMerge | IndirectMerge | MaterialChange | Evidence | Review | ResolvedIssue | OtherCredit
@@ -116,9 +126,11 @@ pure def validCoverage(s: Snapshot): bool =
 ### Explicit payment differences and an omission marker are exclusive
 
 The exact production rule is `scr-05-payments-production-v1` at
-`2026-10-09T23:21:35.388Z`. At the producer, any formal review in the
-input submitted before that instant calls for an explicit alternate basis
-after the score-policy start. At the consumer, an omission marker contains
+`2026-10-09T23:21:35.388Z`. The snapshot producer emits an explicit
+alternate basis when a formal review in its input was submitted before that
+instant and the window ends after the score-policy start. Producing that
+basis is builder conformance; this model checks only the consumer side. At
+the consumer, an omission marker contains
 exactly policy, cutoff and `no-pre-policy-reviews`. Any score-ledger
 substantive review dated strictly before the payment cutoff contradicts
 omission, including continuity rows and score-zero rows. A score reader

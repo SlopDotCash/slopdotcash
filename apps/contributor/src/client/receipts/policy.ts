@@ -51,9 +51,12 @@ export function sameDisclosure(a: Disclosure, b: Disclosure): boolean {
 export function pinnedIndex(bindings: PinnedBinding[], policyRevision: string): number {
   //@ ensures -1 <= \result && \result < bindings.length
   //@ ensures \result >= 0 ==> bindings[\result].disclosure.policyRevision === policyRevision
+  //@ ensures \result >= 0 ==> forall(k, 0 <= k && k < \result ==> bindings[k].disclosure.policyRevision !== policyRevision)
+  //@ ensures \result === -1 ==> forall(k, 0 <= k && k < bindings.length ==> bindings[k].disclosure.policyRevision !== policyRevision)
   let i = 0;
   while (i < bindings.length) {
     //@ invariant 0 <= i && i <= bindings.length
+    //@ invariant forall(k, 0 <= k && k < i ==> bindings[k].disclosure.policyRevision !== policyRevision)
     if (bindings[i].disclosure.policyRevision === policyRevision) return i;
     i = i + 1;
   }
@@ -66,6 +69,7 @@ export function policyJoin(j: Join): JoinVerdict {
   //@ ensures \result === "Joined" && !j.v1Schema ==> j.acknowledged
   //@ ensures \result === "Joined" && !j.v1Schema && !j.active ==> sameDisclosure(j.acknowledgement, j.disclosed)
   //@ ensures \result === "Joined" && !j.v1Schema && j.active ==> j.activatedAt <= j.startedAt
+  //@ ensures \result === "Joined" && !j.v1Schema && j.active ==> exists(k, 0 <= k && k < j.bindings.length && j.bindings[k].disclosure.policyRevision === j.acknowledgement.policyRevision && forall(m, 0 <= m && m < k ==> j.bindings[m].disclosure.policyRevision !== j.acknowledgement.policyRevision) && j.startedAt >= j.bindings[k].activatedAt && sameDisclosure(j.bindings[k].disclosure, j.acknowledgement))
   if (!j.sameProject) return "OtherProject";
   if (j.v1Schema) {
     if (j.active && j.completedAt >= j.activatedAt) return "LegacyAfterActivation";
@@ -84,7 +88,7 @@ export function policyJoin(j: Join): JoinVerdict {
 }
 
 export function usageVerdict(u: UsageFigures): UsageVerdict {
-  //@ ensures \result === "Consistent" && !u.available ==> u.totalTokens === 0 && u.sessionCount === 0 && u.costIsZero
+  //@ ensures \result === "Consistent" && !u.available ==> u.inputTokens === 0 && u.outputTokens === 0 && u.cacheCreationTokens === 0 && u.cacheReadTokens === 0 && u.totalTokens === 0 && u.sessionCount === 0 && u.costIsZero
   //@ ensures \result === "Consistent" && u.available ==> u.measured && u.totalTokens !== 0 && u.sessionCount !== 0
   if (!u.available) {
     if (u.inputTokens !== 0 || u.outputTokens !== 0 || u.cacheCreationTokens !== 0 || u.cacheReadTokens !== 0

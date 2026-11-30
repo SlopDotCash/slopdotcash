@@ -100,6 +100,34 @@ lemma lawAtMostTen_ensures(issues: seq<WantedIssue>)
   TakeFoldBound([], combined);
 }
 
+lemma SuggestionsAfterWantedUsesFilter(suggestions: seq<string>, wanted: seq<string>)
+  ensures suggestionsAfterWanted(suggestions, wanted) == ProofLib.Filter((s: string) => !(s in wanted), suggestions)
+{
+}
+
+lemma lawFailedReadKeepsSuggestions_ensures(suggestions: seq<string>)
+  ensures (lawFailedReadKeepsSuggestions(suggestions) == true)
+{
+  var empty: seq<string> := [];
+  assert wantedUrls(WantedRead.WantedFailed) == empty;
+  assert wantedUrls(WantedRead.WantedPending) == empty;
+  SuggestionsAfterWantedUsesFilter(suggestions, empty);
+  FilterKeepsAll((s: string) => !(s in empty), suggestions);
+}
+
+lemma lawOtherSuggestionsFollow_ensures(suggestions: seq<string>, wantedRead: WantedRead)
+  ensures (lawOtherSuggestionsFollow(suggestions, wantedRead) == true)
+{
+  var wanted := wantedUrls(wantedRead);
+  var p := (s: string) => !(s in wanted);
+  SuggestionsAfterWantedUsesFilter(suggestions, wanted);
+  forall s | s in suggestions && !(s in wanted)
+    ensures s in suggestionsAfterWanted(suggestions, wanted)
+  {
+    ProofLib.FilterMember(p, suggestions, s);
+  }
+}
+
 lemma lawNoSelectionShowsEveryCycle_ensures(cycles: seq<CycleRecord>)
   ensures (lawNoSelectionShowsEveryCycle(cycles) == true)
 {
