@@ -259,7 +259,7 @@
     "scripts/render-install-guide.mjs": "a23f00e0bfe9b36042bc47b2c3e830ee193d3a376a3cf6e607c51d962c9d6e4c",
     "scripts/run-e2e-phase.mjs": "08d0368c0b925438b62d8dc80b4bd4d6c2b65c038c22929d377e1e8d845dcab1",
     "scripts/runner-cancellation.mjs": "0de7539378ede52287633bb302b9dbc7b275e8ecc88aa796350eedca678aaa6a",
-    "skills/project-contributor-template/SKILL.md": "053baf2b8c3d3749f5ff9c1f1ab90c0795e12e05550249ccc2d5c339278acb4c",
+    "skills/project-contributor-template/SKILL.md": "43f9fdf3062182f4e7cd9333f06149180f81dc591fd179d7ad1a0780ff0c8e45",
     "skills/project-contributor-template/references/security-report.md": "aac70d663bfe0ff16a124d086588ceb164e466084810306ac607a45826dfea81",
     "skills/project-contributor-template/scripts/live-report.mjs": "2a7b22d80fcfeb838b3dcf993eaf541fb4b252fbf63f599f7932b8251d70254a",
     "skills/project-contributor-template/scripts/run-receipt.mjs": "e4688dd4441ea5f044ae3d7f58060b7be9d8af99c783ed6466824d516db33c1c",

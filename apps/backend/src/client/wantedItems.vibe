@@ -1,0 +1,68 @@
+// spec/backend/wantedItems.md, "A write is a same-origin JSON request from a current owner naming an action"; spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"; spec/backend/wantedItems.md, "Only a current owner adds an item, to a repository the project lists, with a title and a description"
+import { type AnyRoute, route } from "@repo/platform/route"
+import { descriptionMax, openLimit, servedLimit, titleMax, titleMin } from "../../gen/backend__wantedItems.ts"
+
+export { descriptionMax, openLimit, servedLimit, titleMax, titleMin }
+
+export const wantedItemsPath = "/api/v1/projects/:id/wanted"
+export const wantedLinkLabel = "Slop-Wanted"
+
+export function wantedItemsUrl(projectId: string): `/${string}` {
+  return `/api/v1/projects/${encodeURIComponent(projectId)}/wanted`
+}
+
+export function wantedAnchor(number: number): string {
+  return `wanted-${number}`
+}
+
+export function wantedItemLink(origin: string, projectId: string, number: number): string {
+  return `${origin}/projects/${encodeURIComponent(projectId)}#${wantedAnchor(number)}`
+}
+
+export interface WantedReference {
+  readonly projectId: string
+  readonly number: number
+}
+
+const referencePattern = /\/projects\/([a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?)#wanted-([1-9][0-9]{0,6})(?![0-9])/gu
+export const referencesRead = 10
+
+export function wantedReferences(text: string): ReadonlyArray<WantedReference> {
+  const found: WantedReference[] = []
+  for (const match of text.matchAll(referencePattern)) {
+    const reference = { projectId: match[1] ?? "", number: Number(match[2]) }
+    if (!found.some((each) => each.projectId === reference.projectId && each.number === reference.number)) found.push(reference)
+    if (found.length === referencesRead) break
+  }
+  return found
+}
+
+const Number1 = Schema.Int.check(Schema.isGreaterThan(0))
+const Instant = Schema.String.check(Schema.makeFilter((value: string) => Number.isFinite(Date.parse(value))))
+const AnyField = Schema.Unknown
+
+export schema WantedItem {
+  readonly number: Number1
+  readonly repository: string
+  readonly title: string
+  readonly description: string
+  readonly link: string
+  readonly state: "open" | "done" | "withdrawn"
+  readonly createdAt: Instant
+}
+
+const BoundedItems = Schema.Array(WantedItem).check(Schema.isMaxLength(servedLimit))
+
+export schema WantedItemList {
+  readonly projectId: string
+  readonly items: BoundedItems
+}
+
+export schema WantedItemWrite {
+  readonly action: AnyField
+}
+
+export const listWantedItems = route({ method: "GET", path: wantedItemsPath, access: "public", limitKib: 1, request: undefined, answer: WantedItemList, rejected: "not_found", cache: { browserSeconds: 60 } })
+export const writeWantedItem = route({ method: "POST", path: wantedItemsPath, access: "sessionWrite", limitKib: 8, request: WantedItemWrite, answer: WantedItem, rejected: "not_found", cache: "private" })
+
+export const api: ReadonlyArray<AnyRoute> = [listWantedItems, writeWantedItem]

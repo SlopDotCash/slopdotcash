@@ -99,11 +99,13 @@ contributor can flag the project with that evidence at
 
 ## Select and scope
 
-Use the operator's issue or PR when supplied. Otherwise start with open
-issues labelled `slop-wanted`: the maintainers marked them as the work they
-most want done, and the live report lists them first. Take one only when it is
-unclaimed and no open PR closes it; never open a second PR for an issue that
-already has one. Then inspect other live issues, open PRs, maintainer comments
+Use the operator's issue or PR when supplied. Otherwise start with the work
+the maintainers most want done. First read their wanted items on Slop at
+`https://slop.cash/api/v1/projects/{{SLOP_PROJECT_ID}}/wanted`: each open item
+names its repository, title, description and `link`. Take one only when no
+open PR names its link. Then come open issues labelled `slop-wanted`, which
+the live report lists first. Take one only when it is unclaimed and no open PR
+closes it; never open a second PR for an item or issue that already has one. Then inspect other live issues, open PRs, maintainer comments
 and recent merges.
 `node <skill-directory>/scripts/live-report.mjs` gives a read-only heuristic
 inventory; it holds back assigned or claimed work, issues with an open closing
@@ -203,7 +205,9 @@ before creating one. Open one scoped PR into `{{SLOP_INTEGRATION_BRANCH}}` that
 explains the problem, the requirement it serves (the issue, maintainer request
 or `approvedScope` item), the cause, the result, the implementation choice and
 why it beats the alternatives, real before and after evidence, test steps,
-expected results and limits, as `reviewExpectations` describes. Maintainers
+expected results and limits, as `reviewExpectations` describes. For a Slop
+wanted item, put `Slop-Wanted: <the item's link>` on its own line in the PR
+description. Maintainers
 decide acceptance under `closurePolicy`; Slopbot sizes and scores the accepted
 outcome.
 
