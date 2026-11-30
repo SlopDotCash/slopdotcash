@@ -1,0 +1,75 @@
+import type { Statement } from "@repo/platform/d1"
+import { GitHubApp } from "@repo/platform/github/app"
+import { sha256Of } from "@repo/platform/git/bytes"
+import { type HistoricalAssessmentScope, historicalAssessmentRecordingConditions, historicalPointsBaselineCondition, readHistoricalAssessmentCatalog } from "../corrections/reviewed/audit/catalog.vibe"
+import { mergedRepositorySources } from "../corrections/reviewed/mergedRepository.vibe"
+import { type SourceAudit, digestText, historicalFrom, historicalThrough, require } from "../corrections/reviewed/packet.vibe"
+import type { Revision } from "../kernels/records/canonical.ts"
+import type { ArchivedOrdinarySummary } from "../corrections/reviewed/replay/archivedOrdinary.ts"
+import { type OfficialMerge, slopOctoberCensusText } from "./slopOctoberCensus.ts"
+
+const projectId = "slopdotcash"
+const repository = "SlopDotCash/slopdotcash"
+const repositoryNodeId = "R_kgDOTqq9PQ"
+
+export interface SlopOctoberCut {
+  readonly pointsRevisionCount: number
+  readonly jointThrough: number
+  readonly legacyThrough: number
+}
+
+export effect function slopOctoberFreshness(expectedPointsDigest: string, cut: SlopOctoberCut) {
+  const freshness = [try historicalPointsBaselineCondition(expectedPointsDigest, cut.pointsRevisionCount),
+    ...(try historicalAssessmentRecordingConditions({ projectId, repositoryNodeId }, cut))]
+  return freshness.map((text): Statement => ({ text, params: [] }))
+}
+
+export interface SlopOctoberArchiveScope {
+  readonly sourceAudit: SourceAudit
+  readonly sourceDigest: string
+  readonly official: ReadonlyArray<OfficialMerge>
+  readonly winning: ReadonlyArray<Revision>
+}
+
+export interface SlopOctoberAssessmentCounts {
+  readonly jointRecords: number
+  readonly legacyRecords: number
+}
+
+type SlopOctoberArchiveApproval = (scope: SlopOctoberArchiveScope) => ArchivedOrdinarySummary
+
+type SlopOctoberArchiveAuthorization = (scope: SlopOctoberArchiveScope, assessment: SlopOctoberAssessmentCounts) => ArchivedOrdinarySummary
+
+export effect function slopOctoberCensus(winning: ReadonlyArray<Revision>, approveArchive?: SlopOctoberArchiveApproval) {
+  const app = try GitHubApp
+  const [owner = "", name = ""] = repository.split("/")
+  const installation = try app.installationFor(owner, name, { followRenamed: false })
+  provide app.asInstallation(installation, { repositories: [name], permissions: { pull_requests: "read" } }) {
+    const official = try mergedRepositorySources(repository, repositoryNodeId)
+    const sources = official.filter(({ mergedAt }) => mergedAt >= historicalFrom && mergedAt < historicalThrough)
+      .sort((left, right) => left.number - right.number)
+      .map(({ id, number, headSha, mergedAt }) => ({ id, number, headSha, mergedAt }))
+    const sourceAudit = { repository, repositoryNodeId, from: historicalFrom, through: historicalThrough, sources } satisfies SourceAudit
+    const archive = approveArchive === undefined ? undefined : try Effect.try(() => approveArchive({ sourceAudit, sourceDigest: digestText(sourceAudit), official, winning }))
+    const census = try Effect.try(() => slopOctoberCensusText(repository, repositoryNodeId, historicalFrom, historicalThrough, official, winning, archive))
+    return sha256Of(census)
+  }
+}
+
+export effect function slopOctoberEvidence(revision: number, manifestSha256: string, expectedPointsDigest: string,
+  enforcementGeneration: number, publicRevisionCount: number, winning: ReadonlyArray<Revision>, cut: SlopOctoberCut,
+  authorizeArchive?: SlopOctoberArchiveAuthorization) {
+  try require(publicRevisionCount === cut.pointsRevisionCount, "The Slop October public Points revision count changed")
+  const scope = { projectId, repositoryNodeId, revision, manifestSha256, expectedPointsDigest } satisfies HistoricalAssessmentScope
+  const { heads, joint, legacy } = try readHistoricalAssessmentCatalog(scope, cut)
+  try require(heads.d1PointsCount === cut.pointsRevisionCount && heads.enforcementGeneration === enforcementGeneration,
+    "The Slop October private Points or enforcement checkpoint changed")
+  const assessmentJournalSha256 = sha256Of(JSON.stringify({ schemaVersion: "1", kind: "slop-october-assessment-cut", scope, heads,
+    joint: joint.map(({ sequence, record_digest }) => [sequence, record_digest]),
+    legacy: legacy.map(({ sequence, record_digest }) => [sequence, record_digest]),
+  }))
+  const assessment = { jointRecords: joint.length, legacyRecords: legacy.length } satisfies SlopOctoberAssessmentCounts
+  const approveArchive = authorizeArchive === undefined ? undefined : (current: SlopOctoberArchiveScope) => authorizeArchive(current, assessment)
+  const censusSha256 = try slopOctoberCensus(winning, approveArchive)
+  return { censusSha256, assessmentJournalSha256, assessment, guards: try slopOctoberFreshness(expectedPointsDigest, cut) }
+}
