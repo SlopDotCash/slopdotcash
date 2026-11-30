@@ -41,7 +41,9 @@ The append is the backend registry's
 [vault registration](../backend/projects.md) by the vault setup service, which
 refuses with `vault_authority_required`, `project_restricted`,
 `vault_already_registered` or `vault_policy_changed`; a repeat of the recorded
-deployment is answered from the stored record and appends nothing.
+deployment is answered from the stored record and appends nothing. The other
+purpose's registered deployment never refuses or conflicts with a
+registration, whatever its network, asset or decimals.
 
 ```quint
 import money as M from "./money"
@@ -107,11 +109,6 @@ pure def approvedNetwork(identity: Identity): bool =
 pure def validIdentity(identity: Identity): bool = identity.network != "" and identity.vault != ""
   and identity.readVault != "" and identity.asset != "" and identity.rules != "" and identity.decimals >= 0
   and identity.decimals <= 36 and approvedNetwork(identity)
-pure def otherPurpose(purpose: Purpose): Purpose = if (purpose == Ordinary) PrivateBounty else Ordinary
-pure def compatibleAcrossPurposes(s: Snapshots, purpose: Purpose, identity: Identity): bool =
-  val counterpart = deployment(s, otherPurpose(purpose)).registration
-  not(registered(counterpart)) or (counterpart.identity.network == identity.network
-    and counterpart.identity.asset == identity.asset and counterpart.identity.decimals == identity.decimals)
 pure def nextRevision(revision: Revision, s: Snapshots): Snapshots = { ...s, revision: revision, history: s.history.append(revision) }
 pure def canAppendRegistryRevision(s: Snapshots, ordinaryPolicy: int, privatePolicy: int, authorized: bool): bool =
   authorized and ordinaryPolicy > 0 and privatePolicy > 0
@@ -139,8 +136,7 @@ pure def checkCreation(s: Snapshots, requestId: int, creation: Creation): Snapsh
   else if (creation.transaction != r.tx or creation.reviewed != r.expected or creation.purpose != r.purpose
     or creation.status == UnverifiedCreation) finish(r, RegistrationRefused, 409, s)
   else if (creation.status == PendingCreation) finish(r, CreationPending, 200, s)
-  else if (not(validIdentity(creation.identity)) or creation.identity.network != r.network
-    or not(compatibleAcrossPurposes(s, r.purpose, creation.identity)))
+  else if (not(validIdentity(creation.identity)) or creation.identity.network != r.network)
     finish(r, RegistrationRefused, 409, s)
   else if (creation.status == IncludedCreation) finish(r, CreationPending, 200, s)
   else updateRequest({ ...r, phase: ReadyAppend, registration: { ...noRegistration, tx: r.tx, identity: creation.identity } }, s)
@@ -150,8 +146,7 @@ pure def commitRegistration(s: Snapshots, requestId: int, saved: bool): Snapshot
   val revision = { ...s.revision, number: s.revision.number + 1 }
   val admitted = { ...r.registration, revision: revision.number }
   val attached = setDeployment(r.purpose, { ...noDeployment, registration: admitted }, nextRevision(revision, s))
-  if (not(saved) or r.capture != s.revision.number or registered(deployment(s, r.purpose).registration)
-    or not(compatibleAcrossPurposes(s, r.purpose, r.registration.identity)))
+  if (not(saved) or r.capture != s.revision.number or registered(deployment(s, r.purpose).registration))
     finish(r, RegistrationConflict, 409, s)
   else updateRequest({ ...r, phase: firstReadPhase(admitted.identity), registration: admitted }, attached)
 ```
@@ -419,10 +414,6 @@ pure def stepRegistrationIsImmutable(before: Snapshots, after: Snapshots): bool 
     and (registered(before.privateBounty.registration) implies before.privateBounty.registration == after.privateBounty.registration)
 pure def stepWritePreservesRegistry(before: Snapshots, via: str, after: Snapshots): bool = via == "write" implies
   (before.revision == after.revision and before.history == after.history)
-pure def alwaysSameAssetAcrossPurposes(s: Snapshots): bool =
-  (registered(s.ordinary.registration) and registered(s.privateBounty.registration)) implies
-    s.ordinary.registration.identity.network == s.privateBounty.registration.identity.network
-      and s.ordinary.registration.identity.asset == s.privateBounty.registration.identity.asset
 pure def alwaysRegisteredIdentityApproved(s: Snapshots): bool =
   (registered(s.ordinary.registration) implies validIdentity(s.ordinary.registration.identity))
     and (registered(s.privateBounty.registration) implies validIdentity(s.privateBounty.registration.identity))

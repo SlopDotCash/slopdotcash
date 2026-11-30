@@ -52,6 +52,8 @@ const SOURCE = "[REDACTED:SOURCE]";
 const LOCAL_PATH = "[REDACTED:LOCAL_PATH]";
 const OUTSIDE_REPO = "[REDACTED:OUTSIDE_REPO]";
 
+const BYTE = "(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)";
+
 const SECRET_SHAPES = [
   /-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|$)/g,
   /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}\b/g,
@@ -60,8 +62,10 @@ const SECRET_SHAPES = [
   /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g,
   /\bAIza[0-9A-Za-z_-]{35}\b/g,
   /\bxox[abprs]-[A-Za-z0-9-]{10,}/g,
+  /(?<!\d)\d{8,10}:[A-Za-z0-9_-]{35}\b/g,
   /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
   /\bBearer\s+[A-Za-z0-9._~+/=-]{20,}/g,
+  new RegExp(`\\[\\s*${BYTE}(?:\\s*,\\s*${BYTE}){31}(?:(?:\\s*,\\s*${BYTE}){32})?\\s*\\]`, "g"),
   /\b(?:mnemonic|seed phrase|recovery phrase)\b\s*[:=]\s*(?:[a-z]{3,8}\s+){11,23}[a-z]{3,8}\b/gi,
   /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{0,40}(?:api[_-]?key|secret|token|passw(?:or)?d|private[_-]?key)[A-Za-z0-9_-]{0,40}["']?\s*[:=]\s*["']?[A-Za-z0-9._~+/=-]{12,}/gi,
   /(?<!-)--[A-Za-z0-9_-]{0,40}(?:api[_-]?key|secret|token|passw(?:or)?d|private[_-]?key)[A-Za-z0-9_-]{0,40}\s+["']?[A-Za-z0-9._~+/=-]{12,}/gi,
@@ -71,6 +75,8 @@ const SECRET_SHAPES = [
 // character, so long input is scanned in linear time.
 const URL_CREDENTIALS =
   /((?<![a-z0-9+.-])[a-z][a-z0-9+.-]{0,30}:\/\/)(?:[^\s/@:]+:[^\s/@]+|[^\s/@:]{16,})@/gi;
+const INCOMING_WEBHOOK_URL =
+  /\b((?:hooks\.slack\.com\/(?:actions|services|triggers|workflows)|(?:discord|discordapp)\.com\/api(?:\/v\d+)?\/webhooks|hooks\.zapier\.com\/hooks\/catch)\/)[A-Za-z0-9/_-]+/gi;
 
 const SAFE_ABSOLUTE = new Set(["/dev/null", "/dev/stdout", "/dev/stderr"]);
 // An absolute path with at least two segments, not part of a URL or a word.
@@ -280,6 +286,10 @@ function makeStringCleaner(ctx, counts) {
     s = s.replace(URL_CREDENTIALS, (_m, scheme) => {
       bump(counts, "CREDENTIAL");
       return `${scheme}${CREDENTIAL}@`;
+    });
+    s = s.replace(INCOMING_WEBHOOK_URL, (_m, prefix) => {
+      bump(counts, "CREDENTIAL");
+      return `${prefix}${CREDENTIAL}`;
     });
     // The bare name last, so a secret that contains it is still matched
     // whole above.
