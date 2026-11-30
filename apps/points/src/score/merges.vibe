@@ -420,7 +420,11 @@ effect function jointCredit(plan: Plan, input: MergeInput, ratified: (id: string
       unitCredits.push({ digest: decision.digest, coveredPullRequestIds, complete: false, eventIds: [] })
       continue
     }
-    if (!(completion.indirect ? closed.has(completion.pull.id) : merged.has(completion.pull.id))) throw new FactsRefused({ reason: "Joint completion source is absent from the accepted outcome census", sourceId: completion.pull.id })
+    if (!(completion.indirect ? closed.has(completion.pull.id) : merged.has(completion.pull.id))) {
+      try Console.error(`[slop.cash] joint work unit ${unit.workUnitId} held this run: completion source ${completion.pull.id} (${completion.pull.url}) is absent from the accepted outcome census`)
+      unitCredits.push({ digest: decision.digest, coveredPullRequestIds, complete: false, eventIds: [] })
+      continue
+    }
     if (unit.tier === null) throw new FactsRefused({ reason: "Joint implementation has no value tier", sourceId: unit.workUnitId })
     const outcome = try scoredSource({
       key: unit.workUnitId,
@@ -736,7 +740,9 @@ export effect function mergedCredit(input: MergeInput, actors: ActorIndex) {
       hold(plan.decision.members.map((member) => member.pullId), "incomplete-lines")
       continue
     }
-    const outcome = try jointCredit(plan, input, ratified, actors)
+    const outcome = try Effect.catch(jointCredit(plan, input, ratified, actors), (refused) => refused instanceof FactsRefused && refused.reason !== memberRefused
+      ? Effect.as(Console.error(`[slop.cash] joint decision ${plan.decision.digest} held this run: ${refused.reason} (${refused.sourceId})`), { kind: "held" as const, reason: "attribution-hold" as const })
+      : Effect.fail(refused))
     if (outcome.kind === "held") {
       hold(plan.decision.members.map((member) => member.pullId), outcome.reason)
       continue
