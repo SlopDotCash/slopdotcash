@@ -1,6 +1,6 @@
 // spec/frontend/projections.md, "Story: Let anyone fund a project from its public page and see who funded"; spec/settlement/vaultDeposits.md, "The funders read lists the newest 50 deposits with the full count and names a depositor only by one public, open, wallet-signed registration"
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
-import { Button, ExternalLink, ListItem, NetworkMark, Spinner, TokenAmount } from "@repo/ui";
+import { Button, DataState, ExternalLink, ListItem, NetworkMark, Spinner, TokenAmount } from "@repo/ui";
 import { ExternalLink as LinkOut } from "lucide-react";
 import { useState } from "react";
 import { type FundersView, noFundersText } from "../../../../gen/frontend__projections.ts";
@@ -12,9 +12,9 @@ import type { ProjectDeposits } from "./funding.vibe";
 export type VaultFundersProps = {
   /** What the funders read shows now. */
   view: FundersView;
-  /** The checked funders read, newest first, once one is current. */
+  /** The checked funders read, newest first, once one is current or retained beside the stale notice. */
   funders?: ProjectDeposits;
-  /** Reads the funders again after a failed read. */
+  /** Reads the funders again after a failed or stale read. */
   onRetry: () => void;
 };
 
@@ -83,6 +83,25 @@ export function VaultFunders({ view, funders, onRetry }: VaultFundersProps) {
   const [showAll, setShowAll] = useState(false);
   if (view === "FundersHidden") return null;
   const deposits = funders?.deposits ?? [];
+  const list = funders === undefined ? null : (
+    <>
+      <ul className="flex flex-col">
+        {(showAll ? deposits : deposits.slice(0, shownRows)).map((deposit) => (
+          <FunderRow key={deposit.id} deposit={deposit} />
+        ))}
+      </ul>
+      {deposits.length > shownRows ? (
+        <Button variant="secondary" size="sm" className="self-start" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
+          {showAll ? "Show less" : `Newest ${deposits.length}`}
+        </Button>
+      ) : null}
+      {funders.total > deposits.length ? (
+        <p className="text-sm text-muted-foreground">
+          {funders.total} deposits recorded. The newest {deposits.length} are listed.
+        </p>
+      ) : null}
+    </>
+  );
   return (
     <section aria-label="Funded by" className="flex flex-col gap-3">
       <h3 className="text-lg font-bold text-foreground">Funded by</h3>
@@ -95,26 +114,14 @@ export function VaultFunders({ view, funders, onRetry }: VaultFundersProps) {
         </p>
       ) : view === "NoFunders" ? (
         <p className="text-sm text-muted-foreground">{noFundersText}</p>
-      ) : view === "FundersLoading" || funders === undefined ? (
+      ) : view === "FundersLoading" || list === null ? (
         <Spinner size="sm" label="Loading funders" />
+      ) : view === "FundersStale" ? (
+        <DataState status="Stale" onRetry={onRetry} retryLabel="Retry funders">
+          {list}
+        </DataState>
       ) : (
-        <>
-          <ul className="flex flex-col">
-            {(showAll ? deposits : deposits.slice(0, shownRows)).map((deposit) => (
-              <FunderRow key={deposit.id} deposit={deposit} />
-            ))}
-          </ul>
-          {deposits.length > shownRows ? (
-            <Button variant="secondary" size="sm" className="self-start" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
-              {showAll ? "Show less" : `Newest ${deposits.length}`}
-            </Button>
-          ) : null}
-          {funders.total > deposits.length ? (
-            <p className="text-sm text-muted-foreground">
-              {funders.total} deposits recorded. The newest {deposits.length} are listed.
-            </p>
-          ) : null}
-        </>
+        list
       )}
     </section>
   );

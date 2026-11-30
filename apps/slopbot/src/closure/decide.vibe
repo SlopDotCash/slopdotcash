@@ -1,13 +1,12 @@
 // spec/slopbot/closure.md, "Two independent grounded verdicts with the same category are required before any close"; spec/slopbot/closure.md, "Closing also needs current production activation, a qualified category and every independent gate"; spec/slopbot/closure.md, "A decision is recorded once and keeps its scope, verdicts and outcome"; spec/slopbot/closure.md, "A certain finding that cannot close is labeled once; out-of-scope is label-only and a model's missing-evidence finding is a label"; spec/slopbot/closure.md, "The evidence finding names a field that the declared change types of a signed Slop submission require"; spec/slopbot/closureActivation.md, "The missing-evidence closure has its own reviewed switch, which needs no model qualification"; spec/slopbot/closure.md, "A restricted project permits only an authorized security comment and the confirmed scam label"; spec/slopbot/closure.md, "A maintainer reopen or an author appeal blocks further review actions on that revision"; spec/slopbot/closure.md, "Review actions require the exact current source and effective repository scope"; spec/slopbot/closure.md, "The effective policy keeps file opt-outs, category restrictions and the saved project consent"; spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/slopbot/closureActivation.md, "Objective closure also needs the qualified profile, a shadow proposal under the current key and the 1 November 2026 effective time"
 import { Registry } from "@repo/ports/backend"
 import { confident, permittedAction, requiresObjectiveVerifier } from "../../gen/slopbot__categories.effect.vibe"
-import { type Closure, type CategoryMode, type GateObservation, type RepositoryScope, type ReviewIdentity, type SourceObservation, canDecide, canLabelFinding, canLabelSecurityScam, canObserveReopen, Rejected, closeGatesFor, closePathFor, confirms, effectiveClosure, evidenceClose, effectiveMode, initiallyUncertain, mayReview as closureMayReview, needsConfirm, participationAuthority, revisionDisputed } from "../../gen/slopbot__closure.effect.vibe"
+import { type Closure, type GateObservation, type RepositoryScope, type ReviewIdentity, type SourceObservation, canDecide, canLabelFinding, canLabelSecurityScam, canObserveReopen, Rejected, closeGatesFor, closePathFor, confirms, effectiveClosure, evidenceClose, effectiveMode, initiallyUncertain, mayReview as closureMayReview, needsConfirm, participationAuthority, revisionDisputed } from "../../gen/slopbot__closure.effect.vibe"
 import type { Scope } from "../../gen/slopbot__repositoryScope.effect.vibe"
 import { slopbotScope } from "../../gen/slopbot__repositoryScope.effect.vibe"
 import type { Exemption } from "../../gen/slopbot__routing.effect.vibe"
 import { ClosureActivation, activationView } from "../activation/config.vibe"
 import { type CountedReceipt, citedReceipt, countedReceipts, qualitySubject, verifierQualified } from "../activation/quality.vibe"
-import type { ModeName } from "../context/policyFile.vibe"
 import { type ReviewContext, loadContext, sameReviewEvidence } from "../context/load.vibe"
 import { activeInstallation } from "../installation/store.vibe"
 import { assertReviewClaim } from "../lease/store.vibe"
@@ -58,7 +57,6 @@ export type ClosureDecision =
   | { readonly kind: "close"; readonly request: CloseRequest }
 
 const scopes: Readonly<Record<Scope, RepositoryScope>> = { Unregistered: "Unregistered", Contributor: "Active", SecurityOnly: "SecurityOnly", ReversalOnly: "ReversalOnly" }
-const modes: Readonly<Record<ModeName, CategoryMode>> = { off: "ModeOff", label: "ModeLabel", close: "ModeClose" }
 const roles: Readonly<Record<Exemption, SourceObservation["authorRole"]>> = { Exempt: "Maintainer", NotExempt: "NonMaintainer", ExemptionUnknown: "RoleUnknown" }
 export const changedBeforeAction = "review source or authorization changed before action"
 export const changedBeforeLabel = "related original or review source changed before label"
@@ -67,10 +65,6 @@ const disputedRevision = "a maintainer reopen or an author appeal of this revisi
 
 function settled(result: string): ClosureDecision {
   return { kind: "settled", result }
-}
-
-function categoryKeyOf(category: CategoryName) {
-  return category === "none" ? undefined : category
 }
 
 function itemCondition(context: ReviewContext): SourceObservation["item"] {
@@ -90,11 +84,10 @@ function citedByBoth(triage: Verdict, confirm: Verdict | undefined, receipts: Re
   return citedReceipt(confirm, receipts, nowMillis)?.defect.id === cited.defect.id ? cited : undefined
 }
 
-effect function sourceOf(session: Session, context: ReviewContext, observed: Observed, exemption: Exemption, category: CategoryName, same: boolean) {
+effect function sourceOf(session: Session, context: ReviewContext, observed: Observed, exemption: Exemption, same: boolean) {
   const { target } = session
   const projectId = observed.projectId === target.projectId ? target.projectId : undefined
   const project = projectId === undefined ? undefined : try (try Registry).project(projectId)
-  const key = categoryKeyOf(category)
   return {
     identity: identityFor(target, context),
     scope: projectId === undefined ? "Unregistered" : scopes[slopbotScope(observed.observation)],
@@ -110,8 +103,7 @@ effect function sourceOf(session: Session, context: ReviewContext, observed: Obs
     consent: project?.closureConsent === true ? "Enabled" : "Absent",
     file: context.policyFile.file,
     fileClosure: context.policyFile.fileClosure,
-    modeCategory: findingOf(category),
-    fileMode: key === undefined ? "ModeOff" : modes[context.policyFile.config.categories[key]],
+    fileOverrides: context.policyFile.fileOverrides,
     securityAuthorized: projectId !== undefined && scopeAllows(observed, projectId, "security"),
     evidenceMissing: evidenceVerdictOf(target, context) !== undefined,
   } satisfies SourceObservation
@@ -120,7 +112,7 @@ effect function sourceOf(session: Session, context: ReviewContext, observed: Obs
 effect function gateOf(session: Session, context: ReviewContext, observed: Observed, exemption: Exemption, triage: Verdict, confirm: Verdict | undefined, same: boolean) {
   const { activation, trust } = try ClosureActivation
   const category = findingOf(triage.category)
-  const source = try sourceOf(session, context, observed, exemption, triage.category, same)
+  const source = try sourceOf(session, context, observed, exemption, same)
   const participation = try participationOf(session.target, context, source.identity, exemption)
   const receipts = requiresObjectiveVerifier(category) && triage.objective_defect !== null ? try countedReceipts(session.target, context, trust, session.job.qualityCommentId) : []
   const cited = citedByBoth(triage, confirm, receipts, try Clock.currentTimeMillis)

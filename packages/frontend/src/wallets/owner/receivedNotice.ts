@@ -1,4 +1,4 @@
-// spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and failures keep the saved request"
+// spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request"
 
 /** @throws {never} */
 export function receivedNotice(operation: "deposit" | "withdraw", network: string, hash: string): string {
