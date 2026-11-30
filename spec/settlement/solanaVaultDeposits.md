@@ -23,9 +23,11 @@ transactions are read newest first, a bounded page a run.
 read. While an interval above it is being read, `pending` is its newest
 transaction and `resume` the oldest one already read. A run fetches a page
 below `resume` (or from the newest transaction) and above `position`, and
-reads it newest first. Each transaction's deposits and that progress are one
-atomic write, made only if `position` is still the value the run started
-from, so a run that another run overtook stops without moving anything. An
+reads it newest first. Each transaction's idempotent deposit writes and the
+cursor update run in one batch, and the cursor moves only if `position` is still
+the value the run started from; a run that another run overtook still records
+any finalized deposits from the transaction it read and stops without moving the
+cursor. An
 unavailable transaction ends the run and its place is kept. A page shorter
 than the limit reached the covered position and completes the interval.
 
