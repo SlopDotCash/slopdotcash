@@ -10046,7 +10046,7 @@
     },
     {
       "path": "spec/fees/submissionFeeSends.md",
-      "sha256": "741d62ae9af7c38550b1a6ae6e993b9371e65d74eaa74046e0a3b3d5a8137f29",
+      "sha256": "68baeeb4408928724c8a514ae477c3f3406c5b13632e585e9f3fe115d7fb01fb",
       "module": "fees__submissionFeeSends",
       "stories": [
         {
