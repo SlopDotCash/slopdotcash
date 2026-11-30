@@ -1,7 +1,7 @@
-// spec/points/quotaRecovery.md, "Only trusted production runs can restore the original campaign"
+// spec/points/quotaRecovery.md, "Only trusted production runs can restore the original campaign"; spec/points/assessmentAudit.md, "A read-only assessment audit reports a conclusion only at a complete, current journal cut"
 import { boundedBytes } from "@repo/platform/browser"
 import { randomId, sha256Hex } from "@repo/platform/crypto"
-import type { Journal } from "../../kernels/records/canonical.ts"
+import { type Journal, coverageText } from "../../kernels/records/canonical.ts"
 import { journalFile } from "../../kernels/records/ids.vibe"
 import { encoded } from "./inventory.vibe"
 
@@ -213,6 +213,17 @@ export effect function retainedHistory(checkpoint: Journal, published: Journal) 
 
 export effect function publishedJournal(origin: string = publishedOrigin) {
   return try retainedHistory(try pagedJournal(origin), try publishedProjection(origin))
+}
+
+export effect function publishedCheckpoint(origin: string = publishedOrigin) {
+  const checkpoint = try pagedJournal(origin)
+  const history = try retainedHistory(checkpoint, try publishedProjection(origin))
+  if (history.revisions.length !== checkpoint.revisions.length || history.coverage.length !== checkpoint.coverage.length ||
+    history.coverage.some((entry, index) => {
+      const current = checkpoint.coverage[index]
+      return current === undefined || coverageText(entry) !== coverageText(current)
+    })) throw unavailable("Published Points history extends beyond its D1 checkpoint")
+  return checkpoint
 }
 
 effect function registryRead(origin: string, path: string) {
