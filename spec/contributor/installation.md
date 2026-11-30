@@ -114,8 +114,9 @@ never begun, verified or activated again, while a later revision or template
 is new content that gets its own fresh inspection (PRD section 4 asks only to
 report the risk and stop the local workflow; reinstatement of a flagged
 project needs a clean fresh scan, CLAUDE.md "Add a project"). Installation is permitted only by current project
-clearance (listed, not paused, flagged or quarantined) together with a clear
-inspection of this attempt's bytes.
+clearance (listed, not paused, flagged or quarantined, security-cleared and
+with published skill fields: `frontend/projections.md` `installable`) together
+with a clear inspection of this attempt's bytes.
 
 ```quint
 pure def canInspectRisk(i: Installation, finding: Inspection): bool = i.phase == Verifying and i.processAlive and i.admitted
