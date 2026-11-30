@@ -1,6 +1,6 @@
 // spec/points/rewardWeights.md, "A month's net weight is its accepted-work credit less its applied debits"; spec/settlement/octoberImport.md, "An apply run writes only under the reviewed digest, current main and the production lock"
 import { githubUserIdFromNodeId } from "@repo/backend/nodeId";
-import type { Award, Journal } from "../kernels/records/canonical.ts";
+import type { Award, Journal, Revision } from "../kernels/records/canonical.ts";
 
 interface ReviewedWeight {
   readonly githubNodeId: string;
@@ -10,6 +10,7 @@ interface ReviewedWeight {
 interface AcceptedWork {
   readonly weights: ReadonlyMap<string, ReviewedWeight>;
   readonly identities: ReadonlyMap<string, string>;
+  readonly winningMergedPulls: readonly Revision[];
 }
 
 const octoberThrough = "2026-11-01T00:00:00.000Z";
@@ -29,9 +30,10 @@ export function octoberAcceptedWork(
   }
 
   const members = new Set<string>();
-  const groups = new Map<string, Award>();
+  const groups = new Map<string, Revision>();
   const penalties: Award[] = [];
-  for (const { award, decision } of latest.values()) {
+  for (const row of latest.values()) {
+    const { award, decision } = row;
     if (award.projectId !== projectId) continue;
     if (award.category === "slopbot-penalty") {
       if (award.amount !== 0) penalties.push(award);
@@ -52,10 +54,10 @@ export function octoberAcceptedWork(
       assessed ? award.occurredAt.slice(0, 7) : null,
       review && !award.provisional ? identity ?? award.sourceUrl.split("#")[0] : award.workUnitId,
     ]);
-    const prior = groups.get(key);
+    const prior = groups.get(key)?.award;
     if (prior === undefined || award.amount > prior.amount || (award.amount === prior.amount &&
       (award.occurredAt < prior.occurredAt || (award.occurredAt === prior.occurredAt && award.sourceId < prior.sourceId)))) {
-      groups.set(key, award);
+      groups.set(key, row);
     }
   }
 
@@ -64,7 +66,14 @@ export function octoberAcceptedWork(
     if (award.category === "payout-received" || award.occurredAt < from || award.occurredAt >= octoberThrough) return;
     totals.set(award.actor.id, (totals.get(award.actor.id) ?? 0n) + BigInt(award.amount));
   }
-  for (const award of groups.values()) count(award);
+  const winningMergedPulls: Revision[] = [];
+  for (const row of groups.values()) {
+    const { award } = row;
+    count(award);
+    if (award.category === "merged-pull-request" && award.amount > 0 && award.occurredAt >= from && award.occurredAt < octoberThrough) {
+      winningMergedPulls.push(row);
+    }
+  }
   for (const award of penalties) {
     if (members.has(award.actor.id)) count(award);
   }
@@ -86,5 +95,5 @@ export function octoberAcceptedWork(
     if (!Number.isSafeInteger(acceptedWorkPoints)) throw new Error("October accepted-work Points overflow.");
     weights.set(githubUserId, { githubNodeId, acceptedWorkPoints });
   }
-  return { weights, identities };
+  return { weights, identities, winningMergedPulls };
 }
