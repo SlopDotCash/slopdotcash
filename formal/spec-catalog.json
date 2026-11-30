@@ -36427,7 +36427,7 @@
     },
     {
       "path": "spec/slopbot/reviewLease.md",
-      "sha256": "b4e3215170861df485df48547be36650028c52abf7131340002ff85b53222cc7",
+      "sha256": "531ba69de672a4449befbf66dcb90f4f0eecf1a527ad60b8fb58b940f4f056ca",
       "module": "slopbot__reviewLease",
       "stories": [
         {
@@ -36461,7 +36461,7 @@
         },
         {
           "heading": "Story: Claim a review and allow only its current owner to finish / A late worker cannot publish a failed, skipped or complete review",
-          "line": 64,
+          "line": 65,
           "definitions": [
             "canFinish",
             "finish",
