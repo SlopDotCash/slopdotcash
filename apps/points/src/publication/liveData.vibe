@@ -77,7 +77,7 @@ effect function storedFile(binding: R2Bucket, file: DataFile, withBody: boolean)
   }
   const found = tryPromise(() => binding.get(dataFileKey(file.sha256))) catch () => null
   if (found === null || !intact(found, file)) return undefined
-  return tryPromise(() => found.arrayBuffer()) catch () => undefined
+  return found.body
 }
 
 effect function contentAddressedPart(binding: R2Bucket, path: string) {

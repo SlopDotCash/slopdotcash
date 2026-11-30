@@ -38,6 +38,7 @@ export interface R2Object {
 }
 
 export interface R2ObjectBody extends R2Object {
+  readonly body: ReadableStream;
   arrayBuffer(): Promise<ArrayBuffer>;
 }
 
