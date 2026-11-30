@@ -15011,7 +15011,7 @@
     },
     {
       "path": "spec/operations/dailyCollection.md",
-      "sha256": "bb993194f36e6b6afa05ac02b1d7eaf622dc2d7f7efd9ec5eb5946ae3be2b434",
+      "sha256": "685bede465b1466a7ec9ce5f43eca5ec147d39f68885fa180843b79858d7874e",
       "module": "operations__dailyCollection",
       "stories": [
         {
@@ -15116,7 +15116,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / Live data older than 48 hours fails the daily run",
-          "line": 256,
+          "line": 258,
           "definitions": [
             "staleLiveMillis",
             "liveDataStale",
@@ -15126,7 +15126,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / Simulation samples cover trusted and untrusted runs and the stale boundary",
-          "line": 270,
+          "line": 272,
           "definitions": [
             "trustedRun",
             "followedValues",

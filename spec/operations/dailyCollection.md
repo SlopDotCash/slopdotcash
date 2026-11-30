@@ -223,9 +223,11 @@ Operator decision, 30 November 2026. Each collection the controller
 dispatches (the daily one, a resume and a fresh start) sets
 `defer_retained_attribution` only when the Points batch the monthly close
 reads (`GET /api/v1/points/journal`, the newest `points_batches` row) covers
-the start of the current UTC month in some repository, more than two days
+the start of the current UTC month in every repository of every active
+project (`GET /api/v1/projects`) except one that counts only from a later
+instant, more than two days
 remain before the next UTC month starts, and it is not a Sunday (UTC).
-Otherwise, and whenever that batch cannot be read, the collection checks
+Otherwise, and whenever that batch or the project list cannot be read, the collection checks
 every retained copy. A held retained copy keeps its earlier Points and is
 never saved for reuse, so the next collection that does not defer computes
 it, and later deferred collections reuse that answer. The monthly close
