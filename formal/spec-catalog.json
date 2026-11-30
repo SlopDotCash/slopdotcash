@@ -12986,7 +12986,7 @@
     },
     {
       "path": "spec/frontend/provisionalVault.md",
-      "sha256": "b2cda3718594ed5087c588e17140dfc2ea7e2f718ff7e15c382994160c106498",
+      "sha256": "50606a3b553a45584a065779bbe520ceac0554dc01a6a5fc09db59502fd26556",
       "module": "frontend__provisionalVault",
       "stories": [
         {
