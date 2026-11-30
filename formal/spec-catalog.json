@@ -15209,7 +15209,7 @@
     },
     {
       "path": "spec/operations/dailyCollection.md",
-      "sha256": "f40a870e0ddd122330e87160de3a4366a7aee1868811bc28a06a05d6dbd9fccb",
+      "sha256": "a7a518d462070eaf91d8f0c2d066bf539681017a0ce997bb2a92faffce9b6c1f",
       "module": "operations__dailyCollection",
       "stories": [
         {
