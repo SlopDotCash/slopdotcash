@@ -14555,7 +14555,7 @@
     },
     {
       "path": "spec/governance.md",
-      "sha256": "476f9c747f848374b3d2524ccd70e3045d389e6bfafbce2cb0e00f51d79f8058",
+      "sha256": "6674c7383c4da5b9e5e9b236b77ba94c7dd12d0d9a6f7e15ba0cf764d818b333",
       "module": "governance",
       "stories": [
         {
@@ -14601,7 +14601,7 @@
         },
         {
           "heading": "Story: Complete the approved MVP with auditable evidence / A waiver needs the owner, and simulation, timeout, skip and waiver never pass",
-          "line": 95,
+          "line": 96,
           "definitions": [
             "canWaive",
             "waive",
@@ -14617,7 +14617,7 @@
         },
         {
           "heading": "Story: Complete the approved MVP with auditable evidence / Blocking defects are resolved before completion",
-          "line": 127,
+          "line": 128,
           "definitions": [
             "canOpenDefect",
             "openDefect",
@@ -14626,8 +14626,8 @@
           ]
         },
         {
-          "heading": "Story: Complete the approved MVP with auditable evidence / MVP completion is a maintainer's record over a fully reviewed, discharged revision",
-          "line": 139,
+          "heading": "Story: Complete the approved MVP with auditable evidence / MVP completion is a maintainer's record over a discharged revision with every recorded result reviewed",
+          "line": 140,
           "definitions": [
             "mvpComplete",
             "canRecordCompletion",
@@ -14651,7 +14651,7 @@
         },
         {
           "heading": "Story: Complete the approved MVP with auditable evidence / Simulation samples",
-          "line": 177,
+          "line": 179,
           "definitions": [
             "idValues",
             "oValues",
