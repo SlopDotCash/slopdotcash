@@ -1,4 +1,4 @@
-// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit"; spec/points/localGitObjects.md, "A Git tree or commit read is answered from a local clone only when the answer is certain to equal GitHub's"
+// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"; spec/points/localGitObjects.md, "A Git tree or commit read is answered from a local clone only when the answer is certain to equal GitHub's"
 import { HttpClientError } from "effect/http"
 import { boundedBytes } from "@repo/platform/browser"
 import { isoAt } from "@repo/platform/clock"

@@ -1,4 +1,4 @@
-// spec/backend/bindingConsent.md, "Story: Consent to bind the authorized payout wallet to a project vault"
+// spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"; spec/backend/bindingConsent.md, "Story: Consent to bind the authorized payout wallet to a project vault"
 import { type AnyRoute, route } from "@repo/platform/route"
 
 const AnyField = Schema.Unknown
@@ -79,6 +79,7 @@ export schema SolanaBindCompleted {
 }
 
 const walletSessionRefusals = {
+  walletSignIn: true,
   refusalHeaders: { "cache-control": "private, no-store" },
   originForbidden: { status: 403, code: "origin_forbidden", message: "" },
   unauthenticated: { status: 401, code: "not_signed_in", message: "" },

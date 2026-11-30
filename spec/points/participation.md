@@ -103,13 +103,13 @@ row keeps its claim; no transition stores an award after the cutoff day.
 ```quint
 pure def effectiveX(a: XAward): int = if (a.awardedAt < participationEnd) a.points else 0
 pure def canRetainStoredAward(s: Participation, a: XAward): bool =
-  a.actor > 0 and a.xId > 0 and a.points == 10 and a.awardedAt >= 0 and a.awardedAt <= participationEnd and
+  a.actor > 0 and a.xId > 0 and a.points == 10 and a.awardedAt >= 0 and a.awardedAt < participationEnd + 24 and
   a.awardedAt <= s.now and isMember(s, a.actor) and not(awardedActor(s, a.actor)) and not(awardedX(s, a.xId)) and
   not(claimedByOther(s, a.xId, a.actor))
 pure def retainStoredAward(s: Participation, a: XAward): Participation =
   { ...s, awards: s.awards.append(a), claims: withClaim(s, a.actor, a.xId) }
 pure def alwaysAwardsWellFormed(s: Participation): bool = s.awards.every(a =>
-  a.awardedAt <= participationEnd and a.points == 10 and a.actor > 0 and a.xId > 0 and claimedBy(s, a.xId, a.actor) and
+  a.awardedAt < participationEnd + 24 and a.points == 10 and a.actor > 0 and a.xId > 0 and claimedBy(s, a.xId, a.actor) and
   s.awards.select(o => o.actor == a.actor).length() == 1 and
   s.awards.select(o => o.xId == a.xId).length() == 1)
 ```
@@ -150,5 +150,5 @@ pure val xIdValues = Set(0, 7, 8, 9)
 pure val atValues = Set(participationEnd, launch, launch + 10, launch + 100)
 pure val joinedAtValues = Set(2432122, 2432123, 2432124)
 pure val aValues = Set({ actor: 1, xId: 7, awardedAt: 2432123, points: 10 }, { actor: 2, xId: 8, awardedAt: 2432123, points: 10 },
-  { actor: 2, xId: 7, awardedAt: 2432105, points: 10 })
+  { actor: 2, xId: 7, awardedAt: 2432105, points: 10 }, { actor: 2, xId: 8, awardedAt: 2432131, points: 10 })
 ```

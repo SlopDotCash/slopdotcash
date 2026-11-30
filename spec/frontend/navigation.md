@@ -11,6 +11,12 @@ Settings. Private screens clear retained data when the account changes.
 
 The return destination is a validated internal route. The HTTP boundary must
 reject external redirects and invalid route parameters before making an event.
+The private pages, the ones that need a signed-in account, are Add project,
+Manage project, Settings, Payouts, Inbox, Report (the report form), Recovery
+(payout consent), Administration, private vetting evidence and Security
+cases. Every other page, Login included, is public. Private here means needing
+an account, not the search-index policy of [routes](./routes.md), which counts
+Log in as private and Add a project as public.
 
 ```quint
 type Page = Home | Projects | Project | AddProject | ManageProject | Profile | Rankings | Cycle | Settings | Payouts | Inbox | Report | Recovery | Administration | Gone

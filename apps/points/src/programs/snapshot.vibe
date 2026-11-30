@@ -1,4 +1,4 @@
-// spec/points/ingestion.md, "A multi-part leaderboard is read as one content-addressed generation"; spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit"; spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"
+// spec/points/ingestion.md, "A multi-part leaderboard is read as one content-addressed generation"; spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"; spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"
 import { github } from "@repo/platform/github"
 import { restoreCheckpoint } from "../ingestion/restore.vibe"
 import { actionsToken } from "../ingestion/token.vibe"

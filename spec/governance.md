@@ -60,10 +60,11 @@ pure def stepObligationsNeverRemoved(before: Ledger, after: Ledger): bool =
 Real evidence includes tool identities, commands, hashes, finite bounds and
 original logs, held outside this ledger; the ledger keeps their recorder,
 kind, the revision they were produced against, and the finite bound of a
-finite exploration. Only a configured recorder records a result, and only a
-maintainer other than that recorder reviews it. A new implementation revision
-returns every obligation to missing, and an earlier completion record no
-longer applies to it.
+finite exploration. Only a configured recorder records a result, and only
+against the ledger's current revision; only a maintainer other than that
+recorder reviews it. A configured recorder reports each new, later
+implementation revision; it returns every obligation to missing, and an
+earlier completion record no longer applies to it.
 
 ```quint
 pure def canRecord(l: Ledger, by: int, id: int, revision: int, result: EvidenceKind, bound: int): bool =
@@ -136,16 +137,17 @@ pure def canResolveDefect(l: Ledger, by: int): bool = maintainer(l, by) and l.bl
 pure def resolveDefect(l: Ledger, by: int): Ledger = { ...l, blockingDefects: l.blockingDefects - 1 }
 ```
 
-### MVP completion is a maintainer's record over a fully reviewed, discharged revision
+### MVP completion is a maintainer's record over a discharged revision with every recorded result reviewed
 
 Later phases require a separate maintainer-approved scope after maintainers
 record MVP completion in the PRD (PRD section 1). The completion record
 covers a bound inventory with at least one requirement and one release gate,
-every obligation discharged and independently reviewed at the current
-revision, and no open blocking defect. It is bound to the revision it was
-made for and to the evidence it saw: a later revision, an inventory change, a
-new obligation, any new, reviewed or waived result, or a new blocking defect
-needs a new record.
+every obligation discharged at the current revision, every recorded result
+independently reviewed (an owner's waiver needs no review), and no open
+blocking defect. It is bound to the revision it was made for and to the
+evidence it saw: a later revision, an inventory change, a new obligation,
+any new, reviewed or waived result, or a new blocking defect needs a new
+record.
 
 ```quint
 pure def mvpComplete(l: Ledger): bool = l.inventory != "" and l.blockingDefects == 0

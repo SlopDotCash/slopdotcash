@@ -100,6 +100,7 @@ one again.
 
 ```quint
 pure def realActors(snapshot: C::Authority): bool = snapshot.technical.every(a => a > 0) and snapshot.financial.every(a => a > 0)
+  and snapshot.moderators.every(a => a > 0)
 pure def canReplaceRoles(s: Continuity, snapshot: C::Authority): bool = PA::canObserveAuthority(s.award, snapshot) and realActors(snapshot)
 pure def replaceRoles(s: Continuity, snapshot: C::Authority): Continuity =
   { ...withAward(PA::observeAuthority(s.award, snapshot), s),

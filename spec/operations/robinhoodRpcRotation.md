@@ -139,8 +139,9 @@ Robinhood RPC rotation from <expected>`, and must report exactly one new
 version that is not the expected one; once the upload command has run the
 run counts as having written, even when its output binds no candidate.
 Before activation the candidate must
-be the expected version's immediate successor, tagged with the source, with
-the same script etag, runtime and other bindings; the journal must still be
+be the expected version's immediate successor, tagged with the source,
+carrying the rotation marker from <expected> and the expected version's
+retained Solana marker, with the same script etag, runtime and other bindings; the journal must still be
 quiet; the expected version must still be the only active one, in the same
 deployment, with the candidate as the latest upload; and `main` must still be
 the source. The activation deploys that exact candidate at 100% with the
@@ -196,7 +197,8 @@ pure def sometimesRefusedAtUpload(r: RobinhoodRotation): bool = r.phase == Refus
 After the deploy the active deployment must serve exactly the candidate at
 100%, the candidate must be the latest upload, the active message must be
 `slop.cash release <source>`, and the candidate read back must still be the
-same Worker as the expected version. Anything else leaves the activation
+same Worker as the expected version by the successor, tag and marker checks
+above. Anything else leaves the activation
 uncertain: the run fails, and only a reconciliation of the live version
 settles it. A confirmed rotation is the rotation run's confirmed verdict; a
 run refused before any upload has failed with nothing written; a refused

@@ -30,6 +30,15 @@ pure def failUpload(e: Evidence, terminalNoncommit: bool): Evidence = { ...e, up
 
 ### Successful admission stays permanent and ordinary evidence waits ninety days
 
+A verified reference that has not expired is marked permanent on successful
+admission, while no cleanup is in progress and no incident is open, and a
+permanent reference never expires. Closing a reference starts its ninety-day
+wait, once per reference: a clean scan closes its evidence automatically
+(system actor 0); failed, incomplete and malicious cases need `lalalune`
+(the policy owner) to close them. The day clock only advances, and a closed
+reference that is not permanent expires once ninety days have passed since
+it closed.
+
 ```quint
 pure def canMarkPermanent(e: Evidence, ref: int): bool = e.refs.contains(ref) and not(e.expired.contains(ref)) and e.verified and e.cleanup == Idle and not(e.incident)
 pure def markPermanent(e: Evidence, ref: int): Evidence = { ...e, permanent: e.permanent.union(Set(ref)) }
@@ -55,8 +64,6 @@ bytes. A missing source object is an incident that blocks cleanup and new
 permanent marks until the exact bytes are restored from a verified backup.
 After a recorded cleanup, identical bytes uploaded again start a new physical
 generation with new references; earlier references stay expired history.
-A clean scan closes its evidence automatically (system actor 0); failed,
-incomplete and malicious cases need `lalalune` to close them.
 
 ```quint
 pure def canVerifyBackup(e: Evidence, observedDigest: int): bool = e.present and e.verified and observedDigest == e.digest

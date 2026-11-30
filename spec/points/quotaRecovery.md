@@ -62,9 +62,12 @@ pure def lawLegacyKeepsPageSize(saved: int): bool = saved == 0 implies frozenSea
 
 ### Quota waits use the strictest safe observation from the drained pass
 
-A primary 403 or 429 requires a usable reset header. A 429, secondary
-403 or GraphQL RATE_LIMITED result can use a verified future Retry-After or
-reset. When no such hint exists, the latter responses wait one minute.
+A primary 403 or 429 requires a usable reset header and can also use a
+verified future Retry-After. A GraphQL RATE_LIMITED result can use a
+verified future Retry-After, reset header or GraphQL reset. A 429 that is not
+primary, or a secondary 403, can use only a verified future Retry-After; its
+reset header is ignored. When no such hint exists, a GraphQL RATE_LIMITED
+result, a non-primary 429 or a secondary 403 waits one minute.
 For compatible hints use the largest plus two seconds. An ordinary
 403 stays an ordinary failure. Times below are integer UTC milliseconds
 from a verified clock. A zero retry time means no safe reset. The adapter

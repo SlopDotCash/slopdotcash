@@ -27,6 +27,12 @@ every moderator action.
 
 ### Clearance and restrictions are separate dimensions with their own records
 
+A project's restriction and each repository's clearance are kept
+separately, each with its own records. Every moderator is an administrator. A
+registered project always lists at least one repository, each with a positive
+id. A fence is the revision and the next journal sequence that a preview
+showed; a fenced action commits only while both are still current.
+
 ```quint
 import admission as A from "./admission"
 type Restriction = Clear | FlagQuarantine | ModeratorQuarantine | ServiceBan | ModeratorBan
@@ -163,8 +169,8 @@ only for a clear project's repository that has no recorded assessment yet
 (`NotAssessed`) and is not cleared by a frozen or owner-approved exemption; an
 already pending assessment is never duplicated (template replacement uses
 `requeueTemplate`), and a frozen or owner-approved exemption is kept by the
-setup check. The owner may request a
-new scan only after an incomplete result that no exemption covers
+setup check. The owner of a clear project may
+request a new scan only after an incomplete result that no exemption covers
 (`requestScan`). An administrator may queue an explicit
 investigation of any listed repository at any time; it controls clearance
 even after an owner-approved grant. During a flag-only pause the signed
@@ -468,9 +474,14 @@ pure def alwaysRevocationsAudited(e: Enforcement): bool =
 `backend/vetting/flagger-standing.ts` reads GitHub and the published profile
 census when the flag is filed: account age, accepted Slop contributions,
 whether GitHub marks the member as owner, member or collaborator of a project
-repository, and the participation ban list. An unavailable read refuses the
-flag. The steward cannot flag. A banned account cannot file a flag but can
-read and withdraw its own. Repeated live flags by one actor count once.
+repository, and the participation ban list. A flagger's GitHub account must
+be at least 30 days old and have at least one accepted Slop contribution, and
+the standing must be read for the project's current revision. An owner,
+member or collaborator of a project repository cannot flag, and an
+unavailable read refuses the flag. The steward cannot flag. A banned account
+cannot file a flag but can read and withdraw its own. An actor who already
+has an active flag on the project cannot file another until that flag
+expires after 90 days, is resolved or is withdrawn.
 
 ```quint
 type StandingRead = ReadYes | ReadNo | ReadUnavailable
@@ -586,7 +597,8 @@ storage evaluates the same selection again in the insertion transaction
 refuses it. A record written without that list passes only for a
 single-repository project, from its `assessmentId`, and an assessment row
 without a repository id resolves it from the first repository of its own
-revision. It appends no registry revision.
+revision. It appends no registry revision. Lifting the pause grants an open
+project appeal and notifies the listing account and the steward.
 
 ```quint
 type PinState = PinMatches | PinChanged | PinUnavailable
@@ -656,7 +668,10 @@ them. The decision names the accounts it bans, re-banning an account closes
 that account's open appeal, and each account it re-bans with an open appeal
 needs a moderator who is not that account and did not ban it
 (`reBanned` and `accountModeratorIndependent` in
-`backend/projects/verified-enforcement.ts`).
+`backend/projects/verified-enforcement.ts`). A restriction whose paused,
+retired registry revision could not be appended with it stays pending until
+that revision lands or an administrator records it settled; reinstatement
+waits for it.
 
 ```quint
 pure def independent(e: Enforcement, by: int): bool =
@@ -701,7 +716,11 @@ so its request is its own account appeal (below), never the project appeal
 (`requestReinstatement` in `backend/projects/handler.ts`;
 `selectProjectAppeals` leaves `banned-account` rows out). A banned steward or
 listing account files an account appeal too while the project is clear or a
-project appeal is open, or whenever it asks for the account scope.
+project appeal is open, or whenever it asks for the account scope. An
+independent moderator denies the open project appeal by confirming the
+revision and sequence its preview showed; during a vetting-service Ban the
+malice decision comes first (409 `malicious_decision_required`). A denial
+notifies the listing account and the steward.
 
 ```quint
 pure def canRequestAppeal(e: Enforcement, by: int): bool =
@@ -834,6 +853,16 @@ pure val planValues = Set(RevisionAppended, RevisionNotNeeded, RevisionPending)
 
 ### Restriction state, appeals and findings stay consistent
 
+A clear project holds no restricting moderators, no open appeal and no
+pending revision. A restricted project has a restriction epoch and at least
+one journal entry. Only moderators restrict. An open appeal has an appellant.
+A flag pause has no pending revision. A project under no ban has reviewed
+every malice finding, and every reviewed finding is a finding. Every journal
+entry except an account reinstatement notifies the listing account and the
+steward. Journal sequences run from one to the journal's length without
+repeating, and flag receipts and grant ids are unique. Every account ban names
+a real account.
+
 ```quint
 pure def alwaysClearHoldsNoRestrictionState(e: Enforcement): bool =
   e.restriction == Clear implies e.restrictedBy.size() == 0 and e.appeal != AppealRequested and not(e.revisionPending)
@@ -861,8 +890,15 @@ pure def alwaysAccountBansDecided(e: Enforcement): bool = e.accountBans.every(a 
 
 Each journal entry, flag, grant, revocation and recorded assessment has a
 unique key (sequence, receipt, grant id, assessment id), so keeping every
-earlier element with a list no shorter means no earlier record is rewritten. The vetting service lifts only a flag-only pause. A clean scan never lifts a
-moderator or service restriction. A recorded assessment is never upgraded.
+earlier element with a list no shorter means no earlier record is rewritten.
+Notices, account bans, resolved flags, withdrawals, findings, assessment ids,
+frozen rows and the listed repositories are only added. The administrator and
+moderator snapshot, the original repositories, the project and, once set, its
+listing account never change within the machine. The revision, the
+restriction epoch, the request sequence, the day and each repository's
+identity epoch never decrease. The vetting service lifts only a flag-only
+pause. A clean scan never lifts a moderator or service restriction. A
+recorded assessment is never upgraded.
 
 ```quint
 pure def keeps(before: List[int], after: List[int]): bool =

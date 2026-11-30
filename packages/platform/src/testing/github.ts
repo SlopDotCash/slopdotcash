@@ -1,4 +1,4 @@
-// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit"; spec/contributor/artifactTransport.md, "Each request carries a credential only at the GitHub authority"
+// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"; spec/contributor/artifactTransport.md, "Each request carries a credential only at the GitHub authority"
 import { Response as WorkerResponse } from "miniflare";
 import { Disconnect, type Handler } from "../testing.ts";
 import { graphql } from "./github/graphql.ts";

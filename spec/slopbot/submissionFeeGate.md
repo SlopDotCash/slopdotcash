@@ -315,8 +315,11 @@ pure def refreshPaid(g: FeeGate, facts: FeeFacts, pull: PullFacts, commentId: in
     labelNeeded: if (swap) false else g.labelNeeded, labelPaid: if (swap) true else g.labelPaid,
     reviewsQueued: g.reviewsQueued + (if (first and pull.open and not(pull.draft)) 1 else 0),
     feeItem: { ...g.feeItem, settlement: decided.settlement } }
-pure def canReopenKept(g: FeeGate): bool = g.gate == Paid and g.feeItem.paid and g.feeItem.settlement == KeptDue
-pure def reopenKept(g: FeeGate): FeeGate = { ...g, nextCheckAt: g.now, feeItem: { ...g.feeItem, settlement: NoSettlement } }
+pure def canReopenKept(g: FeeGate, pull: PullFacts, sendRecorded: bool): bool =
+  g.gate == Paid and g.feeItem.paid and g.feeItem.settlement == KeptDue and (pull.appealOpen or pull.appealUpheldAt > 0)
+    and not(sendRecorded)
+pure def reopenKept(g: FeeGate, pull: PullFacts, sendRecorded: bool): FeeGate =
+  { ...g, nextCheckAt: g.now, feeItem: { ...g.feeItem, settlement: NoSettlement } }
 pure def canDeferCheck(g: FeeGate, facts: FeeFacts, pull: PullFacts): bool =
   checkable(g, facts, pull) and g.feeItem.paid and askInFlight(g)
 pure def deferCheck(g: FeeGate, facts: FeeFacts, pull: PullFacts): FeeGate = { ...g, nextCheckAt: g.now + askLeaseSeconds }
@@ -464,6 +467,16 @@ pure def canDispatch(g: FeeGate, facts: FeeFacts): bool = feeLive(facts) and due
 pure def dispatch(g: FeeGate, facts: FeeFacts): FeeGate = { ...g, nextCheckAt: g.now + askLeaseSeconds }
 pure def stepDispatchClaimsAhead(before: FeeGate, via: str, after: FeeGate): bool =
   via == "dispatch" implies after.nextCheckAt == before.now + askLeaseSeconds
+pure def withdrawnPaid(g: FeeGate): bool = g.gate == Paid and not(g.feeItem.paid)
+pure def canDeferUnreachable(g: FeeGate, facts: FeeFacts, pull: PullFacts): bool =
+  feeLive(facts) and g.gate != NoGate and g.feeItem.present and not(pull.installationActive and pull.readable)
+pure def deferUnreachable(g: FeeGate, facts: FeeFacts, pull: PullFacts): FeeGate =
+  if (withdrawnPaid(g)) g else { ...g, nextCheckAt: g.now + recheckSeconds }
+pure def stepUnreachableDecidesNothing(before: FeeGate, via: str, after: FeeGate): bool =
+  via == "deferUnreachable" implies
+    ({ ...after, nextCheckAt: before.nextCheckAt } == before and
+      after.nextCheckAt == (if (withdrawnPaid(before)) before.nextCheckAt else before.now + recheckSeconds))
+pure def sometimesUnreachableDeferred(g: FeeGate): bool = g.gate == Asked and g.nextCheckAt == g.now + recheckSeconds
 pure def sometimesDispatched(g: FeeGate): bool = g.nextCheckAt > g.now and g.gate == Paid
 ```
 
@@ -526,6 +539,11 @@ pure val eval_witness_sometimesReleasedReviewQueued = (
   ("confirmAsk", 41),
   ("releaseChecked", { ...liveFacts, feeSetting: S::feeSettingAbsent, settingSince: 0 }, openPull, 41)
 )
+pure val eval_witness_sometimesUnreachableDeferred = (
+  ("claimAsk", liveFacts),
+  ("confirmAsk", 41),
+  ("deferUnreachable", liveFacts, { ...openPull, installationActive: false })
+)
 pure val eval_witness_sometimesAskedAgain = (
   ("claimAsk", liveFacts),
   ("confirmAsk", 41),
@@ -540,7 +558,7 @@ pure val eval_witness_sometimesRefunded = (
   ("observePaid", 1793491200),
   ("elapse", 1209600),
   ("refreshPaid", liveFacts, { ...openPull, open: false, closedAt: 1793491300 }, 41),
-  "reopenKept",
+  ("reopenKept", { ...openPull, open: false, closedAt: 1793491300, appealOpen: true }, false),
   ("refreshPaid", liveFacts, { ...openPull, open: false, merged: true, closedAt: 1793491300 }, 41),
   ("observeSettled", Refunded)
 )
