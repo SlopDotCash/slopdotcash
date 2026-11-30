@@ -143,8 +143,7 @@ export effect function productionRestore(args: ReadonlyArray<string>) {
   ) throw new ProductionRestoreRefused({ message: "Exact checkout and official Cloudflare endpoint required" })
 
   const run = try Config.withDefault(Config.String("GITHUB_RUN_ID"), "")
-  const attempt = try Config.withDefault(Config.String("GITHUB_RUN_ATTEMPT"), "")
-  if (!/^[1-9][0-9]{0,19}$/u.test(run) || !/^[1-9][0-9]{0,4}$/u.test(attempt)) throw new ProductionRestoreRefused({ message: "Protected operator workflow required" })
+  if (!/^[1-9][0-9]{0,19}$/u.test(run)) throw new ProductionRestoreRefused({ message: "Protected operator workflow required" })
   const page = Number(pageText)
   const ordinal = Number(ordinalText)
   provide controlPlane, cloudflare({ root: ".", wrangler: pinnedWrangler(".") }) {
@@ -160,9 +159,8 @@ export effect function productionRestore(args: ReadonlyArray<string>) {
     }
     const checkId = `operator-${run}`
     const receiptKey = restoredKey(day, checkId)
-    const prior = try receipt(RestoreReceipt, "restore receipt", receiptKey)
-    let restored = prior
-    if (restored === undefined && attempt === "1") {
+    let restored = try receipt(RestoreReceipt, "restore receipt", receiptKey)
+    if (restored === undefined) {
       const queue = try queueId()
       const api = try ControlPlane
       api.call("enqueueing restore", "POST", `queues/${queue}/messages`, {
@@ -187,6 +185,7 @@ export effect function productionRestore(args: ReadonlyArray<string>) {
       value === undefined || value.day !== day || value.checkId !== checkId || value.key !== `restore-checks/${checkId}/${selected.copy.key}` ||
       value.sha256 !== selected.copy.sha256 || value.sizeBytes !== selected.copy.sizeBytes || value.completeSha256 !== completeSha
     ) throw new ProductionRestoreRefused({ message: "An exact isolated restore receipt has not been verified" })
+    if ((try activeBackupWorker()).versionId !== versionId) throw new ProductionRestoreRefused({ message: "Active backup Worker version changed during the restore check" })
     try Console.log(JSON.stringify({ status: "restored", ...result, checkId }))
   }
 }
