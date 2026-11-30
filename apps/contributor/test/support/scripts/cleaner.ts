@@ -22,6 +22,21 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
   const eightDigitBotToken = `12345678:${"A".repeat(35)}`;
   const publicKey = `3F${"K".repeat(42)}`;
   const digest = "a".repeat(64);
+  const groqKey = `gsk_${"X".repeat(52)}`;
+  const discordBotToken = `M${"X".repeat(23)}.${"Y".repeat(6)}.${"Z".repeat(35)}`;
+  const slackAppToken = "xapp-1-A0123456-4567890123456-abcdef0123456789abcdef0123456789abcdef01";
+  const gitlabPat = "glpat-xxxxxxxxxxxxxxxxxxxxxx_xxxxxxxx";
+  const pypiToken = `pypi-AgEIcHlwaS5vcmc${"X".repeat(60)}`;
+  const huggingfaceToken = `hf_${"X".repeat(34)}`;
+  const npmToken = `npm_${"X".repeat(34)}`;
+  const googleOAuthSecret = `GOCSPX-${"X".repeat(24)}`;
+  const stripeRestrictedKey = `rk_live_${"X".repeat(28)}`;
+  const stripeWebhookSecret = `whsec_${"X".repeat(32)}`;
+  const sendgridApiKey = `SG.abcdefghijKLMNOPQRSTUVWX.ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij0123456789ABCDEF`;
+  const solanaBase58Key = "wcr8155w7YHGPfTeMHQJQ3XKPbRTqKv9tchtgx1cV5kuRKvum4AeCLVUcBPztBe8RLoJL28rysgKBgRKP7u5WEr";
+  const ethereumHexKey = "0x8f2a55949038a9610f50fb23b5883af3b4ecb3c3bb792cbcefbd1542c692be63";
+  const digitalOceanToken = `dop_v1_${"0123456789abcdef".repeat(4)}`;
+  const publishableKey = `pk_live_${"X".repeat(28)}`;
   const context = { repoRoot: templateScripts, homeDir: templateScripts, knownSecrets: [], env: {}, userName: "fixture", keepRepoFiles: true, isRepoFile: () => true };
   const { events, counts } = cleaner.cleanEvents([
     { kind: "assistant", text: `payer ${keypair}` },
@@ -31,9 +46,14 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
     { kind: "assistant", text: `bot ${botToken} ${eightDigitBotToken}` },
     { kind: "tool_result", tool: "shell", text: `${publicKey} ${digest} [1, 2, 3] ${neitherSeedNorKeypair}` },
     { kind: "tool_result", tool: "shell", text: `lines ${aboveByteRange} ${oneAboveByte}` },
+    { kind: "tool_result", tool: "shell", text: `Incorrect API key provided: ${groqKey}` },
+    { kind: "tool_result", tool: "shell", text: `npm token list\n${npmToken} ${publishableKey}` },
+    { kind: "assistant", text: `config ${discordBotToken} ${slackAppToken} ${gitlabPat} ${pypiToken} ${huggingfaceToken} ${googleOAuthSecret} ${stripeRestrictedKey} ${stripeWebhookSecret} ${sendgridApiKey} ${solanaBase58Key} ${ethereumHexKey} ${digitalOceanToken}` },
   ], context);
   const serialized = JSON.stringify(events);
-  for (const secret of [keypair, seed, botToken, eightDigitBotToken]) expect(serialized).not.toContain(secret);
-  for (const kept of [publicKey, digest, "[1, 2, 3]", neitherSeedNorKeypair, aboveByteRange, oneAboveByte]) expect(serialized).toContain(kept);
-  expect(counts).toEqual({ CREDENTIAL: 6 });
+  for (const secret of [keypair, seed, botToken, eightDigitBotToken, groqKey, npmToken, discordBotToken, slackAppToken, gitlabPat, pypiToken, huggingfaceToken, googleOAuthSecret, stripeRestrictedKey, stripeWebhookSecret, sendgridApiKey, solanaBase58Key, ethereumHexKey, digitalOceanToken]) {
+    expect(serialized).not.toContain(secret);
+  }
+  for (const kept of [publicKey, digest, publishableKey, "[1, 2, 3]", neitherSeedNorKeypair, aboveByteRange, oneAboveByte]) expect(serialized).toContain(kept);
+  expect(counts).toEqual({ CREDENTIAL: 20 });
 }
