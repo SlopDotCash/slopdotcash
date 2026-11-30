@@ -22,6 +22,8 @@ strictly (exact keys, at most 512 MiB, 2,000,000 commit lines and 200,000
 attributions, no commit or outcome twice, `lastFullAt` and every `computedAt`
 at or before `producedAt`, a 64-hex digest, a positive integer rules version);
 a missing or unparseable memo is not usable and the collection runs in full.
+The shell keeps the commit line statistics, which the model abstracts away: a
+complete memo holds every row answered or read in its pass, and no other.
 Each attribution records its fence (pull request number, URL, head commit,
 merge and update times, repository node and eligible commit list) and every
 pull, incoming cross-reference list and text reference its answer read; the
@@ -150,8 +152,7 @@ pure def sometimesUntrustedRunFails(r: MemoRun): bool = r.refusal == UntrustedRu
 
 A commit's additions and deletions are immutable: the memo answers them only
 for a row with the same repository node, commit node and object id; another
-object id under the same node is not this commit and is read live. Every row
-answered or read in this pass, and no other, is kept in the next memo.
+object id under the same node is not this commit and is read live.
 
 ```quint
 type CommitLine = { repositoryNodeId: str, commitNodeId: str, oid: str, additions: int, deletions: int }

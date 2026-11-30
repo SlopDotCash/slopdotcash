@@ -372,6 +372,12 @@ retired program, starts no new commitment. A standard award commits to a
 reviewed bounty-vault reservation or to a direct standard award. A full
 award never uses either: it stays approved with no payment rail until a
 full-award payment path is approved and released.
+A migrated case's imported bounty-vault reservation is already a commitment,
+made under paid terms when it was imported. While no appeal is open and the
+case is not held for its deposit, a current technical approver may approve
+it at exactly its reserved amount, without a new finding, eligibility check
+or project clearance; the approval starts no new commitment, and a reserved
+award is never decided again.
 The [direct standard award journal](../settlement/directBounty.md) admits only
 a `DirectAward` commitment of a standard split, through `D::caseApproval`.
 Settlement owns verified funds, partial direct legs, successor requests and

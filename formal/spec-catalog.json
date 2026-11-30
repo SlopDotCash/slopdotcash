@@ -1183,7 +1183,7 @@
     },
     {
       "path": "spec/backend/email.md",
-      "sha256": "665fc7aae6adc418dbe0d90a5c2d78f7311942fe6dfbef222a29fc0327ad939a",
+      "sha256": "402a98bbd8396e23586fa91e56b67d2d9db547df5a79b80d93fce9ed1685e529",
       "module": "backend__email",
       "stories": [
         {
@@ -1231,7 +1231,7 @@
         },
         {
           "heading": "Story: Verify a notification address and choose consent / Verification is account-bound, single-use, unexpired and applies the consent requested with it",
-          "line": 124,
+          "line": 127,
           "definitions": [
             "revisionOf",
             "verificationByToken",
@@ -1242,7 +1242,7 @@
         },
         {
           "heading": "Story: Verify a notification address and choose consent / Consent changes are compare-and-set and enabling binds the exact destination version",
-          "line": 152,
+          "line": 155,
           "definitions": [
             "SecurityChoice",
             "ConsentOutcome",
@@ -1257,7 +1257,7 @@
         },
         {
           "heading": "Story: Verify a notification address and choose consent / Unsubscribe withdraws both categories only for the destination version its token was issued for",
-          "line": 190,
+          "line": 193,
           "definitions": [
             "canIssueUnsubscribe",
             "issueUnsubscribe",
@@ -1270,7 +1270,7 @@
         },
         {
           "heading": "Story: Verify a notification address and choose consent / Account closure withdraws both consents and cancels pending verification",
-          "line": 220,
+          "line": 223,
           "definitions": [
             "closeEnrollment",
             "wellFormed",
@@ -1280,7 +1280,7 @@
         },
         {
           "heading": "Story: Verify a notification address and choose consent / Simulation samples exercise replay, rate limits, stale versions and revisions",
-          "line": 260,
+          "line": 263,
           "definitions": [
             "sampleRequested",
             "sampleVerified",
@@ -16084,7 +16084,7 @@
     },
     {
       "path": "spec/operations/notifications.md",
-      "sha256": "ea8f04c5286329e772cebb0eddd1f08cb08f2b00818152aa2c8195209e5bcf69",
+      "sha256": "1bba728d9155d8d4b69e9135c1069bd20dc42bcf0e049aa1b04008045f732f51",
       "module": "operations__notifications",
       "stories": [
         {
@@ -16101,7 +16101,7 @@
         },
         {
           "heading": "Story: Read, acknowledge and escalate private case notices",
-          "line": 464
+          "line": 465
         }
       ],
       "rules": [
@@ -16269,7 +16269,7 @@
         },
         {
           "heading": "Story: Read, acknowledge and escalate private case notices / Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment",
-          "line": 466,
+          "line": 467,
           "definitions": [
             "canRead",
             "read",
@@ -16280,7 +16280,7 @@
         },
         {
           "heading": "Story: Read, acknowledge and escalate private case notices / A failed or overdue case notice escalates once to a backup with current access",
-          "line": 485,
+          "line": 486,
           "definitions": [
             "failedDelivery",
             "overdue",
@@ -16295,7 +16295,7 @@
         },
         {
           "heading": "Story: Read, acknowledge and escalate private case notices / Simulation samples exercise replays, consent changes and conflicting evidence",
-          "line": 537,
+          "line": 540,
           "definitions": [
             "keyValues",
             "kindValues",
@@ -16349,7 +16349,7 @@
         },
         {
           "target": "./moderation.md",
-          "line": 439
+          "line": 440
         }
       ]
     },
@@ -18342,18 +18342,18 @@
     },
     {
       "path": "spec/points/collectionMemo.md",
-      "sha256": "f198ef59d4c112a0bdde516207f3bda6296af1f5bcc9a73f516e6befa144ed61",
+      "sha256": "6575b28a5f3d7fa9db67b6d2a971200ba68bc40351bc887ceef948d83b556331",
       "module": "points__collectionMemo",
       "stories": [
         {
           "heading": "Story: Reach the same collection with fewer reads",
-          "line": 34
+          "line": 36
         }
       ],
       "rules": [
         {
           "heading": "Story: Reach the same collection with fewer reads / Only a trusted main collection may use a collection memo, and a memo produced after now fails the collection",
-          "line": 40,
+          "line": 42,
           "definitions": [
             "auditOneIn",
             "changedCodeAuditOneIn",
@@ -18380,7 +18380,7 @@
         },
         {
           "heading": "Story: Reach the same collection with fewer reads / A collection runs in full without a usable memo, when forced or when the attribution rules changed",
-          "line": 91,
+          "line": 93,
           "definitions": [
             "modeReason",
             "modeFor",
@@ -18402,7 +18402,7 @@
         },
         {
           "heading": "Story: Reach the same collection with fewer reads / Commit statistics are reused only for the same repository node, commit node and object id",
-          "line": 149,
+          "line": 151,
           "definitions": [
             "CommitLine",
             "commitLineFor",
@@ -18415,7 +18415,7 @@
         },
         {
           "heading": "Story: Reach the same collection with fewer reads / A collection reuses an earlier answer only while every input it was derived from is unchanged",
-          "line": 169,
+          "line": 170,
           "definitions": [
             "audited",
             "auditedAt",
@@ -18446,7 +18446,7 @@
         },
         {
           "heading": "Story: Reach the same collection with fewer reads / The next memo records exactly the live version of every fenced answer and is written only after the snapshot",
-          "line": 235,
+          "line": 236,
           "definitions": [
             "canComputeLive",
             "computeLive",
@@ -18470,7 +18470,7 @@
         },
         {
           "heading": "Story: Reach the same collection with fewer reads / A collection that stops before its snapshot keeps the answers it recorded and the earlier answers it did not reach",
-          "line": 285,
+          "line": 286,
           "definitions": [
             "carriedPrior",
             "partialMemo",
@@ -18483,7 +18483,7 @@
         },
         {
           "heading": "Story: Reach the same collection with fewer reads / Simulation samples include a matching, a changed-rules, a changed-code, an expired and a future memo, and a held earlier answer",
-          "line": 324,
+          "line": 325,
           "definitions": [
             "matchingMemo",
             "expiredMemo",
@@ -20757,7 +20757,7 @@
     },
     {
       "path": "spec/points/quotaRecovery.md",
-      "sha256": "d7c31128745ab9f6edfdcf2d7214beafd6e8cc1bf2183d85f8423886277e71d5",
+      "sha256": "c776c2c83d017d1b5a004fb50eb3d82c847a98c8a1be0fbf1a1c49022908e23d",
       "module": "points__quotaRecovery",
       "stories": [
         {
@@ -20806,7 +20806,7 @@
         },
         {
           "heading": "Story: Preserve the same campaign while live quota recovers / Each new request spends the invocation budget once and each response is retained",
-          "line": 106,
+          "line": 109,
           "definitions": [
             "Phase",
             "RequestKind",
@@ -20839,7 +20839,7 @@
         },
         {
           "heading": "Story: Preserve the same campaign while live quota recovers / Resume requires progress or a bounded number of refusals before the deadline",
-          "line": 181,
+          "line": 184,
           "definitions": [
             "canDrain",
             "drain",
@@ -20854,7 +20854,7 @@
         },
         {
           "heading": "Story: Preserve the same campaign while live quota recovers / Only exact manifest and receipt from an uninterrupted pass allow reconciliation",
-          "line": 213,
+          "line": 216,
           "definitions": [
             "Output",
             "Choice",
@@ -20879,7 +20879,7 @@
         },
         {
           "heading": "Story: Preserve the same campaign while live quota recovers / Simulation samples include successful reads, quota windows and budget refusal",
-          "line": 262,
+          "line": 265,
           "definitions": [
             "authorityValues",
             "artifactValues",
@@ -22588,7 +22588,7 @@
     },
     {
       "path": "spec/security/cases.md",
-      "sha256": "7e4e7d8982e0ace01590c6aeed0cf27d584165dbab39668508b43175dd8ae1aa",
+      "sha256": "d990b8a5bd199a768c833e7b419c15f7f67ec8bd164f4d384c276890f2d1f71d",
       "module": "security__cases",
       "stories": [
         {
@@ -22601,7 +22601,7 @@
         },
         {
           "heading": "Story: Appeal privately with Slopbot triage and an independent moderator",
-          "line": 442
+          "line": 448
         }
       ],
       "rules": [
@@ -22776,7 +22776,7 @@
         },
         {
           "heading": "Story: Appeal privately with Slopbot triage and an independent moderator / Slopbot drafts advice for each appeal and always escalates a private case",
-          "line": 444,
+          "line": 450,
           "definitions": [
             "TriageOutcome",
             "appealable",
@@ -22798,7 +22798,7 @@
         },
         {
           "heading": "Story: Appeal privately with Slopbot triage and an independent moderator / An independent moderator upholds or returns the appeal",
-          "line": 505,
+          "line": 511,
           "definitions": [
             "canDecideAppeal",
             "decideAppeal",
@@ -22811,7 +22811,7 @@
         },
         {
           "heading": "Story: Appeal privately with Slopbot triage and an independent moderator / Simulation samples cover roles, revocation, bans and every decision shape",
-          "line": 529,
+          "line": 535,
           "definitions": [
             "staff",
             "snapshotValues",
@@ -22879,11 +22879,11 @@
         },
         {
           "target": "../settlement/directBounty.md",
-          "line": 375
+          "line": 381
         },
         {
           "target": "./terms.md",
-          "line": 455
+          "line": 461
         }
       ]
     },
@@ -36734,7 +36734,7 @@
     },
     {
       "path": "spec/slopbot/submissionFeeGate.md",
-      "sha256": "95c53a1e55b353841f85a85519ebd829e040949c2c955ed5adbb54c4798a2733",
+      "sha256": "fb43b4d952be7fcd245d0220799979e767c992ad74a857d18a136e8f7261976d",
       "module": "slopbot__submissionFeeGate",
       "stories": [
         {
@@ -36872,7 +36872,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and never close for it / A withdrawn payment asks again",
-          "line": 385,
+          "line": 388,
           "definitions": [
             "canObserveWithdrawn",
             "observeWithdrawn",
@@ -36885,7 +36885,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and never close for it / Due checks are claimed before they are sent, 20 every five minutes",
-          "line": 410,
+          "line": 413,
           "definitions": [
             "feeDispatchBatch",
             "feeDispatchSeconds",
@@ -36893,12 +36893,17 @@
             "canDispatch",
             "dispatch",
             "stepDispatchClaimsAhead",
+            "withdrawnPaid",
+            "canDeferUnreachable",
+            "deferUnreachable",
+            "stepUnreachableDecidesNothing",
+            "sometimesUnreachableDeferred",
             "sometimesDispatched"
           ]
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and never close for it / Simulation samples cover every mode, exemption, setting and pull request state",
-          "line": 445,
+          "line": 458,
           "definitions": [
             "liveFacts",
             "factsValues",
@@ -36919,6 +36924,7 @@
             "weight_observePaid",
             "weight_refreshPaid",
             "eval_witness_sometimesReleasedReviewQueued",
+            "eval_witness_sometimesUnreachableDeferred",
             "eval_witness_sometimesAskedAgain",
             "eval_witness_sometimesRefunded"
           ]
