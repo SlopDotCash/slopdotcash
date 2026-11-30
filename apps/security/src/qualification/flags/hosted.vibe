@@ -2,9 +2,15 @@
 import { sha256Hex } from "@repo/platform/crypto"
 import { ControlPlane, ControlRefused, type Method, controlPlane } from "@repo/operations/controlPlane"
 import { Cloudflare, ToolFailed, cloudflare, pinnedWrangler } from "@repo/operations/wrangler"
-import { type FlagNames, FlagsRefused, bucketBinding, databaseBinding, flagNames, flagsSchema, queueBinding, runtimeVars } from "./plan.vibe"
+import { type FlagNames, FlagsRefused, bucketBinding, databaseBinding, flagActions, flagNames, flagsSchema, queueBinding, runtimeVars } from "./plan.vibe"
 
 export error FlagsFailed { stage: string; report: string }
+export error FlagsCommandDeadline { attempt: CommandAttempt; waitingFor: FlagWait }
+error FlagsCommandRefused { attempt: CommandAttempt; category: string | null }
+
+type CommandAttempt = "initial" | "replay" | "cleanup"
+type FlagAction = (typeof flagActions)[number]
+type FlagWait = "acknowledgment" | "result"
 
 schema Database { readonly uuid: string; readonly name: string }
 schema Bucket { readonly name: string; readonly creation_date: string }
@@ -20,6 +26,7 @@ schema ActiveVersion { readonly version_id: string; readonly percentage: number 
 schema DeploymentStatus { readonly versions: ReadonlyArray<ActiveVersion> }
 schema VersionEntry { readonly id: string; readonly annotations?: Record<string, string> }
 schema PhaseRow { readonly phase: string; readonly result: string }
+schema CommandFailure { readonly failed: true; readonly category: string }
 schema Binding { readonly type: string; readonly name: string; readonly id?: string; readonly bucket_name?: string; readonly queue_name?: string; readonly text?: string }
 schema Settings { readonly bindings: ReadonlyArray<Binding> }
 
@@ -31,12 +38,31 @@ const commandSeconds = 180
 const deploySeconds = 120
 const migrationSeconds = 300
 const bundlePath = "apps/security/dist/vettingFlags.js"
+const commandFailure = Schema.fromJsonString(CommandFailure)
+const commandStatuses = /^(?:Queue failed|Result refused) \([1-5][0-9]{2}\)$/u
+const commandCategories = new Set([
+  "DatabaseFailure", "RowMismatch", "ConstraintViolation", "StorageFailure", "AlreadyStored", "DigestMismatch", "KeyInvalid", "SealBroken",
+  "Partial fixture run must not repeat", "Foreign fixture object", "The fixture site did not answer", "The fixture answer was not readable",
+  "The fixture background work failed", "The fixture answer was not JSON", "Fixture keys were not generated",
+  "Pause did not automatically queue scan", "Missing queued assessment", "Missing evidence established clearance", "Wrong source pin accepted",
+  "Evidence manifest refused", "Evidence bytes refused", "Baseline project is restricted", "First flag refused", "Duplicate flag counted",
+  "One flag paused project", "Second flag refused", "Project survived pause", "Other reporter evidence disclosed", "Withdrawal refused",
+  "Withdrawal lifted quarantine", "Fresh scan did not restore project", "Resolved flag repaused project", "Stale fixture flags failed",
+  "Pre-pause scan cleared pause", "Newer fixture flags failed", "Third flag refused", "Newer evidence was cleared", "Covering scan did not restore",
+  "Ban fixture flags failed", "Clean scan cleared ban", "Missing pause", "Duplicate moderator notice", "Concurrent flags did not both commit",
+  "Concurrent flags missed pause", "Concurrent flags duplicated pause", "Unexpected transport request was swallowed",
+  "The routes did not use the public-token branch read",
+])
 
 export interface SafeFailure {
   readonly kind: string
   readonly reason: string | null
   readonly status: number | null
   readonly cloudflareCodes: ReadonlyArray<number>
+}
+
+function commandLabel(attempt: CommandAttempt) {
+  return attempt === "cleanup" ? "empty cleanup" : `flags ${attempt}`
 }
 
 export interface Owned {
@@ -79,6 +105,11 @@ export function safeFailure(cause: Cause.Cause<unknown>): SafeFailure {
   if (error instanceof ControlRefused) return { kind: error._tag, reason: error.step, status: error.status, cloudflareCodes: error.codes }
   if (error instanceof ToolFailed) return { kind: error._tag, reason: error.step, status: error.command?.exitCode ?? null, cloudflareCodes: error.command?.providerCode == null ? [] : [error.command.providerCode] }
   if (error instanceof FlagsRefused) return { kind: error._tag, reason: error.message, status: null, cloudflareCodes: [] }
+  if (error instanceof FlagsCommandDeadline) return { kind: error._tag, reason: `Qualification ${commandLabel(error.attempt)} command timed out awaiting ${error.waitingFor}`, status: null, cloudflareCodes: [] }
+  if (error instanceof FlagsCommandRefused) {
+    const reason = `Qualification ${commandLabel(error.attempt)} command was refused`
+    return { kind: error._tag, reason: error.category === null ? reason : `${reason}: ${error.category}`, status: null, cloudflareCodes: [] }
+  }
   const tag = typeof error === "object" && error !== null && "_tag" in error && typeof error._tag === "string" ? error._tag : "Defect"
   return { kind: tag, reason: null, status: null, cloudflareCodes: [] }
 }
@@ -95,12 +126,21 @@ effect function json(text: string, step: string) {
   }
 }
 
-effect function waited<A, E, R>(seconds: number, failure: string, probe: (A | undefined)!E!R) {
-  const deadline = (try Clock.currentTimeMillis) + seconds * 1000
+export effect function fixtureCommandRefusal(attempt: CommandAttempt, result: unknown) {
+  const failure = typeof result === "string" && result.length <= 256
+    ? (Schema.decodeUnknownEffect(commandFailure)(result) catch () => undefined)
+    : undefined
+  const category = failure?.category
+  const allowed = category !== undefined && (commandCategories.has(category) || commandStatuses.exec(category)?.[0] === category)
+  throw new FlagsCommandRefused({ attempt, category: allowed ? category : null })
+}
+
+effect function waited<A, E, R>(attempt: CommandAttempt, waitingFor: FlagWait, probe: (A | undefined)!E!R) {
+  const deadline = (try Clock.currentTimeMillis) + commandSeconds * 1000
   for (;;) {
     const found = try probe
     if (found !== undefined) return found
-    if ((try Clock.currentTimeMillis) > deadline) throw refused(failure)
+    if ((try Clock.currentTimeMillis) > deadline) throw new FlagsCommandDeadline({ attempt, waitingFor })
     try sleep(Duration.seconds(1))
   }
 }
@@ -247,34 +287,37 @@ export effect function flagsQualification(input: FlagsRun & { readonly root: str
     return Number(row?.n ?? 0)
   }
 
-  effect function command(action: string) {
+  effect function command(action: FlagAction, attempt: CommandAttempt) {
     if (!bindingsVerified) throw refused("Qualification bindings are not verified")
     const work = owned.queues[0]
     if (work === undefined) throw refused("The work queue is not owned by this run")
     deliveries += 1
     const delivery = `${action}-${deliveries}`
-    try api("command", "POST", `queues/${work.queue_id}/messages`, { content_type: "json", body: { qualification: run, action, delivery } })
-    try waited(commandSeconds, "Qualification command was not completed", effect {
+    try api(`${commandLabel(attempt)} command`, "POST", `queues/${work.queue_id}/messages`, { content_type: "json", body: { qualification: run, action, delivery } })
+    try waited(attempt, "acknowledgment", effect {
       if ((try query("SELECT id FROM qualification_deliveries WHERE id=?", [`command:${delivery}`])).length === 1) return true
-      if ((try query("SELECT phase FROM qualification_results WHERE phase=?", [`failed-${action}`])).length > 0) throw refused("Qualification command was not completed")
+      const [failed] = try query("SELECT result FROM qualification_results WHERE phase=?", [`failed-${action}`])
+      if (failed !== undefined) try fixtureCommandRefusal(attempt, failed.result)
       return undefined
     })
   }
 
-  effect function waitFor(phase: string) {
-    return try waited(commandSeconds, "Qualification result did not complete", effect {
-      const rows = try decoded(Schema.Array(PhaseRow), try query("SELECT phase,result FROM qualification_results WHERE phase IN (?,?)", [phase, `failed-${phase}`]), "results")
-      if (rows.some((row) => row.phase === `failed-${phase}`)) throw refused("Qualification assertion failed")
+  effect function waitFor(phase: FlagAction, attempt: CommandAttempt) {
+    return try waited(attempt, "result", effect {
+      const results = try query("SELECT phase,result FROM qualification_results WHERE phase IN (?,?)", [phase, `failed-${phase}`])
+      const failed = results.find((row) => row.phase === `failed-${phase}`)
+      if (failed !== undefined) try fixtureCommandRefusal(attempt, failed.result)
+      const rows = try decoded(Schema.Array(PhaseRow), results, "results")
       const row = rows.find((candidate) => candidate.phase === phase)
       return row === undefined ? undefined : try json(row.result, "results")
     })
   }
 
-  effect function replayed(action: string) {
-    try command(action)
-    const first = try waitFor(action)
-    try command(action)
-    const again = try waitFor(action)
+  effect function replayed(action: "flags") {
+    try command(action, "initial")
+    const first = try waitFor(action, "initial")
+    try command(action, "replay")
+    const again = try waitFor(action, "replay")
     if ((try count(action)) !== 2 || JSON.stringify(first) !== JSON.stringify(again)) throw refused(`The ${action} fixture replay differs`)
     return { first, again }
   }
@@ -352,8 +395,8 @@ export effect function flagsQualification(input: FlagsRun & { readonly root: str
         if (workerVersion === undefined) throw refused("Worker creation is unresolved")
         try assertVersion(workerVersion)
         try assertBindings()
-        try command("empty")
-        try waitFor("empty")
+        try command("empty", "cleanup")
+        try waitFor("empty", "cleanup")
       })
     }
     if (owned.worker) {

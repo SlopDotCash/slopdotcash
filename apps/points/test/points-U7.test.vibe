@@ -536,6 +536,23 @@ it.effect('Review bands: on each side of the 1 November 2026 policy switch only 
   try Effect.try(() => assert.strictEqual(staleRefusal, "Value review decision does not match the current head"))
 })
 
+it.effect('Closed window bound: a closed unmerged pull request closed exactly at the window end is outside its census, while one closed a millisecond earlier is admitted (spec/points/window.md, "A window spans exactly 35 days and never moves back"; spec/points/window.md, "Each permanent ID is recorded once with the reason it counts or not")', () => effect {
+  const atWindowEnd = closed(804, "2026-11-16T00:00:00.000Z", oscar, [commit("o4", oscar, 3, 0)], {
+    assessment: assessment("small", "head-804", "a", "Closed change."),
+    reviewValues: [valued("PRR_c4", "deep")],
+    reviews: [review("PRR_c4", rev2, "APPROVED", "2026-11-11T10:00:00Z", substantive)],
+  })
+  const refusalAtEnd = try refusal(facts([], { closedUnmerged: [atWindowEnd] }))
+  try Effect.try(() => assert.strictEqual(refusalAtEnd, "Closed unmerged review source is outside its census"))
+  const beforeEnd = closed(805, "2026-11-15T23:59:59.999Z", oscar, [commit("o5", oscar, 3, 0)], {
+    assessment: assessment("small", "head-805", "a", "Closed change."),
+    reviewValues: [valued("PRR_c5", "deep")],
+    reviews: [review("PRR_c5", rev2, "APPROVED", "2026-11-11T10:00:00Z", substantive)],
+  })
+  const admitted = try scoreSnapshot(facts([], { closedUnmerged: [beforeEnd] }))
+  try Effect.try(() => assert.deepStrictEqual(plain(admitted.ledger.map((event) => [event.id, event.scoreThirds])), [["PR_805:value-review:PRR_c5", 3]]))
+})
+
 it.effect('A standalone joint closure with only review value keeps the minimum pool (spec/points/reviews.md, "Pool shares use ten-Point largest remainder and the original review order"; spec/slopbot/valueInference.md, "A proposal is retained only with an allowed band, review bands only for eligible reviews, and citations found in the collected evidence")', () => effect {
   const submittedAt = "2026-11-11T10:00:00Z"
   const source = closed(803, "2026-11-12T00:00:00Z", oscar, [], {

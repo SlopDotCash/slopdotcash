@@ -3,7 +3,9 @@ import { assert, it } from "@effect/vitest"
 import { collectBranchPolicy, matchesHistoricalIntegrationBranch } from "../src/value/evidence/branchPolicy.vibe"
 import { collectEvidence, collectReferenceEvidence } from "../src/value/evidence/collect.vibe"
 import { collectContext } from "../src/value/evidence/context.vibe"
+import type { IndirectSource } from "../src/value/evidence/acceptance.vibe"
 import { EvidenceRefused, type RelatedPullRequest } from "../src/value/evidence/types.vibe"
+import { collectIndirectAcceptance } from "../src/value/workUnits/acceptance.vibe"
 import { failNext, rewriteNext } from "./support/proofsWorker.vibe"
 import {
   type Seeded,
@@ -184,6 +186,29 @@ it.live('Context files and the historical branch policy count only from hash-ver
       declared: [{ baseSha: world.policyCommit, path: "CONTRIBUTING.md", text: policyText }, true, false],
       fenced: "Historical integration branch is absent or ambiguous",
       invalid: "Invalid policy revision",
+    })
+  }
+})
+
+it.live('A closed pull request whose integration branch was renamed stays unresolved and the collection goes on (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier")', () => effect {
+  const world = try seeded()
+  const source = {
+    repository,
+    repositoryNodeId: world.repositoryNodeId,
+    repositoryPolicy: policyOf(world),
+    pull: { number: 9, state: "closed", merged_at: null, closed_at: "2026-11-12T00:00:00Z", head: { sha: world.head } },
+    commits: [{ sha: world.head }],
+    comments: [{ body: `Merged in https://github.com/${repository}/commit/${world.merge}` }],
+  } as unknown as IndirectSource
+  const changes = () => Effect.die("no commit read is needed")
+  provide githubOver(world) {
+    try failNext(world.fake, "GET /repos/ada/widgets/branches/main", { status: 301 })
+    const moved = Effect.map(collectIndirectAcceptance(source, changes), (outcome) => outcome.limitations) catch (error) => error._tag
+    try failNext(world.fake, "GET /repos/ada/widgets/branches/main", { status: 503 })
+    const unavailable = Effect.map(collectIndirectAcceptance(source, changes), (outcome) => outcome.limitations) catch (error) => error._tag
+    try same({ moved, unavailable }, {
+      moved: ["Indirect integration: registered integration branch is unavailable"],
+      unavailable: "GitHubUnavailable",
     })
   }
 })

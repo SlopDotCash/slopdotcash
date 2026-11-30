@@ -1,4 +1,4 @@
-// spec/points/census.md, "A live collection spends at most 4,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"
+// spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"
 import { type RetryCause, recollects } from "../../gen/points__census.effect.vibe"
 import { type UnavailableSource, ensureEstimatedBudget, executeNodeBatch, reviewDetailBatchSize } from "../ingestion/graphql.vibe"
 import type { Actor } from "../kernels/scoring/selection.ts"

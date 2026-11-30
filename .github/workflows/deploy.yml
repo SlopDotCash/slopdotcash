@@ -52,6 +52,10 @@ on:
         description: "Manual main release only: collect on GitHub-hosted runners in a separate lane beside a collection that is already running"
         type: boolean
         default: false
+      data_only:
+        description: "Manual main release with use_published_data and data_from_run only: publish that collection's data as the live data generation and import its Points journal, deploying no code"
+        type: boolean
+        default: false
 
 concurrency:
   group: slop-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref == 'refs/heads/develop' && 'develop-push') || github.run_id }}
@@ -464,6 +468,7 @@ jobs:
             ! \( -type f -regextype posix-extended -regex '.*/[a-f0-9]{64}\.bin' \) -exec rm -rf -- {} +
           find "$home/discussions" -maxdepth 1 -type f -name '*.bin' -mtime +45 -delete
           touch "$RUNNER_TEMP/collector-home-start"
+          mkdir -m 700 "$RUNNER_TEMP/collector-date-confirmed"
           echo "Kept GitHub answers before this run: $(find "$home/discussions" -maxdepth 1 -name '*.bin' | wc -l) files, $(du -sh "$home/discussions" | cut -f1)"
           echo "Kept Git mirrors before this run: $(du -sh "$home/local-git" | cut -f1)"
           echo "directory=$home" >> "$GITHUB_OUTPUT"
@@ -554,14 +559,24 @@ jobs:
           SLOP_REGISTRY_SNAPSHOT: ${{ runner.temp }}/slop-release/registry/snapshot.json
           SLOP_LOCAL_GIT_DIR: ${{ steps.local_git.outputs.directory }}
           SLOP_DEFER_RETAINED_ATTRIBUTION: ${{ inputs.defer_retained_attribution == true && '1' || '' }}
+          SLOP_COLLECT_PROGRESS_S: "300"
           COLLECTOR_HOME: ${{ steps.collector_home.outputs.directory }}
         run: |
           set -euo pipefail
           collect=(node apps/slopbot/dist/programs/main.js collect "$RUNNER_TEMP/repository-registry.json")
+          collect_log=""
+          if [ -n "${COLLECTOR_HOME:-}" ] && [ ! -L "$COLLECTOR_HOME/logs" ] && mkdir -p "$COLLECTOR_HOME/logs" 2>/dev/null; then
+            chmod 700 "$COLLECTOR_HOME/logs"
+            find "$COLLECTOR_HOME/logs" -maxdepth 1 -type f -name 'collect-*.log' -mtime +30 -delete
+            collect_log="$COLLECTOR_HOME/logs/collect-${GITHUB_RUN_ID:-0}-${GITHUB_RUN_ATTEMPT:-0}.log"
+            ln -sfn "$(basename "$collect_log")" "$COLLECTOR_HOME/logs/latest.log"
+            echo "Collection log on this runner: $collect_log"
+          fi
           hosted_collection_deadline=""
           if [ "$GITHUB_REF" = refs/heads/main ]; then
             if [ -n "${COLLECTOR_HOME:-}" ]; then
               export SLOP_DISCUSSION_CHECKPOINT="$COLLECTOR_HOME/discussions" SLOP_DISCUSSION_KEPT=1
+              export SLOP_DISCUSSION_CONFIRMED="$RUNNER_TEMP/collector-date-confirmed"
             else
               export SLOP_DISCUSSION_CHECKPOINT="$RUNNER_TEMP/leaderboard-discussions"
             fi
@@ -597,7 +612,11 @@ jobs:
               attempt_command=(timeout --signal=TERM --kill-after=10s "$((remaining_seconds + 100))" "${collect[@]}")
             fi
             feed_status=0
-            "${attempt_command[@]}" || feed_status=$?
+            if [ -n "$collect_log" ]; then
+              "${attempt_command[@]}" > >(tee >(while IFS= read -r line; do TZ=UTC printf '%(%Y-%m-%dT%H:%M:%SZ)T %s\n' -1 "$line"; done >> "$collect_log")) 2>&1 || feed_status=$?
+            else
+              "${attempt_command[@]}" || feed_status=$?
+            fi
             if [ "$feed_status" -ne 75 ]; then
               break
             fi
@@ -654,14 +673,47 @@ jobs:
           COLLECTOR_HOME: ${{ steps.collector_home.outputs.directory }}
         run: |
           set -euo pipefail
-          read -r touched bytes < <(find "$COLLECTOR_HOME/discussions" -maxdepth 1 -type f -name '*.bin' \
-            -newer "$RUNNER_TEMP/collector-home-start" -printf '%s\n' | awk '{ bytes += $1 } END { print NR, bytes + 0 }')
+          summary=$(node --input-type=module <<'NODE'
+          import { copyFileSync, lstatSync, mkdirSync, readdirSync } from "node:fs";
+          import { join } from "node:path";
+
+          const temp = process.env.RUNNER_TEMP;
+          const cache = join(process.env.COLLECTOR_HOME, "discussions");
+          const confirmed = join(temp, "collector-date-confirmed");
+          const start = lstatSync(join(temp, "collector-home-start"), { bigint: true }).mtimeNs;
+          const hasMarkers = lstatSync(confirmed, { throwIfNoEntry: false })?.isDirectory() === true;
+          const maxFiles = 100_000;
+          const maxBytes = 1_073_741_824n;
+          const selected = [];
+          let files = 0;
+          let bytes = 0n;
+
+          for (const entry of readdirSync(cache, { withFileTypes: true })) {
+            if (!entry.isFile() || !/^[a-f0-9]{64}\.bin$/u.test(entry.name)) continue;
+            const file = lstatSync(join(cache, entry.name), { bigint: true, throwIfNoEntry: false });
+            if (!file?.isFile()) continue;
+            if (file.mtimeNs <= start) {
+              if (!hasMarkers) continue;
+              const marker = lstatSync(join(confirmed, entry.name), { throwIfNoEntry: false });
+              if (!marker?.isFile() || marker.size !== 0) continue;
+            }
+            files++;
+            bytes += file.size;
+            if (files <= maxFiles && bytes <= maxBytes) selected.push(entry.name);
+          }
+
+          const withinLimits = files <= maxFiles && bytes <= maxBytes;
+          if (withinLimits) {
+            const destination = join(temp, "leaderboard-discussions");
+            mkdirSync(destination, { recursive: true });
+            for (const name of selected) copyFileSync(join(cache, name), join(destination, name));
+          }
+          console.log(files, withinLimits);
+          NODE
+          )
+          read -r touched within_limits <<< "$summary"
           echo "Kept GitHub answers after this run: $(find "$COLLECTOR_HOME/discussions" -maxdepth 1 -name '*.bin' | wc -l) files, $(du -sh "$COLLECTOR_HOME/discussions" | cut -f1); $touched new or confirmed in this run"
-          if [ "$touched" -le 100000 ] && [ "$bytes" -le 1073741824 ]; then
-            mkdir -p "$RUNNER_TEMP/leaderboard-discussions"
-            find "$COLLECTOR_HOME/discussions" -maxdepth 1 -type f -name '*.bin' -newer "$RUNNER_TEMP/collector-home-start" \
-              -exec cp -t "$RUNNER_TEMP/leaderboard-discussions" {} +
-          else
+          if [ "$within_limits" = false ]; then
             echo "::notice::This run's reads exceed what a checkpoint artifact may hold; they stay in the kept folder only"
           fi
           echo "Kept Git mirrors after this run: $(du -sh "$COLLECTOR_HOME/local-git" | cut -f1)"
@@ -724,22 +776,31 @@ jobs:
           DATA_FROM_RUN: ${{ inputs.data_from_run || '' }}
         run: |
           set -euo pipefail
+          leaderboard="$BUNDLE/github/leaderboard.json"
+          fresh=""
           if [ -n "$DATA_FROM_RUN" ]; then
             test "$SLOP_RELEASE_ENVIRONMENT" = production
             collected="$RUNNER_TEMP/collected"
             node apps/points/dist/programs/main.js snapshot extract-collected "$RUNNER_TEMP/collected-data/bundle.zip" "$collected"
-            node apps/points/dist/programs/main.js snapshot restore-local "$collected" "$BUNDLE/github/leaderboard.json"
+            node apps/points/dist/programs/main.js snapshot restore-local "$collected" "$leaderboard"
             if [ -f "$collected/leaderboard-fresh.sha256" ]; then
-              digest="$(cat "$collected/leaderboard-fresh.sha256")"
-              echo "fresh_digest=$digest" >> "$GITHUB_OUTPUT"
+              fresh="$(cat "$collected/leaderboard-fresh.sha256")"
             fi
             cp "$collected/profiles.json" "$RUNNER_TEMP/published-profiles.json"
           else
-            node apps/points/dist/programs/main.js snapshot restore "$SLOP_DATA_ORIGIN/data/leaderboard.json" "$BUNDLE/github/leaderboard.json"
+            node apps/points/dist/programs/main.js snapshot restore "$SLOP_DATA_ORIGIN/data/leaderboard.json" "$leaderboard"
             curl --fail --silent --show-error --compressed --proto '=https' --tlsv1.2 \
               --connect-timeout 10 --max-time 180 --max-filesize 8388608 \
               --retry 2 --retry-all-errors --retry-delay 2 --retry-max-time 600 \
               "$SLOP_DATA_ORIGIN/data/profiles.json" --output "$RUNNER_TEMP/published-profiles.json"
+          fi
+          collected_digest="$(sha256sum "$leaderboard" | cut -d ' ' -f 1)"
+          node apps/points/dist/programs/main.js snapshot adapt-pr "$leaderboard" "$leaderboard" "$RUNNER_TEMP/repository-registry.json" "$BUNDLE/registry/snapshot.json"
+          if [ -n "$fresh" ] && [ "$fresh" = "$collected_digest" ]; then
+            fresh="$(sha256sum "$leaderboard" | cut -d ' ' -f 1)"
+          fi
+          if [ -n "$fresh" ]; then
+            echo "fresh_digest=$fresh" >> "$GITHUB_OUTPUT"
           fi
           node apps/points/dist/programs/main.js profiles extend "$RUNNER_TEMP/published-profiles.json"
 
@@ -852,6 +913,8 @@ jobs:
     if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.eligible == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    env:
+      VITEST_MAX_WORKERS: "2"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -863,7 +926,12 @@ jobs:
           verification: ${{ needs.prepare.outputs.code_tests == 'true' && 'true' || 'false' }}
           solana: ${{ needs.prepare.outputs.code_tests == 'true' && 'true' || 'false' }}
       - if: needs.prepare.outputs.code_tests == 'true'
-        run: pnpm all typecheck test --concurrency=3
+        run: pnpm all typecheck --concurrency=3
+      - name: Run chain-backed tests in isolation
+        if: needs.prepare.outputs.code_tests == 'true'
+        run: pnpm all test --filter=@repo/contracts --filter=@repo/settlement --filter=@repo/fees --concurrency=1
+      - if: needs.prepare.outputs.code_tests == 'true'
+        run: pnpm all test --concurrency=3
       - run: pnpm formal:check
       - name: Write the source-bound receipt
         env:
@@ -889,6 +957,8 @@ jobs:
     if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.state_models == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
+    env:
+      VITEST_MAX_WORKERS: "2"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -898,7 +968,9 @@ jobs:
         with:
           job: release-models
           solana: "true"
-      - run: pnpm all check
+      - name: Run chain-backed tests in isolation
+        run: pnpm all test --filter=@repo/contracts --filter=@repo/settlement --filter=@repo/fees --concurrency=1
+      - run: pnpm all check --concurrency=3
       - name: Write the source-bound receipt
         env:
           MANIFEST_SHA256: ${{ needs.prepare.outputs.manifest_sha256 }}
@@ -1096,7 +1168,7 @@ jobs:
       (needs.browsers.result == 'success' || needs.browsers.result == 'skipped') &&
       (needs.models.result == 'success' || needs.models.result == 'skipped') &&
       ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.data_only != true))
     needs: [prepare, code, models, browsers]
     permissions:
       contents: read
@@ -1367,6 +1439,20 @@ jobs:
           PUBLISH_LOG: ${{ steps.publish.outputs.log }}
         run: grep -Fqx "[Slop] published and verified $GITHUB_SHA as deployment $DEPLOYMENT_ID" "$PUBLISH_LOG"
 
+      - name: Renew optional intake after verified publication
+        if: steps.publish.outputs.deployment != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node "$BUNDLE/apps/operations/dist/programs/main.js" health renew production release || echo "::warning::Optional trace intake renewal failed; ordinary contribution remains available."
+
+      - name: Publish the release's data generation
+        if: steps.publish.outputs.deployment != ''
+        env:
+          PUBLIC_DATA_TOKEN: ${{ secrets.PUBLIC_DATA_TOKEN }}
+        run: node "$BUNDLE/apps/points/dist/programs/main.js" data publish "$BUNDLE/site/data" https://slop.cash
+
       - name: Capture and validate production evidence
         if: steps.publish.outputs.deployment != ''
         env:
@@ -1395,10 +1481,66 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node "$BUNDLE/apps/points/dist/programs/main.js" journal import "$BUNDLE/site/data" "$RUNNER_TEMP/repository-registry.json" --current-origin https://slop.cash
 
-      - name: Report optional intake health
-        if: steps.publish.outputs.deployment != ''
+  data:
+    name: Publish collected data without a code release
+    if: >-
+      !cancelled() && needs.prepare.result == 'success' &&
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      inputs.data_only == true && inputs.use_published_data == true && inputs.data_from_run != ''
+    needs: [prepare]
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    concurrency:
+      group: slop-production-data
+      cancel-in-progress: false
+    environment:
+      name: slop-production
+      url: https://slop.cash
+    steps:
+      - name: Checkout exact publishing tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          submodules: false
+
+      - name: Install locked release tooling
+        uses: ./.github/actions/setup
+        with:
+          job: production
+          verification: "false"
+          publication: "true"
+
+      - name: Download verified release bundle
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: slop-release-${{ github.sha }}
+          path: ${{ runner.temp }}/slop-release
+
+      - name: Verify downloaded release bundle
+        env:
+          MANIFEST_SHA256: ${{ needs.prepare.outputs.manifest_sha256 }}
+        run: |
+          set -euo pipefail
+          echo "BUNDLE=$RUNNER_TEMP/slop-release" >> "$GITHUB_ENV"
+          echo "$MANIFEST_SHA256  $RUNNER_TEMP/slop-release/release-manifest.json" | sha256sum --check --strict
+          node "$RUNNER_TEMP/slop-release/apps/operations/dist/programs/main.js" release verify-bundle "$RUNNER_TEMP/slop-release"
+
+      - name: Rebuild the repository registry from the checked bundle
+        run: node "$BUNDLE/apps/points/dist/programs/main.js" registry "$BUNDLE/registry/snapshot.json" "$RUNNER_TEMP/repository-registry.json"
+
+      - name: Refuse older retained production data
+        run: node "$BUNDLE/apps/points/dist/programs/main.js" retained-fresh "$BUNDLE/site" "$RUNNER_TEMP/repository-registry.json"
+
+      - name: Publish the collected data generation
+        env:
+          PUBLIC_DATA_TOKEN: ${{ secrets.PUBLIC_DATA_TOKEN }}
+        run: node "$BUNDLE/apps/points/dist/programs/main.js" data publish "$BUNDLE/site/data" https://slop.cash
+
+      - name: Import the published Points journal
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          GITHUB_TOKEN: ${{ github.token }}
-        run: node "$BUNDLE/apps/operations/dist/programs/main.js" health renew production release || echo "::warning::Optional trace intake renewal failed; ordinary contribution remains available."
+        run: node "$BUNDLE/apps/points/dist/programs/main.js" journal import "$BUNDLE/site/data" "$RUNNER_TEMP/repository-registry.json" --current-origin https://slop.cash

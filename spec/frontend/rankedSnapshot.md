@@ -61,9 +61,11 @@ sources. Count distinct directly merged sources, distinct indirect accepted
 sources, distinct detailed sources, and distinct parent PRs of
 non-continuity review rows. Direct and indirect accepted source IDs
 cannot overlap. Count resolved issue ledger rows, one per distinct event.
-An absent legacy closed-unmerged count supplies zero. The 35-day
-verification interval ends at the same scoring cutoff and cannot begin before
-the scoring window. Source timestamps match the artifact and scoring cutoff.
+An absent legacy closed-unmerged count supplies zero. Both the 35-day
+verification interval and the scoring window span `verificationMillis` ending at
+the same scoring cutoff (`to - from == verificationMillis` and
+`to - scoringFrom == verificationMillis`). Source timestamps match the artifact
+and scoring cutoff.
 
 ```quint
 type EventKind = DirectMerge | IndirectMerge | MaterialChange | Evidence | Review | ResolvedIssue | OtherCredit

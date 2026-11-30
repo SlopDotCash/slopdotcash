@@ -1,10 +1,10 @@
 // spec/fees/feeReport.md, "Only an administrator reads the fee report, and it never contains a signed transaction or secret"; spec/fees/buybackRpc.md, "Operator qualification checks the expected Worker and an independent finalized block"; spec/fees/conversion.md, "An unknown send is rebroadcast unchanged; only proven expiry retires it"; spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"; spec/fees/runtime.md, "The release variable gates production publication, never a running Worker"; spec/fees/runtime.md, "Owner readiness and replacement activation are reviewed Worker configuration bound to the exact fee wallet address"; spec/fees/solanaRpcRotation.md, "Story: Replace the Solana RPC pair of the exact active fee Worker"
+import { layerWebSocketConstructor } from "@effect/platform-node/NodeWS"
 import { webCrypto } from "@repo/platform/crypto"
 import { systemGit } from "@repo/platform/git"
 import { outbound } from "@repo/platform/http"
 import { type Command, program } from "@repo/platform/program"
 import { RpcUsage, rotateRobinhoodRpc } from "@repo/operations/rpc"
-import { Socket } from "effect/socket"
 import { isolatePublication, preflight, summary, unpublished } from "../runtime/config.vibe"
 import type { FeeVars } from "../runtime/networks.vibe"
 import { zeroOrderProbe } from "../rpcProbe/probe.vibe"
@@ -60,7 +60,7 @@ effect function rotateRobinhood(args: ReadonlyArray<string>) {
 }
 
 program({
-  services: Layer.mergeAll(outbound, webCrypto, systemGit, Socket.layerWebSocketConstructorGlobal),
+  services: Layer.mergeAll(outbound, webCrypto, systemGit, layerWebSocketConstructor),
   commands: {
     "qualify-robinhood-rpc": command(qualifyRobinhoodRpc),
     "qualify-solana-rpc-pair": command(qualifySolanaRpcPair),

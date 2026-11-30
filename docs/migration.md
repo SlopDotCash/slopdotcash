@@ -218,6 +218,13 @@ database, chain and deployment acceptance follow implementation. Existing
 approved waivers remain recorded as waivers. STATE-01 through STATE-05 remain
 open until the required source mappings and implementation evidence are complete.
 
+The operator decision of 29 November 2026 allowed the first native production
+release to omit agent-client records when the live site served the exact
+legacy revision `bd8ab0f67fa344e04e06910ad15257184c6e41a2`. Later native
+releases require records for the affected workflows. An unreadable or
+unrelated served revision requires records for every workflow.
+[Agent-client release gate](../apps/operations/src/release/evidence/agentClients.vibe)
+
 ### Native October proposal import
 
 The [native October workflow](../.github/workflows/october-rewards.yml) runs

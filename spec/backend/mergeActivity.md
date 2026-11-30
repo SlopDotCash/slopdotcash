@@ -91,7 +91,8 @@ The registry decides whether the repository is measured: it belongs to an
 active, listed project; a paused or retired project's repositories are not
 read. A repository is due when it has no row; after a failed attempt, an
 hour later (45 minutes for a project with an intake cap); otherwise when the
-project's wanted label differs from the stored row's, or 45 minutes after its
+project has a wanted label on that differs from the stored row's (turning the
+label off waits for the normal refresh interval), or 45 minutes after its
 last attempt for a project with an intake cap (so every hourly run reads
 it), six hours for a project with a wanted label and 20 hours for any other
 (`due`, `INTAKE_REFRESH_AFTER_MS`, `WANTED_REFRESH_AFTER_MS`). Time here is

@@ -177,7 +177,7 @@ effect function admitted(facts: ScoringFacts, windowFrom: number, windowTo: numb
   for (const pull of closed) {
     if (facts.projects.get(pull.repository) !== pull.project) throw new FactsRefused({ reason: "score repository is not registered to the source's project", sourceId: pull.id })
     const at = try millisAt(pull.closedAt, pull.id)
-    if (mergedIds.has(pull.id) || at < windowFrom || at > windowTo) throw new FactsRefused({ reason: "Closed unmerged review source is outside its census", sourceId: pull.id })
+    if (mergedIds.has(pull.id) || at < windowFrom || at >= windowTo) throw new FactsRefused({ reason: "Closed unmerged review source is outside its census", sourceId: pull.id })
   }
   return { merged, closed } satisfies Admitted
 }

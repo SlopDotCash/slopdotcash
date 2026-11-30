@@ -13,7 +13,7 @@ import { d1 } from "@repo/platform/d1"
 import { Caller, answered, json, outbound, sameOriginWrite } from "@repo/platform/http"
 import { type RoleVars, rolesFrom } from "@repo/platform/roles"
 import { type Area, type Execution, area, later, pages } from "@repo/platform/worker"
-import { type ProtectedMonthsVars, contributorAudience, disputeTriage, points, protectedMonthsAccess } from "@repo/points/live"
+import { type ProtectedMonthsVars, type PublicDataVars, contributorAudience, disputeTriage, points, protectedMonthsAccess, publicDataStore } from "@repo/points/live"
 import { AccessJournalLive, ClearanceLive, EnforcementLive, PublicSecurityLive, type SecurityEnv, enforcementPorts, security, securityBindings } from "@repo/security/live"
 import { githubApp, unconfiguredGitHubApp } from "@repo/platform/github/app"
 import { NETWORKS, isNetworkKey } from "@repo/settlement/kernels/networks"
@@ -22,7 +22,7 @@ import { type HistoricalValueBinding, ReportingReadinessLive, historicalValueImp
 import { documents } from "./document.vibe"
 import { workerCaches } from "./edgeCaches.ts"
 
-export interface PagesEnv extends BackendVars, SecurityEnv, RoleVars, PaymentNetworkVars, RecoveryBindings, ReservedAwardFeedVars, ProtectedMonthsVars, MonthlyReleaseBindings {
+export interface PagesEnv extends BackendVars, SecurityEnv, RoleVars, PaymentNetworkVars, RecoveryBindings, ReservedAwardFeedVars, ProtectedMonthsVars, PublicDataVars, MonthlyReleaseBindings {
   readonly SLOP_DB: D1Database
   readonly GITHUB_INTAKE_APP_ID?: string
   readonly GITHUB_INTAKE_APP_PRIVATE_KEY?: string
@@ -84,6 +84,7 @@ function bindings(env: PagesEnv) {
     solanaDirectRails({ paymentRpcUrls: env.PAYMENT_RPC_URLS, localSolanaGenesis: env.SLOP_LOCAL_SOLANA_GENESIS, recoveryRpcUrl: env.SOLANA_RECOVERY_RPC_URL }),
     reservedAwardFeedAccess(env.OPERATOR_FEED_TOKEN),
     protectedMonthsAccess(env.POINTS_PROTECTION_TOKEN),
+    publicDataStore(env.PUBLIC_DATA, env.PUBLIC_DATA_TOKEN),
   )
 }
 
@@ -207,7 +208,7 @@ const served = new WeakMap<PagesEnv, Served>()
 function servedOf(env: PagesEnv) {
   const found = served.get(env)
   if (found !== undefined) return found
-  const made = { ...env, DOCUMENTS: documents(env.ASSETS, env.SLOP_ENVIRONMENT) }
+  const made = { ...env, DOCUMENTS: documents(env.ASSETS, env.SLOP_ENVIRONMENT, env.PUBLIC_DATA) }
   served.set(env, made)
   return made
 }

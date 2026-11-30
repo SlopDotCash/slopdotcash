@@ -1,4 +1,4 @@
-// spec/points/census.md, "A live collection spends at most 4,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/points/workUnits.md, "Story: Value one logical work unit once"
+// spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/points/workUnits.md, "Story: Value one logical work unit once"
 import { confirmationDelayMs, confirmationProbes, holdsJointMember } from "../../../gen/points__census.effect.vibe"
 import { type Recollection, type ReviewCensus, assertReviewCensusStable, collectReviewCensus, reconcileReviewCensus } from "../../census/reviews.vibe"
 import { Graphql, type UnavailableSource, ensureEstimatedBudget, estimateFirstPageDetailCost, estimateReviewFirstPageDetailCost, executeNodeBatch, reviewDetailBatchSize } from "../../ingestion/graphql.vibe"

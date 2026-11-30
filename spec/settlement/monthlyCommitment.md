@@ -121,7 +121,7 @@ and the frozen snapshot digest at the view's height. Signing is refused, and
 the refusal recorded, while the window has not opened or has closed, the
 project is inactive or restricted, the vault is not served, the owner turned
 automatic payment off, the snapshot changed, the facts are not from the
-current view, or the remaining gross exceeds the cap the contract reports.
+current view, or the month's whole gross exceeds the cap the contract reports.
 A month the owner pledged on chain in the vault that pays it (a stored
 pledge above zero, open or since closed, as [month pledges](./monthPledges.md)
 `pledgedIn` finds it) is the owner's consent to reserve it: while the project
@@ -400,7 +400,8 @@ pure def stepLegacyRetainedOnce(before: Commitment, after: Commitment): bool = b
 
 Each attempt was signed by the identity authority in force at its view,
 covers at most the frozen leaves, and never signs more than the whole gross.
-An admitted root is one of the journal's attempts. Attempt sequences strictly
+An admitted root is one of the journal's attempts, or the retained V1
+authorization's root for an EVM V2 legacy admission. Attempt sequences strictly
 increase, so the latest attempt is the one with the highest source sequence,
 and a V2 or V3 admission is always that latest attempt's root. A month held
 with `SupersededRootObserved` stays authorized, and its admitted root is an

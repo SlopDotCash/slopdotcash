@@ -23,6 +23,7 @@
     }
   ],
   "r2_buckets": [
+    { "binding": "PUBLIC_DATA", "bucket_name": "slop-public-data" },
     { "binding": "PRIVATE_TRACES", "bucket_name": "slop-private-traces" },
     { "binding": "VETTING_EVIDENCE", "bucket_name": "slop-vetting-evidence" }
   ],
@@ -53,6 +54,7 @@
     "OPERATOR_FEED_TOKEN",
     "PAYMENT_RPC_URLS",
     "POINTS_PROTECTION_TOKEN",
+    "PUBLIC_DATA_TOKEN",
     "REWARD_RPC_SOLANA",
     "SLOP_GITHUB_READ_TOKEN",
     "SLOP_INTAKE_GRANT_KEY",

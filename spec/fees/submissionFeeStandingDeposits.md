@@ -124,12 +124,12 @@ type StandingRowState = NoRow | UnpaidRow | CancelledRow | PaidRow
 type StandingOutcome = NoOutcome | RefundDue | KeptDue | Refunded | Kept
 type CoverKind = Uncovered | Watch | PendingStrike | Clear | Strike
 type Slot = FirstSlot | SecondSlot
-type CoverSlot = { open: bool, covered: bool, closed: bool, merged: bool, labelled: bool,
+type CoverSlot = { open: bool, covered: bool, closed: bool, merged: bool, labelled: bool, labelledInWindow: bool,
   closedInWindow: bool, seen: bool, windowOver: bool, graceOver: bool, cover: CoverKind, asked: bool }
 type StandingState = { row: StandingRowState, withdrawn: bool, expired: bool, waitOver: bool,
   accepted: bool, mergedBefore: bool, outcome: StandingOutcome, pr0: CoverSlot, pr1: CoverSlot,
   keptSent: int, refundSent: int }
-pure val emptySlot: CoverSlot = { open: false, covered: false, closed: false, merged: false, labelled: false,
+pure val emptySlot: CoverSlot = { open: false, covered: false, closed: false, merged: false, labelled: false, labelledInWindow: false,
   closedInWindow: false, seen: false, windowOver: false, graceOver: false, cover: Uncovered, asked: false }
 pure val initial: StandingState = { row: NoRow, withdrawn: false, expired: false, waitOver: false,
   accepted: true, mergedBefore: false, outcome: NoOutcome, pr0: emptySlot, pr1: emptySlot,
@@ -145,15 +145,17 @@ pure def mayCover(s: StandingState): bool = coveringNow(s) and s.accepted and s.
 pure def strikeHappened(s: StandingState): bool = s.pr0.cover == Strike or s.pr1.cover == Strike
 pure def allCoveredClear(s: StandingState): bool =
   (s.pr0.covered implies s.pr0.cover == Clear) and (s.pr1.covered implies s.pr1.cover == Clear)
-pure def coverStateOf(p: CoverSlot): CoverKind =
+pure def coverStateOf(p: CoverSlot, readable: bool): CoverKind =
   if (p.merged) Clear
-  else if (p.closed and p.closedInWindow and p.labelled) (if (p.seen and p.graceOver) Strike else PendingStrike)
+  else if (p.closed and p.closedInWindow and p.labelled and p.windowOver and not(p.seen) and not(readable)) Watch
+  else if (p.closed and p.closedInWindow and p.labelled and p.labelledInWindow) (if (p.seen and p.graceOver) Strike else PendingStrike)
   else if (p.windowOver) Clear
   else Watch
-pure def checkedSlot(p: CoverSlot): CoverSlot =
-  val nextSeen = p.seen or (p.closed and p.closedInWindow and p.labelled)
+pure def checkedSlot(p: CoverSlot, readable: bool): CoverSlot =
+  val unreadableAfterWindow = p.closed and p.closedInWindow and p.labelled and p.windowOver and not(p.seen) and not(readable)
+  val nextSeen = p.seen or (not(unreadableAfterWindow) and p.closed and p.closedInWindow and p.labelled and p.labelledInWindow)
   val updated = { ...p, seen: nextSeen }
-  { ...updated, cover: coverStateOf(updated) }
+  { ...updated, cover: coverStateOf(updated, readable) }
 pure def dueOutcomeOf(s: StandingState): StandingOutcome =
   if (s.row != PaidRow or s.outcome != NoOutcome) NoOutcome
   else if (strikeHappened(s)) KeptDue
@@ -210,11 +212,11 @@ pure def reopenSlot(s: StandingState, slot: Slot): StandingState =
 pure def canLabelSlot(s: StandingState, slot: Slot): bool = not(slotOf(s, slot).labelled)
 pure def labelSlot(s: StandingState, slot: Slot): StandingState =
   val p = slotOf(s, slot)
-  withSlot(slot, { ...p, labelled: true }, s)
+  withSlot(slot, { ...p, labelled: true, labelledInWindow: not(p.windowOver) }, s)
 pure def canUnlabelSlot(s: StandingState, slot: Slot): bool = slotOf(s, slot).labelled
 pure def unlabelSlot(s: StandingState, slot: Slot): StandingState =
   val p = slotOf(s, slot)
-  withSlot(slot, { ...p, labelled: false, seen: false, graceOver: false }, s)
+  withSlot(slot, { ...p, labelled: false, labelledInWindow: false, seen: false, graceOver: false }, s)
 pure def canEndWindow(s: StandingState, slot: Slot): bool =
   val p = slotOf(s, slot)
   p.covered and not(p.windowOver)
@@ -230,8 +232,8 @@ pure def endGrace(s: StandingState, slot: Slot): StandingState =
 pure def canCheckCover(s: StandingState, slot: Slot): bool =
   val p = slotOf(s, slot)
   p.covered and (p.cover == Watch or p.cover == PendingStrike)
-pure def checkCover(s: StandingState, slot: Slot): StandingState =
-  withSlot(slot, checkedSlot(slotOf(s, slot)), s)
+pure def checkCover(s: StandingState, slot: Slot, readable: bool): StandingState =
+  withSlot(slot, checkedSlot(slotOf(s, slot), readable), s)
 pure def canDecideOutcome(s: StandingState): bool = dueOutcomeOf(s) != NoOutcome
 pure def decideOutcome(s: StandingState): StandingState = { ...s, outcome: dueOutcomeOf(s) }
 pure def canSendOutcome(s: StandingState): bool = s.outcome == RefundDue or s.outcome == KeptDue
@@ -272,13 +274,13 @@ pure def sometimesCancelledCoversNothing(s: StandingState): bool =
   s.row == CancelledRow and not(s.pr0.covered)
 pure val eval_witness_sometimesCoveredAndRefunded = (
   "recordFirstMerge", "postRow", "payRow", ("openSlot", FirstSlot), ("coverSlot", FirstSlot),
-  ("mergeSlot", FirstSlot), ("checkCover", FirstSlot), "requestWithdraw", ("endWindow", FirstSlot),
+  ("mergeSlot", FirstSlot), ("checkCover", FirstSlot, true), "requestWithdraw", ("endWindow", FirstSlot),
   "passWait", "decideOutcome", "sendOutcome"
 )
 pure val eval_witness_sometimesStrikeKeepsDeposit = (
   "recordFirstMerge", "postRow", "payRow", ("openSlot", FirstSlot), ("coverSlot", FirstSlot),
-  ("closeSlot", FirstSlot), ("labelSlot", FirstSlot), ("checkCover", FirstSlot), ("endGrace", FirstSlot),
-  ("checkCover", FirstSlot), "decideOutcome", "sendOutcome"
+  ("closeSlot", FirstSlot), ("labelSlot", FirstSlot), ("checkCover", FirstSlot, true), ("endGrace", FirstSlot),
+  ("checkCover", FirstSlot, true), "decideOutcome", "sendOutcome"
 )
 pure val eval_witness_sometimesCapAsksSecondPull = (
   "recordFirstMerge", "postRow", "payRow", ("openSlot", FirstSlot), ("coverSlot", FirstSlot),
@@ -289,4 +291,5 @@ pure val eval_witness_sometimesExpiryRefunds = (
 )
 pure val eval_witness_sometimesCancelledCoversNothing = ("postRow", "cancelRow")
 pure val slotValues = Set(FirstSlot, SecondSlot)
+pure val readableValues = Set(true, false)
 ```

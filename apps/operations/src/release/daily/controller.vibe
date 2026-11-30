@@ -1,4 +1,4 @@
-// spec/operations/dailyCollection.md, "Story: Keep published contribution data fresh without a person watching it"; spec/operations/dailyCollection.md, "A daily tick starts one fresh collection only when none runs"; spec/operations/dailyCollection.md, "A superseded collection is published by a retained-data release at most three times and never replaces newer data"; spec/operations/dailyCollection.md, "A failed collection with a checkpoint is resumed once, never a resume of a resume"; spec/operations/dailyCollection.md, "A follow-up acts only on a completed trusted main release, and publishes before it resumes"; spec/operations/dailyCollection.md, "Live data older than 48 hours fails the daily run"
+// spec/operations/dailyCollection.md, "Story: Keep published contribution data fresh without a person watching it"; spec/operations/dailyCollection.md, "A daily tick starts one fresh collection only when none runs"; spec/operations/dailyCollection.md, "A superseded collection is published by a retained-data release at most three times and never replaces newer data"; spec/operations/dailyCollection.md, "A failed collection with a checkpoint is resumed once, never a resume of a resume"; spec/operations/dailyCollection.md, "A failed collection that cannot be resumed starts afresh, at most twice a UTC day"; spec/operations/dailyCollection.md, "A follow-up acts only on a completed trusted main release, and publishes before it resumes or starts afresh"; spec/operations/dailyCollection.md, "Live data older than 48 hours fails the daily run"
 import { boundedBytes } from "@repo/platform/browser"
 import { type GitHubFailure, GitHub, defaultTimeoutMs, githubApi, githubWith } from "@repo/platform/github"
 import { GitHubApp, githubApp } from "@repo/platform/github/app"
@@ -7,6 +7,7 @@ import {
   type ReleaseRead,
   canPublish,
   followUpOf,
+  freshStartAllowed,
   initial,
   liveDataStale,
   machineOver,
@@ -34,7 +35,7 @@ schema WorkflowRun {
   readonly head_repository: RunRepository | null
 }
 schema RunList { readonly workflow_runs: ReadonlyArray<WorkflowRun> }
-schema JobStep { readonly name: string; readonly status: string; readonly conclusion: string | null; readonly started_at?: string | null }
+schema JobStep { readonly name: string; readonly status: string; readonly conclusion: string | null; readonly started_at?: string | null; readonly completed_at?: string | null }
 schema RunJob { readonly name: string; readonly status: string; readonly conclusion: string | null; readonly steps?: ReadonlyArray<JobStep> | null }
 schema RunJobs { readonly jobs: ReadonlyArray<RunJob> }
 schema RunArtifact { readonly name: string; readonly expired: boolean }
@@ -61,6 +62,8 @@ const profilesStep = "Generate live contributor profiles"
 const restoreJob = "Restore trusted production discussion reads"
 const deployJob = "Deploy trusted production bundle"
 const publishedStep = "Verify Cloudflare deployment commit metadata"
+const dataJob = "Publish collected data without a code release"
+const dataStep = "Publish the collected data generation"
 const fast = { skip_proofs: "true", skip_browser_tests: "true" }
 const liveProfiles = "https://slop.cash/data/profiles.json"
 const userAgent = "slop-daily-collection"
@@ -78,6 +81,8 @@ const limitedMinMillis = 30_000
 const limitedMaxMillis = 65 * minuteMillis
 const resetSlackMillis = 5_000
 const installationId = /^[1-9]\d{0,17}$/u
+const dayMillis = 24 * 60 * minuteMillis
+const failedLookbackDays = 2
 
 type Inputs = Readonly<Record<string, string>>
 
@@ -90,7 +95,7 @@ interface Release {
 }
 
 interface Decision {
-  readonly action: "publish" | "resume" | "none"
+  readonly action: "publish" | "resume" | "fresh" | "none"
   readonly reason: string
 }
 
@@ -107,7 +112,8 @@ function releaseOf(jobs: ReadonlyArray<RunJob>): Release {
     collected: job?.conclusion === "success" && collect?.conclusion === "success",
     collectionFailed: collect?.conclusion === "failure",
     resumed: jobs.find((candidate) => candidate.name === restoreJob)?.conclusion === "success",
-    published: stepNamed(jobs.find((candidate) => candidate.name === deployJob), publishedStep)?.conclusion === "success",
+    published: stepNamed(jobs.find((candidate) => candidate.name === deployJob), publishedStep)?.conclusion === "success"
+      || jobs.find((candidate) => candidate.name === dataJob && stepNamed(candidate, dataStep)?.conclusion === "success")?.conclusion === "success",
     profilesStartedAt: stepNamed(job, profilesStep)?.started_at ?? undefined,
   }
 }
@@ -136,9 +142,8 @@ function decisionOf(run: WorkflowRun, jobs: ReadonlyArray<RunJob>, artifacts: Re
   const followUp = followUpOf(followed, repository, release)
   if (followUp === "PublishCollection") return { action: "publish", reason: "its fresh collection succeeded but it did not publish" }
   if (followUp === "ResumeCollection") return { action: "resume", reason: "its collection failed after a checkpoint" }
+  if (followUp === "FreshCollection") return { action: "fresh", reason: release.resumed ? "its resumed collection failed" : "its collection failed before a checkpoint" }
   if (!(trustedMainRelease(followed, repository) && followed.completed)) return { action: "none", reason: "not a completed trusted main release" }
-  if (release.collectionFailed && release.resumed) return { action: "none", reason: "a resumed collection is not resumed again" }
-  if (release.collectionFailed) return { action: "none", reason: "the failed collection saved no checkpoint" }
   return { action: "none", reason: "nothing to publish or resume" }
 }
 
@@ -307,7 +312,7 @@ effect function publishCollection(repository: string, id: number, started: strin
       try Console.log("The live site already serves this collection or a newer one.")
       return
     }
-    const publishing = try dispatch(repository, { ...fast, use_published_data: "true", data_from_run: String(id) })
+    const publishing = try dispatch(repository, { ...fast, skip_tests: "true", use_published_data: "true", data_from_run: String(id), data_only: "true" })
     try Console.log(`Publishing release ${id}'s collection through release ${publishing}.`)
     let result = try waitForRun(repository, publishing)
     if (result.conclusion !== "success" && result.conclusion !== "cancelled" && !(try newer())) {
@@ -337,6 +342,40 @@ effect function publishCollection(repository: string, id: number, started: strin
   throw failed("Three publishing releases in a row were superseded.")
 }
 
+effect function failedToday(repository: string) {
+  const now = try Clock.currentTimeMillis
+  const dayStart = now - (now % dayMillis)
+  const since = new Date(dayStart - failedLookbackDays * dayMillis).toISOString().slice(0, 10)
+  let failed = 0
+  for (const run of try runsOf(repository, deployWorkflow, `branch=main&status=completed&created=%3E%3D${since}&per_page=100`)) {
+    if (run.conclusion !== "failure" || !trustedMainRelease(followedOf(run), repository)) continue
+    const prepare = (try jobsOf(repository, run.id)).filter((job) => job.name === prepareJob)
+    const collect = stepNamed(prepare.length === 1 ? prepare[0] : undefined, collectStep)
+    const finished = Date.parse(collect?.completed_at ?? "")
+    if (collect?.conclusion === "failure" && Number.isFinite(finished) && finished >= dayStart) failed += 1
+  }
+  return failed
+}
+
+effect function startAfresh(repository: string, id: number) {
+  const failed = try failedToday(repository)
+  if (!freshStartAllowed(failed)) {
+    try Console.log(`::warning::Not started again: ${failed} collections failed today; the next daily collection tries again.`)
+    return
+  }
+  const busy = try collectionRunning(repository)
+  if (busy !== undefined) {
+    try Console.log(`Not started again: a collection is running (${busy}); it has its own follow-up.`)
+    return
+  }
+  const daily = try dailyMachine()
+  try daily.send({ type: "dailyTick" })
+  try daily.send({ type: "finishFailed", checkpoint: false })
+  try daily.send({ type: "freshStart" })
+  const started = try dispatch(repository, fast)
+  try Console.log(`Dispatched fresh collection ${started} after release ${id}'s failed collection (${failed} failed today).`)
+}
+
 export effect function followUpDaily(repository: string, id: number) {
   const run = try runOf(repository, id)
   const jobs = try jobsOf(repository, id)
@@ -345,6 +384,9 @@ export effect function followUpDaily(repository: string, id: number) {
   try Console.log(`Release ${id}: ${decision.action} (${decision.reason}).`)
   if (decision.action === "resume") {
     try resumeCollection(repository, id)
+  }
+  if (decision.action === "fresh") {
+    try startAfresh(repository, id)
   }
   if (decision.action === "publish") {
     try publishCollection(repository, id, releaseOf(jobs).profilesStartedAt)
