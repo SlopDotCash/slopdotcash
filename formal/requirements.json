@@ -3097,6 +3097,18 @@
           "rules": [
             "Story: Save waiting on the first history pages without changing a decision"
           ]
+        },
+        {
+          "spec": "spec/slopbot/eventLog.md",
+          "rules": [
+            "Story: Keep a record of every GitHub event"
+          ]
+        },
+        {
+          "spec": "spec/points/keptNodeAnswers.md",
+          "rules": [
+            "Story: Read only the pull requests and issues that changed"
+          ]
         }
       ],
       "status": "source-preserved-domain-mapped",

@@ -15310,7 +15310,7 @@
     },
     {
       "path": "spec/operations/dailyCollection.md",
-      "sha256": "f376967798c277590f018f41abc249ba76f1619c8ea302b830d191f2503b6502",
+      "sha256": "a7a518d462070eaf91d8f0c2d066bf539681017a0ce997bb2a92faffce9b6c1f",
       "module": "operations__dailyCollection",
       "stories": [
         {
@@ -15400,8 +15400,22 @@
           ]
         },
         {
-          "heading": "Story: Keep published contribution data fresh without a person watching it / Live data older than 48 hours fails the daily run",
+          "heading": "Story: Keep published contribution data fresh without a person watching it / A dispatched collection defers the retained-copy check only once the month's closing data is imported",
           "line": 224,
+          "definitions": [
+            "monthEndGuardMillis",
+            "catchUpWeekday",
+            "deferRetained",
+            "lawUnreadBatchNeverDefers",
+            "lawMonthCloseNeverDefers",
+            "lawMonthEndNeverDefers",
+            "lawSundayNeverDefers",
+            "lawOrdinaryDayDefers"
+          ]
+        },
+        {
+          "heading": "Story: Keep published contribution data fresh without a person watching it / Live data older than 48 hours fails the daily run",
+          "line": 262,
           "definitions": [
             "staleLiveMillis",
             "liveDataStale",
@@ -15411,13 +15425,15 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / Simulation samples cover trusted and untrusted runs and the stale boundary",
-          "line": 238,
+          "line": 276,
           "definitions": [
             "trustedRun",
             "followedValues",
             "repositoryValues",
             "releaseValues",
             "liveAgeMillisValues",
+            "millisToNextMonthValues",
+            "weekdayValues",
             "failedTodayValues",
             "liveValues",
             "dataValues",
@@ -19409,7 +19425,7 @@
     },
     {
       "path": "spec/points/index.md",
-      "sha256": "350e05b6224db423f24ffc4ac9071b233a5ef53eccb7c4aab7ea182e456f5dcd",
+      "sha256": "a8ba3eed377eb4ea4cc2f0724304a754b4ed811dbc137d1a606f7b7d5b37752f",
       "module": "points",
       "stories": [],
       "rules": [],
@@ -19508,40 +19524,44 @@
           "line": 30
         },
         {
-          "target": "./collectionMemo.md",
+          "target": "./keptNodeAnswers.md",
           "line": 31
         },
         {
-          "target": "./collectorToken.md",
+          "target": "./collectionMemo.md",
           "line": 32
         },
         {
-          "target": "./recovery.md",
+          "target": "./collectorToken.md",
           "line": 33
         },
         {
-          "target": "./projectionTransport.md",
+          "target": "./recovery.md",
           "line": 34
         },
         {
-          "target": "./publication.md",
+          "target": "./projectionTransport.md",
           "line": 35
         },
         {
-          "target": "./protectedMonths.md",
+          "target": "./publication.md",
           "line": 36
         },
         {
-          "target": "./modelAttribution.md",
+          "target": "./protectedMonths.md",
           "line": 37
         },
         {
-          "target": "./profiles.md",
+          "target": "./modelAttribution.md",
           "line": 38
         },
         {
-          "target": "./retainedFreshness.md",
+          "target": "./profiles.md",
           "line": 39
+        },
+        {
+          "target": "./retainedFreshness.md",
+          "line": 40
         }
       ]
     },
@@ -20147,6 +20167,63 @@
         {
           "target": "./allocation.md",
           "line": 845
+        }
+      ]
+    },
+    {
+      "path": "spec/points/keptNodeAnswers.md",
+      "sha256": "27e3b9a26828caaea468fb4c808582bd2acbd65769402c9fa593dfb901f2faa5",
+      "module": "points__keptNodeAnswers",
+      "stories": [
+        {
+          "heading": "Story: Read only the pull requests and issues that changed",
+          "line": 15
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Read only the pull requests and issues that changed / A kept answer is reused only when GitHub's updatedAt is unchanged, no logged event names its item since five minutes before it was read, the log covers that time, it is under six days old, its repository still has the name it was read under, and the event log was read to its end",
+          "line": 22,
+          "definitions": [
+            "maxKeptAgeMs",
+            "eventSkewMs",
+            "Kept",
+            "Logged",
+            "Current",
+            "namedSince",
+            "reusable",
+            "lawChangedItemReadLive",
+            "lawLoggedEventReadsLive",
+            "lawIncompleteLogReadsLive",
+            "lawAnswerBeforeTheLogReadLive",
+            "lawOldAnswerReadLive",
+            "lawRenamedRepositoryReadLive",
+            "keptValues",
+            "nowValues",
+            "eventsValues"
+          ]
+        },
+        {
+          "heading": "Story: Read only the pull requests and issues that changed / A verifying collection reads every node live, counts each reusable answer that differs from GitHub's, and uses only the live answer",
+          "line": 75,
+          "definitions": [
+            "verifyEveryMs",
+            "Folder",
+            "verifies",
+            "usesKept",
+            "lawVerifyingNeverUsesKept",
+            "lawFullCollectionVerifies",
+            "lawWeeklyVerification",
+            "folderValues",
+            "atValues"
+          ]
+        }
+      ],
+      "imports": [],
+      "references": [
+        {
+          "target": "../slopbot/eventLog.md",
+          "line": 6
         }
       ]
     },
@@ -26718,7 +26795,7 @@
     },
     {
       "path": "spec/settlement/directBounty.md",
-      "sha256": "56adfef40d643751f57d78e4dfe0ff9ea86b9b2a83544159758c0ee7c2ded412",
+      "sha256": "de8b8efffd9172423f13dfbe9f1c7ca9afc7fb7652cf9591a73bb4befd126093",
       "module": "settlement__directBounty",
       "stories": [
         {
@@ -35058,6 +35135,62 @@
       ]
     },
     {
+      "path": "spec/slopbot/eventLog.md",
+      "sha256": "d0fc96525f42be2a22305a8205e8eac7918340a8f52ed81b7eed3f600f1b2bf5",
+      "module": "slopbot__eventLog",
+      "stories": [
+        {
+          "heading": "Story: Keep a record of every GitHub event",
+          "line": 12
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Keep a record of every GitHub event / A verified delivery for a public repository is recorded once, whatever its registration, and a failed record never changes the webhook's answer",
+          "line": 18,
+          "definitions": [
+            "EventShape",
+            "recordedFor",
+            "recordOnce",
+            "lawPrivateNeverRecorded",
+            "lawUnverifiedNeverRecorded",
+            "lawRedeliveryRecordedOnce",
+            "shapeValues",
+            "logValues"
+          ]
+        },
+        {
+          "heading": "Story: Keep a record of every GitHub event / The item number comes from the pull request, else the issue, the delivery carries",
+          "line": 51,
+          "definitions": [
+            "ItemFields",
+            "itemNumber",
+            "lawItemNumberPrefersPull",
+            "lawItemNumberNeverNegative",
+            "carriedValues"
+          ]
+        },
+        {
+          "heading": "Story: Keep a record of every GitHub event / The public page answers at most 1,000 records after a sequence, oldest first, with the newest sequence",
+          "line": 69,
+          "definitions": [
+            "maxEventPage",
+            "pageSize",
+            "validPage",
+            "lawPageBounded",
+            "lawNegativeAfterRefused"
+          ]
+        }
+      ],
+      "imports": [],
+      "references": [
+        {
+          "target": "../points/keptNodeAnswers.md",
+          "line": 8
+        }
+      ]
+    },
+    {
       "path": "spec/slopbot/historicalImport.md",
       "sha256": "d53dc9e0150e32e7b3e21e654a6eff4519e74bb5031e1934a8f1c7892cc62d9a",
       "module": "slopbot__historicalImport",
@@ -35265,7 +35398,7 @@
     },
     {
       "path": "spec/slopbot/index.md",
-      "sha256": "b3e161a0fcc6f2e1008fc2b57f5116a5532de6709521f1b9ef16031023b30b36",
+      "sha256": "99de0e65282595c2b975dddc839fa6d46500025544f980f0eff2653fc5ced80d",
       "module": "slopbot",
       "stories": [],
       "rules": [],
@@ -35284,124 +35417,128 @@
           "line": 9
         },
         {
-          "target": "./jobQueue.md",
+          "target": "./eventLog.md",
           "line": 10
         },
         {
-          "target": "./routing.md",
+          "target": "./jobQueue.md",
           "line": 11
         },
         {
-          "target": "./reviewCap.md",
+          "target": "./routing.md",
           "line": 12
         },
         {
-          "target": "./review.md",
+          "target": "./reviewCap.md",
           "line": 13
         },
         {
-          "target": "./submissionFeeGate.md",
+          "target": "./review.md",
           "line": 14
         },
         {
-          "target": "./readyLabel.md",
+          "target": "./submissionFeeGate.md",
           "line": 15
         },
         {
-          "target": "./reviewLease.md",
+          "target": "./readyLabel.md",
           "line": 16
         },
         {
-          "target": "./budgetBlocks.md",
+          "target": "./reviewLease.md",
           "line": 17
         },
         {
-          "target": "./spendAlerts.md",
+          "target": "./budgetBlocks.md",
           "line": 18
         },
         {
-          "target": "./valueRequests.md",
+          "target": "./spendAlerts.md",
           "line": 19
         },
         {
-          "target": "./valueInference.md",
+          "target": "./valueRequests.md",
           "line": 20
         },
         {
-          "target": "./valueHistory.md",
+          "target": "./valueInference.md",
           "line": 21
         },
         {
-          "target": "./historyReadAhead.md",
+          "target": "./valueHistory.md",
           "line": 22
         },
         {
-          "target": "./workUnits.md",
+          "target": "./historyReadAhead.md",
           "line": 23
         },
         {
-          "target": "./historicalImport.md",
+          "target": "./workUnits.md",
           "line": 24
         },
         {
-          "target": "./assessmentInbox.md",
+          "target": "./historicalImport.md",
           "line": 25
         },
         {
-          "target": "./valueEvidence.md",
+          "target": "./assessmentInbox.md",
           "line": 26
         },
         {
-          "target": "./categories.md",
+          "target": "./valueEvidence.md",
           "line": 27
         },
         {
-          "target": "./closure.md",
+          "target": "./categories.md",
           "line": 28
         },
         {
-          "target": "./closureActivation.md",
+          "target": "./closure.md",
           "line": 29
         },
         {
-          "target": "./closeCapacity.md",
+          "target": "./closureActivation.md",
           "line": 30
         },
         {
-          "target": "./closeAttempt.md",
+          "target": "./closeCapacity.md",
           "line": 31
         },
         {
-          "target": "./maintainerHold.md",
+          "target": "./closeAttempt.md",
           "line": 32
         },
         {
-          "target": "./appeals.md",
+          "target": "./maintainerHold.md",
           "line": 33
         },
         {
-          "target": "./composition.md",
+          "target": "./appeals.md",
           "line": 34
         },
         {
-          "target": "./valueDisputes.md",
+          "target": "./composition.md",
           "line": 35
         },
         {
-          "target": "./pointsDisputes.md",
+          "target": "./valueDisputes.md",
           "line": 36
         },
         {
-          "target": "./reportingReadiness.md",
+          "target": "./pointsDisputes.md",
           "line": 37
         },
         {
-          "target": "./publicFeeds.md",
+          "target": "./reportingReadiness.md",
           "line": 38
         },
         {
-          "target": "./intakeHistory.md",
+          "target": "./publicFeeds.md",
           "line": 39
+        },
+        {
+          "target": "./intakeHistory.md",
+          "line": 40
         }
       ]
     },

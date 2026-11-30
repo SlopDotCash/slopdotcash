@@ -28,6 +28,7 @@ trace evidence remain separate and never change a payment share.
 - [Rolling 35-day ledger](./window.md)
 - [GitHub ingestion reads and transport](./ingestion.md)
 - [Local Git object reads](./localGitObjects.md)
+- [Kept node answers](./keptNodeAnswers.md)
 - [Incremental collection memo](./collectionMemo.md)
 - [Collector App token](./collectorToken.md)
 - [Recovery across verified publication copies](./recovery.md)

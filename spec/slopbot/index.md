@@ -7,6 +7,7 @@ Slopbot review remains free.
 - [GitHub App installation lifecycle](./installation.md)
 - [Repository identity and review scope](./repositoryScope.md)
 - [GitHub webhook delivery](./webhookDelivery.md)
+- [GitHub event log](./eventLog.md)
 - [Job queue retries and dead letters](./jobQueue.md)
 - [Review routing and the new-author cap](./routing.md)
 - [Monthly free-review cap](./reviewCap.md)

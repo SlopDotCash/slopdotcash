@@ -9,6 +9,7 @@ import { ProjectAudience, ProjectStatus, type ProjectView, Registry, RegistryMan
 import { Notices } from "@repo/ports/operations"
 import { Enforcement, Restriction } from "@repo/ports/security"
 import { submissionFeeMode } from "../../src/fee/store.vibe"
+import { eventLogRoutes } from "../../src/events/routes.vibe"
 import { ingressRoutes } from "../../src/ingress/routes.vibe"
 import { webhookSettings } from "../../src/ingress/webhook.vibe"
 import { type Job, JobQueue, QueueUnavailable, jobQueue } from "../../src/jobs/job.vibe"
@@ -138,4 +139,4 @@ function recorded(queue: string) {
   }
 }
 
-export default worker({ services, routes: Layer.mergeAll(ingressRoutes, delays), queue: (message, queue) => settle(message, recorded(queue)) })
+export default worker({ services, routes: Layer.mergeAll(ingressRoutes, eventLogRoutes, delays), queue: (message, queue) => settle(message, recorded(queue)) })
