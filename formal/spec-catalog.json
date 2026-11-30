@@ -37514,7 +37514,7 @@
     },
     {
       "path": "spec/slopbot/valueRequests.md",
-      "sha256": "fe0def2d3a4fdea4b309f61cdf2b4d86b44c877d6f03e14126b0ea0d6ba7d4b5",
+      "sha256": "ddc2a16071c56e4762775a8c13a1f3d1279c0a9d95b2a4fe2d69285e56fa4353",
       "module": "slopbot__valueRequests",
       "stories": [
         {
@@ -37527,7 +37527,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none",
-          "line": 269
+          "line": 270
         }
       ],
       "rules": [
@@ -37590,7 +37590,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / Blocked outcomes back off, transient ones wait an hour, final ones stop",
-          "line": 184,
+          "line": 185,
           "definitions": [
             "backoff",
             "retryTime",
@@ -37604,7 +37604,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A parked request resumes when its repository is active again, checked in rotation",
-          "line": 231,
+          "line": 232,
           "definitions": [
             "targetOf",
             "parked",
@@ -37621,7 +37621,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Overlapping groups contend by permanent source ID",
-          "line": 271,
+          "line": 272,
           "definitions": [
             "tokenLive",
             "canClaimGroup",
@@ -37649,7 +37649,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Samples cover siblings, renamed sources, contention and every outcome",
-          "line": 338,
+          "line": 339,
           "definitions": [
             "keyA",
             "keyValues",
@@ -37701,11 +37701,11 @@
         },
         {
           "target": "./valueInference.md",
-          "line": 116
+          "line": 117
         },
         {
           "target": "./valueInference.md",
-          "line": 126
+          "line": 127
         }
       ]
     },
