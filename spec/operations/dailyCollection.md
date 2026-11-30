@@ -227,7 +227,7 @@ the start of the current UTC month in every repository of every active
 project (`GET /api/v1/projects`) except one that counts only from a later
 instant, more than two days
 remain before the next UTC month starts, and it is not a Sunday (UTC).
-Otherwise, and whenever that batch or the project list cannot be read, the collection checks
+Otherwise, and whenever that batch or the project list cannot be read within a minute, the collection checks
 every retained copy. A held retained copy keeps its earlier Points and is
 never saved for reuse, so the next collection that does not defer computes
 it, and later deferred collections reuse that answer. The monthly close

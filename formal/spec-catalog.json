@@ -15011,7 +15011,7 @@
     },
     {
       "path": "spec/operations/dailyCollection.md",
-      "sha256": "685bede465b1466a7ec9ce5f43eca5ec147d39f68885fa180843b79858d7874e",
+      "sha256": "feb4c404b4571d72c8567a24c8aff0e2e171c32e51b8466f976c0c948e1322b8",
       "module": "operations__dailyCollection",
       "stories": [
         {
