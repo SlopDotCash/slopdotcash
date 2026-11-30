@@ -70,6 +70,7 @@ const liveProfiles = "https://slop.cash/data/profiles.json"
 const liveBatch = "https://slop.cash/api/v1/points/journal"
 const liveProjects = "https://slop.cash/api/v1/projects"
 const batchLimitBytes = 8 * 1024 * 1024
+const deferralReadSeconds = 60
 const userAgent = "slop-daily-collection"
 const readLimitBytes = 4 * 1024 * 1024
 const liveLimitBytes = 256 * 1024 * 1024
@@ -310,7 +311,7 @@ export effect function deferral() {
   const today = new Date(now)
   const monthStart = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1)
   const nextMonth = Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 1)
-  const covered = batchCoversMonthStart(monthStart) catch effect () => undefined
+  const covered = timeout(batchCoversMonthStart(monthStart), Duration.seconds(deferralReadSeconds)) catch effect () => undefined
   const defer = deferRetained(covered !== undefined, covered === true, nextMonth - now, today.getUTCDay())
   const read = covered === undefined ? "the Points batch or the project list is unreadable" : covered ? "the Points batch covers every active repository from this month's start" : "the Points batch does not yet cover every active repository from this month's start"
   try Console.log(`${defer ? "Deferring" : "Not deferring"} the retained-copy check: ${read}.`)
