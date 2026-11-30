@@ -28137,7 +28137,7 @@
     },
     {
       "path": "spec/settlement/money.md",
-      "sha256": "46d114dca63471dc5c15e87ee47776b400284ae3af22d2c7eb525b816c73ecf2",
+      "sha256": "02a0598059dbe2d06aea630063c9f6819c089fdd3c68808b49c2d927b291e87e",
       "module": "settlement__money",
       "stories": [
         {
