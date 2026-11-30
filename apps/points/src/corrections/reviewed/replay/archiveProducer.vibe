@@ -1,0 +1,193 @@
+// spec/points/assessmentAudit.md, "A closed review and a removed accepted merge bind only from exact public evidence"
+import { GitHub } from "@repo/platform/github"
+import { type PublicMergeRepository } from "@repo/platform/git"
+import { type RepositoryRegistry } from "../../../client/snapshot/schema.vibe"
+import { registryOf } from "../../../client/snapshot/checks.vibe"
+import { latestOf } from "./latest.vibe"
+import type { Revision } from "../../../kernels/records/canonical.ts"
+import { reviewIdentity } from "../../../journal/ledger.vibe"
+import { octoberAcceptedWork } from "../../../rewardWeights/octoberProjection.ts"
+import { type AuditedScope } from "../audit/run.vibe"
+import { type RepositoryMerge, mergedRepositorySources } from "../mergedRepository.vibe"
+import { digestText, refusal, require } from "../packet.vibe"
+import { type ArchiveNativeTarget, type ArchiveNativeReference, verifiedArchiveNative } from "./archiveNative.vibe"
+import { type ArchivedOrdinarySource, type ArchivedOrdinaryProof, type ArchivedOrdinaryOrigin, archiveOrdinaryCut, archivedOrdinaryNativeDigest } from "./archivedOrdinary.ts"
+
+const repository = "SlopDotCash/slopdotcash"
+const repositoryNodeId = "R_kgDOTqq9PQ"
+const start = "2026-10-11T00:00:00.000Z"
+const oid = /^[a-f0-9]{40}$/u
+const date = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/u
+const pullNumber = /^[1-9]\d*$/u
+
+schema PublicArchiveRepository {
+  readonly id: number
+  readonly node_id: string
+  readonly private: boolean
+  readonly full_name: string
+}
+schema TimelineEvent {
+  readonly event: string
+  readonly id?: number
+  readonly node_id?: string
+  readonly created_at?: string
+  readonly commit_id?: string
+  readonly commit_url?: string
+  readonly url?: string
+}
+schema ArchiveAuthor {
+  readonly node_id: string
+  readonly type: string
+}
+schema ArchivePull {
+  readonly merged_at: string
+  readonly url: string
+  readonly html_url: string
+}
+schema ArchiveIssue {
+  readonly node_id: string
+  readonly number: number
+  readonly state: string
+  readonly url: string
+  readonly html_url: string
+  readonly repository_url: string
+  readonly pull_request: ArchivePull
+  readonly user: ArchiveAuthor
+}
+schema ArchivedMerge {
+  readonly event: string
+  readonly id: number
+  readonly node_id: string
+  readonly created_at: string
+  readonly commit_id: string
+  readonly commit_url: string
+  readonly url: string
+  readonly issue: ArchiveIssue
+}
+schema CommitAuthor {
+  readonly sha: string
+  readonly author: ArchiveAuthor
+}
+
+interface ArchiveSource extends ArchiveNativeTarget {
+  readonly actorId: string
+  readonly eventNodeId: string
+  readonly eventSha256: string
+}
+
+function canonicalPull(number: number) {
+  return "https://github.com/" + repository + "/pull/" + number
+}
+
+effect function archiveSource(id: string, sourceUrl: string, officialNumbers: ReadonlySet<number>) {
+  const rawNumber = sourceUrl.split("/").at(-1) ?? ""
+  const number = Number(rawNumber)
+  try require(pullNumber.test(rawNumber) && Number.isSafeInteger(number) && number > 0 && !officialNumbers.has(number) &&
+    sourceUrl === canonicalPull(number), "Archived October source identity is ambiguous")
+  const github = try GitHub
+  const root = "/repos/" + repository
+  const api = "https://api.github.com" + root
+  const timeline = try github.pages(root + "/issues/" + number + "/timeline", TimelineEvent, { maxPages: 10, perPage: 100 })
+  const events = timeline.filter(({ event }) => event === "merged")
+  const [entry] = events
+  if (events.length !== 1 || entry === undefined || typeof entry.id !== "number" || !Number.isSafeInteger(entry.id) || entry.id < 1 ||
+    typeof entry.node_id !== "string" || entry.node_id === "" || typeof entry.commit_id !== "string" || !oid.test(entry.commit_id) ||
+    typeof entry.created_at !== "string" || !Number.isFinite(Date.parse(entry.created_at))) throw refusal("Archived ordinary merge timeline is incomplete")
+  const eventPath = root + "/issues/events/" + entry.id
+  const detail = try github.json(eventPath, ArchivedMerge)
+  const issue = detail.issue
+  const when = Date.parse(issue.pull_request.merged_at)
+  try require(detail.event === "merged" && detail.id === entry.id && detail.node_id === entry.node_id && detail.created_at === entry.created_at &&
+    detail.commit_id === entry.commit_id && detail.commit_url === api + "/commits/" + entry.commit_id && entry.commit_url === detail.commit_url &&
+    detail.url === "https://api.github.com" + eventPath && entry.url === detail.url && issue.node_id === id && issue.number === number &&
+    issue.state === "closed" && issue.url === api + "/issues/" + number && issue.repository_url === api && issue.html_url === sourceUrl &&
+    issue.pull_request.url === api + "/pulls/" + number && issue.pull_request.html_url === sourceUrl && Number.isFinite(when) &&
+    issue.user.node_id !== "" && issue.user.type === "User", "Archived ordinary merge event differs from its exact repository and creator identity")
+  return { id, number, acceptedSha: entry.commit_id, mergedAt: new Date(when).toISOString(), actorId: issue.user.node_id,
+    eventNodeId: entry.node_id, eventSha256: digestText(detail) } satisfies ArchiveSource
+}
+
+function bySource(revisions: ReadonlyArray<Revision>) {
+  const grouped = new Map<string, Revision[]>()
+  for (const revision of revisions) {
+    const { sourceId } = revision.award
+    const rows = grouped.get(sourceId) ?? []
+    rows.push(revision)
+    grouped.set(sourceId, rows)
+  }
+  return grouped
+}
+
+effect function bindPositive(baseline: ReadonlyArray<Revision>, official: ReadonlyArray<RepositoryMerge>) {
+  const merged = new Map(official.map((row) => [row.id, row] as const))
+  const numbers = new Set(official.map(({ number }) => number))
+  const awards = [...latestOf(baseline).values()].filter(({ award }) =>
+    award.projectId === "slopdotcash" && award.category === "merged-pull-request" && award.amount > 0)
+  const candidates: ArchiveNativeReference[] = []
+  const archived = new Map<string, ArchiveSource>()
+  for (const [id, rows] of bySource(awards)) {
+    let source: RepositoryMerge | ArchiveSource | undefined = merged.get(id)
+    if (source === undefined) {
+      const row = try archiveSource(id, rows[0]?.award.sourceUrl ?? "", numbers)
+      archived.set(id, row)
+      source = row
+    }
+    if (source.acceptedSha === null || !oid.test(source.acceptedSha) || !date.test(source.mergedAt) ||
+      !rows.every(({ award }) => award.occurredAt === source?.mergedAt && award.sourceUrl === canonicalPull(source.number))) {
+      throw refusal("Positive Points source differs from its authenticated GitHub acceptance")
+    }
+    candidates.push({ id, acceptedSha: source.acceptedSha, mergedAt: source.mergedAt })
+  }
+  return { archived, candidates: candidates.sort((left, right) => left.id.localeCompare(right.id)) }
+}
+
+export effect function verifyOrdinaryArchive(audited: AuditedScope, registry: RepositoryRegistry) {
+  if (audited.inputs.projectId !== "slopdotcash") return undefined
+  try require(audited.repository.toLowerCase() === repository.toLowerCase() &&
+    audited.scope.repositoryNodeId === repositoryNodeId, "Archived ordinary receipt requires the registered Slop repository")
+  const projection = try Effect.try(() => octoberAcceptedWork(audited.baseline, "slopdotcash", start, (url) => reviewIdentity(registryOf(registry), url)))
+  const observedIds = new Set(audited.sourceAudit.sources.map(({ id }) => id))
+  const missing = bySource(projection.winningMergedPulls.filter(({ award }) => !observedIds.has(award.sourceId)))
+  if (missing.size === 0) return undefined
+  try require(missing.size <= 16, "Archived winning source count exceeds the receipt bound")
+  const github = try GitHub
+  const live = try github.json("/repos/" + repository, PublicArchiveRepository)
+  try require(live.private === false && live.node_id === repositoryNodeId &&
+    live.full_name.toLowerCase() === repository.toLowerCase(), "Archived ordinary repository identity changed")
+  const historical = try mergedRepositorySources(repository, repositoryNodeId)
+  const exactWindow = historical.filter(({ mergedAt }) => mergedAt >= audited.sourceAudit.from && mergedAt < audited.sourceAudit.through)
+    .map(({ id, number, headSha, mergedAt }) => ({ id, number, headSha, mergedAt }))
+    .sort((left, right) => left.number - right.number)
+  try require(JSON.stringify(exactWindow) === JSON.stringify(audited.sourceAudit.sources), "Archived receipt live source census changed")
+  const bound = try bindPositive(audited.baseline.revisions, historical)
+  const sources: ArchiveSource[] = []
+  const active = audited.classified.receipt.records.flatMap(({ sources }) => sources)
+  for (const [id, rows] of missing) {
+    const source = bound.archived.get(id)
+    if (source === undefined || active.some((record) => record.id === id || record.number === source.number) ||
+      rows.some(({ award, decision }) => award.actor.id !== source.actorId || decision?.sourceId.startsWith("value:") === true)) {
+      throw refusal("Archived ordinary award requires assessment or recipient reconciliation")
+    }
+    sources.push(source)
+  }
+  sources.sort((left, right) => left.number - right.number)
+  const native = try verifiedArchiveNative(live satisfies PublicMergeRepository, sources, bound.candidates)
+  const complete: ArchivedOrdinarySource[] = []
+  const nativeEvidence: ArchivedOrdinaryOrigin[] = []
+  for (const source of sources) {
+    const accepted = native.find(({ id }) => id === source.id)
+    const winners = missing.get(source.id)
+    if (accepted === undefined || winners === undefined || accepted.members.length === 0) throw refusal("Archived ordinary native proof omitted a recipient pool")
+    for (const sha of accepted.members) {
+      const linked = try github.json("/repos/" + repository + "/commits/" + sha, CommitAuthor)
+      try require(linked.sha === sha && linked.author.type === "User" && linked.author.node_id === source.actorId, "Archived original accepted author differs from current credit")
+    }
+    complete.push({ id: source.id, number: source.number, headSha: accepted.headSha, mergedAt: source.mergedAt,
+      acceptedSha: source.acceptedSha, winners: winners.map(({ id: revisionId, award: { key } }) => ({ key, revisionId }))
+        .sort((left, right) => left.key.localeCompare(right.key)) })
+    nativeEvidence.push({ id: source.id, actorId: source.actorId, eventNodeId: source.eventNodeId, eventSha256: source.eventSha256,
+      nativeProofSha256: accepted.proofSha256, acceptedDeltaSha256: accepted.acceptedDeltaSha256, submitted: accepted.members })
+  }
+  return { scope: try Effect.try(() => archiveOrdinaryCut(audited.report)), nativeEvidenceSha256: try Effect.try(() => archivedOrdinaryNativeDigest(nativeEvidence)),
+    nativeEvidence, sources: complete } satisfies ArchivedOrdinaryProof
+}
