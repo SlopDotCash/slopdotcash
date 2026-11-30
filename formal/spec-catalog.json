@@ -7180,7 +7180,7 @@
     },
     {
       "path": "spec/contributor/traceLicensing.md",
-      "sha256": "560c69aa87f82da38ec141a08ded88d3abaabebd46aa889aca7a56c1947c2d2b",
+      "sha256": "384af82d0aaa4b426931adbf17103909d43b9da0180974640b77469b87f1ae2d",
       "module": "contributor__traceLicensing",
       "stories": [
         {
