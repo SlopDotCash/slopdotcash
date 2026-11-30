@@ -40,7 +40,11 @@ pull requests, and any source already in a joint record, take this joint
 route instead of the single-source one. The merge reconstruction, patch
 replay and retained copies that establish indirect acceptance and
 no-change promotion are verified shell evidence of the merge verifier;
-this unit consumes only their result for each source.
+this unit consumes only their result for each source. When the
+registered integration branch can no longer be read under its name (GitHub
+answers that it moved or is missing, as after a rename), that source's
+indirect acceptance stays unresolved, a limitation, and the collection goes
+on (operator decision, 30 November 2026).
 
 ```quint
 type Claim = { id: int, carriers: Set[int], credit: int }
