@@ -26532,7 +26532,7 @@
     },
     {
       "path": "spec/settlement/directTransfers.md",
-      "sha256": "995d45acc402f5e35a4388584f58b0090b43efeff78582329b55d1daee51e161",
+      "sha256": "71a1b9db3842aa031bbf323a4d811f4b7a582945cdaa2a05ed64670141a921ac",
       "module": "settlement__directTransfers",
       "stories": [
         {
@@ -26562,7 +26562,7 @@
         },
         {
           "heading": "Story: Import each disclosed transaction once and never change it / Simulation samples",
-          "line": 43,
+          "line": 46,
           "definitions": [
             "disclosureSample",
             "batchValues"
