@@ -124,7 +124,8 @@ pure def lawRecoveryKeepsCompleteRevisions(evidence: RecoveryEvidence): bool =
 ### Coverage-only recovery and all refusal reasons can occur
 
 The witnesses exercise refreshes in either copy, divergent public branches,
-an unreadable copy and an observation from another environment. Refusal
+a missing copy, an unreadable copy and an observation from another
+environment. Refusal
 never becomes an empty recovered journal.
 
 ```quint
@@ -148,8 +149,9 @@ pure val bootstrapOverExisting = { ...checkedBoth, explicitBootstrap: true, chec
 pure val stagingPages = { ...checkedBoth, requested: Staging, checkpoint: absentCopy,
   pages: { state: CopyPresent, history: { ...firstHistory, origin: Staging }, verified: true } }
 pure val unreadable = { ...checkedBoth, pages: { state: CopyUnavailable, history: firstHistory, verified: false } }
+pure val missingCheckpoint = { ...checkedBoth, checkpoint: absentCopy }
 pure val evidenceValues = Set(checkedBoth, verifiedCheckpointRefresh, extendedCheckpoint, forkedCopies, differentEnvironment, unverifiedPages,
-  emptyBoth, bootstrapOverExisting, stagingPages, unreadable)
+  emptyBoth, bootstrapOverExisting, stagingPages, unreadable, missingCheckpoint)
 pure val baseValues = Set(List(), List(firstCoverage), List(refreshedCoverage), List(firstCoverage, refreshedCoverage))
 pure val otherCoverageValues = Set(List(), List(refreshedCoverage), List(otherCoverageRow), List(firstCoverage, refreshedCoverage))
 pure val rowValues = Set(firstCoverage, refreshedCoverage, otherCoverageRow)
@@ -174,6 +176,9 @@ pure def sometimesBootstrapRefused(r: Recovery): bool =
 pure def sometimesUnavailable(r: Recovery): bool =
   val decision = r.outcome
   match decision { | SourceUnavailable => true | _ => false }
+pure def sometimesMissingHistory(r: Recovery): bool =
+  val decision = r.outcome
+  match decision { | MissingHistory => true | _ => false }
 pure def sometimesStagingPagesOnly(r: Recovery): bool =
   val decision = r.outcome
   match decision { | Recovered(history) => history.origin == Staging | _ => false }
