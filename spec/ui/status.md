@@ -32,10 +32,13 @@ pure def fitsStatusTone(p: Presentation, refusalOrFailure: bool): bool =
 ### Read states show loading, emptiness, staleness and failure differently
 
 Loading and stale reads are announced politely; denied, invalid, unavailable
-and failed reads interrupt. A stale read keeps its retained rows beside the
-notice, and only a failure that can be retried offers Retry. No read state
-takes the `Emphasis` tone, and only a denied, invalid or failed read takes the
-`Negative` tone.
+and failed reads interrupt. A loading read is drawn as a placeholder in the
+shape of the content it waits for, with no spinner and no visible word; its
+word is read to assistive technology only. A spinner marks only work a person
+started, such as a submit or a wallet wait. A stale read keeps its retained
+rows beside the notice, and only a failure that can be retried offers Retry.
+No read state takes the `Emphasis` tone, and only a denied, invalid or failed
+read takes the `Negative` tone.
 
 ```quint
 import requests as R from "../frontend/requests"

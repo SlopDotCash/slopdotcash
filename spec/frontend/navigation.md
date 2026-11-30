@@ -179,8 +179,9 @@ pure val adminRequestValues = Set(
 
 `returnPage` is the destination the address bar names. Signed out on a private
 destination, the shell keeps that URL and renders the sign-in panel in place
-(a polite "Checking sign-in…" status, then "Sign in with GitHub" returning to
-the same URL, or an alert when the session check fails), while the machine's
+(a polite "Checking sign-in" status in the shape of its button, then "Sign in
+with GitHub" returning to the same URL, or an alert when the session check
+fails), while the machine's
 page stays Home and no private read can be received. Settings' `#wallets`
 section, because it holds only this browser's wallet choice, and the Inbox's
 email link action (an emailed verify or unsubscribe token,

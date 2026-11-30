@@ -30,8 +30,9 @@ answer that cannot be read shows "Your flag could not be read. Reload the
 page." Each request carries the signed-in account's GitHub id in the
 `x-slop-expected-github-id` header, so the backend refuses it when the
 session now belongs to another account. While the first read is in flight
-the board shows "Loading requested repos". The board is a table (caption
-Requested repos; Repo, Contributors, Last flagged, Pitch, each pitch with a
+the board shows the shape of its table, announced as "Loading requested
+repos". The board is a table (caption Requested repos; Repo, Contributors,
+Last flagged, Pitch, each pitch with a
 Copy pitch button answering "Copied." or "Copy failed. Select and copy the
 text."), or "No repos are flagged yet.", or "Requested repos could not
 load." with Try again. A signed-in viewer with a
