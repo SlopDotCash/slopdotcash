@@ -116,7 +116,7 @@ const canonicalUintPattern = /^(0|[1-9][0-9]*)$/u;
 function pinWindowClosesAt(cycleId: string): number | undefined {
   const match = cycleIdPattern.exec(cycleId);
   if (match === null) return undefined;
-  return Date.UTC(Number(match[1]), Number(match[2]), 1) + MONTHLY_CUTOFF_DELAY_MS;
+  return Date.UTC(Number(match[1]), Number(match[2]) + 1, 1) + MONTHLY_CUTOFF_DELAY_MS;
 }
 
 /** @throws {never} */
