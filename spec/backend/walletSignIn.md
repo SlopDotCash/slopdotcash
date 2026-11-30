@@ -68,7 +68,7 @@ pure def issueChallenge(s: WalletSignIn, wallet: str): WalletSignIn =
 pure def challengeSigned(s: WalletSignIn, challenge: int, signer: str): bool =
   not(s.used.contains(challenge)) and s.challenges.some(c => c.id == challenge and c.wallet == signer and s.now < c.expiresAt)
 pure def alwaysChallengesIssued(s: WalletSignIn): bool =
-  s.challenges.every(c => c.id > 0 and c.id <= s.lastChallenge and c.wallet != "")
+  s.lastChallenge >= 0 and s.challenges.every(c => c.id > 0 and c.id <= s.lastChallenge and c.wallet != "")
     and s.used.forall(u => u > 0 and u <= s.lastChallenge)
 ```
 
@@ -93,7 +93,7 @@ pure def signIn(s: WalletSignIn, challenge: int, signer: str, owners: Owners, op
   if (actor == "") spent
   else { ...spent, lastSession: s.lastSession + 1, sessions: s.sessions.append({ id: s.lastSession + 1,
     actor: actor, wallet: signer, challenge: challenge, expiresAt: s.now + walletSessionLifetime }) }
-pure def alwaysSessionsBounded(s: WalletSignIn): bool = s.sessions.every(x =>
+pure def alwaysSessionsBounded(s: WalletSignIn): bool = s.lastSession >= 0 and s.sessions.every(x =>
   x.id > 0 and x.id <= s.lastSession and x.actor != "" and x.wallet != ""
     and x.challenge > 0 and x.challenge <= s.lastChallenge and s.used.contains(x.challenge)
     and x.expiresAt <= s.now + walletSessionLifetime)

@@ -3453,7 +3453,7 @@
     },
     {
       "path": "spec/backend/walletSignIn.md",
-      "sha256": "1f77122e7c652097cad63f256491b4154b432905d71d0f53183ee1159ec46a7e",
+      "sha256": "98c98386a6a5db26f244b2c41a4883ffd138adec7ec34a7d84b1daa404d818d4",
       "module": "backend__walletSignIn",
       "stories": [
         {
