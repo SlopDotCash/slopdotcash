@@ -262,7 +262,21 @@ opening, the latest says. A label added later does not count, and the
 project's wanted-issues setting is not consulted. The link is read (up to
 ten closing issues, a hundred label events each) only for a closed,
 unmerged pull request whose paid row has no outcome; the shell passes
-`NotInvited` for any other. When a checked pull request is invited work,
+`NotInvited` for any other.
+
+A pull request is also invited work (operator decision, 30 November 2026)
+when its description names a [wanted item](../backend/wantedItems.md) of its
+own project and repository, by a link `/projects/<project>#wanted-<number>`
+(the skill writes it on a line `Slop-Wanted: <link>`), and that item was open
+at the moment the pull request was opened: added at or before it and not done
+or withdrawn by then. The item's own times decide, never when the line was
+written, so a line added to the description later counts only for an item
+that was already open when the pull request was opened. Up to ten links are
+read; a link to another project's or another repository's item, or to a
+number that names no item, does not count and the fee follows the ordinary
+rules. The description is read with the label events, and an item read that
+fails leaves the link unread, which is checked again and never counts as
+invited work. When a checked pull request is invited work,
 Slopbot creates the keep label on the repository if it is missing, best
 effort: that write never changes an outcome.
 
@@ -301,8 +315,11 @@ pure def refreshPaid(g: FeeGate, facts: FeeFacts, pull: PullFacts, commentId: in
     labelNeeded: if (swap) false else g.labelNeeded, labelPaid: if (swap) true else g.labelPaid,
     reviewsQueued: g.reviewsQueued + (if (first and pull.open and not(pull.draft)) 1 else 0),
     feeItem: { ...g.feeItem, settlement: decided.settlement } }
-pure def canReopenKept(g: FeeGate): bool = g.gate == Paid and g.feeItem.paid and g.feeItem.settlement == KeptDue
-pure def reopenKept(g: FeeGate): FeeGate = { ...g, nextCheckAt: g.now, feeItem: { ...g.feeItem, settlement: NoSettlement } }
+pure def canReopenKept(g: FeeGate, pull: PullFacts, sendRecorded: bool): bool =
+  g.gate == Paid and g.feeItem.paid and g.feeItem.settlement == KeptDue and (pull.appealOpen or pull.appealUpheldAt > 0)
+    and not(sendRecorded)
+pure def reopenKept(g: FeeGate, pull: PullFacts, sendRecorded: bool): FeeGate =
+  { ...g, nextCheckAt: g.now, feeItem: { ...g.feeItem, settlement: NoSettlement } }
 pure def canDeferCheck(g: FeeGate, facts: FeeFacts, pull: PullFacts): bool =
   checkable(g, facts, pull) and g.feeItem.paid and askInFlight(g)
 pure def deferCheck(g: FeeGate, facts: FeeFacts, pull: PullFacts): FeeGate = { ...g, nextCheckAt: g.now + askLeaseSeconds }
@@ -351,9 +368,13 @@ pure def keepMarkAt(events: List[LabelEvent]): int =
     if (ev.label == T::keepFeeLabel and ev.at > 0 and ev.at >= acc.latest)
       { latest: ev.at, labelled: ev.added } else acc)
   if (scan.labelled) scan.latest else 0
-pure def invitedOf(readable: bool, issues: List[ClosingIssue], opened: int): WantedLink =
+type NamedItem = { ownRepository: bool, addedAt: int, finishedAt: int }
+pure def itemOpenAt(named: NamedItem, opened: int): bool =
+  named.ownRepository and named.addedAt <= opened and (named.finishedAt <= 0 or named.finishedAt > opened)
+pure def invitedOf(readable: bool, issues: List[ClosingIssue], items: List[NamedItem], opened: int): WantedLink =
   if (not(readable)) LinkUnread
   else if (issues.some(closing => closing.ownRepository and labelOnAt(closing.events, opened))) InvitedWork
+  else if (items.some(each => itemOpenAt(each, opened))) InvitedWork
   else NotInvited
 pure def keepMarkedOf(labels: List[str]): bool = labels.includes(T::keepFeeLabel)
 pure def lawInvitedWorkIsKeptOnlyOnTheMark(paidAt: int, pull: PullFacts, now: int): bool =
@@ -375,7 +396,14 @@ pure def lawLatestLabelEventDecides(e: LabelEvent, opened: int): bool =
   (e.label == M::wantedLabelName and e.at >= 0 and e.at <= opened) implies
     (labelOnAt(List(e), opened) == e.added and not(labelOnAt(List({ ...e, added: true }, { ...e, added: false }), opened)))
 pure def lawOtherRepositoryDoesNotInvite(issue: ClosingIssue, opened: int): bool =
-  not(issue.ownRepository) implies invitedOf(true, List(issue), opened) == NotInvited
+  not(issue.ownRepository) implies invitedOf(true, List(issue), List(), opened) == NotInvited
+pure def lawItemOfAnotherRepositoryDoesNotInvite(named: NamedItem, opened: int): bool =
+  not(named.ownRepository) implies invitedOf(true, List(), List(named), opened) == NotInvited
+pure def lawItemAddedAfterOpeningDoesNotInvite(named: NamedItem, opened: int): bool =
+  named.addedAt > opened implies invitedOf(true, List(), List(named), opened) == NotInvited
+pure def lawOpenItemOfOwnRepositoryInvites(named: NamedItem, opened: int): bool =
+  (named.ownRepository and named.addedAt <= opened and named.finishedAt <= 0) implies
+    invitedOf(true, List(), List(named), opened) == InvitedWork
 pure def sometimesPaidReviewQueued(g: FeeGate): bool = g.gate == Paid and g.reviewsQueued > 0 and g.labelPaid
 pure def sometimesRefundDue(g: FeeGate): bool = g.feeItem.settlement == RefundDue
 pure def sometimesKeptDue(g: FeeGate): bool = g.feeItem.settlement == KeptDue
@@ -439,6 +467,16 @@ pure def canDispatch(g: FeeGate, facts: FeeFacts): bool = feeLive(facts) and due
 pure def dispatch(g: FeeGate, facts: FeeFacts): FeeGate = { ...g, nextCheckAt: g.now + askLeaseSeconds }
 pure def stepDispatchClaimsAhead(before: FeeGate, via: str, after: FeeGate): bool =
   via == "dispatch" implies after.nextCheckAt == before.now + askLeaseSeconds
+pure def withdrawnPaid(g: FeeGate): bool = g.gate == Paid and not(g.feeItem.paid)
+pure def canDeferUnreachable(g: FeeGate, facts: FeeFacts, pull: PullFacts): bool =
+  feeLive(facts) and g.gate != NoGate and g.feeItem.present and not(pull.installationActive and pull.readable)
+pure def deferUnreachable(g: FeeGate, facts: FeeFacts, pull: PullFacts): FeeGate =
+  if (withdrawnPaid(g)) g else { ...g, nextCheckAt: g.now + recheckSeconds }
+pure def stepUnreachableDecidesNothing(before: FeeGate, via: str, after: FeeGate): bool =
+  via == "deferUnreachable" implies
+    ({ ...after, nextCheckAt: before.nextCheckAt } == before and
+      after.nextCheckAt == (if (withdrawnPaid(before)) before.nextCheckAt else before.now + recheckSeconds))
+pure def sometimesUnreachableDeferred(g: FeeGate): bool = g.gate == Asked and g.nextCheckAt == g.now + recheckSeconds
 pure def sometimesDispatched(g: FeeGate): bool = g.nextCheckAt > g.now and g.gate == Paid
 ```
 
@@ -478,6 +516,9 @@ pure val openedValues = Set(4, 5, 6)
 pure val issueValues = Set({ ownRepository: true, events: List(wantedAdded) }, { ownRepository: false, events: List(wantedAdded) },
   { ownRepository: true, events: List(wantedAdded, { ...wantedAdded, added: false, at: 4 }) },
   { ownRepository: true, events: List() })
+pure val namedValues = Set({ ownRepository: true, addedAt: 3, finishedAt: 0 }, { ownRepository: false, addedAt: 3, finishedAt: 0 },
+  { ownRepository: true, addedAt: 7, finishedAt: 0 }, { ownRepository: true, addedAt: 3, finishedAt: 4 },
+  { ownRepository: true, addedAt: 3, finishedAt: 9 })
 pure val commentIdValues = Set(41, 0)
 pure val paidAtValues = Set(1793491200, 0)
 pure val secondsValues = Set(60, 600, 86400, 604800, 1209600)
@@ -498,6 +539,11 @@ pure val eval_witness_sometimesReleasedReviewQueued = (
   ("confirmAsk", 41),
   ("releaseChecked", { ...liveFacts, feeSetting: S::feeSettingAbsent, settingSince: 0 }, openPull, 41)
 )
+pure val eval_witness_sometimesUnreachableDeferred = (
+  ("claimAsk", liveFacts),
+  ("confirmAsk", 41),
+  ("deferUnreachable", liveFacts, { ...openPull, installationActive: false })
+)
 pure val eval_witness_sometimesAskedAgain = (
   ("claimAsk", liveFacts),
   ("confirmAsk", 41),
@@ -512,7 +558,7 @@ pure val eval_witness_sometimesRefunded = (
   ("observePaid", 1793491200),
   ("elapse", 1209600),
   ("refreshPaid", liveFacts, { ...openPull, open: false, closedAt: 1793491300 }, 41),
-  "reopenKept",
+  ("reopenKept", { ...openPull, open: false, closedAt: 1793491300, appealOpen: true }, false),
   ("refreshPaid", liveFacts, { ...openPull, open: false, merged: true, closedAt: 1793491300 }, 41),
   ("observeSettled", Refunded)
 )

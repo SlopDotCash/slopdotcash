@@ -97,7 +97,9 @@ The shell's focus re-read of the session reaches the browser session through
 the navigation rule "An identity refresh applies only within the navigation
 lifetime that requested it". The same account keeps the report draft, its
 mounted details and the return destination. Another account or no account
-erases them exactly as authentication and logout do.
+erases the draft and mounted details exactly as authentication and logout do;
+another account keeps the return destination, as sign-in does, and no account
+resets it to `/`, as logout does.
 
 ```quint
 pure def canRefreshAccount(b: BrowserSession, refreshedActor: int, requestEpoch: int): bool =

@@ -9,6 +9,7 @@ export schema DiscoveryRow {
   readonly review_skill_manifest: string
   readonly skill: string
   readonly skill_source: string
+  readonly wanted: string
 }
 
 export schema ProjectDiscovery {

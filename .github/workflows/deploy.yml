@@ -453,12 +453,14 @@ jobs:
           set -euo pipefail
           home="$COLLECTOR_HOME"
           if [[ "$home" != /* ]] || [ -L "$home" ] || [ ! -d "$home" ] || [ ! -w "$home" ] ||
-            [ -L "$home/local-git" ] || [ -L "$home/discussions" ]; then
+            [ -L "$home/local-git" ] || [ -L "$home/discussions" ] || [ -L "$home/nodes" ]; then
             echo "::warning::The collector's kept folder is not a writable directory on this runner; this run keeps nothing"
             exit 0
           fi
-          mkdir -p "$home/local-git" "$home/discussions"
-          chmod 700 "$home/local-git" "$home/discussions"
+          mkdir -p "$home/local-git" "$home/discussions" "$home/nodes"
+          chmod 700 "$home/local-git" "$home/discussions" "$home/nodes"
+          find "$home/nodes" -maxdepth 1 -type f -name '*.json' -mtime +7 -delete
+          find "$home/nodes" -maxdepth 1 -type f -name '*.tmp' -delete
           restored="$RUNNER_TEMP/leaderboard-discussions"
           if [ -d "$restored" ]; then
             find "$restored" -maxdepth 1 -type f -name '*.bin' -exec cp --update=none -t "$home/discussions" {} +
@@ -476,7 +478,7 @@ jobs:
       - name: Mint collector token
         id: collector-token
         if: >-
-          (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') &&
+          github.ref == 'refs/heads/main' &&
           inputs.use_published_data != true &&
           vars.COLLECTOR_APP_CLIENT_ID != ''
         continue-on-error: true
@@ -576,6 +578,7 @@ jobs:
           if [ "$GITHUB_REF" = refs/heads/main ]; then
             if [ -n "${COLLECTOR_HOME:-}" ]; then
               export SLOP_DISCUSSION_CHECKPOINT="$COLLECTOR_HOME/discussions" SLOP_DISCUSSION_KEPT=1
+              export SLOP_KEPT_NODES="$COLLECTOR_HOME/nodes"
               export SLOP_DISCUSSION_CONFIRMED="$RUNNER_TEMP/collector-date-confirmed"
             else
               export SLOP_DISCUSSION_CHECKPOINT="$RUNNER_TEMP/leaderboard-discussions"

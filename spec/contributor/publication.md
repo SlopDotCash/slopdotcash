@@ -132,8 +132,10 @@ it out rather than failing the index. Each of its repositories gives one row:
 `project_id`, `project_url` (`https://slop.cash/projects/<id>/`),
 `repository` (the repository's last alias, else its id), `review_skill`,
 `review_skill_manifest`
-(`https://slop.cash/projects/<id>/review-skill-manifest.json`), `skill` and
-`skill_source`. Apart from the month listing, the intake cap and the backlog
+(`https://slop.cash/projects/<id>/review-skill-manifest.json`), `skill`,
+`skill_source` and `wanted`
+(`https://slop.cash/api/v1/projects/<id>/wanted`, the project's
+[wanted items](../backend/wantedItems.md)). Apart from the month listing, the intake cap and the backlog
 rule, this gate is exactly the installer's (`frontend/projections.md`
 `installable`, used by [skill authority](./skillAuthority.md)).
 

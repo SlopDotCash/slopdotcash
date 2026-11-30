@@ -143,11 +143,11 @@ async function retainStoredAward(award: XAward): Promise<Outcome> {
   const actorId = actorIdOf(award.actor);
   const xId = xIdOf(award.xId);
   const awardedAt = new Date(millisOf(award.awardedAt)).toISOString();
-  const eligible = `EXISTS (SELECT 1 FROM points_members WHERE actor_id = ?1) AND ?3 <= ?4 AND ?3 <= ?5
+  const eligible = `EXISTS (SELECT 1 FROM points_members WHERE actor_id = ?1) AND ?3 < ?4 AND ?3 <= ?5
     AND NOT EXISTS (SELECT 1 FROM points_x_awards WHERE actor_id = ?1 OR x_id = ?2)
     AND NOT EXISTS (SELECT 1 FROM points_x_claims WHERE x_id = ?2 AND actor_id <> ?1)`;
   if (award.actor <= 0 || award.xId <= 0 || award.awardedAt < 0) return "refused";
-  const bounds = [actorId, xId, awardedAt, new Date(millisOf(modelCutoff)).toISOString(), new Date(clock.now()).toISOString()];
+  const bounds = [actorId, xId, awardedAt, new Date(millisOf(modelCutoff + 24)).toISOString(), new Date(clock.now()).toISOString()];
   try {
     const [, inserted] = await db.batch([
       db.prepare(`INSERT INTO points_x_claims (x_id, actor_id, claimed_at) SELECT ?2, ?1, ?3 WHERE ${eligible} AND NOT EXISTS (SELECT 1 FROM points_x_claims WHERE x_id = ?2)`).bind(...bounds),

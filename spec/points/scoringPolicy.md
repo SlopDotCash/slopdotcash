@@ -80,8 +80,9 @@ pure def alwaysPolicyMatchesAcceptance(s: Scored): bool = s.phase != Unscored im
 ### A November assessment needs a paid API receipt; a historical one needs a subscription declaration
 
 An assessment binds the exact accepted head. A November assessment applies at
-once unless ratified or frozen. A September–October assessment waits for the
-historical import release. A v2-era source is never rescored by assessment.
+once unless the source is ratified, frozen, held or withheld as a joint
+member. A September–October assessment waits for the historical import
+release. A v2-era source is never rescored by assessment.
 
 ```quint
 pure def validAssessment(s: Scored, x: Assessment): bool =
@@ -120,7 +121,9 @@ The ratification names the exact accepted head, and its maintainer holds
 write, maintain or admin permission on the same project in the authority
 record read with it. Neither a ratification nor an assessment changes a
 frozen source; only settlement's freeze of the source's project and reward
-month freezes it.
+month freezes it. Any accepted source that is not ratified can be held; a
+held source keeps the Points it already has and takes no assessment or
+historical rescoring.
 
 ```quint
 pure def currentAuthority(s: Scored, rat: Ratification): bool =

@@ -194,6 +194,7 @@ effect function discoveryReply(origin: string) {
         review_skill_manifest: `${publicSiteOrigin}/projects/${row.projectId}/review-skill-manifest.json`,
         skill: fields.skill.id,
         skill_source: fields.skill.sourcePath,
+        wanted: `${publicSiteOrigin}/api/v1/projects/${row.projectId}/wanted`,
       })
     }
   }

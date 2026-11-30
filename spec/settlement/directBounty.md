@@ -293,13 +293,15 @@ pure def sometimesSuccessorPaid(b: DirectBounty): bool = b.researcherReceipt.tra
 
 ### Simulation covers both payment shapes and conflicting evidence
 
-The sampled input records exercise same-address claim changes, old-wallet
-finalized evidence and both orders of receipt arrival.
+The sampled input records exercise a same-address claim change that keeps the
+exact EVM request, old-wallet finalized evidence and both orders of receipt
+arrival.
 
 ```quint
 pure val payerOne: Wallet = { claim: 1, address: "payer", digest: "payer-proof" }
 pure val reporterOne: Wallet = { claim: 1, address: "reporter", digest: "reporter-proof" }
 pure val reporterTwo: Wallet = { claim: 2, address: "new-reporter", digest: "new-proof" }
+pure val reporterRenewed: Wallet = { claim: 2, address: "reporter", digest: "renewed-proof" }
 pure val termsEvm: Terms = { caseId: 1, project: 1, finding: 1, payerActor: 1, reporterActor: 2,
   network: R::Base, asset: "asset", feeWallet: "fees", gross: List(100), split: T::StandardSplit }
 pure val termsSolana: Terms = { ...termsEvm, network: R::Solana }
@@ -314,18 +316,22 @@ pure val bundledTransfer: Transfer = { ...researcherTransfer, lane: Both, networ
   fee: List(25), message: "message", transaction: "bundle-tx", nonce: -1 }
 pure val nextResearcherIntent: Intent = { ...evmIntent, generation: 1, reporter: reporterTwo, researcherNonce: 2, researcherAnchor: 2 }
 pure val nextFeeIntent: Intent = { ...evmIntent, generation: 1, feeNonce: 2, feeAnchor: 2 }
+pure val renewedResearcherIntent: Intent = { ...evmIntent, generation: 1, reporter: reporterRenewed }
 pure val nextSolanaIntent: Intent = { ...solanaIntent, generation: 1, reporter: reporterTwo, researcherAnchor: 2, feeAnchor: 2, message: "new-message" }
 pure val researcherRetirement: Retirement = { kind: EvmRetired, generation: 0, lane: Researcher, nonce: 1, message: "", height: 2,
   observation: "retirement", certified: true, lowerSettled: true, coveredMessages: List() }
 pure val feeRetirement: Retirement = { ...researcherRetirement, lane: Fee, nonce: 0 }
+pure val sameRequestRetirement: Retirement = { ...researcherRetirement, kind: SameRequest }
 pure val solanaRetirement: Retirement = { ...researcherRetirement, kind: SolanaRetired, lane: Both, nonce: -1, message: "message", coveredMessages: List("message") }
 pure val termsValues = Set(termsEvm).union(Set(termsSolana)).union(Set(noTerms))
-pure val walletValues = Set(reporterOne).union(Set(reporterTwo))
+pure val walletValues = Set(reporterOne).union(Set(reporterTwo)).union(Set(reporterRenewed))
 pure val payerWalletValues = Set(payerOne).union(Set(noWallet))
-pure val reporterWalletValues = Set(reporterOne).union(Set(reporterTwo)).union(Set(noWallet))
+pure val reporterWalletValues = Set(reporterOne).union(Set(reporterTwo)).union(Set(reporterRenewed)).union(Set(noWallet))
 pure val intentValues = Set(evmIntent).union(Set(solanaIntent)).union(Set(noIntent))
 pure val successorValues = Set(nextResearcherIntent).union(Set(nextFeeIntent)).union(Set(nextSolanaIntent))
+  .union(Set(renewedResearcherIntent))
 pure val retirementValues = Set(researcherRetirement).union(Set(feeRetirement)).union(Set(solanaRetirement))
+  .union(Set(sameRequestRetirement))
 pure val successorTransfer: Transfer = { ...researcherTransfer, researcherAddress: "new-reporter", transaction: "successor-tx", nonce: 2, height: 3 }
 pure val transferValues = Set(researcherTransfer).union(Set(feeTransfer)).union(Set(bundledTransfer)).union(Set({ ...researcherTransfer, finalized: false }))
   .union(Set(successorTransfer))
@@ -348,4 +354,14 @@ pure val weight_prepare = 15
 pure val weight_recordTransfer = 22
 pure val weight_recordPair = 12
 pure val weight_recover = 14
+pure def sometimesSameRequestRecovered(b: DirectBounty): bool = b.priorIntents.some(prior => prior.retirement.kind == SameRequest)
+pure val eval_witness_sometimesSameRequestRecovered = (
+  ("admit", termsEvm, 1, directApproval, { network: R::Base, asset: "asset", feeWallet: "fees" }, 1),
+  ("observeWallets", payerOne, reporterOne, true, 1),
+  ("consent", reporterOne, 1, true, 2),
+  ("prepare", evmIntent, 2, true, true, 1),
+  ("observeWallets", payerOne, reporterRenewed, true, 1),
+  ("consent", reporterRenewed, 3, true, 2),
+  ("recover", renewedResearcherIntent, sameRequestRetirement, 4, false, 1)
+)
 ```

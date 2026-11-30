@@ -54,7 +54,7 @@ type AttemptState = NoAttempt | Pending | Confirmed
 type Attempt = { state: AttemptState, id: int, requests: int, closedAt: int, commentConfirmed: bool,
   leaseToken: int, fence: ProjectFence, reservedSeq: int }
 type BlockReason = NotBlocked | GatesChanged | CapacityRefused
-type CloseAttempt = { candidate: Candidate, recheck: Recheck, attempt: Attempt, rejected: List[int],
+type CloseAttempt = { candidate: Candidate, recheck: Recheck, attempt: Attempt, rejected: List[int], releasedSeq: int,
   blocked: BlockReason, blockedCommented: bool, moderatorNotices: Set[int], moderatorLabel: bool,
   maintainerReopened: bool, authorAppealed: bool, appealUpheld: bool, itemNow: CurrentItemState,
   slopbotReopened: bool }
@@ -81,7 +81,8 @@ pure def grantMatches(c: CloseAttempt, grant: CapacityGrant): bool =
   grant.leaseToken == c.recheck.lease.token and grant.observedSeq == c.recheck.gate.seq
 pure def canReserveClose(c: CloseAttempt, grant: CapacityGrant): bool =
   c.attempt.state == NoAttempt and c.blocked == NotBlocked and mayReserve(c) and grantMatches(c, grant) and
-  grant.attemptId > 0 and grant.attemptId > c.attempt.id and c.rejected.every(r => r < grant.attemptId)
+  grant.attemptId > 0 and grant.attemptId > c.attempt.id and c.rejected.every(r => r < grant.attemptId) and
+  c.recheck.gate.seq > c.releasedSeq
 pure def reserveClose(c: CloseAttempt, grant: CapacityGrant): CloseAttempt =
   { ...c, attempt: { state: Pending, id: grant.attemptId, requests: 0, closedAt: 0, commentConfirmed: false,
     leaseToken: grant.leaseToken, fence: grant.fence, reservedSeq: grant.observedSeq } }
@@ -170,8 +171,8 @@ pure def sometimesCapacityRefusedAndCommented(c: CloseAttempt): bool = c.blocked
 A confirmed close needs GitHub's close event by the Slopbot App on the
 reviewed revision with its `closed_at`. A definitive 401, 403, 404, 410, 422
 or 429 response rejects the attempt and releases its slot; a later retry
-reserves a new attempt with a fresh recheck and never rewrites the rejected
-one. A timeout, a lost response, a human close or unavailable evidence keeps
+reserves a new attempt only on a recheck newer than the one the rejected
+attempt reserved on, and never rewrites the rejected one. A timeout, a lost response, a human close or unavailable evidence keeps
 the attempt pending: a pending attempt never expires with the review lease
 and keeps occupying capacity until reconciled. Confirmation is recorded even
 after a maintainer reopened the revision, because GitHub did close it; the
@@ -200,7 +201,7 @@ pure def canRejectClose(c: CloseAttempt, githubRefusal: GithubRefusal): bool =
   c.attempt.state == Pending and c.attempt.requests == 1 and githubRefusal.attemptId == c.attempt.id and
   definitiveRefusal(githubRefusal.status)
 pure def rejectClose(c: CloseAttempt, githubRefusal: GithubRefusal): CloseAttempt =
-  { ...c, attempt: noAttempt, rejected: c.rejected.append(githubRefusal.attemptId) }
+  { ...c, attempt: noAttempt, rejected: c.rejected.append(githubRefusal.attemptId), releasedSeq: c.attempt.reservedSeq }
 pure def canConfirmCloseComment(c: CloseAttempt): bool = c.attempt.state == Confirmed and not(c.attempt.commentConfirmed)
 pure def confirmCloseComment(c: CloseAttempt): CloseAttempt = { ...c, attempt: { ...c.attempt, commentConfirmed: true } }
 pure def closedBySlopbot(c: CloseAttempt): bool = c.attempt.state == Confirmed
@@ -209,6 +210,8 @@ pure def alwaysConfirmedHasCloseTime(c: CloseAttempt): bool =
   (c.attempt.state != Confirmed implies c.attempt.closedAt == 0 and not(c.attempt.commentConfirmed))
 pure def alwaysRejectedIdsOrdered(c: CloseAttempt): bool =
   c.rejected.every(r => r > 0 and (c.attempt.state == NoAttempt or r < c.attempt.id))
+pure def stepRetryNeedsFreshRecheck(before: CloseAttempt, via: str, after: CloseAttempt): bool =
+  via == "reserveClose" implies after.attempt.reservedSeq > before.releasedSeq
 pure def alwaysCandidateStaysEligible(c: CloseAttempt): bool =
   (C::confirms(c.candidate.triage, c.candidate.confirm) or C::evidenceCandidate(c.candidate.triage)) and
   c.candidate.identity.kind == C::PullRequest and
@@ -301,8 +304,11 @@ Source `finishAppeal` and `reconcileConfirmedReopen`: when this revision's
 close is confirmed and a maintainer reopened the revision (including a close
 that GitHub confirmed after the maintainer's reopen) or an appeal of it was
 upheld, Slopbot reopens the item only while a fresh read of the exact item
-and revision shows Slopbot's own close; a later human close or a newer head
-stays. Each item read has a larger sequence number than the last.
+and revision shows Slopbot's own close and the GitHub App installation still
+active; a later human close or a newer head stays. While that read shows the
+installation suspended, removed or unknown, the reopen waits for a read that
+shows it active again. Each item read has a larger sequence number than the
+last.
 
 ```quint
 type CurrentItemState = { seq: int, itemNode: str, revision: str, item: C::ItemCondition, closedBy: C::ClosedBy,
@@ -344,7 +350,7 @@ pure val currentFence: ProjectFence = { project: 1, projectRevision: 3, manifest
 pure val heldLease: LeaseView = { token: 11, running: true, expiresAt: 100, observedAt: 10 }
 pure val scamGate: C::GateObservation = { ...C::eligibleGate, activation: { ...C::activeSpam, category: F::Scam } }
 pure val initial: CloseAttempt = { candidate: decidedCandidate,
-  recheck: { gate: scamGate, fence: currentFence, lease: noLease }, attempt: noAttempt, rejected: List(),
+  recheck: { gate: scamGate, fence: currentFence, lease: noLease }, attempt: noAttempt, rejected: List(), releasedSeq: 0,
   blocked: NotBlocked, blockedCommented: false, moderatorNotices: Set(), moderatorLabel: false,
   maintainerReopened: false, authorAppealed: false, appealUpheld: false, itemNow: unreadItem, slopbotReopened: false }
 pure val freshRecheck: Recheck = { gate: { ...scamGate, seq: 2 }, fence: currentFence, lease: heldLease }

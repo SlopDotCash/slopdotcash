@@ -1,4 +1,4 @@
-// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit"
+// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { crc32, deflateRawSync } from "node:zlib";

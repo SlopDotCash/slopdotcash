@@ -214,22 +214,41 @@ async function realizePull(state: Held, pull: PullFacts) {
   const nodeId = `PR_fee_${state.key}_g${state.gen}_s${++state.nodeSeq}`;
   state.report = { ...state.report, node_id: nodeId, state: pull.open && !pull.merged ? "open" : "closed", merged: pull.merged, draft: pull.draft, closed_at: pull.closedAt > 0 ? iso(pull.closedAt) : null };
   await state.db.prepare("UPDATE slopbot_installations SET removed_at = ? WHERE installation_id = ?").bind(pull.installationActive ? null : iso(start), installationId).run();
-  if (pull.appealOpen || pull.appealUpheldAt > 0) {
-    const jobJson = JSON.stringify({ itemKind: "pull_request", number: state.number });
-    const seq = ++state.appealSeq;
-    await state.db.prepare("INSERT INTO slopbot_actions (review_key, repository_id, item_node_id, action, detail, created_at) VALUES (?, ?, ?, 'close', '', ?)").bind(`close:${nodeId}:${seq}`, repositoryId, nodeId, iso(start)).run();
-    await state.db.prepare("INSERT INTO slopbot_appeals (appeal_key, repository_id, item_node_id, appellant_github_id, job_json, opened_at, due_at, resolved_at, resolution, resolved_by) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?)").bind(
-      `appeal:${nodeId}:${seq}`,
-      repositoryId,
-      nodeId,
-      jobJson,
-      iso(start),
-      iso(start + hour),
-      pull.appealOpen ? null : iso(pull.appealUpheldAt),
-      pull.appealOpen ? null : "upheld",
-      pull.appealOpen ? null : "moderator",
-    ).run();
-  }
+  await closeAppeal(state, nodeId, pull);
+}
+
+async function closeAppeal(state: Held, nodeId: string, pull: PullFacts) {
+  const seq = ++state.appealSeq;
+  const appealKey = `appeal:${nodeId}:${seq}`;
+  if (!pull.appealOpen && pull.appealUpheldAt <= 0) return appealKey;
+  const jobJson = JSON.stringify({ itemKind: "pull_request", number: state.number });
+  await state.db.prepare("INSERT INTO slopbot_actions (review_key, repository_id, item_node_id, action, detail, created_at) VALUES (?, ?, ?, 'close', '', ?)").bind(`close:${nodeId}:${seq}`, repositoryId, nodeId, iso(start)).run();
+  await state.db.prepare("INSERT INTO slopbot_appeals (appeal_key, repository_id, item_node_id, appellant_github_id, job_json, opened_at, due_at, resolved_at, resolution, resolved_by) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?)").bind(
+    appealKey,
+    repositoryId,
+    nodeId,
+    jobJson,
+    iso(start),
+    iso(start + hour),
+    pull.appealOpen ? null : iso(pull.appealUpheldAt),
+    pull.appealOpen ? null : "upheld",
+    pull.appealOpen ? null : "moderator",
+  ).run();
+  return appealKey;
+}
+
+async function resolverSend(state: Held, seq: number) {
+  const id = `sfs_reopen_${state.key}_g${state.gen}_${seq}`;
+  await state.db.prepare("INSERT INTO submission_fee_sends (id, network, mode, contract, deposits, resolver, tx_id, raw_tx, evm_nonce, maximum_native_wei, state, reason, block_number, created_at, updated_at, finalized_at) VALUES (?, 'base-mainnet', 'live', ?, '[{\"id\":1,\"refund\":false}]', ?, ?, '0x02deadbeef', ?, '900000000000', 'submitted', NULL, NULL, ?, ?, NULL)").bind(
+    id,
+    `0x${"1".repeat(40)}`,
+    `0x${"2".repeat(40)}`,
+    `0x${state.gen.toString(16).padStart(32, "0")}${seq.toString(16).padStart(32, "0")}`,
+    seq,
+    iso(state.now),
+    iso(state.now),
+  ).run();
+  return id;
 }
 
 function jobOf(state: Held) {
@@ -330,13 +349,15 @@ async function dispatched(key: string, event: Event): Promise<"accepted" | "refu
     }
     case "reopenKept": {
       const nodeId = typeof state.report.node_id === "string" ? state.report.node_id : state.fake.world.pull(repo, state.number).nodeId;
-      const seq = ++state.appealSeq;
-      const appealKey = `appeal:${nodeId}:reopen:${seq}`;
-      const jobJson = JSON.stringify({ itemKind: "pull_request", number: state.number });
-      await state.db.prepare("INSERT INTO slopbot_actions (review_key, repository_id, item_node_id, action, detail, created_at) VALUES (?, ?, ?, 'close', '', ?)").bind(`close:${nodeId}:reopen:${seq}`, repositoryId, nodeId, iso(start)).run();
-      await state.db.prepare("INSERT INTO slopbot_appeals (appeal_key, repository_id, item_node_id, appellant_github_id, job_json, opened_at, due_at) VALUES (?, ?, ?, 1, ?, ?, ?)").bind(appealKey, repositoryId, nodeId, jobJson, iso(start), iso(start + hour)).run();
+      const appealKey = await closeAppeal(state, nodeId, event.pull);
+      const send = event.sendRecorded ? await resolverSend(state, state.appealSeq) : undefined;
       const exit = await run(state, reopenKeptFee(appealKey, iso(state.now)));
+      if (send !== undefined) await state.db.prepare("UPDATE submission_fee_sends SET state = 'failed', reason = 'conformance', updated_at = ? WHERE id = ?").bind(iso(state.now), send).run();
       return verdict(exit._tag === "Success" && exit.value === true);
+    }
+    case "deferUnreachable": {
+      const outcome = await refreshed(state, event.facts, event.pull);
+      return verdict(outcome === "installation removed or suspended" || outcome === "pull request not readable");
     }
     case "askAgain":
       if (event.commentId <= 0) return "refused";

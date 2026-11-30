@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs"
-import { relative, sep } from "node:path"
+import { basename, dirname, relative, sep } from "node:path"
 import js from "@eslint/js"
 import react from "@eslint-react/eslint-plugin"
 import tailwind from "eslint-plugin-better-tailwindcss"
@@ -116,7 +116,20 @@ const warnings = {
     },
   }),
 }
-const code = { rules: { comments, effects, warnings } }
+const stem = (name) => name.replace(/\.[^.]*$/, "")
+const casing = {
+  meta: { type: "problem", schema: [] },
+  create: (context) => ({
+    Program: (node) => {
+      const own = stem(basename(context.filename))
+      for (const entry of readdirSync(dirname(context.filename), { withFileTypes: true })) {
+        const other = stem(entry.name)
+        if (entry.isFile() && other !== own && other.toLowerCase() === own.toLowerCase()) context.report({ node, message: `"${basename(context.filename)}" and "${entry.name}" differ only in case and compile to the same file on a case-insensitive filesystem; rename one.` })
+      }
+    },
+  }),
+}
+const code = { rules: { casing, comments, effects, warnings } }
 const own = ["apps/**", "packages/**"]
 const commented = {
   "apps/app/src/App.tsx": 4,
@@ -445,6 +458,7 @@ export default defineConfig(
       "no-regex-spaces": "off",
       // AGENTS.md, "Writing code": one path, so nothing is left for later or kept beside its replacement.
       "code/warnings": "error",
+      "code/casing": "error",
     },
   },
   { files: untyped, extends: [tseslint.configs.disableTypeChecked] },

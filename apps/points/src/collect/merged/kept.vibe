@@ -1,0 +1,185 @@
+// spec/points/keptNodeAnswers.md, "A kept answer is reused only when GitHub's updatedAt is unchanged, no logged event names its item since five minutes before it was read, the log covers that time, it is under six days old, its repository still has the name it was read under, and the event log was read to its end"; spec/points/keptNodeAnswers.md, "A verifying collection reads every node live, counts each reusable answer that differs from GitHub's, and uses only the live answer"
+import { sha256Hex } from "@repo/platform/crypto"
+import { type Kept, type Logged, reusable } from "../../../gen/points__keptNodeAnswers.effect.vibe"
+import { type ExecuteOptions, Graphql, type JsonRecord, type Variables } from "../../ingestion/graphql.vibe"
+import { issueDetailsQuery, mergedPullRequestReviewsQuery, pullRequestDetailsQuery } from "./wire.vibe"
+
+export const keptDocuments: ReadonlySet<string> = new Set([pullRequestDetailsQuery, mergedPullRequestReviewsQuery, issueDetailsQuery])
+
+export const keptUpdatesQuery = "query SlopKeptNodeUpdates($ids:[ID!]!){nodes(ids:$ids){__typename ... on PullRequest{id updatedAt} ... on Issue{id updatedAt}} rateLimit{cost limit remaining resetAt}}"
+
+const itemAddress = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/(?:pull|issues)\/([1-9][0-9]*)$/u
+
+export interface KeptNodeOptions {
+  readonly directory: string
+  readonly verifying: boolean
+  readonly events: ReadonlyArray<Logged>
+  readonly logComplete: boolean
+  readonly logFrom: number
+  readonly collected: ReadonlyArray<string>
+  readonly stats: KeptNodeStats
+}
+
+export interface KeptNodeStats {
+  reused: number
+  live: number
+  compared: number
+  differed: number
+  readonly differing: string[]
+}
+
+export function keptNodeStats(): KeptNodeStats {
+  return { reused: 0, live: 0, compared: 0, differed: 0, differing: [] }
+}
+
+interface Stored {
+  readonly readAt: number
+  readonly node: JsonRecord
+}
+
+function record(value: unknown): JsonRecord | undefined {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? value as JsonRecord : undefined
+}
+
+function keptOf(stored: Stored): Kept | undefined {
+  const { node } = stored
+  const match = typeof node.url === "string" ? itemAddress.exec(node.url) : null
+  if (match === null || typeof node.updatedAt !== "string") return undefined
+  return { readAt: stored.readAt, updatedAt: node.updatedAt, repository: (match[1] ?? "").toLowerCase(), number: Number(match[2]) }
+}
+
+function storedOf(text: string): Stored | undefined {
+  try {
+    const value = record(JSON.parse(text))
+    const node = record(value?.node)
+    const readAt = value?.readAt
+    return value?.version === 1 && node !== undefined && typeof readAt === "number" && Number.isSafeInteger(readAt) ? { readAt, node } : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function idsOf(variables: Variables): ReadonlyArray<string> | undefined {
+  const ids = variables.ids
+  return Array.isArray(ids) && ids.every((id) => typeof id === "string") ? ids as ReadonlyArray<string> : undefined
+}
+
+function withoutIds(variables: Variables) {
+  return Object.fromEntries(Object.entries(variables).filter(([key]) => key !== "ids").sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+}
+
+export effect function keptNodeAnswers(options: KeptNodeOptions) {
+  const inner = try Graphql
+  const fs = try FileSystem.FileSystem
+  const crypto = try Experimental.Crypto.Crypto
+  const collected = [...new Set(options.collected.map((name) => name.toLowerCase()))]
+  const eventsByItem = new Map<string, Logged[]>()
+  for (const event of options.events) {
+    const key = `${event.repository}#${event.number}`
+    eventsByItem.set(key, [...eventsByItem.get(key) ?? [], event])
+  }
+  const { stats } = options
+
+  effect function fileOf(document: string, rest: Variables, id: string) {
+    return `${options.directory}/${try provideService(sha256Hex(JSON.stringify(["1", document, rest, id])), Experimental.Crypto.Crypto, crypto)}.json`
+  }
+
+  effect function read(path: string) {
+    const text = fs.readFileString(path) catch () => undefined
+    return text === undefined ? undefined : storedOf(text)
+  }
+
+  effect function keep(path: string, node: unknown) {
+    const found = record(node)
+    if (found === undefined) return
+    const readAt = try Clock.currentTimeMillis
+    const temporary = `${path}.${readAt}.tmp`
+    const placed = effect {
+      try fs.writeFileString(temporary, JSON.stringify({ version: 1, readAt, node: found }), { mode: 0o600 })
+      try fs.rename(temporary, path)
+      return true
+    } catch () => false
+    if (!placed) fs.remove(temporary, { force: true }) catch () => undefined
+  }
+
+  effect function isReusable(stored: Stored, updatedAt: string | undefined, at: number) {
+    const kept = keptOf(stored)
+    if (kept === undefined || updatedAt === undefined) return false
+    const current = { at, updatedAt, collected, logComplete: options.logComplete, logFrom: options.logFrom }
+    return reusable(kept, current, eventsByItem.get(`${kept.repository}#${kept.number}`) ?? [])
+  }
+
+  effect function currentUpdates(ids: ReadonlyArray<string>) {
+    const updates = new Map<string, string>()
+    if (ids.length === 0) return updates
+    const answer = inner.execute(keptUpdatesQuery, { ids }) catch () => undefined
+    const nodes = answer?.nodes
+    if (!Array.isArray(nodes)) return updates
+    for (const [index, value] of nodes.entries()) {
+      const node = record(value)
+      if (node !== undefined && node.id === ids[index] && typeof node.updatedAt === "string") updates.set(node.id, node.updatedAt)
+    }
+    return updates
+  }
+
+  effect function verified(document: string, variables: Variables, ids: ReadonlyArray<string>, paths: ReadonlyArray<string>, answer: JsonRecord) {
+    const nodes = Array.isArray(answer.nodes) ? answer.nodes : []
+    const at = try Clock.currentTimeMillis
+    for (const [index, path] of paths.entries()) {
+      const live = record(nodes[index])
+      const stored = try read(path)
+      if (stored !== undefined && live !== undefined && (try isReusable(stored, typeof live.updatedAt === "string" ? live.updatedAt : undefined, at))) {
+        stats.compared += 1
+        if (JSON.stringify(stored.node) !== JSON.stringify(live)) {
+          stats.differed += 1
+          if (stats.differing.length < 20) stats.differing.push(ids[index] ?? "")
+        }
+      }
+      try keep(path, live)
+    }
+    stats.live += ids.length
+    return answer
+  }
+
+  effect function execute(document: string, variables: Variables = {}, executeOptions: ExecuteOptions = {}) {
+    const ids = idsOf(variables)
+    if (!keptDocuments.has(document) || ids === undefined || ids.length === 0) return try inner.execute(document, variables, executeOptions)
+    const rest = withoutIds(variables)
+    const paths: string[] = []
+    for (const id of ids) paths.push(try fileOf(document, rest, id))
+    if (options.verifying) return try verified(document, variables, ids, paths, try inner.execute(document, variables, executeOptions))
+    const storedAnswers: Array<Stored | undefined> = []
+    for (const path of paths) storedAnswers.push(try read(path))
+    const updates = try currentUpdates(ids.filter((_, index) => storedAnswers[index] !== undefined))
+    const at = try Clock.currentTimeMillis
+    const nodes: unknown[] = new Array(ids.length)
+    const liveIndices: number[] = []
+    for (const [index, id] of ids.entries()) {
+      const stored = storedAnswers[index]
+      if (stored !== undefined && (try isReusable(stored, updates.get(id), at))) nodes[index] = stored.node
+      else liveIndices.push(index)
+    }
+    stats.reused += ids.length - liveIndices.length
+    if (liveIndices.length === 0) return { nodes } satisfies JsonRecord
+    const liveIds = liveIndices.map((index) => ids[index] ?? "")
+    const answer = try inner.execute(document, { ...variables, ids: liveIds }, executeOptions)
+    const liveNodes = Array.isArray(answer.nodes) ? answer.nodes : []
+    for (const [position, index] of liveIndices.entries()) {
+      nodes[index] = liveNodes[position] ?? null
+      try keep(paths[index] ?? "", liveNodes[position])
+    }
+    stats.live += liveIds.length
+    return { ...answer, nodes } satisfies JsonRecord
+  }
+
+  return { ...inner, execute } satisfies Graphql.Shape
+}
+
+export function keptGraphql(options: KeptNodeOptions) {
+  return Layer.effect(Graphql, keptNodeAnswers(options))
+}
+
+export function keptNodeSummary(stats: KeptNodeStats) {
+  const differing = stats.differing.length === 0 ? "" : `; first differing nodes: ${stats.differing.join(", ")}`
+  return `[slop.cash] kept node answers: ${stats.reused} reused, ${stats.live} read live, ${stats.compared} compared, ${stats.differed} differed${differing}`
+}

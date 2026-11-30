@@ -103,7 +103,9 @@ The asset is admitted once: a native coin, a classic token, or a Solana
 Token-2022 mint with only the metadata extensions, disabled authorities and
 immutable-owner token accounts (owner decision of 26 October 2026); the mint
 facts come from the verified chain read at creation. Fee-on-transfer,
-rebasing and transfer-hook behavior are refused by that subset.
+rebasing and transfer-hook behavior are refused by that subset. Decimals are
+the token's or mint's `uint8` value read at creation, at most 255 on either
+network; the contract stores them for display and never scales amounts.
 Creation fixes the asset, purpose and binding delay and may turn monthly
 commitments on with a positive cap. A vault is created on the implementation it was deployed with,
 and gains whole reserve release only through a finalized event showing the
@@ -118,8 +120,7 @@ applies.
 
 ```quint
 pure val maxBindingDelay = 2592000
-pure def validAsset(asset: AssetIdentity, mint: MintFacts): bool = asset.token != "" and asset.decimals >= 0 and asset.decimals <= 36
-  and (asset.network != Solana or asset.decimals <= 9)
+pure def validAsset(asset: AssetIdentity, mint: MintFacts): bool = asset.token != "" and asset.decimals >= 0 and asset.decimals <= 255
   and (asset.native == (asset.kind == M::Native))
   and (asset.kind != M::Token2022 or (asset.network == Solana and M::token2022Admissible(mint.mintBytes, mint.mintAuthority,
     mint.freezeAuthority, mint.pointerAuthority, mint.updateAuthority, mint.selfHosted, mint.mintExtensions, mint.accountExtensions)))
@@ -342,7 +343,9 @@ The window opens 72 hours after the calendar UTC month ends and closes 72
 hours after the next month ends. The current identity authority must have
 signed the exact period, vault, network, allocation digest, root, whole
 gross, unfunded remainder, leaf count and ordinary source sequence. The
-period admits while monthly commitments are on or while the period has an
+whole gross is positive, the remainder is at most the whole gross, and the
+leaf count is zero exactly when the remainder is zero (`InvalidInput`
+otherwise). The period admits while monthly commitments are on or while the period has an
 open pledge, and its whole gross is within the period's cap: the monthly cap
 while commitments are on (zero while off), raised to the period's open
 pledge (`monthlyCapFor` on EVM, `monthly_limit` on Solana). Only the
@@ -351,9 +354,9 @@ takes funds another period's open pledge holds (`PledgedFunds`). Admission
 closes the period's own pledge. On EVM the contract always reads the
 period's pledge. On Solana only a pledge account the caller names counts:
 an unnamed own pledge is treated as another period's and stays open. On EVM a concurrent manual award changes the
-source sequence, so a root signed before it is stale. Solana signs the whole
-total and the freeze time `frozenAt` instead, which lies inside the window
-and not after admission. A period holds at most one root forever, even after
+source sequence, so a root signed before it is stale. On Solana the remainder
+is the whole gross, and Solana signs the whole total and the freeze time
+`frozenAt` instead, which lies inside the window and not after admission. A period holds at most one root forever, even after
 its reserve is released. The adapter counts the admissions made while monthly
 commitments were off; each was admitted by its own open pledge, under a cap
 of zero raised to that pledge.
@@ -522,10 +525,11 @@ pure def lawStrandedNeverReleases(e: Escrow, proof: LeafProof, ev: ChainEvent): 
   strandedLeaf(e, proof) implies not(canReleaseLeaf(e, proof, ev)) and not(canMaterialize(e, proof, ev))
 ```
 
-### Only an owner request co-signed by the current authority releases pool gross
+### Only an owner request co-signed by the current authority releases a month's whole reserve
 
-Until the vault runs the reviewed release-capable implementation, an
-allocation that cannot settle stays reserved (PRD section 6). The release
+Until the vault runs the reviewed release-capable implementation, a month's
+reserve stays reserved apart from the Solana release of one uncommittable
+leaf (PRD section 6). The release
 names the exact current remainder of that period. Committed
 leaves, awards and fees do not change and the period stays committed. After
 the release the remainder is zero, so no later leaf proves, and the whole
@@ -700,10 +704,11 @@ The vault, asset, purpose, owner and fee recipient never change. Awards,
 months and withdrawals are append-only, an award's terms never change, and a
 paid award never changes again. Cumulative deposited, paid, fee and
 withdrawal counters never decrease. Pool gross leaves the reserve only by a
-proven leaf or an authorized release. Free funds leave only by an owner
+materialized leaf, an owner-authorized whole release, or on Solana an
+uncommittable leaf's release. Free funds leave only by an owner
 award, a root admission or an owner withdrawal, and rise only by a deposit or
 a release of monthly pool gross: a whole reserve release, or on Solana one
-uncommittable leaf. A proven leaf, a payment, a fee claim and a pledge
+uncommittable leaf. A materialized leaf, a payment, a fee claim and a pledge
 closing never credit free funds. A manual award never happens while pool
 gross is pending. A period's root is admitted only once. An open pledge stays
 open and never falls until its own period is admitted, or until it expires
@@ -756,6 +761,16 @@ pure def stepReleaseNeedsUpgrade(before: Escrow, via: str, after: Escrow): bool 
 ```
 
 ### Pool deposits, withdrawals, leaves after opt-out, releases, pledges and fee claims are reachable
+
+Each of these states is reachable: a deposit and a withdrawal made while
+pool gross is pending; a monthly-leaf award while monthly commitments are
+off; a monthly-leaf award while pool gross is still pending, so a month is
+only partly materialized; a month with released gross; a paid monthly-leaf
+award; a positive withdrawal fee; claimed fees beside a withdrawal fee; a
+manual award beside a month with released gross; with monthly commitments
+off, an admission made while they were off beside a closed pledge whose
+period was admitted; a closed pledge whose period was never admitted; and a
+legacy V1 month beside a manual award whose source is for November 2026.
 
 ```quint
 pure def sometimesDepositWhilePoolPending(e: Escrow): bool = e.depositsWhilePending > 0

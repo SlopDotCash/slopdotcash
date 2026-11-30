@@ -340,6 +340,14 @@
           "rules": [
             "Story: Keep every private case and obligation through account and role changes"
           ]
+        },
+        {
+          "spec": "spec/backend/walletSignIn.md",
+          "rules": [
+            "Story: Sign in with an authorized payout wallet when GitHub cannot vouch",
+            "Story: Keep a wallet session to what a stolen wallet could not misuse",
+            "Story: Turn wallet sign-in off when a wallet is lost"
+          ]
         }
       ],
       "status": "source-preserved-domain-mapped",
@@ -903,6 +911,17 @@
           "spec": "spec/backend/mergeActivity.md",
           "rules": [
             "Story: Read each repository once a day and keep the last values on failure / Wanted issues are read with the activity and their label is created once"
+          ]
+        },
+        {
+          "spec": "spec/backend/wantedItems.md",
+          "rules": [
+            "Story: Post the work a project wants on Slop",
+            "Story: Find the wanted work of a project",
+            "Story: Post the work a project wants on Slop / Only a current owner adds an item, to a repository the project lists, with a title and a description",
+            "Story: Post the work a project wants on Slop / An open item is finished once, as done or withdrawn, and then never changes",
+            "Story: Post the work a project wants on Slop / A write is a same-origin JSON request from a current owner naming an action",
+            "Story: Find the wanted work of a project / The public list serves a project's open items, newest first, at most 50"
           ]
         },
         {
@@ -3085,6 +3104,18 @@
           "spec": "spec/slopbot/historyReadAhead.md",
           "rules": [
             "Story: Save waiting on the first history pages without changing a decision"
+          ]
+        },
+        {
+          "spec": "spec/slopbot/eventLog.md",
+          "rules": [
+            "Story: Keep a record of every GitHub event"
+          ]
+        },
+        {
+          "spec": "spec/points/keptNodeAnswers.md",
+          "rules": [
+            "Story: Read only the pull requests and issues that changed"
           ]
         }
       ],

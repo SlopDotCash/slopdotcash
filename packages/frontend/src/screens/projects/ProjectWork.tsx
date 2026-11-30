@@ -1,8 +1,9 @@
-// spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"; spec/frontend/snapshotCache.md, "A cached snapshot is fresh for 60 seconds, stale 8 hours after generation, and a failed read retries once after 400 ms unless aborted"; spec/frontend/views.md, "Suggested work lists the wanted issues first, unclaimed before taken, at most ten, and a failed wanted read leaves the suggestions as before"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"
+// spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"; spec/frontend/snapshotCache.md, "A cached snapshot is fresh for 60 seconds, stale 8 hours after generation, and a failed read retries once after 400 ms unless aborted"; spec/frontend/views.md, "Suggested work lists the wanted issues first, unclaimed before taken, at most ten, and a failed wanted read leaves the suggestions as before"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"; spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"
+import { type WantedItem, wantedAnchor, wantedLinkLabel } from "@repo/backend/client";
 import type { WorkItem } from "@repo/points/client";
 import { Alert, Button, DataState, ExternalLink, Status, sectionTitle } from "@repo/ui";
-import { CircleDot, GitPullRequest, Star } from "lucide-react";
-import { useState } from "react";
+import { ChevronDown, CircleDot, GitPullRequest, Star } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { snapshotErrorShown, type WantedRead } from "../../../gen/frontend__views.ts";
 import { formatDateTime } from "../../app/format.ts";
 import { type ShownWanted, workShown } from "./summary.ts";
@@ -17,6 +18,7 @@ export type ProjectWorkProps = {
   work: WorkShown;
   /** The project's wanted issues from the merge activity read, in the order they are listed. */
   wanted: { readonly read: WantedRead; readonly issues: ReadonlyArray<ShownWanted> };
+  items: ReadonlyArray<WantedItem>;
   /** Reads the snapshot again. */
   onRetry: () => void;
 };
@@ -46,32 +48,60 @@ function WorkLink({ row }: { row: Row }) {
   );
 }
 
-function WorkList({ rows }: { rows: ReadonlyArray<Row> }) {
+function SlopItem({ item }: { item: WantedItem }) {
+  return (
+    <details className="group">
+      <summary id={wantedAnchor(item.number)} className="flex min-h-11 cursor-pointer list-none items-center gap-3 py-3 hover:bg-accent">
+        <Star aria-hidden className="size-4.5 shrink-0 text-primary-hover" />
+        <span className="min-w-0 flex-1 break-words text-foreground">{item.title}</span>
+        <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground">Wanted on Slop · {item.repository}</span>
+        <ChevronDown aria-hidden className="size-4 shrink-0 text-muted-foreground group-open:rotate-180 motion-safe:transition-transform" />
+      </summary>
+      <div className="flex flex-col gap-2 pb-4 pl-7.5 text-sm">
+        <p className="break-words whitespace-pre-wrap text-foreground">{item.description}</p>
+        <code className="break-all text-xs text-muted-foreground">
+          {wantedLinkLabel}: {item.link}
+        </code>
+      </div>
+    </details>
+  );
+}
+
+function Expandable<T>({ entries, render, empty }: { entries: ReadonlyArray<T>; render: (entry: T) => { readonly key: string; readonly node: ReactNode }; empty: ReactNode }) {
   const [expanded, setExpanded] = useState(false);
-  if (!rows.length) return <p className="text-muted-foreground">Nothing open</p>;
+  if (!entries.length) return empty;
   return (
     <>
       <ul className="flex flex-col">
-        {(expanded ? rows : rows.slice(0, workShown)).map((row) => (
-          <li key={row.id} className="border-t border-border">
-            <WorkLink row={row} />
-          </li>
-        ))}
+        {(expanded ? entries : entries.slice(0, workShown)).map((entry) => {
+          const { key, node } = render(entry);
+          return (
+            <li key={key} className="border-t border-border">
+              {node}
+            </li>
+          );
+        })}
       </ul>
-      {!expanded && rows.length > workShown ? (
+      {!expanded && entries.length > workShown ? (
         <Button variant="outline" className="self-start" onClick={() => setExpanded(true)}>
-          Show all {rows.length}
+          Show all {entries.length}
         </Button>
       ) : null}
     </>
   );
 }
 
-/** Suggested work: the maintainers' wanted issues first, then the public snapshot's suggestions; GitHub stays the authority for taking it. */
-export function ProjectWork({ work, wanted, onRetry }: ProjectWorkProps) {
+function WorkList({ rows, empty }: { rows: ReadonlyArray<Row>; empty: boolean }) {
+  return <Expandable entries={rows} render={(row) => ({ key: row.id, node: <WorkLink row={row} /> })} empty={empty ? <p className="text-muted-foreground">Nothing open</p> : null} />;
+}
+
+/** Suggested work: the wanted items posted on Slop first, then the maintainers' wanted issues, then the public snapshot's suggestions; GitHub stays the authority for taking it. */
+export function ProjectWork({ work, wanted, items, onRetry }: ProjectWorkProps) {
+  const empty = items.length === 0;
   return (
     <section aria-label="Suggested work" className="flex flex-col gap-7">
       <h2 className={sectionTitle}>Suggested work</h2>
+      <Expandable entries={items} render={(item) => ({ key: `slop:${item.number}`, node: <SlopItem item={item} /> })} empty={null} />
       {work.status === "loading" ? (
         <Status presentation={{ tone: "Neutral", icon: "Spinner", label: "Loading work…" }} />
       ) : work.status === "failed" ? (
@@ -87,7 +117,7 @@ export function ProjectWork({ work, wanted, onRetry }: ProjectWorkProps) {
             Work unavailable.
           </Alert>
         ) : (
-          <WorkList rows={rowsOf(wanted.issues, [])} />
+          <WorkList rows={rowsOf(wanted.issues, [])} empty={empty} />
         )
       ) : (
         <DataState
@@ -95,7 +125,7 @@ export function ProjectWork({ work, wanted, onRetry }: ProjectWorkProps) {
           updatedAt={<time dateTime={work.generatedAt}>{formatDateTime(work.generatedAt)}</time>}
           onRetry={work.refreshFailed ? onRetry : undefined}
         >
-          <WorkList rows={rowsOf(wanted.issues, work.items)} />
+          <WorkList rows={rowsOf(wanted.issues, work.items)} empty={empty} />
         </DataState>
       )}
     </section>

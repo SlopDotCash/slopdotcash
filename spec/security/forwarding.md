@@ -83,8 +83,9 @@ identity. A stale, failed, disabled or mismatched observation refuses the send.
 A duplicate caller receives the recorded result through the existing replay
 lookup. A missing change count, a lost commit response or a missing/changed
 readback cannot lend a send claim. The external call has no lease against
-later D1 updates. A request that already read back its own claim may start
-late, but its response cannot write a different current claim.
+later D1 updates. A claim still submitting more than 60 seconds after it
+started may be marked uncertain. A request that already read back its own
+claim may start late, but its response cannot write a different current claim.
 
 ```quint
 pure def withReadiness(gate: SendGate, cache: R::Readiness, target: R::Target, checkedAtMs: int): SendGate =
@@ -130,8 +131,10 @@ rate-limit evidence. Those responses confirm this attempt created no copy and
 may include a bounded retry-after. The retry-after hint is bounded by one hour. Other exact refusals retain
 their failure class. Lost, malformed or otherwise unresolved responses stay uncertain and
 cannot be resent directly. A late accepted response that loses its compare
-and set is reconciled. The legacy fallback may move a still-submitting current
-row to uncertain via a separate fresh exact read. It never starts a second POST.
+and set is reconciled. The legacy fallback may move the current
+row to uncertain only while it is still submitting more than 60 seconds after
+its claim started, via a separate fresh exact read. It never starts a second
+POST.
 
 ```quint
 type PostResult = CopyUnknown | ThrottledNoCopy | DefiniteRetryable | DefiniteTerminal
@@ -224,6 +227,9 @@ Re-read the bound GHSA with valid reporter consent and separately check exact
 current intake repository, immutable author, submission marker and creation
 time. The allowed GitHub clock skew is five minutes. An advisory read error
 or 404 in this forwarded path keeps the canonical copy and stays submitted.
+A submitted copy whose receipt is not verified more than 24 hours after its
+send claim, while no contact state is pending, fails as unverifiable; it keeps
+its canonical copy and the saved case.
 The direct-origin adapter requires a live private vulnerability report in
 triage, draft or published state and treats 404 as a failed verification.
 Editable reporter credits and pasted links cannot establish authorship. A

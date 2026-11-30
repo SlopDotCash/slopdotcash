@@ -1,4 +1,4 @@
-// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit"
+// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"
 import {
   type Account, type Comment, type Commit, type GitHubWorld, type Issue, type Item, type Label, type Pull, type Repository, type Review,
   type TimelineEvent, blobSha, treeOf,

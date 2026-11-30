@@ -10,6 +10,7 @@ verification remain external evidence boundaries for the future shell.
 - [Public referred project list](./referralProjects.md)
 - [Custom referral name reservations](./referralCodes.md)
 - [Requested repos](./repoRequests.md)
+- [Wanted items on Slop](./wantedItems.md)
 - [Project automatic-closure consent](./closureConsent.md)
 - [Project registration](./projects.md)
 - [Reward asset verification](./rewardAsset.md)
@@ -29,3 +30,4 @@ verification remain external evidence boundaries for the future shell.
 - [Slopbot ready-label settings](./readyLabelSettings.md)
 - [Submission fee terms](./submissionFeeTerms.md)
 - [Submission fee settings](./submissionFeeSettings.md)
+- [Wallet sign-in](./walletSignIn.md)
