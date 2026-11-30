@@ -27660,7 +27660,7 @@
     },
     {
       "path": "spec/settlement/keeperLifecycle.md",
-      "sha256": "cce741c5c64b3f9f14fe80e42be542026222f0d4ec6275b0ced7657801e96c24",
+      "sha256": "35592f84edcc789920607ca3ab9b352d9f0dc4ac50d5418af8c07ad925c5984e",
       "module": "settlement__keeperLifecycle",
       "stories": [
         {
