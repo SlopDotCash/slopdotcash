@@ -31202,7 +31202,7 @@
     },
     {
       "path": "spec/settlement/referralDistributor.md",
-      "sha256": "a0b6e7cfa7012fa3372c9c9dbedf6d72b2953a3b46df1a9a80ebb3e4ac5b359e",
+      "sha256": "303f726a1f13a2d2c172add7631ee970f28c5da84d6a94cc7c049b20ebe34ee6",
       "module": "settlement__referralDistributor",
       "stories": [
         {
@@ -31211,11 +31211,11 @@
         },
         {
           "heading": "Story: Admit funded roots at sequential epochs",
-          "line": 74
+          "line": 76
         },
         {
           "heading": "Story: Claim only the unpaid cumulative difference",
-          "line": 118
+          "line": 134
         }
       ],
       "rules": [
@@ -31256,10 +31256,16 @@
         },
         {
           "heading": "Story: Admit funded roots at sequential epochs / Only exact token deposits increase the balance",
-          "line": 76,
+          "line": 78,
           "definitions": [
             "canDeposit",
-            "deposit",
+            "deposit"
+          ]
+        },
+        {
+          "heading": "Story: Admit funded roots at sequential epochs / The poster admits a funded root within the growth cap after the spacing",
+          "line": 93,
+          "definitions": [
             "liveRoot",
             "highWater",
             "canPostRoot",
@@ -31268,7 +31274,7 @@
         },
         {
           "heading": "Story: Admit funded roots at sequential epochs / Voiding the latest unclaimed epoch restores prior live spacing and high water",
-          "line": 103,
+          "line": 119,
           "definitions": [
             "canVoidLast",
             "voidLast"
@@ -31276,7 +31282,7 @@
         },
         {
           "heading": "Story: Claim only the unpaid cumulative difference / The wallet signs a valid active-root claim and receives its exact difference",
-          "line": 120,
+          "line": 136,
           "definitions": [
             "claimedBy",
             "claimDifference",
@@ -31287,7 +31293,7 @@
         },
         {
           "heading": "Story: Claim only the unpaid cumulative difference / Rescue waits a full year after every post and unpause, even after a void",
-          "line": 150,
+          "line": 166,
           "definitions": [
             "rescueAvailableAt",
             "canRescue",
@@ -31296,7 +31302,7 @@
         },
         {
           "heading": "Story: Claim only the unpaid cumulative difference / Configuration, retained claims and complete balance accounting never change retroactively",
-          "line": 171,
+          "line": 187,
           "definitions": [
             "alwaysUnconfiguredEmpty",
             "alwaysTimeValid",
@@ -31317,7 +31323,7 @@
         },
         {
           "heading": "Story: Claim only the unpaid cumulative difference / Simulation includes distinct roles, zero-based epochs and exact amounts",
-          "line": 207,
+          "line": 236,
           "definitions": [
             "tokenValues",
             "tokenUnitValues",
