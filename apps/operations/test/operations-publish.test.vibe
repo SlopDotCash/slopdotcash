@@ -140,6 +140,10 @@ function siteHost(site: Site): Handler {
   }
 }
 
+function deploymentNamed(problem: string) {
+  return problem.replace(/^https:\/\/[^ ]+\.pages\.dev /u, "deployment ")
+}
+
 function json(value: unknown, status: number, headers: Readonly<Record<string, string>> = {}) {
   return new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json", ...headers } })
 }
@@ -517,9 +521,9 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
         lost,
         published: pages.map((entry) => ({ branch: entry.branch, commitHash: entry.commitHash, commitDirty: entry.commitDirty, worker: entry.worker !== undefined })),
         reconciled: reconciled.length,
-        honest: typeof honest === "object" ? { matches: honest.artifactSha256 === target.manifestSha256, environment: honest.environment, dnsTlsHeaders: honest.dnsTlsHeaders } : honest,
-        deploymentData: typeof deploymentData === "object" ? { matches: deploymentData.artifactSha256 === target.manifestSha256, served: deploymentData.artifactSha256.startsWith("served:") } : deploymentData,
-        tampered: typeof tampered === "object" ? { matches: tampered.artifactSha256 === target.manifestSha256, served: tampered.artifactSha256.startsWith("served:") } : tampered,
+        honest: typeof honest === "object" ? { matches: honest.artifactSha256 === target.manifestSha256, environment: honest.environment, dnsTlsHeaders: honest.dnsTlsHeaders, problems: honest.problems } : honest,
+        deploymentData: typeof deploymentData === "object" ? { matches: deploymentData.artifactSha256 === target.manifestSha256, served: deploymentData.artifactSha256.startsWith("served:"), problems: deploymentData.problems.map(deploymentNamed) } : deploymentData,
+        tampered: typeof tampered === "object" ? { matches: tampered.artifactSha256 === target.manifestSha256, served: tampered.artifactSha256.startsWith("served:"), problems: tampered.problems.map(deploymentNamed) } : tampered,
         identityChecks,
         submissionFee,
         repoTables: { owned: repoOwners.size, undeclared: repoUndeclared },
@@ -552,9 +556,9 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
       lost: [`POST /accounts/${accountId}/pages/projects/${siteProject}/deployments`],
       published: [{ branch: "main", commitHash: sourceSha, commitDirty: false, worker: true }],
       reconciled: 1,
-      honest: { matches: true, environment: "Production", dnsTlsHeaders: true },
-      deploymentData: { matches: false, served: true },
-      tampered: { matches: false, served: true },
+      honest: { matches: true, environment: "Production", dnsTlsHeaders: true, problems: [] },
+      deploymentData: { matches: false, served: true, problems: ["deployment serves other bytes at data/leaderboard.json"] },
+      tampered: { matches: false, served: true, problems: ["deployment serves other bytes at index.html", "https://slop.cash serves other bytes at index.html"] },
       identityChecks: {
         publicOnly: { verdict: "IdentityPublicOnly", waits: [15_000, 30_000, 45_000], asked: ["api", "api", "api", "api", "page"] },
         pageMissing: { verdict: "identity app: The Slop Identity GitHub App lookup was rate limited (HTTP 403) and its public page answered HTTP 404.", waits: [15_000, 30_000, 45_000], asked: ["api", "api", "api", "api", "page"] },

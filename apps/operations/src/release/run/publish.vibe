@@ -240,7 +240,7 @@ effect function verifyServed(run: Run, target: Target, deploymentId: string) {
     dnsTlsHeaders: served.dnsTlsHeaders,
   }
   run.send({ type: "verifyServed", served: observation }) catch effect () => {
-    return try stop(run, "Published", "The deployment serves other bytes than the tested artifact or failed its DNS, TLS or header checks", undefined)
+    return try stop(run, "Published", `The deployment serves other bytes than the tested artifact or failed its DNS, TLS or header checks: ${served.problems.join("; ") || "the release record refused the observation"}`, undefined)
   }
 }
 

@@ -90,21 +90,26 @@ effect function controlText(site: string, name: string) {
   return new TextDecoder().decode(bytes)
 }
 
-effect function headersServed(origin: string, rules: ReadonlyArray<readonly [string, string]>) {
-  const response = try fetchedManually(`${origin}/`)
-  if (response?.status !== 200 || rules.length === 0) return false
-  return rules.every(([name, value]) => response.headers[name] === value)
+function answeredAs(response: HttpClientResponse.HttpClientResponse | undefined) {
+  return response === undefined ? "no answer" : `HTTP ${response.status}`
 }
 
-effect function redirectsServed(origin: string, rules: ReadonlyArray<{ readonly source: string; readonly target: string; readonly status: number }>) {
+effect function headerProblems(origin: string, rules: ReadonlyArray<readonly [string, string]>) {
+  if (rules.length === 0) return ["_headers names no global /* header"]
+  const response = try fetchedManually(`${origin}/`)
+  if (response?.status !== 200) return [`${origin}/ answered ${answeredAs(response)} to the header check`]
+  return rules.flatMap(([name, value]) => response.headers[name] === value ? [] : [`header ${name} on ${origin}/ is ${JSON.stringify(response.headers[name] ?? null)}, not ${JSON.stringify(value)}`])
+}
+
+effect function redirectProblems(origin: string, rules: ReadonlyArray<{ readonly source: string; readonly target: string; readonly status: number }>) {
+  const problems: string[] = []
   for (const rule of rules) {
     const response = try fetchedManually(`${origin}${rule.source}`)
     const location = response?.headers.location
-    if (response?.status !== rule.status || location === undefined) return false
-    const resolved = Effect.try(() => new URL(location, origin).href === new URL(rule.target, origin).href) catch () => false
-    if (!resolved) return false
+    const resolved = location !== undefined && (Effect.try(() => new URL(location, origin).href === new URL(rule.target, origin).href) catch () => false)
+    if (response?.status !== rule.status || !resolved) problems.push(`redirect ${rule.source} answered ${answeredAs(response)} to ${location ?? "no location"}, not ${rule.status} to ${rule.target}`)
   }
-  return true
+  return problems
 }
 
 effect function domainActive(project: string, host: string) {
@@ -114,13 +119,12 @@ effect function domainActive(project: string, host: string) {
   return domain?.status === "active"
 }
 
-export effect function providerChecks(origin: string, project: string, site: string) {
+export effect function providerProblems(origin: string, project: string, site: string) {
   const url = Effect.try(() => new URL(origin)) catch () => undefined
-  if (url === undefined || url.protocol !== "https:" || url.origin !== origin) return false
+  if (url === undefined || url.protocol !== "https:" || url.origin !== origin) return [`${origin} is not an https origin`]
   const headers = try controlText(site, "_headers")
   const redirects = try controlText(site, "_redirects")
-  if (headers === undefined || redirects === undefined) return false
-  if (!(try domainActive(project, url.host))) return false
-  if (!(try headersServed(origin, headerRules(headers)))) return false
-  return try redirectsServed(origin, redirectRules(redirects))
+  if (headers === undefined || redirects === undefined) return ["the bundle's _headers or _redirects is unreadable"]
+  if (!(try domainActive(project, url.host))) return [`the Pages domain ${url.host} of ${project} is not active`]
+  return [...try headerProblems(origin, headerRules(headers)), ...try redirectProblems(origin, redirectRules(redirects))]
 }
