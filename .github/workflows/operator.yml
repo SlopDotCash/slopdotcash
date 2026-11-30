@@ -258,9 +258,6 @@ jobs:
       github.triggering_actor == 'lalalune' &&
       inputs.operation == 'scanner-backup-restore'
     environment: slop-production
-    concurrency:
-      group: slop-production
-      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
