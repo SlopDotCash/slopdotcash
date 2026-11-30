@@ -4292,7 +4292,7 @@
     },
     {
       "path": "spec/contracts/solanaEscrow.md",
-      "sha256": "31934e032dd44c002c885c65fdf506e3d2292f40b7fd7a97fff54c208dd7aec3",
+      "sha256": "7d9d76dd1943812e4c8dbca341456488bf72e83f23d8bbf9a5b5c434141b2cf3",
       "module": "contracts__solanaEscrow",
       "stories": [
         {
@@ -4309,31 +4309,31 @@
         },
         {
           "heading": "Story: Rotate the identity authority with the owner and the rotation authority",
-          "line": 241
+          "line": 244
         },
         {
           "heading": "Story: Hold funds in one vault",
-          "line": 285
+          "line": 289
         },
         {
           "heading": "Story: Commit awards from free funds",
-          "line": 328
+          "line": 332
         },
         {
           "heading": "Story: Admit one funded monthly allocation per period within the owner's cap",
-          "line": 376
+          "line": 389
         },
         {
           "heading": "Story: Pledge free funds to future months irrevocably",
-          "line": 538
+          "line": 551
         },
         {
           "heading": "Story: Bind each actor's wallet with the attester and the wallet",
-          "line": 659
+          "line": 672
         },
         {
           "heading": "Story: Pay, refund and claim fees exactly",
-          "line": 726
+          "line": 739
         }
       ],
       "rules": [
@@ -4417,7 +4417,7 @@
         },
         {
           "heading": "Story: Create one project per owner, project ID and purpose / The pre-pledge build's 332-byte project grows to the current layout with no open pledges",
-          "line": 217,
+          "line": 220,
           "definitions": [
             "canCreatePrePledgeProject",
             "createPrePledgeProject",
@@ -4427,7 +4427,7 @@
         },
         {
           "heading": "Story: Rotate the identity authority with the owner and the rotation authority / The owner proposes, the rotation authority confirms and anyone executes after the delay",
-          "line": 243,
+          "line": 246,
           "definitions": [
             "live",
             "canProposeAuthorityRotation",
@@ -4445,7 +4445,7 @@
         },
         {
           "heading": "Story: Hold funds in one vault / Anyone deposits the exact amount, and only credited deposits enter the free balance",
-          "line": 287,
+          "line": 291,
           "definitions": [
             "free",
             "held",
@@ -4459,7 +4459,7 @@
         },
         {
           "heading": "Story: Hold funds in one vault / The vault holds exactly the free, reserved and accrued funds plus uncredited transfers, above its rent reserve",
-          "line": 310,
+          "line": 314,
           "definitions": [
             "alwaysVaultCovers",
             "alwaysFeesAccounted",
@@ -4469,7 +4469,7 @@
         },
         {
           "heading": "Story: Commit awards from free funds / The owner commits an ordinary award with the 2% fee or a bounty award with the 75/25 split",
-          "line": 330,
+          "line": 334,
           "definitions": [
             "recordable",
             "fundable",
@@ -4481,7 +4481,7 @@
         },
         {
           "heading": "Story: Commit awards from free funds / Reserves are exactly the unpaid awards plus outstanding monthly gross, and paid totals are exactly the paid awards",
-          "line": 358,
+          "line": 362,
           "definitions": [
             "alwaysReservedMatches",
             "alwaysPaidMatches",
@@ -4492,7 +4492,7 @@
         },
         {
           "heading": "Story: Admit one funded monthly allocation per period within the owner's cap / The owner sets the cap and turns monthly commitments on or off",
-          "line": 378,
+          "line": 391,
           "definitions": [
             "canSetMonthlyCommitment",
             "setMonthlyCommitment"
@@ -4500,7 +4500,7 @@
         },
         {
           "heading": "Story: Admit one funded monthly allocation per period within the owner's cap / Anyone records a signed, fully funded allocation once per period inside its window",
-          "line": 390,
+          "line": 403,
           "definitions": [
             "noSolMonth",
             "hasMonth",
@@ -4516,7 +4516,7 @@
         },
         {
           "heading": "Story: Admit one funded monthly allocation per period within the owner's cap / Anyone commits a proved leaf from its month's reserve",
-          "line": 444,
+          "line": 457,
           "definitions": [
             "leafProves",
             "settleable",
@@ -4528,7 +4528,7 @@
         },
         {
           "heading": "Story: Admit one funded monthly allocation per period within the owner's cap / Anyone returns a leaf that can never commit, and never a selective refund",
-          "line": 473,
+          "line": 486,
           "definitions": [
             "neverCommits",
             "canReleaseMonthlyAward",
@@ -4538,7 +4538,7 @@
         },
         {
           "heading": "Story: Admit one funded monthly allocation per period within the owner's cap / The owner releases the whole untouched reserve of a wrong-total month once, with the attester's signature",
-          "line": 494,
+          "line": 507,
           "definitions": [
             "canReleaseMonthlyReserve",
             "releaseMonthlyReserve",
@@ -4547,7 +4547,7 @@
         },
         {
           "heading": "Story: Admit one funded monthly allocation per period within the owner's cap / Each period has one month within the cap at admission, and outstanding gross is the sum of unsettled totals",
-          "line": 515,
+          "line": 528,
           "definitions": [
             "alwaysMonthsWellFormed",
             "alwaysOutstandingMatchesMonths",
@@ -4557,7 +4557,7 @@
         },
         {
           "heading": "Story: Pledge free funds to future months irrevocably / The owner pledges free funds to one period from the current one to eleven months ahead, raising and never lowering",
-          "line": 543,
+          "line": 556,
           "definitions": [
             "noPledge",
             "pledgeOf",
@@ -4573,7 +4573,7 @@
         },
         {
           "heading": "Story: Pledge free funds to future months irrevocably / Anyone closes an open pledge once its period is committed or the period's window has closed",
-          "line": 585,
+          "line": 598,
           "definitions": [
             "closePledge",
             "canExpirePledge",
@@ -4583,7 +4583,7 @@
         },
         {
           "heading": "Story: Pledge free funds to future months irrevocably / The owner deletes a closed pledge account for its rent, and its ended period is never pledged again",
-          "line": 605,
+          "line": 618,
           "definitions": [
             "canCloseMonthPledge",
             "closeMonthPledge",
@@ -4592,7 +4592,7 @@
         },
         {
           "heading": "Story: Pledge free funds to future months irrevocably / Open pledges never exceed the free balance, and a closed pledge's period was committed or its window closed",
-          "line": 619,
+          "line": 632,
           "definitions": [
             "alwaysPledgesCovered",
             "alwaysClosedPledgeEnded",
@@ -4604,7 +4604,7 @@
         },
         {
           "heading": "Story: Pledge free funds to future months irrevocably / A pledge's open amount never falls, and only a commit, a lapse or the owner's deletion ends it",
-          "line": 644,
+          "line": 657,
           "definitions": [
             "stepPledgeIrrevocable",
             "stepPledgeRecordKept"
@@ -4612,7 +4612,7 @@
         },
         {
           "heading": "Story: Bind each actor's wallet with the attester and the wallet / The identity authority and the destination both sign a binding for the project's network",
-          "line": 661,
+          "line": 674,
           "definitions": [
             "noSolBinding",
             "hasBinding",
@@ -4625,7 +4625,7 @@
         },
         {
           "heading": "Story: Bind each actor's wallet with the attester and the wallet / The owner vetoes the latest unpaid binding version once, inside a review window and within the cap",
-          "line": 694,
+          "line": 707,
           "definitions": [
             "vetoed",
             "canVetoBinding",
@@ -4636,7 +4636,7 @@
         },
         {
           "heading": "Story: Pay, refund and claim fees exactly / Anyone pays a matured obligation to its actor's latest unvetoed binding",
-          "line": 728,
+          "line": 741,
           "definitions": [
             "payable",
             "paidOut",
@@ -4653,7 +4653,7 @@
         },
         {
           "heading": "Story: Pay, refund and claim fees exactly / The owner withdraws free funds to its own account less the 2% fee",
-          "line": 769,
+          "line": 785,
           "definitions": [
             "refundable",
             "refunded",
@@ -4666,7 +4666,7 @@
         },
         {
           "heading": "Story: Pay, refund and claim fees exactly / Anyone moves all accrued fees to the fee recipient",
-          "line": 795,
+          "line": 809,
           "definitions": [
             "feesClaimed",
             "canClaimFees",
@@ -4678,7 +4678,7 @@
         },
         {
           "heading": "Story: Pay, refund and claim fees exactly / Simulation samples cover admitted and refused assets, windows, allocations and signers",
-          "line": 812,
+          "line": 826,
           "definitions": [
             "byValues",
             "successorValues",
