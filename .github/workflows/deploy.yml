@@ -878,6 +878,8 @@ jobs:
     if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.eligible == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    env:
+      VITEST_MAX_WORKERS: "2"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -888,11 +890,13 @@ jobs:
           job: release-code
           verification: ${{ needs.prepare.outputs.code_tests == 'true' && 'true' || 'false' }}
           solana: ${{ needs.prepare.outputs.code_tests == 'true' && 'true' || 'false' }}
+      - if: needs.prepare.outputs.code_tests == 'true'
+        run: pnpm all typecheck --concurrency=3
       - name: Run chain-backed tests in isolation
         if: needs.prepare.outputs.code_tests == 'true'
         run: pnpm all test --filter=@repo/contracts --filter=@repo/settlement --filter=@repo/fees --concurrency=1
       - if: needs.prepare.outputs.code_tests == 'true'
-        run: pnpm all typecheck test --concurrency=3
+        run: pnpm all test --concurrency=3
       - run: pnpm formal:check
       - name: Write the source-bound receipt
         env:
@@ -918,6 +922,8 @@ jobs:
     if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.prepare.outputs.state_models == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
+    env:
+      VITEST_MAX_WORKERS: "2"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
