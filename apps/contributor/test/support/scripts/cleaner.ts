@@ -47,11 +47,16 @@ export async function theSessionCleanerRedactsHomeAgentCredentialFileValues(): P
   const home = mkdtempSync(join(tmpdir(), "cleaner-home-"));
   const tokens: Record<string, string> = {
     claude: "claude-access-token-001",
+    claudeRefresh: "claude-refresh-token-001",
     codexKey: "codex-openai-key-000001",
     codexToken: "codex-access-token-00001",
+    codexId: "codex-id-token-0000001",
+    codexRefresh: "codex-refresh-token-001",
     gemini: "gemini-access-token-0001",
+    geminiRefresh: "gemini-refresh-token-0001",
     git: "git-credential-token-0001",
     wrangler: "wrangler-oauth-token-0001",
+    wranglerRefresh: "wrangler-refresh-token-001",
     kube: "kube-bearer-token-0000001",
     kubeKey: "kube-client-key-b64-000001",
   };
@@ -62,11 +67,11 @@ export async function theSessionCleanerRedactsHomeAgentCredentialFileValues(): P
     mkdirSync(join(home, ".config", "git"), { recursive: true });
     mkdirSync(join(home, ".wrangler", "config"), { recursive: true });
     mkdirSync(join(home, ".kube"), { recursive: true });
-    writeFileSync(join(home, ".claude", ".credentials.json"), JSON.stringify({ claudeAiOauth: { accessToken: tokens.claude, refreshToken: "claude-refresh-token-001" } }));
-    writeFileSync(join(home, ".codex", "auth.json"), JSON.stringify({ OPENAI_API_KEY: tokens.codexKey, tokens: { access_token: tokens.codexToken, refresh_token: "codex-refresh-token-001" } }));
-    writeFileSync(join(home, ".gemini", "oauth_creds.json"), JSON.stringify({ access_token: tokens.gemini, refresh_token: "gemini-refresh-token-0001" }));
+    writeFileSync(join(home, ".claude", ".credentials.json"), JSON.stringify({ claudeAiOauth: { accessToken: tokens.claude, refreshToken: tokens.claudeRefresh } }));
+    writeFileSync(join(home, ".codex", "auth.json"), JSON.stringify({ OPENAI_API_KEY: tokens.codexKey, tokens: { access_token: tokens.codexToken, refresh_token: tokens.codexRefresh, id_token: tokens.codexId } }));
+    writeFileSync(join(home, ".gemini", "oauth_creds.json"), JSON.stringify({ access_token: tokens.gemini, refresh_token: tokens.geminiRefresh }));
     writeFileSync(join(home, ".config", "git", "credentials"), `https://octocat:${tokens.git}@github.com`);
-    writeFileSync(join(home, ".wrangler", "config", "default.toml"), `oauth_token = "${tokens.wrangler}"\nrefresh_token = "wrangler-refresh-token-001"\n`);
+    writeFileSync(join(home, ".wrangler", "config", "default.toml"), `oauth_token = "${tokens.wrangler}"\nrefresh_token = "${tokens.wranglerRefresh}"\n`);
     writeFileSync(join(home, ".kube", "config"), `users:\n- name: minikube\n  user:\n    token: ${tokens.kube}\n    client-key-data: ${tokens.kubeKey}\n`);
     const context = { repoRoot: templateScripts, homeDir: home, env: {}, userName: "fixture", keepRepoFiles: true, isRepoFile: () => true };
     const raw: Event[] = [
