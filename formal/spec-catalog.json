@@ -734,7 +734,7 @@
     },
     {
       "path": "spec/backend/backlogRule.md",
-      "sha256": "8bffecbba9d4fa4aefe37cd718cbd02217afc84b933e2e25af429e30e56e7017",
+      "sha256": "b99df6b0a8b26e90c94dec9b221189df14ca41fac2214dd57e377bd5c6654f62",
       "module": "backend__backlogRule",
       "stories": [
         {
@@ -871,6 +871,7 @@
             "noticeDue",
             "lawNoticeSentOnce",
             "lawPreviewBeforeStart",
+            "lawOnlyDueNoticeSent",
             "lawNoticeBeforeStartOnlyPreview",
             "lawCatchUpSuppressesNotice",
             "sometimesNoticeSent",
@@ -885,6 +886,7 @@
             "nowMonthValues",
             "repositoryValues",
             "historyValues",
+            "kindValues",
             "keyValues",
             "byValues",
             "weight_storeRead",
@@ -15183,7 +15185,7 @@
     },
     {
       "path": "spec/operations/escrowQualification.md",
-      "sha256": "36c5dc5a52e4b5fd03ef841b1242ce8075d3325ad64a4505270cbe1fbd41e57d",
+      "sha256": "70ab09728535b678de9438413f5ee60d6dccd0ade0dfadc4f12ac2a27942eca8",
       "module": "operations__escrowQualification",
       "stories": [
         {
@@ -15192,7 +15194,7 @@
         },
         {
           "heading": "Story: Keep previously approved scope and evidence exceptions attached to their specific controls",
-          "line": 218
+          "line": 225
         }
       ],
       "rules": [
@@ -15231,7 +15233,7 @@
         },
         {
           "heading": "Story: Qualify escrow one network at a time with an explicitly approved scope / Each new attempt passes current checks, fits the remaining budget, and binds the exact scoped operation",
-          "line": 88,
+          "line": 92,
           "definitions": [
             "fresh",
             "allowedOperation",
@@ -15249,7 +15251,7 @@
         },
         {
           "heading": "Story: Qualify escrow one network at a time with an explicitly approved scope / Missing or mismatched evidence holds the attempt, and finalized failure stops further actions",
-          "line": 125,
+          "line": 132,
           "definitions": [
             "canMissReceipt",
             "missReceipt",
@@ -15273,7 +15275,7 @@
         },
         {
           "heading": "Story: Qualify escrow one network at a time with an explicitly approved scope / Completed lanes do not repeat, and Ethereum requires both shared EVM qualifications and its own evidence",
-          "line": 172,
+          "line": 179,
           "definitions": [
             "ActivationEvidence",
             "canCompleteLane",
@@ -15298,7 +15300,7 @@
         },
         {
           "heading": "Story: Keep previously approved scope and evidence exceptions attached to their specific controls / Native and Token-2022 qualification requires the whole asset flow and a reviewed authorization for the particular action",
-          "line": 220,
+          "line": 227,
           "definitions": [
             "TokenFacts",
             "AssetChecks",
@@ -15312,7 +15314,7 @@
         },
         {
           "heading": "Story: Keep previously approved scope and evidence exceptions attached to their specific controls / Solana upgrade evidence still includes deterministic build, exact on-chain bytes, public testnet and owner authorization",
-          "line": 252,
+          "line": 259,
           "definitions": [
             "SolanaUpgradeEvidence",
             "ExistingSolanaStep",
@@ -15322,12 +15324,14 @@
             "recordHistoricalSolana",
             "stepHistoricalEvidenceSignsNothing",
             "stepHistoricalStepsOnce",
+            "solanaHistoryChecked",
+            "stepSolanaAttemptAfterHistory",
             "sometimesHistoricalRecorded"
           ]
         },
         {
           "heading": "Story: Keep previously approved scope and evidence exceptions attached to their specific controls / Sample plans, receipts and checks cover the allowed progression and conflicting evidence",
-          "line": 279,
+          "line": 291,
           "definitions": [
             "planValues",
             "evidenceValues",
@@ -15371,7 +15375,7 @@
         },
         {
           "target": "../settlement/money.md",
-          "line": 225
+          "line": 232
         }
       ]
     },
@@ -18097,7 +18101,7 @@
     },
     {
       "path": "spec/points/census.md",
-      "sha256": "8e521e7637500e13501e31fa2f44cb758f0521517d5771b4edb0b0a3ddc23c78",
+      "sha256": "6f0b0be22f2ef36bae534397322410aefb3026b48eb3e336e601b36cdfa3b13f",
       "module": "points__census",
       "stories": [
         {
@@ -18106,7 +18110,7 @@
         },
         {
           "heading": "Story: Reapply the current bands to eligible unpaid September and October work only",
-          "line": 460
+          "line": 525
         }
       ],
       "rules": [
@@ -18143,12 +18147,22 @@
             "canFinish",
             "finish",
             "sometimesOnePageReady",
-            "sometimesEmptyReady"
+            "sometimesEmptyReady",
+            "MergedRef",
+            "mergedNumberRepeated",
+            "mergedCensusAgrees",
+            "lawSearchEntryMustMatchConnection",
+            "lawConnectionOnlyEntryNeedsExactHydration",
+            "lawRepeatedMergedNumberStops",
+            "entryValues",
+            "searchValues",
+            "connectionValues",
+            "hydratedValues"
           ]
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / Every retained item has a deterministic, fail-closed selection decision with all its reasons",
-          "line": 109,
+          "line": 137,
           "definitions": [
             "Reason",
             "Status",
@@ -18173,7 +18187,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / Only a complete census is ready for publication",
-          "line": 163,
+          "line": 204,
           "definitions": [
             "alwaysItemsDistinct",
             "alwaysCursorsDistinct",
@@ -18186,7 +18200,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / A maintainer claim counts only from a trusted association or a claim label, and a claim comment lapses after seven days",
-          "line": 177,
+          "line": 218,
           "definitions": [
             "claimMaxAgeMs",
             "ClaimSource",
@@ -18209,7 +18223,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget",
-          "line": 239,
+          "line": 280,
           "definitions": [
             "maxGenerationCost",
             "rateLimitReserve",
@@ -18240,7 +18254,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / A split Search range whose children disagree with the parent count is repeated once",
-          "line": 324,
+          "line": 365,
           "definitions": [
             "searchSafeResultLimit",
             "minimumSearchSliceMs",
@@ -18253,6 +18267,18 @@
             "lawReconciledSplitCollected",
             "lawLargeRangeSplits",
             "lawMinimumRangeNeverSplits",
+            "RangeOutcome",
+            "rangeOutcome",
+            "lawUnsplittableRangeRefused",
+            "lawPageCountChangeRefused",
+            "lawReconciledRangeCollected",
+            "secondAtOrAfter",
+            "splitMidpoint",
+            "lawRangeBoundsWholeSeconds",
+            "lawSplitFallsInsideOnWholeSecond",
+            "msValues",
+            "fromMsValues",
+            "toMsValues",
             "parentCountValues",
             "childrenUniqueValues",
             "cursorUniqueValues",
@@ -18261,7 +18287,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / An optional discussion probe starts only with two available points and never waits for quota to probe",
-          "line": 373,
+          "line": 438,
           "definitions": [
             "probeCost",
             "ProbeAnswer",
@@ -18280,7 +18306,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / Simulation samples include repeated cursors, count changes and blocked items",
-          "line": 413,
+          "line": 478,
           "definitions": [
             "human",
             "emptyPage",
@@ -18298,7 +18324,7 @@
         },
         {
           "heading": "Story: Reapply the current bands to eligible unpaid September and October work only / The band reapplication touches only eligible unpaid work from 1 September through 31 October 2026",
-          "line": 466,
+          "line": 531,
           "definitions": [
             "AwardStage",
             "BandedWork",
@@ -18336,7 +18362,7 @@
         },
         {
           "target": "./ingestion.md",
-          "line": 272
+          "line": 313
         }
       ]
     },
@@ -20371,18 +20397,18 @@
     },
     {
       "path": "spec/points/profiles.md",
-      "sha256": "7f67fc527b06ab8a9071bef35b3de2bcaf6e1b5cdd4ad809f615c9fcd7f4ce83",
+      "sha256": "54ed394559f645d05ea35b8d551476a5f799facd1b5f9ee91308e9d9f30cae53",
       "module": "points__profiles",
       "stories": [
         {
           "heading": "Story: Publish a profile census that never loses counts",
-          "line": 23
+          "line": 32
         }
       ],
       "rules": [
         {
           "heading": "Story: Publish a profile census that never loses counts / A profile census carries the counts of removed repositories forward",
-          "line": 25,
+          "line": 34,
           "definitions": [
             "ProfilePhase",
             "Target",
@@ -20405,7 +20431,7 @@
         },
         {
           "heading": "Story: Publish a profile census that never loses counts / A renamed repository is followed by its permanent registry identity",
-          "line": 69,
+          "line": 76,
           "definitions": [
             "canRecordRepository",
             "recordRepository",
@@ -20417,7 +20443,7 @@
         },
         {
           "heading": "Story: Publish a profile census that never loses counts / A missing issue history is recorded as a coverage gap, never as zero",
-          "line": 99,
+          "line": 106,
           "definitions": [
             "canRecordIssue",
             "recordIssue",
@@ -20441,7 +20467,7 @@
         },
         {
           "heading": "Story: Publish a profile census that never loses counts / Simulation samples rename, remove and re-add repositories",
-          "line": 166,
+          "line": 173,
           "definitions": [
             "targetsValues",
             "tallyValues",
@@ -22320,7 +22346,7 @@
     },
     {
       "path": "spec/security/assessment.md",
-      "sha256": "669d10d60efff1f45a1a2e14c1a607fb7fab35e4fbdc8e6673557938cbb5db97",
+      "sha256": "5e6abf894e464ed00a43f95740d6e00776a50119266b5e92470f50ab50da5261",
       "module": "security__assessment",
       "stories": [
         {
@@ -22355,7 +22381,7 @@
         },
         {
           "heading": "Story: Assess the current qualified report version once at a time / A new report version and screening qualification come from the screening record",
-          "line": 64,
+          "line": 66,
           "definitions": [
             "canObserveVersion",
             "observeVersion",
@@ -22374,7 +22400,7 @@
         },
         {
           "heading": "Story: Assess the current qualified report version once at a time / A case received without Slop intake is qualified at its receipt version",
-          "line": 89,
+          "line": 91,
           "definitions": [
             "canObserveReceiptQualified",
             "observeReceiptQualified"
@@ -22382,7 +22408,7 @@
         },
         {
           "heading": "Story: Assess the current qualified report version once at a time / Simulation samples",
-          "line": 113,
+          "line": 115,
           "definitions": [
             "nowMsValues",
             "sourceValues",
@@ -22411,11 +22437,11 @@
         },
         {
           "target": "./terms.md",
-          "line": 23
+          "line": 25
         },
         {
           "target": "./screening.md",
-          "line": 66
+          "line": 68
         }
       ]
     },
@@ -25239,7 +25265,7 @@
     },
     {
       "path": "spec/security/sandbox.md",
-      "sha256": "d53c622c912252e7eb5f6a2475443721e2fee49805ca320b3f20c69725afef98",
+      "sha256": "10161cbd4704f276666d3728985fa4162b04705bafa1011b42c432a94b30b712",
       "module": "security__sandbox",
       "stories": [
         {
@@ -25282,6 +25308,8 @@
           "definitions": [
             "canDestroy",
             "destroy",
+            "leadsToDestroyed",
+            "fair_destroy",
             "completed",
             "stepNeverReleasesQuarantine",
             "alwaysExecutionNeedsIsolation",

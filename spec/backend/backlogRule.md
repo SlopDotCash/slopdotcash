@@ -256,22 +256,26 @@ contributor or an amount.
 At most one notice is due for a project in a run: before 1 December 2026,
 only the preview when the project would leave; from 1 December 2026 onward,
 the out notice when it has left rotation, otherwise the warning when
-dormancy is four days away and no catch-up pause is running.
+dormancy is four days away and no catch-up pause is running. Only the
+notice due is sent, and none when nothing is due.
 
 ```quint
 pure val inboxKind = "project_revision"
 pure val backlogRuleKeyPrefix = "backlog-rule:"
-pure def canSendNotice(s: Backlog, key: str, by: str): bool = by == schedule and not(s.sentKeys.contains(key))
-pure def sendNotice(s: Backlog, key: str, by: str): Backlog = { ...s, sentKeys: s.sentKeys.union(Set(key)) }
+pure def canSendNotice(s: Backlog, kind: str, key: str, by: str): bool =
+  by == schedule and kind != "none" and kind == noticeDue(s) and not(s.sentKeys.contains(key))
+pure def sendNotice(s: Backlog, kind: str, key: str, by: str): Backlog = { ...s, sentKeys: s.sentKeys.union(Set(key)) }
 pure def noticeDue(s: Backlog): str =
   if (s.now < startsAtHours) (if (wouldLeave(s)) "preview" else "none")
   else if (outOfRotation(s)) "out"
   else if (s.active and not(s.exempt) and not(catchUpRunning(s)) and dormantWarningDue(s.reads, s.now)) "warn"
   else "none"
-pure def lawNoticeSentOnce(s: Backlog, key: str): bool =
-  s.sentKeys.contains(key) implies not(canSendNotice(s, key, schedule))
+pure def lawNoticeSentOnce(s: Backlog, kind: str, key: str): bool =
+  s.sentKeys.contains(key) implies not(canSendNotice(s, kind, key, schedule))
 pure def lawPreviewBeforeStart(s: Backlog, key: str): bool =
-  (s.now < startsAtHours and wouldLeave(s) and not(s.sentKeys.contains(key))) implies canSendNotice(s, key, schedule)
+  (s.now < startsAtHours and wouldLeave(s) and not(s.sentKeys.contains(key))) implies canSendNotice(s, "preview", key, schedule)
+pure def lawOnlyDueNoticeSent(s: Backlog, kind: str, key: str): bool =
+  canSendNotice(s, kind, key, schedule) implies (kind == noticeDue(s) and noticeDue(s) != "none")
 pure def lawNoticeBeforeStartOnlyPreview(s: Backlog): bool =
   s.now < startsAtHours implies (noticeDue(s) == "none" or noticeDue(s) == "preview")
 pure def lawCatchUpSuppressesNotice(s: Backlog): bool =
@@ -296,6 +300,7 @@ pure val lastStartMonthValues = Set(0, 202611, 202612)
 pure val nowMonthValues = Set(202611, 202612)
 pure val repositoryValues = Set(0, 1)
 pure val historyValues = Set(List(), List(498912))
+pure val kindValues = Set("none", "preview", "warn", "out")
 pure val keyValues = Set("backlog-rule:example:preview", "backlog-rule:example:warn:2026-11-25T08:00:00.000Z", "backlog-rule:example:out:backlog:2026-11-25T08:00:00.000Z")
 pure val byValues = Set(owner, registry, schedule, browserReader, discoveryServer, slopbot)
 pure val weight_storeRead = 3
@@ -306,5 +311,6 @@ pure val eval_witness_sometimesCatchUpKeepsListed = (("observeClock", 498912, sc
   ("startCatchUp", 499248, 202612, owner), ("browserRead", true, browserReader))
 pure val eval_witness_sometimesCatchUpRecorded = (("observeClock", 498912, schedule), ("startCatchUp", 499248, 202612, owner),
   ("recordCatchUp", schedule))
-pure val eval_witness_sometimesNoticeSent = ("sendNotice", "backlog-rule:example:preview", schedule)
+pure val eval_witness_sometimesNoticeSent = (("storeRead", 0, 50, 0, schedule),
+  ("sendNotice", "preview", "backlog-rule:example:preview", schedule))
 ```
