@@ -1,6 +1,6 @@
 // spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/operations/notifications.md, "The Inbox shows one delivery word and never the address, digest, provider reference or attempt count"; spec/slopbot/appeals.md, "Only a moderator other than the appellant decides an escalated appeal"
 import type { InboxNotice, NotificationsPage } from "@repo/operations/client";
-import { Button, EmptyState, ListItem, cn } from "@repo/ui";
+import { Button, EmptyState, ListItem, Skeleton, cn } from "@repo/ui";
 import { Bell, Check, CircleDollarSign, FolderGit2, Inbox, Lock, MailWarning, ShieldCheck, Wallet } from "lucide-react";
 import { formatDateTime } from "../../app/format.ts";
 import { awaitsAcknowledgment, unreadKeys } from "../../flows/account/inbox.vibe";
@@ -81,6 +81,24 @@ export function InboxItem({ notice, busy = false, onMark, onAcknowledge }: Inbox
         </>
       }
     />
+  );
+}
+
+/** Rows in the shape of Inbox rows while they load. */
+export function RowsSkeleton({ rows = 4 }: { rows?: number }) {
+  return (
+    <ul aria-hidden>
+      {Array.from({ length: rows }, (_, row) => (
+        <li key={row} className="flex items-center gap-3 border-b border-border py-3 last:border-0">
+          <Skeleton className="size-9 shrink-0" />
+          <div className="flex flex-1 flex-col gap-1.5">
+            <Skeleton className="h-4 w-2/3" />
+            <Skeleton className="h-3 w-1/3" />
+          </div>
+          <Skeleton className="h-3 w-16" />
+        </li>
+      ))}
+    </ul>
   );
 }
 

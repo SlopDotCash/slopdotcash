@@ -183,7 +183,7 @@ Work may earn acceptance and Points without a funded award. A pause stops contri
 4. Preview the public page and generated skills.
 5. Install Slopbot and complete admission clearance.
 6. Publish the project when all setup requirements pass.
-7. Review work and authorized private cases; manage unresolved assessments in Inbox.
+7. Review work and authorized private cases; see unresolved assessments on the project's Settings page.
 8. Adjust monthly allocations or decide individual bounty awards under the published terms.
 9. Publish later changes as immutable revisions.
 
@@ -841,7 +841,7 @@ Administrators manage Featured placement, authorized exceptions, restrictions, a
 
 Moderators are `lalalune` (GitHub actor 18633264) and `drew-dot-com` (202660855). Escalate when an appellant or maintainer rejects Slopbot's proposed resolution. Escalate appeals or disputes that involve bans, confirmed malice, private security cases, or debits of at least 240 Points. Escalate a repeat appeal of a finding on an item whose earlier appeal was denied, awaits a moderator, or has an unanswered deny draft, so a new revision cannot reopen that debit without a moderator; the same check runs again before an appellant accepts an uphold draft (operator decisions, 21 November 2026). Escalate when Slopbot's confidence is below 0.9. Escalate an appeal still unresolved after seven days.
 
-Incomplete ordinary PR assessments appear once in the current maintainers' and administrators' private Inbox. Show the public PR and retry state. Retain the entry through retries and remove it on completion. Recheck authority on each read; unavailable checks produce a retryable failure. Never expose this queue to unrelated or former maintainers.
+Incomplete ordinary PR assessments appear once in a private queue for the current maintainers and administrators. Owner decision, 30 November 2026: the queue is not part of the Inbox; administrators see it on the administration page and maintainers on their project's Settings page, and an Inbox read never builds it. A read by anyone but an administrator names one project and checks GitHub authority only for that project's repositories. Show the public PR and retry state. Retain the entry through retries and remove it on completion. Recheck authority on each read; unavailable checks produce a retryable failure. Never expose this queue to unrelated or former maintainers.
 
 ### Notifications
 

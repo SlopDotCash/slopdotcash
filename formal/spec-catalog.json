@@ -33763,7 +33763,7 @@
           ]
         },
         {
-          "heading": "Story: Keep a private assessment read bound to the current authority / A read captures its actor, exact registry binding and response route",
+          "heading": "Story: Keep a private assessment read bound to the current authority / A read captures its actor, project scope and exact registry binding",
           "line": 67,
           "definitions": [
             "QueueRoute",

@@ -1,10 +1,9 @@
-// spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/frontend/navigation.md, "An identity refresh applies only within the navigation lifetime that requested it"; spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/slopbot/assessmentInbox.md, "A read captures its actor, exact registry binding and response route"
+// spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/frontend/navigation.md, "An identity refresh applies only within the navigation lifetime that requested it"; spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
 import { type InboxNotice, type NotificationsPage, acknowledgeCaseNotice, isNotificationEventKey, listNotices, markNoticesRead, maxNotificationMark } from "@repo/operations/client"
 import { ActorChanged, type CallFailure, call } from "../../platform/api.vibe"
 import { type ReadFailure, type Resource, Unreadable, resource } from "../../reads/resource.vibe"
 import { BrowserSession } from "../../session/browserSession.vibe"
 import { Session, actorNumber } from "../../session/session.vibe"
-import { queueValid } from "./assessments.vibe"
 
 export const inboxLimitBytes = 1_048_576
 export const receiptLimitBytes = 1024
@@ -58,14 +57,9 @@ function validNotice(notice: InboxNotice): boolean {
     && (notice.acknowledgedAt === undefined || notice.acknowledgedAt === null || timestamp(notice.acknowledgedAt))
 }
 
-function validBundledQueue(page: NotificationsPage): boolean {
-  const queue = page.incompleteAssessments
-  return queue === undefined || queue === null || (queueValid(queue) && queue.recipientGithubId === page.recipientGithubId)
-}
-
 export function validInboxPage(page: NotificationsPage): boolean {
   return recipientPattern.test(page.recipientGithubId) && page.notifications.every(validNotice) && Number.isSafeInteger(page.unread) && page.unread >= 0
-    && (page.nextCursor === null || validCursor(page.nextCursor)) && validBundledQueue(page)
+    && (page.nextCursor === null || validCursor(page.nextCursor))
 }
 
 export function unreadKeys(page: NotificationsPage): ReadonlyArray<string> {

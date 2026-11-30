@@ -1,11 +1,12 @@
-// spec/slopbot/assessmentInbox.md, "Only a matching accepted final outcome at or after the gap resolves it"; spec/slopbot/assessmentInbox.md, "A read captures its actor, exact registry binding and response route"; spec/slopbot/assessmentInbox.md, "A departed page or changed actor cannot display a late queue response"; spec/slopbot/assessmentInbox.md, "Denial clears the item and uncertain authority is retryable"
+// spec/slopbot/assessmentInbox.md, "Only a matching accepted final outcome at or after the gap resolves it"; spec/slopbot/assessmentInbox.md, "A read captures its actor, project scope and exact registry binding"; spec/slopbot/assessmentInbox.md, "A departed page or changed actor cannot display a late queue response"; spec/slopbot/assessmentInbox.md, "Denial clears the item and uncertain authority is retryable"
 import type { IncompleteAssessments as Queue } from "@repo/slopbot/client";
 import { Alert, Button, ListItem, Status } from "@repo/ui";
 import { Clock, LoaderCircle } from "lucide-react";
 import { useState } from "react";
 import { formatDateTime } from "../../app/format.ts";
+import type { PageRuntime } from "../../app/runtime.vibe";
+import { loadAssessmentQueue } from "../../flows/account/assessments.vibe";
 import { useMounted } from "../security/program/hooks.ts";
-import { type InboxRuntime, assessmentPage } from "./runtime.vibe";
 
 export type IncompleteAssessmentsProps = {
   /** The page shown, once read. */
@@ -52,7 +53,7 @@ function Progress({ item, now }: { item: Queue["items"][number]; now: number }) 
   return <Status presentation={{ tone: "Neutral", icon: "Dot", label: "Queued" }} />;
 }
 
-/** Pull requests of the maintainer's projects whose assessment has not finished, with when each is tried again. */
+/** Pull requests of the maintained or administered projects whose assessment has not finished, with when each is tried again. */
 export function IncompleteAssessments({ queue, now, failed = false, hasEarlier = false, onEarlier, onMore, onRetry }: IncompleteAssessmentsProps) {
   if (!failed && (queue === undefined || (queue.items.length === 0 && !hasEarlier))) return null;
   const next = queue?.next ?? null;
@@ -103,18 +104,19 @@ export function IncompleteAssessments({ queue, now, failed = false, hasEarlier =
 
 type Controls = Omit<IncompleteAssessmentsProps, "queue" | "failed" | "now">;
 
-type DirectProps = Controls & { section: InboxRuntime; actor: string; cursor: string | null };
+type QueueRead = { runtime: PageRuntime; actor: string; project: string | null; cursor: string | null; onAccessLost: () => void };
 
-function DirectPage({ section, actor, cursor, ...controls }: DirectProps) {
-  const read = useMounted(section, () => assessmentPage(actor, cursor));
+function QueuePage({ runtime, actor, project, cursor, onAccessLost, ...controls }: QueueRead & Controls) {
+  const read = useMounted(runtime, () => loadAssessmentQueue(actor, cursor, project));
   if (read.status === "running") return null;
   if (read.status === "failed") return <IncompleteAssessments failed now={0} {...controls} />;
   const shown = read.value;
   switch (shown.kind) {
     case "ready":
       return <IncompleteAssessments queue={shown.queue} now={shown.at} {...controls} />;
-    case "retry":
     case "refresh":
+      return <IncompleteAssessments failed now={0} {...controls} onRetry={onAccessLost} />;
+    case "retry":
       return <IncompleteAssessments failed now={0} {...controls} />;
     case "suppressed":
       return null;
@@ -126,19 +128,18 @@ function DirectPage({ section, actor, cursor, ...controls }: DirectProps) {
 }
 
 export type AssessmentQueueProps = {
-  section: InboxRuntime;
+  runtime: PageRuntime;
   actor: string;
-  /** The first page as the Inbox read bundled it; `null` when the queue was unavailable to that read. */
-  initial: Queue | null;
-  /** When the Inbox read that bundled `initial`, in milliseconds since the epoch. */
-  loadedAt: number;
+  /** The project whose queue is read; `null` reads every project, which only an administrator is given. */
+  project: string | null;
+  /** Called when the read says the account's access changed, so the page checks it again. */
+  onAccessLost: () => void;
 };
 
-/** The assessment queue of `actor`: the first page from the Inbox read, later pages and retries from the queue's own route; a read that outlives its page or account shows nothing and reloads the Inbox. */
-export function AssessmentQueue({ section, actor, initial, loadedAt }: AssessmentQueueProps) {
+/** The assessment queue of `actor` on the administration page or a project's Settings page, read through the queue's own route; a read that outlives its account shows nothing. */
+export function AssessmentQueue({ runtime, actor, project, onAccessLost }: AssessmentQueueProps) {
   const [cursor, setCursor] = useState<string | null>(null);
   const [earlier, setEarlier] = useState<ReadonlyArray<string | null>>([]);
-  const [retries, setRetries] = useState(0);
   const [reads, setReads] = useState(0);
   const controls: Controls = {
     hasEarlier: earlier.length > 0,
@@ -152,11 +153,7 @@ export function AssessmentQueue({ section, actor, initial, loadedAt }: Assessmen
       setCursor(next);
       setReads(reads + 1);
     },
-    onRetry: () => {
-      setRetries(retries + 1);
-      setReads(reads + 1);
-    },
+    onRetry: () => setReads(reads + 1),
   };
-  if (retries === 0 && cursor === null) return <IncompleteAssessments queue={initial ?? undefined} failed={initial === null} now={loadedAt} {...controls} />;
-  return <DirectPage key={reads} section={section} actor={actor} cursor={cursor} {...controls} />;
+  return <QueuePage key={reads} runtime={runtime} actor={actor} project={project} cursor={cursor} onAccessLost={onAccessLost} {...controls} />;
 }

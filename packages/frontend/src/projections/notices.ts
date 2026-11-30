@@ -51,8 +51,8 @@ const presentations: Readonly<Record<NotificationKind, (n: Notice) => NoticePres
   reinstatement_denied: (n) => present(`${n.subject} reinstatement denied`, "Open project"),
   reinstatement_review: (n) => present(`Review ${n.subject} reinstatement`, "Open admin"),
   payout_exception: payoutException,
-  security_case: (n) => present(`Case ${n.subject} updated`, "Open security cases"),
-  security_report_received: (n) => present(`Report ${n.subject} received`, "Open security cases"),
+  security_case: (n) => present(`Case ${n.subject.slice(-8)} updated`, "Open security cases"),
+  security_report_received: (n) => present(`Report ${n.subject.slice(-8)} received`, "Open security cases"),
   slopbot_appeal_review: (n) =>
     n.eventKey.startsWith(disputeKey)
       ? present(n.pointsDisputeReceipt ? "Points dispute filed" : "Points dispute to review", "Open Points review")

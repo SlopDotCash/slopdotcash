@@ -588,7 +588,7 @@ const noticeLink = (subject: string) => named("link", `${subject} settings chang
 
 // spec/operations/notifications.md, "Story: Read, acknowledge and escalate private case notices"
 describe("Read, acknowledge and escalate private case notices", () => {
-  // spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/slopbot/assessmentInbox.md, "A read captures its actor, exact registry binding and response route"
+  // spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/slopbot/assessmentInbox.md, "A read captures its actor, project scope and exact registry binding"
   it("the Inbox pages notices, marks one or a whole page", async () => {
     await site.allow(...expectedFailures);
     await seedNotices(users.rae, 101);

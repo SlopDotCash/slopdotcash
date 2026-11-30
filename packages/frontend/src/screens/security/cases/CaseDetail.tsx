@@ -1,6 +1,6 @@
 // spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery"; spec/frontend/reportDetails.md, "An individual mount or close changes only its own submission"; spec/frontend/reportDetails.md, "Private report IDs scope both heading references"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/security/cases.md, "An award commits only under paid terms, eligibility and project clearance"; spec/security/cases.md, "An independent moderator upholds or returns the appeal"
-import { Alert, Button, CopyButton, Disclosure, ExternalLink, Metric, MetricGrid, Progress, Spinner, Status } from "@repo/ui";
-import { ArrowRight, Check, GitBranch, LockKeyhole, ShieldCheck, UserRound, Wallet } from "lucide-react";
+import { Alert, Button, CopyButton, DataState, Disclosure, ExternalLink, Metric, MetricGrid, Progress, Skeleton, Status } from "@repo/ui";
+import { Check, GitBranch, LockKeyhole, ShieldCheck, UserRound, Wallet } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { formatDateTime } from "../../../app/format.ts";
 import { useView } from "../../account/useView.ts";
@@ -298,14 +298,14 @@ function History({ record }: { record: SecurityCase }) {
   );
 }
 
-/** One private case as its current roles may read it: next step, receipt, award, payout, analysis, actions and history. */
+/** One private case as its current roles may read it, below the row that names its next step: receipt, award, payout, analysis, actions and history. */
 export function CaseDetailView({ record, note, refreshError, onReload, retrying, retryError, onRetry, onSend, onPaymentStart, payment }: CaseDetailViewProps) {
   const owner = record.view === "restricted";
   const response = ownerResponse(record);
   const pending = awardPending(record);
   const headingId = `case-${record.id}`;
   return (
-    <article aria-labelledby={headingId} className="flex flex-col gap-6 rounded-lg border border-border bg-card p-6">
+    <article aria-labelledby={headingId} className="flex flex-col gap-6">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h3 id={headingId} className="text-lg font-semibold text-foreground">
           {caseTitle(record)} · {record.projectId}
@@ -320,13 +320,6 @@ export function CaseDetailView({ record, note, refreshError, onReload, retrying,
         </p>
       ) : null}
       {refreshError ? <StaleNotice error={refreshError} onRetry={onReload} /> : null}
-      <p className="flex items-start gap-2">
-        <ArrowRight aria-hidden className="mt-1 size-4 shrink-0" />
-        <span className="inline-flex flex-wrap items-center gap-2">
-          {record.nextStep}
-          {record.nextStepDueAt ? <TimeChip at={record.nextStepDueAt} name="Due" /> : null}
-        </span>
-      </p>
       <dl className="flex flex-col gap-2">
         <CaseFact term="Receipt">
           <Receipt record={record} />
@@ -394,7 +387,7 @@ export function CaseDetail({ runtime, owner, caseId, payment }: CaseDetailProps)
   const [notice, setNotice] = useState<Presentation | null>(null);
   const reload = () => void run(runtime, reloadCase(owner));
   const changed = (record: SecurityCase | null) => void run(runtime, caseChanged(owner, record));
-  if (shown === undefined || shown.owner !== owner || shown.caseId !== caseId || shown.loaded.status === "loading") return <Spinner size="sm" label="Loading case…" />;
+  if (shown === undefined || shown.owner !== owner || shown.caseId !== caseId || shown.loaded.status === "loading") return <DataState status="Loading" skeleton={<Skeleton className="h-40" />} />;
   const loaded = shown.loaded;
   if (loaded.status !== "ready")
     return (

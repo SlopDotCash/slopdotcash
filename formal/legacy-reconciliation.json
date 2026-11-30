@@ -10207,10 +10207,9 @@
           "status": "rule",
           "spec": "spec/slopbot/assessmentInbox.md",
           "defs": [
-            "read",
-            "failureStatus"
+            "read"
           ],
-          "note": "An invalid cursor makes the read Unavailable with 400 direct or 200 bundled; cursor parsing itself is outside the projection."
+          "note": "An invalid cursor makes the read Unavailable with 400 direct or 200 bundled; cursor parsing itself is outside the projection. Owner decision of 30 November 2026 removed the bundled Inbox route; the queue answers only on its own route."
         }
       },
       "scenarios": {
@@ -10224,22 +10223,16 @@
           "note": "A configured administrator is assessable without a GitHub lookup, so a permission outage does not block the item."
         },
         "bundledAuthorityOutageKeepsOrdinaryNoticeTest": {
-          "status": "rule",
-          "spec": "spec/slopbot/assessmentInbox.md",
-          "defs": [
-            "lawBundledUnavailableKeepsOrdinaryInbox",
-            "sometimesOrdinaryInboxSurvivesQueueFailure"
-          ],
-          "note": "On the bundled Inbox an outage keeps status 200 with the queue marked unavailable."
+          "status": "abstraction",
+          "note": "On the bundled Inbox an outage keeps status 200 with the queue marked unavailable. Owner decision of 30 November 2026 removed the bundled Inbox route; the queue answers only on its own route."
         },
         "bundledManifestChangeKeepsOrdinaryNoticeTest": {
           "status": "rule",
           "spec": "spec/slopbot/assessmentInbox.md",
           "defs": [
-            "complete",
-            "lawBundledUnavailableKeepsOrdinaryInbox"
+            "complete"
           ],
-          "note": "A manifest change on the bundled route is Unavailable with status 200, keeping ordinary notices."
+          "note": "A manifest change on the bundled route is Unavailable with status 200, keeping ordinary notices. Owner decision of 30 November 2026 removed the bundled Inbox route; the queue answers only on its own route."
         },
         "changedRepositoryIdentityIsUnavailableTest": {
           "status": "rule",
@@ -10316,10 +10309,9 @@
           "status": "rule",
           "spec": "spec/slopbot/assessmentInbox.md",
           "defs": [
-            "read",
-            "failureStatus"
+            "read"
           ],
-          "note": "An invalid cursor yields Unavailable; the bundled route answers 200 with ordinary notices kept, the direct route 400."
+          "note": "An invalid cursor yields Unavailable; the bundled route answers 200 with ordinary notices kept, the direct route 400. Owner decision of 30 November 2026 removed the bundled Inbox route; the queue answers only on its own route."
         },
         "manifestChangeAfterAccessRefusesQueueTest": {
           "status": "rule",
