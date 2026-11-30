@@ -25736,7 +25736,7 @@
     },
     {
       "path": "spec/settlement/asiNovemberCloseout.md",
-      "sha256": "b89b3fe79db3251f9628fd8df5e9e5c73809bb6d8ca8e65160483870d3563aa6",
+      "sha256": "761f245142ec9f8b6b6b8f292545ef6e34f41ca7d7e75c76cebe56b583e5ca8c",
       "module": "settlement__asiNovemberCloseout",
       "stories": [
         {
@@ -25786,17 +25786,7 @@
             "importCloseout",
             "stepCloseoutBaseOnlyFromTrustedVerifiedRun",
             "canImportOrdinary",
-            "importOrdinary"
-          ]
-        },
-        {
-          "heading": "Story: Close ASI's November pool early from one reviewed import / The closeout base binds the cutoff-specific source, the Points checkpoint and the registry revision",
-          "line": 128,
-          "definitions": [
-            "heldSourcesAdmitted",
-            "lawUnprovedHeldRefused",
-            "canObserveSources",
-            "observeSources",
+            "importOrdinary",
             "canOwnerFinalize",
             "ownerFinalize",
             "canAutomaticFinalize",
@@ -25808,8 +25798,18 @@
           ]
         },
         {
+          "heading": "Story: Close ASI's November pool early from one reviewed import / The closeout base binds the cutoff-specific source, the Points checkpoint and the registry revision",
+          "line": 140,
+          "definitions": [
+            "heldSourcesAdmitted",
+            "lawUnprovedHeldRefused",
+            "canObserveSources",
+            "observeSources"
+          ]
+        },
+        {
           "heading": "Story: Close ASI's November pool early from one reviewed import / A month freezes before its calendar end only from a reviewed closeout base, and a written base never changes",
-          "line": 180,
+          "line": 183,
           "definitions": [
             "alwaysCloseoutBaseReviewed",
             "alwaysOrdinaryBaseAfterMonth",
