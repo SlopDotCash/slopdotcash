@@ -1,4 +1,4 @@
-// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit"
+// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"
 import { randomId, sha256Hex, utf8 } from "@repo/platform/crypto"
 import type { RecordedRepository } from "../census/projects.vibe"
 

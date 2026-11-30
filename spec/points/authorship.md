@@ -119,13 +119,15 @@ pure def isAmbiguous(c: CarryBinding): bool = match c { | AmbiguousCarry => true
 pure def canObserveCarry(a: CommitAttribution, carry: CarryBinding): bool = a.phase == Gathering and isNoCarry(a.carry)
   and not(isNoCarry(carry))
 pure def observeCarry(a: CommitAttribution, carry: CarryBinding): CommitAttribution =
-  if (isAmbiguous(carry)) { ...a, carry: carry, phase: ClaimHeld } else { ...a, carry: carry }
+  if (isAmbiguous(carry) and CO::octoberReplacementScope(a.project, a.occurredAt)) { ...a, carry: carry, phase: ClaimHeld }
+  else { ...a, carry: carry }
 pure def lawCarrierNeverGainsVerifiedFollowup(a: CommitAttribution, actor: int): bool =
   (CO::octoberReplacementScope(a.project, a.occurredAt) and actor > 0 and actor != 1
     and primaryRecipient(a.primary) == actor) implies
       recipientFor({ ...a, carry: VerifiedCarry({ original: 1, followup: true, parentEdges: true }) }) != actor
 pure def lawOtherScopesKeepOrdinaryRule(a: CommitAttribution, carry: CarryBinding): bool =
-  not(CO::octoberReplacementScope(a.project, a.occurredAt)) implies recipientFor({ ...a, carry: carry }) == recipientFor({ ...a, carry: NoCarry })
+  not(CO::octoberReplacementScope(a.project, a.occurredAt)) implies
+    (recipientFor({ ...a, carry: carry }) == recipientFor({ ...a, carry: NoCarry }) and observeCarry(a, carry).phase == a.phase)
 pure def lawUnprovedFollowupKeepsOrdinaryRule(a: CommitAttribution, original: int): bool =
   recipientFor({ ...a, carry: VerifiedCarry({ original: original, followup: true, parentEdges: false }) }) == recipientFor({ ...a, carry: NoCarry })
 pure def lawDescriptionIsNoEvidence(actor: int, kind: ActorKind): bool =

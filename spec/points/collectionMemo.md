@@ -22,6 +22,8 @@ strictly (exact keys, at most 512 MiB, 2,000,000 commit lines and 200,000
 attributions, no commit or outcome twice, `lastFullAt` and every `computedAt`
 at or before `producedAt`, a 64-hex digest, a positive integer rules version);
 a missing or unparseable memo is not usable and the collection runs in full.
+The shell keeps the commit line statistics, which the model abstracts away: a
+complete memo holds every row answered or read in its pass, and no other.
 Each attribution records its fence (pull request number, URL, head commit,
 merge and update times, repository node and eligible commit list) and every
 pull, incoming cross-reference list and text reference its answer read; the
@@ -150,8 +152,7 @@ pure def sometimesUntrustedRunFails(r: MemoRun): bool = r.refusal == UntrustedRu
 
 A commit's additions and deletions are immutable: the memo answers them only
 for a row with the same repository node, commit node and object id; another
-object id under the same node is not this commit and is read live. Every row
-answered or read in this pass, and no other, is kept in the next memo.
+object id under the same node is not this commit and is read live.
 
 ```quint
 type CommitLine = { repositoryNodeId: str, commitNodeId: str, oid: str, additions: int, deletions: int }
@@ -171,12 +172,17 @@ pure val oidValues = Set("a", "b")
 An earlier answer is a candidate only in incremental mode, only when it is
 younger than its refresh age (`not(expired)`), its recorded fence equals the
 live census fence and every recorded input re-read is unchanged (the same
-`version`). Before any answer is reused, a deterministic sample of the
-candidates, those whose `sample` (the first 32 bits, big-endian, of sha256 of
-`<cutoffAt>` NUL `<outcome id>`) is a multiple of the session's `auditRate`
-(50 when code matches, 10 when code changed without a rules change), is
-recomputed live; one difference in the answer, a hold compared like any other
-answer, discards every reuse of the run. A sampled candidate is never reused. A
+`version`). A deterministic sample of the candidates, those whose `sample`
+(the first 32 bits, big-endian, of sha256 of `<cutoffAt>` NUL `<outcome id>`)
+is a multiple of the session's `auditRate` (50 when code matches, 10 when
+code changed without a rules change), is recomputed live while the session
+audits, and no answer is reused until the audit ends; one difference in the
+answer, a hold compared like any other answer, discards every reuse of the
+run. A sampled candidate is never reused. This machine does not know each
+earlier answer's sample, so it lets the audit end at any time; auditing
+every sampled candidate before the audit ends is an obligation of the shell
+(`attributions` in `apps/slopbot/src/value/collect/inputs.vibe`), not a
+property this machine proves. A
 reused hold is a hold again with the same limitations. A reused answer's
 authors are read live again, and an author no longer eligible for commit credit
 makes the answer live. Every other outcome is computed live.

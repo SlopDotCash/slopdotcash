@@ -50,7 +50,11 @@ the exact source they describe. Their verification is an adapter obligation:
   batch and the complete leaderboard snapshot applied by
   `scripts/generate-points.ts` (`applyRetainedHistoryBatch`,
   `applyPointsSnapshot`), each with its digest; the snapshot's coverage
-  digests are recorded in the journal.
+  digests are recorded in the journal. The snapshot applier
+  (`apps/points/src/journal/snapshot.vibe`) also enforces
+  `snapshotMayReallocate`, `omissionAgrees` and the October holds
+  (`octoberProtected`, `implementationPoolHeld`), which this machine states
+  as predicates and its transitions do not check.
 - `PR::VaultPayment`: the public projection of a recipient's finalized
   ordinary vault payments.
 - `RH::Retirement` and `RH::RecipientCorrection`: the owner-reviewed
@@ -600,7 +604,10 @@ the latest revision of the pool carries the verified historical allocation
 decision, nor in a reviewed historical replay (`snapshotMayReallocate`). A
 review omitted for the value policy boundary or for the window never zeroes;
 the omission must agree with the recorded occurrence and the policy boundary,
-or the whole snapshot is refused. The zero carries the superseding decision
+which is never earlier than September 2026 (`omissionAgrees`), or the whole
+snapshot is refused. The snapshot applier skips such a reallocation and
+refuses such a snapshot before it appends anything; the journal's
+transitions do not check either predicate (adapter obligation). The zero carries the superseding decision
 when there is one. A frozen reward period refuses it.
 
 ```quint
@@ -689,8 +696,13 @@ of those units. Where the snapshot has no exact membership for the
 protected source's assessed record, every source assessed under that record
 digest, and every merge the snapshot decides by it, is held. A source whose
 coverage is missing or legacy-policy with a recorded merge pool is held as
-well. A held source's merge award is never credited again from the snapshot
-and never zeroed by omission (`heldPool` above); an independent reviewed
+well. The snapshot applier never credits, rescores or reallocates a held
+source's merge award again from the snapshot, and never zeroes it by
+omission (`heldPool` above). This machine states `octoberProtected` and
+`implementationPoolHeld` as predicates and its crediting transitions take
+no hold input, so building `protectedSources` from `octoberProtected` and
+leaving a held pool out of crediting is an adapter obligation, not a guard
+this machine proves; an independent reviewed
 unit of a held source may still score when its completion has no positive
 ordinary prior pool (development `applyPointsSnapshot`
 `holdsImplementation`). The adapter appends one hold record, with its

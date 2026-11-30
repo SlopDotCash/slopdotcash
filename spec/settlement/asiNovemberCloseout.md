@@ -85,9 +85,12 @@ closeout differs from the approved preview, writes the base, its rows and
 import, so a failed readback commits nothing. A replay that matches the
 stored base exactly is a no-op. The ordinary monthly workflow writes an
 ordinary base only after the calendar month ends; each month has one base,
-so whichever is written first is the month's. The owner may finalize a
-closeout base from the cutoff and an ordinary one after the month ends;
-the automatic path keeps the ordinary cutoff for both.
+so whichever is written first is the month's. Only a month with a base
+freezes: the owner may finalize a closeout base from the cutoff and an
+ordinary one after the month ends, and the coordinator finalizes either
+only from the ordinary automatic cutoff. Once the month is frozen, the owner
+may sign its reservation at any time before it is admitted, and the
+coordinator admits a frozen month only from the ordinary automatic cutoff.
 
 Phases: 0 before the cutoff, 1 from the cutoff, 2 from the end of the
 calendar month, 3 from the ordinary automatic cutoff.
@@ -123,6 +126,15 @@ pure def stepCloseoutBaseOnlyFromTrustedVerifiedRun(before: Closeout, after: Clo
   (before.base == NoBase and after.base == CloseoutBase) implies (before.dispatchTrusted and before.sourcesVerified)
 pure def canImportOrdinary(c: Closeout, by: str): bool = by == "workflow" and c.phase >= 2 and c.base == NoBase
 pure def importOrdinary(c: Closeout, by: str): Closeout = { ...c, base: OrdinaryBase }
+pure def canOwnerFinalize(c: Closeout, by: str): bool = by == "owner" and c.base != NoBase and not(c.frozen)
+  and (c.phase >= 2 or (c.base == CloseoutBase and c.phase >= 1))
+pure def ownerFinalize(c: Closeout, by: str): Closeout = { ...c, frozen: true }
+pure def canAutomaticFinalize(c: Closeout, by: str): bool = by == "coordinator" and c.base != NoBase and c.phase >= 3 and not(c.frozen)
+pure def automaticFinalize(c: Closeout, by: str): Closeout = { ...c, frozen: true }
+pure def canOwnerReserve(c: Closeout, by: str): bool = by == "owner" and c.frozen and not(c.ownerSigned) and not(c.admitted)
+pure def ownerReserve(c: Closeout, by: str): Closeout = { ...c, ownerSigned: true }
+pure def canAutomaticAdmit(c: Closeout, by: str): bool = by == "coordinator" and c.frozen and c.phase >= 3 and not(c.admitted)
+pure def automaticAdmit(c: Closeout, by: str): Closeout = { ...c, admitted: true }
 ```
 
 ### The closeout base binds the cutoff-specific source, the Points checkpoint and the registry revision
@@ -166,23 +178,17 @@ pure def canObserveSources(c: Closeout, verified: bool, heldSources: HeldWork, b
   and ((verified and heldSourcesAdmitted(heldSources)) != c.sourcesVerified or heldSources != c.heldSources)
 pure def observeSources(c: Closeout, verified: bool, heldSources: HeldWork, by: str): Closeout =
   { ...c, sourcesVerified: verified and heldSourcesAdmitted(heldSources), heldSources: heldSources }
-pure def canOwnerFinalize(c: Closeout, by: str): bool = by == "owner" and c.base != NoBase and not(c.frozen)
-  and (c.phase >= 2 or (c.base == CloseoutBase and c.phase >= 1))
-pure def ownerFinalize(c: Closeout, by: str): Closeout = { ...c, frozen: true }
-pure def canAutomaticFinalize(c: Closeout, by: str): bool = by == "coordinator" and c.base != NoBase and c.phase >= 3 and not(c.frozen)
-pure def automaticFinalize(c: Closeout, by: str): Closeout = { ...c, frozen: true }
-pure def canOwnerReserve(c: Closeout, by: str): bool = by == "owner" and c.frozen and not(c.ownerSigned) and not(c.admitted)
-pure def ownerReserve(c: Closeout, by: str): Closeout = { ...c, ownerSigned: true }
-pure def canAutomaticAdmit(c: Closeout, by: str): bool = by == "coordinator" and c.frozen and c.phase >= 3 and not(c.admitted)
-pure def automaticAdmit(c: Closeout, by: str): Closeout = { ...c, admitted: true }
 ```
 
 ### A month freezes before its calendar end only from a reviewed closeout base, and a written base never changes
 
 A closeout base exists only from a reviewed preview of the approved packet
-after the cutoff, an ordinary base only after the month ends, a month
-freezes before its calendar end only from a closeout base, and the base and
-the reviewed packet never change once written.
+after the cutoff, and an ordinary base only after the month ends. Sources
+count as verified only when no work is held or every held unit is proven
+another project's. A month freezes only once it has a base, and before its
+calendar end only from a closeout base. The owner reserves only a frozen
+month, and only a frozen month is admitted, from the ordinary automatic
+cutoff. The base and the reviewed packet never change once written.
 
 ```quint
 pure def alwaysCloseoutBaseReviewed(c: Closeout): bool =

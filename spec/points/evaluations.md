@@ -20,9 +20,11 @@ check; the manifest names the reviewer, the decision and the reason.
 
 ### A manifest is admitted only with a review, a bounded award and evidence in time order
 
-The manifest's award is 1 to 8 legacy points, 30 Slop Points each. Its
-review cannot precede the contribution. External evidence is captured
-between the contribution and its review. A later reviewed maintainer
+The manifest's award is 1 to 8 legacy points, 30 Slop Points each, to a
+user account, never a bot. Its review cannot precede the contribution.
+Only external evidence carries a content digest and a capture time, and it
+is captured between the contribution and its review. A review award names
+the pull request it reviewed. A later reviewed maintainer
 decision on an admitted award names its reviewer, decision and reason and
 sets 0 to 8 legacy points.
 
@@ -47,6 +49,12 @@ pure def validLaterDecision(d: LaterDecision): bool =
 ```
 
 ### Identity, source, work, content and reviewer-per-PR are each awarded once
+
+A manifest is refused when an admitted manifest has its id, its source or
+its work key. External evidence is also refused when its content digest
+matches an admitted award in the same project. A review award is also
+refused when the same reviewer already has a review award for that pull
+request in that project.
 
 ```quint
 type Evaluations = { admitted: List[Manifest] }

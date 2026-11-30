@@ -23,7 +23,7 @@ function answers(fake: GitHubFake, match: RegExp, replies: ReadonlyArray<Reply>)
 
 const gatewayFailed = () => textReply("bad gateway", { status: 502 })
 
-it.live('Per-item list pages retry two server errors and an exact commit file page two gateway errors on budgets of their own (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit")', () => effect {
+it.live('Per-item list pages retry two server errors and an exact commit file page two gateway errors on budgets of their own (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
   const clock = settableClock(start)
   const world = try Effect.try(() => seeded(clock.now))
   const fake = world.fake

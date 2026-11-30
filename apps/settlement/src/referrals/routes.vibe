@@ -1,4 +1,4 @@
-// spec/settlement/referralFiles.md, "Story: Serve every filed month exactly as it was filed"; spec/settlement/referralPublication.md, "A claim uses the active root's pinned wallet and cumulative amount"; spec/settlement/referralPublication.md, "The claims read answers only the signed-in account's cached view of the active root and says when it is stale"
+// spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"; spec/settlement/referralFiles.md, "Story: Serve every filed month exactly as it was filed"; spec/settlement/referralPublication.md, "A claim uses the active root's pinned wallet and cumulative amount"; spec/settlement/referralPublication.md, "The claims read answers only the signed-in account's cached view of the active root and says when it is stale"
 import { first, rows, RowMismatch, sql } from "@repo/platform/d1"
 import { isoAt, millisOf } from "@repo/platform/clock"
 import { Caller, answerSubtree, answered } from "@repo/platform/http"
@@ -275,7 +275,7 @@ effect function accountView(githubId: string) {
 }
 
 effect function signedInView() {
-  const actor = try (try Caller).current()
+  const actor = try (try Caller).current({ walletSignIn: true })
   return try accountView(actor.githubId)
 }
 

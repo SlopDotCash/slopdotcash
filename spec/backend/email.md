@@ -110,7 +110,10 @@ pure def lawFourthRequestInAnHourRefused(e: Enrollment, now: int, requestKey: in
 
 The private mail service claims a queued request (`sending`) and records
 `sent` or `unknown`. If the backend cannot reach the mail service, a still
-queued request becomes `unknown`. Delivery state never verifies anything.
+queued request becomes `unknown`. Delivery is recorded only while the
+request is still pending: a report for a request that was verified,
+cancelled or has expired changes nothing. Delivery state never verifies
+anything.
 
 ```quint
 pure def canMarkDelivery(e: Enrollment, now: int, id: int, nextState: VerificationDelivery): bool =

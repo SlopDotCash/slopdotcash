@@ -1,4 +1,4 @@
-// spec/backend/wallets.md, "Story: Replace a payout wallet without losing the current destination"; spec/backend/wallets.md, "Story: Recover a wallet through the operator without giving the operator authority"
+// spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"; spec/backend/wallets.md, "Story: Replace a payout wallet without losing the current destination"; spec/backend/wallets.md, "Story: Recover a wallet through the operator without giving the operator authority"
 import { type AnyRoute, type TierOrigins, route } from "@repo/platform/route"
 import { deploymentOrigins } from "@repo/platform/config"
 
@@ -116,8 +116,8 @@ const traceCorsRefusals = {
 } as const
 
 export const registerWallet = route({ method: "POST", path: "/api/v1/payments/wallets/register", access: "sessionWrite", limitKib: 4, request: RegisterFields, answer: RegisteredWallet, rejected: "stale_wallet_claim", cache: "private", ...walletSessionRefusals })
-export const walletChallenge = route({ method: "POST", path: "/api/v1/payments/wallets/challenge", access: "sessionWrite", limitKib: 4, request: ChallengeFields, answer: WalletChallenge, rejected: "claim_not_current", cache: "private", ...walletSessionRefusals })
-export const authorizeWallet = route({ method: "POST", path: "/api/v1/payments/wallets/authorize", access: "sessionWrite", limitKib: 4, request: AuthorizeFields, answer: WalletAuthorized, rejected: "claim_not_current", cache: "private", ...walletSessionRefusals })
+export const walletChallenge = route({ method: "POST", path: "/api/v1/payments/wallets/challenge", access: "sessionWrite", walletSignIn: true, limitKib: 4, request: ChallengeFields, answer: WalletChallenge, rejected: "claim_not_current", cache: "private", ...walletSessionRefusals })
+export const authorizeWallet = route({ method: "POST", path: "/api/v1/payments/wallets/authorize", access: "sessionWrite", walletSignIn: true, limitKib: 4, request: AuthorizeFields, answer: WalletAuthorized, rejected: "claim_not_current", cache: "private", ...walletSessionRefusals })
 export const currentWalletClaim = route({ method: "GET", path: "/api/v1/wallet-claims/current", access: "bearer", limitKib: 1, request: undefined, answer: WalletClaimView, rejected: "not_found", cache: "no-store", cors: traceCors, corsHeaders: ["authorization"], ...traceCorsRefusals })
 export const actorWalletClaim = route({ method: "GET", path: "/api/v1/wallet-claims/actors/:githubId/current", access: "public", limitKib: 1, request: undefined, answer: Schema.NullOr(WalletClaimView), rejected: "not_found", cache: publicRead, cors: traceCors, corsHeaders: ["authorization"], ...traceCorsRefusals })
 export const walletClaim = route({ method: "GET", path: "/api/v1/wallet-claims/:id", access: "public", limitKib: 1, request: undefined, answer: WalletClaimView, rejected: "not_found", cache: { browserSeconds: 31536000, immutable: true }, cors: traceCors, corsHeaders: ["authorization"], ...traceCorsRefusals })

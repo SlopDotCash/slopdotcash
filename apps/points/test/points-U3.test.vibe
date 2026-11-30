@@ -33,7 +33,7 @@ effect function same(actual: unknown, expected: unknown) {
   try Effect.try(() => assert.deepStrictEqual(actual, expected))
 }
 
-it.live('Rate-limited reads wait only for a rate limit, never retry a write and stop at the checkpoint (spec/points/ingestion.md, "Story: Read GitHub without retrying writes or inventing success"; spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit")', () => effect {
+it.live('Rate-limited reads wait only for a rate limit, never retry a write and stop at the checkpoint (spec/points/ingestion.md, "Story: Read GitHub without retrying writes or inventing success"; spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
   const clock = settableClock(start)
   const world = try Effect.try(() => seeded(clock.now))
   const fake = world.fake
@@ -113,7 +113,7 @@ it.live('Rate-limited reads wait only for a rate limit, never retry a write and 
   }
 })
 
-it.live('A trusted main run revalidates a checkpointed discussion with its recorded validator, refetches when the validator changed, and revalidates a kept commit page by date under another token (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit")', () => effect {
+it.live('A trusted main run revalidates a checkpointed discussion with its recorded validator, refetches when the validator changed, and revalidates a kept commit page by date under another token (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
   const clock = settableClock(start)
   const world = try Effect.try(() => seeded(clock.now))
   const fake = world.fake
@@ -331,7 +331,7 @@ it.live('A GitHub GraphQL collection splits a batch the gateway cannot build, wa
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
 
-it.live('A resumed collection restores only the exact trusted checkpoint and refuses a mismatched digest or an unsafe entry (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit")', () => effect {
+it.live('A resumed collection restores only the exact trusted checkpoint and refuses a mismatched digest or an unsafe entry (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
   const clock = settableClock(start)
   const world = try Effect.try(() => seeded(clock.now))
   const fake = world.fake

@@ -267,15 +267,19 @@ pure val requestValues = Set({ post: true, sameOriginJson: true, signedIn: true,
 ### The public board counts active flags per repository, never names who flagged, and leaves out a repository on Slop
 
 `boardCount` is the number of active flags of one repository and `BoardRow`
-has no account field: the board never says who flagged. The shell's query
-(`repo-requests.ts` lines 291-343) groups the active rows by repository id,
-orders them by count descending, newest flag time descending, then
-repository id, and reads `boardLimit` rows plus the number of listed GitHub
-ids; it then drops every repository the registry now holds, by GitHub id or
-listed name, and keeps the first `boardLimit` (200). The name shown is the
-`full_name` of the repository's newest flag, ties broken by GitHub id, among
-all its rows. A repository listed on Slop later keeps its rows but leaves the
-board. A signed-in viewer also gets their own active flags, newest first,
+has no account field: the board never says who flagged. `onBoard` keeps a
+repository with at least one active flag that the registry does not hold, so
+a repository listed on Slop never appears on the board; one listed later keeps
+its rows but leaves the board.
+
+The rest is the shell's query (`repo-requests.ts` lines 291-343), which the
+model does not express: it groups the active rows by repository id, orders
+them by count descending, newest flag time descending, then repository id,
+and reads `boardLimit` rows plus the number of listed GitHub ids; it then
+drops every repository the registry now holds, by GitHub id or listed name,
+and keeps the first `boardLimit` (200). The name shown is the `full_name` of
+the repository's newest flag, ties broken by GitHub id, among all its rows. A
+signed-in viewer also gets their own active flags, newest first,
 then by repository id, each with its name, expiry and `listedAs`, the project
 id when the repository is now on Slop and otherwise null; a signed-out viewer
 gets no list of their own. A signed-out answer is `public, max-age=300` and a
@@ -289,6 +293,9 @@ pure def newestFlaggedAt(s: RepoRequests, repoId: str): int =
   s.flags.foldl(0, (newest, f) => if (f.repoId == repoId and live(f, s.now) and f.flaggedAt > newest) f.flaggedAt else newest)
 pure def boardRow(s: RepoRequests, repoId: str): BoardRow =
   { repoId: repoId, count: boardCount(s, repoId), newestAt: newestFlaggedAt(s, repoId) }
+pure def onBoard(s: RepoRequests, repoId: str, listed: bool): bool = not(listed) and boardCount(s, repoId) > 0
+pure def lawListedRepositoryNeverOnBoard(s: RepoRequests, repoId: str, listed: bool): bool =
+  listed implies not(onBoard(s, repoId, listed))
 pure def alwaysBoardCountsEveryActiveFlag(s: RepoRequests): bool =
   s.flags.every(f => live(f, s.now) implies (boardCount(s, f.repoId) >= 1 and newestFlaggedAt(s, f.repoId) >= f.flaggedAt))
 pure def sometimesTwoAccountsFlagOneRepository(s: RepoRequests): bool = s.flags.some(f => boardCount(s, f.repoId) >= 2)

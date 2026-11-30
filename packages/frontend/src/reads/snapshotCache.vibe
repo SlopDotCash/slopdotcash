@@ -1,5 +1,5 @@
 // spec/frontend/snapshotCache.md, "Each subscriber receives a unique current read binding"; spec/frontend/snapshotCache.md, "Deferred disposal cancels transport only after the last matching consumer leaves"; spec/frontend/snapshotCache.md, "A stale response can update only its still-owned view and never replace the current cache"; spec/frontend/snapshotCache.md, "A cached snapshot is fresh for 60 seconds, stale 8 hours after generation, and a failed read retries once after 400 ms unless aborted"
-import { type Cache, type Event, type NotAnEvent, type Rejected, initial, machineOver, pendingRead, readEntry, retryRead, snapshotCacheFresh, snapshotRetryDelayMs, snapshotStale, snapshotStaleAfterMs } from "../../gen/frontend__snapshotCache.effect.vibe"
+import { type Cache, type Event, type NotAnEvent, type Rejected, initial, machineOver, pendingRead, readEntry, retryRead, snapshotReusable, snapshotRetryDelayMs, snapshotStale, snapshotStaleAfterMs } from "../../gen/frontend__snapshotCache.effect.vibe"
 import { untilTime } from "../platform/clock.vibe"
 
 interface Transport<K, T, E> {
@@ -95,8 +95,8 @@ export effect function sharedSnapshot<K, T, E, R>(load: (key: K, attempt: number
     const cache = try machine.get()
     const cached = transports.get(cache.cacheVersion)
     const value = values.get(cache.cacheVersion)
-    const fresh = cached !== undefined && cached.key === key && cached.completedAt !== undefined && snapshotCacheFresh(now - cached.completedAt)
-    if (!force && fresh && value !== undefined && (try send({ type: "cacheHit", consumer }))) return { kind: "hit", value }
+    const reusable = cached !== undefined && cached.completedAt !== undefined && snapshotReusable(now - cached.completedAt, cached.key === key, force)
+    if (reusable && value !== undefined && (try send({ type: "cacheHit", consumer }))) return { kind: "hit", value }
     const joined = transports.get(cache.newest)
     const shared = !force && joined !== undefined && joined.key === key && pendingRead(cache, cache.newest)
     const read = shared ? cache.newest : cache.newest + 1

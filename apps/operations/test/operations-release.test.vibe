@@ -969,7 +969,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       recordedAt: "2026-11-17T00:00:00.000Z",
     })
     const stagingManifested = try attempt(["manifest", "staging", stagingBundle])
-    const stagingReceipts = try receipts("staging-receipts", [...fullGates, "BrowserSmoke"], try sha256Hex(try fs.readFile(files.join(stagingBundle, "release-manifest.json"))))
+    const stagingReceipts = try receipts("staging-receipts", fullGates, try sha256Hex(try fs.readFile(files.join(stagingBundle, "release-manifest.json"))))
     try git(origin, ["branch", "develop", tested])
     const divergent = try git(origin, ["commit-tree", `${initial}^{tree}`, "-p", initial, "-m", "divergent"])
     const newer = try git(root, ["commit-tree", `${tested}^{tree}`, "-p", tested, "-m", "newer attempt"])
@@ -1049,7 +1049,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       recordedAt: "2026-11-10T00:00:00.000Z",
     })
     const retainedManifested = try attempt(["manifest", "staging", retainedBundle])
-    const retainedReceipts = try receipts("retained-receipts", [...fullGates, "BrowserSmoke"], try sha256Hex(try fs.readFile(files.join(retainedBundle, "release-manifest.json"))))
+    const retainedReceipts = try receipts("retained-receipts", fullGates, try sha256Hex(try fs.readFile(files.join(retainedBundle, "release-manifest.json"))))
     const stagingRun: Readonly<Record<string, string>> = {
       GITHUB_REF: "refs/heads/develop",
       GITHUB_WORKFLOW_REF: `${repository}/.github/workflows/deploy.yml@refs/heads/develop`,

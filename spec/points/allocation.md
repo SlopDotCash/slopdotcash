@@ -17,7 +17,12 @@ Changing recipients never increases the work unit's value. Complete zero-line
 changes use equal weights. Missing line evidence holds a multiple-recipient
 allocation. A sole verified author receives the entire score.
 
-### Eligible recipients have unique positive actor IDs and complete nonnegative line evidence
+### Eligible recipients have unique positive actor IDs and nonnegative line evidence, complete when there are several
+
+Each recipient has a positive actor ID that appears once and a nonnegative
+line count. Several recipients need complete line evidence; a sole recipient
+does not. The work unit is worth at least 10 Points, and its source is not
+frozen.
 
 ```quint
 type Recipient = { actor: int, lines: int }
@@ -76,6 +81,11 @@ pure def lawTenPointSplit(total: int): bool = total == 10 implies
 The writer verifies conservation at its input boundary. This protects the
 journal even while general largest-remainder proof obligations are reviewed.
 This check does not substitute for proving the allocation function.
+
+The fixed value it divides follows the size table: a band of 0 or less,
+an unassessed or zero-size assessment included, is worth 10 Points; band 1 is
+worth 30, band 2 90, band 3 240 and band 4 450; band 5 and above is worth 750.
+Every accepted unit is therefore worth at least 10 Points.
 
 ```quint
 pure def canWriteAllocation(total: int, recipients: List[Recipient], completeLines: bool, frozen: bool): bool =
