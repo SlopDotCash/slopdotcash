@@ -29,13 +29,13 @@ records from the [finalized vault payments ledger](https://slop.cash/api/v1/paym
 
 Base needs the first activated lane, Solana the second together with its
 recovery RPC, first registered vault and readiness checks, and Robinhood Chain
-the third. For the first release that carries forward the reviewed legacy
-switch, the ledger reader may supply the exact historical release and both
-finalized payout records for Solana and Robinhood Chain. Verify the source's
-enabled switches and each record against the canonical finalized chain event
-and the recorded October obligation before observing it. These checks belong
-to the evidence reader. Base still needs its activated lane. Solana still
-needs all its release readiness evidence. Ethereum needs its own activation
+the third. Once Base's lane is activated, and before the first release, the
+ledger reader may supply the exact historical release and both finalized
+payout records for Solana and Robinhood Chain, which that first release carries
+forward. Verify the source's enabled switches and each record against the
+canonical finalized chain event and the recorded October obligation before
+observing it. These checks belong to the evidence reader. Solana still needs
+all its release readiness evidence. Ethereum needs its own activation
 in the ledger. The production network list is exactly the set of networks
 switched on. A release may turn a switch off at any time. Once disabled, a
 historical lane can turn on again only through its ordinary qualification.
