@@ -178,29 +178,42 @@ SHA-256 and the times the manifest declares for its leaderboard and profiles
 those of the current generation. With no current generation there is nothing
 to compare here, and the publishing run's own refusal of data older than
 what the site serves (the first rule of this file) is the guard. Equal times
-pass, so publishing the data a release already serves is allowed. A time more
-than five minutes in the future is refused. The pointer
+pass, so publishing the data a release already serves is allowed. A
+leaderboard or profiles time more than five minutes (300,000 milliseconds)
+after the moment finishing is asked is refused, so no generation with a
+future time can hold back every correct one after it. The pointer
 is written only if it has not changed since it was read, so two publishers
 cannot both move it.
 
 ```quint
 type Submission = { authorized: bool, complete: bool, times: SnapshotTimes }
-pure def goesLive(s: Submission, published: SnapshotTimes): bool = s.authorized and s.complete and retainedCurrent(s.times, published)
-pure def lawUnauthorizedNeverLive(s: Submission, published: SnapshotTimes): bool =
-  not(s.authorized) implies not(goesLive(s, published))
-pure def lawIncompleteNeverLive(s: Submission, published: SnapshotTimes): bool = not(s.complete) implies not(goesLive(s, published))
-pure def lawOlderNeverLive(s: Submission, published: SnapshotTimes): bool =
-  not(retainedCurrent(s.times, published)) implies not(goesLive(s, published))
-pure def lawSameDataGoesLive(times: SnapshotTimes): bool =
-  (times.leaderboard.valid and times.profiles.valid) implies goesLive({ authorized: true, complete: true, times: times }, times)
+pure val futureSlackMs = 300000
+pure def notFuture(times: SnapshotTimes, nowMs: int): bool =
+  times.leaderboard.millis <= nowMs + futureSlackMs and times.profiles.millis <= nowMs + futureSlackMs
+pure def goesLive(s: Submission, published: SnapshotTimes, nowMs: int): bool =
+  s.authorized and s.complete and notFuture(s.times, nowMs) and retainedCurrent(s.times, published)
+pure def lawUnauthorizedNeverLive(s: Submission, published: SnapshotTimes, nowMs: int): bool =
+  not(s.authorized) implies not(goesLive(s, published, nowMs))
+pure def lawIncompleteNeverLive(s: Submission, published: SnapshotTimes, nowMs: int): bool =
+  not(s.complete) implies not(goesLive(s, published, nowMs))
+pure def lawOlderNeverLive(s: Submission, published: SnapshotTimes, nowMs: int): bool =
+  not(retainedCurrent(s.times, published)) implies not(goesLive(s, published, nowMs))
+pure def lawFutureNeverLive(s: Submission, published: SnapshotTimes, nowMs: int): bool =
+  (s.times.leaderboard.millis > nowMs + 300000 or s.times.profiles.millis > nowMs + 300000) implies not(goesLive(s, published, nowMs))
+pure def lawSameDataGoesLive(times: SnapshotTimes, nowMs: int): bool =
+  (times.leaderboard.valid and times.profiles.valid and notFuture(times, nowMs)) implies
+    goesLive({ authorized: true, complete: true, times: times }, times, nowMs)
 pure val sValues = Set(
   { authorized: true, complete: true, times: { leaderboard: { valid: true, millis: 2 }, profiles: { valid: true, millis: 2 } } },
   { authorized: false, complete: true, times: { leaderboard: { valid: true, millis: 2 }, profiles: { valid: true, millis: 2 } } },
   { authorized: true, complete: false, times: { leaderboard: { valid: true, millis: 2 }, profiles: { valid: true, millis: 2 } } },
-  { authorized: true, complete: true, times: { leaderboard: { valid: true, millis: 1 }, profiles: { valid: true, millis: 3 } } })
+  { authorized: true, complete: true, times: { leaderboard: { valid: true, millis: 1 }, profiles: { valid: true, millis: 3 } } },
+  { authorized: true, complete: true, times: { leaderboard: { valid: true, millis: 300003 }, profiles: { valid: true, millis: 2 } } })
 pure val timesValues = Set(
   { leaderboard: { valid: true, millis: 2 }, profiles: { valid: true, millis: 2 } },
-  { leaderboard: { valid: false, millis: 2 }, profiles: { valid: true, millis: 2 } })
+  { leaderboard: { valid: false, millis: 2 }, profiles: { valid: true, millis: 2 } },
+  { leaderboard: { valid: true, millis: 2 }, profiles: { valid: true, millis: 300003 } })
+pure val nowMsValues = Set(2, 3, 300000)
 pure val generationValues = Set({ present: true, paths: Set("/data/profiles.json") }, { present: false, paths: Set() })
 pure val readValues = Set(
   { address: SiteDomain, path: "/data/profiles.json", storedPart: false },
@@ -211,29 +224,42 @@ pure val readValues = Set(
 
 ### A data-only main run publishes a trusted collection's data without deploying code
 
-A manual main release with `data_only`, `use_published_data` and
-`data_from_run` prepares the named trusted collection's data in the retained
-lane exactly as a retained-data release does (the restored bundle's digest,
-the profile census, the reward lifecycle and Points build with the
-protected-months hold), runs no code or browser checks, deploys no Worker or
-Pages, and does not compare its commit with the live `main`. Its publishing
-job refuses older data (the rule above), publishes the bundle's data
-directory as a generation, and then imports the Points journal exactly as a
-release does. Every production release whose Pages deployment is verified
-publishes its data directory as a generation right after that verification,
-before its intake renewal, evidence capture and journal import, so a
-release's own fresh data goes live by the same path. Publishing, in a release
-or a data-only run, ends only once the site's domain serves every file of the
-live generation exactly and that generation is not older than the run's data.
-When the live generation is newer than the run's data, the publisher logs it
-and publishes nothing, the run skips its journal import, and it goes on.
+Only a manual dispatch on `main` with `data_only`, `use_published_data` and
+`data_from_run` is a data-only run, and a data-only run deploys no Worker or
+Pages. It prepares the named trusted collection's data in the retained lane
+exactly as a retained-data release does (the restored bundle's digest, the
+profile census, the reward lifecycle and Points build with the
+protected-months hold) and runs no code or browser checks. Its publishing
+job refuses older data (the first rule of this file) and offers the bundle's
+data directory as a generation, which goes live only as the rule above
+allows, so newer live data is never replaced.
+
+The rest of this rule is a composition obligation of the release workflow
+(`.github/workflows/deploy.yml` and the Points `data publish` program), not
+of this model: a data-only run does not compare its commit with the live
+`main`; it publishes its generation and only then imports the Points journal
+exactly as a release does; every production release whose Pages deployment
+is verified publishes its data directory as a generation right after that
+verification, before its intake renewal, evidence capture and journal
+import, so a release's own fresh data goes live by the same path;
+publishing, in a release or a data-only run, ends only once the site's
+domain serves every file of the live generation exactly and that generation
+is not older than the run's data; and when the live generation is newer than
+the run's data, the publisher logs it and publishes nothing, the run skips
+its journal import, and it goes on.
 
 ```quint
 pure def dataOnlyAllowed(eventKind: R::RefKind, branch: str, usePublishedData: bool, fromRun: bool): bool =
   eventKind == R::WorkflowDispatch and branch == "main" and usePublishedData and fromRun
 pure def deploysCode(dataOnly: bool): bool = not(dataOnly)
-pure def lawDataOnlyNeedsManualMainCollection(eventKind: R::RefKind, branch: str, usePublishedData: bool, fromRun: bool): bool =
-  dataOnlyAllowed(eventKind, branch, usePublishedData, fromRun) implies (eventKind == R::WorkflowDispatch and branch == "main" and fromRun)
+pure def lawDataOnlyNeedsManualDispatch(eventKind: R::RefKind, branch: str, usePublishedData: bool, fromRun: bool): bool =
+  eventKind != R::WorkflowDispatch implies not(dataOnlyAllowed(eventKind, branch, usePublishedData, fromRun))
+pure def lawDataOnlyNeedsMain(eventKind: R::RefKind, branch: str, usePublishedData: bool, fromRun: bool): bool =
+  branch != "main" implies not(dataOnlyAllowed(eventKind, branch, usePublishedData, fromRun))
+pure def lawDataOnlyNeedsPublishedData(eventKind: R::RefKind, branch: str, usePublishedData: bool, fromRun: bool): bool =
+  not(usePublishedData) implies not(dataOnlyAllowed(eventKind, branch, usePublishedData, fromRun))
+pure def lawDataOnlyNeedsTrustedRun(eventKind: R::RefKind, branch: str, usePublishedData: bool, fromRun: bool): bool =
+  not(fromRun) implies not(dataOnlyAllowed(eventKind, branch, usePublishedData, fromRun))
 pure def lawDataOnlyDeploysNoCode(dataOnly: bool): bool = dataOnly implies not(deploysCode(dataOnly))
 pure val fromRunValues = Set(true, false)
 ```
