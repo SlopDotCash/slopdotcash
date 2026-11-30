@@ -1,4 +1,4 @@
-// packages/contracts/evm/src/MonthlyCalendar.sol, "A monthly allocation for calendar UTC month M can be committed from MONTHLY_CUTOFF_DELAY after M ends until MONTHLY_CUTOFF_DELAY after the next month ends"; packages/contracts/solana/programs/slop-escrow/src/lib.rs, "November 2026 opens at 00:00 UTC on 4 December 2026 and closes on 4 January 2027"
+// spec/settlement/monthlyCommitment.md, "A journal begins with no authorization"
 import { vectors } from "../../kernels/vectors.ts";
 import { vaultMonthlyCap, type MonthlyCap, type ProjectReward } from "./commitmentCalls.ts";
 
