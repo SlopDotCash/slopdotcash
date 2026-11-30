@@ -740,7 +740,9 @@ export effect function mergedCredit(input: MergeInput, actors: ActorIndex) {
       hold(plan.decision.members.map((member) => member.pullId), "incomplete-lines")
       continue
     }
-    const outcome = try jointCredit(plan, input, ratified, actors)
+    const outcome = try Effect.catch(jointCredit(plan, input, ratified, actors), (refused) => refused instanceof FactsRefused && refused.reason !== memberRefused
+      ? Effect.as(Console.error(`[slop.cash] joint decision ${plan.decision.digest} held this run: ${refused.reason} (${refused.sourceId})`), { kind: "held" as const, reason: "attribution-hold" as const })
+      : Effect.fail(refused))
     if (outcome.kind === "held") {
       hold(plan.decision.members.map((member) => member.pullId), outcome.reason)
       continue
