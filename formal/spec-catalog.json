@@ -5615,7 +5615,7 @@
     },
     {
       "path": "spec/contributor/lockPublication.md",
-      "sha256": "e0fb092f4e4adeb32248fe2383c4921f854d8142a9aa7582ec577264f9c12202",
+      "sha256": "bc852faa12af48f2f7a59f69a792a7ff2e393a4eaf33f5f9dea492c39ed27ace",
       "module": "contributor__lockPublication",
       "stories": [
         {
@@ -5670,7 +5670,7 @@
         },
         {
           "heading": "Story: Return a lock handle only after the whole acquisition is clean / Release renames to a private tombstone and a retry uses only the saved path",
-          "line": 104,
+          "line": 107,
           "definitions": [
             "canBeginRelease",
             "beginRelease",
@@ -5684,7 +5684,7 @@
         },
         {
           "heading": "Story: Return a lock handle only after the whole acquisition is clean / Manual recovery is external and only after every affected process stopped",
-          "line": 128,
+          "line": 131,
           "definitions": [
             "retire",
             "needsRecovery",
