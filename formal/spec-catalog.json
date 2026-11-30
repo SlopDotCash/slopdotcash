@@ -28548,7 +28548,7 @@
     },
     {
       "path": "spec/settlement/monthly.md",
-      "sha256": "b8c54c4b6d46c23f1f67aca3716ee2100326fde5760f81f542917997c2789106",
+      "sha256": "73d775653db825d7c1b71ee6a8b9d381e424176223386385be950da9bb4fe12e",
       "module": "settlement__monthly",
       "stories": [
         {
@@ -28557,19 +28557,19 @@
         },
         {
           "heading": "Story: Owners change amounts before the freeze, and cuts are public",
-          "line": 301
+          "line": 328
         },
         {
           "heading": "Story: Freeze exactly one execution snapshot",
-          "line": 404
+          "line": 431
         },
         {
           "heading": "Story: Create obligations only when the whole month is covered",
-          "line": 481
+          "line": 514
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact",
-          "line": 567
+          "line": 600
         }
       ],
       "rules": [
@@ -28621,7 +28621,7 @@
         },
         {
           "heading": "Story: Propose one month once from accepted work / The trusted workflow proposes in the first three days for an active, funded project with a registered vault",
-          "line": 106,
+          "line": 113,
           "definitions": [
             "noShareRecord",
             "shareRecordFits",
@@ -28632,24 +28632,26 @@
             "projectMayPropose",
             "canPropose",
             "propose",
-            "sometimesMaintainerWithoutPointsPaid"
+            "sometimesMaintainerWithoutPointsPaid",
+            "alwaysExclusionsFromRevision"
           ]
         },
         {
           "heading": "Story: Propose one month once from accepted work / The reviewed ASI closeout proposes its month from the cutoff with its fixed pool and no change",
-          "line": 185,
+          "line": 201,
           "definitions": [
             "canProposeCloseout",
             "proposeCloseout",
             "alwaysCloseoutOnlyForTheReviewedMonth",
             "alwaysCloseoutUnchanged",
             "sometimesCloseoutFinalizedEarly",
+            "packetValues",
             "weight_proposeCloseout"
           ]
         },
         {
           "heading": "Story: Propose one month once from accepted work / A month with no complete ledger in its window is proposed late, with its cutoff 72 hours after the proposal is stored",
-          "line": 226,
+          "line": 250,
           "definitions": [
             "lateProposalMarginSeconds",
             "lateProposalClosesAt",
@@ -28662,17 +28664,18 @@
         },
         {
           "heading": "Story: Propose one month once from accepted work / A month proposed neither in its window nor late gets no proposal",
-          "line": 279,
+          "line": 303,
           "definitions": [
             "skipReason",
             "proposalClosesAt",
             "canCloseProposalWindow",
-            "closeProposalWindow"
+            "closeProposalWindow",
+            "sometimesReviewBudgetSkipped"
           ]
         },
         {
           "heading": "Story: Owners change amounts before the freeze, and cuts are public / Only a current owner, steward or repository administrator changes another recipient's amount",
-          "line": 303,
+          "line": 330,
           "definitions": [
             "manages",
             "replaceShare",
@@ -28685,7 +28688,7 @@
         },
         {
           "heading": "Story: Owners change amounts before the freeze, and cuts are public / A change below the proposed amount is a public cut with a reason and one Inbox notice",
-          "line": 347,
+          "line": 374,
           "definitions": [
             "proposedFor",
             "cutWindowOpen",
@@ -28696,7 +28699,7 @@
         },
         {
           "heading": "Story: Owners change amounts before the freeze, and cuts are public / Turning the automatic default on never locks a cut with less than 24 hours of notice",
-          "line": 382,
+          "line": 409,
           "definitions": [
             "lateCutNoticeAt",
             "cutNoticeOutlastsCutoff",
@@ -28706,7 +28709,7 @@
         },
         {
           "heading": "Story: Freeze exactly one execution snapshot / The owner may finalize early; the coordinator freezes at the cutoff unless the default is off",
-          "line": 406,
+          "line": 433,
           "definitions": [
             "financialTermsSame",
             "cutNoticeElapsed",
@@ -28717,12 +28720,13 @@
             "canAutoFreeze",
             "autoFreeze",
             "fair_autoFreeze",
-            "leadsToCutoffFrozen"
+            "leadsToCutoffFrozen",
+            "alwaysFrozenRecord"
           ]
         },
         {
           "heading": "Story: Freeze exactly one execution snapshot / A stored pledge in the vault that pays the month freezes it at the cutoff, never for a retired project",
-          "line": 448,
+          "line": 481,
           "definitions": [
             "canObservePledge",
             "observePledge",
@@ -28734,7 +28738,7 @@
         },
         {
           "heading": "Story: Create obligations only when the whole month is covered / Fresh finalized free funds must cover this month and every earlier unreserved obligation",
-          "line": 483,
+          "line": 516,
           "definitions": [
             "VaultObservation",
             "banFor",
@@ -28752,7 +28756,7 @@
         },
         {
           "heading": "Story: Create obligations only when the whole month is covered / A finalized award reserves an obligation and a ledger payment pays it",
-          "line": 524,
+          "line": 557,
           "definitions": [
             "AwardFact",
             "obligationFor",
@@ -28772,7 +28776,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / The allocation is conserved within the month's pool",
-          "line": 569,
+          "line": 602,
           "definitions": [
             "alwaysAllocationConserved",
             "proposedPhase",
@@ -28783,21 +28787,21 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Every cut keeps its reason bounds, its change and exactly one Inbox notice",
-          "line": 606,
+          "line": 642,
           "definitions": [
             "alwaysCutsRecorded"
           ]
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / The public cut list is exactly each contributor's latest change when that change is a cut",
-          "line": 621,
+          "line": 657,
           "definitions": [
             "alwaysPublicCutsCurrent"
           ]
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / A month with a cut freezes no earlier than 24 hours after the latest cut, unless its pledge freezes it at the cutoff",
-          "line": 631,
+          "line": 667,
           "definitions": [
             "alwaysAutomaticHonoursCutNotice",
             "alwaysFreezeAfterCutNotice",
@@ -28806,20 +28810,18 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Obligations follow the frozen shares exactly, excluding only banned accounts",
-          "line": 650,
+          "line": 686,
           "definitions": [
             "alwaysObligationsMatchShares",
             "alwaysEveryPayableShareAccounted",
             "alwaysBannedHadShares",
             "alwaysNoObligationsBeforeFunding",
-            "alwaysCompletedPaid",
-            "alwaysFrozenRecord",
-            "alwaysExclusionsFromRevision"
+            "alwaysCompletedPaid"
           ]
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Frozen amounts, recorded triggers and obligation progress never move backwards",
-          "line": 673,
+          "line": 701,
           "definitions": [
             "frozenPhase",
             "stepFrozenStable",
@@ -28834,7 +28836,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Proposals, changes, cuts, freezes, exclusions and payments are reachable",
-          "line": 699,
+          "line": 738,
           "definitions": [
             "sometimesWalletlessReserve",
             "sometimesCompleted",
@@ -28901,6 +28903,7 @@
             "eval_witness_sometimesPledgedFrozenWithinCutNotice",
             "eval_witness_sometimesPledgedMonthFrozen",
             "eval_witness_sometimesCloseoutFinalizedEarly",
+            "eval_witness_sometimesReviewBudgetSkipped",
             "eval_witness_sometimesMaintainerWithoutPointsPaid",
             "eval_witness_sometimesUnderfundedThenFunded",
             "eval_witness_sometimesCompleted",
@@ -28938,31 +28941,31 @@
         },
         {
           "target": "../backend/projects.md",
-          "line": 115
+          "line": 125
         },
         {
           "target": "./maintainerShare.md",
-          "line": 131
+          "line": 144
         },
         {
           "target": "./monthlyCommitment.md",
-          "line": 238
+          "line": 262
         },
         {
           "target": "./monthlySettings.md",
-          "line": 389
+          "line": 416
         },
         {
           "target": "./monthPledges.md",
-          "line": 452
+          "line": 485
         },
         {
           "target": "./monthPledges.md",
-          "line": 491
+          "line": 524
         },
         {
           "target": "./octoberImport.md",
-          "line": 571
+          "line": 604
         }
       ]
     },
