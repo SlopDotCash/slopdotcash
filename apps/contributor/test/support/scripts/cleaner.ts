@@ -56,6 +56,8 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
   const signingKey = `0x${"e".repeat(64)}`;
   const payer = "C".repeat(88);
   const signer = "E".repeat(88);
+  const signerTx = `0x${"f".repeat(64)}`;
+  const commitStamp = `1733030400:${"a".repeat(40)}`;
   const context = { repoRoot: templateScripts, homeDir: templateScripts, knownSecrets: [], env: {}, userName: "fixture", keepRepoFiles: true, isRepoFile: () => true };
   const { events, counts } = cleaner.cleanEvents([
     { kind: "assistant", text: `payer ${keypair}` },
@@ -83,11 +85,13 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
     { kind: "tool_result", tool: "shell", text: `tx ${txHash}${" ".repeat(201)}${ethereumHexKey}` },
     { kind: "tool_result", tool: "shell", text: `{"transactions": [\n  "${txHash}"\n]\n${ethereumHexKey}` },
     { kind: "assistant", text: `payer ${payer} signer: ${signer}` },
+    { kind: "tool_result", tool: "shell", text: `signerTx: ${signerTx}` },
+    { kind: "tool_result", tool: "shell", text: `git log --format=%ct:%H\n${commitStamp}` },
   ], context);
   const serialized = JSON.stringify(events);
-  for (const secret of [keypair, seed, botToken, eightDigitBotToken, groqKey, npmToken, discordBotToken, slackAppToken, gitlabPat, pypiToken, huggingfaceToken, googleOAuthSecret, stripeRestrictedKey, stripeLiveKey, stripeTestKey, stripeWebhookSecret, sendgridApiKey, solanaBase58Key, solanaBase58Key86, ethereumHexKey, digitalOceanToken, googleApiKeyDash, discordBotTokenDash, botTokenDash, gitlabPatDash, huggingfaceTokenDash, pypiTokenDash, sendgridApiKeyDash, signingKey, payer, signer]) {
+  for (const secret of [keypair, seed, botToken, eightDigitBotToken, groqKey, npmToken, discordBotToken, slackAppToken, gitlabPat, pypiToken, huggingfaceToken, googleOAuthSecret, stripeRestrictedKey, stripeLiveKey, stripeTestKey, stripeWebhookSecret, sendgridApiKey, solanaBase58Key, solanaBase58Key86, ethereumHexKey, digitalOceanToken, googleApiKeyDash, discordBotTokenDash, botTokenDash, gitlabPatDash, huggingfaceTokenDash, pypiTokenDash, sendgridApiKeyDash, signingKey, payer, signer, signerTx]) {
     expect(serialized).not.toContain(secret);
   }
-  for (const kept of [publicKey, digest, publishableKey, txHash, txHash2, blockHash, domainSeparator, signature, signature2, "[1, 2, 3]", neitherSeedNorKeypair, aboveByteRange, oneAboveByte]) expect(serialized).toContain(kept);
-  expect(counts).toEqual({ CREDENTIAL: 42 });
+  for (const kept of [publicKey, digest, publishableKey, txHash, txHash2, blockHash, domainSeparator, signature, signature2, "[1, 2, 3]", neitherSeedNorKeypair, aboveByteRange, oneAboveByte, commitStamp]) expect(serialized).toContain(kept);
+  expect(counts).toEqual({ CREDENTIAL: 43 });
 }
