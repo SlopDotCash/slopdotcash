@@ -83,7 +83,7 @@ Disabling is allowed even for a banned account and withdraws every active
 licence. Closing an account turns licensing off and withdraws every active
 licence, writing an account event only when the setting was on or a licence
 existed; reopening restores neither. Placing a ban leaves existing licences in
-place while refusing new enables and opt-ins.
+place while refusing new enables, v3 re-confirmations and opt-ins.
 
 ```quint
 pure def canEnable(l: Licensing): bool = not(l.closed) and not(l.banned) and not(l.on)
