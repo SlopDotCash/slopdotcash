@@ -2494,7 +2494,7 @@
     },
     {
       "path": "spec/backend/projects.md",
-      "sha256": "f20281f204e84f86f166d623d0cc3333756155f6e71865bb535c0cc4b8521b6e",
+      "sha256": "b65f6d29e0ca808cfd09375359dc29d9429efbaadbb0426658a4a1276c3833df",
       "module": "backend__projects",
       "stories": [
         {
@@ -2503,11 +2503,11 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority",
-          "line": 247
+          "line": 251
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval",
-          "line": 696
+          "line": 707
         }
       ],
       "rules": [
@@ -2583,7 +2583,7 @@
         },
         {
           "heading": "Story: Create or publish a project without routine approval / An applicant cancels a pending application or update without GitHub access",
-          "line": 196,
+          "line": 198,
           "definitions": [
             "canCancelApplication",
             "cancelApplication",
@@ -2595,7 +2595,7 @@
         },
         {
           "heading": "Story: Create or publish a project without routine approval / The setup check activates a paused project that passes every check",
-          "line": 217,
+          "line": 219,
           "definitions": [
             "InstallationRead",
             "SetupCheck",
@@ -2608,7 +2608,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / Owner revisions publish at once against the expected revision",
-          "line": 249,
+          "line": 253,
           "definitions": [
             "Clearance",
             "ConsentChoice",
@@ -2636,7 +2636,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / An honor-system promise is the owner's opt-in on a positive monthly pool and changes no amount or payment",
-          "line": 380,
+          "line": 388,
           "definitions": [
             "HonorField",
             "RewardPromise",
@@ -2650,7 +2650,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / The maintainer share is an owner setting whose history only the server writes",
-          "line": 414,
+          "line": 422,
           "definitions": [
             "ShareEntry",
             "maxShareBasisPoints",
@@ -2669,7 +2669,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / Appending a repository pauses the project and its work counts from next month",
-          "line": 474,
+          "line": 482,
           "definitions": [
             "appendable",
             "facts2",
@@ -2684,7 +2684,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / Automatic-closure consent changes only by an owner revision or an administrator exception",
-          "line": 511,
+          "line": 519,
           "definitions": [
             "lawConsentOnlySaveRecordsConsentChange",
             "stepConsentChangesOnlyByOwnerOrAdministratorRevision"
@@ -2692,7 +2692,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A current maintainer removes a project and a lost reply can be retried",
-          "line": 535,
+          "line": 543,
           "definitions": [
             "Removal",
             "canRemove",
@@ -2706,7 +2706,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A finalized owner vault registration appends one revision for the current maintainer",
-          "line": 574,
+          "line": 585,
           "definitions": [
             "VaultPurpose",
             "VaultRegistration",
@@ -2723,7 +2723,7 @@
         },
         {
           "heading": "Story: Maintain a live project with current GitHub authority / A current repository administrator moves the integration branch with a committed declaration",
-          "line": 631,
+          "line": 642,
           "definitions": [
             "BranchChange",
             "canMoveBranch",
@@ -2738,7 +2738,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Administrators hold, delist, change the steward or place a project",
-          "line": 698,
+          "line": 709,
           "definitions": [
             "Exception",
             "exceptionAppendsValid",
@@ -2757,7 +2757,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / A restriction retires the listing and reinstatement restores only a paused Community listing",
-          "line": 822,
+          "line": 833,
           "definitions": [
             "retirableForRestriction",
             "withRestrictionRetirement",
@@ -2770,7 +2770,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Funding is a fact of the current revision and the clock only advances",
-          "line": 851,
+          "line": 862,
           "definitions": [
             "canAdvanceMonth",
             "advanceMonth",
@@ -2781,7 +2781,7 @@
         },
         {
           "heading": "Story: Administrators handle exceptions and restrictions, not routine approval / Reachable registry outcomes",
-          "line": 877,
+          "line": 888,
           "definitions": [
             "listed",
             "sometimesCreatedPaused",
@@ -2839,55 +2839,55 @@
         },
         {
           "target": "../security/reportDeposit.md",
-          "line": 256
+          "line": 260
         },
         {
           "target": "./readyLabelSettings.md",
-          "line": 259
+          "line": 263
         },
         {
           "target": "./intakeCap.md",
-          "line": 260
+          "line": 264
         },
         {
           "target": "./submissionFeeSettings.md",
-          "line": 260
+          "line": 264
         },
         {
           "target": "./closureConsent.md",
-          "line": 266
+          "line": 270
         },
         {
           "target": "../frontend/projectLinks.md",
-          "line": 272
+          "line": 276
         },
         {
           "target": "./closureConsent.md",
-          "line": 274
+          "line": 278
         },
         {
           "target": "./projectComposition.md",
-          "line": 298
+          "line": 306
         },
         {
           "target": "../frontend/views.md",
-          "line": 438
+          "line": 446
         },
         {
           "target": "../settlement/maintainerShare.md",
-          "line": 441
+          "line": 449
         },
         {
           "target": "./projectComposition.md",
-          "line": 542
+          "line": 553
         },
         {
           "target": "../settlement/vaultSnapshots.md",
-          "line": 596
+          "line": 607
         },
         {
           "target": "./projectComposition.md",
-          "line": 641
+          "line": 652
         }
       ]
     },
@@ -17162,7 +17162,7 @@
     },
     {
       "path": "spec/operations/robinhoodRpcRotation.md",
-      "sha256": "adfcbe7f0665055e09032e828ebe4f33b744efa7b030baa0ec3fb892c248ee82",
+      "sha256": "c19dbb331e4accc27da431397d37568001a474f99c03e5335e122d66da9518bf",
       "module": "operations__robinhoodRpcRotation",
       "stories": [
         {
@@ -17250,7 +17250,7 @@
         },
         {
           "heading": "Story: Rotate the fee converter's Robinhood RPC only to a qualified, independent endpoint from the pinned version / Only a readback of the same Worker at the candidate with the release message confirms the rotation",
-          "line": 194,
+          "line": 195,
           "definitions": [
             "Readback",
             "canConfirmReadback",
@@ -17266,7 +17266,7 @@
         },
         {
           "heading": "Story: Rotate the fee converter's Robinhood RPC only to a qualified, independent endpoint from the pinned version / Simulation samples cover admitted and refused runs, pins, journals, reads and readbacks",
-          "line": 232,
+          "line": 234,
           "definitions": [
             "goodRequest",
             "requestValues",
@@ -19368,18 +19368,18 @@
     },
     {
       "path": "spec/points/journal.md",
-      "sha256": "9adc7f40622d68e956d7771f4c6e0583db16e38961ca4df8695b3980b13fcb9e",
+      "sha256": "798d8e8859f2ed174f1af532609c03671ca5f5cc2f3e01f1bc8b278100f7e83a",
       "module": "points__journal",
       "stories": [
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution",
-          "line": 60
+          "line": 64
         }
       ],
       "rules": [
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Revisions bind a key, a recorded rule and a reconciling decision",
-          "line": 62,
+          "line": 66,
           "definitions": [
             "Category",
             "SourceRule",
@@ -19406,14 +19406,14 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Undecided policy is refused: an upheld dispute appends no correction",
-          "line": 147,
+          "line": 151,
           "definitions": [
             "alwaysNoUpheldDisputeCorrection"
           ]
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / The latest revision of a key is its current value",
-          "line": 158,
+          "line": 162,
           "definitions": [
             "latest",
             "revisionById",
@@ -19429,7 +19429,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Work units are formed, promoted and accepted inside the journal",
-          "line": 183,
+          "line": 187,
           "definitions": [
             "canFormUnit",
             "formUnit",
@@ -19443,7 +19443,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / One current accepted unit is credited once with its whole value",
-          "line": 208,
+          "line": 212,
           "definitions": [
             "UnitCredit",
             "firstDecisionAllowed",
@@ -19454,7 +19454,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / One verified accepted source creates one first revision per key",
-          "line": 251,
+          "line": 255,
           "definitions": [
             "SourceActor",
             "SourceEvidence",
@@ -19468,7 +19468,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Only an exact fresh collection can journal an unseen allocated review omitted from its rolling score",
-          "line": 292,
+          "line": 296,
           "definitions": [
             "OmittedReviewWindow",
             "allocatedBeforeSnapshot",
@@ -19478,7 +19478,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / An evaluated award comes only from an admitted reviewed manifest",
-          "line": 321,
+          "line": 325,
           "definitions": [
             "canAdmitManifest",
             "admitManifest",
@@ -19490,7 +19490,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A recorded award follows the latest complete snapshot's score",
-          "line": 345,
+          "line": 349,
           "definitions": [
             "rescoreBasis",
             "canRescoreUnit",
@@ -19499,7 +19499,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A reallocation keeps the unit's whole value and changes only its recipients",
-          "line": 375,
+          "line": 379,
           "definitions": [
             "latestValueDecision",
             "canReallocateUnit",
@@ -19509,7 +19509,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A source re-scored by the ingestion producer appends a reassessment",
-          "line": 409,
+          "line": 413,
           "definitions": [
             "canRescoreSource",
             "rescoreSource"
@@ -19517,7 +19517,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / An evaluated award changes only by a reviewed manifest decision, an omission zero or the incident recovery",
-          "line": 445,
+          "line": 449,
           "definitions": [
             "canDecideEvaluation",
             "decideEvaluation",
@@ -19530,7 +19530,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A penalty revision records the debit applied against the month's credit",
-          "line": 497,
+          "line": 501,
           "definitions": [
             "PenaltyEvidence",
             "requestOf",
@@ -19544,7 +19544,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A retained-batch award the batch no longer supplies is zeroed once",
-          "line": 546,
+          "line": 550,
           "definitions": [
             "RetainedBatch",
             "batchOwned",
@@ -19555,7 +19555,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A complete newer snapshot zeroes superseded credit inside its window",
-          "line": 576,
+          "line": 580,
           "definitions": [
             "SourceCoverage",
             "ReviewOmission",
@@ -19584,7 +19584,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A later assessment that reaches an October-protected source holds the overlapping work and records each hold",
-          "line": 679,
+          "line": 686,
           "definitions": [
             "octoberOriginalContributorReason",
             "octoberReviewedAcceptedLinesReason",
@@ -19617,7 +19617,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / An owner-reviewed duplicate retirement zeroes the October pool it covers",
-          "line": 763,
+          "line": 775,
           "definitions": [
             "canRetireDuplicate",
             "retireDuplicate",
@@ -19626,7 +19626,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / An owner-reviewed recipient correction redivides the October pool it covers",
-          "line": 793,
+          "line": 805,
           "definitions": [
             "canCorrectRecipients",
             "correctRecipients",
@@ -19635,7 +19635,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Payout recognition is appended once per recipient, project and cycle",
-          "line": 825,
+          "line": 837,
           "definitions": [
             "recognitionKey",
             "recognizedIn",
@@ -19649,7 +19649,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A frozen reward period, a removed PR and a ban never rewrite recorded Points",
-          "line": 862,
+          "line": 874,
           "definitions": [
             "canFreeze",
             "freeze",
@@ -19665,7 +19665,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / History is append-only, chained and never moves an occurrence time",
-          "line": 890,
+          "line": 902,
           "definitions": [
             "stepAppendOnly",
             "chainsTo",
@@ -19678,7 +19678,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Public totals are views of the latest revisions, with penalties bounded by the month's credit",
-          "line": 924,
+          "line": 936,
           "definitions": [
             "isLatest",
             "shareOf",
@@ -19706,7 +19706,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Credited, corrected, penalized, recognized and frozen states are reachable",
-          "line": 990,
+          "line": 1002,
           "definitions": [
             "sometimesUnitCredited",
             "sometimesRescored",
@@ -19730,7 +19730,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Simulation samples bind matching and mismatched evidence",
-          "line": 1016,
+          "line": 1028,
           "definitions": [
             "gValues",
             "unitValues",
@@ -19821,43 +19821,43 @@
         },
         {
           "target": "./reviewedHistory.md",
-          "line": 58
+          "line": 62
         },
         {
           "target": "./disputes.md",
-          "line": 151
+          "line": 155
         },
         {
           "target": "./workUnits.md",
-          "line": 185
+          "line": 189
         },
         {
           "target": "./reviews.md",
-          "line": 294
+          "line": 298
         },
         {
           "target": "./evaluations.md",
-          "line": 323
+          "line": 327
         },
         {
           "target": "./scoringPolicy.md",
-          "line": 348
+          "line": 352
         },
         {
           "target": "./reviewedHistory.md",
-          "line": 765
+          "line": 777
         },
         {
           "target": "./reviewedHistory.md",
-          "line": 795
+          "line": 807
         },
         {
           "target": "./payoutRecognition.md",
-          "line": 827
+          "line": 839
         },
         {
           "target": "./allocation.md",
-          "line": 833
+          "line": 845
         }
       ]
     },
@@ -21510,7 +21510,7 @@
     },
     {
       "path": "spec/points/rewardWeights.md",
-      "sha256": "303c82e2c4ef0025faec2c746f9d2cb2abfd159c2313922969ad6d42760a88b1",
+      "sha256": "4fabe0d979c1e3333db745eaab7abfbaee4b1e7b17451f5a2dcec8ca0c4edbd1",
       "module": "points__rewardWeights",
       "stories": [
         {
@@ -21607,7 +21607,7 @@
         },
         {
           "heading": "Story: Derive each month's reward weights from accepted work only / Witnesses show exclusion, penalty netting, frozen stability and bans",
-          "line": 191,
+          "line": 198,
           "definitions": [
             "sometimesExcludedActorRemoved",
             "sometimesPenaltyNetted",
@@ -23467,7 +23467,7 @@
     },
     {
       "path": "spec/security/evidence.md",
-      "sha256": "db59090e647906e3d216802538a39a44cc55778b46f1ef057b7c2ce8f1c5fbad",
+      "sha256": "0731e92846e0ba4b3c1397ad31c3d8c4f6b55649d720f80b515636ecb3d3d4a9",
       "module": "security__evidence",
       "stories": [
         {
@@ -23517,7 +23517,7 @@
         },
         {
           "heading": "Story: Preserve every retained reference to shared evidence / Last-reference cleanup excludes new references and waits for all admitted uploads",
-          "line": 48,
+          "line": 57,
           "definitions": [
             "canVerifyBackup",
             "verifyBackup",
@@ -23547,7 +23547,7 @@
         },
         {
           "heading": "Story: Preserve every retained reference to shared evidence / Simulation samples exercise missing, matching and conflicting evidence",
-          "line": 93,
+          "line": 100,
           "definitions": [
             "observedDigestValues",
             "refValues",
