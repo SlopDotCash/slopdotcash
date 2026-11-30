@@ -254,7 +254,7 @@ export function retirementOf(stored: StoredRetirement, generation: number): Reti
     kind,
     generation,
     lane: kind === "SolanaRetired" ? "Both" : laneOfLeg[stored.legIndex ?? 0] ?? "Researcher",
-    nonce: kind === "EvmRetired" ? wholeNumber(stored.nonce) : -1,
+    nonce: wholeNumber(stored.nonce),
     message: stored.message ?? "",
     coveredMessages: [...(stored.coveredMessages ?? [])],
     height: wholeNumber(stored.blockNumber ?? "0"),
