@@ -9707,7 +9707,7 @@
     },
     {
       "path": "spec/fees/submissionFeeDeposits.md",
-      "sha256": "79eda9b678445471b3a99a274c125cfbc05bafbc98204032a936d11d4a608d0a",
+      "sha256": "3823880f19fc11d67e41a6205a71f2ae62c82895917ca1dd5ddf1938ef51bf46",
       "module": "fees__submissionFeeDeposits",
       "stories": [
         {
@@ -9819,6 +9819,8 @@
             "markDue",
             "canResolve",
             "resolve",
+            "canResolveByHand",
+            "resolveByHand",
             "canReclaim",
             "reclaim",
             "resolvedOnChain",
@@ -9837,12 +9839,15 @@
             "sometimesUnknownItemRefunded",
             "sometimesUnlistedTokenReclaimed",
             "sometimesReclaimRefundsItsItem",
+            "sometimesUnlistedTokenResolvedByHand",
+            "handResolutionValues",
             "eval_witness_sometimesPaidBeforeFinal",
             "eval_witness_sometimesRefundedOnMerge",
             "eval_witness_sometimesKeptAsIncome",
             "eval_witness_sometimesShortDepositRefunded",
             "eval_witness_sometimesUnknownItemRefunded",
-            "eval_witness_sometimesUnlistedTokenReclaimed"
+            "eval_witness_sometimesUnlistedTokenReclaimed",
+            "eval_witness_sometimesUnlistedTokenResolvedByHand"
           ]
         }
       ],
@@ -9868,11 +9873,11 @@
         },
         {
           "target": "./composition.md",
-          "line": 283
+          "line": 284
         },
         {
           "target": "./buybackPool.md",
-          "line": 283
+          "line": 284
         }
       ]
     },
