@@ -29,6 +29,7 @@ interface Pending {
   readonly key: PrKey
   readonly bound: Bound
   readonly read: QueueRead
+  readonly pullRows: ReadonlyArray<Delivery>
 }
 
 schema ListedRepository { id: string; githubUrl?: string; githubId?: string | number; aliases?: ReadonlyArray<string> }
@@ -172,16 +173,24 @@ export effect function assessmentPage(actor: AccessActor, cursorText: string | n
   const projects = new Map<string, number>()
   const bindings = new Map<string, Bound | undefined>()
   const pending: Pending[] = []
-  const keys = new Map<string, PrKey>()
-  for (const delivery of deliveries) keys.set(`${delivery.key.repository}:${delivery.key.pull}`, { repository: delivery.key.repository, pullRequest: delivery.key.pull })
-  for (const key of keys.values()) {
-    const named = ofPull(deliveries, key).find((delivery) => openGap(deliveries, delivery))
+  const byPull = new Map<string, Delivery[]>()
+  for (const delivery of deliveries) {
+    const id = `${delivery.key.repository}:${delivery.key.pull}`
+    const group = byPull.get(id)
+    if (group === undefined) byPull.set(id, [delivery])
+    else group.push(delivery)
+  }
+  for (const group of byPull.values()) {
+    const first = group[0]
+    if (first === undefined) continue
+    const key: PrKey = { repository: first.key.repository, pullRequest: first.key.pull }
+    const named = group.find((delivery) => openGap(group, delivery))
     if (named === undefined) continue
     const name = `${named.key.owner}/${named.key.repo}:${key.repository}`
     if (!bindings.has(name)) bindings.set(name, try boundTo(named.key.owner, named.key.repo, key.repository, projects))
     const bound = bindings.get(name)
-    const read = try readItem(initial, requestOf(key, bound?.binding ?? emptyBinding, true), reader, deliveries)
-    if (read.phase === "Checking" && bound !== undefined) pending.push({ key, bound, read })
+    const read = try readItem(initial, requestOf(key, bound?.binding ?? emptyBinding, true), reader, group)
+    if (read.phase === "Checking" && bound !== undefined) pending.push({ key, bound, read, pullRows: group })
   }
   const administrator = try (try Roles).has(actor.githubId, "administrator")
   const scopes = new Map<string, Bound>()
@@ -197,11 +206,11 @@ export effect function assessmentPage(actor: AccessActor, cursorText: string | n
   const entries: Array<IncompleteAssessment & { readonly repositoryId: number }> = []
   const succeededScopes = new Set<string>()
   let failed: { readonly status: number; readonly refusal: Refusal } | undefined = undefined
-  for (const { key, bound, read } of pending) {
+  for (const { key, bound, read, pullRows } of pending) {
     const scope = `${bound.projectId}:${bound.binding.repository}`
     const access = accesses.get(scope) ?? accessOf(undefined)
     if (!current.has(scope)) current.set(scope, try currentBindingOf(bound))
-    const completed = try completeItem(read, read.request.requestId, current.get(scope) ?? emptyBinding, access, deliveries)
+    const completed = try completeItem(read, read.request.requestId, current.get(scope) ?? emptyBinding, access, pullRows)
     if (completed.phase === "Unavailable") {
       const github = access.actor !== reader || accessUnavailable(bound.binding, access)
       if (failed === undefined || github) failed = { status: completed.status, refusal: github ? assessmentRefusals.githubUnavailable : assessmentRefusals.projectChanged }
