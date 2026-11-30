@@ -14,13 +14,13 @@ export const meta: ComponentMeta<SubmissionsPanelProps> = {
     grantError: null,
     shows: () => true,
     onRefresh,
-    entry: (submission) => <p>{submission.id}</p>,
+    entry: (submission) => <li>{submission.id}</li>,
   },
   examples: {
     Linked: { focusId: submissions.abandoned.id },
     Loading: { list: { status: "loading" } },
     Failed: { list: { status: "failed", message: "Your private session could not be verified. Retry before viewing reports." } },
-    Empty: { list: { status: "ready", submissions: [], authorityUnavailable: false, refreshError: null }, cases: [] },
+    Empty: { list: { status: "ready", submissions: [], authorityUnavailable: false, refreshError: null }, cases: [], empty: <p>No reports</p> },
     Degraded: { list: { status: "ready", submissions: listed, authorityUnavailable: true, refreshError: "The request failed. Try again." }, grantError: "grant_identity_mismatch" },
   },
   play: {

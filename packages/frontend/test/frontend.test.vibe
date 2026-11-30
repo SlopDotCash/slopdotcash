@@ -24,7 +24,6 @@ import { pages } from "@repo/platform/worker"
 import { encodeParts, leaderboardMethodology, paymentReviewBasisOmittedReason, paymentReviewPolicy, paymentReviewPolicyAt, pointRevisionId, api as pointsApi, type RepositoryRegistry, type RevisionBody, ruleVersion, schemaVersion, scoreWindowDays, validatePaymentSnapshot, verificationWindowDays } from "@repo/points/client"
 import { type Notice, type NoticeKind, Notices } from "@repo/ports/operations"
 import { PublicSecurity, SecurityNoticeAccess } from "@repo/ports/security"
-import { AssessmentQueue } from "@repo/ports/slopbot"
 import { api as securityApi } from "@repo/security/client"
 import { security, securityBindings, enforcementPorts, EnforcementRowsLive } from "@repo/security/live"
 import { api as settlementApi } from "@repo/settlement/client"
@@ -2372,14 +2371,12 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
     },
   })
 
-  const noAssessments = Layer.succeed(AssessmentQueue, { bundled: () => Effect.succeed(null) })
-
   const Started = Layer.effect(Browser, effect {
     const started = try acquireRelease(promise(() => startWorld()), (opened) => promise(() => opened.dispose()))
     const env = { SLOP_DB: started.db, ASSETS: assets }
     const operationsSite = pages({
       areas: [operations],
-      services: (bound: typeof env) => Layer.provideMerge(CallerLive, Layer.mergeAll(d1(bound.SLOP_DB), webCrypto, rolesFrom({ ADMIN_GITHUB_IDS: "", PROJECT_MODERATOR_GITHUB_IDS: "" }), caseNoticeAccess, noAssessments)),
+      services: (bound: typeof env) => Layer.provideMerge(CallerLive, Layer.mergeAll(d1(bound.SLOP_DB), webCrypto, rolesFrom({ ADMIN_GITHUB_IDS: "", PROJECT_MODERATOR_GITHUB_IDS: "" }), caseNoticeAccess)),
       assets: "ASSETS",
     })
     started.serveOperations((request) => operationsSite.fetch(request, env, context))

@@ -280,42 +280,47 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
         VALUES ('ia-3', 'token-ia-3', '2026-11-03T00:20:00.000Z', 'completed', 'published', NULL, '2026-11-03T00:20:00.000Z', 0, NULL)`,
     ])
     const item = { projectId: "alpha", projectName: "Alpha", repository: "ada/alpha", pullRequest: 15, since: gapSince, retryAt: gapRetry, running: false }
+    const scoped = "?project=alpha"
     const signedOut = try inbox()
-    const shown = try inbox({ as: maintainer.githubId })
-    const denied = try inbox({ as: reader.githubId })
+    const shown = try inbox({ as: maintainer.githubId, query: scoped })
+    const denied = try inbox({ as: reader.githubId, query: scoped })
     const lookups = github.requests.length
     const configured = try inbox({ as: administrator.githubId })
-    const administratorLookups = github.requests.length - lookups
+    const unscoped = try inbox({ as: maintainer.githubId })
+    const otherProject = try inbox({ as: maintainer.githubId, query: "?project=beta" })
+    const uncheckedLookups = github.requests.length - lookups
     try orDie(Effect.try(() => github.failNext("/collaborators/maya/permission", { status: 502 })))
-    const uncertain = try inbox({ as: maintainer.githubId })
+    const uncertain = try inbox({ as: maintainer.githubId, query: scoped })
     const renamed = try revised("Alpha renamed", "active", "OwnerUpdate")
     const services = try Effect.context<D1>()
     try orDie(Effect.try(() => github.alterNext("/collaborators/maya/permission", (response) =>
       Effect.runPromise(Effect.provide(batch(renamed), services)).then(() => response))))
-    const changedProject = try inbox({ as: maintainer.githubId })
+    const changedProject = try inbox({ as: maintainer.githubId, query: scoped })
     try batch(try revised("Alpha", "active", "OwnerUpdate"))
-    const changedActor = try inbox({ as: maintainer.githubId, expected: reader.githubId })
-    const badCursor = try inbox({ as: maintainer.githubId, query: "?after=not-a-page" })
+    const changedActor = try inbox({ as: maintainer.githubId, expected: reader.githubId, query: scoped })
+    const badCursor = try inbox({ as: maintainer.githubId, query: `${scoped}&after=not-a-page` })
     const otherMethod = try inbox({ as: maintainer.githubId, method: "DELETE" })
     try batch([
       ...requested("ia-4", 15, "2026-11-03T02:00:00.000Z"),
       sql`INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, outcome, retry_at, updated_at, attempts, incomplete_since)
         VALUES ('ia-4', 'token-ia-4', '2026-11-03T02:10:00.000Z', 'completed', 'published', NULL, '2026-11-03T02:05:00.000Z', 0, NULL)`,
     ])
-    const completed = try inbox({ as: maintainer.githubId })
+    const completed = try inbox({ as: maintainer.githubId, query: scoped })
     try batch(requested("ia-5", 17, "2026-11-03T03:00:00.000Z"))
     clock.set(Date.parse("2026-11-03T03:00:10.000Z"))
     const last = try claimed(try startRun(), "ia-5")
     try leaseSources(last.claim, [{ repositoryDatabaseId: 7001, pullRequestNumber: 17 }])
     const exhausted = try recordOutcome(last.claim, { ...publishable, admission: "AdmitExhausted" }, [{ repositoryDatabaseId: 7001, pullRequestNumber: 17 }])
-    const exhaustedShown = try inbox({ as: maintainer.githubId })
+    const exhaustedShown = try inbox({ as: maintainer.githubId, query: scoped })
 
-    try same({ signedOut, shown, denied, configured, administratorLookups, uncertain, changedProject, changedActor, badCursor, otherMethod, completed, exhausted, exhaustedShown }, {
+    try same({ signedOut, shown, denied, configured, unscoped, otherProject, uncheckedLookups, uncertain, changedProject, changedActor, badCursor, otherMethod, completed, exhausted, exhaustedShown }, {
       signedOut: { status: 401, cache: "private, no-store", body: { error: "not_signed_in" } },
       shown: { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [item], next: null } },
       denied: { status: 200, cache: "private, no-store", body: { recipientGithubId: reader.githubId, items: [], next: null } },
       configured: { status: 200, cache: "private, no-store", body: { recipientGithubId: administrator.githubId, items: [item], next: null } },
-      administratorLookups: 0,
+      unscoped: { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [], next: null } },
+      otherProject: { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [], next: null } },
+      uncheckedLookups: 0,
       uncertain: { status: 503, cache: "private, no-store", body: { error: "github_unavailable" } },
       changedProject: { status: 503, cache: "private, no-store", body: { error: "project_changed" } },
       changedActor: { status: 403, cache: "private, no-store", body: { error: "actor_changed" } },
