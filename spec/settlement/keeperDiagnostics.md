@@ -105,9 +105,14 @@ pure val rowValues = Set(healthyResult, unavailableResult, registryResult, other
 ### An invocation exception reports only a fixed failure response
 
 The private Durable Object invocation returns status 503 and the fixed error
-code if it throws before producing its results. The scheduled handler raises
-its sanitized failure and retains the durable journal. The public Worker
-endpoint returns 404.
+code `keeper_run_failed` if it throws before producing its results; a
+completed invocation returns status 200 with no error code. The scheduled
+handler's redacted failure is
+[Core completion and per-request result delivery have independent lifetimes](./keeperLifecycle.md#core-completion-and-per-request-result-delivery-have-independent-lifetimes),
+the retained durable journal is
+[Restart abandons only ephemeral work and unresolved callers from that instance](./keeperLifecycle.md#restart-abandons-only-ephemeral-work-and-unresolved-callers-from-that-instance),
+and the public Worker endpoint's 404 is
+[Public and wrong internal routes cannot start work](./keeperLifecycle.md#public-and-wrong-internal-routes-cannot-start-work).
 
 ```quint
 type KeeperResponseStatus = { status: int, errorCode: str }

@@ -43,6 +43,17 @@ export interface NativeCarrierGroupRequest {
   readonly earlierPositive: NativeCarrierEarlierPositive
 }
 
+interface DistinctCarrierScope {
+  readonly carrier: NativeCarrierRequest
+  readonly firstParentSha: string
+  readonly officialMerges: ReadonlyArray<RepositoryMerge>
+}
+
+export type NativeDistinctCarrierRequest = DistinctCarrierScope & (
+  { readonly mode: "discover" } |
+  { readonly mode: "verify"; readonly earlierPositive: NativeCarrierEarlierPositive }
+)
+
 export interface VerifiedNativeRecipient {
   readonly actor: { readonly id: string; readonly login: string }
   readonly weight: string
@@ -53,10 +64,12 @@ export interface VerifiedNativeCarrierCorrection {
   readonly claimIds: ReadonlyArray<string>
   readonly recipients: ReadonlyArray<VerifiedNativeRecipient>
   readonly sameTerminalSourceIds?: ReadonlyArray<string>
+  readonly retainedSourceIds?: ReadonlyArray<string>
 }
 
 export type VerifyNativeCarrier<E, R> = (request: NativeCarrierRequest) => VerifiedNativeCarrierCorrection!(E | ReviewedRefused)!R
 export type VerifyNativeCarrierGroup<E, R> = (request: NativeCarrierGroupRequest) => ReadonlyMap<string, VerifiedNativeCarrierCorrection>!(E | ReviewedRefused)!R
+export type VerifyNativeDistinctCarrier<E, R> = (request: NativeDistinctCarrierRequest) => (VerifiedNativeCarrierCorrection | undefined)!(E | ReviewedRefused)!R
 export type VerifiedNativeCarriers = ReadonlyMap<string, VerifiedNativeCarrierCorrection>
 type NativeCorrectionScope = Pick<HistoricalPacket, "projectId" | "sourceAudit" | "recipientCorrections" | "corrections"> &
   Partial<Pick<HistoricalPacket, "baselineDigest" | "baselineRevisionCount">>
@@ -192,14 +205,47 @@ effect function correctedGroup<E, R>(packet: NativeCorrectionScope, direct: Pack
   return proofByCorrection
 }
 
-export effect function verifyNativeCarrierRecipients<E = never, R = never, G = never, S = never>(
+effect function distinctCarrier<E, R>(packet: NativeCorrectionScope, correction: PacketRecipientCorrection, carrier: MergedPull,
+  census: AuditedSource, merged: ReadonlyArray<RepositoryMerge>, baseline: NativeCarrierBaseline,
+  integrationBranch: string | undefined, verify: VerifyNativeDistinctCarrier<E, R> | undefined) {
+  const selected = correction.nativeDistinctCarrier
+  const acceptedSha = carrier.mergeCommit.oid
+  const firstParentSha = carrier.mergeCommit.parents.nodes[0]?.oid
+  if (integrationBranch === undefined || integrationBranch === "" || verify === undefined || firstParentSha === undefined) {
+    throw refusal("Native distinct carrier verification is unavailable")
+  }
+  try require(digestPattern.test(baseline.baselineDigest) && baseline.baselineDigest === packet.baselineDigest &&
+    baseline.revisions.length === packet.baselineRevisionCount, "Native distinct carrier requires the exact reviewed Points baseline")
+  const scope: DistinctCarrierScope = {
+    carrier: { repository: packet.sourceAudit.repository, repositoryNodeId: packet.sourceAudit.repositoryNodeId,
+      repositoryDatabaseId: carrier.repository.databaseId, integrationBranch, original: census, carrier: census, acceptedSha },
+    firstParentSha, officialMerges: merged,
+  }
+  if (selected === undefined) {
+    try require((try verify({ ...scope, mode: "discover" })) === undefined, "A direct carrier with accepted components requires the native distinct carrier selector")
+    return undefined
+  }
+  try require(selected.sha === acceptedSha && matchingScopes(packet, correction).every(({ sourceIds }) =>
+    sourceIds.length === 1 && sourceIds[0] === correction.sourceId), "Native distinct carrier differs from its reviewed terminal")
+  const earlierPositive = try earlierPositiveOf(packet.projectId, packet.sourceAudit.repository, baseline, merged, acceptedSha, [census])
+  const proof = try verify({ ...scope, mode: "verify", earlierPositive })
+  const eligible = new Set([...earlierPositive.sources, ...earlierPositive.laterCandidates].map(({ id }) => id))
+  const retained = proof?.retainedSourceIds
+  if (proof === undefined || proof.sameTerminalSourceIds !== undefined || retained === undefined || retained.length === 0 ||
+    new Set(retained).size !== retained.length || retained.some((id) => !eligible.has(id))) {
+    throw refusal("Native distinct carrier did not verify its retained predecessors")
+  }
+  return proof
+}
+
+export effect function verifyNativeCarrierRecipients<E = never, R = never, G = never, S = never, D = never, T = never>(
   packet: NativeCorrectionScope, integrationBranch: string | undefined, verify?: VerifyNativeCarrier<E, R>, verifyGroup?: VerifyNativeCarrierGroup<G, S>,
-  baseline?: NativeCarrierBaseline,
+  baseline?: NativeCarrierBaseline, verifyDistinct?: VerifyNativeDistinctCarrier<D, T>,
 ) {
   const selected = new Map<string, VerifiedNativeCarrierCorrection>()
   const corrections = packet.recipientCorrections
   if (packet.projectId !== "slopdotcash" || corrections.length === 0) {
-    try require(corrections.every((correction) => correction.nativeCarrierSourceId === undefined && correction.nativeCarrierAliases === undefined),
+    try require(corrections.every((correction) => correction.nativeCarrierSourceId === undefined && correction.nativeCarrierAliases === undefined && correction.nativeDistinctCarrier === undefined),
       "Native carrier credit requires the reviewed Slop scope")
     return selected satisfies VerifiedNativeCarriers
   }
@@ -208,6 +254,10 @@ export effect function verifyNativeCarrierRecipients<E = never, R = never, G = n
   const directGroups = new Map<string, PacketRecipientCorrection>()
   for (const correction of corrections) {
     const carrierId = correction.nativeCarrierSourceId
+    if (correction.nativeDistinctCarrier !== undefined) {
+      try require(carrierId === undefined && correction.nativeCarrierAliases === undefined && shaPattern.test(correction.nativeDistinctCarrier.sha) &&
+        heldOrdinaryScope(packet, correction), "Native distinct carrier selector conflicts with its ordinary source")
+    }
     if (correction.nativeCarrierAliases !== undefined) {
       try require(carrierId === correction.sourceId && !directGroups.has(correction.sourceId), "Native aliases require one direct carrier correction")
       directGroups.set(correction.sourceId, correction)
@@ -269,8 +319,16 @@ export effect function verifyNativeCarrierRecipients<E = never, R = never, G = n
     if (carrierId === undefined) {
       if (matchingScopes(packet, correction).some((candidate) => candidate.kind === "pull-request") && original !== undefined) {
         try require(!nonDirectMerge, "Restored original requires native carrier evidence")
-        try require(!directlyIntegrated(original) || sameTerminal(observed, original.mergeCommit.oid).length === 1,
+        const direct = directlyIntegrated(original)
+        try require(!direct || sameTerminal(observed, original.mergeCommit.oid).length === 1,
           "Direct carrier with merged siblings requires a linked native source proof")
+        try require(correction.nativeDistinctCarrier === undefined || direct, "Native distinct carrier must bind an accepted direct merge")
+        if (direct && heldOrdinaryScope(packet, correction) && (baseline !== undefined || correction.nativeDistinctCarrier !== undefined)) {
+          const census = audit.get(correction.sourceId)
+          if (baseline === undefined || census === undefined) throw refusal("Native distinct carrier requires the exact reviewed Points baseline")
+          const proof = try distinctCarrier(packet, correction, original, census, merged, baseline, integrationBranch, verifyDistinct)
+          if (proof !== undefined) selected.set(nativeCarrierCorrectionKey(correction), proof)
+        }
       }
       continue
     }
