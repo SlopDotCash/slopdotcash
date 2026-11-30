@@ -34511,7 +34511,7 @@
     },
     {
       "path": "spec/slopbot/composition.md",
-      "sha256": "8f7a3ae8482a97e20bb42b2035d95a4b2b098d22ef3a74490192eb8a4a97550b",
+      "sha256": "eaf573359bc11d7c61af53de518abb5b0d1c50b6ebe53c8e908e5bc55eed2f56",
       "module": "slopbot__composition",
       "stories": [
         {
@@ -34574,7 +34574,7 @@
           "heading": "Story: A confirmed close debits once, and a reopen or upheld appeal reverses it once / A debit is written only by the confirmed close, keyed by the PR, never by a retry, reopen or appeal",
           "line": 129,
           "definitions": [
-            "monthSeconds",
+            "utcMonth",
             "confirmedClose",
             "authority",
             "reverseIfDue",
@@ -34589,7 +34589,7 @@
         },
         {
           "heading": "Story: A confirmed close debits once, and a reopen or upheld appeal reverses it once / A confirmed maintainer reopen from the retained webhook source marks the attempt reopened, records the reopen and reverses the debit",
-          "line": 169,
+          "line": 178,
           "definitions": [
             "canRetainReopen",
             "retainReopen",
@@ -34604,7 +34604,7 @@
         },
         {
           "heading": "Story: A confirmed close debits once, and a reopen or upheld appeal reverses it once / The author's appeal is triaged and decided once; an upheld appeal reverses the debit and reopens only Slopbot's own close",
-          "line": 212,
+          "line": 221,
           "definitions": [
             "currentDebit",
             "subjectOf",
@@ -34629,7 +34629,7 @@
         },
         {
           "heading": "Story: A confirmed close debits once, and a reopen or upheld appeal reverses it once / Slopbot reopens only its own current close, and a Scam close asks each moderator once",
-          "line": 267,
+          "line": 276,
           "definitions": [
             "canObserveItem",
             "observeItem",
@@ -34643,7 +34643,7 @@
         },
         {
           "heading": "Story: A confirmed close debits once, and a reopen or upheld appeal reverses it once / Simulation samples follow one Scam candidate from the opened run to reversal",
-          "line": 289,
+          "line": 298,
           "definitions": [
             "byValues",
             "serverRunValues",
