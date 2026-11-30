@@ -1321,7 +1321,7 @@ pure val amountValues = Set(0, 1)`;
     }
   });
 
-  test("an exploration is remembered under what its page reads: its code and what that names, what a workspace package it imports or runs offers, the generated modules it imports, and no test, contract, proof, spec or tool it does not run", () => {
+  test("an exploration is remembered under what its page reads: its code and what that names within the project, what a workspace package it imports or runs offers, the generated modules it imports, and no test, contract, proof, spec or tool it does not run", () => {
     const workspace = scratch({
       "app/package.json": JSON.stringify({ scripts: { dev: "vite", serve: "served-cli", copy: "cp ../shared/copied.txt ." }, dependencies: { kit: "workspace:*", served: "workspace:*" }, devDependencies: { unused: "workspace:*" } }),
       "app/index.html": '<script type="module" src="/src/main.ts"></script>\n',
@@ -1342,9 +1342,9 @@ pure val amountValues = Set(0, 1)`;
     for (const dependency of ["kit", "served", "unused"]) fs.symlinkSync(`../../${dependency}`, path.join(workspace, "app/node_modules", dependency), "dir");
     const page = path.join(workspace, "app");
     const changed = (file: string, edit = (text: string) => `${text} `) => {
-      const before = pageInputs(page);
+      const before = pageInputs(page, workspace);
       fs.writeFileSync(path.join(workspace, file), edit(fs.readFileSync(path.join(workspace, file), "utf8")));
-      return pageInputs(page) !== before;
+      return pageInputs(page, workspace) !== before;
     };
     assert.deepEqual({
       ...Object.fromEntries(["app/src/main.ts", "app/src/main.css", "app/src/a.contract.ts", "app/src/a.proof.dfy", "app/spec/a.md", "app/test/a.test.ts", "app/vitest.config.ts",
@@ -1353,7 +1353,7 @@ pure val amountValues = Set(0, 1)`;
       "kit/parts/item-one.js": changed("kit/parts/item-one.js"),
       "kit/package.json": changed("kit/package.json", (text) => text.replace('"./items/*"', '"./renamed/*"')),
       "app/gen/a.ts": changed("app/gen/a.ts"), "app/gen/b.ts": changed("app/gen/b.ts"),
-      "aliased/gen/a.ts": (() => { const before = pageInputs(path.join(workspace, "aliased")); fs.appendFileSync(path.join(workspace, "aliased/gen/a.ts"), " "); return pageInputs(path.join(workspace, "aliased")) !== before; })(),
+      "aliased/gen/a.ts": (() => { const before = pageInputs(path.join(workspace, "aliased"), workspace); fs.appendFileSync(path.join(workspace, "aliased/gen/a.ts"), " "); return pageInputs(path.join(workspace, "aliased"), workspace) !== before; })(),
     }, {
       "app/src/main.ts": true, "app/src/main.css": true, "app/src/a.contract.ts": false, "app/src/a.proof.dfy": false, "app/spec/a.md": false, "app/test/a.test.ts": false,
       "app/vitest.config.ts": false, "app/test/bombadil.ts": true, "app/gen/a.qnt": false, "kit/src/b.ts": true, "kit/src/c.ts": false, "kit/README.md": false,
@@ -1361,21 +1361,31 @@ pure val amountValues = Set(0, 1)`;
       "kit/parts/item-one.js": true, "kit/package.json": true,
       "app/gen/a.ts": true, "app/gen/b.ts": false, "aliased/gen/a.ts": true,
     }, "the page reads its code, the files and directories it names, what the packages it imports or runs export, and the generated modules it imports, or all of them where it names none; not what only its checks read, nor what a file it only scans imports");
-    const beforeBuild = pageInputs(page);
+    const beforeBuild = pageInputs(page, workspace);
     const build = path.join(workspace, "kit/build");
     fs.mkdirSync(build);
     fs.writeFileSync(path.join(build, "sibling.js"), "export default 0;\n");
-    assert.equal(pageInputs(page), beforeBuild, "a sibling of an absent wildcard directory is outside the offered tree");
+    assert.equal(pageInputs(page, workspace), beforeBuild, "a sibling of an absent wildcard directory is outside the offered tree");
     const items = path.join(build, "items");
     fs.mkdirSync(items);
     const built = path.join(items, "one.js");
     fs.writeFileSync(built, "export default 2;\n");
-    assert.notEqual(pageInputs(page), beforeBuild, "an export appearing under a previously absent directory invalidates the exploration");
+    assert.notEqual(pageInputs(page, workspace), beforeBuild, "an export appearing under a previously absent directory invalidates the exploration");
     fs.unlinkSync(built);
-    assert.equal(pageInputs(page), beforeBuild);
+    assert.equal(pageInputs(page, workspace), beforeBuild);
     fs.rmdirSync(items);
     fs.symlinkSync("items", items, "dir");
-    assert.throws(() => pageInputs(page), { code: "ELOOP" });
+    assert.throws(() => pageInputs(page, workspace), { code: "ELOOP" });
+    const nested = scratch({ "outside/x.ts": "\n", "project/app/package.json": "{}\n", "project/app/src/main.ts": 'export const up = "../../..";\n' });
+    const [app, project, outside] = ["project/app", "project", "outside"].map((dir) => path.join(nested, dir));
+    const unread = pageInputs(app, project);
+    fs.appendFileSync(path.join(outside, "x.ts"), " ");
+    fs.chmodSync(outside, 0);
+    try {
+      assert.equal(pageInputs(app, project), unread, "a directory outside the project that the page's code names is neither read nor listed, as one the user may not list");
+    } finally {
+      fs.chmodSync(outside, 0o755);
+    }
   });
 
   test("a rule whose prose or model changed names the code that cites it, for a person to read again", () => {
@@ -2754,7 +2764,7 @@ function eachCheck() {
       fs.writeFileSync(path.join(root, page, "package.json"), "{}\n");
       fs.writeFileSync(path.join(root, page, "src/main.ts"), main);
     }
-    const pages = `const { pageInputs } = await import(${JSON.stringify(path.join(root, "vibestack/explore.ts"))}); console.log(JSON.stringify(["runs", "plain"].map((page) => pageInputs(page))));`;
+    const pages = `const { pageInputs } = await import(${JSON.stringify(path.join(root, "vibestack/explore.ts"))}); console.log(JSON.stringify(["runs", "plain"].map((page) => pageInputs(page, "."))));`;
     const keys = await checked(pages);
     fs.appendFileSync(path.join(root, "vibestack/review.ts"), "\n// A comment, two lines below the code.\n");
     const commented = await checked(pages);

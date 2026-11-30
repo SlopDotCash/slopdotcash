@@ -587,7 +587,8 @@ under `src/`.
   installed Bombadil and the packages it loads, or the script: the package's
   files but its tests and their configuration, drivers, traces,
   counterexamples, contracts, proofs and `spec/`; each file and directory its
-  code or scripts name by a path; what each workspace package its code
+  code or scripts name by a path, inside the project or a workspace package
+  the page reads; what each workspace package its code
   imports, or its scripts run, exports; and the generated modules it imports,
   or all of them where its code names none. A page that runs the tools, as
   Studio's does, reads the code of them all. The nightly check always
