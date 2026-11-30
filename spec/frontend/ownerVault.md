@@ -22,9 +22,11 @@ project page's deposit also uses. The sender `by` is the signed-in account
 (positive), the server (`0`), the wallet and chain adapter (`-1`), the page's
 timer (`-2`), the tab's visibility (`-3`) or the person in a tab with no
 session (`-4`). Each owner flow's saved request is a
-[wallet attempt](./walletAttempt.md) in a slot keyed by its account; a
-deposit-only request is the tab's own slot (owner `0`), which every account
-in the tab sees.
+[wallet attempt](./walletAttempt.md) in the flow's one slot for this vault,
+which records the account that saved it. Only that account sees or resumes
+the attempt, but until it is recovered it blocks a new send by any account,
+unlike the per-account slots of the wallet attempt. A deposit-only request is
+the tab's own slot (owner `0`), which every account in the tab sees.
 
 ## Story: Create and register the vault without asking the wallet twice
 
@@ -149,10 +151,14 @@ pure def send(v: OwnerVault, target: Target, identity: str, stored: bool, by: in
 
 A returned hash is saved with compare-and-set; a decline clears the exact
 unsigned record. Each reply carries the page lifetime its request was sent
-in, and is applied once. A reply after an account change or sign-out still lands in
-its own account's slot but changes nothing on screen; a deposit-only request
-is the tab's, so a late reply to it settles what the tab shows to whoever is
-in it. An unclear result keeps
+in, and is applied once. A reply after an account change or sign-out still
+lands in its own account's slot and leaves the notice alone. It changes
+nothing on screen while another account or no one is signed in. If the same
+account has signed in again and is shown its resumed attempt, that attempt
+shows the reply's effect on its slot: a hash saved on the unsigned record
+shows it as sent, and a decline that cleared the record shows it as idle. A
+deposit-only request is the tab's, so a late reply to it settles what the tab
+shows to whoever is in it. An unclear result keeps
 the attempt: the owner checks wallet activity, then either enters the hash
 or explicitly confirms nothing was sent, which clears the slot and allows a
 new send. Signing in again with the same account resumes its saved attempt;
@@ -231,17 +237,18 @@ pure def canSetTabHidden(v: OwnerVault, hidden: bool, by: int): bool = by == tab
 pure def setTabHidden(v: OwnerVault, hidden: bool, by: int): OwnerVault = { ...v, hidden: hidden }
 ```
 
-### Only a finalized matching result registers or counts, and failures keep the saved request
+### Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request
 
 The server registers only a finalized matching creation and answers pending
-before finality; a reverted creation fails it, and an unrelated transaction
-is refused. A transfer read in a canonical block that is not final shows as
-received and counts nothing; a final read counts it; a later read that no
-longer sees it withdraws the notice. A refusal or failed read keeps the saved
-request. A reverted result stops the timer. For a creation, three refusals
-in a row or a refusal the owner saw from the button also stop it; a transfer
-keeps being checked after refusals, showing the error until a later success
-withdraws it. A finalized result clears the slot.
+before finality, and an unrelated transaction is refused. A transfer read in
+a canonical block that is not final shows as received and counts nothing; a
+final read counts it; a later read that no longer sees it withdraws the
+notice. A refusal or failed read keeps the saved request. A reverted creation
+or transfer fails the flow: it clears the slot, stops the timer and shows the
+failure, and the owner may review and send again. For a creation, three
+refusals in a row or a refusal the owner saw from the button also stop the
+timer; a transfer keeps being checked after refusals, showing the error until
+a later success withdraws it. A finalized result clears the slot.
 
 ```quint
 pure def canAnswer(v: OwnerVault, target: Target, lifetime: int, origin: Origin, result: Answer, by: int): bool =
@@ -261,9 +268,31 @@ pure def answer(v: OwnerVault, target: Target, lifetime: int, origin: Origin, re
     { ...v, notice: if (refused) CheckFailed else if (result == IncludedRead and target == Transfer) Received else Quiet })
 ```
 
-### Rules
+### Live attempts stay saved, owned and fresh, and only an answer completes a flow
 
-Discovered by the proof: a flow awaiting the wallet still holds its unsigned attempt, with neither a returned hash nor a candidate entered yet.
+A flow awaiting the wallet still holds its unsigned attempt under the
+identity it awaits, with neither a returned hash nor a candidate entered yet
+(discovered by the proof). A sent or unclear flow keeps its saved slot, and a
+sent one has a hash or a candidate. Automatic asks never exceed 120 for a
+creation or 240 for a transfer, and background asks never exceed 120 for a
+creation and are none for a transfer. A transfer leaves idle or holds a
+saved slot only after the creation is done.
+
+A saved slot belongs to a signed-in account, or to the tab for a deposit-only
+transfer only, and a tab slot exists only while its request is awaiting the
+wallet, sent or unclear. A flow awaiting the wallet, sent or unclear is the
+tab's or the current signed-in account's, and the creation is never
+deposit-only. A flow awaits an identity exactly while it awaits the wallet,
+and it was sent in the current page lifetime; no recorded send lifetime is
+later than the current one. Signed out, the creation is idle or done, the
+transfer is idle, done or deposit-only, and nothing is being edited. Every
+saved attempt's identity is one recorded as used, so none is reused.
+
+No automatic creation check is in flight while the owner edits, and an owner
+check in flight is never replaced by an automatic one. A late wallet reply
+leaves the notice and the page lifetime alone, and leaves the phase of any
+flow whose attempt the signed-in account could not see as it was. Only a
+check's answer moves a flow to done.
 
 ```quint
 pure def flowSaved(flow: Flow, limit: int): bool =
