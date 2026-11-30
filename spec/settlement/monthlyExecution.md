@@ -29,9 +29,9 @@ starts as the published one. A row is
 pending, submitted to the executor, complete, or held: held as a wrong-total
 reservation, a released wrong-total reservation, or a month whose admission
 window closed unadmitted. A completed row never changes, and every step
-touches at most one row. The publisher refuses a month unless the frozen
-run's own vault holds a stored pledge for it above zero or the project's
-automatic default is on, as [month pledges](./monthPledges.md) "Publication,
+touches at most one row. The scheduler publishes a month's row only when
+the frozen run's own vault holds a stored pledge for it above zero or the
+project's automatic default is on, as [month pledges](./monthPledges.md) "Publication,
 a newer attempt and on-chain admission need a pledge in the run's own vault
 or the automatic default on" requires (`runConsent`).
 
