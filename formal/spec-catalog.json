@@ -38161,7 +38161,7 @@
     },
     {
       "path": "spec/ui/controls.md",
-      "sha256": "ef17ec5b09473ee208a3a33d9367ee958b27a41ffa7003fada2b9051c596e35c",
+      "sha256": "836c0cfa8132ee68527bc397a99f2cba0a851109566279dac5bcf59a7d4666c0",
       "module": "ui__controls",
       "stories": [
         {
@@ -38170,15 +38170,15 @@
         },
         {
           "heading": "Story: Correct a field where it is",
-          "line": 23
+          "line": 31
         },
         {
           "heading": "Story: Sort a table by a column",
-          "line": 39
+          "line": 47
         },
         {
           "heading": "Story: Move through links, details and dialogs by keyboard",
-          "line": 59
+          "line": 68
         }
       ],
       "rules": [
@@ -38189,15 +38189,17 @@
             "Control",
             "activates",
             "focusable",
+            "hasName",
             "lawBusyRefusesActivation",
             "lawDisabledRefusesActivation",
             "lawBusyStaysFocusable",
+            "lawRefusedControlStaysNamed",
             "cValues"
           ]
         },
         {
           "heading": "Story: Correct a field where it is / An invalid field is described by its error, then its hint",
-          "line": 25,
+          "line": 33,
           "definitions": [
             "Field",
             "Description",
@@ -38209,7 +38211,7 @@
         },
         {
           "heading": "Story: Sort a table by a column / A sortable column says its order and asks to sort when activated",
-          "line": 41,
+          "line": 49,
           "definitions": [
             "Order",
             "Column",
@@ -38222,7 +38224,7 @@
         },
         {
           "heading": "Story: Move through links, details and dialogs by keyboard / The keyboard reaches a row of links in the order shown, and one navigation tab at most is current",
-          "line": 61,
+          "line": 70,
           "definitions": [
             "nextInRow",
             "tabCurrent",
@@ -38238,7 +38240,7 @@
         },
         {
           "heading": "Story: Move through links, details and dialogs by keyboard / A link to another site opens in a new tab and sends that site no referrer",
-          "line": 91,
+          "line": 100,
           "definitions": [
             "LinkTarget",
             "opensNewTab",
@@ -38248,7 +38250,7 @@
         },
         {
           "heading": "Story: Move through links, details and dialogs by keyboard / An exact value scrolls rather than wraps, and the keyboard reaches it to scroll",
-          "line": 106,
+          "line": 115,
           "definitions": [
             "ValueKind",
             "wrapsValue",
@@ -38259,7 +38261,7 @@
         },
         {
           "heading": "Story: Move through links, details and dialogs by keyboard / A disclosure opens and closes from its trigger and never hides what a decision rests on",
-          "line": 125,
+          "line": 134,
           "definitions": [
             "Detail",
             "mayHide",
@@ -38270,7 +38272,7 @@
         },
         {
           "heading": "Story: Move through links, details and dialogs by keyboard / A dialog takes focus when it opens, keeps it inside, and gives it back to its trigger when dismissed",
-          "line": 141,
+          "line": 150,
           "definitions": [
             "DialogFocus",
             "DialogKey",
@@ -38285,7 +38287,7 @@
       "references": [
         {
           "target": "./confirmation.md",
-          "line": 147
+          "line": 156
         }
       ]
     },
