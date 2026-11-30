@@ -3713,7 +3713,7 @@
     },
     {
       "path": "spec/contracts/evmEscrow.md",
-      "sha256": "8f2c396b895b5fec46bbc564f39df5798d26675da362c7596e34857841079c18",
+      "sha256": "94ec556b02a4fca87e23386446b17c8168792ca852da930f6ece25d8e6cd2726",
       "module": "contracts__evmEscrow",
       "stories": [
         {
@@ -3722,31 +3722,31 @@
         },
         {
           "heading": "Story: Create one vault per owner, project, token and purpose",
-          "line": 184
+          "line": 198
         },
         {
           "heading": "Story: Hold deposits in one free balance",
-          "line": 225
+          "line": 239
         },
         {
           "heading": "Story: Commit awards from free funds",
-          "line": 269
+          "line": 283
         },
         {
           "heading": "Story: Admit one monthly allocation per period within the owner's cap",
-          "line": 342
+          "line": 358
         },
         {
           "heading": "Story: Pledge free funds to future months irrevocably",
-          "line": 582
+          "line": 603
         },
         {
           "heading": "Story: Bind each actor's destination with the attester and the wallet",
-          "line": 646
+          "line": 667
         },
         {
           "heading": "Story: Pay, refund and claim fees exactly",
-          "line": 709
+          "line": 730
         }
       ],
       "rules": [
@@ -3821,7 +3821,7 @@
         },
         {
           "heading": "Story: Deploy the factory with separate keys / Only the upgrade authority changes logic and only a rotation changes the identity authority",
-          "line": 163,
+          "line": 171,
           "definitions": [
             "stepAuthorityChanges",
             "stepConfigurationFixed",
@@ -3833,7 +3833,7 @@
         },
         {
           "heading": "Story: Create one vault per owner, project, token and purpose / The caller becomes the owner of the only vault for its key",
-          "line": 186,
+          "line": 200,
           "definitions": [
             "keyOf",
             "canCreate",
@@ -3849,7 +3849,7 @@
         },
         {
           "heading": "Story: Hold deposits in one free balance / Anyone deposits the exact amount, and only credited deposits enter the free balance",
-          "line": 227,
+          "line": 241,
           "definitions": [
             "canDeposit",
             "deposit",
@@ -3860,7 +3860,7 @@
         },
         {
           "heading": "Story: Hold deposits in one free balance / Every credited unit stays in exactly one bucket and the asset balance covers them all",
-          "line": 245,
+          "line": 259,
           "definitions": [
             "alwaysConserved",
             "alwaysBalanceCovers",
@@ -3870,7 +3870,7 @@
         },
         {
           "heading": "Story: Commit awards from free funds / The owner commits an ordinary award with the 2% fee or a bounty award with the 75/25 split",
-          "line": 271,
+          "line": 285,
           "definitions": [
             "recordable",
             "recorded",
@@ -3886,7 +3886,7 @@
         },
         {
           "heading": "Story: Commit awards from free funds / Reserved principal and fees are exactly the unpaid awards, and paid totals are exactly the paid awards",
-          "line": 317,
+          "line": 331,
           "definitions": [
             "alwaysReservedMatchesAwards",
             "alwaysPaidMatchesAwards",
@@ -3897,7 +3897,7 @@
         },
         {
           "heading": "Story: Admit one monthly allocation per period within the owner's cap / The owner sets the cap and turns monthly commitments on or off",
-          "line": 344,
+          "line": 360,
           "definitions": [
             "canSetMonthlyCommitment",
             "setMonthlyCommitment",
@@ -3906,7 +3906,7 @@
         },
         {
           "heading": "Story: Admit one monthly allocation per period within the owner's cap / A legacy allocation commits all its new awards at once and counts an existing identical award once",
-          "line": 360,
+          "line": 377,
           "definitions": [
             "noMonth",
             "hasMonth",
@@ -3926,7 +3926,7 @@
         },
         {
           "heading": "Story: Admit one monthly allocation per period within the owner's cap / A version-2 reservation reserves the unfunded remainder against the current source sequence",
-          "line": 409,
+          "line": 426,
           "definitions": [
             "canReserveMonthly",
             "reserveMonthly",
@@ -3935,7 +3935,7 @@
         },
         {
           "heading": "Story: Admit one monthly allocation per period within the owner's cap / Anyone commits a proved leaf from its period's reserve without charging the free balance again",
-          "line": 445,
+          "line": 466,
           "definitions": [
             "leafProves",
             "canCommitMonthlyLeaf",
@@ -3947,7 +3947,7 @@
         },
         {
           "heading": "Story: Admit one monthly allocation per period within the owner's cap / The owner releases the whole untouched reserve of a wrong-total period once, with the attester's signature",
-          "line": 473,
+          "line": 494,
           "definitions": [
             "canReleaseMonthlyReserve",
             "releaseMonthlyReserve",
@@ -3956,7 +3956,7 @@
         },
         {
           "heading": "Story: Admit one monthly allocation per period within the owner's cap / Each period has one root, its gross stays within the cap at admission, and the pending reserve is the sum of remainders",
-          "line": 497,
+          "line": 518,
           "definitions": [
             "alwaysMonthsWellFormed",
             "alwaysPendingMatchesMonths",
@@ -3967,7 +3967,7 @@
         },
         {
           "heading": "Story: Admit one monthly allocation per period within the owner's cap / Each committed leaf's award traces to a leaf of its own period, and a period's committed gross is exactly the gross of those awards",
-          "line": 521,
+          "line": 542,
           "definitions": [
             "originGross",
             "alwaysCommittedLeavesTraced",
@@ -3976,7 +3976,7 @@
         },
         {
           "heading": "Story: Admit one monthly allocation per period within the owner's cap / A proved leaf whose source another award consumed never settles, and a touched period never releases",
-          "line": 551,
+          "line": 572,
           "definitions": [
             "evmStrandedLeaf",
             "lawStrandedLeafNeverCommits",
@@ -3987,7 +3987,7 @@
         },
         {
           "heading": "Story: Pledge free funds to future months irrevocably / The owner pledges an amount to each of up to twelve months, raising but never lowering an open pledge",
-          "line": 584,
+          "line": 605,
           "definitions": [
             "noPledge",
             "pledgeOf",
@@ -4003,7 +4003,7 @@
         },
         {
           "heading": "Story: Pledge free funds to future months irrevocably / Anyone expires a pledge whose period's window closed without admission",
-          "line": 621,
+          "line": 642,
           "definitions": [
             "canExpirePledge",
             "expirePledge",
@@ -4013,7 +4013,7 @@
         },
         {
           "heading": "Story: Pledge free funds to future months irrevocably / Free funds always cover the open pledges, a pledged month is never admitted, and a pledge only rises until it closes",
-          "line": 633,
+          "line": 654,
           "definitions": [
             "alwaysPledgesCovered",
             "alwaysPledgedMonthUnadmitted",
@@ -4022,7 +4022,7 @@
         },
         {
           "heading": "Story: Bind each actor's destination with the attester and the wallet / The identity authority binds a wallet that co-signed the exact binding, activating it at once",
-          "line": 648,
+          "line": 669,
           "definitions": [
             "noBinding",
             "hasBinding",
@@ -4035,7 +4035,7 @@
         },
         {
           "heading": "Story: Bind each actor's destination with the attester and the wallet / The owner cancels the latest unpaid binding only inside a review window and within the cap",
-          "line": 678,
+          "line": 699,
           "definitions": [
             "lastCommittedAt",
             "canCancelBinding",
@@ -4046,7 +4046,7 @@
         },
         {
           "heading": "Story: Pay, refund and claim fees exactly / Anyone pays a matured award to its actor's latest uncancelled binding",
-          "line": 711,
+          "line": 732,
           "definitions": [
             "canPay",
             "pay",
@@ -4056,7 +4056,7 @@
         },
         {
           "heading": "Story: Pay, refund and claim fees exactly / The owner withdraws free funds to itself less the 2% fee",
-          "line": 742,
+          "line": 763,
           "definitions": [
             "canWithdrawUnused",
             "withdrawUnused",
@@ -4067,7 +4067,7 @@
         },
         {
           "heading": "Story: Pay, refund and claim fees exactly / Anyone moves all accrued fees to the fee recipient",
-          "line": 767,
+          "line": 790,
           "definitions": [
             "canClaimFees",
             "claimFees",
@@ -4076,7 +4076,7 @@
         },
         {
           "heading": "Story: Pay, refund and claim fees exactly / Simulation samples cover distinct and colliding keys, windows, allocations and signatures",
-          "line": 780,
+          "line": 803,
           "definitions": [
             "byValues",
             "registrarValues",
