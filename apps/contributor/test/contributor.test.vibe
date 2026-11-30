@@ -949,13 +949,14 @@ const carriedOutputs: Readonly<Record<string, string>> = {
   "protocol/private-trace-v1.md": "0a5efbd3d7c08eaf77fb345bbbe100a4d8dd5b41f739795fd2724a9a3a3b4e61",
   "protocol/private-trace-v2.md": "70a886b5dbbdfaf69fafe5d9b3210e8a8eff7bfd4f2e31705fcec0ec2e436dfa",
   "protocol/private-trace-v3.md": "088aae3e97656bf69c5dec03181eb5ffe04722bc8304a38f841fa6dd016e7261",
+  "protocol/private-trace-v4.md": "1d9920cdccb08bd06da22e4e5c4589f73832707014cb99ac51a95ad1ee7695d7",
   "protocol/scoring-v2.md": sha256Hex(utf8Bytes(pointsDocument("scoring-v2.md"))),
-  "skill-templates/skills/project-contributor-template/SKILL.md": "43f9fdf3062182f4e7cd9333f06149180f81dc591fd179d7ad1a0780ff0c8e45",
+  "skill-templates/skills/project-contributor-template/SKILL.md": "03bf1b3c33e812578318d54fe54b7a40d98f9f1300144168631ce1a197545ebe",
   "skill-templates/skills/project-contributor-template/references/security-report.md": "aac70d663bfe0ff16a124d086588ceb164e466084810306ac607a45826dfea81",
   "skill-templates/skills/project-contributor-template/references/session-log.md": "0da3dd3a52e050df6d0399be72456c34a48980ec9ce954da6e02148a55d2bb00",
   "skill-templates/skills/project-contributor-template/scripts/live-report.mjs": "2a7b22d80fcfeb838b3dcf993eaf541fb4b252fbf63f599f7932b8251d70254a",
-  "skill-templates/skills/project-contributor-template/scripts/run-receipt.mjs": "e4688dd4441ea5f044ae3d7f58060b7be9d8af99c783ed6466824d516db33c1c",
-  "skill-templates/skills/project-contributor-template/scripts/session-export.mjs": "d627ede1f8902737fde5f1f334c18287e9969b270d556b2e1394b4fd3559d393",
+  "skill-templates/skills/project-contributor-template/scripts/run-receipt.mjs": "e39e7e9080ca91d2281e56cea2376282019d660ddb3dfb157cd4725ca8c53a1d",
+  "skill-templates/skills/project-contributor-template/scripts/session-export.mjs": "8ebfc05642ac9e5ea1d7c0681d9fa575ec51ea658284203fd6e8339f186e2821",
   "skill-templates/skills/project-contributor-template/scripts/skill-authority.d.mts": "cbb5b0466305c37007951b25c7d1fcdc0557de690ff93e2d8db59ed4e1b0d8f0",
   "skill-templates/skills/project-contributor-template/scripts/skill-authority.mjs": "ae3fb3861657a4df365e6c12b6acb1607403bac4f3eedc0148f7b51840a64040",
   "skill-templates/skills/project-contributor-template/scripts/terms-preflight.mjs": "1e9b2d54ccf2c6eb8f336094d56b7c29a7213804c2e3f524ee811614fe5afd99",
@@ -1065,12 +1066,15 @@ const versionThreeHeading = "\n## Private trace privacy contract v3\n"
 const versionOneOnly = ["50% of what the buyer pays"]
 const versionTwoTerms = ["# Private trace privacy contract v2", "Licensing is not available yet", "50% of what the buyer pays", "while the setting is on", "also store the terms version once consent records ship", "Retention is permanent", "[REDACTED:CREDENTIAL]"]
 const versionThreeTerms = ["# Private trace privacy contract v3", "Licensing is available from your account settings", "private-trace-v3", "OSI-approved licence", "[REDACTED:OUTSIDE_REPO]", "Retention is permanent", "[REDACTED:CREDENTIAL]"]
+const versionFourTerms = ["# Private trace privacy contract v4", "Paid trace licensing ended on 30 November 2026", "private-trace-v4", "double accepted-work Points", "Retention is permanent", "[REDACTED:CREDENTIAL]"]
+const versionFourExcludes = ["50% of what the buyer pays", "Licensing for pay"]
 const neitherVersion = ["## Cloudflare provisioning", "## Storage contract"]
 
 effect function privacyContracts() {
   const v1 = try outputText("protocol/private-trace-v1.md")
   const v2 = try outputText("protocol/private-trace-v2.md")
   const v3 = try outputText("protocol/private-trace-v3.md")
+  const v4 = try outputText("protocol/private-trace-v4.md")
   return {
     v1Lacks: [...versionOneOnly, ...neitherVersion].filter((term) => v1.includes(term)),
     v1Keeps: ["Retention is permanent", "No website or API"].filter((term) => !v1.includes(term)),
@@ -1078,6 +1082,8 @@ effect function privacyContracts() {
     v2Excludes: neitherVersion.filter((term) => v2.includes(term)),
     v3Lacks: versionThreeTerms.filter((term) => !v3.includes(term)),
     v3Excludes: neitherVersion.filter((term) => v3.includes(term)),
+    v4Lacks: versionFourTerms.filter((term) => !v4.includes(term)),
+    v4Excludes: [...versionFourExcludes, ...neitherVersion].filter((term) => v4.includes(term)),
   }
 }
 
@@ -1227,7 +1233,7 @@ layer(Layer.mergeAll(Layer.provide(SiteBuilt, NodeServices.layer), NodeServices.
         committedRun: { code: 0, refusal: undefined },
         committedOutputs: expected,
         committedStatuses: { templates: "committed", renderer: "committed", manifest: "committed", skills: committed, llms: committed },
-        committedContracts: { v1Lacks: [], v1Keeps: [], v2Lacks: [], v2Excludes: [], v3Lacks: [], v3Excludes: [] },
+        committedContracts: { v1Lacks: [], v1Keeps: [], v2Lacks: [], v2Excludes: [], v3Lacks: [], v3Excludes: [], v4Lacks: [], v4Excludes: [] },
         globalDesktopHandoff: true,
         editedRun: { code: 0, refusal: undefined },
         editedStatuses: { templates: "working-tree", renderer: "committed", manifest: "working-tree", skills: ["working-tree", "committed", "committed"], llms: ["working-tree", "committed", "committed"] },

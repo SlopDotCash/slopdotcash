@@ -279,15 +279,16 @@ before submitting.
   after the PR exists run `run-receipt.mjs session` with the contributor's own
   GitHub sign-in. It records a `pull_request_opened` event for that PR and, by
   default, uploads the run's cleaned session under the
-  [private trace contract](https://slop.cash/protocol/private-trace-v3.md)
+  [private trace contract](https://slop.cash/protocol/private-trace-v4.md)
   once the operator has seen the disclosure and approved the sign-in. The
   project skill gives the exact commands. To decline, pass `--skip` and record
   the PR with `run-receipt.mjs opened`. If either fails, leave the PR open and
   report the failure.
 - Measured usage and signed receipts are optional; `run-receipt.mjs preview`
   discloses what would be read and published. Declining never blocks
-  submission, and the session record never changes score, rank or payment.
-  Never claim a trace bonus.
+  submission. A qualifying session record doubles the author's own
+  accepted-work Points for that PR from the 2026-12 reward month; Slop applies
+  it, so never claim a trace bonus.
 
 Model identity and usage are self-reported. Device signatures prove byte
 continuity, not billing, model execution, effort or quality. Accepted
