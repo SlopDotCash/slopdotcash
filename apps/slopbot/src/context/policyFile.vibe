@@ -1,6 +1,6 @@
 // spec/slopbot/closure.md, "A repository file is valid only with version 1, a known audience, known keys and category modes, and a daily close cap from 0 to 200"; spec/slopbot/closure.md, "The effective policy keeps file opt-outs, category restrictions and the saved project consent"
 import type { SavedConsent } from "../../gen/backend__closureConsent.effect.vibe"
-import { type CategoryOverride, type FileValue, type PolicyFile, type RepositoryFile, effectiveClosure, fileClosureOf, fileDailyCloseCap, fileReadLimitBytes, policyFileOf, unknownSource } from "../../gen/slopbot__closure.effect.vibe"
+import { type CategoryOverride, type FileValue, type PolicyFile, type RepositoryFile, effectiveClosure, fileClosureOf, fileDailyCloseCap, fileIssuesOf, filePullRequestsOf, fileReadLimitBytes, fileReviewExemptOf, policyFileOf, unknownSource } from "../../gen/slopbot__closure.effect.vibe"
 
 export const configPath = ".github/slopbot.json"
 export const configLimitBytes = fileReadLimitBytes
@@ -28,6 +28,7 @@ export interface FileText {
 export interface PolicyFileRead {
   readonly file: PolicyFile
   readonly fileClosure: boolean
+  readonly fileOverrides: CategoryOverride[]
   readonly config: RepositoryConfig
 }
 
@@ -81,10 +82,13 @@ function shapeOf(raw: unknown): RepositoryFile {
     audienceValue: kindOf(value.audience),
     audienceText: typeof value.audience === "string" ? value.audience : "",
     issuesValue: kindOf(value.issues),
+    issuesSetting: value.issues === true,
     pullRequestsValue: kindOf(value.pullRequests),
+    pullRequestsSetting: value.pullRequests === true,
     closureValue: kindOf(value.closure),
     closureSetting: value.closure === true,
     reviewExemptValue: kindOf(value.reviewExempt),
+    reviewExemptSetting: value.reviewExempt === true,
     capValue: kindOf(value.dailyCloseCap),
     capNumber: typeof value.dailyCloseCap === "number" && Number.isSafeInteger(value.dailyCloseCap) ? value.dailyCloseCap : 0,
     categoriesValue: kindOf(value.categories),
@@ -107,10 +111,10 @@ function configOf(raw: unknown, shape: RepositoryFile): RepositoryConfig {
   return {
     version: 1,
     audience: value.audience === "participants" ? "participants" : "protection",
-    issues: value.issues !== false,
-    pullRequests: value.pullRequests !== false,
+    issues: fileIssuesOf(shape),
+    pullRequests: filePullRequestsOf(shape),
     closure: fileClosureOf(shape),
-    reviewExempt: value.reviewExempt === true,
+    reviewExempt: fileReviewExemptOf(shape),
     dailyCloseCap: fileDailyCloseCap(shape),
     categories,
   }
@@ -128,6 +132,7 @@ export effect function parsePolicyFile(found: FileText | undefined) {
   return {
     file,
     fileClosure: file === "FileValid" && fileClosureOf(shape),
+    fileOverrides: shape.overrides,
     config: file === "FileInvalid" || read === undefined ? labelOnly : configOf(read.value, shape),
   } satisfies PolicyFileRead
 }

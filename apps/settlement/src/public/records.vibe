@@ -1,7 +1,7 @@
 // spec/settlement/publicRecords.md, "Public vault payments are paged at most 100 per page under a frozen upper bound"; spec/settlement/publicRecords.md, "A paid row is published only with its finalized payment event"; spec/settlement/publicRecords.md, "The received total sums only 6-decimal reference stablecoins in micro-dollars over at most 20,000 records and keeps other assets apart"; spec/settlement/publicRecords.md, "Disclosed direct transfers are paged and never counted as vault payments"; spec/settlement/publicRecords.md, "Testnet rows appear only on staging"; spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"; spec/settlement/money.md, "The legacy floor fee is exactly one base unit below the ordinary fee when 50 does not divide the gross, and equal to it otherwise"
 import { DeploymentTier } from "@repo/platform/config"
 import { D1, type NonEmpty, RowMismatch, type Statement, decoded, first, list, rows, sql } from "@repo/platform/d1"
-import { type DirectRecord, type VaultPaymentRecord, pageMicro, pageWindow, publicPageSize, receivedBy, receivedRecordBound, recordShown, recordValid, testnetsShownOn, validCursor } from "../../gen/settlement__publicRecords.effect.vibe"
+import { type DirectRecord, type VaultPaymentRecord, networkShown, pageMicro, pageWindow, publicPageSize, receivedBy, receivedRecordBound, recordShown, recordValid, testnetsShownOn, validCursor } from "../../gen/settlement__publicRecords.effect.vibe"
 import type { DirectTransfer, DirectTransferList, DirectTransferPage, PublicVaultPayment, PublicVaultPaymentPage, ReceivedContributor, ReceivedTotals } from "../client/public.vibe"
 import { ordinaryFeeEvidenceMatches } from "../../gen/settlement__money.effect.vibe"
 import { fromAmount, parseBaseUnits, toAmount } from "../kernels/amounts.ts"
@@ -40,14 +40,13 @@ export effect function includeTestnets() {
   return testnetsShownOn(tier === "staging" ? "Staging" : "Production")
 }
 
-const testnetKeys = Object.keys(NETWORKS).filter((key): key is NetworkKey => isNetworkKey(key) && NETWORKS[key].testnet)
-
 function nonEmpty<T>(values: ReadonlyArray<T>): values is NonEmpty<T> {
   return values.length > 0
 }
 
 export function testnetFilter(column: Statement, shown: boolean): Statement {
-  return shown || !nonEmpty(testnetKeys) ? sql`` : sql` AND ${column} NOT IN ${list(testnetKeys)}`
+  const hidden = Object.keys(NETWORKS).filter((key): key is NetworkKey => isNetworkKey(key) && !networkShown(NETWORKS[key].testnet, shown))
+  return nonEmpty(hidden) ? sql` AND ${column} NOT IN ${list(hidden)}` : sql``
 }
 
 function scopeFilter(scope: Scope): Statement {
