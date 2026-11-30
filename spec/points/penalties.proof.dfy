@@ -4,8 +4,8 @@ lemma recordPenalty_ensures(p: Penalties, close: ConfirmedClose)
   ensures (inv(p) ==> canRecordPenalty(p, close) ==> alwaysOnePenaltyPerItem(recordPenalty(p, close)))
   ensures (inv(p) ==> canRecordPenalty(p, close) ==> alwaysPublishedDebit(recordPenalty(p, close)))
   ensures (inv(p) ==> canRecordPenalty(p, close) ==> alwaysFrozenWeightsNonNegative(recordPenalty(p, close)))
-  ensures (inv(p) ==> canRecordPenalty(p, close) ==> stepRowsRetained(p, recordPenalty(p, close)))
   ensures (inv(p) ==> canRecordPenalty(p, close) ==> stepReopensAppendOnly(p, recordPenalty(p, close)))
+  ensures (inv(p) ==> canRecordPenalty(p, close) ==> stepRowsRetained(p, recordPenalty(p, close)))
   ensures (inv(p) ==> canRecordPenalty(p, close) ==> stepFrozenRetained(p, recordPenalty(p, close)))
 {
   if inv(p) && canRecordPenalty(p, close) {
@@ -29,8 +29,8 @@ lemma reversePenalty_ensures(p: Penalties, authority: ReversalAuthority)
   ensures (inv(p) ==> canReversePenalty(p, authority) ==> alwaysOnePenaltyPerItem(reversePenalty(p, authority)))
   ensures (inv(p) ==> canReversePenalty(p, authority) ==> alwaysPublishedDebit(reversePenalty(p, authority)))
   ensures (inv(p) ==> canReversePenalty(p, authority) ==> alwaysFrozenWeightsNonNegative(reversePenalty(p, authority)))
-  ensures (inv(p) ==> canReversePenalty(p, authority) ==> stepRowsRetained(p, reversePenalty(p, authority)))
   ensures (inv(p) ==> canReversePenalty(p, authority) ==> stepReopensAppendOnly(p, reversePenalty(p, authority)))
+  ensures (inv(p) ==> canReversePenalty(p, authority) ==> stepRowsRetained(p, reversePenalty(p, authority)))
   ensures (inv(p) ==> canReversePenalty(p, authority) ==> stepFrozenRetained(p, reversePenalty(p, authority)))
 {
   if inv(p) && canReversePenalty(p, authority) {

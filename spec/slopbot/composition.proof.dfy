@@ -22,7 +22,7 @@ lemma ReverseIfDuePreserves(p: points__penalties_Penalties, auth: points__penalt
 
 lemma ReverseIfDueClearsAll(p: points__penalties_Penalties, auth: points__penalties_ReversalAuthority)
   requires auth.at > 0
-  requires !auth.reason.MaintainerReopen? || points__penalties_reopenedRevision(p, auth.item, auth.revision)
+  requires !auth.reason.MaintainerReopen? || (exists o :: o in p.reopens && o.item == auth.item && o.revision == auth.revision && o.at == auth.at)
   requires forall r :: r in p.rows ==> points__penalties_covers(r, auth)
   ensures !(exists r :: r in reverseIfDue(p, auth).rows && !(r.reversed))
 {
