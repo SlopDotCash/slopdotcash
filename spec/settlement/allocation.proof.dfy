@@ -1137,13 +1137,12 @@ lemma WeightAtActor(weights: seq<Weight>, w: Weight, i: int)
 lemma TieRankBelow(portions: seq<Portion>, pa: Portion, pb: Portion)
   requires ProofLib.DistinctBy(portions, (r: Portion) => r.actor)
   requires forall r :: r in portions ==> settlement__money_validAmount(r.remainder)
-  requires pa in portions && pb in portions && pa.remainder == pb.remainder && pa.actor < pb.actor
+  requires pa in portions && pb in portions && settlement__money_equalAmounts(pa.remainder, pb.remainder) && pa.actor < pb.actor
   ensures settlement__money_validAmount(remainderRank(pa, portions)) && settlement__money_validAmount(remainderRank(pb, portions))
   ensures settlement__money_compareAmounts(remainderRank(pa, portions), remainderRank(pb, portions)) < 0
 {
   var less := (x: Portion, y: Portion) => settlement__money_validAmount(x.remainder) && settlement__money_validAmount(y.remainder) && portionBefore(x, y);
   PortionOrderProperties(portions, less);
-  settlement__money_lawEqualReflexive_ensures(pa.remainder);
   assert portionBefore(pa, pb);
   RankStrict(less, portions, pa, pb);
   var beforeA := (other: Portion) => portionBefore(other, pa);
@@ -1191,7 +1190,7 @@ lemma SharesFollowWeights(total: seq<int>, weights: seq<Weight>)
 lemma TiePair(total: seq<int>, weights: seq<Weight>, i: int, j: int)
   requires canAllocate(total, weights) && |weights| > 1
   requires 0 <= i < |weights| && 0 <= j < |weights|
-  requires weights[i].weight == weights[j].weight && weights[i].actor < weights[j].actor
+  requires settlement__money_equalAmounts(weights[i].weight, weights[j].weight) && weights[i].actor < weights[j].actor
   ensures |allocateAmounts(total, weights)| == |weights|
   ensures settlement__money_compareAmounts(allocateAmounts(total, weights)[i].amount, allocateAmounts(total, weights)[j].amount) >= 0
 {
@@ -1206,20 +1205,132 @@ lemma TiePair(total: seq<int>, weights: seq<Weight>, i: int, j: int)
   var pa := portions[i];
   var pb := portions[j];
   assert pa in portions && pb in portions;
-  assert pa.floor == pb.floor && pa.remainder == pb.remainder;
+  assert weights[i] in weights && weights[j] in weights;
+  settlement__money_lawMultiplyValid_ensures(total, weights[i].weight);
+  settlement__money_lawMultiplyValid_ensures(total, weights[j].weight);
+  settlement__money_lawMultiplyCongruence_ensures(weights[i].weight, weights[j].weight, total);
+  DivisionCongruence(settlement__money_multiplyAmounts(total, weights[i].weight), settlement__money_multiplyAmounts(total, weights[j].weight), denom);
+  assert settlement__money_equalAmounts(pa.floor, pb.floor) && settlement__money_equalAmounts(pa.remainder, pb.remainder);
   TieRankBelow(portions, pa, pb);
   TieExtraOrder(pa.floor, remainderRank(pa, portions), remainderRank(pb, portions), remaining);
+  var extraA := if settlement__money_compareAmounts(remainderRank(pa, portions), remaining) < 0 then [1] else settlement__money_zero;
+  var extraB := if settlement__money_compareAmounts(remainderRank(pb, portions), remaining) < 0 then [1] else settlement__money_zero;
+  settlement__money_lawAddCongruence_ensures(pa.floor, pb.floor, extraB);
+  settlement__money_lawEqualOrder_ensures(settlement__money_addAmounts(pa.floor, extraB), settlement__money_addAmounts(pb.floor, extraB), settlement__money_addAmounts(pa.floor, extraA));
   assert |shares| == |weights|;
-  assert shares[i].amount == settlement__money_addAmounts(pa.floor,
-    if settlement__money_compareAmounts(remainderRank(pa, portions), remaining) < 0 then [1] else settlement__money_zero);
-  assert shares[j].amount == settlement__money_addAmounts(pb.floor,
-    if settlement__money_compareAmounts(remainderRank(pb, portions), remaining) < 0 then [1] else settlement__money_zero);
+  assert shares[i].amount == settlement__money_addAmounts(pa.floor, extraA);
+  assert shares[j].amount == settlement__money_addAmounts(pb.floor, extraB);
+}
+
+lemma UnitStepProduct(q: seq<int>, d: seq<int>)
+  requires settlement__money_validAmount(q) && settlement__money_validAmount(d)
+  ensures settlement__money_validAmount(settlement__money_addAmounts(q, [1]))
+  ensures settlement__money_equalAmounts(settlement__money_multiplyAmounts(settlement__money_addAmounts(q, [1]), d),
+    settlement__money_addAmounts(settlement__money_multiplyAmounts(q, d), d))
+{
+  var s := settlement__money_addAmounts(q, [1]);
+  assert settlement__money_validAmount([1]);
+  settlement__money_lawAdditionValid_ensures(q, [1]);
+  var sd := settlement__money_multiplyAmounts(s, d);
+  var ds := settlement__money_multiplyAmounts(d, s);
+  var qd := settlement__money_multiplyAmounts(q, d);
+  var dq := settlement__money_multiplyAmounts(d, q);
+  var d1 := settlement__money_multiplyAmounts(d, [1]);
+  settlement__money_lawMultiplyValid_ensures(q, d);
+  settlement__money_lawMultiplyValid_ensures(d, q);
+  settlement__money_lawMultiplyValid_ensures(d, [1]);
+  settlement__money_lawMultiplyCommutative_ensures(s, d);
+  settlement__money_lawMultiplyAddition_ensures(d, q, [1]);
+  settlement__money_lawMultiplyOne_ensures(d);
+  settlement__money_lawMultiplyCommutative_ensures(q, d);
+  settlement__money_lawEqualSymmetric_ensures(qd, dq);
+  settlement__money_lawAddCongruence_ensures(d1, d, dq);
+  settlement__money_lawAddCongruence_ensures(dq, qd, d);
+  EqualAllocationAmount(sd, ds, settlement__money_addAmounts(dq, d1));
+  EqualAllocationAmount(sd, settlement__money_addAmounts(dq, d1), settlement__money_addAmounts(dq, d));
+  EqualAllocationAmount(sd, settlement__money_addAmounts(dq, d), settlement__money_addAmounts(qd, d));
+}
+
+lemma QuotientNotBelow(qa: seq<int>, ra: seq<int>, qb: seq<int>, rb: seq<int>, d: seq<int>)
+  requires settlement__money_validAmount(qa) && settlement__money_validAmount(ra) && settlement__money_validAmount(qb)
+  requires settlement__money_validAmount(rb) && settlement__money_validAmount(d) && settlement__money_positiveAmount(d)
+  requires settlement__money_compareAmounts(ra, d) < 0
+  requires settlement__money_equalAmounts(settlement__money_addAmounts(settlement__money_multiplyAmounts(qa, d), ra),
+    settlement__money_addAmounts(settlement__money_multiplyAmounts(qb, d), rb))
+  ensures settlement__money_compareAmounts(qa, qb) >= 0
+{
+  if settlement__money_compareAmounts(qa, qb) < 0 {
+    var s := settlement__money_addAmounts(qa, [1]);
+    var qad := settlement__money_multiplyAmounts(qa, d);
+    var qbd := settlement__money_multiplyAmounts(qb, d);
+    var sd := settlement__money_multiplyAmounts(s, d);
+    var left := settlement__money_addAmounts(qad, ra);
+    var right := settlement__money_addAmounts(qbd, rb);
+    settlement__money_lawUnitGap_ensures(qa, qb);
+    UnitStepProduct(qa, d);
+    settlement__money_lawMultiplyValid_ensures(qa, d);
+    settlement__money_lawMultiplyValid_ensures(qb, d);
+    settlement__money_lawMultiplyValid_ensures(s, d);
+    settlement__money_lawMultiplyCancellation_ensures(s, qb, d);
+    settlement__money_lawAddOrder_ensures(ra, d, qad);
+    settlement__money_lawAddCommutative_ensures(ra, qad);
+    settlement__money_lawAddCommutative_ensures(d, qad);
+    assert settlement__money_compareAmounts(left, settlement__money_addAmounts(qad, d)) < 0;
+    settlement__money_lawEqualSymmetric_ensures(sd, settlement__money_addAmounts(qad, d));
+    settlement__money_lawEqualOrder_ensures(settlement__money_addAmounts(qad, d), sd, left);
+    settlement__money_lawAdditionValid_ensures(qad, ra);
+    settlement__money_lawAdditionValid_ensures(qbd, rb);
+    settlement__money_lawNumericOrderTransitive_ensures(left, sd, qbd);
+    settlement__money_lawAddMonotone_ensures(qbd, rb);
+    settlement__money_lawNumericOrderTotal_ensures(right, qbd);
+    settlement__money_lawNumericOrderTransitive_ensures(left, qbd, right);
+    assert false;
+  }
+}
+
+lemma DivisionCongruence(x: seq<int>, y: seq<int>, d: seq<int>)
+  requires settlement__money_validAmount(x) && settlement__money_validAmount(y) && settlement__money_validAmount(d)
+  requires settlement__money_positiveAmount(d) && settlement__money_equalAmounts(x, y)
+  ensures settlement__money_equalAmounts(settlement__money_divideAmounts(x, d).quotient, settlement__money_divideAmounts(y, d).quotient)
+  ensures settlement__money_equalAmounts(settlement__money_divideAmounts(x, d).remainder, settlement__money_divideAmounts(y, d).remainder)
+{
+  var qx := settlement__money_divideAmounts(x, d).quotient;
+  var rx := settlement__money_divideAmounts(x, d).remainder;
+  var qy := settlement__money_divideAmounts(y, d).quotient;
+  var ry := settlement__money_divideAmounts(y, d).remainder;
+  settlement__money_lawDivisionValid_ensures(x, d);
+  settlement__money_lawDivisionValid_ensures(y, d);
+  settlement__money_lawDivisionReconstructs_ensures(x, d);
+  settlement__money_lawDivisionReconstructs_ensures(y, d);
+  settlement__money_lawDivisionRemainder_ensures(x, d);
+  settlement__money_lawDivisionRemainder_ensures(y, d);
+  var qxd := settlement__money_multiplyAmounts(qx, d);
+  var qyd := settlement__money_multiplyAmounts(qy, d);
+  var ax := settlement__money_addAmounts(qxd, rx);
+  var ay := settlement__money_addAmounts(qyd, ry);
+  settlement__money_lawEqualSymmetric_ensures(ay, y);
+  EqualAllocationAmount(ax, x, y);
+  EqualAllocationAmount(ax, y, ay);
+  settlement__money_lawEqualSymmetric_ensures(ax, ay);
+  QuotientNotBelow(qx, rx, qy, ry, d);
+  QuotientNotBelow(qy, ry, qx, rx, d);
+  settlement__money_lawNumericOrderTotal_ensures(qx, qy);
+  settlement__money_lawMultiplyValid_ensures(qx, d);
+  settlement__money_lawMultiplyValid_ensures(qy, d);
+  settlement__money_lawMultiplyCongruence_ensures(qx, qy, d);
+  settlement__money_lawAddCongruence_ensures(qxd, qyd, ry);
+  var mixed := settlement__money_addAmounts(qxd, ry);
+  settlement__money_lawEqualSymmetric_ensures(mixed, ay);
+  EqualAllocationAmount(ax, ay, mixed);
+  settlement__money_lawAddOrder_ensures(rx, ry, qxd);
+  settlement__money_lawAddCommutative_ensures(rx, qxd);
+  settlement__money_lawAddCommutative_ensures(ry, qxd);
 }
 
 lemma lawTieFavorsLowerActor_ensures(total: seq<int>, weights: seq<Weight>, lower: Weight, higher: Weight)
   ensures (lawTieFavorsLowerActor(total, weights, lower, higher) == true)
 {
-  if canAllocate(total, weights) && lower in weights && higher in weights && lower.weight == higher.weight && lower.actor < higher.actor {
+  if canAllocate(total, weights) && lower in weights && higher in weights && settlement__money_equalAmounts(lower.weight, higher.weight) && lower.actor < higher.actor {
     assert |weights| > 1;
     var shares := allocateAmounts(total, weights);
     SharesFollowWeights(total, weights);
