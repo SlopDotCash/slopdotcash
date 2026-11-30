@@ -33899,7 +33899,7 @@
     },
     {
       "path": "spec/slopbot/closure.md",
-      "sha256": "cc47db67576858e362881364573ae190de774411e8c469be758489beec7d1ba9",
+      "sha256": "c2c5d9d591d081915758a3a9a6e8e67d3bc38c1d7316c21ce9b7c3a6c37ad963",
       "module": "slopbot__closure",
       "stories": [
         {
@@ -33908,11 +33908,11 @@
         },
         {
           "heading": "Story: Label certain findings and security results without closing",
-          "line": 552
+          "line": 582
         },
         {
           "heading": "Story: Reopen and appeal decisions stop further automatic action on the revision",
-          "line": 597
+          "line": 627
         }
       ],
       "rules": [
@@ -33944,7 +33944,7 @@
         },
         {
           "heading": "Story: Decide a current review under the registered repository's policy / The effective policy keeps file opt-outs, category restrictions and the saved project consent",
-          "line": 92,
+          "line": 94,
           "definitions": [
             "defaultMode",
             "effectiveMode",
@@ -33957,7 +33957,7 @@
         },
         {
           "heading": "Story: Decide a current review under the registered repository's policy / A repository file is valid only with version 1, a known audience, known keys and category modes, and a daily close cap from 0 to 200",
-          "line": 127,
+          "line": 131,
           "definitions": [
             "FileValue",
             "CategoryOverride",
@@ -33972,7 +33972,14 @@
             "validOverride",
             "repositoryFileValid",
             "policyFileOf",
+            "fileFlagOf",
+            "fileIssuesOf",
+            "filePullRequestsOf",
             "fileClosureOf",
+            "fileReviewExemptOf",
+            "categoryKeyOf",
+            "modeNamed",
+            "fileModeOf",
             "fileDailyCloseCap",
             "lawFileCapWithinRange",
             "lawInvalidFileNeverOptsIn",
@@ -33980,13 +33987,16 @@
             "lawTruncatedFileInvalid",
             "lawUnknownCategoryKeyInvalidates",
             "lawMissingFileDefersToProject",
+            "lawCategoryKeysNameEveryFinding",
+            "lawUnlistedCategoryKeepsDefault",
+            "lawAbsentSettingsUseDefaults",
             "minimalFile",
             "sampleFileValues"
           ]
         },
         {
           "heading": "Story: Decide a current review under the registered repository's policy / Only the author's own authenticated run for the exact PR supplies participation authority",
-          "line": 218,
+          "line": 248,
           "definitions": [
             "Membership",
             "PrOpenedEvent",
@@ -34000,7 +34010,7 @@
         },
         {
           "heading": "Story: Decide a current review under the registered repository's policy / Grounding and the duplicate relation are checked by the service, never taken from the model",
-          "line": 246,
+          "line": 276,
           "definitions": [
             "PolicyRead",
             "Verdict",
@@ -34020,7 +34030,7 @@
         },
         {
           "heading": "Story: Decide a current review under the registered repository's policy / Two independent grounded verdicts with the same category are required before any close",
-          "line": 286,
+          "line": 316,
           "definitions": [
             "initiallyUncertain",
             "confirms",
@@ -34032,7 +34042,7 @@
         },
         {
           "heading": "Story: Decide a current review under the registered repository's policy / Closing also needs current production activation, a qualified category and every independent gate",
-          "line": 319,
+          "line": 349,
           "definitions": [
             "ActivationView",
             "GateObservation",
@@ -34053,7 +34063,7 @@
         },
         {
           "heading": "Story: Decide a current review under the registered repository's policy / A decision is recorded once and keeps its scope, verdicts and outcome",
-          "line": 391,
+          "line": 421,
           "definitions": [
             "Phase",
             "ClosureOutcome",
@@ -34097,7 +34107,7 @@
         },
         {
           "heading": "Story: Decide a current review under the registered repository's policy / The evidence finding names a field that the declared change types of a signed Slop submission require",
-          "line": 481,
+          "line": 511,
           "definitions": [
             "ChangeType",
             "EvidenceField",
@@ -34114,7 +34124,7 @@
         },
         {
           "heading": "Story: Label certain findings and security results without closing / A certain finding that cannot close is labeled once; out-of-scope is label-only and a model's missing-evidence finding is a label",
-          "line": 554,
+          "line": 584,
           "definitions": [
             "canLabelFinding",
             "labelFinding",
@@ -34126,7 +34136,7 @@
         },
         {
           "heading": "Story: Label certain findings and security results without closing / A restricted project permits only an authorized security comment and the confirmed scam label",
-          "line": 581,
+          "line": 611,
           "definitions": [
             "canCommentSecurity",
             "commentSecurity",
@@ -34139,7 +34149,7 @@
         },
         {
           "heading": "Story: Reopen and appeal decisions stop further automatic action on the revision / A maintainer reopen or an author appeal blocks further review actions on that revision",
-          "line": 599,
+          "line": 629,
           "definitions": [
             "ReopenActorRole",
             "ReopenEvidence",
@@ -34156,7 +34166,7 @@
         },
         {
           "heading": "Story: Reopen and appeal decisions stop further automatic action on the revision / An upheld appeal or a maintainer reopen removes the decision's finding label",
-          "line": 633,
+          "line": 663,
           "definitions": [
             "AppealVerdict",
             "AppealOutcome",
@@ -34170,7 +34180,7 @@
         },
         {
           "heading": "Story: Reopen and appeal decisions stop further automatic action on the revision / Simulation samples include allowed and refused repository, participation and verdict observations",
-          "line": 654,
+          "line": 684,
           "definitions": [
             "verifiedSource",
             "ownRun",
@@ -34226,19 +34236,19 @@
         },
         {
           "target": "./review.md",
-          "line": 133
+          "line": 137
         },
         {
           "target": "./closureActivation.md",
-          "line": 338
+          "line": 368
         },
         {
           "target": "./closeCapacity.md",
-          "line": 344
+          "line": 374
         },
         {
           "target": "../contributor/workflow.md",
-          "line": 515
+          "line": 545
         }
       ]
     },
