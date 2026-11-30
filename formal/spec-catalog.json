@@ -13123,7 +13123,7 @@
     },
     {
       "path": "spec/frontend/rankedSnapshot.md",
-      "sha256": "8243679ee0fd1e23b997e049875098c8000c7ce60a1ad0eeffcaf276af034db0",
+      "sha256": "94711f10df4f730a0aebefe3b2549d9665ba1635cdecccc321a4d1817c0c0c83",
       "module": "frontend__rankedSnapshot",
       "stories": [
         {
@@ -13132,11 +13132,11 @@
         },
         {
           "heading": "Story: Refuse a public artifact that contradicts its published coverage",
-          "line": 54
+          "line": 55
         },
         {
           "heading": "Story: Preserve the last structurally accepted view after a refusal",
-          "line": 175
+          "line": 187
         }
       ],
       "rules": [
@@ -13152,7 +13152,7 @@
         },
         {
           "heading": "Story: Refuse a public artifact that contradicts its published coverage / Open counts are exact and processed counts are maximum distinct source counts",
-          "line": 56,
+          "line": 57,
           "definitions": [
             "EventKind",
             "LedgerRow",
@@ -13178,7 +13178,7 @@
         },
         {
           "heading": "Story: Refuse a public artifact that contradicts its published coverage / Explicit payment differences and an omission marker are exclusive",
-          "line": 116,
+          "line": 126,
           "definitions": [
             "hasPreCutoffReview",
             "validOmission",
@@ -13195,7 +13195,7 @@
         },
         {
           "heading": "Story: Preserve the last structurally accepted view after a refusal / A candidate check records score and payment results separately",
-          "line": 177,
+          "line": 189,
           "definitions": [
             "Result",
             "RankedSnapshot",
