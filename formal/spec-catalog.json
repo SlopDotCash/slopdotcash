@@ -38429,7 +38429,7 @@
     },
     {
       "path": "spec/ui/pagination.md",
-      "sha256": "2da0139b5acdbbb3d914aab2187508fffca8696be76cbc128a9c7ed07a3f5e5a",
+      "sha256": "8297a341151759c9f1ee4d541ebd74a88155e77bd406a7276c51f19676d3a494",
       "module": "ui__pagination",
       "stories": [
         {
