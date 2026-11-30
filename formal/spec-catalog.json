@@ -4995,18 +4995,18 @@
     },
     {
       "path": "spec/contributor/discoverySnapshot.md",
-      "sha256": "b83cbf87bf016814c8d36dd9d3432bf26ef9aa368c353195cb76d6536c88c710",
+      "sha256": "a627f5206a42e96123baedb4cb6ddfa253ca4177ef53765ad751429dcc5f27af",
       "module": "contributor__discoverySnapshot",
       "stories": [
         {
           "heading": "Story: Publish a complete inventory or none",
-          "line": 12
+          "line": 14
         }
       ],
       "rules": [
         {
           "heading": "Story: Publish a complete inventory or none / A changed inventory retries the whole snapshot once and a failed read never publishes",
-          "line": 14,
+          "line": 16,
           "definitions": [
             "SnapshotPhase",
             "Snapshot",
@@ -5039,6 +5039,18 @@
         {
           "target": "./workflow.md",
           "line": 8
+        },
+        {
+          "target": "./reviewEpoch.md",
+          "line": 9
+        },
+        {
+          "target": "../points/census.md",
+          "line": 10
+        },
+        {
+          "target": "./workflow.md",
+          "line": 12
         }
       ]
     },
