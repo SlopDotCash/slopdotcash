@@ -1439,6 +1439,18 @@ jobs:
           PUBLISH_LOG: ${{ steps.publish.outputs.log }}
         run: grep -Fqx "[Slop] published and verified $GITHUB_SHA as deployment $DEPLOYMENT_ID" "$PUBLISH_LOG"
 
+      - name: Publish the release's data generation
+        if: steps.publish.outputs.deployment != ''
+        id: data
+        env:
+          PUBLIC_DATA_TOKEN: ${{ secrets.PUBLIC_DATA_TOKEN }}
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/slop-data-publish.log"
+          node "$BUNDLE/apps/points/dist/programs/main.js" data publish "$BUNDLE/site/data" https://slop.cash 2>&1 | tee "$log"
+          outcome="$(sed -n 's/^\[points\] live data generation: \(own\|newer\)$/\1/p' "$log" | tail -n 1)"
+          echo "outcome=$outcome" >> "$GITHUB_OUTPUT"
+
       - name: Renew optional intake after verified publication
         if: steps.publish.outputs.deployment != ''
         env:
@@ -1446,12 +1458,6 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           GITHUB_TOKEN: ${{ github.token }}
         run: node "$BUNDLE/apps/operations/dist/programs/main.js" health renew production release || echo "::warning::Optional trace intake renewal failed; ordinary contribution remains available."
-
-      - name: Publish the release's data generation
-        if: steps.publish.outputs.deployment != ''
-        env:
-          PUBLIC_DATA_TOKEN: ${{ secrets.PUBLIC_DATA_TOKEN }}
-        run: node "$BUNDLE/apps/points/dist/programs/main.js" data publish "$BUNDLE/site/data" https://slop.cash
 
       - name: Capture and validate production evidence
         if: steps.publish.outputs.deployment != ''
@@ -1475,7 +1481,7 @@ jobs:
           retention-days: 30
 
       - name: Import the published Points journal
-        if: steps.publish.outputs.deployment != ''
+        if: steps.publish.outputs.deployment != '' && steps.data.outputs.outcome == 'own'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -1535,11 +1541,18 @@ jobs:
         run: node "$BUNDLE/apps/points/dist/programs/main.js" retained-fresh "$BUNDLE/site" "$RUNNER_TEMP/repository-registry.json"
 
       - name: Publish the collected data generation
+        id: data
         env:
           PUBLIC_DATA_TOKEN: ${{ secrets.PUBLIC_DATA_TOKEN }}
-        run: node "$BUNDLE/apps/points/dist/programs/main.js" data publish "$BUNDLE/site/data" https://slop.cash
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/slop-data-publish.log"
+          node "$BUNDLE/apps/points/dist/programs/main.js" data publish "$BUNDLE/site/data" https://slop.cash 2>&1 | tee "$log"
+          outcome="$(sed -n 's/^\[points\] live data generation: \(own\|newer\)$/\1/p' "$log" | tail -n 1)"
+          echo "outcome=$outcome" >> "$GITHUB_OUTPUT"
 
       - name: Import the published Points journal
+        if: steps.data.outputs.outcome == 'own'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
