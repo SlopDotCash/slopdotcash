@@ -30886,7 +30886,7 @@
     },
     {
       "path": "spec/settlement/publicRecords.md",
-      "sha256": "36815c12dbd4d8530d57215a6243b82a2e55687dd341ba1a22bdce69a1d804b0",
+      "sha256": "eb8973e5eff54ad8a98827ca73e7d55f4047f5aa1d6d3d5cf5e7acb1de2f34dc",
       "module": "settlement__publicRecords",
       "stories": [
         {
@@ -30901,14 +30901,16 @@
           "definitions": [
             "PageWindow",
             "PageFold",
+            "SequenceRun",
             "publicPageSize",
             "validCursor",
+            "ascendingSequences",
             "pageWindow"
           ]
         },
         {
           "heading": "Story: Publish finalized payments without fabricating a total / A paid row is published only with its finalized payment event",
-          "line": 41,
+          "line": 46,
           "definitions": [
             "VaultPaymentRecord",
             "recordShown",
@@ -30919,7 +30921,7 @@
         },
         {
           "heading": "Story: Publish finalized payments without fabricating a total / The received total sums only 6-decimal reference stablecoins in micro-dollars over at most 20,000 records and keeps other assets apart",
-          "line": 65,
+          "line": 70,
           "definitions": [
             "AssetTotal",
             "DirectRecord",
@@ -30932,7 +30934,7 @@
         },
         {
           "heading": "Story: Publish finalized payments without fabricating a total / Disclosed direct transfers are paged and never counted as vault payments",
-          "line": 99,
+          "line": 104,
           "definitions": [
             "directPage",
             "pageMicro"
@@ -30940,11 +30942,13 @@
         },
         {
           "heading": "Story: Publish finalized payments without fabricating a total / Testnet rows appear only on staging",
-          "line": 113,
+          "line": 118,
           "definitions": [
             "Tier",
             "testnetsShownOn",
+            "networkShown",
             "lawProductionHidesTestnets",
+            "lawTestnetRowsOnlyOnStaging",
             "rValues"
           ]
         }
