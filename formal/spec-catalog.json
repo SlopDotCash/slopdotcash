@@ -36614,7 +36614,7 @@
     },
     {
       "path": "spec/slopbot/spendAlerts.md",
-      "sha256": "0b7b25c0789b6c06a25d0aa3cc5655395f396827f40c7c68c6c08da0101cfdf5",
+      "sha256": "cb34247e7940a548b78756b6bb0bdc37da8b7658c83832a55ded05ebcfe39745",
       "module": "slopbot__spendAlerts",
       "stories": [
         {
@@ -36623,7 +36623,7 @@
         },
         {
           "heading": "Story: Email each crossed monthly milestone once",
-          "line": 68
+          "line": 70
         }
       ],
       "rules": [
@@ -36654,7 +36654,7 @@
         },
         {
           "heading": "Story: Email each crossed monthly milestone once / One claim per run, in order, and an ambiguous send is never resent",
-          "line": 70,
+          "line": 72,
           "definitions": [
             "monthTotal",
             "claimedTop",
@@ -36673,7 +36673,7 @@
         },
         {
           "heading": "Story: Email each crossed monthly milestone once / A failed call notice is claimed before it is sent",
-          "line": 110,
+          "line": 112,
           "definitions": [
             "canClaimFailure",
             "claimFailure",
@@ -36685,7 +36685,7 @@
         },
         {
           "heading": "Story: Email each crossed monthly milestone once / A failed call notice is sent only after its route settled, and a served or repeated failure is suppressed",
-          "line": 133,
+          "line": 135,
           "definitions": [
             "settleSeconds",
             "repeatSeconds",
@@ -36702,7 +36702,7 @@
         },
         {
           "heading": "Story: Email each crossed monthly milestone once / Surplus's own balance notification is the low-balance alert",
-          "line": 173,
+          "line": 175,
           "definitions": [
             "sampleCall",
             "cValues",
