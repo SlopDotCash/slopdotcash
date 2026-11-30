@@ -1187,6 +1187,34 @@ lemma SharesFollowWeights(total: seq<int>, weights: seq<Weight>)
 }
 
 // Two positions with equal weight: the lower actor's share is at least the higher actor's.
+lemma TiePortionsEqual(total: seq<int>, a: Weight, b: Weight, denom: seq<int>)
+  requires settlement__money_validAmount(total) && settlement__money_validAmount(a.weight) && settlement__money_validAmount(b.weight)
+  requires settlement__money_validAmount(denom) && settlement__money_positiveAmount(denom) && settlement__money_equalAmounts(a.weight, b.weight)
+  ensures settlement__money_equalAmounts(weightedPortion(total, a, denom).floor, weightedPortion(total, b, denom).floor)
+  ensures settlement__money_equalAmounts(weightedPortion(total, a, denom).remainder, weightedPortion(total, b, denom).remainder)
+{
+  settlement__money_lawMultiplyValid_ensures(total, a.weight);
+  settlement__money_lawMultiplyValid_ensures(total, b.weight);
+  settlement__money_lawMultiplyCongruence_ensures(a.weight, b.weight, total);
+  DivisionCongruence(settlement__money_multiplyAmounts(total, a.weight), settlement__money_multiplyAmounts(total, b.weight), denom);
+}
+
+lemma TieShareOrder(floorA: seq<int>, floorB: seq<int>, rankA: seq<int>, rankB: seq<int>, remaining: seq<int>)
+  requires settlement__money_validAmount(floorA) && settlement__money_validAmount(floorB) && settlement__money_equalAmounts(floorA, floorB)
+  requires settlement__money_validAmount(rankA) && settlement__money_validAmount(rankB)
+  requires settlement__money_validAmount(remaining) && settlement__money_compareAmounts(rankA, rankB) < 0
+  ensures var extraA := if settlement__money_compareAmounts(rankA, remaining) < 0 then [1] else settlement__money_zero;
+    var extraB := if settlement__money_compareAmounts(rankB, remaining) < 0 then [1] else settlement__money_zero;
+    settlement__money_compareAmounts(settlement__money_addAmounts(floorA, extraA), settlement__money_addAmounts(floorB, extraB)) >= 0
+{
+  var extraA := if settlement__money_compareAmounts(rankA, remaining) < 0 then [1] else settlement__money_zero;
+  var extraB := if settlement__money_compareAmounts(rankB, remaining) < 0 then [1] else settlement__money_zero;
+  TieExtraOrder(floorA, rankA, rankB, remaining);
+  assert settlement__money_validAmount(extraB);
+  settlement__money_lawAddCongruence_ensures(floorA, floorB, extraB);
+  settlement__money_lawEqualOrder_ensures(settlement__money_addAmounts(floorA, extraB), settlement__money_addAmounts(floorB, extraB), settlement__money_addAmounts(floorA, extraA));
+}
+
 lemma TiePair(total: seq<int>, weights: seq<Weight>, i: int, j: int)
   requires canAllocate(total, weights) && |weights| > 1
   requires 0 <= i < |weights| && 0 <= j < |weights|
@@ -1206,20 +1234,14 @@ lemma TiePair(total: seq<int>, weights: seq<Weight>, i: int, j: int)
   var pb := portions[j];
   assert pa in portions && pb in portions;
   assert weights[i] in weights && weights[j] in weights;
-  settlement__money_lawMultiplyValid_ensures(total, weights[i].weight);
-  settlement__money_lawMultiplyValid_ensures(total, weights[j].weight);
-  settlement__money_lawMultiplyCongruence_ensures(weights[i].weight, weights[j].weight, total);
-  DivisionCongruence(settlement__money_multiplyAmounts(total, weights[i].weight), settlement__money_multiplyAmounts(total, weights[j].weight), denom);
-  assert settlement__money_equalAmounts(pa.floor, pb.floor) && settlement__money_equalAmounts(pa.remainder, pb.remainder);
+  TiePortionsEqual(total, weights[i], weights[j], denom);
   TieRankBelow(portions, pa, pb);
-  TieExtraOrder(pa.floor, remainderRank(pa, portions), remainderRank(pb, portions), remaining);
-  var extraA := if settlement__money_compareAmounts(remainderRank(pa, portions), remaining) < 0 then [1] else settlement__money_zero;
-  var extraB := if settlement__money_compareAmounts(remainderRank(pb, portions), remaining) < 0 then [1] else settlement__money_zero;
-  settlement__money_lawAddCongruence_ensures(pa.floor, pb.floor, extraB);
-  settlement__money_lawEqualOrder_ensures(settlement__money_addAmounts(pa.floor, extraB), settlement__money_addAmounts(pb.floor, extraB), settlement__money_addAmounts(pa.floor, extraA));
+  TieShareOrder(pa.floor, pb.floor, remainderRank(pa, portions), remainderRank(pb, portions), remaining);
   assert |shares| == |weights|;
-  assert shares[i].amount == settlement__money_addAmounts(pa.floor, extraA);
-  assert shares[j].amount == settlement__money_addAmounts(pb.floor, extraB);
+  assert shares[i].amount == settlement__money_addAmounts(pa.floor,
+    if settlement__money_compareAmounts(remainderRank(pa, portions), remaining) < 0 then [1] else settlement__money_zero);
+  assert shares[j].amount == settlement__money_addAmounts(pb.floor,
+    if settlement__money_compareAmounts(remainderRank(pb, portions), remaining) < 0 then [1] else settlement__money_zero);
 }
 
 lemma UnitStepProduct(q: seq<int>, d: seq<int>)
