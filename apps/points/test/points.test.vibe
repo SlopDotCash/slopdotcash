@@ -6509,9 +6509,16 @@ import { seededGithub, slopbotFake } from fakes
     return directory
   }
 
-  effect function published(handler: WebHandler, binding: Parameters<typeof publicDataStore>[0], directory: string, token: string) {
+  effect function published(handler: WebHandler, binding: Parameters<typeof publicDataStore>[0], directory: string, token: string, onFirstRead?: () => Promise<unknown>) {
+    let firstRead = onFirstRead
     const site = async (request: globalThis.Request) => {
-      if (!new URL(request.url).pathname.startsWith("/data/")) return handler(request)
+      if (!new URL(request.url).pathname.startsWith("/data/")) {
+        const response = await handler(request)
+        const concurrent = request.method === "GET" ? firstRead : undefined
+        if (concurrent !== undefined) firstRead = undefined
+        await concurrent?.()
+        return response
+      }
       return (await Effect.runPromise(liveDataResponse(binding, request))) ?? webResponse("not in this release", { status: 404 })
     }
     const fetch = ((input: string | URL | globalThis.Request, init?: RequestInit) => site(webRequest(input, init))) as typeof globalThis.fetch
@@ -6546,6 +6553,20 @@ import { seededGithub, slopbotFake } from fakes
   effect function answered(handler: WebHandler, path: string, init: RequestInit) {
     const response = try promise(() => handler(webRequest(`${origin}${path}`, init)))
     return response.status
+  }
+
+  effect function staged(handler: WebHandler, directory: string, generatedAt: string) {
+    const fs = try FileSystem.FileSystem
+    const authorization = `Bearer ${secret}`
+    const files = []
+    for (const name of ["leaderboard.json", "points/0.json", "profiles.json"]) {
+      const bytes = try fs.readFile(`${directory}/${name}`)
+      const sha256 = try sha256Hex(bytes)
+      try answered(handler, `/api/v1/operator/data-files/${sha256}`, { method: "PUT", body: bytes, headers: { authorization, "content-type": "application/octet-stream" } })
+      files.push({ path: `/data/${name}`, size: bytes.length, sha256 })
+    }
+    const body = JSON.stringify({ format: "slop-data-generation-v1", leaderboardGeneratedAt: generatedAt, profilesGeneratedAt: generatedAt, files })
+    return () => handler(webRequest(`${origin}/api/v1/operator/data-generations`, { method: "POST", body, headers: { authorization, "content-type": "application/json" } }))
   }
 
   it.effect(`Publish a collection's data without a code release (spec/points/retainedFreshness.md, "Story: Collected data goes live without a code release"; spec/points/retainedFreshness.md, "The site serves each data file from the live generation, and otherwise from its own release"; spec/points/retainedFreshness.md, "A generation goes live only from the operator key, complete, and not older than the live data")`, () => scoped(effect {
@@ -6589,7 +6610,11 @@ import { seededGithub, slopbotFake } from fakes
       const shardKey = `files/${try sha256Hex(shard)}`
       try promise(() => binding.put(shardKey, new TextEncoder().encode("damaged\n")))
       const damaged = try served(binding, "/data/points/0.json")
-      try Effect.try(() => assert.deepStrictEqual({ before, wrongKey, noSecret, firstRun, bigSize, live, atDeployment, unchanged, unlisted, head, keptPart, olderRun, afterOlder, incomplete, newerRun, newer, damaged }, {
+      const latest = "2026-11-29T12:00:00.000Z"
+      const concurrent = try staged(open, try written(`${root}/concurrent`, latest, "concurrent"), latest)
+      const racedRun = try published(open, binding, try written(`${root}/raced`, "2026-11-29T11:00:00.000Z", "raced"), secret, concurrent)
+      const raced = try served(binding, "/data/points/0.json")
+      try Effect.try(() => assert.deepStrictEqual({ before, wrongKey, noSecret, firstRun, bigSize, live, atDeployment, unchanged, unlisted, head, keptPart, olderRun, afterOlder, incomplete, newerRun, newer, damaged, racedRun, raced }, {
         before: "release",
         wrongKey: "Storing /data/leaderboard.json answered HTTP 404",
         noSecret: 404,
@@ -6607,6 +6632,8 @@ import { seededGithub, slopbotFake } from fakes
         newerRun: "own",
         newer: '200 application/json; charset=utf-8 {"marker":"newer"}',
         damaged: "release",
+        racedRun: "newer",
+        raced: '200 application/json; charset=utf-8 {"marker":"concurrent"}',
       }))
     }
   }), { timeout: 120_000 })

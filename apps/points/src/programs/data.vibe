@@ -97,12 +97,22 @@ function timesOf(manifest: DataGeneration) {
   return { leaderboard: generationTime(manifest.leaderboardGeneratedAt), profiles: generationTime(manifest.profilesGeneratedAt) }
 }
 
+function recordsOf(manifest: DataGeneration) {
+  return manifest.files.map((file) => ({ path: file.path.slice(1), bytes: file.size, sha256: file.sha256 }))
+}
+
 effect function servedLive(origin: string, token: Redacted.Redacted<string>, own: DataGeneration) {
-  const live = try liveManifest(origin, token)
-  const records = live.files.map((file) => ({ path: file.path.slice(1), bytes: file.size, sha256: file.sha256 }))
-  const mismatched = try servedMismatches(origin, records, `data-${try Clock.currentTimeMillis}`, readBack)
-  if (mismatched.length > 0) throw refused(`${origin} does not serve the live data generation exactly: ${mismatched.join(", ")}`)
-  if (identity(try liveManifest(origin, token)) !== identity(live)) throw refused("The live data generation changed while its files were verified")
+  let live = try liveManifest(origin, token)
+  let pending = recordsOf(live)
+  for (let round = 1; pending.length > 0; round++) {
+    if (round > readBack.rounds) throw refused(`${origin} does not serve the live data generation exactly: ${pending.map((record) => record.path).join(", ")}`)
+    const mismatched = new Set(try servedMismatches(origin, pending, `data-${try Clock.currentTimeMillis}`, { rounds: 1, delaySeconds: 0 }))
+    const reread = try liveManifest(origin, token)
+    const unchanged = identity(reread) === identity(live)
+    pending = unchanged ? pending.filter((record) => mismatched.has(record.path)) : recordsOf(reread)
+    live = reread
+    if (unchanged && pending.length > 0 && round < readBack.rounds) try sleep(Duration.seconds(readBack.delaySeconds))
+  }
   if (!retainedCurrent(timesOf(live), timesOf(own))) throw refused("The live data generation is older than this data")
   return identity(live) === identity(own) ? "own" : "newer"
 }
