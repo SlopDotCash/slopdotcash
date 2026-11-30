@@ -75,7 +75,7 @@ export function outgoing(method: Method, url: string, body: unknown, headers: Re
 }
 
 export effect function exchanged(request: HttpClientRequest.HttpClientRequest, limitBytes: number) {
-  const response = HttpClient.execute(request) catch () => undefined
+  const response = provideService(HttpClient.execute(request), HttpClient.TracerPropagationEnabled, false) catch () => undefined
   if (response === undefined) return { kind: "unreachable" } satisfies Outcome
   const status = response.status
   const bytes = boundedBytes(response, limitBytes, request.url) catch (error) => error._tag

@@ -7,7 +7,7 @@ import { type Event, type Monthly, apply, canCloseProposalWindow, closeProposalW
 import { fromAmount } from "../kernels/amounts.ts"
 import { formatPeriod } from "../kernels/calendar.ts"
 import { type ShareSplit, countedRepositoriesOf, shareBasisPointsOf, splitMonth } from "./maintainerShare.vibe"
-import { type MonthKey, MonthlyFacts, amountOf, manifestOf, proposalWrites, readRows, reviewBudgetActive, stateOf, unproposed } from "./store.vibe"
+import { type MonthKey, MonthlyFacts, amountOf, manifestOf, proposalWrites, readRows, stateOf, unproposed } from "./store.vibe"
 
 export type Skip = "NotEligible" | "Unfunded" | "WindowPassed" | "WindowNotOpen" | "ReviewBudget"
 
@@ -32,7 +32,7 @@ function failed(projectId: string, reason: Failure): Proposed {
 function windowSkip(month: Monthly): Skip | undefined {
   if (canCloseProposalWindow(month)) {
     const reason = closeProposalWindow(month).skip
-    return reason === "NotEligible" || reason === "Unfunded" ? reason : "WindowPassed"
+    return reason === "NotEligible" || reason === "Unfunded" || reason === "ReviewBudget" ? reason : "WindowPassed"
   }
   return proposalWindowOpen(month) || lateProposalOpen(month) ? undefined : "WindowNotOpen"
 }
@@ -58,8 +58,8 @@ export effect function proposeProject(key: MonthKey) {
   const revision = opened.currentRevision
   if (!projectMayPropose(opened.eligibility, revision)) return skipped(projectId, "NotEligible")
   if (fromAmount(revision.monthlyAmount) === 0n) return skipped(projectId, "Unfunded")
+  if (revision.reviewBudget) return skipped(projectId, "ReviewBudget")
   const manifest = try manifestOf(projectId, current.manifest)
-  if (reviewBudgetActive(manifest, key.period)) return skipped(projectId, "ReviewBudget")
   const ledger = try (try ClosedMonth).ledger({ projectId, period: formatPeriod(key.period) })
   if (ledger === undefined) return failed(projectId, "SnapshotMissing")
   const workRows: WorkRow[] = []
