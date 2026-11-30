@@ -88,7 +88,7 @@ export function policyJoin(j: Join): JoinVerdict {
 }
 
 export function usageVerdict(u: UsageFigures): UsageVerdict {
-  //@ ensures \result === "Consistent" && !u.available ==> u.totalTokens === 0 && u.sessionCount === 0 && u.costIsZero
+  //@ ensures \result === "Consistent" && !u.available ==> u.inputTokens === 0 && u.outputTokens === 0 && u.cacheCreationTokens === 0 && u.cacheReadTokens === 0 && u.totalTokens === 0 && u.sessionCount === 0 && u.costIsZero
   //@ ensures \result === "Consistent" && u.available ==> u.measured && u.totalTokens !== 0 && u.sessionCount !== 0
   if (!u.available) {
     if (u.inputTokens !== 0 || u.outputTokens !== 0 || u.cacheCreationTokens !== 0 || u.cacheReadTokens !== 0
