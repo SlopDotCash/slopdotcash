@@ -10619,7 +10619,7 @@
     },
     {
       "path": "spec/frontend/directBountyPrompt.md",
-      "sha256": "a62e8c25aa002087c79350737febe2c1f0e3d16e25b556d059a80755577479b0",
+      "sha256": "1e180bedba33ae240d2957fd8dc3c6a1e2840e86ac58c123151139a194d805b9",
       "module": "frontend__directBountyPrompt",
       "stories": [
         {
@@ -10677,7 +10677,7 @@
         },
         {
           "heading": "Story: Make wallet outcomes recoverable without repeating an uncertain send / A late wallet result updates only the prompt that still owns the stored entry",
-          "line": 97,
+          "line": 100,
           "definitions": [
             "samePrompt",
             "canResolve",
@@ -10686,7 +10686,7 @@
         },
         {
           "heading": "Story: Make wallet outcomes recoverable without repeating an uncertain send / Verification candidates merge atomically with current storage",
-          "line": 129,
+          "line": 132,
           "definitions": [
             "sameEntryOwner",
             "conflicts",
@@ -10704,7 +10704,7 @@
         },
         {
           "heading": "Story: Make wallet outcomes recoverable without repeating an uncertain send / Storage keeps the other leg and never grants settlement authority",
-          "line": 184,
+          "line": 187,
           "definitions": [
             "wellScopedEntry",
             "wellScopedView",
@@ -10728,7 +10728,7 @@
         },
         {
           "heading": "Story: Make wallet outcomes recoverable without repeating an uncertain send / Simulation covers both slots, two views, and conflicting outcomes",
-          "line": 235,
+          "line": 238,
           "definitions": [
             "exampleScope",
             "examplePlans",
