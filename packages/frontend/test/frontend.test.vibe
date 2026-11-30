@@ -227,8 +227,23 @@ module sessionWorld {
       else bindings.set(set[1] ?? "", set[2] ?? "")
     }
 
+    const simpleHeaders = new Set(["accept", "accept-language", "content-language"])
+    const simpleTypes = new Set(["application/x-www-form-urlencoded", "multipart/form-data", "text/plain"])
+    const preflightHeaders = (request: WebRequest) => [...request.headers.keys()]
+      .map((name) => name.toLowerCase())
+      .filter((name) => !simpleHeaders.has(name) && !(name === "content-type" && simpleTypes.has((request.headers.get(name) ?? "").split(";")[0]?.trim().toLowerCase() ?? "")))
+      .sort()
+
     const toIdentity = async (request: WebRequest, url: URL, credentials: string) => {
       identityRequests.push(`${request.method} ${url.pathname} ${credentials}`)
+      const requested = preflightHeaders(request)
+      if (request.method !== "GET" || requested.length > 0) {
+        const preflight = await (await identityWorker()).fetch(url.toString(), { method: "OPTIONS", headers: { origin: site, "cf-connecting-ip": address, "access-control-request-method": request.method, ...requested.length > 0 ? { "access-control-request-headers": requested.join(",") } : {} } })
+        if (preflight.status !== 204 || preflight.headers.get("access-control-allow-origin") !== site) {
+          identityRequests.push(`refused preflight ${url.pathname} ${requested.join(",")}`)
+          return new WebResponse("the browser refused the cross-origin request", { status: 599 })
+        }
+      }
       const included = credentials === "include"
       const body = request.method === "GET" ? undefined : await request.text()
       const headers: Record<string, string> = { ...Object.fromEntries(request.headers), origin: site, "cf-connecting-ip": address, ...included ? withCookies(bound()) : {} }
