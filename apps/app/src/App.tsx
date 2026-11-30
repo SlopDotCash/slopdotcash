@@ -1,4 +1,4 @@
-// spec/app/index.md, "Story: Open a page by its address"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/frontend/presentation.md, "The wordmark and footer domain follow the serving host"; spec/frontend/requestedRepos.md, "Story: See requested repos, flag one, renew or withdraw it"
+// spec/app/index.md, "Story: Open a page by its address"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/frontend/presentation.md, "The wordmark and footer domain follow the serving host"
 import { extraRouteHead, extraRouteOf, useAddress, useNotFoundMounted } from "@repo/frontend/app";
 import { CONTACT_EMAIL, CONTACT_MAILTO, SOURCE_REPOSITORY } from "@repo/frontend/platform/site";
 import type { RegistryBoot } from "@repo/frontend/reads/registry";
@@ -105,10 +105,6 @@ export function App({ runtime, hostname, content, account, registry }: AppProps)
         <ExternalLink href="https://x.com/SlopCash">X</ExternalLink>
         <ExternalLink href="https://www.linkedin.com/company/slop-cash">LinkedIn</ExternalLink>
         <a href={CONTACT_MAILTO}>{CONTACT_EMAIL}</a>
-        <a href="/requested">Requested repos</a>
-        <a href="/record">Record</a>
-        <a href="/receipts">Receipts</a>
-        <a href="/privacy">Privacy</a>
       </SiteFooter>
     </div>
   );
