@@ -76,7 +76,8 @@ pure def lawNoBorderRequirement(surface: Role): bool = required(Border, surface)
 
 A status is shown in a tone (`spec/ui/status.md`). The tone's role must be
 readable on the page and on a card, so a status never depends on a fill
-behind it.
+behind it. No two tones share a role, so a person can tell every status apart
+and a color never stands for two meanings.
 
 ```quint
 type Tone = Neutral | Emphasis | Positive | Caution | Negative | Notice
