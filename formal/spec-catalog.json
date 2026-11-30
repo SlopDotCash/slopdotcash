@@ -29253,7 +29253,7 @@
     },
     {
       "path": "spec/settlement/monthlyExecution.md",
-      "sha256": "d667b5c83ac29f7e266e1279f0d1849a127066ea4d921f44ff7c8ed8cfc0439f",
+      "sha256": "3ce31facb61abeafc8ffc21125e05d229e918045dac506bb32164353f13a439e",
       "module": "settlement__monthlyExecution",
       "stories": [
         {
