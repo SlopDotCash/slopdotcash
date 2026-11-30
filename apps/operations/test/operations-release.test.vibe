@@ -203,7 +203,7 @@ module actionsSimulation {
         name: "Deploy trusted production bundle",
         status: "completed",
         conclusion: "success",
-        steps: [{ name: "Verify Cloudflare deployment commit metadata", status: "completed", conclusion: shape.published === true ? "success" : "skipped" }],
+        steps: [{ name: "Publish the release's data generation", status: "completed", conclusion: shape.published === true ? "success" : "skipped" }],
       },
     ]
     if (shape.restore !== undefined) list.push({ name: "Restore trusted production discussion reads", status: "completed", conclusion: shape.restore })
@@ -283,7 +283,12 @@ module actionsSimulation {
         if (listed !== null) {
           const source = listed[1] === "monthly-rewards.yml" ? (options.monthly ?? []) : [...runs.values()]
           const event = url.searchParams.get("event")
-          return json({ workflow_runs: source.filter((run) => event === null || run.event === event) })
+          const created = url.searchParams.get("created")
+          const [from, to] = created === null ? [] : created.split("..")
+          const listedRuns = source
+            .filter((run) => (event === null || run.event === event) && (from === undefined || run.created_at.slice(0, 10) >= from) && (to === undefined || run.created_at.slice(0, 10) <= to))
+            .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+          return json({ workflow_runs: listedRuns.slice(0, Number(url.searchParams.get("per_page") ?? 30)) })
         }
         const one = /^\/actions\/runs\/(\d+)(\/jobs|\/artifacts)?$/u.exec(path)
         if (one !== null) {
@@ -1279,6 +1284,9 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       secondFailureToday: try followed(failedRun(2), { collect: "failure" }, [], [[failedRun(1), { collect: "failure" }]]),
       thirdFailureToday: try followed(failedRun(3), { collect: "failure" }, [], [[failedRun(1), { collect: "failure" }], [failedRun(2), { collect: "failure" }]]),
       yesterdaysFailuresUncounted: try followed(failedRun(3), { collect: "failure" }, [], [[failedRun(1), { collect: "failure", collectedAt: "2026-11-18T23:00:00Z" }], [failedRun(2), { collect: "failure", collectedAt: "2026-11-18T22:00:00Z" }]]),
+      failureJustBeforeMidnight: try followed(failedRun(1), { collect: "failure", collectedAt: "2026-11-18T23:56:00Z" }, []),
+      thirdFailureJustBeforeMidnight: try followed(failedRun(3), { collect: "failure", collectedAt: "2026-11-18T23:56:00Z" }, [], [[failedRun(1), { collect: "failure", collectedAt: "2026-11-18T22:00:00Z" }], [failedRun(2), { collect: "failure", collectedAt: "2026-11-18T23:00:00Z" }]]),
+      thirdFailureOfAnOlderDay: try followed(failedRun(3, { created_at: "2026-11-10T08:00:00Z" }), { collect: "failure", collectedAt: "2026-11-10T20:00:00Z" }, [], [[failedRun(1, { created_at: "2026-11-10T01:00:00Z" }), { collect: "failure", collectedAt: "2026-11-10T10:00:00Z" }], [failedRun(2, { created_at: "2026-11-10T04:00:00Z" }), { collect: "failure", collectedAt: "2026-11-10T15:00:00Z" }], ...Array.from({ length: 100 }, (_, index) => [actionRun(10 + index, { created_at: "2026-11-18T12:00:00Z" }), {}] as const)]),
       freshWhileCollecting: try followed(failedRun(1), { collect: "failure" }, [], [[actionRun(4, { status: "in_progress", conclusion: null, event: "push" }), { prepare: "in_progress" }]]),
       cancelled: try followed(actionRun(1, { conclusion: "cancelled" }), { collect: "cancelled" }, []),
       retained: try followed(actionRun(1), { collect: "skipped" }, []),
@@ -1342,6 +1350,9 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
         secondFailureToday: { code: 0, dispatched: ["fresh"] },
         thirdFailureToday: none,
         yesterdaysFailuresUncounted: { code: 0, dispatched: ["fresh"] },
+        failureJustBeforeMidnight: { code: 0, dispatched: ["fresh"] },
+        thirdFailureJustBeforeMidnight: none,
+        thirdFailureOfAnOlderDay: none,
         freshWhileCollecting: none,
         cancelled: none,
         retained: none,
