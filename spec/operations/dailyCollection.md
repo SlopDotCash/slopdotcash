@@ -83,8 +83,11 @@ without a code release" job succeeded with its "Publish the collected data
 generation" step, so a failed journal import after the data went live is
 rerun once like any other failed publishing run. Before each attempt
 the controller stops when the live site already serves this collection or a
-newer one: the live profiles' generation time is at least the time the
-release's "Generate live contributor profiles" step started. A publishing
+newer one: the live collection's window end, the newest coverage end in the
+live Points journal (`/data/points.json`), is at least the time the
+release's "Generate live contribution data" step started. A profiles-only
+refresh republishes that journal unchanged, so it never counts as a newer
+collection. A publishing
 release that ends other than successful or cancelled, while nothing newer is
 served, has its failed jobs rerun once. A publishing release superseded
 again is dispatched again, at most three attempts in all; a failure that is
@@ -108,8 +111,8 @@ pure def canOtherPublication(d: DailyCollection): bool = d.tick > 0
 pure def otherPublication(d: DailyCollection): DailyCollection =
   val live = newestServed(d.live, d.tick)
   { ...d, live: live, peak: live }
-pure def servedNewer(liveReadable: bool, liveAt: int, startedKnown: bool, profilesStartedAt: int): bool =
-  liveReadable and startedKnown and liveAt >= profilesStartedAt
+pure def servedNewer(liveReadable: bool, liveAt: int, startedKnown: bool, collectStartedAt: int): bool =
+  liveReadable and startedKnown and liveAt >= collectStartedAt
 pure def stepLiveNeverOlder(before: DailyCollection, after: DailyCollection): bool = after.live >= before.live
 pure def lawNewestServedNeverOlder(live: int, data: int): bool = newestServed(live, data) >= live and newestServed(live, data) >= data
 pure def sometimesSupersededPublished(d: DailyCollection): bool =
@@ -257,9 +260,10 @@ pure def lawOrdinaryDayDefers(weekday: int): bool =
 
 ### Live data older than 48 hours fails the daily run
 
-After dispatching or skipping, `start` reads the live profiles' generation
-time and fails the run when it is unreadable or more than 48 hours old, so a
-freeze is visible.
+After dispatching or skipping, `start` reads the live collection's window
+end (the newest coverage end in `/data/points.json`, which a profiles-only
+refresh leaves unchanged) and fails the run when it is unreadable or more than
+48 hours old, so a freeze is visible.
 
 ```quint
 pure val staleLiveMillis = 172800000
@@ -294,5 +298,5 @@ pure val failedTodayValues = Set(0, 1, 2, 3)
 pure val liveValues = Set(0, 1, 2)
 pure val dataValues = Set(0, 1, 3)
 pure val liveAtValues = Set(1, 2)
-pure val profilesStartedAtValues = Set(1, 2)
+pure val collectStartedAtValues = Set(1, 2)
 ```
