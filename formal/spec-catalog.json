@@ -6841,7 +6841,7 @@
     },
     {
       "path": "spec/contributor/skillAuthority.md",
-      "sha256": "edccb818e6bb220063d755f2167a4f2941e3e797ec1d262b528b41b7aca99cf7",
+      "sha256": "b9c3c7597040828fa75c1815dcf156b413203f9e75ec3fe901d828b9acd47b94",
       "module": "contributor__skillAuthority",
       "stories": [
         {
@@ -6850,7 +6850,7 @@
         },
         {
           "heading": "Story: Admit the exact role and rendered payload",
-          "line": 99
+          "line": 102
         }
       ],
       "rules": [
@@ -6890,12 +6890,13 @@
             "canRejectRead",
             "rejectRead",
             "canDownloadComplete",
-            "downloadComplete"
+            "downloadComplete",
+            "stepRetryKeepsAuthority"
           ]
         },
         {
           "heading": "Story: Admit the exact role and rendered payload / A contributor also needs a fresh installable observation of the exact project",
-          "line": 101,
+          "line": 104,
           "definitions": [
             "canCompare",
             "compare",
@@ -6923,7 +6924,7 @@
         },
         {
           "heading": "Story: Admit the exact role and rendered payload / Simulation samples cover every role, refused byte checks and closed project views",
-          "line": 154,
+          "line": 157,
           "definitions": [
             "sha",
             "contributorSelection",
@@ -6956,7 +6957,7 @@
         },
         {
           "target": "./skillRendering.md",
-          "line": 106
+          "line": 109
         }
       ]
     },
