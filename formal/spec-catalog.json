@@ -7840,7 +7840,7 @@
     },
     {
       "path": "spec/fees/buyback.md",
-      "sha256": "4e026a07b397bf67248dc2b4ba6cdf27002bccb93d07f63e8ddd989503ded90e",
+      "sha256": "6b115bb9ab55287a088308ec964959efe1aab2dba3b17c1d7260cfad32a27cdf",
       "module": "fees__buyback",
       "stories": [
         {
@@ -7853,7 +7853,7 @@
         },
         {
           "heading": "Story: Continue without counting income, shares or orders twice",
-          "line": 311
+          "line": 318
         }
       ],
       "rules": [
@@ -7948,7 +7948,7 @@
         },
         {
           "heading": "Story: Bridge the available share through one exact order at a time / A deposit is in transit only from its finalized order receipt; a failed order releases its share",
-          "line": 232,
+          "line": 238,
           "definitions": [
             "BridgeReceipt",
             "canLoseSend",
@@ -7962,7 +7962,7 @@
         },
         {
           "heading": "Story: Bridge the available share through one exact order at a time / An unfilled order stays in transit until fulfillment or refund is proven",
-          "line": 257,
+          "line": 263,
           "definitions": [
             "ArrivalEvidence",
             "RefundEvidence",
@@ -7989,7 +7989,7 @@
         },
         {
           "heading": "Story: Continue without counting income, shares or orders twice / Cumulative accounting stays within its shares and every journal entry is past and positive",
-          "line": 313,
+          "line": 320,
           "definitions": [
             "openSend",
             "alwaysShareBounded",
