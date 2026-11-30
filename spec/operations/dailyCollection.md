@@ -30,10 +30,11 @@ A collection runs while the monthly close on `main` has not completed, or a
 trusted main release has not completed its "Prepare checked browser bundle"
 job. `start` waits up to 30 minutes, polling every 2, for no collection to
 run, then dispatches one fresh collection; otherwise it skips the day. A day
-that dispatches starts a new resume chain. At most two collections are
-dispatched per day: the fresh one and one resume; the retained-data releases
-that publish a superseded collection collect nothing and are counted by the
-next rule.
+that dispatches starts a new resume chain. Every chain, whether a daily tick
+or a fresh start after a failure (below) began it, is dispatched once and
+resumed at most once, so the dispatches never exceed twice the number of days
+and fresh starts together; the retained-data releases that publish a
+superseded collection collect nothing and are counted by the next rule.
 
 ```quint
 type DailyCollection = { tick: int, collecting: bool, collectedAt: int, live: int, peak: int, pendingPublish: bool,
@@ -77,8 +78,8 @@ retained-data release that names it in `data_from_run` and sets `data_only`
 and `skip_tests`: it publishes the collection's data as the live data
 generation and imports its Points journal without deploying code
 ([collected data goes live without a code release](../points/retainedFreshness.md)).
-A release published its data when its "Verify Cloudflare deployment commit
-metadata" step succeeded or, for a data-only run, its "Publish collected data
+A release published its data when its "Publish the release's data
+generation" step succeeded or, for a data-only run, its "Publish collected data
 without a code release" job succeeded with its "Publish the collected data
 generation" step, so a failed journal import after the data went live is
 rerun once like any other failed publishing run. Before each attempt
@@ -153,9 +154,10 @@ unexpired checkpoint, or it was itself a resume), is followed by one fresh
 collection on the current `main`, with no resume input. Only a failure
 counts: a cancelled collection is never started again. The controller counts
 the trusted main releases whose collection step failed and finished on the
-current UTC day, this one included. A fresh start is dispatched only while
-that count is at most two, so at most two automatic fresh starts follow
-failures in a day; the daily tick of the next day starts its own. A fresh
+UTC day this one's collection step finished, this one included, however late
+its follow-up runs. A fresh start is dispatched only while that count is at
+most two, so at most two automatic fresh starts follow the failures of a UTC
+day; the daily tick of the next day starts its own. A fresh
 start begins a new chain, which may itself be resumed once. When another
 collection runs or is queued at that moment, the follow-up dispatches nothing:
 that collection has its own follow-up. A third failure in a day ends the day's
@@ -189,8 +191,10 @@ other run, or on one that has not completed, does nothing. Otherwise it reads
 only the run's job and step results: exactly one "Prepare checked browser
 bundle" job, whose single "Generate live contribution data" step decides
 `collected` (job and step succeeded) and `collectionFailed` (step failed);
-`published` is the success of the "Verify Cloudflare deployment commit
-metadata" step of the "Deploy trusted production bundle" job. A failed
+`published` is the success of the "Publish the release's data generation"
+step of the "Deploy trusted production bundle" job or, for a data-only run,
+of the "Publish collected data without a code release" job with its "Publish
+the collected data generation" step. A failed
 collection that is not resumed is started afresh; a collection that did not
 fail is never started again by a follow-up.
 

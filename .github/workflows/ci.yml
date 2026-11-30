@@ -95,6 +95,11 @@ jobs:
         env:
           VITEST_MAX_WORKERS: "2"
         run: pnpm all test:browser --concurrency=1 --continue=dependencies-successful
+      - id: verify-chain-tests
+        name: Run chain-backed tests in isolation
+        env:
+          VITEST_MAX_WORKERS: "2"
+        run: pnpm all test --filter=@repo/contracts --filter=@repo/settlement --filter=@repo/fees --concurrency=1 --continue=dependencies-successful
       - id: verify-tasks
         env:
           VITEST_MAX_WORKERS: "2"
