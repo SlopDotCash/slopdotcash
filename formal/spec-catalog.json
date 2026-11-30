@@ -1510,7 +1510,7 @@
     },
     {
       "path": "spec/backend/index.md",
-      "sha256": "d9c8f242d245e051319442afe5c3fec888337c04d9eb7447d7cfe705d484e1d0",
+      "sha256": "af9c9bf7a5298e7089ef988cced8b9ae49f7d57d040a32e016120beae3f9fef0",
       "module": "backend",
       "stories": [],
       "rules": [],
@@ -1615,6 +1615,10 @@
         {
           "target": "./submissionFeeSettings.md",
           "line": 31
+        },
+        {
+          "target": "./walletSignIn.md",
+          "line": 32
         }
       ]
     },
@@ -3408,6 +3412,124 @@
       ],
       "imports": [],
       "references": []
+    },
+    {
+      "path": "spec/backend/walletSignIn.md",
+      "sha256": "1f77122e7c652097cad63f256491b4154b432905d71d0f53183ee1159ec46a7e",
+      "module": "backend__walletSignIn",
+      "stories": [
+        {
+          "heading": "Story: Sign in with an authorized payout wallet when GitHub cannot vouch",
+          "line": 31
+        },
+        {
+          "heading": "Story: Keep a wallet session to what a stolen wallet could not misuse",
+          "line": 107
+        },
+        {
+          "heading": "Story: Turn wallet sign-in off when a wallet is lost",
+          "line": 169
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Sign in with an authorized payout wallet when GitHub cannot vouch / A sign-in challenge names one wallet, lasts five minutes and is used at most once",
+          "line": 37,
+          "definitions": [
+            "Owners",
+            "Challenge",
+            "WalletSession",
+            "WalletSignIn",
+            "initial",
+            "challengeLifetime",
+            "walletSessionLifetime",
+            "walletValues",
+            "signerValues",
+            "challengeValues",
+            "ownersValues",
+            "byValues",
+            "actorValues",
+            "weight_issueChallenge",
+            "weight_signIn",
+            "canIssueChallenge",
+            "issueChallenge",
+            "challengeSigned",
+            "alwaysChallengesIssued"
+          ]
+        },
+        {
+          "heading": "Story: Sign in with an authorized payout wallet when GitHub cannot vouch / A signed challenge opens a wallet session only for the one open, non-team account that authorized that wallet and allows wallet sign-in",
+          "line": 75,
+          "definitions": [
+            "canSignIn",
+            "admitted",
+            "signIn",
+            "alwaysSessionsBounded",
+            "alwaysNoSessionWhileOff",
+            "lawSharedOrTeamOpensNothing",
+            "sometimesWalletSession",
+            "sometimesRefusedSignature"
+          ]
+        },
+        {
+          "heading": "Story: Keep a wallet session to what a stolen wallet could not misuse / A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch",
+          "line": 113,
+          "definitions": [
+            "Area",
+            "walletAdmits",
+            "lawWalletSessionCannotChangeAccount"
+          ]
+        },
+        {
+          "heading": "Story: Keep a wallet session to what a stolen wallet could not misuse / A wallet session ends at its expiry, at sign-out or when the account closes",
+          "line": 142,
+          "definitions": [
+            "sessionLive",
+            "without",
+            "canSignOut",
+            "signOut",
+            "canCloseAccount",
+            "closeAccount",
+            "canAdvanceTime",
+            "advanceTime",
+            "elapsedValues",
+            "canPurgeExpired",
+            "purgeExpired",
+            "lawSignOutEndsOnlyOwnSession",
+            "sometimesSignedOut"
+          ]
+        },
+        {
+          "heading": "Story: Turn wallet sign-in off when a wallet is lost / Wallet sign-in starts on; turning it on needs a GitHub session; turning it off works from either session and ends every wallet session",
+          "line": 175,
+          "definitions": [
+            "canSetWalletSignIn",
+            "setWalletSignIn",
+            "lawTurnOnNeedsGitHub",
+            "sometimesTurnedOff"
+          ]
+        },
+        {
+          "heading": "Story: Turn wallet sign-in off when a wallet is lost / An administrator can only turn a member's wallet sign-in off",
+          "line": 192,
+          "definitions": [
+            "canDisableFor",
+            "disableFor",
+            "stepOnlyOwnersTurnOn"
+          ]
+        }
+      ],
+      "imports": [],
+      "references": [
+        {
+          "target": "./wallets.md",
+          "line": 8
+        },
+        {
+          "target": "./accounts.md",
+          "line": 15
+        }
+      ]
     },
     {
       "path": "spec/backend/wallets.md",

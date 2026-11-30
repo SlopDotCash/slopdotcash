@@ -293,6 +293,41 @@ describe("Replace a payout wallet without losing the current", () => {
   });
 });
 
+// spec/backend/walletSignIn.md, "Story: Sign in with an authorized payout wallet when GitHub cannot vouch"; spec/backend/walletSignIn.md, "Story: Turn wallet sign-in off when a wallet is lost"
+describe("Sign in with a payout wallet", () => {
+  // spec/backend/walletSignIn.md, "A signed challenge opens a wallet session only for the one open, non-team account that authorized that wallet and allows wallet sign-in"; spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"; spec/backend/walletSignIn.md, "Wallet sign-in starts on; turning it on needs a GitHub session; turning it off works from either session and ends every wallet session"
+  it("an authorized wallet signs in and can be turned off", async () => {
+    await site.allow("^console Failed to load resource: the server responded with a status of 403 \\(Forbidden\\)$", "^403 POST /api/v1/points/wallet-sign-in$");
+    await site.wallets({ evm: { name: "Anvil Wallet" } });
+    await signIn(users.lea.login, "/account#wallets");
+    await site.click(named("button", "Connect EVM wallet"));
+    await site.click(named("button", "Connect Anvil Wallet", { within: named("dialog", "Connect an EVM wallet") }));
+    await shown(named("img", "Confirmed", { within: evmCard })).toMatchObject({ visible: true });
+    await signOut(users.lea.login);
+
+    const walletSignIn = named("button", "Sign in with Anvil Wallet");
+    await site.open(loginPath("/earnings"));
+    await site.click(walletSignIn);
+    await at("/earnings");
+    await shown(named("heading", "Payouts", { level: 1 })).toMatchObject({ visible: true });
+    await shown(named("button", users.lea.login, { exact: false })).toMatchObject({ visible: true });
+
+    await site.open("/account");
+    await shown(named("heading", "Wallet sign-in")).toMatchObject({ visible: true });
+    await shown(named("heading", "Wallets")).toMatchObject({ count: 0 });
+    await shown(named("heading", "Email preferences")).toMatchObject({ count: 0 });
+    await site.click(named("button", "Turn off wallet sign-in"));
+    await shown(named("link", "Log in")).toMatchObject({ visible: true });
+    const [member] = await membersOf(users.lea.id);
+    expect(await site.sql("SELECT turned_off_by FROM wallet_sign_in_off WHERE actor_id = ?", String(member?.actor_id))).toEqual([{ turned_off_by: "member" }]);
+
+    await site.open(loginPath("/earnings"));
+    await site.click(walletSignIn);
+    await shown({ text: "This wallet cannot sign you in", exact: false }).toMatchObject({ visible: true });
+    await at(loginPath("/earnings"));
+  });
+});
+
 // spec/backend/bindingConsent.md, "Story: Consent to bind the authorized payout wallet to a project vault"; spec/settlement/bindingAuthority.md, "Payouts reopens with the current wallet authorization or finalized binding"
 describe("Payout authorization", () => {
   // spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"

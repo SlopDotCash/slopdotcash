@@ -1,0 +1,155 @@
+// spec/backend/walletSignIn.md, "A sign-in challenge names one wallet, lasts five minutes and is used at most once"; spec/backend/walletSignIn.md, "A signed challenge opens a wallet session only for the one open, non-team account that authorized that wallet and allows wallet sign-in"; spec/backend/walletSignIn.md, "A wallet session ends at its expiry, at sign-out or when the account closes"; spec/backend/walletSignIn.md, "Wallet sign-in starts on; turning it on needs a GitHub session; turning it off works from either session and ends every wallet session"; spec/backend/walletSignIn.md, "An administrator can only turn a member's wallet sign-in off"
+import { isoAt, nowSeconds } from "@repo/platform/clock"
+import { base64url, randomBytes, sha256Hex } from "@repo/platform/crypto"
+import { D1, first, rows, sql } from "@repo/platform/d1"
+import { handleRaw } from "@repo/platform/http"
+import { Roles } from "@repo/platform/roles"
+import { type Owners, admitted, challengeLifetime, initial, walletSessionLifetime } from "../../gen/backend__walletSignIn.effect.vibe"
+import { walletSignInChallenge, walletSignInComplete, walletSignInSetting, walletSignInSettingChange, walletSignInTurnOff } from "../client/accounts.vibe"
+import { pointsAnswer, pointsJson } from "../accounts/routes/admission.vibe"
+import { boundedObject, clearedSession, keysOf } from "../accounts/routes/membership.vibe"
+import { bare } from "../accounts/routes/refusals.vibe"
+import { sessionCookieHeader, sessionMember, walletSessionMember } from "../session.vibe"
+import { paymentSigner, signableSolanaAddress } from "../wallets/signatures.vibe"
+
+schema ChallengeRow { family: string; address: string; message: string }
+schema OwnerRow { github_user_id: string }
+schema MemberRow { actor_id: string; github_id: string; login: string; closed_at: string | null; off: number }
+schema OffRow { off: number }
+
+type Family = "evm" | "solana"
+
+export const walletRefusals = {
+  invalidRequest: { status: 400, error: "invalid_request" },
+  invalidAddress: { status: 400, error: "invalid_wallet_address" },
+  expired: { status: 401, error: "wallet_sign_in_expired" },
+  invalidSignature: { status: 401, error: "wallet_signature_invalid" },
+  cannotSignIn: { status: 403, error: "wallet_cannot_sign_in" },
+  notSignedIn: { status: 401, error: "not_signed_in" },
+  githubRequired: { status: 403, error: "github_session_required" },
+  administratorRequired: { status: 403, error: "administrator_required" },
+  memberNotFound: { status: 404, error: "member_not_found" },
+} as const
+
+const challengeIdShape = /^[0-9a-f]{32}$/u
+const githubIdShape = /^[1-9][0-9]{0,19}$/u
+const evmAddressShape = /^0x[0-9a-fA-F]{40}$/u
+const cannotSignInMessage = "This wallet cannot sign you in. It must be a payout wallet you authorized while signed in with GitHub, on an account that allows wallet sign-in."
+
+function hexOf(bytes: Uint8Array) {
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")
+}
+
+function walletOf(address: string): { readonly family: Family; readonly address: string } | undefined {
+  if (evmAddressShape.test(address)) return { family: "evm", address: address.toLowerCase() }
+  return signableSolanaAddress(address) ? { family: "solana", address } : undefined
+}
+
+export function walletSignInMessage(origin: string, address: string, nonce: string, expiresAt: string) {
+  return `Sign in to slop.cash with this wallet.\n\nThis signature only signs you in. It does not move funds or change your account.\n\nOrigin: ${origin}\nAddress: ${address}\nNonce: ${nonce}\nExpires: ${expiresAt}`
+}
+
+effect function issueChallenge() {
+  const value = try boundedObject(1024)
+  if (value === undefined || keysOf(value) !== "address" || typeof value.address !== "string") return bare(walletRefusals.invalidRequest)
+  const wallet = walletOf(value.address)
+  if (wallet === undefined) return bare(walletRefusals.invalidAddress)
+  const now = try nowSeconds()
+  const id = hexOf(try randomBytes(16))
+  const expiresAt = try isoAt((now + challengeLifetime) * 1000)
+  const origin = new URL((try HttpServerRequest.HttpServerRequest).originalUrl).origin
+  const message = walletSignInMessage(origin, wallet.address, id, expiresAt)
+  const db = try D1
+  try db.run(sql`INSERT INTO wallet_sign_in_challenges (id, family, address, message, expires_at) VALUES (${id}, ${wallet.family}, ${wallet.address}, ${message}, ${expiresAt})`)
+  return pointsJson({ challengeId: id, message, expiresAt })
+}
+
+effect function ownersOf(family: Family, address: string) {
+  const chains = family === "evm" ? sql`('base', 'ethereum', 'robinhood')` : sql`('solana')`
+  const matched = family === "evm" ? sql`lower(w.wallet_address) = ${address}` : sql`w.wallet_address = ${address}`
+  const found = try rows(OwnerRow, sql`SELECT DISTINCT w.github_user_id FROM effective_payment_wallet_claims w JOIN payment_wallet_authorizations a ON a.claim_id = w.id AND a.github_user_id = w.github_user_id WHERE w.source = 'd1_registry' AND w.chain IN ${chains} AND ${matched}`)
+  return found
+}
+
+effect function completeSignIn() {
+  const value = try boundedObject(2048)
+  if (value === undefined || keysOf(value) !== "challengeId,signature" || typeof value.challengeId !== "string" || !challengeIdShape.test(value.challengeId) || typeof value.signature !== "string" || value.signature.length > 256) return bare(walletRefusals.invalidRequest)
+  const now = try nowSeconds()
+  const at = try isoAt(now * 1000)
+  const challenge = try first(ChallengeRow, sql`UPDATE wallet_sign_in_challenges SET used_at = ${at} WHERE id = ${value.challengeId} AND used_at IS NULL AND expires_at > ${at} RETURNING family, address, message`)
+  if (challenge === undefined) return bare(walletRefusals.expired)
+  const signer = try paymentSigner(challenge.family === "solana" ? "Solana" : "Base", challenge.address, challenge.message, value.signature)
+  if (signer === "") return bare(walletRefusals.invalidSignature)
+  const found = try ownersOf(challenge.family === "solana" ? "solana" : "evm", challenge.address)
+  const only = found.length === 1 ? found[0] : undefined
+  const member = only === undefined ? undefined : try first(MemberRow, sql`SELECT m.actor_id, m.github_id, m.login, m.closed_at, EXISTS (SELECT 1 FROM wallet_sign_in_off o WHERE o.actor_id = m.actor_id) AS off FROM points_members m WHERE m.github_id = ${only.github_user_id}`)
+  const owners: Owners = member === undefined ? (found.length > 1 ? { tag: "SharedAddress" } : { tag: "NoOwner" }) : { tag: "OneOwner", actor: member.actor_id }
+  const team = member === undefined ? false : try (try Roles).isTeam(member.github_id)
+  const actor = admitted({ ...initial, disabled: member !== undefined && member.off === 1 ? [member.actor_id] : [] }, owners, member !== undefined && member.closed_at === null, team)
+  if (member === undefined || actor !== member.actor_id) return bare(walletRefusals.cannotSignIn, { message: cannotSignInMessage })
+  const token = base64url(try randomBytes(32))
+  const db = try D1
+  try db.batch([
+    sql`DELETE FROM wallet_sessions WHERE expires_at <= ${at}`,
+    sql`INSERT INTO wallet_sessions (token_hash, actor_id, address, challenge_id, expires_at) VALUES (${try sha256Hex(token)}, ${member.actor_id}, ${signer}, ${value.challengeId}, ${try isoAt((now + walletSessionLifetime) * 1000)})`,
+  ])
+  return pointsJson({ signedIn: true, githubLogin: member.login }, sessionCookieHeader(token, walletSessionLifetime))
+}
+
+effect function caller() {
+  const github = try sessionMember()
+  if (github !== undefined) return { member: github, github: true }
+  const wallet = try walletSessionMember()
+  return wallet === undefined ? undefined : { member: wallet, github: false }
+}
+
+effect function setting() {
+  const signedIn = try caller()
+  if (signedIn === undefined) return bare(walletRefusals.notSignedIn)
+  const row = try first(OffRow, sql`SELECT EXISTS (SELECT 1 FROM wallet_sign_in_off WHERE actor_id = ${signedIn.member.actor_id}) AS off`)
+  return pointsJson({ enabled: row?.off !== 1, signedInWith: signedIn.github ? "github" : "wallet" })
+}
+
+effect function turnedOff(actor: string, by: "member" | "administrator") {
+  const db = try D1
+  const at = try isoAt((try nowSeconds()) * 1000)
+  try db.batch([
+    sql`INSERT INTO wallet_sign_in_off (actor_id, turned_off_at, turned_off_by) VALUES (${actor}, ${at}, ${by}) ON CONFLICT(actor_id) DO UPDATE SET turned_off_at = excluded.turned_off_at, turned_off_by = excluded.turned_off_by`,
+    sql`DELETE FROM wallet_sessions WHERE actor_id = ${actor}`,
+  ])
+}
+
+effect function changeSetting() {
+  const signedIn = try caller()
+  if (signedIn === undefined) return bare(walletRefusals.notSignedIn)
+  const value = try boundedObject(256)
+  if (value === undefined || keysOf(value) !== "enabled" || typeof value.enabled !== "boolean") return bare(walletRefusals.invalidRequest)
+  if (value.enabled) {
+    if (!signedIn.github) return bare(walletRefusals.githubRequired)
+    const db = try D1
+    try db.run(sql`DELETE FROM wallet_sign_in_off WHERE actor_id = ${signedIn.member.actor_id}`)
+    return pointsJson({ enabled: true, signedInWith: "github" })
+  }
+  try turnedOff(signedIn.member.actor_id, "member")
+  return pointsJson({ enabled: false, signedInWith: signedIn.github ? "github" : "wallet" }, signedIn.github ? undefined : clearedSession)
+}
+
+effect function turnOffFor() {
+  const admin = try sessionMember()
+  if (admin === undefined) return bare(walletRefusals.notSignedIn)
+  if (!(try (try Roles).has(admin.github_id, "administrator"))) return bare(walletRefusals.administratorRequired)
+  const value = try boundedObject(256)
+  if (value === undefined || keysOf(value) !== "githubId" || typeof value.githubId !== "string" || !githubIdShape.test(value.githubId)) return bare(walletRefusals.invalidRequest)
+  const member = try first(MemberRow, sql`SELECT actor_id, github_id, login, closed_at, 0 AS off FROM points_members WHERE github_id = ${value.githubId}`)
+  if (member === undefined) return bare(walletRefusals.memberNotFound)
+  try turnedOff(member.actor_id, "administrator")
+  return pointsJson({ enabled: false, githubId: member.github_id, login: member.login })
+}
+
+export const WalletSignInRoutes = Layer.mergeAll(
+  handleRaw(walletSignInChallenge, () => pointsAnswer(issueChallenge())),
+  handleRaw(walletSignInComplete, () => pointsAnswer(completeSignIn())),
+  handleRaw(walletSignInSetting, () => pointsAnswer(setting())),
+  handleRaw(walletSignInSettingChange, () => pointsAnswer(changeSetting())),
+  handleRaw(walletSignInTurnOff, () => pointsAnswer(turnOffFor())),
+)

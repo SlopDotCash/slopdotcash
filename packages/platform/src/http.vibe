@@ -165,7 +165,7 @@ export error SessionExpired
 export error ActorChanged { expected: string }
 
 export service Caller {
-  current(route?: Pick<AnyRoute, "actorMismatch">): Actor!(Unauthenticated | SessionExpired | ActorChanged | Refused | D1Error)!HttpServerRequest.HttpServerRequest
+  current(route?: Pick<AnyRoute, "actorMismatch" | "walletSignIn">): Actor!(Unauthenticated | SessionExpired | ActorChanged | Refused | D1Error)!HttpServerRequest.HttpServerRequest
 }
 
 export schema Bearer { githubId: string; login: string; roles: ReadonlyArray<string>; tokenId: string }
