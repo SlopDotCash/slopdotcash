@@ -30517,7 +30517,7 @@
     },
     {
       "path": "spec/settlement/payoutExclusions.md",
-      "sha256": "4f1d6e2727e67ce39cf5f640fdc065c57668623c9fd13fe72a2503d6d7d4f8a7",
+      "sha256": "e08bef0d9758b91460e9fd3ec36a846313650bd4317824a1360dede37a2b1fe7",
       "module": "settlement__payoutExclusions",
       "stories": [
         {
@@ -30586,7 +30586,7 @@
         },
         {
           "heading": "Story: Keep the exclusion list prospective / Who is excluded in the open month or earlier never changes",
-          "line": 130,
+          "line": 131,
           "definitions": [
             "lawRevisionKeepsPastMonths",
             "alwaysValidList",
@@ -30598,7 +30598,7 @@
         },
         {
           "heading": "Story: Keep the exclusion list prospective / Simulation samples",
-          "line": 144,
+          "line": 145,
           "definitions": [
             "entriesValues",
             "previousValues",
