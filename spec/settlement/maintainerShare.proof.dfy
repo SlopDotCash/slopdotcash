@@ -1,13 +1,14 @@
 // The proposal splits a positive share only among the month's weights, which leave out every excluded account.
 lemma propose_ensures(m: ShareMonth, by_: string)
+  ensures (inv(m) ==> canPropose(m, by_) ==> alwaysAmountValid(propose(m, by_)))
+  ensures (inv(m) ==> canPropose(m, by_) ==> alwaysProposalIsTheAmount(propose(m, by_)))
   ensures (inv(m) ==> canPropose(m, by_) ==> alwaysMaintainersSplitTheShare(propose(m, by_)))
   ensures (inv(m) ==> canPropose(m, by_) ==> alwaysShareOnlyFromCompleteRead(propose(m, by_)))
   ensures (inv(m) ==> canPropose(m, by_) ==> alwaysCompleteReadIsTheMonth(propose(m, by_)))
   ensures (inv(m) ==> canPropose(m, by_) ==> alwaysExcludedReceivesNothing(propose(m, by_)))
   ensures (inv(m) ==> canPropose(m, by_) ==> alwaysReadOnlyForAShare(propose(m, by_)))
   ensures (inv(m) ==> canPropose(m, by_) ==> alwaysShareWithinLimits(propose(m, by_)))
-  ensures (inv(m) ==> canPropose(m, by_) ==> alwaysAmountValid(propose(m, by_)))
-  ensures (inv(m) ==> canPropose(m, by_) ==> alwaysProposalIsTheAmount(propose(m, by_)))
+  ensures (inv(m) ==> canPropose(m, by_) ==> stepRevisionAfterCloseWaitsAMonth(m, "propose", propose(m, by_)))
   ensures (inv(m) ==> canPropose(m, by_) ==> stepShareStartsNextMonth(m, "propose", propose(m, by_)))
 {
   if inv(m) && canPropose(m, by_) {
@@ -20,24 +21,29 @@ lemma propose_ensures(m: ShareMonth, by_: string)
     if settlement__money_positiveAmount(pool) {
       assert m.read.ReadComplete? && m.record.period == m.period;
       assert after.maintainers == settlement__allocation_allocateAmounts(pool, weights);
+      assert settlement__allocation_canAllocate(pool, weights);
       AllocatedOnlyWhenAdmitted(pool, weights);
       settlement__allocation_lawAllocationConserves_ensures(pool, weights);
       settlement__allocation_lawShareWithinOneOfQuota_ensures(pool, weights);
       WeightsLeaveOutExcluded(m.record, m.exclusions);
     } else {
       assert after.maintainers == [];
+      settlement__money_lawZeroOrder_ensures(pool);
+      settlement__money_lawEqualSymmetric_ensures(pool, settlement__money_zero);
+      assert settlement__allocation_allocatedTotal([]) == settlement__money_zero;
     }
   }
 }
 
-// The proposed share is a valid amount, positive only for a month with a share.
+// The proposed share is a valid amount, positive only for a month with a share and weights the allocation admits.
 lemma PoolValid(m: ShareMonth)
   requires settlement__money_validAmount(m.amount) && m.monthShare >= 0
   ensures settlement__money_validAmount(proposedPool(m))
   ensures settlement__money_positiveAmount(proposedPool(m)) ==> m.monthShare > 0
+  ensures settlement__money_positiveAmount(proposedPool(m)) ==> settlement__allocation_validWeights(shareWeights(m.record, m.exclusions))
 {
   settlement__money_lawEqualReflexive_ensures(settlement__money_zero);
-  if m.monthShare > 0 && |shareWeights(m.record, m.exclusions)| > 0 {
+  if m.monthShare > 0 && settlement__allocation_validWeights(shareWeights(m.record, m.exclusions)) {
     SmallAmountNonnegativeValid(m.monthShare);
     SmallAmountNonnegativeValid(basisPointsDivisor);
     settlement__money_lawMultiplyValid_ensures(m.amount, settlement__money_smallAmount(m.monthShare));
