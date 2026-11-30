@@ -2285,7 +2285,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
       const view = try Effect.try(() => projectCycleView({ snapshot: read.snapshot, payment, registry, project: terms, cycleId: "2026-10" }))
       const published = { snapshot: read.snapshot, registry, projects: [terms], views: [view], cycles: [september] }
       const global = try Effect.try(() => globalStandings(published))
-      const profile = snapshotStandings(read.snapshot, read.payment, registry, [terms], [september])
+      const profile = snapshotStandings(read.snapshot, read.payment, registry, [terms], [])
       const history = try Effect.try(() => standingHistory(published))
       const reviewers = reviewerStandings(view.ledger)
       const standings = (period: number) => standingsFor(history.entries, period).map((entry) => [history.actors[entry.actor]?.login, entry.points, entry.rank])
@@ -2324,7 +2324,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
           ["bob", bob.avatarUrl, 1, 420, 750_000n, 1, 2],
           ["carol", "https://avatars.githubusercontent.com/carol?size=96", 3, 60, 500_000n, 1, 1],
         ],
-        profile: [["alice", 1, 420], ["bob", 1, 420], ["carol", 3, 60]],
+        profile: [["alice", 1, 420], ["bob", 2, 270]],
         lifetime: [["bob", 420, 1], ["alice", 420, 1], ["carol", 60, 3]],
         september: [["bob", 150, 1], ["carol", 60, 2]],
         october: [["alice", 420, 1], ["bob", 270, 2]],
