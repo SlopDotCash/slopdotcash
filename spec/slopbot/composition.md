@@ -129,18 +129,27 @@ pure def sometimesReviewCompletedAfterClose(c: Slopbot): bool =
 ### A debit is written only by the confirmed close, keyed by the PR, never by a retry, reopen or appeal
 
 GitHub's close event confirms the attempt and, in the same write, records
-the penalty of the closed category for the author in the month of
-`closed_at`, unless a maintainer reopen of the revision was confirmed first.
+the penalty of the closed category for the author in the UTC calendar month
+of `closed_at`, numbered as year and month (`YYYYMM`), unless a maintainer
+reopen of the revision was confirmed first.
 A close confirmed after the appeal was upheld is reversed in the same write.
 Nothing else writes a penalty row.
 
 ```quint
-pure val monthSeconds = 2678400
+pure def utcMonth(at: int): int =
+  val shifted = at / 86400 + 719468
+  val dayOfEra = shifted - shifted / 146097 * 146097
+  val yearOfEra = (dayOfEra - dayOfEra / 1460 + dayOfEra / 36524 - dayOfEra / 146096) / 365
+  val dayOfYear = dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100)
+  val marchMonth = (5 * dayOfYear + 2) / 153
+  val month = if (marchMonth < 10) marchMonth + 3 else marchMonth - 9
+  val year = shifted / 146097 * 400 + yearOfEra + (if (month <= 2) 1 else 0)
+  year * 100 + month
 pure def confirmedClose(c: Slopbot, closeEvent: CA::CloseEvidence): P::ConfirmedClose =
   { item: subjectItem(c).itemNode, repository: subjectItem(c).repository, revision: subjectItem(c).revision,
     author: subjectItem(c).author, project: subjectItem(c).project,
     category: c.attempt.candidate.triage.verdict.category, closedAt: closeEvent.closedAt,
-    period: closeEvent.closedAt / monthSeconds + 1 }
+    period: utcMonth(closeEvent.closedAt) }
 pure def authority(c: Slopbot, at: int, reason: P::ReversalReason): P::ReversalAuthority =
   { item: subjectItem(c).itemNode, revision: subjectItem(c).revision, at: at, reason: reason }
 pure def reverseIfDue(p: P::Penalties, reversal: P::ReversalAuthority): P::Penalties =
