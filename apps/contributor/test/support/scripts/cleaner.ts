@@ -41,9 +41,11 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
   const digitalOceanToken = `dop_v1_${"0123456789abcdef".repeat(4)}`;
   const publishableKey = `pk_live_${"X".repeat(28)}`;
   const txHash = `0x${"b".repeat(64)}`;
+  const txHash2 = `0x${"9".repeat(64)}`;
   const blockHash = `0x${"c".repeat(64)}`;
   const domainSeparator = `0x${"d".repeat(64)}`;
   const signature = "A".repeat(88);
+  const signature2 = "B".repeat(88);
   const signingKey = `0x${"e".repeat(64)}`;
   const payer = "C".repeat(88);
   const signer = "E".repeat(88);
@@ -62,12 +64,16 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
     { kind: "tool_call", tool: "shell", args: { command: `cast send --private-key ${signingKey} --tx ${txHash}` } },
     { kind: "tool_result", tool: "shell", text: `{"blockHash":"${blockHash}","signature":"${signature}"}` },
     { kind: "tool_result", tool: "shell", text: `Signature: ${signature},  confirmed, finalized\nbytes32 public constant APP_DOMAIN = ${domainSeparator};` },
+    { kind: "tool_result", tool: "shell", text: `{"transactions":["${txHash}","${txHash2}"],"signatures":["${signature}","${signature2}"]}` },
+    { kind: "tool_result", tool: "shell", text: `tx ${txHash} ${txHash2} and ${blockHash}\nkeccak256("x") = ${domainSeparator}` },
+    { kind: "tool_result", tool: "shell", text: `bytes32 private constant SIGNER_KEY = ${signingKey};\n{"transactions":["${txHash}"],"deployer":"${ethereumHexKey}"}\ntx ${blockHash} -> ${txHash2}` },
+    { kind: "tool_result", tool: "shell", text: `tx ${txHash}\nsigner: ${payer} ${ethereumHexKey}` },
     { kind: "assistant", text: `payer ${payer} signer: ${signer}` },
   ], context);
   const serialized = JSON.stringify(events);
   for (const secret of [keypair, seed, botToken, eightDigitBotToken, groqKey, npmToken, discordBotToken, slackAppToken, gitlabPat, pypiToken, huggingfaceToken, googleOAuthSecret, stripeRestrictedKey, stripeLiveKey, stripeTestKey, stripeWebhookSecret, sendgridApiKey, solanaBase58Key, solanaBase58Key86, ethereumHexKey, digitalOceanToken, signingKey, payer, signer]) {
     expect(serialized).not.toContain(secret);
   }
-  for (const kept of [publicKey, digest, publishableKey, txHash, blockHash, domainSeparator, signature, "[1, 2, 3]", neitherSeedNorKeypair, aboveByteRange, oneAboveByte]) expect(serialized).toContain(kept);
-  expect(counts).toEqual({ CREDENTIAL: 26 });
+  for (const kept of [publicKey, digest, publishableKey, txHash, txHash2, blockHash, domainSeparator, signature, signature2, "[1, 2, 3]", neitherSeedNorKeypair, aboveByteRange, oneAboveByte]) expect(serialized).toContain(kept);
+  expect(counts).toEqual({ CREDENTIAL: 31 });
 }

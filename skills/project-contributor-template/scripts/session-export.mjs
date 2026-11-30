@@ -81,13 +81,15 @@ const KEY_BYTES = [
   /(?<![0-9A-Za-z])[1-9A-HJ-NP-Za-km-z]{86,88}(?![0-9A-Za-z])/g,
 ];
 const PUBLIC_BYTES_LABEL =
-  /(?<![\w$])(?:tx(?:n|id)?|transaction|block|bytes32|signature|sig|hash|digest)(?:[_-]?(?:hash|sig|signature|id))?s?(?![\w$-])["'`]?[^\w]{1,80}$/i;
+  /(?<![\w$])(?:tx(?:n|id)?|transaction|block|bytes32|signature|sig|hash|digest|keccak256|sha256|sha3-?256|blake2s)(?:[_-]?(?:hash|sig|signature|id))?s?(?![\w$-])(?:\((?:[^()]|\([^()]*\)){0,80}\))?["'`]?[^\w]{1,80}$/i;
+const PUBLIC_BYTES_RUN = /^(?:[ \t,"'`|]|\b(?:and|or)\b)*$/;
+const PUBLIC_LOOKBACK = 200;
 const SOLIDITY_BYTES32 =
   /\bbytes32(?:\s+(?:public|private|internal|constant|immutable)){0,4}\s+([A-Za-z_$][\w$]*)\s*=\s*$/i;
 const KEY_NAME = /key|secret|seed|mnemonic|priv|signer|wallet|\bpk\b|\bsk\b/i;
 
 function isLabelledPublic(text, offset) {
-  const before = text.slice(Math.max(0, offset - 200), offset);
+  const before = text.slice(Math.max(0, offset - PUBLIC_LOOKBACK), offset);
   if (PUBLIC_BYTES_LABEL.test(before)) return true;
   const declaration = SOLIDITY_BYTES32.exec(before);
   return declaration !== null && !KEY_NAME.test(declaration[1]);
@@ -307,8 +309,14 @@ function makeStringCleaner(ctx, counts) {
       });
     }
     for (const re of KEY_BYTES) {
+      let publicEnd = -1;
       s = s.replace(re, (value, offset) => {
-        if (isLabelledPublic(s, offset)) return value;
+        const runsOn = publicEnd >= 0 && offset - publicEnd <= PUBLIC_LOOKBACK && PUBLIC_BYTES_RUN.test(s.slice(publicEnd, offset));
+        if (runsOn || isLabelledPublic(s, offset)) {
+          publicEnd = offset + value.length;
+          return value;
+        }
+        publicEnd = -1;
         bump(counts, "CREDENTIAL");
         return CREDENTIAL;
       });
