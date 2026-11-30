@@ -1,0 +1,85 @@
+// spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check"
+import { D1, type Statement, first, sql } from "@repo/platform/d1"
+import type { RunRow, TraceContentType } from "./codec.vibe"
+import { TraceObjects } from "./objects.vibe"
+
+export const validatorVersion = "slop-trace-structure-1"
+
+export schema StructureReason = "session_export" | "not_session_export" | "unknown_cleaner" | "identity_mismatch" | "repository_mismatch" | "too_few_events"
+
+schema SessionHeader {
+  readonly format: "slop-session-v1"
+  readonly cleaner: string
+  readonly provider: string
+  readonly model: string
+  readonly client: string
+  readonly repository: string
+}
+
+schema SessionEvent {
+  readonly kind: string
+}
+
+schema StoredObject {
+  readonly size_bytes: number
+  readonly content_type: TraceContentType
+}
+
+schema Checked {
+  readonly run_id: string
+}
+
+const cleanerPattern = /^slop-session-cleaner-[1-9][0-9]*$/u
+const isHeader = Schema.is(SessionHeader)
+const isEvent = Schema.is(SessionEvent)
+
+effect function lineValue(line: string) {
+  return Effect.try(() => JSON.parse(line) as unknown) catch () => undefined
+}
+
+export effect function structureOf(bytes: Uint8Array, run: Pick<RunRow, "provider" | "model" | "client" | "repository">) {
+  const lines = new TextDecoder("utf-8").decode(bytes).split("\n").filter((line) => line.trim() !== "")
+  const values: unknown[] = []
+  for (const line of lines) values.push(try lineValue(line))
+  const [header, ...events] = values
+  if (!isHeader(header) || !events.every(isEvent)) return "not_session_export" satisfies StructureReason
+  if (!cleanerPattern.test(header.cleaner)) return "unknown_cleaner" satisfies StructureReason
+  if (header.provider !== run.provider || header.model !== run.model || header.client !== run.client) return "identity_mismatch" satisfies StructureReason
+  if (header.repository.toLowerCase() !== run.repository.toLowerCase()) return "repository_mismatch" satisfies StructureReason
+  const kinds = new Set(events.map((event) => event.kind))
+  if (!kinds.has("assistant") || !kinds.has("tool_call")) return "too_few_events" satisfies StructureReason
+  return "session_export" satisfies StructureReason
+}
+
+const openedCount = sql`(SELECT count(DISTINCT opened.github_object_id) FROM run_progress_events opened WHERE opened.run_id = run.id AND opened.kind = 'pull_request_opened' AND opened.source = 'agent' AND opened.github_object_id IS NOT NULL)`
+
+export const doublingSql: Statement = sql`CASE
+    WHEN check_row.run_id IS NULL THEN 'not_checked'
+    WHEN check_row.outcome <> 'qualified' THEN check_row.reason
+    WHEN ${openedCount} = 0 THEN 'no_pull_request'
+    WHEN ${openedCount} > 1 THEN 'several_pull_requests'
+    WHEN EXISTS (SELECT 1 FROM trace_runs earlier WHERE earlier.trace_sha256 = run.trace_sha256 AND earlier.state = 'finalized'
+      AND (earlier.finalized_at < run.finalized_at OR (earlier.finalized_at = run.finalized_at AND earlier.id < run.id))) THEN 'duplicate_trace'
+    ELSE 'eligible'
+  END`
+
+export const checkedJoin: Statement = sql`LEFT JOIN trace_qualifications check_row ON check_row.run_id = run.id AND check_row.trace_sha256 = run.trace_sha256`
+
+export effect function qualify(run: RunRow) {
+  const digest = run.trace_sha256
+  if (run.state !== "finalized" || digest === null) return
+  if ((try first(Checked, sql`SELECT run_id FROM trace_qualifications WHERE run_id = ${run.id}`)) !== undefined) return
+  const stored = try first(StoredObject, sql`SELECT size_bytes, content_type FROM trace_objects WHERE sha256 = ${digest}`)
+  if (stored === undefined) return
+  const bytes = try (try TraceObjects).read({ digest, size: stored.size_bytes, contentType: stored.content_type })
+  if (bytes === undefined) {
+    try Effect.logWarning("trace qualification could not read the stored trace", { runId: run.id })
+    return
+  }
+  const reason = try structureOf(bytes, run)
+  const outcome = reason === "session_export" ? "qualified" : "unqualified"
+  try (try D1).run(sql`INSERT INTO trace_qualifications (run_id, github_user_id, trace_sha256, validator_version, outcome, reason, at)
+    SELECT run.id, run.github_user_id, run.trace_sha256, ${validatorVersion}, ${outcome}, ${reason}, run.finalized_at
+    FROM trace_runs run WHERE run.id = ${run.id} AND run.state = 'finalized' AND run.trace_sha256 = ${digest}
+    ON CONFLICT (run_id) DO NOTHING`)
+}

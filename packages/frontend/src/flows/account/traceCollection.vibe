@@ -1,0 +1,73 @@
+// spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"
+import { boundedJson } from "../../platform/bounded.vibe"
+
+export const TRACES_ME_API = "/api/v1/traces/me"
+
+export const TraceTermsVersionSchema = Schema.Literals(["private-trace-v1", "private-trace-v2", "private-trace-v3", "private-trace-v4"])
+export type TraceTermsVersion = Schema.Schema.Type<typeof TraceTermsVersionSchema>
+
+export const TraceDoublingSchema = Schema.Literals([
+  "eligible",
+  "not_checked",
+  "no_pull_request",
+  "several_pull_requests",
+  "duplicate_trace",
+  "not_session_export",
+  "unknown_cleaner",
+  "identity_mismatch",
+  "repository_mismatch",
+  "too_few_events",
+])
+export type TraceDoubling = Schema.Schema.Type<typeof TraceDoublingSchema>
+
+const TraceRowSchema = Schema.Struct({
+  runId: Schema.String,
+  finalizedAt: Schema.String,
+  projectId: Schema.String,
+  repository: Schema.String,
+  provider: Schema.String,
+  model: Schema.String,
+  client: Schema.String,
+  termsVersion: TraceTermsVersionSchema,
+  doubling: TraceDoublingSchema,
+  pullRequestUrl: Schema.NullOr(Schema.String),
+})
+
+const TraceListingSchema = Schema.Struct({
+  totals: Schema.Struct({
+    traces: Schema.Number,
+    eligible: Schema.Number,
+  }),
+  traces: Schema.Array(TraceRowSchema),
+  nextCursor: Schema.NullOr(Schema.String),
+})
+
+export type TraceRow = Schema.Schema.Type<typeof TraceRowSchema>
+export type TraceListing = Schema.Schema.Type<typeof TraceListingSchema>
+
+export error TraceListingError {
+  readonly message: string
+}
+
+function errorMessage(status: number, body: unknown): string {
+  const record = typeof body === "object" && body !== null && !Array.isArray(body) ? (body as Readonly<Record<string, unknown>>) : undefined
+  return status < 500 && typeof record?.message === "string" ? record.message : "Your traces are unavailable. Retry later."
+}
+
+export effect function loadTraceListing(githubId: string, cursor?: string) {
+  const path = cursor ? `${TRACES_ME_API}?cursor=${encodeURIComponent(cursor)}` : TRACES_ME_API
+  const response = HttpClient.get(path, {
+    headers: { "x-slop-expected-github-id": githubId },
+  }) catch effect () => {
+    throw new TraceListingError({ message: "Your traces could not be loaded. Retry." })
+  }
+  const body = boundedJson(response, 1_048_576, "Collect traces") catch effect () => {
+    throw new TraceListingError({ message: "Your traces could not be read. Retry." })
+  }
+  if (response.status < 200 || response.status >= 300) {
+    throw new TraceListingError({ message: errorMessage(response.status, body) })
+  }
+  return Schema.decodeUnknownEffect(TraceListingSchema)(body) catch effect () => {
+    throw new TraceListingError({ message: "Your traces returned an invalid answer." })
+  }
+}

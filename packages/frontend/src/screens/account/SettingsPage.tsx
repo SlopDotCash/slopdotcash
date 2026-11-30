@@ -24,7 +24,7 @@ import {
   watchWallets,
 } from "./runtime.vibe";
 import { SecurityReadKey } from "./SecurityReadKey.tsx";
-import { TraceLicensing } from "./TraceLicensing.tsx";
+import { TraceCollection } from "./TraceCollection.tsx";
 import { useView } from "./useView.ts";
 import { walletPanelOpened } from "./walletPanel.vibe";
 import { WalletManagement } from "./WalletManagement.tsx";
@@ -128,8 +128,8 @@ export function SettingsPage({ runtime }: PageProps) {
       {signedIn ? <ReferralSection runtime={runtime} /> : null}
       {walletSignIn}
       {githubId !== undefined ? (
-        <SettingsSection id="trace-licensing" title="Trace licensing">
-          <TraceLicensing runtime={runtime} githubId={githubId} />
+        <SettingsSection id="trace-licensing" title="Collect traces">
+          <TraceCollection runtime={runtime} githubId={githubId} />
         </SettingsSection>
       ) : null}
       {githubId !== undefined ? (
