@@ -10493,7 +10493,7 @@
     },
     {
       "path": "spec/frontend/composition.md",
-      "sha256": "42c8f68367aa6119710232b60598696ccaf1e321c306dc486f61e6f9339e9f84",
+      "sha256": "e850aeaac087d04e4217f2da5edf6023a7d66d979e101de7fda8f822de761130",
       "module": "frontend__composition",
       "stories": [
         {
@@ -10567,7 +10567,7 @@
         },
         {
           "heading": "Story: Change accounts without disclosing the prior account's draft / Account changes erase drafts and preserve every child invariant",
-          "line": 115,
+          "line": 117,
           "definitions": [
             "alwaysSharedActor",
             "alwaysChildrenValid",
@@ -10582,7 +10582,7 @@
         },
         {
           "heading": "Story: Change accounts without disclosing the prior account's draft / Simulation samples exercise missing, matching and conflicting evidence",
-          "line": 130,
+          "line": 132,
           "definitions": [
             "viaValues",
             "eval_witness_sometimesSiblingDetails",
