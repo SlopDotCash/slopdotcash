@@ -1,5 +1,5 @@
 // spec/frontend/navigation.md, "Administration sections and project selection are parameters of the one Administration page"; spec/frontend/requests.md, "Loading, empty, stale, denied, invalid and unavailable remain distinct"
-import { Alert, Button, CopyButton, cn, ExternalLink, StatusIcon, type StatusProps } from "@repo/ui";
+import { Alert, Button, cn, CopyButton, ExternalLink, StatusIcon, type StatusProps } from "@repo/ui";
 import { Effect, Exit } from "effect";
 import { type MouseEvent, type ReactNode, useId } from "react";
 import { pageShellClass } from "../../app/PageShell.tsx";
@@ -29,15 +29,6 @@ export function openWithin(href: string) {
     event.preventDefault();
     navigateWithin(href);
   };
-}
-
-export function Waiting({ children }: { children: ReactNode }) {
-  return (
-    <p aria-live="polite" className="flex items-center gap-2 text-sm text-muted-foreground">
-      <StatusIcon icon="Spinner" />
-      {children}
-    </p>
-  );
 }
 
 export function LoadFailure({ message, onRetry, retryLabel = "Retry" }: { message: string; onRetry: () => void; retryLabel?: string }) {

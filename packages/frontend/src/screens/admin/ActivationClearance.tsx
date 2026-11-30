@@ -1,5 +1,5 @@
 // spec/security/enforcement.md, "Each repository clears on its own admission, exemption or retained clean scan"; spec/frontend/projections.md, "An exemption is never displayed as a passed scan"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
-import { Button, Spinner } from "@repo/ui";
+import { Button, Skeleton } from "@repo/ui";
 import { CircleAlert, RotateCcw, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import type { PageRuntime } from "../../app/runtime.vibe";
@@ -35,9 +35,7 @@ export function ActivationClearance({ runtime, actorId, projectId, revision, onA
   });
   const shown = () => {
     if (read === undefined || read.status === "running") return (
-        <span title="Checking clearance" className="inline-flex">
-          <Spinner size="sm" role="img" label="Checking clearance" />
-        </span>
+        <Skeleton label="Checking clearance" className="h-6 w-24" />
       );
     if (read.status === "failed") return read.message;
     if (read.value.kind === "lost") return read.value.message;

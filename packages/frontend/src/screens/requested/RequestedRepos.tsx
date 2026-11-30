@@ -1,6 +1,6 @@
 // spec/frontend/requestedRepos.md, "Story: See requested repos, flag one, renew or withdraw it"; spec/frontend/requestedRepos.md, "A board read keeps a ready board on screen and a failed one offers Try again"; spec/frontend/requestedRepos.md, "One flag, renew or withdraw is in flight per lifetime, a success reloads the board and a refusal changes nothing else"
 import { parseRepoInput, pitchText, repoInputRule, repoPathRule, repoUrl, validRepoPath } from "@repo/backend/client";
-import { Alert, Button, CopyButton, cn, ExternalLink, Field, Input, PageHeader, shell, Spinner, StatusIcon, Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
+import { Alert, Button, cn, CopyButton, ExternalLink, Field, Input, PageHeader, shell, Skeleton, Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
 import { Flag } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { SignInPanel } from "../../app/SignInPanel.tsx";
@@ -97,10 +97,7 @@ function FlagPanel({ repo, signedIn, busy, session, signInHref, onAct }: { repo:
   }
   if (session.status === "checking" || session.status === "signedIn") {
     return (
-      <p aria-live="polite" className="flex items-center gap-2 text-sm text-muted-foreground">
-        <StatusIcon icon="Spinner" />
-        Checking sign-in
-      </p>
+      <Skeleton label="Checking sign-in" className="h-12 w-52" />
     );
   }
   return (
@@ -121,7 +118,7 @@ function Board({ view, origin, onRetry, onCopy }: Pick<RequestedReposProps, "vie
       </Alert>
     );
   }
-  if (page.board === "BoardLoading" || board === undefined) return <Spinner label="Loading requested repos" />;
+  if (page.board === "BoardLoading" || board === undefined) return <Skeleton shape="table" label="Loading requested repos" />;
   if (board.repos.length === 0) return <p>No repos are flagged yet.</p>;
   const pitchTo = pitchLink(origin, view.viewer);
   return (

@@ -1,5 +1,5 @@
 // spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery"; spec/security/evidence.md, "Successful admission stays permanent and ordinary evidence waits ninety days"; spec/frontend/navigation.md, "Every existing product route is one Page and only private destinations need an account"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
-import { Alert, Button, Disclosure, Field, Input, PageHeader, Spinner } from "@repo/ui";
+import { Alert, Button, Disclosure, Field, Input, PageHeader, Skeleton } from "@repo/ui";
 import { LockKeyhole, TriangleAlert } from "lucide-react";
 import { type FormEvent, type ReactNode, useRef, useState } from "react";
 import type { PageProps } from "../../app/pages.ts";
@@ -42,11 +42,7 @@ function Inventory({ runtime, actorId, lookup, attempt, onEdit, onRetry }: { run
   const read = useRun(runtime, `evidence:${actorId}:${lookup.assessmentId}:${lookup.runId}:${attempt}`, () => evidenceInventory(actorId, lookup), "Evidence could not be loaded");
   if (read === undefined || read.status === "running")
     return (
-      <p role="status">
-        <span title="Loading" className="inline-flex">
-          <Spinner size="sm" role="img" label="Loading" />
-        </span>
-      </p>
+      <Skeleton shape="table" label="Loading" />
     );
   if (read.status === "failed")
     return (

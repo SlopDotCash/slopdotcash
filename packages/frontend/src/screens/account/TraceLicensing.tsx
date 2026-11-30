@@ -1,5 +1,5 @@
 // spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"
-import { Alert, Button, Checkbox, EmptyState, Label, Spinner, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
+import { Alert, Button, Checkbox, EmptyState, Label, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
 import { Cause, Exit } from "effect";
 import { useState } from "react";
 import { retryOnce, useOnce } from "../../app/hooks.ts";
@@ -140,7 +140,7 @@ export function TraceLicensing({ runtime, githubId }: { runtime: PageRuntime; gi
     </p>
   );
 
-  if (loaded.status === "running") return <Spinner label="Loading your traces" />;
+  if (loaded.status === "running") return <Skeleton shape="form" count={2} label="Loading your traces" />;
   if (loaded.status === "failed" && override === null) {
     return (
       <div className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4">

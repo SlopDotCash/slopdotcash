@@ -1,5 +1,5 @@
 // spec/frontend/drafts.md, "Submitted report text is kept only while its submission can still be sent and is erased on sign-out"; spec/security/forwarding.md, "Each request uses its own exact row revision and a reporter-only v1 grant"
-import { Alert, Button, Spinner, Status } from "@repo/ui";
+import { Alert, Button, Skeleton, Status } from "@repo/ui";
 import { RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
 import type { SubmissionView } from "@repo/security/client";
@@ -38,7 +38,7 @@ const everyReport = () => true;
 
 /** `#security-submissions`: the reporter's private reports, the linked one first, then those that need them. */
 export function SubmissionsPanel({ list, cases, focusId, grantError, shows = everyReport, onRefresh, entry }: SubmissionsPanelProps) {
-  if (list.status === "loading") return <Spinner label="Loading private reports…" />;
+  if (list.status === "loading") return <Skeleton shape="list" label="Loading private reports" />;
   if (list.status === "failed")
     return (
       <Alert

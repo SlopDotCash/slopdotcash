@@ -1,5 +1,5 @@
 // spec/frontend/reportDetails.md, "Private report IDs scope both heading references"; spec/security/forwarding.md, "Each request uses its own exact row revision and a reporter-only v1 grant"; spec/frontend/drafts.md, "Submitted report text is kept only while its submission can still be sent and is erased on sign-out"; spec/security/reportDeposit.md, "A report that waits for its deposit belongs to its reporter alone"
-import { Alert, Button, Disclosure, ExternalLink, Spinner, Status } from "@repo/ui";
+import { Alert, Button, Disclosure, ExternalLink, Skeleton, Status } from "@repo/ui";
 import { ArrowRight, Clock, LockKeyhole, Receipt, RotateCcw } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import type { SubmissionView } from "@repo/security/client";
@@ -252,7 +252,7 @@ function Opened(props: SubmissionEntryProps & { headings: DetailHeadings; kept: 
 /** A reporter's submission in the page runtime: its kept text, its heading references and its actions. */
 export function SubmissionEntry(props: SubmissionEntryProps) {
   const opened = useMounted(props.section, () => submissionOpened(props.submission.id));
-  if (opened.status === "running") return <Spinner label="Loading private report…" />;
+  if (opened.status === "running") return <Skeleton shape="lines" label="Loading private report" />;
   if (opened.status === "failed") return <Alert variant="destructive">{opened.message}</Alert>;
   return <Opened {...props} headings={opened.value.headings} kept={opened.value.text} />;
 }

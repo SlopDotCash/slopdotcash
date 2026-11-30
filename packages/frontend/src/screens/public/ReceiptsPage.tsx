@@ -1,5 +1,5 @@
 // spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
-import { Alert, Button, ExternalLink, PageHeader, Spinner, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
+import { Alert, Button, ExternalLink, PageHeader, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
 import { retryOnce, useOnce } from "../../app/hooks.ts";
 import { PageShell } from "../../app/PageShell.tsx";
 import type { PageRuntime } from "../../app/runtime.vibe";
@@ -110,7 +110,7 @@ export function ReceiptsPage({ runtime }: { runtime: PageRuntime }) {
     <PageShell width="lg" gap="6">
       <PageHeader title="Receipts" />
       {state.status === "running" ? (
-        <Spinner label="Loading receipts" />
+        <Skeleton shape="table" label="Loading receipts" />
       ) : state.status === "failed" ? (
         <Alert variant="destructive" action={<Button variant="outline" size="sm" onClick={() => retryOnce(runtime, "public-record")}>Retry</Button>}>
           The receipts could not be loaded. Please try again shortly.
