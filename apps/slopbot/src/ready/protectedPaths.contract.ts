@@ -64,6 +64,8 @@ export const ownerPatternsAnchorOnlyWithASlash = exactly<readonly [string, strin
   [["packages/@scope/auth/**", "packages/scope/auth/login.ts"], false],
   [["src/c++/", "src/c++/main.cc"], true],
   [["**/x.ts", "a/b/x.ts"], true],
+  [["**/x.ts", "a/bx.ts"], false],
+  [["src/**/secrets.ts", "src/mysecrets.ts"], false],
   [["*-*-*-*-*-*-*.lock", "deps/a-b-c-d-e-f-g.lock"], true],
   [["*-*-*-*-*-*-*.lock", `${"-".repeat(400)}x`], false],
   [["secret", "secret/a\nb.ts"], true],

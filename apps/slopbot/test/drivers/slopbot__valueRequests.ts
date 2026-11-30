@@ -14,7 +14,7 @@ import type { Event, ValueRequests } from "../../gen/slopbot__valueRequests.ts";
 import { valueRequestInsert } from "../../src/ingress/valueRequest.vibe";
 import { type Numbered, deliver, installationState } from "../../src/installation/store.vibe";
 import { leaseSources } from "../../src/value/requests/leases.vibe";
-import { type Claim, type Run, type Source, checkParked, claimRequest, idle, recordOutcome, startRun, valueRequestsOf } from "../../src/value/requests/store.vibe";
+import { type Claim, type Run, type Source, type Target, checkParked, claimRequest, deferParked, idle, recordOutcome, startRun, valueRequestsOf } from "../../src/value/requests/store.vibe";
 
 const start = 1_793_491_300;
 const clock = settableClock(start * 1000);
@@ -52,6 +52,10 @@ function installDeliveries(): [Numbered, ...Numbered[]] {
 
 function registryOf(registry: RegistryObservation): RegistryObservation {
   return { ...registry, registeredId: repositoryOf(registry.registeredId), observedId: repositoryOf(registry.observedId) };
+}
+
+function targetOf(target: Extract<Event, { type: "checkParked" }>["target"]): Target {
+  return { repositoryId: repositoryOf(target.repository), owner: target.owner, repo: target.repo };
 }
 
 function claimOf(token: number): Claim {
@@ -146,7 +150,9 @@ function dispatch(event: Event): Promise<"accepted" | "refused"> {
       return accepted(recordOutcome(claim, { ...gathered, registry: registryOf(gathered.registry) }, sources.map(sourceOf)), () => true);
     }
     case "checkParked":
-      return accepted(checkParked({ repositoryId: repositoryOf(event.target.repository), owner: event.target.owner, repo: event.target.repo }, registryOf(event.registry)), (resumed) => resumed !== undefined);
+      return accepted(checkParked(targetOf(event.target), registryOf(event.registry)), (resumed) => resumed !== undefined);
+    case "deferParked":
+      return accepted(deferParked(targetOf(event.target)), (deferred) => deferred !== undefined);
     case "claimGroup":
       return accepted(leaseSources(claimOf(event.token), event.sources.map(sourceOf)), (leased) => leased);
   }

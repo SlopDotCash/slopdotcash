@@ -85,14 +85,14 @@ type GlobStep = "*" | "**" | "**/" | { readonly literal: string };
 
 function globSteps(pattern: string): ReadonlyArray<GlobStep> {
   return pattern.split(/(\*\*\/|\*\*|\*)/u).flatMap((part): GlobStep[] =>
-    part === "**/" ? [part, { literal: "/" }] : part === "*" || part === "**" ? [part] : part.split("").map((literal) => ({ literal })));
+    part === "**/" ? [part, "**", { literal: "/" }] : part === "*" || part === "**" ? [part] : part.split("").map((literal) => ({ literal })));
 }
 
 function withSkips(states: boolean[], steps: ReadonlyArray<GlobStep>): boolean[] {
   steps.forEach((step, index) => {
     if (!states[index] || typeof step !== "string") return;
     states[index + 1] = true;
-    if (step === "**/") states[index + 2] = true;
+    if (step === "**/") states[index + 3] = true;
   });
   return states;
 }
@@ -102,7 +102,7 @@ function advanced(states: ReadonlyArray<boolean>, steps: ReadonlyArray<GlobStep>
   steps.forEach((step, index) => {
     if (!states[index]) return;
     if (typeof step !== "string") next[index + 1] ||= step.literal === char;
-    else next[index] ||= step !== "*" || char !== "/";
+    else if (step !== "**/") next[index] ||= step === "**" || char !== "/";
   });
   return next;
 }
@@ -118,7 +118,9 @@ export function ownerPatternMatches(pattern: string, path: string): boolean {
     states = withSkips(states, steps);
     if (states[steps.length] === true && (at === path.length || path[at] === "/")) return true;
     if (at >= path.length) return false;
-    states = advanced(states, steps, path[at] ?? "");
+    if (states.includes(true)) states = advanced(states, steps, path[at] ?? "");
+    else if (floating && path.includes("/", at)) at = path.indexOf("/", at);
+    else return false;
   }
 }
 

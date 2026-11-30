@@ -99,7 +99,7 @@ layer(Production, { excludeTestServices: true, timeout: "480 seconds" })((it) =>
     })
   })
 
-  it.effect('A failed parked repository lookup is reported, the next parked repository still resumes, and another due request is still claimed (spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "A parked request resumes when its repository is active again, checked in rotation")', () => effect {
+  it.effect('A failed parked repository lookup is reported and moves to the back of the rotation, a parked repository checked before still resumes, and another due request is still claimed (spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "A parked request resumes when its repository is active again, checked in rotation")', () => effect {
     const area = try Area
     const at = "2026-11-02T00:00:00.000Z"
     const manifestOf = (id: string, repositoryId: string, repo: string) => JSON.stringify({
@@ -123,10 +123,11 @@ layer(Production, { excludeTestServices: true, timeout: "480 seconds" })((it) =>
     try area.sql("INSERT INTO slopbot_deliveries (delivery_id, event, received_at) VALUES ('cron-due', 'pull_request', ?), ('cron-parked', 'pull_request', ?), ('cron-resumed', 'pull_request', ?)", at, at, at)
     try area.sql("INSERT INTO slopbot_value_requests (delivery_id, installation_id, repository_id, owner, repo, pull_request_number, received_at) VALUES ('cron-due', 501, 7002, 'ada', 'beta', 1, ?), ('cron-parked', 501, 7001, 'ada', 'alpha', 1, ?), ('cron-resumed', 501, 7003, 'ada', 'gamma', 1, ?)", at, at, at)
     try area.sql("INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, outcome, updated_at) VALUES ('cron-parked', '', '', 'waiting', 'parked', ?), ('cron-resumed', '', '', 'waiting', 'parked', ?)", at, at)
+    try area.sql("INSERT INTO slopbot_value_parked_checks (repository_id, owner, repo, checked_at) VALUES (7003, 'ada', 'gamma', ?)", at)
 
     const cron = try area.scheduled("*/5 * * * *")
     const processed = try area.sql("SELECT delivery_id, state, outcome, retry_at IS NOT NULL AS scheduled, updated_at = ? AS original FROM slopbot_value_processing WHERE delivery_id IN ('cron-due', 'cron-parked', 'cron-resumed') ORDER BY delivery_id", at)
-    const parkedChecks = try area.sql("SELECT repository_id FROM slopbot_value_parked_checks WHERE repository_id IN (7001, 7002, 7003)")
+    const parkedChecks = try area.sql("SELECT repository_id, checked_at > ? AS later FROM slopbot_value_parked_checks WHERE repository_id IN (7001, 7002, 7003) ORDER BY repository_id", at)
     assert.deepStrictEqual({ cron: cron.outcome, processed, parkedChecks }, {
       cron: "exception",
       processed: [
@@ -134,7 +135,7 @@ layer(Production, { excludeTestServices: true, timeout: "480 seconds" })((it) =>
         { delivery_id: "cron-parked", state: "waiting", outcome: "parked", scheduled: 0, original: 1 },
         { delivery_id: "cron-resumed", state: "waiting", outcome: "retry", scheduled: 1, original: 0 },
       ],
-      parkedChecks: [{ repository_id: 7003 }],
+      parkedChecks: [{ repository_id: 7001, later: 1 }, { repository_id: 7003, later: 1 }],
     })
   })
 })

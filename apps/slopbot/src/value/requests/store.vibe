@@ -309,13 +309,30 @@ export effect function ownsRequest(claim: Claim) {
   return tokenLive(current.state, current.names.tokens.get(claim.token) ?? 0)
 }
 
+function parkedTarget(target: Target) {
+  return { repository: target.repositoryId, owner: target.owner, repo: target.repo }
+}
+
 export effect function checkParked(target: Target, registry: RegistryObservation) {
   const now = try nowSeconds()
   const at = try isoAt(now * 1000)
   return update(aggregate(parkedScope(target), { now, run: idle, wanted: [] }), (current) => effect {
-    const next = try apply(current.state, { type: "checkParked", target: { repository: target.repositoryId, owner: target.owner, repo: target.repo }, registry })
+    const next = try apply(current.state, { type: "checkParked", target: parkedTarget(target), registry })
     const resumed = current.state.deliveries.filter((before, index) => parked(before) && !parked(next.deliveries[index] ?? before)).length
     return { value: resumed, writes: [checkWrite(target, at), ...resumed > 0 ? [resumeWrite(target, at)] : []] } satisfies Decision<number>
+  }) catch effect (error) => match (error) {
+    when Rejected: undefined;
+    when Conflict: undefined;
+    default: throw error;
+  }
+}
+
+export effect function deferParked(target: Target) {
+  const now = try nowSeconds()
+  const at = try isoAt(now * 1000)
+  return update(aggregate(parkedScope(target), { now, run: idle, wanted: [] }), (current) => effect {
+    try apply(current.state, { type: "deferParked", target: parkedTarget(target) })
+    return { value: true, writes: [checkWrite(target, at)] } satisfies Decision<boolean>
   }) catch effect (error) => match (error) {
     when Rejected: undefined;
     when Conflict: undefined;
@@ -337,12 +354,14 @@ export effect function resumeParked(limit = parkedChecksPerRun) {
     ORDER BY c.checked_at IS NOT NULL, c.checked_at, parked.repository_id, parked.owner, parked.repo LIMIT ${limit}`)
   let resumed = 0
   const failed: number[] = []
-  for (const target of targets) {
-    const outcome = try exit(checkedTarget({ repositoryId: target.repository_id, owner: target.owner, repo: target.repo }))
+  for (const row of targets) {
+    const target: Target = { repositoryId: row.repository_id, owner: row.owner, repo: row.repo }
+    const outcome = try exit(checkedTarget(target))
     if (Exit.isSuccess(outcome)) resumed += outcome.value
     else {
-      failed.push(target.repository_id)
-      try Effect.logError("slopbot parked check failed", { repository: target.repository_id }, outcome.cause)
+      failed.push(row.repository_id)
+      try Effect.logError("slopbot parked check failed", { repository: row.repository_id }, outcome.cause)
+      try deferParked(target)
     }
   }
   if (failed.length > 0) throw new ParkedChecksFailed({ repositories: failed })

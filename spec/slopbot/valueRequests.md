@@ -233,10 +233,11 @@ pure def lawTransientRetryWaitsOneHour(attempts: int, now: int): bool = retryTim
 Each run checks up to 20 parked repositories, each named by its permanent
 ID and the owner and name its requests were received under. A repository
 never checked comes first, then the one checked longest ago. The check
-reads the live registry and records its time only after the registry
-answered, so a failed read records nothing and resumes nothing. An active
-repository gives every parked request under that name a retry time of now.
-An inactive one keeps them parked and moves to the back of the rotation.
+reads the live registry. An active repository gives every parked request
+under that name a retry time of now. An inactive one keeps them parked and
+moves to the back of the rotation. A failed read resumes nothing and also
+moves the repository to the back, so a repository whose read keeps failing
+never holds back the others.
 
 ```quint
 pure def targetOf(d: Delivery): ParkedTarget = { repository: d.key.repository, owner: d.key.owner, repo: d.key.repo }
@@ -246,16 +247,23 @@ pure def lastChecked(v: ValueRequests, t: ParkedTarget): int =
 pure def nextInRotation(v: ValueRequests, t: ParkedTarget): bool =
   v.deliveries.some(d => parked(d) and targetOf(d) == t)
     and v.deliveries.every(d => not(parked(d)) or lastChecked(v, targetOf(d)) >= lastChecked(v, t))
+pure def checkedNow(v: ValueRequests, target: ParkedTarget): List[ParkedCheck] =
+  v.parkedChecks.select(c => c.target != target).append({ target: target, checkedAt: v.now })
 pure def canCheckParked(v: ValueRequests, target: ParkedTarget, registry: RS::RegistryObservation): bool =
   target.repository > 0 and nextInRotation(v, target)
 pure def checkParked(v: ValueRequests, target: ParkedTarget, registry: RS::RegistryObservation): ValueRequests =
   val active = RS::mayAssessValue(RS::slopbotScope(registry)) and registry.observedId == target.repository
-  val checks = v.parkedChecks.select(c => c.target != target).append({ target: target, checkedAt: v.now })
-  { ...v, parkedChecks: checks, deliveries: v.deliveries.listMap(d =>
+  { ...v, parkedChecks: checkedNow(v, target), deliveries: v.deliveries.listMap(d =>
     if (active and parked(d) and targetOf(d) == target) { ...d, retryAt: v.now, updatedAt: v.now } else d) }
+pure def canDeferParked(v: ValueRequests, target: ParkedTarget): bool =
+  target.repository > 0 and nextInRotation(v, target)
+pure def deferParked(v: ValueRequests, target: ParkedTarget): ValueRequests =
+  { ...v, parkedChecks: checkedNow(v, target) }
 pure def lawInactiveCheckResumesNothing(v: ValueRequests, target: ParkedTarget, registry: RS::RegistryObservation): bool =
   not(RS::mayAssessValue(RS::slopbotScope(registry))) implies
     checkParked(v, target, registry).deliveries == v.deliveries
+pure def lawFailedReadResumesNothing(v: ValueRequests, target: ParkedTarget): bool =
+  deferParked(v, target).deliveries == v.deliveries
 ```
 
 ## Story: Lease every source of a group or none

@@ -39,8 +39,8 @@ lemma FinishGroupsBridge(v: ValueRequests, deliveryId: int, token: int, observat
 {
 }
 
-lemma CheckParkedChecksBridge(v: ValueRequests, target: ParkedTarget, registry: slopbot__repositoryScope_RegistryObservation)
-  ensures checkParked(v, target, registry).parkedChecks == ProofLib.Filter((c: ParkedCheck) => (c.target != target), v.parkedChecks) + [ParkedCheck(target, v.now)]
+lemma CheckedNowBridge(v: ValueRequests, target: ParkedTarget)
+  ensures checkedNow(v, target) == ProofLib.Filter((c: ParkedCheck) => (c.target != target), v.parkedChecks) + [ParkedCheck(target, v.now)]
 {
 }
 
@@ -141,6 +141,33 @@ lemma ParkedTargetsDistinct(v: ValueRequests)
     ensures v.parkedChecks[i].target != v.parkedChecks[j].target
   {
     ProofLib.FilterCountOneIffUnique((o: ParkedCheck) => (o.target == v.parkedChecks[i].target), v.parkedChecks, (c: ParkedCheck) => c.target, i);
+  }
+}
+
+lemma CheckedNowUnique(v: ValueRequests, target: ParkedTarget, after: ValueRequests)
+  requires inv(v) && after.now == v.now && after.parkedChecks == checkedNow(v, target)
+  ensures alwaysParkedChecksAreUnique(after)
+{
+  CheckedNowBridge(v, target);
+  ParkedChecksUniqueBridge(v);
+  ParkedChecksUniqueBridge(after);
+  ParkedTargetsDistinct(v);
+  var kept := ProofLib.Filter((c: ParkedCheck) => (c.target != target), v.parkedChecks);
+  var added := ParkedCheck(target, v.now);
+  ProofLib.FilterKeepsDistinctBy((c: ParkedCheck) => (c.target != target), v.parkedChecks, (c: ParkedCheck) => c.target);
+  forall i | 0 <= i < |kept|
+    ensures kept[i] in v.parkedChecks && kept[i].target != target && |ProofLib.Filter((o: ParkedCheck) => (o.target == kept[i].target), kept)| == 1
+  {
+    ProofLib.FilterMember((c: ParkedCheck) => (c.target != target), v.parkedChecks, kept[i]);
+    ProofLib.FilterCountOneIffUnique((o: ParkedCheck) => (o.target == kept[i].target), kept, (c: ParkedCheck) => c.target, i);
+  }
+  forall c | c in after.parkedChecks
+    ensures c.checkedAt > 0 && c.checkedAt <= after.now && |ProofLib.Filter((o: ParkedCheck) => (o.target == c.target), after.parkedChecks)| == 1
+  {
+    ProofLib.FilterAppend((o: ParkedCheck) => (o.target == c.target), kept, added);
+    if c == added {
+      ProofLib.FilterNone((o: ParkedCheck) => (o.target == added.target), kept);
+    }
   }
 }
 
@@ -407,29 +434,7 @@ lemma checkParked_ensures(v: ValueRequests, target: ParkedTarget, registry: slop
 {
   if inv(v) && canCheckParked(v, target, registry) {
     var after := checkParked(v, target, registry);
-    assert alwaysParkedChecksAreUnique(after) by {
-      CheckParkedChecksBridge(v, target, registry);
-      ParkedChecksUniqueBridge(v);
-      ParkedChecksUniqueBridge(after);
-      ParkedTargetsDistinct(v);
-      var kept := ProofLib.Filter((c: ParkedCheck) => (c.target != target), v.parkedChecks);
-      var added := ParkedCheck(target, v.now);
-      ProofLib.FilterKeepsDistinctBy((c: ParkedCheck) => (c.target != target), v.parkedChecks, (c: ParkedCheck) => c.target);
-      forall i | 0 <= i < |kept|
-        ensures kept[i] in v.parkedChecks && kept[i].target != target && |ProofLib.Filter((o: ParkedCheck) => (o.target == kept[i].target), kept)| == 1
-      {
-        ProofLib.FilterMember((c: ParkedCheck) => (c.target != target), v.parkedChecks, kept[i]);
-        ProofLib.FilterCountOneIffUnique((o: ParkedCheck) => (o.target == kept[i].target), kept, (c: ParkedCheck) => c.target, i);
-      }
-      forall c | c in after.parkedChecks
-        ensures c.checkedAt > 0 && c.checkedAt <= after.now && |ProofLib.Filter((o: ParkedCheck) => (o.target == c.target), after.parkedChecks)| == 1
-      {
-        ProofLib.FilterAppend((o: ParkedCheck) => (o.target == c.target), kept, added);
-        if c == added {
-          ProofLib.FilterNone((o: ParkedCheck) => (o.target == added.target), kept);
-        }
-      }
-    }
+    CheckedNowUnique(v, target, after);
     assert alwaysRowsMatchState(after) by {
       RowsMatchBridge(v);
       RowsMatchBridge(after);
@@ -459,6 +464,24 @@ lemma checkParked_ensures(v: ValueRequests, target: ParkedTarget, registry: slop
         DeliveryOfMember(after, after.deliveries[i]);
       }
     }
+  }
+}
+
+lemma deferParked_ensures(v: ValueRequests, target: ParkedTarget)
+  ensures (inv(v) ==> canDeferParked(v, target) ==> alwaysOneGroupPerToken(deferParked(v, target)))
+  ensures (inv(v) ==> canDeferParked(v, target) ==> alwaysOneLiveClaimPerPull(deferParked(v, target)))
+  ensures (inv(v) ==> canDeferParked(v, target) ==> alwaysRunWithinLimits(deferParked(v, target)))
+  ensures (inv(v) ==> canDeferParked(v, target) ==> alwaysParkedChecksAreUnique(deferParked(v, target)))
+  ensures (inv(v) ==> canDeferParked(v, target) ==> alwaysExclusiveLiveGroups(deferParked(v, target)))
+  ensures (inv(v) ==> canDeferParked(v, target) ==> alwaysRowsMatchState(deferParked(v, target)))
+  ensures (inv(v) ==> canDeferParked(v, target) ==> stepCompletedIsFinal(v, deferParked(v, target)))
+  ensures (inv(v) ==> canDeferParked(v, target) ==> stepPublishNeedsLiveGroupAndInstallation(v, deferParked(v, target)))
+  ensures (inv(v) ==> canDeferParked(v, target) ==> stepSourcesImmutable(v, deferParked(v, target)))
+{
+  if inv(v) && canDeferParked(v, target) {
+    var after := deferParked(v, target);
+    SameDeliveriesStep(v, after);
+    CheckedNowUnique(v, target, after);
   }
 }
 
