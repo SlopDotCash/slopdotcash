@@ -160,7 +160,7 @@ pure def openApproval(s: Setup, by: str, stored: bool): Setup =
 pure def canDeclineApproval(s: Setup): bool = s.approval == ApprovalPrompt
 pure def declineApproval(s: Setup): Setup = { ...s, approval: NoApproval, form: if (hasVault(s)) s.form else Hidden,
   slot: WA::compareAndClear(s.slot, savedApproval(s)) }
-pure def canSignApproval(s: Setup, by: str): bool = s.approval == ApprovalPrompt and by == "owner"
+pure def canSignApproval(s: Setup, by: str): bool = s.approval == ApprovalPrompt and by == "owner" and hasVault(s)
 pure def signApproval(s: Setup, by: str): Setup = { ...s, approval: ApprovalSubmitted }
 pure def canReadApproval(s: Setup, approvalRead: BD::ApprovalEvidence, by: str): bool = by == "chain"
   and s.approval == ApprovalSubmitted and approvalRead != BD::ApprovalPending
