@@ -983,7 +983,6 @@ function credentialKey(raw) {
     .replace(/[_-]+/g, "")
     .split(/[:/]/)
     .pop()
-    .replace(/^_+/, "")
     .toLowerCase();
 }
 
