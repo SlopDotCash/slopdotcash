@@ -1,0 +1,179 @@
+{
+  "origin": "journey \"Story: Authorize and retain each exact transfer of an approved direct award\" / \"Paid legs and prior intent generations remain permanent\"",
+  "seed": 1,
+  "trace": [
+    [
+      "case",
+      {
+        "type": "admit",
+        "terms": {
+          "caseId": 1,
+          "project": 1,
+          "finding": 1,
+          "payerActor": 1,
+          "reporterActor": 2,
+          "network": "Base",
+          "asset": "asset",
+          "feeWallet": "fees",
+          "gross": [
+            100
+          ],
+          "split": "StandardSplit"
+        },
+        "caseVersion": 2,
+        "approval": {
+          "caseId": 1,
+          "caseRevision": 2,
+          "direct": true,
+          "split": "StandardSplit",
+          "gross": [
+            100
+          ],
+          "asset": "asset",
+          "rootCause": 1
+        },
+        "route": {
+          "network": "Base",
+          "asset": "asset",
+          "feeWallet": "fees"
+        },
+        "by": 1
+      }
+    ],
+    [
+      "case",
+      {
+        "type": "observeWallets",
+        "payerWallet": {
+          "claim": 1,
+          "address": "payer",
+          "digest": "payer-proof"
+        },
+        "reporterWallet": {
+          "claim": 1,
+          "address": "reporter",
+          "digest": "reporter-proof"
+        },
+        "authorizedRead": true,
+        "by": 1
+      }
+    ],
+    [
+      "case",
+      {
+        "type": "consent",
+        "wallet": {
+          "claim": 1,
+          "address": "reporter",
+          "digest": "reporter-proof"
+        },
+        "observedRevision": 2,
+        "chainVisibility": true,
+        "by": 2
+      }
+    ],
+    [
+      "case",
+      {
+        "type": "prepare",
+        "intent": {
+          "active": true,
+          "generation": 0,
+          "payer": {
+            "claim": 1,
+            "address": "payer",
+            "digest": "payer-proof"
+          },
+          "reporter": {
+            "claim": 1,
+            "address": "reporter",
+            "digest": "reporter-proof"
+          },
+          "researcherNonce": 1,
+          "feeNonce": 0,
+          "researcherAnchor": 1,
+          "feeAnchor": 1,
+          "message": "",
+          "earlierMessages": []
+        },
+        "observedRevision": 3,
+        "proofAvailable": true,
+        "nonceReserved": true,
+        "by": 1
+      }
+    ],
+    [
+      "case",
+      {
+        "type": "observeWallets",
+        "payerWallet": {
+          "claim": 1,
+          "address": "payer",
+          "digest": "payer-proof"
+        },
+        "reporterWallet": {
+          "claim": 2,
+          "address": "reporter",
+          "digest": "renewed-proof"
+        },
+        "authorizedRead": true,
+        "by": 1
+      }
+    ],
+    [
+      "case",
+      {
+        "type": "consent",
+        "wallet": {
+          "claim": 2,
+          "address": "reporter",
+          "digest": "renewed-proof"
+        },
+        "observedRevision": 4,
+        "chainVisibility": true,
+        "by": 2
+      }
+    ],
+    [
+      "case",
+      {
+        "type": "recover",
+        "successor": {
+          "active": true,
+          "generation": 1,
+          "payer": {
+            "claim": 1,
+            "address": "payer",
+            "digest": "payer-proof"
+          },
+          "reporter": {
+            "claim": 2,
+            "address": "reporter",
+            "digest": "renewed-proof"
+          },
+          "researcherNonce": 1,
+          "feeNonce": 0,
+          "researcherAnchor": 1,
+          "feeAnchor": 1,
+          "message": "",
+          "earlierMessages": []
+        },
+        "retirement": {
+          "kind": "SameRequest",
+          "generation": 0,
+          "lane": "Researcher",
+          "nonce": 1,
+          "message": "",
+          "coveredMessages": [],
+          "height": 2,
+          "observation": "retirement",
+          "certified": true,
+          "lowerSettled": true
+        },
+        "observedRevision": 5,
+        "nonceReserved": true,
+        "by": 1
+      }
+    ]
+  ]
+}
