@@ -35019,7 +35019,7 @@
     },
     {
       "path": "spec/slopbot/eventLog.md",
-      "sha256": "d22747459375f0f5f16326d3db4012a876d09bfb63918358e664c2b21f144508",
+      "sha256": "d0fc96525f42be2a22305a8205e8eac7918340a8f52ed81b7eed3f600f1b2bf5",
       "module": "slopbot__eventLog",
       "stories": [
         {
