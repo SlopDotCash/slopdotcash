@@ -31806,7 +31806,7 @@
     },
     {
       "path": "spec/settlement/referrals.md",
-      "sha256": "c7638886700b8ef80ad5e56c730d538c7c0498b7cd5abfa90322ec145c807da0",
+      "sha256": "fcf509594fd64ee8578f2b34ae49491dba839b0d685ad0a72588a7cfc6bd4dd1",
       "module": "settlement__referrals",
       "stories": [
         {
@@ -31844,7 +31844,7 @@
         },
         {
           "heading": "Story: Require every activation prerequisite / Posting requires every recorded activation fact",
-          "line": 50,
+          "line": 55,
           "definitions": [
             "alwaysActivationReady",
             "PostingNetwork",
@@ -31858,7 +31858,7 @@
         },
         {
           "heading": "Story: Require every activation prerequisite / Poster gas has transaction and UTC-day ceilings",
-          "line": 73,
+          "line": 78,
           "definitions": [
             "posterGasAllowed"
           ]
@@ -31868,15 +31868,15 @@
       "references": [
         {
           "target": "./referralAccrual.md",
-          "line": 52
+          "line": 57
         },
         {
           "target": "./referralPublication.md",
-          "line": 53
+          "line": 58
         },
         {
           "target": "./referralAccrual.md",
-          "line": 76
+          "line": 81
         }
       ]
     },
