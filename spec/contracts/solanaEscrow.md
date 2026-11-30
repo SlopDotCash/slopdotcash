@@ -133,8 +133,8 @@ pure def sometimesToken2022Funded(p: Program): bool = not(p.native) and p.mint.k
 `initialize` and `initialize_native` derive the project from the owner,
 project ID and purpose, so a second project for that key fails. The
 identity authority and fee recipient must be the Config's, nonzero and
-distinct from each other and the owner, and the owner is not the rotation
-authority. Any project ID is accepted, the all-zero one included. The binding delay is zero through 30 days and the rotation delay
+distinct from each other and the owner, the fee recipient is not the project
+itself, and the owner is not the rotation authority. Any project ID is accepted, the all-zero one included. The binding delay is zero through 30 days and the rotation delay
 zero through 90 days; new deployments use zero. A native vault keeps its
 rent-exempt minimum forever. The model passes the project ID, network,
 identity authority, fee recipient, both delays and the purpose together as
@@ -182,7 +182,10 @@ current build and migrated projects without such history. Before a project
 exists, no rotation is pending and monthly commitments are off with a zero
 cap, since only a live project's owner proposes a rotation or sets the cap;
 both delays are zero and the asset is not native SOL, since only opening a
-project sets them.
+project sets them. Once a project exists, no instruction closes it or
+changes its owner, project ID, network, purpose, asset (native flag and
+mint), rent reserve, fee recipient or either delay, and migration keeps them
+too.
 
 ```quint
 pure def canCreateLegacyProject(p: Program, project: str, identity: str, feeRecipient: str, amount: int, by: str): bool =
@@ -243,7 +246,8 @@ pure def sometimesPrePledgeMigrated(p: Program): bool = p.layout == CurrentLayou
 ### The owner proposes, the rotation authority confirms and anyone executes after the delay
 
 `propose_authority_rotation` names one nonzero replacement that is not the
-current authority, the owner, the fee recipient or the rotation authority.
+current authority, the owner, the fee recipient or the rotation authority,
+and is refused while another proposal is pending (`RotationPending`).
 `confirm_authority_rotation` is signed by the Config's rotation authority,
 once; `cancel_authority_rotation` lets the owner withdraw the proposal; and
 `execute_authority_rotation` succeeds for anyone once confirmed and due. The
@@ -356,6 +360,15 @@ pure def commitBounty(p: Program, source: int, actor: int, gross: int, by: str):
 ```
 
 ### Reserves are exactly the unpaid awards plus outstanding monthly gross, and paid totals are exactly the paid awards
+
+Each source has at most one obligation. It has a positive actor, a gross its
+purpose admits and that purpose's fee, and it was committed at a positive
+block time no later than now. An obligation is paid exactly when it has a
+positive paid version and a nonempty destination. An obligation is never
+removed; its source, actor, gross, fee and commit time never change, and a
+paid obligation never changes at all. Only the owner's `commit`,
+`commit_bounty`, `withdraw` and `withdraw_native`, or an attested
+`commit_monthly`, lower the free balance.
 
 ```quint
 pure def alwaysReservedMatches(p: Program): bool =
@@ -731,7 +744,10 @@ pure def sometimesVetoed(p: Program): bool = p.vetoes.length() > 0
 delay, an actor without a binding, a vetoed version and a stale expected
 version. A token payment goes to the binding destination's associated
 account of the project's mint and program; a native payment goes to the
-destination itself. The fee stays in the vault as accrued fees.
+destination itself. The fee stays in the vault as accrued fees. The model
+passes a token payment's obligation, expected version, destination and
+destination account, and whether the transfer succeeds, together as one
+payment request.
 
 ```quint
 pure def payable(p: Program, source: int, expectedVersion: int, destination: str): bool =
@@ -772,9 +788,7 @@ pure def sometimesBountyPaid(p: Program): bool = p.purpose == L::Bounty and p.pa
 to the owner's key. Both refuse a zero gross and a gross that the free
 balance or the vault above its holdings cannot cover, and one that exceeds
 the unpledged free funds (`PledgedFunds`). The fee stays in the
-vault as accrued fees. The model passes a token payment's obligation,
-expected version, destination and destination account, and whether the
-transfer succeeds, together as one payment request.
+vault as accrued fees.
 
 ```quint
 pure def refundable(p: Program, gross: int, transferOk: bool): bool = live(p) and gross > 0
@@ -818,10 +832,11 @@ event's sample values before it treats the event as refused, and it tries
 the one-time project instructions in every later state, so seven separate
 opening parameters (7,680 combinations for `initialize`) made most of the
 invariant simulation the refusal of an already opened project. The opening
-records instead pair each Config key pair, including the refused one with
-equal keys, with each purpose, once with no delays and once with a binding
-delay, half of these also with a rotation delay; the all-zero project ID and
-the other network appear among them. Discovered by simulation: the attested monthly
+records instead pair each valid Config key pair with each purpose, once with
+no delays and once with a binding delay, half of the delayed ones also with
+a rotation delay. The refused pair with equal keys appears twice: once
+ordinary with no delays, and once as a bounty with both delays. The all-zero
+project ID and the other network appear among them. Discovered by simulation: the attested monthly
 commitment, the token payment and the wallet binding, each refused in most
 states and each tried over about a thousand or more value combinations, at
 weights 25, 30 and 25 took most of the remaining simulation. Discovered by
@@ -832,7 +847,7 @@ still cost about three times as much per refusal as any other event, the
 one-time `initialize` about one and a half; at about 230 seconds of
 evaluator time per 2,500 traces the invariant simulation outlasted its hour
 on the loaded machine. The commitment, the token payment and the wallet
-binding now weigh 6, 8 and 6, both openings 5, the native payment 15 and
+binding then weighed 6, 8 and 6, both openings 5, the native payment 15 and
 the reserve release 12; an enabled event is still chosen in proportion to
 its weight among the enabled ones, and every goal is still reached.
 Discovered by simulation: even at those weights the three events' 960 to
@@ -856,6 +871,14 @@ zero claim, the vault as destination, no wallet signature) on both actors
 and networks; each obligation source to a wallet through a classic and a
 Token-2022 account, some to the attester, and each refusal (stale version,
 wrong destination, uninitialized or extended account, failed transfer).
+Discovered by simulation: since a refused event's combinations are tried
+once for each of its weight's entries, every weight was then scaled down,
+most to a fifth, to keep the invariant simulation within the CI job's time
+limit. The commitment, the token payment and the wallet binding now weigh 2
+each, both openings 1, the native payment and the reserve release 3 each,
+the program upgrade and the Config 4 each, both deposits 5, the ordinary
+commit 4, the bounty commit 3, the monthly award commit and release 6 each,
+the veto 3 and the clock 2.
 
 ```quint
 pure val byValues = Set("owner", "upgrader", "attester", "rotator", "other")
