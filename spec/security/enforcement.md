@@ -159,10 +159,11 @@ pure def lawContributionNeedsClearedState(e: Enforcement): bool =
 ### Assessments are queued by setup, owner rescan, administrator investigation or flag recovery
 
 A setup check (by the owner or the signed refresh) queues initial admission
-only for a repository that is not cleared: unscanned, or an earlier pending
-or incomplete scan no exemption covers (`runSetupCheck` and the vetting
-refresh queue only `unscanned` or `stale` clearance). A frozen or
-owner-approved exemption is kept by the setup check. The owner may request a
+only for a clear project's repository that has no recorded assessment yet
+(`NotAssessed`) and is not cleared by a frozen or owner-approved exemption; an
+already pending assessment is never duplicated (template replacement uses
+`requeueTemplate`), and a frozen or owner-approved exemption is kept by the
+setup check. The owner may request a
 new scan only after an incomplete result that no exemption covers
 (`requestScan`). An administrator may queue an explicit
 investigation of any listed repository at any time; it controls clearance

@@ -131,7 +131,7 @@ pure def reads(s: Sends): bool = s.config.mode != R::Off and s.config.itemsTable
 pure def due(s: Sends): bool = s.records.storedMatches and s.records.stillOpen and not(s.settledBatches.contains(s.batch))
 pure def liveRun(s: Sends): bool = reads(s) and s.config.mode == R::Live and s.config.key
 pure def canPublish(s: Sends, sendConfig: SendConfig, by: Actor): bool = by == Release and s.phase == Idle
-  and validCeilings(sendConfig.ceilings)
+  and (sendConfig.mode == R::Off or validCeilings(sendConfig.ceilings))
 pure def publish(s: Sends, sendConfig: SendConfig, by: Actor): Sends = { ...s, config: sendConfig }
 pure def canChangeChain(s: Sends, matches: bool, by: Actor): bool = by == Chain and s.phase == Idle and matches != s.chainMatches
 pure def changeChain(s: Sends, matches: bool, by: Actor): Sends = { ...s, chainMatches: matches }

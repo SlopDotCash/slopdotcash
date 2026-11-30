@@ -7,9 +7,9 @@ confidential intake and human award process.
 
 This is the product's Vibestack specification tree. Each area owns its states,
 events, refusal conditions, invariants and reachable outcomes. Pure Quint is the
-source for the generated core. Eventual VibeLang services and React views use
-that core through the Machine service. This branch contains the template and
-specification migration. Product implementation follows after review.
+source for the generated core. VibeLang services and React views use that core
+through the Machine service. Product implementation is live across the workspace
+packages and apps against this specification tree.
 
 - [Scope, authority and verification evidence](./governance.md)
 - [Frontend](./frontend/)
@@ -37,5 +37,5 @@ original Quint models at their pinned main revision, including source mappings,
 named failure scenarios and finite assumptions. Active generated product
 definitions come from this `spec/` tree.
 
-The [template greeting example](./app/) remains available for verifying the
-unmodified starter toolchain. Its passing tests demonstrate that example alone.
+The [Slop application route shell](./app/) maps every browser address to its
+page across the product's frontend specs.

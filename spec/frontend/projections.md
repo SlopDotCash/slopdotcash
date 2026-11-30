@@ -52,12 +52,14 @@ pure val paymentValues = Set(
 
 ### Removed public evidence pages and downloads stay unavailable
 
-The boundary maps these routes to HTTP 404. Ordinary APIs and retained records
-keep their separate contracts. Private trace bodies have no readable route
-([the trace server](../contributor/traceServer.md) owns that contract).
+The boundary maps these routes to HTTP 404. Ordinary APIs, active public record
+pages (`/record` and `/receipts`, owned by [public record pages](./recordPages.md))
+and retained records keep their separate contracts. Private trace bodies have no
+readable route ([the trace server](../contributor/traceServer.md) owns that
+contract).
 
 ```quint
-pure def removedRoute(path: str): bool = Set("/models", "/receipts", "/data/cycles/eliza/2026-09/proposal.json", "/downloads/contribute-to-eliza.skill").contains(path)
+pure def removedRoute(path: str): bool = Set("/models", "/data/cycles/eliza/2026-09/proposal.json", "/downloads/contribute-to-eliza.skill").contains(path)
 ```
 
 ### Interface capability requirements survive responsive and accessibility modes

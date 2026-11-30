@@ -39,11 +39,13 @@ The request names the address, both consent choices and a client
 idempotency key. A replay of the same key with the same fields answers with
 the current state; a replay with different fields is a conflict. A new
 request cancels the account's earlier pending requests. A request expires
-after 30 minutes. One request per minute per account, and three per hour
-per account or per address key across all accounts, are admitted; the
-others are refused with a retry time. The service supplies the count of
-other accounts' recent requests for the same address key. Enrollment is
-refused while the mail service reports enrollment unavailable.
+after 30 minutes. One request per minute per account is admitted, and at most
+three per hour counting the account's own recent requests together with other
+accounts' recent requests for the same address key; any further request is
+refused with a retry time. The service supplies the count of other accounts'
+recent requests for the same address key (using `sameAddressRecent` across the
+other accounts). Enrollment is refused while the mail service reports enrollment
+unavailable.
 
 ```quint
 type VerificationDelivery = Queued | Sending | Sent | DeliveryUnknown

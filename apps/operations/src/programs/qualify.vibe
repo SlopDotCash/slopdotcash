@@ -2,11 +2,12 @@
 import { escrow } from "../qualification/escrow/escrow.vibe"
 import { type Registry, reviewedRegistry } from "../qualification/escrow/registry.ts"
 import { checkTestFunding } from "../qualification/escrow/testFunding.vibe"
+import { productionRestore } from "../qualification/recovery/productionRestore.vibe"
 import { recovery } from "../qualification/recovery/recovery.vibe"
 
 export error QualifyUsage { message: string }
 
-const usage = "usage: qualify escrow <command> … | qualify funding <network> <address> [https-rpc-url] | qualify recovery [--mode plan|execute]"
+const usage = "usage: qualify escrow <command> … | qualify funding <network> <address> [https-rpc-url] | qualify recovery [--mode plan|execute] | qualify production-restore <command> …"
 
 export effect function qualify(args: ReadonlyArray<string>, registry: Registry = reviewedRegistry) {
   const [scope, ...rest] = args
@@ -19,6 +20,10 @@ export effect function qualify(args: ReadonlyArray<string>, registry: Registry =
     const endpoints = Redacted.value(try Config.withDefault(Config.Redacted("QUALIFICATION_RPC_URLS"), Redacted.make("")))
     const urls = Redacted.make(endpoints.split(",").map((url) => url.trim()).filter((url) => url !== "") as ReadonlyArray<string>)
     try escrow(rest, { urls, registry })
+    return
+  }
+  if (scope === "production-restore") {
+    try productionRestore(rest)
     return
   }
   if (scope === "recovery") {
