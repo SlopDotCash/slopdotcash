@@ -21023,7 +21023,7 @@
     },
     {
       "path": "spec/points/retainedFreshness.md",
-      "sha256": "a9881534b920436f0d30a599a6a4a42e1f28c92a5d5b7c5ec9a1ccfde44ce119",
+      "sha256": "e317788b538321e0e962ab44137f9538984c6880ebdfcf020b005a0b77c69a19",
       "module": "points__retainedFreshness",
       "stories": [
         {
@@ -21091,31 +21091,38 @@
           "line": 169,
           "definitions": [
             "Submission",
+            "futureSlackMs",
+            "notFuture",
             "goesLive",
             "lawUnauthorizedNeverLive",
             "lawIncompleteNeverLive",
             "lawOlderNeverLive",
+            "lawFutureNeverLive",
             "lawSameDataGoesLive",
             "sValues",
             "timesValues",
+            "nowMsValues",
             "generationValues",
             "readValues"
           ]
         },
         {
           "heading": "Story: Collected data goes live without a code release / A data-only main run publishes a trusted collection's data without deploying code",
-          "line": 212,
+          "line": 225,
           "definitions": [
             "dataOnlyAllowed",
             "deploysCode",
-            "lawDataOnlyNeedsManualMainCollection",
+            "lawDataOnlyNeedsManualDispatch",
+            "lawDataOnlyNeedsMain",
+            "lawDataOnlyNeedsPublishedData",
+            "lawDataOnlyNeedsTrustedRun",
             "lawDataOnlyDeploysNoCode",
             "fromRunValues"
           ]
         },
         {
           "heading": "Story: Collected data goes live without a code release / A retained leaderboard is listed in the current registry's order, with repositories active since added empty",
-          "line": 241,
+          "line": 267,
           "definitions": [
             "onlyTargets",
             "adaptedRepositories",
