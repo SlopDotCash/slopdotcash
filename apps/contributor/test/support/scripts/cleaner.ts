@@ -1,6 +1,8 @@
 // spec/contributor/sessionCleaner.md, "Story: Keep only openly licensed in-repo content and redact everything else"
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { expect } from "vitest";
 import { templateScripts } from "./fixture.ts";
 
@@ -8,6 +10,8 @@ type Event = Record<string, unknown> & { readonly kind: string; readonly text?: 
 
 interface Cleaner {
   cleanEvents(events: ReadonlyArray<Event>, context: Record<string, unknown>): { readonly events: ReadonlyArray<Event>; readonly counts: Record<string, number> };
+  makeRepoIndex(events: ReadonlyArray<Event>, repoRoot: string, homeDir: string): { readonly root: string };
+  collectKnownSecrets(index: { readonly root: string }, homeDir: string): { readonly strings: ReadonlyArray<string>; readonly capped: boolean };
 }
 
 export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promise<void> {
@@ -36,4 +40,45 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
   for (const secret of [keypair, seed, botToken, eightDigitBotToken]) expect(serialized).not.toContain(secret);
   for (const kept of [publicKey, digest, "[1, 2, 3]", neitherSeedNorKeypair, aboveByteRange, oneAboveByte]) expect(serialized).toContain(kept);
   expect(counts).toEqual({ CREDENTIAL: 6 });
+}
+
+export async function theSessionCleanerRedactsHomeAgentCredentialFileValues(): Promise<void> {
+  const cleaner = (await import(pathToFileURL(join(templateScripts, "session-export.mjs")).href)) as Cleaner;
+  const home = mkdtempSync(join(tmpdir(), "cleaner-home-"));
+  const tokens: Record<string, string> = {
+    claude: "claude-access-token-001",
+    codexKey: "codex-openai-key-000001",
+    codexToken: "codex-access-token-00001",
+    gemini: "gemini-access-token-0001",
+    git: "git-credential-token-0001",
+    wrangler: "wrangler-oauth-token-0001",
+    kube: "kube-bearer-token-0000001",
+    kubeKey: "kube-client-key-b64-000001",
+  };
+  try {
+    mkdirSync(join(home, ".claude"), { recursive: true });
+    mkdirSync(join(home, ".codex"), { recursive: true });
+    mkdirSync(join(home, ".gemini"), { recursive: true });
+    mkdirSync(join(home, ".config", "git"), { recursive: true });
+    mkdirSync(join(home, ".wrangler", "config"), { recursive: true });
+    mkdirSync(join(home, ".kube"), { recursive: true });
+    writeFileSync(join(home, ".claude", ".credentials.json"), JSON.stringify({ claudeAiOauth: { accessToken: tokens.claude, refreshToken: "claude-refresh-token-001" } }));
+    writeFileSync(join(home, ".codex", "auth.json"), JSON.stringify({ OPENAI_API_KEY: tokens.codexKey, tokens: { access_token: tokens.codexToken, refresh_token: "codex-refresh-token-001" } }));
+    writeFileSync(join(home, ".gemini", "oauth_creds.json"), JSON.stringify({ access_token: tokens.gemini, refresh_token: "gemini-refresh-token-0001" }));
+    writeFileSync(join(home, ".config", "git", "credentials"), `https://octocat:${tokens.git}@github.com`);
+    writeFileSync(join(home, ".wrangler", "config", "default.toml"), `oauth_token = "${tokens.wrangler}"\nrefresh_token = "wrangler-refresh-token-001"\n`);
+    writeFileSync(join(home, ".kube", "config"), `users:\n- name: minikube\n  user:\n    token: ${tokens.kube}\n    client-key-data: ${tokens.kubeKey}\n`);
+    const context = { repoRoot: templateScripts, homeDir: home, env: {}, userName: "fixture", keepRepoFiles: true, isRepoFile: () => true };
+    const raw: Event[] = [
+      { kind: "tool_result", tool: "shell", text: `dump ${Object.values(tokens).join(" ")}` },
+      { kind: "tool_result", tool: "shell", text: "plain output kept as written" },
+    ];
+    const known = cleaner.collectKnownSecrets(cleaner.makeRepoIndex(raw, templateScripts, home), home);
+    const { events } = cleaner.cleanEvents(raw, { ...context, knownSecrets: known.strings });
+    const serialized = JSON.stringify(events);
+    expect(serialized).toContain("plain output kept as written");
+    for (const secret of Object.values(tokens)) expect(serialized).not.toContain(secret);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 }
