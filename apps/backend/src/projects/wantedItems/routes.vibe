@@ -1,0 +1,144 @@
+// spec/backend/wantedItems.md, "Story: Post the work a project wants on Slop"; spec/backend/wantedItems.md, "Only a current owner adds an item, to a repository the project lists, with a title and a description"; spec/backend/wantedItems.md, "An open item is finished once, as done or withdrawn, and then never changes"; spec/backend/wantedItems.md, "A write is a same-origin JSON request from a current owner naming an action"; spec/backend/wantedItems.md, "Story: Find the wanted work of a project"; spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"
+import { DatabaseFailure, databaseTemporarilyUnavailable } from "@repo/platform/d1"
+import { type Actor, Refused, handleRaw, json, jsonBody } from "@repo/platform/http"
+import { cacheControl } from "@repo/platform/route"
+import { descriptionFits, mayAdd, titleFits } from "../../../gen/backend__wantedItems.effect.vibe"
+import { currentPath } from "../../authority/live.vibe"
+import { getWantedItems as readRows, postWantedItems as writeRows } from "../../client/refusals.vibe"
+import { type WantedItem, listWantedItems, wantedItemLink, writeWantedItem } from "../../client/wantedItems.vibe"
+import { publicReadOf, sourceOf, standing } from "../../listing/view.vibe"
+import { currentAuthority } from "../owner/routes.vibe"
+import { storedProject } from "../owner/records.vibe"
+import { type Json, objectOf } from "../owner/revisionChanges.ts"
+import { projectRead } from "../public/reads.vibe"
+import { type ItemRow, addItem, finishItem, openCount, openItems } from "./store.vibe"
+
+interface Row {
+  readonly status: number
+  readonly error: string
+  readonly message?: string
+  readonly headers: Readonly<Record<string, string>>
+}
+
+const privateAnswer = { "cache-control": cacheControl(writeWantedItem.cache) }
+const projectIdPattern = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/u
+
+function refused(row: Row) {
+  return new Refused({ status: row.status, code: row.error, message: row.message ?? "", headers: row.headers })
+}
+
+function rowAnswer(row: Row) {
+  return json({ error: row.error, message: row.message ?? "" }, row.status, row.headers)
+}
+
+effect function originOf() {
+  return new URL((try HttpServerRequest.HttpServerRequest).originalUrl).origin
+}
+
+function itemOf(row: ItemRow, origin: string): WantedItem {
+  return { number: row.number, repository: row.repository, title: row.title, description: row.description, link: wantedItemLink(origin, row.project_id, row.number), state: row.state, createdAt: row.created_at }
+}
+
+export function listedPaths(manifest: Json): ReadonlyArray<string> {
+  const listed = Array.isArray(manifest.repositories) ? manifest.repositories : []
+  return listed.flatMap((entry) => {
+    const repository = objectOf(entry) ?? {}
+    const path = currentPath(typeof repository.githubUrl === "string" ? repository.githubUrl : undefined) ?? (typeof repository.id === "string" ? repository.id : undefined)
+    return path === undefined ? [] : [path.toLowerCase()]
+  })
+}
+
+effect function ownedProject(projectId: string, actor: Actor) {
+  const project = try storedProject(projectId)
+  if (project === undefined) throw refused(writeRows.notFound)
+  const current = try currentAuthority(project.manifest, { githubId: actor.githubId, login: actor.login })
+  const authority = current.checked.authority
+  if (authority.state === "retry") throw refused(writeRows.githubUnavailable)
+  if (authority.state !== "verified" || current.mismatch !== undefined) throw refused(writeRows.ownerRequired)
+  return listedPaths(project.manifest)
+}
+
+type Write =
+  | { readonly action: "add"; readonly repository: unknown; readonly title: unknown; readonly description: unknown }
+  | { readonly action: "done" | "withdraw"; readonly number: unknown }
+
+function hasExactly(value: object, keys: ReadonlyArray<string>): boolean {
+  const own = Object.keys(value)
+  return own.length === keys.length && keys.every((key) => Object.hasOwn(value, key))
+}
+
+function writeOf(value: unknown): Write | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined
+  const fields = value as Record<string, unknown>
+  if (fields.action === "add" && hasExactly(value, ["action", "repository", "title", "description"])) return { action: "add", repository: fields.repository, title: fields.title, description: fields.description }
+  if ((fields.action === "done" || fields.action === "withdraw") && hasExactly(value, ["action", "number"])) return { action: fields.action, number: fields.number }
+  return undefined
+}
+
+function trimmed(value: unknown): string {
+  return typeof value === "string" ? value.trim() : ""
+}
+
+effect function added(projectId: string, actor: Actor, paths: ReadonlyArray<string>, write: Extract<Write, { action: "add" }>) {
+  const repository = trimmed(write.repository).toLowerCase()
+  const title = trimmed(write.title)
+  const description = trimmed(write.description)
+  const open = try openCount(projectId)
+  if (!titleFits(title.length) || !descriptionFits(description.length) || !mayAdd(true, paths.includes(repository), title.length, description.length, open)) throw refused(writeRows.invalidItem)
+  const row = try addItem({ projectId, repository, title, description, by: actor.githubId }, try Clock.currentTimeMillis)
+  if (row === undefined) throw refused(writeRows.invalidItem)
+  return json(itemOf(row, try originOf()), 201, privateAnswer)
+}
+
+effect function finished(projectId: string, actor: Actor, write: Extract<Write, { action: "done" | "withdraw" }>) {
+  const number = write.number
+  if (typeof number !== "number" || !Number.isSafeInteger(number) || number < 1) throw refused(writeRows.itemNotFound)
+  const row = try finishItem(projectId, number, write.action === "done" ? "done" : "withdrawn", actor.githubId, try Clock.currentTimeMillis)
+  if (row === undefined) throw refused(writeRows.itemNotFound)
+  return json(itemOf(row, try originOf()), 200, privateAnswer)
+}
+
+effect function written(projectId: string, actor: Actor) {
+  const paths = try ownedProject(projectId, actor)
+  const value = jsonBody(writeWantedItem.limitKib) catch effect () => {
+    throw refused(writeRows.invalidRequestNotAnObject)
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) throw refused(writeRows.invalidRequestNotAnObject)
+  const write = writeOf(value)
+  if (write === undefined) throw refused(writeRows.invalidRequestFields)
+  return write.action === "add" ? try added(projectId, actor, paths, write) : try finished(projectId, actor, write)
+}
+
+effect function listed(projectId: string) {
+  const notFound = rowAnswer(readRows.notFound)
+  if (!projectIdPattern.test(projectId)) return notFound
+  const project = try projectRead(projectId)
+  if (project === undefined) return notFound
+  const read = publicReadOf(project, try sourceOf(project, try standing()))
+  if (read === "NotFound" || read === "Gone") return notFound
+  const origin = try originOf()
+  const items = (try openItems(projectId)).map((row) => itemOf(row, origin))
+  return json({ projectId, items }, 200, { "cache-control": cacheControl(listWantedItems.cache) })
+}
+
+effect function failedAs(error: unknown, internal: Row) {
+  if (error instanceof Refused) throw error
+  if (error instanceof DatabaseFailure && databaseTemporarilyUnavailable(error)) throw new Refused({ status: 503, code: "temporarily_unavailable", message: "Temporarily unavailable. Try again.", headers: privateAnswer })
+  try Effect.logError("wanted items API failure")
+  throw refused(internal)
+}
+
+export const WantedItemRoutes = Layer.mergeAll(
+  handleRaw(listWantedItems, (input) => effect {
+    return listed(input.params.id ?? "") catch effect (error) => {
+      if (error instanceof DatabaseFailure && databaseTemporarilyUnavailable(error)) return json({ error: "temporarily_unavailable", message: "Temporarily unavailable. Try again." }, 503, { "cache-control": "no-store" })
+      try Effect.logError("wanted items read failure")
+      return rowAnswer(readRows.internalError)
+    }
+  }),
+  handleRaw(writeWantedItem, (input) => effect {
+    return written(input.params.id ?? "", input.actor) catch effect (error) => {
+      return try failedAs(error, writeRows.internalError)
+    }
+  }),
+)

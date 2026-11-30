@@ -103,12 +103,12 @@ function retried(message: string): Checked {
   return { authority: { state: "retry", message }, access: { state: "retry", message } }
 }
 
-interface Current {
+export interface Current {
   readonly checked: Checked
   readonly mismatch?: string
 }
 
-effect function currentAuthority(manifest: Json, actor: AccessActor) {
+export effect function currentAuthority(manifest: Json, actor: AccessActor) {
   const checked = try primaryAuthority(manifest, actor)
   const access = checked.access
   const identity = access.state === "read" && access.access.installation === "installed" ? access.access.repository : undefined

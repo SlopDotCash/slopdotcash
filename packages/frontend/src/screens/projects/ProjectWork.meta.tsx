@@ -1,12 +1,12 @@
 import { expect, fn, screen, userEvent } from "storybook/test";
 import type { ComponentMeta } from "vibestack/stories";
-import { generatedAt, noWanted, wanted, workItems } from "./fixtures.ts";
+import { generatedAt, noWanted, slopItems, wanted, workItems } from "./fixtures.ts";
 import type { ProjectWorkProps } from "./ProjectWork.tsx";
 
 const onRetry = fn();
 
 export const meta: ComponentMeta<ProjectWorkProps> = {
-  args: { work: { status: "ready", items: workItems, generatedAt, stale: false, refreshFailed: false }, wanted: noWanted, onRetry },
+  args: { work: { status: "ready", items: workItems, generatedAt, stale: false, refreshFailed: false }, wanted: noWanted, items: [], onRetry },
   examples: {
     Loading: { work: { status: "loading" } },
     Failed: { work: { status: "failed" } },
@@ -15,6 +15,7 @@ export const meta: ComponentMeta<ProjectWorkProps> = {
     RefreshFailed: { work: { status: "ready", items: workItems.slice(0, 3), generatedAt, stale: false, refreshFailed: true } },
     Wanted: { work: { status: "ready", items: workItems.slice(0, 3), generatedAt, stale: false, refreshFailed: false }, wanted },
     WantedWithoutSnapshot: { work: { status: "failed" }, wanted },
+    SlopItems: { work: { status: "ready", items: workItems.slice(0, 3), generatedAt, stale: false, refreshFailed: false }, wanted, items: slopItems },
   },
   play: {
     // spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"
@@ -44,6 +45,14 @@ export const meta: ComponentMeta<ProjectWorkProps> = {
     // spec/frontend/views.md, "Suggested work lists the wanted issues first, unclaimed before taken, at most ten, and a failed wanted read leaves the suggestions as before"
     WantedWithoutSnapshot: async () => {
       await expect([screen.queryByRole("button", { name: "Retry" }), screen.getAllByRole("listitem").length]).toEqual([null, 2]);
+    },
+    // spec/frontend/views.md, "Suggested work lists the wanted issues first, unclaimed before taken, at most ten, and a failed wanted read leaves the suggestions as before"; spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"
+    SlopItems: async () => {
+      const items = screen.getAllByRole("listitem");
+      await expect([items.length, items[0]?.querySelector("summary")?.id, items[1]?.querySelector("summary")?.id]).toEqual([7, "wanted-2", "wanted-1"]);
+      await expect(screen.queryByText(slopItems[0]?.description ?? "")).not.toBeVisible();
+      await userEvent.click(screen.getByText(slopItems[0]?.title ?? ""));
+      await expect(screen.getByText(slopItems[0]?.description ?? "")).toBeVisible();
     },
   },
 };

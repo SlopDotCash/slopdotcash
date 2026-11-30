@@ -1,0 +1,50 @@
+// spec/backend/wantedItems.md, "Only a current owner adds an item, to a repository the project lists, with a title and a description"; spec/backend/wantedItems.md, "An open item is finished once, as done or withdrawn, and then never changes"; spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"
+import { isoAt } from "@repo/platform/clock"
+import { first, rows, sql } from "@repo/platform/d1"
+import { openLimit, servedLimit } from "../../../gen/backend__wantedItems.effect.vibe"
+
+export schema ItemRow {
+  project_id: string
+  number: number
+  repository: string
+  title: string
+  description: string
+  state: "open" | "done" | "withdrawn"
+  created_at: string
+  finished_at: string | null
+}
+
+schema CountRow { n: number }
+
+const columns = sql`project_id, number, repository, title, description, state, created_at, finished_at`
+
+export interface NewItem {
+  readonly projectId: string
+  readonly repository: string
+  readonly title: string
+  readonly description: string
+  readonly by: string
+}
+
+export effect function openItems(projectId: string) {
+  return try rows(ItemRow, sql`SELECT ${columns} FROM wanted_items WHERE project_id = ${projectId} AND state = 'open' ORDER BY created_at DESC, number DESC LIMIT ${servedLimit}`)
+}
+
+export effect function openCount(projectId: string) {
+  const found = try first(CountRow, sql`SELECT count(*) AS n FROM wanted_items WHERE project_id = ${projectId} AND state = 'open'`)
+  return found?.n ?? 0
+}
+
+export effect function addItem(item: NewItem, now: number) {
+  const at = try isoAt(now)
+  return try first(ItemRow, sql`INSERT INTO wanted_items (project_id, number, repository, title, description, state, created_at, created_by)
+    SELECT ${item.projectId}, coalesce(max(number), 0) + 1, ${item.repository}, ${item.title}, ${item.description}, 'open', ${at}, ${item.by}
+    FROM wanted_items WHERE project_id = ${item.projectId}
+    HAVING (SELECT count(*) FROM wanted_items WHERE project_id = ${item.projectId} AND state = 'open') < ${openLimit}
+    RETURNING ${columns}`)
+}
+
+export effect function finishItem(projectId: string, number: number, state: "done" | "withdrawn", by: string, now: number) {
+  const at = try isoAt(now)
+  return try first(ItemRow, sql`UPDATE wanted_items SET state = ${state}, finished_at = ${at}, finished_by = ${by} WHERE project_id = ${projectId} AND number = ${number} AND state = 'open' RETURNING ${columns}`)
+}

@@ -1,8 +1,9 @@
-// spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row"; spec/backend/mergeActivity.md, "Wanted issues are read with the activity and their label is created once"; spec/slopbot/closure.md, "Review actions require the exact current source and effective repository scope"
-import { keepFeeLabel } from "@repo/backend/client"
+// spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row"; spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"; spec/backend/mergeActivity.md, "Wanted issues are read with the activity and their label is created once"; spec/slopbot/closure.md, "Review actions require the exact current source and effective repository scope"
+import { type WantedReference, keepFeeLabel, wantedReferences } from "@repo/backend/client"
+import { first, sql } from "@repo/platform/d1"
 import { GitHub } from "@repo/platform/github"
 import { wantedLabelName } from "../../gen/backend__mergeActivity.effect.vibe"
-import { type ClosingIssue, type LabelEvent, type WantedLink, invitedOf, keepMarkAt } from "../../gen/slopbot__submissionFeeGate.effect.vibe"
+import { type ClosingIssue, type LabelEvent, type NamedItem, type WantedLink, invitedOf, keepMarkAt } from "../../gen/slopbot__submissionFeeGate.effect.vibe"
 import { requireScope } from "../publish/scope.vibe"
 import { type FeeTarget, scopedOf } from "./gate.vibe"
 import { type PullRef, secondsOf } from "./store.vibe"
@@ -11,6 +12,7 @@ export const wantedQuery = `query($owner: String!, $repo: String!, $number: Int!
   repository(owner: $owner, name: $repo) {
     pullRequest(number: $number) {
       createdAt
+      body
       timelineItems(itemTypes: [LABELED_EVENT, UNLABELED_EVENT], last: 100, before: $before) {
         pageInfo { hasPreviousPage startCursor }
         nodes {
@@ -45,9 +47,11 @@ schema WantedEventsRead { readonly nodes: ReadonlyArray<WantedEventRead>; readon
 schema WantedRepositoryRead { readonly databaseId: number }
 schema ClosingIssueRead { readonly repository: WantedRepositoryRead | null; readonly timelineItems: WantedEventsRead }
 schema ClosingIssuesRead { readonly nodes: ReadonlyArray<ClosingIssueRead> }
-schema WantedPullRead { readonly createdAt: string; readonly timelineItems?: WantedEventsRead; readonly closingIssuesReferences: ClosingIssuesRead }
+schema WantedPullRead { readonly createdAt: string; readonly body?: string | null; readonly timelineItems?: WantedEventsRead; readonly closingIssuesReferences: ClosingIssuesRead }
 schema WantedRepoRead { readonly pullRequest: WantedPullRead | null }
 schema WantedAnswer { readonly repository: WantedRepoRead | null }
+
+schema NamedItemRow { readonly repository: string; readonly created_at: string; readonly finished_at: string | null }
 
 export interface WantedFacts {
   readonly invited: WantedLink
@@ -65,23 +69,35 @@ function closingIssueOf(issue: ClosingIssueRead, repositoryId: number): ClosingI
   return { ownRepository: issue.repository?.databaseId === repositoryId, events: labelEventsOf(issue.timelineItems.nodes, wantedLabelName) }
 }
 
-export effect function wantedLink(pull: PullRef, keepMarked = false) {
+effect function namedItems(pull: PullRef, projectId: string, references: ReadonlyArray<WantedReference>) {
+  const own = `${pull.owner}/${pull.repo}`.toLowerCase()
+  const items: NamedItem[] = []
+  for (const reference of references.filter((each) => each.projectId === projectId)) {
+    const row = try first(NamedItemRow, sql`SELECT repository, created_at, finished_at FROM wanted_items WHERE project_id = ${reference.projectId} AND number = ${reference.number}`)
+    if (row !== undefined) items.push({ ownRepository: row.repository === own, addedAt: secondsOf(row.created_at), finishedAt: secondsOf(row.finished_at) })
+  }
+  return items
+}
+
+export effect function wantedLink(pull: PullRef, projectId: string, keepMarked = false) {
   const github = try GitHub
   const readPage = effect (before: string | null) => {
     const answer: WantedAnswer | undefined = github.graphql(wantedQuery, { owner: pull.owner, repo: pull.repo, number: pull.number, before }, WantedAnswer) catch () => undefined
     return answer
   }
   const answer = try readPage(null)
-  if (answer === undefined) return { invited: invitedOf(false, [], 0), keepMarkedAt: 0 } satisfies WantedFacts
+  if (answer === undefined) return { invited: invitedOf(false, [], [], 0), keepMarkedAt: 0 } satisfies WantedFacts
   const read = answer.repository?.pullRequest ?? null
-  if (read === null) return { invited: invitedOf(true, [], 0), keepMarkedAt: 0 } satisfies WantedFacts
-  const invited = invitedOf(true, read.closingIssuesReferences.nodes.map((issue) => closingIssueOf(issue, pull.repositoryId)), secondsOf(read.createdAt))
+  if (read === null) return { invited: invitedOf(true, [], [], 0), keepMarkedAt: 0 } satisfies WantedFacts
+  const items: NamedItem[] | undefined = namedItems(pull, projectId, wantedReferences(read.body ?? "")) catch () => undefined
+  if (items === undefined) return { invited: invitedOf(false, [], [], 0), keepMarkedAt: 0 } satisfies WantedFacts
+  const invited = invitedOf(true, read.closingIssuesReferences.nodes.map((issue) => closingIssueOf(issue, pull.repositoryId)), items, secondsOf(read.createdAt))
   let nodes: ReadonlyArray<WantedEventRead> = read.timelineItems?.nodes ?? []
   let pageInfo = read.timelineItems?.pageInfo
   while (invited === "InvitedWork" && keepMarked && labelEventsOf(nodes, keepFeeLabel).length === 0 && pageInfo?.hasPreviousPage === true && pageInfo.startCursor !== null) {
     const cursor = pageInfo.startCursor
     const older = try readPage(cursor)
-    if (older === undefined) return { invited: invitedOf(false, [], 0), keepMarkedAt: 0 } satisfies WantedFacts
+    if (older === undefined) return { invited: invitedOf(false, [], [], 0), keepMarkedAt: 0 } satisfies WantedFacts
     const olderPull = older.repository?.pullRequest
     const olderNodes = olderPull?.timelineItems?.nodes ?? []
     if (olderNodes.length === 0) break

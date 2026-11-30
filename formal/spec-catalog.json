@@ -1535,7 +1535,7 @@
     },
     {
       "path": "spec/backend/index.md",
-      "sha256": "af9c9bf7a5298e7089ef988cced8b9ae49f7d57d040a32e016120beae3f9fef0",
+      "sha256": "770b547b6b776280b1bbec3ba7cb1e65b6c402a025109902bb2ca72df3d54794",
       "module": "backend",
       "stories": [],
       "rules": [],
@@ -1566,84 +1566,88 @@
           "line": 12
         },
         {
-          "target": "./closureConsent.md",
+          "target": "./wantedItems.md",
           "line": 13
         },
         {
-          "target": "./projects.md",
+          "target": "./closureConsent.md",
           "line": 14
         },
         {
-          "target": "./rewardAsset.md",
+          "target": "./projects.md",
           "line": 15
         },
         {
-          "target": "./revisionReceipts.md",
+          "target": "./rewardAsset.md",
           "line": 16
         },
         {
-          "target": "./listing.md",
+          "target": "./revisionReceipts.md",
           "line": 17
         },
         {
-          "target": "./access.md",
+          "target": "./listing.md",
           "line": 18
         },
         {
-          "target": "./accessComposition.md",
+          "target": "./access.md",
           "line": 19
         },
         {
-          "target": "./projectComposition.md",
+          "target": "./accessComposition.md",
           "line": 20
         },
         {
-          "target": "./local.md",
+          "target": "./projectComposition.md",
           "line": 21
         },
         {
-          "target": "./bindingConsent.md",
+          "target": "./local.md",
           "line": 22
         },
         {
-          "target": "./identity.md",
+          "target": "./bindingConsent.md",
           "line": 23
         },
         {
-          "target": "./projectRegistry.md",
+          "target": "./identity.md",
           "line": 24
         },
         {
-          "target": "./xConnection.md",
+          "target": "./projectRegistry.md",
           "line": 25
         },
         {
-          "target": "./mergeActivity.md",
+          "target": "./xConnection.md",
           "line": 26
         },
         {
-          "target": "./intakeCap.md",
+          "target": "./mergeActivity.md",
           "line": 27
         },
         {
-          "target": "./backlogRule.md",
+          "target": "./intakeCap.md",
           "line": 28
         },
         {
-          "target": "./readyLabelSettings.md",
+          "target": "./backlogRule.md",
           "line": 29
         },
         {
-          "target": "./submissionFeeTerms.md",
+          "target": "./readyLabelSettings.md",
           "line": 30
         },
         {
-          "target": "./submissionFeeSettings.md",
+          "target": "./submissionFeeTerms.md",
           "line": 31
         },
         {
-          "target": "./walletSignIn.md",
+          "target": "./submissionFeeSettings.md",
           "line": 32
+        },
+        {
+          "target": "./walletSignIn.md",
+          "line": 33
         }
       ]
     },
@@ -3786,6 +3790,99 @@
         {
           "target": "../settlement/payment.md",
           "line": 450
+        }
+      ]
+    },
+    {
+      "path": "spec/backend/wantedItems.md",
+      "sha256": "9129e2f2aef376b0de3542f18ca4722c7209dc10ca29f553aa29f059d77d3307",
+      "module": "backend__wantedItems",
+      "stories": [
+        {
+          "heading": "Story: Post the work a project wants on Slop",
+          "line": 20
+        },
+        {
+          "heading": "Story: Find the wanted work of a project",
+          "line": 129
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Post the work a project wants on Slop / Only a current owner adds an item, to a repository the project lists, with a title and a description",
+          "line": 26,
+          "definitions": [
+            "titleMin",
+            "titleMax",
+            "descriptionMax",
+            "openLimit",
+            "titleFits",
+            "descriptionFits",
+            "nextNumber",
+            "mayAdd",
+            "lawOnlyAnOwnerAdds",
+            "lawOnlyAListedRepository",
+            "lawFiftyOpenFillTheProject",
+            "lawNumbersOnlyGrow",
+            "titleLengthValues",
+            "descriptionLengthValues",
+            "openValues",
+            "listedValues",
+            "highestValues"
+          ]
+        },
+        {
+          "heading": "Story: Post the work a project wants on Slop / An open item is finished once, as done or withdrawn, and then never changes",
+          "line": 60,
+          "definitions": [
+            "ItemState",
+            "Finish",
+            "finished",
+            "listedPublicly",
+            "lawFinishedNeverChanges",
+            "lawOnlyAnOwnerFinishes",
+            "lawFinishedLeavesTheList",
+            "heldValues",
+            "choiceValues",
+            "ownerValues"
+          ]
+        },
+        {
+          "heading": "Story: Post the work a project wants on Slop / A write is a same-origin JSON request from a current owner naming an action",
+          "line": 85,
+          "definitions": [
+            "WriteRequest",
+            "WriteAdmission",
+            "writeAdmission",
+            "lawANonOwnerIsNeverAdmitted",
+            "lawCrossOriginIsRefusedFirst",
+            "admittedWrite",
+            "requestValues"
+          ]
+        },
+        {
+          "heading": "Story: Find the wanted work of a project / The public list serves a project's open items, newest first, at most 50",
+          "line": 135,
+          "definitions": [
+            "servedLimit",
+            "openAt",
+            "lawAddedLaterIsNotOpen",
+            "lawFinishedBeforeIsNotOpen",
+            "addedAtValues",
+            "finishedAtValues",
+            "openedValues"
+          ]
+        }
+      ],
+      "imports": [],
+      "references": [
+        {
+          "target": "./mergeActivity.md",
+          "line": 10
+        },
+        {
+          "target": "../slopbot/submissionFeeGate.md",
+          "line": 17
         }
       ]
     },
@@ -6220,7 +6317,7 @@
     },
     {
       "path": "spec/contributor/publication.md",
-      "sha256": "cee56317c7428f79e91599c565f22883e067a068f38126d35e1a23dfe06d6756",
+      "sha256": "9a3166fe4d8f824774d5c15cf40f22c1276f6b7996e3fb2bf08027675b3a3f4e",
       "module": "contributor__publication",
       "stories": [
         {
@@ -6229,15 +6326,15 @@
         },
         {
           "heading": "Story: Publish the build's template index with exact provenance",
-          "line": 255
+          "line": 257
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source",
-          "line": 364
+          "line": 366
         },
         {
           "heading": "Story: Publish the sitemap from the route list, the registry and the cycle index",
-          "line": 603
+          "line": 605
         }
       ],
       "rules": [
@@ -6295,7 +6392,7 @@
         },
         {
           "heading": "Story: Serve a project's skills only while it is listed and cleared / Discovery leaves out a monthly pool configured at zero this month, a project paused at its intake cap or out of rotation, and a failed count read pauses nothing",
-          "line": 162,
+          "line": 164,
           "definitions": [
             "MonthListing",
             "IntakeListing",
@@ -6314,7 +6411,7 @@
         },
         {
           "heading": "Story: Serve a project's skills only while it is listed and cleared / Every artifact response is uncached, cross-origin readable, framed nowhere and has no body on HEAD",
-          "line": 224,
+          "line": 226,
           "definitions": [
             "ArtifactResponse",
             "handled",
@@ -6326,7 +6423,7 @@
         },
         {
           "heading": "Story: Publish the build's template index with exact provenance / The template index binds templateSha256 to the template, renderer and accepted-revision digests",
-          "line": 266,
+          "line": 268,
           "definitions": [
             "RevisionStatus",
             "SourceFile",
@@ -6347,7 +6444,7 @@
         },
         {
           "heading": "Story: Publish the build's template index with exact provenance / Only bytes equal to the build commit's tracked tree are labelled committed",
-          "line": 315,
+          "line": 317,
           "definitions": [
             "sourceStatus",
             "groupStatus",
@@ -6359,7 +6456,7 @@
         },
         {
           "heading": "Story: Publish the build's template index with exact provenance / The server renders only template files whose bytes match the index digest",
-          "line": 343,
+          "line": 345,
           "definitions": [
             "ServedTemplateFile",
             "maxTemplateFileBytes",
@@ -6370,7 +6467,7 @@
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source / Each global skill, its discovery copy, its index entry and llms.txt carry the same digest",
-          "line": 371,
+          "line": 373,
           "definitions": [
             "GlobalRole",
             "GlobalSource",
@@ -6399,7 +6496,7 @@
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source / llms.txt and skill-manifest.json state the build commit and its committed or working-tree status",
-          "line": 453,
+          "line": 455,
           "definitions": [
             "manifestStatus",
             "lawGlobalStatusIsExact",
@@ -6408,7 +6505,7 @@
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source / The bootstrap's renderer contract names files that exist byte-identical at the build commit",
-          "line": 478,
+          "line": 480,
           "definitions": [
             "guideRendererPaths",
             "globalSetPublishable",
@@ -6420,7 +6517,7 @@
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source / Protocol documents are generated from their one maintained source and historical protocol links stay immutable",
-          "line": 508,
+          "line": 510,
           "definitions": [
             "ProtocolDocument",
             "DocumentSource",
@@ -6435,7 +6532,7 @@
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source / Simulation samples cover listed, paused, restricted and unverified projects and committed and working-tree builds",
-          "line": 551,
+          "line": 553,
           "definitions": [
             "servedFacts",
             "knownValues",
@@ -6467,7 +6564,7 @@
         },
         {
           "heading": "Story: Publish the sitemap from the route list, the registry and the cycle index / The sitemap lists every fixed indexed page, each listed project and each published cycle, and no private route",
-          "line": 612,
+          "line": 614,
           "definitions": [
             "SitemapProject",
             "PublishedCycle",
@@ -6512,36 +6609,40 @@
           "line": 129
         },
         {
-          "target": "./skillAuthority.md",
+          "target": "../backend/wantedItems.md",
           "line": 138
         },
         {
+          "target": "./skillAuthority.md",
+          "line": 140
+        },
+        {
           "target": "../frontend/poolListing.md",
-          "line": 166
+          "line": 168
         },
         {
           "target": "../backend/mergeActivity.md",
-          "line": 172
+          "line": 174
         },
         {
           "target": "../backend/intakeCap.md",
-          "line": 173
+          "line": 175
         },
         {
           "target": "../backend/backlogRule.md",
-          "line": 176
+          "line": 178
         },
         {
           "target": "./skillAuthority.md",
-          "line": 323
+          "line": 325
         },
         {
           "target": "../app/index.md",
-          "line": 620
+          "line": 622
         },
         {
           "target": "../frontend/routes.md",
-          "line": 621
+          "line": 623
         }
       ]
     },
@@ -37080,7 +37181,7 @@
     },
     {
       "path": "spec/slopbot/submissionFeeGate.md",
-      "sha256": "fb43b4d952be7fcd245d0220799979e767c992ad74a857d18a136e8f7261976d",
+      "sha256": "a6326403534d38e983d1116da1ccd8d190aa2ddb6207c28b20e4b90fce71b7b5",
       "module": "slopbot__submissionFeeGate",
       "stories": [
         {
@@ -37201,6 +37302,8 @@
             "LabelScan",
             "labelOnAt",
             "keepMarkAt",
+            "NamedItem",
+            "itemOpenAt",
             "invitedOf",
             "keepMarkedOf",
             "lawInvitedWorkIsKeptOnlyOnTheMark",
@@ -37210,6 +37313,9 @@
             "lawOtherLabelDoesNotInvite",
             "lawLatestLabelEventDecides",
             "lawOtherRepositoryDoesNotInvite",
+            "lawItemOfAnotherRepositoryDoesNotInvite",
+            "lawItemAddedAfterOpeningDoesNotInvite",
+            "lawOpenItemOfOwnRepositoryInvites",
             "sometimesPaidReviewQueued",
             "sometimesRefundDue",
             "sometimesKeptDue",
@@ -37218,7 +37324,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and never close for it / A withdrawn payment asks again",
-          "line": 388,
+          "line": 413,
           "definitions": [
             "canObserveWithdrawn",
             "observeWithdrawn",
@@ -37231,7 +37337,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and never close for it / Due checks are claimed before they are sent, 20 every five minutes",
-          "line": 413,
+          "line": 438,
           "definitions": [
             "feeDispatchBatch",
             "feeDispatchSeconds",
@@ -37249,7 +37355,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and never close for it / Simulation samples cover every mode, exemption, setting and pull request state",
-          "line": 458,
+          "line": 483,
           "definitions": [
             "liveFacts",
             "factsValues",
@@ -37259,6 +37365,7 @@
             "eValues",
             "openedValues",
             "issueValues",
+            "namedValues",
             "commentIdValues",
             "paidAtValues",
             "secondsValues",
@@ -37293,6 +37400,10 @@
         {
           "target": "./review.md",
           "line": 56
+        },
+        {
+          "target": "../backend/wantedItems.md",
+          "line": 268
         }
       ]
     },
