@@ -1,4 +1,4 @@
-// spec/security/assessment.md, "Attempts are permanent, version-bound and finish once"
+// spec/security/assessment.md, "Attempts are permanent, version-bound and finish once"; spec/security/screening.md, "Claim queued, unavailable or expired work for the current revision"
 import { type AnyRoute, route } from "@repo/platform/route"
 
 export const SECURITY_QUEUE_PATH = "/api/v1/operator/security-queue"
@@ -19,18 +19,29 @@ export schema SecurityQueueSummary {
   readonly projects: ReadonlyArray<SecurityQueueProject>
 }
 
-export schema SecurityQueueRunRan {
+export schema SecurityQueueAnalysisRan {
   readonly ran: true
+  readonly work: "analysis"
   readonly state: "running" | "complete" | "failed" | "unavailable"
+  readonly routed: number
+  readonly remainingEligible: number
+}
+
+export schema SecurityQueueScreeningRan {
+  readonly ran: true
+  readonly work: "screening"
+  readonly state: "queued" | "running" | "legitimate" | "needs-information" | "spam" | "unavailable"
+  readonly routed: number
   readonly remainingEligible: number
 }
 
 export schema SecurityQueueRunSkipped {
   readonly ran: false
   readonly reason: "daily-limit" | "none-eligible" | "not-started"
+  readonly routed: number
 }
 
-export const SecurityQueueRunSchema = Schema.Union([SecurityQueueRunRan, SecurityQueueRunSkipped])
+export const SecurityQueueRunSchema = Schema.Union([SecurityQueueAnalysisRan, SecurityQueueScreeningRan, SecurityQueueRunSkipped])
 
 export const readSecurityQueueRoute = route({
   method: "GET",
