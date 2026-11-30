@@ -15209,7 +15209,7 @@
     },
     {
       "path": "spec/operations/dailyCollection.md",
-      "sha256": "f376967798c277590f018f41abc249ba76f1619c8ea302b830d191f2503b6502",
+      "sha256": "1ad0d595a2dfecd4971d028e5af829f6e031cabc67c1e010ae29f4b0bf9f172b",
       "module": "operations__dailyCollection",
       "stories": [
         {
@@ -15299,8 +15299,22 @@
           ]
         },
         {
-          "heading": "Story: Keep published contribution data fresh without a person watching it / Live data older than 48 hours fails the daily run",
+          "heading": "Story: Keep published contribution data fresh without a person watching it / A dispatched collection defers the retained-copy check only once the month's closing data is imported",
           "line": 224,
+          "definitions": [
+            "monthEndGuardMillis",
+            "catchUpWeekday",
+            "deferRetained",
+            "lawUnreadBatchNeverDefers",
+            "lawMonthCloseNeverDefers",
+            "lawMonthEndNeverDefers",
+            "lawSundayNeverDefers",
+            "lawOrdinaryDayDefers"
+          ]
+        },
+        {
+          "heading": "Story: Keep published contribution data fresh without a person watching it / Live data older than 48 hours fails the daily run",
+          "line": 260,
           "definitions": [
             "staleLiveMillis",
             "liveDataStale",
@@ -15310,13 +15324,15 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / Simulation samples cover trusted and untrusted runs and the stale boundary",
-          "line": 238,
+          "line": 274,
           "definitions": [
             "trustedRun",
             "followedValues",
             "repositoryValues",
             "releaseValues",
             "liveAgeMillisValues",
+            "millisToNextMonthValues",
+            "weekdayValues",
             "failedTodayValues",
             "liveValues",
             "dataValues",

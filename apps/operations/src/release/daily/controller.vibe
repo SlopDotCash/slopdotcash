@@ -1,4 +1,4 @@
-// spec/operations/dailyCollection.md, "Story: Keep published contribution data fresh without a person watching it"; spec/operations/dailyCollection.md, "A daily tick starts one fresh collection only when none runs"; spec/operations/dailyCollection.md, "A superseded collection is published by a retained-data release at most three times and never replaces newer data"; spec/operations/dailyCollection.md, "A failed collection with a checkpoint is resumed once, never a resume of a resume"; spec/operations/dailyCollection.md, "A failed collection that cannot be resumed starts afresh, at most twice a UTC day"; spec/operations/dailyCollection.md, "A follow-up acts only on a completed trusted main release, and publishes before it resumes or starts afresh"; spec/operations/dailyCollection.md, "Live data older than 48 hours fails the daily run"
+// spec/operations/dailyCollection.md, "Story: Keep published contribution data fresh without a person watching it"; spec/operations/dailyCollection.md, "A daily tick starts one fresh collection only when none runs"; spec/operations/dailyCollection.md, "A superseded collection is published by a retained-data release at most three times and never replaces newer data"; spec/operations/dailyCollection.md, "A failed collection with a checkpoint is resumed once, never a resume of a resume"; spec/operations/dailyCollection.md, "A failed collection that cannot be resumed starts afresh, at most twice a UTC day"; spec/operations/dailyCollection.md, "A follow-up acts only on a completed trusted main release, and publishes before it resumes or starts afresh"; spec/operations/dailyCollection.md, "A dispatched collection defers the retained-copy check only once the month's closing data is imported"; spec/operations/dailyCollection.md, "Live data older than 48 hours fails the daily run"
 import { boundedBytes } from "@repo/platform/browser"
 import { type GitHubFailure, GitHub, defaultTimeoutMs, githubApi, githubWith } from "@repo/platform/github"
 import { GitHubApp, githubApp } from "@repo/platform/github/app"
@@ -6,6 +6,7 @@ import {
   type FollowedRun,
   type ReleaseRead,
   canPublish,
+  deferRetained,
   followUpOf,
   freshStartAllowed,
   initial,
@@ -66,6 +67,8 @@ const dataJob = "Publish collected data without a code release"
 const dataStep = "Publish the collected data generation"
 const fast = { skip_proofs: "true", skip_browser_tests: "true" }
 const liveProfiles = "https://slop.cash/data/profiles.json"
+const liveBatch = "https://slop.cash/api/v1/points/journal"
+const batchLimitBytes = 8 * 1024 * 1024
 const userAgent = "slop-daily-collection"
 const readLimitBytes = 4 * 1024 * 1024
 const liveLimitBytes = 256 * 1024 * 1024
@@ -263,6 +266,37 @@ export effect function liveProfilesAt() {
   }
 }
 
+effect function batchCoverageEnd() {
+  const client = try HttpClient.HttpClient
+  const url = `${liveBatch}?after=${Number.MAX_SAFE_INTEGER}`
+  provide FetchHttpClient.RequestInit = { redirect: "error", cache: "no-store" } {
+    const response = try client.execute(HttpClientRequest.get(url))
+    if (response.status < 200 || response.status >= 300) return undefined
+    const bytes = try boundedBytes(response, batchLimitBytes, liveBatch)
+    const body: unknown = try Effect.try(() => JSON.parse(new TextDecoder().decode(bytes)) as unknown)
+    const coverage = typeof body === "object" && body !== null && "coverage" in body && Array.isArray(body.coverage) ? body.coverage as ReadonlyArray<unknown> : []
+    let end: number | undefined
+    for (const entry of coverage) {
+      const to = typeof entry === "object" && entry !== null && "to" in entry && typeof entry.to === "string" ? Date.parse(entry.to) : Number.NaN
+      if (Number.isFinite(to) && (end === undefined || to > end)) end = to
+    }
+    return end
+  }
+}
+
+export effect function deferral() {
+  const end = batchCoverageEnd() catch effect () => undefined
+  const now = try Clock.currentTimeMillis
+  const today = new Date(now)
+  const monthStart = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1)
+  const nextMonth = Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 1)
+  const defer = deferRetained(end !== undefined, end !== undefined && end >= monthStart, nextMonth - now, today.getUTCDay())
+  const read = end === undefined ? "the Points batch is unreadable" : `the Points batch covers to ${new Date(end).toISOString()}`
+  try Console.log(`${defer ? "Deferring" : "Not deferring"} the retained-copy check: ${read}.`)
+  const inputs: Inputs = defer ? { defer_retained_attribution: "true" } : {}
+  return inputs
+}
+
 export effect function dailyMachine() {
   const kept = try Ref.make(initial)
   return try machineOver(() => Ref.get(kept), (next) => Ref.set(kept, next))
@@ -272,7 +306,7 @@ export effect function startDaily(repository: string) {
   const daily = try dailyMachine()
   if (try waitForQuiet(repository, startQuietMinutes, startPollMinutes)) {
     try daily.send({ type: "dailyTick" })
-    const id = try dispatch(repository, fast)
+    const id = try dispatch(repository, { ...fast, ...(try deferral()) })
     try Console.log(`Dispatched fresh collection release ${id}.`)
   } else {
     try Console.log("Skipped today's collection: one is already running.")
@@ -295,7 +329,7 @@ effect function resumeCollection(repository: string, id: number) {
     throw failed("Not resumed: another collection ran for five hours.")
   }
   try daily.send({ type: "resume" })
-  const resumed = try dispatch(repository, { ...fast, discussion_resume_run: String(id) })
+  const resumed = try dispatch(repository, { ...fast, ...(try deferral()), discussion_resume_run: String(id) })
   try Console.log(`Dispatched resumed collection ${resumed} from release ${id}.`)
 }
 
@@ -378,7 +412,7 @@ effect function startAfresh(repository: string, id: number, finishedAt: string |
   try daily.send({ type: "dailyTick" })
   try daily.send({ type: "finishFailed", checkpoint: false })
   try daily.send({ type: "freshStart" })
-  const started = try dispatch(repository, fast)
+  const started = try dispatch(repository, { ...fast, ...(try deferral()) })
   try Console.log(`Dispatched fresh collection ${started} after release ${id}'s failed collection (${failed} failed that UTC day).`)
 }
 
