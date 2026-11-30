@@ -50,6 +50,7 @@ export interface OctoberEvidence {
   readonly observedWeights: ReadonlyMap<string, OctoberObservedWeight>;
   readonly knownIdentities: ReadonlyMap<string, string>;
   readonly eligible: ReadonlySet<string>;
+  readonly slop?: { readonly censusSha256: string; readonly assessmentJournalSha256: string };
 }
 
 export interface OctoberAward {
@@ -199,12 +200,17 @@ export function compileOctoberProposal(
     netBase: (gross - fees).toString(),
     awards,
   };
-  return { proposal, project };
+  return { proposal, project, slopCut: packet.slopCut, reviewedEvidence: packet.evidence };
 }
 
 export function checkOctoberEvidence(compiled: ReturnType<typeof compileOctoberProposal>, evidence: OctoberEvidence): void {
   if (evidence.publicPointsBatch !== compiled.proposal.pointsBatch || evidence.privatePointsBatch !== compiled.proposal.pointsBatch) {
     throw new Error("The current public and private Points batches must match the October packet.");
+  }
+  if (compiled.proposal.id === "slopdotcash" && (compiled.slopCut === undefined ||
+    evidence.slop?.censusSha256 !== compiled.reviewedEvidence.census ||
+    evidence.slop.assessmentJournalSha256 !== compiled.reviewedEvidence.assessmentJournal)) {
+    throw new Error("The complete paying-source census and protected assessment cut must match the reviewed Slop packet.");
   }
   assertOctoberReviewedWeights(compiled.project, evidence.observedWeights, evidence.knownIdentities, evidence.eligible);
 }
