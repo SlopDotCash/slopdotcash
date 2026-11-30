@@ -244,7 +244,7 @@ export function feePolicyOf(manifest: MonthlyManifest): string {
   return escrow === undefined ? "" : JSON.stringify([escrow.chain, escrow.effectiveCycle, escrow.feeMode, escrow.feeBasisPoints, escrow.withdrawalFeeBasisPoints])
 }
 
-export function reviewBudgetActive(manifest: MonthlyManifest, period: Period): boolean {
+function reviewBudgetActive(manifest: MonthlyManifest, period: Period): boolean {
   const budget = manifest.reward.reviewBudget
   if (budget === undefined || budget.fundingState !== "committed" || budget.paymentMode !== "enabled") return false
   if (seconds(budget.effectiveAt) > periodStartSeconds(period)) return false
@@ -267,6 +267,7 @@ export function revisionOf(manifest: MonthlyManifest, number: number, period: Pe
     asset: deployment?.asset ?? "",
     feePolicy: feePolicyOf(manifest),
     exclusions: exclusionsOf(manifest),
+    reviewBudget: reviewBudgetActive(manifest, period),
   }
 }
 

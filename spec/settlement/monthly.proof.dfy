@@ -1075,16 +1075,16 @@ lemma propose_ensures(m: Monthly, snapshot: settlement__payoutExclusions_WorkSna
   }
 }
 
-lemma MonthlyProposeCloseoutAlloc(m: Monthly, snapshot: settlement__payoutExclusions_WorkSnapshot, exclusions: seq<settlement__payoutExclusions_Exclusion>, revision: RevisionFact)
+lemma MonthlyProposeCloseoutAlloc(m: Monthly, snapshot: settlement__payoutExclusions_WorkSnapshot, exclusions: seq<settlement__payoutExclusions_Exclusion>, revision: RevisionFact, packet: settlement__asiNovemberCloseout_Packet)
   requires alwaysUnproposedEmpty(m) && alwaysPublicCutsCurrent(m)
-  requires canProposeCloseout(m, snapshot, exclusions, revision)
-  ensures alwaysAllocationConserved(proposeCloseout(m, snapshot, exclusions, revision))
-  ensures alwaysPublicCutsCurrent(proposeCloseout(m, snapshot, exclusions, revision))
+  requires canProposeCloseout(m, snapshot, exclusions, revision, packet)
+  ensures alwaysAllocationConserved(proposeCloseout(m, snapshot, exclusions, revision, packet))
+  ensures alwaysPublicCutsCurrent(proposeCloseout(m, snapshot, exclusions, revision, packet))
 {
   hide *;
   reveal ProofLib.Filter, ProofLib.DistinctBy, canProposeCloseout, proposeCloseout, alwaysAllocationConserved, alwaysUnproposedEmpty, alwaysPublicCutsCurrent, proposedPhase, settlement__allocation_canCommitAllocation, settlement__allocation_allocatedTotal, Std.Collections.Seq.FoldLeft, settlement__asiNovemberCloseout_closeoutCap, settlement__money_validAmount, settlement__money_lawEqualReflexive, settlement__money_lawEqualOrder, settlement__money_lawZeroOrder, settlement__money_lawNumericOrderTotal;
   MonthlyZeroValid();
-  var after := proposeCloseout(m, snapshot, exclusions, revision);
+  var after := proposeCloseout(m, snapshot, exclusions, revision, packet);
   var weights := settlement__payoutExclusions_rewardWeights(snapshot, exclusions);
   var cap := settlement__asiNovemberCloseout_closeoutCap;
   var shares := after.shares;
@@ -1122,38 +1122,38 @@ lemma MonthlyCloseoutCapPositive()
 {
 }
 
-lemma proposeCloseout_ensures(m: Monthly, snapshot: settlement__payoutExclusions_WorkSnapshot, exclusions: seq<settlement__payoutExclusions_Exclusion>, revision: RevisionFact)
-  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision) ==> alwaysCloseoutOnlyForTheReviewedMonth(proposeCloseout(m, snapshot, exclusions, revision)))
-  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision) ==> alwaysCloseoutUnchanged(proposeCloseout(m, snapshot, exclusions, revision)))
-  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision) ==> alwaysAllocationConserved(proposeCloseout(m, snapshot, exclusions, revision)))
-  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision) ==> alwaysUnproposedEmpty(proposeCloseout(m, snapshot, exclusions, revision)))
-  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision) ==> alwaysCapFromRevision(proposeCloseout(m, snapshot, exclusions, revision)))
-  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision) ==> alwaysCutsRecorded(proposeCloseout(m, snapshot, exclusions, revision)))
-  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision) ==> alwaysPublicCutsCurrent(proposeCloseout(m, snapshot, exclusions, revision)))
-  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision) ==> alwaysAutomaticHonoursCutNotice(proposeCloseout(m, snapshot, exclusions, revision)))
-  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision) ==> alwaysFreezeAfterCutNotice(proposeCloseout(m, snapshot, exclusions, revision)))
-  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision) ==> alwaysEveryPayableShareAccounted(proposeCloseout(m, snapshot, exclusions, revision)))
-  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision) ==> alwaysBannedHadShares(proposeCloseout(m, snapshot, exclusions, revision)))
-  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision) ==> alwaysNoObligationsBeforeFunding(proposeCloseout(m, snapshot, exclusions, revision)))
-  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision) ==> alwaysCompletedPaid(proposeCloseout(m, snapshot, exclusions, revision)))
-  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision) ==> alwaysFrozenRecord(proposeCloseout(m, snapshot, exclusions, revision)))
-  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision) ==> alwaysObligationsMatchShares(proposeCloseout(m, snapshot, exclusions, revision)))
-  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision) ==> alwaysExclusionsFromRevision(proposeCloseout(m, snapshot, exclusions, revision)))
-  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision) ==> stepNoCutInNoticeWindow(m, "proposeCloseout", proposeCloseout(m, snapshot, exclusions, revision)))
-  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision) ==> stepPledgeKept(m, proposeCloseout(m, snapshot, exclusions, revision)))
-  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision) ==> stepFrozenStable(m, proposeCloseout(m, snapshot, exclusions, revision)))
-  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision) ==> stepObligationsMonotone(m, proposeCloseout(m, snapshot, exclusions, revision)))
-  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision) ==> stepSequenceCounts(m, "proposeCloseout", proposeCloseout(m, snapshot, exclusions, revision)))
-  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision) ==> stepChangesAndCutsRetained(m, proposeCloseout(m, snapshot, exclusions, revision)))
-  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision) ==> stepProposalWrittenOnce(m, proposeCloseout(m, snapshot, exclusions, revision)))
-  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision) ==> stepUnderfundedNoticeOnce(m, proposeCloseout(m, snapshot, exclusions, revision)))
-  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision) ==> stepPeriodFixed(m, proposeCloseout(m, snapshot, exclusions, revision)))
+lemma proposeCloseout_ensures(m: Monthly, snapshot: settlement__payoutExclusions_WorkSnapshot, exclusions: seq<settlement__payoutExclusions_Exclusion>, revision: RevisionFact, packet: settlement__asiNovemberCloseout_Packet)
+  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision, packet) ==> alwaysCloseoutOnlyForTheReviewedMonth(proposeCloseout(m, snapshot, exclusions, revision, packet)))
+  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision, packet) ==> alwaysCloseoutUnchanged(proposeCloseout(m, snapshot, exclusions, revision, packet)))
+  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision, packet) ==> alwaysAllocationConserved(proposeCloseout(m, snapshot, exclusions, revision, packet)))
+  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision, packet) ==> alwaysUnproposedEmpty(proposeCloseout(m, snapshot, exclusions, revision, packet)))
+  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision, packet) ==> alwaysCapFromRevision(proposeCloseout(m, snapshot, exclusions, revision, packet)))
+  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision, packet) ==> alwaysCutsRecorded(proposeCloseout(m, snapshot, exclusions, revision, packet)))
+  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision, packet) ==> alwaysPublicCutsCurrent(proposeCloseout(m, snapshot, exclusions, revision, packet)))
+  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision, packet) ==> alwaysAutomaticHonoursCutNotice(proposeCloseout(m, snapshot, exclusions, revision, packet)))
+  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision, packet) ==> alwaysFreezeAfterCutNotice(proposeCloseout(m, snapshot, exclusions, revision, packet)))
+  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision, packet) ==> alwaysEveryPayableShareAccounted(proposeCloseout(m, snapshot, exclusions, revision, packet)))
+  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision, packet) ==> alwaysBannedHadShares(proposeCloseout(m, snapshot, exclusions, revision, packet)))
+  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision, packet) ==> alwaysNoObligationsBeforeFunding(proposeCloseout(m, snapshot, exclusions, revision, packet)))
+  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision, packet) ==> alwaysCompletedPaid(proposeCloseout(m, snapshot, exclusions, revision, packet)))
+  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision, packet) ==> alwaysFrozenRecord(proposeCloseout(m, snapshot, exclusions, revision, packet)))
+  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision, packet) ==> alwaysObligationsMatchShares(proposeCloseout(m, snapshot, exclusions, revision, packet)))
+  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision, packet) ==> alwaysExclusionsFromRevision(proposeCloseout(m, snapshot, exclusions, revision, packet)))
+  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision, packet) ==> stepNoCutInNoticeWindow(m, "proposeCloseout", proposeCloseout(m, snapshot, exclusions, revision, packet)))
+  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision, packet) ==> stepPledgeKept(m, proposeCloseout(m, snapshot, exclusions, revision, packet)))
+  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision, packet) ==> stepFrozenStable(m, proposeCloseout(m, snapshot, exclusions, revision, packet)))
+  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision, packet) ==> stepObligationsMonotone(m, proposeCloseout(m, snapshot, exclusions, revision, packet)))
+  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision, packet) ==> stepSequenceCounts(m, "proposeCloseout", proposeCloseout(m, snapshot, exclusions, revision, packet)))
+  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision, packet) ==> stepChangesAndCutsRetained(m, proposeCloseout(m, snapshot, exclusions, revision, packet)))
+  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision, packet) ==> stepProposalWrittenOnce(m, proposeCloseout(m, snapshot, exclusions, revision, packet)))
+  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision, packet) ==> stepUnderfundedNoticeOnce(m, proposeCloseout(m, snapshot, exclusions, revision, packet)))
+  ensures (inv(m) ==> canProposeCloseout(m, snapshot, exclusions, revision, packet) ==> stepPeriodFixed(m, proposeCloseout(m, snapshot, exclusions, revision, packet)))
 {
   hide *;
-  if inv(m) && canProposeCloseout(m, snapshot, exclusions, revision) {
+  if inv(m) && canProposeCloseout(m, snapshot, exclusions, revision, packet) {
     reveal inv, canProposeCloseout, proposeCloseout;
-    var after := proposeCloseout(m, snapshot, exclusions, revision);
-    MonthlyProposeCloseoutAlloc(m, snapshot, exclusions, revision);
+    var after := proposeCloseout(m, snapshot, exclusions, revision, packet);
+    MonthlyProposeCloseoutAlloc(m, snapshot, exclusions, revision, packet);
     assert alwaysCloseoutOnlyForTheReviewedMonth(after) && alwaysCloseoutUnchanged(after) && alwaysUnproposedEmpty(after) && alwaysCapFromRevision(after) by {
       MonthlyCloseoutCapPositive();
       reveal alwaysCloseoutOnlyForTheReviewedMonth, alwaysCloseoutUnchanged, alwaysUnproposedEmpty, alwaysCapFromRevision, reviewedOctoberPool, proposedPhase, settlement__asiNovemberCloseout_closeoutCap, settlement__asiNovemberCloseout_closeoutCutoff;

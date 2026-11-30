@@ -1,13 +1,15 @@
-# Live discovery snapshot and review frontier
+# Live discovery snapshot
 
 PRD sections 4 and 5. `skills/project-contributor-template/scripts/live-report.mjs`
 reads the repository's open items and recent activity into one read-only
 inventory (legacy `contributor_discovery_snapshot` and
 `contributor_review_epoch`). The inventory is a heuristic aid: the contributor
 re-reads live GitHub before acting and before submitting
-([work and review](./workflow.md)). Snapshots keep every open issue and pull
-request for source-count integrity, and each item gets a deterministic
-selection decision.
+([work and review](./workflow.md)). The cutoff that report gives reviewer work
+is the [frozen review frontier](./reviewEpoch.md). The
+[source census](../points/census.md) keeps every open issue and pull request
+for source-count integrity and gives each item a deterministic selection
+decision, which [work and review](./workflow.md) uses as its blockers.
 
 ## Story: Publish a complete inventory or none
 
