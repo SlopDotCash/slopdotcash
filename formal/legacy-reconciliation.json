@@ -1515,10 +1515,9 @@
           "spec": "spec/settlement/vaultSnapshots.md",
           "defs": [
             "setDeployment",
-            "commitRegistration",
-            "compatibleAcrossPurposes"
+            "commitRegistration"
           ],
-          "note": "Ordinary and private-bounty registrations occupy independent slots, constrained only to the same network and asset."
+          "note": "Ordinary and private-bounty registrations occupy independent slots; the other purpose's deployment never refuses or conflicts with a registration."
         },
         "existingEvmTransactionCaseFoldsBeforeExpectedValidationTest": {
           "status": "gap",
