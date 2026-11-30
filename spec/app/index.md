@@ -3,8 +3,10 @@
 The Slop application in `apps/app`: the route shell every page of the product
 renders in. It reads the address the browser opened and names the one page it
 shows, with the project, cycle or contributor the address carries. The pages
-themselves and the machines they drive are the [frontend](../frontend/) specs;
-which page an address opens is decided here, and nowhere else.
+themselves and the machines they drive are the [frontend](../frontend/) specs.
+Which route an address opens is decided here, and nowhere else. The few
+addresses whose pages have no route kind are named here too, as unknown to
+the shell; the frontend opens their pages in place of the not-found page.
 
 ## Story: Open a page by its address
 
@@ -39,16 +41,20 @@ pure def openUndecodable(s: Shell): Shell = { route: page(Unknown), opened: s.op
 
 ### An old address opens the page that replaced it
 
-`/wallet` is the account's wallets, a project's `funding` and `awards`
-sections are the project page itself, and a project's settings opened at
+`/wallet` is the account's wallets, `/verification` is How it works,
+`/projects` is the home page, a project's `funding` and `awards` sections are
+the project page itself, and a project's settings opened at
 `#security-settings` are its security program. The other hashes development
-adds or keeps on these redirects only scroll to a section of the page the
-route already names, so they are not part of the route.
+adds or keeps on these redirects, such as the home page's `#projects`, only
+scroll to a section of the page the route already names, so they are not part
+of the route.
 
 ```quint
 pure def canonical(segments: List[str], securitySettings: bool): List[str] =
   val third = segments.nthOr(2, "")
   if (segments == List("wallet")) List("account")
+  else if (segments == List("verification")) List("how-it-works")
+  else if (segments == List("projects")) List()
   else if (segments.length() == 3 and segments.nthOr(0, "") == "projects" and third == "manage" and securitySettings)
     List("projects", segments.nthOr(1, ""), "security")
   else if (segments.length() == 3 and segments.nthOr(0, "") == "projects" and (third == "funding" or third == "awards"))
@@ -150,21 +156,57 @@ pure def alwaysRouteCarriesItsIdentifiers(s: Shell): bool =
   (s.route.login != "" iff s.route.kind == Profile) and (s.route.owner != "" iff s.route.kind == Fee) and
   (s.route.repo != "" iff s.route.kind == Fee) and (s.route.number != "" iff s.route.kind == Fee) and
   (s.route.caseId != "" iff s.route.kind == FeeReport)
-pure def alwaysOpenedIsNonnegative(s: Shell): bool = s.opened >= 0
 ```
 
 ### Every opening shows a page
 
+The shell counts its openings, starting from none. Each opening, an address
+that does not decode included, shows a page and adds one, so the count is
+never negative.
+
 ```quint
 pure def stepOpensOnePage(before: Shell, after: Shell): bool = after.opened == before.opened + 1
+pure def alwaysOpenedIsNonnegative(s: Shell): bool = s.opened >= 0
+```
+
+### The record, receipts, deposit and terms addresses are unknown to the shell
+
+`/record`, `/receipts`, `/deposit` and the terms pages `/referrals`,
+`/buyback`, `/october-allocation`, `/sponsored-pools` and `/privacy` name no
+route kind. The shell opens the unknown route for each, and the frontend shows
+the page the address names instead of the not-found page.
+
+```quint
+pure val frontendAddresses = Set("record", "receipts", "deposit", "referrals", "buyback", "october-allocation",
+  "sponsored-pools", "privacy")
+pure def lawFrontendAddressesAreUnknownToTheShell(segment: str, withX: bool, securitySettings: bool): bool =
+  frontendAddresses.contains(segment) implies parse(List(segment), withX, securitySettings).kind == Unknown
+pure val segmentValues = frontendAddresses.union(Set("points", "account", "wallet", "verification", "projects"))
 ```
 
 ### Every kind of page can be reached
 
+Each route kind, the home page and the unknown page included, is opened by
+some address.
+
 ```quint
+pure def sometimesHome(s: Shell): bool = s.route.kind == Home and s.opened > 0
+pure def sometimesHowItWorks(s: Shell): bool = s.route.kind == HowItWorks
+pure def sometimesSponsors(s: Shell): bool = s.route.kind == Sponsors
+pure def sometimesCycleArchive(s: Shell): bool = s.route.kind == CycleArchive
 pure def sometimesCycle(s: Shell): bool = s.route.kind == Cycle
+pure def sometimesPoints(s: Shell): bool = s.route.kind == Points
+pure def sometimesAccount(s: Shell): bool = s.route.kind == Account
+pure def sometimesLogin(s: Shell): bool = s.route.kind == Login
+pure def sometimesEarnings(s: Shell): bool = s.route.kind == Earnings
+pure def sometimesInbox(s: Shell): bool = s.route.kind == Inbox
+pure def sometimesAdmin(s: Shell): bool = s.route.kind == Admin
+pure def sometimesNewProject(s: Shell): bool = s.route.kind == NewProject
+pure def sometimesVettingEvidence(s: Shell): bool = s.route.kind == VettingEvidence
+pure def sometimesSecurityCases(s: Shell): bool = s.route.kind == SecurityCases
+pure def sometimesProject(s: Shell): bool = s.route.kind == Project
+pure def sometimesManageProject(s: Shell): bool = s.route.kind == ManageProject
 pure def sometimesProjectSecurity(s: Shell): bool = s.route.kind == SecurityProgram
-pure def sometimesAccountFromX(s: Shell): bool = s.route.kind == Account and s.opened > 0
 pure def sometimesUnknown(s: Shell): bool = s.route.kind == Unknown
 pure def sometimesProfile(s: Shell): bool = s.route.kind == Profile
 pure def sometimesFee(s: Shell): bool = s.route.kind == Fee
@@ -176,5 +218,6 @@ pure val segmentsValues = Set(
   List("projects", "new"), List("projects", "slop"), List("projects", "slop", "manage"), List("projects", "slop", "security"),
   List("projects", "slop", "awards"), List("projects", "new", "funding"), List("admin", "applications", "7"),
   List("contributors", "octocat"), List("cycles", "slop", "2026-11"), List("cycles", "slop"), List("projects", ""),
-  List("requested"), List("requested", "x"))
+  List("requested"), List("requested", "x"), List("login"), List("earnings"), List("inbox"), List("vetting-evidence"),
+  List("sponsors"), List("account"), List("admin"), List("verification"), List("record"))
 ```
