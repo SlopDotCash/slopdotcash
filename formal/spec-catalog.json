@@ -26390,7 +26390,7 @@
     },
     {
       "path": "spec/settlement/directBounty.md",
-      "sha256": "171230ba92361b84ff3f0d3ad5adc0c58386d87cb9a2488f450bb96a7fa3c2f5",
+      "sha256": "56adfef40d643751f57d78e4dfe0ff9ea86b9b2a83544159758c0ee7c2ded412",
       "module": "settlement__directBounty",
       "stories": [
         {
@@ -26507,6 +26507,7 @@
             "payerOne",
             "reporterOne",
             "reporterTwo",
+            "reporterRenewed",
             "termsEvm",
             "termsSolana",
             "evmIntent",
@@ -26516,9 +26517,11 @@
             "bundledTransfer",
             "nextResearcherIntent",
             "nextFeeIntent",
+            "renewedResearcherIntent",
             "nextSolanaIntent",
             "researcherRetirement",
             "feeRetirement",
+            "sameRequestRetirement",
             "solanaRetirement",
             "termsValues",
             "walletValues",
@@ -26546,7 +26549,9 @@
             "weight_prepare",
             "weight_recordTransfer",
             "weight_recordPair",
-            "weight_recover"
+            "weight_recover",
+            "sometimesSameRequestRecovered",
+            "eval_witness_sometimesSameRequestRecovered"
           ]
         }
       ],
