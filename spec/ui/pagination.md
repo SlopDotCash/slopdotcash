@@ -8,6 +8,9 @@ controls to move are offered only where there is somewhere to go.
 
 ### The page stays within the pages that exist
 
+A person moves one page back or forward at a time. When the number of pages
+changes, the page stays if it still exists and otherwise becomes the last page.
+
 ```quint
 type Pages = { page: int, pages: int }
 pure val initial: Pages = { page: 1, pages: 1 }

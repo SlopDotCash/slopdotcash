@@ -81,7 +81,7 @@ export const meta: ComponentMeta<VaultSetupProps> = {
     Unconfirmed: async () => {
       await expect(screen.getByRole("button", { name: "Review vault creation" })).toBeDisabled();
     },
-    // spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and failures keep the saved request"
+    // spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request"
     Existing: async () => {
       onRegisterExisting.mockClear();
       await userEvent.type(screen.getByRole("textbox", { name: "Creation transaction hash" }), walletHash);
@@ -101,7 +101,7 @@ export const meta: ComponentMeta<VaultSetupProps> = {
       await userEvent.click(screen.getByRole("button", { name: "Not sent — clear" }));
       await expect(onClearProvisional).toHaveBeenCalledTimes(1);
     },
-    // spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and failures keep the saved request"
+    // spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request"
     Unclear: async () => {
       onConfirmUnsent.mockClear();
       await userEvent.click(screen.getByRole("button", { name: "Nothing was sent?" }));

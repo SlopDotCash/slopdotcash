@@ -163,6 +163,29 @@ pure def historyReply(p: SolanaPrompt, lifetime: int, request: int, history: His
 
 ### Rules
 
+A wallet request starts only while the chain is at or below the blockhash
+height, and only into an empty slot for the signed-in account and the plan's
+message. A history check sends nothing: it keeps the tracked messages and
+every tracked slot as they were, and leaves nothing awaiting a wallet reply.
+No step changes a tracked slot that holds an attempt for an account other
+than the signed-in one. Every tracked message is positive and has a slot with
+a positive owner, holding either no attempt or one for the prepared
+transaction under an identity the form used. While a wallet reply is
+awaited, the signed-in account's slot holds the awaited identity, and an
+identity is awaited exactly when the phase is awaiting. A plan's message is
+held in every phase but no plan, and every phase other than no plan or
+planned has a signed-in account. The awaiting, submitted, uncertain,
+checking and history-check phases always show the account's attempt. An
+expired form and a history check mean the chain is past the blockhash
+height. A signed-out form is idle: no plan or planned, with nothing awaited.
+
+It is possible to verify a payment; to be uncertain with an attempt shown; to
+settle a payment after its blockhash expired; to plan a fresh, untracked
+message quietly after earlier messages were tracked; to have a history check
+refused because the account changed; to enter a candidate signature, also
+beside a saved one; to hold a submitted signature only in page memory; and to
+have a history scan incomplete, leaving the form expired with its attempt.
+
 Discovered by the proof: `keyedAt` reads only messages tracked in `messages` (matching every reachable state, since `writeVisible` always records the key), and `message` is always non-negative (`0` only when no plan is held).
 
 ```quint

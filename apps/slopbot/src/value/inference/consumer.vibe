@@ -109,7 +109,7 @@ function admissionOf<T>(outcome: InferenceOutcome<T>): Pick<Gathered, "admission
   }
 }
 
-effect function single(job: ValueRequest, claim: Claim, registered: Registered, repository: RegisteredRepository, source: WorkUnitSource, base: Gathered) {
+effect function single(job: ValueRequest, claim: Claim, registered: Registered, repository: RegisteredRepository, source: WorkUnitSource, multiSource: boolean, base: Gathered) {
   const { evidence, policy } = source
   const decision = try singleDecision(evidence, policy, repository)
   if (decision.status === "assessed" || decision.status === "unresolved") return { ...base, alreadyCurrent: true } satisfies Gathered
@@ -128,6 +128,7 @@ effect function single(job: ValueRequest, claim: Claim, registered: Registered, 
     job,
     result: { verdict: outcome.verdict, servedBy: outcome.servedBy, assessedAt: outcome.inferredAt, sourceDigest, policySha: policy.sha, headSha: evidence.pull.head.sha, pullRequestNodeId: evidence.pull.node_id },
     evidence,
+    multiSource,
     producerRevision: revision,
     supersedes: decision.latestDigest,
     revisionReason: decision.latestDigest === null ? null : "Source changed; automatic provisional reassessment",
@@ -306,7 +307,7 @@ effect function gather(job: ValueRequest, claim: Claim) {
     const [seed] = group
     const gathered = needsJoint(group, grouped) || seed === undefined
       ? try joint(job, claim, registered, group, occurred)
-      : try single(job, claim, registered, repository, seed, occurred)
+      : try single(job, claim, registered, repository, seed, group.length > 1, occurred)
     return { gathered, sources: scopes } satisfies Gathering
   }
 }
