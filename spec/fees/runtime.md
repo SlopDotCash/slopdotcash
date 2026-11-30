@@ -180,9 +180,10 @@ the alternative of letting the release itself grant readiness would replace
 the rule that a publication never grants it and is not modelled. Either way
 readiness is the owner's act, a publication never grants it, and a
 publication that changes a fee wallet drops the readiness of every network
-that wallet serves. The production cut-over publishes with both modes `Off`
-and no readiness. The old Worker kept no readiness record: readiness was the
-operational check of #1285.
+that wallet serves. The production cut-over carries no readiness: no network
+signs until the owner lists a `FEE_READY` pair for its published wallet. The
+old Worker kept no readiness record: readiness was the operational check of
+#1285.
 
 ```quint
 pure def readinessEntryApplies(r: Runtime, network: Network, listedWallet: int): bool =
