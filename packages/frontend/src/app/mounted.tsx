@@ -6,12 +6,12 @@ import { privatePage, signInShownInPlace } from "../../gen/frontend__navigation.
 import { useMachine } from "../../gen/frontend__navigation.react.ts";
 import { pageOf } from "../../gen/frontend__routes.ts";
 import { alignFragments } from "../platform/fragment.vibe";
-import { loadRegistry, type RegistryBoot, type RegistryProject } from "../reads/registry.vibe";
+import { loadRegistry, type RegistryBoot } from "../reads/registry.vibe";
 import { settingsShownSignedOut } from "../screens/account/index.ts";
 import { InboxEmailLink } from "../screens/inbox/index.ts";
 import { projectRuntime } from "../screens/projects/reads.vibe";
 import { isLoginPathname } from "../session/loginReturn.ts";
-import { AccountControl, type OwnedProjectLink } from "./AccountControl.tsx";
+import { AccountControl } from "./AccountControl.tsx";
 import { extraRouteOf, ExtraRoutePage } from "./extraRoutes.tsx";
 import { retryOnce, useOnce } from "./hooks.ts";
 import { type Frame, type PageKind, signInPurposes } from "./pages.ts";
@@ -71,27 +71,9 @@ export function RegistryBootOf({ runtime, children }: { runtime: PageRuntime; ch
 
 type SignOut = "idle" | "signingOut" | "failed";
 
-function ownedProjectsOf(projects: ReadonlyArray<RegistryProject>, githubId: string): ReadonlyArray<OwnedProjectLink> {
-  const owned: OwnedProjectLink[] = [];
-  for (const project of projects) {
-    const id = typeof project.id === "string" ? project.id : undefined;
-    const slug = typeof project.slug === "string" ? project.slug : id;
-    const name = typeof project.name === "string" ? project.name : undefined;
-    const steward = typeof project.steward === "object" && project.steward !== null ? project.steward : undefined;
-    const github = steward !== undefined && "github" in steward && typeof steward.github === "object" && steward.github !== null ? steward.github : undefined;
-    const actorId = github !== undefined && "actorId" in github && typeof github.actorId === "string" ? github.actorId : undefined;
-    const nodeId = github !== undefined && "nodeId" in github && typeof github.nodeId === "string" ? github.nodeId : undefined;
-    if (id !== undefined && slug !== undefined && name !== undefined && (actorId === githubId || nodeId === githubId)) {
-      owned.push({ id, slug, name });
-    }
-  }
-  return owned.sort((left, right) => left.name.localeCompare(right.name));
-}
-
 export function PageAccount({ runtime }: { runtime: PageRuntime }) {
   const shown = useSession(runtime);
   const address = useAddress();
-  const boot = useOnce(projectRuntime(runtime), "registry", () => loadRegistry());
   const [signing, setSigning] = useState<SignOut>("idle");
   const signingRef = useRef(false);
   const signOutNow = () => {
@@ -105,10 +87,6 @@ export function PageAccount({ runtime }: { runtime: PageRuntime }) {
   };
   const base = typeof location === "undefined" ? "https://slop.cash" : location.origin;
   const pathname = URL.parse(address, base)?.pathname ?? "/";
-  const ownedProjects =
-    shown?.view.status === "signedIn" && boot.status === "done"
-      ? ownedProjectsOf(boot.value.projects, shown.view.session.githubId)
-      : [];
   return (
     <AccountControl
       view={shown?.view ?? { status: "checking" }}
@@ -117,7 +95,6 @@ export function PageAccount({ runtime }: { runtime: PageRuntime }) {
       signingOut={signing === "signingOut"}
       signOutFailed={signing === "failed"}
       onSignOut={signOutNow}
-      ownedProjects={ownedProjects}
     />
   );
 }
