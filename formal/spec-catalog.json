@@ -12423,7 +12423,7 @@
     },
     {
       "path": "spec/frontend/presentation.md",
-      "sha256": "4783fbd3db46f4b14712f1c458875d4560d8b33e491c7bc1153cc0433ae91bcf",
+      "sha256": "1ade0e4593bbe203b22247019d1623db5842e36c7a1834a17e4e715ec4289b36",
       "module": "frontend__presentation",
       "stories": [
         {
@@ -12460,7 +12460,7 @@
         },
         {
           "heading": "Story: Choose the contributor or maintainer journey on Home",
-          "line": 524
+          "line": 522
         }
       ],
       "rules": [
@@ -12669,7 +12669,7 @@
         },
         {
           "heading": "Story: Choose the contributor or maintainer journey on Home / Home offers a Contributor / Maintainer switch whose journey sets the heading, the prompt and every agent's skill address together",
-          "line": 529,
+          "line": 527,
           "definitions": [
             "HomeAudience",
             "CopyFeedback",
