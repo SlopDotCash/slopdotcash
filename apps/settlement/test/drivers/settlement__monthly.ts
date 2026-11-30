@@ -21,6 +21,7 @@ const SERVED: ReadonlySet<string> = new Set([NETWORK]);
 const START = 1793491200;
 const noEligibility: Eligibility = { revision: 0, active: false, paused: false, restricted: false, retired: false, vaultRegistered: false, networkServed: false, monthlyPoolReward: false };
 const u128 = 340282366920938463463374607431768211455n;
+const activeReviewBudget = { fundingState: "committed", paymentMode: "enabled", effectiveAt: "2000-01-01T00:00:00.000Z", committedMinor: "1", monthlyCapMinor: "1" };
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 
@@ -40,6 +41,7 @@ const manifestOf = (project: string, revision: RevisionFact) => JSON.stringify({
       fromCycle: formatPeriod(entry.fromPeriod as Period),
       untilCycle: entry.untilPeriod === 0 ? null : formatPeriod(entry.untilPeriod as Period),
     })),
+    ...(revision.reviewBudget ? { reviewBudget: activeReviewBudget } : {}),
   },
   escrow: {
     chain: chainOf(revision),
@@ -195,8 +197,8 @@ const settingsTo = async (w: World, automatic: boolean, sequence: number) => {
 
 const initialView = (w: World): Monthly => ({
   project: w.project, period: 0, phase: "Unopened", skip: "NoSkip", now: Math.floor(w.clock.now() / 1000), automatic: true, settingsSequence: 0,
-  eligibility: w.facts.eligibility, revision: { number: 0, effectivePeriod: 0, monthlyAmount: [0], maximum: [0], rewardStartAt: 0, vault: "", asset: "", feePolicy: "", exclusions: [] },
-  currentRevision: w.facts.current ?? { number: 0, effectivePeriod: 0, monthlyAmount: [0], maximum: [0], rewardStartAt: 0, vault: "", asset: "", feePolicy: "", exclusions: [] },
+  eligibility: w.facts.eligibility, revision: { number: 0, effectivePeriod: 0, monthlyAmount: [0], maximum: [0], rewardStartAt: 0, vault: "", asset: "", feePolicy: "", exclusions: [], reviewBudget: false },
+  currentRevision: w.facts.current ?? { number: 0, effectivePeriod: 0, monthlyAmount: [0], maximum: [0], rewardStartAt: 0, vault: "", asset: "", feePolicy: "", exclusions: [], reviewBudget: false },
   cap: [0], snapshotDigest: "", exclusions: [], shares: [], proposedShares: [], total: [0], sequence: 0, changes: [], cuts: [], publicCuts: [], notices: [], latestCutAt: 0, frozenAt: 0, trigger: "NoTrigger",
   frozenSequence: 0, frozenBy: 0, obligations: [], banned: [], underfundedNotice: false, coordinatorRetries: 0, pledgedVault: "", earlyCloseAt: 0, reviewedOctober: false, lateProposedAt: 0,
 });
