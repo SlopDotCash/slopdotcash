@@ -10,10 +10,13 @@ the `slop-production` concurrency group), `apps/settlement/src/programs/octoberR
 (the guarded insert and exact readback, including the marker for the
 reviewed manual October pool).
 The September–October band reapplication that produces the packet's
-weights is a Points rule; this unit covers only the proposal write. One
-instance imports one project. Eliza remains the default. Explicitly select
-`slopdotcash` for the approved 1,000 USDC Base proposal. The reviewed packet
-names only the selected project. For Slop, the protected registry must
+weights is a Points rule; this unit covers only the proposal write. Each
+production workflow run imports one selected project (`eliza` by default, or
+`slopdotcash` for the approved 1,000 USDC Base proposal) from a reviewed packet
+naming only that selected project; the model below generalizes a packet to one
+or more distinct projects so concurrent normal monthly proposals, withheld
+recipients, and replays across projects can be checked in one instance. For
+Slop, the protected registry must
 identify active receipts, the verified USDC asset on Base (chain ID 8453),
 the exact registered October vault, the 2% fee and the explicit zero
 ordinary October cycle cap. The approved pool is stored as a reviewed

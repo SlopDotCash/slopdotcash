@@ -13,7 +13,7 @@ import { type Intent, type Sender, type Settled, send } from "../../src/accounts
 
 const cutoffSeconds = 1792800000;
 const modelCutoff = 2432123;
-const modelStart = 2432100;
+const modelStart = modelCutoff + 21 * 24;
 const unitSeconds = 3600;
 const xCallback = -5;
 const facts: Facts = { xConfigured: true, mailAvailable: false, pilot: undefined, assertion: undefined };
@@ -214,11 +214,32 @@ async function observe(): Promise<Participation> {
   });
 }
 
+async function seedHistoricalParticipation() {
+  const first = 1;
+  const cutoffDay = 2;
+  const xId = 7;
+  const linkedAt = new Date(millisOf(modelCutoff - 1)).toISOString();
+  const member = (actor: number, joinedAt: number) =>
+    db.prepare("INSERT INTO points_members (actor_id, github_id, login, joined_at, public, welcome) VALUES (?, ?, ?, ?, 1, 5)")
+      .bind(actorIdOf(actor), githubOf(actor), loginOf(actor), new Date(millisOf(joinedAt)).toISOString());
+  await db.batch([
+    member(first, modelCutoff - 23),
+    member(cutoffDay, modelCutoff),
+    db.prepare("INSERT INTO points_x_claims (x_id, actor_id, claimed_at) VALUES (?, ?, ?)")
+      .bind(xIdOf(xId), actorIdOf(first), linkedAt),
+    db.prepare("INSERT INTO points_x_awards (actor_id, x_id, awarded_at, points) VALUES (?, ?, ?, 10)")
+      .bind(actorIdOf(first), xIdOf(xId), linkedAt),
+    db.prepare("INSERT INTO points_x_links (actor_id, x_id, username, verified_at, public) VALUES (?, ?, ?, ?, 1)")
+      .bind(actorIdOf(first), xIdOf(xId), `x${xId}`, linkedAt),
+  ]);
+}
+
 export const driver: Driver & AsyncDisposable = {
-  reset: () => {
+  reset: async () => {
     generation += 1;
     sessions = new Map();
     clock.set(millisOf(modelStart));
+    await seedHistoricalParticipation();
   },
   dispatch: (_key, event) => dispatch(event),
   observe: () => observe(),

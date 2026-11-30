@@ -63,7 +63,7 @@ pure def lawSingleRepoOverLimitHolds(r: BacklogRead, now: int): bool =
 ### Work waiting with no merge in fourteen days is dormant
 
 While at least one outside pull request waits and the latest merge in any
-repository is more than fourteen days ago, or no merge was ever found, the
+repository is at least fourteen days ago, or no merge was ever found, the
 project is dormant and out of rotation. A quiet project with nothing
 waiting is never dormant. One merge clears dormancy at the next recent
 read. Ten days without a merge while work waits sends the owner one

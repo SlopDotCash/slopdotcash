@@ -3,7 +3,7 @@ import { isoAt } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { systemGit } from "@repo/platform/git"
 import { temporaryFailure } from "@repo/platform/program"
-import { actionsToken, collectArguments, collectionMemoFormat, collectorRenewal, collectSnapshot, collectedTargets, discussionCache, discussionCheckpoint, fetchRegistry, graphqlClient, implementationCodeDigest, ingestionGitHub, localGitObjectsFromEnv, localGitSummary, nativeLineProofReader, nativeProofReader, openImplementationMemo, openMemoFromEnv, publishedJournalReader, registrySnapshotManifests, snapshotAssembly, writeImplementationMemo, writeMemo, writePartialMemo } from "@repo/points/collect"
+import { Graphql, actionsToken, collectArguments, collectionMemoFormat, collectorRenewal, collectSnapshot, collectedTargets, discussionCache, discussionCheckpoint, fetchRegistry, graphqlClient, implementationCodeDigest, ingestionGitHub, keptRepositories, localGitObjectsFromEnv, localGitSummary, nativeLineProofReader, nativeProofReader, openImplementationMemo, openMemoFromEnv, publishedJournalReader, recordedRepositories, registrySnapshotManifests, snapshotAssembly, writeImplementationMemo, writeMemo, writePartialMemo } from "@repo/points/collect"
 import { collectValueInputs } from "../value/collect/inputs.vibe"
 import { jointEvidence } from "../value/collect/jointEvidence.vibe"
 import { valueFeedConcurrency } from "../value/collect/warmup.vibe"
@@ -50,6 +50,23 @@ export effect function attributionCodeDigest() {
   return try sha256Hex(JSON.stringify([collectionMemoFormat, try fileDigest(program), lock]))
 }
 
+interface Progress {
+  readonly phase: string
+  readonly since: number
+}
+
+function span(ms: number) {
+  const minutes = Math.max(0, Math.floor(ms / 60_000))
+  const hours = Math.floor(minutes / 60)
+  return hours > 0 ? `${hours}h${String(minutes % 60).padStart(2, "0")}m` : `${minutes}m`
+}
+
+effect function progressSeconds() {
+  const raw = try setting("SLOP_COLLECT_PROGRESS_S")
+  const seconds = Number(raw)
+  return raw !== "" && Number.isSafeInteger(seconds) && seconds > 0 ? seconds : 0
+}
+
 function messageOf(error: { readonly _tag: string }) {
   const fields: Readonly<Record<string, unknown>> = { ...error }
   const message = fields["message"]
@@ -69,9 +86,21 @@ effect function written(args: ReadonlyArray<string>) {
   const deferRetainedAttribution = (try setting("SLOP_DEFER_RETAINED_ATTRIBUTION")) === "1"
   const token = try actionsToken()
   const origin = try registryOrigin()
-  const repositories = try collectedTargets(try fetchRegistry(origin))
+  const registered = try fetchRegistry(origin)
+  const repositories = try collectedTargets(registered)
+  const kept = keptRepositories(try recordedRepositories(registered))
+  if (checkpoint !== undefined) try Console.error(`[slop.cash] GitHub answers are kept for ${repositories.length - kept.unkept.length} of ${repositories.length} collected repositories${kept.unkept.length === 0 ? "" : `; not kept for lack of a usable recorded node ID: ${kept.unkept.join(", ")}`}`)
   const cutoffMs = options.cutoffMs ?? (try Clock.currentTimeMillis)
   const cutoffAt = try isoAt(cutoffMs)
+  const everySeconds = try progressSeconds()
+  const startedMs = try Clock.currentTimeMillis
+  const progress = try Ref.make<Progress>({ phase: "starting", since: startedMs })
+  const onPhase = (phase: string) => effect {
+    const now = try Clock.currentTimeMillis
+    const previous = try Ref.get(progress)
+    try Ref.set(progress, { phase, since: now })
+    try Console.error(`[slop.cash] phase: ${phase} (${span(now - startedMs)} in; "${previous.phase}" took ${span(now - previous.since)})`)
+  }
   provide systemGit {
     try scoped(effect {
       const local = try localGitObjectsFromEnv()
@@ -81,7 +110,7 @@ effect function written(args: ReadonlyArray<string>) {
       const discussions = checkpoint === undefined ? undefined : try discussionCache({
         directory: checkpoint.directory,
         kept: checkpoint.kept,
-        repositories: repositories.flatMap((repository) => repository.expectedNodeId === null ? [] : [{ name: repository.id, nodeId: repository.expectedNodeId }]),
+        repositories: kept.repositories,
       })
       const rest = ingestionGitHub({
         token,
@@ -101,7 +130,21 @@ effect function written(args: ReadonlyArray<string>) {
       const collected = effect {
         provide collectorRenewal() {
           provide Layer.mergeAll(rest, graph, inputs, manifests, jointEvidence, Layer.provide(snapshotAssembly, Layer.mergeAll(manifests, jointEvidence))) {
-            return try collectSnapshot({
+            const beat = everySeconds === 0 ? undefined : try Effect.forkChild(effect {
+              const graphql = try Graphql
+              while (true) {
+                try sleep(Duration.seconds(everySeconds))
+                const now = try Clock.currentTimeMillis
+                const current = try Ref.get(progress)
+                const answers = opened === undefined ? "" : `; attribution answers recorded ${opened.session.next.size} (${opened.session.stats.reused} reused, ${opened.session.stats.live} computed live)`
+                const git = local === undefined ? undefined : try local.stats()
+                const objects = git === undefined ? "" : `; local git objects ${git.served} served, ${git.declined} read from GitHub`
+                const answered = discussions?.stats()
+                const keptAnswers = answered === undefined ? "" : `; kept answers ${answered.saved} saved, ${answered.reused} reused`
+                try Console.error(`[slop.cash] progress: ${span(now - startedMs)} in; phase "${current.phase}" for ${span(now - current.since)}; GitHub GraphQL requests ${try graphql.requestCount()}, ${try graphql.availableBudget()} budget points left${answers}${objects}${keptAnswers}`)
+              }
+            })
+            return try Effect.ensuring(collectSnapshot({
               ...options,
               cutoffMs,
               registryOrigin: origin,
@@ -109,7 +152,8 @@ effect function written(args: ReadonlyArray<string>) {
               implementation: { proofs, readLines, journal, memo: implementationMemo },
               ...(checkpoint === undefined ? {} : { discussionCheckpoint: checkpoint }),
               ...(opened === undefined ? {} : { memo: opened.session }),
-            })
+              ...(everySeconds === 0 ? {} : { onPhase }),
+            }), beat === undefined ? Effect.void : Fiber.interrupt(beat))
           }
         }
       }
@@ -119,6 +163,7 @@ effect function written(args: ReadonlyArray<string>) {
       }
       const snapshot = try Effect.ensuring(Effect.tapError(collected, () => keepPartial), local === undefined ? Effect.void : local.close())
       if (local !== undefined) try Console.error(localGitSummary(try local.stats()))
+      if (discussions !== undefined) try Console.error(`[slop.cash] kept GitHub answers: ${discussions.stats().saved} saved, ${discussions.stats().reused} reused`)
       if (opened !== undefined) try writeMemo(opened, snapshot.source.cutoffAt)
       if (opened?.output !== undefined && implementationDigest !== undefined && implementationMemo !== undefined) try writeImplementationMemo(implementationMemo, implementationDigest, opened.output)
     })
