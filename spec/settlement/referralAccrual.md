@@ -72,7 +72,13 @@ pure def capture(a: Accrual, project: int, applicant: int, steward: int, referre
 The canonical token adapter verifies token identity and decimals before
 configuration. Reactivation preserves the posting gate. Configuration
 requires a verified positive token unit and a positive, exact initial
-rate in program-token base units per stablecoin micro-unit.
+rate in program-token base units per stablecoin micro-unit. Once configured,
+and only while no month is collecting, the owner may add a rate. It takes
+effect from the next unfiled period or later, starts after every existing
+rate, and is a positive integer number of program-token base units per
+stablecoin micro-unit, so every filed month keeps the rate it was filed at.
+The owner may also turn a ready dry-run ledger back off when no month is
+collecting.
 
 ```quint
 pure def initialRateUnits(tokenUnit: M::Amount): M::Division =
@@ -116,6 +122,22 @@ lines 118–136. It verifies that canonical order before dispatching
 provides the complete closed-month snapshot, immutable payout IDs and a digest.
 A repeat or out-of-order month is refused. Source acquisition must include
 ineligible rows; dropping those rows would change the published source count.
+
+A payout accrues only when it is a paid reference-stablecoin payout from
+November 2026 on, paid before its project's window ends, its project has a
+referrer and no hold, and the referrer is neither a team account (`lalalune`,
+`drew-dot-com`, administrators and moderators) nor participation-banned.
+Every other payout is still recorded, at zero. Each record's outcome is
+decided in this order: AssetNotEligible for a payout that is not a reference
+stablecoin; ReferrerExcluded for a team-account, banned or missing referrer;
+Held; WindowClosed; then Accrued when the full
+amount fits, ProjectCap when the project cap limits it, and PoolCap when the
+pool cap does.
+
+A wallet is pinned to at most one actor. An actor whose authorized wallet is
+already pinned to another actor, or is also claimed by a lower-numbered
+unpinned actor with accruals, is left out of the root until it has a wallet of
+its own; its accrued tokens are kept.
 
 ```quint
 pure def validSource(a: Accrual, payouts: List[Payout], period: int): bool = payouts.every(p =>
