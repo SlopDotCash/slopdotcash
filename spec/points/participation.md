@@ -23,7 +23,8 @@ immutable identities and instants.
 The stored welcome value is always 5. Only a membership that joined before
 the cutoff reports it; a later membership reports 0. Closing a membership
 disconnects its X link and keeps its awards; reopening it keeps the original
-join instant.
+join instant. The current model starts at the November 14 launch, with a
+pre-cutoff member and a cutoff-day member already stored.
 
 ```quint
 type Member = { actor: int, joinedAt: int, welcome: int }
@@ -33,7 +34,12 @@ type XClaim = { xId: int, actor: int }
 type Participation = { now: int, members: List[Member], closed: Set[int], awards: List[XAward], claims: List[XClaim],
   links: List[XLink] }
 pure val participationEnd = 2432123
-pure val initial: Participation = { now: 2432100, members: List(), closed: Set(), awards: List(), claims: List(), links: List() }
+pure val launch = participationEnd + 21 * 24
+pure val historicalLinkedAt = participationEnd - 1
+pure val initial: Participation = { now: launch,
+  members: List({ actor: 1, joinedAt: participationEnd - 23, welcome: 5 }, { actor: 2, joinedAt: participationEnd, welcome: 5 }),
+  closed: Set(), awards: List({ actor: 1, xId: 7, awardedAt: historicalLinkedAt, points: 10 }),
+  claims: List({ xId: 7, actor: 1 }), links: List({ actor: 1, xId: 7, linkedAt: historicalLinkedAt }) }
 pure def isMember(s: Participation, actor: int): bool = s.members.some(m => m.actor == actor)
 pure def activeMember(s: Participation, actor: int): bool = isMember(s, actor) and not(s.closed.contains(actor))
 pure def effectiveWelcome(m: Member): int = if (m.joinedAt < participationEnd) m.welcome else 0
@@ -136,13 +142,13 @@ pure def sometimesRelinked(s: Participation): bool = s.links.some(k => k.linkedA
 pure def sometimesReopened(s: Participation): bool = s.members.some(m => m.joinedAt < participationEnd and activeMember(s, m.actor)) and s.now >= participationEnd and s.claims.length() > 0
 ```
 
-### Simulation samples cross the cutoff
+### Simulation samples cover historical records and later activity
 
 ```quint
-pure val actorValues = Set(0, 1, 2)
-pure val xIdValues = Set(0, 7, 8)
-pure val atValues = Set(2432110, 2432123, 2432200)
+pure val actorValues = Set(0, 1, 2, 3)
+pure val xIdValues = Set(0, 7, 8, 9)
+pure val atValues = Set(participationEnd, launch, launch + 10, launch + 100)
 pure val joinedAtValues = Set(2432122, 2432123, 2432124)
-pure val aValues = Set({ actor: 1, xId: 7, awardedAt: 2432123, points: 10 }, { actor: 2, xId: 8, awardedAt: 2432105, points: 10 },
+pure val aValues = Set({ actor: 1, xId: 7, awardedAt: 2432123, points: 10 }, { actor: 2, xId: 8, awardedAt: 2432123, points: 10 },
   { actor: 2, xId: 7, awardedAt: 2432105, points: 10 })
 ```
