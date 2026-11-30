@@ -31,10 +31,13 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
   const npmToken = `npm_${"X".repeat(34)}`;
   const googleOAuthSecret = `GOCSPX-${"X".repeat(24)}`;
   const stripeRestrictedKey = `rk_live_${"X".repeat(28)}`;
+  const stripeLiveKey = `sk_live_${"X".repeat(28)}`;
+  const stripeTestKey = `sk_test_${"X".repeat(28)}`;
   const stripeWebhookSecret = `whsec_${"X".repeat(32)}`;
   const sendgridApiKey = `SG.abcdefghijKLMNOPQRSTUVWX.ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij0123456789ABCDEF`;
-  const solanaBase58Key = "wcr8155w7YHGPfTeMHQJQ3XKPbRTqKv9tchtgx1cV5kuRKvum4AeCLVUcBPztBe8RLoJL28rysgKBgRKP7u5WEr";
-  const ethereumHexKey = "0x8f2a55949038a9610f50fb23b5883af3b4ecb3c3bb792cbcefbd1542c692be63";
+  const solanaBase58Key = "z".repeat(88);
+  const solanaBase58Key86 = "z".repeat(86);
+  const ethereumHexKey = `0x${"a".repeat(64)}`;
   const digitalOceanToken = `dop_v1_${"0123456789abcdef".repeat(4)}`;
   const publishableKey = `pk_live_${"X".repeat(28)}`;
   const txHash = `0x${"b".repeat(64)}`;
@@ -55,16 +58,16 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
     { kind: "tool_result", tool: "shell", text: `lines ${aboveByteRange} ${oneAboveByte}` },
     { kind: "tool_result", tool: "shell", text: `Incorrect API key provided: ${groqKey}` },
     { kind: "tool_result", tool: "shell", text: `npm token list\n${npmToken} ${publishableKey}` },
-    { kind: "assistant", text: `config ${discordBotToken} ${slackAppToken} ${gitlabPat} ${pypiToken} ${huggingfaceToken} ${googleOAuthSecret} ${stripeRestrictedKey} ${stripeWebhookSecret} ${sendgridApiKey} ${solanaBase58Key} ${ethereumHexKey} ${digitalOceanToken}` },
+    { kind: "assistant", text: `config ${stripeLiveKey} ${stripeTestKey} ${discordBotToken} ${slackAppToken} ${gitlabPat} ${pypiToken} ${huggingfaceToken} ${googleOAuthSecret} ${stripeRestrictedKey} ${stripeWebhookSecret} ${sendgridApiKey} ${solanaBase58Key} ${solanaBase58Key86} ${ethereumHexKey} ${digitalOceanToken}` },
     { kind: "tool_call", tool: "shell", args: { command: `cast send --private-key ${signingKey} --tx ${txHash}` } },
     { kind: "tool_result", tool: "shell", text: `{"blockHash":"${blockHash}","signature":"${signature}"}` },
     { kind: "tool_result", tool: "shell", text: `Signature: ${signature},  confirmed, finalized\nbytes32 public constant APP_DOMAIN = ${domainSeparator};` },
     { kind: "assistant", text: `payer ${payer} signer: ${signer}` },
   ], context);
   const serialized = JSON.stringify(events);
-  for (const secret of [keypair, seed, botToken, eightDigitBotToken, groqKey, npmToken, discordBotToken, slackAppToken, gitlabPat, pypiToken, huggingfaceToken, googleOAuthSecret, stripeRestrictedKey, stripeWebhookSecret, sendgridApiKey, solanaBase58Key, ethereumHexKey, digitalOceanToken, signingKey, payer, signer]) {
+  for (const secret of [keypair, seed, botToken, eightDigitBotToken, groqKey, npmToken, discordBotToken, slackAppToken, gitlabPat, pypiToken, huggingfaceToken, googleOAuthSecret, stripeRestrictedKey, stripeLiveKey, stripeTestKey, stripeWebhookSecret, sendgridApiKey, solanaBase58Key, solanaBase58Key86, ethereumHexKey, digitalOceanToken, signingKey, payer, signer]) {
     expect(serialized).not.toContain(secret);
   }
   for (const kept of [publicKey, digest, publishableKey, txHash, blockHash, domainSeparator, signature, "[1, 2, 3]", neitherSeedNorKeypair, aboveByteRange, oneAboveByte]) expect(serialized).toContain(kept);
-  expect(counts).toEqual({ CREDENTIAL: 23 });
+  expect(counts).toEqual({ CREDENTIAL: 26 });
 }
