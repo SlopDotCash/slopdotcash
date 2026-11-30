@@ -94,6 +94,50 @@ lemma MembersMeaning(s: Participation)
 {
 }
 
+lemma initialHolds_ensures()
+  ensures inv(initialHolds())
+{
+  var s := initialHolds();
+  assert alwaysMembersWellFormed(s) by {
+    MembersMeaning(s);
+    reveal ProofLib.Filter();
+    forall m | m in s.members
+      ensures m.actor > 0 && m.welcome == 5 && m.joinedAt <= s.now &&
+        |ProofLib.Filter((o: Member) => o.actor == m.actor, s.members)| == 1
+    {
+      var i := if m == s.members[0] then 0 else 1;
+      assert m == s.members[i];
+      ProofLib.FilterOne((o: Member) => o.actor == m.actor, s.members, i);
+    }
+  }
+  assert alwaysClosedAreMembers(s);
+  assert claimedBy(s, 7, 1);
+  assert alwaysClaimsUnique(s) by {
+    reveal ProofLib.Filter();
+    forall c | c in s.claims
+      ensures c.xId > 0 && c.actor > 0 &&
+        |ProofLib.Filter((o: XClaim) => o.xId == c.xId, s.claims)| == 1
+    {
+      assert c == s.claims[0];
+      ProofLib.FilterOne((o: XClaim) => o.xId == c.xId, s.claims, 0);
+    }
+  }
+  assert alwaysLinksClaimed(s);
+  assert alwaysAwardsWellFormed(s) by {
+    reveal ProofLib.Filter();
+    forall a | a in s.awards
+      ensures a.awardedAt <= participationEnd && a.points == 10 && a.actor > 0 && a.xId > 0 &&
+        claimedBy(s, a.xId, a.actor) &&
+        |ProofLib.Filter((o: XAward) => o.actor == a.actor, s.awards)| == 1 &&
+        |ProofLib.Filter((o: XAward) => o.xId == a.xId, s.awards)| == 1
+    {
+      assert a == s.awards[0];
+      ProofLib.FilterOne((o: XAward) => o.actor == a.actor, s.awards, 0);
+      ProofLib.FilterOne((o: XAward) => o.xId == a.xId, s.awards, 0);
+    }
+  }
+}
+
 lemma AppendUniqueMember(xs: seq<Member>, n: Member)
   requires forall m :: m in xs ==> |ProofLib.Filter((o: Member) => (o.actor == m.actor), xs)| == 1
   requires forall m :: m in xs ==> m.actor != n.actor

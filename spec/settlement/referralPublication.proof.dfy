@@ -433,6 +433,8 @@ lemma observeDay_ensures(p: Publication, day: int)
   if inv(p) && canObserveDay(p, day) {
     var after := observeDay(p, day);
     SameClaims(p, after);
+    assert after.token == p.token && after.tokenUnit == p.tokenUnit && after.network == p.network;
+    assert stepTokenFixed(p, after);
     assert forall cost :: cost in p.settledGas ==> cost.day < day;
     NoSpendingAfterDay(p.settledGas, day, 0);
     assert spentGas(after) == 0;

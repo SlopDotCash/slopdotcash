@@ -37,7 +37,8 @@ this instance's own source network. A kept submission fee is a deposit the
 submission deposit contract sent to this fee wallet in the network's USDC
 when its pull request closed unmerged; it counts once per deposit, at the
 time of its finalized `Resolved` event (`buyback-store.ts`
-`keptSubmissionFees`). Among the bridge sources only Base has that contract.
+`keptSubmissionFees`). Any bridge source network with a published submission
+deposit contract credits kept USDC submission fees on its own network.
 A fee in another token counts once, as its conversion output. Each source key counts once.
 Recording income needs no mode: income from the activation instant counts
 even while the buyback is off, and earlier income never counts.
