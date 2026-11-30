@@ -1,0 +1,56 @@
+// spec/backend/walletSignIn.md, "Wallet sign-in starts on; turning it on needs a GitHub session; turning it off works from either session and ends every wallet session"; spec/backend/walletSignIn.md, "A sign-in challenge names one wallet, lasts five minutes and is used at most once"; spec/backend/walletSignIn.md, "A signed challenge opens a wallet session only for the one open, non-team account that authorized that wallet and allows wallet sign-in"
+import { type WalletSignInState, walletSignInChallenge, walletSignInComplete, walletSignInSetting, walletSignInSettingChange } from "@repo/backend/client"
+import { call } from "../../platform/api.vibe"
+import { BrowserSession } from "../../session/browserSession.vibe"
+import { type Family, WalletChoice, type WalletOffer } from "../../wallets/core/discovery.vibe"
+import { connectEvm } from "../../wallets/core/evm.vibe"
+import { evmSigner, solanaSigner } from "../../wallets/core/registration.vibe"
+import { connectSolana } from "../../wallets/core/solana.vibe"
+
+export type { WalletOffer }
+
+export const walletSignInMessages = {
+  failed: "Wallet sign-in failed. Try again.",
+  wallet_signature_invalid: "The signature did not come from this wallet. Try again.",
+  wallet_sign_in_expired: "The sign-in request expired. Try again.",
+  invalid_wallet_address: "This wallet's address cannot sign in.",
+  rate_limited: "Too many attempts. Wait a minute and try again.",
+} as const
+
+function refusalText(code: string, message: string) {
+  if (code === "wallet_cannot_sign_in" && message !== "") return message
+  return code in walletSignInMessages ? walletSignInMessages[code as keyof typeof walletSignInMessages] : walletSignInMessages.failed
+}
+
+const limits = { limitBytes: 4096 }
+
+export effect function watchWalletOffers(show: (offers: ReadonlyArray<WalletOffer>) => void!!) {
+  const choice = try WalletChoice
+  try Stream.runForEach(choice.offers, show)
+}
+
+effect function signedWith(id: number, family: Family) {
+  const signer = family === "evm" ? evmSigner(try connectEvm(id, true)) : solanaSigner(try connectSolana(id))
+  const issued = try call(walletSignInChallenge, { body: { address: signer.address } }, limits)
+  const signature = try signer.sign(issued.message)
+  try call(walletSignInComplete, { body: { challengeId: issued.challengeId, signature } }, limits)
+  try (try BrowserSession).observe("changed")
+  return ""
+}
+
+export effect function signInWithWallet(id: number, family: Family) {
+  return signedWith(id, family) catch (error) => error._tag === "Refused" ? refusalText(error.error, error.message) : error.message === "" ? walletSignInMessages.failed : error.message
+}
+
+export type { WalletSignInState }
+
+export effect function watchWalletSignInSetting(show: (state: WalletSignInState | null) => void!!) {
+  const state = call(walletSignInSetting, {}, limits) catch effect () => null
+  try show(state)
+}
+
+export effect function changeWalletSignIn(enabled: boolean) {
+  const state = try call(walletSignInSettingChange, { body: { enabled } }, limits)
+  if (state.signedInWith === "wallet") try (try BrowserSession).observe("changed")
+  return state
+}
