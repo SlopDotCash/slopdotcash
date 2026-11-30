@@ -82,7 +82,7 @@ export interface ReadyCounts {
 const changes: Readonly<Record<string, FileChange>> = { added: "FileAdded", modified: "FileModified", removed: "FileRemoved", renamed: "FileRenamed" };
 
 function escaped(text: string): string {
-  return text.replace(/[.+^${}()|[\]\\@-]/gu, (c) => `\\${c}`);
+  return text.replace(/[.+?^${}()|[\]\\]/gu, (c) => `\\${c}`);
 }
 
 /** @throws {never} */

@@ -57,6 +57,12 @@ export const ownerPatternsAnchorOnlyWithASlash = exactly<readonly [string, strin
   [["*.sql", "db/a.sql"], true],
   [["src/*.ts", "src/a/b.ts"], false],
   [["src/**/x.ts", "src/x.ts"], true],
+  [["packages/design-system/", "packages/design-system/tokens.css"], true],
+  [["packages/design-system/", "packages/design/tokens.css"], false],
+  [["docker-compose.yml", "deploy/docker-compose.yml"], true],
+  [["packages/@scope/auth/**", "packages/@scope/auth/login.ts"], true],
+  [["packages/@scope/auth/**", "packages/scope/auth/login.ts"], false],
+  [["src/c++/", "src/c++/main.cc"], true],
 ], ([pattern, path]) => ownerPatternMatches(pattern, path));
 
 export const theFirstProtectedChangeNamesItsPath = exactly<ReadonlyArray<GitHubFile>, string | null>([
