@@ -78,7 +78,9 @@ pure def lawLaterPageCannotMoveBoundary(h: History, page: Page): bool =
 
 Digest, sequence, project and immutable membership are verified before a
 record can become current. Every named predecessor must be present,
-previous, unconsumed and part of the same project. A successor keeps every
+previous, unconsumed and part of the same project. A record with any joint
+or legacy predecessor carries a revision reason, and a first record carries
+none; a row that breaks this refuses the read. A successor keeps every
 source of every predecessor. Any current source or claim that intersects a
 candidate must belong to one of its named predecessors. A successful
 transition retires all parents, including their old claim ownership. A
@@ -155,15 +157,17 @@ pure def lawUnrelatedRootRefused(h: History): bool =
 ### Incomplete, stale and unresolved decisions remain distinct
 
 A reader lists each source's current verified legacy record or verified
-absence. Unverified legacy heads or malformed exact binding evidence refuse.
-Complete source collection with a changed group digest, rubric or legacy
-head set is stale and requires reconsideration. For matching digests, the
-ordered source bindings, claims, producer and work-unit verdict identities
-must also match the current evidence. Missing evidence remains incomplete.
-Only a complete assessed assessment or complete unresolved verdict may
-skip new inference. These states alone grant no numeric award. If the source
-evidence changed, the prior assessed record remains in the journal and the
-current read can return Stale.
+absence. The decision is reached in this order. Without a selected record it
+is missing. Missing evidence remains incomplete. Complete source collection
+with a changed group digest or rubric is stale and requires
+reconsideration. Only after those checks do unverified legacy heads refuse;
+with every legacy head verified, a changed legacy head set is stale. For
+matching digests and legacy heads, the ordered source bindings, membership,
+claims, producer and work-unit verdict identities must also match the
+current evidence, or the read refuses. Only a complete assessed assessment
+or complete unresolved verdict may skip new inference. These states alone
+grant no numeric award. If the source evidence changed, the prior assessed
+record remains in the journal and the current read can return Stale.
 
 ```quint
 type Observation = { sourceDigest: int, rubric: int, membersDigest: int, claimsDigest: int,

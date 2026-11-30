@@ -179,8 +179,14 @@ receiver, order authority and refund beneficiary are the same reviewed
 fee-wallet identity. Refuse an external call, affiliate fee or unknown
 reserved taker, an order below 25 USDC, above the source wallet's balance
 or above 1,000 USDC per run, a total
-cost above 10%, or more than 5,000 USDC in the rolling 24 hours. Solana needs no
-approval. A dry run quotes and signs nothing; the approval and the order
+cost above 10%, or more than 5,000 USDC in the rolling 24 hours. Also refuse
+a Solana order whose SOL debit, added to the unreleased SOL debits of orders
+placed in the same UTC calendar day, would exceed 0.1 SOL (100,000,000
+lamports, `perDay` of `BUYBACK_SOLANA_BRIDGE_NATIVE`). Solana needs no
+approval. This machine holds the approval to exactly the order's amount;
+the fee-wallet signer signs it only when the approval's spender is the
+pinned bridge address and its value is zero, so the spender is not a field
+of the model. A dry run quotes and signs nothing; the approval and the order
 re-check the cost and every term, so a changed cost refuses either.
 
 ```quint
@@ -232,8 +238,8 @@ pure def sometimesMinimumBridgeOrdered(b: Buyback): bool = b.orderPhase != NoOrd
 ### A deposit is in transit only from its finalized order receipt; a failed order releases its share
 
 A lost response leaves the send unknown and its share committed. A finalized
-failure of the order transaction releases its commitment and its rolling
-exposure, and the same share may be ordered again.
+failure of the order transaction releases its commitment, its rolling
+exposure and its SOL debit, and the same share may be ordered again.
 
 ```quint
 type BridgeReceipt = { tx: int, succeeded: bool, finalized: bool }
@@ -262,7 +268,8 @@ cancelling without changing any budget, and a cancelling order cannot
 arrive. Fulfillment of exactly the order's take amount at a finalized
 Robinhood Chain block is retained as the order's outcome; the purchase pool
 credits it once. A refund needs finalized source-network evidence of the
-full deposit and releases its commitment. Every order outcome is retained
+full deposit and releases its commitment and its rolling USDC exposure; its
+SOL debit still counts for its UTC day. Every order outcome is retained
 permanently. An order still unfilled an hour after its deposit is reported
 once.
 
@@ -312,8 +319,10 @@ pure def stepOrderOutcomeOnce(before: Buyback, after: Buyback): bool =
 
 ### Cumulative accounting stays within its shares and every journal entry is past and positive
 
-Rolling exposure uses UTC milliseconds and an 86,400,000 millisecond window.
-A released entry no longer counts. Cumulative amounts keep valid limbs,
+Rolling exposure uses UTC milliseconds and an 86,400,000 millisecond window,
+and never exceeds 5,000 USDC. The unreleased SOL debits of Solana orders
+placed in one UTC calendar day never exceed 0.1 SOL. A released entry no
+longer counts. Cumulative amounts keep valid limbs,
 every journal entry has a positive amount and a time no later than the
 observed clock, and an ordered or in-transit deposit is recorded in the
 order list and stays inside the

@@ -152,7 +152,8 @@ export effect function asiNovemberCloseout<E>(args: ReadonlyArray<string>, seams
         const packet = try reviewedPacket(new TextEncoder().encode(packetText), packetDigest, snapshotSha256)
         try verifyCapture(packet, { capturedAt: now, now, enforcementGeneration: generation, revision: row.revision, manifestSha256: row.manifest_sha256, manifestText: row.manifest, restricted: closure.restricted })
         if (!coverageComplete(snapshot, packet.reviewedAt)) throw refusal("ASI's November closeout requires complete verified coverage through the approved cutoff.")
-        const proposal = try proposeCloseout(key, snapshotSha256, ledger.weights, repositories)
+        const approved = modelPacket(packet, packetDigest)
+        const proposal = try proposeCloseout(key, snapshotSha256, ledger.weights, repositories, approved)
         const plan = try closeoutPlan(proposal, { reviewedPacketSha256: packetDigest, pointsBatch: packet.pointsBatch, enforcementGeneration: packet.enforcementGeneration })
 
         stage = "current reviewer authority"
@@ -167,7 +168,7 @@ export effect function asiNovemberCloseout<E>(args: ReadonlyArray<string>, seams
         const at = try nowSeconds()
         const phases = [closeoutCutoff, periodEndSeconds(key.period), automaticCutoffAt(key.period) ?? Number.POSITIVE_INFINITY].filter((moment) => at >= moment).length
         for (let phase = 0; phase < phases; phase++) try send({ type: "advance" }, "clock", "The current closeout does not pass its import guards.")
-        try send({ type: "previewCloseout", packet: modelPacket(packet, packetDigest), preview: plan.previewSha256 }, "workflow", "The current closeout does not pass its import guards.")
+        try send({ type: "previewCloseout", packet: approved, preview: plan.previewSha256 }, "workflow", "The current closeout does not pass its import guards.")
         if (mode === "apply") try send({ type: "importCloseout", packetDigest, preview: expectedPreview }, "workflow", "The current closeout differs from the approved preview.")
         const outcome = try executeCloseout(plan, mode === "apply", () => currentMain(seams.checkout, source))
         try Console.log(JSON.stringify({ schemaVersion: "1", period: formatPeriod(key.period), mode: outcome, reviewedPacketSha256: packetDigest, previewSha256: plan.previewSha256, recipients: plan.review.rows.length }))

@@ -35,9 +35,14 @@ account's saved wallet is; Account wallets carries none (development
 A provider announces itself with an identity; a second announcement of the
 same identity with different metadata marks it conflicting for the rest of
 the page's life. The legacy injected provider is offered only when no
-announced provider stands for it. Discovery never connects. A chosen
-provider that becomes conflicting before the wallet answers is refused, and
-the connect result rechecks trust after the account picker.
+announced provider stands for it. Discovery never connects; a review
+connects only a trusted provider the signed-in account chose. A chosen
+provider that becomes conflicting at any point while the review is open,
+before or after the wallet answers (connecting, connected, preparing,
+signing or posting), is refused and any late reply is discarded. The
+connect result rechecks trust after the account picker. A payout dialog
+then connects only the claim's wallet, and on Account wallets a wallet that
+differs from the saved one goes to the replacement choice.
 
 ```quint
 import wallets as W from "../backend/wallets"

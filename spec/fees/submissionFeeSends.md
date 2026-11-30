@@ -359,8 +359,8 @@ paid no fee and is excluded from the UTC day's lamport spend; a send that landed
 and failed on chain (`solanaLandedFailedReason`) paid its fee and counts toward
 the day's spend. Any deposit that was in a live send which landed and failed is
 from then on sent alone (`solanaMayJoinBatch` accepts it only at batch size 0
-and stops adding further deposits), so it can never fail another deposit's
-batch. A deposit whose own single send landed and failed is parked
+and accepts no deposit into a batch that already holds one), so it can never
+fail another deposit's batch. A deposit whose own single send landed and failed is parked
 (`reverted_alone`) before marking the send failed, waits 24 hours before
 recheck, and from then on is ordered after every other due deposit and sent
 only while less than half of the day's lamport ceiling is spent
@@ -372,8 +372,8 @@ pure val solanaExpiredReason = "blockhash expired before the transaction landed"
 pure val solanaLandedFailedReason = "resolve transaction failed"
 pure def solanaCountsTowardDailyBudget(mode: R::Mode, sendRow: SendRow, reason: str): bool =
   mode == R::Live and not(sendRow == Failed and reason == solanaExpiredReason)
-pure def solanaMayJoinBatch(batchSize: int, tainted: bool): bool =
-  if (tainted) batchSize == 0 else batchSize >= 0 and batchSize < solanaMaxBatch
+pure def solanaMayJoinBatch(batchSize: int, batchHasTainted: bool, tainted: bool): bool =
+  not(batchHasTainted) and (if (tainted) batchSize == 0 else batchSize >= 0 and batchSize < solanaMaxBatch)
 pure def solanaCourtesyAllowed(live: bool, spentToday: int, perDayLamports: int): bool =
   not(live) or spentToday * 2 < perDayLamports
 pure def solanaParkOnSingleFailure(depositCount: int, reason: str): bool =
@@ -382,8 +382,8 @@ pure def lawSolanaExpiredPaysNoBudget(mode: R::Mode): bool =
   not(solanaCountsTowardDailyBudget(mode, Failed, solanaExpiredReason))
 pure def lawSolanaLandedFailedCountsBudget(reason: str): bool =
   reason == solanaLandedFailedReason implies solanaCountsTowardDailyBudget(R::Live, Failed, reason)
-pure def lawSolanaTaintedNeverBatchesWithAnother(batchSize: int): bool =
-  batchSize > 0 implies not(solanaMayJoinBatch(batchSize, true))
+pure def lawSolanaTaintedNeverBatchesWithAnother(batchSize: int, batchHasTainted: bool, tainted: bool): bool =
+  ((tainted and batchSize > 0) or batchHasTainted) implies not(solanaMayJoinBatch(batchSize, batchHasTainted, tainted))
 pure def lawSolanaSingleFailureParksOnlySingleLandedFail(depositCount: int, reason: str): bool =
   solanaParkOnSingleFailure(depositCount, reason) implies (depositCount == 1 and reason == solanaLandedFailedReason)
 pure val modeValues = Set(R::Off, R::DryRun, R::Live)

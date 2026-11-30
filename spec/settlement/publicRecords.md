@@ -18,22 +18,27 @@ rows require finalized evidence and a public account".
 The first page freezes the highest record sequence at the time of the read;
 every later page of the same reading passes that bound back, so payments
 recorded meanwhile never shift or repeat rows. A cursor outside
-`0 ≤ after ≤ through ≤ highest` is refused. A page holds at most 100 rows in
-sequence order after the cursor, the cursor of the next page when more rows
-remain, and the count of matching rows up to the bound. Scopes are the whole
-record, one project or one contributor.
+`0 ≤ after ≤ through ≤ highest` is refused. The store supplies the matching
+rows in strictly ascending sequence order, and a read whose rows are not
+strictly ascending is refused. A page holds at most 100 rows in sequence order
+after the cursor, the cursor of the next page when more rows remain, and the
+count of matching rows up to the bound. Scopes are the whole record, one
+project or one contributor.
 
 ```quint
 import money as M from "./money"
 type PageWindow = { valid: bool, sequences: List[int], nextCursor: int, total: int }
 type PageFold = { taken: List[int], more: bool }
+type SequenceRun = { ascending: bool, previous: int }
 pure val publicPageSize = 100
 pure def validCursor(after: int, through: int, highest: int): bool = after >= 0 and through >= after and through <= highest
+pure def ascendingSequences(sequences: List[int]): bool =
+  sequences.foldl({ ascending: true, previous: -1 }, (scan, q) => { ascending: scan.ascending and q > scan.previous, previous: q }).ascending
 pure def pageWindow(sequences: List[int], after: int, through: int, highest: int): PageWindow =
   val inBound = sequences.select(q => q <= through)
   val walk = inBound.select(q => q > after).foldl({ taken: List(), more: false }, (acc, q) =>
     if (acc.taken.length() < publicPageSize) { ...acc, taken: acc.taken.append(q) } else { ...acc, more: true })
-  if (not(validCursor(after, through, highest))) { valid: false, sequences: List(), nextCursor: 0, total: 0 }
+  if (not(validCursor(after, through, highest)) or not(ascendingSequences(sequences))) { valid: false, sequences: List(), nextCursor: 0, total: 0 }
   else { valid: true, sequences: walk.taken, nextCursor: if (walk.more) walk.taken.nthOr(publicPageSize - 1, 0) else 0,
     total: inBound.length() }
 ```
@@ -53,7 +58,7 @@ indexed.
 type VaultPaymentRecord = { sequence: int, project: str, actor: int, network: str, testnet: bool, asset: str, decimals: int,
   referenceStablecoin: bool, gross: M::Amount, fee: M::Amount, finalizedPaid: bool, evidenceMatches: bool, publicAccount: bool }
 pure def recordShown(r: VaultPaymentRecord, includeTestnets: bool): bool =
-  r.finalizedPaid and r.publicAccount and (includeTestnets or not(r.testnet))
+  r.finalizedPaid and r.publicAccount and networkShown(r.testnet, includeTestnets)
 pure def recordValid(r: VaultPaymentRecord): bool = r.evidenceMatches and M::validAmount(r.gross) and M::validAmount(r.fee)
   and M::compareAmounts(r.fee, r.gross) <= 0 and r.decimals >= 0 and r.decimals <= 36
 pure def netAmount(r: VaultPaymentRecord): M::Amount = M::subtractAmounts(r.gross, r.fee)
@@ -114,11 +119,17 @@ pure def pageMicro(directs: List[DirectRecord], window: PageWindow): M::Amount =
 
 Production leaves testnet vault payments, testnet received totals and
 testnet vaults in pool funding out; the staging deployment includes them.
+Vault payments, vaults in pool funding and vault deposits all pass one network
+test: a row is shown when the tier includes testnets or its network is not a
+testnet.
 
 ```quint
 type Tier = Production | Staging
 pure def testnetsShownOn(tier: Tier): bool = tier == Staging
+pure def networkShown(testnet: bool, includeTestnets: bool): bool = includeTestnets or not(testnet)
 pure def lawProductionHidesTestnets(r: VaultPaymentRecord): bool = r.testnet implies not(recordShown(r, testnetsShownOn(Production)))
+pure def lawTestnetRowsOnlyOnStaging(tier: Tier, testnet: bool): bool =
+  networkShown(testnet, testnetsShownOn(tier)) == (tier == Staging or not(testnet))
 pure val rValues = Set({ sequence: 1, project: "eliza", actor: 3, network: "base-sepolia", testnet: true, asset: "usdc", decimals: 6,
   referenceStablecoin: true, gross: List(100), fee: List(2), finalizedPaid: true, evidenceMatches: true, publicAccount: true },
   { sequence: 2, project: "eliza", actor: 3, network: "base", testnet: false, asset: "usdc", decimals: 6,

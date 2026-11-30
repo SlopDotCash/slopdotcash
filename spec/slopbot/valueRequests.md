@@ -106,11 +106,12 @@ UTC, which alerts-only mode sets to that date (`valueSettings` in
 `value-settings.ts`). A repository that GitHub no
 longer identifies by the registered ID waits for authority. A pull request
 GitHub reports as absent from a repository the installation still reads is
-missing. An unreadable pull request, an invalid close time and an
-incomplete source or group are incomplete. An open pull request stays
-open. Work accepted before the configured start is historical and belongs
-to the [subscription import](./historicalImport.md), whose cutoff is the
-same start (`subscriptionCutoff`). The claim then leases
+missing. An unreadable pull request is incomplete. An open pull request
+stays open. An invalid close time is incomplete. Work accepted before the
+configured start is historical and belongs to the
+[subscription import](./historicalImport.md), whose cutoff is the same
+start (`subscriptionCutoff`). An incomplete source or group is then
+incomplete. The claim then leases
 the whole source group below; a group it does not hold is a transient
 retry. A reusable current assessment is current. The
 [inference admission](./valueInference.md) then decides between exhausted
