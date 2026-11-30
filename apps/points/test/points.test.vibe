@@ -30,7 +30,7 @@ import { emptyReview } from "../gen/points__reviews.effect.vibe"
 import { Machine, machine } from "../gen/points__window.effect.vibe"
 import type { RegistryProject } from "../src/census/projects.vibe"
 import { pointsRule } from "../src/client/journal.vibe"
-import { DataPublishRefused, data } from "../src/programs/data.vibe"
+import { DataPublishRefused, publishData } from "../src/programs/data.vibe"
 import { LiveDataRoutes, liveDataResponse, publicDataStore } from "../src/publication/liveData.vibe"
 import { leaderboardMethodology } from "../src/client/snapshot/methodology.vibe"
 import { encodeParts, maxFileBytes, maxPartBytes } from "../src/client/snapshot/parts.vibe"
@@ -6509,11 +6509,22 @@ import { seededGithub, slopbotFake } from fakes
     return directory
   }
 
-  effect function published(handler: WebHandler, directory: string, token: string) {
-    const fetch = ((input: string | URL | globalThis.Request, init?: RequestInit) => handler(webRequest(input, init))) as typeof globalThis.fetch
+  effect function published(handler: WebHandler, binding: Parameters<typeof publicDataStore>[0], directory: string, token: string, onFirstRead?: () => Promise<unknown>) {
+    let firstRead = onFirstRead
+    const site = async (request: globalThis.Request) => {
+      if (!new URL(request.url).pathname.startsWith("/data/")) {
+        const response = await handler(request)
+        const concurrent = request.method === "GET" ? firstRead : undefined
+        if (concurrent !== undefined) firstRead = undefined
+        await concurrent?.()
+        return response
+      }
+      return (await Effect.runPromise(liveDataResponse(binding, request))) ?? webResponse("not in this release", { status: 404 })
+    }
+    const fetch = ((input: string | URL | globalThis.Request, init?: RequestInit) => site(webRequest(input, init))) as typeof globalThis.fetch
     const config = ConfigProvider.layer(ConfigProvider.fromUnknown({ PUBLIC_DATA_TOKEN: token }))
-    const run = Effect.provide(provideService(data(["publish", directory, origin]), FetchHttpClient.Fetch, fetch), config)
-    const outcome: string = Effect.as(run, "published") catch (error) => match (error) {
+    const run = Effect.provide(provideService(publishData(directory, origin), FetchHttpClient.Fetch, fetch), config)
+    const outcome: string = run catch (error) => match (error) {
       when DataPublishRefused: error.message.replace(/: .*$/su, "");
       default: error._tag;
     }
@@ -6527,9 +6538,35 @@ import { seededGithub, slopbotFake } from fakes
     return `${response.status} ${response.headers.get("content-type") ?? ""} ${text.trim()}`.trim()
   }
 
+  effect function streamed(response: globalThis.Response) {
+    const reader = response.body?.getReader()
+    if (reader === undefined) return `${response.status} no body`
+    let chunks = 0
+    let bytes = 0
+    for (let next = try promise(() => reader.read()); !next.done; next = try promise(() => reader.read())) {
+      chunks += 1
+      bytes += next.value.byteLength
+    }
+    return `${response.status} ${response.headers.get("content-length") ?? ""} ${bytes} ${chunks > 1 ? "streamed" : "buffered"}`
+  }
+
   effect function answered(handler: WebHandler, path: string, init: RequestInit) {
     const response = try promise(() => handler(webRequest(`${origin}${path}`, init)))
     return response.status
+  }
+
+  effect function staged(handler: WebHandler, directory: string, generatedAt: string) {
+    const fs = try FileSystem.FileSystem
+    const authorization = `Bearer ${secret}`
+    const files = []
+    for (const name of ["leaderboard.json", "points/0.json", "profiles.json"]) {
+      const bytes = try fs.readFile(`${directory}/${name}`)
+      const sha256 = try sha256Hex(bytes)
+      try answered(handler, `/api/v1/operator/data-files/${sha256}`, { method: "PUT", body: bytes, headers: { authorization, "content-type": "application/octet-stream" } })
+      files.push({ path: `/data/${name}`, size: bytes.length, sha256 })
+    }
+    const body = JSON.stringify({ format: "slop-data-generation-v1", leaderboardGeneratedAt: generatedAt, profilesGeneratedAt: generatedAt, files })
+    return () => handler(webRequest(`${origin}/api/v1/operator/data-generations`, { method: "POST", body, headers: { authorization, "content-type": "application/json" } }))
   }
 
   it.effect(`Publish a collection's data without a code release (spec/points/retainedFreshness.md, "Story: Collected data goes live without a code release"; spec/points/retainedFreshness.md, "The site serves each data file from the live generation, and otherwise from its own release"; spec/points/retainedFreshness.md, "A generation goes live only from the operator key, complete, and not older than the live data")`, () => scoped(effect {
@@ -6541,54 +6578,62 @@ import { seededGithub, slopbotFake } from fakes
       const unconfigured = try handlerOf(binding, undefined)
       const root = try fs.makeTempDirectoryScoped()
       const before = try served(binding, "/data/leaderboard.json")
-      const wrongKey = try published(open, try written(`${root}/wrong`, first, "wrong"), "w".repeat(40))
+      const wrongKey = try published(open, binding, try written(`${root}/wrong`, first, "wrong"), "w".repeat(40))
       const noSecret = try answered(unconfigured, `/api/v1/operator/data-files/${"a".repeat(64)}`, { method: "PUT", body: "x", headers: { authorization: `Bearer ${secret}` } })
       const firstDirectory = try written(`${root}/first`, first, "first")
       try fs.writeFileString(`${firstDirectory}/big.part`, "a".repeat(9 * 1024 * 1024))
-      const firstRun = try published(open, firstDirectory, secret)
+      const firstRun = try published(open, binding, firstDirectory, secret)
       const big = try liveDataResponse(binding, webRequest(`${origin}/data/big.part`))
-      const bigSize = big === undefined ? "release" : `${big.status} ${(try promise(() => big.arrayBuffer())).byteLength}`
+      const bigSize = big === undefined ? "release" : try streamed(big)
       const live = try served(binding, "/data/points/0.json")
+      const atDeployment = (try liveDataResponse(binding, webRequest("https://0a1b2c3d.slop-cash.pages.dev/data/points/0.json"))) === undefined ? "release" : "generation"
       const etag = `"${try sha256Hex(`${JSON.stringify({ marker: "first" })}\n`)}"`
       const unchanged = try served(binding, "/data/points/0.json", { "if-none-match": etag })
       const unlisted = try served(binding, "/data/cycles/index.json")
       const headed = try liveDataResponse(binding, webRequest(`${origin}/data/points/0.json`, { method: "HEAD" }))
-      const head = headed === undefined ? "release" : `${headed.status} ${(try promise(() => headed.text())).length}`
+      const head = headed === undefined ? "release" : `${headed.status} ${headed.headers.get("content-length") ?? ""} ${(try promise(() => headed.text())).length}`
       const partBytes = "p".repeat(64)
       const partSha = try sha256Hex(partBytes)
       try fs.writeFileString(`${root}/part.txt`, partBytes)
       try promise(() => binding.put(`files/${partSha}`, new TextEncoder().encode(partBytes), { sha256: partSha }))
       const keptPart = try served(binding, `/data/leaderboard/${partSha}.part`)
-      const olderRun = try published(open, try written(`${root}/older`, earlier, "older"), secret)
+      const olderRun = try published(open, binding, try written(`${root}/older`, earlier, "older"), secret)
       const afterOlder = try served(binding, "/data/points/0.json")
       const incomplete = try answered(open, "/api/v1/operator/data-generations", {
         method: "POST",
         headers: { authorization: `Bearer ${secret}`, "content-type": "application/json" },
         body: JSON.stringify({ format: "slop-data-generation-v1", leaderboardGeneratedAt: later, profilesGeneratedAt: later, files: [{ path: "/data/leaderboard.json", size: 2, sha256: "b".repeat(64) }, { path: "/data/profiles.json", size: 2, sha256: "c".repeat(64) }] }),
       })
-      const newerRun = try published(open, try written(`${root}/newer`, later, "newer"), secret)
+      const newerRun = try published(open, binding, try written(`${root}/newer`, later, "newer"), secret)
       const newer = try served(binding, "/data/points/0.json")
       const shard = `${JSON.stringify({ marker: "newer" })}\n`
       const shardKey = `files/${try sha256Hex(shard)}`
       try promise(() => binding.put(shardKey, new TextEncoder().encode("damaged\n")))
       const damaged = try served(binding, "/data/points/0.json")
-      try Effect.try(() => assert.deepStrictEqual({ before, wrongKey, noSecret, firstRun, bigSize, live, unchanged, unlisted, head, keptPart, olderRun, afterOlder, incomplete, newerRun, newer, damaged }, {
+      const latest = "2026-11-29T12:00:00.000Z"
+      const concurrent = try staged(open, try written(`${root}/concurrent`, latest, "concurrent"), latest)
+      const racedRun = try published(open, binding, try written(`${root}/raced`, "2026-11-29T11:00:00.000Z", "raced"), secret, concurrent)
+      const raced = try served(binding, "/data/points/0.json")
+      try Effect.try(() => assert.deepStrictEqual({ before, wrongKey, noSecret, firstRun, bigSize, live, atDeployment, unchanged, unlisted, head, keptPart, olderRun, afterOlder, incomplete, newerRun, newer, damaged, racedRun, raced }, {
         before: "release",
         wrongKey: "Storing /data/leaderboard.json answered HTTP 404",
         noSecret: 404,
-        firstRun: "published",
-        bigSize: `200 ${9 * 1024 * 1024}`,
+        firstRun: "own",
+        bigSize: `200 ${9 * 1024 * 1024} ${9 * 1024 * 1024} streamed`,
         live: '200 application/json; charset=utf-8 {"marker":"first"}',
+        atDeployment: "release",
         unchanged: "304 application/json; charset=utf-8",
         unlisted: "release",
-        head: "200 0",
+        head: "200 19 0",
         keptPart: `200 text/plain; charset=utf-8 ${"p".repeat(64)}`,
-        olderRun: "published",
+        olderRun: "newer",
         afterOlder: '200 application/json; charset=utf-8 {"marker":"first"}',
         incomplete: 409,
-        newerRun: "published",
+        newerRun: "own",
         newer: '200 application/json; charset=utf-8 {"marker":"newer"}',
         damaged: "release",
+        racedRun: "newer",
+        raced: '200 application/json; charset=utf-8 {"marker":"concurrent"}',
       }))
     }
   }), { timeout: 120_000 })

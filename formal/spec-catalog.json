@@ -15011,7 +15011,7 @@
     },
     {
       "path": "spec/operations/dailyCollection.md",
-      "sha256": "446e2ac0a7516e73e5ea0cea3807a16a7b4acbf95ccb952e43ec9cdce4b9657b",
+      "sha256": "f376967798c277590f018f41abc249ba76f1619c8ea302b830d191f2503b6502",
       "module": "operations__dailyCollection",
       "stories": [
         {
@@ -15102,7 +15102,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / Live data older than 48 hours fails the daily run",
-          "line": 222,
+          "line": 224,
           "definitions": [
             "staleLiveMillis",
             "liveDataStale",
@@ -15112,7 +15112,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / Simulation samples cover trusted and untrusted runs and the stale boundary",
-          "line": 236,
+          "line": 238,
           "definitions": [
             "trustedRun",
             "followedValues",
@@ -16643,7 +16643,7 @@
     },
     {
       "path": "spec/operations/release.md",
-      "sha256": "96bdc3e0e524b8e953f5963989a692f188565331013e2867ec17635d590c2ff9",
+      "sha256": "af413aa00e8e466c029b64368617bf385174051a344f35c58ec6a3ca2a46297a",
       "module": "operations__release",
       "stories": [
         {
@@ -16908,7 +16908,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Simulation samples exercise admitted and refused runs and conflicting evidence",
-          "line": 663,
+          "line": 668,
           "definitions": [
             "goodRef",
             "refValues",
@@ -16992,8 +16992,12 @@
           "line": 297
         },
         {
+          "target": "../points/retainedFreshness.md",
+          "line": 643
+        },
+        {
           "target": "./escrowQualification.md",
-          "line": 660
+          "line": 665
         }
       ]
     },
@@ -21019,7 +21023,7 @@
     },
     {
       "path": "spec/points/retainedFreshness.md",
-      "sha256": "f98099ceddbe49d625bb32874bff004c51e7de4ad2eec8718d4109d6a5b0d36e",
+      "sha256": "a9881534b920436f0d30a599a6a4a42e1f28c92a5d5b7c5ec9a1ccfde44ce119",
       "module": "points__retainedFreshness",
       "stories": [
         {
@@ -21068,19 +21072,23 @@
         },
         {
           "heading": "Story: Collected data goes live without a code release / The site serves each data file from the live generation, and otherwise from its own release",
-          "line": 131,
+          "line": 132,
           "definitions": [
             "DataSource",
+            "Address",
             "LiveGeneration",
+            "DataRead",
             "dataSource",
             "lawNoPointerServesRelease",
             "lawUnlistedPathServesRelease",
-            "lawDamagedFileServesRelease"
+            "lawDamagedFileServesRelease",
+            "lawDeploymentAddressServesRelease",
+            "lawStoredPartServedByDigest"
           ]
         },
         {
           "heading": "Story: Collected data goes live without a code release / A generation goes live only from the operator key, complete, and not older than the live data",
-          "line": 157,
+          "line": 169,
           "definitions": [
             "Submission",
             "goesLive",
@@ -21091,12 +21099,12 @@
             "sValues",
             "timesValues",
             "generationValues",
-            "pathValues"
+            "readValues"
           ]
         },
         {
           "heading": "Story: Collected data goes live without a code release / A data-only main run publishes a trusted collection's data without deploying code",
-          "line": 196,
+          "line": 212,
           "definitions": [
             "dataOnlyAllowed",
             "deploysCode",
@@ -21107,7 +21115,7 @@
         },
         {
           "heading": "Story: Collected data goes live without a code release / A retained leaderboard is listed in the current registry's order, with repositories active since added empty",
-          "line": 222,
+          "line": 241,
           "definitions": [
             "onlyTargets",
             "adaptedRepositories",

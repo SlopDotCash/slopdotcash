@@ -62,6 +62,10 @@ export effect function verifyPagesManifest(site: string) {
   return { manifest, bytes }
 }
 
+export function liveDataPath(path: string): boolean {
+  return path.startsWith("data/")
+}
+
 export effect function bundleSite(bundle: string) {
   const fs = try FileSystem.FileSystem
   const site = (try Path.Path).join(bundle, "site")
