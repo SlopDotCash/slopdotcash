@@ -77,8 +77,8 @@ retained-data release that names it in `data_from_run` and sets `data_only`
 and `skip_tests`: it publishes the collection's data as the live data
 generation and imports its Points journal without deploying code
 ([collected data goes live without a code release](../points/retainedFreshness.md)).
-A release published its data when its "Verify Cloudflare deployment commit
-metadata" step succeeded or, for a data-only run, its "Publish collected data
+A release published its data when its "Publish the release's data
+generation" step succeeded or, for a data-only run, its "Publish collected data
 without a code release" job succeeded with its "Publish the collected data
 generation" step, so a failed journal import after the data went live is
 rerun once like any other failed publishing run. Before each attempt
@@ -189,8 +189,10 @@ other run, or on one that has not completed, does nothing. Otherwise it reads
 only the run's job and step results: exactly one "Prepare checked browser
 bundle" job, whose single "Generate live contribution data" step decides
 `collected` (job and step succeeded) and `collectionFailed` (step failed);
-`published` is the success of the "Verify Cloudflare deployment commit
-metadata" step of the "Deploy trusted production bundle" job. A failed
+`published` is the success of the "Publish the release's data generation"
+step of the "Deploy trusted production bundle" job or, for a data-only run,
+of the "Publish collected data without a code release" job with its "Publish
+the collected data generation" step. A failed
 collection that is not resumed is started afresh; a collection that did not
 fail is never started again by a follow-up.
 

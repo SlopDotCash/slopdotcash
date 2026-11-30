@@ -2,7 +2,7 @@
 import { boundedBytes } from "@repo/platform/browser"
 import { isoAt } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
-import { bundleSite, pagesBounds, verifyPagesManifest } from "../manifest/pages.vibe"
+import { bundleSite, liveDataPath, pagesBounds, verifyPagesManifest } from "../manifest/pages.vibe"
 import { verifyBundle } from "../manifest/release.vibe"
 import { productionRootBytes } from "../verify/served.vibe"
 import { EvidenceRefused, type Verification, artifactBytesLimits, deployLogName, sealEvidence } from "./bundle.vibe"
@@ -267,7 +267,7 @@ export effect function captureEvidence(input: CaptureInput) {
   const index = artifactAt(artifacts, "index.html")
   const publishedIndex = try productionRootBytes(index)
   if (publishedIndex === undefined) throw refused("the built index could not accept the production analytics beacon")
-  const productionArtifacts = artifacts.map((artifact) => artifact.path === "index.html" ? { ...artifact, bytes: publishedIndex } : artifact)
+  const productionArtifacts = artifacts.flatMap((artifact) => liveDataPath(artifact.path) ? [] : [artifact.path === "index.html" ? { ...artifact, bytes: publishedIndex } : artifact])
   const asset = assetReference.exec(new TextDecoder().decode(index))?.[1]
   if (asset === undefined) throw refused("the built index omitted a hashed /assets reference")
   const buildManifest = try committedBuild(artifactAt(artifacts, "skill-manifest.json"), sourceSha)
