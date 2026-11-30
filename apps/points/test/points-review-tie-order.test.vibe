@@ -1,0 +1,165 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { settableClock } from "@repo/platform/testing/clock"
+import type { LeaderboardSnapshot } from "../src/client/snapshot/schema.vibe"
+import { decodeSnapshot, validateSnapshot } from "../src/client/snapshot/validate.vibe"
+import type { Actor, ScoringFacts } from "../src/score/facts.vibe"
+import { scoreSnapshot } from "../src/score/snapshot.vibe"
+import { registry, snapshotFile } from "./support/u9/fixtures.ts"
+
+const repository = "elizaOS/eliza"
+
+function actor(id: string, login: string): Actor {
+  return {
+    id,
+    login,
+    avatarUrl: `https://avatars.githubusercontent.com/${login}`,
+    url: `https://github.com/${login}`,
+    kind: "User",
+  }
+}
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('Same-second review ties differing by case stay in code-unit order so published reviewHistory validates (spec/points/reviews.md, "Review records preserve first qualification and highest band")', () => effect {
+    const file = try promise(() => snapshotFile())
+    const base = try decodeSnapshot(file.value)
+    const author = actor("U_author_tie", "author-tie")
+    const reviewer = actor("U_reviewer_tie", "reviewer-tie")
+    const firstCommit = "a".repeat(40)
+    const secondCommit = "b".repeat(40)
+    const tiedAt = "2026-09-28T10:00:00Z"
+    const mergedAt = "2026-10-20T12:00:00Z"
+    const substantive = "Checked the boundary conditions and verified the diff locally."
+
+    const facts: ScoringFacts = {
+      mode: "rolling",
+      valueInput: false,
+      windowFrom: "2026-09-20T00:00:00.000Z",
+      windowTo: "2026-10-25T00:00:00.000Z",
+      merged: [{
+        id: "PR_901",
+        number: 901,
+        repository,
+        project: "eliza",
+        url: `https://github.com/${repository}/pull/901`,
+        title: "Same-second review tie order",
+        mergedAt,
+        author,
+        headRefOid: secondCommit,
+        commits: [{
+          oid: secondCommit,
+          parentCount: 1,
+          author,
+          retained: null,
+          additions: 10,
+          deletions: 2,
+          attributions: [{ limited: false, files: [{ filename: "src/index.ts", previousFilename: null, additions: 10, deletions: 2 }] }],
+          resolutions: [],
+        }],
+        reviews: [
+          {
+            id: "PRR_kwDOabc",
+            url: `https://github.com/${repository}/pull/901#pullrequestreview-1`,
+            author: reviewer,
+            state: "APPROVED",
+            submittedAt: tiedAt,
+            body: substantive,
+            inlineCommentCount: 0,
+            commitId: firstCommit,
+            traceUpload: false,
+          },
+          {
+            id: "PRR_kwDOAbc",
+            url: `https://github.com/${repository}/pull/901#pullrequestreview-2`,
+            author: reviewer,
+            state: "APPROVED",
+            submittedAt: tiedAt,
+            body: substantive,
+            inlineCommentCount: 0,
+            commitId: secondCommit,
+            traceUpload: false,
+          },
+        ],
+        assessment: null,
+        ratification: null,
+        reviewValues: [],
+        externalPrize: false,
+        traceUpload: false,
+        automatedReviews: [],
+      }],
+      closedUnmerged: [],
+      contexts: [],
+      joint: [],
+      attributionHolds: new Set(),
+      heldUnits: [],
+      openReviewedAt: [],
+      penalties: [],
+      projects: new Map([[repository, "eliza"]]),
+      bans: new Map(),
+      activity: new Map(),
+    }
+
+    const scored = try scoreSnapshot(facts)
+    const {
+      paymentReviewBasis: _basis,
+      paymentReviewBasisOmitted: _omittedBasis,
+      valueAssessmentCoverage: _coverage,
+      valueAssessmentSupersessions: _supersessions,
+      valuePolicyEffectiveAt: _valueEffective,
+      omittedReviewCredits: _omittedCredits,
+      ...baseSnapshot
+    } = base
+    const published: LeaderboardSnapshot = {
+      ...baseSnapshot,
+      repositories: base.repositories.filter((entry) => entry.id === repository),
+      generatedAt: "2026-10-25T00:00:00.000Z",
+      sourceUpdatedAt: "2026-10-25T00:00:00.000Z",
+      source: {
+        ...base.source,
+        repositories: base.source.repositories.filter((entry) => entry.id === repository),
+        counts: {
+          ...base.source.counts,
+          mergedPullRequests: 1,
+          detailedMergedPullRequests: 1,
+          closedUnmergedPullRequests: 0,
+          closedIssues: 0,
+          detailedClosedIssues: 0,
+          resolvedIssues: 0,
+          openIssues: 0,
+          openPullRequests: 0,
+        },
+        verificationWindow: { days: 35, from: facts.windowFrom, to: facts.windowTo },
+        fetchedAt: "2026-10-25T00:00:00.000Z",
+        cutoffAt: "2026-10-25T00:00:00.000Z",
+      },
+      window: { days: 35, from: facts.windowFrom, to: facts.windowTo },
+      leaders: scored.leaders,
+      ledger: scored.ledger,
+      reviewExclusions: scored.reviewExclusions,
+      opportunities: [],
+      attributions: [],
+      invalidAttributionMarkers: [],
+      attributionCoverage: {
+        status: "missing",
+        eligibleSourceCount: 0,
+        validSourceCount: 0,
+        invalidSourceCount: 0,
+        missingSourceCount: 0,
+        humanOnlySourceCount: 0,
+      },
+      workQueue: { issues: [], pullRequests: [] },
+      penalties: [],
+    }
+
+    let validated: LeaderboardSnapshot
+    provide settableClock(Date.parse("2026-10-25T00:00:00.000Z")).layer {
+      validated = try validateSnapshot(published, registry)
+    }
+    const reviewEvent = validated.ledger.find((event) => event.id === "PR_901:reviewer:U_reviewer_tie")
+    assert.strictEqual(reviewEvent?.source.id, "PRR_kwDOAbc")
+    assert.deepStrictEqual(
+      reviewEvent?.reviewHistory?.map((decision) => decision.sourceId),
+      ["PRR_kwDOAbc", "PRR_kwDOabc"],
+    )
+  })
+})
