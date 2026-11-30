@@ -875,6 +875,9 @@ jobs:
           job: release-code
           verification: ${{ needs.prepare.outputs.code_tests == 'true' && 'true' || 'false' }}
           solana: ${{ needs.prepare.outputs.code_tests == 'true' && 'true' || 'false' }}
+      - name: Run chain-backed tests in isolation
+        if: needs.prepare.outputs.code_tests == 'true'
+        run: pnpm all test --filter=@repo/contracts --filter=@repo/settlement --filter=@repo/fees --concurrency=1
       - if: needs.prepare.outputs.code_tests == 'true'
         run: pnpm all typecheck test --concurrency=3
       - run: pnpm formal:check
@@ -911,7 +914,9 @@ jobs:
         with:
           job: release-models
           solana: "true"
-      - run: pnpm all check
+      - name: Run chain-backed tests in isolation
+        run: pnpm all test --filter=@repo/contracts --filter=@repo/settlement --filter=@repo/fees --concurrency=1
+      - run: pnpm all check --concurrency=3
       - name: Write the source-bound receipt
         env:
           MANIFEST_SHA256: ${{ needs.prepare.outputs.manifest_sha256 }}
