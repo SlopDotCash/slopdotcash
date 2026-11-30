@@ -14371,7 +14371,7 @@
     },
     {
       "path": "spec/frontend/walletConsent.md",
-      "sha256": "eb0c077fdb200c1d26765eb69fe33ee84ad9a9543e96e1d0e91a22429722c44e",
+      "sha256": "31e9683e89e7220b58f07af7a1ed7649b643be8318af1ab4ec3f11f31a6eaebe",
       "module": "frontend__walletConsent",
       "stories": [
         {
@@ -14380,7 +14380,7 @@
         },
         {
           "heading": "Story: Sign exactly the binding the server prepared",
-          "line": 117
+          "line": 122
         }
       ],
       "rules": [
@@ -14417,7 +14417,7 @@
         },
         {
           "heading": "Story: Choose a trusted wallet and connect it / Replacing a saved wallet needs an explicit choice",
-          "line": 98,
+          "line": 103,
           "definitions": [
             "canDecideReplacement",
             "decideReplacement"
@@ -14425,7 +14425,7 @@
         },
         {
           "heading": "Story: Sign exactly the binding the server prepared / The prepared and signed bytes must equal the server's message before posting",
-          "line": 119,
+          "line": 124,
           "definitions": [
             "canPrepare",
             "prepare",
@@ -14441,7 +14441,7 @@
         },
         {
           "heading": "Story: Sign exactly the binding the server prepared / Posting names the expected account; a 401 asks to sign in again, and closing discards late replies",
-          "line": 172,
+          "line": 177,
           "definitions": [
             "PostResult",
             "canPost",
@@ -14454,7 +14454,7 @@
         },
         {
           "heading": "Story: Sign exactly the binding the server prepared / Rules",
-          "line": 197,
+          "line": 202,
           "definitions": [
             "signedPhase",
             "alwaysSignatureMatchesPrepared",
@@ -14521,7 +14521,7 @@
         },
         {
           "target": "../backend/bindingConsent.md",
-          "line": 134
+          "line": 139
         }
       ]
     },
