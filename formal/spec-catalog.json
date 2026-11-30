@@ -32568,7 +32568,7 @@
     },
     {
       "path": "spec/settlement/vault.md",
-      "sha256": "a572f588e1f8400526a29d2267af435b3960f2561558e68c036a18f400280061",
+      "sha256": "5f75b7a3559b92b7977b091906175c930c0e4698dfedd1d12a193051e0b93a45",
       "module": "settlement__vault",
       "stories": [
         {
