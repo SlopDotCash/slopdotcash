@@ -17,6 +17,13 @@ export interface IntakeFacts {
   readonly reviewedBefore: boolean
 }
 
+export interface AdmissionHolds extends IntakeFacts {
+  readonly outsidePull: boolean
+  readonly feeWaits: boolean
+}
+
+export const noHolds: AdmissionHolds = { paused: false, reviewedBefore: false, outsidePull: false, feeWaits: false }
+
 schema Reviewed { readonly ok: number }
 
 export effect function reviewedBefore(item: IntakeItem) {

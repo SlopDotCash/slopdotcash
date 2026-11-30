@@ -7,8 +7,14 @@ PRD section 6 governs this owner-sent allocation. Slop Cash S.P. sends it from i
 ### An unpublished distribution exposes no recipient row
 
 Publication reads the reviewed list. A null distribution keeps every row
-unpublished. A published row fixes the actor, amount, network and
-registration deadline. Only the trusted clock sender advances time, and only forward.
+unpublished. Only the owner publishes, from a list with a digest and a
+network, and only while its registration deadline is after the trusted clock.
+A list that names an actor more than once publishes no row. A row is
+published only for an actor the list names, with a valid positive amount.
+A published row fixes the actor, amount, network, registration deadline and
+list digest. Until publication the row has no list digest, wallet or
+transaction, and nobody reads it; once published, only its recipient reads
+it. Only the trusted clock sender advances time, and only forward.
 
 ```quint
 import money as M from "./money"
@@ -29,6 +35,13 @@ pure def publish(a: Allocation, list: PublishedList, by: str): Allocation =
   { ...a, phase: AwaitingWallet, amount: rowFor(list, a.actor).amount, network: list.network, deadline: list.deadline, listDigest: list.digest }
 pure def canObserveClock(a: Allocation, now: int, by: str): bool = by == "clock" and now > a.now
 pure def observeClock(a: Allocation, now: int, by: str): Allocation = { ...a, now: now }
+pure def mayRead(a: Allocation, actor: int): bool = a.phase != Unpublished and actor == a.actor
+pure def alwaysUnpublishedEmpty(a: Allocation): bool = a.phase == Unpublished implies a.listDigest == "" and a.wallet == "" and a.transaction == ""
+pure def alwaysPublishedTerms(a: Allocation): bool = a.phase != Unpublished implies
+  a.listDigest != "" and a.network != "" and a.deadline > 0 and M::positiveAmount(a.amount)
+pure def stepPublishedTermsFixed(before: Allocation, after: Allocation): bool = before.phase != Unpublished implies
+  after.amount == before.amount and after.network == before.network and after.deadline == before.deadline and after.listDigest == before.listDigest
+pure def stepClockForward(before: Allocation, after: Allocation): bool = after.now >= before.now
 pure val byValues = Set("owner", "recipient", "clock", "wrong")
 pure val transactionValues = Set("tx", "")
 pure val listValues = Set({ present: true, digest: "d", network: "base", deadline: 4, rows: List({ actor: 1, amount: List(5) }) },
@@ -64,6 +77,16 @@ pure val confirmationValues = Set({ actor: 1, wallet: "wallet", network: "base",
 
 ### Only the owner sender records the single transaction
 
+Only the owner records the send: one non-empty transaction, for a Scheduled
+row with a wallet, while the batch is open. A Sent row keeps its wallet and
+transaction forever. A Scheduled row always has a wallet and a first
+confirmation time before the registration deadline, and a recorded first
+confirmation time never changes. At or after the registration deadline, the
+trusted clock makes a row still awaiting a wallet Unclaimed. The owner may
+close the batch of a published row once: a row not yet Sent becomes
+Unclaimed, and no confirmation, replacement or send follows. A row can end
+Sent or Unclaimed.
+
 ```quint
 pure def canRecordSend(a: Allocation, transaction: str, by: str): bool =
   a.phase == Scheduled and a.wallet != "" and transaction != "" and by == "owner" and not(a.batchClosed)
@@ -75,13 +98,6 @@ pure def canCloseBatch(a: Allocation, by: str): bool =
   a.phase != Unpublished and not(a.batchClosed) and by == "owner"
 pure def closeBatch(a: Allocation, by: str): Allocation =
   { ...a, batchClosed: true, phase: if (a.phase == Sent) Sent else Unclaimed }
-pure def mayRead(a: Allocation, actor: int): bool = a.phase != Unpublished and actor == a.actor
-pure def alwaysUnpublishedEmpty(a: Allocation): bool = a.phase == Unpublished implies a.listDigest == "" and a.wallet == "" and a.transaction == ""
-pure def alwaysPublishedTerms(a: Allocation): bool = a.phase != Unpublished implies
-  a.listDigest != "" and a.network != "" and a.deadline > 0 and M::positiveAmount(a.amount)
-pure def stepPublishedTermsFixed(before: Allocation, after: Allocation): bool = before.phase != Unpublished implies
-  after.amount == before.amount and after.network == before.network and after.deadline == before.deadline and after.listDigest == before.listDigest
-pure def stepClockForward(before: Allocation, after: Allocation): bool = after.now >= before.now
 pure def alwaysScheduledWallet(a: Allocation): bool = a.phase == Scheduled implies
   a.wallet != "" and a.firstConfirmation > 0 and a.firstConfirmation < a.deadline
 pure def alwaysSentRecorded(a: Allocation): bool = a.phase == Sent implies a.transaction != ""

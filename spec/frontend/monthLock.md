@@ -132,16 +132,19 @@ pure def walletAnswer(m: MonthLock, reply: LockReply, by: int): MonthLock =
   else { ...m, phase: back, notice: if (reply == LockDeclined) WalletDeclinedNotice else WalletUnclearNotice }
 ```
 
-### A failed transaction locks or releases nothing, and an included one waits for the finalized read before the card shows it
+### A failed transaction locks or releases nothing, an included lock waits for the finalized read before the card shows it, and an included release lowers the shown total at once
 
 A failed lock says "The lock transaction failed. Nothing was locked." (with a
 deposit, "The deposit and lock were not completed. Nothing was locked."); a
 failed release says "The release failed. The month is still locked." An
 unreadable check shows why and keeps checking. An included lock adds to the
 locked total and its deposit to the free funds; an included release frees its
-month. The shown locked total follows only the finalized read, and never
-exceeds the locked total. The finalized read is `readVault` arriving while
-the card shows the included transaction.
+month. The shown locked total follows the finalized read: an included lock
+leaves it unchanged until that read, and an included release lowers it at
+once to the remaining locked total when it shows more, so it never exceeds
+the locked total. The
+finalized read is `readVault` arriving while the card shows the included
+transaction.
 
 The EVM deposit-and-lock check binds a versioned wallet report to the
 reviewed chain and accepted batch reference. A landed versioned report

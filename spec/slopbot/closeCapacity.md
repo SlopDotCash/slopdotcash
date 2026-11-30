@@ -91,6 +91,9 @@ the exact approved revision, manifest digest, active status, a non-retired
 listing, the `project_enforcements` journal position and every required
 repository. The partial unique index `slopbot_one_pending_close_per_item`
 admits at most one pending attempt per item, whatever its revision. A
+revision Slopbot has already closed is never reserved again, even after a
+reopen. Attempt IDs only increase: a request with an empty item or revision,
+or an attempt ID not above the last one reserved, is refused as invalid. A
 refused write returns its reason to the [close attempt](./closeAttempt.md).
 
 ```quint
