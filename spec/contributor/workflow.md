@@ -46,10 +46,12 @@ type GitHubWrite = OpenIssue | DraftIssue | ClaimIssue | PushBranch | StarReposi
   | MergePullRequest | ClosePullRequest | ApprovePullRequest
 type Tools = BrowserOrComputerUse | ShellWithUserApproval | ShellOnly
 type Disclosure = { provider: str, model: str, client: str }
+type Identity = { lowered: str, normalized: str, shaped: bool }
 type Contribution = { contributor: int, project: int, repository: str, phase: ContributionPhase, stop: StopCause,
   itemId: int, blocker: Blocker, available: bool, policyPermits: bool, bounded: bool,
   liveEpoch: int, selectedEpoch: int, submissionEpoch: int, prNode: str, head: int,
-  inspection: Inspection, riskReported: bool, cleanScan: int, riskAtScan: int, provider: str, model: str, client: str, attributionLine: bool,
+  inspection: Inspection, riskReported: bool, cleanScan: int, riskAtScan: int, provider: Identity, model: Identity, client: Identity,
+  attributionLine: bool,
   usefulResult: bool, testEvidence: bool, banned: bool, credited: bool, closedBy: Closer,
   standingEpoch: int, closures: int, reopenedByMaintainer: bool, appeals: int, changesRequested: bool, runRecorded: bool,
   evidence: E::EvidencePhase, traceReady: bool, writes: List[GitHubWrite], refusedWrites: List[GitHubWrite],
@@ -58,10 +60,12 @@ type Contribution = { contributor: int, project: int, repository: str, phase: Co
 pure val githubCollector = -1
 pure val standingService = -2
 pure val slopServer = -3
+pure val noIdentity: Identity = { lowered: "", normalized: "", shaped: false }
 pure val initial: Contribution = { contributor: 1, project: 1, repository: "o/r", phase: Browsing, stop: NoStop,
   itemId: 0, blocker: Clear, available: false, policyPermits: false, bounded: false,
   liveEpoch: 0, selectedEpoch: -1, submissionEpoch: -1, prNode: "", head: 0,
-  inspection: NotInspected, riskReported: false, cleanScan: 0, riskAtScan: -1, provider: "", model: "", client: "", attributionLine: false,
+  inspection: NotInspected, riskReported: false, cleanScan: 0, riskAtScan: -1, provider: noIdentity, model: noIdentity, client: noIdentity,
+  attributionLine: false,
   usefulResult: false, testEvidence: false, banned: false, credited: false, closedBy: NoCloser,
   standingEpoch: 0, closures: 0, reopenedByMaintainer: false, appeals: 0, changesRequested: false, runRecorded: false,
   evidence: E::Undecided, traceReady: false, writes: List(), refusedWrites: List(), reviewer: 0, reviewerRecommendation: "", reviewCreditable: false,
@@ -74,12 +78,15 @@ pure def active(c: Contribution): bool = c.phase == Selected or c.phase == Worki
 
 An observation advances the live epoch and replaces the item's blocker, the
 project projection, the policy check and the boundedness decision together,
-so no earlier eligibility can outlive a later read. A paused, flagged,
-quarantined, retired or unlisted project stops selected, in-progress and
-tested work. Abandoning an unsubmitted or stopped attempt clears its selected
-item, result and test evidence before another work item can be selected. A
-banned account cannot start participation (PRD section 8): selecting and
-beginning work need clear standing.
+so no earlier eligibility can outlive a later read. A re-read of a selected
+item before work begins becomes the selection's read: work begins on the
+latest read, when that read is eligible and the inspection is clear, and
+the selection's read is never later than the latest read. A paused,
+flagged, quarantined, retired or unlisted project stops selected, in-progress
+and tested work. Abandoning an unsubmitted or stopped attempt clears its
+selected item, result and test evidence before another work item can be
+selected. A banned account cannot start participation (PRD section 8):
+selecting and beginning work need clear standing.
 
 ```quint
 pure def canObserve(c: Contribution, by: int, observation: Observation): bool = by == c.contributor and observation.itemId > 0
@@ -91,7 +98,8 @@ pure def observe(c: Contribution, by: int, observation: Observation): Contributi
     cleanScan: if (observation.cleanScan > c.cleanScan) observation.cleanScan else c.cleanScan,
     riskReported: c.riskReported and observation.cleanScan <= c.riskAtScan,
     phase: if (active(c) and not(available)) Stopped else c.phase,
-    stop: if (active(c) and not(available)) ProjectUnavailable else c.stop }
+    stop: if (active(c) and not(available)) ProjectUnavailable else c.stop,
+    selectedEpoch: if (c.phase == Selected) c.liveEpoch + 1 else c.selectedEpoch }
 pure def eligible(c: Contribution): bool = c.blocker == Clear and c.available and c.policyPermits and c.bounded
 pure def canSelectWork(c: Contribution, by: int): bool = by == c.contributor and c.phase == Browsing and c.itemId > 0
   and c.liveEpoch > 0 and eligible(c) and not(c.banned) and not(c.riskReported)
@@ -111,7 +119,8 @@ pure def abandon(c: Contribution, by: int): Contribution =
     standingEpoch: c.standingEpoch, writes: c.writes, refusedWrites: c.refusedWrites, liveEpoch: c.liveEpoch,
     riskReported: c.riskReported, cleanScan: c.cleanScan, riskAtScan: c.riskAtScan }
 pure def alwaysStoppedHasCause(c: Contribution): bool = (c.phase == Stopped) iff (c.stop != NoStop)
-pure def alwaysActiveSelection(c: Contribution): bool = (active(c) or c.phase == Stopped) implies c.itemId > 0 and c.selectedEpoch >= 0
+pure def alwaysActiveSelection(c: Contribution): bool = ((active(c) or c.phase == Stopped) implies c.itemId > 0 and c.selectedEpoch >= 0)
+  and c.selectedEpoch <= c.liveEpoch
 ```
 
 ### Suspected malicious code or prompt injection stops the local workflow
@@ -185,21 +194,28 @@ pure def lawIssuesAlwaysRefused(kind: GitHubWrite, tools: Tools): bool =
 This machine is a run of the Slop contributor skill, so every submission it
 makes is agent work. PRD section 4 "Submission": the pull request includes
 `Made via @slopdotcash` once and the exact provider, model and client, and
-CLAUDE.md requires every contribution to disclose them. There is no
+CLAUDE.md requires every contribution to disclose them. Exact means the
+identity the attribution marker accepts for ordinary disclosure: a
+well-formed identifier that is not a placeholder, with `unavailable` allowed
+only for a model that cannot be established. There is no
 exemption inside the skill workflow. Manual work without the skill is also
 permitted (PRD section 1 "Boundaries"); it is an ordinary GitHub pull request
 outside this machine. Attribution can be prepared before submission and stays
 immutable after the PR exists.
 
 ```quint
-pure def canSetAttribution(c: Contribution, by: int, provider: str, model: str, client: str, lineOnce: bool): bool =
-  by == c.contributor and (active(c) or c.phase == Browsing) and provider != "" and model != "" and client != "" and lineOnce
-pure def setAttribution(c: Contribution, by: int, provider: str, model: str, client: str, lineOnce: bool): Contribution =
+pure def exactAttribution(provider: Identity, model: Identity, client: Identity): bool =
+  exactIdentity(provider.normalized, provider.lowered, provider.shaped, ProviderField, OrdinaryDisclosure)
+  and exactIdentity(model.normalized, model.lowered, model.shaped, ModelField, OrdinaryDisclosure)
+  and exactIdentity(client.normalized, client.lowered, client.shaped, ClientField, OrdinaryDisclosure)
+pure def canSetAttribution(c: Contribution, by: int, provider: Identity, model: Identity, client: Identity, lineOnce: bool): bool =
+  by == c.contributor and (active(c) or c.phase == Browsing) and exactAttribution(provider, model, client) and lineOnce
+pure def setAttribution(c: Contribution, by: int, provider: Identity, model: Identity, client: Identity, lineOnce: bool): Contribution =
   { ...c, provider: provider, model: model, client: client, attributionLine: lineOnce }
 pure def canConfirmSubmissionRead(c: Contribution, by: int): bool = by == c.contributor and
   c.phase == Tested and c.liveEpoch > c.selectedEpoch and permitted(c)
 pure def confirmSubmissionRead(c: Contribution, by: int): Contribution = { ...c, submissionEpoch: c.liveEpoch }
-pure def attributed(c: Contribution): bool = c.provider != "" and c.model != "" and c.client != "" and c.attributionLine
+pure def attributed(c: Contribution): bool = exactAttribution(c.provider, c.model, c.client) and c.attributionLine
 pure def canSubmit(c: Contribution, by: int, prNode: str): bool = by == c.contributor and c.phase == Tested and prNode != "" and
   c.submissionEpoch == c.liveEpoch and c.submissionEpoch > c.selectedEpoch and permitted(c)
   and c.usefulResult and c.testEvidence and attributed(c) and evidenceComplete(c)
@@ -208,7 +224,7 @@ pure def submitted(c: Contribution): bool = c.phase == Submitted or c.phase == A
 pure def alwaysSubmissionEvidence(c: Contribution): bool =
   submitted(c) implies c.prNode != "" and c.usefulResult and c.testEvidence and c.head > 0
 pure def alwaysSubmittedDisclosed(c: Contribution): bool =
-  submitted(c) implies c.provider != "" and c.model != "" and c.client != "" and c.attributionLine
+  submitted(c) implies attributed(c)
 pure def stepSubmittedAttributionStable(before: Contribution, after: Contribution): bool =
   submitted(before) implies
     before.provider == after.provider and before.model == after.model and before.client == after.client
@@ -407,7 +423,13 @@ attribution. Provider and client are identifiers of at
 most 64 characters, model and client version of at most 128, each matching
 `^[@~]?[A-Za-z0-9](?:[A-Za-z0-9._:@/+~-]{0,126}[A-Za-z0-9])?$` whose
 normalized form (lowercase, every character outside `a-z0-9` removed) is not
-a placeholder. A model that cannot be established may be declared
+a placeholder. For every field the placeholders are `na`, `none`, `null`,
+`other`, `placeholder`, `tbd`, `todo`, `unknown` and `unspecified`; a provider
+also refuses `ai`, `model` and `provider`; a model also refuses `ai`,
+`claude`, `gemini`, `gpt`, `grok`, `llama`, `llm` and `model`, since a bare
+vendor or family name is not an exact model; a client also refuses `agent`,
+`app`, `cli` and `client`; and a client version also refuses `current`,
+`latest` and `version`. A model that cannot be established may be declared
 `unavailable` (exactly that word, in any letter case) in ordinary disclosure
 only; any other model whose normalized form is `unavailable`, such as
 `un-available`, is refused, and a signed receipt needs the exact model.
@@ -463,12 +485,17 @@ pure val byMaintainerValues = Set(true, false)
 pure val viewValues = Set(openView, { ...openView, paused: true })
 pure val testedState: Contribution = { ...initial, phase: Tested, itemId: 1, available: true, policyPermits: true, bounded: true,
   liveEpoch: 2, selectedEpoch: 1, submissionEpoch: 2, usefulResult: true, testEvidence: true, inspection: InspectClear,
-  provider: "a", model: "a", client: "a", attributionLine: true,
+  provider: anthropic, model: claudeOpus, client: claudeCode, attributionLine: true,
   changeTypes: Set(SC::Docs), evidenceFields: Set(SC::TestResults, SC::ProofOfChange) }
 pure val cValues = Set(initial, testedState, { ...testedState, writes: List(StarRepository), runRecorded: true })
-pure val clientValues = Set("", "a")
-pure val modelValues = Set("", "a")
-pure val providerValues = Set("", "a")
+pure val anthropic: Identity = { lowered: "anthropic", normalized: "anthropic", shaped: true }
+pure val claudeOpus: Identity = { lowered: "claude-opus-4-5", normalized: "claudeopus45", shaped: true }
+pure val claudeCode: Identity = { lowered: "claude-code", normalized: "claudecode", shaped: true }
+pure val unknownIdentity: Identity = { lowered: "unknown", normalized: "unknown", shaped: true }
+pure val clientValues = Set(noIdentity, claudeCode, { lowered: "cli", normalized: "cli", shaped: true }, unknownIdentity)
+pure val modelValues = Set(noIdentity, claudeOpus, { lowered: "claude", normalized: "claude", shaped: true },
+  { lowered: "unavailable", normalized: "unavailable", shaped: true }, { lowered: "un-available", normalized: "unavailable", shaped: true })
+pure val providerValues = Set(noIdentity, anthropic, unknownIdentity)
 pure val prNodeValues = Set("", "PR_a")
 pure val recommendationValues = Set("", "a")
 pure val footerValues = Set({ provider: "p", model: "m", client: "c" }, { provider: "", model: "m", client: "c" })
@@ -510,7 +537,7 @@ pure val eval_witness_sometimesSubmittedNonUiWithLogs = (
   ("recordEvidenceField", 1, SC::RuntimeLogs),
   ("observe", 1, clearObservation),
   ("confirmSubmissionRead", 1),
-  ("setAttribution", 1, "a", "a", "a", true),
+  ("setAttribution", 1, anthropic, claudeOpus, claudeCode, true),
   ("submit", 1, "PR_a"))
 pure val eval_witness_sometimesSubmittedWithFailedEvidenceAndStaleIntake = (
   ("observeEvidence", 1, E::Declined, IH::NoObservation, 2),
@@ -522,7 +549,7 @@ pure val eval_witness_sometimesSubmittedWithFailedEvidenceAndStaleIntake = (
   ("declareChangeType", 1, SC::Docs),
   ("observe", 1, clearObservation),
   ("confirmSubmissionRead", 1),
-  ("setAttribution", 1, "a", "a", "a", true),
+  ("setAttribution", 1, anthropic, claudeOpus, claudeCode, true),
   ("submit", 1, "PR_a"))
 pure val eval_witness_sometimesSubmittedHumanOnly = (
   ("observeEvidence", 1, E::HumanOnly, IH::NoObservation, 2),
@@ -534,7 +561,7 @@ pure val eval_witness_sometimesSubmittedHumanOnly = (
   ("declareChangeType", 1, SC::Docs),
   ("observe", 1, clearObservation),
   ("confirmSubmissionRead", 1),
-  ("setAttribution", 1, "a", "a", "a", true),
+  ("setAttribution", 1, anthropic, claudeOpus, claudeCode, true),
   ("submit", 1, "PR_a"))
 pure val eval_witness_sometimesSubmittedWithoutRun = (
   ("observe", 1, clearObservation),
@@ -546,7 +573,7 @@ pure val eval_witness_sometimesSubmittedWithoutRun = (
   ("declareChangeType", 1, SC::Docs),
   ("observe", 1, clearObservation),
   ("confirmSubmissionRead", 1),
-  ("setAttribution", 1, "a", "a", "a", true),
+  ("setAttribution", 1, anthropic, claudeOpus, claudeCode, true),
   ("submit", 1, "PR_a"))
 pure val eval_witness_sometimesAccepted = (
   ("observe", 1, clearObservation),
@@ -557,7 +584,7 @@ pure val eval_witness_sometimesAccepted = (
   ("declareChangeType", 1, SC::Docs),
   ("observe", 1, clearObservation),
   ("confirmSubmissionRead", 1),
-  ("setAttribution", 1, "a", "a", "a", true),
+  ("setAttribution", 1, anthropic, claudeOpus, claudeCode, true),
   ("submit", 1, "PR_a"),
   ("recordMerge", githubCollector, openView))
 pure val eval_witness_sometimesAcceptedWithoutCredit = (
@@ -569,7 +596,7 @@ pure val eval_witness_sometimesAcceptedWithoutCredit = (
   ("declareChangeType", 1, SC::Docs),
   ("observe", 1, clearObservation),
   ("confirmSubmissionRead", 1),
-  ("setAttribution", 1, "a", "a", "a", true),
+  ("setAttribution", 1, anthropic, claudeOpus, claudeCode, true),
   ("submit", 1, "PR_a"),
   ("observeStanding", standingService, 1, 1, true),
   ("recordMerge", githubCollector, openView))
@@ -582,7 +609,7 @@ pure val eval_witness_sometimesAppealed = (
   ("declareChangeType", 1, SC::Docs),
   ("observe", 1, clearObservation),
   ("confirmSubmissionRead", 1),
-  ("setAttribution", 1, "a", "a", "a", true),
+  ("setAttribution", 1, anthropic, claudeOpus, claudeCode, true),
   ("submit", 1, "PR_a"),
   ("recordClose", githubCollector, SlopbotClose),
   ("appeal", 1))
@@ -595,7 +622,7 @@ pure val eval_witness_sometimesAppealedAfterSecondClosure = (
   ("declareChangeType", 1, SC::Docs),
   ("observe", 1, clearObservation),
   ("confirmSubmissionRead", 1),
-  ("setAttribution", 1, "a", "a", "a", true),
+  ("setAttribution", 1, anthropic, claudeOpus, claudeCode, true),
   ("submit", 1, "PR_a"),
   ("recordClose", githubCollector, SlopbotClose),
   ("appeal", 1),
@@ -611,7 +638,7 @@ pure val eval_witness_sometimesReopened = (
   ("declareChangeType", 1, SC::Docs),
   ("observe", 1, clearObservation),
   ("confirmSubmissionRead", 1),
-  ("setAttribution", 1, "a", "a", "a", true),
+  ("setAttribution", 1, anthropic, claudeOpus, claudeCode, true),
   ("submit", 1, "PR_a"),
   ("recordClose", githubCollector, SlopbotClose),
   ("reopen", githubCollector, true))
@@ -624,7 +651,7 @@ pure val eval_witness_sometimesAuthorCloseReopened = (
   ("declareChangeType", 1, SC::Docs),
   ("observe", 1, clearObservation),
   ("confirmSubmissionRead", 1),
-  ("setAttribution", 1, "a", "a", "a", true),
+  ("setAttribution", 1, anthropic, claudeOpus, claudeCode, true),
   ("submit", 1, "PR_a"),
   ("recordClose", githubCollector, AuthorClose),
   ("reopen", githubCollector, false))
@@ -637,7 +664,7 @@ pure val eval_witness_sometimesMergedWhileChangesRequested = (
   ("declareChangeType", 1, SC::Docs),
   ("observe", 1, clearObservation),
   ("confirmSubmissionRead", 1),
-  ("setAttribution", 1, "a", "a", "a", true),
+  ("setAttribution", 1, anthropic, claudeOpus, claudeCode, true),
   ("submit", 1, "PR_a"),
   ("requestChanges", githubCollector),
   ("recordMerge", githubCollector, openView))
@@ -650,7 +677,7 @@ pure val eval_witness_sometimesUncollectedMergeUncredited = (
   ("declareChangeType", 1, SC::Docs),
   ("observe", 1, clearObservation),
   ("confirmSubmissionRead", 1),
-  ("setAttribution", 1, "a", "a", "a", true),
+  ("setAttribution", 1, anthropic, claudeOpus, claudeCode, true),
   ("submit", 1, "PR_a"),
   ("recordMerge", githubCollector, { ...openView, paused: true }))
 pure val eval_witness_sometimesBannedCannotStart = (
@@ -692,7 +719,7 @@ pure val eval_witness_sometimesSelfReviewUncredited = (
   ("declareChangeType", 1, SC::Docs),
   ("observe", 1, clearObservation),
   ("confirmSubmissionRead", 1),
-  ("setAttribution", 1, "a", "a", "a", true),
+  ("setAttribution", 1, anthropic, claudeOpus, claudeCode, true),
   ("submit", 1, "PR_a"),
   ("review", 1, "a", true, { provider: "p", model: "m", client: "c" }))
 pure val eval_witness_sometimesRevised = (
@@ -704,7 +731,7 @@ pure val eval_witness_sometimesRevised = (
   ("declareChangeType", 1, SC::Docs),
   ("observe", 1, clearObservation),
   ("confirmSubmissionRead", 1),
-  ("setAttribution", 1, "a", "a", "a", true),
+  ("setAttribution", 1, anthropic, claudeOpus, claudeCode, true),
   ("submit", 1, "PR_a"),
   ("pushUpdate", 1, true))
 pure val eval_witness_sometimesRunRecorded = (
@@ -716,7 +743,7 @@ pure val eval_witness_sometimesRunRecorded = (
   ("declareChangeType", 1, SC::Docs),
   ("observe", 1, clearObservation),
   ("confirmSubmissionRead", 1),
-  ("setAttribution", 1, "a", "a", "a", true),
+  ("setAttribution", 1, anthropic, claudeOpus, claudeCode, true),
   ("submit", 1, "PR_a"),
   ("recordRun", slopServer, openedA))
 ```
