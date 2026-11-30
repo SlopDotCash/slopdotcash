@@ -223,7 +223,7 @@ function isRefusal(value: unknown): value is Refusal {
 function migrateEvent(registry: RepositoryRegistry, value: unknown): Json | null | Refusal {
   if (!isRecord(value)) return { refused: "ledger event must be an object" }
   if (typeof value.occurredAt !== "string" || Date.parse(value.occurredAt) < Date.parse(scoreV2EffectiveAt)) return value
-  if (value.category !== "merged-pull-request" && value.category !== "evaluated-contribution") return null
+  if (value.category !== "merged-pull-request" && value.category !== "evaluated-contribution") return value
   const repository = registry.registered.find((candidate) => candidate.id === value.repository)
   if (repository === undefined) return { refused: `unknown repository ${String(value.repository)}` }
   const scoreThirds = value.category === "merged-pull-request" ? 1 : Math.max(1, Math.round(Number(value.points) * 3))

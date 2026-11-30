@@ -1,0 +1,118 @@
+// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"
+import { assert, describe, it } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { leaderboardMethodology } from "../src/client/snapshot/methodology.vibe"
+import { type RegisteredRepository, type RepositoryRegistry, paymentReviewBasisOmittedReason, paymentReviewPolicy, paymentReviewPolicyAt, ruleVersion, schemaVersion, scoreWindowDays, verificationWindowDays } from "../src/client/snapshot/schema.vibe"
+import { adaptPullRequestLedger } from "../src/snapshot/adaptPr.vibe"
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+const repository: RegisteredRepository = {
+  id: "member-41/widgets",
+  owner: "member-41",
+  name: "widgets",
+  displayName: "member-41/widgets",
+  githubUrl: "https://github.com/member-41/widgets",
+  description: "Research tooling repository.",
+  integrationBranch: "develop",
+  projectId: "widgets",
+  nodeId: "R_9001",
+  aliases: [],
+}
+const registry: RepositoryRegistry = { registered: [repository], targets: [repository], projects: [{ id: "widgets", skillSourcePath: "skills/project-contributor-template" }] }
+const cutoff = "2026-11-20T00:00:00.000Z"
+const cutoffMs = Date.parse(cutoff)
+const windowFrom = new Date(cutoffMs - scoreWindowDays * 24 * 60 * 60 * 1000).toISOString()
+
+function actor(id: string, login: string) {
+  return { id, login, avatarUrl: `https://avatars.githubusercontent.com/u/${id.slice(2)}?v=4`, url: `https://github.com/${login}`, kind: "User" }
+}
+
+function deployedSchemaFive() {
+  const generatedAt = "2026-11-20T00:05:00.000Z"
+  return {
+    schemaVersion: "5",
+    repository: repository.id,
+    repositories: [{ id: repository.id, owner: repository.owner, name: repository.name, displayName: repository.displayName, githubUrl: repository.githubUrl, description: repository.description, integrationBranch: "develop", projectId: repository.projectId, role: "primary" }],
+    ruleVersion,
+    generatedAt,
+    sourceUpdatedAt: cutoff,
+    stale: false,
+    window: { days: scoreWindowDays, from: windowFrom, to: cutoff },
+    methodology: leaderboardMethodology,
+    source: {
+      provider: "github-graphql",
+      fetchedAt: generatedAt,
+      cutoffAt: cutoff,
+      repositoryId: "R_9001",
+      repositories: [{ id: repository.id, repositoryId: "R_9001" }],
+      requestCount: 1,
+      searchSliceCount: 1,
+      rateLimit: { cost: 1, limit: 5000, remaining: 4999, resetAt: generatedAt },
+      counts: { mergedPullRequests: 1, detailedMergedPullRequests: 1, closedIssues: 1, detailedClosedIssues: 1, resolvedIssues: 1, openIssues: 0, openPullRequests: 0 },
+      verificationWindow: { days: verificationWindowDays, from: windowFrom, to: cutoff },
+      evidenceVerification: { status: "complete", sourceCount: 0, artifactCount: 0, maxSources: 100, maxArtifacts: 200 },
+    },
+    leaders: [
+      { actor: actor("U_41", "member-41"), rawActivity: { comments: 0, reviews: 0, commits: 0, additions: 0, deletions: 0 } },
+      { actor: actor("U_42", "reviewer-42"), rawActivity: { comments: 0, reviews: 0, commits: 0, additions: 0, deletions: 0 } },
+    ],
+    ledger: [
+      {
+        id: "PR_1", actor: actor("U_41", "member-41"), category: "merged-pull-request", points: 1, occurredAt: "2026-11-10T00:00:00.000Z",
+        repository: repository.id, source: { id: "PR_1", kind: "pull-request", number: 1, title: "Fix widget", url: "https://github.com/member-41/widgets/pull/1" },
+        reason: "Accepted widget fix.",
+      },
+      {
+        id: "PR_1:review:R1", actor: actor("U_42", "reviewer-42"), category: "substantive-review", points: 3, occurredAt: "2026-11-12T00:00:00.000Z",
+        repository: repository.id, source: { id: "PRR_1", kind: "review", number: 1, title: "Review of widget fix", url: "https://github.com/member-41/widgets/pull/1#pullrequestreview-1" },
+        reason: "Substantive review of the widget fix.",
+      },
+      {
+        id: "ISS_5", actor: actor("U_42", "reviewer-42"), category: "resolved-issue", points: 4, occurredAt: "2026-11-14T00:00:00.000Z",
+        repository: repository.id, source: { id: "ISS_5", kind: "issue", number: 5, title: "Widget crashes", url: "https://github.com/member-41/widgets/issues/5" },
+        reason: "Resolved the widget crash.",
+      },
+    ],
+    reviewExclusions: [],
+    penalties: [],
+    opportunities: [],
+    attributions: [],
+    invalidAttributionMarkers: [],
+    attributionCoverage: { status: "missing", eligibleSourceCount: 0, validSourceCount: 0, missingSourceCount: 0, invalidSourceCount: 0, humanOnlySourceCount: 0 },
+    workQueue: { issues: [], pullRequests: [] },
+    paymentReviewBasisOmitted: { policy: paymentReviewPolicy, effectiveAt: paymentReviewPolicyAt, reason: paymentReviewBasisOmittedReason },
+  }
+}
+
+describe('Publish one complete window with exact counts (spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window")', () => {
+  it.live("a schema-5 ledger keeps its post-v2 review and issue events through the schema-6 migration", () => effect {
+    provide webCrypto {
+      const outcome: unknown = Effect.map(adaptPullRequestLedger(deployedSchemaFive(), registry, []), (snapshot) => {
+        const migrated = snapshot as {
+          readonly schemaVersion: string
+          readonly ledger: ReadonlyArray<{ readonly id: string }>
+          readonly leaders: ReadonlyArray<{ readonly actor: { readonly id: string }; readonly score: number; readonly scoreThirds: number; readonly points: Record<string, number> }>
+        }
+        return {
+          schemaVersion: migrated.schemaVersion,
+          ledger: migrated.ledger.map((event) => event.id),
+          leaders: migrated.leaders.map((entry) => ({
+            actor: entry.actor.id, score: entry.score, scoreThirds: entry.scoreThirds,
+            mergedPullRequests: entry.points.mergedPullRequests, resolvedIssues: entry.points.resolvedIssues, substantiveReviews: entry.points.substantiveReviews,
+          })),
+        }
+      }) catch (error) => error._tag
+      try same(outcome, {
+        schemaVersion,
+        ledger: ["ISS_5", "PR_1:review:R1", "PR_1"],
+        leaders: [
+          { actor: "U_42", score: 7, scoreThirds: 21, mergedPullRequests: 0, resolvedIssues: 4, substantiveReviews: 3 },
+          { actor: "U_41", score: 0, scoreThirds: 1, mergedPullRequests: 1 / 3, resolvedIssues: 0, substantiveReviews: 0 },
+        ],
+      })
+    }
+  })
+})
