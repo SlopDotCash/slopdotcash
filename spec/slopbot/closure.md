@@ -40,8 +40,10 @@ named verified source and never from request text.
 
 The observation binds project, permanent repository ID, item kind and node,
 head revision, content digest and author. An unknown source, installation,
-item state, coverage, assignment or author role refuses action and leaves the
-item recoverable for a later check. A draft, merged or closed item, a removed
+item state or coverage refuses every action and leaves the item recoverable
+for a later check. An unknown assignment or author role refuses closure only
+(the closing rule below) and still permits triage, the decision and the
+finding label. A draft, merged or closed item, a removed
 or suspended installation and a limited review cannot label, close or
 penalize. A paused, flagged or quarantined project (`SecurityOnly`) permits
 only an authorized security comment and the confirmed scam label. A retired
@@ -68,14 +70,14 @@ type ReviewIdentity = { project: int, repository: int, kind: ReviewItemKind, ite
 type SourceObservation = { identity: ReviewIdentity, scope: RepositoryScope, source: SourceStatus,
   installation: InstallationStatus, item: ItemCondition, closedBy: ClosedBy, draft: bool, coverage: Coverage,
   assignment: Assignment, authorRole: AuthorRole, projectRevision: int, consent: CC::SavedConsent,
-  file: PolicyFile, fileClosure: bool, modeCategory: F::Category, fileMode: CategoryMode, securityAuthorized: bool,
+  file: PolicyFile, fileClosure: bool, fileOverrides: List[CategoryOverride], securityAuthorized: bool,
   evidenceMissing: bool }
 pure val reviewedItem: ReviewIdentity = { project: 1, repository: 7, kind: PullRequest, itemNode: "pr",
   revision: "head", contentDigest: "review", author: 5 }
 pure val unknownSource: SourceObservation = { identity: reviewedItem, scope: Unregistered, source: SourceUnknown,
   installation: InstallationUnknown, item: ItemUnknown, closedBy: NotClosed, draft: false, coverage: CoverageUnknown,
   assignment: AssignmentUnknown, authorRole: RoleUnknown, projectRevision: 0, consent: CC::Absent,
-  file: FileInvalid, fileClosure: false, modeCategory: F::NoFinding, fileMode: ModeOff, securityAuthorized: false,
+  file: FileInvalid, fileClosure: false, fileOverrides: List(), securityAuthorized: false,
   evidenceMissing: false }
 pure def sourceUsable(o: SourceObservation, identity: ReviewIdentity): bool =
   o.identity == identity and o.source == SourceCurrent and o.installation == InstallationActive and
@@ -93,12 +95,15 @@ pure def lawLimitedCoverageNeverActs(sampleObservation: SourceObservation, ident
 
 Source `projectRepositoryConfig`: effective closure is the saved project
 consent and the file's `closure` value; a missing file defers to the saved
-consent with the default category modes; an invalid file is label-only for
-every category and never closes. A category that can never close
-(`out_of_scope`) is label-only even if a file asks for closure. The default
-mode of `missing_evidence` is close (`DEFAULT_CATEGORIES` in `contracts.ts`
-since #3063); whether such a finding may close is the evidence path of the
-closing rule below.
+consent with the default category modes; a valid file sets the modes it
+lists and leaves every other category at its default mode; an invalid file
+is label-only for every category and never closes. A category that can never
+close (`out_of_scope`) is label-only even if a file asks for closure. The
+default modes (`DEFAULT_CATEGORIES` in `contracts.ts`) are off for `none`,
+label for `out_of_scope` and `low_quality`, and close for every other
+category, `missing_evidence` included since #3063. So without a file a
+low-quality finding is only labeled, and whether a `missing_evidence`
+finding may close is the evidence path of the closing rule below.
 
 ```quint
 pure def defaultMode(category: F::Category): CategoryMode =
@@ -109,9 +114,8 @@ pure def effectiveMode(o: SourceObservation, category: F::Category): CategoryMod
   if (category == F::NoFinding) ModeOff
   else if (o.file == FileInvalid) ModeLabel
   else if (o.file == FileAbsent) defaultMode(category)
-  else if (o.modeCategory != category) ModeOff
-  else if (F::neverCloses(category) and o.fileMode == ModeClose) ModeLabel
-  else o.fileMode
+  else if (F::neverCloses(category) and fileModeOf(o.fileOverrides, category) == ModeClose) ModeLabel
+  else fileModeOf(o.fileOverrides, category)
 pure def effectiveClosure(o: SourceObservation): bool =
   CC::consents(o.consent) and (o.file == FileAbsent or (o.file == FileValid and o.fileClosure))
 pure def lawMissingConsentNeverCloses(sampleObservation: SourceObservation): bool =
@@ -156,9 +160,10 @@ outside the safe range is `ValueOther`.
 type FileValue = ValueMissing | ValueBool | ValueInteger | ValueText | ValueObject | ValueOther
 type CategoryOverride = { categoryKey: str, modeName: str }
 type RepositoryFile = { jsonObject: bool, truncated: bool, fileKeys: List[str], versionValue: FileValue,
-  versionNumber: int, audienceValue: FileValue, audienceText: str, issuesValue: FileValue,
-  pullRequestsValue: FileValue, closureValue: FileValue, closureSetting: bool, reviewExemptValue: FileValue,
-  capValue: FileValue, capNumber: int, categoriesValue: FileValue, overrides: List[CategoryOverride] }
+  versionNumber: int, audienceValue: FileValue, audienceText: str, issuesValue: FileValue, issuesSetting: bool,
+  pullRequestsValue: FileValue, pullRequestsSetting: bool, closureValue: FileValue, closureSetting: bool,
+  reviewExemptValue: FileValue, reviewExemptSetting: bool, capValue: FileValue, capNumber: int,
+  categoriesValue: FileValue, overrides: List[CategoryOverride] }
 pure val fileConfigKeys = Set("version", "audience", "issues", "pullRequests", "closure", "reviewExempt",
   "dailyCloseCap", "categories")
 pure val fileCategoryKeys = Set("spam", "scam", "empty", "duplicate", "out_of_scope", "busywork",
@@ -181,8 +186,21 @@ pure def repositoryFileValid(f: RepositoryFile): bool =
   (f.categoriesValue == ValueMissing or (f.categoriesValue == ValueObject and f.overrides.every(o => validOverride(o))))
 pure def policyFileOf(present: bool, f: RepositoryFile): PolicyFile =
   if (not(present)) FileAbsent else if (repositoryFileValid(f)) FileValid else FileInvalid
-pure def fileClosureOf(f: RepositoryFile): bool =
-  repositoryFileValid(f) and f.closureValue == ValueBool and f.closureSetting
+pure def fileFlagOf(f: RepositoryFile, flagValue: FileValue, flagSetting: bool, absentSetting: bool): bool =
+  if (repositoryFileValid(f) and flagValue == ValueBool) flagSetting else absentSetting
+pure def fileIssuesOf(f: RepositoryFile): bool = fileFlagOf(f, f.issuesValue, f.issuesSetting, true)
+pure def filePullRequestsOf(f: RepositoryFile): bool = fileFlagOf(f, f.pullRequestsValue, f.pullRequestsSetting, true)
+pure def fileClosureOf(f: RepositoryFile): bool = fileFlagOf(f, f.closureValue, f.closureSetting, false)
+pure def fileReviewExemptOf(f: RepositoryFile): bool = fileFlagOf(f, f.reviewExemptValue, f.reviewExemptSetting, false)
+pure def categoryKeyOf(category: F::Category): str =
+  if (category == F::Spam) "spam" else if (category == F::Scam) "scam" else if (category == F::EmptyItem) "empty"
+  else if (category == F::Duplicate) "duplicate" else if (category == F::OutOfScope) "out_of_scope"
+  else if (category == F::Busywork) "busywork" else if (category == F::MissingEvidence) "missing_evidence"
+  else if (category == F::Gaming) "gaming" else if (category == F::LowQuality) "low_quality" else "none"
+pure def modeNamed(modeName: str): CategoryMode =
+  if (modeName == "off") ModeOff else if (modeName == "close") ModeClose else ModeLabel
+pure def fileModeOf(overrides: List[CategoryOverride], category: F::Category): CategoryMode =
+  overrides.foldl(defaultMode(category), (mode, o) => if (o.categoryKey == categoryKeyOf(category)) modeNamed(o.modeName) else mode)
 pure def fileDailyCloseCap(f: RepositoryFile): int =
   if (repositoryFileValid(f) and f.capValue == ValueInteger) f.capNumber else fileDefaultDailyCloseCap
 pure def lawFileCapWithinRange(sampleFile: RepositoryFile): bool =
@@ -200,16 +218,28 @@ pure def lawUnknownCategoryKeyInvalidates(sampleFile: RepositoryFile): bool =
     implies not(repositoryFileValid(sampleFile))
 pure def lawMissingFileDefersToProject(sampleFile: RepositoryFile): bool =
   policyFileOf(false, sampleFile) == FileAbsent
+pure def lawCategoryKeysNameEveryFinding(category: F::Category): bool =
+  fileCategoryKeys.contains(categoryKeyOf(category)) iff category != F::NoFinding
+pure def lawUnlistedCategoryKeepsDefault(sampleFile: RepositoryFile, category: F::Category): bool =
+  not(sampleFile.overrides.some(o => o.categoryKey == categoryKeyOf(category))) implies
+    fileModeOf(sampleFile.overrides, category) == defaultMode(category)
+pure def lawAbsentSettingsUseDefaults(category: F::Category): bool =
+  fileIssuesOf(minimalFile) and filePullRequestsOf(minimalFile) and not(fileClosureOf(minimalFile)) and
+  not(fileReviewExemptOf(minimalFile)) and fileDailyCloseCap(minimalFile) == fileDefaultDailyCloseCap and
+  fileModeOf(minimalFile.overrides, category) == defaultMode(category)
 pure val minimalFile: RepositoryFile = { jsonObject: true, truncated: false, fileKeys: List("version", "audience"),
   versionValue: ValueInteger, versionNumber: 1, audienceValue: ValueText, audienceText: "protection",
-  issuesValue: ValueMissing, pullRequestsValue: ValueMissing, closureValue: ValueMissing, closureSetting: false,
-  reviewExemptValue: ValueMissing, capValue: ValueMissing, capNumber: 0, categoriesValue: ValueMissing, overrides: List() }
+  issuesValue: ValueMissing, issuesSetting: false, pullRequestsValue: ValueMissing, pullRequestsSetting: false,
+  closureValue: ValueMissing, closureSetting: false, reviewExemptValue: ValueMissing, reviewExemptSetting: false,
+  capValue: ValueMissing, capNumber: 0, categoriesValue: ValueMissing, overrides: List() }
 pure val sampleFileValues = Set(minimalFile,
   { ...minimalFile, fileKeys: List("version", "audience", "closure", "dailyCloseCap"), closureValue: ValueBool,
     closureSetting: true, capValue: ValueInteger, capNumber: 200 },
   { ...minimalFile, capValue: ValueInteger, capNumber: 201 }, { ...minimalFile, versionNumber: 2 },
   { ...minimalFile, audienceText: "everyone" }, { ...minimalFile, fileKeys: List("version", "audience", "extra") },
   { ...minimalFile, truncated: true }, { ...minimalFile, jsonObject: false }, { ...minimalFile, issuesValue: ValueText },
+  { ...minimalFile, fileKeys: List("version", "audience", "issues", "reviewExempt"), issuesValue: ValueBool,
+    reviewExemptValue: ValueBool, reviewExemptSetting: true },
   { ...minimalFile, categoriesValue: ValueObject, overrides: List({ categoryKey: "missing_evidence", modeName: "close" }) },
   { ...minimalFile, categoriesValue: ValueObject, overrides: List({ categoryKey: "out_of_scope", modeName: "close" }) },
   { ...minimalFile, categoriesValue: ValueObject, overrides: List({ categoryKey: "none", modeName: "off" }) })
@@ -661,7 +691,7 @@ They do not bound production values.
 pure val verifiedSource: SourceObservation = { identity: reviewedItem, scope: Active, source: SourceCurrent,
   installation: InstallationActive, item: ItemOpen, closedBy: NotClosed, draft: false, coverage: CoverageComplete,
   assignment: Unassigned, authorRole: NonMaintainer, projectRevision: 3, consent: CC::Enabled,
-  file: FileAbsent, fileClosure: false, modeCategory: F::NoFinding, fileMode: ModeOff, securityAuthorized: false,
+  file: FileAbsent, fileClosure: false, fileOverrides: List(), securityAuthorized: false,
   evidenceMissing: false }
 pure val ownRun: PrOpenedEvent = { actor: 5, sessionActor: 5, project: 1, repository: 7, prNode: "pr" }
 pure val eligibleParticipation: ParticipationEvidence = { member: 5, membership: MemberActive,
@@ -680,8 +710,11 @@ pure val observationValues = Set(eligibleGate, { ...eligibleGate, seq: 2 },
 pure val sampleObservationValues = Set(verifiedSource,
   { ...verifiedSource, scope: ReversalOnly }, { ...verifiedSource, consent: CC::Absent },
   { ...verifiedSource, consent: CC::Disabled }, { ...verifiedSource, coverage: CoverageLimited },
-  { ...verifiedSource, file: FileValid, fileClosure: false, modeCategory: F::Spam, fileMode: ModeClose },
-  { ...verifiedSource, file: FileValid, fileClosure: true, modeCategory: F::OutOfScope, fileMode: ModeClose },
+  { ...verifiedSource, file: FileValid, fileClosure: false,
+    fileOverrides: List({ categoryKey: "spam", modeName: "close" }) },
+  { ...verifiedSource, file: FileValid, fileClosure: true },
+  { ...verifiedSource, file: FileValid, fileClosure: true,
+    fileOverrides: List({ categoryKey: "out_of_scope", modeName: "close" }) },
   { ...verifiedSource, file: FileInvalid }, { ...verifiedSource, assignment: Assigned },
   { ...verifiedSource, authorRole: RoleUnknown }, { ...verifiedSource, item: ItemClosed, closedBy: ClosedByHuman })
 pure val sampleRunValues = Set(eligibleParticipation,

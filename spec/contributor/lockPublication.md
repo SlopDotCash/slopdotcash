@@ -19,7 +19,10 @@ directory belongs to a dead owner it is quarantined first; any other owner is
 contention. Publication renames the candidate into place. When the caller
 quarantined a stale owner, that tombstone must be removed; if removal fails
 the unpublished acquisition is rolled back, and the possibly damaged prior
-directory is never restored. A committed directory is not a returned handle
+directory is never restored. If the rollback fails too, the caller's committed
+directory stays canonical with no returned handle; the acquisition reports it
+as committed without a handle, and only manual recovery after every affected
+process stopped clears it. A committed directory is not a returned handle
 until the guard is removed; a guard that cannot be removed blocks everyone
 until manual recovery.
 
