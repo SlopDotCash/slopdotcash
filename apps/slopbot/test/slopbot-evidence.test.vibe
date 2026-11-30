@@ -133,6 +133,8 @@ it.live('A renamed integration branch leaves indirect acceptance unresolved and 
     const closed = world.fake.world.addPull({ repo: repository, number: 5, author: "ada", state: "closed", headSha: world.head, commits: [world.head] })
     world.fake.world.addComment(repository, 5, { author: "grace", body: `Integrated in https://github.com/${repository}/commit/${world.merge}.` })
     world.fake.world.setBranch(repository, "release/develop", world.merge)
+    const other = world.fake.world.addCommit(repository, { branch: "other-evidence", parents: [world.merge], author: "carol", files: { "README.md": "Unrelated work\n" } })
+    world.fake.world.addPull({ repo: repository, number: 6, author: "carol", headSha: other, commits: [other] })
     return closed
   })
   const root = `/repos/${repository}`
@@ -141,7 +143,7 @@ it.live('A renamed integration branch leaves indirect acceptance unresolved and 
   try failNext(world.fake, `GET ${root}/branches/development`, { status: 301 })
   provide githubOver(world), acceptanceWith(() => Effect.succeed({ references: [], limitations: [] })) {
     const held = try collectEvidence({ repository, number: pull, policy })
-    const independent = try collectEvidence({ repository, number: 3, policy })
+    const independent = try collectEvidence({ repository, number: 6, policy })
     const current = try collectEvidence({ repository, number: pull, policy: { ...policy, integrationBranch: "release/develop" } })
     try failNext(world.fake, `GET ${removed}`, { status: 503 })
     const unavailable = collectEvidence({ repository, number: pull, policy }) catch (error) => error._tag
@@ -153,7 +155,7 @@ it.live('A renamed integration branch leaves indirect acceptance unresolved and 
       slashRefReads: requested(world, /^GET \/repos\/ada\/widgets\/git\/ref\/heads\/release\/develop$/u),
       aliases: requested(world, /^GET \/repos\/ada\/widgets\/branches\//u),
       unavailable,
-    }, { held: true, independent: 3, current: true, exactReads: 2, slashRefReads: 1, aliases: 0, unavailable: "GitHubUnavailable" })
+    }, { held: true, independent: 6, current: true, exactReads: 2, slashRefReads: 1, aliases: 0, unavailable: "GitHubUnavailable" })
   }
 })
 
