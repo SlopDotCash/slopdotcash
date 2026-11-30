@@ -5216,7 +5216,7 @@
     },
     {
       "path": "spec/contributor/evidence.md",
-      "sha256": "03895ad20282c0fa6f1cae8c93c69fbd67ce2072c79363b2905a4a27460c2a5b",
+      "sha256": "dc0b8bad867b0bbd858c98767d99ed41a637a6b955a730dab983753be1e9c81c",
       "module": "contributor__evidence",
       "stories": [
         {
@@ -5236,7 +5236,7 @@
             "RunReply",
             "UploadReply",
             "SignedReceipt",
-            "Evidence",
+            "EvidenceState",
             "maxTraceBytes",
             "signatureVerifier",
             "slopServer",
@@ -6681,7 +6681,7 @@
     },
     {
       "path": "spec/contributor/runEvidence.md",
-      "sha256": "440ff1aa7ed17ff669e2f4039dba6dbbfcc5cad68d84832cc908c92d3d09ad05",
+      "sha256": "cfed1c3db2964938a04b45c59c6047c2770c446c42fc33ccf22bb166a1d0098a",
       "module": "contributor__runEvidence",
       "stories": [
         {
