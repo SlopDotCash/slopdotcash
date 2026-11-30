@@ -26,7 +26,7 @@ interface Range {
   newPosition: number
 }
 
-interface CarrierOrdinaryChange {
+export interface CarrierOrdinaryChange {
   readonly sha: string
   readonly parentSha: string
 }
@@ -48,10 +48,13 @@ export interface CarrierPathClaim {
   readonly deletions: number
 }
 
-export interface RetainedCarrierAlias {
-  readonly canonicalSha: string
+export interface RetainedCarrierEdits {
   readonly additions: ReadonlyArray<string>
   readonly deletions: ReadonlyArray<string>
+}
+
+export interface RetainedCarrierAlias extends RetainedCarrierEdits {
+  readonly canonicalSha: string
 }
 
 export interface CarrierPathLines {
@@ -62,6 +65,7 @@ export interface CarrierPathLines {
   readonly unresolvedAdditions: number
   readonly unresolvedDeletions: number
   readonly retainedAlias?: RetainedCarrierAlias
+  readonly retainedTail?: ReadonlyArray<RetainedCarrierAlias>
 }
 
 const oid = /^[0-9a-f]{40}$/u
@@ -217,11 +221,20 @@ export effect function carrierAliasIngress(directory: string, path: string, cano
   })
 }
 
-effect function carrierPathLines(directory: string, request: CarrierLineRequest, path: string, candidates: ReadonlyArray<CarrierOrdinaryChange>, alias: VerifiedCarrierAlias | undefined) {
+effect function carrierPathLines(directory: string, request: CarrierLineRequest, path: string, candidates: ReadonlyArray<CarrierOrdinaryChange>, alias: VerifiedCarrierAlias | undefined, prefixSha?: string) {
   const { baseSha, acceptedSha } = request
   const accepted = try editsOf(directory, baseSha, acceptedSha, path)
   const baseBlame = try blameOf(directory, baseSha, path, accepted.deletions)
   const acceptedBlame = try blameOf(directory, acceptedSha, path, accepted.additions)
+  const prefixEdits = prefixSha === undefined ? undefined : try editsOf(directory, baseSha, prefixSha, path)
+  const prefixBlame = prefixSha === undefined || prefixEdits === undefined ? undefined : try blameOf(directory, prefixSha, path, prefixEdits.additions)
+  const carriedAdditions = new Map<string, number>()
+  for (const position of prefixEdits?.additions.keys() ?? []) {
+    const row = prefixBlame?.get(position)
+    if (row === undefined) throw new CarrierLineProofUnavailable({ reason: unavailable })
+    const key = JSON.stringify([sourceLine(row), prefixEdits?.additions.get(position)])
+    carriedAdditions.set(key, (carriedAdditions.get(key) ?? 0) + 1)
+  }
   const byCommit = new Map<string, Edits>()
   const removalCandidates = new Map<string, Array<{ readonly sha: string; readonly text: string }>>()
   for (const { sha, parentSha } of candidates) {
@@ -239,18 +252,30 @@ effect function carrierPathLines(directory: string, request: CarrierLineRequest,
   }
   const claims = new Map<string, { additions: number; deletions: number }>()
   const retained: { additions: string[]; deletions: string[] } = { additions: [], deletions: [] }
+  const tail = new Map<string, { additions: string[]; deletions: string[] }>()
   function count(sha: string, kind: "additions" | "deletions", text: string) {
     const entry = claims.get(sha) ?? { additions: 0, deletions: 0 }
     entry[kind] += 1
     claims.set(sha, entry)
     if (alias?.canonicalSha === sha) retained[kind].push(text)
+    if (prefixSha !== undefined) {
+      const signed = tail.get(sha) ?? { additions: [], deletions: [] }
+      signed[kind].push(text)
+      tail.set(sha, signed)
+    }
   }
   let unresolvedAdditions = 0
   for (const [position, edit] of accepted.additions) {
     const identity = acceptedBlame.get(position)
     if (identity === undefined) throw new CarrierLineProofUnavailable({ reason: unavailable })
-    if (identity.path === path && byCommit.get(identity.sha)?.additions.get(identity.number) === edit) {
+    const direct = identity.path === path && byCommit.get(identity.sha)?.additions.get(identity.number) === edit
+    const carriedKey = prefixEdits === undefined ? "" : JSON.stringify([sourceLine(identity), edit])
+    const carried = carriedAdditions.get(carriedKey) ?? 0
+    if (direct && carried > 0) throw new CarrierLineProofUnavailable({ reason: unavailable })
+    if (direct) {
       count(identity.sha === alias?.repeatedSha ? alias.canonicalSha : identity.sha, "additions", edit)
+    } else if (carried > 0) {
+      carriedAdditions.set(carriedKey, carried - 1)
     } else unresolvedAdditions += 1
   }
   let unresolvedDeletions = 0
@@ -265,8 +290,10 @@ effect function carrierPathLines(directory: string, request: CarrierLineRequest,
       options.some(({ sha, text }) => sha === alias.canonicalSha && text === edit) &&
       options.some(({ sha, text }) => sha === alias.repeatedSha && text === edit) ? alias.canonicalSha : undefined
     const owner = original ?? canonical
+    const carried = prefixEdits?.deletions.get(position) === edit
+    if (owner !== undefined && carried) throw new CarrierLineProofUnavailable({ reason: unavailable })
     if (owner !== undefined) count(owner, "deletions", edit)
-    else unresolvedDeletions += 1
+    else if (!carried) unresolvedDeletions += 1
   }
   return {
     path,
@@ -276,6 +303,7 @@ effect function carrierPathLines(directory: string, request: CarrierLineRequest,
     unresolvedAdditions,
     unresolvedDeletions,
     ...(alias === undefined ? {} : { retainedAlias: { canonicalSha: alias.canonicalSha, ...retained } }),
+    ...(prefixSha === undefined ? {} : { retainedTail: [...tail].map(([canonicalSha, edits]) => ({ canonicalSha, ...edits })) }),
   } satisfies CarrierPathLines
 }
 
@@ -352,4 +380,29 @@ export effect function verifyCarrierLines(directory: string, request: CarrierLin
     paths.push(try carrierPathLines(directory, request, path, candidates.get(path) ?? [], byPath.get(path)))
   }
   return { baseSha, acceptedSha, paths } satisfies CarrierLineProof
+}
+
+
+export effect function verifyCarrierTailLines(directory: string, request: CarrierLineRequest, prefixSha: string, tail: ReadonlyArray<CarrierOrdinaryChange>) {
+  const accepted = new Map((try changedPaths(directory, request.baseSha, request.acceptedSha)).map((change) => [change.path, change.text] as const))
+  const paths = try changedPaths(directory, prefixSha, request.acceptedSha)
+  const touched = new Map<string, CarrierOrdinaryChange[]>(paths.map(({ path }) => [path, []] as const))
+  for (const member of tail) {
+    for (const { path, text } of try changedPaths(directory, member.parentSha, member.sha)) {
+      const candidates = touched.get(path)
+      if (candidates !== undefined) {
+        if (!text) throw new CarrierLineProofUnavailable({ reason: unavailable })
+        candidates.push(member)
+      }
+    }
+  }
+  const residual: CarrierPathLines[] = []
+  for (const { path, text } of paths) {
+    const candidates = touched.get(path)
+    if (!text || accepted.get(path) !== true || candidates === undefined || candidates.length === 0) throw new CarrierLineProofUnavailable({ reason: unavailable })
+    const lines = try carrierPathLines(directory, request, path, candidates, undefined, prefixSha)
+    if (lines.unresolvedAdditions !== 0 || lines.unresolvedDeletions !== 0) throw new CarrierLineProofUnavailable({ reason: "Native carrier residual contains unresolved accepted lines" })
+    residual.push(lines)
+  }
+  return residual
 }
