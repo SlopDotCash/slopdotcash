@@ -32048,7 +32048,7 @@
     },
     {
       "path": "spec/settlement/signer.md",
-      "sha256": "b86d0d7c19d8ab436da26514e74dd2418ec6540482eefc571140f7a93491dde5",
+      "sha256": "fb4ca0f84d1e85f2362f9805112d3fb46bf6cd1e3acf145bfa08bd5b3655ac5c",
       "module": "settlement__signer",
       "stories": [
         {
@@ -32230,18 +32230,24 @@
             "reviewedActivation",
             "mainnetExecution",
             "stackMaySign",
+            "BindingScope",
+            "stackMayBind",
+            "lawTestStackRefusesPrivateBinding",
+            "lawTestStackBindsOrdinaryOnTestNetworks",
+            "lawProductionBindsBothScopesOnEnabledMainnets",
             "lawProductionNeverPays",
             "lawTestKeyNeverSignsMainnet",
             "lawDisabledMainnetSignsNothing",
             "lawProductionNeverSignsTestNetworks",
             "stackValues",
+            "scopeValues",
             "activationValues",
             "networkValues"
           ]
         },
         {
           "heading": "Story: Restrict every service operation / Simulation samples exercise missing, matching and conflicting evidence",
-          "line": 419,
+          "line": 429,
           "definitions": [
             "actorValues",
             "attemptValues",
