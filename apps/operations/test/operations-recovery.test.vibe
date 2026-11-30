@@ -5,7 +5,8 @@ import { type Served, serve } from "@repo/platform/testing/chains"
 import { cloudflareApi as cloudflareFake } from "@repo/platform/testing/cloudflare"
 import { repoRoot } from "@repo/platform/testing/paths"
 import { Response } from "miniflare"
-import { ControlPlane, controlPlane } from "../src/qualification/recovery/account.vibe"
+import { ControlPlane, controlPlane, readPrivateObject } from "../src/qualification/recovery/account.vibe"
+import { productionRestore } from "../src/qualification/recovery/productionRestore.vibe"
 import { safeFailure } from "../src/qualification/recovery/hosted.vibe"
 import { protectedWorkflow } from "../src/qualification/recovery/plan.vibe"
 import { recovery } from "../src/qualification/recovery/recovery.vibe"
@@ -54,6 +55,31 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
         try same(listed, [queue])
         try same(Exit.isFailure(refused) ? safeFailure(refused.cause) : undefined, { kind: "ControlRefused", reason: "queues", status: 200, cloudflareCodes: [10000] })
       }
+    }, {
+      CLOUDFLARE_ACCOUNT_ID: accountId,
+      CLOUDFLARE_API_TOKEN: "journey-token",
+      CLOUDFLARE_API_BASE_URL: `${served.url}/client/v4`,
+    })
+  }))
+
+  it.effect('Production scanner restore needs the protected operator; private receipt transport returns exact bytes and only a typed refusal (spec/operations/backup.md, "Restoration verifies the whole chain and reads back the exact bytes, never over live evidence")', () => scoped(effect {
+    const context = { GITHUB_RUN_ID: "4242", GITHUB_RUN_ATTEMPT: "1", GITHUB_ACTIONS: "true", GITHUB_TRIGGERING_ACTOR: "unrelated" }
+    const selected = ["inspect", "2026-11-29", "0", "0"]
+    try same(try configured(settled(productionRestore(selected)), context), "ProductionRestoreRefused: Protected operator workflow required")
+    const bytes = new TextEncoder().encode(' { "fixture": "disposable" }\n')
+    const served = try acquireRelease(promise(() => serve((request) => {
+      const resource = new URL(request.url).pathname.split("/").at(-1)
+      if (resource === "receipt.json") return new Response(bytes)
+      if (resource === "access-denied.json") return new Response("private detail", { status: 403 })
+      return new Response(null, { status: 404 })
+    })), (server) => promise(() => server.close()))
+    try configured(effect {
+      const restored = try readPrivateObject("test receipt", "r2/buckets/fixture/objects/receipt.json")
+      const absent = try readPrivateObject("test receipt", "r2/buckets/fixture/objects/missing.json")
+      const denied = try exit(readPrivateObject("test receipt", "r2/buckets/fixture/objects/access-denied.json"))
+      try same(restored, bytes)
+      try same(absent, undefined)
+      try same(Exit.isFailure(denied) ? safeFailure(denied.cause) : undefined, { kind: "ControlRefused", reason: "test receipt", status: 403, cloudflareCodes: [] })
     }, {
       CLOUDFLARE_ACCOUNT_ID: accountId,
       CLOUDFLARE_API_TOKEN: "journey-token",
