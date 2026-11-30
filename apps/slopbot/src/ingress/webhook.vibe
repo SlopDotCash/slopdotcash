@@ -1,4 +1,4 @@
-// spec/slopbot/webhookDelivery.md, "Bounded bytes and strict object decoding are required"; spec/slopbot/webhookDelivery.md, "Current registration determines valuation and queue scope"; spec/slopbot/webhookDelivery.md, "An opened pull request carrying the participation footer waits 60 seconds for its receipt while the evidence switch is on"; spec/slopbot/webhookDelivery.md, "An accepted reopen pins exact source before sending"; spec/slopbot/readyLabel.md, "A push, a review decision or a finished review queues a check, and the pull request's own events are GitHub's"; spec/slopbot/closureActivation.md, "The missing-evidence closure has its own reviewed switch, which needs no model qualification"; spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row"
+// spec/slopbot/webhookDelivery.md, "Bounded bytes and strict object decoding are required"; spec/slopbot/eventLog.md, "A verified delivery for a public repository is recorded once, whatever its registration, and a failed record never changes the webhook's answer"; spec/slopbot/webhookDelivery.md, "Current registration determines valuation and queue scope"; spec/slopbot/webhookDelivery.md, "An opened pull request carrying the participation footer waits 60 seconds for its receipt while the evidence switch is on"; spec/slopbot/webhookDelivery.md, "An accepted reopen pins exact source before sending"; spec/slopbot/readyLabel.md, "A push, a review decision or a finished review queues a check, and the pull request's own events are GitHub's"; spec/slopbot/closureActivation.md, "The missing-evidence closure has its own reviewed switch, which needs no model qualification"; spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row"
 import { idList, secret } from "@repo/platform/config"
 import { sha256Hex } from "@repo/platform/crypto"
 import { verifyWebhook } from "@repo/platform/github/webhook"
@@ -10,6 +10,7 @@ import { slopbotPostGithubWebhook as refusals } from "../client/refusals.vibe"
 import { servedProjects } from "../installation/notices.vibe"
 import type { Change } from "../installation/store.vibe"
 import { feeCheckWanted } from "../fee/dispatch.vibe"
+import { eventRecord, recordEvent } from "../events/log.vibe"
 import { send } from "../jobs/job.vibe"
 import { readyLabelWanted } from "../ready/store.vibe"
 import { type RepositoryRef, observe, unregistered } from "../scope/facts.vibe"
@@ -209,6 +210,10 @@ export effect function webhook() {
   const eventName = http.headers["x-github-event"] ?? ""
   const deliveryId = http.headers["x-github-delivery"] ?? ""
   const decoded = try decodedPayload(read, deliveryId, http.headers["content-type"])
+  const logged = decoded.payload === undefined ? undefined : eventRecord(eventName, deliveryId, decoded.payload, verified)
+  if (logged !== undefined) recordEvent(logged) catch effect (error) => {
+    try Effect.logError("slopbot event log write failed", { delivery: deliveryId, failure: error._tag })
+  }
   const parsed = decoded.payload === undefined ? undefined : try parse(eventName, deliveryId, decoded.payload, settings.appUserId)
   const claimable = try stepped(authenticated, { type: "decode", requestId, decodedBytes: bytes, strictUtf8: decoded.strictUtf8, jsonObject: decoded.jsonObject, body: parsed?.body ?? { ...noBody, deliveryId } })
   if (settled(claimable) || parsed === undefined) return replied(claimable, decoded.refusal)
