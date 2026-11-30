@@ -15011,7 +15011,7 @@
     },
     {
       "path": "spec/operations/dailyCollection.md",
-      "sha256": "ae62027bd70bfa0191f353615cc765d8df24efeb183b85e6b191c433d2e09f51",
+      "sha256": "2ecd852f88225c486e9394e0b32ca5a4ea325a15112c963ccd8add46896bf374",
       "module": "operations__dailyCollection",
       "stories": [
         {
@@ -15038,7 +15038,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A superseded collection is published by a retained-data release at most three times and never replaces newer data",
-          "line": 66,
+          "line": 72,
           "definitions": [
             "maxPublishAttempts",
             "failedJobReruns",
@@ -15059,7 +15059,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A failed collection with a checkpoint is resumed once, never a resume of a resume",
-          "line": 108,
+          "line": 122,
           "definitions": [
             "resumeQuietMinutes",
             "resumePollMinutes",
@@ -15072,8 +15072,22 @@
           ]
         },
         {
-          "heading": "Story: Keep published contribution data fresh without a person watching it / A follow-up acts only on a completed trusted main release, and publishes before it resumes",
-          "line": 132,
+          "heading": "Story: Keep published contribution data fresh without a person watching it / A failed collection that cannot be resumed starts afresh, at most twice a UTC day",
+          "line": 148,
+          "definitions": [
+            "maxFreshStartsPerDay",
+            "freshStartAllowed",
+            "canFreshStart",
+            "freshStart",
+            "alwaysFreshStartsCapped",
+            "lawFreshStartNeverPastCap",
+            "sometimesFreshStartAfterEarlyFailure",
+            "sometimesFreshStartsStopAtCap"
+          ]
+        },
+        {
+          "heading": "Story: Keep published contribution data fresh without a person watching it / A follow-up acts only on a completed trusted main release, and publishes before it resumes or starts afresh",
+          "line": 183,
           "definitions": [
             "FollowedRun",
             "ReleaseRead",
@@ -15082,12 +15096,13 @@
             "followUpOf",
             "lawFollowUpOnlyTrustedCompleted",
             "lawResumeNeverResumedAgain",
+            "lawFreshOnlyAfterFailure",
             "lawPublishedReleaseNotRepublished"
           ]
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / Live data older than 48 hours fails the daily run",
-          "line": 164,
+          "line": 220,
           "definitions": [
             "staleLiveMillis",
             "liveDataStale",
@@ -15097,13 +15112,14 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / Simulation samples cover trusted and untrusted runs and the stale boundary",
-          "line": 178,
+          "line": 234,
           "definitions": [
             "trustedRun",
             "followedValues",
             "repositoryValues",
             "releaseValues",
             "liveAgeMillisValues",
+            "failedTodayValues",
             "liveValues",
             "dataValues",
             "liveAtValues",
@@ -15120,6 +15136,10 @@
         {
           "target": "../points/retainedFreshness.md",
           "line": 15
+        },
+        {
+          "target": "../points/retainedFreshness.md",
+          "line": 79
         }
       ]
     },
@@ -20999,12 +21019,16 @@
     },
     {
       "path": "spec/points/retainedFreshness.md",
-      "sha256": "bfa35a52bbbe02c49a3c03dcb0019e9ba0515a13fe51d639de306d83aa2c22f7",
+      "sha256": "f98099ceddbe49d625bb32874bff004c51e7de4ad2eec8718d4109d6a5b0d36e",
       "module": "points__retainedFreshness",
       "stories": [
         {
           "heading": "Story: A retained release never moves production back to older data",
           "line": 19
+        },
+        {
+          "heading": "Story: Collected data goes live without a code release",
+          "line": 115
         }
       ],
       "rules": [
@@ -21040,6 +21064,57 @@
             "lawCollectorRunnerOnlyInCollectLane",
             "lawOnlyPullRequestLaneCancels",
             "branchValues"
+          ]
+        },
+        {
+          "heading": "Story: Collected data goes live without a code release / The site serves each data file from the live generation, and otherwise from its own release",
+          "line": 131,
+          "definitions": [
+            "DataSource",
+            "LiveGeneration",
+            "dataSource",
+            "lawNoPointerServesRelease",
+            "lawUnlistedPathServesRelease",
+            "lawDamagedFileServesRelease"
+          ]
+        },
+        {
+          "heading": "Story: Collected data goes live without a code release / A generation goes live only from the operator key, complete, and not older than the live data",
+          "line": 157,
+          "definitions": [
+            "Submission",
+            "goesLive",
+            "lawUnauthorizedNeverLive",
+            "lawIncompleteNeverLive",
+            "lawOlderNeverLive",
+            "lawSameDataGoesLive",
+            "sValues",
+            "timesValues",
+            "generationValues",
+            "pathValues"
+          ]
+        },
+        {
+          "heading": "Story: Collected data goes live without a code release / A data-only main run publishes a trusted collection's data without deploying code",
+          "line": 196,
+          "definitions": [
+            "dataOnlyAllowed",
+            "deploysCode",
+            "lawDataOnlyNeedsManualMainCollection",
+            "lawDataOnlyDeploysNoCode",
+            "fromRunValues"
+          ]
+        },
+        {
+          "heading": "Story: Collected data goes live without a code release / A retained leaderboard is listed in the current registry's order, with repositories active since added empty",
+          "line": 222,
+          "definitions": [
+            "onlyTargets",
+            "adaptedRepositories",
+            "lawAdaptedListsEveryTarget",
+            "lawDroppedRepositoryKept",
+            "deployedValues",
+            "targetsValues"
           ]
         }
       ],
@@ -37798,7 +37873,7 @@
     },
     {
       "path": "spec/slopbot/workUnits.md",
-      "sha256": "b9e884a6011bf2558db8d092756b6397f3d97e930f0801582e163cdc20a507cc",
+      "sha256": "df97809c07a7549803f8ef5ebbeeed873a8a7f9c546892179628fb8801f51522",
       "module": "slopbot__workUnits",
       "stories": [
         {
@@ -37807,7 +37882,7 @@
         },
         {
           "heading": "Story: Append a joint record that consumes every affected predecessor",
-          "line": 121
+          "line": 125
         }
       ],
       "rules": [
@@ -37828,7 +37903,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A referenced pull request that can never join the group is left out instead of holding it",
-          "line": 65,
+          "line": 69,
           "definitions": [
             "Discovery",
             "GroupJoin",
@@ -37842,7 +37917,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A complete partition assigns every claim to exactly one outcome",
-          "line": 101,
+          "line": 105,
           "definitions": [
             "completePartition",
             "lawPartialPartitionRefused",
@@ -37851,7 +37926,7 @@
         },
         {
           "heading": "Story: Append a joint record that consumes every affected predecessor / One transaction checks predecessors, legacy records, sources, claims and the publication fence",
-          "line": 123,
+          "line": 127,
           "definitions": [
             "JointRecord",
             "LegacyRecord",
@@ -37931,11 +38006,11 @@
         },
         {
           "target": "./historicalImport.md",
-          "line": 76
+          "line": 80
         },
         {
           "target": "./valueInference.md",
-          "line": 136
+          "line": 140
         }
       ]
     },

@@ -12,7 +12,7 @@ import { collectEvidence } from "../evidence/collect.vibe"
 import { type RegisteredRepository, findRepository } from "../evidence/types.vibe"
 import { type CurrentEvidence, decideCurrent, legacyHeads, readHistory, sourceKey } from "../history/store.vibe"
 import { leaseSources, ownsSources } from "../requests/leases.vibe"
-import { type Claim, type Gathered, type Run, type ValueRequest, claimRequest, idle, nextDue, ownsRequest, recordOutcome, resumeParked, startRun } from "../requests/store.vibe"
+import { type Claim, type Gathered, type Run, type ValueRequest, claimRequest, idle, nextDue, ownsRequest, recordOutcome, startRun } from "../requests/store.vibe"
 import { noChangePromotionDeferralOnly } from "../workUnits/acceptance.vibe"
 import { collectValueGroup } from "../workUnits/group.vibe"
 import { nativeMergeDeferralOnly } from "../workUnits/native.vibe"
@@ -328,7 +328,6 @@ export effect function consumeValueRequest(job: ValueRequest, run: Run) {
 
 export effect function consumePendingValueRequests() {
   const started = try Clock.currentTimeMillis
-  try resumeParked()
   let run = try startRun(idle)
   const outcomes: string[] = []
   while (outcomes.length < runRequests && (try Clock.currentTimeMillis) - started < runMillis) {

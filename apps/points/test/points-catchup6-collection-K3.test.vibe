@@ -309,3 +309,28 @@ describe('Publish one complete window with exact counts (spec/points/window.md, 
     }
   })
 })
+
+describe('Collected data goes live without a code release (spec/points/retainedFreshness.md, "A retained leaderboard is listed in the current registry\'s order, with repositories active since added empty")', () => {
+  it.live("a reordered registry lists the leaderboard in its order, and a dropped repository is left for publication to refuse", () => effect {
+    provide webCrypto {
+      const other: RegisteredRepository = { ...repository, id: "member-41/gadgets", name: "gadgets", displayName: "member-41/gadgets", githubUrl: "https://github.com/member-41/gadgets", projectId: "gadgets", nodeId: "R_9002" }
+      const base = deployedLedger("develop", "R_9001")
+      const listed = { id: other.id, owner: other.owner, name: other.name, displayName: other.displayName, githubUrl: other.githubUrl, description: other.description, integrationBranch: other.integrationBranch, projectId: other.projectId, role: "member" }
+      const deployed = { ...base, repositories: [...base.repositories, listed], source: { ...base.source, repositories: [...base.source.repositories, { id: other.id, repositoryId: other.nodeId }] } }
+      const projects = [...registry.projects, { id: "gadgets", skillSourcePath: "skills/project-contributor-template" }]
+      const reordered: RepositoryRegistry = { registered: [repository, other], targets: [other, repository], projects }
+      const dropped: RepositoryRegistry = { registered: [repository, other], targets: [repository], projects }
+      effect function order(target: RepositoryRegistry) {
+        const outcome: string = Effect.map(adaptPullRequestLedger(deployed, target, []), (snapshot) => {
+          const rows = (snapshot as { readonly repositories?: ReadonlyArray<{ readonly id?: unknown; readonly role?: unknown }> }).repositories ?? []
+          return rows.map((row) => `${String(row.id)}:${String(row.role)}`).join(",")
+        }) catch (error) => error._tag
+        return outcome
+      }
+      try same({ reordered: try order(reordered), dropped: try order(dropped) }, {
+        reordered: "member-41/gadgets:primary,member-41/widgets:member",
+        dropped: "member-41/widgets:primary,member-41/gadgets:member",
+      })
+    }
+  })
+})

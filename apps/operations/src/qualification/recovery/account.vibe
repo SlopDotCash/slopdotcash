@@ -24,21 +24,21 @@ const accountPattern = /^[a-f0-9]{32}$/u
 const responseLimit = 1024 * 1024
 const apiSeconds = 30
 
-export const controlPlane = Layer.effect(ControlPlane, effect {
+effect function accountRequests() {
   const accountId = try Config.String("CLOUDFLARE_ACCOUNT_ID")
   const token = try Config.Redacted("CLOUDFLARE_API_TOKEN")
   if (!accountPattern.test(accountId) || Redacted.value(token).trim() === "") throw new ControlRefused({ step: "credentials", status: 0, codes: [] })
   const base = (Option.getOrUndefined(try Config.option(Config.String("CLOUDFLARE_API_BASE_URL"))) ?? cloudflareApi).replace(/\/+$/u, "")
   const client = try HttpClient.HttpClient
 
-  effect function exchange(step: string, method: Method, path: string, body: unknown, missing: boolean) {
+  effect function requestBytes(step: string, method: Method, path: string, body: unknown) {
     const plain = HttpClientRequest.make(method)(`${base}/accounts/${accountId}/${path}`)
     const request = HttpClientRequest.setHeaders(body === undefined ? plain : HttpClientRequest.bodyJsonUnsafe(plain, body), {
       authorization: `Bearer ${Redacted.value(token)}`,
       accept: "application/json",
       "cache-control": "no-cache",
     })
-    const answered = timeout(effect {
+    return timeout(effect {
       provide FetchHttpClient.RequestInit = { redirect: "error" } {
         const response = try client.execute(request)
         const bytes = try boundedBytes(response, responseLimit, step)
@@ -47,6 +47,24 @@ export const controlPlane = Layer.effect(ControlPlane, effect {
     }, Duration.seconds(apiSeconds)) catch effect () => {
       throw new ControlRefused({ step, status: 0, codes: [] })
     }
+  }
+
+  return { accountId, requestBytes }
+}
+
+export effect function readPrivateObject(step: string, path: string) {
+  const { requestBytes } = try accountRequests()
+  const answered = try requestBytes(step, "GET", path, undefined)
+  if (answered.status === 404) return undefined
+  if (answered.status !== 200) throw new ControlRefused({ step, status: answered.status, codes: [] })
+  return answered.bytes
+}
+
+export const controlPlane = Layer.effect(ControlPlane, effect {
+  const { accountId, requestBytes } = try accountRequests()
+
+  effect function exchange(step: string, method: Method, path: string, body: unknown, missing: boolean) {
+    const answered = try requestBytes(step, method, path, body)
     if (missing && answered.status === 404) return undefined
     const value = Effect.try(() => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(answered.bytes)) as unknown) catch () => undefined
     const envelope = Schema.decodeUnknownEffect(Envelope)(value) catch () => undefined

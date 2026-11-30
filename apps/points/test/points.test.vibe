@@ -9,7 +9,7 @@ import { sha256Of, textBytes } from "@repo/platform/git/bytes"
 import { GitHub, type GitHubFailure, github } from "@repo/platform/github"
 import { outbound, outboundVia } from "@repo/platform/http"
 import { program } from "@repo/platform/program"
-import { database, type Handler, migrate, startWorker } from "@repo/platform/testing"
+import { database, type Handler, migrate, startWorker, storage } from "@repo/platform/testing"
 import { type Answer, Area, areaLayer, type Session } from "@repo/platform/testing/area"
 import { settableClock } from "@repo/platform/testing/clock"
 import { readManifest } from "@repo/platform/testing/frozen"
@@ -30,6 +30,8 @@ import { emptyReview } from "../gen/points__reviews.effect.vibe"
 import { Machine, machine } from "../gen/points__window.effect.vibe"
 import type { RegistryProject } from "../src/census/projects.vibe"
 import { pointsRule } from "../src/client/journal.vibe"
+import { DataPublishRefused, data } from "../src/programs/data.vibe"
+import { LiveDataRoutes, liveDataResponse, publicDataStore } from "../src/publication/liveData.vibe"
 import { leaderboardMethodology } from "../src/client/snapshot/methodology.vibe"
 import { encodeParts, maxFileBytes, maxPartBytes } from "../src/client/snapshot/parts.vibe"
 import { type LeaderboardSnapshot, paymentReviewBasisOmittedReason, paymentReviewPolicy, paymentReviewPolicyAt, type RepositoryRegistry, ruleVersion, schemaVersion, type ScoreEvent, scoreWindowDays, verificationWindowDays } from "../src/client/snapshot/schema.vibe"
@@ -6468,4 +6470,126 @@ import { seededGithub, slopbotFake } from fakes
       }))
     })
   })
+}
+
+{
+  // spec/points/retainedFreshness.md, "Story: Collected data goes live without a code release"
+
+  type WebHandler = (request: globalThis.Request) => Promise<globalThis.Response>
+
+  const origin = "https://slop.cash"
+  const secret = "d".repeat(40)
+  const first = "2026-11-28T10:00:00.000Z"
+  const earlier = "2026-11-27T10:00:00.000Z"
+  const later = "2026-11-29T10:00:00.000Z"
+
+  function profilesAt(generatedAt: string) {
+    return {
+      schemaVersion: "2",
+      startedAt: generatedAt,
+      generatedAt,
+      repositories: [{ repository: "ada/widgets", count: 0, excluded: 0 }],
+      people: [],
+      issues: { firstObservedAt: generatedAt, repositories: [{ repository: "ada/widgets", count: 0 }], items: [] },
+    }
+  }
+
+  effect function handlerOf(binding: Parameters<typeof publicDataStore>[0], token: string | undefined) {
+    const routes = LiveDataRoutes as Layer.Layer<never, never, HttpRouter.HttpRouter>
+    const web = try acquireRelease(sync(() => HttpRouter.toWebHandler(Layer.provideMerge(routes, Layer.mergeAll(publicDataStore(binding, token), webCrypto)), { disableLogger: true })), (made) => promise(() => made.dispose()))
+    return web.handler as WebHandler
+  }
+
+  effect function written(directory: string, generatedAt: string, marker: string) {
+    const fs = try FileSystem.FileSystem
+    try fs.makeDirectory(`${directory}/points`, { recursive: true })
+    try fs.writeFileString(`${directory}/leaderboard.json`, `${JSON.stringify({ schemaVersion: "6", generatedAt, marker })}\n`)
+    try fs.writeFileString(`${directory}/profiles.json`, `${JSON.stringify(profilesAt(generatedAt))}\n`)
+    try fs.writeFileString(`${directory}/points/0.json`, `${JSON.stringify({ marker })}\n`)
+    return directory
+  }
+
+  effect function published(handler: WebHandler, directory: string, token: string) {
+    const fetch = ((input: string | URL | globalThis.Request, init?: RequestInit) => handler(webRequest(input, init))) as typeof globalThis.fetch
+    const config = ConfigProvider.layer(ConfigProvider.fromUnknown({ PUBLIC_DATA_TOKEN: token }))
+    const run = Effect.provide(provideService(data(["publish", directory, origin]), FetchHttpClient.Fetch, fetch), config)
+    const outcome: string = Effect.as(run, "published") catch (error) => match (error) {
+      when DataPublishRefused: error.message.replace(/: .*$/su, "");
+      default: error._tag;
+    }
+    return outcome
+  }
+
+  effect function served(binding: Parameters<typeof publicDataStore>[0], path: string, headers: Readonly<Record<string, string>> = {}) {
+    const response = try liveDataResponse(binding, webRequest(`${origin}${path}`, { headers }))
+    if (response === undefined) return "release"
+    const text = try promise(() => response.text())
+    return `${response.status} ${response.headers.get("content-type") ?? ""} ${text.trim()}`.trim()
+  }
+
+  effect function answered(handler: WebHandler, path: string, init: RequestInit) {
+    const response = try promise(() => handler(webRequest(`${origin}${path}`, init)))
+    return response.status
+  }
+
+  it.effect(`Publish a collection's data without a code release (spec/points/retainedFreshness.md, "Story: Collected data goes live without a code release"; spec/points/retainedFreshness.md, "The site serves each data file from the live generation, and otherwise from its own release"; spec/points/retainedFreshness.md, "A generation goes live only from the operator key, complete, and not older than the live data")`, () => scoped(effect {
+    provide NodeServices.layer, webCrypto, FetchHttpClient.layer {
+      const fs = try FileSystem.FileSystem
+      const mf = try acquireRelease(sync(() => startWorker({ r2: ["PUBLIC_DATA"] })), (started) => promise(() => started.dispose()))
+      const binding = try promise(() => storage(mf, "PUBLIC_DATA"))
+      const open = try handlerOf(binding, secret)
+      const unconfigured = try handlerOf(binding, undefined)
+      const root = try fs.makeTempDirectoryScoped()
+      const before = try served(binding, "/data/leaderboard.json")
+      const wrongKey = try published(open, try written(`${root}/wrong`, first, "wrong"), "w".repeat(40))
+      const noSecret = try answered(unconfigured, `/api/v1/operator/data-files/${"a".repeat(64)}`, { method: "PUT", body: "x", headers: { authorization: `Bearer ${secret}` } })
+      const firstDirectory = try written(`${root}/first`, first, "first")
+      try fs.writeFileString(`${firstDirectory}/big.part`, "a".repeat(9 * 1024 * 1024))
+      const firstRun = try published(open, firstDirectory, secret)
+      const big = try liveDataResponse(binding, webRequest(`${origin}/data/big.part`))
+      const bigSize = big === undefined ? "release" : `${big.status} ${(try promise(() => big.arrayBuffer())).byteLength}`
+      const live = try served(binding, "/data/points/0.json")
+      const etag = `"${try sha256Hex(`${JSON.stringify({ marker: "first" })}\n`)}"`
+      const unchanged = try served(binding, "/data/points/0.json", { "if-none-match": etag })
+      const unlisted = try served(binding, "/data/cycles/index.json")
+      const headed = try liveDataResponse(binding, webRequest(`${origin}/data/points/0.json`, { method: "HEAD" }))
+      const head = headed === undefined ? "release" : `${headed.status} ${(try promise(() => headed.text())).length}`
+      const partBytes = "p".repeat(64)
+      const partSha = try sha256Hex(partBytes)
+      try fs.writeFileString(`${root}/part.txt`, partBytes)
+      try promise(() => binding.put(`files/${partSha}`, new TextEncoder().encode(partBytes), { sha256: partSha }))
+      const keptPart = try served(binding, `/data/leaderboard/${partSha}.part`)
+      const olderRun = try published(open, try written(`${root}/older`, earlier, "older"), secret)
+      const afterOlder = try served(binding, "/data/points/0.json")
+      const incomplete = try answered(open, "/api/v1/operator/data-generations", {
+        method: "POST",
+        headers: { authorization: `Bearer ${secret}`, "content-type": "application/json" },
+        body: JSON.stringify({ format: "slop-data-generation-v1", leaderboardGeneratedAt: later, profilesGeneratedAt: later, files: [{ path: "/data/leaderboard.json", size: 2, sha256: "b".repeat(64) }, { path: "/data/profiles.json", size: 2, sha256: "c".repeat(64) }] }),
+      })
+      const newerRun = try published(open, try written(`${root}/newer`, later, "newer"), secret)
+      const newer = try served(binding, "/data/points/0.json")
+      const shard = `${JSON.stringify({ marker: "newer" })}\n`
+      const shardKey = `files/${try sha256Hex(shard)}`
+      try promise(() => binding.put(shardKey, new TextEncoder().encode("damaged\n")))
+      const damaged = try served(binding, "/data/points/0.json")
+      try Effect.try(() => assert.deepStrictEqual({ before, wrongKey, noSecret, firstRun, bigSize, live, unchanged, unlisted, head, keptPart, olderRun, afterOlder, incomplete, newerRun, newer, damaged }, {
+        before: "release",
+        wrongKey: "Storing /data/leaderboard.json answered HTTP 404",
+        noSecret: 404,
+        firstRun: "published",
+        bigSize: `200 ${9 * 1024 * 1024}`,
+        live: '200 application/json; charset=utf-8 {"marker":"first"}',
+        unchanged: "304 application/json; charset=utf-8",
+        unlisted: "release",
+        head: "200 0",
+        keptPart: `200 text/plain; charset=utf-8 ${"p".repeat(64)}`,
+        olderRun: "published",
+        afterOlder: '200 application/json; charset=utf-8 {"marker":"first"}',
+        incomplete: 409,
+        newerRun: "published",
+        newer: '200 application/json; charset=utf-8 {"marker":"newer"}',
+        damaged: "release",
+      }))
+    }
+  }), { timeout: 120_000 })
 }

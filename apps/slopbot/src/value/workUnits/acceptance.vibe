@@ -222,7 +222,10 @@ export effect function collectIndirectAcceptance(source: IndirectSource, changes
   const known = new Set(source.commits.map((commit) => commit.sha))
   const integrations = candidates.filter((candidate) => candidate.parents.length === 2 && known.has(candidate.parents[1]?.sha ?? ""))
   if (integrations.length === 0) return none
-  const current = try answer(`${root}/branches/${encodeURIComponent(branch)}`, Branch)
+  const current = answer(`${root}/branches/${encodeURIComponent(branch)}`, Branch) catch effect (error) => {
+    if (error._tag === "GitHubUnavailable" && (error.status === 301 || error.status === 404)) return undefined
+    throw error
+  }
   if (current?.name !== branch || !isOid(current.commit.sha)) return unresolved("registered integration branch is unavailable")
   const comparisons = new Map<string, boolean>()
   effect function ancestor(a: string, b: string) {

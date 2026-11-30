@@ -98,4 +98,39 @@ layer(Production, { excludeTestServices: true, timeout: "480 seconds" })((it) =>
       staging: { name: "slop-repository-access-staging", main: "../dist/repositoryAccess.js", crons: [], databases: { SLOPBOT_DB: "slop-staging" }, production: [] },
     })
   })
+
+  it.effect('A failed parked repository lookup is reported and another due request is still claimed (spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "A parked request resumes when its repository is active again, checked in rotation")', () => effect {
+    const area = try Area
+    const at = "2026-11-02T00:00:00.000Z"
+    const manifest = JSON.stringify({
+      id: "cron-poison",
+      status: "active",
+      listingTier: "community",
+      steward: { github: { actorId: "101", nodeId: "U_ada", login: "ada" } },
+      authority: { repositoryId: "7001", repositoryNodeId: "R_alpha01" },
+      terms: { repositoryLicense: { state: "unknown", spdx: null, url: null, commitSha: null, fileSha256: null } },
+      repositories: [{ id: "ada/alpha", githubUrl: "https://github.com/ada/alpha" }],
+      reward: { chain: null, fundingState: "unfunded", committedMinor: "0", paymentMode: "points" },
+      funding: {},
+    })
+    const digest = "a".repeat(64)
+    try area.sql("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('cron-poison', 1, ?, ?, 'created', ?), ('cron-poison', 2, ?, ?, 'missing revision kind', ?)", manifest, digest, at, manifest, digest, at)
+    try area.sql("INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('cron-poison', 'active', 2, ?, ?, ?, ?)", manifest, digest, at, at)
+    try area.sql("INSERT INTO project_repositories (repository_key, project_id) VALUES ('ada/alpha', 'cron-poison')")
+    try area.sql("INSERT INTO slopbot_deliveries (delivery_id, event, received_at) VALUES ('cron-due', 'pull_request', ?), ('cron-parked', 'pull_request', ?)", at, at)
+    try area.sql("INSERT INTO slopbot_value_requests (delivery_id, installation_id, repository_id, owner, repo, pull_request_number, received_at) VALUES ('cron-due', 501, 7002, 'ada', 'beta', 1, ?), ('cron-parked', 501, 7001, 'ada', 'alpha', 1, ?)", at, at)
+    try area.sql("INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, outcome, updated_at) VALUES ('cron-parked', '', '', 'waiting', 'parked', ?)", at)
+
+    const cron = try area.scheduled("*/5 * * * *")
+    const processed = try area.sql("SELECT delivery_id, state, outcome, retry_at, updated_at = ? AS original FROM slopbot_value_processing WHERE delivery_id IN ('cron-due', 'cron-parked') ORDER BY delivery_id", at)
+    const parkedChecks = try area.sql("SELECT repository_id FROM slopbot_value_parked_checks WHERE repository_id IN (7001, 7002)")
+    assert.deepStrictEqual({ cron: cron.outcome, processed, parkedChecks }, {
+      cron: "exception",
+      processed: [
+        { delivery_id: "cron-due", state: "waiting", outcome: "parked", retry_at: null, original: 0 },
+        { delivery_id: "cron-parked", state: "waiting", outcome: "parked", retry_at: null, original: 1 },
+      ],
+      parkedChecks: [],
+    })
+  })
 })

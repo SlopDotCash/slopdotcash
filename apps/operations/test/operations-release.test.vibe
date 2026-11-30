@@ -113,7 +113,7 @@ module actionsSimulation {
 
   export type Inputs = Readonly<Record<string, string>>
 
-  export interface ActionStep { readonly name: string; readonly status: string; readonly conclusion: string | null; readonly started_at?: string }
+  export interface ActionStep { readonly name: string; readonly status: string; readonly conclusion: string | null; readonly started_at?: string; readonly completed_at?: string }
   export interface ActionJob { readonly name: string; readonly status: string; readonly conclusion: string | null; readonly steps?: ReadonlyArray<ActionStep> }
 
   export interface ActionRun {
@@ -132,9 +132,11 @@ module actionsSimulation {
 
   export interface Shape {
     readonly collect?: string | null
+    readonly collectedAt?: string
     readonly profilesAt?: string
     readonly restore?: string
     readonly published?: boolean
+    readonly dataPublished?: boolean
     readonly prepare?: string
   }
 
@@ -193,7 +195,7 @@ module actionsSimulation {
         status: prepare,
         conclusion: prepare !== "completed" ? null : shape.collect === "failure" ? "failure" : "success",
         steps: [
-          { name: "Generate live contribution data", status: "completed", conclusion: shape.collect === undefined ? "success" : shape.collect },
+          { name: "Generate live contribution data", status: "completed", conclusion: shape.collect === undefined ? "success" : shape.collect, completed_at: shape.collectedAt ?? "2026-11-19T06:00:00Z" },
           { name: "Generate live contributor profiles", status: "completed", conclusion: "success", started_at: shape.profilesAt ?? "2026-11-19T10:00:00Z" },
         ],
       },
@@ -205,6 +207,7 @@ module actionsSimulation {
       },
     ]
     if (shape.restore !== undefined) list.push({ name: "Restore trusted production discussion reads", status: "completed", conclusion: shape.restore })
+    if (shape.dataPublished !== undefined) list.push({ name: "Publish collected data without a code release", status: "completed", conclusion: shape.dataPublished ? "success" : "failure", steps: [{ name: "Publish the collected data generation", status: "completed", conclusion: shape.dataPublished ? "success" : "failure" }] })
     return list
   }
 
@@ -1245,11 +1248,11 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       coverage: { maintainerSkill: "pages=true", contributorSkill: "pages=true", readme: "pages=false" },
     }))
   }), { timeout: 180_000 })
-  it.effect('Keep published contribution data fresh without a person watching it (spec/operations/dailyCollection.md, "Story: Keep published contribution data fresh without a person watching it"; spec/operations/dailyCollection.md, "A daily tick starts one fresh collection only when none runs"; spec/operations/dailyCollection.md, "A superseded collection is published by a retained-data release at most three times and never replaces newer data"; spec/operations/dailyCollection.md, "A failed collection with a checkpoint is resumed once, never a resume of a resume"; spec/operations/dailyCollection.md, "A follow-up acts only on a completed trusted main release, and publishes before it resumes"; spec/operations/dailyCollection.md, "Live data older than 48 hours fails the daily run"; spec/points/retainedFreshness.md, "A manual main release on retained data prepares in its own concurrency group"; spec/points/collectionMemo.md, "A collection that stops before its snapshot keeps the answers it recorded and the earlier answers it did not reach")', () => effect {
+  it.effect('Keep published contribution data fresh without a person watching it (spec/operations/dailyCollection.md, "Story: Keep published contribution data fresh without a person watching it"; spec/operations/dailyCollection.md, "A daily tick starts one fresh collection only when none runs"; spec/operations/dailyCollection.md, "A superseded collection is published by a retained-data release at most three times and never replaces newer data"; spec/operations/dailyCollection.md, "A failed collection with a checkpoint is resumed once, never a resume of a resume"; spec/operations/dailyCollection.md, "A failed collection that cannot be resumed starts afresh, at most twice a UTC day"; spec/operations/dailyCollection.md, "A follow-up acts only on a completed trusted main release, and publishes before it resumes or starts afresh"; spec/operations/dailyCollection.md, "Live data older than 48 hours fails the daily run"; spec/points/retainedFreshness.md, "A manual main release on retained data prepares in its own concurrency group"; spec/points/collectionMemo.md, "A collection that stops before its snapshot keeps the answers it recorded and the earlier answers it did not reach")', () => effect {
     const fresh = "2026-11-19T01:00:00Z"
     const stale = "2026-11-07T12:34:00Z"
     const fast = { skip_proofs: "true", skip_browser_tests: "true" }
-    const publishing = { ...fast, use_published_data: "true", data_from_run: "1" }
+    const publishing = { ...fast, skip_tests: "true", use_published_data: "true", data_from_run: "1", data_only: "true" }
     const superseded: Outcome = { conclusion: "success", published: false }
     effect function daily(options: WorldOptions, args: ReadonlyArray<string>) {
       const world = actionsWorld(options)
@@ -1257,18 +1260,27 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       const ended = try exit(provideService(provideService(Effect.provide(release(["daily", ...args]), config), FetchHttpClient.Fetch, world.fetch), Clock.Clock, world.clock))
       return { code: Exit.isSuccess(ended) ? 0 : 1, world }
     }
-    effect function followed(run: ActionRun, shape: Shape, artifacts = checkpoint) {
-      const { code, world } = try daily({ runs: [run], jobs: { [run.id]: actionJobs(shape) }, artifacts: { [run.id]: artifacts }, live: stale }, ["follow-up", String(run.id)])
+    const failedRun = (id: number, extra: Partial<ActionRun> = {}) => actionRun(id, { conclusion: "failure", ...extra })
+    effect function followed(run: ActionRun, shape: Shape, artifacts = checkpoint, others: ReadonlyArray<readonly [ActionRun, Shape]> = []) {
+      const all = [[run, shape] as const, ...others]
+      const { code, world } = try daily({ runs: all.map(([listed]) => listed), jobs: Object.fromEntries(all.map(([listed, listedShape]) => [listed.id, actionJobs(listedShape)])), artifacts: { [run.id]: artifacts }, live: stale }, ["follow-up", String(run.id)])
       return { code, dispatched: world.dispatched.map((inputs) => inputs.data_from_run !== undefined ? "publish" : inputs.discussion_resume_run !== undefined ? "resume" : "fresh") }
     }
     const none = { code: 0, dispatched: [] }
     const decided = {
       publishes: try followed(actionRun(1), {}, []),
       published: try followed(actionRun(1), { published: true }, []),
+      publishedByData: try followed(actionRun(1), { dataPublished: true }, []),
+      dataPublishFailed: try followed(actionRun(1), { dataPublished: false }, []),
       resumes: try followed(actionRun(1), { collect: "failure" }),
-      resumedAgain: try followed(actionRun(1), { collect: "failure", restore: "success" }),
-      noCheckpoint: try followed(actionRun(1), { collect: "failure" }, []),
-      expiredCheckpoint: try followed(actionRun(1), { collect: "failure" }, [{ name: "leaderboard-discussions-1", expired: true }]),
+      resumedAgain: try followed(failedRun(1), { collect: "failure", restore: "success" }),
+      noCheckpoint: try followed(failedRun(1), { collect: "failure" }, []),
+      expiredCheckpoint: try followed(failedRun(1), { collect: "failure" }, [{ name: "leaderboard-discussions-1", expired: true }]),
+      secondFailureToday: try followed(failedRun(2), { collect: "failure" }, [], [[failedRun(1), { collect: "failure" }]]),
+      thirdFailureToday: try followed(failedRun(3), { collect: "failure" }, [], [[failedRun(1), { collect: "failure" }], [failedRun(2), { collect: "failure" }]]),
+      yesterdaysFailuresUncounted: try followed(failedRun(3), { collect: "failure" }, [], [[failedRun(1), { collect: "failure", collectedAt: "2026-11-18T23:00:00Z" }], [failedRun(2), { collect: "failure", collectedAt: "2026-11-18T22:00:00Z" }]]),
+      freshWhileCollecting: try followed(failedRun(1), { collect: "failure" }, [], [[actionRun(4, { status: "in_progress", conclusion: null, event: "push" }), { prepare: "in_progress" }]]),
+      cancelled: try followed(actionRun(1, { conclusion: "cancelled" }), { collect: "cancelled" }, []),
       retained: try followed(actionRun(1), { collect: "skipped" }, []),
       unknownStep: try followed(actionRun(1), { collect: null }, []),
       pullRequest: try followed(actionRun(1, { event: "pull_request" }), {}),
@@ -1321,10 +1333,17 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       decided: {
         publishes: { code: 0, dispatched: ["publish"] },
         published: none,
+        publishedByData: none,
+        dataPublishFailed: { code: 0, dispatched: ["publish"] },
         resumes: { code: 0, dispatched: ["resume"] },
-        resumedAgain: none,
-        noCheckpoint: none,
-        expiredCheckpoint: none,
+        resumedAgain: { code: 0, dispatched: ["fresh"] },
+        noCheckpoint: { code: 0, dispatched: ["fresh"] },
+        expiredCheckpoint: { code: 0, dispatched: ["fresh"] },
+        secondFailureToday: { code: 0, dispatched: ["fresh"] },
+        thirdFailureToday: none,
+        yesterdaysFailuresUncounted: { code: 0, dispatched: ["fresh"] },
+        freshWhileCollecting: none,
+        cancelled: none,
         retained: none,
         unknownStep: none,
         pullRequest: none,
