@@ -20,7 +20,7 @@ import {
   theLiveReportRunsThroughGhAndRetriesAChangedInventory,
 } from "./support/scripts/reports.ts"
 import { theOpenedCommandRecordsOneEventOnItsOwnRun } from "./support/scripts/opened.ts"
-import { theSessionCleanerRedactsKeypairArraysAndBotTokens } from "./support/scripts/cleaner.ts"
+import { theSessionCleanerRedactsKeypairArraysAndBotTokens, theSessionCleanerRedactsProviderCredentials } from "./support/scripts/cleaner.ts"
 import { theSessionCleanerRedactsIncomingWebhookUrls } from "./support/scripts/webhooks.ts"
 
 const slow = { timeout: 120_000 }
@@ -69,6 +69,10 @@ it.effect('The opened command validates the pull request, exchanges a fresh asse
 
 it.effect('The session cleaner redacts keypair byte arrays and bot tokens in assistant text, tool arguments and tool results (spec/contributor/sessionCleaner.md, "Story: Keep only openly licensed in-repo content and redact everything else")', () => effect {
   try Effect.tryPromise(() => theSessionCleanerRedactsKeypairArraysAndBotTokens())
+}, slow)
+
+it.effect('The session cleaner redacts Shopify, Square, Replicate, Perplexity, xAI, NVIDIA, Google, Mailchimp, Notion, Linear, Docker Hub, Vault, Grafana, Airtable, Sentry and WIF credentials in assistant text, tool arguments and tool results and keeps shorter or unprefixed lookalikes (spec/contributor/sessionCleaner.md, "Story: Keep only openly licensed in-repo content and redact everything else")', () => effect {
+  try Effect.tryPromise(() => theSessionCleanerRedactsProviderCredentials())
 }, slow)
 
 it.effect('The session cleaner redacts Slack, Discord and Zapier incoming-webhook URLs in assistant text, tool arguments and tool results and keeps webhook documentation (spec/contributor/sessionCleaner.md, "Story: Keep only openly licensed in-repo content and redact everything else")', () => effect {
