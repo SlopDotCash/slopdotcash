@@ -30113,7 +30113,7 @@
     },
     {
       "path": "spec/settlement/payment.md",
-      "sha256": "55ba1960ae142a6ceef08fce2505281a62ac48a4de016175c4e4983ba2a75591",
+      "sha256": "428d2fd7d01fd75d9f190b9f572dd246598862321d0c5723dc7a768702f98f40",
       "module": "settlement__payment",
       "stories": [
         {
@@ -30122,7 +30122,7 @@
         },
         {
           "heading": "Story: Preserve policy-specific private awards",
-          "line": 186
+          "line": 188
         }
       ],
       "rules": [
@@ -30183,7 +30183,7 @@
         },
         {
           "heading": "Story: Pay one obligation exactly once / Direct reconciliation requires a retained exact attempt",
-          "line": 97,
+          "line": 99,
           "definitions": [
             "canReconcile",
             "reconcile"
@@ -30191,7 +30191,7 @@
         },
         {
           "heading": "Story: Pay one obligation exactly once / A reserved vault accepts an exact canonical scanner event",
-          "line": 113,
+          "line": 115,
           "definitions": [
             "directRail",
             "canReserveVault",
@@ -30217,14 +30217,14 @@
         },
         {
           "heading": "Story: Pay one obligation exactly once / A Solana pay pre-check may read confirmed chain time only to avoid an early send, never as evidence",
-          "line": 166,
+          "line": 168,
           "definitions": [
             "solanaPayMayAttempt"
           ]
         },
         {
           "heading": "Story: Preserve policy-specific private awards / Private fee schedules are exact and purpose-bound",
-          "line": 188,
+          "line": 190,
           "definitions": [
             "validSplit",
             "railMatchesPurpose",
@@ -30234,7 +30234,7 @@
         },
         {
           "heading": "Story: Preserve policy-specific private awards / Simulation samples exercise missing, matching and conflicting evidence",
-          "line": 211,
+          "line": 213,
           "definitions": [
             "receiptSample",
             "rValues",
