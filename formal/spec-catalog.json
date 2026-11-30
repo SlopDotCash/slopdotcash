@@ -38372,7 +38372,7 @@
     },
     {
       "path": "spec/ui/status.md",
-      "sha256": "24d85b7d8b44daccb91ddc8232d853bcdfe010b182d08a119115c647332819e7",
+      "sha256": "fa2db38d834a609cf66a639533e925bb27c0e16a6eb79f29424c201b164bc8b1",
       "module": "ui__status",
       "stories": [
         {
@@ -38388,12 +38388,13 @@
             "Icon",
             "Presentation",
             "shown",
-            "distinguishable"
+            "distinguishable",
+            "fitsStatusTone"
           ]
         },
         {
           "heading": "Story: Read a state without relying on color / Read states show loading, emptiness, staleness and failure differently",
-          "line": 28,
+          "line": 32,
           "definitions": [
             "Announcement",
             "readPresentation",
@@ -38403,16 +38404,18 @@
             "lawReadStatesAreDistinguishable",
             "lawFailuresInterrupt",
             "lawOnlyCurrentAndStaleShowRows",
-            "lawDeniedNeverRetries"
+            "lawDeniedNeverRetries",
+            "lawReadToneFitsStatus"
           ]
         },
         {
           "heading": "Story: Read a state without relying on color / Setup checks never look ready unless they are",
-          "line": 65,
+          "line": 73,
           "definitions": [
             "setupPresentation",
             "lawOnlyReadyLooksReady",
-            "lawSetupStatesAreDistinguishable"
+            "lawSetupStatesAreDistinguishable",
+            "lawSetupToneFitsStatus"
           ]
         }
       ],
