@@ -316,7 +316,7 @@ describe("Sign in with a payout wallet", () => {
     await shown(named("heading", "Wallet sign-in")).toMatchObject({ visible: true });
     await shown(named("heading", "Wallets")).toMatchObject({ count: 0 });
     await shown(named("heading", "Email preferences")).toMatchObject({ count: 0 });
-    await site.click(named("button", "Turn off wallet sign-in"));
+    await site.click(named("button", "Turn off"));
     await shown(named("link", "Log in")).toMatchObject({ visible: true });
     const [member] = await membersOf(users.lea.id);
     expect(await site.sql("SELECT turned_off_by FROM wallet_sign_in_off WHERE actor_id = ?", String(member?.actor_id))).toEqual([{ turned_off_by: "member" }]);

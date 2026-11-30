@@ -24,11 +24,11 @@ export function WalletSignInSetting({ runtime }: { runtime: PageRuntime }) {
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       {state.enabled ? (
         <Button variant="outline" size="sm" className="self-start" loading={busy} onClick={() => act(changeWalletSignIn(false), setChanged)}>
-          Turn off wallet sign-in
+          Turn off
         </Button>
       ) : github ? (
         <Button size="sm" className="self-start" loading={busy} onClick={() => act(changeWalletSignIn(true), setChanged)}>
-          Turn on wallet sign-in
+          Turn on
         </Button>
       ) : null}
     </div>
