@@ -93,27 +93,37 @@ effect function listedOf(manifest: string) {
   return try orDie(Schema.decodeUnknownEffect(ListedManifest)(parsed))
 }
 
-effect function boundTo(owner: string, repo: string, repositoryId: number, projects: Map<string, number>) {
-  const found = try (try Registry).byPath(`${owner}/${repo}`)
+interface Registered {
+  readonly manifest: string
+  readonly listed: ListedManifest
+}
+
+effect function registeredAt(path: string) {
+  const found = try (try Registry).byPath(path)
   if (found === undefined) return undefined
   const registered = try (try RegistryManifests).project(found.project.projectId)
   if (registered === undefined) return undefined
-  const listed = try listedOf(registered.manifest)
-  const original = `${owner}/${repo}`.toLowerCase()
+  return { manifest: registered.manifest, listed: try listedOf(registered.manifest) } satisfies Registered
+}
+
+function boundTo(path: string, repositoryId: number, registered: Registered | undefined, projects: Map<string, number>): Bound | undefined {
+  if (registered === undefined) return undefined
+  const listed = registered.listed
+  const original = path.toLowerCase()
   const index = listed.repositories.findIndex((repository) => [repository.id, currentPath(repository), ...repository.aliases ?? []].some((name) => name.toLowerCase() === original))
   const repository = listed.repositories[index]
   if (repository === undefined) return undefined
   const registeredId = index === 0 ? String(listed.authority.repositoryId) : String(repository.githubId ?? repositoryId)
   if (registeredId !== String(repositoryId)) return undefined
-  const path = currentPath(repository)
+  const current = currentPath(repository)
   const project = projects.get(listed.id) ?? projects.size + 1
   projects.set(listed.id, project)
   return {
     projectId: listed.id,
     projectName: listed.name,
-    path,
+    path: current,
     manifest: registered.manifest,
-    binding: { project, repository: repositoryId, path: path.toLowerCase(), manifest: 1 },
+    binding: { project, repository: repositoryId, path: current.toLowerCase(), manifest: 1 },
   } satisfies Bound
 }
 
@@ -180,14 +190,21 @@ export effect function assessmentPage(actor: AccessActor, cursorText: string | n
     if (group === undefined) byPull.set(id, [delivery])
     else group.push(delivery)
   }
+  const gaps: Array<{ readonly key: PrKey; readonly path: string; readonly group: Delivery[] }> = []
   for (const group of byPull.values()) {
     const first = group[0]
     if (first === undefined) continue
-    const key: PrKey = { repository: first.key.repository, pullRequest: first.key.pull }
     const named = group.find((delivery) => openGap(group, delivery))
     if (named === undefined) continue
-    const name = `${named.key.owner}/${named.key.repo}:${key.repository}`
-    if (!bindings.has(name)) bindings.set(name, try boundTo(named.key.owner, named.key.repo, key.repository, projects))
+    gaps.push({ key: { repository: first.key.repository, pullRequest: first.key.pull }, path: `${named.key.owner}/${named.key.repo}`, group })
+  }
+  const registeredByPath = new Map<string, Registered | undefined>()
+  for concurrent (const path of new Set(gaps.map((gap) => gap.path))) {
+    registeredByPath.set(path, try registeredAt(path))
+  }
+  for (const { key, path, group } of gaps) {
+    const name = `${path}:${key.repository}`
+    if (!bindings.has(name)) bindings.set(name, boundTo(path, key.repository, registeredByPath.get(path), projects))
     const bound = bindings.get(name)
     const read = try readItem(initial, requestOf(key, bound?.binding ?? emptyBinding, true), reader, group)
     if (read.phase === "Checking" && bound !== undefined) pending.push({ key, bound, read, pullRows: group })
@@ -203,6 +220,9 @@ export effect function assessmentPage(actor: AccessActor, cursorText: string | n
     accesses.set(scope, try accessFor(bound, actor, administrator))
   }
   const current = new Map<string, RegistryBinding>()
+  for concurrent (const [scope, bound] of scopes.entries()) {
+    current.set(scope, try currentBindingOf(bound))
+  }
   const entries: Array<IncompleteAssessment & { readonly repositoryId: number }> = []
   const succeededScopes = new Set<string>()
   let failed: { readonly status: number; readonly refusal: Refusal } | undefined = undefined
