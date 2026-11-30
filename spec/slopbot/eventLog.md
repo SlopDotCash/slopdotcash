@@ -7,7 +7,7 @@ every repository again. GitHub stays the source of truth: the record is a
 hint a collection checks against GitHub, never a replacement for a read
 ([kept node answers](../points/keptNodeAnswers.md)). The shell is
 `apps/slopbot/src/events/`; the table is `github_event_log` (migration
-`0208_github_event_log.sql`).
+`0209_github_event_log.sql`).
 
 ## Story: Keep a record of every GitHub event
 
