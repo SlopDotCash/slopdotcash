@@ -72,7 +72,7 @@ const SECRET_SHAPES = [
 const URL_CREDENTIALS =
   /((?<![a-z0-9+.-])[a-z][a-z0-9+.-]{0,30}:\/\/)(?:[^\s/@:]+:[^\s/@]+|[^\s/@:]{16,})@/gi;
 const INCOMING_WEBHOOK_URL =
-  /\b((?:hooks\.slack\.com\/(?:actions|services|triggers|workflows)|(?:discord|discordapp)\.com\/api\/webhooks|hooks\.zapier\.com\/hooks\/catch)\/)[A-Za-z0-9/_-]+/gi;
+  /\b((?:hooks\.slack\.com\/(?:actions|services|triggers|workflows)|(?:discord|discordapp)\.com\/api(?:\/v\d+)?\/webhooks|hooks\.zapier\.com\/hooks\/catch)\/)[A-Za-z0-9/_-]+/gi;
 
 const SAFE_ABSOLUTE = new Set(["/dev/null", "/dev/stdout", "/dev/stderr"]);
 // An absolute path with at least two segments, not part of a URL or a word.

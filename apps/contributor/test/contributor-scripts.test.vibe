@@ -20,7 +20,7 @@ import {
   theLiveReportRunsThroughGhAndRetriesAChangedInventory,
 } from "./support/scripts/reports.ts"
 import { theOpenedCommandRecordsOneEventOnItsOwnRun } from "./support/scripts/opened.ts"
-import { theSessionCleanerRedactsIncomingWebhookUrls } from "./support/scripts/cleaner.ts"
+import { theSessionCleanerRedactsIncomingWebhookUrls } from "./support/scripts/webhooks.ts"
 
 const slow = { timeout: 120_000 }
 
