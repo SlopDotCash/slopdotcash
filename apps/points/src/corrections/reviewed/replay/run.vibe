@@ -20,11 +20,13 @@ import { historicalClosedContextBindings, historicalEmptyLegacyClosureBindings }
 import { historicalAssessmentTransport } from "./history.vibe"
 import { mergedHistoricalReplaySnapshot } from "./merged.vibe"
 import type { ReplaySummary } from "./receipt.vibe"
+import { verifyOrdinaryArchive } from "./archiveProducer.vibe"
+import { archiveOrdinarySummary, isArchivedOrdinarySummary, matchesArchivedOrdinaryProof } from "./archivedOrdinary.ts"
 import { reviewStorage, stageHistoricalReplayReview } from "./review.vibe"
 import { phased, reviewedServices } from "./services.vibe"
 import { type ReplayContext, projectHistoricalValueChanges, verifyHistoricalClosedReviews, verifyHistoricalValueReplay } from "./value.vibe"
 
-export type ReplayPhase = "trusted invocation" | AuditPhase | "historical assessment replay" | "private replay review staging"
+export type ReplayPhase = "trusted invocation" | AuditPhase | "historical assessment replay" | "ordinary archive proof" | "private replay review staging"
 
 export type HistoryTransport = Layer.Layer<HttpClient.HttpClient, ReviewedRefused, HttpClient.HttpClient>
 
@@ -147,6 +149,10 @@ effect function replayRun<E, R>(setPhase: (phase: ReplayPhase) => void, args: Re
   let state = audited.state
   let output: unknown = summary
   if (audited.inputs.stageReview) {
+    setPhase("ordinary archive proof")
+    const archivedOrdinaryProof = audited.inputs.projectId === "slopdotcash" ? try verifyOrdinaryArchive(audited, try readRegistry(registryPath)) : undefined
+    const archive = archivedOrdinaryProof === undefined ? undefined : try Effect.try(() => archiveOrdinarySummary(archivedOrdinaryProof))
+    if (archive !== undefined) try require((try Effect.try(() => isArchivedOrdinarySummary(archive) && matchesArchivedOrdinaryProof(archivedOrdinaryProof, archive, audited.report))), "Archived ordinary proof differs from the protected replay cut")
     setPhase("assessment qualification recheck")
     const qualificationSha256 = result.summary.qualificationSha256
     try require(qualificationSha256 !== null && qualificationSha256 !== "", "Only a qualified replay can stage a private review")
@@ -157,9 +163,10 @@ effect function replayRun<E, R>(setPhase: (phase: ReplayPhase) => void, args: Re
       valueSnapshot: result.valueSnapshot,
       valueKeys: result.valueKeys,
       qualificationSha256: qualificationSha256 ?? "",
+      ...(archivedOrdinaryProof === undefined ? {} : { archivedOrdinary: archivedOrdinaryProof }),
     }, try reviewStorage())
     state = try advanceAudit(state, { type: "stageReview", explicit: true, qualified: true, verifiedReadback: true }, dispatch)
-    output = { ...summary, replay: { ...result.summary, privateReviewManifest } }
+    output = { ...summary, replay: { ...result.summary, privateReviewManifest, ...(archive === undefined ? {} : { archivedOrdinary: archive }) } }
   }
   try sealedReceipt(setPhase, audited, state, output)
   try Console.log(JSON.stringify(summary))

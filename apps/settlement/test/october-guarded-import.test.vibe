@@ -4,6 +4,7 @@ import type { D1Database } from "@repo/platform/bindings"
 import { D1, d1, first, sql } from "@repo/platform/d1"
 import { database, migrate, startWorker } from "@repo/platform/testing"
 import { settableClock } from "@repo/platform/testing/clock"
+import { slopOctoberFreshness } from "@repo/points/live"
 import { migrationsDir } from "@repo/platform/testing/paths"
 import { canAutoFreeze, canFinalize } from "../gen/settlement__monthly.effect.vibe"
 import { fromAmount } from "../src/kernels/amounts.ts"
@@ -196,6 +197,32 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       const slopAwards = try first(Count, sql`SELECT count(*) AS n FROM monthly_reward_base_rows WHERE project_id = ${slopId}`)
       const transferred = try first(Count, sql`SELECT count(*) AS n FROM payment_direct_transfers WHERE project_id = ${slopId} AND contribution_month = '2026-10'`)
       try Effect.sync(() => assert.deepEqual([slopRefusal, slopHeaders?.n, slopAwards?.n, transferred?.n], ["refused", 0, 0, 1]))
+    }
+  })
+})
+
+
+layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect(`A scoped assessment appended after review atomically blocks the first Slop October proposal (spec/settlement/octoberImport.md, "An apply run writes only under the reviewed digest, current main and the production lock")`, () => effect {
+    const { db } = try OctoberTest
+    provide d1(db) {
+      const database = try D1
+      try seedSlop()
+      const guard = try slopOctoberFreshness(slop.pointsBatch, { pointsRevisionCount: 0, jointThrough: 0, legacyThrough: 0 })
+      const plan = octoberStatements(slop, slopManifest, now, guard)
+      const repository = "R_kgDOTqq9PQ"
+      const pull = "PR_fixture"
+      const head = "4".repeat(40)
+      const source = "5".repeat(64)
+      const body = JSON.stringify({ repositoryNodeId: repository, pullRequestNodeId: pull, headSha: head, sourceDigest: source })
+      const append = sql`INSERT INTO slopbot_value_journal (record_digest, assessment_key, repository_node_id, pull_request_node_id, head_sha, source_digest, record_json, recorded_at)
+        VALUES (${"6".repeat(64)}, ${"7".repeat(64)}, ${repository}, ${pull}, ${head}, ${source}, ${body}, ${later})`
+      const preview = try executeOctober(plan, false, () => effect {})
+      const result = executeOctober(plan, true, () => effect { try database.run(append) }) catch () => "refused"
+      const headers = try first(Count, sql`SELECT count(*) AS n FROM monthly_reward_bases WHERE project_id = ${slopId}`)
+      const rows = try first(Count, sql`SELECT count(*) AS n FROM monthly_reward_base_rows WHERE project_id = ${slopId}`)
+      const assessment = try first(Count, sql`SELECT count(*) AS n FROM slopbot_value_journal WHERE repository_node_id = ${repository}`)
+      try Effect.sync(() => assert.deepEqual([preview, result, headers?.n, rows?.n, assessment?.n], ["preview", "refused", 0, 0, 1]))
     }
   })
 })
