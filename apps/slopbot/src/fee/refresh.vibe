@@ -93,7 +93,7 @@ effect function linkedPull(checked: Checked) {
   const { job, target, pull } = checked
   if (pull.open || pull.merged) return pull
   const appeal = try slopbotCloseAppeal(job.repositoryId, target.itemNodeId)
-  const wanted = try wantedLink(job, pull.keepMarked)
+  const wanted = try wantedLink(job, target.projectId, pull.keepMarked)
   if (wanted.invited === "InvitedWork") try ensureKeepLabel(target)
   return { ...pull, appealOpen: appeal?.open === true, appealUpheldAt: secondsOf(appeal?.upheldAt), invited: wanted.invited, keepMarkedAt: wanted.keepMarkedAt } satisfies PullFacts
 }

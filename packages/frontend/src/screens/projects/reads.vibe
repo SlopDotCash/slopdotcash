@@ -1,10 +1,11 @@
-// spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"; spec/frontend/snapshotCache.md, "A cached snapshot is fresh for 60 seconds, stale 8 hours after generation, and a failed read retries once after 400 ms unless aborted"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/frontend/views.md, "Suggested work lists the wanted issues first, unclaimed before taken, at most ten, and a failed wanted read leaves the suggestions as before"
-import { MergeActivityAnswer } from "@repo/backend/client"
+// spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"; spec/frontend/snapshotCache.md, "A cached snapshot is fresh for 60 seconds, stale 8 hours after generation, and a failed read retries once after 400 ms unless aborted"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/frontend/views.md, "Suggested work lists the wanted issues first, unclaimed before taken, at most ten, and a failed wanted read leaves the suggestions as before"; spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"
+import { MergeActivityAnswer, type WantedItemList, listWantedItems } from "@repo/backend/client"
 import { millisOf } from "@repo/platform/clock"
 import type { RepositoryRegistry } from "@repo/points/client"
 import { CycleIndex, type DirectTransfer, cycleIndexUrl } from "@repo/settlement/client"
 import { Machine as ReadMachine } from "../../../gen/frontend__requests.effect.vibe"
 import type { PageRuntime } from "../../app/runtime.vibe"
+import { call } from "../../platform/api.vibe"
 import { fetchBounded } from "../../platform/bounded.vibe"
 import { type PoolFundingIndex, fundingLimitBytes, fundingMessages, mergeActivityPath, poolFundingReads } from "../../reads/funding.vibe"
 import { directTransferReads } from "../../reads/payments.vibe"
@@ -18,6 +19,7 @@ import { type MergeIndex, indexValid, mergeIndexValid } from "./summary.ts"
 export const discoveryPath = "/.well-known/slop/projects.json"
 export const discoveryLimitBytes = 4 * 1024 * 1024
 export const cycleIndexLimitBytes = 8 * 1024 * 1024
+export const wantedItemsLimitBytes = 1024 * 1024
 
 export const projectMessages = {
   unreadable: "This project's record could not be read.",
@@ -79,6 +81,10 @@ effect function loadMergeActivity() {
   return index
 }
 
+export effect function loadWantedItems(projectId: string) {
+  return try call(listWantedItems, { params: { id: projectId } }, { limitBytes: wantedItemsLimitBytes })
+}
+
 type Board = Effect.Success<ReturnType<typeof leaderboard>>
 
 export service ProjectReads {
@@ -87,6 +93,7 @@ export service ProjectReads {
   readonly discovery: ShownRead<ReadonlySet<string>>
   readonly direct: ShownRead<ReadonlyArray<DirectTransfer>>
   readonly cycles: ShownRead<CycleIndex>
+  readonly wanted: ShownRead<WantedItemList>
   readonly board: Board
   readonly consumer: number
 }
@@ -99,6 +106,7 @@ const readsLayer = Layer.effect(ProjectReads, effect {
     discovery: shownRead(try resource((_key: string) => loadDiscovery(), (cleared: ReadonlySet<string>) => cleared.size)),
     direct: shownRead(try directTransferReads()),
     cycles: shownRead(try resource((_key: string, attempt: number) => loadCycleIndex(attempt), (index: CycleIndex) => index.cycles.length)),
+    wanted: shownRead(try resource((projectId: string) => loadWantedItems(projectId), (list: WantedItemList) => list.items.length)),
     board,
     consumer: board.cache.consumer(),
   }
