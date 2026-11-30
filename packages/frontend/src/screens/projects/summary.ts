@@ -12,7 +12,7 @@ import { wantedLabelName } from "../../../gen/backend__mergeActivity.ts";
 import { backlogHeld, intakeHeld, type ListingFacts } from "../../../gen/frontend__poolListing.ts";
 import { type PromiseFacts, promiseWarning } from "../../../gen/frontend__projections.ts";
 import type { ReadStatus } from "../../../gen/frontend__requests.ts";
-import { type WantedRead, wantedListed } from "../../../gen/frontend__views.ts";
+import { suggestionsAfterWanted, type WantedRead, wantedListed } from "../../../gen/frontend__views.ts";
 import { formatRewardMinor } from "../../kernels/assetText.ts";
 import { type PoolFunding, poolFunding, zeroedPoolCap } from "../../kernels/poolFunding.ts";
 import type { NetworkPays } from "../public/funding.ts";
@@ -223,8 +223,9 @@ export function projectPrompt(project: Pick<ShownProject, "repositories">, origi
 /** The snapshot's suggested work in the project's repositories that nothing blocks, without the wanted issues listed above it. @throws {never} */
 export function suggestedWork(queue: WorkQueue, project: Pick<ShownProject, "repositories">, wanted: ReadonlyArray<Pick<WantedIssue, "url">>): ReadonlyArray<WorkItem> {
   const repositories = new Set(project.repositories.map(({ id }) => id));
-  const wantedUrls = new Set(wanted.map(({ url }) => url.toLowerCase()));
-  return [queue.issues, queue.pullRequests].flatMap((items) => items.filter((item) => repositories.has(item.repository) && item.selection.status === "candidate" && !wantedUrls.has(item.url.toLowerCase())));
+  const candidates = [queue.issues, queue.pullRequests].flatMap((items) => items.filter((item) => repositories.has(item.repository) && item.selection.status === "candidate"));
+  const kept = new Set(suggestionsAfterWanted(candidates.map(({ url }) => url.toLowerCase()), wanted.map(({ url }) => url.toLowerCase())));
+  return candidates.filter(({ url }) => kept.has(url.toLowerCase()));
 }
 
 /** Direct payments by contribution month, newest month first. @throws {never} */

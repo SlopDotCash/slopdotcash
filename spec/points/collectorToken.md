@@ -17,14 +17,14 @@ and quota waits stay with [ingestion](./ingestion.md) and the
 
 ### Only a live collection outside a pull request mints the App token, and any failure falls back to the workflow token
 
-The App token is minted outside a pull request, on any branch, when the run
-collects live data (`use_published_data` off) and the App's client ID is
-configured. It is scoped to this repository with read access to contents,
-issues and pull requests alone. A pull request never mints it, and a token
-expires an hour after issue on any branch, so a non-main collection renews
-it too. Without the App, or when minting fails, it uses `GITHUB_TOKEN`. The renewal
-settings (client ID, key and installation ID) reach the collector only when
-the App token was minted.
+The App token is minted outside a pull request when the run collects live data
+(`use_published_data` off) and the App's client ID is configured. The release
+workflow mints it on `main` only (operator decision, 30 November 2026): a `develop`
+release collects with `GITHUB_TOKEN` and never spends the production collection's
+allowance. A token minted on any other branch is renewed like one on `main`. It is
+scoped to this repository with read access to contents, issues and pull requests
+alone. Without the App, or when minting fails, it uses `GITHUB_TOKEN`. The renewal
+settings (client ID, key and installation ID) reach the collector only when minted.
 
 ```quint
 type Access = NoAccess | ReadAccess | WriteAccess
