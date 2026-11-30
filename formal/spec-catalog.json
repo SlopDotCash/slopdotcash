@@ -27164,7 +27164,7 @@
     },
     {
       "path": "spec/settlement/executorJournal.md",
-      "sha256": "87630e3ea00c4041803db777025f3fd25d0031f947778662caee2e3ff0041b89",
+      "sha256": "1ea3adb8f904d8645d7cac209d7c93d16143525fb825422c659cccbd8f5b4380",
       "module": "settlement__executorJournal",
       "stories": [
         {
@@ -27209,7 +27209,7 @@
         },
         {
           "heading": "Story: Keep one exact-byte attempt per monthly step until finalized evidence settles or retires it / Only the signer's finalized nonce and finalized receipts decide a step",
-          "line": 92,
+          "line": 96,
           "definitions": [
             "canObserveFinalized",
             "observeFinalized",
@@ -27229,7 +27229,7 @@
         },
         {
           "heading": "Story: Keep one exact-byte attempt per monthly step until finalized evidence settles or retires it / A live attempt settles once the finalized nonce passes it and the step is committed, and retires only on a finalized revert of an uncommitted step",
-          "line": 140,
+          "line": 144,
           "definitions": [
             "finalizedRevert",
             "retainedIds",
@@ -27241,7 +27241,7 @@
         },
         {
           "heading": "Story: Keep one exact-byte attempt per monthly step until finalized evidence settles or retires it / The leaf cursor of an admitted root passes a leaf only when it is committed and its attempt is settled",
-          "line": 170,
+          "line": 175,
           "definitions": [
             "cursorOf",
             "canAdvanceCursor",
@@ -27255,7 +27255,7 @@
         },
         {
           "heading": "Story: Keep one exact-byte attempt per monthly step until finalized evidence settles or retires it / The journal keeps every attempt, every committed step and every cursor",
-          "line": 217,
+          "line": 222,
           "definitions": [
             "alwaysOneLiveAttemptPerKey",
             "alwaysNoncesIssued",
@@ -27286,7 +27286,7 @@
         },
         {
           "heading": "Story: Keep one exact-byte attempt per monthly step until finalized evidence settles or retires it / Observers of the journal accept only a later journal that keeps these rules",
-          "line": 285,
+          "line": 290,
           "definitions": [
             "wellFormed",
             "follows"
@@ -27307,7 +27307,7 @@
         },
         {
           "target": "./monthlyExecution.md",
-          "line": 287
+          "line": 292
         }
       ]
     },
