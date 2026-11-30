@@ -3,15 +3,16 @@
 PRD sections 2, 3, 6, 7, 8 and 9. Public pages derive from the registry and
 validated journals. They retain source-count integrity and explicit freshness.
 These pure projections form contracts for eventual view components. Loading,
-empty, stale, invalid and error states stay distinct, and stale or loading
-data never shows money or a zero.
+empty, stale, invalid and error states stay distinct. A stale or loading read
+never shows a vault-backed pool amount or a zero, and a stale list keeps its
+retained rows beside the stale notice.
 
 ## Story: Show only the records a viewer may read
 
 ### Project visibility, collection and installation have separate predicates
 
-Paused projects remain listed. Retired and legacy projects resolve history but
-leave discovery and collection. Installation additionally requires skill fields
+Paused, flagged and quarantined projects remain listed but leave collection.
+Retired and legacy projects resolve history but leave discovery and collection. Installation additionally requires skill fields
 and security clearance.
 
 ```quint
@@ -67,14 +68,19 @@ pure def removedRoute(path: str): bool = Set("/models", "/data/cycles/eliza/2026
 The shell must preserve visible consent, amounts, restrictions and evidence,
 field-linked errors, announcements and recovery actions at mobile widths and
 200% zoom. Keyboard and screen-reader access, WCAG AA, stable headings and
-reduced-motion behavior require real browser acceptance. A formal predicate
+reduced-motion behavior require real browser acceptance, which also checks
+that links resolve and that console and first-party network behavior stays
+free of errors. A formal predicate
 records those obligations without claiming a rendered page meets them; the
 browser tests are the evidence.
 
 ```quint
-type InterfaceEvidence = { keyboard: bool, screenReader: bool, mobile: bool, zoom200: bool, contrastAA: bool, reducedMotion: bool, visibleConsent: bool, exactAmounts: bool, recovery: bool, links: bool, console: bool, network: bool }
+type InterfaceEvidence = { keyboard: bool, screenReader: bool, mobile: bool, zoom200: bool, contrastAA: bool, reducedMotion: bool,
+  stableHeadings: bool, visibleConsent: bool, exactAmounts: bool, restrictions: bool, visibleEvidence: bool, fieldLinkedErrors: bool,
+  announcements: bool, recovery: bool, links: bool, console: bool, network: bool }
 pure def acceptedInterface(e: InterfaceEvidence): bool = e.keyboard and e.screenReader and e.mobile and e.zoom200 and
-  e.contrastAA and e.reducedMotion and e.visibleConsent and e.exactAmounts and e.recovery and e.links and e.console and e.network
+  e.contrastAA and e.reducedMotion and e.stableHeadings and e.visibleConsent and e.exactAmounts and e.restrictions and
+  e.visibleEvidence and e.fieldLinkedErrors and e.announcements and e.recovery and e.links and e.console and e.network
 ```
 
 ### An exemption is never displayed as a passed scan
@@ -87,18 +93,10 @@ label whatever the repository's later content, and a repository that is not
 cleared says so.
 
 ```quint
-type AdmissionBasis = ScanPassed | ExistingProjectExemption | OwnerApprovedExemption | NoClearance
-pure val passedScanLabel = "Passed admission scan"
-pure def admissionLabel(admissionBasis: AdmissionBasis): str =
-  if (admissionBasis == ScanPassed) passedScanLabel
-  else if (admissionBasis == ExistingProjectExemption) "Existing-project exemption"
-  else if (admissionBasis == OwnerApprovedExemption) "Owner-approved exemption"
-  else "Not cleared"
-pure def lawExemptionNeverShownAsPassedScan(admissionBasis: AdmissionBasis): bool =
-  (admissionBasis == ExistingProjectExemption or admissionBasis == OwnerApprovedExemption)
-    implies admissionLabel(admissionBasis) != passedScanLabel
-pure def lawUnclearedNeverShownAsCleared(admissionBasis: AdmissionBasis): bool =
-  admissionBasis == NoClearance implies admissionLabel(admissionBasis) == "Not cleared"
+import enforcement as E from "../security/enforcement"
+pure def lawExemptionNeverShownAsPassedScan(b: E::Basis): bool =
+  (b == E::FrozenExemption or b == E::OwnerApprovedExemption) implies E::basisLabel(b) != E::basisLabel(E::Scanned)
+pure def lawUnclearedNeverShownAsCleared(b: E::Basis): bool = b == E::NotCleared implies E::basisLabel(b) == "Not cleared"
 ```
 
 ## Story: Distinguish an award decision from its funding and payment
@@ -589,8 +587,10 @@ The list reads the stored [deposit records](../settlement/vaultDeposits.md)
 through the project's funders route, newest first, 50 a page with the full
 count, and shows each deposit's depositor, network, amount and block date.
 It is read only beside vault counters that are on record. Loading, empty
-("No deposits recorded yet"), listed and failed are distinct, and a failed
-read offers Retry and is left only by a retry. The server names each
+("No deposits recorded yet"), listed, stale and failed are distinct; a failed
+read offers Retry and is left only by a retry, and a stale read (a refresh
+that failed after an earlier read) keeps its retained list with the stale
+notice. The server names each
 depositor ([deposit records](../settlement/vaultDeposits.md),
 `depositorLogin`): by GitHub login only when exactly one public, open Slop
 account currently has that address registered (on Solana for a Solana
@@ -602,17 +602,19 @@ not listed. The list is display evidence only: balances, funded months,
 listing and payment come from the finalized vault counters.
 
 ```quint
-type FundersView = FundersHidden | FundersLoading | FundersError | NoFunders | FundersListed
+type FundersView = FundersHidden | FundersLoading | FundersError | NoFunders | FundersListed | FundersStale
 pure val noFundersText = "No deposits recorded yet"
 pure def fundersView(countersOnRecord: bool, status: R::ReadStatus): FundersView =
   if (not(countersOnRecord)) FundersHidden
   else if (status == R::Idle or status == R::Loading) FundersLoading
-  else if (status == R::Current or status == R::Stale) FundersListed
+  else if (status == R::Current) FundersListed
+  else if (status == R::Stale) FundersStale
   else if (status == R::Empty) NoFunders
   else FundersError
 pure def lawFundersNeedCounters(status: R::ReadStatus): bool = fundersView(false, status) == FundersHidden
 pure def lawFailedFundersReadOffersRetry(status: R::ReadStatus): bool =
   (status == R::Failed or status == R::Invalid or status == R::Unavailable) implies fundersView(true, status) == FundersError
+pure def lawStaleFundersAreNotCurrent(status: R::ReadStatus): bool = fundersView(true, status) == FundersListed iff status == R::Current
 ```
 
 ## Story: See my contributor allocation on Payouts
