@@ -455,10 +455,12 @@ commit and no such account has an open `CHANGES_REQUESTED` decision, GitHub
 reports `mergeable: true` and `mergeable_state: "clean"`, the changed file
 list is non-empty and complete and touches nothing at or under `.github/`
 (including renamed previous paths, case-insensitively), and a second pull
-request read just before the merge confirms the same head commit, same base
-branch and pull-level mergeability. Each run merges at most 5 pull requests,
-lowest number first, pinning the merge commit to the verified head SHA and
-posting one comment naming the approvers without mentions.
+request read just before the merge confirms the same head commit and base
+branch, and that the pull request is still open, not a draft, labelled
+`slopbot:ready`, `mergeable: true` and `mergeable_state: "clean"`. Each run
+merges at most 5 pull requests, lowest number first, pinning the merge commit
+to the verified head SHA and posting one comment naming the approvers without
+mentions.
 
 ```quint
 pure val pilotRepository = "SlopDotCash/slopdotcash"

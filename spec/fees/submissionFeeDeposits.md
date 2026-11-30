@@ -276,9 +276,10 @@ shows the exact `Transfer` of the deposit's amount to the payer or to the
 kept destination, while one of a token outside the table, which only the
 resolver role used by hand can make, is recorded as emitted. The pull
 request this deposit paid gets `kept`, or `refunded` for a refund and for a
-reclaim, with the event's block time. A deposit is resolved at most once,
-never both ways, and kept only when it counted, was accepted, paid its pull
-request and that row said `kept_due`. A kept deposit is fee income only as
+reclaim, with the event's block time. A deposit is resolved at most once and
+never both ways. The resolver keeps a deposit only when it counted, was
+accepted, paid its pull request and that row said `kept_due`, and sends
+nothing of a token outside the table. A kept deposit is fee income only as
 recorded here: accepted, finalized, resolved and kept (the
 [composition](./composition.md) and the [purchase pool](./buybackPool.md)
 read it).
@@ -293,6 +294,10 @@ pure def canResolve(d: FeeDeposit, by: Party): bool = by == Chain and d.chain ==
   and ((d.state == RefundDue and resolveAction(resolveFactsOf(d)) == Refund) or (d.state == KeptDue and resolveAction(resolveFactsOf(d)) == Keep))
 pure def resolve(d: FeeDeposit, by: Party): FeeDeposit =
   if (d.state == KeptDue) { ...d, chain: ChainKept, keptSent: d.keptSent + 1 } else { ...d, chain: ChainRefunded, refundsSent: d.refundsSent + 1 }
+pure def canResolveByHand(d: FeeDeposit, handResolution: ResolveAction, by: Party): bool = by == Chain and d.chain == ChainOpen
+  and d.finalized and d.made.kind == T::NoToken and handResolution != NoAction
+pure def resolveByHand(d: FeeDeposit, handResolution: ResolveAction, by: Party): FeeDeposit =
+  { ...d, chain: if (handResolution == Keep) ChainKept else ChainRefunded }
 pure def canReclaim(d: FeeDeposit, by: Party): bool = by == Chain and d.chain == ChainOpen and d.finalized
 pure def reclaim(d: FeeDeposit, by: Party): FeeDeposit = { ...d, chain: ChainReclaimed }
 pure def resolvedOnChain(d: FeeDeposit): bool = d.chain == ChainRefunded or d.chain == ChainKept or d.chain == ChainReclaimed
@@ -307,7 +312,7 @@ pure def recordResolution(d: FeeDeposit, by: Party): FeeDeposit =
       (if (d.chain == ChainKept) KeptOutcome else RefundedOutcome) else d.itemOutcome }
 pure def keptIncome(d: FeeDeposit): bool = d.state == Kept and d.judgement == Accepted and d.row == FinalRow
 pure def alwaysResolvedOnceOneWay(d: FeeDeposit): bool = d.refundsSent >= 0 and d.keptSent >= 0 and d.refundsSent + d.keptSent <= 1
-  and (d.chain == ChainKept iff d.keptSent == 1) and (d.chain == ChainRefunded iff d.refundsSent == 1)
+  and (d.made.kind != T::NoToken implies ((d.chain == ChainKept iff d.keptSent == 1) and (d.chain == ChainRefunded iff d.refundsSent == 1)))
   and ((d.refundsSent + d.keptSent == 1) implies (d.finalized and d.row == FinalRow and d.made.kind != T::NoToken))
   and (d.eventFinal implies resolvedOnChain(d))
 pure def alwaysKeptOnlyWhatPaidAndWasKeptDue(d: FeeDeposit): bool = d.keptSent == 1 implies
@@ -324,6 +329,9 @@ pure def sometimesShortDepositRefunded(d: FeeDeposit): bool = d.state == Refunde
 pure def sometimesUnknownItemRefunded(d: FeeDeposit): bool = d.state == Refunded and d.reason == UnknownItem
 pure def sometimesUnlistedTokenReclaimed(d: FeeDeposit): bool = d.state == Reclaimed and d.reason == TokenNotAccepted
 pure def sometimesReclaimRefundsItsItem(d: FeeDeposit): bool = d.state == Reclaimed and d.itemOutcome == RefundedOutcome
+pure def sometimesUnlistedTokenResolvedByHand(d: FeeDeposit): bool = d.made.kind == T::NoToken
+  and (d.state == Refunded or d.state == Kept) and d.reason == TokenNotAccepted
+pure val handResolutionValues = Set(NoAction, Refund, Keep)
 pure val eval_witness_sometimesPaidBeforeFinal = (
   ("ask", Slopbot),
   ("deposit", { kind: T::StableToken, keptToMatches: true, amountCovers: true }, Chain),
@@ -383,6 +391,15 @@ pure val eval_witness_sometimesUnlistedTokenReclaimed = (
   ("recordFinal", Worker),
   ("judge", Worker),
   ("reclaim", Chain),
+  ("finalizeEvent", Chain),
+  ("recordResolution", Worker))
+pure val eval_witness_sometimesUnlistedTokenResolvedByHand = (
+  ("deposit", { kind: T::NoToken, keptToMatches: false, amountCovers: false }, Chain),
+  ("confirm", Chain),
+  ("finalize", Chain),
+  ("recordFinal", Worker),
+  ("judge", Worker),
+  ("resolveByHand", Keep, Chain),
   ("finalizeEvent", Chain),
   ("recordResolution", Worker))
 ```

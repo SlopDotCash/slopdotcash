@@ -63,7 +63,8 @@ pure val totalValues = Set(List(0), List(1), List(10), List(0, 1))
 pure val weightsValues = Set(List(), List({ actor: 1, weight: List(1) }),
   List({ actor: 1, weight: List(1) }, { actor: 2, weight: List(3) }),
   List({ actor: 2, weight: List(5, 1) }, { actor: 1, weight: List(5, 1) }, { actor: 3, weight: List(1) }),
-  List({ actor: 1, weight: List(1) }, { actor: 3, weight: List(0) }))
+  List({ actor: 1, weight: List(1) }, { actor: 3, weight: List(0) }),
+  List({ actor: 1, weight: List(1) }, { actor: 3, weight: List(1, 0) }))
 pure def lawAllocatedSharesValid(total: M::Amount, weights: List[Weight]): bool =
   canAllocate(total, weights) implies allocateAmounts(total, weights).every(s => M::validAmount(s.amount))
 pure def lawAllocationConserves(total: M::Amount, weights: List[Weight]): bool = canAllocate(total, weights) implies
@@ -98,9 +99,9 @@ leftover unit reaches the higher actor ID only after the lower one.
 ```quint
 pure def lawTieFavorsLowerActor(total: M::Amount, weights: List[Weight], lower: Weight, higher: Weight): bool =
   (canAllocate(total, weights) and weights.includes(lower) and weights.includes(higher)
-    and lower.weight == higher.weight and lower.actor < higher.actor) implies
+    and M::equalAmounts(lower.weight, higher.weight) and lower.actor < higher.actor) implies
     allocateAmounts(total, weights).every(a => allocateAmounts(total, weights).every(b =>
       (a.actor == lower.actor and b.actor == higher.actor) implies M::compareAmounts(a.amount, b.amount) >= 0))
 pure val lowerValues = Set({ actor: 1, weight: List(5, 1) }, { actor: 1, weight: List(1) })
-pure val higherValues = Set({ actor: 2, weight: List(5, 1) }, { actor: 3, weight: List(1) })
+pure val higherValues = Set({ actor: 2, weight: List(5, 1) }, { actor: 3, weight: List(1) }, { actor: 3, weight: List(1, 0) })
 ```
