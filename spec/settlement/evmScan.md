@@ -30,7 +30,8 @@ verifies, so the cursor never passes an investigated payout.
 The scanner refuses to run without the reviewed chain ID, a page size from
 one to 9,999,999 blocks and the successful deployment transaction's block.
 A cursor stored before the chain-ID check was released is imported as it
-is (`origin - 1` when none) and remembered as legacy coverage.
+is (`origin - 1` when none) and remembered as legacy coverage; when it covers
+any block from the origin on, that coverage is imported as needing an audit.
 
 ```quint
 type Page = { id: int, start: int, end: int, verified: bool }
@@ -48,7 +49,9 @@ pure def canConfigure(s: EvmScan, chainId: int, pageBlocks: int, origin: int, le
   not(s.configured) and chainId > 0 and pageBlocks >= 1 and pageBlocks <= 9999999 and origin > 0 and legacyCursor >= origin - 1
 pure def configure(s: EvmScan, chainId: int, pageBlocks: int, origin: int, legacyCursor: int): EvmScan =
   { ...s, configured: true, expectedChain: chainId, pageBlocks: pageBlocks, origin: origin, cursor: legacyCursor,
-    head: legacyCursor, legacyThrough: legacyCursor }
+    head: legacyCursor, legacyThrough: legacyCursor,
+    coverage: if (legacyCursor >= origin) NeedsAudit else Trusted,
+    unverifiedThrough: if (legacyCursor >= origin) legacyCursor else -1 }
 ```
 
 ### A run first authenticates the RPC chain, including for an empty page
@@ -117,19 +120,20 @@ pure def completePage(s: EvmScan, pageId: int): EvmScan =
 ### Historic coverage is verified only after an audit from the deployment boundary
 
 Only coverage imported from before the chain-ID check was released is
-flagged; coverage this scanner advanced itself was checked. It stays
-unverified until an audit replays every retained event from the trusted
-deployment boundary through that block and every replayed event matches the
-ledger. The flag never lowers the cursor.
+imported as needing an audit; coverage this scanner advanced itself was
+checked. It stays unverified from the moment it is imported until an audit
+replays every retained event from the trusted deployment boundary through
+that block and every replayed event matches the ledger: until then no block
+counts as verified. Needing an audit never lowers the cursor.
 
 ```quint
-pure def canFlagLegacyCoverage(s: EvmScan): bool = s.configured and s.coverage == Trusted and s.legacyThrough >= s.origin
-pure def flagLegacyCoverage(s: EvmScan): EvmScan = { ...s, coverage: NeedsAudit, unverifiedThrough: s.legacyThrough }
 pure def canRecordAudit(s: EvmScan, audit: AuditEvidence): bool =
   s.coverage == NeedsAudit and audit.fromBlock == s.origin and audit.through >= s.unverifiedThrough
     and audit.replayed >= 0 and audit.matched == audit.replayed
 pure def recordAudit(s: EvmScan, audit: AuditEvidence): EvmScan = { ...s, coverage: Audited }
 pure def verifiedThrough(s: EvmScan): int = if (s.coverage == NeedsAudit) s.origin - 1 else s.cursor
+pure def alwaysLegacyCoverageUnverifiedUntilAudited(s: EvmScan): bool =
+  (s.configured and s.legacyThrough >= s.origin) implies s.coverage != Trusted
 ```
 
 ### The cursor stays inside the finalized deployment range and never decreases

@@ -27027,7 +27027,7 @@
     },
     {
       "path": "spec/settlement/evmScan.md",
-      "sha256": "da6e23cca34fa9cdd9e54e55a2e53ab39a8a9b799bfef94d76bfec5240f288ef",
+      "sha256": "dda7dce2959920a18f0ae869923b91d40bce9dc8b15b58e2fd470e793bab33f6",
       "module": "settlement__evmScan",
       "stories": [
         {
@@ -27036,7 +27036,7 @@
         },
         {
           "heading": "Story: Coverage advanced before the chain check needs an audit",
-          "line": 115
+          "line": 118
         }
       ],
       "rules": [
@@ -27059,7 +27059,7 @@
         },
         {
           "heading": "Story: Advance coverage only over verified finalized pages / A run first authenticates the RPC chain, including for an empty page",
-          "line": 54,
+          "line": 57,
           "definitions": [
             "canRefuseChain",
             "refuseChain",
@@ -27069,7 +27069,7 @@
         },
         {
           "heading": "Story: Advance coverage only over verified finalized pages / A page starts at the cursor and never passes the finalized head",
-          "line": 65,
+          "line": 68,
           "definitions": [
             "nextStart",
             "pageEnd",
@@ -27079,7 +27079,7 @@
         },
         {
           "heading": "Story: Advance coverage only over verified finalized pages / Every recognized event of a page must index before the page verifies",
-          "line": 78,
+          "line": 81,
           "definitions": [
             "hasPage",
             "pageFor",
@@ -27097,7 +27097,7 @@
         },
         {
           "heading": "Story: Advance coverage only over verified finalized pages / Completion advances the cursor monotonically, even when runs finish out of order",
-          "line": 106,
+          "line": 109,
           "definitions": [
             "canCompletePage",
             "completePage"
@@ -27105,18 +27105,17 @@
         },
         {
           "heading": "Story: Coverage advanced before the chain check needs an audit / Historic coverage is verified only after an audit from the deployment boundary",
-          "line": 117,
+          "line": 120,
           "definitions": [
-            "canFlagLegacyCoverage",
-            "flagLegacyCoverage",
             "canRecordAudit",
             "recordAudit",
-            "verifiedThrough"
+            "verifiedThrough",
+            "alwaysLegacyCoverageUnverifiedUntilAudited"
           ]
         },
         {
           "heading": "Story: Coverage advanced before the chain check needs an audit / The cursor stays inside the finalized deployment range and never decreases",
-          "line": 135,
+          "line": 139,
           "definitions": [
             "alwaysCursorBounded",
             "alwaysPagesInsideHead",
@@ -27135,7 +27134,7 @@
         },
         {
           "heading": "Story: Coverage advanced before the chain check needs an audit / Simulation samples",
-          "line": 165,
+          "line": 169,
           "definitions": [
             "chainIdValues",
             "pageBlocksValues",
