@@ -32730,7 +32730,7 @@
     },
     {
       "path": "spec/settlement/vaultSnapshots.md",
-      "sha256": "40dea209bbab8caa32c990d024e56d2fa08615366bfd01925011590ba14b86c0",
+      "sha256": "04d93fa585c1d2f9ec88ddedaaeb2cbc21f78830020384394120f43157c5cea1",
       "module": "settlement__vaultSnapshots",
       "stories": [
         {
@@ -32739,23 +32739,23 @@
         },
         {
           "heading": "Story: Finish a pending registration after the owner leaves",
-          "line": 159
+          "line": 154
         },
         {
           "heading": "Story: Recover or refresh with exact finalized evidence",
-          "line": 293
+          "line": 288
         },
         {
           "heading": "Story: Keep each vault's first read of the month",
-          "line": 528
+          "line": 519
         },
         {
           "heading": "Story: Keep each vault's month pledges with its finalized read",
-          "line": 576
+          "line": 567
         },
         {
           "heading": "Story: Public vault totals show the last finalized value, never a fabricated zero",
-          "line": 617
+          "line": 608
         }
       ],
       "rules": [
@@ -32805,8 +32805,6 @@
             "solanaNetworks",
             "approvedNetwork",
             "validIdentity",
-            "otherPurpose",
-            "compatibleAcrossPurposes",
             "nextRevision",
             "canAppendRegistryRevision",
             "appendRegistryRevision",
@@ -32821,7 +32819,7 @@
         },
         {
           "heading": "Story: Finish a pending registration after the owner leaves / A register request answered pending is kept and repeated as the same account until it registers, is refused or is two days old",
-          "line": 161,
+          "line": 156,
           "definitions": [
             "SavedState",
             "SavedCreation",
@@ -32868,7 +32866,7 @@
         },
         {
           "heading": "Story: Recover or refresh with exact finalized evidence / Only a reviewed registry binding can obtain totals",
-          "line": 295,
+          "line": 290,
           "definitions": [
             "canBeginRead",
             "beginBoundRead",
@@ -32891,7 +32889,7 @@
         },
         {
           "heading": "Story: Recover or refresh with exact finalized evidence / The write compares the latest row atomically",
-          "line": 359,
+          "line": 354,
           "definitions": [
             "countersAdvance",
             "isOlder",
@@ -32907,7 +32905,6 @@
             "stepPrivateObservationMonotonic",
             "stepRegistrationIsImmutable",
             "stepWritePreservesRegistry",
-            "alwaysSameAssetAcrossPurposes",
             "alwaysRegisteredIdentityApproved",
             "sometimesStored",
             "sometimesRegisteredWithoutObservation",
@@ -32948,7 +32945,7 @@
         },
         {
           "heading": "Story: Keep each vault's first read of the month / The first finalized read of each UTC month is recorded once per vault and never changes",
-          "line": 530,
+          "line": 521,
           "definitions": [
             "sameMonthStart",
             "monthStartOf",
@@ -32961,7 +32958,7 @@
         },
         {
           "heading": "Story: Keep each vault's month pledges with its finalized read / An ordinary vault read stores its month pledges, keeping the newest read of each month",
-          "line": 578,
+          "line": 569,
           "definitions": [
             "withMonthPledges",
             "alwaysPledgesOfTheOrdinaryVault",
@@ -32976,7 +32973,7 @@
         },
         {
           "heading": "Story: Public vault totals show the last finalized value, never a fabricated zero / A failed refresh keeps the last totals marked stale",
-          "line": 619,
+          "line": 610,
           "definitions": [
             "Freshness",
             "ShownBalance",
@@ -33007,11 +33004,11 @@
         },
         {
           "target": "../frontend/projections.md",
-          "line": 549
+          "line": 540
         },
         {
           "target": "./monthPledges.md",
-          "line": 581
+          "line": 572
         }
       ]
     },
