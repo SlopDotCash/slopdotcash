@@ -135,7 +135,8 @@ a remaining value cap below 25 USDG (pending); a USDG input below 25 USDG
 integer accounting (skipped); below ten times the gas cost (pending, waits
 in the pool); unknown price impact or impact above 3% (skipped); a minimum
 output outside 1% slippage (skipped); a dry run with acceptable terms is
-recorded as quoted and signs nothing. A repeated decision with the same
+recorded as quoted and signs nothing. A live purchase is never signed
+while the SLOP token is paused; that wait adds no decision record. A repeated decision with the same
 leg, state, reason, value and mode adds no record.
 
 `amountIn` is the input in the asset's own base units, at most that
