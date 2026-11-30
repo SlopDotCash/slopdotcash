@@ -355,6 +355,12 @@ pure def stepNoAssertionWithoutCompleteParent(before: Identity, after: Identity)
 
 ### Every sign-in outcome is reachable
 
+Every sign-in outcome can happen: an issued and a consumed assertion, a
+failed callback, a local delivery, an assertion or a pending flow left to
+expire, an issued flow purged, and an issue with and without a browser
+binding. A claimed callback always settles: the callback handler completes
+or fails every processing flow, so no flow stays in processing forever.
+
 ```quint
 pure def sometimesIssued(s: Identity): bool = s.issued.length() > 0
 pure def sometimesConsumed(s: Identity): bool = s.consumedTokens.length() > 0

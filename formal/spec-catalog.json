@@ -1317,7 +1317,7 @@
     },
     {
       "path": "spec/backend/identity.md",
-      "sha256": "2ec32df8f6d49f1c622c46cb0c92db2345ccbebaf5a88636f3cc4fd18d25cfd0",
+      "sha256": "fd35d2282940828cfbd0cf2c40819eb81a451aa1da039f43d9febc96e36721bd",
       "module": "backend__identity",
       "stories": [
         {
@@ -16637,7 +16637,7 @@
     },
     {
       "path": "spec/operations/recordPublication.md",
-      "sha256": "7abcfeebb63a6a19c7aab60f3406f7f9425a1399783635d1dec1d859ed0c4051",
+      "sha256": "0af055a5a1f7c1ac71f53e2338cd95e4e7ad05a326ac7f2795719600eca73980",
       "module": "operations__recordPublication",
       "stories": [
         {
@@ -18945,7 +18945,7 @@
     },
     {
       "path": "spec/points/evaluations.md",
-      "sha256": "37035317c06b96a79204e1a26265b5985a14caaeceb533e550a3eb0a05eff611",
+      "sha256": "8310b30846f8ccce9ac57c98ba636fecc4f92407623f54e56db20dec3e2662fd",
       "module": "points__evaluations",
       "stories": [
         {
@@ -18970,7 +18970,7 @@
         },
         {
           "heading": "Story: Import reviewed evaluation awards once and recover the retirement incident / Identity, source, work, content and reviewer-per-PR are each awarded once",
-          "line": 49,
+          "line": 51,
           "definitions": [
             "Evaluations",
             "duplicates",
@@ -18981,7 +18981,7 @@
         },
         {
           "heading": "Story: Import reviewed evaluation awards once and recover the retirement incident / Awards retained before retirement survive the erroneous zeroing batch",
-          "line": 63,
+          "line": 71,
           "definitions": [
             "Protection",
             "Retirement",
@@ -19022,7 +19022,7 @@
         },
         {
           "heading": "Story: Import reviewed evaluation awards once and recover the retirement incident / Simulation samples include duplicates, unreviewed and early-review manifests",
-          "line": 127,
+          "line": 135,
           "definitions": [
             "manifestSample",
             "mValues",
@@ -19037,7 +19037,7 @@
       "references": [
         {
           "target": "./journal.md",
-          "line": 74
+          "line": 82
         }
       ]
     },
@@ -20920,7 +20920,7 @@
     },
     {
       "path": "spec/points/recovery.md",
-      "sha256": "d23a26e9435ea82f1972c138c5e9d9dd6d96d2502f2a379702b0afd1c391ff14",
+      "sha256": "bfe74e48cfd68db6796a6deed9e83cbb97c8438d5dbab7ef6c86cb09635bef83",
       "module": "points__recovery",
       "stories": [
         {
@@ -21006,6 +21006,7 @@
             "bootstrapOverExisting",
             "stagingPages",
             "unreadable",
+            "missingCheckpoint",
             "evidenceValues",
             "baseValues",
             "otherCoverageValues",
@@ -21016,6 +21017,7 @@
             "sometimesBootstrapped",
             "sometimesBootstrapRefused",
             "sometimesUnavailable",
+            "sometimesMissingHistory",
             "sometimesStagingPagesOnly",
             "sometimesDiverged"
           ]
@@ -22889,7 +22891,7 @@
     },
     {
       "path": "spec/security/continuity.md",
-      "sha256": "eced8b68b7dc50548506b801eefa8e7d24dc0e18eaf8b0fcddbf252411405969",
+      "sha256": "977c2e9cd9ff41b10cccd1f11d7606035ad52f7a0e500ee2e8785d06a8df3bcd",
       "module": "security__continuity",
       "stories": [
         {
@@ -22941,7 +22943,7 @@
         },
         {
           "heading": "Story: Keep every private case and obligation through account and role changes / The award settles through the same composed steps",
-          "line": 135,
+          "line": 136,
           "definitions": [
             "canDeposit",
             "deposit",
@@ -22964,7 +22966,7 @@
         },
         {
           "heading": "Story: Keep every private case and obligation through account and role changes / Simulation samples",
-          "line": 178,
+          "line": 179,
           "definitions": [
             "sampleAccount",
             "consentedEmail",
