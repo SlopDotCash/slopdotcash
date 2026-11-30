@@ -13840,7 +13840,7 @@
     },
     {
       "path": "spec/frontend/solanaBountyPrompt.md",
-      "sha256": "3663f42154f1e9ab8ebbb7c3f428ffaa89d29dc0dd6312eb202d5bec4cdb8192",
+      "sha256": "a249efecfa1eace5af75b73bf080ae5f591878270674d2ebdd02653a78ac8c54",
       "module": "frontend__solanaBountyPrompt",
       "stories": [
         {
