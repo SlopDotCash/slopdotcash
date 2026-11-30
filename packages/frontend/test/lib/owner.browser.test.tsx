@@ -1632,7 +1632,7 @@ describe("Owner monthly transactions", () => {
         vaultMonthlyCap({ kind: "monthly-pool", chain: "base", monthlyCapMinor: "250000000", cycleCaps: [{ cycleId: "2026-11", monthlyCapMinor: "500000000" }, { cycleId: "2026-09", monthlyCapMinor: "900000000" }], asset: rewardAsset }, vaultDeployment, 18, Date.parse("2026-11-15T00:00:00Z")),
         vaultMonthlyCap({ kind: "monthly-pool", chain: "base", monthlyCapMinor: "0", cycleCaps: [{ cycleId: "2026-11", monthlyCapMinor: "400000000" }], asset: rewardAsset }, vaultDeployment, 18, Date.parse("2026-12-03T23:59:59Z")),
         vaultMonthlyCap({ kind: "monthly-pool", chain: "base", monthlyCapMinor: "0", cycleCaps: [{ cycleId: "2026-11", monthlyCapMinor: "400000000" }], asset: rewardAsset }, vaultDeployment, 18, Date.parse("2026-12-04T00:00:00Z")),
-          vaultMonthlyCap({ kind: "monthly-pool", chain: "base", monthlyCapMinor: "0", cycleCaps: [{ cycleId: "2026-11", monthlyCapMinor: "4000000000" }], asset: rewardAsset }, vaultDeployment, 18, Date.parse("2027-01-04T00:00:00Z")),
+      vaultMonthlyCap({ kind: "monthly-pool", chain: "base", monthlyCapMinor: "0", cycleCaps: [{ cycleId: "2026-11", monthlyCapMinor: "400000000" }], asset: rewardAsset }, vaultDeployment, 18, Date.parse("2027-01-04T00:00:00Z")),
       ],
     }).toEqual({
       release: { resumed: ["Sent", actor, hash("e")], checked: ["finalized", "Done"], kept: null },
