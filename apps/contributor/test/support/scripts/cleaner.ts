@@ -15,6 +15,8 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
   const bytes = (length: number, step: number) => JSON.stringify(Array.from({ length }, (_, i) => (step * i) % 256));
   const keypair = bytes(64, 7);
   const seed = bytes(32, 11);
+  const aboveByteRange = JSON.stringify(Array.from({ length: 64 }, (_, i) => 300 + i));
+  const oneAboveByte = JSON.stringify([...Array.from({ length: 63 }, (_, i) => (7 * i) % 256), 256]);
   const botToken = `1234567890:${"A".repeat(35)}`;
   const publicKey = `3F${"K".repeat(42)}`;
   const digest = "a".repeat(64);
@@ -26,9 +28,10 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
     { kind: "assistant", text: `seed ${seed}` },
     { kind: "assistant", text: `bot ${botToken}` },
     { kind: "tool_result", tool: "shell", text: `${publicKey} ${digest} [1, 2, 3]` },
+    { kind: "tool_result", tool: "shell", text: `lines ${aboveByteRange} ${oneAboveByte}` },
   ], context);
   const serialized = JSON.stringify(events);
   for (const secret of [keypair, seed, botToken]) expect(serialized).not.toContain(secret);
-  for (const kept of [publicKey, digest, "[1, 2, 3]"]) expect(serialized).toContain(kept);
+  for (const kept of [publicKey, digest, "[1, 2, 3]", aboveByteRange, oneAboveByte]) expect(serialized).toContain(kept);
   expect(counts).toEqual({ CREDENTIAL: 5 });
 }
