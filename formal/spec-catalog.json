@@ -26617,7 +26617,7 @@
     },
     {
       "path": "spec/settlement/directBounty.md",
-      "sha256": "56adfef40d643751f57d78e4dfe0ff9ea86b9b2a83544159758c0ee7c2ded412",
+      "sha256": "de8b8efffd9172423f13dfbe9f1c7ca9afc7fb7652cf9591a73bb4befd126093",
       "module": "settlement__directBounty",
       "stories": [
         {
