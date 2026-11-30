@@ -127,7 +127,8 @@ pure val projectValues = Set("p", "slopdotcash")
 ### One month's weights follow the journal until settlement freezes them
 
 The prospective rule forbids any change to who is excluded, or why, in the
-open month or earlier. A new or changed exclusion starts with a later month.
+open month or earlier. A new or changed exclusion starts with a later month,
+and ending an entry never makes it overlap another entry of the same actor.
 At the freeze the book must equal the book of a journal in which the month is
 frozen. Once fixed, the month's weights never change: later credits,
 penalties, appeals and exclusions affect Points standings only.
@@ -139,6 +140,11 @@ never reach a weight, and the complete coverage a closed month needs is
 counted from that instant, never from an earlier one (`projectCycleWindow`
 in `src/lib/project-view.ts`, `ensureCompleteCycle` in
 `src/lib/reward-cycle.ts`, `recordCounts` in `src/lib/global-leaderboard.ts`).
+This machine has no reward start: the weights adapter
+(`apps/points/src/rewardWeights/live.vibe`) reads only revisions dated from
+that instant, and checks coverage from it, before it builds the ledger the
+book is derived from. That is an adapter obligation, not a property this
+machine proves.
 
 A ban does not remove or redistribute a weight. The fixed snapshot keeps the
 banned recipient's weight, so every other recipient's share of the month is
@@ -163,7 +169,8 @@ pure def canAppendExclusion(s: MonthlyWeights, x: Exclusion): bool =
 pure def appendExclusion(s: MonthlyWeights, x: Exclusion): MonthlyWeights = { ...s, exclusions: s.exclusions.append(x) }
 pure def canEndExclusion(s: MonthlyWeights, x: Exclusion, untilPeriod: int): bool =
   s.exclusions.includes(x) and untilPeriod > s.openPeriod and untilPeriod > x.fromPeriod and
-  (x.untilPeriod == 0 or x.untilPeriod > s.openPeriod) and novemberAllowed(s.project, { ...x, untilPeriod: untilPeriod })
+  (x.untilPeriod == 0 or x.untilPeriod > s.openPeriod) and novemberAllowed(s.project, { ...x, untilPeriod: untilPeriod }) and
+  not(s.exclusions.some(o => o != x and overlaps(o, { ...x, untilPeriod: untilPeriod })))
 pure def endExclusion(s: MonthlyWeights, x: Exclusion, untilPeriod: int): MonthlyWeights =
   { ...s, exclusions: s.exclusions.listMap(o => if (o == x) { ...o, untilPeriod: untilPeriod } else o) }
 pure def canAdvanceMonth(s: MonthlyWeights, period: int): bool = period > s.openPeriod

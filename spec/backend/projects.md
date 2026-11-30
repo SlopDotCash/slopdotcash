@@ -141,7 +141,9 @@ the reward's honor-system promise (valid as below; the form starts it
 unchecked) and its maintainer share (below), with no share history: a
 submitted `reward.maintainerShareHistory` is refused (422 `invalid_manifest`,
 "A new project has no maintainer share history; set only the maintainer
-share"). Revision 1 is paused and listed in Community with no money. A
+share"). Revision 1 is paused and listed in Community with no money. The
+recorded referrer is never the acting creator or applicant: a self-referral
+is refused (422 `invalid_referrer`) at creation and at publication. A
 stored applicant publishes a pending application through the same checks,
 and becomes the listing account; a cancelled application can never publish.
 Funding readiness never controls creation.
@@ -218,7 +220,9 @@ pure def stepCancellationAppendsNothing(before: Project, via: str, after: Projec
 
 The account running the check needs current authority on the primary
 repository, and every repository needs an installed Slopbot. The project must
-be registered, paused, not retired and have complete skill fields. An active
+be registered, paused, not retired, have open participation and have
+complete skill fields; an `archived` or `permission-required` project stays
+paused. An active
 project needs known mandatory terms, so a project whose license is
 `unknown` stays paused (`active projects require known mandatory terms`).
 Admission clearance and restrictions are checked by the composition. A clean
@@ -276,7 +280,11 @@ it changes the saved meaning. Repositories appended in the save (`appends`,
 any number up to 20 listed in all) are each verified as an appended
 repository below, before anything is recorded; they pause the project and
 count from next month. This is the only owner save: there is no separate
-consent or append request. The revision's kind is derived from what the save
+consent or append request. A stored pending update application is published
+only by its applicant, through the same checks as this save, and only while
+the project is still at the revision the application was based on;
+publishing marks it published. Once the project has moved past that revision
+the update can never publish and can only be cancelled. The revision's kind is derived from what the save
 changes: `RepositoryAppended` when it appends a repository, else
 `ConsentChanged` when the consent is its only change, else `OwnerUpdate`. The
 five classification fields of `OwnerChange` (`presentation`, `executable`,
@@ -535,7 +543,10 @@ pure def stepConsentChangesOnlyByOwnerOrAdministratorRevision(before: Project, v
 ### A current maintainer removes a project and a lost reply can be retried
 
 Removal rechecks current authority on the stored primary repository, even on
-a retry. It appends a paused, retired revision and never runs activation;
+a retry. A first removal names the expected revision and is refused (409
+`stale_revision`) when the project has moved past it, or with 400
+`invalid_request` when the expected revision is missing; the retry on a
+project already retired is not refused for naming an older revision. It appends a paused, retired revision and never runs activation;
 only an administrator exception lists the project again (below). A
 project the owner already removed, or an administrator delisted, returns
 success unchanged. Removal waits until the project's own restriction is
@@ -719,8 +730,8 @@ count from any month the administrator names. The registry checks it as it
 checks any appended repository. The revision passes every registry check a revision
 passes: a project that a restriction retired keeps a paused, retired
 revision (the composition requires one under any restriction); restricted
-repositories, policy transitions (a funded project keeps its network, asset
-and recorded vaults), prospective payout exclusions and registry uniqueness
+repositories, policy transitions (a funded project stays funded and keeps its
+network, asset and recorded vaults), prospective payout exclusions and registry uniqueness
 are checked; an active result needs complete generated-skill fields, open
 participation, known mandatory terms and, when it activates or changes
 executable inputs, retained admission clearance. A financial replacement
