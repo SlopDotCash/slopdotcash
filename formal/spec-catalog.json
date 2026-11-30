@@ -37211,7 +37211,7 @@
     },
     {
       "path": "spec/slopbot/valueHistory.md",
-      "sha256": "f5c86cdfed916ba75d91d96d46b4dcc186254e37b1a74a8b26ca09518b946b7d",
+      "sha256": "5503041e9ca5724795e05d6c0d96b4828ec94683811d0ce3c45296653ec4886d",
       "module": "slopbot__valueHistory",
       "stories": [
         {
@@ -37220,7 +37220,7 @@
         },
         {
           "heading": "Story: Reuse the exact current assessment before spending again",
-          "line": 153
+          "line": 155
         }
       ],
       "rules": [
@@ -37266,7 +37266,7 @@
         },
         {
           "heading": "Story: Recover complete history at a fixed sequence boundary / The requested source selects one live record in the complete captured lineage",
-          "line": 123,
+          "line": 125,
           "definitions": [
             "liveTarget",
             "exactTerminalLineage",
@@ -37278,7 +37278,7 @@
         },
         {
           "heading": "Story: Reuse the exact current assessment before spending again / Incomplete, stale and unresolved decisions remain distinct",
-          "line": 155,
+          "line": 157,
           "definitions": [
             "Observation",
             "exactIds",
@@ -37301,7 +37301,7 @@
         },
         {
           "heading": "Story: Reuse the exact current assessment before spending again / Simulation includes pinned pages, sibling roots and alternate evidence",
-          "line": 211,
+          "line": 215,
           "definitions": [
             "rootRecord",
             "siblingRecord",
