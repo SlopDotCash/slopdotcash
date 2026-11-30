@@ -1,5 +1,5 @@
 // spec/frontend/navigation.md, "Navigation gates private destinations on a signed-in account"; spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"; spec/backend/accounts.md, "Sign-out ends only the caller's session and revocation never reaches another account"
-import { AccountMenu, AccountMenuItem, Button, Spinner } from "@repo/ui";
+import { AccountMenu, AccountMenuItem, Button, Skeleton } from "@repo/ui";
 import type { SessionView } from "../session/session.vibe";
 
 export interface OwnedProjectLink {
@@ -22,7 +22,7 @@ const avatarOf = (login: string) => `https://avatars.githubusercontent.com/${enc
 
 export function AccountControl({ view, loginHref, onLoginPage, signingOut, signOutFailed, onSignOut, ownedProjects = [] }: AccountControlProps) {
   if (view.status !== "signedIn" && onLoginPage) return null;
-  if (view.status === "checking") return <Spinner label="Checking login" />;
+  if (view.status === "checking") return <Skeleton label="Checking login" className="size-8 rounded-full" />;
   if (view.status !== "signedIn") {
     return (
       <Button asChild variant="inverse" size="sm" className="max-md:h-11">

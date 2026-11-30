@@ -1,5 +1,5 @@
 // spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/projections.md, "Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted"; spec/frontend/views.md, "A published maintainer share shows this month's share, and next month's while a change waits"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"; spec/frontend/registry.md, "A page that acts on a project manifest needs a current registry and other pages show the last good registry labelled stale"
-import { DataState, ProjectCard, Status, type StatusProps } from "@repo/ui";
+import { DataState, ProjectCard, Skeleton, Status, type StatusProps } from "@repo/ui";
 import type { ReactNode } from "react";
 import { readShowsRows } from "../../../gen/ui__status.ts";
 import { type CardReward, cardLines, cardReward, homeDescription, imageOf, type ListedProject, projectHref, type Shown, type ShownTag } from "./listing.ts";
@@ -26,7 +26,7 @@ export type ListedReadProps = {
 
 export function ListedRead({ read, children }: ListedReadProps) {
   if (readShowsRows(read.status)) return <>{children}</>;
-  return read.status === "Loading" || read.status === "Idle" ? null : <DataState status={read.status} onRetry={read.onRetry} />;
+  return read.status === "Loading" || read.status === "Idle" ? <Skeleton shape="cards" label="Loading projects" /> : <DataState status={read.status} onRetry={read.onRetry} />;
 }
 
 export function FundingTags({ reward }: { reward: CardReward }) {
