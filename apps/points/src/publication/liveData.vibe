@@ -5,7 +5,7 @@ import * as Hex from "effect/encoding/Hex"
 import { operatorBearerAuthorized, sha256Hex } from "@repo/platform/crypto"
 import { answered, json, requestBytes } from "@repo/platform/http"
 import { bucket } from "@repo/platform/r2"
-import { dataSource, goesLive } from "../../gen/points__retainedFreshness.effect.vibe"
+import { dataSource, goesLive, notFuture } from "../../gen/points__retainedFreshness.effect.vibe"
 import { dataResponse } from "./liveDataResponse.ts"
 import { DataGeneration, type DataFile, addressOf, dataFileKey, dataFormat, dataPointerKey, generationTime, isDataPath, maxDataFileBytes, maxManifestBytes } from "./liveDataFormat.vibe"
 
@@ -20,7 +20,6 @@ service PublicDataStore {
 }
 
 const digestPattern = /^[a-f0-9]{64}$/u
-const futureSlackMillis = 5 * 60 * 1000
 const filesRoute = "/api/v1/operator/data-files/"
 const generationsRoute = "/api/v1/operator/data-generations"
 const servedHeaders = {
@@ -157,12 +156,12 @@ effect function finishGeneration() {
   const current = try pointer(access.binding)
   const live = current?.manifest
   const times = { leaderboard: generationTime(manifest.leaderboardGeneratedAt), profiles: generationTime(manifest.profilesGeneratedAt) }
-  const latest = (try Clock.currentTimeMillis) + futureSlackMillis
-  if (times.leaderboard.millis > latest || times.profiles.millis > latest) return json({ error: "future_generation_time" }, 400)
+  const nowMs = try Clock.currentTimeMillis
+  if (!notFuture(times, nowMs)) return json({ error: "future_generation_time" }, 400)
   const served = live === undefined ? times : { leaderboard: generationTime(live.leaderboardGeneratedAt), profiles: generationTime(live.profilesGeneratedAt) }
   const submission = { authorized: true, complete: try complete(access.binding, manifest), times }
   if (!submission.complete) return json({ error: "incomplete_generation" }, 409)
-  if (!goesLive(submission, served)) return json({ error: "older_than_live" }, 409)
+  if (!goesLive(submission, served, nowMs)) return json({ error: "older_than_live" }, 409)
   const text = new TextEncoder().encode(`${JSON.stringify(manifest)}\n`)
   const condition = current === undefined ? { etagDoesNotMatch: "*" } : { etagMatches: current.etag }
   const written = tryPromise(() => access.binding.put(dataPointerKey, text, { onlyIf: condition, httpMetadata: { contentType: "application/json; charset=utf-8" } })) catch () => null

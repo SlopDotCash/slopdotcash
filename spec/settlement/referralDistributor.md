@@ -55,7 +55,9 @@ pure def tick(d: Distributor, timestamp: int): Distributor = { ...d, now: timest
 
 A zero pending owner cancels a transfer. A new poster is neither the owner nor
 the pending owner. Rotating the poster does not change roots, paid claims,
-spacing or the rescue clock.
+spacing or the rescue clock. Only the owner pauses an unpaused contract or
+unpauses a paused one. A pause blocks posting, claiming and rescue, not
+voiding, deposits or role changes, and unpausing restarts the rescue clock.
 
 ```quint
 pure def canTransferOwnership(d: Distributor, newOwner: str, by: str): bool = d.configured and by == d.owner and newOwner != d.poster
@@ -86,6 +88,20 @@ pure def canDeposit(d: Distributor, amount: M::Amount, token: str, receipt: int,
     and finalized and M::validAmount(amount) and M::positiveAmount(amount)
 pure def deposit(d: Distributor, amount: M::Amount, token: str, receipt: int, finalized: bool): Distributor =
   { ...d, balance: M::addAmounts(d.balance, amount), deposited: M::addAmounts(d.deposited, amount), depositReceipts: d.depositReceipts.append(receipt) }
+```
+
+### The poster admits a funded root within the growth cap after the spacing
+
+Only the poster posts a root, and only while the contract is unpaused. Each
+post uses the next index, which equals the complete history length including
+voided slots, and carries a nonempty root. Its declared total is a valid
+amount, at least the amount already paid, at most the highest nonvoided total
+plus the deployment growth cap, and covered by the current balance plus the
+amount already paid. When a live root exists, the post comes no sooner than
+the post spacing after that root's posting time. Posting records the current
+time and starts the new root with no claim against it.
+
+```quint
 pure def liveRoot(d: Distributor): Epoch = d.epochs.foldl(emptyEpoch,
   (selected, epoch) => if (not(epoch.voided)) epoch else selected)
 pure def highWater(d: Distributor): M::Amount = d.epochs.foldl(M::zero,
@@ -169,6 +185,19 @@ pure def rescue(d: Distributor, destination: str, transferExact: bool, by: str):
 ```
 
 ### Configuration, retained claims and complete balance accounting never change retroactively
+
+An unconfigured distributor has no roles, token, epochs, claims or deposit
+receipts, and its balance, deposits, payments and rescues are zero. Once
+configured, it stays configured and keeps its token, token unit, growth cap,
+spacing and deployment time. The owner and poster stay nonempty and distinct,
+and a pending owner is never the poster. Deployment time is positive and comes
+no later than the last unpause, which comes no later than now, and spacing
+stays between zero and the rescue delay. Epochs are numbered from zero without
+gaps; each has a nonempty root, a valid total and a posting time between
+deployment and now. Each claiming wallet is nonempty and has exactly one claim
+record, whose valid cumulative amount never falls. All amounts and the growth
+cap are valid. Deposits equal balance plus paid plus rescued, and paid equals
+the sum of claim records. A claim, a void and a rescue are each reachable.
 
 ```quint
 pure def alwaysUnconfiguredEmpty(d: Distributor): bool = not(d.configured) implies

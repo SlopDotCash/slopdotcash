@@ -139,9 +139,17 @@ pure def leadsToRotationResolved(e: Escrow, later: Escrow): bool =
 
 ### Factory roles stay distinct through every transfer and rotation
 
-The contract does not refuse an identity authority equal to the fee
-recipient, nor an upgrade authority equal to the registrar; those
-separations rest on deployment review.
+After initialization the upgrade authority, registrar, fee recipient and
+identity authority are all set. The upgrade authority, current or pending,
+never equals the fee recipient or an identity authority, current or
+pending. The identity authority, current or pending, never equals the
+registrar, and a pending identity authority never equals the current one.
+The binding delay stays within 30 days and both implementations stay set.
+Before initialization the factory holds no role and no vault. A pending
+identity rotation can always be executed at once. The contract does not
+refuse an identity authority equal to the fee recipient, nor an upgrade
+authority equal to the registrar; those separations rest on deployment
+review.
 
 ```quint
 pure def alwaysFactoryRolesSeparate(e: Escrow): bool = e.initialized implies
@@ -161,6 +169,12 @@ pure def alwaysRotationEffective(e: Escrow): bool =
 ```
 
 ### Only the upgrade authority changes logic and only a rotation changes the identity authority
+
+Only an accepted transfer changes the upgrade authority. After
+initialization nothing changes the registrar, the fee recipient or the
+binding delay. After creation nothing changes a vault's key (owner,
+project, token and purpose), whether its asset is native, its fee recipient
+or its binding delay, and no vault key is ever removed.
 
 ```quint
 pure def stepAuthorityChanges(before: Escrow, via: str, after: Escrow): bool =
@@ -321,7 +335,9 @@ ordinary award reserved before fees rounded up holds floor(gross / 50),
 which `commitMonthly` still accepts. The model creates only ceiling-fee
 awards, so that compatibility path is never simulated. A paid award's
 binding version and destination are model-only fields; the contract keeps
-the version per actor and names both in the `Paid` event.
+the version per actor and names both in the `Paid` event. An award is
+never removed, and its source, actor, gross, fee and commitment time never
+change; once paid, it never changes again.
 
 ```quint
 pure def alwaysReservedMatchesAwards(e: Escrow): bool =
@@ -344,8 +360,9 @@ pure def sometimesBountyPaid(e: Escrow): bool = e.vault.key.purpose == L::Bounty
 ### The owner sets the cap and turns monthly commitments on or off
 
 `setMonthlyCommitment` is for an ordinary vault and refuses an enabled zero
-cap. Turning commitments off stops new admissions only; a reserve already
-admitted keeps settling.
+cap. Turning commitments off stops new admissions of unpledged periods
+only; a pledged period still admits, and a reserve already admitted keeps
+settling.
 
 ```quint
 pure def canSetMonthlyCommitment(e: Escrow, cap: int, on: bool, by: str): bool =
@@ -409,12 +426,16 @@ pure def sometimesLegacyAllocation(e: Escrow): bool = e.vault.months.some(m => n
 ### A version-2 reservation reserves the unfunded remainder against the current source sequence
 
 `reserveMonthly` admits one period inside its window while commitments are
-on. The signed reservation carries a nonzero allocation digest and root, a
-positive whole gross within the cap, a remaining gross no larger than the
+on or the period is pledged. The signed reservation carries a nonzero
+allocation digest and root, a positive whole gross within the period's cap
+(the monthly cap while commitments are on, raised to the period's open
+pledge), a remaining gross no larger than the
 whole and positive exactly when its leaf count is, and the source sequence
 it was built at: any award committed since then makes it stale
-(`MonthlySourceChanged`). The free balance must cover the remaining gross,
-which moves to the pending monthly reserve. Anyone may submit an admission;
+(`MonthlySourceChanged`). Admission closes the period's own pledge, whose
+funds pay it. The free balance left after every other period's open pledge
+must cover the remaining gross, so other pledges stay out of reach; the
+remaining gross moves to the pending monthly reserve. Anyone may submit an admission;
 its signer must be the identity authority in force, so a rotated-out or
 pending authority refuses. The signature is EIP-712 over this vault's
 domain (chain id and vault address) and must be a canonical 65-byte
@@ -745,7 +766,9 @@ pure def stepPaidToLiveBinding(before: Escrow, after: Escrow): bool = after.vaul
 balance; pledged, reserved, pending and accrued funds cannot be withdrawn. The fee is
 `ceil(gross / 50)` and stays in the vault as accrued fees; the rest goes
 only to the owner. Only a deposit or a whole reserve release raises the
-free balance; closing a pledge raises only the unpledged balance.
+free balance, and only the owner's awards and withdrawals and a monthly
+commit or reservation lower it; closing a pledge raises only the unpledged
+balance.
 
 ```quint
 pure def canWithdrawUnused(e: Escrow, gross: int, transferOk: bool, by: str): bool =

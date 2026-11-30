@@ -84,7 +84,8 @@ not-exempt author that Slopbot has not completed a review of is skipped with
 the reason `intake-cap` while the project is paused at its intake cap (the
 pause is [backend's intake cap](../backend/intakeCap.md), read as a fact);
 a pull request whose fee gate waits (`feeStep` asks or waits) is skipped with
-the reason `fee-needed`; only then comes the monthly cap below. Each skip
+the reason `fee-needed`; only then comes the monthly cap below, which neither
+admits nor refuses a pull request that either skip applies to. Each skip
 makes no model call, writes no review label, comment or close and uses no
 monthly admission. A later delivery reviews the pull request once the pause
 ends or the fee is paid or released. A failure of the fee step is not a
@@ -92,14 +93,26 @@ review attempt: the attempt's row is finished failed with no
 review-failure comment, and the queue's retry runs the review again.
 
 ```quint
+pure def intakeHolds(r: Review, paused: bool, outsidePull: bool, reviewedBefore: bool): bool =
+  r.scope == RS::Contributor and outsidePull and paused and not(reviewedBefore)
+pure def heldBeforeAdmission(r: Review, paused: bool, outsidePull: bool, reviewedBefore: bool, feeWaits: bool): bool =
+  intakeHolds(r, paused, outsidePull, reviewedBefore) or (r.scope == RS::Contributor and feeWaits)
 pure def canSkipForIntake(r: Review, paused: bool, outsidePull: bool, reviewedBefore: bool): bool =
-  r.status == Queued and r.bound and not(r.capAdmitted) and r.scope == RS::Contributor and
-  outsidePull and paused and not(reviewedBefore)
+  r.status == Queued and r.bound and not(r.capAdmitted) and intakeHolds(r, paused, outsidePull, reviewedBefore)
 pure def skipForIntake(r: Review, paused: bool, outsidePull: bool, reviewedBefore: bool): Review =
   { ...r, status: Skipped, bound: false, capAdmitted: false }
-pure def canSkipForFee(r: Review, feeWaits: bool): bool =
+pure def canSkipForFee(r: Review, paused: bool, outsidePull: bool, reviewedBefore: bool, feeWaits: bool): bool =
   r.status == Queued and r.bound and not(r.capAdmitted) and r.scope == RS::Contributor and feeWaits
-pure def skipForFee(r: Review, feeWaits: bool): Review = { ...r, status: Skipped, bound: false, capAdmitted: false }
+    and not(intakeHolds(r, paused, outsidePull, reviewedBefore))
+pure def skipForFee(r: Review, paused: bool, outsidePull: bool, reviewedBefore: bool, feeWaits: bool): Review =
+  { ...r, status: Skipped, bound: false, capAdmitted: false }
+pure def lawHeldReviewIsNeverAdmitted(r: Review, alreadyAdmitted: bool, usedThisMonth: int, paused: bool,
+  outsidePull: bool, reviewedBefore: bool, feeWaits: bool): bool =
+  heldBeforeAdmission(r, paused, outsidePull, reviewedBefore, feeWaits) implies
+    (not(canAdmitMonthly(r, alreadyAdmitted, usedThisMonth, paused, outsidePull, reviewedBefore, feeWaits))
+      and not(canRefuseMonthlyCap(r, alreadyAdmitted, usedThisMonth, paused, outsidePull, reviewedBefore, feeWaits)))
+pure def lawIntakeSkipComesBeforeTheFee(r: Review, paused: bool, outsidePull: bool, reviewedBefore: bool): bool =
+  canSkipForIntake(r, paused, outsidePull, reviewedBefore) implies not(canSkipForFee(r, paused, outsidePull, reviewedBefore, true))
 pure def stepIntakeAndFeeSkipBeforeAdmission(before: Review, via: str, after: Review): bool =
   (via == "skipForIntake" or via == "skipForFee") implies
     (not(before.capAdmitted) and before.scope == RS::Contributor and after.calls == before.calls)
@@ -117,7 +130,9 @@ review's state: binding, a restart and a refusal clear it, and a review
 starts, and so calls a model, only once admitted in this run, as
 development's own model requires (`reviews > 0 implies admittedItem`). An
 item already admitted that month is always admitted again and starts
-normally, and a review admitted in this run is never refused in it. A new
+normally, and a review admitted in this run is never refused in it. A pull
+request that the intake cap or the fee gate holds (the rule above) is
+neither admitted nor refused: that rule skips it first. A new
 item that meets a full month finishes skipped with the
 reason `monthly-review-cap`, with no call in this run. Development refuses a
 restarted review the same way, even one whose earlier attempt already made
@@ -126,16 +141,23 @@ when the restart lands in a new, full month: that review finishes skipped and
 keeps the calls of its earlier, admitted attempts.
 
 ```quint
-pure def canAdmitMonthly(r: Review, alreadyAdmitted: bool, usedThisMonth: int): bool =
+pure def canAdmitMonthly(r: Review, alreadyAdmitted: bool, usedThisMonth: int, paused: bool, outsidePull: bool,
+  reviewedBefore: bool, feeWaits: bool): bool =
   r.status == Queued and r.bound and usedThisMonth >= 0 and C::admitsReview(alreadyAdmitted, usedThisMonth)
-pure def admitMonthly(r: Review, alreadyAdmitted: bool, usedThisMonth: int): Review = { ...r, capAdmitted: true }
-pure def canRefuseMonthlyCap(r: Review, alreadyAdmitted: bool, usedThisMonth: int): bool =
+    and not(heldBeforeAdmission(r, paused, outsidePull, reviewedBefore, feeWaits))
+pure def admitMonthly(r: Review, alreadyAdmitted: bool, usedThisMonth: int, paused: bool, outsidePull: bool,
+  reviewedBefore: bool, feeWaits: bool): Review = { ...r, capAdmitted: true }
+pure def canRefuseMonthlyCap(r: Review, alreadyAdmitted: bool, usedThisMonth: int, paused: bool, outsidePull: bool,
+  reviewedBefore: bool, feeWaits: bool): bool =
   r.status == Queued and r.bound and not(r.capAdmitted) and usedThisMonth >= 0
     and not(C::admitsReview(alreadyAdmitted, usedThisMonth))
-pure def refuseMonthlyCap(r: Review, alreadyAdmitted: bool, usedThisMonth: int): Review =
+    and not(heldBeforeAdmission(r, paused, outsidePull, reviewedBefore, feeWaits))
+pure def refuseMonthlyCap(r: Review, alreadyAdmitted: bool, usedThisMonth: int, paused: bool, outsidePull: bool,
+  reviewedBefore: bool, feeWaits: bool): Review =
   { ...r, status: Skipped, bound: false, capAdmitted: false }
-pure def lawAdmittedItemIsNeverRefused(r: Review, usedThisMonth: int): bool =
-  not(canRefuseMonthlyCap(r, true, usedThisMonth))
+pure def lawAdmittedItemIsNeverRefused(r: Review, usedThisMonth: int, paused: bool, outsidePull: bool,
+  reviewedBefore: bool, feeWaits: bool): bool =
+  not(canRefuseMonthlyCap(r, true, usedThisMonth, paused, outsidePull, reviewedBefore, feeWaits))
 pure def stepAdmittedReviewIsNeverRefused(before: Review, via: str, after: Review): bool =
   via == "refuseMonthlyCap" implies not(before.capAdmitted)
 pure def alwaysCallsNeedAdmission(r: Review): bool =
@@ -232,8 +254,10 @@ pure def sometimesOrbioServesAfterADenial(r: Review): bool =
 
 ### A closure needs a second, agreeing review, and limited coverage stays advisory
 
-A triage answer with a finding starts a separate confirmation route, the
-same route as triage from Surplus Sonnet. An answered triage or confirmation
+A triage answer with a finding may start a separate confirmation route, the
+same route as triage from Surplus Sonnet, when the closure decision needs the
+finding confirmed; a finding finished without confirmation is neither
+confirmed nor uncertain and stays advisory. An answered triage or confirmation
 verdict comes from a recorded successful call of that kind, confirmation keeps
 that recorded triage call, and only a finished review is confirmed. The review
 is confirmed only when both verdicts name the same finding, each has confidence
@@ -378,28 +402,28 @@ pure val eval_witness_sometimesSkippedBeforeAdmissionWithoutCalls = (
   ("skipForIntake", true, true, false))
 pure val eval_witness_sometimesSkipped = (
   ("bindSource", R::MayCloseReview, { requested: "r1", fetched: "r1", isolation: ApprovedIsolation }),
-  ("skipForFee", true))
+  ("skipForFee", false, false, false, true))
 pure val eval_witness_sometimesMonthlyCapSkipped = (
   ("bindSource", R::MayCloseReview, { requested: "r1", fetched: "r1", isolation: ApprovedIsolation }),
-  ("refuseMonthlyCap", false, 2000))
+  ("refuseMonthlyCap", false, 2000, false, false, false, false))
 pure val eval_witness_sometimesBackup = (
   ("bindSource", R::MayCloseReview, { requested: "r1", fetched: "r1", isolation: ApprovedIsolation }),
-  ("admitMonthly", false, 0),
+  ("admitMonthly", false, 0, false, false, false, false),
   "start")
 pure val eval_witness_sometimesRegistryStopped = (
   ("bindSource", R::MayCloseReview, { requested: "r1", fetched: "r1", isolation: ApprovedIsolation }),
-  ("admitMonthly", false, 0),
+  ("admitMonthly", false, 0, false, false, false, false),
   "start",
   ("recheckRegistry", { ...activeRegistry, flags: RS::Flagged }))
 pure val eval_witness_sometimesOrbioAfterADenial = (
   ("bindSource", R::MayCloseReview, { requested: "r1", fetched: "r1", isolation: ApprovedIsolation }),
-  ("admitMonthly", false, 0),
+  ("admitMonthly", false, 0, false, false, false, false),
   "start",
   ("recheckRegistry", activeRegistry),
   ("recordCall", { ...failed, provider: SurplusSonnet, outcome: CallBudgetDenied }, 50))
 pure val eval_witness_sometimesOrbioServesAfterADenial = (
   ("bindSource", R::MayCloseReview, { requested: "r1", fetched: "r1", isolation: ApprovedIsolation }),
-  ("admitMonthly", false, 0),
+  ("admitMonthly", false, 0, false, false, false, false),
   "start",
   ("recheckRegistry", activeRegistry),
   ("recordCall", { ...failed, provider: SurplusSonnet, outcome: CallBudgetDenied }, 50),
@@ -407,7 +431,7 @@ pure val eval_witness_sometimesOrbioServesAfterADenial = (
   ("recordCall", okOrbio, 0))
 pure val eval_witness_sometimesProviderFailure = (
   ("bindSource", R::MayCloseReview, { requested: "r1", fetched: "r1", isolation: ApprovedIsolation }),
-  ("admitMonthly", false, 0),
+  ("admitMonthly", false, 0, false, false, false, false),
   "start",
   ("recheckRegistry", activeRegistry),
   ("recordCall", { ...failed, provider: SurplusSonnet }, 0),
@@ -415,52 +439,52 @@ pure val eval_witness_sometimesProviderFailure = (
   "skipMissingCredential")
 pure val eval_witness_sometimesRestartSkippedByMonthlyCap = (
   ("bindSource", R::MayCloseReview, { requested: "r1", fetched: "r1", isolation: ApprovedIsolation }),
-  ("admitMonthly", false, 0),
+  ("admitMonthly", false, 0, false, false, false, false),
   "start",
   ("recheckRegistry", activeRegistry),
   ("recordCall", { ...failed, provider: SurplusSonnet }, 0),
   "skipMissingCredential",
   "skipMissingCredential",
   "retry",
-  ("refuseMonthlyCap", false, 2000))
+  ("refuseMonthlyCap", false, 2000, false, false, false, false))
 pure val eval_witness_sometimesBudgetBlocked = (
   ("bindSource", R::MayCloseReview, { requested: "r1", fetched: "r1", isolation: ApprovedIsolation }),
-  ("admitMonthly", false, 0),
+  ("admitMonthly", false, 0, false, false, false, false),
   "start",
   ("recheckRegistry", activeRegistry),
   ("recordCall", { ...failed, provider: SurplusSonnet, outcome: CallBudgetDenied }, 50),
   "skipMissingCredential")
 pure val eval_witness_sometimesRetriedAfterBlock = (
   ("bindSource", R::MayCloseReview, { requested: "r1", fetched: "r1", isolation: ApprovedIsolation }),
-  ("admitMonthly", false, 0),
+  ("admitMonthly", false, 0, false, false, false, false),
   "start",
   ("recheckRegistry", activeRegistry),
   ("recordCall", { ...failed, provider: SurplusSonnet, outcome: CallBudgetDenied }, 50),
   "skipMissingCredential",
   ("elapse", 60),
   "retry",
-  ("admitMonthly", true, 2000),
+  ("admitMonthly", true, 2000, false, false, false, false),
   "start",
   ("recheckRegistry", activeRegistry),
   ("recordCall", { ...okOrbio, provider: SurplusSonnet, servedModel: "claude-sonnet-5.5", verdict: noVerdict }, 0),
   ("finish", 0))
 pure val eval_witness_sometimesComplete = (
   ("bindSource", R::MayCloseReview, { requested: "r1", fetched: "r1", isolation: ApprovedIsolation }),
-  ("admitMonthly", false, 0),
+  ("admitMonthly", false, 0, false, false, false, false),
   "start",
   ("recheckRegistry", activeRegistry),
   ("recordCall", { ...okOrbio, provider: SurplusSonnet, servedModel: "claude-sonnet-5.5", verdict: noVerdict }, 0),
   ("finish", 0))
 pure val eval_witness_sometimesLimited = (
   ("bindSource", R::MayCloseReview, { requested: "r1", fetched: "r1", isolation: ApprovedIsolation }),
-  ("admitMonthly", false, 0),
+  ("admitMonthly", false, 0, false, false, false, false),
   "start",
   ("recheckRegistry", activeRegistry),
   ("recordCall", { ...okOrbio, provider: SurplusSonnet, servedModel: "claude-sonnet-5.5", verdict: noVerdict }, 0),
   ("finish", 2))
 pure val eval_witness_sometimesEnforceable = (
   ("bindSource", R::MayCloseReview, { requested: "r1", fetched: "r1", isolation: ApprovedIsolation }),
-  ("admitMonthly", false, 0),
+  ("admitMonthly", false, 0, false, false, false, false),
   "start",
   ("recheckRegistry", activeRegistry),
   ("recordCall", { ...okOrbio, provider: SurplusSonnet, servedModel: "claude-sonnet-5.5" }, 0),
@@ -470,7 +494,7 @@ pure val eval_witness_sometimesEnforceable = (
   ("finish", 0))
 pure val eval_witness_sometimesUncertain = (
   ("bindSource", R::MayCloseReview, { requested: "r1", fetched: "r1", isolation: ApprovedIsolation }),
-  ("admitMonthly", false, 0),
+  ("admitMonthly", false, 0, false, false, false, false),
   "start",
   ("recheckRegistry", activeRegistry),
   ("recordCall", { ...okOrbio, provider: SurplusSonnet, servedModel: "claude-sonnet-5.5" }, 0),
