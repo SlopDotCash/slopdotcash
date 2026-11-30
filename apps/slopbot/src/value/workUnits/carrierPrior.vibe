@@ -2,7 +2,7 @@
 import { sha256Of, utf8Text } from "@repo/platform/git/bytes"
 import type { NativeCarrierGroupRequest } from "@repo/points/corrections"
 import type { VerifiedCarrierAlias } from "./carrierAlias.vibe"
-import { type CarrierLineProof, type RetainedCarrierAlias, CarrierLineProofUnavailable, carrierPatchLines, readCarrierGit, readCarrierGitBytes } from "./carrierLines.vibe"
+import { type CarrierLineProof, type RetainedCarrierAlias, type RetainedCarrierEdits, CarrierLineProofUnavailable, carrierPatchLines, readCarrierGit, readCarrierGitBytes } from "./carrierLines.vibe"
 import { type NativeCommitObject, parseNativeCommitObject } from "./carrierPartition.vibe"
 
 const objectId = /^[0-9a-f]{40}$/u
@@ -16,7 +16,7 @@ function refused(reason = "Earlier positive carrier scope is missing or incomple
   return new CarrierLineProofUnavailable({ reason })
 }
 
-effect function nativeAcceptedObjects(directory: string, ids: ReadonlyArray<string>) {
+export effect function nativeAcceptedObjects(directory: string, ids: ReadonlyArray<string>) {
   const result = new Map<string, NativeCommitObject>()
   if (ids.some((sha) => !objectId.test(sha))) throw refused()
   for (let offset = 0; offset < ids.length; offset += batchSize) {
@@ -52,7 +52,7 @@ function requiredLines(lines: ReadonlyArray<string>, observed: Iterable<string>)
   return true
 }
 
-effect function priorPatch(directory: string, earlier: ReadonlyArray<NativeCommitObject>, retained: ReadonlyMap<string, RetainedCarrierAlias>) {
+effect function priorPatch(directory: string, earlier: ReadonlyArray<NativeCommitObject>, retained: ReadonlyMap<string, ReadonlyArray<RetainedCarrierEdits>>) {
   const headers = new Map<string, string>([...retained.keys()].map((path) => [`diff --git a/${path} b/${path}`, path] as const))
   const evidence: Array<{ readonly accepted: ReadonlyArray<readonly [string, string, string | undefined]>; readonly patchSha256: string }> = []
   for (let offset = 0; offset < earlier.length; offset += batchSize) {
@@ -87,7 +87,7 @@ effect function priorPatch(directory: string, earlier: ReadonlyArray<NativeCommi
         const needed = retained.get(path)
         const parsed = carrierPatchLines(lines.join("\n") + "\n")
         if (needed === undefined || parsed === undefined) throw refused()
-        if (requiredLines(needed.additions, parsed.additions.values()) && requiredLines(needed.deletions, parsed.deletions.values())) {
+        if (needed.some(({ additions, deletions }) => requiredLines(additions, parsed.additions.values()) && requiredLines(deletions, parsed.deletions.values()))) {
           throw refused("Earlier positive acceptance competes for a retained native carrier edit")
         }
       }
@@ -135,6 +135,18 @@ export effect function verifyPriorCarrierAliases(directory: string, prior: Nativ
     return row === undefined ? [] : [row]
   })
   if (earlier.length !== ids.length) throw refused()
-  const accepted = try priorPatch(directory, earlier, retained)
+  const accepted = try priorPatch(directory, earlier, new Map([...retained].map(([path, edits]) => [path, [edits]])))
   return sha256Of(JSON.stringify({ prior, retained: [...retained], accepted }))
+}
+
+
+export effect function verifyPriorCarrierTail(directory: string, ids: ReadonlyArray<string>, residual: ReadonlyArray<CarrierLineProof["paths"][number]>) {
+  const retained = new Map<string, ReadonlyArray<RetainedCarrierEdits>>()
+  for (const { path, retainedTail } of residual) {
+    if (retainedTail === undefined || retained.has(path)) throw refused()
+    if (retainedTail.length > 0) retained.set(path, retainedTail)
+  }
+  if (retained.size === 0) throw refused()
+  const earlier = try nativeAcceptedObjects(directory, ids)
+  return sha256Of(JSON.stringify(try priorPatch(directory, [...earlier.values()], retained)))
 }

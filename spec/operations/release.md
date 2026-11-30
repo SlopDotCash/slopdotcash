@@ -25,13 +25,23 @@ transitions. That the lock is literally the [publication lock
 machine](./publicationLock.md)'s state is a composition obligation (the
 current tools cannot hold that machine's run records inside this one).
 
+Exhaustive verification timeouts retain their exact warning under STATE-05;
+the [verification ledger](../governance.md) never counts one as a proof.
+Pinned publication tooling installs without lifecycle scripts or dependency
+cache. The pull request data adapter never substitutes for normal collection
+or validated environment-local snapshots. The
+[mainnet escrow qualification ledger](./escrowQualification.md) governs
+Base, Solana and Robinhood qualification and the recorded Ethereum waiver.
+
 ## Story: Admit only a trusted run of the exact environment branch
 
 ### A release starts from a push or manual dispatch of the environment's branch in the canonical repository
 
 A package script, local working tree, pull request, feature branch, fork head
 or tag never publishes. Pull request runs never see publication credentials.
-Production uses the `slop-production` environment, which allows only `main`.
+Production runs in the `slop-production` GitHub environment, which allows
+only `main`, and staging runs `develop` in the `slop-staging` GitHub
+environment; a run in any other GitHub environment is refused.
 A production source whose history lacks development's last legacy commit
 `cc7cc3200e802917b92ca2e32682e2ef2f59aed6`, which the shell reads from git
 when the run is configured, is refused before any write. This is the
@@ -250,18 +260,29 @@ pure def sometimesDeadlineStopped(r: Release): bool = r.deadlineReached and r.ph
 The artifact is built from the run's source before any gate is recorded, and
 each gate receipt names that source and artifact. The workflow records the
 verified receipts of one quality job together. Passed quality cannot be
-inferred from a deployment, a prior revision or an absent result.
-Exhaustive verification timeouts retain their exact warning under STATE-05.
-A proof omission records no proof result, and browser smoke records no full
-browser pass. A manual release that omits its tests (operator decision,
-29 November 2026) records no type, unit, isolation, identity or browser
-result. Both inventory receipts are always required.
+inferred from a deployment, a prior revision or an absent result. A receipt
+is recorded only for a lane the run's [coverage](./releaseCoverage.md)
+selects, so a run never holds a receipt for a lane it omitted. A proof
+omission records no model or proof result. Browser smoke records no full
+browser pass, and a full browser run no smoke pass. A manual release that
+omits its tests (operator decision, 29 November 2026) records no type, unit,
+isolation, identity or browser result. Both inventory receipts are always
+required.
 
 ```quint
 pure def canBuild(r: Release, artifactDigest: int): bool = r.phase == Candidate and r.configured and artifactDigest > 0
 pure def build(r: Release, artifactDigest: int): Release = { ...r, phase: Built, artifactDigest: artifactDigest }
+pure def laneSelected(r: Release, gate: QualityGate): bool =
+  val lanes = Coverage::coverage(coverageRequest(r))
+  if (gate == Models) lanes.stateModels
+  else if (gate == Proofs) lanes.staticProofs
+  else if (gate == Browser) lanes.browserComplete
+  else if (gate == BrowserSmoke) lanes.browserSmoke
+  else if (gate == ModelInventory or gate == ProofInventory) true
+  else lanes.codeTests
 pure def canRecordGates(r: Release, gates: Set[QualityGate], source: int, artifactDigest: int): bool =
   r.phase == Built and source == r.source and artifactDigest == r.artifactDigest and gates.size() > 0
+    and gates.forall(g => laneSelected(r, g))
 pure def recordGates(r: Release, gates: Set[QualityGate], source: int, artifactDigest: int): Release =
   { ...r, passed: r.passed.concat(allGates.select(g => gates.contains(g)).listMap(g => { gate: g, source: source, artifact: artifactDigest })) }
 pure val allGates: List[QualityGate] = List(Types, Models, Proofs, ModelInventory, ProofInventory, Unit, Browser, BrowserSmoke, Isolation, Identity)
@@ -276,6 +297,7 @@ pure def canCheck(r: Release): bool = r.phase == Built and validData(r) and allG
 pure def check(r: Release): Release = { ...r, phase: Checked, checkedSource: r.source }
 pure def alwaysGatesBindArtifact(r: Release): bool = r.passed.every(p => p.source == r.source and p.artifact == r.artifactDigest)
   and (r.phase == Candidate implies r.passed == List() and r.services == List())
+pure def alwaysOmittedLaneUnrecorded(r: Release): bool = r.passed.every(p => laneSelected(r, p.gate))
 pure def alwaysCheckedComplete(r: Release): bool =
   (r.phase != Candidate and r.phase != Built and r.phase != Refused) implies
     r.checkedSource == r.source and r.artifactDigest > 0 and validData(r) and allGatesPassed(r) and admissibleRef(r.environment, r.ref)
@@ -474,7 +496,8 @@ pure def canPublishService(r: Release, service: Service, feeConfig: F::WorkerCon
   r.phase == Publishing and lockHeld(r) and serviceAt(r, service).phase == ServicePending and taggedSource == r.source
     and (service == FeeConverter implies F::canPublish(r.fee, feeConfig, F::ReleaseWorkflow) and feeConfig.source == r.source)
     and ((service == FeeConverter and r.environment == Production) implies inheritsRotation(versions))
-    and (service == SubmissionFee implies submissionFeePublishable(submissionFeeConfig))
+    and (service == SubmissionFee implies submissionFeePublishable(submissionFeeConfig)
+      and (serviceAt(r, Referral).phase == ServiceBound or serviceAt(r, Referral).phase == ServiceSkipped))
 pure def publishService(r: Release, service: Service, feeConfig: F::WorkerConfig, taggedSource: int,
   versions: FeeVersions, submissionFeeConfig: SubmissionFeeConfig): Release =
   { ...r, services: setService(r, service, ServiceBound),
@@ -522,7 +545,9 @@ published submission-fee terms' `switchedOn` flag. The Solana ledger has its own
 switch (`SUBMISSION_FEE_SOLANA_MODE`): `live` must match the published Solana
 switch, and any Solana mode other than `off` requires valid lamport limits, the
 published Solana program ID and start slot, and `RPC_URL_SUBMISSION_FEE_SOLANA`
-(plus `SUBMISSION_FEE_SOLANA_RESOLVER_SEED` in `live` mode). Live mode also
+(plus `SUBMISSION_FEE_SOLANA_RESOLVER_SEED` in `live` mode). A release that
+fails the Slopbot match, the Solana switch match or any Solana requirement is
+also read as `FeeUnknown` and refused, like settings that do not parse. Live mode also
 needs a contract address and a start block for every
 network of the published terms, and a Worker secret inventory, read by name
 only, that holds `SUBMISSION_FEE_RESOLVER_KEY` and nothing beyond it, the
@@ -658,12 +683,6 @@ pure def sometimesVerified(r: Release): bool = r.phase == Verified
 pure def sometimesStaging(r: Release): bool = r.environment == Staging and r.phase == Verified
 pure def sometimesVerifiedAfterAdvance(r: Release): bool = r.phase == Verified and liveHead(r) != r.checkedSource
 ```
-
-Pinned publication tooling installs without lifecycle scripts or dependency
-cache. The pull request data adapter never substitutes for normal collection
-or validated environment-local snapshots. The
-[mainnet escrow qualification ledger](./escrowQualification.md) governs
-Base, Solana and Robinhood qualification and the recorded Ethereum waiver.
 
 ### Simulation samples exercise admitted and refused runs and conflicting evidence
 
@@ -895,6 +914,7 @@ pure val eval_witness_sometimesSubmissionFeeBound = (
   ("check", TrustedWorkflow),
   ("acquireLock", TrustedWorkflow),
   ("beginPublication", { latestUpload: { versionId: 1, rotationLineage: 0 }, activeVersions: List({ versionId: 1, rotationLineage: 0 }) }, TrustedWorkflow),
+  ("publishService", Referral, { ...F::liveAll, buybackMode: F::Off }, 1, { latestUpload: { versionId: 1, rotationLineage: 0 }, activeVersions: List({ versionId: 1, rotationLineage: 0 }) }, reviewedSubmissionFee, TrustedWorkflow),
   ("publishService", SubmissionFee, { ...F::liveAll, buybackMode: F::Off }, 1, { latestUpload: { versionId: 1, rotationLineage: 0 }, activeVersions: List({ versionId: 1, rotationLineage: 0 }) }, reviewedSubmissionFee, TrustedWorkflow))
 pure val eval_witness_sometimesStagingDryRunBound = (
   ("configure", Staging, { kind: BranchPush, branch: "develop", repository: canonicalRepository, githubEnvironment: "slop-staging" }, true, TrustedWorkflow),

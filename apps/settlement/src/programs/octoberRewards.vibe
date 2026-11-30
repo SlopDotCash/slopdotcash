@@ -5,12 +5,14 @@ import { type D1, type Statement, first, sql } from "@repo/platform/d1"
 import { gitText } from "@repo/platform/git"
 import { github } from "@repo/platform/github"
 import { githubApp } from "@repo/platform/github/app"
-import { checkedSnapshot, currentPointsBatch, publishedOctoberWeights, repositoryRegistry } from "@repo/points/live"
+import { readTrustedSlopOctoberReplay } from "@repo/points/corrections"
+import { type SlopOctoberArchiveScope, type SlopOctoberAssessmentCounts, checkedSnapshot, currentPointsBatch, publishedOctoberWeights, repositoryRegistry, slopOctoberCensus, slopOctoberEvidence } from "@repo/points/live"
 import { Registry, Restrictions } from "@repo/ports/backend"
 import { EnforcementRowsLive } from "@repo/security/live"
 import { holdsAll, verifyCurrentOwner } from "../closeout/run.vibe"
 import { configuredEnforcementPorts } from "../jobs/services.vibe"
 import { manifestOf } from "../monthly/store.vibe"
+import { bindOctoberArchive } from "../october/archiveEvidence.ts"
 import { executeOctober, octoberStatements } from "../october/import.vibe"
 import { checkOctoberEvidence, compileOctoberProposal } from "../october/plan.ts"
 import { decodeOctoberReviewedPacket, octoberPeriod } from "../october/review.ts"
@@ -122,18 +124,39 @@ export effect function octoberRewards<E>(args: ReadonlyArray<string>, seams: Oct
           if (!standing.banned) eligible.add(githubUserId)
           eligibility.push(sql`(${clear}) = ${standing.banned ? 0 : 1}`)
         }
-        try Effect.try(() => checkOctoberEvidence(compiled, {
+        const cut = compiled.slopCut
+        if (projectId === "slopdotcash") stage = "complete Slop paying-source census and protected assessment cut"
+        const reference = cut?.archiveReplay
+        const donor = reference === undefined ? undefined : try readTrustedSlopOctoberReplay(reference, source)
+        const authorizeArchive = donor === undefined || reference === undefined || cut === undefined ? undefined :
+          (scope: SlopOctoberArchiveScope, assessment: SlopOctoberAssessmentCounts) => bindOctoberArchive({ sourceCommit: source,
+            reference, pointsBatch: compiled.proposal.pointsBatch, registryRevision: row.revision,
+            manifestSha256: row.manifest_sha256, enforcementGeneration, cut }, donor, scope, assessment)
+        const slop = cut === undefined ? undefined : try slopOctoberEvidence(row.revision, row.manifest_sha256, compiled.proposal.pointsBatch,
+          enforcementGeneration, weights.revisionCount, weights.winningMergedPulls, cut, authorizeArchive)
+        const evidence = {
           publicPointsBatch: weights.digest,
           privatePointsBatch: batch?.digest ?? "",
           observedWeights: weights.weights,
           knownIdentities: weights.identities,
           eligible,
-        }))
+          ...(slop === undefined ? {} : { slop }),
+        }
+        try Effect.try(() => checkOctoberEvidence(compiled, evidence))
 
         stage = "atomic proposal protection and readback"
-        const proposal = octoberStatements(compiled.proposal, row.manifest, now, eligibility)
+        const proposal = octoberStatements(compiled.proposal, row.manifest, now, [...eligibility, ...(slop?.guards ?? [])])
+        const approveArchive = slop === undefined || authorizeArchive === undefined ? undefined :
+          (scope: SlopOctoberArchiveScope) => authorizeArchive(scope, slop.assessment)
         const beforeWrite = () => effect {
           try verifyCurrentOwner(row.manifest, packet.reviewerGithubId)
+          if (cut !== undefined) {
+            const live = try publishedOctoberWeights(projectId, compiled.project.from, repositories)
+            if (live.digest !== compiled.proposal.pointsBatch || live.revisionCount !== cut.pointsRevisionCount ||
+              (try slopOctoberCensus(live.winningMergedPulls, approveArchive)) !== compiled.reviewedEvidence.census) {
+              throw new OctoberStopped({ message: "The public Slop October Points checkpoint or source census changed before import." })
+            }
+          }
           try currentMain(seams.checkout, source)
         }
         try currentMain(seams.checkout, source)
