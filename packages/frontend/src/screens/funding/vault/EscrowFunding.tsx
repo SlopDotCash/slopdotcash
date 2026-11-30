@@ -83,7 +83,7 @@ function PublicFunders({ projectId, revision }: { projectId: string; revision: n
   const [attempt, setAttempt] = useState(0);
   const loaded = useSettled(runtime, `funders:${revision}:${attempt}`, () => showFunders(projectId));
   const view = fundersView(true, read.state?.status ?? "Idle");
-  return <VaultFunders view={view} funders={view === "FundersListed" && loaded.status === "done" ? loaded.value : undefined} onRetry={() => setAttempt((count) => count + 1)} />;
+  return <VaultFunders view={view} funders={(view === "FundersListed" || view === "FundersStale") && loaded.status === "done" ? loaded.value : undefined} onRetry={() => setAttempt((count) => count + 1)} />;
 }
 
 /** The finalized totals of each vault, refreshed when they turn stale, with the last ones kept in view while a refresh runs. */

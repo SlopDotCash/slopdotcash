@@ -24,7 +24,7 @@ const funders: ProjectDeposits = { projectId: "slop", deposits: [1, 2, 3, 4, 5, 
 
 export const meta: ComponentMeta<VaultFundersProps> = {
   args: { view: "FundersListed", funders, onRetry },
-  examples: { Loading: { view: "FundersLoading", funders: undefined }, Empty: { view: "NoFunders", funders: undefined }, Failed: { view: "FundersError", funders: undefined } },
+  examples: { Loading: { view: "FundersLoading", funders: undefined }, Empty: { view: "NoFunders", funders: undefined }, Failed: { view: "FundersError", funders: undefined }, Stale: { view: "FundersStale" } },
   play: {
     // spec/frontend/projections.md, "Story: Let anyone fund a project from its public page and see who funded"
     Default: async () => {

@@ -312,10 +312,12 @@ pure def supersededRoot(c: Commitment): bool = c.view.admittedRoot != "" and c.a
 
 The legacy V1 `commitMonthly` is still callable on deployed EVM vaults. A V1
 transaction signed before V2 publication may be finalized after it. The
-journal retains the original V1 authorization only when it covers exactly
-the frozen month (same snapshot, whole gross and leaf count) and was signed
-by the identity authority; the executor checks its root and recovered signer
-against the original message. A finalized V1 root equal to it admits the
+journal retains the original signed V1 authorization only when it covers
+exactly the frozen month (same snapshot, whole gross and leaf count) and its
+signer was recovered. The journal does not judge that signer, since a V1
+authorization may predate an authority rotation: the executor checks its root
+and recovered signer against the original message, and the contract accepts
+only the identity authority's signature. A finalized V1 root equal to it admits the
 month without any new signature; V1 commits every leaf in the same call, so
 the escrow counts an identical existing award once. The retained V1 root is
 never one of the journal's attempts, and a V1 admission is taken only for
