@@ -72,13 +72,15 @@ function offered(dir: string): string[] {
 /**
  * What the page of the package at `root` reads, which its exploration is remembered under: the package's files but
  * those only its checks read; each file its code or its scripts name by a path, and each directory, which Tailwind
- * scans as text; what each workspace package its code imports, or its scripts run, offers; and, in turn, what those
- * name, the generated modules it imports among them, or all of them where its code names none, as through an alias.
+ * scans as text, where it lies in `project`, the project being checked, or in a package the page reads; what each
+ * workspace package its code imports, or its scripts run, offers; and, in turn, what those name, the generated modules
+ * it imports among them, or all of them where its code names none, as through an alias.
  * A page that runs one of these tools may run any of them, as Studio's does, and reads the code of them all, as the
  * stages do (cache.ts).
  */
-export function pageInputs(root: string, mode: TestProfile = "normal"): string {
+export function pageInputs(root: string, project: string, mode: TestProfile = "normal"): string {
   const base = fs.realpathSync(root);
+  const top = fs.realpathSync(project);
   /** Each file the page reads, and whether it runs, so that what it names is read too, or is only scanned as text. */
   const reads = new Map<string, boolean>();
   const queue: string[] = [];
@@ -98,6 +100,7 @@ export function pageInputs(root: string, mode: TestProfile = "normal"): string {
   const follow = (from: string, name: string) => {
     if (name.startsWith("./") || name.startsWith("../")) {
       const at = path.resolve(path.dirname(from), name);
+      if (![top, ...packages].some((dir) => { const within = path.relative(dir, at); return within.split(path.sep)[0] !== ".." && !path.isAbsolute(within); })) return;
       const file = SUFFIXES.map((suffix) => at + suffix).find(isFile);
       if (isDirectory(at)) for (const f of packageFiles(at, () => true)) {
         const scanned = fs.realpathSync(path.join(at, f));
@@ -244,7 +247,7 @@ export async function explore(directory: string, remember: Remember, mode: TestP
     }
     const { explore: seconds } = profile(mode);
     const explorer = installedPackages(bin("bombadil", root), "@antithesishq/bombadil");
-    results.push(await remember(JSON.stringify([pageInputs(root, mode), explorer, script]), async (): Promise<Reported<"explore">> => {
+    results.push(await remember(JSON.stringify([pageInputs(root, resolved, mode), explorer, script]), async (): Promise<Reported<"explore">> => {
       fs.mkdirSync(path.dirname(saved), { recursive: true });
       const fresh = await served(root, script, resolved, (origin) => bombadil(root, origin, { seconds }, saved));
       if (fresh.kind !== "broke") drop();
