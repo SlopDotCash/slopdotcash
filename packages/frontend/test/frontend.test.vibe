@@ -60,6 +60,7 @@ import { publishedShare } from "../src/projections/maintainerShare.ts"
 import { type ProfileActorSource, resolveProfileActor } from "../src/projections/profile.ts"
 import { allocateByWeight, projectCycleView, type ProjectTerms } from "../src/projections/projectView.ts"
 import { globalStandings, reviewerStandings, standingHistory, standingsFor } from "../src/projections/standings.ts"
+import { snapshotStandings } from "../src/screens/profiles/profile.ts"
 import { loadPoolFunding } from "../src/reads/funding.vibe"
 import { readCompletePages } from "../src/reads/paged.vibe"
 import { loadDirectTransfers, loadVaultPayments } from "../src/reads/payments.vibe"
@@ -2277,13 +2278,14 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
   const Browser = Layer.mergeAll(FetchHttpClient.layer, webCrypto, deployment, settableClock(generatedMs).layer)
 
   layer(Browser, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
-    it.effect(`A visitor reads the published leaderboard and sees project, reviewer and cross-project standings with equal ranks for equal totals (spec/frontend/projections.md, "Story: Read Points standings with equal ranks for equal totals"; spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"; spec/settlement/allocation.md, "The largest remainders receive the remaining units exactly once"; spec/settlement/allocation.md, "Equal weights favour the lower actor ID"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division")`, () => Effect.provideService(effect {
+    it.effect(`A visitor reads the published leaderboard and sees project, reviewer and cross-project standings with equal ranks for equal totals, as a profile does (spec/frontend/projections.md, "Story: Read Points standings with equal ranks for equal totals"; spec/frontend/views.md, "Story: Read a contributor's profile"; spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"; spec/settlement/allocation.md, "The largest remainders receive the remaining units exactly once"; spec/settlement/allocation.md, "Equal weights favour the lower actor ID"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division")`, () => Effect.provideService(effect {
       const { cache } = try leaderboard()
       const read = try cache.read(cache.consumer(), registry, false)
       const payment = try validatePaymentSnapshot(read.snapshot, registry)
       const view = try Effect.try(() => projectCycleView({ snapshot: read.snapshot, payment, registry, project: terms, cycleId: "2026-10" }))
       const published = { snapshot: read.snapshot, registry, projects: [terms], views: [view], cycles: [september] }
       const global = try Effect.try(() => globalStandings(published))
+      const profile = snapshotStandings(read.snapshot, read.payment, registry, [terms], [september])
       const history = try Effect.try(() => standingHistory(published))
       const reviewers = reviewerStandings(view.ledger)
       const standings = (period: number) => standingsFor(history.entries, period).map((entry) => [history.actors[entry.actor]?.login, entry.points, entry.rank])
@@ -2302,6 +2304,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
         reward: view.reward,
         reviewers: reviewers.map((entry) => [entry.actor.login, entry.rank, entry.reviewPoints, entry.reviewEventCount]),
         global: global.map((entry) => [entry.actor.login, entry.actor.avatarUrl, entry.rank, entry.points, entry.paidMinor, entry.projects, entry.cycles]),
+        profile: profile?.global.map((entry) => [entry.actor.login, entry.rank, entry.points]),
         lifetime: standings(0),
         september: standings(202609),
         october: standings(202610),
@@ -2321,6 +2324,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
           ["bob", bob.avatarUrl, 1, 420, 750_000n, 1, 2],
           ["carol", "https://avatars.githubusercontent.com/carol?size=96", 3, 60, 500_000n, 1, 1],
         ],
+        profile: [["alice", 1, 420], ["bob", 1, 420], ["carol", 3, 60]],
         lifetime: [["bob", 420, 1], ["alice", 420, 1], ["carol", 60, 3]],
         september: [["bob", 150, 1], ["carol", 60, 2]],
         october: [["alice", 420, 1], ["bob", 270, 2]],
