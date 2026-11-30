@@ -181,7 +181,7 @@ pure def lawRangeIsValid(a: Amount, maximum: Amount): bool = withinMaximum(a, ma
 
 ### Token-2022 admission permits only immutable metadata and immutable token ownership
 
-Native ETH and SOL use their native asset path. Classic tokens retain their verified mint and token-program identity. Stablecoin approval is registry policy and is never inferred from a ticker. Every token must keep the same verified decimals throughout its obligation history.
+A Token-2022 mint is admitted only when its account is between 1 and 1,024 bytes, it has no mint authority and no freeze authority, so its supply is fixed and no holder can be frozen, its metadata pointer and metadata have no update authority and name the mint itself, each of its mint extensions is MetadataPointer or TokenMetadata, and each extension on its token account is ImmutableOwner. Native ETH and SOL use their native asset path. Classic tokens retain their verified mint and token-program identity. Stablecoin approval is registry policy and is never inferred from a ticker. Every token must keep the same verified decimals throughout its obligation history.
 
 ```quint
 type AssetKind = Native | Classic | Token2022
