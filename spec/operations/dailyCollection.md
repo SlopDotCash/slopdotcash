@@ -83,8 +83,11 @@ without a code release" job succeeded with its "Publish the collected data
 generation" step, so a failed journal import after the data went live is
 rerun once like any other failed publishing run. Before each attempt
 the controller stops when the live site already serves this collection or a
-newer one: the live profiles' generation time is at least the time the
-release's "Generate live contributor profiles" step started. A publishing
+newer one: the live collection's window end, the newest coverage end in the
+live Points journal (`/data/points.json`), is at least the time the
+release's "Generate live contribution data" step started. A profiles-only
+refresh republishes that journal unchanged, so it never counts as a newer
+collection. A publishing
 release that ends other than successful or cancelled, while nothing newer is
 served, has its failed jobs rerun once. A publishing release superseded
 again is dispatched again, at most three attempts in all; a failure that is
@@ -108,8 +111,8 @@ pure def canOtherPublication(d: DailyCollection): bool = d.tick > 0
 pure def otherPublication(d: DailyCollection): DailyCollection =
   val live = newestServed(d.live, d.tick)
   { ...d, live: live, peak: live }
-pure def servedNewer(liveReadable: bool, liveAt: int, startedKnown: bool, profilesStartedAt: int): bool =
-  liveReadable and startedKnown and liveAt >= profilesStartedAt
+pure def servedNewer(liveReadable: bool, liveAt: int, startedKnown: bool, collectStartedAt: int): bool =
+  liveReadable and startedKnown and liveAt >= collectStartedAt
 pure def stepLiveNeverOlder(before: DailyCollection, after: DailyCollection): bool = after.live >= before.live
 pure def lawNewestServedNeverOlder(live: int, data: int): bool = newestServed(live, data) >= live and newestServed(live, data) >= data
 pure def sometimesSupersededPublished(d: DailyCollection): bool =
@@ -217,11 +220,50 @@ pure def lawPublishedReleaseNotRepublished(followed: FollowedRun, repository: st
   release.published implies followUpOf(followed, repository, release) != PublishCollection
 ```
 
+### A dispatched collection defers the retained-copy check only once the month's closing data is imported
+
+Operator decision, 30 November 2026. Each collection the controller
+dispatches (the daily one, a resume and a fresh start) sets
+`defer_retained_attribution` only when the Points batch the monthly close
+reads (`GET /api/v1/points/journal`, the newest `points_batches` row) covers
+the start of the current UTC month in every repository of every active
+project (`GET /api/v1/projects`) except one that counts only from a later
+instant, more than two days
+remain before the next UTC month starts, and it is not a Sunday (UTC).
+Otherwise, and whenever that batch or the project list cannot be read within a minute, the collection checks
+every retained copy. A held retained copy keeps its earlier Points and is
+never saved for reuse, so the next collection that does not defer computes
+it, and later deferred collections reuse that answer. The monthly close
+takes a month's weights from the first batch whose coverage reaches the
+month's end, so that batch always comes from a collection that deferred
+nothing: deferral starts only after it is imported, and a collection
+dispatched two or more days before a month ends starts its window before
+that month's end even after waiting a whole release job for the collection
+lane. The Sunday collection fills in each week's held copies.
+
+```quint
+pure val monthEndGuardMillis = 172800000
+pure val catchUpWeekday = 0
+pure def deferRetained(batchReadable: bool, batchCoversMonthStart: bool, millisToNextMonth: int, weekday: int): bool =
+  batchReadable and batchCoversMonthStart and millisToNextMonth > monthEndGuardMillis and weekday != catchUpWeekday
+pure def lawUnreadBatchNeverDefers(batchCoversMonthStart: bool, millisToNextMonth: int, weekday: int): bool =
+  not(deferRetained(false, batchCoversMonthStart, millisToNextMonth, weekday))
+pure def lawMonthCloseNeverDefers(batchReadable: bool, millisToNextMonth: int, weekday: int): bool =
+  not(deferRetained(batchReadable, false, millisToNextMonth, weekday))
+pure def lawMonthEndNeverDefers(batchReadable: bool, batchCoversMonthStart: bool, millisToNextMonth: int, weekday: int): bool =
+  millisToNextMonth <= monthEndGuardMillis implies not(deferRetained(batchReadable, batchCoversMonthStart, millisToNextMonth, weekday))
+pure def lawSundayNeverDefers(batchReadable: bool, batchCoversMonthStart: bool, millisToNextMonth: int): bool =
+  not(deferRetained(batchReadable, batchCoversMonthStart, millisToNextMonth, catchUpWeekday))
+pure def lawOrdinaryDayDefers(weekday: int): bool =
+  weekday != catchUpWeekday implies deferRetained(true, true, monthEndGuardMillis + 1, weekday)
+```
+
 ### Live data older than 48 hours fails the daily run
 
-After dispatching or skipping, `start` reads the live profiles' generation
-time and fails the run when it is unreadable or more than 48 hours old, so a
-freeze is visible.
+After dispatching or skipping, `start` reads the live collection's window
+end (the newest coverage end in `/data/points.json`, which a profiles-only
+refresh leaves unchanged) and fails the run when it is unreadable or more than
+48 hours old, so a freeze is visible.
 
 ```quint
 pure val staleLiveMillis = 172800000
@@ -250,9 +292,11 @@ pure val releaseValues = Set(
   { collected: false, collectionFailed: true, resumed: false, published: false, checkpointSaved: false },
   { collected: false, collectionFailed: false, resumed: false, published: false, checkpointSaved: false })
 pure val liveAgeMillisValues = Set(-1, 0, 172800000, 172800001)
+pure val millisToNextMonthValues = Set(1, 172800000, 172800001, 2678400000)
+pure val weekdayValues = Set(0, 1, 6)
 pure val failedTodayValues = Set(0, 1, 2, 3)
 pure val liveValues = Set(0, 1, 2)
 pure val dataValues = Set(0, 1, 3)
 pure val liveAtValues = Set(1, 2)
-pure val profilesStartedAtValues = Set(1, 2)
+pure val collectStartedAtValues = Set(1, 2)
 ```
