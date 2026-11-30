@@ -4,6 +4,7 @@ import { parsedJson, sha256Of, utf8Text } from "@repo/platform/git/bytes"
 import { type ReplayQualification, digestPattern, refusal, require } from "../packet.vibe"
 import { gitLine, parsePacketManifest } from "../transport.vibe"
 import { onlyZipEntry } from "./archive.ts"
+import { type ArchivedOrdinarySummary, isArchivedOrdinarySummary } from "./archivedOrdinary.ts"
 
 export type ReplayReference = ReplayQualification
 
@@ -14,6 +15,7 @@ export interface ReplaySummary {
   readonly valueEventCount: number
   readonly qualificationSha256: string | null
   readonly privateReviewManifest?: string
+  readonly archivedOrdinary?: ArchivedOrdinarySummary
 }
 
 export interface HistoricalReplayReceipt {
@@ -44,6 +46,7 @@ type Fields = Readonly<Record<string, unknown>>
 
 export const workflowFile = "reviewed-historical-points.yml"
 export const workflowPath = `.github/workflows/${workflowFile}`
+const octoberWorkflowPath = ".github/workflows/october-rewards.yml"
 const jobName = "publish"
 const replayStep = "Read and verify the complete historical assessment catalog"
 const uploadStep = "Preserve the assessment audit receipt"
@@ -60,6 +63,7 @@ const utcTime = /^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]
 const receiptFields = "baselineRevisionCount,enforcementGeneration,expectedPointsDigest,jointRecords,jointThrough,legacyRecords,legacyThrough,mode,projectId,receiptDigest,registryManifestSha256,registryRevision,replay,schemaVersion,sourceCommit,sourceCount,sourceDigest,sourceFrom,sourceRepositoryNodeId,sourceThrough,status"
 const replayFields = "closedUnmergedCoverageCount,qualificationSha256,snapshotSha256,valueCoverageCount,valueEventCount"
 const reviewedReplayFields = "closedUnmergedCoverageCount,privateReviewManifest,qualificationSha256,snapshotSha256,valueCoverageCount,valueEventCount"
+const archiveReplayFields = "archivedOrdinary," + reviewedReplayFields
 
 function fieldsOf(value: unknown): Fields | undefined {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? value as Fields : undefined
@@ -112,7 +116,9 @@ export effect function replayReceipt(data: Uint8Array, sourceCommit: string) {
     (receipt.status === "no-scoped-active-assessments" || receipt.status === "requires-value-replay") &&
     matches(/^[a-z0-9][a-z0-9-]{0,63}$/u, receipt.projectId) && matches(/^[A-Za-z0-9_=+/-]{1,256}$/u, receipt.sourceRepositoryNodeId) &&
     matches(utcTime, receipt.sourceFrom) && matches(utcTime, receipt.sourceThrough) &&
-    (keysOf(replay) === replayFields || keysOf(replay) === reviewedReplayFields) && matches(digestPattern, replay.qualificationSha256))
+    (keysOf(replay) === replayFields || keysOf(replay) === reviewedReplayFields ||
+      (keysOf(replay) === archiveReplayFields && receipt.projectId === "slopdotcash" && (try Effect.try(() => isArchivedOrdinarySummary(replay.archivedOrdinary))))) &&
+    matches(digestPattern, replay.qualificationSha256))
   const fields = receipt ?? {}
   const summary = replay ?? {}
   try evidence(["sourceDigest", "expectedPointsDigest", "registryManifestSha256", "receiptDigest"].every((key) => matches(digestPattern, fields[key])) &&
@@ -125,14 +131,14 @@ export effect function replayReceipt(data: Uint8Array, sourceCommit: string) {
   return fields as unknown as HistoricalReplayReceipt
 }
 
-effect function repositoryContext(sourceCommit: string) {
+effect function repositoryContext(sourceCommit: string, callerWorkflow: typeof workflowPath | typeof octoberWorkflowPath) {
   const repository = try environment("GITHUB_REPOSITORY")
   const repositoryId = try environment("GITHUB_REPOSITORY_ID")
   const currentRun = try environment("GITHUB_RUN_ID")
   try evidence(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u.test(repository) && !repository.split("/").some((part) => part === "." || part === "..") &&
     positiveId.test(repositoryId) && positiveId.test(currentRun) && head.test(sourceCommit) &&
     (try environment("GITHUB_ACTIONS")) === "true" && (try environment("GITHUB_EVENT_NAME")) === "workflow_dispatch" &&
-    (try environment("GITHUB_REF")) === "refs/heads/main" && (try environment("GITHUB_WORKFLOW_REF")) === `${repository}/${workflowPath}@refs/heads/main` &&
+    (try environment("GITHUB_REF")) === "refs/heads/main" && (try environment("GITHUB_WORKFLOW_REF")) === `${repository}/${callerWorkflow}@refs/heads/main` &&
     (try environment("GITHUB_WORKFLOW_SHA")) === sourceCommit && (try environment("GITHUB_SHA")) === sourceCommit)
   return { repository, repositoryId: Number(repositoryId), currentRun: Number(currentRun) }
 }
@@ -194,11 +200,10 @@ effect function archiveBytes(path: string, size: number, token: Redacted.Redacte
   }
 }
 
-export effect function readTrustedHistoricalReplay(reference: ReplayReference, sourceCommit: string) {
-  const token = try Config.withDefault(Config.Redacted("HISTORICAL_REPLAY_ACTIONS_TOKEN"), Redacted.make(""))
+effect function trustedReplay(reference: ReplayReference, sourceCommit: string, callerWorkflow: typeof workflowPath | typeof octoberWorkflowPath, token: Redacted.Redacted<string>) {
   try require(Redacted.value(token).trim() !== "", "Trusted replay read token unavailable")
   try evidence(isReplayReference(reference))
-  const context = try repositoryContext(sourceCommit)
+  const context = try repositoryContext(sourceCommit, callerWorkflow)
   try evidence(reference.runId !== context.currentRun && (try gitLine(["rev-parse", "HEAD"], invalid)) === sourceCommit)
   const actions = `/repos/${context.repository}/actions`
   provide github({ token, userAgent: "slop-historical-replay" }) {
@@ -213,6 +218,21 @@ export effect function readTrustedHistoricalReplay(reference: ReplayReference, s
     try evidence(archive.length === artifact.size && `sha256:${sha256Of(archive)}` === artifact.digest)
     const data = onlyZipEntry(archive, "receipt.json", maximumReceiptBytes)
     try evidence(data !== null)
-    return try replayReceipt(data ?? new Uint8Array(), sourceCommit)
+    const receipt = try replayReceipt(data ?? new Uint8Array(), sourceCommit)
+    try evidence(receipt.replay.qualificationSha256 === reference.qualificationSha256)
+    return receipt
   }
+}
+
+export effect function readTrustedHistoricalReplay(reference: ReplayReference, sourceCommit: string) {
+  const token = try Config.withDefault(Config.Redacted("HISTORICAL_REPLAY_ACTIONS_TOKEN"), Redacted.make(""))
+  return try trustedReplay(reference, sourceCommit, workflowPath, token)
+}
+
+export effect function readTrustedSlopOctoberReplay(reference: ReplayReference, sourceCommit: string) {
+  try evidence((try environment("OCTOBER_PROJECT")) === "slopdotcash")
+  const token = try Config.withDefault(Config.Redacted("OCTOBER_GITHUB_READ_TOKEN"), Redacted.make(""))
+  const receipt = try trustedReplay(reference, sourceCommit, octoberWorkflowPath, token)
+  try evidence(receipt.projectId === "slopdotcash" && receipt.replay.archivedOrdinary !== undefined)
+  return receipt
 }
