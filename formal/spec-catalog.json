@@ -26304,7 +26304,7 @@
     },
     {
       "path": "spec/settlement/contributorAllocation.md",
-      "sha256": "2520e9ca60893384c230be4e081f0b154e9931d1f966f6db7b980bbfb08e915d",
+      "sha256": "01f8bc9002380c886817d1f62894d4f6fd43bb01ae0d592b38a01ba968088f82",
       "module": "settlement__contributorAllocation",
       "stories": [
         {
@@ -26327,6 +26327,11 @@
             "publish",
             "canObserveClock",
             "observeClock",
+            "mayRead",
+            "alwaysUnpublishedEmpty",
+            "alwaysPublishedTerms",
+            "stepPublishedTermsFixed",
+            "stepClockForward",
             "byValues",
             "transactionValues",
             "listValues"
@@ -26334,7 +26339,7 @@
         },
         {
           "heading": "Story: Register before the deadline and receive at most one send / A timely first wallet confirmation survives replacement",
-          "line": 39,
+          "line": 52,
           "definitions": [
             "WalletConfirmation",
             "canConfirmWallet",
@@ -26346,7 +26351,7 @@
         },
         {
           "heading": "Story: Register before the deadline and receive at most one send / Only the owner sender records the single transaction",
-          "line": 65,
+          "line": 78,
           "definitions": [
             "canRecordSend",
             "recordSend",
@@ -26354,11 +26359,6 @@
             "expire",
             "canCloseBatch",
             "closeBatch",
-            "mayRead",
-            "alwaysUnpublishedEmpty",
-            "alwaysPublishedTerms",
-            "stepPublishedTermsFixed",
-            "stepClockForward",
             "alwaysScheduledWallet",
             "alwaysSentRecorded",
             "stepSentPermanent",
@@ -26369,14 +26369,14 @@
         },
         {
           "heading": "Story: Register before the deadline and receive at most one send / An unpublished row has no confirmation, wallet or send, and the trusted clock is positive",
-          "line": 96,
+          "line": 112,
           "definitions": [
             "alwaysUnpublishedBlank"
           ]
         },
         {
           "heading": "Story: Register before the deadline and receive at most one send / A retained first confirmation is absent or positive and before the deadline, in every phase",
-          "line": 103,
+          "line": 119,
           "definitions": [
             "alwaysFirstConfirmationValid",
             "nowValues"
