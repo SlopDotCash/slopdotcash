@@ -133,7 +133,6 @@ module actionsSimulation {
   export interface Shape {
     readonly collect?: string | null
     readonly collectedAt?: string
-    readonly profilesAt?: string
     readonly restore?: string
     readonly published?: boolean
     readonly dataPublished?: boolean
@@ -151,7 +150,7 @@ module actionsSimulation {
     readonly outcomes?: ReadonlyArray<Outcome>
     readonly returnRunId?: boolean
     readonly prepareDoneAfter?: { readonly id: number; readonly reads: number }
-    readonly liveFrom?: { readonly read: number; readonly generatedAt: string }
+    readonly liveFrom?: { readonly read: number; readonly coverageEnd: string }
     readonly unavailableOnce?: string
   }
 
@@ -195,8 +194,8 @@ module actionsSimulation {
         status: prepare,
         conclusion: prepare !== "completed" ? null : shape.collect === "failure" ? "failure" : "success",
         steps: [
-          { name: "Generate live contribution data", status: "completed", conclusion: shape.collect === undefined ? "success" : shape.collect, completed_at: shape.collectedAt ?? "2026-11-19T06:00:00Z" },
-          { name: "Generate live contributor profiles", status: "completed", conclusion: "success", started_at: shape.profilesAt ?? "2026-11-19T10:00:00Z" },
+          { name: "Generate live contribution data", status: "completed", conclusion: shape.collect === undefined ? "success" : shape.collect, started_at: "2026-11-19T00:30:00Z", completed_at: shape.collectedAt ?? "2026-11-19T06:00:00Z" },
+          { name: "Generate live contributor profiles", status: "completed", conclusion: "success", started_at: "2026-11-19T10:00:00Z" },
         ],
       },
       {
@@ -244,9 +243,10 @@ module actionsSimulation {
         const url = new URL(input instanceof Request ? input.url : String(input))
         const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
         if (url.host === "slop.cash") {
+          if (url.pathname !== "/data/points.json") return json({ message: "Not found" }, 404)
           liveReads += 1
-          if (options.liveFrom !== undefined && liveReads >= options.liveFrom.read) return json({ generatedAt: options.liveFrom.generatedAt })
-          return options.live === undefined ? new Response("", { status: 503 }) : json({ generatedAt: options.live })
+          const coverageEnd = options.liveFrom !== undefined && liveReads >= options.liveFrom.read ? options.liveFrom.coverageEnd : options.live
+          return coverageEnd === undefined ? new Response("", { status: 503 }) : json({ coverage: [{ to: coverageEnd }] })
         }
         world.credentials.push(new Headers(init?.headers).get("authorization") ?? "")
         const path = url.pathname.replace(`/repos/${actionsRepository}`, "")
@@ -1320,8 +1320,8 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
     const threeSuperseded = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({}) }, live: stale, outcomes: [superseded, superseded, superseded] }, ["follow-up", "1"])
     const recovered = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({}) }, live: stale, outcomes: [{ conclusion: "failure", published: false, afterRerun: true }] }, ["follow-up", "1"])
     const failedTwice = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({}) }, live: stale, outcomes: [{ conclusion: "failure", published: false, afterRerun: false }] }, ["follow-up", "1"])
-    const alreadyServed = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({ profilesAt: "2026-11-19T10:00:00Z" }) }, live: "2026-11-19T10:05:00Z" }, ["follow-up", "1"])
-    const newerMeanwhile = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({}) }, live: stale, liveFrom: { read: 2, generatedAt: "2026-11-19T12:00:00Z" }, outcomes: [{ conclusion: "failure", published: false }] }, ["follow-up", "1"])
+    const alreadyServed = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({}) }, live: fresh }, ["follow-up", "1"])
+    const newerMeanwhile = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({}) }, live: stale, liveFrom: { read: 2, coverageEnd: "2026-11-19T12:00:00Z" }, outcomes: [{ conclusion: "failure", published: false }] }, ["follow-up", "1"])
     const resumed = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({ collect: "failure" }) }, artifacts: { 1: checkpoint } }, ["follow-up", "1"])
     const busyResume = try daily({ runs: [actionRun(3), actionRun(4, { status: "in_progress", conclusion: null, event: "push" })], jobs: { 3: actionJobs({ collect: "failure" }), 4: actionJobs({ prepare: "in_progress" }) }, artifacts: { 3: checkpoint } }, ["follow-up", "3"])
     const count = (ran: { readonly code: number; readonly world: World }) => ({ code: ran.code, dispatched: ran.world.dispatched.length, reruns: ran.world.reruns })
