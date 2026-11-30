@@ -219,6 +219,7 @@ effect function publishInstalled(admitted: AdmittedImport, admit: Admit) {
     job,
     result: single,
     evidence: first.evidence,
+    multiSource: collected.sources.length > 1,
     producerRevision: admitted.producerRevision,
     supersedes: admitted.supersedes[0] ?? null,
     revisionReason: admitted.revisionReason,

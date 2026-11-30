@@ -75,7 +75,7 @@ pure def payReserved(v: Vault, amount: M::Amount, vault: str, asset: str, actor:
 
 ### Only the fixed refund destination receives free funds
 
-The displayed deposit consent identifies the refund destination before signature. The refunded amount is the gross withdrawal; the owner receives the gross less `ceil(gross / 50)` and the fee accrues in [escrow accounting](./escrow.md), which owns that split.
+The displayed deposit consent identifies the refund destination before signature. Only the vault owner, who is the fixed refund destination, may withdraw, and only from free funds against a new finalized receipt. The refunded amount is the gross withdrawal; the owner receives the gross less `ceil(gross / 50)` and the fee accrues in [escrow accounting](./escrow.md), which owns that split.
 
 ```quint
 pure def canRefund(v: Vault, amount: M::Amount, destination: str, receipt: int, finalizedHeight: int, by: str): bool =
