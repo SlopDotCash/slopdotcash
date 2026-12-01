@@ -6589,6 +6589,8 @@ import { seededGithub, slopbotFake } from fakes
       const atDeployment = (try liveDataResponse(binding, webRequest("https://0a1b2c3d.slop-cash.pages.dev/data/points/0.json"))) === undefined ? "release" : "generation"
       const etag = `"${try sha256Hex(`${JSON.stringify({ marker: "first" })}\n`)}"`
       const unchanged = try served(binding, "/data/points/0.json", { "if-none-match": etag })
+      const weaklyUnchanged = try served(binding, "/data/points/0.json", { "if-none-match": `"other", W/${etag}` })
+      const changedTag = try served(binding, "/data/points/0.json", { "if-none-match": `W/"other"` })
       const unlisted = try served(binding, "/data/cycles/index.json")
       const headed = try liveDataResponse(binding, webRequest(`${origin}/data/points/0.json`, { method: "HEAD" }))
       const head = headed === undefined ? "release" : `${headed.status} ${headed.headers.get("content-length") ?? ""} ${(try promise(() => headed.text())).length}`
@@ -6614,7 +6616,7 @@ import { seededGithub, slopbotFake } from fakes
       const concurrent = try staged(open, try written(`${root}/concurrent`, latest, "concurrent"), latest)
       const racedRun = try published(open, binding, try written(`${root}/raced`, "2026-11-29T11:00:00.000Z", "raced"), secret, concurrent)
       const raced = try served(binding, "/data/points/0.json")
-      try Effect.try(() => assert.deepStrictEqual({ before, wrongKey, noSecret, firstRun, bigSize, live, atDeployment, unchanged, unlisted, head, keptPart, olderRun, afterOlder, incomplete, newerRun, newer, damaged, racedRun, raced }, {
+      try Effect.try(() => assert.deepStrictEqual({ before, wrongKey, noSecret, firstRun, bigSize, live, atDeployment, unchanged, weaklyUnchanged, changedTag, unlisted, head, keptPart, olderRun, afterOlder, incomplete, newerRun, newer, damaged, racedRun, raced }, {
         before: "release",
         wrongKey: "Storing /data/leaderboard.json answered HTTP 404",
         noSecret: 404,
@@ -6623,6 +6625,8 @@ import { seededGithub, slopbotFake } from fakes
         live: '200 application/json; charset=utf-8 {"marker":"first"}',
         atDeployment: "release",
         unchanged: "304 application/json; charset=utf-8",
+        weaklyUnchanged: "304 application/json; charset=utf-8",
+        changedTag: '200 application/json; charset=utf-8 {"marker":"first"}',
         unlisted: "release",
         head: "200 19 0",
         keptPart: `200 text/plain; charset=utf-8 ${"p".repeat(64)}`,
