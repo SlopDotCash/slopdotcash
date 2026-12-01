@@ -788,9 +788,9 @@
         {
           "spec": "spec/contributor/traceLicensing.md",
           "rules": [
-            "Story: Record account licensing consent and trace licences across contract versions / Upload licences follow the active setting, ban status and confirmed terms version",
-            "Story: Record account licensing consent and trace licences across contract versions / Enabling, v3 re-confirmation, disabling, closure and bans enforce consent boundaries",
-            "Story: Record account licensing consent and trace licences across contract versions / Explicit opt-in requires active licensing, matching bulk count and v3 confirmation for v3 traces"
+            "Story: Retire paid trace licensing without rewriting its history / Before retirement the earlier contracts could turn the setting on and license a finalized trace",
+            "Story: Retire paid trace licensing without rewriting its history / Retirement withdraws every active licence and setting once with a program_retired record",
+            "Story: Retire paid trace licensing without rewriting its history / After retirement nothing grants a licence or turns the setting on"
           ]
         }
       ],

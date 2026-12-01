@@ -41,7 +41,9 @@ the security outbox, with the case template or the receipt template. Wallet
 changes are essential activity mail. Every other kind is queued only when
 the recipient has activity email enabled at that moment. A queued row binds
 the destination version consented for its channel. Enabling email never
-queues history.
+queues history. The `TraceLicensingAvailable` kind keeps the notices
+sent once before paid trace licensing ended (owner decision, 30 November
+2026); no source change writes it any more.
 
 ```quint
 import email as E from "../backend/email"
