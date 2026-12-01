@@ -1,0 +1,28 @@
+import { describe, expect, it } from "vitest";
+import { validGithubUrl, validRepository } from "../src/runs/validation.ts";
+
+describe("runs validation repository and githubUrl guards", () => {
+  it("rejects dot-segment traversal names in validRepository while keeping dotted repo names", () => {
+    expect(validRepository("../..")).toBe(false);
+    expect(validRepository("org/..")).toBe(false);
+    expect(validRepository("org/.")).toBe(false);
+    expect(validRepository("./repo")).toBe(false);
+    expect(validRepository("../repo")).toBe(false);
+
+    expect(validRepository("SlopDotCash/slopdotcash")).toBe(true);
+    expect(validRepository("acme.org/widget.js")).toBe(true);
+  });
+
+  it("rejects userinfo and non-default ports in validGithubUrl while keeping standard HTTPS GitHub URLs", () => {
+    expect(validGithubUrl("https://user:pass@github.com/SlopDotCash/slopdotcash/pull/1")).toBe(false);
+    expect(validGithubUrl("https://token@github.com/SlopDotCash/slopdotcash/pull/1")).toBe(false);
+    expect(validGithubUrl("https://@github.com/SlopDotCash/slopdotcash/pull/1")).toBe(false);
+    expect(validGithubUrl("https://:@github.com/SlopDotCash/slopdotcash/pull/1")).toBe(false);
+    expect(validGithubUrl("https://github.com:8443/SlopDotCash/slopdotcash/pull/1")).toBe(false);
+    expect(validGithubUrl("http://github.com/SlopDotCash/slopdotcash/pull/1")).toBe(false);
+
+    expect(validGithubUrl("https://github.com/SlopDotCash/slopdotcash/pull/1")).toBe(true);
+    expect(validGithubUrl("https://github.com:443/SlopDotCash/slopdotcash/pull/1")).toBe(true);
+    expect(validGithubUrl("https://github.com/SlopDotCash/slopdotcash/blob/develop/@scope/file.ts")).toBe(true);
+  });
+});
