@@ -1,4 +1,4 @@
-// spec/points/journal.md, "A complete newer snapshot zeroes superseded credit inside its window"; spec/points/journal.md, "A later assessment that reaches an October-protected source holds the overlapping work and records each hold"; spec/points/protectedMonths.md, "A candidate holds every new revision that would change a protected project month"
+// spec/points/journal.md, "A qualifying trace doubles its author's own share of a credited unit once, from December 2026"; spec/points/journal.md, "A complete newer snapshot zeroes superseded credit inside its window"; spec/points/journal.md, "A later assessment that reaches an October-protected source holds the overlapping work and records each hold"; spec/points/protectedMonths.md, "A candidate holds every new revision that would change a protected project month"
 import { assert, layer } from "@effect/vitest"
 import { webCrypto } from "@repo/platform/crypto"
 import { decodeSnapshot, validateSnapshot } from "../src/client/snapshot/validate.vibe"
@@ -83,6 +83,41 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
       mergesKept: true,
       october: true,
       emptyMembership: "Reviewed implementation membership must be nonempty",
+    })
+  })
+
+  it.effect('A trace doubling is journaled once beside its December merged credit, never for November or for more than its author\'s share (spec/points/journal.md, "A qualifying trace doubles its author\'s own share of a credited unit once, from December 2026"; spec/points/journal.md, "One current accepted unit is credited once with its whole value")', () => effect {
+    const base = try decodeSnapshot((try promise(() => snapshotFile())).value)
+    const credit = (number: number, at: string) => ({
+      id: `PR_kwDOtraced${number}:merged`, actor: carrier, category: "merged-pull-request", points: 1 / 3, scoreThirds: 1, workUnitId: `wu_eliza_traced_${number}`,
+      occurredAt: at, repository,
+      source: { id: `PR_kwDOtraced${number}`, kind: "pull-request", number, title: "Traced change", url: `https://github.com/${repository}/pull/${number}` },
+      reason: "Accepted outcome awaits a current Slopbot value assessment; it keeps the one-third minimum until assessed.",
+    })
+    const doubled = (event: ReturnType<typeof credit>, scoreThirds = event.scoreThirds) => ({
+      ...event, id: `${event.id}:trace`, category: "trace-doubling", points: scoreThirds / 3, scoreThirds, traceRunId: "run_traced",
+      reason: "A qualifying uploaded trace doubles the author's own accepted-work share of this work unit.",
+    })
+    const december = credit(3, "2026-12-03T10:00:00.000Z")
+    const november = credit(4, "2026-11-28T10:00:00.000Z")
+    const inflated = credit(5, "2026-12-04T10:00:00.000Z")
+    const at = "2026-12-10T00:00:00.000Z"
+    const snapshot = {
+      ...base, generatedAt: at, window: { ...base.window, from: "2026-11-05T00:00:00.000Z", to: at }, reviewExclusions: [], penalties: [], valueAssessmentCoverage: [],
+      ledger: [december, doubled(december), november, doubled(november), inflated, doubled(inflated, 2)],
+    }
+    const store = try openStore(`${journalText({ schemaVersion: "1", ruleVersion: "slop-points-v1", generatedAt: decidedAt, coverage: [], revisions: [] })}\n`, null, [])
+    const repositories = repositoriesOf(registry, {})
+    try applySnapshot(store, repositories, snapshot, "5".repeat(64), at)
+    const first = store.revisions.map(({ award }) => [award.category, award.sourceId, award.amount]).sort()
+    try applySnapshot(store, repositories, snapshot, "6".repeat(64), at)
+    try same({ first, replayed: store.revisions.length, held: [...new Set(store.held.map((row) => row.reason))] }, {
+      first: [
+        ["merged-pull-request", "PR_kwDOtraced3", 10], ["merged-pull-request", "PR_kwDOtraced4", 10], ["merged-pull-request", "PR_kwDOtraced5", 10],
+        ["trace-doubling", "PR_kwDOtraced3", 10],
+      ],
+      replayed: 4,
+      held: ["the journal refused creditTraceDoubling"],
     })
   })
 

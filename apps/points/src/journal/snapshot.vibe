@@ -70,7 +70,7 @@ export effect function awardFor(event: ScoreEvent, repositories: Repositories, w
   if (amount === undefined) throw new ScoreNotExact({ eventId: event.id })
   const sourceId = event.category === "evidence" ? event.id : event.source.id
   const merged = event.category === "merged-pull-request"
-  const joint = merged && event.id.includes(":joint:") && event.workUnitId !== undefined
+  const joint = (merged || event.category === "trace-doubling") && event.id.includes(":joint:") && event.workUnitId !== undefined
   const parts = { projectId, actorId: event.actor.id, category: event.category, sourceId }
   const award: Award = {
     key: try pointKey(joint ? { ...parts, workUnitId: event.workUnitId } : parts),
@@ -644,6 +644,27 @@ export effect function creditAward(store: Store, repositories: Repositories, ite
   return rows
 }
 
+effect function creditDoubling(store: Store, item: Credited, context: Context) {
+  const { award } = item
+  const { digest, recordedAt } = context
+  const opened = try command(store, { awards: [award], units: [item.unit], sources: [award.sourceId] })
+  const key = opened.names.keys.get(award.key)
+  if (key === undefined || opened.names.opaque.has(award.key)) {
+    hold(store, { subject: award.key, reason: "the recorded history of this trace doubling is outside the journal model", digest })
+    return []
+  }
+  const doubling = { key, amount: award.amount, occurredAt: try instant(award.occurredAt), digest, traceQualified: item.event.traceRunId !== undefined }
+  const refused = try sendAll(opened, [store.latest.has(award.key) ? { type: "rescoreTraceDoubling", doubling } : { type: "creditTraceDoubling", doubling }])
+  if (refused !== "") {
+    hold(store, { subject: award.key, reason: `the journal refused ${refused}`, digest })
+    return []
+  }
+  const provenance = { recordedAt, sourceDigest: digest, effectiveAt: recordedAt, decisionSourceId: "" }
+  const rows: Row[] = []
+  for (const revision of try appended(opened)) rows.push(...(try rowsOf(store, opened, revision, new Map([[award.actor.id, award]]), provenance)))
+  return rows
+}
+
 function priorReviewers(store: Store, repositories: Repositories, credited: ReadonlyArray<Credited>) {
   const reviewers = new Set<string>()
   const record = (award: Award) => {
@@ -784,7 +805,7 @@ export effect function applySnapshot(store: Store, repositories: Repositories, s
       digest, recordedAt, rule: ruleOf(snapshot.ruleVersion).rule, decided: true,
       projectCollected: snapshot.repositories.some((repository) => repository.projectId === item.award.projectId),
     }
-    try commit(store, buffer, try creditAward(store, repositories, item, context))
+    try commit(store, buffer, item.award.category === "trace-doubling" ? try creditDoubling(store, item, context) : try creditAward(store, repositories, item, context))
   }
   flush(store, buffer)
   try reconcilePenalties(store, repositories, snapshot, digest, recordedAt)

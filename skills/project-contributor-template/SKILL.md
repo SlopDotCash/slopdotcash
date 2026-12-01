@@ -294,9 +294,8 @@ the run's session on this machine, shows the operator a disclosure and, once
 the operator approves the GitHub sign-in, uploads the cleaned file under
 `private-trace-v4` at `https://slop.cash/protocol/private-trace-v4.md` and
 records the PR on the run. One sign-in covers both. From the 2026-12 reward
-month, once Slop's scoring records it, a qualifying record doubles the
-author's own accepted-work Points for that PR when it is merged; Slop applies
-the doubling, so never claim it.
+month, a qualifying record doubles the author's own accepted-work Points for
+that PR when it is merged; Slop applies the doubling, so never claim it.
 Declining takes one flag and costs only that doubling. It is for
 contributions only; the security report path above stays session-free.
 

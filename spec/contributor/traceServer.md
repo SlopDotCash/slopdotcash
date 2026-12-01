@@ -376,8 +376,12 @@ pure def sometimesBannedCreate(s: TraceServer): bool = s.reply == ReplyBanned an
 Owner decision, 30 November 2026: paid trace licensing ended and a qualifying
 trace doubles its author's own accepted-work Points for the merged pull
 request from reward month 2026-12 (PRD sections 7 and 8). This unit records
-the qualification; the Points journal does not record a doubling yet, so none
-is applied until the scoring change that reads the feed is released. Right
+the qualification; the Points collection reads the whole feed and the
+[Points journal](../points/journal.md) records each doubling as a separate
+accepted-work revision. Scoring binds a qualification to a merged pull
+request only through the run's own `pull_request_opened` record for that
+exact node and the pull request author's immutable GitHub user ID, so a
+session record alone, however it was written, doubles nothing. Right
 after a finalization succeeds, and on a finalize retry while none is
 recorded, the service reads the attached object inside the Worker once and
 checks its structure: a `slop-session-v1` session record of a published

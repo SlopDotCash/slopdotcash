@@ -134,6 +134,11 @@ export interface AcceptanceMarkers {
   readonly acceptedLineCountsDiffer?: true
 }
 
+export interface TraceBinding {
+  readonly runId: string
+  readonly finalizedAt: string
+}
+
 export interface MergedPull extends AcceptanceMarkers {
   readonly id: string
   readonly number: number
@@ -151,6 +156,7 @@ export interface MergedPull extends AcceptanceMarkers {
   readonly reviewValues: ReadonlyArray<ReviewValue>
   readonly externalPrize: boolean
   readonly traceUpload: boolean
+  readonly traceQualification?: TraceBinding
   readonly automatedReviews: ReadonlyArray<AutomatedReview>
   readonly valueActorIds?: ReadonlyArray<string>
 }
@@ -264,7 +270,7 @@ export interface ScoringFacts extends Partial<ImplementationHistory> {
   readonly retainedReviews?: ReadonlyArray<ScoreEvent>
 }
 
-export type EventCategory = "merged-pull-request" | "resolved-issue" | "material-test-change" | "evidence" | "substantive-review" | "evaluated-contribution"
+export type EventCategory = "merged-pull-request" | "trace-doubling" | "resolved-issue" | "material-test-change" | "evidence" | "substantive-review" | "evaluated-contribution"
 
 export interface ExternalEvidence {
   readonly archiveUrl: string
@@ -315,6 +321,7 @@ export interface ScoreEvent {
   readonly reason: string
   readonly reviewHistory?: ReadonlyArray<ReviewDecision>
   readonly evaluation?: Evaluation
+  readonly traceRunId?: string
 }
 
 export type ReviewExclusionReason =
@@ -476,6 +483,7 @@ export function actorsOf(pulls: ReadonlyArray<MergedPull | ClosedPull>): Readonl
 }
 
 export const evidenceBonusRetiredAt = Date.UTC(2026, 11, 1)
+export const traceDoublingFromMs = Date.UTC(2026, 11, 1)
 
 export function legacyEvidenceBonus(traced: boolean, occurredAt: string): number {
   return traced && millisOf(occurredAt) < evidenceBonusRetiredAt ? 1_500 : 0

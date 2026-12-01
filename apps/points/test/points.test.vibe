@@ -40,6 +40,9 @@ import { planReferencedArtifacts, verifyReferencedArtifacts } from "../src/colle
 import { keepPreviousWindow } from "../src/collect/feeds/authoritative.vibe"
 import { accountBanFeedUrl, participationBans } from "../src/collect/feeds/bans.vibe"
 import { acceptedReviewHistory, acceptedReviewHistoryPath, evaluatedContributions, evaluatedContributionsPath } from "../src/collect/feeds/history.vibe"
+import { type Qualification, doublingQualifications, traceQualificationFeedUrl, traceQualifications } from "../src/collect/feeds/traces.vibe"
+import { traceBinding } from "../src/score/assemble/inputs.vibe"
+import { registryOf } from "../src/client/snapshot/checks.vibe"
 import { penaltyState, projectPenaltyHistory, projectPenaltyState } from "../src/collect/feeds/penalties.vibe"
 import { valueHistoryPage, valueHistoryRecords, workUnitHistory, workUnitHistoryPage } from "../src/collect/feeds/value.vibe"
 import { type Collection, collectSnapshot, SnapshotAssembly } from "../src/collect/run/pipeline.vibe"
@@ -1333,6 +1336,90 @@ import { seededGithub, slopbotFake } from fakes
       "Joint scoring requires current human decision and review sources for every member",
       "Detailed pull request PR_604 falls outside the verification window",
     ]))
+  })
+
+  it.live('A qualifying trace doubles its author\'s own merged share once per work unit from December 2026 (spec/points/journal.md, "A qualifying trace doubles its author\'s own share of a credited unit once, from December 2026"; spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check"; spec/points/window.md, "A hosted feed outage is read again on the configured delays; any other failure stops at once")', () => effect {
+    const row = (runId: string, extra: Partial<Qualification> = {}): Qualification => ({
+      runId, githubUserId: "101", projectId: "slop", repository, pullRequestNodeId: "PR_801", traceSha256: "a".repeat(64),
+      finalizedAt: "2026-12-02T09:00:00.000Z", termsVersion: "private-trace-v4", doubling: "eligible", ...extra,
+    })
+    const cursor = "2026-12-02T09:00:00.000Z|run_a"
+    const net = scripted()
+    net.reply(traceQualificationFeedUrl,
+      { json: { qualifications: [row("run_a")], nextCursor: cursor } },
+      { status: 503 },
+      { json: { qualifications: [row("run_a"), row("run_a")], nextCursor: null } })
+    net.reply(`${traceQualificationFeedUrl}?cursor=${encodeURIComponent(cursor)}`, { json: { qualifications: [row("run_b", { pullRequestNodeId: "PR_802" })], nextCursor: null } })
+    const registry = registryOf({
+      registered: [{ id: repository, owner: "SlopDotCash", name: "slop", displayName: "Slop", githubUrl: `https://github.com/${repository}`, description: "Slop", integrationBranch: "develop", projectId: "slop", nodeId: "R_slop", aliases: ["SlopDotCash/old-slop"] }],
+      targets: [],
+      projects: [{ id: "slop", skillSourcePath: "SKILL.md" }],
+    })
+    const ada = { ...actor("ada"), id: "MDQ6VXNlcjEwMQ==" }
+    const merge = { id: "PR_801", mergedAt: "2026-12-02T10:00:00Z", author: ada, repository, project: "slop" }
+    const bound = (rows: ReadonlyArray<Qualification>, pull = merge) => traceBinding(pull, new Map([["PR_801", rows]]), registry)?.runId ?? null
+    const traced = { runId: "run_alias", finalizedAt: "2026-12-02T09:00:00.000Z" }
+    const solo = pull(801, "2026-12-02T10:00:00Z", alice, [commit("t1", alice, 10, 0)], { traceQualification: traced })
+    const shared = pull(802, "2026-12-03T10:00:00Z", bob, [commit("t2", bob, 20, 0), commit("t3", carol, 10, 0)], {
+      assessment: { ...assessment("medium", "head-802", "g", "Shared change."), recordedAt: "2026-12-04T00:00:00.000Z" },
+      traceQualification: { ...traced, runId: "run_shared" },
+    })
+    const november = pull(803, "2026-11-30T10:00:00Z", dave, [commit("t4", dave, 10, 0)], { traceQualification: { ...traced, runId: "run_november" } })
+    const untraced = pull(804, "2026-12-04T10:00:00Z", erin, [commit("t5", erin, 10, 0)])
+    const splitA = pull(805, "2026-12-05T10:00:00Z", frank, [commit("s1", frank, 10, 0)], { traceQualification: { ...traced, runId: "run_split_a" } })
+    const splitB = pull(806, "2026-12-06T10:00:00Z", frank, [commit("s2", frank, 10, 0)], { traceQualification: { ...traced, runId: "run_split_b" } })
+    const split = unit("wu_slop_split", "small", [splitA, splitB], ["s1", "s2"], "Split change.")
+    const live = Layer.mergeAll(outboundVia(net.fetcher), webCrypto)
+    provide live {
+      const paged = (try traceQualifications()).map((qualification) => qualification.runId)
+      const outage = try Effect.flip(traceQualifications())
+      const repeated = try Effect.flip(traceQualifications())
+      const beforeDecember = try doublingQualifications([{ mergedAt: "2026-11-30T23:59:59Z" }])
+      const scoring = try scoreSnapshot(facts([solo, shared, november, untraced, splitA, splitB], {
+        windowFrom: "2026-11-15T00:00:00.000Z",
+        windowTo: "2026-12-20T00:00:00.000Z",
+        joint: [decision("h", [splitA, splitB], [split], { recordedAt: "2026-12-07T00:00:00.000Z" })],
+      }))
+      try Effect.try(() => assert.deepStrictEqual(plain({
+        feed: { paged, outage: `${outage._tag}: ${outage.reason}`, repeated: `${repeated._tag}: ${repeated.reason}`, beforeDecember: beforeDecember === undefined },
+        bindings: {
+          qualifying: bound([row("run_late", { finalizedAt: "2026-12-02T09:30:00.000Z" }), row("run_alias", { repository: "SlopDotCash/old-slop" })]),
+          otherAuthor: bound([row("run_x", { githubUserId: "102" })]),
+          finalizedAfterMerge: bound([row("run_x", { finalizedAt: "2026-12-02T10:00:01.000Z" })]),
+          mergedBeforeDecember: bound([row("run_x", { finalizedAt: "2026-11-30T09:00:00.000Z" })], { ...merge, mergedAt: "2026-11-30T10:00:00Z" }),
+          olderTerms: bound([row("run_x", { termsVersion: "private-trace-v3" })]),
+          ineligible: bound([row("run_x", { doubling: "duplicate_trace" })]),
+          otherRepository: bound([row("run_x", { repository: "someone/else" })]),
+          otherProject: bound([row("run_x", { projectId: "other" })]),
+          noTrace: bound([]),
+          unknownAuthorId: bound([row("run_x")], { ...merge, author: actor("ivy") }),
+        },
+        doubled: scoring.ledger.filter((event) => event.category === "trace-doubling").map((event) => [event.id, event.actor.login, event.scoreThirds, event.workUnitId, event.traceRunId]).sort(),
+        standings: scoring.leaders.map((leader) => [leader.actor.login, leader.scoreThirds, leader.pointThirds.mergedPullRequests, leader.acceptedOutcomes.mergedPullRequests]).sort(),
+        unexpected: net.unexpected,
+      }), {
+        feed: { paged: ["run_a", "run_b"], outage: "ValueFeedUnavailable: HTTP 503", repeated: "FeedRefused: The trace qualification feed has an invalid record", beforeDecember: true },
+        bindings: {
+          qualifying: "run_alias",
+          otherAuthor: null,
+          finalizedAfterMerge: null,
+          mergedBeforeDecember: null,
+          olderTerms: null,
+          ineligible: null,
+          otherRepository: null,
+          otherProject: null,
+          noTrace: null,
+          unknownAuthorId: null,
+        },
+        doubled: [
+          ["PR_801:merged:trace", "alice", 1, "wu_slopdotcash_slop_pr_801", "run_alias"],
+          ["PR_802:merged:trace", "bob", 6, "wu_slopdotcash_slop_pr_802", "run_shared"],
+          ["PR_806:joint:wu_slop_split:merged:U_frank:trace", "frank", 3, "wu_slop_split", "run_split_a"],
+        ],
+        standings: [["alice", 2, 2, 1], ["bob", 12, 12, 1], ["carol", 3, 3, 1], ["dave", 1, 1, 1], ["erin", 1, 1, 1], ["frank", 6, 6, 1]],
+        unexpected: [],
+      }))
+    }
   })
 
   const leo = actor("leo")

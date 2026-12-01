@@ -94,7 +94,7 @@ const SESSION_PRIVACY_CONTRACT =
   "https://slop.cash/protocol/private-trace-v4.md";
 const SESSION_SETTINGS_FILE = "session-upload.json";
 const DOUBLING_LINE =
-  "From the 2026-12 reward month, once Slop's scoring records it, a qualifying session doubles your own accepted-work Points for this pull request when it is merged: https://slop.cash/protocol/private-trace-v4.md";
+  "From the 2026-12 reward month, a qualifying session doubles your own accepted-work Points for this pull request when it is merged: https://slop.cash/protocol/private-trace-v4.md";
 const PRIVATE_REQUEST_INTAKE_STATUS = `${TRACE_AUTHORITY}/api/v1/private-request-intake`;
 // The Slop repository is the one trust root for the generic skill template
 // (PRD section 4, SKL-04). elizaOS/army and elizaOS/slopdotcash are earlier

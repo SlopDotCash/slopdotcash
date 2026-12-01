@@ -302,8 +302,8 @@ before submitting.
 - Measured usage and signed receipts are optional; `run-receipt.mjs preview`
   discloses what would be read and published. Declining never blocks
   submission. A qualifying session record doubles the author's own
-  accepted-work Points for that PR from the 2026-12 reward month, once Slop's
-  scoring records it; Slop applies it, so never claim a trace bonus.
+  accepted-work Points for that PR from the 2026-12 reward month; Slop applies
+  it, so never claim a trace bonus.
 
 Model identity and usage are self-reported. Device signatures prove byte
 continuity, not billing, model execution, effort or quality. Accepted

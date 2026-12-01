@@ -18,6 +18,7 @@ import { type WindowBounds, publishRefresh, startWindow, windowBounds, windowRun
 import { participationBans } from "../feeds/bans.vibe"
 import { type AcceptedReviewHistory, type EvaluatedContribution, type Retained, acceptedReviewHistory, evaluatedContributions } from "../feeds/history.vibe"
 import { type PenaltyFeedRecord, projectPenaltyState } from "../feeds/penalties.vibe"
+import { type Qualification, doublingQualifications } from "../feeds/traces.vibe"
 import { type PullRequestEvidence, evidenceVerificationCandidates, verifyPullRequestEvidence } from "../evidence/artifacts.vibe"
 import { type MergedRepository, type MergedWork, type RepositoryCollection, collectMergedWork, confirmReviewCensus, probeUnavailableSources } from "../merged/collection.vibe"
 import { commitLineLoader } from "../merged/commits.vibe"
@@ -81,6 +82,7 @@ export interface Collection {
   readonly evaluatedContributions: Retained<{ readonly sourceRevision: string; readonly awards: ReadonlyArray<EvaluatedContribution> }> | undefined
   readonly source: CollectionSource
   readonly implementation?: ImplementationCollected
+  readonly traceQualifications?: ReadonlyArray<Qualification>
 }
 
 export service SnapshotAssembly {
@@ -327,6 +329,7 @@ effect function generation(request: CollectRequest, bounds: WindowBounds, regist
   if (deadline !== undefined && checkedAt >= deadline) throw new CollectDeferred({ message: checkpointMessage })
   if (request.onPhase !== undefined) try request.onPhase("penalties, bans and source metadata")
   const bans = try participationBans()
+  const traceQualifications = try doublingQualifications(work.outcomes)
   const cutoff = bounds.to
   const feeds = try penaltyFeeds([...new Set(registry.registered.map((repository) => repository.projectId))].sort(), cutoff)
   const root = request.dataRoot ?? "."
@@ -354,6 +357,7 @@ effect function generation(request: CollectRequest, bounds: WindowBounds, regist
     evaluatedContributions: evaluated,
     source,
     ...(implementation === undefined ? {} : { implementation }),
+    ...(traceQualifications === undefined ? {} : { traceQualifications }),
   }
   if (request.onPhase !== undefined) try request.onPhase("assembling the snapshot")
   const raw = try (try SnapshotAssembly).assemble(collection)
