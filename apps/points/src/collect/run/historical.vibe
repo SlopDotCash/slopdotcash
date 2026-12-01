@@ -15,6 +15,7 @@ import { readRegistry } from "../../snapshot/adaptPr.vibe"
 import { windowBounds } from "../../window/window.vibe"
 import { participationBans } from "../feeds/bans.vibe"
 import { acceptedReviewHistory, evaluatedContributions } from "../feeds/history.vibe"
+import { doublingQualifications } from "../feeds/traces.vibe"
 import type { MergedOutcome } from "../merged/wire.vibe"
 import { collectMergedWork, confirmReviewCensus } from "../merged/collection.vibe"
 import { commitLineLoader } from "../merged/commits.vibe"
@@ -135,6 +136,7 @@ export effect function collectHistorical(request: HistoricalRequest) {
   const { value, held } = try valueInputs(work, firstAttempt, { valuePolicyFromMs, closedContexts: valueContexts(request.closedContexts ?? new Map()) })
   const contexts = try valueContextPullRequests(value.jointValueDecisions, censusSourceIds(work))
   const bans = try participationBans()
+  const traceQualifications = try doublingQualifications(work.outcomes)
   const cutoff = bounds.to
   const feeds = try penaltyFeeds([pin.projectId], cutoff)
   const root = request.dataRoot ?? "."
@@ -162,6 +164,7 @@ export effect function collectHistorical(request: HistoricalRequest) {
     evaluatedContributions: evaluated,
     source,
     ...(implementation === undefined ? {} : { implementation }),
+    ...(traceQualifications === undefined ? {} : { traceQualifications }),
   }
   const snapshot = try createHistoricalSnapshot(collection, pin, project, implementation?.history)
   return { collection, snapshot }

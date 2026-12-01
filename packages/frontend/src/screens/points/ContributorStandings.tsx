@@ -1,5 +1,5 @@
 // spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/ui/pagination.md, "The page stays within the pages that exist"; spec/frontend/requests.md, "Only the current request may publish its validated result"
-import { cn, DataState, Leaderboard, type LeaderboardRow, Pagination, sectionTitle } from "@repo/ui";
+import { cn, DataState, Leaderboard, type LeaderboardRow, Pagination, sectionTitle, Skeleton } from "@repo/ui";
 import type { Shown } from "../home/listing.ts";
 import { pageRows, usePages } from "./pages.ts";
 import { matching, type Period, type StandingHistory, type StandingRow, standingRows } from "./standings.ts";
@@ -64,7 +64,7 @@ export function ContributorStandings({ history, period, query, page, onPage, com
           ) : null}
         </div>
       ) : null}
-      <DataState status={history.status} onRetry={history.onRetry} retryLabel="Retry points">
+      <DataState status={history.status} onRetry={history.onRetry} retryLabel="Retry points" skeleton={<Skeleton shape="table" count={compact ? 5 : 10} />}>
         <Rows key={`${period}\n${query}`} history={history.value} period={period} query={query} page={page} onPage={onPage} compact={compact} nowMs={nowMs} />
       </DataState>
     </section>

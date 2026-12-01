@@ -1,0 +1,88 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { books } from "../src/score/book.vibe"
+import { type Actor, type Commit, type ImplementationHistory, type JointDecision, type MergedPull, actorIndex, actorsOf } from "../src/score/facts.vibe"
+import { mergedCredit } from "../src/score/merges.vibe"
+
+const repository = "SlopDotCash/slop"
+const windowFrom = Date.parse("2026-10-26T00:00:00.000Z")
+const windowTo = Date.parse("2026-11-30T00:00:00.000Z")
+
+function actor(login: string): Actor {
+  return { id: `U_${login}`, login, avatarUrl: `https://avatars.githubusercontent.com/${login}`, url: `https://github.com/${login}`, kind: "User" }
+}
+
+const alice = actor("alice")
+const bob = actor("bob")
+
+function commit(oid: string, by: Actor): Commit {
+  return { oid, parentCount: 1, author: by, retained: null, additions: 4, deletions: 0, attributions: [{ limited: false, files: [{ filename: "src/work.ts", previousFilename: null, additions: 4, deletions: 0 }] }], resolutions: [] }
+}
+
+function pull(number: number, mergedAt: string, author: Actor): MergedPull {
+  return {
+    id: `PR_${number}`,
+    number,
+    repository,
+    project: "slop",
+    url: `https://github.com/${repository}/pull/${number}`,
+    title: `Change ${number}`,
+    mergedAt,
+    author,
+    headRefOid: `head-${number}`,
+    commits: [commit(`c${number}`.padEnd(40, "0"), author)],
+    reviews: [],
+    assessment: null,
+    ratification: null,
+    reviewValues: [],
+    externalPrize: false,
+    traceUpload: false,
+    automatedReviews: [],
+  }
+}
+
+const rolling: ImplementationHistory = {
+  mode: "rolling",
+  valueInput: true,
+  acceptedImplementationDigests: new Map(),
+  previousImplementationDigests: new Set(),
+  previousAcceptedOrdinaryOwners: new Map(),
+  unresolvedImplementationSources: new Set(),
+}
+
+const earlier = pull(1, "2026-11-10T10:00:00.000Z", alice)
+const completion = pull(2, "2026-11-12T10:00:00.000Z", bob)
+
+const decision: JointDecision = {
+  digest: "e".repeat(64),
+  source: "PaidApiReceipt",
+  rubric: "slop-value-v1",
+  model: "slopbot-model",
+  recordedAt: "2026-11-13T00:00:00.000Z",
+  hashesVerified: true,
+  members: [earlier, completion].map((source) => ({ pullId: source.id, head: source.headRefOid, acceptedAt: source.mergedAt, indirect: false })),
+  units: [{
+    workUnitId: "wu_absent_completion",
+    tier: "small",
+    rationale: "Fixture joint implementation.",
+    sources: [earlier.id, completion.id],
+    carriers: [],
+    claims: [{ id: "f".repeat(64), sourceId: earlier.id, commitOid: earlier.commits?.[0]?.oid ?? "", path: "src/work.ts", copy: null, carriers: [] }],
+    retainedOriginal: null,
+    reviewValues: [],
+  }],
+}
+
+effect function credit() {
+  provide books {
+    return try mergedCredit({ pulls: [earlier], closed: [], contexts: [completion], decisions: [decision], attributionHolds: new Set(), windowFrom, windowTo, implementation: rolling }, actorIndex(actorsOf([earlier, completion])))
+  }
+}
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('A joint unit whose completion source is outside the accepted outcome census is held for the run, not refused (spec/points/workUnits.md, "Story: Value one logical work unit once")', () => effect {
+    const merges = try credit()
+    try Effect.try(() => assert.deepStrictEqual(merges.jointUnitCredits.map((unit) => ({ digest: unit.digest, complete: unit.complete, events: unit.eventIds.length })), [{ digest: decision.digest, complete: false, events: 0 }]))
+    try Effect.try(() => assert.deepStrictEqual(merges.events.filter((event) => event.workUnitId === "wu_absent_completion"), []))
+  })
+})

@@ -3,7 +3,7 @@ import { type LookedUpMember, type Person, type XProfile, pointsMember, pointsPe
 import { millisOf } from "@repo/platform/clock"
 import { type ProfileIndex, assembleProjection, maxShardBytes, profileIndexOf, shardCount, shardPath } from "@repo/points/client"
 import { call } from "../platform/api.vibe"
-import { fetchBounded, fetchBoundedBytes } from "../platform/bounded.vibe"
+import { downloadBounded, downloadBoundedBytes, revalidated } from "../platform/bounded.vibe"
 import { Unreadable, resource } from "./resource.vibe"
 
 export const journalIndexPath = "/data/points.json"
@@ -12,7 +12,7 @@ export const profilesPath = "/data/profiles.json"
 export const profilesLimitBytes = 8 * 1024 * 1024
 export const memberLimitBytes = 16_384
 export const peopleLimitBytes = 24 * 1024 * 1024
-export const peoplePageSize = 25
+export const peoplePageSize = 500
 
 export const pointsMessages = {
   journalInvalid: "Invalid points index",
@@ -28,7 +28,6 @@ const actorId = /^[A-Za-z0-9_=-]{4,256}$/u
 const login = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/u
 const xId = /^[0-9]{1,30}$/u
 const xUsername = /^[A-Za-z0-9_]{1,15}$/u
-const revalidated: globalThis.RequestInit = { cache: "no-cache" }
 const uncached: globalThis.RequestInit = { cache: "no-store" }
 
 schema ShardEntry { readonly path: string }
@@ -40,7 +39,7 @@ effect function utf8Text(bytes: Uint8Array, message: string) {
 
 effect function uncachedBytes(path: string, limitBytes: number, label: string, headers: Readonly<Record<string, string>> = {}) {
   provide FetchHttpClient.RequestInit = uncached {
-    return try fetchBoundedBytes(path, limitBytes, label, headers)
+    return try downloadBoundedBytes(path, limitBytes, label, headers)
   }
 }
 
@@ -73,7 +72,7 @@ function identitiesValid(index: ProfileIndex): boolean {
 
 effect function revalidatedJson(path: string, limitBytes: number, label: string) {
   provide FetchHttpClient.RequestInit = revalidated {
-    return try fetchBounded(path, limitBytes, label)
+    return try downloadBounded(path, limitBytes, label)
   }
 }
 
@@ -121,7 +120,7 @@ export effect function loadPeople() {
   const people: Person[] = []
   let cursor = ""
   while (true) {
-    const page = try call(pointsPeople, { query: { after: cursor } }, { limitBytes: peopleLimitBytes })
+    const page = try call(pointsPeople, { query: { after: cursor, limit: String(peoplePageSize) } }, { limitBytes: peopleLimitBytes })
     if (page.people.length > peoplePageSize || (page.next !== null && (!actorId.test(page.next) || page.next <= cursor)) || !page.people.every(personValid)) {
       throw new Unreadable({ message: pointsMessages.peopleInvalid })
     }

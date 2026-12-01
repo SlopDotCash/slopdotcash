@@ -147,11 +147,7 @@ effect function seededAssertion(githubId: string, login: string, nodeId: string,
 }
 
 effect function seededMembers(count: number) {
-  const area = try Area
-  for (let index = 0; index < count; index += 1) {
-    const id = String(index).padStart(2, "0")
-    try area.sql("INSERT INTO points_members (actor_id, github_id, login, joined_at, public, welcome) VALUES (?, ?, ?, ?, 1, 5)", `people-${id}`, String(9000 + index), `person-${id}`, "2026-11-01T00:00:00.000Z")
-  }
+  try (try Area).sql(`WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < ${count - 1}) INSERT INTO points_members (actor_id, github_id, login, joined_at, public, welcome) SELECT printf('people-%03d', i), CAST(90000 + i AS TEXT), printf('person-%03d', i), '2026-11-01T00:00:00.000Z', 1, 5 FROM n`)
 }
 
 effect function cutoffMember(name: string, githubId: string, joinedAt: string, awardedAt: string | undefined) {
@@ -232,11 +228,13 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "30
     const signedOut = try post(at.account, "/api/v1/points/signout", {}, octo)
     const signedOutMe = shown(try get("/api/v1/points/me", octo))
     const afterSignOut = shown(try post(at.account, "/api/v1/points/visibility", { public: true }, octo))
-    try seededMembers(26)
-    const firstPage = try get("/api/v1/points/people")
+    try seededMembers(500)
+    const defaultPage = try get("/api/v1/points/people")
+    const firstPage = try get("/api/v1/points/people?limit=500")
     const next = String(fields(firstPage).next)
-    const secondPage = try get(`/api/v1/points/people?after=${next}`)
+    const secondPage = try get(`/api/v1/points/people?after=${next}&limit=500`)
     const badCursor = shown(try get("/api/v1/points/people?after=!!"))
+    const badLimit = shown(try get("/api/v1/points/people?limit=501"))
     const closing = try area.signIn("7", "octo-renamed")
     const mismatch = shown(try post(at.account, "/api/v1/points/account/close", { login: "someone-else" }, closing))
     const closed = try post(at.account, "/api/v1/points/account/close", { login: "OCTO-RENAMED" }, closing)
@@ -271,9 +269,11 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "30
       signedOut: [signedOut.status, signedOut.body, (signedOut.headers["set-cookie"] ?? "").includes("Max-Age=0")],
       signedOutMe,
       afterSignOut,
+      defaultPage: [personIds(defaultPage).length, fields(defaultPage).next],
       firstPage: [personIds(firstPage).length, personIds(firstPage)[0], next],
       secondPage: [personIds(secondPage), fields(secondPage).next],
       badCursor,
+      badLimit,
       mismatch,
       closed: [closed.status, fields(closed).closed, typeof closedAt, (closed.headers["set-cookie"] ?? "").includes("Max-Age=0")],
       closedMe,
@@ -302,9 +302,11 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "30
       signedOut: [200, { signedOut: true }, true],
       signedOutMe: [200, null],
       afterSignOut: [401, "session_expired"],
-      firstPage: [25, "U_octo", "people-23"],
-      secondPage: [["people-24", "people-25"], null],
+      defaultPage: [25, "people-023"],
+      firstPage: [500, "U_octo", "people-498"],
+      secondPage: [["people-499"], null],
       badCursor: [400, "invalid_cursor"],
+      badLimit: [400, "invalid_limit"],
       mismatch: [400, "confirmation_mismatch"],
       closed: [200, true, "string", true],
       closedMe: [200, null],

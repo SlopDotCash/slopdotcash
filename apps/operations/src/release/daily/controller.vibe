@@ -59,14 +59,13 @@ const deployWorkflow = "deploy.yml"
 const monthlyWorkflow = "monthly-rewards.yml"
 const prepareJob = "Prepare checked browser bundle"
 const collectStep = "Generate live contribution data"
-const profilesStep = "Generate live contributor profiles"
 const restoreJob = "Restore trusted production discussion reads"
 const deployJob = "Deploy trusted production bundle"
 const publishedStep = "Publish the release's data generation"
 const dataJob = "Publish collected data without a code release"
 const dataStep = "Publish the collected data generation"
 const fast = { skip_proofs: "true", skip_browser_tests: "true" }
-const liveProfiles = "https://slop.cash/data/profiles.json"
+const liveJournal = "https://slop.cash/data/points.json"
 const liveBatch = "https://slop.cash/api/v1/points/journal"
 const liveProjects = "https://slop.cash/api/v1/projects"
 const batchLimitBytes = 8 * 1024 * 1024
@@ -96,7 +95,7 @@ interface Release {
   readonly collectionFailed: boolean
   readonly resumed: boolean
   readonly published: boolean
-  readonly profilesStartedAt: string | undefined
+  readonly collectStartedAt: string | undefined
   readonly collectionFinishedAt: string | undefined
 }
 
@@ -120,7 +119,7 @@ function releaseOf(jobs: ReadonlyArray<RunJob>): Release {
     resumed: jobs.find((candidate) => candidate.name === restoreJob)?.conclusion === "success",
     published: stepNamed(jobs.find((candidate) => candidate.name === deployJob), publishedStep)?.conclusion === "success"
       || jobs.find((candidate) => candidate.name === dataJob && stepNamed(candidate, dataStep)?.conclusion === "success")?.conclusion === "success",
-    profilesStartedAt: stepNamed(job, profilesStep)?.started_at ?? undefined,
+    collectStartedAt: collect?.started_at ?? undefined,
     collectionFinishedAt: collect?.completed_at ?? undefined,
   }
 }
@@ -254,24 +253,28 @@ effect function waitForRun(repository: string, id: number) {
   }
 }
 
-export effect function liveProfilesAt() {
-  const client = try HttpClient.HttpClient
-  const url = `${liveProfiles}?snapshot=${try Clock.currentTimeMillis}`
-  provide FetchHttpClient.RequestInit = { redirect: "error", cache: "no-store" } {
-    const response = try client.execute(HttpClientRequest.get(url))
-    if (response.status < 200 || response.status >= 300) return undefined
-    const bytes = try boundedBytes(response, liveLimitBytes, liveProfiles)
-    const body: unknown = try Effect.try(() => JSON.parse(new TextDecoder().decode(bytes)) as unknown)
-    const generatedAt = typeof body === "object" && body !== null && "generatedAt" in body ? body.generatedAt : undefined
-    const millis = typeof generatedAt === "string" ? Date.parse(generatedAt) : Number.NaN
-    return Number.isFinite(millis) ? millis : undefined
-  }
-}
-
 function recordsOf(body: unknown, key: string): ReadonlyArray<Record<string, unknown>> {
   const list = Array.isArray(body) ? body : typeof body === "object" && body !== null && key in body ? (body as Record<string, unknown>)[key] : undefined
   return Array.isArray(list) ? list.filter((entry): entry is Record<string, unknown> => typeof entry === "object" && entry !== null) : []
 }
+
+export effect function liveCollectedAt() {
+  const client = try HttpClient.HttpClient
+  const url = `${liveJournal}?snapshot=${try Clock.currentTimeMillis}`
+  provide FetchHttpClient.RequestInit = { redirect: "error", cache: "no-store" } {
+    const response = try client.execute(HttpClientRequest.get(url))
+    if (response.status < 200 || response.status >= 300) return undefined
+    const bytes = try boundedBytes(response, liveLimitBytes, liveJournal)
+    const body: unknown = try Effect.try(() => JSON.parse(new TextDecoder().decode(bytes)) as unknown)
+    let end: number | undefined
+    for (const entry of recordsOf(body, "coverage")) {
+      const to = typeof entry.to === "string" ? Date.parse(entry.to) : Number.NaN
+      if (Number.isFinite(to) && (end === undefined || to > end)) end = to
+    }
+    return end
+  }
+}
+
 
 effect function liveJson(url: string) {
   const client = try HttpClient.HttpClient
@@ -333,7 +336,7 @@ export effect function startDaily(repository: string) {
   } else {
     try Console.log("Skipped today's collection: one is already running.")
   }
-  const live = try liveProfilesAt()
+  const live = try liveCollectedAt()
   const now = try Clock.currentTimeMillis
   if (liveDataStale(live !== undefined, live === undefined ? 0 : now - live)) {
     const message = `Live contribution data is ${live === undefined ? "unreadable" : `from ${new Date(live).toISOString()}`}; it should be under 48 hours old.`
@@ -361,7 +364,7 @@ effect function publishCollection(repository: string, id: number, started: strin
   try daily.send({ type: "finishSuperseded" })
   const startedAt = started === undefined ? Number.NaN : Date.parse(started)
   effect function newer() {
-    const live = try liveProfilesAt()
+    const live = try liveCollectedAt()
     return servedNewer(live !== undefined, live ?? 0, Number.isFinite(startedAt), startedAt)
   }
   for (;;) {
@@ -452,7 +455,7 @@ export effect function followUpDaily(repository: string, id: number) {
     try startAfresh(repository, id, release.collectionFinishedAt)
   }
   if (decision.action === "publish") {
-    try publishCollection(repository, id, release.profilesStartedAt)
+    try publishCollection(repository, id, release.collectStartedAt)
   }
 }
 

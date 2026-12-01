@@ -1,9 +1,10 @@
 // spec/backend/walletSignIn.md, "A wallet session ends at its expiry, at sign-out or when the account closes"; spec/backend/identity.md, "Time advances and the hourly job removes only expired rows"; spec/backend/accounts.md, "Sign-out ends only the caller's session and revocation never reaches another account"; spec/operations/intakeHealth.md, "Story: Renew the observation only from a usable GitHub answer"
 import type { Fetcher } from "@repo/platform/bindings"
-import { type ServiceClient, serviceClient } from "@repo/platform/binding"
+import { type ServiceClient, type ServiceUnavailable, serviceClient } from "@repo/platform/binding"
 import { isoAt, nowSeconds } from "@repo/platform/clock"
 import { deploymentOrigins } from "@repo/platform/config"
 import { D1, sql } from "@repo/platform/d1"
+import type { Refused } from "@repo/platform/http"
 import type { CronJobs } from "@repo/platform/worker"
 import { Rejected, identityCron } from "../../gen/backend__identity.effect.vibe"
 import { IdentitySettings } from "./config.vibe"
@@ -32,7 +33,7 @@ export function intakeRenewal(fetcher: Fetcher | undefined) {
 }
 
 export error RefreshUnavailable
-export error IntakeRenewalFailed
+export error IntakeRenewalFailed { cause: string }
 export error RefreshIncomplete { failed: number }
 
 export const identityCleanupCron = "17 * * * *"
@@ -69,13 +70,23 @@ export effect function refreshMergeActivity() {
 
 schema IntakeRenewed { result: string }
 
+function renewalCause(error: ServiceUnavailable | Refused) {
+  if (error._tag === "Refused") return `SLOP_NOTIFY refused with HTTP ${error.status} ${error.code}: ${error.message}`.slice(0, 400)
+  return error.status === undefined ? `${error.binding} is unreachable` : `${error.binding} answered HTTP ${error.status} without a usable renewal`
+}
+
+effect function renewalFailed(cause: string) {
+  try Effect.logError("slop identity intake renewal failed", { cause })
+  throw new IntakeRenewalFailed({ cause })
+}
+
 export effect function renewIntake() {
   if ((try IdentitySettings).publicOrigin !== deploymentOrigins("production").identity) return
   const { client } = try IntakeRenewal
-  const renewed = client === undefined ? undefined : client.call("POST", "/v1/intake/renew", undefined, IntakeRenewed, 4 * 1024) catch () => undefined
-  if (renewed !== undefined) return
-  try Effect.logError("slop identity scheduled maintenance failed")
-  throw new IntakeRenewalFailed()
+  if (client === undefined) return try renewalFailed("the SLOP_NOTIFY binding is missing")
+  client.call("POST", "/v1/intake/renew", undefined, IntakeRenewed, 4 * 1024) catch effect (error) => {
+    return try renewalFailed(renewalCause(error))
+  }
 }
 
 export const identityJobs: CronJobs<D1 | ReportingRefresh | IdentitySettings | IntakeRenewal> = {

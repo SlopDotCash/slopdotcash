@@ -1,7 +1,7 @@
 // spec/frontend/drafts.md, "Submitted report text is kept only while its submission can still be sent and is erased on sign-out"; spec/security/forwarding.md, "Each request uses its own exact row revision and a reporter-only v1 grant"
-import { Alert, Button, Spinner, Status } from "@repo/ui";
+import { Alert, Button, Skeleton, Status } from "@repo/ui";
 import { RotateCcw } from "lucide-react";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import type { SubmissionView } from "@repo/security/client";
 import { grantErrors } from "../../../flows/security/intake.vibe";
 import { type CaseSummary, orderedSubmissions, shownSubmissions } from "./summary.ts";
@@ -22,8 +22,12 @@ export type SubmissionsPanelProps = {
   /** Whether a report is shown under the current filter, given its case. */
   shows?: (record: CaseSummary | undefined) => boolean;
   onRefresh: () => void;
-  /** One report, as `SubmissionEntry` shows it. */
+  /** One report, as `SubmissionEntry` shows it: its row and, when open, what lies below it. */
   entry: (submission: SubmissionView, caseRecord: CaseSummary | undefined, focused: boolean) => ReactNode;
+  controls?: ReactNode;
+  caseRows?: ReactNode;
+  hasCaseRows?: boolean;
+  empty?: ReactNode;
 };
 
 function Refresh({ label, onRefresh }: { label: string; onRefresh: () => void }) {
@@ -36,34 +40,39 @@ function Refresh({ label, onRefresh }: { label: string; onRefresh: () => void })
 
 const everyReport = () => true;
 
-/** `#security-submissions`: the reporter's private reports, the linked one first, then those that need them. */
-export function SubmissionsPanel({ list, cases, focusId, grantError, shows = everyReport, onRefresh, entry }: SubmissionsPanelProps) {
-  if (list.status === "loading") return <Spinner label="Loading private reports…" />;
+/** `#security-submissions`: the private reports, the linked one first, then those that need the viewer, then the cases no report shows, all in one list. */
+export function SubmissionsPanel({ list, cases, focusId, grantError, shows = everyReport, onRefresh, entry, controls, caseRows, hasCaseRows = false, empty = null }: SubmissionsPanelProps) {
+  if (list.status === "loading") return <Skeleton shape="list" count={2} label="Loading private reports" />;
   if (list.status === "failed")
     return (
-      <Alert
-        variant="destructive"
-        action={
-          <Button variant="link" onClick={onRefresh}>
-            <RotateCcw aria-hidden className="size-4" /> Retry
-          </Button>
-        }
-      >
-        {list.message}
-      </Alert>
+      <>
+        <Alert
+          variant="destructive"
+          action={
+            <Button variant="link" onClick={onRefresh}>
+              <RotateCcw aria-hidden className="size-4" /> Retry
+            </Button>
+          }
+        >
+          {list.message}
+        </Alert>
+        {hasCaseRows ? <ul aria-label="Private reports">{caseRows}</ul> : null}
+      </>
     );
   const caseOf = (submission: SubmissionView) => cases.find((record) => record.id === submission.caseId);
   const ordered = orderedSubmissions(list.submissions, focusId, caseOf, shows);
   const quiet = grantError === null && !list.authorityUnavailable && list.refreshError === null;
-  if (quiet && shownSubmissions(list.submissions, focusId).length === 0)
-    return cases.length === 0 ? <p className="text-muted-foreground">No reports</p> : null;
+  if (quiet && cases.length === 0 && shownSubmissions(list.submissions, focusId).length === 0) return empty;
   return (
     <section id="security-submissions" aria-labelledby="security-submissions-heading" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="security-submissions-heading" className="text-xl font-semibold text-foreground">
           Private reports
         </h2>
-        <Refresh label="Refresh reports" onRefresh={onRefresh} />
+        <div className="flex items-center gap-2">
+          {controls}
+          <Refresh label="Refresh reports" onRefresh={onRefresh} />
+        </div>
       </div>
       {list.authorityUnavailable ? (
         <p role="status" className="flex items-center gap-2">
@@ -79,9 +88,16 @@ export function SubmissionsPanel({ list, cases, focusId, grantError, shows = eve
         </p>
       )}
       {grantError === null ? null : <Alert variant="destructive">{grantErrors[grantError] ?? grantErrors.grant_exchange_failed}</Alert>}
-      {ordered.map((submission) => (
-        <div key={submission.id}>{entry(submission, caseOf(submission), submission.id === focusId)}</div>
-      ))}
+      {ordered.length === 0 && !hasCaseRows ? (
+        <p className="text-muted-foreground">No reports</p>
+      ) : (
+        <ul aria-labelledby="security-submissions-heading">
+          {ordered.map((submission) => (
+            <Fragment key={submission.id}>{entry(submission, caseOf(submission), submission.id === focusId)}</Fragment>
+          ))}
+          {caseRows}
+        </ul>
+      )}
     </section>
   );
 }

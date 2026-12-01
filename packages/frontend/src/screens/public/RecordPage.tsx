@@ -1,5 +1,5 @@
 // spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
-import { Alert, Button, ExternalLink, PageHeader, Spinner, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
+import { Alert, Button, ExternalLink, PageHeader, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
 import { retryOnce, useNow, useOnce } from "../../app/hooks.ts";
 import { PageShell } from "../../app/PageShell.tsx";
 import type { PageRuntime } from "../../app/runtime.vibe";
@@ -305,7 +305,10 @@ export function RecordPage({ runtime }: { runtime: PageRuntime }) {
         Built from slop.cash&apos;s own public data and the public Slop repository on GitHub with every site release. Every number links back to its source.
       </p>
       {state.status === "running" ? (
-        <Spinner label="Loading the record" />
+        <div role="status" aria-label="Loading the record" className="flex flex-col gap-6">
+          <Skeleton shape="metrics" count={4} />
+          <Skeleton shape="table" />
+        </div>
       ) : state.status === "failed" ? (
         <Alert variant="destructive" action={<Button variant="outline" size="sm" onClick={() => retryOnce(runtime, "public-record")}>Retry</Button>}>
           The public record could not be loaded. Please try again shortly.

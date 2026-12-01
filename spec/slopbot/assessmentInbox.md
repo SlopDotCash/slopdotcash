@@ -1,15 +1,19 @@
-# Incomplete assessments in the private Inbox
+# Incomplete assessments for maintainers and administrators
 
-PRD section 9 requires one private Inbox item per incomplete ordinary pull
-request assessment, visible to current maintainers and administrators. The
-item shows the public pull request and its retry state, survives retries,
-and disappears on completion. Each read rechecks authority, and an
-unavailable check is a retryable failure. Former or unrelated maintainers
-never see it. Source is `backend/notifications/incomplete-assessments.ts`,
+PRD section 9 requires one private item per incomplete ordinary pull request
+assessment, visible to current maintainers and administrators. The item
+shows the public pull request and its retry state, survives retries, and
+disappears on completion. Each read rechecks authority, and an unavailable
+check is a retryable failure. Former or unrelated maintainers never see it.
+Owner decision of 30 November 2026: the queue is no longer part of the
+Inbox. Administrators read it on the administration page and maintainers on
+their project's Settings page, each through the queue's own route; the
+Inbox read never builds it. Source is
+`backend/notifications/incomplete-assessments.ts`,
 `backend/notifications/incomplete-assessments.workflow.mjs`,
 `workers/slopbot/value-processing.ts` and
 `migrations/0115_incomplete_value_inbox.sql` at the pinned development
-revision. It is the single assessment Inbox specification; the earlier
+revision. It is the single assessment queue specification; the earlier
 draft and its partial replay report were folded into it and removed.
 
 This unit owns the read projection and one read's lifecycle. The
@@ -64,26 +68,30 @@ pure def lawEmptyRowsHaveNoAssessment(key: PrKey): bool = not(present(assessment
 
 ## Story: Keep a private assessment read bound to the current authority
 
-### A read captures its actor, exact registry binding and response route
+### A read captures its actor, project scope and exact registry binding
 
 A read starts after the session is observed. The browser supplies its
 expected actor. A request without that header is still bound to the
-authenticated session. The server captures the project and its exact
-manifest before checking repository access. The numeric manifest identity
-stands for byte equality of the manifest, including a changed or removed
-binding. The repository path is the current canonical GitHub path. Cursor
-parsing and the ordered page of up to 25 results lie outside this
-single-pull-request projection. A valid query and a current registry match
-are required before an item is published. The first context read projects
-the value request rows themselves; when it finds no open gap for this
-pull request, the read returns empty without consulting GitHub.
+authenticated session. A read names one project or none. A configured
+administrator may read every project; anyone else reads only the project
+named, and a read that names no project returns empty for them without a
+registry or GitHub check, so a person who maintains nothing never causes
+one. An item of another project than the one named is never published.
+The server captures the project and its exact manifest before checking
+repository access. The numeric manifest identity stands for byte equality
+of the manifest, including a changed or removed binding. The repository
+path is the current canonical GitHub path. Cursor parsing and the ordered
+page of up to 25 results lie outside this single-pull-request projection.
+A valid query and a current registry match are required before an item is
+published. The first context read projects the value request rows
+themselves; when it finds no open gap for this pull request, the read
+returns empty without consulting GitHub.
 
 ```quint
-type QueueRoute = BundledInbox | DirectQueue
 type QueuePhase = Idle | Checking | Refused | Unavailable | Ready
 type RepoPermission = CurrentWriter | DeniedPermission | AuthorityUnavailable
 type RegistryBinding = { project: int, repository: int, path: str, manifest: int }
-type QueueRequest = { actor: int, expected: int, requestId: int, lifetime: int, route: QueueRoute,
+type QueueRequest = { actor: int, expected: int, requestId: int, lifetime: int, administrator: bool, scope: int,
   binding: RegistryBinding, key: PrKey, validCursor: bool }
 type AccessCheck = { actor: int, configuredAdmin: bool, permission: RepoPermission, repository: int, path: str,
   install: I::Installation, visibility: RS::Visibility }
@@ -91,14 +99,15 @@ type QueueRead = { phase: QueuePhase, request: QueueRequest, contextGap: bool, i
   seenOutcomes: List[VR::Outcome] }
 pure val emptyBinding: RegistryBinding = { project: 0, repository: 0, path: "", manifest: 0 }
 pure val initial: QueueRead = { phase: Idle, request: { actor: 0, expected: 0, requestId: 0, lifetime: 0,
-  route: DirectQueue, binding: emptyBinding, key: { repository: 0, pullRequest: 0 }, validCursor: false },
+  administrator: false, scope: 0, binding: emptyBinding, key: { repository: 0, pullRequest: 0 }, validCursor: false },
   contextGap: false, item: NoAssessment, status: 0, seenOutcomes: List() }
 pure def validScope(binding: RegistryBinding, key: PrKey): bool =
   key.repository > 0 and key.pullRequest > 0 and binding.project > 0 and binding.repository == key.repository
     and binding.path != "" and binding.manifest > 0
+pure def inScope(request: QueueRequest): bool =
+  if (request.scope > 0) request.binding.project == request.scope else request.administrator
 pure def authenticated(request: QueueRequest): bool =
   request.actor > 0 and (request.expected == 0 or request.expected == request.actor)
-pure def failureStatus(route: QueueRoute, code: int): int = if (route == BundledInbox) 200 else code
 pure def canRead(q: QueueRead, request: QueueRequest, by: int, rows: List[VR::Delivery]): bool =
   by >= 0 and request.actor == by and request.requestId > q.request.requestId and request.lifetime > 0
 pure def read(q: QueueRead, request: QueueRequest, by: int, rows: List[VR::Delivery]): QueueRead =
@@ -106,13 +115,15 @@ pure def read(q: QueueRead, request: QueueRequest, by: int, rows: List[VR::Deliv
   if (not(authenticated(request))) { phase: Refused, request: request, contextGap: gap, item: NoAssessment,
     status: if (request.actor == 0) 401 else 403, seenOutcomes: List() }
   else if (not(request.validCursor)) { phase: Unavailable, request: request, contextGap: gap, item: NoAssessment,
-    status: failureStatus(request.route, 400), seenOutcomes: List() }
-  else if (not(validScope(request.binding, request.key)) or not(gap))
+    status: 400, seenOutcomes: List() }
+  else if (not(inScope(request)) or not(validScope(request.binding, request.key)) or not(gap))
     { phase: Ready, request: request, contextGap: gap, item: NoAssessment, status: 200, seenOutcomes: List() }
   else { phase: Checking, request: request, contextGap: gap, item: NoAssessment, status: 0, seenOutcomes: List() }
 pure def lawMissingContextReturnsEmpty(q: QueueRead, request: QueueRequest, by: int, rows: List[VR::Delivery]): bool =
   (authenticated(request) and request.validCursor and not(present(assessmentFor(rows, request.key)))) implies
     (read(q, request, by, rows).phase == Ready and not(present(read(q, request, by, rows).item)))
+pure def lawUnscopedMemberNeverChecks(q: QueueRead, request: QueueRequest, by: int, rows: List[VR::Delivery]): bool =
+  (not(request.administrator) and request.scope <= 0) implies read(q, request, by, rows).phase != Checking
 ```
 
 ### Denial clears the item and uncertain authority is retryable
@@ -124,9 +135,7 @@ ID and current path, and current write or admin permission. The GitHub
 authority observation must belong to the requesting actor. A verified
 denial returns an empty result for that scope. An unavailable check, a
 mismatched GitHub repository or a changed captured manifest returns an
-unavailable result rather than an empty one. The bundled Inbox keeps its
-ordinary notices and reports the assessment queue as separately
-unavailable. A direct queue failure returns its own HTTP error.
+unavailable result rather than an empty one, with its own HTTP error.
 
 ```quint
 pure def exactInstallation(binding: RegistryBinding, access: AccessCheck): bool =
@@ -141,24 +150,21 @@ pure def canComplete(q: QueueRead, requestId: int, currentBinding: RegistryBindi
 pure def complete(q: QueueRead, requestId: int, currentBinding: RegistryBinding, access: AccessCheck, rows: List[VR::Delivery]): QueueRead =
   if (access.actor != q.request.actor or accessUnavailable(q.request.binding, access)
     or (assessable(q.request.binding, access) and currentBinding != q.request.binding))
-    { ...q, phase: Unavailable, item: NoAssessment, status: failureStatus(q.request.route, 503) }
+    { ...q, phase: Unavailable, item: NoAssessment, status: 503 }
   else { ...q, phase: Ready, status: 200, seenOutcomes: VR::outcomesOf(rows), item:
     if (assessable(q.request.binding, access)) assessmentFor(rows, q.request.key) else NoAssessment }
 pure def alwaysPrivateItemsRequireAdmittedRead(q: QueueRead): bool =
   present(q.item) implies (q.phase == Ready and authenticated(q.request) and validScope(q.request.binding, q.request.key)
-    and q.request.validCursor and q.contextGap)
+    and inScope(q.request) and q.request.validCursor and q.contextGap)
 pure def alwaysCheckingRequiresAdmittedScope(q: QueueRead): bool =
   q.phase == Checking implies (authenticated(q.request) and validScope(q.request.binding, q.request.key)
-    and q.request.validCursor and q.contextGap)
+    and inScope(q.request) and q.request.validCursor and q.contextGap)
 pure def alwaysFailedReadHasNoItem(q: QueueRead): bool = (q.phase == Unavailable or q.phase == Refused) implies not(present(q.item))
 pure def stepOnlyCurrentOwnedResponsePublishes(before: QueueRead, via: str, after: QueueRead): bool =
   present(after.item) implies (via == "complete" and before.phase == Checking and after.request == before.request)
 pure def lawDeniedOrUncertainAuthorityHasNoItem(q: QueueRead, requestId: int, currentBinding: RegistryBinding, access: AccessCheck, rows: List[VR::Delivery]): bool =
   (access.actor != q.request.actor or not(assessable(q.request.binding, access)) or accessUnavailable(q.request.binding, access))
     implies not(present(complete(q, requestId, currentBinding, access, rows).item))
-pure def lawBundledUnavailableKeepsOrdinaryInbox(q: QueueRead, requestId: int, currentBinding: RegistryBinding, access: AccessCheck, rows: List[VR::Delivery]): bool =
-  (q.request.route == BundledInbox and complete(q, requestId, currentBinding, access, rows).phase == Unavailable)
-    implies complete(q, requestId, currentBinding, access, rows).status == 200
 pure def lawDifferentManifestNeverPublishes(q: QueueRead, requestId: int, currentBinding: RegistryBinding, access: AccessCheck, rows: List[VR::Delivery]): bool =
   currentBinding != q.request.binding implies not(present(complete(q, requestId, currentBinding, access, rows).item))
 ```
@@ -168,21 +174,23 @@ pure def lawDifferentManifestNeverPublishes(q: QueueRead, requestId: int, curren
 The browser retires the old read when the committed page, cursor, refresh
 or actor changes. It checks the session after the response and the
 response's recipient before it uses a live page. An unavailable check shows
-generic retry feedback. A changed actor suppresses the queue from the
-departed view. Reading the queue never claims a worker attempt.
+generic retry feedback. A refused read, an unavailable session or another
+recipient asks the page to check the account's access again. A changed
+actor suppresses the queue from the departed view. Reading the queue never
+claims a worker attempt.
 
 ```quint
 type BrowserRead = { actor: int, requestId: int, lifetime: int, sessionAvailable: bool, currentActor: int, recipient: int }
-type BrowserQueue = Suppressed | QueueRetry | RefreshInbox | QueueReady({ item: AssessmentItem })
-pure def suppressed(b: BrowserQueue): bool = match b { | Suppressed => true | QueueRetry => false | RefreshInbox => false | QueueReady(x) => false }
+type BrowserQueue = Suppressed | QueueRetry | RefreshAccess | QueueReady({ item: AssessmentItem })
+pure def suppressed(b: BrowserQueue): bool = match b { | Suppressed => true | QueueRetry => false | RefreshAccess => false | QueueReady(x) => false }
 pure def browserQueue(q: QueueRead, browser: BrowserRead): BrowserQueue =
   if (browser.actor <= 0 or browser.actor != q.request.actor or browser.requestId != q.request.requestId
     or browser.lifetime != q.request.lifetime) Suppressed
-  else if (not(browser.sessionAvailable)) RefreshInbox
+  else if (not(browser.sessionAvailable)) RefreshAccess
   else if (browser.currentActor != browser.actor) Suppressed
-  else if (q.phase == Refused) RefreshInbox
+  else if (q.phase == Refused) RefreshAccess
   else if (q.phase == Unavailable) QueueRetry
-  else if (q.phase == Ready) (if (browser.recipient == browser.actor) QueueReady({ item: q.item }) else RefreshInbox)
+  else if (q.phase == Ready) (if (browser.recipient == browser.actor) QueueReady({ item: q.item }) else RefreshAccess)
   else Suppressed
 pure def lawDepartedViewCannotDisplay(q: QueueRead, browser: BrowserRead): bool =
   (browser.lifetime != q.request.lifetime or browser.requestId != q.request.requestId) implies suppressed(browserQueue(q, browser))
@@ -191,9 +199,8 @@ pure def lawChangedActorCannotDisplay(q: QueueRead, browser: BrowserRead): bool 
 pure def sometimesQueueVisible(q: QueueRead): bool = q.phase == Ready and present(q.item)
 pure def sometimesQueueEmpty(q: QueueRead): bool = q.phase == Ready and not(present(q.item))
 pure def sometimesQueueRefused(q: QueueRead): bool = q.phase == Refused
-pure def sometimesDirectUnavailable(q: QueueRead): bool = q.phase == Unavailable and q.request.route == DirectQueue and q.status == 503
-pure def sometimesOrdinaryInboxSurvivesQueueFailure(q: QueueRead): bool =
-  q.phase == Unavailable and q.request.route == BundledInbox and q.status == 200 and q.request.validCursor
+pure def sometimesDirectUnavailable(q: QueueRead): bool = q.phase == Unavailable and q.status == 503
+pure def sometimesScopedProjectChecked(q: QueueRead): bool = q.phase == Checking and not(q.request.administrator) and q.request.scope > 0
 pure def sometimesExhaustedGapVisible(q: QueueRead): bool =
   present(q.item) and q.seenOutcomes.length() > 0 and q.seenOutcomes.every(c => c == VR::AttemptsExhausted)
 ```
@@ -205,7 +212,7 @@ These values bound simulation and do not limit accepted IDs or times.
 ```quint
 pure val sampleBinding: RegistryBinding = { project: 1, repository: 1, path: "org/repo", manifest: 1 }
 pure val sampleKey: PrKey = { repository: 1, pullRequest: 1 }
-pure val sampleRequest: QueueRequest = { actor: 1, expected: 1, requestId: 1, lifetime: 1, route: DirectQueue,
+pure val sampleRequest: QueueRequest = { actor: 1, expected: 1, requestId: 1, lifetime: 1, administrator: false, scope: 1,
   binding: sampleBinding, key: sampleKey, validCursor: true }
 pure val activeInstall: I::Installation = { ...I::initial, known: true, sourceTime: 1 }
 pure val sampleAccess: AccessCheck = { actor: 1, configuredAdmin: false, permission: CurrentWriter, repository: 1,
@@ -218,9 +225,10 @@ pure val sampleRunning: VR::Delivery = { ...VR::noDelivery, id: 2, key: prKey, r
   token: 1, claimedAt: 3, leaseUntil: 603, updatedAt: 3 }
 pure val sampleComplete: VR::Delivery = { ...sampleRunning, state: VR::Completed, code: VR::Published, leaseUntil: 0, updatedAt: 4 }
 pure val sampleEarlyComplete: VR::Delivery = { ...sampleComplete, updatedAt: 1 }
-pure val requestValues = Set(sampleRequest, { ...sampleRequest, requestId: 2, route: BundledInbox },
+pure val requestValues = Set(sampleRequest, { ...sampleRequest, requestId: 2, administrator: true, scope: 0 },
   { ...sampleRequest, requestId: 3, expected: 2 }, { ...sampleRequest, requestId: 4, validCursor: false },
-  { ...sampleRequest, requestId: 5, actor: 0, expected: 0 }, { ...sampleRequest, requestId: 6, key: { repository: 1, pullRequest: 2 } })
+  { ...sampleRequest, requestId: 5, actor: 0, expected: 0 }, { ...sampleRequest, requestId: 6, key: { repository: 1, pullRequest: 2 } },
+  { ...sampleRequest, requestId: 2, scope: 0 }, { ...sampleRequest, requestId: 3, scope: 2 })
 pure val currentBindingValues = Set(sampleBinding, { ...sampleBinding, manifest: 2 }, emptyBinding)
 pure val accessValues = Set(sampleAccess, { ...sampleAccess, configuredAdmin: true },
   { ...sampleAccess, permission: AuthorityUnavailable }, { ...sampleAccess, permission: DeniedPermission },

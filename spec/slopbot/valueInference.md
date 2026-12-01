@@ -253,7 +253,7 @@ such an attempt is reconciled. A provider receipt service or an operator
 decision would each be new policy, so recovery of an interrupted call is
 an owner decision; until it is recorded, the attempt stays occupied and
 the request stays visible in the
-[incomplete-assessment Inbox](./assessmentInbox.md).
+[incomplete-assessment queue](./assessmentInbox.md).
 
 ```quint
 pure def canSaveUsage(v: ValueInference, attemptId: int): bool =

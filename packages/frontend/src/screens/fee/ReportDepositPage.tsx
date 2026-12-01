@@ -1,7 +1,7 @@
 // spec/frontend/feePages.md, "Story: Pay a refundable deposit for a pull request or a private report from any wallet"; spec/frontend/feePages.md, "A pay page offers a way to pay only from a record that equals the published terms"; spec/frontend/feePages.md, "Nothing is offered while the deposit is switched off, and a recorded deposit is still shown"; spec/security/reportDeposit.md, "A paid deposit is sent back on a first response and kept only after a keeping close stood seven days"
 import { reclaimDays } from "@repo/backend/client";
 import { REPORT_DEPOSIT_KEPT_AFTER_CLOSED_DAYS, REPORT_DEPOSIT_REFUND_SILENT_DAYS } from "@repo/security/client";
-import { Alert, Button, cn, PageHeader, shell, Spinner } from "@repo/ui";
+import { Alert, Button, cn, PageHeader, shell, Skeleton } from "@repo/ui";
 import type { Layer } from "effect";
 import { ShieldCheck } from "lucide-react";
 import { useState } from "react";
@@ -90,7 +90,7 @@ export function ReportDepositPage({ route, setup }: Pick<PageProps, "route"> & {
   return (
     <main className={page}>
       <PageHeader title="Report deposit" icon={<ShieldCheck />} />
-      {opened.status === "running" ? <Spinner label="Loading the deposit record" /> : null}
+      {opened.status === "running" ? <Skeleton shape="form" label="Loading the deposit record" /> : null}
       {opened.status === "failed" ? <Alert variant="destructive">{opened.message}</Alert> : null}
       {opened.status === "done" ? <Opened runtime={runtime} pay={opened.value} /> : null}
     </main>

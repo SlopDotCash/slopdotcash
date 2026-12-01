@@ -1,5 +1,5 @@
 // spec/backend/email.md, "Consent changes are compare-and-set and enabling binds the exact destination version"; spec/backend/email.md, "A verification request records the requested consent and is idempotent per request key"; spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"
-import { Alert, Button, Checkbox, Field, Input, Label, Spinner, Status, type StatusProps, Switch } from "@repo/ui";
+import { Alert, Button, Checkbox, Field, Input, Label, Skeleton, Spinner, Status, type StatusProps, Switch } from "@repo/ui";
 import { LogIn, Mail, Pencil, RotateCcw } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { type ConsentField, type EmailPanel, type Enrollment, enrollmentOf } from "../../flows/account/email.vibe";
@@ -32,7 +32,7 @@ const requested: StatusProps["presentation"] = { tone: "Neutral", icon: "Dot", l
 function detailOf(panel: EmailPanel): ReactNode {
   const { state } = panel;
   if (panel.busy) return <Spinner size="sm" label="Saving" />;
-  if (state.status === "loading") return <Spinner size="sm" label="Loading" />;
+  if (state.status === "loading") return <Skeleton label="Loading" className="w-24" />;
   if (state.status === "failed") return "Unavailable";
   if (state.status !== "ready") return undefined;
   const value = state.value;

@@ -78,13 +78,39 @@ export function asFetch(handler: Handler): typeof globalThis.fetch {
   return async (input, init) => {
     const outgoing = new globalThis.Request(input, init);
     const body = outgoing.method === "GET" || outgoing.method === "HEAD" ? undefined : await outgoing.arrayBuffer();
-    const answer = await handler(new Request(outgoing.url, { method: outgoing.method, headers: Object.fromEntries(outgoing.headers), body, signal: outgoing.signal }));
+    const answer = await handler(new Request(outgoing.url, { method: outgoing.method, headers: Object.fromEntries(outgoing.headers), body, signal: outgoing.signal, cache: outgoing.cache }));
     const bytes = await answer.arrayBuffer();
     return new globalThis.Response([101, 204, 205, 304].includes(answer.status) ? null : bytes, {
       status: answer.status,
       statusText: answer.statusText,
       headers: Object.fromEntries(answer.headers),
     });
+  };
+}
+
+export interface DrippingSite {
+  readonly fetch: typeof globalThis.fetch;
+  /** @throws {never} */
+  push(path: string): void;
+  /** @throws {never} */
+  close(path: string): void;
+}
+
+/** @throws {never} */
+export function drippingSite(silentPath: string): DrippingSite {
+  const bodies = new Map<string, ReadableStreamDefaultController<Uint8Array>>();
+  return {
+    fetch: (input, init) => {
+      const path = new URL(input instanceof globalThis.Request ? input.url : String(input)).pathname;
+      if (path === silentPath) return new Promise((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("The operation was aborted.", "AbortError")), { once: true }));
+      const body = new ReadableStream<Uint8Array>({ start: (controller) => void bodies.set(path, controller), cancel: () => void bodies.delete(path) });
+      return Promise.resolve(new globalThis.Response(body, { status: 200 }));
+    },
+    push: (path) => bodies.get(path)?.enqueue(new Uint8Array([120])),
+    close: (path) => {
+      bodies.get(path)?.close();
+      bodies.delete(path);
+    },
   };
 }
 

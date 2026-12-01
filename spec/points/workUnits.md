@@ -20,7 +20,9 @@ supplies `GroupEvidence` for the exact PRs and accepted commits it names; its
 and commit hashes (an adapter obligation). The freeze comes from monthly
 settlement through [periods](./periods.md). The [allocation](./allocation.md)
 divides a unit's value; the [Points journal](./journal.md) owns one copy of
-this machine and records each unit's shares.
+this machine and records each unit's shares. From reward month 2026-12 the
+journal also doubles a trace owner's own share of a unit once, however many
+of the unit's PRs carry a qualifying trace.
 
 ## Story: Value one logical work unit once
 

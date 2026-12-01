@@ -20,7 +20,7 @@ provider records. `NotifyConfig` is the recipient configuration of the
 reviewed notification Worker release (`SLOP_NOTIFY_RELEASE`): each
 operator-verified pilot destination of the restricted security pilot
 (PRD SEC-16), its effective time, the configured backup of each recipient,
-and whether registered account destinations (`SLOP_NOTIFY_GENERAL_EMAIL`)
+and whether registered account destinations (`NOTIFY_GENERAL_EMAIL_ENABLED`)
 are in use. The shell supplies it only from that release.
 
 Each notice has a category. Security mail (private case notices, report
@@ -41,7 +41,9 @@ the security outbox, with the case template or the receipt template. Wallet
 changes are essential activity mail. Every other kind is queued only when
 the recipient has activity email enabled at that moment. A queued row binds
 the destination version consented for its channel. Enabling email never
-queues history.
+queues history. The `TraceLicensingAvailable` kind keeps the notices
+sent once before paid trace licensing ended (owner decision, 30 November
+2026); no source change writes it any more.
 
 ```quint
 import email as E from "../backend/email"

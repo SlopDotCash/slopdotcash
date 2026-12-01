@@ -1,5 +1,5 @@
 // spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/backend/accounts.md, "Public reads show only public open members and never publish anything"; spec/frontend/requests.md, "Only the current request may publish its validated result"
-import { cn, DataState, Disclosure, PageHeader, shell, Status } from "@repo/ui";
+import { cn, DataState, Disclosure, PageHeader, shell, Skeleton, Status } from "@repo/ui";
 import type { Effect } from "effect";
 import { BookOpen, Download, Users } from "lucide-react";
 import type { PageProps } from "../../app/pages.ts";
@@ -62,7 +62,7 @@ function PublicMembers({ reads, boot }: { reads: Reads; boot: RegistryBoot | und
 
 function Members({ section, reads, boot }: { section: ContributorRuntime; reads: Reads; boot: RegistryBoot | undefined }) {
   const site = useOnce(section, "origin", () => origin());
-  if (site.status === "running") return <DataState status="Loading" />;
+  if (site.status === "running") return <DataState status="Loading" skeleton={<Skeleton shape="list" count={6} />} />;
   if (site.status === "done" && !site.value.product) return <Directory reads={reads} boot={boot} members={{ kind: "preview", site: site.value.site }} />;
   return <PublicMembers reads={reads} boot={boot} />;
 }
@@ -80,7 +80,7 @@ export function PointsPage({ runtime }: PageProps) {
     <main className={pageClass}>
       <PageHeader icon={<Users aria-hidden />} title="Contributors" />
       {reads.status === "running" ? (
-        <DataState status="Loading" />
+        <DataState status="Loading" skeleton={<Skeleton shape="list" count={6} />} />
       ) : reads.status === "failed" ? (
         <DataState status="Failed" onRetry={() => retryOnce(section, "reads")} retryLabel="Retry contributors" />
       ) : (
