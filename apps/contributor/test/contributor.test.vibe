@@ -1791,7 +1791,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
     })
   })
 
-  it.effect(`Install a listed project's skill, run it with a private trace and leave the pull request evidence the closure reads, through the composed contributor area (spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/contributor/publication.md, "A restricted project's artifacts answer gone and an unlisted or retired project's answer not found"; spec/contributor/publication.md, "terms.json is served for every listed project, paused included, and carries only public program terms"; spec/contributor/publication.md, "Discovery lists one row per repository of each installable project with published generated skills"; spec/contributor/traceServer.md, "Run creation is keyed by the authenticated actor and idempotency key"; spec/contributor/traceServer.md, "Finalization needs an attached trace and freezes the run"; spec/contributor/traceServer.md, "The author's own pull_request_opened event is the only closure run evidence")`, () => effect {
+  it.effect(`Install a listed project's skill, run it with a private trace and leave the pull request evidence the closure reads, through the composed contributor area (spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/contributor/publication.md, "A restricted project's artifacts answer gone and an unlisted or retired project's answer not found"; spec/contributor/publication.md, "terms.json is served for every listed project, paused included, and carries only public program terms"; spec/contributor/publication.md, "Discovery lists one row per repository of each installable project with published generated skills"; spec/contributor/traceServer.md, "Run creation is keyed by the authenticated actor and idempotency key"; spec/contributor/traceServer.md, "Finalization needs an attached trace and freezes the run"; spec/contributor/traceServer.md, "The author's own pull_request_opened event is the only closure run evidence"; spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check")`, () => effect {
     const relayRecord = try storeRevision(relay, 1, manifestOf(relay))
     for (const fixture of [relayQuarantined, relayPaused, relayRetired]) try storeRevision(fixture, 1, manifestOf(fixture))
     try secured(
@@ -1811,11 +1811,16 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
     const created = try call("/api/v1/runs", { json: runBody, headers: signed(token, "relay-run-key-0000000001") })
     const runId = text(created, "serverRunId")
     const opened = try call(`/api/v1/runs/${runId}/events`, { json: { kind: "pull_request_opened", occurredAt: try eventAt(0), source: "agent", githubObjectId: node, githubUrl: "https://github.com/relay-org/relay/pull/1" }, headers: signed(token, "relay-event-key-00000001") })
-    const trace = encoder.encode('{"role":"user","text":"relay private trace"}\n')
+    const header = { format: "slop-session-v1", cleaner: "slop-session-cleaner-1", provider: runFields.provider, model: runFields.model, client: runFields.client, repository: "Relay-Org/relay" }
+    const trace = encoder.encode([header, { kind: "user", text: "relay private trace" }, { kind: "assistant", text: "Fixing it." }, { kind: "tool_call", tool: "Bash", args: { command: "pnpm test" } }].map((line) => JSON.stringify(line)).join("\n") + "\n")
     const digest = try digestOf(trace)
-    const intent = try call(`/api/v1/runs/${runId}/trace-intents`, { json: { sha256: digest, sizeBytes: trace.length, contentType: "application/x-ndjson" }, headers: signed(token, "relay-intent-key-0000001") })
+    const intent = try call(`/api/v1/runs/${runId}/trace-intents`, { json: { sha256: digest, sizeBytes: trace.length, contentType: "application/x-ndjson", termsVersion: "private-trace-v4" }, headers: signed(token, "relay-intent-key-0000001") })
     const uploaded = try upload(text(intent, "uploadUrl"), trace, digest)
     const finalized = try call(`/api/v1/runs/${runId}/finalize`, { method: "POST", headers: signed(token, "relay-finalize-key-00001") })
+    const feed = try call("/api/v1/trace-qualifications")
+    const feedBody = fields(feed) as { readonly qualifications?: ReadonlyArray<Body> }
+    const qualified = (feedBody.qualifications ?? []).filter((row) => row.runId === runId).map(({ finalizedAt: _at, ...row }) => row)
+    const checked = try dbRows("SELECT outcome, reason, validator_version FROM trace_qualifications WHERE run_id = ?", runId)
     const pullRequest = { repositoryId: "9101", repositoryFullName: "relay-org/relay", projectId: "relay", pullRequestNodeId: node, authorGithubId: author.githubId }
     const evidence = {
       exact: try runEvidence(pullRequest),
@@ -1833,6 +1838,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       discovery,
       run: [created.status, text(created, "state"), opened.status, text(opened, "kind"), intent.status, uploaded.status, text(uploaded, "state"), finalized.status, text(finalized, "state"), text(finalized, "traceSha256")],
       evidence,
+      qualification: { feed: feed.status, qualified, checked },
     }, {
       relay: relayBytes.wanted,
       closed: [gone("quarantined"), gone("quarantined"), notFound, notFound],
@@ -1840,6 +1846,11 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       discovery: { status: 200, body: { schemaVersion: "1", projects: [discoveryRow(relay, "relay-org/relay-renamed")] } },
       run: [201, "awaiting_trace", 201, "pull_request_opened", 201, 201, "trace_uploaded", 200, "finalized", digest],
       evidence: { exact: true, renamed: true, otherAuthor: false, otherPullRequest: false, otherProject: false, otherRepository: false },
+      qualification: {
+        feed: 200,
+        qualified: [{ runId, githubUserId: author.githubId, projectId: "relay", repository: "relay-org/relay", pullRequestNodeId: node, traceSha256: digest }],
+        checked: [{ outcome: "qualified", reason: "session_export", validator_version: "slop-trace-structure-1" }],
+      },
     })
   })
 
