@@ -3,7 +3,11 @@ import { Cause, Exit, Runtime } from "effect";
 
 const messageLimit = 400;
 
-const printableFields: Readonly<Record<string, ReadonlyArray<string>>> = { ConfigInvalid: ["name", "issue"] };
+const printableFields: Readonly<Record<string, ReadonlyArray<string>>> = {
+  ConfigInvalid: ["name", "issue"],
+  FeedRefused: ["feed", "reason"],
+  ValueFeedUnavailable: ["feed", "reason"],
+};
 
 function tagOf(error: unknown): string {
   if (typeof error === "object" && error !== null && "_tag" in error && typeof error._tag === "string") return error._tag;
