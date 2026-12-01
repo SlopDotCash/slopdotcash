@@ -1,6 +1,6 @@
 // spec/frontend/views.md, "Cycle archive filters keep only selections that a published cycle supports"; spec/frontend/snapshotCache.md, "A cached snapshot is fresh for 60 seconds, stale 8 hours after generation, and a failed read retries once after 400 ms unless aborted"; spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"
 import type { CycleIndex, CycleIndexEntry } from "@repo/settlement/client";
-import { Alert, Button, cn, DataState, Label, PageHeader, Select, shell, Spinner, Status } from "@repo/ui";
+import { Alert, Button, cn, DataState, Label, PageHeader, Select, shell, Skeleton, Status } from "@repo/ui";
 import { CalendarDays } from "lucide-react";
 import type { Effect } from "effect";
 import type { ReactNode } from "react";
@@ -113,7 +113,7 @@ function Archive({ cycles, boot, nowMs }: { cycles: Shown<CycleIndex>; boot: Reg
 }
 
 function IndexState({ cycles, nowMs }: { cycles: Shown<CycleIndex>; nowMs: number }) {
-  if (cycles.status === "Idle" || cycles.status === "Loading") return <Spinner label="Loading cycle history" />;
+  if (cycles.status === "Idle" || cycles.status === "Loading") return <Skeleton shape="table" count={6} label="Loading cycle history" />;
   if (cycles.value === undefined) {
     return (
       <Alert
@@ -178,6 +178,7 @@ export function CycleArchivePage({ runtime }: PageProps) {
         <Header>
           <DataState
             status={sectionReads.status === "failed" || reads.status === "failed" ? "Failed" : "Loading"}
+            skeleton={<Skeleton shape="table" count={6} />}
             onRetry={() => {
               retryOnce(section, "reads");
               retryOnce(contributor, "reads");

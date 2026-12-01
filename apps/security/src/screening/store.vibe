@@ -48,7 +48,7 @@ schema Finished { finished: number }
 schema Held { held: number }
 
 const phases: Readonly<Record<string, Phase>> = { queued: "Queued", running: "Running", legitimate: "Legitimate", "needs-information": "NeedsInformation", spam: "Spam", unavailable: "Unavailable" }
-const phaseNames: Readonly<Record<Phase, string>> = { Queued: "queued", Running: "running", Legitimate: "legitimate", NeedsInformation: "needs-information", Spam: "spam", Unavailable: "unavailable" }
+const phaseNames = { Queued: "queued", Running: "running", Legitimate: "legitimate", NeedsInformation: "needs-information", Spam: "spam", Unavailable: "unavailable" } as const satisfies Readonly<Record<Phase, string>>
 const reviews: Readonly<Record<string, Review>> = { forward: "Forward", "request-information": "RequestInformation" }
 const decisionNames: Readonly<Record<Exclude<Review, "PendingReview">, string>> = { Forward: "forward", RequestInformation: "request-information" }
 const unknownStart = Number.MAX_SAFE_INTEGER

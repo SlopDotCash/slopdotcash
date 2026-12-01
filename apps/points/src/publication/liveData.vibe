@@ -32,6 +32,13 @@ export function publicDataStore(binding: R2Bucket | undefined, token: string | u
   return Layer.succeed(PublicDataStore, { binding, secret: token === undefined ? undefined : Redacted.make(token) })
 }
 
+function heldTagMatches(header: string | null, etag: string) {
+  return header !== null && header.split(",").some((listed) => {
+    const tag = listed.trim()
+    return tag === "*" || (tag.startsWith("W/") ? tag.slice(2) : tag) === etag
+  })
+}
+
 function contentTypeOf(path: string) {
   if (path.endsWith(".json")) return "application/json; charset=utf-8"
   if (path.endsWith(".part")) return "text/plain; charset=utf-8"
@@ -94,7 +101,7 @@ export effect function liveDataResponse(binding: R2Bucket | undefined, request: 
   const answers = (storedIntact: boolean) => dataSource(generation, read, storedIntact) === "FromGeneration"
   if (listed === undefined || !answers(true)) return undefined
   const etag = `"${listed.sha256}"`
-  const unchanged = request.headers.get("if-none-match") === etag
+  const unchanged = heldTagMatches(request.headers.get("if-none-match"), etag)
   const stored = try storedFile(binding, listed, request.method === "GET" && !unchanged)
   if (!answers(stored !== undefined) || stored === undefined) return undefined
   const headers = { ...servedHeaders, "content-type": contentTypeOf(path), etag }

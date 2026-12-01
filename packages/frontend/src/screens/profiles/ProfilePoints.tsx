@@ -1,7 +1,7 @@
 // spec/frontend/views.md, "Story: Read a contributor's profile"; spec/frontend/views.md, "A profile login resolves through membership, current actors, directory and journal in that order, and any current source vetoes a stale login"; spec/backend/xConnection.md, "The verified X ID is reserved forever to the first GitHub identity that links it"
 import type { XProfile } from "@repo/backend/client";
 import type { ProfileIndex } from "@repo/points/client";
-import { DataState, NotFound } from "@repo/ui";
+import { DataState, NotFound, Skeleton } from "@repo/ui";
 import type { ReactNode } from "react";
 import { NotFoundHead } from "../../app/notFoundHead.ts";
 import type { Shown } from "../home/listing.ts";
@@ -39,8 +39,6 @@ export type ProfilePointsProps = {
   payments?: ReactNode;
 };
 
-const linkClass = "text-primary underline underline-offset-4 hover:decoration-2";
-
 function XBadge({ x }: { x: Shown<XProfile | null> | undefined }) {
   if (x?.value) return <XAccountLink account={x.value} />;
   if (x && (x.status === "Failed" || x.status === "Invalid" || x.status === "Unavailable" || x.status === "Denied")) return <small className="text-sm text-muted-foreground">X unavailable</small>;
@@ -75,23 +73,20 @@ export function ProfilePoints({ login, actorId, census, history, own, joined, jo
         showIdentity={showIdentity}
         badges={
           <>
-            <DataState status={history.status} onRetry={history.onRetry} retryLabel="Retry points" />
+            {history.status === "Stale" ? null : <DataState status={history.status} onRetry={history.onRetry} retryLabel="Retry points" skeleton={<Skeleton className="h-6 w-48" />} />}
             {ready && (member || identity || recorded) ? (
               <div className="flex flex-wrap gap-4">
                 <XBadge x={x} />
               </div>
-            ) : ready && (joinStatus === "loading" || joinStatus === "unavailable") ? (
-              <p>{joinStatus === "loading" ? "Looking up membership…" : "Membership could not load."}</p>
+            ) : ready && joinStatus === "loading" ? (
+              <Skeleton label="Looking up membership" className="h-6 w-40" />
+            ) : ready && joinStatus === "unavailable" ? (
+              <p>Membership could not load.</p>
             ) : null}
           </>
         }
         payments={payments}
       >
-        {own ? (
-          <a href="/inbox?points" className={linkClass}>
-            Review Points history
-          </a>
-        ) : null}
         {children}
       </ProfileActivity>
     </section>

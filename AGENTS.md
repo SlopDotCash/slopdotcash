@@ -15,6 +15,15 @@ The user's 13 November 2026 decision requires new project automatic-closure
 consent to start unchecked. Missing saved consent remains false. This overrides
 the selected-by-default sentence in the preserved PRD snapshot.
 
+Owner decision, 30 November 2026: paid trace licensing has ended and no trace
+was ever sold. Existing licences and settings are withdrawn with an
+append-only `program_retired` record, and nothing grants a licence again. The
+account offer is "Collect traces" under private trace contract version 4: a
+qualifying uploaded trace doubles its author's own accepted-work Points for
+that work unit, once, from reward month 2026-12. This changes monthly shares;
+2026-11 and frozen months stay unchanged. PRD sections 4, 7, 8 and 11 hold the
+qualification rules.
+
 The original models under `reference/` are immutable evidence. Only `spec/`
 defines the new generated product core. Preserve private-data and signer
 boundaries, current authority, exact financial states, immutable history and

@@ -46,7 +46,7 @@ export interface StandingRow {
 export type Period = "month" | "lifetime";
 
 const penalty = "slopbot-penalty";
-const acceptedWork = new Set(["merged-pull-request", "resolved-issue", "material-test-change", "substantive-review", "evaluated-contribution"]);
+const acceptedWork = new Set(["merged-pull-request", "trace-doubling", "resolved-issue", "material-test-change", "substantive-review", "evaluated-contribution"]);
 
 /** @throws {never} */
 function counted(row: JournalRow): boolean {

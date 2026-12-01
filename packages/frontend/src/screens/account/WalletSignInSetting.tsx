@@ -1,5 +1,5 @@
 // spec/backend/walletSignIn.md, "Wallet sign-in starts on; turning it on needs a GitHub session; turning it off works from either session and ends every wallet session"
-import { Alert, Button } from "@repo/ui";
+import { Alert, Button, Skeleton } from "@repo/ui";
 import { useState } from "react";
 import { useAction } from "../../app/hooks.ts";
 import type { PageRuntime } from "../../app/runtime.vibe";
@@ -10,7 +10,7 @@ export function WalletSignInSetting({ runtime }: { runtime: PageRuntime }) {
   const [changed, setChanged] = useState<WalletSignInState | undefined>(undefined);
   const { busy, error, act } = useAction(runtime);
   const state = changed ?? loaded;
-  if (state === undefined) return <p role="status">Checking your account…</p>;
+  if (state === undefined) return <Skeleton shape="lines" count={2} label="Checking your account" />;
   if (state === null) return <Alert variant="destructive">Wallet sign-in settings could not load. Reload the page.</Alert>;
   const github = state.signedInWith === "github";
   return (

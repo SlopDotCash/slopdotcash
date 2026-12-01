@@ -1,14 +1,14 @@
 // spec/security/cases.md, "Authority snapshots advance and triager membership is audited at the next revision"; spec/security/cases.md, "A case is received once, from a Slop receipt, a verified GitHub receipt or a confirmed legacy claim"; spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery"; spec/security/cases.md, "A routine decision changes only an unappealed undecided report and its close is appealed to the owner once"
 import { isoNow } from "@repo/platform/clock"
 import type { SqlValue } from "@repo/platform/bindings"
-import { ConstraintViolation, D1, type Statement, sql } from "@repo/platform/d1"
+import { ConstraintViolation, D1, type Statement, first, sql } from "@repo/platform/d1"
 import { type Actor, refuse } from "@repo/platform/http"
 import { Roles } from "@repo/platform/roles"
 import type { Json } from "@repo/ports/backend"
 import { Notices } from "@repo/ports/operations"
 import type { Event, PrivateCase } from "../../gen/security__cases.ts"
 import { moderatorNow, technicalNow, triagerNow } from "../../gen/security__cases.effect.vibe"
-import { AuthorityUnavailable, type CaseAuthority, caseAuthority } from "../caseAuthority/snapshot.vibe"
+import { AuthorityUnavailable, type CaseAuthority, caseAuthority, ownerAudience } from "../caseAuthority/snapshot.vibe"
 import { postSecurityCasesByIdActions as actionRows } from "../client/refusals.vibe"
 import { githubNumber } from "../privacy/reads.vibe"
 import { type ReportingProgram, ReportingPrograms } from "../receipt/program.vibe"
@@ -124,6 +124,18 @@ export interface CaseNotice {
   readonly at: string
 }
 
+schema CaseProject { project_id: string }
+
+effect function returnedAudience(input: CaseNotice) {
+  if (input.returnedToOwner !== true || input.program === undefined) return []
+  if (input.program.approvers !== undefined) return input.program.approvers.technical
+  const found = try first(CaseProject, sql`SELECT project_id FROM security_cases WHERE id = ${input.caseId}`)
+  if (found === undefined) return []
+  const audience = try ownerAudience(found.project_id)
+  if (audience === "unavailable") throw new AuthorityUnavailable({ projectId: found.project_id })
+  return audience ?? []
+}
+
 export effect function caseNotices(input: CaseNotice) {
   if (input.kind === "recover-payment" && typeof input.detail.state === "string") return []
   const moderators = try (try Roles).snapshot("moderator")
@@ -132,7 +144,7 @@ export effect function caseNotices(input: CaseNotice) {
     ...reporterKinds.has(input.kind) ? [input.reporterGithubId] : [],
     ...technicalKinds.has(input.kind) ? ids("technical") : [],
     ...input.kind === "verify-payment" || input.kind === "recover-payment" ? ids("financial") : [],
-    ...input.returnedToOwner === true ? ids("technical") : [],
+    ...try returnedAudience(input),
     ...(input.kind === "appeal" && input.returnedToOwner !== true) || input.relatedReview ? moderators : [],
     ...input.kind === "assign-triager" && typeof input.detail.githubId === "string" ? [input.detail.githubId] : [],
   ]
@@ -217,6 +229,13 @@ effect function violated(error: ConstraintViolation) {
   throw error
 }
 
+effect function noticesOrUnavailable(input: CaseNotice) {
+  return caseNotices(input) catch effect (error) => match (error) {
+    when AuthorityUnavailable: throw refused(actionRows.githubUnavailable);
+    default: throw error;
+  }
+}
+
 export effect function committed(input: Commit) {
   const { observed, actor, change } = input
   const { row } = observed.record
@@ -234,7 +253,7 @@ export effect function committed(input: Commit) {
     caseEvent({ caseId: row.id, revision, kind: change.kind, actorGithubId: actor.githubId, role: change.role, idempotencyKey: input.idempotencyKey, reason: change.reason, evidenceReference: change.evidenceReference, detail: change.detail, at, guard: true }),
     ...change.after ?? [],
     accessLog(row.id, actor.githubId, observed.roles, "write", at),
-    ...(try caseNotices({ caseId: row.id, revision, kind: change.kind, idempotencyKey: input.idempotencyKey, actorGithubId: actor.githubId, reporterGithubId: row.reporter_github_id, detail: change.detail, program: observed.program, relatedReview: change.relatedReview === true, returnedToOwner: change.returnedToOwner === true, at })),
+    ...(try noticesOrUnavailable({ caseId: row.id, revision, kind: change.kind, idempotencyKey: input.idempotencyKey, actorGithubId: actor.githubId, reporterGithubId: row.reporter_github_id, detail: change.detail, program: observed.program, relatedReview: change.relatedReview === true, returnedToOwner: change.returnedToOwner === true, at })),
   ]
   const results = (try D1).batch(statements) catch effect (error) => {
     if (error instanceof ConstraintViolation) return try violated(error)

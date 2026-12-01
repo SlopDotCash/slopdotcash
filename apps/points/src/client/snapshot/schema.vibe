@@ -7,6 +7,7 @@ export const verificationWindowDays = 35
 export const scoreV2EffectiveAt = "2026-08-01T00:00:00.000Z"
 export const usageNeutralEvidencePolicyAt = "2026-08-19T00:00:00.000Z"
 export const valueScoringApprovedHistoryFrom = "2026-09-01T00:00:00.000Z"
+export const traceDoublingEffectiveAt = "2026-12-01T00:00:00.000Z"
 export const paymentReviewPolicy = "scr-05-payments-production-v1"
 export const paymentReviewPolicyAt = "2026-10-09T23:21:35.388Z"
 export const paymentReviewBasisOmittedReason = "no-pre-policy-reviews"
@@ -18,7 +19,8 @@ export const scoreCaps = { resolvedIssues: 5, materialTestChanges: 5, evidencePo
 export const evidenceWeights = { screenshot: 1, video: 2, logs: 1, trajectory: 1, "domain-artifact": 1 } as const
 
 export const actorKinds = ["Bot", "Mannequin", "Organization", "User", "Unknown"] as const
-export const scoreCategories = ["merged-pull-request", "resolved-issue", "material-test-change", "evidence", "substantive-review", "evaluated-contribution"] as const
+export const scoringRuleIds = ["merged-pull-request", "resolved-issue", "material-test-change", "evidence", "substantive-review", "evaluated-contribution"] as const
+export const scoreCategories = [...scoringRuleIds, "trace-doubling"] as const
 export const evidenceCategories = ["screenshot", "video", "logs", "trajectory", "domain-artifact"] as const
 export const coverageStatuses = ["complete", "partial", "missing", "invalid"] as const
 export const claimSources = ["assignee", "label", "claim-comment", "pull-request", "none"] as const
@@ -82,6 +84,17 @@ export schema ScoreEvent {
   readonly reviewHistory?: ReadonlyArray<ReviewDecision>
   readonly continuity?: Continuity
   readonly evaluation?: Evaluation
+  readonly traceRunId?: string
+}
+
+export schema TraceQualificationRecord {
+  readonly runId: string
+  readonly githubUserId: string
+  readonly projectId: string
+  readonly repository: string
+  readonly pullRequestNodeId: string
+  readonly traceSha256: string
+  readonly finalizedAt: string
 }
 
 export schema PublishedPenalty {
@@ -410,6 +423,7 @@ export schema LeaderboardSnapshot {
   readonly invalidAttributionMarkers: ReadonlyArray<InvalidAttributionMarker>
   readonly attributionCoverage: AttributionCoverage
   readonly workQueue: WorkQueue
+  readonly traceQualifications?: ReadonlyArray<TraceQualificationRecord>
 }
 
 export schema RegisteredRepository {

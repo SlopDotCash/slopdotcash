@@ -1,9 +1,13 @@
 // spec/frontend/requests.md, "Loading, empty, stale, denied, invalid and unavailable remain distinct"
 import type * as HttpClientResponse from "effect/http/HttpClientResponse"
-import { BodyUnreadable, boundedBytes } from "@repo/platform/browser"
+import { BodyStalled, BodyUnreadable, boundedBytes, progressingBytes } from "@repo/platform/browser"
 import { NetworkError, Refused, deadlineMs } from "./api.vibe"
 
 export { BodyTooLarge, BodyUnreadable, boundedBytes } from "@repo/platform/browser"
+
+const downloadDeadlineMs = 120_000
+
+export const revalidated: globalThis.RequestInit = { cache: "no-cache" }
 
 effect function jsonOf(bytes: Uint8Array, label: string) {
   const text = try Effect.try({
@@ -20,19 +24,44 @@ export effect function boundedJson(response: HttpClientResponse.HttpClientRespon
   return try jsonOf(try boundedBytes(response, limitBytes, label), label)
 }
 
-effect function fetchedBytes(url: string, limitBytes: number, label: string, headers: Readonly<Record<string, string>>) {
+function timedOut() {
+  return new NetworkError({ timedOut: true, message: "The request timed out. Try again." })
+}
+
+effect function within<A, E, R>(work: A!E!R, durationMs: number) {
+  return try Effect.timeoutOrElse(work, { duration: durationMs, orElse: () => Effect.fail(timedOut()) })
+}
+
+effect function answered(url: string, label: string, headers: Readonly<Record<string, string>>) {
   const response = HttpClient.get(url, { headers }) catch effect () => { throw new NetworkError({ timedOut: false, message: "The network request failed. Try again." }) }
   if (response.status < 200 || response.status > 299) throw new Refused({ status: response.status, error: "http_status", message: `${label} returned ${response.status}`, fields: {} })
-  return try boundedBytes(response, limitBytes, label)
+  return response
+}
+
+effect function fetchedBytes(url: string, limitBytes: number, label: string, headers: Readonly<Record<string, string>>) {
+  return try boundedBytes(try answered(url, label, headers), limitBytes, label)
+}
+
+effect function downloadedBytes(url: string, limitBytes: number, label: string, headers: Readonly<Record<string, string>>) {
+  const response = try within(answered(url, label, headers), deadlineMs)
+  return progressingBytes(response, limitBytes, label, deadlineMs) catch effect (failed) => match (failed) {
+    when BodyStalled: throw timedOut();
+    default: throw failed;
+  }
 }
 
 export effect function fetchBoundedBytes(url: string, limitBytes: number, label: string, headers: Readonly<Record<string, string>> = {}) {
-  return try Effect.timeoutOrElse(fetchedBytes(url, limitBytes, label, headers), {
-    duration: deadlineMs,
-    orElse: () => Effect.fail(new NetworkError({ timedOut: true, message: "The request timed out. Try again." })),
-  })
+  return try within(fetchedBytes(url, limitBytes, label, headers), deadlineMs)
 }
 
 export effect function fetchBounded(url: string, limitBytes: number, label: string) {
   return try jsonOf(try fetchBoundedBytes(url, limitBytes, label, { accept: "application/json" }), label)
+}
+
+export effect function downloadBoundedBytes(url: string, limitBytes: number, label: string, headers: Readonly<Record<string, string>> = {}) {
+  return try within(downloadedBytes(url, limitBytes, label, headers), downloadDeadlineMs)
+}
+
+export effect function downloadBounded(url: string, limitBytes: number, label: string) {
+  return try jsonOf(try downloadBoundedBytes(url, limitBytes, label, { accept: "application/json" }), label)
 }

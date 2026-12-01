@@ -1,6 +1,5 @@
-// spec/slopbot/assessmentInbox.md, "A read captures its actor, exact registry binding and response route"; spec/security/reportingReadiness.md, "A refresh writes only a newer attempt and keeps the repository identity"; spec/security/reportingReadiness.md, "Only a fresh, enabled, verified observation is ready"; spec/operations/notifications.md, "Each notice kind names the role its recipient must still hold when the attempt is prepared"; spec/slopbot/valueHistory.md, "Each page agrees with the first through sequence and total count"; spec/points/penalties.md, "A confirmed close records the published debit once per PR, never after a confirmed reopen of that revision"; spec/fees/submissionFeeDeposits.md, "Slopbot asks and decides; the Worker marks paid and judges"; spec/fees/submissionFeeDeposits.md, "A deposit is recorded once confirmed and final once finalized, and a reorganised one stops paying"
+// spec/slopbot/assessmentInbox.md, "A read captures its actor, project scope and exact registry binding"; spec/security/reportingReadiness.md, "A refresh writes only a newer attempt and keeps the repository identity"; spec/security/reportingReadiness.md, "Only a fresh, enabled, verified observation is ready"; spec/operations/notifications.md, "Each notice kind names the role its recipient must still hold when the attempt is prepared"; spec/slopbot/valueHistory.md, "Each page agrees with the first through sequence and total count"; spec/points/penalties.md, "A confirmed close records the published debit once per PR, never after a confirmed reopen of that revision"; spec/fees/submissionFeeDeposits.md, "Slopbot asks and decides; the Worker marks paid and judges"; spec/fees/submissionFeeDeposits.md, "A deposit is recorded once confirmed and final once finalized, and a reorganised one stops paying"
 import type { Statement } from "@repo/platform/d1"
-import type { Actor } from "@repo/platform/http"
 import type { ReadFailure } from "./backend.vibe"
 
 export schema ReadinessFailure = "NoFailure" | "ReadFailed" | "IdentityMismatch"
@@ -59,10 +58,6 @@ export schema IncompleteAssessments {
   readonly recipientGithubId: string
   readonly items: ReadonlyArray<IncompleteAssessment>
   readonly next: string | null
-}
-
-export service AssessmentQueue {
-  bundled(actor: Actor, query: URLSearchParams): (IncompleteAssessments | null)!!
 }
 
 export const historyOrigin = "https://slopbot.slop.cash"

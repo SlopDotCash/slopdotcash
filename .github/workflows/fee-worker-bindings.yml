@@ -53,6 +53,7 @@ jobs:
         run: node apps/fees/dist/programs/main.js inspect-fee-worker . production
       - name: Inspect fee schedules and bounded operational state
         if: ${{ !cancelled() && (steps.fee_bindings.outcome == 'success' || steps.fee_bindings.outcome == 'failure') }}
+        timeout-minutes: 10
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

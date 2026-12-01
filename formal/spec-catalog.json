@@ -422,7 +422,7 @@
     },
     {
       "path": "spec/backend/accounts.md",
-      "sha256": "c20c36fb85345727bfd9d12f520261d649a6c92b3b167673607c52fe91a0549c",
+      "sha256": "c75da25db51feb692e26912f63bbba76db8ae3046172c3ac0b9e74a8771b2c44",
       "module": "backend__accounts",
       "stories": [
         {
@@ -5467,7 +5467,7 @@
     },
     {
       "path": "spec/contributor/index.md",
-      "sha256": "492bc360c82a839e544cfe9c43e96492b55b084e6a9a5fd48708b89526a57705",
+      "sha256": "8a5ae8b124ef7ded86061677a527688a016a96d37fbcd59a1a75cb139152acf7",
       "module": "contributor",
       "stories": [],
       "rules": [],
@@ -6317,7 +6317,7 @@
     },
     {
       "path": "spec/contributor/publication.md",
-      "sha256": "9a3166fe4d8f824774d5c15cf40f22c1276f6b7996e3fb2bf08027675b3a3f4e",
+      "sha256": "00a226b58dbe4a3830a9314e924a6306cdbef8166e7d975af2a8cfa181c88e1f",
       "module": "contributor__publication",
       "stories": [
         {
@@ -6334,7 +6334,7 @@
         },
         {
           "heading": "Story: Publish the sitemap from the route list, the registry and the cycle index",
-          "line": 605
+          "line": 609
         }
       ],
       "rules": [
@@ -6532,7 +6532,7 @@
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source / Simulation samples cover listed, paused, restricted and unverified projects and committed and working-tree builds",
-          "line": 553,
+          "line": 557,
           "definitions": [
             "servedFacts",
             "knownValues",
@@ -6564,7 +6564,7 @@
         },
         {
           "heading": "Story: Publish the sitemap from the route list, the registry and the cycle index / The sitemap lists every fixed indexed page, each listed project and each published cycle, and no private route",
-          "line": 614,
+          "line": 618,
           "definitions": [
             "SitemapProject",
             "PublishedCycle",
@@ -6638,11 +6638,11 @@
         },
         {
           "target": "../app/index.md",
-          "line": 622
+          "line": 626
         },
         {
           "target": "../frontend/routes.md",
-          "line": 623
+          "line": 627
         }
       ]
     },
@@ -7441,106 +7441,90 @@
     },
     {
       "path": "spec/contributor/traceLicensing.md",
-      "sha256": "384af82d0aaa4b426931adbf17103909d43b9da0180974640b77469b87f1ae2d",
+      "sha256": "d3a310beec967db4c5c961a6e32b31328c4677e2bc9db27ff88f3e49035b7b08",
       "module": "contributor__traceLicensing",
       "stories": [
         {
-          "heading": "Story: Record account licensing consent and trace licences across contract versions",
-          "line": 17
+          "heading": "Story: Retire paid trace licensing without rewriting its history",
+          "line": 20
         }
       ],
       "rules": [
         {
-          "heading": "Story: Record account licensing consent and trace licences across contract versions / Upload licences follow the active setting, ban status and confirmed terms version",
-          "line": 24,
+          "heading": "Story: Retire paid trace licensing without rewriting its history / Before retirement the earlier contracts could turn the setting on and license a finalized trace",
+          "line": 26,
           "definitions": [
-            "TermsVersion",
-            "ConfirmedVersion",
             "LicenceState",
             "LicenceEventKind",
-            "LicenceBasis",
             "TraceRecord",
+            "Reply",
             "Licensing",
             "emptyTrace",
             "initial",
             "traceAt",
             "withTrace",
             "licensedCount",
-            "eligible",
-            "eligibleCount",
-            "withdrawTrace",
+            "canRecordEarlierSetting",
+            "recordEarlierSetting",
+            "canRecordEarlierGrant",
+            "recordEarlierGrant",
+            "alwaysLicenceBacked",
+            "alwaysLicensedNeedsConsent",
+            "sometimesEarlierLicence"
+          ]
+        },
+        {
+          "heading": "Story: Retire paid trace licensing without rewriting its history / Retirement withdraws every active licence and setting once with a program_retired record",
+          "line": 64,
+          "definitions": [
+            "retireTrace",
+            "canRetire",
+            "retire",
+            "alwaysRetiredHoldsNothing",
+            "alwaysRetirementRecordedOnce",
+            "sometimesRetiredWithdrewLicence"
+          ]
+        },
+        {
+          "heading": "Story: Retire paid trace licensing without rewriting its history / After retirement nothing grants a licence or turns the setting on",
+          "line": 87,
+          "definitions": [
             "canFinalize",
             "finalize",
-            "alwaysLicenceBacked",
-            "alwaysGrantBacked",
-            "alwaysUploadBasisIsV2OrV3",
-            "sometimesUploadLicensed"
-          ]
-        },
-        {
-          "heading": "Story: Record account licensing consent and trace licences across contract versions / Enabling, v3 re-confirmation, disabling, closure and bans enforce consent boundaries",
-          "line": 76,
-          "definitions": [
-            "canEnable",
-            "enable",
-            "canEnableUnderV2",
-            "enableUnderV2",
-            "canReconfirm",
-            "reconfirm",
-            "canNoopToggle",
-            "noopToggle",
-            "canDisable",
-            "disable",
+            "canRequestLicensing",
+            "requestLicensing",
             "canClose",
             "close",
-            "canReopen",
-            "reopen",
-            "canBan",
-            "ban",
-            "alwaysLicensedNeedsConsent",
-            "alwaysV3UploadNeedsV3Confirmation",
-            "alwaysV3LicenceNeedsV3Confirmation",
-            "alwaysClosedHoldsNothing",
-            "sometimesWithdrawnOnDisable",
-            "sometimesReconfirmedV3",
-            "sometimesClosedAndReopened"
-          ]
-        },
-        {
-          "heading": "Story: Record account licensing consent and trace licences across contract versions / Explicit opt-in requires active licensing, matching bulk count and v3 confirmation for v3 traces",
-          "line": 126,
-          "definitions": [
-            "canOptIn",
-            "optIn",
-            "canOptInAll",
-            "optInAll",
-            "canOptInRefused",
-            "optInRefused",
-            "canOptInNeedsConfirm",
-            "optInNeedsConfirm",
-            "sometimesOptedIn",
+            "stepRetiredGrantsNothing",
+            "sometimesRetiredRequestRefused",
+            "sometimesFinalizedAfterRetirement",
             "slotValues",
-            "expectedValues"
+            "turnedOnValues"
           ]
         }
       ],
       "imports": [],
-      "references": []
+      "references": [
+        {
+          "target": "./traceServer.md",
+          "line": 12
+        }
+      ]
     },
     {
       "path": "spec/contributor/traceServer.md",
-      "sha256": "b6b645c5b8480ff48f31d3e0b48a07e1e646242a80491c44baece3218915153d",
+      "sha256": "2ca213221e3d90bfb69f917b8261eb147fda41ffb69f15dcecee4ff958a76db0",
       "module": "contributor__traceServer",
       "stories": [
         {
           "heading": "Story: Keep one permanent exact trace for a run without letting a ban or race attach new bytes",
-          "line": 38
+          "line": 39
         }
       ],
       "rules": [
         {
           "heading": "Story: Keep one permanent exact trace for a run without letting a ban or race attach new bytes / The run, its intents, reservation, objects and events are separate records",
-          "line": 40,
+          "line": 41,
           "definitions": [
             "RunState",
             "ContentType",
@@ -7573,7 +7557,7 @@
         },
         {
           "heading": "Story: Keep one permanent exact trace for a run without letting a ban or race attach new bytes / The clock, private-intake observation and ban state come from their owning services",
-          "line": 86,
+          "line": 87,
           "definitions": [
             "intakeFresh",
             "canObserveTime",
@@ -7589,7 +7573,7 @@
         },
         {
           "heading": "Story: Keep one permanent exact trace for a run without letting a ban or race attach new bytes / Run creation is keyed by the authenticated actor and idempotency key",
-          "line": 125,
+          "line": 126,
           "definitions": [
             "validRequest",
             "canCreateRun",
@@ -7599,7 +7583,7 @@
         },
         {
           "heading": "Story: Keep one permanent exact trace for a run without letting a ban or race attach new bytes / An upload intent is a five-minute one-time capability that only its exact retry renews",
-          "line": 145,
+          "line": 146,
           "definitions": [
             "keyed",
             "owns",
@@ -7612,7 +7596,7 @@
         },
         {
           "heading": "Story: Keep one permanent exact trace for a run without letting a ban or race attach new bytes / A capability upload reserves one permanent object before writing and attaches only while still allowed",
-          "line": 181,
+          "line": 182,
           "definitions": [
             "canBeginPut",
             "beginPut",
@@ -7639,7 +7623,7 @@
         },
         {
           "heading": "Story: Keep one permanent exact trace for a run without letting a ban or race attach new bytes / A reserved upload is eventually stored or failed, and a stored one attached or failed",
-          "line": 267,
+          "line": 268,
           "definitions": [
             "pendingPut",
             "leadsToPutSettled",
@@ -7649,7 +7633,7 @@
         },
         {
           "heading": "Story: Keep one permanent exact trace for a run without letting a ban or race attach new bytes / Finalization needs an attached trace and freezes the run",
-          "line": 280,
+          "line": 281,
           "definitions": [
             "canFinalize",
             "finalize",
@@ -7658,7 +7642,7 @@
         },
         {
           "heading": "Story: Keep one permanent exact trace for a run without letting a ban or race attach new bytes / Progress events are the owner's agent-source records, idempotent by key and refused once finalized",
-          "line": 297,
+          "line": 298,
           "definitions": [
             "canAppendEvent",
             "appendEvent",
@@ -7668,7 +7652,7 @@
         },
         {
           "heading": "Story: Keep one permanent exact trace for a run without letting a ban or race attach new bytes / A banned owner starts nothing new and a different actor changes nothing",
-          "line": 326,
+          "line": 327,
           "definitions": [
             "stepBannedAddsNothing",
             "lawOtherActorAddsNoIntent",
@@ -7678,7 +7662,7 @@
         },
         {
           "heading": "Story: Keep one permanent exact trace for a run without letting a ban or race attach new bytes / The author's own pull_request_opened event is the only closure run evidence",
-          "line": 340,
+          "line": 341,
           "definitions": [
             "recordedSkillRun",
             "consistentRun",
@@ -7699,8 +7683,17 @@
           ]
         },
         {
+          "heading": "Story: Keep one permanent exact trace for a run without letting a ban or race attach new bytes / A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check",
+          "line": 374,
+          "definitions": [
+            "openedNodes",
+            "qualifyingTrace",
+            "sometimesSingleOpenedFinalized"
+          ]
+        },
+        {
           "heading": "Story: Keep one permanent exact trace for a run without letting a ban or race attach new bytes / Simulation samples cover both actors, both keys, both digests and the boundaries",
-          "line": 373,
+          "line": 419,
           "definitions": [
             "byValues",
             "actorValues",
@@ -7738,15 +7731,19 @@
       "references": [
         {
           "target": "./runEvidence.md",
-          "line": 12
-        },
-        {
-          "target": "./openedRun.md",
           "line": 13
         },
         {
+          "target": "./openedRun.md",
+          "line": 14
+        },
+        {
           "target": "../backend/access.md",
-          "line": 94
+          "line": 95
+        },
+        {
+          "target": "../points/journal.md",
+          "line": 380
         }
       ]
     },
@@ -11656,7 +11653,7 @@
     },
     {
       "path": "spec/frontend/navigation.md",
-      "sha256": "592188f062e7fc4742822004c931ebf99f42746f89a99d41e1039fe15dff3934",
+      "sha256": "2455c79a20204df59a1a42e169f89ac85995b0afb2c3c47380a1f1b41c4d5307",
       "module": "frontend__navigation",
       "stories": [
         {
@@ -11786,7 +11783,7 @@
         },
         {
           "target": "./emailAction.md",
-          "line": 187
+          "line": 188
         }
       ]
     },
@@ -12423,7 +12420,7 @@
     },
     {
       "path": "spec/frontend/presentation.md",
-      "sha256": "4783fbd3db46f4b14712f1c458875d4560d8b33e491c7bc1153cc0433ae91bcf",
+      "sha256": "1ade0e4593bbe203b22247019d1623db5842e36c7a1834a17e4e715ec4289b36",
       "module": "frontend__presentation",
       "stories": [
         {
@@ -12460,7 +12457,7 @@
         },
         {
           "heading": "Story: Choose the contributor or maintainer journey on Home",
-          "line": 524
+          "line": 522
         }
       ],
       "rules": [
@@ -12669,7 +12666,7 @@
         },
         {
           "heading": "Story: Choose the contributor or maintainer journey on Home / Home offers a Contributor / Maintainer switch whose journey sets the heading, the prompt and every agent's skill address together",
-          "line": 529,
+          "line": 527,
           "definitions": [
             "HomeAudience",
             "CopyFeedback",
@@ -13412,7 +13409,7 @@
     },
     {
       "path": "spec/frontend/rankedSnapshot.md",
-      "sha256": "94711f10df4f730a0aebefe3b2549d9665ba1635cdecccc321a4d1817c0c0c83",
+      "sha256": "bd0d6adce65314be3ad49b4d9f388f003e73c84f316943c738f86565769fc764",
       "module": "frontend__rankedSnapshot",
       "stories": [
         {
@@ -13455,8 +13452,8 @@
             "paymentCutoff",
             "paymentPolicy",
             "omissionReason",
-            "uniqueIds",
             "distinctIds",
+            "uniqueIds",
             "sourceIds",
             "detailedIds",
             "reviewedIds",
@@ -13794,18 +13791,18 @@
     },
     {
       "path": "spec/frontend/requestedRepos.md",
-      "sha256": "873e319a9ca0252d7a122c7e97ba768cb8e0e8ab7165e998984188c32a5da3e1",
+      "sha256": "f953f0663093aadf1f3bef0e0bd7a051e10b1eb5ac6d514a180ebe20e165c96c",
       "module": "frontend__requestedRepos",
       "stories": [
         {
           "heading": "Story: See requested repos, flag one, renew or withdraw it",
-          "line": 48
+          "line": 50
         }
       ],
       "rules": [
         {
           "heading": "Story: See requested repos, flag one, renew or withdraw it / A board read keeps a ready board on screen and a failed one offers Try again",
-          "line": 55,
+          "line": 57,
           "definitions": [
             "BoardStatus",
             "RequestNotice",
@@ -13831,7 +13828,7 @@
         },
         {
           "heading": "Story: See requested repos, flag one, renew or withdraw it / One flag, renew or withdraw is in flight per lifetime, a success reloads the board and a refusal changes nothing else",
-          "line": 96,
+          "line": 98,
           "definitions": [
             "canSubmit",
             "submit",
@@ -14354,7 +14351,7 @@
     },
     {
       "path": "spec/frontend/views.md",
-      "sha256": "3cb530f800fafdaacb34ef4d85aa4009cfb484c5cb89fecfec2a49854b201cc8",
+      "sha256": "b88001c454edbc3b91c50e9c63d5258bcfc46073e57fa5ffbb57923b3f6a8914",
       "module": "frontend__views",
       "stories": [
         {
@@ -14367,7 +14364,7 @@
         },
         {
           "heading": "Story: Read the sponsor statistics without mistaking them for scores",
-          "line": 317
+          "line": 320
         }
       ],
       "rules": [
@@ -14467,7 +14464,7 @@
         },
         {
           "heading": "Story: Read a contributor's profile / A profile login resolves through membership, current actors, directory and journal in that order, and any current source vetoes a stale login",
-          "line": 253,
+          "line": 256,
           "definitions": [
             "ProfileSource",
             "MemberRecord",
@@ -14494,7 +14491,7 @@
         },
         {
           "heading": "Story: Read the sponsor statistics without mistaking them for scores / Who-builds counts come only from the committed 2026-09-17 snapshot pinned by its digest",
-          "line": 322,
+          "line": 325,
           "definitions": [
             "whoBuildsDate",
             "whoBuildsSha256",
@@ -14505,7 +14502,7 @@
         },
         {
           "heading": "Story: Read the sponsor statistics without mistaking them for scores / Model outcome statistics aggregate self-reported identities against accepted outcomes and never change a score",
-          "line": 341,
+          "line": 344,
           "definitions": [
             "ModelDeclaration",
             "declarationCounts",
@@ -14542,7 +14539,7 @@
         },
         {
           "target": "../points/modelAttribution.md",
-          "line": 351
+          "line": 354
         }
       ]
     },
@@ -15807,7 +15804,7 @@
     },
     {
       "path": "spec/operations/index.md",
-      "sha256": "cbc14d7c23d0f33a30dd3b71d669ea003e73b4ced1b9ca47412cd37e5c0a3353",
+      "sha256": "42141335ec067afb633eac918b8e6a5e60fcb23ff90d2e0e706924548a76ba86",
       "module": "operations",
       "stories": [],
       "rules": [],
@@ -16363,7 +16360,7 @@
     },
     {
       "path": "spec/operations/notifications.md",
-      "sha256": "1bba728d9155d8d4b69e9135c1069bd20dc42bcf0e049aa1b04008045f732f51",
+      "sha256": "32448af59133bf1521bb6df18a40c12887040dbfa99d9134db498079f304d4b9",
       "module": "operations__notifications",
       "stories": [
         {
@@ -16372,15 +16369,15 @@
         },
         {
           "heading": "Story: Follow the account's email enrollment and closure",
-          "line": 124
+          "line": 126
         },
         {
           "heading": "Story: Deliver each attempt once and never resend an uncertain one",
-          "line": 192
+          "line": 194
         },
         {
           "heading": "Story: Read, acknowledge and escalate private case notices",
-          "line": 465
+          "line": 467
         }
       ],
       "rules": [
@@ -16425,7 +16422,7 @@
         },
         {
           "heading": "Story: Follow the account's email enrollment and closure / A committed enrollment change suppresses waiting mail that lost its consent",
-          "line": 126,
+          "line": 128,
           "definitions": [
             "waiting",
             "boundConsent",
@@ -16441,7 +16438,7 @@
         },
         {
           "heading": "Story: Follow the account's email enrollment and closure / Account closure suppresses every waiting notice of the account in the same write",
-          "line": 164,
+          "line": 166,
           "definitions": [
             "canCloseAccount",
             "closeAccount",
@@ -16455,7 +16452,7 @@
         },
         {
           "heading": "Story: Deliver each attempt once and never resend an uncertain one / A claimed attempt has one owner; a stale claim becomes ambiguous",
-          "line": 194,
+          "line": 196,
           "definitions": [
             "claimMs",
             "maxAttempts",
@@ -16475,7 +16472,7 @@
         },
         {
           "heading": "Story: Deliver each attempt once and never resend an uncertain one / Preparation rechecks authority, consent and destination before any provider call",
-          "line": 231,
+          "line": 233,
           "definitions": [
             "AccessCheck",
             "ProviderResult",
@@ -16501,7 +16498,7 @@
         },
         {
           "heading": "Story: Deliver each attempt once and never resend an uncertain one / Each notice kind names the role its recipient must still hold when the attempt is prepared",
-          "line": 286,
+          "line": 288,
           "definitions": [
             "AppealSource",
             "NoticeAudience",
@@ -16519,7 +16516,7 @@
         },
         {
           "heading": "Story: Deliver each attempt once and never resend an uncertain one / Only independent provider evidence for the exact attempt and destination settles a send",
-          "line": 381,
+          "line": 383,
           "definitions": [
             "Finding",
             "ProviderEvidence",
@@ -16536,7 +16533,7 @@
         },
         {
           "heading": "Story: Deliver each attempt once and never resend an uncertain one / The Inbox shows one delivery word and never the address, digest, provider reference or attempt count",
-          "line": 421,
+          "line": 423,
           "definitions": [
             "EmailWord",
             "InboxItem",
@@ -16548,7 +16545,7 @@
         },
         {
           "heading": "Story: Read, acknowledge and escalate private case notices / Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment",
-          "line": 467,
+          "line": 469,
           "definitions": [
             "canRead",
             "read",
@@ -16559,7 +16556,7 @@
         },
         {
           "heading": "Story: Read, acknowledge and escalate private case notices / A failed or overdue case notice escalates once to a backup with current access",
-          "line": 486,
+          "line": 488,
           "definitions": [
             "failedDelivery",
             "overdue",
@@ -16574,7 +16571,7 @@
         },
         {
           "heading": "Story: Read, acknowledge and escalate private case notices / Simulation samples exercise replays, consent changes and conflicting evidence",
-          "line": 540,
+          "line": 542,
           "definitions": [
             "keyValues",
             "kindValues",
@@ -16620,15 +16617,15 @@
         },
         {
           "target": "./payoutAudience.md",
-          "line": 294
+          "line": 296
         },
         {
           "target": "./moderation.md",
-          "line": 310
+          "line": 312
         },
         {
           "target": "./moderation.md",
-          "line": 440
+          "line": 442
         }
       ]
     },
@@ -16960,7 +16957,7 @@
     },
     {
       "path": "spec/operations/release.md",
-      "sha256": "f03291f15acef2c5ca351383535c794c95a49f3ca9b0b3447b1b14b3f7779495",
+      "sha256": "efed11216bf4169b37ea58d4621112828a19c2e40739b511a0f8590a87ad0a1b",
       "module": "operations__release",
       "stories": [
         {
@@ -17227,7 +17224,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Simulation samples exercise admitted and refused runs and conflicting evidence",
-          "line": 687,
+          "line": 690,
           "definitions": [
             "goodRef",
             "refValues",
@@ -19425,7 +19422,7 @@
     },
     {
       "path": "spec/points/index.md",
-      "sha256": "a8ba3eed377eb4ea4cc2f0724304a754b4ed811dbc137d1a606f7b7d5b37752f",
+      "sha256": "810493a72864c812179e41844a500d968f3d0dfb40872f732e1c69d2408411d1",
       "module": "points",
       "stories": [],
       "rules": [],
@@ -19433,135 +19430,135 @@
       "references": [
         {
           "target": "./journal.md",
-          "line": 8
-        },
-        {
-          "target": "./periods.md",
-          "line": 9
-        },
-        {
-          "target": "./participation.md",
-          "line": 10
-        },
-        {
-          "target": "./payoutRecognition.md",
-          "line": 11
-        },
-        {
-          "target": "./rewardWeights.md",
           "line": 12
         },
         {
-          "target": "./workUnits.md",
+          "target": "./periods.md",
           "line": 13
         },
         {
-          "target": "./authorship.md",
+          "target": "./participation.md",
           "line": 14
         },
         {
-          "target": "./referenceDiscussion.md",
+          "target": "./payoutRecognition.md",
           "line": 15
         },
         {
-          "target": "./allocation.md",
+          "target": "./rewardWeights.md",
           "line": 16
         },
         {
-          "target": "./reviews.md",
+          "target": "./workUnits.md",
           "line": 17
         },
         {
-          "target": "./penalties.md",
+          "target": "./authorship.md",
           "line": 18
         },
         {
-          "target": "./scoringPolicy.md",
+          "target": "./referenceDiscussion.md",
           "line": 19
         },
         {
-          "target": "./historicalImport.md",
+          "target": "./allocation.md",
           "line": 20
         },
         {
-          "target": "./corrections.md",
+          "target": "./reviews.md",
           "line": 21
         },
         {
-          "target": "./reviewedHistory.md",
+          "target": "./penalties.md",
           "line": 22
         },
         {
-          "target": "./assessmentAudit.md",
+          "target": "./scoringPolicy.md",
           "line": 23
         },
         {
-          "target": "./quotaRecovery.md",
+          "target": "./historicalImport.md",
           "line": 24
         },
         {
-          "target": "./evaluations.md",
+          "target": "./corrections.md",
           "line": 25
         },
         {
-          "target": "./disputes.md",
+          "target": "./reviewedHistory.md",
           "line": 26
         },
         {
-          "target": "./census.md",
+          "target": "./assessmentAudit.md",
           "line": 27
         },
         {
-          "target": "./window.md",
+          "target": "./quotaRecovery.md",
           "line": 28
         },
         {
-          "target": "./ingestion.md",
+          "target": "./evaluations.md",
           "line": 29
         },
         {
-          "target": "./localGitObjects.md",
+          "target": "./disputes.md",
           "line": 30
         },
         {
-          "target": "./keptNodeAnswers.md",
+          "target": "./census.md",
           "line": 31
         },
         {
-          "target": "./collectionMemo.md",
+          "target": "./window.md",
           "line": 32
         },
         {
-          "target": "./collectorToken.md",
+          "target": "./ingestion.md",
           "line": 33
         },
         {
-          "target": "./recovery.md",
+          "target": "./localGitObjects.md",
           "line": 34
         },
         {
-          "target": "./projectionTransport.md",
+          "target": "./keptNodeAnswers.md",
           "line": 35
         },
         {
-          "target": "./publication.md",
+          "target": "./collectionMemo.md",
           "line": 36
         },
         {
-          "target": "./protectedMonths.md",
+          "target": "./collectorToken.md",
           "line": 37
         },
         {
-          "target": "./modelAttribution.md",
+          "target": "./recovery.md",
           "line": 38
         },
         {
-          "target": "./profiles.md",
+          "target": "./projectionTransport.md",
           "line": 39
         },
         {
-          "target": "./retainedFreshness.md",
+          "target": "./publication.md",
           "line": 40
+        },
+        {
+          "target": "./protectedMonths.md",
+          "line": 41
+        },
+        {
+          "target": "./modelAttribution.md",
+          "line": 42
+        },
+        {
+          "target": "./profiles.md",
+          "line": 43
+        },
+        {
+          "target": "./retainedFreshness.md",
+          "line": 44
         }
       ]
     },
@@ -19677,18 +19674,18 @@
     },
     {
       "path": "spec/points/journal.md",
-      "sha256": "798d8e8859f2ed174f1af532609c03671ca5f5cc2f3e01f1bc8b278100f7e83a",
+      "sha256": "83c476ea5cf6323033858b5306a0291c92168dc4acb3796a7b3ac2abb73ada1f",
       "module": "points__journal",
       "stories": [
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution",
-          "line": 64
+          "line": 80
         }
       ],
       "rules": [
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Revisions bind a key, a recorded rule and a reconciling decision",
-          "line": 66,
+          "line": 82,
           "definitions": [
             "Category",
             "SourceRule",
@@ -19715,14 +19712,14 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Undecided policy is refused: an upheld dispute appends no correction",
-          "line": 151,
+          "line": 170,
           "definitions": [
             "alwaysNoUpheldDisputeCorrection"
           ]
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / The latest revision of a key is its current value",
-          "line": 162,
+          "line": 181,
           "definitions": [
             "latest",
             "revisionById",
@@ -19738,7 +19735,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Work units are formed, promoted and accepted inside the journal",
-          "line": 187,
+          "line": 206,
           "definitions": [
             "canFormUnit",
             "formUnit",
@@ -19752,7 +19749,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / One current accepted unit is credited once with its whole value",
-          "line": 212,
+          "line": 231,
           "definitions": [
             "UnitCredit",
             "firstDecisionAllowed",
@@ -19763,7 +19760,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / One verified accepted source creates one first revision per key",
-          "line": 255,
+          "line": 274,
           "definitions": [
             "SourceActor",
             "SourceEvidence",
@@ -19776,8 +19773,34 @@
           ]
         },
         {
+          "heading": "Story: Preserve accepted work and correct unpaid attribution / A qualifying trace doubles its author's own share of a credited unit once, from December 2026",
+          "line": 315,
+          "definitions": [
+            "traceDoublingFrom",
+            "TraceDoublingInput",
+            "doublingBinds",
+            "canCreditTraceDoubling",
+            "creditTraceDoubling",
+            "canRescoreTraceDoubling",
+            "rescoreTraceDoubling",
+            "lawTraceDoublingIsAcceptedWork",
+            "sometimesTraceDoubled",
+            "sometimesTraceDoublingRescored"
+          ]
+        },
+        {
+          "heading": "Story: Preserve accepted work and correct unpaid attribution / A doubling that no longer equals its author's unit share is zeroed in the same batch",
+          "line": 356,
+          "definitions": [
+            "doublingOrphaned",
+            "canZeroOrphanedTraceDoubling",
+            "zeroOrphanedTraceDoubling",
+            "sometimesOrphanedDoublingZeroed"
+          ]
+        },
+        {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Only an exact fresh collection can journal an unseen allocated review omitted from its rolling score",
-          "line": 296,
+          "line": 390,
           "definitions": [
             "OmittedReviewWindow",
             "allocatedBeforeSnapshot",
@@ -19787,7 +19810,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / An evaluated award comes only from an admitted reviewed manifest",
-          "line": 325,
+          "line": 419,
           "definitions": [
             "canAdmitManifest",
             "admitManifest",
@@ -19799,7 +19822,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A recorded award follows the latest complete snapshot's score",
-          "line": 349,
+          "line": 443,
           "definitions": [
             "rescoreBasis",
             "canRescoreUnit",
@@ -19808,7 +19831,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A reallocation keeps the unit's whole value and changes only its recipients",
-          "line": 379,
+          "line": 473,
           "definitions": [
             "latestValueDecision",
             "canReallocateUnit",
@@ -19818,7 +19841,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A source re-scored by the ingestion producer appends a reassessment",
-          "line": 413,
+          "line": 507,
           "definitions": [
             "canRescoreSource",
             "rescoreSource"
@@ -19826,7 +19849,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / An evaluated award changes only by a reviewed manifest decision, an omission zero or the incident recovery",
-          "line": 449,
+          "line": 543,
           "definitions": [
             "canDecideEvaluation",
             "decideEvaluation",
@@ -19839,7 +19862,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A penalty revision records the debit applied against the month's credit",
-          "line": 501,
+          "line": 595,
           "definitions": [
             "PenaltyEvidence",
             "requestOf",
@@ -19853,7 +19876,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A retained-batch award the batch no longer supplies is zeroed once",
-          "line": 550,
+          "line": 644,
           "definitions": [
             "RetainedBatch",
             "batchOwned",
@@ -19864,7 +19887,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A complete newer snapshot zeroes superseded credit inside its window",
-          "line": 580,
+          "line": 674,
           "definitions": [
             "SourceCoverage",
             "ReviewOmission",
@@ -19893,7 +19916,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A later assessment that reaches an October-protected source holds the overlapping work and records each hold",
-          "line": 686,
+          "line": 780,
           "definitions": [
             "octoberOriginalContributorReason",
             "octoberReviewedAcceptedLinesReason",
@@ -19926,7 +19949,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / An owner-reviewed duplicate retirement zeroes the October pool it covers",
-          "line": 775,
+          "line": 869,
           "definitions": [
             "canRetireDuplicate",
             "retireDuplicate",
@@ -19935,7 +19958,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / An owner-reviewed recipient correction redivides the October pool it covers",
-          "line": 805,
+          "line": 899,
           "definitions": [
             "canCorrectRecipients",
             "correctRecipients",
@@ -19944,7 +19967,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Payout recognition is appended once per recipient, project and cycle",
-          "line": 837,
+          "line": 931,
           "definitions": [
             "recognitionKey",
             "recognizedIn",
@@ -19958,7 +19981,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A frozen reward period, a removed PR and a ban never rewrite recorded Points",
-          "line": 874,
+          "line": 968,
           "definitions": [
             "canFreeze",
             "freeze",
@@ -19974,7 +19997,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / History is append-only, chained and never moves an occurrence time",
-          "line": 902,
+          "line": 996,
           "definitions": [
             "stepAppendOnly",
             "chainsTo",
@@ -19987,7 +20010,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Public totals are views of the latest revisions, with penalties bounded by the month's credit",
-          "line": 936,
+          "line": 1030,
           "definitions": [
             "isLatest",
             "shareOf",
@@ -20015,7 +20038,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Credited, corrected, penalized, recognized and frozen states are reachable",
-          "line": 1002,
+          "line": 1096,
           "definitions": [
             "sometimesUnitCredited",
             "sometimesRescored",
@@ -20039,7 +20062,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Simulation samples bind matching and mismatched evidence",
-          "line": 1028,
+          "line": 1122,
           "definitions": [
             "gValues",
             "unitValues",
@@ -20080,6 +20103,14 @@
             "creditValues",
             "requestedValues",
             "totalValues",
+            "catValues",
+            "keyDoubling",
+            "decemberUnit",
+            "doublingValues",
+            "eval_witness_sometimesTraceDoubled",
+            "eval_witness_sometimesTraceDoublingRescored",
+            "doubledValues",
+            "eval_witness_sometimesOrphanedDoublingZeroed",
             "eval_witness_sometimesRetainedOmissionZeroed",
             "eval_witness_sometimesIncidentRecovered",
             "eval_witness_sometimesJointAbsorbedOwnRecord",
@@ -20110,63 +20141,67 @@
         },
         {
           "target": "./participation.md",
-          "line": 27
+          "line": 32
         },
         {
           "target": "./evaluations.md",
-          "line": 30
+          "line": 35
+        },
+        {
+          "target": "../contributor/traceServer.md",
+          "line": 49
         },
         {
           "target": "./scoringPolicy.md",
-          "line": 43
+          "line": 59
         },
         {
           "target": "./penalties.md",
-          "line": 46
-        },
-        {
-          "target": "./periods.md",
-          "line": 48
-        },
-        {
-          "target": "./reviewedHistory.md",
           "line": 62
         },
         {
+          "target": "./periods.md",
+          "line": 64
+        },
+        {
+          "target": "./reviewedHistory.md",
+          "line": 78
+        },
+        {
           "target": "./disputes.md",
-          "line": 155
+          "line": 174
         },
         {
           "target": "./workUnits.md",
-          "line": 189
+          "line": 208
         },
         {
           "target": "./reviews.md",
-          "line": 298
+          "line": 392
         },
         {
           "target": "./evaluations.md",
-          "line": 327
+          "line": 421
         },
         {
           "target": "./scoringPolicy.md",
-          "line": 352
+          "line": 446
         },
         {
           "target": "./reviewedHistory.md",
-          "line": 777
+          "line": 871
         },
         {
           "target": "./reviewedHistory.md",
-          "line": 807
+          "line": 901
         },
         {
           "target": "./payoutRecognition.md",
-          "line": 839
+          "line": 933
         },
         {
           "target": "./allocation.md",
-          "line": 845
+          "line": 939
         }
       ]
     },
@@ -21886,18 +21921,18 @@
     },
     {
       "path": "spec/points/rewardWeights.md",
-      "sha256": "dd31cb2baf1ceb881471fd401afb11c3ab29fa3982ca853db75078415f1cbba1",
+      "sha256": "8f1563b6bbc8c38bf4934809f64c85dad33dc27148aa742875f86ec290dab2ca",
       "module": "points__rewardWeights",
       "stories": [
         {
           "heading": "Story: Derive each month's reward weights from accepted work only",
-          "line": 25
+          "line": 29
         }
       ],
       "rules": [
         {
           "heading": "Story: Derive each month's reward weights from accepted work only / Penalty requests consume a month's accepted-work credit in recorded order",
-          "line": 27,
+          "line": 31,
           "definitions": [
             "Consumption",
             "takeFrom",
@@ -21917,7 +21952,7 @@
         },
         {
           "heading": "Story: Derive each month's reward weights from accepted work only / A month's net weight is its accepted-work credit less its applied debits",
-          "line": 68,
+          "line": 72,
           "definitions": [
             "Entry",
             "PointWeight",
@@ -21937,7 +21972,7 @@
         },
         {
           "heading": "Story: Derive each month's reward weights from accepted work only / Payout exclusions cover whole months and leave every other weight unchanged",
-          "line": 99,
+          "line": 103,
           "definitions": [
             "Relationship",
             "Exclusion",
@@ -21954,7 +21989,7 @@
         },
         {
           "heading": "Story: Derive each month's reward weights from accepted work only / One month's weights follow the journal until settlement freezes them",
-          "line": 129,
+          "line": 133,
           "definitions": [
             "WeightsPhase",
             "MonthlyWeights",
@@ -21984,7 +22019,7 @@
         },
         {
           "heading": "Story: Derive each month's reward weights from accepted work only / Witnesses show exclusion, penalty netting, frozen stability and bans",
-          "line": 200,
+          "line": 204,
           "definitions": [
             "sometimesExcludedActorRemoved",
             "sometimesPenaltyNetted",
@@ -22015,15 +22050,15 @@
       "references": [
         {
           "target": "../backend/projects.md",
-          "line": 18
+          "line": 22
         },
         {
           "target": "../settlement/monthly.md",
-          "line": 20
+          "line": 24
         },
         {
           "target": "./periods.md",
-          "line": 21
+          "line": 25
         }
       ]
     },
@@ -22289,18 +22324,18 @@
     },
     {
       "path": "spec/points/workUnits.md",
-      "sha256": "8dd5265c80ea6af2106e0706ade3d932b76daae8adaa9cdd00d0965125dd8e35",
+      "sha256": "8aa444b46ddb7d4e41d65aba5fa8a999acc0874d94132346427faa0aef95131f",
       "module": "points__workUnits",
       "stories": [
         {
           "heading": "Story: Value one logical work unit once",
-          "line": 25
+          "line": 27
         }
       ],
       "rules": [
         {
           "heading": "Story: Value one logical work unit once / Current units are disjoint in PRs and commits",
-          "line": 27,
+          "line": 29,
           "definitions": [
             "Unit",
             "Units",
@@ -22315,7 +22350,7 @@
         },
         {
           "heading": "Story: Value one logical work unit once / A new group supersedes every current group it touches, whole",
-          "line": 51,
+          "line": 53,
           "definitions": [
             "Trees",
             "Promotion",
@@ -22333,7 +22368,7 @@
         },
         {
           "heading": "Story: Value one logical work unit once / A no-change promotion adds no unit and no value; missing trees stay unresolved",
-          "line": 84,
+          "line": 86,
           "definitions": [
             "coveredByAccepted",
             "promotionSeen",
@@ -22347,7 +22382,7 @@
         },
         {
           "heading": "Story: Value one logical work unit once / Acceptance and freezing follow the accepted merge and the reward month",
-          "line": 111,
+          "line": 113,
           "definitions": [
             "canAccept",
             "accept",
@@ -22366,7 +22401,7 @@
         },
         {
           "heading": "Story: Value one logical work unit once / Simulation samples join stacked PRs, refuse forks and classify promotions",
-          "line": 144,
+          "line": 146,
           "definitions": [
             "gValues",
             "unitValues",
@@ -22395,7 +22430,7 @@
         },
         {
           "target": "./allocation.md",
-          "line": 54
+          "line": 56
         }
       ]
     },
@@ -22973,7 +23008,7 @@
     },
     {
       "path": "spec/security/cases.md",
-      "sha256": "d990b8a5bd199a768c833e7b419c15f7f67ec8bd164f4d384c276890f2d1f71d",
+      "sha256": "dea913a0daf373b601071b0156ab7fefd92d04dbb2f3e082f7dc65d5095fa115",
       "module": "security__cases",
       "stories": [
         {
@@ -22986,7 +23021,7 @@
         },
         {
           "heading": "Story: Appeal privately with Slopbot triage and an independent moderator",
-          "line": 448
+          "line": 452
         }
       ],
       "rules": [
@@ -23127,7 +23162,7 @@
         },
         {
           "heading": "Story: Obtain a human decision on every report the routine pass leaves open / An award commits only under paid terms, eligibility and project clearance",
-          "line": 363,
+          "line": 367,
           "definitions": [
             "Rail",
             "ProjectClearance",
@@ -23161,7 +23196,7 @@
         },
         {
           "heading": "Story: Appeal privately with Slopbot triage and an independent moderator / Slopbot drafts advice for each appeal and always escalates a private case",
-          "line": 450,
+          "line": 454,
           "definitions": [
             "TriageOutcome",
             "appealable",
@@ -23183,7 +23218,7 @@
         },
         {
           "heading": "Story: Appeal privately with Slopbot triage and an independent moderator / An independent moderator upholds or returns the appeal",
-          "line": 511,
+          "line": 515,
           "definitions": [
             "canDecideAppeal",
             "decideAppeal",
@@ -23196,7 +23231,7 @@
         },
         {
           "heading": "Story: Appeal privately with Slopbot triage and an independent moderator / Simulation samples cover roles, revocation, bans and every decision shape",
-          "line": 535,
+          "line": 539,
           "definitions": [
             "staff",
             "snapshotValues",
@@ -23256,19 +23291,19 @@
         },
         {
           "target": "./routineDecisions.md",
-          "line": 322
+          "line": 326
         },
         {
           "target": "./bounty.md",
-          "line": 368
+          "line": 372
         },
         {
           "target": "../settlement/directBounty.md",
-          "line": 381
+          "line": 385
         },
         {
           "target": "./terms.md",
-          "line": 461
+          "line": 465
         }
       ]
     },
@@ -24635,18 +24670,18 @@
     },
     {
       "path": "spec/security/program.md",
-      "sha256": "fb7c585d84d12cdd085ac6f4745dfd29897f32e1f95e4f805df9b101e880d74e",
+      "sha256": "feb0873d4731376fcd89a63af28d7f1ec1d818f0dd099b4c3e8f3e456e11463f",
       "module": "security__program",
       "stories": [
         {
           "heading": "Story: Publish, pause and close an offer without changing received reports",
-          "line": 21
+          "line": 23
         }
       ],
       "rules": [
         {
           "heading": "Story: Publish, pause and close an offer without changing received reports / A program revision needs current owner authority and exact split rules",
-          "line": 23,
+          "line": 25,
           "definitions": [
             "ProgramStatus",
             "FundingState",
@@ -24667,7 +24702,7 @@
         },
         {
           "heading": "Story: Publish, pause and close an offer without changing received reports / Administrators approve a split exception for one exact future revision",
-          "line": 72,
+          "line": 74,
           "definitions": [
             "canApproveFullSplit",
             "approveFullSplit"
@@ -24675,7 +24710,7 @@
         },
         {
           "heading": "Story: Publish, pause and close an offer without changing received reports / Funding state comes only from a fresh finalized bounty-vault snapshot",
-          "line": 88,
+          "line": 90,
           "definitions": [
             "FundingSnapshot",
             "fundingObserver",
@@ -24688,7 +24723,7 @@
         },
         {
           "heading": "Story: Publish, pause and close an offer without changing received reports / Receipt terms come only from the open published revision",
-          "line": 118,
+          "line": 120,
           "definitions": [
             "receiptTerms",
             "alwaysFullAwardPlatformOnly",
@@ -24707,7 +24742,7 @@
         },
         {
           "heading": "Story: Publish, pause and close an offer without changing received reports / Simulation samples cover both projects, both splits and stale funds",
-          "line": 158,
+          "line": 160,
           "definitions": [
             "ownerValues",
             "byValues",
@@ -24733,7 +24768,7 @@
         },
         {
           "target": "./terms.md",
-          "line": 32
+          "line": 34
         }
       ]
     },
@@ -25781,7 +25816,7 @@
     },
     {
       "path": "spec/security/screening.md",
-      "sha256": "2559567fd432d31789521f86dc2d11f867d3aa36cb160c362d0f7dfa4ace45b5",
+      "sha256": "c8814cca5eee02346e7a70f800551cebdd14ab0a791e2251033cd48635dd755e",
       "module": "security__screening",
       "stories": [
         {
@@ -25812,7 +25847,7 @@
         },
         {
           "heading": "Story: Screen the exact saved version privately before owner routing / The fixed private route treats missing and partial provider evidence as unavailable",
-          "line": 58,
+          "line": 71,
           "definitions": [
             "ProviderRoute",
             "Observation",
@@ -25834,7 +25869,7 @@
         },
         {
           "heading": "Story: Screen the exact saved version privately before owner routing / A late result cannot replace human review or a newly saved version",
-          "line": 126,
+          "line": 139,
           "definitions": [
             "RevisionEvidence",
             "canReviewReport",
@@ -25849,7 +25884,7 @@
         },
         {
           "heading": "Story: Screen the exact saved version privately before owner routing / Routing writes only private references for the current qualified version",
-          "line": 167,
+          "line": 180,
           "definitions": [
             "Routing",
             "canRoute",
@@ -25862,7 +25897,7 @@
         },
         {
           "heading": "Story: Screen the exact saved version privately before owner routing / Samples exercise missing, stale, duplicate and current screening evidence",
-          "line": 195,
+          "line": 208,
           "definitions": [
             "seenRevisionValues",
             "nowMsValues",
@@ -25898,15 +25933,15 @@
         },
         {
           "target": "./reportDeposit.md",
-          "line": 21
+          "line": 34
         },
         {
           "target": "./terms.md",
-          "line": 76
+          "line": 89
         },
         {
           "target": "./journey.md",
-          "line": 129
+          "line": 142
         }
       ]
     },
@@ -33728,22 +33763,22 @@
     },
     {
       "path": "spec/slopbot/assessmentInbox.md",
-      "sha256": "b31eaccb971474fdcbc4bf2358e51ebc6f10ba785734b599e88e4a25bbb2acd8",
+      "sha256": "5699795635597e96214cebd90d6c84a9c69b3bf37bd9b9a9507cac22aee13e0e",
       "module": "slopbot__assessmentInbox",
       "stories": [
         {
           "heading": "Story: Show one unresolved assessment and its retry status",
-          "line": 19
+          "line": 23
         },
         {
           "heading": "Story: Keep a private assessment read bound to the current authority",
-          "line": 65
+          "line": 69
         }
       ],
       "rules": [
         {
           "heading": "Story: Show one unresolved assessment and its retry status / Only a matching accepted final outcome at or after the gap resolves it",
-          "line": 21,
+          "line": 25,
           "definitions": [
             "PrKey",
             "RetryStatus",
@@ -33763,10 +33798,9 @@
           ]
         },
         {
-          "heading": "Story: Keep a private assessment read bound to the current authority / A read captures its actor, exact registry binding and response route",
-          "line": 67,
+          "heading": "Story: Keep a private assessment read bound to the current authority / A read captures its actor, project scope and exact registry binding",
+          "line": 71,
           "definitions": [
-            "QueueRoute",
             "QueuePhase",
             "RepoPermission",
             "RegistryBinding",
@@ -33776,16 +33810,17 @@
             "emptyBinding",
             "initial",
             "validScope",
+            "inScope",
             "authenticated",
-            "failureStatus",
             "canRead",
             "read",
-            "lawMissingContextReturnsEmpty"
+            "lawMissingContextReturnsEmpty",
+            "lawUnscopedMemberNeverChecks"
           ]
         },
         {
           "heading": "Story: Keep a private assessment read bound to the current authority / Denial clears the item and uncertain authority is retryable",
-          "line": 118,
+          "line": 129,
           "definitions": [
             "exactInstallation",
             "assessable",
@@ -33797,13 +33832,12 @@
             "alwaysFailedReadHasNoItem",
             "stepOnlyCurrentOwnedResponsePublishes",
             "lawDeniedOrUncertainAuthorityHasNoItem",
-            "lawBundledUnavailableKeepsOrdinaryInbox",
             "lawDifferentManifestNeverPublishes"
           ]
         },
         {
           "heading": "Story: Keep a private assessment read bound to the current authority / A departed page or changed actor cannot display a late queue response",
-          "line": 166,
+          "line": 172,
           "definitions": [
             "BrowserRead",
             "BrowserQueue",
@@ -33815,13 +33849,13 @@
             "sometimesQueueEmpty",
             "sometimesQueueRefused",
             "sometimesDirectUnavailable",
-            "sometimesOrdinaryInboxSurvivesQueueFailure",
+            "sometimesScopedProjectChecked",
             "sometimesExhaustedGapVisible"
           ]
         },
         {
           "heading": "Story: Keep a private assessment read bound to the current authority / Simulation exercises coincident and conflicting observations",
-          "line": 201,
+          "line": 208,
           "definitions": [
             "sampleBinding",
             "sampleKey",
@@ -33858,7 +33892,7 @@
       "references": [
         {
           "target": "./valueRequests.md",
-          "line": 16
+          "line": 20
         }
       ]
     },
@@ -35398,7 +35432,7 @@
     },
     {
       "path": "spec/slopbot/index.md",
-      "sha256": "99de0e65282595c2b975dddc839fa6d46500025544f980f0eff2653fc5ced80d",
+      "sha256": "632c7c32c3f05ffc32f25e0f6b8556d47d342aec9d5e0ef599aa1dadb39f0da9",
       "module": "slopbot",
       "stories": [],
       "rules": [],
@@ -37799,7 +37833,7 @@
     },
     {
       "path": "spec/slopbot/valueInference.md",
-      "sha256": "e0b5229ee8d115938708a145a9d2f30a66f39d564c767c9b371e98f7487f273c",
+      "sha256": "18d7ab8778534c98f79a55f1e3c879e69fdbb454ba4eb452bd6276692b0d0bc7",
       "module": "slopbot__valueInference",
       "stories": [
         {
@@ -38086,7 +38120,7 @@
     },
     {
       "path": "spec/slopbot/valueRequests.md",
-      "sha256": "ddc2a16071c56e4762775a8c13a1f3d1279c0a9d95b2a4fe2d69285e56fa4353",
+      "sha256": "da0d9bc29fc56d08b20cafd4d2389d826b25f39a7edb67f30c875e685220ee7b",
       "module": "slopbot__valueRequests",
       "stories": [
         {
@@ -38946,18 +38980,18 @@
     },
     {
       "path": "spec/ui/status.md",
-      "sha256": "fa2db38d834a609cf66a639533e925bb27c0e16a6eb79f29424c201b164bc8b1",
+      "sha256": "a8b84fa0a3e4b1ebffe99088b3c27d59beddf8bb09ee229763c70c3b18764b9c",
       "module": "ui__status",
       "stories": [
         {
           "heading": "Story: Read a state without relying on color",
-          "line": 11
+          "line": 13
         }
       ],
       "rules": [
         {
           "heading": "Story: Read a state without relying on color / A presentation is a tone, an icon and a word",
-          "line": 13,
+          "line": 15,
           "definitions": [
             "Icon",
             "Presentation",
@@ -38968,7 +39002,7 @@
         },
         {
           "heading": "Story: Read a state without relying on color / Read states show loading, emptiness, staleness and failure differently",
-          "line": 32,
+          "line": 34,
           "definitions": [
             "Announcement",
             "readPresentation",
@@ -38984,7 +39018,7 @@
         },
         {
           "heading": "Story: Read a state without relying on color / Setup checks never look ready unless they are",
-          "line": 73,
+          "line": 79,
           "definitions": [
             "setupPresentation",
             "lawOnlyReadyLooksReady",
@@ -39000,12 +39034,16 @@
       ],
       "references": [
         {
-          "target": "../frontend/projections.md#payment-states-keep-award-funding-and-settlement-apart",
+          "target": "../frontend/views.md#story-read-a-contributors-profile",
           "line": 8
         },
         {
+          "target": "../frontend/projections.md#payment-states-keep-award-funding-and-settlement-apart",
+          "line": 10
+        },
+        {
           "target": "../designSystem/",
-          "line": 15
+          "line": 17
         }
       ]
     }

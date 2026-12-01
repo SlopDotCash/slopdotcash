@@ -252,6 +252,7 @@ export function aggregateLeaderboard(lbInput: unknown) {
     const e = asRecord(entry);
     if (e === null) continue;
     const category = asString(e.category);
+    if (category === "trace-doubling") continue;
     if (category === "merged-pull-request") {
       merged.add(asString(asRecord(e.source)?.id));
       continue;

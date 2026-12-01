@@ -1,5 +1,5 @@
 // spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
-import { fetchBounded } from "../platform/bounded.vibe"
+import { downloadBounded } from "../platform/bounded.vibe"
 import { Unreadable } from "./resource.vibe"
 
 export const RECORD_DATA_PATH = "/data/record.json"
@@ -139,7 +139,7 @@ export type Receipt = Schema.Schema.Type<typeof ReceiptSchema>
 export type PublicRecord = Schema.Schema.Type<typeof PublicRecordSchema>
 
 export effect function loadPublicRecord() {
-  const body = try fetchBounded(RECORD_DATA_PATH, RECORD_MAX_BYTES, "The public record")
+  const body = try downloadBounded(RECORD_DATA_PATH, RECORD_MAX_BYTES, "The public record")
   return Schema.decodeUnknownEffect(PublicRecordSchema)(body) catch effect () => {
     throw new Unreadable({ message: "The public record is not in the expected shape." })
   }

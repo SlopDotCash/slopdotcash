@@ -40,6 +40,75 @@ lemma credit_ensures(l: Ledger, a: AwardInput, e: SourceEvidence, decision: Deci
   }
 }
 
+lemma creditTraceDoubling_ensures(l: Ledger, doubling: TraceDoublingInput)
+  ensures (inv(l) ==> canCreditTraceDoubling(l, doubling) ==> alwaysNextIdPositive(creditTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canCreditTraceDoubling(l, doubling) ==> alwaysRevisionsWellFormed(creditTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canCreditTraceDoubling(l, doubling) ==> alwaysDecisionsReconcile(creditTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canCreditTraceDoubling(l, doubling) ==> alwaysNoUpheldDisputeCorrection(creditTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canCreditTraceDoubling(l, doubling) ==> alwaysRecognizedOncePerMonth(creditTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canCreditTraceDoubling(l, doubling) ==> alwaysFrozenPeriodsValid(creditTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canCreditTraceDoubling(l, doubling) ==> stepAppendOnly(l, creditTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canCreditTraceDoubling(l, doubling) ==> stepObservationsAppendNothing(l, "creditTraceDoubling", creditTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canCreditTraceDoubling(l, doubling) ==> stepFrozenAcceptedWorkUnchanged(l, creditTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canCreditTraceDoubling(l, doubling) ==> stepChained(l, creditTraceDoubling(l, doubling)))
+{
+  if inv(l) && canCreditTraceDoubling(l, doubling) {
+    var r := noRevision.(id := l.nextId, key := doubling.key, amount := doubling.amount, occurredAt := doubling.occurredAt, recordedAt := l.now, rule := SourceRule.ScoreV2, sourceDigest := doubling.digest);
+    assert creditTraceDoubling(l, doubling) == l.(revisions := l.revisions + [r], nextId := l.nextId + 1);
+    assert lastRevision(creditTraceDoubling(l, doubling)) == r;
+    AppendKeeps(l, r);
+    AppendKeepsRecognizedOnce(l, r);
+  }
+}
+
+lemma rescoreTraceDoubling_ensures(l: Ledger, doubling: TraceDoublingInput)
+  ensures (inv(l) ==> canRescoreTraceDoubling(l, doubling) ==> alwaysNextIdPositive(rescoreTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canRescoreTraceDoubling(l, doubling) ==> alwaysRevisionsWellFormed(rescoreTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canRescoreTraceDoubling(l, doubling) ==> alwaysDecisionsReconcile(rescoreTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canRescoreTraceDoubling(l, doubling) ==> alwaysNoUpheldDisputeCorrection(rescoreTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canRescoreTraceDoubling(l, doubling) ==> alwaysRecognizedOncePerMonth(rescoreTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canRescoreTraceDoubling(l, doubling) ==> alwaysFrozenPeriodsValid(rescoreTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canRescoreTraceDoubling(l, doubling) ==> stepAppendOnly(l, rescoreTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canRescoreTraceDoubling(l, doubling) ==> stepObservationsAppendNothing(l, "rescoreTraceDoubling", rescoreTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canRescoreTraceDoubling(l, doubling) ==> stepFrozenAcceptedWorkUnchanged(l, rescoreTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canRescoreTraceDoubling(l, doubling) ==> stepChained(l, rescoreTraceDoubling(l, doubling)))
+{
+  if inv(l) && canRescoreTraceDoubling(l, doubling) {
+    LatestInLedger(l, doubling.key);
+    var prior := latest(l, doubling.key);
+    assert prior in l.revisions && prior.key == doubling.key;
+    var r := noRevision.(id := l.nextId, previous := prior.id, key := doubling.key, amount := doubling.amount, priorAmount := prior.amount, occurredAt := prior.occurredAt, recordedAt := l.now, rule := SourceRule.ScoreV2, sourceDigest := doubling.digest);
+    assert rescoreTraceDoubling(l, doubling) == l.(revisions := l.revisions + [r], nextId := l.nextId + 1);
+    assert lastRevision(rescoreTraceDoubling(l, doubling)) == r;
+    AppendKeeps(l, r);
+    AppendKeepsRecognizedOnce(l, r);
+  }
+}
+
+lemma zeroOrphanedTraceDoubling_ensures(l: Ledger, doubled: AwardKey, snapshotDigest: string)
+  ensures (inv(l) ==> canZeroOrphanedTraceDoubling(l, doubled, snapshotDigest) ==> alwaysNextIdPositive(zeroOrphanedTraceDoubling(l, doubled, snapshotDigest)))
+  ensures (inv(l) ==> canZeroOrphanedTraceDoubling(l, doubled, snapshotDigest) ==> alwaysRevisionsWellFormed(zeroOrphanedTraceDoubling(l, doubled, snapshotDigest)))
+  ensures (inv(l) ==> canZeroOrphanedTraceDoubling(l, doubled, snapshotDigest) ==> alwaysDecisionsReconcile(zeroOrphanedTraceDoubling(l, doubled, snapshotDigest)))
+  ensures (inv(l) ==> canZeroOrphanedTraceDoubling(l, doubled, snapshotDigest) ==> alwaysNoUpheldDisputeCorrection(zeroOrphanedTraceDoubling(l, doubled, snapshotDigest)))
+  ensures (inv(l) ==> canZeroOrphanedTraceDoubling(l, doubled, snapshotDigest) ==> alwaysRecognizedOncePerMonth(zeroOrphanedTraceDoubling(l, doubled, snapshotDigest)))
+  ensures (inv(l) ==> canZeroOrphanedTraceDoubling(l, doubled, snapshotDigest) ==> alwaysFrozenPeriodsValid(zeroOrphanedTraceDoubling(l, doubled, snapshotDigest)))
+  ensures (inv(l) ==> canZeroOrphanedTraceDoubling(l, doubled, snapshotDigest) ==> stepAppendOnly(l, zeroOrphanedTraceDoubling(l, doubled, snapshotDigest)))
+  ensures (inv(l) ==> canZeroOrphanedTraceDoubling(l, doubled, snapshotDigest) ==> stepObservationsAppendNothing(l, "zeroOrphanedTraceDoubling", zeroOrphanedTraceDoubling(l, doubled, snapshotDigest)))
+  ensures (inv(l) ==> canZeroOrphanedTraceDoubling(l, doubled, snapshotDigest) ==> stepFrozenAcceptedWorkUnchanged(l, zeroOrphanedTraceDoubling(l, doubled, snapshotDigest)))
+  ensures (inv(l) ==> canZeroOrphanedTraceDoubling(l, doubled, snapshotDigest) ==> stepChained(l, zeroOrphanedTraceDoubling(l, doubled, snapshotDigest)))
+{
+  if inv(l) && canZeroOrphanedTraceDoubling(l, doubled, snapshotDigest) {
+    LatestInLedger(l, doubled);
+    var prior := latest(l, doubled);
+    assert prior in l.revisions && prior.key == doubled;
+    var r := noRevision.(id := l.nextId, previous := prior.id, key := doubled, amount := 0, priorAmount := prior.amount, occurredAt := prior.occurredAt, recordedAt := l.now, rule := SourceRule.ScoreV2, sourceDigest := snapshotDigest);
+    assert zeroOrphanedTraceDoubling(l, doubled, snapshotDigest) == l.(revisions := l.revisions + [r], nextId := l.nextId + 1);
+    assert lastRevision(zeroOrphanedTraceDoubling(l, doubled, snapshotDigest)) == r;
+    AppendKeeps(l, r);
+    AppendKeepsRecognizedOnce(l, r);
+  }
+}
+
 lemma creditEvaluation_ensures(l: Ledger, m: points__evaluations_Manifest)
   ensures (inv(l) ==> canCreditEvaluation(l, m) ==> alwaysNextIdPositive(creditEvaluation(l, m)))
   ensures (inv(l) ==> canCreditEvaluation(l, m) ==> alwaysRevisionsWellFormed(creditEvaluation(l, m)))

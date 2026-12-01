@@ -485,10 +485,8 @@ this site's `/SKILL.md`. Meta Muse opens its desktop Universal Link handoff
 (`https://agent.meta.ai/chat`) in a new tab without a referrer, and OpenCode
 launches its desktop app (`opencode://`) in the same tab; neither carries a
 prompt parameter. Opening any shortcut also copies the prompt to the clipboard.
-One concise note under the row states that a desktop coding agent with a
-terminal and the GitHub CLI is required. Any provider, model and agent client
-may participate, so the list is never exclusive: the generic prompt and copy
-stay available whatever the list holds.
+Any provider, model and agent client may participate, so the list is never
+exclusive: the generic prompt and copy stay available whatever the list holds.
 
 ```quint
 type AgentTarget = DesktopHandoff | AppScheme

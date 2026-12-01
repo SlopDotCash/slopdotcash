@@ -1,5 +1,5 @@
 // spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/frontend/presentation.md, "Amounts display exactly in their asset's decimals with grouped whole digits and no trailing fraction zeros"; spec/backend/referralCodes.md, "A current reservation resolves through current open membership"
-import { Avatar, Button, Card, NetworkMark, StatusIcon } from "@repo/ui";
+import { Avatar, Button, Card, NetworkMark, Skeleton } from "@repo/ui";
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
 import { ArrowRight, BookMarked, Bot, Check, GitBranch, Lock, Minus, Scale, UserPlus, X } from "lucide-react";
 import type { ReactNode } from "react";
@@ -181,13 +181,7 @@ export type SubmitProjectProps = {
 
 /** Create with the signed-in account; the server checks authority again. */
 export function SubmitProject({ session, loginHref, submitting, onSubmit }: SubmitProjectProps) {
-  if (session.status === "checking")
-    return (
-      <p aria-live="polite" className="flex items-center gap-2 text-sm text-muted-foreground">
-        <StatusIcon icon="Spinner" />
-        Checking sign-in…
-      </p>
-    );
+  if (session.status === "checking") return <Skeleton label="Checking sign-in" className="h-12 w-52" />;
   if (session.status !== "signedIn")
     return (
       <Button asChild>

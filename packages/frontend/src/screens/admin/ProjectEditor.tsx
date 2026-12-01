@@ -1,7 +1,7 @@
 // spec/backend/projects.md, "Administrators hold, delist, change the steward or place a project"; spec/backend/listing.md, "Funding never decides placement and placement never establishes funding"; spec/frontend/projectDrafts.md, "An administrator's manifest draft is cleared only after its exact submitted text was accepted or on discard"
 import { contributionFields } from "@repo/contributor/render/fields";
 import { isChain } from "@repo/settlement/kernels/networks";
-import { Alert, Button, Checkbox, CompareChange, Field, Input, Label, Select, Textarea } from "@repo/ui";
+import { Alert, Button, Checkbox, CompareChange, Field, Input, Label, Select, Skeleton, Textarea } from "@repo/ui";
 import { ArrowUpRight, CircleCheck, Globe, Save, ShieldCheck, Trash2, TriangleAlert, X } from "lucide-react";
 import { type FormEvent, useRef, useState } from "react";
 import { formatDateTime } from "../../app/format.ts";
@@ -13,7 +13,7 @@ import { RewardAssetFields } from "../setup/fields/RewardAssetFields.tsx";
 import { useRun } from "../setup/proposal/run.ts";
 import { ActivationClearance } from "./ActivationClearance.tsx";
 import { type AssetDraft, builtManifest, changedFields, changeLabel, detailFields, draftText, editorMessages, initialDraft, type ManifestDraft, projectFieldsOf, skillBound, skillErrors, withAsset, withProjectField } from "./editor.ts";
-import { act, Chip, openWithin, Waiting } from "./parts.tsx";
+import { act, Chip, openWithin } from "./parts.tsx";
 import { type AdminProject, adminHref } from "./projects.ts";
 
 export type ProjectEditorProps = {
@@ -229,6 +229,6 @@ function Editor({ runtime, project, actorId, onAccessLost, onSaved, onCancel, st
 export function ProjectEditor(props: ProjectEditorProps) {
   const { runtime, project } = props;
   const restored = useRun(runtime, `admin-draft:${project.id}:${project.revision}`, () => restoredManifestDraft(project.id, project.revision), "The saved draft could not be read.");
-  if (restored === undefined || restored.status === "running") return <Waiting>Loading saved draft…</Waiting>;
+  if (restored === undefined || restored.status === "running") return <Skeleton shape="form" count={4} label="Loading saved draft" />;
   return <Editor {...props} start={initialDraft(project, restored.status === "done" ? restored.value : undefined)} />;
 }
