@@ -68,7 +68,7 @@ function useListing(reads: Reads, boot: RegistryBoot, merge: Shown<MergeIndex>, 
   return {
     projects: { status: registryStatus(boot), value: boot.error === undefined ? listed : undefined },
     funding: poolReadOf(pool.status),
-    needsMerge: shown.some(({ project }) => slopbotSettings(project).intakeCap >= minCap || (project.status === "active" && !backlogExempt(project))),
+    needsMerge: shown.some(({ project }) => slopbotSettings(project).intakeCap >= minCap || (project.status === "active" && !backlogExempt(project, nowMs))),
   };
 }
 
