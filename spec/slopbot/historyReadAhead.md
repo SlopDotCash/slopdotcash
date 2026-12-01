@@ -165,8 +165,7 @@ pure def sometimesFailureAfterWarmedPage(r: ReadAhead): bool = r.phase == ReadFa
 
 The operator decision of 1 December 2026: a collection asked the feed
 about every outcome, two requests each, to read two journals of about 1,600
-records, and a retried stage asked them all again one at a time. When the
-feed serves whole journals
+records. When the feed serves whole journals
 ([public feeds](./publicFeeds.md), "A whole-journal page serves one
 registered repository's records up to a through bound"), the collection
 reads, once for each repository it meets, that repository's work-unit
@@ -183,13 +182,11 @@ value record the copy lacks. A journal is copied only whole: its rows rise
 in sequence up to the boundary, every record's bytes match its digest and
 their count is the promised total; anything else, a later page that names
 another boundary, or a predecessor the copy lacks, refuses the read as an
-invalid feed answer does. The copy is kept for the whole collection, so a
-retried stage reads nothing again, and records published after it are for
-the next collection. With the copy nothing is read ahead. A feed that does
-not serve whole journals refuses the first request, and the collection
-then reads page by page as above; each attempt of a retried stage runs
-its own read-ahead. One structured line counts the repositories, requests
-and records copied.
+invalid feed answer does. The copy is kept for the whole collection, and
+records published after it are for the next collection. With the copy
+nothing is read ahead. A feed that does not serve whole journals refuses
+the first request, and the collection then reads page by page as above.
+One structured line counts the repositories, requests and records copied.
 
 ```quint
 pure def copyComplete(rowCount: int, promised: int, lastSequence: int, copyThrough: int): bool =
