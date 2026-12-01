@@ -46,8 +46,12 @@ function errorLabel(error: unknown): string {
   return error instanceof Error ? error.name : typeof error
 }
 
-export effect function readAhead(concurrency: number, outcomeCount: number) {
+export effect function validReadAhead(concurrency: number, outcomeCount: number) {
   if (!canBegin(initial, concurrency, outcomeCount)) throw new FeedConcurrencyInvalid({ message: invalidConcurrency })
+}
+
+export effect function readAhead(concurrency: number, outcomeCount: number) {
+  try validReadAhead(concurrency, outcomeCount)
   const windowSize = readAheadWindow(concurrency)
   const feedLimit = try Semaphore.make(concurrency)
   const warmed = new Map<string, WarmedPages>()
