@@ -232,10 +232,6 @@ export effect function assessmentPage(actor: AccessActor, cursorText: string | n
     if (!current.has(scope)) current.set(scope, try currentBindingOf(bound))
     const completed = try completeItem(read, read.request.requestId, current.get(scope) ?? emptyBinding, access, pullRows)
     if (completed.phase === "Unavailable") {
-      if (access.permission === "DeniedPermission" && access.repository === 0) {
-        succeededScopes.add(scope)
-        continue
-      }
       const github = access.actor !== reader || accessUnavailable(bound.binding, access)
       if (failed === undefined || github) failed = { status: completed.status, refusal: github ? assessmentRefusals.githubUnavailable : assessmentRefusals.projectChanged }
       continue

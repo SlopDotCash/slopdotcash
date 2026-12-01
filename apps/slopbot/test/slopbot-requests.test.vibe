@@ -383,16 +383,23 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
         VALUES ('ia-7', 'token-ia-7', '2026-11-03T04:10:00.000Z', 'waiting', 'source-incomplete', ${gapRetry}, ${gapSince}, 1, ${gapSince})`,
     ])
     const missingInstallation = try inbox({ as: maintainer.githubId })
-    try same(missingInstallation, { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [alphaItem, betaItem], next: null, unavailable: false } })
+    try same(missingInstallation, { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [alphaItem, betaItem], next: null, unavailable: true } })
     const missingForReader = try inbox({ as: reader.githubId })
-    try same(missingForReader, { status: 200, cache: "private, no-store", body: { recipientGithubId: reader.githubId, items: [], next: null, unavailable: false } })
+    try same(missingForReader, { status: 200, cache: "private, no-store", body: { recipientGithubId: reader.githubId, items: [], next: null, unavailable: true } })
     try orDie(Effect.try(() => github.world.addInstallation({ id: 503, account: "ada", repositories: ["gamma"], permissions: { metadata: "read" }, suspendedAt: "2026-11-01T00:00:00Z" })))
     const suspendedInstallation = try inbox({ as: maintainer.githubId })
-    try same(suspendedInstallation, { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [alphaItem, betaItem], next: null, unavailable: false } })
+    try same(suspendedInstallation, { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [alphaItem, betaItem], next: null, unavailable: true } })
     try orDie(Effect.try(() => github.world.addInstallation({ id: 503, account: "ada", repositories: ["gamma"], permissions: { metadata: "read" } })))
     try orDie(Effect.try(() => github.failNext("ada/gamma/collaborators/maya/permission", { status: 502 })))
     const unrelatedFailure = try inbox({ as: maintainer.githubId })
     try same(unrelatedFailure, { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [alphaItem, betaItem], next: null, unavailable: true } })
+    try orDie(Effect.try(() => {
+      github.world.addInstallation({ id: 501, account: "ada", repositories: ["alpha"], permissions: { metadata: "read" }, suspendedAt: "2026-11-01T00:00:00Z" })
+      github.world.addInstallation({ id: 502, account: "ada", repositories: ["beta"], permissions: { metadata: "read" }, suspendedAt: "2026-11-01T00:00:00Z" })
+      github.world.addInstallation({ id: 503, account: "ada", repositories: ["gamma"], permissions: { metadata: "read" }, suspendedAt: "2026-11-01T00:00:00Z" })
+    }))
+    const allSuspended = try inbox({ as: maintainer.githubId })
+    try same(allSuspended, { status: 503, cache: "private, no-store", body: { error: "github_unavailable" } })
   })
 
   it.effect(`Source-incomplete value requests emit structured sanitized limitation warnings for evidence, group, and work-unit gaps (spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueEvidence.md, "Evidence is complete only when every listed page was read; a page cap never implies coverage")`, () => effect {
