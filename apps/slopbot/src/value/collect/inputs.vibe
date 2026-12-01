@@ -766,7 +766,7 @@ effect function loaded(options: ValueInputsOptions, input: ValueCensus) {
       attributionHolds: found.holds,
       heldWorkUnits: run.held,
     } satisfies ValueInputsRead
-  }, GitHub, recordingGitHub(github, recorder)), Graphql, recordingGraphql(graph, recorder)), retention)
+  }, GitHub, recordingGitHub(retryingGitHub(github), recorder)), Graphql, recordingGraphql(graph, recorder)), retention)
 }
 
 type ValueReadStage = "retained attribution" | "assessment decisions"
@@ -787,13 +787,27 @@ function endpointFamily(path: string) {
   }
 }
 
-effect function valueRead<A, E, R>(stage: ValueReadStage, read: A!E!R) {
-  const retried = retry(read, {
+effect function retryTransientGitHub<A, E, R>(read: A!E!R) {
+  return try retry(read, {
     times: 4,
     schedule: Schedule.exponential("1 second"),
     while: (error: E) => error instanceof GitHubUnavailable && (error.status === undefined || error.status >= 500),
   })
-  return retried catch effect (error) => {
+}
+
+function retryingGitHub(inner: GitHub.Shape): GitHub.Shape {
+  return {
+    ...inner,
+    json: (path, schema, options) => retryTransientGitHub(inner.json(path, schema, options)),
+    pages: (path, itemSchema, options) => retryTransientGitHub(inner.pages(path, itemSchema, options)),
+    graphql: (query, variables, schema, options) => retryTransientGitHub(inner.graphql(query, variables, schema, options)),
+    bytes: (path, limitBytes, options) => retryTransientGitHub(inner.bytes(path, limitBytes, options)),
+    status: (path) => retryTransientGitHub(inner.status(path)),
+  }
+}
+
+effect function valueRead<A, E, R>(stage: ValueReadStage, read: A!E!R) {
+  return read catch effect (error) => {
     if (!(error instanceof GitHubUnavailable)) throw error
     const { path, status } = error
     const http = status !== undefined && Number.isInteger(status) && status >= 100 && status <= 599 ? `, HTTP ${status}` : ""
