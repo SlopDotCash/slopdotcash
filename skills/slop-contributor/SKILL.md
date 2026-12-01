@@ -135,15 +135,29 @@ A finding needs no project skill, pull request, usage data or wallet.
    and the exact provider, model and client. Include only the code needed to
    explain it; leave out credentials, unrelated source, raw conversations and
    private traces. Inspect and redact before submission.
-5. If the user asked for submission, submit once through the project's
+5. Before submission, tell the user about the report deposit. Unless they
+   are exempt (a Slop moderator or admin, the project's steward, a named
+   approver of its program, an account that published a revision of the
+   project or applied for it, or an account with write access to its
+   repository), a report filed on Slop waits for a refundable deposit of SLOP
+   on Robinhood Chain worth 5 US dollars, rounded up to a whole SLOP, paid at
+   `https://slop.cash/fee/report/<case-id>`. Until it is recorded only the
+   reporter sees the report: it is not screened and the owner is not told.
+   It is sent back unless the report is closed as spam, a duplicate or out of
+   scope and that close stands for seven days; a kept deposit is burned. The
+   form says whether a project asks for it. Never pay it for the user or
+   handle their wallet.
+6. If the user asked for submission, submit once through the project's
    **Report privately** form in their signed-in Slop browser session, after
    checking the displayed GitHub account. Otherwise keep a private draft.
-6. Keep the report reference private and follow it at
+7. Keep the report reference private and follow it at
    `https://slop.cash/inbox`. A Slop receipt is not GitHub delivery, validity
    or payment. Reconcile an uncertain submission before retrying; never submit
-   a duplicate. Slop routes the report to the project owner and handles any
-   optional private GitHub advisory through its own authorization flow. Never
-   post the report to GitHub or email its body as a fallback.
+   a duplicate. Once any deposit is recorded, Slop screens the report and
+   routes it to the project owner; if screening is unavailable it retries
+   automatically. Slop handles any optional private GitHub advisory through
+   its own authorization flow. Never post the report to GitHub or email its
+   body as a fallback.
 
 The project owner decides validity and any award. A fix, payment or expired
 deadline does not authorize disclosure. Keep report details out of public
