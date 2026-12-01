@@ -75,7 +75,11 @@ effect function progressSeconds() {
 function messageOf(error: { readonly _tag: string }) {
   const fields: Readonly<Record<string, unknown>> = { ...error }
   const message = fields["message"]
-  return typeof message === "string" && message !== "" ? message : error._tag
+  if (typeof message === "string" && message !== "") return message
+  const feed = fields["feed"]
+  const reason = fields["reason"]
+  if (typeof feed === "string" && typeof reason === "string" && reason !== "") return `${feed}: ${reason}`
+  return error._tag
 }
 
 effect function written(args: ReadonlyArray<string>) {

@@ -1,4 +1,4 @@
-// spec/slopbot/assessmentInbox.md, "A departed page or changed actor cannot display a late queue response"; spec/slopbot/assessmentInbox.md, "A read captures its actor, exact registry binding and response route"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
+// spec/slopbot/assessmentInbox.md, "A departed page or changed actor cannot display a late queue response"; spec/slopbot/assessmentInbox.md, "A read captures its actor, project scope and exact registry binding"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
 import { type IncompleteAssessments, assessmentsPerPage, incompleteAssessments, maxCursorLength } from "@repo/slopbot/client"
 import { call } from "../../platform/api.vibe"
 import { BrowserSession } from "../../session/browserSession.vibe"
@@ -9,8 +9,8 @@ export const assessmentsLimitBytes = 128 * 1024
 export const assessmentMessages = {
   unavailable: "Assessment queue unavailable",
   invalid: "The assessment queue returned an invalid response.",
-  accessChanged: "Assessment queue access changed. Reload Inbox.",
-  privateUnavailable: "The private session could not load. Reload Inbox.",
+  accessChanged: "Assessment queue access changed. Reload the page.",
+  privateUnavailable: "The private session could not load. Reload the page.",
 } as const
 
 export type AssessmentQueue =
@@ -35,11 +35,11 @@ function accessRefused(status: number): boolean {
   return status === 401 || status === 403 || status === 404 || status === 410
 }
 
-export effect function loadAssessmentQueue(actor: string, cursor: string | null) {
+export effect function loadAssessmentQueue(actor: string, cursor: string | null, project: string | null) {
   const session = try Session
   const browser = try BrowserSession
   const lifetime = try browser.lifetime()
-  const read = call(incompleteAssessments, { query: cursor === null ? {} : { after: cursor } }, { limitBytes: assessmentsLimitBytes, expectedActor: actor }) catch (failure) => ({ failure })
+  const read = call(incompleteAssessments, { query: { ...cursor === null ? {} : { after: cursor }, ...project === null ? {} : { project } } }, { limitBytes: assessmentsLimitBytes, expectedActor: actor }) catch (failure) => ({ failure })
   const current = session.current() catch () => undefined
   if (current === undefined) return { kind: "refresh", message: assessmentMessages.privateUnavailable } satisfies AssessmentQueue
   if (current?.githubId !== actor) return { kind: "suppressed", currentActor: current?.githubId ?? null } satisfies AssessmentQueue

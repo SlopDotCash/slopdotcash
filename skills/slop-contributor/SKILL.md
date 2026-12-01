@@ -97,9 +97,10 @@ Read the project page for current scope, rewards and funding. Only these exist:
   that scored nothing else, through a reviewed Slop pull request. You cannot
   request one by issue.
 
-Usage, tokens, traces, stars and forks never change Points or payment. Awards,
-funding and payment are never promised until the project's live terms and
-finalized chain evidence show them.
+Usage, tokens, stars and forks never change Points or payment; a trace changes
+them only through the session-record doubling below. Awards, funding and
+payment are never promised until the project's live terms and finalized chain
+evidence show them.
 
 ## Rules that always apply
 
@@ -135,15 +136,29 @@ A finding needs no project skill, pull request, usage data or wallet.
    and the exact provider, model and client. Include only the code needed to
    explain it; leave out credentials, unrelated source, raw conversations and
    private traces. Inspect and redact before submission.
-5. If the user asked for submission, submit once through the project's
+5. Before submission, tell the user about the report deposit. Unless they
+   are exempt (a Slop moderator or admin, the project's steward, a named
+   approver of its program, an account that published a revision of the
+   project or applied for it, or an account with write access to its
+   repository), a report filed on Slop waits for a refundable deposit of SLOP
+   on Robinhood Chain worth 5 US dollars, rounded up to a whole SLOP, paid at
+   `https://slop.cash/fee/report/<case-id>`. Until it is recorded only the
+   reporter sees the report: it is not screened and the owner is not told.
+   It is sent back unless the report is closed as spam, a duplicate or out of
+   scope and that close stands for seven days; a kept deposit is burned. The
+   form says whether a project asks for it. Never pay it for the user or
+   handle their wallet.
+6. If the user asked for submission, submit once through the project's
    **Report privately** form in their signed-in Slop browser session, after
    checking the displayed GitHub account. Otherwise keep a private draft.
-6. Keep the report reference private and follow it at
+7. Keep the report reference private and follow it at
    `https://slop.cash/inbox`. A Slop receipt is not GitHub delivery, validity
    or payment. Reconcile an uncertain submission before retrying; never submit
-   a duplicate. Slop routes the report to the project owner and handles any
-   optional private GitHub advisory through its own authorization flow. Never
-   post the report to GitHub or email its body as a fallback.
+   a duplicate. Once any deposit is recorded, Slop screens the report and
+   routes it to the project owner; if screening is unavailable it retries
+   automatically. Slop handles any optional private GitHub advisory through
+   its own authorization flow. Never post the report to GitHub or email its
+   body as a fallback.
 
 The project owner decides validity and any award. A fix, payment or expired
 deadline does not authorize disclosure. Keep report details out of public
@@ -279,15 +294,16 @@ before submitting.
   after the PR exists run `run-receipt.mjs session` with the contributor's own
   GitHub sign-in. It records a `pull_request_opened` event for that PR and, by
   default, uploads the run's cleaned session under the
-  [private trace contract](https://slop.cash/protocol/private-trace-v3.md)
+  [private trace contract](https://slop.cash/protocol/private-trace-v4.md)
   once the operator has seen the disclosure and approved the sign-in. The
   project skill gives the exact commands. To decline, pass `--skip` and record
   the PR with `run-receipt.mjs opened`. If either fails, leave the PR open and
   report the failure.
 - Measured usage and signed receipts are optional; `run-receipt.mjs preview`
   discloses what would be read and published. Declining never blocks
-  submission, and the session record never changes score, rank or payment.
-  Never claim a trace bonus.
+  submission. A qualifying session record doubles the author's own
+  accepted-work Points for that PR from the 2026-12 reward month; Slop applies
+  it, so never claim a trace bonus.
 
 Model identity and usage are self-reported. Device signatures prove byte
 continuity, not billing, model execution, effort or quality. Accepted

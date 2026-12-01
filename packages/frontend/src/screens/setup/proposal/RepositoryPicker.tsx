@@ -1,5 +1,5 @@
 // spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"
-import { Button, StatusIcon } from "@repo/ui";
+import { Button, Skeleton, StatusIcon } from "@repo/ui";
 import { useState } from "react";
 import type { PageRuntime } from "../../../app/runtime.vibe";
 import { ownedRepositories } from "../../../flows/projects/github.vibe";
@@ -24,10 +24,7 @@ export function RepositoryPicker({ runtime, session, loginHref, ...choice }: Rep
       <div className="flex flex-col gap-2">
         <span className="text-sm font-medium text-foreground">GitHub repository</span>
         {session.status === "checking" ? (
-          <p id={fieldId("repository")} aria-live="polite" className="flex items-center gap-2 text-sm text-muted-foreground">
-            <StatusIcon icon="Spinner" />
-            Checking sign-in…
-          </p>
+          <Skeleton id={fieldId("repository")} label="Checking sign-in" className="h-12 w-52" />
         ) : (
           <Button asChild variant="outline" className="self-start">
             <a id={fieldId("repository")} href={loginHref} aria-describedby={choice.error ? `${fieldId("repository")}-error` : undefined}>

@@ -1,6 +1,6 @@
 // spec/frontend/ownerMonthly.md, "The funds view is loading, error or ready for the current owner only"; spec/security/program.md, "Funding state comes only from a fresh finalized bounty-vault snapshot"; spec/settlement/escrow.md, "A vault starts empty with an immutable network, asset, purpose, owner and fee recipient"
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
-import { Alert, Button, Metric, MetricGrid, Spinner, Status } from "@repo/ui";
+import { Alert, Button, Metric, MetricGrid, Skeleton, Status } from "@repo/ui";
 import { RefreshCw } from "lucide-react";
 import { lazy, type ReactNode, Suspense, useState } from "react";
 import { formatDateTime } from "../../../app/format.ts";
@@ -35,7 +35,7 @@ export function BountyFundsView({ read, last, vaults, onRefresh }: BountyFundsVi
   const stale = read.status === "failed" && last !== undefined;
   return (
     <section aria-label="Bounty funds" className="flex flex-col gap-3">
-      {read.status === "running" && shown === undefined ? <Spinner label="Loading bounty funds" /> : null}
+      {read.status === "running" && shown === undefined ? <Skeleton shape="metrics" label="Loading bounty funds" /> : null}
       {read.status === "failed" && !stale ? <Alert variant="destructive">{read.message}</Alert> : null}
       {shown === undefined ? null : (
         <>
@@ -88,7 +88,7 @@ export function BountyFunds({ project, account, githubId }: BountyFundsProps) {
   const funding = bountyFundingOf(project);
   const period = periodOf(nowMs);
   const vaults = (project.securityBounty.settlement?.deployments ?? []).map((deployment) => (
-    <Suspense key={`${deployment.network}:${deployment.vault}`} fallback={<Spinner size="sm" label="Loading the funding form" />}>
+    <Suspense key={`${deployment.network}:${deployment.vault}`} fallback={<Skeleton shape="form" label="Loading the funding form" />}>
       <VaultActions project={funding} deployment={deployment} period={period} account={account} payoutPolicy="security-bounty" canDeposit={canDeposit} onFinalized={refresh} />
     </Suspense>
   ));

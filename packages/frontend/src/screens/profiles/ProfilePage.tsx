@@ -1,13 +1,12 @@
 // spec/frontend/views.md, "Story: Read a contributor's profile"; spec/frontend/views.md, "A profile login resolves through membership, current actors, directory and journal in that order, and any current source vetoes a stale login"; spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"; spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"
 import type { PublicMember } from "@repo/backend/client";
 import { journalPenaltyAppliedThirds, type LeaderboardSnapshot } from "@repo/points/client";
-import { Button, cn, DataState, Disclosure, ExternalLink, NotFound, shell, Spinner, Status } from "@repo/ui";
+import { Button, cn, DataState, Disclosure, ExternalLink, NotFound, shell, Skeleton, Status } from "@repo/ui";
 import { profileCard, profileCardHeading, profileCardTitle } from "./ProfileActivity.tsx";
 import { Clock, Info, Wallet as WalletIcon } from "lucide-react";
 import type { Effect } from "effect";
 import { useMemo, useState } from "react";
 import type { ReadStatus } from "../../../gen/frontend__requests.ts";
-import { formatDateTime } from "../../app/format.ts";
 import { NotFoundHead } from "../../app/notFoundHead.ts";
 import type { PageProps } from "../../app/pages.ts";
 import { type ProfileActor, resolveProfileActor } from "../../projections/profile.ts";
@@ -43,12 +42,18 @@ const pageClass = cn(shell, "flex min-h-[70vh] flex-1 flex-col gap-8 pt-9 pb-18"
 const linkClass = "text-primary underline underline-offset-4 hover:decoration-2";
 const failed: ReadonlySet<ReadStatus> = new Set(["Failed", "Invalid", "Unavailable", "Denied", "Cancelled"]);
 const pending: ReadonlySet<ReadStatus> = new Set(["Idle", "Loading"]);
+const profileSkeleton = (
+  <>
+    <Skeleton shape="metrics" count={4} />
+    <Skeleton shape="list" />
+  </>
+);
 
 function Unverified({ login, status, onRetry }: { login: string; status: ReadStatus; onRetry?: () => void }) {
   return (
     <main className={pageClass}>
       <ContributorIdentity actor={{ login }} />
-      <DataState status={status} onRetry={onRetry} />
+      <DataState status={status} onRetry={onRetry} skeleton={profileSkeleton} />
     </main>
   );
 }
@@ -270,7 +275,7 @@ function Resolve({ board }: { board: Board }) {
     <main className={pageClass}>
       <ContributorIdentity actor={{ login }} />
       {checking ? (
-        <Spinner label="Checking contributor" />
+        <DataState status="Loading" skeleton={profileSkeleton} />
       ) : (
         <>
           <p role="status">Profile unavailable</p>
@@ -294,24 +299,16 @@ function Snapshot({ props, section, sectionReads, reads, boot, product, tier, fo
   const work = useMounted(section, () => loadWork(boot, repositoryRegistry, force));
   const cycles = useShownRead(sectionReads.cycles, "index");
   const snapshot = work.status === "done" ? work.value.board.snapshot : undefined;
+  const payment = work.status === "done" ? work.value.board.payment : undefined;
   const standings = useMemo(
-    () => (snapshot === undefined ? undefined : snapshotStandings(snapshot, repositoryRegistry(boot), projectTerms(boot), cycles.value?.cycles ?? [])),
-    [snapshot, repositoryRegistry, projectTerms, boot, cycles.value],
+    () => (snapshot === undefined ? undefined : snapshotStandings(snapshot, payment, repositoryRegistry(boot), projectTerms(boot), cycles.value?.cycles ?? [])),
+    [snapshot, payment, repositoryRegistry, projectTerms, boot, cycles.value],
   );
   const nowMs = useBoundaryTime(section, (cycles.value?.cycles ?? []).map((cycle) => (cycle.state === "review" && cycle.reviewEndsAt ? Date.parse(cycle.reviewEndsAt) : undefined)));
   if (snapshot === undefined) return <Unverified login={route.login} status={boardStatus(work)} onRetry={onRetry} />;
-  const status = boardStatus(work);
   const board: Board = { login: route.login, boot, snapshot, standings, section: sectionReads, reads, product, tier, nowMs };
   return (
     <>
-      {status === "Stale" ? (
-        <DataState
-          status="Stale"
-          onRetry={onRetry}
-          updatedAt={<time dateTime={snapshot.generatedAt}>{formatDateTime(snapshot.generatedAt)}</time>}
-          className={cn(shell, "mb-1 pt-9")}
-        />
-      ) : null}
       {standings === undefined ? <DataState status="Invalid" onRetry={onRetry} className={cn(shell, "mb-1 pt-9")} /> : null}
       <Resolve board={board} />
     </>

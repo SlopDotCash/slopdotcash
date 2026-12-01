@@ -1,5 +1,5 @@
 // spec/security/program.md, "Receipt terms come only from the open published revision"; spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"; spec/security/terms.md, "Exclusions are frozen with the terms and stay advice"; spec/security/reportingReadiness.md, "Only a fresh, enabled, verified observation is ready"; spec/frontend/presentation.md, "Home keeps distinct contribution and report entry points and generic agent setup"
-import { Alert, Button, cn, DataState, ExternalLink, Metric, MetricGrid, PageHeader, shell, Status, type StatusProps } from "@repo/ui";
+import { Alert, Button, cn, DataState, ExternalLink, Metric, MetricGrid, PageHeader, shell, Skeleton, Status, type StatusProps } from "@repo/ui";
 import { ExternalLink as ExternalLinkIcon, ShieldCheck } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type { PageProps } from "../../../app/pages.ts";
@@ -155,7 +155,15 @@ export function SecurityProgramPage({ runtime, route, settings }: PageProps & { 
   if (read.status === "running")
     return (
       <main className={pageClass}>
-        <DataState status="Loading" />
+        <DataState
+          status="Loading"
+          skeleton={
+            <>
+              <Skeleton shape="lines" count={4} />
+              <Skeleton shape="form" count={3} />
+            </>
+          }
+        />
       </main>
     );
   if (read.status === "failed") return <ProgramFailed read={{ kind: "failed", message: read.message }} onRetry={() => retryOnce(section, key)} />;

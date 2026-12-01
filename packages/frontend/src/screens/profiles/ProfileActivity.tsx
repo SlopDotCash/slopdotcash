@@ -1,6 +1,6 @@
 // spec/frontend/views.md, "Story: Read a contributor's profile"; spec/points/profiles.md, "A missing issue history is recorded as a coverage gap, never as zero"
 import { contributorPullSearchUrl, type ProfileIndex, profileCounts } from "@repo/points/client";
-import { cn, DataState } from "@repo/ui";
+import { cn, DataState, Skeleton } from "@repo/ui";
 import type { ReactNode } from "react";
 import type { Shown } from "../home/listing.ts";
 import { ContributorIdentity } from "./ContributorIdentity.tsx";
@@ -82,7 +82,7 @@ export function ProfileActivity({ login, actorId, census, showIdentity, badges, 
         />
       ) : null}
       {badges}
-      <DataState status={census.status} onRetry={census.onRetry} retryLabel="Retry profile">
+      <DataState status={census.status === "Stale" ? "Current" : census.status} onRetry={census.onRetry} retryLabel="Retry profile" skeleton={<Skeleton className="h-8" />}>
         {counts ? <PullRequestBar counts={counts} login={shownLogin} /> : null}
       </DataState>
       {children}

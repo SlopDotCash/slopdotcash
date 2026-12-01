@@ -1,6 +1,6 @@
 // spec/frontend/feePages.md, "A pay page offers a way to pay only from a record that equals the published terms"
 import { keepFeeLabel } from "@repo/backend/client";
-import { Address, Alert, Button, ExternalLink, PageHeader, Spinner, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
+import { Address, Alert, Button, ExternalLink, PageHeader, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
 import { ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { retryOnce, useAction, useNow, useOnce } from "../../app/hooks.ts";
@@ -47,14 +47,14 @@ function hasSavedStandingRequest(item: string): boolean {
 function StandingPayMounted({ githubId, item }: { githubId: string; item: string }) {
   const payRuntime = feeRuntime(standingSetup);
   const opened = useOpened(payRuntime, { kind: "standingDeposit", githubId, item });
-  if (opened.status === "running") return <Spinner label="Loading the payment form" />;
+  if (opened.status === "running") return <Skeleton shape="form" label="Loading the payment form" />;
   if (opened.status === "failed") return <Alert variant="destructive">{opened.message}</Alert>;
   return <StandingPayBound payRuntime={payRuntime} pay={opened.value} />;
 }
 
 function StandingPayBound({ payRuntime, pay }: { payRuntime: ReturnType<typeof feeRuntime>; pay: Parameters<typeof usePay>[1] }) {
   const { state, shown } = usePay(payRuntime, pay);
-  if (state === undefined || shown === undefined) return <Spinner label="Loading the payment form" />;
+  if (state === undefined || shown === undefined) return <Skeleton shape="form" label="Loading the payment form" />;
   return <PayForm runtime={payRuntime} pay={pay} state={state} shown={shown} noun="standing deposit" />;
 }
 
@@ -165,7 +165,7 @@ function SignedInDeposit({ runtime, githubId }: { runtime: PageRuntime; githubId
   const { busy, error, act } = useAction(runtime);
   const nowMs = useNow();
 
-  if (loaded.status === "running") return <Spinner label="Loading your standing deposit" />;
+  if (loaded.status === "running") return <Skeleton shape="form" label="Loading your standing deposit" />;
   if (loaded.status === "failed") {
     return (
       <Alert variant="destructive" action={<Button variant="outline" size="sm" onClick={() => retryOnce(runtime, key)}>Try again</Button>}>
@@ -272,7 +272,7 @@ export function StandingDepositPage({ runtime }: { runtime: PageRuntime }) {
       <p className="text-sm text-muted-foreground">One refundable SLOP deposit that stands in for the submission fee on your pull requests.</p>
       <Terms contract={STANDING_DEPOSIT_CONTRACT} />
       {shown === undefined || shown.view.status === "checking" ? (
-        <Spinner label="Checking sign-in" />
+        <Skeleton label="Checking sign-in" className="h-12 w-52" />
       ) : shown.view.status !== "signedIn" ? (
         <SignInPanel
           view={shown.view}

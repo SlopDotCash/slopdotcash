@@ -16,4 +16,9 @@ effect function defer() {
   return temporaryFailure
 }
 
-program({ services: webCrypto, commands: { defer, digest, refuse } }).runMain()
+effect function linger() {
+  try Effect.forkDetach(Effect.sleep("1 hour"))
+  try Console.log("inspected")
+}
+
+program({ services: webCrypto, commands: { defer, digest, linger, refuse } }).runMain()

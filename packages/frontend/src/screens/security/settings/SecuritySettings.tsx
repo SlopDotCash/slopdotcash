@@ -1,5 +1,5 @@
 // spec/security/program.md, "A program revision needs current owner authority and exact split rules"; spec/security/program.md, "Funding state comes only from a fresh finalized bounty-vault snapshot"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/frontend/ownerMonthly.md, "The funds view is loading, error or ready for the current owner only"
-import { Alert, Button, Disclosure, Spinner } from "@repo/ui";
+import { Alert, Button, Disclosure, Skeleton } from "@repo/ui";
 import { useState } from "react";
 import type { PageProps } from "../../../app/pages.ts";
 import type { PageRuntime } from "../../../app/runtime.vibe";
@@ -37,7 +37,7 @@ function Editor({ runtime, projectId, actor, onPublished, onRetry }: EditorProps
   const [published, setPublished] = useState<CurrentSettings | null>(null);
   const [lost, setLost] = useState<string | null>(null);
   if (lost !== null) return <Refused message={lost} label="Retry management access" onRetry={onRetry} />;
-  if (read.status === "running") return <Spinner label="Loading security settings" />;
+  if (read.status === "running") return <Skeleton shape="form" count={4} label="Loading security settings" />;
   if (read.status === "failed") return <Refused message={read.message} label="Try again" onRetry={onRetry} />;
   if (read.value.kind === "lost") return <Refused message={read.value.message} label="Retry management access" onRetry={onRetry} />;
   if (read.value.kind === "failed") return <Refused message={read.value.message} label="Try again" onRetry={onRetry} />;
@@ -67,7 +67,7 @@ function Editor({ runtime, projectId, actor, onPublished, onRetry }: EditorProps
 
 function Access({ runtime, projectId, actor, onPublished, onRetry }: EditorProps) {
   const access = useMounted(runtime, () => managementAccess(projectId, actor.githubId));
-  if (access.status === "running") return <Spinner label="Checking project access" />;
+  if (access.status === "running") return <Skeleton shape="form" count={4} label="Checking project access" />;
   if (access.status === "failed") return <Refused message={access.message} label="Retry management access" onRetry={onRetry} />;
   if (access.value.kind !== "done") return <Refused message={access.value.message} label="Retry management access" onRetry={onRetry} />;
   return <Editor runtime={runtime} projectId={projectId} actor={actor} onPublished={onPublished} onRetry={onRetry} />;
