@@ -1,13 +1,14 @@
 // spec/points/collectionMemo.md, "A collection runs in full without a usable memo, when forced or when the attribution rules changed"; spec/points/collectionMemo.md, "A collection reuses an earlier answer only while every input it was derived from is unchanged"; spec/points/collectionMemo.md, "The next memo records exactly the live version of every fenced answer and is written only after the snapshot"; spec/slopbot/historyReadAhead.md, "First history pages may be read ahead beside the loop within a bounded window and decide nothing"; spec/slopbot/historyReadAhead.md, "The in-order reader takes each empty warmed page once and reads every other page itself"; spec/points/assessmentAudit.md, "A replay qualifies only an exact merged scope, and its private review is staged only on request after exact readback"; spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/operations/release.md, "Normal releases need verified registry and GitHub collections for this environment"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, describe, it } from "@effect/vitest"
+import { Response as WebResponse } from "miniflare"
 import { webCrypto } from "@repo/platform/crypto"
 import { systemGit } from "@repo/platform/git"
-import { GitHub } from "@repo/platform/github"
+import { GitHub, github } from "@repo/platform/github"
 import { outboundVia } from "@repo/platform/http"
 import { temporaryFailure } from "@repo/platform/program"
 import { type GitHubFake, conditionalGitHub } from "@repo/platform/testing/github"
-import { internet } from "@repo/platform/testing/internet"
+import { type Handler, internet } from "@repo/platform/testing/internet"
 import { asFetch } from "@repo/platform/testing/quotes"
 import { type AuthorRow, type OpenedMemo, attributionChangedCodeAuditOneIn, attributionRulesDigest, attributionRulesHash, auditSample, audited, auditedAt, graphqlClient, openMemoFromEnv, writeMemo, writePartialMemo } from "@repo/points/collect"
 import { type CensusOutcome, type ValueCensus, ValueInputs } from "@repo/ports/points"
@@ -366,6 +367,40 @@ describe('Reach the same collection with fewer reads (spec/points/collectionMemo
   })
 })
 
+const secondMergedAt = "2026-11-10T13:00:00Z"
+
+effect function secondOutcome(world: Seeded) {
+  const head = try Effect.try(() => world.fake.world.addCommit(repository, { branch: "gadgets", parents: [world.base], message: "Add gadgets", author: "ada", date: "2026-11-09T12:00:00Z", files: { "gadgets.md": "gadgets\n" } }))
+  const merge = try Effect.try(() => world.fake.world.addCommit(repository, { branch: "gadgets-merged", parents: [world.merge, head], message: "Merge pull request #5", author: "ada", date: secondMergedAt, files: { "gadgets.md": "gadgets\n" } }))
+  const number = try Effect.try(() => world.fake.world.addPull({
+    repo: repository,
+    number: 5,
+    author: "ada",
+    title: "Add gadgets",
+    createdAt: "2026-11-09T13:00:00Z",
+    headSha: head,
+    commits: [head],
+    mergedAt: secondMergedAt,
+    mergeCommit: merge,
+    files: [{ path: "gadgets.md", status: "added" as const, additions: 1, deletions: 0, patch: "@@ -0,0 +1 @@\n+gadgets" }],
+  }))
+  const pull = try Effect.try(() => world.fake.world.pull(repository, number))
+  return { id: pull.nodeId, url: `https://github.com/${repository}/pull/${number}`, number, headRefOid: head, updatedAt: pull.updatedAt, mergedAt: secondMergedAt, closedAt: null, commits: [{ oid: head, author: null, parentCount: 1 }] } satisfies CensusOutcome
+}
+
+function unavailableAtFirst(world: Seeded, times: number, matches: (url: URL) => boolean) {
+  const seen = { failed: 0 }
+  const handler: Handler = (request) => {
+    if (seen.failed < times && matches(new URL(request.url))) {
+      seen.failed += 1
+      return new WebResponse("unavailable", { status: 503 })
+    }
+    return world.fake.handler(request)
+  }
+  const reads = Layer.provide(github({ token: Redacted.make(world.token), userAgent: "slopbot-evidence" }), outboundVia({ fetch: async (request) => asFetch(handler)(request) }))
+  return { reads, seen }
+}
+
 function valueOutcomes(count: number): ReadonlyArray<CensusOutcome> {
   return Array.from({ length: count }, (_, index) => ({ id: `PR_value_${index + 1}`, url: `https://github.com/${repository}/pull/${index + 1}`, number: index + 1, updatedAt: "2026-11-12T00:00:00Z", mergedAt: null }))
 }
@@ -587,6 +622,45 @@ describe('Collect publishes a verified window (spec/points/window.md, "Publicati
       const next = try collected(world, { ...world.env, SLOP_COLLECTION_MEMO: memo, SLOP_COLLECTION_MEMO_OUT: memo })
       try same({ stopped, kept: partial.length, next, complete: try recordedOutcomes(memo) }, { stopped: "ValueEvidenceRefused", kept: 1, next: "completed", complete: partial })
     }
+  })
+})
+
+describe('Resume a value read after a transient GitHub failure (spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/collectionMemo.md, "The next memo records exactly the live version of every fenced answer and is written only after the snapshot")', () => {
+  it.live("a retried attribution stage keeps the answers the memo already recorded and continues at the failed pull request", () => effect {
+    provide NodeServices.layer, webCrypto {
+      const fs = try FileSystem.FileSystem
+      const directory = try fs.makeTempDirectory()
+      const world = try seeded()
+      const first = try attributionOutcome(world)
+      const second = try secondOutcome(world)
+      const flaky = unavailableAtFirst(world, 1, (url) => url.pathname === `/repos/${repository}/pulls/${second.number}/reviews`)
+      const reads = { ...widgetsReads(world), github: flaky.reads } satisfies Reads
+      const before = requested(world, discoveryRead)
+      const retried = try attributed(reads, try memoFrom("", `${directory}/retried.json`), try cutoffWhere(first.id, false), { value: [], attribution: [first, second] })
+      try same(
+        { result: retried.result.kind === "loaded" ? "loaded" : retried.result, failed: flaky.seen.failed, stats: retried.stats, recorded: [...retried.recorded].sort(), firstDiscovery: requested(world, discoveryRead) - before },
+        { result: "loaded", failed: 1, stats: stats(0, 2, 0, 0, 0), recorded: [first.id, second.id].sort(), firstDiscovery: 1 },
+      )
+    }
+  })
+
+  it.live("a retried decision stage decides every source once, in order, and reads no decided history again", () => effect {
+    const world = try seeded()
+    const gadgets = try Effect.try(() => world.fake.world.addRepo({ id: 7399, owner: "ada", name: "gadgets", files: { "README.md": "gadgets\n" } }))
+    const registered = [policyOf(world), { id: "ada/gadgets", projectId: "gadgets", integrationBranch: "main", expectedNodeId: gadgets.nodeId, aliases: [] }] satisfies ReadonlyArray<RegisteredRepository>
+    const value = [...valueOutcomes(2), { id: "PR_gadget_9", url: "https://github.com/ada/gadgets/pull/9", number: 9, updatedAt: "2026-11-12T00:00:00Z", mergedAt: null }] satisfies ReadonlyArray<CensusOutcome>
+    const expected = ["joint:1", "joint:2", "joint:9", "single:1", "single:2", "single:9"]
+    const runs: Array<{ readonly decided: unknown; readonly failed: number; readonly asked: ReadonlyArray<string> }> = []
+    for (const [concurrency, times] of [[1, 1], [2, 2]] as const) {
+      const flaky = unavailableAtFirst(world, times, (url) => url.pathname === "/repos/ada/gadgets")
+      const feed = feedOf()
+      provide inputsOver({ ...widgetsReads(world), github: flaky.reads, repositories: registered }, feed, { feedConcurrency: concurrency }) {
+        const result = try loaded({ value, attribution: [] })
+        runs.push({ decided: result.kind === "loaded" ? result.inputs.valueDecisions.map((row) => row.sourceId) : result, failed: flaky.seen.failed, asked: [...feed.asked].sort() })
+      }
+    }
+    const ids = value.map((outcome) => outcome.id)
+    try same(runs, [{ decided: ids, failed: 1, asked: expected }, { decided: ids, failed: 2, asked: expected }])
   })
 })
 

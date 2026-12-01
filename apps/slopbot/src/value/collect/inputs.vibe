@@ -110,6 +110,8 @@ interface Run {
   readonly jointDecisions: Map<string, JointDecision>
   readonly held: HeldWorkUnit[]
   readonly legacy: Map<string, string | null>
+  readonly attributed: Map<string, AttributionAnswer>
+  reusable: Map<string, AttributionMemoEntry> | undefined
   recorder: AttributionRecorder | undefined
 }
 
@@ -490,11 +492,12 @@ effect function attributions(run: Run, outcomes: ReadonlyArray<CensusOutcome>, o
   const memo = run.options.memo
   const log = memo?.log ?? run.options.attributionLog
   const eligible = new Map<string, ReadonlySet<string>>(outcomes.map((outcome) => [outcome.id, eligibleCommitShas(outcome, owners)] as const))
-  const reusable = memo === undefined ? new Map<string, AttributionMemoEntry>() : try reusableEntries(run, memo, outcomes, eligible)
-  const answers = new Map<string, AttributionAnswer>()
-  if (memo !== undefined) {
+  const reusable = run.reusable ?? (memo === undefined ? new Map<string, AttributionMemoEntry>() : try reusableEntries(run, memo, outcomes, eligible))
+  run.reusable = reusable
+  const answers = run.attributed
+  if (memo !== undefined && (answers.size === 0 || memo.session.state().phase === "Auditing")) {
     for (const outcome of outcomes) {
-      if (!reusable.has(outcome.id)) continue
+      if (answers.has(outcome.id) || !reusable.has(outcome.id)) continue
       const sample = try auditSample(outcome.id, memo.cutoffAt)
       if (!auditedAt(sample, memo.session.auditOneIn)) continue
       const pull = `${repositoryOf(outcome.url)}#${outcome.number}`
@@ -537,6 +540,7 @@ effect function attributions(run: Run, outcomes: ReadonlyArray<CensusOutcome>, o
         (result) => (result.answer.kind === "hold" ? `${result.how}, hold` : result.how),
       )
       answer = resolved.answer
+      answers.set(outcome.id, answer)
     }
     if (answer.kind === "hold") found.holds.push({ sourceId: outcome.id, limitations: answer.limitations })
     else if (answer.kind === "authors") found.credits.push(...answer.credits)
@@ -740,6 +744,8 @@ effect function loaded(options: ValueInputsOptions, input: ValueCensus) {
     jointDecisions: new Map(),
     held: [],
     legacy: new Map(),
+    attributed: new Map(),
+    reusable: undefined,
     recorder: undefined,
   }
   const github = try GitHub
@@ -748,15 +754,21 @@ effect function loaded(options: ValueInputsOptions, input: ValueCensus) {
   return try Effect.provide(provideService(provideService(effect {
     const found = try valueRead("retained attribution", attributions(run, input.attribution, acceptedCommitOwners(census)))
     const valueDecisions: SourceDecision[] = []
+    const resumed = { decided: 0, attempts: 0 }
     try valueRead("assessment decisions", scoped(effect {
-      if (readsAhead(concurrency, input.value.length)) try reading.start(try warmTargets(run, input.value))
+      const reader = resumed.attempts === 0 ? reading : try readAhead(concurrency, input.value.length)
+      resumed.attempts += 1
+      if (resumed.decided > 0) try reader.advance(resumed.decided - 1)
+      if (readsAhead(concurrency, input.value.length)) try reader.start(try warmTargets(run, input.value))
       try Effect.ensuring(effect {
         for (const [index, outcome] of input.value.entries()) {
-          try reading.advance(index)
-          const decision = try outcomeDecision(run, outcome, index + 1, reading)
+          if (index < resumed.decided) continue
+          try reader.advance(index)
+          const decision = try outcomeDecision(run, outcome, index + 1, reader)
           if (decision !== undefined) valueDecisions.push({ sourceId: outcome.id, decision })
+          resumed.decided = index + 1
         }
-      }, reading.stop())
+      }, reader.stop())
     }))
     return {
       valueDecisions,
