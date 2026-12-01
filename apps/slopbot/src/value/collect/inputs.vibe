@@ -111,6 +111,7 @@ interface Run {
   readonly jointDecisions: Map<string, JointDecision>
   readonly held: HeldWorkUnit[]
   readonly legacy: Map<string, string | null>
+  readonly attributed: Map<string, AttributionAnswer>
   readonly histories: HistoryPages
   recorder: AttributionRecorder | undefined
 }
@@ -493,10 +494,10 @@ effect function attributions(run: Run, outcomes: ReadonlyArray<CensusOutcome>, o
   const log = memo?.log ?? run.options.attributionLog
   const eligible = new Map<string, ReadonlySet<string>>(outcomes.map((outcome) => [outcome.id, eligibleCommitShas(outcome, owners)] as const))
   const reusable = memo === undefined ? new Map<string, AttributionMemoEntry>() : try reusableEntries(run, memo, outcomes, eligible)
-  const answers = new Map<string, AttributionAnswer>()
+  const answers = run.attributed
   if (memo !== undefined) {
     for (const outcome of outcomes) {
-      if (!reusable.has(outcome.id)) continue
+      if (answers.has(outcome.id) || !reusable.has(outcome.id)) continue
       const sample = try auditSample(outcome.id, memo.cutoffAt)
       if (!auditedAt(sample, memo.session.auditOneIn)) continue
       const pull = `${repositoryOf(outcome.url)}#${outcome.number}`
@@ -539,6 +540,7 @@ effect function attributions(run: Run, outcomes: ReadonlyArray<CensusOutcome>, o
         (result) => (result.answer.kind === "hold" ? `${result.how}, hold` : result.how),
       )
       answer = resolved.answer
+      answers.set(outcome.id, answer)
     }
     if (answer.kind === "hold") found.holds.push({ sourceId: outcome.id, limitations: answer.limitations })
     else if (answer.kind === "authors") found.credits.push(...answer.credits)
@@ -750,6 +752,7 @@ effect function loaded(options: ValueInputsOptions, input: ValueCensus) {
     jointDecisions: new Map(),
     held: [],
     legacy: new Map(),
+    attributed: new Map(),
     histories: historyPages(),
     recorder: undefined,
   }
@@ -760,6 +763,10 @@ effect function loaded(options: ValueInputsOptions, input: ValueCensus) {
     const found = try valueRead("retained attribution", attributions(run, input.attribution, acceptedCommitOwners(census)))
     const valueDecisions = try valueRead("assessment decisions", scoped(effect {
       const decided: SourceDecision[] = []
+      run.groups.clear()
+      run.observedGroups.clear()
+      run.jointDecisions.clear()
+      run.held.length = 0
       const copied = try run.histories.begin(try firstTarget(run, input.value))
       const reading = try readAhead(copied ? 1 : concurrency, input.value.length)
       if (copyReadsAhead(copied, concurrency, input.value.length)) try reading.start(try warmTargets(run, input.value))

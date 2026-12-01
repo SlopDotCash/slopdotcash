@@ -386,8 +386,10 @@ describe('Save waiting on the first history pages without changing a decision (s
     const copied = try historiesAt(world, 6, [], true)
     try same({ result: copied.result, asked: copied.asked, peak: copied.peak, paged: paged.asked.length }, { result: paged.result, asked: ["joint:journal", "single:journal"], peak: 1, paged: 16 })
   })
+})
 
-  it.live("a stage retried after a GitHub server error decides each outcome once and reads ahead again", () => effect {
+describe('A stage retried after a GitHub server error answers as one clean read (spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/slopbot/historyReadAhead.md, "First history pages may be read ahead beside the loop within a bounded window and decide nothing"; spec/points/collectionMemo.md, "The next memo records exactly the live version of every fenced answer and is written only after the snapshot")', () => {
+  it.live("the assessment stage decides each outcome once and reads ahead again", () => effect {
     const world = try seeded()
     try Effect.try(() => world.fake.world.addRepo({ id: 7399, owner: "ada", name: "gadgets", files: { "README.md": "hello\n" } }))
     const gadgets: RegisteredRepository = { id: "ada/gadgets", projectId: "gadgets", integrationBranch: "main", expectedNodeId: null, aliases: [] }
@@ -404,16 +406,34 @@ describe('Save waiting on the first history pages without changing a decision (s
       try same({
         kind: result.kind,
         decided: "inputs" in result ? result.inputs.valueDecisions.map((row) => row.sourceId) : [],
-        firstPass: feed.asked.slice(0, 6).sort(),
+        firstAttempt: feed.asked.slice(0, 6).sort(),
         aheadAgain: feed.asked.slice(6, 8),
         asked: feed.asked.length,
       }, {
         kind: "loaded",
         decided: census.map((outcome) => outcome.id),
-        firstPass: ["joint:1", "joint:2", "joint:3", "single:1", "single:2", "single:3"],
+        firstAttempt: ["joint:1", "joint:2", "joint:3", "single:1", "single:2", "single:3"],
         aheadAgain: ["joint:1", "joint:2"],
         asked: 14,
       })
+    }
+  })
+
+  it.live("the attribution stage keeps the answers of its first attempt, so the collection memo records each once", () => effect {
+    provide NodeServices.layer, webCrypto {
+      const fs = try FileSystem.FileSystem
+      const directory = try fs.makeTempDirectory()
+      const kept = try seededKept()
+      const carried = try Effect.try(() => kept.fake.world.pull(keptRepository, 2))
+      const repaired = try Effect.try(() => kept.fake.world.pull(keptRepository, 12))
+      const first = { id: carried.nodeId, url: pullUrl(2), number: 2, headRefOid: kept.copy, updatedAt: carried.updatedAt, mergedAt: "2026-11-05T00:00:00Z", closedAt: null, commits: [{ oid: kept.copy, author: null, parentCount: 1 }] } satisfies CensusOutcome
+      const second = { id: repaired.nodeId, url: pullUrl(12), number: 12, headRefOid: kept.repair, updatedAt: repaired.updatedAt, mergedAt: "2026-11-10T10:00:00Z", closedAt: null, commits: [{ oid: kept.sharedBase, author: null, parentCount: 1 }, { oid: kept.repair, author: null, parentCount: 1 }] } satisfies CensusOutcome
+      const reads = { fake: kept.fake, token: kept.token, github: githubOverKept(kept), repositories: [registeredKept(kept)] } satisfies Reads
+      const clean = try attributed(reads, try memoFrom("", `${directory}/clean.json`), try cutoffWhere(first.id, false), { value: [], attribution: [first, second] })
+      try Effect.try(() => kept.fake.failNext(/^GET \/repos\/ada\/kept\/pulls\/12$/u, { status: 503 }))
+      const retried = try attributed(reads, try memoFrom("", `${directory}/retried.json`), try cutoffWhere(first.id, false), { value: [], attribution: [first, second] })
+      try same({ result: retried.result, live: retried.stats.live, recorded: retried.recorded }, { result: clean.result, live: clean.stats.live, recorded: clean.recorded })
+      try same(clean.result.kind, "loaded")
     }
   })
 })
