@@ -28,7 +28,7 @@ jobs:
       (github.event_name == 'schedule' && github.event.schedule == '17 * * * *') ||
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.operation == 'production-watch')
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 25
     concurrency:
       group: slop-production-watch
       cancel-in-progress: false
@@ -52,7 +52,7 @@ jobs:
       (github.event_name == 'schedule' && github.event.schedule == '47 * * * *') ||
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.operation == 'intake-watch')
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 25
     concurrency:
       group: slop-intake-watch
       cancel-in-progress: false
@@ -76,7 +76,7 @@ jobs:
       (github.event_name == 'schedule' && github.event.schedule == '47 * * * *') ||
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.operation == 'referral-roots')
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 25
     concurrency:
       group: slop-referral-root-watch
       cancel-in-progress: false
