@@ -10,8 +10,8 @@ export { FeedRefused, ValueFeedUnavailable } from "../feeds/authoritative.vibe"
 export { audited, auditedAt } from "../../../gen/points__collectionMemo.effect.vibe"
 export {
   ATTRIBUTION_RULES_VERSION, IMPLEMENTATION_MEMO_RULES_VERSION, type AttributionLog, type AttributionMemoEntry, type AttributionMemoFence, type AttributionMemoResult,
-  type AttributionPullDependency, type AttributionReferenceDependency, type AuthorRow, type CollectionMemoFile, type CommitLineRow, type LiveAnswer, MemoInvalid, MemoRefused,
-  type MemoSession, type MemoStats, type OpenedMemo, type RulesSource, attributionAuditOneIn, attributionChangedCodeAuditOneIn, attributionRefreshAge, attributionRefreshMs,
+  type AttributionPullDependency, type AttributionReadDependency, type AttributionReferenceDependency, type AuthorRow, type CollectionMemoFile, type CommitLineRow, type LiveAnswer, MemoInvalid, MemoRefused,
+  type MemoSession, type MemoStats, type OpenedMemo, type RulesSource, attributionAuditOneIn, attributionChangedCodeAuditOneIn, attributionReadLimit, attributionRefreshAge, attributionRefreshMs,
   attributionRulesDigest, attributionRulesHash, attributionRulesSources, attributionRulesVersion, auditSample, canonicalJson, collectionMemoFormat, collectionMemoStatsLines, implementationMemoAuditOneIn, implementationMemoChangedCodeAuditOneIn,
   implementationMemoRulesVersion, openMemoFromEnv, rulesDigest, sameFence, slowAttributionMs, watchAttribution, writeMemo, writePartialMemo,
 } from "../memo/memo.vibe"
