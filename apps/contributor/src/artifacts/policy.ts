@@ -212,6 +212,12 @@ export function hasTrajectorySemantics(value: unknown): boolean {
   );
 }
 
+function nextDetailsDepth(depth: number, line: string): number {
+  const opened = (line.match(/<details\b/gi) ?? []).length;
+  const closed = (line.match(/<\/details>/gi) ?? []).length;
+  return Math.max(0, depth + opened - closed);
+}
+
 function boundRowBlock(block: string): string {
   const lines = block.split(/\r?\n/);
   const out: string[] = [];
@@ -223,6 +229,7 @@ function boundRowBlock(block: string): string {
       if (line.trim() === "") continue;
       started = true;
       out.push(line);
+      detailsDepth = nextDetailsDepth(detailsDepth, line);
       continue;
     }
     const trimmed = line.trim();
@@ -242,9 +249,7 @@ function boundRowBlock(block: string): string {
     if (/<!--\s*evidence-row:/i.test(trimmed)) break;
     if (detailsDepth === 0 && /^[-*]\s/.test(line) && !/^\s/.test(line)) break;
     out.push(line);
-    detailsDepth += (line.match(/<details\b/gi) ?? []).length;
-    detailsDepth -= (line.match(/<\/details>/gi) ?? []).length;
-    detailsDepth = Math.max(0, detailsDepth);
+    detailsDepth = nextDetailsDepth(detailsDepth, line);
   }
   return out.join("\n").trim();
 }
