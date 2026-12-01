@@ -6,7 +6,7 @@ safe under hostile input.
 
 ## MVP scope and phase gate
 
-The [canonical Slop PRD](docs/slop-product-requirements.md) defines
+The [canonical Slop PRD](slop-product-requirements.md) defines
 product scope, acceptance, and completion.
 The Google Docs version mirrors the repository PRD. The repository governs.
 Read the PRD before selecting work, proposing a change, reviewing a PR, or
@@ -351,7 +351,7 @@ retain required checks. Do not add artificial application tests for prose.
 
 ## Quality gate
 
-Follow [PRD section 12](docs/slop-product-requirements.md#12-state-correctness-and-quint-verification)
+Follow [PRD section 12](slop-product-requirements.md#12-state-correctness-and-quint-verification)
 for every explicit or implicit state change. Update its Quint model, source
 mapping, assumptions and reachable scenarios. Exercise the real affected
 success, refusal, failure, retry, expiry, cancellation, concurrent and recovery
