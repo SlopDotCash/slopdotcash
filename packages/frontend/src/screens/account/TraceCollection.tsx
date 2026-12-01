@@ -1,5 +1,5 @@
 // spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"
-import { Alert, Button, EmptyState, Spinner, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
+import { Alert, Button, EmptyState, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
 import { Cause, Exit } from "effect";
 import { useState } from "react";
 import { retryOnce, useOnce } from "../../app/hooks.ts";
@@ -97,7 +97,18 @@ export function TraceCollection({ runtime, githubId }: { runtime: PageRuntime; g
     </p>
   );
 
-  if (loaded.status === "running") return <Spinner label="Loading your traces" />;
+  if (loaded.status === "running") {
+    return (
+      <div className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4">
+        {lead}
+        <div role="status" className="flex flex-col gap-2">
+          <span className="sr-only">Loading your traces</span>
+          <Skeleton className="h-3 w-48" />
+          {[0, 1, 2].map((row) => <Skeleton key={row} className="h-8" />)}
+        </div>
+      </div>
+    );
+  }
   if (loaded.status === "failed") {
     return (
       <div className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4">
