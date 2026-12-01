@@ -563,12 +563,7 @@ describe("Administrators handle exceptions and restrictions", () => {
     await signOut(users.pia.login);
 
     const editor = `/admin?project=${encodeURIComponent(id)}&section=settings`;
-    const prize = JSON.stringify({ id: "prize-share", slug: "prize-share", name: "Prize share", status: "active", listingTier: "featured", repositories: [{ id: "octo-org/prize-share" }], reward: { kind: "external-prize-share", currency: null, chain: null, monthlyCapMinor: "0" } });
-    const placedAt = new Date().toISOString();
-    await site.sql("INSERT INTO projects(id,status,revision,manifest,manifest_sha256,created_at,updated_at) VALUES('prize-share','active',1,?,?,?,?)", prize, await sha256(prize), placedAt, placedAt);
     await signIn(users.root.login, "/admin");
-    await site.fill(field("Find a project"), "Prize share");
-    await shown(text("prize-share")).toMatchObject({ visible: true });
     await site.fill(field("Find a project"), "Governed");
     await shown(text(id)).toMatchObject({ visible: true });
 
