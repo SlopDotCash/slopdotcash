@@ -402,7 +402,8 @@ one pull request, the structural check passed and no earlier finalized run
 holds the same digest (a cross-run fact the shell reads). The public
 qualification feed (`GET /api/v1/trace-qualifications`) lists only qualifying
 runs of open, unbanned accounts, with run, author, project, repository, pull
-request node, digest and finalization time, in the order the checks were
+request node, digest, finalization time, terms version and doubling status,
+in the order the checks were
 recorded, so a reader that keeps its cursor misses no later check.
 
 ```quint
