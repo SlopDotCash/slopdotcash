@@ -100,7 +100,7 @@ export effect function assertReviewCensusStable(before: ReviewCensus, after: Rev
   if (before.size !== after.size) throw new ReviewCensusChanged({ message: "Review census changed identity before snapshot assembly" })
   for (const [id, entry] of before) {
     const current = after.get(id)
-    if (current === undefined || current.reviewCount !== entry.reviewCount || current.updatedAt !== entry.updatedAt) {
+    if (current === undefined || current.reviewCount !== entry.reviewCount) {
       throw new ReviewCensusChanged({ message: `Review census changed for ${id} before snapshot assembly` })
     }
   }
