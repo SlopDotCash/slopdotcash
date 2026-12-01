@@ -278,17 +278,13 @@ const submissionPattern = /^ss_[A-Za-z0-9_-]{8,72}$/u;
 const grantPattern = /^grant_[a-z_]{3,40}$/u;
 
 export type CaseRows = {
-  /** The rows of the listed cases that `known` does not already show as reports. */
   readonly rows: ReactNode;
-  /** The cases those rows show. */
   readonly ids: ReadonlyArray<string>;
 };
 
 export type CaseRowsSlot = {
-  /** The maintainer's filter, shown beside the reports heading. */
   controls: ReactNode;
   rows: (known: ReadonlyArray<string>) => CaseRows;
-  /** The control back to the list and the selected case, shown below the row that opened it. */
   opened: ReactNode;
 };
 
@@ -320,7 +316,7 @@ function returned(): { readonly focusId: string | null; readonly grantError: str
 }
 
 function summaryOf(record: SecurityCase): CaseSummary {
-  return { id: record.id, advisory: record.advisory ?? null, nextStep: record.nextStep, nextStepDueAt: record.nextStepDueAt, award: awardShort(record) };
+  return { id: record.id, advisory: record.advisory ?? null, nextStep: record.nextStep, nextStepDueAt: record.nextStepDueAt, award: record.award && record.terms ? awardShort(record) : null };
 }
 
 function detailOf(read: Settled<ReportRead>): DetailRead {

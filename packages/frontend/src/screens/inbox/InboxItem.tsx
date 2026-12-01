@@ -84,7 +84,6 @@ export function InboxItem({ notice, busy = false, onMark, onAcknowledge }: Inbox
   );
 }
 
-/** Rows in the shape of Inbox rows while they load. */
 export function RowsSkeleton({ rows = 4 }: { rows?: number }) {
   return (
     <ul aria-hidden>

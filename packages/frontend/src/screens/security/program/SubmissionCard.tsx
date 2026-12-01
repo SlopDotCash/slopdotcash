@@ -36,7 +36,6 @@ export type SubmissionCardProps = {
   report?: ReactNode;
   /** The reporter's deposit line, when the report or its case carries one. */
   deposit?: ReactNode;
-  /** This report's case, shown below its row while the case is open. */
   caseDetail?: ReactNode;
   onAct: (request: SubmissionRequest) => void;
   onOpenCase: (caseId: string) => void;
@@ -89,6 +88,7 @@ export function SubmissionCard(props: SubmissionCardProps) {
   const intake = submission.intake;
   const github = intake !== null && submission.state !== "draft" ? githubSubmissionStatus(submission, nowMs) : null;
   const opened = caseDetail !== undefined && caseDetail !== null;
+  const nextStep = caseRecord?.nextStep ?? github;
   return (
     <>
       <ListItem
@@ -99,17 +99,18 @@ export function SubmissionCard(props: SubmissionCardProps) {
             {reference === null ? submission.projectId : `${submission.projectId} · ${reference}`}
           </button>
         }
-        detail={caseRecord?.nextStep ?? github ?? undefined}
+        detail={opened ? (github ?? undefined) : nextStep === null ? undefined : <span className="whitespace-normal">{nextStep}</span>}
         trailing={
           <span className="inline-flex flex-wrap items-center justify-end gap-2">
             <Status presentation={{ tone: "Neutral", icon: "Dot", label: submissionStatus(submission, nowMs) }} />
-            {caseRecord?.nextStepDueAt ? (
+            {caseRecord?.nextStepDueAt && !opened ? (
               <span title="Due" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                 <Clock aria-hidden className="size-3.5" />
                 <span className="sr-only">Due </span>
                 {utc(caseRecord.nextStepDueAt)}
               </span>
             ) : null}
+            {caseRecord?.award && !opened ? <Status title="Award" presentation={{ tone: "Neutral", icon: "Wallet", label: caseRecord.award }} /> : null}
           </span>
         }
         actions={
@@ -125,7 +126,7 @@ export function SubmissionCard(props: SubmissionCardProps) {
           {deposit}
           {expanded ? (
             <>
-              {caseRecord !== undefined && github !== null ? <p className="text-muted-foreground">{github}</p> : null}
+              {caseRecord !== undefined && github !== null && !opened ? <p className="text-muted-foreground">{github}</p> : null}
               {intake === null ? null : (
                 <>
                   <p title="Slop receipt" className="flex items-center gap-2 text-muted-foreground">
@@ -196,7 +197,6 @@ export type SubmissionEntryProps = {
   focused: boolean;
   /** The private report, mounted by its reader under this report's heading references. */
   report?: (headings: DetailHeadings) => ReactNode;
-  /** This report's case, shown below its row while the case is open. */
   caseDetail?: ReactNode;
   onUpdated: (submission: SubmissionView) => void;
   onOpenCase: (caseId: string) => void;
@@ -267,9 +267,12 @@ export function SubmissionEntry(props: SubmissionEntryProps) {
   if (opened.status === "running") return null;
   if (opened.status === "failed")
     return (
-      <li className="py-3">
-        <Alert variant="destructive">{opened.message}</Alert>
-      </li>
+      <>
+        <li className="py-3">
+          <Alert variant="destructive">{opened.message}</Alert>
+        </li>
+        {props.caseDetail ? <li className="flex flex-col gap-3 border-b border-border pb-4 pl-12 text-sm text-foreground last:border-0">{props.caseDetail}</li> : null}
+      </>
     );
   return <Opened {...props} headings={opened.value.headings} kept={opened.value.text} />;
 }

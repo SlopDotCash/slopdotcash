@@ -25,13 +25,9 @@ export type SubmissionsPanelProps = {
   onRefresh: () => void;
   /** One report, as `SubmissionEntry` shows it: its row and, when open, what lies below it. */
   entry: (submission: SubmissionView, caseRecord: CaseSummary | undefined, focused: boolean) => ReactNode;
-  /** Controls beside the heading, such as the maintainer's filter. */
   controls?: ReactNode;
-  /** Rows of the cases no listed report already shows. */
   caseRows?: ReactNode;
-  /** Whether a case is listed in `caseRows`. */
   hasCaseRows?: boolean;
-  /** What stands in for an empty list; nothing by default. */
   empty?: ReactNode;
 };
 
@@ -93,12 +89,16 @@ export function SubmissionsPanel({ list, cases, focusId, grantError, shows = eve
         </p>
       )}
       {grantError === null ? null : <Alert variant="destructive">{grantErrors[grantError] ?? grantErrors.grant_exchange_failed}</Alert>}
-      <ul aria-labelledby="security-submissions-heading">
-        {ordered.map((submission) => (
-          <Fragment key={submission.id}>{entry(submission, caseOf(submission), submission.id === focusId)}</Fragment>
-        ))}
-        {caseRows}
-      </ul>
+      {ordered.length === 0 && !hasCaseRows ? (
+        <p className="text-muted-foreground">No reports</p>
+      ) : (
+        <ul aria-labelledby="security-submissions-heading">
+          {ordered.map((submission) => (
+            <Fragment key={submission.id}>{entry(submission, caseOf(submission), submission.id === focusId)}</Fragment>
+          ))}
+          {caseRows}
+        </ul>
+      )}
     </section>
   );
 }

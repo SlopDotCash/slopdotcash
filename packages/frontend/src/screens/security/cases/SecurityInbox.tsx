@@ -1,7 +1,6 @@
 // spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/frontend/navigation.md, "An identity refresh applies only within the navigation lifetime that requested it"; spec/frontend/reportDetails.md, "An individual mount or close changes only its own submission"
 import { Alert, Button, DataState, Field, ListItem, Select, Status } from "@repo/ui";
 import { ArrowLeft, Clock, LockKeyhole, RotateCcw } from "lucide-react";
-import { formatDateTime } from "../../../app/format.ts";
 import { type ReactNode, useRef, useState } from "react";
 import type { PageRuntime } from "../../../app/runtime.vibe";
 import { SignInPanel } from "../../../app/SignInPanel.tsx";
@@ -12,6 +11,7 @@ import { type CaseList, type SecurityCase, caseOf } from "./case.schema.ts";
 import { CaseDetail, type PaymentSlot } from "./CaseDetail.tsx";
 import { type CaseRows, type CaseRowsSlot, SecurityReports } from "./LinkReports.tsx";
 import { RowsSkeleton } from "../../inbox/InboxItem.tsx";
+import { utc } from "../program/summary.ts";
 import { type ReportFilter, awardShort, badge, caseTitle, filterOption, listPresentation, matchesReport, reportFilters } from "./labels.ts";
 import { RetryButton, StaleNotice } from "./parts.tsx";
 import { type CasesRuntime, casesRuntime, loadCases, openCase, recheckSession, watchCases } from "./runtime.vibe";
@@ -55,18 +55,18 @@ function CaseRow({ record, selected, onOpen, opened }: { record: SecurityCase; s
             {`${record.projectId} · ${caseTitle(record)}`}
           </button>
         }
-        detail={record.nextStep}
+        detail={selected ? undefined : <span className="whitespace-normal">{record.nextStep}</span>}
         trailing={
           <span className="inline-flex flex-wrap items-center justify-end gap-2">
             <Status presentation={listPresentation(record)} />
-            {record.nextStepDueAt ? (
+            {record.nextStepDueAt && !selected ? (
               <span title="Due" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
                 <Clock aria-hidden className="size-3.5" />
                 <span className="sr-only">Due </span>
-                {formatDateTime(record.nextStepDueAt)}
+                {utc(record.nextStepDueAt)}
               </span>
             ) : null}
-            {record.award && record.terms ? <Status title="Award" presentation={badge(awardShort(record))} /> : null}
+            {record.award && record.terms && !selected ? <Status title="Award" presentation={{ tone: "Neutral", icon: "Wallet", label: awardShort(record) }} /> : null}
           </span>
         }
       />

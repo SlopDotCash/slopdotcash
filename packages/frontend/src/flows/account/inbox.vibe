@@ -31,7 +31,6 @@ export interface InboxView {
   readonly actionError: string | undefined
   readonly busy: boolean
   readonly hasNewer: boolean
-  readonly loadedAt: number
 }
 
 const recipientPattern = /^[1-9][0-9]{0,19}$/u
@@ -88,7 +87,7 @@ function signedOutBy(failure: ReadFailure | undefined): boolean {
   return failure?._tag === "Refused" && failure.status === 401
 }
 
-const loadingView: InboxView = { status: "loading", recipient: null, page: undefined, message: undefined, done: undefined, actionError: undefined, busy: false, hasNewer: false, loadedAt: 0 }
+const loadingView: InboxView = { status: "loading", recipient: null, page: undefined, message: undefined, done: undefined, actionError: undefined, busy: false, hasNewer: false }
 
 export service Inbox {
   readonly reads: Resource<NotificationsPage>
@@ -181,8 +180,7 @@ export const inboxLayer = Layer.effect(Inbox, effect {
       if (!(try browser.acceptPrivate({ actorId: actorNumber(page.recipientGithubId), epoch: lifetime.epoch }, page.notifications.length, true))) return try failed(inboxMessages.accountChanged)
       const asked = cursor
       if ((try acceptRecipient(page.recipientGithubId)) && asked !== null) return try read(mine)
-      const loadedAt = try Clock.currentTimeMillis
-      return try update((view) => ({ ...view, status: "ready", page, message: undefined, loadedAt }))
+      return try update((view) => ({ ...view, status: "ready", page, message: undefined }))
     }
     if (signedOutBy(reads.failure())) return try signedOut()
     return try revalidated(mine)
