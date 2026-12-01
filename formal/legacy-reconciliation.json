@@ -10164,7 +10164,7 @@
         "readFailure": {
           "status": "gap",
           "spec": "spec/slopbot/assessmentInbox.md",
-          "note": "A storage read failure while reading contexts/rows/manifest is not modelled; add a transition to Unavailable (500 direct, 200 with queue unavailable for the bundled Inbox) that never publishes an empty queue."
+          "note": "A storage read failure while reading contexts/rows/manifest is not modelled; add a transition to Unavailable (500 on the queue route) that never publishes an empty queue."
         },
         "recordCompletion": {
           "status": "rule",
@@ -10209,7 +10209,7 @@
           "defs": [
             "read"
           ],
-          "note": "An invalid cursor makes the read Unavailable with 400 direct or 200 bundled; cursor parsing itself is outside the projection. Owner decision of 30 November 2026 removed the bundled Inbox route; the queue answers only on its own route."
+          "note": "An invalid cursor makes the read Unavailable with 400; cursor parsing itself is outside the projection. Owner decision of 30 November 2026 removed the bundled Inbox route; the queue answers only on its own route."
         }
       },
       "scenarios": {
@@ -10232,7 +10232,7 @@
           "defs": [
             "complete"
           ],
-          "note": "A manifest change on the bundled route is Unavailable with status 200, keeping ordinary notices. Owner decision of 30 November 2026 removed the bundled Inbox route; the queue answers only on its own route."
+          "note": "A manifest change during the read makes the queue route Unavailable with 503. Owner decision of 30 November 2026 removed the bundled Inbox route this scenario named; the queue answers only on its own route."
         },
         "changedRepositoryIdentityIsUnavailableTest": {
           "status": "rule",
@@ -10311,7 +10311,7 @@
           "defs": [
             "read"
           ],
-          "note": "An invalid cursor yields Unavailable; the bundled route answers 200 with ordinary notices kept, the direct route 400. Owner decision of 30 November 2026 removed the bundled Inbox route; the queue answers only on its own route."
+          "note": "An invalid cursor yields Unavailable with 400 on the queue route. Owner decision of 30 November 2026 removed the bundled Inbox route this scenario named; the queue answers only on its own route."
         },
         "manifestChangeAfterAccessRefusesQueueTest": {
           "status": "rule",
@@ -54167,7 +54167,7 @@
           "defs": [
             "browserQueue"
           ],
-          "note": "An Unavailable queue for the same actor yields QueueRetry; the ordinary Inbox is kept (lawBundledUnavailableKeepsOrdinaryInbox)."
+          "note": "An Unavailable queue for the same actor yields QueueRetry; the page that mounts the queue is kept."
         },
         "sessionOutageHidesParentTest": {
           "status": "rule",
