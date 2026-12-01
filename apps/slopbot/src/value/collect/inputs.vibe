@@ -788,7 +788,12 @@ function endpointFamily(path: string) {
 }
 
 effect function valueRead<A, E, R>(stage: ValueReadStage, read: A!E!R) {
-  return read catch effect (error) => {
+  const retried = retry(read, {
+    times: 4,
+    schedule: Schedule.exponential("1 second"),
+    while: (error: E) => error instanceof GitHubUnavailable && (error.status === undefined || error.status >= 500),
+  })
+  return retried catch effect (error) => {
     if (!(error instanceof GitHubUnavailable)) throw error
     const { path, status } = error
     const http = status !== undefined && Number.isInteger(status) && status >= 100 && status <= 599 ? `, HTTP ${status}` : ""
