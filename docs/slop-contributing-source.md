@@ -391,7 +391,7 @@ synced project identities. Do not commit the generated snapshot.
 
 For local pull-request checks without live GitHub ingestion, replace only
 `leaderboard:generate` with the validated public-snapshot preparation in
-[Local review checks](README.md#local-review-checks). Stop if preparation
+[Local review checks](https://github.com/SlopDotCash/slopdotcash/blob/1ab0580604d66f57f662a6b47fab89b2a11e7da3/README.md#local-review-checks). Stop if preparation
 fails; a leftover ledger is not valid evidence. Normal releases collect fresh
 GitHub data. An explicit manual `main` release may instead validate and retain
 the last published production leaderboard and profiles, including their
