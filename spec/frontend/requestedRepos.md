@@ -18,8 +18,8 @@ anything inside it (a trailing `.git` and trailing slashes dropped); text
 that is neither shows "Enter the repository as owner/name or paste its
 GitHub link." A signed-out submit goes to `/requested?flag=<repo>`. With
 `?flag=`, the "Flag a repo" region shows "Enter the repository as
-owner/name." for an invalid value, "Checking sign-in" while the session
-loads, a sign-in panel "Sign in to flag <repo> as a repo you'd work on."
+owner/name." for an invalid value, a placeholder in the shape of its button,
+announced as "Checking sign-in", while the session loads, a sign-in panel "Sign in to flag <repo> as a repo you'd work on."
 returning to the same address when signed out ("Sign-in could not be
 checked. Try again." when the session read failed), and otherwise "Flag
 <repo> as a repo you'd work on?" with a Flag button ("Saving…" while a

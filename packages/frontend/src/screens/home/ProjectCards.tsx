@@ -22,11 +22,12 @@ const tagPresentations = {
 export type ListedReadProps = {
   read: Shown<unknown>;
   children: ReactNode;
+  skeleton?: ReactNode;
 };
 
-export function ListedRead({ read, children }: ListedReadProps) {
+export function ListedRead({ read, children, skeleton }: ListedReadProps) {
   if (readShowsRows(read.status)) return <>{children}</>;
-  return read.status === "Loading" || read.status === "Idle" ? <Skeleton shape="cards" label="Loading projects" /> : <DataState status={read.status} onRetry={read.onRetry} />;
+  return read.status === "Loading" || read.status === "Idle" ? (skeleton ?? <Skeleton shape="cards" label="Loading projects" />) : <DataState status={read.status} onRetry={read.onRetry} />;
 }
 
 export function FundingTags({ reward }: { reward: CardReward }) {
