@@ -109,7 +109,7 @@ policy.
    state may have changed.
 
 Pull requests target `development`. Promote accepted changes through a PR to `main`.
-See [release environments](docs/release-environments.md). Do not push directly to `development` or `main`,
+See [release environments](https://github.com/SlopDotCash/slopdotcash/blob/5d8b2402e070ec6cc6adf069e5e4f68ce41fcd96/docs/release-environments.md). Do not push directly to `development` or `main`,
 self-approve, bypass required review, or expose production credentials to
 feature-branch code.
 
@@ -148,7 +148,7 @@ Evidence for model-backed behavior (for example the slopbot triage route in
 provider, exact model, request count, and the result. Do not paste prompts,
 responses, keys, or private traces into public GitHub content.
 
-Copy [`.env.example`](.env.example) to `.env` for local scripts. Put Worker
+Copy [`.env.example`](https://github.com/SlopDotCash/slopdotcash/blob/1ab0580604d66f57f662a6b47fab89b2a11e7da3/.env.example) to `.env` for local scripts. Put Worker
 secrets in `workers/<worker>/.dev.vars` for `wrangler dev`. Git ignores both
 files. Never commit a value. Use test or staging credentials only.
 
@@ -396,7 +396,7 @@ fails; a leftover ledger is not valid evidence. Normal releases collect fresh
 GitHub data. An explicit manual `main` release may instead validate and retain
 the last published production leaderboard and profiles, including their
 original timestamps. It cannot use staging bootstrap or bypass the quality and
-deployment gates; see [release environments](docs/release-environments.md).
+deployment gates; see [release environments](https://github.com/SlopDotCash/slopdotcash/blob/5d8b2402e070ec6cc6adf069e5e4f68ce41fcd96/docs/release-environments.md).
 
 For UI changes, test the built site at desktop and mobile widths, keyboard-only
 navigation, 200% zoom, WCAG AA, copy feedback, downloads, raw Markdown routes,
