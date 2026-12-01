@@ -100,7 +100,8 @@ function bump(counts, key, n = 1) {
 }
 
 function insideRepo(abs, repoRoot) {
-  return abs === repoRoot || abs.startsWith(`${repoRoot}/`);
+  const repo = normalise(repoRoot, "/", null);
+  return abs === repo || abs.startsWith(`${repo}/`);
 }
 
 function expandTilde(p, homeDir) {
@@ -112,6 +113,7 @@ function expandTilde(p, homeDir) {
 function normalise(p, repoRoot, homeDir) {
   const flat = expandTilde(p, homeDir).replace(/\\/g, "/");
   return resolve(
+    "/",
     isAbsolute(flat) || /^[A-Za-z]:\//.test(flat)
       ? flat
       : `${repoRoot}/${flat}`,

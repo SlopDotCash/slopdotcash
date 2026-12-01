@@ -1,6 +1,7 @@
 // spec/contributor/sessionCleaner.md, "Story: Keep only openly licensed in-repo content and redact everything else"
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { repoRoot } from "@repo/platform/testing/paths";
 import { expect } from "vitest";
 import { templateScripts } from "./fixture.ts";
 
@@ -36,4 +37,28 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
   for (const secret of [keypair, seed, botToken, eightDigitBotToken]) expect(serialized).not.toContain(secret);
   for (const kept of [publicKey, digest, "[1, 2, 3]", neitherSeedNorKeypair, aboveByteRange, oneAboveByte]) expect(serialized).toContain(kept);
   expect(counts).toEqual({ CREDENTIAL: 6 });
+}
+
+export async function theSessionCleanerRedactsDriveLetterPathsOutsideTheRepositoryFromAnyWorkingDirectory(): Promise<void> {
+  const cleaner = (await import(pathToFileURL(join(templateScripts, "session-export.mjs")).href)) as Cleaner;
+  const redacted = "[REDACTED:OUTSIDE_REPO]";
+  const outside = [
+    { kind: "assistant", text: "opened D:\\keys\\wallet.json ok" },
+    { kind: "tool_call", tool: "shell", args: { command: "type D:/keys/wallet.json" } },
+    { kind: "tool_result", tool: "shell", path: "D:\\keys\\wallet.json", text: "contents" },
+  ];
+  const outsideReplaced = {
+    events: [
+      { kind: "assistant", text: redacted },
+      { kind: "tool_call", tool: "shell", args: redacted },
+      { kind: "tool_result", tool: "shell", path: redacted, text: redacted },
+    ],
+    counts: { OUTSIDE_REPO: 3 },
+  };
+  const posix = { repoRoot, homeDir: join(repoRoot, "home"), knownSecrets: [], env: {}, userName: "alice", keepRepoFiles: true, isRepoFile: () => true };
+  expect(cleaner.cleanEvents(outside, posix)).toEqual(outsideReplaced);
+  const windows = { ...posix, repoRoot: "C:\\work\\repo", homeDir: "C:\\Users\\alice" };
+  expect(cleaner.cleanEvents(outside, windows)).toEqual(outsideReplaced);
+  const kept = { kind: "assistant", text: "edited C:\\work\\repo\\packages\\cli\\src\\index.ts ok" };
+  expect(cleaner.cleanEvents([kept], windows)).toEqual({ events: [kept], counts: {} });
 }
