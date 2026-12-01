@@ -26,8 +26,7 @@ export const meta: ComponentMeta<RepositoryChoiceProps> = {
     },
     // spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"
     Loading: async () => {
-      const picker = screen.getByLabelText("GitHub repository");
-      await expect([picker.hasAttribute("disabled"), picker.querySelector("option")?.textContent]).toEqual([true, "Loading repositories…"]);
+      await expect([screen.getByRole("status", { name: "Loading repositories" }) !== null, screen.queryByRole("combobox")]).toEqual([true, null]);
     },
     // spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"
     ListFailed: async () => {

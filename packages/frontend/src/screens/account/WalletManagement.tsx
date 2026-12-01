@@ -1,5 +1,5 @@
 // spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"; spec/backend/wallets.md, "The server issues an expiring challenge for the exact current registry claim"; spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"; spec/frontend/walletConsent.md, "Discovery offers announced and legacy providers and refuses conflicting ones"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"
-import { Address, Alert, Button, Card, CardTitle, DataState, Dialog, DialogContent, DialogTitle, ExternalLink, NetworkMark, Spinner, WalletChooser } from "@repo/ui";
+import { Address, Alert, Button, Card, CardTitle, DataState, Dialog, DialogContent, DialogTitle, ExternalLink, NetworkMark, Skeleton, WalletChooser } from "@repo/ui";
 import { Check, Eye, Pencil, Plus, TriangleAlert, Wallet } from "lucide-react";
 import { useRef, useState } from "react";
 import { type Chain, NETWORKS } from "@repo/settlement/kernels/networks";
@@ -246,7 +246,7 @@ export function WalletManagement({ panel, offers, signInHref, onReload, onConnec
           </DialogContent>
         ) : null}
       </Dialog>
-      {panel.loading ? <Spinner size="sm" label="Checking your payouts" /> : null}
+      {panel.loading ? <Skeleton shape="list" label="Checking your payouts" /> : null}
       {panel.signedOut && !panel.loading ? (
         <Button asChild className="self-start">
           <a href={signInHref}>Sign in with GitHub</a>

@@ -83,6 +83,22 @@ it.live('GitHub read failures report a safe stage and endpoint family (spec/poin
   const world = try seeded()
   const feed: Feed = { status: 200, asked: [] }
   const outcome = try outcomeOf(world, { commits: [{ oid: world.head, author: null, parentCount: 1 }] })
+  let transientFailures = 0
+  const transientRecovery: Handler = (request) => {
+    const url = new URL(request.url)
+    if (url.pathname === `/repos/${repository}/pulls/1/reviews` && url.searchParams.has("page") && transientFailures === 0) {
+      transientFailures += 1
+      return new WebResponse("temporary upstream error", { status: 503 })
+    }
+    return world.fake.handler(request)
+  }
+  provide inputsOver(world, feed, transientRecovery) {
+    const recovered = try loaded({ value: [], attribution: [outcome] })
+    try same(
+      { kind: recovered.kind, transientFailures, pullReads: requested(world, /^GET \/repos\/ada\/widgets\/pulls\/1$/u) },
+      { kind: "loaded", transientFailures: 1, pullReads: 1 },
+    )
+  }
   const responseFailure: Handler = (request) => {
     const url = new URL(request.url)
     if (url.pathname === `/repos/${repository}/pulls/1/reviews` && url.searchParams.has("page")) {

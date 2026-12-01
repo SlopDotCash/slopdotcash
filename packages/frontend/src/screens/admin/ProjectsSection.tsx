@@ -1,5 +1,5 @@
 // spec/backend/projects.md, "Administrators hold, delist, change the steward or place a project"; spec/frontend/navigation.md, "Administration sections and project selection are parameters of the one Administration page"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/frontend/requests.md, "Loading, empty, stale, denied, invalid and unavailable remain distinct"
-import { Input, NavTab, NavTabs, Status } from "@repo/ui";
+import { Input, NavTab, NavTabs, Skeleton, Status } from "@repo/ui";
 import { ArrowLeft, ArrowUpRight, Code2, LayoutGrid, Search, Settings2, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import type { PageRuntime } from "../../app/runtime.vibe";
@@ -8,7 +8,7 @@ import { useRun } from "../setup/proposal/run.ts";
 import { adminProjectsRead, adminReadMessages } from "./actions.vibe";
 import { DelistButton } from "./DelistButton.tsx";
 import { EnforcementPanel } from "./EnforcementPanel.tsx";
-import { LoadFailure, navigateWithin, Notice, openWithin, Waiting } from "./parts.tsx";
+import { LoadFailure, navigateWithin, Notice, openWithin } from "./parts.tsx";
 import { ProjectEditor } from "./ProjectEditor.tsx";
 import { ProjectCounts, ProjectFacts, ProjectList } from "./ProjectList.tsx";
 import { type AdminProject, adminAddressOf, adminHref, projectPresentation, type ProjectSection, shownProjects } from "./projects.ts";
@@ -119,7 +119,7 @@ export function ProjectsSection({ runtime, actorId, selectedProject, section, on
   const projects = failed === undefined ? loaded : undefined;
   const body = () => {
     if (failed !== undefined) return <LoadFailure message={failed} onRetry={reload} />;
-    if (projects === undefined) return unrefreshed === undefined ? <Waiting>Loading projects…</Waiting> : <LoadFailure message={unrefreshed} onRetry={reload} />;
+    if (projects === undefined) return unrefreshed === undefined ? <Skeleton shape="table" count={8} label="Loading projects" /> : <LoadFailure message={unrefreshed} onRetry={reload} />;
     if (projects.length === 0) return <p className="text-sm text-muted-foreground">No projects.</p>;
     const matching = shownProjects(projects, selectedProject, query);
     if (matching.length === 0) return <p className="text-sm text-muted-foreground">{selectedProject ? "Project not found." : "No matching projects."}</p>;

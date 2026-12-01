@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { Ban, Check, CircleAlert, CircleSlash, Clock, Dot, Eye, LoaderCircle, Lock, type LucideIcon, Pause, RefreshCw, Send, Wallet } from "lucide-react";
+import { Ban, Check, CircleAlert, CircleSlash, Clock, Dot, Eye, LoaderCircle, Lock, type LucideIcon, Pause, RectangleHorizontal, RefreshCw, Send, Wallet } from "lucide-react";
 import type { Icon, Presentation } from "../../gen/ui__status.ts";
 import { cn } from "../lib/cn.ts";
 import { tones } from "../lib/tone.ts";
@@ -14,6 +14,7 @@ const icons: Record<Icon, LucideIcon> = {
   Alert: CircleAlert,
   Ban,
   Spinner: LoaderCircle,
+  Placeholder: RectangleHorizontal,
   Lock,
   Eye,
   Dot,
@@ -26,7 +27,7 @@ export type StatusIconProps = Omit<ComponentProps<"svg">, "children"> & { icon: 
 /** The one glyph of each icon of a presentation. Decorative unless named by `aria-label`: the word beside it says what it means. */
 export function StatusIcon({ icon, className, ...props }: StatusIconProps) {
   const Glyph = icons[icon];
-  return <Glyph aria-hidden={props["aria-label"] ? undefined : true} className={cn("size-4 shrink-0", icon === "Spinner" && "motion-safe:animate-spin", className)} {...props} />;
+  return <Glyph aria-hidden={props["aria-label"] ? undefined : true} className={cn("size-4 shrink-0", icon === "Spinner" && "motion-safe:animate-spin", icon === "Placeholder" && "motion-safe:animate-pulse", className)} {...props} />;
 }
 
 export type StatusProps = Omit<ComponentProps<"span">, "children"> & {

@@ -31,8 +31,7 @@ export const meta: ComponentMeta<ProjectStepProps> = {
     },
     // spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"
     BranchesLoading: async () => {
-      const branch = screen.getByLabelText("Integration branch");
-      await expect([branch.hasAttribute("disabled"), branch.textContent]).toEqual([true, "Loading branches…"]);
+      await expect([screen.getByRole("status", { name: "Loading branches" }) !== null, screen.queryByRole("combobox", { name: "Integration branch" })]).toEqual([true, null]);
     },
   },
 };

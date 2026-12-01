@@ -17,7 +17,7 @@ import { isNearMaterialTestChange, materialTestStats } from "../../kernels/scori
 import { type ReviewFacts, type ReviewState, isExpandableReviewOpportunity, reviewContent } from "../../kernels/scoring/reviewBody.ts"
 import { emptyReview } from "../../../gen/points__reviews.effect.vibe"
 import { type AttributionContext, assessModelAttribution, exactModelIdentifiers } from "../attribution/markers.vibe"
-import { compareCodeUnits, isBot, sameActor } from "../facts.vibe"
+import { compareCodeUnits, isBot, legacyEvidenceBonus, sameActor } from "../facts.vibe"
 import type { ImplementationHistory, JointUnitPublication, LeaderEntry, PaymentReviewBasis, ScoreEvent, ScoringFacts, ScoringMode } from "../facts.vibe"
 import { sortedModels } from "../ranks.vibe"
 import { scoreSnapshot } from "../snapshot.vibe"
@@ -323,7 +323,8 @@ effect function attributed(ledger: ReadonlyArray<ScoreEvent>, leaders: ReadonlyA
       continue
     }
     for (const claim of replay.claims) claims.add(claim)
-    events[index] = { ...event, evidenceBonusBasisPoints: 1_500 }
+    const bonus = legacyEvidenceBonus(true, event.occurredAt)
+    if (bonus > 0) events[index] = { ...event, evidenceBonusBasisPoints: bonus }
     attributions.push({ ...candidate, run: replay.run })
   }
   const retainedValid = attributions.length - overall.declarations.length
@@ -523,6 +524,11 @@ export effect function assembleSnapshot(collection: Collection, scope: AssemblyS
   const basis = scored.paymentReviewBasis
   const payments = basis === undefined ? undefined : try attributed(paymentLedger(scored.ledger, basis), basis.leaders, inputs.attribution, order, retained)
   const omitted = scored.paymentReviewBasisOmitted
+  const doubled = new Set(current.ledger.flatMap((event) => event.traceRunId === undefined ? [] : [event.traceRunId]))
+  const traceQualifications = (collection.traceQualifications ?? [])
+    .filter((row) => doubled.has(row.runId))
+    .map(({ runId, githubUserId, projectId, repository, pullRequestNodeId, traceSha256, finalizedAt }) => ({ runId, githubUserId, projectId, repository, pullRequestNodeId, traceSha256, finalizedAt }))
+    .sort((left, right) => compareCodeUnits(left.runId, right.runId))
   return {
     schemaVersion,
     repository: scope.repositories[0]?.id ?? null,
@@ -566,6 +572,7 @@ export effect function assembleSnapshot(collection: Collection, scope: AssemblyS
     attributionCoverage: current.attributionCoverage,
     workQueue: queue,
     ...(reviewed.length === 0 ? {} : { reviewedImplementationUnits: reviewed }),
+    ...(traceQualifications.length === 0 ? {} : { traceQualifications }),
   } satisfies LeaderboardSnapshot
 }
 

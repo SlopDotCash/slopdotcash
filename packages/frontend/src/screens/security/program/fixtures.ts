@@ -145,7 +145,7 @@ export const caseRecord: CaseSummary = {
   advisory: null,
   nextStep: "The owner reviews the screened report.",
   nextStepDueAt: "2026-11-21T14:20:00.000Z",
-  award: "Not decided",
+  award: null,
 };
 
 export const reportText = {

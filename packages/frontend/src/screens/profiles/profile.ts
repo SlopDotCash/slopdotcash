@@ -106,9 +106,9 @@ export function shortAddress(address: string): string {
 }
 
 /** Each project's current cycle view, the cross-project standings and the debit applied to each open-month penalty, or undefined when the snapshot contradicts the registry. @throws {never} */
-export function snapshotStandings(snapshot: LeaderboardSnapshot, registry: RepositoryRegistry, projects: ReadonlyArray<ProjectTerms>, cycles: ReadonlyArray<CycleIndexEntry>): SnapshotStandings | undefined {
+export function snapshotStandings(snapshot: LeaderboardSnapshot, payment: LeaderboardSnapshot | undefined, registry: RepositoryRegistry, projects: ReadonlyArray<ProjectTerms>, cycles: ReadonlyArray<CycleIndexEntry>): SnapshotStandings | undefined {
   try {
-    const views = projectCycleViews({ snapshot, registry, projects });
+    const views = projectCycleViews({ snapshot, payment, registry, projects });
     const request = { snapshot, registry, projects, views, cycles };
     return {
       views,
