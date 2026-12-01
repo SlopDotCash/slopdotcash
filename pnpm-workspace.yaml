@@ -76,6 +76,7 @@ catalog:
 
 overrides:
   "@effect/platform-node-shared": 4.1.1
+  "@informalsystems/quint>cross-spawn": 7.1.2
   "@ts-morph/common@0.26.1>minimatch": 11.0.1
   "miniflare@5.20260907.0-alpha>sharp": 0.35.5
   "miniflare@5.20260907.0-alpha>undici": 7.30.1
