@@ -42,8 +42,10 @@ not force.
   `outline` is its bordered secondary button and `inverse` the ink "Log in"; a text field or select is 52px. Every control can be hit
   in a 44px square, however small it is drawn.
 - **Motion.** `fast` for hover and press, `base` for most changes, `slow` for entering and leaving.
-  `animate-caret` blinks the typing caret; a spinner is Tailwind's `animate-spin`. Reduced motion removes all of
-  it.
+  `animate-caret` blinks the typing caret; a spinner, kept for work a person started such as a submit or a wallet
+  wait, is Tailwind's `animate-spin`. Content still loading is a `Skeleton` in its shape (lines, list, table, cards,
+  metrics or form) that pulses with `animate-pulse`, never a spinner or a visible "Loading". Reduced motion removes
+  all of it.
 - **Focus.** The ring is 3px wide and 3px off the element, as in development, in `ring`.
 - **Layers.** `z-raised` lifts a cell over its neighbours, `z-header` is the sticky header (over the page
   behind `backdrop-blur-header`, 16px), and `z-modal`
