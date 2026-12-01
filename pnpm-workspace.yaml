@@ -75,6 +75,7 @@ catalog:
   wrangler: 4.129.1
 
 overrides:
+  "@informalsystems/quint>cross-spawn": 7.1.2
   "@effect/platform-node-shared": 4.1.1
   "@ts-morph/common@0.26.1>minimatch": 11.0.1
   "miniflare@5.20260907.0-alpha>sharp": 0.35.5
