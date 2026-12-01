@@ -60,7 +60,7 @@ export async function theSessionCleanerRedactsDriveLetterPathsOutsideTheReposito
   const windows = { ...posix, repoRoot: "C:\\work\\repo", homeDir: "C:\\Users\\alice" };
   expect(cleaner.cleanEvents(outside, windows)).toEqual(outsideReplaced);
   const kept = { kind: "assistant", text: "edited C:\\work\\repo\\packages\\cli\\src\\index.ts ok" };
-  expect(cleaner.cleanEvents([kept], windows)).toEqual({ events: [kept], counts: {} });
+  expect(cleaner.cleanEvents([kept], windows)).toEqual({ events: [{ kind: "assistant", text: "edited packages/cli/src/index.ts ok" }], counts: {} });
 }
 
 export async function theSessionCleanerKeepsInRepositoryContentUnderWindowsPathSemantics(): Promise<void> {
