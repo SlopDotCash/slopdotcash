@@ -5,18 +5,18 @@ and the id a `resolve` names; step 5 (the buffer's authority, signers); step 8
 (a hard stop); a new step 9 (a smoke test with the real resolver); step 10 (reads
 before the authority is removed). **These steps were run on mainnet on
 26 November 2026**, steps 1 to 10 and 12, not the optional step 11; the record
-is in `contracts/DEPLOY-MAINNET.md` ("Submission fee deposit program on
+is in `packages/contracts/DEPLOY-MAINNET.md` ("Submission fee deposit program on
 Solana"). The program is `4St4KPBhaHZw29gEaqstU9TzYHRfXLq7aat932r1uzW7`, its
 upgrade authority is removed, and the fee was switched on for Solana on
 26 November 2026 in a separate reviewed change (see the closing section).
 They were run on devnet on 25 November 2026 with throwaway keys (below). The repository
 owner signs every transaction in this runbook; no agent and no Slop service
-does. The program is `contracts/solana/programs/slop-submission-deposits`; see
-its [README section](../contracts/solana/README.md#submission-deposits) and the
+does. The program is `packages/contracts/solana/programs/slop-submission-deposits`;
+see its [README section](../packages/contracts/solana/README.md#submission-deposits) and the
 [AI-assisted review note](submission-deposits-solana-ai-review-2026-11-20.md).
 The steps were rehearsed on a local validator
-(`contracts/solana/integration/submission-deposits-rehearsal.e2e.mjs`, which
-preloads the program) and, on 25 November 2026, by running the commands of
+(`packages/contracts/solana/integration/submission-deposits-rehearsal.e2e.mjs`,
+which preloads the program) and, on 25 November 2026, by running the commands of
 steps 2 and 4 to 10 in order with throwaway keys, first on a local validator
 and then on devnet (the solana CLI's `write-buffer`, `deploy --buffer`,
 `set-upgrade-authority --final`, `spl-token`, and every planner mode), using a
@@ -141,13 +141,14 @@ solana-keygen pubkey ~/slop-submission-deposits-program.json   # PROGRAM
 Keep that file private until step 5 and delete it afterwards. Then, in a small
 reviewed change into `main` (public values only):
 
-- `declare_id!` in `contracts/solana/programs/slop-submission-deposits/src/lib.rs`
-- `slop_submission_deposits` in `contracts/solana/Anchor.toml`
-- `"address"` in `contracts/solana/idl/slop_submission_deposits.json`, which
+- `declare_id!` in
+  `packages/contracts/solana/programs/slop-submission-deposits/src/lib.rs`
+- `slop_submission_deposits` in `packages/contracts/solana/Anchor.toml`
+- `"address"` in `packages/contracts/solana/idl/slop_submission_deposits.json`, which
   holds it twice (rebuild it:
   `anchor idl build -p slop_submission_deposits --out idl/slop_submission_deposits.json`,
   then, from the repository root,
-  `bun x @biomejs/biome format --write contracts/solana/idl/slop_submission_deposits.json`;
+  `bun x @biomejs/biome format --indent-style=space --write packages/contracts/solana/idl/slop_submission_deposits.json`;
   the build writes the file in another layout, and after formatting the
   change is those two lines)
 
@@ -159,7 +160,7 @@ of its own; that is a random throwaway and is not the program key.
 ## 3. Build verifiably from the merged commit
 
 The same pinned image, tools and command as the `solana-verifiable` job of
-`escrow-tests.yml`:
+`.github/workflows/contracts.yml`:
 
 ```sh
 git clone https://github.com/SlopDotCash/slopdotcash.git && cd slopdotcash
@@ -167,20 +168,21 @@ git checkout "$COMMIT"
 IMAGE=solanafoundation/anchor@sha256:facc4ebd0738ba7ebc1eb4ef000deab6b37e7747960d3f400c73c40c5421b5de
 docker pull --platform linux/amd64 "$IMAGE"
 docker run --rm --platform linux/amd64 \
-  --mount "type=bind,source=$PWD/contracts/solana,target=/workdir" --workdir /workdir \
+  --mount "type=bind,source=$PWD/packages/contracts/solana,target=/workdir" --workdir /workdir \
   --env CARGO_TARGET_DIR=/workdir/docker-target "$IMAGE" \
   cargo build-sbf --manifest-path programs/slop-submission-deposits/Cargo.toml \
     --tools-version v1.52 -- --locked
-SO=contracts/solana/docker-target/deploy/slop_submission_deposits.so
+SO=packages/contracts/solana/docker-target/deploy/slop_submission_deposits.so
 sha256sum "$SO"                          # REVIEWED_SO_SHA256
 solana-verify get-executable-hash "$SO"  # REVIEWED_EXECUTABLE_HASH
 ```
 
 `REVIEWED_SO_SHA256` must equal the `sha256` in
 `slop-submission-deposits.manifest.json` of the `solana-verifiable-<COMMIT>`
-artifact from a successful `escrow-tests.yml` run at `$COMMIT`, whose `solana`
-job tested those exact bytes. A pull request's artifact does not prove the
-build of `main`. Stop if the two differ.
+artifact from a successful `.github/workflows/contracts.yml` run at `$COMMIT`,
+whose `solana-verifiable` job built those exact bytes with the image, tools and
+command above. A pull request's artifact does not prove the build of `main`.
+Stop if the two differ.
 
 ## 4. Check the cluster and the address
 
@@ -261,7 +263,7 @@ Build the unsigned transaction. The planner checks the cluster, the deployed
 bytes, the upgrade authority, the two roles, and that no Config exists:
 
 ```sh
-cd contracts/solana && npm ci --ignore-scripts --legacy-peer-deps
+cd packages/contracts/solana && npm ci --ignore-scripts --legacy-peer-deps
 export SLOP_SOLANA_RPC_URL="$RPC"
 export SLOP_SOLANA_GENESIS=5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d
 blockhash() {
@@ -309,7 +311,7 @@ Check `vault-plan.json`: `mint` is the USDC mint, `decimals` is `6`,
 
 A kept USDC fee goes to the associated token account of Slop's Solana fee wallet
 `9EyxVhhnCJH4QL5bDsRyukrkHFyitFMuf45UDdLxm4BY` (re-read that address in
-`contracts/DEPLOY-MAINNET.md`). The program never creates a token account, so
+`packages/contracts/DEPLOY-MAINNET.md`). The program never creates a token account, so
 that account must exist before a fee can be kept:
 
 ```sh
@@ -471,7 +473,7 @@ record, and treat that key as able to take every open deposit.
 
 ```sh
 solana-verify verify-from-repo -u "$RPC" --program-id "$PROGRAM" \
-  --library-name slop_submission_deposits --mount-path contracts/solana \
+  --library-name slop_submission_deposits --mount-path packages/contracts/solana \
   --commit-hash "$COMMIT" https://github.com/SlopDotCash/slopdotcash
 ```
 
@@ -482,7 +484,7 @@ evidence and this step is skipped.
 ## 12. Record it
 
 A separate reviewed change, not part of deployment. Done for the deployment of
-26 November 2026: `contracts/DEPLOY-MAINNET.md` ("Submission fee deposit
+26 November 2026: `packages/contracts/DEPLOY-MAINNET.md` ("Submission fee deposit
 program on Solana") holds the program address, the deployment, `initialize`
 and `open_vault` transactions, the commit, the program hash, the read-back and
 the two smoke test deposits, and the program id and start slot are in
@@ -500,7 +502,7 @@ real pull request payment have not yet been exercised on mainnet.
 
 - Add the program address, the deployment, `initialize`, `open_vault` and
   authority-removal transactions, the commit, both hashes and the read-back to
-  `contracts/DEPLOY-MAINNET.md` and to the program's README section.
+  `packages/contracts/DEPLOY-MAINNET.md` and to the program's README section.
 - Put the program id and the slot of `initialize` in
   `SUBMISSION_FEE_CONTRACTS` and `SUBMISSION_FEE_START_BLOCKS`
   (`src/lib/submission-fee.mjs`). That publishes the address and switches
@@ -512,13 +514,14 @@ real pull request payment have not yet been exercised on mainnet.
   the deployment.
 - If the resolver key is ever replaced, the owner calls
   `set_resolver(<the new address>)` and the change is recorded the same way.
-- Once deployed from `contracts/solana/programs`, the program is inside Slop's
+- Once deployed from `packages/contracts/solana/programs`, the program is inside
+  Slop's
   own loss-of-funds security program (PRD section 8).
 
 ## If something is wrong after deployment
 
 Before step 10: the upgrade authority can replace the program with a corrected
-build, through the escrow's buffer procedure in `contracts/DEPLOY-MAINNET.md`
+build, through the escrow's buffer procedure in `packages/contracts/DEPLOY-MAINNET.md`
 section 2. After step 10: the program cannot be changed. The owner calls
 `pause_deposits(true)` so no new deposit arrives, the resolver refunds what is
 open (or payers reclaim after 30 days), and a corrected program is deployed at a

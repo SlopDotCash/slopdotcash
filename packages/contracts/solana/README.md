@@ -675,12 +675,12 @@ The owner approved zero mandatory award and identity-rotation delays and retaine
 
 `programs/slop-submission-deposits` is a separate program that holds refundable
 submission deposits, the Solana counterpart of
-[`contracts/evm/src/SubmissionDeposits.sol`](../evm/README.md#submission-deposits)
+[`packages/contracts/evm/src/SubmissionDeposits.sol`](../evm/src/SubmissionDeposits.sol)
 (operator decision, 18 November 2026: Solana is the second step of the platform
 submission fee, USDC only, with the same outcomes). **It was deployed on Solana
 mainnet on 26 November 2026** at `4St4KPBhaHZw29gEaqstU9TzYHRfXLq7aat932r1uzW7`
 by the steps of the
-[runbook](../../docs/submission-deposits-solana-deploy-runbook.md), from `main`
+[runbook](../../../docs/submission-deposits-solana-deploy-runbook.md), from `main`
 at `88d35f1bc50c747411a41c4b0f89b2c6274c20cb`, and its upgrade authority was
 removed the same day, so the program cannot be changed or closed. The deployed
 program's SHA-256 is
@@ -860,7 +860,7 @@ container engine, `SLOP_SOLANA_VALIDATOR=host` runs the suites on the
 `solana-test-validator` on `PATH`; that is an explicit choice, and its results
 are not evidence for the pinned validator version. These suites are regression
 evidence, not a security review. The AI-assisted review note is
-[`docs/submission-deposits-solana-ai-review-2026-11-20.md`](../../docs/submission-deposits-solana-ai-review-2026-11-20.md);
+[`docs/submission-deposits-solana-ai-review-2026-11-20.md`](../../../docs/submission-deposits-solana-ai-review-2026-11-20.md);
 it is not an audit. The state models are
 `formal/models/contracts/solana_submission_deposits*.qnt`.
 
