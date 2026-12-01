@@ -321,6 +321,8 @@ describe("Start contribution or private reporting when", () => {
     await shown(contributorHeading).toMatchObject({ visible: true });
     await shown(prompt).toMatchObject({ visible: true, text: "Read https://slop.cash/contribute/SKILL.md and follow it." });
     await shown({ text: "Loading", exact: true, within: projects }).toMatchObject({ count: 0 });
+    await shown(named("status", "Loading projects")).toMatchObject({ count: 1 });
+    await shown(named("status", "Loading security bounties")).toMatchObject({ count: 1 });
     await shown({ text: "No projects yet." }).toMatchObject({ count: 0 });
 
     await site.release("GET", "/api/v1/projects");

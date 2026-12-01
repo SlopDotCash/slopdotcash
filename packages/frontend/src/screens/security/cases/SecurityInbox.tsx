@@ -1,5 +1,5 @@
 // spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/frontend/navigation.md, "An identity refresh applies only within the navigation lifetime that requested it"; spec/frontend/reportDetails.md, "An individual mount or close changes only its own submission"
-import { Alert, Button, Field, Select, Spinner, Status } from "@repo/ui";
+import { Alert, Button, Field, Select, Skeleton, Status } from "@repo/ui";
 import { ArrowLeft, RotateCcw } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import type { PageRuntime } from "../../../app/runtime.vibe";
@@ -166,7 +166,7 @@ function InboxContent({ runtime, section, owner, embedded, payment }: ContentPro
     setNote("Report saved.");
     reload();
   };
-  if (list === undefined || list.status === "loading" || (list.status === "ready" && list.value.viewer.githubId !== owner)) return <Spinner size="sm" label="Loading your cases…" />;
+  if (list === undefined || list.status === "loading" || (list.status === "ready" && list.value.viewer.githubId !== owner)) return <Skeleton shape="list" count={2} label="Loading your cases" />;
   switch (list.status) {
     case "problem":
       return (
@@ -233,7 +233,7 @@ export function SecurityInbox({ runtime, embedded = false, payment }: SecurityIn
   const section = casesRuntime(runtime);
   const signIn = shown === undefined ? "" : loginHrefFor(shown, embedded ? "/inbox?view=reports" : "/security");
   let body: ReactNode;
-  if (shown === undefined || shown.view.status === "checking") body = <Spinner size="sm" label="Checking private session…" />;
+  if (shown === undefined || shown.view.status === "checking") body = <Skeleton shape="list" count={2} label="Checking private session" />;
   else if (shown.view.status === "signedIn")
     body = <InboxContent key={shown.view.session.githubId} runtime={runtime} section={section} owner={shown.view.session.githubId} embedded={embedded} payment={payment} />;
   else body = <SignInPanel view={shown.view} href={signIn} />;

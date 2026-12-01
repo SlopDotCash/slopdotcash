@@ -1,6 +1,6 @@
 // spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/frontend/projections.md, "Payouts shows only the signed-in account's allocation row, and a failed read is unavailable, never absent"; spec/settlement/publicRecords.md, "Disclosed direct transfers are paged and never counted as vault payments"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"
 import type { AccountPayment, PaymentsAccount } from "@repo/settlement/client";
-import { Alert, Button, DataState, PageHeader, Spinner } from "@repo/ui";
+import { Alert, Button, DataState, PageHeader, Skeleton } from "@repo/ui";
 import { Wallet } from "lucide-react";
 import type { ReactNode } from "react";
 import type { PageProps } from "../../app/pages.ts";
@@ -137,7 +137,7 @@ export function PayoutsView({ loading, signedOut, loginHref, problem, account, o
           </Button>
         }
       />
-      {loading ? <Spinner size="sm" label="Checking your payouts" /> : null}
+      {loading ? <Skeleton shape="table" count={3} label="Checking your payouts" /> : null}
       {signedOut && !loading ? (
         <div>
           <Button asChild>

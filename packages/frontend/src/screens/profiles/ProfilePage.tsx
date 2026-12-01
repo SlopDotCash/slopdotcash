@@ -1,7 +1,7 @@
 // spec/frontend/views.md, "Story: Read a contributor's profile"; spec/frontend/views.md, "A profile login resolves through membership, current actors, directory and journal in that order, and any current source vetoes a stale login"; spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"; spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"
 import type { PublicMember } from "@repo/backend/client";
 import { journalPenaltyAppliedThirds, type LeaderboardSnapshot } from "@repo/points/client";
-import { Button, cn, DataState, Disclosure, ExternalLink, NotFound, shell, Spinner, Status } from "@repo/ui";
+import { Button, cn, DataState, Disclosure, ExternalLink, NotFound, shell, Skeleton, Status } from "@repo/ui";
 import { profileCard, profileCardHeading, profileCardTitle } from "./ProfileActivity.tsx";
 import { Clock, Info, Wallet as WalletIcon } from "lucide-react";
 import type { Effect } from "effect";
@@ -43,12 +43,18 @@ const pageClass = cn(shell, "flex min-h-[70vh] flex-1 flex-col gap-8 pt-9 pb-18"
 const linkClass = "text-primary underline underline-offset-4 hover:decoration-2";
 const failed: ReadonlySet<ReadStatus> = new Set(["Failed", "Invalid", "Unavailable", "Denied", "Cancelled"]);
 const pending: ReadonlySet<ReadStatus> = new Set(["Idle", "Loading"]);
+const profileSkeleton = (
+  <>
+    <Skeleton shape="metrics" count={4} />
+    <Skeleton shape="list" />
+  </>
+);
 
 function Unverified({ login, status, onRetry }: { login: string; status: ReadStatus; onRetry?: () => void }) {
   return (
     <main className={pageClass}>
       <ContributorIdentity actor={{ login }} />
-      <DataState status={status} onRetry={onRetry} />
+      <DataState status={status} onRetry={onRetry} skeleton={profileSkeleton} />
     </main>
   );
 }
@@ -270,7 +276,7 @@ function Resolve({ board }: { board: Board }) {
     <main className={pageClass}>
       <ContributorIdentity actor={{ login }} />
       {checking ? (
-        <Spinner label="Checking contributor" />
+        <DataState status="Loading" skeleton={profileSkeleton} />
       ) : (
         <>
           <p role="status">Profile unavailable</p>

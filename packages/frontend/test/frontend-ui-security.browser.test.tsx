@@ -367,7 +367,7 @@ describe("Submit and recover one private report", () => {
       await site.refocus();
       await expect.poll(async () => (await reads()).session, { timeout: journeyMs }).toBeGreaterThanOrEqual(loaded.session + round);
       await shown(reportHeading).toMatchObject({ visible: true });
-      await shown({ text: "Checking private session…" }).toMatchObject({ count: 0 });
+      await shown(named("status", "Checking private session")).toMatchObject({ count: 0 });
     }
     expect(await reads()).toMatchObject({ cases: loaded.cases, submissions: loaded.submissions });
   });

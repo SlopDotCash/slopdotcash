@@ -1,5 +1,5 @@
 // spec/frontend/presentation.md, "Home keeps distinct contribution and report entry points and generic agent setup"; spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"
-import { Button, cn, ProjectCard } from "@repo/ui";
+import { Button, cn, ProjectCard, Skeleton } from "@repo/ui";
 import { Plus, Shield } from "lucide-react";
 import { readShowsRows } from "../../../gen/ui__status.ts";
 import { securityBountyAmountLabel } from "../../kernels/rewardSummary.ts";
@@ -51,7 +51,7 @@ export function SecurityOffers({ projects }: SecurityOffersProps) {
           </a>
         </Button>
       </div>
-      <ListedRead read={projects}>
+      <ListedRead read={projects} skeleton={<Skeleton label="Loading security bounties" className="h-6 w-64 max-w-full" />}>
         {offers.length > 0 ? (
           <OfferCards offers={offers} />
         ) : (

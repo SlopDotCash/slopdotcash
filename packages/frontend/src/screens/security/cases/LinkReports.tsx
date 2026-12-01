@@ -1,5 +1,5 @@
 // spec/security/cases.md, "A case is received once, from a Slop receipt, a verified GitHub receipt or a confirmed legacy claim"; spec/security/forwarding.md, "A separate exact advisory read links one verified receipt to the saved case"; spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery"; spec/frontend/reportDetails.md, "An individual mount or close changes only its own submission"; spec/frontend/drafts.md, "Submitted report text is kept only while its submission can still be sent and is erased on sign-out"; spec/security/reportDeposit.md, "A deposit is asked only with a new case, at a rate in force, from a reporter who is not exempt"
-import { Alert, Button, Checkbox, Disclosure, Field, Input, Label, Select } from "@repo/ui";
+import { Alert, Button, Checkbox, Disclosure, Field, Input, Label, Select, Skeleton } from "@repo/ui";
 import { GitBranch } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 import type { SubmissionView } from "@repo/security/client";
@@ -229,7 +229,7 @@ export type LinkReportsProps = {
 /** The link, verify, record and import forms over the viewer's program choices; every refusal is the server's. */
 export function LinkReports({ runtime, section, owner, maintained, automatic, fallback, onCreated, onImported }: LinkReportsProps) {
   const choices = useMounted(section, programChoices);
-  if (choices.status === "running") return <p role="status">Loading projects…</p>;
+  if (choices.status === "running") return <Skeleton shape="form" count={2} label="Loading projects" />;
   if (choices.status === "failed") return <Alert variant="destructive">{choices.message}</Alert>;
   if (choices.value.kind === "failed") return <Alert variant="destructive">{choices.value.message}</Alert>;
   const projects = choices.value.projects;

@@ -1,7 +1,7 @@
 // spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/frontend/poolListing.md, "A monthly pool is listed only while this month's configured amount is positive"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/frontend/projections.md, "Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted"; spec/frontend/projections.md, "Free funds show how many whole months of the current amount they cover"; spec/frontend/views.md, "A published maintainer share shows this month's share, and next month's while a change waits"; spec/frontend/projections.md, "The merge line stays hidden until a repository is read, and a failed read shows its date"; spec/frontend/views.md, "Who-builds counts come only from the committed 2026-09-17 snapshot pinned by its digest"
 import { fromAmount } from "@repo/settlement/kernels/amounts";
 import { isChain } from "@repo/settlement/kernels/networks";
-import { cn, DataState, Disclosure, ExternalLink, focusRing, NetworkMark, PageHeader, shell } from "@repo/ui";
+import { cn, DataState, Disclosure, ExternalLink, focusRing, NetworkMark, PageHeader, shell, Skeleton } from "@repo/ui";
 import { ArrowRight, HandCoins } from "lucide-react";
 import { reviewBudgetShown } from "../../../gen/frontend__views.ts";
 import type { PageRuntime } from "../../app/runtime.vibe";
@@ -90,7 +90,7 @@ export function SponsorsView({ projects, mergeLine, networkPays, whoBuilds, live
           </a>
         </div>
         <p className="mb-2 max-w-[70ch] leading-prose text-muted-foreground">Anyone can deposit from their own wallet into a project's registered vault. Deposits are public. Depositors have no refund right, and the project owner can withdraw free funds, less a 2% fee.</p>
-        <DataState status={projects.status} onRetry={projects.onRetry}>
+        <DataState status={projects.status} onRetry={projects.onRetry} skeleton={<Skeleton shape="lines" count={6} />}>
           <ul aria-label="Project funding pools" className="grid gap-x-10 gap-y-3 pl-5 md:grid-cols-2">
             {listed.filter(onSponsors).map((project) => (
               <SponsorCard key={project.id} project={project} mergeLine={mergeLine} networkPays={networkPays} />

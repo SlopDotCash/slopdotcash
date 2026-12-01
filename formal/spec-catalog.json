@@ -11656,7 +11656,7 @@
     },
     {
       "path": "spec/frontend/navigation.md",
-      "sha256": "592188f062e7fc4742822004c931ebf99f42746f89a99d41e1039fe15dff3934",
+      "sha256": "2455c79a20204df59a1a42e169f89ac85995b0afb2c3c47380a1f1b41c4d5307",
       "module": "frontend__navigation",
       "stories": [
         {
@@ -11786,7 +11786,7 @@
         },
         {
           "target": "./emailAction.md",
-          "line": 187
+          "line": 188
         }
       ]
     },
@@ -13794,18 +13794,18 @@
     },
     {
       "path": "spec/frontend/requestedRepos.md",
-      "sha256": "873e319a9ca0252d7a122c7e97ba768cb8e0e8ab7165e998984188c32a5da3e1",
+      "sha256": "f953f0663093aadf1f3bef0e0bd7a051e10b1eb5ac6d514a180ebe20e165c96c",
       "module": "frontend__requestedRepos",
       "stories": [
         {
           "heading": "Story: See requested repos, flag one, renew or withdraw it",
-          "line": 48
+          "line": 50
         }
       ],
       "rules": [
         {
           "heading": "Story: See requested repos, flag one, renew or withdraw it / A board read keeps a ready board on screen and a failed one offers Try again",
-          "line": 55,
+          "line": 57,
           "definitions": [
             "BoardStatus",
             "RequestNotice",
@@ -13831,7 +13831,7 @@
         },
         {
           "heading": "Story: See requested repos, flag one, renew or withdraw it / One flag, renew or withdraw is in flight per lifetime, a success reloads the board and a refusal changes nothing else",
-          "line": 96,
+          "line": 98,
           "definitions": [
             "canSubmit",
             "submit",
@@ -38946,7 +38946,7 @@
     },
     {
       "path": "spec/ui/status.md",
-      "sha256": "fa2db38d834a609cf66a639533e925bb27c0e16a6eb79f29424c201b164bc8b1",
+      "sha256": "ae6abe1e2af26306499180531c398dad992a37264193e78b9645694e41c92e38",
       "module": "ui__status",
       "stories": [
         {
@@ -38984,7 +38984,7 @@
         },
         {
           "heading": "Story: Read a state without relying on color / Setup checks never look ready unless they are",
-          "line": 73,
+          "line": 77,
           "definitions": [
             "setupPresentation",
             "lawOnlyReadyLooksReady",
