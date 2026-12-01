@@ -422,7 +422,7 @@
     },
     {
       "path": "spec/backend/accounts.md",
-      "sha256": "c20c36fb85345727bfd9d12f520261d649a6c92b3b167673607c52fe91a0549c",
+      "sha256": "c75da25db51feb692e26912f63bbba76db8ae3046172c3ac0b9e74a8771b2c44",
       "module": "backend__accounts",
       "stories": [
         {
@@ -13412,7 +13412,7 @@
     },
     {
       "path": "spec/frontend/rankedSnapshot.md",
-      "sha256": "94711f10df4f730a0aebefe3b2549d9665ba1635cdecccc321a4d1817c0c0c83",
+      "sha256": "bd0d6adce65314be3ad49b4d9f388f003e73c84f316943c738f86565769fc764",
       "module": "frontend__rankedSnapshot",
       "stories": [
         {
@@ -13455,8 +13455,8 @@
             "paymentCutoff",
             "paymentPolicy",
             "omissionReason",
-            "uniqueIds",
             "distinctIds",
+            "uniqueIds",
             "sourceIds",
             "detailedIds",
             "reviewedIds",

@@ -120,7 +120,7 @@ export effect function loadPeople() {
   const people: Person[] = []
   let cursor = ""
   while (true) {
-    const page = try call(pointsPeople, { query: { after: cursor } }, { limitBytes: peopleLimitBytes })
+    const page = try call(pointsPeople, { query: { after: cursor, limit: String(peoplePageSize) } }, { limitBytes: peopleLimitBytes })
     if (page.people.length > peoplePageSize || (page.next !== null && (!actorId.test(page.next) || page.next <= cursor)) || !page.people.every(personValid)) {
       throw new Unreadable({ message: pointsMessages.peopleInvalid })
     }
