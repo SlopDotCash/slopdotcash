@@ -27,7 +27,7 @@ import { type AttributionRecorder, attributionRecorder, recordingGitHub, recordi
 import { referenceDiscovery } from "./discussion.vibe"
 import { type JointDecision, type JointHistory, consumeJointMembers, heldJointDecision, jointActorIds, readWorkUnitHistory, soleCreditActor } from "./joint.vibe"
 import { hydrateValueMergeSource, needsFileRecovery } from "./recovery.vibe"
-import { type ReadAhead, type WarmTarget, type WarmedPages, emptyJointPage, emptySinglePage, readAhead, validReadAhead } from "./warmup.vibe"
+import { type ReadAhead, type WarmTarget, type WarmedPages, emptyJointPage, emptySinglePage, readAhead } from "./warmup.vibe"
 
 export const slowAttributionMs = 3 * 60 * 1000
 
@@ -110,7 +110,6 @@ interface Run {
   readonly jointDecisions: Map<string, JointDecision>
   readonly held: HeldWorkUnit[]
   readonly legacy: Map<string, string | null>
-  readonly attributed: Map<string, AttributionAnswer>
   recorder: AttributionRecorder | undefined
 }
 
@@ -492,10 +491,10 @@ effect function attributions(run: Run, outcomes: ReadonlyArray<CensusOutcome>, o
   const log = memo?.log ?? run.options.attributionLog
   const eligible = new Map<string, ReadonlySet<string>>(outcomes.map((outcome) => [outcome.id, eligibleCommitShas(outcome, owners)] as const))
   const reusable = memo === undefined ? new Map<string, AttributionMemoEntry>() : try reusableEntries(run, memo, outcomes, eligible)
-  const answers = run.attributed
+  const answers = new Map<string, AttributionAnswer>()
   if (memo !== undefined) {
     for (const outcome of outcomes) {
-      if (answers.has(outcome.id) || !reusable.has(outcome.id)) continue
+      if (!reusable.has(outcome.id)) continue
       const sample = try auditSample(outcome.id, memo.cutoffAt)
       if (!auditedAt(sample, memo.session.auditOneIn)) continue
       const pull = `${repositoryOf(outcome.url)}#${outcome.number}`
@@ -538,7 +537,6 @@ effect function attributions(run: Run, outcomes: ReadonlyArray<CensusOutcome>, o
         (result) => (result.answer.kind === "hold" ? `${result.how}, hold` : result.how),
       )
       answer = resolved.answer
-      answers.set(outcome.id, answer)
     }
     if (answer.kind === "hold") found.holds.push({ sourceId: outcome.id, limitations: answer.limitations })
     else if (answer.kind === "authors") found.credits.push(...answer.credits)
@@ -726,7 +724,7 @@ effect function warmTargets(run: Run, outcomes: ReadonlyArray<CensusOutcome>) {
 
 effect function loaded(options: ValueInputsOptions, input: ValueCensus) {
   const concurrency = options.feedConcurrency ?? 1
-  try validReadAhead(concurrency, input.value.length)
+  const reading = try readAhead(concurrency, input.value.length)
   const census = try censusOf(input)
   const run: Run = {
     options,
@@ -742,7 +740,6 @@ effect function loaded(options: ValueInputsOptions, input: ValueCensus) {
     jointDecisions: new Map(),
     held: [],
     legacy: new Map(),
-    attributed: new Map(),
     recorder: undefined,
   }
   const github = try GitHub
@@ -750,22 +747,16 @@ effect function loaded(options: ValueInputsOptions, input: ValueCensus) {
   const recorder = () => run.recorder
   return try Effect.provide(provideService(provideService(effect {
     const found = try valueRead("retained attribution", attributions(run, input.attribution, acceptedCommitOwners(census)))
-    const valueDecisions = try valueRead("assessment decisions", scoped(effect {
-      const decided: SourceDecision[] = []
-      run.groups.clear()
-      run.observedGroups.clear()
-      run.jointDecisions.clear()
-      run.held.length = 0
-      const reading = try readAhead(concurrency, input.value.length)
+    const valueDecisions: SourceDecision[] = []
+    try valueRead("assessment decisions", scoped(effect {
       if (readsAhead(concurrency, input.value.length)) try reading.start(try warmTargets(run, input.value))
       try Effect.ensuring(effect {
         for (const [index, outcome] of input.value.entries()) {
           try reading.advance(index)
           const decision = try outcomeDecision(run, outcome, index + 1, reading)
-          if (decision !== undefined) decided.push({ sourceId: outcome.id, decision })
+          if (decision !== undefined) valueDecisions.push({ sourceId: outcome.id, decision })
         }
       }, reading.stop())
-      return decided
     }))
     return {
       valueDecisions,
