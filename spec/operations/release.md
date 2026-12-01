@@ -668,7 +668,8 @@ the production domain the data files (`data/*`) are those of the live data
 generation ([collected data goes live without a code release](../points/retainedFreshness.md)),
 which the data publication verifies there, so the domain is compared on every
 other file. A run that stops here names each origin with the files it served
-differently and each DNS, TLS, header or redirect check that failed.
+differently and what it served for each, and each DNS, TLS, header or redirect
+check that failed.
 
 ```quint
 type ServedObservation = { deployment: int, digest: int, environment: Environment, dnsTlsHeaders: bool }

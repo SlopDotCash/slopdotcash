@@ -543,6 +543,10 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
     const services = Layer.provideMerge(Layer.mergeAll(publisher({ root: files.relative(cwd, root), wrangler: files.relative(cwd, pinnedWrangler(repoRoot)), patience: { rounds: 1, delaySeconds: 0 } }), cloudflare({ root: feeRoot, wrangler: pinnedWrangler(repoRoot) })), config)
     const observed = try routed(Effect.provide(journey, services), asFetch(outbound))
     const migrations = (try fs.readDirectory(migrationsDir)).length
+    const hostedRoot = hosted.get("index.html") ?? new Uint8Array()
+    const otherLeaderboard = try answered(otherGeneration, hosted.get("data/leaderboard.json") ?? new Uint8Array())
+    const tamperedAtDeployment = try answered(tamperedRoot, hostedRoot)
+    const tamperedAtDomain = try answered(tamperedRoot, new TextEncoder().encode(withProductionBeacon(new TextDecoder().decode(hostedRoot)) ?? ""))
 
     try Effect.try(() => assert.deepStrictEqual(observed, {
       isolation: "isolation: apps/operations/wrangler/notify.staging.jsonc and apps/operations/wrangler/notify.production.jsonc both name d1:1b453124-2709-45af-8389-151a8105c461: staging and production must never share a resource",
@@ -565,14 +569,14 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
       published: [{ branch: "main", commitHash: sourceSha, commitDirty: false, worker: true }],
       reconciled: 1,
       honest: { matches: true, environment: "Production", dnsTlsHeaders: true, problems: [] },
-      deploymentData: { matches: false, served: true, problems: [`deployment serves data/leaderboard.json as ${try answered(otherGeneration, hosted.get("data/leaderboard.json") ?? new Uint8Array())}`] },
+      deploymentData: { matches: false, served: true, problems: [`deployment serves data/leaderboard.json as ${otherLeaderboard}`] },
       tampered: {
         matches: false,
         served: true,
         dnsTlsHeaders: false,
         problems: [
-          `deployment serves index.html as ${try answered(tamperedRoot, hosted.get("index.html") ?? new Uint8Array())}`,
-          `https://slop.cash serves index.html as ${try answered(tamperedRoot, new TextEncoder().encode(withProductionBeacon(new TextDecoder().decode(hosted.get("index.html"))) ?? ""))}`,
+          `deployment serves index.html as ${tamperedAtDeployment}`,
+          `https://slop.cash serves index.html as ${tamperedAtDomain}`,
           'header x-content-type-options on https://slop.cash/ is "sniff", not "nosniff"',
         ],
       },
