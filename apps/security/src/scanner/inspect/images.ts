@@ -97,6 +97,8 @@ function wellFormedWebp(bytes: Uint8Array): boolean {
   const le = (index: number) => (at(bytes, index) | (at(bytes, index + 1) << 8) | (at(bytes, index + 2) << 16) | (at(bytes, index + 3) << 24)) >>> 0;
   if (bytes.length < 20 || ascii(bytes, 0, 4) !== "RIFF" || ascii(bytes, 8, 4) !== "WEBP") return false;
   if (le(4) + 8 !== bytes.length) return false;
+  const first = ascii(bytes, 12, 4);
+  if (first !== "VP8 " && first !== "VP8L" && first !== "VP8X") return false;
   let offset = 12;
   let chunks = 0;
   while (offset < bytes.length) {
