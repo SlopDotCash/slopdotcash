@@ -1376,10 +1376,13 @@ pure val amountValues = Set(0, 1)`;
     fs.rmdirSync(items);
     fs.symlinkSync("items", items, "dir");
     assert.throws(() => pageInputs(page, workspace), { code: "ELOOP" });
-    const nested = scratch({ "outside/x.ts": "\n", "project/app/package.json": "{}\n", "project/app/src/main.ts": 'export const up = "../../..";\n' });
+    const nested = scratch({ "outside/x.ts": "\n", "outside/y.ts": "\n", "project/app/package.json": "{}\n", "project/app/src/main.ts": 'export const up = "../../..";\nexport const dir = "../linked";\nexport const file = "../linked-file.ts";\n' });
     const [app, project, outside] = ["project/app", "project", "outside"].map((dir) => path.join(nested, dir));
+    fs.symlinkSync(outside, path.join(app, "linked"), "dir");
+    fs.symlinkSync(path.join(outside, "y.ts"), path.join(app, "linked-file.ts"), "file");
     const unread = pageInputs(app, project);
     fs.appendFileSync(path.join(outside, "x.ts"), " ");
+    fs.appendFileSync(path.join(outside, "y.ts"), " ");
     fs.chmodSync(outside, 0);
     try {
       assert.equal(pageInputs(app, project), unread, "a directory outside the project that the page's code names is neither read nor listed, as one the user may not list");

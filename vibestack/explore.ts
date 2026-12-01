@@ -97,17 +97,23 @@ export function pageInputs(root: string, project: string, mode: TestProfile = "n
     read(path.join(dir, "package.json"), false);
     for (const file of offered(dir)) read(file, true);
   };
+  const inside = (at: string) => [top, ...packages].some((dir) => { const within = path.relative(dir, at); return within.split(path.sep)[0] !== ".." && !path.isAbsolute(within); });
+  const real = (at: string) => { try { return fs.realpathSync(at); } catch { return at; } };
   const follow = (from: string, name: string) => {
     if (name.startsWith("./") || name.startsWith("../")) {
       const at = path.resolve(path.dirname(from), name);
-      if (![top, ...packages].some((dir) => { const within = path.relative(dir, at); return within.split(path.sep)[0] !== ".." && !path.isAbsolute(within); })) return;
+      if (!inside(at) || !inside(real(at))) return;
       const file = SUFFIXES.map((suffix) => at + suffix).find(isFile);
       if (isDirectory(at)) for (const f of packageFiles(at, () => true)) {
         const scanned = fs.realpathSync(path.join(at, f));
+        if (!inside(scanned)) continue;
         const own = path.relative(base, scanned).split(path.sep).join("/");
         if (own.startsWith("../") || !checkedOnly(own)) read(scanned, false);
       }
-      if (file) read(fs.realpathSync(file), true);
+      if (file) {
+        const scanned = fs.realpathSync(file);
+        if (inside(scanned)) read(scanned, true);
+      }
       return;
     }
     const pkg = name.match(BARE)?.[1];
