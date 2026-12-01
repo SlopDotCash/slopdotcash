@@ -23,7 +23,8 @@ import { capOf, projectFunding } from "../projects/summary.ts";
 import type { NetworkPays } from "../public/funding.ts";
 import { contributorReads, contributorRuntime, registryBoot } from "../points/reads.vibe";
 import type { ProjectTermsOf } from "../profiles/profile.ts";
-import { type Settled, useMounted, useOnce } from "../security/program/hooks.ts";
+import { useOnce } from "../security/program/hooks.ts";
+import { type Settled, useRun } from "../setup/proposal/run.ts";
 import { indexStale, StaleSince } from "./CycleArchivePage.tsx";
 import { CycleAllocation } from "./CycleAllocation.tsx";
 import { amountPhases, CycleAmountHistory, usdcText } from "./CycleAmountHistory.tsx";
@@ -69,11 +70,11 @@ function CycleUnavailable() {
 
 function Notice({ project, cycleId, status, onRetry, message }: { project: ShownProject; cycleId: string; status: ReadStatus; onRetry?: () => void; message?: string }) {
   return (
-    <main className={pageClass}>
+    <main className={pageClass} aria-busy={status === "Idle" || status === "Loading" ? "true" : undefined}>
       <h1 className="text-3xl font-semibold text-foreground">
         {project.name} · {formatMonth(cycleId)}
       </h1>
-      {message ? <Alert variant="destructive">{message}</Alert> : <DataState status={status} onRetry={onRetry} />}
+      {message ? <Alert variant="destructive">{message}</Alert> : <DataState status={status} skeleton={<Skeleton shape="table" />} onRetry={onRetry} />}
     </main>
   );
 }
@@ -293,11 +294,23 @@ function liveView(work: Work, found: Found, cycleId: string): { readonly view?: 
   }
 }
 
-function Live({ found, force, onRetry }: { found: Found; force: boolean; onRetry: () => void }) {
-  const { props, project, boot, section } = found;
+function Archived({ found }: { found: Found }) {
+  const { props, project, boot, section, sectionReads } = found;
   const cycleId = props.route.cycleId;
-  const loaded = useMounted(section, () => loadLiveCycle(boot, props.repositoryRegistry, force));
-  if (loaded.status !== "done") return <Notice project={project} cycleId={cycleId} status={workStatus(loaded)} onRetry={onRetry} />;
+  const [attempt, setAttempt] = useState(0);
+  const cycles: Shown<CycleIndex> = useShownRead(sectionReads.cycles, "index");
+  const archived = cycles.value?.cycles.find((cycle) => cycle.projectId === project.id && cycle.cycleId === cycleId);
+  const needsLive = cycles.value !== undefined && archived === undefined;
+  const onRetry = () => setAttempt((count) => count + 1);
+  const loaded = useRun(
+    section,
+    needsLive ? `live-cycle:${project.id}:${cycleId}:${attempt}` : undefined,
+    () => loadLiveCycle(boot, props.repositoryRegistry, attempt > 0),
+    "The cycle could not load.",
+  );
+  if (cycles.value === undefined) return <Notice project={project} cycleId={cycleId} status={cycles.status} onRetry={cycles.onRetry} />;
+  if (archived) return <CycleView found={found} record={archived} view={undefined} index={cycles.value} snapshotAt={undefined} freshness={null} />;
+  if (loaded === undefined || loaded.status !== "done") return <Notice project={project} cycleId={cycleId} status={loaded === undefined ? "Loading" : workStatus(loaded)} onRetry={onRetry} />;
   const { work, index } = loaded.value;
   const status = workStatus(loaded);
   const freshness = status === "Stale" ? <StaleSince generatedAt={work.board.snapshot.generatedAt} shown={formatDateTime(work.board.snapshot.generatedAt)} onRetry={onRetry} /> : null;
@@ -320,17 +333,6 @@ function Live({ found, force, onRetry }: { found: Found; force: boolean; onRetry
     );
   }
   return <CycleView found={found} record={undefined} view={live.view} index={index} snapshotAt={work.board.snapshot.generatedAt} freshness={freshness} />;
-}
-
-function Archived({ found }: { found: Found }) {
-  const { props, project, sectionReads } = found;
-  const cycleId = props.route.cycleId;
-  const [attempt, setAttempt] = useState(0);
-  const cycles: Shown<CycleIndex> = useShownRead(sectionReads.cycles, "index");
-  if (cycles.value === undefined) return <Notice project={project} cycleId={cycleId} status={cycles.status} onRetry={cycles.onRetry} />;
-  const record = cycles.value.cycles.find((cycle) => cycle.projectId === project.id && cycle.cycleId === cycleId);
-  if (record) return <CycleView found={found} record={record} view={undefined} index={cycles.value} snapshotAt={undefined} freshness={null} />;
-  return <Live key={attempt} found={found} force={attempt > 0} onRetry={() => setAttempt((count) => count + 1)} />;
 }
 
 /** `/cycles/:project/:month`: the frozen cycle record when one is published, else the month's live projection from the public snapshot. */
