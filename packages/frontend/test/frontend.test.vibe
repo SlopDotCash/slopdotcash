@@ -1951,7 +1951,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
   const serve: Handler = async (request) => {
     const url = new URL(request.url)
     if (url.pathname === "/data/leaderboard.json") {
-      requests.push(`root retry=${url.searchParams.get("retry") ?? ""}`)
+      requests.push(`root ${request.cache}${url.search}`)
       if (site.failRoot > 0) {
         site.failRoot -= 1
         return new Response("unavailable", { status: 500 })
@@ -2077,16 +2077,16 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
         scored: [scoredRequests, scoredRead.payable, scoredChecks.result, scoredChecks.score.ledger.map((row) => `${row.kind} ${row.source} ${row.parentPr}`), scoredChecks.score.basis.removedEvents.length],
         refused: [refused, afterRefusal.result, afterRefusal.scoreDigest === scoredRead.sha256, shownAfterRefusal?.sha256 === scoredRead.sha256],
       }, {
-        shared: [["root retry=0", "part", "part", "part", "part"], true, true, generatedAt],
+        shared: [["root no-cache", "part", "part", "part", "part"], true, true, generatedAt],
         reused: [[], true],
-        retried: [["root retry=0", "root retry=1", "part", "part", "part", "part"], true],
-        failed: ["Refused: snapshot returned 500", ["root retry=0", "root retry=1"]],
+        retried: [["root no-cache", "root no-cache", "part", "part", "part", "part"], true],
+        failed: ["Refused: snapshot returned 500", ["root no-cache", "root no-cache"]],
         corrupted: "Unreadable: Leaderboard part size or digest mismatch",
         kept: true,
         stale: [false, true],
         cancelled: [["aborted"], true],
         ranked: "ScoreAndPayment",
-        scored: [["root retry=0"], true, "ScoreAndPayment", ["DirectMerge PR_1 PR_1", "IndirectMerge PR_2 PR_2", "MaterialChange PR_1 PR_1", "Review PRR_1 PR_1", "Review PRR_2 PR_1", "Review PRR_3 PR_1"], 3],
+        scored: [["root no-cache"], true, "ScoreAndPayment", ["DirectMerge PR_1 PR_1", "IndirectMerge PR_2 PR_2", "MaterialChange PR_1 PR_1", "Review PRR_1 PR_1", "Review PRR_2 PR_1", "Review PRR_3 PR_1"], 3],
         refused: ["Unreadable: snapshot ledger exceeds the collection coverage published in source.counts", "ScoreAndPayment", true, true],
       })
     }))

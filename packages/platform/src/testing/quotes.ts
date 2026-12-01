@@ -78,7 +78,7 @@ export function asFetch(handler: Handler): typeof globalThis.fetch {
   return async (input, init) => {
     const outgoing = new globalThis.Request(input, init);
     const body = outgoing.method === "GET" || outgoing.method === "HEAD" ? undefined : await outgoing.arrayBuffer();
-    const answer = await handler(new Request(outgoing.url, { method: outgoing.method, headers: Object.fromEntries(outgoing.headers), body, signal: outgoing.signal }));
+    const answer = await handler(new Request(outgoing.url, { method: outgoing.method, headers: Object.fromEntries(outgoing.headers), body, signal: outgoing.signal, cache: outgoing.cache }));
     const bytes = await answer.arrayBuffer();
     return new globalThis.Response([101, 204, 205, 304].includes(answer.status) ? null : bytes, {
       status: answer.status,
