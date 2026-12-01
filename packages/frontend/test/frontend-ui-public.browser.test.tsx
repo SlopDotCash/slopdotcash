@@ -741,13 +741,15 @@ describe("Show a monthly amount only while the vault holds it", () => {
     await list(funded);
     const deployed = await site.vault({ projectId: funded.id });
     const now = new Date().toISOString();
-    await site.sql("UPDATE vault_snapshots SET total_deposited = '60000000', free_balance = '60000000', observed_at = ? WHERE project_id = ?", now, funded.id);
+    const period = now.slice(0, 7);
+    const monthStart = `${period}-01T00:10:00.000Z`;
+    await site.sql("UPDATE vault_snapshots SET total_deposited = '120000000', free_balance = '120000000', observed_at = ? WHERE project_id = ?", now, funded.id);
     await site.sql(
-      "INSERT OR IGNORE INTO vault_month_starts(project_id,network,vault,period,free_balance,total_gross_withdrawn,block_number,block_time,observed_at) VALUES(?,'base-mainnet',?,?,'60000000','0','1',?,?)",
+      "INSERT OR IGNORE INTO vault_month_starts(project_id,network,vault,period,free_balance,total_gross_withdrawn,block_number,block_time,observed_at) VALUES(?,'base-mainnet',?,?,'120000000','0','1',?,?)",
       funded.id,
       deployed.vault,
-      now.slice(0, 7),
-      now,
+      period,
+      monthStart,
       now,
     );
 

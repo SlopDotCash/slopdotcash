@@ -349,6 +349,8 @@ pure def rescoreTraceDoubling(l: Ledger, doubling: TraceDoublingInput): Ledger =
     priorAmount: prior.amount, occurredAt: prior.occurredAt, recordedAt: l.now, rule: ScoreV2, sourceDigest: doubling.digest }, l)
 pure def lawTraceDoublingIsAcceptedWork(cat: Category): bool = cat == TraceDoubling implies acceptedWork(cat)
 pure def sometimesTraceDoubled(l: Ledger): bool = l.revisions.some(r => r.key.category == TraceDoubling and r.amount > 0)
+pure def sometimesTraceDoublingRescored(l: Ledger): bool =
+  l.revisions.some(r => r.key.category == TraceDoubling and r.previous > 0 and r.amount > 0)
 ```
 
 ### A doubling that no longer equals its author's unit share is zeroed in the same batch
@@ -1227,13 +1229,22 @@ pure val doublingValues = Set(
   { key: keyDoubling, amount: 10, occurredAt: 2432005, digest: "t2", traceQualified: true },
   { key: keyDoubling, amount: 20, occurredAt: 2432305, digest: "t3", traceQualified: true },
   { key: { ...keyDoubling, actor: 2 }, amount: 10, occurredAt: 2432305, digest: "t4", traceQualified: true },
-  { key: keyDoubling, amount: 10, occurredAt: 2432305, digest: "t5", traceQualified: false })
+  { key: keyDoubling, amount: 10, occurredAt: 2432305, digest: "t5", traceQualified: false },
+  { key: keyDoubling, amount: 30, occurredAt: 2432305, digest: "t6", traceQualified: true })
 pure val eval_witness_sometimesTraceDoubled = (
   ("advance", 2432305),
   ("formUnit", { project: "p", sources: Set(1), commits: Set(11), band: -1, hashesVerified: true, digest: "a", promotion: W::NotPromotion }),
   ("acceptUnit", 1, 2432305),
   ("creditUnit", decemberUnit),
   ("creditTraceDoubling", { key: keyDoubling, amount: 10, occurredAt: 2432305, digest: "t1", traceQualified: true }))
+pure val eval_witness_sometimesTraceDoublingRescored = (
+  ("advance", 2432305),
+  ("formUnit", { project: "p", sources: Set(1), commits: Set(11), band: -1, hashesVerified: true, digest: "a", promotion: W::NotPromotion }),
+  ("acceptUnit", 1, 2432305),
+  ("creditUnit", decemberUnit),
+  ("creditTraceDoubling", { key: keyDoubling, amount: 10, occurredAt: 2432305, digest: "t1", traceQualified: true }),
+  ("rescoreUnit", { ...SP::initial, phase: SP::Ratified, project: "p", unit: 1, head: "h", acceptedAt: 2432305, points: 30 }, "checked", "d9"),
+  ("rescoreTraceDoubling", { key: keyDoubling, amount: 30, occurredAt: 2432305, digest: "t6", traceQualified: true }))
 pure val doubledValues = Set(keyDoubling, { ...keyDoubling, actor: 2 })
 pure val eval_witness_sometimesOrphanedDoublingZeroed = (
   ("advance", 2432305),
