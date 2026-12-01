@@ -10666,7 +10666,7 @@
     },
     {
       "path": "spec/frontend/batchedDeposit.md",
-      "sha256": "e2156e4faf3c8bd5ebdc34b4d51ead705296303c8a06b9e005b49c85896e21a1",
+      "sha256": "6f4f09370231f4f6108cc8bafefde7045dd5a0ec48053445621271bc623b157a",
       "module": "frontend__batchedDeposit",
       "stories": [
         {
@@ -10675,7 +10675,7 @@
         },
         {
           "heading": "Story: Verify money moved from matching finalized evidence",
-          "line": 126
+          "line": 129
         }
       ],
       "rules": [
@@ -10733,7 +10733,7 @@
         },
         {
           "heading": "Story: Verify money moved from matching finalized evidence / Included or missing-event evidence leaves verification pending",
-          "line": 128,
+          "line": 131,
           "definitions": [
             "canObserveChain",
             "observeChain",
