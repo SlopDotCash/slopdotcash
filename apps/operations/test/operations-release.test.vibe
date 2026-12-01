@@ -378,7 +378,7 @@ module workflowShape {
         run_attempt: 2,
         event: { repository: { id: 100 }, schedule: run.schedule ?? "", workflow_run: { head_repository: {}, ...run.workflowRun } },
       },
-      inputs: run.inputs ?? {},
+      inputs: { collector_runner: "", ...run.inputs },
       vars: { SLOP_COLLECTOR_RUNNER: run.collectorRunner ?? "", COLLECTOR_APP_CLIENT_ID: "collector" },
       runner: { environment: run.hosted === false ? "self-hosted" : "github-hosted" },
     }
@@ -387,7 +387,8 @@ module workflowShape {
   /** @throws {Error} */
   function evaluate(expression: string, context: Context): unknown {
     const source = expression.replace(/([=!])=/gu, "$1==")
-    return new Function("github", "inputs", "vars", "runner", "steps", "cancelled", `return (${source});`)(context.github, context.inputs, context.vars, context.runner, context.steps ?? {}, () => false)
+    const format = (template: string, ...values: ReadonlyArray<unknown>) => template.replace(/\{(\d+)\}/gu, (_, index: string) => String(values[Number(index)] ?? ""))
+    return new Function("github", "inputs", "vars", "runner", "steps", "cancelled", "format", `return (${source});`)(context.github, context.inputs, context.vars, context.runner, context.steps ?? {}, () => false, format)
   }
 
   /** @throws {Error} */
