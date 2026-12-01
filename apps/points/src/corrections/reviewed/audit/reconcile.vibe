@@ -160,12 +160,21 @@ effect function ensure(holds: boolean) {
   if (!holds) throw new InvalidAssessmentJournal({ message: "Invalid protected assessment journal" })
 }
 
+function encodeCanonical(value: unknown): string | undefined {
+if (Array.isArray(value)) return `[${[...value].map((item) => encodeCanonical(item) ?? "null").join(",")}]`
+if (isObject(value)) {
+const entries: string[] = []
+for (const [key, child] of Object.entries(value).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))) {
+const encoded = encodeCanonical(child)
+if (encoded !== undefined) entries.push(`${JSON.stringify(key)}:${encoded}`)
+}
+return `{${entries.join(",")}}`
+}
+return JSON.stringify(value)
+}
+
 export function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`
-  if (isObject(value)) {
-    return `{${Object.entries(value).sort(([left], [right]) => left.localeCompare(right)).map(([key, child]) => `${JSON.stringify(key)}:${canonicalJson(child)}`).join(",")}}`
-  }
-  return JSON.stringify(value)
+return encodeCanonical(value) ?? "undefined"
 }
 
 effect function body(row: AssessmentCatalogRow, after: number, through: number) {
