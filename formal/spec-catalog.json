@@ -14354,7 +14354,7 @@
     },
     {
       "path": "spec/frontend/views.md",
-      "sha256": "3cb530f800fafdaacb34ef4d85aa4009cfb484c5cb89fecfec2a49854b201cc8",
+      "sha256": "b88001c454edbc3b91c50e9c63d5258bcfc46073e57fa5ffbb57923b3f6a8914",
       "module": "frontend__views",
       "stories": [
         {
@@ -14367,7 +14367,7 @@
         },
         {
           "heading": "Story: Read the sponsor statistics without mistaking them for scores",
-          "line": 317
+          "line": 320
         }
       ],
       "rules": [
@@ -14467,7 +14467,7 @@
         },
         {
           "heading": "Story: Read a contributor's profile / A profile login resolves through membership, current actors, directory and journal in that order, and any current source vetoes a stale login",
-          "line": 253,
+          "line": 256,
           "definitions": [
             "ProfileSource",
             "MemberRecord",
@@ -14494,7 +14494,7 @@
         },
         {
           "heading": "Story: Read the sponsor statistics without mistaking them for scores / Who-builds counts come only from the committed 2026-09-17 snapshot pinned by its digest",
-          "line": 322,
+          "line": 325,
           "definitions": [
             "whoBuildsDate",
             "whoBuildsSha256",
@@ -14505,7 +14505,7 @@
         },
         {
           "heading": "Story: Read the sponsor statistics without mistaking them for scores / Model outcome statistics aggregate self-reported identities against accepted outcomes and never change a score",
-          "line": 341,
+          "line": 344,
           "definitions": [
             "ModelDeclaration",
             "declarationCounts",
@@ -14542,7 +14542,7 @@
         },
         {
           "target": "../points/modelAttribution.md",
-          "line": 351
+          "line": 354
         }
       ]
     },
@@ -38946,18 +38946,18 @@
     },
     {
       "path": "spec/ui/status.md",
-      "sha256": "ae6abe1e2af26306499180531c398dad992a37264193e78b9645694e41c92e38",
+      "sha256": "a8b84fa0a3e4b1ebffe99088b3c27d59beddf8bb09ee229763c70c3b18764b9c",
       "module": "ui__status",
       "stories": [
         {
           "heading": "Story: Read a state without relying on color",
-          "line": 11
+          "line": 13
         }
       ],
       "rules": [
         {
           "heading": "Story: Read a state without relying on color / A presentation is a tone, an icon and a word",
-          "line": 13,
+          "line": 15,
           "definitions": [
             "Icon",
             "Presentation",
@@ -38968,7 +38968,7 @@
         },
         {
           "heading": "Story: Read a state without relying on color / Read states show loading, emptiness, staleness and failure differently",
-          "line": 32,
+          "line": 34,
           "definitions": [
             "Announcement",
             "readPresentation",
@@ -38984,7 +38984,7 @@
         },
         {
           "heading": "Story: Read a state without relying on color / Setup checks never look ready unless they are",
-          "line": 77,
+          "line": 79,
           "definitions": [
             "setupPresentation",
             "lawOnlyReadyLooksReady",
@@ -39000,12 +39000,16 @@
       ],
       "references": [
         {
-          "target": "../frontend/projections.md#payment-states-keep-award-funding-and-settlement-apart",
+          "target": "../frontend/views.md#story-read-a-contributors-profile",
           "line": 8
         },
         {
+          "target": "../frontend/projections.md#payment-states-keep-award-funding-and-settlement-apart",
+          "line": 10
+        },
+        {
           "target": "../designSystem/",
-          "line": 15
+          "line": 17
         }
       ]
     }

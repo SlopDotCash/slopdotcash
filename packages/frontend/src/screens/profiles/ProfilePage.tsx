@@ -7,7 +7,6 @@ import { Clock, Info, Wallet as WalletIcon } from "lucide-react";
 import type { Effect } from "effect";
 import { useMemo, useState } from "react";
 import type { ReadStatus } from "../../../gen/frontend__requests.ts";
-import { formatDateTime } from "../../app/format.ts";
 import { NotFoundHead } from "../../app/notFoundHead.ts";
 import type { PageProps } from "../../app/pages.ts";
 import { type ProfileActor, resolveProfileActor } from "../../projections/profile.ts";
@@ -300,24 +299,16 @@ function Snapshot({ props, section, sectionReads, reads, boot, product, tier, fo
   const work = useMounted(section, () => loadWork(boot, repositoryRegistry, force));
   const cycles = useShownRead(sectionReads.cycles, "index");
   const snapshot = work.status === "done" ? work.value.board.snapshot : undefined;
+  const payment = work.status === "done" ? work.value.board.payment : undefined;
   const standings = useMemo(
-    () => (snapshot === undefined ? undefined : snapshotStandings(snapshot, repositoryRegistry(boot), projectTerms(boot), cycles.value?.cycles ?? [])),
-    [snapshot, repositoryRegistry, projectTerms, boot, cycles.value],
+    () => (snapshot === undefined ? undefined : snapshotStandings(snapshot, payment, repositoryRegistry(boot), projectTerms(boot), cycles.value?.cycles ?? [])),
+    [snapshot, payment, repositoryRegistry, projectTerms, boot, cycles.value],
   );
   const nowMs = useBoundaryTime(section, (cycles.value?.cycles ?? []).map((cycle) => (cycle.state === "review" && cycle.reviewEndsAt ? Date.parse(cycle.reviewEndsAt) : undefined)));
   if (snapshot === undefined) return <Unverified login={route.login} status={boardStatus(work)} onRetry={onRetry} />;
-  const status = boardStatus(work);
   const board: Board = { login: route.login, boot, snapshot, standings, section: sectionReads, reads, product, tier, nowMs };
   return (
     <>
-      {status === "Stale" ? (
-        <DataState
-          status="Stale"
-          onRetry={onRetry}
-          updatedAt={<time dateTime={snapshot.generatedAt}>{formatDateTime(snapshot.generatedAt)}</time>}
-          className={cn(shell, "mb-1 pt-9")}
-        />
-      ) : null}
       {standings === undefined ? <DataState status="Invalid" onRetry={onRetry} className={cn(shell, "mb-1 pt-9")} /> : null}
       <Resolve board={board} />
     </>

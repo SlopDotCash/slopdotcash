@@ -82,7 +82,7 @@ export function ProfileActivity({ login, actorId, census, showIdentity, badges, 
         />
       ) : null}
       {badges}
-      <DataState status={census.status} onRetry={census.onRetry} retryLabel="Retry profile" skeleton={<Skeleton className="h-8" />}>
+      <DataState status={census.status === "Stale" ? "Current" : census.status} onRetry={census.onRetry} retryLabel="Retry profile" skeleton={<Skeleton className="h-8" />}>
         {counts ? <PullRequestBar counts={counts} login={shownLogin} /> : null}
       </DataState>
       {children}
