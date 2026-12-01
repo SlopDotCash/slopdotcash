@@ -7,7 +7,7 @@ export const valueReferenceQuery =
   "query SlopValuePublicReference($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){id isPrivate nameWithOwner issueOrPullRequest(number:$number){__typename ... on PullRequest{id number url}}} rateLimit{cost limit remaining resetAt}}"
 const repositoryQuery =
   "query SlopValueReferenceRepository($owner:String!,$name:String!){repository(owner:$owner,name:$name){id isPrivate nameWithOwner}}"
-const missingItem: ReadonlyArray<ReadonlyArray<string>> = [["repository", "issueOrPullRequest"]]
+export const missingReferenceItem: ReadonlyArray<ReadonlyArray<string>> = [["repository", "issueOrPullRequest"]]
 const repositoryNodeId = /^(?:R_[A-Za-z0-9_-]+|[A-Za-z0-9+/]+=*)$/u
 const repositoryName = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u
 
@@ -58,6 +58,10 @@ function validRateLimit(rate: RateLimit | undefined) {
     Number.isSafeInteger(rate.remaining) && rate.remaining >= 0 && rate.remaining <= rate.limit && Number.isFinite(Date.parse(rate.resetAt))
 }
 
+export function confirmedMissingReference(data: unknown, owner: string, name: string) {
+  return Schema.is(ReferenceAnswer)(data) && data.repository !== null && data.repository.issueOrPullRequest === null && confirmedAnswer(data, owner, name)
+}
+
 function confirmedAnswer(answer: ReferenceAnswer, owner: string, name: string) {
   const repository = answer.repository
   if (repository === null || repository.issueOrPullRequest !== null) return true
@@ -67,7 +71,7 @@ function confirmedAnswer(answer: ReferenceAnswer, owner: string, name: string) {
 
 effect function reference(owner: string, name: string, number: number) {
   const github = try GitHub
-  const answer: ReferenceAnswer | undefined = github.graphql(valueReferenceQuery, { owner, name, number }, ReferenceAnswer, { absent: missingItem }) catch () => undefined
+  const answer: ReferenceAnswer | undefined = github.graphql(valueReferenceQuery, { owner, name, number }, ReferenceAnswer, { absent: missingReferenceItem }) catch () => undefined
   return answer !== undefined && confirmedAnswer(answer, owner, name) ? answer : undefined
 }
 
