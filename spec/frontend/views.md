@@ -248,7 +248,10 @@ pure val requestedValues = Set(
 > holds that login now. A profile shows the contribution record, payments and
 > penalties and the projects by name, and neither it nor the account menu
 > shows a recent, total or daily Points figure (development `src/Profiles.tsx`,
-> `src/ProfilePage.tsx` and `src/Points.tsx` `PointsNav` at `8660a6121`).
+> `src/ProfilePage.tsx` and `src/Points.tsx` `PointsNav` at `8660a6121`). A
+> profile shows no "Data last updated" line and no Points history link: stale
+> published data is fixed where it is published, and a profile that cannot be
+> read or loaded still says so (owner decision, 30 November 2026).
 
 ### A profile login resolves through membership, current actors, directory and journal in that order, and any current source vetoes a stale login
 

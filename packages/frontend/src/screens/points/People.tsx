@@ -1,7 +1,7 @@
 // spec/backend/accounts.md, "Public reads show only public open members and never publish anything"; spec/backend/xConnection.md, "The verified X ID is reserved forever to the first GitHub identity that links it"; spec/ui/pagination.md, "The page stays within the pages that exist"
 import type { Person, XProfile } from "@repo/backend/client";
 import type { ProfileIndex } from "@repo/points/client";
-import { DataState, ExternalLink, Pagination } from "@repo/ui";
+import { DataState, ExternalLink, Pagination, Skeleton } from "@repo/ui";
 import { GitMerge, Wrench } from "lucide-react";
 import type { Shown } from "../home/listing.ts";
 import { pageRows, usePages } from "./pages.ts";
@@ -84,7 +84,7 @@ export function People({ census, members, stewards, query }: PeopleProps) {
       <h2 id="people-heading" className="mb-1 text-2xl leading-page font-extrabold tracking-amount uppercase">
         People
       </h2>
-      <DataState status={census.status} onRetry={census.onRetry} retryLabel="Retry contributors" />
+      <DataState status={census.status} onRetry={census.onRetry} retryLabel="Retry contributors" skeleton={<Skeleton shape="list" />} />
       {members.kind === "preview" ? (
         <p>
           <a href={`${members.site}/points#people`} className={linkClass}>
@@ -92,7 +92,7 @@ export function People({ census, members, stewards, query }: PeopleProps) {
           </a>
         </p>
       ) : (
-        <DataState status={members.people.status} onRetry={members.people.onRetry} retryLabel="Retry members" />
+        <DataState status={members.people.status} onRetry={members.people.onRetry} retryLabel="Retry members" skeleton={<Skeleton shape="list" />} />
       )}
       {shown ? <List key={query} people={matching(people, query.trim(), (person) => person.login)} stewards={stewards} /> : null}
     </section>

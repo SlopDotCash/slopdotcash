@@ -21,7 +21,7 @@ export const meta: ComponentMeta<SignInPanelProps> = {
     },
     // spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"
     Checking: async () => {
-      await expect([screen.getByText("Checking sign-in…").getAttribute("aria-live"), screen.queryByRole("link")]).toEqual(["polite", null]);
+      await expect([screen.getByRole("status", { name: "Checking sign-in" }) !== null, screen.queryByRole("link")]).toEqual([true, null]);
     },
   },
 };

@@ -1,6 +1,6 @@
 import { expect, fn, screen, userEvent } from "storybook/test";
 import type { ComponentMeta } from "vibestack/stories";
-import { queue, queueReadAt } from "./fixtures.ts";
+import { queue, queueReadAt } from "../inbox/fixtures.ts";
 import type { IncompleteAssessmentsProps } from "./IncompleteAssessments.tsx";
 
 const onEarlier = fn();

@@ -405,7 +405,7 @@ Upgrading a live deployment, in this order:
    can pledge.
 2. Upgrade the program.
 3. Right after the upgrade, run `migrate_project` on every live ordinary vault (Eliza,
-   Teeny's brain, Hyperliquid Source and pumpfun-source on 15 November 2026). The new
+   Teeny's brain, Hyperliquid Source and one retired project on 15 November 2026). The new
    program cannot read a 332-byte Project, so every instruction on an unmigrated vault
    fails (deposits, withdrawals, payments and `commit_monthly`) until it is migrated.
    `config-plan.mjs migrate` plans one unsigned transaction per unmigrated project; any

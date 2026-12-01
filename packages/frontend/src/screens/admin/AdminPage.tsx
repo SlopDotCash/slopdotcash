@@ -1,4 +1,4 @@
-// spec/frontend/navigation.md, "Administration sections and project selection are parameters of the one Administration page"; spec/frontend/navigation.md, "Every existing product route is one Page and only private destinations need an account"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"; spec/backend/projects.md, "Administrators hold, delist, change the steward or place a project"
+// spec/frontend/navigation.md, "Administration sections and project selection are parameters of the one Administration page"; spec/slopbot/assessmentInbox.md, "A read captures its actor, project scope and exact registry binding"; spec/frontend/navigation.md, "Every existing product route is one Page and only private destinations need an account"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"; spec/backend/projects.md, "Administrators hold, delist, change the steward or place a project"
 import { NavTab, NavTabs, PageHeader } from "@repo/ui";
 import { Coins, FolderGit2, Lock, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
@@ -8,6 +8,7 @@ import { useAddress } from "../../app/useAddress.ts";
 import { loginHrefFor, useSession } from "../../app/useSession.ts";
 import { refreshSession } from "../setup/proposal/create.vibe";
 import { FeeConversions } from "./FeeConversions.tsx";
+import { AssessmentQueue } from "./IncompleteAssessments.tsx";
 import { openWithin, page } from "./parts.tsx";
 import { adminAddressOf, adminHref, projectSectionOf } from "./projects.ts";
 import { ProjectsSection } from "./ProjectsSection.tsx";
@@ -21,7 +22,7 @@ function Frame({ children }: { children: ReactNode }) {
   );
 }
 
-/** Administration: projects and their enforcement, vetting, settings and skills, and the fee conversions; the server decides every read and action, this page only hides what the account cannot use. */
+/** Administration: projects and their enforcement, vetting, settings and skills, incomplete assessments, and the fee conversions; the server decides every read and action, this page only hides what the account cannot use. */
 export function AdminPage({ runtime }: PageProps) {
   const address = useAddress();
   const shown = useSession(runtime);
@@ -64,7 +65,10 @@ export function AdminPage({ runtime }: PageProps) {
       {fees ? (
         <FeeConversions key={session.githubId} runtime={runtime} actorId={session.githubId} />
       ) : (
-        <ProjectsSection key={session.githubId} runtime={runtime} actorId={session.githubId} selectedProject={project} section={projectSectionOf(view)} onAccessLost={onAccessLost} />
+        <>
+          <ProjectsSection key={session.githubId} runtime={runtime} actorId={session.githubId} selectedProject={project} section={projectSectionOf(view)} onAccessLost={onAccessLost} />
+          <AssessmentQueue key={`assessments:${session.githubId}`} runtime={runtime} actor={session.githubId} project={null} onAccessLost={onAccessLost} />
+        </>
       )}
     </Frame>
   );

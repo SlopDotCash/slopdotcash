@@ -1,7 +1,7 @@
 // spec/frontend/projections.md, "The cycle page lists public cuts with distinct loading, error, empty and list states"; spec/frontend/presentation.md, "Amounts display exactly in their asset's decimals with grouped whole digits and no trailing fraction zeros"
 import type { MonthlyCut } from "@repo/settlement/client";
 import { parseBaseUnits } from "@repo/settlement/kernels/amounts";
-import { Button, DataState } from "@repo/ui";
+import { Button, DataState, Skeleton } from "@repo/ui";
 import { cutListView, noCutsText, offersRetry } from "../../../gen/frontend__projections.ts";
 import { formatRewardMinor, type RewardAmountAsset } from "../../kernels/assetText.ts";
 import type { Shown } from "../home/listing.ts";
@@ -48,7 +48,7 @@ export function OwnerCuts({ cuts, asset }: OwnerCutsProps) {
         Owner cuts
       </h2>
       {view === "CutsLoading" ? (
-        <p role="status">Loading owner cuts…</p>
+        <Skeleton shape="list" count={2} label="Loading owner cuts" />
       ) : view === "CutsError" ? (
         <p role="status">
           Owner cuts unavailable.{" "}

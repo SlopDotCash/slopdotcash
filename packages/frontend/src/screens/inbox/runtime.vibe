@@ -1,8 +1,7 @@
-// spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/frontend/composition.md, "Account changes erase drafts and preserve every child invariant"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/frontend/navigation.md, "An identity refresh applies only within the navigation lifetime that requested it"; spec/frontend/emailAction.md, "An email verify or unsubscribe token survives sign-in and is applied once to the signed-in account"; spec/slopbot/assessmentInbox.md, "A departed page or changed actor cannot display a late queue response"; spec/slopbot/assessmentInbox.md, "A read captures its actor, exact registry binding and response route"; spec/points/disputes.md, "Only the recipient of the current revision files, and a repeated filing returns the first"; spec/points/disputes.md, "Only a moderator other than the recipient reads and decides an escalated dispute, once, with a reason"
+// spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/frontend/composition.md, "Account changes erase drafts and preserve every child invariant"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/frontend/navigation.md, "An identity refresh applies only within the navigation lifetime that requested it"; spec/frontend/emailAction.md, "An email verify or unsubscribe token survives sign-in and is applied once to the signed-in account"; spec/points/disputes.md, "Only the recipient of the current revision files, and a repeated filing returns the first"; spec/points/disputes.md, "Only a moderator other than the recipient reads and decides an escalated dispute, once, with a reason"
 import type { DisputeAnswer } from "@repo/points/client"
 import type { InboxNotice } from "@repo/operations/client"
 import type { PageRuntime } from "../../app/runtime.vibe"
-import { loadAssessmentQueue } from "../../flows/account/assessments.vibe"
 import { type DisputeOutcome, decideDispute, listDisputes, openDispute, readDispute } from "../../flows/account/disputes.vibe"
 import { Inbox, type InboxView, inboxLayer } from "../../flows/account/inbox.vibe"
 import { currentAddress, replaceAddress } from "../../session/address.ts"
@@ -110,15 +109,9 @@ export effect function dismissEmailLink() {
   try (try EmailLink).dismiss()
 }
 
-export effect function assessmentPage(actor: string, cursor: string | null) {
-  const queue = try loadAssessmentQueue(actor, cursor)
-  if (queue.kind === "refresh" || queue.kind === "suppressed") try (try Inbox).load()
-  return queue
-}
-
 effect function reconciled<A>(outcome: DisputeOutcome<A>, wrote: boolean) {
   const refused = outcome.kind === "accountChanged" || (outcome.kind === "failed" && outcome.accessRefused)
-  if (refused || (wrote && outcome.kind === "done")) try (try Inbox).load()
+  if (refused || (wrote && outcome.kind === "done")) try (try Inbox).recheck()
   return outcome
 }
 

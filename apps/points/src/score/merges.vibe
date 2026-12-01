@@ -11,8 +11,9 @@ import { POINTS_PER_THIRD } from "../client/units/scoreUnits.ts"
 import { scoreV2EffectiveAt, valuePolicyAt } from "../kernels/scoring/legacyV2.ts"
 import { commitActorKind, isCreditEligibleCommitAuthor } from "../kernels/scoring/lines.ts"
 import { valueTierBand } from "../kernels/scoring/tiers.ts"
+import { millisOf } from "@repo/platform/clock"
 import { Commits, Sources } from "./book.vibe"
-import { type AcceptedTextAttribution, type Actor, type ActorIndex, type ChangedFile, type ClosedPull, type Commit, FactsRefused, type HeldSource, type HoldReason, type ImplementationHistory, type JointClaim, type JointDecision, type JointMember, type JointUnit, type MergedPull, type ScoreEvent, compareCodeUnits, instantAtIso, millisAt, sameActor, workUnitSlug } from "./facts.vibe"
+import { type AcceptedTextAttribution, type Actor, type ActorIndex, type ChangedFile, type ClosedPull, type Commit, FactsRefused, type HeldSource, type HoldReason, type ImplementationHistory, type JointClaim, type JointDecision, type JointMember, type JointUnit, type MergedPull, type ScoreEvent, type TraceBinding, compareCodeUnits, instantAtIso, legacyEvidenceBonus, millisAt, sameActor, traceDoublingFromMs, workUnitSlug } from "./facts.vibe"
 import { scoredSource, valueAssessed } from "./policy.vibe"
 
 export interface JointReview {
@@ -363,6 +364,34 @@ effect function checkedRatification(pull: MergedPull, sharesOutcome: (who: Actor
   }
 }
 
+const doublingReason = "A qualifying uploaded trace doubles the author's own accepted-work share of this work unit."
+
+function bindingOf(pull: Source | undefined, actor: Actor): TraceBinding | undefined {
+  return pull !== undefined && "traceQualification" in pull && pull.author?.id === actor.id ? pull.traceQualification : undefined
+}
+
+function traceDoubling(merged: ScoreEvent, binding: TraceBinding | undefined, doubled: Set<string>): ReadonlyArray<ScoreEvent> {
+  const unit = merged.workUnitId
+  const thirds = merged.scoreThirds
+  if (binding === undefined || unit === undefined || thirds === undefined || thirds <= 0 || !(millisOf(merged.occurredAt) >= traceDoublingFromMs)) return []
+  const key = `${merged.actor.id}\u0000${unit}`
+  if (doubled.has(key)) return []
+  doubled.add(key)
+  return [{
+    id: `${merged.id}:trace`,
+    actor: merged.actor,
+    category: "trace-doubling",
+    points: merged.points,
+    scoreThirds: thirds,
+    workUnitId: unit,
+    occurredAt: merged.occurredAt,
+    repository: merged.repository,
+    source: merged.source,
+    reason: doublingReason,
+    traceRunId: binding.runId,
+  }]
+}
+
 interface Accepted {
   readonly pull: Source
   readonly at: string
@@ -388,7 +417,7 @@ effect function spansPolicyStart(decision: JointDecision) {
   return false
 }
 
-effect function jointCredit(plan: Plan, input: MergeInput, ratified: (id: string) => boolean, actors: ActorIndex) {
+effect function jointCredit(plan: Plan, input: MergeInput, ratified: (id: string) => boolean, actors: ActorIndex, doubled: Set<string>) {
   const { decision } = plan
   const events: ScoreEvent[] = []
   const assessed: string[] = []
@@ -420,7 +449,11 @@ effect function jointCredit(plan: Plan, input: MergeInput, ratified: (id: string
       unitCredits.push({ digest: decision.digest, coveredPullRequestIds, complete: false, eventIds: [] })
       continue
     }
-    if (!(completion.indirect ? closed.has(completion.pull.id) : merged.has(completion.pull.id))) throw new FactsRefused({ reason: "Joint completion source is absent from the accepted outcome census", sourceId: completion.pull.id })
+    if (!(completion.indirect ? closed.has(completion.pull.id) : merged.has(completion.pull.id))) {
+      try Console.error(`[slop.cash] joint work unit ${unit.workUnitId} held this run: completion source ${completion.pull.id} (${completion.pull.url}) is absent from the accepted outcome census`)
+      unitCredits.push({ digest: decision.digest, coveredPullRequestIds, complete: false, eventIds: [] })
+      continue
+    }
     if (unit.tier === null) throw new FactsRefused({ reason: "Joint implementation has no value tier", sourceId: unit.workUnitId })
     const outcome = try scoredSource({
       key: unit.workUnitId,
@@ -457,7 +490,7 @@ effect function jointCredit(plan: Plan, input: MergeInput, ratified: (id: string
       if (share.points === 0) continue
       const id = `${completion.pull.id}:joint:${unit.workUnitId}:merged:${actor.id}`
       unitEventIds.push(id)
-      events.push({
+      const event: ScoreEvent = {
         id,
         actor,
         category: "merged-pull-request",
@@ -471,7 +504,10 @@ effect function jointCredit(plan: Plan, input: MergeInput, ratified: (id: string
         repository: completion.pull.repository,
         source: pullSource(completion.pull),
         reason: `Provisional joint value assessment (${unit.tier})${completion.indirect ? " of work accepted through indirect integration" : ""}: ${unit.rationale}${shareSuffix(credited.length, allocation.zeroLines, "scoped implementation actors")}`,
-      })
+      }
+      events.push(event)
+      const traced = sources.map((source) => bindingOf(source.pull, actor)).find((binding) => binding !== undefined)
+      events.push(...traceDoubling(event, traced, doubled))
     }
     unitCredits.push({ digest: decision.digest, coveredPullRequestIds, complete: true, eventIds: unitEventIds })
   }
@@ -608,6 +644,7 @@ export effect function mergedCredit(input: MergeInput, actors: ActorIndex) {
   for (const plan of plans) if (!live.includes(plan)) hold(plan.decision.members.map((member) => member.pullId), "unverified-group")
 
   const events: ScoreEvent[] = []
+  const doubled = new Set<string>()
   const assessed = new Set<string>()
   const creditActors = new Map<string, ReadonlySet<string>>()
   const implementationHeld = new Set<string>()
@@ -709,13 +746,13 @@ export effect function mergedCredit(input: MergeInput, actors: ActorIndex) {
       const retained = retainedFrom(pull, actor)
       const actorReason = retained.length > 0 ? `${baseReason} Original contribution retained from ${retained.join(", ")}.` : baseReason
       const isAuthor = actor.id === author?.id
-      events.push({
+      const merged: ScoreEvent = {
         id: isAuthor ? `${pull.id}:merged` : `${pull.id}:merged:${actor.id}`,
         actor,
         category: "merged-pull-request",
         points: share.points / 10 / 3,
         scoreThirds: share.points / 10,
-        evidenceBonusBasisPoints: isAuthor && pull.traceUpload ? 1_500 : 0,
+        evidenceBonusBasisPoints: legacyEvidenceBonus(isAuthor && pull.traceUpload, pull.mergedAt),
         workUnitId: applied?.workUnitId ?? `wu_${workUnitSlug(pull.repository)}_pr_${pull.number}`,
         scoreDecisionSourceId: applied?.sourceId ?? (valued === null ? undefined : `value:${valued.digest}`),
         scoreDecisionAt: applied?.at ?? valued?.recordedAt,
@@ -723,7 +760,9 @@ export effect function mergedCredit(input: MergeInput, actors: ActorIndex) {
         repository: pull.repository,
         source: pullSource(pull),
         reason: `${actorReason}${shareSuffix(credited.length, allocation.zeroLines, "implementation authors")}`,
-      })
+      }
+      events.push(merged)
+      if (isAuthor) events.push(...traceDoubling(merged, bindingOf(pull, actor), doubled))
     }
     scoredDigests = scoredDigestsAfter(scoredDigests, acceptanceKey, scoredShare)
   }
@@ -736,7 +775,9 @@ export effect function mergedCredit(input: MergeInput, actors: ActorIndex) {
       hold(plan.decision.members.map((member) => member.pullId), "incomplete-lines")
       continue
     }
-    const outcome = try jointCredit(plan, input, ratified, actors)
+    const outcome = try Effect.catch(jointCredit(plan, input, ratified, actors, doubled), (refused) => refused instanceof FactsRefused && refused.reason !== memberRefused
+      ? Effect.as(Console.error(`[slop.cash] joint decision ${plan.decision.digest} held this run: ${refused.reason} (${refused.sourceId})`), { kind: "held" as const, reason: "attribution-hold" as const })
+      : Effect.fail(refused))
     if (outcome.kind === "held") {
       hold(plan.decision.members.map((member) => member.pullId), outcome.reason)
       continue

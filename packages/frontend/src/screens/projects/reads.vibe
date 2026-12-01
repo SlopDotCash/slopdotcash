@@ -6,7 +6,7 @@ import { CycleIndex, type DirectTransfer, cycleIndexUrl } from "@repo/settlement
 import { Machine as ReadMachine } from "../../../gen/frontend__requests.effect.vibe"
 import type { PageRuntime } from "../../app/runtime.vibe"
 import { call } from "../../platform/api.vibe"
-import { fetchBounded } from "../../platform/bounded.vibe"
+import { downloadBounded, fetchBounded } from "../../platform/bounded.vibe"
 import { type PoolFundingIndex, fundingLimitBytes, fundingMessages, mergeActivityPath, poolFundingReads } from "../../reads/funding.vibe"
 import { directTransferReads } from "../../reads/payments.vibe"
 import { Registry, type RegistryBoot, findProject, registryLayer } from "../../reads/registry.vibe"
@@ -66,7 +66,7 @@ effect function loadDiscovery() {
 
 effect function loadCycleIndex(attempt: number) {
   provide FetchHttpClient.RequestInit = uncached {
-    const body = try fetchBounded(`${cycleIndexUrl}?attempt=${attempt}`, cycleIndexLimitBytes, "cycle index")
+    const body = try downloadBounded(`${cycleIndexUrl}?attempt=${attempt}`, cycleIndexLimitBytes, "cycle index")
     const index: CycleIndex = Schema.decodeUnknownEffect(CycleIndex)(body, { onExcessProperty: "error" }) catch effect () => { throw new Unreadable({ message: projectMessages.cyclesInvalid }) }
     if (!indexValid(index)) throw new Unreadable({ message: projectMessages.cyclesInvalid })
     return index

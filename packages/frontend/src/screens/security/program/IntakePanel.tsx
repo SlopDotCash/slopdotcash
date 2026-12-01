@@ -1,5 +1,5 @@
 // spec/security/reportingReadiness.md, "Only a fresh, enabled, verified observation is ready"; spec/security/intake.md, "A new attempt binds authenticated identity, passes admission and keeps its idempotency key"; spec/security/reportDeposit.md, "A deposit is asked only with a new case, at a rate in force, from a reporter who is not exempt"
-import { Button, ExternalLink, Spinner, Status } from "@repo/ui";
+import { Button, ExternalLink, Skeleton, Status } from "@repo/ui";
 import { ArrowRight, ExternalLink as ExternalLinkIcon, RotateCcw } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { DepositNotice } from "./DepositNotice.tsx";
@@ -31,7 +31,7 @@ function CheckAgain({ busy, onCheck }: { busy: boolean; onCheck: () => void }) {
 }
 
 function GitHubRoute({ readiness, onCheck }: Pick<IntakePanelProps, "readiness" | "onCheck">) {
-  if (readiness.status === "checking") return <Spinner size="sm" label="Loading private reporting status…" />;
+  if (readiness.status === "checking") return <Skeleton label="Loading private reporting status" className="h-6 w-48" />;
   if (readiness.status === "error")
     return (
       <p role="alert" className="flex flex-wrap items-center gap-2 text-destructive">
@@ -95,7 +95,7 @@ export function IntakePanel({ readiness, project, form, onCheck }: IntakePanelPr
           <DepositNotice project={project} />
           {form}
         </>
-      ) : readiness.status === "checking" ? <Spinner size="sm" label="Checking private intake…" /> : <p role="status">Slop intake unavailable</p>}
+      ) : readiness.status === "checking" ? <Skeleton shape="form" count={3} label="Checking private intake" /> : <p role="status">Slop intake unavailable</p>}
       <details open={open ?? !stored} onToggle={(event) => setOpen(event.currentTarget.open)} className="group flex flex-col gap-3">
         <summary className="inline-flex cursor-pointer list-none items-center gap-1 self-start rounded-sm text-sm font-medium text-foreground hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&::-webkit-details-marker]:hidden">
           GitHub option

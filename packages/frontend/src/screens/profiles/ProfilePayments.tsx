@@ -2,7 +2,7 @@
 import type { DirectTransfer, PublicVaultPayment } from "@repo/settlement/client";
 import { parseBaseUnits } from "@repo/settlement/kernels/amounts";
 import { isNetworkKey, NETWORKS } from "@repo/settlement/kernels/networks";
-import { Button, cn, ExternalLink, NetworkMark, Spinner, Status } from "@repo/ui";
+import { Button, cn, ExternalLink, NetworkMark, Skeleton, Status } from "@repo/ui";
 import { ExternalLink as ExternalLinkIcon, RotateCcw } from "lucide-react";
 import { Fragment, type ReactNode, useState } from "react";
 import type { ReadStatus } from "../../../gen/frontend__requests.ts";
@@ -136,7 +136,7 @@ function Notices({ direct, vault }: Pick<ProfilePaymentsProps, "direct" | "vault
       </p>
     );
   }
-  return pending.has(direct.status) || pending.has(vault.status) ? <Spinner label="Loading payments" /> : null;
+  return pending.has(direct.status) || pending.has(vault.status) ? <Skeleton shape="list" count={2} label="Loading payments" /> : null;
 }
 
 /** One record list keeping archived awards, direct transfers and vault payments distinct, with the money received over all time. */
@@ -163,7 +163,7 @@ export function ProfilePayments({ cycles, githubId, direct, vault, nameOf, nowMs
               —
             </span>
           ) : (
-            <Spinner label="Loading" />
+            <Skeleton label="Loading" className="h-8 w-32" />
           )}
         </strong>
         Received

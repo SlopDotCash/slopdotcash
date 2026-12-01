@@ -1,5 +1,5 @@
 // spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"; spec/frontend/poolListing.md, "A project left out of the lists still opens by direct link and says why"; spec/frontend/projections.md, "An owner's honor-system promise shows this month's amount as promised, never as vault-backed"; spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/frontend/views.md, "Suggested work lists the wanted issues first, unclaimed before taken, at most ten, and a failed wanted read leaves the suggestions as before"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/frontend/views.md, "A published maintainer share shows this month's share, and next month's while a change waits"; spec/frontend/ownerMonthly.md, "The funds view is loading, error or ready for the current owner only"; spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"
-import { Alert, Button, cn, DataState, NotFound, PageHeader, shell } from "@repo/ui";
+import { Alert, Button, cn, DataState, NotFound, PageHeader, shell, Skeleton } from "@repo/ui";
 import type { Effect } from "effect";
 import { type ReactNode, useState } from "react";
 import { reviewBudgetShown } from "../../../gen/frontend__views.ts";
@@ -57,7 +57,16 @@ const pageClass = cn(shell, "flex flex-1 flex-col gap-16 pt-10 pb-8");
 function Loading() {
   return (
     <main className={pageClass}>
-      <DataState status="Loading" />
+      <DataState
+        status="Loading"
+        skeleton={
+          <>
+            <Skeleton className="h-12 w-1/2" />
+            <Skeleton shape="metrics" />
+            <Skeleton shape="list" count={5} />
+          </>
+        }
+      />
     </main>
   );
 }

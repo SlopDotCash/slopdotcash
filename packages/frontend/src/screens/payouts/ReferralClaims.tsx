@@ -1,5 +1,5 @@
 // spec/backend/referralCodes.md, "The referral path without a name opens Settings without a database read"
-import { Address, Alert, Button, Spinner } from "@repo/ui";
+import { Address, Alert, Button, Skeleton } from "@repo/ui";
 import { Coins } from "lucide-react";
 import { retryOnce, useOnce } from "../../app/hooks.ts";
 import type { PageRuntime } from "../../app/runtime.vibe";
@@ -23,7 +23,7 @@ export function ReferralClaims({ runtime, githubId }: { runtime: PageRuntime; gi
         <h2 id="referral-claims-heading" className="flex items-center gap-2 text-lg font-semibold text-foreground">
           <Coins aria-hidden className="size-5 text-primary" /> Referral rewards
         </h2>
-        <Spinner size="sm" label="Loading referral rewards" />
+        <Skeleton shape="list" count={2} label="Loading referral rewards" />
       </section>
     );
   }
