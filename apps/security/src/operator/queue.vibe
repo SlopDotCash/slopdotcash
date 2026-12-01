@@ -44,7 +44,8 @@ export type SecurityQueueAnswer =
   | { readonly ran: true; readonly work: "screening"; readonly state: ReturnType<typeof phaseName>; readonly routed: number; readonly remainingEligible: number }
   | { readonly ran: false; readonly reason: "daily-limit" | "none-eligible" | "not-started"; readonly routed: number }
 
-const routeLimit = 10
+const routeLimit = 5
+const routeRotationMs = 1000
 
 schema OpenRow {
   id: string
@@ -163,14 +164,21 @@ effect function utcDayStart(nowMs: number) {
   return `${(try isoAt(nowMs)).slice(0, 10)}T00:00:00.000Z`
 }
 
-effect function routeUnrouted(found: ReadonlyArray<ScreeningRow>) {
+export function routingWindow<Row>(unrouted: ReadonlyArray<Row>, nowMs: number) {
+  if (unrouted.length <= routeLimit) return unrouted
+  const start = (Math.floor(nowMs / routeRotationMs) * routeLimit) % unrouted.length
+  return [...unrouted.slice(start), ...unrouted.slice(0, start)].slice(0, routeLimit)
+}
+
+effect function routeUnrouted(found: ReadonlyArray<ScreeningRow>, nowMs: number) {
   let routed = 0
-  for (const row of found.filter((entry) => entry.unrouted === 1).slice(0, routeLimit)) {
+  for (const row of routingWindow(found.filter((entry) => entry.unrouted === 1), nowMs)) {
     const after = routeQualified(row.submission_id, row.project_id) catch effect () => {
       try Effect.logError("security queue: routing failed", { submissionId: row.submission_id })
       return undefined
     }
     if (after?.routed === true) routed += 1
+    else if (after !== undefined) try Effect.logWarning("security queue: routing refused", { submissionId: row.submission_id })
   }
   return routed
 }
@@ -195,7 +203,9 @@ effect function screeningStarts(submissionId: string) {
 effect function screeningRetry(found: ReadonlyArray<ScreeningRow>, nowMs: number) {
   for (const row of found.filter((entry) => screeningEligible(entry, nowMs))) {
     const before = try screeningStarts(row.submission_id)
-    try screenSubmission(row.submission_id, { admitted: true, budgetMs: ownerBudgetMs })
+    screenSubmission(row.submission_id, { admitted: true, budgetMs: ownerBudgetMs }) catch effect () => {
+      try Effect.logError("security queue: screening failed", { submissionId: row.submission_id })
+    }
     if ((try screeningStarts(row.submission_id)) === before) continue
     return phaseName((try screeningAt(row.submission_id)).screening.phase)
   }
@@ -205,7 +215,7 @@ effect function screeningRetry(found: ReadonlyArray<ScreeningRow>, nowMs: number
 export effect function runSecurityQueueRetry() {
   const nowMs = try Clock.currentTimeMillis
   const found = try openScreenings()
-  const routed = try routeUnrouted(found)
+  const routed = try routeUnrouted(found, nowMs)
   const started = try startedToday(nowMs)
   if (started.screenings < DAILY_ATTEMPT_LIMIT) {
     const phase = try screeningRetry(found, nowMs)

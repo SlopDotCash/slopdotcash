@@ -1,4 +1,5 @@
 // spec/security/screening.md, "Claim queued, unavailable or expired work for the current revision"; spec/security/assessment.md, "Attempts are permanent, version-bound and finish once"
+import { boundedBytes } from "@repo/platform/browser"
 import { SECURITY_QUEUE_PATH, SecurityQueueRunSchema } from "../client/operator.vibe"
 import { secretVariable } from "./checkout.vibe"
 
@@ -16,14 +17,15 @@ function refused(message: string) {
 
 effect function exchange(request: HttpClientRequest.HttpClientRequest, what: string) {
   const answer = effect {
-    const response = try HttpClient.execute(request)
-    const text = try response.text
-    return { status: response.status, text: text.slice(0, answerLimitBytes) }
+    provide FetchHttpClient.RequestInit = { redirect: "error", cache: "no-store" } {
+      const response = try HttpClient.execute(request)
+      return { status: response.status, bytes: try boundedBytes(response, answerLimitBytes, what) }
+    }
   }
   const settled = Effect.timeout(answer, Duration.seconds(requestSeconds)) catch () => undefined
   if (settled === undefined) throw refused(`${what} did not answer`)
   if (settled.status !== 200) throw refused(`${what} answered HTTP ${settled.status}`)
-  return Effect.try(() => JSON.parse(settled.text) as unknown) catch effect () => {
+  return Effect.try(() => JSON.parse(new TextDecoder().decode(settled.bytes)) as unknown) catch effect () => {
     throw refused(`${what} did not answer JSON`)
   }
 }
