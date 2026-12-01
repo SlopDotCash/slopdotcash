@@ -279,9 +279,12 @@ keep the PR open, report the failure and do not retry in a loop.
 The session record is on by default. After the PR exists, `session` cleans
 the run's session on this machine, shows the operator a disclosure and, once
 the operator approves the GitHub sign-in, uploads the cleaned file under
-`private-trace-v3` at `https://slop.cash/protocol/private-trace-v3.md` and
-records the PR on the run. One sign-in covers both. Declining takes one flag
-and costs nothing. The record never changes score, rank or payment. It is for
+`private-trace-v4` at `https://slop.cash/protocol/private-trace-v4.md` and
+records the PR on the run. One sign-in covers both. From the 2026-12 reward
+month, once Slop's scoring records it, a qualifying record doubles the
+author's own accepted-work Points for that PR when it is merged; Slop applies
+the doubling, so never claim it.
+Declining takes one flag and costs only that doubling. It is for
 contributions only; the security report path above stays session-free.
 
 1. `session` prints the disclosure and then starts the GitHub sign-in at
@@ -309,7 +312,8 @@ contributions only; the security report path above stays session-free.
 To decline: pass `--skip` to `session` for one run, which uploads nothing and
 makes no network request, or run
 `node <skill-directory>/scripts/run-receipt.mjs trace-off` to stop uploads on
-this machine. `trace-on` allows them again. Declining costs nothing.
+this machine. `trace-on` allows them again. Declining costs only the
+doubling.
 
 Slopbot can close or debit a PR only when the project enabled automatic
 closure, the author is a slop.cash member who is not a maintainer, and this

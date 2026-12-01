@@ -475,6 +475,12 @@ export function actorsOf(pulls: ReadonlyArray<MergedPull | ClosedPull>): Readonl
   return actors
 }
 
+export const evidenceBonusRetiredAt = Date.UTC(2026, 11, 1)
+
+export function legacyEvidenceBonus(traced: boolean, occurredAt: string): number {
+  return traced && millisOf(occurredAt) < evidenceBonusRetiredAt ? 1_500 : 0
+}
+
 export effect function millisAt(iso: string, sourceId: string) {
   const millis = millisOf(iso)
   if (!Number.isFinite(millis)) throw new FactsRefused({ reason: "invalid timestamp", sourceId })
