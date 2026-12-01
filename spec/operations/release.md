@@ -663,13 +663,14 @@ Verification compares the deployment identity and served bytes with the
 artifact of this run's checked source, not with a branch head that may have
 advanced since. DNS, TLS, redirects and headers are separate provider
 observations. A static deployment that serves other bytes is not verified.
-The deployment's own address serves every artifact file, data included. On
-the production domain the data files (`data/*`) are those of the live data
-generation ([collected data goes live without a code release](../points/retainedFreshness.md)),
-which the data publication verifies there, so the domain is compared on every
-other file. A run that stops here names each origin with the files it served
-differently and what it served for each, and each DNS, TLS, header or redirect
-check that failed.
+Both the deployment's own address and the production domain serve the data
+files (`data/*`) from the live data generation
+([collected data goes live without a code release](../points/retainedFreshness.md)),
+which the data publication verifies when it goes live, so served-bytes
+verification compares every other artifact file on both origins (operator
+decision, 30 November 2026). A run that stops here names each origin with the
+files it served differently and what it served for each, and each DNS, TLS,
+header or redirect check that failed.
 
 ```quint
 type ServedObservation = { deployment: int, digest: int, environment: Environment, dnsTlsHeaders: bool }

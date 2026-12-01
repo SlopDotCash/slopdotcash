@@ -544,7 +544,6 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
     const observed = try routed(Effect.provide(journey, services), asFetch(outbound))
     const migrations = (try fs.readDirectory(migrationsDir)).length
     const hostedRoot = hosted.get("index.html") ?? new Uint8Array()
-    const otherLeaderboard = try answered(otherGeneration, hosted.get("data/leaderboard.json") ?? new Uint8Array())
     const tamperedAtDeployment = try answered(tamperedRoot, hostedRoot)
     const tamperedAtDomain = try answered(tamperedRoot, new TextEncoder().encode(withProductionBeacon(new TextDecoder().decode(hostedRoot)) ?? ""))
 
@@ -569,7 +568,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
       published: [{ branch: "main", commitHash: sourceSha, commitDirty: false, worker: true }],
       reconciled: 1,
       honest: { matches: true, environment: "Production", dnsTlsHeaders: true, problems: [] },
-      deploymentData: { matches: false, served: true, problems: [`deployment serves data/leaderboard.json as ${otherLeaderboard}`] },
+      deploymentData: { matches: true, served: false, problems: [] },
       tampered: {
         matches: false,
         served: true,

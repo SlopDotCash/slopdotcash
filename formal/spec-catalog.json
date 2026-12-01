@@ -16957,7 +16957,7 @@
     },
     {
       "path": "spec/operations/release.md",
-      "sha256": "63d4e291ea22a514d1abec7ecc4ea788cf7747e7befdbf6f01a4375244d40150",
+      "sha256": "efed11216bf4169b37ea58d4621112828a19c2e40739b511a0f8590a87ad0a1b",
       "module": "operations__release",
       "stories": [
         {
@@ -17224,7 +17224,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Simulation samples exercise admitted and refused runs and conflicting evidence",
-          "line": 689,
+          "line": 690,
           "definitions": [
             "goodRef",
             "refValues",
