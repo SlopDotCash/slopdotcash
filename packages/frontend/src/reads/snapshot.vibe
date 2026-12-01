@@ -3,7 +3,7 @@ import { millisOf } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { type LeaderboardSnapshot, type ModelAttribution, type RepositoryRegistry, type ScoreEvent, PartsInvalid, SnapshotTooLarge, maxPartBytes, maxSnapshotBytes, readParts, validateScoreAndPayment } from "@repo/points/client"
 import { type Change, type Event, type EventKind, type LedgerRow, type Marker, type NotAnEvent, type PaymentBasis, type RankedSnapshot, type Rejected, type Snapshot, initial, machineOver, noBasis, noMarker } from "../../gen/frontend__rankedSnapshot.effect.vibe"
-import { fetchBoundedBytes } from "../platform/bounded.vibe"
+import { downloadBoundedBytes, revalidated } from "../platform/bounded.vibe"
 import { Deployment } from "../platform/config.vibe"
 import { Unreadable } from "./resource.vibe"
 import { sharedSnapshot } from "./snapshotCache.vibe"
@@ -20,7 +20,6 @@ export interface Leaderboard {
 const refusedCoverage = "snapshot contradicts its published coverage"
 const reviewSplit = /:(?:automated-review|ratifier|reviewer|value-review):/u
 const omissionKeys = ["effectiveAt", "policy", "reason"]
-const revalidated: globalThis.RequestInit = { cache: "no-cache" }
 
 function instant(iso: string): number {
   const millis = millisOf(iso)
@@ -103,14 +102,14 @@ export function sampleOf(snapshot: LeaderboardSnapshot): Snapshot {
 
 effect function rootBytes(pageOrigin: string) {
   provide FetchHttpClient.RequestInit = revalidated {
-    return try fetchBoundedBytes(`${pageOrigin}${leaderboardPath}`, maxSnapshotBytes, "snapshot", { accept: "application/json" })
+    return try downloadBoundedBytes(`${pageOrigin}${leaderboardPath}`, maxSnapshotBytes, "snapshot", { accept: "application/json" })
   }
 }
 
 effect function leaderboardBytes() {
   const { pageOrigin } = try Deployment
   const root = try rootBytes(pageOrigin)
-  return readParts(root, (path) => fetchBoundedBytes(`${pageOrigin}${path}`, maxPartBytes, "snapshot part")) catch effect (failed) => match (failed) {
+  return readParts(root, (path) => downloadBoundedBytes(`${pageOrigin}${path}`, maxPartBytes, "snapshot part")) catch effect (failed) => match (failed) {
     when PartsInvalid: throw new Unreadable({ message: failed.message });
     when SnapshotTooLarge: throw new Unreadable({ message: "Leaderboard exceeds the supported snapshot size" });
     default: throw failed;

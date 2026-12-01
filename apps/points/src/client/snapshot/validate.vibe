@@ -438,6 +438,8 @@ function valueSupersessionsProblem(snapshot: LeaderboardSnapshot, raw: unknown):
   const rows = snapshot.valueAssessmentSupersessions
   if (rows === undefined) return undefined
   const predecessors = new Set<string>()
+  const assessed = new Set((snapshot.valueAssessmentCoverage ?? []).filter((coverage) => coverage.status === "assessed").map((coverage) => coverage.recordDigest))
+  const decided = new Set(snapshot.ledger.filter((event) => event.category === "merged-pull-request").map((event) => event.scoreDecisionSourceId))
   let previous: ValueAssessmentSupersession | undefined
   for (let index = 0; index < rows.length; index++) {
     const row = rows[index]
@@ -454,10 +456,7 @@ function valueSupersessionsProblem(snapshot: LeaderboardSnapshot, raw: unknown):
       return "snapshot.valueAssessmentSupersessions must be ordered by predecessor and successor digest"
     }
     previous = row
-    const successor = row.successorDigest
-    const published = snapshot.valueAssessmentCoverage?.some((coverage) => coverage.status === "assessed" && coverage.recordDigest === successor) === true
-      || snapshot.ledger.some((event) => event.category === "merged-pull-request" && event.scoreDecisionSourceId === `value:${successor}`)
-    if (!published) return "Value supersession successor is not a published assessment decision"
+    if (!assessed.has(row.successorDigest) && !decided.has(`value:${row.successorDigest}`)) return "Value supersession successor is not a published assessment decision"
   }
   return undefined
 }
@@ -1274,7 +1273,9 @@ export effect function validatePaymentSnapshot(raw: unknown, repositories: Repos
   if (payment !== undefined) return payment
   const view = paymentView(snapshot, isRecord(raw) ? raw : {})
   if (view.kind === "refused") throw new SnapshotInvalid({ message: view.message })
-  return try validateSnapshot(view.snapshot, repositories)
+  const omitted = view.snapshot as LeaderboardSnapshot
+  try checked(registryOf(repositories), omitted, view.snapshot)
+  return omitted
 }
 export effect function validatePublishable(raw: unknown, repositories: RepositoryRegistry, now: number) {
   const snapshot = try validateSnapshot(raw, repositories)

@@ -209,8 +209,7 @@ pure val emptySnapshot: Snapshot = { window: emptyWindow, counts: emptyCounts, i
 pure val initial: RankedSnapshot = { result: AwaitingInput, scoreDigest: "", paymentDigest: "", score: emptySnapshot, payment: emptySnapshot }
 pure def canInspect(r: RankedSnapshot, digest: str): bool = digest != ""
 pure def inspect(r: RankedSnapshot, digest: str, sample: Snapshot): RankedSnapshot =
-  val acceptable = scoreAcceptable(sample)
-  if (not(acceptable)) { ...r, result: SnapshotRefused }
+  if (not(scoreAcceptable(sample))) { ...r, result: SnapshotRefused }
   else if (not(sample.basisPresent or sample.omittedPresent)) { ...r, result: ScoreOnly, scoreDigest: digest, score: sample }
   else { ...r, result: ScoreAndPayment, scoreDigest: digest, score: sample, paymentDigest: digest, payment: sample }
 pure def canValidateBuild(r: RankedSnapshot, digest: str): bool = canInspect(r, digest)
