@@ -11,6 +11,7 @@ export interface Feed {
   readonly asked: string[]
   readonly failing: Map<string, number>
   readonly journals: boolean
+  readonly journal: ((url: URL) => WebResponse | undefined) | undefined
   inFlight: number
   peak: number
 }
@@ -41,8 +42,18 @@ const pendingReceiptTerms = {
   externalPrize: null,
 }
 
-export function feedOf(journals = false): Feed {
-  return { asked: [], failing: new Map(), journals, inFlight: 0, peak: 0 }
+export function feedOf(journals = false, journal?: Feed["journal"]): Feed {
+  return { asked: [], failing: new Map(), journals, journal, inFlight: 0, peak: 0 }
+}
+
+export function recordedConsole(errors: string[]): Console.Console {
+  const ignore = () => undefined
+  return {
+    assert: ignore, clear: ignore, count: ignore, countReset: ignore, debug: ignore, dir: ignore, dirxml: ignore,
+    group: ignore, groupCollapsed: ignore, groupEnd: ignore, info: ignore, table: ignore, time: ignore, timeEnd: ignore,
+    timeLog: ignore, trace: ignore, warn: ignore, log: ignore,
+    error: (...args: ReadonlyArray<unknown>) => { errors.push(args.join(" ")) },
+  }
 }
 
 function pageKey(url: URL) {
@@ -77,6 +88,8 @@ export function emptyHistory(feed: Feed): Handler {
       return new WebResponse("missing", { status: 404 })
     }
     const joint = url.pathname === workUnitHistoryPath
+    const faulty = url.searchParams.has("journal") ? feed.journal?.(url) : undefined
+    if (faulty !== undefined) return faulty
     if (url.searchParams.has("journal")) return WebResponse.json({
       schemaVersion: joint ? "slop-work-unit-journal:v1" : "slop-value-journal:v1",
       ...historyIdentity(url),

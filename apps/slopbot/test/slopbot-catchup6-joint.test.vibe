@@ -10,7 +10,7 @@ import { outboundVia } from "@repo/platform/http"
 import { type Handler, internet } from "@repo/platform/testing/internet"
 import { asFetch } from "@repo/platform/testing/quotes"
 import { Graphql, graphqlClient } from "@repo/points/collect"
-import { type CensusOutcome, type ValueCensus, ValueInputs } from "@repo/ports/points"
+import { type ValueCensus, ValueInputs } from "@repo/ports/points"
 import { historyOrigin, workUnitHistoryPath } from "@repo/ports/slopbot"
 import { rebindHistoricalStandaloneReview } from "../src/value/collect/closedReview.vibe"
 import { collectValueInputs } from "../src/value/collect/inputs.vibe"
@@ -19,14 +19,13 @@ import type { RegisteredRepository } from "../src/value/evidence/types.vibe"
 import { valueRubricVersion } from "../src/value/inference/assessment.vibe"
 import { loadValuePolicy, verifyCurrentValueSource } from "../src/value/inference/publish.vibe"
 import { prepareWorkUnitEvidence } from "../src/value/workUnits/prepare.vibe"
-import { type SourceBinding, type WorkUnitRecord, workUnitIdentity, workUnitRecordVersion, workUnitSourceBindings } from "../src/value/workUnits/record.vibe"
+import { type WorkUnitRecord, workUnitIdentity, workUnitRecordVersion, workUnitSourceBindings } from "../src/value/workUnits/record.vibe"
 import type { WorkUnitSource } from "../src/value/workUnits/types.vibe"
 import { historyIdentity, journalUnserved } from "./support/collectWorld.vibe"
-import { type Seeded, acceptanceRecorder, githubOver, mergedAt, patchCommitPages, policyOf, repository, requested, seeded } from "./support/evidenceWorker.vibe"
+import { type Seeded, acceptanceRecorder, bindingOf, githubOver, mergedAt, outcomeOf, patchCommitPages, policyOf, producer, recordOf, repository, requested, seeded } from "./support/evidenceWorker.vibe"
 import { evidenceOf, githubOver as githubOverStack, noRetainedCopies, policyText, registered as registeredStack, repository as stackRepository, seeded as seededStack } from "./support/workUnitsWorker.vibe"
 
 const feedHost = new URL(historyOrigin).host
-const producer = { producerRevision: "c".repeat(40), model: { provider: "surplus", requested: "gpt-5.5", reported: "gpt-5.5" } }
 const absent = "PR_kwDOabsent99"
 const acquisitionRefusals = ["Public Git object acquisition refused", "Required merge reconstruction Git version unavailable"]
 
@@ -91,43 +90,6 @@ effect function journalRows(records: ReadonlyArray<WorkUnitRecord>) {
     rows.push({ sequence: index + 1, record_digest: try sha256Hex(json), record_json: json, recorded_at: "2026-11-12T00:00:00.000Z" })
   }
   return rows
-}
-
-function bindingOf(world: Seeded, pullRequestNodeId: string, pullRequestNumber: number): SourceBinding {
-  return {
-    repository,
-    repositoryNodeId: world.repositoryNodeId,
-    repositoryDatabaseId: 7397,
-    pullRequestNodeId,
-    pullRequestNumber,
-    headSha: world.head,
-    mergeSha: world.merge,
-    occurredAt: mergedAt,
-    policySha: world.base,
-    sourceDigest: "a".repeat(64),
-  }
-}
-
-function recordOf(world: Seeded, sources: ReadonlyArray<SourceBinding>): WorkUnitRecord {
-  return {
-    schemaVersion: workUnitRecordVersion,
-    projectId: policyOf(world).projectId,
-    sourceDigest: "b".repeat(64),
-    sources,
-    claims: [],
-    units: [],
-    rubricVersion: valueRubricVersion,
-    assessedAt: "2026-11-11T00:00:00.000Z",
-    supersedes: [],
-    legacyPredecessors: [],
-    revisionReason: null,
-    ...producer,
-  }
-}
-
-effect function outcomeOf(world: Seeded, number: number) {
-  const pull = try Effect.try(() => world.fake.world.pull(repository, number))
-  return { id: pull.nodeId, url: `https://github.com/${repository}/pull/${number}`, number, headRefOid: pull.headSha, updatedAt: pull.updatedAt, mergedAt, closedAt: null } satisfies CensusOutcome
 }
 
 effect function loaded(census: ValueCensus) {

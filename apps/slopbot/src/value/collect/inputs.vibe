@@ -25,7 +25,7 @@ import type { WorkUnitSource } from "../workUnits/types.vibe"
 import { copyReadsAhead } from "../../../gen/slopbot__historyReadAhead.effect.vibe"
 import { type AttributionRecorder, attributionRecorder, recordingGitHub, recordingGraphql, revalidateAttributionEntries } from "./attributionMemo.vibe"
 import { referenceDiscovery } from "./discussion.vibe"
-import { type CopyTarget, type HistoryPages, historyPages } from "./journalCopy.vibe"
+import { type HistoryPages, historyPages } from "./journalCopy.vibe"
 import { type JointDecision, type JointHistory, consumeJointMembers, heldJointDecision, jointActorIds, readWorkUnitHistory, soleCreditActor } from "./joint.vibe"
 import { hydrateValueMergeSource, needsFileRecovery } from "./recovery.vibe"
 import { type ReadAhead, type WarmTarget, type WarmedPages, emptyJointPage, emptySinglePage, readAhead } from "./warmup.vibe"
@@ -50,6 +50,7 @@ export interface ValueInputsOptions {
   readonly attributionLog?: AttributionLog
   readonly deferRetainedAttribution?: boolean
   readonly feedConcurrency?: number
+  readonly journalCopy?: boolean
 }
 
 schema PublicRepository { readonly id: number; readonly node_id: string; readonly private: boolean; readonly full_name?: string }
@@ -724,14 +725,6 @@ effect function warmTargets(run: Run, outcomes: ReadonlyArray<CensusOutcome>) {
   return targets
 }
 
-effect function firstTarget(run: Run, outcomes: ReadonlyArray<CensusOutcome>) {
-  const [outcome] = outcomes
-  if (outcome === undefined) return undefined
-  const found = registered(run, repositoryOf(outcome.url)) catch () => undefined
-  if (found === undefined) return undefined
-  return { history: { repository: found.repository.id, pinnedNodeId: found.repository.expectedNodeId }, repositoryNodeId: found.identity.node_id } satisfies CopyTarget
-}
-
 effect function loaded(options: ValueInputsOptions, input: ValueCensus) {
   const concurrency = options.feedConcurrency ?? 1
   const reading = try readAhead(concurrency, input.value.length)
@@ -750,7 +743,7 @@ effect function loaded(options: ValueInputsOptions, input: ValueCensus) {
     jointDecisions: new Map(),
     held: [],
     legacy: new Map(),
-    histories: historyPages(),
+    histories: historyPages(options.journalCopy !== false),
     recorder: undefined,
   }
   const github = try GitHub
@@ -760,8 +753,10 @@ effect function loaded(options: ValueInputsOptions, input: ValueCensus) {
     const found = try valueRead("retained attribution", attributions(run, input.attribution, acceptedCommitOwners(census)))
     const valueDecisions: SourceDecision[] = []
     try valueRead("assessment decisions", scoped(effect {
-      const copied = try run.histories.begin(try firstTarget(run, input.value))
-      if (copyReadsAhead(copied, concurrency, input.value.length)) try reading.start(try warmTargets(run, input.value))
+      const copying = options.journalCopy !== false
+      const targets = copying || copyReadsAhead(false, concurrency, input.value.length) ? try warmTargets(run, input.value) : []
+      const copied = try run.histories.begin(targets)
+      if (copyReadsAhead(copied, concurrency, input.value.length)) try reading.start(targets)
       try Effect.ensuring(effect {
         for (const [index, outcome] of input.value.entries()) {
           try reading.advance(index)

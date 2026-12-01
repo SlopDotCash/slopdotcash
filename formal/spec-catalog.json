@@ -34761,7 +34761,7 @@
     },
     {
       "path": "spec/slopbot/historyReadAhead.md",
-      "sha256": "1e3f34b0a5ff0921ccb6b8398c06588ad28c1337db39fe9d0d7a661e714451eb",
+      "sha256": "93f821e06f48a8d2dd1aa3eee7572609660a614e8372bc52c4f127a1f37a5355",
       "module": "slopbot__historyReadAhead",
       "stories": [
         {
@@ -34844,7 +34844,7 @@
         },
         {
           "heading": "Story: Save waiting on the first history pages without changing a decision / Simulation samples cover no read-ahead, a bounded window, a non-empty page and a dropped one",
-          "line": 206,
+          "line": 219,
           "definitions": [
             "concurrencyValues",
             "outcomeCountValues",
