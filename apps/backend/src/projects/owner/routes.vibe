@@ -23,7 +23,7 @@ import { verifiedAsset } from "../tokens/metadata.vibe"
 import { type BranchRevision, BranchRequest, branchReason, declarationMatches, primaryBranch, selectionOf, withBranch } from "./integrationBranch.vibe"
 import { fieldsComplete, newProjectRefusal, nextUtcMonthStart, prospectiveFinancialChange, refusal, shareHistoryOf, withMonthlyAmount } from "./manifest.vibe"
 import { type Json, appendedRepositories, classified, objectOf, same } from "./revisionChanges.ts"
-import { type Trusted, applyCatchUpChange, definitionProblem, registryProblem, transitionProblem } from "./definition.ts"
+import { type Trusted, applyCatchUpChange, definitionProblem, newProjectEscrow, registryProblem, transitionProblem } from "./definition.ts"
 import { type StoredApplication, applicantApplications, applicationStatus, hasSignedIn, listedManifests, ownedProject, ownedProjects, parsedObject, projectRecord, publicApplication, storedApplication, storedProject } from "./records.vibe"
 import { managesContacts, publishedProgram, requestedStatus, stagedProgram, withBountyAmount } from "./securityProgram.vibe"
 import { primaryAuthority, primaryOf, refreshSetup, staleSetup } from "./setup.vibe"
@@ -278,7 +278,7 @@ effect function create(actor: Actor) {
   const submitted = objectOf(request.manifest)
   if (submitted === undefined) throw refusal(putProjectsById.invalidManifestProjectManifestIsInvalid)
   const staged = newProjectManifest(try withBountyAmount(try withMonthlyAmount(try withVerifiedAsset(submitted, undefined), request.monthlyAmount), undefined, request.bountyAmount))
-  const decoded = try decodedManifest(staged, { securityBounty: staged.securityBounty })
+  const decoded = try decodedManifest(staged, { escrow: newProjectEscrow(staged.escrow), securityBounty: staged.securityBounty })
   const refused = try newProjectRefusal(staged, { githubId: actor.githubId, githubLogin: actor.login }, false)
   if (refused !== undefined) throw refused
   const manifest = staged.securityBounty === undefined ? staged : try publishedProgram({ projectId: decoded.id, actor, previous: undefined, next: staged, status: undefined, canManageContacts: false })
