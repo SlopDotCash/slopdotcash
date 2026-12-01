@@ -722,7 +722,7 @@ Rebase onto current `origin/development`, install the lockfile and local prover
 as above, sync the project registry with `bun run projects:sync`, and prepare the ledger with
 `bun run leaderboard:generate`. Do not commit the generated registry snapshot.
 Local pull-request checks may use the validated public-snapshot preparation in
-[Local review checks](README.md#local-review-checks) instead of live ingestion.
+[Local review checks](https://github.com/SlopDotCash/slopdotcash/blob/1ab0580604d66f57f662a6b47fab89b2a11e7da3/README.md#local-review-checks) instead of live ingestion.
 Stop if ledger preparation fails; never use a leftover ledger. Normal releases
 collect fresh GitHub data; the explicit manual-main exception is described in
 [Deployment](#deployment). Run `bun run verify`, `bun run format:check`, and real-browser E2E against the exact head.
