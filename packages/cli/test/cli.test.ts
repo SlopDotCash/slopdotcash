@@ -207,7 +207,13 @@ describe("project CLI", () => {
       }),
     ).toBe(2);
 
+    let identityLive = true;
     const server = createServer((req, res) => {
+      if (req.url === "/v1/oauth/authorize") {
+        res.writeHead(identityLive ? 400 : 404, { "content-type": "application/json" });
+        res.end(identityLive ? JSON.stringify({ error: "invalid_request", message: "Invalid authorization link" }) : JSON.stringify({ error: "not_found" }));
+        return;
+      }
       if (req.url === "/" || req.url === "/SKILL.md") {
         res.writeHead(200, { "content-type": "text/plain" });
         res.end("slop.cash ok");
@@ -264,6 +270,25 @@ describe("project CLI", () => {
       expect(liveParsed.ok).toBe(true);
       expect(liveParsed.data.siteReceipt.ok).toBe(true);
       expect(liveParsed.data.identityReceipt.ok).toBe(true);
+
+      identityLive = false;
+      const verifyUnrouted = createRecorder();
+      expect(
+        await runCli({
+          argv: ["verify-live", "--url", baseUrl, "--identity-url", baseUrl, "--json"],
+          commands,
+          rootDir: templateRoot,
+          cwd: templateRoot,
+          io: verifyUnrouted.io,
+        }),
+      ).toBe(1);
+      const unroutedParsed = parseJson(verifyUnrouted.out()) as {
+        readonly ok: boolean;
+        readonly data: { readonly siteReceipt: { readonly ok: boolean }; readonly identityReceipt: { readonly ok: boolean } };
+      };
+      expect(unroutedParsed.ok).toBe(false);
+      expect(unroutedParsed.data.siteReceipt.ok).toBe(true);
+      expect(unroutedParsed.data.identityReceipt.ok).toBe(false);
     } finally {
       await new Promise<void>((resolve) => {
         server.close(() => resolve());

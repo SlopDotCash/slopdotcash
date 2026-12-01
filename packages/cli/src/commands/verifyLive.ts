@@ -107,7 +107,7 @@ export const verifyLiveCommand = defineCommand({
     if (identityUrl) {
       identityReceipt = await verifyDeploymentEndpoints(
         identityUrl,
-        [{ path: "/api/v1/identity/health", expectedStatus: [200, 404] }],
+        [{ path: "/v1/oauth/authorize", expectedStatus: 400 }],
         { throwOnFailure: false },
       );
     }
