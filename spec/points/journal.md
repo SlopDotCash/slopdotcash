@@ -50,7 +50,12 @@ the exact source they describe. Their verification is an adapter obligation:
   for the exact merged pull request, its author's immutable GitHub user ID,
   the project and repository, `private-trace-v4`, an eligible status and a
   finalization at or before the merge, and publishes that qualification
-  with the leaderboard snapshot that the snapshot validator checks.
+  with the leaderboard snapshot that the snapshot validator checks. A run
+  backs at most one doubling. A joint unit is doubled only through a member
+  merged inside the snapshot window, which the snapshot publishes as a
+  reviewed implementation member of that unit in the qualification's
+  repository; the snapshot carries no member merge time, so the validator
+  bounds the finalization by the unit's completion.
 - `SP::Scored`: the [scoring policy](./scoringPolicy.md) state of the unit
   (composition obligation C3).
 - `PenaltyEvidence`: the Slopbot penalty journal of
@@ -344,6 +349,40 @@ pure def rescoreTraceDoubling(l: Ledger, doubling: TraceDoublingInput): Ledger =
     priorAmount: prior.amount, occurredAt: prior.occurredAt, recordedAt: l.now, rule: ScoreV2, sourceDigest: doubling.digest }, l)
 pure def lawTraceDoublingIsAcceptedWork(cat: Category): bool = cat == TraceDoubling implies acceptedWork(cat)
 pure def sometimesTraceDoubled(l: Ledger): bool = l.revisions.some(r => r.key.category == TraceDoubling and r.amount > 0)
+```
+
+### A doubling that no longer equals its author's unit share is zeroed in the same batch
+
+A snapshot can zero a doubled unit (an explicit supersession, a joint
+decision invalidated by stale or incomplete coverage, a merge now scored by
+its own record) or change the actor's share of it (a rescore or a
+reallocation) without zeroing the doubling, whose coverage alone never
+zeroes it. After the batch credits the doublings it supplies, the snapshot
+applier appends, for each positive latest doubling that no longer equals
+the actor's share of its unit's latest revision, one zero successor with the
+snapshot digest, the v2 score and no decision. A doubling that still
+matches is never zeroed by this rule, and a frozen reward period refuses it.
+After the batch no positive doubling remains on a unit that is zero or no
+longer gives its actor that share, so a successor unit's doubling never
+adds to an orphaned one.
+
+```quint
+pure def doublingOrphaned(l: Ledger, k: AwardKey): bool =
+  val prior = latest(l, k)
+  k.category == TraceDoubling and prior.id > 0 and prior.amount > 0 and
+  shareOf(latest(l, unitKey(k.project, k.workUnit)).shares, k.actor) != prior.amount
+pure def canZeroOrphanedTraceDoubling(l: Ledger, doubled: AwardKey, snapshotDigest: str): bool =
+  val prior = latest(l, doubled)
+  validKey(doubled) and doublingOrphaned(l, doubled) and snapshotDigest != "" and prior.id < l.nextId and
+  prior.recordedAt <= l.now and prior.occurredAt >= 0 and prior.occurredAt <= l.now and
+  not(isFrozen(l, doubled.project, P::periodOf(prior.occurredAt)))
+pure def zeroOrphanedTraceDoubling(l: Ledger, doubled: AwardKey, snapshotDigest: str): Ledger =
+  val prior = latest(l, doubled)
+  appendRevision({ ...noRevision, id: l.nextId, previous: prior.id, key: doubled, amount: 0, priorAmount: prior.amount,
+    occurredAt: prior.occurredAt, recordedAt: l.now, rule: ScoreV2, sourceDigest: snapshotDigest }, l)
+pure def sometimesOrphanedDoublingZeroed(l: Ledger): bool =
+  l.revisions.some(r => r.key.category == TraceDoubling and r.amount == 0 and r.previous > 0 and isLatest(l, r) and
+    latest(l, unitKey(r.key.project, r.key.workUnit)).amount == 0)
 ```
 
 ### Only an exact fresh collection can journal an unseen allocated review omitted from its rolling score
@@ -1195,6 +1234,15 @@ pure val eval_witness_sometimesTraceDoubled = (
   ("acceptUnit", 1, 2432305),
   ("creditUnit", decemberUnit),
   ("creditTraceDoubling", { key: keyDoubling, amount: 10, occurredAt: 2432305, digest: "t1", traceQualified: true }))
+pure val doubledValues = Set(keyDoubling, { ...keyDoubling, actor: 2 })
+pure val eval_witness_sometimesOrphanedDoublingZeroed = (
+  ("advance", 2432305),
+  ("formUnit", { project: "p", sources: Set(1), commits: Set(11), band: -1, hashesVerified: true, digest: "a", promotion: W::NotPromotion }),
+  ("acceptUnit", 1, 2432305),
+  ("creditUnit", decemberUnit),
+  ("creditTraceDoubling", { key: keyDoubling, amount: 10, occurredAt: 2432305, digest: "t1", traceQualified: true }),
+  ("zeroSuperseded", unitKey("p", 1), { ...supersedingSample, windowFrom: 2432300, windowTo: 2432400 }),
+  ("zeroOrphanedTraceDoubling", keyDoubling, "s1"))
 pure val eval_witness_sometimesRetainedOmissionZeroed = (
   ("advance", 2432005),
   ("credit", { key: keyReview, amount: 30, occurredAt: 2432005, rule: ScoreV2, provisional: false, digest: "r1" }, goodEvidence, noDecision),

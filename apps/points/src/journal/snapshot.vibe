@@ -1,4 +1,4 @@
-// spec/points/journal.md, "Work units are formed, promoted and accepted inside the journal"; spec/points/journal.md, "One current accepted unit is credited once with its whole value"; spec/points/journal.md, "One verified accepted source creates one first revision per key"; spec/points/journal.md, "Only an exact fresh collection can journal an unseen allocated review omitted from its rolling score"; spec/points/journal.md, "A recorded award follows the latest complete snapshot's score"; spec/points/journal.md, "A source re-scored by the ingestion producer appends a reassessment"; spec/points/journal.md, "A complete newer snapshot zeroes superseded credit inside its window"; spec/points/journal.md, "A later assessment that reaches an October-protected source holds the overlapping work and records each hold"; spec/points/journal.md, "Revisions bind a key, a recorded rule and a reconciling decision"; spec/points/workUnits.md, "Acceptance and freezing follow the accepted merge and the reward month"
+// spec/points/journal.md, "Work units are formed, promoted and accepted inside the journal"; spec/points/journal.md, "One current accepted unit is credited once with its whole value"; spec/points/journal.md, "One verified accepted source creates one first revision per key"; spec/points/journal.md, "Only an exact fresh collection can journal an unseen allocated review omitted from its rolling score"; spec/points/journal.md, "A recorded award follows the latest complete snapshot's score"; spec/points/journal.md, "A source re-scored by the ingestion producer appends a reassessment"; spec/points/journal.md, "A complete newer snapshot zeroes superseded credit inside its window"; spec/points/journal.md, "A later assessment that reaches an October-protected source holds the overlapping work and records each hold"; spec/points/journal.md, "Revisions bind a key, a recorded rule and a reconciling decision"; spec/points/workUnits.md, "Acceptance and freezing follow the accepted merge and the reward month"; spec/points/journal.md, "A doubling that no longer equals its author's unit share is zeroed in the same batch"
 import { isoAt, millisOf } from "@repo/platform/clock"
 import { type ImplementationAllocation, type LeaderboardSnapshot, type ScoreEvent, type ValueCoverage, valueScoringApprovedHistoryFrom } from "../client/snapshot/schema.vibe"
 import { implementationShares } from "../client/snapshot/shares.vibe"
@@ -665,6 +665,32 @@ effect function creditDoubling(store: Store, item: Credited, context: Context) {
   return rows
 }
 
+effect function zeroOrphanedDoublings(store: Store, buffer: Row[], digest: string, recordedAt: string) {
+  for (const { award } of [...store.latest.values()]) {
+    if (award.category !== "trace-doubling" || award.amount === 0) continue
+    const unit = try unitNameOf(award)
+    let share = 0
+    for (const key of store.units.get(unit)?.keys ?? []) {
+      const member = store.latest.get(key)
+      if (member !== undefined && member.award.actor.id === award.actor.id) share += member.award.amount
+    }
+    if (share === award.amount) continue
+    const opened = try command(store, { awards: [award], units: [unit], sources: [award.sourceId] })
+    const key = opened.names.keys.get(award.key)
+    if (key === undefined || opened.names.opaque.has(award.key)) {
+      hold(store, { subject: award.key, reason: "the recorded history of this trace doubling is outside the journal model", digest })
+      continue
+    }
+    const refused = try sendAll(opened, [{ type: "zeroOrphanedTraceDoubling", doubled: key, snapshotDigest: digest }])
+    if (refused !== "") {
+      hold(store, { subject: award.key, reason: `the journal refused ${refused}`, digest })
+      continue
+    }
+    const provenance = { recordedAt, sourceDigest: digest, effectiveAt: recordedAt, decisionSourceId: "" }
+    for (const revision of try appended(opened)) try commit(store, buffer, try rowsOf(store, opened, revision, new Map([[award.actor.id, award]]), provenance))
+  }
+}
+
 function priorReviewers(store: Store, repositories: Repositories, credited: ReadonlyArray<Credited>) {
   const reviewers = new Set<string>()
   const record = (award: Award) => {
@@ -807,6 +833,7 @@ export effect function applySnapshot(store: Store, repositories: Repositories, s
     }
     try commit(store, buffer, item.award.category === "trace-doubling" ? try creditDoubling(store, item, context) : try creditAward(store, repositories, item, context))
   }
+  try zeroOrphanedDoublings(store, buffer, digest, recordedAt)
   flush(store, buffer)
   try reconcilePenalties(store, repositories, snapshot, digest, recordedAt)
   store.generatedAt = recordedAt

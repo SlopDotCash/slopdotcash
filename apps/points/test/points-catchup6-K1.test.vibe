@@ -1,4 +1,4 @@
-// spec/points/journal.md, "A qualifying trace doubles its author's own share of a credited unit once, from December 2026"; spec/points/journal.md, "A complete newer snapshot zeroes superseded credit inside its window"; spec/points/journal.md, "A later assessment that reaches an October-protected source holds the overlapping work and records each hold"; spec/points/protectedMonths.md, "A candidate holds every new revision that would change a protected project month"
+// spec/points/journal.md, "A doubling that no longer equals its author's unit share is zeroed in the same batch"; spec/points/journal.md, "A qualifying trace doubles its author's own share of a credited unit once, from December 2026"; spec/points/journal.md, "A complete newer snapshot zeroes superseded credit inside its window"; spec/points/journal.md, "A later assessment that reaches an October-protected source holds the overlapping work and records each hold"; spec/points/protectedMonths.md, "A candidate holds every new revision that would change a protected project month"
 import { assert, layer } from "@effect/vitest"
 import { webCrypto } from "@repo/platform/crypto"
 import { decodeSnapshot, validateSnapshot } from "../src/client/snapshot/validate.vibe"
@@ -118,6 +118,46 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
       ],
       replayed: 4,
       held: ["the journal refused creditTraceDoubling"],
+    })
+  })
+
+  it.effect('A joint doubling is zeroed with its stale joint unit and only the doubling of the retained minimum remains (spec/points/journal.md, "A doubling that no longer equals its author\'s unit share is zeroed in the same batch"; spec/points/journal.md, "A complete newer snapshot zeroes superseded credit inside its window")', () => effect {
+    const base = try decodeSnapshot((try promise(() => snapshotFile())).value)
+    const completion = "PR_kwDOdoubled"
+    const workUnitId = `wu_${"e".repeat(64)}`
+    const at = "2026-12-03T10:00:00.000Z"
+    const decided = "2026-12-04T00:00:00.000Z"
+    const generated = "2026-12-10T00:00:00.000Z"
+    const source = { id: completion, kind: "pull-request", number: 2, title: "Reviewed completion", url: `https://github.com/${repository}/pull/2` }
+    const doubled = (event: { id: string; scoreThirds: number; workUnitId: string }) => ({
+      id: `${event.id}:trace`, actor: carrier, category: "trace-doubling", points: event.scoreThirds / 3, scoreThirds: event.scoreThirds, workUnitId: event.workUnitId,
+      occurredAt: at, repository, source, traceRunId: "run_doubled", reason: "A qualifying uploaded trace doubles the author's own accepted-work share of this work unit.",
+    })
+    const joint = { ...jointEvent(completion, workUnitId), occurredAt: at, scoreDecisionAt: decided, source }
+    const minimum = {
+      id: `${completion}:merged`, actor: carrier, category: "merged-pull-request", points: 1 / 3, scoreThirds: 1, workUnitId: "wu_eliza_eliza_pr_2", occurredAt: at, repository, source,
+      reason: "Ordinary minimum",
+    }
+    const coverageOf = (status: string) => [{ pullRequestId: completion, pullRequestNumber: 2, repository, status, recordDigest }]
+    const window = { ...base.window, from: "2026-11-15T00:00:00.000Z", to: generated }
+    const assessed = { ...base, generatedAt: decided, reviewExclusions: [], penalties: [], window, ledger: [joint, doubled(joint)], valueAssessmentCoverage: coverageOf("assessed") }
+    const stale = { ...assessed, generatedAt: generated, ledger: [minimum, doubled(minimum)], valueAssessmentCoverage: coverageOf("stale") }
+    const store = try openStore(`${journalText({ schemaVersion: "1", ruleVersion: "slop-points-v1", generatedAt: decidedAt, coverage: [], revisions: [] })}\n`, null, [])
+    const repositories = repositoriesOf(registry, {})
+    const current = () => [...store.latest.values()].map(({ award }) => [award.category, award.workUnitId, award.amount]).sort()
+    try applySnapshot(store, repositories, assessed, "7".repeat(64), decided)
+    const credited = current()
+    try applySnapshot(store, repositories, stale, "8".repeat(64), generated)
+    const appended = store.revisions.length
+    try applySnapshot(store, repositories, stale, "9".repeat(64), generated)
+    try same({ credited, current: current(), replayed: store.revisions.length === appended, held: store.held.map((row) => row.reason) }, {
+      credited: [["merged-pull-request", workUnitId, 30], ["trace-doubling", workUnitId, 30]],
+      current: [
+        ["merged-pull-request", workUnitId, 0], ["merged-pull-request", "wu_eliza_eliza_pr_2", 10],
+        ["trace-doubling", workUnitId, 0], ["trace-doubling", "wu_eliza_eliza_pr_2", 10],
+      ],
+      replayed: true,
+      held: [],
     })
   })
 
