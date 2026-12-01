@@ -196,7 +196,7 @@ export effect function assessmentPage(actor: AccessActor, cursorText: string | n
   const cursor = try cursorOf(cursorText)
   if (cursor === undefined || project === undefined) {
     const refused = try readItem(initial, requestOf({ repository: 0, pullRequest: 0 }, emptyBinding, false), reader, [])
-    return { kind: "unavailable", status: refused.status, refusal: assessmentRefusals.invalidCursor } satisfies PageOutcome
+    return { kind: "unavailable", status: refused.status, refusal: cursor === undefined ? assessmentRefusals.invalidCursor : assessmentRefusals.invalidProject } satisfies PageOutcome
   }
   const empty = { kind: "ready", answer: { recipientGithubId: actor.githubId, items: [], next: null } } satisfies PageOutcome
   if (!administrator && project === null) return empty

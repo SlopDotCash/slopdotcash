@@ -18,6 +18,7 @@ export const assessmentRefusals = {
   invalidExpectedActor: refusal(refusals.invalidExpectedActor),
   actorChanged: refusal(refusals.actorChanged),
   invalidCursor: refusal(refusals.invalidCursor),
+  invalidProject: refusal(refusals.invalidProject),
   githubUnavailable: refusal(refusals.githubUnavailable),
   projectChanged: refusal(refusals.projectChanged),
   methodNotAllowed: refusal(refusals.otherMethods.methodNotAllowed),
