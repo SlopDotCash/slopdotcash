@@ -101,11 +101,7 @@ export function TraceCollection({ runtime, githubId }: { runtime: PageRuntime; g
     return (
       <div className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4">
         {lead}
-        <div role="status" className="flex flex-col gap-2">
-          <span className="sr-only">Loading your traces</span>
-          <Skeleton className="h-3 w-48" />
-          {[0, 1, 2].map((row) => <Skeleton key={row} className="h-8" />)}
-        </div>
+        <Skeleton shape="table" count={3} label="Loading your traces" />
       </div>
     );
   }
