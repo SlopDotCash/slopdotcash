@@ -1,7 +1,7 @@
 # Slopbot
 
 PRD sections 5, 7 and 9 govern registered-repository review, useful outcome
-scoring, qualified closure, appeals and the incomplete-assessment Inbox.
+scoring, qualified closure, appeals and the incomplete-assessment queue.
 Slopbot review remains free.
 
 - [GitHub App installation lifecycle](./installation.md)
@@ -23,7 +23,7 @@ Slopbot review remains free.
 - [First history pages read ahead](./historyReadAhead.md)
 - [Work units and the joint journal](./workUnits.md)
 - [Historical subscription import](./historicalImport.md)
-- [Incomplete assessments in the private Inbox](./assessmentInbox.md)
+- [Incomplete assessments for maintainers and administrators](./assessmentInbox.md)
 - [Value evidence integrity](./valueEvidence.md)
 - [Finding categories and the published penalty table](./categories.md)
 - [Closure eligibility](./closure.md)

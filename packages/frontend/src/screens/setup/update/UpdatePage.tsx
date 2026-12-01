@@ -1,4 +1,4 @@
-// spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/backend/projects.md, "A current maintainer removes a project and a lost reply can be retried"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"; spec/frontend/projectDrafts.md, "Each saved setup draft has a strictly greater revision than the record it replaces"; spec/backend/projects.md, "A current repository administrator moves the integration branch with a committed declaration"; spec/backend/wantedItems.md, "Story: Post the work a project wants on Slop"
+// spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/backend/projects.md, "A current maintainer removes a project and a lost reply can be retried"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"; spec/frontend/projectDrafts.md, "Each saved setup draft has a strictly greater revision than the record it replaces"; spec/backend/projects.md, "A current repository administrator moves the integration branch with a committed declaration"; spec/backend/wantedItems.md, "Story: Post the work a project wants on Slop"; spec/slopbot/assessmentInbox.md, "A read captures its actor, project scope and exact registry binding"
 import type { SetupStatus } from "@repo/backend/client";
 import { Alert, Button, NotFound, PageHeader, Skeleton, StatusIcon } from "@repo/ui";
 import { Exit } from "effect";
@@ -7,6 +7,7 @@ import { type ReactNode, useRef, useState } from "react";
 import { pageShellClass } from "../../../app/PageShell.tsx";
 import { NotFoundHead } from "../../../app/notFoundHead.ts";
 import { type PageProps, signInPurposes } from "../../../app/pages.ts";
+import { AssessmentQueue } from "../../admin/IncompleteAssessments.tsx";
 import { Chip } from "../../admin/parts.tsx";
 import type { PageRuntime } from "../../../app/runtime.vibe";
 import { SignInPanel } from "../../../app/SignInPanel.tsx";
@@ -297,6 +298,7 @@ function Editor({ runtime, base, actorId, onAccessLost, onReload, loadError, sto
         </p>
       </div>
       {review.bountyOnly ? null : <WantedWork runtime={runtime} manifest={manifest} actorId={actorId} onAccessLost={onAccessLost} />}
+      <AssessmentQueue runtime={runtime} actor={actorId} project={base.projectId} onAccessLost={onAccessLost} />
       <Vault runtime={runtime} manifest={current.manifest} onVaultRegistered={onReload} />
       <p id="security-settings">
         <a href={`/projects/${manifest.slug}/security#security-settings`} className="text-primary underline underline-offset-4">

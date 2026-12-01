@@ -305,10 +305,10 @@ export function CaseDetailView({ record, note, refreshError, onReload, retrying,
   const pending = awardPending(record);
   const headingId = `case-${record.id}`;
   return (
-    <article aria-labelledby={headingId} className="flex flex-col gap-6 rounded-lg border border-border bg-card p-6">
+    <article aria-labelledby={headingId} className="flex flex-col gap-6">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h3 id={headingId} className="text-lg font-semibold text-foreground">
-          {caseTitle(record)} · {record.projectId}
+          {record.projectId} · {caseTitle(record)}
         </h3>
         <span role="img" aria-label="Private" title="Private" className="inline-flex text-muted-foreground">
           <LockKeyhole aria-hidden className="size-4" />

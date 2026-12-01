@@ -1,5 +1,5 @@
 // spec/frontend/reportDetails.md, "Private report IDs scope both heading references"; spec/security/forwarding.md, "Each request uses its own exact row revision and a reporter-only v1 grant"; spec/frontend/drafts.md, "Submitted report text is kept only while its submission can still be sent and is erased on sign-out"; spec/security/reportDeposit.md, "A report that waits for its deposit belongs to its reporter alone"
-import { Alert, Button, Disclosure, ExternalLink, Skeleton, Status } from "@repo/ui";
+import { Alert, Button, Disclosure, ExternalLink, ListItem, Skeleton, Status } from "@repo/ui";
 import { ArrowRight, Clock, LockKeyhole, Receipt, RotateCcw } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import type { SubmissionView } from "@repo/security/client";
@@ -36,6 +36,7 @@ export type SubmissionCardProps = {
   report?: ReactNode;
   /** The reporter's deposit line, when the report or its case carries one. */
   deposit?: ReactNode;
+  caseDetail?: ReactNode;
   onAct: (request: SubmissionRequest) => void;
   onOpenCase: (caseId: string) => void;
 };
@@ -74,103 +75,113 @@ function SendFromTab({ submission, login, draft, busy, onDraft, onAct }: Pick<Su
   );
 }
 
-/** One private submission and the only actions its state allows; never its report text unless its reader opens it. */
+const rowLeading = (
+  <span className="inline-flex rounded-md bg-info/10 p-2 text-info">
+    <LockKeyhole aria-hidden className="size-5" />
+  </span>
+);
+
+/** One private submission as an Inbox row, its details and only the actions its state allows below it when open; never its report text unless its reader opens it. */
 export function SubmissionCard(props: SubmissionCardProps) {
-  const { submission, caseRecord, headings, focused, expanded, onExpandedChange, nowMs, busy, error, needsGrant, report, deposit, onAct, onOpenCase } = props;
+  const { submission, caseRecord, headings, focused, expanded, onExpandedChange, nowMs, busy, error, needsGrant, report, deposit, caseDetail, onAct, onOpenCase } = props;
   const reference = reportReference(submission, caseRecord);
   const intake = submission.intake;
+  const github = intake !== null && submission.state !== "draft" ? githubSubmissionStatus(submission, nowMs) : null;
+  const opened = caseDetail !== undefined && caseDetail !== null;
+  const nextStep = caseRecord?.nextStep ?? github;
   return (
-    <article aria-labelledby={headings.card} className={`flex flex-col gap-3 rounded-lg border bg-card p-4 text-card-foreground ${focused ? "border-primary" : "border-border"}`}>
-      <header className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 id={headings.card} className="flex flex-wrap items-center gap-1 font-semibold">
-          <LockKeyhole aria-hidden className="size-4" /> {submission.projectId}
-          {reference === null ? null : (
-            <>
-              {" · "}
-              <span title={submission.caseId ?? undefined}>{reference}</span>
-            </>
-          )}
-        </h3>
-        {submission.caseId === null ? null : (
-          <Button variant="link" onClick={() => onOpenCase(submission.caseId ?? "")}>
-            Open case
-          </Button>
-        )}
-      </header>
-      {caseRecord === undefined ? null : (
-        <div className="flex flex-col gap-1 text-sm">
-          <p className="flex items-center gap-2">
-            <ArrowRight aria-hidden className="size-4" />
-            <span>{caseRecord.nextStep}</span>
-          </p>
-          <p className="flex flex-wrap gap-3">
-            <Status title="Award" presentation={{ tone: "Neutral", icon: "Wallet", label: caseRecord.award }} />
-            {caseRecord.nextStepDueAt === null ? null : (
-              <span title="Due" className="inline-flex items-center gap-1.5 text-sm font-medium">
-                <Clock aria-hidden className="size-4" />
+    <>
+      <ListItem
+        className={focused ? "bg-info/5" : undefined}
+        leading={rowLeading}
+        title={
+          <button type="button" id={headings.card} aria-expanded={expanded} title={submission.caseId ?? undefined} className="truncate text-left underline-offset-4 hover:underline" onClick={() => onExpandedChange(!expanded)}>
+            {reference === null ? submission.projectId : `${submission.projectId} · ${reference}`}
+          </button>
+        }
+        detail={opened ? (github ?? undefined) : nextStep === null ? undefined : <span className="whitespace-normal">{nextStep}</span>}
+        trailing={
+          <span className="inline-flex flex-wrap items-center justify-end gap-2">
+            <Status presentation={{ tone: "Neutral", icon: "Dot", label: submissionStatus(submission, nowMs) }} />
+            {caseRecord?.nextStepDueAt && !opened ? (
+              <span title="Due" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Clock aria-hidden className="size-3.5" />
                 <span className="sr-only">Due </span>
                 {utc(caseRecord.nextStepDueAt)}
               </span>
-            )}
-          </p>
-        </div>
-      )}
-      {intake !== null && submission.state !== "draft" ? <p className="text-sm text-muted-foreground">{githubSubmissionStatus(submission, nowMs)}</p> : null}
-      {deposit}
-      <Disclosure summary={submissionStatus(submission, nowMs)} open={expanded} onOpenChange={onExpandedChange}>
-        <div className="flex flex-col gap-3 pt-2 text-foreground">
-          {intake === null ? null : (
+            ) : null}
+            {caseRecord?.award && !opened ? <Status title="Award" presentation={{ tone: "Neutral", icon: "Wallet", label: caseRecord.award }} /> : null}
+          </span>
+        }
+        actions={
+          submission.caseId === null || opened ? null : (
+            <Button size="sm" variant="outline" onClick={() => onOpenCase(submission.caseId ?? "")}>
+              Open case
+            </Button>
+          )
+        }
+      />
+      {deposit || expanded || opened ? (
+        <li className="flex flex-col gap-3 border-b border-border pb-4 pl-12 text-sm text-foreground last:border-0">
+          {deposit}
+          {expanded ? (
             <>
-              <p title="Slop receipt" className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Receipt aria-hidden className="size-4" />
-                <span className="sr-only">Slop receipt</span>
-                {utc(intake.receivedAt)}
-              </p>
-              {intake.reason === null ? null : <p>{intake.reason}</p>}
-              {report}
-              {intake.canRetryScreening ? (
-                <Button
-                  variant="link"
-                  className="self-start"
-                  aria-label={intake.canForward ? "Retry owner notification" : "Retry screening"}
-                  title={intake.canForward ? "Retry owner notification" : "Retry screening"}
-                  disabled={busy}
-                  onClick={() => onAct({ kind: "screen" })}
-                >
-                  <RotateCcw aria-hidden className="size-4" /> Retry
+              {caseRecord !== undefined && github !== null && !opened ? <p className="text-muted-foreground">{github}</p> : null}
+              {intake === null ? null : (
+                <>
+                  <p title="Slop receipt" className="flex items-center gap-2 text-muted-foreground">
+                    <Receipt aria-hidden className="size-4" />
+                    <span className="sr-only">Slop receipt</span>
+                    {utc(intake.receivedAt)}
+                  </p>
+                  {intake.reason === null ? null : <p>{intake.reason}</p>}
+                  {report}
+                  {intake.canRetryScreening ? (
+                    <Button
+                      variant="link"
+                      className="self-start"
+                      aria-label={intake.canForward ? "Retry owner notification" : "Retry screening"}
+                      title={intake.canForward ? "Retry owner notification" : "Retry screening"}
+                      disabled={busy}
+                      onClick={() => onAct({ kind: "screen" })}
+                    >
+                      <RotateCcw aria-hidden className="size-4" /> Retry
+                    </Button>
+                  ) : null}
+                  {deliverable(submission) ? <Delivery submission={submission} busy={busy} onAct={onAct} draft={props.draft} /> : null}
+                </>
+              )}
+              {submission.advisory === null ? null : (
+                <p>
+                  <ExternalLink href={submission.advisory.url}>{submission.advisory.ghsa}</ExternalLink>
+                </p>
+              )}
+              {sendsFromTab(submission) ? <SendFromTab {...props} /> : null}
+              {submission.state === "uncertain" || submission.state === "submitted" ? (
+                <Button className="self-start" disabled={busy} onClick={() => onAct({ kind: "reconcile" })}>
+                  <RotateCcw aria-hidden className="size-4" /> Check again
                 </Button>
               ) : null}
-              {deliverable(submission) ? <Delivery submission={submission} busy={busy} onAct={onAct} draft={props.draft} /> : null}
+              {needsGrant ? (
+                <div role="alert">
+                  <Button
+                    variant="secondary"
+                    aria-label="Authorize GitHub to submit as you"
+                    title="Authorize GitHub to submit as you"
+                    disabled={busy}
+                    onClick={() => onAct({ kind: "authorize", draft: props.draft })}
+                  >
+                    Authorize
+                  </Button>
+                </div>
+              ) : null}
+              {error === null ? null : <Alert variant="destructive">{error}</Alert>}
             </>
-          )}
-          {submission.advisory === null ? null : (
-            <p>
-              <ExternalLink href={submission.advisory.url}>{submission.advisory.ghsa}</ExternalLink>
-            </p>
-          )}
-          {sendsFromTab(submission) ? <SendFromTab {...props} /> : null}
-          {submission.state === "uncertain" || submission.state === "submitted" ? (
-            <Button className="self-start" disabled={busy} onClick={() => onAct({ kind: "reconcile" })}>
-              <RotateCcw aria-hidden className="size-4" /> Check again
-            </Button>
           ) : null}
-          {needsGrant ? (
-            <div role="alert">
-              <Button
-                variant="secondary"
-                aria-label="Authorize GitHub to submit as you"
-                title="Authorize GitHub to submit as you"
-                disabled={busy}
-                onClick={() => onAct({ kind: "authorize", draft: props.draft })}
-              >
-                Authorize
-              </Button>
-            </div>
-          ) : null}
-          {error === null ? null : <Alert variant="destructive">{error}</Alert>}
-        </div>
-      </Disclosure>
-    </article>
+          {caseDetail}
+        </li>
+      ) : null}
+    </>
   );
 }
 
@@ -186,6 +197,7 @@ export type SubmissionEntryProps = {
   focused: boolean;
   /** The private report, mounted by its reader under this report's heading references. */
   report?: (headings: DetailHeadings) => ReactNode;
+  caseDetail?: ReactNode;
   onUpdated: (submission: SubmissionView) => void;
   onOpenCase: (caseId: string) => void;
 };
@@ -252,7 +264,20 @@ function Opened(props: SubmissionEntryProps & { headings: DetailHeadings; kept: 
 /** A reporter's submission in the page runtime: its kept text, its heading references and its actions. */
 export function SubmissionEntry(props: SubmissionEntryProps) {
   const opened = useMounted(props.section, () => submissionOpened(props.submission.id));
-  if (opened.status === "running") return <Skeleton shape="lines" label="Loading private report" />;
-  if (opened.status === "failed") return <Alert variant="destructive">{opened.message}</Alert>;
+  if (opened.status === "running")
+    return (
+      <li className="py-3">
+        <Skeleton shape="lines" label="Loading private report" />
+      </li>
+    );
+  if (opened.status === "failed")
+    return (
+      <>
+        <li className="py-3">
+          <Alert variant="destructive">{opened.message}</Alert>
+        </li>
+        {props.caseDetail ? <li className="flex flex-col gap-3 border-b border-border pb-4 pl-12 text-sm text-foreground last:border-0">{props.caseDetail}</li> : null}
+      </>
+    );
   return <Opened {...props} headings={opened.value.headings} kept={opened.value.text} />;
 }

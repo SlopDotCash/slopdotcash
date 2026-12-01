@@ -286,11 +286,11 @@ describe("Submit and recover one private report", () => {
     await expect.poll(() => casesOf(vaultKit), { timeout: journeyMs }).toHaveLength(1);
     const [filed] = await casesOf(vaultKit);
     const caseId = String(filed?.id);
-    const reportHeading = named("heading", `${vaultKit} · Case ${caseId.slice(-8)}`);
+    const reportRow = named("button", `${vaultKit} · Case ${caseId.slice(-8)}`);
     const payPath = `/fee/report/${caseId}`;
     const needed = named("link", "Deposit needed: 395 SLOP");
     await site.open("/inbox");
-    await shown(reportHeading).toMatchObject({ visible: true });
+    await shown(reportRow).toMatchObject({ visible: true });
     await shown(named("link", "Deposit needed", { exact: false })).toMatchObject({ count: 0 });
 
     await site.sql(
@@ -353,10 +353,10 @@ describe("Submit and recover one private report", () => {
     await shown(named("heading", "Report received")).toMatchObject({ visible: true });
     await expect.poll(() => casesOf(vaultKit), { timeout: journeyMs }).toHaveLength(1);
     const [filed] = await casesOf(vaultKit);
-    const reportHeading = named("heading", `${vaultKit} · Case ${String(filed?.id).slice(-8)}`);
+    const reportRow = named("button", `${vaultKit} · Case ${String(filed?.id).slice(-8)}`);
 
     await site.open("/inbox");
-    await shown(reportHeading).toMatchObject({ visible: true });
+    await shown(reportRow).toMatchObject({ visible: true });
     const reads = async () => {
       const sent = await site.sent();
       const count = (path: string) => sent.filter((entry) => entry.method === "GET" && entry.path === path).length;
@@ -366,7 +366,7 @@ describe("Submit and recover one private report", () => {
     for (let round = 1; round <= 3; round += 1) {
       await site.refocus();
       await expect.poll(async () => (await reads()).session, { timeout: journeyMs }).toBeGreaterThanOrEqual(loaded.session + round);
-      await shown(reportHeading).toMatchObject({ visible: true });
+      await shown(reportRow).toMatchObject({ visible: true });
       await shown(named("status", "Checking private session")).toMatchObject({ count: 0 });
     }
     expect(await reads()).toMatchObject({ cases: loaded.cases, submissions: loaded.submissions });
@@ -410,16 +410,16 @@ describe("Carry one report from durable receipt to a decision", () => {
     const [received] = await casesOf(vaultKit);
     const caseId = String(received?.id);
 
-    const reportHeading = named("heading", `${vaultKit} · Case ${caseId.slice(-8)}`);
+    const reportRow = named("button", `${vaultKit} · Case ${caseId.slice(-8)}`);
     await site.open("/security");
     await shown(named("heading", "Security cases", { level: 1 })).toMatchObject({ visible: true });
-    await shown(reportHeading).toMatchObject({ visible: true });
+    await shown(reportRow).toMatchObject({ visible: true });
     await site.click(named("button", "Open case"));
     await expect.poll(async () => (await searchOf()).get("case"), { timeout: journeyMs }).toBe(caseId);
     await shown(named("button", "Back to reports")).toMatchObject({ visible: true });
     await site.click(named("button", "Back to reports"));
     await expect.poll(async () => (await searchOf()).has("case"), { timeout: journeyMs }).toBe(false);
-    await shown(reportHeading).toMatchObject({ visible: true });
+    await shown(reportRow).toMatchObject({ visible: true });
     await signOut(users.rae.login);
 
     await signIn(users.out.login, "/security");
@@ -430,7 +430,7 @@ describe("Carry one report from durable receipt to a decision", () => {
     await signIn(users.max.login, `/security?case=${caseId}`);
     await shown(named("button", "Back to reports")).toMatchObject({ visible: true });
     await shown(named("region", "Case actions")).toMatchObject({ visible: true });
-    await shown(reportHeading).toMatchObject({ visible: true });
+    await shown(reportRow).toMatchObject({ visible: true });
 
     const decision = named("form", "Decide");
     const outcome: Target = { label: "Outcome", within: decision };
@@ -502,7 +502,7 @@ describe("Close and reopen an account without losing history", () => {
     expect(await retained()).toEqual(before);
     await site.click(named("button", "Reopen account"));
     await at("/security");
-    await shown(named("heading", `${vaultKit} · Case ${caseId.slice(-8)}`)).toMatchObject({ visible: true });
+    await shown(named("button", `${vaultKit} · Case ${caseId.slice(-8)}`)).toMatchObject({ visible: true });
     expect(await retained()).toEqual(before);
   });
 });
@@ -588,7 +588,7 @@ const noticeLink = (subject: string) => named("link", `${subject} settings chang
 
 // spec/operations/notifications.md, "Story: Read, acknowledge and escalate private case notices"
 describe("Read, acknowledge and escalate private case notices", () => {
-  // spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/slopbot/assessmentInbox.md, "A read captures its actor, exact registry binding and response route"
+  // spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/slopbot/assessmentInbox.md, "A read captures its actor, project scope and exact registry binding"
   it("the Inbox pages notices, marks one or a whole page", async () => {
     await site.allow(...expectedFailures);
     await seedNotices(users.rae, 101);
@@ -599,6 +599,14 @@ describe("Read, acknowledge and escalate private case notices", () => {
     await shown(noticeLink("Paging 001")).toMatchObject({ count: 0 });
     await shown(named("button", "Acknowledge:", { exact: false })).toMatchObject({ count: 0 });
     expect((await site.sent()).filter((sent) => sent.path === "/api/v1/notifications/incomplete-assessments")).toEqual([]);
+
+    await site.allow("^console Failed to load resource: the server responded with a status of 503", "^503 GET /api/v1/security-cases$");
+    await site.fail("GET", "/api/v1/security-cases", 503, { error: "unavailable" });
+    await site.open("/inbox");
+    await shown(noticeLink("Paging 101")).toMatchObject({ visible: true });
+    await shown({ text: "Private reports:" }).toMatchObject({ visible: true });
+    await shown({ text: "Notices unavailable" }).toMatchObject({ count: 0 });
+    await site.unfail("GET", "/api/v1/security-cases");
 
     await site.click(named("button", "Mark as read: Paging 101 settings changed", { exact: false }));
     await shown(named("button", "Mark as read: Paging 101 settings changed", { exact: false })).toMatchObject({ count: 0 });
