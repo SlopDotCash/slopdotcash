@@ -372,7 +372,10 @@ submission does not require a measured run, device key, policy acknowledgement,
 private trace, usage collection, or payout registration. Optional signed receipts
 bind their actual evidence; missing evidence never earns a trace bonus. A device
 signature proves byte continuity, not provider billing truth. Token evidence is
-diagnostic and never changes score, rank, share, or payment.
+diagnostic and never changes score, rank, share, or payment. A qualifying
+uploaded trace doubles its author's own accepted-work Points for that work unit
+once, from reward month 2026-12 (owner decision, 30 November 2026; see Private
+traces).
 
 ## Private security reporting
 
@@ -425,6 +428,17 @@ The contributor upload route is write-only, bounded, authenticated,
 checksum-verified, and fail-closed. Public artifacts contain only safe metadata
 and the trace digest. Only optional trace collection depends on the independently renewed private
 request status. Website deployment and GitHub contribution remain independent.
+
+Owner decision, 30 November 2026: paid trace licensing has ended and no trace
+was ever sold or exported. Every licence and licensing setting is withdrawn with
+an append-only `program_retired` record; no licence is granted again. "Collect
+traces" (private trace contract version 4) doubles the trace owner's own
+accepted-work Points for a work unit once, from reward month 2026-12, when the
+finalized server-side run is bound to that exact pull request by its own
+`pull_request_opened` event, has the author's immutable GitHub user ID, was
+finalized at or before the merge, is the first finalized run with its digest
+and passed the structural qualification recorded at finalization. This changes
+monthly shares; 2026-11 and frozen months are unchanged.
 
 ## Scoring and work selection
 

@@ -1,6 +1,6 @@
 // spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check"
 import { D1, type Statement, first, sql } from "@repo/platform/d1"
-import type { RunRow, TraceContentType } from "./codec.vibe"
+import { type RunRow, TraceContentType } from "./codec.vibe"
 import { TraceObjects } from "./objects.vibe"
 
 export const validatorVersion = "slop-trace-structure-1"

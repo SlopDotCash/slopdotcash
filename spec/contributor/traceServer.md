@@ -5,7 +5,8 @@ This unit owns the D1 and R2 records of one authenticated contributor's
 server run: `trace_runs` (states `awaiting_trace`, `trace_uploaded`,
 `finalized`), `trace_upload_intents` (`expires_at`, `consumed_at`),
 `trace_write_reservations` (migration 0058), `trace_objects` and
-`trace_uploads` (migration 0005), and `run_progress_events` (migration 0001).
+`trace_uploads` (migration 0005), `run_progress_events` (migration 0001) and
+`trace_qualifications` (migration 0213).
 It follows `backend/trace/handler.ts` and
 `backend/trace/cloudflare-persistence.ts` in the development tree and the
 legacy `api_trace`, `trace_run_creation` and `trace_event_finalization`
@@ -368,6 +369,38 @@ pure def sometimesTraceRequired(s: TraceServer): bool = s.reply == ReplyTraceReq
 pure def sometimesFinalizedRefusesEvent(s: TraceServer): bool = s.state == Finalized and s.reply == ReplyFinalized
 pure def sometimesCreateConflict(s: TraceServer): bool = s.reply == ReplyConflict and s.state == AwaitingTrace
 pure def sometimesBannedCreate(s: TraceServer): bool = s.reply == ReplyBanned and s.state == NoRun
+```
+
+### A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check
+
+Owner decision, 30 November 2026: paid trace licensing ended and a qualifying
+trace doubles its author's own accepted-work Points for the merged pull
+request ([Points journal](../points/journal.md)). Right after a finalization
+succeeds, and on a finalize retry while none is recorded, the service reads the
+attached object inside the Worker once and checks its structure: a
+`slop-session-v1` session record of a published `slop-session-cleaner`
+version, naming the run's provider, model, client and repository, with at
+least one assistant event and one tool call. It appends the outcome, the
+validator version and a reason code to `trace_qualifications` (migration
+`0213`), bound to the finalized run and digest. A failed read records nothing.
+The body never leaves the Worker; `security/privacy.md` `alwaysNoTraceRead`
+still holds. A trace qualifies the merged pull request for its author only
+when the run is the author's own for that project and repository, it was
+finalized at or before the merge, its agent `pull_request_opened` events name
+exactly that one pull request, the structural check passed and no earlier
+finalized run holds the same digest (a cross-run fact the shell reads). The
+public qualification feed (`GET /api/v1/trace-qualifications`) lists only
+qualifying runs of open, unbanned accounts, with run, author, project,
+repository, pull request node, digest and finalization time.
+
+```quint
+pure def openedNodes(s: TraceServer): Set[str] =
+  s.events.foldl(Set(), (acc, e) => if (e.kind == PullRequestOpened and e.source == AgentSource and e.githubObject != "") acc.union(Set(e.githubObject)) else acc)
+pure def qualifyingTrace(s: TraceServer, author: int, project: int, repository: str, prNode: str, mergedAt: int,
+  structural: bool, firstDigest: bool): bool =
+  recordedSkillRun(s, author, project, repository, prNode) and s.state == Finalized and s.attached != ""
+    and s.finalizedAt <= mergedAt and openedNodes(s) == Set(prNode) and structural and firstDigest
+pure def sometimesSingleOpenedFinalized(s: TraceServer): bool = s.state == Finalized and openedNodes(s).size() == 1
 ```
 
 ### Simulation samples cover both actors, both keys, both digests and the boundaries
