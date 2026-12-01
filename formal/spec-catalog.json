@@ -16363,7 +16363,7 @@
     },
     {
       "path": "spec/operations/notifications.md",
-      "sha256": "1bba728d9155d8d4b69e9135c1069bd20dc42bcf0e049aa1b04008045f732f51",
+      "sha256": "71b2c66c6eef362ab3752f456146fbfe130983c06c29ec0460305b8e0d703f2f",
       "module": "operations__notifications",
       "stories": [
         {
@@ -22973,7 +22973,7 @@
     },
     {
       "path": "spec/security/cases.md",
-      "sha256": "d990b8a5bd199a768c833e7b419c15f7f67ec8bd164f4d384c276890f2d1f71d",
+      "sha256": "dea913a0daf373b601071b0156ab7fefd92d04dbb2f3e082f7dc65d5095fa115",
       "module": "security__cases",
       "stories": [
         {
@@ -22986,7 +22986,7 @@
         },
         {
           "heading": "Story: Appeal privately with Slopbot triage and an independent moderator",
-          "line": 448
+          "line": 452
         }
       ],
       "rules": [
@@ -23127,7 +23127,7 @@
         },
         {
           "heading": "Story: Obtain a human decision on every report the routine pass leaves open / An award commits only under paid terms, eligibility and project clearance",
-          "line": 363,
+          "line": 367,
           "definitions": [
             "Rail",
             "ProjectClearance",
@@ -23161,7 +23161,7 @@
         },
         {
           "heading": "Story: Appeal privately with Slopbot triage and an independent moderator / Slopbot drafts advice for each appeal and always escalates a private case",
-          "line": 450,
+          "line": 454,
           "definitions": [
             "TriageOutcome",
             "appealable",
@@ -23183,7 +23183,7 @@
         },
         {
           "heading": "Story: Appeal privately with Slopbot triage and an independent moderator / An independent moderator upholds or returns the appeal",
-          "line": 511,
+          "line": 515,
           "definitions": [
             "canDecideAppeal",
             "decideAppeal",
@@ -23196,7 +23196,7 @@
         },
         {
           "heading": "Story: Appeal privately with Slopbot triage and an independent moderator / Simulation samples cover roles, revocation, bans and every decision shape",
-          "line": 535,
+          "line": 539,
           "definitions": [
             "staff",
             "snapshotValues",
@@ -23256,19 +23256,19 @@
         },
         {
           "target": "./routineDecisions.md",
-          "line": 322
+          "line": 326
         },
         {
           "target": "./bounty.md",
-          "line": 368
+          "line": 372
         },
         {
           "target": "../settlement/directBounty.md",
-          "line": 381
+          "line": 385
         },
         {
           "target": "./terms.md",
-          "line": 461
+          "line": 465
         }
       ]
     },
@@ -24635,18 +24635,18 @@
     },
     {
       "path": "spec/security/program.md",
-      "sha256": "fb7c585d84d12cdd085ac6f4745dfd29897f32e1f95e4f805df9b101e880d74e",
+      "sha256": "feb0873d4731376fcd89a63af28d7f1ec1d818f0dd099b4c3e8f3e456e11463f",
       "module": "security__program",
       "stories": [
         {
           "heading": "Story: Publish, pause and close an offer without changing received reports",
-          "line": 21
+          "line": 23
         }
       ],
       "rules": [
         {
           "heading": "Story: Publish, pause and close an offer without changing received reports / A program revision needs current owner authority and exact split rules",
-          "line": 23,
+          "line": 25,
           "definitions": [
             "ProgramStatus",
             "FundingState",
@@ -24667,7 +24667,7 @@
         },
         {
           "heading": "Story: Publish, pause and close an offer without changing received reports / Administrators approve a split exception for one exact future revision",
-          "line": 72,
+          "line": 74,
           "definitions": [
             "canApproveFullSplit",
             "approveFullSplit"
@@ -24675,7 +24675,7 @@
         },
         {
           "heading": "Story: Publish, pause and close an offer without changing received reports / Funding state comes only from a fresh finalized bounty-vault snapshot",
-          "line": 88,
+          "line": 90,
           "definitions": [
             "FundingSnapshot",
             "fundingObserver",
@@ -24688,7 +24688,7 @@
         },
         {
           "heading": "Story: Publish, pause and close an offer without changing received reports / Receipt terms come only from the open published revision",
-          "line": 118,
+          "line": 120,
           "definitions": [
             "receiptTerms",
             "alwaysFullAwardPlatformOnly",
@@ -24707,7 +24707,7 @@
         },
         {
           "heading": "Story: Publish, pause and close an offer without changing received reports / Simulation samples cover both projects, both splits and stale funds",
-          "line": 158,
+          "line": 160,
           "definitions": [
             "ownerValues",
             "byValues",
@@ -24733,7 +24733,7 @@
         },
         {
           "target": "./terms.md",
-          "line": 32
+          "line": 34
         }
       ]
     },
@@ -25781,7 +25781,7 @@
     },
     {
       "path": "spec/security/screening.md",
-      "sha256": "2559567fd432d31789521f86dc2d11f867d3aa36cb160c362d0f7dfa4ace45b5",
+      "sha256": "c8814cca5eee02346e7a70f800551cebdd14ab0a791e2251033cd48635dd755e",
       "module": "security__screening",
       "stories": [
         {
@@ -25812,7 +25812,7 @@
         },
         {
           "heading": "Story: Screen the exact saved version privately before owner routing / The fixed private route treats missing and partial provider evidence as unavailable",
-          "line": 58,
+          "line": 71,
           "definitions": [
             "ProviderRoute",
             "Observation",
@@ -25834,7 +25834,7 @@
         },
         {
           "heading": "Story: Screen the exact saved version privately before owner routing / A late result cannot replace human review or a newly saved version",
-          "line": 126,
+          "line": 139,
           "definitions": [
             "RevisionEvidence",
             "canReviewReport",
@@ -25849,7 +25849,7 @@
         },
         {
           "heading": "Story: Screen the exact saved version privately before owner routing / Routing writes only private references for the current qualified version",
-          "line": 167,
+          "line": 180,
           "definitions": [
             "Routing",
             "canRoute",
@@ -25862,7 +25862,7 @@
         },
         {
           "heading": "Story: Screen the exact saved version privately before owner routing / Samples exercise missing, stale, duplicate and current screening evidence",
-          "line": 195,
+          "line": 208,
           "definitions": [
             "seenRevisionValues",
             "nowMsValues",
@@ -25898,15 +25898,15 @@
         },
         {
           "target": "./reportDeposit.md",
-          "line": 21
+          "line": 34
         },
         {
           "target": "./terms.md",
-          "line": 76
+          "line": 89
         },
         {
           "target": "./journey.md",
-          "line": 129
+          "line": 142
         }
       ]
     },

@@ -29,9 +29,9 @@ request that fixes and proves the defect.
 
 Operator decision, 20 November 2026: Slop's own security program is funded by
 its holders. The Slop Cash decision market of 24 November 2026 passed the
-option "Fund the pool and a Slop security program": 10,000 USDG moved from the
-treasury to the Slop Cash S.P., and the program opened on 26 November 2026.
-Its published terms are at
+option "Fund the pool and a Slop security program", and the program opened on
+26 November 2026. Its published terms, which record the transfer of
+10,000 USDG from the treasury to the Slop Cash S.P. on Robinhood Chain, are at
 [slop.cash/projects/slopdotcash/terms.json](https://slop.cash/projects/slopdotcash/terms.json).
 This replaces the $10,000 contract offer of 28 October 2026.
 

@@ -18,14 +18,17 @@ admit work through the existing per-actor rolling window before durable
 writes or paid calls. The public screening retry on a qualified intake
 retries its routing. The hourly security queue job (`security-queue` in
 `.github/workflows/scheduled.yml`, which posts to the keyed operator route
-`/api/v1/operator/security-queue`; PRD section 8, operator decision of
-24 November 2026) also claims recoverable work as admitted: one report per
+`/api/v1/operator/security-queue`; PRD section 8, owner decision of
+30 November 2026) also claims recoverable work as admitted: one report per
 run, oldest first, only while its case is open and its review pending, at
 most four claims per report version, a queued screening 15 minutes after
 its last claim or save, a running or unavailable one 30 minutes after its last
 claim, with the owner's time limit, and no
-claim once 150 screenings started in the current UTC day. The same job
-retries the routing of a qualified intake that was never routed. Maintainer
+claim once 150 screenings started in the current UTC day. A screening that
+fails before its claim is logged and the job moves on. The same job retries
+the routing of a qualified intake that was never routed, at most five per
+request, starting at a different place in the list on each request so that
+one that cannot be routed does not hold back newer ones. Maintainer
 assessment retries follow their separate authorization.
 Credentials absent at screening produce unavailable evidence. A report that
 waits for its [deposit](./reportDeposit.md) is not claimed: no screening, no
