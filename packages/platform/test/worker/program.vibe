@@ -2,6 +2,7 @@
 import { ConfigInvalid } from "../../src/config.vibe"
 import { sha256Hex, webCrypto } from "../../src/crypto.vibe"
 import { program, temporaryFailure } from "../../src/program.vibe"
+import { createServer } from "node:net"
 
 effect function digest(args: ReadonlyArray<string>) {
   try Console.log(try sha256Hex(args.join(" ")))
@@ -16,4 +17,9 @@ effect function defer() {
   return temporaryFailure
 }
 
-program({ services: webCrypto, commands: { defer, digest, refuse } }).runMain()
+effect function linger() {
+  try Effect.sync(() => createServer().listen(0, "127.0.0.1"))
+  try Console.log("inspected")
+}
+
+program({ services: webCrypto, commands: { defer, digest, linger, refuse } }).runMain()

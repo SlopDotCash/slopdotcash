@@ -34,6 +34,11 @@ export function failureLine(cause: Cause.Cause<unknown>): string {
 
 /** @throws {never} */
 export function exitWithCode<A, E>(exit: Exit.Exit<A, E>, onExit: (code: number) => void): void {
-  if (Exit.isSuccess(exit) && typeof exit.value === "number") onExit(exit.value);
-  else Runtime.defaultTeardown(exit, onExit);
+  const exited = (code: number) => {
+    onExit(code);
+    process.exitCode = code;
+    process.stdout.write("", () => process.stderr.write("", () => process.exit(code)));
+  };
+  if (Exit.isSuccess(exit) && typeof exit.value === "number") exited(exit.value);
+  else Runtime.defaultTeardown(exit, exited);
 }
