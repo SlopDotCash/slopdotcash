@@ -49,14 +49,16 @@ export error BodyTooLarge { label: string; limitBytes: number }
 export error BodyUnreadable { label: string; reason: string; cause?: unknown }
 export error BodyStalled { label: string; stallMs: number }
 
-export effect function boundedBytes(response: HttpClientResponse.HttpClientResponse, limitBytes: number, label: string, stallMs = Number.POSITIVE_INFINITY) {
+function readable(response: HttpClientResponse.HttpClientResponse, label: string) {
+  return Stream.mapError(response.stream, (cause) => new BodyUnreadable({ label, reason: `${label} returned no readable body`, cause }))
+}
+
+effect function collected<E>(response: HttpClientResponse.HttpClientResponse, body: Stream.Stream<Uint8Array, E>, limitBytes: number, label: string) {
   const declared = response.headers["content-length"]
   if (declared !== undefined && !declaredLength.test(declared)) throw new BodyUnreadable({ label, reason: `${label} returned an invalid content length` })
   if (declared !== undefined && Number(declared) > limitBytes) throw new BodyTooLarge({ label, limitBytes })
   const chunks: Uint8Array[] = []
   let size = 0
-  const readable = Stream.mapError(response.stream, (cause) => new BodyUnreadable({ label, reason: `${label} returned no readable body`, cause }))
-  const body = Stream.timeoutOrElse(readable, { duration: stallMs, orElse: () => Stream.fail(new BodyStalled({ label, stallMs })) })
   try Stream.runForEach(body, (chunk) => effect {
     size += chunk.byteLength
     if (size > limitBytes) throw new BodyTooLarge({ label, limitBytes })
@@ -69,6 +71,15 @@ export effect function boundedBytes(response: HttpClientResponse.HttpClientRespo
     offset += chunk.byteLength
   }
   return bytes
+}
+
+export effect function boundedBytes(response: HttpClientResponse.HttpClientResponse, limitBytes: number, label: string) {
+  return try collected(response, readable(response, label), limitBytes, label)
+}
+
+export effect function progressingBytes(response: HttpClientResponse.HttpClientResponse, limitBytes: number, label: string, stallMs: number) {
+  const body = Stream.timeoutOrElse(readable(response, label), { duration: stallMs, orElse: () => Stream.fail(new BodyStalled({ label, stallMs })) })
+  return try collected(response, body, limitBytes, label)
 }
 
 export function outgoing(method: Method, url: string, body: unknown, headers: Readonly<Record<string, string>>) {

@@ -1,6 +1,6 @@
 // spec/frontend/requests.md, "Loading, empty, stale, denied, invalid and unavailable remain distinct"
 import type * as HttpClientResponse from "effect/http/HttpClientResponse"
-import { BodyStalled, BodyUnreadable, boundedBytes } from "@repo/platform/browser"
+import { BodyStalled, BodyUnreadable, boundedBytes, progressingBytes } from "@repo/platform/browser"
 import { NetworkError, Refused, deadlineMs } from "./api.vibe"
 
 export { BodyTooLarge, BodyUnreadable, boundedBytes } from "@repo/platform/browser"
@@ -33,7 +33,7 @@ effect function responded(url: string, headers: Readonly<Record<string, string>>
 effect function fetchedBytes(url: string, limitBytes: number, label: string, headers: Readonly<Record<string, string>>) {
   const response = try Effect.timeoutOrElse(responded(url, headers), { duration: deadlineMs, orElse: () => Effect.fail(timedOut()) })
   if (response.status < 200 || response.status > 299) throw new Refused({ status: response.status, error: "http_status", message: `${label} returned ${response.status}`, fields: {} })
-  return boundedBytes(response, limitBytes, label, deadlineMs) catch effect (failed) => match (failed) {
+  return progressingBytes(response, limitBytes, label, deadlineMs) catch effect (failed) => match (failed) {
     when BodyStalled: throw timedOut();
     default: throw failed;
   }
