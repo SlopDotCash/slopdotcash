@@ -297,7 +297,11 @@ export effect function collectSourceMetadata(
 }
 
 effect function generation(request: CollectRequest, bounds: WindowBounds, registry: RepositoryRegistry, recollection: Recollection) {
-  const registered = try fetchRegistry(request.registryOrigin ?? defaultRegistryOrigin)
+  const origin = request.registryOrigin ?? defaultRegistryOrigin
+  const registered = try fetchRegistry(origin)
+  const historyProjects = URL.parse(origin)?.origin === defaultRegistryOrigin
+    ? undefined
+    : new Set((try fetchRegistry(defaultRegistryOrigin)).map((project) => project.projectId))
   const targets = try collectedTargets(registered)
   const views = new Map(registered.map((project) => [project.projectId, project.view] as const))
   const ids = identities()
@@ -328,7 +332,10 @@ effect function generation(request: CollectRequest, bounds: WindowBounds, regist
   if (request.onPhase !== undefined) try request.onPhase("penalties, bans and source metadata")
   const bans = try participationBans()
   const cutoff = bounds.to
-  const feeds = try penaltyFeeds([...new Set(registry.registered.map((repository) => repository.projectId))].sort(), cutoff)
+  const penaltyProjects = [...new Set(registry.registered.map((repository) => repository.projectId))]
+    .filter((projectId) => historyProjects === undefined || historyProjects.has(projectId))
+    .sort()
+  const feeds = try penaltyFeeds(penaltyProjects, cutoff)
   const root = request.dataRoot ?? "."
   const reviewHistory = try acceptedReviewHistory(root)
   const evaluated = try evaluatedContributions(root)
