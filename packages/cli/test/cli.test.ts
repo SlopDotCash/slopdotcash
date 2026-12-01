@@ -207,11 +207,14 @@ describe("project CLI", () => {
       }),
     ).toBe(2);
 
-    let identityLive = true;
+    let identityAnswer: { readonly status: number; readonly body: unknown } = {
+      status: 400,
+      body: { error: "invalid_request", message: "Invalid authorization link" },
+    };
     const server = createServer((req, res) => {
       if (req.url === "/v1/oauth/authorize") {
-        res.writeHead(identityLive ? 400 : 404, { "content-type": "application/json" });
-        res.end(identityLive ? JSON.stringify({ error: "invalid_request", message: "Invalid authorization link" }) : JSON.stringify({ error: "not_found" }));
+        res.writeHead(identityAnswer.status, { "content-type": "application/json" });
+        res.end(JSON.stringify(identityAnswer.body));
         return;
       }
       if (req.url === "/" || req.url === "/SKILL.md") {
@@ -271,24 +274,37 @@ describe("project CLI", () => {
       expect(liveParsed.data.siteReceipt.ok).toBe(true);
       expect(liveParsed.data.identityReceipt.ok).toBe(true);
 
-      identityLive = false;
-      const verifyUnrouted = createRecorder();
-      expect(
-        await runCli({
+      const verifyLiveWith = async (answer: { readonly status: number; readonly body: unknown }) => {
+        identityAnswer = answer;
+        const recorder = createRecorder();
+        const exitCode = await runCli({
           argv: ["verify-live", "--url", baseUrl, "--identity-url", baseUrl, "--json"],
           commands,
           rootDir: templateRoot,
           cwd: templateRoot,
-          io: verifyUnrouted.io,
-        }),
-      ).toBe(1);
-      const unroutedParsed = parseJson(verifyUnrouted.out()) as {
-        readonly ok: boolean;
-        readonly data: { readonly siteReceipt: { readonly ok: boolean }; readonly identityReceipt: { readonly ok: boolean } };
+          io: recorder.io,
+        });
+        const parsed = parseJson(recorder.out()) as {
+          readonly ok: boolean;
+          readonly data: {
+            readonly siteReceipt: { readonly ok: boolean };
+            readonly identityReceipt: { readonly ok: boolean; readonly probes: readonly { readonly ok: boolean; readonly error?: string }[] };
+          };
+        };
+        return { exitCode, parsed };
       };
-      expect(unroutedParsed.ok).toBe(false);
-      expect(unroutedParsed.data.siteReceipt.ok).toBe(true);
-      expect(unroutedParsed.data.identityReceipt.ok).toBe(false);
+
+      const wrongService = await verifyLiveWith({ status: 400, body: { error: "bad_request", message: "another service" } });
+      expect(wrongService.exitCode).toBe(1);
+      expect(wrongService.parsed.data.siteReceipt.ok).toBe(true);
+      expect(wrongService.parsed.data.identityReceipt.ok).toBe(false);
+      expect(wrongService.parsed.data.identityReceipt.probes[0]?.error).toContain("identity refusal");
+
+      const unrouted = await verifyLiveWith({ status: 404, body: { error: "not_found" } });
+      expect(unrouted.exitCode).toBe(1);
+      expect(unrouted.parsed.data.siteReceipt.ok).toBe(true);
+      expect(unrouted.parsed.data.identityReceipt.ok).toBe(false);
+      expect(unrouted.parsed.data.identityReceipt.probes[0]?.error).toContain("expected HTTP 400, got 404");
     } finally {
       await new Promise<void>((resolve) => {
         server.close(() => resolve());
