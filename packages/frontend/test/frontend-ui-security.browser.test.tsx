@@ -600,6 +600,14 @@ describe("Read, acknowledge and escalate private case notices", () => {
     await shown(named("button", "Acknowledge:", { exact: false })).toMatchObject({ count: 0 });
     expect((await site.sent()).filter((sent) => sent.path === "/api/v1/notifications/incomplete-assessments")).toEqual([]);
 
+    await site.allow("^console Failed to load resource: the server responded with a status of 503", "^503 GET /api/v1/security-cases$");
+    await site.fail("GET", "/api/v1/security-cases", 503, { error: "unavailable" });
+    await site.open("/inbox");
+    await shown(noticeLink("Paging 101")).toMatchObject({ visible: true });
+    await shown({ text: "Private reports:" }).toMatchObject({ visible: true });
+    await shown({ text: "Notices unavailable" }).toMatchObject({ count: 0 });
+    await site.unfail("GET", "/api/v1/security-cases");
+
     await site.click(named("button", "Mark as read: Paging 101 settings changed", { exact: false }));
     await shown(named("button", "Mark as read: Paging 101 settings changed", { exact: false })).toMatchObject({ count: 0 });
     await shown(noticeLink("Paging 101")).toMatchObject({ visible: true });

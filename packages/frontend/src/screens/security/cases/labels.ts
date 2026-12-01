@@ -295,3 +295,7 @@ export function recoveryStep(mode: string): readonly [RecoveryParty | null, stri
 export function canPay(record: SecurityCase): boolean {
   return record.viewerRoles.includes("financial") || record.viewerRoles.includes("security-maintainer");
 }
+
+export function sectionMessage(message: string, embedded: boolean): string {
+  return embedded ? `Private reports: ${message}` : message;
+}

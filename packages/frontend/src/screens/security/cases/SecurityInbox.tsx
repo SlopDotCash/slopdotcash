@@ -12,7 +12,7 @@ import { CaseDetail, type PaymentSlot } from "./CaseDetail.tsx";
 import { type CaseRows, type CaseRowsSlot, SecurityReports } from "./LinkReports.tsx";
 import { RowsSkeleton } from "../../inbox/InboxItem.tsx";
 import { utc } from "../program/summary.ts";
-import { type ReportFilter, awardShort, badge, caseTitle, filterOption, listPresentation, matchesReport, reportFilters } from "./labels.ts";
+import { type ReportFilter, awardShort, badge, caseTitle, filterOption, listPresentation, matchesReport, reportFilters, sectionMessage } from "./labels.ts";
 import { RetryButton, StaleNotice } from "./parts.tsx";
 import { type CasesRuntime, casesRuntime, loadCases, openCase, recheckSession, watchCases } from "./runtime.vibe";
 
@@ -181,13 +181,13 @@ function InboxContent({ runtime, section, owner, embedded, payment }: ContentPro
     case "problem":
       return (
         <Alert variant="destructive" action={<Retry label="Reload" onRetry={() => void run(section, recheckSession()).then(reload)} />}>
-          {list.message}
+          {sectionMessage(list.message, embedded)}
         </Alert>
       );
     case "failed":
       return (
         <Alert variant="destructive" action={<Retry label="Retry" onRetry={reload} />}>
-          {list.message}
+          {sectionMessage(list.message, embedded)}
         </Alert>
       );
     case "ready":

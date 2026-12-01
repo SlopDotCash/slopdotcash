@@ -17,7 +17,7 @@ import { type SubmissionList, SubmissionsPanel } from "../program/SubmissionsPan
 import { type CaseSummary, knownCaseIds, needsLinkFallback, orderedSubmissions } from "../program/summary.ts";
 import type { Sent } from "./ActionForm.tsx";
 import type { CaseList, SecurityCase } from "./case.schema.ts";
-import { type ReportFilter, awardShort, matchesReport } from "./labels.ts";
+import { type ReportFilter, awardShort, matchesReport, sectionMessage } from "./labels.ts";
 import { type CasesRuntime, programChoices } from "./runtime.vibe";
 
 export type Verified = Sent & { readonly unavailable: boolean };
@@ -424,7 +424,7 @@ export function SecurityReports({ runtime, section, owner, list, filter, selecte
     read === null
       ? { status: "loading" }
       : read.kind === "failed"
-        ? { status: "failed", message: read.message }
+        ? { status: "failed", message: sectionMessage(read.message, embedded) }
         : { status: "ready", submissions, authorityUnavailable: read.authorityUnavailable, refreshError: read.error };
   const summaries = list.cases.map(summaryOf);
   const shows = (summary: CaseSummary | undefined) => {

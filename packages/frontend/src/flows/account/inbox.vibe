@@ -9,11 +9,11 @@ export const inboxLimitBytes = 1_048_576
 export const receiptLimitBytes = 1024
 
 export const inboxMessages = {
-  unavailable: "Inbox unavailable",
+  unavailable: "Notices unavailable",
   invalid: "The inbox returned an invalid response.",
   accountChanged: "Account changed",
   viewChanged: "Account changed",
-  privateUnavailable: "Inbox unavailable",
+  privateUnavailable: "Notices unavailable",
   markFailed: "Not saved",
   acknowledgeFailed: "Not saved",
   marked: "Marked read",
