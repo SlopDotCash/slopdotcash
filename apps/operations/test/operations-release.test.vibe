@@ -331,6 +331,7 @@ module workflowShape {
     readonly "timeout-minutes"?: string | number
     readonly concurrency?: { readonly group: string }
     readonly env?: Readonly<Record<string, string>>
+    readonly environment?: string | { readonly name: string }
     readonly steps: ReadonlyArray<Step>
   }
   export interface Workflow { readonly permissions?: Readonly<Record<string, string>>; readonly concurrency?: { readonly group: string }; readonly jobs: Readonly<Record<string, Job>> }
@@ -503,6 +504,9 @@ mkdir -p "$BUNDLE/github"
     const intakeWatch = jobOf(scheduledFile, "intake-watch")
     const referralRoots = jobOf(scheduledFile, "referral-roots")
     const securityQueue = jobOf(scheduledFile, "security-queue")
+    const securityDispatch = jobOf(scheduledFile, "security-queue-dispatch")
+    const securityDispatchStep = stepOf(securityDispatch, "Dispatch the queue run in the production environment")
+    const securityDispatchWith = (mainWorkflow: string) => bash(`gh() { if [ "$1" = api ]; then printf '%s\\n' "$MAIN_WORKFLOW"; else echo "gh $*"; fi; }\n${securityDispatchStep.run ?? ""}`, { GITHUB_REPOSITORY: "SlopDotCash/slopdotcash", MAIN_WORKFLOW: mainWorkflow }, tmpdir())
     const monthlyDispatch = jobOf(monthlyFile, "dispatch")
     const monthlyPropose = jobOf(monthlyFile, "propose")
     const checkout = (job: Job, run: Run) => evaluated(String(job.steps[0]?.with?.ref ?? ""), contextOf(run))
@@ -512,7 +516,7 @@ mkdir -p "$BUNDLE/github"
     }
     const watch = (run: Run) => {
       const context = contextOf(run)
-      return { production: runs(productionWatch.if, context), intake: runs(intakeWatch.if, context), referral: runs(referralRoots.if, context), security: runs(securityQueue.if, context) }
+      return { production: runs(productionWatch.if, context), intake: runs(intakeWatch.if, context), referral: runs(referralRoots.if, context), security: runs(securityQueue.if, context), securityDispatch: runs(securityDispatch.if, context) }
     }
     const monthly = (run: Run) => {
       const context = contextOf(run)
@@ -578,8 +582,13 @@ mkdir -p "$BUNDLE/github"
           productionSchedule: checkout(productionWatch, scheduledWatch17),
           intakeSchedule: checkout(intakeWatch, scheduledWatch47),
           referralSchedule: checkout(referralRoots, scheduledWatch47),
-          securitySchedule: checkout(securityQueue, scheduledWatch37),
+          securityManual: checkout(securityQueue, { ref: "main", event: "workflow_dispatch", inputs: { operation: "security-queue" } }),
+          securityEnvironment: securityQueue.environment,
           productionManual: checkout(productionWatch, { ref: "main", event: "workflow_dispatch", inputs: { operation: "production-watch" } }),
+        },
+        securityDispatch: {
+          beforePromotion: securityDispatchWith("jobs:\n  production-watch: {}"),
+          afterPromotion: securityDispatchWith("if: inputs.operation == 'security-queue'"),
         },
       },
       monthly: {
@@ -1430,19 +1439,24 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
           followUpCommands: [["apps/operations/dist/programs/main.js release daily follow-up 900"], ["apps/operations/dist/programs/main.js release daily follow-up 900"]],
         },
         scheduled: {
-          cron17OnDevelop: { production: true, intake: false, referral: false, security: false },
-          cron47OnDevelop: { production: false, intake: true, referral: true, security: false },
-          cron37OnDevelop: { production: false, intake: false, referral: false, security: true },
-          securityManualOnMain: { production: false, intake: false, referral: false, security: true },
-          securityManualOnDevelop: { production: false, intake: false, referral: false, security: false },
-          manualOnMain: { production: true, intake: false, referral: false, security: false },
-          manualOnDevelop: { production: false, intake: false, referral: false, security: false },
+          cron17OnDevelop: { production: true, intake: false, referral: false, security: false, securityDispatch: false },
+          cron47OnDevelop: { production: false, intake: true, referral: true, security: false, securityDispatch: false },
+          cron37OnDevelop: { production: false, intake: false, referral: false, security: false, securityDispatch: true },
+          securityManualOnMain: { production: false, intake: false, referral: false, security: true, securityDispatch: false },
+          securityManualOnDevelop: { production: false, intake: false, referral: false, security: false, securityDispatch: false },
+          manualOnMain: { production: true, intake: false, referral: false, security: false, securityDispatch: false },
+          manualOnDevelop: { production: false, intake: false, referral: false, security: false, securityDispatch: false },
           checkouts: {
             productionSchedule: "refs/heads/main",
             intakeSchedule: "refs/heads/main",
             referralSchedule: "refs/heads/main",
-            securitySchedule: "refs/heads/main",
+            securityManual: "a".repeat(40),
+            securityEnvironment: "slop-production",
             productionManual: "a".repeat(40),
+          },
+          securityDispatch: {
+            beforePromotion: { code: 0, lines: [] },
+            afterPromotion: { code: 0, lines: ["gh workflow run scheduled.yml --repo SlopDotCash/slopdotcash --ref main -f operation=security-queue"] },
           },
         },
         monthly: {

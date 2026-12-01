@@ -94,20 +94,40 @@ jobs:
       - name: Rebuild public files and compare canonical roots
         run: node apps/settlement/dist/programs/main.js referral-roots
 
+  security-queue-dispatch:
+    name: Start the private security report queue on main
+    if: github.event_name == 'schedule' && github.event.schedule == '37 * * * *'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Dispatch the queue run in the production environment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          main_workflow="$(gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/scheduled.yml?ref=main" -H "Accept: application/vnd.github.raw")"
+          if ! grep -qF "inputs.operation == 'security-queue'" <<<"$main_workflow"; then
+            echo "::notice title=Security queue::main does not run the security queue yet; nothing was dispatched."
+            exit 0
+          fi
+          gh workflow run scheduled.yml --repo "$GITHUB_REPOSITORY" --ref main -f operation=security-queue
+
   security-queue:
     name: Private security report queue
-    if: >-
-      (github.event_name == 'schedule' && github.event.schedule == '37 * * * *') ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.operation == 'security-queue')
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.operation == 'security-queue'
     runs-on: ubuntu-24.04
     timeout-minutes: 75
+    environment: slop-production
     concurrency:
       group: slop-security-queue
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.event_name == 'schedule' && 'refs/heads/main' || github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
