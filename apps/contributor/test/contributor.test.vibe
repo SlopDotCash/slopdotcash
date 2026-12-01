@@ -951,7 +951,7 @@ const carriedOutputs: Readonly<Record<string, string>> = {
   "protocol/private-trace-v3.md": "088aae3e97656bf69c5dec03181eb5ffe04722bc8304a38f841fa6dd016e7261",
   "protocol/private-trace-v4.md": "d675e196bef9c4ce054ea1f5c29e46881db2992cfd85a0fd91ba944515ddc3cb",
   "protocol/scoring-v2.md": sha256Hex(utf8Bytes(pointsDocument("scoring-v2.md"))),
-  "skill-templates/skills/project-contributor-template/SKILL.md": "cb628b4ec22c05b288984ce066bb37e7fe36e84934e298385d401ef9abf187f6",
+  "skill-templates/skills/project-contributor-template/SKILL.md": "9b6fed0ad62af278eca871c90d846bea2b2d96e876b34808e7bf5328346694d9",
   "skill-templates/skills/project-contributor-template/references/security-report.md": "aac70d663bfe0ff16a124d086588ceb164e466084810306ac607a45826dfea81",
   "skill-templates/skills/project-contributor-template/references/session-log.md": "0da3dd3a52e050df6d0399be72456c34a48980ec9ce954da6e02148a55d2bb00",
   "skill-templates/skills/project-contributor-template/scripts/live-report.mjs": "2a7b22d80fcfeb838b3dcf993eaf541fb4b252fbf63f599f7932b8251d70254a",

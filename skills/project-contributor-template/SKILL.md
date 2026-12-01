@@ -154,6 +154,19 @@ loss-of-funds path where relevant, uncertainty, and the exact provider, model
 and client. Inspect and redact it; leave out unrelated source, credentials,
 keys, raw conversations and private traces.
 
+Before submission, tell the user about the report deposit. Unless they are
+exempt (a Slop moderator or admin, the project's steward, a named approver of
+its program, an account that published a revision of the project or applied
+for it, or an account with write access to its repository), a report filed on
+Slop waits for a refundable deposit of SLOP on Robinhood Chain worth 5 US
+dollars, rounded up to a whole SLOP, paid at
+`https://slop.cash/fee/report/<case-id>`. Until it is recorded only the
+reporter sees the report: it is not screened and the owner is not told. It is
+sent back unless the report is closed as spam, a duplicate or out of scope and
+that close stands for seven days; a kept deposit is burned. The form says
+whether this project asks for it. Never pay it for the user or handle their
+wallet.
+
 When the user asked for submission, use the project's **Report privately** form
 in their signed-in Slop browser session, check the displayed GitHub identity,
 and submit once. Otherwise keep the draft. Never extract cookies or tokens or

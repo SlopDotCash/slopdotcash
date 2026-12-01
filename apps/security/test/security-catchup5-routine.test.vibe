@@ -42,6 +42,8 @@ const project = "intake-fixture"
 const admin = "801"
 const stranger = "49999"
 const minute = 60_000
+const steward = "900"
+const githubOutage = { steward: false }
 
 const fixture: ProjectView = {
   projectId: project,
@@ -51,7 +53,7 @@ const fixture: ProjectView = {
   manifestStatus: "Active",
   listingTier: "Community",
   retirement: "NotRetired",
-  stewardGithubId: "900",
+  stewardGithubId: steward,
   stewardAccount: "UserSteward",
   listing: { fromApplication: false },
   repositories: [{ id: "1001", nodeId: "R_intake", fullName: "slop-test/intake", integrationBranch: "main", aliases: [] }],
@@ -69,7 +71,7 @@ const ports = Layer.mergeAll(
     fence: () => succeed(sql`1`),
   } satisfies Registry.Shape),
   Layer.succeed(Authority, {
-    repository: (read) => succeed({ ...read, permission: "PermissionDenied" as const, installation: "Installed" as const }),
+    repository: (read) => succeed({ ...read, permission: githubOutage.steward && read.actorGithubId === steward ? "PermissionUnavailable" as const : "PermissionDenied" as const, installation: "Installed" as const }),
   } satisfies Authority.Shape),
   Layer.succeed(Restrictions, {
     account: () => succeed({ banned: false }),
@@ -333,6 +335,38 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
         excludesRoutineClockClose: true,
         excludesRoutineProofWait: true,
       },
+    )
+  })
+  it.effect('A returned routine appeal on a project without paid terms notifies its owner audience and waits for GitHub (spec/security/cases.md, "A routine decision changes only an unappealed undecided report and its close is appealed to the owner once"; spec/security/routineDecisions.md, "The reporter appeals a routine close once, to the owner, and the pass never reads the report again")', () => effect {
+    const routined = try Routined
+    const { world, fake, clock } = routined
+    const summary = "Escrow release skips the recipient binding"
+    const description = "release() pays the caller instead of the bound recipient. The attached test shows the wrong payee after one release."
+    try submit(world, "53001", "unpaid-appeal-original", summary, description, "intake-lines")
+    const copy = try submit(world, "53002", "unpaid-appeal-copy0001", summary, description, "intake-lines")
+    for (const _call of ["first", "reversed"]) fake.reply(routineOf(summary), read({ severity: "high" }))
+    clock.set(clock.now() + 4 * minute)
+    try exchanged(routined, routined.live, "/api/v1/security-routine", admin, { action: "run" })
+    const [current] = try promise(() => rows(world, "SELECT revision FROM projects WHERE id='intake-lines'"))
+    const unpaid = JSON.stringify({ id: "intake-lines", status: "active", repositories: [{ id: "slop-test/intake" }] })
+    const next = Number(current?.revision) + 1
+    const at = new Date(clock.now()).toISOString()
+    try promise(() => world.db.batch([
+      world.db.prepare("INSERT INTO project_revisions(project_id,revision,manifest,manifest_sha256,reason,created_at) VALUES('intake-lines',?,?,?,'Paid terms withdrawn',?)").bind(next, unpaid, "d".repeat(64), at),
+      world.db.prepare("UPDATE projects SET revision=?, manifest=?, manifest_sha256=?, updated_at=? WHERE id='intake-lines'").bind(next, unpaid, "d".repeat(64), at),
+    ]))
+    const closed = try caseState(world, copy.caseId)
+    const appeal = { action: "appeal", expectedRevision: closed?.revision, idempotencyKey: "unpaid-appeal-00000001", reason: "This report names a different payee check." }
+    githubOutage.steward = true
+    const refused = try exchanged(routined, routined.live, `/api/v1/security-cases/${copy.caseId}/actions`, "53002", appeal)
+    githubOutage.steward = false
+    const unchanged = try caseState(world, copy.caseId)
+    const appealed = try exchanged(routined, routined.live, `/api/v1/security-cases/${copy.caseId}/actions`, "53002", appeal)
+    const returned = try caseState(world, copy.caseId)
+    const notified = try promise(() => rows(world, "SELECT recipient_github_id AS recipient FROM notifications WHERE event_key = ? ORDER BY recipient_github_id", `security-case:${copy.caseId}:${returned?.revision}`))
+    try same(
+      { closed: closed?.receipt, refused: [refused.status, (refused.body as { readonly error?: unknown }).error], unchanged: [unchanged?.receipt, unchanged?.appeal, unchanged?.revision], appealed: appealed.status, returned: [returned?.receipt, returned?.appeal], notified },
+      { closed: "duplicate", refused: [503, "github_unavailable"], unchanged: ["duplicate", closed?.appeal, closed?.revision], appealed: 200, returned: ["triaging", "returned"], notified: [{ recipient: steward }] },
     )
   })
 })

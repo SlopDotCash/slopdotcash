@@ -20,7 +20,7 @@ provider records. `NotifyConfig` is the recipient configuration of the
 reviewed notification Worker release (`SLOP_NOTIFY_RELEASE`): each
 operator-verified pilot destination of the restricted security pilot
 (PRD SEC-16), its effective time, the configured backup of each recipient,
-and whether registered account destinations (`SLOP_NOTIFY_GENERAL_EMAIL`)
+and whether registered account destinations (`NOTIFY_GENERAL_EMAIL_ENABLED`)
 are in use. The shell supplies it only from that release.
 
 Each notice has a category. Security mail (private case notices, report
