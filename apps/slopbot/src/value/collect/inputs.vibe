@@ -747,16 +747,17 @@ effect function loaded(options: ValueInputsOptions, input: ValueCensus) {
   const recorder = () => run.recorder
   return try Effect.provide(provideService(provideService(effect {
     const found = try valueRead("retained attribution", attributions(run, input.attribution, acceptedCommitOwners(census)))
-    const valueDecisions: SourceDecision[] = []
-    try valueRead("assessment decisions", scoped(effect {
+    const valueDecisions = try valueRead("assessment decisions", scoped(effect {
+      const decisions: SourceDecision[] = []
       if (readsAhead(concurrency, input.value.length)) try reading.start(try warmTargets(run, input.value))
       try Effect.ensuring(effect {
         for (const [index, outcome] of input.value.entries()) {
           try reading.advance(index)
           const decision = try outcomeDecision(run, outcome, index + 1, reading)
-          if (decision !== undefined) valueDecisions.push({ sourceId: outcome.id, decision })
+          if (decision !== undefined) decisions.push({ sourceId: outcome.id, decision })
         }
       }, reading.stop())
+      return decisions
     }))
     return {
       valueDecisions,

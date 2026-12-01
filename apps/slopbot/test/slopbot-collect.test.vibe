@@ -26,6 +26,7 @@ interface Feed {
   readonly status: number
   readonly asked: string[]
   readonly records?: ReadonlyArray<unknown>
+  readonly recordsFor?: (pull: number) => ReadonlyArray<unknown>
 }
 
 effect function same(actual: unknown, expected: unknown) {
@@ -42,7 +43,7 @@ function emptyHistory(feed: Feed): Handler {
       schemaVersion: joint ? "slop-work-unit-history:v1" : "slop-value-history:v1",
       repositoryNodeId: url.searchParams.get("repositoryNodeId"),
       pullRequestNumber: Number(url.searchParams.get("pull")),
-      records: joint ? [] : feed.records ?? [],
+      records: joint ? [] : feed.recordsFor?.(Number(url.searchParams.get("pull"))) ?? feed.records ?? [],
       nextAfter: null,
       ...(joint ? { throughSequence: 0, totalRecords: 0 } : {}),
     })
@@ -214,6 +215,40 @@ it.live("retained assessment reads bind the ordinary and negotiated evidence for
   try same(try loadRetainedDecision(world, source, ordinary, ordinaryDigest), "unresolved")
   try same(try loadRetainedDecision(world, source, negotiated, negotiatedDigest), "unresolved")
   try same(try loadRetainedDecision(world, source, ordinary, negotiatedDigest), "stale")
+}, 90_000)
+
+it.live('A GitHub server error during assessment decisions retries without repeating earlier decisions (spec/points/ingestion.md, "Story: Read GitHub without retrying writes or inventing success")', () => effect {
+  const world = try seeded()
+  const source = try seededOmittedPatch(world)
+  const ordinary = omittedPatchReads(world, source, false)
+  const digest = try digestThrough(world, ordinary, false)
+  const record = {
+    schemaVersion: "slop-value-record:v1", projectId: "widgets", repository, repositoryNodeId: world.repositoryNodeId, repositoryDatabaseId: 7397,
+    pullRequestNodeId: source.nodeId, pullRequestNumber: 5, headSha: source.head, mergeSha: source.merge, occurredAt: mergedAt, policySha: source.base,
+    sourceDigest: digest, rubricVersion: valueRubricVersion, assessedAt: "2026-11-11T00:00:00Z", producerRevision: "c".repeat(40),
+    model: { provider: "surplus", requested: "gpt-6.1-sol", reported: "gpt-6.1-sol" }, supersedes: null, revisionReason: null,
+    assessment: { status: "unresolved", tier: null, rationale: "No separate value evidence", dimensions: { alignment: "unknown", impact: "unknown", complexity: "unknown", verification: "unknown", maintenance: "unknown", overlap: "unknown" }, evidenceUrls: [], relatedPullRequests: [], limitations: ["Value not established"], reviews: [] },
+  }
+  const json = JSON.stringify(record)
+  let failed = false
+  const flaky: Handler = (request) => {
+    if (!failed && new URL(request.url).pathname === `/repos/${repository}/pulls/5`) {
+      failed = true
+      return new WebResponse("server error", { status: 503 })
+    }
+    return ordinary(request)
+  }
+  const first = try outcomeOf(world)
+  provide webCrypto {
+    const row = { sequence: 1, record_digest: try sha256Hex(json), record_json: json, recorded_at: "2026-11-11T00:00:00Z" }
+    const feed: Feed = { status: 200, asked: [], recordsFor: (pull) => pull === 5 ? [row] : [] }
+    provide inputsOver(world, feed, flaky) {
+      const read = try loaded({ value: [first, { id: source.nodeId, url: `https://github.com/${repository}/pull/5`, number: 5, headRefOid: source.head, updatedAt: mergedAt, mergedAt, closedAt: null }], attribution: [] })
+      if (read.kind !== "loaded") try same(read, { kind: "loaded" })
+      else try same(read.inputs.valueDecisions.map((entry) => [entry.sourceId, (entry.decision as { readonly status: string }).status]), [[first.id, "missing"], [source.nodeId, "unresolved"]])
+    }
+  }
+  try same(failed, true)
 }, 90_000)
 
 const changedLineCount = 1_600
