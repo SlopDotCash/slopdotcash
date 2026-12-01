@@ -255,6 +255,7 @@ jobs:
       environment: ${{ steps.target.outputs.environment }}
       manifest_sha256: ${{ steps.manifest.outputs.manifest_sha256 }}
       eligible: ${{ steps.coverage.outputs.eligible }}
+      advisories: ${{ steps.audit.outputs.advisories }}
       state_models: ${{ steps.coverage.outputs.state_models }}
       static_proofs: ${{ steps.coverage.outputs.static_proofs }}
       browser_smoke: ${{ steps.coverage.outputs.browser_smoke }}
@@ -342,10 +343,21 @@ jobs:
           verification: "false"
           publication: "true"
 
+      # A run that collects or publishes data continues past a published advisory with a
+      # warning, and the production job then deploys no code from it. Every other run stops.
       - name: Reject known production dependency vulnerabilities
+        id: audit
+        env:
+          ADVISORIES_WARN_ONLY: ${{ github.ref == 'refs/heads/main' && (inputs.use_published_data != true || inputs.data_only == true) }}
         run: |
           set -euo pipefail
-          pnpm audit --prod
+          advisories=clean
+          if ! pnpm audit --prod; then
+            if [ "${ADVISORIES_WARN_ONLY:-}" != true ]; then exit 1; fi
+            advisories=known
+            echo "::warning::The production dependency audit did not pass. This run continues to collect or publish data; it deploys no code."
+          fi
+          echo "advisories=$advisories" >> "${GITHUB_OUTPUT:-/dev/null}"
           node --input-type=module - <<'NODE'
           import { readFileSync } from "node:fs";
           const lock = readFileSync("pnpm-lock.yaml", "utf8");
@@ -1129,6 +1141,7 @@ jobs:
     if: >-
       always() && !cancelled() &&
       needs.prepare.result == 'success' && needs.code.result == 'success' &&
+      needs.prepare.outputs.advisories != 'known' &&
       (needs.browsers.result == 'success' || needs.browsers.result == 'skipped') &&
       (needs.models.result == 'success' || needs.models.result == 'skipped') &&
       ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
