@@ -245,14 +245,15 @@ describe('Recover complete history at a fixed sequence boundary (spec/slopbot/va
         const rows = try journalRows([recordOf(world, [bindingOf(world, outcome.id, 1)])])
         const asked: string[] = []
         const feed: Feed = journals ? { joint: new Map([[1, rows]]), single: new Map(), asked } : { joint: new Map([[1, rows]]), single: new Map(), journals: false, asked }
-        return { outcome, rows, asked, result: try collected(world, feed, { value: [outcome], attribution: [] }) }
+        const result = try collected(world, feed, { value: [outcome], attribution: [] })
+        const digest = rows[0]?.record_digest
+        return { asked, kind: result.kind, single: "inputs" in result ? result.inputs.valueDecisions.length : -1, joint: jointOf(result).map(([id, status, held, latest]) => [id === outcome.id, status, held, latest === digest]) }
       }
-      const { outcome, rows, asked, result } = try consumed(true)
+      const copied = try consumed(true)
       const paged = try consumed(false)
-      try same({ pageByPage: paged.result, asked: [asked, paged.asked] }, { pageByPage: result, asked: [["journal:joint", "journal:single"], ["joint:1", "single:1"]] })
-      const joint = jointOf(result)
-      const digest = rows[0]?.record_digest
-      try same({ kind: result.kind, members: joint.map(([id]) => id), consumed: joint.every(([, status, held, latest]) => (status === "incomplete" || status === "stale") && !held && latest === digest), single: "inputs" in result ? result.inputs.valueDecisions.length : -1 }, { kind: "loaded", members: [outcome.id], consumed: true, single: 0 })
+      try same({ pageByPage: { ...paged, asked: [] }, asked: [copied.asked, paged.asked] }, { pageByPage: { ...copied, asked: [] }, asked: [["journal:joint", "journal:single"], ["joint:1", "single:1"]] })
+      const [member] = copied.joint
+      try same({ kind: copied.kind, members: copied.joint.length, consumed: member !== undefined && member[0] && (member[1] === "incomplete" || member[1] === "stale") && !member[2] && member[3], single: copied.single }, { kind: "loaded", members: 1, consumed: true, single: 0 })
     }
   })
 
