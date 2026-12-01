@@ -149,8 +149,8 @@ effect function seededAssertion(githubId: string, login: string, nodeId: string,
 effect function seededMembers(count: number) {
   const area = try Area
   for (let index = 0; index < count; index += 1) {
-    const id = String(index).padStart(2, "0")
-    try area.sql("INSERT INTO points_members (actor_id, github_id, login, joined_at, public, welcome) VALUES (?, ?, ?, ?, 1, 5)", `people-${id}`, String(9000 + index), `person-${id}`, "2026-11-01T00:00:00.000Z")
+    const id = String(index).padStart(3, "0")
+    try area.sql("INSERT INTO points_members (actor_id, github_id, login, joined_at, public, welcome) VALUES (?, ?, ?, ?, 1, 5)", `people-${id}`, String(90000 + index), `person-${id}`, "2026-11-01T00:00:00.000Z")
   }
 }
 
@@ -232,7 +232,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "30
     const signedOut = try post(at.account, "/api/v1/points/signout", {}, octo)
     const signedOutMe = shown(try get("/api/v1/points/me", octo))
     const afterSignOut = shown(try post(at.account, "/api/v1/points/visibility", { public: true }, octo))
-    try seededMembers(26)
+    try seededMembers(500)
     const firstPage = try get("/api/v1/points/people")
     const next = String(fields(firstPage).next)
     const secondPage = try get(`/api/v1/points/people?after=${next}`)
@@ -302,8 +302,8 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "30
       signedOut: [200, { signedOut: true }, true],
       signedOutMe: [200, null],
       afterSignOut: [401, "session_expired"],
-      firstPage: [25, "U_octo", "people-23"],
-      secondPage: [["people-24", "people-25"], null],
+      firstPage: [500, "U_octo", "people-498"],
+      secondPage: [["people-499"], null],
       badCursor: [400, "invalid_cursor"],
       mismatch: [400, "confirmation_mismatch"],
       closed: [200, true, "string", true],

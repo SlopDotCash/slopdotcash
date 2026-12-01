@@ -20,6 +20,7 @@ export interface Leaderboard {
 const refusedCoverage = "snapshot contradicts its published coverage"
 const reviewSplit = /:(?:automated-review|ratifier|reviewer|value-review):/u
 const omissionKeys = ["effectiveAt", "policy", "reason"]
+const revalidated: globalThis.RequestInit = { cache: "no-cache" }
 
 function instant(iso: string): number {
   const millis = millisOf(iso)
@@ -100,10 +101,15 @@ export function sampleOf(snapshot: LeaderboardSnapshot): Snapshot {
   }
 }
 
-effect function leaderboardBytes(attempt: number, retry: number) {
+effect function rootBytes(pageOrigin: string) {
+  provide FetchHttpClient.RequestInit = revalidated {
+    return try fetchBoundedBytes(`${pageOrigin}${leaderboardPath}`, maxSnapshotBytes, "snapshot", { accept: "application/json" })
+  }
+}
+
+effect function leaderboardBytes() {
   const { pageOrigin } = try Deployment
-  const at = try Clock.currentTimeMillis
-  const root = try fetchBoundedBytes(`${pageOrigin}${leaderboardPath}?attempt=${attempt}&retry=${retry}&at=${at}`, maxSnapshotBytes, "snapshot", { accept: "application/json" })
+  const root = try rootBytes(pageOrigin)
   return readParts(root, (path) => fetchBoundedBytes(`${pageOrigin}${path}`, maxPartBytes, "snapshot part")) catch effect (failed) => match (failed) {
     when PartsInvalid: throw new Unreadable({ message: failed.message });
     when SnapshotTooLarge: throw new Unreadable({ message: "Leaderboard exceeds the supported snapshot size" });
@@ -118,8 +124,8 @@ interface RankedMachine {
   receive(input: unknown): RankedSnapshot!(NotAnEvent | Rejected)
 }
 
-effect function readLeaderboard(ranked: RankedMachine, registry: RepositoryRegistry, attempt: number, retry: number) {
-  const bytes = try leaderboardBytes(attempt, retry)
+effect function readLeaderboard(ranked: RankedMachine, registry: RepositoryRegistry) {
+  const bytes = try leaderboardBytes()
   const raw = try Effect.try({
     try: (): unknown => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)),
     catch: () => new Unreadable({ message: "snapshot is not UTF-8 JSON" }),
@@ -138,6 +144,6 @@ export effect function rankedChecks() {
 
 export effect function leaderboard() {
   const ranked = try rankedChecks()
-  const cache = try sharedSnapshot((registry: RepositoryRegistry, attempt: number, retry: number) => readLeaderboard(ranked, registry, attempt, retry))
+  const cache = try sharedSnapshot((registry: RepositoryRegistry) => readLeaderboard(ranked, registry))
   return { ranked, cache }
 }

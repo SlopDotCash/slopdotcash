@@ -93,10 +93,10 @@ pure val verificationMillis = 3024000000
 pure val paymentCutoff = 1791588095388
 pure val paymentPolicy = "scr-05-payments-production-v1"
 pure val omissionReason = "no-pre-policy-reviews"
-pure def uniqueIds(ids: List[str]): bool =
-  ids.every(id => id != "" and ids.select(other => other == id).length() == 1)
 pure def distinctIds(ids: List[str]): List[str] =
   ids.foldl(List(), (seen, id) => if (seen.includes(id)) seen else seen.append(id))
+pure def uniqueIds(ids: List[str]): bool =
+  ids.every(id => id != "") and distinctIds(ids).length() == ids.length()
 pure def sourceIds(rows: List[LedgerRow], kind: EventKind): List[str] =
   distinctIds(rows.select(row => row.kind == kind).listMap(row => row.source))
 pure def detailedIds(rows: List[LedgerRow]): List[str] =
@@ -209,8 +209,9 @@ pure val emptySnapshot: Snapshot = { window: emptyWindow, counts: emptyCounts, i
 pure val initial: RankedSnapshot = { result: AwaitingInput, scoreDigest: "", paymentDigest: "", score: emptySnapshot, payment: emptySnapshot }
 pure def canInspect(r: RankedSnapshot, digest: str): bool = digest != ""
 pure def inspect(r: RankedSnapshot, digest: str, sample: Snapshot): RankedSnapshot =
-  if (not(scoreAcceptable(sample))) { ...r, result: SnapshotRefused }
-  else if (not(paymentAcceptable(sample))) { ...r, result: ScoreOnly, scoreDigest: digest, score: sample }
+  val acceptable = scoreAcceptable(sample)
+  if (not(acceptable)) { ...r, result: SnapshotRefused }
+  else if (not(sample.basisPresent or sample.omittedPresent)) { ...r, result: ScoreOnly, scoreDigest: digest, score: sample }
   else { ...r, result: ScoreAndPayment, scoreDigest: digest, score: sample, paymentDigest: digest, payment: sample }
 pure def canValidateBuild(r: RankedSnapshot, digest: str): bool = canInspect(r, digest)
 pure def validateBuild(r: RankedSnapshot, digest: str, input: BuildInput, sample: Snapshot): RankedSnapshot =

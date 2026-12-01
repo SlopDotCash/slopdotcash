@@ -267,7 +267,7 @@ pure def stepActiveMembershipNeverHidden(before: Accounts, after: Accounts): boo
 ### Public reads show only public open members and never publish anything
 
 The people directory lists exactly the public members; its order and
-25-row paging are the shell's presentation of that set. A member lookup by login answers a member only when exactly one member has
+500-row paging are the shell's presentation of that set. A member lookup by login answers a member only when exactly one member has
 that login (compared case-insensitively by the shell) and that member is
 public; a login collision fails closed. The public X profile read needs both
 the link and the membership to be public. These reads change no state.

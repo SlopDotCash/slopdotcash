@@ -12,7 +12,7 @@ export const profilesPath = "/data/profiles.json"
 export const profilesLimitBytes = 8 * 1024 * 1024
 export const memberLimitBytes = 16_384
 export const peopleLimitBytes = 24 * 1024 * 1024
-export const peoplePageSize = 25
+export const peoplePageSize = 500
 
 export const pointsMessages = {
   journalInvalid: "Invalid points index",
