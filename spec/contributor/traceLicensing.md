@@ -9,8 +9,8 @@ contracts (v2 operator decision of 22 November 2026; v3 operator decision of
 `apps/contributor/src/traces/store.vibe` and the legacy model
 `formal/models/api/api_trace_licensing.qnt`. The offer that replaced it,
 double accepted-work Points for a qualifying trace, is the
-[trace server](./traceServer.md) qualification and the
-[Points journal](../points/journal.md) doubling.
+[trace server](./traceServer.md) qualification; the Points journal does not
+record the doubling yet.
 
 One machine instance models one contributor's account licensing setting, the
 retirement of the program and two trace slots. The earlier contracts could

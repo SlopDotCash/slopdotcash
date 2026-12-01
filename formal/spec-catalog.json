@@ -7441,7 +7441,7 @@
     },
     {
       "path": "spec/contributor/traceLicensing.md",
-      "sha256": "a7282ed617feccf0e5b6b8e3fc26c8664e0869ba98b511ad971c9df088cc3e82",
+      "sha256": "d3a310beec967db4c5c961a6e32b31328c4677e2bc9db27ff88f3e49035b7b08",
       "module": "contributor__traceLicensing",
       "stories": [
         {
@@ -7508,16 +7508,12 @@
         {
           "target": "./traceServer.md",
           "line": 12
-        },
-        {
-          "target": "../points/journal.md",
-          "line": 13
         }
       ]
     },
     {
       "path": "spec/contributor/traceServer.md",
-      "sha256": "08458245bd6cbb7ede066607669d0e887569552451b274193e6c7c8216ae148f",
+      "sha256": "e29dd96a29c044c5a106e6461938e054f30f3a841ccff34f103acdc42d55ceef",
       "module": "contributor__traceServer",
       "stories": [
         {
@@ -7697,7 +7693,7 @@
         },
         {
           "heading": "Story: Keep one permanent exact trace for a run without letting a ban or race attach new bytes / Simulation samples cover both actors, both keys, both digests and the boundaries",
-          "line": 406,
+          "line": 414,
           "definitions": [
             "byValues",
             "actorValues",
@@ -7744,10 +7740,6 @@
         {
           "target": "../backend/access.md",
           "line": 95
-        },
-        {
-          "target": "../points/journal.md",
-          "line": 378
         }
       ]
     },
@@ -19426,7 +19418,7 @@
     },
     {
       "path": "spec/points/index.md",
-      "sha256": "a8ba3eed377eb4ea4cc2f0724304a754b4ed811dbc137d1a606f7b7d5b37752f",
+      "sha256": "d7ac31ead268517c2443ee3b07584b4d5ce1315cf8841fd38c5421eee9c377e2",
       "module": "points",
       "stories": [],
       "rules": [],
@@ -19434,135 +19426,135 @@
       "references": [
         {
           "target": "./journal.md",
-          "line": 8
-        },
-        {
-          "target": "./periods.md",
-          "line": 9
-        },
-        {
-          "target": "./participation.md",
-          "line": 10
-        },
-        {
-          "target": "./payoutRecognition.md",
           "line": 11
         },
         {
-          "target": "./rewardWeights.md",
+          "target": "./periods.md",
           "line": 12
         },
         {
-          "target": "./workUnits.md",
+          "target": "./participation.md",
           "line": 13
         },
         {
-          "target": "./authorship.md",
+          "target": "./payoutRecognition.md",
           "line": 14
         },
         {
-          "target": "./referenceDiscussion.md",
+          "target": "./rewardWeights.md",
           "line": 15
         },
         {
-          "target": "./allocation.md",
+          "target": "./workUnits.md",
           "line": 16
         },
         {
-          "target": "./reviews.md",
+          "target": "./authorship.md",
           "line": 17
         },
         {
-          "target": "./penalties.md",
+          "target": "./referenceDiscussion.md",
           "line": 18
         },
         {
-          "target": "./scoringPolicy.md",
+          "target": "./allocation.md",
           "line": 19
         },
         {
-          "target": "./historicalImport.md",
+          "target": "./reviews.md",
           "line": 20
         },
         {
-          "target": "./corrections.md",
+          "target": "./penalties.md",
           "line": 21
         },
         {
-          "target": "./reviewedHistory.md",
+          "target": "./scoringPolicy.md",
           "line": 22
         },
         {
-          "target": "./assessmentAudit.md",
+          "target": "./historicalImport.md",
           "line": 23
         },
         {
-          "target": "./quotaRecovery.md",
+          "target": "./corrections.md",
           "line": 24
         },
         {
-          "target": "./evaluations.md",
+          "target": "./reviewedHistory.md",
           "line": 25
         },
         {
-          "target": "./disputes.md",
+          "target": "./assessmentAudit.md",
           "line": 26
         },
         {
-          "target": "./census.md",
+          "target": "./quotaRecovery.md",
           "line": 27
         },
         {
-          "target": "./window.md",
+          "target": "./evaluations.md",
           "line": 28
         },
         {
-          "target": "./ingestion.md",
+          "target": "./disputes.md",
           "line": 29
         },
         {
-          "target": "./localGitObjects.md",
+          "target": "./census.md",
           "line": 30
         },
         {
-          "target": "./keptNodeAnswers.md",
+          "target": "./window.md",
           "line": 31
         },
         {
-          "target": "./collectionMemo.md",
+          "target": "./ingestion.md",
           "line": 32
         },
         {
-          "target": "./collectorToken.md",
+          "target": "./localGitObjects.md",
           "line": 33
         },
         {
-          "target": "./recovery.md",
+          "target": "./keptNodeAnswers.md",
           "line": 34
         },
         {
-          "target": "./projectionTransport.md",
+          "target": "./collectionMemo.md",
           "line": 35
         },
         {
-          "target": "./publication.md",
+          "target": "./collectorToken.md",
           "line": 36
         },
         {
-          "target": "./protectedMonths.md",
+          "target": "./recovery.md",
           "line": 37
         },
         {
-          "target": "./modelAttribution.md",
+          "target": "./projectionTransport.md",
           "line": 38
         },
         {
-          "target": "./profiles.md",
+          "target": "./publication.md",
           "line": 39
         },
         {
-          "target": "./retainedFreshness.md",
+          "target": "./protectedMonths.md",
           "line": 40
+        },
+        {
+          "target": "./modelAttribution.md",
+          "line": 41
+        },
+        {
+          "target": "./profiles.md",
+          "line": 42
+        },
+        {
+          "target": "./retainedFreshness.md",
+          "line": 43
         }
       ]
     },
@@ -21887,18 +21879,18 @@
     },
     {
       "path": "spec/points/rewardWeights.md",
-      "sha256": "dd31cb2baf1ceb881471fd401afb11c3ab29fa3982ca853db75078415f1cbba1",
+      "sha256": "ef1df006fc9df6890273db13c634f0f5b281ef4afc4150057a8bc34713b2cd91",
       "module": "points__rewardWeights",
       "stories": [
         {
           "heading": "Story: Derive each month's reward weights from accepted work only",
-          "line": 25
+          "line": 28
         }
       ],
       "rules": [
         {
           "heading": "Story: Derive each month's reward weights from accepted work only / Penalty requests consume a month's accepted-work credit in recorded order",
-          "line": 27,
+          "line": 30,
           "definitions": [
             "Consumption",
             "takeFrom",
@@ -21918,7 +21910,7 @@
         },
         {
           "heading": "Story: Derive each month's reward weights from accepted work only / A month's net weight is its accepted-work credit less its applied debits",
-          "line": 68,
+          "line": 71,
           "definitions": [
             "Entry",
             "PointWeight",
@@ -21938,7 +21930,7 @@
         },
         {
           "heading": "Story: Derive each month's reward weights from accepted work only / Payout exclusions cover whole months and leave every other weight unchanged",
-          "line": 99,
+          "line": 102,
           "definitions": [
             "Relationship",
             "Exclusion",
@@ -21955,7 +21947,7 @@
         },
         {
           "heading": "Story: Derive each month's reward weights from accepted work only / One month's weights follow the journal until settlement freezes them",
-          "line": 129,
+          "line": 132,
           "definitions": [
             "WeightsPhase",
             "MonthlyWeights",
@@ -21985,7 +21977,7 @@
         },
         {
           "heading": "Story: Derive each month's reward weights from accepted work only / Witnesses show exclusion, penalty netting, frozen stability and bans",
-          "line": 200,
+          "line": 203,
           "definitions": [
             "sometimesExcludedActorRemoved",
             "sometimesPenaltyNetted",
@@ -22016,15 +22008,15 @@
       "references": [
         {
           "target": "../backend/projects.md",
-          "line": 18
+          "line": 21
         },
         {
           "target": "../settlement/monthly.md",
-          "line": 20
+          "line": 23
         },
         {
           "target": "./periods.md",
-          "line": 21
+          "line": 24
         }
       ]
     },

@@ -1584,6 +1584,38 @@ effect function eventAt(minutesAhead: number) {
   return try isoAt((try Clock.currentTimeMillis) + minutesAhead * 60_000)
 }
 
+effect function sessionHeader(endCommit: string | null) {
+  return {
+    format: "slop-session-v1", cleaner: "slop-session-cleaner-1", provider: runFields.provider, model: runFields.model, client: runFields.client,
+    repository: "Relay-Org/relay", startedAt: try eventAt(-60), endedAt: try eventAt(-1), endCommit,
+  }
+}
+
+const sessionWork = [{ kind: "user", text: "relay private trace" }, { kind: "assistant", text: "Fixing it." }, { kind: "tool_call", tool: "Bash", args: { command: "pnpm test" } }]
+
+effect function relayTrace(token: string, n: number, lines: ReadonlyArray<unknown>, termsVersion: string) {
+  const runBody = { ...runFields, projectId: "relay", repository: "relay-org/relay", clientRunId: `run_01JRELAYJOURNEY0000000000${n}` }
+  const runId = text(try call("/api/v1/runs", { json: runBody, headers: signed(token, `relay-run-key-000000000${n}`) }), "serverRunId")
+  try call(`/api/v1/runs/${runId}/events`, { json: { kind: "pull_request_opened", occurredAt: try eventAt(0), source: "agent", githubObjectId: `PR_kwDOrelayCollected${n}`, githubUrl: `https://github.com/relay-org/relay/pull/${n}` }, headers: signed(token, `relay-event-key-0000000${n}`) })
+  const trace = encoder.encode(lines.map((line) => JSON.stringify(line)).join("\n") + "\n")
+  const digest = try digestOf(trace)
+  const intent = try call(`/api/v1/runs/${runId}/trace-intents`, { json: { sha256: digest, sizeBytes: trace.length, contentType: "application/x-ndjson", termsVersion }, headers: signed(token, `relay-intent-key-000000${n}`) })
+  try upload(text(intent, "uploadUrl"), trace, digest)
+  return [runId, (try call(`/api/v1/runs/${runId}/finalize`, { method: "POST", headers: signed(token, `relay-finalize-key-0000${n}`) })).status] as const
+}
+
+effect function memberCookie(account: { readonly githubId: string; readonly login: string }) {
+  const token = `d${account.githubId.padStart(20, "0")}${"1".repeat(8)}${"z".repeat(35)}`
+  try dbRows("INSERT OR IGNORE INTO points_members (actor_id, github_id, login, joined_at, public) VALUES (?, ?, ?, ?, 0)", `actor-${account.githubId}`, account.githubId, account.login, try eventAt(-120))
+  try dbRows("INSERT INTO points_sessions (token_hash, actor_id, expires_at) VALUES (?, ?, ?)", try digestOf(token), `actor-${account.githubId}`, try eventAt(600))
+  return `__Host-slop_points=${token}`
+}
+
+effect function writeRefusal(query: string, ...params: ReadonlyArray<string | number | null>) {
+  const { site } = try World
+  return try promise(() => site.rows(query, ...params).then(() => "written", (error: unknown) => error instanceof Error ? error.message : String(error)))
+}
+
 effect function runEvidence(pullRequest: { readonly repositoryId: string; readonly repositoryFullName: string; readonly projectId: string; readonly pullRequestNodeId: string; readonly authorGithubId: string }) {
   const answer = try call("/api/v1/test/run-evidence", { json: pullRequest })
   if (answer.status !== 200) return try Effect.die(new Error(`the run evidence probe answered ${answer.status}`))
@@ -1811,8 +1843,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
     const created = try call("/api/v1/runs", { json: runBody, headers: signed(token, "relay-run-key-0000000001") })
     const runId = text(created, "serverRunId")
     const opened = try call(`/api/v1/runs/${runId}/events`, { json: { kind: "pull_request_opened", occurredAt: try eventAt(0), source: "agent", githubObjectId: node, githubUrl: "https://github.com/relay-org/relay/pull/1" }, headers: signed(token, "relay-event-key-00000001") })
-    const header = { format: "slop-session-v1", cleaner: "slop-session-cleaner-1", provider: runFields.provider, model: runFields.model, client: runFields.client, repository: "Relay-Org/relay" }
-    const trace = encoder.encode([header, { kind: "user", text: "relay private trace" }, { kind: "assistant", text: "Fixing it." }, { kind: "tool_call", tool: "Bash", args: { command: "pnpm test" } }].map((line) => JSON.stringify(line)).join("\n") + "\n")
+    const trace = encoder.encode([try sessionHeader("a".repeat(40)), ...sessionWork].map((line) => JSON.stringify(line)).join("\n") + "\n")
     const digest = try digestOf(trace)
     const intent = try call(`/api/v1/runs/${runId}/trace-intents`, { json: { sha256: digest, sizeBytes: trace.length, contentType: "application/x-ndjson", termsVersion: "private-trace-v4" }, headers: signed(token, "relay-intent-key-0000001") })
     const uploaded = try upload(text(intent, "uploadUrl"), trace, digest)
@@ -1820,7 +1851,29 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
     const feed = try call("/api/v1/trace-qualifications")
     const feedBody = fields(feed) as { readonly qualifications?: ReadonlyArray<Body> }
     const qualified = (feedBody.qualifications ?? []).filter((row) => row.runId === runId).map(({ finalizedAt: _at, ...row }) => row)
-    const checked = try dbRows("SELECT outcome, reason, validator_version FROM trace_qualifications WHERE run_id = ?", runId)
+    const later = [
+      try relayTrace(token, 2, [try sessionHeader(null), ...sessionWork], "private-trace-v4"),
+      try relayTrace(token, 3, [try sessionHeader("b".repeat(40)), ...sessionWork], "private-trace-v3"),
+      try relayTrace(token, 4, [{ role: "user", text: "not a session record" }], "private-trace-v4"),
+    ]
+    const laterIds = later.map(([id]) => id)
+    const checkedIds = [runId, ...laterIds]
+    const qualifiedLater = (fields(try call("/api/v1/trace-qualifications")) as { readonly qualifications?: ReadonlyArray<Body> }).qualifications?.filter((row) => laterIds.includes(String(row.runId))) ?? []
+    const checked = (try dbRows("SELECT run_id, outcome, reason, validator_version FROM trace_qualifications")).filter((row) => checkedIds.includes(String(row.run_id))).sort((a, b) => checkedIds.indexOf(String(a.run_id)) - checkedIds.indexOf(String(b.run_id))).map(({ run_id: _id, ...row }) => row)
+    const cookie = try memberCookie(author)
+    const member = { cookie, "x-slop-expected-github-id": author.githubId }
+    const listing = fields(try call("/api/v1/traces/me", { headers: member })) as { readonly totals?: Body; readonly traces?: ReadonlyArray<Body> }
+    const listed = listing.traces ?? []
+    const doubling = checkedIds.map((id) => listed.find((row) => row.runId === id)?.doubling)
+    const totals = { traces: listed.length, eligible: listed.filter((row) => row.doubling === "eligible").length }
+    const retired = [
+      refusalOf(try call("/api/v1/traces/licensing", { method: "PUT", json: { enabled: true }, headers: { ...member, origin: "https://slop.test" } })),
+      refusalOf(try call("/api/v1/traces/licences", { method: "POST", json: { runIds: [runId] }, headers: { ...member, origin: "https://slop.test" } })),
+    ]
+    const sealed = [
+      try writeRefusal("INSERT INTO trace_licensing_settings (github_id, enabled, provider_terms_confirmed, changed_at) VALUES (?, 1, 1, ?)", author.githubId, try eventAt(0)),
+      try writeRefusal("INSERT INTO trace_licences (run_id, github_id, state, basis, updated_at) VALUES (?, ?, 'licensed', 'upload', ?)", runId, author.githubId, try eventAt(0)),
+    ].map((message) => message.includes("trace licensing has ended"))
     const pullRequest = { repositoryId: "9101", repositoryFullName: "relay-org/relay", projectId: "relay", pullRequestNodeId: node, authorGithubId: author.githubId }
     const evidence = {
       exact: try runEvidence(pullRequest),
@@ -1838,7 +1891,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       discovery,
       run: [created.status, text(created, "state"), opened.status, text(opened, "kind"), intent.status, uploaded.status, text(uploaded, "state"), finalized.status, text(finalized, "state"), text(finalized, "traceSha256")],
       evidence,
-      qualification: { feed: feed.status, qualified, checked },
+      qualification: { feed: feed.status, qualified, qualifiedLater, checked, later: later.map(([, status]) => status), doubling, totals: listing.totals, retired, sealed },
     }, {
       relay: relayBytes.wanted,
       closed: [gone("quarantined"), gone("quarantined"), notFound, notFound],
@@ -1849,7 +1902,21 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       qualification: {
         feed: 200,
         qualified: [{ runId, githubUserId: author.githubId, projectId: "relay", repository: "relay-org/relay", pullRequestNodeId: node, traceSha256: digest }],
-        checked: [{ outcome: "qualified", reason: "session_export", validator_version: "slop-trace-structure-1" }],
+        qualifiedLater: [],
+        checked: [
+          { outcome: "qualified", reason: "session_export", validator_version: "slop-trace-structure-2" },
+          { outcome: "unqualified", reason: "missing_commit", validator_version: "slop-trace-structure-2" },
+          { outcome: "qualified", reason: "session_export", validator_version: "slop-trace-structure-2" },
+          { outcome: "unqualified", reason: "not_session_export", validator_version: "slop-trace-structure-2" },
+        ],
+        later: [200, 200, 200],
+        doubling: ["eligible", "missing_commit", "older_terms", "not_session_export"],
+        totals,
+        retired: [
+          [410, "licensing_retired", "Trace licensing has ended and no trace was sold. Uploaded traces are collected instead."],
+          [410, "licensing_retired", "Trace licensing has ended and no trace was sold. Uploaded traces are collected instead."],
+        ],
+        sealed: [true, true],
       },
     })
   })

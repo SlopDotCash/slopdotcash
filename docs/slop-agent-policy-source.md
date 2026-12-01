@@ -434,7 +434,7 @@ was ever sold or exported. Every licence and licensing setting is withdrawn with
 an append-only `program_retired` record; no licence is granted again. "Collect
 traces" (private trace contract version 4) doubles the trace owner's own
 accepted-work Points for a work unit once, from reward month 2026-12, when the
-finalized server-side run is bound to that exact pull request by its own
+trace was uploaded under version 4, the finalized server-side run is bound to that exact pull request by its own
 `pull_request_opened` event, has the author's immutable GitHub user ID, was
 finalized at or before the merge, is the first finalized run with its digest
 and passed the structural qualification recorded at finalization. This changes

@@ -375,31 +375,39 @@ pure def sometimesBannedCreate(s: TraceServer): bool = s.reply == ReplyBanned an
 
 Owner decision, 30 November 2026: paid trace licensing ended and a qualifying
 trace doubles its author's own accepted-work Points for the merged pull
-request ([Points journal](../points/journal.md)). Right after a finalization
-succeeds, and on a finalize retry while none is recorded, the service reads the
-attached object inside the Worker once and checks its structure: a
-`slop-session-v1` session record of a published `slop-session-cleaner`
-version, naming the run's provider, model, client and repository, with at
-least one assistant event and one tool call. It appends the outcome, the
-validator version and a reason code to `trace_qualifications` (migration
-`0213`), bound to the finalized run and digest. A failed read records nothing.
-The body never leaves the Worker; `security/privacy.md` `alwaysNoTraceRead`
-still holds. A trace qualifies the merged pull request for its author only
-when the run is the author's own for that project and repository, it was
-finalized at or before the merge, its agent `pull_request_opened` events name
-exactly that one pull request, the structural check passed and no earlier
-finalized run holds the same digest (a cross-run fact the shell reads). The
-public qualification feed (`GET /api/v1/trace-qualifications`) lists only
-qualifying runs of open, unbanned accounts, with run, author, project,
-repository, pull request node, digest and finalization time.
+request from reward month 2026-12 (PRD sections 7 and 8). This unit records
+the qualification; the Points journal does not record a doubling yet, so none
+is applied until the scoring change that reads the feed is released. Right
+after a finalization succeeds, and on a finalize retry while none is
+recorded, the service reads the attached object inside the Worker once and
+checks its structure: a `slop-session-v1` session record of a published
+`slop-session-cleaner` version, naming the run's provider, model, client and
+repository, with start and end times in order and the end no later than five
+minutes after finalization, a 40- or 64-character end commit, and at least
+one assistant event and one tool call. It appends the outcome, the validator
+version, a reason code and the time of the check to `trace_qualifications`
+(migration `0213`), bound to the finalized run and digest. A failed read
+records nothing. The body never leaves the Worker; `security/privacy.md`
+`alwaysNoTraceRead` still holds. The record is prepared on the contributor's
+machine, so the check is structural only. A trace qualifies the merged pull
+request for its author only when it was uploaded under `private-trace-v4`
+(earlier versions keep their terms, which never change Points), the run is
+the author's own for that project and repository, it was finalized at or
+before the merge, its agent `pull_request_opened` events name exactly that
+one pull request, the structural check passed and no earlier finalized run
+holds the same digest (a cross-run fact the shell reads). The public
+qualification feed (`GET /api/v1/trace-qualifications`) lists only qualifying
+runs of open, unbanned accounts, with run, author, project, repository, pull
+request node, digest and finalization time, in the order the checks were
+recorded, so a reader that keeps its cursor misses no later check.
 
 ```quint
 pure def openedNodes(s: TraceServer): Set[str] =
   s.events.foldl(Set(), (acc, e) => if (e.kind == PullRequestOpened and e.source == AgentSource and e.githubObject != "") acc.union(Set(e.githubObject)) else acc)
 pure def qualifyingTrace(s: TraceServer, author: int, project: int, repository: str, prNode: str, mergedAt: int,
-  structural: bool, firstDigest: bool): bool =
+  versionFour: bool, structural: bool, firstDigest: bool): bool =
   recordedSkillRun(s, author, project, repository, prNode) and s.state == Finalized and s.attached != ""
-    and s.finalizedAt <= mergedAt and openedNodes(s) == Set(prNode) and structural and firstDigest
+    and s.finalizedAt <= mergedAt and openedNodes(s) == Set(prNode) and versionFour and structural and firstDigest
 pure def sometimesSingleOpenedFinalized(s: TraceServer): bool = s.state == Finalized and openedNodes(s).size() == 1
 ```
 

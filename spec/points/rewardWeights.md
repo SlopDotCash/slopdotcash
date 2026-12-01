@@ -1,8 +1,11 @@
 # Reward weights from accepted-work Points
 
 PRD sections 6 and 7: only accepted-work Points for the project and period
-determine reward shares. Participation, payout recognition, usage and trace
-evidence never change a payment share. A penalty debit affects only that UTC
+determine reward shares. Participation, payout recognition and usage never
+change a payment share. Trace evidence changes one only through the trace
+doubling of the owner decision of 30 November 2026 (PRD sections 7 and 8),
+from reward month 2026-12; the journal does not record that doubling yet, so
+until it does trace evidence changes no share. A penalty debit affects only that UTC
 month's accepted-work Points of its author in that project and never reduces
 them below zero. Payout exclusions apply prospectively to owners, funded
 employees and related parties, and an excluded weight never reduces another
