@@ -502,6 +502,7 @@ mkdir -p "$BUNDLE/github"
     const productionWatch = jobOf(scheduledFile, "production-watch")
     const intakeWatch = jobOf(scheduledFile, "intake-watch")
     const referralRoots = jobOf(scheduledFile, "referral-roots")
+    const securityQueue = jobOf(scheduledFile, "security-queue")
     const monthlyDispatch = jobOf(monthlyFile, "dispatch")
     const monthlyPropose = jobOf(monthlyFile, "propose")
     const checkout = (job: Job, run: Run) => evaluated(String(job.steps[0]?.with?.ref ?? ""), contextOf(run))
@@ -511,7 +512,7 @@ mkdir -p "$BUNDLE/github"
     }
     const watch = (run: Run) => {
       const context = contextOf(run)
-      return { production: runs(productionWatch.if, context), intake: runs(intakeWatch.if, context), referral: runs(referralRoots.if, context) }
+      return { production: runs(productionWatch.if, context), intake: runs(intakeWatch.if, context), referral: runs(referralRoots.if, context), security: runs(securityQueue.if, context) }
     }
     const monthly = (run: Run) => {
       const context = contextOf(run)
@@ -521,6 +522,7 @@ mkdir -p "$BUNDLE/github"
     const scheduled: Run = { ref: "develop", event: "schedule" }
     const scheduledWatch17: Run = { ref: "develop", event: "schedule", schedule: "17 * * * *" }
     const scheduledWatch47: Run = { ref: "develop", event: "schedule", schedule: "47 * * * *" }
+    const scheduledWatch37: Run = { ref: "develop", event: "schedule", schedule: "37 * * * *" }
     const manualStart: Run = { event: "workflow_dispatch", inputs: { release_run_id: "" } }
     const manualFollowUp: Run = { event: "workflow_dispatch", inputs: { release_run_id: "900" } }
     const followUpCommand = (run: Run) => recorded(followUpStep, { RELEASE_RUN_ID: evaluated(followUpStep.env?.RELEASE_RUN_ID, contextOf(run)) })
@@ -567,12 +569,16 @@ mkdir -p "$BUNDLE/github"
       scheduled: {
         cron17OnDevelop: watch(scheduledWatch17),
         cron47OnDevelop: watch(scheduledWatch47),
+        cron37OnDevelop: watch(scheduledWatch37),
+        securityManualOnMain: watch({ ref: "main", event: "workflow_dispatch", inputs: { operation: "security-queue" } }),
+        securityManualOnDevelop: watch({ ref: "develop", event: "workflow_dispatch", inputs: { operation: "security-queue" } }),
         manualOnMain: watch({ ref: "main", event: "workflow_dispatch", inputs: { operation: "production-watch" } }),
         manualOnDevelop: watch({ ref: "develop", event: "workflow_dispatch", inputs: { operation: "production-watch" } }),
         checkouts: {
           productionSchedule: checkout(productionWatch, scheduledWatch17),
           intakeSchedule: checkout(intakeWatch, scheduledWatch47),
           referralSchedule: checkout(referralRoots, scheduledWatch47),
+          securitySchedule: checkout(securityQueue, scheduledWatch37),
           productionManual: checkout(productionWatch, { ref: "main", event: "workflow_dispatch", inputs: { operation: "production-watch" } }),
         },
       },
@@ -1424,14 +1430,18 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
           followUpCommands: [["apps/operations/dist/programs/main.js release daily follow-up 900"], ["apps/operations/dist/programs/main.js release daily follow-up 900"]],
         },
         scheduled: {
-          cron17OnDevelop: { production: true, intake: false, referral: false },
-          cron47OnDevelop: { production: false, intake: true, referral: true },
-          manualOnMain: { production: true, intake: false, referral: false },
-          manualOnDevelop: { production: false, intake: false, referral: false },
+          cron17OnDevelop: { production: true, intake: false, referral: false, security: false },
+          cron47OnDevelop: { production: false, intake: true, referral: true, security: false },
+          cron37OnDevelop: { production: false, intake: false, referral: false, security: true },
+          securityManualOnMain: { production: false, intake: false, referral: false, security: true },
+          securityManualOnDevelop: { production: false, intake: false, referral: false, security: false },
+          manualOnMain: { production: true, intake: false, referral: false, security: false },
+          manualOnDevelop: { production: false, intake: false, referral: false, security: false },
           checkouts: {
             productionSchedule: "refs/heads/main",
             intakeSchedule: "refs/heads/main",
             referralSchedule: "refs/heads/main",
+            securitySchedule: "refs/heads/main",
             productionManual: "a".repeat(40),
           },
         },

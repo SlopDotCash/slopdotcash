@@ -1,0 +1,61 @@
+// spec/security/screening.md, "Claim queued, unavailable or expired work for the current revision"; spec/security/assessment.md, "Attempts are permanent, version-bound and finish once"
+import { SECURITY_QUEUE_PATH, SecurityQueueRunSchema } from "../client/operator.vibe"
+import { secretVariable } from "./checkout.vibe"
+
+export error SecurityQueueRefused { message: string }
+
+const usage = "security-queue https://slop.cash|https://staging.slop.cash"
+const origins: ReadonlySet<string> = new Set(["https://slop.cash", "https://staging.slop.cash"])
+const runLimit = 12
+const answerLimitBytes = 64 * 1024
+const requestSeconds = 300
+
+function refused(message: string) {
+  return new SecurityQueueRefused({ message })
+}
+
+effect function exchange(request: HttpClientRequest.HttpClientRequest, what: string) {
+  const answer = effect {
+    const response = try HttpClient.execute(request)
+    const text = try response.text
+    return { status: response.status, text: text.slice(0, answerLimitBytes) }
+  }
+  const settled = Effect.timeout(answer, Duration.seconds(requestSeconds)) catch () => undefined
+  if (settled === undefined) throw refused(`${what} did not answer`)
+  if (settled.status !== 200) throw refused(`${what} answered HTTP ${settled.status}`)
+  return Effect.try(() => JSON.parse(settled.text) as unknown) catch effect () => {
+    throw refused(`${what} did not answer JSON`)
+  }
+}
+
+effect function decoded<S extends Schema.Constraint>(schema: S, value: unknown, what: string) {
+  return Schema.decodeUnknownEffect(schema)(value) catch effect () => {
+    throw refused(`${what} has an unexpected shape`)
+  }
+}
+
+export effect function securityQueue(args: ReadonlyArray<string>) {
+  const [origin, ...rest] = args
+  if (origin === undefined || !origins.has(origin) || rest.length > 0) throw refused(`usage: ${usage}`)
+  const token = try secretVariable("OPERATOR_FEED_TOKEN")
+  if (token === undefined) throw refused("OPERATOR_FEED_TOKEN is required")
+  const url = `${origin}${SECURITY_QUEUE_PATH}`
+  const tally = { screenings: 0, analyses: 0, routed: 0, remaining: 0, stopped: "run-limit" }
+  for (let run = 1; run <= runLimit; run++) {
+    const answer = try decoded(SecurityQueueRunSchema, try exchange(HttpClientRequest.bearerToken(HttpClientRequest.post(url), token), "The security queue run"), "The security queue run")
+    tally.routed += answer.routed
+    if (!answer.ran) {
+      tally.remaining = 0
+      tally.stopped = answer.reason
+      break
+    }
+    if (answer.work === "screening") tally.screenings += 1
+    else tally.analyses += 1
+    tally.remaining = answer.remainingEligible
+    if (answer.remainingEligible === 0) {
+      tally.stopped = "none-eligible"
+      break
+    }
+  }
+  try Console.log(`[security] queue: ${tally.screenings} screenings and ${tally.analyses} analyses retried, ${tally.routed} reports routed, ${tally.remaining} still eligible (${tally.stopped})`)
+}

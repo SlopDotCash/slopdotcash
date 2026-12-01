@@ -4,12 +4,13 @@ on:
   schedule:
     - cron: "17 * * * *"
     - cron: "47 * * * *"
+    - cron: "37 * * * *"
   workflow_dispatch:
     inputs:
       operation:
         description: Scheduled operation to run now
         type: choice
-        options: [production-watch, intake-watch, referral-roots]
+        options: [production-watch, intake-watch, referral-roots, security-queue]
         default: production-watch
 
 permissions:
@@ -92,3 +93,29 @@ jobs:
       - run: pnpm all build --filter=@repo/settlement
       - name: Rebuild public files and compare canonical roots
         run: node apps/settlement/dist/programs/main.js referral-roots
+
+  security-queue:
+    name: Private security report queue
+    if: >-
+      (github.event_name == 'schedule' && github.event.schedule == '37 * * * *') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.operation == 'security-queue')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    concurrency:
+      group: slop-security-queue
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'refs/heads/main' || github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          job: security-queue
+          verification: "false"
+          publication: "true"
+      - run: pnpm all build --filter=@repo/security
+      - name: Import GitHub reports, retry screenings and analyses, and send owner reminders
+        env:
+          OPERATOR_FEED_TOKEN: ${{ secrets.OPERATOR_FEED_TOKEN }}
+        run: node apps/security/dist/programs/main.js security-queue https://slop.cash
