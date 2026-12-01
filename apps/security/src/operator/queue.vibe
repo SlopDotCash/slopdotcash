@@ -188,11 +188,18 @@ effect function startedToday(nowMs: number) {
   return { analyses: analyses?.n ?? 0, screenings: screenings?.n ?? 0 }
 }
 
+effect function screeningStarts(submissionId: string) {
+  return (try first(DailyCount, sql`SELECT COUNT(*) AS n FROM security_intake_events WHERE submission_id = ${submissionId} AND kind = 'screen-start'`))?.n ?? 0
+}
+
 effect function screeningRetry(found: ReadonlyArray<ScreeningRow>, nowMs: number) {
-  const row = found.find((entry) => screeningEligible(entry, nowMs))
-  if (row === undefined) return undefined
-  try screenSubmission(row.submission_id, { admitted: true, budgetMs: ownerBudgetMs })
-  return phaseName((try screeningAt(row.submission_id)).screening.phase)
+  for (const row of found.filter((entry) => screeningEligible(entry, nowMs))) {
+    const before = try screeningStarts(row.submission_id)
+    try screenSubmission(row.submission_id, { admitted: true, budgetMs: ownerBudgetMs })
+    if ((try screeningStarts(row.submission_id)) === before) continue
+    return phaseName((try screeningAt(row.submission_id)).screening.phase)
+  }
+  return undefined
 }
 
 export effect function runSecurityQueueRetry() {
