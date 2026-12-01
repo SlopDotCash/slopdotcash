@@ -559,7 +559,7 @@ export function publisher(options: PublisherOptions) {
       if (url === undefined) throw refused(`deployment ${deploymentId} is not in this attempt's provider listing`)
       const siteDirectory = try bundleSite(files.resolve(target.bundle))
       const local = try verifyPagesManifest(siteDirectory)
-      const records = [...local.manifest.files, { path: pagesManifestName, bytes: local.bytes.length, sha256: try sha256Hex(local.bytes) }]
+      const records = [...local.manifest.files.filter((record) => !record.path.startsWith("data/")), { path: pagesManifestName, bytes: local.bytes.length, sha256: try sha256Hex(local.bytes) }]
       const deploymentOrigin = new URL(url).origin
       const canonical = siteOrigins[target.environment]
       const atDeployment = try servedDifferences(deploymentOrigin, records, target.sourceSha, patience)
