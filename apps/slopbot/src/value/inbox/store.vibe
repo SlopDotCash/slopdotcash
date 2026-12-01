@@ -224,6 +224,7 @@ export effect function assessmentPage(actor: AccessActor, cursorText: string | n
     current.set(scope, try currentBindingOf(bound))
   }
   const entries: Array<IncompleteAssessment & { readonly repositoryId: number }> = []
+  const succeededScopes = new Set<string>()
   let failed: { readonly status: number; readonly refusal: Refusal } | undefined = undefined
   for (const { key, bound, read, pullRows } of pending) {
     const scope = `${bound.projectId}:${bound.binding.repository}`
@@ -231,10 +232,15 @@ export effect function assessmentPage(actor: AccessActor, cursorText: string | n
     if (!current.has(scope)) current.set(scope, try currentBindingOf(bound))
     const completed = try completeItem(read, read.request.requestId, current.get(scope) ?? emptyBinding, access, pullRows)
     if (completed.phase === "Unavailable") {
+      if (access.permission === "DeniedPermission" && access.repository === 0) {
+        succeededScopes.add(scope)
+        continue
+      }
       const github = access.actor !== reader || accessUnavailable(bound.binding, access)
       if (failed === undefined || github) failed = { status: completed.status, refusal: github ? assessmentRefusals.githubUnavailable : assessmentRefusals.projectChanged }
       continue
     }
+    succeededScopes.add(scope)
     const item = completed.item
     if (item.tag !== "Unresolved") continue
     entries.push({
@@ -248,13 +254,13 @@ export effect function assessmentPage(actor: AccessActor, cursorText: string | n
       running: item.retryStatus === "Retrying",
     })
   }
-  if (failed !== undefined) return { kind: "unavailable", status: failed.status, refusal: failed.refusal } satisfies PageOutcome
+  if (failed !== undefined && succeededScopes.size === 0) return { kind: "unavailable", status: failed.status, refusal: failed.refusal } satisfies PageOutcome
   const listed = entries.filter((entry) => after(entry, cursor)).sort(ordered)
   const page = listed.slice(0, assessmentsPerPage)
   const last = page.at(-1)
   const next = listed.length > assessmentsPerPage && last !== undefined ? JSON.stringify([last.projectId, last.repositoryId, last.pullRequest]) : null
   return {
     kind: "ready",
-    answer: { recipientGithubId: actor.githubId, items: page.map(({ repositoryId: _, ...item }) => item), next },
+    answer: { recipientGithubId: actor.githubId, items: page.map(({ repositoryId: _, ...item }) => item), next, unavailable: failed !== undefined },
   } satisfies PageOutcome
 }

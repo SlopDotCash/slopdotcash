@@ -312,18 +312,18 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
 
     try same({ signedOut, shown, denied, configured, administratorLookups, uncertain, changedProject, changedActor, badCursor, otherMethod, completed, exhausted, exhaustedShown }, {
       signedOut: { status: 401, cache: "private, no-store", body: { error: "not_signed_in" } },
-      shown: { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [item], next: null } },
-      denied: { status: 200, cache: "private, no-store", body: { recipientGithubId: reader.githubId, items: [], next: null } },
-      configured: { status: 200, cache: "private, no-store", body: { recipientGithubId: administrator.githubId, items: [item], next: null } },
+      shown: { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [item], next: null, unavailable: false } },
+      denied: { status: 200, cache: "private, no-store", body: { recipientGithubId: reader.githubId, items: [], next: null, unavailable: false } },
+      configured: { status: 200, cache: "private, no-store", body: { recipientGithubId: administrator.githubId, items: [item], next: null, unavailable: false } },
       administratorLookups: 0,
       uncertain: { status: 503, cache: "private, no-store", body: { error: "github_unavailable" } },
       changedProject: { status: 503, cache: "private, no-store", body: { error: "project_changed" } },
       changedActor: { status: 403, cache: "private, no-store", body: { error: "actor_changed" } },
       badCursor: { status: 400, cache: "private, no-store", body: { error: "invalid_cursor" } },
       otherMethod: { status: 405, cache: "private, no-store", body: { error: "method_not_allowed" } },
-      completed: { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [], next: null } },
+      completed: { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [], next: null, unavailable: false } },
       exhausted: "AttemptsExhausted",
-      exhaustedShown: { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [{ ...item, pullRequest: 17, since: "2026-11-03T03:00:10.000Z", retryAt: null }], next: null } },
+      exhaustedShown: { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [{ ...item, pullRequest: 17, since: "2026-11-03T03:00:10.000Z", retryAt: null }], next: null, unavailable: false } },
     })
     try orDie(Effect.try(() => {
       github.world.addRepo({ id: 7002, owner: "ada", name: "beta", nodeId: "R_beta01" })
@@ -355,7 +355,44 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     ])
     try orDie(Effect.try(() => github.failNext("ada/beta/collaborators/maya/permission", { status: 502 })))
     const mixedFailure = try inbox({ as: maintainer.githubId })
-    try same(mixedFailure, { status: 503, cache: "private, no-store", body: { error: "github_unavailable" } })
+    const alphaItem = { ...item, pullRequest: 17, since: "2026-11-03T03:00:10.000Z", retryAt: null }
+    const betaItem = { projectId: "beta", projectName: "Beta", repository: "ada/beta", pullRequest: 21, since: gapSince, retryAt: gapRetry, running: false }
+    try same(mixedFailure, { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [alphaItem], next: null, unavailable: true } })
+    try orDie(Effect.try(() => github.world.addRepo({ id: 7003, owner: "ada", name: "gamma", nodeId: "R_gamma01" })))
+    const gammaManifest = JSON.stringify({
+      id: "gamma",
+      name: "Gamma",
+      status: "active",
+      listingTier: "community",
+      steward: { github: { actorId: "101", nodeId: "U_ada", login: "ada" } },
+      authority: { repositoryId: "7003", repositoryNodeId: "R_gamma01" },
+      terms: { repositoryLicense: { state: "unknown", spdx: null, url: null, commitSha: null, fileSha256: null } },
+      repositories: [{ id: "ada/gamma", githubUrl: "https://github.com/ada/gamma" }],
+      reward: { chain: null, fundingState: "unfunded", committedMinor: "0", paymentMode: "points" },
+      funding: {},
+    })
+    const gammaDigest = try sha256Hex(gammaManifest)
+    try batch([
+      sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('gamma', 1, ${gammaManifest}, ${gammaDigest}, 'Created', ${seededAt})`,
+      sql`INSERT INTO project_revision_kinds (project_id, revision, kind) VALUES ('gamma', 1, 'Created')`,
+      sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('gamma', 'active', 1, ${gammaManifest}, ${gammaDigest}, ${seededAt}, ${seededAt})`,
+      sql`INSERT INTO project_repositories (repository_key, project_id) VALUES ('ada/gamma', 'gamma')`,
+      sql`INSERT INTO slopbot_deliveries (delivery_id, event, received_at) VALUES ('ia-7', 'pull_request', '2026-11-03T04:00:00.000Z')`,
+      sql`INSERT INTO slopbot_value_requests (delivery_id, installation_id, repository_id, owner, repo, pull_request_number, received_at) VALUES ('ia-7', 503, 7003, 'ada', 'gamma', 31, '2026-11-03T04:00:00.000Z')`,
+      sql`INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, outcome, retry_at, updated_at, attempts, incomplete_since)
+        VALUES ('ia-7', 'token-ia-7', '2026-11-03T04:10:00.000Z', 'waiting', 'source-incomplete', ${gapRetry}, ${gapSince}, 1, ${gapSince})`,
+    ])
+    const missingInstallation = try inbox({ as: maintainer.githubId })
+    try same(missingInstallation, { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [alphaItem, betaItem], next: null, unavailable: false } })
+    const missingForReader = try inbox({ as: reader.githubId })
+    try same(missingForReader, { status: 200, cache: "private, no-store", body: { recipientGithubId: reader.githubId, items: [], next: null, unavailable: false } })
+    try orDie(Effect.try(() => github.world.addInstallation({ id: 503, account: "ada", repositories: ["gamma"], permissions: { metadata: "read" }, suspendedAt: "2026-11-01T00:00:00Z" })))
+    const suspendedInstallation = try inbox({ as: maintainer.githubId })
+    try same(suspendedInstallation, { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [alphaItem, betaItem], next: null, unavailable: false } })
+    try orDie(Effect.try(() => github.world.addInstallation({ id: 503, account: "ada", repositories: ["gamma"], permissions: { metadata: "read" } })))
+    try orDie(Effect.try(() => github.failNext("ada/gamma/collaborators/maya/permission", { status: 502 })))
+    const unrelatedFailure = try inbox({ as: maintainer.githubId })
+    try same(unrelatedFailure, { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [alphaItem, betaItem], next: null, unavailable: true } })
   })
 
   it.effect(`Source-incomplete value requests emit structured sanitized limitation warnings for evidence, group, and work-unit gaps (spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueEvidence.md, "Evidence is complete only when every listed page was read; a page cap never implies coverage")`, () => effect {

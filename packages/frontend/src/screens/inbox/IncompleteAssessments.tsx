@@ -54,14 +54,15 @@ function Progress({ item, now }: { item: Queue["items"][number]; now: number }) 
 
 /** Pull requests of the maintainer's projects whose assessment has not finished, with when each is tried again. */
 export function IncompleteAssessments({ queue, now, failed = false, hasEarlier = false, onEarlier, onMore, onRetry }: IncompleteAssessmentsProps) {
-  if (!failed && (queue === undefined || (queue.items.length === 0 && !hasEarlier))) return null;
+  const partial = queue?.unavailable === true;
+  if (!failed && !partial && (queue === undefined || (queue.items.length === 0 && !hasEarlier))) return null;
   const next = queue?.next ?? null;
   return (
     <section aria-labelledby="incomplete-assessments" className="flex flex-col gap-2">
       <h2 id="incomplete-assessments" className="text-xl font-semibold text-foreground">
         Incomplete assessments
       </h2>
-      {failed ? (
+      {failed || partial ? (
         <Alert variant="destructive" action={<Button variant="outline" size="sm" onClick={onRetry}>Retry</Button>}>
           The assessment queue could not load.
         </Alert>

@@ -59,6 +59,7 @@ export schema IncompleteAssessments {
   readonly recipientGithubId: string
   readonly items: ReadonlyArray<IncompleteAssessment>
   readonly next: string | null
+  readonly unavailable?: boolean
 }
 
 export service AssessmentQueue {
