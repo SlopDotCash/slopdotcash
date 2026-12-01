@@ -99,9 +99,12 @@ function bump(counts, key, n = 1) {
   if (n > 0) counts[key] = (counts[key] ?? 0) + n;
 }
 
+const forwardSlashes = (p) => p.replace(/\\/g, "/");
+
 function insideRepo(abs, repoRoot) {
   const repo = normalise(repoRoot, "/", null);
-  return abs === repo || abs.startsWith(`${repo}/`);
+  const a = forwardSlashes(abs);
+  return a === repo || a.startsWith(`${repo}/`);
 }
 
 function expandTilde(p, homeDir) {
@@ -111,12 +114,15 @@ function expandTilde(p, homeDir) {
 
 // Lexically normalise, expanding ~ and treating backslashes as separators.
 function normalise(p, repoRoot, homeDir) {
-  const flat = expandTilde(p, homeDir).replace(/\\/g, "/");
-  return resolve(
-    "/",
-    isAbsolute(flat) || /^[A-Za-z]:\//.test(flat)
-      ? flat
-      : `${repoRoot}/${flat}`,
+  const flat = forwardSlashes(expandTilde(p, homeDir));
+  const root = forwardSlashes(repoRoot);
+  return forwardSlashes(
+    resolve(
+      "/",
+      isAbsolute(flat) || /^[A-Za-z]:\//.test(flat)
+        ? flat
+        : `${root}/${flat}`,
+    ),
   );
 }
 
@@ -809,10 +815,10 @@ function writtenPaths(events) {
 // Built once per export: tracked files plus files this run wrote, minus
 // anything .gitignore covers. Lookups afterwards are set membership.
 export function makeRepoIndex(events, repoRoot, homeDir, runGit = git) {
-  const root = repoRoot.replace(/\/+$/, "");
+  const root = forwardSlashes(repoRoot).replace(/\/+$/, "");
   let realRoot = root;
   try {
-    realRoot = realpathSync(root);
+    realRoot = forwardSlashes(realpathSync(root));
   } catch {}
   const tracked = new Set();
   // A failed listing treats no file as tracked.
@@ -1277,13 +1283,14 @@ function unresolvable(call, cwd, g) {
 }
 
 function realTarget(abs, g) {
+  const a = forwardSlashes(abs);
   let real;
   try {
-    real = realpathSync(abs);
+    real = forwardSlashes(realpathSync(a));
   } catch {
-    return abs;
+    return a;
   }
-  if (real === abs) return abs;
+  if (real === a) return a;
   const rr = g.realRoot ?? g.repoRoot;
   if (real === rr || real.startsWith(`${rr}/`))
     return g.repoRoot + real.slice(rr.length);

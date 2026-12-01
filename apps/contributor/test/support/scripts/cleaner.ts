@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { repoRoot } from "@repo/platform/testing/paths";
 import { expect } from "vitest";
-import { templateScripts } from "./fixture.ts";
+import { nodeAsync, templateScripts } from "./fixture.ts";
 
 type Event = Record<string, unknown> & { readonly kind: string; readonly text?: string; readonly args?: Record<string, string> };
 
@@ -61,4 +61,27 @@ export async function theSessionCleanerRedactsDriveLetterPathsOutsideTheReposito
   expect(cleaner.cleanEvents(outside, windows)).toEqual(outsideReplaced);
   const kept = { kind: "assistant", text: "edited C:\\work\\repo\\packages\\cli\\src\\index.ts ok" };
   expect(cleaner.cleanEvents([kept], windows)).toEqual({ events: [kept], counts: {} });
+}
+
+export async function theSessionCleanerKeepsInRepositoryContentUnderWindowsPathSemantics(): Promise<void> {
+  const ran = await nodeAsync([join(import.meta.dirname, "windows-cleaner.mjs"), templateScripts]);
+  expect(ran.status, ran.stderr).toBe(0);
+  const { events, redacted, results } = JSON.parse(ran.stdout) as {
+    events: ReadonlyArray<{ readonly text: string }>;
+    redacted: string;
+    results: Record<string, unknown>;
+  };
+  const expected = {
+    events: [
+      events[0],
+      events[1],
+      { kind: "tool_call", tool: "shell", args: { path: "src\\main.ts" } },
+      { kind: "tool_call", tool: "shell", args: redacted },
+      { kind: "tool_call", tool: "shell", args: redacted },
+    ],
+    counts: { OUTSIDE_REPO: 2 },
+    repoFiles: [true, true, false],
+    filesUnder: [true, false],
+  };
+  expect(results).toEqual({ "C:\\work\\repo": expected, "C:/work/repo": expected });
 }

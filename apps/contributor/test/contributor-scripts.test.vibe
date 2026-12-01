@@ -20,7 +20,7 @@ import {
   theLiveReportRunsThroughGhAndRetriesAChangedInventory,
 } from "./support/scripts/reports.ts"
 import { theOpenedCommandRecordsOneEventOnItsOwnRun } from "./support/scripts/opened.ts"
-import { theSessionCleanerRedactsDriveLetterPathsOutsideTheRepositoryFromAnyWorkingDirectory, theSessionCleanerRedactsKeypairArraysAndBotTokens } from "./support/scripts/cleaner.ts"
+import { theSessionCleanerKeepsInRepositoryContentUnderWindowsPathSemantics, theSessionCleanerRedactsDriveLetterPathsOutsideTheRepositoryFromAnyWorkingDirectory, theSessionCleanerRedactsKeypairArraysAndBotTokens } from "./support/scripts/cleaner.ts"
 import { theSessionCleanerRedactsIncomingWebhookUrls } from "./support/scripts/webhooks.ts"
 
 const slow = { timeout: 120_000 }
@@ -77,4 +77,8 @@ it.effect('The session cleaner redacts Slack, Discord and Zapier incoming-webhoo
 
 it.effect('The session cleaner redacts drive-letter paths outside the repository from any working directory and keeps in-repository ones under a Windows repository root (spec/contributor/sessionCleaner.md, "Story: Keep only openly licensed in-repo content and redact everything else")', () => effect {
   try Effect.tryPromise(() => theSessionCleanerRedactsDriveLetterPathsOutsideTheRepositoryFromAnyWorkingDirectory())
+}, slow)
+
+it.effect('The session cleaner keeps in-repository content when paths resolve the Windows way, for either repository root spelling (spec/contributor/sessionCleaner.md, "Story: Keep only openly licensed in-repo content and redact everything else")', () => effect {
+  try Effect.tryPromise(() => theSessionCleanerKeepsInRepositoryContentUnderWindowsPathSemantics())
 }, slow)
