@@ -10,6 +10,7 @@ import { type ReferralAttribution, ReferralAttributions, Restrictions, Wallets }
 import { fileClosedMonths } from "../src/referrals/accrualJobs.vibe"
 import { type ReferralVars, decodeProgram, referralProgram } from "../src/referrals/config.vibe"
 import { buildTree, leafHash, verifyProof } from "../src/referrals/merkle.ts"
+import { calendarDate, periodOfInstant } from "../src/referrals/periods.ts"
 import { distributorVectors, reviewedVars } from "./support/referralVectors.ts"
 
 module parsing {
@@ -366,5 +367,25 @@ it.effect('The Merkle leaves, roots and proofs equal the ReferralDistributor vec
     carolProof: [distributorVectors.twoLeafRoot],
     proofsVerify: [true, true, true, true, true],
     single: true,
+  })
+})
+
+it.effect('Referral period parsing rejects rolled-over calendar dates and accepts valid UTC instants (spec/settlement/referralAccrual.md, "A complete immutable source snapshot is filed in ordinal-month order")', () => effect {
+  try same({
+    valid: [
+      periodOfInstant("2026-11-16T12:00:00Z"),
+      periodOfInstant("2026-11-16T12:00:00.5Z"),
+      calendarDate("2024-02-29T00:00:00.000Z"),
+    ],
+    invalid: [
+      calendarDate("2026-02-31T00:00:00Z"),
+      periodOfInstant("2026-02-31T00:00:00Z"),
+      calendarDate("2026-02-29T12:00:00Z"),
+      periodOfInstant("2026-04-31T00:00:00Z"),
+      periodOfInstant("2026-01-31T24:00:00Z"),
+    ],
+  }, {
+    valid: [202611, 202611, { year: 2024, month: 2, day: 29, millis: 0 }],
+    invalid: [undefined, undefined, undefined, undefined, undefined],
   })
 })
