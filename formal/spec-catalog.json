@@ -22994,7 +22994,7 @@
     },
     {
       "path": "spec/security/enforcement.md",
-      "sha256": "98e7bdc52640e5ede46f11af4613f58a6cb1ce8aa9212e123e84cb5357132494",
+      "sha256": "59679591b9c22ee3af3417b1c3203bcd4963beeef06fbf24d95ab10d0dddd01c",
       "module": "security__enforcement",
       "stories": [
         {
@@ -23007,11 +23007,11 @@
         },
         {
           "heading": "Story: Two eligible contributors pause a project and a fresh clean scan resumes it",
-          "line": 464
+          "line": 466
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently",
-          "line": 640
+          "line": 642
         }
       ],
       "rules": [
@@ -23170,7 +23170,7 @@
         },
         {
           "heading": "Story: Exempt only by the frozen set or an audited owner-approved grant / Revocation is its own audited record and restores ordinary admission",
-          "line": 438,
+          "line": 440,
           "definitions": [
             "RevokeRequest",
             "canRevokeExemption",
@@ -23181,7 +23181,7 @@
         },
         {
           "heading": "Story: Two eligible contributors pause a project and a fresh clean scan resumes it / Flagger standing is read at filing time and bound to the current revision",
-          "line": 466,
+          "line": 468,
           "definitions": [
             "StandingRead",
             "FlagStanding",
@@ -23193,7 +23193,7 @@
         },
         {
           "heading": "Story: Two eligible contributors pause a project and a fresh clean scan resumes it / The second distinct active flag quarantines a clear project and later flags only record",
-          "line": 490,
+          "line": 492,
           "definitions": [
             "canFlag",
             "flag",
@@ -23212,7 +23212,7 @@
         },
         {
           "heading": "Story: Two eligible contributors pause a project and a fresh clean scan resumes it / Flag evidence text is readable only by its reporter and administrators, and the public sees only the restriction",
-          "line": 530,
+          "line": 532,
           "definitions": [
             "FlagView",
             "flagView",
@@ -23223,7 +23223,7 @@
         },
         {
           "heading": "Story: Two eligible contributors pause a project and a fresh clean scan resumes it / A fresh clean scan of every repository lifts a flag-only pause",
-          "line": 556,
+          "line": 558,
           "definitions": [
             "PinState",
             "PinRead",
@@ -23247,7 +23247,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / A moderator quarantines a clear project or bans it, and decides a service ban",
-          "line": 642,
+          "line": 644,
           "definitions": [
             "independent",
             "canQuarantine",
@@ -23264,7 +23264,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / The steward, the listing account or a moderator files one open project appeal",
-          "line": 693,
+          "line": 695,
           "definitions": [
             "canRequestAppeal",
             "requestAppeal",
@@ -23274,7 +23274,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / Account entries share the project journal without changing its restriction",
-          "line": 720,
+          "line": 722,
           "definitions": [
             "activeAccountBan",
             "accountAppealOpenFor",
@@ -23294,7 +23294,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / An independent moderator reinstates only after fresh clean scans of every repository",
-          "line": 803,
+          "line": 805,
           "definitions": [
             "canObservePins",
             "observePins",
@@ -23308,7 +23308,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / Restriction state, appeals and findings stay consistent",
-          "line": 835,
+          "line": 837,
           "definitions": [
             "alwaysClearHoldsNoRestrictionState",
             "alwaysRestrictedEpoch",
@@ -23327,7 +23327,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / Journals only append and lifting a human restriction needs its decision",
-          "line": 860,
+          "line": 862,
           "definitions": [
             "keeps",
             "stepJournalsOnlyAppend",
@@ -23339,7 +23339,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / Reachable outcomes",
-          "line": 898,
+          "line": 900,
           "definitions": [
             "sometimesFlagPaused",
             "sometimesFlagPauseLifted",
@@ -23410,11 +23410,11 @@
         },
         {
           "target": "../backend/access.md",
-          "line": 654
+          "line": 656
         },
         {
           "target": "../backend/access.md",
-          "line": 757
+          "line": 759
         }
       ]
     },
