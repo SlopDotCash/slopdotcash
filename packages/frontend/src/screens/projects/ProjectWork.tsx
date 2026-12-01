@@ -1,7 +1,7 @@
 // spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"; spec/frontend/snapshotCache.md, "A cached snapshot is fresh for 60 seconds, stale 8 hours after generation, and a failed read retries once after 400 ms unless aborted"; spec/frontend/views.md, "Suggested work lists the wanted issues first, unclaimed before taken, at most ten, and a failed wanted read leaves the suggestions as before"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"; spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"
 import { type WantedItem, wantedAnchor, wantedLinkLabel } from "@repo/backend/client";
 import type { WorkItem } from "@repo/points/client";
-import { Alert, Button, DataState, ExternalLink, sectionTitle, Skeleton } from "@repo/ui";
+import { Alert, Button, cn, DataState, ExternalLink, focusRing, sectionTitle, Skeleton } from "@repo/ui";
 import { ChevronDown, CircleDot, GitPullRequest, Star } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { snapshotErrorShown, type WantedRead } from "../../../gen/frontend__views.ts";
@@ -37,10 +37,10 @@ function WorkLink({ row }: { row: Row }) {
   const kind = row.issue ? "Issue" : "PR";
   const Icon = row.note ? Star : row.issue ? CircleDot : GitPullRequest;
   return (
-    <ExternalLink href={row.url} className="flex min-h-11 items-center gap-3 py-3 hover:bg-accent">
+    <ExternalLink href={row.url} className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 py-3 hover:bg-accent motion-safe:transition-colors motion-safe:duration-fast motion-safe:ease-standard">
       <Icon aria-hidden className="size-4.5 shrink-0 text-primary-hover" />
       <span className="min-w-0 flex-1 break-words text-foreground underline underline-offset-4">{row.title}</span>
-      <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground">
+      <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground max-sm:w-full max-sm:pl-7.5">
         {row.note ? `${row.note} · ` : ""}
         {kind} #{row.number}
       </span>
@@ -51,11 +51,13 @@ function WorkLink({ row }: { row: Row }) {
 function SlopItem({ item }: { item: WantedItem }) {
   return (
     <details className="group">
-      <summary id={wantedAnchor(item.number)} className="flex min-h-11 cursor-pointer list-none items-center gap-3 py-3 hover:bg-accent">
+      <summary id={wantedAnchor(item.number)} className={cn(focusRing, "flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-sm py-3 hover:bg-accent motion-safe:transition-colors motion-safe:duration-fast motion-safe:ease-standard")}>
         <Star aria-hidden className="size-4.5 shrink-0 text-primary-hover" />
-        <span className="min-w-0 flex-1 break-words text-foreground">{item.title}</span>
-        <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground">Wanted on Slop · {item.repository}</span>
-        <ChevronDown aria-hidden className="size-4 shrink-0 text-muted-foreground group-open:rotate-180 motion-safe:transition-transform" />
+        <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <span className="min-w-0 break-words text-foreground">{item.title}</span>
+          <span className="min-w-0 break-words text-xs text-muted-foreground">Wanted on Slop · {item.repository}</span>
+        </span>
+        <ChevronDown aria-hidden className="size-4 shrink-0 text-muted-foreground group-open:rotate-180 motion-safe:transition-transform motion-safe:duration-fast motion-safe:ease-standard" />
       </summary>
       <div className="flex flex-col gap-2 pb-4 pl-7.5 text-sm">
         <p className="break-words whitespace-pre-wrap text-foreground">{item.description}</p>

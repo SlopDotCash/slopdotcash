@@ -12,13 +12,13 @@ export type WalletSignInProps = {
 };
 export function WalletSignIn({ offers, busy, message, onSign }: WalletSignInProps) {
   return (
-    <section aria-labelledby="wallet-sign-in" className="flex flex-col gap-3 border-t pt-6">
-      <h2 id="wallet-sign-in" className="font-semibold">
+    <section aria-labelledby="wallet-sign-in" className="flex flex-col gap-3 border-t border-border pt-6" data-ui-reveal="">
+      <h2 id="wallet-sign-in" className="font-semibold text-foreground">
         Can’t sign in with GitHub?
       </h2>
-      <p>Sign in with a payout wallet you already authorized on Slop. A wallet session shows Payouts and Inbox and lets you authorize payouts; other settings need GitHub.</p>
+      <p className="text-sm text-muted-foreground">Sign in with a payout wallet you already authorized on Slop. A wallet session shows Payouts and Inbox and lets you authorize payouts; other settings need GitHub.</p>
       {offers.length === 0 ? (
-        <p>No browser wallet found. Open this page in a browser with the wallet you authorized.</p>
+        <p className="text-sm text-muted-foreground">No browser wallet found. Open this page in a browser with the wallet you authorized.</p>
       ) : (
         offers.map((offer) => (
           <Button key={offer.id} variant="secondary" className="w-full" loading={busy === offer.id} disabled={busy !== undefined} onClick={() => onSign(offer)}>
@@ -27,7 +27,11 @@ export function WalletSignIn({ offers, busy, message, onSign }: WalletSignInProp
           </Button>
         ))
       )}
-      <p role="status">{message}</p>
+      {message ? (
+        <p role="status" className="text-sm text-destructive">
+          {message}
+        </p>
+      ) : null}
     </section>
   );
 }

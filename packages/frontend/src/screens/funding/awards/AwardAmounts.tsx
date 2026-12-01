@@ -19,7 +19,7 @@ export function AwardAmounts({ gross, net, fee, className }: AwardAmountsProps) 
     ["Fee (2%)", fee],
   ];
   return (
-    <dl className={cn("grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm", className)}>
+    <dl className={cn("grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm", className)}>
       {rows.map(([term, value]) => (
         <div key={term} className="contents">
           <dt className="text-muted-foreground">{term}</dt>

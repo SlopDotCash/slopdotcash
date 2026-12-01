@@ -1,5 +1,5 @@
 // spec/security/program.md, "Receipt terms come only from the open published revision"; spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"; spec/security/terms.md, "Exclusions are frozen with the terms and stay advice"; spec/security/reportingReadiness.md, "Only a fresh, enabled, verified observation is ready"; spec/frontend/presentation.md, "Home keeps distinct contribution and report entry points and generic agent setup"
-import { Alert, Button, cn, DataState, ExternalLink, Metric, MetricGrid, PageHeader, shell, Skeleton, Status, type StatusProps } from "@repo/ui";
+import { Alert, Button, cn, DataState, ExternalLink, Metric, MetricGrid, PageHeader, shell, Skeleton, Status, type StatusProps, target } from "@repo/ui";
 import { ExternalLink as ExternalLinkIcon, ShieldCheck } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type { PageProps } from "../../../app/pages.ts";
@@ -55,7 +55,7 @@ function Published({ revision }: { revision: number | undefined }) {
 
 function Unpublished({ project, revision, intake, settings, nav }: Omit<SecurityProgramViewProps, "origin" | "onCopy">) {
   return (
-    <main className={pageClass}>
+    <main className={pageClass} data-ui-reveal="">
       <PageHeader
         icon={<ShieldCheck />}
         title={
@@ -82,14 +82,14 @@ export function SecurityProgramView({ project, origin, revision, intake, setting
   if (terms === undefined) return <Unpublished project={project} revision={revision} intake={intake} settings={settings} nav={nav} />;
   const repository = project.links?.repository;
   return (
-    <main className={pageClass}>
+    <main className={pageClass} data-ui-reveal="">
       <div className="flex flex-col gap-4">
         <PageHeader
           icon={<ShieldCheck />}
           title={`${project.name} security`}
           actions={
             repository ? (
-              <ExternalLink href={repository} label="View in GitHub" title="View in GitHub" className="text-muted-foreground hover:text-primary">
+              <ExternalLink href={repository} label="View in GitHub" title="View in GitHub" className={cn(target, "inline-flex items-center justify-center text-muted-foreground hover:text-primary motion-safe:transition-colors motion-safe:duration-fast motion-safe:ease-standard")}>
                 <ExternalLinkIcon aria-hidden className="size-5" />
               </ExternalLink>
             ) : null
@@ -154,7 +154,7 @@ export function SecurityProgramPage({ runtime, route, settings }: PageProps & { 
   const read = useOnce(section, key, () => loadProgram(route.projectId));
   if (read.status === "running")
     return (
-      <main className={pageClass}>
+      <main className={pageClass} aria-busy="true">
         <DataState
           status="Loading"
           skeleton={

@@ -404,7 +404,7 @@ export function UpdatePage({ runtime, route }: PageProps) {
   const base = loaded ?? (read?.status === "done" ? read.value : undefined);
   if (base === undefined) {
     if (read?.status === "done") return (
-      <NotFound title="Project not found">
+      <NotFound title="Project not found" className={page}>
         <NotFoundHead />
       </NotFound>
     );

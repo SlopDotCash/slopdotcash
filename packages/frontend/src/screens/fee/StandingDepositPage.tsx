@@ -200,7 +200,7 @@ function SignedInDeposit({ runtime, githubId }: { runtime: PageRuntime; githubId
               </Button>
             </p>
           ) : null}
-          <dl className="grid gap-2 sm:grid-cols-[max-content_1fr]">
+          <dl className="grid gap-2 sm:grid-cols-[max-content_minmax(0,1fr)]">
             <dt className="text-muted-foreground">Contract</dt>
             <dd><Address value={dueWay.contract} label="Deposit contract" /></dd>
             <dt className="text-muted-foreground">Token</dt>

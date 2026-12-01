@@ -1,5 +1,5 @@
 // spec/frontend/presentation.md, "Home keeps distinct contribution and report entry points and generic agent setup"
-import { cn, focusRing, shell } from "@repo/ui";
+import { cn, focusRing, shell, target } from "@repo/ui";
 import { X } from "lucide-react";
 import { useState } from "react";
 import { webStorage } from "../../platform/webStorage.ts";
@@ -49,7 +49,7 @@ export function SponsoredPoolsNotice() {
             markDismissed();
             setHidden(true);
           }}
-          className={cn(focusRing, "inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground")}
+          className={cn(focusRing, target, "inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground motion-safe:transition-colors motion-safe:duration-fast motion-safe:ease-standard")}
         >
           <X aria-hidden className="size-4" />
         </button>

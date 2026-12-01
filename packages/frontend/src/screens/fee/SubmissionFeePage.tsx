@@ -151,7 +151,14 @@ function Opened({ runtime, pay, named, number }: { runtime: FeeRuntime; pay: Fee
             </>
           ) : null}
           {state.switchedOn && (open || state.slot.identity !== "" || shown.unreadable) ? (
-            <PayForm runtime={runtime} pay={pay} state={state} shown={shown} noun="pull request" />
+            <>
+              <PayForm runtime={runtime} pay={pay} state={state} shown={shown} noun="pull request" />
+              {solanaDue !== null && solanaSubject !== null && !openSolana ? (
+                <div>
+                  <Button variant="secondary" onClick={() => setOpenSolana(true)}>Pay on Solana</Button>
+                </div>
+              ) : null}
+            </>
           ) : state.switchedOn && due.length > 0 ? (
             <div className="flex flex-wrap gap-2">
               <Button onClick={() => setOpen(true)}>Pay from a wallet</Button>

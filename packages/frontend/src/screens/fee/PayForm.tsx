@@ -157,7 +157,7 @@ export function PayForm({ runtime, pay, state, shown, noun }: { runtime: FeeRunt
           </div>
           {reviewed ? (
             <section aria-label="Review deposit" className="flex flex-col gap-3">
-              <dl className="grid gap-2 text-sm sm:grid-cols-[max-content_1fr]">
+              <dl className="grid gap-2 text-sm sm:grid-cols-[max-content_minmax(0,1fr)]">
                 <dt className="text-muted-foreground">Amount</dt>
                 <dd>{amountText(reviewed.way)}</dd>
                 <dt className="text-muted-foreground">Network</dt>

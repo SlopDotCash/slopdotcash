@@ -76,19 +76,11 @@ function Access({ runtime, projectId, actor, onPublished, onRetry }: EditorProps
 function Settings({ runtime, projectId, actor, onPublished }: Omit<EditorProps, "onRetry">) {
   const [attempt, setAttempt] = useState(0);
   const [open, setOpen] = useState(() => location.hash === "#security-settings");
-  const [opened, setOpened] = useState(open);
-  const toggle = (next: boolean) => {
-    setOpen(next);
-    if (next) setOpened(true);
-  };
   return (
     <section id="security-settings" className="flex flex-col gap-2">
-      <Disclosure summary="Manage security bounty" open={open} onOpenChange={toggle} />
-      {opened ? (
-        <div hidden={!open}>
-          <Access key={attempt} runtime={runtime} projectId={projectId} actor={actor} onPublished={onPublished} onRetry={() => setAttempt((value) => value + 1)} />
-        </div>
-      ) : null}
+      <Disclosure summary="Manage security bounty" open={open} onOpenChange={setOpen}>
+        <Access key={attempt} runtime={runtime} projectId={projectId} actor={actor} onPublished={onPublished} onRetry={() => setAttempt((value) => value + 1)} />
+      </Disclosure>
     </section>
   );
 }

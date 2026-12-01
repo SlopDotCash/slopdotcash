@@ -1,7 +1,8 @@
 // spec/frontend/views.md, "Story: Read a contributor's profile"; spec/frontend/views.md, "A profile login resolves through membership, current actors, directory and journal in that order, and any current source vetoes a stale login"; spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"; spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"
 import type { PublicMember } from "@repo/backend/client";
 import { journalPenaltyAppliedThirds, type LeaderboardSnapshot } from "@repo/points/client";
-import { Button, cn, DataState, Disclosure, ExternalLink, NotFound, shell, Skeleton, Status } from "@repo/ui";
+import type { CycleIndex } from "@repo/settlement/client";
+import { Button, cn, DataState, Disclosure, ExternalLink, focusRing, NotFound, shell, Skeleton, Status, target } from "@repo/ui";
 import { profileCard, profileCardHeading, profileCardTitle } from "./ProfileActivity.tsx";
 import { Clock, Info, Wallet as WalletIcon } from "lucide-react";
 import type { Effect } from "effect";
@@ -21,7 +22,7 @@ import { retryOnce, type Settled, useMounted, useOnce } from "../../app/hooks.ts
 import { useBoundaryTime } from "../cycles/boundary.ts";
 import { pointsText } from "../cycles/labels.ts";
 import { useStandingHistory } from "../points/hooks.ts";
-import { type ContributorRuntime, contributorReads, contributorRuntime, origin, registryBoot } from "../points/reads.vibe";
+import { type ContributorRuntime, contributorReads, contributorRuntime, type Journal, origin, type Profiles, registryBoot } from "../points/reads.vibe";
 import type { StandingHistory } from "../points/standings.ts";
 import { ContributorIdentity } from "./ContributorIdentity.tsx";
 import { ProfilePayments } from "./ProfilePayments.tsx";
@@ -60,7 +61,7 @@ function Unverified({ login, status, onRetry }: { login: string; status: ReadSta
 
 function UnknownContributor({ login }: { login: string }) {
   return (
-    <NotFound title={`@${login} not found`}>
+    <NotFound title={`@${login} not found`} className={pageClass}>
       <NotFoundHead />
       <p>
         <a href="/points" className={linkClass}>
@@ -83,11 +84,21 @@ function joinStatusOf(member: Shown<MemberLookup>): JoinStatus {
   return member.value?.kind === "member" ? "ready" : "unavailable";
 }
 
+type ProfileReads = {
+  cycles: Shown<CycleIndex>;
+  census: Shown<Profiles>;
+  me: Shown<PublicMember | null>;
+  member: Shown<MemberLookup>;
+  journal: Shown<Journal>;
+  history: Shown<StandingHistory>;
+};
+
 type Board = {
   login: string;
   boot: RegistryBoot;
   snapshot: LeaderboardSnapshot;
   standings: SnapshotStandings | undefined;
+  cycles: Shown<CycleIndex>;
   section: ProjectSection;
   reads: ContributorSection;
   product: boolean;
@@ -170,7 +181,7 @@ function Penalties({ boot, snapshot, applied, actor }: Pick<Board, "boot" | "sna
   return (
     <Disclosure summary={`Penalty history · ${penalties.length}`}>
       <div className="flex flex-col gap-3">
-        <a href="/how-it-works#penalties" className={`${linkClass} self-start`} aria-label="How penalties work" title="How penalties work">
+        <a href="/how-it-works#penalties" className={cn(focusRing, linkClass, target, "inline-flex items-center justify-center self-start rounded-sm")} aria-label="How penalties work" title="How penalties work">
           <Info aria-hidden className="size-4" />
         </a>
         <ul className="flex flex-col gap-2">
@@ -197,8 +208,7 @@ function Penalties({ boot, snapshot, applied, actor }: Pick<Board, "boot" | "sna
 }
 
 function Recorded({ board, actor, history, applied, census, own, joined, joinStatus }: { board: Board; actor: ProfileActor; history: Shown<StandingHistory>; applied: ReadonlyMap<string, number> | undefined } & Pick<Parameters<typeof ProfilePoints>[0], "census" | "own" | "joined" | "joinStatus">) {
-  const { login, boot, snapshot, standings, section, reads, product, tier, nowMs } = board;
-  const cycles = useShownRead(section.cycles, "index");
+  const { login, boot, snapshot, standings, cycles, reads, product, tier, nowMs } = board;
   const githubId = githubIdOf(actor);
   const x = useShownRead(reads.x, actor.id);
   const shares = cycleShares(cycles.value?.cycles ?? [], actor.id);
@@ -214,7 +224,9 @@ function Recorded({ board, actor, history, applied, census, own, joined, joinSta
   if (!matched && shares.length === 0 && global === undefined) {
     return (
       <main className={pageClass}>
-        <ProfilePoints key={login.toLowerCase()} {...shared} showIdentity notFoundWhenUnrecorded />
+        <div data-ui-reveal="">
+          <ProfilePoints key={login.toLowerCase()} {...shared} showIdentity notFoundWhenUnrecorded />
+        </div>
       </main>
     );
   }
@@ -223,21 +235,19 @@ function Recorded({ board, actor, history, applied, census, own, joined, joinSta
       <ContributorIdentity actor={actor}>
         <Wallet reads={reads} actor={actor} shares={shares} />
       </ContributorIdentity>
-      <ProfilePoints key={login.toLowerCase()} {...shared}>
-        <Projects boot={boot} standings={standings} actor={actor} />
-      </ProfilePoints>
-      <Penalties boot={boot} snapshot={snapshot} applied={applied} actor={actor} />
+      <div data-ui-reveal="" className="flex flex-col gap-8">
+        <ProfilePoints key={login.toLowerCase()} {...shared}>
+          <Projects boot={boot} standings={standings} actor={actor} />
+        </ProfilePoints>
+        <Penalties boot={boot} snapshot={snapshot} applied={applied} actor={actor} />
+      </div>
     </main>
   );
 }
 
-function Resolve({ board }: { board: Board }) {
-  const { login, snapshot, standings, reads } = board;
-  const census = useShownRead(reads.profiles, "all");
-  const me = useShownRead(reads.me, "me");
-  const member = useShownRead(reads.member, login.toLowerCase());
-  const journal = useShownRead(reads.journal, "all");
-  const history = useStandingHistory(journal);
+function Resolve({ board, profileReads }: { board: Board; profileReads: ProfileReads }) {
+  const { login, snapshot, standings } = board;
+  const { census, me, member, journal, history } = profileReads;
   const wanted = login.toLowerCase();
   const own = me.value && me.value.actor.login.toLowerCase() === wanted ? facts(me.value) : undefined;
   const joined = member.value?.kind === "member" ? facts(member.value.member) : undefined;
@@ -294,10 +304,10 @@ function boardStatus(read: Settled<Work>): ReadStatus {
   return read.value.stale || read.value.refreshFailed ? "Stale" : "Current";
 }
 
-function Snapshot({ props, section, sectionReads, reads, boot, product, tier, force, onRetry }: { props: ProfilePageProps; section: ProjectRuntime; sectionReads: ProjectSection; reads: ContributorSection; boot: RegistryBoot; product: boolean; tier: Tier; force: boolean; onRetry: () => void }) {
+function Snapshot({ props, section, sectionReads, reads, boot, product, tier, force, onRetry, profileReads }: { props: ProfilePageProps; section: ProjectRuntime; sectionReads: ProjectSection; reads: ContributorSection; boot: RegistryBoot; product: boolean; tier: Tier; force: boolean; onRetry: () => void; profileReads: ProfileReads }) {
   const { route, repositoryRegistry, projectTerms } = props;
+  const { cycles } = profileReads;
   const work = useMounted(section, () => loadWork(boot, repositoryRegistry, force));
-  const cycles = useShownRead(sectionReads.cycles, "index");
   const snapshot = work.status === "done" ? work.value.board.snapshot : undefined;
   const payment = work.status === "done" ? work.value.board.payment : undefined;
   const standings = useMemo(
@@ -306,12 +316,39 @@ function Snapshot({ props, section, sectionReads, reads, boot, product, tier, fo
   );
   const nowMs = useBoundaryTime(section, (cycles.value?.cycles ?? []).map((cycle) => (cycle.state === "review" && cycle.reviewEndsAt ? Date.parse(cycle.reviewEndsAt) : undefined)));
   if (snapshot === undefined) return <Unverified login={route.login} status={boardStatus(work)} onRetry={onRetry} />;
-  const board: Board = { login: route.login, boot, snapshot, standings, section: sectionReads, reads, product, tier, nowMs };
+  const board: Board = { login: route.login, boot, snapshot, standings, cycles, section: sectionReads, reads, product, tier, nowMs };
   return (
     <>
       {standings === undefined ? <DataState status="Invalid" onRetry={onRetry} className={cn(shell, "mb-1 pt-9")} /> : null}
-      <Resolve board={board} />
+      <Resolve board={board} profileReads={profileReads} />
     </>
+  );
+}
+
+function ProfileData({ props, section, sectionReads, reads, registry, product, tier, attempt, onRetrySnapshot, onRetryBoot }: { props: ProfilePageProps; section: ProjectRuntime; sectionReads: ProjectSection; reads: ContributorSection; registry: Settled<RegistryBoot>; product: boolean; tier: Tier; attempt: number; onRetrySnapshot: () => void; onRetryBoot: () => void }) {
+  const login = props.route.login;
+  const cycles = useShownRead(sectionReads.cycles, "index");
+  const census = useShownRead(reads.profiles, "all");
+  const me = useShownRead(reads.me, "me");
+  const member = useShownRead(reads.member, login.toLowerCase());
+  const journal = useShownRead(reads.journal, "all");
+  const history = useStandingHistory(journal);
+  if (registry.status === "running") return <Unverified login={login} status="Loading" />;
+  if (registry.status === "failed" || registry.value.error !== undefined) return <Unverified login={login} status="Failed" onRetry={onRetryBoot} />;
+  return (
+    <Snapshot
+      key={attempt}
+      props={props}
+      section={section}
+      sectionReads={sectionReads}
+      reads={reads}
+      boot={registry.value}
+      product={product}
+      tier={tier}
+      force={attempt > 0}
+      onRetry={onRetrySnapshot}
+      profileReads={{ cycles, census, me, member, journal, history }}
+    />
   );
 }
 
@@ -322,33 +359,26 @@ function Sections({ props, section, contributor }: { props: ProfilePageProps; se
   const reads = useOnce(contributor, "reads", () => contributorReads());
   const site = useOnce(contributor, "origin", () => origin());
   const login = props.route.login;
-  if (registry.status === "running" || sectionReads.status === "running" || reads.status === "running" || site.status === "running") return <Unverified login={login} status="Loading" />;
-  if (registry.status === "failed" || sectionReads.status === "failed" || reads.status === "failed" || site.status === "failed" || registry.value.error !== undefined) {
-    return (
-      <Unverified
-        login={login}
-        status="Failed"
-        onRetry={() => {
-          retryOnce(section, "registry");
-          retryOnce(section, "reads");
-          retryOnce(contributor, "reads");
-          retryOnce(contributor, "origin");
-        }}
-      />
-    );
-  }
+  const retryBoot = () => {
+    retryOnce(section, "registry");
+    retryOnce(section, "reads");
+    retryOnce(contributor, "reads");
+    retryOnce(contributor, "origin");
+  };
+  if (sectionReads.status === "running" || reads.status === "running" || site.status === "running") return <Unverified login={login} status="Loading" />;
+  if (sectionReads.status === "failed" || reads.status === "failed" || site.status === "failed") return <Unverified login={login} status="Failed" onRetry={retryBoot} />;
   return (
-    <Snapshot
-      key={attempt}
+    <ProfileData
       props={props}
       section={section}
       sectionReads={sectionReads.value}
       reads={reads.value}
-      boot={registry.value}
+      registry={registry}
       product={site.value.product}
       tier={site.value.tier}
-      force={attempt > 0}
-      onRetry={() => setAttempt((count) => count + 1)}
+      attempt={attempt}
+      onRetrySnapshot={() => setAttempt((count) => count + 1)}
+      onRetryBoot={retryBoot}
     />
   );
 }

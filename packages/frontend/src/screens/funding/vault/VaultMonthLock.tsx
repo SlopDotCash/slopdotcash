@@ -176,7 +176,7 @@ export function VaultMonthLock({ project, deployment, period, row, free, decimal
           </form>
           {review && state.phase === "LockReviewed" && first !== undefined && last !== undefined ? (
             <section aria-label="Review month lock" className="flex flex-col gap-3">
-              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
                 <dt className="text-muted-foreground">Months</dt>
                 <dd className="text-foreground">{first === last ? monthName(first) : `${monthName(first)} to ${monthName(last)}`}</dd>
                 <dt className="text-muted-foreground">Locked each month</dt>

@@ -21,7 +21,7 @@
   ],
   "files": {
     ".gitattributes": "89becada47ee5b34de41abf68548072164432a5c0161d813b405146ee2c0e7b8",
-    "apps/app/public/404.html": "d27ecea8bba41c6d4c4fc4f1b7d43cc4a6fd7e2265dd2eb006ae21a4c4282612",
+    "apps/app/public/404.html": "ea02fdcba314883a0570dd55550159e4ba11011ab22e19fd7ce41c927d78718f",
     "apps/app/public/_headers": "46d4e2fb4115b2012e2a47841d8030db847d3a3e242756d1c044ccda30452918",
     "apps/app/public/_redirects": "7b5a1b10e8bf7b0dadfcd2ce7a51dd4ae0d6f1dc4a9685c0c7132542bebb135e",
     "apps/app/public/_routes.json": "1495d140f1eedc75c5b7caae52bc7d481f691585b07e9c817b1134da44280c2e",

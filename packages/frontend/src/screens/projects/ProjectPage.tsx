@@ -1,7 +1,7 @@
 // spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"; spec/frontend/poolListing.md, "A project left out of the lists still opens by direct link and says why"; spec/frontend/projections.md, "An owner's honor-system promise shows this month's amount as promised, never as vault-backed"; spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/frontend/views.md, "Suggested work lists the wanted issues first, unclaimed before taken, at most ten, and a failed wanted read leaves the suggestions as before"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/frontend/views.md, "A published maintainer share shows this month's share, and next month's while a change waits"; spec/frontend/ownerMonthly.md, "The funds view is loading, error or ready for the current owner only"; spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"
 import { Alert, Button, cn, DataState, NotFound, PageHeader, shell, Skeleton } from "@repo/ui";
 import type { Effect } from "effect";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { reviewBudgetShown } from "../../../gen/frontend__views.ts";
 import type { PageProps } from "../../app/pages.ts";
 import { NotFoundHead } from "../../app/notFoundHead.ts";
@@ -12,7 +12,7 @@ import { hasBountyOverview } from "../../kernels/rewardSummary.ts";
 import { pageOrigin } from "../../platform/environment.ts";
 import { actorNumber } from "../../session/session.vibe";
 import { maintainerShareLines } from "../../projections/maintainerShare.ts";
-import { findProject, type RegistryBoot } from "../../reads/registry.vibe";
+import { findProject, loadRegistry, type RegistryBoot } from "../../reads/registry.vibe";
 import { BountyFunding, BountyIntroduction, type BountyProject, bountyProjectOf } from "../funding/awards/index.ts";
 import { ProjectStandings } from "../points/index.ts";
 import { FundedMeter } from "../cycles/CycleAllocation.tsx";
@@ -29,8 +29,8 @@ import { PaymentHistory } from "./PaymentHistory.tsx";
 import { ProjectHeader } from "./ProjectHeader.tsx";
 import { ProjectLinks } from "./ProjectLinks.tsx";
 import { ProjectWork, type WorkShown } from "./ProjectWork.tsx";
-import type { ShownProject } from "./project.schema.ts";
-import { loadProject, loadWork, type ProjectRuntime, projectName, projectReads, projectRuntime, type RepositoryRegistryOf, type Work } from "./reads.vibe";
+import { projectOf, type ShownProject } from "./project.schema.ts";
+import { loadWork, projectMessages, type ProjectRuntime, projectName, projectReads, projectRuntime, type RepositoryRegistryOf, type Work } from "./reads.vibe";
 import { RewardSummary } from "./RewardSummary.tsx";
 import { awardMonths, projectCycles, projectFunding, projectHeldOrOutOfRotation, projectListing, projectPromiseOf, type ShownWanted, suggestedWork, wantedReadOf } from "./summary.ts";
 
@@ -56,7 +56,7 @@ const pageClass = cn(shell, "flex flex-1 flex-col gap-16 pt-10 pb-8");
 
 function Loading() {
   return (
-    <main className={pageClass}>
+    <main className={pageClass} aria-busy="true">
       <DataState
         status="Loading"
         skeleton={
@@ -193,7 +193,7 @@ function BountyOverview({ runtime, project, boot, reads, networkPays }: Pick<Fou
   const bounty = bountyProjectOf(project.record);
   if (bounty === undefined) return <ProjectsUnavailable message="This project's security bounty terms could not be read." />;
   return (
-    <main className={pageClass}>
+    <main className={pageClass} data-ui-reveal="">
       <BountyIntroduction
         project={bounty}
         header={
@@ -218,7 +218,7 @@ function ProjectOverview({ section, ...found }: Found & { section: ProjectRuntim
   const successor = project.participation?.state === "archived" ? projectName(boot, project.participation.successorProjectId) : undefined;
   const budget = project.reward.reviewBudget;
   return (
-    <main className={pageClass}>
+    <main className={pageClass} data-ui-reveal="">
       <section className="flex flex-col gap-4">
         <ProjectHeader project={project} />
         <PoolSummary project={project} boot={boot} reads={reads} networkPays={networkPays} nowMs={nowMs} />
@@ -240,22 +240,20 @@ function ProjectOverview({ section, ...found }: Found & { section: ProjectRuntim
   );
 }
 
-function FoundProject({ section, ...found }: Omit<Found, "reads"> & { section: ProjectRuntime }): ReactNode {
-  const reads = useOnce(section, "reads", () => projectReads());
-  if (reads.status === "running") return <Loading />;
-  if (reads.status === "failed") return <ProjectsUnavailable message={reads.message} onRetry={() => retryOnce(section, "reads")} />;
-  if (hasBountyOverview(found.project)) return <BountyOverview {...found} reads={reads.value} />;
-  return <ProjectOverview section={section} {...found} reads={reads.value} />;
-}
-
 export function ProjectPage({ runtime, route, networkPays, repositoryRegistry }: ProjectPageProps) {
   const section = projectRuntime(runtime);
-  const key = `project:${route.projectId}`;
-  const read = useOnce(section, key, () => loadProject(route.projectId));
-  if (read.status === "running") return <Loading />;
-  if (read.status === "failed") return <ProjectsUnavailable message={read.message} onRetry={() => retryOnce(section, key)} />;
-  if (read.value.kind === "missing") return <ProjectNotFound />;
-  if (read.value.kind === "failed") return <ProjectsUnavailable message={read.value.message} onRetry={() => retryOnce(section, key)} />;
-  const { project, boot } = read.value;
-  return <FoundProject key={project.id} section={section} runtime={runtime} project={project} boot={boot} networkPays={networkPays} repositoryRegistry={repositoryRegistry} />;
+  const registry = useOnce(section, "registry", () => loadRegistry());
+  const reads = useOnce(section, "reads", () => projectReads());
+  if (registry.status === "running") return <Loading />;
+  if (registry.status === "failed") return <ProjectsUnavailable message={registry.message} onRetry={() => retryOnce(section, "registry")} />;
+  if (registry.value.error !== undefined) return <ProjectsUnavailable message={registry.value.error} onRetry={() => retryOnce(section, "registry")} />;
+  const record = findProject(registry.value, route.projectId);
+  if (record === undefined) return <ProjectNotFound />;
+  const project = projectOf(record);
+  if (project === undefined) return <ProjectsUnavailable message={projectMessages.unreadable} onRetry={() => retryOnce(section, "registry")} />;
+  if (reads.status === "running") return <Loading />;
+  if (reads.status === "failed") return <ProjectsUnavailable message={reads.message} onRetry={() => retryOnce(section, "reads")} />;
+  const found: Found = { runtime, project, boot: registry.value, reads: reads.value, networkPays, repositoryRegistry };
+  if (hasBountyOverview(project)) return <BountyOverview key={project.id} {...found} />;
+  return <ProjectOverview key={project.id} section={section} {...found} />;
 }
