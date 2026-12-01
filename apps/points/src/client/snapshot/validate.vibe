@@ -19,7 +19,7 @@ import {
   type RepositoryRegistry, type ReviewExclusion, type ScoreEvent, type ScoreOpportunity, type SourceMetadata, type TraceQualificationRecord, type ValueAssessmentSupersession, type WorkItem,
   actionabilities, candidateExclusions, claimSources, coverageStatuses, evidenceCategories, evidenceWeights, externalPlatforms, externalSourceNumber,
   materialTestAdditions, materialTestChurn, minValueMergeThirds, paymentReviewBasisOmittedReason, paymentReviewPolicy, paymentReviewPolicyAt,
-  priorities, publishedRepositoryKeys, reviewExclusionReasons, ruleVersion, schemaVersion, scoreCaps, scoreCategories, scoreV2EffectiveAt,
+  priorities, publishedRepositoryKeys, reviewExclusionReasons, ruleVersion, schemaVersion, scoreCaps, scoreCategories, scoringRuleIds, scoreV2EffectiveAt,
   scoreWindowDays, traceDoublingEffectiveAt, usageNeutralEvidencePolicyAt, valueCoverageStatuses, valueScoringApprovedHistoryFrom, verificationWindowDays,
 } from "./schema.vibe"
 
@@ -611,14 +611,14 @@ function methodologyProblem(snapshot: LeaderboardSnapshot): Problem {
     const rule = methodology.scoringRules[index]
     const rulePath = `${path}.scoringRules[${index}]`
     if (rule === undefined) return `${path}.scoringRules must contain all six scoring rules`
-    const id = oneOf(rule.id, scoreCategories, `${rulePath}.id`)
+    const id = oneOf(rule.id, scoringRuleIds, `${rulePath}.id`)
     if (id !== undefined) return id
     if (seen.has(rule.id)) return `${path}.scoringRules must not repeat rule IDs`
     seen.add(rule.id)
     const text = nonEmpty(rule.points, `${rulePath}.points`) ?? nonEmpty(rule.cap, `${rulePath}.cap`) ?? nonEmpty(rule.qualification, `${rulePath}.qualification`)
     if (text !== undefined) return text
   }
-  if (seen.size !== scoreCategories.length) return `${path}.scoringRules must publish every scoring rule`
+  if (seen.size !== scoringRuleIds.length) return `${path}.scoringRules must publish every scoring rule`
   for (const [category, expected] of Object.entries(evidenceWeights)) {
     if (methodology.evidenceWeights[category as keyof typeof evidenceWeights] !== expected) return `${path}.evidenceWeights.${category} must be ${expected}`
   }

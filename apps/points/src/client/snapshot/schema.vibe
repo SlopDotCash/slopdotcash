@@ -19,7 +19,8 @@ export const scoreCaps = { resolvedIssues: 5, materialTestChanges: 5, evidencePo
 export const evidenceWeights = { screenshot: 1, video: 2, logs: 1, trajectory: 1, "domain-artifact": 1 } as const
 
 export const actorKinds = ["Bot", "Mannequin", "Organization", "User", "Unknown"] as const
-export const scoreCategories = ["merged-pull-request", "trace-doubling", "resolved-issue", "material-test-change", "evidence", "substantive-review", "evaluated-contribution"] as const
+export const scoringRuleIds = ["merged-pull-request", "resolved-issue", "material-test-change", "evidence", "substantive-review", "evaluated-contribution"] as const
+export const scoreCategories = [...scoringRuleIds, "trace-doubling"] as const
 export const evidenceCategories = ["screenshot", "video", "logs", "trajectory", "domain-artifact"] as const
 export const coverageStatuses = ["complete", "partial", "missing", "invalid"] as const
 export const claimSources = ["assignee", "label", "claim-comment", "pull-request", "none"] as const
