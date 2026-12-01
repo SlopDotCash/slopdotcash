@@ -42,6 +42,8 @@ schema QualifiedRow {
   readonly trace_sha256: string
   readonly finalized_at: string
   readonly qualified_at: string
+  readonly terms_version: string
+  readonly doubling: string
 }
 
 effect function withBusyD1<A, E, R>(program: A!E!R) {
@@ -119,6 +121,7 @@ effect function qualifiedTraces(query: URLSearchParams) {
   const cursorAt = cursor?.at ?? null
   const cursorRunId = cursor?.runId ?? null
   const found = try rows(QualifiedRow, sql`SELECT run.id, run.github_user_id, run.project_id, run.repository, run.trace_sha256, run.finalized_at, check_row.at AS qualified_at,
+      COALESCE(run.terms_version, 'private-trace-v1') AS terms_version, ${doublingSql} AS doubling,
       (SELECT opened.github_object_id FROM run_progress_events opened
         WHERE opened.run_id = run.id AND opened.kind = 'pull_request_opened' AND opened.source = 'agent' AND opened.github_object_id IS NOT NULL
         LIMIT 1) AS pull_request_node_id
@@ -142,6 +145,8 @@ effect function qualifiedTraces(query: URLSearchParams) {
       pullRequestNodeId: row.pull_request_node_id,
       traceSha256: row.trace_sha256,
       finalizedAt: row.finalized_at,
+      termsVersion: isTraceTermsVersion(row.terms_version) ? row.terms_version : "private-trace-v1",
+      doubling: isTraceDoubling(row.doubling) ? row.doubling : "not_checked",
     })),
     nextCursor: found.length > feedPageSize && last !== undefined ? `${last.qualified_at}|${last.id}` : null,
   }

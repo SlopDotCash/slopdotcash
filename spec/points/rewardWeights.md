@@ -4,8 +4,9 @@ PRD sections 6 and 7: only accepted-work Points for the project and period
 determine reward shares. Participation, payout recognition and usage never
 change a payment share. Trace evidence changes one only through the trace
 doubling of the owner decision of 30 November 2026 (PRD sections 7 and 8),
-from reward month 2026-12; the journal does not record that doubling yet, so
-until it does trace evidence changes no share. A penalty debit affects only that UTC
+from reward month 2026-12: the journal records it as a separate
+accepted-work revision, so it reaches the weight like the merged credit it
+doubles. A penalty debit affects only that UTC
 month's accepted-work Points of its author in that project and never reduces
 them below zero. Payout exclusions apply prospectively to owners, funded
 employees and related parties, and an excluded weight never reduces another
@@ -71,7 +72,7 @@ pure val secondValues = Set(0, 10, 30)
 ### A month's net weight is its accepted-work credit less its applied debits
 
 Evidence, payout recognition and participation are not accepted work, so
-they never reach a weight. The book lists every actor the journal credits or
+they never reach a weight; a trace doubling is accepted work and does. The book lists every actor the journal credits or
 debits in the project and month, each once, so no credited actor can be left
 out.
 
@@ -96,7 +97,7 @@ pure def lawDebitNeverRaises(e: Entry, extra: int): bool =
   extra >= 0 implies netWeight({ ...e, debit: e.debit + extra }) <= netWeight(e)
 pure val eValues = Set({ actor: 1, credit: 30, debit: 0 }, { actor: 2, credit: 30, debit: 240 }, { actor: 3, credit: 0, debit: 0 })
 pure val extraValues = Set(0, 10, 240)
-pure val catValues = Set(J::MergedWork, J::Review, J::Evaluated, J::Evidence, J::PayoutReceived, J::Penalty)
+pure val catValues = Set(J::MergedWork, J::TraceDoubling, J::Review, J::Evaluated, J::Evidence, J::PayoutReceived, J::Penalty)
 ```
 
 ### Payout exclusions cover whole months and leave every other weight unchanged

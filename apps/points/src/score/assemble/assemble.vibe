@@ -524,6 +524,11 @@ export effect function assembleSnapshot(collection: Collection, scope: AssemblyS
   const basis = scored.paymentReviewBasis
   const payments = basis === undefined ? undefined : try attributed(paymentLedger(scored.ledger, basis), basis.leaders, inputs.attribution, order, retained)
   const omitted = scored.paymentReviewBasisOmitted
+  const doubled = new Set(current.ledger.flatMap((event) => event.traceRunId === undefined ? [] : [event.traceRunId]))
+  const traceQualifications = (collection.traceQualifications ?? [])
+    .filter((row) => doubled.has(row.runId))
+    .map(({ runId, githubUserId, projectId, repository, pullRequestNodeId, traceSha256, finalizedAt }) => ({ runId, githubUserId, projectId, repository, pullRequestNodeId, traceSha256, finalizedAt }))
+    .sort((left, right) => compareCodeUnits(left.runId, right.runId))
   return {
     schemaVersion,
     repository: scope.repositories[0]?.id ?? null,
@@ -567,6 +572,7 @@ export effect function assembleSnapshot(collection: Collection, scope: AssemblyS
     attributionCoverage: current.attributionCoverage,
     workQueue: queue,
     ...(reviewed.length === 0 ? {} : { reviewedImplementationUnits: reviewed }),
+    ...(traceQualifications.length === 0 ? {} : { traceQualifications }),
   } satisfies LeaderboardSnapshot
 }
 

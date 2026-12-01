@@ -1,0 +1,37 @@
+// spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check"; spec/points/window.md, "A hosted feed outage is read again on the configured delays; any other failure stops at once"; spec/points/journal.md, "A qualifying trace doubles its author's own share of a credited unit once, from December 2026"
+import { millisOf } from "@repo/platform/clock"
+import { TraceQualification, TraceQualificationsAnswer, traceQualificationsRoute } from "@repo/contributor/client"
+import { traceDoublingFromMs } from "../../score/facts.vibe"
+import { FeedRefused, decodedFeed, feedJson, feedTimeoutMs } from "./authoritative.vibe"
+
+export const traceQualificationFeedUrl = `https://slop.cash${traceQualificationsRoute.path}`
+const traceFeed = "trace qualifications"
+const maximumPages = 10_000
+const recordRefused = "The trace qualification feed has an invalid record"
+
+export type Qualification = TraceQualification
+
+export effect function traceQualifications(timeoutMs = feedTimeoutMs) {
+  const found: Qualification[] = []
+  const runs = new Set<string>()
+  let cursor: string | null = null
+  for (let page = 0; page < maximumPages; page += 1) {
+    const url = cursor === null ? traceQualificationFeedUrl : `${traceQualificationFeedUrl}?cursor=${encodeURIComponent(cursor)}`
+    const body = try feedJson({ feed: traceFeed, url, unavailable: "The trace qualification feed is unavailable", oversized: "The trace qualification feed exceeds its bound", notFoundIsOutage: true, timeoutMs })
+    const answer = try decodedFeed(TraceQualificationsAnswer, body, traceFeed, "The trace qualification feed has an invalid shape")
+    for (const row of answer.qualifications) {
+      if (runs.has(row.runId) || !Number.isFinite(millisOf(row.finalizedAt))) throw new FeedRefused({ feed: traceFeed, reason: recordRefused })
+      runs.add(row.runId)
+      found.push(row)
+    }
+    if (answer.nextCursor === null) return found
+    if (answer.nextCursor === cursor) throw new FeedRefused({ feed: traceFeed, reason: "The trace qualification feed repeats its cursor" })
+    cursor = answer.nextCursor
+  }
+  throw new FeedRefused({ feed: traceFeed, reason: "The trace qualification feed exceeds its page bound" })
+}
+
+export effect function doublingQualifications(outcomes: ReadonlyArray<{ readonly mergedAt: string }>) {
+  if (!outcomes.some((outcome) => millisOf(outcome.mergedAt) >= traceDoublingFromMs)) return undefined
+  return try traceQualifications()
+}

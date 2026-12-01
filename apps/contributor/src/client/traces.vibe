@@ -126,6 +126,8 @@ export schema TraceQualification {
   readonly pullRequestNodeId: string
   readonly traceSha256: string
   readonly finalizedAt: string
+  readonly termsVersion: TraceTermsVersion
+  readonly doubling: TraceDoubling
 }
 
 export schema TraceQualificationsAnswer {

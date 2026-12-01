@@ -464,10 +464,9 @@ does not upload an agent trace.
 
 A merged pull request whose qualifying trace was uploaded earns double
 accepted-work Points for the uploader's own share of that work unit. Slop
-records the doubling from the 2026-12 reward month, once the scoring change
-that reads the qualifications below is released; until then no doubling is
-recorded, and no month before 2026-12 is ever doubled. The doubling applies
-once per work unit. It never applies to
+records the doubling from the 2026-12 reward month, as a separate
+accepted-work record beside the merged credit; no month before 2026-12 is
+ever doubled. The doubling applies once per work unit. It never applies to
 another author's share, to review credit, to evaluated awards, or to
 participation or payout recognition, and penalty debits still apply. Because
 Points set monthly reward shares, a doubled share changes how a funded

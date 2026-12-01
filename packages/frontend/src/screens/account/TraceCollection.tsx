@@ -90,7 +90,7 @@ export function TraceCollection({ runtime, githubId }: { runtime: PageRuntime; g
 
   const lead = (
     <p className="text-sm text-muted-foreground">
-      Upload the agent session with your pull request. From the 2026-12 reward month, once Slop's scoring records it, a qualifying session doubles your own accepted-work Points for that pull request.{" "}
+      Upload the agent session with your pull request. From the 2026-12 reward month, a qualifying session doubles your own accepted-work Points for that pull request.{" "}
       <a href="/protocol/private-trace-v4.md" className="text-primary underline underline-offset-4 hover:decoration-2">
         Terms
       </a>

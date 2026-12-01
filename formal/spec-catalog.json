@@ -7513,7 +7513,7 @@
     },
     {
       "path": "spec/contributor/traceServer.md",
-      "sha256": "e8453645e402058a5f085b43dbfab913fb821852b94b3205b5ea5b673f686e91",
+      "sha256": "19e7d29a161898ad5799d1fb5d494e71224c718776ffec9ee35ae075d5439a4c",
       "module": "contributor__traceServer",
       "stories": [
         {
@@ -7693,7 +7693,7 @@
         },
         {
           "heading": "Story: Keep one permanent exact trace for a run without letting a ban or race attach new bytes / Simulation samples cover both actors, both keys, both digests and the boundaries",
-          "line": 414,
+          "line": 418,
           "definitions": [
             "byValues",
             "actorValues",
@@ -7740,6 +7740,10 @@
         {
           "target": "../backend/access.md",
           "line": 95
+        },
+        {
+          "target": "../points/journal.md",
+          "line": 380
         }
       ]
     },
@@ -19418,7 +19422,7 @@
     },
     {
       "path": "spec/points/index.md",
-      "sha256": "d7ac31ead268517c2443ee3b07584b4d5ce1315cf8841fd38c5421eee9c377e2",
+      "sha256": "810493a72864c812179e41844a500d968f3d0dfb40872f732e1c69d2408411d1",
       "module": "points",
       "stories": [],
       "rules": [],
@@ -19426,135 +19430,135 @@
       "references": [
         {
           "target": "./journal.md",
-          "line": 11
-        },
-        {
-          "target": "./periods.md",
           "line": 12
         },
         {
-          "target": "./participation.md",
+          "target": "./periods.md",
           "line": 13
         },
         {
-          "target": "./payoutRecognition.md",
+          "target": "./participation.md",
           "line": 14
         },
         {
-          "target": "./rewardWeights.md",
+          "target": "./payoutRecognition.md",
           "line": 15
         },
         {
-          "target": "./workUnits.md",
+          "target": "./rewardWeights.md",
           "line": 16
         },
         {
-          "target": "./authorship.md",
+          "target": "./workUnits.md",
           "line": 17
         },
         {
-          "target": "./referenceDiscussion.md",
+          "target": "./authorship.md",
           "line": 18
         },
         {
-          "target": "./allocation.md",
+          "target": "./referenceDiscussion.md",
           "line": 19
         },
         {
-          "target": "./reviews.md",
+          "target": "./allocation.md",
           "line": 20
         },
         {
-          "target": "./penalties.md",
+          "target": "./reviews.md",
           "line": 21
         },
         {
-          "target": "./scoringPolicy.md",
+          "target": "./penalties.md",
           "line": 22
         },
         {
-          "target": "./historicalImport.md",
+          "target": "./scoringPolicy.md",
           "line": 23
         },
         {
-          "target": "./corrections.md",
+          "target": "./historicalImport.md",
           "line": 24
         },
         {
-          "target": "./reviewedHistory.md",
+          "target": "./corrections.md",
           "line": 25
         },
         {
-          "target": "./assessmentAudit.md",
+          "target": "./reviewedHistory.md",
           "line": 26
         },
         {
-          "target": "./quotaRecovery.md",
+          "target": "./assessmentAudit.md",
           "line": 27
         },
         {
-          "target": "./evaluations.md",
+          "target": "./quotaRecovery.md",
           "line": 28
         },
         {
-          "target": "./disputes.md",
+          "target": "./evaluations.md",
           "line": 29
         },
         {
-          "target": "./census.md",
+          "target": "./disputes.md",
           "line": 30
         },
         {
-          "target": "./window.md",
+          "target": "./census.md",
           "line": 31
         },
         {
-          "target": "./ingestion.md",
+          "target": "./window.md",
           "line": 32
         },
         {
-          "target": "./localGitObjects.md",
+          "target": "./ingestion.md",
           "line": 33
         },
         {
-          "target": "./keptNodeAnswers.md",
+          "target": "./localGitObjects.md",
           "line": 34
         },
         {
-          "target": "./collectionMemo.md",
+          "target": "./keptNodeAnswers.md",
           "line": 35
         },
         {
-          "target": "./collectorToken.md",
+          "target": "./collectionMemo.md",
           "line": 36
         },
         {
-          "target": "./recovery.md",
+          "target": "./collectorToken.md",
           "line": 37
         },
         {
-          "target": "./projectionTransport.md",
+          "target": "./recovery.md",
           "line": 38
         },
         {
-          "target": "./publication.md",
+          "target": "./projectionTransport.md",
           "line": 39
         },
         {
-          "target": "./protectedMonths.md",
+          "target": "./publication.md",
           "line": 40
         },
         {
-          "target": "./modelAttribution.md",
+          "target": "./protectedMonths.md",
           "line": 41
         },
         {
-          "target": "./profiles.md",
+          "target": "./modelAttribution.md",
           "line": 42
         },
         {
-          "target": "./retainedFreshness.md",
+          "target": "./profiles.md",
           "line": 43
+        },
+        {
+          "target": "./retainedFreshness.md",
+          "line": 44
         }
       ]
     },
@@ -19670,18 +19674,18 @@
     },
     {
       "path": "spec/points/journal.md",
-      "sha256": "798d8e8859f2ed174f1af532609c03671ca5f5cc2f3e01f1bc8b278100f7e83a",
+      "sha256": "d9175b52ff1b8a935774d3d97a22ad7207ef90d4adbe23ff2c0ddb7e3cbc073d",
       "module": "points__journal",
       "stories": [
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution",
-          "line": 64
+          "line": 75
         }
       ],
       "rules": [
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Revisions bind a key, a recorded rule and a reconciling decision",
-          "line": 66,
+          "line": 77,
           "definitions": [
             "Category",
             "SourceRule",
@@ -19708,14 +19712,14 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Undecided policy is refused: an upheld dispute appends no correction",
-          "line": 151,
+          "line": 165,
           "definitions": [
             "alwaysNoUpheldDisputeCorrection"
           ]
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / The latest revision of a key is its current value",
-          "line": 162,
+          "line": 176,
           "definitions": [
             "latest",
             "revisionById",
@@ -19731,7 +19735,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Work units are formed, promoted and accepted inside the journal",
-          "line": 187,
+          "line": 201,
           "definitions": [
             "canFormUnit",
             "formUnit",
@@ -19745,7 +19749,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / One current accepted unit is credited once with its whole value",
-          "line": 212,
+          "line": 226,
           "definitions": [
             "UnitCredit",
             "firstDecisionAllowed",
@@ -19756,7 +19760,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / One verified accepted source creates one first revision per key",
-          "line": 255,
+          "line": 269,
           "definitions": [
             "SourceActor",
             "SourceEvidence",
@@ -19769,8 +19773,23 @@
           ]
         },
         {
+          "heading": "Story: Preserve accepted work and correct unpaid attribution / A qualifying trace doubles its author's own share of a credited unit once, from December 2026",
+          "line": 310,
+          "definitions": [
+            "traceDoublingFrom",
+            "TraceDoublingInput",
+            "doublingBinds",
+            "canCreditTraceDoubling",
+            "creditTraceDoubling",
+            "canRescoreTraceDoubling",
+            "rescoreTraceDoubling",
+            "lawTraceDoublingIsAcceptedWork",
+            "sometimesTraceDoubled"
+          ]
+        },
+        {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Only an exact fresh collection can journal an unseen allocated review omitted from its rolling score",
-          "line": 296,
+          "line": 349,
           "definitions": [
             "OmittedReviewWindow",
             "allocatedBeforeSnapshot",
@@ -19780,7 +19799,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / An evaluated award comes only from an admitted reviewed manifest",
-          "line": 325,
+          "line": 378,
           "definitions": [
             "canAdmitManifest",
             "admitManifest",
@@ -19792,7 +19811,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A recorded award follows the latest complete snapshot's score",
-          "line": 349,
+          "line": 402,
           "definitions": [
             "rescoreBasis",
             "canRescoreUnit",
@@ -19801,7 +19820,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A reallocation keeps the unit's whole value and changes only its recipients",
-          "line": 379,
+          "line": 432,
           "definitions": [
             "latestValueDecision",
             "canReallocateUnit",
@@ -19811,7 +19830,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A source re-scored by the ingestion producer appends a reassessment",
-          "line": 413,
+          "line": 466,
           "definitions": [
             "canRescoreSource",
             "rescoreSource"
@@ -19819,7 +19838,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / An evaluated award changes only by a reviewed manifest decision, an omission zero or the incident recovery",
-          "line": 449,
+          "line": 502,
           "definitions": [
             "canDecideEvaluation",
             "decideEvaluation",
@@ -19832,7 +19851,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A penalty revision records the debit applied against the month's credit",
-          "line": 501,
+          "line": 554,
           "definitions": [
             "PenaltyEvidence",
             "requestOf",
@@ -19846,7 +19865,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A retained-batch award the batch no longer supplies is zeroed once",
-          "line": 550,
+          "line": 603,
           "definitions": [
             "RetainedBatch",
             "batchOwned",
@@ -19857,7 +19876,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A complete newer snapshot zeroes superseded credit inside its window",
-          "line": 580,
+          "line": 633,
           "definitions": [
             "SourceCoverage",
             "ReviewOmission",
@@ -19886,7 +19905,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A later assessment that reaches an October-protected source holds the overlapping work and records each hold",
-          "line": 686,
+          "line": 739,
           "definitions": [
             "octoberOriginalContributorReason",
             "octoberReviewedAcceptedLinesReason",
@@ -19919,7 +19938,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / An owner-reviewed duplicate retirement zeroes the October pool it covers",
-          "line": 775,
+          "line": 828,
           "definitions": [
             "canRetireDuplicate",
             "retireDuplicate",
@@ -19928,7 +19947,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / An owner-reviewed recipient correction redivides the October pool it covers",
-          "line": 805,
+          "line": 858,
           "definitions": [
             "canCorrectRecipients",
             "correctRecipients",
@@ -19937,7 +19956,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Payout recognition is appended once per recipient, project and cycle",
-          "line": 837,
+          "line": 890,
           "definitions": [
             "recognitionKey",
             "recognizedIn",
@@ -19951,7 +19970,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A frozen reward period, a removed PR and a ban never rewrite recorded Points",
-          "line": 874,
+          "line": 927,
           "definitions": [
             "canFreeze",
             "freeze",
@@ -19967,7 +19986,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / History is append-only, chained and never moves an occurrence time",
-          "line": 902,
+          "line": 955,
           "definitions": [
             "stepAppendOnly",
             "chainsTo",
@@ -19980,7 +19999,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Public totals are views of the latest revisions, with penalties bounded by the month's credit",
-          "line": 936,
+          "line": 989,
           "definitions": [
             "isLatest",
             "shareOf",
@@ -20008,7 +20027,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Credited, corrected, penalized, recognized and frozen states are reachable",
-          "line": 1002,
+          "line": 1055,
           "definitions": [
             "sometimesUnitCredited",
             "sometimesRescored",
@@ -20032,7 +20051,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Simulation samples bind matching and mismatched evidence",
-          "line": 1028,
+          "line": 1081,
           "definitions": [
             "gValues",
             "unitValues",
@@ -20073,6 +20092,11 @@
             "creditValues",
             "requestedValues",
             "totalValues",
+            "catValues",
+            "keyDoubling",
+            "decemberUnit",
+            "doublingValues",
+            "eval_witness_sometimesTraceDoubled",
             "eval_witness_sometimesRetainedOmissionZeroed",
             "eval_witness_sometimesIncidentRecovered",
             "eval_witness_sometimesJointAbsorbedOwnRecord",
@@ -20103,63 +20127,67 @@
         },
         {
           "target": "./participation.md",
-          "line": 27
+          "line": 32
         },
         {
           "target": "./evaluations.md",
-          "line": 30
+          "line": 35
+        },
+        {
+          "target": "../contributor/traceServer.md",
+          "line": 49
         },
         {
           "target": "./scoringPolicy.md",
-          "line": 43
+          "line": 54
         },
         {
           "target": "./penalties.md",
-          "line": 46
+          "line": 57
         },
         {
           "target": "./periods.md",
-          "line": 48
+          "line": 59
         },
         {
           "target": "./reviewedHistory.md",
-          "line": 62
+          "line": 73
         },
         {
           "target": "./disputes.md",
-          "line": 155
+          "line": 169
         },
         {
           "target": "./workUnits.md",
-          "line": 189
+          "line": 203
         },
         {
           "target": "./reviews.md",
-          "line": 298
+          "line": 351
         },
         {
           "target": "./evaluations.md",
-          "line": 327
+          "line": 380
         },
         {
           "target": "./scoringPolicy.md",
-          "line": 352
+          "line": 405
         },
         {
           "target": "./reviewedHistory.md",
-          "line": 777
+          "line": 830
         },
         {
           "target": "./reviewedHistory.md",
-          "line": 807
+          "line": 860
         },
         {
           "target": "./payoutRecognition.md",
-          "line": 839
+          "line": 892
         },
         {
           "target": "./allocation.md",
-          "line": 845
+          "line": 898
         }
       ]
     },
@@ -21879,18 +21907,18 @@
     },
     {
       "path": "spec/points/rewardWeights.md",
-      "sha256": "ef1df006fc9df6890273db13c634f0f5b281ef4afc4150057a8bc34713b2cd91",
+      "sha256": "8f1563b6bbc8c38bf4934809f64c85dad33dc27148aa742875f86ec290dab2ca",
       "module": "points__rewardWeights",
       "stories": [
         {
           "heading": "Story: Derive each month's reward weights from accepted work only",
-          "line": 28
+          "line": 29
         }
       ],
       "rules": [
         {
           "heading": "Story: Derive each month's reward weights from accepted work only / Penalty requests consume a month's accepted-work credit in recorded order",
-          "line": 30,
+          "line": 31,
           "definitions": [
             "Consumption",
             "takeFrom",
@@ -21910,7 +21938,7 @@
         },
         {
           "heading": "Story: Derive each month's reward weights from accepted work only / A month's net weight is its accepted-work credit less its applied debits",
-          "line": 71,
+          "line": 72,
           "definitions": [
             "Entry",
             "PointWeight",
@@ -21930,7 +21958,7 @@
         },
         {
           "heading": "Story: Derive each month's reward weights from accepted work only / Payout exclusions cover whole months and leave every other weight unchanged",
-          "line": 102,
+          "line": 103,
           "definitions": [
             "Relationship",
             "Exclusion",
@@ -21947,7 +21975,7 @@
         },
         {
           "heading": "Story: Derive each month's reward weights from accepted work only / One month's weights follow the journal until settlement freezes them",
-          "line": 132,
+          "line": 133,
           "definitions": [
             "WeightsPhase",
             "MonthlyWeights",
@@ -21977,7 +22005,7 @@
         },
         {
           "heading": "Story: Derive each month's reward weights from accepted work only / Witnesses show exclusion, penalty netting, frozen stability and bans",
-          "line": 203,
+          "line": 204,
           "definitions": [
             "sometimesExcludedActorRemoved",
             "sometimesPenaltyNetted",
@@ -22008,15 +22036,15 @@
       "references": [
         {
           "target": "../backend/projects.md",
-          "line": 21
+          "line": 22
         },
         {
           "target": "../settlement/monthly.md",
-          "line": 23
+          "line": 24
         },
         {
           "target": "./periods.md",
-          "line": 24
+          "line": 25
         }
       ]
     },
@@ -22282,18 +22310,18 @@
     },
     {
       "path": "spec/points/workUnits.md",
-      "sha256": "8dd5265c80ea6af2106e0706ade3d932b76daae8adaa9cdd00d0965125dd8e35",
+      "sha256": "8aa444b46ddb7d4e41d65aba5fa8a999acc0874d94132346427faa0aef95131f",
       "module": "points__workUnits",
       "stories": [
         {
           "heading": "Story: Value one logical work unit once",
-          "line": 25
+          "line": 27
         }
       ],
       "rules": [
         {
           "heading": "Story: Value one logical work unit once / Current units are disjoint in PRs and commits",
-          "line": 27,
+          "line": 29,
           "definitions": [
             "Unit",
             "Units",
@@ -22308,7 +22336,7 @@
         },
         {
           "heading": "Story: Value one logical work unit once / A new group supersedes every current group it touches, whole",
-          "line": 51,
+          "line": 53,
           "definitions": [
             "Trees",
             "Promotion",
@@ -22326,7 +22354,7 @@
         },
         {
           "heading": "Story: Value one logical work unit once / A no-change promotion adds no unit and no value; missing trees stay unresolved",
-          "line": 84,
+          "line": 86,
           "definitions": [
             "coveredByAccepted",
             "promotionSeen",
@@ -22340,7 +22368,7 @@
         },
         {
           "heading": "Story: Value one logical work unit once / Acceptance and freezing follow the accepted merge and the reward month",
-          "line": 111,
+          "line": 113,
           "definitions": [
             "canAccept",
             "accept",
@@ -22359,7 +22387,7 @@
         },
         {
           "heading": "Story: Value one logical work unit once / Simulation samples join stacked PRs, refuse forks and classify promotions",
-          "line": 144,
+          "line": 146,
           "definitions": [
             "gValues",
             "unitValues",
@@ -22388,7 +22416,7 @@
         },
         {
           "target": "./allocation.md",
-          "line": 54
+          "line": 56
         }
       ]
     },
