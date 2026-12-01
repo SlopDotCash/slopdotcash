@@ -880,6 +880,11 @@ function validateProjectDefinition(value: unknown, { trusted, historical }: Defi
   return project;
 }
 
+/** @throws {never} */
+export function newProjectEscrow(escrow: unknown): unknown {
+  return isRecord(escrow) && Array.isArray(escrow.deployments) && escrow.deployments.length === 0 ? escrow : undefined;
+}
+
 function ownSections(value: unknown): Trusted {
   return isRecord(value) ? { escrow: value.escrow, securityBounty: value.securityBounty } : {};
 }
