@@ -34,9 +34,7 @@ export function ActivationClearance({ runtime, actorId, projectId, revision, onA
     },
   });
   const shown = () => {
-    if (read === undefined || read.status === "running") return (
-        <Skeleton label="Checking clearance" className="h-6 w-24" />
-      );
+    if (read === undefined || read.status === "running") return <Skeleton label="Checking clearance" className="h-6 w-24" />;
     if (read.status === "failed") return read.message;
     if (read.value.kind === "lost") return read.value.message;
     const current = activationClearance(read.value.overview, projectId, revision);

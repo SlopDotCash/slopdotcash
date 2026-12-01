@@ -40,10 +40,7 @@ function Frame({ children }: { children: ReactNode }) {
 function Inventory({ runtime, actorId, lookup, attempt, onEdit, onRetry }: { runtime: PageRuntime; actorId: string; lookup: EvidenceRun; attempt: number; onEdit: () => void; onRetry: () => void }) {
   const [selected, setSelected] = useState<string | null>(null);
   const read = useRun(runtime, `evidence:${actorId}:${lookup.assessmentId}:${lookup.runId}:${attempt}`, () => evidenceInventory(actorId, lookup), "Evidence could not be loaded");
-  if (read === undefined || read.status === "running")
-    return (
-      <Skeleton shape="table" label="Loading" />
-    );
+  if (read === undefined || read.status === "running") return <Skeleton shape="table" label="Loading" />;
   if (read.status === "failed")
     return (
       <Alert variant="destructive">
