@@ -4,7 +4,7 @@ import { sha256Hex, webCrypto } from "@repo/platform/crypto";
 import { reportDepositItem } from "@repo/security/client";
 import { Effect, Exit, Layer, ManagedRuntime } from "effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import { type Hex, decodeFunctionData, encodeAbiParameters, pad, parseAbi, toEventSelector } from "viem";
+import { type Hex, decodeFunctionData, encodeAbiParameters, encodeFunctionData, pad, parseAbi, toEventSelector } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { overLimitNotice } from "../gen/backend__backlogRule.ts";
@@ -1067,7 +1067,7 @@ interface Mined {
   readonly logs: ReadonlyArray<{ address: string; topics: string[]; data: string }>;
 }
 
-function fakeChain(options: { atomic: boolean; unclear?: boolean; batchError?: Error }) {
+function fakeChain(options: { atomic: boolean; unclear?: boolean; batchError?: Error; edit?: (call: { to: string; data: string }) => { to: string; data: string } }) {
   let chain = 1n;
   let finalized = 0n;
   const allowances = new Map<string, bigint>();
@@ -1111,7 +1111,8 @@ function fakeChain(options: { atomic: boolean; unclear?: boolean; batchError?: E
         if (method === "eth_sendTransaction") {
           savedAtPrompt.push(sessionStorage.getItem(watchedKey));
           if (options.unclear === true) throw Object.assign(new Error("The wallet lost the request."), { code: -32603 });
-          return mine(first as unknown as { to: string; data: string }).hash;
+          const asked = first as unknown as { to: string; data: string };
+          return mine(options.edit?.(asked) ?? asked).hash;
         }
         if (method === "wallet_sendCalls") {
           savedAtPrompt.push(sessionStorage.getItem(watchedKey));
@@ -1361,6 +1362,43 @@ describe("Pay from a wallet and follow the deposit to final", () => {
     expect(result).toEqual({ denied: true, phase: retained ? "Unclear" : "Reviewed", batched: !fallback, saved: retained ? chain.savedAtPrompt[0] : null, again: fallback, recovered: retained ? "Unclear" : undefined, kept: !fallback });
     expect(chain.seen.filter((method) => method === "wallet_sendCalls" || method === "eth_sendTransaction")).toEqual(fallback ? ["wallet_sendCalls", "eth_sendTransaction"] : ["wallet_sendCalls"]);
     expect(chain.mined.map((call) => decodeFunctionData({ abi: depositAbi, data: call.input as Hex }).functionName)).toEqual(fallback ? ["approve"] : []);
+  });
+
+  const otherAddress = `0x${"5".repeat(40)}`;
+  const approveData = (spender: string, amount: bigint) => encodeFunctionData({ abi: depositAbi, functionName: "approve", args: [spender as Hex, amount] });
+  it.each([
+    { edited: "a raised spending cap", token: slop.address, spender: robinhood.contract, amount: BigInt(slopAmount) * 5n, approval: ["Reviewed", "ApprovalConfirmed"], error: "", included: ["Received", "Sent"], calls: 2 },
+    { edited: "a lowered spending cap", token: slop.address, spender: robinhood.contract, amount: BigInt(slopAmount) - 1n, approval: ["Sent", "Quiet"], error: "This transaction does not match the pending wallet action. Check its hash in your wallet.", included: null, calls: 1 },
+    { edited: "another spender", token: slop.address, spender: otherAddress, amount: BigInt(slopAmount) * 5n, approval: ["Sent", "Quiet"], error: "This transaction does not match the pending wallet action. Check its hash in your wallet.", included: null, calls: 1 },
+    { edited: "another token", token: otherAddress, spender: robinhood.contract, amount: BigInt(slopAmount) * 5n, approval: ["Sent", "Quiet"], error: "This transaction does not match the pending wallet action. Check its hash in your wallet.", included: null, calls: 1 },
+  ])("an approval sent with $edited settles only if it covers the way", async ({ token, spender, amount, approval, error, included, calls }) => {
+    const chain = fakeChain({ atomic: false, edit: (call) => (decodeFunctionData({ abi: depositAbi, data: call.data as Hex }).functionName === "approve" ? { to: token, data: approveData(spender, amount) } : call) });
+    chain.watch(feeDepositKey(pullItem));
+    const { fetch } = api({ item: pullRecord([stableWay(), slopWay(slopAmount)]) });
+    const runtime = started(fetch);
+    const result = await runtime.runPromise(Effect.gen(function* () {
+      announce(crypto.randomUUID(), chain.provider);
+      const pay = yield* openPayPage(pullAddress, sessionSlots());
+      yield* pay.connect(yield* walletId);
+      yield* pay.choose(`robinhood-mainnet:${slop.address.toLowerCase()}`);
+      yield* pay.review();
+      yield* pay.pay();
+      const approved = yield* pay.check("");
+      const refused = (yield* pay.shown()).error;
+      if (approved.phase !== "Reviewed") return { approval: [approved.phase, approved.notice], error: refused, included: null };
+      yield* pay.review();
+      yield* pay.pay();
+      const deposited = yield* pay.check("");
+      return { approval: [approved.phase, approved.notice], error: refused, included: [deposited.evidence, deposited.phase] };
+    }));
+    const deposit = chain.mined[1];
+    expect({ ...result, calls: chain.mined.length, deposited: deposit === undefined ? null : decodeFunctionData({ abi: depositAbi, data: deposit.input as Hex }).args[2] }).toEqual({
+      approval,
+      error,
+      included,
+      calls,
+      deposited: calls === 2 ? BigInt(slopAmount) : null,
+    });
   });
 
   it("a batching wallet pays SLOP in one request, and a", async () => {

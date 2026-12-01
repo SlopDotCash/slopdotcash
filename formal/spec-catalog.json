@@ -11182,7 +11182,7 @@
     },
     {
       "path": "spec/frontend/feePages.md",
-      "sha256": "ad8eed3dd64337430802f067cfc8ed1771a1251fe29265bd2b7f11b379e724b1",
+      "sha256": "95b757b677e1c9bf651a0a95cb073aaca935bfe2f6ae3902f13c7f42d33648aa",
       "module": "frontend__feePages",
       "stories": [
         {
@@ -11304,7 +11304,7 @@
         },
         {
           "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / Rules",
-          "line": 332,
+          "line": 336,
           "definitions": [
             "alwaysAttemptSaved",
             "alwaysOnlyDueOffersWays",
@@ -11375,11 +11375,11 @@
         },
         {
           "target": "./batchedDeposit.md",
-          "line": 282
+          "line": 286
         },
         {
           "target": "./ownerVault.md",
-          "line": 297
+          "line": 301
         }
       ]
     },
