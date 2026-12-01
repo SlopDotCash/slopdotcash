@@ -151,8 +151,9 @@ reviewed change into `main` (public values only):
   the build writes the file in another layout, and after formatting the
   change is those two lines)
 
-Run `bun run test:contracts:solana:submission-deposits`; it fails if the
-committed IDL and the build disagree. Record the merged commit as `$COMMIT`.
+Run `bash packages/contracts/solana/scripts/test-submission-deposits.sh` from
+the repository root; it fails if the committed IDL and the build disagree.
+Record the merged commit as `$COMMIT`.
 `anchor build` also writes a `target/deploy/slop_submission_deposits-keypair.json`
 of its own; that is a random throwaway and is not the program key.
 
