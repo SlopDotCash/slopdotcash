@@ -325,6 +325,37 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       exhausted: "AttemptsExhausted",
       exhaustedShown: { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [{ ...item, pullRequest: 17, since: "2026-11-03T03:00:10.000Z", retryAt: null }], next: null } },
     })
+    try orDie(Effect.try(() => {
+      github.world.addRepo({ id: 7002, owner: "ada", name: "beta", nodeId: "R_beta01" })
+      github.world.setPermission("ada/beta", "maya", "write")
+      github.world.addInstallation({ id: 502, account: "ada", repositories: ["beta"], permissions: { metadata: "read" } })
+    }))
+    const betaManifest = JSON.stringify({
+      id: "beta",
+      name: "Beta",
+      status: "active",
+      listingTier: "community",
+      steward: { github: { actorId: "101", nodeId: "U_ada", login: "ada" } },
+      authority: { repositoryId: "7002", repositoryNodeId: "R_beta01" },
+      terms: { repositoryLicense: { state: "unknown", spdx: null, url: null, commitSha: null, fileSha256: null } },
+      repositories: [{ id: "ada/beta", githubUrl: "https://github.com/ada/beta" }],
+      reward: { chain: null, fundingState: "unfunded", committedMinor: "0", paymentMode: "points" },
+      funding: {},
+    })
+    const betaDigest = try sha256Hex(betaManifest)
+    try batch([
+      sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('beta', 1, ${betaManifest}, ${betaDigest}, 'Created', ${seededAt})`,
+      sql`INSERT INTO project_revision_kinds (project_id, revision, kind) VALUES ('beta', 1, 'Created')`,
+      sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('beta', 'active', 1, ${betaManifest}, ${betaDigest}, ${seededAt}, ${seededAt})`,
+      sql`INSERT INTO project_repositories (repository_key, project_id) VALUES ('ada/beta', 'beta')`,
+      sql`INSERT INTO slopbot_deliveries (delivery_id, event, received_at) VALUES ('ia-6', 'pull_request', '2026-11-03T04:00:00.000Z')`,
+      sql`INSERT INTO slopbot_value_requests (delivery_id, installation_id, repository_id, owner, repo, pull_request_number, received_at) VALUES ('ia-6', 502, 7002, 'ada', 'beta', 21, '2026-11-03T04:00:00.000Z')`,
+      sql`INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, outcome, retry_at, updated_at, attempts, incomplete_since)
+        VALUES ('ia-6', 'token-ia-6', '2026-11-03T04:10:00.000Z', 'waiting', 'source-incomplete', ${gapRetry}, ${gapSince}, 1, ${gapSince})`,
+    ])
+    try orDie(Effect.try(() => github.failNext("ada/beta/collaborators/maya/permission", { status: 502 })))
+    const mixedFailure = try inbox({ as: maintainer.githubId })
+    try same(mixedFailure, { status: 503, cache: "private, no-store", body: { error: "github_unavailable" } })
   })
 
   it.effect(`Source-incomplete value requests emit structured sanitized limitation warnings for evidence, group, and work-unit gaps (spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueEvidence.md, "Evidence is complete only when every listed page was read; a page cap never implies coverage")`, () => effect {
