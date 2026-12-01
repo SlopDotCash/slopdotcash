@@ -375,8 +375,10 @@ function traceDoubling(merged: ScoreEvent, binding: TraceBinding | undefined, do
   const thirds = merged.scoreThirds
   if (binding === undefined || unit === undefined || thirds === undefined || thirds <= 0 || !(millisOf(merged.occurredAt) >= traceDoublingFromMs)) return []
   const key = `${merged.actor.id}\u0000${unit}`
-  if (doubled.has(key)) return []
+  const run = `run\u0000${binding.runId}`
+  if (doubled.has(key) || doubled.has(run)) return []
   doubled.add(key)
+  doubled.add(run)
   return [{
     id: `${merged.id}:trace`,
     actor: merged.actor,
