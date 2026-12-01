@@ -28,7 +28,7 @@ let storageRefuses = false;
 
 const objects = Layer.effect(TraceObjects, Effect.gen(function* () {
   const stored = yield* TraceObjects;
-  return { store: (trace: StoredTrace, bytes: Uint8Array) => storageRefuses ? Effect.succeed(false) : stored.store(trace, bytes), read: stored.read };
+  return { store: (trace: StoredTrace, bytes: Uint8Array) => storageRefuses ? Effect.succeed(false) : stored.store(trace, bytes), read: (trace: StoredTrace) => stored.read(trace) };
 })).pipe(Layer.provide(traceObjects(r2).pipe(Layer.provide(webCrypto))));
 const restrictions = Layer.succeed(Restrictions, {
   account: (githubId) => Effect.succeed({ banned: bans.has(githubId) }),
