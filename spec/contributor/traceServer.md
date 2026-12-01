@@ -407,7 +407,7 @@ pure def openedNodes(s: TraceServer): Set[str] =
 pure def qualifyingTrace(s: TraceServer, author: int, project: int, repository: str, prNode: str, mergedAt: int,
   versionFour: bool, structural: bool, firstDigest: bool): bool =
   recordedSkillRun(s, author, project, repository, prNode) and s.state == Finalized and s.attached != ""
-    and s.finalizedAt <= mergedAt and openedNodes(s) == Set(prNode) and versionFour and structural and firstDigest
+    and s.finalizedAt <= mergedAt and openedNodes(s).subseteq(Set(prNode)) and Set(prNode).subseteq(openedNodes(s)) and versionFour and structural and firstDigest
 pure def sometimesSingleOpenedFinalized(s: TraceServer): bool = s.state == Finalized and openedNodes(s).size() == 1
 ```
 
