@@ -383,9 +383,11 @@ pure def alwaysFrozenOriginalOnly(e: Enforcement): bool = e.frozen.subseteq(e.or
 The Umia fork decision (27 October 2026) uses this record, the one kind of
 exemption, an owner-approved admission (`POST
 /api/v1/admin/vetting/exemptions`, migration `0102`). The approving
-administrator need not have repository access, and an ordinary owner never
-grants themselves one: the approver is neither the steward nor the listing
-account. The registered creator or individual steward must currently hold
+administrator need not have repository access. An ordinary owner never grants
+themselves one, because only a platform administrator can; an administrator
+may exempt a project they steward or listed (operator decision, 1 December
+2026), and the record names them as the approver, so the public grant shows
+it. The registered creator or individual steward must currently hold
 write or maintain authority read through the Slopbot installation on that
 repository (`workers/slopbot/repository-access.ts`); an organization is never
 the collaborator identity. The record binds the current revision and its
@@ -406,7 +408,7 @@ type StewardCheck = { actor: int, repository: int, access: Access }
 type GrantRequest = { id: int, repository: int, revision: int, manifestDigest: int, steward: int,
   check: StewardCheck, decision: int, reason: int, confirmed: bool }
 pure def canGrantExemption(e: Enforcement, by: int, fence: Fence, request: GrantRequest): bool =
-  e.administrators.contains(by) and by != e.steward and by != e.creator and e.revision > 0 and fenced(e, fence) and e.restriction == Clear and
+  e.administrators.contains(by) and e.revision > 0 and fenced(e, fence) and e.restriction == Clear and
   e.repositories.includes(request.repository) and request.id > 0 and not(e.grants.some(g => g.id == request.id)) and
   not(e.exempt.contains(request.repository)) and request.revision == e.revision and request.steward == e.steward and
   (request.check.actor == e.steward or request.check.actor == e.creator) and request.check.repository == request.repository and
