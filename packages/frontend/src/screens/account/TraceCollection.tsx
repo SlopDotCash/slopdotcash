@@ -17,7 +17,8 @@ const termsLabels: Readonly<Record<TraceTermsVersion, string>> = {
 };
 
 const doublingLabels: Readonly<Record<TraceDoubling, string>> = {
-  eligible: "Counts double when merged",
+  eligible: "Qualifies (checked at merge)",
+  older_terms: "Not eligible: uploaded under earlier terms",
   not_checked: "Not eligible: not checked",
   no_pull_request: "Not eligible: no pull request recorded",
   several_pull_requests: "Not eligible: more than one pull request",
@@ -26,6 +27,8 @@ const doublingLabels: Readonly<Record<TraceDoubling, string>> = {
   unknown_cleaner: "Not eligible: unknown session cleaner",
   identity_mismatch: "Not eligible: model or client differs from the run",
   repository_mismatch: "Not eligible: different repository",
+  invalid_window: "Not eligible: session times missing or after upload",
+  missing_commit: "Not eligible: no end commit recorded",
   too_few_events: "Not eligible: no agent work recorded",
 };
 
@@ -41,7 +44,7 @@ function TracesList({ listing, busy, onMore }: { listing: TraceListing; busy: bo
   return (
     <>
       <p className="text-xs text-muted-foreground">
-        Your traces ({countFormat.format(totals.traces)}) · eligible {countFormat.format(totals.eligible)}
+        Your traces ({countFormat.format(totals.traces)}) · qualifying {countFormat.format(totals.eligible)}
       </p>
       <div className="overflow-x-auto">
         <Table label="Finalized traces">
@@ -87,7 +90,7 @@ export function TraceCollection({ runtime, githubId }: { runtime: PageRuntime; g
 
   const lead = (
     <p className="text-sm text-muted-foreground">
-      Upload the agent session with your pull request and its accepted-work Points count double.{" "}
+      Upload the agent session with your pull request. From the 2026-12 reward month, once Slop's scoring records it, a qualifying session doubles your own accepted-work Points for that pull request.{" "}
       <a href="/protocol/private-trace-v4.md" className="text-primary underline underline-offset-4 hover:decoration-2">
         Terms
       </a>

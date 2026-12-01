@@ -41,6 +41,7 @@ schema QualifiedRow {
   readonly pull_request_node_id: string
   readonly trace_sha256: string
   readonly finalized_at: string
+  readonly qualified_at: string
 }
 
 effect function withBusyD1<A, E, R>(program: A!E!R) {
@@ -117,7 +118,7 @@ effect function qualifiedTraces(query: URLSearchParams) {
   const cursor = try cursorOf(query)
   const cursorAt = cursor?.at ?? null
   const cursorRunId = cursor?.runId ?? null
-  const found = try rows(QualifiedRow, sql`SELECT run.id, run.github_user_id, run.project_id, run.repository, run.trace_sha256, run.finalized_at,
+  const found = try rows(QualifiedRow, sql`SELECT run.id, run.github_user_id, run.project_id, run.repository, run.trace_sha256, run.finalized_at, check_row.at AS qualified_at,
       (SELECT opened.github_object_id FROM run_progress_events opened
         WHERE opened.run_id = run.id AND opened.kind = 'pull_request_opened' AND opened.source = 'agent' AND opened.github_object_id IS NOT NULL
         LIMIT 1) AS pull_request_node_id
@@ -127,8 +128,8 @@ effect function qualifiedTraces(query: URLSearchParams) {
       AND ${doublingSql} = 'eligible'
       AND NOT EXISTS (SELECT 1 FROM points_members member WHERE member.github_id = run.github_user_id AND member.closed_at IS NOT NULL)
       AND NOT EXISTS (SELECT 1 FROM project_maintainer_bans b JOIN project_enforcements e ON e.id = b.enforcement_id WHERE b.github_id = run.github_user_id AND NOT EXISTS (SELECT 1 FROM project_account_reinstatements released WHERE released.ban_enforcement_id = b.enforcement_id AND released.github_id = b.github_id))
-      AND (${cursorAt} IS NULL OR run.finalized_at > ${cursorAt} OR (run.finalized_at = ${cursorAt} AND run.id > ${cursorRunId}))
-    ORDER BY run.finalized_at, run.id
+      AND (${cursorAt} IS NULL OR check_row.at > ${cursorAt} OR (check_row.at = ${cursorAt} AND run.id > ${cursorRunId}))
+    ORDER BY check_row.at, run.id
     LIMIT ${feedPageSize + 1}`)
   const shown = found.slice(0, feedPageSize)
   const last = shown[shown.length - 1]
@@ -142,11 +143,11 @@ effect function qualifiedTraces(query: URLSearchParams) {
       traceSha256: row.trace_sha256,
       finalizedAt: row.finalized_at,
     })),
-    nextCursor: found.length > feedPageSize && last !== undefined ? `${last.finalized_at}|${last.id}` : null,
+    nextCursor: found.length > feedPageSize && last !== undefined ? `${last.qualified_at}|${last.id}` : null,
   }
 }
 
-const licensingRetired = refuse(410, "licensing_retired", "Trace licensing has ended and no trace was sold. Uploaded traces now count double instead.")
+const licensingRetired = refuse(410, "licensing_retired", "Trace licensing has ended and no trace was sold. Uploaded traces are collected instead.")
 
 export const traceCollectionRoutes = Layer.mergeAll(
   handleRaw(tracesMeRoute, (input) => withBusyD1(effect {

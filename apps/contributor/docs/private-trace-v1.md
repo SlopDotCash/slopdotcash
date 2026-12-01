@@ -438,8 +438,8 @@ exported. Every licence and every licensing setting was withdrawn, and Slop
 kept an append-only record of the withdrawal. No trace is licensed again,
 whatever version it was uploaded under. The account setting is now "Collect
 traces" (`/account#trace-licensing`): it lists your uploaded traces and shows
-whether each one counts double. The contributor skill offers upload under
-this version.
+whether each one qualifies for the doubling below. The contributor skill
+offers upload under this version.
 
 ### Consent and default upload
 
@@ -462,9 +462,12 @@ does not upload an agent trace.
 
 ### Double accepted-work Points
 
-From the 2026-12 reward month, a merged pull request whose qualifying trace
-was uploaded earns double accepted-work Points for the uploader's own share of
-that work unit. The doubling applies once per work unit. It never applies to
+A merged pull request whose qualifying trace was uploaded earns double
+accepted-work Points for the uploader's own share of that work unit. Slop
+records the doubling from the 2026-12 reward month, once the scoring change
+that reads the qualifications below is released; until then no doubling is
+recorded, and no month before 2026-12 is ever doubled. The doubling applies
+once per work unit. It never applies to
 another author's share, to review credit, to evaluated awards, or to
 participation or payout recognition, and penalty debits still apply. Because
 Points set monthly reward shares, a doubled share changes how a funded
@@ -473,6 +476,8 @@ not change.
 
 A trace qualifies only when all of these hold:
 
+- it was uploaded under this version, `private-trace-v4`; a trace uploaded
+  under version 1, 2 or 3 keeps that version's terms and does not double;
 - it was uploaded and finalized on a Slop run its uploader created through
   their own authenticated session, for the pull request's project and
   repository;
@@ -484,12 +489,14 @@ A trace qualifies only when all of these hold:
 - when it was finalized, Slop checked inside its own service, without
   returning the body to anyone, that the file is a session record of the
   published session cleaner, names the run's provider, model, client and
-  repository, and records agent work. Slop keeps only the outcome of that
-  check, its validator version and a reason code.
+  repository, records start and end times no later than the upload and the
+  run's end commit, and records agent work. Slop keeps only the outcome of
+  that check, its validator version and a reason code.
 
-A trace that does not qualify costs nothing; it earns no doubling. Acceptance
-still decides the Points: a trace never turns rejected work into accepted
-work.
+The session record is prepared on the contributor's machine, so this check is
+structural: it cannot prove that a record is complete or genuine. A trace that
+does not qualify costs nothing; it earns no doubling. Acceptance still decides
+the Points: a trace never turns rejected work into accepted work.
 
 ### Required scope and permitted records
 

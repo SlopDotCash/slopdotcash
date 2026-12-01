@@ -7,7 +7,7 @@ CREATE TABLE trace_qualifications (
   outcome TEXT NOT NULL CHECK (outcome IN ('qualified', 'unqualified')),
   reason TEXT NOT NULL CHECK (reason IN (
     'session_export', 'not_session_export', 'unknown_cleaner', 'identity_mismatch',
-    'repository_mismatch', 'too_few_events'
+    'repository_mismatch', 'invalid_window', 'missing_commit', 'too_few_events'
   )),
   at TEXT NOT NULL,
   CHECK ((outcome = 'qualified') = (reason = 'session_export'))

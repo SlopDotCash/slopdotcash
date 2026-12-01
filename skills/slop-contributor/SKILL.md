@@ -97,9 +97,10 @@ Read the project page for current scope, rewards and funding. Only these exist:
   that scored nothing else, through a reviewed Slop pull request. You cannot
   request one by issue.
 
-Usage, tokens, traces, stars and forks never change Points or payment. Awards,
-funding and payment are never promised until the project's live terms and
-finalized chain evidence show them.
+Usage, tokens, stars and forks never change Points or payment; a trace changes
+them only through the session-record doubling below. Awards, funding and
+payment are never promised until the project's live terms and finalized chain
+evidence show them.
 
 ## Rules that always apply
 
@@ -287,8 +288,8 @@ before submitting.
 - Measured usage and signed receipts are optional; `run-receipt.mjs preview`
   discloses what would be read and published. Declining never blocks
   submission. A qualifying session record doubles the author's own
-  accepted-work Points for that PR from the 2026-12 reward month; Slop applies
-  it, so never claim a trace bonus.
+  accepted-work Points for that PR from the 2026-12 reward month, once Slop's
+  scoring records it; Slop applies it, so never claim a trace bonus.
 
 Model identity and usage are self-reported. Device signatures prove byte
 continuity, not billing, model execution, effort or quality. Accepted

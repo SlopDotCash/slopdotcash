@@ -8,6 +8,7 @@ export type TraceTermsVersion = Schema.Schema.Type<typeof TraceTermsVersionSchem
 
 export const TraceDoublingSchema = Schema.Literals([
   "eligible",
+  "older_terms",
   "not_checked",
   "no_pull_request",
   "several_pull_requests",
@@ -16,6 +17,8 @@ export const TraceDoublingSchema = Schema.Literals([
   "unknown_cleaner",
   "identity_mismatch",
   "repository_mismatch",
+  "invalid_window",
+  "missing_commit",
   "too_few_events",
 ])
 export type TraceDoubling = Schema.Schema.Type<typeof TraceDoublingSchema>
