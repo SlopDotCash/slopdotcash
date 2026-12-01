@@ -161,6 +161,51 @@ pure def sometimesNonEmptyReadAgain(r: ReadAhead): bool =
 pure def sometimesFailureAfterWarmedPage(r: ReadAhead): bool = r.phase == ReadFailed and r.taken.size() > 0
 ```
 
+### A collection answers every history page from one copy of each repository's journals when the feed serves them
+
+The operator decision of 1 December 2026: a collection asked the feed
+about every outcome, two requests each, to read two journals of about 1,600
+records, and a retried stage asked them all again one at a time. When the
+feed serves whole journals
+([public feeds](./publicFeeds.md), "A whole-journal page serves one
+registered repository's records up to a through bound"), the collection
+reads, once for each repository it meets, that repository's work-unit
+journal and then its value journal, and the in-order reader takes every
+history page from that copy instead of the feed. A page from the copy is
+the page the feed would answer at the copy's boundary: a single history is
+the repository's value records with that pull request number, in sequence
+order; a joint history is every copied record that names the pull request
+as a source together with all of its predecessors, counted whole, under the
+copy's through sequence. Every work-unit journal of one collection is read
+at the through sequence of the first, and each value journal after its
+repository's work-unit journal, so a joint record never names an earlier
+value record the copy lacks. A journal is copied only whole: its rows rise
+in sequence up to the boundary, every record's bytes match its digest and
+their count is the promised total; anything else, a later page that names
+another boundary, or a predecessor the copy lacks, refuses the read as an
+invalid feed answer does. The copy is kept for the whole collection, so a
+retried stage reads nothing again, and records published after it are for
+the next collection. With the copy nothing is read ahead. A feed that does
+not serve whole journals refuses the first request, and the collection
+then reads page by page as above; each attempt of a retried stage runs
+its own read-ahead. One structured line counts the repositories, requests
+and records copied.
+
+```quint
+pure def copyComplete(rowCount: int, promised: int, lastSequence: int, copyThrough: int): bool =
+  rowCount >= 0 and rowCount == promised and lastSequence <= copyThrough
+pure def copyAnswers(throughAsked: bool, askedThrough: int, copyThrough: int): bool =
+  not(throughAsked) or askedThrough == copyThrough
+pure def copyReadsAhead(copied: bool, concurrency: int, outcomeCount: int): bool =
+  not(copied) and readsAhead(concurrency, outcomeCount)
+pure def lawShortCopyRefused(rowCount: int, promised: int, lastSequence: int, copyThrough: int): bool =
+  (rowCount != promised or lastSequence > copyThrough) implies not(copyComplete(rowCount, promised, lastSequence, copyThrough))
+pure def lawCopyKeepsOneBoundary(askedThrough: int, copyThrough: int): bool =
+  askedThrough != copyThrough implies not(copyAnswers(true, askedThrough, copyThrough))
+pure def lawCopyReadsNothingAhead(concurrency: int, outcomeCount: int): bool =
+  not(copyReadsAhead(true, concurrency, outcomeCount))
+```
+
 ### Simulation samples cover no read-ahead, a bounded window, a non-empty page and a dropped one
 
 These sets bound simulation only.

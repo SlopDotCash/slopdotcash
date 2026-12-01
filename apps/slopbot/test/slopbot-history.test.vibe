@@ -74,6 +74,30 @@ effect function appendJoint(db: D1Database, sources: ReadonlyArray<number>, clai
   return digest
 }
 
+function valueRecord(pull: number, digit: string, padding: number) {
+  return JSON.stringify({
+    schemaVersion: "slop-value-record:v1",
+    projectId: "alpha",
+    repository: "ada/alpha",
+    repositoryNodeId: "R_alpha01",
+    repositoryDatabaseId: 7001,
+    pullRequestNodeId: `PR_${pull}`,
+    pullRequestNumber: pull,
+    headSha: digit.repeat(40),
+    sourceDigest: digit.repeat(64),
+    supersedes: null,
+    revisionReason: null,
+    padding: "p".repeat(padding),
+  })
+}
+
+effect function appendValue(db: D1Database, pull: number, digit: string, padding = 0) {
+  const recordJson = valueRecord(pull, digit, padding)
+  const digest = try sha256Hex(recordJson)
+  try promise(() => db.prepare("INSERT INTO slopbot_value_journal (record_digest, assessment_key, repository_node_id, pull_request_node_id, head_sha, source_digest, supersedes, record_json, recorded_at) VALUES (?, ?, 'R_alpha01', ?, ?, ?, NULL, ?, ?)").bind(digest, digit.repeat(63) + "f", `PR_${pull}`, digit.repeat(40), digit.repeat(64), recordJson, seededAt).run())
+  return digest
+}
+
 effect function seeded(db: D1Database) {
   const projects = [["alpha", "ada/alpha", "R_alpha01"], ["bravo", "ada/bravo", "R_bravo02"]] as const
   try promise(() => db.batch([
@@ -386,5 +410,97 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
       rows: 1,
       context: [200, [jointReceipt.recordDigest]],
     })
+  })
+
+  it.effect('A whole-journal request answers a registered repository\'s records up to a fixed sequence in pages bounded by count and bytes (spec/slopbot/publicFeeds.md, "A whole-journal page serves one registered repository\'s records up to a through bound")', () => effect {
+    const db = (try History).db
+    const stored = try count("SELECT MAX(sequence) AS n FROM slopbot_work_unit_journal")
+    const open = try call(`${worker}/v1/work-unit-assessments?repository=ada/alpha&journal=1`)
+    const jointAll = try call(`${worker}/v1/work-unit-assessments?repository=ada/alpha&journal=1&through=4`)
+    const jointBody = jointAll.body as { readonly records: ReadonlyArray<{ readonly sequence: number; readonly record_digest: string; readonly record_json: string }>; readonly repositoryNodeId: unknown; readonly pullRequestNumber?: unknown }
+    const lone = try appendJoint(db, [8], ["5"], [], "5")
+    const pinned = try call(`${worker}/v1/work-unit-assessments?repositoryNodeId=R_alpha01&journal=1&through=4`)
+    const later = try call(`${worker}/v1/work-unit-assessments?repositoryNodeId=R_alpha01&journal=1&after=4&through=${stored + 1}`)
+    const laterBody = later.body as typeof jointBody
+    const elsewhere = try call(`${worker}/v1/work-unit-assessments?repository=ada/bravo&journal=1&through=${stored + 1}`)
+    const elsewhereBody = elsewhere.body as typeof jointBody
+    const perPull = try call(`${worker}/v1/work-unit-assessments?repository=ada/alpha&pull=5&through=4`)
+    const perPullBody = perPull.body as typeof jointBody
+    try same({
+      open: shape(open),
+      all: shape(jointAll),
+      sequences: jointBody.records.map((record) => record.sequence),
+      digestsMatch: try Effect.forEach(jointBody.records, (record) => Effect.map(sha256Hex(record.record_json), (digest) => digest === record.record_digest)),
+      nodeId: jointBody.repositoryNodeId,
+      pull: "pullRequestNumber" in jointBody,
+      cache: jointAll.headers["cache-control"],
+      sameBoundary: pinned.text === jointAll.text,
+      later: shape(later),
+      laterDigests: laterBody.records.map((record) => record.record_digest),
+      elsewhere: [elsewhere.status, elsewhereBody.repositoryNodeId, elsewhereBody.records.some((record) => record.record_digest === lone || record.sequence <= 4)],
+      samePullBytes: JSON.stringify(perPullBody.records) === JSON.stringify(jointBody.records),
+    }, {
+      open: { status: 200, schema: "slop-work-unit-journal:v1", records: 4, nextAfter: null, through: stored, total: 4 },
+      all: { status: 200, schema: "slop-work-unit-journal:v1", records: 4, nextAfter: null, through: 4, total: 4 },
+      sequences: [1, 2, 3, 4],
+      digestsMatch: [true, true, true, true],
+      nodeId: "R_alpha01",
+      pull: false,
+      cache: "no-store",
+      sameBoundary: true,
+      later: { status: 200, schema: "slop-work-unit-journal:v1", records: 1, nextAfter: null, through: stored + 1, total: 5 },
+      laterDigests: [lone],
+      elsewhere: [200, "R_bravo02", false],
+      samePullBytes: true,
+    })
+
+    const small = try appendValue(db, 20, "6")
+    const large = [try appendValue(db, 21, "7", 600_000), try appendValue(db, 22, "8", 600_000), try appendValue(db, 23, "9", 600_000)]
+    const firstPage = try call(`${worker}/v1/value-assessments?repository=ada/alpha&journal=1`)
+    const firstBody = firstPage.body as { readonly records: ReadonlyArray<{ readonly sequence: number; readonly record_digest: string }>; readonly nextAfter: number; readonly throughSequence: number }
+    const secondPage = try call(`${worker}/v1/value-assessments?repository=ada/alpha&journal=1&after=${firstBody.nextAfter}&through=${firstBody.throughSequence}`)
+    const secondBody = secondPage.body as typeof firstBody
+    const perPullValue = try call(`${worker}/v1/value-assessments?repository=ada/alpha&pull=20`)
+    const perPullValueBody = perPullValue.body as typeof firstBody
+    const otherRepository = try call(`${worker}/v1/value-assessments?repositoryNodeId=R_bravo02&journal=1&through=${firstBody.throughSequence}`)
+    const otherBody = otherRepository.body as { readonly records: ReadonlyArray<{ readonly record_digest: string }>; readonly repositoryNodeId: unknown }
+    try same({
+      first: shape(firstPage),
+      firstDigests: firstBody.records.map((record) => record.record_digest),
+      second: shape(secondPage),
+      secondDigests: secondBody.records.map((record) => record.record_digest),
+      perPull: perPullValueBody.records.map((record) => record.record_digest),
+      other: [otherRepository.status, otherBody.repositoryNodeId, otherBody.records.some((record) => [small, ...large].includes(record.record_digest))],
+    }, {
+      first: { status: 200, schema: "slop-value-journal:v1", records: 3, nextAfter: firstBody.records[2]?.sequence, through: firstBody.throughSequence, total: 4 },
+      firstDigests: [small, large[0], large[1]],
+      second: { status: 200, schema: "slop-value-journal:v1", records: 1, nextAfter: null, through: firstBody.throughSequence, total: 4 },
+      secondDigests: [large[2]],
+      perPull: [small],
+      other: [200, "R_bravo02", false],
+    })
+
+    const refusals = [
+      try call(`${worker}/v1/value-assessments?repository=ada/alpha&journal=2`),
+      try call(`${worker}/v1/value-assessments?repository=ada/alpha&journal=1&pull=20`),
+      try call(`${worker}/v1/value-assessments?repository=ada/alpha&journal=1&after=1`),
+      try call(`${worker}/v1/value-assessments?repository=ada/alpha&journal=1&after=3&through=2`),
+      try call(`${worker}/v1/work-unit-assessments?repository=ada/alpha&journal=1&after=1`),
+      try call(`${worker}/v1/work-unit-assessments?repository=ada/nowhere&journal=1`),
+      try call(`${worker}/v1/value-assessments?repository=ada/alpha&pull=20&journal=`),
+      try call(`${worker}/v1/value-assessments?repository=ada/alpha&journal=1&through=99999`),
+      try call(`${worker}/v1/work-unit-assessments?repository=ada/alpha&journal=1&through=99999`),
+    ]
+    try same(refusals.map((answer) => [answer.status, answer.text]), [
+      [400, '{"error":"Invalid value-history query"}'],
+      [400, '{"error":"Invalid value-history query"}'],
+      [400, '{"error":"Invalid value-history query"}'],
+      [400, '{"error":"Invalid value-history query"}'],
+      [400, '{"error":"Invalid value-history query"}'],
+      [400, '{"error":"Invalid value-history query"}'],
+      [400, '{"error":"Invalid value-history query"}'],
+      [503, '{"error":"Value history is unavailable"}'],
+      [503, '{"error":"Value history is unavailable"}'],
+    ])
   })
 })

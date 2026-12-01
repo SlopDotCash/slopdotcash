@@ -370,14 +370,53 @@ function valueOutcomes(count: number): ReadonlyArray<CensusOutcome> {
   return Array.from({ length: count }, (_, index) => ({ id: `PR_value_${index + 1}`, url: `https://github.com/${repository}/pull/${index + 1}`, number: index + 1, updatedAt: "2026-11-12T00:00:00Z", mergedAt: null }))
 }
 
-effect function historiesAt(world: Seeded, concurrency: number, failing: ReadonlyArray<readonly [string, number]> = []) {
-  const feed = feedOf()
+effect function historiesAt(world: Seeded, concurrency: number, failing: ReadonlyArray<readonly [string, number]> = [], journals = false) {
+  const feed = feedOf(journals)
   for (const [key, times] of failing) feed.failing.set(key, times)
   provide inputsOver(widgetsReads(world), feed, { feedConcurrency: concurrency }) {
     const result = try loaded({ value: valueOutcomes(8), attribution: [] })
     return { result, asked: feed.asked, peak: feed.peak }
   }
 }
+
+describe('Save waiting on the first history pages without changing a decision (spec/slopbot/historyReadAhead.md, "A collection answers every history page from one copy of each repository\'s journals when the feed serves them")', () => {
+  it.live("whole journals answer eight outcomes with two requests and decide what page-by-page reading decides", () => effect {
+    const world = try seeded()
+    const paged = try historiesAt(world, 6)
+    const copied = try historiesAt(world, 6, [], true)
+    try same({ result: copied.result, asked: copied.asked, peak: copied.peak, paged: paged.asked.length }, { result: paged.result, asked: ["joint:journal", "single:journal"], peak: 1, paged: 16 })
+  })
+
+  it.live("a stage retried after a GitHub server error decides each outcome once and reads ahead again", () => effect {
+    const world = try seeded()
+    try Effect.try(() => world.fake.world.addRepo({ id: 7399, owner: "ada", name: "gadgets", files: { "README.md": "hello\n" } }))
+    const gadgets: RegisteredRepository = { id: "ada/gadgets", projectId: "gadgets", integrationBranch: "main", expectedNodeId: null, aliases: [] }
+    const last: CensusOutcome = { id: "PR_gadget_1", url: "https://github.com/ada/gadgets/pull/1", number: 1, updatedAt: "2026-11-12T00:00:00Z", mergedAt: null }
+    const census = [...valueOutcomes(3), last]
+    try Effect.try(() => {
+      world.fake.failNext(/^GET \/repos\/ada\/gadgets$/u, { status: 503 })
+      world.fake.failNext(/^GET \/repos\/ada\/gadgets$/u, { status: 503 })
+    })
+    const feed = feedOf()
+    const reads = { ...widgetsReads(world), repositories: [policyOf(world), gadgets] } satisfies Reads
+    provide inputsOver(reads, feed, { feedConcurrency: 2 }) {
+      const result = try loaded({ value: census, attribution: [] })
+      try same({
+        kind: result.kind,
+        decided: "inputs" in result ? result.inputs.valueDecisions.map((row) => row.sourceId) : [],
+        firstPass: feed.asked.slice(0, 6).sort(),
+        aheadAgain: feed.asked.slice(6, 8),
+        asked: feed.asked.length,
+      }, {
+        kind: "loaded",
+        decided: census.map((outcome) => outcome.id),
+        firstPass: ["joint:1", "joint:2", "joint:3", "single:1", "single:2", "single:3"],
+        aheadAgain: ["joint:1", "joint:2"],
+        asked: 14,
+      })
+    }
+  })
+})
 
 describe('Recover complete history at a fixed sequence boundary (spec/slopbot/historyReadAhead.md, "First history pages may be read ahead beside the loop within a bounded window and decide nothing"; spec/slopbot/historyReadAhead.md, "The in-order reader takes each empty warmed page once and reads every other page itself")', () => {
   it.live("one read at a time keeps the sequential order, and bounded concurrency runs beside the loop within 2 * concurrency", () => effect {

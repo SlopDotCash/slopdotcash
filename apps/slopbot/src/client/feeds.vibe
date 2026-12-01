@@ -1,6 +1,6 @@
-// spec/slopbot/publicFeeds.md, "Feeds serve only registered history repositories with strictly validated cursors, 100 items per page and no-store"; spec/slopbot/publicFeeds.md, "Each feed keeps its published schema id: slop-penalties:v1, slop-penalty-history:v1, slop-value-history:v1, slop-work-unit-history:v1"; spec/slopbot/publicFeeds.md, "The per-repository summary counts reviewed, blocked, labeled, closed, reopened and appealed items from D1 only"
+// spec/slopbot/publicFeeds.md, "Feeds serve only registered history repositories with strictly validated cursors, 100 items per page and no-store"; spec/slopbot/publicFeeds.md, "Each feed keeps its published schema id: slop-penalties:v1, slop-penalty-history:v1, slop-value-history:v1, slop-work-unit-history:v1"; spec/slopbot/publicFeeds.md, "The per-repository summary counts reviewed, blocked, labeled, closed, reopened and appealed items from D1 only"; spec/slopbot/publicFeeds.md, "A whole-journal page serves one registered repository's records up to a through bound"
 import { type AnyRoute, type Method, route } from "@repo/platform/route"
-import { PenaltyPage, ValueHistoryPage, WorkUnitHistoryPage, penaltiesPath, valueHistoryPath, workUnitHistoryPath } from "@repo/ports/slopbot"
+import { JournalPage, PenaltyPage, ValueHistoryPage, WorkUnitHistoryPage, penaltiesPath, valueHistoryPath, workUnitHistoryPath } from "@repo/ports/slopbot"
 import { getSlopbotSummary, slopbotGetV1Penalties, slopbotGetV1ValueAssessments, slopbotGetV1WorkUnitAssessments } from "./refusals.vibe"
 
 export schema Health {
@@ -29,9 +29,9 @@ export const health = route({ method: "GET", path: "/health", access: "public", 
 
 export const penalties = route({ method: "GET", path: penaltiesPath, access: "public", limitKib: 1, request: undefined, answer: PenaltyPage, rejected: slopbotGetV1Penalties.penaltiesAreUnavailable.error, cache: "no-store" })
 
-export const valueAssessments = route({ method: "GET", path: valueHistoryPath, access: "public", limitKib: 1, request: undefined, answer: ValueHistoryPage, rejected: slopbotGetV1ValueAssessments.valueHistoryIsUnavailable.error, cache: "no-store" })
+export const valueAssessments = route({ method: "GET", path: valueHistoryPath, access: "public", limitKib: 1, request: undefined, answer: Schema.Union([ValueHistoryPage, JournalPage]), rejected: slopbotGetV1ValueAssessments.valueHistoryIsUnavailable.error, cache: "no-store" })
 
-export const workUnitAssessments = route({ method: "GET", path: workUnitHistoryPath, access: "public", limitKib: 1, request: undefined, answer: WorkUnitHistoryPage, rejected: slopbotGetV1WorkUnitAssessments.valueHistoryIsUnavailable.error, cache: "no-store" })
+export const workUnitAssessments = route({ method: "GET", path: workUnitHistoryPath, access: "public", limitKib: 1, request: undefined, answer: Schema.Union([WorkUnitHistoryPage, JournalPage]), rejected: slopbotGetV1WorkUnitAssessments.valueHistoryIsUnavailable.error, cache: "no-store" })
 
 export const summary = route({ method: "GET", path: "/api/v1/slopbot/summary", access: "public", limitKib: 1, request: undefined, answer: SlopbotSummary, rejected: getSlopbotSummary.unavailable.error, cache: { browserSeconds: 60 } })
 
