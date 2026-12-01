@@ -147,11 +147,7 @@ effect function seededAssertion(githubId: string, login: string, nodeId: string,
 }
 
 effect function seededMembers(count: number) {
-  const area = try Area
-  for (let index = 0; index < count; index += 1) {
-    const id = String(index).padStart(3, "0")
-    try area.sql("INSERT INTO points_members (actor_id, github_id, login, joined_at, public, welcome) VALUES (?, ?, ?, ?, 1, 5)", `people-${id}`, String(90000 + index), `person-${id}`, "2026-11-01T00:00:00.000Z")
-  }
+  try (try Area).sql(`WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < ${count - 1}) INSERT INTO points_members (actor_id, github_id, login, joined_at, public, welcome) SELECT printf('people-%03d', i), CAST(90000 + i AS TEXT), printf('person-%03d', i), '2026-11-01T00:00:00.000Z', 1, 5 FROM n`)
 }
 
 effect function cutoffMember(name: string, githubId: string, joinedAt: string, awardedAt: string | undefined) {
