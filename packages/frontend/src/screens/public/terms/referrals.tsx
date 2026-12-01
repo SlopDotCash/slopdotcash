@@ -152,7 +152,7 @@ export const referrals: TermsPage = {
             0x6A24E993E59cbA950C6F91A964BEF2A5F91227CC
           </ExternalLink>
           . Source:{" "}
-          <ExternalLink href="https://github.com/SlopDotCash/slopdotcash/blob/main/contracts/evm/src/ReferralDistributor.sol">
+          <ExternalLink href="https://github.com/SlopDotCash/slopdotcash/blob/main/packages/contracts/evm/src/ReferralDistributor.sol">
             ReferralDistributor.sol
           </ExternalLink>
           . It is not upgradeable and can hold and pay out only SLOP.
