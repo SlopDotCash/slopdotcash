@@ -103,8 +103,7 @@ const forwardSlashes = (p) => p.replace(/\\/g, "/");
 
 function insideRepo(abs, repoRoot) {
   const repo = normalise(repoRoot, "/", null);
-  const a = forwardSlashes(abs);
-  return a === repo || a.startsWith(`${repo}/`);
+  return abs === repo || abs.startsWith(`${repo}/`);
 }
 
 function expandTilde(p, homeDir) {
@@ -228,7 +227,7 @@ function makeStringCleaner(ctx, counts) {
       ),
     ),
   ].sort((a, b) => b.length - a.length);
-  const repo = ctx.repoRoot.replace(/\/+$/, "");
+  const repo = normalise(ctx.repoRoot, "/", null);
   const home = (ctx.homeDir ?? "").replace(/\/+$/, "");
   // Claude Code names folders after a path with every other character as a
   // hyphen (/Users/x becomes -Users-x), so a name is bounded by
@@ -263,12 +262,13 @@ function makeStringCleaner(ctx, counts) {
     let s = text;
     // Paths first: a secret that is also part of the repository path must
     // not stop the path becoming repo-relative.
-    s = s.replace(ABSOLUTE_PATH, (p) => {
+    const repoRelative = (p) => {
       const n = normalise(p, repo, home);
       if (n === repo) return ".";
       if (n.startsWith(`${repo}/`)) return n.slice(repo.length + 1);
       return p;
-    });
+    };
+    s = s.replace(ABSOLUTE_PATH, repoRelative).replace(WINDOWS_PATH, repoRelative);
     if (home && home !== "/") {
       const parts = s.split(home);
       if (parts.length > 1) {

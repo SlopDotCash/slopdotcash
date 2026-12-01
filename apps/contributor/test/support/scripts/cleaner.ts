@@ -66,15 +66,16 @@ export async function theSessionCleanerRedactsDriveLetterPathsOutsideTheReposito
 export async function theSessionCleanerKeepsInRepositoryContentUnderWindowsPathSemantics(): Promise<void> {
   const ran = await nodeAsync([join(import.meta.dirname, "windows-cleaner.mjs"), templateScripts]);
   expect(ran.status, ran.stderr).toBe(0);
-  const { events, redacted, results } = JSON.parse(ran.stdout) as {
-    events: ReadonlyArray<{ readonly text: string }>;
+  const { roots, redacted, results } = JSON.parse(ran.stdout) as {
+    roots: ReadonlyArray<string>;
     redacted: string;
     results: Record<string, unknown>;
   };
   const expected = {
     events: [
-      events[0],
-      events[1],
+      { kind: "assistant", text: "edited packages/cli/src/index.ts ok" },
+      { kind: "assistant", text: "edited packages/cli/src/index.ts ok" },
+      { kind: "tool_result", path: "src/main.ts", text: "export {};" },
       { kind: "tool_call", tool: "shell", args: { path: "src\\main.ts" } },
       { kind: "tool_call", tool: "shell", args: redacted },
       { kind: "tool_call", tool: "shell", args: redacted },
@@ -83,5 +84,5 @@ export async function theSessionCleanerKeepsInRepositoryContentUnderWindowsPathS
     repoFiles: [true, true, false],
     filesUnder: [true, false],
   };
-  expect(results).toEqual({ "C:\\work\\repo": expected, "C:/work/repo": expected });
+  expect(results).toEqual(Object.fromEntries(roots.map((root) => [root, expected])));
 }
