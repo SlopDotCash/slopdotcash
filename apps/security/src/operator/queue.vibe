@@ -73,7 +73,7 @@ schema ScreeningRow {
 
 effect function openReports() {
   return try rows(OpenRow, sql`SELECT c.id, c.project_id, c.created_at,
-      (i.case_id IS NULL OR i.review_decision = 'forward'
+      (i.case_id IS NULL OR COALESCE(i.review_decision, '') = 'forward'
         OR (i.review_decision IS NULL AND i.screening_state = 'legitimate')) AS analyzable,
       (SELECT COUNT(*) FROM security_case_analyses a
         WHERE a.case_id = c.id AND COALESCE(a.report_version, 1) = COALESCE(i.report_version, 1)) AS attempts,
@@ -97,7 +97,7 @@ effect function openScreenings() {
       (SELECT COUNT(*) FROM security_intake_events e WHERE e.submission_id = i.submission_id AND e.kind = 'screen-start'
         AND e.at >= (SELECT r.created_at FROM security_intake_reports r WHERE r.submission_id = i.submission_id AND r.version = i.report_version)) AS attempts,
       (i.review_decision IS NULL) AS pending_review,
-      (i.routed_at IS NULL AND (i.review_decision = 'forward' OR (i.review_decision IS NULL AND i.screening_state = 'legitimate'))) AS unrouted
+      (i.routed_at IS NULL AND (COALESCE(i.review_decision, '') = 'forward' OR (i.review_decision IS NULL AND i.screening_state = 'legitimate'))) AS unrouted
     FROM security_submission_intake i
     JOIN security_cases c ON c.id = i.case_id
     WHERE c.submission_state = 'verified'
