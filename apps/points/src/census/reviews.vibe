@@ -111,14 +111,14 @@ export effect function reconcileReviewCensus(census: ReviewCensus, pullRequests:
   for (const pullRequest of pullRequests) {
     const entry = census.get(pullRequest.id)
     if (entry === undefined) throw new CensusBroken({ message: `Review census missing ${pullRequest.id} before detail reconciliation` })
-    if (formalDecisionCount(pullRequest.reviews) !== entry.reviewCount || pullRequest.updatedAt !== entry.updatedAt) changed.push(pullRequest)
+    if (formalDecisionCount(pullRequest.reviews) !== entry.reviewCount) changed.push(pullRequest)
   }
   if (changed.length === 0) return census
   const refreshed = try collectReviewCensus(changed.map(({ id }) => ({ id })))
   const reconciled = new Map(census)
   for (const pullRequest of changed) {
     const current = refreshed.get(pullRequest.id)
-    if (current === undefined || formalDecisionCount(pullRequest.reviews) !== current.reviewCount || pullRequest.updatedAt !== current.updatedAt) {
+    if (current === undefined || formalDecisionCount(pullRequest.reviews) !== current.reviewCount) {
       throw new CensusBroken({ message: `Review census changed for ${pullRequest.id} during detail hydration` })
     }
     reconciled.set(pullRequest.id, current)
