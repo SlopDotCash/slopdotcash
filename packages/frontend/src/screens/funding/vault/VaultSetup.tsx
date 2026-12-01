@@ -1,6 +1,6 @@
 // spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request"; spec/frontend/ownerVault.md, "A timer asks only for a wallet-returned hash the owner is not editing"; spec/frontend/provisionalVault.md, "Reviewed identity and current chain evidence govern the form"; spec/frontend/provisionalVault.md, "Registration polling leaves an open wallet prompt and last verified form alone on unavailable reads"; spec/frontend/provisionalVault.md, "Only the owner opens the provisional token deposit prompt, after storage saves its attempt"; spec/frontend/provisionalVault.md, "Included deposits are received pending finality only when there is an exact deposit event"
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
-import { Address, Alert, Button, Card, CardTitle, Disclosure, Field, Input, Label, RadioGroup, Select, Spinner, Status, Switch, WalletChooser, type WalletOption } from "@repo/ui";
+import { Address, Alert, Button, Card, CardTitle, Disclosure, Field, Input, Label, RadioGroup, Select, Skeleton, Status, Switch, WalletChooser, type WalletOption } from "@repo/ui";
 import { Effect } from "effect";
 import { type ReactNode, useId, useRef, useState, useSyncExternalStore } from "react";
 import { useMachine as useVault } from "../../../../gen/frontend__ownerVault.react.ts";
@@ -154,7 +154,7 @@ export function VaultSetup(props: VaultSetupProps) {
           to set up the vault.
         </p>
       ) : null}
-      {read === "loading" && !error ? <Spinner label="Loading setup options…" /> : null}
+      {read === "loading" && !error ? <Skeleton shape="form" label="Loading setup options" /> : null}
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       {notice ? <Alert variant="info">{notice}</Alert> : null}
       {unreadable ? (

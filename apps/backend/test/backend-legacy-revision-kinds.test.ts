@@ -5,6 +5,7 @@ import { migrationsDir } from "@repo/platform/testing/paths";
 import { expect, it } from "vitest";
 
 const repair = "0207_reviewed_legacy_project_revision_kinds.sql";
+const stagingRepair = "0211_reviewed_staging_project_revision_kinds.sql";
 const existingMigrations = ["0019_project_registry.sql", "0200_project_revision_kinds.sql", "0202_project_revision_kind_vault.sql"];
 const otherDigest = "0".repeat(64);
 
@@ -24,6 +25,9 @@ it('Repairs only the reviewed missing revision kinds (spec/backend/projects.md, 
     seed("slopdotcash", 10, otherDigest, "7c6f2b38780882501e7c779973a4e842210ec6dff3cef8094f20c1bab11ac2f8");
     seed("toon-plugins", 12, "66d35f2e741d9ea638cc5c139540a4276dd4390b42b516d45f143ace8da6de9d", otherDigest);
     seed("unreviewed", 2, otherDigest, otherDigest);
+    seed("thenetwork", 2, otherDigest, "6ab4a4d940b1c36c13977145e767f18ebe62d344d5035cc259c48c516d3e56f0");
+    seed("delta-star", 3, "7f032c16c2df7e8c2972d7f932586d9805afca223fe21bdd1f75f879af06dfa3", "2a4aa9eb6e6e8a5a6dbdd76c47cc4dc39daa86cd209f5bf540aecb7ec9cf6a18");
+    seed("slopdotcash", 5, "108ac134d68e0ba8d9bfa572b222b4f2104366da04c0dd76b898114ee91348cd", otherDigest);
     db.exec("INSERT INTO project_revision_kinds VALUES ('beam', 4, 'OwnerUpdate')");
     const history = db.prepare("SELECT * FROM project_revisions ORDER BY project_id, revision");
     const before = history.all();
@@ -35,6 +39,16 @@ it('Repairs only the reviewed missing revision kinds (spec/backend/projects.md, 
 
     expect(kinds.all()).toEqual([
       { project_id: "beam", revision: 4, kind: "OwnerUpdate" },
+      { project_id: "eliza", revision: 6, kind: "OwnerUpdate" },
+    ]);
+
+    const stagingMigration = readFileSync(join(migrationsDir, stagingRepair), "utf8");
+    db.exec(stagingMigration);
+    db.exec(stagingMigration);
+
+    expect(kinds.all()).toEqual([
+      { project_id: "beam", revision: 4, kind: "OwnerUpdate" },
+      { project_id: "delta-star", revision: 3, kind: "Activated" },
       { project_id: "eliza", revision: 6, kind: "OwnerUpdate" },
     ]);
     expect(history.all()).toEqual(before);

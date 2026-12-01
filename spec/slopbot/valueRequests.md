@@ -18,7 +18,7 @@ source gap, and the source group leases of running claims. The
 [webhook](./webhookDelivery.md) records each request with its immutable
 source. The [value inference](./valueInference.md) unit owns provider
 attempts, retained results and publication for one inference key.
-The [incomplete-assessment Inbox](./assessmentInbox.md) reads these rows.
+The [incomplete-assessment queue](./assessmentInbox.md) reads these rows.
 
 ## Story: Claim each due request alone for its pull request
 

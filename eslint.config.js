@@ -232,7 +232,7 @@ const commented = {
   "packages/frontend/src/screens/inbox/EmailLinkAction.tsx": 4,
   "packages/frontend/src/screens/inbox/InboxItem.tsx": 3,
   "packages/frontend/src/screens/inbox/InboxPage.tsx": 1,
-  "packages/frontend/src/screens/inbox/IncompleteAssessments.tsx": 8,
+  "packages/frontend/src/screens/admin/IncompleteAssessments.tsx": 8,
   "packages/frontend/src/screens/inbox/PointsDisputes.tsx": 3,
   "packages/frontend/src/screens/inbox/linkSignal.ts": 2,
   "packages/frontend/src/screens/payouts/ConsentReview.tsx": 9,

@@ -1,5 +1,5 @@
 // spec/frontend/drafts.md, "A draft belongs to one account and project"; spec/frontend/composition.md, "The active draft and navigation share one authenticated actor"; spec/security/intake.md, "A new attempt binds authenticated identity, passes admission and keeps its idempotency key"
-import { StatusIcon } from "@repo/ui";
+import { Skeleton } from "@repo/ui";
 import { useState } from "react";
 import type { PageRuntime } from "../../../app/runtime.vibe";
 import { SignInPanel } from "../../../app/SignInPanel.tsx";
@@ -12,20 +12,13 @@ import { ReportComposer } from "./ReportComposer.tsx";
 import type { ProgramRuntime } from "./runtime.vibe";
 import type { ProgramProject } from "./terms.schema.ts";
 
+const opening = <Skeleton shape="form" count={3} label="Opening your draft" />;
+
 export type ReportFormProps = {
   runtime: PageRuntime;
   section: ProgramRuntime;
   project: ProgramProject;
 };
-
-function Opening() {
-  return (
-    <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-      <StatusIcon icon="Spinner" />
-      Opening your draft…
-    </p>
-  );
-}
 
 /** The signed-in reporter's draft for this project, or sign-in in place for a visitor. */
 export function ReportForm({ runtime, section, project }: ReportFormProps) {
@@ -34,10 +27,10 @@ export function ReportForm({ runtime, section, project }: ReportFormProps) {
   const view = useView(section, watchCompose);
   const [failure, setFailure] = useState<string | null>(null);
   const [typed, setTyped] = useState<{ readonly revision: number; readonly draft: ReportDraft } | null>(null);
-  if (shown === undefined) return <Opening />;
+  if (shown === undefined) return opening;
   if (shown.view.status !== "signedIn")
     return <SignInPanel view={shown.view} href={loginHrefFor(shown, `/projects/${project.slug}/security`)} purpose="Sign in to report through Slop." />;
-  if (view === undefined || view.owner !== shown.view.session.githubId) return <Opening />;
+  if (view === undefined || view.owner !== shown.view.session.githubId) return opening;
   const act = (work: Parameters<ProgramRuntime["runPromiseExit"]>[0]) => {
     setFailure(null);
     void run(section, work).then((done) => {

@@ -5,6 +5,7 @@ import { traceApi } from "./traces.vibe"
 
 export const api: ReadonlyArray<AnyRoute> = [...publication, ...traceApi]
 
+export { TraceQualification, TraceQualificationsAnswer, traceQualificationsRoute } from "./traces.vibe"
 export { DiscoveryRow, ProjectDiscovery, ProjectTerms, projectDiscovery, projectTerms } from "./publication.vibe"
 
 export { ReceiptRefused, verifyRunReceipt } from "./receipts/verify.vibe"

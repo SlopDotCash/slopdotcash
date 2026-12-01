@@ -22,7 +22,7 @@ export const AdminManifest = Schema.Struct({
   slug: Schema.String,
   listingTier: Schema.String,
   repositories: Schema.Array(Schema.Struct({ id: Schema.String })),
-  reward: Schema.Struct({ kind: Schema.String, chain: Schema.optional(Schema.String) }),
+  reward: Schema.Struct({ kind: Schema.String, chain: Schema.optional(Schema.NullOr(Schema.String)) }),
   rewardAsset: Schema.optional(AdminAsset),
   contribution: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 });

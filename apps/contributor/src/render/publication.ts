@@ -48,7 +48,7 @@ const decoder = new TextDecoder("utf-8", { fatal: true });
 const skillPolicy =
   "Every provider, exact model identifier, and agent client may participate. Exact provider, model, client, and skill revision disclosure is required, self-reported, and never changes score.";
 const telemetryPolicy =
-  "Contribute through GitHub with exact provider, model, and client disclosure. Signed receipts, usage collection, private traces, and wallet registration are optional. Inspected traces require consent under https://slop.cash/protocol/private-trace-v1.md. From November 2026, monthly and external-prize reward shares use accepted-work Points only. Optional traces add no payment weight. Older calculations and funded awards stay unchanged; unpaid September–October work stays subject to the reviewed historical reconciliation. Missing evidence never blocks submission.";
+  "Contribute through GitHub with exact provider, model, and client disclosure. Signed receipts, usage collection, private traces, and wallet registration are optional. Inspected traces require consent under https://slop.cash/protocol/private-trace-v1.md. From November 2026, monthly and external-prize reward shares use accepted-work Points only. Optional traces add payment weight only through the trace doubling of https://slop.cash/protocol/private-trace-v4.md. Older calculations and funded awards stay unchanged; unpaid September–October work stays subject to the reviewed historical reconciliation. Missing evidence never blocks submission.";
 const reviewPolicy =
   "Advisory review only. The reviewer must post exact provider, model, and client identity with optional finalized private-trace evidence. Maintainers decide acceptance, score, and every money-state transition.";
 

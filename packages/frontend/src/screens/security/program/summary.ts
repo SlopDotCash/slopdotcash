@@ -8,7 +8,7 @@ export interface CaseSummary {
   readonly advisory: { readonly ghsa: string } | null;
   readonly nextStep: string;
   readonly nextStepDueAt: string | null;
-  readonly award: string;
+  readonly award: string | null;
 }
 
 const failureLabels: Readonly<Record<string, string>> = {

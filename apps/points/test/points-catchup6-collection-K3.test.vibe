@@ -304,7 +304,7 @@ describe('Publish one complete window with exact counts (spec/points/window.md, 
         newerCutoff: "unverified",
         brokenDigest: "unverified",
         withoutHistory: "unverified",
-        description: "drift",
+        description: "branch:develop",
       })
     }
   })

@@ -51,15 +51,15 @@ const presentations: Readonly<Record<NotificationKind, (n: Notice) => NoticePres
   reinstatement_denied: (n) => present(`${n.subject} reinstatement denied`, "Open project"),
   reinstatement_review: (n) => present(`Review ${n.subject} reinstatement`, "Open admin"),
   payout_exception: payoutException,
-  security_case: (n) => present(`Case ${n.subject} updated`, "Open security cases"),
-  security_report_received: (n) => present(`Report ${n.subject} received`, "Open security cases"),
+  security_case: (n) => present(`Case ${n.subject.slice(-8)} updated`, "Open security cases"),
+  security_report_received: (n) => present(`Report ${n.subject.slice(-8)} received`, "Open security cases"),
   slopbot_appeal_review: (n) =>
     n.eventKey.startsWith(disputeKey)
       ? present(n.pointsDisputeReceipt ? "Points dispute filed" : "Points dispute to review", "Open Points review")
       : present("Appeal to decide", "Open appeal on GitHub"),
   slopbot_appeal_resolved: appeal("Points dispute resolved", "Appeal resolved"),
   slopbot_scam_review: (n) => present(`${n.subject} scam closure: review author`, "Open closed item on GitHub"),
-  trace_licensing_available: () => present("You can now license your traces", "Open trace licensing"),
+  trace_licensing_available: () => present("Trace licensing has ended; traces are now collected", "Open Collect traces"),
 };
 
 const deliveryLabels: Readonly<Record<EmailDelivery, string>> = {

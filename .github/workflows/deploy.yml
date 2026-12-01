@@ -56,6 +56,14 @@ on:
         description: "Manual main release with use_published_data and data_from_run only: publish that collection's data as the live data generation and import its Points journal, deploying no code"
         type: boolean
         default: false
+      collector_runner:
+        description: "Manual main release only: collect on the self-hosted runner with this label, in its own lane beside other collections"
+        type: string
+        default: ""
+      refresh_profiles:
+        description: "Manual main only, with no other input: collect a fresh contributor profile census and publish it beside the live leaderboard and Points journal byte for byte; no Points import and no code deployed"
+        type: boolean
+        default: false
 
 concurrency:
   group: slop-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref == 'refs/heads/develop' && 'develop-push') || github.run_id }}
@@ -166,6 +174,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ steps.restore-token.outputs.token || github.token }}
           DATA_RUN: ${{ inputs.data_from_run }}
+          SLOP_GITHUB_ENVIRONMENT: slop-production
         run: node apps/operations/dist/programs/main.js release restore-collection "$DATA_RUN" "$RUNNER_TEMP/collected-data"
       - name: Pass verified data to preparation
         id: retained
@@ -178,7 +187,7 @@ jobs:
 
   restore_memo:
     name: Restore the previous trusted collection memo
-    if: github.ref == 'refs/heads/main' && inputs.use_published_data != true
+    if: github.ref == 'refs/heads/main' && inputs.use_published_data != true && inputs.refresh_profiles != true
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -232,15 +241,16 @@ jobs:
     name: Prepare checked browser bundle
     needs: [restore_discussions, restore_collection, restore_memo]
     if: >-
+      inputs.refresh_profiles != true &&
       !cancelled() &&
       (needs.restore_discussions.result == 'success' || needs.restore_discussions.result == 'skipped') &&
       (needs.restore_collection.result == 'success' || needs.restore_collection.result == 'skipped') &&
       (needs.restore_memo.result == 'success' || needs.restore_memo.result == 'skipped')
-    runs-on: ${{ (github.ref == 'refs/heads/main' && inputs.use_published_data != true && vars.SLOP_COLLECTOR_RUNNER != '' && inputs.parallel_collection != true) && vars.SLOP_COLLECTOR_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ (github.ref == 'refs/heads/main' && inputs.use_published_data != true && inputs.collector_runner != '') && inputs.collector_runner || (github.ref == 'refs/heads/main' && inputs.use_published_data != true && vars.SLOP_COLLECTOR_RUNNER != '' && inputs.parallel_collection != true) && vars.SLOP_COLLECTOR_RUNNER || 'ubuntu-24.04' }}
     concurrency:
-      group: slop-quality-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && (inputs.use_published_data == true && 'retained' || inputs.parallel_collection == true && 'collect-parallel' || 'collect') || github.event_name }}
+      group: slop-quality-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && (inputs.use_published_data == true && 'retained' || inputs.collector_runner != '' && format('collect-{0}', inputs.collector_runner) || inputs.parallel_collection == true && 'collect-parallel' || 'collect') || github.event_name }}
       cancel-in-progress: false
-    timeout-minutes: ${{ (github.ref == 'refs/heads/main' && inputs.use_published_data != true && vars.SLOP_COLLECTOR_RUNNER != '' && inputs.parallel_collection != true) && 1440 || 360 }}
+    timeout-minutes: ${{ (github.ref == 'refs/heads/main' && inputs.use_published_data != true && (inputs.collector_runner != '' || (vars.SLOP_COLLECTOR_RUNNER != '' && inputs.parallel_collection != true))) && 1440 || 360 }}
     outputs:
       environment: ${{ steps.target.outputs.environment }}
       manifest_sha256: ${{ steps.manifest.outputs.manifest_sha256 }}
@@ -254,7 +264,7 @@ jobs:
     env:
       VITE_SLOP_ENVIRONMENT: ${{ github.ref == 'refs/heads/develop' && 'staging' || 'production' }}
       SLOP_GITHUB_ENVIRONMENT: ${{ github.ref == 'refs/heads/develop' && 'slop-staging' || 'slop-production' }}
-      SLOP_COLLECTION_DEADLINE_S: ${{ (github.ref == 'refs/heads/main' && inputs.use_published_data != true && vars.SLOP_COLLECTOR_RUNNER != '' && inputs.parallel_collection != true) && '72000' || '19200' }}
+      SLOP_COLLECTION_DEADLINE_S: ${{ (github.ref == 'refs/heads/main' && inputs.use_published_data != true && (inputs.collector_runner != '' || (vars.SLOP_COLLECTOR_RUNNER != '' && inputs.parallel_collection != true))) && '72000' || '19200' }}
       SLOP_POINTS_BOOTSTRAP: "1"
     steps:
       - name: Reserve checked bundle time for hosted main collection
@@ -444,7 +454,7 @@ jobs:
         id: collector_home
         if: >-
           github.ref == 'refs/heads/main' && inputs.use_published_data != true &&
-          vars.SLOP_COLLECTOR_RUNNER != '' && inputs.parallel_collection != true &&
+          (inputs.collector_runner != '' || (vars.SLOP_COLLECTOR_RUNNER != '' && inputs.parallel_collection != true)) &&
           vars.SLOP_COLLECTOR_HOME != ''
         continue-on-error: true
         env:
@@ -1560,3 +1570,116 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: node "$BUNDLE/apps/points/dist/programs/main.js" journal import "$BUNDLE/site/data" "$RUNNER_TEMP/repository-registry.json" --current-origin https://slop.cash
+
+  profiles:
+    name: Refresh contributor profiles without a code release
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.refresh_profiles == true &&
+      inputs.use_published_data != true && inputs.data_from_run == '' && inputs.data_only != true &&
+      (inputs.discussion_resume_run || '') == ''
+    permissions:
+      actions: read
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    concurrency:
+      group: slop-production-data
+      cancel-in-progress: false
+    environment:
+      name: slop-production
+      url: https://slop.cash
+    steps:
+      - name: Checkout exact publishing tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          submodules: false
+
+      - name: Install locked release tooling
+        uses: ./.github/actions/setup
+        with:
+          job: production
+          verification: "false"
+          publication: "true"
+
+      - run: pnpm all build --filter=@repo/points
+
+      - name: Mint collector token
+        id: collector-token
+        if: vars.COLLECTOR_APP_CLIENT_ID != ''
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510
+        with:
+          client-id: ${{ vars.COLLECTOR_APP_CLIENT_ID }}
+          private-key: ${{ secrets.COLLECTOR_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: read
+          permission-issues: read
+          permission-pull-requests: read
+
+      - name: Copy the live data files byte for byte
+        run: |
+          set -euo pipefail
+          live="$RUNNER_TEMP/live-data"
+          paths=(leaderboard.json profiles.json points.json points-summary.json project-registry.json record.json cycles/index.json)
+          for shard in 0 1 2 3 4 5 6 7 8 9 a b c d e f; do
+            paths+=("points/$shard.json")
+          done
+          for path in "${paths[@]}"; do
+            mkdir -p "$(dirname "$live/$path")"
+            curl --fail --silent --show-error --compressed --proto '=https' --tlsv1.2 \
+              --connect-timeout 10 --max-time 300 --max-filesize 33554432 \
+              --retry 2 --retry-all-errors --retry-delay 2 \
+              "https://slop.cash/data/$path?snapshot=$GITHUB_RUN_ID" --output "$live/$path"
+          done
+          cp -R "$live" "$RUNNER_TEMP/refreshed-data"
+          cp "$live/profiles.json" "$RUNNER_TEMP/previous-profiles.json"
+
+      - name: Collect a fresh contributor profile census
+        env:
+          COLLECTOR_APP_CLIENT_ID: ${{ steps.collector-token.outputs.installation-id && vars.COLLECTOR_APP_CLIENT_ID || '' }}
+          COLLECTOR_APP_PRIVATE_KEY: ${{ steps.collector-token.outputs.installation-id && secrets.COLLECTOR_APP_PRIVATE_KEY || '' }}
+          COLLECTOR_APP_INSTALLATION_ID: ${{ steps.collector-token.outputs.installation-id }}
+          COLLECTOR_APP_REPOSITORY: ${{ github.event.repository.name }}
+          GH_TOKEN: ${{ steps.collector-token.outputs.token || github.token }}
+          GITHUB_TOKEN: ${{ steps.collector-token.outputs.token || github.token }}
+        run: |
+          set -euo pipefail
+          node apps/points/dist/programs/main.js profiles extend "$RUNNER_TEMP/previous-profiles.json"
+          node apps/points/dist/programs/main.js profiles collect "$RUNNER_TEMP/previous-profiles.json" "$RUNNER_TEMP/refreshed-data/profiles.json"
+
+      - name: Refuse while a full collection's profiles wait to go live
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          live_at="$(node -e 'console.log(JSON.parse(fs.readFileSync(process.argv[1], "utf8")).generatedAt)' "$RUNNER_TEMP/live-data/profiles.json")"
+          live_s="$(date -u -d "$live_at" +%s)"
+          since="$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ)"
+          runs="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs?branch=main&created=%3E%3D$since&per_page=100" -q '.workflow_runs[].id')"
+          for run in $runs; do
+            [ "$run" = "$GITHUB_RUN_ID" ] && continue
+            started="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?filter=latest&per_page=100" \
+              -q '.jobs[].steps[]? | select(.name == "Generate live contributor profiles" and .started_at != null and (.conclusion == null or .conclusion == "success")) | .started_at')"
+            for at in $started; do
+              if [ "$(date -u -d "$at" +%s)" -gt "$live_s" ]; then
+                echo "::error::Run $run collected profiles from $at, newer than the live data ($live_at); publish that collection instead."
+                exit 1
+              fi
+            done
+          done
+
+      - name: Publish the refreshed profiles beside the unchanged live files
+        env:
+          PUBLIC_DATA_TOKEN: ${{ secrets.PUBLIC_DATA_TOKEN }}
+        run: node apps/points/dist/programs/main.js data publish "$RUNNER_TEMP/refreshed-data" https://slop.cash
+
+      - name: Verify the live profiles and leaderboard
+        run: |
+          set -euo pipefail
+          expected="$(node -e 'console.log(JSON.parse(fs.readFileSync(process.argv[1], "utf8")).generatedAt)' "$RUNNER_TEMP/refreshed-data/profiles.json")"
+          served="$(curl --fail --silent --show-error --compressed "https://slop.cash/data/profiles.json?snapshot=$GITHUB_RUN_ID-after" | node -e 'let t="";process.stdin.on("data",(c)=>t+=c).on("end",()=>console.log(JSON.parse(t).generatedAt))')"
+          test "$served" = "$expected"
+          curl --fail --silent --show-error --compressed "https://slop.cash/data/leaderboard.json?snapshot=$GITHUB_RUN_ID-after" | cmp - "$RUNNER_TEMP/live-data/leaderboard.json"
+          echo "Live profiles generated at $served; leaderboard and Points journal unchanged."

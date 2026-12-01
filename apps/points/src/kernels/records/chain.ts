@@ -8,6 +8,7 @@ interface Revision { id: string; previous: string | null; recordedAt: string; so
 interface Coverage { from: string; to: string }
 
 const penaltyRulePrefix = "slopbot-penalties-v";
+const traceDoublingFrom = "2026-12-01T00:00:00.000Z";
 
 function before(a: string, b: string): boolean {
   let i = 0;
@@ -75,6 +76,12 @@ function payoutFits(award: Award): boolean {
     && award.sourceUrl === "https://slop.cash/cycles/" + award.projectId + "/" + cycle;
 }
 
+function doublingFits(revision: Revision): boolean {
+  const award = revision.award;
+  if (award.category !== "trace-doubling") return true;
+  return !award.provisional && revision.decision === undefined && revision.sourceRule === "slop-score-v2" && !before(award.occurredAt, traceDoublingFrom);
+}
+
 function linked(revision: Revision, prior: Revision | null): boolean {
   if (prior === null) return revision.previous === null;
   return revision.previous === prior.id;
@@ -109,6 +116,7 @@ export function revisionFault(revision: Revision, prior: Revision | null, genera
   if (!awardFits(revision, generatedAt)) return "award";
   if (!penaltyFits(revision)) return "penalty";
   if (!payoutFits(revision.award)) return "payout";
+  if (!doublingFits(revision)) return "doubling";
   if (!linked(revision, prior)) return "previous";
   if (!decisionFits(revision, prior)) return "decision";
   if (!occurrenceKept(revision, prior)) return "moved";
