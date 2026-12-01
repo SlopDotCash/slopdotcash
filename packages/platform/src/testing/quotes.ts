@@ -88,6 +88,32 @@ export function asFetch(handler: Handler): typeof globalThis.fetch {
   };
 }
 
+export interface DrippingSite {
+  readonly fetch: typeof globalThis.fetch;
+  /** @throws {never} */
+  push(path: string): void;
+  /** @throws {never} */
+  close(path: string): void;
+}
+
+/** @throws {never} */
+export function drippingSite(silentPath: string): DrippingSite {
+  const bodies = new Map<string, ReadableStreamDefaultController<Uint8Array>>();
+  return {
+    fetch: (input, init) => {
+      const path = new URL(input instanceof globalThis.Request ? input.url : String(input)).pathname;
+      if (path === silentPath) return new Promise((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("The operation was aborted.", "AbortError")), { once: true }));
+      const body = new ReadableStream<Uint8Array>({ start: (controller) => void bodies.set(path, controller), cancel: () => void bodies.delete(path) });
+      return Promise.resolve(new globalThis.Response(body, { status: 200 }));
+    },
+    push: (path) => bodies.get(path)?.enqueue(new Uint8Array([120])),
+    close: (path) => {
+      bodies.get(path)?.close();
+      bodies.delete(path);
+    },
+  };
+}
+
 function under(url: URL, base: string): string | undefined {
   const root = new URL(base);
   const prefix = root.pathname.replace(/\/$/u, "");

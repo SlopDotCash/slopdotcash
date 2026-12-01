@@ -1,4 +1,5 @@
 import { assert, describe, it, layer } from "@effect/vitest"
+import { TestClock } from "effect/testing"
 import { CallerLive } from "@repo/backend/caller"
 import { api as backendApi, emailVerification, emailVerify } from "@repo/backend/client"
 import { backend, backendServices, slopbotAccess } from "@repo/backend/live"
@@ -19,7 +20,7 @@ import { rolesFrom } from "@repo/platform/roles"
 import { bundle, type Handler } from "@repo/platform/testing"
 import { type Answer, Area, areaLayer, type Ask, type Session as SessionArea } from "@repo/platform/testing/area"
 import { settableClock } from "@repo/platform/testing/clock"
-import { asFetch, held } from "@repo/platform/testing/quotes"
+import { asFetch, drippingSite, held } from "@repo/platform/testing/quotes"
 import { pages } from "@repo/platform/worker"
 import { encodeParts, leaderboardMethodology, paymentReviewBasisOmittedReason, paymentReviewPolicy, paymentReviewPolicyAt, pointRevisionId, api as pointsApi, type RepositoryRegistry, type RevisionBody, ruleVersion, schemaVersion, scoreWindowDays, validatePaymentSnapshot, verificationWindowDays } from "@repo/points/client"
 import { type Notice, type NoticeKind, Notices } from "@repo/ports/operations"
@@ -51,8 +52,8 @@ import { closeReportDetail, detailStamp, openReportDetail, reportHeadings } from
 import { emptyReport, type ReportDraft } from "../src/flows/security/private.vibe"
 import { loadReportText, pruneReportTexts, reportTextErasure, saveReportText, type TextOwner } from "../src/flows/security/reportText.vibe"
 import { poolFunding } from "../src/kernels/poolFunding.ts"
-import { call } from "../src/platform/api.vibe"
-import { fetchBounded } from "../src/platform/bounded.vibe"
+import { call, type NetworkError, type Refused } from "../src/platform/api.vibe"
+import { type BodyTooLarge, type BodyUnreadable, downloadBoundedBytes, fetchBounded, fetchBoundedBytes } from "../src/platform/bounded.vibe"
 import { Deployment } from "../src/platform/config.vibe"
 import { locks } from "../src/platform/locks.vibe"
 import { type BrowserStore, LocalStore, SessionStore, storeOver } from "../src/platform/storage.vibe"
@@ -2117,6 +2118,78 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
         mixed: ["Invalid", undefined, "Unreadable: History changed while reading", ["history ", "history ?after=4&through=9"]],
       })
     }))
+  })
+}
+
+{
+  const origin = "https://slop.test"
+  const site = drippingSite("/data/silent.json")
+
+  effect function settled() {
+    for (let turn = 0; turn < 4; turn++) {
+      try promise(() => held(new AbortController().signal, 25))
+    }
+  }
+
+  effect function drip(path: string, chunks: number) {
+    for (let chunk = 0; chunk < chunks; chunk++) {
+      site.push(path)
+      try settled()
+      try TestClock.adjust("10 seconds")
+      try settled()
+    }
+  }
+
+  effect function started(read: Uint8Array!(NetworkError | Refused | BodyTooLarge | BodyUnreadable)!HttpClient.HttpClient) {
+    provide FetchHttpClient.Fetch = site.fetch {
+      return try Effect.forkChild(read)
+    }
+  }
+
+  effect function outcome(fiber: Fiber.Fiber<Uint8Array, NetworkError | Refused | BodyTooLarge | BodyUnreadable>) {
+    const bytes = Fiber.join(fiber) catch (error) => error._tag === "NetworkError" ? error.message : error._tag
+    return typeof bytes === "string" ? bytes : new TextDecoder().decode(bytes)
+  }
+
+  describe('A data download fails only when it stops arriving (spec/frontend/requests.md, "Loading, empty, stale, denied, invalid and unavailable remain distinct")', () => {
+    it.effect('A slow data download completes while it keeps arriving, a stalled or silent one and an API read past 15 seconds time out, and every download ends at 120 seconds', () => effect {
+      provide FetchHttpClient.layer {
+        const slow = try started(downloadBoundedBytes(`${origin}/data/slow.json`, 1024, "slow"))
+        try settled()
+        try drip("/data/slow.json", 4)
+        site.close("/data/slow.json")
+        const completed = try outcome(slow)
+
+        const stalling = try started(downloadBoundedBytes(`${origin}/data/stalled.json`, 1024, "stalled"))
+        try settled()
+        try drip("/data/stalled.json", 1)
+        try TestClock.adjust("5 seconds")
+        const stalled = try outcome(stalling)
+
+        const silence = try started(downloadBoundedBytes(`${origin}/data/silent.json`, 1024, "silent"))
+        try settled()
+        try TestClock.adjust("15 seconds")
+        const silent = try outcome(silence)
+
+        const api = try started(fetchBoundedBytes(`${origin}/api/v1/drip`, 1024, "drip"))
+        try settled()
+        try drip("/api/v1/drip", 2)
+        const apiRead = try outcome(api)
+
+        const endless = try started(downloadBoundedBytes(`${origin}/data/endless.json`, 1024, "endless"))
+        try settled()
+        try drip("/data/endless.json", 12)
+        const ceiling = try outcome(endless)
+
+        try same({ completed, stalled, silent, apiRead, ceiling }, {
+          completed: "xxxx",
+          stalled: "The request timed out. Try again.",
+          silent: "The request timed out. Try again.",
+          apiRead: "The request timed out. Try again.",
+          ceiling: "The request timed out. Try again.",
+        })
+      }
+    })
   })
 }
 
