@@ -12,7 +12,7 @@ import { scoreV2EffectiveAt, valuePolicyAt } from "../kernels/scoring/legacyV2.t
 import { commitActorKind, isCreditEligibleCommitAuthor } from "../kernels/scoring/lines.ts"
 import { valueTierBand } from "../kernels/scoring/tiers.ts"
 import { Commits, Sources } from "./book.vibe"
-import { type AcceptedTextAttribution, type Actor, type ActorIndex, type ChangedFile, type ClosedPull, type Commit, FactsRefused, type HeldSource, type HoldReason, type ImplementationHistory, type JointClaim, type JointDecision, type JointMember, type JointUnit, type MergedPull, type ScoreEvent, compareCodeUnits, instantAtIso, millisAt, sameActor, workUnitSlug } from "./facts.vibe"
+import { type AcceptedTextAttribution, type Actor, type ActorIndex, type ChangedFile, type ClosedPull, type Commit, FactsRefused, type HeldSource, type HoldReason, type ImplementationHistory, type JointClaim, type JointDecision, type JointMember, type JointUnit, type MergedPull, type ScoreEvent, compareCodeUnits, instantAtIso, legacyEvidenceBonus, millisAt, sameActor, workUnitSlug } from "./facts.vibe"
 import { scoredSource, valueAssessed } from "./policy.vibe"
 
 export interface JointReview {
@@ -715,7 +715,7 @@ export effect function mergedCredit(input: MergeInput, actors: ActorIndex) {
         category: "merged-pull-request",
         points: share.points / 10 / 3,
         scoreThirds: share.points / 10,
-        evidenceBonusBasisPoints: isAuthor && pull.traceUpload ? 1_500 : 0,
+        evidenceBonusBasisPoints: legacyEvidenceBonus(isAuthor && pull.traceUpload, pull.mergedAt),
         workUnitId: applied?.workUnitId ?? `wu_${workUnitSlug(pull.repository)}_pr_${pull.number}`,
         scoreDecisionSourceId: applied?.sourceId ?? (valued === null ? undefined : `value:${valued.digest}`),
         scoreDecisionAt: applied?.at ?? valued?.recordedAt,
