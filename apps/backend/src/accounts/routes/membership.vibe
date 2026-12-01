@@ -52,7 +52,9 @@ const nodeIdShape = /^[A-Za-z0-9_=-]{4,256}$/u
 const assertionShape = /^slop_assert_v1_[A-Za-z0-9_-]{40,128}$/u
 const cursorShape = /^[A-Za-z0-9_=-]{4,256}$/u
 const revocationShape = /^[a-f0-9]{24}$/u
-const pageSize = 25
+const defaultPageSize = 25
+const maxPageSize = 500
+const pageSizeShape = /^[1-9][0-9]{0,2}$/u
 const pointsAudience = "slop-points-web"
 const consumeUrl = "https://identity.internal/v1/assertions/consume"
 const identityAnswerBytes = 16 * 1024
@@ -225,7 +227,10 @@ effect function closeAccount() {
 effect function people(query: URLSearchParams) {
   const after = query.get("after") ?? ""
   if (after !== "" && !cursorShape.test(after)) return bare(getPointsPeople.invalidCursor)
-  const row = try first(ItemsRow, sql`SELECT json_group_array(json(item)) AS items FROM (SELECT json_object('actor', json_object('id', m.actor_id, 'login', m.login), 'welcome', CASE WHEN m.joined_at < ${participationPointsEnd} THEN m.welcome ELSE 0 END, 'socialPoints', COALESCE(a.points, 0), 'x', CASE WHEN l.public = 1 THEN json_object('id', l.x_id, 'username', l.username, 'verifiedAt', l.verified_at) ELSE NULL END) AS item FROM points_members m LEFT JOIN points_x_awards a ON a.actor_id = m.actor_id AND a.awarded_at < ${participationPointsEnd} LEFT JOIN points_x_links l ON l.actor_id = m.actor_id WHERE m.public = 1 AND m.actor_id > ${after} ORDER BY m.actor_id LIMIT 26)`)
+  const limit = query.get("limit")
+  if (limit !== null && (!pageSizeShape.test(limit) || Number(limit) > maxPageSize)) return bare(getPointsPeople.invalidLimit)
+  const pageSize = limit === null ? defaultPageSize : Number(limit)
+  const row = try first(ItemsRow, sql`SELECT json_group_array(json(item)) AS items FROM (SELECT json_object('actor', json_object('id', m.actor_id, 'login', m.login), 'welcome', CASE WHEN m.joined_at < ${participationPointsEnd} THEN m.welcome ELSE 0 END, 'socialPoints', COALESCE(a.points, 0), 'x', CASE WHEN l.public = 1 THEN json_object('id', l.x_id, 'username', l.username, 'verifiedAt', l.verified_at) ELSE NULL END) AS item FROM points_members m LEFT JOIN points_x_awards a ON a.actor_id = m.actor_id AND a.awarded_at < ${participationPointsEnd} LEFT JOIN points_x_links l ON l.actor_id = m.actor_id WHERE m.public = 1 AND m.actor_id > ${after} ORDER BY m.actor_id LIMIT ${pageSize + 1})`)
   const parsed: unknown = try orDie(Effect.try(() => JSON.parse(row?.items ?? "[]") as unknown))
   const items = (try orDie(Schema.decodeUnknownEffect(People)({ people: parsed, next: null }))).people
   return pointsJson({ people: items.slice(0, pageSize), next: items.length > pageSize ? items[pageSize - 1]?.actor.id ?? null : null })
