@@ -9,7 +9,7 @@ import { github } from "@repo/platform/github"
 import { outboundVia } from "@repo/platform/http"
 import { type Handler, internet } from "@repo/platform/testing/internet"
 import { asFetch } from "@repo/platform/testing/quotes"
-import { graphqlClient } from "@repo/points/collect"
+import { graphqlClient, openMemoFromEnv } from "@repo/points/collect"
 import { type CensusOutcome, type ValueCensus, ValueInputs } from "@repo/ports/points"
 import { collectValueInputs } from "../src/value/collect/inputs.vibe"
 import { attributionSourceChanged } from "../src/value/collect/discussion.vibe"
@@ -291,6 +291,33 @@ it.live(`An ordinary commit recovers omitted counts only when its exact patch an
       }
     }
   }
+}, 90_000)
+
+it.live('A recovered GitHub failure during retained attribution keeps the memo answers already recorded (spec/points/ingestion.md, "Story: Read GitHub without retrying writes or inventing success"; spec/points/collectionMemo.md, "The next memo records exactly the live version of every fenced answer and is written only after the snapshot")', () => effect {
+  const world = try seeded()
+  const source = try seededOmittedPatch(world)
+  const feed: Feed = { status: 200, asked: [] }
+  let failed = false
+  const recovering: Handler = (request) => {
+    const url = new URL(request.url)
+    if (!failed && url.pathname === `/repos/${repository}/pulls/5/reviews`) {
+      failed = true
+      return new WebResponse("private upstream error", { status: 503 })
+    }
+    return world.fake.handler(request)
+  }
+  const first = try outcomeOf(world, { commits: [{ oid: world.head, author: null, parentCount: 1 }] })
+  const second = { id: source.nodeId, url: `https://github.com/${repository}/pull/5`, number: 5, headRefOid: source.head, updatedAt: mergedAt, mergedAt, closedAt: null, commits: [{ oid: source.head, author: null, parentCount: 1 }] } satisfies CensusOutcome
+  const opened = try Effect.provide(openMemoFromEnv("c".repeat(64)), Layer.mergeAll(ConfigProvider.layer(ConfigProvider.fromUnknown({ SLOP_COLLECTION_MEMO_OUT: "/tmp/r27b-collection-memo.json" })), webCrypto, NodeServices.layer))
+  if (opened === undefined) return try same("memo session did not open", "memo session opened")
+  const net = internet({ github: recovering, hosts: { [feedHost]: emptyHistory(feed) } })
+  const outbound = outboundVia({ fetch: async (request) => asFetch(net.handler)(request) })
+  const reads = Layer.mergeAll(Layer.provide(github({ token: Redacted.make(world.token), userAgent: "slopbot-evidence" }), outbound), Layer.provide(graphqlClient({ token: Redacted.make(world.token) }), outbound), acceptanceRecorder().layer)
+  provide Layer.provide(collectValueInputs({ repositories: [policyOf(world)], memo: { session: opened.session, cutoffAt: mergedAt } }), Layer.mergeAll(reads, outbound, webCrypto, systemGit, NodeServices.layer)) {
+    const read = try loaded({ value: [], attribution: [first, second] })
+    try same(read.kind, "loaded")
+  }
+  try same(failed, true)
 }, 90_000)
 
 it.live("publication and collection both recheck the recovered ordinary commit against the retained source digest", () => effect {

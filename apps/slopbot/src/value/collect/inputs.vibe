@@ -110,6 +110,8 @@ interface Run {
   readonly jointDecisions: Map<string, JointDecision>
   readonly held: HeldWorkUnit[]
   readonly legacy: Map<string, string | null>
+  readonly attributionAnswers: Map<string, AttributionAnswer>
+  attributionReusable: Map<string, AttributionMemoEntry> | undefined
   recorder: AttributionRecorder | undefined
 }
 
@@ -490,11 +492,17 @@ effect function attributions(run: Run, outcomes: ReadonlyArray<CensusOutcome>, o
   const memo = run.options.memo
   const log = memo?.log ?? run.options.attributionLog
   const eligible = new Map<string, ReadonlySet<string>>(outcomes.map((outcome) => [outcome.id, eligibleCommitShas(outcome, owners)] as const))
-  const reusable = memo === undefined ? new Map<string, AttributionMemoEntry>() : try reusableEntries(run, memo, outcomes, eligible)
+  if (memo !== undefined && run.attributionReusable === undefined) run.attributionReusable = try reusableEntries(run, memo, outcomes, eligible)
+  const reusable = run.attributionReusable ?? new Map<string, AttributionMemoEntry>()
   const answers = new Map<string, AttributionAnswer>()
   if (memo !== undefined) {
     for (const outcome of outcomes) {
       if (!reusable.has(outcome.id)) continue
+      const recorded = run.attributionAnswers.get(outcome.id)
+      if (recorded !== undefined) {
+        answers.set(outcome.id, recorded)
+        continue
+      }
       const sample = try auditSample(outcome.id, memo.cutoffAt)
       if (!auditedAt(sample, memo.session.auditOneIn)) continue
       const pull = `${repositoryOf(outcome.url)}#${outcome.number}`
@@ -506,12 +514,13 @@ effect function attributions(run: Run, outcomes: ReadonlyArray<CensusOutcome>, o
       )
       answers.set(outcome.id, live.answer)
       if (try memo.session.audit(outcome.id, sample, live.recorded ?? { kind: "held" })) reusable.clear()
+      run.attributionAnswers.set(outcome.id, live.answer)
     }
     if (memo.session.state().phase === "Auditing") try memo.session.finishAudit()
   }
   for (const outcome of outcomes) {
     const shas = eligible.get(outcome.id) ?? new Set<string>()
-    let answer = answers.get(outcome.id)
+    let answer = answers.get(outcome.id) ?? run.attributionAnswers.get(outcome.id)
     const entry = reusable.get(outcome.id)
     if (answer === undefined) {
       const pull = `${repositoryOf(outcome.url)}#${outcome.number}`
@@ -525,6 +534,7 @@ effect function attributions(run: Run, outcomes: ReadonlyArray<CensusOutcome>, o
               const reused = try reusedAttribution(run, outcome, entry)
               if (reused !== undefined) {
                 try memo.session.reuse(outcome.id, sample)
+                run.attributionAnswers.set(outcome.id, reused)
                 return { answer: reused, how: "reused from the memo" }
               }
             }
@@ -532,11 +542,13 @@ effect function attributions(run: Run, outcomes: ReadonlyArray<CensusOutcome>, o
           const live = try liveAttribution(run, outcome, shas)
           if (memo !== undefined && shas.size > 0) memo.session.stats.live += 1
           if (memo !== undefined && live.recorded !== undefined) try memo.session.computeLive(outcome.id, live.recorded)
+          run.attributionAnswers.set(outcome.id, live.answer)
           return { answer: live.answer, how: "computed live" }
         },
         (result) => (result.answer.kind === "hold" ? `${result.how}, hold` : result.how),
       )
       answer = resolved.answer
+      run.attributionAnswers.set(outcome.id, answer)
     }
     if (answer.kind === "hold") found.holds.push({ sourceId: outcome.id, limitations: answer.limitations })
     else if (answer.kind === "authors") found.credits.push(...answer.credits)
@@ -740,6 +752,8 @@ effect function loaded(options: ValueInputsOptions, input: ValueCensus) {
     jointDecisions: new Map(),
     held: [],
     legacy: new Map(),
+    attributionAnswers: new Map(),
+    attributionReusable: undefined,
     recorder: undefined,
   }
   const github = try GitHub
