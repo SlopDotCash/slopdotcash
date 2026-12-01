@@ -32,11 +32,15 @@ effect function fetchedManually(url: string) {
   return timeout(provideService(HttpClient.execute(request), FetchHttpClient.RequestInit, { redirect: "manual", cache: "no-store" }), Duration.seconds(requestSeconds)) catch () => undefined
 }
 
-effect function servesExactly(origin: string, record: FileRecord, token: string) {
+effect function servedAnswer(origin: string, record: FileRecord, token: string) {
   const response = try fetchedManually(`${origin}${try routeOf(record.path)}?verify=${token}`)
-  if (response?.status !== 200) return false
+  if (response === undefined) return "no answer"
+  if (response.status !== 200) return `HTTP ${response.status}`
   const bytes = boundedBytes(response, record.bytes, record.path) catch () => undefined
-  return bytes !== undefined && bytes.length === record.bytes && (try sha256Hex(bytes)) === record.sha256
+  if (bytes === undefined) return `more than ${record.bytes} bytes or an unreadable body`
+  const digest = try sha256Hex(bytes)
+  if (bytes.length === record.bytes && digest === record.sha256) return undefined
+  return `${bytes.length} bytes sha256 ${digest.slice(0, 12)}, not ${record.bytes} bytes sha256 ${record.sha256.slice(0, 12)}`
 }
 
 export effect function productionRootBytes(raw: Uint8Array) {
@@ -46,18 +50,28 @@ export effect function productionRootBytes(raw: Uint8Array) {
   return rendered === undefined ? undefined : new TextEncoder().encode(rendered)
 }
 
-export effect function servedMismatches(origin: string, records: ReadonlyArray<FileRecord>, token: string, patience: Patience) {
-  if (!tokenPattern.test(token)) return records.map((record) => record.path)
-  let pending = [...records]
+export interface ServedDifference {
+  readonly path: string
+  readonly answer: string
+}
+
+export effect function servedDifferences(origin: string, records: ReadonlyArray<FileRecord>, token: string, patience: Patience) {
+  if (!tokenPattern.test(token)) return records.map((record): ServedDifference => ({ path: record.path, answer: "an unusable verification token" }))
+  let pending: ReadonlyArray<ServedDifference & { readonly record: FileRecord }> = records.map((record) => ({ path: record.path, answer: "unchecked", record }))
   for (let round = 1; round <= patience.rounds && pending.length > 0; round += 1) {
-    const failed: FileRecord[] = []
-    for concurrent(concurrency) (const record of pending) {
-      if (!(try servesExactly(origin, record, `${token}-${round}`))) failed.push(record)
+    const failed: Array<ServedDifference & { readonly record: FileRecord }> = []
+    for concurrent(concurrency) (const entry of pending) {
+      const answer = try servedAnswer(origin, entry.record, `${token}-${round}`)
+      if (answer !== undefined) failed.push({ path: entry.path, answer, record: entry.record })
     }
     pending = failed
     if (pending.length > 0 && round < patience.rounds) try sleep(Duration.seconds(patience.delaySeconds))
   }
-  return pending.map((record) => record.path).sort()
+  return pending.map(({ path, answer }): ServedDifference => ({ path, answer })).sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0)
+}
+
+export effect function servedMismatches(origin: string, records: ReadonlyArray<FileRecord>, token: string, patience: Patience) {
+  return (try servedDifferences(origin, records, token, patience)).map((difference) => difference.path)
 }
 
 function headerRules(text: string) {

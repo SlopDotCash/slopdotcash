@@ -8,7 +8,7 @@ import { inheritedMessage } from "../rpc/rotate.vibe"
 import { inheritedSuffix, inspectVersion, workerState } from "../rpc/worker.vibe"
 import { type FeeVersionRead, type FeeVersionsRead, type ListedSite, PublicationFailed, Publisher, type ServedSite, type Target } from "../run/publisher.vibe"
 import { identityApp, identityClientId, identityProbes, slopbotHealth, traceApiOrigin, traceBoundary, tracePatience, verifySchedules } from "../verify/probes.vibe"
-import { type Patience, productionRootBytes, propagation, providerProblems, servedMismatches } from "../verify/served.vibe"
+import { type Patience, productionRootBytes, propagation, providerProblems, type ServedDifference, servedDifferences } from "../verify/served.vibe"
 import { slopbotOrigin } from "../../watch/checks.vibe"
 import { Cloudflare, cloudflare, pinnedWrangler } from "../wrangler/cloudflare.vibe"
 import { pagesSecretNames, tableNames } from "../wrangler/outputs.vibe"
@@ -333,10 +333,9 @@ effect function canonicalRecordsFor(siteDirectory: string, records: ReadonlyArra
 
 const listedMismatches = 20
 
-function mismatchProblems(origin: string, paths: ReadonlyArray<string>) {
-  if (paths.length === 0) return []
-  const more = paths.length > listedMismatches ? ` and ${paths.length - listedMismatches} more` : ""
-  return [`${origin} serves other bytes at ${paths.slice(0, listedMismatches).join(", ")}${more}`]
+function mismatchProblems(origin: string, differences: ReadonlyArray<ServedDifference>) {
+  const listed = differences.slice(0, listedMismatches).map(({ path, answer }) => `${origin} serves ${path} as ${answer}`)
+  return differences.length > listedMismatches ? [...listed, `${origin} serves ${differences.length - listedMismatches} more paths with other bytes`] : listed
 }
 
 export function publisher(options: PublisherOptions) {
@@ -563,9 +562,9 @@ export function publisher(options: PublisherOptions) {
       const records = [...local.manifest.files, { path: pagesManifestName, bytes: local.bytes.length, sha256: try sha256Hex(local.bytes) }]
       const deploymentOrigin = new URL(url).origin
       const canonical = siteOrigins[target.environment]
-      const atDeployment = try servedMismatches(deploymentOrigin, records, target.sourceSha, patience)
-      const atDomain = try servedMismatches(canonical, try canonicalRecordsFor(siteDirectory, records, target.environment), target.sourceSha, patience)
-      const mismatched = [...atDeployment, ...atDomain]
+      const atDeployment = try servedDifferences(deploymentOrigin, records, target.sourceSha, patience)
+      const atDomain = try servedDifferences(canonical, try canonicalRecordsFor(siteDirectory, records, target.environment), target.sourceSha, patience)
+      const mismatched = [...atDeployment, ...atDomain].map((difference) => difference.path)
       const artifactSha256 = mismatched.length === 0 ? target.manifestSha256 : `served:${try sha256Hex(mismatched.join("\n"))}`
       const providerFailures = try providerProblems(canonical, ready.site.file.name, siteDirectory)
       const problems = [...mismatchProblems(deploymentOrigin, atDeployment), ...mismatchProblems(canonical, atDomain), ...providerFailures]

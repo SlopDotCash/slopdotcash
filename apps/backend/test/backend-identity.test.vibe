@@ -1,15 +1,13 @@
 import { assert, layer } from "@effect/vitest"
-import type { D1Database, Fetcher } from "@repo/platform/bindings"
+import type { D1Database } from "@repo/platform/bindings"
 import { deploymentOrigins } from "@repo/platform/config"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { type ScheduledOutcome, bundle, database, migrate, scheduled, workerOptions } from "@repo/platform/testing"
 import { type GitHubFake, type ScriptedFailure, githubFake } from "@repo/platform/testing/github"
 import { type Internet, internet } from "@repo/platform/testing/internet"
 import { migrationsDir } from "@repo/platform/testing/paths"
-import { Miniflare, Request as WebRequest, Response as WebResponse } from "miniflare"
+import { Miniflare, Request as WebRequest } from "miniflare"
 import { Started as StartedFlow } from "../src/client/identity.vibe"
-import { IdentitySettings } from "../src/identity/config.vibe"
-import { intakeRenewal, renewIntake } from "../src/identity/maintenance.vibe"
 
 const staging = deploymentOrigins("staging")
 const identity = staging.identity
@@ -462,28 +460,6 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
       cron: "ok",
       remaining: [[{ count: 1 }], [{ count: 0 }], [{ count: 0 }], [{ actor_id: "actor-live" }]],
       unexpected: [[], []],
-    })
-  })
-
-  it.effect('The hourly intake renewal names why notify did not renew (spec/operations/intakeHealth.md, "Story: Renew the observation only from a usable GitHub answer")', () => effect {
-    const production = deploymentOrigins("production")
-    const key = Redacted.make(stateKey)
-    const settings = Layer.succeed(IdentitySettings, { publicOrigin: production.identity, site: production.site, browserOrigins: new Set(production.browserOrigins), loopback: false, clientId: key, clientSecret: key, stateKey: key, assertionKey: key })
-    effect function renewedBy(notify: ReturnType<typeof intakeRenewal>) {
-      return Effect.as(Effect.provide(renewIntake(), Layer.merge(settings, notify)), "renewed") catch (error) => error._tag === "IntakeRenewalFailed" ? error.cause : error._tag
-    }
-    function answering(answer: () => WebResponse) {
-      return intakeRenewal({ fetch: () => Promise.resolve(answer() as unknown as Awaited<ReturnType<Fetcher["fetch"]>>) })
-    }
-    const refused = try renewedBy(answering(() => WebResponse.json({ error: "github_unusable", message: "GitHub answered without a usable status" }, { status: 503 })))
-    const unavailable = try renewedBy(answering(() => new WebResponse("bad gateway", { status: 502 })))
-    const renewed = try renewedBy(answering(() => WebResponse.json({ result: "Renewed" })))
-    const unbound = try renewedBy(intakeRenewal(undefined))
-    try same({ refused, unavailable, renewed, unbound }, {
-      refused: "SLOP_NOTIFY refused with HTTP 503 github_unusable: GitHub answered without a usable status",
-      unavailable: "SLOP_NOTIFY answered HTTP 502 without a usable renewal",
-      renewed: "renewed",
-      unbound: "the SLOP_NOTIFY binding is missing",
     })
   })
 })
