@@ -1,0 +1,101 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { books } from "../src/score/book.vibe"
+import { type Actor, type Commit, type ImplementationHistory, type JointDecision, type MergedPull, actorIndex, actorsOf } from "../src/score/facts.vibe"
+import { mergedCredit } from "../src/score/merges.vibe"
+
+const repository = "SlopDotCash/slop"
+const windowFrom = Date.parse("2026-10-29T00:00:00.000Z")
+const windowTo = Date.parse("2026-12-03T00:00:00.000Z")
+
+function actor(login: string): Actor {
+  return { id: `U_${login}`, login, avatarUrl: `https://avatars.githubusercontent.com/${login}`, url: `https://github.com/${login}`, kind: "User" }
+}
+
+const alice = actor("alice")
+const bob = actor("bob")
+
+function commit(oid: string, by: Actor): Commit {
+  return { oid, parentCount: 1, author: by, retained: null, additions: 4, deletions: 0, attributions: [{ limited: false, files: [{ filename: "src/work.ts", previousFilename: null, additions: 4, deletions: 0 }] }], resolutions: [] }
+}
+
+function pull(number: number, mergedAt: string, author: Actor): MergedPull {
+  return {
+    id: `PR_${number}`,
+    number,
+    repository,
+    project: "slop",
+    url: `https://github.com/${repository}/pull/${number}`,
+    title: `Change ${number}`,
+    mergedAt,
+    author,
+    headRefOid: `head-${number}`,
+    commits: [commit(`c${number}`.padEnd(40, "0"), author)],
+    reviews: [],
+    assessment: null,
+    ratification: null,
+    reviewValues: [],
+    externalPrize: false,
+    traceUpload: false,
+    automatedReviews: [],
+  }
+}
+
+const rolling: ImplementationHistory = {
+  mode: "rolling",
+  valueInput: true,
+  acceptedImplementationDigests: new Map(),
+  previousImplementationDigests: new Set(),
+  previousAcceptedOrdinaryOwners: new Map(),
+  unresolvedImplementationSources: new Set(),
+}
+
+const november = pull(1, "2026-11-28T10:00:00.000Z", alice)
+const december = pull(2, "2026-12-02T10:00:00.000Z", bob)
+const sameMonth = pull(3, "2026-12-01T10:00:00.000Z", alice)
+
+function decisionOf(workUnitId: string, digest: string, first: MergedPull, completion: MergedPull): JointDecision {
+  return {
+    digest,
+    source: "PaidApiReceipt",
+    rubric: "slop-value-v1",
+    model: "slopbot-model",
+    recordedAt: "2026-12-02T12:00:00.000Z",
+    hashesVerified: true,
+    members: [first, completion].map((source) => ({ pullId: source.id, head: source.headRefOid, acceptedAt: source.mergedAt, indirect: false })),
+    units: [{
+      workUnitId,
+      tier: "medium",
+      rationale: "Fixture joint implementation.",
+      sources: [first.id, completion.id],
+      carriers: [],
+      claims: [first, completion].map((source, index) => ({ id: `${index}`.repeat(64), sourceId: source.id, commitOid: source.commits?.[0]?.oid ?? "", path: "src/work.ts", copy: null, carriers: [] })),
+      retainedOriginal: null,
+      reviewValues: [],
+    }],
+  }
+}
+
+effect function credit(first: MergedPull, completion: MergedPull, workUnitId: string) {
+  provide books {
+    return try mergedCredit({ pulls: [first, completion], closed: [], contexts: [], decisions: [decisionOf(workUnitId, "e".repeat(64), first, completion)], attributionHolds: new Set(), windowFrom, windowTo, implementation: rolling }, actorIndex(actorsOf([first, completion])))
+  }
+}
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('A group whose accepted sources fall in two UTC months is not valued as one unit, so work accepted in November is not credited again in December (spec/points/workUnits.md, "Acceptance and freezing follow the accepted merge and the reward month")', () => effect {
+    const merges = try credit(november, december, "wu_two_months")
+    try Effect.try(() => assert.deepStrictEqual(merges.events.filter((event) => event.workUnitId === "wu_two_months"), []))
+    try Effect.try(() => assert.deepStrictEqual(merges.jointUnitCredits, []))
+    const decemberEvents = merges.events.filter((event) => event.occurredAt.startsWith("2026-12"))
+    try Effect.try(() => assert.deepStrictEqual(decemberEvents.map((event) => ({ actor: event.actor.login, source: event.source.id, scoreThirds: event.scoreThirds })), [{ actor: "bob", source: december.id, scoreThirds: 1 }]))
+    const novemberEvents = merges.events.filter((event) => event.occurredAt.startsWith("2026-11"))
+    try Effect.try(() => assert.deepStrictEqual(novemberEvents.map((event) => ({ actor: event.actor.login, source: event.source.id, scoreThirds: event.scoreThirds })), [{ actor: "alice", source: november.id, scoreThirds: 1 }]))
+  })
+
+  it.effect('A group whose accepted sources fall in one UTC month is still valued as one unit (spec/points/workUnits.md, "Story: Value one logical work unit once")', () => effect {
+    const merges = try credit(sameMonth, december, "wu_one_month")
+    try Effect.try(() => assert.deepStrictEqual(merges.jointUnitCredits.map((unit) => unit.complete), [true]))
+    try Effect.try(() => assert.ok(merges.events.length > 0 && merges.events.every((event) => event.workUnitId === "wu_one_month" && event.occurredAt === december.mergedAt)))
+  })
+})

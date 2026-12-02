@@ -1,0 +1,13 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { GitHubRefused, GitHubUnavailable } from "@repo/platform/github"
+import { failureShape } from "../src/receipt/github.vibe"
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('A failed GitHub advisory read is logged by its type, status and path, never by report text (spec/security/forwarding.md, "A separate exact advisory read links one verified receipt to the saved case")', () => effect {
+    const refused = new GitHubRefused({ status: 403, path: "/repos/o/r/security-advisories/GHSA-aaaa-bbbb-cccc", message: "Resource not accessible by integration", remaining: null, resetAt: null, retryAfterSeconds: null })
+    try Effect.try(() => assert.strictEqual(failureShape(Cause.fail(refused)), "tag=GitHubRefused status=403 path=/repos/o/r/security-advisories/GHSA-aaaa-bbbb-cccc message=Resource not accessible by integration"))
+    try Effect.try(() => assert.strictEqual(failureShape(Cause.fail(new GitHubUnavailable({ path: "/app" }))), "tag=GitHubUnavailable path=/app"))
+    try Effect.try(() => assert.strictEqual(failureShape(Cause.die(new TypeError("boom"))), "tag=TypeError"))
+  })
+})

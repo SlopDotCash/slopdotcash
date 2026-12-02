@@ -18,6 +18,7 @@ import { routeQualified } from "../screening/notify.vibe"
 import { screenSubmission } from "../screening/run.vibe"
 import { phaseName, screeningAt } from "../screening/store.vibe"
 import { sendOwnerReminders } from "./reminders.vibe"
+import { failureShape } from "../receipt/github.vibe"
 
 export const RETRY_ATTEMPT_LIMIT = 4
 export const RETRY_SPACING_MS = 30 * 60 * 1000
@@ -250,8 +251,8 @@ effect function answer() {
     return json({ schema: SECURITY_QUEUE_SCHEMA, generatedAt: try isoNow(), projects }, 200, cacheHeaders)
   }
   if (request.method === "POST") {
-    importGithubReports() catch effect () => {
-      try Effect.logError("security queue: automatic import failed")
+    importGithubReports() catch effect (error) => {
+      try Effect.logError(`security queue: automatic import failed: ${failureShape(Cause.fail(error))}`)
       return undefined
     }
     try remindersPass()

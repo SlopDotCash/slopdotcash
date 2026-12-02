@@ -255,6 +255,13 @@ layer(Started, { excludeTestServices: true, timeout: "120 seconds" })("security 
     const repeatBody = repeatPost.body as { readonly ran: boolean; readonly reason?: string }
     const reminderRows = try promise(() => rows(parity.world, "SELECT event_key, recipient_github_id FROM notifications WHERE event_key = ?", ownerReminderKey(project, parity.clock.now())))
     const badRoutine = try call(parity, "POST", "/api/v1/security-routine", { actor: admin, body: { action: "stop" } })
+    const screenedAt = new Date(parity.clock.now()).toISOString()
+    try promise(() => parity.world.db.batch([
+      parity.world.db.prepare("INSERT INTO security_submissions(id,project_id,repository,reporter_github_id,reporter_github_login,origin,idempotency_key,marker,state,case_id,revision,created_at,updated_at) VALUES(?,?,?,?,?,'slop',?,?,'draft',?,1,?,?)").bind("ss_screening_wait", project, "owner/repository", "4242", "screened-reporter", "k".repeat(32), "a".repeat(32), importedCase?.id ?? "", screenedAt, screenedAt),
+      parity.world.db.prepare("INSERT INTO security_submission_intake(submission_id,case_id,received_at,screening_state) VALUES(?,?,?,'queued')").bind("ss_screening_wait", importedCase?.id ?? "", screenedAt),
+    ]))
+    const screeningQueue = try call(parity, "GET", "/api/v1/operator/security-queue", { bearer: operatorToken })
+    try Effect.try(() => assert.strictEqual(screeningQueue.status, 200))
 
     try same(
       {
