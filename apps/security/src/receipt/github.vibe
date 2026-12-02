@@ -87,13 +87,28 @@ effect function installed() {
   return Option.isNone(app) || Option.isNone(client) ? undefined : { app: app.value, client: client.value }
 }
 
+export function failureShape(cause: Cause.Cause<unknown>): string {
+  const failure = Cause.squash(cause)
+  const found = typeof failure === "object" && failure !== null ? failure as Readonly<Record<string, unknown>> : {}
+  const tag = typeof found._tag === "string" ? found._tag : failure instanceof Error ? failure.name : typeof failure
+  const parts = [`tag=${tag}`]
+  if (typeof found.status === "number") parts.push(`status=${found.status}`)
+  if (typeof found.path === "string") parts.push(`path=${found.path.slice(0, 200)}`)
+  if (typeof found.issue === "string") parts.push(`issue=${found.issue.slice(0, 200)}`)
+  if (tag === "GitHubRefused" && typeof found.message === "string") parts.push(`message=${found.message.slice(0, 200)}`)
+  return parts.join(" ")
+}
+
 export effect function privateReports(repository: string) {
   const parts = repositoryPath.exec(repository)
   const services = try installed()
   if (parts === null || services === undefined) return undefined
   provide GitHubApp = services.app, HttpClient.HttpClient = services.client {
     const read = try exit(listed(parts[1] ?? "", parts[2] ?? ""))
-    if (!Exit.isSuccess(read)) return undefined
+    if (!Exit.isSuccess(read)) {
+      try Effect.logError(`security advisory list failed for ${repository}: ${failureShape(read.cause)}`)
+      return undefined
+    }
     const reports: PrivateReport[] = []
     for (const item of read.value) {
       const report = privateReportOf(item)
@@ -135,9 +150,18 @@ export effect function githubAccountIdentity(githubId: string) {
 export effect function advisoryReport(repository: string, ghsa: string) {
   const parts = repositoryPath.exec(repository)
   const services = try installed()
-  if (parts === null || services === undefined || !ghsaPattern.test(ghsa)) return undefined
+  if (parts === null || services === undefined || !ghsaPattern.test(ghsa)) {
+    try Effect.logError(`security advisory read skipped for ${ghsa}: ${parts === null ? "repository name" : services === undefined ? "GitHub app not configured" : "advisory id"}`)
+    return undefined
+  }
   provide GitHubApp = services.app, HttpClient.HttpClient = services.client {
     const read = try exit(one(parts[1] ?? "", parts[2] ?? "", ghsa))
-    return Exit.isSuccess(read) ? privateReportOf(read.value)?.report : undefined
+    if (!Exit.isSuccess(read)) {
+      try Effect.logError(`security advisory read failed for ${ghsa}: ${failureShape(read.cause)}`)
+      return undefined
+    }
+    const report = privateReportOf(read.value)?.report
+    if (report === undefined) try Effect.logError(`security advisory read for ${ghsa}: GitHub's answer is not a readable private report`)
+    return report
   }
 }
