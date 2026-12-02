@@ -24,7 +24,7 @@ import { WalletChoice, walletChoiceServices } from "../src/wallets/core/discover
 import { sessionSlots } from "../src/wallets/core/slots.ts";
 import { depositedKey, feeDepositKey, publishedSolanaTerms, publishedSolanaWay, publishedTerms } from "../src/wallets/fee/feeCalls.ts";
 import type { LeaderboardTransport, PublishedActor, Target } from "./support/ui/protocol.ts";
-import { accessible, at, named, shown, signIn, site } from "./support/ui/browser.ts";
+import { accessible, at, named, origin, shown, signIn, site } from "./support/ui/browser.ts";
 
 const journeyMs = 30_000;
 const copied = { text: "Copied", exact: true } satisfies Target;
@@ -838,12 +838,17 @@ const thread = {
   },
 };
 
+const signInLabel = "Sign in with Bluesky to reply here";
+const sessionPath = "/api/v1/bluesky/session";
+const repliesPath = `/api/v1/project-feed/${charterFeed.projectId}/replies`;
+const visitor = { handle: "visitor.example", did: "did:plc:visitor" } as const;
+
 // spec/frontend/projectFeed.md, "Story: See a project's public conversation on its page"; spec/backend/projectFeed.md, "Story: Follow a project's public conversation from its page"
 describe("See a project's public conversation on its page", () => {
   // spec/frontend/projectFeed.md, "The feed section shows only for a listed project whose read succeeded with a post, and a project off the list is never asked for"; spec/backend/projectFeed.md, "A feed serves only a listed project that the public project read serves, and a failed Bluesky read serves nothing"; spec/backend/projectFeed.md, "A stranger's post or reply is served only without a moderation label and with text left after cleaning"; spec/backend/projectFeed.md, "A feed holds at most five recent posts with at most ten replies each, kept for five minutes"; spec/backend/projectFeed.md, "Only a project on the feed list has a feed, and the list holds Charter alone"
   it("Charter's page shows its posts and filtered replies, and every other page and a failed read stay as they were", async () => {
     for (const project of [charter, noFeed]) await list(project);
-    await site.allow("^503 GET /api/v1/project-feed/charter$", `^404 GET /api/v1/project-feed/${noFeed.id}$`, "^console Failed to load resource: the server responded with a status of (?:503|404)");
+    await site.allow("^503 GET /api/v1/project-feed/charter$", `^404 GET /api/v1/project-feed/${noFeed.id}$`, "^404 GET /api/v1/bluesky/session$", "^console Failed to load resource: the server responded with a status of (?:503|404)");
     const work = named("region", "Suggested work");
 
     expect((await site.open(`/projects/${charter.id}`)).status).toBe(200);
@@ -860,6 +865,10 @@ describe("See a project's public conversation on its page", () => {
     await shown(named("link", `Reply on Bluesky to the post of ${formatDate(ownPost.indexedAt)}`, { within: conversation })).toMatchObject({ visible: true, href: `https://bsky.app/profile/${charterFeed.did}/post/3own` });
     const said = await textOf(conversation);
     expect(said).toContain(`Posts from @${charterFeed.handle} on Bluesky`);
+    await expect.poll(async () => (await site.sent()).some((sent) => sent.path === sessionPath), { timeout: journeyMs }).toBe(true);
+    await shown(named("button", signInLabel, { within: conversation })).toMatchObject({ count: 0 });
+    await shown(named("textbox", undefined, { within: conversation })).toMatchObject({ count: 0 });
+    expect(said).not.toContain("Signed in to Bluesky");
     const order = ["Anyone have an arm64 box", "@maintainer.example", "Thanks, that helps.", "@helper.example", "I have one. Ping me <b>here</b>", "@someone", "A reply from an odd handle.", "reposted from @builder.example", "Charter ran my node on the first try."].map((part) => said.indexOf(part));
     expect(order).toEqual([...order].sort((left, right) => left - right));
     expect(order.every((position) => position >= 0)).toBe(true);
@@ -887,6 +896,89 @@ describe("See a project's public conversation on its page", () => {
     expect((await site.fetch("GET", `/api/v1/project-feed/${noFeed.id}`)).status).toBe(404);
     expect((await site.fetch("GET", `/api/v1/project-feed/${charter.id}?again=1`)).status).toBe(200);
     expect(await site.asked(bluesky)).toHaveLength(3);
+  });
+});
+
+// spec/frontend/projectFeed.md, "Story: Reply to a project's post without leaving its page"; spec/backend/blueskyReply.md, "Story: Reply to a project's post from its page"
+describe("Reply to a project's post without leaving its page", () => {
+  // spec/frontend/projectFeed.md, "Sign-in is offered only while replying is on and the visitor is signed out, and an off feature leaves the section as before"; spec/frontend/projectFeed.md, "A reply can be sent only with one to three hundred graphemes and at most three thousand bytes, and not while one is sending"; spec/frontend/projectFeed.md, "A draft is kept through the sign-in, restored once after a connected return and then cleared"
+  it("a signed-in visitor replies under a post, an ended sign-in keeps the draft through a new sign-in, and a return is said once", async () => {
+    await list(charter);
+    await site.allow(`^401 (?:GET|POST) (?:${sessionPath}|${repliesPath})$`, `^(?:422|429) POST ${repliesPath}$`, "^console Failed to load resource: the server responded with a status of (?:401|422|429)");
+    await site.outbound(bluesky, "/xrpc/app.bsky.feed.getAuthorFeed", 200, authorFeed);
+    await site.outbound(bluesky, "/xrpc/app.bsky.feed.getPostThread", 200, thread);
+    const posted = formatDate(ownPost.indexedAt);
+    const replyBox = named("textbox", `Your reply to the post of ${posted}`, { within: conversation });
+    const send = named("button", `Reply as @${visitor.handle}`, { within: conversation });
+    const signInButton = named("button", signInLabel, { within: conversation });
+    const replyLink = named("link", `Reply on Bluesky to the post of ${posted}`, { within: conversation });
+    const signedOut = { error: "not_signed_in", message: "Sign in with Bluesky to reply here." };
+
+    await site.fail("GET", sessionPath, 401, signedOut);
+    await site.fail("POST", "/api/v1/bluesky/start", 200, { authorizationUrl: `${origin}/projects/${charter.id}?bluesky=cancelled#conversation` });
+    expect((await site.open(`/projects/${charter.id}`)).status).toBe(200);
+    await shown(signInButton).toMatchObject({ count: 2, visible: true });
+    await shown(replyLink).toMatchObject({ visible: true });
+    await shown(replyBox).toMatchObject({ count: 0 });
+    await site.click(signInButton);
+    await at(`/projects/${charter.id}#conversation`);
+    await shown({ text: "Sign-in was cancelled.", exact: true }).toMatchObject({ visible: true });
+    await shown(signInButton).toMatchObject({ count: 2, visible: true });
+
+    await site.fail("GET", sessionPath, 200, visitor);
+    expect((await site.open(`/projects/${charter.id}`)).status).toBe(200);
+    await shown({ text: "Sign-in was cancelled.", exact: true }).toMatchObject({ count: 0 });
+    await shown(replyBox).toMatchObject({ visible: true, value: "" });
+    expect(await textOf(conversation)).toContain(`Signed in to Bluesky as @${visitor.handle}`);
+    await shown(signInButton).toMatchObject({ count: 0 });
+    await shown(replyLink).toMatchObject({ visible: true });
+    await shown(send).toMatchObject({ visible: true, disabled: true });
+    await site.fill(replyBox, "x".repeat(301));
+    await shown({ text: "301 / 300", exact: true }).toMatchObject({ visible: true });
+    await shown(send).toMatchObject({ disabled: true });
+    await site.fill(replyBox, "  Count me in \r\n");
+    await shown({ text: "11 / 300", exact: true }).toMatchObject({ visible: true });
+    await shown(send).toMatchObject({ disabled: false });
+    await accessible();
+    await site.view(320, 640, false);
+    await accessible();
+    await site.view(1280, readingHeight, false);
+
+    await site.fail("POST", repliesPath, 422, { error: "invalid_text", message: "A reply is 1 to 300 characters of plain text." });
+    await site.click(send);
+    await shown({ text: "That reply can't be posted as written.", exact: true }).toMatchObject({ visible: true });
+    await site.fail("POST", repliesPath, 429, { error: "rate_limited", message: "Too many replies." });
+    await site.click(send);
+    await shown({ text: "You've replied a lot just now. Try again in a few minutes.", exact: true }).toMatchObject({ visible: true });
+
+    const replyUrl = `https://bsky.app/profile/${visitor.did}/post/3visitor`;
+    await site.fail("POST", repliesPath, 200, { url: replyUrl, reply: { key: "3visitor", handle: visitor.handle, text: "Count me in", byProject: false } });
+    await site.click(send);
+    await shown(named("link", "Just posted", { within: conversation })).toMatchObject({ visible: true, href: replyUrl });
+    await shown(replyBox).toMatchObject({ value: "" });
+    expect(await textOf(conversation)).toContain("It appears here for everyone within a few minutes.");
+
+    await site.fill(replyBox, "A second thought");
+    await site.fail("POST", repliesPath, 401, signedOut);
+    await site.click(send);
+    await shown({ text: "Your Bluesky sign-in ended. Sign in again.", exact: true }).toMatchObject({ visible: true });
+    await shown(replyBox).toMatchObject({ count: 0 });
+    await shown(signInButton).toMatchObject({ count: 2, visible: true });
+    await shown(replyLink).toMatchObject({ visible: true });
+
+    await site.fail("POST", "/api/v1/bluesky/start", 200, { authorizationUrl: `${origin}/projects/${charter.id}?bluesky=connected#conversation` });
+    await site.click(signInButton);
+    await at(`/projects/${charter.id}#conversation`);
+    await shown(replyBox).toMatchObject({ visible: true, value: "A second thought" });
+    expect((await site.open(`/projects/${charter.id}`)).status).toBe(200);
+    await shown(send).toMatchObject({ visible: true });
+    await shown(replyBox).toMatchObject({ value: "" });
+
+    await site.fail("DELETE", sessionPath, 200, { signedOut: true });
+    await site.click(named("button", "Sign out", { within: conversation }));
+    await shown(signInButton).toMatchObject({ count: 2, visible: true });
+    await shown(replyBox).toMatchObject({ count: 0 });
+    expect(await textOf(conversation)).not.toContain("Signed in to Bluesky");
   });
 });
 
