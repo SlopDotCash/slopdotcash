@@ -11,7 +11,7 @@ import { recentPosts } from "./bluesky.vibe"
 const uncached = { "cache-control": "no-store" }
 const servedCache = { "cache-control": cacheControl(projectFeed.cache) }
 
-effect function projectServed(id: string) {
+export effect function projectServed(id: string) {
   const project = try projectRead(id)
   return project !== undefined && publicReadOf(project, try sourceOf(project, try standing())) === "Listed"
 }
