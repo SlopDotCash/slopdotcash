@@ -53,16 +53,28 @@ function advisoryOf(value: unknown): PrivateReport | undefined {
     state: typeof advisory.state === "string" ? advisory.state : null,
     createdAt: new Date(created).toISOString(),
     author: { githubId: String(id), login },
-    report: {
-      summary: text(advisory.summary, 1024),
-      description: description.slice(0, maxDescription),
-      severity: typeof advisory.severity === "string" ? advisory.severity : null,
-      cvss: null,
-      cweIds: Array.isArray(advisory.cwe_ids) ? advisory.cwe_ids.filter((cwe): cwe is string => typeof cwe === "string").slice(0, 20) : [],
-      packages: packagesOf(advisory.vulnerabilities),
-    },
+    report: reportFields(advisory),
     referenceLines: description.split(/\r?\n/u).map((line) => line.trim()).filter((line) => line.startsWith(referencePrefix)),
   }
+}
+
+function reportFields(advisory: Readonly<Record<string, unknown>>): AnalysisReport {
+  const description = typeof advisory.description === "string" ? advisory.description : ""
+  return {
+    summary: text(advisory.summary, 1024),
+    description: description.slice(0, maxDescription),
+    severity: typeof advisory.severity === "string" ? advisory.severity : null,
+    cvss: null,
+    cweIds: Array.isArray(advisory.cwe_ids) ? advisory.cwe_ids.filter((cwe): cwe is string => typeof cwe === "string").slice(0, 20) : [],
+    packages: packagesOf(advisory.vulnerabilities),
+  }
+}
+
+export function recordedReportOf(value: unknown, ghsa: string): AnalysisReport | undefined {
+  const advisory = record(value)
+  if (advisory === undefined || advisory.ghsa_id !== ghsa) return undefined
+  const report = reportFields(advisory)
+  return report.summary.length === 0 && report.description.length === 0 ? undefined : report
 }
 
 export function privateReportProblem(value: unknown, requireSubmission = true): string | undefined {
@@ -178,8 +190,8 @@ export effect function advisoryReport(repository: string, ghsa: string) {
       try Effect.logError(`security advisory read failed for ${ghsa}: ${failureShape(read.cause)}`)
       return undefined
     }
-    const report = advisoryOf(read.value)?.report
-    if (report === undefined) try Effect.logError(`security advisory read for ${ghsa}: GitHub's answer is not a readable advisory (${privateReportProblem(read.value, false) ?? "unknown"}; keys ${Object.keys(record(read.value) ?? {}).sort().join(",").slice(0, 400)})`)
+    const report = recordedReportOf(read.value, ghsa)
+    if (report === undefined) try Effect.logError(`security advisory read for ${ghsa}: GitHub's answer is not a readable advisory (${record(read.value)?.ghsa_id === ghsa ? "summary and description are empty" : "ghsa_id does not match"}; keys ${Object.keys(record(read.value) ?? {}).sort().join(",").slice(0, 400)})`)
     return report
   }
 }

@@ -1,7 +1,7 @@
 import { assert, layer } from "@effect/vitest"
 import { webCrypto } from "@repo/platform/crypto"
 import { GitHubRefused, GitHubUnavailable } from "@repo/platform/github"
-import { failureShape, privateReportOf, privateReportProblem } from "../src/receipt/github.vibe"
+import { failureShape, privateReportOf, privateReportProblem, recordedReportOf } from "../src/receipt/github.vibe"
 
 layer(webCrypto, { excludeTestServices: true })((it) => {
   it.effect('A failed GitHub advisory read is logged by its type, status and path, never by report text (spec/security/forwarding.md, "A separate exact advisory read links one verified receipt to the saved case")', () => effect {
@@ -16,5 +16,8 @@ layer(webCrypto, { excludeTestServices: true })((it) => {
     try Effect.try(() => assert.strictEqual(privateReportProblem({ ...advisory, author: null }), "author is null"))
     try Effect.try(() => assert.strictEqual(privateReportProblem({ ...advisory, author: { ...advisory.author, type: "Bot" } }), "author.type is Bot"))
     try Effect.try(() => assert.strictEqual(privateReportOf({ ...advisory, author: null }), undefined))
+    try Effect.try(() => assert.strictEqual(recordedReportOf({ ...advisory, submission: null, created_at: null, author: null }, advisory.ghsa_id)?.description, "d"))
+    try Effect.try(() => assert.strictEqual(recordedReportOf(advisory, "GHSA-2222-3333-4444"), undefined))
+    try Effect.try(() => assert.strictEqual(recordedReportOf({ ...advisory, summary: "", description: "" }, advisory.ghsa_id), undefined))
   })
 })
