@@ -37925,7 +37925,7 @@
     },
     {
       "path": "spec/slopbot/valueRequests.md",
-      "sha256": "b486b5dfb4e7892058e407ace4b21fbf4391806bbf6a537ddea88ae2a8488cab",
+      "sha256": "e11096199ab9b2cab0a2a9cfbe3a1c9cfabee349782807cd3d81c863121f1895",
       "module": "slopbot__valueRequests",
       "stories": [
         {
@@ -37934,11 +37934,11 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence",
-          "line": 159
+          "line": 162
         },
         {
           "heading": "Story: Lease every source of a group or none",
-          "line": 326
+          "line": 329
         }
       ],
       "rules": [
@@ -37981,7 +37981,7 @@
         },
         {
           "heading": "Story: Claim each due request alone for its pull request / A request claimed three times without an outcome ends as exhausted attempts",
-          "line": 110,
+          "line": 113,
           "definitions": [
             "claimLimit",
             "unfinished",
@@ -37992,7 +37992,7 @@
         },
         {
           "heading": "Story: Claim each due request alone for its pull request / Every other claim of a run goes to the oldest never-started request",
-          "line": 137,
+          "line": 140,
           "definitions": [
             "freshFirst",
             "lawFreshEveryOtherClaim"
@@ -38000,7 +38000,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / The outcome follows the consumer's checks in order",
-          "line": 161,
+          "line": 164,
           "definitions": [
             "PullRead",
             "Admission",
@@ -38020,7 +38020,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / Blocked outcomes back off, transient ones wait an hour, final ones stop",
-          "line": 249,
+          "line": 252,
           "definitions": [
             "backoff",
             "retryTime",
@@ -38034,7 +38034,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A parked request resumes when its repository is active again, checked in rotation",
-          "line": 296,
+          "line": 299,
           "definitions": [
             "targetOf",
             "parked",
@@ -38047,7 +38047,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Overlapping groups contend by permanent source ID",
-          "line": 328,
+          "line": 331,
           "definitions": [
             "tokenLive",
             "canClaimGroup",
@@ -38076,7 +38076,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Samples cover siblings, renamed sources, contention and every outcome",
-          "line": 398,
+          "line": 401,
           "definitions": [
             "keyA",
             "keyValues",
@@ -38130,15 +38130,15 @@
         },
         {
           "target": "./historicalImport.md",
-          "line": 177
+          "line": 180
         },
         {
           "target": "./valueInference.md",
-          "line": 181
+          "line": 184
         },
         {
           "target": "./valueInference.md",
-          "line": 191
+          "line": 194
         }
       ]
     },
