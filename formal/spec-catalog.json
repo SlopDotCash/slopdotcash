@@ -37890,7 +37890,7 @@
     },
     {
       "path": "spec/slopbot/valueRequests.md",
-      "sha256": "b18bbd2b33cca024b6e3793c08c24e1b55eab9ff55820490f07d592b958b446e",
+      "sha256": "344f93989f069f0f91586ac113e0d1032f5f02132b66aa074fbdb837eb7ece09",
       "module": "slopbot__valueRequests",
       "stories": [
         {
@@ -37899,11 +37899,11 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence",
-          "line": 116
+          "line": 143
         },
         {
           "heading": "Story: Lease every source of a group or none",
-          "line": 283
+          "line": 310
         }
       ],
       "rules": [
@@ -37945,8 +37945,19 @@
           ]
         },
         {
-          "heading": "Story: Claim each due request alone for its pull request / Every other claim of a run goes to the oldest never-started request",
+          "heading": "Story: Claim each due request alone for its pull request / A request claimed three times without an outcome ends as exhausted attempts",
           "line": 94,
+          "definitions": [
+            "claimLimit",
+            "unfinished",
+            "canAbandon",
+            "abandon",
+            "lawAbandonOnlyAfterLimit"
+          ]
+        },
+        {
+          "heading": "Story: Claim each due request alone for its pull request / Every other claim of a run goes to the oldest never-started request",
+          "line": 121,
           "definitions": [
             "freshFirst",
             "lawFreshEveryOtherClaim"
@@ -37954,7 +37965,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / The outcome follows the consumer's checks in order",
-          "line": 118,
+          "line": 145,
           "definitions": [
             "PullRead",
             "Admission",
@@ -37974,7 +37985,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / Blocked outcomes back off, transient ones wait an hour, final ones stop",
-          "line": 206,
+          "line": 233,
           "definitions": [
             "backoff",
             "retryTime",
@@ -37988,7 +37999,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A parked request resumes when its repository is active again, checked in rotation",
-          "line": 253,
+          "line": 280,
           "definitions": [
             "targetOf",
             "parked",
@@ -38001,7 +38012,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Overlapping groups contend by permanent source ID",
-          "line": 285,
+          "line": 312,
           "definitions": [
             "tokenLive",
             "canClaimGroup",
@@ -38024,12 +38035,13 @@
             "sometimesBackedOff",
             "sometimesGapKeptThroughRetry",
             "sometimesExhausted",
-            "sometimesContendedGroup"
+            "sometimesContendedGroup",
+            "sometimesUnfinishedAbandoned"
           ]
         },
         {
           "heading": "Story: Lease every source of a group or none / Samples cover siblings, renamed sources, contention and every outcome",
-          "line": 352,
+          "line": 382,
           "definitions": [
             "keyA",
             "keyValues",
@@ -38051,10 +38063,12 @@
             "weight_record",
             "weight_claimGroup",
             "weight_startRun",
+            "weight_abandon",
             "eval_witness_sometimesPublished",
             "eval_witness_sometimesBackedOff",
             "eval_witness_sometimesGapKeptThroughRetry",
-            "eval_witness_sometimesExhausted"
+            "eval_witness_sometimesExhausted",
+            "eval_witness_sometimesUnfinishedAbandoned"
           ]
         }
       ],
@@ -38077,15 +38091,15 @@
         },
         {
           "target": "./historicalImport.md",
-          "line": 134
+          "line": 161
         },
         {
           "target": "./valueInference.md",
-          "line": 138
+          "line": 165
         },
         {
           "target": "./valueInference.md",
-          "line": 148
+          "line": 175
         }
       ]
     },
@@ -38265,7 +38279,7 @@
     },
     {
       "path": "spec/slopbot/workUnits.md",
-      "sha256": "df97809c07a7549803f8ef5ebbeeed873a8a7f9c546892179628fb8801f51522",
+      "sha256": "73898323d9b6873ef36042570d91b0242335cba8e82efff249abcd81c5743c65",
       "module": "slopbot__workUnits",
       "stories": [
         {
@@ -38274,7 +38288,7 @@
         },
         {
           "heading": "Story: Append a joint record that consumes every affected predecessor",
-          "line": 125
+          "line": 128
         }
       ],
       "rules": [
@@ -38295,7 +38309,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A referenced pull request that can never join the group is left out instead of holding it",
-          "line": 69,
+          "line": 72,
           "definitions": [
             "Discovery",
             "GroupJoin",
@@ -38309,7 +38323,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A complete partition assigns every claim to exactly one outcome",
-          "line": 105,
+          "line": 108,
           "definitions": [
             "completePartition",
             "lawPartialPartitionRefused",
@@ -38318,7 +38332,7 @@
         },
         {
           "heading": "Story: Append a joint record that consumes every affected predecessor / One transaction checks predecessors, legacy records, sources, claims and the publication fence",
-          "line": 127,
+          "line": 130,
           "definitions": [
             "JointRecord",
             "LegacyRecord",
@@ -38398,11 +38412,11 @@
         },
         {
           "target": "./historicalImport.md",
-          "line": 80
+          "line": 83
         },
         {
           "target": "./valueInference.md",
-          "line": 140
+          "line": 143
         }
       ]
     },

@@ -11,7 +11,7 @@ import type { RegistryObservation } from "../gen/slopbot__repositoryScope.ts"
 import { apiStart } from "../gen/slopbot__valueRequests.effect.vibe"
 import { consumeValueRequest } from "../src/value/inference/consumer.vibe"
 import { leaseSources } from "../src/value/requests/leases.vibe"
-import { type Gathered, type Run, claimRequest, nextDue, recordOutcome, resumeParked, startRun } from "../src/value/requests/store.vibe"
+import { type Gathered, type Run, abandonUnfinished, claimRequest, nextDue, recordOutcome, resumeParked, startRun } from "../src/value/requests/store.vibe"
 import { Retention } from "../src/value/workUnits/types.vibe"
 import { fileOf, patchOf, scripted as scriptInference, seeded as seededInference, services as inferenceServices } from "./support/inferenceWorker.vibe"
 import { rewriteNext } from "./support/proofsWorker.vibe"
@@ -422,6 +422,47 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
         limitations: ["PR_test: retained copy missing original"],
       }],
       leaked: false,
+    })
+  })
+
+  it.effect(`A request whose claims keep ending without an outcome stops being handed out (spec/slopbot/valueRequests.md, "Story: Claim each due request alone for its pull request"; spec/slopbot/valueRequests.md, "A request claimed three times without an outcome ends as exhausted attempts")`, () => effect {
+    const base = t0 + 400 * 24 * 3600 * 1000
+    clock.set(base)
+    try batch([
+      sql`INSERT OR IGNORE INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at) VALUES (501, 101, 'ada', 'User', ${seededAt}, 1)`,
+      ...requested("crash-1", 40, new Date(base - 60_000).toISOString()),
+      ...requested("crash-2", 40, new Date(base - 30_000).toISOString()),
+    ])
+    const claims = effect {
+      return try (try D1).all(sql`SELECT delivery_id, state, unfinished_claims FROM slopbot_value_processing WHERE delivery_id LIKE 'crash-%' ORDER BY delivery_id`)
+    }
+    let run = try startRun()
+    const seen: unknown[] = []
+    for (const round of [1, 2, 3]) {
+      clock.set(base + round * 900_000)
+      run = try startRun(run)
+      const claim = try claimRequest(run, "crash-1")
+      if (claim !== undefined) run = claim.run
+      seen.push({ claimed: claim !== undefined, rows: try claims })
+    }
+    clock.set(base + 4 * 900_000)
+    run = try startRun(run)
+    const refused = try claimRequest(run, "crash-1")
+    const ended = try logged(abandonUnfinished("crash-1"))
+    const after = try (try D1).all(sql`SELECT delivery_id, state, outcome, retry_at, attempts, incomplete_since, unfinished_claims FROM slopbot_value_processing WHERE delivery_id LIKE 'crash-%' ORDER BY delivery_id`)
+    const warnings = try Effect.try(() => ended.lines.filter((line) => line.includes("value_request_unfinished_claims")).map((line) => JSON.parse(line) as unknown))
+    const again = try claimRequest(run, "crash-1")
+    const endedAt = new Date(base + 4 * 900_000).toISOString()
+    try same({ seen, refused, ended: ended.value, warnings, after, again }, {
+      seen: [1, 2, 3].map((round) => ({ claimed: true, rows: [{ delivery_id: "crash-1", state: "running", unfinished_claims: round }] })),
+      refused: undefined,
+      ended: { deliveryId: "crash-1", owner: "ada", repo: "alpha", number: 40, claims: 3 },
+      warnings: [{ event: "value_request_unfinished_claims", delivery: "crash-1", repository: "ada/alpha", pull: 40, claims: 3, outcome: "attempts-exhausted" }],
+      after: [
+        { delivery_id: "crash-1", state: "completed", outcome: "attempts-exhausted", retry_at: null, attempts: 0, incomplete_since: endedAt, unfinished_claims: 0 },
+        { delivery_id: "crash-2", state: "completed", outcome: "attempts-exhausted", retry_at: null, attempts: 0, incomplete_since: endedAt, unfinished_claims: 0 },
+      ],
+      again: undefined,
     })
   })
 })
