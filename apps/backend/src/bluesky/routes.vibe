@@ -3,17 +3,17 @@ import { isoNow, nowSeconds } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { type Refused, body, handleRaw, json, refuse, sameOriginWrite } from "@repo/platform/http"
 import { cacheControl } from "@repo/platform/route"
-import { type ReplyAnswer, blueskyScope, flowSeconds, refreshLeadSeconds, replyBurstSeconds, replyDaySeconds, sessionSeconds, signInStartAllowed, signInStartSeconds, tokenAccepted, tokenRefusal, withinReplyLimits } from "../../gen/backend__blueskyReply.effect.vibe"
+import { type ReplyAnswer, blueskyScope, refreshLeadSeconds, replyBurstSeconds, replyDaySeconds, sessionSeconds, signInStartAllowed, signInStartSeconds, tokenRefusal, withinReplyLimits } from "../../gen/backend__blueskyReply.effect.vibe"
 import { type FeedAccount, feedAccountsOf, hasFeed } from "../../gen/backend__projectFeed.effect.vibe"
 import { metadataServed } from "../../gen/backend__tangledLink.effect.vibe"
-import { type BlueskyAccount, type BlueskyOutcome, BlueskyStart, type BlueskySignedOut, type BlueskyStarted, ProjectFeedReply, type ProjectFeedReplied, blueskyCallback, blueskyClientMetadata, blueskyOutcomeParameter, blueskyReturnFragment, blueskySession, blueskySignOut, blueskyStart, projectFeedReply } from "../client/bluesky.vibe"
+import { type SignInAsk, begunSignIn, clientOf, cookie, finishedSignIn, limited, noStore, originForbidden, presentedFlow, secretShape, siteOrigin, warned } from "../atproto/signIn.vibe"
+import { type BlueskyAccount, type BlueskyOutcome, BlueskyStart, type BlueskySignedOut, ProjectFeedReply, type ProjectFeedReplied, blueskyCallback, blueskyClientMetadata, blueskyOutcomeParameter, blueskyReturnFragment, blueskySession, blueskySignOut, blueskyStart, projectFeedReply } from "../client/bluesky.vibe"
 import { tangledLinkCallback } from "../client/tangled.vibe"
-import { challengeOf, randomText } from "../identity/pkce.vibe"
-import { type Counted, countRequest, principalOf, retryAfterSeconds, windowKey } from "../identity/rateWindow.vibe"
+import { randomText } from "../identity/pkce.vibe"
+import { countRequest, principalOf, windowKey } from "../identity/rateWindow.vibe"
 import { type ReplyTarget, replyTargetOf } from "../projects/feed/bluesky.vibe"
 import { projectServed } from "../projects/feed/routes.vibe"
-import { generatedPrivateJwk } from "./es256.ts"
-import { type Client, type Failed, accountOf, identityOf, pushedRequest, redeemedCode, refreshedTokens, replyCreated } from "./oauth.vibe"
+import { refreshedTokens, replyCreated } from "./oauth.vibe"
 import { type ReplyTextRefusal, replyTextOf } from "./replyText.ts"
 import { type Session, claimRefresh, claimedFlow, createSession, endSession, keepDataNonce, liveSession, storeFlow, storeRefreshed } from "./sessions.vibe"
 import { BlueskySettings, type ReplyClient } from "./settings.vibe"
@@ -27,13 +27,15 @@ interface Signed {
 
 const sessionCookie = "__Host-slop_bsky"
 const flowCookie = "__Host-slop_bsky_flow"
-const callbackPath = blueskyCallback.path
-export const secretShape = /^[A-Za-z0-9_-]{43}$/u
+const signInAsk = {
+  scope: blueskyScope,
+  callbackPath: blueskyCallback.path,
+  flowCookie,
+  unavailable: "Bluesky sign-in is unavailable. Try again.",
+  unsupported: "Replying here does not work with that account's server. Use Reply on Bluesky instead.",
+} satisfies SignInAsk
 const projectPage = /^\/projects\/([a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?)$/u
-const longestCode = 2048
 const profiles = "https://bsky.app/profile"
-export const noStore = { "cache-control": "no-store" }
-export const originForbidden = refuse(403, "origin_forbidden", "Requests must come from this site")
 const signedOut = refuse(401, "not_signed_in", "Sign in with Bluesky to reply here.")
 
 const refusals: Readonly<Record<Refusal, Refused>> = {
@@ -51,30 +53,10 @@ const textRefusals: Readonly<Record<ReplyTextRefusal, string>> = {
   hidden: "A reply cannot hold control or text-direction characters.",
 }
 
-export function cookie(name: string, value: string, seconds: number) {
-  return `${name}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${seconds}`
-}
-
-export function limited(counted: Counted, now: number, message: string) {
-  return json({ error: "rate_limited", message }, 429, { ...noStore, "retry-after": String(retryAfterSeconds(counted, now)) })
-}
-
 effect function replyClient() {
   const { reply } = try BlueskySettings
   if (reply === undefined) throw refuse(404, "not_found")
   return reply
-}
-
-export effect function siteOrigin() {
-  return new URL((try HttpServerRequest.HttpServerRequest).originalUrl).origin
-}
-
-export effect function clientOf(reply: ReplyClient) {
-  return { id: `${try siteOrigin()}${blueskyClientMetadata.path}`, reply } satisfies Client
-}
-
-export effect function warned(failure: Failed) {
-  try Effect.logWarning("[Slop Bluesky] Request failed", { stage: failure.stage, status: failure.status })
 }
 
 effect function metadata() {
@@ -86,7 +68,7 @@ effect function metadata() {
     client_id: `${origin}${blueskyClientMetadata.path}`,
     client_name: "Slop Cash",
     client_uri: origin,
-    redirect_uris: [`${origin}${callbackPath}`, `${origin}${tangledLinkCallback.path}`],
+    redirect_uris: [`${origin}${blueskyCallback.path}`, `${origin}${tangledLinkCallback.path}`],
     grant_types: ["authorization_code", "refresh_token"],
     response_types: ["code"],
     scope: blueskyScope,
@@ -106,28 +88,9 @@ effect function start() {
   if (!signInStartAllowed(counted.count)) return limited(counted, now, "Too many sign-in attempts. Try again in a few minutes.")
   const { returnTo, handle } = try body(BlueskyStart, blueskyStart.limitKib)
   if (!hasFeed(projectPage.exec(returnTo)?.[1] ?? "")) throw refuse(400, "invalid_request", "returnTo must be the page of a project with a feed")
-  const unavailable = refuse(503, "temporarily_unavailable", "Bluesky sign-in is unavailable. Try again.")
-  const account = try accountOf(handle)
-  if (account.kind === "failed") {
-    try warned(account)
-    throw unavailable
-  }
-  if (account.kind === "notFound") throw refuse(404, "handle_not_found", "No account was found for that handle. Check it and try again.")
-  if (account.kind === "unsupported") throw refuse(422, "server_unsupported", "Replying here does not work with that account's server. Use Reply on Bluesky instead.")
-  const endpoints = account.endpoints
-  const client = try clientOf(reply)
-  const state = try randomText(32)
-  const capability = try randomText(32)
-  const verifier = try randomText(32)
-  const key = try promise(() => generatedPrivateJwk())
-  const pushed = try pushedRequest(client, endpoints, key, { redirectUri: `${try siteOrigin()}${callbackPath}`, state, challenge: try challengeOf(verifier), loginHint: handle.trim().replace(/^@/u, "").toLowerCase(), scope: blueskyScope })
-  if (pushed.kind === "failed") {
-    try warned(pushed)
-    throw unavailable
-  }
-  try storeFlow(reply.storeKey, { stateHash: try sha256Hex(state), browserHash: try sha256Hex(capability), verifier, key, did: account.did, dataServer: account.dataServer, issuer: endpoints.issuer, handle: account.handle, tokenEndpoint: endpoints.token, nonce: pushed.nonce, returnTo }, now)
-  const query = new URLSearchParams({ client_id: client.id, request_uri: pushed.requestUri })
-  return json({ authorizationUrl: `${endpoints.authorize}?${query.toString()}` } satisfies BlueskyStarted, 200, { ...noStore, "set-cookie": cookie(`${flowCookie}_${state}`, capability, flowSeconds) })
+  const begun = try begunSignIn(reply, handle, signInAsk)
+  try storeFlow(reply.storeKey, { ...begun.flow, returnTo }, now)
+  return begun.started
 }
 
 function finished(returnTo: string, outcome: BlueskyOutcome, setCookie: string | undefined) {
@@ -139,29 +102,14 @@ function finished(returnTo: string, outcome: BlueskyOutcome, setCookie: string |
 effect function callback(query: URLSearchParams) {
   const reply = try replyClient()
   const request = try HttpServerRequest.HttpServerRequest
-  const state = query.get("state") ?? ""
-  const name = secretShape.test(state) ? `${flowCookie}_${state}` : undefined
-  const capability = name === undefined ? "" : request.cookies[name] ?? ""
-  const cleared = name === undefined ? undefined : cookie(name, "", 0)
-  if (!secretShape.test(capability)) return finished("/", "failed", cleared)
+  const { hashes, cleared } = try presentedFlow(query, flowCookie)
+  if (hashes === undefined) return finished("/", "failed", cleared)
   const now = try nowSeconds()
-  const flow = try claimedFlow(reply.storeKey, try sha256Hex(state), try sha256Hex(capability), now)
+  const flow = try claimedFlow(reply.storeKey, hashes.stateHash, hashes.browserHash, now)
   if (flow === undefined) return finished("/", "failed", cleared)
-  if (query.has("error")) return finished(flow.returnTo, "cancelled", cleared)
-  const code = query.get("code") ?? ""
-  if (query.get("iss") !== flow.issuer || code === "" || code.length > longestCode) return finished(flow.returnTo, "failed", cleared)
-  const tokens = try redeemedCode(try clientOf(reply), flow.issuer, flow.tokenEndpoint, flow.key, flow.nonce, { code, redirectUri: `${try siteOrigin()}${callbackPath}`, verifier: flow.verifier, scope: blueskyScope })
-  if (tokens.kind === "failed") {
-    try warned(tokens)
-    return finished(flow.returnTo, "failed", cleared)
-  }
-  const identity = try identityOf(flow.did)
-  if (identity.kind === "failed") try warned(identity)
-  if (identity.kind !== "identity") return finished(flow.returnTo, identity.kind === "unsupported" ? "unsupported" : "failed", cleared)
-  if (!tokenAccepted(flow.did, tokens.did, flow.issuer, query.get("iss") ?? "", identity.issuer)) {
-    try warned({ kind: "failed", stage: "token_account", refused: true })
-    return finished(flow.returnTo, "failed", cleared)
-  }
+  const done = try finishedSignIn(reply, flow, query, signInAsk)
+  if (done.kind !== "accepted") return finished(flow.returnTo, done.kind, cleared)
+  const { tokens, identity } = done
   const previous = request.cookies[sessionCookie] ?? ""
   if (secretShape.test(previous)) try endSession(try sha256Hex(previous))
   const token = try randomText(32)
