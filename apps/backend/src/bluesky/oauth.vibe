@@ -242,6 +242,6 @@ export effect function replyCreated(writer: Writer, target: ReplyTarget, text: s
   const created = answer !== undefined && ok(answer.status) ? Schema.decodeUnknownOption(CreatedRecord)(answer.value) : Option.none()
   const prefix = `at://${writer.did}/${postCollection}/`
   const key = Option.isSome(created) && created.value.uri.startsWith(prefix) ? created.value.uri.slice(prefix.length) : ""
-  if (!recordKey.test(key)) return { ...failed("create_record", answer), nonce: exchange.nonce }
+  if (!recordKey.test(key)) return { ...failed("create_record", answer), nonce: exchange.nonce, tokenRefused: answer?.status === 401 && !nonceWanted(answer) }
   return { kind: "created", key, nonce: exchange.nonce } satisfies Created
 }

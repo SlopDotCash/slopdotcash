@@ -284,7 +284,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
     try same({ off, withoutStoreKey, withoutClientKey, outbound: taken() }, { off: notFound, withoutStoreKey: notFound, withoutClientKey: notFound, outbound: [] })
   })
 
-  it.effect('Sign in with Bluesky, reply to a feed post, refresh, hit the limit and sign out (spec/backend/blueskyReply.md, "Story: Reply to a project\'s post from its page"; spec/backend/blueskyReply.md, "A sign-in asks bsky.social for permission to create posts and nothing else"; spec/backend/blueskyReply.md, "A sign-in flow lives ten minutes and only the browser that started it finishes it"; spec/backend/blueskyReply.md, "Only a did:plc account whose data server names bsky.social as its single authorization server is signed in"; spec/backend/blueskyReply.md, "A session lives at most fourteen days and ends at sign-out or a refused refresh"; spec/backend/blueskyReply.md, "An expired access token is refreshed by the one request that wins a conditional write"; spec/backend/blueskyReply.md, "Reply text is one to three hundred graphemes and at most three thousand bytes, with no control or direction characters"; spec/backend/blueskyReply.md, "An account posts at most five replies in ten minutes and thirty in a day, and an address starts at most ten sign-ins in ten minutes"; spec/backend/blueskyReply.md, "A reply goes only to a top-level post now in a listed project\'s feed"; spec/backend/blueskyReply.md, "A reply never changes points, standings or pay, and Slop stores no reply text")', () => effect {
+  it.effect('Sign in with Bluesky, reply to a feed post, refresh, hit the limit, sign out and lose a revoked token or grant (spec/backend/blueskyReply.md, "Story: Reply to a project\'s post from its page"; spec/backend/blueskyReply.md, "A sign-in asks bsky.social for permission to create posts and nothing else"; spec/backend/blueskyReply.md, "A sign-in flow lives ten minutes and only the browser that started it finishes it"; spec/backend/blueskyReply.md, "Only a did:plc account whose data server names bsky.social as its single authorization server is signed in"; spec/backend/blueskyReply.md, "A session lives at most fourteen days and ends at sign-out or a refused refresh"; spec/backend/blueskyReply.md, "An expired access token is refreshed by the one request that wins a conditional write"; spec/backend/blueskyReply.md, "Reply text is one to three hundred graphemes and at most three thousand bytes, with no control or direction characters"; spec/backend/blueskyReply.md, "An account posts at most five replies in ten minutes and thirty in a day, and an address starts at most ten sign-ins in ten minutes"; spec/backend/blueskyReply.md, "A reply goes only to a top-level post now in a listed project\'s feed"; spec/backend/blueskyReply.md, "A reply never changes points, standings or pay, and Slop stores no reply text")', () => effect {
     const area = try Area
     try area.redeploy({ vars: { BLUESKY_REPLY: "on", BLUESKY_STORE_KEY: storeKey, BLUESKY_CLIENT_KEY: (try Keys).client } })
     try charterListed()
@@ -466,14 +466,44 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       sessions: try area.sql("SELECT did FROM bluesky_sessions"),
       account: shown(try area.request("/api/v1/bluesky/session", { headers: { cookie: session } })),
       reply: shown(try reply(session, "After signing out")),
-      unexpected: net.unexpected,
-      errors: area.outboundErrors,
     }, {
       foreign: [403, "origin_forbidden"],
       out: [200, { signedOut: true }, "__Host-slop_bsky=", true],
       sessions: [],
       account: [401, "not_signed_in"],
       reply: [401, "not_signed_in"],
+    })
+
+    try area.sql("DELETE FROM identity_rate_limits")
+    const second = try started()
+    const back = try returned(second.state, `iss=${encodeURIComponent(issuer)}&code=code-alice`, second.cookie)
+    world.issued += 1
+    taken()
+    const tokenRefused = try reply(back.cookie, "After the access token was revoked")
+    const tokenOutbound = listed(taken())
+    const third = try started()
+    const resumed = try returned(third.state, `iss=${encodeURIComponent(issuer)}&code=code-alice`, third.cookie)
+    try area.sql("UPDATE bluesky_sessions SET access_ends_at = 0")
+    world.issued += 1
+    taken()
+    const refreshRefused = try reply(resumed.cookie, "After the grant was revoked")
+    const ending = (answer: Answer) => [...shown(answer), cookieOf(answer), (answer.headers["set-cookie"] ?? "").includes("Max-Age=0")]
+    try same({
+      back: [back.shown, resumed.shown],
+      tokenRefused: ending(tokenRefused),
+      tokenOutbound,
+      refreshRefused: ending(refreshRefused),
+      refreshOutbound: listed(taken()),
+      sessions: try area.sql("SELECT did FROM bluesky_sessions"),
+      unexpected: net.unexpected,
+      errors: area.outboundErrors,
+    }, {
+      back: [[303, "/projects/charter?bluesky=connected#conversation"], [303, "/projects/charter?bluesky=connected#conversation"]],
+      tokenRefused: [401, "not_signed_in", "__Host-slop_bsky=", true],
+      tokenOutbound: ["GET public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed 200", `POST ${aliceServer}/xrpc/com.atproto.repo.createRecord 401`, `POST ${aliceServer}/xrpc/com.atproto.repo.createRecord 401`],
+      refreshRefused: [401, "not_signed_in", "__Host-slop_bsky=", true],
+      refreshOutbound: ["GET public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed 200", "POST bsky.social/oauth/token 400"],
+      sessions: [],
       unexpected: [],
       errors: [],
     })

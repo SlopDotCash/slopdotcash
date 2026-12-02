@@ -117,8 +117,10 @@ pure val serverCountValues = Set(0, 1, 2)
 ### A session lives at most fourteen days and ends at sign-out or a refused refresh
 
 Signing out deletes the session and clears its cookie. A refresh that
-Bluesky refuses deletes the session too. A refresh never moves the session's
-end.
+Bluesky refuses deletes the session too, and so does a reply whose access
+token the account's data server refuses after its one nonce retry: either
+way the grant behind the session is gone. A refresh never moves the
+session's end.
 
 ```quint
 pure val sessionSeconds = 14 * 24 * 60 * 60
