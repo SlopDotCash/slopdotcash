@@ -227,7 +227,7 @@ effect function posted(reply: ReplyClient, account: FeedAccount, found: Signed, 
   if (created.nonce !== undefined && created.nonce !== session.dataNonce) try keepDataNonce(found.tokenHash, created.nonce)
   if (created.kind === "failed") {
     try warned(created)
-    if (created.status === 401) return try ended(found.tokenHash)
+    if (created.tokenRefused) return try ended(found.tokenHash)
     throw refusals.ReplyUnavailable
   }
   const key = `${did}/post/${created.key}`
