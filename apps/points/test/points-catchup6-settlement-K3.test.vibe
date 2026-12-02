@@ -214,7 +214,7 @@ it.live('Native accepted lines determine both the first journal credit and a con
       try same({ actorWeights, planned: allocation?.totalScoreThirds, events: targetEvents.map((event) => [event.actor.login, event.scoreThirds]).sort(), initial: amounts(initial), corrected: amounts(prior), carried: prior.revisions[0]?.id === oldId, missing: coverageOf(missing)?.status, stale: coverageOf(stale)?.status, held: revisionsOf(held), banned: banned?.implementationAllocation }, {
         actorWeights: [[first.login, "1"], [second.login, "1"], [carrier.login, "20"]].sort(), planned: 1,
         events: [[first.login, 0.1], [carrier.login, 0.9]].sort(), initial: [[first.login, 1], [carrier.login, 9]].sort(),
-        corrected: [[first.login, 2], [second.login, 1], [carrier.login, 27]].sort(), carried: true, missing: "incomplete", stale: "incomplete", held: [oldId], banned: undefined,
+        corrected: [[first.login, 2], [second.login, 1], [carrier.login, 27]].sort(), carried: true, missing: "missing", stale: "missing", held: [oldId], banned: undefined,
       })
     })
   }

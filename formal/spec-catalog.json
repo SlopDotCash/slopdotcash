@@ -17909,7 +17909,7 @@
     },
     {
       "path": "spec/points/authorship.md",
-      "sha256": "618e00ab946dd46fa6c5bb7b43289ba03ee13f065129bef8d6b41c0badec59d9",
+      "sha256": "b9dd714f1cad00955247905c280b46ab19599547413740ff8bd3d90327f5f6a0",
       "module": "points__authorship",
       "stories": [
         {
@@ -18096,7 +18096,9 @@
           "definitions": [
             "CreditSelection",
             "requiresNativeTextProof",
-            "lawVerifiedTextRequiredForAutomaticRolling",
+            "unresolvedWithTextProof",
+            "lawMissingTextProofAddsNoHold",
+            "lawCompleteTextProofFollowsTheSource",
             "freshCreditHeld",
             "scoredDigestsAfter",
             "lawLegacyScoringNeverHeld",
@@ -18107,7 +18109,7 @@
         },
         {
           "heading": "Story: Hold fresh implementation credit the census cannot prove / Earlier accepted work owns its commits across windows, and a standalone assessment that overlaps it waits for joint review",
-          "line": 429,
+          "line": 441,
           "definitions": [
             "ownsAcceptedOrdinaryCommit",
             "usesEarlierOwners",
