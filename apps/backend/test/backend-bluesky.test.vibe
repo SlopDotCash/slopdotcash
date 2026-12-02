@@ -1,5 +1,5 @@
 import { assert, layer } from "@effect/vitest"
-import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { aesGcmOpen, sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { type Answer, Area, areaLayer } from "@repo/platform/testing/area"
 import { internet } from "@repo/platform/testing/internet"
 import { Response } from "miniflare"
@@ -73,6 +73,12 @@ module fakes {
 
   export async function accessHash(token: string): Promise<string> {
     return Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token))).toString("base64url")
+  }
+
+  export async function derived(secret: string, label: string): Promise<string> {
+    const key = await crypto.subtle.importKey("raw", Buffer.from(secret, "base64url"), "HKDF", false, ["deriveBits"])
+    const bits = await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(), info: new TextEncoder().encode(label) }, key, 256)
+    return Buffer.from(bits).toString("base64url")
   }
 
   function answer(status: number, body: unknown, headers: Readonly<Record<string, string>> = {}) {
@@ -155,7 +161,7 @@ module fakes {
     }
   }
 }
-import { type Call, type World, accessHash, alice, aliceServer, authNonce, blueskyFake, bob, clientKey, dataNonce, hosts, issuer, jwtOf, post } from fakes
+import { type Call, type World, accessHash, alice, derived, aliceServer, authNonce, blueskyFake, bob, clientKey, dataNonce, hosts, issuer, jwtOf, post } from fakes
 
 const origin = "http://localhost:8787"
 const clientId = `${origin}/oauth/bluesky/client-metadata.json`
@@ -270,6 +276,11 @@ effect function reply(cookie: string, text: string, url = postUrl) {
   return try (try Area).request("/api/v1/project-feed/charter/replies", { json: { postUrl: url, text }, headers: { cookie } })
 }
 
+effect function opensUnder(key: string, sealed: string, label: string) {
+  const plain = aesGcmOpen(Redacted.make(key), sealed, label) catch () => undefined
+  return plain !== undefined
+}
+
 effect function proofs(calls: ReadonlyArray<Call>) {
   const read: Array<readonly [boolean, unknown, unknown, unknown, unknown, string]> = []
   for (const call of calls) {
@@ -366,6 +377,15 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
     const { client_assertion: _redeemAssertion, code_verifier: verifier = "", ...redeemForm } = redeemed?.form ?? {}
     const stored = try area.sql("SELECT did, handle, data_server, sealed, expires_at - created_at AS lifetime FROM bluesky_sessions")
     const sealed = String(stored[0]?.sealed ?? "")
+    const sealedLabel = `slop-bluesky-session:v1:${try sha256Hex(session.slice("__Host-slop_bsky=".length))}`
+    const rateKey = try promise(() => derived(storeKey, "slop-bluesky-rate"))
+    const counters = (try area.sql("SELECT key_hash FROM identity_rate_limits")).map((row) => row.key_hash)
+    const keys = [
+      try opensUnder(storeKey, sealed, sealedLabel),
+      try opensUnder(try promise(() => derived(storeKey, "slop-bluesky-store")), sealed, sealedLabel),
+      counters.includes(try sha256Hex(`slop-identity-rate:v1:${rateKey}:bluesky-start:203.0.113.7`)),
+      counters.includes(try sha256Hex(`slop-identity-rate:v1:${storeKey}:bluesky-start:203.0.113.7`)),
+    ]
     try same({
       connected: [connected.shown, /^__Host-slop_bsky=[A-Za-z0-9_-]{43}$/u.test(session)],
       replayed: replayed.shown,
@@ -376,6 +396,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       proof: (try proofs(exchange.slice(0, 1))).map((proof) => proof.slice(0, 5)),
       stored: stored.map((row) => [row.did, row.handle, row.data_server, row.lifetime]),
       sealed: [sealed.includes("access-"), sealed.includes("refresh-"), sealed.includes('"d"')],
+      keys,
       flows: try area.sql("SELECT state_hash FROM bluesky_flows"),
       account: shown(try area.request("/api/v1/bluesky/session", { headers: { cookie: session } })).slice(0, 1).concat([fields(try area.request("/api/v1/bluesky/session", { headers: { cookie: session } }))]),
       stranger: shown(try area.request("/api/v1/bluesky/session", { headers: { cookie: `__Host-slop_bsky=${"q".repeat(43)}` } })),
@@ -389,6 +410,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       proof: [[true, "dpop+jwt", "POST", `${issuer}/oauth/token`, authNonce]],
       stored: [[alice, "alice.bsky.social", `https://${aliceServer}`, 14 * 24 * 60 * 60]],
       sealed: [false, false, false],
+      keys: [false, true, true, false],
       flows: [],
       account: [200, { handle: "alice.bsky.social", did: alice }],
       stranger: [401, "not_signed_in"],

@@ -19,7 +19,7 @@ deadline and follows no redirect.
 The Bluesky session is separate from the Slop member session. Its cookie is
 an opaque random value of which only the SHA-256 is stored. The access token,
 the refresh token and the session's proof key are stored encrypted (AES-GCM)
-under a deployment secret and are never logged or returned.
+under a key derived from a deployment secret and are never logged or returned.
 
 ## Story: Reply to a project's post from its page
 
@@ -203,7 +203,10 @@ pure val bytesValues = Set(0, 1, 3000, 3001)
 ### An account posts at most five replies in ten minutes and thirty in a day, and an address starts at most ten sign-ins in ten minutes
 
 Each count includes the request being decided. A refused reply still counts
-against its account.
+against its account. The counters are keyed by a hash under their own key:
+the storage secret yields two keys by HKDF-SHA-256 under the labels
+`slop-bluesky-store` (encryption) and `slop-bluesky-rate` (counters), and
+neither key does the other's work.
 
 ```quint
 pure val replyBurstLimit = 5

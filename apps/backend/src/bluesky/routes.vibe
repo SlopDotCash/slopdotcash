@@ -98,7 +98,7 @@ effect function start() {
   const reply = try replyClient()
   if (!(try sameOriginWrite())) throw originForbidden
   const now = try nowSeconds()
-  const counted = try countRequest(try windowKey(reply.storeKey, "bluesky-start", principalOf((try HttpServerRequest.HttpServerRequest).headers)), now, signInStartSeconds)
+  const counted = try countRequest(try windowKey(reply.rateKey, "bluesky-start", principalOf((try HttpServerRequest.HttpServerRequest).headers)), now, signInStartSeconds)
   if (!signInStartAllowed(counted.count)) return limited(counted, now, "Too many sign-in attempts. Try again in a few minutes.")
   const { returnTo } = try body(BlueskyStart, blueskyStart.limitKib)
   if (!hasFeed(projectPage.exec(returnTo)?.[1] ?? "")) throw refuse(400, "invalid_request", "returnTo must be the page of a project with a feed")
@@ -231,8 +231,8 @@ effect function posted(reply: ReplyClient, account: FeedAccount, found: Signed, 
   const text = replyTextOf(asked.text)
   if (text.kind === "refused") throw refuse(refusals.ReplyTextRefused.status, refusals.ReplyTextRefused.code, textRefusals[text.reason])
   const { did, handle } = found.session
-  const burst = try countRequest(try windowKey(reply.storeKey, "bluesky-reply-burst", did), now, replyBurstSeconds)
-  const day = try countRequest(try windowKey(reply.storeKey, "bluesky-reply-day", did), now, replyDaySeconds)
+  const burst = try countRequest(try windowKey(reply.rateKey, "bluesky-reply-burst", did), now, replyBurstSeconds)
+  const day = try countRequest(try windowKey(reply.rateKey, "bluesky-reply-day", did), now, replyDaySeconds)
   if (!withinReplyLimits(burst.count, day.count)) return limited(withinReplyLimits(burst.count, 0) ? day : burst, now, refusals.ReplyLimited.message)
   const target = replyTargetOf(account, asked.postUrl) catch () => "unreadable" as const
   if (target === "unreadable") throw refusals.ReplyUnavailable

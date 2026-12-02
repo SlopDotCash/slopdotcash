@@ -1,4 +1,4 @@
-// spec/backend/identity.md, "The callback claims a pending flow once and clears its verifier before contacting GitHub"
+// spec/backend/identity.md, "The callback claims a pending flow once and clears its verifier before contacting GitHub"; spec/backend/blueskyReply.md, "An account posts at most five replies in ten minutes and thirty in a day, and an address starts at most ten sign-ins in ten minutes"
 
 const rs256 = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" } as const;
 
@@ -44,4 +44,10 @@ export async function aesGcmEncrypt(key: Uint8Array, iv: Uint8Array, plain: Uint
 export async function aesGcmDecrypt(key: Uint8Array, iv: Uint8Array, sealed: Uint8Array, aad: string): Promise<Uint8Array> {
   const parameters = { name: "AES-GCM", iv: owned(iv), additionalData: new TextEncoder().encode(aad) };
   return new Uint8Array(await crypto.subtle.decrypt(parameters, await aesKey(key, "decrypt"), owned(sealed)));
+}
+
+export async function hkdfSha256(secret: Uint8Array, info: string): Promise<Uint8Array> {
+  const key = await crypto.subtle.importKey("raw", owned(secret), "HKDF", false, ["deriveBits"]);
+  const parameters = { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(), info: new TextEncoder().encode(info) };
+  return new Uint8Array(await crypto.subtle.deriveBits(parameters, key, 256));
 }
