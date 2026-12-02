@@ -507,6 +507,21 @@ describe('A failed GitHub read is read again in place and the stage is not resta
       try same({ kind: clean.result.kind, recorded: clean.recorded.length, notReusable: clean.notReusable }, { kind: "loaded", recorded: 2, notReusable: 0 })
     }
   })
+
+  it.live("a step the collection memo refuses is reported with its stage, event and state", () => effect {
+    provide NodeServices.layer, webCrypto {
+      const fs = try FileSystem.FileSystem
+      const directory = try fs.makeTempDirectory()
+      const world = try seeded()
+      const outcome = try attributionOutcome(world)
+      const opened = try memoFrom("", `${directory}/refused.json`)
+      try opened.session.finishAudit()
+      try opened.session.computeLive(outcome.id, { kind: "held" })
+      provide inputsOver(widgetsReads(world), feedOf(), { memo: { session: opened.session, cutoffAt: try cutoffWhere(outcome.id, false) } }) {
+        try same(try loaded({ value: [], attribution: [outcome] }), { kind: "ValueEvidenceRefused", message: "Rejected during retained attribution (event computeLive in state Answering)" })
+      }
+    }
+  })
 })
 
 describe('Recover complete history at a fixed sequence boundary (spec/slopbot/historyReadAhead.md, "First history pages may be read ahead beside the loop within a bounded window and decide nothing"; spec/slopbot/historyReadAhead.md, "The in-order reader takes each empty warmed page once and reads every other page itself")', () => {
