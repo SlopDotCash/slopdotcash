@@ -6,7 +6,7 @@ import { D1, type Statement, d1, sql } from "@repo/platform/d1"
 import { Caller, Unauthenticated } from "@repo/platform/http"
 import { database, migrate, startWorker } from "@repo/platform/testing"
 import { settableClock } from "@repo/platform/testing/clock"
-import { reply } from "@repo/platform/testing/github"
+import { githubFake, reply } from "@repo/platform/testing/github"
 import { migrationsDir } from "@repo/platform/testing/paths"
 import { worker } from "@repo/platform/worker"
 import { type ProjectView, Registry, Restrictions } from "@repo/ports/backend"
@@ -103,8 +103,25 @@ const asked: string[] = []
 const ledgerReads: string[] = []
 const unasked: Answer = () => ({ errors: [{ type: "FORBIDDEN", message: "this month reads no maintainer decisions" }] })
 
+let appKey = ""
+const roles: Record<string, string> = {}
+const roleReads: string[] = []
+
+function restAnswer(url: URL) {
+  if (/^\/repos\/[^/]+\/[^/]+\/installation$/u.test(url.pathname)) return reply(200, { id: 77 })
+  if (url.pathname === "/app/installations/77/access_tokens") return reply(201, { token: "ghs_slopbot_installation_0001", expires_at: "2099-01-01T00:00:00Z" })
+  const permission = /^\/repos\/([^/]+\/[^/]+)\/collaborators\/([^/]+)\/permission$/u.exec(url.pathname)
+  if (permission === null) return reply(404, { message: "Not Found" })
+  const [, repository = "", login = ""] = permission
+  roleReads.push(`${repository} ${login}`)
+  const role = roles[login]
+  return role === undefined ? reply(404, { message: "Not Found" }) : reply(200, { permission: role === "triage" ? "read" : role, role_name: role, user: { login } })
+}
+
 function githubOf(answer: Answer) {
   return Layer.succeed(HttpClient.HttpClient, HttpClient.make((request) => effect {
+    const url = new URL(request.url)
+    if (url.pathname !== "/graphql") return HttpClientResponse.fromWeb(request, restAnswer(url))
     const sent = request.body
     const text = sent._tag === "Uint8Array" ? new TextDecoder().decode(sent.body) : "{}"
     const body = try orDie(Effect.try(() => JSON.parse(text) as { readonly variables?: Asked }))
@@ -137,7 +154,7 @@ function services(env: Env, views: ReadonlyArray<ProjectView>, ledgers: Readonly
       return ledger === undefined || month.period !== "2026-11" ? undefined : ledger
     },
   })
-  const config = ConfigProvider.layer(ConfigProvider.fromUnknown({ GH_TOKEN: "monthly_rewards_token_0001" }))
+  const config = ConfigProvider.layer(ConfigProvider.fromUnknown({ GH_TOKEN: "monthly_rewards_token_0001", SLOPBOT_APP_ID: "1001", SLOPBOT_APP_PRIVATE_KEY: appKey }))
   const base = Layer.mergeAll(d1(env.SLOP_DB), insideWindow.layer, registry, restrictions, githubOf(answer), config)
   return Layer.provideMerge(Layer.merge(monthlyFacts(served), closed), base)
 }
@@ -402,6 +419,7 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
         pull(6, "2026-11-12T10:00:00.000Z", { mergedBy: person(13, "cara") }),
         pull(9, "2026-11-13T10:00:00.000Z", { mergedBy: { __typename: "Bot", login: "slopbot" } }),
         pull(10, "2026-11-14T10:00:00.000Z", { mergedBy: anna, association: "MEMBER" }),
+        pull(13, "2026-11-15T10:00:00.000Z", { closer: person(18, "mallory"), fork: "outsider" }),
         pull(11, "2026-10-30T10:00:00.000Z", { mergedBy: anna, updated: "2026-11-02T10:00:00.000Z" }),
         pull(12, "2026-10-20T10:00:00.000Z", { mergedBy: anna, updated: "2026-10-31T23:00:00.000Z" }),
       ]),
@@ -412,7 +430,11 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
       if (variables.name === "flaky") return flakyAnswers ? page("R_flaky", null, []) : { errors: [{ type: "FORBIDDEN", message: "Resource not accessible by integration" }] }
       return pages[`${variables.name}:${variables.after ?? ""}`] ?? { errors: [{ type: "NOT_FOUND", message: "unexpected page" }] }
     }
+    appKey = (try Effect.try(() => githubFake())).app.privateKeyPem
     asked.length = 0
+    roleReads.length = 0
+    roles.ben = "write"
+    roles.mallory = "read"
     provide services(env, [shared, flaky, plain], ledgers, answer) {
       const refused = proposeMonth(["--cycle", "2026-11"]) catch effect (error) => {
         return error._tag
@@ -446,6 +468,7 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
         askedAgain: asked.slice(askedFirst.length),
         flaky: [flakyRows.map((row) => [row.github_user_id, row.gross_base]), flakyShare.map((row) => [row.basis_points, row.pool_base]), flakyShareRows],
         plainShare,
+        roleReads: [...roleReads],
       }, {
         refused: "ProposalsFailed",
         first: [["plain", "1000", 1], ["shared", "1005", 3]],
@@ -471,6 +494,7 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
         askedAgain: ["https://api.github.com/graphql flaky:", "https://api.github.com/graphql flaky:"],
         flaky: [[["1001", "1000"]], [[1000, "0"]], []],
         plainShare: [],
+        roleReads: ["acme/app ben", "acme/app mallory"],
       })
     }
   })
