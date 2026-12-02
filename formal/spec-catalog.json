@@ -12952,7 +12952,7 @@
     },
     {
       "path": "spec/frontend/projections.md",
-      "sha256": "0a1771b54ac5d35e255007adc1f9cd5307f2a2b407dacd8f6f7e4f82bc775843",
+      "sha256": "c29b6dcd05ac840847c0a3226ea33c1b6cc7dc76ccd48d9033be5820cdd1bb1b",
       "module": "frontend__projections",
       "stories": [
         {
@@ -12973,15 +12973,15 @@
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness",
-          "line": 445
+          "line": 450
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded",
-          "line": 508
+          "line": 513
         },
         {
           "heading": "Story: See my contributor allocation on Payouts",
-          "line": 620
+          "line": 625
         }
       ],
       "rules": [
@@ -13116,7 +13116,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / An owner's honor-system promise shows this month's amount as promised, never as vault-backed",
-          "line": 326,
+          "line": 331,
           "definitions": [
             "PromiseWarning",
             "PromiseFacts",
@@ -13132,7 +13132,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted",
-          "line": 372,
+          "line": 377,
           "definitions": [
             "FundingTag",
             "listedAmount",
@@ -13148,7 +13148,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / Slop's pages refuse a withdrawal below the promised amount",
-          "line": 412,
+          "line": 417,
           "definitions": [
             "withdrawalAllowedOnSlopPages",
             "lawWithdrawalKeepsPromise",
@@ -13161,7 +13161,7 @@
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness / The cycle page lists public cuts with distinct loading, error, empty and list states",
-          "line": 447,
+          "line": 452,
           "definitions": [
             "CutListView",
             "noCutsText",
@@ -13173,7 +13173,7 @@
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness / The merge line stays hidden until a repository is read, and a failed read shows its date",
-          "line": 473,
+          "line": 478,
           "definitions": [
             "MergeRow",
             "MergeLine",
@@ -13190,7 +13190,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / The public page offers only a deposit, after the no-refund disclosure",
-          "line": 514,
+          "line": 519,
           "definitions": [
             "SavedFunding",
             "PublicFunding",
@@ -13207,7 +13207,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / Free funds show how many whole months of the current amount they cover",
-          "line": 547,
+          "line": 552,
           "definitions": [
             "FreeRead",
             "Coverage",
@@ -13224,7 +13224,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / \"Funded by\" lists finalized deposits, naming a depositor only by a single public account",
-          "line": 584,
+          "line": 589,
           "definitions": [
             "FundersView",
             "noFundersText",
@@ -13236,7 +13236,7 @@
         },
         {
           "heading": "Story: See my contributor allocation on Payouts / Payouts shows only the signed-in account's allocation row, and a failed read is unavailable, never absent",
-          "line": 626,
+          "line": 631,
           "definitions": [
             "AllocationRecipient",
             "AllocationFile",
@@ -13259,7 +13259,7 @@
         },
         {
           "heading": "Story: See my contributor allocation on Payouts / The row is Sent with a transfer, Unclaimed after the final batch, Scheduled with a timely wallet, and otherwise Awaiting wallet until the deadline and Unclaimed from it",
-          "line": 685,
+          "line": 690,
           "definitions": [
             "timelyAllocationWallet",
             "allocationDisplay",
@@ -13308,51 +13308,51 @@
         },
         {
           "target": "../settlement/vaultSnapshots.md",
-          "line": 275
+          "line": 280
         },
         {
           "target": "./vaultLocks.md",
-          "line": 281
+          "line": 286
         },
         {
           "target": "./presentation.md",
-          "line": 332
+          "line": 337
         },
         {
           "target": "./poolListing.md",
-          "line": 342
+          "line": 347
         },
         {
           "target": "./vaultLocks.md",
-          "line": 421
+          "line": 426
         },
         {
           "target": "../settlement/monthly.md",
-          "line": 449
+          "line": 454
         },
         {
           "target": "./requests.md",
-          "line": 452
+          "line": 457
         },
         {
           "target": "../backend/mergeActivity.md",
-          "line": 476
+          "line": 481
         },
         {
           "target": "../settlement/vaultDeposits.md",
-          "line": 586
+          "line": 591
         },
         {
           "target": "../settlement/vaultDeposits.md",
-          "line": 594
+          "line": 599
         },
         {
           "target": "../settlement/contributorAllocation.md",
-          "line": 638
+          "line": 643
         },
         {
           "target": "../ui/status.md",
-          "line": 695
+          "line": 700
         }
       ]
     },
@@ -18225,7 +18225,7 @@
     },
     {
       "path": "spec/points/authorship.md",
-      "sha256": "afe3c13f47d4f8853041a5fcf2ca57efcd76c2be38678b9abc8d7c47e16651c5",
+      "sha256": "bfca65cbe27498f023e48f5fd7bdbd82234b0560443a0610360a7ef2fcda007a",
       "module": "points__authorship",
       "stories": [
         {
@@ -18412,7 +18412,9 @@
           "definitions": [
             "CreditSelection",
             "requiresNativeTextProof",
-            "lawVerifiedTextRequiredForAutomaticRolling",
+            "unresolvedWithTextProof",
+            "lawMissingTextProofAddsNoHold",
+            "lawCompleteTextProofFollowsTheSource",
             "freshCreditHeld",
             "scoredDigestsAfter",
             "lawLegacyScoringNeverHeld",
@@ -18423,7 +18425,7 @@
         },
         {
           "heading": "Story: Hold fresh implementation credit the census cannot prove / Earlier accepted work owns its commits across windows, and a standalone assessment that overlaps it waits for joint review",
-          "line": 431,
+          "line": 443,
           "definitions": [
             "ownsAcceptedOrdinaryCommit",
             "usesEarlierOwners",
@@ -18753,18 +18755,18 @@
     },
     {
       "path": "spec/points/collectionMemo.md",
-      "sha256": "b7256027c4bc1e63ff63e7199d8e00b5f1316babcc9da9a5a21a1ece7c412700",
+      "sha256": "bc3f90de4d23cdf92c4931fbde28865e9dd750674ac0a8a95cc88e9bde16094a",
       "module": "points__collectionMemo",
       "stories": [
         {
           "heading": "Story: Reach the same collection with fewer reads",
-          "line": 36
+          "line": 45
         }
       ],
       "rules": [
         {
           "heading": "Story: Reach the same collection with fewer reads / Only a trusted main collection may use a collection memo, and a memo produced after now fails the collection",
-          "line": 42,
+          "line": 51,
           "definitions": [
             "auditOneIn",
             "changedCodeAuditOneIn",
@@ -18791,7 +18793,7 @@
         },
         {
           "heading": "Story: Reach the same collection with fewer reads / A collection runs in full without a usable memo, when forced or when the attribution rules changed",
-          "line": 93,
+          "line": 102,
           "definitions": [
             "modeReason",
             "modeFor",
@@ -18813,7 +18815,7 @@
         },
         {
           "heading": "Story: Reach the same collection with fewer reads / Commit statistics are reused only for the same repository node, commit node and object id",
-          "line": 151,
+          "line": 160,
           "definitions": [
             "CommitLine",
             "commitLineFor",
@@ -18826,7 +18828,7 @@
         },
         {
           "heading": "Story: Reach the same collection with fewer reads / A collection reuses an earlier answer only while every input it was derived from is unchanged",
-          "line": 170,
+          "line": 179,
           "definitions": [
             "audited",
             "auditedAt",
@@ -18857,7 +18859,7 @@
         },
         {
           "heading": "Story: Reach the same collection with fewer reads / The next memo records exactly the live version of every fenced answer and is written only after the snapshot",
-          "line": 241,
+          "line": 256,
           "definitions": [
             "canComputeLive",
             "computeLive",
@@ -18881,7 +18883,7 @@
         },
         {
           "heading": "Story: Reach the same collection with fewer reads / A collection that stops before its snapshot keeps the answers it recorded and the earlier answers it did not reach",
-          "line": 291,
+          "line": 332,
           "definitions": [
             "carriedPrior",
             "partialMemo",
@@ -18894,7 +18896,7 @@
         },
         {
           "heading": "Story: Reach the same collection with fewer reads / Simulation samples include a matching, a changed-rules, a changed-code, an expired and a future memo, and a held earlier answer",
-          "line": 330,
+          "line": 371,
           "definitions": [
             "matchingMemo",
             "expiredMemo",
@@ -22433,7 +22435,7 @@
     },
     {
       "path": "spec/points/workUnits.md",
-      "sha256": "8aa444b46ddb7d4e41d65aba5fa8a999acc0874d94132346427faa0aef95131f",
+      "sha256": "5f333a80695c3846f66d620804c8a1e14d14fc3abf81da54590bccee9792fc25",
       "module": "points__workUnits",
       "stories": [
         {
@@ -22510,7 +22512,7 @@
         },
         {
           "heading": "Story: Value one logical work unit once / Simulation samples join stacked PRs, refuse forks and classify promotions",
-          "line": 146,
+          "line": 151,
           "definitions": [
             "gValues",
             "unitValues",
