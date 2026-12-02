@@ -1,7 +1,7 @@
 // spec/slopbot/valueRequests.md, "A request claimed three times without an outcome ends as exhausted attempts"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "Every other claim of a run goes to the oldest never-started request"; spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueRequests.md, "Blocked outcomes back off, transient ones wait an hour, final ones stop"; spec/slopbot/valueRequests.md, "A parked request resumes when its repository is active again, checked in rotation"
 import { isoAt, nowSeconds } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
-import { type RowMismatch, type Statement, decoded, first, rows, sql } from "@repo/platform/d1"
+import { type RowMismatch, type Statement, decoded, rows, sql } from "@repo/platform/d1"
 import { type Aggregate, Conflict, type Decision, type Rows, load, update } from "@repo/platform/stored"
 import type { RegistryObservation } from "../../../gen/slopbot__repositoryScope.effect.vibe"
 import { type Delivery, type NotAState, type Observation, type Outcome, type ValueRequests, Rejected, apply, decodeState, deliveryOf, freshFirst, initial, outcomeFor, parked, settleDelivery, tokenLive } from "../../../gen/slopbot__valueRequests.effect.vibe"
@@ -243,23 +243,44 @@ export effect function startRun(previous: Run = idle) {
   return { startedAt: next.runStartedAt, claims: next.runClaims } satisfies Run
 }
 
-export effect function nextDue(run: Run) {
-  const now = try isoAt((try nowSeconds()) * 1000)
-  const fresh = freshFirst(run.claims) ? 1 : 0
-  const row = try first(DueRow, sql`SELECT r.delivery_id, r.installation_id, r.repository_id, r.owner, r.repo, r.pull_request_number
+export interface DueRequests {
+  readonly fresh: ReadonlyArray<ValueRequest>
+  readonly oldest: ReadonlyArray<ValueRequest>
+}
+
+function dueRead(now: string, freshOnly: boolean, limit: number): Statement {
+  return sql`SELECT r.delivery_id, r.installation_id, r.repository_id, r.owner, r.repo, r.pull_request_number
     FROM slopbot_value_requests r LEFT JOIN slopbot_value_processing p ON p.delivery_id = r.delivery_id
     WHERE (p.delivery_id IS NULL
-      OR (p.state = 'waiting' AND p.retry_at <= ${now})
-      OR (p.state = 'running' AND p.lease_until <= ${now}))
+      OR (${freshOnly ? 0 : 1} = 1 AND p.state = 'waiting' AND p.retry_at <= ${now})
+      OR (${freshOnly ? 0 : 1} = 1 AND p.state = 'running' AND p.lease_until <= ${now}))
       AND NOT EXISTS (
         SELECT 1 FROM slopbot_value_processing busy
         JOIN slopbot_value_requests other ON other.delivery_id = busy.delivery_id
         WHERE busy.state = 'running' AND busy.lease_until > ${now}
           AND other.repository_id = r.repository_id AND other.pull_request_number = r.pull_request_number)
-    ORDER BY CASE WHEN ${fresh} = 1 AND p.delivery_id IS NULL THEN 0 ELSE 1 END, COALESCE(p.retry_at, p.lease_until, r.received_at), r.delivery_id
-    LIMIT 1`)
-  if (row === undefined) return undefined
-  return { deliveryId: row.delivery_id, installationId: row.installation_id, repositoryId: row.repository_id, owner: row.owner, repo: row.repo, number: row.pull_request_number } satisfies ValueRequest
+    ORDER BY COALESCE(p.retry_at, p.lease_until, r.received_at), r.delivery_id
+    LIMIT ${limit}`
+}
+
+function requestOf(row: DueRow): ValueRequest {
+  return { deliveryId: row.delivery_id, installationId: row.installation_id, repositoryId: row.repository_id, owner: row.owner, repo: row.repo, number: row.pull_request_number }
+}
+
+export effect function dueRequests(limit: number) {
+  const now = try isoAt((try nowSeconds()) * 1000)
+  const fresh = try rows(DueRow, dueRead(now, true, limit))
+  const oldest = try rows(DueRow, dueRead(now, false, limit))
+  return { fresh: fresh.map(requestOf), oldest: oldest.map(requestOf) } satisfies DueRequests
+}
+
+export function pullOf(request: ValueRequest) {
+  return `${request.repositoryId}#${request.number}`
+}
+
+export function pickDue(due: DueRequests, run: Run, taken: ReadonlySet<string>) {
+  const open = (request: ValueRequest) => !taken.has(pullOf(request))
+  return freshFirst(run.claims) ? due.fresh.find(open) ?? due.oldest.find(open) : due.oldest.find(open)
 }
 
 export effect function claimRequest(run: Run, deliveryId: string) {
