@@ -69,6 +69,15 @@ const SECRET_SHAPES = [
   /\b(?:mnemonic|seed phrase|recovery phrase)\b\s*[:=]\s*(?:[a-z]{3,8}\s+){11,23}[a-z]{3,8}\b/gi,
   /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{0,40}(?:api[_-]?key|secret|token|passw(?:or)?d|private[_-]?key)[A-Za-z0-9_-]{0,40}["']?\s*[:=]\s*["']?[A-Za-z0-9._~+/=-]{12,}/gi,
   /(?<!-)--[A-Za-z0-9_-]{0,40}(?:api[_-]?key|secret|token|passw(?:or)?d|private[_-]?key)[A-Za-z0-9_-]{0,40}\s+["']?[A-Za-z0-9._~+/=-]{12,}/gi,
+  /\bhv[sb][._][A-Za-z0-9]{24,}/g,
+  /\b[A-Za-z0-9]{4,32}\.atlasv1\.[A-Za-z0-9_-]{40,}/g,
+  /\bATATT[A-Za-z0-9+/=_-]{40,}/g,
+  /\bNRAK-[A-Za-z0-9]{24,40}/g,
+  /\bpat-[a-z]{2}[0-9]{1,2}-[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/g,
+  /\bdapi[a-z0-9]{32}\b/g,
+  /\bsbp_[A-Za-z0-9]{32,}/g,
+  /\bcs_[A-Za-z0-9]{40,}/g,
+  /\bglsa_[A-Za-z0-9_]{16,}/g,
 ];
 // user:password@, or a token alone of 16 or more characters (as `git remote
 // -v` prints it). The lookbehind starts a scheme only at a run's first
