@@ -34,8 +34,12 @@ function packagesOf(value: unknown) {
 }
 
 export function privateReportOf(value: unknown): PrivateReport | undefined {
+  return record(record(value)?.submission) === undefined ? undefined : advisoryOf(value)
+}
+
+function advisoryOf(value: unknown): PrivateReport | undefined {
   const advisory = record(value)
-  if (advisory === undefined || record(advisory.submission) === undefined) return undefined
+  if (advisory === undefined) return undefined
   const author = record(advisory.author)
   const ghsa = advisory.ghsa_id
   const created = typeof advisory.created_at === "string" ? Date.parse(advisory.created_at) : Number.NaN
@@ -61,10 +65,10 @@ export function privateReportOf(value: unknown): PrivateReport | undefined {
   }
 }
 
-export function privateReportProblem(value: unknown): string | undefined {
+export function privateReportProblem(value: unknown, requireSubmission = true): string | undefined {
   const advisory = record(value)
   if (advisory === undefined) return `answer is ${Array.isArray(value) ? "an array" : value === null ? "null" : typeof value}`
-  if (record(advisory.submission) === undefined) return `submission is ${advisory.submission === null ? "null" : typeof advisory.submission}`
+  if (requireSubmission && record(advisory.submission) === undefined) return `submission is ${advisory.submission === null ? "null" : typeof advisory.submission}`
   if (typeof advisory.ghsa_id !== "string" || !ghsaPattern.test(advisory.ghsa_id)) return "ghsa_id is not an advisory id"
   if (typeof advisory.created_at !== "string" || !Number.isFinite(Date.parse(advisory.created_at))) return "created_at is not a date"
   const author = record(advisory.author)
@@ -174,8 +178,8 @@ export effect function advisoryReport(repository: string, ghsa: string) {
       try Effect.logError(`security advisory read failed for ${ghsa}: ${failureShape(read.cause)}`)
       return undefined
     }
-    const report = privateReportOf(read.value)?.report
-    if (report === undefined) try Effect.logError(`security advisory read for ${ghsa}: GitHub's answer is not a readable private report (${privateReportProblem(read.value) ?? "unknown"}; keys ${Object.keys(record(read.value) ?? {}).sort().join(",").slice(0, 400)})`)
+    const report = advisoryOf(read.value)?.report
+    if (report === undefined) try Effect.logError(`security advisory read for ${ghsa}: GitHub's answer is not a readable advisory (${privateReportProblem(read.value, false) ?? "unknown"}; keys ${Object.keys(record(read.value) ?? {}).sort().join(",").slice(0, 400)})`)
     return report
   }
 }
