@@ -110,6 +110,7 @@ the UI stories and the design theme before analysis reads their outputs.
 | `vibestack/doctor.ts`, `vibestack/upgrade.ts`, `vibestack/worktrees.ts` | `vibestack doctor`, `vibestack init`, `vibestack link`, `vibestack upgrade`, `vibestack worktrees`, and `vibestack clean` |
 | `vibestack/remote/` | optional remote-box runner (`vibestack remote`) |
 | `vibestack/vite.ts` | `vibestack/vite`: composable Vite dev plugins (`vibestackVite`, `vibelangHmrGuard`, `designTokens`, `mobileHmr`) |
+| `vibestack/machine.ts` | `vibestack/machine`: verified machine proofs, receipts, `Sender` brand, and Effect adapter Schemas |
 | `vibestack/alchemy.ts` | `vibestack/alchemy`: zero-dep Node 26 helpers for Alchemy v2 |
 | `vibestack/parse.ts`, `vibestack/review.ts` | literate specs and the review ledger |
 | `vibestack/cache.ts`, `vibestack/run.ts` | stage caches and bounded tool execution |
