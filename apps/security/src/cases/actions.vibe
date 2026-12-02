@@ -203,7 +203,7 @@ effect function requestInformation(plan: Plan) {
 effect function rootCauseFree(projectId: string, caseId: string, rootCauseKey: string) {
   const taken = try first(Found, sql`SELECT 1 AS found FROM security_award_reservations WHERE project_id = ${projectId} AND root_cause_key = ${rootCauseKey}
     UNION ALL SELECT 1 FROM security_direct_awards WHERE project_id = ${projectId} AND root_cause_key = ${rootCauseKey}
-    UNION ALL SELECT 1 FROM security_cases o WHERE o.project_id = ${projectId} AND o.id <> ${caseId} AND o.root_cause_key = ${rootCauseKey} AND o.receipt_state = 'confirmed' AND o.award_state = 'pending' AND (o.related_party_review = 'pending' OR COALESCE(o.award_gross_base, o.award_gross_minor) IS NOT NULL) LIMIT 1`)
+    UNION ALL SELECT 1 FROM security_cases o WHERE o.project_id = ${projectId} AND o.id <> ${caseId} AND o.root_cause_key = ${rootCauseKey} AND (o.award_state IN ('approved', 'reserved') OR (o.receipt_state = 'confirmed' AND o.award_state = 'pending' AND (o.related_party_review = 'pending' OR COALESCE(o.award_gross_base, o.award_gross_minor) IS NOT NULL))) LIMIT 1`)
   if (taken !== undefined) throw refused(rows.rootCauseReserved)
 }
 
