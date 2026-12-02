@@ -12,7 +12,7 @@ import { collectEvidence } from "../evidence/collect.vibe"
 import { type RegisteredRepository, findRepository } from "../evidence/types.vibe"
 import { type CurrentEvidence, decideCurrent, legacyHeads, readHistory, sourceKey } from "../history/store.vibe"
 import { leaseSources, ownsSources } from "../requests/leases.vibe"
-import { type Claim, type Gathered, type Run, type ValueRequest, claimRequest, idle, nextDue, ownsRequest, recordOutcome, startRun } from "../requests/store.vibe"
+import { type Claim, type Gathered, type Run, type ValueRequest, abandonUnfinished, claimRequest, idle, nextDue, ownsRequest, recordOutcome, startRun } from "../requests/store.vibe"
 import { noChangePromotionDeferralOnly } from "../workUnits/acceptance.vibe"
 import { collectValueGroup } from "../workUnits/group.vibe"
 import { nativeMergeDeferralOnly } from "../workUnits/native.vibe"
@@ -30,6 +30,7 @@ import { type Registered, ValueRefused, assertListed, groupReadsFor, listedSourc
 import { type InferenceChecks, type InferenceOutcome, producerIdentity, publishRetained, runValueInference } from "./run.vibe"
 import { InferenceConfig, budgetConfigured, subscriptionCutoff } from "./settings.vibe"
 
+export const abandonsPerRun = 50
 
 const passing: Omit<Gathered, "registry" | "occurredAt" | "valueStart"> = {
   threw: false,
@@ -324,7 +325,10 @@ effect function consumeClaimed(job: ValueRequest, claim: Claim) {
 
 export effect function consumeValueRequest(job: ValueRequest, run: Run) {
   const claimed = try claimRequest(run, job.deliveryId)
-  if (claimed === undefined) return { outcome: "not-claimed", run } as const
+  if (claimed === undefined) {
+    const abandoned = try abandonUnfinished(job.deliveryId)
+    return { outcome: abandoned === undefined ? "not-claimed" : "abandoned", run } as const
+  }
   return { outcome: try consumeClaimed(job, claimed.claim), run: claimed.run } as const
 }
 
@@ -339,11 +343,16 @@ export effect function dispatchValueRequests() {
   const started = try Clock.currentTimeMillis
   let run = try startRun(idle)
   const sent: ValueJob[] = []
-  while (sent.length < runRequests && (try Clock.currentTimeMillis) - started < runSeconds * 1000) {
-    const job = try nextDue()
+  let abandoned = 0
+  while (sent.length < runRequests && abandoned < abandonsPerRun && (try Clock.currentTimeMillis) - started < runSeconds * 1000) {
+    const job = try nextDue(run)
     if (job === undefined) break
     const claimed = try claimRequest(run, job.deliveryId)
-    if (claimed === undefined) break
+    if (claimed === undefined) {
+      if ((try abandonUnfinished(job.deliveryId)) === undefined) break
+      abandoned += 1
+      continue
+    }
     run = claimed.run
     const valueJob: ValueJob = { kind: "value", ...job, claimToken: claimed.claim.token }
     try send(valueJob)
