@@ -77,6 +77,8 @@ const URL_CREDENTIALS =
   /((?<![a-z0-9+.-])[a-z][a-z0-9+.-]{0,30}:\/\/)(?:[^\s/@:]+:[^\s/@]+|[^\s/@:]{16,})@/gi;
 const INCOMING_WEBHOOK_URL =
   /\b((?:hooks\.slack\.com\/(?:actions|services|triggers|workflows)|(?:discord|discordapp)\.com\/api(?:\/v\d+)?\/webhooks|hooks\.zapier\.com\/hooks\/catch)\/)[A-Za-z0-9/_-]+/gi;
+const VENDOR_TOKEN =
+  /(?<![A-Za-z0-9])(?:(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{16,}|whsec_[A-Za-z0-9]{16,}|glpat-[A-Za-z0-9_-]{16,}|SG\.[A-Za-z0-9_-]{16,64}\.[A-Za-z0-9_-]{16,64}|npm_[A-Za-z0-9]{32,}|hf_[A-Za-z0-9]{24,}|gsk_[A-Za-z0-9]{32,}|dop_v1_[a-f0-9]{32,}|pul-[a-f0-9]{32,}|[MN][A-Za-z0-9]{23}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27})/g;
 
 const SAFE_ABSOLUTE = new Set(["/dev/null", "/dev/stdout", "/dev/stderr"]);
 // An absolute path with at least two segments, not part of a URL or a word.
@@ -290,6 +292,10 @@ function makeStringCleaner(ctx, counts) {
     s = s.replace(INCOMING_WEBHOOK_URL, (_m, prefix) => {
       bump(counts, "CREDENTIAL");
       return `${prefix}${CREDENTIAL}`;
+    });
+    s = s.replace(VENDOR_TOKEN, () => {
+      bump(counts, "CREDENTIAL");
+      return CREDENTIAL;
     });
     // The bare name last, so a secret that contains it is still matched
     // whole above.
