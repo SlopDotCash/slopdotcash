@@ -47,6 +47,9 @@ export const replyMessages = {
   gone: "This post is no longer in the feed.",
   failed: "The reply didn't go through. Try again or use Reply on Bluesky.",
   startFailed: "Sign-in could not start. Try again or use Reply on Bluesky.",
+  handleMissing: "Enter your handle first, such as alice.bsky.social.",
+  handleNotFound: "No account was found for that handle. Check it and try again.",
+  serverUnsupported: "Replying here does not work with that account's server. Use Reply on Bluesky instead.",
   signOutFailed: "Sign-out did not finish. Try again.",
 } as const
 
@@ -106,11 +109,18 @@ export effect function readBlueskyVisit(back: BlueskyReturn) {
   return { visitor: signedOut ? "VisitorSignedOut" : "VisitorOff", account: undefined, draft } satisfies BlueskyVisit
 }
 
-export effect function startBlueskySignIn(projectId: string, draft: ReplyDraft | undefined) {
+export effect function startBlueskySignIn(projectId: string, handle: string, draft: ReplyDraft | undefined) {
+  if (handle.trim() === "") throw new Unreadable({ message: replyMessages.handleMissing })
   const store = try SessionStore
   if (draft !== undefined && draft.text.trim() !== "") store.values.set(storageKeys.blueskyReplyDraft.key, JSON.stringify(draft)) catch () => undefined
-  const started = call(blueskyStart, { body: { returnTo: `/projects/${projectId}` } }, { limitBytes: blueskyLimitBytes }) catch () => undefined
-  if (started === undefined || !URL.canParse(started.authorizationUrl) || new URL(started.authorizationUrl).protocol !== "https:") throw new Unreadable({ message: replyMessages.startFailed })
+  const started = call(blueskyStart, { body: { returnTo: `/projects/${projectId}`, handle: handle.trim() } }, { limitBytes: blueskyLimitBytes }) catch (failure) => ({ failure })
+  if ("failure" in started) {
+    const refused = started.failure._tag === "Refused" ? started.failure : undefined
+    if (refused?.status === 404 && refused.error === "handle_not_found") throw new Unreadable({ message: replyMessages.handleNotFound })
+    if (refused?.status === 422 && refused.error === "server_unsupported") throw new Unreadable({ message: replyMessages.serverUnsupported })
+    throw new Unreadable({ message: replyMessages.startFailed })
+  }
+  if (!URL.canParse(started.authorizationUrl) || new URL(started.authorizationUrl).protocol !== "https:") throw new Unreadable({ message: replyMessages.startFailed })
   return started.authorizationUrl
 }
 

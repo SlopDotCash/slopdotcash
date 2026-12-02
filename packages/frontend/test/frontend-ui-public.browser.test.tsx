@@ -908,7 +908,7 @@ describe("Reply to a project's post without leaving its page", () => {
   // spec/frontend/projectFeed.md, "Sign-in is offered only while replying is on and the visitor is signed out, and an off feature leaves the section as before"; spec/frontend/projectFeed.md, "A reply can be sent only with one to three hundred graphemes and at most three thousand bytes, and not while one is sending"; spec/frontend/projectFeed.md, "A draft is kept through the sign-in, restored once after a connected return and then cleared"
   it("a signed-in visitor replies under a post, an ended sign-in keeps the draft through a new sign-in, and a return is said once", async () => {
     await list(charter);
-    await site.allow(`^401 (?:GET|POST) (?:${sessionPath}|${repliesPath})$`, `^(?:422|429) POST ${repliesPath}$`, "^console Failed to load resource: the server responded with a status of (?:401|422|429)");
+    await site.allow(`^401 (?:GET|POST) (?:${sessionPath}|${repliesPath})$`, `^(?:422|429) POST ${repliesPath}$`, "^(?:404|422) POST /api/v1/bluesky/start$", "^console Failed to load resource: the server responded with a status of (?:401|404|422|429)");
     await site.outbound(bluesky, "/xrpc/app.bsky.feed.getAuthorFeed", 200, authorFeed);
     await site.outbound(bluesky, "/xrpc/app.bsky.feed.getPostThread", 200, thread);
     const posted = formatDate(ownPost.indexedAt);
@@ -924,6 +924,20 @@ describe("Reply to a project's post without leaving its page", () => {
     await shown(signInButton).toMatchObject({ count: 2, visible: true });
     await shown(replyLink).toMatchObject({ visible: true });
     await shown(replyBox).toMatchObject({ count: 0 });
+    const handleBox = named("textbox", "Your handle, to reply here", { within: conversation });
+    await shown(handleBox).toMatchObject({ count: 1, visible: true, value: "" });
+    await site.click(signInButton);
+    await shown({ text: "Enter your handle first, such as alice.bsky.social.", exact: true }).toMatchObject({ visible: true });
+    await site.fail("POST", "/api/v1/bluesky/start", 404, { error: "handle_not_found", message: "No account was found for that handle." });
+    await site.fill(handleBox, "nobody.tngl.sh");
+    await site.click(signInButton);
+    await shown({ text: "No account was found for that handle. Check it and try again.", exact: true }).toMatchObject({ visible: true });
+    await site.fail("POST", "/api/v1/bluesky/start", 422, { error: "server_unsupported", message: "Not supported." });
+    await site.click(signInButton);
+    await shown({ text: "Replying here does not work with that account's server. Use Reply on Bluesky instead.", exact: true }).toMatchObject({ visible: true });
+    await shown(replyLink).toMatchObject({ visible: true });
+    await site.fail("POST", "/api/v1/bluesky/start", 200, { authorizationUrl: `${origin}/projects/${charter.id}?bluesky=cancelled#conversation` });
+    await site.fill(handleBox, "dpiers1.tngl.sh");
     await site.click(signInButton);
     await at(`/projects/${charter.id}#conversation`);
     await shown({ text: "Sign-in was cancelled.", exact: true }).toMatchObject({ visible: true });
@@ -971,6 +985,7 @@ describe("Reply to a project's post without leaving its page", () => {
     await shown(replyLink).toMatchObject({ visible: true });
 
     await site.fail("POST", "/api/v1/bluesky/start", 200, { authorizationUrl: `${origin}/projects/${charter.id}?bluesky=connected#conversation` });
+    await site.fill(handleBox, "alice.bsky.social");
     await site.click(signInButton);
     await at(`/projects/${charter.id}#conversation`);
     await shown(replyBox).toMatchObject({ visible: true, value: "A second thought" });

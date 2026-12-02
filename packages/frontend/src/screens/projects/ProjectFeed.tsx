@@ -1,6 +1,6 @@
 // spec/frontend/projectFeed.md, "The feed section shows only for a listed project whose read succeeded with a post, and a project off the list is never asked for"; spec/frontend/projectFeed.md, "Sign-in is offered only while replying is on and the visitor is signed out, and an off feature leaves the section as before"; spec/frontend/projectFeed.md, "A reply can be sent only with one to three hundred graphemes and at most three thousand bytes, and not while one is sending"; spec/frontend/projectFeed.md, "A draft is kept through the sign-in, restored once after a connected return and then cleared"
 import { blueskyOutcomeParameter, blueskyReturnFragment } from "@repo/backend/client";
-import { Button, buttonVariants, Card, cn, ExternalLink, Field, sectionTitle, Textarea } from "@repo/ui";
+import { Button, buttonVariants, Card, cn, ExternalLink, Field, Input, sectionTitle, Textarea } from "@repo/ui";
 import { LogIn, MessageCircle, MessagesSquare } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { replyGraphemeLimit } from "../../../gen/backend__blueskyReply.ts";
@@ -27,7 +27,7 @@ const returnNotices: Readonly<Record<BlueskyReturn, string>> = {
   NoReturn: "",
   ReturnConnected: "",
   ReturnCancelled: "Sign-in was cancelled.",
-  ReturnUnsupported: "Replying here works for accounts hosted by Bluesky. Use Reply on Bluesky instead.",
+  ReturnUnsupported: "Replying here does not work with that account's server. Use Reply on Bluesky instead.",
   ReturnFailed: "Sign-in did not finish. Try again or use Reply on Bluesky.",
 };
 
@@ -41,6 +41,7 @@ type Replying = {
   visitor: BlueskyVisitor;
   account: BlueskyAccount | undefined;
   draft: string;
+  handle: string;
   onSignedOut: () => void;
 };
 
@@ -87,7 +88,7 @@ function Post({ post, handle, replying }: { post: FeedPost; handle: string; repl
   const signIn = () => {
     setBusy(true);
     setProblem("");
-    void run(runtime, startBlueskySignIn(projectId, { postUrl: post.url, text }), replyMessages.startFailed).then((done) => {
+    void run(runtime, startBlueskySignIn(projectId, replying.handle, { postUrl: post.url, text }), replyMessages.startFailed).then((done) => {
       if (done.ok) return location.assign(done.value);
       setBusy(false);
       setProblem(done.message);
@@ -182,6 +183,7 @@ function Conversation({ runtime, projectId, handle, posts }: { runtime: PageRunt
   const visit = read.status === "done" ? read.value : unread;
   const [ended, setEnded] = useState(false);
   const [notice, setNotice] = useState(() => (returnNoticeShown(back) ? returnNotices[back] : ""));
+  const [typedHandle, setTypedHandle] = useState("");
   const visitor: BlueskyVisitor = ended && visit.visitor === "VisitorSignedIn" ? "VisitorSignedOut" : visit.visitor;
   const signOut = () => {
     setNotice("");
@@ -215,6 +217,11 @@ function Conversation({ runtime, projectId, handle, posts }: { runtime: PageRunt
           <p aria-live="polite" className="text-sm text-foreground empty:hidden">
             {notice}
           </p>
+          {signInOffered(visitor) ? (
+            <Field label="Your handle, to reply here" className="w-full max-w-md" hint="Your handle on Bluesky or another atproto server, such as alice.bsky.social">
+              <Input value={typedHandle} autoComplete="username" autoCapitalize="none" spellCheck={false} onChange={(event) => setTypedHandle(event.target.value)} />
+            </Field>
+          ) : null}
         </div>
         <ExternalLink href={`${blueskyProfiles}${handle}`} className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>
           Follow on Bluesky
@@ -223,7 +230,7 @@ function Conversation({ runtime, projectId, handle, posts }: { runtime: PageRunt
       <ul className="flex flex-col gap-4">
         {posts.map((post) => (
           <li key={post.url}>
-            <Post post={post} handle={handle} replying={{ runtime, projectId, visitor, account: visit.account, draft: visit.draft?.postUrl === post.url ? visit.draft.text : "", onSignedOut: () => setEnded(true) }} />
+            <Post post={post} handle={handle} replying={{ runtime, projectId, visitor, account: visit.account, draft: visit.draft?.postUrl === post.url ? visit.draft.text : "", handle: typedHandle, onSignedOut: () => setEnded(true) }} />
           </li>
         ))}
       </ul>
