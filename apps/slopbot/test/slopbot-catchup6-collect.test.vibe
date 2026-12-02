@@ -842,7 +842,7 @@ describe('Collect publishes a verified window (spec/points/window.md, "Publicati
       const solo = `https://github.com/ada/widgets/pull/${world.solo}`
       const paired = `https://github.com/ada/widgets/pull/${world.github.pulls.paired}`
       const contributors = written.ledger.filter((event) => event.category === "merged-pull-request" && event.source.url === solo).map((event) => event.actor.login)
-      const heldPaired = written.ledger.filter((event) => event.category === "merged-pull-request" && event.source.url === paired).map((event) => event.actor.login)
+      const creditedPaired = written.ledger.filter((event) => event.category === "merged-pull-request" && event.source.url === paired).map((event) => event.actor.login)
       const memoKept = try fs.exists(firstMemo)
 
       const beforeSecond = world.requests.length
@@ -856,7 +856,7 @@ describe('Collect publishes a verified window (spec/points/window.md, "Publicati
       try same({
         first,
         contributors,
-        heldPaired,
+        creditedPaired,
         memoKept,
         second,
         repeated,
@@ -866,7 +866,7 @@ describe('Collect publishes a verified window (spec/points/window.md, "Publicati
       }, {
         first: "completed",
         contributors: ["grace"],
-        heldPaired: [],
+        creditedPaired: ["grace", "linus"],
         memoKept: true,
         second: "completed",
         repeated: [],
