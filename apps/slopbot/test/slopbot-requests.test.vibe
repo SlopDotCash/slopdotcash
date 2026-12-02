@@ -214,7 +214,7 @@ effect function inbox(options: { readonly as?: string; readonly expected?: strin
 }
 
 layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
-  it.effect(`Value requests settle in order, back off, park and resume, and overlapping groups never both lease (spec/slopbot/valueRequests.md, "Story: Claim each due request alone for its pull request"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueRequests.md, "Blocked outcomes back off, transient ones wait an hour, final ones stop"; spec/slopbot/valueRequests.md, "A parked request resumes when its repository is active again, checked in rotation"; spec/slopbot/valueRequests.md, "Overlapping groups contend by permanent source ID")`, () => effect {
+  it.effect(`Value requests settle in order, back off, park and resume, and overlapping groups never both lease (spec/slopbot/valueRequests.md, "Story: Claim each due request alone for its pull request"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "Every other claim of a run goes to the oldest never-started request"; spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueRequests.md, "Blocked outcomes back off, transient ones wait an hour, final ones stop"; spec/slopbot/valueRequests.md, "A parked request resumes when its repository is active again, checked in rotation"; spec/slopbot/valueRequests.md, "Overlapping groups contend by permanent source ID")`, () => effect {
     try batch([
       sql`INSERT INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at) VALUES (501, 101, 'ada', 'User', ${seededAt}, 1)`,
       ...requested("vr-a1", 5, at(0)),
@@ -222,7 +222,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       ...requested("vr-b1", 6, at(2)),
     ])
     clock.set(t0 + 10_000)
-    const first = (try nextDue())?.deliveryId
+    const first = (try nextDue({ startedAt: 0, claims: 0 }))?.deliveryId
     const a1 = try claimed(try startRun(), "vr-a1")
     const busy = try claimRequest(a1.run, "vr-a2")
     const incomplete = try recordOutcome(a1.claim, { ...publishable, evidenceComplete: false }, [])
@@ -252,15 +252,20 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     try batch(try revised("Alpha", "active", "Activated"))
     clock.set(t0 + 14_470_000)
     const resumed = try resumeParked()
-    const due = (try nextDue())?.deliveryId
+    const due = (try nextDue({ startedAt: 0, claims: 0 }))?.deliveryId
+    try batch(requested("vr-c1", 7, at(14_480)))
+    clock.set(t0 + 14_490_000)
+    const freshSlot = (try nextDue({ startedAt: 0, claims: 0 }))?.deliveryId
+    const otherSlot = (try nextDue({ startedAt: 0, claims: 1 }))?.deliveryId
 
-    try same({ first, busy, outcomes: [incomplete, budget, transient, published, parked], leases: [leased, overlapping, disjoint], resumes: [stillPaused, resumed], due, checked }, {
+    try same({ first, busy, outcomes: [incomplete, budget, transient, published, parked], leases: [leased, overlapping, disjoint], resumes: [stillPaused, resumed], due, slots: [freshSlot, otherSlot], checked }, {
       first: "vr-a1",
       busy: undefined,
       outcomes: ["SourceIncomplete", "BudgetWait", "Retry", "Published", "Parked"],
       leases: [true, false, true],
       resumes: [0, 1],
       due: "vr-b1",
+      slots: ["vr-c1", "vr-b1"],
       checked: [{ repository_id: 7001, owner: "ada", repo: "alpha", checked_at: at(14_410) }],
     })
     try same(afterGap, [

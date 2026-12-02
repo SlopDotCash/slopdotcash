@@ -1,10 +1,10 @@
-// spec/slopbot/valueRequests.md, "A request claimed three times without an outcome ends as exhausted attempts"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueRequests.md, "Blocked outcomes back off, transient ones wait an hour, final ones stop"; spec/slopbot/valueRequests.md, "A parked request resumes when its repository is active again, checked in rotation"
+// spec/slopbot/valueRequests.md, "A request claimed three times without an outcome ends as exhausted attempts"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "Every other claim of a run goes to the oldest never-started request"; spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueRequests.md, "Blocked outcomes back off, transient ones wait an hour, final ones stop"; spec/slopbot/valueRequests.md, "A parked request resumes when its repository is active again, checked in rotation"
 import { isoAt, nowSeconds } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
 import { type RowMismatch, type Statement, decoded, first, rows, sql } from "@repo/platform/d1"
 import { type Aggregate, Conflict, type Decision, type Rows, load, update } from "@repo/platform/stored"
 import type { RegistryObservation } from "../../../gen/slopbot__repositoryScope.effect.vibe"
-import { type Delivery, type NotAState, type Observation, type Outcome, type ValueRequests, Rejected, apply, decodeState, deliveryOf, initial, outcomeFor, parked, settleDelivery, tokenLive } from "../../../gen/slopbot__valueRequests.effect.vibe"
+import { type Delivery, type NotAState, type Observation, type Outcome, type ValueRequests, Rejected, apply, decodeState, deliveryOf, freshFirst, initial, outcomeFor, parked, settleDelivery, tokenLive } from "../../../gen/slopbot__valueRequests.effect.vibe"
 import { installationOf } from "../../installation/store.vibe"
 import { observe } from "../../scope/facts.vibe"
 import { DeliveryRow, type Numbering, type Source, deliveriesVersion, deliveriesWhere, deliveryFrom, numbered, outcomeNames, scopeKeysOf, stateNames, timeOf } from "./rows.vibe"
@@ -245,8 +245,9 @@ export effect function startRun(previous: Run = idle) {
   return { startedAt: next.runStartedAt, claims: next.runClaims } satisfies Run
 }
 
-export effect function nextDue() {
+export effect function nextDue(run: Run) {
   const now = try isoAt((try nowSeconds()) * 1000)
+  const fresh = freshFirst(run.claims) ? 1 : 0
   const row = try first(DueRow, sql`SELECT r.delivery_id, r.installation_id, r.repository_id, r.owner, r.repo, r.pull_request_number
     FROM slopbot_value_requests r LEFT JOIN slopbot_value_processing p ON p.delivery_id = r.delivery_id
     WHERE (p.delivery_id IS NULL
@@ -257,7 +258,7 @@ export effect function nextDue() {
         JOIN slopbot_value_requests other ON other.delivery_id = busy.delivery_id
         WHERE busy.state = 'running' AND busy.lease_until > ${now}
           AND other.repository_id = r.repository_id AND other.pull_request_number = r.pull_request_number)
-    ORDER BY COALESCE(p.retry_at, p.lease_until, r.received_at), r.delivery_id
+    ORDER BY CASE WHEN ${fresh} = 1 AND p.delivery_id IS NULL THEN 0 ELSE 1 END, COALESCE(p.retry_at, p.lease_until, r.received_at), r.delivery_id
     LIMIT 1`)
   if (row === undefined) return undefined
   return { deliveryId: row.delivery_id, installationId: row.installation_id, repositoryId: row.repository_id, owner: row.owner, repo: row.repo, number: row.pull_request_number } satisfies ValueRequest
