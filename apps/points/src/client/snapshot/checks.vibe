@@ -165,7 +165,7 @@ export function sameActor(left: GitHubActor, right: GitHubActor): boolean {
 
 const actorKindNames: ReadonlyArray<string> = ["Bot", "Mannequin", "Organization", "User", "Unknown"]
 export const githubLogin = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u
-const githubBotLogin = /^([A-Za-z0-9](?:[A-Za-z0-9-]{0,32}[A-Za-z0-9])?)\[bot\]$/u
+const githubBotLogin = /^([A-Za-z0-9](?:[A-Za-z0-9-]{0,32}[A-Za-z0-9])?)(?:\[bot\])?$/u
 
 export function actorProblem(actor: GitHubActor, path: string, validated?: Map<string, GitHubActor>): Problem {
   const known = validated?.get(actor.id)
