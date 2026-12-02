@@ -2335,6 +2335,12 @@
           "rules": [
             "Story: Reply to a project's post from its page"
           ]
+        },
+        {
+          "spec": "spec/backend/tangledLink.md",
+          "rules": [
+            "Story: Link a Tangled account to a member"
+          ]
         }
       ],
       "status": "source-preserved-domain-mapped",
