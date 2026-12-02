@@ -5,7 +5,7 @@ is [AGENTS.md](AGENTS.md); the agent's loop is the
 [`sync` skill](.agents/skills/sync/SKILL.md); the stages of
 `pnpm check` are [below](#stages-of-pnpm-check).
 
-Paths under `packages/vibestack/`, `vibestack/examples/`, `template/`, and `selftest/` name
+Paths under `vibestack/` and `vibestack/examples/` name
 files of the [vibestack repository](https://github.com/lalalune/vibestack), which
 the installed package does not ship. There, "the order example" is
 `vibestack/examples/order/spec/index.md` and "the tracker example" is
@@ -263,7 +263,7 @@ It compiles the owner's Quint and the Quint it imports, and writes the same
 
 Projects with non-formal directories under `spec/` or custom package paths
 configure them in `vibestack.json` (or under `package.json#vibestack`, see
-[README.md, "Configuration"](README.md#configuration)):
+[vibestack/README.md](vibestack/README.md)):
 
 - **`spec.exclude`**: subdirectories relative to `spec/` (for example
   `["models", "product"]`) ignored by formal parsing, generation, simulation,
@@ -271,7 +271,7 @@ configure them in `vibestack.json` (or under `package.json#vibestack`, see
   treated as informational prose links rather than broken formal references.
 - **`spec.owners`**: maps spec area names to package directories when a
   package's directory differs from `apps/<name>` or `packages/<name>` (for
-  example `{ "assistant": "packages/plugin-assistant" }`). Merged with
+  example `{ "cli": "packages/cli" }`). Merged with
   `package.json#specOwners`.
 - **`spec.dir`**, **`mode`**, **`cacheDir`**, **`stages`**: override the spec
   root, toolchain mode (`"vibelang"`, `"typescript"`, or `"specs-only"`),
@@ -457,8 +457,7 @@ the state marked.
 lists what differs. Each status, and what it asks of the agent, is in the
 [`sync` skill](.agents/skills/sync/SKILL.md).
 
-Who records it is the project's `signOff` setting ([README,
-Configuration](README.md#configuration)). Off, the default, every `check`
+Who records it is the project's `signOff` setting ([vibestack/README.md](vibestack/README.md)). Off, the default, every `check`
 records what moved once nothing else fails, and lists it, in full, under
 `review` as passing rows: the diff of `spec/lock.json` and of the specs is the
 record. On, each item fails `review` until a person reads it and runs `pnpm

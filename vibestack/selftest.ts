@@ -34,7 +34,7 @@ import { mirrorGen } from "./units.ts";
 import { conformance as checkTraces, conformanceFound } from "./conform.ts";
 import { explore, explored, pageInputs } from "./explore.ts";
 import { harnessFiles, search, simulate, simulation } from "./simulate.ts";
-import { acceptContracts, acceptReviews, NODE, check, checkVerifiedSource, danglingCitations, expandListHelpers, generated, init, parseSpec, pending, pendingContracts, readSpecs, replay, show, typecheckAll, type Result, type Spec } from "./pipeline.ts";
+import { acceptContracts, acceptReviews, NODE, check, checkVerifiedSource, danglingCitations, expandListHelpers, generated, init, nextStep, parseSpec, pending, pendingContracts, readSpecs, replay, show, typecheckAll, type Result, type Spec } from "./pipeline.ts";
 import { assertStageGuard, createHyperdriveRef, createR2BucketClient, hashAssetDirectory, HYPERDRIVE_LOOKUP_TYPE_ID, makeR2BucketObjects, resolveStage, StageGuardError, verifyDeploymentEndpoints } from "./alchemy.ts";
 import { checkAlchemy } from "./doctor.ts";
 import { GITIGNORE_ENTRIES } from "./upgrade.ts";
@@ -43,7 +43,7 @@ const project = path.join(import.meta.dirname, "..");
 isolatedInstalls();
 const harnessSkillPaths = [".claude/skills", ".codex/skills", ".cursor/skills", ".droid/skills", ".factory/skills", ".gemini/skills", ".grok/skills", ".grokbot/skills", ".muse/skills", ".t3/skills"];
 const scaffoldedIgnores = [...GITIGNORE_ENTRIES];
-const EXAMPLES = "examples";
+const EXAMPLES = "vibestack/examples";
 const EXAMPLE = path.join(project, EXAMPLES, "order");
 const read = (file: string, from = project): string => fs.readFileSync(path.join(from, file), "utf8");
 const F = "`".repeat(3);
@@ -108,7 +108,7 @@ function shared(root: string): string {
 /** A scratch project whose specs are the named fixtures, with their proof files, each changed by `edit` if it is given. */
 const fixtures = (names: string[], edit: (files: Record<string, string>) => void = () => {}) => {
   const files = Object.fromEntries(names.flatMap((n) => [`${n}.md`, `${n}.proof.dfy`]
-    .filter((f) => f.endsWith(".md") || fs.existsSync(path.join(project, "vibestack/fixtures", f))).map((f) => [`spec/${f}`, read(`selftest/fixtures/${f}`)])));
+    .filter((f) => f.endsWith(".md") || fs.existsSync(path.join(project, "vibestack/fixtures", f))).map((f) => [`spec/${f}`, read(`vibestack/fixtures/${f}`)])));
   edit(files);
   return scratch(files);
 };
@@ -1507,7 +1507,7 @@ pure def alwaysValid(n: int): bool = n <= 2`);
 
   test("every generated module has an Effect adapter, which the compiler accepts inside gen/ with a shell that uses it, for a library, a machine built on it, one built on a machine, one with a sender and one with effects", async () => {
     const names = ["lamp", "lib", "mailer", "room", "shop", "vault"];
-    const root = scratch({ ...Object.fromEntries(names.map((n) => [`spec/${n}.md`, read(`selftest/fixtures/${n}.md`)])), "src/desk.vibe": `import { total } from "../gen/lib.effect.vibe"
+    const root = scratch({ ...Object.fromEntries(names.map((n) => [`spec/${n}.md`, read(`vibestack/fixtures/${n}.md`)])), "src/desk.vibe": `import { total } from "../gen/lib.effect.vibe"
 import { Machine as Mailer, machine as mailer } from "../gen/mailer.effect.vibe"
 import { add, apply, initial } from "../gen/shop.effect.vibe"
 import { type NotASender, type Rejected, Machine as Vault, decodeSender, machine as vault } from "../gen/vault.effect.vibe"
@@ -1730,6 +1730,20 @@ function eachCheckB() {
     assert.ok(failure instanceof ConformanceError && failure.trace.length === 1 && /should be 0, but the application has 1/.test(failure.message), String(failure));
     await assert.rejects(replayTrace(domain, found, leaky, failure.trace), ConformanceError);
     await replayTrace(domain, found, counting, failure.trace);
+    const twice = { ...found, journeys: [{ story: "Count twice", rule: "Two increments", events: [{ type: "inc" }, { type: "inc" }] }] };
+    let resets = 0;
+    const unreliableShrink = {
+      ...counting,
+      reset: () => { resets++; counting.reset(); },
+      dispatch: (key: string) => {
+        if (resets === 2 || states.get(key) === 1) return "refused" as const;
+        return counting.dispatch(key);
+      },
+    };
+    const recovered = await conformanceCheck(domain, twice, unreliableShrink, { paths: false, walks: 0 }).catch((e: unknown) => e);
+    assert.ok(recovered instanceof ConformanceError && recovered.trace.length === 2, String(recovered));
+    assert.match(recovered.message, /original trace confirmed with 2 events/);
+    await assert.rejects(replayTrace(domain, twice, unreliableShrink, recovered.trace), ConformanceError);
     assert.equal(departure(domain, found, [{ state: 0 }, { event: { type: "inc" }, state: 1 }]), undefined);
     assert.match(departure(domain, found, [{ event: { type: "inc" } }])?.why ?? "", /no observed state/);
     fs.mkdirSync(path.join(root, "test/traces"), { recursive: true });
@@ -1779,6 +1793,17 @@ export const driver = {
       assert.equal(failedExit.result[0], false, failedExit.result.join("\n"));
       assert.match(failedExit.result[3] ?? "", /did not finish: exited with status 7/);
       assert.deepEqual(failedExit.kept, [false]);
+      const unstable = await checkDriver(`let firstDispatch = true;\n${driver.replace(
+        "dispatch() {",
+        'dispatch() { if (firstDispatch) { firstDispatch = false; return "refused"; }',
+      )}`);
+      assert.equal(unstable.result[0], false, unstable.result.join("\n"));
+      assert.match(unstable.result[2], /the disagreement did not reproduce/);
+      assert.match(unstable.result[3] ?? "", /First mismatch at event 1, where the spec allowed the event and the application refused it/);
+      assert.doesNotMatch(unstable.result[3] ?? "", /Saved as|\{"type":/);
+      assert.ok(!fs.existsSync(path.join(root, "test/counterexamples/counter")));
+      assert.deepEqual(unstable.kept, [false]);
+      assert.match(nextStep([{ ok: false, stage: "traces", summary: unstable.result[2], detail: unstable.result[3] ?? "" }], { signOff: true }), /Investigate the initial mismatch/);
       const disagreement = await checkDriver(driver.replace("return state;", "return state + 1;"));
       assert.equal(disagreement.result[0], false, disagreement.result.join("\n"));
       assert.match(disagreement.result[2], /the program departs from the spec/);
@@ -3269,7 +3294,7 @@ function eachCheck() {
 
   test("init sets a package up for a VibeLang shell: compiler and test runner configuration, scripts, the pinned toolchain with one Effect; what the package already has is kept, and a second run adds nothing", () => {
     const json = (root: string, file: string) => JSON.parse(read(file, root));
-    const pkgManifest = json(project, "packages/vibestack/package.json");
+    const pkgManifest = json(project, "package.json");
     const pins: Record<string, string> = { ...pkgManifest.dependencies, ...pkgManifest.peerDependencies, ...pkgManifest.devDependencies };
     const pinned = (...names: string[]) => Object.fromEntries(names.map((n) => [n, pins[n]]));
     const [runtime, tooling] = [["effect", "@effect/platform-node", "vibelang-runtime"], ["vibelang", "vibelang-vite", "vite", "vitest", "@effect/vitest", "@types/node", "@antithesishq/bombadil"]];
@@ -3316,7 +3341,7 @@ function eachCheck() {
       pnpm: { overrides: { ...one, other: "mine" } },
     });
     assert.deepEqual(init(kept, { mode: "vibelang" }), []);
-    const template = scratch({ "package.json": JSON.stringify({ scripts: { "pnpm:devPreinstall": "node packages/vibestack/src/skill-links.ts" } }) });
+    const template = scratch({ "package.json": JSON.stringify({ scripts: { "pnpm:devPreinstall": "node vibestack/skill-links.ts" } }) });
     init(template);
     assert.equal(json(template, "package.json").scripts.postinstall, undefined);
     assert.deepEqual(init(template), []);
@@ -3326,12 +3351,20 @@ function eachCheck() {
     assert.equal(json(customInstall, "package.json").scripts.postinstall, "vibestack link");
     assert.deepEqual(init(customInstall), []);
     const workspace = scratch({
-      "package.json": read("template/package.json"),
-      "pnpm-workspace.yaml": read("template/pnpm-workspace.yaml"),
-      ".gitignore": read("template/.gitignore"),
-      "tsconfig.json": read("template/tsconfig.json"),
-      "vitest.config.ts": read("template/vitest.config.ts"),
-      "spec/index.md": read("template/spec/index.md"),
+      "package.json": JSON.stringify({
+        name: "workspace-template",
+        private: true,
+        type: "module",
+        packageManager: "pnpm@10.24.0",
+        engines: { node: `>=${NODE}` },
+        scripts: { dev: "turbo run dev", check: "spec check", gen: "spec gen", accept: "spec accept", new: "spec new", studio: "spec studio", postinstall: "vibestack link" },
+        devDependencies: { vibestack: "catalog:" },
+      }, null, 2) + "\n",
+      "pnpm-workspace.yaml": "packages:\n  - apps/*\n  - packages/*\n",
+      ".gitignore": `${scaffoldedIgnores.join("\n")}\n`,
+      "tsconfig.json": read("tsconfig.json"),
+      "vitest.config.ts": read("vitest.config.ts"),
+      "spec/index.md": read("spec/index.md"),
     });
     const templatePkgBefore = read("package.json", workspace);
     init(workspace);
@@ -4101,7 +4134,7 @@ function eachCheck() {
     assert.ok(!fs.existsSync(path.join(filterOut, "node_modules")));
     assert.ok(fs.existsSync(path.join(filterOut, "gen/index.ts")));
     const copy = scratch(Object.fromEntries([...PACKED, ".gitignore"].map((file) => [file, read(file)])));
-    for (const directory of ["packages", "template"].filter((d) => fs.existsSync(path.join(project, d))))
+    for (const directory of ["vibestack", "packages/design-system", "packages/ui", "packages/cli", "packages/ports", "packages/platform", "packages/frontend", "packages/contracts", "spec"].filter((d) => fs.existsSync(path.join(project, d))))
       copySources(path.join(project, directory), path.join(copy, directory));
     copySources(path.join(project, ".agents/skills"), path.join(copy, ".agents/skills"));
     const fixture = "vibestack/stories/test/fixtures/gen/index.ts";
@@ -4109,7 +4142,7 @@ function eachCheck() {
     assert.ok(!fs.existsSync(path.join(copy, "vibestack/studio/.spec-cache/lock")));
     assert.ok(!fs.existsSync(path.join(copy, "node_modules")));
     assert.equal(read("vibestack/gen/typescript.ts", copy), read("vibestack/gen/typescript.ts"));
-    for (const directory of ["packages/vibestack", "vibestack/studio", "packages/create-vibestack", "template/packages/cli", "template/packages/ui", "template/packages/design-system"])
+    for (const directory of ["vibestack/studio", "packages/cli", "packages/ui", "packages/design-system"])
       for (const output of ["gen", "dist", "generated", "node_modules", ".spec-cache", ".cache", ".vibe", ".turbo", "storybook-static"])
         assert.ok(!fs.existsSync(path.join(copy, directory, output)), `${directory}/${output} is produced by the scratch build`);
     const modulesManifest = path.join(nodeModules, ".modules.yaml");
@@ -4125,47 +4158,25 @@ function eachCheck() {
     const built = await exec(pnpm, ["run", "build"], copy, { ...process.env, TURBO_CACHE: "local:rw" });
     assert.equal(built.status, 0, built.stdout + built.stderr);
 
-    const script = path.join(copy, "packages/vibestack/dist/spec.js");
+    const script = path.join(copy, "dist/spec.js");
     fs.chmodSync(script, 0o755);
     const generated = await exec(process.platform === "win32" ? process.execPath : script,
       [...(process.platform === "win32" ? [script] : []), "gen", root], copy);
     assert.equal(generated.status, 0, generated.stdout + generated.stderr);
     assert.equal((await import(path.join(root, "gen/packaged.ts"))).answer, 42);
 
-    // Pack all three published packages and inspect their tarballs.
     const consumer = oneRule("arithmetic", "A value equals itself", "pure def lawIdentity(n: int): bool = n == n");
     const installed = path.join(consumer, "node_modules/vibestack");
     const archive = path.join(copy, "vibestack.tgz");
-    const studioArchive = path.join(copy, "vibestack-studio.tgz");
-    const createArchive = path.join(copy, "create-vibestack.tgz");
-    const packedResults = await Promise.all([
-      [path.join(copy, "packages/vibestack"), archive],
-      [path.join(copy, "vibestack/studio"), studioArchive],
-      [path.join(copy, "packages/create-vibestack"), createArchive],
-    ].map(([dir, out]) => exec(pnpm, ["pack", "--config.ignore-scripts=true", "--out", out], dir)));
-    for (const packed of packedResults) assert.equal(packed.status, 0, packed.stdout + packed.stderr);
+    const packed = await exec(pnpm, ["pack", "--config.ignore-scripts=true", "--out", archive], copy);
+    assert.equal(packed.status, 0, packed.stdout + packed.stderr);
     fs.mkdirSync(installed, { recursive: true });
-    const studioUnpacked = scratch({});
-    const createUnpacked = scratch({});
-    const unpackedResults = await Promise.all([
-      [archive, installed],
-      [studioArchive, studioUnpacked],
-      [createArchive, createUnpacked],
-    ].map(([tgz, dest]) => exec("tar", ["-xzf", tgz, "--strip-components", "1", "-C", dest], copy)));
-    for (const unpacked of unpackedResults) assert.equal(unpacked.status, 0, unpacked.stdout + unpacked.stderr);
+    const unpacked = await exec("tar", ["-xzf", archive, "--strip-components", "1", "-C", installed], copy);
+    assert.equal(unpacked.status, 0, unpacked.stdout + unpacked.stderr);
     const packedManifest = JSON.parse(read("package.json", installed));
-    assert.deepEqual(packedManifest.bin, { vibestack: "./dist/spec.js", spec: "./dist/spec.js" });
-    assert.ok(fs.existsSync(path.join(installed, "dist/formal.d.ts")), "vibestack ships TypeScript declarations");
+    assert.deepEqual(packedManifest.bin, { vibestack: "dist/spec.js", spec: "dist/spec.js" });
+    assert.ok(fs.existsSync(path.join(installed, "dist/studio/dist/page/index.html")));
     assert.deepEqual(fs.readdirSync(installed, { recursive: true, encoding: "utf8" }).filter((file) => file.split(path.sep).includes("examples")), [], "an application's toolchain carries no example to check");
-
-    const studioManifest = JSON.parse(read("package.json", studioUnpacked));
-    assert.equal(studioManifest.dependencies, undefined, "vibestack-studio has zero runtime dependencies");
-    assert.ok(fs.existsSync(path.join(studioUnpacked, "dist/server.mjs")));
-    assert.ok(fs.existsSync(path.join(studioUnpacked, "dist/page/index.html")));
-
-    assert.ok(fs.existsSync(path.join(createUnpacked, "dist/cli.js")));
-    assert.ok(fs.existsSync(path.join(createUnpacked, "template/package.json")));
-    assert.ok(fs.existsSync(path.join(createUnpacked, "template/packages/cli/src/main.ts")));
 
     fs.mkdirSync(path.join(installed, "node_modules"));
     for (const entry of fs.readdirSync(nodeModules).filter((name) => name !== ".bin"))
@@ -4192,21 +4203,6 @@ function eachCheck() {
     for (const alias of harnessSkillPaths) assert.equal(fs.realpathSync(path.join(scaffold, alias)), path.join(scaffold, ".agents/skills"));
     assert.ok(!fs.existsSync(path.join(installed, ".claude")));
     assert.ok(!fs.existsSync(path.join(installed, "CLAUDE.md")));
-
-    const createdRoot = scratch({});
-    const createdApp = path.join(createdRoot, "starter");
-    const createdRes = await exec(process.execPath, [path.join(createUnpacked, "dist/cli.js"), "starter", "--no-install"], createdRoot);
-    assert.equal(createdRes.status, 0, createdRes.stdout + createdRes.stderr);
-    const createdPkgBefore = read("package.json", createdApp);
-    const createdInit = await runCli(path.join(installed, "dist/spec.js"), createdApp, "init", "--yes");
-    assert.equal(createdInit.status, 0, createdInit.stdout + createdInit.stderr);
-    assert.equal(read("package.json", createdApp), createdPkgBefore);
-    for (const file of [".agents/skills/bug-review/SKILL.md", ".agents/skills/make-a-prototype/SKILL.md", ".agents/skills/make-it-secure/SKILL.md", ".agents/skills/make-it-faster/SKILL.md", ".agents/skills/make-it-better/SKILL.md", ".agents/skills/make-it-complete/SKILL.md"]) {
-      assert.equal(read(file, createdApp), read(file));
-    }
-    assert.ok(fs.existsSync(path.join(createdApp, "AGENTS.md")));
-    assert.ok(fs.existsSync(path.join(createdApp, "SPEC.md")));
-    assert.ok(fs.existsSync(path.join(createdApp, ".agents/.vibestack-manifest.json")));
 
     const checked = await runCli(path.join(installed, "dist/spec.js"), consumer, "check", "--json");
     const proof = answer(checked.stdout).results.find((result: Result) => result.stage === "proof");
@@ -5790,7 +5786,7 @@ assert.equal((await other).status, 0);
     const specFile = spec?.file ?? "spec/app/index.md";
     const storyHeading = spec?.stories.find((story) => !story.title.includes('"'))?.title ?? "Story: Say hello";
     const ruleHeading = spec ? heading(spec.rules.find((rule) => !heading(rule).includes('"'))!) : "The number of greetings is never negative";
-    assert.deepEqual(await found("template/apps/app/src/probe.vibe", [
+    assert.deepEqual(await found("apps/app/src/probe.vibe", [
       `// ${specFile}, "${storyHeading}"; ${specFile}, "${ruleHeading}"`,
       `/* ${specFile}, "${storyHeading}" */`,
       "//@ ghost",
@@ -5811,18 +5807,18 @@ assert.equal((await other).status, 0);
     const quoted = '"Funded by" lists finalized deposits';
     const quotedFile = "spec/quoted.md";
     const quotedCitations = [`// ${quotedFile}, "${quoted}"; ${specFile}, "${ruleHeading}"`, `it('funds (${quotedFile}, "${quoted}")', () => {})`];
-    assert.deepEqual(await found("template/apps/app/src/probe.vibe", quotedCitations.slice(0, 1)), []);
+    assert.deepEqual(await found("apps/app/src/probe.vibe", quotedCitations.slice(0, 1)), []);
     const quotedSpec = parseSpec(project, quotedFile, ruleSpec("pure val funded: bool = true", quoted));
     assert.deepEqual(quotedCitations.flatMap((line) => fileCitations("test/probe.test.vibe", line)).map((c) => c.heading), [quoted, ruleHeading, quoted]);
     assert.deepEqual(missingCitations([quotedSpec], fileCitations("test/probe.test.vibe", quotedCitations[1])), []);
-    assert.deepEqual([...new Set(await found("template/apps/app/src/probe.vibe", [
+    assert.deepEqual([...new Set(await found("apps/app/src/probe.vibe", [
       "const clock = { setTimeout: () => undefined }",
       "const capture = { setTimeout: globalThis.setTimeout }",
       "const { setTimeout: schedule } = globalThis",
       'const computed = globalThis["setTimeout"]',
       "const shorthand = { setTimeout }",
     ]))], ["2 code/effects", "3 code/effects", "4 code/effects", "5 code/effects"]);
-    assert.deepEqual(await found("template/apps/app/src/probe.vibe", [
+    assert.deepEqual(await found("apps/app/src/probe.vibe", [
       "module bridge {",
       "  /**",
       "   * @throws {Error | TypeError}",
@@ -5840,8 +5836,8 @@ assert.equal((await other).status, 0);
       "}",
     ]), ["6 code/comments", "8 code/comments", "11 code/comments", "13 code/comments"]);
     const hiding = [["useEffect(() => {}, []); // eslint-disable-line"], ["/* eslint-disable */", "// a note"], ["/* eslint-disable code/comments, code/effects -- it must */", "setTimeout(() => {}, 1);"], ["/* eslint code/comments: off, no-console: off */", `console.log("seen");`], ["// eslint-disable-next-line no-console -- it must", `console.log("seen");`]];
-    assert.deepEqual(await Promise.all(hiding.map((lines) => found("template/apps/app/src/probe.vibe", lines))), hiding.map(() => ["1 inline config"]));
-    assert.deepEqual(await found("template/packages/ui/src/components/probe.vibe", ["/** What a component takes, which the stories generator reads. */", "export function Probe() {", "  /** inside it */", "  return 1;", "}", "// a note"]), ["3 code/comments", "6 code/comments"]);
+    assert.deepEqual(await Promise.all(hiding.map((lines) => found("apps/app/src/probe.vibe", lines))), hiding.map(() => ["1 inline config"]));
+    assert.deepEqual(await found("packages/ui/src/components/probe.vibe", ["/** What a component takes, which the stories generator reads. */", "export function Probe() {", "  /** inside it */", "  return 1;", "}", "// a note"]), ["3 code/comments", "6 code/comments"]);
     const { default: config } = await import(path.join(project, "eslint.config.js"));
     const [file, left] = Object.entries(config.find((block: { rules?: Record<string, unknown> }) => block.rules?.["code/comments"]).rules["code/comments"][1].left as Record<string, number>).find(([file]) => file.endsWith(".vibe"))!;
     const notes = (n: number) => Array.from({ length: n }, () => "// a note");
@@ -5932,7 +5928,7 @@ assert.equal((await other).status, 0);
       "// eslint-disable-next-line no-undef -- global",
       "void [Button, tokens, p, Effect, Schema];",
     ];
-    assert.deepEqual(await barrelHits(live, "template/apps/app/src/probe.vibe", allowedImports), []);
+    assert.deepEqual(await barrelHits(live, "apps/app/src/probe.vibe", allowedImports), []);
     assert.deepEqual(await barrelHits(live, "vibestack/spec.ts", allowedImports), []);
 
     const badImports = [
@@ -5953,7 +5949,7 @@ assert.equal((await other).status, 0);
       'import "@repo/app/src/App";',
     ];
     const toolWorkspaceImports = [...badImports, 'import "vibestack-studio/src/project";'];
-    for (const [target, imports] of [["template/apps/app/src/probe.vibe", badImports], ["vibestack/spec.ts", toolWorkspaceImports]] as const) {
+    for (const [target, imports] of [["apps/app/src/probe.vibe", badImports], ["vibestack/spec.ts", toolWorkspaceImports]] as const) {
       const got = await barrelHits(live, target, imports);
       assert.equal(got.length, imports.length, `${target}: ${got.join("\n")}`);
       assert.ok(got.every((line) => line.includes("barrel/no-subpath-imports")));
@@ -5966,7 +5962,7 @@ assert.equal((await other).status, 0);
       ["/* eslint barrel/no-subpath-imports: off */", 'import "@repo/ui/client";'],
       ['import "@repo/ui/client"; // eslint-disable-line'],
     ];
-    for (const target of ["template/apps/app/src/probe.vibe", "vibestack/spec.ts"]) {
+    for (const target of ["apps/app/src/probe.vibe", "vibestack/spec.ts"]) {
       const results = await Promise.all(bypasses.map((lines) => barrelHits(live, target, lines)));
       assert.ok(results.every((msgs) => msgs.length === 1 && msgs[0]!.includes(" fatal ")), `${target}: ${JSON.stringify(results)}`);
     }
@@ -5977,7 +5973,7 @@ assert.equal((await other).status, 0);
       '{ "name": "@repo/ui", "exports": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } }',
       '{ "name": "@repo/ui" }',
     ]) {
-      assert.deepEqual(await barrelHits(live, "template/packages/ui/package.json", [goodManifest]), [], goodManifest);
+      assert.deepEqual(await barrelHits(live, "packages/ui/package.json", [goodManifest]), [], goodManifest);
     }
 
     for (const [badManifest, snippet] of [
@@ -5991,7 +5987,7 @@ assert.equal((await other).status, 0);
       ['{ "name": "@repo/ui", "main": "./src/index.ts", "exports": { "./styles.css": "./styles.css" } }', "asset-only"],
       ['{\n  "name": "@repo/ui",\n}', "3:1 fatal"],
     ] as const) {
-      const msgs = await barrelHits(live, "template/packages/ui/package.json", [badManifest]);
+      const msgs = await barrelHits(live, "packages/ui/package.json", [badManifest]);
       assert.ok(msgs.length >= 1 && msgs.some((m) => m.includes(snippet)), `${badManifest} -> ${JSON.stringify(msgs)}`);
     }
 
@@ -6115,7 +6111,7 @@ assert.equal((await other).status, 0);
     fs.mkdirSync(path.join(brownfield, ".agents/skills/my-custom"), { recursive: true });
     fs.writeFileSync(path.join(brownfield, ".agents/skills/my-custom/SKILL.md"), "# User custom skill\n");
     fs.mkdirSync(path.join(brownfield, "node_modules"), { recursive: true });
-    fs.symlinkSync(path.join(project, "packages/vibestack"), path.join(brownfield, "node_modules/vibestack"), "dir");
+    fs.symlinkSync(path.join(project), path.join(brownfield, "node_modules/vibestack"), "dir");
     const obsoleteRel = ".agents/skills/obsolete-skill/SKILL.md";
     const obsoletePath = path.join(brownfield, obsoleteRel);
     const obsoleteBody = "# Obsolete upstream skill\n";
@@ -6125,7 +6121,7 @@ assert.equal((await other).status, 0);
     const manifestBefore = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as { version: string; files: Record<string, string> };
     manifestBefore.files[obsoleteRel] = createHash("sha256").update(obsoleteBody).digest("hex");
     fs.writeFileSync(manifestPath, JSON.stringify(manifestBefore, null, 2) + "\n");
-    const upgradeRes = await runCli(cli, brownfield, "upgrade", "--dry-run", "--from", path.join(project, "packages/vibestack"));
+    const upgradeRes = await runCli(cli, brownfield, "upgrade", "--dry-run", "--from", path.join(project));
     assert.equal(upgradeRes.status, 0, upgradeRes.stdout + upgradeRes.stderr);
     assert.equal(read(".agents/skills/sync/SKILL.md", brownfield), "Custom user edit\n");
     assert.match(upgradeRes.stdout, /removed \(1\):.*\.agents\/skills\/obsolete-skill\/SKILL\.md/, upgradeRes.stdout);
@@ -6138,12 +6134,12 @@ assert.equal((await other).status, 0);
       "apps/web/package.json": JSON.stringify({ name: "@ws/web", private: true, devDependencies: { vibestack: "catalog:" } }, null, 2) + "\n",
     });
     fs.mkdirSync(path.join(catalogWs, "node_modules"), { recursive: true });
-    fs.symlinkSync(path.join(project, "packages/vibestack"), path.join(catalogWs, "node_modules/vibestack"), "dir");
+    fs.symlinkSync(path.join(project), path.join(catalogWs, "node_modules/vibestack"), "dir");
     const repeatUpgrade = await runCli(cli, catalogWs, "upgrade", "^0.2.0", "--dry-run");
     assert.equal(repeatUpgrade.status, 0, repeatUpgrade.stdout + repeatUpgrade.stderr);
     assert.doesNotMatch(repeatUpgrade.stdout, /bumped:/, "repeat upgrade at same catalog version does not overwrite catalog: in package.json");
     assert.equal(JSON.parse(read("package.json", catalogWs)).devDependencies.vibestack, "catalog:");
-    const localUpgrade = await runCli(cli, catalogWs, "upgrade", "--dry-run", "--from", path.join(project, "packages/vibestack"));
+    const localUpgrade = await runCli(cli, catalogWs, "upgrade", "--dry-run", "--from", path.join(project));
     assert.equal(localUpgrade.status, 0, localUpgrade.stdout + localUpgrade.stderr);
     assert.match(localUpgrade.stdout, /catalog\.vibestack removed/, localUpgrade.stdout);
     assert.match(localUpgrade.stdout, /apps\/web\/package\.json devDependencies\.vibestack -> file:/, localUpgrade.stdout);

@@ -66,7 +66,7 @@ Audit every env var, secret, and platform binding read at build, runtime, or dep
   - Confirm `pnpm test:deploy` passes in local `workerd`, prebuilt assets hash cleanly, post-deploy `Alchemy.Action` (`verifyDeploymentEndpoints`) covers new endpoints/routes, and CI/deploy workflows keep PR checks secret-free.
 - **Run full automated gates after the final edit:**
   - `pnpm verify` when defined; otherwise `pnpm check`, `pnpm lint`, `pnpm typecheck`, `pnpm build`, `pnpm test`, `pnpm test:browser` (web packages), `pnpm test:deploy` (deployable packages), and `pnpm analyze` (when defined).
-  - In the Vibestack repo itself, when `packages/vibestack/`, `packages/studio/`, or `packages/create-vibestack/` changed, confirm `pnpm selftest` passes with new cases and [sync skill](../sync/SKILL.md) rows.
+  - In the Vibestack repo itself, when `vibestack/` or `vibestack/studio/` changed, confirm `pnpm selftest` passes with new cases and [sync skill](../sync/SKILL.md) rows.
   - Confirm [bug-review](../bug-review/SKILL.md) completed with zero unresolved `P0`/`P1` findings, and `spec/lock.json` is up to date (`pnpm check` clean with no unrecorded spec changes, or note `pnpm accept` awaits the user under `"signOff": true`).
 - **Clean branch:** Inspect `git status` and `git diff` so only intended changes remain (no temp/debug artifacts, `.alchemy/`, `.wrangler/`, or `.vibe/`); run `pnpm exec vibestack clean` if using worktrees ([worktrees skill](../worktrees/SKILL.md)).
 
