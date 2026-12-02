@@ -6,15 +6,16 @@ sign in with Bluesky and reply to the project's posts without leaving Slop.
 The reply is an ordinary Bluesky post from the visitor's own account. No Slop
 or GitHub account is needed, and the trial is Charter alone, like the feed.
 
-The backend runs the whole flow, so a visitor's browser never calls Bluesky.
-Slop is a confidential OAuth client whose metadata is served at
-`GET /oauth/bluesky/client-metadata.json`; that address is its client
-identifier. Every request to Bluesky from the pushed authorization request on
-carries a proof of possession of a key made for that sign-in alone, and is
-sent again exactly once when Bluesky asks for a fresh nonce. The only hosts
-the server calls are `bsky.social`, `plc.directory`, `public.api.bsky.app`
-and a data server under `host.bsky.network`; each call has a byte limit and a
-deadline and follows no redirect.
+The backend runs the whole flow, so a visitor's browser never calls Bluesky
+or the account's own server. Slop is a confidential OAuth client whose
+metadata is served at `GET /oauth/bluesky/client-metadata.json`; that address
+is its client identifier. Every request to an authorization server from the
+pushed authorization request on carries a proof of possession of a key made
+for that sign-in alone, and is sent again exactly once when that server asks
+for a fresh nonce. Each server's nonce is kept apart from every other
+server's. Operator decision, 2 December 2026: the sign-in works for an
+account hosted on any atproto server, not only on bsky.social, so that
+accounts on servers such as Tangled's can reply too.
 
 The Bluesky session is separate from the Slop member session. Its cookie is
 an opaque random value of which only the SHA-256 is stored. The access token,
@@ -49,18 +50,19 @@ pure def lawOnWithBothSecretsIsServed(clientKey: bool, storeKey: bool): bool =
 pure val settingValues = Set("on", "off", "")
 ```
 
-### A sign-in asks bsky.social for permission to create posts and nothing else
+### A sign-in asks the account's own authorization server for permission to create posts and nothing else
 
-The flow starts at the `bsky.social` authorization server, where the person
-types their own handle. The scope is exactly the one below: no likes, no
-deletes, no profile and no messages. If Bluesky refuses that scope the
+The visitor types their handle (or account identifier) on the page, and the
+flow starts at the one authorization server the account's own data server
+names, with that handle as the login hint, so the person signs in where
+their account lives. The scope is exactly the one below: no likes, no
+deletes, no profile and no messages. If the server refuses that scope the
 sign-in fails; no wider scope is ever asked for in its place. Every
-space-separated part of the scope asked must be in the scope Bluesky grants,
-at sign-in and at every refresh: a shorter grant fails the sign-in and ends
-the session at a refresh.
+space-separated part of the scope asked must be in the scope granted, at
+sign-in and at every refresh: a shorter grant fails the sign-in and ends the
+session at a refresh.
 
 ```quint
-pure val blueskyIssuer = "https://bsky.social"
 pure val blueskyScope = "atproto repo:app.bsky.feed.post?action=create"
 pure def scopeAsked(refused: bool): str = if (refused) "" else blueskyScope
 pure def lawARefusedScopeIsNeverWidened(refused: bool): bool =
@@ -96,36 +98,91 @@ pure val startedAtValues = Set(0, 10)
 pure val expiresAtValues = Set(0, 600, 610)
 ```
 
-### Only a did:plc account whose data server names bsky.social as its single authorization server is signed in
+### An account is found from its handle, and only one whose data server names a single authorization server is signed in
 
-After the token answer the server resolves the account's identifier at
-`plc.directory`, takes its data server, which must be under
-`host.bsky.network`, reads that server's protected-resource metadata and
-requires exactly one authorization server, `https://bsky.social`. Any other
-account is refused with a plain message and keeps the link to Bluesky. The
-handle shown is the one in the account's identity document when Bluesky's
-public API resolves that handle back to the same account; otherwise the
-identifier is shown.
+A typed handle is resolved to the account's identifier first through the
+`_atproto` DNS text record of the handle, read over DNS over HTTPS at
+`cloudflare-dns.com`, and when that holds no single identifier, through
+`https://<handle>/.well-known/atproto-did`. A typed identifier is used as it
+is. Only `did:plc` identifiers, read at `plc.directory`, and `did:web`
+identifiers naming a bare host, read at that host's `/.well-known/did.json`,
+are accepted. The identity document names the account's data server, whose
+protected-resource metadata must name exactly one authorization server, and
+that server's metadata must name itself as issuer and keep its pushed
+request, authorization and token endpoints on its own origin. A handle or
+identifier that finds no account is refused as not found, and an account
+whose data server or authorization server falls short of these rules is
+refused as not supported; both keep the link to Bluesky. The handle shown is
+the one in the account's identity document when that handle resolves back to
+the same account; otherwise the identifier is shown.
 
 ```quint
-pure def identityAccepted(plc: bool, dataServerListed: bool, serverCount: int, firstServer: str): bool =
-  plc and dataServerListed and serverCount == 1 and firstServer == blueskyIssuer
+type Discovery = DiscoveryFound | DiscoveryNotFound | DiscoveryUnsupported
+pure def discovery(accountFound: bool, dataServerUsable: bool, serverCount: int, issuerUsable: bool): Discovery =
+  if (not(accountFound)) DiscoveryNotFound
+  else if (dataServerUsable and serverCount == 1 and issuerUsable) DiscoveryFound
+  else DiscoveryUnsupported
 pure def shownHandle(handle: str, did: str, confirmed: bool): str = if (confirmed) handle else did
-pure def lawAnotherAuthorizationServerIsRefused(plc: bool, dataServerListed: bool, serverCount: int, firstServer: str): bool =
-  firstServer != blueskyIssuer implies not(identityAccepted(plc, dataServerListed, serverCount, firstServer))
-pure def lawSeveralAuthorizationServersAreRefused(plc: bool, dataServerListed: bool, serverCount: int): bool =
-  serverCount != 1 implies not(identityAccepted(plc, dataServerListed, serverCount, blueskyIssuer))
-pure def lawOnlyAPlcAccountOnAListedDataServerIsAccepted(plc: bool, dataServerListed: bool): bool =
-  identityAccepted(plc, dataServerListed, 1, blueskyIssuer) iff (plc and dataServerListed)
+pure def lawAnAccountThatIsNotFoundIsNeverSignedIn(dataServerUsable: bool, serverCount: int, issuerUsable: bool): bool =
+  discovery(false, dataServerUsable, serverCount, issuerUsable) == DiscoveryNotFound
+pure def lawSeveralAuthorizationServersAreRefused(dataServerUsable: bool, serverCount: int, issuerUsable: bool): bool =
+  serverCount != 1 implies discovery(true, dataServerUsable, serverCount, issuerUsable) == DiscoveryUnsupported
+pure def lawOnlyUsableServersAreSignedIn(dataServerUsable: bool, issuerUsable: bool): bool =
+  (discovery(true, dataServerUsable, 1, issuerUsable) == DiscoveryFound) iff (dataServerUsable and issuerUsable)
 pure def lawAnUnconfirmedHandleShowsTheIdentifier(handle: str, did: str): bool = shownHandle(handle, did, false) == did
-pure val firstServerValues = Set("https://bsky.social", "https://pds.example", "")
 pure val serverCountValues = Set(0, 1, 2)
+```
+
+### A token is kept only for the account the sign-in started for and from the issuer that account's data server still names
+
+The flow stores the identifier, data server and authorization server found
+at the start. The callback's `iss` must be that server. The token answer's
+`sub` must be that identifier, and after the exchange the identity is
+resolved once more: its data server must still name that same authorization
+server, or nothing is kept. A reply is written only to the data server the
+identity document names. Refreshes go to the token endpoint and issuer
+stored on the session.
+
+```quint
+pure def tokenAccepted(startedDid: str, subject: str, startedIssuer: str, returnedIssuer: str, namedIssuer: str): bool =
+  subject == startedDid and returnedIssuer == startedIssuer and namedIssuer == startedIssuer
+pure def lawATokenForAnotherAccountIsRefused(startedDid: str, subject: str, startedIssuer: str): bool =
+  subject != startedDid implies not(tokenAccepted(startedDid, subject, startedIssuer, startedIssuer, startedIssuer))
+pure def lawAnIssuerTheDataServerNoLongerNamesIsRefused(startedDid: str, startedIssuer: str, namedIssuer: str): bool =
+  namedIssuer != startedIssuer implies not(tokenAccepted(startedDid, startedDid, startedIssuer, startedIssuer, namedIssuer))
+pure def lawAMatchingAnswerIsKept(startedDid: str, startedIssuer: str): bool =
+  tokenAccepted(startedDid, startedDid, startedIssuer, startedIssuer, startedIssuer)
+pure val startedDidValues = Set("did:plc:aaaa", "did:web:pds.example")
+pure val subjectValues = Set("did:plc:aaaa", "did:plc:bbbb")
+pure val startedIssuerValues = Set("https://bsky.social", "https://tngl.sh")
+pure val namedIssuerValues = Set("https://bsky.social", "https://tngl.sh", "")
+```
+
+### Every address the server calls is https on a public name with a byte limit, a deadline and no redirect
+
+Every address the server reads or writes, from the handle's own host to the
+data server, must be `https` on the default port, with no user name or
+password, on a host name of at least two labels that is not written as a
+number (no IPv4 or IPv6 literal) and is not a local or private name such as
+`localhost` or one ending in `.local`, `.internal`, `.localhost` or `.arpa`.
+Each call reads at most 256 KiB, waits at most eight seconds and follows no
+redirect.
+
+```quint
+pure def addressCalled(https: bool, defaultPort: bool, numericHost: bool, localName: bool): bool =
+  https and defaultPort and not(numericHost) and not(localName)
+pure def lawANumericHostIsNeverCalled(https: bool, defaultPort: bool, localName: bool): bool =
+  not(addressCalled(https, defaultPort, true, localName))
+pure def lawALocalNameIsNeverCalled(https: bool, defaultPort: bool, numericHost: bool): bool =
+  not(addressCalled(https, defaultPort, numericHost, true))
+pure def lawPlainHttpIsNeverCalled(defaultPort: bool, numericHost: bool, localName: bool): bool =
+  not(addressCalled(false, defaultPort, numericHost, localName))
 ```
 
 ### A session lives at most fourteen days and ends at sign-out or a refused refresh
 
 Signing out deletes the session and clears its cookie. A refresh that
-Bluesky refuses, or that grants less than the scope asked, deletes the
+the authorization server refuses, or that grants less than the scope asked, deletes the
 session too. When the account's data server refuses a reply's access token
 (an answer that only asks for a fresh nonce is not a refusal), the server
 refreshes the token once, whatever its stated end, and sends the reply once
@@ -157,8 +214,9 @@ pure val endsAtValues = Set(0, 600, 1209610)
 Access tokens are refreshed on demand at reply time, and a refresh token can
 be used once. A request that finds the access token within thirty seconds of
 its end claims the refresh with one conditional write on the version it
-read; only the winner calls Bluesky. A loser reads the session again and
-either finds the fresh token or asks the visitor to try again.
+read; only the winner calls the authorization server. A loser reads the
+session again and either finds the fresh token or asks the visitor to try
+again.
 
 ```quint
 type RefreshTurn = RefreshNotNeeded | RefreshWon | RefreshLost
@@ -274,11 +332,11 @@ pure val askValues = Set(
 ### A reply never changes points, standings or pay, and Slop stores no reply text
 
 The stored account data is the account's identifier, its handle, its data
-server, the encrypted tokens and timestamps, deleted at sign-out or expiry.
+server, its authorization server, the encrypted tokens and timestamps, deleted at sign-out or expiry.
 The reply itself lives on Bluesky alone.
 
 ```quint
-pure val storedAccountFields: List[str] = List("did", "handle", "dataServer", "sealedTokens", "createdAt", "expiresAt")
+pure val storedAccountFields: List[str] = List("did", "handle", "dataServer", "issuer", "sealedTokens", "createdAt", "expiresAt")
 pure def pointsAfterReply(points: int): int = points
 pure def lawAReplyLeavesPointsUnchanged(points: int): bool = pointsAfterReply(points) == points
 pure def lawNoReplyTextIsStored(stored: str): bool = stored == "text" implies not(storedAccountFields.includes(stored))

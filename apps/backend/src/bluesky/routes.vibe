@@ -1,9 +1,9 @@
-// spec/backend/blueskyReply.md, "Story: Reply to a project's post from its page"; spec/backend/blueskyReply.md, "The feature is on only when its setting says on and both secrets are present"; spec/backend/blueskyReply.md, "A sign-in flow lives ten minutes and only the browser that started it finishes it"; spec/backend/blueskyReply.md, "A session lives at most fourteen days and ends at sign-out or a refused refresh"; spec/backend/blueskyReply.md, "An account posts at most five replies in ten minutes and thirty in a day, and an address starts at most ten sign-ins in ten minutes"; spec/backend/blueskyReply.md, "A reply goes only to a top-level post now in a listed project's feed"
+// spec/backend/blueskyReply.md, "Story: Reply to a project's post from its page"; spec/backend/blueskyReply.md, "An account is found from its handle, and only one whose data server names a single authorization server is signed in"; spec/backend/blueskyReply.md, "A token is kept only for the account the sign-in started for and from the issuer that account's data server still names"; spec/backend/blueskyReply.md, "The feature is on only when its setting says on and both secrets are present"; spec/backend/blueskyReply.md, "A sign-in flow lives ten minutes and only the browser that started it finishes it"; spec/backend/blueskyReply.md, "A session lives at most fourteen days and ends at sign-out or a refused refresh"; spec/backend/blueskyReply.md, "An account posts at most five replies in ten minutes and thirty in a day, and an address starts at most ten sign-ins in ten minutes"; spec/backend/blueskyReply.md, "A reply goes only to a top-level post now in a listed project's feed"
 import { isoNow, nowSeconds } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { type Refused, body, handleRaw, json, refuse, sameOriginWrite } from "@repo/platform/http"
 import { cacheControl } from "@repo/platform/route"
-import { type ReplyAnswer, blueskyIssuer, blueskyScope, flowSeconds, refreshLeadSeconds, replyBurstSeconds, replyDaySeconds, sessionSeconds, signInStartAllowed, signInStartSeconds, tokenRefusal, withinReplyLimits } from "../../gen/backend__blueskyReply.effect.vibe"
+import { type ReplyAnswer, blueskyScope, flowSeconds, refreshLeadSeconds, replyBurstSeconds, replyDaySeconds, sessionSeconds, signInStartAllowed, signInStartSeconds, tokenAccepted, tokenRefusal, withinReplyLimits } from "../../gen/backend__blueskyReply.effect.vibe"
 import { type FeedAccount, feedAccountsOf, hasFeed } from "../../gen/backend__projectFeed.effect.vibe"
 import { type BlueskyAccount, type BlueskyOutcome, BlueskyStart, type BlueskySignedOut, type BlueskyStarted, ProjectFeedReply, type ProjectFeedReplied, blueskyCallback, blueskyClientMetadata, blueskyOutcomeParameter, blueskyReturnFragment, blueskySession, blueskySignOut, blueskyStart, projectFeedReply } from "../client/bluesky.vibe"
 import { challengeOf, randomText } from "../identity/pkce.vibe"
@@ -11,7 +11,7 @@ import { type Counted, countRequest, principalOf, retryAfterSeconds, windowKey }
 import { type ReplyTarget, replyTargetOf } from "../projects/feed/bluesky.vibe"
 import { projectServed } from "../projects/feed/routes.vibe"
 import { generatedPrivateJwk } from "./es256.ts"
-import { type Client, type Failed, identityOf, pushedRequest, redeemedCode, refreshedTokens, replyCreated, serverEndpoints } from "./oauth.vibe"
+import { type Client, type Failed, accountOf, identityOf, pushedRequest, redeemedCode, refreshedTokens, replyCreated } from "./oauth.vibe"
 import { type ReplyTextRefusal, replyTextOf } from "./replyText.ts"
 import { type Session, claimRefresh, claimedFlow, createSession, endSession, keepDataNonce, liveSession, storeFlow, storeRefreshed } from "./sessions.vibe"
 import { BlueskySettings, type ReplyClient } from "./settings.vibe"
@@ -100,22 +100,28 @@ effect function start() {
   const now = try nowSeconds()
   const counted = try countRequest(try windowKey(reply.rateKey, "bluesky-start", principalOf((try HttpServerRequest.HttpServerRequest).headers)), now, signInStartSeconds)
   if (!signInStartAllowed(counted.count)) return limited(counted, now, "Too many sign-in attempts. Try again in a few minutes.")
-  const { returnTo } = try body(BlueskyStart, blueskyStart.limitKib)
+  const { returnTo, handle } = try body(BlueskyStart, blueskyStart.limitKib)
   if (!hasFeed(projectPage.exec(returnTo)?.[1] ?? "")) throw refuse(400, "invalid_request", "returnTo must be the page of a project with a feed")
   const unavailable = refuse(503, "temporarily_unavailable", "Bluesky sign-in is unavailable. Try again.")
-  const endpoints = try serverEndpoints()
-  if (endpoints === undefined) throw unavailable
+  const account = try accountOf(handle)
+  if (account.kind === "failed") {
+    try warned(account)
+    throw unavailable
+  }
+  if (account.kind === "notFound") throw refuse(404, "handle_not_found", "No account was found for that handle. Check it and try again.")
+  if (account.kind === "unsupported") throw refuse(422, "server_unsupported", "Replying here does not work with that account's server. Use Reply on Bluesky instead.")
+  const endpoints = account.endpoints
   const client = try clientOf(reply)
   const state = try randomText(32)
   const capability = try randomText(32)
   const verifier = try randomText(32)
   const key = try promise(() => generatedPrivateJwk())
-  const pushed = try pushedRequest(client, endpoints, key, { redirectUri: `${try siteOrigin()}${callbackPath}`, state, challenge: try challengeOf(verifier) })
+  const pushed = try pushedRequest(client, endpoints, key, { redirectUri: `${try siteOrigin()}${callbackPath}`, state, challenge: try challengeOf(verifier), loginHint: handle.trim().replace(/^@/u, "").toLowerCase() })
   if (pushed.kind === "failed") {
     try warned(pushed)
     throw unavailable
   }
-  try storeFlow(reply.storeKey, { stateHash: try sha256Hex(state), browserHash: try sha256Hex(capability), verifier, key, tokenEndpoint: endpoints.token, nonce: pushed.nonce, returnTo }, now)
+  try storeFlow(reply.storeKey, { stateHash: try sha256Hex(state), browserHash: try sha256Hex(capability), verifier, key, did: account.did, dataServer: account.dataServer, issuer: endpoints.issuer, handle: account.handle, tokenEndpoint: endpoints.token, nonce: pushed.nonce, returnTo }, now)
   const query = new URLSearchParams({ client_id: client.id, request_uri: pushed.requestUri })
   return json({ authorizationUrl: `${endpoints.authorize}?${query.toString()}` } satisfies BlueskyStarted, 200, { ...noStore, "set-cookie": cookie(`${flowCookie}_${state}`, capability, flowSeconds) })
 }
@@ -139,23 +145,28 @@ effect function callback(query: URLSearchParams) {
   if (flow === undefined) return finished("/", "failed", cleared)
   if (query.has("error")) return finished(flow.returnTo, "cancelled", cleared)
   const code = query.get("code") ?? ""
-  if (query.get("iss") !== blueskyIssuer || code === "" || code.length > longestCode) return finished(flow.returnTo, "failed", cleared)
-  const tokens = try redeemedCode(try clientOf(reply), flow.tokenEndpoint, flow.key, flow.nonce, { code, redirectUri: `${try siteOrigin()}${callbackPath}`, verifier: flow.verifier })
+  if (query.get("iss") !== flow.issuer || code === "" || code.length > longestCode) return finished(flow.returnTo, "failed", cleared)
+  const tokens = try redeemedCode(try clientOf(reply), flow.issuer, flow.tokenEndpoint, flow.key, flow.nonce, { code, redirectUri: `${try siteOrigin()}${callbackPath}`, verifier: flow.verifier })
   if (tokens.kind === "failed") {
     try warned(tokens)
     return finished(flow.returnTo, "failed", cleared)
   }
-  const identity = try identityOf(tokens.did)
+  const identity = try identityOf(flow.did)
   if (identity.kind === "failed") try warned(identity)
   if (identity.kind !== "identity") return finished(flow.returnTo, identity.kind === "unsupported" ? "unsupported" : "failed", cleared)
+  if (!tokenAccepted(flow.did, tokens.did, flow.issuer, query.get("iss") ?? "", identity.issuer)) {
+    try warned({ kind: "failed", stage: "token_account", refused: true })
+    return finished(flow.returnTo, "failed", cleared)
+  }
   const previous = request.cookies[sessionCookie] ?? ""
   if (secretShape.test(previous)) try endSession(try sha256Hex(previous))
   const token = try randomText(32)
   try createSession(reply.storeKey, {
     tokenHash: try sha256Hex(token),
     did: tokens.did,
-    handle: identity.handle,
+    handle: flow.handle,
     dataServer: identity.dataServer,
+    issuer: flow.issuer,
     tokenEndpoint: flow.tokenEndpoint,
     key: flow.key,
     accessToken: tokens.accessToken,
@@ -203,7 +214,7 @@ effect function fresh(reply: ReplyClient, found: Signed, now: number, forced: bo
     const renewed = reread !== undefined && (forced ? reread.version !== session.version : now + refreshLeadSeconds < reread.accessEndsAt)
     return renewed ? reread : "busy"
   }
-  const tokens = try refreshedTokens(try clientOf(reply), session.tokenEndpoint, session.key, session.authNonce, session.refreshToken)
+  const tokens = try refreshedTokens(try clientOf(reply), session.issuer, session.tokenEndpoint, session.key, session.authNonce, session.refreshToken)
   if (tokens.kind === "failed") {
     try warned(tokens)
     return tokens.refused ? "ended" : "busy"
