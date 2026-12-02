@@ -798,7 +798,7 @@ pure val projectValues = Set("eliza", "asi")
 pure val basisPointsValues = Set(0, 2000)
 pure val decisionSample: S::Decision = { repository: 1, pull: 1, author: 9, authorOutside: true, decider: 1, deciderBot: false,
   kind: S::MergedByMaintainer, period: 202611, headForkOwnedByDecider: false, headForkMissing: false,
-  deciderDeletedHeadWithinWindow: false }
+  deciderDeletedHeadWithinWindow: false, deciderHoldsRole: true }
 pure val recordValues = Set(noShareRecord, { period: 202611, repositories: List(1), deciders: List(1, 4), digest: "m1",
   decisions: List(decisionSample, { ...decisionSample, pull: 2, decider: 4 }) })
 pure val exclusionsValues = Set(List(), List({ actor: 3, relationship: X::RelatedParty, fromPeriod: 202610, untilPeriod: 0 }))
