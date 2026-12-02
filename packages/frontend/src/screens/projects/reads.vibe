@@ -1,4 +1,4 @@
-// spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"; spec/frontend/snapshotCache.md, "A cached snapshot is fresh for 60 seconds, stale 8 hours after generation, and a failed read retries once after 400 ms unless aborted"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/frontend/views.md, "Suggested work lists the wanted issues first, unclaimed before taken, at most ten, and a failed wanted read leaves the suggestions as before"; spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"
+// spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"; spec/frontend/snapshotCache.md, "A cached snapshot is fresh for 60 seconds, stale 8 hours after generation, and a failed read retries once after 400 ms unless aborted"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/frontend/views.md, "Suggested work lists the wanted issues first, unclaimed before taken, at most ten, and a failed wanted read leaves the suggestions as before"; spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"; spec/frontend/projectFeed.md, "The feed section shows only for a listed project whose read succeeded with a post, and a project off the list is never asked for"
 import { MergeActivityAnswer, type WantedItemList, listWantedItems } from "@repo/backend/client"
 import { millisOf } from "@repo/platform/clock"
 import type { RepositoryRegistry } from "@repo/points/client"
@@ -9,6 +9,7 @@ import { call } from "../../platform/api.vibe"
 import { downloadBounded, fetchBounded } from "../../platform/bounded.vibe"
 import { type PoolFundingIndex, fundingLimitBytes, fundingMessages, mergeActivityPath, poolFundingReads } from "../../reads/funding.vibe"
 import { directTransferReads } from "../../reads/payments.vibe"
+import { type ProjectFeedAnswer, projectFeedReads } from "../../reads/projectFeed.vibe"
 import { Registry, type RegistryBoot, findProject, registryLayer } from "../../reads/registry.vibe"
 import { type Resource, Unreadable, resource } from "../../reads/resource.vibe"
 import { type Leaderboard, leaderboard } from "../../reads/snapshot.vibe"
@@ -94,6 +95,7 @@ export service ProjectReads {
   readonly direct: ShownRead<ReadonlyArray<DirectTransfer>>
   readonly cycles: ShownRead<CycleIndex>
   readonly wanted: ShownRead<WantedItemList>
+  readonly feed: ShownRead<ProjectFeedAnswer>
   readonly board: Board
   readonly consumer: number
 }
@@ -107,6 +109,7 @@ const readsLayer = Layer.effect(ProjectReads, effect {
     direct: shownRead(try directTransferReads()),
     cycles: shownRead(try resource((_key: string, attempt: number) => loadCycleIndex(attempt), (index: CycleIndex) => index.cycles.length)),
     wanted: shownRead(try resource((projectId: string) => loadWantedItems(projectId), (list: WantedItemList) => list.items.length)),
+    feed: shownRead(try projectFeedReads()),
     board,
     consumer: board.cache.consumer(),
   }

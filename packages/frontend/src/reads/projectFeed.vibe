@@ -1,0 +1,37 @@
+// spec/frontend/projectFeed.md, "The feed section shows only for a listed project whose read succeeded with a post, and a project off the list is never asked for"; spec/backend/projectFeed.md, "A feed holds at most five recent posts with at most ten replies each, kept for five minutes"
+import { type FeedPost, type ProjectFeedAnswer, projectFeed } from "@repo/backend/client"
+import { millisOf } from "@repo/platform/clock"
+import { feedPostLimit, feedReplyLimit, feedTextLimit } from "../../gen/backend__projectFeed.effect.vibe"
+import { call } from "../platform/api.vibe"
+import { Unreadable, resource } from "./resource.vibe"
+
+export type { FeedPost, ProjectFeedAnswer }
+
+const feedLimitBytes = 262_144
+export const blueskyProfiles = "https://bsky.app/profile/"
+
+const feedMessages = { invalid: "The project feed could not be verified." } as const
+
+function shownText(text: string): boolean {
+  return text !== "" && Array.from(text).length <= feedTextLimit
+}
+
+function postValid(post: FeedPost): boolean {
+  return post.url.startsWith(blueskyProfiles) && URL.canParse(post.url) && Number.isFinite(millisOf(post.postedAt)) && shownText(post.text)
+    && post.replies.length <= feedReplyLimit && post.replies.every((reply) => reply.key !== "" && reply.handle !== "" && shownText(reply.text))
+    && new Set(post.replies.map((reply) => reply.key)).size === post.replies.length
+}
+
+function feedValid(read: ProjectFeedAnswer, projectId: string): boolean {
+  return read.projectId === projectId && read.posts.length <= feedPostLimit && read.posts.every(postValid) && new Set(read.posts.map((post) => post.url)).size === read.posts.length
+}
+
+effect function readProjectFeed(projectId: string) {
+  const read = try call(projectFeed, { params: { id: projectId } }, { limitBytes: feedLimitBytes })
+  if (!feedValid(read, projectId)) throw new Unreadable({ message: feedMessages.invalid })
+  return read
+}
+
+export effect function projectFeedReads() {
+  return try resource((projectId: string) => readProjectFeed(projectId), (read: ProjectFeedAnswer) => read.posts.length)
+}
