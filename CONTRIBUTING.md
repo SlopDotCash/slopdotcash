@@ -110,7 +110,7 @@ the UI stories and the design theme before analysis reads their outputs.
 | `vibestack/doctor.ts`, `vibestack/upgrade.ts`, `vibestack/worktrees.ts` | `vibestack doctor`, `vibestack init`, `vibestack link`, `vibestack upgrade`, `vibestack worktrees`, and `vibestack clean` |
 | `vibestack/remote/` | optional remote-box runner (`vibestack remote`) |
 | `vibestack/vite.ts` | `vibestack/vite`: composable Vite dev plugins (`vibestackVite`, `vibelangHmrGuard`, `designTokens`, `mobileHmr`) |
-| `vibestack/machine.ts` | `vibestack/machine`: verified machine proofs, receipts, `Sender` brand, and Effect adapter Schemas |
+| `vibestack/machine.ts` | `gen/_machine.ts`, a copy in each package's `gen/`: what its generated machines share when the program runs, the proof of an accepted event (`Accepted`, made by `prove`), receipts (`fileReceipt`, `fileDebt`) and senders (`Sender`, made by `authenticated`) |
 | `vibestack/alchemy.ts` | `vibestack/alchemy`: zero-dep Node 26 helpers for Alchemy v2 |
 | `vibestack/parse.ts`, `vibestack/review.ts` | literate specs and the review ledger |
 | `vibestack/cache.ts`, `vibestack/run.ts` | stage caches and bounded tool execution |
@@ -192,7 +192,7 @@ See [SPEC.md, "One spec tree"](SPEC.md#one-spec-tree).
 | Source | Output | Written by; kept in Git |
 |---|---|---|
 | `spec/**/*.md` | TypeScript core, Quint harness and Dafny under `gen/` | `spec gen`, `spec check`; no |
-| Generated TypeScript | `gen/<name>.effect.vibe`; `gen/<name>.react.ts` (`useMachine`) in a package that depends on React; driver types in `gen/<name>.conformance.ts` over `gen/_conformance.ts` | `spec gen`; no |
+| Generated TypeScript | `gen/<name>.effect.vibe`; `gen/<name>.react.ts` (`useMachine`) in a package that depends on React; driver types in `gen/<name>.conformance.ts` over `gen/_conformance.ts`; the machine runtime `gen/_machine.ts` | `spec gen`; no |
 | A shell importing `apply`, with no driver | `test/drivers/<name>.ts`, a stub to fill in | `spec check`; yes, once filled in |
 | `src/**/*.schema.{ts,vibe}`, `src/**/*.contract.{ts,vibe}` | `.cache/generated/tests/` | `vibestack/testing/generate.ts`, before each package test run on `project()`; no |
 | Component props and `*.meta.tsx` | Stories, catalog and interaction/accessibility tests in `generated/stories/` | `vibestack/stories`; no |

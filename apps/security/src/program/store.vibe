@@ -6,6 +6,7 @@ import type { Program } from "../../gen/security__program.ts"
 import { apply, initial } from "../../gen/security__program.effect.vibe"
 import { githubNumber } from "../privacy/reads.vibe"
 import { canonical, isFullAwardSplit, offerOf, platformProject, programStatus } from "./manifest.ts"
+import { signedIn } from "../sender.auth.vibe"
 
 schema RevisionRow { revision: number; manifest: string; actor_github_id: string | null; created_at: string }
 
@@ -25,7 +26,7 @@ effect function parsedManifest(text: string) {
 
 export effect function configuredProgram(projectId: string) {
   const configured = (try (try Roles).snapshot("administrator")).map(githubNumber).filter((id) => id > 0)
-  return try Effect.orDie(apply({ ...initial, administrators: [...configured] }, { type: "bindProject", project: projectId }, 0))
+  return try Effect.orDie(apply({ ...initial, administrators: [...configured] }, { type: "bindProject", project: projectId }, signedIn(0)))
 }
 
 export effect function programOf(projectId: string) {

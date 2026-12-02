@@ -548,7 +548,11 @@ line.
 ### Proofs, receipts and senders
 
 The Effect adapter of a state machine says three things `step` cannot, in
-types that `vibestack/machine` declares and no other module can write down:
+types that `gen/_machine.ts` declares and no other module can write down.
+Generation copies vibestack's `machine.ts` into each package's `gen/` as
+`_machine.ts`; the adapters import it as `./_machine.ts`, and the package's
+own code from its own `gen/` by relative path (`../gen/_machine.ts`), so a
+package imports no other package for it and publishes it with its `gen/`:
 
 | Type | Says | Made only by |
 |---|---|---|
@@ -575,19 +579,28 @@ types that `vibestack/machine` declares and no other module can write down:
   `parseSender` and `decodeSender` return the bare sender type, for replaying
   a stored log through `step`; what they return is not a `Sender`.
 - **The lint holds what types cannot.** `vibestackConfig` of
-  `vibestack/eslint` refuses an import of `prove` outside `gen/`
+  `vibestack/eslint`, or `machineRules(files)` in a config written by hand,
+  refuses an import of `prove` outside `gen/`
   (`machine/proofs`), an import of `authenticated` outside a `*.auth.*` module
   (`machine/senders`), an `as` to a proof, a receipt or a sender
   (`machine/casts`), and `parseSender` or `decodeSender` on what a request
   carried, read by the names `request`, `req`, `body`, `payload`, `params`,
   `query`, `headers`, `form` and `input` and by `.json()`, `.formData()` and
   `.text()` (`machine/requests`).
+- **A proof or a sender belongs to its package.** Each package's copy of the
+  runtime is its own, so a proof or a sender made through one package's
+  `gen/` does not fit another's types, and `fileReceipt` throws on another's
+  proof. The lint refuses an import of a `_machine.ts` from any `gen/` but
+  the importing package's own (`machine/own`), under any spelling of it.
 - **`Schemas.<Type>`** of the adapter is an Effect Schema for each type the
   spec declares and for `Event`, typed by the generated type: what the
   parsers accept of a value of that type, to decode, encode or generate one
   without restating it. A state must also satisfy every `always` rule, which
-  only `decodeState` checks. The package's tests run a generated property
-  test of each ([CONTRIBUTING.md](CONTRIBUTING.md#which-test-for-what)).
+  only `decodeState` checks. The tests of the package whose area the spec is
+  run a generated property test of each, its owner's or the root's for a
+  spec of no owner; another package's copy of the adapter, as the root's of
+  an owner's, is not tested again
+  ([CONTRIBUTING.md](CONTRIBUTING.md#which-test-for-what)).
 
 ### Conformance
 

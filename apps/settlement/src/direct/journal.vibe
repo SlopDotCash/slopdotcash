@@ -9,6 +9,7 @@ import type { Amount } from "../../gen/settlement__money.ts"
 import { parseBaseUnits } from "../kernels/amounts.ts"
 import { DirectIntent, PaymentAsset, type PaymentTransaction, PaymentWallet } from "../client/direct.vibe"
 import { type DirectAsset, type DirectTransfer, type EvmDirectRail, type EvmTransactionRequest, evmModel } from "./evm.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 module limbs {
   import type { Amount } from "../../gen/settlement__money.ts"
@@ -380,7 +381,7 @@ export effect function snapshotOf(current: Journal, facts: Facts, extra: Readonl
 
 export effect function decided(current: Journal, facts: Facts, extra: ReadonlyArray<PaymentWallet | undefined>, eventOf: (snapshot: Snapshot) => Event, by: number, entry: Entry | undefined) {
   const snapshot = try snapshotOf(current, facts, extra)
-  const next = try apply(snapshot.state, eventOf(snapshot), by)
+  const next = try apply(snapshot.state, eventOf(snapshot), signedIn(by))
   return { next, writes: entry === undefined ? [] : entryWrites(current.caseId, entry, next) }
 }
 

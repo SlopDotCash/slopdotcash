@@ -9,6 +9,7 @@ import type { Event, RateChange, RateLedger, RateWindow } from "../../gen/fees__
 import { ageOf, apply, hourMs, initial, newestRate, nextHourStart, nextRate, noRow } from "../../gen/fees__submissionFeeRate.effect.vibe"
 import type { SubmissionFeeConfig } from "./config.vibe"
 import { readPoolRate } from "./price.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 module verified {
   import { feeShareBps as share, harmonicRate as harmonic, slopPriceOf as price } from "../kernels/slopRate.ts"
@@ -133,7 +134,7 @@ export effect function averagesAt(at: number, label: string, rateInForce: string
 }
 
 export effect function send(ledger: RateLedger, fact: RateFact, by: Sender, label: string) {
-  const next = try apply(ledger, eventOf(fact), by)
+  const next = try apply(ledger, eventOf(fact), signedIn(by))
   const db = try D1
   if (fact.type === "storeReading") {
     const at = try isoAt(ledger.clock)
