@@ -2297,6 +2297,18 @@
           "rules": [
             "Story: Read the public record and published payout receipts without mistaking failure for an empty record / A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"
           ]
+        },
+        {
+          "spec": "spec/backend/projectFeed.md",
+          "rules": [
+            "Story: Follow a project's public conversation from its page"
+          ]
+        },
+        {
+          "spec": "spec/frontend/projectFeed.md",
+          "rules": [
+            "Story: See a project's public conversation on its page"
+          ]
         }
       ],
       "status": "source-preserved-domain-mapped",
