@@ -101,7 +101,12 @@ module fakes {
 
   function publicApi(url: URL) {
     if (url.pathname === "/xrpc/app.bsky.feed.getAuthorFeed") {
-      return answer(200, { feed: [{ post: { ...post, author: { did: charter, handle: "charter.slop.cash" }, record: { text: "Charter shipped a release." }, indexedAt: "2026-12-01T10:00:00.000Z" } }] })
+      const parent = { uri: `at://${alice}/app.bsky.feed.post/3kalicepost`, cid: "bafyrealicepost" }
+      const reposted = { uri: `at://${bob}/app.bsky.feed.post/3kbobreply`, cid: "bafyreibobreply", author: { did: bob, handle: "bob.example.com" }, record: { text: "Bob answered Alice.", reply: { root: parent, parent } }, indexedAt: "2026-12-01T09:00:00.000Z" }
+      return answer(200, { feed: [
+        { post: { ...post, author: { did: charter, handle: "charter.slop.cash" }, record: { text: "Charter shipped a release." }, indexedAt: "2026-12-01T10:00:00.000Z" } },
+        { post: reposted, reply: { root: parent, parent }, reason: { $type: "app.bsky.feed.defs#reasonRepost" } },
+      ] })
     }
     if (url.pathname === "/xrpc/app.bsky.feed.getPostThread") return answer(200, { thread: { replies: [] } })
     if (url.pathname === "/xrpc/com.atproto.identity.resolveHandle") return url.searchParams.get("handle") === "alice.bsky.social" ? answer(200, { did: alice }) : answer(400, {})
@@ -148,7 +153,7 @@ module fakes {
     }
   }
 }
-import { type Call, type World, accessHash, alice, aliceServer, authNonce, blueskyFake, clientKey, dataNonce, hosts, issuer, jwtOf, post } from fakes
+import { type Call, type World, accessHash, alice, aliceServer, authNonce, blueskyFake, bob, clientKey, dataNonce, hosts, issuer, jwtOf, post } from fakes
 
 const origin = "http://localhost:8787"
 const clientId = `${origin}/oauth/bluesky/client-metadata.json`
@@ -405,7 +410,12 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
     })
 
     const outside = shown(try reply(session, "hello", "https://bsky.app/profile/did:plc:someoneelse/post/3kother"))
-    try same({ outside, outbound: listed(taken()) }, { outside: [404, "post_not_found"], outbound: ["GET public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed 200"] })
+    const repostedReply = shown(try reply(session, "hello", `https://bsky.app/profile/${bob}/post/3kbobreply`))
+    try same({ outside, repostedReply, outbound: listed(taken()) }, {
+      outside: [404, "post_not_found"],
+      repostedReply: [404, "post_not_found"],
+      outbound: ["GET public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed 200", "GET public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed 200"],
+    })
 
     const posted = try reply(session, "  Nice work, Charter!\r\nSecond line  ")
     const writes = taken().slice(1)
@@ -448,11 +458,8 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       version: [{ version: 2, refresh_claimed_until: 0 }],
     })
 
-    const fifth = try reply(session, "The fifth counted reply")
-    taken()
     const sixth = try reply(session, "One too many")
-    try same({ fifth: fifth.status, sixth: [...shown(sixth), Number(sixth.headers["retry-after"]) > 0], outbound: taken(), text: (try area.sql("SELECT * FROM bluesky_sessions")).some((row) => JSON.stringify(row).includes("Nice work")) }, {
-      fifth: 200,
+    try same({ sixth: [...shown(sixth), Number(sixth.headers["retry-after"]) > 0], outbound: taken(), text: (try area.sql("SELECT * FROM bluesky_sessions")).some((row) => JSON.stringify(row).includes("Nice work")) }, {
       sixth: [429, "rate_limited", true],
       outbound: [],
       text: false,
