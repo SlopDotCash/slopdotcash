@@ -954,7 +954,7 @@ const carriedOutputs: Readonly<Record<string, string>> = {
   "skill-templates/skills/project-contributor-template/SKILL.md": "13f86049ca6614664857619b800671c634b3c80ba073e062aaec51d4a87b8379",
   "skill-templates/skills/project-contributor-template/references/security-report.md": "aac70d663bfe0ff16a124d086588ceb164e466084810306ac607a45826dfea81",
   "skill-templates/skills/project-contributor-template/references/session-log.md": "0da3dd3a52e050df6d0399be72456c34a48980ec9ce954da6e02148a55d2bb00",
-  "skill-templates/skills/project-contributor-template/scripts/live-report.mjs": "2a7b22d80fcfeb838b3dcf993eaf541fb4b252fbf63f599f7932b8251d70254a",
+  "skill-templates/skills/project-contributor-template/scripts/live-report.mjs": "d3cb489d78632699d123ffd730c207a97f602868c56e084d33cc3dc8b9f7895a",
   "skill-templates/skills/project-contributor-template/scripts/run-receipt.mjs": "29e0c8e2e3724f0405503ae9fcc8649c617d55a21967b02fe7b0ede7a6f81a25",
   "skill-templates/skills/project-contributor-template/scripts/session-export.mjs": "8ebfc05642ac9e5ea1d7c0681d9fa575ec51ea658284203fd6e8339f186e2821",
   "skill-templates/skills/project-contributor-template/scripts/skill-authority.d.mts": "cbb5b0466305c37007951b25c7d1fcdc0557de690ff93e2d8db59ed4e1b0d8f0",
