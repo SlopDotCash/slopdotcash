@@ -25,6 +25,7 @@ verification remain external evidence boundaries for the future shell.
 - [Optional X profile connection](./xConnection.md)
 - [Repository merge activity](./mergeActivity.md)
 - [Project social feed](./projectFeed.md)
+- [Reply from a project's page with a Bluesky sign-in](./blueskyReply.md)
 - [Project intake cap](./intakeCap.md)
 - [Backlog rule and catch-up pause](./backlogRule.md)
 - [Slopbot ready-label settings](./readyLabelSettings.md)
