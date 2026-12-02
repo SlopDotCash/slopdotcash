@@ -132,7 +132,9 @@ refreshes the token once, whatever its stated end, and sends the reply once
 more. The session is deleted only when that refresh is refused or the data
 server refuses the refreshed token too: then the grant behind the session is
 gone. A refresh that merely could not run leaves the session and asks the
-visitor to try again. A refresh never moves the session's end.
+visitor to try again. A completed sign-in replaces any session the same
+browser already had, which is deleted. A refresh never moves the session's
+end.
 
 ```quint
 pure val sessionSeconds = 14 * 24 * 60 * 60
