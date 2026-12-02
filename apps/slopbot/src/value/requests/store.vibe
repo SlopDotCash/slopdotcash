@@ -251,16 +251,16 @@ export interface DueRequests {
 }
 
 function dueRead(now: string, freshOnly: boolean, limit: number): Statement {
-  return sql`SELECT r.delivery_id, r.installation_id, r.repository_id, r.owner, r.repo, r.pull_request_number
+  return sql`WITH busy AS MATERIALIZED (
+      SELECT DISTINCT other.repository_id, other.pull_request_number FROM slopbot_value_processing held
+      JOIN slopbot_value_requests other ON other.delivery_id = held.delivery_id
+      WHERE held.state = 'running' AND held.lease_until > ${now})
+    SELECT r.delivery_id, r.installation_id, r.repository_id, r.owner, r.repo, r.pull_request_number
     FROM slopbot_value_requests r LEFT JOIN slopbot_value_processing p ON p.delivery_id = r.delivery_id
     WHERE (p.delivery_id IS NULL
       OR (${freshOnly ? 0 : 1} = 1 AND p.state = 'waiting' AND p.retry_at <= ${now})
       OR (${freshOnly ? 0 : 1} = 1 AND p.state = 'running' AND p.lease_until <= ${now}))
-      AND NOT EXISTS (
-        SELECT 1 FROM slopbot_value_processing busy
-        JOIN slopbot_value_requests other ON other.delivery_id = busy.delivery_id
-        WHERE busy.state = 'running' AND busy.lease_until > ${now}
-          AND other.repository_id = r.repository_id AND other.pull_request_number = r.pull_request_number)
+      AND NOT EXISTS (SELECT 1 FROM busy WHERE busy.repository_id = r.repository_id AND busy.pull_request_number = r.pull_request_number)
     ORDER BY COALESCE(p.retry_at, p.lease_until, r.received_at), r.delivery_id
     LIMIT ${limit}`
 }

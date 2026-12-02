@@ -1,5 +1,6 @@
 // spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueInference.md, "Take all source leases or none"; spec/slopbot/valueInference.md, "A remote membership lookup is followed by current local authority and lease checks"; spec/slopbot/valueInference.md, "A retained inference survives stale publication without another charge"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/jobQueue.md, "A value job runs at most once and leaves recovery to its claim's lease"
 import { millisOf } from "@repo/platform/clock"
+import { failureOf } from "@repo/platform/worker"
 import { D1, first, sql } from "@repo/platform/d1"
 import { Registry } from "@repo/ports/backend"
 import { Enforcement } from "@repo/ports/security"
@@ -314,7 +315,7 @@ effect function gather(job: ValueRequest, claim: Claim) {
 
 effect function consumeClaimed(job: ValueRequest, claim: Claim) {
   const gathering: Gathering = gather(job, claim) catch effect (error) => {
-    try Effect.logWarning(JSON.stringify({ event: "value_request_retry", delivery: job.deliveryId, kind: typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "unknown" }))
+    try Effect.logWarning(JSON.stringify({ event: "value_request_retry", delivery: job.deliveryId, kind: failureOf(error).failure, detail: failureOf(error).detail }))
     return { gathered: { ...passing, registry: { lookup: "NoRow", registeredId: 0, observedId: 0, rowActive: false, manifestActive: false, retirement: "NotRetired", restriction: "Clear", flags: "NotFlagged" }, occurredAt: 0, valueStart: apiStart, threw: true }, sources: [] } satisfies Gathering
   }
   const outcome = recordOutcome(claim, gathering.gathered, gathering.sources) catch effect (error) => match (error) {
