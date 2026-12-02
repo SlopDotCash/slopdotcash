@@ -72,6 +72,8 @@ export const penaltiesPath = "/v1/penalties"
 
 export const valueHistoryVersion = "slop-value-history:v1"
 export const workUnitHistoryVersion = "slop-work-unit-history:v1"
+export const valueJournalVersion = "slop-value-journal:v1"
+export const workUnitJournalVersion = "slop-work-unit-journal:v1"
 export const penaltiesVersion = "slop-penalties:v1"
 export const penaltyHistoryVersion = "slop-penalty-history:v1"
 
@@ -91,6 +93,16 @@ export schema ValueHistoryPage {
 const WorkUnitHistoryFields = Schema.Struct({ ...ValueHistoryPage.fields, throughSequence: Schema.Number, totalRecords: Schema.Number })
 
 export schema WorkUnitHistoryPage = WorkUnitHistoryFields
+
+export schema JournalPage {
+  readonly schemaVersion: string
+  readonly repository?: string
+  readonly repositoryNodeId?: string | null
+  readonly records: ReadonlyArray<OpaqueRecord>
+  readonly nextAfter: number | null
+  readonly throughSequence: number
+  readonly totalRecords: number
+}
 
 export schema WorkUnitHistoryRow {
   readonly sequence: number

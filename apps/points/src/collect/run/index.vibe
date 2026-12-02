@@ -6,7 +6,7 @@ export { validateHistoricalDiscussion } from "../../ingestion/historicalDiscussi
 export { type LocalAnswer, type LocalGitObjects, type LocalGitStats, localGitObjects, localGitObjectsFromEnv, localGitSummary } from "../../ingestion/localGit.vibe"
 export { type IngestionGitHubOptions, type TransportOptions, ingestionGitHub } from "../../ingestion/read.vibe"
 export { actionsToken, collectorRenewal } from "../../ingestion/token.vibe"
-export { ValueFeedUnavailable } from "../feeds/authoritative.vibe"
+export { FeedRefused, ValueFeedUnavailable } from "../feeds/authoritative.vibe"
 export { audited, auditedAt } from "../../../gen/points__collectionMemo.effect.vibe"
 export {
   ATTRIBUTION_RULES_VERSION, IMPLEMENTATION_MEMO_RULES_VERSION, type AttributionLog, type AttributionMemoEntry, type AttributionMemoFence, type AttributionMemoResult,
@@ -19,7 +19,7 @@ export { type ImplementationCollected, type ImplementationRequest, implementatio
 export { ImplementationMemoAudit, type ImplementationMemoStats, implementationCodeDigest, implementationMemoRulesDigest, implementationMemoRulesHash, implementationMemoRulesSources, openImplementationMemo, writeImplementationMemo } from "../implementation/memo.vibe"
 export { nativeLineProofReader, nativeProofReader } from "../implementation/native.vibe"
 export { EvidenceUnavailable } from "../evidence/artifacts.vibe"
-export { type HistoryPage, type HistorySource, type JointPage, valueHistoryPage, workUnitHistory, workUnitHistoryPage } from "../feeds/value.vibe"
+export { type HistoryPage, type HistorySource, type JointPage, type RepositoryJournal, journalUnserved, valueHistoryPage, valueJournal, workUnitHistory, workUnitHistoryPage, workUnitJournal } from "../feeds/value.vibe"
 export { AssemblyRefused, type Collection, type CollectionSource, type CollectOptions, type CollectRequest, CollectDeferred, CollectUsage, type OpenCollection, SnapshotAssembly, collectArguments, collectSnapshot, collectUsage } from "./pipeline.vibe"
 export { type AssemblyScope, assembleSnapshot, createHistoricalSnapshot, rollingRepositories, snapshotAssembly } from "../../score/assemble/assemble.vibe"
 export { type HistoricalPin, type HistoricalProject, validateHistoricalSnapshot } from "../../client/snapshot/validate.vibe"

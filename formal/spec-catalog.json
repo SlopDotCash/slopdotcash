@@ -34761,7 +34761,7 @@
     },
     {
       "path": "spec/slopbot/historyReadAhead.md",
-      "sha256": "4dad975edc4d5ea4ce608cc2cc790d77b433ff48590d35b0beb44bddd4e44e4a",
+      "sha256": "93f821e06f48a8d2dd1aa3eee7572609660a614e8372bc52c4f127a1f37a5355",
       "module": "slopbot__historyReadAhead",
       "stories": [
         {
@@ -34831,8 +34831,20 @@
           ]
         },
         {
-          "heading": "Story: Save waiting on the first history pages without changing a decision / Simulation samples cover no read-ahead, a bounded window, a non-empty page and a dropped one",
+          "heading": "Story: Save waiting on the first history pages without changing a decision / A collection answers every history page from one copy of each repository's journals when the feed serves them",
           "line": 164,
+          "definitions": [
+            "copyComplete",
+            "copyAnswers",
+            "copyReadsAhead",
+            "lawShortCopyRefused",
+            "lawCopyKeepsOneBoundary",
+            "lawCopyReadsNothingAhead"
+          ]
+        },
+        {
+          "heading": "Story: Save waiting on the first history pages without changing a decision / Simulation samples cover no read-ahead, a bounded window, a non-empty page and a dropped one",
+          "line": 219,
           "definitions": [
             "concurrencyValues",
             "outcomeCountValues",
@@ -34853,6 +34865,10 @@
         {
           "target": "./valueHistory.md",
           "line": 15
+        },
+        {
+          "target": "./publicFeeds.md",
+          "line": 169
         }
       ]
     },
@@ -35500,7 +35516,7 @@
     },
     {
       "path": "spec/slopbot/publicFeeds.md",
-      "sha256": "f47beefc22459c42dd700fc49c5b40070d4ef3e9ca19117bfc7735a1aec3cd31",
+      "sha256": "d3f88f8d4b801864b59b0400f06ab6bc2c0f5492f7192bcddba2e57b7c2f7c8b",
       "module": "slopbot__publicFeeds",
       "stories": [
         {
@@ -35519,6 +35535,8 @@
             "FeedAnswer",
             "feedPageSize",
             "penaltyQueryValid",
+            "pullQueryValid",
+            "journalQueryValid",
             "historyQueryValid",
             "feedSchema",
             "feedQueryValid",
@@ -35530,13 +35548,14 @@
             "lawPageNeverExceedsSize",
             "penaltyQuery",
             "historyQuery",
+            "journalQuery",
             "sampleQueryValues",
             "availableValues"
           ]
         },
         {
           "heading": "Story: Serve published history from stored records only / Each feed keeps its published schema id: slop-penalties:v1, slop-penalty-history:v1, slop-value-history:v1, slop-work-unit-history:v1",
-          "line": 93,
+          "line": 104,
           "definitions": [
             "lawSchemaIdsArePublished",
             "lawHistoryFlagSelectsHistorySchema"
@@ -35544,15 +35563,31 @@
         },
         {
           "heading": "Story: Serve published history from stored records only / A joint work-unit page requires a through bound",
-          "line": 110,
+          "line": 122,
           "definitions": [
             "lawLaterJointPageNeedsThrough",
             "lawThroughNeverBeforeAfter"
           ]
         },
         {
+          "heading": "Story: Serve published history from stored records only / A whole-journal page serves one registered repository's records up to a through bound",
+          "line": 139,
+          "definitions": [
+            "journalPageBytes",
+            "journalRowFits",
+            "lawJournalTakesNoPull",
+            "lawLaterJournalPageNeedsThrough",
+            "lawJournalFlagOnlyOne",
+            "lawJournalFlagSelectsJournalSchema",
+            "lawFirstJournalRowAlwaysFits",
+            "lawJournalPageNeverExceedsSize",
+            "positionValues",
+            "bytesBeforeValues"
+          ]
+        },
+        {
           "heading": "Story: Serve published history from stored records only / The per-repository summary counts reviewed, blocked, labeled, closed, reopened and appealed items from D1 only",
-          "line": 127,
+          "line": 188,
           "definitions": [
             "ItemActivity",
             "RepositorySummary",

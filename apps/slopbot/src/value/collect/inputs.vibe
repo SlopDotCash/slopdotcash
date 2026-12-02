@@ -1,10 +1,10 @@
-// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/census.md, "Only a complete census is ready for publication"; spec/points/referenceDiscussion.md, "A counted discussion read binds the census source and never replaces the retained-copy proof"; spec/slopbot/valueEvidence.md, "Evidence is complete only when every listed page was read; a page cap never implies coverage"; spec/points/collectionMemo.md, "A collection reuses an earlier answer only while every input it was derived from is unchanged"; spec/points/collectionMemo.md, "The next memo records exactly the live version of every fenced answer and is written only after the snapshot"; spec/slopbot/historyReadAhead.md, "The in-order reader takes each empty warmed page once and reads every other page itself"; spec/slopbot/valueHistory.md, "A successor consumes every affected predecessor and its complete source set"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"
+// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/census.md, "Only a complete census is ready for publication"; spec/points/referenceDiscussion.md, "A counted discussion read binds the census source and never replaces the retained-copy proof"; spec/slopbot/valueEvidence.md, "Evidence is complete only when every listed page was read; a page cap never implies coverage"; spec/points/collectionMemo.md, "A collection reuses an earlier answer only while every input it was derived from is unchanged"; spec/points/collectionMemo.md, "The next memo records exactly the live version of every fenced answer and is written only after the snapshot"; spec/slopbot/historyReadAhead.md, "The in-order reader takes each empty warmed page once and reads every other page itself"; spec/slopbot/historyReadAhead.md, "A collection answers every history page from one copy of each repository's journals when the feed serves them"; spec/slopbot/valueHistory.md, "A successor consumes every affected predecessor and its complete source set"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"
 import { ChildProcessSpawner } from "effect/process"
 import { sha256Hex } from "@repo/platform/crypto"
 import { Git } from "@repo/platform/git"
 import type { MergeRecipe } from "@repo/platform/git/evidence"
 import { GitHub, GitHubUnavailable } from "@repo/platform/github"
-import { type AttributionMemoEntry, type AttributionMemoFence, type AttributionMemoResult, type AuthorRow, Graphql, type HistoryPage, type HistorySource, type LiveAnswer, type MemoSession, ValueFeedUnavailable as FeedOutage, auditSample, auditedAt, collectionMemoStatsLines, sameFence, valueHistoryPage, workUnitHistoryPage } from "@repo/points/collect"
+import { type AttributionMemoEntry, type AttributionMemoFence, type AttributionMemoResult, type AuthorRow, Graphql, type HistoryPage, type HistorySource, type LiveAnswer, type MemoSession, ValueFeedUnavailable as FeedOutage, auditSample, auditedAt, collectionMemoStatsLines, sameFence } from "@repo/points/collect"
 import { isCreditEligibleCommitAuthor } from "@repo/points/client"
 import { type AttributionHold, type CensusOutcome, type HeldWorkUnit, type HistoricalClosedContext, type RetainedCommitCredit, type SourceDecision, type ValueActor, type ValueCensus, ValueEvidenceRefused, ValueFeedUnavailable, ValueInputs, type ValueInputsRead } from "@repo/ports/points"
 import { WorkUnitHistoryRow } from "@repo/ports/slopbot"
@@ -22,9 +22,10 @@ import { noChangePromotionDeferralOnly } from "../workUnits/acceptance.vibe"
 import { nativeMergeDeferralOnly } from "../workUnits/native.vibe"
 import { sourceDigestOf } from "../workUnits/prepare.vibe"
 import type { WorkUnitSource } from "../workUnits/types.vibe"
-import { readsAhead } from "../../../gen/slopbot__historyReadAhead.effect.vibe"
+import { copyReadsAhead } from "../../../gen/slopbot__historyReadAhead.effect.vibe"
 import { type AttributionRecorder, attributionRecorder, recordingGitHub, recordingGraphql, revalidateAttributionEntries } from "./attributionMemo.vibe"
 import { referenceDiscovery } from "./discussion.vibe"
+import { type HistoryPages, historyPages } from "./journalCopy.vibe"
 import { type JointDecision, type JointHistory, consumeJointMembers, heldJointDecision, jointActorIds, readWorkUnitHistory, soleCreditActor } from "./joint.vibe"
 import { hydrateValueMergeSource, needsFileRecovery } from "./recovery.vibe"
 import { type ReadAhead, type WarmTarget, type WarmedPages, emptyJointPage, emptySinglePage, readAhead } from "./warmup.vibe"
@@ -49,6 +50,7 @@ export interface ValueInputsOptions {
   readonly attributionLog?: AttributionLog
   readonly deferRetainedAttribution?: boolean
   readonly feedConcurrency?: number
+  readonly journalCopy?: boolean
 }
 
 schema PublicRepository { readonly id: number; readonly node_id: string; readonly private: boolean; readonly full_name?: string }
@@ -110,6 +112,7 @@ interface Run {
   readonly jointDecisions: Map<string, JointDecision>
   readonly held: HeldWorkUnit[]
   readonly legacy: Map<string, string | null>
+  readonly histories: HistoryPages
   recorder: AttributionRecorder | undefined
 }
 
@@ -562,7 +565,7 @@ function identityMatches(record: RecordIdentity, source: WorkUnitSource, reposit
     && (previous === undefined ? revision === null : revision !== null && revision.trim() !== "")
 }
 
-effect function valueDecision(repository: RegisteredRepository, source: WorkUnitSource, history: HistorySource, first: HistoryPage, reading: ReadAhead, run?: Run) {
+effect function valueDecision(repository: RegisteredRepository, source: WorkUnitSource, history: HistorySource, first: HistoryPage, reading: ReadAhead, histories: HistoryPages, run?: Run) {
   const rows: WorkUnitHistoryRow[] = []
   let previous: WorkUnitHistoryRow | undefined = undefined
   let latestJson: unknown = undefined
@@ -581,7 +584,7 @@ effect function valueDecision(repository: RegisteredRepository, source: WorkUnit
     }
     if (page.nextAfter === null) break
     if (page.records.length === 0 || page.nextAfter !== cursor) throw refused("Value history cursor did not advance")
-    page = try reading.feedRead(valueHistoryPage(history, source.evidence.pull.number, cursor, source.evidence.repositoryNodeId))
+    page = try reading.feedRead(histories.single(history, source.evidence.pull.number, cursor, source.evidence.repositoryNodeId))
   }
   const common = { history: rows, latestDigest: previous?.record_digest ?? null, implementationActorNodeIds: [...source.evidence.implementationActorNodeIds] }
   if (previous === undefined) return { ...common, status: "missing" as const }
@@ -626,8 +629,8 @@ effect function legacyDigestOf(run: Run, collected: WorkUnitSource, reading: Rea
   if (cached !== undefined) return cached
   const { repository } = try registered(run, collected.evidence.repository)
   const history: HistorySource = { repository: repository.id, pinnedNodeId: repository.expectedNodeId }
-  const first = try reading.feedRead(valueHistoryPage(history, collected.evidence.pull.number, 0, collected.evidence.repositoryNodeId))
-  const latest = first.records.length === 0 && first.nextAfter === null ? null : (try valueDecision(repository, run.sources.get(id) ?? collected, history, first, reading)).latestDigest
+  const first = try reading.feedRead(run.histories.single(history, collected.evidence.pull.number, 0, collected.evidence.repositoryNodeId))
+  const latest = first.records.length === 0 && first.nextAfter === null ? null : (try valueDecision(repository, run.sources.get(id) ?? collected, history, first, reading, run.histories)).latestDigest
   run.legacy.set(id, latest)
   return latest
 }
@@ -638,7 +641,7 @@ effect function jointRead(run: Run, outcome: CensusOutcome, repository: Register
     const read = after === 0 && through === null && pendingJoint !== undefined ? try Deferred.await(pendingJoint) : undefined
     pendingJoint = undefined
     const empty = read !== undefined && emptyJointPage(read) ? read : undefined
-    return empty ?? try reading.feedRead(workUnitHistoryPage(history, outcome.number, after, through, identity.node_id))
+    return empty ?? try reading.feedRead(run.histories.joint(history, outcome.number, after, through, identity.node_id))
   }
   return try readWorkUnitHistory(load, { projectId: repository.projectId, repositoryNodeId: identity.node_id, pullRequestNodeId: outcome.id }, run.options.repositories)
 }
@@ -694,10 +697,10 @@ effect function outcomeDecision(run: Run, outcome: CensusOutcome, position: numb
   const warmedSingle = ahead === undefined ? undefined : try Deferred.await(ahead.single)
   const first = warmedSingle !== undefined && emptySinglePage(warmedSingle)
     ? warmedSingle
-    : try reading.feedRead(valueHistoryPage(history, outcome.number, 0, identity.node_id))
+    : try reading.feedRead(run.histories.single(history, outcome.number, 0, identity.node_id))
   if (first.records.length === 0 && first.nextAfter === null) return missingDecision
   const collected = try rawSource(run, repository, identity, outcome.number, outcome.id)
-  const decision = try valueDecision(repository, collected, history, first, reading, run)
+  const decision = try valueDecision(repository, collected, history, first, reading, run.histories, run)
   if (decision.status === "assessed") try hydrateActors(run, decision.implementationActorNodeIds)
   return decision
 }
@@ -740,6 +743,7 @@ effect function loaded(options: ValueInputsOptions, input: ValueCensus) {
     jointDecisions: new Map(),
     held: [],
     legacy: new Map(),
+    histories: historyPages(options.journalCopy !== false),
     recorder: undefined,
   }
   const github = try GitHub
@@ -749,7 +753,10 @@ effect function loaded(options: ValueInputsOptions, input: ValueCensus) {
     const found = try valueRead("retained attribution", attributions(run, input.attribution, acceptedCommitOwners(census)))
     const valueDecisions: SourceDecision[] = []
     try valueRead("assessment decisions", scoped(effect {
-      if (readsAhead(concurrency, input.value.length)) try reading.start(try warmTargets(run, input.value))
+      const copying = options.journalCopy !== false
+      const targets = copying || copyReadsAhead(false, concurrency, input.value.length) ? try warmTargets(run, input.value) : []
+      const copied = try run.histories.begin(targets)
+      if (copyReadsAhead(copied, concurrency, input.value.length)) try reading.start(targets)
       try Effect.ensuring(effect {
         for (const [index, outcome] of input.value.entries()) {
           try reading.advance(index)
@@ -757,6 +764,7 @@ effect function loaded(options: ValueInputsOptions, input: ValueCensus) {
           if (decision !== undefined) valueDecisions.push({ sourceId: outcome.id, decision })
         }
       }, reading.stop())
+      try run.histories.report()
     }))
     return {
       valueDecisions,
