@@ -3,12 +3,12 @@ import { isoNow, nowSeconds } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { type Refused, body, handleRaw, json, refuse, sameOriginWrite } from "@repo/platform/http"
 import { cacheControl } from "@repo/platform/route"
-import { type ReplyAnswer, blueskyIssuer, blueskyScope, flowSeconds, refreshLeadSeconds, replyBurstSeconds, replyDaySeconds, sessionSeconds, signInStartAllowed, signInStartSeconds, withinReplyLimits } from "../../gen/backend__blueskyReply.effect.vibe"
+import { type ReplyAnswer, blueskyIssuer, blueskyScope, flowSeconds, refreshLeadSeconds, replyBurstSeconds, replyDaySeconds, sessionSeconds, signInStartAllowed, signInStartSeconds, tokenRefusal, withinReplyLimits } from "../../gen/backend__blueskyReply.effect.vibe"
 import { type FeedAccount, feedAccountsOf, hasFeed } from "../../gen/backend__projectFeed.effect.vibe"
 import { type BlueskyAccount, type BlueskyOutcome, BlueskyStart, type BlueskySignedOut, type BlueskyStarted, ProjectFeedReply, type ProjectFeedReplied, blueskyCallback, blueskyClientMetadata, blueskyOutcomeParameter, blueskyReturnFragment, blueskySession, blueskySignOut, blueskyStart, projectFeedReply } from "../client/bluesky.vibe"
 import { challengeOf, randomText } from "../identity/pkce.vibe"
 import { type Counted, countRequest, principalOf, retryAfterSeconds, windowKey } from "../identity/rateWindow.vibe"
-import { replyTargetOf } from "../projects/feed/bluesky.vibe"
+import { type ReplyTarget, replyTargetOf } from "../projects/feed/bluesky.vibe"
 import { projectServed } from "../projects/feed/routes.vibe"
 import { generatedPrivateJwk } from "./es256.ts"
 import { type Client, type Failed, identityOf, pushedRequest, redeemedCode, refreshedTokens, replyCreated, serverEndpoints } from "./oauth.vibe"
@@ -193,12 +193,13 @@ effect function ended(tokenHash: string) {
   return json({ error: signedOut.code, message: signedOut.message }, signedOut.status, { ...noStore, "set-cookie": cookie(sessionCookie, "", 0) })
 }
 
-effect function fresh(reply: ReplyClient, found: Signed, now: number) {
+effect function fresh(reply: ReplyClient, found: Signed, now: number, forced: boolean) {
   const { tokenHash, session } = found
-  if (now + refreshLeadSeconds < session.accessEndsAt) return session
+  if (!forced && now + refreshLeadSeconds < session.accessEndsAt) return session
   if (!(try claimRefresh(tokenHash, session.version, now))) {
     const reread = try liveSession(reply.storeKey, tokenHash, now)
-    return reread !== undefined && now + refreshLeadSeconds < reread.accessEndsAt ? reread : "busy"
+    const renewed = reread !== undefined && (forced ? reread.version !== session.version : now + refreshLeadSeconds < reread.accessEndsAt)
+    return renewed ? reread : "busy"
   }
   const tokens = try refreshedTokens(try clientOf(reply), session.tokenEndpoint, session.key, session.authNonce, session.refreshToken)
   if (tokens.kind === "failed") {
@@ -207,6 +208,20 @@ effect function fresh(reply: ReplyClient, found: Signed, now: number) {
   }
   if (tokens.did !== session.did) return "ended"
   return try storeRefreshed(reply.storeKey, tokenHash, session, { accessToken: tokens.accessToken, refreshToken: tokens.refreshToken, accessEndsAt: now + tokens.expiresIn, authNonce: tokens.nonce })
+}
+
+effect function written(tokenHash: string, session: Session, nonce: string | undefined, target: ReplyTarget, text: string, createdAt: string) {
+  const created = try replyCreated({ dataServer: session.dataServer, did: session.did, key: session.key, nonce, accessToken: session.accessToken }, target, text, createdAt)
+  if (created.nonce !== undefined && created.nonce !== nonce) try keepDataNonce(tokenHash, created.nonce)
+  return created
+}
+
+effect function retried(reply: ReplyClient, tokenHash: string, session: Session, nonce: string | undefined, target: ReplyTarget, text: string, createdAt: string) {
+  const renewed = try fresh(reply, { tokenHash, session }, try nowSeconds(), true)
+  if (renewed === "busy") return { kind: "failed", stage: "token_refresh", refused: false, nonce, tokenRefused: false } as const
+  const created = renewed === "ended" ? undefined : try written(tokenHash, renewed, nonce ?? renewed.dataNonce, target, text, createdAt)
+  const refusal = tokenRefusal(created === undefined, created?.kind === "failed" && created.tokenRefused)
+  return refusal === "TokenRefusalEnded" || created === undefined ? "ended" as const : created
 }
 
 effect function posted(reply: ReplyClient, account: FeedAccount, found: Signed, now: number) {
@@ -220,14 +235,15 @@ effect function posted(reply: ReplyClient, account: FeedAccount, found: Signed, 
   const target = replyTargetOf(account, asked.postUrl) catch () => "unreadable" as const
   if (target === "unreadable") throw refusals.ReplyUnavailable
   if (target === undefined) throw refusals.ReplyPostNotInFeed
-  const session = try fresh(reply, found, now)
+  const session = try fresh(reply, found, now, false)
   if (session === "ended") return try ended(found.tokenHash)
   if (session === "busy") throw refusals.ReplyUnavailable
-  const created = try replyCreated({ dataServer: session.dataServer, did, key: session.key, nonce: session.dataNonce, accessToken: session.accessToken }, target, text.text, try isoNow())
-  if (created.nonce !== undefined && created.nonce !== session.dataNonce) try keepDataNonce(found.tokenHash, created.nonce)
+  const createdAt = try isoNow()
+  const first = try written(found.tokenHash, session, session.dataNonce, target, text.text, createdAt)
+  const created = first.kind === "failed" && first.tokenRefused ? try retried(reply, found.tokenHash, session, first.nonce, target, text.text, createdAt) : first
+  if (created === "ended") return try ended(found.tokenHash)
   if (created.kind === "failed") {
     try warned(created)
-    if (created.tokenRefused) return try ended(found.tokenHash)
     throw refusals.ReplyUnavailable
   }
   const key = `${did}/post/${created.key}`

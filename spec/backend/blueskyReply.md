@@ -126,10 +126,13 @@ pure val serverCountValues = Set(0, 1, 2)
 
 Signing out deletes the session and clears its cookie. A refresh that
 Bluesky refuses, or that grants less than the scope asked, deletes the
-session too, and so does a reply whose access
-token the account's data server refuses after its one nonce retry: either
-way the grant behind the session is gone. A refresh never moves the
-session's end.
+session too. When the account's data server refuses a reply's access token
+(an answer that only asks for a fresh nonce is not a refusal), the server
+refreshes the token once, whatever its stated end, and sends the reply once
+more. The session is deleted only when that refresh is refused or the data
+server refuses the refreshed token too: then the grant behind the session is
+gone. A refresh that merely could not run leaves the session and asks the
+visitor to try again. A refresh never moves the session's end.
 
 ```quint
 pure val sessionSeconds = 14 * 24 * 60 * 60
@@ -138,6 +141,11 @@ pure def sessionLive(found: bool, now: int, endsAt: int): bool = found and now <
 pure def lawASessionEndsWithinFourteenDays(signedInAt: int, now: int): bool =
   now >= signedInAt + sessionSeconds implies not(sessionLive(true, now, sessionEnd(signedInAt)))
 pure def lawADeletedSessionIsNotLive(now: int, endsAt: int): bool = not(sessionLive(false, now, endsAt))
+type TokenRefusal = TokenRefusalRetried | TokenRefusalEnded
+pure def tokenRefusal(refreshRefused: bool, retryRefused: bool): TokenRefusal =
+  if (refreshRefused or retryRefused) TokenRefusalEnded else TokenRefusalRetried
+pure def lawARefusedTokenEndsTheSessionOnlyAfterARefusedRefreshOrRetry(refreshRefused: bool, retryRefused: bool): bool =
+  (tokenRefusal(refreshRefused, retryRefused) == TokenRefusalEnded) iff (refreshRefused or retryRefused)
 pure val signedInAtValues = Set(0, 10)
 pure val endsAtValues = Set(0, 600, 1209610)
 ```

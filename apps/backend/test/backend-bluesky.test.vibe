@@ -23,6 +23,7 @@ module fakes {
     issued: number
     lifetime: number
     scope: string
+    readonly refused: Set<string>
   }
 
   export interface Jwt {
@@ -120,7 +121,7 @@ module fakes {
     }
     if (url.pathname !== "/xrpc/com.atproto.repo.createRecord") return answer(404, {})
     if (nonce !== dataNonce) return answer(401, { error: "use_dpop_nonce" }, { "dpop-nonce": dataNonce, "www-authenticate": 'DPoP error="use_dpop_nonce"' })
-    if (authorization !== `DPoP access-${world.issued}`) return answer(401, { error: "InvalidToken" })
+    if (authorization !== `DPoP access-${world.issued}` || world.refused.has(authorization.slice("DPoP ".length))) return answer(401, { error: "InvalidToken" })
     return answer(200, { uri: `at://${alice}/app.bsky.feed.post/3kreply${world.calls.length}`, cid: "bafyreireply" })
   }
 
@@ -162,7 +163,7 @@ const redirectUri = `${origin}/api/v1/bluesky/callback`
 const scope = "atproto repo:app.bsky.feed.post?action=create"
 const postUrl = "https://bsky.app/profile/did:plc:ebk3b5xh4mm67i7uyrrzg27t/post/3kpost1"
 const storeKey = "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
-const world: World = { calls: [], issued: 0, lifetime: 3600, scope }
+const world: World = { calls: [], issued: 0, lifetime: 3600, scope, refused: new Set() }
 const fake = blueskyFake(world)
 const net = internet({ hosts: Object.fromEntries(hosts.map((host) => [host, fake])) })
 
@@ -290,7 +291,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
     try same({ off, withoutStoreKey, withoutClientKey, outbound: taken() }, { off: notFound, withoutStoreKey: notFound, withoutClientKey: notFound, outbound: [] })
   })
 
-  it.effect('Sign in with Bluesky, reply to a feed post, refresh, hit the limit, sign out and lose a revoked token or grant (spec/backend/blueskyReply.md, "Story: Reply to a project\'s post from its page"; spec/backend/blueskyReply.md, "A sign-in asks bsky.social for permission to create posts and nothing else"; spec/backend/blueskyReply.md, "A sign-in flow lives ten minutes and only the browser that started it finishes it"; spec/backend/blueskyReply.md, "Only a did:plc account whose data server names bsky.social as its single authorization server is signed in"; spec/backend/blueskyReply.md, "A session lives at most fourteen days and ends at sign-out or a refused refresh"; spec/backend/blueskyReply.md, "An expired access token is refreshed by the one request that wins a conditional write"; spec/backend/blueskyReply.md, "Reply text is one to three hundred graphemes and at most three thousand bytes, with no control or direction characters"; spec/backend/blueskyReply.md, "An account posts at most five replies in ten minutes and thirty in a day, and an address starts at most ten sign-ins in ten minutes"; spec/backend/blueskyReply.md, "A reply goes only to a top-level post now in a listed project\'s feed"; spec/backend/blueskyReply.md, "A reply never changes points, standings or pay, and Slop stores no reply text")', () => effect {
+  it.effect('Sign in with Bluesky, reply to a feed post, refresh, hit the limit, sign out and lose a revoked token or grant, and keep a session whose token one refresh renews (spec/backend/blueskyReply.md, "Story: Reply to a project\'s post from its page"; spec/backend/blueskyReply.md, "A sign-in asks bsky.social for permission to create posts and nothing else"; spec/backend/blueskyReply.md, "A sign-in flow lives ten minutes and only the browser that started it finishes it"; spec/backend/blueskyReply.md, "Only a did:plc account whose data server names bsky.social as its single authorization server is signed in"; spec/backend/blueskyReply.md, "A session lives at most fourteen days and ends at sign-out or a refused refresh"; spec/backend/blueskyReply.md, "An expired access token is refreshed by the one request that wins a conditional write"; spec/backend/blueskyReply.md, "Reply text is one to three hundred graphemes and at most three thousand bytes, with no control or direction characters"; spec/backend/blueskyReply.md, "An account posts at most five replies in ten minutes and thirty in a day, and an address starts at most ten sign-ins in ten minutes"; spec/backend/blueskyReply.md, "A reply goes only to a top-level post now in a listed project\'s feed"; spec/backend/blueskyReply.md, "A reply never changes points, standings or pay, and Slop stores no reply text")', () => effect {
     const area = try Area
     try area.redeploy({ vars: { BLUESKY_REPLY: "on", BLUESKY_STORE_KEY: storeKey, BLUESKY_CLIENT_KEY: (try Keys).client } })
     try charterListed()
@@ -496,6 +497,16 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
     taken()
     const refreshRefused = try reply(resumed.cookie, "After the grant was revoked")
     const refreshOutbound = listed(taken())
+    const fifth = try started()
+    const renewing = try returned(fifth.state, `iss=${encodeURIComponent(issuer)}&code=code-alice`, fifth.cookie)
+    world.refused.add(`access-${world.issued}`)
+    taken()
+    const retriedReply = try reply(renewing.cookie, "After the data server refused the token")
+    const retriedOutbound = listed(taken())
+    world.refused.add(`access-${world.issued}`).add(`access-${world.issued + 1}`)
+    const doublyRefused = try reply(renewing.cookie, "After the refreshed token was refused too")
+    const doublyOutbound = listed(taken())
+    world.refused.clear()
     world.scope = "atproto"
     const narrow = try started()
     const narrowed = try returned(narrow.state, `iss=${encodeURIComponent(issuer)}&code=code-alice`, narrow.cookie)
@@ -515,6 +526,9 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       tokenOutbound,
       refreshRefused: ending(refreshRefused),
       refreshOutbound,
+      retried: [retriedReply.status, retriedOutbound],
+      doublyRefused: ending(doublyRefused),
+      doublyOutbound,
       narrowed: [narrowed.shown, narrowSessions, kept.shown],
       shortRefresh: ending(shortRefresh),
       shortRefreshOutbound: listed(taken()),
@@ -524,9 +538,12 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
     }, {
       back: [[303, "/projects/charter?bluesky=connected#conversation"], [303, "/projects/charter?bluesky=connected#conversation"]],
       tokenRefused: [401, "not_signed_in", "__Host-slop_bsky=", true],
-      tokenOutbound: ["GET public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed 200", `POST ${aliceServer}/xrpc/com.atproto.repo.createRecord 401`, `POST ${aliceServer}/xrpc/com.atproto.repo.createRecord 401`],
+      tokenOutbound: ["GET public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed 200", `POST ${aliceServer}/xrpc/com.atproto.repo.createRecord 401`, `POST ${aliceServer}/xrpc/com.atproto.repo.createRecord 401`, "POST bsky.social/oauth/token 400"],
       refreshRefused: [401, "not_signed_in", "__Host-slop_bsky=", true],
       refreshOutbound: ["GET public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed 200", "POST bsky.social/oauth/token 400"],
+      retried: [200, ["GET public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed 200", `POST ${aliceServer}/xrpc/com.atproto.repo.createRecord 401`, `POST ${aliceServer}/xrpc/com.atproto.repo.createRecord 401`, "POST bsky.social/oauth/token 200", `POST ${aliceServer}/xrpc/com.atproto.repo.createRecord 200`]],
+      doublyRefused: [401, "not_signed_in", "__Host-slop_bsky=", true],
+      doublyOutbound: ["GET public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed 200", `POST ${aliceServer}/xrpc/com.atproto.repo.createRecord 401`, "POST bsky.social/oauth/token 200", `POST ${aliceServer}/xrpc/com.atproto.repo.createRecord 401`],
       narrowed: [[303, "/projects/charter?bluesky=failed#conversation"], [], [303, "/projects/charter?bluesky=connected#conversation"]],
       shortRefresh: [401, "not_signed_in", "__Host-slop_bsky=", true],
       shortRefreshOutbound: ["GET public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed 200", "POST bsky.social/oauth/token 200"],
