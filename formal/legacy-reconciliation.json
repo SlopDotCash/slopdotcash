@@ -36573,9 +36573,14 @@
           "note": "With the current default off a change after the cutoff commits."
         },
         "cutoffPrecedesCompetingAllocationRefusalTest": {
-          "status": "gap",
+          "status": "rule",
           "spec": "spec/settlement/monthly.md",
-          "note": "Same missing refusal precedence: a write after both a competing change and the cutoff must report cutoff_passed; add the typed refusal reason ordering to the adjust guard."
+          "defs": [
+            "changeRefusal",
+            "lawCutoffPrecedesStaleRead",
+            "changeAllowed"
+          ],
+          "note": "A change written after both a competing change and the cutoff refuses with cutoff_passed, not allocations_changed: the refusal reason checks the cutoff before the read sequence, and the change itself is refused by changeAllowed."
         },
         "cutoffPrecedesFrozenMonthRefusalTest": {
           "status": "gap",
