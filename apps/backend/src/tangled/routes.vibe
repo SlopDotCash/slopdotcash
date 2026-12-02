@@ -1,21 +1,23 @@
 // spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"; spec/backend/tangledLink.md, "Starting and finishing a link is on only when its setting says on and both secrets are present"; spec/backend/tangledLink.md, "A link asks for identity only and never a wider scope"; spec/backend/tangledLink.md, "Only a signed-in member starts a link, and only that member's sign-in finishes it"; spec/backend/tangledLink.md, "An account identifier links to at most one member and a member to at most one account"; spec/backend/tangledLink.md, "Unlinking stops credit for later merges only"; spec/backend/tangledLink.md, "The list of links is public and holds no token"; spec/backend/blueskyReply.md, "A token is kept only for the account the sign-in started for and from the issuer that account's data server still names"
 import { isoNow, nowSeconds } from "@repo/platform/clock"
-import { sha256Hex } from "@repo/platform/crypto"
 import { body, handle, handleRaw, json, refuse, sameOriginWrite } from "@repo/platform/http"
-import { flowSeconds, signInStartAllowed, signInStartSeconds, tokenAccepted } from "../../gen/backend__blueskyReply.effect.vibe"
+import { signInStartAllowed, signInStartSeconds } from "../../gen/backend__blueskyReply.effect.vibe"
 import { linkDecision, linkScope, linkStartAllowed } from "../../gen/backend__tangledLink.effect.vibe"
-import { generatedPrivateJwk } from "../bluesky/es256.ts"
-import { accountOf, identityOf, pushedRequest, redeemedCode } from "../bluesky/oauth.vibe"
-import { clientOf, cookie, limited, noStore, originForbidden, secretShape, siteOrigin, warned } from "../bluesky/routes.vibe"
+import { type SignInAsk, begunSignIn, finishedSignIn, limited, noStore, originForbidden, presentedFlow, siteOrigin } from "../atproto/signIn.vibe"
 import { BlueskySettings } from "../bluesky/settings.vibe"
-import { type TangledLinkMine, type TangledLinkOutcome, TangledLinkStart, type TangledLinkStarted, type TangledLinks, tangledLinkCallback, tangledLinkMine, tangledLinkOutcomeParameter, tangledLinkReturnFragment, tangledLinkReturnPath, tangledLinkStart, tangledLinks, tangledUnlink } from "../client/tangled.vibe"
-import { challengeOf, randomText } from "../identity/pkce.vibe"
+import { type TangledLinkMine, type TangledLinkOutcome, TangledLinkStart, type TangledLinks, tangledLinkCallback, tangledLinkMine, tangledLinkOutcomeParameter, tangledLinkReturnFragment, tangledLinkReturnPath, tangledLinkStart, tangledLinks, tangledUnlink } from "../client/tangled.vibe"
 import { countRequest, principalOf, windowKey } from "../identity/rateWindow.vibe"
 import { memberOfSession, sessionMember } from "../session.vibe"
 import { allLinks, claimedLinkFlow, holderOf, linkOf, removeLink, saveLink, storeLinkFlow } from "./links.vibe"
 
 const flowCookie = "__Host-slop_tangled_flow"
-const longestCode = 2048
+const signInAsk = {
+  scope: linkScope,
+  callbackPath: tangledLinkCallback.path,
+  flowCookie,
+  unavailable: "Tangled sign-in is unavailable. Try again.",
+  unsupported: "Linking does not work with that account's server.",
+} satisfies SignInAsk
 const signedOut = refuse(401, "not_signed_in", "Sign in to link a Tangled account.")
 
 effect function linkClient() {
@@ -30,10 +32,6 @@ effect function signedInMember() {
   return member
 }
 
-effect function callbackAddress() {
-  return `${try siteOrigin()}${tangledLinkCallback.path}`
-}
-
 effect function start() {
   const link = try linkClient()
   if (!(try sameOriginWrite())) throw originForbidden
@@ -42,28 +40,9 @@ effect function start() {
   const counted = try countRequest(try windowKey(link.rateKey, "tangled-start", principalOf((try HttpServerRequest.HttpServerRequest).headers)), now, signInStartSeconds)
   if (!signInStartAllowed(counted.count)) return limited(counted, now, "Too many link attempts. Try again in a few minutes.")
   const { handle: typed } = try body(TangledLinkStart, tangledLinkStart.limitKib)
-  const unavailable = refuse(503, "temporarily_unavailable", "Tangled sign-in is unavailable. Try again.")
-  const account = try accountOf(typed)
-  if (account.kind === "failed") {
-    try warned(account)
-    throw unavailable
-  }
-  if (account.kind === "notFound") throw refuse(404, "handle_not_found", "No account was found for that handle. Check it and try again.")
-  if (account.kind === "unsupported") throw refuse(422, "server_unsupported", "Linking does not work with that account's server.")
-  const endpoints = account.endpoints
-  const client = try clientOf(link)
-  const state = try randomText(32)
-  const capability = try randomText(32)
-  const verifier = try randomText(32)
-  const key = try promise(() => generatedPrivateJwk())
-  const pushed = try pushedRequest(client, endpoints, key, { redirectUri: try callbackAddress(), state, challenge: try challengeOf(verifier), loginHint: typed.trim().replace(/^@/u, "").toLowerCase(), scope: linkScope })
-  if (pushed.kind === "failed") {
-    try warned(pushed)
-    throw unavailable
-  }
-  try storeLinkFlow(link.storeKey, { stateHash: try sha256Hex(state), browserHash: try sha256Hex(capability), verifier, key, did: account.did, dataServer: account.dataServer, issuer: endpoints.issuer, handle: account.handle, tokenEndpoint: endpoints.token, nonce: pushed.nonce, githubId: member.github_id, sessionHash: member.token_hash }, now)
-  const query = new URLSearchParams({ client_id: client.id, request_uri: pushed.requestUri })
-  return json({ authorizationUrl: `${endpoints.authorize}?${query.toString()}` } satisfies TangledLinkStarted, 200, { ...noStore, "set-cookie": cookie(`${flowCookie}_${state}`, capability, flowSeconds) })
+  const begun = try begunSignIn(link, typed, signInAsk)
+  try storeLinkFlow(link.storeKey, { ...begun.flow, githubId: member.github_id, sessionHash: member.token_hash }, now)
+  return begun.started
 }
 
 function finished(outcome: TangledLinkOutcome, cleared: string | undefined) {
@@ -74,26 +53,12 @@ function finished(outcome: TangledLinkOutcome, cleared: string | undefined) {
 
 effect function callback(query: URLSearchParams) {
   const link = try linkClient()
-  const request = try HttpServerRequest.HttpServerRequest
-  const state = query.get("state") ?? ""
-  const name = secretShape.test(state) ? `${flowCookie}_${state}` : undefined
-  const capability = name === undefined ? "" : request.cookies[name] ?? ""
-  const cleared = name === undefined ? undefined : cookie(name, "", 0)
-  if (!secretShape.test(capability)) return finished("failed", cleared)
-  const now = try nowSeconds()
-  const flow = try claimedLinkFlow(link.storeKey, try sha256Hex(state), try sha256Hex(capability), now)
+  const { hashes, cleared } = try presentedFlow(query, flowCookie)
+  if (hashes === undefined) return finished("failed", cleared)
+  const flow = try claimedLinkFlow(link.storeKey, hashes.stateHash, hashes.browserHash, try nowSeconds())
   if (flow === undefined) return finished("failed", cleared)
-  if (query.has("error")) return finished("cancelled", cleared)
-  const code = query.get("code") ?? ""
-  if (query.get("iss") !== flow.issuer || code === "" || code.length > longestCode) return finished("failed", cleared)
-  const tokens = try redeemedCode(try clientOf(link), flow.issuer, flow.tokenEndpoint, flow.key, flow.nonce, { code, redirectUri: try callbackAddress(), verifier: flow.verifier, scope: linkScope })
-  if (tokens.kind === "failed") {
-    try warned(tokens)
-    return finished("failed", cleared)
-  }
-  const identity = try identityOf(flow.did)
-  if (identity.kind === "failed") try warned(identity)
-  if (identity.kind !== "identity" || !tokenAccepted(flow.did, tokens.did, flow.issuer, query.get("iss") ?? "", identity.issuer)) return finished("failed", cleared)
+  const done = try finishedSignIn(link, flow, query, signInAsk)
+  if (done.kind !== "accepted") return finished(done.kind === "cancelled" ? "cancelled" : "failed", cleared)
   const member = try memberOfSession(flow.sessionHash)
   const presented = try sessionMember()
   const decision = linkDecision(member !== undefined, flow.githubId, (presented ?? member)?.github_id ?? "", try holderOf(flow.did))

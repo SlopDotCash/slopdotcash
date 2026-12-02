@@ -1,5 +1,5 @@
 // spec/backend/tangledLink.md, "An account identifier links to at most one member and a member to at most one account"; spec/backend/tangledLink.md, "Unlinking stops credit for later merges only"; spec/backend/tangledLink.md, "The list of links is public and holds no token"; spec/backend/tangledLink.md, "Only a signed-in member starts a link, and only that member's sign-in finishes it"
-import { D1, first, rows, sql } from "@repo/platform/d1"
+import { ConstraintViolation, D1, first, rows, sql } from "@repo/platform/d1"
 import { flowSeconds } from "../../gen/backend__blueskyReply.effect.vibe"
 import type { PrivateJwk } from "../bluesky/es256.ts"
 import { openedFlow, sealedFlow } from "../bluesky/sessions.vibe"
@@ -63,11 +63,15 @@ export effect function holderOf(did: string) {
 }
 
 export effect function saveLink(link: Link) {
-  const changed = try (try D1).run(sql`INSERT INTO tangled_links (${columns})
+  const saved = (try D1).run(sql`INSERT INTO tangled_links (${columns})
     SELECT ${link.githubId}, ${link.githubNodeId}, ${link.githubLogin}, ${link.did}, ${link.handle}, ${link.linkedAt}
     WHERE NOT EXISTS (SELECT 1 FROM tangled_links WHERE did = ${link.did} AND github_id != ${link.githubId})
     ON CONFLICT(github_id) DO UPDATE SET github_node_id = excluded.github_node_id, github_login = excluded.github_login, did = excluded.did, handle = excluded.handle,
       linked_at = CASE WHEN tangled_links.did = excluded.did THEN tangled_links.linked_at ELSE excluded.linked_at END`)
+  const changed = saved catch effect (error) => match (error) {
+    when ConstraintViolation: 0;
+    default: throw error;
+  }
   return changed === 1
 }
 
