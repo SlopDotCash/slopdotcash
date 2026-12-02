@@ -46,6 +46,9 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
   const huggingfaceTokenDash = `hf_${"X".repeat(29)}-`;
   const pypiTokenDash = `pypi-AgEIcHlwaS5vcmc${"X".repeat(24)}-`;
   const sendgridApiKeyDash = `SG.${"a".repeat(15)}-.${"b".repeat(15)}-`;
+  const githubTokenItalic = `_ghp_${"X".repeat(36)}_`;
+  const githubTokenSuffixed = `gho_${"X".repeat(36)}_backup.txt`;
+  const githubFineGrainedPatItalic = `_github_pat_${"A".repeat(40)}_`;
   const publishableKey = `pk_live_${"X".repeat(28)}`;
   const txHash = `0x${"b".repeat(64)}`;
   const txHash2 = `0x${"9".repeat(64)}`;
@@ -71,6 +74,7 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
     { kind: "tool_result", tool: "shell", text: `npm token list\n${npmToken} ${publishableKey}` },
     { kind: "assistant", text: `config ${stripeLiveKey} ${stripeTestKey} ${discordBotToken} ${slackAppToken} ${gitlabPat} ${pypiToken} ${huggingfaceToken} ${googleOAuthSecret} ${stripeRestrictedKey} ${stripeWebhookSecret} ${sendgridApiKey} ${solanaBase58Key} ${solanaBase58Key86} ${ethereumHexKey} ${digitalOceanToken}` },
     { kind: "assistant", text: `config ${googleApiKeyDash} ${discordBotTokenDash} ${botTokenDash} ${gitlabPatDash} ${huggingfaceTokenDash} ${pypiTokenDash} ${sendgridApiKeyDash}` },
+    { kind: "assistant", text: `config ${githubTokenItalic} ${githubTokenSuffixed} ${githubFineGrainedPatItalic}` },
     { kind: "tool_call", tool: "shell", args: { command: `cast send --private-key ${signingKey} --tx ${txHash}` } },
     { kind: "tool_result", tool: "shell", text: `{"blockHash":"${blockHash}","signature":"${signature}"}` },
     { kind: "tool_result", tool: "shell", text: `Signature: ${signature},  confirmed, finalized\nbytes32 public constant APP_DOMAIN = ${domainSeparator};` },
@@ -89,9 +93,9 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
     { kind: "tool_result", tool: "shell", text: `git log --format=%ct:%H\n${commitStamp}` },
   ], context);
   const serialized = JSON.stringify(events);
-  for (const secret of [keypair, seed, botToken, eightDigitBotToken, groqKey, npmToken, discordBotToken, slackAppToken, gitlabPat, pypiToken, huggingfaceToken, googleOAuthSecret, stripeRestrictedKey, stripeLiveKey, stripeTestKey, stripeWebhookSecret, sendgridApiKey, solanaBase58Key, solanaBase58Key86, ethereumHexKey, digitalOceanToken, googleApiKeyDash, discordBotTokenDash, botTokenDash, gitlabPatDash, huggingfaceTokenDash, pypiTokenDash, sendgridApiKeyDash, signingKey, payer, signer, signerTx]) {
+  for (const secret of [keypair, seed, botToken, eightDigitBotToken, groqKey, npmToken, discordBotToken, slackAppToken, gitlabPat, pypiToken, huggingfaceToken, googleOAuthSecret, stripeRestrictedKey, stripeLiveKey, stripeTestKey, stripeWebhookSecret, sendgridApiKey, solanaBase58Key, solanaBase58Key86, ethereumHexKey, digitalOceanToken, googleApiKeyDash, discordBotTokenDash, botTokenDash, gitlabPatDash, huggingfaceTokenDash, pypiTokenDash, sendgridApiKeyDash, githubTokenItalic, githubTokenSuffixed, githubFineGrainedPatItalic, signingKey, payer, signer, signerTx]) {
     expect(serialized).not.toContain(secret);
   }
   for (const kept of [publicKey, digest, publishableKey, txHash, txHash2, blockHash, domainSeparator, signature, signature2, "[1, 2, 3]", neitherSeedNorKeypair, aboveByteRange, oneAboveByte, commitStamp]) expect(serialized).toContain(kept);
-  expect(counts).toEqual({ CREDENTIAL: 43 });
+  expect(counts).toEqual({ CREDENTIAL: 46 });
 }

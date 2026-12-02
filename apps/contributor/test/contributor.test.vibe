@@ -956,7 +956,7 @@ const carriedOutputs: Readonly<Record<string, string>> = {
   "skill-templates/skills/project-contributor-template/references/session-log.md": "0da3dd3a52e050df6d0399be72456c34a48980ec9ce954da6e02148a55d2bb00",
   "skill-templates/skills/project-contributor-template/scripts/live-report.mjs": "2a7b22d80fcfeb838b3dcf993eaf541fb4b252fbf63f599f7932b8251d70254a",
   "skill-templates/skills/project-contributor-template/scripts/run-receipt.mjs": "29e0c8e2e3724f0405503ae9fcc8649c617d55a21967b02fe7b0ede7a6f81a25",
-  "skill-templates/skills/project-contributor-template/scripts/session-export.mjs": "0eb25de1d9e8086149ffbfd15475f7f36f9e696437d20526a6947584e0747a1a",
+  "skill-templates/skills/project-contributor-template/scripts/session-export.mjs": "e8bd5325a02c06b6f39378679e9085779abf2685a846db108d61c8e32ed8b134",
   "skill-templates/skills/project-contributor-template/scripts/skill-authority.d.mts": "cbb5b0466305c37007951b25c7d1fcdc0557de690ff93e2d8db59ed4e1b0d8f0",
   "skill-templates/skills/project-contributor-template/scripts/skill-authority.mjs": "ae3fb3861657a4df365e6c12b6acb1607403bac4f3eedc0148f7b51840a64040",
   "skill-templates/skills/project-contributor-template/scripts/terms-preflight.mjs": "1e9b2d54ccf2c6eb8f336094d56b7c29a7213804c2e3f524ee811614fe5afd99",
