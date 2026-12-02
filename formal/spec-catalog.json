@@ -12753,12 +12753,16 @@
     },
     {
       "path": "spec/frontend/projectFeed.md",
-      "sha256": "0ed5d360319d3e886ef421d9481ec75a7338c0cb207be8990cb3552bad8b9720",
+      "sha256": "eb6eebba896478d94a82ad6a383d07aaa656af87a20b4b88dc69d66b5a197541",
       "module": "frontend__projectFeed",
       "stories": [
         {
           "heading": "Story: See a project's public conversation on its page",
           "line": 9
+        },
+        {
+          "heading": "Story: Reply to a project's post without leaving its page",
+          "line": 42
         }
       ],
       "rules": [
@@ -12776,15 +12780,57 @@
             "lawListedReadyFeedShows",
             "projectIdValues"
           ]
+        },
+        {
+          "heading": "Story: Reply to a project's post without leaving its page / Sign-in is offered only while replying is on and the visitor is signed out, and an off feature leaves the section as before",
+          "line": 54,
+          "definitions": [
+            "BlueskyVisitor",
+            "signInOffered",
+            "replyFormShown",
+            "lawAnOffFeatureAddsNothing",
+            "lawSignInAndFormNeverShowTogether",
+            "lawASignedOutVisitorIsOfferedSignIn"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post without leaving its page / A reply can be sent only with one to three hundred graphemes and at most three thousand bytes, and not while one is sending",
+          "line": 77,
+          "definitions": [
+            "replySendable",
+            "lawNothingIsSentWhileSending",
+            "lawAnEmptyOrOverlongReplyIsNotSendable",
+            "lawAReplyWithinTheLimitsIsSendable",
+            "graphemesValues",
+            "bytesValues"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post without leaving its page / A draft is kept through the sign-in, restored once after a connected return and then cleared",
+          "line": 99,
+          "definitions": [
+            "BlueskyReturn",
+            "draftRestored",
+            "draftKeptAfter",
+            "returnNoticeShown",
+            "lawOnlyAConnectedReturnRestoresADraft",
+            "lawAReturnClearsTheDraft",
+            "lawADraftIsRestoredOnce"
+          ]
         }
       ],
       "imports": [
-        "backend__projectFeed"
+        "backend__projectFeed",
+        "backend__blueskyReply"
       ],
       "references": [
         {
           "target": "../backend/projectFeed.md",
           "line": 4
+        },
+        {
+          "target": "../backend/blueskyReply.md",
+          "line": 49
         }
       ]
     },
