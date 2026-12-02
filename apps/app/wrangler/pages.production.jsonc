@@ -3,7 +3,7 @@
   "pages_build_output_dir": "../dist",
   "compatibility_date": "2026-07-30",
   "vars": {
-    "BLUESKY_REPLY": "on",
+    "BLUESKY_REPLY": "off",
     "SLOP_ENVIRONMENT": "production",
     "PUBLIC_SITE_URL": "https://slop.cash",
     "ADMIN_GITHUB_IDS": "18633264,202660855",
