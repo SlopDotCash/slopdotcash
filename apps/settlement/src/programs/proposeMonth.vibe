@@ -1,6 +1,7 @@
 // spec/settlement/monthly.md, "The trusted workflow proposes in the first three days for an active, funded project with a registered vault"; spec/settlement/monthly.md, "A month with no complete ledger in its window is proposed late, with its cutoff 72 hours after the proposal is stored"; spec/settlement/monthly.md, "A month proposed neither in its window nor late gets no proposal"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read"
 import { nowSeconds } from "@repo/platform/clock"
 import { github } from "@repo/platform/github"
+import { githubApp, unconfiguredGitHubApp } from "@repo/platform/github/app"
 import { collectorRenewal } from "@repo/points/collect"
 import { Registry } from "@repo/ports/backend"
 import { monthEnd } from "../../gen/settlement__monthly.effect.vibe"
@@ -27,7 +28,11 @@ effect function periodFrom(args: ReadonlyArray<string>, now: number) {
 effect function decisionReader() {
   const primary = (try Config.withDefault(Config.String("GH_TOKEN"), "")).trim()
   const token = primary !== "" ? primary : (try Config.withDefault(Config.String("GITHUB_TOKEN"), "")).trim()
-  return token === "" ? noDecisionReader : Layer.provide(maintainerDecisions, github({ token: Redacted.make(token), userAgent: "slop-monthly-rewards" }))
+  if (token === "") return noDecisionReader
+  const appId = (try Config.withDefault(Config.String("SLOPBOT_APP_ID"), "")).trim()
+  const privateKey = try Config.withDefault(Config.Redacted("SLOPBOT_APP_PRIVATE_KEY"), Redacted.make(""))
+  const app = appId === "" || Redacted.value(privateKey) === "" ? unconfiguredGitHubApp : githubApp({ appId, privateKey, userAgent: "slop-monthly-rewards" })
+  return Layer.provide(maintainerDecisions, Layer.mergeAll(github({ token: Redacted.make(token), userAgent: "slop-monthly-rewards" }), app))
 }
 
 function line(period: Period, outcome: Proposed) {

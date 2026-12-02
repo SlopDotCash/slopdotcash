@@ -28330,7 +28330,7 @@
     },
     {
       "path": "spec/settlement/maintainerShare.md",
-      "sha256": "319d06f943611d4b2e0fb05dfe8d85218f0fc274872f283f63f7e3ae86e89637",
+      "sha256": "d7c121ec9ed32764e310caac694a59c9cecd6529c1dce99804bc7d2b34d8193a",
       "module": "settlement__maintainerShare",
       "stories": [
         {
@@ -28352,12 +28352,13 @@
             "validRecord",
             "lawOwnCloseAndBotsCountForNobody",
             "lawHeadDeletionCloseCountsForNobody",
-            "lawMergeNeverHeadDeletion"
+            "lawMergeNeverHeadDeletion",
+            "lawCloseWithoutRoleCountsForNobody"
           ]
         },
         {
           "heading": "Story: Take the maintainer share out of the monthly amount / The share is a floor of the monthly amount and is split by decisions with ties to the lower account",
-          "line": 77,
+          "line": 85,
           "definitions": [
             "maxShareBasisPoints",
             "basisPointsDivisor",
@@ -28372,7 +28373,7 @@
         },
         {
           "heading": "Story: Take the maintainer share out of the monthly amount / A change starts with the next UTC month, and a month is proposed only from a complete read",
-          "line": 109,
+          "line": 117,
           "definitions": [
             "SharePhase",
             "DecisionRead",
@@ -28400,7 +28401,7 @@
         },
         {
           "heading": "Story: Take the maintainer share out of the monthly amount / Rules",
-          "line": 161,
+          "line": 169,
           "definitions": [
             "alwaysShareWithinLimits",
             "stepShareStartsNextMonth",
@@ -28420,7 +28421,7 @@
         },
         {
           "heading": "Story: Take the maintainer share out of the monthly amount / Simulation samples",
-          "line": 195,
+          "line": 203,
           "definitions": [
             "decided",
             "recordValues",
@@ -28457,7 +28458,7 @@
         },
         {
           "target": "./allocation.md",
-          "line": 85
+          "line": 93
         }
       ]
     },
@@ -28863,7 +28864,7 @@
     },
     {
       "path": "spec/settlement/monthly.md",
-      "sha256": "b8c54c4b6d46c23f1f67aca3716ee2100326fde5760f81f542917997c2789106",
+      "sha256": "d8f3d9ce5623317a4ab41a301928e48f4cc78b71b286c239bdb14901c7b2334d",
       "module": "settlement__monthly",
       "stories": [
         {
