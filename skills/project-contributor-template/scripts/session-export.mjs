@@ -449,13 +449,22 @@ function listDir(dir) {
   }
 }
 
+function sessionRoots(homeDir, env) {
+  const roots = new Set([
+    join(homeDir, ".config", "claude", "projects"),
+    join(homeDir, ".claude", "projects"),
+  ]);
+  if (env?.CLAUDE_CONFIG_DIR)
+    roots.add(join(resolve(env.CLAUDE_CONFIG_DIR), "projects"));
+  return [...roots];
+}
+
 // Only Claude Code session files are read. Codex clients write the log
 // themselves and pass --log; readCodex stays for when one real Codex rollout
 // has been checked against it. A run made by a subagent lives in
 // <project>/<session>/subagents/*.jsonl, where every record is a sidechain.
-function candidateFiles(homeDir) {
+function candidateFiles(homeDir, env) {
   const found = [];
-  const claude = join(homeDir, ".claude", "projects");
   const add = (dir, sidechain) => {
     for (const f of listDir(dir))
       if (f.isFile() && f.name.endsWith(".jsonl"))
@@ -465,14 +474,16 @@ function candidateFiles(homeDir) {
           sidechain,
         });
   };
-  for (const d of listDir(claude)) {
-    if (!d.isDirectory()) continue;
-    const project = join(claude, d.name);
-    add(project, false);
-    for (const s of listDir(project)) {
-      if (!s.isDirectory()) continue;
-      add(join(project, s.name), true);
-      add(join(project, s.name, "subagents"), true);
+  for (const claude of sessionRoots(homeDir, env)) {
+    for (const d of listDir(claude)) {
+      if (!d.isDirectory()) continue;
+      const project = join(claude, d.name);
+      add(project, false);
+      for (const s of listDir(project)) {
+        if (!s.isDirectory()) continue;
+        add(join(project, s.name), true);
+        add(join(project, s.name, "subagents"), true);
+      }
     }
   }
   return found;
@@ -513,7 +524,7 @@ export function findSessionFile(marker, opts) {
   const since =
     typeof opts.startedAt === "string" ? Date.parse(opts.startedAt) : NaN;
   const files = [];
-  for (const c of candidateFiles(opts.homeDir)) {
+  for (const c of candidateFiles(opts.homeDir, opts.env)) {
     try {
       const mtime = statSync(c.path).mtimeMs;
       // A file not written since the run began cannot hold its session.
@@ -1836,6 +1847,7 @@ export async function exportSession(opts) {
   };
   const found = findSessionFile(opts.marker, {
     homeDir: opts.homeDir,
+    env: opts.env,
     startedAt: opts.startedAt,
   });
   if (!found) return fallback;

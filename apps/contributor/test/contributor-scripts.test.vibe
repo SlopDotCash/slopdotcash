@@ -22,6 +22,7 @@ import {
 import { theOpenedCommandRecordsOneEventOnItsOwnRun } from "./support/scripts/opened.ts"
 import { theSessionCleanerRedactsKeypairArraysAndBotTokens } from "./support/scripts/cleaner.ts"
 import { theSessionCleanerRedactsIncomingWebhookUrls } from "./support/scripts/webhooks.ts"
+import { theSessionExportReadsEveryClaudeCodeConfigurationRoot } from "./support/scripts/sessionFile.ts"
 
 const slow = { timeout: 120_000 }
 
@@ -73,4 +74,8 @@ it.effect('The session cleaner redacts keypair byte arrays and bot tokens in ass
 
 it.effect('The session cleaner redacts Slack, Discord and Zapier incoming-webhook URLs in assistant text, tool arguments and tool results and keeps webhook documentation (spec/contributor/sessionCleaner.md, "Story: Keep only openly licensed in-repo content and redact everything else")', () => effect {
   try Effect.tryPromise(() => theSessionCleanerRedactsIncomingWebhookUrls())
+}, slow)
+
+it.effect('The session export finds the run\'s Claude Code session under the default, XDG and CLAUDE_CONFIG_DIR configuration roots the usage reader and installer use (spec/contributor/sessionCleaner.md, "Story: Keep only openly licensed in-repo content and redact everything else")', () => effect {
+  try Effect.tryPromise(() => theSessionExportReadsEveryClaudeCodeConfigurationRoot())
 }, slow)
