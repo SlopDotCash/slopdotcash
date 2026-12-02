@@ -11,6 +11,7 @@ import { type WalletChoice, type WalletError } from "./discovery.vibe"
 import { type EvmConnection, connectEvm, evmAccount, offChainMessage, reachChain, signTypedData } from "./evm.vibe"
 import { accountChangedMessage, checkActor } from "./registration.vibe"
 import { type SolanaConnection, connectSolana, solanaSignTransaction } from "./solana.vibe"
+import { signedIn } from "../../sender.auth.vibe"
 
 module verified {
   import { signedCompletesPrepared as completes } from "./solanaWire.ts"
@@ -134,7 +135,7 @@ export const payoutBinding = Layer.effect(PayoutBinding, effect {
   const flow = try Ref.make<Flow>({ review: undefined, problem: "", notice: "", accessLost: undefined })
 
   effect function tell(event: ConsentEvent, by: number) {
-    consent.send(event, by) catch () => undefined
+    consent.send(event, signedIn(by)) catch () => undefined
     return try consent.get()
   }
 

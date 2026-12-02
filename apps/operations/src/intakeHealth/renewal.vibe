@@ -5,6 +5,7 @@ import type { Job } from "@repo/platform/worker"
 import { type GitHubAnswer, type Health, Machine, type Observation, type RenewalResult, type Renewer, type Skip, canRenew, initial, machine, observedAt, renew } from "../../gen/operations__intakeHealth.effect.vibe"
 import { intakeVerdict } from "./facts.vibe"
 import { recordObservation, storedObservation } from "./store.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 export service IntakeToken {
   readonly token: Redacted.Redacted<string> | undefined
@@ -45,37 +46,37 @@ export effect function observedHealth() {
 }
 
 export effect function advanceClock(now: number, by: Renewer) {
-  return try (try Machine).send({ type: "advanceClock", now }, by)
+  return try (try Machine).send({ type: "advanceClock", now }, signedIn(by))
 }
 
 export effect function startRead(withToken: boolean, by: Renewer) {
-  return try (try Machine).send({ type: "startRead", withToken }, by)
+  return try (try Machine).send({ type: "startRead", withToken }, signedIn(by))
 }
 
 export effect function rejectToken(by: Renewer) {
-  return try (try Machine).send({ type: "rejectToken" }, by)
+  return try (try Machine).send({ type: "rejectToken" }, signedIn(by))
 }
 
 export effect function failWrite(by: Renewer) {
-  return try (try Machine).send({ type: "failWrite" }, by)
+  return try (try Machine).send({ type: "failWrite" }, signedIn(by))
 }
 
 export effect function watchHealth(by: Renewer) {
-  return try (try Machine).send({ type: "watch" }, by)
+  return try (try Machine).send({ type: "watch" }, signedIn(by))
 }
 
 export effect function settleRenewal(answer: GitHubAnswer, readAt: number, by: Renewer) {
   const health = try Machine
   const current = try health.get()
   const event = { type: "renew", answer, readAt } as const
-  if (!canRenew(current, answer, readAt, by)) return try health.send(event, by)
+  if (!canRenew(current, answer, readAt, by)) return try health.send(event, signedIn(by))
   const next = renew(current, answer, readAt, by)
   const observation = next.observation
   if (observation.tag === "Observed" && observedAt(next) !== observedAt(current)) {
     const written = Effect.as(recordObservation(observation.enabled, observation.verifiedAt), true) catch () => false
     if (!written) return try failWrite(by)
   }
-  return try health.send(event, by)
+  return try health.send(event, signedIn(by))
 }
 
 effect function seeded() {

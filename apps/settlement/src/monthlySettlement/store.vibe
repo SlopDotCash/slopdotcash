@@ -13,6 +13,7 @@ import { type Chain, NETWORKS, SOLANA_NATIVE_ASSET, EVM_NATIVE_ASSET, isNetworkK
 import { chainAwards } from "../payments/chainAwards.vibe"
 import { type Extra, type FundingFacts, type Loaded, type MonthKey, type PledgeHold, ManifestInvalid, amountOf, manifestOf, readMonth, sendMonth, servedDeploymentOf } from "../monthly/store.vibe"
 import { PledgeRow, modelNetwork, storedPledgesOf, storedTotalOf } from "../vault/store.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 export interface VaultPlace {
   readonly network: string
@@ -251,7 +252,7 @@ function monthEventOf(settlement: Settlement, event: Decided) {
 }
 
 export effect function settle(settlement: Settlement, event: Decided, by: string, extra: Extra = {}) {
-  const next = try apply(settlement.state, event, by)
+  const next = try apply(settlement.state, event, signedIn(by))
   if (settlement.loaded.state.project !== next.month.project) throw new ManifestInvalid({ projectId: settlement.key.projectId, issue: "the month changed project" })
   const funding = event.type === "createObligations" ? { funding: settlement.funding } : {}
   try sendMonth(settlement.key, monthEventOf(settlement, event), { ...extra, ...funding })
@@ -262,5 +263,5 @@ export effect function observeChain(key: MonthKey | undefined, event: Event, by:
   const state = key === undefined
     ? try decodeState({ month: initial.month, escrow: chain?.escrow ?? unopenedVault, headTime: chain?.headTime ?? 0, cursor: chain?.cursor ?? noCursor, leaves: [...(chain?.leaves ?? initial.leaves)] })
     : (try loadSettlement(key, chain)).state
-  return try apply(state, event, by)
+  return try apply(state, event, signedIn(by))
 }

@@ -14,6 +14,7 @@ import { type SolanaLockPlan, checkSolanaLock, reviewSolanaLock, reviewSolanaRel
 import type { SolanaVault } from "../../../wallets/owner/solanaVault.vibe"
 import type { FundingDeployment, FundingProject } from "./project.schema.ts"
 import { solanaTerms } from "./savedPlans.ts"
+import { signedIn } from "../../../sender.auth.vibe"
 
 export type LockConnection =
   | { readonly family: "evm"; readonly address: string; readonly evm: EvmConnection }
@@ -112,7 +113,7 @@ effect function senderOf(address: string) {
 
 effect function sent(event: Parameters<Machine.Shape["send"]>[0], by: number) {
   const lock = try Machine
-  try orDie(lock.send(event, by))
+  try orDie(lock.send(event, signedIn(by)))
 }
 
 export effect function readCard(row: FundingVault | undefined, free: bigint | null | undefined, nowSeconds: number) {
@@ -198,7 +199,7 @@ export effect function sendCard(connection: LockConnection) {
   if (reviewed === undefined) throw stopped(lockMessages.reviewAgain)
   const before = effect {
     if (!canRequestLock(try lock.get(), id)) throw stopped(lockMessages.reviewAgain)
-    try orDie(lock.send({ type: "requestLock" }, id))
+    try orDie(lock.send({ type: "requestLock" }, signedIn(id)))
   }
   let next: Sent | undefined
   if (reviewed.kind === "evm") {
@@ -222,7 +223,7 @@ export effect function releaseCard(connection: LockConnection, period: number, m
   if ((try lock.get()).wallet !== id) throw stopped(lockMessages.connect)
   const before = effect {
     if (!canRequestRelease(try lock.get(), monthAmount, id)) throw stopped(lockMessages.reviewAgain)
-    try orDie(lock.send({ type: "requestRelease", monthAmount }, id))
+    try orDie(lock.send({ type: "requestRelease", monthAmount }, signedIn(id)))
   }
   let next: Sent | undefined
   if (connection.family === "evm") {

@@ -2,6 +2,7 @@
 import { switchedOn as submissionFeeSwitchedOn } from "@repo/backend/client"
 import { reportDepositPath, submissionFeePath } from "@repo/fees/client"
 import { REPORT_DEPOSIT_SWITCHED_ON } from "@repo/security/client"
+import type { Proven, Sender } from "../../../gen/_machine.ts"
 import { type ChainResult, type Event, type FreshRead, type NotAnEvent, type PayFlow, type Rejected, adapter, autoAskDelay, bundle, canAnswer, canAsk, canConfirmDue, canConfirmUnsent, canConnectWallet, canDisconnectWallet, canEnterHash, canObserveClock, canObserveNoRecord, canObserveRecord, canOpenPage, canReadFails, canReview, canSetTabHidden, canWalletReply, chainReader, clock, depositedWithinHour, initial, machineOver, payer, reader, recordRefreshDue, recordRefreshSeconds, recordShown, recordValid, tab, timer } from "../../../gen/frontend__feePages.effect.vibe"
 import type { Attempt } from "../../../gen/frontend__walletAttempt.effect.vibe"
 import { STANDING_DEPOSIT_API, STANDING_DEPOSIT_CONTRACT, STANDING_DEPOSIT_NETWORK } from "../../flows/account/standingDeposit.vibe"
@@ -16,6 +17,7 @@ import { type Deposited, type FeeTerms, type FeeWay, type SavedDeposit, type Sav
 import { compareAndWrite, readText } from "../../wallets/owner/flowSlots.ts"
 import { type SlotKeeper, keptOrChanged, sameSlot, slotChangedMessage, slotKeeper, storageBlockedMessage } from "../../wallets/owner/slotKeeper.vibe"
 import { type FeeRepository, type FeeSubject, type ShownRecord, checkedRecord, feeRatesOf, feeRepository, feeRoute, listsSlop, pullRequestSubject, reportCase, reportSubject, standingSubject, stillDue, stillDueSolana } from "./record.ts"
+import { signedIn } from "../../sender.auth.vibe"
 
 export type { Deposited, FeeRepository, FeeReview, FeeWay, ShownRecord, SolanaFeeWay }
 
@@ -142,8 +144,8 @@ type Read =
 export interface PayFlowMachine {
   readonly changes: Stream.Stream<PayFlow>
   get(): PayFlow!!
-  send(event: Event, by: number, isCurrent?: (state: PayFlow) => boolean): PayFlow!Rejected
-  receive(input: unknown, by: number): PayFlow!(NotAnEvent | Rejected)
+  send<E extends Event>(event: E, by: Sender<number>, isCurrent?: (state: PayFlow) => boolean): Proven<PayFlow, "frontend__feePages", E>!Rejected
+  receive(input: unknown, by: Sender<number>): Proven<PayFlow, "frontend__feePages", Event>!(NotAnEvent | Rejected)
 }
 
 export interface FeePay {
@@ -328,7 +330,7 @@ export effect function feeDesk(address: PayAddress, storage: SlotStorage | undef
   const machine = try machineOver(load, keep)
 
   effect function sent(event: Parameters<PayFlowMachine["send"]>[0], by: number) {
-    return try keptOrChanged(Effect.ignore(machine.send(event, by)))
+    return try keptOrChanged(Effect.ignore(machine.send(event, signedIn(by))))
   }
 
   effect function shown() {

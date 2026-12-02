@@ -4,6 +4,7 @@ import { type Allocation, type Event, type PublishedList, Rejected, apply, decod
 import { parseNativeCostLimit, toAmount } from "../kernels/amounts.ts"
 import { type Chain, NETWORKS, type NetworkKey, isNetworkKey } from "../kernels/networks.ts"
 import type { AccountWallet } from "./public.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 export const contributorAllocationUrl = "/contributor-allocation.json"
 
@@ -110,7 +111,7 @@ export effect function contributorAllocation(text: string) {
 
 export effect function replayed(steps: ReadonlyArray<AllocationStep>, start: Allocation = initial) {
   let current = start
-  for (const step of steps) current = try apply(current, step.event, step.by)
+  for (const step of steps) current = try apply(current, step.event, signedIn(step.by))
   return current
 }
 
@@ -121,7 +122,7 @@ export effect function receivedStep(steps: ReadonlyArray<AllocationStep>, raw: u
 }
 
 effect function accepted(current: Allocation, step: AllocationStep) {
-  const next = apply(current, step.event, step.by) catch effect (error) => {
+  const next = apply(current, step.event, signedIn(step.by)) catch effect (error) => {
     if (error instanceof Rejected) return current
     throw error
   }
