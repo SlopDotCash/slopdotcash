@@ -29,7 +29,10 @@ single-source record is current for each source.
 Group collection follows current references and retained joint membership,
 leaving out a referenced pull request that can never join (next rule).
 Its bounds are a collection limit, not a scoring cap: an unfinished group
-stays pending and is never published in part. Each claim names a
+stays pending and is never published in part. A candidate other than the
+request's own pull request that has more than 100 commits also keeps the
+group pending, and its evidence is not read, so one batch merge cannot run
+the value Worker out of memory (operator decision, 2 December 2026). Each claim names a
 repository, commit and path. Every pull request that carries the same
 claim shares it. The group lists its sources in acceptance order, and a
 claim is credited to the earliest accepted source that carries it. A
