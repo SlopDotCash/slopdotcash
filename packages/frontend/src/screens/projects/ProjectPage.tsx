@@ -1,7 +1,8 @@
-// spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"; spec/frontend/poolListing.md, "A project left out of the lists still opens by direct link and says why"; spec/frontend/projections.md, "An owner's honor-system promise shows this month's amount as promised, never as vault-backed"; spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/frontend/views.md, "Suggested work lists the wanted issues first, unclaimed before taken, at most ten, and a failed wanted read leaves the suggestions as before"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/frontend/views.md, "A published maintainer share shows this month's share, and next month's while a change waits"; spec/frontend/ownerMonthly.md, "The funds view is loading, error or ready for the current owner only"
+// spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"; spec/frontend/poolListing.md, "A project left out of the lists still opens by direct link and says why"; spec/frontend/projections.md, "An owner's honor-system promise shows this month's amount as promised, never as vault-backed"; spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/frontend/views.md, "Suggested work lists the wanted issues first, unclaimed before taken, at most ten, and a failed wanted read leaves the suggestions as before"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/frontend/views.md, "A published maintainer share shows this month's share, and next month's while a change waits"; spec/frontend/ownerMonthly.md, "The funds view is loading, error or ready for the current owner only"; spec/frontend/projectFeed.md, "The feed section shows only for a listed project whose read succeeded with a post, and a project off the list is never asked for"
 import { Alert, Button, cn, DataState, NotFound, PageHeader, shell } from "@repo/ui";
 import type { Effect } from "effect";
 import { type ReactNode, useState } from "react";
+import { feedRequested } from "../../../gen/frontend__projectFeed.ts";
 import { reviewBudgetShown } from "../../../gen/frontend__views.ts";
 import type { PageProps } from "../../app/pages.ts";
 import { NotFoundHead } from "../../app/notFoundHead.ts";
@@ -26,6 +27,7 @@ import { clearanceOf, InstallPanel } from "./InstallPanel.tsx";
 import { MergeActivity } from "./MergeActivity.tsx";
 import { Participation } from "./Participation.tsx";
 import { PaymentHistory } from "./PaymentHistory.tsx";
+import { ProjectFeed } from "./ProjectFeed.tsx";
 import { ProjectHeader } from "./ProjectHeader.tsx";
 import { ProjectLinks } from "./ProjectLinks.tsx";
 import { ProjectWork, type WorkShown } from "./ProjectWork.tsx";
@@ -111,6 +113,10 @@ function PoolSummary({ project, boot, reads, networkPays, nowMs }: Pick<Found, "
 function MergeLine({ project, reads, nowMs }: Pick<Found, "project" | "reads"> & { nowMs: number }) {
   const merge = useShownRead(reads.merge, "all");
   return <MergeActivity project={project} merge={merge} nowMs={nowMs} />;
+}
+
+function Feed({ project, reads }: Pick<Found, "project" | "reads">) {
+  return <ProjectFeed projectId={project.id} feed={useShownRead(reads.feed, project.id)} />;
 }
 
 function Install({ runtime, project, reads, networkPays, nowMs }: Pick<Found, "runtime" | "project" | "reads" | "networkPays"> & { nowMs: number }) {
@@ -221,6 +227,7 @@ function ProjectOverview({ section, ...found }: Found & { section: ProjectRuntim
         ) : null}
         <Participation project={project} successorName={successor} install={<Install runtime={runtime} project={project} reads={reads} networkPays={networkPays} nowMs={nowMs} />} />
       </section>
+      {feedRequested(project.id) ? <Feed project={project} reads={reads} /> : null}
       {active ? <SuggestedWork section={section} project={project} boot={boot} reads={reads} repositoryRegistry={repositoryRegistry} /> : null}
       <History runtime={runtime} project={project} reads={reads} networkPays={networkPays} nowMs={nowMs} />
       <div id="contributors">
