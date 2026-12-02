@@ -1,6 +1,7 @@
 // spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/collectionMemo.md, "Commit statistics are reused only for the same repository node, commit node and object id"; spec/points/census.md, "Only a complete census is ready for publication"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/points/authorship.md, "A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census"
 import { isoAt, millisOf } from "@repo/platform/clock"
 import { utf8 } from "@repo/platform/crypto"
+import { failureText, refusalDuring } from "@repo/platform/refusal"
 import { type CensusOutcome, type HistoricalClosedContext, ValueEvidenceRefused, ValueInputs, type ValueInputsRead } from "@repo/ports/points"
 import { type ProjectView } from "../../../gen/points__census.effect.vibe"
 import { type Identities, NotCollected, type OpenCensus, OpenSetChanged, censusPass, collectOpen, identities, openEvidenceCurrent, openSource } from "../../census/collect.vibe"
@@ -219,7 +220,7 @@ export effect function penaltyFeeds(projectIds: ReadonlyArray<string>, cutoff: s
 }
 
 function failureMessage(error: { readonly _tag: string }) {
-  return "message" in error && typeof error.message === "string" ? error.message : error._tag
+  return refusalDuring(error, "the joint source probe") ?? failureText(error, ["message"])
 }
 
 export interface HistoricalValue {

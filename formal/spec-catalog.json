@@ -23461,7 +23461,7 @@
     },
     {
       "path": "spec/security/enforcement.md",
-      "sha256": "7010030a758fa51d99bd026a82a00a1ad2cb3f49e28b1af57821864270eac0a9",
+      "sha256": "8ce7f451da7fe326937664d1086d6d8d31ae0137f44d305a569cdfb20e48d389",
       "module": "security__enforcement",
       "stories": [
         {
@@ -23474,11 +23474,11 @@
         },
         {
           "heading": "Story: Two eligible contributors pause a project and a fresh clean scan resumes it",
-          "line": 470
+          "line": 472
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently",
-          "line": 652
+          "line": 654
         }
       ],
       "rules": [
@@ -23637,7 +23637,7 @@
         },
         {
           "heading": "Story: Exempt only by the frozen set or an audited owner-approved grant / Revocation is its own audited record and restores ordinary admission",
-          "line": 444,
+          "line": 446,
           "definitions": [
             "RevokeRequest",
             "canRevokeExemption",
@@ -23648,7 +23648,7 @@
         },
         {
           "heading": "Story: Two eligible contributors pause a project and a fresh clean scan resumes it / Flagger standing is read at filing time and bound to the current revision",
-          "line": 472,
+          "line": 474,
           "definitions": [
             "StandingRead",
             "FlagStanding",
@@ -23660,7 +23660,7 @@
         },
         {
           "heading": "Story: Two eligible contributors pause a project and a fresh clean scan resumes it / The second distinct active flag quarantines a clear project and later flags only record",
-          "line": 501,
+          "line": 503,
           "definitions": [
             "canFlag",
             "flag",
@@ -23679,7 +23679,7 @@
         },
         {
           "heading": "Story: Two eligible contributors pause a project and a fresh clean scan resumes it / Flag evidence text is readable only by its reporter and administrators, and the public sees only the restriction",
-          "line": 541,
+          "line": 543,
           "definitions": [
             "FlagView",
             "flagView",
@@ -23690,7 +23690,7 @@
         },
         {
           "heading": "Story: Two eligible contributors pause a project and a fresh clean scan resumes it / A fresh clean scan of every repository lifts a flag-only pause",
-          "line": 567,
+          "line": 569,
           "definitions": [
             "PinState",
             "PinRead",
@@ -23714,7 +23714,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / A moderator quarantines a clear project or bans it, and decides a service ban",
-          "line": 654,
+          "line": 656,
           "definitions": [
             "independent",
             "canQuarantine",
@@ -23731,7 +23731,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / The steward, the listing account or a moderator files one open project appeal",
-          "line": 708,
+          "line": 710,
           "definitions": [
             "canRequestAppeal",
             "requestAppeal",
@@ -23741,7 +23741,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / Account entries share the project journal without changing its restriction",
-          "line": 739,
+          "line": 741,
           "definitions": [
             "activeAccountBan",
             "accountAppealOpenFor",
@@ -23761,7 +23761,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / An independent moderator reinstates only after fresh clean scans of every repository",
-          "line": 822,
+          "line": 824,
           "definitions": [
             "canObservePins",
             "observePins",
@@ -23775,7 +23775,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / Restriction state, appeals and findings stay consistent",
-          "line": 854,
+          "line": 856,
           "definitions": [
             "alwaysClearHoldsNoRestrictionState",
             "alwaysRestrictedEpoch",
@@ -23794,7 +23794,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / Journals only append and lifting a human restriction needs its decision",
-          "line": 889,
+          "line": 891,
           "definitions": [
             "keeps",
             "stepJournalsOnlyAppend",
@@ -23806,7 +23806,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / Reachable outcomes",
-          "line": 934,
+          "line": 936,
           "definitions": [
             "sometimesFlagPaused",
             "sometimesFlagPauseLifted",
@@ -23877,11 +23877,11 @@
         },
         {
           "target": "../backend/access.md",
-          "line": 666
+          "line": 668
         },
         {
           "target": "../backend/access.md",
-          "line": 776
+          "line": 778
         }
       ]
     },
@@ -35335,7 +35335,7 @@
     },
     {
       "path": "spec/slopbot/historyReadAhead.md",
-      "sha256": "4dad975edc4d5ea4ce608cc2cc790d77b433ff48590d35b0beb44bddd4e44e4a",
+      "sha256": "93f821e06f48a8d2dd1aa3eee7572609660a614e8372bc52c4f127a1f37a5355",
       "module": "slopbot__historyReadAhead",
       "stories": [
         {
@@ -35405,8 +35405,20 @@
           ]
         },
         {
-          "heading": "Story: Save waiting on the first history pages without changing a decision / Simulation samples cover no read-ahead, a bounded window, a non-empty page and a dropped one",
+          "heading": "Story: Save waiting on the first history pages without changing a decision / A collection answers every history page from one copy of each repository's journals when the feed serves them",
           "line": 164,
+          "definitions": [
+            "copyComplete",
+            "copyAnswers",
+            "copyReadsAhead",
+            "lawShortCopyRefused",
+            "lawCopyKeepsOneBoundary",
+            "lawCopyReadsNothingAhead"
+          ]
+        },
+        {
+          "heading": "Story: Save waiting on the first history pages without changing a decision / Simulation samples cover no read-ahead, a bounded window, a non-empty page and a dropped one",
+          "line": 219,
           "definitions": [
             "concurrencyValues",
             "outcomeCountValues",
@@ -35427,6 +35439,10 @@
         {
           "target": "./valueHistory.md",
           "line": 15
+        },
+        {
+          "target": "./publicFeeds.md",
+          "line": 169
         }
       ]
     },
@@ -36078,7 +36094,7 @@
     },
     {
       "path": "spec/slopbot/publicFeeds.md",
-      "sha256": "f47beefc22459c42dd700fc49c5b40070d4ef3e9ca19117bfc7735a1aec3cd31",
+      "sha256": "d3f88f8d4b801864b59b0400f06ab6bc2c0f5492f7192bcddba2e57b7c2f7c8b",
       "module": "slopbot__publicFeeds",
       "stories": [
         {
@@ -36097,6 +36113,8 @@
             "FeedAnswer",
             "feedPageSize",
             "penaltyQueryValid",
+            "pullQueryValid",
+            "journalQueryValid",
             "historyQueryValid",
             "feedSchema",
             "feedQueryValid",
@@ -36108,13 +36126,14 @@
             "lawPageNeverExceedsSize",
             "penaltyQuery",
             "historyQuery",
+            "journalQuery",
             "sampleQueryValues",
             "availableValues"
           ]
         },
         {
           "heading": "Story: Serve published history from stored records only / Each feed keeps its published schema id: slop-penalties:v1, slop-penalty-history:v1, slop-value-history:v1, slop-work-unit-history:v1",
-          "line": 93,
+          "line": 104,
           "definitions": [
             "lawSchemaIdsArePublished",
             "lawHistoryFlagSelectsHistorySchema"
@@ -36122,15 +36141,31 @@
         },
         {
           "heading": "Story: Serve published history from stored records only / A joint work-unit page requires a through bound",
-          "line": 110,
+          "line": 122,
           "definitions": [
             "lawLaterJointPageNeedsThrough",
             "lawThroughNeverBeforeAfter"
           ]
         },
         {
+          "heading": "Story: Serve published history from stored records only / A whole-journal page serves one registered repository's records up to a through bound",
+          "line": 139,
+          "definitions": [
+            "journalPageBytes",
+            "journalRowFits",
+            "lawJournalTakesNoPull",
+            "lawLaterJournalPageNeedsThrough",
+            "lawJournalFlagOnlyOne",
+            "lawJournalFlagSelectsJournalSchema",
+            "lawFirstJournalRowAlwaysFits",
+            "lawJournalPageNeverExceedsSize",
+            "positionValues",
+            "bytesBeforeValues"
+          ]
+        },
+        {
           "heading": "Story: Serve published history from stored records only / The per-repository summary counts reviewed, blocked, labeled, closed, reopened and appealed items from D1 only",
-          "line": 127,
+          "line": 188,
           "definitions": [
             "ItemActivity",
             "RepositorySummary",

@@ -10,6 +10,8 @@ import { enterDirectory } from "./workingDirectory.ts"
 export interface Feed {
   readonly asked: string[]
   readonly failing: Map<string, number>
+  readonly journals: boolean
+  readonly journal: ((url: URL) => WebResponse | undefined) | undefined
   inFlight: number
   peak: number
 }
@@ -40,12 +42,26 @@ const pendingReceiptTerms = {
   externalPrize: null,
 }
 
-export function feedOf(): Feed {
-  return { asked: [], failing: new Map(), inFlight: 0, peak: 0 }
+export function feedOf(journals = false, journal?: Feed["journal"]): Feed {
+  return { asked: [], failing: new Map(), journals, journal, inFlight: 0, peak: 0 }
+}
+
+export function recordedConsole(errors: string[]): Console.Console {
+  const ignore = () => undefined
+  return {
+    assert: ignore, clear: ignore, count: ignore, countReset: ignore, debug: ignore, dir: ignore, dirxml: ignore,
+    group: ignore, groupCollapsed: ignore, groupEnd: ignore, info: ignore, table: ignore, time: ignore, timeEnd: ignore,
+    timeLog: ignore, trace: ignore, warn: ignore, log: ignore,
+    error: (...args: ReadonlyArray<unknown>) => { errors.push(args.join(" ")) },
+  }
 }
 
 function pageKey(url: URL) {
-  return `${url.pathname === workUnitHistoryPath ? "joint" : "single"}:${url.searchParams.get("pull")}`
+  return `${url.pathname === workUnitHistoryPath ? "joint" : "single"}:${url.searchParams.get("pull") ?? "journal"}`
+}
+
+export function journalUnserved(url: URL) {
+  return url.searchParams.has("journal") ? new WebResponse('{"error":"Invalid value-history query"}', { status: 400 }) : undefined
 }
 
 export function historyIdentity(url: URL) {
@@ -58,6 +74,8 @@ export function historyIdentity(url: URL) {
 export function emptyHistory(feed: Feed): Handler {
   return async (request) => {
     const url = new URL(request.url)
+    const unserved = feed.journals ? undefined : journalUnserved(url)
+    if (unserved !== undefined) return unserved
     const key = pageKey(url)
     feed.asked.push(key)
     feed.inFlight += 1
@@ -70,6 +88,16 @@ export function emptyHistory(feed: Feed): Handler {
       return new WebResponse("missing", { status: 404 })
     }
     const joint = url.pathname === workUnitHistoryPath
+    const faulty = url.searchParams.has("journal") ? feed.journal?.(url) : undefined
+    if (faulty !== undefined) return faulty
+    if (url.searchParams.has("journal")) return WebResponse.json({
+      schemaVersion: joint ? "slop-work-unit-journal:v1" : "slop-value-journal:v1",
+      ...historyIdentity(url),
+      records: [],
+      nextAfter: null,
+      throughSequence: 0,
+      totalRecords: 0,
+    })
     return WebResponse.json({
       schemaVersion: joint ? "slop-work-unit-history:v1" : "slop-value-history:v1",
       ...historyIdentity(url),

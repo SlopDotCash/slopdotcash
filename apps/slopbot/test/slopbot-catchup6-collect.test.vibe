@@ -1,6 +1,7 @@
 // spec/points/collectionMemo.md, "A collection runs in full without a usable memo, when forced or when the attribution rules changed"; spec/points/collectionMemo.md, "A collection reuses an earlier answer only while every input it was derived from is unchanged"; spec/points/collectionMemo.md, "The next memo records exactly the live version of every fenced answer and is written only after the snapshot"; spec/slopbot/historyReadAhead.md, "First history pages may be read ahead beside the loop within a bounded window and decide nothing"; spec/slopbot/historyReadAhead.md, "The in-order reader takes each empty warmed page once and reads every other page itself"; spec/points/assessmentAudit.md, "A replay qualifies only an exact merged scope, and its private review is staged only on request after exact readback"; spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/operations/release.md, "Normal releases need verified registry and GitHub collections for this environment"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, describe, it } from "@effect/vitest"
+import { Response as WebResponse } from "miniflare"
 import { webCrypto } from "@repo/platform/crypto"
 import { systemGit } from "@repo/platform/git"
 import { GitHub } from "@repo/platform/github"
@@ -11,13 +12,14 @@ import { internet } from "@repo/platform/testing/internet"
 import { asFetch } from "@repo/platform/testing/quotes"
 import { type AuthorRow, type OpenedMemo, attributionChangedCodeAuditOneIn, attributionRulesDigest, attributionRulesHash, auditSample, audited, auditedAt, graphqlClient, openMemoFromEnv, writeMemo, writePartialMemo } from "@repo/points/collect"
 import { type CensusOutcome, type ValueCensus, ValueInputs } from "@repo/ports/points"
-import { historyOrigin } from "@repo/ports/slopbot"
+import { historyOrigin, valueHistoryPath } from "@repo/ports/slopbot"
 import type { RegisteredRepository } from "../src/value/evidence/types.vibe"
 import { type ValueInputsOptions, collectValueInputs } from "../src/value/collect/inputs.vibe"
+import { valueJournalCopy } from "../src/value/collect/journalCopy.vibe"
 import { invalidConcurrency, valueFeedConcurrency } from "../src/value/collect/warmup.vibe"
 import { collect } from "../src/programs/collect.vibe"
 import { reviewedReplay } from "../src/programs/replay.vibe"
-import { type CollectWorld, type Feed, collectWorld, emptyHistory, feedOf, inDirectory } from "./support/collectWorld.vibe"
+import { type CollectWorld, type Feed, collectWorld, emptyHistory, feedOf, historyIdentity, inDirectory, journalUnserved, recordedConsole } from "./support/collectWorld.vibe"
 import { type Seeded, acceptanceRecorder, githubOver, mergedAt, policyOf, repository, requested, seeded } from "./support/evidenceWorker.vibe"
 import { githubOverKept, pullUrl, registeredKept, repository as keptRepository, seededKept } from "./support/retainedWorker.vibe"
 
@@ -370,14 +372,157 @@ function valueOutcomes(count: number): ReadonlyArray<CensusOutcome> {
   return Array.from({ length: count }, (_, index) => ({ id: `PR_value_${index + 1}`, url: `https://github.com/${repository}/pull/${index + 1}`, number: index + 1, updatedAt: "2026-11-12T00:00:00Z", mergedAt: null }))
 }
 
-effect function historiesAt(world: Seeded, concurrency: number, failing: ReadonlyArray<readonly [string, number]> = []) {
-  const feed = feedOf()
+effect function historiesAt(world: Seeded, concurrency: number, failing: ReadonlyArray<readonly [string, number]> = [], journals = false) {
+  const feed = feedOf(journals)
   for (const [key, times] of failing) feed.failing.set(key, times)
   provide inputsOver(widgetsReads(world), feed, { feedConcurrency: concurrency }) {
     const result = try loaded({ value: valueOutcomes(8), attribution: [] })
     return { result, asked: feed.asked, peak: feed.peak }
   }
 }
+
+effect function copyAt(reads: Reads, census: ReadonlyArray<CensusOutcome>, feed: Feed, options: Omit<ValueInputsOptions, "repositories"> = {}) {
+  const errors: string[] = []
+  provide inputsOver(reads, feed, { feedConcurrency: 6, ...options }), Console.Console = recordedConsole(errors) {
+    const result = try loaded({ value: census, attribution: [] })
+    const journals = feed.asked.filter((key) => key.endsWith(":journal"))
+    return { result, journals, pages: feed.asked.filter((key) => !key.endsWith(":journal")).sort(), lines: errors.filter((line) => line.includes("value_history_journal")) }
+  }
+}
+
+function notUsed(reason: string) {
+  return [JSON.stringify({ event: "value_history_journal_not_used", reason })]
+}
+
+describe('Save waiting on the first history pages without changing a decision (spec/slopbot/historyReadAhead.md, "A collection answers every history page from one copy of each repository\'s journals when the feed serves them")', () => {
+  it.live("whole journals answer eight outcomes with two requests and decide what page-by-page reading decides", () => effect {
+    const world = try seeded()
+    const paged = try historiesAt(world, 6)
+    const copied = try historiesAt(world, 6, [], true)
+    try same({ result: copied.result, asked: copied.asked, peak: copied.peak, paged: paged.asked.length }, { result: paged.result, asked: ["joint:journal", "single:journal"], peak: 1, paged: 16 })
+  })
+
+  it.live("a whole-journal load that fails in any way is given up once with one line, and the collection reads page by page and decides the same", () => effect {
+    const world = try seeded()
+    try Effect.try(() => world.fake.world.addRepo({ id: 7399, owner: "ada", name: "gadgets", files: { "README.md": "hello\n" } }))
+    const gadgets: RegisteredRepository = { id: "ada/gadgets", projectId: "gadgets", integrationBranch: "main", expectedNodeId: null, aliases: [] }
+    const census = [...valueOutcomes(3), { id: "PR_gadget_1", url: "https://github.com/ada/gadgets/pull/1", number: 1, updatedAt: "2026-11-12T00:00:00Z", mergedAt: null }]
+    const reads = { ...widgetsReads(world), repositories: [policyOf(world), gadgets] } satisfies Reads
+    const paged = try copyAt(reads, census, feedOf())
+    const valueJournal = (url: URL) => url.pathname === valueHistoryPath
+    const badRow = (url: URL) => valueJournal(url) ? WebResponse.json({
+      schemaVersion: "slop-value-journal:v1",
+      ...historyIdentity(url),
+      records: [{ sequence: 1, record_digest: "0".repeat(64), record_json: '{"pullRequestNumber":999}', recorded_at: "2026-11-12T00:00:00.000Z" }],
+      nextAfter: null,
+      throughSequence: 1,
+      totalRecords: 1,
+    }) : undefined
+    const outage = try copyAt(reads, census, feedOf(true, (url) => valueJournal(url) ? new WebResponse("down", { status: 503 }) : undefined))
+    const invalid = try copyAt(reads, census, feedOf(true, badRow))
+    const later = try copyAt(reads, census, feedOf(true, (url) => url.searchParams.get("repository") === "ada/gadgets" ? journalUnserved(url) : undefined))
+    const identityRead = /^GET \/repos\/ada\/gadgets$/u
+    try Effect.try(() => world.fake.failNext(identityRead, { status: 404 }))
+    const unresolved = try copyAt(reads, census, feedOf(true))
+    const off = try copyAt(reads, census, feedOf(true), { journalCopy: false })
+    try same({
+      paged: [paged.result.kind, paged.journals, paged.pages.length, paged.lines],
+      outage: { ...outage, result: outage.result.kind },
+      invalid: { ...invalid, result: invalid.result.kind },
+      later: { ...later, result: later.result.kind },
+      unresolved: { ...unresolved, result: unresolved.result.kind },
+      off: { ...off, result: off.result.kind },
+      decisions: [outage.result, invalid.result, later.result, unresolved.result, off.result].map((result) => JSON.stringify(result) === JSON.stringify(paged.result)),
+    }, {
+      paged: ["loaded", [], 8, notUsed("Value journal is not served")],
+      outage: { result: "loaded", journals: ["joint:journal", "single:journal"], pages: paged.pages, lines: notUsed("HTTP 503") },
+      invalid: { result: "loaded", journals: ["joint:journal", "single:journal"], pages: paged.pages, lines: notUsed("Value journal has invalid bytes or sequence") },
+      later: { result: "loaded", journals: ["joint:journal", "single:journal", "joint:journal"], pages: paged.pages, lines: notUsed("Value journal is not served") },
+      unresolved: { result: "loaded", journals: [], pages: paged.pages, lines: notUsed("An outcome repository could not be resolved") },
+      off: { result: "loaded", journals: [], pages: paged.pages, lines: notUsed("Switched off by SLOP_VALUE_JOURNAL_COPY") },
+      decisions: [true, true, true, true, true],
+    })
+    const settings = ["", "1", "0", " 0 ", "off"]
+    const parsed: boolean[] = []
+    for (const raw of settings) {
+      provide ConfigProvider.layer(ConfigProvider.fromUnknown({ SLOP_VALUE_JOURNAL_COPY: raw })) {
+        parsed.push(try valueJournalCopy())
+      }
+    }
+    try same(parsed, [true, true, false, false, true])
+  })
+})
+
+describe('A failed GitHub read is read again in place and the stage is not restarted (spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/collectionMemo.md, "The next memo records exactly the live version of every fenced answer and is written only after the snapshot")', () => {
+  it.live("the assessment stage asks the feed once for each outcome and decides each once", () => effect {
+    const world = try seeded()
+    try Effect.try(() => world.fake.world.addRepo({ id: 7399, owner: "ada", name: "gadgets", files: { "README.md": "hello\n" } }))
+    const gadgets: RegisteredRepository = { id: "ada/gadgets", projectId: "gadgets", integrationBranch: "main", expectedNodeId: null, aliases: [] }
+    const last: CensusOutcome = { id: "PR_gadget_1", url: "https://github.com/ada/gadgets/pull/1", number: 1, updatedAt: "2026-11-12T00:00:00Z", mergedAt: null }
+    const census = [...valueOutcomes(3), last]
+    const identityRead = /^GET \/repos\/ada\/gadgets$/u
+    try Effect.try(() => world.fake.failNext(identityRead, { status: 503 }))
+    const feed = feedOf()
+    const reads = { ...widgetsReads(world), repositories: [policyOf(world), gadgets] } satisfies Reads
+    provide inputsOver(reads, feed, { feedConcurrency: 1 }) {
+      const result = try loaded({ value: census, attribution: [] })
+      try same({
+        kind: result.kind,
+        decided: "inputs" in result ? result.inputs.valueDecisions.map((row) => row.sourceId) : [],
+        asked: feed.asked,
+        identityReads: requested(world, identityRead),
+      }, {
+        kind: "loaded",
+        decided: census.map((outcome) => outcome.id),
+        asked: ["joint:1", "single:1", "joint:2", "single:2", "joint:3", "single:3", "joint:1", "single:1"],
+        identityReads: 2,
+      })
+    }
+  })
+
+  it.live("a read retried inside an attribution is observed once, and the collection memo records the same fenced answer as a run with no failure", () => effect {
+    provide NodeServices.layer, webCrypto {
+      const fs = try FileSystem.FileSystem
+      const directory = try fs.makeTempDirectory()
+      const kept = try seededKept()
+      const carried = try Effect.try(() => kept.fake.world.pull(keptRepository, 2))
+      const repaired = try Effect.try(() => kept.fake.world.pull(keptRepository, 12))
+      const first = { id: carried.nodeId, url: pullUrl(2), number: 2, headRefOid: kept.copy, updatedAt: carried.updatedAt, mergedAt: "2026-11-05T00:00:00Z", closedAt: null, commits: [{ oid: kept.copy, author: null, parentCount: 1 }] } satisfies CensusOutcome
+      const second = { id: repaired.nodeId, url: pullUrl(12), number: 12, headRefOid: kept.repair, updatedAt: repaired.updatedAt, mergedAt: "2026-11-10T10:00:00Z", closedAt: null, commits: [{ oid: kept.sharedBase, author: null, parentCount: 1 }, { oid: kept.repair, author: null, parentCount: 1 }] } satisfies CensusOutcome
+      const reads = { fake: kept.fake, token: kept.token, github: githubOverKept(kept), repositories: [registeredKept(kept)] } satisfies Reads
+      const pullRead = /^GET \/repos\/ada\/kept\/pulls\/12$/u
+      const census: ValueCensus = { value: [], attribution: [first, second] }
+      const saved = (name: string) => effect {
+        const before = kept.fake.requests.filter((request) => pullRead.test(`${request.method} ${new URL(request.url).pathname}`)).length
+        const opened = try memoFrom("", `${directory}/${name}.json`)
+        const run = try attributed(reads, opened, try cutoffWhere(first.id, false), census)
+        const entries = (try memoEntries(`${directory}/${name}.json`)).attributions.map(({ computedAt: _computedAt, ...entry }) => entry)
+        const pullReads = kept.fake.requests.filter((request) => pullRead.test(`${request.method} ${new URL(request.url).pathname}`)).length - before
+        return { result: run.result, stats: run.stats, recorded: run.recorded, entries, notReusable: opened.session.notReusable.size, pullReads }
+      }
+      const clean = try saved("clean")
+      try Effect.try(() => kept.fake.failNext(pullRead, { status: 503 }))
+      const retried = try saved("retried")
+      try same({ ...retried, pullReads: retried.pullReads - 1 }, clean)
+      try same({ kind: clean.result.kind, recorded: clean.recorded.length, notReusable: clean.notReusable }, { kind: "loaded", recorded: 2, notReusable: 0 })
+    }
+  })
+
+  it.live("a step the collection memo refuses is reported with its stage, event and state", () => effect {
+    provide NodeServices.layer, webCrypto {
+      const fs = try FileSystem.FileSystem
+      const directory = try fs.makeTempDirectory()
+      const world = try seeded()
+      const outcome = try attributionOutcome(world)
+      const opened = try memoFrom("", `${directory}/refused.json`)
+      try opened.session.finishAudit()
+      try opened.session.computeLive(outcome.id, { kind: "held" })
+      provide inputsOver(widgetsReads(world), feedOf(), { memo: { session: opened.session, cutoffAt: try cutoffWhere(outcome.id, false) } }) {
+        try same(try loaded({ value: [], attribution: [outcome] }), { kind: "ValueEvidenceRefused", message: "Rejected during retained attribution (event computeLive in state Answering)" })
+      }
+    }
+  })
+})
 
 describe('Recover complete history at a fixed sequence boundary (spec/slopbot/historyReadAhead.md, "First history pages may be read ahead beside the loop within a bounded window and decide nothing"; spec/slopbot/historyReadAhead.md, "The in-order reader takes each empty warmed page once and reads every other page itself")', () => {
   it.live("one read at a time keeps the sequential order, and bounded concurrency runs beside the loop within 2 * concurrency", () => effect {
