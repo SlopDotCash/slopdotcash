@@ -17,8 +17,9 @@ Bluesky. Every other project's page is unchanged and makes no feed request.
 While the read is loading, and when it fails or returns no posts, the page
 shows nothing in the section's place: no heading, no message and no retry. A
 post's replies block shows only when the post has a reply. The section links
-to the account's profile on Bluesky and each post to itself there. Post and
-reply text renders as plain text.
+to the account's profile on Bluesky and each post to itself there. Each post
+is a card that names the account, says how many replies are shown and links
+to the post to reply on Bluesky. Post and reply text renders as plain text.
 
 ```quint
 import projectFeed as PF from "../backend/projectFeed"

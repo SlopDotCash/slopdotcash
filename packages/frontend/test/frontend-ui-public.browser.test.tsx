@@ -861,7 +861,9 @@ describe("See a project's public conversation on its page", () => {
     expect((await site.open(`/projects/${charter.id}`)).status).toBe(200);
     await shown(named("link", "Follow on Bluesky", { within: conversation })).toMatchObject({ visible: true, href: `https://bsky.app/profile/${charterFeed.handle}` });
     await shown(named("link", formatDate(ownPost.indexedAt), { within: conversation })).toMatchObject({ visible: true, href: `https://bsky.app/profile/${charterFeed.did}/post/3own` });
+    await shown(named("link", `Reply on Bluesky to the post of ${formatDate(ownPost.indexedAt)}`, { within: conversation })).toMatchObject({ visible: true, href: `https://bsky.app/profile/${charterFeed.did}/post/3own` });
     const said = await textOf(conversation);
+    expect(said).toContain(`Posts from @${charterFeed.handle} on Bluesky`);
     const order = ["Anyone have an arm64 box", "@maintainer.example", "Thanks, that helps.", "@helper.example", "I have one. Ping me <b>here</b>", "@someone", "A reply from an odd handle.", "reposted from @builder.example", "Charter ran my node on the first try."].map((part) => said.indexOf(part));
     expect(order).toEqual([...order].sort((left, right) => left - right));
     expect(order.every((position) => position >= 0)).toBe(true);

@@ -12874,7 +12874,7 @@
     },
     {
       "path": "spec/frontend/projectFeed.md",
-      "sha256": "ee57ef9b3d1d87418413ba8df26cf315964389ff5f0c4796bf5f321a4e0e9e12",
+      "sha256": "0ed5d360319d3e886ef421d9481ec75a7338c0cb207be8990cb3552bad8b9720",
       "module": "frontend__projectFeed",
       "stories": [
         {
