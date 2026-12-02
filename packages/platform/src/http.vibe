@@ -433,7 +433,7 @@ effect function preflighted(group: ReadonlyArray<AnyRoute>) {
   if (origin === undefined || allowedOrigin(try corsOrigins(route), request) === undefined) throw fail(route.corsOrigin ?? admission.corsOrigin)
   const allowed = corsHeadersOf(route)
   const requested = (request.headers["access-control-request-headers"] ?? "").split(",").map((header) => header.trim().toLowerCase()).filter((header) => header !== "")
-  if (requested.some((header) => !allowed.includes(header))) throw fail(admission.corsHeaders)
+  if (requested.some((header) => !allowed.includes(header))) throw fail({ ...admission.corsHeaders, headers: { "access-control-allow-origin": origin, vary: "Origin, Access-Control-Request-Method, Access-Control-Request-Headers" } })
   return HttpServerResponse.empty({
     status: 204,
     headers: {
