@@ -61,6 +61,20 @@ export function privateReportOf(value: unknown): PrivateReport | undefined {
   }
 }
 
+export function privateReportProblem(value: unknown): string | undefined {
+  const advisory = record(value)
+  if (advisory === undefined) return `answer is ${Array.isArray(value) ? "an array" : value === null ? "null" : typeof value}`
+  if (record(advisory.submission) === undefined) return `submission is ${advisory.submission === null ? "null" : typeof advisory.submission}`
+  if (typeof advisory.ghsa_id !== "string" || !ghsaPattern.test(advisory.ghsa_id)) return "ghsa_id is not an advisory id"
+  if (typeof advisory.created_at !== "string" || !Number.isFinite(Date.parse(advisory.created_at))) return "created_at is not a date"
+  const author = record(advisory.author)
+  if (author === undefined) return `author is ${advisory.author === null ? "null" : typeof advisory.author}`
+  if (author.type !== "User") return `author.type is ${typeof author.type === "string" ? author.type.slice(0, 40) : typeof author.type}`
+  if (typeof author.id !== "number" || !Number.isSafeInteger(author.id) || author.id <= 0) return "author.id is not a positive integer"
+  if (typeof author.login !== "string" || !loginPattern.test(author.login)) return "author.login is not a GitHub login"
+  return undefined
+}
+
 effect function advisoryReader(owner: string, name: string) {
   const app = try GitHubApp
   const installation = try app.installationFor(owner, name, { followRenamed: false })
@@ -161,7 +175,7 @@ export effect function advisoryReport(repository: string, ghsa: string) {
       return undefined
     }
     const report = privateReportOf(read.value)?.report
-    if (report === undefined) try Effect.logError(`security advisory read for ${ghsa}: GitHub's answer is not a readable private report`)
+    if (report === undefined) try Effect.logError(`security advisory read for ${ghsa}: GitHub's answer is not a readable private report (${privateReportProblem(read.value) ?? "unknown"}; keys ${Object.keys(record(read.value) ?? {}).sort().join(",").slice(0, 400)})`)
     return report
   }
 }
