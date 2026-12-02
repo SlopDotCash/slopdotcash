@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { isExcludedSpecPath, loadConfig } from "./config.ts";
 import { BUILTINS, LIST_HELPERS } from "./gen/print.ts";
 import { plainText, scanSpec } from "./scan.ts";
 import type { Input } from "./action.ts";
@@ -23,11 +24,25 @@ const importSources = new WeakMap<Spec, SpecImport[]>();
  * it (`codeOf`): what decides a run of Quint on `qnt`, whatever its prose, comments and layout.
  */
 export interface Spec { name: string; file: string; preamble: string; references: SpecReference[]; links: string[]; rules: Rule[]; stories: Story[]; imports: string[]; uses: Import[]; qnt: string; tangled: string; code: string; builtins: string[] }
+const specIndexCache = new WeakMap<Spec[], Map<string, Spec>>();
+function specIndex(specs: Spec[]): Map<string, Spec> {
+  let index = specIndexCache.get(specs);
+  if (!index) {
+    index = new Map(specs.map((s) => [s.name, s]));
+    specIndexCache.set(specs, index);
+  }
+  return index;
+}
 /** The Quint a spec's module reads, its own and that of each module it imports, by the name each has in gen/. */
 export function modules(spec: Spec, specs: Spec[], into: Record<string, Input> = {}): Record<string, Input> {
-  if (Object.hasOwn(into, `${spec.name}.qnt`)) return into;
-  into[`${spec.name}.qnt`] = { text: spec.qnt, key: spec.code };
-  for (const name of spec.imports) modules(specs.find((s) => s.name === name)!, specs, into);
+  const byName = specIndex(specs);
+  const add = (s: Spec) => {
+    const file = `${s.name}.qnt`;
+    if (Object.hasOwn(into, file)) return;
+    into[file] = { text: s.qnt, key: s.code };
+    for (const name of s.imports) add(byName.get(name)!);
+  };
+  add(spec);
   return into;
 }
 
@@ -43,8 +58,12 @@ export function badSpecName(name: string): string | undefined {
 }
 
 /** The relative path gives a unique module name; a nested index names its directory. */
-export function specName(file: string): string {
-  const parts = file.replaceAll(path.sep, "/").replace(/^(?:spec|std)\//, "").replace(/\.md$/, "").split("/");
+export function specName(file: string, specDir = "spec"): string {
+  const normalized = file.replaceAll(path.sep, "/");
+  const stripped = normalized.startsWith("std/") ? normalized.slice(4)
+    : normalized.startsWith(`${specDir}/`) ? normalized.slice(specDir.length + 1)
+    : normalized.replace(/^spec\//, "");
+  const parts = stripped.replace(/\.md$/, "").split("/");
   for (const part of parts) {
     const bad = badSpecName(part);
     if (bad) throw new Error(`${file}: ${bad}`);
@@ -59,8 +78,12 @@ export function specName(file: string): string {
  * keeps every line on its own line number, so Quint errors point into the
  * Markdown file. A fence of any other kind is prose; scan.ts reads the fences.
  */
-export function parseSpec(root: string, file: string, text = fs.readFileSync(located(root, file), "utf8")): Spec {
-  const name = specName(file);
+export function parseSpec(root: string, file: string, text = fs.readFileSync(located(root, file), "utf8"), specDir = "spec"): Spec {
+  return parseSpecInternal(root, file, text, specDir, false);
+}
+
+function parseSpecInternal(root: string, file: string, text = fs.readFileSync(located(root, file), "utf8"), specDir = "spec", deferFinish = false): Spec {
+  const name = specName(file, specDir);
   const rules: Rule[] = [];
   const stories: Story[] = [];
   const qnt: string[] = [];
@@ -78,8 +101,7 @@ export function parseSpec(root: string, file: string, text = fs.readFileSync(loc
    * at depth 0 counts as a local of the one above it when it is indented further than that one. A misread the other
    * way would hide a dependency from review; `gen` refuses one by comparing with the names Quint declares.
    */
-  const declare = (text: string, r: Rule) => {
-    const { code } = scan(text);
+  const declare = (text: string, r: Rule, code: Uint8Array) => {
     let at = 0;
     let top: number | undefined;
     for (const line of text.split("\n")) {
@@ -106,9 +128,9 @@ export function parseSpec(root: string, file: string, text = fs.readFileSync(loc
     }
     if (kind === "close" && quint) {
       // Prose is tangled as `//` comments, which is only safe if no comment or string runs on into it from the code.
-      const open = scan(block).mode;
-      if (open) throw new Error(`${file}:${i + 1}: a ${open === '"' ? "string" : "comment"} is still open at the end of this quint block; close it inside the block`);
-      declare(block, rule!);
+      const scanned = scan(block);
+      if (scanned.mode) throw new Error(`${file}:${i + 1}: a ${scanned.mode === '"' ? "string" : "comment"} is still open at the end of this quint block; close it inside the block`);
+      declare(block, rule!, scanned.code);
       quint = false;
       block = "";
     } else if (kind === "open quint") {
@@ -140,17 +162,24 @@ export function parseSpec(root: string, file: string, text = fs.readFileSync(loc
     qnt.push(i === 0 ? `module ${name} { // ${text}` : text ? `// ${text}` : "");
   });
   if (quint) {
-    if (scan(block).mode) throw new Error(`${file}: a quint block is never closed, and a comment or string in it is still open`);
-    declare(block, rule!);
+    const scanned = scan(block);
+    if (scanned.mode) throw new Error(`${file}: a quint block is never closed, and a comment or string in it is still open`);
+    declare(block, rule!, scanned.code);
   }
   const tangled = qnt.join("\n");
   // The tangler's own names (expandListHelpers, expandBuiltins) tell the translator what a fold or a call stands for.
-  const forged = bareQuint(tangled).split("\n").findIndex((l) => /\bstd_/.test(l));
-  if (forged >= 0) throw new Error(`${file}:${forged + 1}: a name beginning std_ is reserved for generated collection operations`);
+  const scannedTangled = scan(tangled);
+  for (const m of tangled.matchAll(/\bstd_/g)) {
+    if (scannedTangled.code[m.index]) {
+      let line = 1;
+      for (let j = tangled.indexOf("\n"); j >= 0 && j < m.index; j = tangled.indexOf("\n", j + 1)) line++;
+      throw new Error(`${file}:${line}: a name beginning std_ is reserved for generated collection operations`);
+    }
+  }
   try {
-    const sources = importsOf(tangled);
+    const sources = importsOf(tangled, scannedTangled);
     const spec: Spec = { name, file, preamble, references, links: [], rules, stories, imports: sources.map((i) => i.module), uses: sources, qnt: "", tangled, code: "", builtins: [] };
-    finish(spec, tangled);
+    if (!deferFinish) finish(spec, tangled);
     importSources.set(spec, sources);
     return spec;
   } catch (e) {
@@ -197,20 +226,35 @@ function scan(text: string): { code: Uint8Array; comment: Uint8Array; quoted: Ui
  */
 export function codeOf(text: string): string {
   const { comment, quoted } = scan(text);
-  let out = "";
+  const parts: string[] = [];
+  let runStart = -1;
   let gap = false;
   let doc = false;
   for (let i = 0; i < text.length; i++) {
     if (comment[i] && !comment[i - 1]) doc = text.startsWith("///", i);
-    if (quoted[i] || (comment[i] ? doc : !/\s/.test(text[i]))) { out += (gap && out ? " " : "") + text[i]; gap = false; }
-    else gap = true;
+    const c = text.charCodeAt(i);
+    const keep = quoted[i] || (comment[i] ? doc : !(c === 32 || (c >= 9 && c <= 13) || (c > 127 && /\s/.test(text[i]))));
+    if (keep) {
+      if (runStart < 0) {
+        if (gap && parts.length) parts.push(" ");
+        runStart = i;
+        gap = false;
+      }
+    } else {
+      if (runStart >= 0) {
+        parts.push(text.slice(runStart, i));
+        runStart = -1;
+      }
+      gap = true;
+    }
   }
-  return out;
+  if (runStart >= 0) parts.push(text.slice(runStart));
+  return parts.join("");
 }
 
 /** Imports keep their positions even when whitespace or comments split the declaration. */
-function importsOf(text: string): SpecImport[] {
-  const { code, strings } = scan(text);
+function importsOf(text: string, scanned = scan(text)): SpecImport[] {
+  const { code, strings } = scanned;
   const tokens: { text: string; index: number }[] = [];
   const word = /[A-Za-z_]\w*|[.*]/y;
   for (let i = 0; i < text.length; i++) {
@@ -225,7 +269,22 @@ function importsOf(text: string): SpecImport[] {
       if (token) { tokens.push({ text: token[0], index: i }); i += token[0].length - 1; }
     }
   }
-  const position = (offset: number) => ({ line: text.slice(0, offset).split("\n").length, column: offset - text.lastIndexOf("\n", offset - 1) - 1 });
+  let posLine = 1;
+  let posOffset = 0;
+  let lineStart = 0;
+  const position = (offset: number) => {
+    if (offset < posOffset) {
+      posLine = 1;
+      posOffset = 0;
+      lineStart = 0;
+    }
+    for (let nl = text.indexOf("\n", posOffset); nl >= 0 && nl < offset; nl = text.indexOf("\n", nl + 1)) {
+      posLine++;
+      lineStart = nl + 1;
+    }
+    posOffset = offset;
+    return { line: posLine, column: offset - lineStart };
+  };
   return tokens.flatMap((token, i): SpecImport[] => {
     if (token.text !== "import" || !code[token.index]) return [];
     const name = tokens[i + 1];
@@ -236,11 +295,17 @@ function importsOf(text: string): SpecImport[] {
     if (tokens[at]?.text === ".") { selector = tokens[at + 1]?.text; at += 2; }
     else if (tokens[at]?.text === "as") { alias = tokens[at + 1]?.text; at += 2; }
     const target = tokens[at]?.text === "from" && strings.has(tokens[at + 1]?.index) ? tokens[at + 1] : undefined;
+    const namePos = position(name.index);
     const point = target && position(target.index);
-    return [{ module: name.text, alias, star: selector === "*", names: selector && selector !== "*" ? [selector] : [], ...position(name.index),
+    return [{ module: name.text, alias, star: selector === "*", names: selector && selector !== "*" ? [selector] : [], ...namePos,
       ...(target && point ? { target: JSON.parse(target.text) as string, pathLine: point.line, pathColumn: point.column, pathLength: target.text.length } : {}) }];
   });
 }
+
+const LIST_HELPER_NAMES = Object.keys(LIST_HELPERS).join("|");
+const HAS_LIST_HELPER = new RegExp(`\\.(?:${LIST_HELPER_NAMES})\\(`);
+const LIST_HELPER_RE = new RegExp(`\\.(${LIST_HELPER_NAMES})\\(`, "g");
+const HAS_BUILTIN = new RegExp(`\\.(?:${Object.keys(BUILTINS).join("|")})\\s*\\(`);
 
 /**
  * Rewrite `xs.every(x => e)`, `.some`, `.listMap` and `.includes(v)` into Quint's
@@ -248,24 +313,28 @@ function importsOf(text: string): SpecImport[] {
  * gen/print.ts for why). Strings and comments are left alone.
  */
 export function expandListHelpers(text: string): string {
+  if (!HAS_LIST_HELPER.test(text)) return text;
   const { code } = scan(text);
   let count = 0;
   /** The line breaks of a piece of text that is dropped, so that no line moves. */
   const breaks = (s: string) => s.replace(/[^\n]/g, "");
   const expand = (from: number, to: number): string => {
-    const call = new RegExp(`\\.(${Object.keys(LIST_HELPERS).join("|")})\\(`, "g");
     let out = "";
     let at = from;
-    call.lastIndex = from;
-    for (let m; (m = call.exec(text)) && m.index < to; ) {
-      if (!code[m.index]) continue;
-      let end = call.lastIndex;
+    let pos = from;
+    for (;;) {
+      LIST_HELPER_RE.lastIndex = pos;
+      const m = LIST_HELPER_RE.exec(text);
+      if (!m || m.index >= to) break;
+      const matchEnd = LIST_HELPER_RE.lastIndex;
+      if (!code[m.index]) { pos = matchEnd; continue; }
+      let end = matchEnd;
       for (let depth = 1; depth; end++) {
         if (end >= to) throw new Error(`${text.slice(0, m.index).split("\n").length}: no closing parenthesis for .${m[1]}(`);
         if (code[end] && text[end] === "(") depth++;
         else if (code[end] && text[end] === ")") depth--;
       }
-      const arg = expand(call.lastIndex, end - 1);
+      const arg = expand(matchEnd, end - 1);
       const n = count++;
       const acc = `std_${m[1]}_${n}`;
       const lambda = arg.match(/^(\s*\(?\s*(\w+)\s*\)?\s*=>)([\s\S]*)$/);
@@ -274,7 +343,7 @@ export function expandListHelpers(text: string): string {
         : lambda ? breaks(lambda[1]) + lambda[3]
         : `${breaks(arg.match(/^\s*/)![0])}${arg.trim()}(${item})${breaks(arg.match(/\s*$/)![0])}`;
       out += `${text.slice(at, m.index)}.foldl(${LIST_HELPERS[m[1]].init}, (${acc}, ${item}) => ${LIST_HELPERS[m[1]].step(acc, body)})`;
-      at = call.lastIndex = end;
+      at = pos = end;
     }
     return out + text.slice(at, to);
   };
@@ -298,10 +367,26 @@ export function originalColumn(tangled: string, qnt: string, line: number, col: 
 }
 
 /** Quint with every string and comment blanked out, line breaks kept. */
-export const bareQuint = (text: string) => { const { code } = scan(text); return text.replace(/[^\n]/g, (c, i) => (code[i] ? c : " ")); };
+export const bareQuint = (text: string) => {
+  const { code } = scan(text);
+  const out: string[] = [];
+  let start = 0;
+  let inCode = false;
+  for (let i = 0; i < text.length; i++) {
+    const keep = code[i] === 1 || text.charCodeAt(i) === 10;
+    if (keep !== inCode) {
+      if (i > start) out.push(inCode ? text.slice(start, i) : " ".repeat(i - start));
+      start = i;
+      inCode = keep;
+    }
+  }
+  if (text.length > start) out.push(inCode ? text.slice(start) : " ".repeat(text.length - start));
+  return out.join("");
+};
 
 /** Expand total collection operations without moving the source lines. */
 function expandBuiltins(text: string, module: string): { text: string; names: string[] } {
+  if (!HAS_BUILTIN.test(text)) return { text, names: [] };
   const { code } = scan(text);
   const used = new Set<string>();
   const renamed = text.replace(/\.(\w+)\s*\(/g, (call, name: string, at: number) => (code[at] && Object.hasOwn(BUILTINS, name) ? (used.add(name), `.std_${name}_${module}(`) : call));
@@ -310,18 +395,21 @@ function expandBuiltins(text: string, module: string): { text: string; names: st
 
 /** All Markdown sources under spec/, without reading unfinished contents. */
 export function specFiles(root: string): string[] {
-  const dir = path.join(root, "spec");
+  const { spec: specConfig } = loadConfig(root);
+  const dir = path.join(root, specConfig.dir);
   const files: string[] = [];
   const walk = (folder: string) => {
     for (const entry of fs.readdirSync(folder, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       const file = path.join(folder, entry.name);
-      if (entry.isSymbolicLink()) throw new Error(`${path.relative(root, file)}: specs and their directories cannot be symbolic links`);
+      const rel = path.relative(root, file).split(path.sep).join("/");
+      if (isExcludedSpecPath(rel, specConfig)) continue;
+      if (entry.isSymbolicLink()) throw new Error(`${rel}: specs and their directories cannot be symbolic links`);
       if (entry.isDirectory()) walk(file);
-      else if (entry.isFile() && entry.name.endsWith(".md")) files.push(path.relative(root, file).split(path.sep).join("/"));
+      else if (entry.isFile() && entry.name.endsWith(".md")) files.push(rel);
     }
   };
   if (fs.existsSync(dir)) {
-    if (fs.lstatSync(dir).isSymbolicLink()) throw new Error("spec/: the spec directory cannot be a symbolic link");
+    if (fs.lstatSync(dir).isSymbolicLink()) throw new Error(`${specConfig.dir}/: the spec directory cannot be a symbolic link`);
     walk(dir);
   }
   return files;
@@ -329,9 +417,11 @@ export function specFiles(root: string): string[] {
 
 /** Every spec after its imports; text snapshots also support Studio's unpublished changes. */
 export function readSpecs(root: string, texts?: Record<string, string>, ownerName?: string): Spec[] {
-  const files = texts ? Object.keys(texts).sort() : specFiles(root);
+  const { spec: specConfig } = loadConfig(root);
+  const specDir = specConfig.dir;
+  const files = texts ? Object.keys(texts).filter((file) => !isExcludedSpecPath(file, specConfig)).sort() : specFiles(root);
   const available = new Set(files);
-  if (!files.length) throw new Error(`there are no specs: ${path.join(root, "spec")} holds no .md file`);
+  if (!files.length) throw new Error(`there are no specs: ${path.join(root, specDir)} holds no .md file`);
   const all: Spec[] = [];
   const byFile = new Map<string, Spec>();
   const byName = new Map<string, Spec>();
@@ -344,28 +434,32 @@ export function readSpecs(root: string, texts?: Record<string, string>, ownerNam
     return spec;
   };
   for (const file of files)
-    if (ownerName === undefined || file.startsWith(`spec/${ownerName}/`)) add(parseSpec(root, file, texts?.[file]));
-  if (!all.length) throw new Error(`${ownerName}: no specs under spec/${ownerName}/`);
+    if (ownerName === undefined || file.startsWith(`${specDir}/${ownerName}/`)) add(parseSpecInternal(root, file, texts?.[file], specDir, true));
+  if (!all.length) throw new Error(`${ownerName}: no specs under ${specDir}/${ownerName}/`);
   const roots = all.slice();
-  const resolve = (spec: Spec, target: string, line: number, library = false): Spec => {
+  const resolveTarget = (spec: Spec, target: string, line: number, library: boolean, allowExcluded: boolean): Spec | undefined => {
     const fail = (reason: string): never => { throw new Error(`${spec.file}:${line}: ${target}: ${reason}`); };
     let link: string;
     try { link = decodeURIComponent(target.split(/[?#]/, 1)[0]); } catch { return fail("invalid path encoding"); }
-    if (!link || link.includes("\\") || link.includes("\0") || path.posix.isAbsolute(link) || /^[a-z][a-z0-9+.-]*:/i.test(link)) return fail("use a relative path within spec/");
-    const scope = isStd(spec.file) ? "std" : "spec";
+    if (!link || link.includes("\\") || link.includes("\0") || path.posix.isAbsolute(link) || /^[a-z][a-z0-9+.-]*:/i.test(link)) return fail(`use a relative path within ${specDir}/`);
+    const scope = isStd(spec.file) ? "std" : specDir;
     const dest = path.posix.normalize(path.posix.join(path.posix.dirname(spec.file), link)).replace(/\/$/, "");
     if (dest !== scope && !dest.startsWith(`${scope}/`)) return fail(`the target must stay within ${scope}/`);
+    if (!isStd(spec.file) && isExcludedSpecPath(dest, specConfig)) {
+      if (allowExcluded) return undefined;
+      return fail("target is inside an excluded spec directory");
+    }
     const candidates = path.posix.extname(dest) ? [dest] : [`${dest}.md`, `${dest}/index.md`];
     const found = candidates.flatMap((file) => {
       const existing = byFile.get(file);
       if (existing !== undefined) return [existing];
-      return ownerName !== undefined && available.has(file) ? [add(parseSpec(root, file, texts?.[file]))] : [];
+      return ownerName !== undefined && available.has(file) ? [add(parseSpecInternal(root, file, texts?.[file], specDir, true))] : [];
     });
     if (!found.length && (library || isStd(spec.file))) {
       // A bare sibling import may name a library shipped with the tools, after the local path was tried.
       const sibling = link.match(/^(?:\.\/)?([a-z][A-Za-z0-9]*)(?:\.md)?$/);
       const bundled = isStd(spec.file) ? candidates : sibling ? [`std/${sibling[1]}.md`] : [];
-      for (const file of bundled) if (fs.existsSync(located(root, file))) found.push(byFile.get(file) ?? add(parseSpec(root, file)));
+      for (const file of bundled) if (fs.existsSync(located(root, file))) found.push(byFile.get(file) ?? add(parseSpecInternal(root, file, undefined, specDir, true)));
     }
     if (found.length !== 1) return fail(found.length ? "the path is ambiguous: name the .md file" : "no spec at this path (a directory needs index.md)");
     return found[0];
@@ -376,7 +470,7 @@ export function readSpecs(root: string, texts?: Record<string, string>, ownerNam
     const imports = importSources.get(spec) ?? [];
     spec.uses = imports.map((imported) => {
       if (!imported.target) throw new Error(`${spec.file}:${imported.line}: import ${imported.module} needs a relative from path`);
-      const dep = resolve(spec, imported.target, imported.line, true);
+      const dep = resolveTarget(spec, imported.target, imported.line, true, false)!;
       const implicitAlias = !imported.alias && !imported.star && !imported.names.length && dep.name !== imported.module ? imported.module : undefined;
       replacements.push({ line: imported.pathLine!, column: imported.pathColumn!, length: imported.pathLength!, value: JSON.stringify(`./${dep.name}`) },
         { line: imported.line, column: imported.column, length: imported.module.length, value: implicitAlias ? `${dep.name} as ${implicitAlias}` : dep.name });
@@ -385,18 +479,33 @@ export function readSpecs(root: string, texts?: Record<string, string>, ownerNam
     spec.imports = spec.uses.map((i) => i.module);
     for (const { line, column, length, value } of replacements.sort((a, b) => b.line - a.line || b.column - a.column))
       lines[line - 1] = lines[line - 1].slice(0, column) + value + lines[line - 1].slice(column + length);
-    if (replacements.length) finish(spec, lines.join("\n"));
-    spec.links = [...new Set(spec.references.map(({ target, line }) => resolve(spec, target, line).file))];
+    try {
+      finish(spec, replacements.length ? lines.join("\n") : spec.tangled);
+    } catch (e) {
+      throw new Error(`${spec.file}:${(e as Error).message}`, { cause: e });
+    }
+    spec.links = [...new Set(spec.references.flatMap(({ target, line }) => {
+      const targetSpec = resolveTarget(spec, target, line, false, true);
+      return targetSpec ? [targetSpec.file] : [];
+    }))];
   }
   const ordered: Spec[] = [];
-  const visit = (spec: Spec, trail: string[]) => {
-    if (ordered.includes(spec)) return;
-    if (trail.includes(spec.name)) throw new Error(`specs import each other in a circle: ${[...trail, spec.name].join(" -> ")}`);
-    for (const name of spec.imports) visit(byName.get(name)!, [...trail, spec.name]);
+  const visited = new Set<Spec>();
+  const trail: string[] = [];
+  const inTrail = new Set<string>();
+  const visit = (spec: Spec) => {
+    if (visited.has(spec)) return;
+    if (inTrail.has(spec.name)) throw new Error(`specs import each other in a circle: ${[...trail, spec.name].join(" -> ")}`);
+    trail.push(spec.name);
+    inTrail.add(spec.name);
+    for (const name of spec.imports) visit(byName.get(name)!);
+    inTrail.delete(spec.name);
+    trail.pop();
+    visited.add(spec);
     ordered.push(spec);
   };
-  roots.forEach((spec) => visit(spec, []));
+  roots.forEach(visit);
   const ownersAndImports = ordered.length;
-  all.slice(roots.length).forEach((spec) => visit(spec, []));
+  all.slice(roots.length).forEach(visit);
   return ownerName === undefined ? ordered : ordered.slice(0, ownersAndImports);
 }

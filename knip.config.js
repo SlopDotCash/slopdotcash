@@ -223,7 +223,7 @@ export default {
         "vibestack/design/cli.ts",
         "vibestack/stories/cli.ts",
         "vibestack/remote-cache.ts",
-        "vibestack/chromium.ts",
+        "vibestack/remote/box.ts",
         "vibestack/*/test/*.test.ts",
         "vibestack/testing/test/fixture/*/src/*.{schema,contract}.{ts,vibe}"
       ],
@@ -231,6 +231,10 @@ export default {
         "deploy/**/*.ts",
         "vibestack/**/*.{ts,tsx,vibe,vibex}",
         "!vibestack/studio/**"
+      ],
+      "ignoreBinaries": [
+        "boat",
+        "systemd-run"
       ],
       "ignoreDependencies": [
         "lemmascript",

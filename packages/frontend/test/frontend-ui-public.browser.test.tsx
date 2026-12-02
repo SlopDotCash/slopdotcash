@@ -10,6 +10,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { overLimitNotice } from "../gen/backend__backlogRule.ts";
 import { pausedNotice } from "../gen/backend__intakeCap.ts";
 import { wantedLabelName } from "../gen/backend__mergeActivity.ts";
+import { charterFeed } from "../gen/backend__projectFeed.ts";
 import { promiseNoticeText } from "../gen/frontend__projections.ts";
 import { contributorPullSearchUrl, type RegisteredRepository } from "@repo/points/client";
 import { formatDateTime } from "../src/app/format.ts";
@@ -18,7 +19,7 @@ import { loginPath } from "../src/platform/environment.ts";
 import { paidCycle } from "../src/screens/cycles/fixtures.ts";
 import { pointsText } from "../src/screens/cycles/labels.ts";
 import { FeeSetup, type FeePay, type PayAddress, openPayPage } from "../src/screens/fee/payFlow.vibe";
-import { formatMonth } from "../src/screens/projects/summary.ts";
+import { formatDate, formatMonth } from "../src/screens/projects/summary.ts";
 import { WalletChoice, walletChoiceServices } from "../src/wallets/core/discovery.vibe";
 import { sessionSlots } from "../src/wallets/core/slots.ts";
 import { depositedKey, feeDepositKey, publishedSolanaTerms, publishedSolanaWay, publishedTerms } from "../src/wallets/fee/feeCalls.ts";
@@ -812,6 +813,84 @@ describe("Pause new contributors while the review queue is full", () => {
     await shown({ text: pausedNotice, exact: true }).toMatchObject({ visible: true });
     const work = named("region", "Suggested work");
     await shown(named("link", wantedIssue.title, { exact: false, within: work })).toMatchObject({ visible: true, href: wantedIssue.url });
+  });
+});
+
+const charter = pool(charterFeed.projectId, 1451, "300000000", "$300");
+const noFeed = pool("j4-no-feed", 1452, "300000000", "$300");
+const bluesky = "public.api.bsky.app";
+const conversation = named("region", "Conversation");
+
+function blueskyPost(did: string, handle: string, key: string, text: string, indexedAt: string, labels: ReadonlyArray<unknown> = []) {
+  return { uri: `at://${did}/app.bsky.feed.post/${key}`, cid: key, author: { did, handle, labels: [] }, record: { $type: "app.bsky.feed.post", text, createdAt: indexedAt }, indexedAt, labels };
+}
+
+const ownPost = blueskyPost(charterFeed.did, charterFeed.handle, "3own", "Anyone have an arm64 box\n\nrunning Ubuntu 24.04?", "2026-12-01T23:54:05.046Z");
+const reposted = blueskyPost("did:plc:builder", "builder.example", "3reposted", "Charter ran my node on the first try.", "2026-11-30T10:00:00.000Z");
+const hiddenRepost = blueskyPost("did:plc:labelled", "labelled.example", "3hidden", "A labelled post the project reposted.", "2026-11-29T10:00:00.000Z", [{ val: "spam" }]);
+const authorFeed = { feed: [{ post: ownPost }, { post: reposted, reason: { $type: "app.bsky.feed.defs#reasonRepost" } }, { post: hiddenRepost, reason: { $type: "app.bsky.feed.defs#reasonRepost" } }, { post: { uri: "not-a-post" } }] };
+const thread = {
+  thread: {
+    post: ownPost,
+    replies: [
+      { post: blueskyPost("did:plc:helper", "helper.example", "3first", "I have one.\u202e Ping me <b>here</b>\u0007", "2026-12-02T01:00:00.000Z") },
+      { post: blueskyPost("did:plc:spam", "spam.example", "3spam", "A reply Bluesky labelled.", "2026-12-02T00:30:00.000Z", [{ val: "spam" }]) },
+      { post: blueskyPost("did:plc:odd", "Not A Handle", "3odd", "A reply from an odd handle.", "2026-12-02T03:00:00.000Z") },
+      { post: blueskyPost(charterFeed.maintainerDid, "maintainer.example", "3maintainer", "Thanks, that helps.", "2026-12-02T02:00:00.000Z") },
+      { $type: "app.bsky.feed.defs#blockedPost", uri: "at://did:plc:blocked/app.bsky.feed.post/3blocked", blocked: true },
+    ],
+  },
+};
+
+// spec/frontend/projectFeed.md, "Story: See a project's public conversation on its page"; spec/backend/projectFeed.md, "Story: Follow a project's public conversation from its page"
+describe("See a project's public conversation on its page", () => {
+  // spec/frontend/projectFeed.md, "The feed section shows only for a listed project whose read succeeded with a post, and a project off the list is never asked for"; spec/backend/projectFeed.md, "A feed serves only a listed project that the public project read serves, and a failed Bluesky read serves nothing"; spec/backend/projectFeed.md, "A stranger's post or reply is served only without a moderation label and with text left after cleaning"; spec/backend/projectFeed.md, "A feed holds at most five recent posts with at most ten replies each, kept for five minutes"; spec/backend/projectFeed.md, "Only a project on the feed list has a feed, and the list holds Charter alone"
+  it("Charter's page shows its posts and filtered replies, and every other page and a failed read stay as they were", async () => {
+    for (const project of [charter, noFeed]) await list(project);
+    await site.allow("^503 GET /api/v1/project-feed/charter$", `^404 GET /api/v1/project-feed/${noFeed.id}$`, "^console Failed to load resource: the server responded with a status of (?:503|404)");
+    const work = named("region", "Suggested work");
+
+    expect((await site.open(`/projects/${charter.id}`)).status).toBe(200);
+    await shown(work).toMatchObject({ visible: true });
+    await expect.poll(() => site.asked(bluesky), { timeout: journeyMs }).toHaveLength(1);
+    await shown(conversation).toMatchObject({ count: 0 });
+    await shown({ text: "Follow on Bluesky" }).toMatchObject({ count: 0 });
+
+    await site.outbound(bluesky, "/xrpc/app.bsky.feed.getAuthorFeed", 200, authorFeed);
+    await site.outbound(bluesky, "/xrpc/app.bsky.feed.getPostThread", 200, thread);
+    expect((await site.open(`/projects/${charter.id}`)).status).toBe(200);
+    await shown(named("link", "Follow on Bluesky", { within: conversation })).toMatchObject({ visible: true, href: `https://bsky.app/profile/${charterFeed.handle}` });
+    await shown(named("link", formatDate(ownPost.indexedAt), { within: conversation })).toMatchObject({ visible: true, href: `https://bsky.app/profile/${charterFeed.did}/post/3own` });
+    await shown(named("link", `Reply on Bluesky to the post of ${formatDate(ownPost.indexedAt)}`, { within: conversation })).toMatchObject({ visible: true, href: `https://bsky.app/profile/${charterFeed.did}/post/3own` });
+    const said = await textOf(conversation);
+    expect(said).toContain(`Posts from @${charterFeed.handle} on Bluesky`);
+    const order = ["Anyone have an arm64 box", "@maintainer.example", "Thanks, that helps.", "@helper.example", "I have one. Ping me <b>here</b>", "@someone", "A reply from an odd handle.", "reposted from @builder.example", "Charter ran my node on the first try."].map((part) => said.indexOf(part));
+    expect(order).toEqual([...order].sort((left, right) => left - right));
+    expect(order.every((position) => position >= 0)).toBe(true);
+    expect(["A reply Bluesky labelled.", "A labelled post the project reposted.", "\u202e", "\u0007", "spam.example"].filter((part) => said.includes(part))).toEqual([]);
+    await accessible();
+    await site.view(320, 640, false);
+    await accessible();
+    const reached: string[] = [];
+    for (let pressed = 0; pressed < 80 && !reached.includes("Follow on Bluesky"); pressed += 1) {
+      await site.press("Tab");
+      reached.push((await site.focused()).name);
+    }
+    await site.press("Tab");
+    expect([reached.at(-1), (await site.focused()).name]).toEqual(["Follow on Bluesky", formatDate(ownPost.indexedAt)]);
+    await site.view(1280, readingHeight, false);
+    const asked = (await site.asked(bluesky)).map((url) => new URL(url));
+    expect(asked.map((url) => url.pathname)).toEqual(["/xrpc/app.bsky.feed.getAuthorFeed", "/xrpc/app.bsky.feed.getAuthorFeed", "/xrpc/app.bsky.feed.getPostThread"]);
+    expect([asked[1]?.searchParams.get("actor"), asked[2]?.searchParams.get("uri")]).toEqual([charterFeed.did, ownPost.uri]);
+
+    expect((await site.open(`/projects/${charter.id}`)).status).toBe(200);
+    await shown(conversation).toMatchObject({ visible: true });
+    expect((await site.open(`/projects/${noFeed.id}`)).status).toBe(200);
+    await shown(work).toMatchObject({ visible: true });
+    await shown(conversation).toMatchObject({ count: 0 });
+    expect((await site.fetch("GET", `/api/v1/project-feed/${noFeed.id}`)).status).toBe(404);
+    expect((await site.fetch("GET", `/api/v1/project-feed/${charter.id}?again=1`)).status).toBe(200);
+    expect(await site.asked(bluesky)).toHaveLength(3);
   });
 });
 

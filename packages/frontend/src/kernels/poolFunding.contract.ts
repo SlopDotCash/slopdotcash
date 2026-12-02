@@ -28,11 +28,22 @@ const start = (free: bigint, withdrawn = 0n, blockTime = "2026-12-01T00:04:00Z")
   blockTime: seconds(blockTime),
 });
 
+const novemberStart: FundingMonthStart = { period: november, freeBalance: 250_000_000n, totalGrossWithdrawn: 0n, blockTime: seconds("2026-11-15T13:00:00Z") };
+
+const newVaultOf = (monthStarts: ReadonlyArray<FundingMonthStart>, freeBalance: bigint, now: string): PoolFunding =>
+  poolFunding({
+    pool: { monthlyPool: true, deployments: [{ network: "base-mainnet", vault: VAULT }], capFor: () => 200_000_000n },
+    read: "PoolCurrent",
+    vaults: [{ network: "base-mainnet", vault: VAULT.toLowerCase(), freeBalance, totalGrossWithdrawn: 0n, monthStarts }],
+    networkPays,
+    nowMs: Date.parse(now),
+  });
+
 const fundingOf = ({ network = "base-mainnet", cap = () => 250_000_000n, vaults, now, twoVaults = false }: Case): PoolFunding =>
   poolFunding({
     pool: { monthlyPool: true, deployments: twoVaults ? [{ network, vault: VAULT }, { network, vault: OTHER_VAULT }] : [{ network, vault: VAULT }], capFor: cap },
     read: vaults === undefined ? "PoolLoading" : "PoolCurrent",
-    vaults: (vaults ?? []).map((vault) => ({ network: "base-mainnet", vault: VAULT.toLowerCase(), freeBalance: 250_000_000n, ...vault })),
+    vaults: (vaults ?? []).map((vault) => ({ network: "base-mainnet", vault: VAULT.toLowerCase(), freeBalance: 250_000_000n, ...vault, ...(vault.monthStarts === undefined ? {} : { monthStarts: [novemberStart, ...vault.monthStarts] }) })),
     networkPays,
     nowMs: Date.parse(now),
   });
@@ -164,3 +175,9 @@ export const openCyclesReadVaultFundingWhileClosedCyclesKeepCommittedMinor = vec
   const funding = fundingOf({ vaults, now });
   return cyclePoolFunding({ cycleId, fundingState, committedMinor, funding, deployments: [{ network: "base-mainnet", vault: VAULT }], vaults: fullVaults, networkPays });
 });
+
+export const aVaultCreatedMidMonthIsPromisedFromItsFirstRead = vectors<readonly [ReadonlyArray<FundingMonthStart>, bigint, string], Shown>([
+  [[[start(200_000_000n, 0n, "2026-12-01T14:27:00Z")], 200_000_000n, "2026-12-02T14:00:00Z"], { display: "PoolFunded", period: december, owed: 200_000_000n }],
+  [[[start(199_999_999n, 0n, "2026-12-01T14:27:00Z")], 199_999_999n, "2026-12-02T14:00:00Z"], { display: "PointsOnly", period: december }],
+  [[[novemberStart, start(400_000_000n, 0n, "2026-12-01T14:27:00Z")], 400_000_000n, "2026-12-02T14:00:00Z"], { display: "PointsOnly", period: december }],
+], ([starts, free, now]) => shownFunding(newVaultOf(starts, free, now)));

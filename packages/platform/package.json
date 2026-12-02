@@ -50,6 +50,7 @@
       "default": "./src/program.vibe"
     },
     "./entrypoints": "./src/entrypoints.ts",
+    "./refusal": "./src/refusal.ts",
     "./cache": {
       "types": "./.vibe/declarations/src/cache.d.vibe.ts",
       "default": "./src/cache.vibe"

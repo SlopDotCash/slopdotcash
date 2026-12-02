@@ -1535,7 +1535,7 @@
     },
     {
       "path": "spec/backend/index.md",
-      "sha256": "770b547b6b776280b1bbec3ba7cb1e65b6c402a025109902bb2ca72df3d54794",
+      "sha256": "452620c680d03dfe5027c7d11d82b9a1b8bdffa6c133d9631c6adef5dde080cc",
       "module": "backend",
       "stories": [],
       "rules": [],
@@ -1626,28 +1626,32 @@
           "line": 27
         },
         {
-          "target": "./intakeCap.md",
+          "target": "./projectFeed.md",
           "line": 28
         },
         {
-          "target": "./backlogRule.md",
+          "target": "./intakeCap.md",
           "line": 29
         },
         {
-          "target": "./readyLabelSettings.md",
+          "target": "./backlogRule.md",
           "line": 30
         },
         {
-          "target": "./submissionFeeTerms.md",
+          "target": "./readyLabelSettings.md",
           "line": 31
         },
         {
-          "target": "./submissionFeeSettings.md",
+          "target": "./submissionFeeTerms.md",
           "line": 32
         },
         {
-          "target": "./walletSignIn.md",
+          "target": "./submissionFeeSettings.md",
           "line": 33
+        },
+        {
+          "target": "./walletSignIn.md",
+          "line": 34
         }
       ]
     },
@@ -2451,6 +2455,70 @@
           "line": 435
         }
       ]
+    },
+    {
+      "path": "spec/backend/projectFeed.md",
+      "sha256": "ec6611589734452ba975e7f1bef82d463544bc112a4e3097ffd18970560f3e3c",
+      "module": "backend__projectFeed",
+      "stories": [
+        {
+          "heading": "Story: Follow a project's public conversation from its page",
+          "line": 13
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Follow a project's public conversation from its page / Only a project on the feed list has a feed, and the list holds Charter alone",
+          "line": 19,
+          "definitions": [
+            "FeedAccount",
+            "charterFeed",
+            "feedAccounts",
+            "feedAccountsOf",
+            "hasFeed",
+            "lawOnlyCharterHasAFeed",
+            "projectIdValues"
+          ]
+        },
+        {
+          "heading": "Story: Follow a project's public conversation from its page / A feed serves only a listed project that the public project read serves, and a failed Bluesky read serves nothing",
+          "line": 38,
+          "definitions": [
+            "FeedResult",
+            "feedResult",
+            "lawUnlistedProjectIsNotFound",
+            "lawClosedProjectIsNotFound",
+            "lawFailedReadServesNothing",
+            "lawListedReadableProjectIsServed"
+          ]
+        },
+        {
+          "heading": "Story: Follow a project's public conversation from its page / A feed holds at most five recent posts with at most ten replies each, kept for five minutes",
+          "line": 60,
+          "definitions": [
+            "feedPostLimit",
+            "feedReplyLimit",
+            "feedCacheSeconds",
+            "servedCount",
+            "lawServedCountIsBounded",
+            "lawServedCountNeverAdds"
+          ]
+        },
+        {
+          "heading": "Story: Follow a project's public conversation from its page / A stranger's post or reply is served only without a moderation label and with text left after cleaning",
+          "line": 79,
+          "definitions": [
+            "feedTextLimit",
+            "entryServed",
+            "lawLabelledStrangerIsLeftOut",
+            "lawBlankTextIsLeftOut",
+            "lawOwnPostWithTextIsServed",
+            "lawUnlabelledStrangerWithTextIsServed"
+          ]
+        }
+      ],
+      "imports": [],
+      "references": []
     },
     {
       "path": "spec/backend/projectRegistry.md",
@@ -11389,7 +11457,7 @@
     },
     {
       "path": "spec/frontend/index.md",
-      "sha256": "3dc0498eaad135ad5e7617fd1a6fe9e23056a123521d3a23f9a40a13c58a3f34",
+      "sha256": "e4b767964c542fe5b94a3d108e5d5ad45ee1897900bacd31094a1de5f476e730",
       "module": "frontend",
       "stories": [],
       "rules": [],
@@ -11512,20 +11580,24 @@
           "line": 40
         },
         {
-          "target": "./readyLabelForm.md",
+          "target": "./projectFeed.md",
           "line": 41
         },
         {
-          "target": "./feePages.md",
+          "target": "./readyLabelForm.md",
           "line": 42
         },
         {
-          "target": "./requestedRepos.md",
+          "target": "./feePages.md",
           "line": 43
         },
         {
-          "target": "./recordPages.md",
+          "target": "./requestedRepos.md",
           "line": 44
+        },
+        {
+          "target": "./recordPages.md",
+          "line": 45
         }
       ]
     },
@@ -12805,6 +12877,43 @@
       ]
     },
     {
+      "path": "spec/frontend/projectFeed.md",
+      "sha256": "0ed5d360319d3e886ef421d9481ec75a7338c0cb207be8990cb3552bad8b9720",
+      "module": "frontend__projectFeed",
+      "stories": [
+        {
+          "heading": "Story: See a project's public conversation on its page",
+          "line": 9
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: See a project's public conversation on its page / The feed section shows only for a listed project whose read succeeded with a post, and a project off the list is never asked for",
+          "line": 15,
+          "definitions": [
+            "FeedStatus",
+            "feedRequested",
+            "feedSectionShown",
+            "repliesShown",
+            "lawUnlistedProjectIsNeverAsked",
+            "lawFailedOrLoadingReadShowsNothing",
+            "lawEmptyFeedShowsNothing",
+            "lawListedReadyFeedShows",
+            "projectIdValues"
+          ]
+        }
+      ],
+      "imports": [
+        "backend__projectFeed"
+      ],
+      "references": [
+        {
+          "target": "../backend/projectFeed.md",
+          "line": 4
+        }
+      ]
+    },
+    {
       "path": "spec/frontend/projectLinks.md",
       "sha256": "24627b597613a6ead5d1bf0739b68d4241ff53b79fc733834e5f33a2836a0b39",
       "module": "frontend__projectLinks",
@@ -12847,7 +12956,7 @@
     },
     {
       "path": "spec/frontend/projections.md",
-      "sha256": "0a1771b54ac5d35e255007adc1f9cd5307f2a2b407dacd8f6f7e4f82bc775843",
+      "sha256": "c29b6dcd05ac840847c0a3226ea33c1b6cc7dc76ccd48d9033be5820cdd1bb1b",
       "module": "frontend__projections",
       "stories": [
         {
@@ -12868,15 +12977,15 @@
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness",
-          "line": 445
+          "line": 450
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded",
-          "line": 508
+          "line": 513
         },
         {
           "heading": "Story: See my contributor allocation on Payouts",
-          "line": 620
+          "line": 625
         }
       ],
       "rules": [
@@ -13011,7 +13120,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / An owner's honor-system promise shows this month's amount as promised, never as vault-backed",
-          "line": 326,
+          "line": 331,
           "definitions": [
             "PromiseWarning",
             "PromiseFacts",
@@ -13027,7 +13136,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted",
-          "line": 372,
+          "line": 377,
           "definitions": [
             "FundingTag",
             "listedAmount",
@@ -13043,7 +13152,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / Slop's pages refuse a withdrawal below the promised amount",
-          "line": 412,
+          "line": 417,
           "definitions": [
             "withdrawalAllowedOnSlopPages",
             "lawWithdrawalKeepsPromise",
@@ -13056,7 +13165,7 @@
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness / The cycle page lists public cuts with distinct loading, error, empty and list states",
-          "line": 447,
+          "line": 452,
           "definitions": [
             "CutListView",
             "noCutsText",
@@ -13068,7 +13177,7 @@
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness / The merge line stays hidden until a repository is read, and a failed read shows its date",
-          "line": 473,
+          "line": 478,
           "definitions": [
             "MergeRow",
             "MergeLine",
@@ -13085,7 +13194,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / The public page offers only a deposit, after the no-refund disclosure",
-          "line": 514,
+          "line": 519,
           "definitions": [
             "SavedFunding",
             "PublicFunding",
@@ -13102,7 +13211,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / Free funds show how many whole months of the current amount they cover",
-          "line": 547,
+          "line": 552,
           "definitions": [
             "FreeRead",
             "Coverage",
@@ -13119,7 +13228,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / \"Funded by\" lists finalized deposits, naming a depositor only by a single public account",
-          "line": 584,
+          "line": 589,
           "definitions": [
             "FundersView",
             "noFundersText",
@@ -13131,7 +13240,7 @@
         },
         {
           "heading": "Story: See my contributor allocation on Payouts / Payouts shows only the signed-in account's allocation row, and a failed read is unavailable, never absent",
-          "line": 626,
+          "line": 631,
           "definitions": [
             "AllocationRecipient",
             "AllocationFile",
@@ -13154,7 +13263,7 @@
         },
         {
           "heading": "Story: See my contributor allocation on Payouts / The row is Sent with a transfer, Unclaimed after the final batch, Scheduled with a timely wallet, and otherwise Awaiting wallet until the deadline and Unclaimed from it",
-          "line": 685,
+          "line": 690,
           "definitions": [
             "timelyAllocationWallet",
             "allocationDisplay",
@@ -13203,51 +13312,51 @@
         },
         {
           "target": "../settlement/vaultSnapshots.md",
-          "line": 275
+          "line": 280
         },
         {
           "target": "./vaultLocks.md",
-          "line": 281
+          "line": 286
         },
         {
           "target": "./presentation.md",
-          "line": 332
+          "line": 337
         },
         {
           "target": "./poolListing.md",
-          "line": 342
+          "line": 347
         },
         {
           "target": "./vaultLocks.md",
-          "line": 421
+          "line": 426
         },
         {
           "target": "../settlement/monthly.md",
-          "line": 449
+          "line": 454
         },
         {
           "target": "./requests.md",
-          "line": 452
+          "line": 457
         },
         {
           "target": "../backend/mergeActivity.md",
-          "line": 476
+          "line": 481
         },
         {
           "target": "../settlement/vaultDeposits.md",
-          "line": 586
+          "line": 591
         },
         {
           "target": "../settlement/vaultDeposits.md",
-          "line": 594
+          "line": 599
         },
         {
           "target": "../settlement/contributorAllocation.md",
-          "line": 638
+          "line": 643
         },
         {
           "target": "../ui/status.md",
-          "line": 695
+          "line": 700
         }
       ]
     },
@@ -18120,7 +18229,7 @@
     },
     {
       "path": "spec/points/authorship.md",
-      "sha256": "afe3c13f47d4f8853041a5fcf2ca57efcd76c2be38678b9abc8d7c47e16651c5",
+      "sha256": "bfca65cbe27498f023e48f5fd7bdbd82234b0560443a0610360a7ef2fcda007a",
       "module": "points__authorship",
       "stories": [
         {
@@ -18307,7 +18416,9 @@
           "definitions": [
             "CreditSelection",
             "requiresNativeTextProof",
-            "lawVerifiedTextRequiredForAutomaticRolling",
+            "unresolvedWithTextProof",
+            "lawMissingTextProofAddsNoHold",
+            "lawCompleteTextProofFollowsTheSource",
             "freshCreditHeld",
             "scoredDigestsAfter",
             "lawLegacyScoringNeverHeld",
@@ -18318,7 +18429,7 @@
         },
         {
           "heading": "Story: Hold fresh implementation credit the census cannot prove / Earlier accepted work owns its commits across windows, and a standalone assessment that overlaps it waits for joint review",
-          "line": 431,
+          "line": 443,
           "definitions": [
             "ownsAcceptedOrdinaryCommit",
             "usesEarlierOwners",
@@ -18648,18 +18759,18 @@
     },
     {
       "path": "spec/points/collectionMemo.md",
-      "sha256": "b7256027c4bc1e63ff63e7199d8e00b5f1316babcc9da9a5a21a1ece7c412700",
+      "sha256": "bc3f90de4d23cdf92c4931fbde28865e9dd750674ac0a8a95cc88e9bde16094a",
       "module": "points__collectionMemo",
       "stories": [
         {
           "heading": "Story: Reach the same collection with fewer reads",
-          "line": 36
+          "line": 45
         }
       ],
       "rules": [
         {
           "heading": "Story: Reach the same collection with fewer reads / Only a trusted main collection may use a collection memo, and a memo produced after now fails the collection",
-          "line": 42,
+          "line": 51,
           "definitions": [
             "auditOneIn",
             "changedCodeAuditOneIn",
@@ -18686,7 +18797,7 @@
         },
         {
           "heading": "Story: Reach the same collection with fewer reads / A collection runs in full without a usable memo, when forced or when the attribution rules changed",
-          "line": 93,
+          "line": 102,
           "definitions": [
             "modeReason",
             "modeFor",
@@ -18708,7 +18819,7 @@
         },
         {
           "heading": "Story: Reach the same collection with fewer reads / Commit statistics are reused only for the same repository node, commit node and object id",
-          "line": 151,
+          "line": 160,
           "definitions": [
             "CommitLine",
             "commitLineFor",
@@ -18721,7 +18832,7 @@
         },
         {
           "heading": "Story: Reach the same collection with fewer reads / A collection reuses an earlier answer only while every input it was derived from is unchanged",
-          "line": 170,
+          "line": 179,
           "definitions": [
             "audited",
             "auditedAt",
@@ -18752,7 +18863,7 @@
         },
         {
           "heading": "Story: Reach the same collection with fewer reads / The next memo records exactly the live version of every fenced answer and is written only after the snapshot",
-          "line": 241,
+          "line": 256,
           "definitions": [
             "canComputeLive",
             "computeLive",
@@ -18776,7 +18887,7 @@
         },
         {
           "heading": "Story: Reach the same collection with fewer reads / A collection that stops before its snapshot keeps the answers it recorded and the earlier answers it did not reach",
-          "line": 291,
+          "line": 332,
           "definitions": [
             "carriedPrior",
             "partialMemo",
@@ -18789,7 +18900,7 @@
         },
         {
           "heading": "Story: Reach the same collection with fewer reads / Simulation samples include a matching, a changed-rules, a changed-code, an expired and a future memo, and a held earlier answer",
-          "line": 330,
+          "line": 371,
           "definitions": [
             "matchingMemo",
             "expiredMemo",
@@ -22328,7 +22439,7 @@
     },
     {
       "path": "spec/points/workUnits.md",
-      "sha256": "8aa444b46ddb7d4e41d65aba5fa8a999acc0874d94132346427faa0aef95131f",
+      "sha256": "5f333a80695c3846f66d620804c8a1e14d14fc3abf81da54590bccee9792fc25",
       "module": "points__workUnits",
       "stories": [
         {
@@ -22405,7 +22516,7 @@
         },
         {
           "heading": "Story: Value one logical work unit once / Simulation samples join stacked PRs, refuse forks and classify promotions",
-          "line": 146,
+          "line": 151,
           "definitions": [
             "gValues",
             "unitValues",
@@ -23465,7 +23576,7 @@
     },
     {
       "path": "spec/security/enforcement.md",
-      "sha256": "7010030a758fa51d99bd026a82a00a1ad2cb3f49e28b1af57821864270eac0a9",
+      "sha256": "8ce7f451da7fe326937664d1086d6d8d31ae0137f44d305a569cdfb20e48d389",
       "module": "security__enforcement",
       "stories": [
         {
@@ -23478,11 +23589,11 @@
         },
         {
           "heading": "Story: Two eligible contributors pause a project and a fresh clean scan resumes it",
-          "line": 470
+          "line": 472
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently",
-          "line": 652
+          "line": 654
         }
       ],
       "rules": [
@@ -23641,7 +23752,7 @@
         },
         {
           "heading": "Story: Exempt only by the frozen set or an audited owner-approved grant / Revocation is its own audited record and restores ordinary admission",
-          "line": 444,
+          "line": 446,
           "definitions": [
             "RevokeRequest",
             "canRevokeExemption",
@@ -23652,7 +23763,7 @@
         },
         {
           "heading": "Story: Two eligible contributors pause a project and a fresh clean scan resumes it / Flagger standing is read at filing time and bound to the current revision",
-          "line": 472,
+          "line": 474,
           "definitions": [
             "StandingRead",
             "FlagStanding",
@@ -23664,7 +23775,7 @@
         },
         {
           "heading": "Story: Two eligible contributors pause a project and a fresh clean scan resumes it / The second distinct active flag quarantines a clear project and later flags only record",
-          "line": 501,
+          "line": 503,
           "definitions": [
             "canFlag",
             "flag",
@@ -23683,7 +23794,7 @@
         },
         {
           "heading": "Story: Two eligible contributors pause a project and a fresh clean scan resumes it / Flag evidence text is readable only by its reporter and administrators, and the public sees only the restriction",
-          "line": 541,
+          "line": 543,
           "definitions": [
             "FlagView",
             "flagView",
@@ -23694,7 +23805,7 @@
         },
         {
           "heading": "Story: Two eligible contributors pause a project and a fresh clean scan resumes it / A fresh clean scan of every repository lifts a flag-only pause",
-          "line": 567,
+          "line": 569,
           "definitions": [
             "PinState",
             "PinRead",
@@ -23718,7 +23829,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / A moderator quarantines a clear project or bans it, and decides a service ban",
-          "line": 654,
+          "line": 656,
           "definitions": [
             "independent",
             "canQuarantine",
@@ -23735,7 +23846,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / The steward, the listing account or a moderator files one open project appeal",
-          "line": 708,
+          "line": 710,
           "definitions": [
             "canRequestAppeal",
             "requestAppeal",
@@ -23745,7 +23856,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / Account entries share the project journal without changing its restriction",
-          "line": 739,
+          "line": 741,
           "definitions": [
             "activeAccountBan",
             "accountAppealOpenFor",
@@ -23765,7 +23876,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / An independent moderator reinstates only after fresh clean scans of every repository",
-          "line": 822,
+          "line": 824,
           "definitions": [
             "canObservePins",
             "observePins",
@@ -23779,7 +23890,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / Restriction state, appeals and findings stay consistent",
-          "line": 854,
+          "line": 856,
           "definitions": [
             "alwaysClearHoldsNoRestrictionState",
             "alwaysRestrictedEpoch",
@@ -23798,7 +23909,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / Journals only append and lifting a human restriction needs its decision",
-          "line": 889,
+          "line": 891,
           "definitions": [
             "keeps",
             "stepJournalsOnlyAppend",
@@ -23810,7 +23921,7 @@
         },
         {
           "heading": "Story: Moderators restrict, decide malice and decide appeals independently / Reachable outcomes",
-          "line": 934,
+          "line": 936,
           "definitions": [
             "sometimesFlagPaused",
             "sometimesFlagPauseLifted",
@@ -23881,11 +23992,11 @@
         },
         {
           "target": "../backend/access.md",
-          "line": 666
+          "line": 668
         },
         {
           "target": "../backend/access.md",
-          "line": 776
+          "line": 778
         }
       ]
     },
@@ -35339,7 +35450,7 @@
     },
     {
       "path": "spec/slopbot/historyReadAhead.md",
-      "sha256": "4dad975edc4d5ea4ce608cc2cc790d77b433ff48590d35b0beb44bddd4e44e4a",
+      "sha256": "93f821e06f48a8d2dd1aa3eee7572609660a614e8372bc52c4f127a1f37a5355",
       "module": "slopbot__historyReadAhead",
       "stories": [
         {
@@ -35409,8 +35520,20 @@
           ]
         },
         {
-          "heading": "Story: Save waiting on the first history pages without changing a decision / Simulation samples cover no read-ahead, a bounded window, a non-empty page and a dropped one",
+          "heading": "Story: Save waiting on the first history pages without changing a decision / A collection answers every history page from one copy of each repository's journals when the feed serves them",
           "line": 164,
+          "definitions": [
+            "copyComplete",
+            "copyAnswers",
+            "copyReadsAhead",
+            "lawShortCopyRefused",
+            "lawCopyKeepsOneBoundary",
+            "lawCopyReadsNothingAhead"
+          ]
+        },
+        {
+          "heading": "Story: Save waiting on the first history pages without changing a decision / Simulation samples cover no read-ahead, a bounded window, a non-empty page and a dropped one",
+          "line": 219,
           "definitions": [
             "concurrencyValues",
             "outcomeCountValues",
@@ -35431,6 +35554,10 @@
         {
           "target": "./valueHistory.md",
           "line": 15
+        },
+        {
+          "target": "./publicFeeds.md",
+          "line": 169
         }
       ]
     },
@@ -36082,7 +36209,7 @@
     },
     {
       "path": "spec/slopbot/publicFeeds.md",
-      "sha256": "f47beefc22459c42dd700fc49c5b40070d4ef3e9ca19117bfc7735a1aec3cd31",
+      "sha256": "d3f88f8d4b801864b59b0400f06ab6bc2c0f5492f7192bcddba2e57b7c2f7c8b",
       "module": "slopbot__publicFeeds",
       "stories": [
         {
@@ -36101,6 +36228,8 @@
             "FeedAnswer",
             "feedPageSize",
             "penaltyQueryValid",
+            "pullQueryValid",
+            "journalQueryValid",
             "historyQueryValid",
             "feedSchema",
             "feedQueryValid",
@@ -36112,13 +36241,14 @@
             "lawPageNeverExceedsSize",
             "penaltyQuery",
             "historyQuery",
+            "journalQuery",
             "sampleQueryValues",
             "availableValues"
           ]
         },
         {
           "heading": "Story: Serve published history from stored records only / Each feed keeps its published schema id: slop-penalties:v1, slop-penalty-history:v1, slop-value-history:v1, slop-work-unit-history:v1",
-          "line": 93,
+          "line": 104,
           "definitions": [
             "lawSchemaIdsArePublished",
             "lawHistoryFlagSelectsHistorySchema"
@@ -36126,15 +36256,31 @@
         },
         {
           "heading": "Story: Serve published history from stored records only / A joint work-unit page requires a through bound",
-          "line": 110,
+          "line": 122,
           "definitions": [
             "lawLaterJointPageNeedsThrough",
             "lawThroughNeverBeforeAfter"
           ]
         },
         {
+          "heading": "Story: Serve published history from stored records only / A whole-journal page serves one registered repository's records up to a through bound",
+          "line": 139,
+          "definitions": [
+            "journalPageBytes",
+            "journalRowFits",
+            "lawJournalTakesNoPull",
+            "lawLaterJournalPageNeedsThrough",
+            "lawJournalFlagOnlyOne",
+            "lawJournalFlagSelectsJournalSchema",
+            "lawFirstJournalRowAlwaysFits",
+            "lawJournalPageNeverExceedsSize",
+            "positionValues",
+            "bytesBeforeValues"
+          ]
+        },
+        {
           "heading": "Story: Serve published history from stored records only / The per-repository summary counts reviewed, blocked, labeled, closed, reopened and appealed items from D1 only",
-          "line": 127,
+          "line": 188,
           "definitions": [
             "ItemActivity",
             "RepositorySummary",

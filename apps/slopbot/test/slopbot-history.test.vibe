@@ -1,10 +1,23 @@
 // spec/slopbot/publicFeeds.md, "Story: Serve published history from stored records only"; spec/slopbot/historicalImport.md, "Story: An administrator imports a pre-November subscription assessment once"; spec/slopbot/valueHistory.md, "Story: Recover complete history at a fixed sequence boundary"
+import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, layer } from "@effect/vitest"
 import type { D1Database } from "@repo/platform/bindings"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { systemGit } from "@repo/platform/git"
+import { outboundVia } from "@repo/platform/http"
 import { bundle, database, migrate, startWorker } from "@repo/platform/testing"
 import { type GitHubFake, githubFake } from "@repo/platform/testing/github"
+import { type Handler, internet } from "@repo/platform/testing/internet"
 import { migrationsDir } from "@repo/platform/testing/paths"
+import { asFetch } from "@repo/platform/testing/quotes"
+import { graphqlClient } from "@repo/points/collect"
+import { type CensusOutcome, ValueInputs } from "@repo/ports/points"
+import { historyOrigin } from "@repo/ports/slopbot"
+import { collectValueInputs } from "../src/value/collect/inputs.vibe"
+import { copySwitchedOff } from "../src/value/collect/journalCopy.vibe"
+import type { RegisteredRepository } from "../src/value/evidence/types.vibe"
+import { recordedConsole } from "./support/collectWorld.vibe"
+import { acceptanceRecorder, bindingOf, githubOver, outcomeOf, patchCommitPages, policyOf, recordOf, seeded as evidenceWorld } from "./support/evidenceWorker.vibe"
 import { journeyBuild } from "./support/journey.vibe"
 
 const worker = "https://slopbot.test"
@@ -32,6 +45,7 @@ interface Ask {
 service History {
   readonly db: D1Database
   readonly github: GitHubFake
+  readonly feed: Handler
   fetch(url: string, ask?: Ask): Answer!!
 }
 
@@ -71,6 +85,30 @@ effect function appendJoint(db: D1Database, sources: ReadonlyArray<number>, clai
   const recordJson = jointRecord(sources, claims, supersedes, digit)
   const digest = try sha256Hex(recordJson)
   try promise(() => db.prepare("INSERT INTO slopbot_work_unit_journal (record_digest, assessment_key, project_id, source_digest, record_json, recorded_at) VALUES (?, ?, 'alpha', ?, ?, ?)").bind(digest, digit.repeat(63) + "e", digit.repeat(64), recordJson, seededAt).run())
+  return digest
+}
+
+function valueRecord(pull: number, digit: string, padding: number) {
+  return JSON.stringify({
+    schemaVersion: "slop-value-record:v1",
+    projectId: "alpha",
+    repository: "ada/alpha",
+    repositoryNodeId: "R_alpha01",
+    repositoryDatabaseId: 7001,
+    pullRequestNodeId: `PR_${pull}`,
+    pullRequestNumber: pull,
+    headSha: digit.repeat(40),
+    sourceDigest: digit.repeat(64),
+    supersedes: null,
+    revisionReason: null,
+    padding: "p".repeat(padding),
+  })
+}
+
+effect function appendValue(db: D1Database, pull: number, digit: string, padding = 0) {
+  const recordJson = valueRecord(pull, digit, padding)
+  const digest = try sha256Hex(recordJson)
+  try promise(() => db.prepare("INSERT INTO slopbot_value_journal (record_digest, assessment_key, repository_node_id, pull_request_node_id, head_sha, source_digest, supersedes, record_json, recorded_at) VALUES (?, ?, 'R_alpha01', ?, ?, ?, NULL, ?, ?)").bind(digest, digit.repeat(63) + "f", `PR_${pull}`, digit.repeat(40), digit.repeat(64), recordJson, seededAt).run())
   return digest
 }
 
@@ -127,6 +165,10 @@ const Started = Layer.effect(History, effect {
   return {
     db,
     github,
+    feed: (request) => {
+      const { pathname, search } = new URL(request.url)
+      return mf.dispatchFetch(`${worker}${pathname}${search}`)
+    },
     fetch: (url, ask = {}) => promise(async () => {
       const headers: Record<string, string> = {
         ...ask.cookie === undefined ? {} : { cookie: `__Host-slop_points=${ask.cookie}` },
@@ -385,6 +427,192 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
       repeated: [200, joint.body],
       rows: 1,
       context: [200, [jointReceipt.recordDigest]],
+    })
+  })
+
+  it.effect('A whole-journal request answers a registered repository\'s records up to a fixed sequence in pages bounded by count and bytes (spec/slopbot/publicFeeds.md, "A whole-journal page serves one registered repository\'s records up to a through bound")', () => effect {
+    const db = (try History).db
+    const stored = try count("SELECT MAX(sequence) AS n FROM slopbot_work_unit_journal")
+    const open = try call(`${worker}/v1/work-unit-assessments?repository=ada/alpha&journal=1`)
+    const jointAll = try call(`${worker}/v1/work-unit-assessments?repository=ada/alpha&journal=1&through=4`)
+    const jointBody = jointAll.body as { readonly records: ReadonlyArray<{ readonly sequence: number; readonly record_digest: string; readonly record_json: string }>; readonly repositoryNodeId: unknown; readonly pullRequestNumber?: unknown }
+    const lone = try appendJoint(db, [8], ["5"], [], "5")
+    const pinned = try call(`${worker}/v1/work-unit-assessments?repositoryNodeId=R_alpha01&journal=1&through=4`)
+    const later = try call(`${worker}/v1/work-unit-assessments?repositoryNodeId=R_alpha01&journal=1&after=4&through=${stored + 1}`)
+    const laterBody = later.body as typeof jointBody
+    const elsewhere = try call(`${worker}/v1/work-unit-assessments?repository=ada/bravo&journal=1&through=${stored + 1}`)
+    const elsewhereBody = elsewhere.body as typeof jointBody
+    const perPull = try call(`${worker}/v1/work-unit-assessments?repository=ada/alpha&pull=5&through=4`)
+    const perPullBody = perPull.body as typeof jointBody
+    try same({
+      open: shape(open),
+      all: shape(jointAll),
+      sequences: jointBody.records.map((record) => record.sequence),
+      digestsMatch: try Effect.forEach(jointBody.records, (record) => Effect.map(sha256Hex(record.record_json), (digest) => digest === record.record_digest)),
+      nodeId: jointBody.repositoryNodeId,
+      pull: "pullRequestNumber" in jointBody,
+      cache: jointAll.headers["cache-control"],
+      sameBoundary: pinned.text === jointAll.text,
+      later: shape(later),
+      laterDigests: laterBody.records.map((record) => record.record_digest),
+      elsewhere: [elsewhere.status, elsewhereBody.repositoryNodeId, elsewhereBody.records.some((record) => record.record_digest === lone || record.sequence <= 4)],
+      samePullBytes: JSON.stringify(perPullBody.records) === JSON.stringify(jointBody.records),
+    }, {
+      open: { status: 200, schema: "slop-work-unit-journal:v1", records: 4, nextAfter: null, through: stored, total: 4 },
+      all: { status: 200, schema: "slop-work-unit-journal:v1", records: 4, nextAfter: null, through: 4, total: 4 },
+      sequences: [1, 2, 3, 4],
+      digestsMatch: [true, true, true, true],
+      nodeId: "R_alpha01",
+      pull: false,
+      cache: "no-store",
+      sameBoundary: true,
+      later: { status: 200, schema: "slop-work-unit-journal:v1", records: 1, nextAfter: null, through: stored + 1, total: 5 },
+      laterDigests: [lone],
+      elsewhere: [200, "R_bravo02", false],
+      samePullBytes: true,
+    })
+
+    const small = try appendValue(db, 20, "6")
+    const large = [try appendValue(db, 21, "7", 600_000), try appendValue(db, 22, "8", 600_000), try appendValue(db, 23, "9", 600_000)]
+    const firstPage = try call(`${worker}/v1/value-assessments?repository=ada/alpha&journal=1`)
+    const firstBody = firstPage.body as { readonly records: ReadonlyArray<{ readonly sequence: number; readonly record_digest: string }>; readonly nextAfter: number; readonly throughSequence: number }
+    const secondPage = try call(`${worker}/v1/value-assessments?repository=ada/alpha&journal=1&after=${firstBody.nextAfter}&through=${firstBody.throughSequence}`)
+    const secondBody = secondPage.body as typeof firstBody
+    const perPullValue = try call(`${worker}/v1/value-assessments?repository=ada/alpha&pull=20`)
+    const perPullValueBody = perPullValue.body as typeof firstBody
+    const otherRepository = try call(`${worker}/v1/value-assessments?repositoryNodeId=R_bravo02&journal=1&through=${firstBody.throughSequence}`)
+    const otherBody = otherRepository.body as { readonly records: ReadonlyArray<{ readonly record_digest: string }>; readonly repositoryNodeId: unknown }
+    try same({
+      first: shape(firstPage),
+      firstDigests: firstBody.records.map((record) => record.record_digest),
+      second: shape(secondPage),
+      secondDigests: secondBody.records.map((record) => record.record_digest),
+      perPull: perPullValueBody.records.map((record) => record.record_digest),
+      other: [otherRepository.status, otherBody.repositoryNodeId, otherBody.records.some((record) => [small, ...large].includes(record.record_digest))],
+    }, {
+      first: { status: 200, schema: "slop-value-journal:v1", records: 3, nextAfter: firstBody.records[2]?.sequence, through: firstBody.throughSequence, total: 4 },
+      firstDigests: [small, large[0], large[1]],
+      second: { status: 200, schema: "slop-value-journal:v1", records: 1, nextAfter: null, through: firstBody.throughSequence, total: 4 },
+      secondDigests: [large[2]],
+      perPull: [small],
+      other: [200, "R_bravo02", false],
+    })
+
+    const refusals = [
+      try call(`${worker}/v1/value-assessments?repository=ada/alpha&journal=2`),
+      try call(`${worker}/v1/value-assessments?repository=ada/alpha&journal=1&pull=20`),
+      try call(`${worker}/v1/value-assessments?repository=ada/alpha&journal=1&after=1`),
+      try call(`${worker}/v1/value-assessments?repository=ada/alpha&journal=1&after=3&through=2`),
+      try call(`${worker}/v1/work-unit-assessments?repository=ada/alpha&journal=1&after=1`),
+      try call(`${worker}/v1/work-unit-assessments?repository=ada/nowhere&journal=1`),
+      try call(`${worker}/v1/value-assessments?repository=ada/alpha&pull=20&journal=`),
+      try call(`${worker}/v1/value-assessments?repository=ada/alpha&journal=1&through=99999`),
+      try call(`${worker}/v1/work-unit-assessments?repository=ada/alpha&journal=1&through=99999`),
+    ]
+    try same(refusals.map((answer) => [answer.status, answer.text]), [
+      [400, '{"error":"Invalid value-history query"}'],
+      [400, '{"error":"Invalid value-history query"}'],
+      [400, '{"error":"Invalid value-history query"}'],
+      [400, '{"error":"Invalid value-history query"}'],
+      [400, '{"error":"Invalid value-history query"}'],
+      [400, '{"error":"Invalid value-history query"}'],
+      [400, '{"error":"Invalid value-history query"}'],
+      [503, '{"error":"Value history is unavailable"}'],
+      [503, '{"error":"Value history is unavailable"}'],
+    ])
+  })
+
+  it.effect('A collection decides the same from one copy of two repositories\' journals as from the pages the feed serves one pull request at a time (spec/slopbot/historyReadAhead.md, "A collection answers every history page from one copy of each repository\'s journals when the feed serves them")', () => effect {
+    const { db, feed } = try History
+    const world = try evidenceWorld()
+    const gadgetsNodeId = "R_gadgets02"
+    try Effect.try(() => world.fake.world.addRepo({ id: 7399, owner: "ada", name: "gadgets", nodeId: gadgetsNodeId, files: { "README.md": "hello\n" } }))
+    const widgets = policyOf(world)
+    const gadgets: RegisteredRepository = { id: "ada/gadgets", projectId: "gadgets", integrationBranch: "main", expectedNodeId: null, aliases: [] }
+    const outcome = try outcomeOf(world, 1)
+    const census: ReadonlyArray<CensusOutcome> = [outcome, { id: "PR_gadget_1", url: "https://github.com/ada/gadgets/pull/1", number: 1, updatedAt: "2026-11-12T00:00:00Z", mergedAt: null }]
+    const binding = bindingOf(world, outcome.id, 1)
+    const elsewhere = { ...binding, repository: gadgets.id, repositoryNodeId: gadgetsNodeId, repositoryDatabaseId: 7399, pullRequestNodeId: "PR_gadget_77", pullRequestNumber: 77 }
+    const valueOf = (source: typeof binding, projectId: string) => JSON.stringify({ ...source, schemaVersion: "slop-value-record:v1", projectId, supersedes: null, revisionReason: null })
+    const revised = "Source group changed; automatic provisional reassessment"
+    const first = { ...recordOf(world, [binding]), legacyPredecessors: [try sha256Hex(valueOf(binding, widgets.projectId))], revisionReason: revised }
+    const firstJson = JSON.stringify(first)
+    const firstDigest = try sha256Hex(firstJson)
+    const successorJson = JSON.stringify({ ...first, sourceDigest: "c".repeat(64), supersedes: [firstDigest] })
+    const fillers = Array.from({ length: 120 }, (_, index) => valueOf({ ...binding, pullRequestNodeId: `PR_filler_${index}`, pullRequestNumber: 1001 + index }, widgets.projectId))
+    const projects = [[widgets.projectId, widgets.id, world.repositoryNodeId], [gadgets.projectId, gadgets.id, gadgetsNodeId]] as const
+    try promise(() => db.batch(projects.flatMap(([id, path, nodeId]) => [
+      db.prepare("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (?, 1, ?, ?, 'seed', ?)").bind(id, manifestOf(id, path, nodeId), sha, seededAt),
+      db.prepare("INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (?, 'active', 1, ?, ?, ?, ?)").bind(id, manifestOf(id, path, nodeId), sha, seededAt, seededAt),
+    ])))
+    const journalRows: ReadonlyArray<{ readonly json: string; readonly projectId?: string; readonly source?: typeof binding }> = [
+      { json: valueOf(binding, widgets.projectId), source: binding },
+      { json: firstJson, projectId: widgets.projectId },
+      ...fillers.map((json, index) => ({ json, source: { ...binding, pullRequestNodeId: `PR_filler_${index}` } })),
+      { json: successorJson, projectId: widgets.projectId },
+      { json: valueOf(elsewhere, gadgets.projectId), source: elsewhere },
+      { json: JSON.stringify({ ...recordOf(world, [elsewhere]), projectId: gadgets.projectId, legacyPredecessors: [try sha256Hex(valueOf(elsewhere, gadgets.projectId))], revisionReason: revised }), projectId: gadgets.projectId },
+    ]
+    const keyed = try Effect.forEach(journalRows, (row) => effect {
+      const sourceDigest = /"sourceDigest":"([0-9a-f]{64})"/u.exec(row.json)?.[1] ?? ""
+      return { ...row, sourceDigest, digest: try sha256Hex(row.json), key: try sha256Hex(`key:${row.json}`) }
+    })
+    try promise(() => db.batch(keyed.map((row) => row.source !== undefined
+      ? db.prepare("INSERT INTO slopbot_value_journal (record_digest, assessment_key, repository_node_id, pull_request_node_id, head_sha, source_digest, supersedes, record_json, recorded_at) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)").bind(row.digest, row.key, row.source.repositoryNodeId, row.source.pullRequestNodeId, row.source.headSha, row.sourceDigest, row.json, seededAt)
+      : db.prepare("INSERT INTO slopbot_work_unit_journal (record_digest, assessment_key, project_id, source_digest, record_json, recorded_at) VALUES (?, ?, ?, ?, ?, ?)").bind(row.digest, row.key, row.projectId ?? "", row.sourceDigest, row.json, seededAt))))
+    const through = try count("SELECT MAX(sequence) AS n FROM slopbot_work_unit_journal")
+    const valueThrough = try count("SELECT MAX(sequence) AS n FROM slopbot_value_journal")
+    const hundredth = try count(`SELECT sequence AS n FROM slopbot_value_journal WHERE repository_node_id = '${world.repositoryNodeId}' ORDER BY sequence LIMIT 1 OFFSET 99`)
+    const collected = (journalCopy: boolean) => effect {
+      try patchCommitPages(world, world.head)
+      try patchCommitPages(world, world.merge)
+      const asked: string[] = []
+      const errors: string[] = []
+      const net = internet({ github: world.fake.handler, hosts: { [new URL(historyOrigin).host]: (request) => {
+        const { pathname, search } = new URL(request.url)
+        asked.push(`${pathname}${search}`)
+        return feed(request)
+      } } })
+      const outbound = outboundVia({ fetch: async (request) => asFetch(net.handler)(request) })
+      const services = Layer.mergeAll(githubOver(world), Layer.provide(graphqlClient({ token: Redacted.make(world.token) }), outbound), acceptanceRecorder().layer)
+      provide Layer.provide(collectValueInputs({ repositories: [widgets, gadgets], feedConcurrency: 6, journalCopy }), Layer.mergeAll(services, outbound, systemGit, NodeServices.layer)), Console.Console = recordedConsole(errors) {
+        const read = Effect.map((try ValueInputs).load({ value: census, attribution: [] }), (inputs) => ({ kind: "loaded" as const, inputs }))
+        const result = read catch (error) => ({ kind: error._tag, message: error.message })
+        return { result, asked, lines: errors.filter((line) => line.includes("value_history_journal")) }
+      }
+    }
+    const copied = try collected(true)
+    const paged = try collected(false)
+    const decided = ("inputs" in copied.result ? copied.result.inputs.jointValueDecisions : []).map(({ sourceId, decision }) => {
+      const fields: Readonly<Record<string, unknown>> = typeof decision === "object" && decision !== null ? { ...decision } : {}
+      return [sourceId, fields["latestDigest"], Array.isArray(fields["history"]) ? fields["history"].length : -1]
+    })
+    try same({
+      sameDecisions: JSON.stringify(copied.result) === JSON.stringify(paged.result),
+      kind: copied.result.kind,
+      joint: decided,
+      copiedOnly: copied.asked.every((path) => path.includes("journal=1")),
+      copiedAsked: copied.asked.map((path) => path.replace(/^\/v1\/(value|work-unit)-assessments\?/u, "$1 ").replace(/repository(NodeId)?=[^&]+&/u, "")),
+      copiedLines: copied.lines,
+      pagedJournals: paged.asked.filter((path) => path.includes("journal=1")),
+      pagedLegacy: paged.asked.some((path) => path.startsWith("/v1/value-assessments?") && path.includes("pull=1&")),
+      pagedLines: paged.lines,
+    }, {
+      sameDecisions: true,
+      kind: "loaded",
+      joint: [[outcome.id, try sha256Hex(successorJson), 2]],
+      copiedOnly: true,
+      copiedAsked: [
+        "work-unit journal=1&after=0",
+        "value journal=1&after=0",
+        `value journal=1&after=${hundredth}&through=${valueThrough}`,
+        `work-unit journal=1&after=0&through=${through}`,
+        "value journal=1&after=0",
+      ],
+      copiedLines: [JSON.stringify({ event: "value_history_journal_copied", repositories: 2, requests: 5, records: 125, throughSequence: through, pageByPage: 0 })],
+      pagedJournals: [],
+      pagedLegacy: true,
+      pagedLines: [JSON.stringify({ event: "value_history_journal_not_used", reason: copySwitchedOff })],
     })
   })
 })
