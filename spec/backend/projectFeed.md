@@ -2,8 +2,11 @@
 
 Operator decision, 1 December 2026 (project social feed, step 2): a project's
 page shows what the project's Bluesky account posted and what people answered,
-with a link to follow the account. The trial is Charter alone, and no owner
-setting turns a feed on. `GET /api/v1/project-feed/:id` is a public read with
+with a link to follow the account. No owner setting turns a feed on.
+Operator decision, 2 December 2026: the trial is paused and the feed list is
+empty. Charter's project feed moved from Bluesky to the public Telegram channel
+t.me/SlopCashWanted, so no project page shows a feed; the routes and the page
+stay, and a project shows a feed again only by being put back on the list. `GET /api/v1/project-feed/:id` is a public read with
 no session and no write. Slop reads Bluesky's public API
 (`public.api.bsky.app`) on the server and keeps a successful answer for five
 minutes, so a visitor's browser never calls Bluesky. The conversation stays on
@@ -16,22 +19,21 @@ change points, standings or pay.
 > public and what people answered, and to follow its account, without the page
 > depending on Bluesky being reachable.
 
-### Only a project on the feed list has a feed, and the list holds Charter alone
+### Only a project on the feed list has a feed, and the list is empty
 
 The list names each project's Bluesky account by its permanent identifier
 (DID), the handle the follow link shows, and the maintainer's own account.
-A project that is not on the list has no feed.
+A project that is not on the list has no feed. Since 2 December 2026 the list
+is empty, so no project has a feed (operator decision: Charter moved to the
+Telegram channel).
 
 ```quint
 type FeedAccount = { projectId: str, did: str, handle: str, maintainerDid: str }
-pure val charterFeed: FeedAccount =
-  { projectId: "charter", did: "did:plc:ebk3b5xh4mm67i7uyrrzg27t", handle: "charter.slop.cash",
-    maintainerDid: "did:plc:h5qxrmh3wwje3lcsyqeo5zm6" }
-pure val feedAccounts: List[FeedAccount] = List(charterFeed)
+pure val feedAccounts: List[FeedAccount] = []
 pure def feedAccountsOf(projectId: str): List[FeedAccount] =
   feedAccounts.select(account => account.projectId == projectId)
 pure def hasFeed(projectId: str): bool = feedAccounts.some(account => account.projectId == projectId)
-pure def lawOnlyCharterHasAFeed(projectId: str): bool = hasFeed(projectId) iff projectId == "charter"
+pure def lawNoProjectHasAFeed(projectId: str): bool = not(hasFeed(projectId))
 pure val projectIdValues = Set("charter", "slopdotcash", "")
 ```
 
@@ -53,8 +55,8 @@ pure def lawClosedProjectIsNotFound(projectId: str, blueskyRead: bool): bool =
   feedResult(projectId, false, blueskyRead) == FeedNotFound
 pure def lawFailedReadServesNothing(projectId: str, projectServed: bool): bool =
   feedResult(projectId, projectServed, false) != FeedServed
-pure def lawListedReadableProjectIsServed(projectServed: bool, blueskyRead: bool): bool =
-  (projectServed and blueskyRead) implies feedResult("charter", projectServed, blueskyRead) == FeedServed
+pure def lawListedReadableProjectIsServed(projectId: str, projectServed: bool, blueskyRead: bool): bool =
+  (hasFeed(projectId) and projectServed and blueskyRead) implies feedResult(projectId, projectServed, blueskyRead) == FeedServed
 ```
 
 ### A feed holds at most five recent posts with at most ten replies each, kept for five minutes
