@@ -486,9 +486,12 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
     try area.sql("DELETE FROM identity_rate_limits")
     const second = try started()
     const back = try returned(second.state, `iss=${encodeURIComponent(issuer)}&code=code-alice`, second.cookie)
+    const replacing = try started()
+    const replaced = try returned(replacing.state, `iss=${encodeURIComponent(issuer)}&code=code-alice`, `${replacing.cookie}; ${back.cookie}`)
+    const afterReplacing = [(try area.sql("SELECT did FROM bluesky_sessions")).length, shown(try area.request("/api/v1/bluesky/session", { headers: { cookie: back.cookie } }))[0], shown(try area.request("/api/v1/bluesky/session", { headers: { cookie: replaced.cookie } }))[0]]
     world.issued += 1
     taken()
-    const tokenRefused = try reply(back.cookie, "After the access token was revoked")
+    const tokenRefused = try reply(replaced.cookie, "After the access token was revoked")
     const tokenOutbound = listed(taken())
     const third = try started()
     const resumed = try returned(third.state, `iss=${encodeURIComponent(issuer)}&code=code-alice`, third.cookie)
@@ -522,6 +525,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
     const ending = (answer: Answer) => [...shown(answer), cookieOf(answer), (answer.headers["set-cookie"] ?? "").includes("Max-Age=0")]
     try same({
       back: [back.shown, resumed.shown],
+      afterReplacing,
       tokenRefused: ending(tokenRefused),
       tokenOutbound,
       refreshRefused: ending(refreshRefused),
@@ -537,6 +541,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       errors: area.outboundErrors,
     }, {
       back: [[303, "/projects/charter?bluesky=connected#conversation"], [303, "/projects/charter?bluesky=connected#conversation"]],
+      afterReplacing: [1, 401, 200],
       tokenRefused: [401, "not_signed_in", "__Host-slop_bsky=", true],
       tokenOutbound: ["GET public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed 200", `POST ${aliceServer}/xrpc/com.atproto.repo.createRecord 401`, `POST ${aliceServer}/xrpc/com.atproto.repo.createRecord 401`, "POST bsky.social/oauth/token 400"],
       refreshRefused: [401, "not_signed_in", "__Host-slop_bsky=", true],
