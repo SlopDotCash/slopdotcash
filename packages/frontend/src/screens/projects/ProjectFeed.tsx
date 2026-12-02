@@ -173,8 +173,11 @@ function Post({ post, handle, replying }: { post: FeedPost; handle: string; repl
 }
 
 function Conversation({ runtime, projectId, handle, posts }: { runtime: PageRuntime; projectId: string; handle: string; posts: ReadonlyArray<FeedPost> }) {
-  const [back] = useState(() => blueskyReturnOf(location.search));
-  if (back !== "NoReturn") writeQuery({ [blueskyOutcomeParameter]: "" }, false);
+  const [back] = useState(() => {
+    const returned = blueskyReturnOf(location.search);
+    if (returned !== "NoReturn") writeQuery({ [blueskyOutcomeParameter]: "" }, false);
+    return returned;
+  });
   const read = useMounted(runtime, () => readBlueskyVisit(back));
   const visit = read.status === "done" ? read.value : unread;
   const [ended, setEnded] = useState(false);
