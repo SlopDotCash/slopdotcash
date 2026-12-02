@@ -30764,18 +30764,18 @@
     },
     {
       "path": "spec/settlement/paymentInvestigation.md",
-      "sha256": "ac4d64e94e914ea035b8645cf20b9e680cb9db4d3d54595e577d975fe5bc5a86",
+      "sha256": "02e8506647d446a27ce310352043874079dcec165930f50cf012c7fe1d34dfef",
       "module": "settlement__paymentInvestigation",
       "stories": [
         {
           "heading": "Story: Index a finalized payout only to an authorized wallet",
-          "line": 32
+          "line": 35
         }
       ],
       "rules": [
         {
           "heading": "Story: Index a finalized payout only to an authorized wallet / An obligation starts reserved with immutable terms",
-          "line": 34,
+          "line": 37,
           "definitions": [
             "LedgerPhase",
             "Terms",
@@ -30792,7 +30792,7 @@
         },
         {
           "heading": "Story: Index a finalized payout only to an authorized wallet / Wallet authorizations are append-only history",
-          "line": 60,
+          "line": 65,
           "definitions": [
             "canRecordWallet",
             "recordWallet"
@@ -30800,7 +30800,7 @@
         },
         {
           "heading": "Story: Index a finalized payout only to an authorized wallet / A matching finalized payout is paid if its destination is authorized, otherwise held for investigation",
-          "line": 71,
+          "line": 76,
           "definitions": [
             "canIndexEvent",
             "indexEvent",
@@ -30810,7 +30810,7 @@
         },
         {
           "heading": "Story: Index a finalized payout only to an authorized wallet / A later authorization of the same destination clears the hold as paid",
-          "line": 87,
+          "line": 92,
           "definitions": [
             "canReindex",
             "reindex"
@@ -30818,7 +30818,7 @@
         },
         {
           "heading": "Story: Index a finalized payout only to an authorized wallet / Only the role the platform owner's decision names confirms misuse",
-          "line": 100,
+          "line": 105,
           "definitions": [
             "canRecordDecision",
             "recordDecision",
@@ -30829,7 +30829,7 @@
         },
         {
           "heading": "Story: Index a finalized payout only to an authorized wallet / Paid needs an authorized destination and every outcome keeps the finalized payout",
-          "line": 121,
+          "line": 126,
           "definitions": [
             "alwaysPaidAuthorized",
             "alwaysHeldUntilResolved",
@@ -30848,7 +30848,7 @@
         },
         {
           "heading": "Story: Index a finalized payout only to an authorized wallet / Simulation samples",
-          "line": 146,
+          "line": 151,
           "definitions": [
             "walletValues",
             "samplePayout",
@@ -30858,7 +30858,9 @@
           ]
         }
       ],
-      "imports": [],
+      "imports": [
+        "settlement__money"
+      ],
       "references": [
         {
           "target": "./evmScan.md",
@@ -30873,8 +30875,12 @@
           "line": 18
         },
         {
+          "target": "./money.md",
+          "line": 20
+        },
+        {
           "target": "./evmScan.md",
-          "line": 30
+          "line": 33
         }
       ]
     },
