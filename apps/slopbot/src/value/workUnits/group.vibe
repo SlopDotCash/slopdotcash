@@ -16,6 +16,7 @@ import { currentWorkUnitRecord } from "./store.vibe"
 import type { Policy, WorkUnitSource } from "./types.vibe"
 
 export const groupSourceLimit = 32
+export const groupCarrierCommitLimit = 100
 
 export interface GroupRepository extends RegisteredRepository {
   readonly current: string
@@ -43,6 +44,7 @@ schema CommitPull {
   readonly base: PullBase
 }
 schema RepositoryIdentity { readonly id: number; readonly node_id: string; readonly private: boolean }
+schema PullSize { readonly commits: number }
 
 function carrierMatches(pull: CommitPull, evidence: Evidence, current: string) {
   const repo = pull.base.repo
@@ -143,6 +145,10 @@ effect function visitSource(visit: Visit, startAt: number) {
   const identity = try answer(`/repos/${repository.id}`, RepositoryIdentity)
   if (identity === undefined || identity.private) return undefined
   if (!(try reads.authorize({ repository: repository.id, repositoryDatabaseId: identity.id, repositoryNodeId: identity.node_id }))) return undefined
+  if (visit.seed === undefined) {
+    const size = try answer(`/repos/${repository.id}/pulls/${selected.number}`, PullSize)
+    if (size === undefined || !Number.isSafeInteger(size.commits) || size.commits > groupCarrierCommitLimit) return undefined
+  }
   let evidence = visit.seed?.evidence ?? try collectEvidence({ repository: repository.id, number: selected.number, policy: repository, negotiatedDiff: true })
   if (
     evidence.pull.node_id !== selected.nodeId || evidence.repositoryDatabaseId !== identity.id ||

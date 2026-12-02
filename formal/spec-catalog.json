@@ -38257,7 +38257,7 @@
     },
     {
       "path": "spec/slopbot/workUnits.md",
-      "sha256": "df97809c07a7549803f8ef5ebbeeed873a8a7f9c546892179628fb8801f51522",
+      "sha256": "73898323d9b6873ef36042570d91b0242335cba8e82efff249abcd81c5743c65",
       "module": "slopbot__workUnits",
       "stories": [
         {
@@ -38266,7 +38266,7 @@
         },
         {
           "heading": "Story: Append a joint record that consumes every affected predecessor",
-          "line": 125
+          "line": 128
         }
       ],
       "rules": [
@@ -38287,7 +38287,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A referenced pull request that can never join the group is left out instead of holding it",
-          "line": 69,
+          "line": 72,
           "definitions": [
             "Discovery",
             "GroupJoin",
@@ -38301,7 +38301,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A complete partition assigns every claim to exactly one outcome",
-          "line": 105,
+          "line": 108,
           "definitions": [
             "completePartition",
             "lawPartialPartitionRefused",
@@ -38310,7 +38310,7 @@
         },
         {
           "heading": "Story: Append a joint record that consumes every affected predecessor / One transaction checks predecessors, legacy records, sources, claims and the publication fence",
-          "line": 127,
+          "line": 130,
           "definitions": [
             "JointRecord",
             "LegacyRecord",
@@ -38390,11 +38390,11 @@
         },
         {
           "target": "./historicalImport.md",
-          "line": 80
+          "line": 83
         },
         {
           "target": "./valueInference.md",
-          "line": 140
+          "line": 143
         }
       ]
     },
