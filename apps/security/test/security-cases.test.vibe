@@ -384,6 +384,7 @@ effect function legacyReceipts(cases: Cases.Shape) {
   const replayed = try createdAs(maintainer, record)
   try settledWork(cases)
   const [recordedCase] = try casesOf(cases, recordedReporter)
+  try orDie(Effect.try(() => Object.assign(cases.github.world.repo("slop-test/intake").advisories.find((found) => found.ghsaId === recordedAdvisory) ?? {}, { submission: null })))
   const analysed = try act(maintainer, String(recordedCase?.id ?? ""), "analyze")
   const recordedView = (try read(maintainer, String(recordedCase?.id ?? ""))).value?.case as { readonly analysis: { readonly summary: string | null; readonly sourceReportVersion: number | null } | null } | undefined
 
