@@ -127,11 +127,11 @@ export interface AttributionRecorder {
   observeOpaque(path: string): void
   observeFailure(path: string | undefined, error: GitHubFailure): void
   observeGraphql(query: string, variables: Readonly<Record<string, unknown>>, data: unknown): void
-  observeDiscussion(answer: unknown): void
+  observeDiscussion(variables: Readonly<Record<string, unknown>>, answer: unknown): void
   entry(outcomeId: string, fence: AttributionMemoFence, result: AttributionMemoResult | null): AttributionMemoEntry | undefined
 }
 
-export function attributionRecorder(spellings: ReadonlyArray<string>, repositoryDatabaseId: number): AttributionRecorder {
+export function attributionRecorder(spellings: ReadonlyArray<string>, repositoryDatabaseId: number, pullNumber: number): AttributionRecorder {
   const names = new Set(spellings.map((name) => name.toLowerCase()))
   const pulls = new Map<string, AttributionPullDependency>()
   const pullNumbers = new Set<number>()
@@ -181,6 +181,10 @@ export function attributionRecorder(spellings: ReadonlyArray<string>, repository
     incoming = nodes.map(normalizeIncoming).sort()
   }
 
+  function ownTimeline(variables: Readonly<Record<string, unknown>>) {
+    return variables["number"] === pullNumber && names.has(`${String(variables["owner"])}/${String(variables["name"])}`.toLowerCase())
+  }
+
   function restOf(path: string) {
     const listed = /^\/repos\/([^/]+)\/([^/?]+)(?:\/(.*))?$/u.exec(path)
     if (listed !== null && names.has(`${listed[1]}/${listed[2]}`.toLowerCase())) return { inside: true, rest: listed[3] }
@@ -221,7 +225,9 @@ export function attributionRecorder(spellings: ReadonlyArray<string>, repository
     observeFailure(path: string | undefined, error: GitHubFailure) {
       const answer = absence(error)
       if (path === undefined || answer === undefined) return refuse("a read failed")
-      if (!restOf(path).inside) return refuse(`read outside the repository: ${path.slice(0, 80)}`)
+      const { inside, rest } = restOf(path)
+      if (!inside) return refuse(`read outside the repository: ${path.slice(0, 80)}`)
+      if (answer === "absent" && exactRef.test(contentsPath.exec(rest ?? "")?.[1] ?? "")) return
       apply({ kind: "read", dependency: { kind: "get", path, answer } })
     },
     observeGraphql(query: string, variables: Readonly<Record<string, unknown>>, data: unknown) {
@@ -233,16 +239,17 @@ export function attributionRecorder(spellings: ReadonlyArray<string>, repository
         if (repository === undefined || repository["isPrivate"] !== false || fieldsOf(repository["issueOrPullRequest"]) === undefined) return refuse("reference is private, renamed or unavailable")
         return apply({ kind: "reference", dependency: { owner, name, number: Number(variables["number"]), repository } })
       }
-      if (query === timelineQuery && incoming === undefined) {
+      if (query === timelineQuery && incoming === undefined && ownTimeline(variables)) {
         const nodes = timelineNodes(data)
         if (nodes === undefined) return refuse("incoming references span several pages")
         return observeIncoming(nodes)
       }
       apply({ kind: "read", dependency: { kind: "graphql", query, variables, answer: graphqlAnswer(data) } })
     },
-    observeDiscussion(answer: unknown) {
+    observeDiscussion(variables: Readonly<Record<string, unknown>>, answer: unknown) {
       const nodes = timelineNodes(answer)
       if (nodes === undefined) return
+      if (!ownTimeline(variables)) return refuse("another pull request's incoming references were read as this one's")
       if (incoming !== undefined) return refuse("incoming references read twice")
       observeIncoming(nodes)
     },
@@ -313,7 +320,7 @@ export function recordingGraphql(inner: Graphql.Shape, current: () => Attributio
     tryReferenceDiscussion: (variables, deadlineMs) => effect {
       const recorder = current()
       const answer = try inner.tryReferenceDiscussion(variables, deadlineMs)
-      if (answer !== null) recorder?.observeDiscussion(answer)
+      if (answer !== null) recorder?.observeDiscussion({ ...variables }, answer)
       return answer
     },
   }

@@ -5,7 +5,7 @@ import { Git } from "@repo/platform/git"
 import type { MergeRecipe } from "@repo/platform/git/evidence"
 import { GitHub, GitHubUnavailable } from "@repo/platform/github"
 import { failureText, refusalDuring } from "@repo/platform/refusal"
-import { type AttributionMemoEntry, type AttributionMemoFence, type AttributionMemoResult, type AuthorRow, Graphql, type HistoryPage, type HistorySource, type LiveAnswer, type MemoSession, ValueFeedUnavailable as FeedOutage, auditSample, auditedAt, canonicalJson, collectionMemoStatsLines, sameFence } from "@repo/points/collect"
+import { type AttributionMemoEntry, type AttributionMemoFence, type AttributionMemoResult, type AuthorRow, Graphql, type HistoryPage, type HistorySource, type LiveAnswer, type MemoSession, ValueFeedUnavailable as FeedOutage, auditSample, auditedAt, canonicalJson, collectionMemoStatsLines, memoAccepts, sameFence } from "@repo/points/collect"
 import { isCreditEligibleCommitAuthor } from "@repo/points/client"
 import { type AttributionHold, type CensusOutcome, type HeldWorkUnit, type HistoricalClosedContext, type RetainedCommitCredit, type SourceDecision, type ValueActor, type ValueCensus, ValueEvidenceRefused, ValueFeedUnavailable, ValueInputs, type ValueInputsRead } from "@repo/ports/points"
 import { WorkUnitHistoryRow } from "@repo/ports/slopbot"
@@ -98,6 +98,7 @@ const producerInvalid = "Current value record has invalid producer identity"
 const assessmentInvalid = "Current value assessment does not validate against source"
 const scopeIncomplete = "Retained attribution needs complete, unambiguous original commit scope"
 const retainedDeferred = "Retained attribution deferred for this collection"
+const beyondMemoFormat = "the answer does not fit the memo format"
 
 interface Run {
   readonly options: ValueInputsOptions
@@ -409,7 +410,7 @@ effect function liveAttribution(run: Run, outcome: CensusOutcome, eligible: Read
   if (eligible.size === 0 || !present(mergedAt)) return { answer: noAttribution, recorded: undefined } satisfies LiveAttribution
   const repositoryId = repositoryOf(outcome.url)
   const { repository, identity } = try registered(run, repositoryId)
-  const active = attributionRecorder([repositoryId, repository.id, ...repository.aliases], identity.id)
+  const active = attributionRecorder([repositoryId, repository.id, ...repository.aliases], identity.id, outcome.number)
   run.recorder = active
   const answer = try Effect.ensuring(resolveRetainedAuthors(run, outcome, mergedAt, eligible), Effect.sync(() => {
     run.recorder = undefined
@@ -418,8 +419,9 @@ effect function liveAttribution(run: Run, outcome: CensusOutcome, eligible: Read
   const headRefOid = outcome.headRefOid
   if (memo === undefined || !present(headRefOid)) return { answer, recorded: undefined } satisfies LiveAttribution
   const result = memoResult(answer)
-  const entry = active.entry(outcome.id, attributionFence(outcome, headRefOid, mergedAt, identity.node_id, eligible, repository), result)
-  if (entry === undefined) memo.session.noteNotReusable(active.reasons)
+  const built = active.entry(outcome.id, attributionFence(outcome, headRefOid, mergedAt, identity.node_id, eligible, repository), result)
+  const entry = built !== undefined && (try memoAccepts(built)) ? built : undefined
+  if (entry === undefined) memo.session.noteNotReusable(built === undefined ? active.reasons : [beyondMemoFormat])
   const recorded: LiveAnswer = entry !== undefined ? { kind: "fenced", entry } : result === null ? { kind: "held" } : { kind: "unfenced", result }
   return { answer, recorded } satisfies LiveAttribution
 }
@@ -504,6 +506,8 @@ effect function attributions(run: Run, outcomes: ReadonlyArray<CensusOutcome>, o
   const deferred: string[] = []
   if (memo !== undefined) {
     for (const outcome of outcomes) {
+      const auditing = memo.session.state()
+      if (auditing.phase !== "Auditing" || auditing.mismatch) break
       if (!reusable.has(outcome.id)) continue
       const sample = try auditSample(outcome.id, memo.cutoffAt)
       if (!auditedAt(sample, memo.session.auditOneIn)) continue

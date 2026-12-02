@@ -195,7 +195,9 @@ property this machine proves. A sampled
 candidate whose recomputation the collection defers
 (`SLOP_DEFER_RETAINED_ATTRIBUTION`) is answered by that deferred hold, is
 compared with nothing and is not recorded, so the daily shortcut never reads
-as a difference. A
+as a difference. The shell compares a sampled candidate only while the run is
+still auditing and has seen no difference; any other sampled candidate is
+computed live with the rest. A
 reused hold is a hold again with the same limitations. A reused answer's
 authors are read live again, and an author no longer eligible for commit credit
 makes the answer live. Every other outcome is computed live.
@@ -266,7 +268,14 @@ asks which pull requests hold a commit. In a recorded answer a pull request
 object stands for its node, update time, state and URL, a GraphQL answer
 leaves out its rate limit, and a read GitHub answers with not found, with 422
 or with a moved or missing repository (301 or 404) is recorded as that
-outcome. A text reference to a number that does not exist in a public
+outcome. A file read at a 40-hex ref that answers not found is, like one that
+answers, not recorded: the tree of a commit does not change. A read addressed
+by a full commit id is never asked again, so what GitHub attaches to a commit
+afterwards, the account linked to its author above all, is not re-checked: a
+saved answer can be stale on that point until its refresh age (between 3.5
+and 7 days) passes or the audit sample recomputes it. The incoming timeline
+is the answered pull request's own; a timeline read for another pull request
+is a recorded read like any other. A text reference to a number that does not exist in a public
 repository, confirmed as the evidence code confirms it, is recorded as a read
 of that same question and asked again with it. Evidence collected for an earlier answer of the same collection
 carries the reads it was collected with into every later answer that uses it.
@@ -277,7 +286,10 @@ shell treats it as unfenced. So is a read outside the repository, a read that
 fails any other way, a read of bytes or a status at a path that can change, a
 read that answers differently twice within one computation, a text reference to a private, renamed or
 unreadable repository, an incoming timeline of several pages, more than
-512 recorded reads, and evidence collected outside a recorded answer. An
+512 recorded reads, evidence collected outside a recorded answer, and an
+answer whose entry the memo reader would refuse (a path over 2,048
+characters, a query over 8,192, a registered record over 4,096), so a
+collection never writes a memo the next one cannot read. An
 unfenced computation is never recorded, and the shell counts why
 (`attributions not recorded for reuse`).
 After a full run `lastFullAt` is the memo's `producedAt`; after an

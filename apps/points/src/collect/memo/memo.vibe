@@ -12,17 +12,41 @@ export const attributionAuditOneIn = auditOneIn
 export const attributionChangedCodeAuditOneIn = changedCodeAuditOneIn
 export const attributionRulesVersion = 1
 export const ATTRIBUTION_RULES_VERSION = attributionRulesVersion
-export const attributionRulesDigest = "a41dd97e2cd1c030dca6387294c2ac858fb529f9496bb1bba5e1899c13c113c9"
+export const attributionRulesDigest = "d67f76511908c4191fe82c8f8192e8dfe404685027bfb128bcb09a774a70f771"
 export const attributionRulesSources: ReadonlyArray<RulesSource> = [
   { path: "apps/slopbot/src/value/collect/attributionMemo.vibe" },
   { path: "apps/slopbot/src/value/collect/discussion.vibe" },
   { path: "apps/slopbot/src/value/collect/inputs.vibe" },
+  { path: "apps/slopbot/src/value/collect/recovery.vibe" },
+  { path: "apps/slopbot/src/value/evidence/branchPolicy.vibe" },
   { path: "apps/slopbot/src/value/evidence/collect.vibe" },
   { path: "apps/slopbot/src/value/evidence/references.vibe" },
+  { path: "apps/slopbot/src/value/proofs/acceptedReplay.vibe" },
+  { path: "apps/slopbot/src/value/proofs/binary.vibe" },
+  { path: "apps/slopbot/src/value/proofs/blob.vibe" },
+  { path: "apps/slopbot/src/value/proofs/changes.vibe" },
+  { path: "apps/slopbot/src/value/proofs/comparisons.vibe" },
+  { path: "apps/slopbot/src/value/proofs/counts.ts" },
+  { path: "apps/slopbot/src/value/proofs/encoding.ts" },
+  { path: "apps/slopbot/src/value/proofs/gitObject.ts" },
+  { path: "apps/slopbot/src/value/proofs/jsonDigest.contract.ts" },
+  { path: "apps/slopbot/src/value/proofs/jsonDigest.ts" },
+  { path: "apps/slopbot/src/value/proofs/manifest.contract.ts" },
+  { path: "apps/slopbot/src/value/proofs/manifest.ts" },
+  { path: "apps/slopbot/src/value/proofs/negotiatedDiff.ts" },
+  { path: "apps/slopbot/src/value/proofs/patch.ts" },
+  { path: "apps/slopbot/src/value/proofs/patchReplay.ts" },
+  { path: "apps/slopbot/src/value/proofs/reads.vibe" },
+  { path: "apps/slopbot/src/value/proofs/recoverDiff.vibe" },
+  { path: "apps/slopbot/src/value/proofs/recovery.vibe" },
+  { path: "apps/slopbot/src/value/proofs/tree.vibe" },
   { path: "apps/slopbot/src/value/retained/binding.ts" },
   { path: "apps/slopbot/src/value/retained/copy.vibe" },
   { path: "apps/slopbot/src/value/retained/copyRules.ts" },
   { path: "apps/slopbot/src/value/retained/reference.vibe" },
+  { path: "apps/slopbot/src/value/workUnits/acceptance.vibe" },
+  { path: "apps/slopbot/src/value/workUnits/native.vibe" },
+  { path: "apps/slopbot/src/value/workUnits/retention.vibe" },
 ]
 export const implementationMemoAuditOneIn = 50
 export const implementationMemoChangedCodeAuditOneIn = 10
@@ -31,6 +55,7 @@ export const IMPLEMENTATION_MEMO_RULES_VERSION = implementationMemoRulesVersion
 export const slowAttributionMs = 3 * 60 * 1000
 export const attributionReadLimit = 512
 const registeredLimit = 4096
+const epochInstant = "1970-01-01T00:00:00.000Z"
 
 const nodeId = /^[A-Za-z0-9_=+/-]{1,128}$/u
 const sha = /^[a-f0-9]{40}$/u
@@ -319,6 +344,14 @@ effect function entryAt(value: unknown, index: number, v1ComputedAt: string | nu
   if (reads.length > 0 && fence.registered === undefined) throw invalid(`${path}.fence.registered`)
   const result = try resultAt(entry.result, path)
   return { outcomeId: try text(entry.outcomeId, `${path}.outcomeId`, 128), computedAt, fence, pulls, references, incoming: [...(incoming as ReadonlyArray<string>)], reads, result } satisfies AttributionMemoEntry
+}
+
+export effect function memoAccepts(entry: AttributionMemoEntry) {
+  const { computedAt: _, ...recorded } = entry
+  const written = parsedJson(JSON.stringify(recorded))
+  if ("failure" in written) return false
+  const read: AttributionMemoEntry | undefined = entryAt(written.value, 0, epochInstant, true) catch () => undefined
+  return read !== undefined
 }
 
 export effect function parseCollectionMemo(source: string, byteLength: number) {
