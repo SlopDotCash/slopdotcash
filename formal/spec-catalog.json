@@ -1128,6 +1128,168 @@
       ]
     },
     {
+      "path": "spec/backend/blueskyReply.md",
+      "sha256": "7e0ff244e41f107b3bce5dd9fb504b60fc970b84f2589e53531193246b2b433d",
+      "module": "backend__blueskyReply",
+      "stories": [
+        {
+          "heading": "Story: Reply to a project's post from its page",
+          "line": 24
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Reply to a project's post from its page / The feature is on only when its setting says on and both secrets are present",
+          "line": 30,
+          "definitions": [
+            "ReplyRoute",
+            "replyOn",
+            "replyRoute",
+            "lawAMissingSecretIsOff",
+            "lawOnlyTheWordOnTurnsItOn",
+            "lawOnWithBothSecretsIsServed",
+            "settingValues"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post from its page / A sign-in asks bsky.social for permission to create posts and nothing else",
+          "line": 52,
+          "definitions": [
+            "blueskyIssuer",
+            "blueskyScope",
+            "scopeAsked",
+            "lawARefusedScopeIsNeverWidened"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post from its page / A sign-in flow lives ten minutes and only the browser that started it finishes it",
+          "line": 67,
+          "definitions": [
+            "FlowClaim",
+            "flowSeconds",
+            "flowClaim",
+            "lawACallbackWithoutTheBrowserCookieIsRefused",
+            "lawAnExpiredFlowIsRefused",
+            "lawAClaimedFlowIsGone",
+            "nowValues",
+            "startedAtValues",
+            "expiresAtValues"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post from its page / Only a did:plc account whose data server names bsky.social as its single authorization server is signed in",
+          "line": 91,
+          "definitions": [
+            "identityAccepted",
+            "shownHandle",
+            "lawAnotherAuthorizationServerIsRefused",
+            "lawSeveralAuthorizationServersAreRefused",
+            "lawOnlyAPlcAccountOnAListedDataServerIsAccepted",
+            "lawAnUnconfirmedHandleShowsTheIdentifier",
+            "firstServerValues",
+            "serverCountValues"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post from its page / A session lives at most fourteen days and ends at sign-out or a refused refresh",
+          "line": 117,
+          "definitions": [
+            "sessionSeconds",
+            "sessionEnd",
+            "sessionLive",
+            "lawASessionEndsWithinFourteenDays",
+            "lawADeletedSessionIsNotLive",
+            "signedInAtValues",
+            "endsAtValues"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post from its page / An expired access token is refreshed by the one request that wins a conditional write",
+          "line": 134,
+          "definitions": [
+            "RefreshTurn",
+            "refreshLeadSeconds",
+            "refreshClaimSeconds",
+            "refreshTurn",
+            "lawAStaleReadNeverWins",
+            "lawAHeldClaimNeverWins",
+            "lawAFreshTokenIsNotRefreshed",
+            "accessEndsAtValues",
+            "claimedUntilValues",
+            "readVersionValues",
+            "storedVersionValues"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post from its page / Reply text is one to three hundred graphemes and at most three thousand bytes, with no control or direction characters",
+          "line": 162,
+          "definitions": [
+            "replyGraphemeLimit",
+            "replyByteLimit",
+            "replyTextAccepted",
+            "lawAnEmptyReplyIsRefused",
+            "lawAnOverlongReplyIsRefused",
+            "lawAHiddenCharacterIsRefused",
+            "graphemesValues",
+            "bytesValues"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post from its page / An account posts at most five replies in ten minutes and thirty in a day, and an address starts at most ten sign-ins in ten minutes",
+          "line": 182,
+          "definitions": [
+            "replyBurstLimit",
+            "replyBurstSeconds",
+            "replyDayLimit",
+            "replyDaySeconds",
+            "signInStartLimit",
+            "signInStartSeconds",
+            "withinReplyLimits",
+            "signInStartAllowed",
+            "lawTheSixthReplyInTenMinutesIsRefused",
+            "lawTheThirtyFirstReplyInADayIsRefused",
+            "lawTheEleventhStartIsRefused",
+            "inTenMinutesValues",
+            "inDayValues",
+            "startsValues"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post from its page / A reply goes only to a top-level post now in a listed project's feed",
+          "line": 205,
+          "definitions": [
+            "ReplyAnswer",
+            "ReplyAsk",
+            "replyAnswer",
+            "lawAReplyIsPostedOnlyToAFeedPostOfAListedProject",
+            "lawAPostOutsideTheFeedIsNeverRepliedTo",
+            "lawAnUnlistedProjectTakesNoReply",
+            "askValues"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post from its page / A reply never changes points, standings or pay, and Slop stores no reply text",
+          "line": 244,
+          "definitions": [
+            "storedAccountFields",
+            "pointsAfterReply",
+            "lawAReplyLeavesPointsUnchanged",
+            "lawNoReplyTextIsStored",
+            "storedValues"
+          ]
+        }
+      ],
+      "imports": [
+        "backend__projectFeed"
+      ],
+      "references": [
+        {
+          "target": "./projectFeed.md",
+          "line": 4
+        }
+      ]
+    },
+    {
       "path": "spec/backend/closureConsent.md",
       "sha256": "11ec3d4447f1378f80d7b032aa4285b9d8f7ce3d5c006ebcda331f39eb308274",
       "module": "backend__closureConsent",
@@ -1510,7 +1672,7 @@
     },
     {
       "path": "spec/backend/index.md",
-      "sha256": "98a22ef340747e4759a57bd75532c10cac096124c8219f42654e0ebae01dac83",
+      "sha256": "b14758185e406b49f30d71748a011c75a3e11eed9dfb5a30a1494533279a3e23",
       "module": "backend",
       "stories": [],
       "rules": [],
@@ -1601,24 +1763,28 @@
           "line": 27
         },
         {
-          "target": "./intakeCap.md",
+          "target": "./blueskyReply.md",
           "line": 28
         },
         {
-          "target": "./backlogRule.md",
+          "target": "./intakeCap.md",
           "line": 29
         },
         {
-          "target": "./readyLabelSettings.md",
+          "target": "./backlogRule.md",
           "line": 30
         },
         {
-          "target": "./submissionFeeTerms.md",
+          "target": "./readyLabelSettings.md",
           "line": 31
         },
         {
-          "target": "./submissionFeeSettings.md",
+          "target": "./submissionFeeTerms.md",
           "line": 32
+        },
+        {
+          "target": "./submissionFeeSettings.md",
+          "line": 33
         }
       ]
     },
