@@ -11,7 +11,7 @@ import type { RegistryObservation } from "../gen/slopbot__repositoryScope.ts"
 import { apiStart } from "../gen/slopbot__valueRequests.effect.vibe"
 import { consumeValueRequest } from "../src/value/inference/consumer.vibe"
 import { leaseSources } from "../src/value/requests/leases.vibe"
-import { type Gathered, type Run, abandonUnfinished, claimRequest, nextDue, recordOutcome, resumeParked, startRun } from "../src/value/requests/store.vibe"
+import { type Gathered, type Run, abandonUnfinished, claimRequest, dueRequests, pickDue, recordOutcome, resumeParked, startRun } from "../src/value/requests/store.vibe"
 import { Retention } from "../src/value/workUnits/types.vibe"
 import { fileOf, patchOf, scripted as scriptInference, seeded as seededInference, services as inferenceServices } from "./support/inferenceWorker.vibe"
 import { rewriteNext } from "./support/proofsWorker.vibe"
@@ -222,7 +222,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       ...requested("vr-b1", 6, at(2)),
     ])
     clock.set(t0 + 10_000)
-    const first = (try nextDue({ startedAt: 0, claims: 0 }))?.deliveryId
+    const first = pickDue(try dueRequests(1), { startedAt: 0, claims: 0 }, new Set())?.deliveryId
     const a1 = try claimed(try startRun(), "vr-a1")
     const busy = try claimRequest(a1.run, "vr-a2")
     const incomplete = try recordOutcome(a1.claim, { ...publishable, evidenceComplete: false }, [])
@@ -252,11 +252,11 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     try batch(try revised("Alpha", "active", "Activated"))
     clock.set(t0 + 14_470_000)
     const resumed = try resumeParked()
-    const due = (try nextDue({ startedAt: 0, claims: 0 }))?.deliveryId
+    const due = pickDue(try dueRequests(1), { startedAt: 0, claims: 0 }, new Set())?.deliveryId
     try batch(requested("vr-c1", 7, at(14_480)))
     clock.set(t0 + 14_490_000)
-    const freshSlot = (try nextDue({ startedAt: 0, claims: 0 }))?.deliveryId
-    const otherSlot = (try nextDue({ startedAt: 0, claims: 1 }))?.deliveryId
+    const freshSlot = pickDue(try dueRequests(1), { startedAt: 0, claims: 0 }, new Set())?.deliveryId
+    const otherSlot = pickDue(try dueRequests(1), { startedAt: 0, claims: 1 }, new Set())?.deliveryId
 
     try same({ first, busy, outcomes: [incomplete, budget, transient, published, parked], leases: [leased, overlapping, disjoint], resumes: [stillPaused, resumed], due, slots: [freshSlot, otherSlot], checked }, {
       first: "vr-a1",

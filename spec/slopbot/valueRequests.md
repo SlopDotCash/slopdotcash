@@ -34,7 +34,17 @@ running until the lease ends, when the request is due again. With a
 ten-minute lease and a five-minute run, at most sixty claims are live at
 once. The spend cap needs no lower count: every model call first reserves
 its maximum against the monthly budget in one conditional write
-(`valueInference`), so concurrent jobs cannot reserve past it. A request names the
+(`valueInference`), so concurrent jobs cannot reserve past it. A run reads
+the due requests once, the eighty oldest never-started ones and the eighty
+oldest of any kind, and claims down that list, one request per pull
+request, skipping a request whose claim is refused; each read of the due
+requests scans every request row and finds the pull requests with a live
+claim once, never once per row, so a run never reads them per claim
+(operator decision, 2 December 2026: on 2 December one read took 1.3
+seconds over 1.1 million rows, and reading again for every claim
+overloaded the database for every other caller; checking the live claims
+once per row then cost 4 seconds and 4.5 million rows a read with twenty
+claims live, and 0.4 to 1 second with the live set read once). A request names the
 installation, the permanent repository ID, the
 repository owner and name as received, and the pull request number.
 A new request, a waiting request whose retry time has come and a running
