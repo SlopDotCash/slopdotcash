@@ -39,7 +39,7 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
 }
 
 export async function theSessionCleanerRedactsProviderCredentials(): Promise<void> {
-  const { cleanEvents } = (await import(pathToFileURL(join(templateScripts, "session-export.mjs")).href)) as Cleaner;
+  const cleaner = (await import(pathToFileURL(join(templateScripts, "session-export.mjs")).href)) as Cleaner;
   const shopify = `shpat_${"a1b2c3d4".repeat(4)}`;
   const shopifyShared = `shpss_${"0123456789abcdef".repeat(2)}`;
   const square = `sq0atp-${"q7".repeat(11)}`;
@@ -70,7 +70,7 @@ export async function theSessionCleanerRedactsProviderCredentials(): Promise<voi
   const shortGrafana = `glc_eyJ${"G1J2/K3+=".repeat(2)}G1J2/K3`;
   const kept = [unprefixedHex, shortShopify, shortReplicate, shortWif, shortAirtable, mailchimpWithoutServer, shortGrafana];
   const context = { repoRoot: templateScripts, homeDir: templateScripts, knownSecrets: [], env: {}, userName: "fixture", keepRepoFiles: true, isRepoFile: () => true };
-  const { events, counts } = cleanEvents([
+  const { events, counts } = cleaner.cleanEvents([
     { kind: "assistant", text: `SHOPIFY_ACCESS=${shopify} shopify shared ${shopifyShared}` },
     { kind: "tool_call", tool: "shell", args: { command: `export SQUARE_APPLICATION=${square} REPLICATE=${replicate} PERPLEXITY=${perplexity}` } },
     { kind: "tool_result", tool: "shell", text: `xai ${xai} nvidia ${nvidia} google ${googleAccess} mailchimp ${mailchimp}` },
