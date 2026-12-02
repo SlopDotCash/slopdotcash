@@ -37890,7 +37890,7 @@
     },
     {
       "path": "spec/slopbot/valueRequests.md",
-      "sha256": "e65cb5fce92761358b4edb999cde13f633afdf2a2058365298f128ed821a30a1",
+      "sha256": "b18bbd2b33cca024b6e3793c08c24e1b55eab9ff55820490f07d592b958b446e",
       "module": "slopbot__valueRequests",
       "stories": [
         {
@@ -37899,11 +37899,11 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence",
-          "line": 94
+          "line": 116
         },
         {
           "heading": "Story: Lease every source of a group or none",
-          "line": 261
+          "line": 283
         }
       ],
       "rules": [
@@ -37945,8 +37945,16 @@
           ]
         },
         {
+          "heading": "Story: Claim each due request alone for its pull request / Every other claim of a run goes to the oldest never-started request",
+          "line": 94,
+          "definitions": [
+            "freshFirst",
+            "lawFreshEveryOtherClaim"
+          ]
+        },
+        {
           "heading": "Story: Decide one fixed outcome from current evidence / The outcome follows the consumer's checks in order",
-          "line": 96,
+          "line": 118,
           "definitions": [
             "PullRead",
             "Admission",
@@ -37966,7 +37974,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / Blocked outcomes back off, transient ones wait an hour, final ones stop",
-          "line": 184,
+          "line": 206,
           "definitions": [
             "backoff",
             "retryTime",
@@ -37980,7 +37988,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A parked request resumes when its repository is active again, checked in rotation",
-          "line": 231,
+          "line": 253,
           "definitions": [
             "targetOf",
             "parked",
@@ -37993,7 +38001,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Overlapping groups contend by permanent source ID",
-          "line": 263,
+          "line": 285,
           "definitions": [
             "tokenLive",
             "canClaimGroup",
@@ -38021,7 +38029,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Samples cover siblings, renamed sources, contention and every outcome",
-          "line": 330,
+          "line": 352,
           "definitions": [
             "keyA",
             "keyValues",
@@ -38069,15 +38077,15 @@
         },
         {
           "target": "./historicalImport.md",
-          "line": 112
+          "line": 134
         },
         {
           "target": "./valueInference.md",
-          "line": 116
+          "line": 138
         },
         {
           "target": "./valueInference.md",
-          "line": 126
+          "line": 148
         }
       ]
     },
