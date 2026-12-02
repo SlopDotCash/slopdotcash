@@ -1129,7 +1129,7 @@
     },
     {
       "path": "spec/backend/blueskyReply.md",
-      "sha256": "9b3860ff9257e5b99b324ff52893fe748762ab4393442b823a3316d35668925d",
+      "sha256": "ac104c2c8bd873a0ed7e5d2e5500b30eac15cd1f855f164d6e5294377e147434",
       "module": "backend__blueskyReply",
       "stories": [
         {
@@ -1158,12 +1158,16 @@
             "blueskyIssuer",
             "blueskyScope",
             "scopeAsked",
-            "lawARefusedScopeIsNeverWidened"
+            "lawARefusedScopeIsNeverWidened",
+            "ScopeGrant",
+            "scopeGrant",
+            "lawOnlyAGrantWithEveryAskedPartIsAccepted",
+            "missingPartsValues"
           ]
         },
         {
           "heading": "Story: Reply to a project's post from its page / A sign-in flow lives ten minutes and only the browser that started it finishes it",
-          "line": 67,
+          "line": 75,
           "definitions": [
             "FlowClaim",
             "flowSeconds",
@@ -1178,7 +1182,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / Only a did:plc account whose data server names bsky.social as its single authorization server is signed in",
-          "line": 91,
+          "line": 99,
           "definitions": [
             "identityAccepted",
             "shownHandle",
@@ -1192,20 +1196,23 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / A session lives at most fourteen days and ends at sign-out or a refused refresh",
-          "line": 117,
+          "line": 125,
           "definitions": [
             "sessionSeconds",
             "sessionEnd",
             "sessionLive",
             "lawASessionEndsWithinFourteenDays",
             "lawADeletedSessionIsNotLive",
+            "TokenRefusal",
+            "tokenRefusal",
+            "lawARefusedTokenEndsTheSessionOnlyAfterARefusedRefreshOrRetry",
             "signedInAtValues",
             "endsAtValues"
           ]
         },
         {
           "heading": "Story: Reply to a project's post from its page / An expired access token is refreshed by the one request that wins a conditional write",
-          "line": 136,
+          "line": 155,
           "definitions": [
             "RefreshTurn",
             "refreshLeadSeconds",
@@ -1222,7 +1229,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / Reply text is one to three hundred graphemes and at most three thousand bytes, with no control or direction characters",
-          "line": 164,
+          "line": 183,
           "definitions": [
             "replyGraphemeLimit",
             "replyByteLimit",
@@ -1236,7 +1243,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / An account posts at most five replies in ten minutes and thirty in a day, and an address starts at most ten sign-ins in ten minutes",
-          "line": 184,
+          "line": 203,
           "definitions": [
             "replyBurstLimit",
             "replyBurstSeconds",
@@ -1256,7 +1263,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / A reply goes only to a top-level post now in a listed project's feed",
-          "line": 207,
+          "line": 229,
           "definitions": [
             "ReplyAnswer",
             "ReplyAsk",
@@ -1264,12 +1271,15 @@
             "lawAReplyIsPostedOnlyToAFeedPostOfAListedProject",
             "lawAPostOutsideTheFeedIsNeverRepliedTo",
             "lawAnUnlistedProjectTakesNoReply",
+            "replyTarget",
+            "lawOnlyATopLevelPostIsATarget",
+            "lawAReplyIsNeverATarget",
             "askValues"
           ]
         },
         {
           "heading": "Story: Reply to a project's post from its page / A reply never changes points, standings or pay, and Slop stores no reply text",
-          "line": 246,
+          "line": 274,
           "definitions": [
             "storedAccountFields",
             "pointsAfterReply",
