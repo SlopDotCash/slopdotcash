@@ -91,6 +91,28 @@ pure def claim(v: ValueRequests, deliveryId: int): ValueRequests =
       code: NoOutcome, retryAt: 0, updatedAt: v.now } else d) }
 ```
 
+### Every other claim of a run goes to the oldest never-started request
+
+A run picks its next request by how many it has claimed so far. The first,
+third, fifth and every later odd-numbered claim takes the oldest due request
+that has never been claimed or settled, by arrival time, when one can be
+claimed; otherwise it takes the oldest due request of any kind. Every other
+claim takes the oldest due request of any kind: a waiting request by its
+retry time, an expired claim by its lease end and a new request by its
+arrival. Requests that keep coming due again after a blocked or transient
+outcome therefore never hold more than half of a run while never-started
+work is waiting, and still get the other half. The pull request guard of the
+claim rule applies to both picks. Operator decision, 2 December 2026: on
+2 December production held 36,419 never-started requests behind 19,740
+waiting requests whose retry time had passed, and a blocked request that
+was claimed again published about one time in twelve.
+
+```quint
+pure def freshFirst(runClaims: int): bool = runClaims % 2 == 0
+pure def lawFreshEveryOtherClaim(runClaims: int): bool =
+  runClaims >= 0 implies (freshFirst(runClaims) or freshFirst(runClaims + 1))
+```
+
 ## Story: Decide one fixed outcome from current evidence
 
 ### The outcome follows the consumer's checks in order

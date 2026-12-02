@@ -331,7 +331,7 @@ export effect function consumePendingValueRequests() {
   let run = try startRun(idle)
   const outcomes: string[] = []
   while (outcomes.length < runRequests && (try Clock.currentTimeMillis) - started < runMillis) {
-    const job = try nextDue()
+    const job = try nextDue(run)
     if (job === undefined) break
     const consumed = try consumeValueRequest(job, run)
     run = consumed.run
