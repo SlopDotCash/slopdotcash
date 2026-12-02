@@ -1,4 +1,4 @@
-// spec/backend/blueskyReply.md, "A sign-in asks bsky.social for permission to create posts and nothing else"
+// spec/backend/blueskyReply.md, "A sign-in asks the account's own authorization server for permission to create posts and nothing else"
 
 export interface PublicJwk {
   readonly kty: "EC";
