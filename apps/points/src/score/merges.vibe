@@ -506,7 +506,9 @@ effect function jointCredit(plan: Plan, input: MergeInput, ratified: (id: string
         reason: `Provisional joint value assessment (${unit.tier})${completion.indirect ? " of work accepted through indirect integration" : ""}: ${unit.rationale}${shareSuffix(credited.length, allocation.zeroLines, "scoped implementation actors")}`,
       }
       events.push(event)
-      const traced = sources.map((source) => bindingOf(source.pull, actor)).find((binding) => binding !== undefined)
+      const traced = sources
+        .filter((source) => source.millis >= input.windowFrom && source.millis < input.windowTo)
+        .map((source) => bindingOf(source.pull, actor)).find((binding) => binding !== undefined)
       events.push(...traceDoubling(event, traced, doubled))
     }
     unitCredits.push({ digest: decision.digest, coveredPullRequestIds, complete: true, eventIds: unitEventIds })
