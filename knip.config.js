@@ -211,6 +211,7 @@ export default {
   compilers: { ts: compileTs, vibe: compileVibe, vibex: compileVibe },
   "ignore": [
     "vibestack/examples/**",
+    "prototype/**",
     "**/test/fixtures/**",
     "scripts/escrow-acceptance/**"
   ],
