@@ -1,0 +1,32 @@
+// spec/backend/blueskyReply.md, "The feature is on only when its setting says on and both secrets are present"
+import { fromBase64url } from "@repo/platform/crypto"
+import { replyOn } from "../../gen/backend__blueskyReply.effect.vibe"
+import { type PrivateJwk, type PublicJwk, publicJwkOf, thumbprintOf, usablePrivateJwk } from "./es256.ts"
+
+export interface BlueskyVars {
+  readonly BLUESKY_REPLY?: string
+  readonly BLUESKY_CLIENT_KEY?: string
+  readonly BLUESKY_STORE_KEY?: string
+}
+
+export interface ReplyClient {
+  readonly key: Redacted.Redacted<PrivateJwk>
+  readonly publicKey: PublicJwk
+  readonly keyId: string
+  readonly storeKey: Redacted.Redacted<string>
+}
+
+export service BlueskySettings {
+  readonly reply: ReplyClient | undefined
+}
+
+export function blueskySettings(vars: BlueskyVars) {
+  return Layer.effect(BlueskySettings, effect {
+    const storeKey = vars.BLUESKY_STORE_KEY ?? ""
+    const key = try promise(() => usablePrivateJwk(vars.BLUESKY_CLIENT_KEY ?? ""))
+    if (key === undefined || !replyOn(vars.BLUESKY_REPLY ?? "", true, fromBase64url(storeKey)?.length === 32)) return { reply: undefined } satisfies BlueskySettings.Shape
+    const publicKey = publicJwkOf(key)
+    const keyId = try promise(() => thumbprintOf(publicKey))
+    return { reply: { key: Redacted.make(key), publicKey, keyId, storeKey: Redacted.make(storeKey) } } satisfies BlueskySettings.Shape
+  })
+}
