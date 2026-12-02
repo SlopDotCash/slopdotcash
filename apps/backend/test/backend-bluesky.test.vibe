@@ -22,6 +22,7 @@ module fakes {
     readonly calls: Array<Call>
     issued: number
     lifetime: number
+    scope: string
   }
 
   export interface Jwt {
@@ -83,7 +84,7 @@ module fakes {
 
   function granted(world: World, sub: string) {
     world.issued += 1
-    return answer(200, { access_token: `access-${world.issued}`, token_type: "DPoP", refresh_token: `refresh-${world.issued}`, expires_in: world.lifetime, sub, scope: "atproto repo:app.bsky.feed.post?action=create" }, { "dpop-nonce": authNonce })
+    return answer(200, { access_token: `access-${world.issued}`, token_type: "DPoP", refresh_token: `refresh-${world.issued}`, expires_in: world.lifetime, sub, scope: world.scope }, { "dpop-nonce": authNonce })
   }
 
   function token(world: World, form: Readonly<Record<string, string>>) {
@@ -161,7 +162,7 @@ const redirectUri = `${origin}/api/v1/bluesky/callback`
 const scope = "atproto repo:app.bsky.feed.post?action=create"
 const postUrl = "https://bsky.app/profile/did:plc:ebk3b5xh4mm67i7uyrrzg27t/post/3kpost1"
 const storeKey = "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
-const world: World = { calls: [], issued: 0, lifetime: 3600 }
+const world: World = { calls: [], issued: 0, lifetime: 3600, scope }
 const fake = blueskyFake(world)
 const net = internet({ hosts: Object.fromEntries(hosts.map((host) => [host, fake])) })
 
@@ -494,13 +495,29 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
     world.issued += 1
     taken()
     const refreshRefused = try reply(resumed.cookie, "After the grant was revoked")
+    const refreshOutbound = listed(taken())
+    world.scope = "atproto"
+    const narrow = try started()
+    const narrowed = try returned(narrow.state, `iss=${encodeURIComponent(issuer)}&code=code-alice`, narrow.cookie)
+    const narrowSessions = try area.sql("SELECT did FROM bluesky_sessions")
+    world.scope = scope
+    const fourth = try started()
+    const kept = try returned(fourth.state, `iss=${encodeURIComponent(issuer)}&code=code-alice`, fourth.cookie)
+    try area.sql("UPDATE bluesky_sessions SET access_ends_at = 0")
+    world.scope = "atproto"
+    taken()
+    const shortRefresh = try reply(kept.cookie, "After a refresh that granted less")
+    world.scope = scope
     const ending = (answer: Answer) => [...shown(answer), cookieOf(answer), (answer.headers["set-cookie"] ?? "").includes("Max-Age=0")]
     try same({
       back: [back.shown, resumed.shown],
       tokenRefused: ending(tokenRefused),
       tokenOutbound,
       refreshRefused: ending(refreshRefused),
-      refreshOutbound: listed(taken()),
+      refreshOutbound,
+      narrowed: [narrowed.shown, narrowSessions, kept.shown],
+      shortRefresh: ending(shortRefresh),
+      shortRefreshOutbound: listed(taken()),
       sessions: try area.sql("SELECT did FROM bluesky_sessions"),
       unexpected: net.unexpected,
       errors: area.outboundErrors,
@@ -510,6 +527,9 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       tokenOutbound: ["GET public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed 200", `POST ${aliceServer}/xrpc/com.atproto.repo.createRecord 401`, `POST ${aliceServer}/xrpc/com.atproto.repo.createRecord 401`],
       refreshRefused: [401, "not_signed_in", "__Host-slop_bsky=", true],
       refreshOutbound: ["GET public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed 200", "POST bsky.social/oauth/token 400"],
+      narrowed: [[303, "/projects/charter?bluesky=failed#conversation"], [], [303, "/projects/charter?bluesky=connected#conversation"]],
+      shortRefresh: [401, "not_signed_in", "__Host-slop_bsky=", true],
+      shortRefreshOutbound: ["GET public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed 200", "POST bsky.social/oauth/token 200"],
       sessions: [],
       unexpected: [],
       errors: [],

@@ -54,7 +54,10 @@ pure val settingValues = Set("on", "off", "")
 The flow starts at the `bsky.social` authorization server, where the person
 types their own handle. The scope is exactly the one below: no likes, no
 deletes, no profile and no messages. If Bluesky refuses that scope the
-sign-in fails; no wider scope is ever asked for in its place.
+sign-in fails; no wider scope is ever asked for in its place. Every
+space-separated part of the scope asked must be in the scope Bluesky grants,
+at sign-in and at every refresh: a shorter grant fails the sign-in and ends
+the session at a refresh.
 
 ```quint
 pure val blueskyIssuer = "https://bsky.social"
@@ -62,6 +65,11 @@ pure val blueskyScope = "atproto repo:app.bsky.feed.post?action=create"
 pure def scopeAsked(refused: bool): str = if (refused) "" else blueskyScope
 pure def lawARefusedScopeIsNeverWidened(refused: bool): bool =
   scopeAsked(refused) == blueskyScope or scopeAsked(refused) == ""
+type ScopeGrant = ScopeGrantAccepted | ScopeGrantShort
+pure def scopeGrant(missingParts: int): ScopeGrant = if (missingParts == 0) ScopeGrantAccepted else ScopeGrantShort
+pure def lawOnlyAGrantWithEveryAskedPartIsAccepted(missingParts: int): bool =
+  (scopeGrant(missingParts) == ScopeGrantAccepted) iff missingParts == 0
+pure val missingPartsValues = Set(0, 1, 2)
 ```
 
 ### A sign-in flow lives ten minutes and only the browser that started it finishes it
@@ -117,7 +125,8 @@ pure val serverCountValues = Set(0, 1, 2)
 ### A session lives at most fourteen days and ends at sign-out or a refused refresh
 
 Signing out deletes the session and clears its cookie. A refresh that
-Bluesky refuses deletes the session too, and so does a reply whose access
+Bluesky refuses, or that grants less than the scope asked, deletes the
+session too, and so does a reply whose access
 token the account's data server refuses after its one nonce retry: either
 way the grant behind the session is gone. A refresh never moves the
 session's end.
