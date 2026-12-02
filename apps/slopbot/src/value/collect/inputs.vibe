@@ -4,7 +4,8 @@ import { sha256Hex } from "@repo/platform/crypto"
 import { Git } from "@repo/platform/git"
 import type { MergeRecipe } from "@repo/platform/git/evidence"
 import { GitHub, GitHubUnavailable } from "@repo/platform/github"
-import { type AttributionMemoEntry, type AttributionMemoFence, type AttributionMemoResult, type AuthorRow, Graphql, type HistoryPage, type HistorySource, type LiveAnswer, type MemoSession, ValueFeedUnavailable as FeedOutage, auditSample, auditedAt, collectionMemoStatsLines, sameFence } from "@repo/points/collect"
+import { failureText, refusalDuring } from "@repo/platform/refusal"
+import { type AttributionMemoEntry, type AttributionMemoFence, type AttributionMemoResult, type AuthorRow, Graphql, type HistoryPage, type HistorySource, type LiveAnswer, type MemoSession, ValueFeedUnavailable as FeedOutage, auditSample, auditedAt, canonicalJson, collectionMemoStatsLines, memoAccepts, sameFence } from "@repo/points/collect"
 import { isCreditEligibleCommitAuthor } from "@repo/points/client"
 import { type AttributionHold, type CensusOutcome, type HeldWorkUnit, type HistoricalClosedContext, type RetainedCommitCredit, type SourceDecision, type ValueActor, type ValueCensus, ValueEvidenceRefused, ValueFeedUnavailable, ValueInputs, type ValueInputsRead } from "@repo/ports/points"
 import { WorkUnitHistoryRow } from "@repo/ports/slopbot"
@@ -23,7 +24,7 @@ import { nativeMergeDeferralOnly } from "../workUnits/native.vibe"
 import { sourceDigestOf } from "../workUnits/prepare.vibe"
 import type { WorkUnitSource } from "../workUnits/types.vibe"
 import { copyReadsAhead } from "../../../gen/slopbot__historyReadAhead.effect.vibe"
-import { type AttributionRecorder, attributionRecorder, recordingGitHub, recordingGraphql, revalidateAttributionEntries } from "./attributionMemo.vibe"
+import { type AttributionObservation, type AttributionRecorder, attributionRecorder, recordingGitHub, recordingGraphql, revalidateAttributionEntries } from "./attributionMemo.vibe"
 import { referenceDiscovery } from "./discussion.vibe"
 import { type HistoryPages, historyPages } from "./journalCopy.vibe"
 import { type JointDecision, type JointHistory, consumeJointMembers, heldJointDecision, jointActorIds, readWorkUnitHistory, soleCreditActor } from "./joint.vibe"
@@ -97,12 +98,14 @@ const producerInvalid = "Current value record has invalid producer identity"
 const assessmentInvalid = "Current value assessment does not validate against source"
 const scopeIncomplete = "Retained attribution needs complete, unambiguous original commit scope"
 const retainedDeferred = "Retained attribution deferred for this collection"
+const beyondMemoFormat = "the answer does not fit the memo format"
 
 interface Run {
   readonly options: ValueInputsOptions
   readonly census: ReadonlyMap<string, CensusOutcome>
   readonly identities: Map<string, PublicRepository>
   readonly sources: Map<string, WorkUnitSource>
+  readonly observed: Map<string, ReadonlyArray<AttributionObservation>>
   readonly actors: Map<string, ValueActor>
   readonly pages: CommitPages
   readonly probe: ValueCensus["unavailableJointSources"]
@@ -201,15 +204,18 @@ effect function rawSource(run: Run, repository: RegisteredRepository, identity: 
   const cached = run.sources.get(id)
   if (cached !== undefined) {
     const { evidence } = cached
-    run.recorder?.observePull(evidence.pull)
+    run.recorder?.adopt(run.observed.get(id))
     if (evidence.repository.toLowerCase() !== repository.id.toLowerCase() || evidence.repositoryNodeId !== identity.node_id || evidence.repositoryDatabaseId !== identity.id || evidence.pull.number !== number)
       throw refused("Joint source identity changed between records")
     return cached
   }
+  const recorder = run.recorder
+  const mark = recorder?.mark() ?? 0
   const evidence = try provideService(collectEvidence({ repository: repository.id, number, policy: repository }), GitHub, try run.pages.wrap)
   if (changedAfterCensus(evidence, id, identity, run.census.get(id))) throw refused("Value source changed after the outcome census")
   const collected = { evidence, policy: try policyAt(identity.id, evidence.pull.base.sha) } satisfies WorkUnitSource
   run.sources.set(id, collected)
+  if (recorder !== undefined) run.observed.set(id, recorder.since(mark))
   return collected
 }
 
@@ -336,7 +342,7 @@ function eligibleCommitShas(outcome: CensusOutcome, owners: ReadonlyMap<string, 
     .map((commit) => commit.oid))
 }
 
-function attributionFence(outcome: CensusOutcome, headRefOid: string, mergedAt: string, repositoryNodeId: string, eligible: ReadonlySet<string>): AttributionMemoFence {
+function attributionFence(outcome: CensusOutcome, headRefOid: string, mergedAt: string, repositoryNodeId: string, eligible: ReadonlySet<string>, repository: RegisteredRepository): AttributionMemoFence {
   return {
     number: outcome.number,
     url: outcome.url,
@@ -345,6 +351,7 @@ function attributionFence(outcome: CensusOutcome, headRefOid: string, mergedAt: 
     updatedAt: new Date(outcome.updatedAt).toISOString(),
     repositoryNodeId,
     eligibleCommitShas: [...eligible].sort(),
+    registered: canonicalJson({ id: repository.id, projectId: repository.projectId, integrationBranch: repository.integrationBranch, expectedNodeId: repository.expectedNodeId, aliases: [...repository.aliases].sort() }),
   }
 }
 
@@ -403,7 +410,7 @@ effect function liveAttribution(run: Run, outcome: CensusOutcome, eligible: Read
   if (eligible.size === 0 || !present(mergedAt)) return { answer: noAttribution, recorded: undefined } satisfies LiveAttribution
   const repositoryId = repositoryOf(outcome.url)
   const { repository, identity } = try registered(run, repositoryId)
-  const active = attributionRecorder([repositoryId, repository.id, ...repository.aliases], identity.id)
+  const active = attributionRecorder([repositoryId, repository.id, ...repository.aliases], identity.id, outcome.number)
   run.recorder = active
   const answer = try Effect.ensuring(resolveRetainedAuthors(run, outcome, mergedAt, eligible), Effect.sync(() => {
     run.recorder = undefined
@@ -412,8 +419,9 @@ effect function liveAttribution(run: Run, outcome: CensusOutcome, eligible: Read
   const headRefOid = outcome.headRefOid
   if (memo === undefined || !present(headRefOid)) return { answer, recorded: undefined } satisfies LiveAttribution
   const result = memoResult(answer)
-  const entry = active.entry(outcome.id, attributionFence(outcome, headRefOid, mergedAt, identity.node_id, eligible), result)
-  if (entry === undefined) memo.session.noteNotReusable(active.reasons)
+  const built = active.entry(outcome.id, attributionFence(outcome, headRefOid, mergedAt, identity.node_id, eligible, repository), result)
+  const entry = built !== undefined && (try memoAccepts(built)) ? built : undefined
+  if (entry === undefined) memo.session.noteNotReusable(built === undefined ? active.reasons : [beyondMemoFormat])
   const recorded: LiveAnswer = entry !== undefined ? { kind: "fenced", entry } : result === null ? { kind: "held" } : { kind: "unfenced", result }
   return { answer, recorded } satisfies LiveAttribution
 }
@@ -442,8 +450,8 @@ effect function reusableEntries(run: Run, memo: AttributionMemo, outcomes: Reado
     const shas = eligible.get(outcome.id) ?? new Set<string>()
     const { mergedAt, headRefOid } = outcome
     if (entry === undefined || shas.size === 0 || !present(mergedAt) || !present(headRefOid)) continue
-    const { identity } = try registered(run, repositoryOf(outcome.url))
-    if (sameFence(entry.fence, attributionFence(outcome, headRefOid, mergedAt, identity.node_id, shas))) candidates.push(entry)
+    const { repository, identity } = try registered(run, repositoryOf(outcome.url))
+    if (sameFence(entry.fence, attributionFence(outcome, headRefOid, mergedAt, identity.node_id, shas, repository))) candidates.push(entry)
     else session.stats.fenceMisses += 1
   }
   const valid = try revalidateAttributionEntries(candidates)
@@ -495,8 +503,11 @@ effect function attributions(run: Run, outcomes: ReadonlyArray<CensusOutcome>, o
   const eligible = new Map<string, ReadonlySet<string>>(outcomes.map((outcome) => [outcome.id, eligibleCommitShas(outcome, owners)] as const))
   const reusable = memo === undefined ? new Map<string, AttributionMemoEntry>() : try reusableEntries(run, memo, outcomes, eligible)
   const answers = new Map<string, AttributionAnswer>()
+  const deferred: string[] = []
   if (memo !== undefined) {
     for (const outcome of outcomes) {
+      const auditing = memo.session.state()
+      if (auditing.phase !== "Auditing" || auditing.mismatch) break
       if (!reusable.has(outcome.id)) continue
       const sample = try auditSample(outcome.id, memo.cutoffAt)
       if (!auditedAt(sample, memo.session.auditOneIn)) continue
@@ -508,9 +519,14 @@ effect function attributions(run: Run, outcomes: ReadonlyArray<CensusOutcome>, o
         (result) => (result.answer.kind === "hold" ? "audited, hold" : "audited"),
       )
       answers.set(outcome.id, live.answer)
-      if (try memo.session.audit(outcome.id, sample, live.recorded ?? { kind: "held" })) reusable.clear()
+      if (live.recorded?.kind === "held") deferred.push(outcome.id)
+      else if (try memo.session.audit(outcome.id, sample, live.recorded ?? { kind: "held" })) reusable.clear()
     }
     if (memo.session.state().phase === "Auditing") try memo.session.finishAudit()
+    for (const outcomeId of deferred) {
+      memo.session.stats.live += 1
+      try memo.session.computeLive(outcomeId, { kind: "held" })
+    }
   }
   for (const outcome of outcomes) {
     const shas = eligible.get(outcome.id) ?? new Set<string>()
@@ -734,6 +750,7 @@ effect function loaded(options: ValueInputsOptions, input: ValueCensus) {
     census,
     identities: new Map(),
     sources: new Map(),
+    observed: new Map(),
     actors: new Map(),
     pages: publicationCommitPages(),
     probe: input.unavailableJointSources,
@@ -816,6 +833,8 @@ function retryingGitHub(inner: GitHub.Shape): GitHub.Shape {
 
 effect function valueRead<A, E, R>(stage: ValueReadStage, read: A!E!R) {
   return read catch effect (error) => {
+    const refusal = refusalDuring(error, stage)
+    if (refusal !== undefined) throw new ValueEvidenceRefused({ message: refusal })
     if (!(error instanceof GitHubUnavailable)) throw error
     const { path, status } = error
     const http = status !== undefined && Number.isInteger(status) && status >= 100 && status <= 599 ? `, HTTP ${status}` : ""
@@ -823,19 +842,10 @@ effect function valueRead<A, E, R>(stage: ValueReadStage, read: A!E!R) {
   }
 }
 
-function messageOf(error: { readonly _tag: string }) {
-  const fields: Readonly<Record<string, unknown>> = error
-  for (const key of ["reason", "message", "issue"]) {
-    const value = fields[key]
-    if (typeof value === "string" && value !== "") return value
-  }
-  return error._tag
-}
-
 effect function answered<E extends { readonly _tag: string }>(read: ValueInputsRead!E) {
   return read catch effect (error) => match (error) {
     when FeedOutage: throw new ValueFeedUnavailable({ message: "The hosted value feed is unavailable" });
-    default: throw new ValueEvidenceRefused({ message: messageOf(error) });
+    default: throw new ValueEvidenceRefused({ message: failureText(error) });
   }
 }
 
