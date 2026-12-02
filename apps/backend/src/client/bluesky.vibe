@@ -3,7 +3,7 @@ import { type AnyRoute, route } from "@repo/platform/route"
 import { FeedReply } from "./projects.vibe"
 
 export schema BlueskyAccount { readonly handle: string; readonly did: string }
-export schema BlueskyStart { readonly returnTo: string }
+export schema BlueskyStart { readonly returnTo: string; readonly handle: string }
 export schema BlueskyStarted { readonly authorizationUrl: string }
 export schema BlueskySignedOut { readonly signedOut: boolean }
 export schema ProjectFeedReply { readonly postUrl: string; readonly text: string }

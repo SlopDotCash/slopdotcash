@@ -56,8 +56,14 @@ state.
 A session read answering 401 means signed out; one answering anything else
 than an account or 401, the not found of a switched-off feature included,
 means off, and the section shows exactly what it showed before this story:
-no sign-in button, no reply form and no signed-in line. Signed out, each card
-offers "Sign in with Bluesky to reply here" beside its link. Signed in, each
+no sign-in button, no reply form and no signed-in line. Signed out, the
+section has one handle field, "Your handle, to reply here", above the posts,
+and each card offers "Sign in with Bluesky to reply here" beside its link.
+The sign-in starts with the handle typed there, which may belong to Bluesky
+or to another atproto server. With no handle typed the card asks for one
+first; a handle that finds no account and an account whose server is not
+supported each get their own plain message, and the card keeps its "Reply on
+Bluesky" link. Signed in, each
 card has a reply form and the section names the account once, with a way to
 sign out. A reply refused because the sign-in ended, or a sign-out, makes
 the visitor signed out on the page.
