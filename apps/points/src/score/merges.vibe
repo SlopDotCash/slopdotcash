@@ -12,7 +12,7 @@ import { scoreV2EffectiveAt, valuePolicyAt } from "../kernels/scoring/legacyV2.t
 import { commitActorKind, isCreditEligibleCommitAuthor } from "../kernels/scoring/lines.ts"
 import { valueTierBand } from "../kernels/scoring/tiers.ts"
 import { Commits, Sources } from "./book.vibe"
-import { type AcceptedTextAttribution, type Actor, type ActorIndex, type ChangedFile, type ClosedPull, type Commit, FactsRefused, type HeldSource, type HoldReason, type ImplementationHistory, type JointClaim, type JointDecision, type JointMember, type JointUnit, type MergedPull, type ScoreEvent, compareCodeUnits, instantAtIso, millisAt, sameActor, workUnitSlug } from "./facts.vibe"
+import { type AcceptedTextAttribution, type Actor, type ActorIndex, type ChangedFile, type ClosedPull, type Commit, FactsRefused, type HeldSource, type HoldReason, type ImplementationHistory, type JointClaim, type JointDecision, type JointMember, type JointUnit, type MergedPull, type ScoreEvent, compareCodeUnits, instantAtIso, millisAt, sameActor, workUnitSlug , jointSpansMonths } from "./facts.vibe"
 import { scoredSource, valueAssessed } from "./policy.vibe"
 
 export interface JointReview {
@@ -565,7 +565,7 @@ export effect function mergedCredit(input: MergeInput, actors: ActorIndex) {
   const plans: Plan[] = []
   let units: Units = unitsInitial
   for (const decision of input.decisions) {
-    const spans = try spansPolicyStart(decision)
+    const spans = (try spansPolicyStart(decision)) || jointSpansMonths(decision)
     if (spans) {
       for (const member of decision.members) joint.set(member.pullId, { decision, member, spans, unitActors: new Map() })
       continue

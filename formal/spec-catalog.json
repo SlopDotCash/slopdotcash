@@ -21976,7 +21976,7 @@
     },
     {
       "path": "spec/points/workUnits.md",
-      "sha256": "0ef7318f39f313c8a78c8dc1a7c1dd21b4d5670fffa8dfafe5c242f840191bf4",
+      "sha256": "8399654252d78866f982417875798c4f6731b873ee67b7b217a995a9e03706df",
       "module": "points__workUnits",
       "stories": [
         {
@@ -22053,7 +22053,7 @@
         },
         {
           "heading": "Story: Value one logical work unit once / Simulation samples join stacked PRs, refuse forks and classify promotions",
-          "line": 143,
+          "line": 148,
           "definitions": [
             "gValues",
             "unitValues",
