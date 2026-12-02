@@ -18306,18 +18306,18 @@
     },
     {
       "path": "spec/points/collectionMemo.md",
-      "sha256": "f198ef59d4c112a0bdde516207f3bda6296af1f5bcc9a73f516e6befa144ed61",
+      "sha256": "52c875b2e1821b2ff2a1211710e2cf09e22b79df1bf4a829869a22a774b1415f",
       "module": "points__collectionMemo",
       "stories": [
         {
           "heading": "Story: Reach the same collection with fewer reads",
-          "line": 34
+          "line": 43
         }
       ],
       "rules": [
         {
           "heading": "Story: Reach the same collection with fewer reads / Only a trusted main collection may use a collection memo, and a memo produced after now fails the collection",
-          "line": 40,
+          "line": 49,
           "definitions": [
             "auditOneIn",
             "changedCodeAuditOneIn",
@@ -18344,7 +18344,7 @@
         },
         {
           "heading": "Story: Reach the same collection with fewer reads / A collection runs in full without a usable memo, when forced or when the attribution rules changed",
-          "line": 91,
+          "line": 100,
           "definitions": [
             "modeReason",
             "modeFor",
@@ -18366,7 +18366,7 @@
         },
         {
           "heading": "Story: Reach the same collection with fewer reads / Commit statistics are reused only for the same repository node, commit node and object id",
-          "line": 149,
+          "line": 158,
           "definitions": [
             "CommitLine",
             "commitLineFor",
@@ -18379,7 +18379,7 @@
         },
         {
           "heading": "Story: Reach the same collection with fewer reads / A collection reuses an earlier answer only while every input it was derived from is unchanged",
-          "line": 169,
+          "line": 178,
           "definitions": [
             "audited",
             "auditedAt",
@@ -18410,7 +18410,7 @@
         },
         {
           "heading": "Story: Reach the same collection with fewer reads / The next memo records exactly the live version of every fenced answer and is written only after the snapshot",
-          "line": 235,
+          "line": 249,
           "definitions": [
             "canComputeLive",
             "computeLive",
@@ -18434,7 +18434,7 @@
         },
         {
           "heading": "Story: Reach the same collection with fewer reads / A collection that stops before its snapshot keeps the answers it recorded and the earlier answers it did not reach",
-          "line": 285,
+          "line": 325,
           "definitions": [
             "carriedPrior",
             "partialMemo",
@@ -18447,7 +18447,7 @@
         },
         {
           "heading": "Story: Reach the same collection with fewer reads / Simulation samples include a matching, a changed-rules, a changed-code, an expired and a future memo, and a held earlier answer",
-          "line": 324,
+          "line": 364,
           "definitions": [
             "matchingMemo",
             "expiredMemo",

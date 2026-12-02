@@ -13,8 +13,9 @@ collection would compute from the same inputs, and failing to keep the memo
 never fails the release. A session that ends before its snapshot keeps a
 partial memo of what it answered (operator decision, 29 November 2026).
 
-The memo (`slop-collection-memo-v2`, with `slop-collection-memo-v1` accepted
-on read as rules version 1 dated at `lastFullAt`) holds `producedAt`,
+The memo (`slop-collection-memo-v3`, with `slop-collection-memo-v2` accepted
+on read as recording no changeable read and `slop-collection-memo-v1` as rules
+version 1 dated at `lastFullAt`) holds `producedAt`,
 `cutoffAt`, `lastFullAt`, the attribution code digest, the semantic
 `attributionRulesVersion`, immutable commit line statistics and fenced commit
 attributions with per-answer `computedAt` timestamps. The shell parses it
@@ -23,13 +24,21 @@ attributions, no commit or outcome twice, `lastFullAt` and every `computedAt`
 at or before `producedAt`, a 64-hex digest, a positive integer rules version);
 a missing or unparseable memo is not usable and the collection runs in full.
 Each attribution records its fence (pull request number, URL, head commit,
-merge and update times, repository node and eligible commit list) and every
-pull, incoming cross-reference list and text reference its answer read; the
+merge and update times, repository node, eligible commit list and, from
+`slop-collection-memo-v3`, the project's registered repository record: its
+id, project, integration branch, pinned node and aliases, which full evidence
+reads; an entry first recorded in an earlier format has none and matches any,
+and an entry with recorded reads must carry it) and every
+pull, incoming cross-reference list and text reference its answer read, and
+every other changeable read it made (at most 512: a GET path or a GraphQL
+query with its variables) with the SHA-256 of that read's answer; the
 model abstracts them into one `version` of the outcome's inputs, which the
 shell compares exactly (equal fence, every recorded dependency re-read and
 equal: pulls 100 per batch, incoming cross-references 20 per batch and
-complete only without a next page, references 25 per batch; a failed batch
-only makes its own entries not reusable). Times are integer milliseconds.
+complete only without a next page, references 25 per batch, and, for entries
+whose other dependencies are equal, each recorded changeable read asked again
+eight at a time; a failed batch or read only makes its own entries not
+reusable). Times are integer milliseconds.
 
 ## Story: Reach the same collection with fewer reads
 
@@ -177,7 +186,12 @@ candidates, those whose `sample` (the first 32 bits, big-endian, of sha256 of
 (50 when code matches, 10 when code changed without a rules change), is
 recomputed live; one difference in the answer, a hold compared like any other
 answer, discards every reuse of the run. A sampled candidate is never reused. A
-reused hold is a hold again with the same limitations. A reused answer's
+sampled candidate whose recomputation the collection defers
+(`SLOP_DEFER_RETAINED_ATTRIBUTION`) is answered by that deferred hold, is
+compared with nothing and is not recorded, so the daily shortcut never reads
+as a difference. The shell compares a sampled candidate only while the run is
+still auditing and has seen no difference; any other sampled candidate is
+computed live with the rest. A reused hold is a hold again with the same limitations. A reused answer's
 authors are read live again, and an author no longer eligible for commit credit
 makes the answer live. Every other outcome is computed live.
 
@@ -239,10 +253,36 @@ was answered for: a reused answer as it was recorded, and a live
 computation, a hold included, only when every read it made was fenced (pull
 objects by node, update time, state and URL; their reviews, comments, files
 and commits; exact-commit reads; file reads at a 40-hex ref; public reference
-queries; the one-page incoming timeline). A hold whose reads were all fenced
-follows from those reads alone, so it is recorded with its limitations like
-any other answer. The deferred retained attribution follows from the run's
-settings rather than its reads, and the shell treats it as unfenced; an
+queries; the one-page incoming timeline; and any other JSON read inside the
+repository, recorded with the SHA-256 of its canonical answer). Operator
+decision, 1 December 2026: the recorded reads let an answer that needed full
+evidence be saved, since full evidence reads the incoming timeline again and
+asks which pull requests hold a commit. In a recorded answer a pull request
+object stands for its node, update time, state and URL, a GraphQL answer
+leaves out its rate limit, and a read GitHub answers with not found, with 422
+or with a moved or missing repository (301 or 404) is recorded as that
+outcome. A file read at a 40-hex ref that answers not found is, like one that
+answers, not recorded: the tree of a commit does not change. A read addressed
+by a full commit id is never asked again, so what GitHub attaches to a commit
+afterwards, the account linked to its author above all, is not re-checked: a
+saved answer can be stale on that point until its refresh age (between 3.5
+and 7 days) passes or the audit sample recomputes it. The incoming timeline
+is the answered pull request's own; a timeline read for another pull request
+is a recorded read like any other. A text reference to a number that does not exist in a public
+repository, confirmed as the evidence code confirms it, is recorded as a read
+of that same question and asked again with it. Evidence collected for an earlier answer of the same collection
+carries the reads it was collected with into every later answer that uses it.
+A hold whose reads were all fenced follows from those reads alone, so it is
+recorded with its limitations like any other answer. The deferred retained
+attribution follows from the run's settings rather than its reads, and the
+shell treats it as unfenced. So is a read outside the repository, a read that
+fails any other way, a read of bytes or a status at a path that can change, a
+read that answers differently twice within one computation, a text reference to a private, renamed or
+unreadable repository, an incoming timeline of several pages, more than
+512 recorded reads, evidence collected outside a recorded answer, and an
+answer whose entry the memo reader would refuse (a path over 2,048
+characters, a query over 8,192, a registered record over 4,096), so a
+collection never writes a memo the next one cannot read. An
 unfenced computation is never recorded, and the shell counts why
 (`attributions not recorded for reuse`).
 After a full run `lastFullAt` is the memo's `producedAt`; after an
