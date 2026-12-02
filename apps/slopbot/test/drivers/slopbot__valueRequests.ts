@@ -1,4 +1,4 @@
-// spec/slopbot/valueRequests.md, "Story: Claim each due request alone for its pull request"; spec/slopbot/valueRequests.md, "Story: Decide one fixed outcome from current evidence"; spec/slopbot/valueRequests.md, "Story: Lease every source of a group or none"
+// spec/slopbot/valueRequests.md, "Story: Claim each due request alone for its pull request"; spec/slopbot/valueRequests.md, "A request claimed three times without an outcome ends as exhausted attempts"; spec/slopbot/valueRequests.md, "Story: Decide one fixed outcome from current evidence"; spec/slopbot/valueRequests.md, "Story: Lease every source of a group or none"
 import { Effect, Layer, ManagedRuntime } from "effect";
 import { webCrypto } from "@repo/platform/crypto";
 import { D1, d1, sql } from "@repo/platform/d1";
@@ -14,7 +14,7 @@ import type { Event, ValueRequests } from "../../gen/slopbot__valueRequests.ts";
 import { valueRequestInsert } from "../../src/ingress/valueRequest.vibe";
 import { type Numbered, deliver, installationState } from "../../src/installation/store.vibe";
 import { leaseSources } from "../../src/value/requests/leases.vibe";
-import { type Claim, type Run, type Source, checkParked, claimRequest, idle, recordOutcome, startRun, valueRequestsOf } from "../../src/value/requests/store.vibe";
+import { type Claim, type Run, type Source, abandonUnfinished, checkParked, claimRequest, idle, recordOutcome, startRun, valueRequestsOf } from "../../src/value/requests/store.vibe";
 
 const start = 1_793_491_300;
 const clock = settableClock(start * 1000);
@@ -147,6 +147,8 @@ function dispatch(event: Event): Promise<"accepted" | "refused"> {
     }
     case "checkParked":
       return accepted(checkParked({ repositoryId: repositoryOf(event.target.repository), owner: event.target.owner, repo: event.target.repo }, registryOf(event.registry)), (resumed) => resumed !== undefined);
+    case "abandon":
+      return accepted(abandonUnfinished(deliveries.get(event.deliveryId) ?? deliveryText(event.deliveryId)), (ended) => ended !== undefined);
     case "claimGroup":
       return accepted(leaseSources(claimOf(event.token), event.sources.map(sourceOf)), (leased) => leased);
   }

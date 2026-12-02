@@ -1,4 +1,4 @@
-// spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueRequests.md, "Blocked outcomes back off, transient ones wait an hour, final ones stop"; spec/slopbot/valueRequests.md, "A parked request resumes when its repository is active again, checked in rotation"
+// spec/slopbot/valueRequests.md, "A request claimed three times without an outcome ends as exhausted attempts"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueRequests.md, "Blocked outcomes back off, transient ones wait an hour, final ones stop"; spec/slopbot/valueRequests.md, "A parked request resumes when its repository is active again, checked in rotation"
 import { isoAt, nowSeconds } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
 import { type RowMismatch, type Statement, decoded, first, rows, sql } from "@repo/platform/d1"
@@ -206,10 +206,10 @@ effect function instant(seconds: number) {
 effect function claimWrite(deliveryId: string, token: string, claimed: Delivery) {
   const leaseUntil = try isoAt(claimed.leaseUntil * 1000)
   const updatedAt = try isoAt(claimed.updatedAt * 1000)
-  return sql`INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, updated_at)
-    VALUES (${deliveryId}, ${token}, ${leaseUntil}, 'running', ${updatedAt})
+  return sql`INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, updated_at, unfinished_claims)
+    VALUES (${deliveryId}, ${token}, ${leaseUntil}, 'running', ${updatedAt}, ${claimed.claims})
     ON CONFLICT(delivery_id) DO UPDATE SET claim_token = excluded.claim_token, lease_until = excluded.lease_until,
-      state = 'running', outcome = NULL, retry_at = NULL, updated_at = excluded.updated_at`
+      state = 'running', outcome = NULL, retry_at = NULL, updated_at = excluded.updated_at, unfinished_claims = excluded.unfinished_claims`
 }
 
 effect function settledWrite(deliveryId: string, before: Delivery, after: Delivery) {
@@ -219,11 +219,11 @@ effect function settledWrite(deliveryId: string, before: Delivery, after: Delive
   const updatedAt = try isoAt(after.updatedAt * 1000)
   const incompleteSince = try instant(after.incompleteSince)
   if (before.state === "Unread") {
-    return sql`INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, outcome, retry_at, updated_at, attempts, incomplete_since)
-      VALUES (${deliveryId}, '', '', ${state}, ${outcome}, ${retryAt}, ${updatedAt}, ${after.attempts}, ${incompleteSince})`
+    return sql`INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, outcome, retry_at, updated_at, attempts, incomplete_since, unfinished_claims)
+      VALUES (${deliveryId}, '', '', ${state}, ${outcome}, ${retryAt}, ${updatedAt}, ${after.attempts}, ${incompleteSince}, ${after.claims})`
   }
   return sql`UPDATE slopbot_value_processing SET state = ${state}, outcome = ${outcome}, retry_at = ${retryAt}, updated_at = ${updatedAt},
-      attempts = ${after.attempts}, incomplete_since = ${incompleteSince} WHERE delivery_id = ${deliveryId}`
+      attempts = ${after.attempts}, incomplete_since = ${incompleteSince}, unfinished_claims = ${after.claims} WHERE delivery_id = ${deliveryId}`
 }
 
 function checkWrite(target: Target, checkedAt: string): Statement {
@@ -275,6 +275,42 @@ export effect function claimRequest(run: Run, deliveryId: string) {
   }
   if (claimed === undefined) return undefined
   return { claim: { deliveryId, token } satisfies Claim, run: { startedAt: claimed.runStartedAt, claims: claimed.runClaims } satisfies Run }
+}
+
+effect function settledWrites(current: Projection, next: ValueRequests) {
+  const writes: Statement[] = []
+  for (const [index, before] of current.state.deliveries.entries()) {
+    const after = next.deliveries[index] ?? before
+    const row = current.rows[index]
+    if (after !== before && row !== undefined) writes.push(try settledWrite(row.delivery_id, before, after))
+  }
+  return writes
+}
+
+export interface Abandoned {
+  readonly deliveryId: string
+  readonly owner: string
+  readonly repo: string
+  readonly number: number
+  readonly claims: number
+}
+
+export effect function abandonUnfinished(deliveryId: string) {
+  const now = try nowSeconds()
+  const ended = update(aggregate(claimScope(deliveryId), { now, run: idle, wanted: [] }), (current) => effect {
+    const id = current.names.deliveries.get(deliveryId) ?? 0
+    const before = deliveryOf(current.state, id)
+    const next = try apply(current.state, { type: "abandon", deliveryId: id })
+    return { value: before, writes: try settledWrites(current, next) } satisfies Decision<Delivery>
+  }) catch effect (error) => match (error) {
+    when Rejected: undefined;
+    when Conflict: undefined;
+    default: throw error;
+  }
+  if (ended === undefined) return undefined
+  const abandoned: Abandoned = { deliveryId, owner: ended.key.owner, repo: ended.key.repo, number: ended.key.pull, claims: ended.claims }
+  try Effect.logWarning(JSON.stringify({ event: "value_request_unfinished_claims", delivery: deliveryId, repository: `${abandoned.owner}/${abandoned.repo}`, pull: abandoned.number, claims: abandoned.claims, outcome: "attempts-exhausted" }))
+  return abandoned
 }
 
 export effect function recordOutcome(claim: Claim, gathered: Gathered, sources: ReadonlyArray<Source>) {

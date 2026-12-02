@@ -12,7 +12,7 @@ import { collectEvidence } from "../evidence/collect.vibe"
 import { type RegisteredRepository, findRepository } from "../evidence/types.vibe"
 import { type CurrentEvidence, decideCurrent, legacyHeads, readHistory, sourceKey } from "../history/store.vibe"
 import { leaseSources, ownsSources } from "../requests/leases.vibe"
-import { type Claim, type Gathered, type Run, type ValueRequest, claimRequest, idle, nextDue, ownsRequest, recordOutcome, startRun } from "../requests/store.vibe"
+import { type Claim, type Gathered, type Run, type ValueRequest, abandonUnfinished, claimRequest, idle, nextDue, ownsRequest, recordOutcome, startRun } from "../requests/store.vibe"
 import { noChangePromotionDeferralOnly } from "../workUnits/acceptance.vibe"
 import { collectValueGroup } from "../workUnits/group.vibe"
 import { nativeMergeDeferralOnly } from "../workUnits/native.vibe"
@@ -31,6 +31,7 @@ import { InferenceConfig, budgetConfigured, subscriptionCutoff } from "./setting
 
 export const runRequests = 10
 export const runMillis = 4 * 60 * 1000
+export const abandonsPerRun = 50
 
 const passing: Omit<Gathered, "registry" | "occurredAt" | "valueStart"> = {
   threw: false,
@@ -313,7 +314,10 @@ effect function gather(job: ValueRequest, claim: Claim) {
 
 export effect function consumeValueRequest(job: ValueRequest, run: Run) {
   const claimed = try claimRequest(run, job.deliveryId)
-  if (claimed === undefined) return { outcome: "not-claimed", run } as const
+  if (claimed === undefined) {
+    const abandoned = try abandonUnfinished(job.deliveryId)
+    return { outcome: abandoned === undefined ? "not-claimed" : "abandoned", run } as const
+  }
   const { claim } = claimed
   const gathering: Gathering = gather(job, claim) catch effect (error) => {
     try Effect.logWarning(JSON.stringify({ event: "value_request_retry", delivery: job.deliveryId, kind: typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "unknown" }))
@@ -330,12 +334,14 @@ export effect function consumePendingValueRequests() {
   const started = try Clock.currentTimeMillis
   let run = try startRun(idle)
   const outcomes: string[] = []
-  while (outcomes.length < runRequests && (try Clock.currentTimeMillis) - started < runMillis) {
+  let abandoned = 0
+  while (outcomes.length < runRequests && abandoned < abandonsPerRun && (try Clock.currentTimeMillis) - started < runMillis) {
     const job = try nextDue()
     if (job === undefined) break
     const consumed = try consumeValueRequest(job, run)
     run = consumed.run
-    outcomes.push(consumed.outcome)
+    if (consumed.outcome === "abandoned") abandoned += 1
+    else outcomes.push(consumed.outcome)
   }
   return outcomes
 }
