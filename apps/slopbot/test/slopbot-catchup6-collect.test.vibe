@@ -10,18 +10,20 @@ import { temporaryFailure } from "@repo/platform/program"
 import { type GitHubFake, conditionalGitHub } from "@repo/platform/testing/github"
 import { internet } from "@repo/platform/testing/internet"
 import { asFetch } from "@repo/platform/testing/quotes"
-import { type AuthorRow, type OpenedMemo, attributionChangedCodeAuditOneIn, attributionRulesDigest, attributionRulesHash, auditSample, audited, auditedAt, graphqlClient, openMemoFromEnv, writeMemo, writePartialMemo } from "@repo/points/collect"
+import { type AttributionMemoFence, type AuthorRow, type OpenedMemo, attributionChangedCodeAuditOneIn, attributionRulesDigest, attributionRulesHash, auditSample, audited, auditedAt, graphqlClient, memoAccepts, openMemoFromEnv, writeMemo, writePartialMemo } from "@repo/points/collect"
 import { type CensusOutcome, type ValueCensus, ValueInputs } from "@repo/ports/points"
 import { historyOrigin, valueHistoryPath } from "@repo/ports/slopbot"
 import type { RegisteredRepository } from "../src/value/evidence/types.vibe"
+import { attributionRecorder, recordingGitHub, revalidateAttributionEntries } from "../src/value/collect/attributionMemo.vibe"
 import { type ValueInputsOptions, collectValueInputs } from "../src/value/collect/inputs.vibe"
 import { valueJournalCopy } from "../src/value/collect/journalCopy.vibe"
+import { referenceTimelineRequest } from "../src/value/evidence/references.vibe"
 import { invalidConcurrency, valueFeedConcurrency } from "../src/value/collect/warmup.vibe"
 import { collect } from "../src/programs/collect.vibe"
 import { reviewedReplay } from "../src/programs/replay.vibe"
 import { type CollectWorld, type Feed, collectWorld, emptyHistory, feedOf, historyIdentity, inDirectory, journalUnserved, recordedConsole } from "./support/collectWorld.vibe"
 import { type Seeded, acceptanceRecorder, githubOver, mergedAt, policyOf, repository, requested, seeded } from "./support/evidenceWorker.vibe"
-import { githubOverKept, pullUrl, registeredKept, repository as keptRepository, seededKept } from "./support/retainedWorker.vibe"
+import { type Kept, githubOverKept, pullUrl, registeredKept, repository as keptRepository, seededKept } from "./support/retainedWorker.vibe"
 
 const feedHost = new URL(historyOrigin).host
 const codeDigest = "a".repeat(64)
@@ -48,6 +50,57 @@ function inputsOver(reads: Reads, feed: Feed, options: Omit<ValueInputsOptions, 
   const outbound = outboundVia({ fetch: async (request) => asFetch(net.handler)(request) })
   const services = Layer.mergeAll(reads.github, Layer.provide(graphqlClient({ token: Redacted.make(reads.token) }), outbound), acceptanceRecorder().layer)
   return Layer.provide(collectValueInputs({ repositories: reads.repositories, ...options }), Layer.mergeAll(services, outbound, webCrypto, systemGit, NodeServices.layer))
+}
+
+function fencesOver(reads: Reads) {
+  const net = internet({ github: reads.fake.handler })
+  const outbound = outboundVia({ fetch: async (request) => asFetch(net.handler)(request) })
+  return Layer.mergeAll(reads.github, Layer.provide(graphqlClient({ token: Redacted.make(reads.token) }), outbound))
+}
+
+function refuseNextTimeline(fake: GitHubFake) {
+  let refused = false
+  for (let call = 0; call < 8; call += 1) {
+    fake.alterNext("POST /graphql", async (response) => {
+      if (refused) return response
+      const answer = await response.clone().json() as { readonly data?: { readonly repository?: { readonly pullRequest?: { readonly timelineItems?: unknown } } } }
+      if (answer.data?.repository?.pullRequest?.timelineItems === undefined) return response
+      refused = true
+      return HttpServerResponse.toWeb(HttpServerResponse.text("conflict", { status: 409 }))
+    })
+  }
+}
+
+effect function recordedAtTheBoundary(reads: Reads, kept: Kept, outcomeId: string, fence: AttributionMemoFence) {
+  provide fencesOver(reads) {
+    try Effect.try(() => kept.fake.world.addTimelineEvent(keptRepository, 1, { event: "cross-referenced", actor: "grace", createdAt: "2026-11-12T01:00:00Z", source: { repo: keptRepository, number: 11 } }))
+    const recorder = attributionRecorder([keptRepository], kept.repositoryDatabaseId, 2)
+    const github = recordingGitHub(try GitHub, () => recorder)
+    for (const number of [1, 2]) {
+      const asked = referenceTimelineRequest(keptRepository, number, null)
+      try github.graphql(asked.query, asked.variables, Schema.Unknown)
+    }
+    try github.json(`/repos/${keptRepository}/branches/main`, Schema.Unknown)
+    const entry = recorder.entry(outcomeId, fence, { kind: "none" })
+    if (entry === undefined) return try Effect.die(new Error("the answer was not recorded"))
+    const unchanged = [...(try revalidateAttributionEntries([entry]))]
+    try Effect.try(() => kept.fake.world.setBranch(keptRepository, "main", kept.copy))
+    const moved = [...(try revalidateAttributionEntries([entry]))]
+    const long = attributionRecorder([keptRepository], kept.repositoryDatabaseId, 2)
+    const watched = recordingGitHub(try GitHub, () => long)
+    const own = referenceTimelineRequest(keptRepository, 2, null)
+    try watched.graphql(own.query, own.variables, Schema.Unknown)
+    const longRead = Effect.map(watched.json(`/repos/${keptRepository}/contents/${"a".repeat(2100)}`, Schema.Unknown), () => "found") catch (error) => error._tag
+    const beyond = long.entry(outcomeId, fence, { kind: "none" })
+    return {
+      incoming: entry.incoming,
+      timelinesRecorded: entry.reads.flatMap((read) => read.kind === "graphql" ? [read.variables["number"]] : []),
+      gets: entry.reads.flatMap((read) => read.kind === "get" ? [read.path] : []),
+      unchanged,
+      moved,
+      long: { read: longRead, recorded: beyond?.reads.map((read) => read.answer), readable: beyond === undefined ? null : try memoAccepts(beyond), shortReadable: try memoAccepts(entry) },
+    }
+  }
 }
 
 effect function loaded(census: ValueCensus) {
@@ -84,6 +137,16 @@ effect function cutoffSparing(outcomeIds: ReadonlyArray<string>) {
     if (!sampled) return cutoffAt
   }
   return try Effect.die(new Error("no cutoff sparing every outcome"))
+}
+
+effect function cutoffSampling(outcomeIds: ReadonlyArray<string>) {
+  for (let second = 0; second < 1_000_000; second += 1) {
+    const cutoffAt = new Date(Date.UTC(2026, 10, 22, 0, 0, second)).toISOString()
+    let sampled = true
+    for (const outcomeId of outcomeIds) if (!audited(try auditSample(outcomeId, cutoffAt))) sampled = false
+    if (sampled) return cutoffAt
+  }
+  return try Effect.die(new Error("no cutoff sampling every outcome"))
 }
 
 effect function cutoffWhere(outcomeId: string, wanted: boolean) {
@@ -387,10 +450,11 @@ describe('Reach the same collection with fewer reads (spec/points/collectionMemo
       const firstEvidence = evidenceReads() - beforeFirst
       const [recorded] = (try memoEntries(`${directory}/first.json`)).attributions
       const recordedReads = (Array.isArray(recorded?.["reads"]) ? recorded["reads"] : []) as ReadonlyArray<{ readonly kind: string; readonly answer: string; readonly variables?: { readonly number?: number } }>
+      const filesMissingAtTheBase = keptRequested(kept, /^GET \/repositories\/7413\/contents\/.*\?ref=[a-f0-9]{40}$/u)
       const beforeReuse = evidenceReads()
       const reused = try attributed(reads, try memoFrom(`${directory}/first.json`, `${directory}/reused.json`), cutoffAt, census)
       const reuseEvidence = evidenceReads() - beforeReuse
-      try Effect.try(() => kept.fake.failNext(/^GET .*\/contents\/CONTRIBUTING\.md/u, { status: 409 }))
+      try Effect.try(() => refuseNextTimeline(kept.fake))
       const unconfirmed = try attributed(reads, try memoFrom(`${directory}/reused.json`, `${directory}/unconfirmed.json`), cutoffAt, census)
       try Effect.try(() => kept.fake.world.addTimelineEvent(keptRepository, 1, { event: "cross-referenced", actor: "grace", createdAt: "2026-11-12T01:00:00Z", source: { repo: keptRepository, number: 11 } }))
       const changed = try attributed(reads, try memoFrom(`${directory}/unconfirmed.json`, `${directory}/changed.json`), cutoffAt, census)
@@ -423,17 +487,94 @@ describe('Reach the same collection with fewer reads (spec/points/collectionMemo
           stats: first.stats,
           recorded: first.recorded,
           readEvidence: firstEvidence > 0,
-          absentReads: recordedReads.some((read) => read.kind === "get" && read.answer === "absent"),
+          filesMissingAtTheBase: filesMissingAtTheBase > 0,
+          recordedGets: recordedReads.filter((read) => read.kind === "get").length,
           timelinesReadAgain: recordedReads.flatMap((read) => read.kind === "graphql" ? [read.variables?.number] : []).sort(),
         },
         reused: { answer: [heldSources(reused.result), credited(reused.result)], stats: reused.stats, recorded: reused.recorded, evidence: reuseEvidence },
         unconfirmed: { answer: [heldSources(unconfirmed.result), credited(unconfirmed.result)], stats: unconfirmed.stats, recorded: unconfirmed.recorded },
         changed: { answer: [heldSources(changed.result), credited(changed.result)], stats: changed.stats, recorded: changed.recorded },
       }, {
-        first: { held: 1, stats: stats(0, 1, 0, 0, 0), recorded: [outcome.id], readEvidence: true, absentReads: true, timelinesReadAgain: [1, 2, 99] },
+        first: { held: 1, stats: stats(0, 1, 0, 0, 0), recorded: [outcome.id], readEvidence: true, filesMissingAtTheBase: true, recordedGets: 0, timelinesReadAgain: [1, 2, 99] },
         reused: { answer: [heldSources(first.result), credited(first.result)], stats: stats(1, 0, 0, 0, 0), recorded: [outcome.id], evidence: 0 },
         unconfirmed: { answer: [heldSources(first.result), credited(first.result)], stats: stats(0, 1, 0, 0, 1), recorded: [outcome.id] },
         changed: { answer: [heldSources(first.result), credited(first.result)], stats: stats(0, 1, 0, 0, 1), recorded: [outcome.id] },
+      })
+    }
+  })
+
+  it.live("a sampled hold that read full evidence is recomputed and compared, one difference computes every later sampled answer live, an answer that changes and a GET answer that changes are computed live and recorded again, and an answer the memo reader would refuse is not saved", () => effect {
+    provide NodeServices.layer, webCrypto {
+      const fs = try FileSystem.FileSystem
+      const directory = try fs.makeTempDirectory()
+      const kept = try seededKept()
+      const again = try Effect.try(() => kept.fake.world.addCommit(keptRepository, { branch: "again", parents: [kept.base], message: "Add a (carried from #1 again)", author: "ada", date: "2026-11-05T12:00:00Z", files: { "a.ts": "export const a = 1;\n" } }))
+      const againMerge = try Effect.try(() => kept.fake.world.addCommit(keptRepository, { branch: "again-merge", parents: [kept.base, again], message: "Merge pull request #3", author: "grace", date: "2026-11-06T00:00:00Z", files: { "a.ts": "export const a = 1;\n" } }))
+      try Effect.try(() => kept.fake.world.addPull({ repo: keptRepository, number: 3, author: "grace", title: "Carry a again", createdAt: "2026-11-05T12:00:00Z", headSha: again, commits: [again], mergedAt: "2026-11-06T00:00:00Z", mergeCommit: againMerge, mergedBy: "grace" }))
+      for (const number of [2, 3]) try Effect.try(() => kept.fake.world.addComment(keptRepository, number, { author: "grace", body: "Carries #1.", createdAt: "2026-11-06T01:00:00Z" }))
+      const carried = (number: number, head: string, mergedAt: string) => effect {
+        const pull = try Effect.try(() => kept.fake.world.pull(keptRepository, number))
+        return { id: pull.nodeId, url: pullUrl(number), number, headRefOid: head, updatedAt: pull.updatedAt, mergedAt, closedAt: null, commits: [{ oid: head, author: null, parentCount: 1 }] } satisfies CensusOutcome
+      }
+      const outcome = try carried(2, kept.copy, "2026-11-05T00:00:00Z")
+      const later = try carried(3, again, "2026-11-06T00:00:00Z")
+      const reads = { fake: kept.fake, token: kept.token, github: githubOverKept(kept), repositories: [registeredKept(kept)] } satisfies Reads
+      const census = { value: [], attribution: [outcome, later] } satisfies ValueCensus
+      const calm = try cutoffSparing([outcome.id, later.id])
+      const sampling = try cutoffSampling([outcome.id, later.id])
+      const evidenceReads = () => keptRequested(kept, /^GET \/repos\/ada\/kept\/pulls\/[123]\/(?:files|commits)/u)
+      const answers = (run: { readonly result: Parameters<typeof heldSources>[0] & Parameters<typeof credited>[0] }) => [heldSources(run.result), credited(run.result)]
+
+      const first = try attributed(reads, try memoFrom("", `${directory}/first.json`), calm, census)
+      const beforeAudit = evidenceReads()
+      const audit = try attributed(reads, try memoFrom(`${directory}/first.json`, `${directory}/audited.json`), sampling, census)
+      const auditEvidence = evidenceReads() - beforeAudit
+      try withEntries(`${directory}/audited.json`, `${directory}/tampered.json`, (entry) => [entry["outcomeId"] === outcome.id ? { ...entry, result: { kind: "hold", limitations: ["another limitation"] } } : entry])
+      const differed = try attributed(reads, try memoFrom(`${directory}/tampered.json`, `${directory}/differed.json`), sampling, census)
+
+      const [saved] = (try memoEntries(`${directory}/first.json`)).attributions.filter((entry) => entry["outcomeId"] === outcome.id)
+      const fence = saved?.["fence"] as AttributionMemoFence
+      const boundary = try recordedAtTheBoundary(reads, kept, outcome.id, fence)
+
+      try Effect.try(() => {
+        const original = kept.fake.world.pull(keptRepository, 1)
+        original.state = "open"
+        original.closedAt = null
+        kept.fake.world.touch(original, "2026-11-13T00:00:00Z")
+      })
+      const reopened = try attributed(reads, try memoFrom(`${directory}/differed.json`, `${directory}/reopened.json`), calm, census)
+      const fresh = try attributed(reads, try memoFrom("", `${directory}/fresh.json`), calm, census)
+      const settled = try attributed(reads, try memoFrom(`${directory}/reopened.json`, `${directory}/settled.json`), calm, census)
+      const wide = { ...reads, repositories: [{ ...registeredKept(kept), aliases: Array.from({ length: 300 }, (_, index) => `ada/kept-former-${index}`) }] } satisfies Reads
+      const wideOpened = try memoFrom("", `${directory}/wide.json`)
+      const widened = try attributed(wide, wideOpened, calm, census)
+      const afterWide = try memoFrom(`${directory}/wide.json`, `${directory}/after-wide.json`)
+      const held = [[outcome.id, later.id].map((id) => [id, `${kept.pullIds[1]}: matching copied edits require authenticated retention acknowledgement`]), []]
+      try same({
+        first: [answers(first), first.stats],
+        audit: { answer: answers(audit), stats: audit.stats, recorded: audit.recorded, recomputed: auditEvidence > 0 },
+        differed: { answer: answers(differed), stats: differed.stats, recorded: differed.recorded },
+        boundary,
+        reopened: { answer: answers(reopened), stats: reopened.stats, recorded: reopened.recorded },
+        fresh: answers(fresh),
+        settled: [answers(settled), settled.stats],
+        widened: { answer: answers(widened), stats: widened.stats, recorded: widened.recorded, notReusable: [...wideOpened.session.notReusable], nextMemo: afterWide.session.mode },
+      }, {
+        first: [held, stats(0, 2, 0, 0, 0)],
+        audit: { answer: held, stats: stats(0, 0, 2, 0, 0), recorded: [outcome.id, later.id], recomputed: true },
+        differed: { answer: held, stats: stats(0, 1, 1, 1, 0), recorded: [outcome.id, later.id] },
+        boundary: {
+          incoming: [],
+          timelinesRecorded: [1],
+          gets: [`/repos/${keptRepository}/branches/main`],
+          unchanged: [outcome.id],
+          moved: [],
+          long: { read: "NotFound", recorded: ["absent"], readable: false, shortReadable: true },
+        },
+        reopened: { answer: [[], []], stats: stats(0, 2, 0, 0, 2), recorded: [outcome.id, later.id] },
+        fresh: [[], []],
+        settled: [[[], []], stats(2, 0, 0, 0, 0)],
+        widened: { answer: [[], []], stats: stats(0, 2, 0, 0, 0), recorded: [], notReusable: [["the answer does not fit the memo format", 2]], nextMemo: "incremental" },
       })
     }
   })
