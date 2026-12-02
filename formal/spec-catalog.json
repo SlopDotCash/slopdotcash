@@ -35473,7 +35473,7 @@
     },
     {
       "path": "spec/slopbot/jobQueue.md",
-      "sha256": "ede2e43a19a6ed91b861df4825a7e7b96bdb568fd683166cf98fcfec137aa597",
+      "sha256": "40bd29297c0d264af18c42c6c49653ae85b8b464fe732cfbce2dcd75eecfe55d",
       "module": "slopbot__jobQueue",
       "stories": [
         {
@@ -35518,8 +35518,16 @@
           ]
         },
         {
+          "heading": "Story: Deliver a job at least once and stop after the retry limit / A value job runs at most once and leaves recovery to its claim's lease",
+          "line": 93,
+          "definitions": [
+            "alwaysValueJobRunsAtMostTwice",
+            "sometimesValueRedeliveryAcked"
+          ]
+        },
+        {
           "heading": "Story: Deliver a job at least once and stop after the retry limit / A due maintainer hold or appeal is sent when due and again after a day without resolution",
-          "line": 92,
+          "line": 112,
           "definitions": [
             "canRedispatch",
             "redispatch",
@@ -35532,7 +35540,7 @@
         },
         {
           "heading": "Story: Deliver a job at least once and stop after the retry limit / A dead-lettered job stays visible and has no recovery route until the owner decides one",
-          "line": 119,
+          "line": 139,
           "definitions": [
             "deadLettered",
             "alwaysDeliveriesBounded",
@@ -35580,8 +35588,12 @@
           "line": 16
         },
         {
+          "target": "./valueRequests.md",
+          "line": 95
+        },
+        {
           "target": "./budgetBlocks.md",
-          "line": 103
+          "line": 123
         }
       ]
     },
@@ -37890,7 +37902,7 @@
     },
     {
       "path": "spec/slopbot/valueRequests.md",
-      "sha256": "344f93989f069f0f91586ac113e0d1032f5f02132b66aa074fbdb837eb7ece09",
+      "sha256": "133a13c041bef00e8493f8d092a098caca29accecfae026e13de43f405c06181",
       "module": "slopbot__valueRequests",
       "stories": [
         {
@@ -37899,11 +37911,11 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence",
-          "line": 143
+          "line": 152
         },
         {
           "heading": "Story: Lease every source of a group or none",
-          "line": 310
+          "line": 319
         }
       ],
       "rules": [
@@ -37946,7 +37958,7 @@
         },
         {
           "heading": "Story: Claim each due request alone for its pull request / A request claimed three times without an outcome ends as exhausted attempts",
-          "line": 94,
+          "line": 103,
           "definitions": [
             "claimLimit",
             "unfinished",
@@ -37957,7 +37969,7 @@
         },
         {
           "heading": "Story: Claim each due request alone for its pull request / Every other claim of a run goes to the oldest never-started request",
-          "line": 121,
+          "line": 130,
           "definitions": [
             "freshFirst",
             "lawFreshEveryOtherClaim"
@@ -37965,7 +37977,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / The outcome follows the consumer's checks in order",
-          "line": 145,
+          "line": 154,
           "definitions": [
             "PullRead",
             "Admission",
@@ -37985,7 +37997,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / Blocked outcomes back off, transient ones wait an hour, final ones stop",
-          "line": 233,
+          "line": 242,
           "definitions": [
             "backoff",
             "retryTime",
@@ -37999,7 +38011,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A parked request resumes when its repository is active again, checked in rotation",
-          "line": 280,
+          "line": 289,
           "definitions": [
             "targetOf",
             "parked",
@@ -38012,7 +38024,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Overlapping groups contend by permanent source ID",
-          "line": 312,
+          "line": 321,
           "definitions": [
             "tokenLive",
             "canClaimGroup",
@@ -38041,7 +38053,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Samples cover siblings, renamed sources, contention and every outcome",
-          "line": 382,
+          "line": 391,
           "definitions": [
             "keyA",
             "keyValues",
@@ -38090,16 +38102,20 @@
           "line": 21
         },
         {
+          "target": "./jobQueue.md",
+          "line": 29
+        },
+        {
           "target": "./historicalImport.md",
-          "line": 161
+          "line": 170
         },
         {
           "target": "./valueInference.md",
-          "line": 165
+          "line": 174
         },
         {
           "target": "./valueInference.md",
-          "line": 175
+          "line": 184
         }
       ]
     },
