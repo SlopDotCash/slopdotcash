@@ -36,7 +36,7 @@ A waiting copy is delivered no earlier than its retry time, so its delivery
 advances the clock to that time when the clock is behind it.
 
 ```quint
-type JobKind = NoKind | ReviewJob | MaintainerHoldJob | AppealCommandJob | AppealDueJob | HumanSignalJob | ReadyLabelJob
+type JobKind = NoKind | ReviewJob | MaintainerHoldJob | AppealCommandJob | AppealDueJob | HumanSignalJob | ReadyLabelJob | ValueJob
 type CopyState = Queued | Delivered | Acked | Waiting | DeadLettered
 type HandlerResult = Done | Resolved | SourceChanged | Busy | Failed
 type Copy = { id: int, state: CopyState, deliveries: int, availableAt: int }
@@ -76,6 +76,7 @@ pure def retryDelay(result: HandlerResult, remaining: int): int =
 pure def canHandle(q: JobQueue, copyId: int, result: HandlerResult, remaining: int): bool =
   copyId > 0 and copyOf(q, copyId).id == copyId and copyOf(q, copyId).state == Delivered
     and (result == Resolved implies (q.durable.exists and q.now >= q.durable.dueAt))
+    and ((q.kind == ValueJob and copyOf(q, copyId).deliveries > 1) implies result == Done)
 pure def handle(q: JobQueue, copyId: int, result: HandlerResult, remaining: int): JobQueue =
   val c = copyOf(q, copyId)
   if (result == Done) putCopy(c, { ...c, state: Acked, availableAt: 0 }, q)
@@ -87,6 +88,25 @@ pure def lawBusyDelayStaysWithinClaim(remaining: int): bool =
   retryDelay(Busy, remaining) >= 1 and retryDelay(Busy, remaining) <= claimSeconds
 pure def lawOtherRetriesWaitOneMinute(result: HandlerResult, remaining: int): bool =
   (result == SourceChanged or result == Failed) implies retryDelay(result, remaining) == 60
+```
+
+### A value job runs at most once and leaves recovery to its claim's lease
+
+A value job carries one claimed [value request](./valueRequests.md) and its
+claim token. Its first delivery runs the request. A later delivery of the
+same copy, after a thrown failure or an invocation that was cut off, is
+acknowledged without running: the claim it names keeps its lease, and the
+request is due again, under a fresh claim, once that lease ends. A value job
+therefore never retries inside the queue and never reaches the dead-letter
+queue, so one request that keeps failing costs one invocation per lease and
+holds up no other request.
+
+```quint
+pure def alwaysValueJobRunsAtMostTwice(q: JobQueue): bool =
+  q.kind == ValueJob implies q.copies.every(c => c.deliveries <= 2 and c.state != DeadLettered
+    and (c.state == Waiting implies c.deliveries == 1))
+pure def sometimesValueRedeliveryAcked(q: JobQueue): bool =
+  q.kind == ValueJob and q.copies.some(c => c.state == Acked and c.deliveries == 2)
 ```
 
 ### A due maintainer hold or appeal is sent when due and again after a day without resolution
@@ -161,7 +181,7 @@ pure def sometimesAckedButUnresolved(q: JobQueue): bool =
   q.kind == MaintainerHoldJob and q.copies.some(c => c.state == Acked) and not(q.durable.resolved)
 pure def sometimesHoldResent(q: JobQueue): bool =
   q.kind == MaintainerHoldJob and copyOf(q, 1).state == Acked and copyOf(q, 2).state == Acked and q.durable.resolved
-pure val kindValues = Set(ReviewJob, MaintainerHoldJob, AppealDueJob, AppealCommandJob)
+pure val kindValues = Set(ReviewJob, MaintainerHoldJob, AppealDueJob, AppealCommandJob, ValueJob)
 pure val dueAtValues = Set(0, 2)
 pure val secondsValues = Set(1200, 86400)
 pure val copyIdValues = Set(1, 2, 3)

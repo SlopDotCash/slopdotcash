@@ -24,8 +24,17 @@ The [incomplete-assessment queue](./assessmentInbox.md) reads these rows.
 
 ### A ten-minute claim needs a due row and no other live claim on the same pull request
 
-Each five-minute run processes due requests until none remain, ten have
-been claimed or four minutes have passed. A request names the
+Each five-minute run claims due requests until none remain, thirty have
+been claimed or four minutes have passed, and sends each claim to the
+[job queue](./jobQueue.md) as its own value job; the queue runs every job in
+its own invocation, which gathers and records that one claim's outcome
+(operator decision, 2 December 2026). A run therefore never waits on a
+provider, and a job that fails or is cut off leaves only its own claim
+running until the lease ends, when the request is due again. With a
+ten-minute lease and a five-minute run, at most sixty claims are live at
+once. The spend cap needs no lower count: every model call first reserves
+its maximum against the monthly budget in one conditional write
+(`valueInference`), so concurrent jobs cannot reserve past it. A request names the
 installation, the permanent repository ID, the
 repository owner and name as received, and the pull request number.
 A new request, a waiting request whose retry time has come and a running
@@ -51,7 +60,7 @@ type ValueRequests = { now: int, lastToken: int, deliveries: List[Delivery], gro
   install: I::Installation, runStartedAt: int, runClaims: int, parkedChecks: List[ParkedCheck] }
 pure val leaseSeconds = 600
 pure val apiStart = 1793491200
-pure val runRequests = 10
+pure val runRequests = 30
 pure val runSeconds = 240
 pure val runInterval = 300
 pure val initial: ValueRequests = { now: 1793491300, lastToken: 0, deliveries: List(), groups: List(),

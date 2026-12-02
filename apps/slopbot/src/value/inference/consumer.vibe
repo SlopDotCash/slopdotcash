@@ -1,4 +1,4 @@
-// spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueInference.md, "Take all source leases or none"; spec/slopbot/valueInference.md, "A remote membership lookup is followed by current local authority and lease checks"; spec/slopbot/valueInference.md, "A retained inference survives stale publication without another charge"
+// spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueInference.md, "Take all source leases or none"; spec/slopbot/valueInference.md, "A remote membership lookup is followed by current local authority and lease checks"; spec/slopbot/valueInference.md, "A retained inference survives stale publication without another charge"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/jobQueue.md, "A value job runs at most once and leaves recovery to its claim's lease"
 import { millisOf } from "@repo/platform/clock"
 import { D1, first, sql } from "@repo/platform/d1"
 import { Registry } from "@repo/ports/backend"
@@ -23,14 +23,13 @@ import { expectedPredecessors } from "../workUnits/store.vibe"
 import type { WorkUnitEvidence, WorkUnitSource } from "../workUnits/types.vibe"
 import { mayAssessValue, slopbotScope } from "../../../gen/slopbot__repositoryScope.effect.vibe"
 import type { Source } from "../../../gen/slopbot__valueInference.effect.vibe"
-import { Rejected as RequestRejected, apiStart } from "../../../gen/slopbot__valueRequests.effect.vibe"
+import { Rejected as RequestRejected, apiStart, runRequests, runSeconds } from "../../../gen/slopbot__valueRequests.effect.vibe"
+import { type ValueJob, send } from "../../jobs/job.vibe"
 import { jointValueCall, singleRouteAllowed, singleValueCall, validateWorkUnitAssessment, valueRubricVersion } from "./assessment.vibe"
 import { type Registered, ValueRefused, assertListed, groupReadsFor, listedSources, loadValuePolicy, localAuthority, producerRecognized, publishValueAssessment, registeredProject, registeredSource, singleDecision } from "./publish.vibe"
 import { type InferenceChecks, type InferenceOutcome, producerIdentity, publishRetained, runValueInference } from "./run.vibe"
 import { InferenceConfig, budgetConfigured, subscriptionCutoff } from "./settings.vibe"
 
-export const runRequests = 10
-export const runMillis = 4 * 60 * 1000
 export const abandonsPerRun = 50
 
 const passing: Omit<Gathered, "registry" | "occurredAt" | "valueStart"> = {
@@ -313,13 +312,7 @@ effect function gather(job: ValueRequest, claim: Claim) {
   }
 }
 
-export effect function consumeValueRequest(job: ValueRequest, run: Run) {
-  const claimed = try claimRequest(run, job.deliveryId)
-  if (claimed === undefined) {
-    const abandoned = try abandonUnfinished(job.deliveryId)
-    return { outcome: abandoned === undefined ? "not-claimed" : "abandoned", run } as const
-  }
-  const { claim } = claimed
+effect function consumeClaimed(job: ValueRequest, claim: Claim) {
   const gathering: Gathering = gather(job, claim) catch effect (error) => {
     try Effect.logWarning(JSON.stringify({ event: "value_request_retry", delivery: job.deliveryId, kind: typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "unknown" }))
     return { gathered: { ...passing, registry: { lookup: "NoRow", registeredId: 0, observedId: 0, rowActive: false, manifestActive: false, retirement: "NotRetired", restriction: "Clear", flags: "NotFlagged" }, occurredAt: 0, valueStart: apiStart, threw: true }, sources: [] } satisfies Gathering
@@ -328,21 +321,43 @@ export effect function consumeValueRequest(job: ValueRequest, run: Run) {
     when RequestRejected: "lease-lost" as const;
     default: throw error;
   }
-  return { outcome, run: claimed.run } as const
+  return outcome
 }
 
-export effect function consumePendingValueRequests() {
+export effect function consumeValueRequest(job: ValueRequest, run: Run) {
+  const claimed = try claimRequest(run, job.deliveryId)
+  if (claimed === undefined) {
+    const abandoned = try abandonUnfinished(job.deliveryId)
+    return { outcome: abandoned === undefined ? "not-claimed" : "abandoned", run } as const
+  }
+  return { outcome: try consumeClaimed(job, claimed.claim), run: claimed.run } as const
+}
+
+export effect function consumeValueJob(job: ValueJob) {
+  const { claimToken, ...request } = job
+  const outcome = try consumeClaimed(request, { deliveryId: job.deliveryId, token: claimToken })
+  try Effect.logInfo(JSON.stringify({ event: "value_job_outcome", delivery: job.deliveryId, outcome }))
+  return outcome
+}
+
+export effect function dispatchValueRequests() {
   const started = try Clock.currentTimeMillis
   let run = try startRun(idle)
-  const outcomes: string[] = []
+  const sent: ValueJob[] = []
   let abandoned = 0
-  while (outcomes.length < runRequests && abandoned < abandonsPerRun && (try Clock.currentTimeMillis) - started < runMillis) {
+  while (sent.length < runRequests && abandoned < abandonsPerRun && (try Clock.currentTimeMillis) - started < runSeconds * 1000) {
     const job = try nextDue(run)
     if (job === undefined) break
-    const consumed = try consumeValueRequest(job, run)
-    run = consumed.run
-    if (consumed.outcome === "abandoned") abandoned += 1
-    else outcomes.push(consumed.outcome)
+    const claimed = try claimRequest(run, job.deliveryId)
+    if (claimed === undefined) {
+      if ((try abandonUnfinished(job.deliveryId)) === undefined) break
+      abandoned += 1
+      continue
+    }
+    run = claimed.run
+    const valueJob: ValueJob = { kind: "value", ...job, claimToken: claimed.claim.token }
+    try send(valueJob)
+    sent.push(valueJob)
   }
-  return outcomes
+  return sent
 }
