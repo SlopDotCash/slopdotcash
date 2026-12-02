@@ -1,11 +1,13 @@
-// spec/backend/blueskyReply.md, "Story: Reply to a project's post from its page"; spec/backend/blueskyReply.md, "An account is found from its handle, and only one whose data server names a single authorization server is signed in"; spec/backend/blueskyReply.md, "A token is kept only for the account the sign-in started for and from the issuer that account's data server still names"; spec/backend/blueskyReply.md, "The feature is on only when its setting says on and both secrets are present"; spec/backend/blueskyReply.md, "A sign-in flow lives ten minutes and only the browser that started it finishes it"; spec/backend/blueskyReply.md, "A session lives at most fourteen days and ends at sign-out or a refused refresh"; spec/backend/blueskyReply.md, "An account posts at most five replies in ten minutes and thirty in a day, and an address starts at most ten sign-ins in ten minutes"; spec/backend/blueskyReply.md, "A reply goes only to a top-level post now in a listed project's feed"
+// spec/backend/blueskyReply.md, "Story: Reply to a project's post from its page"; spec/backend/blueskyReply.md, "An account is found from its handle, and only one whose data server names a single authorization server is signed in"; spec/backend/blueskyReply.md, "A token is kept only for the account the sign-in started for and from the issuer that account's data server still names"; spec/backend/blueskyReply.md, "The feature is on only when its setting says on and both secrets are present"; spec/backend/blueskyReply.md, "A sign-in flow lives ten minutes and only the browser that started it finishes it"; spec/backend/blueskyReply.md, "A session lives at most fourteen days and ends at sign-out or a refused refresh"; spec/backend/blueskyReply.md, "An account posts at most five replies in ten minutes and thirty in a day, and an address starts at most ten sign-ins in ten minutes"; spec/backend/blueskyReply.md, "A reply goes only to a top-level post now in a listed project's feed"; spec/backend/tangledLink.md, "The client metadata is served while either sign-in is on and names both callbacks"
 import { isoNow, nowSeconds } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { type Refused, body, handleRaw, json, refuse, sameOriginWrite } from "@repo/platform/http"
 import { cacheControl } from "@repo/platform/route"
 import { type ReplyAnswer, blueskyScope, flowSeconds, refreshLeadSeconds, replyBurstSeconds, replyDaySeconds, sessionSeconds, signInStartAllowed, signInStartSeconds, tokenAccepted, tokenRefusal, withinReplyLimits } from "../../gen/backend__blueskyReply.effect.vibe"
 import { type FeedAccount, feedAccountsOf, hasFeed } from "../../gen/backend__projectFeed.effect.vibe"
+import { metadataServed } from "../../gen/backend__tangledLink.effect.vibe"
 import { type BlueskyAccount, type BlueskyOutcome, BlueskyStart, type BlueskySignedOut, type BlueskyStarted, ProjectFeedReply, type ProjectFeedReplied, blueskyCallback, blueskyClientMetadata, blueskyOutcomeParameter, blueskyReturnFragment, blueskySession, blueskySignOut, blueskyStart, projectFeedReply } from "../client/bluesky.vibe"
+import { tangledLinkCallback } from "../client/tangled.vibe"
 import { challengeOf, randomText } from "../identity/pkce.vibe"
 import { type Counted, countRequest, principalOf, retryAfterSeconds, windowKey } from "../identity/rateWindow.vibe"
 import { type ReplyTarget, replyTargetOf } from "../projects/feed/bluesky.vibe"
@@ -26,12 +28,12 @@ interface Signed {
 const sessionCookie = "__Host-slop_bsky"
 const flowCookie = "__Host-slop_bsky_flow"
 const callbackPath = blueskyCallback.path
-const secretShape = /^[A-Za-z0-9_-]{43}$/u
+export const secretShape = /^[A-Za-z0-9_-]{43}$/u
 const projectPage = /^\/projects\/([a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?)$/u
 const longestCode = 2048
 const profiles = "https://bsky.app/profile"
-const noStore = { "cache-control": "no-store" }
-const originForbidden = refuse(403, "origin_forbidden", "Requests must come from this site")
+export const noStore = { "cache-control": "no-store" }
+export const originForbidden = refuse(403, "origin_forbidden", "Requests must come from this site")
 const signedOut = refuse(401, "not_signed_in", "Sign in with Bluesky to reply here.")
 
 const refusals: Readonly<Record<Refusal, Refused>> = {
@@ -49,11 +51,11 @@ const textRefusals: Readonly<Record<ReplyTextRefusal, string>> = {
   hidden: "A reply cannot hold control or text-direction characters.",
 }
 
-function cookie(name: string, value: string, seconds: number) {
+export function cookie(name: string, value: string, seconds: number) {
   return `${name}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${seconds}`
 }
 
-function limited(counted: Counted, now: number, message: string) {
+export function limited(counted: Counted, now: number, message: string) {
   return json({ error: "rate_limited", message }, 429, { ...noStore, "retry-after": String(retryAfterSeconds(counted, now)) })
 }
 
@@ -63,26 +65,28 @@ effect function replyClient() {
   return reply
 }
 
-effect function siteOrigin() {
+export effect function siteOrigin() {
   return new URL((try HttpServerRequest.HttpServerRequest).originalUrl).origin
 }
 
-effect function clientOf(reply: ReplyClient) {
+export effect function clientOf(reply: ReplyClient) {
   return { id: `${try siteOrigin()}${blueskyClientMetadata.path}`, reply } satisfies Client
 }
 
-effect function warned(failure: Failed) {
+export effect function warned(failure: Failed) {
   try Effect.logWarning("[Slop Bluesky] Request failed", { stage: failure.stage, status: failure.status })
 }
 
 effect function metadata() {
-  const reply = try replyClient()
+  const { reply, tangledLink } = try BlueskySettings
+  const client = reply ?? tangledLink
+  if (client === undefined || !metadataServed(reply !== undefined, tangledLink !== undefined)) throw refuse(404, "not_found")
   const origin = try siteOrigin()
   return json({
     client_id: `${origin}${blueskyClientMetadata.path}`,
     client_name: "Slop Cash",
     client_uri: origin,
-    redirect_uris: [`${origin}${callbackPath}`],
+    redirect_uris: [`${origin}${callbackPath}`, `${origin}${tangledLinkCallback.path}`],
     grant_types: ["authorization_code", "refresh_token"],
     response_types: ["code"],
     scope: blueskyScope,
@@ -90,7 +94,7 @@ effect function metadata() {
     token_endpoint_auth_method: "private_key_jwt",
     token_endpoint_auth_signing_alg: "ES256",
     dpop_bound_access_tokens: true,
-    jwks: { keys: [{ ...reply.publicKey, kid: reply.keyId, alg: "ES256", use: "sig" }] },
+    jwks: { keys: [{ ...client.publicKey, kid: client.keyId, alg: "ES256", use: "sig" }] },
   }, 200, { "cache-control": cacheControl(blueskyClientMetadata.cache) })
 }
 
@@ -116,7 +120,7 @@ effect function start() {
   const capability = try randomText(32)
   const verifier = try randomText(32)
   const key = try promise(() => generatedPrivateJwk())
-  const pushed = try pushedRequest(client, endpoints, key, { redirectUri: `${try siteOrigin()}${callbackPath}`, state, challenge: try challengeOf(verifier), loginHint: handle.trim().replace(/^@/u, "").toLowerCase() })
+  const pushed = try pushedRequest(client, endpoints, key, { redirectUri: `${try siteOrigin()}${callbackPath}`, state, challenge: try challengeOf(verifier), loginHint: handle.trim().replace(/^@/u, "").toLowerCase(), scope: blueskyScope })
   if (pushed.kind === "failed") {
     try warned(pushed)
     throw unavailable
@@ -146,7 +150,7 @@ effect function callback(query: URLSearchParams) {
   if (query.has("error")) return finished(flow.returnTo, "cancelled", cleared)
   const code = query.get("code") ?? ""
   if (query.get("iss") !== flow.issuer || code === "" || code.length > longestCode) return finished(flow.returnTo, "failed", cleared)
-  const tokens = try redeemedCode(try clientOf(reply), flow.issuer, flow.tokenEndpoint, flow.key, flow.nonce, { code, redirectUri: `${try siteOrigin()}${callbackPath}`, verifier: flow.verifier })
+  const tokens = try redeemedCode(try clientOf(reply), flow.issuer, flow.tokenEndpoint, flow.key, flow.nonce, { code, redirectUri: `${try siteOrigin()}${callbackPath}`, verifier: flow.verifier, scope: blueskyScope })
   if (tokens.kind === "failed") {
     try warned(tokens)
     return finished(flow.returnTo, "failed", cleared)

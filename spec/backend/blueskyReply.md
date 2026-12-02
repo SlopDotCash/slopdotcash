@@ -34,8 +34,9 @@ under a key derived from a deployment secret and are never logged or returned.
 
 One deployment setting, `BLUESKY_REPLY`, turns the feature on, and it is off
 in every reviewed configuration. A missing or malformed client signing key or
-storage key leaves it off. While it is off the client metadata, the start,
-the callback, the session and the reply routes all answer not found.
+storage key leaves it off. While it is off the start, the callback, the
+session and the reply routes all answer not found, and so does the client
+metadata unless the [Tangled account link](./tangledLink.md) is on.
 
 ```quint
 type ReplyRoute = ReplyRouteServed | ReplyRouteNotFound

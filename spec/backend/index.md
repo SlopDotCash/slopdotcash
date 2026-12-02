@@ -26,6 +26,7 @@ verification remain external evidence boundaries for the future shell.
 - [Repository merge activity](./mergeActivity.md)
 - [Project social feed](./projectFeed.md)
 - [Reply from a project's page with a Bluesky sign-in](./blueskyReply.md)
+- [Link a Tangled account to a member](./tangledLink.md)
 - [Project intake cap](./intakeCap.md)
 - [Backlog rule and catch-up pause](./backlogRule.md)
 - [Slopbot ready-label settings](./readyLabelSettings.md)

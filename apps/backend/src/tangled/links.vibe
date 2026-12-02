@@ -1,0 +1,93 @@
+// spec/backend/tangledLink.md, "An account identifier links to at most one member and a member to at most one account"; spec/backend/tangledLink.md, "Unlinking stops credit for later merges only"; spec/backend/tangledLink.md, "The list of links is public and holds no token"; spec/backend/tangledLink.md, "Only a signed-in member starts a link, and only that member's sign-in finishes it"
+import { D1, first, rows, sql } from "@repo/platform/d1"
+import { flowSeconds } from "../../gen/backend__blueskyReply.effect.vibe"
+import type { PrivateJwk } from "../bluesky/es256.ts"
+import { openedFlow, sealedFlow } from "../bluesky/sessions.vibe"
+
+schema LinkRow { readonly github_id: string; readonly github_node_id: string; readonly github_login: string; readonly did: string; readonly handle: string; readonly linked_at: string }
+schema HolderRow { readonly github_id: string }
+schema LinkFlowRow { readonly sealed: string; readonly did: string; readonly data_server: string; readonly issuer: string; readonly handle: string; readonly token_endpoint: string; readonly auth_nonce: string | null; readonly github_id: string; readonly session_hash: string }
+
+export interface Link {
+  readonly githubId: string
+  readonly githubNodeId: string
+  readonly githubLogin: string
+  readonly did: string
+  readonly handle: string
+  readonly linkedAt: string
+}
+
+interface FlowAccount {
+  readonly did: string
+  readonly dataServer: string
+  readonly issuer: string
+  readonly handle: string
+  readonly tokenEndpoint: string
+  readonly nonce: string | undefined
+  readonly githubId: string
+  readonly sessionHash: string
+  readonly verifier: string
+  readonly key: PrivateJwk
+}
+
+export interface NewLinkFlow extends FlowAccount {
+  readonly stateHash: string
+  readonly browserHash: string
+}
+
+export type LinkFlow = FlowAccount
+
+type StoreKey = Redacted.Redacted<string>
+
+const columns = sql`github_id, github_node_id, github_login, did, handle, linked_at`
+
+function flowLabel(stateHash: string) {
+  return `slop-tangled-flow:v1:${stateHash}`
+}
+
+function linkOfRow(row: LinkRow): Link {
+  return { githubId: row.github_id, githubNodeId: row.github_node_id, githubLogin: row.github_login, did: row.did, handle: row.handle, linkedAt: row.linked_at }
+}
+
+export effect function linkOf(githubId: string) {
+  const row = try first(LinkRow, sql`SELECT ${columns} FROM tangled_links WHERE github_id = ${githubId}`)
+  return row === undefined ? undefined : linkOfRow(row)
+}
+
+export effect function allLinks() {
+  return (try rows(LinkRow, sql`SELECT ${columns} FROM tangled_links ORDER BY linked_at, github_id`)).map(linkOfRow)
+}
+
+export effect function holderOf(did: string) {
+  return (try first(HolderRow, sql`SELECT github_id FROM tangled_links WHERE did = ${did}`))?.github_id ?? ""
+}
+
+export effect function saveLink(link: Link) {
+  const changed = try (try D1).run(sql`INSERT INTO tangled_links (${columns})
+    SELECT ${link.githubId}, ${link.githubNodeId}, ${link.githubLogin}, ${link.did}, ${link.handle}, ${link.linkedAt}
+    WHERE NOT EXISTS (SELECT 1 FROM tangled_links WHERE did = ${link.did} AND github_id != ${link.githubId})
+    ON CONFLICT(github_id) DO UPDATE SET github_node_id = excluded.github_node_id, github_login = excluded.github_login, did = excluded.did, handle = excluded.handle,
+      linked_at = CASE WHEN tangled_links.did = excluded.did THEN tangled_links.linked_at ELSE excluded.linked_at END`)
+  return changed === 1
+}
+
+export effect function removeLink(githubId: string) {
+  try (try D1).run(sql`DELETE FROM tangled_links WHERE github_id = ${githubId}`)
+}
+
+export effect function storeLinkFlow(storeKey: StoreKey, flow: NewLinkFlow, now: number) {
+  const sealed = try sealedFlow(storeKey, flowLabel(flow.stateHash), flow.verifier, flow.key)
+  try (try D1).batch([
+    sql`DELETE FROM tangled_link_flows WHERE expires_at <= ${now}`,
+    sql`INSERT INTO tangled_link_flows (state_hash, browser_hash, sealed, did, data_server, issuer, handle, token_endpoint, auth_nonce, github_id, session_hash, expires_at)
+      VALUES (${flow.stateHash}, ${flow.browserHash}, ${sealed}, ${flow.did}, ${flow.dataServer}, ${flow.issuer}, ${flow.handle}, ${flow.tokenEndpoint}, ${flow.nonce ?? null}, ${flow.githubId}, ${flow.sessionHash}, ${now + flowSeconds})`,
+  ])
+}
+
+export effect function claimedLinkFlow(storeKey: StoreKey, stateHash: string, browserHash: string, now: number) {
+  const row = try first(LinkFlowRow, sql`DELETE FROM tangled_link_flows WHERE state_hash = ${stateHash} AND browser_hash = ${browserHash} AND expires_at > ${now} RETURNING sealed, did, data_server, issuer, handle, token_endpoint, auth_nonce, github_id, session_hash`)
+  if (row === undefined) return undefined
+  const secrets = try openedFlow(storeKey, flowLabel(stateHash), row.sealed)
+  if (secrets === undefined) return undefined
+  return { did: row.did, dataServer: row.data_server, issuer: row.issuer, handle: row.handle, tokenEndpoint: row.token_endpoint, nonce: row.auth_nonce ?? undefined, githubId: row.github_id, sessionHash: row.session_hash, verifier: secrets.verifier, key: secrets.key } satisfies LinkFlow
+}
