@@ -209,8 +209,10 @@ pure val startsValues = Set(1, 10, 11)
 The browser sends the project, the address of the post it was shown and the
 text. The server reads the project's feed from Bluesky's public API itself
 and replies only to one of the posts the feed shows now, the project
-account's own post or a post it reposted, so the reply's root and parent are
-that same post. Slop is never a general posting relay. The route answers the
+account's own post or a post it reposted, and only when that post is not
+itself a reply to another post, so the reply's root and parent are that same
+post. A reposted reply still shows in the feed and cannot be replied to from
+the page. Slop is never a general posting relay. The route answers the
 new post's address, and the page shows the reply at once; it appears for
 everyone when the cached feed is next read.
 
@@ -232,6 +234,10 @@ pure def lawAPostOutsideTheFeedIsNeverRepliedTo(ask: ReplyAsk): bool =
   replyAnswer({ ...ask, postInFeed: false }) != ReplyPosted
 pure def lawAnUnlistedProjectTakesNoReply(ask: ReplyAsk): bool =
   not(hasFeed(ask.projectId)) implies replyAnswer(ask) == ReplyNoFeed
+pure def replyTarget(shownInFeed: bool, isAReply: bool): bool = shownInFeed and not(isAReply)
+pure def lawOnlyATopLevelPostIsATarget(shownInFeed: bool, isAReply: bool): bool =
+  replyTarget(shownInFeed, isAReply) iff (shownInFeed and not(isAReply))
+pure def lawAReplyIsNeverATarget(shownInFeed: bool): bool = not(replyTarget(shownInFeed, true))
 pure val askValues = Set(
   { projectId: "charter", projectServed: true, signedIn: true, textAccepted: true, withinLimits: true, postInFeed: true, written: true },
   { projectId: "charter", projectServed: true, signedIn: true, textAccepted: true, withinLimits: true, postInFeed: true, written: false },
