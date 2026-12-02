@@ -164,21 +164,24 @@ export function sameActor(left: GitHubActor, right: GitHubActor): boolean {
 }
 
 const actorKindNames: ReadonlyArray<string> = ["Bot", "Mannequin", "Organization", "User", "Unknown"]
+export const githubLogin = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u
+const githubBotLogin = /^([A-Za-z0-9](?:[A-Za-z0-9-]{0,32}[A-Za-z0-9])?)\[bot\]$/u
 
 export function actorProblem(actor: GitHubActor, path: string, validated?: Map<string, GitHubActor>): Problem {
   const known = validated?.get(actor.id)
   if (known !== undefined && sameActor(known, actor)) return undefined
   const empty = nonEmpty(actor.id, `${path}.id`) ?? nonEmpty(actor.login, `${path}.login`)
   if (empty !== undefined) return empty
-  if (/\s/u.test(actor.login)) return `${path}.login must be a GitHub login`
+  const botSlug = actor.kind === "Bot" ? githubBotLogin.exec(actor.login)?.[1] : undefined
+  if (actor.kind === "Bot" ? botSlug === undefined : !githubLogin.test(actor.login)) return `${path}.login must be a GitHub login`
   const avatar = secureUrl(actor.avatarUrl, `${path}.avatarUrl`)
   if (typeof avatar === "string") return avatar
   if (avatar.hostname.toLowerCase() !== "avatars.githubusercontent.com") return `${path}.avatarUrl must use GitHub's avatar origin`
   const profile = secureUrl(actor.url, `${path}.url`)
   if (typeof profile === "string") return profile
   const profilePath = profile.pathname.replace(/\/$/u, "")
-  const appProfile = actor.kind === "Bot" && /^\/apps\/[a-z0-9][a-z0-9-]*$/iu.test(profilePath)
-  if (profile.hostname.toLowerCase() !== "github.com" || profile.search !== "" || profile.hash !== "" || (!appProfile && profilePath.toLowerCase() !== `/${actor.login}`.toLowerCase())) {
+  const expectedProfile = botSlug === undefined ? `/${actor.login}` : `/apps/${botSlug}`
+  if (profile.hostname.toLowerCase() !== "github.com" || profile.search !== "" || profile.hash !== "" || profilePath.toLowerCase() !== expectedProfile.toLowerCase()) {
     return `${path}.url must match the actor's canonical GitHub profile`
   }
   const kind = oneOf(actor.kind, actorKindNames, `${path}.kind`)
