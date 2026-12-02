@@ -176,6 +176,50 @@ export async function termsPreflightAcknowledgesTheServedTerms(): Promise<void> 
     writeFileSync(join(drifted, "projects", projectId, "terms.json"), JSON.stringify({ ...cached, terms: { ...cached.terms, repositoryLicense: { ...cached.terms.repositoryLicense, url: pathToFileURL(driftedLicense).href } } }));
     await expect(module.preflight(projectId, { testAuthority: pathToFileURL(drifted).href })).rejects.toThrow("LICENSE digest drifted");
 
+    const rules = Buffer.from("Synthetic external prize rules.\n");
+    const rulesSha256 = sha(rules);
+    const commit = "b".repeat(40);
+    const sourcesProbe = `
+      const [url, policyJson, projectId, rulesText, rulesUrls] = process.argv.slice(1);
+      const { preflight } = await import(url);
+      const outcomes = [];
+      for (const rulesUrl of JSON.parse(rulesUrls)) {
+        const reads = [];
+        globalThis.fetch = async (input) => {
+          reads.push(String(input));
+          if (String(input) === 'https://slop.cash/projects/' + projectId + '/terms.json') {
+            const policy = JSON.parse(policyJson);
+            policy.terms.externalPrize = { ...policy.terms.externalPrize, rulesUrl };
+            return new Response(JSON.stringify(policy), { status: 200 });
+          }
+          return new Response(rulesText, { status: 200 });
+        };
+        try {
+          const result = await preflight(projectId);
+          outcomes.push({ prizeRulesSha256: result.prizeRulesSha256, reads });
+        } catch (error) {
+          outcomes.push({ error: error.message, reads });
+        }
+      }
+      process.stdout.write(JSON.stringify(outcomes));
+    `;
+    const prized = { ...policy, terms: { ...terms, externalPrize: { rulesUrl: "", rulesSha256 } } };
+    const named = [
+      `https://github.com/example/project/blob/${commit}/RULES.md`,
+      `https://rules.example.org/example/project/blob/${commit}/RULES.md`,
+      `https://proximityprize.org:8443/example/project/blob/${commit}/RULES.md`,
+      `http://github.com/example/project/blob/${commit}/RULES.md`,
+    ];
+    const sources = node(["--input-type=module", "--eval", sourcesProbe, pathToFileURL(script).href, JSON.stringify(prized), projectId, rules.toString(), JSON.stringify(named)], { XDG_CACHE_HOME: join(f.root, "cache-sources") });
+    expect(sources.status, sources.stderr).toBe(0);
+    const policyUrl = `https://slop.cash/projects/${projectId}/terms.json`;
+    expect(JSON.parse(sources.stdout)).toEqual([
+      { prizeRulesSha256: rulesSha256, reads: [policyUrl, `https://raw.githubusercontent.com/example/project/${commit}/RULES.md`] },
+      { error: "prize rules authority is not allowed", reads: [policyUrl] },
+      { error: "prize rules authority is not allowed", reads: [policyUrl] },
+      { error: "prize rules authority is not allowed", reads: [policyUrl] },
+    ]);
+
     const paused = { ...policy, status: "paused" };
     const pausedProbe = `
       import { pathToFileURL } from 'node:url';
