@@ -35473,7 +35473,7 @@
     },
     {
       "path": "spec/slopbot/jobQueue.md",
-      "sha256": "ede2e43a19a6ed91b861df4825a7e7b96bdb568fd683166cf98fcfec137aa597",
+      "sha256": "40bd29297c0d264af18c42c6c49653ae85b8b464fe732cfbce2dcd75eecfe55d",
       "module": "slopbot__jobQueue",
       "stories": [
         {
@@ -35518,8 +35518,16 @@
           ]
         },
         {
+          "heading": "Story: Deliver a job at least once and stop after the retry limit / A value job runs at most once and leaves recovery to its claim's lease",
+          "line": 93,
+          "definitions": [
+            "alwaysValueJobRunsAtMostTwice",
+            "sometimesValueRedeliveryAcked"
+          ]
+        },
+        {
           "heading": "Story: Deliver a job at least once and stop after the retry limit / A due maintainer hold or appeal is sent when due and again after a day without resolution",
-          "line": 92,
+          "line": 112,
           "definitions": [
             "canRedispatch",
             "redispatch",
@@ -35532,7 +35540,7 @@
         },
         {
           "heading": "Story: Deliver a job at least once and stop after the retry limit / A dead-lettered job stays visible and has no recovery route until the owner decides one",
-          "line": 119,
+          "line": 139,
           "definitions": [
             "deadLettered",
             "alwaysDeliveriesBounded",
@@ -35580,8 +35588,12 @@
           "line": 16
         },
         {
+          "target": "./valueRequests.md",
+          "line": 95
+        },
+        {
           "target": "./budgetBlocks.md",
-          "line": 103
+          "line": 123
         }
       ]
     },
@@ -37890,7 +37902,7 @@
     },
     {
       "path": "spec/slopbot/valueRequests.md",
-      "sha256": "e65cb5fce92761358b4edb999cde13f633afdf2a2058365298f128ed821a30a1",
+      "sha256": "82b0da769aef8eb37aade1491ba6e6ad90dc323871134b59cd6f11314bd04c95",
       "module": "slopbot__valueRequests",
       "stories": [
         {
@@ -37899,11 +37911,11 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence",
-          "line": 94
+          "line": 103
         },
         {
           "heading": "Story: Lease every source of a group or none",
-          "line": 261
+          "line": 270
         }
       ],
       "rules": [
@@ -37946,7 +37958,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / The outcome follows the consumer's checks in order",
-          "line": 96,
+          "line": 105,
           "definitions": [
             "PullRead",
             "Admission",
@@ -37966,7 +37978,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / Blocked outcomes back off, transient ones wait an hour, final ones stop",
-          "line": 184,
+          "line": 193,
           "definitions": [
             "backoff",
             "retryTime",
@@ -37980,7 +37992,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A parked request resumes when its repository is active again, checked in rotation",
-          "line": 231,
+          "line": 240,
           "definitions": [
             "targetOf",
             "parked",
@@ -37993,7 +38005,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Overlapping groups contend by permanent source ID",
-          "line": 263,
+          "line": 272,
           "definitions": [
             "tokenLive",
             "canClaimGroup",
@@ -38021,7 +38033,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Samples cover siblings, renamed sources, contention and every outcome",
-          "line": 330,
+          "line": 339,
           "definitions": [
             "keyA",
             "keyValues",
@@ -38068,16 +38080,20 @@
           "line": 21
         },
         {
+          "target": "./jobQueue.md",
+          "line": 29
+        },
+        {
           "target": "./historicalImport.md",
-          "line": 112
+          "line": 121
         },
         {
           "target": "./valueInference.md",
-          "line": 116
+          "line": 125
         },
         {
           "target": "./valueInference.md",
-          "line": 126
+          "line": 135
         }
       ]
     },
