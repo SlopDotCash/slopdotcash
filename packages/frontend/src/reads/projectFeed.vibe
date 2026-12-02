@@ -1,11 +1,13 @@
-// spec/frontend/projectFeed.md, "The feed section shows only for a listed project whose read succeeded with a post, and a project off the list is never asked for"; spec/backend/projectFeed.md, "A feed holds at most five recent posts with at most ten replies each, kept for five minutes"
-import { type FeedPost, type ProjectFeedAnswer, projectFeed } from "@repo/backend/client"
+// spec/frontend/projectFeed.md, "The feed section shows only for a listed project whose read succeeded with a post, and a project off the list is never asked for"; spec/frontend/projectFeed.md, "Sign-in is offered only while replying is on and the visitor is signed out, and an off feature leaves the section as before"; spec/frontend/projectFeed.md, "A draft is kept through the sign-in, restored once after a connected return and then cleared"; spec/backend/blueskyReply.md, "A reply goes only to a top-level post now in a listed project's feed"; spec/backend/projectFeed.md, "A feed holds at most five recent posts with at most ten replies each, kept for five minutes"
+import { type BlueskyAccount, type FeedPost, type FeedReply, type ProjectFeedAnswer, type ProjectFeedReplied, blueskySession, blueskySignOut, blueskyStart, projectFeed, projectFeedReply } from "@repo/backend/client"
 import { millisOf } from "@repo/platform/clock"
 import { feedPostLimit, feedReplyLimit, feedTextLimit } from "../../gen/backend__projectFeed.effect.vibe"
-import { call } from "../platform/api.vibe"
+import { type BlueskyReturn, type BlueskyVisitor, draftKeptAfter, draftRestored } from "../../gen/frontend__projectFeed.effect.vibe"
+import { type CallFailure, call } from "../platform/api.vibe"
+import { SessionStore, storageKeys } from "../platform/storage.vibe"
 import { Unreadable, resource } from "./resource.vibe"
 
-export type { FeedPost, ProjectFeedAnswer }
+export type { BlueskyAccount, FeedPost, FeedReply, ProjectFeedAnswer }
 
 const feedLimitBytes = 262_144
 export const blueskyProfiles = "https://bsky.app/profile/"
@@ -34,4 +36,92 @@ effect function readProjectFeed(projectId: string) {
 
 export effect function projectFeedReads() {
   return try resource((projectId: string) => readProjectFeed(projectId), (read: ProjectFeedAnswer) => read.posts.length)
+}
+
+const blueskyLimitBytes = 4096
+
+export const replyMessages = {
+  signedOut: "Your Bluesky sign-in ended. Sign in again.",
+  refused: "That reply can't be posted as written.",
+  limited: "You've replied a lot just now. Try again in a few minutes.",
+  gone: "This post is no longer in the feed.",
+  failed: "The reply didn't go through. Try again or use Reply on Bluesky.",
+  startFailed: "Sign-in could not start. Try again or use Reply on Bluesky.",
+  signOutFailed: "Sign-out did not finish. Try again.",
+} as const
+
+export interface ReplyDraft {
+  readonly postUrl: string
+  readonly text: string
+}
+
+schema StoredDraft { readonly postUrl: string; readonly text: string }
+
+export interface BlueskyVisit {
+  readonly visitor: BlueskyVisitor
+  readonly account: BlueskyAccount | undefined
+  readonly draft: ReplyDraft | undefined
+}
+
+export type ReplyOutcome =
+  | { readonly kind: "posted"; readonly url: string; readonly reply: FeedReply }
+  | { readonly kind: "signedOut" }
+  | { readonly kind: "refused"; readonly message: string }
+
+function accountValid(account: BlueskyAccount): boolean {
+  return account.handle !== "" && account.did.startsWith("did:")
+}
+
+function repliedValid(replied: ProjectFeedReplied): boolean {
+  return replied.url.startsWith(blueskyProfiles) && URL.canParse(replied.url) && replied.reply.key !== "" && replied.reply.handle !== "" && replied.reply.text !== ""
+}
+
+function refusalOf(failure: CallFailure): ReplyOutcome {
+  if (failure._tag !== "Refused") return { kind: "refused", message: replyMessages.failed }
+  if (failure.status === 401) return { kind: "signedOut" }
+  if (failure.status === 422) return { kind: "refused", message: replyMessages.refused }
+  if (failure.status === 429) return { kind: "refused", message: replyMessages.limited }
+  if (failure.status === 404 && failure.error === "post_not_found") return { kind: "refused", message: replyMessages.gone }
+  return { kind: "refused", message: replyMessages.failed }
+}
+
+effect function takeDraft(back: BlueskyReturn) {
+  const values = (try SessionStore).values
+  const raw = values.get(storageKeys.blueskyReplyDraft.key) catch () => undefined
+  if (!draftKeptAfter(back)) values.remove(storageKeys.blueskyReplyDraft.key) catch () => undefined
+  if (raw === undefined) return undefined
+  const parsed = Effect.try(() => JSON.parse(raw) as unknown) catch () => undefined
+  const kept: ReplyDraft | undefined = Schema.decodeUnknownEffect(StoredDraft)(parsed) catch () => undefined
+  return kept !== undefined && draftRestored(back, true) ? kept : undefined
+}
+
+export effect function readBlueskyVisit(back: BlueskyReturn) {
+  const draft = try takeDraft(back)
+  const read = call(blueskySession, {}, { limitBytes: blueskyLimitBytes }) catch (failure) => ({ failure })
+  if (!("failure" in read)) {
+    const signedIn = accountValid(read)
+    return { visitor: signedIn ? "VisitorSignedIn" : "VisitorOff", account: signedIn ? read : undefined, draft } satisfies BlueskyVisit
+  }
+  const signedOut = read.failure._tag === "Refused" && read.failure.status === 401
+  return { visitor: signedOut ? "VisitorSignedOut" : "VisitorOff", account: undefined, draft } satisfies BlueskyVisit
+}
+
+export effect function startBlueskySignIn(projectId: string, draft: ReplyDraft | undefined) {
+  const store = try SessionStore
+  if (draft !== undefined && draft.text.trim() !== "") store.values.set(storageKeys.blueskyReplyDraft.key, JSON.stringify(draft)) catch () => undefined
+  const started = call(blueskyStart, { body: { returnTo: `/projects/${projectId}` } }, { limitBytes: blueskyLimitBytes }) catch () => undefined
+  if (started === undefined || !URL.canParse(started.authorizationUrl) || new URL(started.authorizationUrl).protocol !== "https:") throw new Unreadable({ message: replyMessages.startFailed })
+  return started.authorizationUrl
+}
+
+export effect function signOutOfBluesky() {
+  const ended = call(blueskySignOut, {}, { limitBytes: blueskyLimitBytes }) catch () => undefined
+  if (ended === undefined || !ended.signedOut) throw new Unreadable({ message: replyMessages.signOutFailed })
+}
+
+export effect function replyToFeedPost(projectId: string, postUrl: string, text: string) {
+  const answered = call(projectFeedReply, { params: { id: projectId }, body: { postUrl, text } }, { limitBytes: blueskyLimitBytes }) catch (failure) => ({ failure })
+  if ("failure" in answered) return refusalOf(answered.failure)
+  if (!repliedValid(answered)) return { kind: "refused", message: replyMessages.failed } satisfies ReplyOutcome
+  return { kind: "posted", url: answered.url, reply: answered.reply } satisfies ReplyOutcome
 }

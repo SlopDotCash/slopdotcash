@@ -1153,6 +1153,178 @@
       ]
     },
     {
+      "path": "spec/backend/blueskyReply.md",
+      "sha256": "ac104c2c8bd873a0ed7e5d2e5500b30eac15cd1f855f164d6e5294377e147434",
+      "module": "backend__blueskyReply",
+      "stories": [
+        {
+          "heading": "Story: Reply to a project's post from its page",
+          "line": 24
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Reply to a project's post from its page / The feature is on only when its setting says on and both secrets are present",
+          "line": 30,
+          "definitions": [
+            "ReplyRoute",
+            "replyOn",
+            "replyRoute",
+            "lawAMissingSecretIsOff",
+            "lawOnlyTheWordOnTurnsItOn",
+            "lawOnWithBothSecretsIsServed",
+            "settingValues"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post from its page / A sign-in asks bsky.social for permission to create posts and nothing else",
+          "line": 52,
+          "definitions": [
+            "blueskyIssuer",
+            "blueskyScope",
+            "scopeAsked",
+            "lawARefusedScopeIsNeverWidened",
+            "ScopeGrant",
+            "scopeGrant",
+            "lawOnlyAGrantWithEveryAskedPartIsAccepted",
+            "missingPartsValues"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post from its page / A sign-in flow lives ten minutes and only the browser that started it finishes it",
+          "line": 75,
+          "definitions": [
+            "FlowClaim",
+            "flowSeconds",
+            "flowClaim",
+            "lawACallbackWithoutTheBrowserCookieIsRefused",
+            "lawAnExpiredFlowIsRefused",
+            "lawAClaimedFlowIsGone",
+            "nowValues",
+            "startedAtValues",
+            "expiresAtValues"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post from its page / Only a did:plc account whose data server names bsky.social as its single authorization server is signed in",
+          "line": 99,
+          "definitions": [
+            "identityAccepted",
+            "shownHandle",
+            "lawAnotherAuthorizationServerIsRefused",
+            "lawSeveralAuthorizationServersAreRefused",
+            "lawOnlyAPlcAccountOnAListedDataServerIsAccepted",
+            "lawAnUnconfirmedHandleShowsTheIdentifier",
+            "firstServerValues",
+            "serverCountValues"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post from its page / A session lives at most fourteen days and ends at sign-out or a refused refresh",
+          "line": 125,
+          "definitions": [
+            "sessionSeconds",
+            "sessionEnd",
+            "sessionLive",
+            "lawASessionEndsWithinFourteenDays",
+            "lawADeletedSessionIsNotLive",
+            "TokenRefusal",
+            "tokenRefusal",
+            "lawARefusedTokenEndsTheSessionOnlyAfterARefusedRefreshOrRetry",
+            "signedInAtValues",
+            "endsAtValues"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post from its page / An expired access token is refreshed by the one request that wins a conditional write",
+          "line": 155,
+          "definitions": [
+            "RefreshTurn",
+            "refreshLeadSeconds",
+            "refreshClaimSeconds",
+            "refreshTurn",
+            "lawAStaleReadNeverWins",
+            "lawAHeldClaimNeverWins",
+            "lawAFreshTokenIsNotRefreshed",
+            "accessEndsAtValues",
+            "claimedUntilValues",
+            "readVersionValues",
+            "storedVersionValues"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post from its page / Reply text is one to three hundred graphemes and at most three thousand bytes, with no control or direction characters",
+          "line": 183,
+          "definitions": [
+            "replyGraphemeLimit",
+            "replyByteLimit",
+            "replyTextAccepted",
+            "lawAnEmptyReplyIsRefused",
+            "lawAnOverlongReplyIsRefused",
+            "lawAHiddenCharacterIsRefused",
+            "graphemesValues",
+            "bytesValues"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post from its page / An account posts at most five replies in ten minutes and thirty in a day, and an address starts at most ten sign-ins in ten minutes",
+          "line": 203,
+          "definitions": [
+            "replyBurstLimit",
+            "replyBurstSeconds",
+            "replyDayLimit",
+            "replyDaySeconds",
+            "signInStartLimit",
+            "signInStartSeconds",
+            "withinReplyLimits",
+            "signInStartAllowed",
+            "lawTheSixthReplyInTenMinutesIsRefused",
+            "lawTheThirtyFirstReplyInADayIsRefused",
+            "lawTheEleventhStartIsRefused",
+            "inTenMinutesValues",
+            "inDayValues",
+            "startsValues"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post from its page / A reply goes only to a top-level post now in a listed project's feed",
+          "line": 229,
+          "definitions": [
+            "ReplyAnswer",
+            "ReplyAsk",
+            "replyAnswer",
+            "lawAReplyIsPostedOnlyToAFeedPostOfAListedProject",
+            "lawAPostOutsideTheFeedIsNeverRepliedTo",
+            "lawAnUnlistedProjectTakesNoReply",
+            "replyTarget",
+            "lawOnlyATopLevelPostIsATarget",
+            "lawAReplyIsNeverATarget",
+            "askValues"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post from its page / A reply never changes points, standings or pay, and Slop stores no reply text",
+          "line": 274,
+          "definitions": [
+            "storedAccountFields",
+            "pointsAfterReply",
+            "lawAReplyLeavesPointsUnchanged",
+            "lawNoReplyTextIsStored",
+            "storedValues"
+          ]
+        }
+      ],
+      "imports": [
+        "backend__projectFeed"
+      ],
+      "references": [
+        {
+          "target": "./projectFeed.md",
+          "line": 4
+        }
+      ]
+    },
+    {
       "path": "spec/backend/closureConsent.md",
       "sha256": "11ec3d4447f1378f80d7b032aa4285b9d8f7ce3d5c006ebcda331f39eb308274",
       "module": "backend__closureConsent",
@@ -1535,7 +1707,7 @@
     },
     {
       "path": "spec/backend/index.md",
-      "sha256": "452620c680d03dfe5027c7d11d82b9a1b8bdffa6c133d9631c6adef5dde080cc",
+      "sha256": "8cb8ac1066b521797b9968d4ddd7d32c3657c0ee2c282ce6253453346a4bfa8a",
       "module": "backend",
       "stories": [],
       "rules": [],
@@ -1630,28 +1802,32 @@
           "line": 28
         },
         {
-          "target": "./intakeCap.md",
+          "target": "./blueskyReply.md",
           "line": 29
         },
         {
-          "target": "./backlogRule.md",
+          "target": "./intakeCap.md",
           "line": 30
         },
         {
-          "target": "./readyLabelSettings.md",
+          "target": "./backlogRule.md",
           "line": 31
         },
         {
-          "target": "./submissionFeeTerms.md",
+          "target": "./readyLabelSettings.md",
           "line": 32
         },
         {
-          "target": "./submissionFeeSettings.md",
+          "target": "./submissionFeeTerms.md",
           "line": 33
         },
         {
-          "target": "./walletSignIn.md",
+          "target": "./submissionFeeSettings.md",
           "line": 34
+        },
+        {
+          "target": "./walletSignIn.md",
+          "line": 35
         }
       ]
     },
@@ -12874,12 +13050,16 @@
     },
     {
       "path": "spec/frontend/projectFeed.md",
-      "sha256": "0ed5d360319d3e886ef421d9481ec75a7338c0cb207be8990cb3552bad8b9720",
+      "sha256": "eb6eebba896478d94a82ad6a383d07aaa656af87a20b4b88dc69d66b5a197541",
       "module": "frontend__projectFeed",
       "stories": [
         {
           "heading": "Story: See a project's public conversation on its page",
           "line": 9
+        },
+        {
+          "heading": "Story: Reply to a project's post without leaving its page",
+          "line": 42
         }
       ],
       "rules": [
@@ -12897,15 +13077,57 @@
             "lawListedReadyFeedShows",
             "projectIdValues"
           ]
+        },
+        {
+          "heading": "Story: Reply to a project's post without leaving its page / Sign-in is offered only while replying is on and the visitor is signed out, and an off feature leaves the section as before",
+          "line": 54,
+          "definitions": [
+            "BlueskyVisitor",
+            "signInOffered",
+            "replyFormShown",
+            "lawAnOffFeatureAddsNothing",
+            "lawSignInAndFormNeverShowTogether",
+            "lawASignedOutVisitorIsOfferedSignIn"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post without leaving its page / A reply can be sent only with one to three hundred graphemes and at most three thousand bytes, and not while one is sending",
+          "line": 77,
+          "definitions": [
+            "replySendable",
+            "lawNothingIsSentWhileSending",
+            "lawAnEmptyOrOverlongReplyIsNotSendable",
+            "lawAReplyWithinTheLimitsIsSendable",
+            "graphemesValues",
+            "bytesValues"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post without leaving its page / A draft is kept through the sign-in, restored once after a connected return and then cleared",
+          "line": 99,
+          "definitions": [
+            "BlueskyReturn",
+            "draftRestored",
+            "draftKeptAfter",
+            "returnNoticeShown",
+            "lawOnlyAConnectedReturnRestoresADraft",
+            "lawAReturnClearsTheDraft",
+            "lawADraftIsRestoredOnce"
+          ]
         }
       ],
       "imports": [
-        "backend__projectFeed"
+        "backend__projectFeed",
+        "backend__blueskyReply"
       ],
       "references": [
         {
           "target": "../backend/projectFeed.md",
           "line": 4
+        },
+        {
+          "target": "../backend/blueskyReply.md",
+          "line": 49
         }
       ]
     },
