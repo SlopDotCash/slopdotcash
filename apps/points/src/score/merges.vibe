@@ -13,7 +13,7 @@ import { commitActorKind, isCreditEligibleCommitAuthor } from "../kernels/scorin
 import { valueTierBand } from "../kernels/scoring/tiers.ts"
 import { millisOf } from "@repo/platform/clock"
 import { Commits, Sources } from "./book.vibe"
-import { type AcceptedTextAttribution, type Actor, type ActorIndex, type ChangedFile, type ClosedPull, type Commit, FactsRefused, type HeldSource, type HoldReason, type ImplementationHistory, type JointClaim, type JointDecision, type JointMember, type JointUnit, type MergedPull, type ScoreEvent, type TraceBinding, compareCodeUnits, instantAtIso, legacyEvidenceBonus, millisAt, sameActor, traceDoublingFromMs, workUnitSlug } from "./facts.vibe"
+import { type AcceptedTextAttribution, type Actor, type ActorIndex, type ChangedFile, type ClosedPull, type Commit, FactsRefused, type HeldSource, type HoldReason, type ImplementationHistory, type JointClaim, type JointDecision, type JointMember, type JointUnit, type MergedPull, type ScoreEvent, type TraceBinding, compareCodeUnits, instantAtIso, jointSpansMonths, legacyEvidenceBonus, millisAt, sameActor, traceDoublingFromMs, workUnitSlug } from "./facts.vibe"
 import { scoredSource, valueAssessed } from "./policy.vibe"
 
 export interface JointReview {
@@ -597,7 +597,7 @@ export effect function mergedCredit(input: MergeInput, actors: ActorIndex) {
   const plans: Plan[] = []
   let units: Units = unitsInitial
   for (const decision of input.decisions) {
-    const spans = try spansPolicyStart(decision)
+    const spans = (try spansPolicyStart(decision)) || jointSpansMonths(decision)
     if (spans) {
       for (const member of decision.members) joint.set(member.pullId, { decision, member, spans, unitActors: new Map() })
       continue
