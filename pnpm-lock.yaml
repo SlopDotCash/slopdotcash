@@ -135,6 +135,9 @@ catalogs:
     eslint-plugin-react-hooks:
       specifier: ^7.1.1
       version: 7.1.1
+    eslint-plugin-react-refresh:
+      specifier: ^0.5.8
+      version: 0.5.8
     happy-dom:
       specifier: ^21.0.4
       version: 21.0.4
@@ -233,7 +236,7 @@ importers:
         specifier: 4.1.1
         version: 4.1.1
       lemmascript:
-        specifier: ^0.6.8
+        specifier: 0.6.9
         version: 0.6.9(zod@4.6.7)
       playwright:
         specifier: 'catalog:'
@@ -287,6 +290,9 @@ importers:
       eslint-plugin-react-hooks:
         specifier: 'catalog:'
         version: 7.1.1(eslint@10.14.0(jiti@2.7.0))
+      eslint-plugin-react-refresh:
+        specifier: 'catalog:'
+        version: 0.5.8(eslint@10.14.0(jiti@2.7.0))
       happy-dom:
         specifier: 'catalog:'
         version: 21.0.4
@@ -5138,6 +5144,11 @@ packages:
     peerDependenciesMeta:
       eslint:
         optional: true
+
+  eslint-plugin-react-refresh@0.5.8:
+    resolution: {integrity: sha512-VYgz1iCC5LxeAd6YRz5ATfg8WKrNb1ulHMpCe4pQpn3CS9DiYpZi5wcag73O8iChLhrl/CmlGMmzA6eXZ2cX4Q==}
+    peerDependencies:
+      eslint: ^9 || ^10
 
   eslint-plugin-react-rsc@5.30.2:
     resolution: {integrity: sha512-NP7faU8KQ59Sh371X4Ct3L+NOuxNZxmgFObh9yGLzBgNP64dMg1Jwh58p/E7TS+rr9I1cQsUBADNlEZD4jZlIQ==}
@@ -10576,6 +10587,10 @@ snapshots:
       eslint: 10.14.0(jiti@2.7.0)
     transitivePeerDependencies:
       - supports-color
+
+  eslint-plugin-react-refresh@0.5.8(eslint@10.14.0(jiti@2.7.0)):
+    dependencies:
+      eslint: 10.14.0(jiti@2.7.0)
 
   eslint-plugin-react-rsc@5.30.2(eslint@10.14.0(jiti@2.7.0))(typescript@6.0.3):
     dependencies:

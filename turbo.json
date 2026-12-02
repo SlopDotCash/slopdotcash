@@ -12,11 +12,12 @@
     "vibestack/testing/**",
     "vibestack/stories/**",
     "vibestack/design/**",
+    "vibestack/remote/**",
     "!vibestack/**/{node_modules,.cache}/**",
     "!vibestack/selftest.ts",
     "!vibestack/remote-cache.ts",
     "!vibestack/proof/lib.dfy",
-    "!vibestack/{testing,stories,design}/test/**",
+    "!vibestack/{testing,stories,design,remote}/test/**",
     ".cache/toolchain.json"
   ],
   "tasks": {

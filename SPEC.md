@@ -5,13 +5,14 @@ is [AGENTS.md](AGENTS.md); the agent's loop is the
 [`sync` skill](.agents/skills/sync/SKILL.md); the stages of
 `pnpm check` are [below](#stages-of-pnpm-check).
 
-A path under `vibestack/` names a file of the
-[vibestack repository](https://github.com/lalalune/vibestack), which the
-installed package does not ship. There, "the order example" is
+Paths under `packages/vibestack/`, `vibestack/examples/`, `template/`, and `selftest/` name
+files of the [vibestack repository](https://github.com/lalalune/vibestack), which
+the installed package does not ship. There, "the order example" is
 `vibestack/examples/order/spec/index.md` and "the tracker example" is
-`vibestack/examples/dashboard/spec/tracker.md`. The root `spec/index.md` links to
-`spec/app/index.md`, the hello world in `apps/app` that uses one of each thing
-Vibestack offers (`apps/app/README.md`), to be replaced by your application.
+`vibestack/examples/dashboard/spec/tracker.md`. In the starter template (`template/`),
+`template/spec/index.md` links to `template/spec/app/index.md`, the hello world in
+`template/apps/app` (`apps/app/README.md`) — scaffolded to `spec/index.md`,
+`spec/app/index.md`, and `apps/app` in a project created by `create-vibestack`.
 
 ## Stages of `pnpm check`
 
@@ -29,7 +30,7 @@ with the reason.
 | `tests` | the package's [tests](AGENTS.md#tests) pass, each cites a story or rule the spec has and reaches past `gen/`, and its drivers import `gen/` as types only | a stage above failed |
 | `traces` | the application, through its drivers, `driver:` programs and recorded traces, agrees with the spec ([Conformance](#conformance)) | a stage above failed |
 | `explore` | Bombadil explores the package's page, served by its `start` or `dev` script, and the properties of `test/bombadil.ts`, or Bombadil's defaults, hold in every state it reaches ([Exploring the page](#exploring-the-page)) | a stage above failed; a `-` line on a platform Bombadil has no executable for |
-| `review` | every story, rule and contract changed since `spec/lock.json` was accepted ([Review](#review)) | never |
+| `review` | every story, rule and contract changed since `spec/lock.json` was recorded; without sign-off a check that passes everything else records it ([Review](#review)) | never |
 
 Types and proofs start once every model is valid, and run while the simulations do; they are reported only if every simulation passed, and otherwise finish unreported before the check returns. Tests, traces and explore wait for all three.
 
@@ -116,6 +117,7 @@ from its name and signature:
 | `pure val idValues = Set(1, 2, 3)` | what the simulator tries for a parameter named `id`. It must be a set whose elements match the parameter type; any supported Quint is allowed in it | nothing: it never reaches TypeScript |
 | `pure val weight_pay = 5` | how often the simulator tries `pay`: a whole number from 1 to 100, times as often as an event of weight 1 (the default). For deep interleavings, such as a message lost, repeated and reordered | nothing |
 | `pure val eval_witness_sometimesPaid = (("authorize", 8), ("pay", 8), "finish")` | an example path from `initial` to the named `sometimes` rule | nothing |
+| `pure val eval_witness_canPay = (("authorize", 8), ("pay", 8))` | an example path from `initial` whose final transition is guarded by `canPay` | nothing |
 | `pure val eval_refuse_canElapse = { elapsed: -1 }` | concrete arguments for a transition guard to refuse in `initial` | nothing |
 | `pure val fair_pay = "weak"` or `"strong"` | an assumption for `leadsTo` rules: a fair run does not put `pay` off for ever while its guard keeps allowing it (`"weak"`), or while it allows it again and again (`"strong"`) | nothing |
 | `pure val within_leadsToPaid = 3` | a bound for a `leadsTo` rule: every run meets it within 3 events, from 1 to 100 | a search of simulated traces for a run that does not ("Liveness", below) |
@@ -139,6 +141,14 @@ example stops short of the goal. The safety and probe samples stay the same, and
 trace that reaches the goal or breaks a rule goes through the usual replay.
 An ordinary simulation can reuse its results when only an unused guide changes.
 The check preserves the input files for replay when one of these ordinary runs fails.
+
+An `eval_witness_<guard>` uses the same transition syntax. Its last transition
+must have the named guard. When an allowance along the path is still missing,
+Quint tries the path from the initial state. A completed path shows each fired
+transition's guard allowed it. The checker replays the path through generated
+TypeScript, includes the fired events in the conformance inputs, and runs the
+usual search for each allowance still missing. A state
+or step rule broken along the path fails the check.
 
 An `eval_refuse_<guard>` record has one field for each of the guard's
 sampled arguments. In a model without opaque functions, if other traces
@@ -250,6 +260,22 @@ in `spec/<name>/` and follows its imports and links to check references.
 It compiles the owner's Quint and the Quint it imports, and writes the same
 `gen/` artifact that whole-tree generation writes for that owner. Root
 `pnpm check` still checks the whole tree and owns acceptance.
+
+Projects with non-formal directories under `spec/` or custom package paths
+configure them in `vibestack.json` (or under `package.json#vibestack`, see
+[README.md, "Configuration"](README.md#configuration)):
+
+- **`spec.exclude`**: subdirectories relative to `spec/` (for example
+  `["models", "product"]`) ignored by formal parsing, generation, simulation,
+  proofs, and review. Markdown links pointing into an excluded directory are
+  treated as informational prose links rather than broken formal references.
+- **`spec.owners`**: maps spec area names to package directories when a
+  package's directory differs from `apps/<name>` or `packages/<name>` (for
+  example `{ "assistant": "packages/plugin-assistant" }`). Merged with
+  `package.json#specOwners`.
+- **`spec.dir`**, **`mode`**, **`cacheDir`**, **`stages`**: override the spec
+  root, toolchain mode (`"vibelang"`, `"typescript"`, or `"specs-only"`),
+  cache directory, or stage runners (`types`, `tests`, `explore`).
 
 ### Opaque functions
 
@@ -427,9 +453,18 @@ the state marked.
 
 ### Review
 
-`pnpm accept` records a fingerprint of everything a person has
-reconciled; `review` lists what differs. Each status, and what it
-asks of the agent, is in the [`sync` skill](.agents/skills/sync/SKILL.md).
+`spec/lock.json` holds a fingerprint of everything reconciled; `review`
+lists what differs. Each status, and what it asks of the agent, is in the
+[`sync` skill](.agents/skills/sync/SKILL.md).
+
+Who records it is the project's `signOff` setting ([README,
+Configuration](README.md#configuration)). Off, the default, every `check`
+records what moved once nothing else fails, and lists it, in full, under
+`review` as passing rows: the diff of `spec/lock.json` and of the specs is the
+record. On, each item fails `review` until a person reads it and runs `pnpm
+accept`, which checks again before it records anything, running only what
+changed since the last check; without it,
+`pnpm accept` only says that the check records the review.
 
 | What | Recorded in, under | Fingerprint of |
 |---|---|---|
@@ -455,14 +490,15 @@ keyed by source file, and `unproved` keyed by proof unit. Commit it with the
 specs.
 
 When an accepted simulated-only obligation proves or is removed, `review`
-lists its obsolete exception. `pnpm accept` removes obsolete exceptions
-when it records the spec and contract reviews. Only `pnpm accept unproved`
-can add exceptions.
+lists its obsolete exception. Recording the spec and contract reviews removes
+obsolete exceptions. Only `pnpm accept unproved` can add exceptions, with
+sign-off or without.
 
-Removed spec paths stay in review until their removal is accepted.
+Removed spec paths stay in review until their removal is recorded.
 
-Accept records everything or nothing: only when every other stage passes,
-every story has a rule and every rule has Quint.
+The review is recorded whole or not at all: only when every other stage
+passes, every story has a rule, every rule has Quint, and no source changed
+while the check ran.
 
 ## Using the generated code
 
@@ -521,6 +557,7 @@ package's own: an owner of `spec/app/cart.md` writes
 `test/traces/app__cart.jsonl` or names its script `driver:app__cart`, all in
 `apps/app`. `vibestack/examples/order/test/drivers/index.ts` is a worked
 driver; `effectDriver` from `vibestack/testing` builds one from a `Layer`.
+Run conformance standalone with `pnpm exec spec conformance [<module>] [--nightly]`.
 
 A `Driver` has `reset`, `dispatch` (sends an event through the
 application's own entry point and returns `"accepted"` or `"refused"`),
@@ -575,8 +612,9 @@ under `src/`.
   uncaught exception or unhandled rejection, no console error, no HTTP
   error), and export a property for each rule the page must keep, citing
   it as a test does. The types come from `@antithesishq/bombadil`, which
-  `spec init` adds. Without the file, the defaults are checked.
-  `apps/app/test/bombadil.ts` is a worked one.
+  `vibestack init` adds. Without the file, the defaults are checked.
+  `apps/app/test/bombadil.ts` is a worked one. Run exploration
+  standalone with `pnpm exec spec explore [--nightly]`.
 - **A broken property is saved.** The run is kept in
   `test/__traces__/bombadil`, which is not committed;
   `pnpm exec bombadil browser inspect test/__traces__/bombadil` shows each
@@ -589,7 +627,8 @@ under `src/`.
   counterexamples, contracts, proofs and `spec/`; each file and directory its
   code or scripts name by a path, inside the project or a workspace package
   the page reads; what each workspace package its code
-  imports, or its scripts run, exports; and the generated modules it imports,
+  imports, or its scripts run, exports, or, where it exports nothing, what
+  it holds that git does not ignore or that its code names; and the generated modules it imports,
   or all of them where its code names none. A page that runs the tools, as
   Studio's does, reads the code of them all. The nightly check always
   explores afresh.
@@ -609,7 +648,11 @@ under `src/`.
   `.spec-cache/` under what it reads, the Quint of the spec and of everything
   it imports without its prose, comments and layout, and the Quint installed,
   so a change to the prose or to the tools that leaves the Quint alone runs no
-  Quint again; each run of Dafny on a proof, likewise, under the Dafny it
+  Quint again. A typecheck is kept under the spec's own Quint and only the
+  signature of each spec it imports: its declarations without their bodies,
+  with the types and effects Quint inferred for them. An edit inside a body
+  that leaves the signature alone typechecks only the spec edited, and every
+  spec that imports it is still simulated and proved again. Each run of Dafny on a proof, likewise, under the Dafny it
   checks and the Dafny and Z3 installed. Each
   simulation result, a failing one too (its seed is fixed), and each passing
   proof result is kept beside them, under a fingerprint of the spec's Quint
@@ -620,11 +663,11 @@ under `src/`.
   configurations it extends, every file outside `node_modules` the compile
   read, the lock file and the compiler's bytes. A test pass is kept under the
   files its tests read, which are the package's but its specs' Markdown and
-  their Quint in `gen/`, the simulations' traces and the agent and reader
-  prose at its top: a test reads the generated modules, so a prose edit
-  runs no test again. A driver's passing run is kept under those files and the
+  their Quint in `gen/`, the review ledger `spec/lock.json`, the simulations'
+  traces and the agent and reader prose at its top: a test reads the generated
+  modules, so a prose edit, or a check recording it, runs no test again. A driver's passing run is kept under those files and the
   events the simulator found; a failure, and a `driver:` program, run every
-  time.
+  time. A test or driver run during which those files changed is not kept.
   The specs are simulated at once.
 - **The spec covers the rules, not the plumbing.** Chat, HTTP and storage stay
   hand-written around the generated core, as `vibestack/examples/dashboard/src/notify.vibe`

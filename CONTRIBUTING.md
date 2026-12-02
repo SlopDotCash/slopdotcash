@@ -105,6 +105,12 @@ the UI stories and the design theme before analysis reads their outputs.
 | File | Role |
 |---|---|
 | `vibestack/spec.ts`, `vibestack/pipeline.ts` | the `spec` command, and the pipeline it runs |
+| `vibestack/config.ts` | `vibestack.json` and `package.json#vibestack` configuration (`mode`, `spec.exclude`, `spec.owners`, `cacheDir`, `stages`, `signOff`) |
+| `vibestack/commands.ts`, `vibestack/tasks.ts`, `vibestack/toolchain.ts` | CLI dispatch (`studio`, `ci`, `doctor`, `upgrade`), Turborepo task runner, and toolchain resolution |
+| `vibestack/doctor.ts`, `vibestack/upgrade.ts`, `vibestack/worktrees.ts` | `vibestack doctor`, `vibestack init`, `vibestack link`, `vibestack upgrade`, `vibestack worktrees`, and `vibestack clean` |
+| `vibestack/remote/` | optional remote-box runner (`vibestack remote`) |
+| `vibestack/vite.ts` | `vibestack/vite`: composable Vite dev plugins (`vibestackVite`, `vibelangHmrGuard`, `designTokens`, `mobileHmr`) |
+| `vibestack/alchemy.ts` | `vibestack/alchemy`: zero-dep Node 26 helpers for Alchemy v2 |
 | `vibestack/parse.ts`, `vibestack/review.ts` | literate specs and the review ledger |
 | `vibestack/cache.ts`, `vibestack/run.ts` | stage caches and bounded tool execution |
 | `vibestack/units.ts`, `vibestack/simulate.ts` | generation, proof units, simulation and replay |

@@ -463,7 +463,7 @@ export default defineConfig(
   },
   { files: untyped, extends: [tseslint.configs.disableTypeChecked] },
   // A ratchet at today's longest (Studio's server); a test's describe block holds its cases.
-  { ignores: ["**/test/**", "vibestack/selftest.ts"], rules: { "max-lines-per-function": ["error", { max: 250, skipBlankLines: true, skipComments: true }] } },
+  { ignores: ["**/test/**", "vibestack/selftest.ts", "vibestack/selftests/**"], rules: { "max-lines-per-function": ["error", { max: 250, skipBlankLines: true, skipComments: true }] } },
   {
     files: ["vibestack/**"],
     ignores: ["**/*.tsx"],
