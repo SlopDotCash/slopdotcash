@@ -1510,7 +1510,7 @@
     },
     {
       "path": "spec/backend/index.md",
-      "sha256": "d9c8f242d245e051319442afe5c3fec888337c04d9eb7447d7cfe705d484e1d0",
+      "sha256": "98a22ef340747e4759a57bd75532c10cac096124c8219f42654e0ebae01dac83",
       "module": "backend",
       "stories": [],
       "rules": [],
@@ -1597,24 +1597,28 @@
           "line": 26
         },
         {
-          "target": "./intakeCap.md",
+          "target": "./projectFeed.md",
           "line": 27
         },
         {
-          "target": "./backlogRule.md",
+          "target": "./intakeCap.md",
           "line": 28
         },
         {
-          "target": "./readyLabelSettings.md",
+          "target": "./backlogRule.md",
           "line": 29
         },
         {
-          "target": "./submissionFeeTerms.md",
+          "target": "./readyLabelSettings.md",
           "line": 30
         },
         {
-          "target": "./submissionFeeSettings.md",
+          "target": "./submissionFeeTerms.md",
           "line": 31
+        },
+        {
+          "target": "./submissionFeeSettings.md",
+          "line": 32
         }
       ]
     },
@@ -2418,6 +2422,70 @@
           "line": 431
         }
       ]
+    },
+    {
+      "path": "spec/backend/projectFeed.md",
+      "sha256": "ec6611589734452ba975e7f1bef82d463544bc112a4e3097ffd18970560f3e3c",
+      "module": "backend__projectFeed",
+      "stories": [
+        {
+          "heading": "Story: Follow a project's public conversation from its page",
+          "line": 13
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Follow a project's public conversation from its page / Only a project on the feed list has a feed, and the list holds Charter alone",
+          "line": 19,
+          "definitions": [
+            "FeedAccount",
+            "charterFeed",
+            "feedAccounts",
+            "feedAccountsOf",
+            "hasFeed",
+            "lawOnlyCharterHasAFeed",
+            "projectIdValues"
+          ]
+        },
+        {
+          "heading": "Story: Follow a project's public conversation from its page / A feed serves only a listed project that the public project read serves, and a failed Bluesky read serves nothing",
+          "line": 38,
+          "definitions": [
+            "FeedResult",
+            "feedResult",
+            "lawUnlistedProjectIsNotFound",
+            "lawClosedProjectIsNotFound",
+            "lawFailedReadServesNothing",
+            "lawListedReadableProjectIsServed"
+          ]
+        },
+        {
+          "heading": "Story: Follow a project's public conversation from its page / A feed holds at most five recent posts with at most ten replies each, kept for five minutes",
+          "line": 60,
+          "definitions": [
+            "feedPostLimit",
+            "feedReplyLimit",
+            "feedCacheSeconds",
+            "servedCount",
+            "lawServedCountIsBounded",
+            "lawServedCountNeverAdds"
+          ]
+        },
+        {
+          "heading": "Story: Follow a project's public conversation from its page / A stranger's post or reply is served only without a moderation label and with text left after cleaning",
+          "line": 79,
+          "definitions": [
+            "feedTextLimit",
+            "entryServed",
+            "lawLabelledStrangerIsLeftOut",
+            "lawBlankTextIsLeftOut",
+            "lawOwnPostWithTextIsServed",
+            "lawUnlabelledStrangerWithTextIsServed"
+          ]
+        }
+      ],
+      "imports": [],
+      "references": []
     },
     {
       "path": "spec/backend/projectRegistry.md",
@@ -11102,7 +11170,7 @@
     },
     {
       "path": "spec/frontend/index.md",
-      "sha256": "3dc0498eaad135ad5e7617fd1a6fe9e23056a123521d3a23f9a40a13c58a3f34",
+      "sha256": "e4b767964c542fe5b94a3d108e5d5ad45ee1897900bacd31094a1de5f476e730",
       "module": "frontend",
       "stories": [],
       "rules": [],
@@ -11225,20 +11293,24 @@
           "line": 40
         },
         {
-          "target": "./readyLabelForm.md",
+          "target": "./projectFeed.md",
           "line": 41
         },
         {
-          "target": "./feePages.md",
+          "target": "./readyLabelForm.md",
           "line": 42
         },
         {
-          "target": "./requestedRepos.md",
+          "target": "./feePages.md",
           "line": 43
         },
         {
-          "target": "./recordPages.md",
+          "target": "./requestedRepos.md",
           "line": 44
+        },
+        {
+          "target": "./recordPages.md",
+          "line": 45
         }
       ]
     },
@@ -12510,6 +12582,43 @@
         {
           "target": "./drafts.md",
           "line": 7
+        }
+      ]
+    },
+    {
+      "path": "spec/frontend/projectFeed.md",
+      "sha256": "ee57ef9b3d1d87418413ba8df26cf315964389ff5f0c4796bf5f321a4e0e9e12",
+      "module": "frontend__projectFeed",
+      "stories": [
+        {
+          "heading": "Story: See a project's public conversation on its page",
+          "line": 9
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: See a project's public conversation on its page / The feed section shows only for a listed project whose read succeeded with a post, and a project off the list is never asked for",
+          "line": 15,
+          "definitions": [
+            "FeedStatus",
+            "feedRequested",
+            "feedSectionShown",
+            "repliesShown",
+            "lawUnlistedProjectIsNeverAsked",
+            "lawFailedOrLoadingReadShowsNothing",
+            "lawEmptyFeedShowsNothing",
+            "lawListedReadyFeedShows",
+            "projectIdValues"
+          ]
+        }
+      ],
+      "imports": [
+        "backend__projectFeed"
+      ],
+      "references": [
+        {
+          "target": "../backend/projectFeed.md",
+          "line": 4
         }
       ]
     },

@@ -1,0 +1,35 @@
+// spec/backend/projectFeed.md, "Only a project on the feed list has a feed, and the list holds Charter alone"; spec/backend/projectFeed.md, "A feed holds at most five recent posts with at most ten replies each, kept for five minutes"; spec/backend/projectFeed.md, "A feed serves only a listed project that the public project read serves, and a failed Bluesky read serves nothing"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"
+import { handleRaw, json } from "@repo/platform/http"
+import { cacheControl } from "@repo/platform/route"
+import { type FeedAccount, feedAccountsOf, feedResult } from "../../../gen/backend__projectFeed.effect.vibe"
+import { type ProjectFeedAnswer, projectFeed } from "../../client/projects.vibe"
+import { publicReadOf, sourceOf, standing } from "../../listing/view.vibe"
+import { cachedPublic } from "../public/cache.vibe"
+import { projectRead } from "../public/reads.vibe"
+import { recentPosts } from "./bluesky.vibe"
+
+const uncached = { "cache-control": "no-store" }
+const servedCache = { "cache-control": cacheControl(projectFeed.cache) }
+
+effect function projectServed(id: string) {
+  const project = try projectRead(id)
+  return project !== undefined && publicReadOf(project, try sourceOf(project, try standing())) === "Listed"
+}
+
+effect function served(account: FeedAccount) {
+  const listed = try projectServed(account.projectId)
+  const posts = listed ? (recentPosts(account) catch () => undefined) : undefined
+  switch (feedResult(account.projectId, listed, posts !== undefined)) {
+    case "FeedNotFound": return json({ error: "not_found", message: "This project has no feed." }, 404, uncached)
+    case "FeedUnavailable": return json({ error: "temporarily_unavailable", message: "The project feed is unavailable. Try again." }, 503, uncached)
+    case "FeedServed": return json({ schema: "slop-project-feed-v1", projectId: account.projectId, posts: posts ?? [] } satisfies ProjectFeedAnswer, 200, servedCache)
+  }
+}
+
+effect function readFeed(id: string) {
+  const [account] = feedAccountsOf(id)
+  if (account === undefined) return json({ error: "not_found", message: "This project has no feed." }, 404, uncached)
+  return try cachedPublic(served(account), "path")
+}
+
+export const ProjectFeedRoutes = handleRaw(projectFeed, (input) => readFeed(input.params.id ?? ""))

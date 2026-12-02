@@ -6,6 +6,7 @@ import { publicProject, publicProjects, publicRevisions, revisionReceipt } from 
 import { getProjectRevisionsByIdByRevision, getProjects, getProjectsById } from "../../client/refusals.vibe"
 import { PublicSecurity } from "@repo/ports/security"
 import { publicReadOf, publicRestrictions, restrictedMessage, restrictionOf, skillsPublished, sourceOf, standing } from "../../listing/view.vibe"
+import { ProjectFeedRoutes } from "../feed/routes.vibe"
 import { MergeActivityRoutes } from "../mergeActivity/routes.vibe"
 import { cachedPublic } from "./cache.vibe"
 import { listedProjects, listedRevisions, manifestJson, projectRead, storedRevision } from "./reads.vibe"
@@ -85,4 +86,5 @@ export const RegistryReadRoutes = Layer.mergeAll(
   handleRaw(publicProject, (input) => readProject(input.params.id ?? "")),
   handleRaw(revisionReceipt, (input) => readReceipt(input.params.id ?? "", input.params.revision ?? "")),
   MergeActivityRoutes,
+  ProjectFeedRoutes,
 )
