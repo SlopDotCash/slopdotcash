@@ -14,7 +14,7 @@ import { type HistoricalIntakeProgress, IntakeProgress } from "../src/import/dia
 import { publicationCommitPages } from "../src/import/commitPages.vibe"
 import { HistoricalPublication, PublicationFailed, importSettings, publishSubscription, publisherMethods } from "../src/import/publisher.vibe"
 import { QualificationFailed, qualificationTransport, qualifyValueModels, qualifyValueModelsCommand } from "../src/programs/qualify.vibe"
-import { consumePendingValueRequests } from "../src/value/inference/consumer.vibe"
+import { consumePendingValueRequests } from "./support/valueJobs.vibe"
 import { type Verdict, background, gateOf, importEnv, importReceipt, importServed } from "./support/catchup/importWorker.vibe"
 import { importRequest as requestFor } from "./support/catchup/requests.ts"
 import { commitPagePath, currentPath, registeredUnderFormerPath, renamed, requestedAtCurrentPath, requestedAtFormerPath, scriptedAtCurrentPath, servedWithBlobUrls } from "./support/catchup/renamed.vibe"

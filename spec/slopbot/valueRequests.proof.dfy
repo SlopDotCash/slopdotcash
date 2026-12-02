@@ -172,14 +172,14 @@ lemma CheckedNowUnique(v: ValueRequests, target: ParkedTarget, after: ValueReque
 }
 
 lemma elapse_ensures(v: ValueRequests, seconds: int)
+  ensures (inv(v) ==> canElapse(v, seconds) ==> alwaysExclusiveLiveGroups(elapse(v, seconds)))
   ensures (inv(v) ==> canElapse(v, seconds) ==> alwaysOneGroupPerToken(elapse(v, seconds)))
   ensures (inv(v) ==> canElapse(v, seconds) ==> alwaysOneLiveClaimPerPull(elapse(v, seconds)))
+  ensures (inv(v) ==> canElapse(v, seconds) ==> alwaysRowsMatchState(elapse(v, seconds)))
   ensures (inv(v) ==> canElapse(v, seconds) ==> alwaysRunWithinLimits(elapse(v, seconds)))
   ensures (inv(v) ==> canElapse(v, seconds) ==> alwaysParkedChecksAreUnique(elapse(v, seconds)))
-  ensures (inv(v) ==> canElapse(v, seconds) ==> alwaysExclusiveLiveGroups(elapse(v, seconds)))
-  ensures (inv(v) ==> canElapse(v, seconds) ==> alwaysRowsMatchState(elapse(v, seconds)))
-  ensures (inv(v) ==> canElapse(v, seconds) ==> stepCompletedIsFinal(v, elapse(v, seconds)))
   ensures (inv(v) ==> canElapse(v, seconds) ==> stepPublishNeedsLiveGroupAndInstallation(v, elapse(v, seconds)))
+  ensures (inv(v) ==> canElapse(v, seconds) ==> stepCompletedIsFinal(v, elapse(v, seconds)))
   ensures (inv(v) ==> canElapse(v, seconds) ==> stepSourcesImmutable(v, elapse(v, seconds)))
 {
   if inv(v) && canElapse(v, seconds) {
@@ -188,14 +188,14 @@ lemma elapse_ensures(v: ValueRequests, seconds: int)
 }
 
 lemma applyInstallation_ensures(v: ValueRequests, e: slopbot__installation_InstallEvent)
+  ensures (inv(v) ==> canApplyInstallation(v, e) ==> alwaysExclusiveLiveGroups(applyInstallation(v, e)))
   ensures (inv(v) ==> canApplyInstallation(v, e) ==> alwaysOneGroupPerToken(applyInstallation(v, e)))
   ensures (inv(v) ==> canApplyInstallation(v, e) ==> alwaysOneLiveClaimPerPull(applyInstallation(v, e)))
+  ensures (inv(v) ==> canApplyInstallation(v, e) ==> alwaysRowsMatchState(applyInstallation(v, e)))
   ensures (inv(v) ==> canApplyInstallation(v, e) ==> alwaysRunWithinLimits(applyInstallation(v, e)))
   ensures (inv(v) ==> canApplyInstallation(v, e) ==> alwaysParkedChecksAreUnique(applyInstallation(v, e)))
-  ensures (inv(v) ==> canApplyInstallation(v, e) ==> alwaysExclusiveLiveGroups(applyInstallation(v, e)))
-  ensures (inv(v) ==> canApplyInstallation(v, e) ==> alwaysRowsMatchState(applyInstallation(v, e)))
-  ensures (inv(v) ==> canApplyInstallation(v, e) ==> stepCompletedIsFinal(v, applyInstallation(v, e)))
   ensures (inv(v) ==> canApplyInstallation(v, e) ==> stepPublishNeedsLiveGroupAndInstallation(v, applyInstallation(v, e)))
+  ensures (inv(v) ==> canApplyInstallation(v, e) ==> stepCompletedIsFinal(v, applyInstallation(v, e)))
   ensures (inv(v) ==> canApplyInstallation(v, e) ==> stepSourcesImmutable(v, applyInstallation(v, e)))
 {
   if inv(v) && canApplyInstallation(v, e) {
@@ -204,14 +204,14 @@ lemma applyInstallation_ensures(v: ValueRequests, e: slopbot__installation_Insta
 }
 
 lemma startRun_ensures(v: ValueRequests)
+  ensures (inv(v) ==> canStartRun(v) ==> alwaysExclusiveLiveGroups(startRun(v)))
   ensures (inv(v) ==> canStartRun(v) ==> alwaysOneGroupPerToken(startRun(v)))
   ensures (inv(v) ==> canStartRun(v) ==> alwaysOneLiveClaimPerPull(startRun(v)))
+  ensures (inv(v) ==> canStartRun(v) ==> alwaysRowsMatchState(startRun(v)))
   ensures (inv(v) ==> canStartRun(v) ==> alwaysRunWithinLimits(startRun(v)))
   ensures (inv(v) ==> canStartRun(v) ==> alwaysParkedChecksAreUnique(startRun(v)))
-  ensures (inv(v) ==> canStartRun(v) ==> alwaysExclusiveLiveGroups(startRun(v)))
-  ensures (inv(v) ==> canStartRun(v) ==> alwaysRowsMatchState(startRun(v)))
-  ensures (inv(v) ==> canStartRun(v) ==> stepCompletedIsFinal(v, startRun(v)))
   ensures (inv(v) ==> canStartRun(v) ==> stepPublishNeedsLiveGroupAndInstallation(v, startRun(v)))
+  ensures (inv(v) ==> canStartRun(v) ==> stepCompletedIsFinal(v, startRun(v)))
   ensures (inv(v) ==> canStartRun(v) ==> stepSourcesImmutable(v, startRun(v)))
 {
   if inv(v) && canStartRun(v) {
@@ -220,14 +220,14 @@ lemma startRun_ensures(v: ValueRequests)
 }
 
 lemma record_ensures(v: ValueRequests, deliveryId: int, key: PrKey)
+  ensures (inv(v) ==> canRecord(v, deliveryId, key) ==> alwaysExclusiveLiveGroups(record(v, deliveryId, key)))
   ensures (inv(v) ==> canRecord(v, deliveryId, key) ==> alwaysOneGroupPerToken(record(v, deliveryId, key)))
   ensures (inv(v) ==> canRecord(v, deliveryId, key) ==> alwaysOneLiveClaimPerPull(record(v, deliveryId, key)))
+  ensures (inv(v) ==> canRecord(v, deliveryId, key) ==> alwaysRowsMatchState(record(v, deliveryId, key)))
   ensures (inv(v) ==> canRecord(v, deliveryId, key) ==> alwaysRunWithinLimits(record(v, deliveryId, key)))
   ensures (inv(v) ==> canRecord(v, deliveryId, key) ==> alwaysParkedChecksAreUnique(record(v, deliveryId, key)))
-  ensures (inv(v) ==> canRecord(v, deliveryId, key) ==> alwaysExclusiveLiveGroups(record(v, deliveryId, key)))
-  ensures (inv(v) ==> canRecord(v, deliveryId, key) ==> alwaysRowsMatchState(record(v, deliveryId, key)))
-  ensures (inv(v) ==> canRecord(v, deliveryId, key) ==> stepCompletedIsFinal(v, record(v, deliveryId, key)))
   ensures (inv(v) ==> canRecord(v, deliveryId, key) ==> stepPublishNeedsLiveGroupAndInstallation(v, record(v, deliveryId, key)))
+  ensures (inv(v) ==> canRecord(v, deliveryId, key) ==> stepCompletedIsFinal(v, record(v, deliveryId, key)))
   ensures (inv(v) ==> canRecord(v, deliveryId, key) ==> stepSourcesImmutable(v, record(v, deliveryId, key)))
 {
   if inv(v) && canRecord(v, deliveryId, key) {
@@ -323,14 +323,14 @@ lemma ClaimStepProps(v: ValueRequests, deliveryId: int)
 }
 
 lemma claim_ensures(v: ValueRequests, deliveryId: int)
+  ensures (inv(v) ==> canClaim(v, deliveryId) ==> alwaysExclusiveLiveGroups(claim(v, deliveryId)))
   ensures (inv(v) ==> canClaim(v, deliveryId) ==> alwaysOneGroupPerToken(claim(v, deliveryId)))
   ensures (inv(v) ==> canClaim(v, deliveryId) ==> alwaysOneLiveClaimPerPull(claim(v, deliveryId)))
+  ensures (inv(v) ==> canClaim(v, deliveryId) ==> alwaysRowsMatchState(claim(v, deliveryId)))
   ensures (inv(v) ==> canClaim(v, deliveryId) ==> alwaysRunWithinLimits(claim(v, deliveryId)))
   ensures (inv(v) ==> canClaim(v, deliveryId) ==> alwaysParkedChecksAreUnique(claim(v, deliveryId)))
-  ensures (inv(v) ==> canClaim(v, deliveryId) ==> alwaysExclusiveLiveGroups(claim(v, deliveryId)))
-  ensures (inv(v) ==> canClaim(v, deliveryId) ==> alwaysRowsMatchState(claim(v, deliveryId)))
-  ensures (inv(v) ==> canClaim(v, deliveryId) ==> stepCompletedIsFinal(v, claim(v, deliveryId)))
   ensures (inv(v) ==> canClaim(v, deliveryId) ==> stepPublishNeedsLiveGroupAndInstallation(v, claim(v, deliveryId)))
+  ensures (inv(v) ==> canClaim(v, deliveryId) ==> stepCompletedIsFinal(v, claim(v, deliveryId)))
   ensures (inv(v) ==> canClaim(v, deliveryId) ==> stepSourcesImmutable(v, claim(v, deliveryId)))
 {
   if inv(v) && canClaim(v, deliveryId) {
@@ -341,14 +341,14 @@ lemma claim_ensures(v: ValueRequests, deliveryId: int)
 }
 
 lemma finish_ensures(v: ValueRequests, deliveryId: int, token: int, observation: Observation)
+  ensures (inv(v) ==> canFinish(v, deliveryId, token, observation) ==> alwaysExclusiveLiveGroups(finish(v, deliveryId, token, observation)))
   ensures (inv(v) ==> canFinish(v, deliveryId, token, observation) ==> alwaysOneGroupPerToken(finish(v, deliveryId, token, observation)))
   ensures (inv(v) ==> canFinish(v, deliveryId, token, observation) ==> alwaysOneLiveClaimPerPull(finish(v, deliveryId, token, observation)))
+  ensures (inv(v) ==> canFinish(v, deliveryId, token, observation) ==> alwaysRowsMatchState(finish(v, deliveryId, token, observation)))
   ensures (inv(v) ==> canFinish(v, deliveryId, token, observation) ==> alwaysRunWithinLimits(finish(v, deliveryId, token, observation)))
   ensures (inv(v) ==> canFinish(v, deliveryId, token, observation) ==> alwaysParkedChecksAreUnique(finish(v, deliveryId, token, observation)))
-  ensures (inv(v) ==> canFinish(v, deliveryId, token, observation) ==> alwaysExclusiveLiveGroups(finish(v, deliveryId, token, observation)))
-  ensures (inv(v) ==> canFinish(v, deliveryId, token, observation) ==> alwaysRowsMatchState(finish(v, deliveryId, token, observation)))
-  ensures (inv(v) ==> canFinish(v, deliveryId, token, observation) ==> stepCompletedIsFinal(v, finish(v, deliveryId, token, observation)))
   ensures (inv(v) ==> canFinish(v, deliveryId, token, observation) ==> stepPublishNeedsLiveGroupAndInstallation(v, finish(v, deliveryId, token, observation)))
+  ensures (inv(v) ==> canFinish(v, deliveryId, token, observation) ==> stepCompletedIsFinal(v, finish(v, deliveryId, token, observation)))
   ensures (inv(v) ==> canFinish(v, deliveryId, token, observation) ==> stepSourcesImmutable(v, finish(v, deliveryId, token, observation)))
 {
   if inv(v) && canFinish(v, deliveryId, token, observation) {
@@ -422,14 +422,14 @@ lemma finish_ensures(v: ValueRequests, deliveryId: int, token: int, observation:
 }
 
 lemma checkParked_ensures(v: ValueRequests, target: ParkedTarget, registry: slopbot__repositoryScope_RegistryObservation)
+  ensures (inv(v) ==> canCheckParked(v, target, registry) ==> alwaysExclusiveLiveGroups(checkParked(v, target, registry)))
   ensures (inv(v) ==> canCheckParked(v, target, registry) ==> alwaysOneGroupPerToken(checkParked(v, target, registry)))
   ensures (inv(v) ==> canCheckParked(v, target, registry) ==> alwaysOneLiveClaimPerPull(checkParked(v, target, registry)))
+  ensures (inv(v) ==> canCheckParked(v, target, registry) ==> alwaysRowsMatchState(checkParked(v, target, registry)))
   ensures (inv(v) ==> canCheckParked(v, target, registry) ==> alwaysRunWithinLimits(checkParked(v, target, registry)))
   ensures (inv(v) ==> canCheckParked(v, target, registry) ==> alwaysParkedChecksAreUnique(checkParked(v, target, registry)))
-  ensures (inv(v) ==> canCheckParked(v, target, registry) ==> alwaysExclusiveLiveGroups(checkParked(v, target, registry)))
-  ensures (inv(v) ==> canCheckParked(v, target, registry) ==> alwaysRowsMatchState(checkParked(v, target, registry)))
-  ensures (inv(v) ==> canCheckParked(v, target, registry) ==> stepCompletedIsFinal(v, checkParked(v, target, registry)))
   ensures (inv(v) ==> canCheckParked(v, target, registry) ==> stepPublishNeedsLiveGroupAndInstallation(v, checkParked(v, target, registry)))
+  ensures (inv(v) ==> canCheckParked(v, target, registry) ==> stepCompletedIsFinal(v, checkParked(v, target, registry)))
   ensures (inv(v) ==> canCheckParked(v, target, registry) ==> stepSourcesImmutable(v, checkParked(v, target, registry)))
 {
   if inv(v) && canCheckParked(v, target, registry) {
@@ -468,14 +468,14 @@ lemma checkParked_ensures(v: ValueRequests, target: ParkedTarget, registry: slop
 }
 
 lemma deferParked_ensures(v: ValueRequests, target: ParkedTarget)
+  ensures (inv(v) ==> canDeferParked(v, target) ==> alwaysExclusiveLiveGroups(deferParked(v, target)))
   ensures (inv(v) ==> canDeferParked(v, target) ==> alwaysOneGroupPerToken(deferParked(v, target)))
   ensures (inv(v) ==> canDeferParked(v, target) ==> alwaysOneLiveClaimPerPull(deferParked(v, target)))
+  ensures (inv(v) ==> canDeferParked(v, target) ==> alwaysRowsMatchState(deferParked(v, target)))
   ensures (inv(v) ==> canDeferParked(v, target) ==> alwaysRunWithinLimits(deferParked(v, target)))
   ensures (inv(v) ==> canDeferParked(v, target) ==> alwaysParkedChecksAreUnique(deferParked(v, target)))
-  ensures (inv(v) ==> canDeferParked(v, target) ==> alwaysExclusiveLiveGroups(deferParked(v, target)))
-  ensures (inv(v) ==> canDeferParked(v, target) ==> alwaysRowsMatchState(deferParked(v, target)))
-  ensures (inv(v) ==> canDeferParked(v, target) ==> stepCompletedIsFinal(v, deferParked(v, target)))
   ensures (inv(v) ==> canDeferParked(v, target) ==> stepPublishNeedsLiveGroupAndInstallation(v, deferParked(v, target)))
+  ensures (inv(v) ==> canDeferParked(v, target) ==> stepCompletedIsFinal(v, deferParked(v, target)))
   ensures (inv(v) ==> canDeferParked(v, target) ==> stepSourcesImmutable(v, deferParked(v, target)))
 {
   if inv(v) && canDeferParked(v, target) {
@@ -540,14 +540,14 @@ lemma ClaimGroupExclusive(v: ValueRequests, token: int, sources: seq<int>)
 }
 
 lemma claimGroup_ensures(v: ValueRequests, token: int, sources: seq<int>)
+  ensures (inv(v) ==> canClaimGroup(v, token, sources) ==> alwaysExclusiveLiveGroups(claimGroup(v, token, sources)))
   ensures (inv(v) ==> canClaimGroup(v, token, sources) ==> alwaysOneGroupPerToken(claimGroup(v, token, sources)))
   ensures (inv(v) ==> canClaimGroup(v, token, sources) ==> alwaysOneLiveClaimPerPull(claimGroup(v, token, sources)))
+  ensures (inv(v) ==> canClaimGroup(v, token, sources) ==> alwaysRowsMatchState(claimGroup(v, token, sources)))
   ensures (inv(v) ==> canClaimGroup(v, token, sources) ==> alwaysRunWithinLimits(claimGroup(v, token, sources)))
   ensures (inv(v) ==> canClaimGroup(v, token, sources) ==> alwaysParkedChecksAreUnique(claimGroup(v, token, sources)))
-  ensures (inv(v) ==> canClaimGroup(v, token, sources) ==> alwaysExclusiveLiveGroups(claimGroup(v, token, sources)))
-  ensures (inv(v) ==> canClaimGroup(v, token, sources) ==> alwaysRowsMatchState(claimGroup(v, token, sources)))
-  ensures (inv(v) ==> canClaimGroup(v, token, sources) ==> stepCompletedIsFinal(v, claimGroup(v, token, sources)))
   ensures (inv(v) ==> canClaimGroup(v, token, sources) ==> stepPublishNeedsLiveGroupAndInstallation(v, claimGroup(v, token, sources)))
+  ensures (inv(v) ==> canClaimGroup(v, token, sources) ==> stepCompletedIsFinal(v, claimGroup(v, token, sources)))
   ensures (inv(v) ==> canClaimGroup(v, token, sources) ==> stepSourcesImmutable(v, claimGroup(v, token, sources)))
 {
   if inv(v) && canClaimGroup(v, token, sources) {

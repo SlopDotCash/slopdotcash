@@ -24,8 +24,17 @@ The [incomplete-assessment queue](./assessmentInbox.md) reads these rows.
 
 ### A ten-minute claim needs a due row and no other live claim on the same pull request
 
-Each five-minute run processes due requests until none remain, ten have
-been claimed or four minutes have passed. A request names the
+Each five-minute run claims due requests until none remain, thirty have
+been claimed or four minutes have passed, and sends each claim to the
+[job queue](./jobQueue.md) as its own value job; the queue runs every job in
+its own invocation, which gathers and records that one claim's outcome
+(operator decision, 2 December 2026). A run therefore never waits on a
+provider, and a job that fails or is cut off leaves only its own claim
+running until the lease ends, when the request is due again. With a
+ten-minute lease and a five-minute run, at most sixty claims are live at
+once. The spend cap needs no lower count: every model call first reserves
+its maximum against the monthly budget in one conditional write
+(`valueInference`), so concurrent jobs cannot reserve past it. A request names the
 installation, the permanent repository ID, the
 repository owner and name as received, and the pull request number.
 A new request, a waiting request whose retry time has come and a running
@@ -43,7 +52,7 @@ type Outcome = NoOutcome | Published | Current | StillOpen | Historical | Missin
   | SourceIncomplete | AuthorityWait | Parked | BudgetWait | Retry
 type ProcState = Unread | Running | Waiting | Completed
 type Delivery = { id: int, key: PrKey, receivedAt: int, state: ProcState, token: int, claimedAt: int,
-  leaseUntil: int, code: Outcome, retryAt: int, attempts: int, incompleteSince: int, updatedAt: int }
+  leaseUntil: int, code: Outcome, retryAt: int, attempts: int, incompleteSince: int, updatedAt: int, claims: int }
 type GroupLease = { token: int, sources: Set[int] }
 type ParkedTarget = { repository: int, owner: str, repo: str }
 type ParkedCheck = { target: ParkedTarget, checkedAt: int }
@@ -51,14 +60,14 @@ type ValueRequests = { now: int, lastToken: int, deliveries: List[Delivery], gro
   install: I::Installation, runStartedAt: int, runClaims: int, parkedChecks: List[ParkedCheck] }
 pure val leaseSeconds = 600
 pure val apiStart = 1793491200
-pure val runRequests = 10
+pure val runRequests = 30
 pure val runSeconds = 240
 pure val runInterval = 300
 pure val initial: ValueRequests = { now: 1793491300, lastToken: 0, deliveries: List(), groups: List(),
   install: I::initial, runStartedAt: 0, runClaims: 0, parkedChecks: List() }
 pure val noDelivery: Delivery = { id: 0, key: { installation: 0, repository: 0, owner: "", repo: "", pull: 0 },
   receivedAt: 0, state: Unread, token: 0, claimedAt: 0, leaseUntil: 0, code: NoOutcome, retryAt: 0,
-  attempts: 0, incompleteSince: 0, updatedAt: 0 }
+  attempts: 0, incompleteSince: 0, updatedAt: 0, claims: 0 }
 pure def deliveryOf(v: ValueRequests, deliveryId: int): Delivery =
   v.deliveries.select(d => d.id == deliveryId).nthOr(0, noDelivery)
 pure def samePull(a: PrKey, b: PrKey): bool = a.repository == b.repository and a.pull == b.pull
@@ -82,13 +91,62 @@ pure def due(d: Delivery, now: int): bool =
     or (d.state == Waiting and d.retryAt > 0 and d.retryAt <= now)
 pure def canClaim(v: ValueRequests, deliveryId: int): bool =
   val d = deliveryOf(v, deliveryId)
-  d.id > 0 and due(d, v.now) and runOpen(v)
+  d.id > 0 and due(d, v.now) and d.claims < claimLimit and runOpen(v)
     and v.deliveries.every(o => o.id == d.id or not(samePull(o.key, d.key)) or not(liveClaim(o, v.now)))
 pure def claim(v: ValueRequests, deliveryId: int): ValueRequests =
   val token = v.lastToken + 1
   { ...v, lastToken: token, runClaims: v.runClaims + 1, deliveries: v.deliveries.listMap(d => if (d.id == deliveryId)
     { ...d, state: Running, token: token, claimedAt: v.now, leaseUntil: v.now + leaseSeconds,
-      code: NoOutcome, retryAt: 0, updatedAt: v.now } else d) }
+      code: NoOutcome, retryAt: 0, updatedAt: v.now, claims: d.claims + 1 } else d) }
+```
+
+### A request claimed three times without an outcome ends as exhausted attempts
+
+Every claim counts once until the request records an outcome, which
+resets the count. A claim that never records one, because the run that
+held it crashed or ran out of time, leaves the request running until its
+lease expires and it is due again. A due request that has already been
+claimed three times without an outcome is not claimed again: it ends with
+the final exhausted-attempts outcome, which starts its source gap so that
+the pull request appears in the maintainer's Inbox, and settles its
+unread and waiting siblings the same way an outcome would. Ending it costs
+no run claim and no provider call. Operator decision, 2 December 2026.
+
+```quint
+pure val claimLimit = 3
+pure def unfinished(d: Delivery, now: int): bool =
+  d.state == Running and d.leaseUntil <= now and d.claims >= claimLimit
+pure def canAbandon(v: ValueRequests, deliveryId: int): bool =
+  val d = deliveryOf(v, deliveryId)
+  d.id > 0 and unfinished(d, v.now)
+pure def abandon(v: ValueRequests, deliveryId: int): ValueRequests =
+  val owner = deliveryOf(v, deliveryId)
+  { ...v, deliveries: v.deliveries.listMap(d => settleDelivery(d, owner, AttemptsExhausted, v.now)),
+    groups: v.groups.select(g => g.token != owner.token) }
+pure def lawAbandonOnlyAfterLimit(v: ValueRequests, deliveryId: int): bool =
+  canAbandon(v, deliveryId) implies not(canClaim(v, deliveryId))
+```
+
+### Every other claim of a run goes to the oldest never-started request
+
+A run picks its next request by how many it has claimed so far. The first,
+third, fifth and every later odd-numbered claim takes the oldest due request
+that has never been claimed or settled, by arrival time, when one can be
+claimed; otherwise it takes the oldest due request of any kind. Every other
+claim takes the oldest due request of any kind: a waiting request by its
+retry time, an expired claim by its lease end and a new request by its
+arrival. Requests that keep coming due again after a blocked or transient
+outcome therefore never hold more than half of a run while never-started
+work is waiting, and still get the other half. The pull request guard of the
+claim rule applies to both picks. Operator decision, 2 December 2026: on
+2 December production held 36,419 never-started requests behind 19,740
+waiting requests whose retry time had passed, and a blocked request that
+was claimed again published about one time in twelve.
+
+```quint
+pure def freshFirst(runClaims: int): bool = runClaims % 2 == 0
+pure def lawFreshEveryOtherClaim(runClaims: int): bool =
+  runClaims >= 0 implies (freshFirst(runClaims) or freshFirst(runClaims + 1))
 ```
 
 ## Story: Decide one fixed outcome from current evidence
@@ -211,7 +269,7 @@ pure def settleDelivery(d: Delivery, owner: Delivery, code: Outcome, now: int): 
   if (d.id == owner.id)
     { ...d, state: if (terminal(code)) Completed else Waiting, code: code, leaseUntil: 0,
       retryAt: retryTime(code, d.attempts, now), attempts: d.attempts + (if (blocked(code)) 1 else 0),
-      incompleteSince: gapSince(d.incompleteSince, code, now), updatedAt: now }
+      incompleteSince: gapSince(d.incompleteSince, code, now), updatedAt: now, claims: 0 }
   else if (d.key == owner.key and d.receivedAt <= owner.claimedAt and (d.state == Unread or d.state == Waiting))
     { ...d, state: if (terminal(code)) Completed else Waiting, code: code, leaseUntil: 0,
       retryAt: retryTime(code, owner.attempts, now),
@@ -300,6 +358,7 @@ pure def alwaysOneLiveClaimPerPull(v: ValueRequests): bool =
 pure def alwaysRowsMatchState(v: ValueRequests): bool =
   v.deliveries.every(d => d.id > 0 and validKey(d.key) and d.attempts >= 0 and d.incompleteSince >= 0
     and v.deliveries.select(o => o.id == d.id).length() == 1 and d.token <= v.lastToken
+    and d.claims >= 0 and d.claims <= claimLimit and (d.state != Running implies d.claims == 0)
     and (d.state == Running implies d.token > 0 and d.leaseUntil > 0 and d.code == NoOutcome and d.retryAt == 0)
     and (d.state == Completed implies terminal(d.code) and d.retryAt == 0 and d.leaseUntil == 0)
     and (d.state == Waiting implies not(terminal(d.code)) and d.code != NoOutcome and d.leaseUntil == 0
@@ -334,6 +393,8 @@ pure def sometimesGapKeptThroughRetry(v: ValueRequests): bool =
   v.deliveries.some(d => d.incompleteSince > 0 and d.code != SourceIncomplete)
 pure def sometimesExhausted(v: ValueRequests): bool = v.deliveries.some(d => d.code == AttemptsExhausted and d.incompleteSince > 0)
 pure def sometimesContendedGroup(v: ValueRequests): bool = v.groups.length() > 1
+pure def sometimesUnfinishedAbandoned(v: ValueRequests): bool =
+  v.deliveries.some(d => d.code == AttemptsExhausted and d.attempts == 0 and d.incompleteSince > 0 and d.token >= 3)
 ```
 
 ### Samples cover siblings, renamed sources, contention and every outcome
@@ -369,6 +430,7 @@ pure val weight_finish = 2
 pure val weight_record = 1
 pure val weight_claimGroup = 2
 pure val weight_startRun = 1
+pure val weight_abandon = 1
 pure val eval_witness_sometimesPublished = (
   ("applyInstallation", { delivery: 1, kind: I::Created, sourceTime: 1, hasAccount: true, validTime: true }),
   "startRun",
@@ -406,5 +468,19 @@ pure val eval_witness_sometimesExhausted = (
   ("claim", 1),
   ("claimGroup", 1, Set(1)),
   ("finish", 1, 1, { ...publishable, admission: AdmitExhausted })
+)
+pure val eval_witness_sometimesUnfinishedAbandoned = (
+  ("applyInstallation", { delivery: 1, kind: I::Created, sourceTime: 1, hasAccount: true, validTime: true }),
+  "startRun",
+  ("record", 1, keyA),
+  ("claim", 1),
+  ("elapse", 3600),
+  "startRun",
+  ("claim", 1),
+  ("elapse", 3600),
+  "startRun",
+  ("claim", 1),
+  ("elapse", 3600),
+  ("abandon", 1)
 )
 ```
