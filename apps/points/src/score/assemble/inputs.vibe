@@ -19,7 +19,7 @@ import { type AttributionContext, type AttributionOptions, assessModelAttributio
 import { scoreRatifications } from "../attribution/ratifications.vibe"
 import { assertReviewRecordReceiptJoin, parseReviewRecordBlock } from "../attribution/reviewRecords.vibe"
 import type { Activity, Actor, AutomatedReview, ClosedPull, Commit, ImplementationHistory, JointDecision, MergedPull, Penalty, Review, ScoreEvent, ScoringFacts, ScoringMode } from "../facts.vibe"
-import { isBot } from "../facts.vibe"
+import { isBot, jointSpansMonths } from "../facts.vibe"
 import { type EvidenceActor, type JointCommit, type JointRead, type ValueDecision, assessmentOf, decisionMismatch, decisionsOf, jointOf } from "./decisions.vibe"
 
 module verified {
@@ -492,7 +492,7 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
     else throw new AssemblyRefused({ message: memberRefused })
   }
   const hydrated = new Map<string, ReviewRecord>([...firstById(reviewed), ...closedRecords, ...collection.valueContextPullRequests].map((record) => [record.id, record] as const))
-  for (const read of reads) if (!spansPolicyStart(read.decision)) try currentMembers(read, joint, hydrated)
+  for (const read of reads) if (!spansPolicyStart(read.decision) && !jointSpansMonths(read.decision)) try currentMembers(read, joint, hydrated)
   const penalties = try publishedPenalties(collection, closedRecords, repositoryOf)
   const ordered = [...merged].sort((left, right) => millisOf(right.mergedAt) - millisOf(left.mergedAt) || right.number - left.number || left.id.localeCompare(right.id))
   const sources: CoverageSource[] = [
