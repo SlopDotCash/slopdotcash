@@ -1,7 +1,7 @@
 // spec/slopbot/valueRequests.md, "A request claimed three times without an outcome ends as exhausted attempts"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "Every other claim of a run goes to the oldest never-started request"; spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueRequests.md, "Blocked outcomes back off, transient ones wait an hour, final ones stop"; spec/slopbot/valueRequests.md, "A parked request resumes when its repository is active again, checked in rotation"
 import { isoAt, nowSeconds } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
-import { type RowMismatch, type Statement, decoded, first, rows, sql } from "@repo/platform/d1"
+import { type RowMismatch, type Statement, decoded, rows, sql } from "@repo/platform/d1"
 import { type Aggregate, Conflict, type Decision, type Rows, load, update } from "@repo/platform/stored"
 import type { RegistryObservation } from "../../../gen/slopbot__repositoryScope.effect.vibe"
 import { type Delivery, type NotAState, type Observation, type Outcome, type ValueRequests, Rejected, apply, decodeState, deliveryOf, freshFirst, initial, outcomeFor, parked, settleDelivery, tokenLive } from "../../../gen/slopbot__valueRequests.effect.vibe"
