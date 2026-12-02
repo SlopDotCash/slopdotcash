@@ -6,6 +6,7 @@ import { temporaryFailure } from "@repo/platform/program"
 import { Graphql, actionsToken, keptGraphql, keptNodeOptions, keptNodeSummary, recordVerification, collectArguments, collectionMemoFormat, collectorRenewal, collectSnapshot, collectedTargets, discussionCache, discussionCheckpoint, fetchRegistry, graphqlClient, implementationCodeDigest, ingestionGitHub, keptRepositories, localGitObjectsFromEnv, localGitSummary, nativeLineProofReader, nativeProofReader, openImplementationMemo, openMemoFromEnv, publishedJournalReader, recordedRepositories, registrySnapshotManifests, snapshotAssembly, writeImplementationMemo, writeMemo, writePartialMemo } from "@repo/points/collect"
 import { collectValueInputs } from "../value/collect/inputs.vibe"
 import { jointEvidence } from "../value/collect/jointEvidence.vibe"
+import { valueJournalCopy } from "../value/collect/journalCopy.vibe"
 import { valueFeedConcurrency } from "../value/collect/warmup.vibe"
 import { collectRetainedMergeReferences } from "../value/retained/reference.vibe"
 import { acceptanceWith } from "../value/workUnits/acceptance.vibe"
@@ -92,6 +93,7 @@ effect function written(args: ReadonlyArray<string>) {
   const implementationMemo = implementationDigest === undefined ? undefined : try openImplementationMemo(implementationDigest)
   const checkpoint = try discussionCheckpoint()
   const feedConcurrency = try valueFeedConcurrency()
+  const journalCopy = try valueJournalCopy()
   const deferRetainedAttribution = (try setting("SLOP_DEFER_RETAINED_ATTRIBUTION")) === "1"
   const token = try actionsToken()
   const tier = try deploymentTier()
@@ -136,6 +138,7 @@ effect function written(args: ReadonlyArray<string>) {
       const inputs = Layer.provide(collectValueInputs({
         repositories,
         feedConcurrency,
+        journalCopy,
         deferRetainedAttribution,
         ...(checkpoint === undefined ? {} : { discussionDeadlineMs: checkpoint.deadlineMs }),
         ...(opened === undefined ? {} : { memo: { session: opened.session, cutoffAt } }),
