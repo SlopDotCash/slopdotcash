@@ -1150,7 +1150,7 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ (inputs.rotate_solana_rpc_from || '') != '' && 90 || 30 }}
+    timeout-minutes: ${{ (inputs.rotate_solana_rpc_from || '') != '' && 90 || 60 }}
     concurrency:
       group: slop-production
       cancel-in-progress: false
@@ -1468,7 +1468,7 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 75
     concurrency:
       group: slop-production-data
       cancel-in-progress: false
