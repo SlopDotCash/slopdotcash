@@ -1,7 +1,7 @@
 // spec/backend/blueskyReply.md, "A sign-in asks bsky.social for permission to create posts and nothing else"; spec/backend/blueskyReply.md, "Only a did:plc account whose data server names bsky.social as its single authorization server is signed in"; spec/backend/blueskyReply.md, "An expired access token is refreshed by the one request that wins a conditional write"; spec/backend/blueskyReply.md, "A reply goes only to a top-level post now in a listed project's feed"
 import { boundedBytes } from "@repo/platform/browser"
 import { nowSeconds } from "@repo/platform/clock"
-import { blueskyIssuer, blueskyScope, identityAccepted, shownHandle } from "../../gen/backend__blueskyReply.effect.vibe"
+import { blueskyIssuer, blueskyScope, identityAccepted, scopeGrant, shownHandle } from "../../gen/backend__blueskyReply.effect.vibe"
 import { randomText } from "../identity/pkce.vibe"
 import type { ReplyTarget } from "../projects/feed/bluesky.vibe"
 import { handleOf, unknownHandle } from "../projects/feed/text.ts"
@@ -176,8 +176,10 @@ function tokensOf(stage: string, exchange: Exchange): Tokens | Failed {
   if (Option.isNone(decoded)) return failed(stage, answer)
   const { access_token: access, token_type: type, refresh_token: refresh, expires_in: lifetime, sub, scope } = decoded.value
   const wellFormed = access !== "" && access.length <= longestToken && refresh !== "" && refresh.length <= longestToken
-    && type.toLowerCase() === "dpop" && Number.isSafeInteger(lifetime) && lifetime > 0 && scope.split(" ").includes("atproto")
+    && type.toLowerCase() === "dpop" && Number.isSafeInteger(lifetime) && lifetime > 0
   if (!wellFormed) return failed(`${stage}_response`, answer)
+  const granted = new Set(scope.split(" "))
+  if (scopeGrant(blueskyScope.split(" ").filter((part) => !granted.has(part)).length) === "ScopeGrantShort") return { ...failed(`${stage}_scope`, answer), refused: true }
   return { kind: "tokens", accessToken: Redacted.make(access), refreshToken: Redacted.make(refresh), expiresIn: Math.min(lifetime, longestLifetime), did: sub, nonce: exchange.nonce }
 }
 
