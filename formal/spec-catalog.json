@@ -1154,18 +1154,18 @@
     },
     {
       "path": "spec/backend/blueskyReply.md",
-      "sha256": "2fe2824c27736d6e52bd7319dc9a1f35f1680e68b999e0e03e0f8644b237fa32",
+      "sha256": "32a3f86b47501cfb5c22b74b743c6a84a315f2caca0bc0aaf6822149f8d233a8",
       "module": "backend__blueskyReply",
       "stories": [
         {
           "heading": "Story: Reply to a project's post from its page",
-          "line": 25
+          "line": 27
         }
       ],
       "rules": [
         {
           "heading": "Story: Reply to a project's post from its page / The feature is on only when its setting says on and both secrets are present",
-          "line": 31,
+          "line": 33,
           "definitions": [
             "ReplyRoute",
             "replyOn",
@@ -1178,7 +1178,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / A sign-in asks the account's own authorization server for permission to create posts and nothing else",
-          "line": 53,
+          "line": 55,
           "definitions": [
             "blueskyScope",
             "scopeAsked",
@@ -1191,7 +1191,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / A sign-in flow lives ten minutes and only the browser that started it finishes it",
-          "line": 77,
+          "line": 79,
           "definitions": [
             "FlowClaim",
             "flowSeconds",
@@ -1206,7 +1206,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / An account is found from its handle, and only one whose data server names a single authorization server is signed in",
-          "line": 101,
+          "line": 103,
           "definitions": [
             "Discovery",
             "discovery",
@@ -1220,7 +1220,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / A token is kept only for the account the sign-in started for and from the issuer that account's data server still names",
-          "line": 136,
+          "line": 138,
           "definitions": [
             "tokenAccepted",
             "lawATokenForAnotherAccountIsRefused",
@@ -1234,7 +1234,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / Every address the server calls is https on a public name with a byte limit, a deadline and no redirect",
-          "line": 161,
+          "line": 163,
           "definitions": [
             "addressCalled",
             "lawANumericHostIsNeverCalled",
@@ -1244,7 +1244,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / A session lives at most fourteen days and ends at sign-out or a refused refresh",
-          "line": 182,
+          "line": 184,
           "definitions": [
             "sessionSeconds",
             "sessionEnd",
@@ -1260,7 +1260,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / An expired access token is refreshed by the one request that wins a conditional write",
-          "line": 212,
+          "line": 214,
           "definitions": [
             "RefreshTurn",
             "refreshLeadSeconds",
@@ -1277,7 +1277,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / Reply text is one to three hundred graphemes and at most three thousand bytes, with no control or direction characters",
-          "line": 241,
+          "line": 243,
           "definitions": [
             "replyGraphemeLimit",
             "replyByteLimit",
@@ -1291,7 +1291,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / An account posts at most five replies in ten minutes and thirty in a day, and an address starts at most ten sign-ins in ten minutes",
-          "line": 261,
+          "line": 263,
           "definitions": [
             "replyBurstLimit",
             "replyBurstSeconds",
@@ -1311,7 +1311,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / A reply goes only to a top-level post now in a listed project's feed",
-          "line": 287,
+          "line": 289,
           "definitions": [
             "ReplyAnswer",
             "ReplyAsk",
@@ -1327,7 +1327,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / A reply never changes points, standings or pay, and Slop stores no reply text",
-          "line": 332,
+          "line": 334,
           "definitions": [
             "storedAccountFields",
             "pointsAfterReply",
@@ -2657,31 +2657,30 @@
     },
     {
       "path": "spec/backend/projectFeed.md",
-      "sha256": "ec6611589734452ba975e7f1bef82d463544bc112a4e3097ffd18970560f3e3c",
+      "sha256": "a83f07c995a498c1b8dd436681a96f46867896eb5ce99c258e5d7869ebf03833",
       "module": "backend__projectFeed",
       "stories": [
         {
           "heading": "Story: Follow a project's public conversation from its page",
-          "line": 13
+          "line": 16
         }
       ],
       "rules": [
         {
-          "heading": "Story: Follow a project's public conversation from its page / Only a project on the feed list has a feed, and the list holds Charter alone",
-          "line": 19,
+          "heading": "Story: Follow a project's public conversation from its page / Only a project on the feed list has a feed, and the list is empty",
+          "line": 22,
           "definitions": [
             "FeedAccount",
-            "charterFeed",
             "feedAccounts",
             "feedAccountsOf",
             "hasFeed",
-            "lawOnlyCharterHasAFeed",
+            "lawNoProjectHasAFeed",
             "projectIdValues"
           ]
         },
         {
           "heading": "Story: Follow a project's public conversation from its page / A feed serves only a listed project that the public project read serves, and a failed Bluesky read serves nothing",
-          "line": 38,
+          "line": 40,
           "definitions": [
             "FeedResult",
             "feedResult",
@@ -2693,7 +2692,7 @@
         },
         {
           "heading": "Story: Follow a project's public conversation from its page / A feed holds at most five recent posts with at most ten replies each, kept for five minutes",
-          "line": 60,
+          "line": 62,
           "definitions": [
             "feedPostLimit",
             "feedReplyLimit",
@@ -2705,7 +2704,7 @@
         },
         {
           "heading": "Story: Follow a project's public conversation from its page / A stranger's post or reply is served only without a moderation label and with text left after cleaning",
-          "line": 79,
+          "line": 81,
           "definitions": [
             "feedTextLimit",
             "entryServed",
@@ -13073,22 +13072,22 @@
     },
     {
       "path": "spec/frontend/projectFeed.md",
-      "sha256": "7e0f46c57bc660b46d9ebf11480b5c05aa832913430d6a337c8e5a23f26b18d9",
+      "sha256": "461129409a4fa241ee61705b660922a84e318b6f0dd2cfad49371175a63e7dde",
       "module": "frontend__projectFeed",
       "stories": [
         {
           "heading": "Story: See a project's public conversation on its page",
-          "line": 9
+          "line": 12
         },
         {
           "heading": "Story: Reply to a project's post without leaving its page",
-          "line": 42
+          "line": 45
         }
       ],
       "rules": [
         {
           "heading": "Story: See a project's public conversation on its page / The feed section shows only for a listed project whose read succeeded with a post, and a project off the list is never asked for",
-          "line": 15,
+          "line": 18,
           "definitions": [
             "FeedStatus",
             "feedRequested",
@@ -13103,7 +13102,7 @@
         },
         {
           "heading": "Story: Reply to a project's post without leaving its page / Sign-in is offered only while replying is on and the visitor is signed out, and an off feature leaves the section as before",
-          "line": 54,
+          "line": 57,
           "definitions": [
             "BlueskyVisitor",
             "signInOffered",
@@ -13115,7 +13114,7 @@
         },
         {
           "heading": "Story: Reply to a project's post without leaving its page / A reply can be sent only with one to three hundred graphemes and at most three thousand bytes, and not while one is sending",
-          "line": 83,
+          "line": 86,
           "definitions": [
             "replySendable",
             "lawNothingIsSentWhileSending",
@@ -13127,7 +13126,7 @@
         },
         {
           "heading": "Story: Reply to a project's post without leaving its page / A draft is kept through the sign-in, restored once after a connected return and then cleared",
-          "line": 105,
+          "line": 108,
           "definitions": [
             "BlueskyReturn",
             "draftRestored",
@@ -13150,7 +13149,7 @@
         },
         {
           "target": "../backend/blueskyReply.md",
-          "line": 49
+          "line": 52
         }
       ]
     },

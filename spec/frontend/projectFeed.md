@@ -5,10 +5,13 @@ a project on the [feed list](../backend/projectFeed.md) shows its recent
 Bluesky posts and the replies to them, with a link to follow the account.
 The page reads `GET /api/v1/project-feed/:id` from Slop and never calls
 Bluesky. Every other project's page is unchanged and makes no feed request.
+Operator decision, 2 December 2026: the feed list is empty, so no project's
+page shows the section or asks for a feed or a Bluesky session; Charter's
+page moved its feed to the Telegram channel t.me/SlopCashWanted.
 
 ## Story: See a project's public conversation on its page
 
-> As a visitor to Charter's page, I want its latest posts and what people
+> As a visitor to a listed project's page, I want its latest posts and what people
 > answered, with a way to follow, and the page as it was whenever the feed
 > cannot be read.
 
@@ -34,14 +37,14 @@ pure def lawFailedOrLoadingReadShowsNothing(projectId: str, status: FeedStatus, 
   status != FeedReady implies not(feedSectionShown(projectId, status, posts))
 pure def lawEmptyFeedShowsNothing(projectId: str, status: FeedStatus): bool =
   not(feedSectionShown(projectId, status, 0))
-pure def lawListedReadyFeedShows(posts: int): bool =
-  posts > 0 implies feedSectionShown("charter", FeedReady, posts)
+pure def lawListedReadyFeedShows(projectId: str, posts: int): bool =
+  (PF::hasFeed(projectId) and posts > 0) implies feedSectionShown(projectId, FeedReady, posts)
 pure val projectIdValues = Set("charter", "slopdotcash", "")
 ```
 
 ## Story: Reply to a project's post without leaving its page
 
-> As a visitor to Charter's page with a Bluesky account, I want to sign in
+> As a visitor to a listed project's page with a Bluesky account, I want to sign in
 > with Bluesky and reply under a post right there, keeping what I typed
 > through the sign-in, and the page as it was whenever replying here is off.
 
