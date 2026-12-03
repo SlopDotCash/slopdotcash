@@ -423,6 +423,8 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "30
     const unknownToken = shown(try oneClick("List-Unsubscribe=One-Click", `${version}.${"b".repeat(64)}`))
     const unsubscribed = shown(try oneClick("List-Unsubscribe=One-Click", token))
     const after = fields(try get("/api/v1/notifications/email", nora))
+    const wrongMethod = try (try Area).request("/api/v1/notifications/email", { method: "PATCH", as: nora })
+    const unsignedMethod = try get("/api/v1/notifications/email/verification")
     const burst: Array<number> = []
     for (let index = 0; index < 21; index += 1) burst.push((try post(at.burst, "/api/v1/points/visibility", { public: true }, nora)).status)
     const throttled = try post(at.burst, "/api/v1/points/visibility", { public: true }, nora)
@@ -446,6 +448,8 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "30
       unknownToken,
       unsubscribed,
       after: [after.enabled, after.securityEnabled, after.availability],
+      wrongMethod: [wrongMethod.status, wrongMethod.headers.allow, fields(wrongMethod).error],
+      unsignedMethod: [unsignedMethod.status, unsignedMethod.headers.allow ?? null],
       burst: [burst.slice(0, 20).every((status) => status === 200), burst[20]],
       throttled: [throttled.status, fields(throttled).error, Number(throttled.headers["retry-after"]) > 0],
     }, {
@@ -468,6 +472,8 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "30
       unknownToken: [409, "unsubscribe_invalid"],
       unsubscribed: [200, { enabled: false, securityEnabled: false }],
       after: [false, false, "verified"],
+      wrongMethod: [405, "GET, POST, HEAD", "method_not_allowed"],
+      unsignedMethod: [401, null],
       burst: [true, 429],
       throttled: [429, "rate_limited", true],
     })

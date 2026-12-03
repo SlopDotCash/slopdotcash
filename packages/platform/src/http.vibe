@@ -474,10 +474,19 @@ function refusedMethods(routes: ReadonlyArray<AnyRoute>, path: string) {
   return answerableMethods.filter((method) => !onPath.some((route) => route.method === method) && (method !== "OPTIONS" || !preflighted) && (method !== "HEAD" || !read))
 }
 
+function refusalsOn<E, R>(routes: ReadonlyArray<AnyRoute>, response: HttpServerResponse.HttpServerResponse!E!R, path: AnyRoute["path"]) {
+  const refused = refusedMethods(routes, path)
+  const allow = answerableMethods.filter((method) => !refused.includes(method)).join(", ")
+  return refused.map((method) => HttpRouter.route(method, path, answered(effect {
+    const reply = try response
+    return reply.status === 405 ? HttpServerResponse.setHeader(reply, "allow", allow) : reply
+  })))
+}
+
 export function methodNotAllowed<E, R>(routes: ReadonlyArray<AnyRoute>, answer?: HttpServerResponse.HttpServerResponse!E!R) {
   const response: HttpServerResponse.HttpServerResponse!E!R = answer ?? succeed(methodNotAllowedAnswer)
   const paths = [...new Set(routes.map((route) => route.path))]
-  return HttpRouter.addAll(paths.flatMap((path) => refusedMethods(routes, path).map((method) => HttpRouter.route(method, path, answered(response)))))
+  return HttpRouter.addAll(paths.flatMap((path) => refusalsOn(routes, response, path)))
 }
 
 export function preflight(routes: ReadonlyArray<AnyRoute>) {

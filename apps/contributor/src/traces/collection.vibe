@@ -164,7 +164,7 @@ export const traceCollectionRoutes = Layer.mergeAll(
   })),
   handleRaw(traceLicensingRoute, () => fail(licensingRetired)),
   handleRaw(traceLicencesRoute, () => fail(licensingRetired)),
-  methodNotAllowed([tracesMeRoute, traceQualificationsRoute], succeed(json({ error: "method_not_allowed" }, 405, { allow: "GET, HEAD" }))),
-  methodNotAllowed([traceLicensingRoute], succeed(json({ error: "method_not_allowed" }, 405, { allow: "PUT" }))),
-  methodNotAllowed([traceLicencesRoute], succeed(json({ error: "method_not_allowed" }, 405, { allow: "POST" }))),
+  methodNotAllowed([tracesMeRoute, traceQualificationsRoute], succeed(json({ error: "method_not_allowed" }, 405))),
+  methodNotAllowed([traceLicensingRoute], succeed(json({ error: "method_not_allowed" }, 405))),
+  methodNotAllowed([traceLicencesRoute], succeed(json({ error: "method_not_allowed" }, 405))),
 )
