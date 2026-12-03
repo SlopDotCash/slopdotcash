@@ -105,7 +105,7 @@ function withoutProse(value: unknown) {
   return { ...rest, source: sourceRest }
 }
 
-it.live(`Prepare and finalize Charter awards from Tangled merges (spec/points/tangledAwards.md, "Story: Credit a merge on Charter's Tangled copy through a reviewed award"; spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted"; spec/points/tangledAwards.md, "The project owner is never awarded and a ticket is prepared at most once"; spec/points/tangledAwards.md, "The contribution time is when the head reached the target branch"; spec/points/tangledAwards.md, "Every award file is admitted as an evaluation manifest before it is written")`, () => effect {
+it.live(`Prepare and finalize Charter awards from Tangled merges (spec/points/tangledAwards.md, "Story: Credit a merge on Charter's Tangled copy through a reviewed award"; spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted"; spec/points/tangledAwards.md, "The project owner is never awarded and a ticket is prepared at most once"; spec/points/tangledAwards.md, "A merge whose month is past its cutoff is held"; spec/points/tangledAwards.md, "The contribution time is when the head reached the target branch"; spec/points/tangledAwards.md, "Every award file is admitted as an evaluation manifest before it is written")`, () => effect {
   const clock = settableClock(preparedAt)
   provide NodeServices.layer, clock.layer, systemGit, webCrypto {
     const fs = try FileSystem.FileSystem
@@ -116,7 +116,7 @@ it.live(`Prepare and finalize Charter awards from Tangled merges (spec/points/ta
       const out = `${root}/out`
       try fs.makeDirectory(source)
       try git(source, ["init", "-q", "-b", "main"])
-      try commit(source, "base", "2026-12-01T00:00:00Z")
+      const october = try commit(source, "base", "2026-10-05T00:00:00Z")
       try git(source, ["checkout", "-q", "-b", "feature"])
       const merged = try commit(source, "feature", "2026-12-05T00:00:00Z")
       try git(source, ["checkout", "-q", "main"])
@@ -146,13 +146,17 @@ it.live(`Prepare and finalize Charter awards from Tangled merges (spec/points/ta
           { ticket: 7, author: outsider, heads: latest(merged), title: "Capture fails" },
           { ticket: 8, author: badLogin, heads: latest(merged), title: "Refused at admission" },
           { ticket: 9, author: outsider, heads: latest(merged), title: "Replay leaves its capture" },
+          { ticket: 10, author: outsider, heads: [{ head: october, createdAt: "2026-10-05T00:00:00Z" }], title: "Merged in a closed month" },
+          { ticket: 11, author: outsider, heads: latest(merged), title: "Replay names another record" },
         ],
         links: [linkOf(outsider, 1101, "ada"), linkOf(grace, 1102, "grace"), linkOf(ownerDid, 202660855, "drew-dot-com"), linkOf(badLogin, 1103, "not a login")],
         unsaved: new Set([recordUrl(7)]),
-        replays: new Map([[recordUrl(2), "same-capture"], [recordUrl(9), "other-capture"]]),
+        replays: new Map([[recordUrl(2), "same-capture"], [recordUrl(9), "other-capture"], [recordUrl(11), "other-record"]]),
         handles: new Map([[outsider, "ada.tngl.sh"]]),
         saves: [],
         optedIn: true,
+        projectOutages: 0,
+        projectReads: 0,
       }
 
       const prepared = try run(world, ["prepare", clone, out, "--skip", "6"])
@@ -165,7 +169,10 @@ it.live(`Prepare and finalize Charter awards from Tangled merges (spec/points/ta
       }))
 
       const pull = "https://github.com/SlopDotCash/slopdotcash/pull/4242"
-      const finalized = try run(world, ["finalize", `${out}/award-tangled-1.json`, pull, "2026-12-12T07:00:00.000Z"])
+      world.projectOutages = 1
+      const readsBeforeFinalize = world.projectReads
+      const finalized = try run(world, ["finalize", `${out}/award-tangled-1.json`, pull, "2026-12-11T23:00:00.000Z"])
+      const finalizeReads = world.projectReads - readsBeforeFinalize
       const review = (try readJson(`${out}/award-tangled-1.json`) as { readonly review: unknown }).review
       const beforeRefusal = try fs.readFileString(`${out}/award-tangled-2.json`)
       const refusedFinalize = try run(world, ["finalize", `${out}/award-tangled-2.json`, "https://github.com/acme/widgets/pull/9", "2026-12-12T07:00:00.000Z"])
@@ -187,6 +194,7 @@ it.live(`Prepare and finalize Charter awards from Tangled merges (spec/points/ta
         admitted,
         saves,
         finalized: finalized.status,
+        finalizeReads,
         review,
         refusedFinalize: refusedFinalize.status,
         keptAfterRefusal,
@@ -203,15 +211,18 @@ it.live(`Prepare and finalize Charter awards from Tangled merges (spec/points/ta
           { ticket: 7, status: "held", reason: "capture" },
           { ticket: 8, status: "held", reason: "admission" },
           { ticket: 9, status: "held", reason: "capture" },
+          { ticket: 10, status: "held", reason: "month-closed" },
+          { ticket: 11, status: "held", reason: "capture" },
         ],
         names: ["award-tangled-1.json", "award-tangled-2.json"],
         first: withoutProse(try award(1, "ada", 1101, "2026-12-10T12:00:00.000Z")),
         second: withoutProse(try award(2, "grace", 1102, "2026-12-11T09:00:00.000Z")),
         reasons: [[], []],
         admitted: ["evaluations/charter/award-tangled-1.json", "evaluations/charter/award-tangled-2.json"],
-        saves: [1, 2, 7, 8, 9].map(recordUrl),
+        saves: [1, 2, 7, 8, 9, 11].map(recordUrl),
         finalized: 0,
-        review: { decisionUrl: pull, reviewedAt: "2026-12-12T07:00:00.000Z", reviewer: "drew-dot-com" },
+        finalizeReads: 2,
+        review: { decisionUrl: pull, reviewedAt: "2026-12-12T00:00:00.000Z", reviewer: "drew-dot-com" },
         refusedFinalize: 1,
         keptAfterRefusal: true,
         closed: { status: 1, files: [], saves: 0, optedOut: true },

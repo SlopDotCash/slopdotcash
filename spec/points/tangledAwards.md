@@ -14,7 +14,10 @@ member](../backend/tangledLink.md) describes.
 The command reads Charter's completed tickets and their patches from
 `api.tangled.org`, the public list of links and Charter's public project
 record from `slop.cash`, each author's handle from `plc.directory`, and the
-history of an anonymous `git clone` of the Tangled copy. Everything it reads is data: it runs no code from a patch or a
+history of an anonymous `git clone` of the Tangled copy. A read that meets an
+outage (a 408, 429 or 5xx answer, no answer, or no complete answer in time)
+is read again after 1, 3 and 9 seconds, or on the delays
+`SLOP_VALUE_FEED_RETRY_DELAYS_MS` names, before the command fails. Everything it reads is data: it runs no code from a patch or a
 page, and it writes nothing but award files.
 
 `tangled prepare <clone> <out> [--skip <ticket numbers>]` prints one line per
@@ -51,38 +54,40 @@ held and found again on every run, and is prepared once the author links.
 Then the ticket's public record is captured by the Wayback Machine, and the
 file cites that capture of the exact record URL, the sha256 of the captured
 bytes and the capture time. The captured bytes are read from the capture
-itself: a replay that redirects anywhere but the same capture is no evidence.
+itself: a replay may redirect only to the same capture of the exact record
+URL, with or without the `id_` marker, and any other redirect is no evidence.
 A failed capture, or a capture older than the merge, holds the ticket and
 writes nothing. Last, the ticket's file is admitted on its own as an
 evaluation manifest; a refused file holds that ticket alone.
 A held ticket's reason is the first check it failed: `not-landed`,
-`unlinked`, `capture`, then `admission`.
+`unlinked`, `month-closed`, `capture`, then `admission`.
 
 ```quint
-type TicketReason = ReasonOwner | ReasonSkipList | ReasonNotLanded | ReasonUnlinked | ReasonCapture | ReasonAdmission | ReasonNone
+type TicketReason = ReasonOwner | ReasonSkipList | ReasonNotLanded | ReasonUnlinked | ReasonMonthClosed | ReasonCapture | ReasonAdmission | ReasonNone
 type TicketStatus = TicketPrepared | TicketHeld | TicketSkipped
 pure val charterOwner = "did:plc:h5qxrmh3wwje3lcsyqeo5zm6"
-pure def ticketReason(author: str, skipped: bool, landed: bool, linked: bool, captured: bool, admitted: bool): TicketReason =
+pure def ticketReason(author: str, skipped: bool, landed: bool, linked: bool, open: bool, captured: bool, admitted: bool): TicketReason =
   if (author == charterOwner) ReasonOwner
   else if (skipped) ReasonSkipList
   else if (not(landed)) ReasonNotLanded
   else if (not(linked)) ReasonUnlinked
+  else if (not(open)) ReasonMonthClosed
   else if (not(captured)) ReasonCapture
   else if (not(admitted)) ReasonAdmission
   else ReasonNone
-pure def ticketStatus(author: str, skipped: bool, landed: bool, linked: bool, captured: bool, admitted: bool): TicketStatus =
-  val reason = ticketReason(author, skipped, landed, linked, captured, admitted)
+pure def ticketStatus(author: str, skipped: bool, landed: bool, linked: bool, open: bool, captured: bool, admitted: bool): TicketStatus =
+  val reason = ticketReason(author, skipped, landed, linked, open, captured, admitted)
   if (reason == ReasonOwner or reason == ReasonSkipList) TicketSkipped
   else if (reason == ReasonNone) TicketPrepared
   else TicketHeld
-pure def needsCapture(author: str, skipped: bool, landed: bool, linked: bool): bool =
-  ticketStatus(author, skipped, landed, linked, true, true) == TicketPrepared
-pure def lawCreditOnlyLandedHead(author: str, skipped: bool, linked: bool, captured: bool, admitted: bool): bool =
-  ticketStatus(author, skipped, false, linked, captured, admitted) != TicketPrepared
-pure def lawUnlinkedHeld(author: str, landed: bool, captured: bool, admitted: bool): bool =
-  (author != charterOwner and landed) implies ticketStatus(author, false, landed, false, captured, admitted) == TicketHeld
-pure def lawEvidenceBeforeFile(author: str, skipped: bool, landed: bool, linked: bool, admitted: bool): bool =
-  ticketStatus(author, skipped, landed, linked, false, admitted) != TicketPrepared
+pure def needsCapture(author: str, skipped: bool, landed: bool, linked: bool, open: bool): bool =
+  ticketStatus(author, skipped, landed, linked, open, true, true) == TicketPrepared
+pure def lawCreditOnlyLandedHead(author: str, skipped: bool, linked: bool, open: bool, captured: bool, admitted: bool): bool =
+  ticketStatus(author, skipped, false, linked, open, captured, admitted) != TicketPrepared
+pure def lawUnlinkedHeld(author: str, landed: bool, open: bool, captured: bool, admitted: bool): bool =
+  (author != charterOwner and landed) implies ticketStatus(author, false, landed, false, open, captured, admitted) == TicketHeld
+pure def lawEvidenceBeforeFile(author: str, skipped: bool, landed: bool, linked: bool, open: bool, admitted: bool): bool =
+  ticketStatus(author, skipped, landed, linked, open, false, admitted) != TicketPrepared
 pure val authorValues = Set("did:plc:h5qxrmh3wwje3lcsyqeo5zm6", "did:plc:outside")
 ```
 
@@ -90,15 +95,38 @@ pure val authorValues = Set("did:plc:h5qxrmh3wwje3lcsyqeo5zm6", "did:plc:outside
 
 Tickets by Charter's owner are skipped: his work already counts on GitHub
 and he is out of Charter's pool. A ticket in the skip list, which names every
-ticket that already has an award branch, an open or closed award pull
-request, or an award file on `main`, is skipped, so a refused award is never
-opened again.
+ticket that already has an award branch, an open award pull request opened by
+the workflow from this repository, or an award file on `main`, is skipped. The
+owner refuses an award by closing its pull request and leaving the branch, so
+it is never opened again; closing the pull request and deleting the branch
+makes the next run prepare the ticket again.
 
 ```quint
-pure def lawOwnerNeverAwarded(skipped: bool, landed: bool, linked: bool, captured: bool, admitted: bool): bool =
-  ticketStatus(charterOwner, skipped, landed, linked, captured, admitted) == TicketSkipped
-pure def lawOneAwardPerTicket(author: str, landed: bool, linked: bool, captured: bool, admitted: bool): bool =
-  ticketStatus(author, true, landed, linked, captured, admitted) == TicketSkipped
+pure def lawOwnerNeverAwarded(skipped: bool, landed: bool, linked: bool, open: bool, captured: bool, admitted: bool): bool =
+  ticketStatus(charterOwner, skipped, landed, linked, open, captured, admitted) == TicketSkipped
+pure def lawOneAwardPerTicket(author: str, landed: bool, linked: bool, open: bool, captured: bool, admitted: bool): bool =
+  ticketStatus(author, true, landed, linked, open, captured, admitted) == TicketSkipped
+```
+
+### A merge whose month is past its cutoff is held
+
+A merge counts in the UTC month of its contribution time, and that month's
+pool is decided by its cutoff: the first instant of the next UTC month plus 72
+hours. A ticket whose month's cutoff is before the time of the run is held
+with reason `month-closed` before any capture is asked for, and stays held:
+an award for a closed month could never be paid.
+
+```quint
+pure val awardCutoffSeconds = 259200
+pure def monthOpen(nextMonthStart: int, now: int): bool = now <= nextMonthStart + awardCutoffSeconds
+pure def lawClosedMonthHeld(author: str, skipped: bool, landed: bool, linked: bool, captured: bool, admitted: bool): bool =
+  ticketStatus(author, skipped, landed, linked, false, captured, admitted) != TicketPrepared
+    and ((author != charterOwner and not(skipped) and landed and linked) implies
+      ticketReason(author, skipped, landed, linked, false, captured, admitted) == ReasonMonthClosed)
+pure def lawCutoffIsSeventyTwoHoursAfterMonth(nextMonthStart: int): bool =
+  monthOpen(nextMonthStart, nextMonthStart + awardCutoffSeconds)
+    and not(monthOpen(nextMonthStart, nextMonthStart + awardCutoffSeconds + 1))
+pure val nextMonthStartValues = Set(1764547200, 1767225600)
 ```
 
 ### The contribution time is when the head reached the target branch
@@ -126,13 +154,16 @@ has opted in to external evaluated contributions. Each prepared file is then
 admitted on its own, with the manifest checks of [Evaluation
 manifests](./evaluations.md), against that record, and only an admitted file
 is written; a refused one holds its ticket with reason `admission` and the
-other tickets go on. Finalizing admits the rewritten file again and ends with
-exit status 1, rewriting nothing, when it is refused.
+other tickets go on. Finalizing sets the review time to the later of the given time and the
+capture time, admits the rewritten file again and ends with exit status 1,
+rewriting nothing, when it is refused. Once any Charter award file is on
+`main`, Charter's `reward.externalEvaluations.enabled` must stay on, or every
+production release stops at the evaluation check.
 
 ```quint
 pure def runStarts(optedIn: bool): bool = optedIn
 pure def runExit(optedIn: bool): int = if (runStarts(optedIn)) 0 else 1
-pure def lawNothingWrittenUnlessAdmitted(author: str, skipped: bool, landed: bool, linked: bool, captured: bool, optedIn: bool): bool =
-  ticketStatus(author, skipped, landed, linked, captured, false) != TicketPrepared
+pure def lawNothingWrittenUnlessAdmitted(author: str, skipped: bool, landed: bool, linked: bool, open: bool, captured: bool, optedIn: bool): bool =
+  ticketStatus(author, skipped, landed, linked, open, captured, false) != TicketPrepared
     and (not(optedIn) implies (not(runStarts(optedIn)) and runExit(optedIn) == 1))
 ```

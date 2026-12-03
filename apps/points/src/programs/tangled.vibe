@@ -1,5 +1,5 @@
-// spec/points/tangledAwards.md, "Story: Credit a merge on Charter's Tangled copy through a reviewed award"; spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted"; spec/points/tangledAwards.md, "The project owner is never awarded and a ticket is prepared at most once"; spec/points/tangledAwards.md, "Every award file is admitted as an evaluation manifest before it is written"
-import { isoNow } from "@repo/platform/clock"
+// spec/points/tangledAwards.md, "Story: Credit a merge on Charter's Tangled copy through a reviewed award"; spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted"; spec/points/tangledAwards.md, "A merge whose month is past its cutoff is held"; spec/points/tangledAwards.md, "The project owner is never awarded and a ticket is prepared at most once"; spec/points/tangledAwards.md, "Every award file is admitted as an evaluation manifest before it is written"
+import { isoNow, millisOf, nowSeconds } from "@repo/platform/clock"
 import { utf8 } from "@repo/platform/crypto"
 import type { RegistryManifests } from "@repo/ports/backend"
 import { usageFailure } from "@repo/platform/program"
@@ -9,7 +9,7 @@ import { atomicWrite } from "../snapshot/files.vibe"
 import { type Credited, awardOf, awardText, capture, recordUrl } from "../tangled/award.vibe"
 import { landed, reachedAt, verifiedClone } from "../tangled/merged.vibe"
 import { charter, completedTickets, handleOf, linkedAccounts, projectRecord } from "../tangled/read.vibe"
-import { type TicketReason, type TicketStatus, needsCapture, runStarts, ticketReason, ticketStatus } from "../../gen/points__tangledAwards.effect.vibe"
+import { type TicketReason, type TicketStatus, monthOpen, needsCapture, runStarts, ticketReason, ticketStatus } from "../../gen/points__tangledAwards.effect.vibe"
 
 export error TangledRefused { message: string }
 
@@ -21,6 +21,7 @@ const reasons: Readonly<Record<TicketReason, string | undefined>> = {
   ReasonSkipList: "skip-list",
   ReasonNotLanded: "not-landed",
   ReasonUnlinked: "unlinked",
+  ReasonMonthClosed: "month-closed",
   ReasonCapture: "capture",
   ReasonAdmission: "admission",
   ReasonNone: undefined,
@@ -32,6 +33,15 @@ function skipList(args: ReadonlyArray<string>) {
   if (args.length === 0) return new Set<number>()
   const [flag, list = "", ...rest] = args
   return flag === "--skip" && rest.length === 0 && ticketList.test(list) ? new Set(list.split(",").map(Number)) : undefined
+}
+
+function nextMonthStart(occurredAt: string) {
+  const at = new Date(occurredAt)
+  return Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 1) / 1000
+}
+
+function later(left: string, right: string) {
+  return millisOf(right) > millisOf(left) ? right : left
 }
 
 interface Project { readonly registry: Layer.Layer<RegistryManifests>; readonly repositories: Repositories }
@@ -64,16 +74,19 @@ effect function prepare(clone: string, out: string, skip: ReadonlySet<number>) {
     const skipped = skip.has(ticket.ticket)
     const link = links.get(ticket.author)
     const isLanded = try landed(clone, ticket.head, ticket.branch)
+    const linked = link !== undefined
+    let open = true
     let captured = false
     let isAdmitted = false
-    if (needsCapture(ticket.author, skipped, isLanded, link !== undefined) && link !== undefined && ticket.head !== undefined) {
-      const occurredAt = try reachedAt(clone, ticket.head, ticket.branch)
+    const occurredAt = needsCapture(ticket.author, skipped, isLanded, linked, true) && ticket.head !== undefined ? try reachedAt(clone, ticket.head, ticket.branch) : undefined
+    if (occurredAt !== undefined) open = monthOpen(nextMonthStart(occurredAt), try nowSeconds())
+    if (needsCapture(ticket.author, skipped, isLanded, linked, open) && link !== undefined && ticket.head !== undefined && occurredAt !== undefined) {
       const evidence = capture(recordUrl(ticket.ticket)) catch effect () => undefined
       captured = evidence !== undefined && evidence.capturedAt >= occurredAt
       if (captured && evidence !== undefined) {
         const handle = handleOf(ticket.author) catch effect () => undefined
         const credited: Credited = { ticket: ticket.ticket, title: ticket.title, branch: ticket.branch, author: ticket.author, handle, head: ticket.head, link, occurredAt, evidence }
-        const reviewedAt = [try isoNow(), evidence.capturedAt].sort().at(-1) ?? ""
+        const reviewedAt = later(try isoNow(), evidence.capturedAt)
         const text = awardText(try awardOf(credited, reviewedAt))
         const name = `award-tangled-${ticket.ticket}.json`
         isAdmitted = try admitted({ path: `evaluations/${charter.projectId}/${name}`, text }, project)
@@ -83,8 +96,8 @@ effect function prepare(clone: string, out: string, skip: ReadonlySet<number>) {
         }
       }
     }
-    const reason = reasons[ticketReason(ticket.author, skipped, isLanded, link !== undefined, captured, isAdmitted)]
-    try Console.log(JSON.stringify({ ticket: ticket.ticket, status: statuses[ticketStatus(ticket.author, skipped, isLanded, link !== undefined, captured, isAdmitted)], ...(reason === undefined ? {} : { reason }) }))
+    const reason = reasons[ticketReason(ticket.author, skipped, isLanded, linked, open, captured, isAdmitted)]
+    try Console.log(JSON.stringify({ ticket: ticket.ticket, status: statuses[ticketStatus(ticket.author, skipped, isLanded, linked, open, captured, isAdmitted)], ...(reason === undefined ? {} : { reason }) }))
   }
 }
 
@@ -96,7 +109,8 @@ effect function finalize(file: string, decisionUrl: string, reviewedAt: string) 
   const manifest = Schema.decodeUnknownEffect(AwardManifest)(raw, { onExcessProperty: "error" }) catch effect () => {
     throw new TangledRefused({ message: `${file} is not an award manifest` })
   }
-  const updated: AwardManifest = { ...manifest, review: { ...manifest.review, decisionUrl, reviewedAt } }
+  const reviewed = manifest.source.kind === "external" ? later(reviewedAt, manifest.source.evidence.capturedAt) : reviewedAt
+  const updated: AwardManifest = { ...manifest, review: { ...manifest.review, decisionUrl, reviewedAt: reviewed } }
   const input: ManifestInput = { path: `evaluations/${updated.projectId}/${files.basename(file)}`, text: awardText(updated) }
   const project = try projectRecord(updated.projectId)
   try admittedOrRefused(input, project)

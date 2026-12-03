@@ -31,10 +31,12 @@ export interface TangledWorld {
   readonly tickets: FakeTicket[];
   readonly links: { did: string; githubId: string; githubNodeId: string; githubLogin: string; linkedAt: string }[];
   readonly unsaved: Set<string>;
-  readonly replays: Map<string, "same-capture" | "other-capture">;
+  readonly replays: Map<string, "same-capture" | "other-capture" | "other-record">;
   readonly handles: Map<string, string>;
   readonly saves: string[];
   optedIn: boolean;
+  projectOutages: number;
+  projectReads: number;
 }
 
 /** @throws {never} */
@@ -83,6 +85,11 @@ function answer(world: TangledWorld, request: Request): Response {
   if (url.origin === "https://api.tangled.org" && url.pathname === "/xrpc/org.tangled.temp.review.listPatches") return Response.json(patches(world, url.searchParams.get("ticket") ?? ""));
   if (url.href === "https://slop.cash/api/v1/tangled-links") return Response.json({ links: world.links });
   if (url.href === "https://slop.cash/api/v1/projects/charter") {
+    world.projectReads += 1;
+    if (world.projectOutages > 0) {
+      world.projectOutages -= 1;
+      return new Response("unavailable", { status: 503 });
+    }
     return Response.json({ schemaVersion: "1", project: charterProject(world.optedIn), revision: 3, manifestSha256: "a".repeat(64), updatedAt: "2026-12-02T00:00:00.000Z", skillsPublished: true, vetting: {} });
   }
   if (url.origin === "https://plc.directory") {
@@ -97,13 +104,13 @@ function answer(world: TangledWorld, request: Request): Response {
     return new Response(null, { status: 302, headers: { location: `/web/${captureStamp}/${target}` } });
   }
   if (url.origin === "https://web.archive.org" && url.pathname.startsWith(`/web/${otherStamp}id_/`)) return new Response("another capture", { status: 200 });
-  const replay = new RegExp(`^/web/${captureStamp}id_/(https://.+)$`, "u").exec(url.pathname);
+  const replay = new RegExp(`^/web/${captureStamp}(id_)?/(https://.+)$`, "u").exec(url.pathname);
   if (url.origin === "https://web.archive.org" && replay !== null) {
-    const hopped = url.search.endsWith("&hop=1");
-    const target = `${replay[1] ?? ""}${hopped ? url.search.slice(0, -"&hop=1".length) : url.search}`;
-    const redirect = world.replays.get(target);
+    const target = `${replay[2] ?? ""}${url.search}`;
+    const redirect = replay[1] === undefined ? undefined : world.replays.get(target);
     if (redirect === "other-capture") return new Response(null, { status: 302, headers: { location: `https://web.archive.org/web/${otherStamp}id_/${target}` } });
-    if (redirect === "same-capture" && !hopped) return new Response(null, { status: 302, headers: { location: `/web/${captureStamp}id_/${target}&hop=1` } });
+    if (redirect === "same-capture") return new Response(null, { status: 302, headers: { location: `/web/${captureStamp}/${target}` } });
+    if (redirect === "other-record") return new Response(null, { status: 302, headers: { location: `/web/${captureStamp}id_/${target}0` } });
     return new Response(gzipSync(Buffer.from(capturedHtml(target))), { status: 200 });
   }
   return new Response("not found", { status: 404 });
