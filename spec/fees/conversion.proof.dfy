@@ -5698,18 +5698,18 @@ lemma SettleExpiredPreservesMisc(before: Fee, after: Fee, r0: Row, tx: int, actu
   ensures stepEvidencePermanent(before, after)
 {
   hide *;
-  reveal inv, reusedNonce;
+  reveal inv;
   SettleGasShape(before, r0, tx, actualNative);
   assert alwaysExpiryProven(after) by { reveal alwaysExpiryProven; }
   assert alwaysAttemptsKeepContent(after) by {
-    reveal alwaysAttemptsKeepContent, firstAttempt, nthOr3_fees__conversion;
+    reveal alwaysAttemptsKeepContent, firstAttempt;
     forall r | r in after.rows ensures (|r.attempts| > 0 ==> r.gasLimit > 0) && (forall a :: a in r.attempts ==> a.maxFee > 0 && a.priority >= 0 && a.maxFee >= firstAttempt(r).maxFee && a.maxFee <= firstAttempt(r).maxFee * 3 && a.priority <= a.maxFee) {
       var ri :| 0 <= ri < |after.rows| && after.rows[ri] == r;
       assert before.rows[ri] in before.rows && firstAttempt(r) == firstAttempt(before.rows[ri]);
     }
   }
   assert forall i :: 0 <= i < |before.rows| ==> after.rows[i].id == before.rows[i].id && after.rows[i].amountIn > 0 && after.rows[i].valueMicro >= 0 && (after.rows[i].state.Quoted? ==> after.rows[i].kind.Conversion? && |after.rows[i].attempts| == 0) && (after.rows[i].reason.ExpiredUnlanded? ==> after.rows[i].state.Failed?) by {
-    reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
+    reveal alwaysRowIdentity;
     forall i | 0 <= i < |before.rows| ensures before.rows[i] in before.rows {}
   }
   RowIdentityFromPointwise(before, after);
