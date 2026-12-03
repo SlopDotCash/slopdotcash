@@ -82,10 +82,11 @@ effect function collectOnce(world: Seeded, directory: string, attempt: Attempt, 
     ...(attempt.registryOrigin === undefined ? {} : { registryOrigin: attempt.registryOrigin }),
     ...(attempt.deadlineMs === undefined ? {} : { discussionCheckpoint: { deadlineMs: attempt.deadlineMs } }),
   }
-  const outcome = Effect.provide(collectSnapshot(request), layers(world, attempt, asked)) catch (error) => error._tag
+  const outcome = Effect.provide(collectSnapshot(request), layers(world, attempt, asked)) catch (error) => ({ tag: error._tag, message: Reflect.get(error, "message") })
   const written = try fs.exists(output)
   const bytes = written ? (try fs.readFileString(output)) : ""
-  return { outcome: typeof outcome === "string" ? outcome : "Published", written, bytes }
+  const failed = typeof outcome === "object" && outcome !== null && "tag" in outcome ? outcome : undefined
+  return { outcome: failed === undefined ? "Published" : failed.tag, message: failed?.message, written, bytes }
 }
 
 it.live('Collect merged work end to end through the ValueInputs port (spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/census.md, "Only a complete census is ready for publication"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget")', () => effect {
@@ -107,6 +108,7 @@ it.live('Collect merged work end to end through the ValueInputs port (spec/point
     const ids = (outcomes: ValueCensus["value"]) => outcomes.map((outcome) => outcome.id).sort()
     try same({
       outcomes: [outage, deferred, refused].map(({ outcome, written }) => ({ outcome, written })),
+      refusedReason: refused.message,
       published: { outcome: published.outcome, written: published.written, bytes: `${JSON.stringify(asked.assembled.at(-1))}\n` === published.bytes },
       asked: { loads: asked.census.length, assemblies: asked.collections.length },
       value: asked.census.map((census) => ({ value: ids(census.value), attribution: ids(census.attribution) })).at(-1),
@@ -119,6 +121,7 @@ it.live('Collect merged work end to end through the ValueInputs port (spec/point
         { outcome: "CollectDeferred", written: false },
         { outcome: "AssemblyRefused", written: false },
       ],
+      refusedReason: "Held source must bind its unresolved joint history decision",
       published: { outcome: "Published", written: true, bytes: true },
       asked: { loads: 4, assemblies: 2 },
       value: { value: [world.ids.paired, world.ids.stacked, world.ids.bulk, world.ids.closed].sort(), attribution: [world.ids.paired, world.ids.stacked, world.ids.bulk].sort() },
