@@ -103,6 +103,31 @@ lemma DeliveryOfAbsent(v: ValueRequests, deliveryId: int)
   }
 }
 
+lemma PullAttemptsFoldGe(f: (int, Delivery) -> int, init: int, xs: seq<Delivery>, k: PrKey)
+  requires forall most, o :: f(most, o) == (if (samePull(o.key, k) && (o.attempts > most)) then o.attempts else most)
+  ensures Std.Collections.Seq.FoldLeft(f, init, xs) >= init
+  ensures forall o :: o in xs && samePull(o.key, k) ==> Std.Collections.Seq.FoldLeft(f, init, xs) >= o.attempts
+  decreases |xs|
+{
+  if |xs| > 0 {
+    var next := f(init, xs[0]);
+    PullAttemptsFoldGe(f, next, xs[1..], k);
+    assert Std.Collections.Seq.FoldLeft(f, init, xs) == Std.Collections.Seq.FoldLeft(f, next, xs[1..]);
+  }
+}
+
+lemma PullAttemptsGe(v: ValueRequests, d: Delivery, k: PrKey)
+  requires d in v.deliveries && samePull(d.key, k)
+  ensures pullAttempts(v, k) >= d.attempts
+{
+  forall f: (int, Delivery) -> int {:trigger Std.Collections.Seq.FoldLeft(f, 0, v.deliveries)} |
+    forall most, o :: f(most, o) == (if (samePull(o.key, k) && (o.attempts > most)) then o.attempts else most)
+    ensures Std.Collections.Seq.FoldLeft(f, 0, v.deliveries) >= d.attempts
+  {
+    PullAttemptsFoldGe(f, 0, v.deliveries, k);
+  }
+}
+
 lemma SameDeliveriesStep(before: ValueRequests, after: ValueRequests)
   requires alwaysRowsMatchState(before) && after.deliveries == before.deliveries
   ensures stepPublishNeedsLiveGroupAndInstallation(before, after)
@@ -110,10 +135,12 @@ lemma SameDeliveriesStep(before: ValueRequests, after: ValueRequests)
 {
   forall d | d in before.deliveries
     ensures deliveryOf(before, d.id) == d && deliveryOf(after, d.id) == d
+    ensures pullAttempts(before, d.key) >= d.attempts
   {
     DeliveryOfMember(before, d);
     DeliveryOfBridge(before, d.id);
     DeliveryOfBridge(after, d.id);
+    PullAttemptsGe(before, d, d.key);
   }
 }
 
@@ -255,9 +282,11 @@ lemma record_ensures(v: ValueRequests, deliveryId: int, key: PrKey)
     assert stepPublishNeedsLiveGroupAndInstallation(v, after) && stepSourcesImmutable(v, after) by {
       forall d | d in v.deliveries
         ensures deliveryOf(v, d.id) == d && deliveryOf(after, d.id) == d
+        ensures pullAttempts(v, d.key) >= d.attempts
       {
         DeliveryOfMember(v, d);
         DeliveryOfMember(after, d);
+        PullAttemptsGe(v, d, d.key);
       }
     }
   }
@@ -322,9 +351,11 @@ lemma ClaimStepProps(v: ValueRequests, deliveryId: int)
   forall i | 0 <= i < |v.deliveries|
     ensures deliveryOf(v, v.deliveries[i].id) == v.deliveries[i] && deliveryOf(after, after.deliveries[i].id) == after.deliveries[i]
     ensures v.deliveries[i].state.Completed? ==> after.deliveries[i] == v.deliveries[i]
+    ensures pullAttempts(v, v.deliveries[i].key) >= v.deliveries[i].attempts
   {
     DeliveryOfMember(v, v.deliveries[i]);
     DeliveryOfMember(after, after.deliveries[i]);
+    PullAttemptsGe(v, v.deliveries[i], v.deliveries[i].key);
     if v.deliveries[i].state.Completed? {
       assert i != k;
     }
@@ -431,9 +462,15 @@ lemma SettleStepProps(v: ValueRequests, after: ValueRequests, owner: Delivery, c
   }
   forall i | 0 <= i < |v.deliveries|
     ensures deliveryOf(v, v.deliveries[i].id) == v.deliveries[i] && deliveryOf(after, after.deliveries[i].id) == after.deliveries[i]
+    ensures pullAttempts(v, v.deliveries[i].key) >= v.deliveries[i].attempts
+    ensures v.deliveries[i].key == owner.key ==> pullAttempts(v, v.deliveries[i].key) >= owner.attempts
   {
     DeliveryOfMember(v, v.deliveries[i]);
     DeliveryOfMember(after, after.deliveries[i]);
+    PullAttemptsGe(v, v.deliveries[i], v.deliveries[i].key);
+    if v.deliveries[i].key == owner.key {
+      PullAttemptsGe(v, owner, v.deliveries[i].key);
+    }
   }
 }
 
@@ -520,9 +557,11 @@ lemma checkParked_ensures(v: ValueRequests, target: ParkedTarget, registry: slop
     assert stepPublishNeedsLiveGroupAndInstallation(v, after) && stepSourcesImmutable(v, after) by {
       forall i | 0 <= i < |v.deliveries|
         ensures deliveryOf(v, v.deliveries[i].id) == v.deliveries[i] && deliveryOf(after, after.deliveries[i].id) == after.deliveries[i]
+        ensures pullAttempts(v, v.deliveries[i].key) >= v.deliveries[i].attempts
       {
         DeliveryOfMember(v, v.deliveries[i]);
         DeliveryOfMember(after, after.deliveries[i]);
+        PullAttemptsGe(v, v.deliveries[i], v.deliveries[i].key);
       }
     }
   }
