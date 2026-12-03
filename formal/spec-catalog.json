@@ -16947,7 +16947,7 @@
     },
     {
       "path": "spec/operations/publicationLock.md",
-      "sha256": "2c50f1984b010d6a57eb4c5ab4062c8c882256dd7d38de0c2e83b3cbcbe50c02",
+      "sha256": "e7cc8495b8e5fc6c43cdca4ba3d6bad757617a4dbcc04576dd36ed0d32f86ecf",
       "module": "operations__publicationLock",
       "stories": [
         {
