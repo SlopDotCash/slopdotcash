@@ -1,0 +1,106 @@
+// spec/points/tangledAwards.md, "Story: Credit a merge on Charter's Tangled copy through a reviewed award"; spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked and its page was captured"; spec/points/tangledAwards.md, "The project owner is never awarded and a ticket is prepared at most once"; spec/points/tangledAwards.md, "Every award file is admitted as an evaluation manifest before it is written"
+import { isoNow } from "@repo/platform/clock"
+import { utf8 } from "@repo/platform/crypto"
+import type { RegistryManifests } from "@repo/ports/backend"
+import { usageFailure } from "@repo/platform/program"
+import { AwardManifest, type ManifestInput, admitManifests } from "../evaluations/manifests.vibe"
+import type { Repositories } from "../journal/ledger.vibe"
+import { atomicWrite } from "../snapshot/files.vibe"
+import { type Credited, awardOf, awardText, capture, pullUrl } from "../tangled/award.vibe"
+import { landed, reachedAt, verifiedClone } from "../tangled/merged.vibe"
+import { charter, completedTickets, linkedAccounts, projectRecord } from "../tangled/read.vibe"
+import { type TicketReason, type TicketStatus, needsCapture, ticketReason, ticketStatus } from "../../gen/points__tangledAwards.effect.vibe"
+
+export error TangledRefused { message: string }
+
+const usage = "tangled prepare <clone> <out> [--skip <ticket numbers>] | tangled finalize <award file> <pull request URL> <reviewedAt>"
+const ticketList = /^[1-9]\d{0,8}(?:,[1-9]\d{0,8})*$/u
+
+const reasons: Readonly<Record<TicketReason, string | undefined>> = {
+  ReasonOwner: "owner",
+  ReasonSkipList: "skip-list",
+  ReasonNotLanded: "not-landed",
+  ReasonUnlinked: "unlinked",
+  ReasonCapture: "capture",
+  ReasonNone: undefined,
+}
+
+const statuses: Readonly<Record<TicketStatus, string>> = { TicketPrepared: "prepared", TicketHeld: "held", TicketSkipped: "skipped" }
+
+function skipList(args: ReadonlyArray<string>) {
+  if (args.length === 0) return new Set<number>()
+  const [flag, list = "", ...rest] = args
+  return flag === "--skip" && rest.length === 0 && ticketList.test(list) ? new Set(list.split(",").map(Number)) : undefined
+}
+
+effect function admittedOrRefused(inputs: ReadonlyArray<ManifestInput>, project: { readonly registry: Layer.Layer<RegistryManifests>; readonly repositories: Repositories }) {
+  provide project.registry {
+    admitManifests(inputs, project.repositories) catch effect (error) => {
+      if (error._tag === "EvaluationRefused") throw new TangledRefused({ message: `${error.path}: ${error.reason}` })
+      throw error
+    }
+  }
+}
+
+effect function prepare(clone: string, out: string, skip: ReadonlySet<number>) {
+  try verifiedClone(clone)
+  const project = try projectRecord(charter.projectId)
+  const links = try linkedAccounts()
+  const lines: string[] = []
+  const credited: Credited[] = []
+  for (const ticket of try completedTickets()) {
+    const skipped = skip.has(ticket.ticket)
+    const link = links.get(ticket.author)
+    const isLanded = try landed(clone, ticket.head, ticket.branch)
+    let captured = false
+    if (needsCapture(ticket.author, skipped, isLanded, link !== undefined) && link !== undefined && ticket.head !== undefined) {
+      const occurredAt = try reachedAt(clone, ticket.head, ticket.branch)
+      const evidence = capture(pullUrl(ticket.ticket)) catch effect () => undefined
+      captured = evidence !== undefined && evidence.capturedAt >= occurredAt
+      if (captured && evidence !== undefined) credited.push({ ticket: ticket.ticket, title: ticket.title, branch: ticket.branch, author: ticket.author, link, occurredAt, evidence })
+    }
+    const reason = reasons[ticketReason(ticket.author, skipped, isLanded, link !== undefined, captured)]
+    lines.push(JSON.stringify({ ticket: ticket.ticket, status: statuses[ticketStatus(ticket.author, skipped, isLanded, link !== undefined, captured)], ...(reason === undefined ? {} : { reason }) }))
+  }
+  const reviewedAt = [try isoNow(), ...credited.map((item) => item.evidence.capturedAt)].sort().at(-1) ?? ""
+  const files = []
+  for (const item of credited) files.push({ ticket: item.ticket, manifest: try awardOf(item, reviewedAt) })
+  try admittedOrRefused(files.map(({ ticket, manifest }) => ({ path: `evaluations/${charter.projectId}/award-tangled-${ticket}.json`, text: awardText(manifest) })), project)
+  const fs = try FileSystem.FileSystem
+  if (files.length > 0) try fs.makeDirectory(out, { recursive: true })
+  for (const { ticket, manifest } of files) try atomicWrite(`${out}/award-tangled-${ticket}.json`, utf8(awardText(manifest)))
+  for (const line of lines) try Console.log(line)
+}
+
+effect function finalize(file: string, decisionUrl: string, reviewedAt: string) {
+  const fs = try FileSystem.FileSystem
+  const files = try Path.Path
+  const text = try fs.readFileString(file)
+  const raw = try Effect.try({ try: () => JSON.parse(text) as unknown, catch: () => new TangledRefused({ message: `${file} is not valid JSON` }) })
+  const manifest = Schema.decodeUnknownEffect(AwardManifest)(raw, { onExcessProperty: "error" }) catch effect () => {
+    throw new TangledRefused({ message: `${file} is not an award manifest` })
+  }
+  const updated: AwardManifest = { ...manifest, review: { ...manifest.review, decisionUrl, reviewedAt } }
+  const input: ManifestInput = { path: `evaluations/${updated.projectId}/${files.basename(file)}`, text: awardText(updated) }
+  const project = try projectRecord(updated.projectId)
+  try admittedOrRefused([input], project)
+  try atomicWrite(file, utf8(input.text))
+}
+
+export effect function tangled(args: ReadonlyArray<string>) {
+  const [command, first, second, ...rest] = args
+  if (command === "prepare" && first !== undefined && second !== undefined) {
+    const skip = skipList(rest)
+    if (skip !== undefined) {
+      try prepare(first, second, skip)
+      return
+    }
+  }
+  const [third, ...extra] = rest
+  if (command === "finalize" && first !== undefined && second !== undefined && third !== undefined && extra.length === 0) {
+    try finalize(first, second, third)
+    return
+  }
+  try Console.error(`usage: ${usage}`)
+  return usageFailure
+}

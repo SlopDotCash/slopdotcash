@@ -1,0 +1,58 @@
+// spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked and its page was captured"; spec/points/tangledAwards.md, "The contribution time is when the head reached the target branch"
+import { isoAt } from "@repo/platform/clock"
+import { gitText, runGit } from "@repo/platform/git"
+import { reachedBranchAt } from "../../gen/points__tangledAwards.effect.vibe"
+
+export error CloneRefused { message: string }
+
+const commitId = /^[0-9a-f]{40}$/u
+const branchName = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$/u
+const historyLimitBytes = 64 * 1024 * 1024
+const gitSeconds = 120
+
+function trackingRef(branch: string) {
+  return branchName.test(branch) && !branch.includes("..") ? `refs/remotes/origin/${branch}` : undefined
+}
+
+effect function holds(clone: string, head: string, commit: string) {
+  const answer = try runGit({ args: ["-C", clone, "merge-base", "--is-ancestor", head, commit], limit: 1024, seconds: gitSeconds }, `git merge-base failed in ${clone}`)
+  return answer.status === 0
+}
+
+effect function lines(clone: string, args: ReadonlyArray<string>) {
+  const text = try gitText({ args: ["-C", clone, ...args], limit: historyLimitBytes, seconds: gitSeconds }, `git ${args[0] ?? ""} failed in ${clone}`)
+  return text.trim().split("\n").filter((line) => line !== "")
+}
+
+export effect function verifiedClone(clone: string) {
+  const answer = try runGit({ args: ["-C", clone, "rev-parse", "--git-dir"], limit: 4096, seconds: gitSeconds }, `${clone} is not a Git clone`)
+  if (answer.status !== 0) throw new CloneRefused({ message: `${clone} is not a Git clone` })
+}
+
+export effect function landed(clone: string, head: string | undefined, branch: string) {
+  const ref = trackingRef(branch)
+  if (head === undefined || !commitId.test(head) || ref === undefined) return false
+  return try holds(clone, head, ref)
+}
+
+export effect function reachedAt(clone: string, head: string, branch: string) {
+  const ref = trackingRef(branch)
+  if (ref === undefined) throw new CloneRefused({ message: `${branch} is not a branch name` })
+  const line = try lines(clone, ["rev-list", "--first-parent", "--reverse", ref])
+  let low = 0
+  let high = line.length - 1
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2)
+    const middleHolds = try holds(clone, head, line[middle] ?? "")
+    if (middleHolds) high = middle
+    else low = middle + 1
+  }
+  const found = line[low] ?? ""
+  const parent = low > 0 ? line[low - 1] ?? "" : ""
+  const foundHolds = found !== "" ? try holds(clone, head, found) : false
+  const parentHolds = parent !== "" ? try holds(clone, head, parent) : false
+  if (!reachedBranchAt(foundHolds, parentHolds)) throw new CloneRefused({ message: `${head} did not reach ${branch} on its first-parent line` })
+  const [seconds = ""] = try lines(clone, ["show", "-s", "--format=%ct", found])
+  if (!/^\d{1,12}$/u.test(seconds)) throw new CloneRefused({ message: `${found} has no committer time` })
+  return try isoAt(Number(seconds) * 1000)
+}
