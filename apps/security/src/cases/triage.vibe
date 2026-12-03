@@ -12,6 +12,7 @@ import { appealMessage, appealPrompt, appealTriagePromptRevision, jsonValue } fr
 import { scopeOfManifest } from "../analysis/scope.vibe"
 import { backgroundBudgetMs, ownerBudgetMs, privateCall, privateModel, privateProvider, privateRouteReady } from "../analysis/route.vibe"
 import { type CaseRecord, type TriageRow, appealRevisionOf, caseAggregate } from "./rows.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 export interface TriageRun {
   readonly caseId: string
@@ -91,7 +92,7 @@ export function triageMayStart(model: PrivateCase, by: number, epoch: number, no
 
 effect function queued(model: PrivateCase, starter: Starter, nowMs: number) {
   if (starter.kind === "automatic" || model.triage.state === "TriageQueued") return model
-  return try apply(model, { type: "retryTriage", checkedEpoch: starter.epoch, nowMs }, starter.by)
+  return try apply(model, { type: "retryTriage", checkedEpoch: starter.epoch, nowMs }, signedIn(starter.by))
 }
 
 export effect function triageStarted(caseId: string, starter: Starter) {
@@ -101,7 +102,7 @@ export effect function triageStarted(caseId: string, starter: Starter) {
   return try update(caseAggregate(caseId), (record) => effect {
     if (record === undefined) throw new TriageClosed({ caseId })
     const current = starter.kind === "moderator" ? { ...record.model, authority: starter.model.authority } : record.model
-    const next = try apply(try queued(current, starter, nowMs), { type: "startTriage", nowMs }, 0)
+    const next = try apply(try queued(current, starter, nowMs), { type: "startTriage", nowMs }, signedIn(0))
     const run = { caseId, appealRevision: next.triage.appealRevision, attempt: next.triage.attempt, exclusions: receiptExclusions(next.terms) } satisfies StartedTriage
     return {
       value: run,
@@ -121,7 +122,7 @@ export effect function triageFinished(run: TriageRun, result: TriageOutcome, dra
   const at = try isoAt(try Clock.currentTimeMillis)
   return try update(caseAggregate(run.caseId), (record) => effect {
     if (record === undefined) return { value: false, writes: [] }
-    const next = apply(record.model, { type: "finishTriage", appealRevision: run.appealRevision, attempt: run.attempt, result }, 0) catch effect (error) => {
+    const next = apply(record.model, { type: "finishTriage", appealRevision: run.appealRevision, attempt: run.attempt, result }, signedIn(0)) catch effect (error) => {
       if (error instanceof Rejected) return undefined
       throw error
     }

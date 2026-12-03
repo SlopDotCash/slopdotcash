@@ -1,5 +1,5 @@
 // spec/security/enforcement.md, "Assessments are queued by setup, owner rescan, administrator investigation or flag recovery"; spec/security/admission.md, "The outcome and the per-assessment record are what enforcement reads"; spec/security/enforcement.md, "Each repository clears on its own admission, exemption or retained clean scan"; spec/security/enforcement.md, "Clearance and restrictions are separate dimensions with their own records"
-import { Alert, Button, ExternalLink, Field, Select, Textarea } from "@repo/ui";
+import { Alert, Button, ExternalLink, Field, Select, Skeleton, Textarea } from "@repo/ui";
 import { Flag as FlagIcon, History, ScanSearch } from "lucide-react";
 import { useRef, useState } from "react";
 import { formatDateTime } from "../../app/format.ts";
@@ -14,7 +14,7 @@ import { AdmissionExemptions } from "./AdmissionExemptions.tsx";
 import { AssessmentDetails } from "./AssessmentDetails.tsx";
 import { ExemptionHistory } from "./ExemptionHistory.tsx";
 import { ClearanceBadge } from "./ActivationClearance.tsx";
-import { act, Chip, Fact, Facts, LoadFailure, Notice, Subsection, Waiting } from "./parts.tsx";
+import { act, Chip, Fact, Facts, LoadFailure, Notice, Subsection } from "./parts.tsx";
 import { decidedBy, decidedByExemption, type Flag, type ProjectVetting, projectVetting, type VettedProject } from "./vetting.ts";
 
 function Flags({ flags }: { flags: ReadonlyArray<Flag> }) {
@@ -204,7 +204,7 @@ export function VettingSection({ runtime, actorId, projectId, onAccessLost }: Ve
     reload();
   };
   const body = () => {
-    if (read === undefined || read.status === "running") return <Waiting>Loading security vetting…</Waiting>;
+    if (read === undefined || read.status === "running") return <Skeleton shape="table" label="Loading security vetting" />;
     if (read.status === "failed") return <LoadFailure message={read.message} onRetry={reload} />;
     if (read.value.kind === "lost") return <LoadFailure message={read.value.message} onRetry={reload} />;
     const { overview } = read.value;

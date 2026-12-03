@@ -6,9 +6,9 @@ lemma creditUnit_ensures(l: Ledger, c: UnitCredit)
   ensures (inv(l) ==> canCreditUnit(l, c) ==> alwaysRecognizedOncePerMonth(creditUnit(l, c)))
   ensures (inv(l) ==> canCreditUnit(l, c) ==> alwaysFrozenPeriodsValid(creditUnit(l, c)))
   ensures (inv(l) ==> canCreditUnit(l, c) ==> stepAppendOnly(l, creditUnit(l, c)))
-  ensures (inv(l) ==> canCreditUnit(l, c) ==> stepObservationsAppendNothing(l, "creditUnit", creditUnit(l, c)))
-  ensures (inv(l) ==> canCreditUnit(l, c) ==> stepFrozenAcceptedWorkUnchanged(l, creditUnit(l, c)))
   ensures (inv(l) ==> canCreditUnit(l, c) ==> stepChained(l, creditUnit(l, c)))
+  ensures (inv(l) ==> canCreditUnit(l, c) ==> stepFrozenAcceptedWorkUnchanged(l, creditUnit(l, c)))
+  ensures (inv(l) ==> canCreditUnit(l, c) ==> stepObservationsAppendNothing(l, "creditUnit", creditUnit(l, c)))
 {
   if inv(l) && canCreditUnit(l, c) {
     var k := unitKey(c.project, c.unit);
@@ -30,12 +30,81 @@ lemma credit_ensures(l: Ledger, a: AwardInput, e: SourceEvidence, decision: Deci
   ensures (inv(l) ==> canCredit(l, a, e, decision) ==> alwaysRecognizedOncePerMonth(credit(l, a, e, decision)))
   ensures (inv(l) ==> canCredit(l, a, e, decision) ==> alwaysFrozenPeriodsValid(credit(l, a, e, decision)))
   ensures (inv(l) ==> canCredit(l, a, e, decision) ==> stepAppendOnly(l, credit(l, a, e, decision)))
-  ensures (inv(l) ==> canCredit(l, a, e, decision) ==> stepObservationsAppendNothing(l, "credit", credit(l, a, e, decision)))
-  ensures (inv(l) ==> canCredit(l, a, e, decision) ==> stepFrozenAcceptedWorkUnchanged(l, credit(l, a, e, decision)))
   ensures (inv(l) ==> canCredit(l, a, e, decision) ==> stepChained(l, credit(l, a, e, decision)))
+  ensures (inv(l) ==> canCredit(l, a, e, decision) ==> stepFrozenAcceptedWorkUnchanged(l, credit(l, a, e, decision)))
+  ensures (inv(l) ==> canCredit(l, a, e, decision) ==> stepObservationsAppendNothing(l, "credit", credit(l, a, e, decision)))
 {
   if inv(l) && canCredit(l, a, e, decision) {
     var r := noRevision.(id := l.nextId, key := a.key, amount := a.amount, occurredAt := a.occurredAt, recordedAt := l.now, rule := a.rule, sourceDigest := a.digest, provisional := a.provisional, decision := (if decision.basis.NoBasis? then noDecision else decision.(delta := a.amount)));
+    AppendKeepsRecognizedOnce(l, r);
+  }
+}
+
+lemma creditTraceDoubling_ensures(l: Ledger, doubling: TraceDoublingInput)
+  ensures (inv(l) ==> canCreditTraceDoubling(l, doubling) ==> alwaysNextIdPositive(creditTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canCreditTraceDoubling(l, doubling) ==> alwaysRevisionsWellFormed(creditTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canCreditTraceDoubling(l, doubling) ==> alwaysDecisionsReconcile(creditTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canCreditTraceDoubling(l, doubling) ==> alwaysNoUpheldDisputeCorrection(creditTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canCreditTraceDoubling(l, doubling) ==> alwaysRecognizedOncePerMonth(creditTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canCreditTraceDoubling(l, doubling) ==> alwaysFrozenPeriodsValid(creditTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canCreditTraceDoubling(l, doubling) ==> stepAppendOnly(l, creditTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canCreditTraceDoubling(l, doubling) ==> stepChained(l, creditTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canCreditTraceDoubling(l, doubling) ==> stepFrozenAcceptedWorkUnchanged(l, creditTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canCreditTraceDoubling(l, doubling) ==> stepObservationsAppendNothing(l, "creditTraceDoubling", creditTraceDoubling(l, doubling)))
+{
+  if inv(l) && canCreditTraceDoubling(l, doubling) {
+    var r := noRevision.(id := l.nextId, key := doubling.key, amount := doubling.amount, occurredAt := doubling.occurredAt, recordedAt := l.now, rule := SourceRule.ScoreV2, sourceDigest := doubling.digest);
+    assert creditTraceDoubling(l, doubling) == l.(revisions := l.revisions + [r], nextId := l.nextId + 1);
+    assert lastRevision(creditTraceDoubling(l, doubling)) == r;
+    AppendKeeps(l, r);
+    AppendKeepsRecognizedOnce(l, r);
+  }
+}
+
+lemma rescoreTraceDoubling_ensures(l: Ledger, doubling: TraceDoublingInput)
+  ensures (inv(l) ==> canRescoreTraceDoubling(l, doubling) ==> alwaysNextIdPositive(rescoreTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canRescoreTraceDoubling(l, doubling) ==> alwaysRevisionsWellFormed(rescoreTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canRescoreTraceDoubling(l, doubling) ==> alwaysDecisionsReconcile(rescoreTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canRescoreTraceDoubling(l, doubling) ==> alwaysNoUpheldDisputeCorrection(rescoreTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canRescoreTraceDoubling(l, doubling) ==> alwaysRecognizedOncePerMonth(rescoreTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canRescoreTraceDoubling(l, doubling) ==> alwaysFrozenPeriodsValid(rescoreTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canRescoreTraceDoubling(l, doubling) ==> stepAppendOnly(l, rescoreTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canRescoreTraceDoubling(l, doubling) ==> stepChained(l, rescoreTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canRescoreTraceDoubling(l, doubling) ==> stepFrozenAcceptedWorkUnchanged(l, rescoreTraceDoubling(l, doubling)))
+  ensures (inv(l) ==> canRescoreTraceDoubling(l, doubling) ==> stepObservationsAppendNothing(l, "rescoreTraceDoubling", rescoreTraceDoubling(l, doubling)))
+{
+  if inv(l) && canRescoreTraceDoubling(l, doubling) {
+    LatestInLedger(l, doubling.key);
+    var prior := latest(l, doubling.key);
+    assert prior in l.revisions && prior.key == doubling.key;
+    var r := noRevision.(id := l.nextId, previous := prior.id, key := doubling.key, amount := doubling.amount, priorAmount := prior.amount, occurredAt := prior.occurredAt, recordedAt := l.now, rule := SourceRule.ScoreV2, sourceDigest := doubling.digest);
+    assert rescoreTraceDoubling(l, doubling) == l.(revisions := l.revisions + [r], nextId := l.nextId + 1);
+    assert lastRevision(rescoreTraceDoubling(l, doubling)) == r;
+    AppendKeeps(l, r);
+    AppendKeepsRecognizedOnce(l, r);
+  }
+}
+
+lemma zeroOrphanedTraceDoubling_ensures(l: Ledger, doubled: AwardKey, snapshotDigest: string)
+  ensures (inv(l) ==> canZeroOrphanedTraceDoubling(l, doubled, snapshotDigest) ==> alwaysNextIdPositive(zeroOrphanedTraceDoubling(l, doubled, snapshotDigest)))
+  ensures (inv(l) ==> canZeroOrphanedTraceDoubling(l, doubled, snapshotDigest) ==> alwaysRevisionsWellFormed(zeroOrphanedTraceDoubling(l, doubled, snapshotDigest)))
+  ensures (inv(l) ==> canZeroOrphanedTraceDoubling(l, doubled, snapshotDigest) ==> alwaysDecisionsReconcile(zeroOrphanedTraceDoubling(l, doubled, snapshotDigest)))
+  ensures (inv(l) ==> canZeroOrphanedTraceDoubling(l, doubled, snapshotDigest) ==> alwaysNoUpheldDisputeCorrection(zeroOrphanedTraceDoubling(l, doubled, snapshotDigest)))
+  ensures (inv(l) ==> canZeroOrphanedTraceDoubling(l, doubled, snapshotDigest) ==> alwaysRecognizedOncePerMonth(zeroOrphanedTraceDoubling(l, doubled, snapshotDigest)))
+  ensures (inv(l) ==> canZeroOrphanedTraceDoubling(l, doubled, snapshotDigest) ==> alwaysFrozenPeriodsValid(zeroOrphanedTraceDoubling(l, doubled, snapshotDigest)))
+  ensures (inv(l) ==> canZeroOrphanedTraceDoubling(l, doubled, snapshotDigest) ==> stepAppendOnly(l, zeroOrphanedTraceDoubling(l, doubled, snapshotDigest)))
+  ensures (inv(l) ==> canZeroOrphanedTraceDoubling(l, doubled, snapshotDigest) ==> stepChained(l, zeroOrphanedTraceDoubling(l, doubled, snapshotDigest)))
+  ensures (inv(l) ==> canZeroOrphanedTraceDoubling(l, doubled, snapshotDigest) ==> stepFrozenAcceptedWorkUnchanged(l, zeroOrphanedTraceDoubling(l, doubled, snapshotDigest)))
+  ensures (inv(l) ==> canZeroOrphanedTraceDoubling(l, doubled, snapshotDigest) ==> stepObservationsAppendNothing(l, "zeroOrphanedTraceDoubling", zeroOrphanedTraceDoubling(l, doubled, snapshotDigest)))
+{
+  if inv(l) && canZeroOrphanedTraceDoubling(l, doubled, snapshotDigest) {
+    LatestInLedger(l, doubled);
+    var prior := latest(l, doubled);
+    assert prior in l.revisions && prior.key == doubled;
+    var r := noRevision.(id := l.nextId, previous := prior.id, key := doubled, amount := 0, priorAmount := prior.amount, occurredAt := prior.occurredAt, recordedAt := l.now, rule := SourceRule.ScoreV2, sourceDigest := snapshotDigest);
+    assert zeroOrphanedTraceDoubling(l, doubled, snapshotDigest) == l.(revisions := l.revisions + [r], nextId := l.nextId + 1);
+    assert lastRevision(zeroOrphanedTraceDoubling(l, doubled, snapshotDigest)) == r;
+    AppendKeeps(l, r);
     AppendKeepsRecognizedOnce(l, r);
   }
 }
@@ -48,9 +117,9 @@ lemma creditEvaluation_ensures(l: Ledger, m: points__evaluations_Manifest)
   ensures (inv(l) ==> canCreditEvaluation(l, m) ==> alwaysRecognizedOncePerMonth(creditEvaluation(l, m)))
   ensures (inv(l) ==> canCreditEvaluation(l, m) ==> alwaysFrozenPeriodsValid(creditEvaluation(l, m)))
   ensures (inv(l) ==> canCreditEvaluation(l, m) ==> stepAppendOnly(l, creditEvaluation(l, m)))
-  ensures (inv(l) ==> canCreditEvaluation(l, m) ==> stepObservationsAppendNothing(l, "creditEvaluation", creditEvaluation(l, m)))
-  ensures (inv(l) ==> canCreditEvaluation(l, m) ==> stepFrozenAcceptedWorkUnchanged(l, creditEvaluation(l, m)))
   ensures (inv(l) ==> canCreditEvaluation(l, m) ==> stepChained(l, creditEvaluation(l, m)))
+  ensures (inv(l) ==> canCreditEvaluation(l, m) ==> stepFrozenAcceptedWorkUnchanged(l, creditEvaluation(l, m)))
+  ensures (inv(l) ==> canCreditEvaluation(l, m) ==> stepObservationsAppendNothing(l, "creditEvaluation", creditEvaluation(l, m)))
 {
   if inv(l) && canCreditEvaluation(l, m) {
     var r := noRevision.(id := l.nextId, key := evaluationKey(m), amount := points__evaluations_slopPoints(m), occurredAt := m.occurredAt, recordedAt := l.now, rule := SourceRule.ScoreV2, sourceDigest := m.decision);
@@ -66,9 +135,9 @@ lemma rescoreUnit_ensures(l: Ledger, s: points__scoringPolicy_Scored, reason: st
   ensures (inv(l) ==> canRescoreUnit(l, s, reason, digest) ==> alwaysRecognizedOncePerMonth(rescoreUnit(l, s, reason, digest)))
   ensures (inv(l) ==> canRescoreUnit(l, s, reason, digest) ==> alwaysFrozenPeriodsValid(rescoreUnit(l, s, reason, digest)))
   ensures (inv(l) ==> canRescoreUnit(l, s, reason, digest) ==> stepAppendOnly(l, rescoreUnit(l, s, reason, digest)))
-  ensures (inv(l) ==> canRescoreUnit(l, s, reason, digest) ==> stepObservationsAppendNothing(l, "rescoreUnit", rescoreUnit(l, s, reason, digest)))
-  ensures (inv(l) ==> canRescoreUnit(l, s, reason, digest) ==> stepFrozenAcceptedWorkUnchanged(l, rescoreUnit(l, s, reason, digest)))
   ensures (inv(l) ==> canRescoreUnit(l, s, reason, digest) ==> stepChained(l, rescoreUnit(l, s, reason, digest)))
+  ensures (inv(l) ==> canRescoreUnit(l, s, reason, digest) ==> stepFrozenAcceptedWorkUnchanged(l, rescoreUnit(l, s, reason, digest)))
+  ensures (inv(l) ==> canRescoreUnit(l, s, reason, digest) ==> stepObservationsAppendNothing(l, "rescoreUnit", rescoreUnit(l, s, reason, digest)))
 {
   if inv(l) && canRescoreUnit(l, s, reason, digest) {
     var prior := latest(l, unitKey(s.project, s.unit));
@@ -89,9 +158,9 @@ lemma reallocateUnit_ensures(l: Ledger, project: string, unit: int, recipients: 
   ensures (inv(l) ==> canReallocateUnit(l, project, unit, recipients, completeLines, reason, digest, pullRequest) ==> alwaysRecognizedOncePerMonth(reallocateUnit(l, project, unit, recipients, completeLines, reason, digest, pullRequest)))
   ensures (inv(l) ==> canReallocateUnit(l, project, unit, recipients, completeLines, reason, digest, pullRequest) ==> alwaysFrozenPeriodsValid(reallocateUnit(l, project, unit, recipients, completeLines, reason, digest, pullRequest)))
   ensures (inv(l) ==> canReallocateUnit(l, project, unit, recipients, completeLines, reason, digest, pullRequest) ==> stepAppendOnly(l, reallocateUnit(l, project, unit, recipients, completeLines, reason, digest, pullRequest)))
-  ensures (inv(l) ==> canReallocateUnit(l, project, unit, recipients, completeLines, reason, digest, pullRequest) ==> stepObservationsAppendNothing(l, "reallocateUnit", reallocateUnit(l, project, unit, recipients, completeLines, reason, digest, pullRequest)))
-  ensures (inv(l) ==> canReallocateUnit(l, project, unit, recipients, completeLines, reason, digest, pullRequest) ==> stepFrozenAcceptedWorkUnchanged(l, reallocateUnit(l, project, unit, recipients, completeLines, reason, digest, pullRequest)))
   ensures (inv(l) ==> canReallocateUnit(l, project, unit, recipients, completeLines, reason, digest, pullRequest) ==> stepChained(l, reallocateUnit(l, project, unit, recipients, completeLines, reason, digest, pullRequest)))
+  ensures (inv(l) ==> canReallocateUnit(l, project, unit, recipients, completeLines, reason, digest, pullRequest) ==> stepFrozenAcceptedWorkUnchanged(l, reallocateUnit(l, project, unit, recipients, completeLines, reason, digest, pullRequest)))
+  ensures (inv(l) ==> canReallocateUnit(l, project, unit, recipients, completeLines, reason, digest, pullRequest) ==> stepObservationsAppendNothing(l, "reallocateUnit", reallocateUnit(l, project, unit, recipients, completeLines, reason, digest, pullRequest)))
 {
   if inv(l) && canReallocateUnit(l, project, unit, recipients, completeLines, reason, digest, pullRequest) {
     var k := unitKey(project, unit);
@@ -115,9 +184,9 @@ lemma rescoreSource_ensures(l: Ledger, a: AwardInput, e: SourceEvidence, decisio
   ensures (inv(l) ==> canRescoreSource(l, a, e, decision) ==> alwaysRecognizedOncePerMonth(rescoreSource(l, a, e, decision)))
   ensures (inv(l) ==> canRescoreSource(l, a, e, decision) ==> alwaysFrozenPeriodsValid(rescoreSource(l, a, e, decision)))
   ensures (inv(l) ==> canRescoreSource(l, a, e, decision) ==> stepAppendOnly(l, rescoreSource(l, a, e, decision)))
-  ensures (inv(l) ==> canRescoreSource(l, a, e, decision) ==> stepObservationsAppendNothing(l, "rescoreSource", rescoreSource(l, a, e, decision)))
-  ensures (inv(l) ==> canRescoreSource(l, a, e, decision) ==> stepFrozenAcceptedWorkUnchanged(l, rescoreSource(l, a, e, decision)))
   ensures (inv(l) ==> canRescoreSource(l, a, e, decision) ==> stepChained(l, rescoreSource(l, a, e, decision)))
+  ensures (inv(l) ==> canRescoreSource(l, a, e, decision) ==> stepFrozenAcceptedWorkUnchanged(l, rescoreSource(l, a, e, decision)))
+  ensures (inv(l) ==> canRescoreSource(l, a, e, decision) ==> stepObservationsAppendNothing(l, "rescoreSource", rescoreSource(l, a, e, decision)))
 {
   if inv(l) && canRescoreSource(l, a, e, decision) {
     LatestInLedger(l, a.key);
@@ -138,9 +207,9 @@ lemma decideEvaluation_ensures(l: Ledger, k: AwardKey, d: points__evaluations_La
   ensures (inv(l) ==> canDecideEvaluation(l, k, d) ==> alwaysRecognizedOncePerMonth(decideEvaluation(l, k, d)))
   ensures (inv(l) ==> canDecideEvaluation(l, k, d) ==> alwaysFrozenPeriodsValid(decideEvaluation(l, k, d)))
   ensures (inv(l) ==> canDecideEvaluation(l, k, d) ==> stepAppendOnly(l, decideEvaluation(l, k, d)))
-  ensures (inv(l) ==> canDecideEvaluation(l, k, d) ==> stepObservationsAppendNothing(l, "decideEvaluation", decideEvaluation(l, k, d)))
-  ensures (inv(l) ==> canDecideEvaluation(l, k, d) ==> stepFrozenAcceptedWorkUnchanged(l, decideEvaluation(l, k, d)))
   ensures (inv(l) ==> canDecideEvaluation(l, k, d) ==> stepChained(l, decideEvaluation(l, k, d)))
+  ensures (inv(l) ==> canDecideEvaluation(l, k, d) ==> stepFrozenAcceptedWorkUnchanged(l, decideEvaluation(l, k, d)))
+  ensures (inv(l) ==> canDecideEvaluation(l, k, d) ==> stepObservationsAppendNothing(l, "decideEvaluation", decideEvaluation(l, k, d)))
 {
   if inv(l) && canDecideEvaluation(l, k, d) {
     var prior := latest(l, k);
@@ -157,9 +226,9 @@ lemma recordRetirementBatch_ensures(l: Ledger, k: AwardKey)
   ensures (inv(l) ==> canRecordRetirementBatch(l, k) ==> alwaysRecognizedOncePerMonth(recordRetirementBatch(l, k)))
   ensures (inv(l) ==> canRecordRetirementBatch(l, k) ==> alwaysFrozenPeriodsValid(recordRetirementBatch(l, k)))
   ensures (inv(l) ==> canRecordRetirementBatch(l, k) ==> stepAppendOnly(l, recordRetirementBatch(l, k)))
-  ensures (inv(l) ==> canRecordRetirementBatch(l, k) ==> stepObservationsAppendNothing(l, "recordRetirementBatch", recordRetirementBatch(l, k)))
-  ensures (inv(l) ==> canRecordRetirementBatch(l, k) ==> stepFrozenAcceptedWorkUnchanged(l, recordRetirementBatch(l, k)))
   ensures (inv(l) ==> canRecordRetirementBatch(l, k) ==> stepChained(l, recordRetirementBatch(l, k)))
+  ensures (inv(l) ==> canRecordRetirementBatch(l, k) ==> stepFrozenAcceptedWorkUnchanged(l, recordRetirementBatch(l, k)))
+  ensures (inv(l) ==> canRecordRetirementBatch(l, k) ==> stepObservationsAppendNothing(l, "recordRetirementBatch", recordRetirementBatch(l, k)))
 {
   hide *;
   if inv(l) && canRecordRetirementBatch(l, k) {
@@ -207,7 +276,7 @@ lemma RecordRetirementHelper(l: Ledger, k: AwardKey, prior: Revision, r: Revisio
     && stepChained(l, after)
 {
   hide *;
-  reveal inv, canRecordRetirementBatch, alwaysNextIdPositive, alwaysFrozenPeriodsValid, stepAppendOnly, stepObservationsAppendNothing, stepFrozenAcceptedWorkUnchanged, stepChained, chainsTo, frozenKeeps, lastRevision, unitAllocation, ruleAllowed, decisionRule, validKey;
+  reveal inv, canRecordRetirementBatch, alwaysNextIdPositive, alwaysFrozenPeriodsValid, stepAppendOnly, stepObservationsAppendNothing, stepFrozenAcceptedWorkUnchanged, stepChained, chainsTo, frozenKeeps, lastRevision, unitAllocation, ruleAllowed, decisionRule, validKey, nthOr0_points__journal;
   var after := l.(revisions := l.revisions + [r], nextId := l.nextId + 1);
   assert lastRevision(after) == r;
   assert unitAllocation(r);
@@ -225,9 +294,9 @@ lemma recoverIncident_ensures(l: Ledger, k: AwardKey, reason: string)
   ensures (inv(l) ==> canRecoverIncident(l, k, reason) ==> alwaysRecognizedOncePerMonth(recoverIncident(l, k, reason)))
   ensures (inv(l) ==> canRecoverIncident(l, k, reason) ==> alwaysFrozenPeriodsValid(recoverIncident(l, k, reason)))
   ensures (inv(l) ==> canRecoverIncident(l, k, reason) ==> stepAppendOnly(l, recoverIncident(l, k, reason)))
-  ensures (inv(l) ==> canRecoverIncident(l, k, reason) ==> stepObservationsAppendNothing(l, "recoverIncident", recoverIncident(l, k, reason)))
-  ensures (inv(l) ==> canRecoverIncident(l, k, reason) ==> stepFrozenAcceptedWorkUnchanged(l, recoverIncident(l, k, reason)))
   ensures (inv(l) ==> canRecoverIncident(l, k, reason) ==> stepChained(l, recoverIncident(l, k, reason)))
+  ensures (inv(l) ==> canRecoverIncident(l, k, reason) ==> stepFrozenAcceptedWorkUnchanged(l, recoverIncident(l, k, reason)))
+  ensures (inv(l) ==> canRecoverIncident(l, k, reason) ==> stepObservationsAppendNothing(l, "recoverIncident", recoverIncident(l, k, reason)))
 {
   if inv(l) && canRecoverIncident(l, k, reason) {
     var prior := latest(l, k);
@@ -245,9 +314,9 @@ lemma recordPenalty_ensures(l: Ledger, p: PenaltyEvidence)
   ensures (inv(l) ==> canRecordPenalty(l, p) ==> alwaysRecognizedOncePerMonth(recordPenalty(l, p)))
   ensures (inv(l) ==> canRecordPenalty(l, p) ==> alwaysFrozenPeriodsValid(recordPenalty(l, p)))
   ensures (inv(l) ==> canRecordPenalty(l, p) ==> stepAppendOnly(l, recordPenalty(l, p)))
-  ensures (inv(l) ==> canRecordPenalty(l, p) ==> stepObservationsAppendNothing(l, "recordPenalty", recordPenalty(l, p)))
-  ensures (inv(l) ==> canRecordPenalty(l, p) ==> stepFrozenAcceptedWorkUnchanged(l, recordPenalty(l, p)))
   ensures (inv(l) ==> canRecordPenalty(l, p) ==> stepChained(l, recordPenalty(l, p)))
+  ensures (inv(l) ==> canRecordPenalty(l, p) ==> stepFrozenAcceptedWorkUnchanged(l, recordPenalty(l, p)))
+  ensures (inv(l) ==> canRecordPenalty(l, p) ==> stepObservationsAppendNothing(l, "recordPenalty", recordPenalty(l, p)))
 {
   if inv(l) && canRecordPenalty(l, p) {
     var prior := latest(l, p.key);
@@ -265,9 +334,9 @@ lemma zeroRetainedOmission_ensures(l: Ledger, k: AwardKey, batch: RetainedBatch)
   ensures (inv(l) ==> canZeroRetainedOmission(l, k, batch) ==> alwaysRecognizedOncePerMonth(zeroRetainedOmission(l, k, batch)))
   ensures (inv(l) ==> canZeroRetainedOmission(l, k, batch) ==> alwaysFrozenPeriodsValid(zeroRetainedOmission(l, k, batch)))
   ensures (inv(l) ==> canZeroRetainedOmission(l, k, batch) ==> stepAppendOnly(l, zeroRetainedOmission(l, k, batch)))
-  ensures (inv(l) ==> canZeroRetainedOmission(l, k, batch) ==> stepObservationsAppendNothing(l, "zeroRetainedOmission", zeroRetainedOmission(l, k, batch)))
-  ensures (inv(l) ==> canZeroRetainedOmission(l, k, batch) ==> stepFrozenAcceptedWorkUnchanged(l, zeroRetainedOmission(l, k, batch)))
   ensures (inv(l) ==> canZeroRetainedOmission(l, k, batch) ==> stepChained(l, zeroRetainedOmission(l, k, batch)))
+  ensures (inv(l) ==> canZeroRetainedOmission(l, k, batch) ==> stepFrozenAcceptedWorkUnchanged(l, zeroRetainedOmission(l, k, batch)))
+  ensures (inv(l) ==> canZeroRetainedOmission(l, k, batch) ==> stepObservationsAppendNothing(l, "zeroRetainedOmission", zeroRetainedOmission(l, k, batch)))
 {
   if inv(l) && canZeroRetainedOmission(l, k, batch) {
     LatestInLedger(l, k);
@@ -287,9 +356,9 @@ lemma zeroSuperseded_ensures(l: Ledger, k: AwardKey, snapshot: Supersession)
   ensures (inv(l) ==> canZeroSuperseded(l, k, snapshot) ==> alwaysRecognizedOncePerMonth(zeroSuperseded(l, k, snapshot)))
   ensures (inv(l) ==> canZeroSuperseded(l, k, snapshot) ==> alwaysFrozenPeriodsValid(zeroSuperseded(l, k, snapshot)))
   ensures (inv(l) ==> canZeroSuperseded(l, k, snapshot) ==> stepAppendOnly(l, zeroSuperseded(l, k, snapshot)))
-  ensures (inv(l) ==> canZeroSuperseded(l, k, snapshot) ==> stepObservationsAppendNothing(l, "zeroSuperseded", zeroSuperseded(l, k, snapshot)))
-  ensures (inv(l) ==> canZeroSuperseded(l, k, snapshot) ==> stepFrozenAcceptedWorkUnchanged(l, zeroSuperseded(l, k, snapshot)))
   ensures (inv(l) ==> canZeroSuperseded(l, k, snapshot) ==> stepChained(l, zeroSuperseded(l, k, snapshot)))
+  ensures (inv(l) ==> canZeroSuperseded(l, k, snapshot) ==> stepFrozenAcceptedWorkUnchanged(l, zeroSuperseded(l, k, snapshot)))
+  ensures (inv(l) ==> canZeroSuperseded(l, k, snapshot) ==> stepObservationsAppendNothing(l, "zeroSuperseded", zeroSuperseded(l, k, snapshot)))
 {
   if inv(l) && canZeroSuperseded(l, k, snapshot) {
     LatestInLedger(l, k);
@@ -363,9 +432,9 @@ lemma retireDuplicate_ensures(l: Ledger, project: string, unit: int, retirement:
   ensures (inv(l) ==> canRetireDuplicate(l, project, unit, retirement, packetRun, reason, digest) ==> alwaysRecognizedOncePerMonth(retireDuplicate(l, project, unit, retirement, packetRun, reason, digest)))
   ensures (inv(l) ==> canRetireDuplicate(l, project, unit, retirement, packetRun, reason, digest) ==> alwaysFrozenPeriodsValid(retireDuplicate(l, project, unit, retirement, packetRun, reason, digest)))
   ensures (inv(l) ==> canRetireDuplicate(l, project, unit, retirement, packetRun, reason, digest) ==> stepAppendOnly(l, retireDuplicate(l, project, unit, retirement, packetRun, reason, digest)))
-  ensures (inv(l) ==> canRetireDuplicate(l, project, unit, retirement, packetRun, reason, digest) ==> stepObservationsAppendNothing(l, "retireDuplicate", retireDuplicate(l, project, unit, retirement, packetRun, reason, digest)))
-  ensures (inv(l) ==> canRetireDuplicate(l, project, unit, retirement, packetRun, reason, digest) ==> stepFrozenAcceptedWorkUnchanged(l, retireDuplicate(l, project, unit, retirement, packetRun, reason, digest)))
   ensures (inv(l) ==> canRetireDuplicate(l, project, unit, retirement, packetRun, reason, digest) ==> stepChained(l, retireDuplicate(l, project, unit, retirement, packetRun, reason, digest)))
+  ensures (inv(l) ==> canRetireDuplicate(l, project, unit, retirement, packetRun, reason, digest) ==> stepFrozenAcceptedWorkUnchanged(l, retireDuplicate(l, project, unit, retirement, packetRun, reason, digest)))
+  ensures (inv(l) ==> canRetireDuplicate(l, project, unit, retirement, packetRun, reason, digest) ==> stepObservationsAppendNothing(l, "retireDuplicate", retireDuplicate(l, project, unit, retirement, packetRun, reason, digest)))
 {
   if inv(l) && canRetireDuplicate(l, project, unit, retirement, packetRun, reason, digest) {
     var prior := latest(l, unitKey(project, unit));
@@ -382,9 +451,9 @@ lemma correctRecipients_ensures(l: Ledger, project: string, unit: int, correctio
   ensures (inv(l) ==> canCorrectRecipients(l, project, unit, correction, packetRun, reason, digest) ==> alwaysRecognizedOncePerMonth(correctRecipients(l, project, unit, correction, packetRun, reason, digest)))
   ensures (inv(l) ==> canCorrectRecipients(l, project, unit, correction, packetRun, reason, digest) ==> alwaysFrozenPeriodsValid(correctRecipients(l, project, unit, correction, packetRun, reason, digest)))
   ensures (inv(l) ==> canCorrectRecipients(l, project, unit, correction, packetRun, reason, digest) ==> stepAppendOnly(l, correctRecipients(l, project, unit, correction, packetRun, reason, digest)))
-  ensures (inv(l) ==> canCorrectRecipients(l, project, unit, correction, packetRun, reason, digest) ==> stepObservationsAppendNothing(l, "correctRecipients", correctRecipients(l, project, unit, correction, packetRun, reason, digest)))
-  ensures (inv(l) ==> canCorrectRecipients(l, project, unit, correction, packetRun, reason, digest) ==> stepFrozenAcceptedWorkUnchanged(l, correctRecipients(l, project, unit, correction, packetRun, reason, digest)))
   ensures (inv(l) ==> canCorrectRecipients(l, project, unit, correction, packetRun, reason, digest) ==> stepChained(l, correctRecipients(l, project, unit, correction, packetRun, reason, digest)))
+  ensures (inv(l) ==> canCorrectRecipients(l, project, unit, correction, packetRun, reason, digest) ==> stepFrozenAcceptedWorkUnchanged(l, correctRecipients(l, project, unit, correction, packetRun, reason, digest)))
+  ensures (inv(l) ==> canCorrectRecipients(l, project, unit, correction, packetRun, reason, digest) ==> stepObservationsAppendNothing(l, "correctRecipients", correctRecipients(l, project, unit, correction, packetRun, reason, digest)))
 {
   if inv(l) && canCorrectRecipients(l, project, unit, correction, packetRun, reason, digest) {
     var k := unitKey(project, unit);
@@ -407,9 +476,9 @@ lemma recognize_ensures(l: Ledger, paid: points__payoutRecognition_PaidRecipient
   ensures (inv(l) ==> canRecognize(l, paid) ==> alwaysRecognizedOncePerMonth(recognize(l, paid)))
   ensures (inv(l) ==> canRecognize(l, paid) ==> alwaysFrozenPeriodsValid(recognize(l, paid)))
   ensures (inv(l) ==> canRecognize(l, paid) ==> stepAppendOnly(l, recognize(l, paid)))
-  ensures (inv(l) ==> canRecognize(l, paid) ==> stepObservationsAppendNothing(l, "recognize", recognize(l, paid)))
-  ensures (inv(l) ==> canRecognize(l, paid) ==> stepFrozenAcceptedWorkUnchanged(l, recognize(l, paid)))
   ensures (inv(l) ==> canRecognize(l, paid) ==> stepChained(l, recognize(l, paid)))
+  ensures (inv(l) ==> canRecognize(l, paid) ==> stepFrozenAcceptedWorkUnchanged(l, recognize(l, paid)))
+  ensures (inv(l) ==> canRecognize(l, paid) ==> stepObservationsAppendNothing(l, "recognize", recognize(l, paid)))
 {
   if inv(l) && canRecognize(l, paid) {
     var k := recognitionKey(paid);
@@ -429,9 +498,9 @@ lemma recognizeVaultPayment_ensures(l: Ledger, v: points__payoutRecognition_Vaul
   ensures (inv(l) ==> canRecognizeVaultPayment(l, v) ==> alwaysRecognizedOncePerMonth(recognizeVaultPayment(l, v)))
   ensures (inv(l) ==> canRecognizeVaultPayment(l, v) ==> alwaysFrozenPeriodsValid(recognizeVaultPayment(l, v)))
   ensures (inv(l) ==> canRecognizeVaultPayment(l, v) ==> stepAppendOnly(l, recognizeVaultPayment(l, v)))
-  ensures (inv(l) ==> canRecognizeVaultPayment(l, v) ==> stepObservationsAppendNothing(l, "recognizeVaultPayment", recognizeVaultPayment(l, v)))
-  ensures (inv(l) ==> canRecognizeVaultPayment(l, v) ==> stepFrozenAcceptedWorkUnchanged(l, recognizeVaultPayment(l, v)))
   ensures (inv(l) ==> canRecognizeVaultPayment(l, v) ==> stepChained(l, recognizeVaultPayment(l, v)))
+  ensures (inv(l) ==> canRecognizeVaultPayment(l, v) ==> stepFrozenAcceptedWorkUnchanged(l, recognizeVaultPayment(l, v)))
+  ensures (inv(l) ==> canRecognizeVaultPayment(l, v) ==> stepObservationsAppendNothing(l, "recognizeVaultPayment", recognizeVaultPayment(l, v)))
 {
   if inv(l) && canRecognizeVaultPayment(l, v) {
     var k := vaultKey(v);

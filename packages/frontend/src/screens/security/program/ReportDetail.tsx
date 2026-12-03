@@ -1,5 +1,5 @@
 // spec/frontend/reportDetails.md, "Private report IDs scope both heading references"; spec/frontend/reportDetails.md, "An individual mount or close changes only its own submission"; spec/frontend/composition.md, "Each mounted report must belong to the authorized current account lifetime"
-import { Alert, Button, Disclosure, Field, Status, type StatusProps, Textarea } from "@repo/ui";
+import { Alert, Button, Disclosure, Field, Skeleton, Status, type StatusProps, Textarea } from "@repo/ui";
 import { RotateCcw } from "lucide-react";
 import { useState } from "react";
 import type { SubmissionView } from "@repo/security/client";
@@ -122,7 +122,7 @@ export function ReportDetail({ open, onOpenChange, detail, ...rest }: ReportDeta
     <Disclosure summary="Report" open={open} onOpenChange={onOpenChange}>
       <div className="flex flex-col gap-3 pt-2">
         {detail.status === "loading" ? (
-          <p role="status">Loading private report…</p>
+          <Skeleton shape="lines" count={5} label="Loading private report" />
         ) : detail.status === "ready" ? (
           <Loaded {...rest} detail={detail} />
         ) : (

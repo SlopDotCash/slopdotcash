@@ -10,7 +10,7 @@ import { outboundVia } from "@repo/platform/http"
 import { type Handler, internet } from "@repo/platform/testing/internet"
 import { asFetch } from "@repo/platform/testing/quotes"
 import { Graphql, graphqlClient } from "@repo/points/collect"
-import { type CensusOutcome, type ValueCensus, ValueInputs } from "@repo/ports/points"
+import { type ValueCensus, ValueInputs } from "@repo/ports/points"
 import { historyOrigin, workUnitHistoryPath } from "@repo/ports/slopbot"
 import { rebindHistoricalStandaloneReview } from "../src/value/collect/closedReview.vibe"
 import { collectValueInputs } from "../src/value/collect/inputs.vibe"
@@ -19,20 +19,33 @@ import type { RegisteredRepository } from "../src/value/evidence/types.vibe"
 import { valueRubricVersion } from "../src/value/inference/assessment.vibe"
 import { loadValuePolicy, verifyCurrentValueSource } from "../src/value/inference/publish.vibe"
 import { prepareWorkUnitEvidence } from "../src/value/workUnits/prepare.vibe"
-import { type SourceBinding, type WorkUnitRecord, workUnitIdentity, workUnitRecordVersion, workUnitSourceBindings } from "../src/value/workUnits/record.vibe"
+import { type WorkUnitRecord, workUnitIdentity, workUnitRecordVersion, workUnitSourceBindings } from "../src/value/workUnits/record.vibe"
 import type { WorkUnitSource } from "../src/value/workUnits/types.vibe"
-import { historyIdentity } from "./support/collectWorld.vibe"
-import { type Seeded, acceptanceRecorder, githubOver, mergedAt, patchCommitPages, policyOf, repository, requested, seeded } from "./support/evidenceWorker.vibe"
+import { historyIdentity, journalUnserved } from "./support/collectWorld.vibe"
+import { type Seeded, acceptanceRecorder, bindingOf, githubOver, mergedAt, outcomeOf, patchCommitPages, policyOf, producer, recordOf, repository, requested, seeded } from "./support/evidenceWorker.vibe"
 import { evidenceOf, githubOver as githubOverStack, noRetainedCopies, policyText, registered as registeredStack, repository as stackRepository, seeded as seededStack } from "./support/workUnitsWorker.vibe"
 
 const feedHost = new URL(historyOrigin).host
-const producer = { producerRevision: "c".repeat(40), model: { provider: "surplus", requested: "gpt-5.5", reported: "gpt-5.5" } }
 const absent = "PR_kwDOabsent99"
 const acquisitionRefusals = ["Public Git object acquisition refused", "Required merge reconstruction Git version unavailable"]
 
+interface FeedRow {
+  readonly sequence: number
+  readonly record_digest: string
+  readonly record_json: string
+  readonly recorded_at: string
+}
+
 interface Feed {
-  readonly joint: Map<number, ReadonlyArray<unknown>>
-  readonly single: Map<number, ReadonlyArray<unknown>>
+  readonly joint: Map<number, ReadonlyArray<FeedRow>>
+  readonly single: Map<number, ReadonlyArray<FeedRow>>
+  readonly journals?: false
+  readonly asked?: string[]
+}
+
+function journalOf(histories: Map<number, ReadonlyArray<FeedRow>>) {
+  const rows = new Map([...histories.values()].flat().map((row) => [row.record_digest, row] as const))
+  return [...rows.values()].sort((left, right) => left.sequence - right.sequence)
 }
 
 effect function same(actual: unknown, expected: unknown) {
@@ -43,6 +56,20 @@ function feedHandler(feed: Feed): Handler {
   return async (request) => {
     const url = new URL(request.url)
     const joint = url.pathname === workUnitHistoryPath
+    if (url.searchParams.has("journal")) {
+      if (feed.journals === false) return journalUnserved(url) ?? new WebResponse("not found", { status: 404 })
+      feed.asked?.push(`journal:${joint ? "joint" : "single"}`)
+      const rows = journalOf(joint ? feed.joint : feed.single)
+      return WebResponse.json({
+        schemaVersion: joint ? "slop-work-unit-journal:v1" : "slop-value-journal:v1",
+        ...historyIdentity(url),
+        records: url.searchParams.get("after") === "0" ? rows : [],
+        nextAfter: null,
+        throughSequence: Number(url.searchParams.get("through") ?? rows[rows.length - 1]?.sequence ?? 0),
+        totalRecords: rows.length,
+      })
+    }
+    feed.asked?.push(`${joint ? "joint" : "single"}:${url.searchParams.get("pull")}`)
     const pull = Number(url.searchParams.get("pull"))
     const records = (joint ? feed.joint : feed.single).get(pull) ?? []
     return WebResponse.json({
@@ -57,49 +84,12 @@ function feedHandler(feed: Feed): Handler {
 }
 
 effect function journalRows(records: ReadonlyArray<WorkUnitRecord>) {
-  const rows: Array<{ readonly sequence: number; readonly record_digest: string; readonly record_json: string; readonly recorded_at: string }> = []
+  const rows: FeedRow[] = []
   for (const [index, record] of records.entries()) {
     const json = JSON.stringify(record)
     rows.push({ sequence: index + 1, record_digest: try sha256Hex(json), record_json: json, recorded_at: "2026-11-12T00:00:00.000Z" })
   }
   return rows
-}
-
-function bindingOf(world: Seeded, pullRequestNodeId: string, pullRequestNumber: number): SourceBinding {
-  return {
-    repository,
-    repositoryNodeId: world.repositoryNodeId,
-    repositoryDatabaseId: 7397,
-    pullRequestNodeId,
-    pullRequestNumber,
-    headSha: world.head,
-    mergeSha: world.merge,
-    occurredAt: mergedAt,
-    policySha: world.base,
-    sourceDigest: "a".repeat(64),
-  }
-}
-
-function recordOf(world: Seeded, sources: ReadonlyArray<SourceBinding>): WorkUnitRecord {
-  return {
-    schemaVersion: workUnitRecordVersion,
-    projectId: policyOf(world).projectId,
-    sourceDigest: "b".repeat(64),
-    sources,
-    claims: [],
-    units: [],
-    rubricVersion: valueRubricVersion,
-    assessedAt: "2026-11-11T00:00:00.000Z",
-    supersedes: [],
-    legacyPredecessors: [],
-    revisionReason: null,
-    ...producer,
-  }
-}
-
-effect function outcomeOf(world: Seeded, number: number) {
-  const pull = try Effect.try(() => world.fake.world.pull(repository, number))
-  return { id: pull.nodeId, url: `https://github.com/${repository}/pull/${number}`, number, headRefOid: pull.headSha, updatedAt: pull.updatedAt, mergedAt, closedAt: null } satisfies CensusOutcome
 }
 
 effect function loaded(census: ValueCensus) {
@@ -207,17 +197,25 @@ describe('Recover complete history at a fixed sequence boundary (spec/slopbot/va
       try same({ json: jointOf(noOmission) }, { json: [[outcome.id, "unresolved", false, rows[0]?.record_digest]] })
     }
   }, 90_000)
-  it.live("a census source with a joint record is consumed and its member takes the joint decision, with no refusal", () => effect {
+  it.live("a census source with a joint record is consumed and its member takes the joint decision, with no refusal, the same from whole journals as page by page", () => effect {
     provide webCrypto {
-      const world = try seeded()
-      try patchCommitPages(world, world.head)
-      try patchCommitPages(world, world.merge)
-      const outcome = try outcomeOf(world, 1)
-      const rows = try journalRows([recordOf(world, [bindingOf(world, outcome.id, 1)])])
-      const result = try collected(world, { joint: new Map([[1, rows]]), single: new Map() }, { value: [outcome], attribution: [] })
-      const joint = jointOf(result)
-      const digest = rows[0]?.record_digest
-      try same({ kind: result.kind, members: joint.map(([id]) => id), consumed: joint.every(([, status, held, latest]) => (status === "incomplete" || status === "stale") && !held && latest === digest), single: "inputs" in result ? result.inputs.valueDecisions.length : -1 }, { kind: "loaded", members: [outcome.id], consumed: true, single: 0 })
+      const consumed = (journals: boolean) => effect {
+        const world = try seeded()
+        try patchCommitPages(world, world.head)
+        try patchCommitPages(world, world.merge)
+        const outcome = try outcomeOf(world, 1)
+        const rows = try journalRows([recordOf(world, [bindingOf(world, outcome.id, 1)])])
+        const asked: string[] = []
+        const feed: Feed = journals ? { joint: new Map([[1, rows]]), single: new Map(), asked } : { joint: new Map([[1, rows]]), single: new Map(), journals: false, asked }
+        const result = try collected(world, feed, { value: [outcome], attribution: [] })
+        const digest = rows[0]?.record_digest
+        return { asked, kind: result.kind, single: "inputs" in result ? result.inputs.valueDecisions.length : -1, joint: jointOf(result).map(([id, status, held, latest]) => [id === outcome.id, status, held, latest === digest]) }
+      }
+      const copied = try consumed(true)
+      const paged = try consumed(false)
+      try same({ pageByPage: { ...paged, asked: [] }, asked: [copied.asked, paged.asked] }, { pageByPage: { ...copied, asked: [] }, asked: [["journal:joint", "journal:single"], ["joint:1", "single:1"]] })
+      const [member] = copied.joint
+      try same({ kind: copied.kind, members: copied.joint.length, consumed: member !== undefined && member[0] && (member[1] === "incomplete" || member[1] === "stale") && !member[2] && member[3], single: copied.single }, { kind: "loaded", members: 1, consumed: true, single: 0 })
     }
   })
 

@@ -8,7 +8,7 @@ export const leaderboardMethodology: Methodology = {
       "id": "merged-pull-request",
       "points": "micro 10; small 30; medium 90; large 240; XL 450; exceptional 750",
       "cap": "uncapped; related or split pull requests share one workUnitId",
-      "qualification": "Pull request merged during the rolling window. Unratified work merged before 2026-10-01 receives provisional micro credit and later work provisional small credit; other tiers require an immutable exact-head maintainer slop-score record. Divide the unchanged total by primary authors' accepted additions plus deletions on every base branch, rounding in whole Points. Each commit scores only in its earliest accepted source; opening or merging the PR alone earns no share."
+      "qualification": "Pull request merged during the rolling window. Unratified work merged before 2026-10-01 receives provisional micro credit and later work provisional small credit; other tiers require an immutable exact-head maintainer slop-score record. Divide the unchanged total by primary authors' accepted additions plus deletions on every base branch, rounding in whole Points. Each commit scores only in its earliest accepted source; opening or merging the PR alone earns no share. From 2026-12-01, a merge whose author uploaded a qualifying private-trace-v4 session for it adds a separate trace-doubling event equal to the author's own share, once per work unit."
     },
     {
       "id": "resolved-issue",

@@ -20,7 +20,9 @@ supplies `GroupEvidence` for the exact PRs and accepted commits it names; its
 and commit hashes (an adapter obligation). The freeze comes from monthly
 settlement through [periods](./periods.md). The [allocation](./allocation.md)
 divides a unit's value; the [Points journal](./journal.md) owns one copy of
-this machine and records each unit's shares.
+this machine and records each unit's shares. From reward month 2026-12 the
+journal also doubles a trace owner's own share of a unit once, however many
+of the unit's PRs carry a qualifying trace.
 
 ## Story: Value one logical work unit once
 
@@ -112,6 +114,11 @@ pure def alwaysPromotionDigestsPresent(s: Units): bool =
 
 A unit is accepted with the instant of its accepted merge, which fixes its
 reward month. Only settlement's freeze of that project and month freezes it.
+A group whose accepted sources fall in more than one UTC month is not valued
+as one unit. Each of its sources keeps its own accepted merge and reward
+month and takes the minimum unless a maintainer ratified it, so work
+accepted in one month is never credited again through a source accepted in a
+later month. Operator decision, 2 December 2026.
 
 ```quint
 pure def canAccept(s: Units, unit: int, at: int): bool =

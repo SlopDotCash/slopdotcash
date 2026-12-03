@@ -1,11 +1,10 @@
-// spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"; spec/operations/notifications.md, "Story: Read, acknowledge and escalate private case notices"; spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/operations/notifications.md, "The Inbox shows one delivery word and never the address, digest, provider reference or attempt count"; spec/operations/moderation.md, "Every open rechecks the current roster and refuses a stale or unavailable check"; spec/slopbot/assessmentInbox.md, "A read captures its actor, exact registry binding and response route"
+// spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"; spec/operations/notifications.md, "Story: Read, acknowledge and escalate private case notices"; spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/operations/notifications.md, "The Inbox shows one delivery word and never the address, digest, provider reference or attempt count"; spec/operations/moderation.md, "Every open rechecks the current roster and refuses a stale or unavailable check"
 import { first, rows, sql } from "@repo/platform/d1"
 import { Caller, handle, handleRaw, jsonBody, sameOriginWrite, strictBody } from "@repo/platform/http"
 import { Roles } from "@repo/platform/roles"
 import type { Access, Route } from "@repo/platform/route"
 import { Conflict } from "@repo/platform/stored"
 import { AuthorityUnavailable, SecurityNoticeAccess } from "@repo/ports/security"
-import { AssessmentQueue } from "@repo/ports/slopbot"
 import { Rejected } from "../../gen/operations__notifications.effect.vibe"
 import { AcknowledgeFields, acknowledgeCaseNotice, appealPrefix, isNotificationEventKey, listNotices, markNoticesRead, maxNotificationMark, openAppealReview, openScamReview, otherInboxMethods, scamReviewPrefix } from "../client/inbox.vibe"
 import { postSecurityCasesByIdAcknowledge } from "../client/refusals.vibe"
@@ -72,10 +71,7 @@ effect function listed(query: URLSearchParams) {
   const text = query.get("cursor")
   const cursor = text === null ? undefined : try cursorOf(text)
   if (text !== null && cursor === undefined) throw refused(refusals.invalidCursor)
-  const page = try inboxPage(actor.githubId, try moderator(actor.githubId), cursor)
-  const github = (try Caller).current() catch effect () => undefined
-  if (github === undefined) return page
-  return { ...page, incompleteAssessments: try (try AssessmentQueue).bundled(actor, query) }
+  return try inboxPage(actor.githubId, try moderator(actor.githubId), cursor)
 }
 
 function markedKeys(input: unknown): ReadonlyArray<string> | undefined {

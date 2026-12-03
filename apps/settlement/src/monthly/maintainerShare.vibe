@@ -7,6 +7,7 @@ import type { Amount } from "../../gen/settlement__money.ts"
 import { type Period, formatPeriod, periodStartSeconds } from "../kernels/calendar.ts"
 import { type CountedRepository, type DecisionsRead, DecisionsUnread, MaintainerDecisions } from "./maintainerDecisions.vibe"
 import type { MonthlyManifest, StoredShare, StoredShareRow } from "./store.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 export interface ShareSplit extends StoredShare {
   readonly record: DecisionRecord
@@ -73,7 +74,7 @@ export effect function splitMonth(input: ShareInput) {
   const machine = try shareMonth({ ...initial, period: input.period, setting: input.basisPoints, monthShare: input.basisPoints })
 
   effect function sent(event: Event, by: string) {
-    return machine.send(event, by) catch effect () => {
+    return machine.send(event, signedIn(by)) catch effect () => {
       throw new DecisionsUnread({ reason: "Maintainer decision record is invalid" })
     }
   }

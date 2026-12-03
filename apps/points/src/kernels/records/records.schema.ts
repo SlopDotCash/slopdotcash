@@ -14,6 +14,7 @@ const amount = Schema.Int;
 
 export const Category = Schema.Literals([
   "merged-pull-request",
+  "trace-doubling",
   "resolved-issue",
   "material-test-change",
   "evidence",

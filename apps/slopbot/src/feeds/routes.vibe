@@ -1,4 +1,4 @@
-// spec/slopbot/publicFeeds.md, "Feeds serve only registered history repositories with strictly validated cursors, 100 items per page and no-store"; spec/slopbot/publicFeeds.md, "Each feed keeps its published schema id: slop-penalties:v1, slop-penalty-history:v1, slop-value-history:v1, slop-work-unit-history:v1"; spec/slopbot/publicFeeds.md, "A joint work-unit page requires a through bound"; spec/slopbot/valueHistory.md, "Each page agrees with the first through sequence and total count"
+// spec/slopbot/publicFeeds.md, "Feeds serve only registered history repositories with strictly validated cursors, 100 items per page and no-store"; spec/slopbot/publicFeeds.md, "Each feed keeps its published schema id: slop-penalties:v1, slop-penalty-history:v1, slop-value-history:v1, slop-work-unit-history:v1"; spec/slopbot/publicFeeds.md, "A joint work-unit page requires a through bound"; spec/slopbot/valueHistory.md, "Each page agrees with the first through sequence and total count"; spec/slopbot/publicFeeds.md, "A whole-journal page serves one registered repository's records up to a through bound"
 import { type D1, first, sql } from "@repo/platform/d1"
 import { handleRaw } from "@repo/platform/http"
 import { RegistryManifests } from "@repo/ports/backend"
@@ -7,7 +7,7 @@ import type { FeedAnswer, FeedQuery, FeedRoute, HistoryFlag } from "../../gen/sl
 import { feedAnswer, feedPageSize, hasNextPage, pageRecords } from "../../gen/slopbot__publicFeeds.effect.vibe"
 import { health, penalties, valueAssessments, workUnitAssessments } from "../client/feeds.vibe"
 import { slopbotGetV1Penalties, slopbotGetV1ValueAssessments } from "../client/refusals.vibe"
-import { type HistoryRepository, HistoryUnreadable, parsedJson, valueHistoryPage, workUnitHistoryPage } from "../value/history/read.vibe"
+import { type HistoryRepository, HistoryUnreadable, parsedJson, valueHistoryPage, valueJournalPage, workUnitHistoryPage, workUnitJournalPage } from "../value/history/read.vibe"
 
 interface RefusalRow {
   readonly status: number
@@ -43,6 +43,8 @@ const asked: FeedQuery = {
   throughPresent: false,
   throughWellFormed: true,
   through: 0,
+  journalFlag: "FlagAbsent",
+  pullPresent: false,
 }
 
 schema ManifestRepository { id: string; aliases?: ReadonlyArray<string>; nodeId?: string }
@@ -146,9 +148,10 @@ effect function penaltyFeed(query: URLSearchParams) {
 
 effect function historyFeed(route: FeedRoute, query: URLSearchParams) {
   const joint = route === "WorkUnitHistoryFeed"
+  const journal = historyFlagOf(query.get("journal"))
   const pullText = query.get("pull") ?? ""
   const afterText = query.get("after") ?? "0"
-  const throughText = joint ? query.get("through") : null
+  const throughText = joint || journal === "FlagOne" ? query.get("through") : null
   const nodeId = query.get("repositoryNodeId")
   const pull = integerOf(pullText, positivePattern)
   const after = integerOf(afterText, naturalPattern)
@@ -164,10 +167,16 @@ effect function historyFeed(route: FeedRoute, query: URLSearchParams) {
     throughPresent: throughText !== null,
     throughWellFormed: through !== undefined,
     through: through ?? 0,
+    journalFlag: journal,
+    pullPresent: query.has("pull"),
   }
   return try served(facts, historyRefusals, registeredRepository(query.get("repository") ?? "", nodeId), (repository, schemaId) => effect {
     const number = pull ?? 0
     const from = after ?? 0
+    if (journal === "FlagOne") {
+      const whole = joint ? try workUnitJournalPage(repository, from, through ?? null) : try valueJournalPage(repository, from, through ?? null)
+      return { schemaVersion: schemaId, repository: repository.id, repositoryNodeId: repository.nodeId, ...whole }
+    }
     const page = joint ? try workUnitHistoryPage(repository, number, from, through ?? null) : try valueHistoryPage(repository, number, from)
     return { schemaVersion: schemaId, repository: repository.id, repositoryNodeId: repository.nodeId, pullRequestNumber: number, ...page }
   })

@@ -57,9 +57,9 @@ export function RepositoryChoice({ selected, onChoose, list, onRetryList, error,
           name="repository"
           value={option}
           error={error}
-          disabled={list.status === "loading"}
+          loading={list.status === "loading" ? "Loading repositories" : undefined}
           options={[
-            ["", list.status === "loading" ? "Loading repositories…" : "Choose a repository"],
+            ["", "Choose a repository"],
             ...(option && !repositories.some((entry) => entry.repository === option) ? [[option, option] as const] : []),
             ...repositories.map((entry) => [entry.repository, entry.repository] as const),
             [other, "Enter repository…"],

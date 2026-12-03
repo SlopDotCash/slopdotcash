@@ -34,6 +34,7 @@ export const meta: ComponentMeta<SubmissionCardProps> = {
     Collapsed: { expanded: false },
     DepositNeeded: { deposit: <DepositLineView status={{ state: "needed", amountText: "395 SLOP", payPath: "/fee/report/sc_0123456789abcdef" }} end={{ status: "settled", href: null }} /> },
   },
+  decorator: (story) => <ul>{story()}</ul>,
   play: {
     // spec/security/forwarding.md, "Each request uses its own exact row revision and a reporter-only v1 grant"
     Default: async () => {

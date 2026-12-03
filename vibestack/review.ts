@@ -1,8 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import type * as TS from "typescript";
+import { loadConfig } from "./config.ts";
+import { lasting } from "./installed.ts";
 import { readSpecs, isStd, bareQuint as bare, heading, type Import, type Spec, type Story, type Rule } from "./parse.ts";
-import { short, readSrc, indent, writeWhole, citations, tsApi } from "./util.ts";
+import { sha, short, readSrc, indent, writeWhole, citations, tsApi, type Citation, type SrcFile } from "./util.ts";
 import { DECLASSIFY } from "./gen/secrecy.ts";
 
 /**
@@ -13,34 +15,53 @@ import { DECLASSIFY } from "./gen/secrecy.ts";
  */
 export interface Accepted { text: string; unproved: string[] }
 export interface ReviewLock { version: 1; specs: Record<string, Lock>; contracts: Record<string, string>; unproved: Record<string, Accepted> }
-export const ledgerFile = (root: string) => path.join(root, "spec/lock.json");
+export const ledgerFile = (root: string) => path.join(root, loadConfig(root).spec.dir, "lock.json");
 const emptyLock = (): ReviewLock => ({ version: 1, specs: {}, contracts: {}, unproved: {} });
-export type ReviewSpec = Pick<Spec, "file" | "name" | "preamble" | "rules" | "stories" | "uses">;
+export type ReviewSpec = Pick<Spec, "file" | "name" | "preamble" | "rules" | "stories" | "uses"> & Partial<Pick<Spec, "kinds" | "instances">>;
+/** Every spec a spec imports: those whose definitions its module takes, and the kinds its instances are of. */
+const importsOf = (spec: ReviewSpec): Import[] => (spec.kinds?.length ? [...spec.uses, ...spec.kinds] : spec.uses);
 
 /** One versioned ledger owns review and proof acceptance for the entire spec tree. A check reads it once and passes it on. */
 export function readReviewLock(root: string): ReviewLock {
-  const file = ledgerFile(root);
+  const specDir = loadConfig(root).spec.dir;
+  const file = path.join(root, specDir, "lock.json");
   if (!fs.existsSync(file)) return emptyLock();
   const data = JSON.parse(fs.readFileSync(file, "utf8"));
   const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
   const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
+  const specPrefix = `${specDir}/`;
+  const validSpecKey = (key: string) => key.startsWith(specPrefix) && key.endsWith(".md") && key.length > specPrefix.length + 3;
   if (!object(data) || data.version !== 1 || !object(data.specs) || !object(data.contracts) || !object(data.unproved)
-    || Object.entries(data.specs).some(([file, rules]) => !/^spec\/.+\.md$/.test(file) || !object(rules) || Object.values(rules).some((v) => !strings(v)))
+    || Object.entries(data.specs).some(([specFile, rules]) => !validSpecKey(specFile) || !object(rules) || Object.values(rules).some((v) => !strings(v)))
     || Object.values(data.contracts).some((v) => typeof v !== "string")
     || Object.values(data.unproved).some((v) => !object(v) || typeof v.text !== "string" || !strings(v.unproved)))
-    throw new Error("spec/lock.json has an unsupported version or invalid review records");
+    throw new Error(`${specDir}/lock.json has an unsupported version or invalid review records`);
   return data as unknown as ReviewLock;
 }
 
-/** Publish all sections together; an interrupted write cannot leave half a ledger. */
-const writeReviewLock = (root: string, lock: ReviewLock) => writeWhole(ledgerFile(root), JSON.stringify(lock, null, 2) + "\n");
+const lockText = (lock: ReviewLock) => JSON.stringify(lock, null, 2) + "\n";
+/** Whether writing this ledger would change the file on disk, which `check --frozen` refuses. */
+export function changesLedger(root: string, lock: ReviewLock): boolean {
+  const file = ledgerFile(root);
+  return !fs.existsSync(file) || fs.readFileSync(file, "utf8") !== lockText(lock);
+}
+/** Publish all sections together; an interrupted write cannot leave half a ledger, and an unchanged one is left as it is. */
+export function writeReviewLock(root: string, lock: ReviewLock) {
+  if (changesLedger(root, lock)) writeWhole(ledgerFile(root), lockText(lock));
+}
 /** Prose may be re-wrapped without becoming a different sentence. Code may not: a line break can end a comment. */
 const proseFingerprint = (prose: string) => short(prose.replace(/\s+/g, " ").trim());
-const fingerprint = (r: Rule): [string, string] => [proseFingerprint(r.prose), short(r.code.split("\n").map((l) => l.trimEnd()).join("\n").trim())];
+const fingerprintCache = new WeakMap<Rule, readonly [string, string]>();
+const fingerprint = (r: Rule): readonly [string, string] => {
+  let cached = fingerprintCache.get(r);
+  if (!cached) {
+    cached = [proseFingerprint(r.prose), short(r.code.split("\n").map((l) => l.trimEnd()).join("\n").trim())];
+    fingerprintCache.set(r, cached);
+  }
+  return cached;
+};
 /** A story is recorded under its heading, which no rule's key can be. */
 const storyKey = (s: Story) => `## ${s.title}`;
-/** Story titles are unique (see parseSpec), so a story's rules are the ones filed under its title. */
-const rulesOf = (spec: ReviewSpec, s: Story) => spec.rules.filter((r) => r.story === s.title);
 
 /** The identifiers a piece of Quint mentions, outside comments and strings: `A::n` as a qualified pair, every other one bare. */
 function mentions(code: string): { bare: Set<string>; qualified: [string, string][] } {
@@ -48,8 +69,11 @@ function mentions(code: string): { bare: Set<string>; qualified: [string, string
   const rest = bare(code).replace(/([A-Za-z_]\w*)\s*::\s*([A-Za-z_]\w*)/g, (_, q, n) => { qualified.push([q, n]); return " "; });
   return { bare: new Set(rest.match(/[A-Za-z_]\w*/g) ?? []), qualified };
 }
+const definesCache = new WeakMap<Rule, string[]>();
 /** The names a rule's Quint defines: its definitions and types, and the variants of its sum types. */
 export function defines(rule: Rule): string[] {
+  let cached = definesCache.get(rule);
+  if (cached) return cached;
   const variants: string[] = [];
   let inType = false;
   for (const line of bare(rule.code).split("\n")) {
@@ -59,7 +83,9 @@ export function defines(rule: Rule): string[] {
     const after = declared ? line.slice(line.indexOf("=") + 1) : line;
     for (const m of after.matchAll(/(?:^|\|)\s*([A-Z]\w*)\s*(?=\(|\||$)/g)) variants.push(m[1]);
   }
-  return [...rule.defs, ...variants];
+  cached = [...rule.defs, ...variants];
+  definesCache.set(rule, cached);
+  return cached;
 }
 const definedIn = new WeakMap<ReviewSpec, Map<string, Rule[]>>();
 function namesOf(spec: ReviewSpec): Map<string, Rule[]> {
@@ -75,6 +101,120 @@ function namesOf(spec: ReviewSpec): Map<string, Rule[]> {
 /** A rule whose Quint another rule's Quint relies on, and the names it is relied on for. */
 interface Dependency { spec: ReviewSpec; rule: Rule; names: Set<string> }
 
+const mentionsCache = new WeakMap<Rule, { bare: Set<string>; qualified: [string, string][] }>();
+function ruleMentions(rule: Rule): { bare: Set<string>; qualified: [string, string][] } {
+  let found = mentionsCache.get(rule);
+  if (!found) {
+    found = mentions(rule.code);
+    mentionsCache.set(rule, found);
+  }
+  return found;
+}
+const specsByNameCache = new WeakMap<readonly ReviewSpec[], Map<string, ReviewSpec>>();
+function specsByName(specs: readonly ReviewSpec[]): Map<string, ReviewSpec> {
+  let index = specsByNameCache.get(specs);
+  if (!index) {
+    index = new Map(specs.map((spec) => [spec.name, spec]));
+    specsByNameCache.set(specs, index);
+  }
+  return index;
+}
+
+interface UseIndex {
+  stars: Import[];
+  byName: Map<string, Import[]>;
+  byAlias: Map<string, Import[]>;
+}
+const usesIndexCache = new WeakMap<ReviewSpec, UseIndex>();
+function usesOf(spec: ReviewSpec): UseIndex {
+  let index = usesIndexCache.get(spec);
+  if (!index) {
+    const stars: Import[] = [];
+    const byName = new Map<string, Import[]>();
+    const byAlias = new Map<string, Import[]>();
+    for (const u of importsOf(spec)) {
+      if (u.star) stars.push(u);
+      else {
+        for (const n of u.names) {
+          const list = byName.get(n);
+          if (list) list.push(u);
+          else byName.set(n, [u]);
+        }
+      }
+      const alias = u.alias ?? u.module;
+      const aliasList = byAlias.get(alias);
+      if (aliasList) aliasList.push(u);
+      else byAlias.set(alias, [u]);
+    }
+    index = { stars, byName, byAlias };
+    usesIndexCache.set(spec, index);
+  }
+  return index;
+}
+
+interface DirectDep { key: string; spec: ReviewSpec; rule: Rule; names: string[] }
+type RuleCache<T> = WeakMap<readonly ReviewSpec[], WeakMap<ReviewSpec, WeakMap<Rule, T>>>;
+const directDepsCache: RuleCache<DirectDep[]> = new WeakMap();
+const dependenciesCache: RuleCache<Dependency[]> = new WeakMap();
+
+function ruleCacheFor<T>(root: RuleCache<T>, specs: readonly ReviewSpec[], spec: ReviewSpec): WeakMap<Rule, T> {
+  let bySpec = root.get(specs);
+  if (!bySpec) root.set(specs, bySpec = new WeakMap());
+  let byRule = bySpec.get(spec);
+  if (!byRule) bySpec.set(spec, byRule = new WeakMap());
+  return byRule;
+}
+
+function directDependencies(spec: ReviewSpec, rule: Rule, specs: readonly ReviewSpec[], byName: Map<string, ReviewSpec>): DirectDep[] {
+  const byRule = ruleCacheFor(directDepsCache, specs, spec);
+  const cached = byRule.get(rule);
+  if (cached) return cached;
+
+  const homes = (from: readonly Import[], n: string) => {
+    const out: (readonly [ReviewSpec, Rule])[] = [];
+    for (const u of from) {
+      const d = byName.get(u.module);
+      const defs = d && namesOf(d).get(n);
+      if (defs) for (const x of defs) out.push([d, x] as const);
+    }
+    return out;
+  };
+  const { bare: names, qualified } = ruleMentions(rule);
+  const sNames = namesOf(spec);
+  const sUses = usesOf(spec);
+  const unqualified = (n: string) => {
+    const own = sNames.get(n);
+    if (own) return own.map((x) => [spec, x] as const);
+    const named = sUses.byName.get(n);
+    if (!sUses.stars.length) return named ? homes(named, n) : [];
+    if (!named) return homes(sUses.stars, n);
+    return [...homes(sUses.stars, n), ...homes(named, n)];
+  };
+  const edges = new Map<string, { spec: ReviewSpec; rule: Rule; names: Set<string> }>();
+  const add = (n: string, at: readonly (readonly [ReviewSpec, Rule])[]) => {
+    for (const [ds, dr] of at) {
+      if (dr === rule) continue;
+      const key = `${ds.file}\0${dr.key}`;
+      const existing = edges.get(key);
+      if (existing) existing.names.add(n);
+      else edges.set(key, { spec: ds, rule: dr, names: new Set([n]) });
+    }
+  };
+  for (const n of names) add(n, unqualified(n));
+  for (const [q, n] of qualified) {
+    const via = sUses.byAlias.get(q);
+    add(`${q}::${n}`, via ? homes(via, n) : [...unqualified(n), ...homes(importsOf(spec), n)]);
+  }
+  // An instance must meet every rule of its kind, whichever it names: a change to any of them is a change to what it means.
+  for (const instance of spec.instances ?? []) if (rule.defs.includes(instance.name)) for (const kind of spec.kinds ?? []) {
+    const of = byName.get(kind.module);
+    if (of && namesOf(of).has(instance.type.split("::").pop()!)) add(instance.type, of.rules.map((x) => [of, x] as const));
+  }
+  const result = [...edges].map(([key, e]): DirectDep => ({ key, spec: e.spec, rule: e.rule, names: [...e.names] }));
+  byRule.set(rule, result);
+  return result;
+}
+
 /**
  * The rules whose Quint `rule` relies on, directly or through others, in its own spec and in the specs it imports.
  * A bare name is looked up first in the spec that mentions it, then in the specs that one imports with `.*` or by that
@@ -82,34 +222,37 @@ interface Dependency { spec: ReviewSpec; rule: Rule; names: Set<string> }
  * conservative: an identifier that happens to share a definition's name counts as a use of it.
  */
 export function dependencies(spec: ReviewSpec, rule: Rule, specs: readonly ReviewSpec[]): Dependency[] {
+  const byRule = ruleCacheFor(dependenciesCache, specs, spec);
+  const cached = byRule.get(rule);
+  if (cached) return cached;
+
+  const byName = specsByName(specs);
   const found = new Map<string, Dependency>();
-  const homes = (from: Import[], n: string) => from.flatMap((u) => {
-    const d = specs.find((x) => x.name === u.module);
-    return d ? (namesOf(d).get(n) ?? []).map((x) => [d, x] as const) : [];
-  });
-  const visit = (s: ReviewSpec, r: Rule) => {
-    const { bare: names, qualified } = mentions(r.code);
-    const unqualified = (n: string) => {
-      const own = namesOf(s).get(n);
-      return own ? own.map((x) => [s, x] as const) : homes(s.uses.filter((u) => u.star || u.names.includes(n)), n);
-    };
-    const uses: [string, (readonly [ReviewSpec, Rule])[]][] = [...names].map((n) => [n, unqualified(n)]);
-    for (const [q, n] of qualified) {
-      const via = s.uses.filter((u) => (u.alias ?? u.module) === q);
-      uses.push([`${q}::${n}`, via.length ? homes(via, n) : [...unqualified(n), ...homes(s.uses, n)]]);
+  const addFound = (key: string, ds: ReviewSpec, dr: Rule, names: Iterable<string>): boolean => {
+    if (dr === rule) return false;
+    const seen = found.get(key);
+    if (seen) {
+      for (const n of names) seen.names.add(n);
+      return false;
     }
-    for (const [n, at] of uses)
-      for (const [ds, dr] of at) {
-        if (dr === r || dr === rule) continue;
-        const key = `${ds.file}\0${dr.key}`;
-        const seen = found.get(key);
-        if (seen) { seen.names.add(n); continue; }
-        found.set(key, { spec: ds, rule: dr, names: new Set([n]) });
-        visit(ds, dr);
+    found.set(key, { spec: ds, rule: dr, names: new Set(names) });
+    return true;
+  };
+  const visit = (s: ReviewSpec, r: Rule) => {
+    for (const edge of directDependencies(s, r, specs, byName)) {
+      if (!addFound(edge.key, edge.spec, edge.rule, edge.names)) continue;
+      const subCached = dependenciesCache.get(specs)?.get(edge.spec)?.get(edge.rule);
+      if (subCached && !subCached.some((d) => d.rule === rule)) {
+        for (const dep of subCached) addFound(`${dep.spec.file}\0${dep.rule.key}`, dep.spec, dep.rule, dep.names);
+      } else {
+        visit(edge.spec, edge.rule);
       }
+    }
   };
   visit(spec, rule);
-  return [...found.values()];
+  const result = [...found.values()];
+  byRule.set(rule, result);
+  return result;
 }
 /** One fingerprint for the Quint of every rule a rule relies on; undefined if it relies on none. */
 const dependencyFingerprint = (deps: Dependency[]) =>
@@ -135,16 +278,23 @@ const ASKS = {
   "contract changed": "confirm its //@ annotations still say what the code must guarantee",
   "contract removed": "confirm the file is no longer meant to be proved",
 };
-export const showPending = (p: Pending) => `${p.where}\n      ${p.status}${p.note ?? ""}: ${ASKS[p.status]}${p.cited?.length ? `\n      cited by ${p.cited.join(", ")}: read them again against it` : ""}`;
+const showCited = (p: Pending) => (p.cited?.length ? `\n      cited by ${p.cited.join(", ")}: read them again against it` : "");
+export const showPending = (p: Pending) => `${p.where}\n      ${p.status}${p.note ?? ""}: ${ASKS[p.status]}${showCited(p)}`;
+/** An item the check has recorded: what moved, with no request left but to read again what cites it. */
+export const showRecorded = (p: Pending) => `${p.where}\n      recorded: ${p.status}${p.note ?? ""}${showCited(p)}`;
 
 export type Lock = Record<string, string[]>;
+const loadedLocks = new WeakSet<Map<string, Lock>>();
 /** A spec's ledger. `locks` remembers the ones read, for a caller that reads many in a row while none of them changes. */
 const readLock = (root: string, file: string, locks: Map<string, Lock>): Lock => {
   const known = locks.get(file);
   if (known) return known;
-  const all = readReviewLock(root).specs;
-  for (const [file, value] of Object.entries(all)) locks.set(file, value);
-  const lock = all[file] ?? {};
+  if (!loadedLocks.has(locks)) {
+    loadedLocks.add(locks);
+    const all = readReviewLock(root).specs;
+    for (const [k, value] of Object.entries(all)) if (!locks.has(k)) locks.set(k, value);
+  }
+  const lock = locks.get(file) ?? {};
   locks.set(file, lock);
   return lock;
 };
@@ -152,11 +302,11 @@ const readLock = (root: string, file: string, locks: Map<string, Lock>): Lock =>
 /** The ledger key an item to reconcile is recorded under. */
 export const pendingKey = (p: Pending) => p.rule?.key ?? (p.story ? storyKey(p.story) : p.where.includes("  ") ? p.where.slice(p.where.indexOf("  ") + 2) : "@document");
 
-export function citationLookup(root: string) {
+export function citationLookup(root: string, precomputed?: readonly Citation[]) {
   let byRule: Map<string, string[]> | undefined;
   return (file: string, title: string) => {
     if (!byRule) {
-      const rows = citations(root);
+      const rows = precomputed ?? citations(root);
       byRule = new Map();
       for (const { spec, heading, at } of rows) {
         const key = `${spec}\0${heading}`;
@@ -170,7 +320,7 @@ export function citationLookup(root: string) {
 }
 
 /**
- * Stories and rules to reconcile since `accept`. A rule's model is its own Quint and that of every rule it relies
+ * Stories and rules to reconcile since the review was last recorded. A rule's model is its own Quint and that of every rule it relies
  * on (see `dependencies`), so a change to a helper, a type or an imported definition flags every rule that uses it.
  */
 export function pending(root: string, spec: ReviewSpec, specs: readonly ReviewSpec[] = readSpecs(root), locks = new Map<string, Lock>(), citedAt = citationLookup(root)): Pending[] {
@@ -179,10 +329,24 @@ export function pending(root: string, spec: ReviewSpec, specs: readonly ReviewSp
   const document = proseFingerprint(spec.preamble);
   if (lock["@document"]?.[0] !== document && (spec.preamble.trim() || lock["@document"]))
     out.push({ where: spec.file, status: "document changed", lines: [spec.preamble.trim()] });
+  const rulesByStory = new Map<string, Rule[]>();
+  const ruleKeys = new Set<string>();
+  for (const r of spec.rules) {
+    ruleKeys.add(r.key);
+    if (r.story !== undefined) {
+      const list = rulesByStory.get(r.story);
+      if (list) list.push(r);
+      else rulesByStory.set(r.story, [r]);
+    }
+  }
+  const storyKeys = new Set<string>();
   for (const s of spec.stories) {
-    const was = lock[storyKey(s)];
-    const status = !rulesOf(spec, s).length ? "story has no rules" : !was ? "new story" : was[0] !== proseFingerprint(s.prose) ? "story changed" : undefined;
-    if (status) out.push({ where: `${spec.file}:${s.line}  ${s.title}`, story: s, status, lines: rulesOf(spec, s).map(heading) });
+    const key = storyKey(s);
+    storyKeys.add(key);
+    const storyRules = rulesByStory.get(s.title) ?? [];
+    const was = lock[key];
+    const status = !storyRules.length ? "story has no rules" : !was ? "new story" : was[0] !== proseFingerprint(s.prose) ? "story changed" : undefined;
+    if (status) out.push({ where: `${spec.file}:${s.line}  ${s.title}`, story: s, status, lines: storyRules.map(heading) });
   }
   for (const rule of spec.rules) {
     const [prose, code] = fingerprint(rule);
@@ -201,14 +365,16 @@ export function pending(root: string, spec: ReviewSpec, specs: readonly ReviewSp
         : was[1] === code ? (was.length < 3 ? " (what it relies on was not recorded before)" : " through a definition it relies on") : undefined;
     }
     // A way out for a secret is named whenever it is new or changed (gen/secrecy.ts).
-    const outlet = rule.defs.filter((d) => DECLASSIFY.test(d));
-    if (status && outlet.length) note = `${note ?? ""}, and declassifies a secret through ${outlet.join(", ")}`;
+    if (status) {
+      const outlet = rule.defs.filter((d) => DECLASSIFY.test(d));
+      if (outlet.length) note = `${note ?? ""}, and declassifies a secret through ${outlet.join(", ")}`;
+    }
     // A rule whose meaning moved is read again with the tests and shell code that cite it, in every package.
     const cited = status?.includes("changed") ? citedAt(spec.file, heading(rule)) : [];
     if (status) out.push({ where: `${spec.file}:${rule.line}  ${rule.key}`, rule, status, note, ...cited.length ? { cited } : {} });
   }
   for (const key of Object.keys(lock))
-    if (key !== "@document" && !spec.rules.some((r) => r.key === key) && !spec.stories.some((s) => storyKey(s) === key)) out.push({ where: `${spec.file}  ${key}`, status: "removed or renamed" });
+    if (key !== "@document" && !ruleKeys.has(key) && !storyKeys.has(key)) out.push({ where: `${spec.file}  ${key}`, status: "removed or renamed" });
   return out;
 }
 
@@ -219,7 +385,8 @@ function reviewed(spec: Spec, specs: Spec[]): Lock {
     ...spec.stories.map((s) => ({ line: s.line, key: storyKey(s), value: [proseFingerprint(s.prose)] })),
     ...spec.rules.map((r) => {
       const deps = dependencyFingerprint(dependencies(spec, r, specs));
-      return { line: r.line, key: r.key, value: deps ? [...fingerprint(r), deps] : fingerprint(r) };
+      const fp = fingerprint(r);
+      return { line: r.line, key: r.key, value: deps ? [fp[0], fp[1], deps] : [fp[0], fp[1]] };
     }),
   ].sort((a, b) => a.line - b.line);
   return { "@document": [proseFingerprint(spec.preamble)], ...Object.fromEntries(entries.map((e) => [e.key, e.value])) };
@@ -234,30 +401,56 @@ export function acceptReviews(root: string, spec: Spec, specs: Spec[] = readSpec
 
 /** Deleted specs remain reviewable until the whole snapshot is accepted. */
 export function pendingSpecs(root: string, specs: readonly ReviewSpec[], lock = readReviewLock(root)): Pending[] {
-  return Object.keys(lock.specs).filter((file) => !specs.some((s) => s.file === file))
+  const present = new Set(specs.map((s) => s.file));
+  return Object.keys(lock.specs).filter((file) => !present.has(file))
     .map((file) => ({ where: file, status: "removed or renamed" }));
 }
 
 /**
- * Atomically record the exact spec and source snapshot checked by accept. Every spec, std/ libraries included, is what
+ * The ledger that records the exact spec and source snapshot a check checked. Every spec, std/ libraries included, is what
  * a rule's dependencies are fingerprinted against, as `pending` does; only the project's own specs are recorded.
  */
-export function acceptAllReviews(root: string, specs: Spec[], src = readSrc(root), lock = readReviewLock(root)) {
-  lock.specs = Object.fromEntries(specs.filter((spec) => !isStd(spec.file)).map((spec) => [spec.file, reviewed(spec, specs)]));
-  lock.contracts = contractLedger(contracts(root, src));
-  writeReviewLock(root, lock);
-}
+export const reviewedLock = (root: string, specs: Spec[], src: SrcFile[], lock: ReviewLock): ReviewLock => ({
+  ...lock,
+  specs: Object.fromEntries(specs.filter((spec) => !isStd(spec.file)).map((spec) => [spec.file, reviewed(spec, specs)])),
+  contracts: contractLedger(contracts(root, src)),
+});
 
 // --- the contracts of hand-written verified code ------------------------------------
+
+const SOURCE_FILE_CACHE_LIMIT = 64;
+const sourceFileCache = new Map<string, TS.SourceFile>();
+
+export function parsedSourceFile(file: string, code: string): TS.SourceFile {
+  const key = sha(file, code);
+  const cached = sourceFileCache.get(key);
+  if (cached) return cached;
+  const ts = tsApi();
+  const sf = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true);
+  if (sourceFileCache.size >= SOURCE_FILE_CACHE_LIMIT) {
+    const oldest = sourceFileCache.keys().next().value;
+    if (oldest !== undefined) sourceFileCache.delete(oldest);
+  }
+  sourceFileCache.set(key, sf);
+  return sf;
+}
 
 /**
  * The contract of a file: every `//@` comment line, under the declarations it sits in (`f: //@ requires …`), so that
  * moving an annotation from one function to another changes it. Keep every line containing `//@`, including an
  * annotation after code on the same line; source validation rejects occurrences in strings or block comments.
  */
-function contractOf(file: string, code: string): string[] {
+function contractOf(file: string, code: string, absFile?: string): string[] {
+  const contentKey = sha("contract-v1", file, code);
+  const { value, keep } = lasting(`contract-v1 ${absFile ?? file}`, absFile ? [absFile] : [], contentKey);
+  if (value !== undefined) {
+    try {
+      const parsed: unknown = JSON.parse(value);
+      if (Array.isArray(parsed) && parsed.every((line) => typeof line === "string")) return parsed;
+    } catch { /* recompute below */ }
+  }
   const ts = tsApi();
-  const sf = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true);
+  const sf = parsedSourceFile(file, code);
   const named = (n: TS.Node): string | undefined =>
     // A local variable is not a declaration a contract is about; a constant of the file is.
     ts.isVariableStatement(n) ? (ts.isSourceFile(n.parent) ? n.declarationList.declarations.map((d) => d.name.getText(sf)).join(", ") : undefined)
@@ -284,15 +477,24 @@ function contractOf(file: string, code: string): string[] {
     }
     at += line.length + 1;
   }
+  keep(JSON.stringify(out));
   return out;
 }
+const contractCache = new WeakMap<object, string[]>();
 /** The contract of every proved src file, under its path from the root: `src/x.ts`, or `apps/app/src/x.ts` in an owner. */
-export const contracts = (root: string, src = readSrc(root)) => new Map(src.filter((u) => u.ts).map((u) => [u.file, contractOf(u.file, u.code)]));
+export const contracts = (root: string, src = readSrc(root)) => new Map(src.filter((u) => u.ts).map((u) => {
+  let cached = contractCache.get(u);
+  if (!cached) {
+    cached = contractOf(u.file, u.code, path.join(root, u.file));
+    contractCache.set(u, cached);
+  }
+  return [u.file, cached] as const;
+}));
 /** What the ledger records of every contract: a fingerprint of its lines. */
 const contractLedger = (now: ReturnType<typeof contracts>) =>
   Object.fromEntries([...now].map(([file, lines]) => [file, short(lines.join("\n"))]));
 
-/** The `//@` contracts in src/ that are new, changed or gone since `accept`. A file that loses every `//@` is gone. */
+/** The `//@` contracts in src/ that are new, changed or gone since the review was last recorded. A file that loses every `//@` is gone. */
 export function pendingContracts(root: string, src = readSrc(root), { contracts: lock } = readReviewLock(root)): Pending[] {
   const now = contracts(root, src);
   const ledger = contractLedger(now);

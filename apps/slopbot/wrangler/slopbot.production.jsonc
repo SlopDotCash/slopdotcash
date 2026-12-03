@@ -5,6 +5,7 @@
   "compatibility_date": "2026-07-30",
   "workers_dev": false,
   "preview_urls": false,
+  "placement": { "mode": "smart" },
   "limits": {
     "cpu_ms": 300000
   },
@@ -26,7 +27,7 @@
   "queues": {
     "producers": [{ "binding": "SLOPBOT_QUEUE", "queue": "slopbot-jobs" }],
     "consumers": [
-      { "queue": "slopbot-jobs", "max_batch_size": 5, "max_retries": 5, "dead_letter_queue": "slopbot-jobs-dlq" }
+      { "queue": "slopbot-jobs", "max_batch_size": 1, "max_retries": 5, "dead_letter_queue": "slopbot-jobs-dlq" }
     ]
   },
   "vars": {

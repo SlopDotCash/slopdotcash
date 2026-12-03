@@ -437,7 +437,7 @@ export function truncateToLimit(lines, limitBytes) {
 // allowlist. Only the fields named here are copied; anything else, including
 // thinking blocks and records this code does not know, never leaves the file.
 
-export const RULES_URL = "https://slop.cash/protocol/private-trace-v3.md";
+export const RULES_URL = "https://slop.cash/protocol/private-trace-v4.md";
 const LIMIT_BYTES = 8 * 1024 * 1024;
 const READ_TOOL = /^(?:read|notebookread|view|readfile|read_file|cat)$/i;
 

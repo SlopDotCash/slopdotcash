@@ -94,7 +94,7 @@ effect function rebound(candidate: Json, registry: RepositoryRegistry, revisions
     const current = registry.registered.find((repository) => repository.id === deployed.id)
     if (current === undefined) return `${path}.id is not registered`
     if (Object.keys(deployed).length !== publishedRepositoryKeys.length || publishedRepositoryKeys.some((key) => !Object.hasOwn(deployed, key))) return `${path} must publish exactly the registry fields`
-    for (const key of ["id", "description", "projectId"] as const) {
+    for (const key of ["id", "projectId"] as const) {
       if (deployed[key] !== current[key]) return `${path}.${key} cannot change during a transfer`
     }
     if (deployed.integrationBranch !== current.integrationBranch && !(try branchProven(candidate, deployed, current, revisions))) return `${path}.integrationBranch is not verified by registry history`

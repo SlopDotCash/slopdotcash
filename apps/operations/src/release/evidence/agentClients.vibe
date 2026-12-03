@@ -28,8 +28,10 @@ function clientKey(client: string) {
   return client.toLowerCase().replaceAll(/[^a-z0-9]/gu, "")
 }
 
+const dependencyManifest = /^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$/u
+
 export function affectedWorkflows(files: ReadonlyArray<string>): ReadonlyArray<Workflow> {
-  const affected = affectedOf(files)
+  const affected = affectedOf(files.filter((file) => !dependencyManifest.test(file)))
   return allWorkflows.filter((workflow) => workflow === "slop-skill" ? affected.rootSkill : affected.installer)
 }
 

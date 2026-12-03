@@ -1,5 +1,6 @@
-// spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"; spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"
-import { PageHeader } from "@repo/ui";
+// spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"; spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"; spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"
+import { tangledLinkReturnFragment } from "@repo/backend/client";
+import { PageHeader, Skeleton } from "@repo/ui";
 import { UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 import type { PageProps } from "../../app/pages.ts";
@@ -24,7 +25,8 @@ import {
   watchWallets,
 } from "./runtime.vibe";
 import { SecurityReadKey } from "./SecurityReadKey.tsx";
-import { TraceLicensing } from "./TraceLicensing.tsx";
+import { TangledLink } from "./TangledLink.tsx";
+import { TraceCollection } from "./TraceCollection.tsx";
 import { useView } from "./useView.ts";
 import { walletPanelOpened } from "./walletPanel.vibe";
 import { WalletManagement } from "./WalletManagement.tsx";
@@ -100,7 +102,7 @@ function Email({ section, signInHref, localMailHref }: { section: AccountRuntime
           onRetry={() => send(reloadEmail())}
         />
       ) : (
-        <p role="status">Checking your account…</p>
+        <Skeleton shape="form" count={2} label="Checking your account" />
       )}
     </SettingsSection>
   );
@@ -128,13 +130,18 @@ export function SettingsPage({ runtime }: PageProps) {
       {signedIn ? <ReferralSection runtime={runtime} /> : null}
       {walletSignIn}
       {githubId !== undefined ? (
-        <SettingsSection id="trace-licensing" title="Trace licensing">
-          <TraceLicensing runtime={runtime} githubId={githubId} />
+        <SettingsSection id="trace-licensing" title="Collect traces">
+          <TraceCollection runtime={runtime} githubId={githubId} />
         </SettingsSection>
       ) : null}
       {githubId !== undefined ? (
         <SettingsSection id="security-read-key" title="Security read key">
           <SecurityReadKey runtime={runtime} githubId={githubId} />
+        </SettingsSection>
+      ) : null}
+      {githubId !== undefined ? (
+        <SettingsSection id={tangledLinkReturnFragment} title="Tangled account">
+          <TangledLink runtime={runtime} githubId={githubId} />
         </SettingsSection>
       ) : null}
     </SettingsView>

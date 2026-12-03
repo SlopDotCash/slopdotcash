@@ -384,6 +384,7 @@ effect function legacyReceipts(cases: Cases.Shape) {
   const replayed = try createdAs(maintainer, record)
   try settledWork(cases)
   const [recordedCase] = try casesOf(cases, recordedReporter)
+  try orDie(Effect.try(() => Object.assign(cases.github.world.repo("slop-test/intake").advisories.find((found) => found.ghsaId === recordedAdvisory) ?? {}, { submission: null })))
   const analysed = try act(maintainer, String(recordedCase?.id ?? ""), "analyze")
   const recordedView = (try read(maintainer, String(recordedCase?.id ?? ""))).value?.case as { readonly analysis: { readonly summary: string | null; readonly sourceReportVersion: number | null } | null } | undefined
 
@@ -480,7 +481,7 @@ effect function listedAtOnce(cases: Cases.Shape) {
     try promise(() => world.db.batch([
       world.db.prepare("INSERT INTO project_revisions(project_id,revision,manifest,manifest_sha256,reason,created_at) VALUES(?,1,?,?,'Fixture',?)").bind(id, manifest, "c".repeat(64), at),
       world.db.prepare("INSERT INTO projects(id,status,revision,manifest,manifest_sha256,created_at,updated_at) VALUES(?,'active',1,?,?,?,?)").bind(id, manifest, "c".repeat(64), at, at),
-      world.db.prepare(`INSERT INTO security_cases(${columns.join(",")}) SELECT ${columns.map((column) => column === "id" ? "?1" : column === "project_id" ? "?2" : column).join(",")} FROM security_cases WHERE id = ?3`).bind(`sc_${id.replace("-", "_")}_fixture0001`, id, own),
+      world.db.prepare(`INSERT INTO security_cases(${columns.join(",")}) SELECT ${columns.map((column) => column === "id" ? "?1" : column === "project_id" ? "?2" : column === "reporter_github_id" ? "?4" : column).join(",")} FROM security_cases WHERE id = ?3`).bind(`sc_${id.replace("-", "_")}_fixture0001`, id, own, "49001"),
     ]))
   }
   const reads: AuthorityReads = { repositories: [], inFlight: 0, peak: 0 }

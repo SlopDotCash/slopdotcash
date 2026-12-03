@@ -1,7 +1,7 @@
 // spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/frontend/views.md, "A cycle reminds viewers to check funding from seven days before close only for an unsettled monthly pool with a non-zero cap"; spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"; spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"
 import type { CycleIndex, CycleIndexEntry } from "@repo/settlement/client";
 import { formatPeriod, parsePeriod, type Period, periodContaining } from "@repo/settlement/kernels/calendar";
-import { Alert, DataState, Disclosure, EmptyState, NotFound, PageHeader, Status, Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
+import { Alert, DataState, Disclosure, EmptyState, NotFound, PageHeader, Skeleton, Status, Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
 import { CalendarDays, CircleAlert, History } from "lucide-react";
 import type { Effect } from "effect";
 import { type ReactNode, useState } from "react";
@@ -335,7 +335,7 @@ export function CyclePage(props: CyclePageProps) {
   if (registry.status === "running" || sectionReads.status === "running" || reads.status === "running") {
     return (
       <main className={pageClass}>
-        <DataState status="Loading" />
+        <DataState status="Loading" skeleton={<Skeleton shape="table" />} />
       </main>
     );
   }

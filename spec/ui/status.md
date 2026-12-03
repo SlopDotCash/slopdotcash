@@ -3,7 +3,9 @@
 Every state the interface shows a person maps to one presentation: a tone, an
 icon and a word. The tone is a color role of the design system; the icon and
 the word carry the same meaning for a person who cannot tell the colors apart,
-and the word is the accessible name. The owning specs decide the state; this
+and the word is the accessible name. The owning specs decide the state and
+whether a page shows its notice at all (a contributor profile shows no stale
+notice, [views](../frontend/views.md#story-read-a-contributors-profile)); this
 library only decides how it looks. The award, funding and payment
 presentations belong to [the projections](../frontend/projections.md#payment-states-keep-award-funding-and-settlement-apart)
 that decide those states.
@@ -20,7 +22,7 @@ a failure.
 
 ```quint
 import designSystem.* from "../designSystem"
-type Icon = Check | Clock | Wallet | Send | Pause | Alert | Ban | Spinner | Lock | Eye | Dot | Slash | Refresh
+type Icon = Check | Clock | Wallet | Send | Pause | Alert | Ban | Spinner | Placeholder | Lock | Eye | Dot | Slash | Refresh
 type Presentation = { tone: Tone, icon: Icon, label: str }
 pure def shown(tone: Tone, icon: Icon, label: str): Presentation = { tone: tone, icon: icon, label: label }
 pure def distinguishable(a: Presentation, b: Presentation): bool =
@@ -32,9 +34,13 @@ pure def fitsStatusTone(p: Presentation, refusalOrFailure: bool): bool =
 ### Read states show loading, emptiness, staleness and failure differently
 
 Loading and stale reads are announced politely; denied, invalid, unavailable
-and failed reads interrupt. A stale read keeps its retained rows beside the
-notice, and only a failure that can be retried offers Retry. No read state
-takes the `Emphasis` tone, and only a denied, invalid or failed read takes the
+and failed reads interrupt. A loading read takes the `Placeholder` icon, never
+the `Spinner`: it is drawn as a placeholder in the shape of the content it
+waits for, with no visible word, and its word is read to assistive technology
+only. The `Spinner` marks only work a person started, such as a submit or a
+wallet wait. A stale read keeps its retained rows beside the notice, and only
+a failure that can be retried offers Retry. No read state takes the
+`Emphasis` tone, and only a denied, invalid or failed read takes the
 `Negative` tone.
 
 ```quint
@@ -42,7 +48,7 @@ import requests as R from "../frontend/requests"
 type Announcement = Silent | Polite | Assertive
 pure def readPresentation(status: R::ReadStatus): Presentation =
   if (status == R::Idle) shown(Neutral, Dot, "Not loaded")
-  else if (status == R::Loading) shown(Neutral, Spinner, "Loading")
+  else if (status == R::Loading) shown(Neutral, Placeholder, "Loading")
   else if (status == R::Current) shown(Neutral, Check, "Current")
   else if (status == R::Empty) shown(Neutral, Slash, "Nothing yet")
   else if (status == R::Stale) shown(Caution, Clock, "Data last updated")
