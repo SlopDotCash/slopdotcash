@@ -78,7 +78,7 @@ service Public {
   readonly outbound: ReadonlyArray<string>
   read(tier: Tier, path: string, headers?: Readonly<Record<string, string>>): Answer!!
   readImports(path: string, headers?: Readonly<Record<string, string>>): Answer!!
-  otherMethod(method: string, path: string): MethodAnswer!!
+  otherMethod(method: string, path: string, headers?: Readonly<Record<string, string>>): MethodAnswer!!
   readDeposits(tier: Tier, path: string): Funders!!
 }
 
@@ -296,8 +296,8 @@ const Started = Layer.effect(Public, effect {
     const body: unknown = try orDie(Effect.try(() => text === "" ? null : JSON.parse(text) as unknown))
     return { status: response.status, body, cache: response.headers.get("cache-control") } satisfies Answer
   }
-  const otherMethod = (method: string, path: string) => effect {
-    const request = try orDie(Effect.try(() => new WebRequest(`https://slop.test${path}`, { method })))
+  const otherMethod = (method: string, path: string, headers: Readonly<Record<string, string>> = {}) => effect {
+    const request = try orDie(Effect.try(() => new WebRequest(`https://slop.test${path}`, { method, headers })))
     const response = try promise(() => sites.production.fetch(request as unknown as globalThis.Request, {}, context))
     const text = try promise(() => response.text())
     const body: unknown = text === "" ? null : try orDie(Effect.try(() => JSON.parse(text) as unknown))
@@ -503,12 +503,15 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
       reads.vault.cache,
       reads.vault.cache,
     ]
+    const sameOriginJsonHeaders = { origin: "https://slop.test", "content-type": "application/json" } as const
     const otherPublicReadAnswers: Array<[number, string | null, string | null, unknown]> = []
     for (const [method, path] of otherPublicReads) {
-      const answer = try site.otherMethod(method, path)
+      const answer = try site.otherMethod(method, path, method === "OPTIONS" ? {} : sameOriginJsonHeaders)
       otherPublicReadAnswers.push([answer.status, answer.allow, answer.cache, answer.body])
     }
     try same(otherPublicReadAnswers, otherPublicReadCaches.map((cache) => [405, "GET, HEAD", cache, { error: "method_not_allowed" }]))
+    const crossOriginDelete = try site.otherMethod("DELETE", "/api/v1/payments/projects/eliza/vault", { origin: "https://slop.test" })
+    try same([crossOriginDelete.status, crossOriginDelete.allow, crossOriginDelete.cache, crossOriginDelete.body], [403, null, "private, no-store", { error: "origin_forbidden" }])
     const received = reads.received.body as { contributors: unknown; totals: unknown; generatedAt: string }
     try same([reads.received.cache, received.contributors, received.totals], [
       "public, max-age=60, s-maxage=60, stale-while-revalidate=600",
