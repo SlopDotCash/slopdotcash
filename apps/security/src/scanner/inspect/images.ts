@@ -21,6 +21,7 @@ function wellFormedPng(bytes: Uint8Array): boolean {
   if (!signature.every((value, index) => bytes[index] === value)) return false;
   let offset = 8;
   let first = true;
+  let data = false;
   while (offset + 12 <= bytes.length) {
     const length = uint32(bytes, offset);
     const end = offset + 12 + length;
@@ -31,9 +32,32 @@ function wellFormedPng(bytes: Uint8Array): boolean {
     first = false;
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
     offset = end;
-    if (type === "IEND") return length === 0 && offset === bytes.length;
+    if (type === "IDAT") data = true;
+    if (type === "IEND") return data && length === 0 && offset === bytes.length;
   }
   return false;
+}
+
+function skipJpegScan(bytes: Uint8Array, start: number): number {
+  let offset = start;
+  while (offset < bytes.length) {
+    if (bytes[offset] !== 0xff) {
+      offset += 1;
+      continue;
+    }
+    if (offset + 1 >= bytes.length) return -1;
+    const next = at(bytes, offset + 1);
+    if (next === 0x00 || (next >= 0xd0 && next <= 0xd7)) {
+      offset += 2;
+      continue;
+    }
+    if (next === 0xff) {
+      offset += 1;
+      continue;
+    }
+    return offset;
+  }
+  return -1;
 }
 
 function wellFormedJpeg(bytes: Uint8Array): boolean {
@@ -41,22 +65,32 @@ function wellFormedJpeg(bytes: Uint8Array): boolean {
   if (n < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return false;
   if (bytes[n - 2] !== 0xff || bytes[n - 1] !== 0xd9) return false;
   let offset = 2;
-  while (offset + 4 <= n) {
+  let hasSof = false;
+  let hasSos = false;
+  while (offset + 2 <= n) {
     if (bytes[offset] !== 0xff) return false;
     const marker = at(bytes, offset + 1);
     if (marker === 0xff) {
       offset += 1;
       continue;
     }
+    if (marker === 0x00 || marker === 0xd8) return false;
+    if (marker === 0xd9) return hasSof && hasSos && offset + 2 === n;
     if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
       offset += 2;
       continue;
     }
-    if (marker === 0xd8 || marker === 0xd9) return false;
+    if (offset + 4 > n) return false;
     const length = (at(bytes, offset + 2) << 8) | at(bytes, offset + 3);
     if (length < 2 || offset + 2 + length > n) return false;
-    if (marker === 0xda) return offset + 2 + length <= n - 2;
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) hasSof = true;
     offset += 2 + length;
+    if (marker === 0xda) {
+      if (!hasSof) return false;
+      hasSos = true;
+      offset = skipJpegScan(bytes, offset);
+      if (offset < 0) return false;
+    }
   }
   return false;
 }

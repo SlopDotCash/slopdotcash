@@ -213,7 +213,7 @@ effect function vaultOf(key: MonthKey, month: Loaded, place: VaultPlace | undefi
     pledged: copy.pledged,
   }
   const reading = snapshot.free_balance === null ? undefined : { asset: snapshot.asset_address, free: snapshot.free_balance, observedAt: snapshot.observed_at }
-  return { escrow, headTime: seconds(snapshot.observed_at), reading }
+  return { escrow, headTime: blockTime, reading }
 }
 
 export effect function loadSettlement(key: MonthKey, chain?: ChainView) {

@@ -9,6 +9,7 @@ import { api as projectSetup } from "./projectSetup.vibe"
 import { api as projects } from "./projects.vibe"
 import { api as referrals } from "./referrals.vibe"
 import { api as repoRequests } from "./repoRequests.vibe"
+import { api as tangled } from "./tangled.vibe"
 import { api as wantedItems } from "./wantedItems.vibe"
 import { api as wallets } from "./wallets.vibe"
 
@@ -25,6 +26,7 @@ export * from "./repoRequests.vibe"
 export * from "./wantedItems.vibe"
 export * from "./submissionFee.vibe"
 export * from "./submissionFeeKernels.ts"
+export * from "./tangled.vibe"
 export * from "./wallets.vibe"
 
-export const api: ReadonlyArray<AnyRoute> = [...accounts, ...email, ...projectSetup, ...projects, ...admin, ...wallets, ...binding, ...referrals, ...repoRequests, ...wantedItems, ...bluesky]
+export const api: ReadonlyArray<AnyRoute> = [...accounts, ...email, ...projectSetup, ...projects, ...admin, ...wallets, ...binding, ...referrals, ...repoRequests, ...wantedItems, ...bluesky, ...tangled]

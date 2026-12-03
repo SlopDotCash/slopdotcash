@@ -1498,11 +1498,14 @@ pure def alwaysValid(n: int): bool = n <= 2`);
     fs.rmdirSync(items);
     fs.symlinkSync("items", items, "dir");
     assert.throws(() => pageInputs(page), { code: "ELOOP" });
-    const nested = scratch({ "outside/x.ts": "\n", "project/app/package.json": "{}\n", "project/app/src/main.ts": 'export const sibling = "../../../outside"; export const file = "../../../outside/x.ts";\n' });
+    const nested = scratch({ "outside/x.ts": "\n", "outside/y.ts": "\n", "project/app/package.json": "{}\n", "project/app/src/main.ts": 'export const sibling = "../../../outside"; export const file = "../../../outside/x.ts"; export const dir = "../linked"; export const linkedFile = "../linked-file.ts";\n' });
     const [nestedApp, nestedProject, outside] = ["project/app", "project", "outside"].map((dir) => path.join(nested, dir));
+    fs.symlinkSync(outside, path.join(nestedApp, "linked"), "dir");
+    fs.symlinkSync(path.join(outside, "y.ts"), path.join(nestedApp, "linked-file.ts"), "file");
     const unread = pageInputs(nestedApp, "normal", nestedProject);
     assert.ok(unread, "a sibling directory outside the project is skipped without invalidating the fingerprint");
     fs.appendFileSync(path.join(outside, "x.ts"), " ");
+    fs.appendFileSync(path.join(outside, "y.ts"), " ");
     fs.chmodSync(outside, 0);
     try {
       assert.equal(pageInputs(nestedApp, "normal", nestedProject), unread, "a directory outside the project that the page's code names is neither read nor listed, as one the user may not list");

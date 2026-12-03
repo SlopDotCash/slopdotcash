@@ -225,6 +225,9 @@ export default {
         "vibestack/stories/cli.ts",
         "vibestack/remote-cache.ts",
         "vibestack/remote/box.ts",
+        "vibestack/gen-fast.ts",
+        "vibestack/lsc-worker.ts",
+        "vibestack/conform-worker.ts",
         "vibestack/machine.ts",
         "vibestack/*/test/*.test.ts",
         "vibestack/testing/test/fixture/*/src/*.{schema,contract}.{ts,vibe}"

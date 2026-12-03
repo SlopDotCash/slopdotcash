@@ -87,14 +87,16 @@ it runs:
 | `commands.<script>` | | `memoryGb`, `cpus`, `watch`, `local`, `timeoutMinutes`, `stallMinutes` for one script or subcommand; `"*"` matches any |
 | `include` | `**/.env`, `**/.env.*`, `**/.dev.vars`, `**/.dev.vars.*` | ignored files that travel both ways: secrets |
 | `outputs` | `gen/**`, `**/gen/**` | ignored files that only come back |
-| `env` | none | variables copied from the invoking shell |
+| `lazyOutputs` | `gen/traces/**`, `**/gen/traces/**` | ignored or generated files a run writes that stay on the box until `vsr pull` asks for them |
+| `env` | none | a variable name copied from the invoking shell, or `NAME=value`, which wins over the shell |
 | `setup` | `pnpm install --frozen-lockfile --prefer-offline` | runs step by step when `setupInputs`, Node or store change or `node_modules` is missing |
 | `setupInputs` | the lockfile, `pnpm-workspace.yaml`, `package.json`, `.npmrc`, `patches/**` | |
-| `provision` | Dafny, Playwright's Chromium and Quint's evaluator, as the project uses them | installs box tools; runs when commands, lockfiles among `setupInputs` or tool homes change |
+| `provision` | Dafny, Playwright's Chromium and Quint's evaluator, as the project uses them | installs box tools; runs when commands, lockfiles among `setupInputs`, `provisionInputs` or tool homes change |
+| `provisionInputs` | `**/vibestack/doctor.ts` | files beside lockfiles that decide what `provision` installs |
 | `start` | none | runs once per box boot in each worktree after setup and provision (e.g. a local database) |
 | `node` | `26.13.1` | exact Node version on the box, installed side by side |
-| `timeoutMinutes` | 1440 | a run that is not watched stops after it |
-| `stallMinutes` | 45 | a run that is not watched stops if its processes use no CPU and write nothing for this long |
+| `timeoutMinutes` | 1440 | a run that is not watched stops this long after its command starts (preparation has a 3-hour bound) |
+| `stallMinutes` | 45 | a run that is not watched stops if its processes write nothing and use under 2% of one core for this long |
 | `detachHours` | 12 | how long a watched dev server outlives a silent client |
 
 - Scripts named `dev`, `start`, `serve`, `preview`, `studio`, `storybook` or
@@ -103,7 +105,7 @@ it runs:
   `memoryGb`, which it then reserves in full. The box is sized for the
   largest command, with 25% headroom.
 - Numbers are positive and bounded, globs relative without `..`, `env`
-  entries valid variable names.
+  entries a valid variable name or `NAME=value`.
 
 ## Develop on a box
 
@@ -114,10 +116,16 @@ it runs:
   `vsr <command>` (or `vibestack-remote run -- <command>`) sends any other.
 - **Sync out.** Before each command the worktree, tracked, untracked and
   `include` files, is snapshotted with a private index and only new objects
-  are pushed. The box fetches history from GitHub once with `gh auth token`.
-  Files over 50 MB stay here, and submodules go in their committed state.
-- **Sync back.** Files the command writes come back when it exits. A file you
-  edited meanwhile keeps your version; the box's goes under
+  are pushed. A box that lacks commits origin has fetches them from origin
+  itself, with a `gh auth token` the client sends for that fetch only, and this
+  machine sends only its own commits; it never uploads more than 50 MB of
+  history the box lacks unless `VSR_UPLOAD_HISTORY=1` asks. Files over 50 MB
+  stay here, and submodules go in their committed state.
+- **Sync back.** Files the command writes come back when it exits, except
+  `lazyOutputs`: one `[remote] N files … stayed on the box` line says when
+  those changed, and `vsr pull` brings them all, `vsr pull '<glob>'` the ones
+  the glob matches, relative to the current directory. A file you edited
+  meanwhile keeps your version; the box's goes under
   `vibestack-remote/kept/<run>/` in the worktree's git dir. The box never
   pushes: commit and push here.
 - **Setup, provision and start.** Setup runs step by step under the worktree's
@@ -127,20 +135,29 @@ it runs:
   command (`pnpm install`, `pnpm add`) skips them unless `node_modules` came
   from another Node or store. Worktrees on a box share one pnpm store, one
   Turbo local cache and one per-repo spec pool in `<laptop home>/.vibestack-depot`
-  (plus cross-box spec packs when `boxToken` is set). After a repository's
-  first setup on boat, a template is saved in the background so new worktrees
-  start warm; `template` saves a fresh one.
-- **Dev servers.** Ports the command listens on are forwarded to `localhost`,
-  on the same port when it is free here, else that port plus 1000 or any
-  free one, and announced as
+  (plus cross-box spec packs when `boxToken` is set). On boat, new worktrees
+  start from the repository's image, saved in the background after a green run
+  when it has fallen behind (at most every 6 hours); `template --refresh` saves
+  one now, and `status` and `doctor` show its age and the last save's failure. A
+  save keeps the image it replaced until the next save removes it.
+- **Dev servers.** Every command's listening ports are forwarded to
+  `localhost` while it runs (other than a watched command's, after its first 3
+  seconds), on the same port when it is free here, else that port plus 1000 or
+  any free one. Only a watched command announces them as
   `[remote] http://localhost:PORT`. Your edits reach the box while it runs.
 - **Like a local process, that survives you.** Piped stdin reaches the command
   and Ctrl-C stops it. Each run is a box-side job with an on-disk journal that
   outlives dropped SSH links and client timeouts: the client reconnects and
   replays missed output once. SIGTERM or SIGHUP detaches a check, build or test
   (exit 75); running the same command again on the same files (even after a
-  commit) reattaches or collects its result for up to 7 days. `runs`, `attach`
-  and `cancel` (or `vsr runs` / `attach` / `cancel`) inspect or control jobs.
+  commit) reattaches, or collects its result for an hour after it ended, until
+  one command has taken it; after that the same command runs anew, and `attach`
+  still collects it for 7 days. Another command on other files leaves it
+  running, on a mix of both, and its files do not come back; the same command
+  run again replaces it. A client that cannot reach the box detaches after 30
+  minutes awake, never counting a sleep of this machine. `runs`, `attach`,
+  `cancel` and `pull` (or `vsr runs` / `attach` / `cancel` / `pull`) inspect
+  or control jobs.
 - **On the box** `VIBESTACK_REMOTE_SIDE=1` turns the shims off, the Turbo
   remote cache is shared, and the box's Chrome is passed as `CHROME` for
   Bombadil.
@@ -171,16 +188,20 @@ plus 30%, never more than 90% of the largest box, from the runs recorded in
 | `no remote provider is configured`, `add a provider first` | `add boat` or `add ssh <host>` |
 | `not inside a git worktree` | run it inside one |
 | `no box available: box bootstrap failed: …` (exit 75) | retrying will not help: give the SSH box passwordless sudo, or git, curl and xz, and use x86_64 for Dafny |
-| `setup failed with exit N` | fix `remote.setup` |
+| `setup failed with exit N` (or `provision`, `start`) | fix that command in `remote.setup`, `provision` or `start` |
 | `out of memory: … hit its … limit` | raise `remote.commands.<script>.memoryGb` (`stats` suggests one) |
 | `out of memory: the box … is too small` | the plan or the command's limit must change: report it |
 | `timed out after N minutes` | raise `remote.commands.<script>.timeoutMinutes`, or the top-level `remote.timeoutMinutes` for every command |
-| `stopped: no CPU used and nothing written for N minutes` | raise `remote.commands.<script>.stallMinutes`, or `remote.stallMinutes` for every command |
+| `stopped: nothing written and under N s of CPU used in N minutes` | raise `remote.commands.<script>.stallMinutes`, or `remote.stallMinutes` for every command |
 | `the shared cache at … does not accept this machine's boxToken` | deploy the cache worker with `CACHE_BOX_TOKEN` set to that token |
 | `cannot run X in …` (exit 127 or 126) | the program is not on the box's PATH |
 | `kept your local edits to …` | yours stayed; compare with the box's copy it names |
 | `not sent (over 50 MB)`, `uncommitted changes in … are not sent` | commit, shrink or `include` what the box needs |
-| `could not fetch …; the first sync uploads history instead` | `gh auth login` makes the next first sync fast |
+| `could not fetch …; this machine uploads what the box lacks instead` | `gh auth login` lets the box fetch it from GitHub next time |
+| `not uploading N MB of this repository's history that the box lacks` (exit 75) | the user's to decide: report it; `VSR_UPLOAD_HISTORY=1` before the command uploads it |
+| `N files … stayed on the box` | `vsr pull '<glob>'` brings back the ones you need to read |
+| `another command moved this worktree to other files on the box` | that run goes on, on a mix of both, and its files are not brought back: run it again for a verdict on the files you have |
+| `cannot reach boat (…); trying again for a minute` | this machine has no network yet; it retries by itself |
 | `… your boat plan allows <type>`, `sandbox … is X; this project wants Y` | lower `memoryGb`, move to a bigger plan, or `destroy` to recreate it at the new size |
 | `ssh boxes are always on`, `ssh boxes are not created by vibestack` | `stop` and `destroy` are boat's; manage SSH boxes with their host |
 | `vibestack.json: remote …` | fix the block, then `doctor` |

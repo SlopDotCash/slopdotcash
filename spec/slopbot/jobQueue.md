@@ -114,7 +114,9 @@ pure def sometimesValueRedeliveryAcked(q: JobQueue): bool =
 A maintainer hold and an appeal deadline each keep a durable row, stored
 with no send time. Every five-minute run selects at most 100 due,
 unresolved rows that were never sent or whose last send is at least a day
-old, sends each job and then records the send time. The first send
+old; the shell sends each job and then records the send time (in the abstract
+model, `recordDispatch` is enabled whenever `canRedispatch` holds and at least
+one copy has been enqueued). The first send
 therefore happens only once the row is due. A send that succeeds before
 its record fails is sent again on a later run, and an acknowledged copy
 that did not resolve the row is sent again a day later. The row's

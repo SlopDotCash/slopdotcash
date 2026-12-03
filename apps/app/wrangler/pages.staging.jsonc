@@ -4,6 +4,7 @@
   "compatibility_date": "2026-07-30",
   "vars": {
     "BLUESKY_REPLY": "off",
+    "TANGLED_LINK": "off",
     "SLOP_ENVIRONMENT": "staging",
     "PUBLIC_SITE_URL": "https://staging.slop.cash",
     "PAYMENTS_ALLOWED_ORIGIN": "https://staging.slop.cash",

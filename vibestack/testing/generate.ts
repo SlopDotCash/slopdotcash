@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { loadConfig } from "../config.ts";
+import { currentCheckMemo, withCheckMemo } from "../installed.ts";
 import { dependencyFiles, fileDigest, lockSliceDigest, manifest as readManifest, owner, packageFiles, packageManager, workspacePackages, writeWhole } from "../util.ts";
 import type * as PropertiesModule from "./properties.ts";
 
@@ -130,11 +131,11 @@ function pruneEmptySubdirs(rootDir: string, current: string) {
   }
 }
 
-export async function generateTests(packageDir: string): Promise<Generated> {
+export async function generateTests(packageDir: string, preGlobbedSources?: readonly string[]): Promise<Generated> {
   const root = path.resolve(packageDir), out = path.join(root, OUT);
   const manifestFile = path.join(out, "manifest.json");
   const glob = (pattern: string) => fs.globSync(pattern, { cwd: root }).map(posix).filter((file) => !isFixture(file)).sort();
-  const sources = glob("src/**/*.{schema,contract}.{ts,vibe}");
+  const sources = preGlobbedSources ? [...preGlobbedSources] : glob("src/**/*.{schema,contract}.{ts,vibe}");
   // The Schemas a generated Effect adapter exports for its spec's types (gen/vibe.ts), read off the line that lists them,
   // of each adapter this package owns, its spec read off the line that names it.
   const owns = ownsAdapter(root);
@@ -161,7 +162,9 @@ export async function generateTests(packageDir: string): Promise<Generated> {
   const testingPackage = resolveTestingSpecifier(root);
   const testingEntry = path.join(import.meta.dirname, `index${path.extname(import.meta.filename)}`);
   const owned = adapters.map((adapter) => adapter.file);
-  const { hash: inputHash, hasVibe } = generationFingerprint(root, testingPackage, testingEntry, owned);
+  const { hash: inputHash, hasVibe } = currentCheckMemo()
+    ? generationFingerprint(root, testingPackage, testingEntry, owned)
+    : withCheckMemo(() => generationFingerprint(root, testingPackage, testingEntry, owned));
   const cached = readCachedResult(out, manifestFile, inputHash);
   if (cached) return cached;
 
@@ -265,8 +268,8 @@ export async function generateTests(packageDir: string): Promise<Generated> {
   return result;
 }
 
-export async function main(packageDir = ".") {
-  const { written, unchanged, removed, skipped } = await generateTests(packageDir);
+export async function main(packageDir = ".", preGlobbedSources?: readonly string[]) {
+  const { written, unchanged, removed, skipped } = await generateTests(packageDir, preGlobbedSources);
   const said = (s: Skipped) => `  ${s.file}${s.export === "*" ? "" : `, ${s.export}`}: ${s.reason}`;
   const modules = skipped.filter((s) => s.export === "*"), exports = skipped.filter((s) => s.export !== "*");
   if (modules.length) throw new Error(`generated tests: ${modules.length} ${modules.length === 1 ? "module gets" : "modules get"} no test; make each declare what can be tested, or rename it:\n${modules.concat(exports).map(said).join("\n")}`);

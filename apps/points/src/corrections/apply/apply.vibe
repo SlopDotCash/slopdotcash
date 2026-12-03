@@ -70,8 +70,8 @@ interface Plan {
   readonly eligible: boolean
 }
 
-const trusted: Sender = "TrustedWorkflow"
-const owner: Sender = "Owner"
+const trusted = "TrustedWorkflow" as const
+const owner = "Owner" as const
 const notVerified = "Historical correction import was not verified; retain the run for reconciliation"
 const allocationRule = "slop-score-v2"
 const importAttempts = 3
@@ -419,8 +419,8 @@ function machineManifest(plan: Plan, input: PlanInput, connected: boolean): Mani
 effect function settled(run: Machine.Shape | undefined, recipientBanned: boolean) {
   if (run === undefined) return undefined
   const state = try run.get()
-  const event: Event | undefined = canCommit(state, recipientBanned, trusted) ? { type: "commit", recipientBanned }
-    : canApplyUnchanged(state, recipientBanned, trusted) ? { type: "applyUnchanged", recipientBanned } : undefined
+  const event = canCommit(state, recipientBanned, trusted) ? { type: "commit" as const, recipientBanned }
+    : canApplyUnchanged(state, recipientBanned, trusted) ? { type: "applyUnchanged" as const, recipientBanned } : undefined
   return event === undefined ? undefined : (try run.send(event, signedIn(trusted))).phase
 }
 
