@@ -20,6 +20,7 @@ const plcDirectory = "https://plc.directory"
 const maximumPages = 50
 const ticketNumber = /^[1-9]\d{0,8}$/u
 const githubId = /^[1-9]\d{0,19}$/u
+const retryDelaysMs = [1000, 3000, 9000]
 
 schema TicketText { readonly text: string }
 schema TicketValue { readonly title: TicketText; readonly targetBranch?: string }
@@ -43,7 +44,7 @@ export interface CompletedTicket {
 }
 
 effect function json(feed: string, url: string) {
-  return try feedJson({ feed, url, unavailable: `${feed} is unavailable`, oversized: `${feed} exceeds its bound`, notFoundIsOutage: false, timeoutMs: feedTimeoutMs })
+  return try feedJson({ feed, url, unavailable: `${feed} is unavailable`, oversized: `${feed} exceeds its bound`, notFoundIsOutage: false, timeoutMs: feedTimeoutMs, retryDelaysMs })
 }
 
 function xrpc(method: string, params: Readonly<Record<string, string>>) {

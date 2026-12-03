@@ -42,13 +42,15 @@ effect function requested(url: string, seconds: number) {
   return answered
 }
 
-effect function replayed(first: string, sameCapture: string) {
+effect function replayed(stamp: string, source: string) {
+  const first = `${wayback}/web/${stamp}id_/${source}`
+  const allowed = new Set([first, `${wayback}/web/${stamp}/${source}`])
   let url = first
   for (let hop = 0; hop <= maximumReplayHops; hop += 1) {
     const replay = try requested(url, replaySeconds)
     if (replay.status === 200) return replay
     const next = URL.parse(replay.headers["location"] ?? "", url)?.href ?? ""
-    if (replay.status < 300 || replay.status > 399 || !next.startsWith(sameCapture)) throw new CaptureFailed({ message: `the capture ${url} answered ${replay.status} outside its own capture` })
+    if (replay.status < 300 || replay.status > 399 || !allowed.has(next)) throw new CaptureFailed({ message: `the capture ${url} answered ${replay.status} outside its own capture` })
     url = next
   }
   throw new CaptureFailed({ message: `the capture ${first} redirected more than ${maximumReplayHops} times` })
@@ -65,7 +67,7 @@ export effect function capture(url: string) {
   const match = target === null || target.origin !== wayback ? null : capturePath.exec(target.pathname)
   const stamp = match?.[1]
   if (stamp === undefined || `${match?.[2] ?? ""}${target?.search ?? ""}` !== url) throw new CaptureFailed({ message: `the Wayback Machine did not capture ${url}` })
-  const replay = try replayed(`${wayback}/web/${stamp}id_/${url}`, `${wayback}/web/${stamp}id_/`)
+  const replay = try replayed(stamp, url)
   const body = boundedBytes(replay, captureLimitBytes, url) catch effect () => {
     throw new CaptureFailed({ message: `the capture of ${url} could not be read` })
   }
