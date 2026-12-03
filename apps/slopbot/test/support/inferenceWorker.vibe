@@ -11,7 +11,7 @@ import { routeProviders } from "../../src/route/route.vibe"
 import { publicationChecks } from "../../src/value/inference/publish.vibe"
 import { inferenceConfig } from "../../src/value/inference/settings.vibe"
 import { registryOver } from "./requestsWorker.vibe"
-import { rewriteNext } from "./proofsWorker.vibe"
+import { rewriteNext, scriptCensus } from "./proofsWorker.vibe"
 import { acceptance, answerNext, noRetainedCopies } from "./workUnitsWorker.vibe"
 
 export const repository = "ada/alpha"
@@ -132,7 +132,7 @@ export effect function scripted(world: World, number: number, rounds = 4) {
       try rewriteNext(world.github, `GET /repos/${repository}/commits/${sha}?per_page=100&page=1`, patched(number))
       try answerNext(world.github, `/commits/${sha}/pulls`, [pull])
     }
-    try rewriteNext(world.github, "POST /graphql", census(world))
+    try (round === 0 ? scriptCensus(world.github, census(world)) : rewriteNext(world.github, "POST /graphql", census(world)))
   }
 }
 

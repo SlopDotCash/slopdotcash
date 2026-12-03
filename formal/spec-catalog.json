@@ -38178,7 +38178,7 @@
     },
     {
       "path": "spec/slopbot/valueEvidence.md",
-      "sha256": "73256538b3e1581c7f0012eab5c020b4724c181fa8047216e87b5bcb11b9f3fc",
+      "sha256": "6f39aabaa9d3a12ebbd98a309e729a9fd878c9f2dba8f0af894bdfef18260cd0",
       "module": "slopbot__valueEvidence",
       "stories": [
         {
@@ -38297,6 +38297,20 @@
             "smallPull",
             "largePull",
             "sampleCensusValues"
+          ]
+        },
+        {
+          "heading": "Story: Value only evidence that is complete and hash-verified / A complete census is shared for an hour after the source it serves was accepted",
+          "line": 348,
+          "definitions": [
+            "censusShareMillis",
+            "censusReusable",
+            "lawHourOldCensusIsCollectedAgain",
+            "lawCensusBeforeTheSourceIsCollectedAgain",
+            "lawCensusMissingTheSourceIsCollectedAgain",
+            "collectedAtValues",
+            "nowValues",
+            "acceptedAtValues"
           ]
         }
       ],
