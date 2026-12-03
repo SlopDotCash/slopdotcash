@@ -32,7 +32,7 @@ lemma WithHoldingKeepsAssets(f: fees__conversion_Fee, token: int, h: fees__conve
     && (forall t :: fees__conversion_holding(g, t).token == fees__conversion_holding(f, t).token && fees__conversion_holding(g, t).asset == fees__conversion_holding(f, t).asset)
 {
   hide *;
-  reveal fees__conversion_withHolding, fees__conversion_holding;
+  reveal fees__conversion_withHolding, fees__conversion_holding, fees__conversion_nthOr1_fees__conversion;
   var g := f.(holdings := fees__conversion_withHolding(token, h, f));
   forall i | 0 <= i < |f.holdings|
     ensures g.holdings[i].token == f.holdings[i].token && g.holdings[i].asset == f.holdings[i].asset
@@ -77,9 +77,7 @@ lemma SameFeeMetaKeepsInv(s: FeeFlow, after: FeeFlow)
   ensures inv(after)
 {
   hide *;
-  reveal inv, alwaysEveryReceiptHasSource, alwaysOutputsOnce, alwaysKeptFeesProvenOnce,
-    alwaysNoReceiptCountedTwice, alwaysIncomeBackedByReceiptOrConversion,
-    backed, usdcClaimRow, outputRow;
+  reveal inv, alwaysEveryReceiptHasSource, alwaysOutputsOnce, alwaysKeptFeesProvenOnce, alwaysNoReceiptCountedTwice, alwaysIncomeBackedByReceiptOrConversion, backed, usdcClaimRow, outputRow, nthOr0_fees__composition;
 }
 
 lemma OutputForMember(xs: seq<Output>, id: int)
@@ -146,9 +144,7 @@ lemma CreditAppendKeepsInv(s: FeeFlow, key: fees__buyback_IncomeKey, amt: seq<in
   ensures inv(s.(buyback := fees__buyback_recordIncome(s.buyback, key, amt, chainTime, fees__runtime_Sender.Worker), credits := s.credits + [Credit(key, amt)]))
 {
   hide *;
-  reveal inv, credited, alwaysEveryReceiptHasSource, alwaysOutputsOnce, alwaysKeptFeesProvenOnce,
-    alwaysIncomeBackedByReceiptOrConversion, backed, usdcClaimRow, outputRow,
-    receiptKeyed, rowKeyed, depositKeyed, fees__buyback_recordIncome;
+  reveal inv, credited, alwaysEveryReceiptHasSource, alwaysOutputsOnce, alwaysKeptFeesProvenOnce, alwaysIncomeBackedByReceiptOrConversion, backed, usdcClaimRow, outputRow, receiptKeyed, rowKeyed, depositKeyed, fees__buyback_recordIncome, nthOr0_fees__composition;
   var added := Credit(key, amt);
   var after := s.(buyback := fees__buyback_recordIncome(s.buyback, key, amt, chainTime, fees__runtime_Sender.Worker), credits := s.credits + [added]);
   var sumStep := (total: settlement__money_Amount, c: Credit) => settlement__money_addAmounts(total, c.amount);
@@ -231,10 +227,7 @@ lemma receive_ensures(s: FeeFlow, evidence: SourceEvidence, by_: fees__runtime_S
   ensures (inv(s) ==> canReceive(s, evidence, by_) ==> alwaysNoReceiptCountedTwice(receive(s, evidence, by_)))
 {
   hide *;
-  reveal inv, canReceive, receive, sourceAdmitted, transferOf,
-    alwaysEveryReceiptHasSource, alwaysOutputsOnce, alwaysKeptFeesProvenOnce,
-    alwaysNoReceiptCountedTwice, outputRow,
-    fees__conversion_canReceiveFee, fees__conversion_receiveFee, fees__conversion_holding;
+  reveal inv, canReceive, receive, sourceAdmitted, transferOf, alwaysEveryReceiptHasSource, alwaysOutputsOnce, alwaysKeptFeesProvenOnce, alwaysNoReceiptCountedTwice, outputRow, fees__conversion_canReceiveFee, fees__conversion_receiveFee, fees__conversion_holding, nthOr0_fees__composition, fees__conversion_nthOr1_fees__conversion;
   if inv(s) && canReceive(s, evidence, by_) {
     var after := receive(s, evidence, by_);
     var h := fees__conversion_holding(s.fee, evidence.token);
@@ -318,10 +311,7 @@ lemma claim_ensures(s: FeeFlow, runId: int, vaultClaim: fees__conversion_VaultCl
   ensures (inv(s) ==> canClaim(s, runId, vaultClaim, by_) ==> alwaysNoReceiptCountedTwice(claim(s, runId, vaultClaim, by_)))
 {
   hide *;
-  reveal inv, claim, fees__conversion_claim, fees__conversion_noRow, fees__conversion_holding,
-    alwaysEveryReceiptHasSource, alwaysOutputsOnce, alwaysKeptFeesProvenOnce,
-    alwaysNoReceiptCountedTwice, alwaysIncomeBackedByReceiptOrConversion,
-    backed, usdcClaimRow, outputRow;
+  reveal inv, claim, fees__conversion_claim, fees__conversion_noRow, fees__conversion_holding, alwaysEveryReceiptHasSource, alwaysOutputsOnce, alwaysKeptFeesProvenOnce, alwaysNoReceiptCountedTwice, alwaysIncomeBackedByReceiptOrConversion, backed, usdcClaimRow, outputRow, fees__conversion_nthOr1_fees__conversion, nthOr0_fees__composition;
   if inv(s) && canClaim(s, runId, vaultClaim, by_) {
     var token := fees__conversion_vaultOf(s.fee, vaultClaim.vault).token;
     var h := fees__conversion_holding(s.fee, token);
@@ -351,10 +341,7 @@ lemma sign_ensures(s: FeeFlow, runId: int, send: fees__conversion_SignedSend, by
   ensures (inv(s) ==> canSign(s, runId, send, by_) ==> alwaysNoReceiptCountedTwice(sign(s, runId, send, by_)))
 {
   hide *;
-  reveal inv, canSign, sign, fees__conversion_canSign, fees__conversion_sign, fees__conversion_noRow,
-    fees__conversion_pendingIntent, fees__conversion_holding,
-    alwaysEveryReceiptHasSource, alwaysOutputsOnce, alwaysKeptFeesProvenOnce,
-    alwaysNoReceiptCountedTwice, outputRow;
+  reveal inv, canSign, sign, fees__conversion_canSign, fees__conversion_sign, fees__conversion_noRow, fees__conversion_pendingIntent, fees__conversion_holding, alwaysEveryReceiptHasSource, alwaysOutputsOnce, alwaysKeptFeesProvenOnce, alwaysNoReceiptCountedTwice, outputRow, fees__conversion_nthOr1_fees__conversion, nthOr0_fees__composition;
   if inv(s) && canSign(s, runId, send, by_) {
     var after := sign(s, runId, send, by_);
     var intent := fees__conversion_pendingIntent(s.fee, runId);
@@ -411,10 +398,7 @@ lemma finalizeSend_ensures(s: FeeFlow, runId: int, id: int, receipt: fees__conve
   ensures (inv(s) ==> canFinalizeSend(s, runId, id, receipt, by_) ==> alwaysNoReceiptCountedTwice(finalizeSend(s, runId, id, receipt, by_)))
 {
   hide *;
-  reveal inv, canFinalizeSend, finalizeSend, fees__conversion_canFinalizeSend, fees__conversion_finalizeSend, fees__conversion_noRow,
-    fees__conversion_holding,
-    alwaysEveryReceiptHasSource, alwaysOutputsOnce, alwaysKeptFeesProvenOnce,
-    alwaysNoReceiptCountedTwice, outputRow;
+  reveal inv, canFinalizeSend, finalizeSend, fees__conversion_canFinalizeSend, fees__conversion_finalizeSend, fees__conversion_noRow, fees__conversion_holding, alwaysEveryReceiptHasSource, alwaysOutputsOnce, alwaysKeptFeesProvenOnce, alwaysNoReceiptCountedTwice, outputRow, nthOr0_fees__composition, fees__conversion_nthOr2_fees__conversion, fees__conversion_nthOr1_fees__conversion;
   if inv(s) && canFinalizeSend(s, runId, id, receipt, by_) {
     var r := if 0 <= id - 1 < |s.fee.rows| then s.fee.rows[id - 1] else fees__conversion_noRow;
     var h := fees__conversion_holding(s.fee, r.token);
@@ -482,9 +466,7 @@ lemma observeKeptFee_ensures(s: FeeFlow, keptFee: KeptFee, by_: fees__runtime_Se
   ensures (inv(s) ==> canObserveKeptFee(s, keptFee, by_) ==> alwaysNoReceiptCountedTwice(observeKeptFee(s, keptFee, by_)))
 {
   hide *;
-  reveal inv, canObserveKeptFee, observeKeptFee, keptProven,
-    alwaysEveryReceiptHasSource, alwaysOutputsOnce, alwaysNoReceiptCountedTwice,
-    alwaysIncomeBackedByReceiptOrConversion, backed, usdcClaimRow, outputRow;
+  reveal inv, canObserveKeptFee, observeKeptFee, keptProven, alwaysEveryReceiptHasSource, alwaysOutputsOnce, alwaysNoReceiptCountedTwice, alwaysIncomeBackedByReceiptOrConversion, backed, usdcClaimRow, outputRow, nthOr0_fees__composition;
   if inv(s) && canObserveKeptFee(s, keptFee, by_) {
     var after := observeKeptFee(s, keptFee, by_);
     KeptUniqueMeaning(s);
@@ -509,9 +491,7 @@ lemma creditClaim_ensures(s: FeeFlow, id: int, chainTime: int, by_: fees__runtim
   ensures (inv(s) ==> canCreditClaim(s, id, chainTime, by_) ==> alwaysNoReceiptCountedTwice(creditClaim(s, id, chainTime, by_)))
 {
   hide *;
-  reveal inv, canCreditClaim, creditClaim, keyOf, outputFor, credited,
-    backed, usdcClaimRow, outputRow, alwaysIncomeBackedByReceiptOrConversion,
-    fees__buyback_canRecordIncome;
+  reveal inv, canCreditClaim, creditClaim, keyOf, outputFor, credited, backed, usdcClaimRow, outputRow, alwaysIncomeBackedByReceiptOrConversion, fees__buyback_canRecordIncome, nthOr0_fees__composition;
   if inv(s) && canCreditClaim(s, id, chainTime, by_) {
     var o := outputFor(s, id);
     var key := keyOf(fees__buyback_IncomeKind.UsdcClaim, s.fee.network, id);
@@ -530,9 +510,7 @@ lemma creditConversion_ensures(s: FeeFlow, id: int, chainTime: int, by_: fees__r
   ensures (inv(s) ==> canCreditConversion(s, id, chainTime, by_) ==> alwaysNoReceiptCountedTwice(creditConversion(s, id, chainTime, by_)))
 {
   hide *;
-  reveal inv, canCreditConversion, creditConversion, keyOf, outputFor, credited,
-    backed, usdcClaimRow, outputRow, alwaysIncomeBackedByReceiptOrConversion,
-    fees__buyback_canRecordIncome;
+  reveal inv, canCreditConversion, creditConversion, keyOf, outputFor, credited, backed, usdcClaimRow, outputRow, alwaysIncomeBackedByReceiptOrConversion, fees__buyback_canRecordIncome, nthOr0_fees__composition;
   if inv(s) && canCreditConversion(s, id, chainTime, by_) {
     var o := outputFor(s, id);
     var key := keyOf(fees__buyback_IncomeKind.ConversionOutput, s.fee.network, id);

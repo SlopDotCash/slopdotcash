@@ -253,6 +253,24 @@ lemma FileFromLedger(p: Publication, a: settlement__referralAccrual_Accrual)
   ProofLib.FilterMember(fits, a.filings, nextFiling(p, a));
 }
 
+lemma SameSettledGas(p: Publication, after: Publication)
+  requires alwaysSettledGasValid(p)
+  requires after.day >= p.day && after.settledGas == p.settledGas && after.attempts == p.attempts
+  ensures alwaysSettledGasValid(after)
+{
+  hide *;
+  reveal alwaysSettledGasValid;
+}
+
+lemma SamePins(p: Publication, after: Publication)
+  requires alwaysPinsUnique(p)
+  requires after.pins == p.pins
+  ensures alwaysPinsUnique(after)
+{
+  hide *;
+  reveal alwaysPinsUnique;
+}
+
 lemma prepare_ensures(p: Publication, control: settlement__referrals_Referral, a: settlement__referralAccrual_Accrual, rootId: int, chain: settlement__referralDistributor_Distributor, merkleRoot: string, rootVerified: bool, signer: string, network: settlement__referrals_PostingNetwork)
   ensures (inv(p) ==> canPrepare(p, control, a, rootId, chain, merkleRoot, rootVerified, signer, network) ==> alwaysNativeBounded(prepare(p, control, a, rootId, chain, merkleRoot, rootVerified, signer, network)))
   ensures (inv(p) ==> canPrepare(p, control, a, rootId, chain, merkleRoot, rootVerified, signer, network) ==> alwaysAttemptGasAccounted(prepare(p, control, a, rootId, chain, merkleRoot, rootVerified, signer, network)))
@@ -277,6 +295,7 @@ lemma prepare_ensures(p: Publication, control: settlement__referrals_Referral, a
 {
   if inv(p) && canPrepare(p, control, a, rootId, chain, merkleRoot, rootVerified, signer, network) {
     var after := prepare(p, control, a, rootId, chain, merkleRoot, rootVerified, signer, network);
+    SameSettledGas(p, after);
     SameClaims(p, after);
     var file := nextFiling(p, a);
     FileFromLedger(p, a);
@@ -320,6 +339,7 @@ lemma discardPrepared_ensures(p: Publication)
 {
   if inv(p) && canDiscardPrepared(p) {
     var after := discardPrepared(p);
+    SameSettledGas(p, after);
     SameClaims(p, after);
   }
 }
@@ -408,6 +428,70 @@ lemma retransmit_ensures(p: Publication, control: settlement__referrals_Referral
   }
 }
 
+lemma ObserveDayNative(p: Publication, day: int)
+  requires inv(p) && canObserveDay(p, day)
+  ensures alwaysNativeBounded(observeDay(p, day))
+  ensures alwaysSettledGasValid(observeDay(p, day))
+{
+  var after := observeDay(p, day);
+  SameSettledGas(p, after);
+  assert forall cost :: cost in p.settledGas ==> cost.day < day;
+  NoSpendingAfterDay(p.settledGas, day, 0);
+  assert spentGas(after) == 0;
+  assert alwaysNativeBounded(after);
+}
+
+lemma ObserveDayPart1Rest(p: Publication, day: int)
+  requires inv(p) && canObserveDay(p, day)
+  ensures alwaysAttemptGasAccounted(observeDay(p, day))
+  ensures alwaysUniqueAttempts(observeDay(p, day))
+  ensures alwaysPendingAttempt(observeDay(p, day))
+  ensures alwaysHoldCeiling(observeDay(p, day))
+  ensures alwaysIdleUnreserved(observeDay(p, day))
+  ensures alwaysPreparedWalletsPinned(observeDay(p, day))
+  ensures alwaysTokenBound(observeDay(p, day))
+  ensures alwaysPreparedCap(observeDay(p, day))
+{
+}
+
+lemma ObserveDayPart1(p: Publication, day: int)
+  requires inv(p) && canObserveDay(p, day)
+  ensures alwaysNativeBounded(observeDay(p, day))
+  ensures alwaysAttemptGasAccounted(observeDay(p, day))
+  ensures alwaysUniqueAttempts(observeDay(p, day))
+  ensures alwaysPendingAttempt(observeDay(p, day))
+  ensures alwaysSettledGasValid(observeDay(p, day))
+  ensures alwaysHoldCeiling(observeDay(p, day))
+  ensures alwaysIdleUnreserved(observeDay(p, day))
+  ensures alwaysPreparedWalletsPinned(observeDay(p, day))
+  ensures alwaysTokenBound(observeDay(p, day))
+  ensures alwaysPreparedCap(observeDay(p, day))
+{
+  hide *;
+  ObserveDayNative(p, day);
+  ObserveDayPart1Rest(p, day);
+}
+
+lemma ObserveDayPart2(p: Publication, day: int)
+  requires inv(p) && canObserveDay(p, day)
+  ensures alwaysPendingHeld(observeDay(p, day))
+  ensures alwaysRootCap(observeDay(p, day))
+  ensures alwaysUniqueClaims(observeDay(p, day))
+  ensures alwaysPinsUnique(observeDay(p, day))
+  ensures alwaysRootWalletPinned(observeDay(p, day))
+  ensures alwaysMainnetOnlyAfterActivation(observeDay(p, day))
+  ensures stepTokenFixed(p, observeDay(p, day))
+  ensures stepPinsRetained(p, observeDay(p, day))
+  ensures stepAttemptsRetained(p, observeDay(p, day))
+  ensures stepClaimedNeverFalls(p, observeDay(p, day))
+{
+  var after := observeDay(p, day);
+  SamePins(p, after);
+  SameClaims(p, after);
+  assert after.token == p.token && after.tokenUnit == p.tokenUnit && after.network == p.network;
+  assert stepTokenFixed(p, after);
+}
+
 lemma observeDay_ensures(p: Publication, day: int)
   ensures (inv(p) ==> canObserveDay(p, day) ==> alwaysNativeBounded(observeDay(p, day)))
   ensures (inv(p) ==> canObserveDay(p, day) ==> alwaysAttemptGasAccounted(observeDay(p, day)))
@@ -430,15 +514,10 @@ lemma observeDay_ensures(p: Publication, day: int)
   ensures (inv(p) ==> canObserveDay(p, day) ==> stepAttemptsRetained(p, observeDay(p, day)))
   ensures (inv(p) ==> canObserveDay(p, day) ==> stepClaimedNeverFalls(p, observeDay(p, day)))
 {
+  hide *;
   if inv(p) && canObserveDay(p, day) {
-    var after := observeDay(p, day);
-    SameClaims(p, after);
-    assert after.token == p.token && after.tokenUnit == p.tokenUnit && after.network == p.network;
-    assert stepTokenFixed(p, after);
-    assert forall cost :: cost in p.settledGas ==> cost.day < day;
-    NoSpendingAfterDay(p.settledGas, day, 0);
-    assert spentGas(after) == 0;
-    assert alwaysNativeBounded(after);
+    ObserveDayPart1(p, day);
+    ObserveDayPart2(p, day);
   }
 }
 
@@ -506,6 +585,70 @@ lemma journal_ensures(p: Publication, control: settlement__referrals_Referral, a
   }
 }
 
+lemma FinalizePart1a(p: Publication, rootReceipt: RootReceipt)
+  requires inv(p) && canFinalize(p, rootReceipt)
+  ensures alwaysNativeBounded(finalize(p, rootReceipt))
+  ensures alwaysAttemptGasAccounted(finalize(p, rootReceipt))
+  ensures alwaysUniqueAttempts(finalize(p, rootReceipt))
+  ensures alwaysPendingAttempt(finalize(p, rootReceipt))
+  ensures alwaysSettledGasValid(finalize(p, rootReceipt))
+{
+  var after := finalize(p, rootReceipt);
+  var cost := GasSettlement(rootReceipt.attempt, rootReceipt.actualGas, rootReceipt.settledDay);
+  assert gasSettlementMatches(p, cost.attempt, cost.actual, cost.day);
+  assert after.settledGas == p.settledGas + [cost] && after.day == p.day;
+  FinalizedGasUsesHeldAllowance(p, after, cost);
+  ReconcilePendingGas(p, after, cost);
+  ReconcileAttemptCoverage(p, after, cost);
+}
+
+lemma FinalizePart1b(p: Publication, rootReceipt: RootReceipt)
+  requires inv(p) && canFinalize(p, rootReceipt)
+  ensures alwaysHoldCeiling(finalize(p, rootReceipt))
+  ensures alwaysIdleUnreserved(finalize(p, rootReceipt))
+  ensures alwaysPreparedWalletsPinned(finalize(p, rootReceipt))
+  ensures alwaysTokenBound(finalize(p, rootReceipt))
+  ensures alwaysPreparedCap(finalize(p, rootReceipt))
+{
+}
+
+lemma FinalizePart1(p: Publication, rootReceipt: RootReceipt)
+  requires inv(p) && canFinalize(p, rootReceipt)
+  ensures alwaysNativeBounded(finalize(p, rootReceipt))
+  ensures alwaysAttemptGasAccounted(finalize(p, rootReceipt))
+  ensures alwaysUniqueAttempts(finalize(p, rootReceipt))
+  ensures alwaysPendingAttempt(finalize(p, rootReceipt))
+  ensures alwaysSettledGasValid(finalize(p, rootReceipt))
+  ensures alwaysHoldCeiling(finalize(p, rootReceipt))
+  ensures alwaysIdleUnreserved(finalize(p, rootReceipt))
+  ensures alwaysPreparedWalletsPinned(finalize(p, rootReceipt))
+  ensures alwaysTokenBound(finalize(p, rootReceipt))
+  ensures alwaysPreparedCap(finalize(p, rootReceipt))
+{
+  hide *;
+  FinalizePart1a(p, rootReceipt);
+  FinalizePart1b(p, rootReceipt);
+}
+
+lemma FinalizePart2(p: Publication, rootReceipt: RootReceipt)
+  requires inv(p) && canFinalize(p, rootReceipt)
+  ensures alwaysPendingHeld(finalize(p, rootReceipt))
+  ensures alwaysRootCap(finalize(p, rootReceipt))
+  ensures alwaysUniqueClaims(finalize(p, rootReceipt))
+  ensures alwaysPinsUnique(finalize(p, rootReceipt))
+  ensures alwaysRootWalletPinned(finalize(p, rootReceipt))
+  ensures alwaysMainnetOnlyAfterActivation(finalize(p, rootReceipt))
+  ensures stepTokenFixed(p, finalize(p, rootReceipt))
+  ensures stepPinsRetained(p, finalize(p, rootReceipt))
+  ensures stepAttemptsRetained(p, finalize(p, rootReceipt))
+  ensures stepClaimedNeverFalls(p, finalize(p, rootReceipt))
+{
+  var after := finalize(p, rootReceipt);
+  assert p.token == after.token && p.tokenUnit == after.tokenUnit;
+  assert stepTokenFixed(p, after);
+  SameClaims(p, after);
+}
+
 lemma finalize_ensures(p: Publication, rootReceipt: RootReceipt)
   ensures (inv(p) ==> canFinalize(p, rootReceipt) ==> alwaysNativeBounded(finalize(p, rootReceipt)))
   ensures (inv(p) ==> canFinalize(p, rootReceipt) ==> alwaysAttemptGasAccounted(finalize(p, rootReceipt)))
@@ -528,18 +671,75 @@ lemma finalize_ensures(p: Publication, rootReceipt: RootReceipt)
   ensures (inv(p) ==> canFinalize(p, rootReceipt) ==> stepAttemptsRetained(p, finalize(p, rootReceipt)))
   ensures (inv(p) ==> canFinalize(p, rootReceipt) ==> stepClaimedNeverFalls(p, finalize(p, rootReceipt)))
 {
+  hide *;
   if inv(p) && canFinalize(p, rootReceipt) {
-    var after := finalize(p, rootReceipt);
-    assert p.token == after.token && p.tokenUnit == after.tokenUnit;
-    assert stepTokenFixed(p, after);
-    SameClaims(p, after);
-    var cost := GasSettlement(rootReceipt.attempt, rootReceipt.actualGas, rootReceipt.settledDay);
-    assert gasSettlementMatches(p, cost.attempt, cost.actual, cost.day);
-    assert after.settledGas == p.settledGas + [cost] && after.day == p.day;
-    FinalizedGasUsesHeldAllowance(p, after, cost);
-    ReconcilePendingGas(p, after, cost);
-    ReconcileAttemptCoverage(p, after, cost);
+    FinalizePart1(p, rootReceipt);
+    FinalizePart2(p, rootReceipt);
   }
+}
+
+lemma FinalizeFailurePart1a(p: Publication, attempt: int, receipt: int, actualGas: int, settledDay: int, finalized: bool, succeeded: bool)
+  requires inv(p) && canFinalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded)
+  ensures alwaysNativeBounded(finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded))
+  ensures alwaysAttemptGasAccounted(finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded))
+  ensures alwaysUniqueAttempts(finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded))
+  ensures alwaysPendingAttempt(finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded))
+  ensures alwaysSettledGasValid(finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded))
+{
+  var after := finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded);
+  var cost := GasSettlement(attempt, actualGas, settledDay);
+  assert gasSettlementMatches(p, cost.attempt, cost.actual, cost.day);
+  assert after.settledGas == p.settledGas + [cost] && after.day == p.day;
+  FinalizedGasUsesHeldAllowance(p, after, cost);
+  ReconcilePendingGas(p, after, cost);
+  ReconcileAttemptCoverage(p, after, cost);
+}
+
+lemma FinalizeFailurePart1b(p: Publication, attempt: int, receipt: int, actualGas: int, settledDay: int, finalized: bool, succeeded: bool)
+  requires inv(p) && canFinalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded)
+  ensures alwaysHoldCeiling(finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded))
+  ensures alwaysIdleUnreserved(finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded))
+  ensures alwaysPreparedWalletsPinned(finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded))
+  ensures alwaysTokenBound(finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded))
+  ensures alwaysPreparedCap(finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded))
+{
+}
+
+lemma FinalizeFailurePart1(p: Publication, attempt: int, receipt: int, actualGas: int, settledDay: int, finalized: bool, succeeded: bool)
+  requires inv(p) && canFinalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded)
+  ensures alwaysNativeBounded(finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded))
+  ensures alwaysAttemptGasAccounted(finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded))
+  ensures alwaysUniqueAttempts(finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded))
+  ensures alwaysPendingAttempt(finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded))
+  ensures alwaysSettledGasValid(finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded))
+  ensures alwaysHoldCeiling(finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded))
+  ensures alwaysIdleUnreserved(finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded))
+  ensures alwaysPreparedWalletsPinned(finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded))
+  ensures alwaysTokenBound(finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded))
+  ensures alwaysPreparedCap(finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded))
+{
+  hide *;
+  FinalizeFailurePart1a(p, attempt, receipt, actualGas, settledDay, finalized, succeeded);
+  FinalizeFailurePart1b(p, attempt, receipt, actualGas, settledDay, finalized, succeeded);
+}
+
+lemma FinalizeFailurePart2(p: Publication, attempt: int, receipt: int, actualGas: int, settledDay: int, finalized: bool, succeeded: bool)
+  requires inv(p) && canFinalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded)
+  ensures alwaysPendingHeld(finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded))
+  ensures alwaysRootCap(finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded))
+  ensures alwaysUniqueClaims(finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded))
+  ensures alwaysPinsUnique(finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded))
+  ensures alwaysRootWalletPinned(finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded))
+  ensures alwaysMainnetOnlyAfterActivation(finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded))
+  ensures stepTokenFixed(p, finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded))
+  ensures stepPinsRetained(p, finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded))
+  ensures stepAttemptsRetained(p, finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded))
+  ensures stepClaimedNeverFalls(p, finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded))
+{
+  var after := finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded);
+  assert p.token == after.token && p.tokenUnit == after.tokenUnit;
+  assert stepTokenFixed(p, after);
+  SameClaims(p, after);
 }
 
 lemma finalizeFailure_ensures(p: Publication, attempt: int, receipt: int, actualGas: int, settledDay: int, finalized: bool, succeeded: bool)
@@ -564,17 +764,10 @@ lemma finalizeFailure_ensures(p: Publication, attempt: int, receipt: int, actual
   ensures (inv(p) ==> canFinalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded) ==> stepAttemptsRetained(p, finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded)))
   ensures (inv(p) ==> canFinalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded) ==> stepClaimedNeverFalls(p, finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded)))
 {
+  hide *;
   if inv(p) && canFinalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded) {
-    var after := finalizeFailure(p, attempt, receipt, actualGas, settledDay, finalized, succeeded);
-    assert p.token == after.token && p.tokenUnit == after.tokenUnit;
-    assert stepTokenFixed(p, after);
-    SameClaims(p, after);
-    var cost := GasSettlement(attempt, actualGas, settledDay);
-    assert gasSettlementMatches(p, cost.attempt, cost.actual, cost.day);
-    assert after.settledGas == p.settledGas + [cost] && after.day == p.day;
-    FinalizedGasUsesHeldAllowance(p, after, cost);
-    ReconcilePendingGas(p, after, cost);
-    ReconcileAttemptCoverage(p, after, cost);
+    FinalizeFailurePart1(p, attempt, receipt, actualGas, settledDay, finalized, succeeded);
+    FinalizeFailurePart2(p, attempt, receipt, actualGas, settledDay, finalized, succeeded);
   }
 }
 
@@ -629,6 +822,47 @@ lemma claim_ensures(p: Publication, claimReceipt: ClaimReceipt)
   }
 }
 
+lemma VoidRootPart1(p: Publication, rootId: int, receipt: int, height: int, finalized: bool, by_: string)
+  requires inv(p) && canVoidRoot(p, rootId, receipt, height, finalized, by_)
+  ensures alwaysNativeBounded(voidRoot(p, rootId, receipt, height, finalized, by_))
+  ensures alwaysAttemptGasAccounted(voidRoot(p, rootId, receipt, height, finalized, by_))
+  ensures alwaysUniqueAttempts(voidRoot(p, rootId, receipt, height, finalized, by_))
+  ensures alwaysPendingAttempt(voidRoot(p, rootId, receipt, height, finalized, by_))
+  ensures alwaysSettledGasValid(voidRoot(p, rootId, receipt, height, finalized, by_))
+  ensures alwaysHoldCeiling(voidRoot(p, rootId, receipt, height, finalized, by_))
+  ensures alwaysIdleUnreserved(voidRoot(p, rootId, receipt, height, finalized, by_))
+  ensures alwaysPreparedWalletsPinned(voidRoot(p, rootId, receipt, height, finalized, by_))
+  ensures alwaysTokenBound(voidRoot(p, rootId, receipt, height, finalized, by_))
+  ensures alwaysPreparedCap(voidRoot(p, rootId, receipt, height, finalized, by_))
+{
+  var after := voidRoot(p, rootId, receipt, height, finalized, by_);
+  SameSettledGas(p, after);
+}
+
+lemma VoidRootPart2(p: Publication, rootId: int, receipt: int, height: int, finalized: bool, by_: string)
+  requires inv(p) && canVoidRoot(p, rootId, receipt, height, finalized, by_)
+  ensures alwaysPendingHeld(voidRoot(p, rootId, receipt, height, finalized, by_))
+  ensures alwaysRootCap(voidRoot(p, rootId, receipt, height, finalized, by_))
+  ensures alwaysUniqueClaims(voidRoot(p, rootId, receipt, height, finalized, by_))
+  ensures alwaysPinsUnique(voidRoot(p, rootId, receipt, height, finalized, by_))
+  ensures alwaysRootWalletPinned(voidRoot(p, rootId, receipt, height, finalized, by_))
+  ensures alwaysMainnetOnlyAfterActivation(voidRoot(p, rootId, receipt, height, finalized, by_))
+  ensures stepTokenFixed(p, voidRoot(p, rootId, receipt, height, finalized, by_))
+  ensures stepPinsRetained(p, voidRoot(p, rootId, receipt, height, finalized, by_))
+  ensures stepAttemptsRetained(p, voidRoot(p, rootId, receipt, height, finalized, by_))
+  ensures stepClaimedNeverFalls(p, voidRoot(p, rootId, receipt, height, finalized, by_))
+{
+  var after := voidRoot(p, rootId, receipt, height, finalized, by_);
+  SamePins(p, after);
+  SameClaims(p, after);
+  assert |after.roots| == |p.roots|;
+  forall i | 0 <= i < |after.roots| ensures after.roots[i].total == p.roots[i].total && after.roots[i].entries == p.roots[i].entries {
+    var root := p.roots[i];
+    assert after.roots[i] == (if root.id == rootId then root.(voided := true, voidAcknowledged := false) else root);
+  }
+  RootAmountsAndPinsRetained(p, after);
+}
+
 lemma voidRoot_ensures(p: Publication, rootId: int, receipt: int, height: int, finalized: bool, by_: string)
   ensures (inv(p) ==> canVoidRoot(p, rootId, receipt, height, finalized, by_) ==> alwaysNativeBounded(voidRoot(p, rootId, receipt, height, finalized, by_)))
   ensures (inv(p) ==> canVoidRoot(p, rootId, receipt, height, finalized, by_) ==> alwaysAttemptGasAccounted(voidRoot(p, rootId, receipt, height, finalized, by_)))
@@ -651,15 +885,10 @@ lemma voidRoot_ensures(p: Publication, rootId: int, receipt: int, height: int, f
   ensures (inv(p) ==> canVoidRoot(p, rootId, receipt, height, finalized, by_) ==> stepAttemptsRetained(p, voidRoot(p, rootId, receipt, height, finalized, by_)))
   ensures (inv(p) ==> canVoidRoot(p, rootId, receipt, height, finalized, by_) ==> stepClaimedNeverFalls(p, voidRoot(p, rootId, receipt, height, finalized, by_)))
 {
+  hide *;
   if inv(p) && canVoidRoot(p, rootId, receipt, height, finalized, by_) {
-    var after := voidRoot(p, rootId, receipt, height, finalized, by_);
-    SameClaims(p, after);
-    assert |after.roots| == |p.roots|;
-    forall i | 0 <= i < |after.roots| ensures after.roots[i].total == p.roots[i].total && after.roots[i].entries == p.roots[i].entries {
-      var root := p.roots[i];
-      assert after.roots[i] == (if root.id == rootId then root.(voided := true, voidAcknowledged := false) else root);
-    }
-    RootAmountsAndPinsRetained(p, after);
+    VoidRootPart1(p, rootId, receipt, height, finalized, by_);
+    VoidRootPart2(p, rootId, receipt, height, finalized, by_);
   }
 }
 
@@ -687,6 +916,8 @@ lemma acknowledgeVoid_ensures(p: Publication, rootId: int, by_: string)
 {
   if inv(p) && canAcknowledgeVoid(p, rootId, by_) {
     var after := acknowledgeVoid(p, rootId, by_);
+    SameSettledGas(p, after);
+    SamePins(p, after);
     SameClaims(p, after);
   }
 }
@@ -715,6 +946,8 @@ lemma invalidateCache_ensures(p: Publication)
 {
   if inv(p) && canInvalidateCache(p) {
     var after := invalidateCache(p);
+    SameSettledGas(p, after);
+    SamePins(p, after);
     SameClaims(p, after);
   }
 }

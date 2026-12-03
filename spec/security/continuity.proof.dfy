@@ -562,7 +562,7 @@ lemma initialHolds_ensures()
     reveal alwaysReservedAwardCanNotifyPaid, realActors, settlement__privateAward_initial, settlement__privateAward_caseOf, security__bounty_initial, security__bounty_caseOf, security__bounty_caseIds, security__bounty_known, security__cases_initial, security__cases_noAuthority;
   }
   assert alwaysAccountRules(initial) by {
-    reveal alwaysAccountRules, backend__accounts_inv, backend__accounts_memberByActor, backend__accounts_withEmail, backend__accounts_replaceMember, backend__accounts_alwaysClosedPrivate, backend__accounts_alwaysSessionsBelongToOpenMembers, backend__accounts_alwaysClockShared, backend__xConnection_noLink, sampleAccount, typed0_security__continuity, ProofLib.Filter;
+    reveal alwaysAccountRules, backend__accounts_inv, backend__accounts_memberByActor, backend__accounts_withEmail, backend__accounts_replaceMember, backend__accounts_alwaysClosedPrivate, backend__accounts_alwaysSessionsBelongToOpenMembers, backend__accounts_alwaysClockShared, backend__xConnection_noLink, sampleAccount, typed0_security__continuity, ProofLib.Filter, backend__accounts_nthOr0_backend__accounts;
     ContFilterAllAny(backend__accounts_signedOld.members);
     var pM := (m: backend__accounts_Member) => (m.actor == 1101);
     var msOld := ProofLib.Filter(pM, backend__accounts_signedOld.members);
@@ -590,7 +590,7 @@ lemma initialHolds_ensures()
     }
   }
   assert alwaysInboxConsentFollowsEnrollment(initial) && alwaysClosedReporterWithdrawsConsent(initial) by {
-    reveal alwaysInboxConsentFollowsEnrollment, alwaysClosedReporterWithdrawsConsent, caseReporter, reporterMember, reporterClosed, settlement__privateAward_initial, settlement__privateAward_caseOf, security__bounty_initial, security__bounty_caseOf, security__cases_initial, operations__notifications_observeEnrollment, operations__notifications_withSnapshot, operations__notifications_accountService, operations__notifications_initial, operations__notifications_enrollmentOf, backend__accounts_memberByActor, backend__accounts_withEmail, backend__accounts_replaceMember, sampleAccount, typed0_security__continuity, Std.Collections.Seq.FoldLeft, ProofLib.Filter;
+    reveal alwaysInboxConsentFollowsEnrollment, alwaysClosedReporterWithdrawsConsent, caseReporter, reporterMember, reporterClosed, settlement__privateAward_initial, settlement__privateAward_caseOf, security__bounty_initial, security__bounty_caseOf, security__cases_initial, operations__notifications_observeEnrollment, operations__notifications_withSnapshot, operations__notifications_accountService, operations__notifications_initial, operations__notifications_enrollmentOf, backend__accounts_memberByActor, backend__accounts_withEmail, backend__accounts_replaceMember, sampleAccount, typed0_security__continuity, Std.Collections.Seq.FoldLeft, ProofLib.Filter, backend__accounts_nthOr0_backend__accounts;
     assert consentedInbox.enrollments == [consentedEmail.(actor := 1)];
     ContEnrollmentFold(backend__email_newEnrollment(1, 0), consentedInbox.enrollments, 1, consentedEmail.(actor := 1));
     assert operations__notifications_enrollmentOf(consentedInbox, 1) == consentedEmail.(actor := 1);

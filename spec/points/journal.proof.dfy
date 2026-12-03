@@ -276,7 +276,7 @@ lemma RecordRetirementHelper(l: Ledger, k: AwardKey, prior: Revision, r: Revisio
     && stepChained(l, after)
 {
   hide *;
-  reveal inv, canRecordRetirementBatch, alwaysNextIdPositive, alwaysFrozenPeriodsValid, stepAppendOnly, stepObservationsAppendNothing, stepFrozenAcceptedWorkUnchanged, stepChained, chainsTo, frozenKeeps, lastRevision, unitAllocation, ruleAllowed, decisionRule, validKey;
+  reveal inv, canRecordRetirementBatch, alwaysNextIdPositive, alwaysFrozenPeriodsValid, stepAppendOnly, stepObservationsAppendNothing, stepFrozenAcceptedWorkUnchanged, stepChained, chainsTo, frozenKeeps, lastRevision, unitAllocation, ruleAllowed, decisionRule, validKey, nthOr0_points__journal;
   var after := l.(revisions := l.revisions + [r], nextId := l.nextId + 1);
   assert lastRevision(after) == r;
   assert unitAllocation(r);
