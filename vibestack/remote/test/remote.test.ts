@@ -430,7 +430,9 @@ describe("run links", () => {
     first.send({ t: "start", run: request }, 1);
     if (acknowledge) {
       await until(() => first.lines.find(isAck), "the box's ack");
+      const acks = first.lines.filter(isAck).length;
       first.send({ t: "ack", n: 0 });
+      await until(() => (first.lines.filter(isAck).length > acks ? true : undefined), "the box's confirming ack");
     }
     return first;
   }
