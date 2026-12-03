@@ -550,6 +550,30 @@ layer(World, { timeout: "240 seconds" })((it) => {
     try same(outcomes, [["refund_due", "refund_due: wanted"], ...Array.from({ length: 6 }, () => ["kept_due", "kept_due: closed"])])
   })
 
+  it.effect('An appeal of the close leaves kept due once a resolver send of the paying deposit is recorded, on Solana as on the EVM networks (spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row")', () => effect {
+    const { fees } = try FeeWorld
+    const evmSent = try opened("Kept on Base with a send recorded", t0 - 1000)
+    const solanaSent = try opened("Kept on Solana with a send recorded", t0 - 1000)
+    const solanaUnsent = try opened("Kept on Solana with no send yet", t0 - 1000)
+    const pulls = [evmSent, solanaSent, solanaUnsent]
+    for (const number of pulls) try gated(number, t0)
+    for (const number of pulls) try paidBy(number, t0 + 1000)
+    try Effect.promise(() => fees.db.prepare("UPDATE submission_fee_items SET paid_network = 'solana-mainnet' WHERE repository_id = ? AND pull_number IN (?, ?)").bind(repositoryId, solanaSent, solanaUnsent).run())
+    for (const number of pulls) try refreshed(number, t0 + 3000)
+    for (const number of pulls) try closed(number, t0 + 4000, false)
+    for (const number of pulls) try refreshed(number, t0 + 4000 + 7 * day)
+    const sentAt = iso(t0 + 4000 + 7 * day + hour)
+    try Effect.promise(() => fees.db.prepare("INSERT INTO submission_fee_sends (id, network, mode, contract, deposits, resolver, tx_id, raw_tx, evm_nonce, maximum_native_wei, state, reason, block_number, created_at, updated_at, finalized_at) VALUES (?, 'base-mainnet', 'live', ?, ?, ?, ?, '0x02deadbeef', 1, '900000000000', 'submitted', NULL, NULL, ?, ?, NULL)").bind(`sfs_kept_send_${evmSent}`, `0x${"1".repeat(40)}`, JSON.stringify([{ id: evmSent, refund: false }]), `0x${"2".repeat(40)}`, `0x${String(evmSent).padStart(64, "0")}`, sentAt, sentAt).run())
+    try Effect.promise(() => fees.db.prepare("INSERT INTO submission_fee_solana_sends (id, network, mode, program, deposits, resolver, tx_id, raw_tx, last_valid_block_height, maximum_lamports, state, reason, slot, created_at, updated_at, finalized_at) VALUES (?, 'solana-mainnet', 'live', ?, ?, ?, ?, 'AQIDBAUGBwg=', 100, '5000', 'submitted', NULL, NULL, ?, ?, NULL)").bind(`sfs_kept_send_${solanaSent}`, "1".repeat(32), JSON.stringify([{ id: solanaSent, refund: false }]), "2".repeat(32), String(solanaSent).padStart(64, "3"), sentAt, sentAt).run())
+    const reopened = []
+    for (const number of pulls) {
+      const appealKey = try closeAppealed(number, t0 + 4000 + 7 * day + 2 * hour)
+      const changed = try at(t0 + 4000 + 7 * day + 3 * hour, reopenKeptFee(appealKey, iso(t0 + 4000 + 7 * day + 3 * hour)))
+      reopened.push([changed, (try seen(number)).item?.outcome ?? null])
+    }
+    try same(reopened, [[false, "kept_due"], [false, "kept_due"], [true, null]])
+  })
+
   it.effect(`A paused project holds only a new outside pull request that Slopbot never completed a review of (spec/backend/intakeCap.md, "Slopbot skips only a new outside pull request of a paused project, and scoring never reads the cap"; spec/slopbot/review.md, "A bound review of a paused project's new outside pull request, or one whose submission fee is unpaid, is skipped before the monthly cap")`, () => effect {
     const { fees } = try FeeWorld
     const item = { projectId, repositoryId, authorId: 301, number: 4242 }
