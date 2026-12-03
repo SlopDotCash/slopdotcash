@@ -5,6 +5,7 @@ import { buyback } from "./terms/buyback.tsx";
 import { octoberAllocation } from "./terms/october-allocation.tsx";
 import { privacy } from "./terms/privacy.tsx";
 import { referrals } from "./terms/referrals.tsx";
+import { secureYourRepo } from "./terms/secure-your-repo.tsx";
 import { sponsoredPools } from "./terms/sponsored-pools.tsx";
 import type { TermsPage } from "./terms/terms.ts";
 
@@ -14,6 +15,7 @@ export const TERMS_PAGES = {
   "october-allocation": octoberAllocation,
   "sponsored-pools": sponsoredPools,
   privacy,
+  "secure-your-repo": secureYourRepo,
 } satisfies Record<string, TermsPage>;
 
 export type TermsPageName = keyof typeof TERMS_PAGES;
