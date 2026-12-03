@@ -92,13 +92,14 @@ effect function served(assets: Fetcher, environment: string | undefined, data: R
   const live = try liveDataResponse(data, request)
   if (live !== undefined) return live
   const response = try orDie(tryPromise(() => assets.fetch(request)))
-  if (request.method !== "GET") return response
+  if (request.method !== "GET" && request.method !== "HEAD") return response
   if (response.status < 200 || response.status >= 300 || !(response.headers.get("content-type") ?? "").includes("text/html")) return response
   const { hostname, pathname } = new URL(request.url)
   const host = hostOf(hostname)
   const cash = domainOf(host) === cashDomain
   const sponsor = cash && sponsorPage(pathname)
   const headers = documentHeaders(response, !cash)
+  if (request.method === "HEAD") return document(response, headers)
   const tier = environments[try tierOf(environment)]
   const beacon = try Effect.orDie(Effect.try({ try: () => analyticsMayLoad(tier, host, beaconEvidence), catch: (error) => error }))
   if (beacon) {
