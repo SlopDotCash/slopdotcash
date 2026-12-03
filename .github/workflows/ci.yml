@@ -49,11 +49,11 @@ jobs:
           job: simulate-${{ matrix.shard }}
       - id: precompute
         run: node vibestack/spec.ts ci precompute-simulations --shard ${{ matrix.shard }} --shards 12
-      - if: always() && steps.precompute.outputs.checkpoint != ''
+      - if: always() && steps.precompute.outputs.directory != ''
         uses: actions/upload-artifact@v7
         with:
           name: vibestack-simulation-receipts-${{ matrix.shard }}
-          path: ${{ steps.precompute.outputs.checkpoint }}
+          path: ${{ steps.precompute.outputs.directory }}
           retention-days: 1
           if-no-files-found: ignore
 
@@ -87,7 +87,7 @@ jobs:
             while IFS= read -r -d '' receipt; do
               cp -f -- "$receipt" .spec-cache/
               seeded=$((seeded + 1))
-            done < <(find "$RUNNER_TEMP/simulation-receipts" -maxdepth 2 -type f \( -name 'action-*.json.zst' -o -name 'simulate-*.json.zst' \) -print0)
+            done < <(find "$RUNNER_TEMP/simulation-receipts" -maxdepth 2 -type f \( -name 'action-*.json.zst' -o -name 'simulate-*.json.zst' -o -name 'action-*.json.gz' -o -name 'simulate-*.json.gz' \) -print0)
           fi
           echo "Seeded $seeded precomputed simulation receipts into .spec-cache."
       - id: verify-browser
