@@ -84,7 +84,7 @@ consumer's configured start: such work belongs to another project or to the
 [historical import](./historicalImport.md) and can never be valued here.
 The same cases for a carrier or a retained member still keep the group
 pending, since a shared accepted commit or a retained record ties it to the
-group. A candidate with no readable acceptance time, an unreadable or
+group, except for the carrier the next rule leaves out. A candidate with no readable acceptance time, an unreadable or
 private repository, or a refused read keeps the group pending however it
 was found. A candidate that is left out is not a source of the group.
 
@@ -104,6 +104,33 @@ pure def lawOnlyRegisteredCurrentWorkJoins(discovery: Discovery, sameProject: bo
   joins(discovery, sameProject, acceptedAt, valueStart) == Joins implies (sameProject and acceptedAt >= valueStart and acceptedAt > 0)
 pure val acceptedAtValues = Set(0, 1793491100, 1793491300)
 pure val valueStartValues = Set(1793491200)
+```
+
+### A carrier merged later outside the integration branch is left out
+
+A carrier found through an accepted commit of a source is left out of the
+group when it was accepted after that source and merged into a branch other
+than its repository's registered integration branch, such as a promotion of
+the integration branch into a release branch. Every claim it shares with
+that source is credited to that source or an earlier one, so it could earn
+nothing for them, and its own commits would otherwise pull every pull
+request it promoted into the group. It is decided from the pull request
+alone, before its evidence is read. A carrier accepted no later than the
+source, as a stacked pull request merged into its parent's branch is, or
+merged into the integration branch, still joins, and a repository with no
+registered integration branch leaves out no carrier (operator decision,
+3 December 2026).
+
+```quint
+pure def promotedCarrier(discovery: Discovery, acceptedAt: int, foundAt: int, intoIntegration: bool): bool =
+  discovery == ByCarrier and foundAt > 0 and acceptedAt > foundAt and not(intoIntegration)
+pure def lawEarlierCarrierNeverLeftOut(discovery: Discovery, acceptedAt: int, foundAt: int, intoIntegration: bool): bool =
+  acceptedAt <= foundAt implies not(promotedCarrier(discovery, acceptedAt, foundAt, intoIntegration))
+pure def lawIntegrationCarrierNeverLeftOut(discovery: Discovery, acceptedAt: int, foundAt: int, intoIntegration: bool): bool =
+  intoIntegration implies not(promotedCarrier(discovery, acceptedAt, foundAt, intoIntegration))
+pure def lawOnlyCarriersLeftOutAsPromotions(discovery: Discovery, acceptedAt: int, foundAt: int, intoIntegration: bool): bool =
+  discovery != ByCarrier implies not(promotedCarrier(discovery, acceptedAt, foundAt, intoIntegration))
+pure val foundAtValues = Set(0, 1793491200, 1793491300)
 ```
 
 ### A complete partition assigns every claim to exactly one outcome
