@@ -66,8 +66,9 @@ jobs:
         run: |
           set -euo pipefail
           skip=()
-          if [ -s "$RUNNER_TEMP/skip.txt" ]; then
-            skip=(--skip "$(cat "$RUNNER_TEMP/skip.txt")")
+          handled="$(cat "$RUNNER_TEMP/skip.txt")"
+          if [ -n "$handled" ]; then
+            skip=(--skip "$handled")
           fi
           mkdir -p "$RUNNER_TEMP/awards"
           node apps/points/dist/programs/main.js tangled prepare "$RUNNER_TEMP/charter" "$RUNNER_TEMP/awards" "${skip[@]}" | tee "$RUNNER_TEMP/tickets.jsonl"
