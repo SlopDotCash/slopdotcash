@@ -166,7 +166,7 @@ effect function triagers(plan: Plan, kind: "assign-triager" | "revoke-triager", 
   const target = githubNumber(githubId)
   if (kind === "assign-triager") {
     const sentLogin = try stringField(body, "githubLogin", githubLogin, rows.invalidRequestInvalidGithubLogin)
-    const facts = try githubAccountIdentity(githubId)
+    const facts = try githubAccountIdentity(githubId, row.advisory_repository)
     if (facts?.state === "unavailable") throw refuse(502, "github_unavailable", "GitHub is unavailable")
     if (facts?.state === "missing") throw refuse(404, "account_not_found", "GitHub has no account with this id")
     if (facts?.state === "found" && facts.login.toLowerCase() !== sentLogin.toLowerCase()) {

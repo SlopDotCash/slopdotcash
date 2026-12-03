@@ -986,6 +986,7 @@ const routes: ReadonlyArray<Route> = [
   {
     method: "GET", path: "/user/:id",
     run: (ctx, { id = "" }) => {
+      if (ctx.credential.kind === "app") return failure(401, "A JSON web token could not be decoded");
       const account = ctx.world.accountById(Number(id));
       return account === undefined ? notFound() : reply(200, userJson(ctx.authority, account, true));
     },
