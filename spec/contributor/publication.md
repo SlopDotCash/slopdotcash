@@ -527,7 +527,7 @@ contract of 30 November 2026), trimmed, with its `###` headings raised to
 versions 1, 2 and 3 stay published byte for byte: each keeps governing traces uploaded under it, and each privacy
 document has exactly its own section. `/protocol/points-v1.md` and
 `/protocol/scoring-v2.md` are `# Slop Points`, a link to PRD section 7 on the
-`development` branch, that section with headings raised, and a historical
+`develop` branch, that section with headings raised, and a historical
 record section linking the former document at the immutable commit
 `ebf468873147a7ec119858915deca6cb3177eb0d` (`protocol/<name>`).
 `/protocol/identity-v1.json` is the validated identity record
