@@ -257,17 +257,30 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     })
     try same(afterGap, [
       { delivery_id: "vr-a1", state: "waiting", outcome: "source-incomplete", retry_at: at(3_610), attempts: 1, incomplete_since: at(10) },
-      { delivery_id: "vr-a2", state: "waiting", outcome: "source-incomplete", retry_at: at(3_610), attempts: 0, incomplete_since: at(10) },
+      { delivery_id: "vr-a2", state: "waiting", outcome: "source-incomplete", retry_at: at(3_610), attempts: 1, incomplete_since: at(10) },
     ])
     try same(afterRetry, [
       { delivery_id: "vr-a1", state: "waiting", outcome: "retry", retry_at: at(14_410), attempts: 2, incomplete_since: at(10) },
-      { delivery_id: "vr-a2", state: "waiting", outcome: "retry", retry_at: at(14_410), attempts: 0, incomplete_since: at(10) },
+      { delivery_id: "vr-a2", state: "waiting", outcome: "retry", retry_at: at(14_410), attempts: 2, incomplete_since: at(10) },
     ])
     try same(try processing("vr-"), [
       { delivery_id: "vr-a1", state: "completed", outcome: "published", retry_at: null, attempts: 2, incomplete_since: null },
-      { delivery_id: "vr-a2", state: "completed", outcome: "published", retry_at: null, attempts: 0, incomplete_since: null },
+      { delivery_id: "vr-a2", state: "completed", outcome: "published", retry_at: null, attempts: 2, incomplete_since: null },
       { delivery_id: "vr-b1", state: "waiting", outcome: "parked", retry_at: at(14_470), attempts: 0, incomplete_since: null },
     ])
+    try batch([
+      ...requested("vr-week1", 7, at(20_000)),
+      sql`INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, outcome, retry_at, updated_at, attempts, incomplete_since) VALUES ('vr-week1', '', '', 'waiting', 'source-incomplete', ${at(20_000)}, ${at(20_000)}, 4, ${at(20_000)})`,
+    ])
+    clock.set(t0 + 20_010_000)
+    const fifth = try claimed(try startRun(), "vr-week1")
+    try recordOutcome(fifth.claim, { ...publishable, evidenceComplete: false }, [])
+    try same(try processing("vr-week"), [
+      { delivery_id: "vr-week1", state: "waiting", outcome: "source-incomplete", retry_at: at(20_010 + 604_800), attempts: 5, incomplete_since: at(20_000) },
+    ])
+    clock.set(t0 + 624_810_000)
+    const settled = try claimed(try startRun(), "vr-week1")
+    try recordOutcome(settled.claim, { ...publishable, pull: "PullMissing" }, [])
   })
 
   it.effect('A current maintainer sees an incomplete assessment until it completes, a denial clears it and uncertain authority is retryable (spec/slopbot/assessmentInbox.md, "Story: Show one unresolved assessment and its retry status"; spec/slopbot/assessmentInbox.md, "Only a matching accepted final outcome at or after the gap resolves it"; spec/slopbot/assessmentInbox.md, "A read captures its actor, exact registry binding and response route"; spec/slopbot/assessmentInbox.md, "Denial clears the item and uncertain authority is retryable"; spec/slopbot/assessmentInbox.md, "A departed page or changed actor cannot display a late queue response")', () => effect {

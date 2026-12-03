@@ -38125,7 +38125,7 @@
     },
     {
       "path": "spec/slopbot/valueRequests.md",
-      "sha256": "e11096199ab9b2cab0a2a9cfbe3a1c9cfabee349782807cd3d81c863121f1895",
+      "sha256": "895ac07b7fa69ad054e48b4f6a8661c0b6e1083b638cd3b6620274a2100adc12",
       "module": "slopbot__valueRequests",
       "stories": [
         {
@@ -38138,7 +38138,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none",
-          "line": 329
+          "line": 336
         }
       ],
       "rules": [
@@ -38222,7 +38222,9 @@
           "heading": "Story: Decide one fixed outcome from current evidence / Blocked outcomes back off, transient ones wait an hour, final ones stop",
           "line": 252,
           "definitions": [
+            "weekSeconds",
             "backoff",
+            "counted",
             "retryTime",
             "gapSince",
             "settleDelivery",
@@ -38234,7 +38236,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A parked request resumes when its repository is active again, checked in rotation",
-          "line": 299,
+          "line": 306,
           "definitions": [
             "targetOf",
             "parked",
@@ -38247,7 +38249,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Overlapping groups contend by permanent source ID",
-          "line": 331,
+          "line": 338,
           "definitions": [
             "tokenLive",
             "canClaimGroup",
@@ -38261,6 +38263,7 @@
             "alwaysParkedChecksAreUnique",
             "stepPublishNeedsLiveGroupAndInstallation",
             "stepCompletedIsFinal",
+            "pullAttempts",
             "stepSourcesImmutable",
             "sometimesPublished",
             "sometimesSiblingSettled",
@@ -38276,7 +38279,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Samples cover siblings, renamed sources, contention and every outcome",
-          "line": 401,
+          "line": 410,
           "definitions": [
             "keyA",
             "keyValues",
