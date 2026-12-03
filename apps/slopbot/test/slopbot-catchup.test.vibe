@@ -15,10 +15,11 @@ import { publicationCommitPages } from "../src/import/commitPages.vibe"
 import { HistoricalPublication, PublicationFailed, importSettings, publishSubscription, publisherMethods } from "../src/import/publisher.vibe"
 import { QualificationFailed, qualificationTransport, qualifyValueModels, qualifyValueModelsCommand } from "../src/programs/qualify.vibe"
 import { consumePendingValueRequests } from "./support/valueJobs.vibe"
+import { resumeParked } from "../src/value/requests/store.vibe"
 import { type Verdict, background, gateOf, importEnv, importReceipt, importServed } from "./support/catchup/importWorker.vibe"
 import { importRequest as requestFor } from "./support/catchup/requests.ts"
 import { commitPagePath, currentPath, registeredUnderFormerPath, renamed, requestedAtCurrentPath, requestedAtFormerPath, scriptedAtCurrentPath, servedWithBlobUrls } from "./support/catchup/renamed.vibe"
-import { type World, installed, producerRevision, qualificationProviders, seeded, services, unresolvedVerdict } from "./support/inferenceWorker.vibe"
+import { type World, installed, producerRevision, qualificationProviders, repositoryId, seeded, services, unresolvedVerdict } from "./support/inferenceWorker.vibe"
 
 service Journey {
   readonly world: World
@@ -314,11 +315,30 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
     try same({ outcome, rows }, { outcome: ["Published"], rows: [{ repositoryId: 7001, pull: 1 }] })
   })
 
-  it.effect('A value request at a renamed repository former path stays parked and never authorizes review (spec/slopbot/repositoryScope.md, "A current path lookup must also match the permanent repository ID")', () => effect {
-    try (try D1).batch(requestedAtFormerPath("catchup-renamed-former-1", 2, "2026-11-10T00:00:00.000Z"))
+  it.effect('A value request at a renamed repository former path publishes at its current path when the permanent ID matches, a parked one resumes, and another repository now at that path stays parked (spec/slopbot/repositoryScope.md, "A current path lookup must also match the permanent repository ID"; spec/slopbot/valueRequests.md, "A parked request resumes when its repository is active again, checked in rotation")', () => effect {
+    const { world } = try Journey
+    try (try D1).batch([
+      ...requestedAtFormerPath("catchup-renamed-former-1", 2, "2026-11-10T00:00:00.000Z"),
+      ...requestedAtFormerPath("catchup-renamed-other-1", 3, "2026-11-10T00:00:00.000Z", repositoryId + 1),
+    ])
+    try Effect.try(() => world.providers.reply((call) => sonnet(call) && call.messages.some((message) => message.content.includes("Fix 2")), { text: unresolvedVerdict(2), model: "claude-sonnet-5.5" }, { input: 120, output: 80, costMicro: 1500 }))
+    try scriptedAtCurrentPath(world, 2)
     const outcome = try consumePendingValueRequests()
-    const rows = try (try D1).all(sql`SELECT json_extract(record_json, '$.repositoryDatabaseId') AS repositoryId, json_extract(record_json, '$.pullRequestNumber') AS pull FROM slopbot_value_journal WHERE json_extract(record_json, '$.pullRequestNumber') = 2`)
-    try same({ outcome, rows }, { outcome: ["Parked"], rows: [] })
+    const rows = try (try D1).all(sql`SELECT json_extract(record_json, '$.repositoryDatabaseId') AS repositoryId, json_extract(record_json, '$.pullRequestNumber') AS pull FROM slopbot_value_journal WHERE json_extract(record_json, '$.pullRequestNumber') IN (2, 3)`)
+    const settled = try (try D1).all(sql`SELECT delivery_id, outcome FROM slopbot_value_processing WHERE delivery_id LIKE 'catchup-renamed-%-1' AND delivery_id <> 'catchup-renamed-1' ORDER BY delivery_id`)
+    try (try D1).batch([
+      ...requestedAtFormerPath("catchup-renamed-parked-1", 4, "2026-11-10T00:00:00.000Z"),
+      sql`INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, outcome, updated_at) VALUES ('catchup-renamed-parked-1', '', '', 'waiting', 'parked', '2026-11-10T00:00:00.000Z')`,
+    ])
+    const resumed = try resumeParked()
+    const waiting = try (try D1).all(sql`SELECT delivery_id, outcome, retry_at IS NOT NULL AS due FROM slopbot_value_processing WHERE delivery_id IN ('catchup-renamed-other-1', 'catchup-renamed-parked-1') ORDER BY delivery_id`)
+    try same({ outcome: [...outcome].sort(), rows, settled, resumed, waiting }, {
+      outcome: ["Parked", "Published"],
+      rows: [{ repositoryId, pull: 2 }],
+      settled: [{ delivery_id: "catchup-renamed-former-1", outcome: "published" }, { delivery_id: "catchup-renamed-other-1", outcome: "parked" }],
+      resumed: 1,
+      waiting: [{ delivery_id: "catchup-renamed-other-1", outcome: "parked", due: 0 }, { delivery_id: "catchup-renamed-parked-1", outcome: "parked", due: 1 }],
+    })
   })
 
   it.effect('The qualification transport allows one fallback after an exact Orbio quota refusal, stops on any other unreceipted error, an Orbio quota type with another code included, charges the refusal its bound, and a real run needs both keys; each value path asks Surplus Sonnet first and, after a spending denial, finishes through Orbio in two requests (spec/slopbot/review.md, "Every call is free, attributed and accounted"; spec/slopbot/valueInference.md, "Usage precedes retained output and explicit completion"; spec/slopbot/valueInference.md, "Admit at most three unresolved or non-free attempts for the same key"; spec/slopbot/review.md, "Each call is recorded free, and only a Surplus spending denial blocks the route")', () => effect {

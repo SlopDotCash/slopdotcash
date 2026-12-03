@@ -37054,7 +37054,7 @@
     },
     {
       "path": "spec/slopbot/repositoryScope.md",
-      "sha256": "59cf840e3645528cab304b874ca852b40ec7b3d110fd28be298bc2b201b394a4",
+      "sha256": "872b3bc60a17a1b10ce63f3582bfd94ace9de721cbceb47cf26cdf9437072df3",
       "module": "slopbot__repositoryScope",
       "stories": [
         {
@@ -37080,7 +37080,7 @@
         },
         {
           "heading": "Story: A repository answers only to its permanent identity / Scope follows registration, status, retirement and restriction in a fixed order",
-          "line": 49,
+          "line": 54,
           "definitions": [
             "contributorOpen",
             "securityOpen",
@@ -37100,7 +37100,7 @@
         },
         {
           "heading": "Story: A repository answers only to its permanent identity / Installed, public and registered are separate conditions",
-          "line": 95,
+          "line": 100,
           "definitions": [
             "Visibility",
             "Authority",
@@ -37114,7 +37114,7 @@
         },
         {
           "heading": "Story: A repository answers only to its permanent identity / Samples cover each lookup, retirement and restriction",
-          "line": 122,
+          "line": 127,
           "definitions": [
             "activeObservation",
             "oValues",
@@ -37154,7 +37154,7 @@
         },
         {
           "target": "./installation.md",
-          "line": 99
+          "line": 104
         }
       ]
     },
@@ -38731,7 +38731,7 @@
     },
     {
       "path": "spec/slopbot/valueRequests.md",
-      "sha256": "36035fa9c8330bc81675bcadf13cd307c7240fd2fc389c60bb4412282d3ec55f",
+      "sha256": "264b2ce9065ac5e1cd21515cde1469fd91f3fda281c20ce145f0974bf77aa9b5",
       "module": "slopbot__valueRequests",
       "stories": [
         {
@@ -38744,7 +38744,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none",
-          "line": 338
+          "line": 345
         }
       ],
       "rules": [
@@ -38828,7 +38828,9 @@
           "heading": "Story: Decide one fixed outcome from current evidence / Blocked outcomes back off, transient ones wait an hour, final ones stop",
           "line": 253,
           "definitions": [
+            "weekSeconds",
             "backoff",
+            "counted",
             "retryTime",
             "gapSince",
             "settleDelivery",
@@ -38840,7 +38842,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A parked request resumes when its repository is active again, checked in rotation",
-          "line": 300,
+          "line": 307,
           "definitions": [
             "targetOf",
             "parked",
@@ -38857,7 +38859,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Overlapping groups contend by permanent source ID",
-          "line": 340,
+          "line": 347,
           "definitions": [
             "tokenLive",
             "canClaimGroup",
@@ -38871,6 +38873,7 @@
             "alwaysParkedChecksAreUnique",
             "stepPublishNeedsLiveGroupAndInstallation",
             "stepCompletedIsFinal",
+            "pullAttempts",
             "stepSourcesImmutable",
             "sometimesPublished",
             "sometimesSiblingSettled",
@@ -38886,7 +38889,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Samples cover siblings, renamed sources, contention and every outcome",
-          "line": 410,
+          "line": 419,
           "definitions": [
             "keyA",
             "keyValues",
@@ -39128,7 +39131,7 @@
     },
     {
       "path": "spec/slopbot/workUnits.md",
-      "sha256": "2b2374bb19eb52034756f97041d0df6d19bad23f103ff041ebd4da5e47762fee",
+      "sha256": "2b8b4c895cc3512f129bfe420e65f6770009c20e8f6a4f49b79cfa70c667b4fd",
       "module": "slopbot__workUnits",
       "stories": [
         {
@@ -39137,7 +39140,7 @@
         },
         {
           "heading": "Story: Append a joint record that consumes every affected predecessor",
-          "line": 156
+          "line": 183
         }
       ],
       "rules": [
@@ -39158,7 +39161,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A referenced pull request that can never join the group is left out instead of holding it",
-          "line": 73,
+          "line": 74,
           "definitions": [
             "Discovery",
             "GroupJoin",
@@ -39172,7 +39175,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A carrier merged later outside the integration branch is left out",
-          "line": 109,
+          "line": 110,
           "definitions": [
             "promotedCarrier",
             "lawEarlierCarrierNeverLeftOut",
@@ -39182,8 +39185,19 @@
           ]
         },
         {
+          "heading": "Story: Prepare a group whose every claim is credited once / A candidate never merged that cannot be read whole is left out",
+          "line": 137,
+          "definitions": [
+            "unreadUnmergedLeftOut",
+            "lawMergedCandidateNeverLeftOutUnread",
+            "lawSeedNeverLeftOutUnread",
+            "lawIndirectlyAcceptedNeverLeftOutUnread",
+            "lawReadableCandidateNeverLeftOutUnread"
+          ]
+        },
+        {
           "heading": "Story: Prepare a group whose every claim is credited once / A complete partition assigns every claim to exactly one outcome",
-          "line": 136,
+          "line": 163,
           "definitions": [
             "completePartition",
             "lawPartialPartitionRefused",
@@ -39192,7 +39206,7 @@
         },
         {
           "heading": "Story: Append a joint record that consumes every affected predecessor / One transaction checks predecessors, legacy records, sources, claims and the publication fence",
-          "line": 158,
+          "line": 185,
           "definitions": [
             "JointRecord",
             "LegacyRecord",
@@ -39272,11 +39286,11 @@
         },
         {
           "target": "./historicalImport.md",
-          "line": 84
+          "line": 85
         },
         {
           "target": "./valueInference.md",
-          "line": 171
+          "line": 198
         }
       ]
     },
