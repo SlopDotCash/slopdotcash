@@ -73,9 +73,12 @@ const SECRET_SHAPES = [
   /\b[rs]k_(?:live|test)_[A-Za-z0-9]{16,}\b/g,
   /\bSG\.[A-Za-z0-9_-]{16,64}\.[A-Za-z0-9_-]{16,64}(?![A-Za-z0-9_-])/g,
   new RegExp(`\\[\\s*${BYTE}(?:\\s*,\\s*${BYTE}){31}(?:(?:\\s*,\\s*${BYTE}){32})?\\s*\\]`, "g"),
+  /(?<![\w.])[0-9a-f]{32}\.[A-Za-z0-9]{16}(?![\w.])/g,
+  /\bsuiprivkey1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{40,}/g,
+  /\bAAAA[A-Za-z0-9_-]{7}:APA91b[A-Za-z0-9_-]{100,}/g,
   /\b(?:mnemonic|seed phrase|recovery phrase)\b\s*[:=]\s*(?:[a-z]{3,8}\s+){11,23}[a-z]{3,8}\b/gi,
-  /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{0,40}(?:api[_-]?key|secret|token|passw(?:or)?d|private[_-]?key)[A-Za-z0-9_-]{0,40}["']?\s*[:=]\s*["']?[A-Za-z0-9._~+/=-]{12,}/gi,
-  /(?<!-)--[A-Za-z0-9_-]{0,40}(?:api[_-]?key|secret|token|passw(?:or)?d|private[_-]?key)[A-Za-z0-9_-]{0,40}\s+["']?[A-Za-z0-9._~+/=-]{12,}/gi,
+  /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{0,40}(?:api[_-]?key|account[_-]?key|secret|token|passw(?:or)?d|private[_-]?key)[A-Za-z0-9_-]{0,40}["']?\s*[:=]\s*["']?[A-Za-z0-9._~+/=-]{12,}/gi,
+  /(?<!-)--[A-Za-z0-9_-]{0,40}(?:api[_-]?key|account[_-]?key|secret|token|passw(?:or)?d|private[_-]?key)[A-Za-z0-9_-]{0,40}\s+["']?[A-Za-z0-9._~+/=-]{12,}/gi,
 ];
 const KEY_BYTES = [
   /\b0x[0-9a-fA-F]{64}\b/g,
@@ -116,6 +119,7 @@ function runDepth(gap, depth) {
 // character, so long input is scanned in linear time.
 const URL_CREDENTIALS =
   /((?<![a-z0-9+.-])[a-z][a-z0-9+.-]{0,30}:\/\/)(?:[^\s/@:]+:[^\s/@]+|[^\s/@:]{16,})@/gi;
+const RPC_URL_KEY = /\b(alchemy\.com\/v2\/)[A-Za-z0-9_-]{32}(?![A-Za-z0-9_-])/gi;
 const INCOMING_WEBHOOK_URL =
   /\b((?:hooks\.slack\.com\/(?:actions|services|triggers|workflows)|(?:discord|discordapp)\.com\/api(?:\/v\d+)?\/webhooks|hooks\.zapier\.com\/hooks\/catch)\/)[A-Za-z0-9/_-]+/gi;
 
@@ -345,6 +349,10 @@ function makeStringCleaner(ctx, counts) {
       return `${scheme}${CREDENTIAL}@`;
     });
     s = s.replace(INCOMING_WEBHOOK_URL, (_m, prefix) => {
+      bump(counts, "CREDENTIAL");
+      return `${prefix}${CREDENTIAL}`;
+    });
+    s = s.replace(RPC_URL_KEY, (_m, prefix) => {
       bump(counts, "CREDENTIAL");
       return `${prefix}${CREDENTIAL}`;
     });
