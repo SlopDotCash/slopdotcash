@@ -691,7 +691,7 @@ lemma PreserveSameCoreA(before: Fee, after: Fee)
 {
   hide *;
   reveal inv;
-  assert forall t :: holding(after, t) == holding(before, t) by { reveal holding; }
+  assert forall t :: holding(after, t) == holding(before, t) by { reveal holding, nthOr1_fees__conversion; }
   assert forall t :: validToken(after, t) == validToken(before, t) by { reveal validToken; }
   assert forall t :: openAmount(after, t) == openAmount(before, t) by { reveal openAmount; }
   assert forall t :: openClaims(after, t) == openClaims(before, t) by { reveal openClaims; }
@@ -732,13 +732,13 @@ lemma PreserveSameCoreB(before: Fee, after: Fee)
   assert forall r :: pendingIntent(after, r) == pendingIntent(before, r) by { reveal pendingIntent; }
   assert day(after) == day(before) by { reveal day; }
   assert journaledGas(after) == journaledGas(before) by { reveal journaledGas; }
-  assert alwaysReservationsWithinTransaction(after) by { reveal alwaysReservationsWithinTransaction; }
+  assert alwaysReservationsWithinTransaction(after) by { reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion; }
   assert alwaysOpenSendHeld(after) by { reveal alwaysOpenSendHeld; }
   assert alwaysSignedRowsAttributed(after) by { reveal alwaysSignedRowsAttributed; }
   assert alwaysLiabilityWithinDay(after) by { reveal alwaysLiabilityWithinDay; }
   assert alwaysExpiryProven(after) by { reveal alwaysExpiryProven; }
   assert alwaysAttemptsKeepContent(after) by { reveal alwaysAttemptsKeepContent; }
-  assert alwaysRowIdentity(after) by { reveal alwaysRowIdentity; }
+  assert alwaysRowIdentity(after) by { reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion; }
   assert alwaysDryRowsNeverSign(after) by { reveal alwaysDryRowsNeverSign; }
   assert stepJournalAppendOnly(before, after) by { reveal stepJournalAppendOnly; }
 }
@@ -830,7 +830,7 @@ lemma PreserveStepsOther(before: Fee, via: string, after: Fee)
   ensures stepSignaturesNeedLive(before, via, after)
 {
   hide *;
-  reveal stepStaleRunCannotSign, stepRotationBlocksRuns, stepRotationOnlyWhenQuiet, stepReplacementNeedsActivation, stepSignaturesNeedLive;
+  reveal stepStaleRunCannotSign, stepRotationBlocksRuns, stepRotationOnlyWhenQuiet, stepReplacementNeedsActivation, stepSignaturesNeedLive, nthOr0_fees__conversion;
 }
 
 lemma PreserveRuntimeTransition(before: Fee, via: string, after: Fee)
@@ -907,7 +907,7 @@ lemma GasDistinctById(f: Fee)
   ensures ProofLib.DistinctBy(f.gas, (g: Reservation) => g.id)
 {
   hide *;
-  reveal alwaysRowIdentity, ProofLib.DistinctBy;
+  reveal alwaysRowIdentity, ProofLib.DistinctBy, nthOr2_fees__conversion, nthOr0_fees__conversion;
   GasIdsEquiv(f.gas, 0);
 }
 
@@ -916,7 +916,7 @@ lemma RowsPositional(f: Fee)
   ensures forall i :: 0 <= i < |f.rows| ==> f.rows[i].id == i + 1
 {
   hide *;
-  reveal alwaysRowIdentity;
+  reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
   RowsIdsEquiv(f.rows, 0);
 }
 
@@ -949,7 +949,7 @@ lemma AbandonGasLiability(before: Fee, after: Fee)
       }
       assert after.gas == before.gas[k := before.gas[k].(state := GasState.Abandoned)];
       assert p(before.gas[k]) && !before.gas[k].settled by {
-        reveal alwaysReservationsWithinTransaction;
+        reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
         assert before.gas[k] in before.gas;
       }
       var j := FilterUpdateSamePred(p, before.gas, k, before.gas[k].(state := GasState.Abandoned));
@@ -957,7 +957,7 @@ lemma AbandonGasLiability(before: Fee, after: Fee)
       ProofLib.FilterKeepsDistinctBy(p, before.gas, (g: Reservation) => g.id);
       ProofLib.FilterSubset(p, before.gas);
       assert forall g :: g in jb ==> g.maximum > 0 && g.actual >= 0 by {
-        reveal alwaysReservationsWithinTransaction;
+        reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
         forall g | g in jb ensures g.maximum > 0 && g.actual >= 0 {
           var idx :| 0 <= idx < |jb| && jb[idx] == g;
           assert g in before.gas;
@@ -1010,7 +1010,7 @@ lemma PreserveRowUpdateCore(before: Fee, after: Fee, idx: int)
 {
   hide *;
   reveal inv;
-  assert forall t :: holding(after, t) == holding(before, t) by { reveal holding; }
+  assert forall t :: holding(after, t) == holding(before, t) by { reveal holding, nthOr1_fees__conversion; }
   assert forall t :: validToken(after, t) == validToken(before, t) by { reveal validToken; }
   assert forall t :: evaluated(after, t) == evaluated(before, t) by { reveal evaluated; }
   assert alwaysRotationOnlyOnSolana(after) by { reveal alwaysRotationOnlyOnSolana; }
@@ -1025,7 +1025,7 @@ lemma PreserveRowUpdateCore(before: Fee, after: Fee, idx: int)
     assert before.rows[idx] in before.rows;
   }
   assert alwaysAttemptsKeepContent(after) by {
-    reveal alwaysAttemptsKeepContent, firstAttempt;
+    reveal alwaysAttemptsKeepContent, firstAttempt, nthOr3_fees__conversion;
     assert before.rows[idx] in before.rows;
   }
   assert stepEvidencePermanent(before, after) by { reveal stepEvidencePermanent; }
@@ -1228,7 +1228,7 @@ lemma RowUpdatePreservesRowId(before: Fee, after: Fee, idx: int)
   ensures alwaysRowIdentity(after)
 {
   hide *;
-  reveal alwaysRowIdentity, nthOr2_fees__conversion;
+  reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
   RowsIdsEquiv(before.rows, 0);
   assert before.rows[idx] in before.rows;
   RowsIdsEquiv(after.rows, 0);
@@ -1315,7 +1315,7 @@ lemma ReservedNotSettled(f: Fee)
   ensures forall g :: g in f.gas && g.state.Reserved? ==> !g.settled
 {
   hide *;
-  reveal alwaysReservationsWithinTransaction;
+  reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
 }
 
 lemma AcquireLeasePreservesGasCore(before: Fee, after: Fee)
@@ -1363,7 +1363,7 @@ lemma AcquireLeasePreservesGasRowId(before: Fee, after: Fee)
   hide *;
   GasDistinctById(before);
   GasIdsEquiv(after.gas, 0);
-  reveal alwaysRowIdentity, nthOr0_fees__conversion;
+  reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
   forall g | g in after.gas ensures g.id > 0 && (if 0 <= g.id - 1 < |after.gas| then after.gas[g.id - 1] else noGas).id == g.id {
     var i :| 0 <= i < |after.gas| && after.gas[i] == g;
     assert g.id == i + 1;
@@ -1459,7 +1459,7 @@ lemma RowIdentityFromPointwise(before: Fee, after: Fee)
   GasDistinctById(before);
   RowsIdsEquiv(after.rows, 0);
   GasIdsEquiv(after.gas, 0);
-  reveal alwaysRowIdentity, nthOr0_fees__conversion, nthOr2_fees__conversion;
+  reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
   forall r | r in after.rows ensures r.id > 0 && (if 0 <= (r.id - 1) < |after.rows| then (after.rows)[r.id - 1] else noRow) == r && r.amountIn > 0 && r.valueMicro >= 0 && (r.state.Quoted? ==> r.kind.Conversion? && |r.attempts| == 0) && (r.reason.ExpiredUnlanded? ==> r.state.Failed?) {
     var i :| 0 <= i < |after.rows| && after.rows[i] == r;
     assert r.id == i + 1;
@@ -1482,7 +1482,7 @@ lemma FailPrepPreservesRowId(before: Fee, after: Fee, runId: int, idx: int)
   hide *;
   assert forall i :: 0 <= i < |before.rows| ==> before.rows[i] in before.rows;
   assert forall i :: 0 <= i < |before.rows| ==> after.rows[i].id == before.rows[i].id && after.rows[i].amountIn > 0 && after.rows[i].valueMicro >= 0 && (after.rows[i].state.Quoted? ==> after.rows[i].kind.Conversion? && |after.rows[i].attempts| == 0) && (after.rows[i].reason.ExpiredUnlanded? ==> after.rows[i].state.Failed?) by {
-    reveal alwaysRowIdentity;
+    reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
   }
   RowIdentityFromPointwise(before, after);
 }
@@ -1585,7 +1585,7 @@ lemma EvaluateAppendPreservesFolds(before: Fee, after: Fee, runId: int, quote: Q
     ProofLib.FoldLeftAppend((t: int, r: Row) => (if (((r.kind.Conversion? && r.live) && ((r.state.Submitted? || r.state.Unknown?) || r.state.Finalized?)) && (r.createdAt > (before.clock - dayMs))) then (t + r.valueMicro) else t), 0, before.rows, row);
   }
   assert alwaysTopUpsNeverSold(after) by {
-    reveal alwaysTopUpsNeverSold, spendable, perTransactionReserve, fees__runtime_transactionCeilingOf, alwaysHoldingsIdentity, holding, validToken;
+    reveal alwaysTopUpsNeverSold, spendable, perTransactionReserve, fees__runtime_transactionCeilingOf, alwaysHoldingsIdentity, holding, validToken, nthOr1_fees__conversion;
     HoldingsIdsEquiv(before.holdings, 0);
     var h := before.holdings[quote.token - 1];
     assert h in before.holdings && h.token == quote.token && holding(before, quote.token) == h;
@@ -1653,7 +1653,7 @@ lemma RowIdentityAppendRow(before: Fee, after: Fee, row: Row)
   hide *;
   RowsIdsEquiv(before.rows, 0);
   RowsIdsEquiv(after.rows, 0);
-  reveal alwaysRowIdentity, nthOr2_fees__conversion;
+  reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
   forall r | r in after.rows
     ensures r.id > 0 && nthOr2_fees__conversion(after.rows, r.id - 1, noRow) == r && r.amountIn > 0 && r.valueMicro >= 0 && (r.state.Quoted? ==> r.kind.Conversion? && |r.attempts| == 0) && (r.reason.ExpiredUnlanded? ==> r.state.Failed?)
   {
@@ -1696,7 +1696,7 @@ lemma EvaluateAppendPreservesRest(before: Fee, after: Fee, runId: int, quote: Qu
   assert row.valueMicro >= 0 && row.amountIn > 0 && !row.reason.ExpiredUnlanded?;
   assert day(after) == day(before) by { reveal day; }
   assert journaledGas(after) == journaledGas(before) by { reveal journaledGas; }
-  assert forall t :: holding(after, t) == holding(before, t) by { reveal holding; }
+  assert forall t :: holding(after, t) == holding(before, t) by { reveal holding, nthOr1_fees__conversion; }
   assert forall t :: validToken(after, t) == validToken(before, t) by { reveal validToken; }
   assert forall t :: evaluated(after, t) == evaluated(before, t) by { reveal evaluated; }
   assert alwaysLeaseIdentity(after) by { reveal alwaysLeaseIdentity, leaseHeld; }
@@ -1953,12 +1953,12 @@ lemma chooseInstance_ensures(f: Fee, network: fees__runtime_Network, by_: fees__
     assert alwaysRotationOnlyOnSolana(after) by { reveal alwaysRotationOnlyOnSolana; }
     assert alwaysRotationExcludesRuns(after) by { reveal alwaysRotationExcludesRuns, rotationHolds, runHolds; }
     assert alwaysRuntimeSound(after) by { reveal alwaysRuntimeSound; }
-    assert alwaysHoldingsIdentity(after) by { reveal alwaysHoldingsIdentity, holding, validToken; }
+    assert alwaysHoldingsIdentity(after) by { reveal alwaysHoldingsIdentity, holding, validToken, nthOr1_fees__conversion; }
     assert alwaysTopUpsNeverSold(after) by { reveal alwaysTopUpsNeverSold; }
     assert alwaysAccrualFromVault(after) by { reveal alwaysAccrualFromVault; }
     assert alwaysRunValueBounded(after) by { reveal alwaysRunValueBounded, dayValue; }
     assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained; }
-    assert alwaysReservationsWithinTransaction(after) by { reveal alwaysReservationsWithinTransaction; }
+    assert alwaysReservationsWithinTransaction(after) by { reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion; }
     assert alwaysOpenSendHeld(after) by { reveal alwaysOpenSendHeld; }
     assert alwaysSignedRowsAttributed(after) by { reveal alwaysSignedRowsAttributed; }
     assert alwaysLiabilityWithinDay(after) by {
@@ -1971,7 +1971,7 @@ lemma chooseInstance_ensures(f: Fee, network: fees__runtime_Network, by_: fees__
     assert alwaysOutputFromReceipts(after) by { reveal alwaysOutputFromReceipts; }
     assert alwaysExpiryProven(after) by { reveal alwaysExpiryProven; }
     assert alwaysAttemptsKeepContent(after) by { reveal alwaysAttemptsKeepContent; }
-    assert alwaysRowIdentity(after) by { reveal alwaysRowIdentity; }
+    assert alwaysRowIdentity(after) by { reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion; }
     assert alwaysDryRowsNeverSign(after) by { reveal alwaysDryRowsNeverSign; }
     PreserveStepsOther(f, "chooseInstance", after);
     assert stepEvidencePermanent(f, after) by { reveal stepEvidencePermanent; }
@@ -2019,11 +2019,11 @@ lemma advanceClock_ensures(f: Fee, elapsed: int, by_: fees__runtime_Sender)
     assert alwaysRotationOnlyOnSolana(after) by { reveal alwaysRotationOnlyOnSolana; }
     assert alwaysRotationExcludesRuns(after) by { reveal alwaysRotationExcludesRuns, rotationHolds, runHolds; }
     assert alwaysRuntimeSound(after) by { reveal alwaysRuntimeSound; }
-    assert alwaysHoldingsIdentity(after) by { reveal alwaysHoldingsIdentity, holding, validToken; }
+    assert alwaysHoldingsIdentity(after) by { reveal alwaysHoldingsIdentity, holding, validToken, nthOr1_fees__conversion; }
     assert alwaysTopUpsNeverSold(after) by { reveal alwaysTopUpsNeverSold, openAmount; }
     assert alwaysAccrualFromVault(after) by { reveal alwaysAccrualFromVault, openClaims; }
     assert alwaysRunValueBounded(after) by {
-      reveal alwaysRunValueBounded, dayValue, alwaysRowIdentity;
+      reveal alwaysRunValueBounded, dayValue, alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
       var f1 := (t: int, r: Row) => (if (((r.kind.Conversion? && r.live) && ((r.state.Submitted? || r.state.Unknown?) || r.state.Finalized?)) && (r.createdAt > (after.clock - dayMs))) then (t + r.valueMicro) else t);
       var v1 := (r: Row) => (if (((r.kind.Conversion? && r.live) && ((r.state.Submitted? || r.state.Unknown?) || r.state.Finalized?)) && (r.createdAt > (after.clock - dayMs))) then r.valueMicro else 0);
       var f2 := (t: int, r: Row) => (if (((r.kind.Conversion? && r.live) && ((r.state.Submitted? || r.state.Unknown?) || r.state.Finalized?)) && (r.createdAt > (f.clock - dayMs))) then (t + r.valueMicro) else t);
@@ -2033,12 +2033,12 @@ lemma advanceClock_ensures(f: Fee, elapsed: int, by_: fees__runtime_Sender)
       }
       SumFoldCompare(f1, v1, f2, v2, 0, 0, f.rows, f.rows);
     }
-    assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding; }
-    assert alwaysReservationsWithinTransaction(after) by { reveal alwaysReservationsWithinTransaction, pendingIntent; }
+    assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding, nthOr1_fees__conversion; }
+    assert alwaysReservationsWithinTransaction(after) by { reveal alwaysReservationsWithinTransaction, pendingIntent, nthOr2_fees__conversion; }
     assert alwaysOpenSendHeld(after) by { reveal alwaysOpenSendHeld; }
     assert alwaysSignedRowsAttributed(after) by { reveal alwaysSignedRowsAttributed; }
     assert alwaysLiabilityWithinDay(after) by {
-      reveal alwaysLiabilityWithinDay, alwaysReservationsWithinTransaction;
+      reveal alwaysLiabilityWithinDay, alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
       JournaledGasDef(f);
       JournaledGasDef(after);
       var jg := ProofLib.Filter((g: Reservation) => !(g.imported), f.gas);
@@ -2054,7 +2054,7 @@ lemma advanceClock_ensures(f: Fee, elapsed: int, by_: fees__runtime_Sender)
     assert alwaysOutputFromReceipts(after) by { reveal alwaysOutputFromReceipts, finalizedOutput; }
     assert alwaysExpiryProven(after) by { reveal alwaysExpiryProven; }
     assert alwaysAttemptsKeepContent(after) by { reveal alwaysAttemptsKeepContent; }
-    assert alwaysRowIdentity(after) by { reveal alwaysRowIdentity; }
+    assert alwaysRowIdentity(after) by { reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion; }
     assert alwaysDryRowsNeverSign(after) by { reveal alwaysDryRowsNeverSign; }
     PreserveStepsOther(f, "advanceClock", after);
     assert stepEvidencePermanent(f, after) by { reveal stepEvidencePermanent; }
@@ -2186,7 +2186,7 @@ lemma acquireRotationLease_ensures(f: Fee, rotationId: int, by_: fees__runtime_S
     assert alwaysRotationOnlyOnSolana(after) by { reveal alwaysRotationOnlyOnSolana; }
     assert alwaysRotationExcludesRuns(after) by { reveal alwaysRotationExcludesRuns, rotationHolds, runHolds; }
     assert alwaysRuntimeSound(after) by { reveal alwaysRuntimeSound; }
-    assert stepStaleRunCannotSign(f, "acquireRotationLease", after) by { reveal stepStaleRunCannotSign; }
+    assert stepStaleRunCannotSign(f, "acquireRotationLease", after) by { reveal stepStaleRunCannotSign, nthOr0_fees__conversion; }
     assert stepRotationBlocksRuns(f, "acquireRotationLease", after) by { reveal stepRotationBlocksRuns; }
     assert stepRotationOnlyWhenQuiet(f, "acquireRotationLease", after) by { reveal stepRotationOnlyWhenQuiet; }
     assert stepEvidencePermanent(f, after) by { reveal stepEvidencePermanent; }
@@ -2233,7 +2233,7 @@ lemma renewRotationLease_ensures(f: Fee, rotationId: int, by_: fees__runtime_Sen
     assert alwaysRotationOnlyOnSolana(after) by { reveal alwaysRotationOnlyOnSolana; }
     assert alwaysRotationExcludesRuns(after) by { reveal alwaysRotationExcludesRuns, rotationHolds, runHolds; }
     assert alwaysRuntimeSound(after) by { reveal alwaysRuntimeSound; }
-    assert stepStaleRunCannotSign(f, "renewRotationLease", after) by { reveal stepStaleRunCannotSign; }
+    assert stepStaleRunCannotSign(f, "renewRotationLease", after) by { reveal stepStaleRunCannotSign, nthOr0_fees__conversion; }
     assert stepRotationBlocksRuns(f, "renewRotationLease", after) by { reveal stepRotationBlocksRuns; }
     assert stepRotationOnlyWhenQuiet(f, "renewRotationLease", after) by { reveal stepRotationOnlyWhenQuiet; }
     assert stepEvidencePermanent(f, after) by { reveal stepEvidencePermanent; }
@@ -2363,10 +2363,10 @@ lemma registerVault_ensures(f: Fee, reviewed: ReviewedVault, by_: fees__runtime_
     var after := registerVault(f, reviewed, by_);
     PreserveRowsAndGasUnchanged(f, after);
     PreserveStepsOther(f, "registerVault", after);
-    assert alwaysHoldingsIdentity(after) by { reveal alwaysHoldingsIdentity, holding, validToken; }
+    assert alwaysHoldingsIdentity(after) by { reveal alwaysHoldingsIdentity, holding, validToken, nthOr1_fees__conversion; }
     assert alwaysTopUpsNeverSold(after) by { reveal alwaysTopUpsNeverSold, openAmount; }
     assert alwaysAccrualFromVault(after) by { reveal alwaysAccrualFromVault, openClaims; }
-    assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding; }
+    assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding, nthOr1_fees__conversion; }
     assert alwaysOneOpenSend(after) by { reveal alwaysOneOpenSend, openRows; }
     assert alwaysClaimsFromReceipts(after) by { reveal alwaysClaimsFromReceipts; }
     assert alwaysOutputFromReceipts(after) by { reveal alwaysOutputFromReceipts, finalizedOutput; }
@@ -2432,7 +2432,7 @@ lemma addToken_ensures(f: Fee, asset: HoldingKind, by_: fees__runtime_Sender)
     }
     assert alwaysTopUpsNeverSold(after) by { reveal alwaysTopUpsNeverSold, openAmount; }
     assert alwaysAccrualFromVault(after) by { reveal alwaysAccrualFromVault, openClaims; }
-    assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding; }
+    assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding, nthOr1_fees__conversion; }
     assert alwaysOneOpenSend(after) by { reveal alwaysOneOpenSend, openRows; }
     assert alwaysClaimsFromReceipts(after) by {
       reveal alwaysClaimsFromReceipts;
@@ -2497,7 +2497,7 @@ lemma receiveFee_ensures(f: Fee, transfer: FinalizedTransfer, by_: fees__runtime
     assert alwaysHoldingsIdentity(after) by { reveal alwaysHoldingsIdentity, holding, validToken, nthOr1_fees__conversion; }
     assert alwaysTopUpsNeverSold(after) by { reveal alwaysTopUpsNeverSold, openAmount; }
     assert alwaysAccrualFromVault(after) by { reveal alwaysAccrualFromVault, openClaims; }
-    assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding; }
+    assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding, nthOr1_fees__conversion; }
     assert alwaysOneOpenSend(after) by { reveal alwaysOneOpenSend, openRows; }
     assert alwaysClaimsFromReceipts(after) by { reveal alwaysClaimsFromReceipts; }
     assert alwaysOutputFromReceipts(after) by { reveal alwaysOutputFromReceipts, finalizedOutput; }
@@ -2549,7 +2549,7 @@ lemma receiveTopUp_ensures(f: Fee, token: int, amount: int, by_: fees__runtime_S
     assert alwaysHoldingsIdentity(after) by { reveal alwaysHoldingsIdentity, holding, validToken, nthOr1_fees__conversion; }
     assert alwaysTopUpsNeverSold(after) by { reveal alwaysTopUpsNeverSold, openAmount; }
     assert alwaysAccrualFromVault(after) by { reveal alwaysAccrualFromVault, openClaims; }
-    assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding; }
+    assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding, nthOr1_fees__conversion; }
     assert alwaysOneOpenSend(after) by { reveal alwaysOneOpenSend, openRows; }
     assert alwaysClaimsFromReceipts(after) by { reveal alwaysClaimsFromReceipts; }
     assert alwaysOutputFromReceipts(after) by { reveal alwaysOutputFromReceipts, finalizedOutput; }
@@ -2602,7 +2602,7 @@ lemma observeBalance_ensures(f: Fee, token: int, balance: int, by_: fees__runtim
     assert alwaysHoldingsIdentity(after) by { reveal alwaysHoldingsIdentity, holding, validToken, nthOr1_fees__conversion; }
     assert alwaysTopUpsNeverSold(after) by { reveal alwaysTopUpsNeverSold, openAmount; }
     assert alwaysAccrualFromVault(after) by { reveal alwaysAccrualFromVault, openClaims; }
-    assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding; }
+    assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding, nthOr1_fees__conversion; }
     assert alwaysOneOpenSend(after) by { reveal alwaysOneOpenSend, openRows; }
     assert alwaysClaimsFromReceipts(after) by { reveal alwaysClaimsFromReceipts; }
     assert alwaysOutputFromReceipts(after) by { reveal alwaysOutputFromReceipts, finalizedOutput; }
@@ -2660,7 +2660,7 @@ lemma accrue_ensures(f: Fee, accrual: VaultAccrual, by_: fees__runtime_Sender)
     assert alwaysHoldingsIdentity(after) by { reveal alwaysHoldingsIdentity, holding, validToken, nthOr1_fees__conversion; }
     assert alwaysTopUpsNeverSold(after) by { reveal alwaysTopUpsNeverSold, openAmount; }
     assert alwaysAccrualFromVault(after) by { reveal alwaysAccrualFromVault, openClaims; }
-    assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding; }
+    assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding, nthOr1_fees__conversion; }
     assert alwaysOneOpenSend(after) by { reveal alwaysOneOpenSend, openRows; }
     assert alwaysClaimsFromReceipts(after) by { reveal alwaysClaimsFromReceipts; }
     assert alwaysOutputFromReceipts(after) by { reveal alwaysOutputFromReceipts, finalizedOutput; }
@@ -2702,7 +2702,7 @@ lemma acquireLease_ensures(f: Fee, runId: int, trigger: Trigger, by_: fees__runt
     var after := acquireLease(f, runId, trigger, by_);
     AcquireLeasePreservesGas(f, after);
     PreserveSameCoreA(f, after.(runValue := f.runValue, gas := f.gas));
-    assert forall t :: holding(after, t) == holding(f, t) by { reveal holding; }
+    assert forall t :: holding(after, t) == holding(f, t) by { reveal holding, nthOr1_fees__conversion; }
     assert forall t :: validToken(after, t) == validToken(f, t) by { reveal validToken; }
     assert forall t :: openAmount(after, t) == openAmount(f, t) by { reveal openAmount; }
     assert forall t :: openClaims(after, t) == openClaims(f, t) by { reveal openClaims; }
@@ -2724,7 +2724,7 @@ lemma acquireLease_ensures(f: Fee, runId: int, trigger: Trigger, by_: fees__runt
     assert alwaysExpiryProven(after) by { reveal alwaysExpiryProven; }
     assert alwaysAttemptsKeepContent(after) by { reveal alwaysAttemptsKeepContent; }
     assert alwaysDryRowsNeverSign(after) by { reveal alwaysDryRowsNeverSign; }
-    assert stepStaleRunCannotSign(f, "acquireLease", after) by { reveal stepStaleRunCannotSign; }
+    assert stepStaleRunCannotSign(f, "acquireLease", after) by { reveal stepStaleRunCannotSign, nthOr0_fees__conversion; }
     assert stepRotationBlocksRuns(f, "acquireLease", after) by { reveal stepRotationBlocksRuns; }
     assert stepRotationOnlyWhenQuiet(f, "acquireLease", after) by { reveal stepRotationOnlyWhenQuiet; }
     assert stepEvidencePermanent(f, after) by { reveal stepEvidencePermanent; }
@@ -2872,7 +2872,7 @@ lemma abandonIntent_ensures(f: Fee, runId: int, id: int, by_: fees__runtime_Send
     var r0 := f.rows[idx];
     assert r0 in f.rows && r0.id == id && r0.state.Quoted? && r0.live && r0.runId != runId;
     assert r0.amountIn > 0 && r0.valueMicro >= 0 && isOpen(r0) && !rowFrozen(r0) by {
-      reveal alwaysRowIdentity, isOpen, rowFrozen, settledState;
+      reveal alwaysRowIdentity, isOpen, rowFrozen, settledState, nthOr2_fees__conversion, nthOr0_fees__conversion;
     }
     forall g | g in f.gas && g.state.Reserved? ensures pendingIntent(after, g.runId) == pendingIntent(f, g.runId) {
       reveal alwaysLeaseIdentity, leaseHeld, pendingIntent;
@@ -2922,13 +2922,13 @@ lemma failPreparation_ensures(f: Fee, runId: int, by_: fees__runtime_Sender)
     RowsPositional(f);
     var intent := pendingIntent(f, runId);
     assert intent in f.rows && intent.state.Quoted? && intent.live && intent.runId == runId by {
-      reveal pendingIntent, alwaysRowIdentity;
+      reveal pendingIntent, alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
       PendingIntentAux(f.rows, runId, noRow);
     }
     var idx := intent.id - 1;
     assert 0 <= idx < |f.rows| && f.rows[idx] == intent;
     assert intent.amountIn > 0 && intent.valueMicro >= 0 && isOpen(intent) by {
-      reveal alwaysRowIdentity, isOpen;
+      reveal alwaysRowIdentity, isOpen, nthOr2_fees__conversion, nthOr0_fees__conversion;
     }
     PreserveRowUpdateCore(f, after, idx);
     RowCloseToFailedPreservesFolds(f, after, idx);
@@ -2976,7 +2976,7 @@ lemma expireEvm_ensures(f: Fee, runId: int, id: int, deadline: DeadlineEvidence,
     var r0 := f.rows[idx];
     assert r0 in f.rows && r0.id == id && (r0.state.Submitted? || r0.state.Unknown?);
     assert r0.amountIn > 0 && r0.valueMicro >= 0 && isOpen(r0) && !rowFrozen(r0) by {
-      reveal alwaysRowIdentity, isOpen, rowFrozen, settledState;
+      reveal alwaysRowIdentity, isOpen, rowFrozen, settledState, nthOr2_fees__conversion, nthOr0_fees__conversion;
     }
     forall g | g in f.gas && g.state.Reserved? ensures pendingIntent(after, g.runId) == pendingIntent(f, g.runId) {
       reveal pendingIntent;
@@ -3064,7 +3064,7 @@ lemma LiabilityOfAppendedGas(before: Fee, after: Fee, newG: Reservation, stub: R
     }
   }
   assert forall g :: g in after.gas ==> g.maximum >= 0 && g.actual >= 0 by {
-    reveal alwaysReservationsWithinTransaction;
+    reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
     forall g | g in after.gas ensures g.maximum >= 0 && g.actual >= 0 {
       if g in before.gas {}
     }
@@ -3078,7 +3078,7 @@ lemma NoReservedWhenOwnZero(f: Fee, runId: int)
   ensures forall g :: g in f.gas ==> !g.state.Reserved?
 {
   hide *;
-  reveal inv, leaseHeld, alwaysLeaseIdentity, alwaysRowIdentity, ownReservation, noGas;
+  reveal inv, leaseHeld, alwaysLeaseIdentity, alwaysRowIdentity, ownReservation, noGas, nthOr2_fees__conversion, nthOr0_fees__conversion;
   OwnReservationAux(f.gas, runId, noGas);
 }
 
@@ -3134,7 +3134,7 @@ lemma NonceAboveOpenAndSameWallet(f: Fee, nonce: int)
       NonceFloorBound(f, f.gas, 0);
     }
     assert forall o :: o in f.gas && o.state.Signed? && !o.settled && o.nonce == nonce ==> 0 <= o.row - 1 < |f.rows| && f.rows[o.row - 1].wallet == wallet(f) && f.rows[o.row - 1].state.Failed? by {
-      reveal expiredRow, alwaysRowIdentity;
+      reveal expiredRow, alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
       forall o | o in f.gas && o.state.Signed? && !o.settled && o.nonce == nonce ensures 0 <= o.row - 1 < |f.rows| && f.rows[o.row - 1].wallet == wallet(f) && f.rows[o.row - 1].state.Failed? {
         assert expiredRow(f, o.row);
         var r :| r in f.rows && r.id == o.row && r.reason.ExpiredUnlanded? && r.wallet == wallet(f);
@@ -3164,6 +3164,71 @@ lemma ReserveGasPreservesRes(before: Fee, after: Fee, runId: int, nonce: int, ma
   NonceAboveOpenAndSameWallet(before, nonce);
 }
 
+lemma ReserveGasPreservesAlways(before: Fee, after: Fee, runId: int, nonce: int, maximum: int)
+  requires inv(before) && canReserveGas(before, runId, nonce, maximum, fees__runtime_Sender.Worker)
+  requires after == reserveGas(before, runId, nonce, maximum, fees__runtime_Sender.Worker)
+  ensures alwaysLeaseIdentity(after)
+  ensures alwaysRotationOnlyOnSolana(after)
+  ensures alwaysRotationExcludesRuns(after)
+  ensures alwaysRuntimeSound(after)
+  ensures alwaysOpenSendHeld(after)
+  ensures alwaysSignedRowsAttributed(after)
+  ensures alwaysExpiryProven(after)
+  ensures alwaysAttemptsKeepContent(after)
+  ensures alwaysRowIdentity(after)
+  ensures alwaysDryRowsNeverSign(after)
+{
+  hide *;
+  reveal inv, canReserveGas, reserveGas;
+  NoReservedWhenOwnZero(before, runId);
+  assert alwaysLeaseIdentity(after) by { reveal alwaysLeaseIdentity, leaseHeld; }
+  assert alwaysRotationOnlyOnSolana(after) by { reveal alwaysRotationOnlyOnSolana; }
+  assert alwaysRotationExcludesRuns(after) by { reveal alwaysRotationExcludesRuns, rotationHolds, runHolds; }
+  assert alwaysRuntimeSound(after) by { reveal alwaysRuntimeSound; }
+  assert alwaysOpenSendHeld(after) by {
+    reveal alwaysOpenSendHeld;
+    forall g | g in before.gas ensures g in after.gas {}
+  }
+  assert alwaysSignedRowsAttributed(after) by { reveal alwaysSignedRowsAttributed; }
+  assert alwaysExpiryProven(after) by { reveal alwaysExpiryProven; }
+  assert alwaysAttemptsKeepContent(after) by { reveal alwaysAttemptsKeepContent; }
+  assert alwaysRowIdentity(after) by {
+    GasDistinctById(before);
+    GasIdsEquiv(after.gas, 0);
+    reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
+    forall g | g in after.gas ensures g.id > 0 && (if 0 <= g.id - 1 < |after.gas| then after.gas[g.id - 1] else noGas).id == g.id {
+      var i :| 0 <= i < |after.gas| && after.gas[i] == g;
+      assert g.id == i + 1;
+    }
+  }
+  assert alwaysDryRowsNeverSign(after) by { reveal alwaysDryRowsNeverSign; }
+}
+
+lemma ReserveGasPreservesSteps(before: Fee, after: Fee, runId: int, nonce: int, maximum: int)
+  requires inv(before) && canReserveGas(before, runId, nonce, maximum, fees__runtime_Sender.Worker)
+  requires after == reserveGas(before, runId, nonce, maximum, fees__runtime_Sender.Worker)
+  ensures stepStaleRunCannotSign(before, "reserveGas", after)
+  ensures stepRotationBlocksRuns(before, "reserveGas", after)
+  ensures stepRotationOnlyWhenQuiet(before, "reserveGas", after)
+  ensures stepEvidencePermanent(before, after)
+  ensures stepReplacementNeedsActivation(before, "reserveGas", after)
+  ensures stepSignaturesNeedLive(before, "reserveGas", after)
+  ensures stepJournalAppendOnly(before, after)
+{
+  hide *;
+  reveal inv, canReserveGas, reserveGas;
+  assert stepStaleRunCannotSign(before, "reserveGas", after) by { reveal stepStaleRunCannotSign, nthOr0_fees__conversion; }
+  assert stepRotationBlocksRuns(before, "reserveGas", after) by { reveal stepRotationBlocksRuns, alwaysRotationExcludesRuns, runHolds, leaseHeld; }
+  assert stepRotationOnlyWhenQuiet(before, "reserveGas", after) by { reveal stepRotationOnlyWhenQuiet; }
+  assert stepEvidencePermanent(before, after) by { reveal stepEvidencePermanent; }
+  assert stepReplacementNeedsActivation(before, "reserveGas", after) by { reveal stepReplacementNeedsActivation; }
+  assert stepSignaturesNeedLive(before, "reserveGas", after) by { reveal stepSignaturesNeedLive; }
+  assert stepJournalAppendOnly(before, after) by {
+    reveal stepJournalAppendOnly;
+    forall g | g in before.gas ensures g in after.gas {}
+  }
+}
+
 lemma ReserveGasPreservesRest(before: Fee, after: Fee, runId: int, nonce: int, maximum: int)
   requires inv(before) && canReserveGas(before, runId, nonce, maximum, fees__runtime_Sender.Worker)
   requires after == reserveGas(before, runId, nonce, maximum, fees__runtime_Sender.Worker)
@@ -3186,39 +3251,8 @@ lemma ReserveGasPreservesRest(before: Fee, after: Fee, runId: int, nonce: int, m
   ensures stepJournalAppendOnly(before, after)
 {
   hide *;
-  reveal inv, canReserveGas, reserveGas;
-  NoReservedWhenOwnZero(before, runId);
-  assert alwaysLeaseIdentity(after) by { reveal alwaysLeaseIdentity, leaseHeld; }
-  assert alwaysRotationOnlyOnSolana(after) by { reveal alwaysRotationOnlyOnSolana; }
-  assert alwaysRotationExcludesRuns(after) by { reveal alwaysRotationExcludesRuns, rotationHolds, runHolds; }
-  assert alwaysRuntimeSound(after) by { reveal alwaysRuntimeSound; }
-  assert alwaysOpenSendHeld(after) by {
-    reveal alwaysOpenSendHeld;
-    forall g | g in before.gas ensures g in after.gas {}
-  }
-  assert alwaysSignedRowsAttributed(after) by { reveal alwaysSignedRowsAttributed; }
-  assert alwaysExpiryProven(after) by { reveal alwaysExpiryProven; }
-  assert alwaysAttemptsKeepContent(after) by { reveal alwaysAttemptsKeepContent; }
-  assert alwaysRowIdentity(after) by {
-    GasDistinctById(before);
-    GasIdsEquiv(after.gas, 0);
-    reveal alwaysRowIdentity, nthOr0_fees__conversion;
-    forall g | g in after.gas ensures g.id > 0 && (if 0 <= g.id - 1 < |after.gas| then after.gas[g.id - 1] else noGas).id == g.id {
-      var i :| 0 <= i < |after.gas| && after.gas[i] == g;
-      assert g.id == i + 1;
-    }
-  }
-  assert alwaysDryRowsNeverSign(after) by { reveal alwaysDryRowsNeverSign; }
-  assert stepStaleRunCannotSign(before, "reserveGas", after) by { reveal stepStaleRunCannotSign, nthOr0_fees__conversion; }
-  assert stepRotationBlocksRuns(before, "reserveGas", after) by { reveal stepRotationBlocksRuns, alwaysRotationExcludesRuns, runHolds, leaseHeld; }
-  assert stepRotationOnlyWhenQuiet(before, "reserveGas", after) by { reveal stepRotationOnlyWhenQuiet; }
-  assert stepEvidencePermanent(before, after) by { reveal stepEvidencePermanent; }
-  assert stepReplacementNeedsActivation(before, "reserveGas", after) by { reveal stepReplacementNeedsActivation; }
-  assert stepSignaturesNeedLive(before, "reserveGas", after) by { reveal stepSignaturesNeedLive; }
-  assert stepJournalAppendOnly(before, after) by {
-    reveal stepJournalAppendOnly;
-    forall g | g in before.gas ensures g in after.gas {}
-  }
+  ReserveGasPreservesAlways(before, after, runId, nonce, maximum);
+  ReserveGasPreservesSteps(before, after, runId, nonce, maximum);
 }
 
 lemma SignPreservesFolds(before: Fee, after: Fee, runId: int, send: SignedSend, idx: int)
@@ -3244,7 +3278,7 @@ lemma SignPreservesFolds(before: Fee, after: Fee, runId: int, send: SignedSend, 
   var r0 := before.rows[idx];
   assert r0 in before.rows;
   assert r0.kind.Conversion? && r0.amountIn > 0 && r0.valueMicro >= 0 by {
-    reveal alwaysRowIdentity;
+    reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
   }
   RowUpdatePreservesReceipts(before, after, idx);
   forall tok ensures openAmount(after, tok) <= openAmount(before, tok) {
@@ -3374,14 +3408,14 @@ lemma SignPreservesResOnly(before: Fee, after: Fee, runId: int, send: SignedSend
     }
   }
   assert forall g :: g in after.gas ==> g.maximum > 0 && (!g.imported ==> g.maximum <= fees__runtime_transactionCeilingOf(after.network)) && (g.imported ==> g.state.Signed?) && g.actual >= 0 && (g.settled ==> g.state.Signed? && g.settledDay <= day(after)) && (g.state.Signed? ==> g.tx > 0 && (if after.network.Solana? then g.blockhashSlot > 0 else g.blockhashSlot == 0)) by {
-    reveal alwaysReservationsWithinTransaction;
+    reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
     forall g | g in after.gas ensures g.maximum > 0 && (!g.imported ==> g.maximum <= fees__runtime_transactionCeilingOf(after.network)) && (g.imported ==> g.state.Signed?) && g.actual >= 0 && (g.settled ==> g.state.Signed? && g.settledDay <= day(after)) && (g.state.Signed? ==> g.tx > 0 && (if after.network.Solana? then g.blockhashSlot > 0 else g.blockhashSlot == 0)) {
       var k :| 0 <= k < |after.gas| && after.gas[k] == g;
       if k != gIdx { assert before.gas[k] in before.gas; }
     }
   }
   assert forall g, o :: g in after.gas && o in after.gas && g.tx > 0 && o.tx == g.tx ==> o.id == g.id by {
-    reveal alwaysReservationsWithinTransaction;
+    reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
     forall g, o | g in after.gas && o in after.gas && g.tx > 0 && o.tx == g.tx ensures o.id == g.id {
       var k1 :| 0 <= k1 < |after.gas| && after.gas[k1] == g;
       var k2 :| 0 <= k2 < |after.gas| && after.gas[k2] == o;
@@ -3414,7 +3448,7 @@ lemma SignPreservesOpenSendHeld(before: Fee, after: Fee, runId: int, send: Signe
   var g0 := before.gas[gIdx];
   assert r0 in before.rows && g0 in before.gas;
   assert forall r :: r in before.rows && (r.state.Submitted? || r.state.Unknown?) ==> r.nonce != g0.nonce by {
-    reveal alwaysReservationsWithinTransaction;
+    reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
   }
   reveal alwaysOpenSendHeld;
   assert after.gas[gIdx] in after.gas;
@@ -3461,7 +3495,7 @@ lemma SignPreservesSignedAttributed(before: Fee, after: Fee, send: SignedSend, i
   RowsPositional(before);
   var r0 := before.rows[idx];
   assert r0 in before.rows;
-  assert |r0.attempts| == 0 by { reveal alwaysRowIdentity; }
+  assert |r0.attempts| == 0 by { reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion; }
   reveal alwaysSignedRowsAttributed;
   assert after.rows[idx] in after.rows && after.rows[idx].attempts[0] in after.rows[idx].attempts;
   forall g | g in after.gas && g.state.Signed? ensures exists r :: r in after.rows && r.id == g.row && r.nonce == g.nonce && (exists a :: a in r.attempts && a.tx == g.tx) {
@@ -3485,7 +3519,7 @@ lemma SignPreservesLiab(before: Fee, after: Fee, gIdx: int)
   ensures alwaysLiabilityWithinDay(after)
 {
   hide *;
-  reveal inv, alwaysLiabilityWithinDay, alwaysReservationsWithinTransaction;
+  reveal inv, alwaysLiabilityWithinDay, alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
   assert day(after) == day(before) by { reveal day; }
   JournaledGasDef(before);
   JournaledGasDef(after);
@@ -3518,7 +3552,7 @@ lemma SignPreservesRestA1(before: Fee, after: Fee, runId: int, idx: int, gIdx: i
   GasDistinctById(before);
   var g0 := before.gas[gIdx];
   assert before.rows[idx] in before.rows && g0 in before.gas;
-  assert forall t :: holding(after, t) == holding(before, t) by { reveal holding; }
+  assert forall t :: holding(after, t) == holding(before, t) by { reveal holding, nthOr1_fees__conversion; }
   assert forall t :: validToken(after, t) == validToken(before, t) by { reveal validToken; }
   assert alwaysLeaseIdentity(after) by {
     reveal alwaysLeaseIdentity;
@@ -3554,9 +3588,9 @@ lemma SignPreservesRestA2(before: Fee, after: Fee, send: SignedSend, idx: int)
   reveal inv;
   var r0 := before.rows[idx];
   assert r0 in before.rows;
-  assert forall t :: evaluated(after, t) == evaluated(before, t) by { reveal evaluated, holding; }
+  assert forall t :: evaluated(after, t) == evaluated(before, t) by { reveal evaluated, holding, nthOr1_fees__conversion; }
   assert alwaysNotConvertedRetained(after) by {
-    reveal alwaysNotConvertedRetained, alwaysRowIdentity;
+    reveal alwaysNotConvertedRetained, alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
     assert r0.kind.Conversion?;
     forall i | 0 <= i < |after.rows| && i != idx ensures after.rows[i] == before.rows[i] && before.rows[i] in before.rows {}
   }
@@ -3616,11 +3650,11 @@ lemma SignPreservesSteps(before: Fee, after: Fee, runId: int, idx: int, gIdx: in
   reveal inv;
   assert before.rows[idx] in before.rows;
   assert forall i :: 0 <= i < |before.rows| ==> after.rows[i].id == before.rows[i].id && after.rows[i].amountIn > 0 && after.rows[i].valueMicro >= 0 && (after.rows[i].state.Quoted? ==> after.rows[i].kind.Conversion? && |after.rows[i].attempts| == 0) && (after.rows[i].reason.ExpiredUnlanded? ==> after.rows[i].state.Failed?) by {
-    reveal alwaysRowIdentity;
+    reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
     forall i | 0 <= i < |before.rows| ensures before.rows[i] in before.rows {}
   }
   RowIdentityFromPointwise(before, after);
-  assert stepStaleRunCannotSign(before, "sign", after) by { reveal stepStaleRunCannotSign; }
+  assert stepStaleRunCannotSign(before, "sign", after) by { reveal stepStaleRunCannotSign, nthOr0_fees__conversion; }
   assert stepRotationBlocksRuns(before, "sign", after) by { reveal stepRotationBlocksRuns, alwaysRotationExcludesRuns, runHolds, leaseHeld; }
   assert stepRotationOnlyWhenQuiet(before, "sign", after) by { reveal stepRotationOnlyWhenQuiet; }
   assert stepEvidencePermanent(before, after) by { reveal stepEvidencePermanent; }
@@ -3701,14 +3735,14 @@ lemma ImportRecordedPreservesFolds(before: Fee, after: Fee, runId: int, recorded
   }
   assert alwaysHoldingsIdentity(after) by { reveal alwaysHoldingsIdentity, holding, validToken, nthOr1_fees__conversion; }
   assert alwaysTopUpsNeverSold(after) by {
-    reveal alwaysTopUpsNeverSold, spendable, perTransactionReserve, fees__runtime_transactionCeilingOf, holding, validToken;
+    reveal alwaysTopUpsNeverSold, spendable, perTransactionReserve, fees__runtime_transactionCeilingOf, holding, validToken, nthOr1_fees__conversion;
     if recorded.kind.Conversion? {
       assert recorded.amountIn <= h0.balance && h0.sold + recorded.amountIn <= h0.feeIncome;
     }
   }
   assert alwaysAccrualFromVault(after) by { reveal alwaysAccrualFromVault; }
   assert alwaysRunValueBounded(after) by { reveal alwaysRunValueBounded; }
-  assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding; }
+  assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding, nthOr1_fees__conversion; }
   assert alwaysOneOpenSend(after) by { reveal alwaysOneOpenSend; }
   assert alwaysClaimsFromReceipts(after) by {
     reveal alwaysClaimsFromReceipts;
@@ -3783,6 +3817,63 @@ lemma ImportRecordedPreservesOpenSignedLiab(before: Fee, after: Fee, row: Row, n
   }
 }
 
+lemma ImportRecordedPreservesAlways(before: Fee, after: Fee, runId: int, recorded: RecordedSend)
+  requires inv(before) && canImportRecorded(before, runId, recorded, fees__runtime_Sender.Worker)
+  requires after == importRecorded(before, runId, recorded, fees__runtime_Sender.Worker)
+  ensures alwaysLeaseIdentity(after)
+  ensures alwaysRotationOnlyOnSolana(after)
+  ensures alwaysRotationExcludesRuns(after)
+  ensures alwaysRuntimeSound(after)
+  ensures alwaysExpiryProven(after)
+  ensures alwaysAttemptsKeepContent(after)
+  ensures alwaysRowIdentity(after)
+  ensures alwaysDryRowsNeverSign(after)
+{
+  hide *;
+  reveal inv, canImportRecorded, importRecorded, noRow;
+  NoReservedWhenOwnZero(before, runId);
+  assert alwaysLeaseIdentity(after) by { reveal alwaysLeaseIdentity, leaseHeld; }
+  assert alwaysRotationOnlyOnSolana(after) by { reveal alwaysRotationOnlyOnSolana; }
+  assert alwaysRotationExcludesRuns(after) by { reveal alwaysRotationExcludesRuns, rotationHolds, runHolds; }
+  assert alwaysRuntimeSound(after) by { reveal alwaysRuntimeSound; }
+  assert alwaysExpiryProven(after) by { reveal alwaysExpiryProven; }
+  assert alwaysAttemptsKeepContent(after) by { reveal alwaysAttemptsKeepContent, firstAttempt, nthOr3_fees__conversion; }
+  assert alwaysRowIdentity(after) by {
+    reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
+    RowsIdsEquiv(before.rows, 0);
+    RowsIdsEquiv(after.rows, 0);
+    GasIdsEquiv(before.gas, 0);
+    GasIdsEquiv(after.gas, 0);
+  }
+  assert alwaysDryRowsNeverSign(after) by { reveal alwaysDryRowsNeverSign; }
+}
+
+lemma ImportRecordedPreservesSteps(before: Fee, after: Fee, runId: int, recorded: RecordedSend)
+  requires inv(before) && canImportRecorded(before, runId, recorded, fees__runtime_Sender.Worker)
+  requires after == importRecorded(before, runId, recorded, fees__runtime_Sender.Worker)
+  ensures stepStaleRunCannotSign(before, "importRecorded", after)
+  ensures stepRotationBlocksRuns(before, "importRecorded", after)
+  ensures stepRotationOnlyWhenQuiet(before, "importRecorded", after)
+  ensures stepEvidencePermanent(before, after)
+  ensures stepReplacementNeedsActivation(before, "importRecorded", after)
+  ensures stepSignaturesNeedLive(before, "importRecorded", after)
+  ensures stepJournalAppendOnly(before, after)
+{
+  hide *;
+  reveal inv, canImportRecorded, importRecorded, noRow;
+  assert stepStaleRunCannotSign(before, "importRecorded", after) by { reveal stepStaleRunCannotSign, nthOr0_fees__conversion; }
+  assert stepRotationBlocksRuns(before, "importRecorded", after) by { reveal stepRotationBlocksRuns; }
+  assert stepRotationOnlyWhenQuiet(before, "importRecorded", after) by { reveal stepRotationOnlyWhenQuiet; }
+  assert stepEvidencePermanent(before, after) by { reveal stepEvidencePermanent; }
+  assert stepReplacementNeedsActivation(before, "importRecorded", after) by { reveal stepReplacementNeedsActivation; }
+  assert stepSignaturesNeedLive(before, "importRecorded", after) by { reveal stepSignaturesNeedLive; }
+  assert stepJournalAppendOnly(before, after) by {
+    reveal stepJournalAppendOnly;
+    forall r | r in before.rows ensures r in after.rows {}
+    forall g | g in before.gas ensures g in after.gas {}
+  }
+}
+
 lemma ImportRecordedPreservesRest(before: Fee, after: Fee, runId: int, recorded: RecordedSend)
   requires inv(before) && canImportRecorded(before, runId, recorded, fees__runtime_Sender.Worker)
   requires after == importRecorded(before, runId, recorded, fees__runtime_Sender.Worker)
@@ -3803,33 +3894,8 @@ lemma ImportRecordedPreservesRest(before: Fee, after: Fee, runId: int, recorded:
   ensures stepJournalAppendOnly(before, after)
 {
   hide *;
-  reveal inv, canImportRecorded, importRecorded, noRow;
-  NoReservedWhenOwnZero(before, runId);
-  assert alwaysLeaseIdentity(after) by { reveal alwaysLeaseIdentity, leaseHeld; }
-  assert alwaysRotationOnlyOnSolana(after) by { reveal alwaysRotationOnlyOnSolana; }
-  assert alwaysRotationExcludesRuns(after) by { reveal alwaysRotationExcludesRuns, rotationHolds, runHolds; }
-  assert alwaysRuntimeSound(after) by { reveal alwaysRuntimeSound; }
-  assert alwaysExpiryProven(after) by { reveal alwaysExpiryProven; }
-  assert alwaysAttemptsKeepContent(after) by { reveal alwaysAttemptsKeepContent, firstAttempt, nthOr3_fees__conversion; }
-  assert alwaysRowIdentity(after) by {
-    reveal alwaysRowIdentity, nthOr0_fees__conversion, nthOr2_fees__conversion;
-    RowsIdsEquiv(before.rows, 0);
-    RowsIdsEquiv(after.rows, 0);
-    GasIdsEquiv(before.gas, 0);
-    GasIdsEquiv(after.gas, 0);
-  }
-  assert alwaysDryRowsNeverSign(after) by { reveal alwaysDryRowsNeverSign; }
-  assert stepStaleRunCannotSign(before, "importRecorded", after) by { reveal stepStaleRunCannotSign, nthOr0_fees__conversion; }
-  assert stepRotationBlocksRuns(before, "importRecorded", after) by { reveal stepRotationBlocksRuns; }
-  assert stepRotationOnlyWhenQuiet(before, "importRecorded", after) by { reveal stepRotationOnlyWhenQuiet; }
-  assert stepEvidencePermanent(before, after) by { reveal stepEvidencePermanent; }
-  assert stepReplacementNeedsActivation(before, "importRecorded", after) by { reveal stepReplacementNeedsActivation; }
-  assert stepSignaturesNeedLive(before, "importRecorded", after) by { reveal stepSignaturesNeedLive; }
-  assert stepJournalAppendOnly(before, after) by {
-    reveal stepJournalAppendOnly;
-    forall r | r in before.rows ensures r in after.rows {}
-    forall g | g in before.gas ensures g in after.gas {}
-  }
+  ImportRecordedPreservesAlways(before, after, runId, recorded);
+  ImportRecordedPreservesSteps(before, after, runId, recorded);
 }
 
 lemma ReplaceCeilPos(f0Max: int, f0Prio: int, l0Max: int, l0Prio: int, ceil: int)
@@ -4113,7 +4179,7 @@ lemma ReplacePreservesRestA(before: Fee, after: Fee, runId: int, idx: int, newRo
   reveal inv;
   var r0 := before.rows[idx];
   assert r0 in before.rows;
-  assert forall t :: holding(after, t) == holding(before, t) by { reveal holding; }
+  assert forall t :: holding(after, t) == holding(before, t) by { reveal holding, nthOr1_fees__conversion; }
   assert forall t :: validToken(after, t) == validToken(before, t) by { reveal validToken; }
   assert forall t :: evaluated(after, t) == evaluated(before, t) by { reveal evaluated; }
   assert alwaysLeaseIdentity(after) by {
@@ -4154,7 +4220,7 @@ lemma RowIdentityAppendGas(before: Fee, after: Fee, newG: Reservation)
   hide *;
   GasDistinctById(before);
   GasIdsEquiv(after.gas, 0);
-  reveal alwaysRowIdentity, nthOr0_fees__conversion;
+  reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
   forall g | g in after.gas ensures g.id > 0 && (if 0 <= g.id - 1 < |after.gas| then after.gas[g.id - 1] else noGas).id == g.id {
     var i :| 0 <= i < |after.gas| && after.gas[i] == g;
     assert g.id == i + 1;
@@ -4173,7 +4239,7 @@ lemma ReplacePreservesRowId(before: Fee, after: Fee, idx: int, newRow: Row, newG
   hide *;
   var mid := after.(gas := before.gas);
   assert forall i :: 0 <= i < |before.rows| ==> mid.rows[i].id == before.rows[i].id && mid.rows[i].amountIn > 0 && mid.rows[i].valueMicro >= 0 && (mid.rows[i].state.Quoted? ==> mid.rows[i].kind.Conversion? && |mid.rows[i].attempts| == 0) && (mid.rows[i].reason.ExpiredUnlanded? ==> mid.rows[i].state.Failed?) by {
-    reveal alwaysRowIdentity;
+    reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
     forall i | 0 <= i < |before.rows| ensures before.rows[i] in before.rows {}
   }
   RowIdentityFromPointwise(before, mid);
@@ -4257,7 +4323,7 @@ lemma ClaimPreservesFolds(before: Fee, after: Fee, runId: int, vaultClaim: Vault
   assert alwaysTopUpsNeverSold(after) by { reveal alwaysTopUpsNeverSold; }
   assert alwaysAccrualFromVault(after) by { reveal alwaysAccrualFromVault; }
   assert alwaysRunValueBounded(after) by { reveal alwaysRunValueBounded; }
-  assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding; }
+  assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding, nthOr1_fees__conversion; }
   assert alwaysOneOpenSend(after) by { reveal alwaysOneOpenSend; }
   assert alwaysClaimsFromReceipts(after) by {
     reveal alwaysClaimsFromReceipts;
@@ -4359,7 +4425,7 @@ lemma reserveGas_ensures(f: Fee, runId: int, nonce: int, maximum: int, by_: fees
     LiabilityOfAppendedGas(f, after, newG, stub);
     ReserveGasPreservesRest(f, after, runId, nonce, maximum);
     PreserveSameCoreA(f, after.(gas := f.gas));
-    assert forall t :: holding(after, t) == holding(f, t) by { reveal holding; }
+    assert forall t :: holding(after, t) == holding(f, t) by { reveal holding, nthOr1_fees__conversion; }
     assert forall t :: validToken(after, t) == validToken(f, t) by { reveal validToken; }
     assert forall t :: openAmount(after, t) == openAmount(f, t) by { reveal openAmount; }
     assert forall t :: openClaims(after, t) == openClaims(f, t) by { reveal openClaims; }
@@ -4416,11 +4482,11 @@ lemma sign_ensures(f: Fee, runId: int, send: SignedSend, by_: fees__runtime_Send
     var intent := pendingIntent(f, runId);
     var held := ownReservation(f, runId);
     assert intent in f.rows && intent.state.Quoted? && intent.live && intent.runId == runId by {
-      reveal pendingIntent, alwaysRowIdentity;
+      reveal pendingIntent, alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
       PendingIntentAux(f.rows, runId, noRow);
     }
     assert held in f.gas && held.state.Reserved? && held.runId == runId by {
-      reveal ownReservation, alwaysRowIdentity;
+      reveal ownReservation, alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
       OwnReservationAux(f.gas, runId, noGas);
     }
     var idx := intent.id - 1;
@@ -4576,10 +4642,24 @@ lemma ClaimPreservesRowId(before: Fee, after: Fee, row: Row, newG: Reservation)
   }
 }
 
-lemma ClaimPreservesRest(f: Fee, after: Fee, runId: int, vaultClaim: VaultClaim, row: Row, newG: Reservation)
-  requires inv(f) && canClaim(f, runId, vaultClaim, fees__runtime_Sender.Worker)
-  requires after == claim(f, runId, vaultClaim, fees__runtime_Sender.Worker)
-  requires after.rows == f.rows + [row] && after.gas == f.gas + [newG]
+lemma ClaimPreservesRowIdentity(f: Fee, after: Fee, runId: int, vaultClaim: VaultClaim, by_: fees__runtime_Sender)
+  requires inv(f) && canClaim(f, runId, vaultClaim, by_)
+  requires after == claim(f, runId, vaultClaim, by_)
+  ensures alwaysRowIdentity(after)
+  ensures alwaysDryRowsNeverSign(after)
+{
+  hide *;
+  reveal inv, canClaim, claim, claimAdmitted, noRow;
+  var row := after.rows[|f.rows|];
+  var newG := after.gas[|f.gas|];
+  assert after.rows == f.rows + [row] && after.gas == f.gas + [newG];
+  ClaimPreservesRowId(f, after, row, newG);
+  assert alwaysDryRowsNeverSign(after) by { reveal alwaysDryRowsNeverSign; }
+}
+
+lemma ClaimPreservesRestAlways(f: Fee, after: Fee, runId: int, vaultClaim: VaultClaim, by_: fees__runtime_Sender)
+  requires inv(f) && canClaim(f, runId, vaultClaim, by_)
+  requires after == claim(f, runId, vaultClaim, by_)
   ensures alwaysLeaseIdentity(after)
   ensures alwaysRotationOnlyOnSolana(after)
   ensures alwaysRotationExcludesRuns(after)
@@ -4588,6 +4668,22 @@ lemma ClaimPreservesRest(f: Fee, after: Fee, runId: int, vaultClaim: VaultClaim,
   ensures alwaysAttemptsKeepContent(after)
   ensures alwaysRowIdentity(after)
   ensures alwaysDryRowsNeverSign(after)
+{
+  hide *;
+  ClaimPreservesRowIdentity(f, after, runId, vaultClaim, by_);
+  reveal inv, canClaim, claim, claimAdmitted, noRow;
+  NoReservedWhenOwnZero(f, runId);
+  assert alwaysLeaseIdentity(after) by { reveal alwaysLeaseIdentity, leaseHeld; }
+  assert alwaysRotationOnlyOnSolana(after) by { reveal alwaysRotationOnlyOnSolana; }
+  assert alwaysRotationExcludesRuns(after) by { reveal alwaysRotationExcludesRuns, rotationHolds, runHolds; }
+  assert alwaysRuntimeSound(after) by { reveal alwaysRuntimeSound; }
+  assert alwaysExpiryProven(after) by { reveal alwaysExpiryProven; }
+  assert alwaysAttemptsKeepContent(after) by { reveal alwaysAttemptsKeepContent, firstAttempt, nthOr3_fees__conversion; }
+}
+
+lemma ClaimPreservesRestSteps(f: Fee, after: Fee, runId: int, vaultClaim: VaultClaim, by_: fees__runtime_Sender)
+  requires inv(f) && canClaim(f, runId, vaultClaim, by_)
+  requires after == claim(f, runId, vaultClaim, by_)
   ensures stepStaleRunCannotSign(f, "claim", after)
   ensures stepRotationBlocksRuns(f, "claim", after)
   ensures stepRotationOnlyWhenQuiet(f, "claim", after)
@@ -4598,15 +4694,6 @@ lemma ClaimPreservesRest(f: Fee, after: Fee, runId: int, vaultClaim: VaultClaim,
 {
   hide *;
   reveal inv, canClaim, claim, claimAdmitted, noRow;
-  assert row == after.rows[|f.rows|] && newG == after.gas[|f.gas|];
-  assert alwaysLeaseIdentity(after) by { reveal alwaysLeaseIdentity, leaseHeld; }
-  assert alwaysRotationOnlyOnSolana(after) by { reveal alwaysRotationOnlyOnSolana; }
-  assert alwaysRotationExcludesRuns(after) by { reveal alwaysRotationExcludesRuns, rotationHolds, runHolds; }
-  assert alwaysRuntimeSound(after) by { reveal alwaysRuntimeSound; }
-  assert alwaysExpiryProven(after) by { reveal alwaysExpiryProven; }
-  assert alwaysAttemptsKeepContent(after) by { reveal alwaysAttemptsKeepContent, firstAttempt, nthOr3_fees__conversion; }
-  ClaimPreservesRowId(f, after, row, newG);
-  assert alwaysDryRowsNeverSign(after) by { reveal alwaysDryRowsNeverSign; }
   assert stepStaleRunCannotSign(f, "claim", after) by { reveal stepStaleRunCannotSign, nthOr0_fees__conversion; }
   assert stepRotationBlocksRuns(f, "claim", after) by { reveal stepRotationBlocksRuns, alwaysRotationExcludesRuns, runHolds, leaseHeld; }
   assert stepRotationOnlyWhenQuiet(f, "claim", after) by { reveal stepRotationOnlyWhenQuiet; }
@@ -4661,7 +4748,8 @@ lemma claim_ensures(f: Fee, runId: int, vaultClaim: VaultClaim, by_: fees__runti
     ClaimPreservesFolds(f, after, runId, vaultClaim, row, token);
     ClaimPreservesResOnly(f, after, runId, vaultClaim);
     ClaimPreservesOpenSignedLiab(f, after, runId, vaultClaim);
-    ClaimPreservesRest(f, after, runId, vaultClaim, row, newG);
+    ClaimPreservesRestAlways(f, after, runId, vaultClaim, by_);
+    ClaimPreservesRestSteps(f, after, runId, vaultClaim, by_);
   }
 }
 
@@ -4732,14 +4820,14 @@ lemma SettleGasFilterBasic(before: Fee, tx: int, actualNative: int, jb: seq<Rese
     }
   }
   assert forall g :: g in jb ==> g.maximum > 0 && g.actual >= 0 by {
-    reveal alwaysReservationsWithinTransaction;
+    reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
     forall g | g in jb ensures g.maximum > 0 && g.actual >= 0 {
       var j :| 0 <= j < |jb| && jb[j] == g;
       assert before.gas[idx[j]] in before.gas;
     }
   }
   assert forall a, b :: 0 <= a < |jb| && 0 <= b < |jb| && a != b && jb[a].tx > 0 ==> jb[a].tx != jb[b].tx by {
-    reveal alwaysReservationsWithinTransaction;
+    reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
     forall a, b | 0 <= a < |jb| && 0 <= b < |jb| && a != b && jb[a].tx > 0 ensures jb[a].tx != jb[b].tx {
       assert before.gas[idx[a]] in before.gas && before.gas[idx[b]] in before.gas && idx[a] != idx[b];
       if jb[a].tx == jb[b].tx {
@@ -4750,7 +4838,7 @@ lemma SettleGasFilterBasic(before: Fee, tx: int, actualNative: int, jb: seq<Rese
   var txUse := if tx > 0 then tx else 0;
   var actUse := if tx > 0 then actualNative else 0;
   assert forall g :: g in jb && g.tx == txUse && !g.state.Abandoned? && !g.settled ==> actUse <= g.maximum by {
-    reveal overran, alwaysReservationsWithinTransaction;
+    reveal overran, alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
     forall g | g in jb && g.tx == txUse && !g.state.Abandoned? && !g.settled ensures actUse <= g.maximum {
       var j :| 0 <= j < |jb| && jb[j] == g;
       assert before.gas[idx[j]] in before.gas;
@@ -4892,14 +4980,14 @@ lemma SettleGasPreservesResOnly(before: Fee, after: Fee, r: Row, tx: int, actual
   SettleGasShape(before, r, tx, actualNative);
   assert day(after) == day(before) by { reveal day; }
   assert forall g :: g in after.gas ==> g.maximum > 0 && (!g.imported ==> g.maximum <= fees__runtime_transactionCeilingOf(after.network)) && (g.imported ==> g.state.Signed?) && g.actual >= 0 && (g.settled ==> g.state.Signed? && g.settledDay <= day(after)) && (g.state.Signed? ==> g.tx > 0 && (if after.network.Solana? then g.blockhashSlot > 0 else g.blockhashSlot == 0)) by {
-    reveal alwaysReservationsWithinTransaction;
+    reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
     forall g | g in after.gas ensures g.maximum > 0 && (!g.imported ==> g.maximum <= fees__runtime_transactionCeilingOf(after.network)) && (g.imported ==> g.state.Signed?) && g.actual >= 0 && (g.settled ==> g.state.Signed? && g.settledDay <= day(after)) && (g.state.Signed? ==> g.tx > 0 && (if after.network.Solana? then g.blockhashSlot > 0 else g.blockhashSlot == 0)) {
       var k :| 0 <= k < |after.gas| && after.gas[k] == g;
       assert before.gas[k] in before.gas;
     }
   }
   assert forall g, o :: g in after.gas && o in after.gas && g.tx > 0 && o.tx == g.tx ==> o.id == g.id by {
-    reveal alwaysReservationsWithinTransaction;
+    reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
     forall g, o | g in after.gas && o in after.gas && g.tx > 0 && o.tx == g.tx ensures o.id == g.id {
       var k1 :| 0 <= k1 < |after.gas| && after.gas[k1] == g;
       var k2 :| 0 <= k2 < |after.gas| && after.gas[k2] == o;
@@ -4926,9 +5014,9 @@ lemma RowCloseOpenFolds(before: Fee, after: Fee, idx: int)
   reveal inv, isOpen;
   var r0 := before.rows[idx];
   assert r0 in before.rows;
-  assert r0.amountIn > 0 && r0.valueMicro >= 0 by { reveal alwaysRowIdentity; }
+  assert r0.amountIn > 0 && r0.valueMicro >= 0 by { reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion; }
   forall tok ensures openAmount(after, tok) == openAmount(before, tok) - (if r0.kind.Conversion? && r0.token == tok then r0.amountIn else 0) && openAmount(after, tok) >= 0 {
-    reveal openAmount, alwaysRowIdentity;
+    reveal openAmount, alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
     var f := (t: int, r: Row) => (if ((isOpen(r) && r.kind.Conversion?) && (r.token == tok)) then (t + r.amountIn) else t);
     var v := (r: Row) => (if ((isOpen(r) && r.kind.Conversion?) && (r.token == tok)) then r.amountIn else 0);
     SumFoldPointwiseDiff(f, v, 0, before.rows, after.rows, idx);
@@ -4983,7 +5071,7 @@ lemma FinalizeSendHoldingsCore(before: Fee, after: Fee, idx: int, receipt: SendR
   reveal inv;
   var r0 := before.rows[idx];
   assert r0 in before.rows;
-  assert r0.amountIn > 0 by { reveal alwaysRowIdentity; }
+  assert r0.amountIn > 0 by { reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion; }
   assert validToken(before, r0.token) by { reveal alwaysHoldingsIdentity; }
   var h0 := holding(before, r0.token);
   assert h0 == before.holdings[r0.token - 1] && h0 in before.holdings && h0.token == r0.token by {
@@ -5093,7 +5181,7 @@ lemma FinalizeSendPreservesReceipts(before: Fee, after: Fee, idx: int, receipt: 
   assert validToken(before, r0.token) by { reveal alwaysHoldingsIdentity; }
   var h0 := holding(before, r0.token);
   assert h0 == before.holdings[r0.token - 1] && h0 in before.holdings && h0.token == r0.token by {
-    reveal alwaysHoldingsIdentity, holding, validToken;
+    reveal alwaysHoldingsIdentity, holding, validToken, nthOr1_fees__conversion;
     HoldingsIdsEquiv(before.holdings, 0);
   }
   var newH := h0.(
@@ -5130,6 +5218,70 @@ lemma FinalizeSendPreservesReceipts(before: Fee, after: Fee, idx: int, receipt: 
   }
 }
 
+lemma RowCloseSettleGasOpen(before: Fee, after: Fee, idx: int, tx: int, actualNative: int)
+  requires inv(before)
+  requires 0 <= idx < |before.rows| && (before.rows[idx].state.Submitted? || before.rows[idx].state.Unknown?)
+  requires |after.rows| == |before.rows|
+  requires forall i :: 0 <= i < |before.rows| && i != idx ==> after.rows[i] == before.rows[i]
+  requires after.rows[idx].id == before.rows[idx].id && after.rows[idx].nonce == before.rows[idx].nonce && after.rows[idx].attempts == before.rows[idx].attempts
+  requires after.rows[idx].state.Finalized? || after.rows[idx].state.Failed?
+  requires after.gas == settleGas(before, before.rows[idx], tx, actualNative)
+  ensures alwaysOpenSendHeld(after)
+{
+  hide *;
+  reveal inv;
+  RowsPositional(before);
+  SettleGasShape(before, before.rows[idx], tx, actualNative);
+  var r0 := before.rows[idx];
+  assert r0 in before.rows;
+  assert alwaysOpenSendHeld(after) by {
+    reveal alwaysOpenSendHeld, alwaysSignedRowsAttributed;
+    forall r | r in after.rows && (r.state.Submitted? || r.state.Unknown?)
+      ensures |r.attempts| > 0
+      ensures forall a :: a in r.attempts ==> exists g :: g in after.gas && g.row == r.id && g.tx == a.tx && g.state.Signed? && !g.settled
+      ensures forall o :: o in after.rows && (o.state.Submitted? || o.state.Unknown?) && o.id != r.id ==> o.nonce != r.nonce
+    {
+      var ri :| 0 <= ri < |after.rows| && after.rows[ri] == r;
+      assert ri != idx && before.rows[ri] == r && r in before.rows;
+      assert r.nonce != r0.nonce;
+      forall a | a in r.attempts ensures exists g :: g in after.gas && g.row == r.id && g.tx == a.tx && g.state.Signed? && !g.settled {
+        var g :| g in before.gas && g.row == r.id && g.tx == a.tx && g.state.Signed? && !g.settled;
+        var gi :| 0 <= gi < |before.gas| && before.gas[gi] == g;
+        var rg :| rg in before.rows && rg.id == g.row && rg.nonce == g.nonce;
+        assert rg == before.rows[rg.id - 1] == before.rows[r.id - 1] == r;
+        assert after.gas[gi] == g && g in after.gas;
+      }
+      forall o | o in after.rows && (o.state.Submitted? || o.state.Unknown?) && o.id != r.id ensures o.nonce != r.nonce {
+        var oi :| 0 <= oi < |after.rows| && after.rows[oi] == o;
+        assert oi != idx && before.rows[oi] == o && o in before.rows;
+      }
+    }
+  }
+}
+
+lemma RowCloseSettleGasSigned(before: Fee, after: Fee, idx: int, tx: int, actualNative: int)
+  requires inv(before)
+  requires 0 <= idx < |before.rows| && (before.rows[idx].state.Submitted? || before.rows[idx].state.Unknown?)
+  requires |after.rows| == |before.rows|
+  requires forall i :: 0 <= i < |before.rows| && i != idx ==> after.rows[i] == before.rows[i]
+  requires after.rows[idx].id == before.rows[idx].id && after.rows[idx].nonce == before.rows[idx].nonce && after.rows[idx].attempts == before.rows[idx].attempts
+  requires after.rows[idx].state.Finalized? || after.rows[idx].state.Failed?
+  requires after.gas == settleGas(before, before.rows[idx], tx, actualNative)
+  ensures alwaysSignedRowsAttributed(after)
+{
+  hide *;
+  reveal inv;
+  RowsPositional(before);
+  SettleGasShape(before, before.rows[idx], tx, actualNative);
+  reveal alwaysSignedRowsAttributed;
+  forall g | g in after.gas && g.state.Signed? ensures exists r :: r in after.rows && r.id == g.row && r.nonce == g.nonce && (exists a :: a in r.attempts && a.tx == g.tx) {
+    var gi :| 0 <= gi < |after.gas| && after.gas[gi] == g;
+    assert before.gas[gi] in before.gas;
+    var r :| r in before.rows && r.id == g.row && r.nonce == g.nonce && (exists a :: a in r.attempts && a.tx == g.tx);
+    assert after.rows[r.id - 1] in after.rows;
+  }
+}
+
 lemma RowCloseSettleGasOpenAndSigned(before: Fee, after: Fee, idx: int, tx: int, actualNative: int)
   requires inv(before)
   requires 0 <= idx < |before.rows| && (before.rows[idx].state.Submitted? || before.rows[idx].state.Unknown?)
@@ -5142,35 +5294,8 @@ lemma RowCloseSettleGasOpenAndSigned(before: Fee, after: Fee, idx: int, tx: int,
   ensures alwaysSignedRowsAttributed(after)
 {
   hide *;
-  reveal inv;
-  RowsPositional(before);
-  SettleGasShape(before, before.rows[idx], tx, actualNative);
-  var r0 := before.rows[idx];
-  assert r0 in before.rows;
-  assert alwaysOpenSendHeld(after) by {
-    reveal alwaysOpenSendHeld;
-    forall r | r in after.rows && (r.state.Submitted? || r.state.Unknown?) ensures (exists g :: g in after.gas && g.state.Signed? && !g.settled && g.row == r.id) && (forall o :: o in after.rows && (o.state.Submitted? || o.state.Unknown?) && o.nonce == r.nonce ==> o.id == r.id) {
-      var ri :| 0 <= ri < |after.rows| && after.rows[ri] == r;
-      assert ri != idx && before.rows[ri] == r && r in before.rows;
-      assert r.nonce != r0.nonce;
-      var g := OpenRowHasUnsettledSignedGas(before, r);
-      var gi :| 0 <= gi < |before.gas| && before.gas[gi] == g;
-      assert after.gas[gi] == g && g in after.gas;
-      forall o | o in after.rows && (o.state.Submitted? || o.state.Unknown?) && o.nonce == r.nonce ensures o.id == r.id {
-        var oi :| 0 <= oi < |after.rows| && after.rows[oi] == o;
-        assert oi != idx && before.rows[oi] == o && o in before.rows;
-      }
-    }
-  }
-  assert alwaysSignedRowsAttributed(after) by {
-    reveal alwaysSignedRowsAttributed;
-    forall g | g in after.gas && g.state.Signed? ensures exists r :: r in after.rows && r.id == g.row && r.nonce == g.nonce && (exists a :: a in r.attempts && a.tx == g.tx) {
-      var gi :| 0 <= gi < |after.gas| && after.gas[gi] == g;
-      assert before.gas[gi] in before.gas;
-      var r :| r in before.rows && r.id == g.row && r.nonce == g.nonce && (exists a :: a in r.attempts && a.tx == g.tx);
-      assert after.rows[r.id - 1] in after.rows;
-    }
-  }
+  RowCloseSettleGasOpen(before, after, idx, tx, actualNative);
+  RowCloseSettleGasSigned(before, after, idx, tx, actualNative);
 }
 
 lemma SettleGasPreservesCore4(before: Fee, after: Fee, r0: Row, tx: int, actualNative: int)
@@ -5237,11 +5362,11 @@ lemma FinalizeSendPreservesMisc(before: Fee, after: Fee, idx: int, tx: int, actu
     forall i | 0 <= i < |after.rows| && i != idx ensures after.rows[i] == before.rows[i] && before.rows[i] in before.rows {}
   }
   assert alwaysAttemptsKeepContent(after) by {
-    reveal alwaysAttemptsKeepContent, firstAttempt;
+    reveal alwaysAttemptsKeepContent, firstAttempt, nthOr3_fees__conversion;
     forall i | 0 <= i < |after.rows| && i != idx ensures after.rows[i] == before.rows[i] && before.rows[i] in before.rows {}
   }
   assert forall i :: 0 <= i < |before.rows| ==> after.rows[i].id == before.rows[i].id && after.rows[i].amountIn > 0 && after.rows[i].valueMicro >= 0 && (after.rows[i].state.Quoted? ==> after.rows[i].kind.Conversion? && |after.rows[i].attempts| == 0) && (after.rows[i].reason.ExpiredUnlanded? ==> after.rows[i].state.Failed?) by {
-    reveal alwaysRowIdentity;
+    reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
     forall i | 0 <= i < |before.rows| ensures before.rows[i] in before.rows {}
   }
   RowIdentityFromPointwise(before, after);
@@ -5292,7 +5417,7 @@ lemma finalizeSend_ensures(f: Fee, runId: int, id: int, receipt: SendReceipt, by
     assert r0 in f.rows;
     assert !rowFrozen(r0) by { reveal rowFrozen, settledState; }
     assert forall g :: g in f.gas && g.state.Reserved? ==> g.nonce != r0.nonce by {
-      reveal alwaysReservationsWithinTransaction;
+      reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
     }
     forall g | g in f.gas && g.state.Reserved? ensures pendingIntent(after, g.runId) == pendingIntent(f, g.runId) {
       reveal pendingIntent;
@@ -5332,7 +5457,7 @@ lemma SettleExpiredOpenClaimsFold(before: Fee, after: Fee, r0: Row)
   ensures forall tok :: openClaims(after, tok) + nonceLosers(before, r0, tok) == openClaims(before, tok) && nonceLosers(before, r0, tok) >= 0
 {
   hide *;
-  reveal inv, isOpen, reusedNonce, openClaims, nonceLosers, alwaysRowIdentity;
+  reveal inv, isOpen, reusedNonce, openClaims, nonceLosers, alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
   forall tok ensures openClaims(after, tok) + nonceLosers(before, r0, tok) == openClaims(before, tok) && nonceLosers(before, r0, tok) >= 0 {
     var f1 := (t: int, r: Row) => (if ((isOpen(r) && r.kind.Claim?) && (r.token == tok)) then (t + r.amountIn) else t);
     var v1 := (r: Row) => (if ((isOpen(r) && r.kind.Claim?) && (r.token == tok)) then r.amountIn else 0);
@@ -5356,7 +5481,7 @@ lemma SettleExpiredOpenAmountRowsFold(before: Fee, after: Fee, r0: Row)
   hide *;
   reveal inv, isOpen, reusedNonce;
   forall tok ensures openAmount(after, tok) <= openAmount(before, tok) {
-    reveal openAmount, alwaysRowIdentity;
+    reveal openAmount, alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
     var f := (t: int, r: Row) => (if ((isOpen(r) && r.kind.Conversion?) && (r.token == tok)) then (t + r.amountIn) else t);
     var v := (r: Row) => (if ((isOpen(r) && r.kind.Conversion?) && (r.token == tok)) then r.amountIn else 0);
     forall i | 0 <= i < |before.rows| ensures v(after.rows[i]) <= v(before.rows[i]) {
@@ -5380,7 +5505,7 @@ lemma SettleExpiredDayValueFold(before: Fee, after: Fee, r0: Row)
 {
   hide *;
   assert forall i :: 0 <= i < |before.rows| ==> before.rows[i].valueMicro >= 0 by {
-    reveal inv, alwaysRowIdentity;
+    reveal inv, alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
     forall i | 0 <= i < |before.rows| ensures before.rows[i].valueMicro >= 0 {
       assert before.rows[i] in before.rows;
     }
@@ -5577,14 +5702,14 @@ lemma SettleExpiredPreservesMisc(before: Fee, after: Fee, r0: Row, tx: int, actu
   SettleGasShape(before, r0, tx, actualNative);
   assert alwaysExpiryProven(after) by { reveal alwaysExpiryProven; }
   assert alwaysAttemptsKeepContent(after) by {
-    reveal alwaysAttemptsKeepContent, firstAttempt;
+    reveal alwaysAttemptsKeepContent, firstAttempt, nthOr3_fees__conversion;
     forall r | r in after.rows ensures (|r.attempts| > 0 ==> r.gasLimit > 0) && (forall a :: a in r.attempts ==> a.maxFee > 0 && a.priority >= 0 && a.maxFee >= firstAttempt(r).maxFee && a.maxFee <= firstAttempt(r).maxFee * 3 && a.priority <= a.maxFee) {
       var ri :| 0 <= ri < |after.rows| && after.rows[ri] == r;
       assert before.rows[ri] in before.rows && firstAttempt(r) == firstAttempt(before.rows[ri]);
     }
   }
   assert forall i :: 0 <= i < |before.rows| ==> after.rows[i].id == before.rows[i].id && after.rows[i].amountIn > 0 && after.rows[i].valueMicro >= 0 && (after.rows[i].state.Quoted? ==> after.rows[i].kind.Conversion? && |after.rows[i].attempts| == 0) && (after.rows[i].reason.ExpiredUnlanded? ==> after.rows[i].state.Failed?) by {
-    reveal alwaysRowIdentity;
+    reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
     forall i | 0 <= i < |before.rows| ensures before.rows[i] in before.rows {}
   }
   RowIdentityFromPointwise(before, after);
@@ -5675,7 +5800,7 @@ lemma ExpireSolanaPreservesHoldings(before: Fee, after: Fee, idx: int)
   RowUpdatePreservesReceipts(before, after.(holdings := before.holdings), idx);
   var r0 := before.rows[idx];
   assert r0 in before.rows;
-  assert r0.amountIn > 0 by { reveal alwaysRowIdentity; }
+  assert r0.amountIn > 0 by { reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion; }
   assert validToken(before, r0.token) by { reveal alwaysHoldingsIdentity; }
   var h0 := holding(before, r0.token);
   assert h0 == before.holdings[r0.token - 1] && h0 in before.holdings && h0.token == r0.token by {
@@ -5705,7 +5830,7 @@ lemma ExpireSolanaPreservesHoldings(before: Fee, after: Fee, idx: int)
   }
   assert alwaysRunValueBounded(after) by { reveal alwaysRunValueBounded; }
   assert alwaysNotConvertedRetained(after) by {
-    reveal alwaysNotConvertedRetained, evaluated, holding;
+    reveal alwaysNotConvertedRetained, evaluated, holding, nthOr1_fees__conversion;
     forall h | h in after.holdings ensures !evaluated(after, h.token) ==> (forall r :: r in after.rows ==> r.token != h.token || !r.kind.Conversion?) && h.sold == 0 {
       var hi :| 0 <= hi < |after.holdings| && after.holdings[hi] == h;
       assert before.holdings[hi] in before.holdings;
@@ -5768,11 +5893,11 @@ lemma ExpireSolanaPreservesMisc(before: Fee, after: Fee, idx: int, proof: Expiry
     forall i | 0 <= i < |after.rows| && i != idx ensures after.rows[i] == before.rows[i] && before.rows[i] in before.rows {}
   }
   assert alwaysAttemptsKeepContent(after) by {
-    reveal alwaysAttemptsKeepContent, firstAttempt;
+    reveal alwaysAttemptsKeepContent, firstAttempt, nthOr3_fees__conversion;
     forall i | 0 <= i < |after.rows| && i != idx ensures after.rows[i] == before.rows[i] && before.rows[i] in before.rows {}
   }
   assert forall i :: 0 <= i < |before.rows| ==> after.rows[i].id == before.rows[i].id && after.rows[i].amountIn > 0 && after.rows[i].valueMicro >= 0 && (after.rows[i].state.Quoted? ==> after.rows[i].kind.Conversion? && |after.rows[i].attempts| == 0) && (after.rows[i].reason.ExpiredUnlanded? ==> after.rows[i].state.Failed?) by {
-    reveal alwaysRowIdentity;
+    reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
     forall i | 0 <= i < |before.rows| ensures before.rows[i] in before.rows {}
   }
   RowIdentityFromPointwise(before, after);
@@ -5826,10 +5951,10 @@ lemma expireSolana_ensures(f: Fee, runId: int, id: int, proof: ExpiryProof, by_:
     assert r0 in f.rows;
     assert !rowFrozen(r0) by { reveal rowFrozen, settledState; }
     assert !overran(f, 0, 0) by {
-      reveal overran, alwaysReservationsWithinTransaction;
+      reveal overran, alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
     }
     assert forall g :: g in f.gas && g.state.Reserved? ==> g.nonce != r0.nonce by {
-      reveal alwaysReservationsWithinTransaction;
+      reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
     }
     forall g | g in f.gas && g.state.Reserved? ensures pendingIntent(after, g.runId) == pendingIntent(f, g.runId) {
       reveal pendingIntent;
