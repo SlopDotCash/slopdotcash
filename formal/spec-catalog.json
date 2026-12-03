@@ -1154,7 +1154,7 @@
     },
     {
       "path": "spec/backend/blueskyReply.md",
-      "sha256": "32a3f86b47501cfb5c22b74b743c6a84a315f2caca0bc0aaf6822149f8d233a8",
+      "sha256": "74dff817f690eeea7d4331810f564f215942af6b2973d73e1b27407bb2984217",
       "module": "backend__blueskyReply",
       "stories": [
         {
@@ -1178,7 +1178,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / A sign-in asks the account's own authorization server for permission to create posts and nothing else",
-          "line": 55,
+          "line": 56,
           "definitions": [
             "blueskyScope",
             "scopeAsked",
@@ -1191,7 +1191,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / A sign-in flow lives ten minutes and only the browser that started it finishes it",
-          "line": 79,
+          "line": 80,
           "definitions": [
             "FlowClaim",
             "flowSeconds",
@@ -1206,7 +1206,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / An account is found from its handle, and only one whose data server names a single authorization server is signed in",
-          "line": 103,
+          "line": 104,
           "definitions": [
             "Discovery",
             "discovery",
@@ -1220,7 +1220,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / A token is kept only for the account the sign-in started for and from the issuer that account's data server still names",
-          "line": 138,
+          "line": 139,
           "definitions": [
             "tokenAccepted",
             "lawATokenForAnotherAccountIsRefused",
@@ -1234,7 +1234,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / Every address the server calls is https on a public name with a byte limit, a deadline and no redirect",
-          "line": 163,
+          "line": 164,
           "definitions": [
             "addressCalled",
             "lawANumericHostIsNeverCalled",
@@ -1244,7 +1244,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / A session lives at most fourteen days and ends at sign-out or a refused refresh",
-          "line": 184,
+          "line": 185,
           "definitions": [
             "sessionSeconds",
             "sessionEnd",
@@ -1260,7 +1260,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / An expired access token is refreshed by the one request that wins a conditional write",
-          "line": 214,
+          "line": 215,
           "definitions": [
             "RefreshTurn",
             "refreshLeadSeconds",
@@ -1277,7 +1277,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / Reply text is one to three hundred graphemes and at most three thousand bytes, with no control or direction characters",
-          "line": 243,
+          "line": 244,
           "definitions": [
             "replyGraphemeLimit",
             "replyByteLimit",
@@ -1291,7 +1291,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / An account posts at most five replies in ten minutes and thirty in a day, and an address starts at most ten sign-ins in ten minutes",
-          "line": 263,
+          "line": 264,
           "definitions": [
             "replyBurstLimit",
             "replyBurstSeconds",
@@ -1311,7 +1311,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / A reply goes only to a top-level post now in a listed project's feed",
-          "line": 289,
+          "line": 290,
           "definitions": [
             "ReplyAnswer",
             "ReplyAsk",
@@ -1327,7 +1327,7 @@
         },
         {
           "heading": "Story: Reply to a project's post from its page / A reply never changes points, standings or pay, and Slop stores no reply text",
-          "line": 334,
+          "line": 335,
           "definitions": [
             "storedAccountFields",
             "pointsAfterReply",
@@ -1344,6 +1344,10 @@
         {
           "target": "./projectFeed.md",
           "line": 4
+        },
+        {
+          "target": "./tangledLink.md",
+          "line": 39
         }
       ]
     },
@@ -1730,7 +1734,7 @@
     },
     {
       "path": "spec/backend/index.md",
-      "sha256": "8cb8ac1066b521797b9968d4ddd7d32c3657c0ee2c282ce6253453346a4bfa8a",
+      "sha256": "d2568f0fa38ef07e6749663a07cc2ee772f5ce34ea60f99b5d87dd731ebfd5df",
       "module": "backend",
       "stories": [],
       "rules": [],
@@ -1829,28 +1833,32 @@
           "line": 29
         },
         {
-          "target": "./intakeCap.md",
+          "target": "./tangledLink.md",
           "line": 30
         },
         {
-          "target": "./backlogRule.md",
+          "target": "./intakeCap.md",
           "line": 31
         },
         {
-          "target": "./readyLabelSettings.md",
+          "target": "./backlogRule.md",
           "line": 32
         },
         {
-          "target": "./submissionFeeTerms.md",
+          "target": "./readyLabelSettings.md",
           "line": 33
         },
         {
-          "target": "./submissionFeeSettings.md",
+          "target": "./submissionFeeTerms.md",
           "line": 34
         },
         {
-          "target": "./walletSignIn.md",
+          "target": "./submissionFeeSettings.md",
           "line": 35
+        },
+        {
+          "target": "./walletSignIn.md",
+          "line": 36
         }
       ]
     },
@@ -3720,6 +3728,101 @@
       ],
       "imports": [],
       "references": []
+    },
+    {
+      "path": "spec/backend/tangledLink.md",
+      "sha256": "19c78328ca71d6a60c01366c5bd5fa42a6f67aa3683b3d38593547fc7559f086",
+      "module": "backend__tangledLink",
+      "stories": [
+        {
+          "heading": "Story: Link a Tangled account to a member",
+          "line": 16
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Link a Tangled account to a member / Starting and finishing a link is on only when its setting says on and both secrets are present",
+          "line": 22,
+          "definitions": [
+            "LinkRoute",
+            "linkOn",
+            "linkRoute",
+            "lawAMissingSecretTurnsTheLinkOff",
+            "lawOnlyTheWordOnTurnsTheLinkOn",
+            "linkSettingValues"
+          ]
+        },
+        {
+          "heading": "Story: Link a Tangled account to a member / The client metadata is served while either sign-in is on and names both callbacks",
+          "line": 44,
+          "definitions": [
+            "metadataServed",
+            "lawTheMetadataIsServedWhileEitherIsOn"
+          ]
+        },
+        {
+          "heading": "Story: Link a Tangled account to a member / A link asks for identity only and never a wider scope",
+          "line": 58,
+          "definitions": [
+            "linkScope",
+            "linkScopeAsked",
+            "lawScopeIsIdentityOnly"
+          ]
+        },
+        {
+          "heading": "Story: Link a Tangled account to a member / Only a signed-in member starts a link, and only that member's sign-in finishes it",
+          "line": 72,
+          "definitions": [
+            "LinkDecision",
+            "linkDecision",
+            "linkStartAllowed",
+            "lawLinkNeedsMember",
+            "startedByValues",
+            "finishedByValues",
+            "holderValues"
+          ]
+        },
+        {
+          "heading": "Story: Link a Tangled account to a member / An account identifier links to at most one member and a member to at most one account",
+          "line": 99,
+          "definitions": [
+            "didAfterLink",
+            "lawOneToOne",
+            "lawANewLinkReplacesTheEarlierOne",
+            "previousValues",
+            "didValues"
+          ]
+        },
+        {
+          "heading": "Story: Link a Tangled account to a member / Unlinking stops credit for later merges only",
+          "line": 119,
+          "definitions": [
+            "holderAfterUnlink",
+            "creditAfterUnlink",
+            "lawUnlinkStopsFutureOnly",
+            "unlinkingValues"
+          ]
+        },
+        {
+          "heading": "Story: Link a Tangled account to a member / The list of links is public and holds no token",
+          "line": 135,
+          "definitions": [
+            "listedLinkFields",
+            "storedLinkFields",
+            "listServed",
+            "lawListIsPublic",
+            "lawNoTokenIsKept",
+            "columnValues"
+          ]
+        }
+      ],
+      "imports": [],
+      "references": [
+        {
+          "target": "./blueskyReply.md",
+          "line": 10
+        }
+      ]
     },
     {
       "path": "spec/backend/walletSignIn.md",
@@ -19781,7 +19884,7 @@
     },
     {
       "path": "spec/points/index.md",
-      "sha256": "810493a72864c812179e41844a500d968f3d0dfb40872f732e1c69d2408411d1",
+      "sha256": "d9a4b0ecb15e71c11ad29ef6e412250bd3a72ef558ec7bb69760214648788058",
       "module": "points",
       "stories": [],
       "rules": [],
@@ -19860,64 +19963,68 @@
           "line": 29
         },
         {
-          "target": "./disputes.md",
+          "target": "./tangledAwards.md",
           "line": 30
         },
         {
-          "target": "./census.md",
+          "target": "./disputes.md",
           "line": 31
         },
         {
-          "target": "./window.md",
+          "target": "./census.md",
           "line": 32
         },
         {
-          "target": "./ingestion.md",
+          "target": "./window.md",
           "line": 33
         },
         {
-          "target": "./localGitObjects.md",
+          "target": "./ingestion.md",
           "line": 34
         },
         {
-          "target": "./keptNodeAnswers.md",
+          "target": "./localGitObjects.md",
           "line": 35
         },
         {
-          "target": "./collectionMemo.md",
+          "target": "./keptNodeAnswers.md",
           "line": 36
         },
         {
-          "target": "./collectorToken.md",
+          "target": "./collectionMemo.md",
           "line": 37
         },
         {
-          "target": "./recovery.md",
+          "target": "./collectorToken.md",
           "line": 38
         },
         {
-          "target": "./projectionTransport.md",
+          "target": "./recovery.md",
           "line": 39
         },
         {
-          "target": "./publication.md",
+          "target": "./projectionTransport.md",
           "line": 40
         },
         {
-          "target": "./protectedMonths.md",
+          "target": "./publication.md",
           "line": 41
         },
         {
-          "target": "./modelAttribution.md",
+          "target": "./protectedMonths.md",
           "line": 42
         },
         {
-          "target": "./profiles.md",
+          "target": "./modelAttribution.md",
           "line": 43
         },
         {
-          "target": "./retainedFreshness.md",
+          "target": "./profiles.md",
           "line": 44
+        },
+        {
+          "target": "./retainedFreshness.md",
+          "line": 45
         }
       ]
     },
@@ -22561,6 +22668,78 @@
         {
           "target": "./journal.md",
           "line": 23
+        }
+      ]
+    },
+    {
+      "path": "spec/points/tangledAwards.md",
+      "sha256": "bc7679d8c65a3658645676c63db65e8dd0c8e91ef55f1aa26ad84b227bef5bd8",
+      "module": "points__tangledAwards",
+      "stories": [
+        {
+          "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award",
+          "line": 41
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award / A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted",
+          "line": 47,
+          "definitions": [
+            "TicketReason",
+            "TicketStatus",
+            "charterOwner",
+            "ticketReason",
+            "ticketStatus",
+            "needsCapture",
+            "lawCreditOnlyLandedHead",
+            "lawUnlinkedHeld",
+            "lawEvidenceBeforeFile",
+            "authorValues"
+          ]
+        },
+        {
+          "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award / The project owner is never awarded and a ticket is prepared at most once",
+          "line": 94,
+          "definitions": [
+            "lawOwnerNeverAwarded",
+            "lawOneAwardPerTicket"
+          ]
+        },
+        {
+          "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award / A merge whose month is past its cutoff is held",
+          "line": 111,
+          "definitions": [
+            "awardCutoffSeconds",
+            "monthOpen",
+            "lawClosedMonthHeld",
+            "lawCutoffIsSeventyTwoHoursAfterMonth",
+            "nextMonthStartValues"
+          ]
+        },
+        {
+          "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award / The contribution time is when the head reached the target branch",
+          "line": 132,
+          "definitions": [
+            "reachedBranchAt",
+            "lawOccurredAtIsMergeTime"
+          ]
+        },
+        {
+          "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award / Every award file is admitted as an evaluation manifest before it is written",
+          "line": 149,
+          "definitions": [
+            "runStarts",
+            "runExit",
+            "lawNothingWrittenUnlessAdmitted"
+          ]
+        }
+      ],
+      "imports": [],
+      "references": [
+        {
+          "target": "./evaluations.md",
+          "line": 7
         }
       ]
     },

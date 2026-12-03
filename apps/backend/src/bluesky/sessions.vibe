@@ -98,8 +98,17 @@ effect function sealedSession(storeKey: StoreKey, tokenHash: string, granted: Gr
   return try aesGcmSeal(storeKey, utf8(JSON.stringify(secrets)), sessionLabel(tokenHash))
 }
 
+export effect function sealedFlow(storeKey: StoreKey, label: string, verifier: string, key: PrivateJwk) {
+  return try aesGcmSeal(storeKey, utf8(JSON.stringify({ verifier, key } satisfies FlowSecrets)), label)
+}
+
+export effect function openedFlow(storeKey: StoreKey, label: string, sealed: string) {
+  const secrets = effect { return try flowSecrets(try opened(storeKey, sealed, label)) } catch () => undefined
+  return secrets
+}
+
 export effect function storeFlow(storeKey: StoreKey, flow: NewFlow, now: number) {
-  const sealed = try aesGcmSeal(storeKey, utf8(JSON.stringify({ verifier: flow.verifier, key: flow.key } satisfies FlowSecrets)), flowLabel(flow.stateHash))
+  const sealed = try sealedFlow(storeKey, flowLabel(flow.stateHash), flow.verifier, flow.key)
   try (try D1).batch([
     sql`DELETE FROM bluesky_flows WHERE expires_at <= ${now}`,
     sql`DELETE FROM bluesky_sessions WHERE expires_at <= ${now}`,
@@ -110,7 +119,7 @@ export effect function storeFlow(storeKey: StoreKey, flow: NewFlow, now: number)
 export effect function claimedFlow(storeKey: StoreKey, stateHash: string, browserHash: string, now: number) {
   const row = try first(FlowRow, sql`DELETE FROM bluesky_flows WHERE state_hash = ${stateHash} AND browser_hash = ${browserHash} AND expires_at > ${now} RETURNING sealed, did, data_server, issuer, handle, token_endpoint, auth_nonce, return_to`)
   if (row === undefined) return undefined
-  const secrets = effect { return try flowSecrets(try opened(storeKey, row.sealed, flowLabel(stateHash))) } catch () => undefined
+  const secrets = try openedFlow(storeKey, flowLabel(stateHash), row.sealed)
   if (secrets === undefined) return undefined
   return { did: row.did, dataServer: row.data_server, issuer: row.issuer, handle: row.handle, verifier: secrets.verifier, key: secrets.key, tokenEndpoint: row.token_endpoint, nonce: row.auth_nonce ?? undefined, returnTo: row.return_to } satisfies Flow
 }
