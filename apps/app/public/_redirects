@@ -36,6 +36,9 @@
 /sponsored-pools/ / 200
 /privacy / 200
 /privacy/ / 200
+/secure-your-repo / 200
+/secure-your-repo/ / 200
+/x-sec /secure-your-repo 302
 /earnings / 200
 /earnings/ / 200
 /inbox / 200
