@@ -12030,7 +12030,7 @@
     },
     {
       "path": "spec/frontend/navigation.md",
-      "sha256": "2455c79a20204df59a1a42e169f89ac85995b0afb2c3c47380a1f1b41c4d5307",
+      "sha256": "c1e41ebb890e6b256a7e5bd8c52351666745b47fefab5142a8907b1f6bcdd367",
       "module": "frontend__navigation",
       "stories": [
         {

@@ -9,6 +9,7 @@ import { alignFragments } from "../platform/fragment.vibe";
 import { loadRegistry, type RegistryBoot } from "../reads/registry.vibe";
 import { settingsShownSignedOut } from "../screens/account/index.ts";
 import { InboxEmailLink } from "../screens/inbox/index.ts";
+import { ReportingIntro } from "../screens/security/cases/ReportingIntro.tsx";
 import { projectRuntime } from "../screens/projects/reads.vibe";
 import { isLoginPathname } from "../session/loginReturn.ts";
 import { AccountControl } from "./AccountControl.tsx";
@@ -44,6 +45,7 @@ export function RoutePage({ runtime, route, frame }: { runtime: PageRuntime; rou
     const signIn = frame(
       <>
         {kind === "Inbox" ? <InboxEmailLink runtime={runtime} /> : null}
+        {kind === "SecurityCases" ? <ReportingIntro /> : null}
         <SignInPanel view={view} href={loginHrefFor(shown, address)} purpose={kind && signInPurposes[kind]} />
       </>,
     );
