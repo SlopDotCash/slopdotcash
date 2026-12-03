@@ -27,7 +27,7 @@ lemma PrefixAgreesWithSlice(prefix: seq<PublishedRecord>, full: seq<PublishedRec
   requires |prefix| <= |full|
   ensures exactPrefix(prefix, full) == (prefix == full[..|prefix|])
 {
-  var f := (acc: PrefixCheck, row: PublishedRecord) => PrefixCheck((acc.offset + 1), (acc.exact && (row == (if ((0 <= acc.offset) && (acc.offset < |full|)) then full[acc.offset] else absentRecord))));
+  var f := (acc: PrefixCheck, row: PublishedRecord) => PrefixCheck((acc.offset + 1), (acc.exact && (row == nthOr0_points__publication(full, acc.offset, absentRecord))));
   if |prefix| > 0 {
     var smaller := prefix[..|prefix|-1];
     var last := prefix[|prefix|-1];
@@ -35,14 +35,15 @@ lemma PrefixAgreesWithSlice(prefix: seq<PublishedRecord>, full: seq<PublishedRec
     PrefixAgreesWithSlice(smaller, full);
     PrefixFoldLength(smaller, full);
     ProofLib.FoldLeftAppend(f, PrefixCheck(0, true), smaller, last);
+    assert nthOr0_points__publication(full, |smaller|, absentRecord) == full[|smaller|];
     assert full[..|prefix|] == full[..|smaller|] + [full[|smaller|]];
   }
 }
 
 lemma PrefixFoldLength(prefix: seq<PublishedRecord>, full: seq<PublishedRecord>)
-  ensures Std.Collections.Seq.FoldLeft((acc: PrefixCheck, row: PublishedRecord) => PrefixCheck((acc.offset + 1), (acc.exact && (row == (if ((0 <= acc.offset) && (acc.offset < |full|)) then full[acc.offset] else absentRecord)))), PrefixCheck(0, true), prefix).offset == |prefix|
+  ensures Std.Collections.Seq.FoldLeft((acc: PrefixCheck, row: PublishedRecord) => PrefixCheck((acc.offset + 1), (acc.exact && (row == nthOr0_points__publication(full, acc.offset, absentRecord)))), PrefixCheck(0, true), prefix).offset == |prefix|
 {
-  var f := (acc: PrefixCheck, row: PublishedRecord) => PrefixCheck((acc.offset + 1), (acc.exact && (row == (if ((0 <= acc.offset) && (acc.offset < |full|)) then full[acc.offset] else absentRecord))));
+  var f := (acc: PrefixCheck, row: PublishedRecord) => PrefixCheck((acc.offset + 1), (acc.exact && (row == nthOr0_points__publication(full, acc.offset, absentRecord))));
   if |prefix| > 0 {
     var smaller := prefix[..|prefix|-1];
     var last := prefix[|prefix|-1];
