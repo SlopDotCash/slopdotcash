@@ -23,6 +23,7 @@ import { theOpenedCommandRecordsOneEventOnItsOwnRun } from "./support/scripts/op
 import { theSessionCleanerKeepsInRepositoryContentUnderWindowsPathSemantics, theSessionCleanerRedactsDriveLetterPathsOutsideTheRepositoryFromAnyWorkingDirectory, theSessionCleanerRedactsHomeAgentCredentialFileValues, theSessionCleanerRedactsKeypairArraysAndBotTokens, theSessionCleanerRedactsProviderCredentials, theSessionCleanerScansALongDottedRunInBoundedTime } from "./support/scripts/cleaner.ts"
 import { theSessionCleanerRedactsIncomingWebhookUrls } from "./support/scripts/webhooks.ts"
 import { theSessionCleanerRedactsPlatformApiTokens } from "./support/scripts/platform-tokens.ts"
+import { theSessionExportReadsEveryClaudeCodeConfigurationRoot } from "./support/scripts/sessionFile.ts"
 
 const slow = { timeout: 120_000 }
 
@@ -98,4 +99,8 @@ it.effect('The session cleaner redacts drive-letter paths outside the repository
 
 it.effect('The session cleaner keeps in-repository content when paths resolve the Windows way, for backslash, forward-slash and lower-case drive spellings of a repository root at or under the home directory (spec/contributor/sessionCleaner.md, "Story: Keep only openly licensed in-repo content and redact everything else")', () => effect {
   try Effect.tryPromise(() => theSessionCleanerKeepsInRepositoryContentUnderWindowsPathSemantics())
+}, slow)
+
+it.effect('The session export finds the run\'s Claude Code session under the default, XDG and CLAUDE_CONFIG_DIR configuration roots the usage reader and installer use (spec/contributor/sessionCleaner.md, "Story: Keep only openly licensed in-repo content and redact everything else")', () => effect {
+  try Effect.tryPromise(() => theSessionExportReadsEveryClaudeCodeConfigurationRoot())
 }, slow)

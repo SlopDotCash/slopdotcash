@@ -50,6 +50,7 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
   const solanaBase58Key86 = "z".repeat(86);
   const ethereumHexKey = `0x${"a".repeat(64)}`;
   const digitalOceanToken = `dop_v1_${"0123456789abcdef".repeat(4)}`;
+  const pulumiToken = `pul-${"0123456789abcdef".repeat(2)}deadbeef`;
   const googleApiKeyDash = `AIza${"X".repeat(34)}-`;
   const discordBotTokenDash = `M${"X".repeat(23)}.${"Y".repeat(6)}.${"Z".repeat(25)}-`;
   const botTokenDash = `1234567890:${"A".repeat(34)}-`;
@@ -91,7 +92,7 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
     { kind: "tool_result", tool: "shell", text: `lines ${aboveByteRange} ${oneAboveByte}` },
     { kind: "tool_result", tool: "shell", text: `Incorrect API key provided: ${groqKey}` },
     { kind: "tool_result", tool: "shell", text: `npm token list\n${npmToken} ${publishableKey}` },
-    { kind: "assistant", text: `config ${stripeLiveKey} ${stripeTestKey} ${discordBotToken} ${slackAppToken} ${gitlabPat} ${pypiToken} ${huggingfaceToken} ${googleOAuthSecret} ${stripeRestrictedKey} ${stripeWebhookSecret} ${sendgridApiKey} ${solanaBase58Key} ${solanaBase58Key86} ${ethereumHexKey} ${digitalOceanToken}` },
+    { kind: "assistant", text: `config ${stripeLiveKey} ${stripeTestKey} ${discordBotToken} ${slackAppToken} ${gitlabPat} ${pypiToken} ${huggingfaceToken} ${googleOAuthSecret} ${stripeRestrictedKey} ${stripeWebhookSecret} ${sendgridApiKey} ${solanaBase58Key} ${solanaBase58Key86} ${ethereumHexKey} ${digitalOceanToken} ${pulumiToken}` },
     { kind: "assistant", text: `config ${googleApiKeyDash} ${discordBotTokenDash} ${botTokenDash} ${gitlabPatDash} ${huggingfaceTokenDash} ${pypiTokenDash} ${sendgridApiKeyDash}` },
     { kind: "assistant", text: `config ${githubTokenItalic} ${githubTokenSuffixed} ${githubFineGrainedPatItalic}` },
     { kind: "tool_call", tool: "shell", args: { command: `cast send --private-key ${signingKey} --tx ${txHash}` } },
@@ -117,11 +118,11 @@ export async function theSessionCleanerRedactsKeypairArraysAndBotTokens(): Promi
     { kind: "tool_result", tool: "shell", text: `build 0123456789abcdef0123456789abcdef.ZYXWVUTSRQPONMLKQ` },
   ], context);
   const serialized = JSON.stringify(events);
-  for (const secret of [keypair, seed, botToken, eightDigitBotToken, groqKey, npmToken, discordBotToken, slackAppToken, gitlabPat, pypiToken, huggingfaceToken, googleOAuthSecret, stripeRestrictedKey, stripeLiveKey, stripeTestKey, stripeWebhookSecret, sendgridApiKey, solanaBase58Key, solanaBase58Key86, ethereumHexKey, digitalOceanToken, googleApiKeyDash, discordBotTokenDash, botTokenDash, gitlabPatDash, huggingfaceTokenDash, pypiTokenDash, sendgridApiKeyDash, githubTokenItalic, githubTokenSuffixed, githubFineGrainedPatItalic, signingKey, payer, signer, signerTx, zaiKey, suiPrivateKey, firebaseLegacyServerKey, azureAccountKey, alchemyDefaultKey, alchemyHexKey]) {
+  for (const secret of [keypair, seed, botToken, eightDigitBotToken, groqKey, npmToken, discordBotToken, slackAppToken, gitlabPat, pypiToken, huggingfaceToken, googleOAuthSecret, stripeRestrictedKey, stripeLiveKey, stripeTestKey, stripeWebhookSecret, sendgridApiKey, solanaBase58Key, solanaBase58Key86, ethereumHexKey, digitalOceanToken, pulumiToken, googleApiKeyDash, discordBotTokenDash, botTokenDash, gitlabPatDash, huggingfaceTokenDash, pypiTokenDash, sendgridApiKeyDash, githubTokenItalic, githubTokenSuffixed, githubFineGrainedPatItalic, signingKey, payer, signer, signerTx, zaiKey, suiPrivateKey, firebaseLegacyServerKey, azureAccountKey, alchemyDefaultKey, alchemyHexKey]) {
     expect(serialized).not.toContain(secret);
   }
   for (const kept of [publicKey, digest, publishableKey, txHash, txHash2, blockHash, domainSeparator, signature, signature2, "[1, 2, 3]", neitherSeedNorKeypair, aboveByteRange, oneAboveByte, commitStamp, "AccountName=st", "EndpointSuffix=core.windows.net", alchemyUrlWithoutKey, alchemyShortSegment, alchemyLongSegment, "0123456789abcdef0123456789abcdef.ZYXWVUTSRQPONMLKQ"]) expect(serialized).toContain(kept);
-  expect(counts).toEqual({ CREDENTIAL: 53 });
+  expect(counts).toEqual({ CREDENTIAL: 54 });
 }
 
 export async function theSessionCleanerScansALongDottedRunInBoundedTime(): Promise<void> {
