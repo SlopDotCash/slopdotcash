@@ -456,3 +456,65 @@ describe("Interface capability requirements survive responsive", () => {
     await site.restore();
   });
 });
+
+// spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"
+describe("Link a Tangled account to a member", () => {
+  const tangled = named("region", "Tangled account");
+  const linkButton = named("button", "Link Tangled account", { within: tangled });
+  const linksOf = (githubId: number) => site.sql("SELECT did, handle FROM tangled_links WHERE github_id = ?", String(githubId));
+
+  // spec/backend/tangledLink.md, "Only a signed-in member starts a link, and only that member's sign-in finishes it"
+  it("a signed-in member is offered the Tangled link", async () => {
+    await site.allow("^console Failed to load resource: the server responded with a status of 404", "^404 POST /api/v1/tangled-link/start$");
+    await site.open("/account");
+    await shown(signInLink).toMatchObject({ visible: true });
+    await shown(tangled).toMatchObject({ count: 0 });
+
+    await signIn(users.ivy.login, "/account");
+    await shown(named("heading", "Tangled account", { level: 2 })).toMatchObject({ visible: true });
+    await shown({ text: "Merged pull requests on Charter's Tangled copy count toward Charter's pool. Other projects are not included yet." }).toMatchObject({ visible: true });
+    await shown(linkButton).toMatchObject({ visible: true, disabled: false });
+
+    await site.click(linkButton);
+    await shown({ text: "Enter your Tangled handle first, such as alice.tngl.sh." }).toMatchObject({ visible: true });
+    await site.fill(named("textbox", "Your Tangled handle", { within: tangled }), "ivy.tngl.sh");
+    await site.click(linkButton);
+    await shown({ text: "Linking could not start. Try again." }).toMatchObject({ visible: true });
+    await at("/account");
+    expect(await linksOf(users.ivy.id)).toEqual([]);
+  });
+
+  // spec/backend/tangledLink.md, "Unlinking stops credit for later merges only"; spec/backend/tangledLink.md, "An account identifier links to at most one member and a member to at most one account"
+  it("a linked Tangled return shows the handle and unlinks", async () => {
+    await signIn(users.joe.login, "/account");
+    const [member] = await membersOf(users.joe.id);
+    await site.sql(
+      "INSERT INTO tangled_links (github_id, github_node_id, github_login, did, handle, linked_at) VALUES (?, ?, ?, ?, ?, ?)",
+      String(users.joe.id), String(member?.actor_id), users.joe.login, "did:plc:joetangled", "joe.tngl.sh", "2026-12-02T12:00:00.000Z",
+    );
+    await site.open("/account?tangled=linked#tangled");
+    await shown({ text: "@joe.tngl.sh", within: tangled }).toMatchObject({ visible: true });
+    await shown(linkButton).toMatchObject({ count: 0 });
+    await at("/account#tangled");
+
+    await site.click(named("button", "Unlink", { within: tangled }));
+    await shown(linkButton).toMatchObject({ visible: true });
+    await shown({ text: "@joe.tngl.sh", within: tangled }).toMatchObject({ count: 0 });
+    expect(await linksOf(users.joe.id)).toEqual([]);
+  });
+
+  // spec/backend/tangledLink.md, "An account identifier links to at most one member and a member to at most one account"
+  it("a taken Tangled return names the other member", async () => {
+    await signIn(users.kai.login, "/account");
+    await site.open("/account?tangled=taken#tangled");
+    await shown({ text: "That Tangled account is already linked to another Slop account." }).toMatchObject({ visible: true });
+    await shown(linkButton).toMatchObject({ visible: true });
+    await at("/account#tangled");
+
+    await site.open("/account?tangled=cancelled#tangled");
+    await shown({ text: "Linking was cancelled." }).toMatchObject({ visible: true });
+    await site.open("/account?tangled=failed#tangled");
+    await shown({ text: "Linking failed. Try again." }).toMatchObject({ visible: true });
+    expect(await linksOf(users.kai.id)).toEqual([]);
+  });
+});
