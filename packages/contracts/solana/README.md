@@ -437,7 +437,7 @@ already be shared with the engine's VM. The launcher mounts those inputs read
 only and does not change VM sharing. Native Solana CLI and Anchor tools are
 still needed for program preparation and client commands. Per-instance
 receipts distinguish ready, stopped and unconfirmed cleanup; retain a failed
-receipt before retrying. See [the lifecycle model](../../formal/models/contracts/solana_container_lifecycle.qnt).
+receipt before retrying. See [the lifecycle model](../../../reference/slop-main/formal/models/contracts/solana_container_lifecycle.qnt).
 
 Run `npm run build` here to build the actual SBF binary and its IDL.
 Run `npm run test:e2e` to load that binary into an isolated local validator and
@@ -675,12 +675,12 @@ The owner approved zero mandatory award and identity-rotation delays and retaine
 
 `programs/slop-submission-deposits` is a separate program that holds refundable
 submission deposits, the Solana counterpart of
-[`contracts/evm/src/SubmissionDeposits.sol`](../evm/README.md#submission-deposits)
+[`packages/contracts/evm/src/SubmissionDeposits.sol`](../evm/src/SubmissionDeposits.sol)
 (operator decision, 18 November 2026: Solana is the second step of the platform
 submission fee, USDC only, with the same outcomes). **It was deployed on Solana
 mainnet on 26 November 2026** at `4St4KPBhaHZw29gEaqstU9TzYHRfXLq7aat932r1uzW7`
 by the steps of the
-[runbook](../../docs/submission-deposits-solana-deploy-runbook.md), from `main`
+[runbook](../../../docs/submission-deposits-solana-deploy-runbook.md), from `main`
 at `88d35f1bc50c747411a41c4b0f89b2c6274c20cb`, and its upgrade authority was
 removed the same day, so the program cannot be changed or closed. The deployed
 program's SHA-256 is
@@ -818,8 +818,9 @@ rent until it is settled or reclaimed, takes the next id, and does not affect
 anybody else's deposit. A reader that lists open deposits sees them and drops
 the ones whose mint, amount or kept wallet it does not accept.
 
-`scripts/test-submission-deposits.sh` (`bun run test:contracts:solana:submission-deposits`
-from the repository root) builds the program, requires the committed
+`scripts/test-submission-deposits.sh`
+(`bash packages/contracts/solana/scripts/test-submission-deposits.sh` from the
+repository root) builds the program, requires the committed
 `idl/slop_submission_deposits.json` to equal the built IDL, runs the host unit
 tests, and then runs three suites on two isolated local validators, because the
 delay is fixed once per deployment:
@@ -860,7 +861,7 @@ container engine, `SLOP_SOLANA_VALIDATOR=host` runs the suites on the
 `solana-test-validator` on `PATH`; that is an explicit choice, and its results
 are not evidence for the pinned validator version. These suites are regression
 evidence, not a security review. The AI-assisted review note is
-[`docs/submission-deposits-solana-ai-review-2026-11-20.md`](../../docs/submission-deposits-solana-ai-review-2026-11-20.md);
+[`docs/submission-deposits-solana-ai-review-2026-11-20.md`](../../../docs/submission-deposits-solana-ai-review-2026-11-20.md);
 it is not an audit. The state models are
 `formal/models/contracts/solana_submission_deposits*.qnt`.
 

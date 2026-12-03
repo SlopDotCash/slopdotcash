@@ -36,7 +36,9 @@ export function isProjectId(value: unknown): value is string {
 
 /** @throws {never} */
 export function isRepositoryId(value: unknown): value is string {
-  return typeof value === "string" && repositoryIdPattern.test(value);
+  if (typeof value !== "string" || !repositoryIdPattern.test(value)) return false;
+  const [owner, repo] = value.split("/");
+  return owner !== "." && owner !== ".." && repo !== "." && repo !== "..";
 }
 
 /** @throws {never} */

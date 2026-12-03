@@ -379,7 +379,7 @@ effect function supersessions(store: Store, repositories: Repositories, snapshot
     const inside = award.occurredAt >= snapshot.window.from && award.occurredAt < snapshot.window.to
     if (award.category === "payout-received" || award.category === "slopbot-penalty" || award.amount === 0 || owned.has(award.key) ||
       supplied.has(award.key) || !(inside || adverse) || !projectCollected(repositories, snapshot, award.projectId, award.occurredAt.slice(0, 7))) continue
-    const chosen = invalidated ?? absorbed ?? (try decidedBy(parents.get(award.sourceUrl.split("#")[0] ?? "")))
+    const chosen = award.category === "trace-doubling" ? undefined : invalidated ?? absorbed ?? (try decidedBy(parents.get(award.sourceUrl.split("#")[0] ?? "")))
     found.push({
       row: previous,
       effectiveAt: chosen?.effectiveAt ?? store.generatedAt,

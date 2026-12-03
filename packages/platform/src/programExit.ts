@@ -1,5 +1,6 @@
 // spec/operations/paymentRun.md, "Each step of a payments run fails alone and the run reports every failure at its end"
 import { Cause, Exit, Runtime } from "effect";
+import { stepRefusal } from "./refusal.ts";
 
 const messageLimit = 400;
 
@@ -32,7 +33,7 @@ function messageOf(tag: string, error: unknown): string {
 export function failureLine(cause: Cause.Cause<unknown>): string {
   const error = Cause.squash(cause);
   const tag = tagOf(error);
-  const message = messageOf(tag, error).slice(0, messageLimit);
+  const message = (messageOf(tag, error) || (stepRefusal(error) ?? "")).slice(0, messageLimit);
   return message === "" ? tag : `${tag}: ${message}`;
 }
 

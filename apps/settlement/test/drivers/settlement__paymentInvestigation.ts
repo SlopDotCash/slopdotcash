@@ -11,6 +11,7 @@ import type { Event, Investigation, PaidEvent, ResolutionDecision, Resolver, Wal
 import type { Bytes32, EvmAddress } from "../../src/chain/evm/abi.ts";
 import { acknowledgeStored, indexPaymentEvent, obligationState, reindexHeld } from "../../src/payments/ledger.vibe";
 import { EvidenceRefused } from "../../src/payments/terms.vibe";
+import { fromAmount } from "../../src/kernels/amounts.ts";
 import { createEvmFixture, hexAddress, hexHash, insertWalletAuthorization, paymentPorts, seedVaultSnapshot } from "../support/payments/rpc.ts";
 
 type Outcome = "accepted" | "refused";
@@ -39,9 +40,9 @@ const NO_EVENT: PaidEvent = {
   transaction: "",
   index: -1,
   destination: "",
-  gross: 0,
-  fee: 0,
-  net: 0,
+  gross: [0],
+  fee: [0],
+  net: [0],
   block: 0,
 };
 
@@ -191,9 +192,9 @@ function samePayout(left: PaidEvent, right: PaidEvent): boolean {
     && left.transaction === right.transaction
     && left.index === right.index
     && left.destination === right.destination
-    && left.gross === right.gross
-    && left.fee === right.fee
-    && left.net === right.net
+    && fromAmount(left.gross) === fromAmount(right.gross)
+    && fromAmount(left.fee) === fromAmount(right.fee)
+    && fromAmount(left.net) === fromAmount(right.net)
     && left.block === right.block;
 }
 
@@ -276,9 +277,6 @@ async function dispatched(event: Event, by: string): Promise<Outcome> {
     || payout.index < 0
     || payout.block <= 0
     || payout.destination === ""
-    || payout.gross < 0
-    || payout.fee < 0
-    || payout.net < 0
   ) return "refused";
 
   const txHash = realTx(payout.transaction);
@@ -289,9 +287,9 @@ async function dispatched(event: Event, by: string): Promise<Outcome> {
     obligationId: realObligation(payout.obligation),
     actor: BigInt(payout.actor),
     destination: realAddress(payout.destination),
-    gross: BigInt(payout.gross),
-    net: BigInt(payout.net),
-    fee: BigInt(payout.fee),
+    gross: fromAmount(payout.gross),
+    net: fromAmount(payout.net),
+    fee: fromAmount(payout.fee),
   });
 
   const exit = await runtime.runPromiseExit(indexPaymentEvent(rpc.deployment, {

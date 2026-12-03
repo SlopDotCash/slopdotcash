@@ -13,6 +13,7 @@ import { EvidenceBucket, partKey, readPart, storePart } from "./objects.vibe"
 import { pulled } from "./pulled.ts"
 import { type Row, refused, rows } from "./refused.vibe"
 import { type DeclaredObject, type ObjectRow, type Run, audit, bytes, closeCase, completed, layout, object, objectsOf, readable, register, registeredManifest, run, storedDigests, uploadAdmitted, verify } from "./store.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 const identity = /^[a-zA-Z0-9_-]{1,100}$/u
 const chunkIndex = /^(?:0|[1-9][0-9]{0,8})$/u
@@ -309,13 +310,13 @@ const bodyRoute = handleRaw(readEvidenceBody, (input) => effect {
   const current = try run(assessment, runId)
   const row = try object(assessment, runId, sha)
   const data = try bytes(row, current)
-  access.machine.send({ type: "startStream" }, access.operator) catch effect () => { throw refused(rows.grantUnusable) }
+  access.machine.send({ type: "startStream" }, signedIn(access.operator)) catch effect () => { throw refused(rows.grantUnusable) }
   try audit(actor.githubId, "read", assessment, runId, sha, reason)
   const latest = try run(assessment, runId)
   try sameOperator(actor.githubId, rows.operatorChanged)
   try readable(latest)
   access.current() catch effect () => { throw refused(rows.grantUnusable) }
-  access.machine.send({ type: "finishStream" }, access.operator) catch effect () => { throw refused(rows.grantUnusable) }
+  access.machine.send({ type: "finishStream" }, signedIn(access.operator)) catch effect () => { throw refused(rows.grantUnusable) }
   return HttpServerResponse.uint8Array(data, {
     headers: {
       ...privateHeaders,
@@ -356,7 +357,7 @@ const downloadRoute = handleRaw(downloadEvidence, (input) => effect {
     try sameOperator(actor.githubId, rows.downloadOperatorChanged)
     const state = try access.current()
     if (!allowed(state)) {
-      access.machine.send({ type: "abortStream" }, access.operator) catch () => state
+      access.machine.send({ type: "abortStream" }, signedIn(access.operator)) catch () => state
       throw refused(rows.grantUnusable)
     }
   }
@@ -365,7 +366,7 @@ const downloadRoute = handleRaw(downloadEvidence, (input) => effect {
     try readable(try run(assessment, runId))
     const piece = part === undefined ? try bytes(row, current) : try readPart(row, part)
     if (!(try Ref.get(started))) {
-      access.machine.send({ type: "startStream" }, access.operator) catch effect () => { throw refused(rows.grantUnusable) }
+      access.machine.send({ type: "startStream" }, signedIn(access.operator)) catch effect () => { throw refused(rows.grantUnusable) }
       try record("download-started")
       try Ref.set(started, true)
     }
@@ -380,7 +381,7 @@ const downloadRoute = handleRaw(downloadEvidence, (input) => effect {
   }
   const finish = effect {
     try Ref.set(ended, true)
-    access.machine.send({ type: "finishStream" }, access.operator) catch effect () => { throw refused(rows.grantUnusable) }
+    access.machine.send({ type: "finishStream" }, signedIn(access.operator)) catch effect () => { throw refused(rows.grantUnusable) }
     try record("download-finished")
   }
   const sequence = parts ?? [undefined]

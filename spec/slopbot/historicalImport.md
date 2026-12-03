@@ -89,6 +89,7 @@ pure def eligibleSource(s: Imports, src: ImportSource, mode: ImportMode): bool =
 pure def historicalWork(s: Imports, request: ImportRequest): bool =
   request.sources.every(src => acceptedBeforeStart(src, s.cutoff))
     or (request.limitations == 0 and request.claims > 0
+      and request.sources.some(src => acceptedBeforeStart(src, s.cutoff))
       and request.sources.every(src => acceptedBeforeStart(src, s.cutoff) or contextSource(src)))
 pure def distinctSources(sources: List[ImportSource]): bool =
   sources.every(src => sources.select(o => o.repository == src.repository and o.pull == src.pull).length() == 1)

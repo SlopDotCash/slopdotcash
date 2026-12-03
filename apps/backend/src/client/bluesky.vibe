@@ -1,0 +1,27 @@
+// spec/backend/blueskyReply.md, "Story: Reply to a project's post from its page"; spec/backend/blueskyReply.md, "The feature is on only when its setting says on and both secrets are present"; spec/backend/blueskyReply.md, "A reply goes only to a top-level post now in a listed project's feed"
+import { type AnyRoute, route } from "@repo/platform/route"
+import { FeedReply } from "./projects.vibe"
+
+export schema BlueskyAccount { readonly handle: string; readonly did: string }
+export schema BlueskyStart { readonly returnTo: string; readonly handle: string }
+export schema BlueskyStarted { readonly authorizationUrl: string }
+export schema BlueskySignedOut { readonly signedOut: boolean }
+export schema ProjectFeedReply { readonly postUrl: string; readonly text: string }
+export schema ProjectFeedReplied { readonly url: string; readonly reply: FeedReply }
+
+export schema BlueskyOutcome = "connected" | "cancelled" | "unsupported" | "failed"
+
+export const blueskyOutcomeParameter = "bluesky"
+export const blueskyReturnFragment = "conversation"
+
+const ClientMetadata = Schema.Record(Schema.String, Schema.Unknown)
+const bluesky = { access: "public", rejected: "bluesky_unavailable", cache: "no-store" } as const
+
+export const blueskyClientMetadata = route({ method: "GET", path: "/oauth/bluesky/client-metadata.json", access: "public", limitKib: 1, request: undefined, answer: ClientMetadata, rejected: "not_found", cache: { browserSeconds: 300 } })
+export const blueskyStart = route({ ...bluesky, method: "POST", path: "/api/v1/bluesky/start", limitKib: 1, request: BlueskyStart, answer: BlueskyStarted })
+export const blueskyCallback = route({ ...bluesky, method: "GET", path: "/api/v1/bluesky/callback", limitKib: 1, request: undefined, answer: Schema.String })
+export const blueskySession = route({ ...bluesky, method: "GET", path: "/api/v1/bluesky/session", limitKib: 1, request: undefined, answer: BlueskyAccount })
+export const blueskySignOut = route({ ...bluesky, method: "DELETE", path: "/api/v1/bluesky/session", limitKib: 1, request: undefined, answer: BlueskySignedOut })
+export const projectFeedReply = route({ ...bluesky, method: "POST", path: "/api/v1/project-feed/:id/replies", limitKib: 16, request: ProjectFeedReply, answer: ProjectFeedReplied })
+
+export const api: ReadonlyArray<AnyRoute> = [blueskyClientMetadata, blueskyStart, blueskyCallback, blueskySession, blueskySignOut, projectFeedReply]

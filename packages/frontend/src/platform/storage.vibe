@@ -39,6 +39,7 @@ export const storageKeys = {
   bountySend: { area: "session", key: "slop:bounty-send:v1:" },
   bountySolana: { area: "session", key: "slop:bounty-solana:v1:" },
   bountyHistory: { area: "session", key: "slop:bounty-history:v1:" },
+  blueskyReplyDraft: { area: "session", key: "slop:bluesky-reply-draft:v1" },
 } as const satisfies Readonly<Record<string, StorageKey>>
 
 export effect function storeOver(area: StorageArea, storage: Storage | undefined) {
