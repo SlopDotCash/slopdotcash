@@ -30,3 +30,4 @@ export { type HistoryTransport, type ReplayPhase, type ReplayValueInputs, replay
 export { registrySnapshotManifests } from "../../evaluations/offline.vibe"
 export { reviewed } from "../../programs/reviewed.vibe"
 export { JointEvidence, type LineCounts, type RepairRequest } from "../../score/assemble/lines.vibe"
+export { finalizedTracesLayer } from "../feeds/finalizedTraces.vibe"

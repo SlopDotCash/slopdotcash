@@ -584,6 +584,7 @@ jobs:
           SLOP_LOCAL_GIT_DIR: ${{ steps.local_git.outputs.directory }}
           SLOP_DEFER_RETAINED_ATTRIBUTION: ${{ inputs.defer_retained_attribution == true && '1' || '' }}
           SLOP_COLLECT_PROGRESS_S: "300"
+          POINTS_PROTECTION_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.POINTS_PROTECTION_TOKEN || '' }}
           COLLECTOR_HOME: ${{ steps.collector_home.outputs.directory }}
         run: |
           set -euo pipefail

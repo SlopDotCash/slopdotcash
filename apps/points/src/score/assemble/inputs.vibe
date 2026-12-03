@@ -17,6 +17,7 @@ import { qualifiesResolvedIssue, valuePolicyAt } from "../../kernels/scoring/leg
 import type { ReviewState } from "../../kernels/scoring/reviewBody.ts"
 import { hasConfirmationLabel } from "../../kernels/scoring/selection.ts"
 import { type AttributionContext, type AttributionOptions, assessModelAttribution, issueTextSources, receiptPolicies } from "../attribution/markers.vibe"
+import { currentFinalizedIndex } from "../attribution/finalizedTraces.vibe"
 import { scoreRatifications } from "../attribution/ratifications.vibe"
 import { assertReviewRecordReceiptJoin, parseReviewRecordBlock } from "../attribution/reviewRecords.vibe"
 import type { Activity, Actor, AutomatedReview, ClosedPull, Commit, ImplementationHistory, JointDecision, MergedPull, Penalty, Review, ScoreEvent, ScoringFacts, ScoringMode, TraceBinding } from "../facts.vibe"
@@ -451,7 +452,7 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
   const jointPulls = new Map(reads.flatMap((read) => read.sources.map((source) => [source.pull.node_id, source.pull] as const)))
   const prizes = try prizeProjects()
   const registry = registryOf(collection.registry)
-  const context: AttributionContext = { registry, policies: try receiptPolicies() }
+  const context: AttributionContext = { registry, policies: try receiptPolicies(), finalizedTraces: try currentFinalizedIndex() }
   const qualified = try traceBindings(collection)
   const projects = new Map(collection.registry.registered.map((repository) => [repository.id, repository.projectId] as const))
   const repositoryOf = new Map<string, string>()

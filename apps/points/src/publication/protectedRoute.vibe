@@ -1,11 +1,12 @@
-// spec/points/protectedMonths.md, "The protected-months route answers only the configured operator secret and names months and projects only"
+// spec/points/protectedMonths.md, "The protected-months route answers only the configured operator secret and names months and projects only"; spec/points/modelAttribution.md, "A trace bonus needs a finalized run that Slop recorded"
 import { isoNow } from "@repo/platform/clock"
 import { operatorBearerAuthorized } from "@repo/platform/crypto"
-import { rows } from "@repo/platform/d1"
+import { rows, sql } from "@repo/platform/d1"
 import { answered, json } from "@repo/platform/http"
 import { cacheControl } from "@repo/platform/route"
+import { finalizedTracesRoute } from "../client/finalizedTraces.vibe"
 import { type ProtectedPointMonth, protectedMonthsRoute } from "../client/protectedMonths.vibe"
-import { getOperatorProtectedPointMonths } from "../client/refusals.vibe"
+import { getOperatorFinalizedTraceRuns, getOperatorProtectedPointMonths } from "../client/refusals.vibe"
 import { protectedRouteAnswer } from "../../gen/points__protectedMonths.effect.vibe"
 import { monthPattern, protectedMonthsListing, protectedProjectsListing } from "./protection.vibe"
 
@@ -19,6 +20,7 @@ service ProtectedMonthsAccess {
 
 schema ListedMonth { project_id: string | null; period: string | null }
 schema ListedProject { project_id: string | null }
+schema ListedTraceRun { id: string; client_run_id: string; github_login: string; trace_sha256: string | null }
 
 const noStore = cacheControl(protectedMonthsRoute.cache)
 
@@ -47,15 +49,35 @@ function refused(row: { readonly status: number; readonly error: string; readonl
   return json({ error: row.error }, row.status, Object.fromEntries(Object.entries(row.headers).filter(([name]) => name !== "content-type")))
 }
 
-effect function answer() {
+effect function gate() {
   const request = try HttpServerRequest.HttpServerRequest
   const secret = (try ProtectedMonthsAccess).secret
-  const gate = protectedRouteAnswer(secret === undefined ? 0 : Redacted.value(secret).length, operatorBearerAuthorized(request.headers.authorization, secret), request.method === "GET" || request.method === "HEAD", true)
-  if (gate === "RouteNotFound") return refused(getOperatorProtectedPointMonths.notFoundNoStore)
-  if (gate === "MethodNotAllowed") return refused(getOperatorProtectedPointMonths.otherMethods.methodNotAllowedNoStore)
+  return protectedRouteAnswer(secret === undefined ? 0 : Redacted.value(secret).length, operatorBearerAuthorized(request.headers.authorization, secret), request.method === "GET" || request.method === "HEAD", true)
+}
+
+const sha256Pattern = /^[0-9a-f]{64}$/u
+
+effect function finalizedTraceRuns() {
+  const listed = try rows(ListedTraceRun, sql`SELECT id, client_run_id, github_login, trace_sha256 FROM trace_runs WHERE state = 'finalized' ORDER BY id`)
+  return listed.flatMap((row) => row.trace_sha256 !== null && sha256Pattern.test(row.trace_sha256) ? [{ serverRunId: row.id, clientRunId: row.client_run_id, githubLogin: row.github_login, sha256: row.trace_sha256 }] : [])
+}
+
+effect function tracesAnswer() {
+  const answered = try gate()
+  if (answered === "RouteNotFound") return refused(getOperatorFinalizedTraceRuns.notFoundNoStore)
+  if (answered === "MethodNotAllowed") return refused(getOperatorFinalizedTraceRuns.otherMethods.methodNotAllowedNoStore)
+  const listing = { schema: "slop-finalized-trace-runs-v1" as const, generatedAt: try isoNow(), runs: try finalizedTraceRuns() }
+  const encoded = try orDie(Schema.encodeUnknownEffect(finalizedTracesRoute.answer)(listing))
+  return json(encoded, 200, { "cache-control": noStore })
+}
+
+effect function answer() {
+  const answered = try gate()
+  if (answered === "RouteNotFound") return refused(getOperatorProtectedPointMonths.notFoundNoStore)
+  if (answered === "MethodNotAllowed") return refused(getOperatorProtectedPointMonths.otherMethods.methodNotAllowedNoStore)
   const listing = { schema: "slop-protected-point-months-v1" as const, generatedAt: try isoNow(), ...(try protectedListing()) }
   const encoded = try orDie(Schema.encodeUnknownEffect(protectedMonthsRoute.answer)(listing))
   return json(encoded, 200, { "cache-control": noStore })
 }
 
-export const ProtectedMonthsRoutes = HttpRouter.add("*", protectedMonthsRoute.path, answered(answer()))
+export const ProtectedMonthsRoutes = Layer.mergeAll(HttpRouter.add("*", protectedMonthsRoute.path, answered(answer())), HttpRouter.add("*", finalizedTracesRoute.path, answered(tracesAnswer())))

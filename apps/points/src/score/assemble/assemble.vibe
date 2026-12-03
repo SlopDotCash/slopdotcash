@@ -17,6 +17,7 @@ import { isNearMaterialTestChange, materialTestStats } from "../../kernels/scori
 import { type ReviewFacts, type ReviewState, isExpandableReviewOpportunity, reviewContent } from "../../kernels/scoring/reviewBody.ts"
 import { emptyReview } from "../../../gen/points__reviews.effect.vibe"
 import { type AttributionContext, assessModelAttribution, exactModelIdentifiers } from "../attribution/markers.vibe"
+import { FinalizedTraces, supportedTrace } from "../attribution/finalizedTraces.vibe"
 import { compareCodeUnits, isBot, legacyEvidenceBonus, sameActor } from "../facts.vibe"
 import type { ImplementationHistory, JointUnitPublication, LeaderEntry, PaymentReviewBasis, ScoreEvent, ScoringFacts, ScoringMode } from "../facts.vibe"
 import { sortedModels } from "../ranks.vibe"
@@ -266,7 +267,7 @@ effect function replayed(event: ScoreEvent, candidate: ModelAttribution, context
   if (candidate.sourceId !== event.source.id) return rejected("source-mismatch")
   if (candidate.sourceUrl !== event.source.url) return rejected("source-url-mismatch")
   if (candidate.artifactId !== event.id.split(":", 1)[0]) return rejected("parent-pull-request-mismatch")
-  if (run.traceUpload === null) return rejected("trace-not-finalized")
+  if (run.traceUpload === null || !supportedTrace(context.finalizedTraces, run.traceUpload, run.runId, candidate.actor?.login)) return rejected("trace-not-finalized")
   if (run.repositoryId !== event.repository) return rejected("repository-mismatch")
   if (run.provider !== candidate.provider || run.model !== candidate.model || run.client !== candidate.client || run.skillRevision !== candidate.skillRevision) return rejected("declared-identity-mismatch")
   if (millisOf(run.completedAt) > millisOf(event.occurredAt)) return rejected("run-completed-after-review")
@@ -624,9 +625,11 @@ effect function refusedAs<A, E extends { readonly _tag: string }, R>(run: A!E!R)
 
 export const snapshotAssembly = Layer.effect(SnapshotAssembly, effect {
   const services = try Effect.context<Experimental.Crypto.Crypto | RegistryManifests | JointEvidence>()
+  const traces = try Effect.serviceOption(FinalizedTraces)
+  const context = Context.add(services, FinalizedTraces, Option.isSome(traces) ? traces.value : { runs: [] })
   return {
     assemble: (collection: Collection) => effect {
-      provide services {
+      provide context {
         return try refusedAs(assembleSnapshot(collection, { mode: "rolling", repositories: rollingRepositories(collection), ...(collection.implementation === undefined ? {} : { history: collection.implementation.history }) }))
       }
     },

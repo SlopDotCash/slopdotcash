@@ -20801,7 +20801,7 @@
     },
     {
       "path": "spec/points/modelAttribution.md",
-      "sha256": "f0049453b1cda94a8b4a0558bcc620cea4cdbdfa85b25acab30eb086857b3dbb",
+      "sha256": "1d33e932377e9203c9c175d061efd451beef53d08670ed0673e80da90940f6f2",
       "module": "points__modelAttribution",
       "stories": [
         {
@@ -20840,8 +20840,21 @@
           ]
         },
         {
-          "heading": "Story: Assess self-reported model provenance without scoring it / Attribution never changes Points, rank, share or payment",
+          "heading": "Story: Assess self-reported model provenance without scoring it / A trace bonus needs a finalized run that Slop recorded",
           "line": 77,
+          "definitions": [
+            "TraceClaim",
+            "claimed",
+            "traceSupported",
+            "lawSelfSignedTraceEarnsNoBonus",
+            "lawRecordedTraceSupported",
+            "lawOtherLoginNotSupported",
+            "cValues"
+          ]
+        },
+        {
+          "heading": "Story: Assess self-reported model provenance without scoring it / Attribution never changes Points, rank, share or payment",
+          "line": 102,
           "definitions": [
             "WorkItemView",
             "withAttribution",

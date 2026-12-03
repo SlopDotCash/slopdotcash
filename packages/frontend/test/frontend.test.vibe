@@ -1390,7 +1390,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
       })
     })
 
-    it.effect(`A recipient disputes their own Points record through the composed site, which answers the journal and opens the protected months only to the operator secret (spec/points/disputes.md, "Story: A recipient disputes their own current Points record privately"; spec/points/disputes.md, "Only the recipient of the current revision files, and a repeated filing returns the first"; spec/points/protectedMonths.md, "The protected-months route answers only the configured operator secret and names months and projects only"; spec/frontend/requests.md, "Story: Read current data without losing the last good result")`, () => effect {
+    it.effect(`A recipient disputes their own Points record through the composed site, which answers the journal and opens the protected months only to the operator secret (spec/points/disputes.md, "Story: A recipient disputes their own current Points record privately"; spec/points/disputes.md, "Only the recipient of the current revision files, and a repeated filing returns the first"; spec/points/protectedMonths.md, "The protected-months route answers only the configured operator secret and names months and projects only"; spec/points/modelAttribution.md, "A trace bonus needs a finalized run that Slop recorded"; spec/frontend/requests.md, "Story: Read current data without losing the last good result")`, () => effect {
       const { world } = try ComposedBrowser
       const recipient = try promise(() => world.signIn("42", "recipient"))
       const bystander = try promise(() => world.signIn("43", "bystander"))
@@ -1400,6 +1400,14 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
       const hidden = try composedAnswer(protectedPath)
       const wrongSecret = try composedAnswer(protectedPath, { headers: { authorization: `Bearer ${"x".repeat(48)}` } })
       const listing = try composedAnswer(protectedPath, { headers: { authorization: `Bearer ${composedProtectionToken}` } })
+      const tracesPath = "/api/v1/operator/finalized-trace-runs"
+      const traceRun = (id: string, state: string, digest: string | null) => composedRows(
+        "INSERT INTO trace_runs (id, client_run_id, github_user_id, github_login, project_id, repository, project_policy_revision, provider, model, client, client_version, state, trace_sha256, created_at, finalized_at, create_idempotency_key, terms_version) VALUES (?, ?, '42', 'Recipient', 'alpha', 'acme/alpha', '1', 'anthropic', 'claude-opus-4-1', 'claude-code', '1', ?, ?, '2026-10-30T14:00:00.000Z', ?, ?, 'private-trace-v3')",
+        id, `run_${id}`, state, digest, state === "finalized" ? "2026-10-30T14:05:00.000Z" : null, `key-${id}`)
+      try traceRun("srv_finalized", "finalized", "c".repeat(64))
+      try traceRun("srv_uploaded", "trace_uploaded", "d".repeat(64))
+      const tracesHidden = try composedAnswer(tracesPath, { headers: { authorization: `Bearer ${"x".repeat(48)}` } })
+      const traces = try composedAnswer(tracesPath, { headers: { authorization: `Bearer ${composedProtectionToken}` } })
       const listed = try composedAnswer("/api/v1/points/disputes", { as: recipient })
       const reason = "The month of this award is wrong."
       const foreign = try composedAnswer("/api/v1/points/disputes", { json: { revisionId: current, reason }, as: bystander })
@@ -1415,6 +1423,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
         hidden: refusal(hidden),
         wrongSecret: refusal(wrongSecret),
         listing: [listing.status, field(listing.body, "schema")],
+        traces: [refusal(tracesHidden), traces.status, field(traces.body, "schema"), field(traces.body, "runs")],
         listed: Array.isArray(awards) ? awards.map((entry: unknown) => [field(entry, "revisionId") === current, field(entry, "disputeId")]) : awards,
         foreign: refusal(foreign),
         opened: [opened.status, field(opened.body, "state"), key.startsWith("points-dispute:")],
@@ -1427,6 +1436,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
         hidden: [404, "not_found"],
         wrongSecret: [404, "not_found"],
         listing: [200, "slop-protected-point-months-v1"],
+        traces: [[404, "not_found"], 200, "slop-finalized-trace-runs-v1", [{ serverRunId: "srv_finalized", clientRunId: "run_srv_finalized", githubLogin: "Recipient", sha256: "c".repeat(64) }]],
         listed: [[true, null]],
         foreign: [403, "not_authorized"],
         opened: [201, "triage", true],
