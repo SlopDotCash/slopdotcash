@@ -633,7 +633,7 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     const head = try operatorAsk(site.imports, path, { ...options, method: "HEAD" })
     try same([head.status, head.body], [200, null])
     const post = try operatorAsk(site.imports, path, { ...options, method: "POST" })
-    try same([post.status, post.body], [405, { error: "method_not_allowed" }])
+    try same([post.status, post.body, post.headers.find(([name]) => name === "allow")?.[1] ?? null], [405, { error: "method_not_allowed" }, "GET, HEAD"])
   })
 
   it.effect('A disclosure import is idempotent, and a contradicting disclosure or a README wallet observation it cannot write fails the whole import and writes nothing (spec/settlement/directTransfers.md, "An identical import is a no-op and a contradicting one fails the whole import")', () => effect {

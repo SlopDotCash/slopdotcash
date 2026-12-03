@@ -266,7 +266,7 @@ layer(Started, { excludeTestServices: true, timeout: "120 seconds" })("security 
     try same(
       {
         hidden: hidden.status,
-        badMethod: badMethod.status,
+        badMethod: [badMethod.status, badMethod.allow],
         firstPost: post.status,
         queueSchema: queueBody.schema,
         queueEntry: queueBody.projects.find((entry) => entry.projectId === project),
@@ -278,7 +278,7 @@ layer(Started, { excludeTestServices: true, timeout: "120 seconds" })("security 
       },
       {
         hidden: 404,
-        badMethod: 405,
+        badMethod: [405, "GET, HEAD, POST"],
         firstPost: 200,
         queueSchema: "slop-security-queue-v1",
         queueEntry: { projectId: project, open: 1, withoutAnalysis: 0, analysisFailed: 1, undecidedOver7Days: 1, oldestOpenAt: createdAt },

@@ -270,7 +270,7 @@ effect function answer() {
     try depositSweep()
     return json(try runSecurityQueueRetry(), 200, cacheHeaders)
   }
-  return json({ error: "method_not_allowed" }, 405, cacheHeaders)
+  return json({ error: "method_not_allowed" }, 405, { ...cacheHeaders, allow: "GET, HEAD, POST" })
 }
 
 export const operatorQueueRoutes = HttpRouter.add("*", SECURITY_QUEUE_PATH, answered(answer()))
