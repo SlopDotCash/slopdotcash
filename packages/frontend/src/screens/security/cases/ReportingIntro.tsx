@@ -6,7 +6,7 @@ const link = "text-primary underline underline-offset-4 hover:decoration-2";
 
 export function ReportingIntro() {
   return (
-    <section aria-labelledby="security-intro" className="flex max-w-2xl flex-col gap-3">
+    <section aria-labelledby="security-intro" className="mb-6 flex max-w-2xl flex-col gap-3">
       <h2 id="security-intro" className="text-lg leading-snug font-extrabold tracking-tight">
         Report a security vulnerability privately
       </h2>
