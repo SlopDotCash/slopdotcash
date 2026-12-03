@@ -77,9 +77,14 @@ function reveal(targetId: string) {
   const target = document.getElementById(targetId)
   if (target === null) return
   for (let parent: HTMLElement | null = target; parent !== null; parent = parent.parentElement) {
-    if (parent instanceof HTMLDetailsElement) parent.open = true
+    if (parent instanceof HTMLDetailsElement) {
+      parent.open = true
+    } else if (parent.dataset.state === "closed") {
+      const trigger = parent.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')
+      if (trigger !== null) trigger.click()
+    }
   }
-  target.scrollIntoView({ behavior: "auto", block: "start" })
+  target.scrollIntoView({ behavior: "instant", block: "start" })
 }
 
 function decided(alignment: Alignment, decide: (alignment: HashAlignment) => AlignTo): AlignTo {
@@ -163,19 +168,21 @@ export function listenForFragments(decide: (alignment: HashAlignment) => AlignTo
     open(event.isTrusted && entry?.href === location.href ? positionOf(entry.key) : undefined)
   }
 
-  function onHashChange() {
+  function onAddressChange() {
     open(undefined)
   }
 
   addEventListener("popstate", traversed)
-  addEventListener("hashchange", onHashChange)
+  addEventListener("hashchange", onAddressChange)
+  addEventListener("slop:address", onAddressChange)
   addEventListener("scroll", remember, { passive: true })
   open(traversedHere())
 
   return () => {
     settle()
     removeEventListener("popstate", traversed)
-    removeEventListener("hashchange", onHashChange)
+    removeEventListener("hashchange", onAddressChange)
+    removeEventListener("slop:address", onAddressChange)
     removeEventListener("scroll", remember)
   }
 }

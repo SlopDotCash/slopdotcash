@@ -21,13 +21,15 @@ const tagPresentations = {
 
 export type ListedReadProps = {
   read: Shown<unknown>;
+  loading?: boolean;
   children: ReactNode;
   skeleton?: ReactNode;
 };
 
-export function ListedRead({ read, children, skeleton }: ListedReadProps) {
-  if (readShowsRows(read.status)) return <>{children}</>;
-  return read.status === "Loading" || read.status === "Idle" ? (skeleton ?? <Skeleton shape="cards" label="Loading projects" />) : <DataState status={read.status} onRetry={read.onRetry} />;
+export function ListedRead({ read, loading = false, children, skeleton }: ListedReadProps) {
+  const placeholder = skeleton ?? <Skeleton shape="cards" label="Loading projects" />;
+  if (readShowsRows(read.status)) return loading ? placeholder : <div data-ui-reveal="">{children}</div>;
+  return read.status === "Loading" || read.status === "Idle" ? placeholder : <DataState status={read.status} onRetry={read.onRetry} />;
 }
 
 export function FundingTags({ reward }: { reward: CardReward }) {

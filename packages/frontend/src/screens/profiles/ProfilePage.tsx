@@ -1,27 +1,29 @@
 // spec/frontend/views.md, "Story: Read a contributor's profile"; spec/frontend/views.md, "A profile login resolves through membership, current actors, directory and journal in that order, and any current source vetoes a stale login"; spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"; spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"
 import type { PublicMember } from "@repo/backend/client";
 import { journalPenaltyAppliedThirds, type LeaderboardSnapshot } from "@repo/points/client";
-import { Button, cn, DataState, Disclosure, ExternalLink, NotFound, shell, Skeleton, Status } from "@repo/ui";
+import type { CycleIndex } from "@repo/settlement/client";
+import { Button, cn, DataState, Disclosure, ExternalLink, focusRing, NotFound, shell, Skeleton, Status, target } from "@repo/ui";
 import { profileCard, profileCardHeading, profileCardTitle } from "./ProfileActivity.tsx";
 import { Clock, Info, Wallet as WalletIcon } from "lucide-react";
-import type { Effect } from "effect";
-import { useMemo, useState } from "react";
+import { Cause, Effect, Exit, type Fiber, type ManagedRuntime, Stream } from "effect";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import type { ReadStatus } from "../../../gen/frontend__requests.ts";
 import { NotFoundHead } from "../../app/notFoundHead.ts";
 import type { PageProps } from "../../app/pages.ts";
 import { type ProfileActor, resolveProfileActor } from "../../projections/profile.ts";
-import { findHistoricalProject, findProjectByRepositoryId, type RegistryBoot } from "../../reads/registry.vibe";
+import { findHistoricalProject, findProjectByRepositoryId, Registry, type RegistryBoot } from "../../reads/registry.vibe";
 import type { Tier } from "../../platform/config.vibe";
 import type { MemberLookup } from "../../reads/points.vibe";
+import type { Watch } from "../account/useView.ts";
 import type { Shown } from "../home/listing.ts";
 import { useShownRead } from "../projects/hooks.ts";
 import { formatMonth, projectName } from "../projects/index.ts";
-import { loadWork, type ProjectRuntime, projectReads, projectRuntime, type RepositoryRegistryOf, type Work } from "../projects/reads.vibe";
-import { retryOnce, type Settled, useMounted, useOnce } from "../../app/hooks.ts";
+import { loadRead, loadWork, type ProjectReads, type ProjectRuntime, projectReads, projectRuntime, type RepositoryRegistryOf, type ShownRead, type Work } from "../projects/reads.vibe";
+import { messageOf, retryOnce, type Settled, useOnce } from "../../app/hooks.ts";
 import { useBoundaryTime } from "../cycles/boundary.ts";
 import { pointsText } from "../cycles/labels.ts";
 import { useStandingHistory } from "../points/hooks.ts";
-import { type ContributorRuntime, contributorReads, contributorRuntime, origin, registryBoot } from "../points/reads.vibe";
+import { type ContributorReads, type ContributorRuntime, contributorReads, contributorRuntime, type Journal, origin, type Profiles, registryBoot } from "../points/reads.vibe";
 import type { StandingHistory } from "../points/standings.ts";
 import { ContributorIdentity } from "./ContributorIdentity.tsx";
 import { ProfilePayments } from "./ProfilePayments.tsx";
@@ -60,7 +62,7 @@ function Unverified({ login, status, onRetry }: { login: string; status: ReadSta
 
 function UnknownContributor({ login }: { login: string }) {
   return (
-    <NotFound title={`@${login} not found`}>
+    <NotFound title={`@${login} not found`} className={pageClass}>
       <NotFoundHead />
       <p>
         <a href="/points" className={linkClass}>
@@ -83,11 +85,219 @@ function joinStatusOf(member: Shown<MemberLookup>): JoinStatus {
   return member.value?.kind === "member" ? "ready" : "unavailable";
 }
 
+type ContributorStream = {
+  census: Shown<Profiles>;
+  me: Shown<PublicMember | null>;
+  member: Shown<MemberLookup>;
+  journal: Shown<Journal>;
+};
+
+const loadingRead: Shown<never> = { status: "Loading", value: undefined };
+
+interface StreamSnapshot<A> {
+  readonly value?: A;
+  readonly cause?: Cause.Cause<unknown>;
+}
+
+interface StreamStore<A> {
+  readonly get: () => StreamSnapshot<A>;
+  readonly subscribe: (notify: () => void) => () => void;
+}
+
+function makeStreamStore<A, R>(runtime: ManagedRuntime.ManagedRuntime<R, unknown>, watch: Watch<A, R>): StreamStore<A> {
+  let seen: StreamSnapshot<A> = {};
+  let stop: (() => void) | undefined;
+  const listeners = new Set<() => void>();
+  const publish = (next: StreamSnapshot<A>) => {
+    seen = next;
+    for (const listener of listeners) listener();
+  };
+  return {
+    get: () => seen,
+    subscribe: (notify) => {
+      listeners.add(notify);
+      if (!stop) {
+        const fiber = runtime.runFork(watch((value) => Effect.sync(() => publish({ value }))));
+        fiber.addObserver((exit) => {
+          if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)) publish({ ...seen, cause: exit.cause });
+        });
+        stop = () => fiber.interruptUnsafe();
+      }
+      return () => {
+        listeners.delete(notify);
+        if (listeners.size === 0) {
+          stop?.();
+          stop = undefined;
+        }
+      };
+    },
+  };
+}
+
+function useStream<A, R>(runtime: ManagedRuntime.ManagedRuntime<R, unknown>, watch: Watch<A, R>): A | undefined {
+  const [store] = useState(() => makeStreamStore(runtime, watch));
+  const { value, cause } = useSyncExternalStore(store.subscribe, store.get, store.get);
+  if (cause) throw Cause.squash(cause);
+  return value;
+}
+
+function shownOf<T>(source: ShownRead<T>, status: ReadStatus): Shown<T> {
+  return {
+    status: status === "Idle" ? "Loading" : status,
+    value: source.read.value(),
+    onRetry: () => void source.runtime.runPromise(source.read.load()),
+  };
+}
+
+const watchCycles: Watch<Shown<CycleIndex>, ProjectReads> = (show) =>
+  Effect.gen(function* () {
+    const sectionReads = yield* projectReads();
+    const publish = (status: ReadStatus) => show(shownOf(sectionReads.cycles, status));
+    const current = yield* sectionReads.cycles.read.machine.get();
+    yield* publish(current.status);
+    yield* Effect.all(
+      [
+        Stream.runForEach(sectionReads.cycles.read.machine.changes, (state) => publish(state.status)),
+        loadRead(sectionReads.cycles, "index"),
+      ],
+      { concurrency: "unbounded" },
+    );
+  }).pipe(Effect.asVoid);
+
+function watchContributor(wanted: string): Watch<ContributorStream, ContributorReads> {
+  return (show) =>
+    Effect.gen(function* () {
+      const reads = yield* contributorReads();
+      yield* reads.member.read.select(wanted);
+      const [c0, me0, mem0, j0] = yield* Effect.all([
+        reads.profiles.read.machine.get(),
+        reads.me.read.machine.get(),
+        reads.member.read.machine.get(),
+        reads.journal.read.machine.get(),
+      ]);
+      let censusStatus: ReadStatus = c0.status;
+      let meStatus: ReadStatus = me0.status;
+      let memberStatus: ReadStatus = mem0.status;
+      let journalStatus: ReadStatus = j0.status;
+      const publish = () =>
+        show({
+          census: shownOf(reads.profiles, censusStatus),
+          me: shownOf(reads.me, meStatus),
+          member: shownOf(reads.member, memberStatus),
+          journal: shownOf(reads.journal, journalStatus),
+        });
+      yield* publish();
+      yield* Effect.all(
+        [
+          Stream.runForEach(reads.profiles.read.machine.changes, (state) =>
+            Effect.sync(() => {
+              censusStatus = state.status;
+            }).pipe(Effect.andThen(publish)),
+          ),
+          Stream.runForEach(reads.me.read.machine.changes, (state) =>
+            Effect.sync(() => {
+              meStatus = state.status;
+            }).pipe(Effect.andThen(publish)),
+          ),
+          Stream.runForEach(reads.member.read.machine.changes, (state) =>
+            Effect.sync(() => {
+              memberStatus = state.status;
+            }).pipe(Effect.andThen(publish)),
+          ),
+          Stream.runForEach(reads.journal.read.machine.changes, (state) =>
+            Effect.sync(() => {
+              journalStatus = state.status;
+            }).pipe(Effect.andThen(publish)),
+          ),
+          loadRead(reads.profiles, "all"),
+          loadRead(reads.me, "me"),
+          loadRead(reads.member, wanted),
+          loadRead(reads.journal, "all"),
+        ],
+        { concurrency: "unbounded" },
+      );
+    }).pipe(Effect.asVoid);
+}
+
+function loadWorkAfterRegistry(repositoryRegistry: RepositoryRegistryOf, force: boolean) {
+  return Effect.gen(function* () {
+    const reg = yield* Registry;
+    const found = yield* reg.changes.pipe(
+      Stream.filter((value): value is RegistryBoot => value !== undefined && value.error === undefined),
+      Stream.runHead,
+    );
+    if (found._tag === "None") return yield* Effect.never;
+    return yield* loadWork(found.value, repositoryRegistry, force);
+  });
+}
+
+interface WorkStore {
+  readonly get: () => Settled<Work>;
+  readonly subscribe: (notify: () => void) => () => void;
+  readonly retry: () => void;
+}
+
+function makeWorkStore(runtime: ProjectRuntime, repositoryRegistry: RepositoryRegistryOf): WorkStore {
+  let shown: Settled<Work> = { status: "running" };
+  let started = false;
+  let active: Fiber.Fiber<Work, unknown> | undefined;
+  const listeners = new Set<() => void>();
+  const notifyAll = () => {
+    for (const listener of listeners) listener();
+  };
+  const start = (force: boolean) => {
+    started = true;
+    const fiber = runtime.runFork(loadWorkAfterRegistry(repositoryRegistry, force));
+    active = fiber;
+    fiber.addObserver((exit) => {
+      if (active !== fiber) return;
+      active = undefined;
+      if (Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause)) return;
+      shown = Exit.isSuccess(exit) ? { status: "done", value: exit.value } : { status: "failed", message: messageOf(exit.cause) };
+      notifyAll();
+    });
+  };
+  return {
+    get: () => shown,
+    subscribe: (notify) => {
+      listeners.add(notify);
+      if (!started) start(false);
+      return () => {
+        listeners.delete(notify);
+        if (listeners.size === 0 && active !== undefined) {
+          const fiber = active;
+          active = undefined;
+          started = false;
+          fiber.interruptUnsafe();
+        }
+      };
+    },
+    retry: () => {
+      if (active !== undefined) {
+        const fiber = active;
+        active = undefined;
+        fiber.interruptUnsafe();
+      }
+      shown = { status: "running" };
+      started = false;
+      notifyAll();
+      if (listeners.size > 0) start(true);
+    },
+  };
+}
+
+function useProfileWork(runtime: ProjectRuntime, repositoryRegistry: RepositoryRegistryOf): { readonly work: Settled<Work>; readonly retry: () => void } {
+  const [store] = useState(() => makeWorkStore(runtime, repositoryRegistry));
+  const work = useSyncExternalStore(store.subscribe, store.get, store.get);
+  return { work, retry: store.retry };
+}
+
 type Board = {
   login: string;
   boot: RegistryBoot;
   snapshot: LeaderboardSnapshot;
   standings: SnapshotStandings | undefined;
+  cycles: Shown<CycleIndex>;
   section: ProjectSection;
   reads: ContributorSection;
   product: boolean;
@@ -170,7 +380,7 @@ function Penalties({ boot, snapshot, applied, actor }: Pick<Board, "boot" | "sna
   return (
     <Disclosure summary={`Penalty history · ${penalties.length}`}>
       <div className="flex flex-col gap-3">
-        <a href="/how-it-works#penalties" className={`${linkClass} self-start`} aria-label="How penalties work" title="How penalties work">
+        <a href="/how-it-works#penalties" className={cn(focusRing, linkClass, target, "inline-flex items-center justify-center self-start rounded-sm")} aria-label="How penalties work" title="How penalties work">
           <Info aria-hidden className="size-4" />
         </a>
         <ul className="flex flex-col gap-2">
@@ -197,8 +407,7 @@ function Penalties({ boot, snapshot, applied, actor }: Pick<Board, "boot" | "sna
 }
 
 function Recorded({ board, actor, history, applied, census, own, joined, joinStatus }: { board: Board; actor: ProfileActor; history: Shown<StandingHistory>; applied: ReadonlyMap<string, number> | undefined } & Pick<Parameters<typeof ProfilePoints>[0], "census" | "own" | "joined" | "joinStatus">) {
-  const { login, boot, snapshot, standings, section, reads, product, tier, nowMs } = board;
-  const cycles = useShownRead(section.cycles, "index");
+  const { login, boot, snapshot, standings, cycles, reads, product, tier, nowMs } = board;
   const githubId = githubIdOf(actor);
   const x = useShownRead(reads.x, actor.id);
   const shares = cycleShares(cycles.value?.cycles ?? [], actor.id);
@@ -214,7 +423,9 @@ function Recorded({ board, actor, history, applied, census, own, joined, joinSta
   if (!matched && shares.length === 0 && global === undefined) {
     return (
       <main className={pageClass}>
-        <ProfilePoints key={login.toLowerCase()} {...shared} showIdentity notFoundWhenUnrecorded />
+        <div data-ui-reveal="">
+          <ProfilePoints key={login.toLowerCase()} {...shared} showIdentity notFoundWhenUnrecorded />
+        </div>
       </main>
     );
   }
@@ -223,27 +434,53 @@ function Recorded({ board, actor, history, applied, census, own, joined, joinSta
       <ContributorIdentity actor={actor}>
         <Wallet reads={reads} actor={actor} shares={shares} />
       </ContributorIdentity>
-      <ProfilePoints key={login.toLowerCase()} {...shared}>
-        <Projects boot={boot} standings={standings} actor={actor} />
-      </ProfilePoints>
-      <Penalties boot={boot} snapshot={snapshot} applied={applied} actor={actor} />
+      <div data-ui-reveal="" className="flex flex-col gap-8">
+        <ProfilePoints key={login.toLowerCase()} {...shared}>
+          <Projects boot={boot} standings={standings} actor={actor} />
+        </ProfilePoints>
+        <Penalties boot={boot} snapshot={snapshot} applied={applied} actor={actor} />
+      </div>
     </main>
   );
 }
 
-function Resolve({ board }: { board: Board }) {
-  const { login, snapshot, standings, reads } = board;
-  const census = useShownRead(reads.profiles, "all");
-  const me = useShownRead(reads.me, "me");
-  const member = useShownRead(reads.member, login.toLowerCase());
-  const journal = useShownRead(reads.journal, "all");
-  const history = useStandingHistory(journal);
+function Sections({ props, section, contributor }: { props: ProfilePageProps; section: ProjectRuntime; contributor: ContributorRuntime }) {
+  const { route, repositoryRegistry, projectTerms } = props;
+  const login = route.login;
   const wanted = login.toLowerCase();
+  const registry = useOnce(section, "registry", () => registryBoot());
+  const sectionReads = useOnce(section, "reads", () => projectReads());
+  const reads = useOnce(contributor, "reads", () => contributorReads());
+  const site = useOnce(contributor, "origin", () => origin());
+  const cycles = useStream(section, watchCycles) ?? loadingRead;
+  const [contributorWatch] = useState(() => watchContributor(wanted));
+  const contributorData = useStream(contributor, contributorWatch);
+  const census = contributorData?.census ?? loadingRead;
+  const me = contributorData?.me ?? loadingRead;
+  const member = contributorData?.member ?? loadingRead;
+  const journal = contributorData?.journal ?? loadingRead;
+  const history = useStandingHistory(journal);
+  const { work, retry: retryWork } = useProfileWork(section, repositoryRegistry);
+  const bootLoading = sectionReads.status === "running" || reads.status === "running" || site.status === "running" || registry.status === "running";
+  const bootFailed =
+    sectionReads.status === "failed" ||
+    reads.status === "failed" ||
+    site.status === "failed" ||
+    registry.status === "failed" ||
+    (registry.status === "done" && registry.value.error !== undefined);
+  const boot = registry.status === "done" && registry.value.error === undefined ? registry.value : undefined;
+  const snapshot = !bootLoading && !bootFailed && work.status === "done" ? work.value.board.snapshot : undefined;
+  const payment = !bootLoading && !bootFailed && work.status === "done" ? work.value.board.payment : undefined;
+  const standings = useMemo(
+    () => (snapshot === undefined || boot === undefined ? undefined : snapshotStandings(snapshot, payment, repositoryRegistry(boot), projectTerms(boot), cycles.value?.cycles ?? [])),
+    [snapshot, payment, repositoryRegistry, projectTerms, boot, cycles.value],
+  );
+  const nowMs = useBoundaryTime(section, (cycles.value?.cycles ?? []).map((cycle) => (cycle.state === "review" && cycle.reviewEndsAt ? Date.parse(cycle.reviewEndsAt) : undefined)));
   const own = me.value && me.value.actor.login.toLowerCase() === wanted ? facts(me.value) : undefined;
   const joined = member.value?.kind === "member" ? facts(member.value.member) : undefined;
   const joinStatus = joinStatusOf(member);
   const meLoading = pending.has(me.status);
-  const deciding = census.value === undefined || meLoading || (!own && joinStatus === "loading");
+  const deciding = snapshot === undefined || census.value === undefined || meLoading || (!own && joinStatus === "loading");
   const actor = useMemo(
     () =>
       deciding
@@ -261,11 +498,29 @@ function Resolve({ board }: { board: Board }) {
     () => standings?.appliedFor(journal.value !== undefined ? journalPenaltyAppliedThirds(journal.value) : undefined),
     [standings, journal.value],
   );
-  if (actor) return <Recorded board={board} actor={actor} history={history} applied={applied} census={census} own={own} joined={joined} joinStatus={joinStatus} />;
+  const retryBoot = () => {
+    retryOnce(section, "registry");
+    retryOnce(section, "reads");
+    retryOnce(contributor, "reads");
+    retryOnce(contributor, "origin");
+    retryWork();
+  };
+  if (bootFailed) return <Unverified login={login} status="Failed" onRetry={retryBoot} />;
+  if (!bootLoading && work.status === "failed") return <Unverified login={login} status="Failed" onRetry={retryWork} />;
+  if (snapshot !== undefined && actor !== undefined && boot !== undefined && sectionReads.status === "done" && reads.status === "done" && site.status === "done") {
+    const board: Board = { login, boot, snapshot, standings, cycles, section: sectionReads.value, reads: reads.value, product: site.value.product, tier: site.value.tier, nowMs };
+    return (
+      <>
+        {standings === undefined ? <DataState status="Invalid" onRetry={retryWork} className={cn(shell, "mb-1 pt-9")} /> : null}
+        <Recorded board={board} actor={actor} history={history} applied={applied} census={census} own={own} joined={joined} joinStatus={joinStatus} />
+      </>
+    );
+  }
   const checking = pending.has(census.status) || joinStatus === "loading" || meLoading || pending.has(history.status);
+  if (snapshot === undefined || checking) return <Unverified login={login} status="Loading" />;
   const unavailable = failed.has(census.status) || joinStatus === "unavailable" || failed.has(me.status) || failed.has(history.status);
-  if (!checking && !unavailable) return <UnknownContributor login={login} />;
-  const retry = () => {
+  if (!unavailable) return <UnknownContributor login={login} />;
+  const retryProfile = () => {
     census.onRetry?.();
     member.onRetry?.();
     me.onRetry?.();
@@ -274,82 +529,11 @@ function Resolve({ board }: { board: Board }) {
   return (
     <main className={pageClass}>
       <ContributorIdentity actor={{ login }} />
-      {checking ? (
-        <DataState status="Loading" skeleton={profileSkeleton} />
-      ) : (
-        <>
-          <p role="status">Profile unavailable</p>
-          <Button variant="outline" size="sm" className="self-start" aria-label="Retry profile" onClick={retry}>
-            Retry
-          </Button>
-        </>
-      )}
+      <p role="status">Profile unavailable</p>
+      <Button variant="outline" size="sm" className="self-start" aria-label="Retry profile" onClick={retryProfile}>
+        Retry
+      </Button>
     </main>
-  );
-}
-
-function boardStatus(read: Settled<Work>): ReadStatus {
-  if (read.status === "running") return "Loading";
-  if (read.status === "failed") return "Failed";
-  return read.value.stale || read.value.refreshFailed ? "Stale" : "Current";
-}
-
-function Snapshot({ props, section, sectionReads, reads, boot, product, tier, force, onRetry }: { props: ProfilePageProps; section: ProjectRuntime; sectionReads: ProjectSection; reads: ContributorSection; boot: RegistryBoot; product: boolean; tier: Tier; force: boolean; onRetry: () => void }) {
-  const { route, repositoryRegistry, projectTerms } = props;
-  const work = useMounted(section, () => loadWork(boot, repositoryRegistry, force));
-  const cycles = useShownRead(sectionReads.cycles, "index");
-  const snapshot = work.status === "done" ? work.value.board.snapshot : undefined;
-  const payment = work.status === "done" ? work.value.board.payment : undefined;
-  const standings = useMemo(
-    () => (snapshot === undefined ? undefined : snapshotStandings(snapshot, payment, repositoryRegistry(boot), projectTerms(boot), cycles.value?.cycles ?? [])),
-    [snapshot, payment, repositoryRegistry, projectTerms, boot, cycles.value],
-  );
-  const nowMs = useBoundaryTime(section, (cycles.value?.cycles ?? []).map((cycle) => (cycle.state === "review" && cycle.reviewEndsAt ? Date.parse(cycle.reviewEndsAt) : undefined)));
-  if (snapshot === undefined) return <Unverified login={route.login} status={boardStatus(work)} onRetry={onRetry} />;
-  const board: Board = { login: route.login, boot, snapshot, standings, section: sectionReads, reads, product, tier, nowMs };
-  return (
-    <>
-      {standings === undefined ? <DataState status="Invalid" onRetry={onRetry} className={cn(shell, "mb-1 pt-9")} /> : null}
-      <Resolve board={board} />
-    </>
-  );
-}
-
-function Sections({ props, section, contributor }: { props: ProfilePageProps; section: ProjectRuntime; contributor: ContributorRuntime }) {
-  const [attempt, setAttempt] = useState(0);
-  const registry = useOnce(section, "registry", () => registryBoot());
-  const sectionReads = useOnce(section, "reads", () => projectReads());
-  const reads = useOnce(contributor, "reads", () => contributorReads());
-  const site = useOnce(contributor, "origin", () => origin());
-  const login = props.route.login;
-  if (registry.status === "running" || sectionReads.status === "running" || reads.status === "running" || site.status === "running") return <Unverified login={login} status="Loading" />;
-  if (registry.status === "failed" || sectionReads.status === "failed" || reads.status === "failed" || site.status === "failed" || registry.value.error !== undefined) {
-    return (
-      <Unverified
-        login={login}
-        status="Failed"
-        onRetry={() => {
-          retryOnce(section, "registry");
-          retryOnce(section, "reads");
-          retryOnce(contributor, "reads");
-          retryOnce(contributor, "origin");
-        }}
-      />
-    );
-  }
-  return (
-    <Snapshot
-      key={attempt}
-      props={props}
-      section={section}
-      sectionReads={sectionReads.value}
-      reads={reads.value}
-      boot={registry.value}
-      product={site.value.product}
-      tier={site.value.tier}
-      force={attempt > 0}
-      onRetry={() => setAttempt((count) => count + 1)}
-    />
   );
 }
 

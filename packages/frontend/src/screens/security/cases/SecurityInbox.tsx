@@ -126,6 +126,10 @@ export function CasesView({ list, filter, onFilter, selected, onOpen, note, refr
   );
 }
 
+function scrollBehavior(): ScrollBehavior {
+  return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+}
+
 function initialCase(): string | null {
   if (typeof location === "undefined") return null;
   const id = new URLSearchParams(location.search).get("case");
@@ -145,7 +149,7 @@ function InboxContent({ runtime, section, owner, embedded, payment }: ContentPro
     if (node === null || pendingScrollRef.current === null || pendingScrollRef.current !== selected) return;
     pendingScrollRef.current = null;
     node.focus({ preventScroll: true });
-    node.scrollIntoView({ behavior: "smooth", block: "start" });
+    node.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
   };
   const reload = () => void run(section, loadCases(owner));
   const open = (caseId: string | null) => {
@@ -160,7 +164,7 @@ function InboxContent({ runtime, section, owner, embedded, payment }: ContentPro
     if (caseId) {
       reload();
       if (selected === caseId && typeof document !== "undefined") {
-        document.getElementById("security-case-detail")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        document.getElementById("security-case-detail")?.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
       } else {
         pendingScrollRef.current = caseId;
       }

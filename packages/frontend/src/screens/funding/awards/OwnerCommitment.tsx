@@ -166,7 +166,7 @@ export function OwnerCommitment({ runtime, account, network, vault, family, gith
           </Button>
           {review ? (
             <section aria-label="Commitment review" className="flex flex-col gap-3">
-              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
                 <dt className="text-muted-foreground">Gross</dt>
                 <dd className="flex items-center gap-1 font-mono tabular-nums text-foreground">
                   {units(review.gross, review.decimals)}

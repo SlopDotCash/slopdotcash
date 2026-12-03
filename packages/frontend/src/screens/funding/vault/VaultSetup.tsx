@@ -106,7 +106,7 @@ export type VaultSetupProps = {
 
 function Summary({ purpose, summary }: { purpose: SetupPurpose; summary: CreationSummary }) {
   return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
       <dt className="text-muted-foreground">Network</dt>
       <dd className="text-foreground">{networkLabel(summary.network)}</dd>
       <dt className="text-muted-foreground">Owner wallet</dt>
@@ -405,7 +405,7 @@ export function ProvisionalDeposit({ deployment, wallets, address, amount, revie
           </form>
           {review ? (
             <section aria-label="Review vault action" className="flex flex-col gap-3">
-              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
                 {rows.map(([term, value]) => (
                   <div key={term} className="contents">
                     <dt className="text-muted-foreground">{term}</dt>

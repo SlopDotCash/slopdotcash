@@ -1,5 +1,5 @@
 // spec/backend/accounts.md, "A web sign-in consumes one web assertion and opens a public membership"; spec/backend/walletSignIn.md, "Story: Sign in with an authorized payout wallet when GitHub cannot vouch"; spec/backend/accounts.md, "An ordinary sign-in cannot reopen a closed account; explicit reopening can"; spec/frontend/composition.md, "Sign-in keeps only a safe same-origin return destination"
-import { cn, PageHeader, shell } from "@repo/ui";
+import { cn, PageHeader, Skeleton, shell } from "@repo/ui";
 import { LogIn } from "lucide-react";
 import { useState } from "react";
 import type { PageProps } from "../../app/pages.ts";
@@ -19,10 +19,12 @@ export type LoginViewProps = Omit<JoinPointsProps, "session"> & {
   wallet?: WalletSignInProps;
 };
 
+const loginClass = cn(shell, "flex max-w-120 flex-1 flex-col gap-8 py-[clamp(2rem,8vh,6rem)] max-md:gap-6");
+
 /** The login page: GitHub sign-in, then the redirect to where the visitor was going. */
 export function LoginView({ session, wallet, ...join }: LoginViewProps) {
   return (
-    <main className={cn(shell, "flex max-w-120 flex-1 flex-col gap-8 py-[clamp(2rem,8vh,6rem)] max-md:gap-6")}>
+    <main className={loginClass} data-ui-reveal="">
       <PageHeader title={session === "signedIn" ? "Signed in" : "Log in"} icon={<LogIn />} />
       {session === "signedIn" ? <p role="status">Redirecting…</p> : <JoinPoints session={session} {...join} />}
       {session !== "signedIn" && join.elsewhere === undefined && wallet !== undefined ? <WalletSignIn {...wallet} /> : null}
@@ -46,7 +48,23 @@ export function LoginPage({ runtime }: PageProps) {
   const offers = useView(login, watchWalletOffers) ?? [];
   const [busy, setBusy] = useState<number | undefined>(undefined);
   const [message, setMessage] = useState("");
-  if (shown === undefined) return null;
+  if (shown === undefined) {
+    return (
+      <main className={loginClass} aria-busy="true">
+        <span role="status" aria-label="Checking session" className="sr-only">
+          Checking session
+        </span>
+        <div className="flex items-center gap-3">
+          <Skeleton className="size-8 rounded-md" />
+          <Skeleton className="h-9 w-36" />
+        </div>
+        <div className="flex flex-col gap-4">
+          <Skeleton className="h-5 w-64 max-w-full" />
+          <Skeleton className="h-12 w-full rounded-md" />
+        </div>
+      </main>
+    );
+  }
   const local = shown.deployment.localBackendOrigin !== undefined;
   return (
     <LoginView

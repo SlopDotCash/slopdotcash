@@ -3,6 +3,7 @@ import type { XProfile } from "@repo/backend/client";
 import type { ProfileIndex } from "@repo/points/client";
 import { DataState, NotFound, Skeleton } from "@repo/ui";
 import type { ReactNode } from "react";
+import type { ReadStatus } from "../../../gen/frontend__requests.ts";
 import { NotFoundHead } from "../../app/notFoundHead.ts";
 import type { Shown } from "../home/listing.ts";
 import { XAccountLink } from "../points/People.tsx";
@@ -39,6 +40,13 @@ export type ProfilePointsProps = {
   payments?: ReactNode;
 };
 
+const failedHistory: ReadonlySet<ReadStatus> = new Set(["Failed", "Invalid", "Unavailable", "Denied", "Cancelled"]);
+
+function xShown(x: Shown<XProfile | null> | undefined): boolean {
+  if (x?.value) return true;
+  return Boolean(x && (x.status === "Failed" || x.status === "Invalid" || x.status === "Unavailable" || x.status === "Denied"));
+}
+
 function XBadge({ x }: { x: Shown<XProfile | null> | undefined }) {
   if (x?.value) return <XAccountLink account={x.value} />;
   if (x && (x.status === "Failed" || x.status === "Invalid" || x.status === "Unavailable" || x.status === "Denied")) return <small className="text-sm text-muted-foreground">X unavailable</small>;
@@ -73,11 +81,13 @@ export function ProfilePoints({ login, actorId, census, history, own, joined, jo
         showIdentity={showIdentity}
         badges={
           <>
-            {history.status === "Stale" ? null : <DataState status={history.status} onRetry={history.onRetry} retryLabel="Retry points" skeleton={<Skeleton className="h-6 w-48" />} />}
+            {failedHistory.has(history.status) ? <DataState status={history.status} onRetry={history.onRetry} retryLabel="Retry points" /> : null}
             {ready && (member || identity || recorded) ? (
-              <div className="flex flex-wrap gap-4">
-                <XBadge x={x} />
-              </div>
+              xShown(x) ? (
+                <div className="flex flex-wrap gap-4">
+                  <XBadge x={x} />
+                </div>
+              ) : null
             ) : ready && joinStatus === "loading" ? (
               <Skeleton label="Looking up membership" className="h-6 w-40" />
             ) : ready && joinStatus === "unavailable" ? (

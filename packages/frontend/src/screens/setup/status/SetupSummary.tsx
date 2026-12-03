@@ -104,7 +104,7 @@ export function SetupSummary({ projectId, view: { setup, busy, error }, onCheck,
             </dd>
           </dl>
           <Disclosure summary="Check details">
-            <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[minmax(8rem,auto)_1fr]">
+            <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[minmax(8rem,auto)_minmax(0,1fr)]">
               <dt className="text-muted-foreground">GitHub access</dt>
               <dd>{setup.checks.authority.message}</dd>
               <dt className="text-muted-foreground">Slopbot</dt>

@@ -121,7 +121,7 @@ export function AutomaticMonthlyPayment({ project, deployment, period, account, 
   };
 
   return (
-    <Card className="flex flex-col gap-4" aria-label={`Vault monthly authorization · ${networkLabel(deployment.network)}`}>
+    <Card id={`vault-monthly-${deployment.network}-${deployment.vault}`} className="flex flex-col gap-4" aria-label={`Vault monthly authorization · ${networkLabel(deployment.network)}`}>
       <CardTitle className="flex items-center gap-2">
         Auto-pay <NetworkName network={deployment.network} />
       </CardTitle>

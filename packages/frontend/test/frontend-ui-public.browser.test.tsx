@@ -123,6 +123,7 @@ async function opened(path: string, title: string) {
 
 const readingHeight = 560;
 const paymentStages = named("heading", "Payment stages", { level: 2 });
+const headerClearance = 96;
 
 async function paymentsTop() {
   return (await site.box(paymentStages))?.top ?? Number.POSITIVE_INFINITY;
@@ -147,7 +148,7 @@ async function openPayments() {
   await opened("/how-it-works", "How Slop works");
   await site.click(named("link", "monthly cutoff"));
   await at("/how-it-works#payments");
-  await expect.poll(async () => Math.abs(await paymentsTop()), { timeout: journeyMs }).toBeLessThan(1);
+  await expect.poll(async () => Math.abs((await paymentsTop()) - headerClearance), { timeout: journeyMs }).toBeLessThan(1);
 }
 
 async function copyOutcome(): Promise<"Ready" | "Copied" | "CopyFailed"> {
@@ -241,12 +242,12 @@ describe("Open every product route at its existing address", () => {
     await site.wheel(0, -300);
     await expect.poll(() => site.scrollY(), { timeout: journeyMs }).toBeLessThan(aligned);
     const reading = await scrollSettled();
-    expect(await paymentsTop()).toBeGreaterThan(100);
+    expect(await paymentsTop()).toBeGreaterThan(headerClearance + 100);
     expect(await site.scrollY()).toBe(reading);
     await at("/how-it-works#payments");
 
     expect((await site.open("/how-it-works#payments")).status).toBe(200);
-    await expect.poll(async () => Math.abs(await paymentsTop()), { timeout: journeyMs }).toBeLessThan(1);
+    await expect.poll(async () => Math.abs((await paymentsTop()) - headerClearance), { timeout: journeyMs }).toBeLessThan(1);
     await accessible();
   });
 

@@ -2,14 +2,22 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f0e0c" />
     <meta name="robots" content="noindex" />
+    <link rel="icon" href="/slop-mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/404.css" />
     <title>Page not found · Slop</title>
   </head>
   <body>
-    <main>
-      <h1>Page not found</h1>
-      <a href="/">See open projects</a>
+    <main class="not-found-shell">
+      <a href="/" class="not-found-brand" aria-label="Slop home">
+        <img src="/slop-mark.svg" alt="" width="36" height="36" />
+        <span>slop.cash</span>
+      </a>
+      <h1 class="not-found-heading">Page not found</h1>
+      <p class="not-found-copy">That address does not match a page on Slop.</p>
+      <a href="/" class="not-found-action">See open projects</a>
     </main>
   </body>
 </html>

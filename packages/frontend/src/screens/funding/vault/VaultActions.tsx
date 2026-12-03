@@ -358,7 +358,7 @@ function ReviewFacts({ review, operation, formatted }: { review: ActionReview; o
     [operation === "deposit" ? "Added to free funds" : "Returned to owner", formatted(facts.net, facts.decimals)],
   ];
   return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
       {rows.map(([term, value]) => (
         <div key={term} className="contents">
           <dt className="text-muted-foreground">{term}</dt>

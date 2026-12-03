@@ -1,37 +1,73 @@
 // spec/frontend/registry.md, "A page that acts on a project manifest needs a current registry and other pages show the last good registry labelled stale"; spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/frontend/projections.md, "Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted"; spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/frontend/projections.md, "Free funds show how many whole months of the current amount they cover"; spec/frontend/views.md, "A published maintainer share shows this month's share, and next month's while a change waits"; spec/frontend/projections.md, "The merge line stays hidden until a repository is read, and a failed read shows its date"; spec/frontend/views.md, "Who-builds counts come only from the committed 2026-09-17 snapshot pinned by its digest"; spec/frontend/requests.md, "Empty and denied never display retained rows as current data"; spec/backend/backlogRule.md, "The lists leave an out-of-rotation project out and its page says why"
-import type { Effect } from "effect";
-import { minCap } from "../../gen/backend__intakeCap.ts";
+import { Effect, Stream } from "effect";
 import type { PoolRead } from "../../gen/frontend__projections.ts";
 import type { ReadStatus } from "../../gen/frontend__requests.ts";
 import { networkPays } from "../kernels/payingNetworks.ts";
 import { maintainerShareLines } from "../projections/maintainerShare.ts";
 import { mergeActivityCardLine, summarizeModelOutcomes, summarizeWhoBuilds } from "../projections/statistics.ts";
-import { whoBuildsFigures } from "../reads/funding.vibe";
+import { type PoolFundingIndex, whoBuildsFigures } from "../reads/funding.vibe";
 import { listedProjects, loadRegistry, type RegistryBoot } from "../reads/registry.vibe";
 import { repositoryRegistryOf } from "../reads/registryTerms.ts";
+import { useView, type Watch } from "../screens/account/useView.ts";
 import { HomePage, projectCoverage } from "../screens/home/index.ts";
 import type { ListedProject, MergeLine, Shown } from "../screens/home/index.ts";
 import { poolReadOf } from "../screens/projects/history.ts";
-import { type MergeIndex, backlogExempt, projectFunding, projectHeld, projectOutOfRotation, projectPromiseOf, slopbotSettings } from "../screens/projects/summary.ts";
+import { type MergeIndex, projectFunding, projectHeld, projectOutOfRotation, projectPromiseOf } from "../screens/projects/summary.ts";
 import { projectOf } from "../screens/projects/project.schema.ts";
-import { loadWork, type ProjectRuntime, projectReads, projectRuntime } from "../screens/projects/reads.vibe";
-import { useShownRead } from "../screens/projects/hooks.ts";
+import { loadRead, loadWork, type ProjectReads, type ProjectRuntime, projectReads, projectRuntime, type ShownRead } from "../screens/projects/reads.vibe";
 import { type LiveFootprint, SponsorsPage } from "../screens/public/index.ts";
 import { retryOnce, type Settled, useMounted, useNow, useOnce } from "./hooks.ts";
 import type { PageProps } from "./pages.ts";
 import type { PageRuntime } from "./runtime.vibe";
 
-type Reads = Effect.Success<ReturnType<typeof projectReads>>;
+type WhoBuilds = Effect.Success<ReturnType<typeof whoBuildsFigures>>;
 
 interface Listing {
   readonly projects: Shown<ReadonlyArray<ListedProject>>;
   readonly funding: PoolRead;
-  readonly needsMerge: boolean;
+}
+
+interface ListingReads {
+  readonly pool: Shown<PoolFundingIndex>;
+  readonly merge: Shown<MergeIndex>;
 }
 
 const unread: Shown<never> = { status: "Loading", value: undefined };
 
-const unmerged: Shown<MergeIndex> = { status: "Loading", value: undefined };
+function shownOf<T>(target: ShownRead<T>, status: ReadStatus): Shown<T> {
+  return {
+    status: status === "Idle" ? "Loading" : status,
+    value: target.read.value(),
+    onRetry: () => void target.runtime.runPromise(target.read.load()),
+  };
+}
+
+const watchListingReads: Watch<ListingReads, ProjectReads> = (show) =>
+  Effect.gen(function* () {
+    const reads = yield* projectReads();
+    const [initialPool, initialMerge] = yield* Effect.all([reads.pool.read.machine.get(), reads.merge.read.machine.get()]);
+    let poolStatus: ReadStatus = initialPool.status;
+    let mergeStatus: ReadStatus = initialMerge.status;
+    const publish = () => show({ pool: shownOf(reads.pool, poolStatus), merge: shownOf(reads.merge, mergeStatus) });
+    yield* publish();
+    yield* Effect.all(
+      [
+        Stream.runForEach(reads.pool.read.machine.changes, (state) =>
+          Effect.sync(() => {
+            poolStatus = state.status;
+          }).pipe(Effect.andThen(publish)),
+        ),
+        Stream.runForEach(reads.merge.read.machine.changes, (state) =>
+          Effect.sync(() => {
+            mergeStatus = state.status;
+          }).pipe(Effect.andThen(publish)),
+        ),
+        loadRead(reads.pool, "all"),
+        loadRead(reads.merge, "all"),
+      ],
+      { concurrency: "unbounded" },
+    );
+  }).pipe(Effect.asVoid);
 
 function settledStatus(settled: Settled<unknown>): ReadStatus {
   return settled.status === "running" ? "Loading" : settled.status === "failed" ? "Failed" : "Current";
@@ -41,8 +77,7 @@ function registryStatus(boot: RegistryBoot): ReadStatus {
   return boot.error !== undefined ? "Failed" : boot.freshness.tag === "RegistryStale" ? "Stale" : "Current";
 }
 
-function useListing(reads: Reads, boot: RegistryBoot, merge: Shown<MergeIndex>, nowMs: number): Listing {
-  const pool = useShownRead(reads.pool, "all");
+function listingOf(boot: RegistryBoot, pool: Shown<PoolFundingIndex>, merge: Shown<MergeIndex>, nowMs: number): Listing {
   const now = new Date(nowMs);
   const shown = listedProjects(boot).flatMap((record) => {
     const project = projectOf(record);
@@ -68,7 +103,6 @@ function useListing(reads: Reads, boot: RegistryBoot, merge: Shown<MergeIndex>, 
   return {
     projects: { status: registryStatus(boot), value: boot.error === undefined ? listed : undefined },
     funding: poolReadOf(pool.status),
-    needsMerge: shown.some(({ project }) => slopbotSettings(project).intakeCap >= minCap || (project.status === "active" && !backlogExempt(project, nowMs))),
   };
 }
 
@@ -76,32 +110,11 @@ function mergeLineOf(merge: Shown<MergeIndex>, nowMs: number): MergeLine {
   return (project) => (merge.status === "Current" || merge.status === "Stale" ? mergeActivityCardLine(merge.value?.get(project.id), nowMs) : null);
 }
 
-function useSection(runtime: PageRuntime): { readonly section: ProjectRuntime; readonly reads: Settled<Reads>; readonly boot: Settled<RegistryBoot> } {
-  const section = projectRuntime(runtime);
-  return { section, reads: useOnce(section, "reads", () => projectReads()), boot: useOnce(section, "registry", () => loadRegistry()) };
-}
-
-type ListedProps = { runtime: PageRuntime; reads: Reads; boot: RegistryBoot };
-
-function HomeMerged({ runtime, reads, boot }: ListedProps) {
-  const nowMs = useNow();
-  const merge = useShownRead(reads.merge, "all");
-  const { projects, funding } = useListing(reads, boot, merge, nowMs);
-  return <HomePage runtime={runtime} projects={projects} funding={funding} />;
-}
-
-function HomeListed({ runtime, reads, boot }: ListedProps) {
-  const nowMs = useNow();
-  const { projects, funding, needsMerge } = useListing(reads, boot, unmerged, nowMs);
-  return needsMerge ? <HomeMerged runtime={runtime} reads={reads} boot={boot} /> : <HomePage runtime={runtime} projects={projects} funding={funding} />;
-}
-
-function retrySection(section: ProjectRuntime): Shown<never> {
+function retryRegistry(section: ProjectRuntime): Shown<never> {
   return {
     status: "Failed",
     value: undefined,
     onRetry: () => {
-      retryOnce(section, "reads");
       retryOnce(section, "registry");
     },
   };
@@ -109,10 +122,15 @@ function retrySection(section: ProjectRuntime): Shown<never> {
 
 /** `/`: the home page over the project registry, this month's pool funding and owner promises, and the merge activity once some project has an intake cap or is out of rotation. */
 export function HomeRoute({ runtime }: PageProps) {
-  const { section, reads, boot } = useSection(runtime);
-  if (reads.status === "done" && boot.status === "done") return <HomeListed runtime={runtime} reads={reads.value} boot={boot.value} />;
-  const projects = reads.status === "failed" || boot.status === "failed" ? retrySection(section) : unread;
-  return <HomePage runtime={runtime} projects={projects} funding="PoolLoading" />;
+  const section = projectRuntime(runtime);
+  const boot = useOnce(section, "registry", () => loadRegistry());
+  const live = useView(section, watchListingReads);
+  const nowMs = useNow();
+  if (boot.status !== "done") {
+    return <HomePage runtime={runtime} projects={boot.status === "failed" ? retryRegistry(section) : unread} funding="PoolLoading" />;
+  }
+  const { projects, funding } = listingOf(boot.value, live?.pool ?? unread, live?.merge ?? unread, nowMs);
+  return <HomePage runtime={runtime} projects={projects} funding={funding} />;
 }
 
 function liveOf(work: Settled<Effect.Success<ReturnType<typeof loadWork>>>): Shown<LiveFootprint> {
@@ -128,19 +146,21 @@ function liveOf(work: Settled<Effect.Success<ReturnType<typeof loadWork>>>): Sho
 
 const noMergeLine: MergeLine = () => null;
 
-function SponsorsListed({ runtime, section, reads, boot }: ListedProps & { section: ProjectRuntime }) {
+function SponsorsLoaded({ runtime, section, boot, pool, merge, whoBuilds }: { runtime: PageRuntime; section: ProjectRuntime; boot: RegistryBoot; pool: Shown<PoolFundingIndex>; merge: Shown<MergeIndex>; whoBuilds: WhoBuilds | undefined }) {
   const nowMs = useNow();
-  const merge = useShownRead(reads.merge, "all");
-  const { projects } = useListing(reads, boot, merge, nowMs);
+  const { projects } = listingOf(boot, pool, merge, nowMs);
   const mergeLine = mergeLineOf(merge, nowMs);
-  const whoBuilds = useOnce(section, "who-builds", () => whoBuildsFigures());
   const work = useMounted(section, () => loadWork(boot, repositoryRegistryOf, false));
-  return <SponsorsPage runtime={runtime} projects={projects} mergeLine={mergeLine} networkPays={networkPays} whoBuilds={whoBuilds.status === "done" ? whoBuilds.value : undefined} live={liveOf(work)} />;
+  return <SponsorsPage runtime={runtime} projects={projects} mergeLine={mergeLine} networkPays={networkPays} whoBuilds={whoBuilds} live={liveOf(work)} />;
 }
 
 export function SponsorsRoute({ runtime }: PageProps) {
-  const { section, reads, boot } = useSection(runtime);
-  if (reads.status === "done" && boot.status === "done") return <SponsorsListed runtime={runtime} section={section} reads={reads.value} boot={boot.value} />;
-  const projects = reads.status === "failed" || boot.status === "failed" ? retrySection(section) : unread;
-  return <SponsorsPage runtime={runtime} projects={projects} mergeLine={noMergeLine} networkPays={networkPays} whoBuilds={undefined} live={unread} />;
+  const section = projectRuntime(runtime);
+  const boot = useOnce(section, "registry", () => loadRegistry());
+  const live = useView(section, watchListingReads);
+  const whoBuilds = useOnce(section, "who-builds", () => whoBuildsFigures());
+  const snapshot = whoBuilds.status === "done" ? whoBuilds.value : undefined;
+  if (boot.status === "done") return <SponsorsLoaded runtime={runtime} section={section} boot={boot.value} pool={live?.pool ?? unread} merge={live?.merge ?? unread} whoBuilds={snapshot} />;
+  const projects = boot.status === "failed" ? retryRegistry(section) : unread;
+  return <SponsorsPage runtime={runtime} projects={projects} mergeLine={noMergeLine} networkPays={networkPays} whoBuilds={snapshot} live={unread} />;
 }

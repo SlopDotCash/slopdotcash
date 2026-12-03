@@ -57,7 +57,7 @@ export function RegistryGate({ kind, freshness, frame, onRetry, runtime, childre
   return (
     <>
       {freshness.tag === "RegistryStale" && staleBannerShown(policy, freshness) ? (
-        <aside aria-label="Project data status">
+        <aside aria-label="Project data status" className={cn(shell, "pt-4")}>
           <Alert
             variant="warn"
             announcement="Polite"

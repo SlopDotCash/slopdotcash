@@ -27,6 +27,10 @@ export type WalletManagementProps = {
   onCopy?: (text: string) => Promise<void>;
 };
 
+const focusOnMount = (node: HTMLHeadingElement | null) => {
+  node?.focus();
+};
+
 const families: ReadonlyArray<{ readonly id: Family; readonly article: string }> = [
   { id: "solana", article: "a" },
   { id: "evm", article: "an" },
@@ -143,7 +147,7 @@ function FamilyCard({ account, family, panel, onPick, onConfirmChange, onKeepSav
         </div>
         {change ? (
           <section aria-labelledby={`wallet-change-${family}`} className="flex flex-col gap-3 border-t border-border pt-4">
-            <h3 id={`wallet-change-${family}`} tabIndex={-1} ref={(node) => node?.focus()} className="font-semibold text-foreground">
+            <h3 id={`wallet-change-${family}`} tabIndex={-1} ref={focusOnMount} className="font-semibold text-foreground">
               Change {label} address?
             </h3>
             <dl className="flex flex-col gap-2">

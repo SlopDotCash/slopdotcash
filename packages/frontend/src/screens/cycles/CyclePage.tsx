@@ -1,7 +1,7 @@
 // spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/frontend/views.md, "A cycle reminds viewers to check funding from seven days before close only for an unsettled monthly pool with a non-zero cap"; spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"; spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"
 import type { CycleIndex, CycleIndexEntry } from "@repo/settlement/client";
 import { formatPeriod, parsePeriod, type Period, periodContaining } from "@repo/settlement/kernels/calendar";
-import { Alert, DataState, Disclosure, EmptyState, NotFound, PageHeader, Skeleton, Status, Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
+import { Alert, cn, DataState, Disclosure, EmptyState, focusRing, NotFound, PageHeader, Skeleton, Status, Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow, target } from "@repo/ui";
 import { CalendarDays, CircleAlert, History } from "lucide-react";
 import type { Effect } from "effect";
 import { type ReactNode, useState } from "react";
@@ -14,7 +14,7 @@ import { formatRewardMinor } from "../../kernels/assetText.ts";
 import { networkPays as defaultNetworkPays } from "../../kernels/payingNetworks.ts";
 import { type ProjectCycleView, projectActivityCollected, projectCycleHasOpened, projectCycleView } from "../../projections/projectView.ts";
 import { cutsKey } from "../../reads/payments.vibe";
-import { findHistoricalProject, findProject, type RegistryBoot } from "../../reads/registry.vibe";
+import { findHistoricalProject, findProject, historicalProjects, type RegistryBoot } from "../../reads/registry.vibe";
 import type { Shown } from "../home/listing.ts";
 import { useShownRead } from "../projects/hooks.ts";
 import { formatDate, formatMonth, ProjectNotFound, ProjectsUnavailable, projectOf, type ShownProject } from "../projects/index.ts";
@@ -23,7 +23,8 @@ import { capOf, projectFunding } from "../projects/summary.ts";
 import type { NetworkPays } from "../public/funding.ts";
 import { contributorReads, contributorRuntime, registryBoot } from "../points/reads.vibe";
 import type { ProjectTermsOf } from "../profiles/profile.ts";
-import { type Settled, useMounted, useOnce } from "../security/program/hooks.ts";
+import { useOnce } from "../security/program/hooks.ts";
+import { type Settled, useRun } from "../setup/proposal/run.ts";
 import { indexStale, StaleSince } from "./CycleArchivePage.tsx";
 import { CycleAllocation } from "./CycleAllocation.tsx";
 import { amountPhases, CycleAmountHistory, usdcText } from "./CycleAmountHistory.tsx";
@@ -61,7 +62,7 @@ type Found = {
 
 function CycleUnavailable() {
   return (
-    <NotFound title="Cycle unavailable">
+    <NotFound title="Cycle unavailable" className={pageClass}>
       <NotFoundHead />
     </NotFound>
   );
@@ -69,11 +70,11 @@ function CycleUnavailable() {
 
 function Notice({ project, cycleId, status, onRetry, message }: { project: ShownProject; cycleId: string; status: ReadStatus; onRetry?: () => void; message?: string }) {
   return (
-    <main className={pageClass}>
+    <main className={pageClass} aria-busy={status === "Idle" || status === "Loading" ? "true" : undefined}>
       <h1 className="text-3xl font-semibold text-foreground">
         {project.name} · {formatMonth(cycleId)}
       </h1>
-      {message ? <Alert variant="destructive">{message}</Alert> : <DataState status={status} onRetry={onRetry} />}
+      {message ? <Alert variant="destructive">{message}</Alert> : <DataState status={status} skeleton={<Skeleton shape="table" />} onRetry={onRetry} />}
     </main>
   );
 }
@@ -106,7 +107,7 @@ function ArchivedContributors({ cycle }: { cycle: CycleIndexEntry }) {
                     <a href={`/contributors/${encodeURIComponent(contributor.actor.login)}`} className={linkClass}>
                       {contributor.actor.login}
                     </a>
-                    <small className="block text-xs font-normal text-muted-foreground">{contributorStateLabel(contributor.state)}</small>
+                    <small className="block text-xs font-medium text-muted-foreground">{contributorStateLabel(contributor.state)}</small>
                   </TableHead>
                   <TableCell className="font-mono tabular-nums">{pointsText(contributor.scoreThirds ?? contributor.score * 3)}</TableCell>
                   <TableCell>
@@ -118,7 +119,7 @@ function ArchivedContributors({ cycle }: { cycle: CycleIndexEntry }) {
                           {label} <strong className="font-mono tabular-nums">{usdcText(contributor[key])}</strong>
                         </span>
                         <details>
-                          <summary aria-label="Amount history" title="Amount history" className="inline-flex cursor-pointer items-center text-muted-foreground">
+                          <summary aria-label="Amount history" title="Amount history" className={cn(focusRing, target, "inline-flex cursor-pointer items-center rounded-sm text-muted-foreground hover:text-foreground motion-safe:transition-colors motion-safe:duration-fast motion-safe:ease-standard")}>
                             <History aria-hidden className="size-3.5" />
                           </summary>
                           <CycleAmountHistory amounts={contributor} />
@@ -195,7 +196,7 @@ function CycleView({ found, record, view, index, snapshotAt, freshness }: { foun
   const basis = record?.kind === "monthly-pool" ? record.reward.fundingBasis : undefined;
   const noFunding = record !== undefined && record.state !== "paid" && basis !== undefined && (basis.fundingState !== "committed" || basis.committedMinor === "0");
   return (
-    <main className={pageClass}>
+    <main className={pageClass} data-ui-reveal="">
       {record && index ? indexStale(index, nowMs) ? <StaleSince generatedAt={index.generatedAt} /> : null : freshness}
       <section className="flex flex-col gap-4">
         <PageHeader
@@ -237,12 +238,22 @@ function CycleView({ found, record, view, index, snapshotAt, freshness }: { foun
       {terminal ? <p>{terminal}</p> : null}
       {ended ? null : (
         <ol aria-label="Cycle progress" className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-          {stages.map((stage, position) => (
-            <li key={stage.label} aria-current={position === current ? "step" : undefined} className="flex flex-col gap-1">
-              <strong>{stage.label}</strong>
-              <p className="text-sm text-muted-foreground">{stage.description}</p>
-            </li>
-          ))}
+          {stages.map((stage, position) => {
+            const active = position === current;
+            return (
+              <li
+                key={stage.label}
+                aria-current={active ? "step" : undefined}
+                className={cn(
+                  "flex flex-col gap-1 border-t-2 pt-3",
+                  active ? "border-primary" : position < current ? "border-foreground/40" : "border-border",
+                )}
+              >
+                <strong className={cn("font-semibold", active ? "text-primary" : "text-foreground")}>{stage.label}</strong>
+                <p className="text-sm text-muted-foreground">{stage.description}</p>
+              </li>
+            );
+          })}
         </ol>
       )}
       {ownerCutoffMs(period) !== undefined ? <Cuts reads={reads} project={project} cycleId={cycleId} /> : null}
@@ -283,11 +294,23 @@ function liveView(work: Work, found: Found, cycleId: string): { readonly view?: 
   }
 }
 
-function Live({ found, force, onRetry }: { found: Found; force: boolean; onRetry: () => void }) {
-  const { props, project, boot, section } = found;
+function Archived({ found }: { found: Found }) {
+  const { props, project, boot, section, sectionReads } = found;
   const cycleId = props.route.cycleId;
-  const loaded = useMounted(section, () => loadLiveCycle(boot, props.repositoryRegistry, force));
-  if (loaded.status !== "done") return <Notice project={project} cycleId={cycleId} status={workStatus(loaded)} onRetry={onRetry} />;
+  const [attempt, setAttempt] = useState(0);
+  const cycles: Shown<CycleIndex> = useShownRead(sectionReads.cycles, "index");
+  const archived = cycles.value?.cycles.find((cycle) => cycle.projectId === project.id && cycle.cycleId === cycleId);
+  const needsLive = cycles.value !== undefined && archived === undefined;
+  const onRetry = () => setAttempt((count) => count + 1);
+  const loaded = useRun(
+    section,
+    needsLive ? `live-cycle:${project.id}:${cycleId}:${attempt}` : undefined,
+    () => loadLiveCycle(boot, props.repositoryRegistry, attempt > 0),
+    "The cycle could not load.",
+  );
+  if (cycles.value === undefined) return <Notice project={project} cycleId={cycleId} status={cycles.status} onRetry={cycles.onRetry} />;
+  if (archived) return <CycleView found={found} record={archived} view={undefined} index={cycles.value} snapshotAt={undefined} freshness={null} />;
+  if (loaded === undefined || loaded.status !== "done") return <Notice project={project} cycleId={cycleId} status={loaded === undefined ? "Loading" : workStatus(loaded)} onRetry={onRetry} />;
   const { work, index } = loaded.value;
   const status = workStatus(loaded);
   const freshness = status === "Stale" ? <StaleSince generatedAt={work.board.snapshot.generatedAt} shown={formatDateTime(work.board.snapshot.generatedAt)} onRetry={onRetry} /> : null;
@@ -298,7 +321,7 @@ function Live({ found, force, onRetry }: { found: Found; force: boolean; onRetry
   if (!live.view) {
     const listed = findProject(boot, project.id) !== undefined;
     return (
-      <NotFound title={`No ${formatMonth(cycleId)} cycle record`}>
+      <NotFound title={`No ${formatMonth(cycleId)} cycle record`} className={pageClass}>
         <NotFoundHead />
         <p>
           {live.collected ? "" : "Not collected yet · "}
@@ -312,17 +335,6 @@ function Live({ found, force, onRetry }: { found: Found; force: boolean; onRetry
   return <CycleView found={found} record={undefined} view={live.view} index={index} snapshotAt={work.board.snapshot.generatedAt} freshness={freshness} />;
 }
 
-function Archived({ found }: { found: Found }) {
-  const { props, project, sectionReads } = found;
-  const cycleId = props.route.cycleId;
-  const [attempt, setAttempt] = useState(0);
-  const cycles: Shown<CycleIndex> = useShownRead(sectionReads.cycles, "index");
-  if (cycles.value === undefined) return <Notice project={project} cycleId={cycleId} status={cycles.status} onRetry={cycles.onRetry} />;
-  const record = cycles.value.cycles.find((cycle) => cycle.projectId === project.id && cycle.cycleId === cycleId);
-  if (record) return <CycleView found={found} record={record} view={undefined} index={cycles.value} snapshotAt={undefined} freshness={null} />;
-  return <Live key={attempt} found={found} force={attempt > 0} onRetry={() => setAttempt((count) => count + 1)} />;
-}
-
 /** `/cycles/:project/:month`: the frozen cycle record when one is published, else the month's live projection from the public snapshot. */
 export function CyclePage(props: CyclePageProps) {
   const { runtime, route } = props;
@@ -334,7 +346,7 @@ export function CyclePage(props: CyclePageProps) {
   if (period === undefined) return <CycleUnavailable />;
   if (registry.status === "running" || sectionReads.status === "running" || reads.status === "running") {
     return (
-      <main className={pageClass}>
+      <main className={pageClass} aria-busy="true">
         <DataState status="Loading" skeleton={<Skeleton shape="table" />} />
       </main>
     );
@@ -343,7 +355,10 @@ export function CyclePage(props: CyclePageProps) {
   if (registry.value.error !== undefined) return <ProjectsUnavailable message={registry.value.error} />;
   if (sectionReads.status === "failed") return <ProjectsUnavailable message={sectionReads.message} />;
   if (reads.status === "failed") return <ProjectsUnavailable message={reads.message} />;
-  const record = findHistoricalProject(registry.value, route.projectId);
+  const wanted = route.projectId.trim().toLowerCase();
+  const record =
+    findHistoricalProject(registry.value, route.projectId) ??
+    historicalProjects(registry.value).find((entry) => typeof entry.slug === "string" && entry.slug.toLowerCase() === wanted);
   if (record === undefined) return <ProjectNotFound />;
   const project = projectOf(record);
   if (project === undefined) return <ProjectsUnavailable message="This project's record could not be read." />;
