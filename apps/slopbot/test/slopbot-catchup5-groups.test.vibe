@@ -79,10 +79,36 @@ effect function withBatchPull(world: World) {
   })
 }
 
+const staleNumber = 9
+
+effect function withStalePull(world: World) {
+  try Effect.try(() => {
+    const commits: string[] = []
+    let parent = world.base
+    for (let index = 0; index <= groupCarrierCommitLimit; index += 1) {
+      parent = world.fake.world.addCommit(repository, { branch: "stale", parents: [parent], message: `Stale step ${index}`, author: "ada", date: "2026-11-08T00:00:00Z", files: { [`stale/${index}.ts`]: `export const step = ${index};\n` } })
+      commits.push(parent)
+    }
+    world.fake.world.addPull({
+      repo: repository,
+      number: staleNumber,
+      author: "ada",
+      title: "Stale branch",
+      state: "closed",
+      createdAt: "2026-11-08T00:00:00Z",
+      closedAt: "2026-11-09T00:00:00Z",
+      headSha: parent,
+      commits,
+      files: [{ path: "stale/0.ts", status: "added", additions: 1, deletions: 0, patch: "@@ -0,0 +1 @@\n+export const step = 0;" }],
+    })
+  })
+}
+
 const Started = Layer.unwrap(effect {
   const world = try seeded()
   try withHistoricalPull(world)
   try withBatchPull(world)
+  try withStalePull(world)
   const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOPBOT_DB: "work-unit-groups-journey" } })), (started) => promise(() => started.dispose()))
   const applied = try promise(() => migrate(mf, "SLOPBOT_DB", migrationsDir))
   const broken = applied.find((file) => file.error !== undefined)
@@ -147,5 +173,15 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const batchEvidenceReads = world.fake.requests.filter((request) => request.url.includes(`/pulls/${batchNumber}/`)).length
 
     try same({ batch, batchEvidenceReads }, { batch: undefined, batchEvidenceReads: 0 })
+  })
+
+  it.effect('A referenced pull request never merged with more than the commit limit is left out without its evidence being read, and the group is collected (spec/slopbot/workUnits.md, "A candidate never merged that cannot be read whole is left out")', () => effect {
+    const { world } = try Journey
+    const [firstId, secondId] = world.pullIds
+    const pull = try Effect.try(() => world.fake.world.pull(repository, staleNumber))
+    const stale = try grouped(world, [{ id: pull.nodeId, number: staleNumber, url: `https://github.com/${repository}/pull/${staleNumber}`, repository }], [])
+    const staleEvidenceReads = world.fake.requests.filter((request) => request.url.includes(`/pulls/${staleNumber}/`)).length
+
+    try same({ stale, staleEvidenceReads }, { stale: [[1, firstId], [2, secondId]], staleEvidenceReads: 0 })
   })
 })

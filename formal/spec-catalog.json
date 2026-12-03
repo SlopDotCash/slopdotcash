@@ -38521,7 +38521,7 @@
     },
     {
       "path": "spec/slopbot/workUnits.md",
-      "sha256": "6708c3d670b22449420740edd34b4dc9098cd355c2d6bb9eaec46508c4a7eb58",
+      "sha256": "4a1c1f5fdf0b075fd3533e4fa0456d4dc20df20a38510c9659f217c54c1f1ca5",
       "module": "slopbot__workUnits",
       "stories": [
         {
@@ -38530,7 +38530,7 @@
         },
         {
           "heading": "Story: Append a joint record that consumes every affected predecessor",
-          "line": 155
+          "line": 182
         }
       ],
       "rules": [
@@ -38551,7 +38551,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A referenced pull request that can never join the group is left out instead of holding it",
-          "line": 72,
+          "line": 73,
           "definitions": [
             "Discovery",
             "GroupJoin",
@@ -38565,7 +38565,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A carrier merged later outside the integration branch is left out",
-          "line": 108,
+          "line": 109,
           "definitions": [
             "promotedCarrier",
             "lawEarlierCarrierNeverLeftOut",
@@ -38575,8 +38575,19 @@
           ]
         },
         {
+          "heading": "Story: Prepare a group whose every claim is credited once / A candidate never merged that cannot be read whole is left out",
+          "line": 136,
+          "definitions": [
+            "unreadUnmergedLeftOut",
+            "lawMergedCandidateNeverLeftOutUnread",
+            "lawSeedNeverLeftOutUnread",
+            "lawIndirectlyAcceptedNeverLeftOutUnread",
+            "lawReadableCandidateNeverLeftOutUnread"
+          ]
+        },
+        {
           "heading": "Story: Prepare a group whose every claim is credited once / A complete partition assigns every claim to exactly one outcome",
-          "line": 135,
+          "line": 162,
           "definitions": [
             "completePartition",
             "lawPartialPartitionRefused",
@@ -38585,7 +38596,7 @@
         },
         {
           "heading": "Story: Append a joint record that consumes every affected predecessor / One transaction checks predecessors, legacy records, sources, claims and the publication fence",
-          "line": 157,
+          "line": 184,
           "definitions": [
             "JointRecord",
             "LegacyRecord",
@@ -38665,11 +38676,11 @@
         },
         {
           "target": "./historicalImport.md",
-          "line": 83
+          "line": 84
         },
         {
           "target": "./valueInference.md",
-          "line": 170
+          "line": 197
         }
       ]
     },
