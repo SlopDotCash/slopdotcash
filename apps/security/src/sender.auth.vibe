@@ -1,0 +1,4 @@
+// spec/security/reportDeposit.md, "A deposit is asked only with a new case, at a rate in force, from a reporter who is not exempt"
+import { type Sender, authenticated } from "../gen/_machine.ts"
+
+export function signedIn<const By>(by: By): Sender<By> { return authenticated(by) }

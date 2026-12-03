@@ -30,11 +30,11 @@ lemma LockAddedValid(request: frontend__vaultLocks_LockRequest)
 
 lemma readVault_ensures(m: MonthLock, supported: bool, owner: int, free: seq<int>, locked: seq<int>, by_: int)
   ensures (inv(m) ==> canReadVault(m, supported, owner, free, locked, by_) ==> alwaysLocksWithinFreeFunds(readVault(m, supported, owner, free, locked, by_)))
-  ensures (inv(m) ==> canReadVault(m, supported, owner, free, locked, by_) ==> alwaysChecksWithinLimit(readVault(m, supported, owner, free, locked, by_)))
-  ensures (inv(m) ==> canReadVault(m, supported, owner, free, locked, by_) ==> alwaysValidAmounts(readVault(m, supported, owner, free, locked, by_)))
   ensures (inv(m) ==> canReadVault(m, supported, owner, free, locked, by_) ==> alwaysPendingLockFits(readVault(m, supported, owner, free, locked, by_)))
   ensures (inv(m) ==> canReadVault(m, supported, owner, free, locked, by_) ==> alwaysPendingReleaseIsLapsed(readVault(m, supported, owner, free, locked, by_)))
   ensures (inv(m) ==> canReadVault(m, supported, owner, free, locked, by_) ==> alwaysOnlyTheOwnerLocks(readVault(m, supported, owner, free, locked, by_)))
+  ensures (inv(m) ==> canReadVault(m, supported, owner, free, locked, by_) ==> alwaysChecksWithinLimit(readVault(m, supported, owner, free, locked, by_)))
+  ensures (inv(m) ==> canReadVault(m, supported, owner, free, locked, by_) ==> alwaysValidAmounts(readVault(m, supported, owner, free, locked, by_)))
   ensures (inv(m) ==> canReadVault(m, supported, owner, free, locked, by_) ==> stepOnlyIncludedTransactionsMoveLocks(m, "readVault", readVault(m, supported, owner, free, locked, by_)))
 {
   if inv(m) && canReadVault(m, supported, owner, free, locked, by_) && supported {
@@ -45,11 +45,11 @@ lemma readVault_ensures(m: MonthLock, supported: bool, owner: int, free: seq<int
 
 lemma review_ensures(m: MonthLock, count: int, amount: seq<int>, monthly: seq<int>, existing: seq<settlement__monthPledges_ChainPledge>, deposit: seq<int>, batches: bool, by_: int)
   ensures (inv(m) ==> canReview(m, count, amount, monthly, existing, deposit, batches, by_) ==> alwaysLocksWithinFreeFunds(review(m, count, amount, monthly, existing, deposit, batches, by_)))
-  ensures (inv(m) ==> canReview(m, count, amount, monthly, existing, deposit, batches, by_) ==> alwaysChecksWithinLimit(review(m, count, amount, monthly, existing, deposit, batches, by_)))
-  ensures (inv(m) ==> canReview(m, count, amount, monthly, existing, deposit, batches, by_) ==> alwaysValidAmounts(review(m, count, amount, monthly, existing, deposit, batches, by_)))
   ensures (inv(m) ==> canReview(m, count, amount, monthly, existing, deposit, batches, by_) ==> alwaysPendingLockFits(review(m, count, amount, monthly, existing, deposit, batches, by_)))
   ensures (inv(m) ==> canReview(m, count, amount, monthly, existing, deposit, batches, by_) ==> alwaysPendingReleaseIsLapsed(review(m, count, amount, monthly, existing, deposit, batches, by_)))
   ensures (inv(m) ==> canReview(m, count, amount, monthly, existing, deposit, batches, by_) ==> alwaysOnlyTheOwnerLocks(review(m, count, amount, monthly, existing, deposit, batches, by_)))
+  ensures (inv(m) ==> canReview(m, count, amount, monthly, existing, deposit, batches, by_) ==> alwaysChecksWithinLimit(review(m, count, amount, monthly, existing, deposit, batches, by_)))
+  ensures (inv(m) ==> canReview(m, count, amount, monthly, existing, deposit, batches, by_) ==> alwaysValidAmounts(review(m, count, amount, monthly, existing, deposit, batches, by_)))
   ensures (inv(m) ==> canReview(m, count, amount, monthly, existing, deposit, batches, by_) ==> stepOnlyIncludedTransactionsMoveLocks(m, "review", review(m, count, amount, monthly, existing, deposit, batches, by_)))
 {
   if inv(m) && canReview(m, count, amount, monthly, existing, deposit, batches, by_) {
@@ -66,11 +66,11 @@ lemma review_ensures(m: MonthLock, count: int, amount: seq<int>, monthly: seq<in
 
 lemma lapse_ensures(m: MonthLock, monthAmount: seq<int>, by_: int)
   ensures (inv(m) ==> canLapse(m, monthAmount, by_) ==> alwaysLocksWithinFreeFunds(lapse(m, monthAmount, by_)))
-  ensures (inv(m) ==> canLapse(m, monthAmount, by_) ==> alwaysChecksWithinLimit(lapse(m, monthAmount, by_)))
-  ensures (inv(m) ==> canLapse(m, monthAmount, by_) ==> alwaysValidAmounts(lapse(m, monthAmount, by_)))
   ensures (inv(m) ==> canLapse(m, monthAmount, by_) ==> alwaysPendingLockFits(lapse(m, monthAmount, by_)))
   ensures (inv(m) ==> canLapse(m, monthAmount, by_) ==> alwaysPendingReleaseIsLapsed(lapse(m, monthAmount, by_)))
   ensures (inv(m) ==> canLapse(m, monthAmount, by_) ==> alwaysOnlyTheOwnerLocks(lapse(m, monthAmount, by_)))
+  ensures (inv(m) ==> canLapse(m, monthAmount, by_) ==> alwaysChecksWithinLimit(lapse(m, monthAmount, by_)))
+  ensures (inv(m) ==> canLapse(m, monthAmount, by_) ==> alwaysValidAmounts(lapse(m, monthAmount, by_)))
   ensures (inv(m) ==> canLapse(m, monthAmount, by_) ==> stepOnlyIncludedTransactionsMoveLocks(m, "lapse", lapse(m, monthAmount, by_)))
 {
   if inv(m) && canLapse(m, monthAmount, by_) {
@@ -80,11 +80,11 @@ lemma lapse_ensures(m: MonthLock, monthAmount: seq<int>, by_: int)
 
 lemma check_ensures(m: MonthLock, result: LockResult, by_: int)
   ensures (inv(m) ==> canCheck(m, result, by_) ==> alwaysLocksWithinFreeFunds(check(m, result, by_)))
-  ensures (inv(m) ==> canCheck(m, result, by_) ==> alwaysChecksWithinLimit(check(m, result, by_)))
-  ensures (inv(m) ==> canCheck(m, result, by_) ==> alwaysValidAmounts(check(m, result, by_)))
   ensures (inv(m) ==> canCheck(m, result, by_) ==> alwaysPendingLockFits(check(m, result, by_)))
   ensures (inv(m) ==> canCheck(m, result, by_) ==> alwaysPendingReleaseIsLapsed(check(m, result, by_)))
   ensures (inv(m) ==> canCheck(m, result, by_) ==> alwaysOnlyTheOwnerLocks(check(m, result, by_)))
+  ensures (inv(m) ==> canCheck(m, result, by_) ==> alwaysChecksWithinLimit(check(m, result, by_)))
+  ensures (inv(m) ==> canCheck(m, result, by_) ==> alwaysValidAmounts(check(m, result, by_)))
   ensures (inv(m) ==> canCheck(m, result, by_) ==> stepOnlyIncludedTransactionsMoveLocks(m, "check", check(m, result, by_)))
 {
   if inv(m) && canCheck(m, result, by_) && result.ChainIncluded? {

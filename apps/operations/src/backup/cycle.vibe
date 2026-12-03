@@ -1,5 +1,6 @@
 // spec/operations/backup.md, "One cycle copies an ordered verified prefix and completes one manifest"; spec/operations/backup.md, "Restoration verifies the whole chain and reads back the exact bytes, never over live evidence"; spec/operations/backup.md, "Retention needs a proven restoration, and never deletes admission evidence or unbacked bytes"; spec/operations/backup.md, "Backups expire after thirty days and access-log entries after one year"; spec/operations/backup.md, "A generation retires only with a verified marker and a D1 record for every reserved target"
 import { type Backup, type Event, Machine, type Prefix, decodeState, initial, machine } from "../../gen/operations__backup.effect.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 const releaseWorkflow = "releaseWorkflow"
 
@@ -8,7 +9,7 @@ export function heldCycle(start: Backup = initial) {
 }
 
 export effect function sent(event: Event, by = "") {
-  return try (try Machine).send(event, by)
+  return try (try Machine).send(event, signedIn(by))
 }
 
 export effect function observed() {

@@ -7,7 +7,8 @@ import { systemGit } from "@repo/platform/git"
 import { github } from "@repo/platform/github"
 import { outboundVia } from "@repo/platform/http"
 import { type SourceDecision, type ValueCensus, ValueInputs } from "@repo/ports/points"
-import { type HistoricalPin, validateHistoricalSnapshot, validatePaymentSnapshot, validatePublishable, validateSnapshot } from "../src/client/snapshot/validate.vibe"
+import { actorProblem } from "../src/client/snapshot/checks.vibe"
+import { type HistoricalPin, decodeSnapshot, validateHistoricalSnapshot, validatePaymentSnapshot, validatePublishable, validateSnapshot } from "../src/client/snapshot/validate.vibe"
 import type { LeaderboardSnapshot } from "../src/client/snapshot/schema.vibe"
 import type { PullRequestRecord } from "../src/collect/merged/hydrate.vibe"
 import { type Collection, SnapshotAssembly, collectSnapshot } from "../src/collect/run/pipeline.vibe"
@@ -27,6 +28,7 @@ import { extractCollectedData, restoreLocal } from "../src/snapshot/restoreLocal
 import { zipOf } from "./support/u3/archive.ts"
 import { acceptedReviewHistoryJson, registryAnswer, repositoryRegistry, served } from "./support/catchup3-e1/world.ts"
 import { scoringInputs } from "./support/catchup3-e1/scoring.vibe"
+import { snapshotFile as capturedSnapshotFile } from "./support/u9/fixtures.ts"
 
 effect function same(actual: unknown, expected: unknown) {
   try Effect.try(() => assert.deepStrictEqual(actual, expected))
@@ -203,7 +205,26 @@ it.live('Publish a collected window through the real snapshot assembly (spec/poi
     if (merge === undefined) throw new Error("the window credited no accepted merge")
     const unbound = { ...written, ledger: written.ledger.map((event) => event.id === merge.id ? { ...event, scoreDecisionAt: event.occurredAt, scoreDecisionSourceId: "value:undefined" } : event) }
     const refused = validateSnapshot(unbound, registry) catch (error) => message(error)
-    try same(refused, "Value score event is not bound to its assessment coverage")
+    const malformedActor = { ...written, leaders: written.leaders.map((entry, index) => index === 0 ? { ...entry, actor: { ...entry.actor, login: `${entry.actor.login}/agent`, url: `${entry.actor.url}/agent` } } : entry) }
+    const actorRefused = validateSnapshot(malformedActor, registry) catch (error) => message(error)
+    const mismatchedBot = { ...written, leaders: written.leaders.map((entry, index) => index === 0 ? { ...entry, actor: { ...entry.actor, kind: "Bot", login: "dependabot[bot]", url: "https://github.com/apps/renovate" } } : entry) }
+    const botRefused = validateSnapshot(mismatchedBot, registry) catch (error) => message(error)
+    const overlongBot = { ...written, leaders: written.leaders.map((entry, index) => index === 0 ? { ...entry, actor: { ...entry.actor, kind: "Bot", login: `${"a".repeat(35)}[bot]`, url: `https://github.com/apps/${"a".repeat(35)}` } } : entry) }
+    const longBotRefused = validateSnapshot(overlongBot, registry) catch (error) => message(error)
+    const acceptedBotSlug = "a".repeat(34)
+    const botAccepted = actorProblem({ ...written.leaders[0].actor, kind: "Bot", login: `${acceptedBotSlug}[bot]`, url: `https://github.com/apps/${acceptedBotSlug}` }, "actor")
+    const captured = try decodeSnapshot((try promise(() => capturedSnapshotFile())).value)
+    const capturedBot = captured.workQueue.pullRequests.find((item) => item.author?.kind === "Bot")?.author
+    if (capturedBot === null || capturedBot === undefined) throw new Error("the captured GraphQL snapshot has no bot-authored pull request")
+    const capturedBotAccepted = actorProblem(capturedBot, "actor")
+    try same({ refused, actorRefused, botRefused, longBotRefused, botAccepted, capturedBotAccepted }, {
+      refused: "Value score event is not bound to its assessment coverage",
+      actorRefused: "snapshot.leaders[0].actor.login must be a GitHub login",
+      botRefused: "snapshot.leaders[0].actor.url must match the actor's canonical GitHub profile",
+      longBotRefused: "snapshot.leaders[0].actor.login must be a GitHub login",
+      botAccepted: undefined,
+      capturedBotAccepted: undefined,
+    })
   })
   }
 })

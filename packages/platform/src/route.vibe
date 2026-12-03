@@ -75,8 +75,10 @@ export function cacheControl(cache: Cache): string {
   ].join(", ")
 }
 
+const tracingHeaders = ["traceparent", "tracestate", "baggage", "sentry-trace"]
+
 export function corsHeadersOf(route: AnyRoute): ReadonlyArray<string> {
-  return route.corsHeaders ?? [...(route.access === "bearer" ? ["authorization"] : []), ...(route.request === undefined ? [] : ["content-type"])]
+  return route.corsHeaders ?? [...(route.access === "bearer" ? ["authorization"] : []), ...(route.request === undefined ? [] : ["content-type"]), ...tracingHeaders]
 }
 
 function normalizedPath(path: string): string {

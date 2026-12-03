@@ -1,0 +1,17 @@
+// spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/jobQueue.md, "A value job runs at most once and leaves recovery to its claim's lease"
+import { type Job, JobQueue, type ValueJob } from "../../src/jobs/job.vibe"
+import { consumeValueJob, dispatchValueRequests } from "../../src/value/inference/consumer.vibe"
+
+export effect function dispatchedValueJobs() {
+  const sent: Job[] = []
+  provide Layer.succeed(JobQueue, { send: (job: Job) => sync(() => { sent.push(job) }) }) {
+    try dispatchValueRequests()
+  }
+  return sent.filter((job): job is ValueJob => job.kind === "value")
+}
+
+export effect function consumePendingValueRequests() {
+  const outcomes: string[] = []
+  for (const job of try dispatchedValueJobs()) outcomes.push(try consumeValueJob(job))
+  return outcomes
+}

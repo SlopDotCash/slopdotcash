@@ -1,5 +1,5 @@
 // spec/security/cases.md, "A case is received once, from a Slop receipt, a verified GitHub receipt or a confirmed legacy claim"; spec/security/cases.md, "Authority snapshots advance and triager membership is audited at the next revision"; spec/security/cases.md, "Current technical approvers and triagers request information on the current report version"; spec/security/cases.md, "A technical decision records the finding, duplicate identity and relatedness"; spec/security/cases.md, "An award commits only under paid terms, eligibility and project clearance"; spec/security/cases.md, "An independent moderator upholds or returns the appeal"; spec/security/cases.md, "A routine decision changes only an unappealed undecided report and its close is appealed to the owner once"; spec/security/routineDecisions.md, "The reporter appeals a routine close once, to the owner, and the pass never reads the report again"; spec/security/terms.md, "A finding qualifies only under its frozen eligibility class"; spec/security/terms.md, "A fixed offer permits its receipt-time gross amount or no award"; spec/security/reportDeposit.md, "A report that waits for its deposit belongs to its reporter alone"
-import { millisOf } from "@repo/platform/clock"
+import { isoAt, millisOf } from "@repo/platform/clock"
 import { first, sql } from "@repo/platform/d1"
 import { type Actor, refuse } from "@repo/platform/http"
 import { Restrictions } from "@repo/ports/backend"
@@ -18,6 +18,7 @@ import { AwardClearances } from "./clearance.vibe"
 import { caseId as casePattern } from "./rows.vibe"
 import { type Assignments, type Change, type Observed, type Refusal, modelColumns, notAllowed, refused } from "./store.vibe"
 import { caseActions } from "./view.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 export type Body = Readonly<Record<string, unknown>>
 
@@ -84,7 +85,7 @@ effect function choice<T extends string>(body: Body, key: string, options: Reado
 export effect function timeField(body: Body, key: string, nowMs: number, past: boolean, invalid: Refusal) {
   const value = try stringField(body, key, timestamp, invalid)
   const time = millisOf(value)
-  if (!Number.isFinite(time) || (past ? time > nowMs : time <= nowMs)) throw refuse(400, "invalid_request", `${key} must be a ${past ? "past" : "future"} UTC time`)
+  if (!Number.isFinite(time) || (try isoAt(time)) !== value || (past ? time > nowMs : time <= nowMs)) throw refuse(400, "invalid_request", `${key} must be a ${past ? "past" : "future"} UTC time`)
   return value
 }
 
@@ -101,7 +102,7 @@ effect function requireAction(observed: Observed, viewer: number, action: string
 }
 
 effect function stepped(model: PrivateCase, event: Event, by: number, action: string, row?: Refusal) {
-  return apply(model, event, by) catch effect (error) => {
+  return apply(model, event, signedIn(by)) catch effect (error) => {
     if (error instanceof Rejected) throw row === undefined ? notAllowed(action) : refused(row)
     throw error
   }
@@ -203,7 +204,7 @@ effect function requestInformation(plan: Plan) {
 effect function rootCauseFree(projectId: string, caseId: string, rootCauseKey: string) {
   const taken = try first(Found, sql`SELECT 1 AS found FROM security_award_reservations WHERE project_id = ${projectId} AND root_cause_key = ${rootCauseKey}
     UNION ALL SELECT 1 FROM security_direct_awards WHERE project_id = ${projectId} AND root_cause_key = ${rootCauseKey}
-    UNION ALL SELECT 1 FROM security_cases o WHERE o.project_id = ${projectId} AND o.id <> ${caseId} AND o.root_cause_key = ${rootCauseKey} AND o.receipt_state = 'confirmed' AND o.award_state = 'pending' AND (o.related_party_review = 'pending' OR COALESCE(o.award_gross_base, o.award_gross_minor) IS NOT NULL) LIMIT 1`)
+    UNION ALL SELECT 1 FROM security_cases o WHERE o.project_id = ${projectId} AND o.id <> ${caseId} AND o.root_cause_key = ${rootCauseKey} AND (o.award_state IN ('approved', 'reserved') OR (o.receipt_state = 'confirmed' AND o.award_state = 'pending' AND (o.related_party_review = 'pending' OR COALESCE(o.award_gross_base, o.award_gross_minor) IS NOT NULL))) LIMIT 1`)
   if (taken !== undefined) throw refused(rows.rootCauseReserved)
 }
 

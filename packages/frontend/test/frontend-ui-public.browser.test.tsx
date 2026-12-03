@@ -815,6 +815,58 @@ describe("Pause new contributors while the review queue is full", () => {
   });
 });
 
+const charter = pool("charter", 1451, "300000000", "$300");
+const noFeed = pool("j4-no-feed", 1452, "300000000", "$300");
+const bluesky = "public.api.bsky.app";
+const conversation = named("region", "Conversation");
+const sessionPath = "/api/v1/bluesky/session";
+const visitor = { handle: "visitor.example", did: "did:plc:visitor" } as const;
+
+async function askedFeedOrSession() {
+  return (await site.sent()).filter((sent) => sent.path === sessionPath || sent.path.startsWith("/api/v1/project-feed/")).map((sent) => sent.path);
+}
+
+// spec/frontend/projectFeed.md, "Story: See a project's public conversation on its page"; spec/backend/projectFeed.md, "Story: Follow a project's public conversation from its page"
+describe("See a project's public conversation on its page", () => {
+  // spec/frontend/projectFeed.md, "The feed section shows only for a listed project whose read succeeded with a post, and a project off the list is never asked for"; spec/backend/projectFeed.md, "A feed serves only a listed project that the public project read serves, and a failed Bluesky read serves nothing"; spec/backend/projectFeed.md, "Only a project on the feed list has a feed, and the list is empty"
+  it("no project is on the feed list, so Charter's page and every other page show no conversation and ask for no feed", async () => {
+    for (const project of [charter, noFeed]) await list(project);
+    await site.allow(`^404 GET /api/v1/project-feed/(?:${charter.id}|${noFeed.id})$`);
+    const work = named("region", "Suggested work");
+
+    for (const project of [charter, noFeed]) {
+      expect((await site.open(`/projects/${project.id}`)).status).toBe(200);
+      await shown(work).toMatchObject({ visible: true });
+      await shown(conversation).toMatchObject({ count: 0 });
+      await shown({ text: "Follow on Bluesky" }).toMatchObject({ count: 0 });
+    }
+    await accessible();
+    expect(await askedFeedOrSession()).toEqual([]);
+    expect(await site.asked(bluesky)).toHaveLength(0);
+    expect((await site.fetch("GET", `/api/v1/project-feed/${charter.id}`)).status).toBe(404);
+    expect((await site.fetch("GET", `/api/v1/project-feed/${noFeed.id}`)).status).toBe(404);
+    expect(await site.asked(bluesky)).toHaveLength(0);
+  });
+});
+
+// spec/frontend/projectFeed.md, "Story: Reply to a project's post without leaving its page"; spec/backend/blueskyReply.md, "Story: Reply to a project's post from its page"
+describe("Reply to a project's post without leaving its page", () => {
+  // spec/frontend/projectFeed.md, "Sign-in is offered only while replying is on and the visitor is signed out, and an off feature leaves the section as before"
+  it("no project is on the feed list, so Charter's page offers no Bluesky sign-in or reply even to a signed-in visitor back from a connected sign-in", async () => {
+    await list(charter);
+    await site.fail("GET", sessionPath, 200, visitor);
+
+    expect((await site.open(`/projects/${charter.id}?bluesky=connected#conversation`)).status).toBe(200);
+    await shown(named("region", "Suggested work")).toMatchObject({ visible: true });
+    await shown(conversation).toMatchObject({ count: 0 });
+    await shown(named("button", "Sign in with Bluesky to reply here")).toMatchObject({ count: 0 });
+    await shown(named("textbox", "Your handle, to reply here")).toMatchObject({ count: 0 });
+    await shown({ text: `Signed in to Bluesky as @${visitor.handle}` }).toMatchObject({ count: 0 });
+    expect(await askedFeedOrSession()).toEqual([]);
+    expect(await site.asked(bluesky)).toHaveLength(0);
+  });
+});
+
 // spec/backend/backlogRule.md, "Story: Keep the lists to projects whose maintainers are keeping up"
 describe("Backlog rule on Home and /sponsors", () => {
   // spec/backend/backlogRule.md, "The lists leave an out-of-rotation project out and its page says why"

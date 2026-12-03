@@ -13,11 +13,11 @@ lemma lawEqualReflexive_ensures(a: seq<int>)
 {
   var f := (acc: CompareFold, ignored: int) => CompareFold(
     (acc.index + 1),
-    (if ((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) ==
-         (if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0))
+    (if (nthOr0_settlement__money(a, acc.index, 0) ==
+         nthOr0_settlement__money(a, acc.index, 0))
      then acc.comparison
-     else (if ((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) >
-               (if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0))
+     else (if (nthOr0_settlement__money(a, acc.index, 0) >
+               nthOr0_settlement__money(a, acc.index, 0))
            then 1 else -1)));
   FoldComparisonStable(f, CompareFold(0, 0), a);
 }
@@ -40,7 +40,7 @@ lemma lawZeroIdentity_ensures(a: seq<int>)
   ensures (lawZeroIdentity(a) == true)
 {
   if validAmount(a) {
-    var f := (acc: AddFold, ignored: int) => AddFold((acc.index + 1), quotient_settlement__money((((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) + (if ((0 <= acc.index) && (acc.index < |zero|)) then zero[acc.index] else 0)) + acc.carry), 1000), (acc.digits + [remainder_settlement__money((((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) + (if ((0 <= acc.index) && (acc.index < |zero|)) then zero[acc.index] else 0)) + acc.carry), 1000)]));
+    var f := (acc: AddFold, ignored: int) => AddFold((acc.index + 1), quotient_settlement__money(((nthOr0_settlement__money(a, acc.index, 0) + nthOr0_settlement__money(zero, acc.index, 0)) + acc.carry), 1000), (acc.digits + [remainder_settlement__money(((nthOr0_settlement__money(a, acc.index, 0) + nthOr0_settlement__money(zero, acc.index, 0)) + acc.carry), 1000)]));
     forall k, digit | 0 <= k < |a|
       ensures f(AddFold(k, 0, a[..k]), digit) == AddFold(k + 1, 0, a[..k + 1])
     {
@@ -82,7 +82,7 @@ lemma AddLeftZero(a: seq<int>)
   requires validAmount(a)
   ensures addAmounts(zero, a) == a
 {
-  var f := (acc: AddFold, ignored: int) => AddFold((acc.index + 1), quotient_settlement__money((((if ((0 <= acc.index) && (acc.index < |zero|)) then zero[acc.index] else 0) + (if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0)) + acc.carry), 1000), (acc.digits + [remainder_settlement__money((((if ((0 <= acc.index) && (acc.index < |zero|)) then zero[acc.index] else 0) + (if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0)) + acc.carry), 1000)]));
+  var f := (acc: AddFold, ignored: int) => AddFold((acc.index + 1), quotient_settlement__money(((nthOr0_settlement__money(zero, acc.index, 0) + nthOr0_settlement__money(a, acc.index, 0)) + acc.carry), 1000), (acc.digits + [remainder_settlement__money(((nthOr0_settlement__money(zero, acc.index, 0) + nthOr0_settlement__money(a, acc.index, 0)) + acc.carry), 1000)]));
   var xs := if |zero| >= |a| then zero else a;
   assert |a| >= 1 && zero == [0];
   assert |xs| == |a|;
@@ -182,7 +182,7 @@ lemma lawAdditionValid_ensures(a: seq<int>, b: seq<int>)
   ensures (lawAdditionValid(a, b) == true)
 {
   if validAmount(a) && validAmount(b) {
-    var f := (acc: AddFold, ignored: int) => AddFold((acc.index + 1), quotient_settlement__money((((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) + (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) + acc.carry), 1000), (acc.digits + [remainder_settlement__money((((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) + (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) + acc.carry), 1000)]));
+    var f := (acc: AddFold, ignored: int) => AddFold((acc.index + 1), quotient_settlement__money(((nthOr0_settlement__money(a, acc.index, 0) + nthOr0_settlement__money(b, acc.index, 0)) + acc.carry), 1000), (acc.digits + [remainder_settlement__money(((nthOr0_settlement__money(a, acc.index, 0) + nthOr0_settlement__money(b, acc.index, 0)) + acc.carry), 1000)]));
     forall acc: AddFold, x: int | 0 <= acc.carry <= 1 && (forall d :: d in acc.digits ==> 0 <= d < 1000)
       ensures 0 <= f(acc, x).carry <= 1 && |f(acc, x).digits| == |acc.digits| + 1 && (forall d :: d in f(acc, x).digits ==> 0 <= d < 1000)
     {
@@ -224,7 +224,7 @@ lemma lawSubtractionValid_ensures(a: seq<int>, b: seq<int>)
   ensures (lawSubtractionValid(a, b) == true)
 {
   if validAmount(a) && validAmount(b) {
-    var f := (acc: SubtractFold, ignored: int) => SubtractFold((acc.index + 1), (if ((((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) - (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) - acc.borrow) < 0) then 1 else 0), (acc.digits + [(if ((((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) - (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) - acc.borrow) < 0) then ((((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) - (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) - acc.borrow) + 1000) else (((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) - (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) - acc.borrow))]));
+    var f := (acc: SubtractFold, ignored: int) => SubtractFold((acc.index + 1), (if (((nthOr0_settlement__money(a, acc.index, 0) - nthOr0_settlement__money(b, acc.index, 0)) - acc.borrow) < 0) then 1 else 0), (acc.digits + [(if (((nthOr0_settlement__money(a, acc.index, 0) - nthOr0_settlement__money(b, acc.index, 0)) - acc.borrow) < 0) then (((nthOr0_settlement__money(a, acc.index, 0) - nthOr0_settlement__money(b, acc.index, 0)) - acc.borrow) + 1000) else ((nthOr0_settlement__money(a, acc.index, 0) - nthOr0_settlement__money(b, acc.index, 0)) - acc.borrow))]));
     forall acc: SubtractFold, x: int | 0 <= acc.borrow <= 1 && (forall d :: d in acc.digits ==> 0 <= d < 1000)
       ensures 0 <= f(acc, x).borrow <= 1 && |f(acc, x).digits| == |acc.digits| + 1 && (forall d :: d in f(acc, x).digits ==> 0 <= d < 1000)
     {
@@ -247,7 +247,7 @@ lemma AmountEqualLimb(a: seq<int>, b: seq<int>)
   ensures equalAmounts(a, b) == (forall i :: (0 <= i < (if |a| >= |b| then |a| else |b|) ==> ((if i < |a| then a[i] else 0) == (if i < |b| then b[i] else 0))))
 {
   var longest := (if (|a| >= |b|) then a else b);
-  var f := (acc: CompareFold, ignored: int) => CompareFold((acc.index + 1), (if ((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) == (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) then acc.comparison else (if ((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) > (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) then 1 else -1)));
+  var f := (acc: CompareFold, ignored: int) => CompareFold((acc.index + 1), (if (nthOr0_settlement__money(a, acc.index, 0) == nthOr0_settlement__money(b, acc.index, 0)) then acc.comparison else (if (nthOr0_settlement__money(a, acc.index, 0) > nthOr0_settlement__money(b, acc.index, 0)) then 1 else -1)));
   var same := (i: int) => (if (0 <= i && i < |a|) then a[i] else 0) == (if (0 <= i && i < |b|) then b[i] else 0);
   forall acc: CompareFold, ignored: int
     ensures f(acc, ignored).index == acc.index + 1
@@ -345,8 +345,8 @@ lemma CompareOperandReplacement(a: seq<int>, b: seq<int>, c: seq<int>, d: seq<in
 {
   PaddedAmountLookup(a, c);
   PaddedAmountLookup(b, d);
-  var f := (acc: CompareFold, ignored: int) => CompareFold((acc.index + 1), (if ((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) == (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) then acc.comparison else (if ((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) > (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) then 1 else -1)));
-  var g := (acc: CompareFold, ignored: int) => CompareFold((acc.index + 1), (if ((if ((0 <= acc.index) && (acc.index < |c|)) then c[acc.index] else 0) == (if ((0 <= acc.index) && (acc.index < |d|)) then d[acc.index] else 0)) then acc.comparison else (if ((if ((0 <= acc.index) && (acc.index < |c|)) then c[acc.index] else 0) > (if ((0 <= acc.index) && (acc.index < |d|)) then d[acc.index] else 0)) then 1 else -1)));
+  var f := (acc: CompareFold, ignored: int) => CompareFold((acc.index + 1), (if (nthOr0_settlement__money(a, acc.index, 0) == nthOr0_settlement__money(b, acc.index, 0)) then acc.comparison else (if (nthOr0_settlement__money(a, acc.index, 0) > nthOr0_settlement__money(b, acc.index, 0)) then 1 else -1)));
+  var g := (acc: CompareFold, ignored: int) => CompareFold((acc.index + 1), (if (nthOr0_settlement__money(c, acc.index, 0) == nthOr0_settlement__money(d, acc.index, 0)) then acc.comparison else (if (nthOr0_settlement__money(c, acc.index, 0) > nthOr0_settlement__money(d, acc.index, 0)) then 1 else -1)));
   forall acc: CompareFold, x: int, y: int
     ensures f(acc, x) == g(acc, y)
   {
@@ -404,8 +404,8 @@ lemma lawZeroOrder_ensures(a: seq<int>)
   ensures (lawZeroOrder(a) == true)
 {
   if validAmount(a) {
-    var f := (acc: CompareFold, ignored: int) => CompareFold((acc.index + 1), (if ((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) == (if ((0 <= acc.index) && (acc.index < |zero|)) then zero[acc.index] else 0)) then acc.comparison else (if ((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) > (if ((0 <= acc.index) && (acc.index < |zero|)) then zero[acc.index] else 0)) then 1 else -1)));
-    var g := (acc: CompareFold, ignored: int) => CompareFold((acc.index + 1), (if ((if ((0 <= acc.index) && (acc.index < |zero|)) then zero[acc.index] else 0) == (if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0)) then acc.comparison else (if ((if ((0 <= acc.index) && (acc.index < |zero|)) then zero[acc.index] else 0) > (if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0)) then 1 else -1)));
+    var f := (acc: CompareFold, ignored: int) => CompareFold((acc.index + 1), (if (nthOr0_settlement__money(a, acc.index, 0) == nthOr0_settlement__money(zero, acc.index, 0)) then acc.comparison else (if (nthOr0_settlement__money(a, acc.index, 0) > nthOr0_settlement__money(zero, acc.index, 0)) then 1 else -1)));
+    var g := (acc: CompareFold, ignored: int) => CompareFold((acc.index + 1), (if (nthOr0_settlement__money(zero, acc.index, 0) == nthOr0_settlement__money(a, acc.index, 0)) then acc.comparison else (if (nthOr0_settlement__money(zero, acc.index, 0) > nthOr0_settlement__money(a, acc.index, 0)) then 1 else -1)));
     forall acc: CompareFold, x: int | acc.comparison >= 0
       ensures f(acc, x).comparison >= 0
     {
@@ -427,8 +427,8 @@ lemma lawZeroOrder_ensures(a: seq<int>)
 lemma lawAddCommutative_ensures(a: seq<int>, b: seq<int>)
   ensures (lawAddCommutative(a, b) == true)
 {
-  var f := (acc: AddFold, ignored: int) => AddFold((acc.index + 1), quotient_settlement__money((((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) + (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) + acc.carry), 1000), (acc.digits + [remainder_settlement__money((((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) + (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) + acc.carry), 1000)]));
-  var g := (acc: AddFold, ignored: int) => AddFold((acc.index + 1), quotient_settlement__money((((if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0) + (if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0)) + acc.carry), 1000), (acc.digits + [remainder_settlement__money((((if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0) + (if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0)) + acc.carry), 1000)]));
+  var f := (acc: AddFold, ignored: int) => AddFold((acc.index + 1), quotient_settlement__money(((nthOr0_settlement__money(a, acc.index, 0) + nthOr0_settlement__money(b, acc.index, 0)) + acc.carry), 1000), (acc.digits + [remainder_settlement__money(((nthOr0_settlement__money(a, acc.index, 0) + nthOr0_settlement__money(b, acc.index, 0)) + acc.carry), 1000)]));
+  var g := (acc: AddFold, ignored: int) => AddFold((acc.index + 1), quotient_settlement__money(((nthOr0_settlement__money(b, acc.index, 0) + nthOr0_settlement__money(a, acc.index, 0)) + acc.carry), 1000), (acc.digits + [remainder_settlement__money(((nthOr0_settlement__money(b, acc.index, 0) + nthOr0_settlement__money(a, acc.index, 0)) + acc.carry), 1000)]));
   var xs := if |a| >= |b| then a else b;
   var ys := if |b| >= |a| then b else a;
   var start := AddFold(0, 0, []);
@@ -459,7 +459,7 @@ lemma PositiveLimb(a: seq<int>)
   requires validAmount(a)
   ensures positiveAmount(a) == (exists i :: (0 <= i < |a| && a[i] > 0))
 {
-  var compare := (acc: CompareFold, ignored: int) => CompareFold((acc.index + 1), (if ((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) == (if ((0 <= acc.index) && (acc.index < |zero|)) then zero[acc.index] else 0)) then acc.comparison else (if ((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) > (if ((0 <= acc.index) && (acc.index < |zero|)) then zero[acc.index] else 0)) then 1 else -1)));
+  var compare := (acc: CompareFold, ignored: int) => CompareFold((acc.index + 1), (if (nthOr0_settlement__money(a, acc.index, 0) == nthOr0_settlement__money(zero, acc.index, 0)) then acc.comparison else (if (nthOr0_settlement__money(a, acc.index, 0) > nthOr0_settlement__money(zero, acc.index, 0)) then 1 else -1)));
   forall acc: CompareFold, digit: int
     ensures compare(acc, digit).index == acc.index + 1
     ensures (compare(acc, digit).comparison > 0) == (acc.comparison > 0 || (0 <= acc.index < |a| && a[acc.index] > 0))
@@ -494,7 +494,7 @@ lemma lawPositiveAddition_ensures(a: seq<int>, b: seq<int>)
   ensures (lawPositiveAddition(a, b) == true)
 {
   if validAmount(a) && validAmount(b) {
-    var add := (acc: AddFold, ignored: int) => AddFold((acc.index + 1), quotient_settlement__money((((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) + (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) + acc.carry), 1000), (acc.digits + [remainder_settlement__money((((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) + (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) + acc.carry), 1000)]));
+    var add := (acc: AddFold, ignored: int) => AddFold((acc.index + 1), quotient_settlement__money(((nthOr0_settlement__money(a, acc.index, 0) + nthOr0_settlement__money(b, acc.index, 0)) + acc.carry), 1000), (acc.digits + [remainder_settlement__money(((nthOr0_settlement__money(a, acc.index, 0) + nthOr0_settlement__money(b, acc.index, 0)) + acc.carry), 1000)]));
     var longest := if |a| >= |b| then a else b;
     var start := AddFold(0, 0, []);
     forall acc: AddFold, digit: int | acc.carry >= 0
@@ -886,7 +886,7 @@ lemma CompareSuffixValue(a: seq<int>, b: seq<int>, work: seq<int>, index: int, p
   ensures var h := (n: int, d: int) => 1000*n + d;
     var u := Std.Collections.Seq.FoldLeft(h, 0, reverseAmount(a[if index < |a| then index else |a|..]));
     var v := Std.Collections.Seq.FoldLeft(h, 0, reverseAmount(b[if index < |b| then index else |b|..]));
-    (Std.Collections.Seq.FoldLeft((acc: CompareFold, ignored: int) => CompareFold((acc.index + 1), (if ((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) == (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) then acc.comparison else (if ((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) > (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) then 1 else -1))), CompareFold(index, previous), work).comparison ==
+    (Std.Collections.Seq.FoldLeft((acc: CompareFold, ignored: int) => CompareFold((acc.index + 1), (if (nthOr0_settlement__money(a, acc.index, 0) == nthOr0_settlement__money(b, acc.index, 0)) then acc.comparison else (if (nthOr0_settlement__money(a, acc.index, 0) > nthOr0_settlement__money(b, acc.index, 0)) then 1 else -1))), CompareFold(index, previous), work).comparison ==
       (if u > v then 1 else if u < v then -1 else previous))
   decreases |work|
 {
@@ -949,7 +949,7 @@ lemma AddSuffixValue(a: seq<int>, b: seq<int>, work: seq<int>, current: AddFold)
   ensures var h := (n: int, d: int) => 1000*n + d;
     var remainderA := a[if current.index < |a| then current.index else |a|..];
     var remainderB := b[if current.index < |b| then current.index else |b|..];
-    var result := Std.Collections.Seq.FoldLeft((acc: AddFold, ignored: int) => AddFold((acc.index + 1), quotient_settlement__money((((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) + (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) + acc.carry), 1000), (acc.digits + [remainder_settlement__money((((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) + (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) + acc.carry), 1000)])), current, work);
+    var result := Std.Collections.Seq.FoldLeft((acc: AddFold, ignored: int) => AddFold((acc.index + 1), quotient_settlement__money(((nthOr0_settlement__money(a, acc.index, 0) + nthOr0_settlement__money(b, acc.index, 0)) + acc.carry), 1000), (acc.digits + [remainder_settlement__money(((nthOr0_settlement__money(a, acc.index, 0) + nthOr0_settlement__money(b, acc.index, 0)) + acc.carry), 1000)])), current, work);
     |result.digits| == |current.digits| + |work| && result.digits[..|current.digits|] == current.digits &&
     (var tail := result.digits[|current.digits|..];
      var out := if result.carry > 0 then tail + [result.carry] else tail;
@@ -958,7 +958,7 @@ lemma AddSuffixValue(a: seq<int>, b: seq<int>, work: seq<int>, current: AddFold)
        Std.Collections.Seq.FoldLeft(h, 0, reverseAmount(remainderB)) + current.carry)
   decreases |work|
 {
-  var f := (acc: AddFold, ignored: int) => AddFold((acc.index + 1), quotient_settlement__money((((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) + (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) + acc.carry), 1000), (acc.digits + [remainder_settlement__money((((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) + (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) + acc.carry), 1000)]));
+  var f := (acc: AddFold, ignored: int) => AddFold((acc.index + 1), quotient_settlement__money(((nthOr0_settlement__money(a, acc.index, 0) + nthOr0_settlement__money(b, acc.index, 0)) + acc.carry), 1000), (acc.digits + [remainder_settlement__money(((nthOr0_settlement__money(a, acc.index, 0) + nthOr0_settlement__money(b, acc.index, 0)) + acc.carry), 1000)]));
   var full := Std.Collections.Seq.FoldLeft(f, current, work);
   var h := (n: int, d: int) => 1000*n + d;
   var ra := a[if current.index < |a| then current.index else |a|..];
@@ -1058,7 +1058,7 @@ lemma AmountValueAdd(a: seq<int>, b: seq<int>)
     Std.Collections.Seq.FoldLeft(h, 0, reverseAmount(addAmounts(a, b))) ==
       Std.Collections.Seq.FoldLeft(h, 0, reverseAmount(a)) + Std.Collections.Seq.FoldLeft(h, 0, reverseAmount(b))
 {
-  var f := (acc: AddFold, ignored: int) => AddFold((acc.index + 1), quotient_settlement__money((((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) + (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) + acc.carry), 1000), (acc.digits + [remainder_settlement__money((((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) + (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) + acc.carry), 1000)]));
+  var f := (acc: AddFold, ignored: int) => AddFold((acc.index + 1), quotient_settlement__money(((nthOr0_settlement__money(a, acc.index, 0) + nthOr0_settlement__money(b, acc.index, 0)) + acc.carry), 1000), (acc.digits + [remainder_settlement__money(((nthOr0_settlement__money(a, acc.index, 0) + nthOr0_settlement__money(b, acc.index, 0)) + acc.carry), 1000)]));
   var work := if |a| >= |b| then a else b;
   var current := AddFold(0, 0, []);
   AddSuffixValue(a, b, work, current);
@@ -1115,7 +1115,7 @@ lemma SubtractSuffixValue(a: seq<int>, b: seq<int>, work: seq<int>, current: Sub
     var p := (n: int, d: int) => 1000*n;
     var remainingA := a[current.index..];
     var remainingB := b[if current.index < |b| then current.index else |b|..];
-    var result := Std.Collections.Seq.FoldLeft((acc: SubtractFold, ignored: int) => SubtractFold((acc.index + 1), (if ((((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) - (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) - acc.borrow) < 0) then 1 else 0), (acc.digits + [(if ((((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) - (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) - acc.borrow) < 0) then ((((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) - (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) - acc.borrow) + 1000) else (((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) - (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) - acc.borrow))])), current, work);
+    var result := Std.Collections.Seq.FoldLeft((acc: SubtractFold, ignored: int) => SubtractFold((acc.index + 1), (if (((nthOr0_settlement__money(a, acc.index, 0) - nthOr0_settlement__money(b, acc.index, 0)) - acc.borrow) < 0) then 1 else 0), (acc.digits + [(if (((nthOr0_settlement__money(a, acc.index, 0) - nthOr0_settlement__money(b, acc.index, 0)) - acc.borrow) < 0) then (((nthOr0_settlement__money(a, acc.index, 0) - nthOr0_settlement__money(b, acc.index, 0)) - acc.borrow) + 1000) else ((nthOr0_settlement__money(a, acc.index, 0) - nthOr0_settlement__money(b, acc.index, 0)) - acc.borrow))])), current, work);
     |result.digits| == |current.digits| + |work| && result.digits[..|current.digits|] == current.digits &&
     0 <= result.borrow <= 1 &&
     (var tail := result.digits[|current.digits|..];
@@ -1124,7 +1124,7 @@ lemma SubtractSuffixValue(a: seq<int>, b: seq<int>, work: seq<int>, current: Sub
        Std.Collections.Seq.FoldLeft(h, 0, reverseAmount(remainingB)) - current.borrow)
   decreases |work|
 {
-  var f := (acc: SubtractFold, ignored: int) => SubtractFold((acc.index + 1), (if ((((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) - (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) - acc.borrow) < 0) then 1 else 0), (acc.digits + [(if ((((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) - (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) - acc.borrow) < 0) then ((((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) - (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) - acc.borrow) + 1000) else (((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) - (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) - acc.borrow))]));
+  var f := (acc: SubtractFold, ignored: int) => SubtractFold((acc.index + 1), (if (((nthOr0_settlement__money(a, acc.index, 0) - nthOr0_settlement__money(b, acc.index, 0)) - acc.borrow) < 0) then 1 else 0), (acc.digits + [(if (((nthOr0_settlement__money(a, acc.index, 0) - nthOr0_settlement__money(b, acc.index, 0)) - acc.borrow) < 0) then (((nthOr0_settlement__money(a, acc.index, 0) - nthOr0_settlement__money(b, acc.index, 0)) - acc.borrow) + 1000) else ((nthOr0_settlement__money(a, acc.index, 0) - nthOr0_settlement__money(b, acc.index, 0)) - acc.borrow))]));
   var result := Std.Collections.Seq.FoldLeft(f, current, work);
   if |work| > 0 {
     var i := current.index;
@@ -1217,7 +1217,7 @@ lemma AmountValueSubtract(a: seq<int>, b: seq<int>)
   if |a| < |b| {
     SubtractHighZero(a, b);
   }
-  var f := (acc: SubtractFold, ignored: int) => SubtractFold((acc.index + 1), (if ((((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) - (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) - acc.borrow) < 0) then 1 else 0), (acc.digits + [(if ((((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) - (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) - acc.borrow) < 0) then ((((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) - (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) - acc.borrow) + 1000) else (((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) - (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) - acc.borrow))]));
+  var f := (acc: SubtractFold, ignored: int) => SubtractFold((acc.index + 1), (if (((nthOr0_settlement__money(a, acc.index, 0) - nthOr0_settlement__money(b, acc.index, 0)) - acc.borrow) < 0) then 1 else 0), (acc.digits + [(if (((nthOr0_settlement__money(a, acc.index, 0) - nthOr0_settlement__money(b, acc.index, 0)) - acc.borrow) < 0) then (((nthOr0_settlement__money(a, acc.index, 0) - nthOr0_settlement__money(b, acc.index, 0)) - acc.borrow) + 1000) else ((nthOr0_settlement__money(a, acc.index, 0) - nthOr0_settlement__money(b, acc.index, 0)) - acc.borrow))]));
   var result := Std.Collections.Seq.FoldLeft(f, SubtractFold(0, 0, []), a);
   SubtractSuffixValue(a, b, a, SubtractFold(0, 0, []));
   assert a[0..] == a && b[if 0 < |b| then 0 else |b|..] == b;
