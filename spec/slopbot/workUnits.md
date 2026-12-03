@@ -31,7 +31,8 @@ leaving out a referenced pull request that can never join (next rule).
 Its bounds are a collection limit, not a scoring cap: an unfinished group
 stays pending and is never published in part. A candidate other than the
 request's own pull request that has more than 100 commits also keeps the
-group pending, and its evidence is not read, so one batch merge cannot run
+group pending, unless it was never merged (a later rule leaves it out), and
+its evidence is not read, so one batch merge cannot run
 the value Worker out of memory (operator decision, 2 December 2026). Each claim names a
 repository, commit and path. Every pull request that carries the same
 claim shares it. The group lists its sources in acceptance order, and a
@@ -131,6 +132,32 @@ pure def lawIntegrationCarrierNeverLeftOut(discovery: Discovery, acceptedAt: int
 pure def lawOnlyCarriersLeftOutAsPromotions(discovery: Discovery, acceptedAt: int, foundAt: int, intoIntegration: bool): bool =
   discovery != ByCarrier implies not(promotedCarrier(discovery, acceptedAt, foundAt, intoIntegration))
 pure val foundAtValues = Set(0, 1793491200, 1793491300)
+```
+
+### A candidate never merged that cannot be read whole is left out
+
+A candidate other than the request's own pull request is left out of the
+group, instead of keeping it pending, when it was never merged, carries no
+observed indirect acceptance, and either has too many commits to read or
+its own evidence is incomplete. A pull request closed without a merge
+accepted none of the group's commits and is valued as not merged, so it
+earns no credit for any claim it shares; such candidates are mostly stale
+branches that carry thousands of already-merged commits. A merged candidate
+that cannot be read whole, and the request's own pull request, still keep
+the group pending. A candidate that is left out is not a source of the
+group (operator decision, 3 December 2026).
+
+```quint
+pure def unreadUnmergedLeftOut(seed: bool, merged: bool, indirectlyAccepted: bool, readWhole: bool): bool =
+  not(seed) and not(merged) and not(indirectlyAccepted) and not(readWhole)
+pure def lawMergedCandidateNeverLeftOutUnread(seed: bool, indirectlyAccepted: bool, readWhole: bool): bool =
+  not(unreadUnmergedLeftOut(seed, true, indirectlyAccepted, readWhole))
+pure def lawSeedNeverLeftOutUnread(merged: bool, indirectlyAccepted: bool, readWhole: bool): bool =
+  not(unreadUnmergedLeftOut(true, merged, indirectlyAccepted, readWhole))
+pure def lawIndirectlyAcceptedNeverLeftOutUnread(seed: bool, merged: bool, readWhole: bool): bool =
+  not(unreadUnmergedLeftOut(seed, merged, true, readWhole))
+pure def lawReadableCandidateNeverLeftOutUnread(seed: bool, merged: bool, indirectlyAccepted: bool): bool =
+  not(unreadUnmergedLeftOut(seed, merged, indirectlyAccepted, true))
 ```
 
 ### A complete partition assigns every claim to exactly one outcome
