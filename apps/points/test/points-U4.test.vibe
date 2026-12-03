@@ -5,7 +5,7 @@ import { outboundVia } from "@repo/platform/http"
 import { settableClock } from "@repo/platform/testing/clock"
 import { type OpenReference, collectOpen, identities } from "../src/census/collect.vibe"
 import { collectedTargets, fetchRegistry, recordedRepositories, registeredProjects, registryAnswer } from "../src/census/projects.vibe"
-import { type RecollectionCause, assertReviewCensusStable, collectReviewCensus, recollectedOnce } from "../src/census/reviews.vibe"
+import { type RecollectionCause, assertReviewCensusStable, collectReviewCensus, reconcileReviewCensus, recollectedOnce } from "../src/census/reviews.vibe"
 import { keptRepositories } from "../src/ingestion/discussions.vibe"
 import { Graphql, SourceNodeUnavailable, graphqlClient } from "../src/ingestion/graphql.vibe"
 import { atomicWrite } from "../src/snapshot/files.vibe"
@@ -247,5 +247,15 @@ it.live('A changed review census recollects every source once and a second chang
       stopped: "ReviewCensusChanged",
       churned: [1, 2],
     })
+    const census = try collectReviewCensus([pull])
+    const counted = census.get(pull.id)?.reviewCount ?? -1
+    clock.advance(3_600_000)
+    try Effect.try(() => world.fake.world.addComment(repository, 4, { author: "grace", body: "A note that moves only the update time." }))
+    const hydrated = try collectReviewCensus([pull])
+    clock.advance(3_600_000)
+    try Effect.try(() => world.fake.world.addComment(repository, 4, { author: "grace", body: "Another note that moves only the update time." }))
+    const detail = { id: pull.id, updatedAt: hydrated.get(pull.id)?.updatedAt ?? "", reviews: Array.from({ length: counted }, () => ({ state: "APPROVED" })) }
+    const reconciled = try reconcileReviewCensus(census, [detail])
+    try same(reconciled.get(pull.id)?.reviewCount, counted)
   }
 })

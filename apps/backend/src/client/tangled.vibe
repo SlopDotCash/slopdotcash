@@ -1,0 +1,26 @@
+// spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"; spec/backend/tangledLink.md, "The list of links is public and holds no token"; spec/backend/tangledLink.md, "Starting and finishing a link is on only when its setting says on and both secrets are present"
+import { type AnyRoute, route } from "@repo/platform/route"
+
+export schema TangledLinkStart { readonly handle: string }
+export schema TangledLinkStarted { readonly authorizationUrl: string }
+export schema TangledLinkEntry { readonly did: string; readonly githubId: string; readonly githubNodeId: string; readonly githubLogin: string; readonly linkedAt: string }
+export schema TangledLinks { readonly links: ReadonlyArray<TangledLinkEntry> }
+export schema TangledOwnLink { readonly did: string; readonly handle: string; readonly linkedAt: string }
+export schema TangledLinkMine { readonly link: TangledOwnLink | null }
+export schema TangledUnlinked { readonly unlinked: boolean }
+
+export schema TangledLinkOutcome = "linked" | "cancelled" | "failed" | "taken"
+
+export const tangledLinkReturnPath = "/account"
+export const tangledLinkOutcomeParameter = "tangled"
+export const tangledLinkReturnFragment = "tangled"
+
+const link = { access: "public", rejected: "tangled_link_unavailable", cache: "no-store" } as const
+
+export const tangledLinks = route({ method: "GET", path: "/api/v1/tangled-links", access: "public", limitKib: 1, request: undefined, answer: TangledLinks, rejected: "not_found", cache: { browserSeconds: 300 } })
+export const tangledLinkStart = route({ ...link, method: "POST", path: "/api/v1/tangled-link/start", limitKib: 1, request: TangledLinkStart, answer: TangledLinkStarted })
+export const tangledLinkCallback = route({ ...link, method: "GET", path: "/api/v1/tangled-link/callback", limitKib: 1, request: undefined, answer: Schema.String })
+export const tangledLinkMine = route({ ...link, method: "GET", path: "/api/v1/tangled-link", limitKib: 1, request: undefined, answer: TangledLinkMine })
+export const tangledUnlink = route({ ...link, method: "DELETE", path: "/api/v1/tangled-link", limitKib: 1, request: undefined, answer: TangledUnlinked })
+
+export const api: ReadonlyArray<AnyRoute> = [tangledLinks, tangledLinkStart, tangledLinkCallback, tangledLinkMine, tangledUnlink]

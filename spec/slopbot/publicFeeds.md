@@ -29,8 +29,8 @@ item node ID) and an optional `history`, which may only be `1`. `GET
 /v1/value-assessments` and `GET /v1/work-unit-assessments` need a
 registered history `repository` (or, without it, a `repositoryNodeId` of 1
 to 100 of `[A-Za-z0-9_=-]`), a `pull` number in decimal from 1 without a
-leading zero, and an optional `after` sequence in decimal from 0, each a
-safe integer. Any other request is 400 with its route's error text
+leading zero (a whole-journal request, below, takes none), and an optional
+`after` sequence in decimal from 0, each a safe integer. Any other request is 400 with its route's error text
 (`Invalid penalty query` or `Invalid value-history query`). Each page reads
 one row more than 100 to know whether a next page exists and returns at
 most 100, ordered by item node ID or by sequence, with the next cursor
@@ -45,19 +45,25 @@ type FeedRoute = HealthFeed | PenaltiesFeed | ValueHistoryFeed | WorkUnitHistory
 type HistoryFlag = FlagAbsent | FlagOne | FlagOther
 type FeedQuery = { route: FeedRoute, isGet: bool, registered: bool, cursorWellFormed: bool, historyFlag: HistoryFlag,
   nodeIdConflict: bool, pullWellFormed: bool, pull: int, afterWellFormed: bool, after: int, throughPresent: bool,
-  throughWellFormed: bool, through: int }
+  throughWellFormed: bool, through: int, journalFlag: HistoryFlag, pullPresent: bool }
 type FeedAnswer = { httpStatus: int, schemaId: str, noStore: bool, pageLimit: int }
 pure val feedPageSize = 100
 pure def penaltyQueryValid(q: FeedQuery): bool = q.cursorWellFormed and q.historyFlag != FlagOther
-pure def historyQueryValid(q: FeedQuery): bool =
+pure def pullQueryValid(q: FeedQuery): bool =
   val joint = q.route == WorkUnitHistoryFeed
   not(q.nodeIdConflict) and q.pullWellFormed and q.pull > 0 and q.afterWellFormed and q.after >= 0 and
   not(joint and q.after > 0 and not(q.throughPresent)) and
   (not(joint) or not(q.throughPresent) or (q.throughWellFormed and q.through >= q.after))
+pure def journalQueryValid(q: FeedQuery): bool =
+  not(q.nodeIdConflict) and not(q.pullPresent) and q.afterWellFormed and q.after >= 0 and
+  not(q.after > 0 and not(q.throughPresent)) and
+  (not(q.throughPresent) or (q.throughWellFormed and q.through >= q.after))
+pure def historyQueryValid(q: FeedQuery): bool =
+  if (q.journalFlag == FlagOne) journalQueryValid(q) else q.journalFlag == FlagAbsent and pullQueryValid(q)
 pure def feedSchema(q: FeedQuery): str =
   if (q.route == PenaltiesFeed) (if (q.historyFlag == FlagOne) "slop-penalty-history:v1" else "slop-penalties:v1")
-  else if (q.route == ValueHistoryFeed) "slop-value-history:v1"
-  else if (q.route == WorkUnitHistoryFeed) "slop-work-unit-history:v1"
+  else if (q.route == ValueHistoryFeed) (if (q.journalFlag == FlagOne) "slop-value-journal:v1" else "slop-value-history:v1")
+  else if (q.route == WorkUnitHistoryFeed) (if (q.journalFlag == FlagOne) "slop-work-unit-journal:v1" else "slop-work-unit-history:v1")
   else ""
 pure def feedQueryValid(q: FeedQuery): bool =
   if (q.route == PenaltiesFeed) penaltyQueryValid(q) else historyQueryValid(q)
@@ -79,14 +85,19 @@ pure def lawPageNeverExceedsSize(available: int): bool =
   available >= 0 implies (pageRecords(available) <= feedPageSize and (hasNextPage(available) iff available > pageRecords(available)))
 pure val penaltyQuery: FeedQuery = { route: PenaltiesFeed, isGet: true, registered: true, cursorWellFormed: true,
   historyFlag: FlagAbsent, nodeIdConflict: false, pullWellFormed: false, pull: 0, afterWellFormed: true, after: 0,
-  throughPresent: false, throughWellFormed: false, through: 0 }
-pure val historyQuery: FeedQuery = { ...penaltyQuery, route: ValueHistoryFeed, pullWellFormed: true, pull: 12 }
+  throughPresent: false, throughWellFormed: false, through: 0, journalFlag: FlagAbsent, pullPresent: false }
+pure val historyQuery: FeedQuery = { ...penaltyQuery, route: ValueHistoryFeed, pullWellFormed: true, pull: 12, pullPresent: true }
+pure val journalQuery: FeedQuery = { ...penaltyQuery, route: ValueHistoryFeed, journalFlag: FlagOne }
 pure val sampleQueryValues = Set(penaltyQuery, { ...penaltyQuery, historyFlag: FlagOne },
   { ...penaltyQuery, historyFlag: FlagOther }, { ...penaltyQuery, registered: false },
   { ...penaltyQuery, cursorWellFormed: false }, historyQuery, { ...historyQuery, pull: 0 },
   { ...historyQuery, route: WorkUnitHistoryFeed, after: 5 },
   { ...historyQuery, route: WorkUnitHistoryFeed, after: 5, throughPresent: true, throughWellFormed: true, through: 9 },
-  { ...historyQuery, nodeIdConflict: true }, { ...historyQuery, isGet: false }, { ...penaltyQuery, route: HealthFeed })
+  { ...historyQuery, nodeIdConflict: true }, { ...historyQuery, isGet: false }, { ...penaltyQuery, route: HealthFeed },
+  journalQuery, { ...journalQuery, route: WorkUnitHistoryFeed }, { ...journalQuery, journalFlag: FlagOther },
+  { ...journalQuery, pullWellFormed: true, pull: 12, pullPresent: true }, { ...journalQuery, after: 5 },
+  { ...journalQuery, route: WorkUnitHistoryFeed, after: 5, throughPresent: true, throughWellFormed: true, through: 9 },
+  { ...journalQuery, throughPresent: true, throughWellFormed: true, through: 3 }, { ...historyQuery, journalFlag: FlagOther })
 pure val availableValues = Set(0, 100, 101)
 ```
 
@@ -101,7 +112,8 @@ version; an existing id never changes meaning.
 pure def lawSchemaIdsArePublished(sampleQuery: FeedQuery): bool =
   val schema = feedSchema(sampleQuery)
   schema == "" or schema == "slop-penalties:v1" or schema == "slop-penalty-history:v1" or
-    schema == "slop-value-history:v1" or schema == "slop-work-unit-history:v1"
+    schema == "slop-value-history:v1" or schema == "slop-work-unit-history:v1" or
+    schema == "slop-value-journal:v1" or schema == "slop-work-unit-journal:v1"
 pure def lawHistoryFlagSelectsHistorySchema(sampleQuery: FeedQuery): bool =
   (sampleQuery.route == PenaltiesFeed and sampleQuery.historyFlag == FlagOne) implies
     feedSchema(sampleQuery) == "slop-penalty-history:v1"
@@ -122,6 +134,55 @@ pure def lawLaterJointPageNeedsThrough(sampleQuery: FeedQuery): bool =
 pure def lawThroughNeverBeforeAfter(sampleQuery: FeedQuery): bool =
   (sampleQuery.route == WorkUnitHistoryFeed and sampleQuery.throughPresent and sampleQuery.through < sampleQuery.after)
     implies not(feedQueryValid(sampleQuery))
+```
+
+### A whole-journal page serves one registered repository's records up to a through bound
+
+The operator decision of 1 December 2026: a collection may read a
+repository's journals whole instead of asking once for every pull request.
+On `/v1/value-assessments` and `/v1/work-unit-assessments`, `journal`, which
+may only be `1`, asks for the registered repository's whole journal in place
+of one pull request's history: every value record of that repository, or
+every joint record that names a source in that repository together with all
+of its predecessors. The request takes no `pull`. It takes an optional
+`after` sequence and a `through` sequence under the rule of the joint page:
+the first page may omit `through` and takes the journal's current maximum,
+a later page needs it, and a `through` above the stored maximum is refused
+as unavailable. The answer carries `slop-value-journal:v1` or
+`slop-work-unit-journal:v1`, `repository`, `repositoryNodeId`, the records
+after `after` up to `through` in sequence order, `nextAfter` while more
+remain, `throughSequence` and `totalRecords`, the count of the repository's
+records up to `through`, in the bytes the pull request pages publish. A
+page holds at most 100 records and stops early once the record JSON it
+already holds reaches 1,000,000 bytes, so a page always holds at least one
+record when any remains. Every other rule of the history feeds applies:
+the registered repository, the validated cursor, `no-store` and the 400 and
+503 answers.
+
+```quint
+pure val journalPageBytes = 1000000
+pure def journalRowFits(position: int, bytesBefore: int): bool =
+  position == 0 or (position > 0 and position < feedPageSize and bytesBefore < journalPageBytes)
+pure def lawJournalTakesNoPull(sampleQuery: FeedQuery): bool =
+  (sampleQuery.journalFlag == FlagOne and sampleQuery.pullPresent and
+    (sampleQuery.route == ValueHistoryFeed or sampleQuery.route == WorkUnitHistoryFeed)) implies not(feedQueryValid(sampleQuery))
+pure def lawLaterJournalPageNeedsThrough(sampleQuery: FeedQuery): bool =
+  (sampleQuery.journalFlag == FlagOne and sampleQuery.after > 0 and not(sampleQuery.throughPresent) and
+    (sampleQuery.route == ValueHistoryFeed or sampleQuery.route == WorkUnitHistoryFeed)) implies not(feedQueryValid(sampleQuery))
+pure def lawJournalFlagOnlyOne(sampleQuery: FeedQuery): bool =
+  (sampleQuery.journalFlag == FlagOther and
+    (sampleQuery.route == ValueHistoryFeed or sampleQuery.route == WorkUnitHistoryFeed)) implies not(feedQueryValid(sampleQuery))
+pure def lawJournalFlagSelectsJournalSchema(sampleQuery: FeedQuery): bool =
+  (sampleQuery.journalFlag == FlagOne implies
+    ((sampleQuery.route == ValueHistoryFeed implies feedSchema(sampleQuery) == "slop-value-journal:v1") and
+     (sampleQuery.route == WorkUnitHistoryFeed implies feedSchema(sampleQuery) == "slop-work-unit-journal:v1"))) and
+  (sampleQuery.journalFlag != FlagOne implies
+    (feedSchema(sampleQuery) != "slop-value-journal:v1" and feedSchema(sampleQuery) != "slop-work-unit-journal:v1"))
+pure def lawFirstJournalRowAlwaysFits(bytesBefore: int): bool = journalRowFits(0, bytesBefore)
+pure def lawJournalPageNeverExceedsSize(position: int, bytesBefore: int): bool =
+  journalRowFits(position, bytesBefore) implies (position >= 0 and position < feedPageSize)
+pure val positionValues = Set(0, 1, 99, 100)
+pure val bytesBeforeValues = Set(0, 999999, 1000000)
 ```
 
 ### The per-repository summary counts reviewed, blocked, labeled, closed, reopened and appealed items from D1 only

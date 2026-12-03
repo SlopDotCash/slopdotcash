@@ -30,6 +30,7 @@ import { feeSolana } from "../src/solana/client.vibe"
 import { wrappedSol } from "../src/solana/wire.vibe"
 import { factsFor, generationInstance, generationNames, journalDatabase } from "./support/journal.ts"
 import { logged, same } from "./support/checks.vibe"
+import { signedIn } from "../src/sender.auth.vibe"
 
 service Fixture { readonly db: D1Database }
 
@@ -112,10 +113,10 @@ function chainStand(stand: Stand, base: Instance) {
 
 effect function runtimeFor(mode: Mode, network: Network) {
   const config: WorkerConfig = { source: 1, converterMode: mode, buybackMode: "Off", networks: [network], keys: mode === "Live" ? [network] : [], nativeLimits: [network], evmWallet: 1, solanaWallet: 2 }
-  let runtime: Runtime = try apply(initial, { type: "setReleaseVariable", variable: true }, "Owner")
+  let runtime: Runtime = try apply(initial, { type: "setReleaseVariable", variable: true }, signedIn("Owner"))
   if (mode === "Off") return runtime
-  runtime = try apply(runtime, { type: "publish", config }, "ReleaseWorkflow")
-  return mode === "Live" ? try apply(runtime, { type: "verifyReadiness", network }, "Owner") : runtime
+  runtime = try apply(runtime, { type: "publish", config }, signedIn("ReleaseWorkflow"))
+  return mode === "Live" ? try apply(runtime, { type: "verifyReadiness", network }, signedIn("Owner")) : runtime
 }
 
 interface World {

@@ -6,7 +6,12 @@ import { bundle, database, migrate, startWorker } from "@repo/platform/testing"
 import { migrationsDir, repoRoot } from "@repo/platform/testing/paths"
 import type { ProviderCall } from "@repo/platform/testing/providers"
 import { QualificationFailed, qualifyValueModels } from "../src/programs/qualify.vibe"
-import { consumePendingValueRequests } from "../src/value/inference/consumer.vibe"
+import type { QueueMessage } from "@repo/platform/bindings"
+import type { Handled } from "../src/jobs/retry.vibe"
+import { settle } from "../src/jobs/retry.vibe"
+import type { Job } from "../src/jobs/job.vibe"
+import { consumeValueJob } from "../src/value/inference/consumer.vibe"
+import { consumePendingValueRequests, dispatchedValueJobs } from "./support/valueJobs.vibe"
 import { type World, installed, qualificationProviders, repository, requested, revised, runOn, scripted, seeded, services, unresolvedVerdict } from "./support/inferenceWorker.vibe"
 
 module isolatedProgram {
@@ -251,4 +256,59 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
       calls: 4,
     })
   }, { timeout: 300_000 })
+
+  it.effect('One run sends every due request as its own value job, and a job cut off holds only its own claim until its lease ends (spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/jobQueue.md, "A value job runs at most once and leaves recovery to its claim\'s lease")', () => effect {
+    const { db } = try Journey
+    const ids = ["queued-91", "queued-92", "queued-93"]
+    try batch(ids.flatMap((id, index) => requested(id, 91 + index, `2026-11-11T00:0${index}:00.000Z`)))
+    const mine = (jobs: ReadonlyArray<Job>) => jobs.filter((job) => ids.includes(job.deliveryId))
+    const handle = (job: Job) => effect {
+      if (job.kind === "value") try consumeValueJob(job)
+      const done: Handled = "Done"
+      return done
+    }
+    const delivered = (job: Job, attempts: number) => {
+      const message: QueueMessage = { id: `${job.deliveryId}-${attempts}`, body: job, attempts, ack: () => undefined, retry: () => undefined }
+      return settle(message, handle)
+    }
+    const sent = mine(try dispatchedValueJobs())
+    const [first, cutOff, third] = sent
+    if (first === undefined || cutOff === undefined || third === undefined) return try die(new Error("three value jobs were not sent"))
+    const settledFirst = try delivered(first, 1)
+    const settledThird = try delivered(third, 1)
+    const redelivered = try delivered(cutOff, 2)
+    const states = () => effect {
+      return try (try D1).all(sql`SELECT p.delivery_id AS id, p.state, p.outcome FROM slopbot_value_processing p WHERE p.delivery_id IN ('queued-91', 'queued-92', 'queued-93') ORDER BY p.delivery_id`)
+    }
+    const afterRun = try states()
+    const whileLeased = mine(try dispatchedValueJobs()).map((job) => job.deliveryId)
+    try promise(() => db.prepare("UPDATE slopbot_value_processing SET lease_until = '2000-01-01T00:00:00.000Z' WHERE delivery_id = 'queued-92'").run())
+    const reclaimed = mine(try dispatchedValueJobs())
+    for (const job of reclaimed) try delivered(job, 1)
+    try same({
+      sent: sent.map((job) => job.deliveryId),
+      tokens: new Set(sent.map((job) => job.kind === "value" ? job.claimToken : "")).size,
+      settled: [settledFirst, settledThird, redelivered],
+      afterRun,
+      whileLeased,
+      reclaimed: reclaimed.map((job) => [job.deliveryId, job.kind === "value" && cutOff.kind === "value" && job.claimToken !== cutOff.claimToken]),
+      final: try states(),
+    }, {
+      sent: ids,
+      tokens: 3,
+      settled: [undefined, undefined, undefined],
+      afterRun: [
+        { id: "queued-91", state: "completed", outcome: "missing" },
+        { id: "queued-92", state: "running", outcome: null },
+        { id: "queued-93", state: "completed", outcome: "missing" },
+      ],
+      whileLeased: [],
+      reclaimed: [["queued-92", true]],
+      final: [
+        { id: "queued-91", state: "completed", outcome: "missing" },
+        { id: "queued-92", state: "completed", outcome: "missing" },
+        { id: "queued-93", state: "completed", outcome: "missing" },
+      ],
+    })
+  })
 })

@@ -193,6 +193,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const published = try read("wallet-claims/actors/202/current")
     const nobody = try read("wallet-claims/actors/999/current")
     const byId = try read(`wallet-claims/${first}`)
+    const byIdCrossOrigin = try read(`wallet-claims/${first}`, { origin: "https://slop.test" })
     const unproven = try read(`wallet-claims/${first}/possession`)
 
     const firstChallenge = try trace(`wallet-claims/${first}/possession-challenge`, contributor)
@@ -229,7 +230,8 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
 
     try same({
       registered: [anonymous.status, created.status, field(created, "source"), field(created, "supersedesClaimId"), unchanged.status, text(unchanged, "claimId") === first, outcome(stale)],
-      reads: [current.status, text(current, "claimId") === first, published.status, published.headers["cache-control"], nobody.status, nobody.body, byId.status, byId.headers["cache-control"], field(unproven, "state")],
+      reads: [current.status, text(current, "claimId") === first, published.status, published.headers["cache-control"], published.headers.vary, nobody.status, nobody.body, byId.status, byId.headers["cache-control"], byId.headers.vary, field(unproven, "state")],
+      crossOrigin: [byIdCrossOrigin.status, byIdCrossOrigin.headers["access-control-allow-origin"], byIdCrossOrigin.headers.vary, byIdCrossOrigin.headers["cache-control"]],
       possession: [firstChallenge.status, outcome(forgedSigner), field(forgedSigner, "message"), outcome(burned), secondChallenge.status, attested.status, field(attested, "state"), repeated.status, field(repeated, "state"), field(proven, "state"), proven.headers["cache-control"]],
       unsignable: [offCurveClaim.status, outcome(unsignable)],
       smallOrder: [smallOrderClaim.status, smallOrderChallenge.status, outcome(smallOrderForged), field(smallOrderForged, "message")],
@@ -239,7 +241,8 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       audits,
     }, {
       registered: [401, 201, "d1_registry", null, 200, true, [409, "stale_wallet_claim"]],
-      reads: [200, true, 200, "public, max-age=60, must-revalidate", 200, null, 200, "public, max-age=31536000, immutable", "unproven"],
+      reads: [200, true, 200, "public, max-age=60, must-revalidate", "Origin", 200, null, 200, "public, max-age=31536000, immutable", "Origin", "unproven"],
+      crossOrigin: [200, "https://slop.test", "Origin", "public, max-age=31536000, immutable"],
       possession: [201, [400, "invalid_possession_proof"], "Wallet possession signature is invalid", [409, "possession_challenge_unavailable"], 201, 201, "proven", 200, "proven", "proven", "public, max-age=60, must-revalidate"],
       unsignable: [201, [409, "address_not_signable"]],
       smallOrder: [201, 201, [400, "invalid_possession_proof"], "Wallet possession signature is invalid"],

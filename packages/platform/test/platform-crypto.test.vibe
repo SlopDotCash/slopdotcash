@@ -171,6 +171,7 @@ layer(webCrypto)((it) => {
     const otherMethod = try verdict({ ...request, method: "PUT" }, keys)
     const unknownKey = try verdict(request, strangers)
     const missing = try verdict({ ...request, headers: { ...headers, "x-slop-vetting-timestamp": "16 Nov 2026" } }, keys)
+    const rolledOverDate = try verdict({ ...request, headers: { ...headers, "x-slop-vetting-timestamp": "2026-02-31T12:00:00Z" } }, keys)
     try TestClock.setTime(signedAt + 300_000)
     const lastMoment = try verdict(request, keys)
     try TestClock.setTime(signedAt + 300_001)
@@ -178,8 +179,9 @@ layer(webCrypto)((it) => {
     try TestClock.setTime(signedAt - 300_001)
     const future = try verdict(request, keys)
     const unsignable = signedHeaders({ key, method: "POST", path: "/api/v1/projects/p1", body }) catch (error) => error._tag
+    const malformedPath = signedHeaders({ key, method: "POST", path: "http://[invalid", body }) catch (error) => error._tag
     try same(
-      { headers: Object.keys(headers).sort(), timestamp: headers["x-slop-vetting-timestamp"], keyCount: keys.size, broken: broken.size, accepted, changedBody, otherPath, otherMethod, unknownKey, missing, lastMoment, expired, future, unsignable },
+      { headers: Object.keys(headers).sort(), timestamp: headers["x-slop-vetting-timestamp"], keyCount: keys.size, broken: broken.size, accepted, changedBody, otherPath, otherMethod, unknownKey, missing, rolledOverDate, lastMoment, expired, future, unsignable, malformedPath },
       {
         headers: ["x-slop-vetting-key", "x-slop-vetting-signature", "x-slop-vetting-timestamp"],
         timestamp: "2026-11-16T12:00:00.000Z",
@@ -191,10 +193,12 @@ layer(webCrypto)((it) => {
         otherMethod: "signature",
         unknownKey: "unknownKey",
         missing: "missing",
+        rolledOverDate: "missing",
         lastMoment: { keyId: try sha256Hex(bytes(first.publicKey)) },
         expired: "expired",
         future: "future",
         unsignable: "UnsignablePath",
+        malformedPath: "UnsignablePath",
       },
     )
   })

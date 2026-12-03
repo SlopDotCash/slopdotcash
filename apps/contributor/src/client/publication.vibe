@@ -34,6 +34,8 @@ const guideNames = ["skill.md", "mission.md", "codex.md", "claude.md", "claude-c
 export const artifactNames: ReadonlyArray<string> = [
   ...guideNames,
   ...guideNames.map((name) => `review-${name}`),
+  "references/:file",
+  "review-references/:file",
   "terms.json",
   "SKILL.md",
   "review/SKILL.md",

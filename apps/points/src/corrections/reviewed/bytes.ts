@@ -13,7 +13,9 @@ export function commitObjectId(raw: string): string {
 
 /** @throws {never} */
 export function base64Bytes(text: string): Uint8Array | null {
-  return base64.test(text) ? new Uint8Array(Buffer.from(text, "base64")) : null;
+  if (!base64.test(text)) return null;
+  const decoded = Buffer.from(text, "base64");
+  return decoded.toString("base64") === text ? new Uint8Array(decoded) : null;
 }
 
 /** @throws {never} */
@@ -52,6 +54,7 @@ export function sealedFrame(key: Uint8Array, nonce: Uint8Array, aad: string, pla
 
 /** @throws {never} */
 export function openedFrame(key: Uint8Array, nonce: Uint8Array, aad: string, frame: Uint8Array): Uint8Array | null {
+  if (nonce.length !== 12 || frame.length < 28 || !sameBytes(frame.subarray(0, 12), nonce)) return null;
   try {
     const decipher = createDecipheriv("aes-256-gcm", key, nonce);
     decipher.setAAD(Buffer.from(aad));

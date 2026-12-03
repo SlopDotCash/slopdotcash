@@ -8,6 +8,7 @@ import type { SlotStorage } from "../core/slots.ts"
 import { type EvmVault, type Evidence, type TransferReview, batchProgress, checkBatchDeposit, sendBatch } from "./evmVault.vibe"
 import { type EvmBatchPlan, planOf, planText } from "./ownerPlans.schema.ts"
 import { keptOrChanged, sameSlot, slotChangedMessage, slotKeeper, storageBlockedMessage, unreadableMessage } from "./slotKeeper.vibe"
+import { signedIn } from "../../sender.auth.vibe"
 
 export type { Batch, BatchCapability }
 
@@ -69,7 +70,7 @@ export effect function batchFlow(storage: SlotStorage | undefined, key: string) 
   const machine = try machineOver(load, keep)
 
   effect function sent(event: Event, by: number) {
-    return try keptOrChanged(Effect.ignore(machine.send(event, by)))
+    return try keptOrChanged(Effect.ignore(machine.send(event, signedIn(by))))
   }
 
   effect function stopped(message: string) {

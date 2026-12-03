@@ -106,7 +106,8 @@ export effect function reopenKeptFee(appealKey: string, at: string) {
             AND EXISTS (SELECT 1 FROM slopbot_actions c WHERE c.repository_id = a.repository_id
               AND c.item_node_id = a.item_node_id AND c.action = 'close'))
         AND NOT EXISTS (
-          SELECT 1 FROM submission_fee_sends s, json_each(s.deposits) e
+          SELECT 1 FROM (SELECT network, deposits, state FROM submission_fee_sends
+            UNION ALL SELECT network, deposits, state FROM submission_fee_solana_sends) s, json_each(s.deposits) e
           WHERE s.network = submission_fee_items.paid_network
             AND s.state IN ('submitted', 'unknown', 'finalized')
             AND json_extract(e.value, '$.id') = submission_fee_items.paid_deposit_id)`,

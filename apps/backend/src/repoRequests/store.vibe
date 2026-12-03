@@ -3,6 +3,7 @@ import { isoAt, millisOf } from "@repo/platform/clock"
 import { type RowMismatch, decoded, first, rows, sql } from "@repo/platform/d1"
 import { type Aggregate, type Decision, type Rows, load, update } from "@repo/platform/stored"
 import { type Event, type NotAState, type RepoFlag, type RepoRequests, apply, boardLimit, decodeEvent, decodeState, flagOf, live } from "../../gen/backend__repoRequests.effect.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 schema FlagRow { repo_id: string; github_id: string; full_name: string; created_at: string; flagged_at: string; expires_at: string; withdrawn_at: string | null }
 schema CountRow { n: number }
@@ -51,7 +52,7 @@ effect function writesFor(current: RepoRequests, next: RepoRequests, event: Even
 }
 
 effect function decide(current: RepoRequests, event: Event, by: string) {
-  const next = try apply(current, event, by)
+  const next = try apply(current, event, signedIn(by))
   return { value: next, writes: try writesFor(current, next, event, by) } satisfies Decision<RepoRequests>
 }
 

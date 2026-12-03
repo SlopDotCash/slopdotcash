@@ -74,8 +74,10 @@ pure def lawOrbioVerdictAfterADenialNeverBlocks(d: Denial): bool = d.orbioServed
 
 Every five-minute run selects at most 100 due blocks whose review is still
 failed under the block's own claim, whose installation is active and that
-have no dispatch record. It sends the stored identifier-only job first and
-then writes the dispatch record. A lost record lets a later run send the
+have no dispatch record. The shell sends the stored identifier-only job first
+and then writes the dispatch record (the abstract model represents `sendResume`
+and `recordDispatch` as separate transitions enabled whenever the block is
+`resumable`). A lost record lets a later run send the
 job again; the review claim and completed-revision check absorb the
 duplicate. A later claim of the same key makes an older block obsolete.
 Once a block is due and its installation active, the run eventually

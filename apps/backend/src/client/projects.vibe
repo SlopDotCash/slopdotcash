@@ -1,6 +1,7 @@
-// spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/backend/revisionReceipts.md, "A revision receipt serves manifest text whose SHA-256 equals the approved revision digest"; spec/frontend/projections.md, "The merge line stays hidden until a repository is read, and a failed read shows its date"; spec/backend/mergeActivity.md, "Wanted issues are read with the activity and their label is created once"; spec/backend/intakeCap.md, "The count takes every open outside pull request that is not a draft, answered or not"
+// spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/backend/revisionReceipts.md, "A revision receipt serves manifest text whose SHA-256 equals the approved revision digest"; spec/frontend/projections.md, "The merge line stays hidden until a repository is read, and a failed read shows its date"; spec/backend/mergeActivity.md, "Wanted issues are read with the activity and their label is created once"; spec/backend/intakeCap.md, "The count takes every open outside pull request that is not a draft, answered or not"; spec/backend/projectFeed.md, "A feed holds at most five recent posts with at most ten replies each, kept for five minutes"
 import { type AnyRoute, route } from "@repo/platform/route"
 import { AppealState } from "@repo/ports/security"
+import { feedCacheSeconds } from "../../gen/backend__projectFeed.effect.vibe"
 
 export schema RestrictionState = "quarantined" | "banned"
 export { AppealState }
@@ -85,6 +86,27 @@ export schema MergeActivityAnswer {
   readonly projects: ReadonlyArray<MergeProject>
 }
 
+export schema FeedReply {
+  readonly key: string
+  readonly handle: string
+  readonly text: string
+  readonly byProject: boolean
+}
+
+export schema FeedPost {
+  readonly url: string
+  readonly postedAt: string
+  readonly text: string
+  readonly repostOf: string | null
+  readonly replies: ReadonlyArray<FeedReply>
+}
+
+export schema ProjectFeedAnswer {
+  readonly schema: "slop-project-feed-v1"
+  readonly projectId: string
+  readonly posts: ReadonlyArray<FeedPost>
+}
+
 const listCache = { browserSeconds: 0, edgeSeconds: 30 } as const
 const projectContract = { "x-slop-project-api-contract": "project-registry-v1" } as const
 
@@ -95,4 +117,6 @@ export const revisionReceipt = route({ method: "GET", path: "/api/v1/project-rev
 
 export const mergeActivity = route({ method: "GET", path: "/api/v1/merge-activity", access: "public", limitKib: 1, request: undefined, answer: MergeActivityAnswer, rejected: "not_found", cache: { browserSeconds: 300 } })
 
-export const api: ReadonlyArray<AnyRoute> = [publicProjects, publicRevisions, publicProject, revisionReceipt, mergeActivity]
+export const projectFeed = route({ method: "GET", path: "/api/v1/project-feed/:id", access: "public", limitKib: 1, request: undefined, answer: ProjectFeedAnswer, rejected: "not_found", cache: { browserSeconds: 60, edgeSeconds: feedCacheSeconds } })
+
+export const api: ReadonlyArray<AnyRoute> = [publicProjects, publicRevisions, publicProject, revisionReceipt, mergeActivity, projectFeed]

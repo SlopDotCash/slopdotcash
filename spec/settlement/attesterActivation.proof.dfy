@@ -4,10 +4,10 @@ lemma ReleasedHistoricalNetworks(s: Activation, on: seq<operations__escrowQualif
 }
 
 lemma releaseSwitches_ensures(s: Activation, on: seq<operations__escrowQualification_Network>, by_: Actor)
+  ensures (inv(s) ==> canReleaseSwitches(s, on, by_) ==> alwaysSwitchNeedsActivatedLane(releaseSwitches(s, on, by_)))
   ensures (inv(s) ==> canReleaseSwitches(s, on, by_) ==> alwaysHistoricalNetworksAreReviewed(releaseSwitches(s, on, by_)))
   ensures (inv(s) ==> canReleaseSwitches(s, on, by_) ==> alwaysNetworkListIsSwitchedOn(releaseSwitches(s, on, by_)))
   ensures (inv(s) ==> canReleaseSwitches(s, on, by_) ==> alwaysLedgerShape(releaseSwitches(s, on, by_)))
-  ensures (inv(s) ==> canReleaseSwitches(s, on, by_) ==> alwaysSwitchNeedsActivatedLane(releaseSwitches(s, on, by_)))
   ensures (inv(s) ==> canReleaseSwitches(s, on, by_) ==> stepEvidenceOnlyGrows(s, releaseSwitches(s, on, by_)))
   ensures (inv(s) ==> canReleaseSwitches(s, on, by_) ==> stepHistoricalNetworksCannotReturn(s, releaseSwitches(s, on, by_)))
   ensures (inv(s) ==> canReleaseSwitches(s, on, by_) ==> stepSecretReadOnlyWhenSwitchedOn(s, releaseSwitches(s, on, by_)))

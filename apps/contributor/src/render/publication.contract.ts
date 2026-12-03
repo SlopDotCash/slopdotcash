@@ -3,7 +3,7 @@ import { Arbitrary, Equal, Hash, Option, Schema } from "effect";
 import { contract } from "vibestack/testing";
 import { type Role, contributionFields, publicSiteOrigin, templatePaths } from "./fields.ts";
 import { type GuideRequest, type InstallGuide, installClients, renderInstallGuide } from "./installGuide.ts";
-import { type Publication, type PublicationInput, buildProjectPublication } from "./publication.ts";
+import { type Publication, type PublicationInput, buildProjectPublication, isReferencePath } from "./publication.ts";
 import { type SkillFile, generatedSkillName } from "./render.ts";
 import { type TemplateGroup, type TemplateIndex, acceptedRevisions, rendererSourcePaths, sha256Hex, sourceRepository, templateSha256 } from "./templateIndex.ts";
 
@@ -104,13 +104,15 @@ const prefixOf = (role: Role) => (role === "reviewer" ? "review-" : "");
 const projectIdIn = (input: PublicationInput) =>
   Option.match(Schema.decodeUnknownOption(Schema.Struct({ id: Schema.String }))(input.manifest), { onNone: () => "", onSome: ({ id }) => id });
 
-const publishedPaths = (projectId: string) =>
-  roles.flatMap((role) => {
+const publishedPaths = (input: PublicationInput) => {
+  const projectId = projectIdIn(input);
+  return roles.flatMap((role) => {
     const prefix = prefixOf(role);
     const name = generatedSkillName(role, projectId);
     return [
       `${prefix}skill.md`,
       `${prefix}mission.md`,
+      ...input.index[role].files.map(({ path }) => path).filter(isReferencePath).map((path) => `${prefix}${path}`),
       `${prefix}codex.md`,
       `${prefix}claude.md`,
       `${prefix}claude-code.md`,
@@ -122,6 +124,7 @@ const publishedPaths = (projectId: string) =>
       `downloads/${name}.skill.sha256`,
     ];
   });
+};
 
 const sameBytes = (left: Uint8Array, right: Uint8Array): boolean =>
   left.byteLength === right.byteLength &&
@@ -159,7 +162,7 @@ const bindsArtifacts = (input: PublicationInput, output: Publication) => {
   const textAt = (path: string) => decoder.decode(bytesAt(path));
   const expectedRevision = input.index.renderer.revisionStatus === "committed" ? input.index.commit : null;
   const projectId = projectIdIn(input);
-  const paths = publishedPaths(projectId);
+  const paths = publishedPaths(input);
   return (
     files.size === paths.length &&
     [...files.keys()].every((path, n) => path === paths[n]) &&
@@ -173,6 +176,10 @@ const bindsArtifacts = (input: PublicationInput, output: Publication) => {
         textAt(`downloads/${name}.skill.sha256`) === `${archiveDigest}  ${name}.skill\n` &&
         manifest.value.archive.sha256 === archiveDigest &&
         sameBytes(bytesAt(`${prefix}claude-code.md`), bytesAt(`${prefix}claude.md`)) &&
+        input.index[role].files.every(({ path }) => {
+          const template = input.fetched.get(`${templatePaths[role]}/${path}`);
+          return !isReferencePath(path) || (template !== undefined && sameBytes(bytesAt(`${prefix}${path}`), template));
+        }) &&
         guideFiles.every(([client, file]) => {
           const record = manifest.value.guides[client];
           return (
