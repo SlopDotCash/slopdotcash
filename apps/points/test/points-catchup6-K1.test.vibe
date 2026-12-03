@@ -86,7 +86,7 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
     })
   })
 
-  it.effect('A historical replay retains a joint award with stale, incomplete or unresolved coverage and an ordinary minimum on its completion, and a rolling snapshot zeroes it (spec/points/journal.md, "A complete newer snapshot zeroes superseded credit inside its window")', () => effect {
+  it.effect('A historical replay retains a joint award with stale, incomplete or unresolved coverage and an ordinary minimum on its completion; a rolling snapshot keeps a stale or incomplete joint standing over that minimum and lets an unresolved one give way to it (spec/points/journal.md, "A complete newer snapshot zeroes superseded credit inside its window")', () => effect {
     const base = try decodeSnapshot((try promise(() => snapshotFile())).value)
     const completion = "PR_kwDOcompletion"
     const workUnitId = `wu_${"c".repeat(64)}`
@@ -97,7 +97,7 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
     }
     const repositories = repositoriesOf(registry, {})
     const history = `${journalText({ schemaVersion: "1", ruleVersion: "slop-points-v1", generatedAt: decidedAt, coverage: [], revisions: [] })}\n`
-    const results: Array<{ status: string; earlier: number; rolling: number; historical: boolean }> = []
+    const results: Array<{ status: string; earlier: number; rolling: number; minimum: number; historical: boolean }> = []
     for (const status of ["stale", "incomplete", "unresolved"]) {
       const minimum = {
         id: `${completion}:merged:${carrier.id}`, actor: carrier, category: "merged-pull-request", points: 1, occurredAt, repository,
@@ -113,12 +113,14 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
       try applySnapshot(historical, repositories, assessed, "1".repeat(64), recordedAt)
       try applySnapshot(rolling, repositories, heldSnapshot, "2".repeat(64), recordedAt)
       try applySnapshot(historical, repositories, heldSnapshot, "2".repeat(64), recordedAt, { preserveHeldImplementation: true })
-      results.push({ status, earlier: earlier?.award.amount ?? 0, rolling: rolling.latest.get(key)?.award.amount ?? -1, historical: historical.latest.get(key)?.id === earlier?.id })
+      const ordinary = [...rolling.latest.values()].find(({ award }) => award.sourceId === completion && award.workUnitId !== workUnitId)
+      results.push({ status, earlier: earlier?.award.amount ?? 0, rolling: rolling.latest.get(key)?.award.amount ?? -1, minimum: ordinary?.award.amount ?? 0, historical: historical.latest.get(key)?.id === earlier?.id })
     }
-    try same(results.map(({ status, rolling, historical }) => ({ status, rolling, historical })), [
-      { status: "stale", rolling: 0, historical: true },
-      { status: "incomplete", rolling: 0, historical: true },
-      { status: "unresolved", rolling: 0, historical: true },
+    const kept = results[0]?.earlier ?? 0
+    try same(results.map(({ status, rolling, minimum, historical }) => ({ status, rolling, minimum: minimum > 0, historical })), [
+      { status: "stale", rolling: kept, minimum: false, historical: true },
+      { status: "incomplete", rolling: kept, minimum: false, historical: true },
+      { status: "unresolved", rolling: 0, minimum: true, historical: true },
     ])
     try same(results.every(({ earlier }) => earlier > 0), true)
   })
