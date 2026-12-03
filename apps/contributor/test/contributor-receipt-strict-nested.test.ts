@@ -1,3 +1,4 @@
+// spec/contributor/evidence.md, "A receipt verifies only under its exact published schema version, signing payload and Ed25519 device key"
 import { describe, expect, it } from "vitest";
 import { type ReceiptRegistry, parseRunReceipt } from "../src/client/receipts/receipt.ts";
 import { TRACE_AUTHORITY } from "../src/client/receipts/receipt.schema.ts";
