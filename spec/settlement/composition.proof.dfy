@@ -1,9 +1,9 @@
 lemma deposit_ensures(s: Settlement, amount: seq<int>, asset: string, receipt: int, finalized: bool)
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysIdentityMatches(deposit(s, amount, asset, receipt, finalized)))
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysDispatchReserved(deposit(s, amount, asset, receipt, finalized)))
+  ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysPaidConsumesReserve(deposit(s, amount, asset, receipt, finalized)))
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysCanonicalReceiptAgrees(deposit(s, amount, asset, receipt, finalized)))
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysChildRules(deposit(s, amount, asset, receipt, finalized)))
-  ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysPaidConsumesReserve(deposit(s, amount, asset, receipt, finalized)))
 {
   if inv(s) && canDeposit(s, amount, asset, receipt, finalized) {
     assert settlement__vault_inv(s.vault) && settlement__payment_inv(s.payment);
@@ -15,9 +15,9 @@ lemma deposit_ensures(s: Settlement, amount: seq<int>, asset: string, receipt: i
 lemma configure_ensures(s: Settlement, purpose: settlement__payment_Purpose, rail: settlement__payment_PaymentRail, gross: seq<int>, target: settlement__paymentDispatch_Target)
   ensures (inv(s) ==> canConfigure(s, purpose, rail, gross, target) ==> alwaysIdentityMatches(configure(s, purpose, rail, gross, target)))
   ensures (inv(s) ==> canConfigure(s, purpose, rail, gross, target) ==> alwaysDispatchReserved(configure(s, purpose, rail, gross, target)))
+  ensures (inv(s) ==> canConfigure(s, purpose, rail, gross, target) ==> alwaysPaidConsumesReserve(configure(s, purpose, rail, gross, target)))
   ensures (inv(s) ==> canConfigure(s, purpose, rail, gross, target) ==> alwaysCanonicalReceiptAgrees(configure(s, purpose, rail, gross, target)))
   ensures (inv(s) ==> canConfigure(s, purpose, rail, gross, target) ==> alwaysChildRules(configure(s, purpose, rail, gross, target)))
-  ensures (inv(s) ==> canConfigure(s, purpose, rail, gross, target) ==> alwaysPaidConsumesReserve(configure(s, purpose, rail, gross, target)))
 {
   if inv(s) && canConfigure(s, purpose, rail, gross, target) {
     assert settlement__vault_inv(s.vault) && settlement__payment_inv(s.payment);
@@ -29,9 +29,9 @@ lemma configure_ensures(s: Settlement, purpose: settlement__payment_Purpose, rai
 lemma reserve_ensures(s: Settlement)
   ensures (inv(s) ==> canReserve(s) ==> alwaysIdentityMatches(reserve(s)))
   ensures (inv(s) ==> canReserve(s) ==> alwaysDispatchReserved(reserve(s)))
+  ensures (inv(s) ==> canReserve(s) ==> alwaysPaidConsumesReserve(reserve(s)))
   ensures (inv(s) ==> canReserve(s) ==> alwaysCanonicalReceiptAgrees(reserve(s)))
   ensures (inv(s) ==> canReserve(s) ==> alwaysChildRules(reserve(s)))
-  ensures (inv(s) ==> canReserve(s) ==> alwaysPaidConsumesReserve(reserve(s)))
 {
   if inv(s) && canReserve(s) {
     assert settlement__vault_inv(s.vault) && settlement__payment_inv(s.payment);
@@ -52,9 +52,9 @@ lemma reserve_ensures(s: Settlement)
 lemma reconcile_ensures(s: Settlement, evidence: FinalizedPayment)
   ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysIdentityMatches(reconcile(s, evidence)))
   ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysDispatchReserved(reconcile(s, evidence)))
+  ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysPaidConsumesReserve(reconcile(s, evidence)))
   ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysCanonicalReceiptAgrees(reconcile(s, evidence)))
   ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysChildRules(reconcile(s, evidence)))
-  ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysPaidConsumesReserve(reconcile(s, evidence)))
 {
   if inv(s) && canReconcile(s, evidence) {
     assert settlement__vault_inv(s.vault) && settlement__payment_inv(s.payment);
@@ -83,9 +83,9 @@ lemma reconcile_ensures(s: Settlement, evidence: FinalizedPayment)
 lemma updateDelivery_ensures(s: Settlement, update: DeliveryUpdate)
   ensures (inv(s) ==> canUpdateDelivery(s, update) ==> alwaysIdentityMatches(updateDelivery(s, update)))
   ensures (inv(s) ==> canUpdateDelivery(s, update) ==> alwaysDispatchReserved(updateDelivery(s, update)))
+  ensures (inv(s) ==> canUpdateDelivery(s, update) ==> alwaysPaidConsumesReserve(updateDelivery(s, update)))
   ensures (inv(s) ==> canUpdateDelivery(s, update) ==> alwaysCanonicalReceiptAgrees(updateDelivery(s, update)))
   ensures (inv(s) ==> canUpdateDelivery(s, update) ==> alwaysChildRules(updateDelivery(s, update)))
-  ensures (inv(s) ==> canUpdateDelivery(s, update) ==> alwaysPaidConsumesReserve(updateDelivery(s, update)))
 {
   if inv(s) && canUpdateDelivery(s, update) {
     assert settlement__paymentDispatch_inv(s.delivery);

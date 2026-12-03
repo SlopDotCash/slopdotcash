@@ -3,8 +3,8 @@ lemma observeCanonical_ensures(p: Publication, snapshot: seq<PublishedRecord>, v
   ensures (inv(p) ==> canObserveCanonical(p, snapshot, verified) ==> alwaysUniqueVisible(observeCanonical(p, snapshot, verified)))
   ensures (inv(p) ==> canObserveCanonical(p, snapshot, verified) ==> alwaysCanonicalVisible(observeCanonical(p, snapshot, verified)))
   ensures (inv(p) ==> canObserveCanonical(p, snapshot, verified) ==> stepCanonicalObservationsOnly(p, "observeCanonical", observeCanonical(p, snapshot, verified)))
-  ensures (inv(p) ==> canObserveCanonical(p, snapshot, verified) ==> stepOnlyPublicationChangesHistory(p, "observeCanonical", observeCanonical(p, snapshot, verified)))
   ensures (inv(p) ==> canObserveCanonical(p, snapshot, verified) ==> stepExactHistory(p, observeCanonical(p, snapshot, verified)))
+  ensures (inv(p) ==> canObserveCanonical(p, snapshot, verified) ==> stepOnlyPublicationChangesHistory(p, "observeCanonical", observeCanonical(p, snapshot, verified)))
 {
   if inv(p) && canObserveCanonical(p, snapshot, verified) {
     PrefixTransitive(p.visible, p.canonical, snapshot);
@@ -56,8 +56,8 @@ lemma stage_ensures(p: Publication, candidate: seq<PublishedRecord>, censusPhase
   ensures (inv(p) ==> canStage(p, censusPhase, historicalHold) ==> alwaysUniqueVisible(stage(p, candidate, censusPhase, historicalHold)))
   ensures (inv(p) ==> canStage(p, censusPhase, historicalHold) ==> alwaysCanonicalVisible(stage(p, candidate, censusPhase, historicalHold)))
   ensures (inv(p) ==> canStage(p, censusPhase, historicalHold) ==> stepCanonicalObservationsOnly(p, "stage", stage(p, candidate, censusPhase, historicalHold)))
-  ensures (inv(p) ==> canStage(p, censusPhase, historicalHold) ==> stepOnlyPublicationChangesHistory(p, "stage", stage(p, candidate, censusPhase, historicalHold)))
   ensures (inv(p) ==> canStage(p, censusPhase, historicalHold) ==> stepExactHistory(p, stage(p, candidate, censusPhase, historicalHold)))
+  ensures (inv(p) ==> canStage(p, censusPhase, historicalHold) ==> stepOnlyPublicationChangesHistory(p, "stage", stage(p, candidate, censusPhase, historicalHold)))
 {
   if inv(p) && canStage(p, censusPhase, historicalHold) {
     PrefixAgreesWithSlice(p.visible, p.visible);
@@ -68,8 +68,8 @@ lemma reject_ensures(p: Publication)
   ensures (inv(p) ==> canReject(p) ==> alwaysUniqueVisible(reject(p)))
   ensures (inv(p) ==> canReject(p) ==> alwaysCanonicalVisible(reject(p)))
   ensures (inv(p) ==> canReject(p) ==> stepCanonicalObservationsOnly(p, "reject", reject(p)))
-  ensures (inv(p) ==> canReject(p) ==> stepOnlyPublicationChangesHistory(p, "reject", reject(p)))
   ensures (inv(p) ==> canReject(p) ==> stepExactHistory(p, reject(p)))
+  ensures (inv(p) ==> canReject(p) ==> stepOnlyPublicationChangesHistory(p, "reject", reject(p)))
 {
   if inv(p) && canReject(p) {
     PrefixAgreesWithSlice(p.visible, p.visible);
@@ -80,8 +80,8 @@ lemma interrupt_ensures(p: Publication)
   ensures (inv(p) ==> canInterrupt(p) ==> alwaysUniqueVisible(interrupt(p)))
   ensures (inv(p) ==> canInterrupt(p) ==> alwaysCanonicalVisible(interrupt(p)))
   ensures (inv(p) ==> canInterrupt(p) ==> stepCanonicalObservationsOnly(p, "interrupt", interrupt(p)))
-  ensures (inv(p) ==> canInterrupt(p) ==> stepOnlyPublicationChangesHistory(p, "interrupt", interrupt(p)))
   ensures (inv(p) ==> canInterrupt(p) ==> stepExactHistory(p, interrupt(p)))
+  ensures (inv(p) ==> canInterrupt(p) ==> stepOnlyPublicationChangesHistory(p, "interrupt", interrupt(p)))
 {
   if inv(p) && canInterrupt(p) {
     PrefixAgreesWithSlice(p.visible, p.visible);
