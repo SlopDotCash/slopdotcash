@@ -112,7 +112,7 @@ effect function requested(url: string, method: "POST" | "GET" | "PUT" | "DELETE"
   const response = try promise(() => app.fetch(request as unknown as globalThis.Request, env, context))
   const text = try promise(() => response.text())
   const body: unknown = text === "" ? null : try orDie(Effect.try(() => JSON.parse(text) as unknown))
-  return { status: response.status, cache: response.headers.get("cache-control") ?? "", body }
+  return { status: response.status, cache: response.headers.get("cache-control") ?? "", allow: response.headers.get("allow") ?? "", body }
 }
 
 schema StoredIntake { readonly enabled: number; readonly verified_at: string }
@@ -281,20 +281,20 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const activityPut = try requested("https://notify.internal/v1/activity-notifications/eligibility", "PUT")
     const verificationDelete = try requested("https://notify.internal/v1/email/verification", "DELETE")
     const spendGet = try requested("https://notify.internal/v1/slopbot-spend", "GET")
-    const notFound = { status: 404, cache: "no-store", body: { error: "not_found" } }
+    const notFound = { status: 404, cache: "no-store", allow: "", body: { error: "not_found" } }
     try Effect.try(() => assert.deepStrictEqual({ outside, plainHttp, withPort, withQuery, outsideGet, security, activity, capabilities, securityGet, activityPut, verificationDelete, spendGet, outbound: seen.length }, {
       outside: notFound,
       plainHttp: notFound,
       withPort: notFound,
       withQuery: notFound,
       outsideGet: notFound,
-      security: { status: 503, cache: "private, no-store", body: null },
-      activity: { status: 503, cache: "private, no-store", body: null },
-      capabilities: { status: 200, cache: "private, no-store", body: { enrollmentAvailable: false } },
-      securityGet: { status: 405, cache: "private, no-store", body: null },
-      activityPut: { status: 405, cache: "private, no-store", body: null },
-      verificationDelete: { status: 405, cache: "private, no-store", body: null },
-      spendGet: { status: 405, cache: "no-store", body: { error: "method_not_allowed" } },
+      security: { status: 503, cache: "private, no-store", allow: "", body: null },
+      activity: { status: 503, cache: "private, no-store", allow: "", body: null },
+      capabilities: { status: 200, cache: "private, no-store", allow: "", body: { enrollmentAvailable: false } },
+      securityGet: { status: 405, cache: "private, no-store", allow: "POST", body: null },
+      activityPut: { status: 405, cache: "private, no-store", allow: "POST", body: null },
+      verificationDelete: { status: 405, cache: "private, no-store", allow: "POST", body: null },
+      spendGet: { status: 405, cache: "no-store", allow: "POST", body: { error: "method_not_allowed" } },
       outbound: 0,
     }))
   })
