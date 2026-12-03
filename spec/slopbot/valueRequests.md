@@ -288,7 +288,7 @@ pure def settleDelivery(d: Delivery, owner: Delivery, code: Outcome, now: int): 
       incompleteSince: gapSince(d.incompleteSince, code, now), updatedAt: now, claims: 0 }
   else if (d.key == owner.key and d.receivedAt <= owner.claimedAt and (d.state == Unread or d.state == Waiting))
     { ...d, state: if (terminal(code)) Completed else Waiting, code: code, leaseUntil: 0,
-      retryAt: retryTime(code, owner.attempts, now),
+      retryAt: retryTime(code, if (d.attempts > owner.attempts) d.attempts else owner.attempts, now),
       attempts: if (d.attempts > counted(owner.attempts, code)) d.attempts else counted(owner.attempts, code),
       incompleteSince: gapSince(d.incompleteSince, code, now), updatedAt: now }
   else d
