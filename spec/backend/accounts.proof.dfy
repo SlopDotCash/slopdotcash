@@ -359,7 +359,7 @@ lemma MemberByActorAt(s: Accounts, i: int)
   ensures memberByActor(s, s.members[i].actor) == s.members[i]
 {
   hide *;
-  reveal memberByActor, ProofLib.Filter;
+  reveal memberByActor, nthOr0_backend__accounts, ProofLib.Filter;
   MembersUnique(s);
   FilterSingleValue((m: Member) => (m.actor == s.members[i].actor), s.members, i);
 }
@@ -369,7 +369,7 @@ lemma MemberByGithubAt(s: Accounts, i: int)
   ensures memberByGithub(s, s.members[i].githubId) == s.members[i]
 {
   hide *;
-  reveal memberByGithub, ProofLib.Filter;
+  reveal memberByGithub, nthOr0_backend__accounts, ProofLib.Filter;
   MembersUnique(s);
   FilterSingleValue((m: Member) => (m.githubId == s.members[i].githubId), s.members, i);
 }
@@ -379,7 +379,7 @@ lemma MemberByActorAbsent(s: Accounts, actor: int)
   ensures memberByActor(s, actor) == absentMember
 {
   hide *;
-  reveal memberByActor, ProofLib.Filter;
+  reveal memberByActor, nthOr0_backend__accounts, ProofLib.Filter;
   ProofLib.FilterNone((m: Member) => (m.actor == actor), s.members);
 }
 
@@ -449,7 +449,7 @@ lemma SenderActorMember(s: Accounts, by_: int)
   ensures exists i :: 0 <= i < |s.members| && s.members[i].actor == senderActor(s, by_) && s.members[i].membership.Open? && memberByActor(s, senderActor(s, by_)) == s.members[i]
 {
   hide *;
-  reveal inv, senderActor, sessionLive, alwaysSessionsBelongToOpenMembers, ProofLib.Filter;
+  reveal inv, senderActor, nthOr1_backend__accounts, sessionLive, alwaysSessionsBelongToOpenMembers, ProofLib.Filter;
   assert sessionLive(s, by_);
   var x :| x in s.sessions && x.id == by_ && x.expiresAt > s.now;
   var xi :| 0 <= xi < |s.sessions| && s.sessions[xi] == x;
@@ -598,7 +598,7 @@ lemma AssertionInStore(s: Accounts, token: int)
     && (!a.audience.PointsWeb? || a.github.nodeId > 0)
 {
   hide *;
-  reveal alwaysIdentityStoreValid, backend__identity_hasAssertion, backend__identity_assertionFor, backend__identity_alwaysOneAssertionPerFlow, ProofLib.Filter;
+  reveal alwaysIdentityStoreValid, backend__identity_hasAssertion, backend__identity_assertionFor, backend__identity_nthOr1_backend__identity, backend__identity_alwaysOneAssertionPerFlow, ProofLib.Filter;
   var p := (a: backend__identity_Assertion) => (a.token == token);
   var ax :| ax in s.identity.assertions && ax.token == token;
   ProofLib.FilterMember(p, s.identity.assertions, ax);
@@ -685,7 +685,7 @@ lemma XClaimOwnerProps(r: backend__xConnection_XRegistry, now: int, xId: string)
   ensures backend__xConnection_claimOwner(r, xId) > 0 ==> exists c :: c in r.claims && c.xId == xId && c.actor == backend__xConnection_claimOwner(r, xId)
 {
   hide *;
-  reveal backend__xConnection_registryWellFormed, backend__xConnection_claimOwner, ProofLib.Filter;
+  reveal backend__xConnection_registryWellFormed, backend__xConnection_claimOwner, backend__xConnection_nthOr1_backend__xConnection, ProofLib.Filter;
   var p := (c: backend__xConnection_XClaim) => (c.xId == xId);
   var res := ProofLib.Filter(p, r.claims);
   if |res| > 0 {
@@ -702,7 +702,7 @@ lemma XClaimOwnerAppend(r: backend__xConnection_XRegistry, now: int, added: back
     == (if xId == added.xId then added.actor else backend__xConnection_claimOwner(r, xId))
 {
   hide *;
-  reveal backend__xConnection_claimOwner, ProofLib.Filter;
+  reveal backend__xConnection_claimOwner, backend__xConnection_nthOr1_backend__xConnection, ProofLib.Filter;
   var p := (c: backend__xConnection_XClaim) => (c.xId == xId);
   ProofLib.FilterAppend(p, r.claims, added);
   if xId == added.xId {
@@ -716,7 +716,7 @@ lemma XFlowByIdHit(r: backend__xConnection_XRegistry, now: int, flowId: int)
   ensures backend__xConnection_xFlowById(r, flowId) in r.flows && backend__xConnection_xFlowById(r, flowId).id == flowId
 {
   hide *;
-  reveal backend__xConnection_xFlowById, backend__xConnection_absentXFlow, ProofLib.Filter;
+  reveal backend__xConnection_xFlowById, backend__xConnection_nthOr0_backend__xConnection, backend__xConnection_absentXFlow, ProofLib.Filter;
   var p := (f: backend__xConnection_XFlow) => (f.id == flowId);
   var res := ProofLib.Filter(p, r.flows);
   assert |res| > 0;
@@ -1121,7 +1121,7 @@ lemma VerificationByTokenHit(e: backend__email_Enrollment, now: int, token: int)
       && (forall j :: 0 <= j < |e.verifications| && j != vi ==> e.verifications[j].tokenDigest != token)
 {
   hide *;
-  reveal backend__email_wellFormed, backend__email_pending, backend__email_verificationByToken, ProofLib.Filter;
+  reveal backend__email_wellFormed, backend__email_pending, backend__email_verificationByToken, backend__email_nthOr0_backend__email, ProofLib.Filter;
   var p := (v: backend__email_Verification) => (v.tokenDigest == token);
   var res := ProofLib.Filter(p, e.verifications);
   assert |res| > 0;
@@ -1141,7 +1141,7 @@ lemma UnsubscribeHolderHit(s: Accounts, token: int)
   ensures exists i :: 0 <= i < |s.members| && s.members[i] == unsubscribeHolder(s, token)
 {
   hide *;
-  reveal canUnsubscribe, unsubscribeHolder, absentMember, ProofLib.Filter;
+  reveal canUnsubscribe, unsubscribeHolder, nthOr0_backend__accounts, absentMember, ProofLib.Filter;
   var p := (m: Member) => (exists t :: t in m.email.unsubscribeTokens && (t.token == token));
   var res := ProofLib.Filter(p, s.members);
   assert |res| > 0;
@@ -1154,7 +1154,7 @@ lemma UnsubscribeTokenExists(e: backend__email_Enrollment, token: int)
   ensures exists t :: t in e.unsubscribeTokens && t.token == token && t.version == e.destination.version && t.version == e.preference.version && t.version > 0
 {
   hide *;
-  reveal backend__email_canUnsubscribe, backend__email_unsubscribeVersion, ProofLib.Filter;
+  reveal backend__email_canUnsubscribe, backend__email_unsubscribeVersion, backend__email_nthOr1_backend__email, ProofLib.Filter;
   var p := (t: backend__email_UnsubscribeToken) => (t.token == token);
   var res := ProofLib.Filter(p, e.unsubscribeTokens);
   assert |res| > 0;
@@ -1183,7 +1183,7 @@ lemma initialHolds_ensures()
       backend__identity_alwaysIdentityAfterCallback, backend__identity_alwaysAssertionsMatchTheirFlow,
       backend__identity_alwaysVerifierOnlyWhilePending, backend__identity_alwaysLocalFlowsHaveNoAssertion,
       backend__identity_alwaysBoundOnlyForWebsite, backend__identity_websiteFlow, backend__identity_identityComplete,
-      backend__identity_hasAssertion, backend__identity_assertionFor, ProofLib.Filter;
+      backend__identity_hasAssertion, backend__identity_assertionFor, backend__identity_nthOr1_backend__identity, ProofLib.Filter;
     var id := s.identity;
     forall i | 0 <= i < |id.flows|
       ensures |ProofLib.Filter((g: backend__identity_Flow) => (g.id == id.flows[i].id), id.flows)| == 1
@@ -1215,7 +1215,7 @@ lemma initialHolds_ensures()
     ProofLib.FilterOne((d: backend__xConnection_XClaim) => (d.xId == s.xRegistry.claims[0].xId), s.xRegistry.claims, 0);
   }
   assert alwaysXLinkReserved(s) by {
-    reveal alwaysXLinkReserved, backend__xConnection_claimOwner, ProofLib.Filter;
+    reveal alwaysXLinkReserved, backend__xConnection_claimOwner, backend__xConnection_nthOr1_backend__xConnection, ProofLib.Filter;
     FilterSingleValue((c: backend__xConnection_XClaim) => (c.xId == legacyMember.xLink.xId), s.xRegistry.claims, 0);
   }
   assert alwaysXLinkPublicWhenRecent(s) by { reveal alwaysXLinkPublicWhenRecent; }
@@ -1286,7 +1286,7 @@ lemma lawClosedMemberHasNoPublicX_ensures(s: Accounts, actor: int)
   ensures (lawClosedMemberHasNoPublicX(s, actor) == true)
 {
   hide *;
-  reveal lawClosedMemberHasNoPublicX, alwaysClosedPrivate, publicXProfile, memberByActor, absentMember, backend__xConnection_noLink, ProofLib.Filter;
+  reveal lawClosedMemberHasNoPublicX, alwaysClosedPrivate, publicXProfile, memberByActor, nthOr0_backend__accounts, absentMember, backend__xConnection_noLink, ProofLib.Filter;
   if alwaysClosedPrivate(s) && memberByActor(s, actor).membership.Closed? {
     var p := (m: Member) => (m.actor == actor);
     var res := ProofLib.Filter(p, s.members);
@@ -1300,7 +1300,7 @@ lemma lawClosureInvalidatesEverySession_ensures(s: Accounts, by_: int, confirmat
   ensures (lawClosureInvalidatesEverySession(s, by_, confirmation, other) == true)
 {
   hide *;
-  reveal lawClosureInvalidatesEverySession, canClose, close, senderActor, sessionLive, memberByActor, absentMember, ProofLib.Filter;
+  reveal lawClosureInvalidatesEverySession, canClose, close, senderActor, nthOr1_backend__accounts, sessionLive, memberByActor, nthOr0_backend__accounts, absentMember, ProofLib.Filter;
   if alwaysSessionsBelongToOpenMembers(s) && canClose(s, by_, confirmation) && senderActor(s, other) == senderActor(s, by_) {
     var a := senderActor(s, by_);
     var pm := (m: Member) => (m.actor == a);
@@ -3677,7 +3677,7 @@ lemma identityPoll_ensures(s: Accounts, client: int, flowId: int, capability: in
     backend__identity_issueAssertion_ensures(mid, flowId, capability, audience, true);
     assert alwaysIdentityStoreValid(after) by {
       reveal alwaysIdentityStoreValid, backend__identity_inv, backend__identity_canStoreAssertion,
-        backend__identity_pollOutcome, backend__identity_live, backend__identity_flowById,
+        backend__identity_pollOutcome, backend__identity_live, backend__identity_flowById, backend__identity_nthOr0_backend__identity,
         backend__identity_absentFlow, backend__identity_alwaysIdentityAfterCallback, backend__identity_identityComplete;
       if !backend__identity_hasAssertion(s.identity, flowId) {
         var pf := (f: backend__identity_Flow) => (f.id == flowId);
