@@ -3,7 +3,7 @@ import { nowSeconds } from "@repo/platform/clock"
 import { D1 } from "@repo/platform/d1"
 import { ClosedMonth, type PointWeight } from "@repo/ports/points"
 import type { WorkRow, WorkSnapshot } from "../../gen/settlement__payoutExclusions.ts"
-import { type Event, type Monthly, apply, canCloseProposalWindow, closeProposalWindow, lateProposalOpen, noShareRecord, projectMayPropose, proposalWindowOpen } from "../../gen/settlement__monthly.effect.vibe"
+import { type Event, type Monthly, apply, canCloseProposalWindow, closeProposalWindow, lateProposalOpen, monthEnd, noShareRecord, projectMayPropose, proposalWindowOpen } from "../../gen/settlement__monthly.effect.vibe"
 import { fromAmount } from "../kernels/amounts.ts"
 import { formatPeriod } from "../kernels/calendar.ts"
 import { type ShareSplit, countedRepositoriesOf, shareBasisPointsOf, splitMonth } from "./maintainerShare.vibe"
@@ -57,6 +57,7 @@ export effect function proposeProject(key: MonthKey) {
   if (current === undefined) return skipped(projectId, "NotEligible")
   const revision = opened.currentRevision
   if (!projectMayPropose(opened.eligibility, revision)) return skipped(projectId, "NotEligible")
+  if (revision.rewardStartAt >= monthEnd(key.period) || revision.effectivePeriod > key.period) return skipped(projectId, "NotEligible")
   if (fromAmount(revision.monthlyAmount) === 0n) return skipped(projectId, "Unfunded")
   if (revision.reviewBudget) return skipped(projectId, "ReviewBudget")
   const manifest = try manifestOf(projectId, current.manifest)
