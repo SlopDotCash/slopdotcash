@@ -9,15 +9,17 @@
 
 ## Evidence
 
-<!-- Keep every row. Use N/A - <reason> only when genuinely inapplicable. -->
+<!-- Keep every row and its hidden evidence-row marker: Slopbot reads the
+     markers, not the labels. Use N/A - <reason> only when genuinely
+     inapplicable. -->
 
-- Before screenshots:
-- After screenshots:
-- Walkthrough video:
-- Backend logs:
-- Frontend console/network logs:
-- Real-LLM trajectory:
-- Domain artifacts:
+- <!-- evidence-row:before-screenshots -->Before screenshots:
+- <!-- evidence-row:after-screenshots -->After screenshots:
+- <!-- evidence-row:walkthrough-video -->Walkthrough video:
+- <!-- evidence-row:backend-logs -->Backend logs:
+- <!-- evidence-row:frontend-logs -->Frontend console/network logs:
+- <!-- evidence-row:llm-trajectory -->Real-LLM trajectory:
+- <!-- evidence-row:domain-artifacts -->Domain artifacts:
 
 ## Contribution provenance
 

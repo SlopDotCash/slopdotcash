@@ -1,9 +1,9 @@
 // spec/backend/repoRequests.md, "A flag counts for 90 days, renews in place and is withdrawn without being deleted"; spec/backend/repoRequests.md, "The public board counts active flags per repository, never names who flagged, and leaves out a repository on Slop"
 
 lemma withdraw_ensures(s: RepoRequests, repoId: string, by_: string)
+  ensures (inv(s) ==> canWithdraw(s, repoId, by_) ==> alwaysWithinFlagLimit(withdraw(s, repoId, by_)))
   ensures (inv(s) ==> canWithdraw(s, repoId, by_) ==> alwaysOneRowPerRepoAndAccount(withdraw(s, repoId, by_)))
   ensures (inv(s) ==> canWithdraw(s, repoId, by_) ==> alwaysExpiryWithinLife(withdraw(s, repoId, by_)))
-  ensures (inv(s) ==> canWithdraw(s, repoId, by_) ==> alwaysWithinFlagLimit(withdraw(s, repoId, by_)))
   ensures (inv(s) ==> canWithdraw(s, repoId, by_) ==> alwaysBoardCountsEveryActiveFlag(withdraw(s, repoId, by_)))
   ensures (inv(s) ==> canWithdraw(s, repoId, by_) ==> stepRowsAreNeverDeleted(s, withdraw(s, repoId, by_)))
 {
@@ -17,9 +17,9 @@ lemma withdraw_ensures(s: RepoRequests, repoId: string, by_: string)
 }
 
 lemma observeClock_ensures(s: RepoRequests, now: int)
+  ensures (inv(s) ==> canObserveClock(s, now) ==> alwaysWithinFlagLimit(observeClock(s, now)))
   ensures (inv(s) ==> canObserveClock(s, now) ==> alwaysOneRowPerRepoAndAccount(observeClock(s, now)))
   ensures (inv(s) ==> canObserveClock(s, now) ==> alwaysExpiryWithinLife(observeClock(s, now)))
-  ensures (inv(s) ==> canObserveClock(s, now) ==> alwaysWithinFlagLimit(observeClock(s, now)))
   ensures (inv(s) ==> canObserveClock(s, now) ==> alwaysBoardCountsEveryActiveFlag(observeClock(s, now)))
   ensures (inv(s) ==> canObserveClock(s, now) ==> stepRowsAreNeverDeleted(s, observeClock(s, now)))
 {
@@ -30,9 +30,9 @@ lemma observeClock_ensures(s: RepoRequests, now: int)
 }
 
 lemma flag_ensures(s: RepoRequests, repoId: string, fullName: string, facts: FlagFacts, by_: string)
+  ensures (inv(s) ==> canFlag(s, repoId, fullName, facts, by_) ==> alwaysWithinFlagLimit(flag(s, repoId, fullName, facts, by_)))
   ensures (inv(s) ==> canFlag(s, repoId, fullName, facts, by_) ==> alwaysOneRowPerRepoAndAccount(flag(s, repoId, fullName, facts, by_)))
   ensures (inv(s) ==> canFlag(s, repoId, fullName, facts, by_) ==> alwaysExpiryWithinLife(flag(s, repoId, fullName, facts, by_)))
-  ensures (inv(s) ==> canFlag(s, repoId, fullName, facts, by_) ==> alwaysWithinFlagLimit(flag(s, repoId, fullName, facts, by_)))
   ensures (inv(s) ==> canFlag(s, repoId, fullName, facts, by_) ==> alwaysBoardCountsEveryActiveFlag(flag(s, repoId, fullName, facts, by_)))
   ensures (inv(s) ==> canFlag(s, repoId, fullName, facts, by_) ==> stepRowsAreNeverDeleted(s, flag(s, repoId, fullName, facts, by_)))
 {

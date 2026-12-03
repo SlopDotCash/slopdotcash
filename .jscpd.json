@@ -2,7 +2,9 @@
   "format": ["typescript", "tsx", "javascript", "css"],
   "formatsExts": { "typescript": ["ts", "mts", "vibe", "vibex"] },
   "ignore": [
+    ".worktrees/**",
     "vibestack/examples/**",
+    "prototype/**",
     "**/test/fixtures/**",
     "**/test/**",
     "**/*.test.*",

@@ -8,4 +8,5 @@ export const intakeTables = [
   "security_submission_events",
   "security_cases",
   "security_case_events",
+  "security_routing_cursor",
 ] as const;

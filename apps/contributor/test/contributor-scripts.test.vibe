@@ -20,8 +20,9 @@ import {
   theLiveReportRunsThroughGhAndRetriesAChangedInventory,
 } from "./support/scripts/reports.ts"
 import { theOpenedCommandRecordsOneEventOnItsOwnRun } from "./support/scripts/opened.ts"
-import { theSessionCleanerRedactsKeypairArraysAndBotTokens, theSessionCleanerRedactsHomeAgentCredentialFileValues } from "./support/scripts/cleaner.ts"
+import { theSessionCleanerRedactsHomeAgentCredentialFileValues, theSessionCleanerRedactsKeypairArraysAndBotTokens, theSessionCleanerRedactsProviderCredentials, theSessionCleanerScansALongDottedRunInBoundedTime } from "./support/scripts/cleaner.ts"
 import { theSessionCleanerRedactsIncomingWebhookUrls } from "./support/scripts/webhooks.ts"
+import { theSessionCleanerRedactsPlatformApiTokens } from "./support/scripts/platform-tokens.ts"
 
 const slow = { timeout: 120_000 }
 
@@ -59,7 +60,7 @@ it.effect('Ordinary disclosure refuses placeholder identity and keeps the legacy
   try Effect.tryPromise(() => discloseRefusesPlaceholderIdentityAndKeepsLegacyMarkers())
 }, slow)
 
-it.effect.skipIf(!posix)('live-report --json reads GitHub through gh, reports the closing-keyword blocker, puts an unclaimed slop-wanted issue under Priority 0 and retries one complete snapshot after the inventory changes mid-read (spec/contributor/workflow.md, "Work selection records blockers, the project projection and live observation epochs"; spec/contributor/discoverySnapshot.md, "A changed inventory retries the whole snapshot once and a failed read never publishes")', () => effect {
+it.effect.skipIf(!posix)('live-report --json reads GitHub through gh, reports the closing-keyword blocker, puts an unclaimed slop-wanted issue under Priority 0, keeps the authenticated contributor\'s own pull request out of Priority 2 and the review epoch and retries one complete snapshot after the inventory changes mid-read (spec/contributor/workflow.md, "Work selection records blockers, the project projection and live observation epochs"; spec/contributor/workflow.md, "Reviewer advice records a recommendation without merge or platform authority"; spec/contributor/reviewEpoch.md, "Story: Dispose of every frozen head before any lower-tier outcome"; spec/contributor/discoverySnapshot.md, "A changed inventory retries the whole snapshot once and a failed read never publishes")', () => effect {
   try Effect.tryPromise(() => theLiveReportRunsThroughGhAndRetriesAChangedInventory())
 }, slow)
 
@@ -71,10 +72,22 @@ it.effect('The session cleaner redacts keypair byte arrays and bot tokens in ass
   try Effect.tryPromise(() => theSessionCleanerRedactsKeypairArraysAndBotTokens())
 }, slow)
 
+it.effect('The session cleaner keeps a long dotted run and scans it in bounded time (spec/contributor/sessionCleaner.md, "Story: Keep only openly licensed in-repo content and redact everything else")', () => effect {
+  try Effect.tryPromise(() => theSessionCleanerScansALongDottedRunInBoundedTime())
+})
+
+it.effect('The session cleaner redacts Shopify, Square, Replicate, Perplexity, xAI, NVIDIA, Google, Mailchimp, Notion, Linear, Docker Hub, Vault, Grafana, Airtable, Sentry and WIF credentials in assistant text, tool arguments and tool results and keeps shorter or unprefixed lookalikes (spec/contributor/sessionCleaner.md, "Story: Keep only openly licensed in-repo content and redact everything else")', () => effect {
+  try Effect.tryPromise(() => theSessionCleanerRedactsProviderCredentials())
+}, slow)
+
 it.effect('The session cleaner redacts values from home agent credential files in session output (spec/contributor/sessionCleaner.md, "Story: Keep only openly licensed in-repo content and redact everything else")', () => effect {
   try Effect.tryPromise(() => theSessionCleanerRedactsHomeAgentCredentialFileValues())
 }, slow)
 
 it.effect('The session cleaner redacts Slack, Discord and Zapier incoming-webhook URLs in assistant text, tool arguments and tool results and keeps webhook documentation (spec/contributor/sessionCleaner.md, "Story: Keep only openly licensed in-repo content and redact everything else")', () => effect {
   try Effect.tryPromise(() => theSessionCleanerRedactsIncomingWebhookUrls())
+}, slow)
+
+it.effect('The session cleaner redacts Vault, Terraform Cloud, Atlassian, New Relic, HubSpot, Databricks, Supabase, WooCommerce and Grafana service-account tokens in assistant text, tool arguments and tool results and keeps their documentation (spec/contributor/sessionCleaner.md, "Story: Keep only openly licensed in-repo content and redact everything else")', () => effect {
+  try Effect.tryPromise(() => theSessionCleanerRedactsPlatformApiTokens())
 }, slow)

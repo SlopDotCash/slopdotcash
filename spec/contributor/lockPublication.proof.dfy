@@ -5,9 +5,9 @@ lemma CleanupReleasedFilter(p: LockPublication, succeeds: bool)
 
 lemma cleanupReleased_ensures(p: LockPublication, succeeds: bool)
   ensures (inv(p) ==> canCleanupReleased(p) ==> alwaysRollbackUnpublished(cleanupReleased(p, succeeds)))
+  ensures (inv(p) ==> canCleanupReleased(p) ==> alwaysHandles(cleanupReleased(p, succeeds)))
   ensures (inv(p) ==> canCleanupReleased(p) ==> alwaysOperationFacts(cleanupReleased(p, succeeds)))
   ensures (inv(p) ==> canCleanupReleased(p) ==> alwaysDiagnostics(cleanupReleased(p, succeeds)))
-  ensures (inv(p) ==> canCleanupReleased(p) ==> alwaysHandles(cleanupReleased(p, succeeds)))
   ensures (inv(p) ==> canCleanupReleased(p) ==> stepPublishedNeverReissued(p, cleanupReleased(p, succeeds)))
 {
   if inv(p) && canCleanupReleased(p) && succeeds {

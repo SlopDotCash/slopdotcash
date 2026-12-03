@@ -95,7 +95,7 @@ request a compatible replacement. This is a concrete refund-trust difference
 from the current route, not evidence that the live oracle is malicious or
 that its deployed binary matches the reviewed source. The cheap quote is
 insufficient to approve automatic use under the present signer policy.
-[Refund behavior](https://github.com/relayprotocol/relay-protocol-oracle/blob/55b22de6358c212c22eebb48d2df5b793a16e863/src/services/attestation/index.ts#L1023),
+[Refund behavior](https://github.com/matirelay/relay-protocol-oracle/blob/55b22de6358c212c22eebb48d2df5b793a16e863/src/services/attestation/index.ts#L1023),
 [quote request schema](https://docs.relay.link/references/api/get-quote-v2).
 
 Across's discovery metadata listed the chains and expected assets. The tested

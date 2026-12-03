@@ -255,6 +255,13 @@ layer(Started, { excludeTestServices: true, timeout: "120 seconds" })("security 
     const repeatBody = repeatPost.body as { readonly ran: boolean; readonly reason?: string }
     const reminderRows = try promise(() => rows(parity.world, "SELECT event_key, recipient_github_id FROM notifications WHERE event_key = ?", ownerReminderKey(project, parity.clock.now())))
     const badRoutine = try call(parity, "POST", "/api/v1/security-routine", { actor: admin, body: { action: "stop" } })
+    const screenedAt = new Date(parity.clock.now()).toISOString()
+    try promise(() => parity.world.db.batch([
+      parity.world.db.prepare("INSERT INTO security_submissions(id,project_id,repository,reporter_github_id,reporter_github_login,origin,idempotency_key,marker,state,case_id,revision,created_at,updated_at) VALUES(?,?,?,?,?,'slop',?,?,'draft',?,1,?,?)").bind("ss_screening_wait", project, "owner/repository", "4242", "screened-reporter", "k".repeat(32), "a".repeat(32), importedCase?.id ?? "", screenedAt, screenedAt),
+      parity.world.db.prepare("INSERT INTO security_submission_intake(submission_id,case_id,received_at,screening_state) VALUES(?,?,?,'queued')").bind("ss_screening_wait", importedCase?.id ?? "", screenedAt),
+    ]))
+    const screeningQueue = try call(parity, "GET", "/api/v1/operator/security-queue", { bearer: operatorToken })
+    try Effect.try(() => assert.strictEqual(screeningQueue.status, 200))
 
     try same(
       {
@@ -314,12 +321,11 @@ layer(Started, { excludeTestServices: true, timeout: "120 seconds" })("security 
   })
   it.effect('Routing retries start at a different place on each request, so unroutable reports never hold back newer ones (spec/security/screening.md, "Routing writes only private references for the current qualified version")', () => effect {
     const unrouted = Array.from({ length: 12 }, (_, index) => `report-${index}`)
-    const startMs = Date.parse("2026-11-30T20:37:00.000Z")
-    const windows = Array.from({ length: 12 }, (_, second) => routingWindow(unrouted, startMs + second * 1000))
+    const windows = [0, 5, 10].map((start) => routingWindow(unrouted, start))
     const reached = new Set(windows.flat())
     try same(
-      { widest: Math.max(...windows.map((window) => window.length)), unreached: unrouted.filter((id) => !reached.has(id)), few: routingWindow(unrouted.slice(0, 3), startMs) },
-      { widest: 5, unreached: [], few: ["report-0", "report-1", "report-2"] },
+      { widest: Math.max(...windows.map((window) => window.length)), starts: windows.map((window) => window[0]), unreached: unrouted.filter((id) => !reached.has(id)), few: routingWindow(unrouted.slice(0, 3), 0) },
+      { widest: 5, starts: ["report-0", "report-5", "report-10"], unreached: [], few: ["report-0", "report-1", "report-2"] },
     )
   })
 })

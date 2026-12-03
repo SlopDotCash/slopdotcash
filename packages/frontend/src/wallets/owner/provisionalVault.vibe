@@ -14,6 +14,7 @@ import { type EvmVault, type Evidence, type ReceiptState, type TransferReview, b
 import { type SlotRead, compareAndWrite, readText, slotOfText, textOfSlot } from "./flowSlots.ts"
 import { type EvmBatchPlan, type EvmCallPlan, type EvmDepositPlan, type OwnerPlan, planOf, planText } from "./ownerPlans.schema.ts"
 import { type SlotKeeper, keptOrChanged, sameSlot, slotChangedMessage, slotKeeper, storageBlockedMessage, unreadableMessage } from "./slotKeeper.vibe"
+import { signedIn } from "../../sender.auth.vibe"
 
 export type { Setup, VaultKind }
 
@@ -202,7 +203,7 @@ export effect function provisionalVault(storage: SlotStorage | undefined, key: s
   const machine = try machineOver(load, keep)
 
   effect function sent(event: Event, by: string) {
-    return try keptOrChanged(Effect.ignore(machine.send(event, by)))
+    return try keptOrChanged(Effect.ignore(machine.send(event, signedIn(by))))
   }
 
   effect function step(event: Event, allowed: boolean) {

@@ -193,9 +193,10 @@ A trusted, scope-matched journal may report a submitted transaction, signed
 bytes without observed submission, or retirement of an unsigned attempt
 under a superseded wallet claim. A null, missing, outdated or unavailable
 observation cannot retire an attempt. The reviewed executor's tombstone
-and signing commit serialize on the same key. The worker preserves a live
-lease during retirement. A stale unsigned retirement cannot reopen a
-successor's row. Solana may reopen an earlier recorded submission that the
+and signing commit serialize on the same key. The worker preserves a
+processing lease strictly before its deadline (`d.leaseUntil > d.now`) during
+retirement, and a retirement of an already-failed or current-claim attempt
+leaves the queue unchanged. Solana may reopen an earlier recorded submission that the
 reviewed journal says was never observed, retaining its attempt key for
 identical signed-byte retry or the executor's separate expiry procedure.
 

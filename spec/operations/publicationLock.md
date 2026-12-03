@@ -26,7 +26,8 @@ without publishing. A holder whose branch advanced by the time it would
 publish is superseded and releases the lock; the newer run publishes. Each
 branch keeps its fast-forward lineage: a push that is not a fast-forward
 starts a new lineage, and a run whose source is no longer in its branch's
-lineage is refused whether it waits or holds. A holder that fails releases
+lineage is refused by `refuseRewritten` whether it waits or holds (a holding run
+whose branch moved may also be superseded by `finish`). A holder that fails releases
 the lock without publishing, and a holder that proves its publication never
 happened yields the lock and waits again.
 

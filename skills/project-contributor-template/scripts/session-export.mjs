@@ -56,25 +56,94 @@ const BYTE = "(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)";
 
 const SECRET_SHAPES = [
   /-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|$)/g,
-  /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}\b/g,
-  /\bgithub_pat_[A-Za-z0-9_]{20,}\b/g,
+  /(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}(?![A-Za-z0-9])/g,
+  /github_pat_[A-Za-z0-9_]{20,}\b/g,
   /\bsk-[A-Za-z0-9_-]{20,}/g,
   /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g,
-  /\bAIza[0-9A-Za-z_-]{35}\b/g,
-  /\bxox[abprs]-[A-Za-z0-9-]{10,}/g,
-  /(?<!\d)\d{8,10}:[A-Za-z0-9_-]{35}\b/g,
+  /\bAIza[0-9A-Za-z_-]{35}/g,
+  /\bshp(?:at|ss|ca|pa|wa)_[0-9a-f]{32,}/g,
+  /\bsq0atp-[\w-]{22,}/g,
+  /\br8_[0-9A-Za-z_-]{37,}/g,
+  /\bpplx-[A-Za-z0-9]{48,}/g,
+  /\bxai-[0-9A-Za-z_]{80,}/g,
+  /\bnvapi-[A-Za-z0-9_-]{64,}/g,
+  /\bya29\.[A-Za-z0-9_-]{100,}/g,
+  /\b[0-9a-f]{32}-us\d{1,2}\b/g,
+  /\bntn_[0-9]{11}[A-Za-z0-9]{35,}/g,
+  /\blin_api_[A-Za-z0-9]{40,}/g,
+  /\bdckr_(?:pat|oat)_[A-Za-z0-9_-]{27,}/g,
+  /\bhv[bs][._][A-Za-z0-9_-]{24,}/g,
+  /\bglc_[A-Za-z0-9+/=]{32,}/g,
+  /\bpat[A-Za-z0-9]{14}\.[0-9a-f]{64,}/g,
+  /\bsntryu_[0-9a-f]{64,}/g,
+  /\bsntrys_[A-Za-z0-9+/=]+_[A-Za-z0-9+/]{43,}/g,
+  /(?<![1-9A-HJ-NP-Za-km-z])[5KL][1-9A-HJ-NP-Za-km-z]{50,51}(?![1-9A-HJ-NP-Za-km-z])/g,
+  /\b(?:xox[abprs]|xapp)-[A-Za-z0-9-]{10,}/g,
+  /\b[MNO][A-Za-z0-9_-]{22,27}\.[A-Za-z0-9_-]{5,7}\.[A-Za-z0-9_-]{26,40}(?![A-Za-z0-9_-])/g,
+  /(?<!\d)\d{8,10}:[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/g,
   /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
   /\bBearer\s+[A-Za-z0-9._~+/=-]{20,}/g,
+  /\b(?:glpat-|GOCSPX-|whsec_)[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g,
+  /\b(?:hf_|npm_|gsk_|dop_v1_)[A-Za-z0-9_-]{30,}(?![A-Za-z0-9_-])/g,
+  /\bpypi-[A-Za-z0-9_-]{40,}(?![A-Za-z0-9_-])/g,
+  /\b[rs]k_(?:live|test)_[A-Za-z0-9]{16,}\b/g,
+  /\bSG\.[A-Za-z0-9_-]{16,64}\.[A-Za-z0-9_-]{16,64}(?![A-Za-z0-9_-])/g,
   new RegExp(`\\[\\s*${BYTE}(?:\\s*,\\s*${BYTE}){31}(?:(?:\\s*,\\s*${BYTE}){32})?\\s*\\]`, "g"),
+  /(?<![\w.])[0-9a-f]{32}\.[A-Za-z0-9]{16}(?![\w.])/g,
+  /\bsuiprivkey1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{40,}/g,
+  /\bAAAA[A-Za-z0-9_-]{7}:APA91b[A-Za-z0-9_-]{100,}/g,
   /\b(?:mnemonic|seed phrase|recovery phrase)\b\s*[:=]\s*(?:[a-z]{3,8}\s+){11,23}[a-z]{3,8}\b/gi,
-  /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{0,40}(?:api[_-]?key|secret|token|passw(?:or)?d|private[_-]?key)[A-Za-z0-9_-]{0,40}["']?\s*[:=]\s*["']?[A-Za-z0-9._~+/=-]{12,}/gi,
-  /(?<!-)--[A-Za-z0-9_-]{0,40}(?:api[_-]?key|secret|token|passw(?:or)?d|private[_-]?key)[A-Za-z0-9_-]{0,40}\s+["']?[A-Za-z0-9._~+/=-]{12,}/gi,
+  /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{0,40}(?:api[_-]?key|account[_-]?key|secret|token|passw(?:or)?d|private[_-]?key)[A-Za-z0-9_-]{0,40}["']?\s*[:=]\s*["']?[A-Za-z0-9._~+/=-]{12,}/gi,
+  /(?<!-)--[A-Za-z0-9_-]{0,40}(?:api[_-]?key|account[_-]?key|secret|token|passw(?:or)?d|private[_-]?key)[A-Za-z0-9_-]{0,40}\s+["']?[A-Za-z0-9._~+/=-]{12,}/gi,
+  /\b[A-Za-z0-9]{4,32}\.atlasv1\.[A-Za-z0-9_-]{40,}/g,
+  /\bATATT[A-Za-z0-9+/=_-]{40,}/g,
+  /\bNRAK-[A-Za-z0-9]{24,40}/g,
+  /\bpat-[a-z]{2}[0-9]{1,2}-[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/g,
+  /\bdapi[a-z0-9]{32}\b/g,
+  /\bsbp_[A-Za-z0-9]{32,}/g,
+  /\bcs_[A-Za-z0-9]{40,}/g,
+  /\bglsa_[A-Za-z0-9_]{16,}/g,
 ];
+const KEY_BYTES = [
+  /\b0x[0-9a-fA-F]{64}\b/g,
+  /(?<![0-9A-Za-z])[1-9A-HJ-NP-Za-km-z]{86,88}(?![0-9A-Za-z])/g,
+];
+const PUBLIC_BYTES_LABEL =
+  /(?<![\w$])(?<name>[\w$-]*?)(?:tx(?:n|id)?|transaction|block|bytes32|signature|sig|hash|digest|root|topic|keccak256|sha256|sha3-?256|blake2s)(?:[_-]?(?:hash|sig|signature|id))?s?\d?(?![\w$-])(?:\((?:[^()]|\([^()]*\)){0,80}\))?["'`]?(?<open>[^\w]{1,80})$/i;
+const PUBLIC_BYTES_RUN = /^(?:[ \t,"'`|]|\b(?:and|or)\b)*$/;
+const PUBLIC_BYTES_LIST_RUN = /^[\s,"'`|[\]]*$/;
+const PUBLIC_LOOKBACK = 200;
+const SOLIDITY_BYTES32 =
+  /\bbytes32(?:\s+(?:public|private|internal|constant|immutable)){0,4}\s+([A-Za-z_$][\w$]*)\s*=\s*$/i;
+const KEY_NAME = /key|secret|seed|mnemonic|priv|signer|wallet|\bpk\b|\bsk\b/i;
+
+function isLabelledPublic(text, offset) {
+  const before = text.slice(Math.max(0, offset - PUBLIC_LOOKBACK), offset);
+  const label = PUBLIC_BYTES_LABEL.exec(before);
+  if (label !== null) return KEY_NAME.test(label.groups.name) ? null : depthAfter(label.groups.open, 0);
+  const declaration = SOLIDITY_BYTES32.exec(before);
+  return declaration !== null && !KEY_NAME.test(declaration[1]) ? 0 : null;
+}
+
+function depthAfter(text, depth) {
+  for (const ch of text) {
+    if (ch === "[") depth += 1;
+    else if (ch === "]" && depth > 0 && --depth === 0) return null;
+  }
+  return depth;
+}
+
+function runDepth(gap, depth) {
+  if (gap.length > PUBLIC_LOOKBACK || !(depth > 0 ? PUBLIC_BYTES_LIST_RUN : PUBLIC_BYTES_RUN).test(gap)) return null;
+  return depthAfter(gap, depth);
+}
+
 // user:password@, or a token alone of 16 or more characters (as `git remote
 // -v` prints it). The lookbehind starts a scheme only at a run's first
 // character, so long input is scanned in linear time.
 const URL_CREDENTIALS =
   /((?<![a-z0-9+.-])[a-z][a-z0-9+.-]{0,30}:\/\/)(?:[^\s/@:]+:[^\s/@]+|[^\s/@:]{16,})@/gi;
+const RPC_URL_KEY = /\b(alchemy\.com\/v2\/)[A-Za-z0-9_-]{32}(?![A-Za-z0-9_-])/gi;
 const INCOMING_WEBHOOK_URL =
   /\b((?:hooks\.slack\.com\/(?:actions|services|triggers|workflows)|(?:discord|discordapp)\.com\/api(?:\/v\d+)?\/webhooks|hooks\.zapier\.com\/hooks\/catch)\/)[A-Za-z0-9/_-]+/gi;
 
@@ -283,11 +352,31 @@ function makeStringCleaner(ctx, counts) {
         return CREDENTIAL;
       });
     }
+    for (const re of KEY_BYTES) {
+      let publicEnd = -1;
+      let publicDepth = 0;
+      s = s.replace(re, (value, offset) => {
+        const depth = publicEnd < 0 ? null : runDepth(s.slice(publicEnd, offset), publicDepth);
+        const open = depth === null ? isLabelledPublic(s, offset) : depth;
+        if (open !== null) {
+          publicEnd = offset + value.length;
+          publicDepth = open;
+          return value;
+        }
+        publicEnd = -1;
+        bump(counts, "CREDENTIAL");
+        return CREDENTIAL;
+      });
+    }
     s = s.replace(URL_CREDENTIALS, (_m, scheme) => {
       bump(counts, "CREDENTIAL");
       return `${scheme}${CREDENTIAL}@`;
     });
     s = s.replace(INCOMING_WEBHOOK_URL, (_m, prefix) => {
+      bump(counts, "CREDENTIAL");
+      return `${prefix}${CREDENTIAL}`;
+    });
+    s = s.replace(RPC_URL_KEY, (_m, prefix) => {
       bump(counts, "CREDENTIAL");
       return `${prefix}${CREDENTIAL}`;
     });

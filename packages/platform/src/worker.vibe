@@ -37,6 +37,12 @@ export type CronJobs<R = unknown> = Readonly<Record<string, ReadonlyArray<Job<R>
 export error CronUnknown { cron: string }
 export error JobsFailed { cron: string; failed: ReadonlyArray<string> }
 
+export function failureOf(error: unknown) {
+  const tag = typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : error instanceof Error ? error.name : "unknown"
+  const message = typeof error === "object" && error !== null && "message" in error && typeof error.message === "string" ? error.message.replace(/\p{Cc}+/gu, " ").slice(0, 300) : ""
+  return { failure: tag, detail: message }
+}
+
 effect function runCron<R>(jobs: CronJobs<R>, controller: ScheduledController) {
   const { cron } = controller
   const due = Object.hasOwn(jobs, cron) ? jobs[cron] : undefined
@@ -46,7 +52,7 @@ effect function runCron<R>(jobs: CronJobs<R>, controller: ScheduledController) {
     const outcome = try exit(job.run(controller))
     if (Exit.isFailure(outcome)) {
       failed.push(job.name)
-      try Effect.logError("scheduled job failed", { cron, job: job.name })
+      try Effect.logError("scheduled job failed", { cron, job: job.name, ...failureOf(Cause.squash(outcome.cause)) })
     }
   }
   if (failed.length > 0) throw new JobsFailed({ cron, failed })

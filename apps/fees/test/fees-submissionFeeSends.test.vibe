@@ -567,4 +567,35 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
       sharedDay: ["none", "gas_budget"],
     }))
   })
+
+  it.effect('A closed Solana deposit settles only from a resolve that names its own deposit id (spec/fees/submissionFeeDeposits.md, "Final states and fee income follow the contract\'s finalized events")', () => effect {
+    const world = try World
+    const { solana } = world
+    try ask(104, 104)
+    const depositedAt = Math.floor(start / 1000)
+    const depW = { id: 4, payer: solanaPayerY, nonce: 4n, item: item(104), amount: 2_000_000n, depositedAt, open: true }
+    solana.deposits.set(4, depW)
+    const env: SubmissionFeeWorkerEnv = {
+      SUBMISSION_FEE_MODE: "off",
+      SUBMISSION_FEE_SOLANA_MODE: "dry_run",
+      RPC_URL_SUBMISSION_FEE_SOLANA: world.solanaUrl,
+      SUBMISSION_FEE_SOLANA_MAX_LAMPORTS_PER_TX: "20000",
+      SUBMISSION_FEE_SOLANA_MAX_LAMPORTS_PER_DAY: "2000000",
+    }
+    try provided(depositPass(env, feeNetworks))
+    depW.open = false
+    solana.slot += 10
+    const otherSig = "6".repeat(87)
+    const ownSig = "7".repeat(87)
+    solana.signaturesByAddress.set(depositAccountOf(solana, depW), [
+      { signature: ownSig, slot: solana.slot - 1, err: null, blockTime: depositedAt + 300 },
+      { signature: otherSig, slot: solana.slot - 2, err: null, blockTime: depositedAt + 290 },
+    ])
+    solana.transactions.set(otherSig, buildSettlementTransaction({ ledger: solana, deposit: { ...depW, id: 99 }, kind: "kept", slot: solana.slot - 2, blockTime: depositedAt + 290 }))
+    solana.transactions.set(ownSig, buildSettlementTransaction({ ledger: solana, deposit: depW, kind: "refunded", slot: solana.slot - 1, blockTime: depositedAt + 300 }))
+    try provided(depositPass(env, feeNetworks))
+    schema ResolvedRow { readonly state: string; readonly resolve_tx: string | null }
+    const resolved = try provided(rows(ResolvedRow, sql`SELECT state, resolve_tx FROM submission_fee_deposits WHERE network = ${SOLANA_SUBMISSION_FEE_NETWORK} AND deposit_id = 4`))
+    try Effect.try(() => assert.deepStrictEqual(resolved, [{ state: "refunded", resolve_tx: ownSig }]))
+  })
 })
