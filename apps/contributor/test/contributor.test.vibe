@@ -1317,7 +1317,8 @@ const zeroPool: Fixture = { id: "zero-pool", status: "active", listingTier: "com
 const securityProject: Fixture = { id: "security-project", status: "active", listingTier: "community", contribution: true, repositories: [{ id: "example/security-project" }], securityBounty: { status: "open" }, extra: monthlyPool("0") }
 const pausedPool: Fixture = { id: "paused-pool", status: "paused", listingTier: "community", contribution: true, repositories: [{ id: "example/paused-pool" }], extra: monthlyPool("1000000000") }
 const cappedProject: Fixture = { id: "capped-project", status: "active", listingTier: "community", contribution: true, repositories: [{ id: "example/capped-project" }, { id: "example/capped-docs" }], extra: { slopbot: { intakeCap: 20 } } }
-const monthFixtures = [poolProject, nextPool, zeroPool, securityProject, pausedPool, cappedProject]
+const loweredPool: Fixture = { id: "lowered-pool", status: "active", listingTier: "community", contribution: true, repositories: [{ id: "example/lowered-pool" }], extra: monthlyPool("0", [{ cycleId: thisMonth, monthlyCapMinor: "1000000000" }]) }
+const monthFixtures = [poolProject, nextPool, zeroPool, securityProject, pausedPool, cappedProject, loweredPool]
 
 const programTerms = { revision: "draft-1", effectiveAt: "2026-11-01T00:00:00.000Z", paymentTransfersIp: false, retroactive: false }
 const registered = {
@@ -1451,16 +1452,22 @@ interface CappedCount {
   readonly hoursAgo: number
 }
 
+interface WaitingCount {
+  readonly waitingOutside: number
+  readonly hoursAgo: number
+}
+
 function observedHoursAgo(hours: number) {
   return new Date(Date.now() - hours * 3_600_000).toISOString()
 }
 
-function intakeCounts(answer: "Counts" | "Fail", capped: ReadonlyArray<CappedCount> = []) {
+function intakeCounts(answer: "Counts" | "Fail", capped: ReadonlyArray<CappedCount> = [], waiting: ReadonlyArray<WaitingCount> = []) {
   return {
     answer,
     counts: [
       { projectId: "alpha", openOutside: 450, observedAt: observedHoursAgo(1), waitingOutside: 0, lastMergedAt: null },
       ...capped.map(({ openOutside, hoursAgo }) => ({ projectId: "capped-project", openOutside, observedAt: observedHoursAgo(hoursAgo), waitingOutside: 0, lastMergedAt: null })),
+      ...waiting.map(({ waitingOutside, hoursAgo }) => ({ projectId: "lowered-pool", openOutside: 0, observedAt: observedHoursAgo(hoursAgo), waitingOutside, lastMergedAt: null })),
     ],
   }
 }
@@ -1738,8 +1745,9 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       [{ projectId: "gamma", sourceProjectId: "gamma", restriction: "ModeratorBan" }, { projectId: "shared", sourceProjectId: "gamma", restriction: "ModeratorBan" }],
       [cleared("alpha"), cleared("beta"), ...monthFixtures.map((fixture) => cleared(fixture.id))],
     )
-    const open = ["alpha", "alpha", "beta", "capped-project", "capped-project", "next-pool", "security-project"]
-    const paused = ["alpha", "alpha", "beta", "next-pool", "security-project"]
+    const open = ["alpha", "alpha", "beta", "capped-project", "capped-project", "lowered-pool", "next-pool", "security-project"]
+    const paused = ["alpha", "alpha", "beta", "lowered-pool", "next-pool", "security-project"]
+    const rotatedOut = ["alpha", "alpha", "beta", "capped-project", "capped-project", "next-pool", "security-project"]
     const listedAs = (listed: ReadonlyArray<string>, unavailable: number) => ({ status: 200, cache: "no-store", listed, asked: 1, unavailable })
     const lists = {
       belowCap: try discoveredUnder(intakeCounts("Counts", [{ openOutside: 19, hoursAgo: 1 }])),
@@ -1748,6 +1756,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       oneRepositoryAtCap: try discoveredUnder(intakeCounts("Counts", [{ openOutside: 19, hoursAgo: 1 }, { openOutside: 20, hoursAgo: 2 }])),
       withinThreeDays: try discoveredUnder(intakeCounts("Counts", [{ openOutside: 45, hoursAgo: 71 }])),
       olderThanThreeDays: try discoveredUnder(intakeCounts("Counts", [{ openOutside: 45, hoursAgo: 73 }])),
+      backlogOut: try discoveredUnder(intakeCounts("Counts", [], [{ waitingOutside: 50, hoursAgo: 1 }])),
       noCounts: try discoveredUnder({ answer: "Counts", counts: [] }),
       failed: try discoveredUnder(intakeCounts("Fail", [{ openOutside: 45, hoursAgo: 1 }])),
     }
@@ -1758,6 +1767,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       oneRepositoryAtCap: listedAs(paused, 0),
       withinThreeDays: listedAs(paused, 0),
       olderThanThreeDays: listedAs(open, 0),
+      backlogOut: listedAs(rotatedOut, 0),
       noCounts: listedAs(open, 0),
       failed: listedAs(open, 1),
     })
