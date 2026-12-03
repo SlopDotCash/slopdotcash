@@ -287,7 +287,7 @@ lemma AttestAttestationsValid(b: WalletRegistration, by_: string, claim: int, ch
     assert ys[k] in ys && ys[k].id == challengeId && ys[k].claim == claim && ys[k].consumed && ys[k].consumedAt == b.clock;
     var own := ProofLib.Filter((a: Attestation) => (a.claim == claim), b.attestations);
     assert |own| == 0 by {
-      reveal attestationFor, ProofLib.Filter;
+      reveal attestationFor, nthOr2_backend__wallets, ProofLib.Filter;
       if |own| > 0 {
         ProofLib.FilterMember((a: Attestation) => (a.claim == claim), b.attestations, own[0]);
       }
