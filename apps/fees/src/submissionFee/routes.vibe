@@ -144,9 +144,10 @@ effect function answer() {
   const request = try HttpServerRequest.HttpServerRequest
   const method = request.method
   const parts = new URL(request.originalUrl).pathname.slice(submissionFeePath.length).replace(/\/$/u, "").split("/").slice(1)
-  if (method === "POST" && parts.length === 1 && parts[0] === "solana") return try handleSolanaSubmissionFee(request)
+  const solanaPay = parts.length === 1 && parts[0] === "solana"
+  if (method === "POST" && solanaPay) return try handleSolanaSubmissionFee(request)
   const refused = anySubmissionFee.methodNotAllowed
-  if (method !== "GET" && method !== "HEAD") return json({ error: refused.error }, refused.status, { "cache-control": refused.headers["cache-control"] })
+  if (method !== "GET" && method !== "HEAD") return json({ error: refused.error }, refused.status, { "cache-control": refused.headers["cache-control"], allow: solanaPay ? "POST" : "GET, HEAD" })
   const served = try read(parts)
   if (method === "HEAD") return HttpServerResponse.empty({ status: served.status, headers: { ...fixedHeaders, "cache-control": served.cache, "content-type": "application/json; charset=utf-8" } })
   return json(served.body, served.status, { "cache-control": served.cache })
