@@ -818,8 +818,9 @@ rent until it is settled or reclaimed, takes the next id, and does not affect
 anybody else's deposit. A reader that lists open deposits sees them and drops
 the ones whose mint, amount or kept wallet it does not accept.
 
-`scripts/test-submission-deposits.sh` (`bun run test:contracts:solana:submission-deposits`
-from the repository root) builds the program, requires the committed
+`scripts/test-submission-deposits.sh`
+(`bash packages/contracts/solana/scripts/test-submission-deposits.sh` from the
+repository root) builds the program, requires the committed
 `idl/slop_submission_deposits.json` to equal the built IDL, runs the host unit
 tests, and then runs three suites on two isolated local validators, because the
 delay is fixed once per deployment:
