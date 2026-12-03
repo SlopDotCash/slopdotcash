@@ -88,9 +88,13 @@ interface RepositoryPaths {
   readonly release: RegExp | undefined;
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+}
+
 function repositoryPaths(repositories: ReadonlyArray<string>): RepositoryPaths {
   if (repositories.length === 0) return { asset: undefined, release: undefined };
-  const names = `(?:${repositories.map((repository) => repository.replaceAll(".", "\\.")).join("|")})`;
+  const names = `(?:${repositories.map(escapeRegExp).join("|")})`;
   return {
     asset: new RegExp(`^/${names}/assets/[0-9]+/${uuidPath}$`, "i"),
     release: new RegExp(`^/${names}/releases/download/pr-evidence(?:-[1-9][0-9]*)?/([^/]+)$`, "i"),
