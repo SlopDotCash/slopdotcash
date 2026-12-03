@@ -674,6 +674,53 @@ import { seededGithub, slopbotFake } from fakes
     }
   })
 
+  it.live('A failed GitHub query accounts only valid reported quota without accepting partial data (spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget")', () => effect {
+    const clock = settableClock(start)
+    const firstReset = new Date(start + 3_600_000).toISOString()
+    const secondReset = new Date(start + 7_200_000).toISOString()
+    const failure = { message: "Fixture query field is unavailable" }
+    const accepted = { cost: 5, limit: 10_000, remaining: 9_994, resetAt: firstReset }
+    const bodies = [
+      { data: { rateLimit: { cost: 1, limit: 10_000, remaining: 9_999, resetAt: firstReset } } },
+      { data: { rateLimit: accepted, nodes: [{ id: "partial" }] }, errors: [failure] },
+      { errors: [failure] },
+      { data: { rateLimit: { ...accepted, cost: "5" } }, errors: [failure] },
+      { data: { rateLimit: { ...accepted, cost: -5 } }, errors: [failure] },
+      { data: { rateLimit: { ...accepted, remaining: 10_001 } }, errors: [failure] },
+      { data: { rateLimit: { ...accepted, resetAt: "not-a-date" } }, errors: [failure] },
+      { data: { rateLimit: { cost: 7, limit: 10_000, remaining: 9_993, resetAt: secondReset } }, errors: [failure] },
+      { data: { rateLimit: { cost: 9_900, limit: 10_000, remaining: 93, resetAt: secondReset } }, errors: [failure] },
+    ]
+    const waits: number[] = []
+    const client = graphqlClient({ token: Redacted.make("fixture-token"), sleep: (millis) => Effect.sync(() => { waits.push(millis) }) })
+    let index = 0
+    const fetcher: Fetcher = {
+      fetch: async () => new MiniflareResponse(JSON.stringify(bodies[index++]), { status: 200, headers: { "content-type": "application/json" } }) as unknown as globalThis.Response,
+    }
+    provide Layer.provide(client, outboundVia(fetcher)), clock.layer {
+      const graphql = try Graphql
+      try graphql.execute(rateLimitQuery)
+      const rejected: string[] = []
+      const observations: { readonly consumed: number; readonly remaining: number; readonly available: number; readonly resetAt: string }[] = []
+      for (let position = 1; position < bodies.length; position += 1) {
+        const outcome = Effect.as(graphql.execute(rateLimitQuery), "accepted") catch (error) => error._tag
+        const rate = try graphql.rateLimit()
+        rejected.push(outcome)
+        observations.push({ consumed: rate.consumedDuringRun, remaining: rate.remaining, available: try graphql.availableBudget(), resetAt: rate.resetAt })
+      }
+      try same({ rejected, observations, waits, requests: try graphql.requestCount() }, {
+        rejected: [...Array.from({ length: 7 }, () => "GraphqlFailed"), "BudgetExceeded"],
+        observations: [
+          ...Array.from({ length: 6 }, () => ({ consumed: 6, remaining: 9_994, available: 9_894, resetAt: firstReset })),
+          { consumed: 13, remaining: 9_993, available: 9_893, resetAt: secondReset },
+          { consumed: 9_913, remaining: 93, available: -7, resetAt: secondReset },
+        ],
+        waits: [],
+        requests: 9,
+      })
+    }
+  })
+
   const encoder = new TextEncoder()
   const decoder = new TextDecoder()
 
