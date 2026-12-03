@@ -385,7 +385,7 @@ lemma SettleRowsMatch(v: ValueRequests, after: ValueRequests, owner: Delivery, c
   requires after.now == v.now && after.lastToken == v.lastToken && after.runStartedAt == v.runStartedAt
   requires after.runClaims == v.runClaims && after.parkedChecks == v.parkedChecks
   requires |after.deliveries| == |v.deliveries|
-  requires forall i :: 0 <= i < |v.deliveries| ==> after.deliveries[i] == settleDelivery(v.deliveries[i], owner, code, v.now)
+  requires forall i :: 0 <= i < |v.deliveries| ==> after.deliveries[i] == settleDelivery(v.deliveries[i], owner, code, v.now, pullAttempts(v, owner.key))
   ensures alwaysRowsMatchState(after)
   ensures alwaysOneLiveClaimPerPull(after)
   ensures alwaysRunWithinLimits(after)
@@ -409,7 +409,7 @@ lemma SettleGroups(v: ValueRequests, after: ValueRequests, owner: Delivery, code
   requires inv(v) && owner.id > 0 && owner.state.Running? && owner in v.deliveries && !code.NoOutcome?
   requires after.now == v.now && after.lastToken == v.lastToken
   requires |after.deliveries| == |v.deliveries|
-  requires forall i :: 0 <= i < |v.deliveries| ==> after.deliveries[i] == settleDelivery(v.deliveries[i], owner, code, v.now)
+  requires forall i :: 0 <= i < |v.deliveries| ==> after.deliveries[i] == settleDelivery(v.deliveries[i], owner, code, v.now, pullAttempts(v, owner.key))
   requires after.groups == ProofLib.Filter((g: GroupLease) => (g.token != droppedToken), v.groups)
   ensures alwaysOneGroupPerToken(after)
   ensures alwaysExclusiveLiveGroups(after)
@@ -444,7 +444,7 @@ lemma SettleGroups(v: ValueRequests, after: ValueRequests, owner: Delivery, code
 lemma SettleStepProps(v: ValueRequests, after: ValueRequests, owner: Delivery, code: Outcome)
   requires inv(v) && alwaysRowsMatchState(after) && owner.id > 0 && owner.state.Running? && owner in v.deliveries && !code.NoOutcome?
   requires |after.deliveries| == |v.deliveries|
-  requires forall i :: 0 <= i < |v.deliveries| ==> after.deliveries[i] == settleDelivery(v.deliveries[i], owner, code, v.now)
+  requires forall i :: 0 <= i < |v.deliveries| ==> after.deliveries[i] == settleDelivery(v.deliveries[i], owner, code, v.now, pullAttempts(v, owner.key))
   requires code.Published? ==> slopbot__installation_active(v.install) && (exists g :: g in v.groups && tokenLive(v, g.token))
   ensures stepCompletedIsFinal(v, after)
   ensures stepPublishNeedsLiveGroupAndInstallation(v, after)

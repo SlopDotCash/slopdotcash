@@ -131,7 +131,8 @@ pure def canAbandon(v: ValueRequests, deliveryId: int): bool =
   d.id > 0 and unfinished(d, v.now)
 pure def abandon(v: ValueRequests, deliveryId: int): ValueRequests =
   val owner = deliveryOf(v, deliveryId)
-  { ...v, deliveries: v.deliveries.listMap(d => settleDelivery(d, owner, AttemptsExhausted, v.now)),
+  val pullMax = pullAttempts(v, owner.key)
+  { ...v, deliveries: v.deliveries.listMap(d => settleDelivery(d, owner, AttemptsExhausted, v.now, pullMax)),
     groups: v.groups.select(g => g.token != owner.token) }
 pure def lawAbandonOnlyAfterLimit(v: ValueRequests, deliveryId: int): bool =
   canAbandon(v, deliveryId) implies not(canClaim(v, deliveryId))
@@ -256,7 +257,9 @@ A final outcome completes the request with no retry time. A parked request
 waits with no retry time. A transient retry waits one hour and does not
 count as an attempt. A blocked outcome counts one attempt for the pull
 request: the claimed delivery and every delivery it settles carry the new
-count. It waits one hour doubled per earlier attempt, and from the fifth
+count. The wait counts from the highest attempt count of any delivery of the
+same pull request, so a fresh delivery blocked while a sibling already waits
+a week waits a week too. It waits one hour doubled per earlier attempt, and from the fifth
 blocked attempt on it waits one week, so a source that keeps failing the
 same way stops taking claims from the rest of the queue (operator decision,
 3 December 2026).
@@ -281,14 +284,14 @@ pure def retryTime(code: Outcome, attempts: int, now: int): int =
   else if (code == Retry) now + 3600 else now + backoff(attempts)
 pure def gapSince(prior: int, code: Outcome, now: int): int =
   if (resolving(code)) 0 else if (prior > 0) prior else if (code == SourceIncomplete or code == AttemptsExhausted) now else 0
-pure def settleDelivery(d: Delivery, owner: Delivery, code: Outcome, now: int): Delivery =
+pure def settleDelivery(d: Delivery, owner: Delivery, code: Outcome, now: int, pullMax: int): Delivery =
   if (d.id == owner.id)
     { ...d, state: if (terminal(code)) Completed else Waiting, code: code, leaseUntil: 0,
-      retryAt: retryTime(code, d.attempts, now), attempts: counted(d.attempts, code),
+      retryAt: retryTime(code, if (d.attempts > pullMax) d.attempts else pullMax, now), attempts: counted(d.attempts, code),
       incompleteSince: gapSince(d.incompleteSince, code, now), updatedAt: now, claims: 0 }
   else if (d.key == owner.key and d.receivedAt <= owner.claimedAt and (d.state == Unread or d.state == Waiting))
     { ...d, state: if (terminal(code)) Completed else Waiting, code: code, leaseUntil: 0,
-      retryAt: retryTime(code, owner.attempts, now),
+      retryAt: retryTime(code, if (d.attempts > pullMax) d.attempts else pullMax, now),
       attempts: if (d.attempts > counted(owner.attempts, code)) d.attempts else counted(owner.attempts, code),
       incompleteSince: gapSince(d.incompleteSince, code, now), updatedAt: now }
   else d
@@ -298,7 +301,8 @@ pure def canFinish(v: ValueRequests, deliveryId: int, token: int, observation: O
 pure def finish(v: ValueRequests, deliveryId: int, token: int, observation: Observation): ValueRequests =
   val owner = deliveryOf(v, deliveryId)
   val code = outcomeFor(v, token, observation)
-  { ...v, deliveries: v.deliveries.listMap(d => settleDelivery(d, owner, code, v.now)),
+  val pullMax = pullAttempts(v, owner.key)
+  { ...v, deliveries: v.deliveries.listMap(d => settleDelivery(d, owner, code, v.now, pullMax)),
     groups: v.groups.select(g => g.token != token) }
 pure def lawBackoffIsBounded(attempts: int): bool = backoff(attempts) >= 3600 and backoff(attempts) <= weekSeconds
 pure def lawTransientRetryWaitsOneHour(attempts: int, now: int): bool = retryTime(Retry, attempts, now) == now + 3600

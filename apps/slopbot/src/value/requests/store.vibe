@@ -347,9 +347,13 @@ export effect function recordOutcome(claim: Claim, gathered: Gathered, sources: 
     try apply(current.state, { type: "finish", deliveryId: id, token, observation })
     const owner = deliveryOf(current.state, id)
     const code = outcomeFor(current.state, token, observation)
+    let pullMax = 0
+    for (const row of current.state.deliveries) {
+      if (row.attempts > pullMax) pullMax = row.attempts
+    }
     const writes: Statement[] = []
     for (const [index, before] of current.state.deliveries.entries()) {
-      const after = settleDelivery(before, owner, code, current.state.now)
+      const after = settleDelivery(before, owner, code, current.state.now, pullMax)
       const row = current.rows[index]
       if (after !== before && row !== undefined) writes.push(try settledWrite(row.delivery_id, before, after))
     }
