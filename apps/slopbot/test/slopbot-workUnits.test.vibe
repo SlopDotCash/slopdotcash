@@ -160,7 +160,7 @@ effect function publishedThrough(world: World, request: JointPublication) {
   }
 }
 
-effect function discovered(world: World) {
+effect function discovered(world: World, carrierBase?: string) {
   const [firstId, secondId] = world.pullIds
   const seed = try collectEvidence({ repository, number: 1, policy: registered(world) })
   const [one, two] = try Effect.try(() => [world.fake.represent.pull(repository, 1), world.fake.represent.pull(repository, 2)])
@@ -172,6 +172,9 @@ effect function discovered(world: World) {
     { id: firstId, number: 1, mergedAt: "2026-11-05T00:00:00Z", baseRefOid: world.base, headRefOid: world.first, mergeCommit: world.merged1, listed: [world.first], total: 1 },
     { id: secondId, number: 2, mergedAt: "2026-11-06T00:00:00Z", baseRefOid: world.base, headRefOid: world.second, mergeCommit: world.merged2, listed: [world.first, world.second], total: 2 },
   ]))
+  if (carrierBase !== undefined) {
+    for (const _ of [0, 1]) try rewriteNext(world.fake, `GET /repos/${repository}/pulls/2`, (body) => ({ ...body, base: { ...(body["base"] as object), ref: carrierBase } }))
+  }
   provide groupReadsOver() {
     return try collectValueGroup({ evidence: seed, policy: { sha: world.base, text: policyText } }, startAt, [groupRepository(world)])
   }
@@ -228,7 +231,7 @@ function legacyRecord(world: World, number: number, supersedes: string | null) {
 }
 
 layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
-  it.effect('Stacked pull requests form one unit whose every claim is credited once, the successor consumes every predecessor and a fork is refused (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"; spec/slopbot/workUnits.md, "A complete partition assigns every claim to exactly one outcome"; spec/slopbot/workUnits.md, "One transaction checks predecessors, legacy records, sources, claims and the publication fence"; spec/slopbot/valueHistory.md, "A successor consumes every affected predecessor and its complete source set")', () => effect {
+  it.effect('Stacked pull requests form one unit whose every claim is credited once, a later promotion outside the integration branch is left out, the successor consumes every predecessor and a fork is refused (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"; spec/slopbot/workUnits.md, "A carrier merged later outside the integration branch is left out"; spec/slopbot/workUnits.md, "A complete partition assigns every claim to exactly one outcome"; spec/slopbot/workUnits.md, "One transaction checks predecessors, legacy records, sources, claims and the publication fence"; spec/slopbot/valueHistory.md, "A successor consumes every affected predecessor and its complete source set")', () => effect {
     const { world } = try Journey
     const { first, second, third } = shapes(world)
     const [firstId, secondId] = world.pullIds
@@ -246,6 +249,8 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
         { path: "b.ts", carriers: [secondId], credit: secondId, actors: [world.grace.node_id] },
       ],
     })
+    const promoted = try discovered(world, "release")
+    try same(promoted?.map(({ evidence }) => evidence.pull.number), [1])
 
     const stacked = try prepareWorkUnitEvidence([sourceOf(world, second), sourceOf(world, first)], [registered(world)])
     try same({

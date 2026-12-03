@@ -38504,7 +38504,7 @@
     },
     {
       "path": "spec/slopbot/workUnits.md",
-      "sha256": "73898323d9b6873ef36042570d91b0242335cba8e82efff249abcd81c5743c65",
+      "sha256": "6708c3d670b22449420740edd34b4dc9098cd355c2d6bb9eaec46508c4a7eb58",
       "module": "slopbot__workUnits",
       "stories": [
         {
@@ -38513,7 +38513,7 @@
         },
         {
           "heading": "Story: Append a joint record that consumes every affected predecessor",
-          "line": 128
+          "line": 155
         }
       ],
       "rules": [
@@ -38547,8 +38547,19 @@
           ]
         },
         {
-          "heading": "Story: Prepare a group whose every claim is credited once / A complete partition assigns every claim to exactly one outcome",
+          "heading": "Story: Prepare a group whose every claim is credited once / A carrier merged later outside the integration branch is left out",
           "line": 108,
+          "definitions": [
+            "promotedCarrier",
+            "lawEarlierCarrierNeverLeftOut",
+            "lawIntegrationCarrierNeverLeftOut",
+            "lawOnlyCarriersLeftOutAsPromotions",
+            "foundAtValues"
+          ]
+        },
+        {
+          "heading": "Story: Prepare a group whose every claim is credited once / A complete partition assigns every claim to exactly one outcome",
+          "line": 135,
           "definitions": [
             "completePartition",
             "lawPartialPartitionRefused",
@@ -38557,7 +38568,7 @@
         },
         {
           "heading": "Story: Append a joint record that consumes every affected predecessor / One transaction checks predecessors, legacy records, sources, claims and the publication fence",
-          "line": 130,
+          "line": 157,
           "definitions": [
             "JointRecord",
             "LegacyRecord",
@@ -38641,7 +38652,7 @@
         },
         {
           "target": "./valueInference.md",
-          "line": 143
+          "line": 170
         }
       ]
     },
