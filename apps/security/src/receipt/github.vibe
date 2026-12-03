@@ -1,5 +1,5 @@
 // spec/security/cases.md, "A claimed link settles against GitHub when its reporter or a maintainer checks the receipt"; spec/security/cases.md, "A case is received once, from a Slop receipt, a verified GitHub receipt or a confirmed legacy claim"
-import { GitHub, exchanged, githubApi, githubJson, manualRedirects, parsed } from "@repo/platform/github"
+import { GitHub } from "@repo/platform/github"
 import { GitHubApp } from "@repo/platform/github/app"
 import type { AnalysisReport } from "../analysis/prompts.ts"
 import { ghsaPattern, markerLine } from "../forwarding/advisories.vibe"
@@ -154,9 +154,16 @@ export type IdentityFacts =
   | { readonly state: "unavailable" }
 
 const identityLimitBytes = 64 * 1024
-const identityTimeoutMs = 10_000
 
-export effect function githubAccountIdentity(githubId: string) {
+effect function accountRead(owner: string, name: string, githubId: string) {
+  const app = try GitHubApp
+  const installation = try app.installationFor(owner, name, { followRenamed: false })
+  provide app.asInstallation(installation, { repositories: [name], permissions: { metadata: "read" } }) {
+    return try (try GitHub).json(`/user/${encodeURIComponent(githubId)}`, Schema.Unknown, { limitBytes: identityLimitBytes, followRenamed: false })
+  }
+}
+
+export effect function githubAccountIdentity(githubId: string, repository: string) {
   const services = try installed()
   if (services === undefined) return undefined
   const jwtExit = try exit(services.app.appJwt())
@@ -165,16 +172,19 @@ export effect function githubAccountIdentity(githubId: string) {
     if (typeof failure === "object" && failure !== null && "_tag" in failure && failure._tag === "GitHubUnavailable" && "path" in failure && failure.path === "/app") return undefined
     return { state: "unavailable" } satisfies IdentityFacts
   }
-  const url = `${githubApi}/user/${encodeURIComponent(githubId)}`
-  const exchange = { client: manualRedirects(services.client), authority: githubApi, userAgent: "slop.cash", timeoutMs: identityTimeoutMs }
-  const answer = exchanged(exchange, { method: "GET", url, accept: githubJson, bearer: Redacted.make(jwtExit.value), followRenamed: false }, identityLimitBytes) catch effect (error) => {
-    return error._tag === "NotFound" ? ({ state: "missing" } satisfies IdentityFacts) : ({ state: "unavailable" } satisfies IdentityFacts)
+  const parts = repositoryPath.exec(repository)
+  if (parts === null) return { state: "unavailable" } satisfies IdentityFacts
+  provide GitHubApp = services.app, HttpClient.HttpClient = services.client {
+    const read = try exit(accountRead(parts[1] ?? "", parts[2] ?? "", githubId))
+    if (Exit.isFailure(read)) {
+      const failure = record(Cause.squash(read.cause))
+      const missing = failure?._tag === "NotFound" && typeof failure.path === "string" && failure.path.startsWith("/user/")
+      return missing ? ({ state: "missing" } satisfies IdentityFacts) : ({ state: "unavailable" } satisfies IdentityFacts)
+    }
+    const body = record(read.value)
+    if (body === undefined || String(body.id) !== githubId || typeof body.login !== "string") return { state: "unavailable" } satisfies IdentityFacts
+    return { state: "found", login: body.login } satisfies IdentityFacts
   }
-  if ("state" in answer) return answer
-  if (answer.status !== 200) return { state: "unavailable" } satisfies IdentityFacts
-  const body = record(parsed(answer.bytes, url) catch () => undefined)
-  if (body === undefined || String(body.id) !== githubId || typeof body.login !== "string") return { state: "unavailable" } satisfies IdentityFacts
-  return { state: "found", login: body.login } satisfies IdentityFacts
 }
 
 export effect function advisoryReport(repository: string, ghsa: string) {
