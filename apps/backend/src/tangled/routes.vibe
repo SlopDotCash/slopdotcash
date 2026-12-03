@@ -5,7 +5,7 @@ import { signInStartAllowed, signInStartSeconds } from "../../gen/backend__blues
 import { linkDecision, linkScope, linkStartAllowed } from "../../gen/backend__tangledLink.effect.vibe"
 import { type SignInAsk, begunSignIn, finishedSignIn, limited, noStore, originForbidden, presentedFlow, siteOrigin } from "../atproto/signIn.vibe"
 import { BlueskySettings } from "../bluesky/settings.vibe"
-import { type TangledLinkMine, type TangledLinkOutcome, TangledLinkStart, type TangledLinks, tangledLinkCallback, tangledLinkMine, tangledLinkOutcomeParameter, tangledLinkReturnFragment, tangledLinkReturnPath, tangledLinkStart, tangledLinks, tangledUnlink } from "../client/tangled.vibe"
+import { type TangledLinkMine, type TangledLinkOutcome, TangledLinkStart, type TangledLinks, type TangledUnlinked, tangledLinkCallback, tangledLinkMine, tangledLinkOutcomeParameter, tangledLinkReturnFragment, tangledLinkReturnPath, tangledLinkStart, tangledLinks, tangledUnlink } from "../client/tangled.vibe"
 import { countRequest, principalOf, windowKey } from "../identity/rateWindow.vibe"
 import { memberOfSession, sessionMember } from "../session.vibe"
 import { allLinks, claimedLinkFlow, holderOf, linkOf, removeLink, saveLink, storeLinkFlow } from "./links.vibe"
@@ -78,7 +78,7 @@ effect function unlink() {
   if ((try HttpServerRequest.HttpServerRequest).headers.origin !== (try siteOrigin())) throw originForbidden
   const member = try signedInMember()
   try removeLink(member.github_id)
-  return HttpServerResponse.empty({ status: 204, headers: noStore })
+  return json({ unlinked: true } satisfies TangledUnlinked, 200, noStore)
 }
 
 effect function listed() {

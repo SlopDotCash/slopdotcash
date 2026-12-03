@@ -7,6 +7,7 @@ export schema TangledLinkEntry { readonly did: string; readonly githubId: string
 export schema TangledLinks { readonly links: ReadonlyArray<TangledLinkEntry> }
 export schema TangledOwnLink { readonly did: string; readonly handle: string; readonly linkedAt: string }
 export schema TangledLinkMine { readonly link: TangledOwnLink | null }
+export schema TangledUnlinked { readonly unlinked: boolean }
 
 export schema TangledLinkOutcome = "linked" | "cancelled" | "failed" | "taken"
 
@@ -20,6 +21,6 @@ export const tangledLinks = route({ method: "GET", path: "/api/v1/tangled-links"
 export const tangledLinkStart = route({ ...link, method: "POST", path: "/api/v1/tangled-link/start", limitKib: 1, request: TangledLinkStart, answer: TangledLinkStarted })
 export const tangledLinkCallback = route({ ...link, method: "GET", path: "/api/v1/tangled-link/callback", limitKib: 1, request: undefined, answer: Schema.String })
 export const tangledLinkMine = route({ ...link, method: "GET", path: "/api/v1/tangled-link", limitKib: 1, request: undefined, answer: TangledLinkMine })
-export const tangledUnlink = route({ ...link, method: "DELETE", path: "/api/v1/tangled-link", limitKib: 1, request: undefined, answer: Schema.Undefined })
+export const tangledUnlink = route({ ...link, method: "DELETE", path: "/api/v1/tangled-link", limitKib: 1, request: undefined, answer: TangledUnlinked })
 
 export const api: ReadonlyArray<AnyRoute> = [tangledLinks, tangledLinkStart, tangledLinkCallback, tangledLinkMine, tangledUnlink]

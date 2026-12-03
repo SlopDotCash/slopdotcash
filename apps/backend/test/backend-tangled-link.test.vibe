@@ -184,7 +184,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
     const relinked = try linked(bob)
     try same({ crossOrigin, unlinked, own, relinked, links: withoutTimes((try listing()).links) }, {
       crossOrigin: [403, "origin_forbidden"],
-      unlinked: 204,
+      unlinked: 200,
       own: null,
       relinked: linkedHome,
       links: [listed(bob)],
