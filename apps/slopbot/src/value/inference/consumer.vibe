@@ -8,7 +8,7 @@ import { GitHub, GitHubMalformed, NotFound } from "@repo/platform/github"
 import { GitHubApp } from "@repo/platform/github/app"
 import { Provider as Gateways } from "@repo/platform/providers"
 import { absentOn404 } from "../../context/load.vibe"
-import { observe } from "../../scope/facts.vibe"
+import { atCurrentPath, observe } from "../../scope/facts.vibe"
 import { collectEvidence } from "../evidence/collect.vibe"
 import { type RegisteredRepository, findRepository } from "../evidence/types.vibe"
 import { type CurrentEvidence, decideCurrent, legacyHeads, readHistory, sourceKey } from "../history/store.vibe"
@@ -268,7 +268,8 @@ function needsJoint(sources: ReadonlyArray<WorkUnitSource>, grouped: boolean) {
   return sources.length > 1 || grouped || sources.some(({ evidence }) => !singleRouteAllowed(evidence))
 }
 
-effect function gather(job: ValueRequest, claim: Claim) {
+effect function gather(request: ValueRequest, claim: Claim) {
+  const job: ValueRequest = { ...request, ...(try atCurrentPath(request)) }
   const observed = try observe({ owner: job.owner, repo: job.repo, repositoryId: job.repositoryId })
   const config = try InferenceConfig
   const start: Gathered = { ...passing, registry: observed.observation, occurredAt: 0, valueStart: subscriptionCutoff(config.settings) }

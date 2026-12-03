@@ -36468,7 +36468,7 @@
     },
     {
       "path": "spec/slopbot/repositoryScope.md",
-      "sha256": "59cf840e3645528cab304b874ca852b40ec7b3d110fd28be298bc2b201b394a4",
+      "sha256": "872b3bc60a17a1b10ce63f3582bfd94ace9de721cbceb47cf26cdf9437072df3",
       "module": "slopbot__repositoryScope",
       "stories": [
         {
@@ -36494,7 +36494,7 @@
         },
         {
           "heading": "Story: A repository answers only to its permanent identity / Scope follows registration, status, retirement and restriction in a fixed order",
-          "line": 49,
+          "line": 54,
           "definitions": [
             "contributorOpen",
             "securityOpen",
@@ -36514,7 +36514,7 @@
         },
         {
           "heading": "Story: A repository answers only to its permanent identity / Installed, public and registered are separate conditions",
-          "line": 95,
+          "line": 100,
           "definitions": [
             "Visibility",
             "Authority",
@@ -36528,7 +36528,7 @@
         },
         {
           "heading": "Story: A repository answers only to its permanent identity / Samples cover each lookup, retirement and restriction",
-          "line": 122,
+          "line": 127,
           "definitions": [
             "activeObservation",
             "oValues",
@@ -36568,7 +36568,7 @@
         },
         {
           "target": "./installation.md",
-          "line": 99
+          "line": 104
         }
       ]
     },
