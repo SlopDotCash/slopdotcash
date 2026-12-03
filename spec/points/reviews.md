@@ -8,7 +8,8 @@ and edits.
 
 The value policy also permits credit for an independent human review
 submitted before a verified unmerged closure when a positive assessment
-binds the exact review and head. That award records review credit alone.
+binds the exact review and head and the author did not close the pull
+request themselves (below). That award records review credit alone.
 Reviewed historical replays apply their separate closure evidence rules. See
 the [value assessment](../slopbot/valueInference.md) and [historical
 audit](./assessmentAudit.md).
@@ -180,6 +181,26 @@ pure val contentValues = Set(substantiveApproval, { ...substantiveApproval, subs
   { ...substantiveApproval, decision: ChangesRequestedDecision, substantiveChars: 0, inlineComments: 1 },
   { ...substantiveApproval, decision: CommentedOnly, substantiveChars: 400, inlineComments: 3 },
   { ...substantiveApproval, decision: DismissedReview }, { ...substantiveApproval, decision: PendingReview })
+```
+
+### A pull request closed by its own author credits no review
+
+A review of a pull request closed without a merge earns credit only when
+someone other than the pull request's author closed it. The collector reads
+the actor of the pull request's last close event; when that actor is the
+author, every review of the pull request is left without credit, whatever
+its assessment. A close by a maintainer, a bot or an unknown actor (a
+deleted account, or a record collected before the closer was read) keeps
+the value policy above. Otherwise two accounts could farm review credit by
+opening and closing pull requests between themselves (operator decision,
+3 December 2026).
+
+```quint
+pure def authorClosed(author: str, closer: str): bool = closer != "" and closer == author
+pure def closedReviewsCredit(author: str, closer: str): bool = not(authorClosed(author, closer))
+pure def lawAuthorCloseCreditsNoReview(author: str): bool = author != "" implies not(closedReviewsCredit(author, author))
+pure def lawUnknownCloserKeepsPolicy(author: str): bool = closedReviewsCredit(author, "")
+pure def lawOtherCloserKeepsPolicy(author: str, closer: str): bool = closer != author implies closedReviewsCredit(author, closer)
 ```
 
 ### Simulation samples exercise missing, matching and conflicting evidence

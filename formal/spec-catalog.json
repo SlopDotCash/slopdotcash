@@ -21818,18 +21818,18 @@
     },
     {
       "path": "spec/points/reviews.md",
-      "sha256": "279468ed4be28ed34663615416cda4452006bdf265ba57141bd83bac680c1d83",
+      "sha256": "6de5fc9b9e1592e3b0383179d20b84089a61af53385f7eea29d5410d0e38fe58",
       "module": "points__reviews",
       "stories": [
         {
           "heading": "Story: Credit the first five distinct useful reviewers",
-          "line": 16
+          "line": 17
         }
       ],
       "rules": [
         {
           "heading": "Story: Credit the first five distinct useful reviewers / Review records preserve first qualification and highest band",
-          "line": 21,
+          "line": 22,
           "definitions": [
             "Reviewer",
             "Reviews",
@@ -21848,7 +21848,7 @@
         },
         {
           "heading": "Story: Credit the first five distinct useful reviewers / Qualification excludes bots, self-review, repeated comments, empty reviews, and post-merge reviews",
-          "line": 58,
+          "line": 59,
           "definitions": [
             "ActorKind",
             "ReviewEvidence",
@@ -21873,7 +21873,7 @@
         },
         {
           "heading": "Story: Credit the first five distinct useful reviewers / Pool shares use ten-Point largest remainder and the original review order",
-          "line": 119,
+          "line": 120,
           "definitions": [
             "bandTotal",
             "poolPoints",
@@ -21889,7 +21889,7 @@
         },
         {
           "heading": "Story: Credit the first five distinct useful reviewers / A review is empty unless it is an approval or a change request with twenty substantive characters or an inline comment",
-          "line": 142,
+          "line": 143,
           "definitions": [
             "ReviewDecision",
             "ReviewContent",
@@ -21903,8 +21903,19 @@
           ]
         },
         {
+          "heading": "Story: Credit the first five distinct useful reviewers / A pull request closed by its own author credits no review",
+          "line": 186,
+          "definitions": [
+            "authorClosed",
+            "closedReviewsCredit",
+            "lawAuthorCloseCreditsNoReview",
+            "lawUnknownCloserKeepsPolicy",
+            "lawOtherCloserKeepsPolicy"
+          ]
+        },
+        {
           "heading": "Story: Credit the first five distinct useful reviewers / Simulation samples exercise missing, matching and conflicting evidence",
-          "line": 185,
+          "line": 206,
           "definitions": [
             "review1",
             "evidenceValues",
@@ -21918,11 +21929,11 @@
       "references": [
         {
           "target": "../slopbot/valueInference.md",
-          "line": 13
+          "line": 14
         },
         {
           "target": "./corrections.md",
-          "line": 73
+          "line": 74
         }
       ]
     },
