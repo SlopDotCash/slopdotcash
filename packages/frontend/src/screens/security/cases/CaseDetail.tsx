@@ -121,7 +121,7 @@ function Receipt({ record }: { record: SecurityCase }) {
     record.advisory !== undefined &&
     (record.advisory.githubState === "triage" || record.advisory.githubState === "draft") &&
     closingReceipts.has(record.receiptState ?? "") &&
-    record.viewerRoles.some((role) => role === "owner" || role === "triager" || role === "maintainer");
+    record.viewerRoles.includes("security-maintainer");
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
       <Status presentation={submissionPresentation(record)} />
