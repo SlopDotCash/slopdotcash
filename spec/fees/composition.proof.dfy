@@ -227,8 +227,8 @@ lemma receive_ensures(s: FeeFlow, evidence: SourceEvidence, by_: fees__runtime_S
   ensures (inv(s) ==> canReceive(s, evidence, by_) ==> alwaysEveryReceiptHasSource(receive(s, evidence, by_)))
   ensures (inv(s) ==> canReceive(s, evidence, by_) ==> alwaysOutputsOnce(receive(s, evidence, by_)))
   ensures (inv(s) ==> canReceive(s, evidence, by_) ==> alwaysKeptFeesProvenOnce(receive(s, evidence, by_)))
-  ensures (inv(s) ==> canReceive(s, evidence, by_) ==> alwaysNoReceiptCountedTwice(receive(s, evidence, by_)))
   ensures (inv(s) ==> canReceive(s, evidence, by_) ==> alwaysIncomeBackedByReceiptOrConversion(receive(s, evidence, by_)))
+  ensures (inv(s) ==> canReceive(s, evidence, by_) ==> alwaysNoReceiptCountedTwice(receive(s, evidence, by_)))
 {
   hide *;
   reveal inv, canReceive, receive, sourceAdmitted, transferOf,
@@ -267,8 +267,8 @@ lemma recordCash_ensures(s: FeeFlow, bounty: settlement__directBounty_DirectBoun
   ensures (inv(s) ==> canRecordCash(s, bounty, read, by_) ==> alwaysEveryReceiptHasSource(recordCash(s, bounty, read, by_)))
   ensures (inv(s) ==> canRecordCash(s, bounty, read, by_) ==> alwaysOutputsOnce(recordCash(s, bounty, read, by_)))
   ensures (inv(s) ==> canRecordCash(s, bounty, read, by_) ==> alwaysKeptFeesProvenOnce(recordCash(s, bounty, read, by_)))
-  ensures (inv(s) ==> canRecordCash(s, bounty, read, by_) ==> alwaysNoReceiptCountedTwice(recordCash(s, bounty, read, by_)))
   ensures (inv(s) ==> canRecordCash(s, bounty, read, by_) ==> alwaysIncomeBackedByReceiptOrConversion(recordCash(s, bounty, read, by_)))
+  ensures (inv(s) ==> canRecordCash(s, bounty, read, by_) ==> alwaysNoReceiptCountedTwice(recordCash(s, bounty, read, by_)))
 {
   hide *;
   reveal inv, recordCash, alwaysIncomeBackedByReceiptOrConversion;
@@ -281,8 +281,8 @@ lemma observeBalance_ensures(s: FeeFlow, token: int, balance: int, by_: fees__ru
   ensures (inv(s) ==> canObserveBalance(s, token, balance, by_) ==> alwaysEveryReceiptHasSource(observeBalance(s, token, balance, by_)))
   ensures (inv(s) ==> canObserveBalance(s, token, balance, by_) ==> alwaysOutputsOnce(observeBalance(s, token, balance, by_)))
   ensures (inv(s) ==> canObserveBalance(s, token, balance, by_) ==> alwaysKeptFeesProvenOnce(observeBalance(s, token, balance, by_)))
-  ensures (inv(s) ==> canObserveBalance(s, token, balance, by_) ==> alwaysNoReceiptCountedTwice(observeBalance(s, token, balance, by_)))
   ensures (inv(s) ==> canObserveBalance(s, token, balance, by_) ==> alwaysIncomeBackedByReceiptOrConversion(observeBalance(s, token, balance, by_)))
+  ensures (inv(s) ==> canObserveBalance(s, token, balance, by_) ==> alwaysNoReceiptCountedTwice(observeBalance(s, token, balance, by_)))
 {
   hide *;
   reveal inv, observeBalance, fees__conversion_observeBalance, alwaysIncomeBackedByReceiptOrConversion;
@@ -297,8 +297,8 @@ lemma accrue_ensures(s: FeeFlow, accrual: fees__conversion_VaultAccrual, by_: fe
   ensures (inv(s) ==> canAccrue(s, accrual, by_) ==> alwaysEveryReceiptHasSource(accrue(s, accrual, by_)))
   ensures (inv(s) ==> canAccrue(s, accrual, by_) ==> alwaysOutputsOnce(accrue(s, accrual, by_)))
   ensures (inv(s) ==> canAccrue(s, accrual, by_) ==> alwaysKeptFeesProvenOnce(accrue(s, accrual, by_)))
-  ensures (inv(s) ==> canAccrue(s, accrual, by_) ==> alwaysNoReceiptCountedTwice(accrue(s, accrual, by_)))
   ensures (inv(s) ==> canAccrue(s, accrual, by_) ==> alwaysIncomeBackedByReceiptOrConversion(accrue(s, accrual, by_)))
+  ensures (inv(s) ==> canAccrue(s, accrual, by_) ==> alwaysNoReceiptCountedTwice(accrue(s, accrual, by_)))
 {
   hide *;
   reveal inv, accrue, fees__conversion_accrue, alwaysIncomeBackedByReceiptOrConversion;
@@ -314,8 +314,8 @@ lemma claim_ensures(s: FeeFlow, runId: int, vaultClaim: fees__conversion_VaultCl
   ensures (inv(s) ==> canClaim(s, runId, vaultClaim, by_) ==> alwaysEveryReceiptHasSource(claim(s, runId, vaultClaim, by_)))
   ensures (inv(s) ==> canClaim(s, runId, vaultClaim, by_) ==> alwaysOutputsOnce(claim(s, runId, vaultClaim, by_)))
   ensures (inv(s) ==> canClaim(s, runId, vaultClaim, by_) ==> alwaysKeptFeesProvenOnce(claim(s, runId, vaultClaim, by_)))
-  ensures (inv(s) ==> canClaim(s, runId, vaultClaim, by_) ==> alwaysNoReceiptCountedTwice(claim(s, runId, vaultClaim, by_)))
   ensures (inv(s) ==> canClaim(s, runId, vaultClaim, by_) ==> alwaysIncomeBackedByReceiptOrConversion(claim(s, runId, vaultClaim, by_)))
+  ensures (inv(s) ==> canClaim(s, runId, vaultClaim, by_) ==> alwaysNoReceiptCountedTwice(claim(s, runId, vaultClaim, by_)))
 {
   hide *;
   reveal inv, claim, fees__conversion_claim, fees__conversion_noRow, fees__conversion_holding,
@@ -347,8 +347,8 @@ lemma sign_ensures(s: FeeFlow, runId: int, send: fees__conversion_SignedSend, by
   ensures (inv(s) ==> canSign(s, runId, send, by_) ==> alwaysEveryReceiptHasSource(sign(s, runId, send, by_)))
   ensures (inv(s) ==> canSign(s, runId, send, by_) ==> alwaysOutputsOnce(sign(s, runId, send, by_)))
   ensures (inv(s) ==> canSign(s, runId, send, by_) ==> alwaysKeptFeesProvenOnce(sign(s, runId, send, by_)))
-  ensures (inv(s) ==> canSign(s, runId, send, by_) ==> alwaysNoReceiptCountedTwice(sign(s, runId, send, by_)))
   ensures (inv(s) ==> canSign(s, runId, send, by_) ==> alwaysIncomeBackedByReceiptOrConversion(sign(s, runId, send, by_)))
+  ensures (inv(s) ==> canSign(s, runId, send, by_) ==> alwaysNoReceiptCountedTwice(sign(s, runId, send, by_)))
 {
   hide *;
   reveal inv, canSign, sign, fees__conversion_canSign, fees__conversion_sign, fees__conversion_noRow,
@@ -407,8 +407,8 @@ lemma finalizeSend_ensures(s: FeeFlow, runId: int, id: int, receipt: fees__conve
   ensures (inv(s) ==> canFinalizeSend(s, runId, id, receipt, by_) ==> alwaysEveryReceiptHasSource(finalizeSend(s, runId, id, receipt, by_)))
   ensures (inv(s) ==> canFinalizeSend(s, runId, id, receipt, by_) ==> alwaysOutputsOnce(finalizeSend(s, runId, id, receipt, by_)))
   ensures (inv(s) ==> canFinalizeSend(s, runId, id, receipt, by_) ==> alwaysKeptFeesProvenOnce(finalizeSend(s, runId, id, receipt, by_)))
-  ensures (inv(s) ==> canFinalizeSend(s, runId, id, receipt, by_) ==> alwaysNoReceiptCountedTwice(finalizeSend(s, runId, id, receipt, by_)))
   ensures (inv(s) ==> canFinalizeSend(s, runId, id, receipt, by_) ==> alwaysIncomeBackedByReceiptOrConversion(finalizeSend(s, runId, id, receipt, by_)))
+  ensures (inv(s) ==> canFinalizeSend(s, runId, id, receipt, by_) ==> alwaysNoReceiptCountedTwice(finalizeSend(s, runId, id, receipt, by_)))
 {
   hide *;
   reveal inv, canFinalizeSend, finalizeSend, fees__conversion_canFinalizeSend, fees__conversion_finalizeSend, fees__conversion_noRow,
@@ -478,8 +478,8 @@ lemma observeKeptFee_ensures(s: FeeFlow, keptFee: KeptFee, by_: fees__runtime_Se
   ensures (inv(s) ==> canObserveKeptFee(s, keptFee, by_) ==> alwaysEveryReceiptHasSource(observeKeptFee(s, keptFee, by_)))
   ensures (inv(s) ==> canObserveKeptFee(s, keptFee, by_) ==> alwaysOutputsOnce(observeKeptFee(s, keptFee, by_)))
   ensures (inv(s) ==> canObserveKeptFee(s, keptFee, by_) ==> alwaysKeptFeesProvenOnce(observeKeptFee(s, keptFee, by_)))
-  ensures (inv(s) ==> canObserveKeptFee(s, keptFee, by_) ==> alwaysNoReceiptCountedTwice(observeKeptFee(s, keptFee, by_)))
   ensures (inv(s) ==> canObserveKeptFee(s, keptFee, by_) ==> alwaysIncomeBackedByReceiptOrConversion(observeKeptFee(s, keptFee, by_)))
+  ensures (inv(s) ==> canObserveKeptFee(s, keptFee, by_) ==> alwaysNoReceiptCountedTwice(observeKeptFee(s, keptFee, by_)))
 {
   hide *;
   reveal inv, canObserveKeptFee, observeKeptFee, keptProven,
@@ -505,8 +505,8 @@ lemma creditClaim_ensures(s: FeeFlow, id: int, chainTime: int, by_: fees__runtim
   ensures (inv(s) ==> canCreditClaim(s, id, chainTime, by_) ==> alwaysEveryReceiptHasSource(creditClaim(s, id, chainTime, by_)))
   ensures (inv(s) ==> canCreditClaim(s, id, chainTime, by_) ==> alwaysOutputsOnce(creditClaim(s, id, chainTime, by_)))
   ensures (inv(s) ==> canCreditClaim(s, id, chainTime, by_) ==> alwaysKeptFeesProvenOnce(creditClaim(s, id, chainTime, by_)))
-  ensures (inv(s) ==> canCreditClaim(s, id, chainTime, by_) ==> alwaysNoReceiptCountedTwice(creditClaim(s, id, chainTime, by_)))
   ensures (inv(s) ==> canCreditClaim(s, id, chainTime, by_) ==> alwaysIncomeBackedByReceiptOrConversion(creditClaim(s, id, chainTime, by_)))
+  ensures (inv(s) ==> canCreditClaim(s, id, chainTime, by_) ==> alwaysNoReceiptCountedTwice(creditClaim(s, id, chainTime, by_)))
 {
   hide *;
   reveal inv, canCreditClaim, creditClaim, keyOf, outputFor, credited,
@@ -526,8 +526,8 @@ lemma creditConversion_ensures(s: FeeFlow, id: int, chainTime: int, by_: fees__r
   ensures (inv(s) ==> canCreditConversion(s, id, chainTime, by_) ==> alwaysEveryReceiptHasSource(creditConversion(s, id, chainTime, by_)))
   ensures (inv(s) ==> canCreditConversion(s, id, chainTime, by_) ==> alwaysOutputsOnce(creditConversion(s, id, chainTime, by_)))
   ensures (inv(s) ==> canCreditConversion(s, id, chainTime, by_) ==> alwaysKeptFeesProvenOnce(creditConversion(s, id, chainTime, by_)))
-  ensures (inv(s) ==> canCreditConversion(s, id, chainTime, by_) ==> alwaysNoReceiptCountedTwice(creditConversion(s, id, chainTime, by_)))
   ensures (inv(s) ==> canCreditConversion(s, id, chainTime, by_) ==> alwaysIncomeBackedByReceiptOrConversion(creditConversion(s, id, chainTime, by_)))
+  ensures (inv(s) ==> canCreditConversion(s, id, chainTime, by_) ==> alwaysNoReceiptCountedTwice(creditConversion(s, id, chainTime, by_)))
 {
   hide *;
   reveal inv, canCreditConversion, creditConversion, keyOf, outputFor, credited,
@@ -547,8 +547,8 @@ lemma creditDirectFee_ensures(s: FeeFlow, feeReceipt: int, chainTime: int, by_: 
   ensures (inv(s) ==> canCreditDirectFee(s, feeReceipt, chainTime, by_) ==> alwaysEveryReceiptHasSource(creditDirectFee(s, feeReceipt, chainTime, by_)))
   ensures (inv(s) ==> canCreditDirectFee(s, feeReceipt, chainTime, by_) ==> alwaysOutputsOnce(creditDirectFee(s, feeReceipt, chainTime, by_)))
   ensures (inv(s) ==> canCreditDirectFee(s, feeReceipt, chainTime, by_) ==> alwaysKeptFeesProvenOnce(creditDirectFee(s, feeReceipt, chainTime, by_)))
-  ensures (inv(s) ==> canCreditDirectFee(s, feeReceipt, chainTime, by_) ==> alwaysNoReceiptCountedTwice(creditDirectFee(s, feeReceipt, chainTime, by_)))
   ensures (inv(s) ==> canCreditDirectFee(s, feeReceipt, chainTime, by_) ==> alwaysIncomeBackedByReceiptOrConversion(creditDirectFee(s, feeReceipt, chainTime, by_)))
+  ensures (inv(s) ==> canCreditDirectFee(s, feeReceipt, chainTime, by_) ==> alwaysNoReceiptCountedTwice(creditDirectFee(s, feeReceipt, chainTime, by_)))
 {
   hide *;
   reveal inv, canCreditDirectFee, creditDirectFee, keyOf, entryFor, credited,
@@ -567,8 +567,8 @@ lemma creditKeptFee_ensures(s: FeeFlow, deposit: int, chainTime: int, by_: fees_
   ensures (inv(s) ==> canCreditKeptFee(s, deposit, chainTime, by_) ==> alwaysEveryReceiptHasSource(creditKeptFee(s, deposit, chainTime, by_)))
   ensures (inv(s) ==> canCreditKeptFee(s, deposit, chainTime, by_) ==> alwaysOutputsOnce(creditKeptFee(s, deposit, chainTime, by_)))
   ensures (inv(s) ==> canCreditKeptFee(s, deposit, chainTime, by_) ==> alwaysKeptFeesProvenOnce(creditKeptFee(s, deposit, chainTime, by_)))
-  ensures (inv(s) ==> canCreditKeptFee(s, deposit, chainTime, by_) ==> alwaysNoReceiptCountedTwice(creditKeptFee(s, deposit, chainTime, by_)))
   ensures (inv(s) ==> canCreditKeptFee(s, deposit, chainTime, by_) ==> alwaysIncomeBackedByReceiptOrConversion(creditKeptFee(s, deposit, chainTime, by_)))
+  ensures (inv(s) ==> canCreditKeptFee(s, deposit, chainTime, by_) ==> alwaysNoReceiptCountedTwice(creditKeptFee(s, deposit, chainTime, by_)))
 {
   hide *;
   reveal inv, canCreditKeptFee, creditKeptFee, keyOf, keptFor, credited,

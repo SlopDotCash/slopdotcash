@@ -34,8 +34,8 @@ lemma RetainedIssuesMeaning(p: Profiles)
 }
 
 lemma begin_ensures(p: Profiles, targets: seq<Target>)
-  ensures (inv(p) ==> canBegin(p, targets) ==> alwaysRowsDistinct(begin(p, targets)))
   ensures (inv(p) ==> canBegin(p, targets) ==> alwaysCarriedRowsKept(begin(p, targets)))
+  ensures (inv(p) ==> canBegin(p, targets) ==> alwaysRowsDistinct(begin(p, targets)))
   ensures (inv(p) ==> canBegin(p, targets) ==> alwaysOneRowPerCollectedIdentity(begin(p, targets)))
   ensures (inv(p) ==> canBegin(p, targets) ==> alwaysRowsCollectedOrCarried(begin(p, targets)))
   ensures (inv(p) ==> canBegin(p, targets) ==> alwaysReconciledRepositoriesCollected(begin(p, targets)))
@@ -78,8 +78,8 @@ lemma begin_ensures(p: Profiles, targets: seq<Target>)
 }
 
 lemma recordRepository_ensures(p: Profiles, tally: RepositoryTally)
-  ensures (inv(p) ==> canRecordRepository(p, tally) ==> alwaysRowsDistinct(recordRepository(p, tally)))
   ensures (inv(p) ==> canRecordRepository(p, tally) ==> alwaysCarriedRowsKept(recordRepository(p, tally)))
+  ensures (inv(p) ==> canRecordRepository(p, tally) ==> alwaysRowsDistinct(recordRepository(p, tally)))
   ensures (inv(p) ==> canRecordRepository(p, tally) ==> alwaysOneRowPerCollectedIdentity(recordRepository(p, tally)))
   ensures (inv(p) ==> canRecordRepository(p, tally) ==> alwaysRowsCollectedOrCarried(recordRepository(p, tally)))
   ensures (inv(p) ==> canRecordRepository(p, tally) ==> alwaysReconciledRepositoriesCollected(recordRepository(p, tally)))
@@ -131,8 +131,8 @@ lemma recordRepository_ensures(p: Profiles, tally: RepositoryTally)
 }
 
 lemma recordIssue_ensures(p: Profiles, issue: ObservedIssue)
-  ensures (inv(p) ==> canRecordIssue(p, issue) ==> alwaysRowsDistinct(recordIssue(p, issue)))
   ensures (inv(p) ==> canRecordIssue(p, issue) ==> alwaysCarriedRowsKept(recordIssue(p, issue)))
+  ensures (inv(p) ==> canRecordIssue(p, issue) ==> alwaysRowsDistinct(recordIssue(p, issue)))
   ensures (inv(p) ==> canRecordIssue(p, issue) ==> alwaysOneRowPerCollectedIdentity(recordIssue(p, issue)))
   ensures (inv(p) ==> canRecordIssue(p, issue) ==> alwaysRowsCollectedOrCarried(recordIssue(p, issue)))
   ensures (inv(p) ==> canRecordIssue(p, issue) ==> alwaysReconciledRepositoriesCollected(recordIssue(p, issue)))
@@ -159,8 +159,8 @@ lemma recordIssue_ensures(p: Profiles, issue: ObservedIssue)
 }
 
 lemma reconcileIssues_ensures(p: Profiles, issueTally: IssueTally)
-  ensures (inv(p) ==> canReconcileIssues(p, issueTally) ==> alwaysRowsDistinct(reconcileIssues(p, issueTally)))
   ensures (inv(p) ==> canReconcileIssues(p, issueTally) ==> alwaysCarriedRowsKept(reconcileIssues(p, issueTally)))
+  ensures (inv(p) ==> canReconcileIssues(p, issueTally) ==> alwaysRowsDistinct(reconcileIssues(p, issueTally)))
   ensures (inv(p) ==> canReconcileIssues(p, issueTally) ==> alwaysOneRowPerCollectedIdentity(reconcileIssues(p, issueTally)))
   ensures (inv(p) ==> canReconcileIssues(p, issueTally) ==> alwaysRowsCollectedOrCarried(reconcileIssues(p, issueTally)))
   ensures (inv(p) ==> canReconcileIssues(p, issueTally) ==> alwaysReconciledRepositoriesCollected(reconcileIssues(p, issueTally)))
@@ -186,8 +186,8 @@ lemma reconcileIssues_ensures(p: Profiles, issueTally: IssueTally)
 }
 
 lemma publish_ensures(p: Profiles)
-  ensures (inv(p) ==> canPublish(p) ==> alwaysRowsDistinct(publish(p)))
   ensures (inv(p) ==> canPublish(p) ==> alwaysCarriedRowsKept(publish(p)))
+  ensures (inv(p) ==> canPublish(p) ==> alwaysRowsDistinct(publish(p)))
   ensures (inv(p) ==> canPublish(p) ==> alwaysOneRowPerCollectedIdentity(publish(p)))
   ensures (inv(p) ==> canPublish(p) ==> alwaysRowsCollectedOrCarried(publish(p)))
   ensures (inv(p) ==> canPublish(p) ==> alwaysReconciledRepositoriesCollected(publish(p)))

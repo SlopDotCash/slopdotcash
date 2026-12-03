@@ -5,10 +5,10 @@ lemma confirm_ensures(c: Capacity, closeEvent: CloseEvidence)
   ensures (inv(c) ==> canConfirm(c, closeEvent) ==> alwaysAttemptsBelowLast(confirm(c, closeEvent)))
   ensures (inv(c) ==> canConfirm(c, closeEvent) ==> alwaysCloseTimesKnown(confirm(c, closeEvent)))
   ensures (inv(c) ==> canConfirm(c, closeEvent) ==> stepTimeMonotone(c, confirm(c, closeEvent)))
+  ensures (inv(c) ==> canConfirm(c, closeEvent) ==> stepReserveWithinCapacity(c, "confirm", confirm(c, closeEvent)))
   ensures (inv(c) ==> canConfirm(c, closeEvent) ==> stepTimeNeverFreesPending(c, "confirm", confirm(c, closeEvent)))
   ensures (inv(c) ==> canConfirm(c, closeEvent) ==> stepFactsAppendOnly(c, confirm(c, closeEvent)))
   ensures (inv(c) ==> canConfirm(c, closeEvent) ==> stepAttemptIdsNeverReused(c, confirm(c, closeEvent)))
-  ensures (inv(c) ==> canConfirm(c, closeEvent) ==> stepReserveWithinCapacity(c, "confirm", confirm(c, closeEvent)))
 {
   if inv(c) && canConfirm(c, closeEvent) {
     ConfirmShape(c, closeEvent);
@@ -22,10 +22,10 @@ lemma reject_ensures(c: Capacity, githubRefusal: GithubRefusal)
   ensures (inv(c) ==> canReject(c, githubRefusal) ==> alwaysAttemptsBelowLast(reject(c, githubRefusal)))
   ensures (inv(c) ==> canReject(c, githubRefusal) ==> alwaysCloseTimesKnown(reject(c, githubRefusal)))
   ensures (inv(c) ==> canReject(c, githubRefusal) ==> stepTimeMonotone(c, reject(c, githubRefusal)))
+  ensures (inv(c) ==> canReject(c, githubRefusal) ==> stepReserveWithinCapacity(c, "reject", reject(c, githubRefusal)))
   ensures (inv(c) ==> canReject(c, githubRefusal) ==> stepTimeNeverFreesPending(c, "reject", reject(c, githubRefusal)))
   ensures (inv(c) ==> canReject(c, githubRefusal) ==> stepFactsAppendOnly(c, reject(c, githubRefusal)))
   ensures (inv(c) ==> canReject(c, githubRefusal) ==> stepAttemptIdsNeverReused(c, reject(c, githubRefusal)))
-  ensures (inv(c) ==> canReject(c, githubRefusal) ==> stepReserveWithinCapacity(c, "reject", reject(c, githubRefusal)))
 {
   if inv(c) && canReject(c, githubRefusal) {
     RejectShape(c, githubRefusal);

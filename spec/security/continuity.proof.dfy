@@ -237,9 +237,9 @@ lemma ContCloseAccounts(a: backend__accounts_Accounts, session: int, confirmatio
 }
 
 lemma closeReporter_ensures(s: Continuity, by_: int, session: int, confirmation: string)
-  ensures (inv(s) ==> canCloseReporter(s, by_, session, confirmation) ==> alwaysAccountRules(closeReporter(s, by_, session, confirmation)))
   ensures (inv(s) ==> canCloseReporter(s, by_, session, confirmation) ==> alwaysInboxConsentFollowsEnrollment(closeReporter(s, by_, session, confirmation)))
   ensures (inv(s) ==> canCloseReporter(s, by_, session, confirmation) ==> alwaysClosedReporterWithdrawsConsent(closeReporter(s, by_, session, confirmation)))
+  ensures (inv(s) ==> canCloseReporter(s, by_, session, confirmation) ==> alwaysAccountRules(closeReporter(s, by_, session, confirmation)))
   ensures (inv(s) ==> canCloseReporter(s, by_, session, confirmation) ==> alwaysReservedAwardCanNotifyPaid(closeReporter(s, by_, session, confirmation)))
   ensures (inv(s) ==> canCloseReporter(s, by_, session, confirmation) ==> alwaysAwardRules(closeReporter(s, by_, session, confirmation)))
   ensures (inv(s) ==> canCloseReporter(s, by_, session, confirmation) ==> stepClosureKeepsObligations(s, "closeReporter", closeReporter(s, by_, session, confirmation)))
@@ -254,9 +254,9 @@ lemma closeReporter_ensures(s: Continuity, by_: int, session: int, confirmation:
 }
 
 lemma replaceRoles_ensures(s: Continuity, snapshot: security__cases_Authority)
-  ensures (inv(s) ==> canReplaceRoles(s, snapshot) ==> alwaysAccountRules(replaceRoles(s, snapshot)))
   ensures (inv(s) ==> canReplaceRoles(s, snapshot) ==> alwaysInboxConsentFollowsEnrollment(replaceRoles(s, snapshot)))
   ensures (inv(s) ==> canReplaceRoles(s, snapshot) ==> alwaysClosedReporterWithdrawsConsent(replaceRoles(s, snapshot)))
+  ensures (inv(s) ==> canReplaceRoles(s, snapshot) ==> alwaysAccountRules(replaceRoles(s, snapshot)))
   ensures (inv(s) ==> canReplaceRoles(s, snapshot) ==> alwaysReservedAwardCanNotifyPaid(replaceRoles(s, snapshot)))
   ensures (inv(s) ==> canReplaceRoles(s, snapshot) ==> alwaysAwardRules(replaceRoles(s, snapshot)))
   ensures (inv(s) ==> canReplaceRoles(s, snapshot) ==> stepClosureKeepsObligations(s, "replaceRoles", replaceRoles(s, snapshot)))
@@ -333,9 +333,9 @@ lemma ContSignedOldInv()
 }
 
 lemma assignTriager_ensures(s: Continuity, id: int, by_: int, checkedEpoch: int, actor: int)
-  ensures (inv(s) ==> canAssignTriager(s, id, by_, checkedEpoch, actor) ==> alwaysAccountRules(assignTriager(s, id, by_, checkedEpoch, actor)))
   ensures (inv(s) ==> canAssignTriager(s, id, by_, checkedEpoch, actor) ==> alwaysInboxConsentFollowsEnrollment(assignTriager(s, id, by_, checkedEpoch, actor)))
   ensures (inv(s) ==> canAssignTriager(s, id, by_, checkedEpoch, actor) ==> alwaysClosedReporterWithdrawsConsent(assignTriager(s, id, by_, checkedEpoch, actor)))
+  ensures (inv(s) ==> canAssignTriager(s, id, by_, checkedEpoch, actor) ==> alwaysAccountRules(assignTriager(s, id, by_, checkedEpoch, actor)))
   ensures (inv(s) ==> canAssignTriager(s, id, by_, checkedEpoch, actor) ==> alwaysReservedAwardCanNotifyPaid(assignTriager(s, id, by_, checkedEpoch, actor)))
   ensures (inv(s) ==> canAssignTriager(s, id, by_, checkedEpoch, actor) ==> alwaysAwardRules(assignTriager(s, id, by_, checkedEpoch, actor)))
   ensures (inv(s) ==> canAssignTriager(s, id, by_, checkedEpoch, actor) ==> stepClosureKeepsObligations(s, "assignTriager", assignTriager(s, id, by_, checkedEpoch, actor)))
@@ -384,9 +384,9 @@ lemma assignTriager_ensures(s: Continuity, id: int, by_: int, checkedEpoch: int,
 }
 
 lemma observeFunds_ensures(s: Continuity, observedAt: int)
-  ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> alwaysAccountRules(observeFunds(s, observedAt)))
   ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> alwaysInboxConsentFollowsEnrollment(observeFunds(s, observedAt)))
   ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> alwaysClosedReporterWithdrawsConsent(observeFunds(s, observedAt)))
+  ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> alwaysAccountRules(observeFunds(s, observedAt)))
   ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> alwaysReservedAwardCanNotifyPaid(observeFunds(s, observedAt)))
   ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> alwaysAwardRules(observeFunds(s, observedAt)))
   ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> stepClosureKeepsObligations(s, "observeFunds", observeFunds(s, observedAt)))
@@ -402,9 +402,9 @@ lemma observeFunds_ensures(s: Continuity, observedAt: int)
 }
 
 lemma receive_ensures(s: Continuity, id: int, source: security__cases_ReceiptSource, terms: security__terms_ReceiptTerms, reportVersion: int)
-  ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> alwaysAccountRules(receive(s, id, source, terms, reportVersion)))
   ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> alwaysInboxConsentFollowsEnrollment(receive(s, id, source, terms, reportVersion)))
   ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> alwaysClosedReporterWithdrawsConsent(receive(s, id, source, terms, reportVersion)))
+  ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> alwaysAccountRules(receive(s, id, source, terms, reportVersion)))
   ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> alwaysReservedAwardCanNotifyPaid(receive(s, id, source, terms, reportVersion)))
   ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> alwaysAwardRules(receive(s, id, source, terms, reportVersion)))
   ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> stepClosureKeepsObligations(s, "receive", receive(s, id, source, terms, reportVersion)))
@@ -420,9 +420,9 @@ lemma receive_ensures(s: Continuity, id: int, source: security__cases_ReceiptSou
 }
 
 lemma decide_ensures(s: Continuity, id: int, by_: int, checkedEpoch: int, version: int, decision: security__cases_Decision)
-  ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysAccountRules(decide(s, id, by_, checkedEpoch, version, decision)))
   ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysInboxConsentFollowsEnrollment(decide(s, id, by_, checkedEpoch, version, decision)))
   ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysClosedReporterWithdrawsConsent(decide(s, id, by_, checkedEpoch, version, decision)))
+  ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysAccountRules(decide(s, id, by_, checkedEpoch, version, decision)))
   ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysReservedAwardCanNotifyPaid(decide(s, id, by_, checkedEpoch, version, decision)))
   ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysAwardRules(decide(s, id, by_, checkedEpoch, version, decision)))
   ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> stepClosureKeepsObligations(s, "decide", decide(s, id, by_, checkedEpoch, version, decision)))
@@ -438,9 +438,9 @@ lemma decide_ensures(s: Continuity, id: int, by_: int, checkedEpoch: int, versio
 }
 
 lemma showAmounts_ensures(s: Continuity, id: int, by_: int, checkedEpoch: int, gross: seq<int>)
-  ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysAccountRules(showAmounts(s, id, by_, checkedEpoch, gross)))
   ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysInboxConsentFollowsEnrollment(showAmounts(s, id, by_, checkedEpoch, gross)))
   ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysClosedReporterWithdrawsConsent(showAmounts(s, id, by_, checkedEpoch, gross)))
+  ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysAccountRules(showAmounts(s, id, by_, checkedEpoch, gross)))
   ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysReservedAwardCanNotifyPaid(showAmounts(s, id, by_, checkedEpoch, gross)))
   ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysAwardRules(showAmounts(s, id, by_, checkedEpoch, gross)))
   ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> stepClosureKeepsObligations(s, "showAmounts", showAmounts(s, id, by_, checkedEpoch, gross)))
@@ -456,9 +456,9 @@ lemma showAmounts_ensures(s: Continuity, id: int, by_: int, checkedEpoch: int, g
 }
 
 lemma decideAward_ensures(s: Continuity, id: int, by_: int, checkedEpoch: int, amount: seq<int>)
-  ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysAccountRules(decideAward(s, id, by_, checkedEpoch, amount)))
   ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysInboxConsentFollowsEnrollment(decideAward(s, id, by_, checkedEpoch, amount)))
   ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysClosedReporterWithdrawsConsent(decideAward(s, id, by_, checkedEpoch, amount)))
+  ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysAccountRules(decideAward(s, id, by_, checkedEpoch, amount)))
   ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysReservedAwardCanNotifyPaid(decideAward(s, id, by_, checkedEpoch, amount)))
   ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysAwardRules(decideAward(s, id, by_, checkedEpoch, amount)))
   ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> stepClosureKeepsObligations(s, "decideAward", decideAward(s, id, by_, checkedEpoch, amount)))
@@ -491,9 +491,9 @@ lemma decideAward_ensures(s: Continuity, id: int, by_: int, checkedEpoch: int, a
 }
 
 lemma updateDelivery_ensures(s: Continuity, update: settlement__composition_DeliveryUpdate)
-  ensures (inv(s) ==> canUpdateDelivery(s, update) ==> alwaysAccountRules(updateDelivery(s, update)))
   ensures (inv(s) ==> canUpdateDelivery(s, update) ==> alwaysInboxConsentFollowsEnrollment(updateDelivery(s, update)))
   ensures (inv(s) ==> canUpdateDelivery(s, update) ==> alwaysClosedReporterWithdrawsConsent(updateDelivery(s, update)))
+  ensures (inv(s) ==> canUpdateDelivery(s, update) ==> alwaysAccountRules(updateDelivery(s, update)))
   ensures (inv(s) ==> canUpdateDelivery(s, update) ==> alwaysReservedAwardCanNotifyPaid(updateDelivery(s, update)))
   ensures (inv(s) ==> canUpdateDelivery(s, update) ==> alwaysAwardRules(updateDelivery(s, update)))
   ensures (inv(s) ==> canUpdateDelivery(s, update) ==> stepClosureKeepsObligations(s, "updateDelivery", updateDelivery(s, update)))
@@ -509,9 +509,9 @@ lemma updateDelivery_ensures(s: Continuity, update: settlement__composition_Deli
 }
 
 lemma reconcile_ensures(s: Continuity, evidence: settlement__composition_FinalizedPayment)
-  ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysAccountRules(reconcile(s, evidence)))
   ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysInboxConsentFollowsEnrollment(reconcile(s, evidence)))
   ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysClosedReporterWithdrawsConsent(reconcile(s, evidence)))
+  ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysAccountRules(reconcile(s, evidence)))
   ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysReservedAwardCanNotifyPaid(reconcile(s, evidence)))
   ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysAwardRules(reconcile(s, evidence)))
   ensures (inv(s) ==> canReconcile(s, evidence) ==> stepClosureKeepsObligations(s, "reconcile", reconcile(s, evidence)))
@@ -528,9 +528,9 @@ lemma reconcile_ensures(s: Continuity, evidence: settlement__composition_Finaliz
 }
 
 lemma deposit_ensures(s: Continuity, amount: seq<int>, asset: string, receipt: int, finalized: bool)
-  ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysAccountRules(deposit(s, amount, asset, receipt, finalized)))
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysInboxConsentFollowsEnrollment(deposit(s, amount, asset, receipt, finalized)))
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysClosedReporterWithdrawsConsent(deposit(s, amount, asset, receipt, finalized)))
+  ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysAccountRules(deposit(s, amount, asset, receipt, finalized)))
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysReservedAwardCanNotifyPaid(deposit(s, amount, asset, receipt, finalized)))
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysAwardRules(deposit(s, amount, asset, receipt, finalized)))
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> stepClosureKeepsObligations(s, "deposit", deposit(s, amount, asset, receipt, finalized)))

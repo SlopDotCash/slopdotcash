@@ -56,12 +56,12 @@ lemma PhaseChangeCommon(l: Locks, after: Locks, id: int, phase: RunPhase)
 }
 
 lemma start_ensures(l: Locks, environment: Environment, kind: RunKind, by_: Actor)
-  ensures (inv(l) ==> canStart(l, environment, kind, by_) ==> alwaysHeadsEndLineage(start(l, environment, kind, by_)))
   ensures (inv(l) ==> canStart(l, environment, kind, by_) ==> alwaysOneHolderPerEnvironment(start(l, environment, kind, by_)))
   ensures (inv(l) ==> canStart(l, environment, kind, by_) ==> alwaysRunsWellFormed(start(l, environment, kind, by_)))
+  ensures (inv(l) ==> canStart(l, environment, kind, by_) ==> alwaysHeadsEndLineage(start(l, environment, kind, by_)))
   ensures (inv(l) ==> canStart(l, environment, kind, by_) ==> stepHealthJobNeverLocks(l, "start", start(l, environment, kind, by_)))
-  ensures (inv(l) ==> canStart(l, environment, kind, by_) ==> stepOutcomesFinal(l, start(l, environment, kind, by_)))
   ensures (inv(l) ==> canStart(l, environment, kind, by_) ==> stepPublishesOnlyCurrentSource(l, start(l, environment, kind, by_)))
+  ensures (inv(l) ==> canStart(l, environment, kind, by_) ==> stepOutcomesFinal(l, start(l, environment, kind, by_)))
 {
   if inv(l) && canStart(l, environment, kind, by_) {
     var after := start(l, environment, kind, by_);
@@ -94,12 +94,12 @@ lemma start_ensures(l: Locks, environment: Environment, kind: RunKind, by_: Acto
 }
 
 lemma acquire_ensures(l: Locks, id: int)
-  ensures (inv(l) ==> canAcquire(l, id) ==> alwaysHeadsEndLineage(acquire(l, id)))
   ensures (inv(l) ==> canAcquire(l, id) ==> alwaysOneHolderPerEnvironment(acquire(l, id)))
   ensures (inv(l) ==> canAcquire(l, id) ==> alwaysRunsWellFormed(acquire(l, id)))
+  ensures (inv(l) ==> canAcquire(l, id) ==> alwaysHeadsEndLineage(acquire(l, id)))
   ensures (inv(l) ==> canAcquire(l, id) ==> stepHealthJobNeverLocks(l, "acquire", acquire(l, id)))
-  ensures (inv(l) ==> canAcquire(l, id) ==> stepOutcomesFinal(l, acquire(l, id)))
   ensures (inv(l) ==> canAcquire(l, id) ==> stepPublishesOnlyCurrentSource(l, acquire(l, id)))
+  ensures (inv(l) ==> canAcquire(l, id) ==> stepOutcomesFinal(l, acquire(l, id)))
 {
   if inv(l) && canAcquire(l, id) {
     var after := acquire(l, id);
@@ -121,12 +121,12 @@ lemma acquire_ensures(l: Locks, id: int)
 }
 
 lemma rejectObsolete_ensures(l: Locks, id: int)
-  ensures (inv(l) ==> canRejectObsolete(l, id) ==> alwaysHeadsEndLineage(rejectObsolete(l, id)))
   ensures (inv(l) ==> canRejectObsolete(l, id) ==> alwaysOneHolderPerEnvironment(rejectObsolete(l, id)))
   ensures (inv(l) ==> canRejectObsolete(l, id) ==> alwaysRunsWellFormed(rejectObsolete(l, id)))
+  ensures (inv(l) ==> canRejectObsolete(l, id) ==> alwaysHeadsEndLineage(rejectObsolete(l, id)))
   ensures (inv(l) ==> canRejectObsolete(l, id) ==> stepHealthJobNeverLocks(l, "rejectObsolete", rejectObsolete(l, id)))
-  ensures (inv(l) ==> canRejectObsolete(l, id) ==> stepOutcomesFinal(l, rejectObsolete(l, id)))
   ensures (inv(l) ==> canRejectObsolete(l, id) ==> stepPublishesOnlyCurrentSource(l, rejectObsolete(l, id)))
+  ensures (inv(l) ==> canRejectObsolete(l, id) ==> stepOutcomesFinal(l, rejectObsolete(l, id)))
 {
   if inv(l) && canRejectObsolete(l, id) {
     var after := rejectObsolete(l, id);
@@ -150,12 +150,12 @@ lemma rejectObsolete_ensures(l: Locks, id: int)
 }
 
 lemma finish_ensures(l: Locks, id: int)
-  ensures (inv(l) ==> canFinish(l, id) ==> alwaysHeadsEndLineage(finish(l, id)))
   ensures (inv(l) ==> canFinish(l, id) ==> alwaysOneHolderPerEnvironment(finish(l, id)))
   ensures (inv(l) ==> canFinish(l, id) ==> alwaysRunsWellFormed(finish(l, id)))
+  ensures (inv(l) ==> canFinish(l, id) ==> alwaysHeadsEndLineage(finish(l, id)))
   ensures (inv(l) ==> canFinish(l, id) ==> stepHealthJobNeverLocks(l, "finish", finish(l, id)))
-  ensures (inv(l) ==> canFinish(l, id) ==> stepOutcomesFinal(l, finish(l, id)))
   ensures (inv(l) ==> canFinish(l, id) ==> stepPublishesOnlyCurrentSource(l, finish(l, id)))
+  ensures (inv(l) ==> canFinish(l, id) ==> stepOutcomesFinal(l, finish(l, id)))
 {
   if inv(l) && canFinish(l, id) {
     var after := finish(l, id);
@@ -181,12 +181,12 @@ lemma finish_ensures(l: Locks, id: int)
 }
 
 lemma abandon_ensures(l: Locks, id: int)
-  ensures (inv(l) ==> canAbandon(l, id) ==> alwaysHeadsEndLineage(abandon(l, id)))
   ensures (inv(l) ==> canAbandon(l, id) ==> alwaysOneHolderPerEnvironment(abandon(l, id)))
   ensures (inv(l) ==> canAbandon(l, id) ==> alwaysRunsWellFormed(abandon(l, id)))
+  ensures (inv(l) ==> canAbandon(l, id) ==> alwaysHeadsEndLineage(abandon(l, id)))
   ensures (inv(l) ==> canAbandon(l, id) ==> stepHealthJobNeverLocks(l, "abandon", abandon(l, id)))
-  ensures (inv(l) ==> canAbandon(l, id) ==> stepOutcomesFinal(l, abandon(l, id)))
   ensures (inv(l) ==> canAbandon(l, id) ==> stepPublishesOnlyCurrentSource(l, abandon(l, id)))
+  ensures (inv(l) ==> canAbandon(l, id) ==> stepOutcomesFinal(l, abandon(l, id)))
 {
   if inv(l) && canAbandon(l, id) {
     var after := abandon(l, id);
@@ -210,12 +210,12 @@ lemma abandon_ensures(l: Locks, id: int)
 }
 
 lemma yieldLock_ensures(l: Locks, id: int)
-  ensures (inv(l) ==> canYieldLock(l, id) ==> alwaysHeadsEndLineage(yieldLock(l, id)))
   ensures (inv(l) ==> canYieldLock(l, id) ==> alwaysOneHolderPerEnvironment(yieldLock(l, id)))
   ensures (inv(l) ==> canYieldLock(l, id) ==> alwaysRunsWellFormed(yieldLock(l, id)))
+  ensures (inv(l) ==> canYieldLock(l, id) ==> alwaysHeadsEndLineage(yieldLock(l, id)))
   ensures (inv(l) ==> canYieldLock(l, id) ==> stepHealthJobNeverLocks(l, "yieldLock", yieldLock(l, id)))
-  ensures (inv(l) ==> canYieldLock(l, id) ==> stepOutcomesFinal(l, yieldLock(l, id)))
   ensures (inv(l) ==> canYieldLock(l, id) ==> stepPublishesOnlyCurrentSource(l, yieldLock(l, id)))
+  ensures (inv(l) ==> canYieldLock(l, id) ==> stepOutcomesFinal(l, yieldLock(l, id)))
 {
   if inv(l) && canYieldLock(l, id) {
     var after := yieldLock(l, id);
@@ -239,12 +239,12 @@ lemma yieldLock_ensures(l: Locks, id: int)
 }
 
 lemma refuseRewritten_ensures(l: Locks, id: int)
-  ensures (inv(l) ==> canRefuseRewritten(l, id) ==> alwaysHeadsEndLineage(refuseRewritten(l, id)))
   ensures (inv(l) ==> canRefuseRewritten(l, id) ==> alwaysOneHolderPerEnvironment(refuseRewritten(l, id)))
   ensures (inv(l) ==> canRefuseRewritten(l, id) ==> alwaysRunsWellFormed(refuseRewritten(l, id)))
+  ensures (inv(l) ==> canRefuseRewritten(l, id) ==> alwaysHeadsEndLineage(refuseRewritten(l, id)))
   ensures (inv(l) ==> canRefuseRewritten(l, id) ==> stepHealthJobNeverLocks(l, "refuseRewritten", refuseRewritten(l, id)))
-  ensures (inv(l) ==> canRefuseRewritten(l, id) ==> stepOutcomesFinal(l, refuseRewritten(l, id)))
   ensures (inv(l) ==> canRefuseRewritten(l, id) ==> stepPublishesOnlyCurrentSource(l, refuseRewritten(l, id)))
+  ensures (inv(l) ==> canRefuseRewritten(l, id) ==> stepOutcomesFinal(l, refuseRewritten(l, id)))
 {
   if inv(l) && canRefuseRewritten(l, id) {
     var after := refuseRewritten(l, id);
