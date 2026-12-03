@@ -39,9 +39,13 @@ interface RepositoryPaths {
   readonly releaseAsset: RegExp | undefined
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")
+}
+
 function repositoryPaths(repositories: ReadonlyArray<string>): RepositoryPaths {
   if (repositories.length === 0) return { legacyAsset: undefined, releaseAsset: undefined }
-  const pattern = `(?:${repositories.map((repository) => repository.replaceAll(".", "\\.")).join("|")})`
+  const pattern = `(?:${repositories.map(escapeRegExp).join("|")})`
   return {
     legacyAsset: new RegExp(`^/${pattern}/assets/[0-9]+/${uuidPath}$`, "i"),
     releaseAsset: new RegExp(`^/${pattern}/releases/download/pr-evidence(?:-[1-9][0-9]*)?/([^/]+)$`, "i"),
