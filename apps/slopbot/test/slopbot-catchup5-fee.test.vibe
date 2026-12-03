@@ -200,6 +200,15 @@ effect function wantedIssue(labelledAt: number) {
   })
 }
 
+effect function spellWantedLabel(name: string) {
+  const { fees } = try FeeWorld
+  try Effect.try(() => {
+    const labels = fees.fake.world.repo(repo).labels
+    const label = labels.get("slop-wanted")
+    if (label !== undefined) labels.set("slop-wanted", { ...label, name })
+  })
+}
+
 effect function keepMarked(number: number, labelledAt: number) {
   const { fees } = try FeeWorld
   try Effect.try(() => {
@@ -393,7 +402,8 @@ layer(World, { timeout: "240 seconds" })((it) => {
     const appealed = try opened("Closed PR with close appeal", t0 - 1000)
     const unread = try opened("Wanted link unreadable", t0 - 1000, `Closes #${wantedBefore}`)
     const lateLabel = try opened("Labelled after opening", t0 - 1000, `Closes #${wantedAfter}`)
-    const wanted = [invited, marked, lateMarked, appealed, unread, lateLabel]
+    const spelled = try opened("Wanted work under the label's own spelling", t0 - 1000, `Closes #${wantedBefore}`)
+    const wanted = [invited, marked, lateMarked, appealed, unread, lateLabel, spelled]
     for (const number of wanted) try gated(number, t0)
     for (const number of wanted) try paidBy(number, t0 + 1000)
     for (const number of wanted) try refreshed(number, t0 + 3000)
@@ -425,6 +435,9 @@ layer(World, { timeout: "240 seconds" })((it) => {
     fees.unreadLink = false
     const labelCallsUnread = try keepLabelCalls()
     try refreshed(lateLabel, decidedAt)
+    try spellWantedLabel("Slop-Wanted")
+    try refreshed(spelled, decidedAt)
+    try spellWantedLabel("slop-wanted")
     const repositoryLabel = try Effect.try(() => fees.fake.world.repo(repo).labels.has("slop-keep-fee"))
     const undecided = try opened("Closed after the fourteen days", t0 - 1000)
     const undecidedMarked = try opened("Wanted work marked after the fourteen days", t0 - 1000, `Closes #${wantedBefore}`)
@@ -452,6 +465,7 @@ layer(World, { timeout: "240 seconds" })((it) => {
       appealed: { heldByAppeal, beforeUpheldWeek, afterUpheldWeek, reopenedChanges, afterReopen },
       unread: { item: (try seen(unread)).item?.outcome ?? null, gate: try gateOf(unread), labelCalls: labelCallsUnread.slice(labelCallsBeforeUnread.length) },
       lateLabel: { item: (try seen(lateLabel)).item?.outcome ?? null, gate: (try gateOf(lateLabel))?.reason ?? null },
+      spelled: { item: (try seen(spelled)).item?.outcome ?? null, gate: (try gateOf(spelled))?.reason ?? null },
     }, {
       invited: { item: "refund_due", gate: "refund_due: wanted", labelCalls: ["GET", "POST"], repositoryLabel: true },
       marked: { item: "kept_due", gate: "kept_due: marked", labelCalls: ["GET"] },
@@ -459,6 +473,7 @@ layer(World, { timeout: "240 seconds" })((it) => {
       appealed: { heldByAppeal: null, beforeUpheldWeek: null, afterUpheldWeek: "kept_due", reopenedChanges: true, afterReopen: null },
       unread: { item: null, gate: { reason: "fee-paid", next_check_at: iso(decidedAt + day) }, labelCalls: [] },
       lateLabel: { item: "kept_due", gate: "kept_due: closed" },
+      spelled: { item: "refund_due", gate: "refund_due: wanted" },
     })
     try same({
       unpaidBefore,
