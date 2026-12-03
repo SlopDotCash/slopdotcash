@@ -40,7 +40,20 @@ export const eachChangeIsClassedAndOnlyAFinancialOneSendsTheAmount = vectors<Par
   },
 );
 
-export const anAppendedRepositoryCountsFromTheNextUtcMonth = vectors<string, unknown>(
+const externalPrize = {
+  ...manifest,
+  reward: { kind: "external-prize-share", currency: null, chain: null, rewardStartAt: "2026-07-07T00:00:00.000Z", cycle: "calendar-month-utc", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", committedMinor: "0", paymentMode: "disabled", feeBasisPoints: 1000, unusedFunds: "not-applicable", fundingState: "external-opportunity", externalOpportunity: { name: "Prize", advertisedAmountDisplay: "$1,000", url: "https://example.org/" } },
+};
+
+export const anExternalPrizeProjectOpensForAnOwnerEdit = vectors<Partial<Record<UpdateField, string>>, readonly [ReadonlyArray<string>, ReadonlyArray<string>, ReadonlyArray<string>] | null>(
+  [[{ headline: "A faster engine for building open things." }, [["headline"], [], []]]],
+  (fields) => {
+    const review = edited(fields, externalPrize);
+    return review ? ([review.changes.presentation, review.changes.financial, Object.keys(review.errors)] as const) : null;
+  },
+);
+
+export const anAppendedRepositoryCountsFromTheNextUtcMonth =vectors<string, unknown>(
   [[pendingText([docs]), "2026-12-01T00:00:00.000Z"]],
   (repositories) => {
     const listed = edited({ repositories })?.next.repositories;

@@ -3,7 +3,7 @@ import type { MergeRepository, WantedIssue } from "@repo/backend/client";
 import type { WorkItem, WorkQueue } from "@repo/points/client";
 import type { CycleIndex, CycleIndexEntry, DirectTransfer } from "@repo/settlement/client";
 import { fromAmount, parseBaseUnits } from "@repo/settlement/kernels/amounts";
-import { formatPeriod, type Period } from "@repo/settlement/kernels/calendar";
+import { formatPeriod, type Period, periodContaining } from "@repo/settlement/kernels/calendar";
 import { Result, Schema } from "effect";
 import type { BacklogRead } from "../../../gen/backend__backlogRule.ts";
 import { catchUpNoticePrefix, catchUpNoticeSuffix, dormantNotice, overLimitHeld, overLimitNotice } from "../../../gen/backend__backlogRule.ts";
@@ -145,11 +145,11 @@ export function projectHeld(project: Pick<ShownProject, "id" | "status" | "recor
   return intakeHeld(intakeCap, active, (merge.value?.get(project.id) ?? []).map(storedCount), Math.floor(nowMs / hourMs));
 }
 
-/** @throws {never} */
-export function backlogExempt(project: Pick<ShownProject, "reward" | "securityBounty">): boolean {
+/** @throws {RangeError} */
+export function backlogExempt(project: Pick<ShownProject, "reward" | "securityBounty">, nowMs: number): boolean {
   if (project.reward.kind !== "monthly-pool") return true;
   if (project.securityBounty?.rewardMode === "bounty-only") return true;
-  return project.reward.monthlyCapMinor <= 0n;
+  return capOf(project, periodContaining(Math.floor(nowMs / 1000))) <= 0n;
 }
 
 /** @throws {RangeError} */
@@ -159,7 +159,7 @@ export function projectOutOfRotation(project: Pick<ShownProject, "id" | "status"
   const parsed = catchUpUntil === undefined ? Number.NaN : Date.parse(catchUpUntil);
   const until = Number.isFinite(parsed) ? Math.floor(parsed / hourMs) : 0;
   const now = Math.floor(nowMs / hourMs);
-  return backlogHeld(active, backlogExempt(project), until > now, until, (merge.value?.get(project.id) ?? []).map(storedBacklogRead), now);
+  return backlogHeld(active, backlogExempt(project, nowMs), until > now, until, (merge.value?.get(project.id) ?? []).map(storedBacklogRead), now);
 }
 
 /** @throws {RangeError} */
@@ -171,7 +171,7 @@ export function projectBacklogNotice(project: Pick<ShownProject, "id" | "status"
   const now = Math.floor(nowMs / hourMs);
   if (until > now && catchUpUntil !== undefined) return `${catchUpNoticePrefix}${formatDate(catchUpUntil)}${catchUpNoticeSuffix}`;
   const reads = (merge.value?.get(project.id) ?? []).map(storedBacklogRead);
-  if (!backlogHeld(active, backlogExempt(project), false, until, reads, now)) return undefined;
+  if (!backlogHeld(active, backlogExempt(project, nowMs), false, until, reads, now)) return undefined;
   return overLimitHeld(reads, now) ? overLimitNotice : dormantNotice;
 }
 

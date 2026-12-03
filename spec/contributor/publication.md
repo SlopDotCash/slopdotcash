@@ -21,7 +21,9 @@ predicates; it keeps no state.
 An artifact path is one of `skill.md`, `mission.md`, `codex.md`,
 `claude.md`, `claude-code.md`, `cursor.md`, `hermes.md`, `manual.md`,
 `skill-manifest.json` (each also with a `review-` prefix),
-`downloads/<name>.skill` and its `.sha256`
+`references/<file>.md` for each `references/<file>.md` in the role's
+template (`<file>` of 1 to 96 characters from `a-z0-9-`, also with a
+`review-` prefix), `downloads/<name>.skill` and its `.sha256`
 (`<name>` of 1 to 96 characters from `a-z0-9-`), `terms.json`, and the
 aliases `SKILL.md` (for `skill.md`) and `review/SKILL.md` (for
 `review-skill.md`), under a valid project id. A restricted project answers
@@ -348,7 +350,10 @@ Before rendering a role, the server checks that the index names the role's
 template path and a full 40-character commit, and reads each listed file
 (path separators normalized to `/`) from the build's static assets: a file
 larger than 1 MiB, missing, or whose SHA-256 differs from the index entry
-fails the request with 503. Only verified bytes reach the renderer.
+fails the request with 503. Only verified bytes reach the renderer. Each
+`references/<file>.md` of the role's template is served byte-identical to
+those verified bytes at `references/<file>.md`, beside the `skill.md`
+that folds them in.
 
 ```quint
 type ServedTemplateFile = { indexed: str, servedSha256: str, size: int, present: bool }
@@ -527,7 +532,7 @@ contract of 30 November 2026), trimmed, with its `###` headings raised to
 versions 1, 2 and 3 stay published byte for byte: each keeps governing traces uploaded under it, and each privacy
 document has exactly its own section. `/protocol/points-v1.md` and
 `/protocol/scoring-v2.md` are `# Slop Points`, a link to PRD section 7 on the
-`development` branch, that section with headings raised, and a historical
+`develop` branch, that section with headings raised, and a historical
 record section linking the former document at the immutable commit
 `ebf468873147a7ec119858915deca6cb3177eb0d` (`protocol/<name>`).
 `/protocol/identity-v1.json` is the validated identity record

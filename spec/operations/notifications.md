@@ -43,7 +43,9 @@ the recipient has activity email enabled at that moment. A queued row binds
 the destination version consented for its channel. Enabling email never
 queues history. The `TraceLicensingAvailable` kind keeps the notices
 sent once before paid trace licensing ended (owner decision, 30 November
-2026); no source change writes it any more.
+2026); no source change writes it any more (the shell's `NoticeKind` port
+excludes it, while the model keeps `TraceLicensingAvailable` in `Kind` for
+historical notices).
 
 ```quint
 import email as E from "../backend/email"

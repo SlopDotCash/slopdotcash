@@ -89,8 +89,11 @@ path. An unknown route, an unknown project, a missing cycle, and any page
 while a not-found view is mounted, are `noindex` with no canonical. The head
 is rendered as hoisted React elements, without an effect hook. The production Pages Function also rewrites the
 served `/sponsors` head with its own share title ("Fund a project · Slop"),
-headline, description, canonical and share image, and serves the shell
-unchanged when it no longer matches (development `functions/index.ts`). The
+headline, description, canonical and share image, names the canonical
+address of each other indexed route whose head needs no registry in the
+canonical link and share URL of the shell it serves on slop.cash, and
+serves the shell unchanged when it no longer matches (development
+`functions/index.ts`). The
 route is
 the [app shell](../app/index.md)'s; each of its route kinds is one
 [navigation](./navigation.md) page, and only the unknown route is Gone.

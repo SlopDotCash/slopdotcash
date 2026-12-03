@@ -1,4 +1,5 @@
 import { assert, layer } from "@effect/vitest"
+import { base58Encode, base64Encode } from "@repo/platform/chain/solana"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { Area, type Answer, type Session, areaLayer } from "@repo/platform/testing/area"
 import { type GitHubFake, githubFake } from "@repo/platform/testing/github"
@@ -7,12 +8,15 @@ import { type Request, Response } from "miniflare"
 
 const stewardId = 41
 const strangerId = 42
+const closedId = 47
 const primaryId = 9001
 const appendedId = 9002
 const otherId = 9003
 const fundedId = 9004
 const renamedId = 9005
+const mintedId = 9006
 const rpcUrl = "https://rpc.base.test"
+const solanaUrl = "https://rpc.solana.test"
 const token = "0x1111111111111111111111111111111111111111"
 
 interface AccessScript {
@@ -38,6 +42,55 @@ function repositoryAnswer(url: URL, access: AccessScript) {
   return { installation: "installed", installationId: 77, permission: url.searchParams.get("login") === `member-${stewardId}` ? access.permission : "read", roleName: null, repository: { id, node_id: `R_${id}`, full_name: path, private: false, owner: owner() } }
 }
 
+function mintKey(seed: number) {
+  return new Uint8Array(32).fill(seed)
+}
+
+function extension(type: number, payload: Uint8Array) {
+  return [Uint8Array.of(type, 0, payload.length & 255, payload.length >> 8), payload]
+}
+
+function metadataRecord(authority: number, named: number, tail: ReadonlyArray<number>) {
+  return Uint8Array.from([...new Uint8Array(32).fill(authority), ...mintKey(named), ...tail])
+}
+
+const tokenMetadata = [4, 0, 0, 0, 77, 105, 110, 116, 3, 0, 0, 0, 77, 78, 84, 0, 0, 0, 0, 0, 0, 0, 0]
+
+function metadataExtensions(seed: number, authority = 0, named = seed) {
+  return [...extension(18, metadataRecord(authority, named, [])), ...extension(19, metadataRecord(authority, named, tokenMetadata))]
+}
+
+function mintData(seed: number, authorityAt: number | undefined, extensions: ReadonlyArray<Uint8Array>) {
+  const base = new Uint8Array(166)
+  if (authorityAt !== undefined) base.set([1, 0, 0, 0, ...mintKey(seed)], authorityAt)
+  base.set([6, 1], 44)
+  base[165] = 1
+  const parts = [base, ...extensions]
+  const data = new Uint8Array(parts.reduce((total, part) => total + part.length, 0))
+  parts.reduce((at, part) => {
+    data.set(part, at)
+    return at + part.length
+  }, 0)
+  return data
+}
+
+const mints: ReadonlyMap<string, Uint8Array> = new Map([
+  [base58Encode(mintKey(21)), mintData(21, undefined, extension(1, Uint8Array.from([...new Uint8Array(32), ...new Uint8Array(32).fill(5), ...new Uint8Array(44)])))],
+  [base58Encode(mintKey(22)), mintData(22, undefined, [...metadataExtensions(22), ...extension(9, new Uint8Array())])],
+  [base58Encode(mintKey(23)), mintData(23, 0, metadataExtensions(23))],
+  [base58Encode(mintKey(24)), mintData(24, undefined, metadataExtensions(24, 5))],
+  [base58Encode(mintKey(25)), mintData(25, undefined, metadataExtensions(25, 0, 28))],
+  [base58Encode(mintKey(26)), mintData(26, 46, metadataExtensions(26))],
+  [base58Encode(mintKey(27)), mintData(27, undefined, metadataExtensions(27))],
+])
+
+function solanaAnswer(body: { readonly id: number; readonly method: string; readonly params: ReadonlyArray<unknown> }) {
+  const data = mints.get(String(body.params[0]))
+  const account = data === undefined ? null : { owner: "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb", lamports: 1_461_600, data: [base64Encode(data), "base64"], executable: false }
+  const result = body.method === "getGenesisHash" ? "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d" : { context: { slot: 1 }, value: account }
+  return new Response(JSON.stringify({ jsonrpc: "2.0", id: body.id, result }), { headers: { "content-type": "application/json" } })
+}
+
 function rpcAnswer(body: { readonly id: number; readonly method: string; readonly params: ReadonlyArray<{ readonly data?: string }> }) {
   const data = body.params[0]?.data
   const result = body.method === "eth_chainId" ? "0x2105" : body.method === "eth_getCode" ? "0x6080" : data === "0x313ce567" ? `0x${"12".padStart(64, "0")}` : `0x${"20".padStart(64, "0")}${"4".padStart(64, "0")}${"534c4f50".padEnd(64, "0")}`
@@ -49,14 +102,17 @@ const Built = Layer.effect(World, effect {
   try orDie(Effect.try(() => {
     github.world.addUser({ id: stewardId, login: `member-${stewardId}`, nodeId: `U_${stewardId}` })
     github.world.addUser({ id: 5000, login: "slop-reader" })
+    github.world.addUser({ id: strangerId, login: `member-${strangerId}`, nodeId: `U_${strangerId}` })
+    github.world.addUser({ id: closedId, login: `member-${closedId}`, nodeId: `U_${closedId}` })
     github.world.addRepo({ id: primaryId, nodeId: `R_${primaryId}`, owner: `member-${stewardId}`, name: "tool", defaultBranch: "main", license: { spdx: "MIT" } })
     github.world.addRepo({ id: appendedId, nodeId: `R_${appendedId}`, owner: `member-${stewardId}`, name: "extra", defaultBranch: "main", license: { spdx: "MIT" } })
     github.world.addRepo({ id: otherId, nodeId: `R_${otherId}`, owner: `member-${stewardId}`, name: "other", defaultBranch: "main", license: { spdx: "MIT" } })
     github.world.addRepo({ id: fundedId, nodeId: `R_${fundedId}`, owner: `member-${stewardId}`, name: "funded", defaultBranch: "main", license: { spdx: "MIT" } })
+    github.world.addRepo({ id: mintedId, nodeId: `R_${mintedId}`, owner: `member-${stewardId}`, name: "minted", defaultBranch: "main", license: { spdx: "MIT" } })
   }))
   const access: AccessScript = { permission: "admin", missing: [] }
   const slopbot = (request: Request) => new Response(JSON.stringify(repositoryAnswer(new URL(request.url), access)), { headers: { "content-type": "application/json" } })
-  const net = internet({ github: github.handler, rpc: { [rpcUrl]: async (request) => rpcAnswer(await request.json() as never) } })
+  const net = internet({ github: github.handler, rpc: { [rpcUrl]: async (request) => rpcAnswer(await request.json() as never), [solanaUrl]: async (request) => solanaAnswer(await request.json() as never) } })
   return { github, net, access, slopbot }
 })
 
@@ -71,7 +127,7 @@ const Backend = Layer.provideMerge(Layer.unwrap(effect {
     config: "test/support/backendRoutes/vite.config.ts",
     entry: "backendRoutes",
     d1: { SLOP_DB: "slop-private" },
-    vars: { ADMIN_GITHUB_IDS: "7", PROJECT_MODERATOR_GITHUB_IDS: "", SLOP_GITHUB_READ_TOKEN: reader, REWARD_RPC_BASE: rpcUrl },
+    vars: { ADMIN_GITHUB_IDS: "7", PROJECT_MODERATOR_GITHUB_IDS: "", SLOP_GITHUB_READ_TOKEN: reader, REWARD_RPC_BASE: rpcUrl, REWARD_RPC_SOLANA: solanaUrl },
     services: { SLOPBOT: (request) => world.slopbot(request), ASSETS: () => new Response("Not found", { status: 404 }) },
     internet: world.net,
   })
@@ -235,8 +291,10 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const tool = try listed("setup-tool", "tool", primaryId)
     const id = tool.id
     const base = manifest(tool)
-    const created = try area.request("/api/v1/projects", { json: { manifest: { ...base, slopbot: { automaticClosure: false } } }, as: steward })
-    const first = try area.sql("SELECT revision, status, json_extract(manifest, '$.slopbot') AS slopbot FROM projects WHERE id = ?", id)
+    try area.sql("INSERT INTO points_members (actor_id, github_id, login, joined_at, public, welcome, closed_at) VALUES (?, ?, ?, ?, 0, 5, ?)", `actor-${closedId}`, String(closedId), `member-${closedId}`, "2026-11-01T00:00:00.000Z", "2026-11-15T00:00:00.000Z")
+    const closedReferrer = try area.request("/api/v1/projects", { json: { manifest: { ...base, slopbot: { automaticClosure: false } }, referrer: `member-${closedId}` }, as: steward })
+    const created = try area.request("/api/v1/projects", { json: { manifest: { ...base, slopbot: { automaticClosure: false } }, referrer: `member-${strangerId}` }, as: steward })
+    const first = try area.sql("SELECT revision, status, json_extract(manifest, '$.slopbot') AS slopbot, referrer_github_id FROM projects WHERE id = ?", id)
     const strangerCreate = try area.request("/api/v1/projects", { json: { manifest: manifest(try listed("setup-other", "extra", appendedId)) }, as: stranger })
     const branchless = manifest(try listed("setup-branch", "extra", appendedId))
     const unbranched = try area.request("/api/v1/projects", { json: { manifest: { ...branchless, repositories: branchless.repositories.map((entry) => ({ ...entry, integrationBranch: "release" })) } }, as: steward })
@@ -278,6 +336,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const obligations = try area.sql("SELECT period, github_user_id, gross_base FROM monthly_payment_obligations WHERE project_id = ?", id)
     const mine = try area.get("/api/v1/project-setup", { as: steward })
     try same({
+      closedReferrer: refused(closedReferrer),
       created: [created.status, project(created), setupOf(created)],
       first,
       strangerCreate: outcome(strangerCreate),
@@ -307,8 +366,9 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       unexpected: world.net.unexpected,
       outboundErrors: area.outboundErrors,
     }, {
+      closedReferrer: [422, "invalid_referrer", `@member-${closedId} has closed their slop.cash account, so they cannot be recorded as the referrer. Clear the referral.`],
       created: [201, [1, "paused", "community"], ["retry", "retry_scan", "The scan service is unavailable. Check again later.", null, "paused"]],
-      first: [{ revision: 1, status: "paused", slopbot: null }],
+      first: [{ revision: 1, status: "paused", slopbot: null, referrer_github_id: String(strangerId) }],
       strangerCreate: [403, "authority_required"],
       unbranched: [422, "invalid_repository", `member-${stewardId}/extra has no branch named release.`],
       invalid: [422, "invalid_manifest", "project.links.repository is not an allowed HTTPS URL"],
@@ -374,6 +434,26 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       kept: [422, "financial_change_restricted", "A funded project keeps its network, asset and vault"],
       incomplete: [422, "invalid_manifest", "project.contribution.approvedScope is invalid"],
       renamedSetup: [200, true, true, true, true],
+    })
+  })
+
+  it.effect(`A Solana reward token is a classic mint or the immutable-metadata Token-2022 subset (spec/backend/rewardAsset.md, "The reward asset's decimals come from one chain read when it is submitted or changed, never from the request")`, () => effect {
+    const steward = try member(stewardId)
+    const minted = try listed("minted-tool", "minted", mintedId)
+    const base = manifest(minted)
+    try seedProject(minted.id, JSON.stringify(base), `member-${stewardId}/minted`)
+    const retoken = (seed: number) => revise(steward, minted.id, { manifest: { ...base, rewardAsset: { network: "solana", kind: "token", address: base58Encode(mintKey(seed)), symbol: "MNT" }, reward: { ...base.reward, chain: "solana", currency: "MNT" } }, expectedRevision: 1, monthlyAmount: "1000" })
+    const refusedMints = [try retoken(21), try retoken(22), try retoken(23), try retoken(24), try retoken(25), try retoken(26)]
+    const metadataOnly = try retoken(27)
+    const asset = try (try Area).sql("SELECT revision, json_extract(manifest, '$.rewardAsset.address') AS address, json_extract(manifest, '$.rewardAsset.decimals') AS decimals FROM projects WHERE id = ?", minted.id)
+    try same({
+      refused: refusedMints.map(outcome),
+      metadataOnly: metadataOnly.status,
+      asset,
+    }, {
+      refused: refusedMints.map(() => [422, "reward_asset_unverified"]),
+      metadataOnly: 200,
+      asset: [{ revision: 2, address: base58Encode(mintKey(27)), decimals: 6 }],
     })
   })
 

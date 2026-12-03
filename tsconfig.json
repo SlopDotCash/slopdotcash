@@ -2,6 +2,11 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "erasableSyntaxOnly": true,
+    "allowArbitraryExtensions": true,
+    "rootDirs": [
+      ".",
+      ".vibe/declarations"
+    ],
     "types": [
       "node"
     ]
@@ -9,6 +14,7 @@
   "include": [
     "vibestack",
     "gen/*.ts",
+    "gen/*.vibe",
     "formal/check.ts",
     "formal/catalog.ts"
   ],

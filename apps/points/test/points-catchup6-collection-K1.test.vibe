@@ -7,7 +7,7 @@ import { outboundVia } from "@repo/platform/http"
 import { settableClock } from "@repo/platform/testing/clock"
 import type { GitHubFake } from "@repo/platform/testing/github"
 import { type ValueCensus, ValueInputs } from "@repo/ports/points"
-import { type CollectionMemoFile, type MemoSession, attributionChangedCodeAuditOneIn, attributionRulesVersion, collectionMemoStatsLines, openMemoFromEnv, openSession, parseCollectionMemo, readCollectionMemo, watchAttribution, writeMemo } from "../src/collect/memo/memo.vibe"
+import { type CollectionMemoFile, type MemoSession, attributionChangedCodeAuditOneIn, attributionRulesVersion, collectionMemoStatsLines, openMemoFromEnv, openSession, parseCollectionMemo, readCollectionMemo, sameFence, watchAttribution, writeMemo } from "../src/collect/memo/memo.vibe"
 import { restoreMemo } from "../src/collect/memo/restore.vibe"
 import { type Collection, SnapshotAssembly, collectSnapshot } from "../src/collect/run/pipeline.vibe"
 import { graphqlClient } from "../src/ingestion/graphql.vibe"
@@ -98,31 +98,44 @@ describe('Reach the same collection with fewer reads (spec/points/collectionMemo
         const nowMs = try Clock.currentTimeMillis
         const changedCodeSession = try openSession({ memo: full.written, forceFull: false, nowMs, codeDigest: "d".repeat(64), context: localRun })
         const changedRulesSession = try openSession({ memo: full.written, forceFull: false, nowMs, codeDigest, rulesVersion: attributionRulesVersion + 1, context: localRun })
-        const v1Text = JSON.stringify({
-          format: "slop-collection-memo-v1",
+        const earlierHead = {
           producedAt: full.written.producedAt,
           cutoffAt: full.written.cutoffAt,
           lastFullAt: full.written.lastFullAt,
           attributionCodeDigest: full.written.attributionCodeDigest,
           commitLines: full.written.commitLines,
-          attributions: [{
-            outcomeId: "PR_v1",
-            fence: {
-              number: 1,
-              url: "https://github.com/ada/widgets/pull/1",
-              headRefOid: "a".repeat(40),
-              mergedAt: full.written.producedAt,
-              updatedAt: full.written.producedAt,
-              repositoryNodeId: "R_widgets",
-              eligibleCommitShas: ["a".repeat(40)],
-            },
-            pulls: [],
-            references: [],
-            incoming: [],
-            result: { kind: "none" },
-          }],
-        })
-        const parsedV1 = try parseCollectionMemo(v1Text, encoder.encode(v1Text).length)
+        }
+        const earlierEntry = {
+          outcomeId: "PR_v1",
+          fence: {
+            number: 1,
+            url: "https://github.com/ada/widgets/pull/1",
+            headRefOid: "a".repeat(40),
+            mergedAt: full.written.producedAt,
+            updatedAt: full.written.producedAt,
+            repositoryNodeId: "R_widgets",
+            eligibleCommitShas: ["a".repeat(40)],
+          },
+          pulls: [],
+          references: [],
+          incoming: [],
+          result: { kind: "none" },
+        }
+        effect function parsedEarlier(file: Readonly<Record<string, unknown>>) {
+          const text = JSON.stringify(file)
+          return try parseCollectionMemo(text, encoder.encode(text).length)
+        }
+        const dated = { ...earlierEntry, computedAt: full.written.producedAt }
+        const branchRead = { kind: "get", path: "/repos/ada/widgets/branches/main", answer: "absent" }
+        const registeredRecord = "{\"id\":\"ada/widgets\",\"integrationBranch\":\"main\"}"
+        const withReads = (reads: ReadonlyArray<unknown>, fence: Readonly<Record<string, unknown>> = { ...dated.fence, registered: registeredRecord }) => ({ format: "slop-collection-memo-v3", ...earlierHead, attributionRulesVersion, attributions: [{ ...dated, fence, reads }] })
+        const parsedV1 = try parsedEarlier({ format: "slop-collection-memo-v1", ...earlierHead, attributions: [earlierEntry] })
+        const parsedV2 = try parsedEarlier({ format: "slop-collection-memo-v2", ...earlierHead, attributionRulesVersion, attributions: [dated] })
+        const parsedV3 = try parsedEarlier(withReads([branchRead]))
+        const refusedRead = Effect.as(parsedEarlier(withReads([{ ...branchRead, answer: "maybe" }])), "parsed") catch (error) => error.message
+        const unregisteredFence = Effect.as(parsedEarlier(withReads([branchRead], dated.fence)), "parsed") catch (error) => error.message
+        const earlierFence = parsedV2.attributions[0]?.fence
+        const laterFence = parsedV3.attributions[0]?.fence
         const slowWarnings: string[] = []
         const watchedValue = try watchAttribution("PR_slow", effect {
           try Effect.sleep("20 millis")
@@ -148,6 +161,15 @@ describe('Reach the same collection with fewer reads (spec/points/collectionMemo
           changedCode: { mode: changedCodeSession.state().mode, reason: changedCodeSession.state().reason, auditOneIn: changedCodeSession.auditOneIn },
           changedRules: { mode: changedRulesSession.state().mode, reason: changedRulesSession.state().reason },
           v1Compat: { rulesVersion: parsedV1.attributionRulesVersion, computedAt: parsedV1.attributions[0]?.computedAt },
+          recordedReads: { v1: parsedV1.attributions[0]?.reads, v2: parsedV2.attributions[0]?.reads, v3: parsedV3.attributions[0]?.reads, refused: refusedRead },
+          registered: {
+            v2: earlierFence?.registered ?? null,
+            v3: laterFence?.registered,
+            missing: unregisteredFence,
+            carried: (try parsedEarlier(withReads([], dated.fence))).attributions[0]?.fence.registered ?? null,
+            earlierMatchesAny: earlierFence !== undefined && laterFence !== undefined && sameFence(earlierFence, laterFence),
+            changedDiffers: laterFence !== undefined && sameFence(laterFence, { ...laterFence, registered: "{\"id\":\"ada/widgets\",\"integrationBranch\":\"develop\"}" }),
+          },
           slowWatch: { value: watchedValue, stillRunning: slowWarnings.some((line) => line.includes("slow attribution still running: PR_slow")), finished: slowWarnings.some((line) => line.includes("slow attribution: PR_slow") && line.includes("ok")) },
           statsHasAudit: statsLine.includes(`audited (1 in ${attributionChangedCodeAuditOneIn})`),
           malformed: typeof malformed === "string" ? malformed : { mode: malformed?.session.mode, reason: malformed?.session.state().reason, output: malformed?.output },
@@ -161,6 +183,8 @@ describe('Reach the same collection with fewer reads (spec/points/collectionMemo
           changedCode: { mode: "IncrementalCollection", reason: "CodeChanged", auditOneIn: attributionChangedCodeAuditOneIn },
           changedRules: { mode: "FullCollection", reason: "RulesChanged" },
           v1Compat: { rulesVersion: 1, computedAt: full.written.lastFullAt },
+          recordedReads: { v1: [], v2: [], v3: [{ kind: "get", path: "/repos/ada/widgets/branches/main", answer: "absent" }], refused: "Invalid collection memo: attributions[0].reads[0].answer" },
+          registered: { v2: null, v3: registeredRecord, missing: "Invalid collection memo: attributions[0].fence.registered", carried: null, earlierMatchesAny: true, changedDiffers: false },
           slowWatch: { value: "ok", stillRunning: true, finished: true },
           statsHasAudit: true,
           malformed: { mode: "full", reason: "NoPreviousMemo", output: undefined },

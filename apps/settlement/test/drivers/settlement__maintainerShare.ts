@@ -4,6 +4,7 @@ import type { Driver, Options } from "../../gen/settlement__maintainerShare.conf
 import type { Machine } from "../../gen/settlement__maintainerShare.effect.vibe";
 import type { Event, ShareMonth } from "../../gen/settlement__maintainerShare.ts";
 import { shareMonth } from "../../src/monthly/maintainerShare.vibe";
+import { signedIn } from "../../src/sender.auth.vibe";
 
 let months = new Map<string, Machine.Shape>();
 
@@ -25,8 +26,8 @@ export const driver: Driver = {
   reset: () => {
     months = new Map();
   },
-  dispatch: (key, event: Event, by) => outcome(monthOf(key).send(event, typeof by === "string" ? by : "")),
-  receive: (key, raw, by) => outcome(monthOf(key).receive(raw, typeof by === "string" ? by : "")),
+  dispatch: (key, event: Event, by) => outcome(monthOf(key).send(event, signedIn(typeof by === "string" ? by : ""))),
+  receive: (key, raw, by) => outcome(monthOf(key).receive(raw, signedIn(typeof by === "string" ? by : ""))),
   observe: (key) => Effect.runSync(monthOf(key).get()),
 };
 

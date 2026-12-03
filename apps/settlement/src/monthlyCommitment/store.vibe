@@ -9,6 +9,7 @@ import { parseBaseUnits } from "../kernels/amounts.ts"
 import { type Period, formatPeriod } from "../kernels/calendar.ts"
 import { amountOf } from "../monthly/store.vibe"
 import type { AttestationPlan } from "./plan.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 export interface JournalKey {
   readonly projectId: string
@@ -307,7 +308,7 @@ export effect function runJournal(key: JournalKey, context: JournalContext, run:
     const writes: Statement[] = []
     for (const event of run.events) {
       const beforeAttempts = state.attempts.length
-      state = try apply(state, event, run.by)
+      state = try apply(state, event, signedIn(run.by))
       if ((event.type === "signEvm" || event.type === "signSolana") && state.attempts.length > beforeAttempts) {
         if (run.signed === undefined) throw new SignatureMissing({ event: event.type })
         text = try authorizationText(run.signed, journal.rows.first?.authorization)

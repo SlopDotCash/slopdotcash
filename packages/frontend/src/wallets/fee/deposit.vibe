@@ -7,7 +7,7 @@ import { failureOf } from "../core/injected.ts"
 import { allowanceData, balanceOfData, hexQuantity, wordValue } from "../owner/evmCalls.ts"
 import { type WalletReceipt, atomicSupported, batchReferenceOf, batchRefusedCode, batchReport, blockHashOf, blockNumberOf, canonicalReceipt, isTransactionHash, matchesCall, receiptOf, receiptStatus, transactionOf } from "../owner/evmEvidence.ts"
 import { settled } from "../owner/ownerDecisions.ts"
-import { type DepositStep, type FeeWay, batchCalls, depositEvents, pausedData, reviewedDeposit, stepCall } from "./feeCalls.ts"
+import { type DepositStep, type FeeWay, batchCalls, coversApproval, depositEvents, pausedData, reviewedDeposit, stepCall } from "./feeCalls.ts"
 
 export interface FeeReview {
   readonly approvalNeeded: boolean
@@ -138,7 +138,8 @@ export effect function checkFeeDeposit(connection: EvmConnection, way: FeeWay, i
   if (receipt === undefined) return "pending" satisfies FeeCheck
   const expected = stepCall(way, item, step)
   const transaction = transactionOf(try evmRequest(connection, "eth_getTransactionByHash", [hash]))
-  if (transaction === undefined || !matchesCall(transaction, { from: connection.address, to: expected.to, input: expected.data, value: 0n })) throw refused(depositMessages.mismatch)
+  const input = transaction !== undefined && step === "approve" && coversApproval(way, transaction.input) ? transaction.input : expected.data
+  if (transaction === undefined || !matchesCall(transaction, { from: connection.address, to: expected.to, input, value: 0n })) throw refused(depositMessages.mismatch)
   const status = try settledRead(connection, receipt, hash, step === "send")
   if (step !== "send") return approvalOutcome(status)
   return depositOutcome(way, item, connection.address, receipt, status)

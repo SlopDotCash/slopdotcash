@@ -219,8 +219,8 @@ lemma selectSource_ensures(b: Buyback, sourceNetwork: fees__runtime_Network, by_
   ensures (inv(b) ==> canSelectSource(b, sourceNetwork, by_) ==> stepNewSourceUnseen(b, selectSource(b, sourceNetwork, by_)))
   ensures (inv(b) ==> canSelectSource(b, sourceNetwork, by_) ==> stepOrderOutcomeOnce(b, selectSource(b, sourceNetwork, by_)))
   ensures (inv(b) ==> canSelectSource(b, sourceNetwork, by_) ==> stepIncomeMonotonic(b, selectSource(b, sourceNetwork, by_)))
-  ensures (inv(b) ==> canSelectSource(b, sourceNetwork, by_) ==> stepJournalRetained(b, selectSource(b, sourceNetwork, by_)))
   ensures (inv(b) ==> canSelectSource(b, sourceNetwork, by_) ==> stepSignaturesNeedLiveBuyback(b, "selectSource", selectSource(b, sourceNetwork, by_)))
+  ensures (inv(b) ==> canSelectSource(b, sourceNetwork, by_) ==> stepJournalRetained(b, selectSource(b, sourceNetwork, by_)))
 {
   if inv(b) && canSelectSource(b, sourceNetwork, by_) {
     var after := selectSource(b, sourceNetwork, by_);
@@ -240,8 +240,8 @@ lemma advanceClock_ensures(b: Buyback, now: int, by_: fees__runtime_Sender)
   ensures (inv(b) ==> canAdvanceClock(b, now, by_) ==> stepNewSourceUnseen(b, advanceClock(b, now, by_)))
   ensures (inv(b) ==> canAdvanceClock(b, now, by_) ==> stepOrderOutcomeOnce(b, advanceClock(b, now, by_)))
   ensures (inv(b) ==> canAdvanceClock(b, now, by_) ==> stepIncomeMonotonic(b, advanceClock(b, now, by_)))
-  ensures (inv(b) ==> canAdvanceClock(b, now, by_) ==> stepJournalRetained(b, advanceClock(b, now, by_)))
   ensures (inv(b) ==> canAdvanceClock(b, now, by_) ==> stepSignaturesNeedLiveBuyback(b, "advanceClock", advanceClock(b, now, by_)))
+  ensures (inv(b) ==> canAdvanceClock(b, now, by_) ==> stepJournalRetained(b, advanceClock(b, now, by_)))
 {
   if inv(b) && canAdvanceClock(b, now, by_) {
     var after := advanceClock(b, now, by_);
@@ -263,8 +263,8 @@ lemma recordIncome_ensures(b: Buyback, key: IncomeKey, incomeAmount: seq<int>, c
   ensures (inv(b) ==> canRecordIncome(b, key, incomeAmount, chainTime, by_) ==> stepNewSourceUnseen(b, recordIncome(b, key, incomeAmount, chainTime, by_)))
   ensures (inv(b) ==> canRecordIncome(b, key, incomeAmount, chainTime, by_) ==> stepOrderOutcomeOnce(b, recordIncome(b, key, incomeAmount, chainTime, by_)))
   ensures (inv(b) ==> canRecordIncome(b, key, incomeAmount, chainTime, by_) ==> stepIncomeMonotonic(b, recordIncome(b, key, incomeAmount, chainTime, by_)))
-  ensures (inv(b) ==> canRecordIncome(b, key, incomeAmount, chainTime, by_) ==> stepJournalRetained(b, recordIncome(b, key, incomeAmount, chainTime, by_)))
   ensures (inv(b) ==> canRecordIncome(b, key, incomeAmount, chainTime, by_) ==> stepSignaturesNeedLiveBuyback(b, "recordIncome", recordIncome(b, key, incomeAmount, chainTime, by_)))
+  ensures (inv(b) ==> canRecordIncome(b, key, incomeAmount, chainTime, by_) ==> stepJournalRetained(b, recordIncome(b, key, incomeAmount, chainTime, by_)))
 {
   if inv(b) && canRecordIncome(b, key, incomeAmount, chainTime, by_) {
     var after := recordIncome(b, key, incomeAmount, chainTime, by_);
@@ -285,8 +285,8 @@ lemma publishWorker_ensures(b: Buyback, config: fees__runtime_WorkerConfig, by_:
   ensures (inv(b) ==> canPublishWorker(b, config, by_) ==> stepNewSourceUnseen(b, publishWorker(b, config, by_)))
   ensures (inv(b) ==> canPublishWorker(b, config, by_) ==> stepOrderOutcomeOnce(b, publishWorker(b, config, by_)))
   ensures (inv(b) ==> canPublishWorker(b, config, by_) ==> stepIncomeMonotonic(b, publishWorker(b, config, by_)))
-  ensures (inv(b) ==> canPublishWorker(b, config, by_) ==> stepJournalRetained(b, publishWorker(b, config, by_)))
   ensures (inv(b) ==> canPublishWorker(b, config, by_) ==> stepSignaturesNeedLiveBuyback(b, "publishWorker", publishWorker(b, config, by_)))
+  ensures (inv(b) ==> canPublishWorker(b, config, by_) ==> stepJournalRetained(b, publishWorker(b, config, by_)))
 {
   if inv(b) && canPublishWorker(b, config, by_) {
     var after := publishWorker(b, config, by_);
@@ -306,8 +306,8 @@ lemma setReleaseVariable_ensures(b: Buyback, variable: bool, by_: fees__runtime_
   ensures (inv(b) ==> canSetReleaseVariable(b, variable, by_) ==> stepNewSourceUnseen(b, setReleaseVariable(b, variable, by_)))
   ensures (inv(b) ==> canSetReleaseVariable(b, variable, by_) ==> stepOrderOutcomeOnce(b, setReleaseVariable(b, variable, by_)))
   ensures (inv(b) ==> canSetReleaseVariable(b, variable, by_) ==> stepIncomeMonotonic(b, setReleaseVariable(b, variable, by_)))
-  ensures (inv(b) ==> canSetReleaseVariable(b, variable, by_) ==> stepJournalRetained(b, setReleaseVariable(b, variable, by_)))
   ensures (inv(b) ==> canSetReleaseVariable(b, variable, by_) ==> stepSignaturesNeedLiveBuyback(b, "setReleaseVariable", setReleaseVariable(b, variable, by_)))
+  ensures (inv(b) ==> canSetReleaseVariable(b, variable, by_) ==> stepJournalRetained(b, setReleaseVariable(b, variable, by_)))
 {
   if inv(b) && canSetReleaseVariable(b, variable, by_) {
     var after := setReleaseVariable(b, variable, by_);
@@ -327,8 +327,8 @@ lemma verifyReadiness_ensures(b: Buyback, readyNetwork: fees__runtime_Network, b
   ensures (inv(b) ==> canVerifyReadiness(b, readyNetwork, by_) ==> stepNewSourceUnseen(b, verifyReadiness(b, readyNetwork, by_)))
   ensures (inv(b) ==> canVerifyReadiness(b, readyNetwork, by_) ==> stepOrderOutcomeOnce(b, verifyReadiness(b, readyNetwork, by_)))
   ensures (inv(b) ==> canVerifyReadiness(b, readyNetwork, by_) ==> stepIncomeMonotonic(b, verifyReadiness(b, readyNetwork, by_)))
-  ensures (inv(b) ==> canVerifyReadiness(b, readyNetwork, by_) ==> stepJournalRetained(b, verifyReadiness(b, readyNetwork, by_)))
   ensures (inv(b) ==> canVerifyReadiness(b, readyNetwork, by_) ==> stepSignaturesNeedLiveBuyback(b, "verifyReadiness", verifyReadiness(b, readyNetwork, by_)))
+  ensures (inv(b) ==> canVerifyReadiness(b, readyNetwork, by_) ==> stepJournalRetained(b, verifyReadiness(b, readyNetwork, by_)))
 {
   if inv(b) && canVerifyReadiness(b, readyNetwork, by_) {
     var after := verifyReadiness(b, readyNetwork, by_);
@@ -348,8 +348,8 @@ lemma decide_ensures(b: Buyback, quote: BridgeQuote, by_: fees__runtime_Sender)
   ensures (inv(b) ==> canDecide(b, quote, by_) ==> stepNewSourceUnseen(b, decide(b, quote, by_)))
   ensures (inv(b) ==> canDecide(b, quote, by_) ==> stepOrderOutcomeOnce(b, decide(b, quote, by_)))
   ensures (inv(b) ==> canDecide(b, quote, by_) ==> stepIncomeMonotonic(b, decide(b, quote, by_)))
-  ensures (inv(b) ==> canDecide(b, quote, by_) ==> stepJournalRetained(b, decide(b, quote, by_)))
   ensures (inv(b) ==> canDecide(b, quote, by_) ==> stepSignaturesNeedLiveBuyback(b, "decide", decide(b, quote, by_)))
+  ensures (inv(b) ==> canDecide(b, quote, by_) ==> stepJournalRetained(b, decide(b, quote, by_)))
 {
   if inv(b) && canDecide(b, quote, by_) {
     var after := decide(b, quote, by_);
@@ -369,8 +369,8 @@ lemma approveOrder_ensures(b: Buyback, request: BridgeOrder, by_: fees__runtime_
   ensures (inv(b) ==> canApproveOrder(b, request, by_) ==> stepNewSourceUnseen(b, approveOrder(b, request, by_)))
   ensures (inv(b) ==> canApproveOrder(b, request, by_) ==> stepOrderOutcomeOnce(b, approveOrder(b, request, by_)))
   ensures (inv(b) ==> canApproveOrder(b, request, by_) ==> stepIncomeMonotonic(b, approveOrder(b, request, by_)))
-  ensures (inv(b) ==> canApproveOrder(b, request, by_) ==> stepJournalRetained(b, approveOrder(b, request, by_)))
   ensures (inv(b) ==> canApproveOrder(b, request, by_) ==> stepSignaturesNeedLiveBuyback(b, "approveOrder", approveOrder(b, request, by_)))
+  ensures (inv(b) ==> canApproveOrder(b, request, by_) ==> stepJournalRetained(b, approveOrder(b, request, by_)))
 {
   if inv(b) && canApproveOrder(b, request, by_) {
     var after := approveOrder(b, request, by_);
@@ -390,8 +390,8 @@ lemma settleApproval_ensures(b: Buyback, receipt: BridgeReceipt, by_: fees__runt
   ensures (inv(b) ==> canSettleApproval(b, receipt, by_) ==> stepNewSourceUnseen(b, settleApproval(b, receipt, by_)))
   ensures (inv(b) ==> canSettleApproval(b, receipt, by_) ==> stepOrderOutcomeOnce(b, settleApproval(b, receipt, by_)))
   ensures (inv(b) ==> canSettleApproval(b, receipt, by_) ==> stepIncomeMonotonic(b, settleApproval(b, receipt, by_)))
-  ensures (inv(b) ==> canSettleApproval(b, receipt, by_) ==> stepJournalRetained(b, settleApproval(b, receipt, by_)))
   ensures (inv(b) ==> canSettleApproval(b, receipt, by_) ==> stepSignaturesNeedLiveBuyback(b, "settleApproval", settleApproval(b, receipt, by_)))
+  ensures (inv(b) ==> canSettleApproval(b, receipt, by_) ==> stepJournalRetained(b, settleApproval(b, receipt, by_)))
 {
   if inv(b) && canSettleApproval(b, receipt, by_) {
     var after := settleApproval(b, receipt, by_);
@@ -411,8 +411,8 @@ lemma order_ensures(b: Buyback, request: BridgeOrder, by_: fees__runtime_Sender)
   ensures (inv(b) ==> canOrder(b, request, by_) ==> stepNewSourceUnseen(b, order(b, request, by_)))
   ensures (inv(b) ==> canOrder(b, request, by_) ==> stepOrderOutcomeOnce(b, order(b, request, by_)))
   ensures (inv(b) ==> canOrder(b, request, by_) ==> stepIncomeMonotonic(b, order(b, request, by_)))
-  ensures (inv(b) ==> canOrder(b, request, by_) ==> stepJournalRetained(b, order(b, request, by_)))
   ensures (inv(b) ==> canOrder(b, request, by_) ==> stepSignaturesNeedLiveBuyback(b, "order", order(b, request, by_)))
+  ensures (inv(b) ==> canOrder(b, request, by_) ==> stepJournalRetained(b, order(b, request, by_)))
 {
   if inv(b) && canOrder(b, request, by_) {
     var after := order(b, request, by_);
@@ -439,8 +439,8 @@ lemma loseSend_ensures(b: Buyback, tx: int, by_: fees__runtime_Sender)
   ensures (inv(b) ==> canLoseSend(b, tx, by_) ==> stepNewSourceUnseen(b, loseSend(b, tx, by_)))
   ensures (inv(b) ==> canLoseSend(b, tx, by_) ==> stepOrderOutcomeOnce(b, loseSend(b, tx, by_)))
   ensures (inv(b) ==> canLoseSend(b, tx, by_) ==> stepIncomeMonotonic(b, loseSend(b, tx, by_)))
-  ensures (inv(b) ==> canLoseSend(b, tx, by_) ==> stepJournalRetained(b, loseSend(b, tx, by_)))
   ensures (inv(b) ==> canLoseSend(b, tx, by_) ==> stepSignaturesNeedLiveBuyback(b, "loseSend", loseSend(b, tx, by_)))
+  ensures (inv(b) ==> canLoseSend(b, tx, by_) ==> stepJournalRetained(b, loseSend(b, tx, by_)))
 {
   if inv(b) && canLoseSend(b, tx, by_) {
     var after := loseSend(b, tx, by_);
@@ -460,8 +460,8 @@ lemma settleOrder_ensures(b: Buyback, receipt: BridgeReceipt, by_: fees__runtime
   ensures (inv(b) ==> canSettleOrder(b, receipt, by_) ==> stepNewSourceUnseen(b, settleOrder(b, receipt, by_)))
   ensures (inv(b) ==> canSettleOrder(b, receipt, by_) ==> stepOrderOutcomeOnce(b, settleOrder(b, receipt, by_)))
   ensures (inv(b) ==> canSettleOrder(b, receipt, by_) ==> stepIncomeMonotonic(b, settleOrder(b, receipt, by_)))
-  ensures (inv(b) ==> canSettleOrder(b, receipt, by_) ==> stepJournalRetained(b, settleOrder(b, receipt, by_)))
   ensures (inv(b) ==> canSettleOrder(b, receipt, by_) ==> stepSignaturesNeedLiveBuyback(b, "settleOrder", settleOrder(b, receipt, by_)))
+  ensures (inv(b) ==> canSettleOrder(b, receipt, by_) ==> stepJournalRetained(b, settleOrder(b, receipt, by_)))
 {
   if inv(b) && canSettleOrder(b, receipt, by_) {
     var after := settleOrder(b, receipt, by_);
@@ -490,8 +490,8 @@ lemma observeArrival_ensures(b: Buyback, arrival: ArrivalEvidence, by_: fees__ru
   ensures (inv(b) ==> canObserveArrival(b, arrival, by_) ==> stepNewSourceUnseen(b, observeArrival(b, arrival, by_)))
   ensures (inv(b) ==> canObserveArrival(b, arrival, by_) ==> stepOrderOutcomeOnce(b, observeArrival(b, arrival, by_)))
   ensures (inv(b) ==> canObserveArrival(b, arrival, by_) ==> stepIncomeMonotonic(b, observeArrival(b, arrival, by_)))
-  ensures (inv(b) ==> canObserveArrival(b, arrival, by_) ==> stepJournalRetained(b, observeArrival(b, arrival, by_)))
   ensures (inv(b) ==> canObserveArrival(b, arrival, by_) ==> stepSignaturesNeedLiveBuyback(b, "observeArrival", observeArrival(b, arrival, by_)))
+  ensures (inv(b) ==> canObserveArrival(b, arrival, by_) ==> stepJournalRetained(b, observeArrival(b, arrival, by_)))
 {
   if inv(b) && canObserveArrival(b, arrival, by_) {
     var after := observeArrival(b, arrival, by_);
@@ -511,8 +511,8 @@ lemma observeCancelling_ensures(b: Buyback, cancellation: CancellationEvidence, 
   ensures (inv(b) ==> canObserveCancelling(b, cancellation, by_) ==> stepNewSourceUnseen(b, observeCancelling(b, cancellation, by_)))
   ensures (inv(b) ==> canObserveCancelling(b, cancellation, by_) ==> stepOrderOutcomeOnce(b, observeCancelling(b, cancellation, by_)))
   ensures (inv(b) ==> canObserveCancelling(b, cancellation, by_) ==> stepIncomeMonotonic(b, observeCancelling(b, cancellation, by_)))
-  ensures (inv(b) ==> canObserveCancelling(b, cancellation, by_) ==> stepJournalRetained(b, observeCancelling(b, cancellation, by_)))
   ensures (inv(b) ==> canObserveCancelling(b, cancellation, by_) ==> stepSignaturesNeedLiveBuyback(b, "observeCancelling", observeCancelling(b, cancellation, by_)))
+  ensures (inv(b) ==> canObserveCancelling(b, cancellation, by_) ==> stepJournalRetained(b, observeCancelling(b, cancellation, by_)))
 {
   if inv(b) && canObserveCancelling(b, cancellation, by_) {
     var after := observeCancelling(b, cancellation, by_);
@@ -532,8 +532,8 @@ lemma observeRefund_ensures(b: Buyback, refund: RefundEvidence, by_: fees__runti
   ensures (inv(b) ==> canObserveRefund(b, refund, by_) ==> stepNewSourceUnseen(b, observeRefund(b, refund, by_)))
   ensures (inv(b) ==> canObserveRefund(b, refund, by_) ==> stepOrderOutcomeOnce(b, observeRefund(b, refund, by_)))
   ensures (inv(b) ==> canObserveRefund(b, refund, by_) ==> stepIncomeMonotonic(b, observeRefund(b, refund, by_)))
-  ensures (inv(b) ==> canObserveRefund(b, refund, by_) ==> stepJournalRetained(b, observeRefund(b, refund, by_)))
   ensures (inv(b) ==> canObserveRefund(b, refund, by_) ==> stepSignaturesNeedLiveBuyback(b, "observeRefund", observeRefund(b, refund, by_)))
+  ensures (inv(b) ==> canObserveRefund(b, refund, by_) ==> stepJournalRetained(b, observeRefund(b, refund, by_)))
 {
   if inv(b) && canObserveRefund(b, refund, by_) {
     var after := observeRefund(b, refund, by_);
@@ -558,8 +558,8 @@ lemma reportUnfilled_ensures(b: Buyback, by_: fees__runtime_Sender)
   ensures (inv(b) ==> canReportUnfilled(b, by_) ==> stepNewSourceUnseen(b, reportUnfilled(b, by_)))
   ensures (inv(b) ==> canReportUnfilled(b, by_) ==> stepOrderOutcomeOnce(b, reportUnfilled(b, by_)))
   ensures (inv(b) ==> canReportUnfilled(b, by_) ==> stepIncomeMonotonic(b, reportUnfilled(b, by_)))
-  ensures (inv(b) ==> canReportUnfilled(b, by_) ==> stepJournalRetained(b, reportUnfilled(b, by_)))
   ensures (inv(b) ==> canReportUnfilled(b, by_) ==> stepSignaturesNeedLiveBuyback(b, "reportUnfilled", reportUnfilled(b, by_)))
+  ensures (inv(b) ==> canReportUnfilled(b, by_) ==> stepJournalRetained(b, reportUnfilled(b, by_)))
 {
   if inv(b) && canReportUnfilled(b, by_) {
     var after := reportUnfilled(b, by_);
@@ -579,8 +579,8 @@ lemma closeOrder_ensures(b: Buyback, by_: fees__runtime_Sender)
   ensures (inv(b) ==> canCloseOrder(b, by_) ==> stepNewSourceUnseen(b, closeOrder(b, by_)))
   ensures (inv(b) ==> canCloseOrder(b, by_) ==> stepOrderOutcomeOnce(b, closeOrder(b, by_)))
   ensures (inv(b) ==> canCloseOrder(b, by_) ==> stepIncomeMonotonic(b, closeOrder(b, by_)))
-  ensures (inv(b) ==> canCloseOrder(b, by_) ==> stepJournalRetained(b, closeOrder(b, by_)))
   ensures (inv(b) ==> canCloseOrder(b, by_) ==> stepSignaturesNeedLiveBuyback(b, "closeOrder", closeOrder(b, by_)))
+  ensures (inv(b) ==> canCloseOrder(b, by_) ==> stepJournalRetained(b, closeOrder(b, by_)))
 {
   if inv(b) && canCloseOrder(b, by_) {
     var after := closeOrder(b, by_);

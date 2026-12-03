@@ -4,9 +4,9 @@ lemma AttemptsBoundedFilter(k: Lifecycle)
 }
 
 lemma commitAttempt_ensures(k: Lifecycle, runId: int, storageCommitted: bool)
+  ensures (inv(k) ==> canCommitAttempt(k, runId) ==> alwaysAttemptsBounded(commitAttempt(k, runId, storageCommitted)))
   ensures (inv(k) ==> canCommitAttempt(k, runId) ==> alwaysOneFinalizedOutcome(commitAttempt(k, runId, storageCommitted)))
   ensures (inv(k) ==> canCommitAttempt(k, runId) ==> alwaysHoldOnlyWhileUncertain(commitAttempt(k, runId, storageCommitted)))
-  ensures (inv(k) ==> canCommitAttempt(k, runId) ==> alwaysAttemptsBounded(commitAttempt(k, runId, storageCommitted)))
   ensures (inv(k) ==> canCommitAttempt(k, runId) ==> alwaysCommitIsAtomic(commitAttempt(k, runId, storageCommitted)))
   ensures (inv(k) ==> canCommitAttempt(k, runId) ==> alwaysSeparateGasTerminal(commitAttempt(k, runId, storageCommitted)))
   ensures (inv(k) ==> canCommitAttempt(k, runId) ==> stepAttemptsRetained(k, commitAttempt(k, runId, storageCommitted)))
@@ -26,9 +26,9 @@ lemma commitAttempt_ensures(k: Lifecycle, runId: int, storageCommitted: bool)
 }
 
 lemma replace_ensures(k: Lifecycle, runId: int, bytes: int, now: int, baseFee: int, extraFee: int)
+  ensures (inv(k) ==> canReplace(k, runId, bytes, now, baseFee, extraFee) ==> alwaysAttemptsBounded(replace(k, runId, bytes, now, baseFee, extraFee)))
   ensures (inv(k) ==> canReplace(k, runId, bytes, now, baseFee, extraFee) ==> alwaysOneFinalizedOutcome(replace(k, runId, bytes, now, baseFee, extraFee)))
   ensures (inv(k) ==> canReplace(k, runId, bytes, now, baseFee, extraFee) ==> alwaysHoldOnlyWhileUncertain(replace(k, runId, bytes, now, baseFee, extraFee)))
-  ensures (inv(k) ==> canReplace(k, runId, bytes, now, baseFee, extraFee) ==> alwaysAttemptsBounded(replace(k, runId, bytes, now, baseFee, extraFee)))
   ensures (inv(k) ==> canReplace(k, runId, bytes, now, baseFee, extraFee) ==> alwaysCommitIsAtomic(replace(k, runId, bytes, now, baseFee, extraFee)))
   ensures (inv(k) ==> canReplace(k, runId, bytes, now, baseFee, extraFee) ==> alwaysSeparateGasTerminal(replace(k, runId, bytes, now, baseFee, extraFee)))
   ensures (inv(k) ==> canReplace(k, runId, bytes, now, baseFee, extraFee) ==> stepAttemptsRetained(k, replace(k, runId, bytes, now, baseFee, extraFee)))

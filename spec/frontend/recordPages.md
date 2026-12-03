@@ -24,7 +24,8 @@ Each mount starts a new lifetime (`life`) with a loading read (`pending` true,
 its non-negative receipt count (`0` shows `ShownEmpty`, positive shows
 `ShownReceipts`); an invalid or failed answer settles `read` to `RecordFailed`
 with `receipts` `0` (`ShownUnavailable`) and enables `retry` up to three total
-loads. A ready page never retries. Remounting increments `life`, resets the
+loads. A ready page never retries. Remounting increments `life` (up to three
+lifetimes in this bounded model), resets the
 view to `RecordLoading`, and moves any in-flight read into `stale` so a later
 `staleAnswer` is dropped without changing the current lifetime's view.
 
@@ -34,7 +35,7 @@ type RecordShown = ShownLoading | ShownUnavailable | ShownEmpty | ShownReceipts
 type RecordPage = { life: int, read: RecordRead, loads: int, receipts: int, stale: int, pending: bool }
 pure val initial: RecordPage = { life: 1, read: RecordLoading, loads: 1, receipts: 0, stale: 0, pending: true }
 pure def canAnswer(s: RecordPage, valid: bool, receipts: int): bool =
-  s.pending and 0 <= receipts and receipts <= 2
+  s.pending and 0 <= receipts
 pure def answer(s: RecordPage, valid: bool, receipts: int): RecordPage =
   { ...s, pending: false, read: if (valid) RecordReady else RecordFailed, receipts: if (valid) receipts else 0 }
 pure def canRetry(s: RecordPage): bool = not(s.pending) and s.read == RecordFailed and s.loads < 3

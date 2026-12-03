@@ -9,6 +9,7 @@ import { type Observed, type Refusal, accessLog, caseNotices, notAllowed, refuse
 import { postSecurityCasesByIdActions as actionRows } from "../client/refusals.vibe"
 import { githubNumber } from "../privacy/reads.vibe"
 import { type CaseRole, caseEvent } from "../receipt/statements.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 export const stageText = { NotStarted: "not-started", Investigating: "investigating", Fixing: "fixing", Retest: "retest", Resolved: "resolved", MitigationVerified: "mitigation-verified", Reopened: "reopened" } as const satisfies Readonly<Record<Stage, string>>
 export const disclosureText = { Embargoed: "embargoed", RedactionApproved: "redaction-approved", Disclosed: "disclosed" } as const satisfies Readonly<Record<Disclosure, string>>
@@ -106,7 +107,7 @@ export function digestFor(journal: Journal, hex: string) {
 }
 
 export effect function stepped(journal: Journal, event: Event, by: number, row: Refusal | undefined, action: string) {
-  return apply(journal.state, event, by) catch effect (error) => {
+  return apply(journal.state, event, signedIn(by)) catch effect (error) => {
     if (error instanceof Rejected) throw row === undefined ? notAllowed(action) : refused(row)
     throw error
   }

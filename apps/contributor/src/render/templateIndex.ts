@@ -125,13 +125,26 @@ export function templateSha256(inputs: TemplateInputs): string {
   );
 }
 
+function safeTemplatePath(path: string): string | undefined {
+  if (path.length === 0) return undefined;
+  const normalized = path.replaceAll("\\", "/");
+  const segments = normalized.split("/");
+  if (segments.some((segment) => segment === "" || segment === "." || segment === "..")) return undefined;
+  if (reservedTemplatePaths.includes(normalized)) return undefined;
+  return normalized;
+}
+
 function boundedTree(paths: ReadonlyArray<string>): boolean {
-  return (
-    paths.length > 0 &&
-    paths.length <= maxTemplateFiles &&
-    paths.every((path, index) => index === 0 || comparePaths(paths[index - 1] ?? "", path) < 0) &&
-    !paths.some((path) => reservedTemplatePaths.includes(path))
-  );
+  if (paths.length === 0 || paths.length > maxTemplateFiles) return false;
+  const seen = new Set<string>();
+  for (let index = 0; index < paths.length; index += 1) {
+    const path = paths[index] ?? "";
+    if (index > 0 && comparePaths(paths[index - 1] ?? "", path) >= 0) return false;
+    const normalized = safeTemplatePath(path);
+    if (normalized === undefined || seen.has(normalized)) return false;
+    seen.add(normalized);
+  }
+  return true;
 }
 
 /** @throws {never} */

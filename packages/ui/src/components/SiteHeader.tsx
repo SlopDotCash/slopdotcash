@@ -20,7 +20,7 @@ export type SiteHeaderProps = Omit<ComponentProps<"header">, "children"> & {
 export function SiteHeader({ brand, nav, account, className, ...props }: SiteHeaderProps) {
   return (
     <header className={cn("sticky top-0 z-header border-b border-foreground/10 bg-background/88 backdrop-blur-header", className)} {...props}>
-      <div className={cn(shell, "flex min-h-22 flex-wrap items-center justify-between gap-3 py-3 max-md:min-h-18 max-md:flex-nowrap max-md:gap-2")}>
+      <div className={cn(shell, "flex min-h-22 flex-wrap items-center justify-between gap-3 py-3 max-md:min-h-18 max-md:gap-2")}>
         {brand}
         {nav ? <div className="ml-auto flex min-w-0 items-center gap-3 max-md:gap-2">{nav}</div> : null}
         {account}

@@ -33,10 +33,15 @@ function utcMonth(now: number): string {
   return new Date(now).toISOString().slice(0, 7)
 }
 
+function configuredMinor(pool: MonthlyPoolReward, now: number): string {
+  const month = utcMonth(now)
+  return pool.cycleCaps?.find((cap) => cap.cycleId === month)?.monthlyCapMinor ?? pool.monthlyCapMinor
+}
+
 function configuredPool(manifest: unknown, now: number): PoolFacts {
   const pool = monthlyPoolOf(manifest) ? manifest.reward : undefined
   const month = utcMonth(now)
-  const minor = pool?.cycleCaps?.find((cap) => cap.cycleId === month)?.monthlyCapMinor ?? pool?.monthlyCapMinor
+  const minor = pool === undefined ? undefined : configuredMinor(pool, now)
   return {
     read: "PoolCurrent",
     monthlyPool: pool !== undefined,
@@ -78,8 +83,8 @@ function storedCount(count: IntakeCount): ReadonlyArray<StoredCount> {
 export function intakeListingFor(read: IntakeRead, project: RegistryManifest, manifest: unknown, now: number): IntakeListing {
   const counts = read?.get(project.projectId)
   const nowHours = Math.floor(now / hourMs)
-  if (counts === undefined) return intakeListingOf(false, 0, project.active, nowHours, [], backlogExempt(manifest), catchUpUntilOf(manifest), [])
-  return intakeListingOf(true, capOf(manifest), project.active, nowHours, counts.flatMap((count) => storedCount(count)), backlogExempt(manifest), catchUpUntilOf(manifest), counts.flatMap((count) => storedBacklogRead(count)))
+  if (counts === undefined) return intakeListingOf(false, 0, project.active, nowHours, [], backlogExempt(manifest, now), catchUpUntilOf(manifest), [])
+  return intakeListingOf(true, capOf(manifest), project.active, nowHours, counts.flatMap((count) => storedCount(count)), backlogExempt(manifest, now), catchUpUntilOf(manifest), counts.flatMap((count) => storedBacklogRead(count)))
 }
 
 schema BountyOnlyProgram { readonly rewardMode: "bounty-only" }
@@ -90,11 +95,11 @@ schema CatchUpField { readonly slopbot: CatchUpSetting }
 const bountyOnlyOf = Schema.is(BountyOnlyField)
 const catchUpOf = Schema.is(CatchUpField)
 
-function backlogExempt(manifest: unknown): boolean {
+function backlogExempt(manifest: unknown, now: number): boolean {
   const pool = monthlyPoolOf(manifest) ? manifest.reward : undefined
   if (pool === undefined) return true
   if (bountyOnlyOf(manifest)) return true
-  return /^(?:0+|-\d+)$/u.test(pool.monthlyCapMinor)
+  return /^(?:0+|-\d+)$/u.test(configuredMinor(pool, now))
 }
 
 function catchUpUntilOf(manifest: unknown): number {

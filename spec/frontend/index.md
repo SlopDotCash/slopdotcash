@@ -38,6 +38,7 @@ design tokens of the shared component library.
 - [Owner month lock card](./monthLock.md)
 - [Monthly listing and the home grid](./poolListing.md)
 - [Project page links](./projectLinks.md)
+- [Project page feed](./projectFeed.md)
 - [Ready-label settings control](./readyLabelForm.md)
 - [Refundable deposit pay pages](./feePages.md)
 - [Requested repos page](./requestedRepos.md)

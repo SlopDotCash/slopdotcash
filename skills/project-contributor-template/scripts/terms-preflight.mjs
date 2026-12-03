@@ -190,6 +190,7 @@ async function verifiedBytes(url, expected, field, allowFile) {
       fail(`${field} exceeds the byte limit`);
     }
   } else {
+    allowedRemoteSource(url, field);
     const allowedSource = allowedRemoteSource(source, field);
     const cache = immutableCachePath(allowedSource, expected);
     bytes = await cachedVerifiedBytes(cache, expected);
