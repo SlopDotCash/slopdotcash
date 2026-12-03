@@ -5,7 +5,7 @@ import { type FormEvent, useState } from "react";
 import { retryOnce, useAction, useOnce } from "../../app/hooks.ts";
 import type { PageRuntime } from "../../app/runtime.vibe";
 import { readTangledLink, startTangledLink, type TangledOwnLink, unlinkTangled } from "../../flows/account/tangledLink.vibe";
-import { writeQuery } from "../points/query.ts";
+import { useQuery, writeQuery } from "../points/query.ts";
 
 const returnNotices = {
   linked: "",
@@ -16,18 +16,21 @@ const returnNotices = {
 
 const noticeByOutcome = new Map<string, string>(Object.entries(returnNotices));
 
-function returnedNotice(): string {
-  const raw = new URLSearchParams(location.search).get(tangledLinkOutcomeParameter);
+function returnedNotice(params: URLSearchParams): string {
+  const raw = params.get(tangledLinkOutcomeParameter);
   if (raw === null) return "";
-  writeQuery({ [tangledLinkOutcomeParameter]: "" }, false);
   return noticeByOutcome.get(raw) ?? returnNotices.failed;
+}
+
+function clearReturn(): void {
+  writeQuery({ [tangledLinkOutcomeParameter]: "" });
 }
 
 function Linked({ link, busy, onUnlink }: { link: TangledOwnLink; busy: boolean; onUnlink: () => void }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <p className="text-sm text-foreground">
-        Linked as <span className="font-medium break-all">@{link.handle}</span>
+        Linked as <span className="font-medium">@{link.handle}</span>
       </p>
       <Button variant="outline" size="sm" loading={busy} onClick={onUnlink}>
         Unlink
@@ -57,15 +60,15 @@ function LinkForm({ busy, onLink }: { busy: boolean; onLink: (handle: string) =>
 export function TangledLink({ runtime, githubId }: { runtime: PageRuntime; githubId: string }) {
   const key = `tangled-link:${githubId}`;
   const read = useOnce(runtime, key, () => readTangledLink());
-  const [returned, setReturned] = useState(returnedNotice);
+  const returned = returnedNotice(useQuery().params);
   const { busy, error, act } = useAction(runtime);
 
   const link = (handle: string) => {
-    setReturned("");
+    clearReturn();
     act(startTangledLink(handle), (authorizationUrl) => location.assign(authorizationUrl));
   };
   const unlink = () => {
-    setReturned("");
+    clearReturn();
     act(unlinkTangled(), () => retryOnce(runtime, key));
   };
 

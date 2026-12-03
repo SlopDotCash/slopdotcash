@@ -436,6 +436,7 @@ describe("Interface capability requirements survive responsive", () => {
 
     await signIn(users.lea.login, "/account");
     await shown(named("region", "Email preferences")).toMatchObject({ visible: true });
+    await shown(named("button", "Link Tangled account")).toMatchObject({ visible: true });
     await accessible();
     await site.enlarge(named("main"));
     await accessible();
@@ -446,6 +447,17 @@ describe("Interface capability requirements survive responsive", () => {
     await tabTo("Connect Anvil Wallet");
     await site.press("Enter");
     await shown(named("img", "Confirmed", { within: evmCard })).toMatchObject({ visible: true });
+    await accessible();
+    await site.restore();
+
+    const [lea] = await membersOf(users.lea.id);
+    await site.sql(
+      "INSERT INTO tangled_links (github_id, github_node_id, github_login, did, handle, linked_at) VALUES (?, ?, ?, ?, ?, ?)",
+      String(users.lea.id), String(lea?.actor_id), users.lea.login, "did:plc:leatangled", "a-long-tangled-handle-for-reflow.tngl.sh", "2026-12-02T12:00:00.000Z",
+    );
+    await site.open("/account?tangled=linked#tangled");
+    await shown(named("button", "Unlink")).toMatchObject({ visible: true });
+    await site.enlarge(named("main"));
     await accessible();
     await site.restore();
 
@@ -495,10 +507,10 @@ describe("Link a Tangled account to a member", () => {
     await site.open("/account?tangled=linked#tangled");
     await shown({ text: "@joe.tngl.sh", within: tangled }).toMatchObject({ visible: true });
     await shown(linkButton).toMatchObject({ count: 0 });
-    await at("/account#tangled");
 
     await site.click(named("button", "Unlink", { within: tangled }));
     await shown(linkButton).toMatchObject({ visible: true });
+    await at("/account#tangled");
     await shown({ text: "@joe.tngl.sh", within: tangled }).toMatchObject({ count: 0 });
     expect(await linksOf(users.joe.id)).toEqual([]);
   });
@@ -507,8 +519,11 @@ describe("Link a Tangled account to a member", () => {
   it("a taken Tangled return names the other member", async () => {
     await signIn(users.kai.login, "/account");
     await site.open("/account?tangled=taken#tangled");
-    await shown({ text: "That Tangled account is already linked to another Slop account." }).toMatchObject({ visible: true });
-    await shown(linkButton).toMatchObject({ visible: true });
+    const taken = { text: "That Tangled account is already linked to another Slop account." };
+    await shown(taken).toMatchObject({ visible: true });
+    await site.click(linkButton);
+    await shown({ text: "Enter your Tangled handle first, such as alice.tngl.sh." }).toMatchObject({ visible: true });
+    await shown(taken).toMatchObject({ count: 0 });
     await at("/account#tangled");
 
     await site.open("/account?tangled=cancelled#tangled");
