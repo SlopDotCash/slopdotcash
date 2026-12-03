@@ -1,11 +1,11 @@
 lemma CompareFoldAntiSym(a: seq<int>, b: seq<int>, idx: int, cmp: int, xs: seq<int>, ys: seq<int>)
   requires |xs| == |ys|
   ensures Std.Collections.Seq.FoldLeft(
-    (acc: settlement__money_CompareFold, ignored: int) => settlement__money_CompareFold((acc.index + 1), (if ((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) == (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) then acc.comparison else (if ((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) > (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) then 1 else -1))),
+    (acc: settlement__money_CompareFold, ignored: int) => settlement__money_CompareFold((acc.index + 1), (if (settlement__money_nthOr0_settlement__money(a, acc.index, 0) == settlement__money_nthOr0_settlement__money(b, acc.index, 0)) then acc.comparison else (if (settlement__money_nthOr0_settlement__money(a, acc.index, 0) > settlement__money_nthOr0_settlement__money(b, acc.index, 0)) then 1 else -1))),
     settlement__money_CompareFold(idx, cmp),
     xs
   ).comparison == -Std.Collections.Seq.FoldLeft(
-    (acc: settlement__money_CompareFold, ignored: int) => settlement__money_CompareFold((acc.index + 1), (if ((if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0) == (if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0)) then acc.comparison else (if ((if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0) > (if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0)) then 1 else -1))),
+    (acc: settlement__money_CompareFold, ignored: int) => settlement__money_CompareFold((acc.index + 1), (if (settlement__money_nthOr0_settlement__money(b, acc.index, 0) == settlement__money_nthOr0_settlement__money(a, acc.index, 0)) then acc.comparison else (if (settlement__money_nthOr0_settlement__money(b, acc.index, 0) > settlement__money_nthOr0_settlement__money(a, acc.index, 0)) then 1 else -1))),
     settlement__money_CompareFold(idx, -cmp),
     ys
   ).comparison

@@ -428,6 +428,8 @@ lemma EscHistorySame(e: Escrow, a: Escrow, via: string)
   ensures stepAwardsRetained(e, a) && stepMonthsRetained(e, a) && stepWithdrawalsRetained(e, a)
   ensures stepOneRootPerPeriod(e, via, a)
 {
+  hide *;
+  reveal alwaysEvmReleaseWhole, alwaysTouchedMonthsShrink, alwaysReleaseWhole, alwaysWithdrawalFees, alwaysMonths, alwaysAwards, alwaysReleasedLeavesAdmitted, stepAwardsRetained, stepMonthsRetained, stepWithdrawalsRetained, stepOneRootPerPeriod, sameAwardTerms, sameMonthTerms, validAward, hasMonth, leafTouched;
   forall x | x in e.awards ensures exists y :: y in a.awards && sameAwardTerms(x, y) && (!x.paid || x == y) {
     assert x in a.awards && sameAwardTerms(x, x);
   }
@@ -757,6 +759,8 @@ lemma EscCommitHistory(e: Escrow, source: SourceKey, actor: int, gross: seq<int>
   ensures stepWithdrawalsRetained(e, commitAward(e, source, actor, gross, ev, by_))
   ensures stepOneRootPerPeriod(e, "commitAward", commitAward(e, source, actor, gross, ev, by_))
 {
+  hide *;
+  reveal canCommitAward, validAwardTerms, positiveInRange, commitAward, withAward, ProofLib.Filter, alwaysEvmReleaseWhole, alwaysTouchedMonthsShrink, alwaysReleaseWhole, alwaysWithdrawalFees, alwaysMonths, alwaysAwards, alwaysReleasedLeavesAdmitted, stepAwardsRetained, stepMonthsRetained, stepWithdrawalsRetained, stepOneRootPerPeriod, sameAwardTerms, sameMonthTerms, validAward, hasMonth, leafTouched, sourceFree, validSource, feeFor, advance, settlement__money_validAmount, settlement__money_positiveAmount;
   var a := commitAward(e, source, actor, gross, ev, by_);
   var award := Award(source, actor, gross, feeFor(e.purpose, gross), AwardOrigin.ManualAward, 0, -1, ev.time, false, "", 0, "");
   assert a.awards == e.awards + [award];

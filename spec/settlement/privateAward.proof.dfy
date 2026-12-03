@@ -547,6 +547,33 @@ lemma SettleClaimPart1(s: PrivateAward, id: int, by_: int, listed: bool, terms: 
   assert !security__cases_committed(c) && !c.relatedReview.ReviewPending?;
 }
 
+lemma SettleClaimPart2Always(s: PrivateAward, id: int, by_: int, listed: bool, terms: security__terms_ReceiptTerms)
+  requires inv(s) && canSettleClaim(s, id, by_, listed, terms)
+  ensures alwaysShownAmountsExact(settleClaim(s, id, by_, listed, terms))
+  ensures alwaysCommittedWithinTerms(settleClaim(s, id, by_, listed, terms))
+  ensures alwaysShownCaseReceived(settleClaim(s, id, by_, listed, terms))
+  ensures alwaysAwardNoticesArePrivateCaseNotices(settleClaim(s, id, by_, listed, terms))
+  ensures alwaysCommitmentNotified(settleClaim(s, id, by_, listed, terms))
+  ensures alwaysPaidNoticeOnlyWhenPaid(settleClaim(s, id, by_, listed, terms))
+  ensures alwaysPaidNotified(settleClaim(s, id, by_, listed, terms))
+{
+  var c := caseOf(s, id);
+  assert id in security__bounty_caseIds;
+  CaseRulesOf(s.bounty, id);
+  assert c.revision >= 0;
+  assert !security__cases_committed(c) && !c.relatedReview.ReviewPending?;
+  assert s.shown.caseId > 0 ==> s.shown.caseId != id;
+}
+
+lemma SettleClaimPart2Steps(s: PrivateAward, id: int, by_: int, listed: bool, terms: security__terms_ReceiptTerms)
+  requires inv(s) && canSettleClaim(s, id, by_, listed, terms)
+  ensures stepVaultReservationNeedsCommitment(s, "settleClaim", settleClaim(s, id, by_, listed, terms))
+  ensures stepDirectPaymentNeedsFinancialApprover(s, "settleClaim", settleClaim(s, id, by_, listed, terms))
+  ensures stepAuthorizationFollowsDisplay(s, "settleClaim", settleClaim(s, id, by_, listed, terms))
+  ensures stepNoticesPermanent(s, settleClaim(s, id, by_, listed, terms))
+{
+}
+
 lemma SettleClaimPart2(s: PrivateAward, id: int, by_: int, listed: bool, terms: security__terms_ReceiptTerms)
   requires inv(s) && canSettleClaim(s, id, by_, listed, terms)
   ensures alwaysShownAmountsExact(settleClaim(s, id, by_, listed, terms))
@@ -561,12 +588,9 @@ lemma SettleClaimPart2(s: PrivateAward, id: int, by_: int, listed: bool, terms: 
   ensures stepAuthorizationFollowsDisplay(s, "settleClaim", settleClaim(s, id, by_, listed, terms))
   ensures stepNoticesPermanent(s, settleClaim(s, id, by_, listed, terms))
 {
-  var c := caseOf(s, id);
-  assert id in security__bounty_caseIds;
-  CaseRulesOf(s.bounty, id);
-  assert c.revision >= 0;
-  assert !security__cases_committed(c) && !c.relatedReview.ReviewPending?;
-  assert s.shown.caseId > 0 ==> s.shown.caseId != id;
+  hide *;
+  SettleClaimPart2Always(s, id, by_, listed, terms);
+  SettleClaimPart2Steps(s, id, by_, listed, terms);
 }
 
 // A new snapshot has a later epoch than every case's, so a direct authorization stays within the current epoch.
@@ -641,6 +665,52 @@ lemma ObserveAuthorityPart2(s: PrivateAward, snapshot: security__cases_Authority
 }
 
 // A finding is decided only on an open receipt, which has neither a commitment nor a pending proposal.
+lemma DecidePart1(s: PrivateAward, id: int, by_: int, checkedEpoch: int, version: int, decision: security__cases_Decision)
+  requires inv(s) && canDecide(s, id, by_, checkedEpoch, version, decision)
+  ensures alwaysVaultAwardReserved(decide(s, id, by_, checkedEpoch, version, decision))
+  ensures alwaysHoldsKeepCaseRules(decide(s, id, by_, checkedEpoch, version, decision))
+  ensures alwaysFundsSnapshotObserved(decide(s, id, by_, checkedEpoch, version, decision))
+  ensures alwaysCaseRevisionsCounted(decide(s, id, by_, checkedEpoch, version, decision))
+  ensures alwaysVaultTargetMatchesAward(decide(s, id, by_, checkedEpoch, version, decision))
+  ensures alwaysBountyReserveIsVaultReserve(decide(s, id, by_, checkedEpoch, version, decision))
+  ensures alwaysBountyCoverIsVaultFree(decide(s, id, by_, checkedEpoch, version, decision))
+  ensures alwaysCoverAmountsValid(decide(s, id, by_, checkedEpoch, version, decision))
+  ensures alwaysDirectJournalBound(decide(s, id, by_, checkedEpoch, version, decision))
+  ensures alwaysNothingAuthorizedBeforeAdmission(decide(s, id, by_, checkedEpoch, version, decision))
+{
+  security__bounty_decide_ensures(s.bounty, id, by_, checkedEpoch, version, decision);
+  var c := caseOf(s, id);
+  assert id in security__bounty_caseIds;
+  CaseRulesOf(s.bounty, id);
+  assert c.revision >= 0;
+  assert !security__cases_committed(c) && !c.relatedReview.ReviewPending?;
+}
+
+lemma DecidePart2Always(s: PrivateAward, id: int, by_: int, checkedEpoch: int, version: int, decision: security__cases_Decision)
+  requires inv(s) && canDecide(s, id, by_, checkedEpoch, version, decision)
+  ensures alwaysShownAmountsExact(decide(s, id, by_, checkedEpoch, version, decision))
+  ensures alwaysCommittedWithinTerms(decide(s, id, by_, checkedEpoch, version, decision))
+  ensures alwaysShownCaseReceived(decide(s, id, by_, checkedEpoch, version, decision))
+  ensures alwaysAwardNoticesArePrivateCaseNotices(decide(s, id, by_, checkedEpoch, version, decision))
+  ensures alwaysCommitmentNotified(decide(s, id, by_, checkedEpoch, version, decision))
+  ensures alwaysPaidNotified(decide(s, id, by_, checkedEpoch, version, decision))
+  ensures alwaysPaidNoticeOnlyWhenPaid(decide(s, id, by_, checkedEpoch, version, decision))
+{
+  var c := caseOf(s, id);
+  assert id in security__bounty_caseIds;
+  CaseRulesOf(s.bounty, id);
+  assert !security__cases_committed(c) && !c.relatedReview.ReviewPending?;
+}
+
+lemma DecidePart2Steps(s: PrivateAward, id: int, by_: int, checkedEpoch: int, version: int, decision: security__cases_Decision)
+  requires inv(s) && canDecide(s, id, by_, checkedEpoch, version, decision)
+  ensures stepVaultReservationNeedsCommitment(s, "decide", decide(s, id, by_, checkedEpoch, version, decision))
+  ensures stepDirectPaymentNeedsFinancialApprover(s, "decide", decide(s, id, by_, checkedEpoch, version, decision))
+  ensures stepAuthorizationFollowsDisplay(s, "decide", decide(s, id, by_, checkedEpoch, version, decision))
+  ensures stepNoticesPermanent(s, decide(s, id, by_, checkedEpoch, version, decision))
+{
+}
+
 lemma decide_ensures(s: PrivateAward, id: int, by_: int, checkedEpoch: int, version: int, decision: security__cases_Decision)
   ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysVaultAwardReserved(decide(s, id, by_, checkedEpoch, version, decision)))
   ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysHoldsKeepCaseRules(decide(s, id, by_, checkedEpoch, version, decision)))
@@ -664,13 +734,11 @@ lemma decide_ensures(s: PrivateAward, id: int, by_: int, checkedEpoch: int, vers
   ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> stepAuthorizationFollowsDisplay(s, "decide", decide(s, id, by_, checkedEpoch, version, decision)))
   ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> stepNoticesPermanent(s, decide(s, id, by_, checkedEpoch, version, decision)))
 {
+  hide *;
   if inv(s) && canDecide(s, id, by_, checkedEpoch, version, decision) {
-    security__bounty_decide_ensures(s.bounty, id, by_, checkedEpoch, version, decision);
-    var c := caseOf(s, id);
-    assert id in security__bounty_caseIds;
-    CaseRulesOf(s.bounty, id);
-    assert c.revision >= 0;
-    assert !security__cases_committed(c) && !c.relatedReview.ReviewPending?;
+    DecidePart1(s, id, by_, checkedEpoch, version, decision);
+    DecidePart2Always(s, id, by_, checkedEpoch, version, decision);
+    DecidePart2Steps(s, id, by_, checkedEpoch, version, decision);
   }
 }
 
@@ -740,14 +808,8 @@ lemma DecideAwardPart1b(s: PrivateAward, id: int, by_: int, checkedEpoch: int, a
   requires inv(s) && canDecideAward(s, id, by_, checkedEpoch, amount)
   ensures alwaysVaultAwardReserved(decideAward(s, id, by_, checkedEpoch, amount))
 {
-  hide security__bounty_alwaysOneHoldPerRootCause, security__bounty_alwaysReservedIsOpenVaultHolds,
-    security__bounty_alwaysCasesKeepAwardRules, security__bounty_alwaysFullAwardBindsNoVault,
-    security__bounty_alwaysFundsObserved, alwaysShownAmountsExact, alwaysCommittedWithinTerms,
-    alwaysShownCaseReceived, alwaysAwardNoticesArePrivateCaseNotices, alwaysCommitmentNotified,
-    alwaysPaidNoticeOnlyWhenPaid, alwaysPaidNotified, alwaysDirectJournalBound,
-    alwaysNothingAuthorizedBeforeAdmission, alwaysBountyReserveIsVaultReserve,
-    alwaysBountyCoverIsVaultFree, alwaysCoverAmountsValid, alwaysCaseRevisionsCounted,
-    alwaysVaultTargetMatchesAward;
+  hide *;
+  reveal inv, canDecideAward, decideAward, withCommitment, withInbox, withSettlement, withBounty, caseOf, vaultHold, vaultObligation, vaultCommitmentReady, awardTarget, alwaysHoldsKeepCaseRules, alwaysVaultAwardReserved, ProofLib.Filter, security__bounty_canDecideAward, security__bounty_decideAward, security__bounty_withHold, security__bounty_putCase, security__bounty_caseOf, security__bounty_caseIds, security__bounty_holdFor, security__bounty_clearanceFor, security__bounty_alwaysCasesKeepAwardRules, security__bounty_alwaysHoldsMatchCases, security__bounty_holdMatches, security__bounty_hasHold, security__bounty_known, security__cases_canDecideAward, security__cases_decideAward, security__cases_committedWith, security__cases_committed, security__cases_alwaysProposalCommitsNothing, security__cases_alwaysCommitmentMatchesAward, security__cases_alwaysFullAwardHeld, security__cases_alwaysStandardAwardRail, settlement__composition_canConfigure, settlement__composition_configure, settlement__composition_canReserve, settlement__composition_reserve, settlement__composition_hasReserve, settlement__payment_canConfigure, settlement__payment_configure, settlement__payment_reserveVault, settlement__vault_reserve, settlement__vault_reservationMatches, settlement__money_positiveAmount, settlement__money_lawEqualReflexive;
   var b := s.bounty;
   var c := caseOf(s, id);
   var clearance := security__bounty_clearanceFor(b, id, amount);
@@ -789,7 +851,7 @@ lemma DecideAwardPart1c(s: PrivateAward, id: int, by_: int, checkedEpoch: int, a
   }
 }
 
-lemma DecideAwardPart2(s: PrivateAward, id: int, by_: int, checkedEpoch: int, amount: seq<int>)
+lemma DecideAwardPart2Always(s: PrivateAward, id: int, by_: int, checkedEpoch: int, amount: seq<int>)
   requires inv(s) && canDecideAward(s, id, by_, checkedEpoch, amount)
   ensures alwaysShownAmountsExact(decideAward(s, id, by_, checkedEpoch, amount))
   ensures alwaysCommittedWithinTerms(decideAward(s, id, by_, checkedEpoch, amount))
@@ -798,10 +860,6 @@ lemma DecideAwardPart2(s: PrivateAward, id: int, by_: int, checkedEpoch: int, am
   ensures alwaysCommitmentNotified(decideAward(s, id, by_, checkedEpoch, amount))
   ensures alwaysPaidNoticeOnlyWhenPaid(decideAward(s, id, by_, checkedEpoch, amount))
   ensures alwaysPaidNotified(decideAward(s, id, by_, checkedEpoch, amount))
-  ensures stepVaultReservationNeedsCommitment(s, "decideAward", decideAward(s, id, by_, checkedEpoch, amount))
-  ensures stepDirectPaymentNeedsFinancialApprover(s, "decideAward", decideAward(s, id, by_, checkedEpoch, amount))
-  ensures stepAuthorizationFollowsDisplay(s, "decideAward", decideAward(s, id, by_, checkedEpoch, amount))
-  ensures stepNoticesPermanent(s, decideAward(s, id, by_, checkedEpoch, amount))
 {
   var b := s.bounty;
   var c := caseOf(s, id);
@@ -816,6 +874,44 @@ lemma DecideAwardPart2(s: PrivateAward, id: int, by_: int, checkedEpoch: int, am
   assert s.directCase > 0 ==> s.directCase != id;
   AwardKeysDiffer(id);
   assert !operations__notifications_noticeExists(s.inbox, noticeKey(AwardNotice.AwardPaid, id), c.reporter);
+}
+
+lemma DecideAwardPart2Steps(s: PrivateAward, id: int, by_: int, checkedEpoch: int, amount: seq<int>)
+  requires inv(s) && canDecideAward(s, id, by_, checkedEpoch, amount)
+  ensures stepVaultReservationNeedsCommitment(s, "decideAward", decideAward(s, id, by_, checkedEpoch, amount))
+  ensures stepDirectPaymentNeedsFinancialApprover(s, "decideAward", decideAward(s, id, by_, checkedEpoch, amount))
+  ensures stepAuthorizationFollowsDisplay(s, "decideAward", decideAward(s, id, by_, checkedEpoch, amount))
+  ensures stepNoticesPermanent(s, decideAward(s, id, by_, checkedEpoch, amount))
+{
+  hide *;
+  reveal inv, canDecideAward, decideAward, withCommitment, withInbox, withSettlement, withBounty, caseOf, amountsShownFor, amountsFor, vaultCommitmentReady, vaultObligation, lastDecider, nthOr0_settlement__privateAward, noticeKey, noticeCode, alwaysHoldsKeepCaseRules, stepVaultReservationNeedsCommitment, stepDirectPaymentNeedsFinancialApprover, stepAuthorizationFollowsDisplay, stepNoticesPermanent, operations__notifications_stepNoticesPermanent, security__bounty_canDecideAward, security__bounty_decideAward, security__bounty_withHold, security__bounty_putCase, security__bounty_caseOf, security__bounty_caseIds, security__bounty_clearanceFor, security__bounty_known, security__bounty_alwaysCasesKeepAwardRules, security__cases_canDecideAward, security__cases_decideAward, security__cases_committedWith, security__cases_committed, security__cases_alwaysProposalCommitsNothing, settlement__composition_configure, settlement__composition_reserve, settlement__payment_configure, settlement__payment_reserveVault, settlement__vault_reserve, settlement__money_lawEqualReflexive;
+  var b := s.bounty;
+  var nb := security__bounty_decideAward(b, id, by_, checkedEpoch, amount);
+  assert id in security__bounty_caseIds;
+  CaseRulesOf(b, id);
+  settlement__money_lawEqualReflexive_ensures(amount);
+  assert lastDecider(security__bounty_caseOf(nb, id)) == by_;
+  NotifyCaseFacts(s.inbox, noticeKey(AwardNotice.AwardCommitted, id), security__bounty_caseOf(nb, id));
+  PrefixKeepsNotices(s.inbox, notifyCase(s.inbox, noticeKey(AwardNotice.AwardCommitted, id), security__bounty_caseOf(nb, id)));
+}
+
+lemma DecideAwardPart2(s: PrivateAward, id: int, by_: int, checkedEpoch: int, amount: seq<int>)
+  requires inv(s) && canDecideAward(s, id, by_, checkedEpoch, amount)
+  ensures alwaysShownAmountsExact(decideAward(s, id, by_, checkedEpoch, amount))
+  ensures alwaysCommittedWithinTerms(decideAward(s, id, by_, checkedEpoch, amount))
+  ensures alwaysShownCaseReceived(decideAward(s, id, by_, checkedEpoch, amount))
+  ensures alwaysAwardNoticesArePrivateCaseNotices(decideAward(s, id, by_, checkedEpoch, amount))
+  ensures alwaysCommitmentNotified(decideAward(s, id, by_, checkedEpoch, amount))
+  ensures alwaysPaidNoticeOnlyWhenPaid(decideAward(s, id, by_, checkedEpoch, amount))
+  ensures alwaysPaidNotified(decideAward(s, id, by_, checkedEpoch, amount))
+  ensures stepVaultReservationNeedsCommitment(s, "decideAward", decideAward(s, id, by_, checkedEpoch, amount))
+  ensures stepDirectPaymentNeedsFinancialApprover(s, "decideAward", decideAward(s, id, by_, checkedEpoch, amount))
+  ensures stepAuthorizationFollowsDisplay(s, "decideAward", decideAward(s, id, by_, checkedEpoch, amount))
+  ensures stepNoticesPermanent(s, decideAward(s, id, by_, checkedEpoch, amount))
+{
+  hide *;
+  DecideAwardPart2Always(s, id, by_, checkedEpoch, amount);
+  DecideAwardPart2Steps(s, id, by_, checkedEpoch, amount);
 }
 
 lemma reviewRelated_ensures(s: PrivateAward, id: int, by_: int, checkedEpoch: int, approve: bool)
@@ -966,7 +1062,7 @@ lemma ReviewRelatedPart1c(s: PrivateAward, id: int, by_: int, checkedEpoch: int,
   }
 }
 
-lemma ReviewRelatedPart2(s: PrivateAward, id: int, by_: int, checkedEpoch: int, approve: bool)
+lemma ReviewRelatedPart2Always(s: PrivateAward, id: int, by_: int, checkedEpoch: int, approve: bool)
   requires inv(s) && canReviewRelated(s, id, by_, checkedEpoch, approve)
   ensures alwaysShownAmountsExact(reviewRelated(s, id, by_, checkedEpoch, approve))
   ensures alwaysCommittedWithinTerms(reviewRelated(s, id, by_, checkedEpoch, approve))
@@ -975,11 +1071,9 @@ lemma ReviewRelatedPart2(s: PrivateAward, id: int, by_: int, checkedEpoch: int, 
   ensures alwaysCommitmentNotified(reviewRelated(s, id, by_, checkedEpoch, approve))
   ensures alwaysPaidNoticeOnlyWhenPaid(reviewRelated(s, id, by_, checkedEpoch, approve))
   ensures alwaysPaidNotified(reviewRelated(s, id, by_, checkedEpoch, approve))
-  ensures stepVaultReservationNeedsCommitment(s, "reviewRelated", reviewRelated(s, id, by_, checkedEpoch, approve))
-  ensures stepDirectPaymentNeedsFinancialApprover(s, "reviewRelated", reviewRelated(s, id, by_, checkedEpoch, approve))
-  ensures stepAuthorizationFollowsDisplay(s, "reviewRelated", reviewRelated(s, id, by_, checkedEpoch, approve))
-  ensures stepNoticesPermanent(s, reviewRelated(s, id, by_, checkedEpoch, approve))
 {
+  hide *;
+  reveal inv, canReviewRelated, reviewRelated, withCommitment, withInbox, withSettlement, withBounty, caseOf, directCaseOf, directHold, vaultHold, amountsShownFor, amountsFor, vaultCommitmentReady, vaultObligation, lastDecider, nthOr0_settlement__privateAward, alwaysHoldsKeepCaseRules, alwaysShownAmountsExact, alwaysCommittedWithinTerms, alwaysShownCaseReceived, alwaysAwardNoticesArePrivateCaseNotices, alwaysCommitmentNotified, alwaysPaidNoticeOnlyWhenPaid, alwaysPaidNotified, alwaysVaultAwardReserved, alwaysDirectJournalBound, noticeKey, noticeCode, security__bounty_canReviewRelated, security__bounty_reviewRelated, security__bounty_withHold, security__bounty_putCase, security__bounty_caseOf, security__bounty_caseIds, security__bounty_clearanceFor, security__bounty_known, security__bounty_holdFor, security__bounty_alwaysCasesKeepAwardRules, security__bounty_alwaysHoldsMatchCases, security__bounty_holdMatches, security__bounty_hasHold, security__cases_canReviewRelated, security__cases_reviewRelated, security__cases_committedWith, security__cases_committed, security__cases_alwaysProposalCommitsNothing, security__cases_alwaysApprovedWithinTerms, security__terms_amountAllowed, settlement__composition_configure, settlement__composition_reserve, settlement__payment_configure, settlement__payment_reserveVault, settlement__vault_reserve, settlement__money_lawEqualReflexive;
   var b := s.bounty;
   var c := caseOf(s, id);
   var gross := c.grossChosen;
@@ -995,6 +1089,45 @@ lemma ReviewRelatedPart2(s: PrivateAward, id: int, by_: int, checkedEpoch: int, 
   assert s.directCase > 0 ==> s.directCase != id;
   AwardKeysDiffer(id);
   assert !operations__notifications_noticeExists(s.inbox, noticeKey(AwardNotice.AwardPaid, id), c.reporter);
+}
+
+lemma ReviewRelatedPart2Steps(s: PrivateAward, id: int, by_: int, checkedEpoch: int, approve: bool)
+  requires inv(s) && canReviewRelated(s, id, by_, checkedEpoch, approve)
+  ensures stepVaultReservationNeedsCommitment(s, "reviewRelated", reviewRelated(s, id, by_, checkedEpoch, approve))
+  ensures stepDirectPaymentNeedsFinancialApprover(s, "reviewRelated", reviewRelated(s, id, by_, checkedEpoch, approve))
+  ensures stepAuthorizationFollowsDisplay(s, "reviewRelated", reviewRelated(s, id, by_, checkedEpoch, approve))
+  ensures stepNoticesPermanent(s, reviewRelated(s, id, by_, checkedEpoch, approve))
+{
+  hide *;
+  reveal inv, canReviewRelated, reviewRelated, withCommitment, withInbox, withSettlement, withBounty, caseOf, amountsShownFor, amountsFor, vaultCommitmentReady, vaultObligation, lastDecider, nthOr0_settlement__privateAward, noticeKey, noticeCode, alwaysHoldsKeepCaseRules, stepVaultReservationNeedsCommitment, stepDirectPaymentNeedsFinancialApprover, stepAuthorizationFollowsDisplay, stepNoticesPermanent, operations__notifications_stepNoticesPermanent, security__bounty_canReviewRelated, security__bounty_reviewRelated, security__bounty_withHold, security__bounty_putCase, security__bounty_caseOf, security__bounty_caseIds, security__bounty_clearanceFor, security__bounty_known, security__bounty_alwaysCasesKeepAwardRules, security__cases_canReviewRelated, security__cases_reviewRelated, security__cases_committedWith, security__cases_committed, security__cases_alwaysProposalCommitsNothing, settlement__composition_configure, settlement__composition_reserve, settlement__payment_configure, settlement__payment_reserveVault, settlement__vault_reserve, settlement__money_lawEqualReflexive;
+  var b := s.bounty;
+  var c := caseOf(s, id);
+  var nb := security__bounty_reviewRelated(b, id, by_, checkedEpoch, approve);
+  assert id in security__bounty_caseIds;
+  CaseRulesOf(b, id);
+  settlement__money_lawEqualReflexive_ensures(c.grossChosen);
+  assert lastDecider(security__bounty_caseOf(nb, id)) == by_;
+  NotifyCaseFacts(s.inbox, noticeKey(AwardNotice.AwardCommitted, id), security__bounty_caseOf(nb, id));
+  PrefixKeepsNotices(s.inbox, notifyCase(s.inbox, noticeKey(AwardNotice.AwardCommitted, id), security__bounty_caseOf(nb, id)));
+}
+
+lemma ReviewRelatedPart2(s: PrivateAward, id: int, by_: int, checkedEpoch: int, approve: bool)
+  requires inv(s) && canReviewRelated(s, id, by_, checkedEpoch, approve)
+  ensures alwaysShownAmountsExact(reviewRelated(s, id, by_, checkedEpoch, approve))
+  ensures alwaysCommittedWithinTerms(reviewRelated(s, id, by_, checkedEpoch, approve))
+  ensures alwaysShownCaseReceived(reviewRelated(s, id, by_, checkedEpoch, approve))
+  ensures alwaysAwardNoticesArePrivateCaseNotices(reviewRelated(s, id, by_, checkedEpoch, approve))
+  ensures alwaysCommitmentNotified(reviewRelated(s, id, by_, checkedEpoch, approve))
+  ensures alwaysPaidNoticeOnlyWhenPaid(reviewRelated(s, id, by_, checkedEpoch, approve))
+  ensures alwaysPaidNotified(reviewRelated(s, id, by_, checkedEpoch, approve))
+  ensures stepVaultReservationNeedsCommitment(s, "reviewRelated", reviewRelated(s, id, by_, checkedEpoch, approve))
+  ensures stepDirectPaymentNeedsFinancialApprover(s, "reviewRelated", reviewRelated(s, id, by_, checkedEpoch, approve))
+  ensures stepAuthorizationFollowsDisplay(s, "reviewRelated", reviewRelated(s, id, by_, checkedEpoch, approve))
+  ensures stepNoticesPermanent(s, reviewRelated(s, id, by_, checkedEpoch, approve))
+{
+  hide *;
+  ReviewRelatedPart2Always(s, id, by_, checkedEpoch, approve);
+  ReviewRelatedPart2Steps(s, id, by_, checkedEpoch, approve);
 }
 
 // A finalized payout takes the award from both reserved totals.
@@ -1569,6 +1702,24 @@ lemma InitialPart1()
   security__bounty_initialHolds_ensures();
 }
 
+lemma InitialPart2a()
+  ensures alwaysShownAmountsExact(initialHolds())
+  ensures alwaysCommittedWithinTerms(initialHolds())
+  ensures alwaysShownCaseReceived(initialHolds())
+{
+  hide *;
+  reveal initialHolds, initial, startingAward, noAmounts, alwaysShownAmountsExact, alwaysCommittedWithinTerms, alwaysShownCaseReceived, caseOf, security__bounty_initial, security__bounty_caseOf, security__bounty_caseIds, security__cases_initial, security__cases_alwaysApprovedWithinTerms, security__cases_committed, settlement__money_zero, settlement__money_equalAmounts, settlement__money_addAmounts, settlement__money_compareAmounts, settlement__money_nthOr0_settlement__money, settlement__money_quotient_settlement__money, settlement__money_remainder_settlement__money, Std.Collections.Seq.FoldLeft, JSFloorDiv, MathAbs;
+}
+
+lemma InitialPart2b()
+  ensures alwaysAwardNoticesArePrivateCaseNotices(initialHolds())
+  ensures alwaysCommitmentNotified(initialHolds())
+  ensures alwaysPaidNoticeOnlyWhenPaid(initialHolds())
+  ensures alwaysPaidNotified(initialHolds())
+{
+  operations__notifications_initialHolds_ensures();
+}
+
 lemma InitialPart2()
   ensures alwaysShownAmountsExact(initialHolds())
   ensures alwaysCommittedWithinTerms(initialHolds())
@@ -1578,7 +1729,9 @@ lemma InitialPart2()
   ensures alwaysPaidNoticeOnlyWhenPaid(initialHolds())
   ensures alwaysPaidNotified(initialHolds())
 {
-  operations__notifications_initialHolds_ensures();
+  hide *;
+  InitialPart2a();
+  InitialPart2b();
 }
 
 lemma FoldSaveFacts(inbox: operations__notifications_Inbox, key: int, rs: seq<int>)

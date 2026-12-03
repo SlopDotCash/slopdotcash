@@ -205,13 +205,13 @@ lemma attestPossession_ensures(b: WalletRegistration, by_: string, claim: int, c
     assert alwaysClaimsAdmitted(after) by { reveal alwaysClaimsAdmitted; }
     assert alwaysOneConsumption(after) by { reveal alwaysOneConsumption; }
     assert alwaysOneAuthorization(after) by { reveal alwaysOneAuthorization; }
-    assert alwaysAuthorizationAdmitted(after) by { reveal alwaysAuthorizationAdmitted, claimAt; }
-    assert alwaysAuthorizationIncreases(after) by { reveal alwaysAuthorizationIncreases, activeAuthorization; }
-    assert alwaysOperatorRecordsMatchClaims(after) by { reveal alwaysOperatorRecordsMatchClaims, claimAt; }
+    assert alwaysAuthorizationAdmitted(after) by { reveal alwaysAuthorizationAdmitted, claimAt, nthOr0_backend__wallets; }
+    assert alwaysAuthorizationIncreases(after) by { reveal alwaysAuthorizationIncreases, activeAuthorization, nthOr1_backend__wallets; }
+    assert alwaysOperatorRecordsMatchClaims(after) by { reveal alwaysOperatorRecordsMatchClaims, claimAt, nthOr0_backend__wallets; }
     assert stepClaimsRetained(b, after) by { reveal stepClaimsRetained; }
     assert stepAuthorizationsRetained(b, after) by { reveal stepAuthorizationsRetained; }
     assert stepConsumedRetained(b, after) by { reveal stepConsumedRetained; }
-    assert stepFirstProofPersists(b, after) by { reveal stepFirstProofPersists, firstProof; }
+    assert stepFirstProofPersists(b, after) by { reveal stepFirstProofPersists, firstProof, nthOr1_backend__wallets; }
     assert stepOperatorHistoryRetained(b, after) by { reveal stepOperatorHistoryRetained; }
     AttestPossessionValid(b, by_, claim, challengeId, recoveredSigner);
   }
@@ -287,7 +287,7 @@ lemma AttestAttestationsValid(b: WalletRegistration, by_: string, claim: int, ch
     assert ys[k] in ys && ys[k].id == challengeId && ys[k].claim == claim && ys[k].consumed && ys[k].consumedAt == b.clock;
     var own := ProofLib.Filter((a: Attestation) => (a.claim == claim), b.attestations);
     assert |own| == 0 by {
-      reveal attestationFor, ProofLib.Filter;
+      reveal attestationFor, ProofLib.Filter, nthOr2_backend__wallets;
       if |own| > 0 {
         ProofLib.FilterMember((a: Attestation) => (a.claim == claim), b.attestations, own[0]);
       }
@@ -310,7 +310,7 @@ lemma AttestPossessionValid(b: WalletRegistration, by_: string, claim: int, chal
   ensures stepPossessionRecordsPermanent(b, attestPossession(b, by_, claim, challengeId, recoveredSigner))
 {
   hide *;
-  reveal inv, attestPossession, claimAt;
+  reveal inv, attestPossession, claimAt, nthOr0_backend__wallets;
   PossessionRecordsMeaning(b);
   AttestChallengesValid(b, by_, claim, challengeId, recoveredSigner);
   AttestAttestationsValid(b, by_, claim, challengeId, recoveredSigner);

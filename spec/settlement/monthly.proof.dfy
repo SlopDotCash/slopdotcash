@@ -1679,7 +1679,7 @@ lemma MonthlyRecordReservedCore(m: Monthly, award: AwardFact)
   ensures alwaysEveryPayableShareAccounted(recordReserved(m, award))
 {
   hide *;
-  reveal ProofLib.Filter, ProofLib.DistinctBy, canRecordReserved, recordReserved, obligationFor, alwaysObligationsMatchShares, rank;
+  reveal ProofLib.Filter, ProofLib.DistinctBy, canRecordReserved, recordReserved, obligationFor, nthOr0_settlement__monthly, alwaysObligationsMatchShares, rank;
   var after := recordReserved(m, award);
   var p := (o: Obligation) => (o.actor == award.actor);
   var f := ProofLib.Filter(p, m.obligations);
@@ -1749,7 +1749,7 @@ lemma MonthlyRecordConflictCore(m: Monthly, award: AwardFact)
   ensures alwaysEveryPayableShareAccounted(recordConflict(m, award))
 {
   hide *;
-  reveal ProofLib.Filter, ProofLib.DistinctBy, canRecordConflict, recordConflict, obligationBySource, alwaysObligationsMatchShares, keyFor, rank;
+  reveal ProofLib.Filter, ProofLib.DistinctBy, canRecordConflict, recordConflict, obligationBySource, nthOr0_settlement__monthly, alwaysObligationsMatchShares, keyFor, rank;
   var after := recordConflict(m, award);
   var p := (o: Obligation) => (o.source == award.source);
   var f := ProofLib.Filter(p, m.obligations);
@@ -1821,7 +1821,7 @@ lemma MonthlyRecordPaidCore(m: Monthly, award: AwardFact)
   ensures alwaysEveryPayableShareAccounted(recordPaid(m, award))
 {
   hide *;
-  reveal ProofLib.Filter, ProofLib.DistinctBy, canRecordPaid, recordPaid, obligationFor, alwaysObligationsMatchShares, rank;
+  reveal ProofLib.Filter, ProofLib.DistinctBy, canRecordPaid, recordPaid, obligationFor, nthOr0_settlement__monthly, alwaysObligationsMatchShares, rank;
   var after := recordPaid(m, award);
   var p := (o: Obligation) => (o.actor == award.actor);
   var f := ProofLib.Filter(p, m.obligations);

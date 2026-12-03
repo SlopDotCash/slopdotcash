@@ -948,7 +948,7 @@ lemma MsPayAwardHasOrigin(e: settlement__escrow_Escrow, source: settlement__escr
     forall o :: settlement__escrow_hasAwardOf(e2, o) == settlement__escrow_hasAwardOf(e, o)
 {
   hide *;
-  reveal settlement__escrow_pay, settlement__escrow_markPaid, settlement__escrow_hasAwardOf, settlement__escrow_awardFor, settlement__escrow_noAward, settlement__escrow_noSource, settlement__escrow_validSource, settlement__escrow_canPay, settlement__escrow_sourceFree, ProofLib.Filter, ProofLib.DistinctBy;
+  reveal settlement__escrow_pay, settlement__escrow_markPaid, settlement__escrow_hasAwardOf, settlement__escrow_awardFor, settlement__escrow_noAward, settlement__escrow_noSource, settlement__escrow_validSource, settlement__escrow_canPay, settlement__escrow_sourceFree, ProofLib.Filter, ProofLib.DistinctBy, settlement__escrow_nthOr2_settlement__escrow;
   MsAwardsDistinct(e);
   var e2 := settlement__escrow_pay(e, source, binding, ev);
   var a0 := settlement__escrow_awardFor(e, source);
@@ -2150,6 +2150,80 @@ lemma CommitObligationPart2a(s: MonthlySettlement, actor: int, ev: settlement__e
   MsLeavesVacuous(after);
 }
 
+lemma CommitObligationLeafReserve(s: MonthlySettlement, actor: int, ev: settlement__escrow_ChainEvent, by_: string)
+  requires inv(s) && canCommitObligation(s, actor, ev, by_)
+  requires settlement__monthly_inv(commitObligation(s, actor, ev, by_).month) && settlement__escrow_inv(commitObligation(s, actor, ev, by_).escrow)
+  ensures alwaysLeafAwardsReserveTheirObligation(commitObligation(s, actor, ev, by_))
+{
+  hide alwaysChildInvariants, alwaysChildRules, alwaysChildLifecycle, settlement__monthly_inv, settlement__escrow_inv;
+  var after := commitObligation(s, actor, ev, by_);
+  MsObligationsMatchInv(s);
+  MsMonthlyObligationsMatch(after.month);
+  var nw := after.escrow.awards[|s.escrow.awards|];
+  assert after.escrow.awards == s.escrow.awards + [nw];
+  MsWithAwardFacts(s.escrow, nw, after.escrow);
+  MsObligationUpdated(s.month, after.month, actor, settlement__monthly_ObligationState.Reserved);
+  settlement__money_lawEqualReflexive_ensures(obligationOf(s, actor).amount);
+}
+
+lemma CommitObligationNoConflict(s: MonthlySettlement, actor: int, ev: settlement__escrow_ChainEvent, by_: string)
+  requires inv(s) && canCommitObligation(s, actor, ev, by_)
+  requires settlement__monthly_inv(commitObligation(s, actor, ev, by_).month) && settlement__escrow_inv(commitObligation(s, actor, ev, by_).escrow)
+  ensures alwaysAdmittedLeavesNeverConflict(commitObligation(s, actor, ev, by_))
+{
+  hide alwaysChildInvariants, alwaysChildRules, alwaysChildLifecycle, settlement__monthly_inv, settlement__escrow_inv;
+  var after := commitObligation(s, actor, ev, by_);
+  MsObligationsMatchInv(s);
+  MsMonthlyObligationsMatch(after.month);
+  MsObligationUpdated(s.month, after.month, actor, settlement__monthly_ObligationState.Reserved);
+  assert alwaysPoolIsTheMonthRemainder(s);
+  settlement__money_lawEqualOrder_ensures(s.escrow.pending, admittedMonth(s).remaining, settlement__money_zero);
+  assert after.escrow.months == s.escrow.months;
+  MsLeavesVacuous(after);
+}
+
+lemma CommitObligationMatchVault(s: MonthlySettlement, actor: int, ev: settlement__escrow_ChainEvent, by_: string)
+  requires inv(s) && canCommitObligation(s, actor, ev, by_)
+  requires settlement__monthly_inv(commitObligation(s, actor, ev, by_).month) && settlement__escrow_inv(commitObligation(s, actor, ev, by_).escrow)
+  ensures alwaysObligationsMatchVault(commitObligation(s, actor, ev, by_))
+{
+  hide alwaysChildInvariants, alwaysChildRules, alwaysChildLifecycle, settlement__monthly_inv, settlement__escrow_inv;
+  var after := commitObligation(s, actor, ev, by_);
+  MsObligationsMatchInv(s);
+  MsMonthlyObligationsMatch(after.month);
+  var nw := after.escrow.awards[|s.escrow.awards|];
+  assert after.escrow.awards == s.escrow.awards + [nw];
+  MsWithAwardFacts(s.escrow, nw, after.escrow);
+  MsObligationUpdated(s.month, after.month, actor, settlement__monthly_ObligationState.Reserved);
+  settlement__money_lawEqualReflexive_ensures(obligationOf(s, actor).amount);
+}
+
+lemma CommitObligationPart2bAlways(s: MonthlySettlement, actor: int, ev: settlement__escrow_ChainEvent, by_: string)
+  requires inv(s) && canCommitObligation(s, actor, ev, by_)
+  requires settlement__monthly_inv(commitObligation(s, actor, ev, by_).month) && settlement__escrow_inv(commitObligation(s, actor, ev, by_).escrow)
+  ensures alwaysLeafAwardsReserveTheirObligation(commitObligation(s, actor, ev, by_))
+  ensures alwaysAdmittedLeavesNeverConflict(commitObligation(s, actor, ev, by_))
+  ensures alwaysObligationsMatchVault(commitObligation(s, actor, ev, by_))
+{
+  hide *;
+  CommitObligationLeafReserve(s, actor, ev, by_);
+  CommitObligationNoConflict(s, actor, ev, by_);
+  CommitObligationMatchVault(s, actor, ev, by_);
+}
+
+lemma CommitObligationPart2bSteps(s: MonthlySettlement, actor: int, ev: settlement__escrow_ChainEvent, by_: string)
+  requires inv(s) && canCommitObligation(s, actor, ev, by_)
+  requires settlement__monthly_inv(commitObligation(s, actor, ev, by_).month) && settlement__escrow_inv(commitObligation(s, actor, ev, by_).escrow)
+  ensures stepObligationsOnFreshCoveringHead(s, "commitObligation", commitObligation(s, actor, ev, by_))
+  ensures stepUnderfundedOnFreshHead(s, "commitObligation", commitObligation(s, actor, ev, by_))
+  ensures stepCursorMonotoneByOne(s, commitObligation(s, actor, ev, by_))
+  ensures stepRootAdmitsOnlyFreeSources(s, "commitObligation", commitObligation(s, actor, ev, by_))
+{
+  hide alwaysChildInvariants, alwaysChildRules, alwaysChildLifecycle, settlement__monthly_inv, settlement__escrow_inv;
+  var after := commitObligation(s, actor, ev, by_);
+  assert after.escrow.months == s.escrow.months;
+}
+
 lemma CommitObligationPart2b(s: MonthlySettlement, actor: int, ev: settlement__escrow_ChainEvent, by_: string)
   requires inv(s) && canCommitObligation(s, actor, ev, by_)
   requires settlement__monthly_inv(commitObligation(s, actor, ev, by_).month) && settlement__escrow_inv(commitObligation(s, actor, ev, by_).escrow)
@@ -2161,19 +2235,9 @@ lemma CommitObligationPart2b(s: MonthlySettlement, actor: int, ev: settlement__e
   ensures stepCursorMonotoneByOne(s, commitObligation(s, actor, ev, by_))
   ensures stepRootAdmitsOnlyFreeSources(s, "commitObligation", commitObligation(s, actor, ev, by_))
 {
-  hide alwaysChildInvariants, alwaysChildRules, alwaysChildLifecycle, settlement__monthly_inv, settlement__escrow_inv;
-  var after := commitObligation(s, actor, ev, by_);
-  MsObligationsMatchInv(s);
-  MsMonthlyObligationsMatch(after.month);
-  var nw := after.escrow.awards[|s.escrow.awards|];
-  assert after.escrow.awards == s.escrow.awards + [nw];
-  MsWithAwardFacts(s.escrow, nw, after.escrow);
-  MsObligationUpdated(s.month, after.month, actor, settlement__monthly_ObligationState.Reserved);
-  settlement__money_lawEqualReflexive_ensures(obligationOf(s, actor).amount);
-  assert alwaysPoolIsTheMonthRemainder(s);
-  settlement__money_lawEqualOrder_ensures(s.escrow.pending, admittedMonth(s).remaining, settlement__money_zero);
-  assert after.escrow.months == s.escrow.months;
-  MsLeavesVacuous(after);
+  hide *;
+  CommitObligationPart2bAlways(s, actor, ev, by_);
+  CommitObligationPart2bSteps(s, actor, ev, by_);
 }
 
 lemma commitManualAward_ensures(s: MonthlySettlement, source: settlement__escrow_SourceKey, actor: int, gross: seq<int>, ev: settlement__escrow_ChainEvent, by_: string)
