@@ -15,11 +15,16 @@ function derLength(length: number): number[] {
   return [0x80 | bytes.length, ...bytes];
 }
 
+const pemBlock = /^\s*-----BEGIN (RSA )?PRIVATE KEY-----([\s\S]+?)-----END (RSA )?PRIVATE KEY-----\s*$/u;
+const base64Body = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u;
+
 /** @throws {Error} */
 export function pkcs8FromPem(pem: string): Uint8Array<ArrayBuffer> {
-  const pkcs1 = pem.includes("BEGIN RSA PRIVATE KEY");
-  const body = pem.replace(/-----(BEGIN|END) (RSA )?PRIVATE KEY-----/gu, "").replace(/\s+/gu, "");
-  if (!/^[A-Za-z0-9+/]+={0,2}$/u.test(body)) throw new Error("The private key is not PEM text");
+  const match = pemBlock.exec(pem);
+  if (match === null || match[1] !== match[3]) throw new Error("The private key is not PEM text");
+  const pkcs1 = match[1] === "RSA ";
+  const body = match[2].replace(/\s+/gu, "");
+  if (body.length === 0 || !base64Body.test(body)) throw new Error("The private key is not PEM text");
   const der = Uint8Array.from(atob(body), (character) => character.charCodeAt(0));
   if (!pkcs1) return der;
   const algorithm = [0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01, 0x05, 0x00];
