@@ -44,6 +44,7 @@ import { penaltyState, projectPenaltyHistory, projectPenaltyState } from "../src
 import { valueHistoryPage, valueHistoryRecords, workUnitHistory, workUnitHistoryPage } from "../src/collect/feeds/value.vibe"
 import { type Collection, collectSnapshot, SnapshotAssembly } from "../src/collect/run/pipeline.vibe"
 import { snapshotAssembly } from "../src/score/assemble/assemble.vibe"
+import { FinalizedTraces, type FinalizedTraceRun } from "../src/score/attribution/finalizedTraces.vibe"
 import { applyCorrections } from "../src/corrections/apply/command.vibe"
 import { proveCandidates } from "../src/corrections/apply/prove.vibe"
 import { collectCorrections, type CollectedEvidence, type CollectionInputs, type CollectionOptions, type Provenance } from "../src/corrections/collect/collect.vibe"
@@ -103,7 +104,7 @@ import { packTransport } from "../src/snapshot/write.vibe"
 import { answeringAfter, declaredRun, type EvidenceObject, evidenceObject, type QueuedRow, scanResult, serviceKeys, signingKeySha256, skillTemplates, vettingRequest } from "./support/backendRoutes/world.ts"
 import { acceptedReviewHistoryJson, repositoryRegistry, served } from "./support/catchup3-e1/world.ts"
 import { scoringInputs } from "./support/catchup3-e1/scoring.vibe"
-import { declaredIdentifier, malformedBody, ratificationBody, traceSha256, tracedBody } from "./support/catchup3-e1/attribution.ts"
+import { declaredIdentifier, malformedBody, ratificationBody, traceSha256, tracedBody, tracedClientRunId, tracedServerRunId } from "./support/catchup3-e1/attribution.ts"
 import { actor, batchDigestOf, mixedSubmittedAndSquashFixture, protectionFor, time } from "./support/catchup3-e7/fixtures.ts"
 import { iso as isoE6, missingSource as missingSourceE6, project as projectE6, type Recorded as RecordedE6, registryProject as registryProjectE6, type SupplementWorld, supplementWorld } from "./support/catchup3-e6/world.ts"
 import { historyText as historyTextU1 } from "./support/u1/history.ts"
@@ -3339,6 +3340,7 @@ import { seededGithub, slopbotFake } from fakes
     readonly outage?: boolean
     readonly unboundHold?: boolean
     readonly deadlineMs?: number
+    readonly finalized?: ReadonlyArray<FinalizedTraceRun>
   }
 
   interface Asked {
@@ -3377,7 +3379,7 @@ import { seededGithub, slopbotFake } from fakes
       Layer.provide(graphqlClient({ token: Redacted.make(world.token), sleep: () => Effect.void }), outbound),
       Layer.provide(github({ token: Redacted.make(world.token), userAgent: "slopbot" }), outbound),
       values,
-      Layer.provide(recorded, snapshotAssembly),
+      Layer.provide(recorded, attempt.finalized === undefined ? snapshotAssembly : Layer.provide(snapshotAssembly, Layer.succeed(FinalizedTraces, { runs: attempt.finalized }))),
     )
   }
 
@@ -3391,7 +3393,7 @@ import { seededGithub, slopbotFake } from fakes
     return { outcome: typeof outcome === "string" ? outcome : "Published", written, bytes }
   }
 
-  it.live('Collect merged work end to end through the ValueInputs port (spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/census.md, "Only a complete census is ready for publication"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/points/modelAttribution.md, "The status is complete, partial, invalid or missing, in that order"; spec/points/scoringPolicy.md, "A valid ratification takes precedence and a later assessment cannot replace it")', () => effect {
+  it.live('Collect merged work end to end through the ValueInputs port (spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/census.md, "Only a complete census is ready for publication"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/points/modelAttribution.md, "The status is complete, partial, invalid or missing, in that order"; spec/points/modelAttribution.md, "A trace bonus needs a finalized run that Slop recorded"; spec/points/scoringPolicy.md, "A valid ratification takes precedence and a later assessment cannot replace it")', () => effect {
     const world = try Effect.try(() => seeded())
     provide Layer.mergeAll(NodeServices.layer, Layer.provide(systemGit, NodeServices.layer), webCrypto, scoringInputs(world)) {
     const fs = try FileSystem.FileSystem
@@ -3418,9 +3420,18 @@ import { seededGithub, slopbotFake } from fakes
         })
         return pulls.pull(repositoryU5, world.pulls.stacked).comments.find((row) => row.id === comment)?.nodeId
       })
-      const attributed = try collectOnce(world, directory, { name: "attributed" }, asked)
+      const selfSigned = try collectOnce(world, directory, { name: "self-signed" }, asked)
+      const unfinalized = selfSigned.written ? (try Effect.try(() => JSON.parse(selfSigned.bytes) as LeaderboardSnapshot)) : undefined
+      const foreignRun = { serverRunId: tracedServerRunId, clientRunId: tracedClientRunId, githubLogin: "linus", sha256: traceSha256 }
+      const otherOwner = try collectOnce(world, directory, { name: "other-owner", finalized: [foreignRun] }, asked)
+      const foreign = otherOwner.written ? (try Effect.try(() => JSON.parse(otherOwner.bytes) as LeaderboardSnapshot)) : undefined
+      const attributed = try collectOnce(world, directory, { name: "attributed", finalized: [{ ...foreignRun, githubLogin: "Grace" }] }, asked)
       const scored = attributed.written ? (try Effect.try(() => JSON.parse(attributed.bytes) as LeaderboardSnapshot)) : undefined
       const merged = (id: string) => scored?.ledger.find((event) => event.id === `${id}:merged`)
+      const bonusOf = (snapshot: LeaderboardSnapshot | undefined) => [
+        snapshot?.ledger.find((event) => event.id === `${world.ids.paired}:merged`)?.evidenceBonusBasisPoints,
+        snapshot?.attributions.find((row) => row.sourceId === `${world.ids.paired}:body`)?.run?.traceUpload ?? null,
+      ]
       const collection = asked.collections.at(-1)
       const censuses = collection?.work.collections.flatMap((repository) => [repository.open.census.issues.census, repository.open.census.pullRequests.census]) ?? []
       const ids = (outcomes: ValueCensus["value"]) => outcomes.map((outcome) => outcome.id).sort()
@@ -3432,6 +3443,7 @@ import { seededGithub, slopbotFake } from fakes
         censuses: censuses.map((census) => ({ phase: census.phase, totalCount: census.totalCount, items: census.items.length })),
         counts: collection?.source.counts,
         repositories: collection?.source.repositories,
+        traceBonus: { selfSigned: bonusOf(unfinalized), otherOwner: bonusOf(foreign) },
         attribution: {
           outcome: attributed.outcome,
           bonus: merged(world.ids.paired)?.evidenceBonusBasisPoints,
@@ -3447,11 +3459,12 @@ import { seededGithub, slopbotFake } from fakes
           { outcome: "AssemblyRefused", written: false },
         ],
         published: { outcome: "Published", written: true, bytes: true },
-        asked: { loads: 5, assemblies: 3 },
+        asked: { loads: 7, assemblies: 5 },
         value: { value: [world.ids.paired, world.ids.stacked, world.ids.bulk, world.ids.closed].sort(), attribution: [world.ids.paired, world.ids.stacked, world.ids.bulk].sort() },
         censuses: [{ phase: "ReadyForPublication", totalCount: 0, items: 0 }, { phase: "ReadyForPublication", totalCount: 0, items: 0 }],
         counts: { unavailableSources: 0, unavailableMergedPullRequests: 0, heldWorkUnits: 0, mergedPullRequests: 3, detailedMergedPullRequests: 3, closedIssues: 0, detailedClosedIssues: 0, resolvedIssues: 0, openIssues: 0, openPullRequests: 0 },
         repositories: [{ id: "ada/widgets", repositoryId: world.repositoryNodeId }],
+        traceBonus: { selfSigned: [0, null], otherOwner: [0, null] },
         attribution: {
           outcome: "Published",
           bonus: 1500,

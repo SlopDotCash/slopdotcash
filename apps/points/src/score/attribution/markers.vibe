@@ -8,6 +8,7 @@ import { type PullTextSource } from "../../collect/evidence/artifacts.vibe"
 import type { IssueRecord } from "../../collect/merged/hydrate.vibe"
 import { dedupedById, uniqueById } from "../../collect/merged/wire.vibe"
 import { type Actor, isBot } from "../facts.vibe"
+import { type FinalizedIndex, supportedTrace } from "./finalizedTraces.vibe"
 import { assertReviewRecordReceiptJoin, parseReviewRecordBlock } from "./reviewRecords.vibe"
 
 module identifiers {
@@ -70,6 +71,7 @@ export interface AttributionAssessment {
 export interface AttributionContext {
   readonly registry: Registry
   readonly policies: ReadonlyMap<string, ReceiptPolicyProject>
+  readonly finalizedTraces: FinalizedIndex
 }
 
 export interface AttributionOptions {
@@ -373,6 +375,9 @@ export effect function assessModelAttribution(sources: ReadonlyArray<PullTextSou
           continue
         }
         verifiedRun = verification.receipt
+      }
+      if (verifiedRun !== null && verifiedRun.traceUpload !== null && !supportedTrace(context.finalizedTraces, verifiedRun.traceUpload, verifiedRun.runId, source.author?.login)) {
+        verifiedRun = { ...verifiedRun, traceUpload: null }
       }
       if (verifiedRun !== null && source.artifactUrl !== undefined && verifiedRun.repositoryId !== (try artifactRepository(context.registry, source.artifactUrl))) {
         receiptArtifactMismatchSourceIds.add(source.id)

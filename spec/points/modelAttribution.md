@@ -74,6 +74,31 @@ pure def lawBotTextIgnored(sources: List[TextSource], actor: int, other: TextSou
 pure def lawNoSourceIsMissing(actor: int): bool = status(List(), actor) == Missing
 ```
 
+### A trace bonus needs a finalized run that Slop recorded
+
+A device signature proves only that a receipt is unchanged since it was
+signed, so a receipt's own trace upload fields are the contributor's claim.
+The private-trace bonus counts only when that claim names a run the trace
+server finalized: the same server run, client run and trace digest, opened
+by the same GitHub login as the scored source. Otherwise the receipt still
+attributes the model, but carries no trace upload and earns no bonus. The
+collector reads the finalized runs once per collection from this site's
+own `/api/v1/operator/finalized-trace-runs` route, which answers only the
+operator secret that guards `/api/v1/operator/protected-point-months` and
+names nothing beyond those four fields. A collection that cannot read it
+grants no trace bonus.
+
+```quint
+type TraceClaim = { serverRun: str, clientRun: str, login: str, digest: str }
+pure def claimed(c: TraceClaim): bool = c.serverRun != "" and c.clientRun != "" and c.login != "" and c.digest != ""
+pure def traceSupported(c: TraceClaim, finalized: List[TraceClaim]): bool = claimed(c) and finalized.includes(c)
+pure def lawSelfSignedTraceEarnsNoBonus(c: TraceClaim): bool = not(traceSupported(c, List()))
+pure def lawRecordedTraceSupported(c: TraceClaim): bool = claimed(c) implies traceSupported(c, List(c))
+pure def lawOtherLoginNotSupported(c: TraceClaim): bool = c.login != "someone-else" implies not(traceSupported({ ...c, login: "someone-else" }, List(c)))
+pure val cValues = Set({ serverRun: "srv_1", clientRun: "run_1", login: "ada", digest: "e" },
+  { serverRun: "", clientRun: "run_1", login: "ada", digest: "e" }, { serverRun: "srv_1", clientRun: "run_1", login: "ada", digest: "" })
+```
+
 ### Attribution never changes Points, rank, share or payment
 
 The published work item carries the status and the exact identifiers next to

@@ -1,0 +1,38 @@
+// spec/points/modelAttribution.md, "A trace bonus needs a finalized run that Slop recorded"
+import { type TraceClaim, traceSupported } from "../../../gen/points__modelAttribution.effect.vibe"
+
+export interface FinalizedTraceRun {
+  readonly serverRunId: string
+  readonly clientRunId: string
+  readonly githubLogin: string
+  readonly sha256: string
+}
+
+export service FinalizedTraces {
+  readonly runs: ReadonlyArray<FinalizedTraceRun>
+}
+
+export type FinalizedIndex = ReadonlyMap<string, ReadonlyArray<TraceClaim>>
+
+function claimOf(serverRun: string, clientRun: string, login: string, digest: string): TraceClaim {
+  return { serverRun, clientRun, login: login.toLowerCase(), digest }
+}
+
+export function finalizedIndex(runs: ReadonlyArray<FinalizedTraceRun>): FinalizedIndex {
+  const index = new Map<string, TraceClaim[]>()
+  for (const run of runs) {
+    const claims = index.get(run.serverRunId) ?? []
+    claims.push(claimOf(run.serverRunId, run.clientRunId, run.githubLogin, run.sha256))
+    index.set(run.serverRunId, claims)
+  }
+  return index
+}
+
+export effect function currentFinalizedIndex() {
+  const found = try Effect.serviceOption(FinalizedTraces)
+  return finalizedIndex(Option.isSome(found) ? found.value.runs : [])
+}
+
+export function supportedTrace(index: FinalizedIndex, upload: { readonly serverRunId: string; readonly sha256: string }, clientRunId: string, login: string | undefined) {
+  return login !== undefined && traceSupported(claimOf(upload.serverRunId, clientRunId, login, upload.sha256), [...index.get(upload.serverRunId) ?? []])
+}
