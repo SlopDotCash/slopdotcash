@@ -9,6 +9,11 @@ export const ownerDid = "did:plc:h5qxrmh3wwje3lcsyqeo5zm6";
 export function pullPage(ticket: number): string {
   return `https://tangled.org/dpiers1.tngl.sh/charter/pulls/${ticket}`;
 }
+/** @throws {never} */
+export function recordUrl(ticket: number): string {
+  return `https://api.tangled.org/xrpc/org.tangled.track.getTicket?uri=at:%2F%2F${repoDid}%2Forg.tangled.track.ticket%2F${ticket}`;
+}
+export const otherStamp = "20261101000000";
 export const captureStamp = "20261212000000";
 /** @throws {never} */
 export function capturedHtml(url: string): string {
@@ -26,6 +31,8 @@ export interface TangledWorld {
   readonly tickets: FakeTicket[];
   readonly links: { did: string; githubId: string; githubNodeId: string; githubLogin: string; linkedAt: string }[];
   readonly unsaved: Set<string>;
+  readonly replays: Map<string, "same-capture" | "other-capture">;
+  readonly handles: Map<string, string>;
   readonly saves: string[];
   optedIn: boolean;
 }
@@ -78,15 +85,27 @@ function answer(world: TangledWorld, request: Request): Response {
   if (url.href === "https://slop.cash/api/v1/projects/charter") {
     return Response.json({ schemaVersion: "1", project: charterProject(world.optedIn), revision: 3, manifestSha256: "a".repeat(64), updatedAt: "2026-12-02T00:00:00.000Z", skillsPublished: true, vetting: {} });
   }
+  if (url.origin === "https://plc.directory") {
+    const handle = world.handles.get(url.pathname.slice(1));
+    return Response.json({ alsoKnownAs: handle === undefined ? [] : [`at://${handle}`] });
+  }
   const saved = /^\/save\/(https:\/\/.+)$/u.exec(url.pathname);
   if (url.origin === "https://web.archive.org" && saved !== null) {
-    const target = saved[1] ?? "";
+    const target = `${saved[1] ?? ""}${url.search}`;
     world.saves.push(target);
     if (world.unsaved.has(target)) return new Response("<h2>Sorry</h2><p>Job failed</p>", { status: 520 });
     return new Response(null, { status: 302, headers: { location: `/web/${captureStamp}/${target}` } });
   }
+  if (url.origin === "https://web.archive.org" && url.pathname.startsWith(`/web/${otherStamp}id_/`)) return new Response("another capture", { status: 200 });
   const replay = new RegExp(`^/web/${captureStamp}id_/(https://.+)$`, "u").exec(url.pathname);
-  if (url.origin === "https://web.archive.org" && replay !== null) return new Response(gzipSync(Buffer.from(capturedHtml(replay[1] ?? ""))), { status: 200 });
+  if (url.origin === "https://web.archive.org" && replay !== null) {
+    const hopped = url.search.endsWith("&hop=1");
+    const target = `${replay[1] ?? ""}${hopped ? url.search.slice(0, -"&hop=1".length) : url.search}`;
+    const redirect = world.replays.get(target);
+    if (redirect === "other-capture") return new Response(null, { status: 302, headers: { location: `https://web.archive.org/web/${otherStamp}id_/${target}` } });
+    if (redirect === "same-capture" && !hopped) return new Response(null, { status: 302, headers: { location: `/web/${captureStamp}id_/${target}&hop=1` } });
+    return new Response(gzipSync(Buffer.from(capturedHtml(target))), { status: 200 });
+  }
   return new Response("not found", { status: 404 });
 }
 

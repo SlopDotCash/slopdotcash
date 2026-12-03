@@ -1,4 +1,4 @@
-// spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked and its page was captured"; spec/points/tangledAwards.md, "The contribution time is when the head reached the target branch"
+// spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted"; spec/points/tangledAwards.md, "The contribution time is when the head reached the target branch"
 import { isoAt } from "@repo/platform/clock"
 import { gitText, runGit } from "@repo/platform/git"
 import { reachedBranchAt } from "../../gen/points__tangledAwards.effect.vibe"
