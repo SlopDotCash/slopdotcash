@@ -4,7 +4,7 @@ import type { Fetcher } from "./bindings.ts"
 import { DeploymentTier } from "./config.vibe"
 import { type D1Error, databaseTemporarilyUnavailable } from "./d1.vibe"
 import { fetchVia } from "./fetcher.ts"
-import { type Access, type AnyRoute, type Refusal, type Route, cacheControl, corsHeadersOf } from "./route.vibe"
+import { type Access, type AnyRoute, type Cache, type Refusal, type Route, cacheControl, corsHeadersOf } from "./route.vibe"
 import { type SignatureRefused, type SignedRequest, serviceKeys, verifySigned } from "./signed.vibe"
 
 export error Refused { status: number; code: string; message: string; headers?: Readonly<Record<string, string>> }
@@ -317,6 +317,11 @@ function withCors(response: HttpServerResponse.HttpServerResponse, origin: strin
   return credentials ? HttpServerResponse.setHeader(varied, "access-control-allow-credentials", "true") : varied
 }
 
+function variedByOrigin(response: HttpServerResponse.HttpServerResponse, origins: ReadonlyArray<string> | undefined, cache: Cache) {
+  const stored = cache !== "no-store" && cache !== "private"
+  return stored && origins !== undefined && !origins.includes("*") ? HttpServerResponse.setHeader(response, "vary", "Origin") : response
+}
+
 effect function crossOriginAdmitted(route: AnyRoute, origins: ReadonlyArray<string> | undefined, request: HttpServerRequest.HttpServerRequest) {
   const origin = request.headers.origin
   if (origins === undefined || origin === undefined || (route.strictCors !== true && origin === originOf(request))) return
@@ -331,7 +336,7 @@ effect function served<E, R>(route: AnyRoute, program: HttpServerResponse.HttpSe
     try crossOriginAdmitted(route, origins, request)
     return try program
   }, routingOf(route))
-  return withCors(response, allowedOrigin(origins, request), route.corsCredentials === true)
+  return withCors(variedByOrigin(response, origins, route.cache), allowedOrigin(origins, request), route.corsCredentials === true)
 }
 
 const bearerToken = /^Bearer (\S+)$/u
