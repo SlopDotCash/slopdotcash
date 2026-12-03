@@ -3,7 +3,8 @@ import { isoAt, millisOf } from "@repo/platform/clock"
 import { randomId, sha256Hex, utf8 } from "@repo/platform/crypto"
 import { type CommitLine, type Event, type MemoFile, type MemoRun, type ModeReason, type RunContext, Rejected, auditOneIn, auditedAt, carriedPrior, changedCodeAuditOneIn, commitLineFor, enabled, fullIntervalMs, initial, machineOver, memoWithinBounds, trustedMemoUse } from "../../../gen/points__collectionMemo.effect.vibe"
 
-export const collectionMemoFormat = "slop-collection-memo-v2"
+export const collectionMemoFormat = "slop-collection-memo-v3"
+const collectionMemoFormatV2 = "slop-collection-memo-v2"
 const collectionMemoFormatV1 = "slop-collection-memo-v1"
 export const untrustedMemoUse = "Only a trusted main collection may use a collection memo"
 export const attributionRefreshMs = fullIntervalMs
@@ -11,27 +12,55 @@ export const attributionAuditOneIn = auditOneIn
 export const attributionChangedCodeAuditOneIn = changedCodeAuditOneIn
 export const attributionRulesVersion = 1
 export const ATTRIBUTION_RULES_VERSION = attributionRulesVersion
-export const attributionRulesDigest = "a41dd97e2cd1c030dca6387294c2ac858fb529f9496bb1bba5e1899c13c113c9"
+export const attributionRulesDigest = "9d1ef562cc9c813ab8b3d97a81414a3d7e69301b45988eb140860eb1907ef0bc"
 export const attributionRulesSources: ReadonlyArray<RulesSource> = [
   { path: "apps/slopbot/src/value/collect/attributionMemo.vibe" },
   { path: "apps/slopbot/src/value/collect/discussion.vibe" },
   { path: "apps/slopbot/src/value/collect/inputs.vibe" },
+  { path: "apps/slopbot/src/value/collect/recovery.vibe" },
+  { path: "apps/slopbot/src/value/evidence/branchPolicy.vibe" },
   { path: "apps/slopbot/src/value/evidence/collect.vibe" },
   { path: "apps/slopbot/src/value/evidence/references.vibe" },
+  { path: "apps/slopbot/src/value/proofs/acceptedReplay.vibe" },
+  { path: "apps/slopbot/src/value/proofs/binary.vibe" },
+  { path: "apps/slopbot/src/value/proofs/blob.vibe" },
+  { path: "apps/slopbot/src/value/proofs/changes.vibe" },
+  { path: "apps/slopbot/src/value/proofs/comparisons.vibe" },
+  { path: "apps/slopbot/src/value/proofs/counts.ts" },
+  { path: "apps/slopbot/src/value/proofs/encoding.ts" },
+  { path: "apps/slopbot/src/value/proofs/gitObject.ts" },
+  { path: "apps/slopbot/src/value/proofs/jsonDigest.contract.ts" },
+  { path: "apps/slopbot/src/value/proofs/jsonDigest.ts" },
+  { path: "apps/slopbot/src/value/proofs/manifest.contract.ts" },
+  { path: "apps/slopbot/src/value/proofs/manifest.ts" },
+  { path: "apps/slopbot/src/value/proofs/negotiatedDiff.ts" },
+  { path: "apps/slopbot/src/value/proofs/patch.ts" },
+  { path: "apps/slopbot/src/value/proofs/patchReplay.ts" },
+  { path: "apps/slopbot/src/value/proofs/reads.vibe" },
+  { path: "apps/slopbot/src/value/proofs/recoverDiff.vibe" },
+  { path: "apps/slopbot/src/value/proofs/recovery.vibe" },
+  { path: "apps/slopbot/src/value/proofs/tree.vibe" },
   { path: "apps/slopbot/src/value/retained/binding.ts" },
   { path: "apps/slopbot/src/value/retained/copy.vibe" },
   { path: "apps/slopbot/src/value/retained/copyRules.ts" },
   { path: "apps/slopbot/src/value/retained/reference.vibe" },
+  { path: "apps/slopbot/src/value/workUnits/acceptance.vibe" },
+  { path: "apps/slopbot/src/value/workUnits/native.vibe" },
+  { path: "apps/slopbot/src/value/workUnits/retention.vibe" },
 ]
 export const implementationMemoAuditOneIn = 50
 export const implementationMemoChangedCodeAuditOneIn = 10
 export const implementationMemoRulesVersion = 1
 export const IMPLEMENTATION_MEMO_RULES_VERSION = implementationMemoRulesVersion
 export const slowAttributionMs = 3 * 60 * 1000
+export const attributionReadLimit = 512
+const registeredLimit = 4096
+const epochInstant = "1970-01-01T00:00:00.000Z"
 
 const nodeId = /^[A-Za-z0-9_=+/-]{1,128}$/u
 const sha = /^[a-f0-9]{40}$/u
 const codeDigestPattern = /^[a-f0-9]{64}$/u
+const readAnswer = /^(?:[a-f0-9]{64}|absent|refused-422|unavailable-301|unavailable-404)$/u
 const pullStates: ReadonlyArray<string> = ["OPEN", "CLOSED", "MERGED"]
 const topNotReusable = 20
 
@@ -54,6 +83,10 @@ export interface AttributionReferenceDependency {
   readonly repository: Readonly<Record<string, unknown>>
 }
 
+export type AttributionReadDependency =
+  | { readonly kind: "get"; readonly path: string; readonly answer: string }
+  | { readonly kind: "graphql"; readonly query: string; readonly variables: Readonly<Record<string, unknown>>; readonly answer: string }
+
 export type AuthorRow = readonly [sha: string, actorNodeId: string, originalPullRequestId: string, originalPullRequestUrl: string, originalCommitSha: string]
 
 export type AttributionMemoResult =
@@ -69,6 +102,7 @@ export interface AttributionMemoFence {
   readonly updatedAt: string
   readonly repositoryNodeId: string
   readonly eligibleCommitShas: ReadonlyArray<string>
+  readonly registered?: string
 }
 
 export interface AttributionMemoEntry {
@@ -78,6 +112,7 @@ export interface AttributionMemoEntry {
   readonly pulls: ReadonlyArray<AttributionPullDependency>
   readonly references: ReadonlyArray<AttributionReferenceDependency>
   readonly incoming: ReadonlyArray<string>
+  readonly reads: ReadonlyArray<AttributionReadDependency>
   readonly result: AttributionMemoResult
 }
 
@@ -145,12 +180,17 @@ function fenceKey(fence: AttributionMemoFence) {
   return canonicalJson({ ...fence, eligibleCommitShas: [...fence.eligibleCommitShas].sort() })
 }
 
+function unregistered({ registered: _, ...fence }: AttributionMemoFence): AttributionMemoFence {
+  return fence
+}
+
 export function sameFence(left: AttributionMemoFence, right: AttributionMemoFence) {
+  if (left.registered === undefined || right.registered === undefined) return fenceKey(unregistered(left)) === fenceKey(unregistered(right))
   return fenceKey(left) === fenceKey(right)
 }
 
 function versionKey(entry: AttributionMemoEntry) {
-  return canonicalJson({ fence: fenceKey(entry.fence), pulls: entry.pulls, references: entry.references, incoming: entry.incoming })
+  return canonicalJson({ fence: fenceKey(entry.fence), pulls: entry.pulls, references: entry.references, incoming: entry.incoming, reads: entry.reads })
 }
 
 effect function objectAt(value: unknown, path: string) {
@@ -188,9 +228,11 @@ effect function commitLineAt(value: unknown, index: number) {
   return [repository, commit, oid, try count(additions, path), try count(deletions, path)] satisfies CommitLineRow
 }
 
-effect function fenceAt(value: unknown, path: string) {
+effect function fenceAt(value: unknown, path: string, recordsReads: boolean) {
   const fence = try objectAt(value, `${path}.fence`)
-  try exactKeys(fence, ["number", "url", "headRefOid", "mergedAt", "updatedAt", "repositoryNodeId", "eligibleCommitShas"], `${path}.fence`)
+  const registered = fence.registered
+  try exactKeys(fence, ["number", "url", "headRefOid", "mergedAt", "updatedAt", "repositoryNodeId", "eligibleCommitShas", ...(recordsReads && registered !== undefined ? ["registered"] : [])], `${path}.fence`)
+  if (registered !== undefined && (typeof registered !== "string" || registered === "" || registered.length > registeredLimit)) throw invalid(`${path}.fence.registered`)
   const eligible = fence.eligibleCommitShas
   if (!Array.isArray(eligible) || eligible.length === 0 || !eligible.every(isSha)) throw invalid(`${path}.fence.eligibleCommitShas`)
   const { headRefOid, mergedAt, updatedAt, repositoryNodeId } = fence
@@ -203,6 +245,7 @@ effect function fenceAt(value: unknown, path: string) {
     updatedAt,
     repositoryNodeId,
     eligibleCommitShas: [...(eligible as ReadonlyArray<string>)],
+    ...(typeof registered === "string" ? { registered } : {}),
   } satisfies AttributionMemoFence
 }
 
@@ -235,6 +278,28 @@ effect function referencesAt(value: unknown, path: string) {
   return references
 }
 
+effect function readsAt(value: unknown, path: string) {
+  if (!Array.isArray(value) || value.length > attributionReadLimit) throw invalid(`${path}.reads`)
+  const reads: AttributionReadDependency[] = []
+  for (const [index, read] of (value as ReadonlyArray<unknown>).entries()) {
+    const at = `${path}.reads[${index}]`
+    const item = try objectAt(read, at)
+    const { answer } = item
+    if (typeof answer !== "string" || !readAnswer.test(answer)) throw invalid(`${at}.answer`)
+    if (item.kind === "get") {
+      try exactKeys(item, ["kind", "path", "answer"], at)
+      const target = try text(item.path, `${at}.path`)
+      if (!target.startsWith("/")) throw invalid(`${at}.path`)
+      reads.push({ kind: "get", path: target, answer })
+      continue
+    }
+    if (item.kind !== "graphql") throw invalid(`${at}.kind`)
+    try exactKeys(item, ["kind", "query", "variables", "answer"], at)
+    reads.push({ kind: "graphql", query: try text(item.query, `${at}.query`, 8192), variables: try objectAt(item.variables, `${at}.variables`), answer })
+  }
+  return reads
+}
+
 effect function resultAt(value: unknown, path: string) {
   const result = try objectAt(value, `${path}.result`)
   if (result.kind === "none") {
@@ -264,19 +329,29 @@ effect function resultAt(value: unknown, path: string) {
   return { kind: "authors", authors } satisfies AttributionMemoResult
 }
 
-effect function entryAt(value: unknown, index: number, v1ComputedAt: string | null) {
+effect function entryAt(value: unknown, index: number, v1ComputedAt: string | null, recordsReads: boolean) {
   const path = `attributions[${index}]`
   const entry = try objectAt(value, path)
-  try exactKeys(entry, ["outcomeId", ...(v1ComputedAt === null ? ["computedAt"] : []), "fence", "pulls", "references", "incoming", "result"], path)
+  try exactKeys(entry, ["outcomeId", ...(v1ComputedAt === null ? ["computedAt"] : []), "fence", "pulls", "references", "incoming", ...(recordsReads ? ["reads"] : []), "result"], path)
   const computedAt = v1ComputedAt ?? entry.computedAt
   if (!isoInstant(computedAt)) throw invalid(`${path}.computedAt`)
-  const fence = try fenceAt(entry.fence, path)
+  const fence = try fenceAt(entry.fence, path, recordsReads)
   const pulls = try pullsAt(entry.pulls, path)
   const references = try referencesAt(entry.references, path)
   const incoming = entry.incoming
   if (!Array.isArray(incoming) || !incoming.every((source) => typeof source === "string")) throw invalid(`${path}.incoming`)
+  const reads = recordsReads ? try readsAt(entry.reads, path) : []
+  if (reads.length > 0 && fence.registered === undefined) throw invalid(`${path}.fence.registered`)
   const result = try resultAt(entry.result, path)
-  return { outcomeId: try text(entry.outcomeId, `${path}.outcomeId`, 128), computedAt, fence, pulls, references, incoming: [...(incoming as ReadonlyArray<string>)], result } satisfies AttributionMemoEntry
+  return { outcomeId: try text(entry.outcomeId, `${path}.outcomeId`, 128), computedAt, fence, pulls, references, incoming: [...(incoming as ReadonlyArray<string>)], reads, result } satisfies AttributionMemoEntry
+}
+
+export effect function memoAccepts(entry: AttributionMemoEntry) {
+  const { computedAt: _, ...recorded } = entry
+  const written = parsedJson(JSON.stringify(recorded))
+  if ("failure" in written) return false
+  const read: AttributionMemoEntry | undefined = entryAt(written.value, 0, epochInstant, true) catch () => undefined
+  return read !== undefined
 }
 
 export effect function parseCollectionMemo(source: string, byteLength: number) {
@@ -285,7 +360,8 @@ export effect function parseCollectionMemo(source: string, byteLength: number) {
   if ("failure" in parsed) throw new MemoInvalid({ message: parsed.failure })
   const value = try objectAt(parsed.value, "memo")
   const v1 = value.format === collectionMemoFormatV1
-  if (!v1 && value.format !== collectionMemoFormat) throw invalid("unsupported format")
+  const recordsReads = value.format === collectionMemoFormat
+  if (!v1 && !recordsReads && value.format !== collectionMemoFormatV2) throw invalid("unsupported format")
   try exactKeys(value, ["format", "producedAt", "cutoffAt", "lastFullAt", "attributionCodeDigest", ...(v1 ? [] : ["attributionRulesVersion"]), "commitLines", "attributions"], "memo")
   const rawRulesVersion = v1 ? 1 : value.attributionRulesVersion
   if (typeof rawRulesVersion !== "number" || !Number.isSafeInteger(rawRulesVersion) || rawRulesVersion < 1) throw invalid("attribution rules version")
@@ -296,7 +372,7 @@ export effect function parseCollectionMemo(source: string, byteLength: number) {
   const lines: CommitLineRow[] = []
   for (const [index, row] of (commitLines as ReadonlyArray<unknown>).entries()) lines.push(try commitLineAt(row, index))
   const entries: AttributionMemoEntry[] = []
-  for (const [index, entry] of (attributions as ReadonlyArray<unknown>).entries()) entries.push(try entryAt(entry, index, v1 ? lastFullAt : null))
+  for (const [index, entry] of (attributions as ReadonlyArray<unknown>).entries()) entries.push(try entryAt(entry, index, v1 ? lastFullAt : null, recordsReads))
   for (const entry of entries) {
     if (Date.parse(entry.computedAt ?? "") > Date.parse(producedAt)) throw invalid("an attribution was computed after the memo")
   }

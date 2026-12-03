@@ -8,6 +8,7 @@ import type { Held } from "../runtime/config.vibe"
 import { type TokenFact, type VaultFact, holdingKind } from "../runtime/reviewed.vibe"
 import { ConversionChain, safeNumber, tokenScale } from "../conversion/chain.vibe"
 import { type Session, step } from "../conversion/session.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 export error ReceiptUnrepresentable { token: string; receipt: string }
 export error BalanceUnrepresentable { token: string }
@@ -43,21 +44,21 @@ export effect function observed(network: EnabledNetwork, held: Held, tokens: Rea
   const position = new Map(tokens.map((token, index) => [token.address, index + 1]))
   const native = new Set(tokens.filter((token) => token.asset === "NativeAsset").map((token) => token.address))
   let state: Fee = { ...initial, network: network.network, runtime: held.runtime }
-  for (const token of tokens) state = try apply(state, { type: "addToken", asset: token.asset }, "Worker")
+  for (const token of tokens) state = try apply(state, { type: "addToken", asset: token.asset }, signedIn("Worker"))
   const counted: Array<string> = []
   for (const transfer of income.transfers) {
     if (!native.has(transfer.token)) continue
     const token = position.get(transfer.token) ?? 0
     const receipt = counted.indexOf(transfer.receipt) + 1 || counted.length + 1
     const fact = { receipt, token, amount: try exact(transfer.amount, transfer.token, transfer.receipt), toFeeWallet: true, sameAsset: token > 0, finalized: true }
-    const next = apply(state, { type: "receiveFee", transfer: fact }, "Worker") catch () => undefined
+    const next = apply(state, { type: "receiveFee", transfer: fact }, signedIn("Worker")) catch () => undefined
     if (next === undefined) continue
     state = next
     counted.push(transfer.receipt)
   }
   for (const topUp of income.topUps) {
     const token = position.get(topUp.token) ?? 0
-    const next = apply(state, { type: "receiveTopUp", token, amount: try exact(topUp.amount, topUp.token, "top-up") }, "Worker") catch () => undefined
+    const next = apply(state, { type: "receiveTopUp", token, amount: try exact(topUp.amount, topUp.token, "top-up") }, signedIn("Worker")) catch () => undefined
     if (next !== undefined) state = next
   }
   const observed: Array<Observed> = []

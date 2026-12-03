@@ -1,4 +1,4 @@
-// spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"
+// spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/backend/projectFeed.md, "A feed holds at most five recent posts with at most ten replies each, kept for five minutes"
 import { EdgeCache, cacheKey } from "@repo/platform/cache"
 import { RowMismatch, first, sql } from "@repo/platform/d1"
 import { EnforcementRows } from "@repo/ports/security"
@@ -14,10 +14,10 @@ effect function generations() {
   return found
 }
 
-export effect function cachedPublic<E, R>(build: HttpServerResponse.HttpServerResponse!E!R) {
+export effect function cachedPublic<E, R>(build: HttpServerResponse.HttpServerResponse!E!R, keyed: "address" | "path" = "address") {
   const url = new URL((try HttpServerRequest.HttpServerRequest).originalUrl)
   const { enforcement, registry } = try generations()
-  const key = cacheKey(`${url.origin}/r${registry}${url.pathname}${url.search}`, enforcement)
+  const key = cacheKey(`${url.origin}/r${registry}${url.pathname}${keyed === "address" ? url.search : ""}`, enforcement)
   const cache = try EdgeCache
   const found = try cache.match(key)
   if (found !== undefined) return HttpServerResponse.setHeader(found, "x-slop-cache", "hit")

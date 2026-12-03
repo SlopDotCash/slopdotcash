@@ -15,6 +15,7 @@ import { type EvmReservation, type JournalContext, type JournalKey, type Journal
 import { amountOf } from "../monthly/store.vibe"
 import { AttesterConfig, type Deployment, DeploymentRefused, SignerUnavailable, onChain, reviewedDeployment } from "./evm.vibe"
 import { DeploymentMismatch, verifyEvmDeployment } from "../vault/evmTotals.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 export error MonthlyRefused { reason: string }
 
@@ -139,7 +140,7 @@ export effect function signingFacts(request: AttestationRequest, options: PlanOp
 
 effect function stepped(state: Commitment, events: Event[], event: Event, by: string) {
   events.push(event)
-  return try apply(state, event, by)
+  return try apply(state, event, signedIn(by))
 }
 
 export effect function decide(state: Commitment, view: ChainView, facts: SigningFacts, by: string) {

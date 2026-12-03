@@ -12,6 +12,7 @@ import { type ProjectFacts, assetKeyIn, assetOf, byOf, clockStart, exclusionsOf,
 import { EnforcementRows, type EnforcementScope, type RegistryMirror } from "@repo/ports/security"
 import { accountStanding } from "./facts.vibe"
 import { type ApplicationRow, type Manifest, type ProjectRows, manifestOf, projectReads, projectRows, projectVersion } from "./rows.vibe"
+import { signedIn } from "../../sender.auth.vibe"
 
 export interface Actor {
   readonly githubId: string
@@ -349,10 +350,10 @@ effect function decide(current: Loaded, action: Action) {
   const event = current.event ?? action.event
   let observed = current.state
   for (const observation of action.observations ?? []) {
-    const next = try apply(observed, observation, platform)
+    const next = try apply(observed, observation, signedIn(platform))
     observed = next
   }
-  const after = try apply(observed, event, action.by)
+  const after = try apply(observed, event, signedIn(action.by))
   const at = try isoNow()
   const backend = try backendWrites(current, after, { ...action, event }, at)
   const registryAfter: RegistryMirror = backend.stamped === undefined

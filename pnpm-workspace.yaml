@@ -19,6 +19,7 @@ catalog:
   eslint: ^10.14.0
   eslint-plugin-boundaries: ^7.4.3
   eslint-plugin-react-hooks: ^7.1.1
+  eslint-plugin-react-refresh: ^0.5.8
   happy-dom: ^21.0.4
   jscpd: ^5.4.2
   jsdom: ^31.0.1
@@ -57,6 +58,7 @@ catalog:
   lucide-react: ^1.73.0
   storybook: 10.6.7
   tailwind-merge: ^3.7.0
+  uqr: ^0.1.3
   "@fontsource-variable/bricolage-grotesque": 5.2.10
   "@fontsource/jetbrains-mono": 5.2.8
   # Slop: chain encoding and verification, wallets, Cloudflare tooling, at the versions development pins.
@@ -77,7 +79,7 @@ catalog:
 overrides:
   "@effect/platform-node-shared": 4.1.1
   "@informalsystems/quint>cross-spawn": 7.1.2
-  "@informalsystems/quint>tar": 7.5.21
+  "@informalsystems/quint>tar": 8.0.5
   "@ts-morph/common@0.26.1>minimatch": 11.0.8
   "ws@>=8.0.0 <8.23.0": 8.23.0
   "miniflare@5.20260907.0-alpha>sharp": 0.35.5

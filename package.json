@@ -23,7 +23,7 @@
     "selftest:tools:rest": "node --test --test-skip-pattern=\"^the tools each check catches its own kind of mistake in shard [ab] \" vibestack/selftest.ts",
     "selftest:docs": "node --test --test-name-pattern=\"^the documents name what exists \" vibestack/selftests/docs.ts",
     "selftest:examples": "node --test --test-name-pattern=\"^the standalone examples \" vibestack/selftests/examples.ts",
-    "build": "node vibestack/spec.ts tasks vibestack-studio#build && node -e \"fs.rmSync('dist', { recursive: true, force: true })\" && vibelang -p tsconfig.build.json && node -e \"fs.chmodSync('dist/spec.js', 0o755); fs.mkdirSync('dist/proof', { recursive: true }); fs.copyFileSync('vibestack/proof/lib.dfy', 'dist/proof/lib.dfy'); fs.cpSync('vibestack/std', 'dist/std', { recursive: true }); fs.copyFileSync('vibestack/conformance.ts', 'dist/conformance.ts')\" && node vibestack/studio/pack-page.ts",
+    "build": "node vibestack/spec.ts tasks vibestack-studio#build && node -e \"fs.rmSync('dist', { recursive: true, force: true })\" && vibelang -p tsconfig.build.json && node -e \"fs.chmodSync('dist/spec.js', 0o755); fs.mkdirSync('dist/proof', { recursive: true }); fs.copyFileSync('vibestack/proof/lib.dfy', 'dist/proof/lib.dfy'); fs.cpSync('vibestack/std', 'dist/std', { recursive: true }); fs.copyFileSync('vibestack/conformance.ts', 'dist/conformance.ts'); fs.copyFileSync('vibestack/machine.ts', 'dist/machine.ts'); fs.mkdirSync('dist/remote', { recursive: true }); fs.copyFileSync('vibestack/remote/bootstrap.sh', 'dist/remote/bootstrap.sh'); fs.copyFileSync('vibestack/remote/shim.sh', 'dist/remote/shim.sh')\" && node vibestack/studio/pack-page.ts",
     "pnpm:devPreinstall": "node vibestack/skill-links.ts",
     "prepare": "node vibestack/spec.ts gen --install --skip-gen-on-pack //#build",
     "prepack": "node -e \"fs.rmSync('dist', { recursive: true, force: true })\"",
@@ -54,6 +54,7 @@
     "ai-agents"
   ],
   "bin": {
+    "vibestack": "dist/spec.js",
     "spec": "dist/spec.js"
   },
   "files": [
@@ -71,7 +72,7 @@
     "@effect/platform-node": "4.1.1",
     "@informalsystems/quint": "^0.33.1",
     "effect": "4.1.1",
-    "lemmascript": "^0.6.8",
+    "lemmascript": "0.6.9",
     "playwright": "catalog:",
     "typescript": "^6.0.3",
     "vibelang-runtime": "0.0.13"
@@ -91,6 +92,7 @@
     "eslint-plugin-better-tailwindcss": "catalog:",
     "eslint-plugin-boundaries": "catalog:",
     "eslint-plugin-react-hooks": "catalog:",
+    "eslint-plugin-react-refresh": "catalog:",
     "happy-dom": "catalog:",
     "jscpd": "catalog:",
     "jsdom": "catalog:",
@@ -122,6 +124,8 @@
   "packageManager": "pnpm@10.24.0",
   "exports": {
     "./alchemy": "./vibestack/alchemy.ts",
+    "./chromium": "./vibestack/chromium.ts",
+    "./config": "./vibestack/config.ts",
     "./formal": "./vibestack/formal.ts",
     "./testing": "./vibestack/testing/index.ts",
     "./testing/vitest": "./vibestack/testing/vitest.ts",
@@ -131,12 +135,15 @@
     "./design/eslint": "./vibestack/design/eslint.ts",
     "./design/project": "./vibestack/design/project.ts",
     "./eslint": "./vibestack/eslint.ts",
+    "./vite": "./vibestack/vite.ts",
     "./package.json": "./package.json",
     "./design/tokens": "./vibestack/design/tokens.ts"
   },
   "publishConfig": {
     "exports": {
       "./alchemy": "./dist/alchemy.js",
+      "./chromium": "./dist/chromium.js",
+      "./config": "./dist/config.js",
       "./formal": "./dist/formal.js",
       "./testing": "./dist/testing/index.js",
       "./testing/vitest": "./dist/testing/vitest.js",
@@ -146,6 +153,7 @@
       "./design/eslint": "./dist/design/eslint.js",
       "./design/project": "./dist/design/project.js",
       "./eslint": "./dist/eslint.js",
+      "./vite": "./dist/vite.js",
       "./package.json": "./package.json",
       "./design/tokens": "./dist/design/tokens.js"
     }

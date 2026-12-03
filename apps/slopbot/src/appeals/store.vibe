@@ -10,6 +10,7 @@ import { pointsPerThird, tableVersionOf } from "../closeAttempt/penalty.vibe"
 import type { AppealDueJob } from "../jobs/job.vibe"
 import { actionStatement } from "../publish/actions.vibe"
 import { type CategoryName, categories, findingOf, hundredths } from "../review/verdict.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 export schema AppealRow {
   readonly appeal_key: string
@@ -459,7 +460,7 @@ export effect function commitAppeal(appealKey: string, options: AppealOptions, s
     const writes: Statement[] = []
     for (const step of steps(loaded)) {
       if (step.optional === true && !enabled(appeal, step.event, step.by)) continue
-      const next = try apply(appeal, step.event, step.by)
+      const next = try apply(appeal, step.event, signedIn(step.by))
       writes.push(...(try writesFor(appealKey, options, loaded, appeal, next, step)))
       applied.push(step.event.type)
       appeal = next

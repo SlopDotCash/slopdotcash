@@ -33722,7 +33722,7 @@
         "submit": {
           "status": "gap",
           "spec": "spec/backend/projects.md",
-          "note": "No transition stores a project application with its referrer: the pending application is only an initial value, and the referrer lookup check (existing signed-in, non-conflicted account) appears only as referral-link resolution in spec/backend/referralCodes.md `destination`; add an application-submission transition that records the referrer once and refuses an absent, closed or conflicted referrer."
+          "note": "No transition stores a project application with its referrer: the pending application is only an initial value. Direct creation now refuses an absent or closed referrer (canCreate requires referrerOpen for a named referrer), but no rule refuses a conflicted one; add an application-submission transition that records the referrer once and refuses an absent, closed or conflicted referrer."
         }
       },
       "scenarios": {
@@ -36573,9 +36573,14 @@
           "note": "With the current default off a change after the cutoff commits."
         },
         "cutoffPrecedesCompetingAllocationRefusalTest": {
-          "status": "gap",
+          "status": "rule",
           "spec": "spec/settlement/monthly.md",
-          "note": "Same missing refusal precedence: a write after both a competing change and the cutoff must report cutoff_passed; add the typed refusal reason ordering to the adjust guard."
+          "defs": [
+            "changeRefusal",
+            "lawCutoffPrecedesStaleRead",
+            "changeAllowed"
+          ],
+          "note": "A change written after both a competing change and the cutoff refuses with cutoff_passed, not allocations_changed: the refusal reason checks the cutoff before the read sequence, and the change itself is refused by changeAllowed."
         },
         "cutoffPrecedesFrozenMonthRefusalTest": {
           "status": "gap",

@@ -101,7 +101,7 @@ module node {
 }
 import { type Run, base64, python, removeDirectory, repositoryBytes, runNode, siteDirectory, skillAuthorityPython, treeFiles, urlPath } from node
 
-const frozenTemplateSha256 = "cbd3297446bdab852a20d918609c0d87101eb5d99c8590cedb487ec126ed548c"
+const frozenTemplateSha256 = "9891e3450708cca0ed5c460571f8f5286676e4e0cadd5dfc631f2cb86b941b6f"
 const pinnedCommit = "8660a61214a6427a4e66c540c7dc73d50cc7790b"
 const roles: ReadonlyArray<Role> = ["contributor", "reviewer"]
 const encoder = new TextEncoder()
@@ -488,6 +488,8 @@ it.effect(`A published project carries guides the bootstrap rebuilds from the fr
   const publication = buildProjectPublication({ ...inputs, manifest: guideProject("slopdotcash", true) })
   const checks = [] as Array<unknown>
   for (const prefix of ["", "review-"]) {
+    const role: Role = prefix === "" ? "contributor" : "reviewer"
+    const referencePaths = [...fetched.keys()].filter((path) => path.startsWith(`${templatePaths[role]}/references/`) && path.endsWith(".md"))
     const text = decoder.decode(servedFile(publication, `${prefix}skill-manifest.json`))
     const manifest = try orDie(Schema.decodeUnknownEffect(SkillManifest)(try orDie(Effect.try(() => JSON.parse(text)))))
     const archive = servedFile(publication, `downloads/${manifest.name}.skill`)
@@ -511,6 +513,11 @@ it.effect(`A published project carries guides the bootstrap rebuilds from the fr
       archive: manifest.archive.sha256 === sha256Hex(archive),
       claudeAlias: decoder.decode(servedFile(publication, `${prefix}claude-code.md`)) === decoder.decode(servedFile(publication, `${prefix}claude.md`)),
       mission: decoder.decode(servedFile(publication, `${prefix}mission.md`)).startsWith(renderedSkill),
+      references:
+        referencePaths.every((path) => {
+          const served = servedFile(publication, `${prefix}${path.slice(templatePaths[role].length + 1)}`)
+          return served.byteLength > 0 && decoder.decode(served) === decoder.decode(fetched.get(path) ?? new Uint8Array())
+        }),
       cursorPath: cursorGuide.includes("${HOME}/.cursor/skills"),
       hermesPath: hermesGuide.includes("${HERMES_HOME:-${HOME}/.hermes}/skills"),
       desktopHandoff:
@@ -528,7 +535,7 @@ it.effect(`A published project carries guides the bootstrap rebuilds from the fr
   const tampered = new Map(fetched)
   tampered.set(`${templatePaths.reviewer}/SKILL.md`, encoder.encode("tampered\n"))
   const guide = { rebuilt: true, digest: true, contract: [pinnedCommit, "committed", [...guideRendererPaths], true] }
-  const artifact = { checksum: true, archive: true, claudeAlias: true, mission: true, cursorPath: true, hermesPath: true, desktopHandoff: true }
+  const artifact = { checksum: true, archive: true, claudeAlias: true, mission: true, references: true, cursorPath: true, hermesPath: true, desktopHandoff: true }
   try Effect.try(() => assert.deepStrictEqual(
     {
       paths: publication.kind === "published" ? [...publication.files.keys()] : publication.kind,
@@ -541,7 +548,8 @@ it.effect(`A published project carries guides the bootstrap rebuilds from the fr
       paths: roles.flatMap((role) => {
         const prefix = role === "reviewer" ? "review-" : ""
         const name = generatedSkillName(role, "slopdotcash")
-        return [...["skill.md", "mission.md", "codex.md", "claude.md", "claude-code.md", "cursor.md", "hermes.md", "manual.md", "skill-manifest.json"].map((file) => `${prefix}${file}`), `downloads/${name}.skill`, `downloads/${name}.skill.sha256`]
+        const files = ["skill.md", "mission.md", ...(role === "contributor" ? ["references/security-report.md", "references/session-log.md"] : []), "codex.md", "claude.md", "claude-code.md", "cursor.md", "hermes.md", "manual.md", "skill-manifest.json"]
+        return [...files.map((file) => `${prefix}${file}`), `downloads/${name}.skill`, `downloads/${name}.skill.sha256`]
       }),
       checks: [guide, guide, guide, guide, guide, artifact, guide, guide, guide, guide, guide, artifact],
       unpublished: { kind: "unpublished" },
@@ -926,7 +934,7 @@ const copiedSources = [
 const requirements = "# Slop product requirements\n\n## 6. Funds and payments\n\nEarlier rules.\n\n## 7. Points, discovery, and clear pages\n\nPoints reward accepted work.\n\n### 7.1 Scoring\n\nEach merged pull request scores once.\n\n## 8. Security and private bounties\n\nLater rules.\n"
 
 function pointsDocument(name: string): string {
-  return `# Slop Points\n\nCurrent rules are published from [the canonical PRD, section 7](https://github.com/SlopDotCash/slopdotcash/blob/development/docs/slop-product-requirements.md#7-points-discovery-and-clear-pages).\n\nPoints reward accepted work.\n\n## 7.1 Scoring\n\nEach merged pull request scores once.\n\n## Historical protocol record\n\n[The former ${name} document](https://github.com/SlopDotCash/slopdotcash/blob/ebf468873147a7ec119858915deca6cb3177eb0d/protocol/${name}) is retained at an immutable source revision for historical rules and record formats. Current policy and historical preservation follow the PRD above.\n`
+  return `# Slop Points\n\nCurrent rules are published from [the canonical PRD, section 7](https://github.com/SlopDotCash/slopdotcash/blob/develop/docs/slop-product-requirements.md#7-points-discovery-and-clear-pages).\n\nPoints reward accepted work.\n\n## 7.1 Scoring\n\nEach merged pull request scores once.\n\n## Historical protocol record\n\n[The former ${name} document](https://github.com/SlopDotCash/slopdotcash/blob/ebf468873147a7ec119858915deca6cb3177eb0d/protocol/${name}) is retained at an immutable source revision for historical rules and record formats. Current policy and historical preservation follow the PRD above.\n`
 }
 
 interface GlobalSkill {
@@ -954,8 +962,8 @@ const carriedOutputs: Readonly<Record<string, string>> = {
   "skill-templates/skills/project-contributor-template/SKILL.md": "13f86049ca6614664857619b800671c634b3c80ba073e062aaec51d4a87b8379",
   "skill-templates/skills/project-contributor-template/references/security-report.md": "aac70d663bfe0ff16a124d086588ceb164e466084810306ac607a45826dfea81",
   "skill-templates/skills/project-contributor-template/references/session-log.md": "0da3dd3a52e050df6d0399be72456c34a48980ec9ce954da6e02148a55d2bb00",
-  "skill-templates/skills/project-contributor-template/scripts/live-report.mjs": "d3cb489d78632699d123ffd730c207a97f602868c56e084d33cc3dc8b9f7895a",
-  "skill-templates/skills/project-contributor-template/scripts/run-receipt.mjs": "29e0c8e2e3724f0405503ae9fcc8649c617d55a21967b02fe7b0ede7a6f81a25",
+  "skill-templates/skills/project-contributor-template/scripts/live-report.mjs": "2a7b22d80fcfeb838b3dcf993eaf541fb4b252fbf63f599f7932b8251d70254a",
+  "skill-templates/skills/project-contributor-template/scripts/run-receipt.mjs": "2e0c641ebc082c6b9b9c7fa61bd98ed982f2dcc711796d8e2be22e0e3d7c9227",
   "skill-templates/skills/project-contributor-template/scripts/session-export.mjs": "8ebfc05642ac9e5ea1d7c0681d9fa575ec51ea658284203fd6e8339f186e2821",
   "skill-templates/skills/project-contributor-template/scripts/skill-authority.d.mts": "cbb5b0466305c37007951b25c7d1fcdc0557de690ff93e2d8db59ed4e1b0d8f0",
   "skill-templates/skills/project-contributor-template/scripts/skill-authority.mjs": "ae3fb3861657a4df365e6c12b6acb1607403bac4f3eedc0148f7b51840a64040",
@@ -1657,7 +1665,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
     if (alphaRecord === undefined || pausedRecord === undefined) return try Effect.die(new Error("fixtures were not stored"))
     const alphaBytes = try served(alpha, alphaRecord, 1)
     try same(alphaBytes.actual, alphaBytes.wanted)
-    try same(alphaBytes.paths, ["skill.md", "mission.md", "codex.md", "claude.md", "claude-code.md", "cursor.md", "hermes.md", "manual.md", "skill-manifest.json", "downloads/contribute-to-alpha.skill", "downloads/contribute-to-alpha.skill.sha256", "review-skill.md", "review-mission.md", "review-codex.md", "review-claude.md", "review-claude-code.md", "review-cursor.md", "review-hermes.md", "review-manual.md", "review-skill-manifest.json", "downloads/review-alpha-contributions.skill", "downloads/review-alpha-contributions.skill.sha256"])
+    try same(alphaBytes.paths, ["skill.md", "mission.md", "references/security-report.md", "references/session-log.md", "codex.md", "claude.md", "claude-code.md", "cursor.md", "hermes.md", "manual.md", "skill-manifest.json", "downloads/contribute-to-alpha.skill", "downloads/contribute-to-alpha.skill.sha256", "review-skill.md", "review-mission.md", "review-codex.md", "review-claude.md", "review-claude-code.md", "review-cursor.md", "review-hermes.md", "review-manual.md", "review-skill-manifest.json", "downloads/review-alpha-contributions.skill", "downloads/review-alpha-contributions.skill.sha256"])
     const pausedBytes = try served(pausedTool, pausedRecord, 1)
     try same(pausedBytes.actual, pausedBytes.wanted)
     const aliases = try.all [call("/projects/alpha/SKILL.md"), call("/projects/alpha/review/SKILL.md")]

@@ -61,7 +61,7 @@ export interface WantedFacts {
 function labelEventsOf(events: ReadonlyArray<WantedEventRead>, labelName: string): LabelEvent[] {
   return events.flatMap((event) => {
     const at = secondsOf(event.createdAt)
-    return event.label?.name === labelName && at > 0 ? [{ label: labelName, added: event.__typename === "LabeledEvent", at }] : []
+    return event.label?.name.toLowerCase() === labelName && at > 0 ? [{ label: labelName, added: event.__typename === "LabeledEvent", at }] : []
   })
 }
 

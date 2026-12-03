@@ -21,7 +21,7 @@ import { ProjectRow, adminProjectView, boundedText, moderation, positiveInteger,
 import { enforcementState } from "../enforcement/views.vibe"
 
 const bodyBytes = 65536
-const registryFacts = ["status", "listingTier", "steward", "participation", "terms"]
+const registryFacts = ["status", "listingTier", "steward", "participation"]
 const manifestRows = putAdminProjectsByIdManifest
 
 effect function listProjects(actor: Actor) {

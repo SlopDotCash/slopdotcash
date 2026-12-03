@@ -211,22 +211,26 @@ effect function receiptTerms(cases: Cases.Shape) {
   const terms = (try read(maintainer, paidCase)).value?.case as Readonly<Record<string, unknown>> | undefined
   const decided = stateOf(try act(maintainer, paidCase, "decide", decision("stale-oracle-price")))
   const later = try act(maintainer, paidCase, "award", amount("2000000"))
+  const rolledDeadline = try act(maintainer, paidCase, "award", { ...amount("1000000"), paymentDeadline: "2099-02-29T00:00:00.000Z" })
   const awarded = stateOf(try act(maintainer, paidCase, "award", amount("1000000")))
   const direct = try promise(() => rows(world, "SELECT gross_base, root_cause_key FROM security_direct_awards WHERE case_id=?", paidCase))
+  const deadline = try promise(() => rows(world, "SELECT payment_deadline FROM security_cases WHERE id=?", paidCase))
   const unpaidDecided = stateOf(try act(maintainer, unpaidCase, "decide", decision("fee-rounding-bypass")))
   const unpaidAward = try act(maintainer, unpaidCase, "award", amount("1000000"))
   const unpaidRow = try promise(() => rows(world, "SELECT award_state, terms, policy_revision FROM security_cases WHERE id=?", unpaidCase))
   try same({
     edited,
     terms: { gross: (terms?.terms as Readonly<Record<string, unknown>> | undefined)?.grossMinor, revision: terms?.policyRevision, award: terms?.awardState },
-    decided, later: later.refused, awarded, direct, unpaidDecided, unpaidAward: unpaidAward.refused, unpaidRow,
+    decided, later: later.refused, rolledDeadline: rolledDeadline.refused, awarded, direct, deadline, unpaidDecided, unpaidAward: unpaidAward.refused, unpaidRow,
   }, {
     edited: [{ revision: 2, gross: "2000000" }],
     terms: { gross: "1000000", revision: 1, award: "pending" },
     decided: { receipt: "confirmed", award: "pending", appeal: "none", review: "not-applicable", related: "unrelated" },
     later: [409, "award_amount_mismatch", "Choose the published award amount or no award for this program."],
+    rolledDeadline: [400, "invalid_request", "paymentDeadline must be a future UTC time"],
     awarded: { receipt: "confirmed", award: "approved", appeal: "none", review: "not-applicable", related: "unrelated" },
     direct: [{ gross_base: "1000000", root_cause_key: "stale-oracle-price" }],
+    deadline: [{ payment_deadline: "2099-01-01T00:00:00.000Z" }],
     unpaidDecided: { receipt: "confirmed", award: "not-applicable", appeal: "none", review: "not-applicable", related: "unrelated" },
     unpaidAward: [409, "action_not_allowed", "The case does not allow award in its current state"],
     unpaidRow: [{ award_state: "not-applicable", terms: null, policy_revision: 1 }],
@@ -379,11 +383,13 @@ effect function legacyReceipts(cases: Cases.Shape) {
   const notMaintainer = try createdAs(finance, record)
   const unconfirmed = try createdAs(maintainer, { ...record, confirmation: false })
   const own = try createdAs(maintainer, { ...record, reporterGithubId: maintainer, reporterGithubLogin: "maintainer" })
+  const rolledOver = try createdAs(maintainer, { ...record, receivedAt: "2025-02-29T12:00:00.000Z" })
   cases.fake.reply(draftAbout("skips the pause flag"), { text: proposalAbout("Queued withdrawals settle while the vault is paused.") })
   const recorded = try createdAs(maintainer, record)
   const replayed = try createdAs(maintainer, record)
   try settledWork(cases)
   const [recordedCase] = try casesOf(cases, recordedReporter)
+  try orDie(Effect.try(() => Object.assign(cases.github.world.repo("slop-test/intake").advisories.find((found) => found.ghsaId === recordedAdvisory) ?? {}, { submission: null })))
   const analysed = try act(maintainer, String(recordedCase?.id ?? ""), "analyze")
   const recordedView = (try read(maintainer, String(recordedCase?.id ?? ""))).value?.case as { readonly analysis: { readonly summary: string | null; readonly sourceReportVersion: number | null } | null } | undefined
 
@@ -408,6 +414,12 @@ effect function legacyReceipts(cases: Cases.Shape) {
   try orDie(Effect.try(() => cases.github.failNext(advisoryList, { status: 403, message: "Resource not accessible by integration" })))
   const unreadable = try act(claimant, claimedId, "check-receipt")
   const afterUnreadable = try casesOf(cases, claimant)
+  const midnight = new Date()
+  const dayBefore = new Date(Date.UTC(midnight.getUTCFullYear(), midnight.getUTCMonth(), midnight.getUTCDate()) - 86_400_000).toISOString().slice(0, 10)
+  const receiptOf = () => promise(() => rows(cases.world, "SELECT submission_state, received_at, received_at_source FROM security_cases WHERE id=?", claimedId))
+  const beforeRolledOver = try receiptOf()
+  const linkRolledOver = try act(maintainer, claimedId, "verify-link", { receivedAt: `${dayBefore}T24:00:00.000Z`, confirmation: true })
+  const afterRolledOver = try receiptOf()
   const byReporter = try act(claimant, claimedId, "check-receipt")
   const byMaintainer = try act(maintainer, mismatchedId, "check-receipt")
   try settledWork(cases)
@@ -415,23 +427,25 @@ effect function legacyReceipts(cases: Cases.Shape) {
   const importedCases = [...try casesOf(cases, importedReporter), ...try casesOf(cases, secondImported)]
 
   try same({
-    record: [notMaintainer, unconfirmed, own, recorded, replayed],
+    record: [notMaintainer, unconfirmed, own, rolledOver, recorded, replayed],
     recordedCase: [recordedCase?.submission_state, recordedCase?.received_at_source ?? null],
     recordedAnalysis: [analysed.refused, recordedView?.analysis?.summary, recordedView?.analysis?.sourceReportVersion],
     imports: [importRefused, imported, reimported],
     importedCases: importedCases.map((found) => [found.submission_state, found.received_at_source]),
     offered: offered?.allowedActions.includes("check-receipt"),
     unreadable: [unreadable.refused?.slice(0, 2), afterUnreadable.map((found) => found.submission_state)],
+    verifyLink: [linkRolledOver.refused?.slice(0, 2), afterRolledOver],
     checked: [byReporter.refused, byMaintainer.refused],
     settled: settled.map((found) => [found.submission_state, found.received_at_source]),
   }, {
-    record: [[403, "forbidden"], [400, "confirmation_required"], [403, "conflicted"], [201], [200]],
+    record: [[403, "forbidden"], [400, "confirmation_required"], [403, "conflicted"], [400, "invalid_request"], [201], [200]],
     recordedCase: ["verified", null],
     recordedAnalysis: [undefined, "Queued withdrawals settle while the vault is paused.", 1],
     imports: [[403, "forbidden"], [200], [200]],
     importedCases: [["verified", "github-verified"], ["verified", "github-verified"]],
     offered: true,
     unreadable: [[503, "receipt_check_unavailable"], ["claimed"]],
+    verifyLink: [[400, "invalid_request"], beforeRolledOver],
     checked: [undefined, undefined],
     settled: [["verified", "github-verified"], ["link-rejected", null]],
   })
@@ -501,6 +515,22 @@ effect function listedAtOnce(cases: Cases.Shape) {
   )
 }
 
+effect function claimBeforeProgram(cases: Cases.Shape) {
+  const earlyClaimant = "409"
+  try orDie(Effect.try(() => cases.github.world.addUser({ id: Number(earlyClaimant), login: loginOf(earlyClaimant) })))
+  const advisory = try advisoryBy(cases, earlyClaimant, "Bridge relayer accepts a replayed withdrawal proof")
+  keys += 1
+  try createdAs(earlyClaimant, { mode: "claim", projectId: paid, advisory, idempotencyKey: `cases-claim-key-${keys}`.padEnd(20, "0") })
+  const [claimed] = try casesOf(cases, earlyClaimant)
+  const id = String(claimed?.id ?? "")
+  const verified = try act(maintainer, id, "verify-link", { receivedAt: "2020-01-02T03:04:05.000Z", confirmation: true })
+  const row = try promise(() => rows(cases.world, "SELECT submission_state, received_at, policy_revision, terms, award_state FROM security_cases WHERE id=?", id))
+  try same({ verified: verified.refused, row }, {
+    verified: undefined,
+    row: [{ submission_state: "verified", received_at: "2020-01-02T03:04:05.000Z", policy_revision: null, terms: null, award_state: "not-applicable" }],
+  })
+}
+
 layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
   it.effect('Receipt-time terms stay frozen and an unpaid receipt creates no award (spec/security/terms.md, "A fixed offer permits its receipt-time gross amount or no award"; spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"; spec/security/cases.md, "An award commits only under paid terms, eligibility and project clearance")', () => effect {
     const cases = try Cases
@@ -533,6 +563,13 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const cases = try Cases
     provide shellOf(cases) {
       try legacyReceipts(cases)
+    }
+  })
+
+  it.effect('A maintainer verifies a claimed link received before the project\'s first program revision under unpaid terms (spec/security/cases.md, "A case is received once, from a Slop receipt, a verified GitHub receipt or a confirmed legacy claim")', () => effect {
+    const cases = try Cases
+    provide shellOf(cases) {
+      try claimBeforeProgram(cases)
     }
   })
 
