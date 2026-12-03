@@ -18839,7 +18839,7 @@
     },
     {
       "path": "spec/points/census.md",
-      "sha256": "6f0b0be22f2ef36bae534397322410aefb3026b48eb3e336e601b36cdfa3b13f",
+      "sha256": "95dc404b925b10681568381d3390b506d6ddae37dcf530d08815853b7325d3cb",
       "module": "points__census",
       "stories": [
         {
@@ -18848,7 +18848,7 @@
         },
         {
           "heading": "Story: Reapply the current bands to eligible unpaid September and October work only",
-          "line": 525
+          "line": 539
         }
       ],
       "rules": [
@@ -18978,6 +18978,11 @@
             "lawFirstAttemptHoldNeedsEveryProbe",
             "lawRecollectionHoldsOnOneProbe",
             "lawUnprobedMemberNeverHeld",
+            "MemberState",
+            "JointOutcome",
+            "jointOutcome",
+            "lawReopenedMemberHoldsItsRecord",
+            "lawClosedMemberIsConsumed",
             "lawSpendKeepsCapAndReserve",
             "lawWaitsOnceForAReset",
             "lawResetStillShortStops",
@@ -18987,12 +18992,13 @@
             "costValues",
             "remainingValues",
             "attemptValues",
-            "agreeingProbesValues"
+            "agreeingProbesValues",
+            "memberStateValues"
           ]
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / A split Search range whose children disagree with the parent count is repeated once",
-          "line": 365,
+          "line": 379,
           "definitions": [
             "searchSafeResultLimit",
             "minimumSearchSliceMs",
@@ -19025,7 +19031,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / An optional discussion probe starts only with two available points and never waits for quota to probe",
-          "line": 438,
+          "line": 452,
           "definitions": [
             "probeCost",
             "ProbeAnswer",
@@ -19044,7 +19050,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / Simulation samples include repeated cursors, count changes and blocked items",
-          "line": 478,
+          "line": 492,
           "definitions": [
             "human",
             "emptyPage",
@@ -19062,7 +19068,7 @@
         },
         {
           "heading": "Story: Reapply the current bands to eligible unpaid September and October work only / The band reapplication touches only eligible unpaid work from 1 September through 31 October 2026",
-          "line": 531,
+          "line": 545,
           "definitions": [
             "AwardStage",
             "BandedWork",
@@ -19100,7 +19106,7 @@
         },
         {
           "target": "./ingestion.md",
-          "line": 313
+          "line": 318
         }
       ]
     },

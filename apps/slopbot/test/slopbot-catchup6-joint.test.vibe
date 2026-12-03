@@ -247,6 +247,33 @@ describe('Recover complete history at a fixed sequence boundary (spec/slopbot/va
     }
   })
 
+  it.live("a joint member its author reopened holds the work unit and never stops the collection", () => effect {
+    provide webCrypto {
+      const world = try seeded()
+      const outcome = try outcomeOf(world, 1)
+      const git = world.fake.world
+      const branch = try Effect.try(() => git.addCommit(repository, { branch: "reopened", parents: [world.base], message: "Reopened widget", author: "grace", date: "2026-11-05T09:00:00Z", files: { "reopened.txt": "reopened\n" } }))
+      try Effect.try(() => git.addPull({ repo: repository, number: 6, author: "grace", title: "Reopened widget", createdAt: "2026-11-05T10:00:00Z", headSha: branch, commits: [branch], state: "open", files: [{ path: "reopened.txt", status: "added", additions: 1, deletions: 0, patch: "@@ -0,0 +1 @@\n+reopened" }] }))
+      const reopened = try Effect.try(() => git.pull(repository, 6).nodeId)
+      const rows = try journalRows([recordOf(world, [bindingOf(world, outcome.id, 1), bindingOf(world, reopened, 6)])])
+      const feed: Feed = { joint: new Map([[1, rows]]), single: new Map() }
+      const asked: string[][] = []
+      const held = try collected(world, feed, { value: [outcome], attribution: [], unavailableJointSources: probeOf(asked, () => []) })
+      const digest = rows[0]?.record_digest ?? ""
+      try same({
+        kind: held.kind,
+        asked,
+        held: "inputs" in held ? held.inputs.heldWorkUnits : [],
+        joint: jointOf(held),
+      }, {
+        kind: "loaded",
+        asked: [[reopened]],
+        held: [{ recordDigest: digest, sourceNodeIds: [outcome.id, reopened].sort(), unavailableNodeIds: [reopened] }],
+        joint: [[outcome.id, "unresolved", true, digest], [reopened, "unresolved", true, digest]],
+      })
+    }
+  })
+
   it.live("a merge source that needs a full diff goes to public Git object recovery and fails closed when the objects cannot be acquired", () => effect {
     provide webCrypto {
       const world = try seeded()
