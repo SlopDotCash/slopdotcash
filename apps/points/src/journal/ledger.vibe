@@ -56,6 +56,7 @@ export interface Opened { readonly machine: Machine.Shape; readonly names: Names
 
 const categories: Readonly<Record<string, Category>> = {
   "merged-pull-request": "MergedWork",
+  "trace-doubling": "TraceDoubling",
   "resolved-issue": "ResolvedIssue",
   "material-test-change": "MaterialTest",
   evidence: "Evidence",
@@ -355,8 +356,11 @@ export effect function projected(store: Store, scope: Scope) {
   for (const award of awards) {
     const name = store.unitOfKey.get(award.key)
     const unit = name === undefined ? undefined : unitIds.get(name)
+    const doubled = award.category === "trace-doubling" ? unitIds.get(unitName(award)) ?? 0 : undefined
     const key: AwardKey = unit !== undefined
       ? { project: award.projectId, actor: 0, category: "MergedWork", source: unit, workUnit: unit }
+      : doubled !== undefined
+      ? { project: award.projectId, actor: actors.get(award.actor.id) ?? 0, category: "TraceDoubling", source: doubled, workUnit: doubled }
       : {
         project: award.projectId, actor: actors.get(award.actor.id) ?? 0, category: categoryOf(award.category),
         source: sources.get(view === undefined ? award.sourceId : viewSource(view, award)) ?? 0,

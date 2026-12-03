@@ -1,6 +1,6 @@
 // spec/frontend/projections.md, "Story: Let anyone fund a project from its public page and see who funded"; spec/settlement/vaultDeposits.md, "The funders read lists the newest 50 deposits with the full count and names a depositor only by one public, open, wallet-signed registration"
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
-import { Button, DataState, ExternalLink, ListItem, NetworkMark, Spinner, TokenAmount } from "@repo/ui";
+import { Button, DataState, ExternalLink, ListItem, NetworkMark, Skeleton, TokenAmount } from "@repo/ui";
 import { ExternalLink as LinkOut } from "lucide-react";
 import { useState } from "react";
 import { type FundersView, noFundersText } from "../../../../gen/frontend__projections.ts";
@@ -115,7 +115,7 @@ export function VaultFunders({ view, funders, onRetry }: VaultFundersProps) {
       ) : view === "NoFunders" ? (
         <p className="text-sm text-muted-foreground">{noFundersText}</p>
       ) : view === "FundersLoading" || list === null ? (
-        <Spinner size="sm" label="Loading funders" />
+        <Skeleton shape="list" label="Loading funders" />
       ) : view === "FundersStale" ? (
         <DataState status="Stale" onRetry={onRetry} retryLabel="Retry funders">
           {list}

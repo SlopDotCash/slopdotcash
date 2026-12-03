@@ -40,25 +40,52 @@ const changeTypes: ReadonlyMap<string, ChangeType> = new Map([
 
 const guideLabels = [changeTypesLabel, ...allFields.filter((field) => field !== "UiScreenshots").map((field) => fieldLabels[field])].map((label) => `${label}:`);
 
+function stripHtmlComments(line: string, inComment: boolean): { readonly text: string; readonly inComment: boolean } {
+  let cursor = 0;
+  let open = inComment;
+  let visible = "";
+  while (cursor < line.length) {
+    if (open) {
+      const close = line.indexOf("-->", cursor);
+      if (close === -1) return { text: visible, inComment: true };
+      cursor = close + 3;
+      open = false;
+      continue;
+    }
+    const start = line.indexOf("<!--", cursor);
+    if (start === -1) return { text: visible + line.slice(cursor), inComment: false };
+    visible += line.slice(cursor, start);
+    cursor = start + 4;
+    open = true;
+  }
+  return { text: visible, inComment: open };
+}
+
 function visibleLines(markdown: string): string[] {
   let fence: string | undefined;
-  return markdown
-    .replace(/<!--[\s\S]*?(?:-->|$)/gu, "")
-    .split(/\r?\n/u)
-    .map((rawLine) => {
-      const line = rawLine.trimEnd();
+  let inComment = false;
+  return markdown.split(/\r?\n/u).map((rawLine) => {
+    const line = rawLine.trimEnd();
+    if (fence !== undefined) {
       const delimiter = /^ {0,3}(`{3,}|~{3,})(.*)$/u.exec(line);
-      if (fence !== undefined) {
-        const closing = delimiter?.[1];
-        if (closing?.startsWith(fence) && delimiter?.[2]?.trim() === "") fence = undefined;
-        return "";
-      }
-      if (delimiter?.[1]) {
-        fence = delimiter[1];
-        return "";
-      }
-      return line;
-    });
+      const closing = delimiter?.[1];
+      if (closing?.startsWith(fence) && delimiter?.[2]?.trim() === "") fence = undefined;
+      return "";
+    }
+    if (inComment) {
+      const stripped = stripHtmlComments(line, true);
+      inComment = stripped.inComment;
+      return stripped.text.trimEnd();
+    }
+    const delimiter = /^ {0,3}(`{3,}|~{3,})(.*)$/u.exec(line);
+    if (delimiter?.[1]) {
+      fence = delimiter[1];
+      return "";
+    }
+    const stripped = stripHtmlComments(line, false);
+    inComment = stripped.inComment;
+    return stripped.text.trimEnd();
+  });
 }
 
 function evidenceSection(lines: string[]): string[] {

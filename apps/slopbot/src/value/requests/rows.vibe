@@ -1,4 +1,4 @@
-// spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "Blocked outcomes back off, transient ones wait an hour, final ones stop"; spec/slopbot/assessmentInbox.md, "Only a matching accepted final outcome at or after the gap resolves it"
+// spec/slopbot/valueRequests.md, "A request claimed three times without an outcome ends as exhausted attempts"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "Blocked outcomes back off, transient ones wait an hour, final ones stop"; spec/slopbot/assessmentInbox.md, "Only a matching accepted final outcome at or after the gap resolves it"
 import { millisOf } from "@repo/platform/clock"
 import { RowMismatch, type Statement, sql } from "@repo/platform/d1"
 import { type Delivery, type Outcome, type ProcState, leaseSeconds } from "../../../gen/slopbot__valueRequests.effect.vibe"
@@ -19,6 +19,7 @@ export schema DeliveryRow {
   updated_at: string | null
   attempts: number | null
   incomplete_since: string | null
+  unfinished_claims: number | null
 }
 
 export type Unit = "seconds" | "millis"
@@ -48,13 +49,13 @@ const stateCodes = new Map(Object.entries(stateNames).map(([code, name]) => [nam
 
 export function deliveriesWhere(scope: Statement, processed: Statement = sql`LEFT JOIN`): Statement {
   return sql`SELECT r.delivery_id, r.installation_id, r.repository_id, r.owner, r.repo, r.pull_request_number, r.received_at,
-      p.claim_token, p.lease_until, p.state, p.outcome, p.retry_at, p.updated_at, p.attempts, p.incomplete_since
+      p.claim_token, p.lease_until, p.state, p.outcome, p.retry_at, p.updated_at, p.attempts, p.incomplete_since, p.unfinished_claims
     FROM slopbot_value_requests r ${processed} slopbot_value_processing p ON p.delivery_id = r.delivery_id
     WHERE ${scope} ORDER BY r.rowid`
 }
 
 export function deliveriesVersion(scope: Statement, processed: Statement = sql`LEFT JOIN`): Statement {
-  return sql`coalesce((SELECT group_concat(delivery_id || ':' || coalesce(claim_token, '-') || ':' || coalesce(lease_until, '-') || ':' || coalesce(state, '-') || ':' || coalesce(outcome, '-') || ':' || coalesce(retry_at, '-') || ':' || coalesce(updated_at, '-') || ':' || coalesce(attempts, '-') || ':' || coalesce(incomplete_since, '-'), ',') FROM (${deliveriesWhere(scope, processed)})), '')`
+  return sql`coalesce((SELECT group_concat(delivery_id || ':' || coalesce(claim_token, '-') || ':' || coalesce(lease_until, '-') || ':' || coalesce(state, '-') || ':' || coalesce(outcome, '-') || ':' || coalesce(retry_at, '-') || ':' || coalesce(updated_at, '-') || ':' || coalesce(attempts, '-') || ':' || coalesce(incomplete_since, '-') || ':' || coalesce(unfinished_claims, '-'), ',') FROM (${deliveriesWhere(scope, processed)})), '')`
 }
 
 export effect function timeOf(iso: string | null, unit: Unit) {
@@ -101,6 +102,7 @@ export effect function deliveryFrom(row: DeliveryRow, numbering: Numbering, unit
     attempts: row.attempts ?? 0,
     incompleteSince: try timeOf(row.incomplete_since, unit),
     updatedAt: try timeOf(row.updated_at, unit),
+    claims: row.unfinished_claims ?? 0,
   } satisfies Delivery
 }
 

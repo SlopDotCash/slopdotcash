@@ -5,6 +5,7 @@ import { type Aggregate, type Rows, load } from "@repo/platform/stored"
 import { type Event, type Exclusion, type ExclusionRegistry, type NotAState, apply, decodeState, initial } from "../../gen/settlement__payoutExclusions.effect.vibe"
 import { periodContaining } from "../kernels/calendar.ts"
 import { type ManifestInvalid, exclusionsOf, manifestOf } from "./store.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 schema RevisionRow { readonly revision: number; readonly manifest: string }
 
@@ -50,5 +51,5 @@ export effect function exclusionRegistry(projectId: string, openPeriod?: number)
 }
 
 export effect function admitExclusions(projectId: string, event: Event, by: string, openPeriod?: number) {
-  return try apply(try exclusionRegistry(projectId, openPeriod), event, by)
+  return try apply(try exclusionRegistry(projectId, openPeriod), event, signedIn(by))
 }

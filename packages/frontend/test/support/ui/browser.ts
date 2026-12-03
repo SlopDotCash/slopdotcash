@@ -58,6 +58,8 @@ export const site = {
   published: (leaderboard: LeaderboardTransport = "whole") => ask({ kind: "published", leaderboard }),
   unserve: (path: string) => ask({ kind: "unserve", path }),
   clock: (iso: string) => ask({ kind: "clock", iso }),
+  outbound: (host: string, path: string, status: number, body: unknown) => ask({ kind: "outbound", host, path, status, body }),
+  asked: (host: string) => ask({ kind: "asked", host }),
   sent: () => ask({ kind: "sent" }),
   verifications: () => ask({ kind: "verifications" }),
   sql: (text: string, ...params: ReadonlyArray<string | number | null>) => ask({ kind: "sql", text, params }),

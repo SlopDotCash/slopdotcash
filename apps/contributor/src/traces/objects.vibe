@@ -11,6 +11,7 @@ export interface StoredTrace {
 
 export service TraceObjects {
   store(trace: StoredTrace, bytes: Uint8Array): boolean!!
+  read(trace: StoredTrace): (Uint8Array | undefined)!!
 }
 
 export function objectKey(digest: string): string {
@@ -20,6 +21,10 @@ export function objectKey(digest: string): string {
 effect function kept(objects: Bucket, key: string, trace: StoredTrace) {
   const verified = objects.getVerified(key, trace.digest, trace.size) catch () => undefined
   return verified !== undefined
+}
+
+effect function readOnce(objects: Bucket, trace: StoredTrace) {
+  return objects.getVerified(objectKey(trace.digest), trace.digest, trace.size) catch () => undefined
 }
 
 effect function storeOnce(objects: Bucket, trace: StoredTrace, bytes: Uint8Array) {
@@ -38,6 +43,7 @@ export function traceObjects(binding: R2Bucket) {
     const objects = bucket(binding)
     return {
       store: (trace, bytes) => provideService(storeOnce(objects, trace, bytes), Experimental.Crypto.Crypto, crypto),
+      read: (trace) => provideService(readOnce(objects, trace), Experimental.Crypto.Crypto, crypto),
     } satisfies TraceObjects.Shape
   })
 }

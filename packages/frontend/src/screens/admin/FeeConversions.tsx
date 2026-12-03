@@ -1,10 +1,11 @@
 // spec/fees/feeReport.md, "Only an administrator reads the fee report, and it never contains a signed transaction or secret"; spec/fees/feeReport.md, "The report shows the latest 100 rows, finalized live totals per token as decimal strings, 24-hour state counts and each network's target"; spec/fees/conversion.md, "Each evaluation records one outcome from the pinned order of checks"
+import { Skeleton } from "@repo/ui";
 import { useState } from "react";
 import type { PageRuntime } from "../../app/runtime.vibe";
 import { useRun } from "../setup/proposal/run.ts";
 import { adminReadMessages, feeConversionReport } from "./actions.vibe";
 import { FeeConversionList } from "./FeeConversionList.tsx";
-import { LoadFailure, Waiting } from "./parts.tsx";
+import { LoadFailure } from "./parts.tsx";
 
 export type FeeConversionsProps = {
   runtime: PageRuntime;
@@ -21,7 +22,7 @@ export function FeeConversions({ runtime, actorId }: FeeConversionsProps) {
         Fee conversions
       </h2>
       {read === undefined || read.status === "running" ? (
-        <Waiting>Loading fee conversions…</Waiting>
+        <Skeleton shape="table" count={4} label="Loading fee conversions" />
       ) : read.status === "failed" ? (
         <LoadFailure message={read.message} onRetry={() => setAttempt((count) => count + 1)} />
       ) : (

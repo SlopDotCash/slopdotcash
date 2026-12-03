@@ -405,7 +405,7 @@ Upgrading a live deployment, in this order:
    can pledge.
 2. Upgrade the program.
 3. Right after the upgrade, run `migrate_project` on every live ordinary vault (Eliza,
-   Teeny's brain, Hyperliquid Source and pumpfun-source on 15 November 2026). The new
+   Teeny's brain, Hyperliquid Source and one retired project on 15 November 2026). The new
    program cannot read a 332-byte Project, so every instruction on an unmigrated vault
    fails (deposits, withdrawals, payments and `commit_monthly`) until it is migrated.
    `config-plan.mjs migrate` plans one unsigned transaction per unmigrated project; any
@@ -437,7 +437,7 @@ already be shared with the engine's VM. The launcher mounts those inputs read
 only and does not change VM sharing. Native Solana CLI and Anchor tools are
 still needed for program preparation and client commands. Per-instance
 receipts distinguish ready, stopped and unconfirmed cleanup; retain a failed
-receipt before retrying. See [the lifecycle model](../../formal/models/contracts/solana_container_lifecycle.qnt).
+receipt before retrying. See [the lifecycle model](../../../reference/slop-main/formal/models/contracts/solana_container_lifecycle.qnt).
 
 Run `npm run build` here to build the actual SBF binary and its IDL.
 Run `npm run test:e2e` to load that binary into an isolated local validator and
@@ -818,8 +818,9 @@ rent until it is settled or reclaimed, takes the next id, and does not affect
 anybody else's deposit. A reader that lists open deposits sees them and drops
 the ones whose mint, amount or kept wallet it does not accept.
 
-`scripts/test-submission-deposits.sh` (`bun run test:contracts:solana:submission-deposits`
-from the repository root) builds the program, requires the committed
+`scripts/test-submission-deposits.sh`
+(`bash packages/contracts/solana/scripts/test-submission-deposits.sh` from the
+repository root) builds the program, requires the committed
 `idl/slop_submission_deposits.json` to equal the built IDL, runs the host unit
 tests, and then runs three suites on two isolated local validators, because the
 delay is fixed once per deployment:

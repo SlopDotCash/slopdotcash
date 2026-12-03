@@ -17,7 +17,7 @@ export function recordPageFiles(page: string, bundle: string[], publicDir: strin
   writeWhole(manifest(page), JSON.stringify(files));
 }
 
-function copyPage(page: string, destination: string): void {
+export function verifyPageFiles(page: string): string[] {
   const files: unknown = JSON.parse(fs.readFileSync(manifest(page), "utf8"));
   const relativeFile = (file: unknown): file is string => typeof file === "string" && !path.win32.parse(file).root
     && !file.includes("\\") && file.split("/").every((part) => part && part !== "." && part !== "..");
@@ -28,13 +28,18 @@ function copyPage(page: string, destination: string): void {
   for (const file of files) {
     const source = fs.realpathSync(path.join(page, file));
     if (!source.startsWith(root)) throw new Error("Studio page file escapes its build directory: " + file);
-    const target = path.join(destination, file);
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.copyFileSync(source, target);
   }
+  return files;
 }
 
 if (import.meta.main) {
   const page = path.join(import.meta.dirname, "dist/page");
-  copyPage(page, path.resolve(import.meta.dirname, "../../dist/studio/dist/page"));
+  const files = verifyPageFiles(page);
+  const destination = path.resolve(import.meta.dirname, "../../dist/studio/dist/page");
+  for (const file of files) {
+    const source = fs.realpathSync(path.join(page, file));
+    const target = path.join(destination, file);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.copyFileSync(source, target);
+  }
 }

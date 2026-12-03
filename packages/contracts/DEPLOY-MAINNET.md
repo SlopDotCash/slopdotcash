@@ -1155,11 +1155,12 @@ monthly authorization failure, which shows in the Cloudflare Workers logs of
 `slop-payments-base-mainnet-attester`
 (`./node_modules/.bin/wrangler tail --config "$CONFIG"`). No alerting service
 watches those Worker logs. The hourly
-[production watch](../.github/workflows/production-watch.yml)
-(`scripts/production-watch.ts`, on `main` only) detects one consequence from
-outside: it reads every vault in the public registry and fails when its
-cached finalized snapshot from `GET /api/v1/payments/projects/<id>/vault` is
-missing or older than the `staleAfterMs` that the response publishes. It also
+[production watch](../../.github/workflows/scheduled.yml)
+(`node apps/operations/dist/programs/main.js watch production`, on `main` only)
+detects one consequence from outside: it reads every vault in the public
+registry and fails when its cached finalized snapshot from
+`GET /api/v1/payments/projects/<id>/vault` is missing or older than the
+`staleAfterMs` that the response publishes. It also
 fails when `https://slop.cash/`, `GET /api/v1/projects` or
 `https://slopbot.slop.cash/health` returns a non-2xx status or does not answer
 within 20 seconds. It does not retry, uses no credentials, reads no chain RPC

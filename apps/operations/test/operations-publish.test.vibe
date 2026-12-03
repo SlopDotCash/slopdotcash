@@ -123,8 +123,11 @@ const privateSite = { ...siteConfig, d1_databases: [{ binding: "SLOP_DB", databa
 interface Site {
   readonly files: ReadonlyMap<string, Uint8Array>
   tampered: boolean
+  header: string
   liveData: { readonly onDomain: boolean; readonly bytes: Uint8Array } | undefined
 }
+
+const tamperedRoot = new TextEncoder().encode("<!doctype html><title>other</title>\n")
 
 function siteHost(site: Site): Handler {
   return (request) => {
@@ -135,9 +138,17 @@ function siteHost(site: Site): Handler {
     const bytes = live ?? site.files.get(path)
     if (bytes === undefined) return new Response("not found", { status: 404 })
     const rendered = url.host === "slop.cash" && path === "index.html" ? new TextEncoder().encode(withProductionBeacon(new TextDecoder().decode(bytes)) ?? "") : bytes
-    const served = site.tampered && path === "index.html" ? new TextEncoder().encode("<!doctype html><title>other</title>\n") : rendered
-    return new Response(served, { status: 200, headers: { "x-content-type-options": securityHeader } })
+    const served = site.tampered && path === "index.html" ? tamperedRoot : rendered
+    return new Response(served, { status: 200, headers: { "x-content-type-options": site.header } })
   }
+}
+
+effect function answered(served: Uint8Array, expected: Uint8Array) {
+  return `${served.length} bytes sha256 ${(try sha256Hex(served)).slice(0, 12)}, not ${expected.length} bytes sha256 ${(try sha256Hex(expected)).slice(0, 12)}`
+}
+
+function deploymentNamed(problem: string) {
+  return problem.replace(/^https:\/\/[^ ]+\.pages\.dev /u, "deployment ")
 }
 
 function json(value: unknown, status: number, headers: Readonly<Record<string, string>> = {}) {
@@ -279,7 +290,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
     const hosted = new Map<string, Uint8Array>()
     for (const name of ["index.html", "skill-manifest.json", "data/leaderboard.json", "deployment-manifest.json"]) hosted.set(name, try fs.readFile(files.join(site, name)))
     const otherGeneration = new TextEncoder().encode("{\"generatedAt\":\"2026-11-28T10:00:00.000Z\"}\n")
-    const canonical: Site = { files: hosted, tampered: false, liveData: { onDomain: true, bytes: otherGeneration } }
+    const canonical: Site = { files: hosted, tampered: false, header: securityHeader, liveData: { onDomain: true, bytes: otherGeneration } }
     const host = siteHost(canonical)
     const identity: IdentityLookups = { answers: [], page: 200, asked: [] }
     const edges = productionEdges(identity)
@@ -355,6 +366,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
       const deploymentData = publishing.served(target, deploymentId) catch (error) => described(error)
       canonical.liveData = undefined
       canonical.tampered = true
+      canonical.header = "sniff"
       const tampered = publishing.served(target, deploymentId) catch (error) => described(error)
       try existingWorker(served, "slop-stray")
       const unmappedScript = try settled(publishing.prepare(target))
@@ -517,9 +529,9 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
         lost,
         published: pages.map((entry) => ({ branch: entry.branch, commitHash: entry.commitHash, commitDirty: entry.commitDirty, worker: entry.worker !== undefined })),
         reconciled: reconciled.length,
-        honest: typeof honest === "object" ? { matches: honest.artifactSha256 === target.manifestSha256, environment: honest.environment, dnsTlsHeaders: honest.dnsTlsHeaders } : honest,
-        deploymentData: typeof deploymentData === "object" ? { matches: deploymentData.artifactSha256 === target.manifestSha256, served: deploymentData.artifactSha256.startsWith("served:") } : deploymentData,
-        tampered: typeof tampered === "object" ? { matches: tampered.artifactSha256 === target.manifestSha256, served: tampered.artifactSha256.startsWith("served:") } : tampered,
+        honest: typeof honest === "object" ? { matches: honest.artifactSha256 === target.manifestSha256, environment: honest.environment, dnsTlsHeaders: honest.dnsTlsHeaders, problems: honest.problems } : honest,
+        deploymentData: typeof deploymentData === "object" ? { matches: deploymentData.artifactSha256 === target.manifestSha256, served: deploymentData.artifactSha256.startsWith("served:"), problems: deploymentData.problems.map(deploymentNamed) } : deploymentData,
+        tampered: typeof tampered === "object" ? { matches: tampered.artifactSha256 === target.manifestSha256, served: tampered.artifactSha256.startsWith("served:"), dnsTlsHeaders: tampered.dnsTlsHeaders, problems: tampered.problems.map(deploymentNamed) } : tampered,
         identityChecks,
         submissionFee,
         repoTables: { owned: repoOwners.size, undeclared: repoUndeclared },
@@ -531,6 +543,9 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
     const services = Layer.provideMerge(Layer.mergeAll(publisher({ root: files.relative(cwd, root), wrangler: files.relative(cwd, pinnedWrangler(repoRoot)), patience: { rounds: 1, delaySeconds: 0 } }), cloudflare({ root: feeRoot, wrangler: pinnedWrangler(repoRoot) })), config)
     const observed = try routed(Effect.provide(journey, services), asFetch(outbound))
     const migrations = (try fs.readDirectory(migrationsDir)).length
+    const hostedRoot = hosted.get("index.html") ?? new Uint8Array()
+    const tamperedAtDeployment = try answered(tamperedRoot, hostedRoot)
+    const tamperedAtDomain = try answered(tamperedRoot, new TextEncoder().encode(withProductionBeacon(new TextDecoder().decode(hostedRoot)) ?? ""))
 
     try Effect.try(() => assert.deepStrictEqual(observed, {
       isolation: "isolation: apps/operations/wrangler/notify.staging.jsonc and apps/operations/wrangler/notify.production.jsonc both name d1:1b453124-2709-45af-8389-151a8105c461: staging and production must never share a resource",
@@ -552,9 +567,18 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
       lost: [`POST /accounts/${accountId}/pages/projects/${siteProject}/deployments`],
       published: [{ branch: "main", commitHash: sourceSha, commitDirty: false, worker: true }],
       reconciled: 1,
-      honest: { matches: true, environment: "Production", dnsTlsHeaders: true },
-      deploymentData: { matches: false, served: true },
-      tampered: { matches: false, served: true },
+      honest: { matches: true, environment: "Production", dnsTlsHeaders: true, problems: [] },
+      deploymentData: { matches: true, served: false, problems: [] },
+      tampered: {
+        matches: false,
+        served: true,
+        dnsTlsHeaders: false,
+        problems: [
+          `deployment serves index.html as ${tamperedAtDeployment}`,
+          `https://slop.cash serves index.html as ${tamperedAtDomain}`,
+          'header x-content-type-options on https://slop.cash/ is "sniff", not "nosniff"',
+        ],
+      },
       identityChecks: {
         publicOnly: { verdict: "IdentityPublicOnly", waits: [15_000, 30_000, 45_000], asked: ["api", "api", "api", "api", "page"] },
         pageMissing: { verdict: "identity app: The Slop Identity GitHub App lookup was rate limited (HTTP 403) and its public page answered HTTP 404.", waits: [15_000, 30_000, 45_000], asked: ["api", "api", "api", "api", "page"] },
@@ -591,7 +615,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
         schedules: [...feeCrons].sort(),
         liveStray: { outcome: "Submission fee resolver secret inventory is not ready", uploads: 0 },
       },
-      repoTables: { owned: 224, undeclared: undefined },
+      repoTables: { owned: 227, undeclared: undefined },
       sandboxContainer: {
         missingMerge: "the release bundle has no built apps/security/sandbox/.build/merge.mjs for slop-vetting-sandbox-staging",
         tag: sourceSha,

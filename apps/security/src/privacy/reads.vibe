@@ -10,6 +10,7 @@ import { type Event, decodeState, initial, machineOver, receivedCase } from "../
 import { type CaseAuthority, type ProgramApprovers, caseAuthority, sameRoles } from "../caseAuthority/snapshot.vibe"
 import { getSecuritySubmissionsById as submissionRead } from "../client/refusals.vibe"
 import { depositHeldOn } from "../deposit/hold.ts"
+import { signedIn } from "../sender.auth.vibe"
 
 export service ReportBucket { readonly binding: R2Bucket }
 
@@ -95,7 +96,7 @@ export effect function readReport(request: ReportRead) {
     if (next.phase === "Audited") try orDie(db.run(sql`INSERT INTO security_intake_access_log(submission_id,actor_github_id,action,at) VALUES(${intake.submission_id},${request.viewerGithubId},'read',${at})`))
     try Ref.set(held, next)
   })
-  const send = (event: Event) => effect { return machine.send(event, viewer) catch effect () => { throw unreadable } }
+  const send = (event: Event) => effect { return machine.send(event, signedIn(viewer)) catch effect () => { throw unreadable } }
   try send({ type: "requestRead", kind: "ReportBody" })
   try send({ type: "recordAudit" })
   try send({ type: "startStream" })
@@ -127,15 +128,15 @@ export effect function scannerRead(grant: ScannerGrant) {
   const grantedAt = Date.parse(grant.expiresAt) - grant.durationSeconds * 1000
   const held = try Ref.make({ ...initial, clockMinute: minuteOf(grantedAt) })
   const machine = try machineOver(() => Ref.get(held), (next) => Ref.set(held, next))
-  try machine.send({ type: "requestRead", kind: "ScannerBody" }, operator)
-  try machine.send({ type: "recordAudit" }, operator)
+  try machine.send({ type: "requestRead", kind: "ScannerBody" }, signedIn(operator))
+  try machine.send({ type: "recordAudit" }, signedIn(operator))
   return {
     operator,
     machine,
     effect current() {
       const state = try machine.get()
       const elapsed = minuteOf(try Clock.currentTimeMillis) - state.clockMinute
-      if (elapsed > 0) try machine.send({ type: "advanceClock", minutes: elapsed }, operator)
+      if (elapsed > 0) try machine.send({ type: "advanceClock", minutes: elapsed }, signedIn(operator))
       return try machine.get()
     },
   }

@@ -14,13 +14,14 @@ export const meta: ComponentMeta<SubmissionsPanelProps> = {
     grantError: null,
     shows: () => true,
     onRefresh,
-    entry: (submission) => <p>{submission.id}</p>,
+    entry: (submission) => <li>{submission.id}</li>,
   },
   examples: {
     Linked: { focusId: submissions.abandoned.id },
     Loading: { list: { status: "loading" } },
     Failed: { list: { status: "failed", message: "Your private session could not be verified. Retry before viewing reports." } },
-    Empty: { list: { status: "ready", submissions: [], authorityUnavailable: false, refreshError: null }, cases: [] },
+    Empty: { list: { status: "ready", submissions: [], authorityUnavailable: false, refreshError: null }, cases: [], empty: <p>No reports</p> },
+    Filtered: { shows: () => false },
     Degraded: { list: { status: "ready", submissions: listed, authorityUnavailable: true, refreshError: "The request failed. Try again." }, grantError: "grant_identity_mismatch" },
   },
   play: {
@@ -38,6 +39,12 @@ export const meta: ComponentMeta<SubmissionsPanelProps> = {
     // spec/frontend/drafts.md, "Submitted report text is kept only while its submission can still be sent and is erased on sign-out"
     Empty: async () => {
       await expect(screen.getByText("No reports")).toBeTruthy();
+    },
+    // spec/frontend/drafts.md, "Submitted report text is kept only while its submission can still be sent and is erased on sign-out"
+    Filtered: async () => {
+      await expect(screen.getByRole("heading", { name: "Private reports" })).toBeTruthy();
+      await expect(screen.getByText("No reports")).toBeTruthy();
+      await expect(screen.queryByRole("list")).toBeNull();
     },
   },
 };

@@ -32,12 +32,17 @@ field of the [project registry](../backend/projects.md) revision.
 
 The deciding account is the one GitHub records as merging or closing the
 pull request. GitHub lets only an account with maintainer rights merge
-another person's pull request, so no permission list is read. A close is
-different: deleting the head branch or the fork closes the pull request, and
-GitHub records the deleting account as the closer. So a close counts for
-nobody when the closer owns the fork the pull request came from (or GitHub
-names no owner for it), when that fork no longer exists, or when the closer deleted the head branch within 60
-seconds of the close, before or after it (development `8660a6121`,
+another person's pull request, so a merge reads no permission. A close is
+different: deleting the head branch or the fork, or pushing the head branch
+back to the base, closes the pull request, and GitHub records that account as
+the closer, whatever its rights on the repository. So a close counts only when
+the closer holds the triage, write, maintain or admin role on the repository,
+read through the Slopbot installation on it (operator decision, 2 December
+2026); a repository whose roles cannot be read refuses the month, like any
+other incomplete read. A close also counts for nobody when the closer owns
+the fork the pull request came from (or GitHub names no owner for it), when
+that fork no longer exists, or when the closer deleted the head branch within
+60 seconds of the close, before or after it (development `8660a6121`,
 `scripts/maintainer-decisions.ts` `closedByHeadDeletion`); a merge is
 unaffected. The author's own close, a merge or close by a bot or by an
 account GitHub no longer names, and a pull request whose author is an owner,
@@ -54,13 +59,14 @@ import allocation as A from "./allocation"
 import payoutExclusions as X from "./payoutExclusions"
 type DecisionKind = MergedByMaintainer | ClosedByMaintainer
 type Decision = { repository: int, pull: int, author: int, authorOutside: bool, decider: int, deciderBot: bool,
-  kind: DecisionKind, period: int, headForkOwnedByDecider: bool, headForkMissing: bool, deciderDeletedHeadWithinWindow: bool }
+  kind: DecisionKind, period: int, headForkOwnedByDecider: bool, headForkMissing: bool, deciderDeletedHeadWithinWindow: bool,
+  deciderHoldsRole: bool }
 type DecisionRecord = { period: int, repositories: List[int], deciders: List[int], decisions: List[Decision], digest: str }
 pure val deletionWindowSeconds = 60
 pure def closedByHeadDeletion(d: Decision): bool = d.kind == ClosedByMaintainer
   and (d.headForkOwnedByDecider or d.headForkMissing or d.deciderDeletedHeadWithinWindow)
 pure def countedDecision(d: Decision): bool = d.authorOutside and not(d.deciderBot) and d.decider != d.author and d.decider > 0
-  and not(closedByHeadDeletion(d))
+  and not(closedByHeadDeletion(d)) and (d.kind == MergedByMaintainer or d.deciderHoldsRole)
 pure def validRecord(record: DecisionRecord, period: int, repositories: List[int]): bool =
   record.period == period and record.repositories == repositories and record.digest != ""
     and record.decisions.every(d => d.period == period and repositories.includes(d.repository) and d.pull > 0
@@ -72,6 +78,8 @@ pure def lawOwnCloseAndBotsCountForNobody(d: Decision): bool =
   (d.decider == d.author or d.deciderBot or not(d.authorOutside)) implies not(countedDecision(d))
 pure def lawHeadDeletionCloseCountsForNobody(d: Decision): bool = closedByHeadDeletion(d) implies not(countedDecision(d))
 pure def lawMergeNeverHeadDeletion(d: Decision): bool = d.kind == MergedByMaintainer implies not(closedByHeadDeletion(d))
+pure def lawCloseWithoutRoleCountsForNobody(d: Decision): bool =
+  (d.kind == ClosedByMaintainer and not(d.deciderHoldsRole)) implies not(countedDecision(d))
 ```
 
 ### The share is a floor of the monthly amount and is split by decisions with ties to the lower account
@@ -210,7 +218,7 @@ pure def sometimesChangeAfterCloseWaitsAMonth(m: ShareMonth): bool = m.phase != 
 ```quint
 pure val decided: Decision = { repository: 1, pull: 1, author: 9, authorOutside: true, decider: 1, deciderBot: false,
   kind: MergedByMaintainer, period: 202701, headForkOwnedByDecider: false, headForkMissing: false,
-  deciderDeletedHeadWithinWindow: false }
+  deciderDeletedHeadWithinWindow: false, deciderHoldsRole: true }
 pure val recordValues = Set(
   { period: 202701, repositories: List(1), deciders: List(1, 2), digest: "r1",
     decisions: List(decided, { ...decided, pull: 2, decider: 2, kind: ClosedByMaintainer }, { ...decided, pull: 3, decider: 2 }) },
@@ -228,6 +236,7 @@ pure val dValues = Set(decided, { ...decided, decider: 9 }, { ...decided, decide
   { ...decided, kind: ClosedByMaintainer }, { ...decided, kind: ClosedByMaintainer, headForkOwnedByDecider: true },
   { ...decided, kind: ClosedByMaintainer, headForkMissing: true },
   { ...decided, kind: ClosedByMaintainer, deciderDeletedHeadWithinWindow: true },
+  { ...decided, kind: ClosedByMaintainer, deciderHoldsRole: false }, { ...decided, deciderHoldsRole: false },
   { ...decided, headForkMissing: true })
 pure val byValues = Set(owner, workflow, clock)
 pure val weight_readCompletes = 4

@@ -6,6 +6,8 @@ The owner named the Worker's resolver with `setResolver` on both chains the
 same day; the steps are kept for the record. The repository owner signs every transaction in this runbook; no agent
 and no Slop service does. The contract is
 `packages/contracts/evm/src/SubmissionDeposits.sol`; see the
+[contract section](../packages/contracts/evm/README.md#submission-deposits), the
+[specification](../spec/fees/submissionFeeDeposits.md) and the
 [AI-assisted review note](submission-deposits-ai-review-2026-11-18.md).
 
 One deployment each on Robinhood Chain (chain id 4663) and Base (chain id 8453).

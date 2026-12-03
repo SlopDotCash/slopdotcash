@@ -1,4 +1,4 @@
-// spec/slopbot/jobQueue.md, "A failed or contended handler retries with a bounded delay"; spec/slopbot/jobQueue.md, "A dead-lettered job stays visible and has no recovery route until the owner decides one"
+// spec/slopbot/jobQueue.md, "A failed or contended handler retries with a bounded delay"; spec/slopbot/jobQueue.md, "A dead-lettered job stays visible and has no recovery route until the owner decides one"; spec/slopbot/jobQueue.md, "A value job runs at most once and leaves recovery to its claim's lease"
 import type { QueueMessage } from "@repo/platform/bindings"
 import type { Redelivery } from "@repo/platform/worker"
 import { type HandlerResult, maxDeliveries, retryDelay } from "../../gen/slopbot__jobQueue.effect.vibe"
@@ -32,7 +32,8 @@ effect function outcomeOf<E, R>(handled: Handled!E!R) {
 
 export effect function settle<E, R>(message: QueueMessage, handle: (job: Job) => Handled!E!R) {
   const job = decodeJob(message.body) catch () => undefined
-  const settled = job === undefined ? failedWith(undefined) : try outcomeOf(handle(job))
+  const redelivered = job?.kind === "value" && message.attempts > 1
+  const settled = job === undefined ? failedWith(undefined) : redelivered ? settledAs("Done") : try outcomeOf(handle(job))
   try Effect.logInfo("slopbot job settled", { delivery: job?.deliveryId ?? null, kind: job?.kind ?? null, result: settled.result, attempts: message.attempts })
   if (settled.delaySeconds === undefined) return undefined
   return { delaySeconds: settled.delaySeconds } satisfies Redelivery

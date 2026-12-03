@@ -2,7 +2,7 @@
 import { millisOf } from "@repo/platform/clock"
 import { RegistryManifests } from "@repo/ports/backend"
 import type { RetainedCommitCredit } from "@repo/ports/points"
-import { registryOf, repositoryIdFromUrl } from "../../client/snapshot/checks.vibe"
+import { type Registry, findRepository, registryOf, repositoryIdFromUrl } from "../../client/snapshot/checks.vibe"
 import type { PublishedPenalty } from "../../client/snapshot/schema.vibe"
 import { valueScoringApprovedHistoryFrom } from "../../client/snapshot/schema.vibe"
 import { categories as penaltyCategories } from "../../collect/feeds/penalties.vibe"
@@ -10,6 +10,7 @@ import { type PullTextSource, pullRequestBodySource, pullRequestTextSources } fr
 import type { IssueRecord, PullRequestRecord, ReviewRecord } from "../../collect/merged/hydrate.vibe"
 import type { MergedOutcome, OutcomeCommit, Review as WireReview } from "../../collect/merged/wire.vibe"
 import { AssemblyRefused, type Collection } from "../../collect/run/pipeline.vibe"
+import type { Qualification } from "../../collect/feeds/traces.vibe"
 import { type Admitted, admitManifests } from "../../evaluations/manifests.vibe"
 import { repositoriesOf } from "../../journal/build.vibe"
 import { qualifiesResolvedIssue, valuePolicyAt } from "../../kernels/scoring/legacyV2.ts"
@@ -18,8 +19,8 @@ import { hasConfirmationLabel } from "../../kernels/scoring/selection.ts"
 import { type AttributionContext, type AttributionOptions, assessModelAttribution, issueTextSources, receiptPolicies } from "../attribution/markers.vibe"
 import { scoreRatifications } from "../attribution/ratifications.vibe"
 import { assertReviewRecordReceiptJoin, parseReviewRecordBlock } from "../attribution/reviewRecords.vibe"
-import type { Activity, Actor, AutomatedReview, ClosedPull, Commit, ImplementationHistory, JointDecision, MergedPull, Penalty, Review, ScoreEvent, ScoringFacts, ScoringMode } from "../facts.vibe"
-import { isBot } from "../facts.vibe"
+import type { Activity, Actor, AutomatedReview, ClosedPull, Commit, ImplementationHistory, JointDecision, MergedPull, Penalty, Review, ScoreEvent, ScoringFacts, ScoringMode, TraceBinding } from "../facts.vibe"
+import { isBot, jointSpansMonths, traceDoublingFromMs } from "../facts.vibe"
 import { type EvidenceActor, type JointCommit, type JointRead, type ValueDecision, assessmentOf, decisionMismatch, decisionsOf, jointOf } from "./decisions.vibe"
 
 module verified {
@@ -104,6 +105,40 @@ effect function authorTraced(outcome: MergedOutcome, body: PullTextSource, conte
   const assessment = try assessModelAttribution([body], context, verifiedEverySource)
   const run = assessment.declarations.find((declaration) => declaration.actor?.id === author.id && declaration.artifactId === outcome.id)?.run ?? null
   return (run?.traceUpload ?? null) !== null
+}
+
+export interface TracedPull {
+  readonly id: string
+  readonly mergedAt: string
+  readonly author: Actor | null
+  readonly repository: string
+  readonly project: string
+}
+
+const doublingFeedMissing = "Merged work from December 2026 needs the complete trace qualification feed"
+
+effect function traceBindings(collection: Collection) {
+  const qualifications = collection.traceQualifications
+  if (qualifications === undefined) {
+    if (collection.work.outcomes.some((outcome) => millisOf(outcome.mergedAt) >= traceDoublingFromMs)) throw new AssemblyRefused({ message: doublingFeedMissing })
+    return new Map<string, ReadonlyArray<Qualification>>()
+  }
+  const byPull = new Map<string, Qualification[]>()
+  for (const row of qualifications) byPull.set(row.pullRequestNodeId, [...byPull.get(row.pullRequestNodeId) ?? [], row])
+  return byPull
+}
+
+export function traceBinding(pull: TracedPull, byPull: ReadonlyMap<string, ReadonlyArray<Qualification>>, registry: Registry): TraceBinding | undefined {
+  const merged = millisOf(pull.mergedAt)
+  const author = pull.author
+  if (!(merged >= traceDoublingFromMs) || author === null || isBot(author)) return undefined
+  const authorId = githubUserIdFromNodeId(author.id)
+  if (authorId === 0n) return undefined
+  const [found] = (byPull.get(pull.id) ?? [])
+    .filter((row) => row.githubUserId === String(authorId) && row.projectId === pull.project && findRepository(registry, row.repository)?.id === pull.repository &&
+      row.termsVersion === "private-trace-v4" && row.doubling === "eligible" && millisOf(row.finalizedAt) <= merged)
+    .sort((left, right) => millisOf(left.finalizedAt) - millisOf(right.finalizedAt) || (left.runId < right.runId ? -1 : left.runId > right.runId ? 1 : 0))
+  return found === undefined ? undefined : { runId: found.runId, finalizedAt: found.finalizedAt }
 }
 
 function reservationKey(repository: string, number: number, actorId: string) {
@@ -417,6 +452,7 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
   const prizes = try prizeProjects()
   const registry = registryOf(collection.registry)
   const context: AttributionContext = { registry, policies: try receiptPolicies() }
+  const qualified = try traceBindings(collection)
   const projects = new Map(collection.registry.registered.map((repository) => [repository.id, repository.projectId] as const))
   const repositoryOf = new Map<string, string>()
   const merged: MergedPull[] = []
@@ -444,6 +480,7 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
       const body = pullRequestBodySource(outcome)
       bodies.set(outcome.id, body)
       pullSources.set(outcome.id, bySource)
+      const binding = traceBinding({ id: outcome.id, mergedAt: outcome.mergedAt, author: outcome.author, repository: repository.target.id, project: repository.target.projectId }, qualified, registry)
       merged.push({
         id: outcome.id,
         number: outcome.number,
@@ -461,6 +498,7 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
         reviewValues,
         externalPrize,
         traceUpload: try authorTraced(outcome, body, context),
+        ...(binding === undefined ? {} : { traceQualification: binding }),
         automatedReviews: record === undefined ? [] : try automatedReviewsOf(record, textSources, repository.target.id, evaluated.reserved, context),
         ...(collection.implementation?.markers.get(outcome.id) ?? {}),
         ...(found?.status === "assessed" ? { valueActorIds: found.implementationActorNodeIds } : {}),
@@ -487,12 +525,15 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
     if (repository === undefined || project === undefined) throw new AssemblyRefused({ message: `Cannot derive a target repository from URL: ${record.url}` })
     if (mode === "historical" && !work.collections.some((collected) => collected.target.id === repository)) throw new AssemblyRefused({ message: historicalOutside })
     const common = { id: record.id, number: record.number, repository, project, url: record.url, title: record.title, author: record.author, headRefOid: record.headRefOid, commits: evidenceCommits(jointCommits.get(record.id), valueActors), reviews: reviewsOf(record.reviews, untraced), assessment: null, reviewValues: [], externalPrize: prizes.has(project) }
-    if (record.mergedAt !== null) contexts.push({ ...common, mergedAt: record.mergedAt, ratification: ratifications.get(record.id) ?? null, traceUpload: false, automatedReviews: [] })
+    if (record.mergedAt !== null) {
+      const binding = traceBinding({ id: record.id, mergedAt: record.mergedAt, author: record.author, repository, project }, qualified, registry)
+      contexts.push({ ...common, mergedAt: record.mergedAt, ratification: ratifications.get(record.id) ?? null, traceUpload: false, ...(binding === undefined ? {} : { traceQualification: binding }), automatedReviews: [] })
+    }
     else if (pull.closed_at !== null) contexts.push({ ...common, closedAt: pull.closed_at })
     else throw new AssemblyRefused({ message: memberRefused })
   }
   const hydrated = new Map<string, ReviewRecord>([...firstById(reviewed), ...closedRecords, ...collection.valueContextPullRequests].map((record) => [record.id, record] as const))
-  for (const read of reads) if (!spansPolicyStart(read.decision)) try currentMembers(read, joint, hydrated)
+  for (const read of reads) if (!spansPolicyStart(read.decision) && !jointSpansMonths(read.decision)) try currentMembers(read, joint, hydrated)
   const penalties = try publishedPenalties(collection, closedRecords, repositoryOf)
   const ordered = [...merged].sort((left, right) => millisOf(right.mergedAt) - millisOf(left.mergedAt) || right.number - left.number || left.id.localeCompare(right.id))
   const sources: CoverageSource[] = [

@@ -56,6 +56,10 @@ on:
         description: "Manual main release with use_published_data and data_from_run only: publish that collection's data as the live data generation and import its Points journal, deploying no code"
         type: boolean
         default: false
+      collector_runner:
+        description: "Manual main release only: collect on the self-hosted runner with this label, in its own lane beside other collections"
+        type: string
+        default: ""
       refresh_profiles:
         description: "Manual main only, with no other input: collect a fresh contributor profile census and publish it beside the live leaderboard and Points journal byte for byte; no Points import and no code deployed"
         type: boolean
@@ -170,6 +174,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ steps.restore-token.outputs.token || github.token }}
           DATA_RUN: ${{ inputs.data_from_run }}
+          SLOP_GITHUB_ENVIRONMENT: slop-production
         run: node apps/operations/dist/programs/main.js release restore-collection "$DATA_RUN" "$RUNNER_TEMP/collected-data"
       - name: Pass verified data to preparation
         id: retained
@@ -241,15 +246,16 @@ jobs:
       (needs.restore_discussions.result == 'success' || needs.restore_discussions.result == 'skipped') &&
       (needs.restore_collection.result == 'success' || needs.restore_collection.result == 'skipped') &&
       (needs.restore_memo.result == 'success' || needs.restore_memo.result == 'skipped')
-    runs-on: ${{ (github.ref == 'refs/heads/main' && inputs.use_published_data != true && vars.SLOP_COLLECTOR_RUNNER != '' && inputs.parallel_collection != true) && vars.SLOP_COLLECTOR_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ (github.ref == 'refs/heads/main' && inputs.use_published_data != true && inputs.collector_runner != '') && inputs.collector_runner || (github.ref == 'refs/heads/main' && inputs.use_published_data != true && vars.SLOP_COLLECTOR_RUNNER != '' && inputs.parallel_collection != true) && vars.SLOP_COLLECTOR_RUNNER || 'ubuntu-24.04' }}
     concurrency:
-      group: slop-quality-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && (inputs.use_published_data == true && 'retained' || inputs.parallel_collection == true && 'collect-parallel' || 'collect') || github.event_name }}
+      group: slop-quality-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && (inputs.use_published_data == true && 'retained' || inputs.collector_runner != '' && format('collect-{0}', inputs.collector_runner) || inputs.parallel_collection == true && 'collect-parallel' || 'collect') || github.event_name }}
       cancel-in-progress: false
-    timeout-minutes: ${{ (github.ref == 'refs/heads/main' && inputs.use_published_data != true && vars.SLOP_COLLECTOR_RUNNER != '' && inputs.parallel_collection != true) && 1440 || 360 }}
+    timeout-minutes: ${{ (github.ref == 'refs/heads/main' && inputs.use_published_data != true && (inputs.collector_runner != '' || (vars.SLOP_COLLECTOR_RUNNER != '' && inputs.parallel_collection != true))) && 1440 || 360 }}
     outputs:
       environment: ${{ steps.target.outputs.environment }}
       manifest_sha256: ${{ steps.manifest.outputs.manifest_sha256 }}
       eligible: ${{ steps.coverage.outputs.eligible }}
+      advisories: ${{ steps.audit.outputs.advisories }}
       state_models: ${{ steps.coverage.outputs.state_models }}
       static_proofs: ${{ steps.coverage.outputs.static_proofs }}
       browser_smoke: ${{ steps.coverage.outputs.browser_smoke }}
@@ -259,7 +265,7 @@ jobs:
     env:
       VITE_SLOP_ENVIRONMENT: ${{ github.ref == 'refs/heads/develop' && 'staging' || 'production' }}
       SLOP_GITHUB_ENVIRONMENT: ${{ github.ref == 'refs/heads/develop' && 'slop-staging' || 'slop-production' }}
-      SLOP_COLLECTION_DEADLINE_S: ${{ (github.ref == 'refs/heads/main' && inputs.use_published_data != true && vars.SLOP_COLLECTOR_RUNNER != '' && inputs.parallel_collection != true) && '72000' || '19200' }}
+      SLOP_COLLECTION_DEADLINE_S: ${{ (github.ref == 'refs/heads/main' && inputs.use_published_data != true && (inputs.collector_runner != '' || (vars.SLOP_COLLECTOR_RUNNER != '' && inputs.parallel_collection != true))) && '72000' || '19200' }}
       SLOP_POINTS_BOOTSTRAP: "1"
     steps:
       - name: Reserve checked bundle time for hosted main collection
@@ -337,10 +343,21 @@ jobs:
           verification: "false"
           publication: "true"
 
+      # A run that collects or publishes data continues past a published advisory with a
+      # warning, and the production job then deploys no code from it. Every other run stops.
       - name: Reject known production dependency vulnerabilities
+        id: audit
+        env:
+          ADVISORIES_WARN_ONLY: ${{ github.ref == 'refs/heads/main' && (inputs.use_published_data != true || inputs.data_only == true) }}
         run: |
           set -euo pipefail
-          pnpm audit --prod
+          advisories=clean
+          if ! pnpm audit --prod; then
+            if [ "${ADVISORIES_WARN_ONLY:-}" != true ]; then exit 1; fi
+            advisories=known
+            echo "::warning::The production dependency audit did not pass. This run continues to collect or publish data; it deploys no code."
+          fi
+          echo "advisories=$advisories" >> "${GITHUB_OUTPUT:-/dev/null}"
           node --input-type=module - <<'NODE'
           import { readFileSync } from "node:fs";
           const lock = readFileSync("pnpm-lock.yaml", "utf8");
@@ -449,7 +466,7 @@ jobs:
         id: collector_home
         if: >-
           github.ref == 'refs/heads/main' && inputs.use_published_data != true &&
-          vars.SLOP_COLLECTOR_RUNNER != '' && inputs.parallel_collection != true &&
+          (inputs.collector_runner != '' || (vars.SLOP_COLLECTOR_RUNNER != '' && inputs.parallel_collection != true)) &&
           vars.SLOP_COLLECTOR_HOME != ''
         continue-on-error: true
         env:
@@ -1173,6 +1190,7 @@ jobs:
     if: >-
       always() && !cancelled() &&
       needs.prepare.result == 'success' && needs.code.result == 'success' &&
+      needs.prepare.outputs.advisories != 'known' &&
       (needs.browsers.result == 'success' || needs.browsers.result == 'skipped') &&
       (needs.models.result == 'success' || needs.models.result == 'skipped') &&
       ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
@@ -1181,7 +1199,7 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ (inputs.rotate_solana_rpc_from || '') != '' && 90 || 30 }}
+    timeout-minutes: ${{ (inputs.rotate_solana_rpc_from || '') != '' && 90 || 60 }}
     concurrency:
       group: slop-production
       cancel-in-progress: false
@@ -1489,7 +1507,7 @@ jobs:
           retention-days: 30
 
       - name: Import the published Points journal
-        if: steps.publish.outputs.deployment != '' && steps.data.outputs.outcome == 'own'
+        if: steps.publish.outputs.deployment != '' && steps.data.outputs.outcome == 'own' && (inputs.use_published_data != true || inputs.data_from_run != '')
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -1505,7 +1523,7 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 75
     concurrency:
       group: slop-production-data
       cancel-in-progress: false
