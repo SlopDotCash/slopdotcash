@@ -1,3 +1,4 @@
+// spec/contributor/runEvidence.md, "The same local run resumes its own server record and bounded exact upload"
 import { describe, expect, it } from "vitest";
 import { validGithubUrl, validRepository } from "../src/runs/validation.ts";
 
