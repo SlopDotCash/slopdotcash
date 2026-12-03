@@ -180,7 +180,12 @@ section, because it holds only this browser's wallet choice, and the Inbox's
 email link action (an emailed verify or unsubscribe token,
 [email link actions](./emailAction.md); development `src/Inbox.tsx`
 `InboxEmailAction` at `67fd54fd4`) are the parts of a private page that
-render signed out; neither holds a private row. Otherwise the shown page is the
+render signed out; neither holds a private row. Signed out, Security cases
+also shows a fixed explanation above the sign-in panel: what private reporting
+on Slop is, how a report is filed from a project's security page, the
+refundable report deposit while it is switched on, and that a report filed on
+GitHub can be linked after sign-in; it reads nothing and holds no private row
+(operator decision, 3 December 2026). Otherwise the shown page is the
 addressed one, signed in or out: signing out on a public page leaves that page
 shown at its URL.
 
