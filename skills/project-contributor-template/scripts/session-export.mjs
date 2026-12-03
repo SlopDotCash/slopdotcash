@@ -72,7 +72,7 @@ const SECRET_SHAPES = [
   /\bntn_[0-9]{11}[A-Za-z0-9]{35,}/g,
   /\blin_api_[A-Za-z0-9]{40,}/g,
   /\bdckr_(?:pat|oat)_[A-Za-z0-9_-]{27,}/g,
-  /\bhv[bs]\.[A-Za-z0-9_-]{24,}/g,
+  /\bhv[bs][._][A-Za-z0-9_-]{24,}/g,
   /\bglc_[A-Za-z0-9+/=]{32,}/g,
   /\bpat[A-Za-z0-9]{14}\.[0-9a-f]{64,}/g,
   /\bsntryu_[0-9a-f]{64,}/g,
@@ -95,6 +95,14 @@ const SECRET_SHAPES = [
   /\b(?:mnemonic|seed phrase|recovery phrase)\b\s*[:=]\s*(?:[a-z]{3,8}\s+){11,23}[a-z]{3,8}\b/gi,
   /(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{0,40}(?:api[_-]?key|account[_-]?key|secret|token|passw(?:or)?d|private[_-]?key)[A-Za-z0-9_-]{0,40}["']?\s*[:=]\s*["']?[A-Za-z0-9._~+/=-]{12,}/gi,
   /(?<!-)--[A-Za-z0-9_-]{0,40}(?:api[_-]?key|account[_-]?key|secret|token|passw(?:or)?d|private[_-]?key)[A-Za-z0-9_-]{0,40}\s+["']?[A-Za-z0-9._~+/=-]{12,}/gi,
+  /\b[A-Za-z0-9]{4,32}\.atlasv1\.[A-Za-z0-9_-]{40,}/g,
+  /\bATATT[A-Za-z0-9+/=_-]{40,}/g,
+  /\bNRAK-[A-Za-z0-9]{24,40}/g,
+  /\bpat-[a-z]{2}[0-9]{1,2}-[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/g,
+  /\bdapi[a-z0-9]{32}\b/g,
+  /\bsbp_[A-Za-z0-9]{32,}/g,
+  /\bcs_[A-Za-z0-9]{40,}/g,
+  /\bglsa_[A-Za-z0-9_]{16,}/g,
 ];
 const KEY_BYTES = [
   /\b0x[0-9a-fA-F]{64}\b/g,
