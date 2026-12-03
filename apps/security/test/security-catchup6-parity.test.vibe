@@ -172,7 +172,7 @@ effect function call(
   while (parity.pending.length > 0) try promise(() => Promise.allSettled(parity.pending.splice(0)))
   const text = try promise(() => response.text())
   const body: unknown = text === "" ? null : Effect.try(() => JSON.parse(text)) catch () => text
-  return { status: response.status, body }
+  return { status: response.status, allow: response.headers.get("allow"), body }
 }
 
 effect function same(actual: unknown, expected: unknown) {
@@ -187,8 +187,8 @@ layer(Started, { excludeTestServices: true, timeout: "120 seconds" })("security 
     const createdBody = created.body as { readonly key: { readonly createdAt: string; readonly lastUsedAt: string | null } | null; readonly secret: string }
     const wrongMethod = try call(parity, "PUT", "/api/v1/security-read-key", { actor: maintainer, body: {} })
     try same(
-      { initial: [initial.status, initial.body], createdStatus: created.status, pattern: SECURITY_READ_KEY_PATTERN.test(createdBody.secret), wrongMethod: wrongMethod.status },
-      { initial: [200, { key: null }], createdStatus: 201, pattern: true, wrongMethod: 405 },
+      { initial: [initial.status, initial.body], createdStatus: created.status, pattern: SECURITY_READ_KEY_PATTERN.test(createdBody.secret), wrongMethod: [wrongMethod.status, wrongMethod.allow] },
+      { initial: [200, { key: null }], createdStatus: 201, pattern: true, wrongMethod: [405, "GET, POST, DELETE, HEAD"] },
     )
 
     const casesRead = try call(parity, "GET", "/api/v1/security-cases", { bearer: createdBody.secret })

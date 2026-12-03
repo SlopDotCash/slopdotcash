@@ -1888,6 +1888,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       refusalOf(try call("/api/v1/traces/licensing", { method: "PUT", json: { enabled: true }, headers: { ...member, origin: "https://slop.test" } })),
       refusalOf(try call("/api/v1/traces/licences", { method: "POST", json: { runIds: [runId] }, headers: { ...member, origin: "https://slop.test" } })),
     ]
+    const wrongMethod = try call("/api/v1/traces/me", { method: "POST", headers: member })
     const sealed = [
       try writeRefusal("INSERT INTO trace_licensing_settings (github_id, enabled, provider_terms_confirmed, changed_at) VALUES (?, 1, 1, ?)", author.githubId, try eventAt(0)),
       try writeRefusal("INSERT INTO trace_licences (run_id, github_id, state, basis, updated_at) VALUES (?, ?, 'licensed', 'upload', ?)", runId, author.githubId, try eventAt(0)),
@@ -1909,7 +1910,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       discovery,
       run: [created.status, text(created, "state"), opened.status, text(opened, "kind"), intent.status, uploaded.status, text(uploaded, "state"), finalized.status, text(finalized, "state"), text(finalized, "traceSha256")],
       evidence,
-      qualification: { feed: feed.status, qualified, qualifiedLater, checked, later: later.map(([, status]) => status), doubling, totals: listing.totals, retired, sealed },
+      qualification: { feed: feed.status, qualified, qualifiedLater, checked, later: later.map(([, status]) => status), doubling, totals: listing.totals, retired, wrongMethod: [wrongMethod.status, wrongMethod.headers.allow ?? null, fields(wrongMethod).error ?? null], sealed },
     }, {
       relay: relayBytes.wanted,
       closed: [gone("quarantined"), gone("quarantined"), notFound, notFound],
@@ -1934,6 +1935,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
           [410, "licensing_retired", "Trace licensing has ended and no trace was sold. Uploaded traces are collected instead."],
           [410, "licensing_retired", "Trace licensing has ended and no trace was sold. Uploaded traces are collected instead."],
         ],
+        wrongMethod: [405, "GET, HEAD", "method_not_allowed"],
         sealed: [true, true],
       },
     })
