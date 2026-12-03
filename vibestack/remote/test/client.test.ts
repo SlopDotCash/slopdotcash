@@ -1,10 +1,10 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
-import { defaultProvision, jobKey, type Invocation } from "../client.ts";
+import { afterAll, describe, expect, it, vi } from "vitest";
+import { defaultProvision, jobKey, Outage, refusesUpload, type Invocation } from "../client.ts";
 import { boxHomeFiles, loadMachine, packRemote } from "../machine.ts";
-import { boxRequirements, parseRemoteProject, requirementsFor, route, scriptOf, type Requirements } from "../project.ts";
+import { boxRequirements, isOutput, parseRemoteProject, requirementsFor, returnsToLaptop, route, scriptOf, type Requirements } from "../project.ts";
 import { writeFiles } from "./files.ts";
 
 const GB = 1024 ** 3;
@@ -37,6 +37,60 @@ describe("outputs", () => {
     expect(requirementsFor([parseRemoteProject({ outputs: ["dist/**"] }, "x", "strict")], null).outputs).toEqual(["dist/**"]);
     expect(() => parseRemoteProject({ outputs: ["../up"] }, "x", "strict")).toThrow(/outputs/);
     expect(() => parseRemoteProject({ outputs: "gen/**" }, "x", "strict")).toThrow(/outputs/);
+  });
+
+  it("leaves lazy outputs, by default the traces under any gen/, on the box and brings every other file back", () => {
+    const needs = requirementsFor([], null);
+    expect(needs.lazyOutputs).toEqual(["gen/traces/**", "**/gen/traces/**"]);
+    const files = ["gen/model.ts", "gen/traces/checkout/1.itf.json", "apps/app/gen/traces/a.json", "apps/app/gen/machine.ts", "src/traces/kept.ts", "pnpm-lock.yaml", "gen/tracesx/a"];
+    expect(files.map((file) => [isOutput(needs, file), returnsToLaptop(needs, file)])).toEqual([
+      [true, true], [true, false], [true, false], [true, true], [false, true], [false, true], [true, true],
+    ]);
+    const own = requirementsFor([parseRemoteProject({ lazyOutputs: ["coverage/**"] }, "x", "strict")], null);
+    expect(["gen/traces/a.json", "coverage/lcov.info"].map((file) => returnsToLaptop(own, file))).toEqual([true, false]);
+    expect(returnsToLaptop(requirementsFor([{ lazyOutputs: [] }], null), "gen/traces/a.json")).toBe(true);
+    expect(() => parseRemoteProject({ lazyOutputs: ["/abs/**"] }, "x", "strict")).toThrow(/lazyOutputs/);
+  });
+});
+
+describe("env", () => {
+  it("copies a named variable from the shell and sets NAME=value itself, whatever the value holds", () => {
+    const project = parseRemoteProject({ env: ["CLOUDFLARE_API_TOKEN", "VITEST_MAX_WORKERS=2", "EMPTY=", "URL=https://x.test/?a=b c"] }, "x", "strict");
+    expect(requirementsFor([project], null)).toMatchObject({
+      envNames: ["CLOUDFLARE_API_TOKEN"], envValues: { VITEST_MAX_WORKERS: "2", EMPTY: "", URL: "https://x.test/?a=b c" },
+    });
+    expect(requirementsFor([], null)).toMatchObject({ envNames: [], envValues: {} });
+    for (const bad of ["NOT VALID", "1ST=x", "=x", ""]) expect(() => parseRemoteProject({ env: [bad] }, "x", "strict")).toThrow(/env/);
+  });
+});
+
+describe("history", () => {
+  it("is never uploaded past 50 MB of what the box lacks, unless VSR_UPLOAD_HISTORY=1 asks", () => {
+    const MB = 1024 ** 2;
+    expect([
+      refusesUpload(51 * MB, {}), refusesUpload(50 * MB, {}),
+      refusesUpload(900 * MB, { VSR_UPLOAD_HISTORY: "1" }), refusesUpload(900 * MB, { VSR_UPLOAD_HISTORY: "0" }),
+    ]).toEqual([true, false, false, true]);
+  });
+});
+
+describe("outage", () => {
+  it("gives up on a box after 30 minutes awake and six failed tries since this machine last woke, never counting a sleep", () => {
+    let wall = 1_000_000_000, up = 5000;
+    vi.spyOn(Date, "now").mockImplementation(() => wall);
+    vi.spyOn(performance, "now").mockImplementation(() => up);
+    try {
+      const outage = new Outage();
+      const fail = (wallMs: number, upMs: number) => { wall += wallMs; up += upMs; outage.failed(); return outage.hopeless(); };
+      expect([fail(0, 0), fail(10 * 60_000, 10 * 60_000)]).toEqual([false, false]);
+      expect(fail(60 * 60_000, 1000)).toBe(false);
+      expect([fail(10 * 60_000, 10 * 60_000), fail(15 * 60_000, 15 * 60_000)]).toEqual([false, false]);
+      expect([fail(10_000, 10_000), fail(10_000, 10_000), fail(10_000, 10_000)]).toEqual([false, false, true]);
+      outage.over();
+      expect(fail(31 * 60_000, 31 * 60_000)).toBe(false);
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 });
 
@@ -112,8 +166,10 @@ describe("shared spec results", () => {
     process.env.XDG_CONFIG_HOME = config;
     try {
       const machine = (body: unknown) => { writeFiles(config, { "vibestack/remote.json": JSON.stringify(body) }); return loadMachine().sharedCache; };
-      expect([machine({ sharedCache: { spec: "r" } }), machine({ sharedCache: { spec: "everything" } }), machine({ sharedCache: "rw" }), machine({})])
-        .toEqual([{ spec: "r" }, undefined, undefined, undefined]);
+      expect([machine({ sharedCache: { spec: "r" } }), machine({ sharedCache: { spec: "off" } }), machine({ sharedCache: {} }), machine({})])
+        .toEqual([{ spec: "r" }, { spec: "off" }, undefined, undefined]);
+      const mistyped = [{ spec: "ro" }, { spec: "read" }, { spec: "OFF" }, { spec: false }, { spec: "everything" }, { Spec: "off" }, { spec: "off", specs: "off" }, "off", "rw", false, null, ["off"]];
+      expect(mistyped.filter((sharedCache) => { try { machine({ sharedCache }); return true; } catch (error) { return !/remote\.json: sharedCache must be \{ "spec": "rw" \| "r" \| "off" \}/.test((error as Error).message); } })).toEqual([]);
     } finally {
       if (before === undefined) delete process.env.XDG_CONFIG_HOME;
       else process.env.XDG_CONFIG_HOME = before;
