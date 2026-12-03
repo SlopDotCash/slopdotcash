@@ -10,7 +10,7 @@ import { postSecurityCasesByIdActions as rows } from "../client/refusals.vibe"
 import { depositHeldOn } from "../deposit/hold.ts"
 import { githubNumber } from "../privacy/reads.vibe"
 import { githubAccountIdentity } from "../receipt/github.vibe"
-import { termsAtReceipt } from "../receipt/program.vibe"
+import { ReportingPrograms, receiptTermsOf } from "../receipt/program.vibe"
 import type { CaseRole } from "../receipt/statements.vibe"
 import { awardSplit } from "../terms/asset.ts"
 import { allowedAmount, amountOf, eligibleUnder, fixedOffer, fullAward, losses, offeredMinor, severities } from "../terms/receipt.vibe"
@@ -120,17 +120,18 @@ effect function verifyLink(plan: Plan) {
   try requireAction(observed, by, "verify-link")
   if (body.confirmation !== true) throw refused(rows.confirmationRequiredConfirmThatTheGitHub)
   const receivedAt = try timeField(body, "receivedAt", nowMs, true, rows.invalidRequestInvalidReceivedAt)
-  const receipt = try termsAtReceipt(observed.record.row.project_id, receivedAt)
-  const terms = receipt.receiptTerms
+  const program = try (try ReportingPrograms).atReceipt({ projectId: observed.record.row.project_id, receivedAt })
+  if (program === undefined) throw notAllowed("verify-link")
+  const terms = receiptTermsOf(program, millisOf(program.publishedAt), millisOf(receivedAt))
   const next = try stepped(observed.model, { type: "verifyLink", checkedEpoch: observed.epoch, terms }, by, "verify-link")
   return changeOf(plan, observed.model, next, {
     kind: "verify-link",
     role: "security-maintainer",
     reason: null,
     evidenceReference: null,
-    detail: { receivedAt, receivedAtSource: "maintainer-attested", policyRevision: receipt.policyRevision },
+    detail: { receivedAt, receivedAtSource: "maintainer-attested", policyRevision: program.revision },
     event: { type: "verifyLink", checkedEpoch: observed.epoch, terms },
-    set: { submission_state: "verified", received_at: receivedAt, verified_at: at, verified_by_github_id: actor.githubId, policy_revision: receipt.policyRevision, terms: receipt.terms === undefined ? null : JSON.stringify(receipt.terms), award_state: receipt.terms === undefined ? "not-applicable" : "pending", owner_github_id: actor.githubId },
+    set: { submission_state: "verified", received_at: receivedAt, verified_at: at, verified_by_github_id: actor.githubId, policy_revision: program.revision, terms: program.terms === undefined ? null : JSON.stringify(program.terms), award_state: program.terms === undefined ? "not-applicable" : "pending", owner_github_id: actor.githubId },
     require: sql`NOT EXISTS (SELECT 1 FROM security_submissions s JOIN security_submission_intake i ON i.submission_id = s.id WHERE s.project_id = security_cases.project_id AND s.advisory_ghsa = security_cases.advisory_ghsa AND s.state IN ('submitted', 'receipt-verified'))`,
     unmet: rows.advisoryAlreadyRecordedThisAdvisoryAlreadyHas,
   })
@@ -203,7 +204,7 @@ effect function requestInformation(plan: Plan) {
 effect function rootCauseFree(projectId: string, caseId: string, rootCauseKey: string) {
   const taken = try first(Found, sql`SELECT 1 AS found FROM security_award_reservations WHERE project_id = ${projectId} AND root_cause_key = ${rootCauseKey}
     UNION ALL SELECT 1 FROM security_direct_awards WHERE project_id = ${projectId} AND root_cause_key = ${rootCauseKey}
-    UNION ALL SELECT 1 FROM security_cases o WHERE o.project_id = ${projectId} AND o.id <> ${caseId} AND o.root_cause_key = ${rootCauseKey} AND o.receipt_state = 'confirmed' AND o.award_state = 'pending' AND (o.related_party_review = 'pending' OR COALESCE(o.award_gross_base, o.award_gross_minor) IS NOT NULL) LIMIT 1`)
+    UNION ALL SELECT 1 FROM security_cases o WHERE o.project_id = ${projectId} AND o.id <> ${caseId} AND o.root_cause_key = ${rootCauseKey} AND (o.award_state IN ('approved', 'reserved') OR (o.receipt_state = 'confirmed' AND o.award_state = 'pending' AND (o.related_party_review = 'pending' OR COALESCE(o.award_gross_base, o.award_gross_minor) IS NOT NULL))) LIMIT 1`)
   if (taken !== undefined) throw refused(rows.rootCauseReserved)
 }
 

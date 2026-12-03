@@ -288,10 +288,12 @@ effect function fullAward(program: Program.Shape) {
   const approved = try act(maintainer, held, "award", amount("500001"))
   const row = try promise(() => rows(world, "SELECT award_state, payment_state, (SELECT COUNT(*) FROM security_award_reservations WHERE case_id = c.id) AS vault, (SELECT COUNT(*) FROM security_direct_awards WHERE case_id = c.id) AS direct FROM security_cases c WHERE id = ?", held))
   const owed = try approvedAward(held)
+  const later = try submit(world, other, full, "Unchecked withdrawal empties the treasury")
+  const duplicate = try act(maintainer, later, "decide", decision("unchecked-withdrawal"))
   try same({
     elsewhere, byOwner,
     platform: typeof platform === "string" ? platform : funding(platform),
-    approved, row, owed: owed === undefined ? undefined : { split: owed.split, direct: owed.direct, gross: owed.grossBaseUnits },
+    approved, row, owed: owed === undefined ? undefined : { split: owed.split, direct: owed.direct, gross: owed.grossBaseUnits }, duplicate,
   }, {
     elsewhere: "SplitRestricted",
     byOwner: "SplitRestricted",
@@ -299,6 +301,7 @@ effect function fullAward(program: Program.Shape) {
     approved: "done",
     row: [{ award_state: "approved", payment_state: "rail-unavailable", vault: 0, direct: 0 }],
     owed: { split: "FullAward", direct: false, gross: "500001" },
+    duplicate: [409, "root_cause_reserved", "This root cause already holds an award or a pending review; record a duplicate instead"],
   })
 }
 
@@ -437,7 +440,7 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     }
   })
 
-  it.effect('A full award is published only on slopdotcash and is approved with no payment rail (spec/security/program.md, "A program revision needs current owner authority and exact split rules"; spec/security/program.md, "Administrators approve a split exception for one exact future revision"; spec/security/cases.md, "An award commits only under paid terms, eligibility and project clearance")', () => effect {
+  it.effect('A full award is published only on slopdotcash, is approved with no payment rail and holds its root cause (spec/security/program.md, "A program revision needs current owner authority and exact split rules"; spec/security/program.md, "Administrators approve a split exception for one exact future revision"; spec/security/cases.md, "An award commits only under paid terms, eligibility and project clearance"; spec/security/bounty.md, "Awards, related-party reviews and appeals go through the case with project clearance")', () => effect {
     const program = try Program
     provide shellOf(program) {
       try fullAward(program)
