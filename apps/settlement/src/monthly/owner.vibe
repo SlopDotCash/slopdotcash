@@ -6,7 +6,7 @@ import type { Refusal } from "@repo/platform/route"
 import { Conflict } from "@repo/platform/stored"
 import { Authority, type ProjectView, Registry, Restrictions } from "@repo/ports/backend"
 import { Notices } from "@repo/ports/operations"
-import { type AuthorityFact, type Event, type Monthly, Rejected, belowProposal, canAdjust, canCut, canFinalize, canObserveSettings, cutNoticeElapsed, cutNoticeSeconds, cutReasonMax, cutReasonMin, cutWindowOpen, cutoff, financialTermsSame, freezesAtCutoff, hasActor, manages, monthEnd, replaceShare } from "../../gen/settlement__monthly.effect.vibe"
+import { type AuthorityFact, type Event, type Monthly, Rejected, belowProposal, canAdjust, canCut, canFinalize, changeRefusal as changeRefusalOf, canObserveSettings, cutNoticeElapsed, cutNoticeSeconds, cutReasonMax, cutReasonMin, cutWindowOpen, cutoff, financialTermsSame, freezesAtCutoff, hasActor, manages, monthEnd, replaceShare } from "../../gen/settlement__monthly.effect.vibe"
 import { excludedIn } from "../../gen/settlement__payoutExclusions.effect.vibe"
 import { type SettingsAuthority, Rejected as SettingRejected } from "../../gen/settlement__monthlySettings.effect.vibe"
 import { type MonthlyAwardState, type MonthlyAwardView, type MonthlyCut, type MonthlyOwnerView } from "../client/monthly.vibe"
@@ -288,11 +288,15 @@ export interface ChangeRequest {
 }
 
 effect function changeRefusal(state: Monthly, target: number, amount: ReturnType<typeof amountOf>, cutting: boolean, request: ChangeRequest, fact: AuthorityFact) {
-  if (fact.banned) return refused(changeRows.accountBanned)
-  if (!manages(fact, state)) return refused(fact.revision !== state.eligibility.revision ? changeRows.projectChanged : authorityRefusals.ownerRequired)
-  if (request.expectedSequence !== state.sequence) return refused(changeRows.allocationsChanged)
+  switch (changeRefusalOf(state, request.expectedSequence, fact)) {
+    case "ChangeByBannedAccount": return refused(changeRows.accountBanned)
+    case "ChangeUnderChangedProject": return refused(changeRows.projectChanged)
+    case "ChangeWithoutOwner": return refused(authorityRefusals.ownerRequired)
+    case "ChangeAfterCutoff": return refused(changeRows.cutoffPassed)
+    case "ChangeOfChangedAllocations": return refused(changeRows.allocationsChanged)
+    case "ChangeOtherwiseInvalid": break
+  }
   if (target === fact.actor) return new Refused({ ...refusalOf(changeRows.invalidAllocation, "You cannot change your own allocation."), status: 403 })
-  if (freezesAtCutoff(state) && state.now >= cutoff(state)) return refused(changeRows.cutoffPassed)
   if (cutting && !cutWindowOpen(state)) {
     const closes = try utcMinute(cutoff(state) - cutNoticeSeconds)
     return refused(changeRows.cutNoticeWindowPrivateNoStore, `A contributor gets 24 hours of notice before a cut takes effect. Because this month freezes at the cutoff, cuts close at ${closes}, 24 hours before the cutoff.`)

@@ -432,6 +432,7 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "30
     clock.set(Date.parse("2026-12-04T00:01:00.000Z"))
     const afterCutoffCut = try ask(env, "/sierra/monthly/2026-11/allocations", { as: steward, json: { githubUserId: "101", grossBase: "450000000", expectedSequence: 1, reason } })
     const afterCutoffChange = try ask(env, "/sierra/monthly/2026-11/allocations", { as: steward, json: { githubUserId: "101", grossBase: "500000000", expectedSequence: 1 } })
+    const staleAfterCutoff = try ask(env, "/sierra/monthly/2026-11/allocations", { as: steward, json: { githubUserId: "101", grossBase: "500000000", expectedSequence: 0 } })
     const otherVault = try ask(env, "/tango/monthly/2026-11/allocations", { as: steward, json: { githubUserId: "101", grossBase: "450000000", expectedSequence: 0, reason } })
     const otherVaultNotice = try noticeDetail(env, "monthly-cut:tango:2026-11:1")
     const sierraChanges = try count(env, "SELECT count(*) AS n FROM monthly_allocation_changes WHERE project_id = 'sierra'")
@@ -440,14 +441,14 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "30
       earlyCut: earlyCut.status, earlyNoticeLocksAtCutoff: earlyNotice.includes("2026-12-04 00:00 UTC"),
       lateCut: [...errorOf(lateCut), String(field(lateCut.body, "message")).includes("2026-12-03 00:00 UTC")], lateCutChanges,
       kept: [kept.status, field(kept.body, "proposal", "allocationSequence")],
-      afterCutoffCut: errorOf(afterCutoffCut), afterCutoffChange: errorOf(afterCutoffChange),
+      afterCutoffCut: errorOf(afterCutoffCut), afterCutoffChange: errorOf(afterCutoffChange), staleAfterCutoff: errorOf(staleAfterCutoff),
       otherVault: otherVault.status, otherVaultNoticeLocksAtCutoff: otherVaultNotice.includes("2026-12-04 00:00 UTC"),
       sierraChanges, sierraNotices,
     }, {
       earlyCut: 200, earlyNoticeLocksAtCutoff: true,
       lateCut: [409, "cut_notice_window", true], lateCutChanges: 0,
       kept: [200, 1],
-      afterCutoffCut: [409, "cutoff_passed"], afterCutoffChange: [409, "cutoff_passed"],
+      afterCutoffCut: [409, "cutoff_passed"], afterCutoffChange: [409, "cutoff_passed"], staleAfterCutoff: [409, "cutoff_passed"],
       otherVault: 200, otherVaultNoticeLocksAtCutoff: false,
       sierraChanges: 1, sierraNotices: 0,
     })
