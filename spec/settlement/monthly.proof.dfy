@@ -1057,7 +1057,7 @@ lemma propose_ensures(m: Monthly, snapshot: settlement__payoutExclusions_WorkSna
 {
   hide *;
   if inv(m) && canPropose(m, snapshot, exclusions, revision, basisPoints, record) {
-    reveal inv, canPropose, propose;
+    reveal inv, canPropose, propose, rewardStartedFor;
     var after := propose(m, snapshot, exclusions, revision, basisPoints, record);
     MonthlyProposeAlloc(m, snapshot, exclusions, revision, basisPoints, record);
     assert alwaysCloseoutOnlyForTheReviewedMonth(after) && alwaysCloseoutUnchanged(after) && alwaysUnproposedEmpty(after) && alwaysCapFromRevision(after) by {
@@ -1151,7 +1151,7 @@ lemma proposeCloseout_ensures(m: Monthly, snapshot: settlement__payoutExclusions
 {
   hide *;
   if inv(m) && canProposeCloseout(m, snapshot, exclusions, revision, packet) {
-    reveal inv, canProposeCloseout, proposeCloseout;
+    reveal inv, canProposeCloseout, proposeCloseout, rewardStartedFor;
     var after := proposeCloseout(m, snapshot, exclusions, revision, packet);
     MonthlyProposeCloseoutAlloc(m, snapshot, exclusions, revision, packet);
     assert alwaysCloseoutOnlyForTheReviewedMonth(after) && alwaysCloseoutUnchanged(after) && alwaysUnproposedEmpty(after) && alwaysCapFromRevision(after) by {
