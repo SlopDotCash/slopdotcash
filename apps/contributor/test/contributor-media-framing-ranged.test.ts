@@ -1,3 +1,4 @@
+// spec/contributor/artifactTransport.md, "Each request carries a credential only at the GitHub authority"
 import { describe, expect, it } from "vitest";
 import { framing, judgeBody } from "../src/artifacts/media.ts";
 
