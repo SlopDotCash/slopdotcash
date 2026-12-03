@@ -309,6 +309,9 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       { delivery_id: "vr-sib-1", state: "waiting", outcome: "source-incomplete", retry_at: at(30_010 + 604_800), attempts: 5, incomplete_since: at(20_000) },
       { delivery_id: "vr-sib-owner", state: "waiting", outcome: "source-incomplete", retry_at: at(30_010 + 604_800), attempts: 1, incomplete_since: at(30_010) },
     ])
+    clock.set(t0 + 634_810_000)
+    const settled = try claimed(try startRun(), "vr-sib-owner")
+    try recordOutcome(settled.claim, { ...publishable, pull: "PullMissing" }, [])
   })
 
   it.effect('A current maintainer sees an incomplete assessment until it completes, a denial clears it and uncertain authority is retryable (spec/slopbot/assessmentInbox.md, "Story: Show one unresolved assessment and its retry status"; spec/slopbot/assessmentInbox.md, "Only a matching accepted final outcome at or after the gap resolves it"; spec/slopbot/assessmentInbox.md, "A read captures its actor, project scope and exact registry binding"; spec/slopbot/assessmentInbox.md, "Denial clears the item and uncertain authority is retryable"; spec/slopbot/assessmentInbox.md, "A departed page or changed actor cannot display a late queue response")', () => effect {
