@@ -1,0 +1,96 @@
+// spec/points/tangledAwards.md, "Story: Credit a merge on Charter's Tangled copy through a reviewed award"
+import { gzipSync } from "node:zlib";
+import type { Fetcher } from "@repo/platform/bindings";
+import { userNodeId } from "./u10/actors.ts";
+
+export const repoDid = "did:plc:ilzscltxeffh4kiiztapwr2y";
+export const ownerDid = "did:plc:h5qxrmh3wwje3lcsyqeo5zm6";
+/** @throws {never} */
+export function pullPage(ticket: number): string {
+  return `https://tangled.org/dpiers1.tngl.sh/charter/pulls/${ticket}`;
+}
+export const captureStamp = "20261212000000";
+/** @throws {never} */
+export function capturedHtml(url: string): string {
+  return `<html><title>${url}</title></html>`;
+}
+
+export interface FakeTicket {
+  readonly ticket: number;
+  readonly author: string;
+  readonly heads: readonly { readonly head: string; readonly createdAt: string }[];
+  readonly title: string;
+}
+
+export interface TangledWorld {
+  readonly tickets: FakeTicket[];
+  readonly links: { did: string; githubId: string; githubNodeId: string; githubLogin: string; linkedAt: string }[];
+  readonly unsaved: Set<string>;
+  readonly saves: string[];
+  optedIn: boolean;
+}
+
+/** @throws {never} */
+export function linkOf(did: string, githubId: number, login: string) {
+  return { did, githubId: String(githubId), githubNodeId: userNodeId(githubId), githubLogin: login, linkedAt: "2026-12-02T00:00:00.000Z" };
+}
+
+/** @throws {never} */
+export function charterProject(optedIn: boolean) {
+  return {
+    schemaVersion: "1",
+    id: "charter",
+    status: "active",
+    listingTier: "community",
+    authority: { repositoryNodeId: "R_kgDOVNtFcA" },
+    reward: { kind: "monthly-pool", committedMinor: "0", monthlyCapMinor: "200000000", ...(optedIn ? { externalEvaluations: { enabled: true } } : {}) },
+    skill: { sourcePath: "skills/project-contributor-template" },
+    repositories: [{ id: "drew-dot-com/charter", displayName: "drew-dot-com/charter", githubUrl: "https://github.com/drew-dot-com/charter", description: "Charter", integrationBranch: "main" }],
+  };
+}
+
+function page(world: TangledWorld, cursor: string | null) {
+  const start = cursor === null ? 0 : Number(cursor);
+  const items = world.tickets.slice(start, start + 3).map((ticket) => ({
+    author: ticket.author,
+    uri: `at://${repoDid}/org.tangled.track.ticket/${ticket.ticket}`,
+    state: "completed",
+    value: { $type: "org.tangled.track.ticket", state: "completed", targetBranch: "main", title: { text: ticket.title }, createdAt: "2026-12-04T00:00:00Z" },
+  }));
+  const next = start + 3 < world.tickets.length ? { cursor: String(start + 3) } : {};
+  return { items, total: world.tickets.length, ...next };
+}
+
+function patches(world: TangledWorld, uri: string) {
+  const found = world.tickets.find((ticket) => `at://${repoDid}/org.tangled.track.ticket/${ticket.ticket}` === uri);
+  const items = (found?.heads ?? []).map((patch) => ({ value: { base: { oid: "0".repeat(40) }, head: { oid: patch.head }, createdAt: patch.createdAt, ticket: String(found?.ticket) } }));
+  return { items, total: items.length };
+}
+
+function answer(world: TangledWorld, request: Request): Response {
+  const url = new URL(request.url);
+  if (url.origin === "https://api.tangled.org" && url.pathname === "/xrpc/org.tangled.repo.listPulls") {
+    if (url.searchParams.get("subject") !== repoDid || url.searchParams.get("status") !== "completed") return new Response("bad", { status: 400 });
+    return Response.json(page(world, url.searchParams.get("cursor")));
+  }
+  if (url.origin === "https://api.tangled.org" && url.pathname === "/xrpc/org.tangled.temp.review.listPatches") return Response.json(patches(world, url.searchParams.get("ticket") ?? ""));
+  if (url.href === "https://slop.cash/api/v1/tangled-links") return Response.json({ links: world.links });
+  if (url.href === "https://slop.cash/api/v1/projects/charter") {
+    return Response.json({ schemaVersion: "1", project: charterProject(world.optedIn), revision: 3, manifestSha256: "a".repeat(64), updatedAt: "2026-12-02T00:00:00.000Z", skillsPublished: true, vetting: {} });
+  }
+  const saved = /^\/save\/(https:\/\/.+)$/u.exec(url.pathname);
+  if (url.origin === "https://web.archive.org" && saved !== null) {
+    const target = saved[1] ?? "";
+    world.saves.push(target);
+    if (world.unsaved.has(target)) return new Response("<h2>Sorry</h2><p>Job failed</p>", { status: 520 });
+    return new Response(null, { status: 302, headers: { location: `/web/${captureStamp}/${target}` } });
+  }
+  const replay = new RegExp(`^/web/${captureStamp}id_/(https://.+)$`, "u").exec(url.pathname);
+  if (url.origin === "https://web.archive.org" && replay !== null) return new Response(gzipSync(Buffer.from(capturedHtml(replay[1] ?? ""))), { status: 200 });
+  return new Response("not found", { status: 404 });
+}
+
+/** @throws {never} */
+export function fetcherOf(world: TangledWorld): Fetcher {
+  return { fetch: (request) => Promise.resolve(answer(world, request)) };
+}

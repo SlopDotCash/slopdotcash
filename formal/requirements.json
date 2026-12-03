@@ -1907,6 +1907,12 @@
           ]
         },
         {
+          "spec": "spec/points/tangledAwards.md",
+          "rules": [
+            "Story: Credit a merge on Charter's Tangled copy through a reviewed award"
+          ]
+        },
+        {
           "spec": "spec/points/ingestion.md",
           "rules": [
             "Story: Read GitHub without retrying writes or inventing success"

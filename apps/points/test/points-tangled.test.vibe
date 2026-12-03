@@ -1,0 +1,205 @@
+import { assert, it } from "@effect/vitest"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { gitBytes, systemGit } from "@repo/platform/git"
+import { outboundVia } from "@repo/platform/http"
+import { program } from "@repo/platform/program"
+import { settableClock } from "@repo/platform/testing/clock"
+import { externalSourceId } from "../src/client/snapshot/external.vibe"
+import { snapshotRegistry } from "../src/evaluations/offline.vibe"
+import { admitManifests } from "../src/evaluations/manifests.vibe"
+import { repositoriesOf } from "../src/journal/build.vibe"
+import { tangled } from "../src/programs/tangled.vibe"
+import { repositoryRegistry, SnapshotProject } from "../src/programs/registry.vibe"
+import { type TangledWorld, captureStamp, capturedHtml, charterProject, fetcherOf, linkOf, ownerDid, pullPage } from "./support/tangled.ts"
+import { userNodeId } from "./support/u10/actors.ts"
+
+const placeholder = "https://github.com/SlopDotCash/slopdotcash/pull/1"
+const preparedAt = Date.parse("2026-12-12T06:00:00.000Z")
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function git(directory: string, args: ReadonlyArray<string>, at = "2026-12-01T00:00:00Z") {
+  const env = { GIT_AUTHOR_DATE: at, GIT_COMMITTER_DATE: at }
+  const bytes = try gitBytes({ args: ["-C", directory, "-c", "user.name=Slop tests", "-c", "user.email=tests@slop.invalid", "-c", "commit.gpgsign=false", ...args], env, limit: 1024 * 1024, seconds: 60 }, `git ${args[0] ?? ""} failed`)
+  return new TextDecoder().decode(bytes).trim()
+}
+
+effect function commit(directory: string, file: string, at: string) {
+  const fs = try FileSystem.FileSystem
+  try fs.writeFileString(`${directory}/${file}`, `${file} at ${at}\n`)
+  try git(directory, ["add", "-A"], at)
+  try git(directory, ["commit", "-q", "-m", file], at)
+  return try git(directory, ["rev-parse", "HEAD"], at)
+}
+
+effect function readJson(file: string) {
+  const text = try (try FileSystem.FileSystem).readFileString(file)
+  return try Effect.try(() => JSON.parse(text) as unknown)
+}
+
+function recording(out: string[], errors: string[]): Console.Console {
+  const ignore = () => undefined
+  return {
+    assert: ignore, clear: ignore, count: ignore, countReset: ignore, debug: ignore, dir: ignore, dirxml: ignore,
+    group: ignore, groupCollapsed: ignore, groupEnd: ignore, info: ignore, table: ignore, time: ignore, timeEnd: ignore,
+    timeLog: ignore, trace: ignore, warn: ignore,
+    log: (...args: ReadonlyArray<unknown>) => { out.push(args.join(" ")) },
+    error: (...args: ReadonlyArray<unknown>) => { errors.push(args.join(" ")) },
+  }
+}
+
+effect function run(world: TangledWorld, args: ReadonlyArray<string>) {
+  const out: string[] = []
+  const errors: string[] = []
+  const cli = program({ services: Layer.mergeAll(webCrypto, outboundVia(fetcherOf(world)), systemGit), commands: { tangled } })
+  provide Console.Console = recording(out, errors) {
+    const status = try cli.run(["tangled", ...args])
+    const lines = try Effect.try(() => out.map((line) => JSON.parse(line) as unknown))
+    return { status, lines, errors }
+  }
+}
+
+effect function admittedFiles(texts: ReadonlyArray<{ readonly path: string; readonly text: string }>) {
+  const project = try Schema.decodeUnknownEffect(SnapshotProject)(charterProject(true))
+  const manifest = JSON.stringify(charterProject(true))
+  const registry = snapshotRegistry([{ projectId: "charter", active: true, revision: 3, manifest, manifestSha256: try sha256Hex(manifest), updatedAt: "2026-12-02T00:00:00.000Z" }])
+  provide registry {
+    return (try admitManifests(texts, repositoriesOf(try repositoryRegistry([project]), {}))).map((item) => item.path)
+  }
+}
+
+effect function award(ticket: number, login: string, githubId: number, occurredAt: string) {
+  const url = pullPage(ticket)
+  return {
+    schemaVersion: "1",
+    kind: "evaluated-contribution",
+    id: `award_tangled_charter_${ticket}`,
+    projectId: "charter",
+    repository: "drew-dot-com/charter",
+    actor: { id: userNodeId(githubId), login, avatarUrl: `https://avatars.githubusercontent.com/u/${githubId}?v=4`, url: `https://github.com/${login}`, kind: "User" },
+    occurredAt,
+    points: 1,
+    source: {
+      id: try externalSourceId(url),
+      kind: "external",
+      platform: "web",
+      url,
+      evidence: { archiveUrl: `https://web.archive.org/web/${captureStamp}/${url}`, contentSha256: try sha256Hex(capturedHtml(url)), capturedAt: "2026-12-12T00:00:00.000Z" },
+    },
+    review: { decisionUrl: placeholder, reviewedAt: "2026-12-12T06:00:00.000Z", reviewer: "drew-dot-com" },
+  }
+}
+
+function withoutProse(value: unknown) {
+  const manifest = value as { readonly reason: string; readonly source: { readonly title: string } }
+  const { reason: _reason, source, ...rest } = manifest
+  const { title: _title, ...sourceRest } = source
+  return { ...rest, source: sourceRest }
+}
+
+it.live(`Prepare and finalize Charter awards from Tangled merges (spec/points/tangledAwards.md, "Story: Credit a merge on Charter's Tangled copy through a reviewed award"; spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked and its page was captured"; spec/points/tangledAwards.md, "The project owner is never awarded and a ticket is prepared at most once"; spec/points/tangledAwards.md, "The contribution time is when the head reached the target branch"; spec/points/tangledAwards.md, "Every award file is admitted as an evaluation manifest before it is written")`, () => effect {
+  const clock = settableClock(preparedAt)
+  provide NodeServices.layer, clock.layer, systemGit, webCrypto {
+    const fs = try FileSystem.FileSystem
+    try scoped(effect {
+      const root = try fs.makeTempDirectoryScoped()
+      const source = `${root}/source`
+      const clone = `${root}/clone`
+      const out = `${root}/out`
+      try fs.makeDirectory(source)
+      try git(source, ["init", "-q", "-b", "main"])
+      try commit(source, "base", "2026-12-01T00:00:00Z")
+      try git(source, ["checkout", "-q", "-b", "feature"])
+      const merged = try commit(source, "feature", "2026-12-05T00:00:00Z")
+      try git(source, ["checkout", "-q", "main"])
+      try commit(source, "main-work", "2026-12-06T00:00:00Z")
+      try git(source, ["merge", "-q", "--no-ff", "-m", "merge feature", "feature"], "2026-12-10T12:00:00Z")
+      try git(source, ["checkout", "-q", "-b", "fast"])
+      const fastForward = try commit(source, "fast", "2026-12-11T09:00:00Z")
+      try git(source, ["checkout", "-q", "main"])
+      try git(source, ["merge", "-q", "--ff-only", "fast"])
+      try git(source, ["checkout", "-q", "-b", "unmerged"])
+      const unmerged = try commit(source, "unmerged", "2026-12-11T10:00:00Z")
+      try git(source, ["checkout", "-q", "main"])
+      try git(root, ["clone", "-q", source, clone])
+
+      const outsider = "did:plc:outsideada"
+      const latest = (head: string) => [{ head: unmerged, createdAt: "2026-12-04T00:00:00Z" }, { head, createdAt: "2026-12-05T00:00:00Z" }]
+      const world: TangledWorld = {
+        tickets: [
+          { ticket: 1, author: outsider, heads: latest(merged), title: "Merged with a merge commit" },
+          { ticket: 2, author: "did:plc:outsidegrace", heads: [{ head: fastForward, createdAt: "2026-12-11T09:00:00Z" }], title: "Fast-forwarded" },
+          { ticket: 3, author: outsider, heads: [{ head: unmerged, createdAt: "2026-12-11T10:00:00Z" }], title: "Marked merged by hand" },
+          { ticket: 4, author: ownerDid, heads: latest(merged), title: "By the owner" },
+          { ticket: 5, author: "did:plc:unlinked", heads: latest(merged), title: "By an unlinked account" },
+          { ticket: 6, author: outsider, heads: latest(merged), title: "Already awarded" },
+          { ticket: 7, author: outsider, heads: latest(merged), title: "Capture fails" },
+        ],
+        links: [linkOf(outsider, 1101, "ada"), linkOf("did:plc:outsidegrace", 1102, "grace"), linkOf(ownerDid, 202660855, "drew-dot-com")],
+        unsaved: new Set([pullPage(7)]),
+        saves: [],
+        optedIn: true,
+      }
+
+      const prepared = try run(world, ["prepare", clone, out, "--skip", "6"])
+      const saves = [...world.saves]
+      const names = (try fs.readDirectory(out)).sort()
+      const first = try readJson(`${out}/award-tangled-1.json`)
+      const second = try readJson(`${out}/award-tangled-2.json`)
+      const admitted = try admittedFiles(try Effect.forEach(names, (name) => effect {
+        return { path: `evaluations/charter/${name}`, text: try fs.readFileString(`${out}/${name}`) }
+      }))
+
+      const pull = "https://github.com/SlopDotCash/slopdotcash/pull/4242"
+      const finalized = try run(world, ["finalize", `${out}/award-tangled-1.json`, pull, "2026-12-12T07:00:00.000Z"])
+      const review = (try readJson(`${out}/award-tangled-1.json`) as { readonly review: unknown }).review
+      const beforeRefusal = try fs.readFileString(`${out}/award-tangled-2.json`)
+      const refusedFinalize = try run(world, ["finalize", `${out}/award-tangled-2.json`, "https://github.com/acme/widgets/pull/9", "2026-12-12T07:00:00.000Z"])
+      const keptAfterRefusal = (try fs.readFileString(`${out}/award-tangled-2.json`)) === beforeRefusal
+
+      world.optedIn = false
+      const closedOut = `${root}/closed`
+      const closed = try run(world, ["prepare", clone, closedOut])
+      const closedFiles = (try fs.exists(closedOut)) ? (try fs.readDirectory(closedOut)) : []
+
+      try same({
+        status: prepared.status,
+        lines: prepared.lines,
+        names,
+        first: withoutProse(first),
+        second: withoutProse(second),
+        admitted,
+        saves,
+        finalized: finalized.status,
+        review,
+        refusedFinalize: refusedFinalize.status,
+        keptAfterRefusal,
+        closed: { status: closed.status, files: closedFiles, optedOut: closed.errors.some((line) => line.includes("has not opted in to external evaluated contributions")) },
+      }, {
+        status: 0,
+        lines: [
+          { ticket: 1, status: "prepared" },
+          { ticket: 2, status: "prepared" },
+          { ticket: 3, status: "held", reason: "not-landed" },
+          { ticket: 4, status: "skipped", reason: "owner" },
+          { ticket: 5, status: "held", reason: "unlinked" },
+          { ticket: 6, status: "skipped", reason: "skip-list" },
+          { ticket: 7, status: "held", reason: "capture" },
+        ],
+        names: ["award-tangled-1.json", "award-tangled-2.json"],
+        first: withoutProse(try award(1, "ada", 1101, "2026-12-10T12:00:00.000Z")),
+        second: withoutProse(try award(2, "grace", 1102, "2026-12-11T09:00:00.000Z")),
+        admitted: ["evaluations/charter/award-tangled-1.json", "evaluations/charter/award-tangled-2.json"],
+        saves: [pullPage(1), pullPage(2), pullPage(7)],
+        finalized: 0,
+        review: { decisionUrl: pull, reviewedAt: "2026-12-12T07:00:00.000Z", reviewer: "drew-dot-com" },
+        refusedFinalize: 1,
+        keptAfterRefusal: true,
+        closed: { status: 1, files: [], optedOut: true },
+      })
+    })
+  }
+})

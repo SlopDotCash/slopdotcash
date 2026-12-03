@@ -19542,7 +19542,7 @@
     },
     {
       "path": "spec/points/index.md",
-      "sha256": "350e05b6224db423f24ffc4ac9071b233a5ef53eccb7c4aab7ea182e456f5dcd",
+      "sha256": "caf57c7ab38d503754dbdb427da3101b59ae8d1a87e208d43d1b54fc0c7515f8",
       "module": "points",
       "stories": [],
       "rules": [],
@@ -19621,60 +19621,64 @@
           "line": 25
         },
         {
-          "target": "./disputes.md",
+          "target": "./tangledAwards.md",
           "line": 26
         },
         {
-          "target": "./census.md",
+          "target": "./disputes.md",
           "line": 27
         },
         {
-          "target": "./window.md",
+          "target": "./census.md",
           "line": 28
         },
         {
-          "target": "./ingestion.md",
+          "target": "./window.md",
           "line": 29
         },
         {
-          "target": "./localGitObjects.md",
+          "target": "./ingestion.md",
           "line": 30
         },
         {
-          "target": "./collectionMemo.md",
+          "target": "./localGitObjects.md",
           "line": 31
         },
         {
-          "target": "./collectorToken.md",
+          "target": "./collectionMemo.md",
           "line": 32
         },
         {
-          "target": "./recovery.md",
+          "target": "./collectorToken.md",
           "line": 33
         },
         {
-          "target": "./projectionTransport.md",
+          "target": "./recovery.md",
           "line": 34
         },
         {
-          "target": "./publication.md",
+          "target": "./projectionTransport.md",
           "line": 35
         },
         {
-          "target": "./protectedMonths.md",
+          "target": "./publication.md",
           "line": 36
         },
         {
-          "target": "./modelAttribution.md",
+          "target": "./protectedMonths.md",
           "line": 37
         },
         {
-          "target": "./profiles.md",
+          "target": "./modelAttribution.md",
           "line": 38
         },
         {
-          "target": "./retainedFreshness.md",
+          "target": "./profiles.md",
           "line": 39
+        },
+        {
+          "target": "./retainedFreshness.md",
+          "line": 40
         }
       ]
     },
@@ -22201,6 +22205,71 @@
         {
           "target": "./journal.md",
           "line": 23
+        }
+      ]
+    },
+    {
+      "path": "spec/points/tangledAwards.md",
+      "sha256": "5e6e76c0f893939fcee8ff636ddddf0543c1214a789fa55879a7322b8324f63f",
+      "module": "points__tangledAwards",
+      "stories": [
+        {
+          "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award",
+          "line": 32
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award / A ticket is prepared only when its head landed, its author is linked and its page was captured",
+          "line": 38,
+          "definitions": [
+            "TicketReason",
+            "TicketStatus",
+            "charterOwner",
+            "ticketReason",
+            "ticketStatus",
+            "needsCapture",
+            "lawCreditOnlyLandedHead",
+            "lawUnlinkedHeld",
+            "lawEvidenceBeforeFile",
+            "authorValues"
+          ]
+        },
+        {
+          "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award / The project owner is never awarded and a ticket is prepared at most once",
+          "line": 79,
+          "definitions": [
+            "lawOwnerNeverAwarded",
+            "lawOneAwardPerTicket"
+          ]
+        },
+        {
+          "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award / The contribution time is when the head reached the target branch",
+          "line": 94,
+          "definitions": [
+            "reachedBranchAt",
+            "lawOccurredAtIsMergeTime"
+          ]
+        },
+        {
+          "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award / Every award file is admitted as an evaluation manifest before it is written",
+          "line": 111,
+          "definitions": [
+            "awardFilesWritten",
+            "awardExit",
+            "lawNothingWrittenUnlessAdmitted"
+          ]
+        }
+      ],
+      "imports": [],
+      "references": [
+        {
+          "target": "./evaluations.md",
+          "line": 7
+        },
+        {
+          "target": "./evaluations.md",
+          "line": 114
         }
       ]
     },
