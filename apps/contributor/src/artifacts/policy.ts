@@ -182,7 +182,8 @@ export function trustedDownloadUrl(rawUrl: string, base?: string): URL | null {
 
 /** @throws {never} */
 export function carriesGitHubCredential(url: string): boolean {
-  return URL.parse(url)?.hostname.toLowerCase() === githubAuthorityHost;
+  const parsed = URL.parse(url);
+  return parsed !== null && parsed.protocol === "https:" && !parsed.username && !parsed.password && !parsed.port && parsed.hostname.toLowerCase() === githubAuthorityHost;
 }
 
 function substantiveTrajectoryValue(value: unknown, minimumLength: number): boolean {
