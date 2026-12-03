@@ -8,6 +8,7 @@ import { type Request, Response } from "miniflare"
 
 const stewardId = 41
 const strangerId = 42
+const closedId = 47
 const primaryId = 9001
 const appendedId = 9002
 const otherId = 9003
@@ -101,6 +102,8 @@ const Built = Layer.effect(World, effect {
   try orDie(Effect.try(() => {
     github.world.addUser({ id: stewardId, login: `member-${stewardId}`, nodeId: `U_${stewardId}` })
     github.world.addUser({ id: 5000, login: "slop-reader" })
+    github.world.addUser({ id: strangerId, login: `member-${strangerId}`, nodeId: `U_${strangerId}` })
+    github.world.addUser({ id: closedId, login: `member-${closedId}`, nodeId: `U_${closedId}` })
     github.world.addRepo({ id: primaryId, nodeId: `R_${primaryId}`, owner: `member-${stewardId}`, name: "tool", defaultBranch: "main", license: { spdx: "MIT" } })
     github.world.addRepo({ id: appendedId, nodeId: `R_${appendedId}`, owner: `member-${stewardId}`, name: "extra", defaultBranch: "main", license: { spdx: "MIT" } })
     github.world.addRepo({ id: otherId, nodeId: `R_${otherId}`, owner: `member-${stewardId}`, name: "other", defaultBranch: "main", license: { spdx: "MIT" } })
@@ -288,8 +291,10 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const tool = try listed("setup-tool", "tool", primaryId)
     const id = tool.id
     const base = manifest(tool)
-    const created = try area.request("/api/v1/projects", { json: { manifest: { ...base, slopbot: { automaticClosure: false } } }, as: steward })
-    const first = try area.sql("SELECT revision, status, json_extract(manifest, '$.slopbot') AS slopbot FROM projects WHERE id = ?", id)
+    try area.sql("INSERT INTO points_members (actor_id, github_id, login, joined_at, public, welcome, closed_at) VALUES (?, ?, ?, ?, 0, 5, ?)", `actor-${closedId}`, String(closedId), `member-${closedId}`, "2026-11-01T00:00:00.000Z", "2026-11-15T00:00:00.000Z")
+    const closedReferrer = try area.request("/api/v1/projects", { json: { manifest: { ...base, slopbot: { automaticClosure: false } }, referrer: `member-${closedId}` }, as: steward })
+    const created = try area.request("/api/v1/projects", { json: { manifest: { ...base, slopbot: { automaticClosure: false } }, referrer: `member-${strangerId}` }, as: steward })
+    const first = try area.sql("SELECT revision, status, json_extract(manifest, '$.slopbot') AS slopbot, referrer_github_id FROM projects WHERE id = ?", id)
     const strangerCreate = try area.request("/api/v1/projects", { json: { manifest: manifest(try listed("setup-other", "extra", appendedId)) }, as: stranger })
     const branchless = manifest(try listed("setup-branch", "extra", appendedId))
     const unbranched = try area.request("/api/v1/projects", { json: { manifest: { ...branchless, repositories: branchless.repositories.map((entry) => ({ ...entry, integrationBranch: "release" })) } }, as: steward })
@@ -331,6 +336,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const obligations = try area.sql("SELECT period, github_user_id, gross_base FROM monthly_payment_obligations WHERE project_id = ?", id)
     const mine = try area.get("/api/v1/project-setup", { as: steward })
     try same({
+      closedReferrer: refused(closedReferrer),
       created: [created.status, project(created), setupOf(created)],
       first,
       strangerCreate: outcome(strangerCreate),
@@ -360,8 +366,9 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       unexpected: world.net.unexpected,
       outboundErrors: area.outboundErrors,
     }, {
+      closedReferrer: [422, "invalid_referrer", `@member-${closedId} has closed their slop.cash account, so they cannot be recorded as the referrer. Clear the referral.`],
       created: [201, [1, "paused", "community"], ["retry", "retry_scan", "The scan service is unavailable. Check again later.", null, "paused"]],
-      first: [{ revision: 1, status: "paused", slopbot: null }],
+      first: [{ revision: 1, status: "paused", slopbot: null, referrer_github_id: String(strangerId) }],
       strangerCreate: [403, "authority_required"],
       unbranched: [422, "invalid_repository", `member-${stewardId}/extra has no branch named release.`],
       invalid: [422, "invalid_manifest", "project.links.repository is not an allowed HTTPS URL"],
