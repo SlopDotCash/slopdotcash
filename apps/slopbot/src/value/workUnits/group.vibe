@@ -1,7 +1,7 @@
 // spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"; spec/slopbot/workUnits.md, "A referenced pull request that can never join the group is left out instead of holding it"; spec/slopbot/workUnits.md, "A carrier merged later outside the integration branch is left out"; spec/slopbot/valueEvidence.md, "A complete census is shared for an hour after the source it serves was accepted"; spec/slopbot/valueEvidence.md, "Accepted-commit census pages past the GraphQL limit through compare and refuses an overflow"
 import { parsedJson as parsedText } from "@repo/platform/git/bytes"
 import { GitHub } from "@repo/platform/github"
-import { type Discovery, joins, promotedCarrier, unreadUnmergedLeftOut } from "../../../gen/slopbot__workUnits.effect.vibe"
+import { type Discovery, joins, octopusCarries, promotedCarrier, unreadUnmergedLeftOut } from "../../../gen/slopbot__workUnits.effect.vibe"
 import type { AcceptanceFailure } from "../evidence/acceptance.vibe"
 import { collectEvidence } from "../evidence/collect.vibe"
 import { type ContextSelection, collectContext, validContextSelections } from "../evidence/context.vibe"
@@ -67,10 +67,16 @@ effect function commitCarriers(evidence: Evidence, current: string, sha: string)
   }
 }
 
+function carryingMerge(evidence: Evidence) {
+  const merge = evidence.mergeCommitEvidence
+  return merge !== null && octopusCarries(merge.parents.length) ? merge.sha : undefined
+}
+
 export effect function acceptedCommitCarriers(evidence: Evidence, current: string, cache: Map<string, ReadonlyArray<Selection>>) {
   if (evidence.pull.merged_at === null && evidence.indirectAcceptance === undefined) return []
   const shas = new Set(acceptedWorkUnitCommits(evidence).map((commit) => commit.sha))
-  if (evidence.pull.merged_at !== null && evidence.mergeCommitEvidence !== null) shas.add(evidence.mergeCommitEvidence.sha)
+  const merge = evidence.pull.merged_at === null ? undefined : carryingMerge(evidence)
+  if (merge !== undefined) shas.add(merge)
   const carriers = new Map<string, Selection>()
   for (const sha of shas) {
     const key = `${evidence.repositoryNodeId}:${sha}`
@@ -235,7 +241,8 @@ export effect function collectValueGroup(seed: WorkUnitSource, startAt: number, 
       }
       if (evidence.pull.merged_at !== null && !census.ids.has(evidence.pull.node_id)) return try incomplete("missing-from-census", selected, [repository.current])
       for (const commit of acceptedWorkUnitCommits(evidence)) queue.push(...discovered("ByCarrier", census.carriers.get(commit.sha) ?? [], acceptedAt))
-      if (evidence.mergeCommitEvidence !== null) queue.push(...discovered("ByCarrier", census.carriers.get(evidence.mergeCommitEvidence.sha) ?? [], acceptedAt))
+      const merge = carryingMerge(evidence)
+      if (merge !== undefined) queue.push(...discovered("ByCarrier", census.carriers.get(merge) ?? [], acceptedAt))
     }
     for (const related of evidence.relatedPullRequests) queue.push({ repository: related.repository, number: related.number, nodeId: related.id, discovery: "ByReference" })
     queue.push(...discovered("ByMembership", siblingsOf(visited.previous)))
