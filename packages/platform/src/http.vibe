@@ -428,6 +428,16 @@ export function handleRaw<B, A, X extends Access, E, R>(route: Route<B, A, X>, f
   }))
 }
 
+function corsPreflightHeaders(origin: string, route: AnyRoute, allowed: ReadonlyArray<string>) {
+  return {
+    "access-control-allow-origin": origin,
+    "access-control-allow-methods": route.method,
+    "access-control-allow-headers": allowed.join(", "),
+    vary: "Origin, Access-Control-Request-Method, Access-Control-Request-Headers",
+    ...route.corsCredentials === true ? { "access-control-allow-credentials": "true" } : {},
+  }
+}
+
 effect function preflighted(group: ReadonlyArray<AnyRoute>) {
   const request = try HttpServerRequest.HttpServerRequest
   const origin = request.headers.origin
@@ -438,16 +448,12 @@ effect function preflighted(group: ReadonlyArray<AnyRoute>) {
   if (origin === undefined || allowedOrigin(try corsOrigins(route), request) === undefined) throw fail(route.corsOrigin ?? admission.corsOrigin)
   const allowed = corsHeadersOf(route)
   const requested = (request.headers["access-control-request-headers"] ?? "").split(",").map((header) => header.trim().toLowerCase()).filter((header) => header !== "")
-  if (requested.some((header) => !allowed.includes(header))) throw fail(admission.corsHeaders)
+  if (requested.some((header) => !allowed.includes(header))) throw fail({ ...admission.corsHeaders, headers: corsPreflightHeaders(origin, route, allowed) })
   return HttpServerResponse.empty({
     status: 204,
     headers: {
-      "access-control-allow-origin": origin,
-      "access-control-allow-methods": route.method,
-      "access-control-allow-headers": allowed.join(", "),
-      vary: "Origin, Access-Control-Request-Method, Access-Control-Request-Headers",
+      ...corsPreflightHeaders(origin, route, allowed),
       "cache-control": "no-store",
-      ...route.corsCredentials === true ? { "access-control-allow-credentials": "true" } : {},
     },
   })
 }
