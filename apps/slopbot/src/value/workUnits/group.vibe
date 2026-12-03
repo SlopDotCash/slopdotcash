@@ -1,4 +1,4 @@
-// spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"; spec/slopbot/workUnits.md, "A referenced pull request that can never join the group is left out instead of holding it"; spec/slopbot/workUnits.md, "A carrier merged later outside the integration branch is left out"; spec/slopbot/valueEvidence.md, "Accepted-commit census pages past the GraphQL limit through compare and refuses an overflow"
+// spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"; spec/slopbot/workUnits.md, "A referenced pull request that can never join the group is left out instead of holding it"; spec/slopbot/workUnits.md, "A carrier merged later outside the integration branch is left out"; spec/slopbot/valueEvidence.md, "A complete census is shared for an hour after the source it serves was accepted"; spec/slopbot/valueEvidence.md, "Accepted-commit census pages past the GraphQL limit through compare and refuses an overflow"
 import { parsedJson as parsedText } from "@repo/platform/git/bytes"
 import { GitHub } from "@repo/platform/github"
 import { type Discovery, joins, promotedCarrier } from "../../../gen/slopbot__workUnits.effect.vibe"
@@ -8,7 +8,7 @@ import { type ContextSelection, collectContext, validContextSelections } from ".
 import { type Evidence, type RegisteredRepository, findRepository } from "../evidence/types.vibe"
 import { HistoryUnreadable, parsedJson, recordByDigest, verifiedLegacyHead } from "../history/read.vibe"
 import { noChangePromotionDeferralOnly } from "./acceptance.vibe"
-import { type AcceptedCommitCensus, type Selection, collectAcceptedCommitCensus } from "./census.vibe"
+import { type AcceptedCommitCensus, type Selection, sharedCensus } from "./census.vibe"
 import { nativeMergeDeferralOnly } from "./native.vibe"
 import { acceptedWorkUnitCommits } from "./prepare.vibe"
 import { answer, millis } from "./source.vibe"
@@ -226,7 +226,7 @@ export effect function collectValueGroup(seed: WorkUnitSource, startAt: number, 
     if (evidence.pull.merged_at !== null || evidence.indirectAcceptance !== undefined) {
       let census = censuses.get(evidence.repositoryNodeId)
       if (census === undefined) {
-        census = try collectAcceptedCommitCensus(evidence, startAt, repository.current)
+        census = try sharedCensus(evidence, startAt, repository.current, acceptedAt)
         if (census === undefined) return try incomplete("census-incomplete", selected, [repository.current])
         censuses.set(evidence.repositoryNodeId, census)
       }

@@ -7,7 +7,7 @@ import { migrationsDir } from "@repo/platform/testing/paths"
 import { collectEvidence } from "../src/value/evidence/collect.vibe"
 import type { RelatedPullRequest } from "../src/value/evidence/types.vibe"
 import { type GroupRepository, collectValueGroup, groupCarrierCommitLimit } from "../src/value/workUnits/group.vibe"
-import { rewriteNext } from "./support/proofsWorker.vibe"
+import { scriptCensus } from "./support/proofsWorker.vibe"
 import {
   type World,
   acceptance,
@@ -110,7 +110,7 @@ effect function grouped(world: World, related: ReadonlyArray<RelatedPullRequest>
   try answerNext(world.fake, `/commits/${world.merged1}/pulls`, [one])
   try answerNext(world.fake, `/commits/${world.second}/pulls`, [two])
   try answerNext(world.fake, `/commits/${world.merged2}/pulls`, [two])
-  try rewriteNext(world.fake, "POST /graphql", censusAnswer(world, [
+  try scriptCensus(world.fake, censusAnswer(world, [
     { id: firstId, number: 1, mergedAt: "2026-11-05T00:00:00Z", baseRefOid: world.base, headRefOid: world.first, mergeCommit: world.merged1, listed: [world.first], total: 1 },
     { id: secondId, number: 2, mergedAt: "2026-11-06T00:00:00Z", baseRefOid: world.base, headRefOid: world.second, mergeCommit: world.merged2, listed: [world.first, world.second], total: 2 },
   ]))

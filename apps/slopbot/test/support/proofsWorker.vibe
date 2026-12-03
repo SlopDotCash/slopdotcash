@@ -9,6 +9,7 @@ import { Response as WorkerResponse } from "miniflare"
 import type { Fetcher } from "@repo/platform/bindings"
 import { gitObjectId, sha256Of } from "@repo/platform/git/bytes"
 import { type FileRecovery, type FileRequest, fileRequestsSha256 } from "@repo/platform/git/evidence"
+import { D1, sql } from "@repo/platform/d1"
 import { github } from "@repo/platform/github"
 import { outboundVia } from "@repo/platform/http"
 import { type GitHubFake, type ScriptedFailure, githubFake } from "@repo/platform/testing/github"
@@ -158,6 +159,11 @@ export function gitHubOver(world: Seeded) {
 
 export effect function failNext(fake: GitHubFake, match: string | RegExp, failure: ScriptedFailure) {
   try Effect.try(() => fake.failNext(match, failure))
+}
+
+export effect function scriptCensus(fake: GitHubFake, change: (body: Readonly<Record<string, unknown>>) => unknown) {
+  try (try D1).run(sql`DELETE FROM slopbot_value_census`)
+  try rewriteNext(fake, "POST /graphql", change)
 }
 
 export effect function rewriteNext(fake: GitHubFake, match: string | RegExp, change: (body: Readonly<Record<string, unknown>>) => unknown) {
