@@ -8,7 +8,7 @@ import { pointKey } from "../kernels/records/ids.vibe"
 import { instantOf } from "../kernels/records/instants.ts"
 import { workUnitSlug } from "../score/facts.vibe"
 import {
-  type Decision, type Event, type JointHoldInput, type JointHoldReason, type SourceActor, type SourceCoverage, type SourceRule, type Supersession, implementationPoolHeld, jointHoldReason,
+  type Decision, type Event, type JointHoldInput, type JointHoldReason, type SourceActor, type SourceCoverage, type SourceRule, type Supersession, implementationPoolHeld, jointHoldReason, jointStands,
   freshSnapshotMatches, noDecision, octoberDuplicateRetirementReason, octoberOriginalContributorReason, octoberProtectionReason, reviewedSourceHeld, unassessedSourceHeld, unseenOmittedReview, verifiedAllocationReason,
 } from "../../gen/points__journal.effect.vibe"
 import type { Provenance as Phase, Scored } from "../../gen/points__scoringPolicy.ts"
@@ -347,7 +347,7 @@ effect function supersessions(store: Store, repositories: Repositories, snapshot
         effectiveAt: supersedingDecision.effectiveAt,
         supersession: {
           snapshotDigest: digest, windowFrom, windowTo, policyFrom, supplied: [], projectCollected: true, heldPool: false, coverage: "CoverageAbsent",
-          invalidatesJoint: false, ownRecordAbsorbs: false, explicitSupersession: true, review: "NotOmitted",
+          ownRecordAbsorbs: false, explicitSupersession: true, review: "NotOmitted",
           decision: try supersededBy(store, supersedingDecision), preserveHeld,
         },
       })
@@ -357,7 +357,6 @@ effect function supersessions(store: Store, repositories: Repositories, snapshot
     const url = URL.parse(award.sourceUrl)
     const match = url?.origin === "https://github.com" ? pullUrl.exec(url.pathname) : null
     let coverageState: SourceCoverage = "CoverageNotApplicable"
-    let invalidated: Superseding | undefined
     let absorbed: Superseding | undefined
     let absorbs = false
     if (snapshot.valueAssessmentCoverage !== undefined && match !== null) {
@@ -369,23 +368,20 @@ effect function supersessions(store: Store, repositories: Repositories, snapshot
       if (preserveHeld && merged && coverage?.pullRequestId === award.sourceId && !valueCovered) continue
       const record = coverage?.pullRequestId === award.sourceId ? coverage.recordDigest ?? "" : ""
       if (merged && coverage?.status === "assessed" && record !== "") absorbed = try decidedBy(joints.get(`${repository}\u0000value:${record}`))
-      if (merged && !own && (coverage?.status === "stale" || coverage?.status === "incomplete") && record !== "" && previous.decision?.sourceId === `value:${record}`) {
-        invalidated = { sourceId: previous.decision.sourceId, effectiveAt: snapshot.generatedAt, reason: `The current completion source marks this prior joint assessment ${coverage.status}.` }
-      }
       absorbs = merged && !own && ownRecordMerges.has(source)
-      if (!valueCovered && invalidated === undefined && !absorbs) continue
+      if (!valueCovered && !absorbs) continue
     }
     const adverse = award.category === "substantive-review" && excluded.has(source)
     const inside = award.occurredAt >= snapshot.window.from && award.occurredAt < snapshot.window.to
     if (award.category === "payout-received" || award.category === "slopbot-penalty" || award.amount === 0 || owned.has(award.key) ||
       supplied.has(award.key) || !(inside || adverse) || !projectCollected(repositories, snapshot, award.projectId, award.occurredAt.slice(0, 7))) continue
-    const chosen = invalidated ?? absorbed ?? (try decidedBy(parents.get(award.sourceUrl.split("#")[0] ?? "")))
+    const chosen = absorbed ?? (try decidedBy(parents.get(award.sourceUrl.split("#")[0] ?? "")))
     found.push({
       row: previous,
       effectiveAt: chosen?.effectiveAt ?? store.generatedAt,
       supersession: {
         snapshotDigest: digest, windowFrom, windowTo, policyFrom, supplied: [], projectCollected: true, heldPool: false, coverage: coverageState,
-        invalidatesJoint: invalidated !== undefined, ownRecordAbsorbs: absorbs, explicitSupersession: false, review: adverse ? "AdverseExclusion" : "NotOmitted",
+        ownRecordAbsorbs: absorbs, explicitSupersession: false, review: adverse ? "AdverseExclusion" : "NotOmitted",
         decision: try supersededBy(store, chosen), preserveHeld,
       },
     })
@@ -706,12 +702,22 @@ export effect function applySnapshot(store: Store, repositories: Repositories, s
     if (!withheld.has(subject)) withheld.set(subject, jointHoldReasons[reason])
     return true
   }
+  effect function standingJoint(award: Award) {
+    const row = coverage.get(award.sourceId)
+    const record = `value:${row?.recordDigest ?? ""}`
+    let decided = false
+    for (const prior of merges.get(sourceKey(award.projectId, award.sourceId)) ?? []) {
+      if (prior.award.amount > 0 && prior.decision?.sourceId === record && (try unitNameOf(prior.award)) !== ownUnit(prior.award.projectId, prior.award.sourceId)) decided = true
+    }
+    return jointStands(coverageStates[row?.status ?? ""] ?? "CoverageMissing", decided)
+  }
   const credited: Credited[] = []
   for (const item of snapshotAwards) {
     const { award } = item
     const merged = award.category === "merged-pull-request"
     const recorded = store.latest.has(award.key) || store.unitsBySource.has(award.sourceId)
     if (owned.has(award.key) || holdsImplementation(award, item.event.scoreDecisionSourceId)) continue
+    if (merged && item.unit === ownUnit(award.projectId, award.sourceId) && (try standingJoint(award))) continue
     if (merged && award.provisional && unavailable.has(award.sourceId) && recorded) continue
     credited.push(item)
   }

@@ -19794,7 +19794,7 @@
     },
     {
       "path": "spec/points/journal.md",
-      "sha256": "9adc7f40622d68e956d7771f4c6e0583db16e38961ca4df8695b3980b13fcb9e",
+      "sha256": "7e895fa9c075ee40d4b4b7b3edf71d8fb877e112696201385aa3e520ed3b7525",
       "module": "points__journal",
       "stories": [
         {
@@ -19998,6 +19998,9 @@
             "lawPolicyOmissionNeverZeroes",
             "lawMissingValuationNeverZeroes",
             "lawHeldImplementationReviewOnlyZeroesReviews",
+            "jointStands",
+            "lawStaleJointNeverZeroes",
+            "lawOnlyUnassessedJointStands",
             "lawReplayKeepsUnassessedMergePool",
             "verifiedAllocationReason",
             "carriesVerifiedAllocation",
@@ -20010,7 +20013,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A later assessment that reaches an October-protected source holds the overlapping work and records each hold",
-          "line": 679,
+          "line": 693,
           "definitions": [
             "octoberOriginalContributorReason",
             "octoberReviewedAcceptedLinesReason",
@@ -20043,7 +20046,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / An owner-reviewed duplicate retirement zeroes the October pool it covers",
-          "line": 763,
+          "line": 777,
           "definitions": [
             "canRetireDuplicate",
             "retireDuplicate",
@@ -20052,7 +20055,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / An owner-reviewed recipient correction redivides the October pool it covers",
-          "line": 793,
+          "line": 807,
           "definitions": [
             "canCorrectRecipients",
             "correctRecipients",
@@ -20061,7 +20064,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Payout recognition is appended once per recipient, project and cycle",
-          "line": 825,
+          "line": 839,
           "definitions": [
             "recognitionKey",
             "recognizedIn",
@@ -20075,7 +20078,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A frozen reward period, a removed PR and a ban never rewrite recorded Points",
-          "line": 862,
+          "line": 876,
           "definitions": [
             "canFreeze",
             "freeze",
@@ -20091,7 +20094,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / History is append-only, chained and never moves an occurrence time",
-          "line": 890,
+          "line": 904,
           "definitions": [
             "stepAppendOnly",
             "chainsTo",
@@ -20104,7 +20107,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Public totals are views of the latest revisions, with penalties bounded by the month's credit",
-          "line": 924,
+          "line": 938,
           "definitions": [
             "isLatest",
             "shareOf",
@@ -20132,7 +20135,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Credited, corrected, penalized, recognized and frozen states are reachable",
-          "line": 990,
+          "line": 1004,
           "definitions": [
             "sometimesUnitCredited",
             "sometimesRescored",
@@ -20156,7 +20159,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Simulation samples bind matching and mismatched evidence",
-          "line": 1016,
+          "line": 1030,
           "definitions": [
             "gValues",
             "unitValues",
@@ -20271,19 +20274,19 @@
         },
         {
           "target": "./reviewedHistory.md",
-          "line": 765
+          "line": 779
         },
         {
           "target": "./reviewedHistory.md",
-          "line": 795
+          "line": 809
         },
         {
           "target": "./payoutRecognition.md",
-          "line": 827
+          "line": 841
         },
         {
           "target": "./allocation.md",
-          "line": 833
+          "line": 847
         }
       ]
     },
