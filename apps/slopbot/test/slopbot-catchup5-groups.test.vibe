@@ -6,7 +6,7 @@ import { database, migrate, startWorker } from "@repo/platform/testing"
 import { migrationsDir } from "@repo/platform/testing/paths"
 import { collectEvidence } from "../src/value/evidence/collect.vibe"
 import type { RelatedPullRequest } from "../src/value/evidence/types.vibe"
-import { type GroupRepository, collectValueGroup } from "../src/value/workUnits/group.vibe"
+import { type GroupRepository, collectValueGroup, groupCarrierCommitLimit } from "../src/value/workUnits/group.vibe"
 import { rewriteNext } from "./support/proofsWorker.vibe"
 import {
   type World,
@@ -53,9 +53,36 @@ effect function withHistoricalPull(world: World) {
   })
 }
 
+const batchNumber = 6
+
+effect function withBatchPull(world: World) {
+  try Effect.try(() => {
+    const commits: string[] = []
+    let parent = world.base
+    for (let index = 0; index <= groupCarrierCommitLimit; index += 1) {
+      parent = world.fake.world.addCommit(repository, { branch: "batch", parents: [parent], message: `Batch step ${index}`, author: "ada", date: "2026-11-07T00:00:00Z", files: { [`batch/${index}.ts`]: `export const step = ${index};\n` } })
+      commits.push(parent)
+    }
+    const merge = world.fake.world.addCommit(repository, { branch: "batch-merge", parents: [world.base, parent], message: `Merge pull request #${batchNumber}`, author: "ada", date: "2026-11-07T21:55:48Z", files: {} })
+    world.fake.world.addPull({
+      repo: repository,
+      number: batchNumber,
+      author: "ada",
+      title: "Batch merge",
+      createdAt: "2026-11-07T00:00:00Z",
+      headSha: parent,
+      commits,
+      mergedAt: "2026-11-07T21:55:48Z",
+      mergeCommit: merge,
+      files: [{ path: "batch/0.ts", status: "added", additions: 1, deletions: 0, patch: "@@ -0,0 +1 @@\n+export const step = 0;" }],
+    })
+  })
+}
+
 const Started = Layer.unwrap(effect {
   const world = try seeded()
   try withHistoricalPull(world)
+  try withBatchPull(world)
   const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOPBOT_DB: "work-unit-groups-journey" } })), (started) => promise(() => started.dispose()))
   const applied = try promise(() => migrate(mf, "SLOPBOT_DB", migrationsDir))
   const broken = applied.find((file) => file.error !== undefined)
@@ -112,5 +139,13 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       unrelatedReads: 0,
       carried: undefined,
     })
+  })
+
+  it.effect('A carrier with more than the commit limit keeps the group pending without its evidence being read (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier")', () => effect {
+    const { world } = try Journey
+    const batch = try grouped(world, [], [batchNumber])
+    const batchEvidenceReads = world.fake.requests.filter((request) => request.url.includes(`/pulls/${batchNumber}/`)).length
+
+    try same({ batch, batchEvidenceReads }, { batch: undefined, batchEvidenceReads: 0 })
   })
 })

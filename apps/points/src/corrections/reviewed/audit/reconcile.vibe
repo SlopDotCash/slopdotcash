@@ -161,20 +161,20 @@ effect function ensure(holds: boolean) {
 }
 
 function encodeCanonical(value: unknown): string | undefined {
-if (Array.isArray(value)) return `[${[...value].map((item) => encodeCanonical(item) ?? "null").join(",")}]`
-if (isObject(value)) {
-const entries: string[] = []
-for (const [key, child] of Object.entries(value).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))) {
-const encoded = encodeCanonical(child)
-if (encoded !== undefined) entries.push(`${JSON.stringify(key)}:${encoded}`)
-}
-return `{${entries.join(",")}}`
-}
-return JSON.stringify(value)
+  if (Array.isArray(value)) return `[${Array.from(value, (item) => encodeCanonical(item) ?? "null").join(",")}]`
+  if (isObject(value)) {
+    const entries: string[] = []
+    for (const [key, child] of Object.entries(value).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))) {
+      const encoded = encodeCanonical(child)
+      if (encoded !== undefined) entries.push(`${JSON.stringify(key)}:${encoded}`)
+    }
+    return `{${entries.join(",")}}`
+  }
+  return JSON.stringify(value)
 }
 
 export function canonicalJson(value: unknown): string {
-return encodeCanonical(value) ?? "undefined"
+  return encodeCanonical(value) ?? "undefined"
 }
 
 effect function body(row: AssessmentCatalogRow, after: number, through: number) {

@@ -5,7 +5,9 @@ import { dirname, join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { Effect, ManagedRuntime } from "effect";
 import type { Driver, Options } from "../../gen/contributor__skillValidation.conformance.ts";
+import type { Rejected } from "../../gen/contributor__skillValidation.effect.vibe";
 import type { Event, SkillValidation } from "../../gen/contributor__skillValidation.ts";
+import type { SiteRefused } from "../../src/site/sources.vibe";
 import { type Runtime, decideSkill, inspectSkill, probeRuntime, validatorPath } from "../../src/site/validation.vibe";
 
 const runtime = ManagedRuntime.make(NodeServices.layer);
@@ -53,7 +55,7 @@ function skillDirectory(key: string, event: Extract<Event, { type: "inspect" }>)
   return link;
 }
 
-function sent(run: Run, key: string, event: Event) {
+function sent(run: Run, key: string, event: Event): Effect.Effect<SkillValidation, Rejected | SiteRefused, ManagedRuntime.ManagedRuntime.Services<typeof runtime>> {
   switch (event.type) {
     case "probeRuntime": {
       const tried = event.matches ? matchingRuntime : absent;
@@ -80,11 +82,10 @@ export const driver: Driver & AsyncDisposable = {
   },
   dispatch: (key, event: Event) => {
     const run = runOf(key);
-    return runtime.runPromise(sent(run, key, event).pipe(
-      Effect.map((state) => {
-        run.state = state;
-        return "accepted" as const;
-      }),
+    return runtime.runPromise(Effect.map(sent(run, key, event), (state) => {
+      run.state = state;
+      return "accepted" as const;
+    }).pipe(
       Effect.catchTags({ Rejected: () => Effect.succeed("refused" as const), SiteRefused: () => Effect.succeed("refused" as const) }),
     ));
   },

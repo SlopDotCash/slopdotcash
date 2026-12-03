@@ -1,0 +1,4 @@
+// spec/contributor/traceServer.md, "The run, its intents, reservation, objects and events are separate records"
+import { type Sender, authenticated } from "../gen/_machine.ts"
+
+export function signedIn<const By>(by: By): Sender<By> { return authenticated(by) }

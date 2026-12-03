@@ -14,6 +14,7 @@ import { type ObligationRows, type PaidRecord, type Projection, type Reservation
 import { type EventReference, type FinalizedPaymentEvent, type PaymentDeployment, type VaultAsset, bindingOf, limbs, networkOf, refused, sameAddress, sameEvidence, sameStoredAsset, storedEvidence } from "./terms.vibe"
 import { authorizeBounty, bountyNotices } from "../securityScope/authorization.vibe"
 import { verifyFinalized } from "./verify.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 export schema HoldReason = "UnauthorizedDestination" | "LegacyFloorFee"
 
@@ -75,7 +76,7 @@ effect function settled(current: Settlement, event: SettlementEvent) {
 }
 
 effect function investigated(current: Investigation, event: InvestigationEvent) {
-  return applyInvestigation(current, event, "scanner") catch effect () => { throw refused("Chain event mismatch") }
+  return applyInvestigation(current, event, signedIn("scanner")) catch effect () => { throw refused("Chain event mismatch") }
 }
 
 effect function notices(deployment: PaymentDeployment, kind: "AwardReserved" | "PaymentPaid", obligationId: string, githubUserId: string, sourceAt: string) {
@@ -137,7 +138,7 @@ effect function paidRecord(event: FinalizedPaymentEvent, evidence: string) {
 
 function samePayout(left: PaidEvent, right: PaidEvent) {
   return left.transaction === right.transaction && left.index === right.index && left.destination === right.destination && left.block === right.block
-    && left.obligation === right.obligation && left.gross === right.gross && left.fee === right.fee && left.net === right.net
+    && left.obligation === right.obligation && equalAmounts(left.gross, right.gross) && equalAmounts(left.fee, right.fee) && equalAmounts(left.net, right.net)
 }
 
 effect function paidWrites(deployment: PaymentDeployment, reservation: Reservation, record: PaidRecord, insert: { readonly network: string; readonly evidence: string } | undefined, observedAt: string) {

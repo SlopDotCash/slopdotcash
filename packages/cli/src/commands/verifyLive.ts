@@ -33,6 +33,22 @@ function normalizeOrigin(raw: string): string | undefined {
   }
 }
 
+const IDENTITY_REFUSALS: readonly string[] = ["invalid_request", "https_required"];
+
+function identityCheck(): EndpointCheck {
+  return {
+    path: "/v1/oauth/authorize",
+    expectedStatus: 400,
+    expectJson: (parsed) =>
+      typeof parsed === "object" &&
+      parsed !== null &&
+      "error" in parsed &&
+      IDENTITY_REFUSALS.some((code) => parsed.error === code)
+        ? true
+        : `expected an identity refusal (${IDENTITY_REFUSALS.join(", ")}), got ${JSON.stringify(parsed).slice(0, 200)}`,
+  };
+}
+
 export const verifyLiveCommand = defineCommand({
   name: "verify-live",
   summary: "Verify live Slop site and identity endpoints and optional release manifest integrity",
@@ -107,7 +123,7 @@ export const verifyLiveCommand = defineCommand({
     if (identityUrl) {
       identityReceipt = await verifyDeploymentEndpoints(
         identityUrl,
-        [{ path: "/api/v1/identity/health", expectedStatus: [200, 404] }],
+        [identityCheck()],
         { throwOnFailure: false },
       );
     }

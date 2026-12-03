@@ -28,7 +28,7 @@ lemma RNRouteSaveStep(inbox: operations__notifications_Inbox, key: int, t: int, 
       n.kind.SecurityCase? && n.key == key && n.recipient == t)
 {
   hide *;
-  reveal operations__notifications_save, operations__notifications_newNotice, operations__notifications_canSave, operations__notifications_alwaysChannelByKind, operations__notifications_alwaysNoticeIdentity, operations__notifications_stepNoticesPermanent, operations__notifications_notice, operations__notifications_noNotice, operations__notifications_securityKind, operations__notifications_categoryOf, operations__notifications_noticeExists;
+  reveal operations__notifications_save, operations__notifications_newNotice, operations__notifications_canSave, operations__notifications_alwaysChannelByKind, operations__notifications_alwaysNoticeIdentity, operations__notifications_stepNoticesPermanent, operations__notifications_notice, operations__notifications_nthOr0_operations__notifications, operations__notifications_noNotice, operations__notifications_securityKind, operations__notifications_categoryOf, operations__notifications_noticeExists;
   var after := operations__notifications_save(inbox, key, operations__notifications_Kind.SecurityCase, t);
   if !operations__notifications_noticeExists(inbox, key, t) {
     var added := operations__notifications_newNotice(inbox, key, operations__notifications_Kind.SecurityCase, t, 0);
@@ -89,19 +89,19 @@ lemma RNRouteFold(inbox: operations__notifications_Inbox, key: int, ts: seq<int>
 }
 
 lemma route_ensures(r: ReportNotices, seenRevision: int)
-  ensures (inv(r) ==> canRoute(r, seenRevision) ==> alwaysInboxChannels(route(r, seenRevision)))
   ensures (inv(r) ==> canRoute(r, seenRevision) ==> alwaysReceiptNoticeAtomic(route(r, seenRevision)))
+  ensures (inv(r) ==> canRoute(r, seenRevision) ==> alwaysInboxChannels(route(r, seenRevision)))
   ensures (inv(r) ==> canRoute(r, seenRevision) ==> alwaysOwnerNoticeRouted(route(r, seenRevision)))
   ensures (inv(r) ==> canRoute(r, seenRevision) ==> alwaysBodiesMatchVersions(route(r, seenRevision)))
   ensures (inv(r) ==> canRoute(r, seenRevision) ==> alwaysBodiesBoundToRecords(route(r, seenRevision)))
   ensures (inv(r) ==> canRoute(r, seenRevision) ==> alwaysAdviceUsesReceiptExclusions(route(r, seenRevision)))
   ensures (inv(r) ==> canRoute(r, seenRevision) ==> alwaysCanonicalIsEarliestBindingCopy(route(r, seenRevision)))
-  ensures (inv(r) ==> canRoute(r, seenRevision) ==> alwaysUnverifiableKeepsCase(route(r, seenRevision)))
   ensures (inv(r) ==> canRoute(r, seenRevision) ==> alwaysVerifiedReceiptLinksRetainedCase(route(r, seenRevision)))
+  ensures (inv(r) ==> canRoute(r, seenRevision) ==> alwaysUnverifiableKeepsCase(route(r, seenRevision)))
   ensures (inv(r) ==> canRoute(r, seenRevision) ==> alwaysDirectCaseChecked(route(r, seenRevision)))
   ensures (inv(r) ==> canRoute(r, seenRevision) ==> alwaysDirectCaseSeparate(route(r, seenRevision)))
-  ensures (inv(r) ==> canRoute(r, seenRevision) ==> stepNoticesPermanent(r, route(r, seenRevision)))
   ensures (inv(r) ==> canRoute(r, seenRevision) ==> stepReceiptNoticeNeedsReceipt(r, route(r, seenRevision)))
+  ensures (inv(r) ==> canRoute(r, seenRevision) ==> stepNoticesPermanent(r, route(r, seenRevision)))
   ensures (inv(r) ==> canRoute(r, seenRevision) ==> stepOwnerNoticeNeedsQualification(r, route(r, seenRevision)))
   ensures (inv(r) ==> canRoute(r, seenRevision) ==> stepOutageKeepsCases(r, route(r, seenRevision)))
   ensures (inv(r) ==> canRoute(r, seenRevision) ==> stepCanonicalFixed(r, route(r, seenRevision)))
@@ -257,19 +257,19 @@ lemma RNForwardingFrame(r: ReportNotices, via: string, after: ReportNotices)
 }
 
 lemma recordCreated_ensures(r: ReportNotices, claim: security__forwarding_SendClaim, accepted: security__forwarding_Copy, listing: security__forwarding_Listing)
-  ensures (inv(r) ==> canRecordCreated(r, claim, accepted, listing) ==> alwaysInboxChannels(recordCreated(r, claim, accepted, listing)))
   ensures (inv(r) ==> canRecordCreated(r, claim, accepted, listing) ==> alwaysReceiptNoticeAtomic(recordCreated(r, claim, accepted, listing)))
+  ensures (inv(r) ==> canRecordCreated(r, claim, accepted, listing) ==> alwaysInboxChannels(recordCreated(r, claim, accepted, listing)))
   ensures (inv(r) ==> canRecordCreated(r, claim, accepted, listing) ==> alwaysOwnerNoticeRouted(recordCreated(r, claim, accepted, listing)))
   ensures (inv(r) ==> canRecordCreated(r, claim, accepted, listing) ==> alwaysBodiesMatchVersions(recordCreated(r, claim, accepted, listing)))
   ensures (inv(r) ==> canRecordCreated(r, claim, accepted, listing) ==> alwaysBodiesBoundToRecords(recordCreated(r, claim, accepted, listing)))
   ensures (inv(r) ==> canRecordCreated(r, claim, accepted, listing) ==> alwaysAdviceUsesReceiptExclusions(recordCreated(r, claim, accepted, listing)))
   ensures (inv(r) ==> canRecordCreated(r, claim, accepted, listing) ==> alwaysCanonicalIsEarliestBindingCopy(recordCreated(r, claim, accepted, listing)))
-  ensures (inv(r) ==> canRecordCreated(r, claim, accepted, listing) ==> alwaysUnverifiableKeepsCase(recordCreated(r, claim, accepted, listing)))
   ensures (inv(r) ==> canRecordCreated(r, claim, accepted, listing) ==> alwaysVerifiedReceiptLinksRetainedCase(recordCreated(r, claim, accepted, listing)))
+  ensures (inv(r) ==> canRecordCreated(r, claim, accepted, listing) ==> alwaysUnverifiableKeepsCase(recordCreated(r, claim, accepted, listing)))
   ensures (inv(r) ==> canRecordCreated(r, claim, accepted, listing) ==> alwaysDirectCaseChecked(recordCreated(r, claim, accepted, listing)))
   ensures (inv(r) ==> canRecordCreated(r, claim, accepted, listing) ==> alwaysDirectCaseSeparate(recordCreated(r, claim, accepted, listing)))
-  ensures (inv(r) ==> canRecordCreated(r, claim, accepted, listing) ==> stepNoticesPermanent(r, recordCreated(r, claim, accepted, listing)))
   ensures (inv(r) ==> canRecordCreated(r, claim, accepted, listing) ==> stepReceiptNoticeNeedsReceipt(r, recordCreated(r, claim, accepted, listing)))
+  ensures (inv(r) ==> canRecordCreated(r, claim, accepted, listing) ==> stepNoticesPermanent(r, recordCreated(r, claim, accepted, listing)))
   ensures (inv(r) ==> canRecordCreated(r, claim, accepted, listing) ==> stepOwnerNoticeNeedsQualification(r, recordCreated(r, claim, accepted, listing)))
   ensures (inv(r) ==> canRecordCreated(r, claim, accepted, listing) ==> stepOutageKeepsCases(r, recordCreated(r, claim, accepted, listing)))
   ensures (inv(r) ==> canRecordCreated(r, claim, accepted, listing) ==> stepCanonicalFixed(r, recordCreated(r, claim, accepted, listing)))
@@ -313,19 +313,19 @@ lemma recordCreated_ensures(r: ReportNotices, claim: security__forwarding_SendCl
 }
 
 lemma reconcileCopies_ensures(r: ReportNotices, request: security__forwarding_Request, listing: security__forwarding_Listing, nowMs: int)
-  ensures (inv(r) ==> canReconcileCopies(r, request, listing, nowMs) ==> alwaysInboxChannels(reconcileCopies(r, request, listing, nowMs)))
   ensures (inv(r) ==> canReconcileCopies(r, request, listing, nowMs) ==> alwaysReceiptNoticeAtomic(reconcileCopies(r, request, listing, nowMs)))
+  ensures (inv(r) ==> canReconcileCopies(r, request, listing, nowMs) ==> alwaysInboxChannels(reconcileCopies(r, request, listing, nowMs)))
   ensures (inv(r) ==> canReconcileCopies(r, request, listing, nowMs) ==> alwaysOwnerNoticeRouted(reconcileCopies(r, request, listing, nowMs)))
   ensures (inv(r) ==> canReconcileCopies(r, request, listing, nowMs) ==> alwaysBodiesMatchVersions(reconcileCopies(r, request, listing, nowMs)))
   ensures (inv(r) ==> canReconcileCopies(r, request, listing, nowMs) ==> alwaysBodiesBoundToRecords(reconcileCopies(r, request, listing, nowMs)))
   ensures (inv(r) ==> canReconcileCopies(r, request, listing, nowMs) ==> alwaysAdviceUsesReceiptExclusions(reconcileCopies(r, request, listing, nowMs)))
   ensures (inv(r) ==> canReconcileCopies(r, request, listing, nowMs) ==> alwaysCanonicalIsEarliestBindingCopy(reconcileCopies(r, request, listing, nowMs)))
-  ensures (inv(r) ==> canReconcileCopies(r, request, listing, nowMs) ==> alwaysUnverifiableKeepsCase(reconcileCopies(r, request, listing, nowMs)))
   ensures (inv(r) ==> canReconcileCopies(r, request, listing, nowMs) ==> alwaysVerifiedReceiptLinksRetainedCase(reconcileCopies(r, request, listing, nowMs)))
+  ensures (inv(r) ==> canReconcileCopies(r, request, listing, nowMs) ==> alwaysUnverifiableKeepsCase(reconcileCopies(r, request, listing, nowMs)))
   ensures (inv(r) ==> canReconcileCopies(r, request, listing, nowMs) ==> alwaysDirectCaseChecked(reconcileCopies(r, request, listing, nowMs)))
   ensures (inv(r) ==> canReconcileCopies(r, request, listing, nowMs) ==> alwaysDirectCaseSeparate(reconcileCopies(r, request, listing, nowMs)))
-  ensures (inv(r) ==> canReconcileCopies(r, request, listing, nowMs) ==> stepNoticesPermanent(r, reconcileCopies(r, request, listing, nowMs)))
   ensures (inv(r) ==> canReconcileCopies(r, request, listing, nowMs) ==> stepReceiptNoticeNeedsReceipt(r, reconcileCopies(r, request, listing, nowMs)))
+  ensures (inv(r) ==> canReconcileCopies(r, request, listing, nowMs) ==> stepNoticesPermanent(r, reconcileCopies(r, request, listing, nowMs)))
   ensures (inv(r) ==> canReconcileCopies(r, request, listing, nowMs) ==> stepOwnerNoticeNeedsQualification(r, reconcileCopies(r, request, listing, nowMs)))
   ensures (inv(r) ==> canReconcileCopies(r, request, listing, nowMs) ==> stepOutageKeepsCases(r, reconcileCopies(r, request, listing, nowMs)))
   ensures (inv(r) ==> canReconcileCopies(r, request, listing, nowMs) ==> stepCanonicalFixed(r, reconcileCopies(r, request, listing, nowMs)))
@@ -364,19 +364,19 @@ lemma reconcileCopies_ensures(r: ReportNotices, request: security__forwarding_Re
 }
 
 lemma begin_ensures(r: ReportNotices, key: int, body: string, reporter: int, repository: int, projectRevision: int, nowMs: int)
-  ensures (inv(r) ==> canBegin(r, key, body, reporter, repository, projectRevision, nowMs) ==> alwaysInboxChannels(begin(r, key, body, reporter, repository, projectRevision, nowMs)))
   ensures (inv(r) ==> canBegin(r, key, body, reporter, repository, projectRevision, nowMs) ==> alwaysReceiptNoticeAtomic(begin(r, key, body, reporter, repository, projectRevision, nowMs)))
+  ensures (inv(r) ==> canBegin(r, key, body, reporter, repository, projectRevision, nowMs) ==> alwaysInboxChannels(begin(r, key, body, reporter, repository, projectRevision, nowMs)))
   ensures (inv(r) ==> canBegin(r, key, body, reporter, repository, projectRevision, nowMs) ==> alwaysOwnerNoticeRouted(begin(r, key, body, reporter, repository, projectRevision, nowMs)))
   ensures (inv(r) ==> canBegin(r, key, body, reporter, repository, projectRevision, nowMs) ==> alwaysBodiesMatchVersions(begin(r, key, body, reporter, repository, projectRevision, nowMs)))
   ensures (inv(r) ==> canBegin(r, key, body, reporter, repository, projectRevision, nowMs) ==> alwaysBodiesBoundToRecords(begin(r, key, body, reporter, repository, projectRevision, nowMs)))
   ensures (inv(r) ==> canBegin(r, key, body, reporter, repository, projectRevision, nowMs) ==> alwaysAdviceUsesReceiptExclusions(begin(r, key, body, reporter, repository, projectRevision, nowMs)))
   ensures (inv(r) ==> canBegin(r, key, body, reporter, repository, projectRevision, nowMs) ==> alwaysCanonicalIsEarliestBindingCopy(begin(r, key, body, reporter, repository, projectRevision, nowMs)))
-  ensures (inv(r) ==> canBegin(r, key, body, reporter, repository, projectRevision, nowMs) ==> alwaysUnverifiableKeepsCase(begin(r, key, body, reporter, repository, projectRevision, nowMs)))
   ensures (inv(r) ==> canBegin(r, key, body, reporter, repository, projectRevision, nowMs) ==> alwaysVerifiedReceiptLinksRetainedCase(begin(r, key, body, reporter, repository, projectRevision, nowMs)))
+  ensures (inv(r) ==> canBegin(r, key, body, reporter, repository, projectRevision, nowMs) ==> alwaysUnverifiableKeepsCase(begin(r, key, body, reporter, repository, projectRevision, nowMs)))
   ensures (inv(r) ==> canBegin(r, key, body, reporter, repository, projectRevision, nowMs) ==> alwaysDirectCaseChecked(begin(r, key, body, reporter, repository, projectRevision, nowMs)))
   ensures (inv(r) ==> canBegin(r, key, body, reporter, repository, projectRevision, nowMs) ==> alwaysDirectCaseSeparate(begin(r, key, body, reporter, repository, projectRevision, nowMs)))
-  ensures (inv(r) ==> canBegin(r, key, body, reporter, repository, projectRevision, nowMs) ==> stepNoticesPermanent(r, begin(r, key, body, reporter, repository, projectRevision, nowMs)))
   ensures (inv(r) ==> canBegin(r, key, body, reporter, repository, projectRevision, nowMs) ==> stepReceiptNoticeNeedsReceipt(r, begin(r, key, body, reporter, repository, projectRevision, nowMs)))
+  ensures (inv(r) ==> canBegin(r, key, body, reporter, repository, projectRevision, nowMs) ==> stepNoticesPermanent(r, begin(r, key, body, reporter, repository, projectRevision, nowMs)))
   ensures (inv(r) ==> canBegin(r, key, body, reporter, repository, projectRevision, nowMs) ==> stepOwnerNoticeNeedsQualification(r, begin(r, key, body, reporter, repository, projectRevision, nowMs)))
   ensures (inv(r) ==> canBegin(r, key, body, reporter, repository, projectRevision, nowMs) ==> stepOutageKeepsCases(r, begin(r, key, body, reporter, repository, projectRevision, nowMs)))
   ensures (inv(r) ==> canBegin(r, key, body, reporter, repository, projectRevision, nowMs) ==> stepCanonicalFixed(r, begin(r, key, body, reporter, repository, projectRevision, nowMs)))
@@ -406,7 +406,7 @@ lemma begin_ensures(r: ReportNotices, key: int, body: string, reporter: int, rep
       }
     }
     assert alwaysInboxChannels(after) && alwaysOwnerNoticeRouted(after) && alwaysBodiesMatchVersions(after) && alwaysBodiesBoundToRecords(after) by {
-      reveal alwaysInboxChannels, alwaysOwnerNoticeRouted, alwaysBodiesMatchVersions, alwaysBodiesBoundToRecords;
+      reveal alwaysInboxChannels, alwaysOwnerNoticeRouted, alwaysBodiesMatchVersions, alwaysBodiesBoundToRecords, nthOr0_security__reportNotices;
     }
     assert alwaysAdviceUsesReceiptExclusions(after) && alwaysCanonicalIsEarliestBindingCopy(after) && alwaysUnverifiableKeepsCase(after) && alwaysVerifiedReceiptLinksRetainedCase(after) by {
       reveal alwaysAdviceUsesReceiptExclusions, alwaysCanonicalIsEarliestBindingCopy, alwaysUnverifiableKeepsCase, alwaysVerifiedReceiptLinksRetainedCase, security__journey_alwaysAdviceUsesReceiptExclusions, security__journey_alwaysNothingBeforeReceipt, security__journey_alwaysSendFollowsReceipt, security__journey_alwaysCaseHoldsReceiptTerms, security__journey_received;

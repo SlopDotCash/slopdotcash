@@ -68,6 +68,29 @@ const run = (vaults: ReadonlyArray<FactsVault>) =>
 
 const same = (left: Shown, right: Shown) => (Object.keys(left) as Array<keyof Shown>).every((key) => left[key] === right[key]);
 
+const lateRead = { period: december, freeBalance: cap, totalGrossWithdrawn: 0n, blockTime: seconds("2026-12-01T14:27:00Z") };
+const novemberRead = { period: periodContaining(seconds("2026-11-15T00:00:00Z")), freeBalance: cap, totalGrossWithdrawn: 0n, blockTime: seconds("2026-11-15T13:00:00Z") };
+
+const startOf = (vaults: ReadonlyArray<FactsVault>) => {
+  const facts = poolFacts({
+    pool: { monthlyPool: true, deployments: [{ network: "base-sepolia", vault: VAULT }], capFor: () => cap },
+    read: "PoolCurrent",
+    vaults,
+    pays: () => true,
+    nowSeconds: midDecember,
+  });
+  return { monthStartRead: facts.monthStartRead, priorAmount: fromAmount(facts.priorAmount) };
+};
+
+export const poolFactsCountANewVaultFromItsFirstReadAndOweNoMonthBeforeIt = contract({
+  input: Arbitrary.Constant(null),
+  run: () => [startOf([vault({ monthStarts: [lateRead] })]), startOf([vault({ monthStarts: [novemberRead, lateRead] })]), startOf([vault({ monthStarts: [novemberRead, firstRead] })])],
+  invariant: (_, outcomes) =>
+    outcomes[0]?.monthStartRead === true && outcomes[0]?.priorAmount === 0n
+    && outcomes[1]?.monthStartRead === false && outcomes[1]?.priorAmount === cap
+    && outcomes[2]?.monthStartRead === true && outcomes[2]?.priorAmount === cap,
+});
+
 export const poolFactsCountPledgesOnlyInPledgingVaultsAndFreeFundsElsewhere = contract({
   input: Arbitrary.Constant(cases),
   run: (all) => all.map(([vaults]) => run(vaults)),

@@ -6,6 +6,7 @@ import { Notice } from "@repo/ports/operations"
 import { type Event, type Inbox, type NotAState, type Notice as Held, apply, canRead, noNotice } from "../../gen/operations__notifications.effect.vibe"
 import { type Channel, type Delivery, type Projection, Release, configured, digestNumber, loaded, projected, recipientNumber, storedStates } from "./rows.vibe"
 import { saveNotice } from "./statements.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 export interface Scope {
   readonly name: string
@@ -323,7 +324,7 @@ effect function escalated(projection: Projection, after: Inbox, id: number, at: 
 
 effect function decide(projection: Projection, change: Change, by: string) {
   const translation = translated(projection, change, by)
-  const after = try apply(projection.inbox, translation.event, translation.by)
+  const after = try apply(projection.inbox, translation.event, signedIn(translation.by))
   return {
     value: { ...projection, inbox: after, recipients: translation.recipients, keys: translation.keys, versions: translation.versions, references: translation.references },
     writes: try writesFor(projection, change, after),
@@ -347,7 +348,7 @@ effect function readDecision(projection: Projection, request: ReadMany) {
   let marked = 0
   for (const [index, stored] of projection.stored.entries()) {
     if (!wanted.has(stored.eventKey) || stored.recipientGithubId !== request.recipientGithubId || !canRead(inbox, index + 1, reader)) continue
-    inbox = try apply(inbox, { type: "read", id: index + 1 }, reader)
+    inbox = try apply(inbox, { type: "read", id: index + 1 }, signedIn(reader))
     marked += 1
   }
   const writes = marked === 0 ? [] : [sql`UPDATE notifications SET read_at = ${try isoAt(projection.inbox.clock)}

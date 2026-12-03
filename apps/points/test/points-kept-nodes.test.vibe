@@ -3,8 +3,10 @@ import { assert, it } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { webCrypto } from "@repo/platform/crypto"
 import { type KeptNodeOptions, keptGraphql, keptNodeStats, keptUpdatesQuery } from "../src/collect/merged/kept.vibe"
+import { keptNodeOptions } from "../src/collect/merged/keptLog.vibe"
 import { pullRequestDetailsQuery } from "../src/collect/merged/wire.vibe"
 import { Graphql, executeNodeBatch } from "../src/ingestion/graphql.vibe"
+import { jsonReply } from "./support/catchup3-e2/replies.ts"
 
 interface Fake {
   readonly details: Array<ReadonlyArray<string>>
@@ -69,6 +71,50 @@ it.live('A refresh reads only the pull requests that changed, and a verification
         details: [["PR_1", "PR_2", "PR_3"], ["PR_2", "PR_3"], ["PR_1"], ["PR_1"], ["PR_1"], ["PR_1", "PR_2"]],
         secondStats: { reused: 1, live: 2, compared: 0, differed: 0, differing: [] },
         verifyStats: { reused: 0, live: 2, compared: 2, differed: 1, differing: ["PR_1"] },
+      }))
+    })
+  }
+})
+
+it.live('A folder whose first event-log read failed starts its record at the first event it later reads from sequence 1, or now when the log is empty (spec/points/keptNodeAnswers.md, "A kept answer is reused only when GitHub\'s updatedAt is unchanged, no logged event names its item since five minutes before it was read, the log covers that time, it is under six days old, its repository still has the name it was read under, and the event log was read to its end")', () => effect {
+  provide NodeServices.layer, webCrypto {
+    try scoped(effect {
+      const fs = try FileSystem.FileSystem
+      const now = try Clock.currentTimeMillis
+      const firstEventAt = now - 3_600_000
+      let logged: ReadonlyArray<unknown> | undefined = undefined
+      const network = HttpClient.make((request) => {
+        if (logged === undefined) return succeed(HttpClientResponse.fromWeb(request, jsonReply({ message: "unavailable" }, { status: 503 })))
+        const events = request.url.includes("after=0&") ? logged : []
+        return succeed(HttpClientResponse.fromWeb(request, jsonReply({ events, newest: logged.length }, { status: 200 })))
+      })
+      effect function logRead(directory: string) {
+        const environment = Layer.merge(Layer.succeed(HttpClient.HttpClient, network), ConfigProvider.layer(ConfigProvider.fromUnknown({ SLOP_KEPT_NODES: directory })))
+        provide environment {
+          const options = try keptNodeOptions(["Ada/Widgets"], false, "https://events.test")
+          return { events: options?.events ?? [], logComplete: options?.logComplete ?? false, logFrom: options?.logFrom ?? Number.MAX_SAFE_INTEGER }
+        }
+      }
+      const directory = try fs.makeTempDirectoryScoped()
+      const emptyDirectory = try fs.makeTempDirectoryScoped()
+      const unreachable = try logRead(directory)
+      try logRead(emptyDirectory)
+      logged = []
+      const empty = try logRead(emptyDirectory)
+      logged = [{ seq: 1, repository: "Ada/Widgets", itemNumber: 9, receivedAt: new Date(firstEventAt).toISOString() }]
+      const recovered = try logRead(directory)
+      const fake: Fake = { details: [], titles: new Map(), updated: new Map() }
+      const options = { ...recovered, directory, verifying: false, collected: ["Ada/Widgets"], stats: keptNodeStats() }
+      const first = try batch(fake, options, ["PR_1"])
+      const second = try batch(fake, options, ["PR_1"])
+      try Effect.try(() => assert.deepStrictEqual({ unreachable: unreachable.logComplete, emptyStartsNow: empty.logComplete && empty.logFrom >= now && empty.logFrom < Number.MAX_SAFE_INTEGER, logComplete: recovered.logComplete, logFrom: recovered.logFrom, first, second, details: fake.details }, {
+        unreachable: false,
+        emptyStartsNow: true,
+        logComplete: true,
+        logFrom: firstEventAt,
+        first: ["PR_1:pull 1"],
+        second: ["PR_1:pull 1"],
+        details: [["PR_1"]],
       }))
     })
   }

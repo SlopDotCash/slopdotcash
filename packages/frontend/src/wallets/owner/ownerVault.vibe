@@ -2,12 +2,14 @@
 import { toAmount } from "@repo/settlement/kernels/amounts"
 import type { PoolFacts } from "../../../gen/frontend__projections.ts"
 import { type VaultLocks, lockedFundsText } from "../../../gen/frontend__vaultLocks.ts"
+import type { Proven, Sender } from "../../../gen/_machine.ts"
 import { type Answer, type Event, type Flow, type NotAnEvent, type Notice, type Origin, type OwnerVault, type Rejected, type Target, actor, adapter, autoAskLimit, canAnswer, canAsk, canConfirmUnsent, canEdit, canEnterCandidate, canReview, canReviewDeposit, canSend, canSetTabHidden, canSignIn, canSignOut, canWalletReply, flowOf, idleFlow, initial, machineOver, resumed, server, tab, timer, withFlow } from "../../../gen/frontend__ownerVault.effect.vibe"
 import { type Attempt, noAttempt } from "../../../gen/frontend__walletAttempt.effect.vibe"
 import { WalletDeclined } from "../core/discovery.vibe"
 import type { SlotStorage } from "../core/slots.ts"
 import { type OwnerPlan, planOf, planText } from "./ownerPlans.schema.ts"
 import { type SlotKeeper, keptOrChanged, sameSlot, slotChangedMessage, slotKeeper, storageBlockedMessage, unreadableMessage } from "./slotKeeper.vibe"
+import { signedIn } from "../../sender.auth.vibe"
 
 export type { Answer, Flow, Notice, Origin, OwnerVault, Target }
 
@@ -75,8 +77,8 @@ export function startFor(registered: boolean): OwnerVault {
 export interface OwnerVaultMachine {
   readonly changes: Stream.Stream<OwnerVault>
   get(): OwnerVault!!
-  send(event: Event, by: number, isCurrent?: (state: OwnerVault) => boolean): OwnerVault!Rejected
-  receive(input: unknown, by: number): OwnerVault!(NotAnEvent | Rejected)
+  send<E extends Event>(event: E, by: Sender<number>, isCurrent?: (state: OwnerVault) => boolean): Proven<OwnerVault, "frontend__ownerVault", E>!Rejected
+  receive(input: unknown, by: Sender<number>): Proven<OwnerVault, "frontend__ownerVault", Event>!(NotAnEvent | Rejected)
 }
 
 export interface OwnerVaultPage {
@@ -134,7 +136,7 @@ export effect function ownerVaultPage(storage: SlotStorage | undefined, keys: Va
   const machine = try machineOver(load, keep)
 
   effect function sent(event: Event, by: number) {
-    return try keptOrChanged(Effect.ignore(machine.send(event, by)))
+    return try keptOrChanged(Effect.ignore(machine.send(event, signedIn(by))))
   }
 
   effect function refuse(notice: Spoken) {

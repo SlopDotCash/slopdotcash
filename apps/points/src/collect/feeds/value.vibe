@@ -1,7 +1,7 @@
-// spec/slopbot/valueHistory.md, "Each page agrees with the first through sequence and total count"; spec/slopbot/valueHistory.md, "Incomplete, stale and unresolved decisions remain distinct"
+// spec/slopbot/valueHistory.md, "Each page agrees with the first through sequence and total count"; spec/slopbot/valueHistory.md, "Incomplete, stale and unresolved decisions remain distinct"; spec/slopbot/historyReadAhead.md, "A collection answers every history page from one copy of each repository's journals when the feed serves them"
 import { sha256Hex } from "@repo/platform/crypto"
 import { FeedRefused, decodedFeed, feedJson, feedTimeoutMs } from "./authoritative.vibe"
-import { ValueHistoryPage, WorkUnitHistoryPage, WorkUnitHistoryRow, historyOrigin, maximumPageRecords, valueHistoryPath, valueHistoryVersion, workUnitHistoryPath, workUnitHistoryVersion } from "@repo/ports/slopbot"
+import { JournalPage, ValueHistoryPage, WorkUnitHistoryPage, WorkUnitHistoryRow, historyOrigin, maximumPageRecords, valueHistoryPath, valueHistoryVersion, valueJournalVersion, workUnitHistoryPath, workUnitHistoryVersion, workUnitJournalVersion } from "@repo/ports/slopbot"
 
 const valueFeed = "value history"
 const pageRefused = "Value history page has invalid identity or pagination"
@@ -111,4 +111,72 @@ export effect function workUnitHistory(source: HistorySource, pull: number, repo
   }
   if (rows.length !== total) try refuse("Joint history coverage is incomplete")
   return { rows, throughSequence: through ?? 0, totalRecords: total ?? 0 } satisfies JointHistory
+}
+
+export const journalUnserved = "Value journal is not served"
+
+export interface RepositoryJournal {
+  readonly repository: string | null
+  readonly repositoryNodeId: string | null
+  readonly rows: ReadonlyArray<WorkUnitHistoryRow>
+  readonly throughSequence: number
+  readonly totalRecords: number
+  readonly requests: number
+}
+
+interface JournalQuery {
+  readonly joint: boolean
+  readonly source: HistorySource
+  readonly through: number | null
+  readonly repositoryNodeId: string | undefined
+  readonly timeoutMs: number
+}
+
+effect function journalOf(query: JournalQuery) {
+  const { joint, source, repositoryNodeId } = query
+  if (query.through !== null && !safeCount(query.through)) try refuse("Invalid value-journal source query")
+  if (repositoryNodeId !== undefined && source.pinnedNodeId !== null && repositoryNodeId !== source.pinnedNodeId) try refuse("Value-history repository identity differs from the registry")
+  const immutable = repositoryNodeId !== undefined && source.pinnedNodeId !== null
+  const rows: WorkUnitHistoryRow[] = []
+  const digests = new Set<string>()
+  let after = 0
+  let through = query.through
+  let total: number | null = null
+  let requests = 0
+  let named: Pick<RepositoryJournal, "repository" | "repositoryNodeId">
+  while (true) {
+    const url = new URL(joint ? workUnitHistoryPath : valueHistoryPath, historyOrigin)
+    url.searchParams.set(immutable ? "repositoryNodeId" : "repository", immutable ? repositoryNodeId ?? "" : source.repository)
+    url.searchParams.set("journal", "1")
+    url.searchParams.set("after", String(after))
+    if (through !== null) url.searchParams.set("through", String(through))
+    const body = try feedJson({ feed: valueFeed, url: url.href, unavailable: journalUnserved, oversized: "Value journal response exceeds its page bound", notFoundIsOutage: false, timeoutMs: query.timeoutMs })
+    requests += 1
+    const page = try decodedFeed(JournalPage, body, valueFeed, pageRefused)
+    const identityMatches = immutable ? page.repositoryNodeId === repositoryNodeId : page.repository === source.repository
+    const nextAfter = page.nextAfter
+    if (page.schemaVersion !== (joint ? workUnitJournalVersion : valueJournalVersion) || !identityMatches || page.records.length > maximumPageRecords || !(nextAfter === null || (Number.isSafeInteger(nextAfter) && nextAfter > after))) try refuse(pageRefused)
+    if (!safeCount(page.throughSequence) || page.throughSequence < after || !safeCount(page.totalRecords) || (through !== null && through !== page.throughSequence) || (total !== null && total !== page.totalRecords)) try refuse(boundaryRefused)
+    through = page.throughSequence
+    total = page.totalRecords
+    named = { repository: page.repository ?? null, repositoryNodeId: page.repositoryNodeId ?? null }
+    for (const raw of page.records) {
+      const row = try decodedFeed(WorkUnitHistoryRow, raw, valueFeed, "Value journal has invalid bytes or sequence")
+      if (!Number.isSafeInteger(row.sequence) || row.sequence <= after || row.sequence > through || !digest.test(row.record_digest) || (try sha256Hex(row.record_json)) !== row.record_digest || !Number.isFinite(Date.parse(row.recorded_at)) || digests.has(row.record_digest)) try refuse("Value journal has invalid bytes or sequence")
+      digests.add(row.record_digest)
+      rows.push(row)
+      after = row.sequence
+    }
+    if (nextAfter === null) break
+    if (page.records.length === 0 || nextAfter !== after) try refuse("Value journal cursor did not advance")
+  }
+  return { ...named, rows, throughSequence: through ?? 0, totalRecords: total ?? 0, requests } satisfies RepositoryJournal
+}
+
+export effect function valueJournal(source: HistorySource, through: number | null, repositoryNodeId?: string, timeoutMs = feedTimeoutMs) {
+  return try journalOf({ joint: false, source, through, repositoryNodeId, timeoutMs })
+}
+
+export effect function workUnitJournal(source: HistorySource, through: number | null, repositoryNodeId?: string, timeoutMs = feedTimeoutMs) {
+  return try journalOf({ joint: true, source, through, repositoryNodeId, timeoutMs })
 }
