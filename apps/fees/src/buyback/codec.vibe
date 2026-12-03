@@ -11,6 +11,7 @@ import { type NetworkName, inScope } from "../journal/writes.vibe"
 import type { Held } from "../runtime/config.vibe"
 
 import { amountOfBig } from "../kernels/verified.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 export interface IncomeEntry {
   readonly kind: IncomeKind
@@ -178,7 +179,7 @@ effect function withIncome(leg: Leg, recorded: Buyback) {
   let state = recorded
   for (const entry of leg.income) {
     const event = { type: "recordIncome", key: incomeKey(leg, entry), incomeAmount: entry.amount, chainTime: entry.chainTime } as const
-    state = apply(state, event, "Worker") catch effect () => { throw new RowMismatch({ text: `buyback income ${entry.kind} ${entry.text}`, issue: "the buyback model does not admit this income: it repeats a key, is not positive, or is outside activation and the present" }) }
+    state = apply(state, event, signedIn("Worker")) catch effect () => { throw new RowMismatch({ text: `buyback income ${entry.kind} ${entry.text}`, issue: "the buyback model does not admit this income: it repeats a key, is not positive, or is outside activation and the present" }) }
   }
   return state
 }

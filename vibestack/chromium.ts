@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
+import { createRequire } from "node:module";
+import os from "node:os";
 import path from "node:path";
+import { lasting } from "./installed.ts";
+import { stamp } from "./run.ts";
 
 type BrowserInstall = "both" | "full" | "shell";
 
@@ -10,13 +14,25 @@ export function hostedCiWorkspace(): string | undefined {
     && GITHUB_WORKFLOW_REF?.startsWith(`${GITHUB_REPOSITORY}/.github/workflows/ci.yml@`)) return GITHUB_WORKSPACE;
 }
 
+function isWorkspaceChromium(workspace: string): boolean {
+  const candidates = [
+    path.join(workspace, "vibestack", "chromium.ts"),
+    path.join(workspace, "packages", "vibestack", "src", "chromium.ts"),
+    path.join(workspace, "packages", "vibestack", "dist", "chromium.js"),
+    path.join(workspace, "node_modules", "vibestack", "dist", "chromium.js"),
+  ];
+  if (candidates.includes(import.meta.filename)) return true;
+  const rel = path.relative(workspace, import.meta.filename);
+  return !rel.startsWith("..") && !path.isAbsolute(rel);
+}
+
 function hostedVerify() {
   const workspace = hostedCiWorkspace();
   const { GITHUB_JOB, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, PLAYWRIGHT_BROWSERS_PATH: browserPath } = process.env;
   if (process.platform !== "linux" || GITHUB_JOB !== "verify" || !workspace
     || (browserPath && !path.isAbsolute(browserPath))
     || !/^[1-9]\d*$/.test(GITHUB_RUN_ID ?? "") || !/^[1-9]\d*$/.test(GITHUB_RUN_ATTEMPT ?? "")
-    || path.join(workspace, "vibestack", "chromium.ts") !== import.meta.filename) return;
+    || !isWorkspaceChromium(workspace)) return;
   const directory = path.join(workspace, ".cache", `hosted-chromium-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}`);
   return { workspace, directory, lock: path.join(directory, "lock") };
 }
@@ -56,8 +72,57 @@ export async function prepareChromiumShell(): Promise<boolean> {
   return true;
 }
 
+function findPlaywrightBrowsersJson(): string | undefined {
+  try {
+    const req = createRequire(import.meta.url);
+    let coreEntry: string;
+    try {
+      coreEntry = createRequire(req.resolve("playwright/package.json")).resolve("playwright-core");
+    } catch {
+      coreEntry = req.resolve("playwright-core");
+    }
+    for (let dir = path.dirname(coreEntry); ; dir = path.dirname(dir)) {
+      const candidate = path.join(dir, "browsers.json");
+      if (fs.existsSync(candidate)) return candidate;
+      const parent = path.dirname(dir);
+      if (parent === dir) return undefined;
+    }
+  } catch {
+    return undefined;
+  }
+}
+
 async function chromiumPath(): Promise<string> {
+  const browsersJson = findPlaywrightBrowsersJson();
+  if (browsersJson) {
+    const rawBrowsersPath = process.env.PLAYWRIGHT_BROWSERS_PATH ?? "";
+    const resolvedBrowsersPath = rawBrowsersPath && rawBrowsersPath !== "0" ? path.resolve(process.cwd(), rawBrowsersPath) : rawBrowsersPath;
+    const keyStamp = JSON.stringify([
+      stamp([browsersJson]),
+      resolvedBrowsersPath,
+      os.homedir(),
+      process.env.HOME ?? "",
+      process.env.XDG_CACHE_HOME ?? "",
+      process.env.LOCALAPPDATA ?? "",
+      process.env.USERPROFILE ?? "",
+      process.env.PLAYWRIGHT_HOST_PLATFORM_OVERRIDE ?? "",
+      `${process.platform}:${process.arch}`,
+    ]);
+    const { value, keep } = lasting(`playwright-chromium ${browsersJson}`, [browsersJson], keyStamp);
+    if (value) return value;
+    const resolved = (await import("playwright")).chromium.executablePath();
+    if (resolved) keep(resolved);
+    return resolved;
+  }
   return (await import("playwright")).chromium.executablePath();
+}
+
+export async function resolveChromiumPath(): Promise<string | undefined> {
+  try {
+    return await chromiumPath();
+  } catch {
+    return undefined;
+  }
 }
 
 function readinessPath(directory: string, executable: string): string {

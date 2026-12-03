@@ -161,6 +161,61 @@ pure def sometimesNonEmptyReadAgain(r: ReadAhead): bool =
 pure def sometimesFailureAfterWarmedPage(r: ReadAhead): bool = r.phase == ReadFailed and r.taken.size() > 0
 ```
 
+### A collection answers every history page from one copy of each repository's journals when the feed serves them
+
+The operator decision of 1 December 2026: a collection asked the feed
+about every outcome, two requests each, to read two journals of about 1,600
+records. When the feed serves whole journals
+([public feeds](./publicFeeds.md), "A whole-journal page serves one
+registered repository's records up to a through bound"), the collection
+reads, before its first outcome and once for each repository its outcomes
+name, that repository's work-unit journal and then its value journal, and
+the in-order reader takes every history page of those repositories from
+that copy instead of the feed. A page from the copy is the page the feed
+would answer at the copy's boundary: a single history is the repository's
+value records with that pull request number, in sequence order; a joint
+history is every copied record that names the pull request as a source
+together with all of its predecessors, counted whole, under the copy's
+through sequence. Every work-unit journal of one collection is read at the
+through sequence of the first, and each value journal after its
+repository's work-unit journal, so a joint record never names an earlier
+value record the copy lacks. A journal is copied only whole: its rows rise
+in sequence up to the boundary, every record's bytes match its digest,
+their count is the promised total and every predecessor a record names is
+in the copy. The copy is kept for the whole collection, and records
+published after it are for the next collection. With the copy nothing is
+read ahead.
+
+The copy only saves requests, so it never fails a collection. The
+collection decides once, before its first outcome, whether it uses the
+copy. It does not when `SLOP_VALUE_JOURNAL_COPY` is `0` (unset means on;
+the release does not set it), when an outcome's repository cannot be
+resolved, or when any journal request or check fails: the feed does not
+serve whole journals, an outage outlasts the feed's retries, a page fails
+a check above, or a later repository is refused. It then drops whatever it
+copied, prints one structured line `value_history_journal_not_used` with
+the reason, and reads page by page with read-ahead as above, so a bad row
+for a pull request outside the census costs nothing that reading page by
+page would not. A repository met later that is not in the copy, such as a
+joint member's repository with no outcome of its own, is read page by
+page. With the copy, one structured line counts the repositories, requests
+and records copied and the pages still read from the feed.
+
+```quint
+pure def copyComplete(rowCount: int, promised: int, lastSequence: int, copyThrough: int): bool =
+  rowCount >= 0 and rowCount == promised and lastSequence <= copyThrough
+pure def copyAnswers(throughAsked: bool, askedThrough: int, copyThrough: int): bool =
+  not(throughAsked) or askedThrough == copyThrough
+pure def copyReadsAhead(copied: bool, concurrency: int, outcomeCount: int): bool =
+  not(copied) and readsAhead(concurrency, outcomeCount)
+pure def lawShortCopyRefused(rowCount: int, promised: int, lastSequence: int, copyThrough: int): bool =
+  (rowCount != promised or lastSequence > copyThrough) implies not(copyComplete(rowCount, promised, lastSequence, copyThrough))
+pure def lawCopyKeepsOneBoundary(askedThrough: int, copyThrough: int): bool =
+  askedThrough != copyThrough implies not(copyAnswers(true, askedThrough, copyThrough))
+pure def lawCopyReadsNothingAhead(concurrency: int, outcomeCount: int): bool =
+  not(copyReadsAhead(true, concurrency, outcomeCount))
+```
+
 ### Simulation samples cover no read-ahead, a bounded window, a non-empty page and a dropped one
 
 These sets bound simulation only.

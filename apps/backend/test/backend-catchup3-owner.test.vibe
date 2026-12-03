@@ -11,6 +11,7 @@ const stewardId = 41
 const primaryId = 9001
 const appendedId = 9002
 const otherId = 9003
+const vaultedId = 9005
 const rpcUrl = "https://rpc.base.test"
 
 interface AccessScript {
@@ -50,6 +51,7 @@ const Built = Layer.effect(World, effect {
     github.world.addRepo({ id: primaryId, nodeId: `R_${primaryId}`, owner: `member-${stewardId}`, name: "tool", defaultBranch: "main", license: { spdx: "MIT" } })
     github.world.addRepo({ id: appendedId, nodeId: `R_${appendedId}`, owner: `member-${stewardId}`, name: "extra", defaultBranch: "main", license: { spdx: "MIT" } })
     github.world.addRepo({ id: otherId, nodeId: `R_${otherId}`, owner: `member-${stewardId}`, name: "other", defaultBranch: "main", license: { spdx: "MIT" } })
+    github.world.addRepo({ id: vaultedId, nodeId: `R_${vaultedId}`, owner: `member-${stewardId}`, name: "vaulted", defaultBranch: "main", license: { spdx: "MIT" } })
   }))
   const access: AccessScript = { permission: "admin", missing: [] }
   const slopbot = (request: Request) => new Response(JSON.stringify(repositoryAnswer(new URL(request.url), access)), { headers: { "content-type": "application/json" } })
@@ -254,6 +256,29 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
       restarted: [422, "financial_change_restricted"],
       unchanged: [4, true],
       history: [true, true, "2000000000"],
+      unexpected: [],
+      outboundErrors: [],
+    })
+  })
+
+  it.effect('An owner creates a funded monthly pool with its vault policy and no vault record (spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/projects.md, "A finalized owner vault registration appends one revision for the current maintainer")', () => effect {
+    const area = try Area
+    const world = try World
+    const steward = try member(stewardId)
+    const base = manifest(try listed("vaulted-pool", "vaulted", vaultedId))
+    const escrow = { schemaVersion: "1", effectiveCycle: "2026-11", chain: "ethereum", feeBasisPoints: 200, withdrawalFeeBasisPoints: 200, feeMode: "deduct-from-gross", deployments: [] }
+    const funded = { ...base, reward: { ...base.reward, feeBasisPoints: 200 }, escrow }
+    const recorded = try area.request("/api/v1/projects", { json: { manifest: { ...funded, escrow: { ...escrow, deployments: [{ network: "ethereum", vault: "0x0000000000000000000000000000000000000001" }] } } }, as: steward })
+    const created = try area.request("/api/v1/projects", { json: { manifest: funded }, as: steward })
+    const kept = try stored("vaulted-pool")
+    try same({
+      recorded: [...outcome(recorded), String(field(recorded.body, "message") ?? "").includes("vault setup")],
+      created: [created.status, kept.revision, kept.status, field(kept.manifest, "escrow")],
+      unexpected: world.net.unexpected,
+      outboundErrors: area.outboundErrors,
+    }, {
+      recorded: [422, "invalid_manifest", true],
+      created: [201, 1, "paused", escrow],
       unexpected: [],
       outboundErrors: [],
     })

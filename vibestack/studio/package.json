@@ -33,6 +33,7 @@
     "react": "catalog:",
     "react-dom": "catalog:",
     "tailwindcss": "catalog:",
+    "uqr": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"
   }

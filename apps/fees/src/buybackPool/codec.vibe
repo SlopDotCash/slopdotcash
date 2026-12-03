@@ -10,6 +10,7 @@ import { type IncomeEntry, amountOf } from "../buyback/codec.vibe"
 import { type Instance, type Names, amountOf as exactAmount } from "../journal/codec.vibe"
 import { inScope } from "../journal/writes.vibe"
 import type { Held } from "../runtime/config.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 module text {
   import type { IncomeEntry } from "../buyback/codec.vibe"
@@ -164,7 +165,7 @@ effect function whole(text: string | null, label: string) {
 }
 
 effect function admitted(state: Pool, event: Event, label: string) {
-  return apply(state, event, "Worker") catch effect () => { throw new RowMismatch({ text: label, issue: "the pool model does not admit this record: it repeats a key, is not positive, or is outside activation and the present" }) }
+  return apply(state, event, signedIn("Worker")) catch effect () => { throw new RowMismatch({ text: label, issue: "the pool model does not admit this record: it repeats a key, is not positive, or is outside activation and the present" }) }
 }
 
 effect function credited(instance: PoolInstance, start: Pool) {

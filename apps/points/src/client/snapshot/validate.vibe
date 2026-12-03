@@ -8,7 +8,7 @@ import { isCreditEligibleCommitAuthor } from "../../kernels/scoring/lines.ts"
 import { reviewTierThirds } from "../../kernels/scoring/tiers.ts"
 import {
   type Problem, type Registry, actorCoherence, actorProblem, addThirds, at, compareCodeUnits, exactIdentifier, findRepository, findRepositoryPath,
-  has, hasKeys, parsedUrl, iso, isExactProviderModel, isRecord, isScoreThirds, isUnavailableModel, millis,
+  githubLogin, has, hasKeys, parsedUrl, iso, isExactProviderModel, isRecord, isScoreThirds, isUnavailableModel, millis,
   nonEmpty, nonNegativeInteger, nonNegativeNumber, oneOf, pointsOf, positiveInteger, registryOf, repositoryIdFromUrl, repositoryUrl, secureUrl,
   sortedKeys, stringList, uniqueSorted,
 } from "./checks.vibe"
@@ -38,7 +38,6 @@ const dayMillis = 24 * 60 * 60 * 1000
 const digest = /^[a-f0-9]{64}$/u
 const valueDecision = /^value:[a-f0-9]{64}$/u
 const workUnit = /^wu_[a-z0-9][a-z0-9_-]{2,255}$/u
-const githubLogin = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u
 const blockedLabel = /^(?:blocked|do[- ]not[- ]merge|human[- ]only|needs[- ]human(?:[- ](?:input|review|verify|verification))?|needs[- ]shaw|status\s*[:/]\s*(?:blocked|proposal|human[- ]only|needs[- ]human(?:[- ](?:input|review|verify|verification))?|needs[- ]shaw))$/iu
 const epicTitle = /^\s*(?:\[[^\]]*\bepic\b[^\]]*\]|epic\s*:)/iu
 const epicLabel = /^epic(?:\s+\d+)?$/iu

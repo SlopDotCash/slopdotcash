@@ -181,7 +181,7 @@ export effect function keeperConfig(text: string | undefined, override: string |
     overridden: kind === "HttpsOverride",
     gas,
     perRun: operator.perRun,
-    replacementActivated: operator.replacementActivated !== false,
+    replacementActivated: operator.replacementActivated === true,
     schedule,
   } satisfies ConfigCommon
   if (facts.family === "solana") {

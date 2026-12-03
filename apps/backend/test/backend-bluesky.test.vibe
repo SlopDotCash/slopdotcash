@@ -1,0 +1,163 @@
+import { assert, layer } from "@effect/vitest"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { type Answer, Area, areaLayer } from "@repo/platform/testing/area"
+import { internet } from "@repo/platform/testing/internet"
+import { Response } from "miniflare"
+import { type Call, type World, blueskyFake, clientKey, erin, hosts, tangled } from "./support/atproto.ts"
+
+const origin = "http://localhost:8787"
+const clientId = `${origin}/oauth/bluesky/client-metadata.json`
+const scope = "atproto repo:app.bsky.feed.post?action=create"
+const postUrl = "https://bsky.app/profile/did:plc:ebk3b5xh4mm67i7uyrrzg27t/post/3kpost1"
+const storeKey = "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+const world: World = { calls: [], issued: 0, lifetime: 3600, scope, refused: new Set(), tangledIssuer: tangled }
+const fake = blueskyFake(world)
+const net = internet({ hosts: Object.fromEntries(hosts.map((host) => [host, fake])) })
+
+service Keys {
+  readonly client: string
+}
+
+const Backend = Layer.provideMerge(Layer.unwrap(effect {
+  const { client } = try Keys
+  return areaLayer({
+    root: new URL("../../points", import.meta.url).pathname,
+    config: "test/support/backendRoutes/vite.config.ts",
+    entry: "backendRoutes",
+    origin,
+    d1: { SLOP_DB: "slop-private" },
+    vars: {
+      ADMIN_GITHUB_IDS: "7",
+      PROJECT_MODERATOR_GITHUB_IDS: "",
+      SLOP_ENVIRONMENT: "local",
+      PAYMENTS_ALLOWED_ORIGIN: origin,
+      SLOP_GITHUB_READ_TOKEN: "unused-read-token",
+      TRACE_AUTH_SECRET: "trace-auth-secret-for-the-bluesky-journey-001",
+      BLUESKY_REPLY: "off",
+      BLUESKY_CLIENT_KEY: client,
+      BLUESKY_STORE_KEY: storeKey,
+    },
+    services: { ASSETS: () => new Response("Not found", { status: 404 }) },
+    internet: net,
+  })
+}), Layer.effect(Keys, effect {
+  return { client: try promise(() => clientKey()) }
+}))
+
+type Body = Readonly<Record<string, unknown>>
+
+function fields(answer: Answer): Body {
+  return typeof answer.body === "object" && answer.body !== null ? answer.body as Body : {}
+}
+
+function shown(answer: Answer) {
+  return [answer.status, fields(answer).error ?? answer.body] as const
+}
+
+function taken(): ReadonlyArray<Call> {
+  return world.calls.splice(0)
+}
+
+function listed(calls: ReadonlyArray<Call>) {
+  return calls.map((call) => `${call.at} ${call.status}`)
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function charterListed() {
+  const area = try Area
+  const text = JSON.stringify({
+    id: "charter",
+    status: "active",
+    listingTier: "community",
+    steward: { github: { actorId: "41", nodeId: "U_41", login: "member-41" } },
+    authority: { repositoryId: 9001, repositoryNodeId: "R_9001" },
+    terms: { repositoryLicense: { state: "absent", spdx: null, url: null, commitSha: null, fileSha256: null } },
+    repositories: [{ id: "owner/charter" }],
+    reward: { chain: null, fundingState: "unfunded", committedMinor: "0", paymentMode: "none" },
+    funding: {},
+  })
+  const digest = try sha256Hex(text)
+  const at = "2026-11-01T00:00:00.000Z"
+  try area.sql("INSERT OR IGNORE INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (?, 1, ?, ?, ?, ?)", "charter", text, digest, "Registered", at)
+  try area.sql("INSERT OR IGNORE INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (?, ?, 1, ?, ?, ?, ?)", "charter", "active", text, digest, at, at)
+}
+
+effect function everyRoute(cookie: string) {
+  const area = try Area
+  return [
+    shown(try area.request("/oauth/bluesky/client-metadata.json")),
+    shown(try area.request("/api/v1/bluesky/start", { json: { returnTo: "/projects/charter", handle: "alice.bsky.social" } })),
+    shown(try area.request("/api/v1/bluesky/callback?state=x&code=y")),
+    shown(try area.request("/api/v1/bluesky/session", { headers: { cookie } })),
+    shown(try area.request("/api/v1/bluesky/session", { method: "DELETE", headers: { cookie } })),
+    shown(try area.request("/api/v1/project-feed/charter/replies", { json: { postUrl, text: "hello" }, headers: { cookie } })),
+  ]
+}
+
+layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "240 seconds" })((it) => {
+  it.effect('Every route is not found while the setting is off or a secret is missing (spec/backend/blueskyReply.md, "The feature is on only when its setting says on and both secrets are present")', () => effect {
+    const area = try Area
+    const notFound = Array.from({ length: 6 }, () => [404, "not_found"])
+    const off = try everyRoute("__Host-slop_bsky=none")
+    try area.redeploy({ vars: { BLUESKY_REPLY: "on", BLUESKY_STORE_KEY: "" } })
+    const withoutStoreKey = try everyRoute("__Host-slop_bsky=none")
+    try area.redeploy({ vars: { BLUESKY_STORE_KEY: storeKey, BLUESKY_CLIENT_KEY: '{"kty":"EC","crv":"P-256"}' } })
+    const withoutClientKey = try everyRoute("__Host-slop_bsky=none")
+    try same({ off, withoutStoreKey, withoutClientKey, outbound: taken() }, { off: notFound, withoutStoreKey: notFound, withoutClientKey: notFound, outbound: [] })
+  })
+
+  it.effect('No project is on the feed list, so with the setting on and Charter listed every sign-in and reply is refused before any outside call (spec/backend/blueskyReply.md, "Story: Reply to a project\'s post from its page"; spec/backend/blueskyReply.md, "A reply goes only to a top-level post now in a listed project\'s feed"; spec/backend/projectFeed.md, "Only a project on the feed list has a feed, and the list is empty")', () => effect {
+    const area = try Area
+    try area.redeploy({ vars: { BLUESKY_REPLY: "on", BLUESKY_STORE_KEY: storeKey, BLUESKY_CLIENT_KEY: (try Keys).client } })
+    try charterListed()
+    taken()
+
+    const metadata = fields(try area.request("/oauth/bluesky/client-metadata.json"))
+    const crossOrigin = shown(try area.request("/api/v1/bluesky/start", { json: { returnTo: "/projects/charter", handle: "alice.bsky.social" }, origin: "https://elsewhere.example" }))
+    const charter = shown(try area.request("/api/v1/bluesky/start", { json: { returnTo: "/projects/charter", handle: "alice.bsky.social" } }))
+    const unlisted = shown(try area.request("/api/v1/bluesky/start", { json: { returnTo: "/projects/slopdotcash", handle: "alice.bsky.social" } }))
+    const replied = shown(try area.request("/api/v1/project-feed/charter/replies", { json: { postUrl, text: "hello" }, headers: { cookie: "__Host-slop_bsky=none" } }))
+    const feed = shown(try area.request("/api/v1/project-feed/charter"))
+    try same({
+      client: [metadata.client_id, metadata.scope],
+      crossOrigin,
+      charter,
+      unlisted,
+      replied,
+      feed,
+      flows: try area.sql("SELECT did FROM bluesky_flows"),
+      sessions: try area.sql("SELECT did FROM bluesky_sessions"),
+      outbound: listed(taken()),
+    }, {
+      client: [clientId, scope],
+      crossOrigin: [403, "origin_forbidden"],
+      charter: [400, "invalid_request"],
+      unlisted: [400, "invalid_request"],
+      replied: [404, "not_found"],
+      feed: [404, "not_found"],
+      flows: [],
+      sessions: [],
+      outbound: [],
+    })
+  })
+
+  it.effect('No project is on the feed list, so a sign-in from an account on another atproto server, by handle or did:web, is refused before any lookup (spec/backend/blueskyReply.md, "Story: Reply to a project\'s post from its page")', () => effect {
+    const area = try Area
+    try area.redeploy({ vars: { BLUESKY_REPLY: "on", BLUESKY_STORE_KEY: storeKey, BLUESKY_CLIENT_KEY: (try Keys).client } })
+    try charterListed()
+    try area.sql("DELETE FROM identity_rate_limits")
+    taken()
+
+    const tried = []
+    for (const handle of ["carol.tngl.sh", "nobody.tngl.sh", "dave.example.com", erin]) tried.push(shown(try area.request("/api/v1/bluesky/start", { json: { returnTo: "/projects/charter", handle } })))
+    try same({ tried, flows: try area.sql("SELECT did FROM bluesky_flows"), outbound: listed(taken()) }, {
+      tried: Array.from({ length: 4 }, () => [400, "invalid_request"]),
+      flows: [],
+      outbound: [],
+    })
+    try same({ unexpected: net.unexpected, errors: area.outboundErrors }, { unexpected: [], errors: [] })
+  })
+})

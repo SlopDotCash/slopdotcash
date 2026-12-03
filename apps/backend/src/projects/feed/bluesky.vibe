@@ -1,0 +1,125 @@
+// spec/backend/blueskyReply.md, "A reply goes only to a top-level post now in a listed project's feed"; spec/backend/projectFeed.md, "A feed holds at most five recent posts with at most ten replies each, kept for five minutes"; spec/backend/projectFeed.md, "A stranger's post or reply is served only without a moderation label and with text left after cleaning"; spec/backend/projectFeed.md, "A feed serves only a listed project that the public project read serves, and a failed Bluesky read serves nothing"
+import { type Outcome, exchanged } from "@repo/platform/browser"
+import { replyTarget } from "../../../gen/backend__blueskyReply.effect.vibe"
+import { type FeedAccount, entryServed, feedPostLimit, feedReplyLimit, servedCount } from "../../../gen/backend__projectFeed.effect.vibe"
+import type { FeedPost, FeedReply } from "../../client/projects.vibe"
+import { cleanText, handleOf } from "./text.ts"
+
+const blueskyApi = "https://public.api.bsky.app"
+const blueskyProfiles = "https://bsky.app/profile"
+
+error FeedUnreadable { stage: "posts" }
+
+const Labels = Schema.optionalKey(Schema.Array(Schema.Unknown))
+const Author = Schema.Struct({ did: Schema.String, handle: Schema.optionalKey(Schema.Unknown), labels: Labels })
+const PostView = Schema.Struct({ uri: Schema.String, cid: Schema.optionalKey(Schema.String), author: Author, record: Schema.Struct({ text: Schema.optionalKey(Schema.Unknown), reply: Schema.optionalKey(Schema.Unknown) }), indexedAt: Schema.String, labels: Labels })
+const FeedItem = Schema.Struct({ post: PostView, reply: Schema.optionalKey(Schema.Unknown) })
+const AuthorFeed = Schema.Struct({ feed: Schema.Array(Schema.Unknown) })
+const ThreadReply = Schema.Struct({ post: PostView })
+const PostThread = Schema.Struct({ thread: Schema.Struct({ replies: Schema.optionalKey(Schema.Array(Schema.Unknown)) }) })
+
+type PostView = typeof PostView.Type
+
+const answerBytes = 2 * 1024 * 1024
+const deadlineMs = 6000
+const askedPosts = 20
+const askedReplies = 100
+const postUri = /^at:\/\/(did:[a-z]+:[A-Za-z0-9._:%-]{1,200})\/app\.bsky\.feed\.post\/([A-Za-z0-9._~-]{1,64})$/u
+const unreachable: Outcome = { kind: "unreachable" }
+const manualRedirect: globalThis.RequestInit = { redirect: "manual" }
+const feedItem = Schema.decodeUnknownOption(FeedItem)
+const threadReply = Schema.decodeUnknownOption(ThreadReply)
+
+interface Entry {
+  readonly view: PostView
+  readonly byProject: boolean
+  readonly text: string
+}
+
+function labelled(view: PostView) {
+  return (view.labels ?? []).length > 0 || (view.author.labels ?? []).length > 0
+}
+
+function entryOf(view: PostView, account: FeedAccount, lines: "kept" | "joined"): Entry | undefined {
+  const byProject = view.author.did === account.did || view.author.did === account.maintainerDid
+  const text = cleanText(view.record.text, byProject ? lines : "joined")
+  return entryServed(byProject, labelled(view), text === "") ? { view, byProject, text } : undefined
+}
+
+function postPath(uri: string) {
+  const parts = postUri.exec(uri)
+  return parts === null ? undefined : `${parts[1]}/post/${parts[2]}`
+}
+
+function instantOf(iso: string) {
+  const at = Date.parse(iso)
+  return Number.isFinite(at) ? at : Number.MAX_SAFE_INTEGER
+}
+
+effect function asked(method: string, query: Readonly<Record<string, string>>) {
+  const request = HttpClientRequest.make("GET")(`${blueskyApi}/xrpc/${method}?${new URLSearchParams(query).toString()}`, { headers: { accept: "application/json" } })
+  provide FetchHttpClient.RequestInit = manualRedirect {
+    const outcome = try Effect.timeoutOrElse(exchanged(request, answerBytes), { duration: deadlineMs, orElse: () => succeed(unreachable) })
+    return outcome.kind === "answered" && outcome.status === 200 ? outcome.value : undefined
+  }
+}
+
+effect function repliesTo(uri: string, account: FeedAccount) {
+  const thread = Schema.decodeUnknownOption(PostThread)(try asked("app.bsky.feed.getPostThread", { uri, depth: "1", parentHeight: "0" }))
+  if (Option.isNone(thread)) return []
+  const entries = (thread.value.thread.replies ?? [])
+    .slice(0, askedReplies)
+    .flatMap((raw) => Option.toArray(threadReply(raw)))
+    .flatMap((reply) => {
+      const key = postPath(reply.post.uri)
+      const entry = entryOf(reply.post, account, "joined")
+      return key === undefined || entry === undefined ? [] : [{ ...entry, key }]
+    })
+    .sort((left, right) => Number(right.byProject) - Number(left.byProject) || instantOf(left.view.indexedAt) - instantOf(right.view.indexedAt))
+  return entries.slice(0, servedCount(entries.length, feedReplyLimit)).map((entry) => ({ key: entry.key, handle: handleOf(entry.view.author.handle), text: entry.text, byProject: entry.byProject }) satisfies FeedReply)
+}
+
+effect function postOf(entry: Entry, url: string, account: FeedAccount) {
+  const own = entry.view.author.did === account.did
+  return {
+    url,
+    postedAt: entry.view.indexedAt,
+    text: entry.text,
+    repostOf: own ? null : handleOf(entry.view.author.handle),
+    replies: own ? try repliesTo(entry.view.uri, account) : [],
+  } satisfies FeedPost
+}
+
+export interface ReplyTarget {
+  readonly uri: string
+  readonly cid: string
+}
+
+effect function shownEntries(account: FeedAccount) {
+  const read = Schema.decodeUnknownOption(AuthorFeed)(try asked("app.bsky.feed.getAuthorFeed", { actor: account.did, limit: String(askedPosts), filter: "posts_no_replies" }))
+  if (Option.isNone(read)) throw new FeedUnreadable({ stage: "posts" })
+  const seen = new Set<string>()
+  const found = read.value.feed
+    .flatMap((raw) => Option.toArray(feedItem(raw)))
+    .flatMap((item) => {
+      const path = postPath(item.post.uri)
+      const entry = entryOf(item.post, account, "kept")
+      if (path === undefined || entry === undefined || seen.has(path) || Number.isNaN(Date.parse(item.post.indexedAt))) return []
+      seen.add(path)
+      return [{ entry, url: `${blueskyProfiles}/${path}`, isAReply: item.reply !== undefined || item.post.record.reply !== undefined }]
+    })
+  return found.slice(0, servedCount(found.length, feedPostLimit))
+}
+
+export effect function recentPosts(account: FeedAccount) {
+  const shown = try shownEntries(account)
+  const posts = new Array<FeedPost | undefined>(shown.length)
+  for concurrent (const [index, { entry, url }] of shown.entries()) posts[index] = try postOf(entry, url, account)
+  return posts.filter((post) => post !== undefined)
+}
+
+export effect function replyTargetOf(account: FeedAccount, postUrl: string) {
+  const shown = (try shownEntries(account)).find((each) => each.url === postUrl)
+  const cid = shown?.entry.view.cid
+  return shown === undefined || cid === undefined || !replyTarget(true, shown.isAReply) ? undefined : { uri: shown.entry.view.uri, cid } satisfies ReplyTarget
+}

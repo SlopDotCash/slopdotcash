@@ -4,7 +4,7 @@ import { Members, type MembershipStatus } from "@repo/ports/backend"
 
 schema Membership { closed_at: string | null }
 
-effect function statusOf(githubId: string) {
+export effect function statusOf(githubId: string) {
   const found = try first(Membership, sql`SELECT closed_at FROM points_members WHERE github_id = ${githubId}`)
   if (found === undefined) return "MemberAbsent" satisfies MembershipStatus
   return (found.closed_at === null ? "MemberActive" : "MemberClosed") satisfies MembershipStatus
