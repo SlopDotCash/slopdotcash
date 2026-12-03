@@ -1,7 +1,8 @@
-// spec/slopbot/valueEvidence.md, "Accepted-commit census pages past the GraphQL limit through compare and refuses an overflow"
+// spec/slopbot/valueEvidence.md, "Accepted-commit census pages past the GraphQL limit through compare and refuses an overflow"; spec/slopbot/valueEvidence.md, "A complete census is shared for an hour after the source it serves was accepted"
 import { isoAt, millisOf } from "@repo/platform/clock"
+import { D1, decodedJson, rows, sql } from "@repo/platform/d1"
 import { GitHub, type GitHubFailure } from "@repo/platform/github"
-import { type CensusPull, censusPageComplete, pullCommitRouteLimit, pullCommitsComplete, searchResultLimit, splitAgrees } from "../../../gen/slopbot__valueEvidence.effect.vibe"
+import { type CensusPull, censusPageComplete, censusReusable, pullCommitRouteLimit, pullCommitsComplete, searchResultLimit, splitAgrees } from "../../../gen/slopbot__valueEvidence.effect.vibe"
 import type { Evidence } from "../evidence/types.vibe"
 import { answer, isOid } from "./source.vibe"
 
@@ -193,4 +194,45 @@ effect function collectRange(evidence: Evidence, startAt: number, current: strin
 
 export effect function collectAcceptedCommitCensus(evidence: Evidence, startAt: number, current: string = evidence.repository) {
   return try collectRange(evidence, startAt, current)
+}
+
+schema KeptRow { readonly chunk: number; readonly chunks: number; readonly current_name: string; readonly collected_at: number; readonly body: string }
+schema KeptCarrier { readonly number: number; readonly nodeId: string }
+schema KeptSha { readonly sha: string; readonly pulls: ReadonlyArray<KeptCarrier> }
+schema KeptCensus { readonly ids: ReadonlyArray<string>; readonly carriers: ReadonlyArray<KeptSha> }
+
+const keptChunkLength = 500_000
+
+effect function keptCensus(repositoryNodeId: string, startAt: number, current: string) {
+  const found = try rows(KeptRow, sql`SELECT chunk, chunks, current_name, collected_at, body FROM slopbot_value_census
+    WHERE repository_node_id = ${repositoryNodeId} AND start_at = ${startAt} ORDER BY chunk`)
+  const [head] = found
+  if (head === undefined || head.current_name !== current || found.length !== head.chunks) return undefined
+  if (found.some((row, index) => row.chunk !== index || row.chunks !== head.chunks || row.collected_at !== head.collected_at || row.current_name !== current)) return undefined
+  const kept = try decodedJson(KeptCensus, found.map((row) => row.body).join(""), "slopbot_value_census")
+  const carriers = new Map(kept.carriers.map((entry) => [entry.sha, entry.pulls.map((pull) => ({ repository: current, number: pull.number, nodeId: pull.nodeId }))]))
+  return { collectedAt: head.collected_at, census: { ids: new Set(kept.ids), carriers } satisfies AcceptedCommitCensus }
+}
+
+effect function keepCensus(repositoryNodeId: string, startAt: number, current: string, collectedAt: number, census: AcceptedCommitCensus) {
+  const body = JSON.stringify({
+    ids: [...census.ids],
+    carriers: [...census.carriers].map(([sha, pulls]) => ({ sha, pulls: pulls.map((pull) => ({ number: pull.number, nodeId: pull.nodeId })) })),
+  })
+  const chunks = Math.max(1, Math.ceil(body.length / keptChunkLength))
+  try (try D1).batch([
+    sql`DELETE FROM slopbot_value_census WHERE repository_node_id = ${repositoryNodeId} AND start_at = ${startAt}`,
+    ...Array.from({ length: chunks }, (_, chunk) => sql`INSERT INTO slopbot_value_census (repository_node_id, start_at, chunk, chunks, current_name, collected_at, body)
+      VALUES (${repositoryNodeId}, ${startAt}, ${chunk}, ${chunks}, ${current}, ${collectedAt}, ${body.slice(chunk * keptChunkLength, (chunk + 1) * keptChunkLength)})`),
+  ])
+}
+
+export effect function sharedCensus(evidence: Evidence, startAt: number, current: string, acceptedAt: number) {
+  const now = try Clock.currentTimeMillis
+  const kept = try keptCensus(evidence.repositoryNodeId, startAt, current)
+  const listsSource = evidence.pull.merged_at === null || kept?.census.ids.has(evidence.pull.node_id) === true
+  if (kept !== undefined && censusReusable(kept.collectedAt, now, Number.isFinite(acceptedAt) ? acceptedAt : 0, listsSource)) return kept.census
+  const census = try collectAcceptedCommitCensus(evidence, startAt, current)
+  if (census !== undefined) try keepCensus(evidence.repositoryNodeId, startAt, current, now, census)
+  return census
 }

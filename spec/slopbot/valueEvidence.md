@@ -344,3 +344,32 @@ pure val sampleCensusValues = Set(
   { issueCount: 1001, countsStable: true, cursorsFresh: true, pulls: List() },
   { issueCount: 1, countsStable: false, cursorsFresh: true, pulls: List(smallPull) })
 ```
+
+### A complete census is shared for an hour after the source it serves was accepted
+
+Every value request of a repository needs the same census, and a busy
+repository's census costs hundreds of GitHub reads, more than the hourly
+allowance when each request reads its own. A complete census is therefore
+kept per repository, value start and current name, and a later request
+reuses it instead of reading GitHub again when it was collected less than an
+hour ago, no earlier than the source it serves was accepted, and, for a
+merged source, lists that source. Otherwise the request collects a fresh
+census and keeps it in place of the old one. An incomplete census is never
+kept, and a kept census is used exactly as a fresh one would be (operator
+decision, 3 December 2026).
+
+```quint
+pure val censusShareMillis = 3600000
+pure def censusReusable(collectedAt: int, now: int, acceptedAt: int, listsSource: bool): bool =
+  collectedAt > 0 and acceptedAt > 0 and collectedAt >= acceptedAt and collectedAt <= now and
+    now - collectedAt < censusShareMillis and listsSource
+pure def lawHourOldCensusIsCollectedAgain(collectedAt: int, now: int, acceptedAt: int, listsSource: bool): bool =
+  now - collectedAt >= censusShareMillis implies not(censusReusable(collectedAt, now, acceptedAt, listsSource))
+pure def lawCensusBeforeTheSourceIsCollectedAgain(collectedAt: int, now: int, acceptedAt: int, listsSource: bool): bool =
+  collectedAt < acceptedAt implies not(censusReusable(collectedAt, now, acceptedAt, listsSource))
+pure def lawCensusMissingTheSourceIsCollectedAgain(collectedAt: int, now: int, acceptedAt: int, listsSource: bool): bool =
+  not(listsSource) implies not(censusReusable(collectedAt, now, acceptedAt, listsSource))
+pure val collectedAtValues = Set(0, 1793491200000, 1793494800000)
+pure val nowValues = Set(1793491200000, 1793494799999, 1793494800000, 1793498400000)
+pure val acceptedAtValues = Set(0, 1793491100000, 1793491200000, 1793494800000)
+```
