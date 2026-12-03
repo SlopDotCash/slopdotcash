@@ -321,12 +321,11 @@ layer(Started, { excludeTestServices: true, timeout: "120 seconds" })("security 
   })
   it.effect('Routing retries start at a different place on each request, so unroutable reports never hold back newer ones (spec/security/screening.md, "Routing writes only private references for the current qualified version")', () => effect {
     const unrouted = Array.from({ length: 12 }, (_, index) => `report-${index}`)
-    const startMs = Date.parse("2026-11-30T20:37:00.000Z")
-    const windows = Array.from({ length: 12 }, (_, second) => routingWindow(unrouted, startMs + second * 1000))
+    const windows = [0, 5, 10].map((start) => routingWindow(unrouted, start))
     const reached = new Set(windows.flat())
     try same(
-      { widest: Math.max(...windows.map((window) => window.length)), unreached: unrouted.filter((id) => !reached.has(id)), few: routingWindow(unrouted.slice(0, 3), startMs) },
-      { widest: 5, unreached: [], few: ["report-0", "report-1", "report-2"] },
+      { widest: Math.max(...windows.map((window) => window.length)), starts: windows.map((window) => window[0]), unreached: unrouted.filter((id) => !reached.has(id)), few: routingWindow(unrouted.slice(0, 3), 0) },
+      { widest: 5, starts: ["report-0", "report-5", "report-10"], unreached: [], few: ["report-0", "report-1", "report-2"] },
     )
   })
 })
