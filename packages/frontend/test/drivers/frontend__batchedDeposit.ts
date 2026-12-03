@@ -5,6 +5,7 @@ import type { Driver, Options } from "../../gen/frontend__batchedDeposit.conform
 import type { Event } from "../../gen/frontend__batchedDeposit.ts";
 import type { SlotStorage } from "../../src/wallets/core/slots.ts";
 import { batchFlow } from "../../src/wallets/owner/batchedDeposit.vibe";
+import { signedIn } from "../../src/sender.auth.vibe";
 
 function memoryStorage(): SlotStorage {
   const values = new Map<string, string>();
@@ -18,8 +19,8 @@ export const driver: Driver = {
   reset: async () => {
     flow = await fresh();
   },
-  dispatch: (_key, event: Event, by) => outcome(flow.machine.send(event, Number(by ?? 0))),
-  receive: (_key, raw, by) => outcome(flow.machine.receive(raw, Number(by ?? 0))),
+  dispatch: (_key, event: Event, by) => outcome(flow.machine.send(event, signedIn(Number(by ?? 0)))),
+  receive: (_key, raw, by) => outcome(flow.machine.receive(raw, signedIn(Number(by ?? 0)))),
   observe: () => Effect.runPromise(flow.machine.get()),
 };
 

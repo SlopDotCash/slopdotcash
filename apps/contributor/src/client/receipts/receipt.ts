@@ -240,7 +240,17 @@ function markerFromPublished(value: unknown): unknown {
     "source", "totalTokens",
   ], "run receipt.usage");
   const acknowledgement = value.policyAcknowledgement;
+  if (hasPolicyAcknowledgement) {
+    if (!isRecord(acknowledgement)) refuse("run receipt.policyAcknowledgement must be an object");
+    exactKeys(acknowledgement, [
+      "acknowledgedAt", "inboundTermsSha256", "licenseSha256", "policyRevision", "prizeRulesSha256",
+    ], "run receipt.policyAcknowledgement");
+  }
   const traceUpload = value.traceUpload;
+  if (hasTraceUpload && traceUpload !== null) {
+    if (!isRecord(traceUpload)) refuse("run receipt.traceUpload must be an object or null");
+    exactKeys(traceUpload, ["authority", "objectId", "serverRunId", "sha256"], "run receipt.traceUpload");
+  }
   return {
     provider: value.provider,
     model: value.model,

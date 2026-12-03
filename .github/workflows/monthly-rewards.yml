@@ -148,6 +148,8 @@ jobs:
           COLLECTOR_APP_INSTALLATION_ID: ${{ steps.collector-token.outputs.installation-id }}
           COLLECTOR_APP_REPOSITORY: ${{ github.event.repository.name }}
           GH_TOKEN: ${{ steps.collector-token.outputs.token || github.token }}
+          SLOPBOT_APP_ID: ${{ secrets.SLOPBOT_APP_ID }}
+          SLOPBOT_APP_PRIVATE_KEY: ${{ secrets.SLOPBOT_APP_PRIVATE_KEY }}
         run: |
           set -euo pipefail
           if [ -n "$CYCLE" ]; then

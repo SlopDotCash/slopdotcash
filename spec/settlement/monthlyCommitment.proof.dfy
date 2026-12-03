@@ -43,6 +43,8 @@ lemma MonthStartSplit(period: int) returns (year: int, march: int)
   ensures march == (if period % 100 > 2 then period % 100 - 3 else period % 100 + 9) && 0 <= march <= 11
   ensures monthStart(period) == (((year) / 400 * 146097 + ((year) - (year) / 400 * 400) * 365 + ((year) - (year) / 400 * 400) / 4 - ((year) - (year) / 400 * 400) / 100) + (153 * march + 2) / 5 - 719468) * 86400
 {
+  hide *;
+  reveal monthStart;
   MonthlyCommitmentDivision(period, 100);
   year := (period / 100 - (if period % 100 <= 2 then 1 else 0));
   march := (if period % 100 > 2 then period % 100 - 3 else period % 100 + 9);
@@ -276,20 +278,20 @@ lemma authorize_ensures(c: Commitment, family: ChainFamily, month: FundedMonth)
   ensures (inv(c) ==> canAuthorize(c, family, month) ==> alwaysAuthorizedWithinCap(authorize(c, family, month)))
   ensures (inv(c) ==> canAuthorize(c, family, month) ==> alwaysAdmittedRootSigned(authorize(c, family, month)))
   ensures (inv(c) ==> canAuthorize(c, family, month) ==> alwaysAttemptSequencesIncrease(authorize(c, family, month)))
-  ensures (inv(c) ==> canAuthorize(c, family, month) ==> alwaysAttemptsSignedInWindow(authorize(c, family, month)))
-  ensures (inv(c) ==> canAuthorize(c, family, month) ==> alwaysInvestigationHasUnknownRoot(authorize(c, family, month)))
-  ensures (inv(c) ==> canAuthorize(c, family, month) ==> alwaysSolanaSingleAttempt(authorize(c, family, month)))
-  ensures (inv(c) ==> canAuthorize(c, family, month) ==> alwaysNoIntentEmpty(authorize(c, family, month)))
   ensures (inv(c) ==> canAuthorize(c, family, month) ==> alwaysAdmittedIsLatestAttempt(authorize(c, family, month)))
   ensures (inv(c) ==> canAuthorize(c, family, month) ==> alwaysWindowFromPeriod(authorize(c, family, month)))
+  ensures (inv(c) ==> canAuthorize(c, family, month) ==> alwaysAttemptsSignedInWindow(authorize(c, family, month)))
+  ensures (inv(c) ==> canAuthorize(c, family, month) ==> alwaysInvestigationHasUnknownRoot(authorize(c, family, month)))
   ensures (inv(c) ==> canAuthorize(c, family, month) ==> alwaysSupersededHoldHasOlderRoot(authorize(c, family, month)))
+  ensures (inv(c) ==> canAuthorize(c, family, month) ==> alwaysSolanaSingleAttempt(authorize(c, family, month)))
+  ensures (inv(c) ==> canAuthorize(c, family, month) ==> alwaysNoIntentEmpty(authorize(c, family, month)))
   ensures (inv(c) ==> canAuthorize(c, family, month) ==> stepFirstAuthorizationImmutable(c, authorize(c, family, month)))
+  ensures (inv(c) ==> canAuthorize(c, family, month) ==> stepAttemptsAppendOnly(c, authorize(c, family, month)))
   ensures (inv(c) ==> canAuthorize(c, family, month) ==> stepNoSignatureAfterAdmission(c, authorize(c, family, month)))
   ensures (inv(c) ==> canAuthorize(c, family, month) ==> stepFrozenAtFixed(c, authorize(c, family, month)))
   ensures (inv(c) ==> canAuthorize(c, family, month) ==> stepAdmissionPermanent(c, authorize(c, family, month)))
   ensures (inv(c) ==> canAuthorize(c, family, month) ==> stepViewSequenceMonotone(c, authorize(c, family, month)))
   ensures (inv(c) ==> canAuthorize(c, family, month) ==> stepLegacyRetainedOnce(c, authorize(c, family, month)))
-  ensures (inv(c) ==> canAuthorize(c, family, month) ==> stepAttemptsAppendOnly(c, authorize(c, family, month)))
 {
   if inv(c) && canAuthorize(c, family, month) {
     WindowOrdered(month.period);
@@ -305,20 +307,20 @@ lemma signEvm_ensures(c: Commitment, attemptId: int, root: string, by_: string)
   ensures (inv(c) ==> canSignEvm(c, attemptId, root, by_) ==> alwaysAuthorizedWithinCap(signEvm(c, attemptId, root, by_)))
   ensures (inv(c) ==> canSignEvm(c, attemptId, root, by_) ==> alwaysAdmittedRootSigned(signEvm(c, attemptId, root, by_)))
   ensures (inv(c) ==> canSignEvm(c, attemptId, root, by_) ==> alwaysAttemptSequencesIncrease(signEvm(c, attemptId, root, by_)))
-  ensures (inv(c) ==> canSignEvm(c, attemptId, root, by_) ==> alwaysAttemptsSignedInWindow(signEvm(c, attemptId, root, by_)))
-  ensures (inv(c) ==> canSignEvm(c, attemptId, root, by_) ==> alwaysInvestigationHasUnknownRoot(signEvm(c, attemptId, root, by_)))
-  ensures (inv(c) ==> canSignEvm(c, attemptId, root, by_) ==> alwaysSolanaSingleAttempt(signEvm(c, attemptId, root, by_)))
-  ensures (inv(c) ==> canSignEvm(c, attemptId, root, by_) ==> alwaysNoIntentEmpty(signEvm(c, attemptId, root, by_)))
   ensures (inv(c) ==> canSignEvm(c, attemptId, root, by_) ==> alwaysAdmittedIsLatestAttempt(signEvm(c, attemptId, root, by_)))
   ensures (inv(c) ==> canSignEvm(c, attemptId, root, by_) ==> alwaysWindowFromPeriod(signEvm(c, attemptId, root, by_)))
+  ensures (inv(c) ==> canSignEvm(c, attemptId, root, by_) ==> alwaysAttemptsSignedInWindow(signEvm(c, attemptId, root, by_)))
+  ensures (inv(c) ==> canSignEvm(c, attemptId, root, by_) ==> alwaysInvestigationHasUnknownRoot(signEvm(c, attemptId, root, by_)))
   ensures (inv(c) ==> canSignEvm(c, attemptId, root, by_) ==> alwaysSupersededHoldHasOlderRoot(signEvm(c, attemptId, root, by_)))
+  ensures (inv(c) ==> canSignEvm(c, attemptId, root, by_) ==> alwaysSolanaSingleAttempt(signEvm(c, attemptId, root, by_)))
+  ensures (inv(c) ==> canSignEvm(c, attemptId, root, by_) ==> alwaysNoIntentEmpty(signEvm(c, attemptId, root, by_)))
   ensures (inv(c) ==> canSignEvm(c, attemptId, root, by_) ==> stepFirstAuthorizationImmutable(c, signEvm(c, attemptId, root, by_)))
+  ensures (inv(c) ==> canSignEvm(c, attemptId, root, by_) ==> stepAttemptsAppendOnly(c, signEvm(c, attemptId, root, by_)))
   ensures (inv(c) ==> canSignEvm(c, attemptId, root, by_) ==> stepNoSignatureAfterAdmission(c, signEvm(c, attemptId, root, by_)))
   ensures (inv(c) ==> canSignEvm(c, attemptId, root, by_) ==> stepFrozenAtFixed(c, signEvm(c, attemptId, root, by_)))
   ensures (inv(c) ==> canSignEvm(c, attemptId, root, by_) ==> stepAdmissionPermanent(c, signEvm(c, attemptId, root, by_)))
   ensures (inv(c) ==> canSignEvm(c, attemptId, root, by_) ==> stepViewSequenceMonotone(c, signEvm(c, attemptId, root, by_)))
   ensures (inv(c) ==> canSignEvm(c, attemptId, root, by_) ==> stepLegacyRetainedOnce(c, signEvm(c, attemptId, root, by_)))
-  ensures (inv(c) ==> canSignEvm(c, attemptId, root, by_) ==> stepAttemptsAppendOnly(c, signEvm(c, attemptId, root, by_)))
 {
   if inv(c) && canSignEvm(c, attemptId, root, by_) {
     SignEvmBounded(c, attemptId, root, by_);
@@ -334,20 +336,20 @@ lemma signSolana_ensures(c: Commitment, attemptId: int, root: string, by_: strin
   ensures (inv(c) ==> canSignSolana(c, attemptId, root, by_) ==> alwaysAuthorizedWithinCap(signSolana(c, attemptId, root, by_)))
   ensures (inv(c) ==> canSignSolana(c, attemptId, root, by_) ==> alwaysAdmittedRootSigned(signSolana(c, attemptId, root, by_)))
   ensures (inv(c) ==> canSignSolana(c, attemptId, root, by_) ==> alwaysAttemptSequencesIncrease(signSolana(c, attemptId, root, by_)))
-  ensures (inv(c) ==> canSignSolana(c, attemptId, root, by_) ==> alwaysAttemptsSignedInWindow(signSolana(c, attemptId, root, by_)))
-  ensures (inv(c) ==> canSignSolana(c, attemptId, root, by_) ==> alwaysInvestigationHasUnknownRoot(signSolana(c, attemptId, root, by_)))
-  ensures (inv(c) ==> canSignSolana(c, attemptId, root, by_) ==> alwaysSolanaSingleAttempt(signSolana(c, attemptId, root, by_)))
-  ensures (inv(c) ==> canSignSolana(c, attemptId, root, by_) ==> alwaysNoIntentEmpty(signSolana(c, attemptId, root, by_)))
   ensures (inv(c) ==> canSignSolana(c, attemptId, root, by_) ==> alwaysAdmittedIsLatestAttempt(signSolana(c, attemptId, root, by_)))
   ensures (inv(c) ==> canSignSolana(c, attemptId, root, by_) ==> alwaysWindowFromPeriod(signSolana(c, attemptId, root, by_)))
+  ensures (inv(c) ==> canSignSolana(c, attemptId, root, by_) ==> alwaysAttemptsSignedInWindow(signSolana(c, attemptId, root, by_)))
+  ensures (inv(c) ==> canSignSolana(c, attemptId, root, by_) ==> alwaysInvestigationHasUnknownRoot(signSolana(c, attemptId, root, by_)))
   ensures (inv(c) ==> canSignSolana(c, attemptId, root, by_) ==> alwaysSupersededHoldHasOlderRoot(signSolana(c, attemptId, root, by_)))
+  ensures (inv(c) ==> canSignSolana(c, attemptId, root, by_) ==> alwaysSolanaSingleAttempt(signSolana(c, attemptId, root, by_)))
+  ensures (inv(c) ==> canSignSolana(c, attemptId, root, by_) ==> alwaysNoIntentEmpty(signSolana(c, attemptId, root, by_)))
   ensures (inv(c) ==> canSignSolana(c, attemptId, root, by_) ==> stepFirstAuthorizationImmutable(c, signSolana(c, attemptId, root, by_)))
+  ensures (inv(c) ==> canSignSolana(c, attemptId, root, by_) ==> stepAttemptsAppendOnly(c, signSolana(c, attemptId, root, by_)))
   ensures (inv(c) ==> canSignSolana(c, attemptId, root, by_) ==> stepNoSignatureAfterAdmission(c, signSolana(c, attemptId, root, by_)))
   ensures (inv(c) ==> canSignSolana(c, attemptId, root, by_) ==> stepFrozenAtFixed(c, signSolana(c, attemptId, root, by_)))
   ensures (inv(c) ==> canSignSolana(c, attemptId, root, by_) ==> stepAdmissionPermanent(c, signSolana(c, attemptId, root, by_)))
   ensures (inv(c) ==> canSignSolana(c, attemptId, root, by_) ==> stepViewSequenceMonotone(c, signSolana(c, attemptId, root, by_)))
   ensures (inv(c) ==> canSignSolana(c, attemptId, root, by_) ==> stepLegacyRetainedOnce(c, signSolana(c, attemptId, root, by_)))
-  ensures (inv(c) ==> canSignSolana(c, attemptId, root, by_) ==> stepAttemptsAppendOnly(c, signSolana(c, attemptId, root, by_)))
 {
   if inv(c) && canSignSolana(c, attemptId, root, by_) {
     var signed := signSolana(c, attemptId, root, by_);

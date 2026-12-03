@@ -82,12 +82,6 @@ export effect function listedManifests() {
   return manifests
 }
 
-schema SignedIn { github_id: string }
-
-export effect function hasSignedIn(githubId: string) {
-  return (try first(SignedIn, sql`SELECT github_id FROM points_members WHERE github_id = ${githubId}`)) !== undefined
-}
-
 function actorOf(githubId: string | null, login: string | null) {
   return githubId === null || login === null ? null : { githubId, githubLogin: login }
 }

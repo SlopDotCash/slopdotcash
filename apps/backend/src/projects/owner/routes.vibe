@@ -9,6 +9,7 @@ import { clearanceOf, exclusionsMayBecome, unbanned } from "../../../gen/backend
 import type { AuthorityRead, BranchChange, Creation, NewRepository, OwnerChange, RepositoryFacts } from "../../../gen/backend__projects.effect.vibe"
 import { clearanceState } from "../../../gen/security__enforcement.effect.vibe"
 import { type Exclusion, covers, validList } from "../../../gen/settlement__payoutExclusions.effect.vibe"
+import { statusOf } from "../../accounts/members.vibe"
 import { type AccessActor, type Checked, type RepositoryIdentity, currentPath, decided, modelRead, readAccess } from "../../authority/live.vibe"
 import { checkedIn, editedConsent, fundingChoiceOf, newProjectManifest, savedConsentOf, withConsent } from "../../closureConsent/form.vibe"
 import { CheckRequest, CreateRequest, EmptyRequest, RemoveRequest, type RepositoryLicense, ReviseRequest, cancelApplication, checkSetup, createProject, listSetup, myApplications, ownedRepositories, publishApplication, removeProject, repositoryFacts, reviseProject, setupViewer } from "../../client/projectSetup.vibe"
@@ -24,7 +25,7 @@ import { type BranchRevision, BranchRequest, branchReason, declarationMatches, p
 import { fieldsComplete, newProjectRefusal, nextUtcMonthStart, prospectiveFinancialChange, refusal, shareHistoryOf, withMonthlyAmount } from "./manifest.vibe"
 import { type Json, appendedRepositories, classified, objectOf, same } from "./revisionChanges.ts"
 import { type Trusted, applyCatchUpChange, definitionProblem, newProjectEscrow, registryProblem, transitionProblem } from "./definition.ts"
-import { type StoredApplication, applicantApplications, applicationStatus, hasSignedIn, listedManifests, ownedProject, ownedProjects, parsedObject, projectRecord, publicApplication, storedApplication, storedProject } from "./records.vibe"
+import { type StoredApplication, applicantApplications, applicationStatus, listedManifests, ownedProject, ownedProjects, parsedObject, projectRecord, publicApplication, storedApplication, storedProject } from "./records.vibe"
 import { managesContacts, publishedProgram, requestedStatus, stagedProgram, withBountyAmount } from "./securityProgram.vibe"
 import { primaryAuthority, primaryOf, refreshSetup, staleSetup } from "./setup.vibe"
 
@@ -210,7 +211,9 @@ effect function resolveReferrer(value: string | null | undefined, manifest: Json
   if (value === undefined || value === null) return undefined
   if (!githubLogin.test(value)) throw refusal(postProjects.invalidReferrer)
   const referrer = try lookupActor(value)
-  if (referrer === undefined || !(try hasSignedIn(referrer.githubId))) throw refusal(postProjects.invalidReferrerNoStore, `@${value} has not signed in to slop.cash, so they cannot be recorded as the referrer. Clear the referral or ask them to sign in first.`)
+  const membership = referrer === undefined ? "MemberAbsent" : try statusOf(referrer.githubId)
+  if (referrer === undefined || membership === "MemberAbsent") throw refusal(postProjects.invalidReferrerNoStore, `@${value} has not signed in to slop.cash, so they cannot be recorded as the referrer. Clear the referral or ask them to sign in first.`)
+  if (membership === "MemberClosed") throw refusal(postProjects.invalidReferrerNoStore, `@${value} has closed their slop.cash account, so they cannot be recorded as the referrer. Clear the referral.`)
   if (referrer.githubId === applicant.githubId) throw refusal(postProjects.invalidReferrerYouCannotReferYour)
   const owner = steward(manifest)
   if (referrer.githubId === owner.actorId || referrer.githubLogin.toLowerCase() === String(owner.login ?? "").toLowerCase()) throw refusal(postProjects.invalidReferrerTheProjectStewardCannot)
@@ -227,7 +230,7 @@ function licenseFacts(manifest: Json, observed: RepositoryLicense): Creation["li
   return { terms: "SpdxLicense", url: 1, commit: 1, digest: 1 }
 }
 
-effect function creationOf(manifest: Json, checked: Checked, by: number, referrer: number) {
+effect function creationOf(manifest: Json, checked: Checked, by: number, referrer: number, referrerOpen: boolean) {
   const primary = primaryOf(manifest)
   const facts = lookupRepository(primary.path) catch effect (error) => {
     if (error._tag === "Refused" && (error.status === 400 || error.status === 404)) throw refusal(putProjectsById.invalidRepositoryS422, `GitHub has no public repository named ${primary.id}.`)
@@ -254,6 +257,7 @@ effect function creationOf(manifest: Json, checked: Checked, by: number, referre
     fundingChoice: fundingChoiceOf(manifest),
     closureChecked: checkedIn(manifest),
     referrer,
+    referrerOpen,
     reward: rewardPromiseOf(objectOf(manifest.reward)),
     shareHistory: shareHistoryOf(objectOf(manifest.reward)),
   } satisfies Creation
@@ -287,7 +291,7 @@ effect function create(actor: Actor) {
   try registryFits(manifest, false)
   const checked = try authorized(manifest, accessActor(actor))
   const by = idOf(actor.githubId)
-  const creation = try creationOf(manifest, checked, by, referrer === undefined ? 0 : idOf(referrer.githubId))
+  const creation = try creationOf(manifest, checked, by, referrer === undefined ? 0 : idOf(referrer.githubId), referrer !== undefined)
   const conflict = refusal(postProjects.registryConflictTheProjectIdRepository)
   const committed = send({
     projectId: decoded.id,
@@ -607,7 +611,7 @@ effect function publishStored(application: StoredApplication, actor: Actor) {
   try registryFits(manifest, false)
   const checked = try authorized(manifest, accessActor(actor))
   const by = idOf(actor.githubId)
-  const creation = try creationOf(manifest, checked, by, idOf(application.referrer_github_id ?? ""))
+  const creation = try creationOf(manifest, checked, by, idOf(application.referrer_github_id ?? ""), false)
   const conflict = refusal(postProjectApplicationsByIdPublish.registryConflictTheProjectIdRepositoryOrRestrictionsChanged)
   const committed = send({
     projectId: application.project_id,

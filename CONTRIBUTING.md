@@ -100,6 +100,9 @@ as `@repo/app`'s are. `pnpm lint:js` on its own needs what `gen` and `typecheck`
 `pnpm all //#analyze` also runs or restores the application and Studio generators,
 the UI stories and the design theme before analysis reads their outputs.
 
+The `@repo/app#build` task keys its `//#gen` dependency on `apps/app/gen/` in `turbo.json`.
+Its other inputs come from `apps/app/` and the declared workspace builds. Add any
+new reads outside those inputs to `@repo/app#build` in `turbo.json`.
 ## Changing the tools
 
 | File | Role |
@@ -110,6 +113,7 @@ the UI stories and the design theme before analysis reads their outputs.
 | `vibestack/doctor.ts`, `vibestack/upgrade.ts`, `vibestack/worktrees.ts` | `vibestack doctor`, `vibestack init`, `vibestack link`, `vibestack upgrade`, `vibestack worktrees`, and `vibestack clean` |
 | `vibestack/remote/` | optional remote-box runner (`vibestack remote`) |
 | `vibestack/vite.ts` | `vibestack/vite`: composable Vite dev plugins (`vibestackVite`, `vibelangHmrGuard`, `designTokens`, `mobileHmr`) |
+| `vibestack/machine.ts` | `gen/_machine.ts`, a copy in each package's `gen/`: what its generated machines share when the program runs, the proof of an accepted event (`Accepted`, made by `prove`), receipts (`fileReceipt`, `fileDebt`) and senders (`Sender`, made by `authenticated`) |
 | `vibestack/alchemy.ts` | `vibestack/alchemy`: zero-dep Node 26 helpers for Alchemy v2 |
 | `vibestack/parse.ts`, `vibestack/review.ts` | literate specs and the review ledger |
 | `vibestack/cache.ts`, `vibestack/run.ts` | stage caches and bounded tool execution |
@@ -133,6 +137,8 @@ the UI stories and the design theme before analysis reads their outputs.
 | `vibestack/gen/types.ts` | everything decided by a type |
 | `vibestack/gen/print.ts` | expressions |
 | `vibestack/gen/classify.ts` | which definition is a transition, a guard or a rule |
+| `vibestack/gen/admits.ts` | who each transition's guard can admit, read off its conditions on the sender; the subsets a predicate on a sum names |
+| `vibestack/gen/kinds.ts`, `vibestack/kinds.ts` | kinds and instances: what a kind declares, the Quint that asks its rules of a spec's instances beside `reflected`, and running it (SPEC.md, "Kinds and instances") |
 | `vibestack/gen/secrecy.ts` | where a secret may go |
 | `vibestack/gen/typescript.ts`, `vibestack/gen/harness.ts` | `gen/<name>.ts`, and the Quint module `gen/<name>.run.qnt` that simulation runs |
 | `vibestack/selftest.ts`, `vibestack/fixtures/` | the tool selftest and the specs it uses besides the order example |
@@ -140,11 +146,14 @@ the UI stories and the design theme before analysis reads their outputs.
 
 Node runs all of it directly; `pnpm build` compiles it for the packaged `spec` command.
 
-`check(root)` returns `{ ok, results, next }`, and `spec check --json` prints each result as one line of JSON as soon as
-it is reported, then that object as its last line. Each result has `ok`, `stage` (a stage, or `skipped`), `summary`,
-`detail` and, when it concerns them, `where` and `rules` (each rule as `{ file, key }`); `next` is the line the command
-line ends with. `pnpm selftest` builds scratch projects from this project's spec or from `vibestack/fixtures/`, breaks
-one thing at a time and asserts which stage catches each. It runs as five cached tasks, each keyed by what its tests
+`check(root)` returns `{ ok, results, next, wrote }`, and `spec check --json` prints each result as one line of JSON as
+soon as it is reported, then that object as its last line. Each result has `ok`, `stage` (a stage, or `skipped`),
+`summary`, `detail` and, when it concerns them, `where` and `rules` (each rule as `{ file, key }`); `next` is the line
+the command line ends with; `wrote` holds the files the check wrote itself, a driver it began or a counterexample it
+saved, each with its text, by its path from the root in the JSON, so that `spec watch` takes only a later edit of one
+for a change to check again. `pnpm selftest` builds scratch projects from this project's spec or from
+`vibestack/fixtures/`, breaks one thing at a time and asserts which stage catches each. It runs as five cached tasks,
+each keyed by what its tests
 read: `selftest:docs` the documents against every file they can name, `selftest:examples` each standalone example
 against its own files and the tools. `selftest:tools:a` and `selftest:tools:b` build scratch projects from the order
 example and fixtures. `selftest:tools:rest` also rebuilds the packaged CLI from the workspace, so app manifest changes and changes under
@@ -191,13 +200,13 @@ See [SPEC.md, "One spec tree"](SPEC.md#one-spec-tree).
 | Source | Output | Written by; kept in Git |
 |---|---|---|
 | `spec/**/*.md` | TypeScript core, Quint harness and Dafny under `gen/` | `spec gen`, `spec check`; no |
-| Generated TypeScript | `gen/<name>.effect.vibe`; `gen/<name>.react.ts` (`useMachine`) in a package that depends on React; driver types in `gen/<name>.conformance.ts` over `gen/_conformance.ts` | `spec gen`; no |
+| Generated TypeScript | `gen/<name>.effect.vibe`; `gen/<name>.react.ts` (`useMachine`) in a package that depends on React; driver types in `gen/<name>.conformance.ts` over `gen/_conformance.ts`; the machine runtime `gen/_machine.ts` | `spec gen`; no |
 | A shell importing `apply`, with no driver | `test/drivers/<name>.ts`, a stub to fill in | `spec check`; yes, once filled in |
-| `src/**/*.schema.{ts,vibe}`, `src/**/*.contract.{ts,vibe}` | `.cache/generated/tests/` | `vibestack/testing/generate.ts`, before each package test run on `project()`; no |
+| `src/**/*.schema.{ts,vibe}`, `src/**/*.contract.{ts,vibe}`, the `Schemas` of each `gen/*.effect.vibe` of the package's own areas | `.cache/generated/tests/` | `vibestack/testing/generate.ts`, before each package test run on `project()`; no |
 | Component props and `*.meta.tsx` | Stories, catalog and interaction/accessibility tests in `generated/stories/` | `vibestack/stories`; no |
 | `packages/design-system/tokens.json` | Theme CSS in `packages/design-system/generated/` | `vibestack/design`; no |
 | `vibestack/` | Packaged `spec` command in `dist/` | `pnpm build`; no, included in the package |
-| A person's review | `spec/lock.json` | `pnpm accept`; yes |
+| The review | `spec/lock.json` | `spec check` once every other stage passes, or `pnpm accept` with `"signOff": true`; yes |
 | A journey or walk that disagrees with the application | `test/counterexamples/<name>/` | `traces`; yes, replayed before later walks |
 | An exploration that broke a property | Bombadil's run of the page in `test/__traces__/bombadil/` | `explore` (`vibestack/explore.ts`); no, replayed first and removed once it breaks nothing |
 

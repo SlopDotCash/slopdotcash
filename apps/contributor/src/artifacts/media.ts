@@ -586,12 +586,19 @@ export function framing(received: Omit<Received, "contentType">): Framing {
   if (received.status === 206 && range === null) {
     return { complete: false, totalBytes: null, lengthError: "HTTP 206 response omitted a valid Content-Range header" };
   }
-  const expected = range === null ? contentLength : range.end - range.start + 1;
+  const rangeLength = range === null ? null : range.end - range.start + 1;
+  if (contentLength !== null && rangeLength !== null && contentLength !== rangeLength) {
+    return { complete: false, totalBytes: range?.total ?? contentLength, lengthError: "Content-Length does not match Content-Range" };
+  }
+  const expected = rangeLength ?? contentLength;
   if (expected !== null && ((received.ended && expected !== length) || expected < length)) {
     return { complete: false, totalBytes: range?.total ?? contentLength, lengthError: "declared response length does not match the received bytes" };
   }
   return {
-    complete: range === null ? received.ended || (contentLength !== null && contentLength === length) : range.end + 1 === range.total,
+    complete:
+      range === null
+        ? received.ended || (contentLength !== null && contentLength === length)
+        : range.end + 1 === range.total && length === range.total,
     totalBytes: range?.total ?? contentLength,
     lengthError: null,
   };

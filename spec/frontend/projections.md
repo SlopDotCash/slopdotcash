@@ -263,7 +263,12 @@ counters (`src/lib/pool-funding.ts:156–217`, `GET /api/v1/pool-funding`).
 Owed now is this month's amount plus last month's until last month's cutoff
 72 hours into this month. From December 2026 a month is promised only if it
 was funded on the 1st: the vaults' first finalized read of the month, within
-an hour of 00:00 UTC, held this month's amount plus last month's. It then
+an hour of 00:00 UTC, held this month's amount plus last month's. A vault
+with no month start before this month was not there on the 1st, so its first
+read of the month counts whenever it came, and last month's amount is owed
+only when some counted vault has a month start before this month (operator
+decision, 2 December 2026: a pool whose vault is created mid-month is
+promised from its first read). It then
 stays Funded while the current free balance covers what is owed, and becomes
 Withdrawn when a withdrawal during the month left it short. Everything else,
 and any read that is loading, stale or failed, shows no vault-backed amount

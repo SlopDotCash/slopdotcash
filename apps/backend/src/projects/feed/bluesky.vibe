@@ -1,5 +1,6 @@
-// spec/backend/projectFeed.md, "A feed holds at most five recent posts with at most ten replies each, kept for five minutes"; spec/backend/projectFeed.md, "A stranger's post or reply is served only without a moderation label and with text left after cleaning"; spec/backend/projectFeed.md, "A feed serves only a listed project that the public project read serves, and a failed Bluesky read serves nothing"
+// spec/backend/blueskyReply.md, "A reply goes only to a top-level post now in a listed project's feed"; spec/backend/projectFeed.md, "A feed holds at most five recent posts with at most ten replies each, kept for five minutes"; spec/backend/projectFeed.md, "A stranger's post or reply is served only without a moderation label and with text left after cleaning"; spec/backend/projectFeed.md, "A feed serves only a listed project that the public project read serves, and a failed Bluesky read serves nothing"
 import { type Outcome, exchanged } from "@repo/platform/browser"
+import { replyTarget } from "../../../gen/backend__blueskyReply.effect.vibe"
 import { type FeedAccount, entryServed, feedPostLimit, feedReplyLimit, servedCount } from "../../../gen/backend__projectFeed.effect.vibe"
 import type { FeedPost, FeedReply } from "../../client/projects.vibe"
 import { cleanText, handleOf } from "./text.ts"
@@ -11,8 +12,8 @@ error FeedUnreadable { stage: "posts" }
 
 const Labels = Schema.optionalKey(Schema.Array(Schema.Unknown))
 const Author = Schema.Struct({ did: Schema.String, handle: Schema.optionalKey(Schema.Unknown), labels: Labels })
-const PostView = Schema.Struct({ uri: Schema.String, author: Author, record: Schema.Struct({ text: Schema.optionalKey(Schema.Unknown) }), indexedAt: Schema.String, labels: Labels })
-const FeedItem = Schema.Struct({ post: PostView })
+const PostView = Schema.Struct({ uri: Schema.String, cid: Schema.optionalKey(Schema.String), author: Author, record: Schema.Struct({ text: Schema.optionalKey(Schema.Unknown), reply: Schema.optionalKey(Schema.Unknown) }), indexedAt: Schema.String, labels: Labels })
+const FeedItem = Schema.Struct({ post: PostView, reply: Schema.optionalKey(Schema.Unknown) })
 const AuthorFeed = Schema.Struct({ feed: Schema.Array(Schema.Unknown) })
 const ThreadReply = Schema.Struct({ post: PostView })
 const PostThread = Schema.Struct({ thread: Schema.Struct({ replies: Schema.optionalKey(Schema.Array(Schema.Unknown)) }) })
@@ -89,7 +90,12 @@ effect function postOf(entry: Entry, url: string, account: FeedAccount) {
   } satisfies FeedPost
 }
 
-export effect function recentPosts(account: FeedAccount) {
+export interface ReplyTarget {
+  readonly uri: string
+  readonly cid: string
+}
+
+effect function shownEntries(account: FeedAccount) {
   const read = Schema.decodeUnknownOption(AuthorFeed)(try asked("app.bsky.feed.getAuthorFeed", { actor: account.did, limit: String(askedPosts), filter: "posts_no_replies" }))
   if (Option.isNone(read)) throw new FeedUnreadable({ stage: "posts" })
   const seen = new Set<string>()
@@ -100,10 +106,20 @@ export effect function recentPosts(account: FeedAccount) {
       const entry = entryOf(item.post, account, "kept")
       if (path === undefined || entry === undefined || seen.has(path) || Number.isNaN(Date.parse(item.post.indexedAt))) return []
       seen.add(path)
-      return [{ entry, url: `${blueskyProfiles}/${path}` }]
+      return [{ entry, url: `${blueskyProfiles}/${path}`, isAReply: item.reply !== undefined || item.post.record.reply !== undefined }]
     })
-  const shown = found.slice(0, servedCount(found.length, feedPostLimit))
+  return found.slice(0, servedCount(found.length, feedPostLimit))
+}
+
+export effect function recentPosts(account: FeedAccount) {
+  const shown = try shownEntries(account)
   const posts = new Array<FeedPost | undefined>(shown.length)
   for concurrent (const [index, { entry, url }] of shown.entries()) posts[index] = try postOf(entry, url, account)
   return posts.filter((post) => post !== undefined)
+}
+
+export effect function replyTargetOf(account: FeedAccount, postUrl: string) {
+  const shown = (try shownEntries(account)).find((each) => each.url === postUrl)
+  const cid = shown?.entry.view.cid
+  return shown === undefined || cid === undefined || !replyTarget(true, shown.isAReply) ? undefined : { uri: shown.entry.view.uri, cid } satisfies ReplyTarget
 }

@@ -3,6 +3,7 @@ import { isoNow } from "@repo/platform/clock"
 import { D1, type RowMismatch, type Statement, decoded, sql } from "@repo/platform/d1"
 import { type Aggregate, type Decision, type Rows, load, update } from "@repo/platform/stored"
 import { type CodeRecord, type Event, type LinkRegistry, type Lookup, type NotAState, apply, decodeEvent, decodeState, recordFor } from "../../gen/backend__referralCodes.effect.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 schema CodeRow { code_key: string; code: string; github_id: string; retired_at: string | null }
 schema LinkedMember { github_id: string; login: string }
@@ -48,7 +49,7 @@ function namesOf(actor: string, key: string) {
 const everyName = aggregate("every referral name", sql`1 = 1`)
 
 effect function decide(current: LinkRegistry, event: Event, by: string) {
-  const next = try apply(current, event, by)
+  const next = try apply(current, event, signedIn(by))
   const now = try isoNow()
   const { key, text } = event.name
   return {

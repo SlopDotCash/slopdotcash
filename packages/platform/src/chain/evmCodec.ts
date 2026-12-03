@@ -23,6 +23,7 @@ const HASH = /^0x[0-9a-fA-F]{64}$/u;
 const DATA = /^0x(?:[0-9a-fA-F]{2})*$/u;
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/u;
 const SIGNATURE = /^0x[0-9a-fA-F]{130}$/u;
+const CURVE_ORDER = BigInt("0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141");
 const HALF_ORDER = BigInt("0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0");
 
 /** @throws {never} */
@@ -145,8 +146,10 @@ export function recoverTypedData(typedData: TypedDataDefinition, signature: stri
 export function canonicalSignature(signature: string): Hex | undefined {
   if (!SIGNATURE.test(signature)) return undefined;
   const body = signature.slice(2).toLowerCase();
+  const r = BigInt(`0x${body.slice(0, 64)}`);
+  const s = BigInt(`0x${body.slice(64, 128)}`);
   const v = Number.parseInt(body.slice(128), 16);
   const recovery = v === 0 || v === 1 ? v + 27 : v;
-  if ((recovery !== 27 && recovery !== 28) || BigInt(`0x${body.slice(64, 128)}`) > HALF_ORDER) return undefined;
+  if ((recovery !== 27 && recovery !== 28) || r === 0n || r >= CURVE_ORDER || s === 0n || s > HALF_ORDER) return undefined;
   return `0x${body.slice(0, 128)}${recovery.toString(16)}`;
 }

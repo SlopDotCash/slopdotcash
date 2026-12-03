@@ -4,7 +4,7 @@ import { D1, type RowMismatch, type Statement, sql } from "@repo/platform/d1"
 import { isoAt } from "@repo/platform/clock"
 import { randomId, sha256Hex } from "@repo/platform/crypto"
 import { type Aggregate, type Decision, type Rows, load, update } from "@repo/platform/stored"
-import { type Event, type Fee, type NotAState, type ProviderFinding, type RecordedSend, type Reservation, type Row, apply, day, liabilityOf, maximumSafeValue, ownReservation, pendingIntent, recordedMaximum, vaultOf, wallet, worstCase } from "../../gen/fees__conversion.effect.vibe"
+import { type Event, type Fee, type NotAState, type ProviderFinding, type RecordedSend, Rejected, type Reservation, type Row, apply, day, liabilityOf, maximumSafeValue, ownReservation, pendingIntent, recordedMaximum, vaultOf, wallet, worstCase } from "../../gen/fees__conversion.effect.vibe"
 import { type Network, type Sender, dailyCeilingOf, transactionCeilingOf } from "../../gen/fees__runtime.effect.vibe"
 import { type Instance, type Intent, type Journal, type NameKind, type Names, type ObservedLease, amountOf, decodeJournal, networkNames, reasonText, revertedText, runText, stateName, unitsOf, weiAmount, weiOf } from "./codec.vibe"
 import { type EvmSend, type ReservedSend, verifiedEvmSend, verifiedSolanaSend } from "./signedSend.ts"
@@ -12,6 +12,7 @@ import { type Evaluation, type RouteName, abandonReservation, abandonReserved, a
 import { type RecordedSwap, retainedSendReview } from "../solana/receipt.vibe"
 
 import { errorText, withinReservation } from "../kernels/verified.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 error JournalRefused { event: string; issue: string }
 
@@ -531,7 +532,7 @@ effect function observe(instance: Instance, journal: Journal, names: Names, even
 }
 
 effect function decide(journal: Journal, instance: Instance, names: Names, event: JournalEvent, by: Sender, facts: Facts) {
-  const next = try apply(journal.state, event, by)
+  const next = try apply(journal.state, event, signedIn(by))
   const created = try evaluated(journal, instance, event, next, facts)
   const writes: ReadonlyArray<Statement> = try writesFor(journal, instance, names, event, next, facts, created)
   const kept = created?.intent === true ? created.evaluated : journal.pending > 0 && next.rows[journal.pending - 1]?.state === "Quoted" ? instance.intent : undefined
@@ -568,7 +569,8 @@ effect function sendRotation(instance: Instance, names: Names, event: RotationEv
     if (error._tag === "NotAState" || error._tag === "RowMismatch") throw error
     throw new JournalRefused({ event: event.type, issue: rotationUnavailable })
   }
-  const next = try apply(loaded.state, event, by)
+  if (by !== "ReleaseWorkflow") throw new Rejected({ event, state: loaded.state, by })
+  const next = try apply(loaded.state, event, signedIn(by))
   const runId = `${rotationPrefix}${instance.scope}${try named(names, "rotation", event.rotationId, event)}`
   const statement = try rotationWrite(loaded, instance, runId, event, next)
   const changed = (try D1).run(statement) catch effect () => {

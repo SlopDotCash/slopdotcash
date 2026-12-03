@@ -237,9 +237,9 @@ lemma ContCloseAccounts(a: backend__accounts_Accounts, session: int, confirmatio
 }
 
 lemma closeReporter_ensures(s: Continuity, by_: int, session: int, confirmation: string)
-  ensures (inv(s) ==> canCloseReporter(s, by_, session, confirmation) ==> alwaysAccountRules(closeReporter(s, by_, session, confirmation)))
   ensures (inv(s) ==> canCloseReporter(s, by_, session, confirmation) ==> alwaysInboxConsentFollowsEnrollment(closeReporter(s, by_, session, confirmation)))
   ensures (inv(s) ==> canCloseReporter(s, by_, session, confirmation) ==> alwaysClosedReporterWithdrawsConsent(closeReporter(s, by_, session, confirmation)))
+  ensures (inv(s) ==> canCloseReporter(s, by_, session, confirmation) ==> alwaysAccountRules(closeReporter(s, by_, session, confirmation)))
   ensures (inv(s) ==> canCloseReporter(s, by_, session, confirmation) ==> alwaysReservedAwardCanNotifyPaid(closeReporter(s, by_, session, confirmation)))
   ensures (inv(s) ==> canCloseReporter(s, by_, session, confirmation) ==> alwaysAwardRules(closeReporter(s, by_, session, confirmation)))
   ensures (inv(s) ==> canCloseReporter(s, by_, session, confirmation) ==> stepClosureKeepsObligations(s, "closeReporter", closeReporter(s, by_, session, confirmation)))
@@ -254,9 +254,9 @@ lemma closeReporter_ensures(s: Continuity, by_: int, session: int, confirmation:
 }
 
 lemma replaceRoles_ensures(s: Continuity, snapshot: security__cases_Authority)
-  ensures (inv(s) ==> canReplaceRoles(s, snapshot) ==> alwaysAccountRules(replaceRoles(s, snapshot)))
   ensures (inv(s) ==> canReplaceRoles(s, snapshot) ==> alwaysInboxConsentFollowsEnrollment(replaceRoles(s, snapshot)))
   ensures (inv(s) ==> canReplaceRoles(s, snapshot) ==> alwaysClosedReporterWithdrawsConsent(replaceRoles(s, snapshot)))
+  ensures (inv(s) ==> canReplaceRoles(s, snapshot) ==> alwaysAccountRules(replaceRoles(s, snapshot)))
   ensures (inv(s) ==> canReplaceRoles(s, snapshot) ==> alwaysReservedAwardCanNotifyPaid(replaceRoles(s, snapshot)))
   ensures (inv(s) ==> canReplaceRoles(s, snapshot) ==> alwaysAwardRules(replaceRoles(s, snapshot)))
   ensures (inv(s) ==> canReplaceRoles(s, snapshot) ==> stepClosureKeepsObligations(s, "replaceRoles", replaceRoles(s, snapshot)))
@@ -332,10 +332,51 @@ lemma ContSignedOldInv()
   backend__accounts_signIn_ensures(s0, 1);
 }
 
+lemma ContAssignTriagerBounty(s: Continuity, after: Continuity, id: int, by_: int, checkedEpoch: int, actor: int)
+  requires inv(s) && canAssignTriager(s, id, by_, checkedEpoch, actor)
+  requires after == assignTriager(s, id, by_, checkedEpoch, actor)
+  ensures settlement__privateAward_alwaysHoldsKeepCaseRules(after.award)
+{
+  hide *;
+  reveal inv, canAssignTriager, assignTriager, withAward, settlement__privateAward_withBounty, settlement__privateAward_caseOf, security__bounty_putCase, security__bounty_caseOf, security__bounty_caseIds, security__bounty_known, security__cases_canAssignTriager, security__cases_assignTriager;
+  assert security__bounty_alwaysHoldsMatchCases(after.award.bounty) by {
+    reveal alwaysAwardRules, settlement__privateAward_alwaysHoldsKeepCaseRules, security__bounty_alwaysHoldsMatchCases, security__bounty_holdMatches, security__bounty_hasHold, security__cases_committed;
+    forall h | h in after.award.bounty.holds ensures security__bounty_holdMatches(after.award.bounty, h) {
+      assert h in s.award.bounty.holds;
+      assert security__bounty_holdMatches(s.award.bounty, h);
+    }
+  }
+  assert security__bounty_alwaysCasesKeepAwardRules(after.award.bounty) by {
+    reveal alwaysAwardRules, settlement__privateAward_alwaysHoldsKeepCaseRules, security__bounty_alwaysCasesKeepAwardRules, security__cases_alwaysProposalCommitsNothing, security__cases_alwaysCommitmentMatchesAward, security__cases_alwaysFullAwardHeld, security__cases_alwaysStandardAwardRail, security__cases_alwaysUnpaidHasNoAward, security__cases_alwaysVerifiedReceiptValid, security__cases_alwaysUnreceivedBlank, security__cases_alwaysConfirmedHasRootCause, security__cases_alwaysAppealState, security__cases_alwaysAppealSource, security__cases_alwaysCommittedFindingStands, security__cases_receiptOpen, security__cases_committed;
+  }
+  assert security__bounty_alwaysReservedIsOpenVaultHolds(after.award.bounty) by {
+    reveal alwaysAwardRules, settlement__privateAward_alwaysHoldsKeepCaseRules, security__bounty_alwaysReservedIsOpenVaultHolds;
+    ContOpenVaultGrossEq(s.award.bounty, after.award.bounty);
+  }
+  assert security__bounty_alwaysOneHoldPerRootCause(after.award.bounty) && security__bounty_alwaysFullAwardBindsNoVault(after.award.bounty) by {
+    reveal alwaysAwardRules, settlement__privateAward_alwaysHoldsKeepCaseRules, security__bounty_alwaysFullAwardBindsNoVault;
+    ContAlwaysOneHold(s.award.bounty, after.award.bounty);
+  }
+  assert settlement__privateAward_alwaysHoldsKeepCaseRules(after.award) by {
+    reveal settlement__privateAward_alwaysHoldsKeepCaseRules;
+  }
+}
+
+lemma ContAssignTriagerAward(s: Continuity, after: Continuity, id: int, by_: int, checkedEpoch: int, actor: int)
+  requires inv(s) && canAssignTriager(s, id, by_, checkedEpoch, actor)
+  requires after == assignTriager(s, id, by_, checkedEpoch, actor)
+  requires settlement__privateAward_alwaysHoldsKeepCaseRules(after.award)
+  ensures alwaysAwardRules(after)
+{
+  hide *;
+  reveal inv, canAssignTriager, assignTriager, withAward, settlement__privateAward_withBounty, settlement__privateAward_caseOf, security__bounty_putCase, security__bounty_caseOf, security__bounty_caseIds, security__bounty_known, security__cases_canAssignTriager, security__cases_assignTriager;
+  reveal alwaysAwardRules, settlement__privateAward_alwaysVaultAwardReserved, settlement__privateAward_alwaysPaidNotified, settlement__privateAward_alwaysFundsSnapshotObserved, settlement__privateAward_alwaysCaseRevisionsCounted, settlement__privateAward_alwaysVaultTargetMatchesAward, settlement__privateAward_alwaysBountyReserveIsVaultReserve, settlement__privateAward_alwaysBountyCoverIsVaultFree, settlement__privateAward_alwaysCoverAmountsValid, settlement__privateAward_alwaysDirectJournalBound, settlement__privateAward_alwaysNothingAuthorizedBeforeAdmission, settlement__privateAward_alwaysShownAmountsExact, settlement__privateAward_alwaysCommittedWithinTerms, settlement__privateAward_alwaysShownCaseReceived, settlement__privateAward_alwaysAwardNoticesArePrivateCaseNotices, settlement__privateAward_alwaysCommitmentNotified, settlement__privateAward_alwaysPaidNoticeOnlyWhenPaid, settlement__privateAward_directCaseOf, settlement__privateAward_vaultHold, settlement__privateAward_directHold, settlement__privateAward_awardTarget, settlement__privateAward_typed0_settlement__privateAward, security__bounty_alwaysFundsObserved, security__cases_alwaysApprovedWithinTerms, security__cases_committed;
+}
+
 lemma assignTriager_ensures(s: Continuity, id: int, by_: int, checkedEpoch: int, actor: int)
-  ensures (inv(s) ==> canAssignTriager(s, id, by_, checkedEpoch, actor) ==> alwaysAccountRules(assignTriager(s, id, by_, checkedEpoch, actor)))
   ensures (inv(s) ==> canAssignTriager(s, id, by_, checkedEpoch, actor) ==> alwaysInboxConsentFollowsEnrollment(assignTriager(s, id, by_, checkedEpoch, actor)))
   ensures (inv(s) ==> canAssignTriager(s, id, by_, checkedEpoch, actor) ==> alwaysClosedReporterWithdrawsConsent(assignTriager(s, id, by_, checkedEpoch, actor)))
+  ensures (inv(s) ==> canAssignTriager(s, id, by_, checkedEpoch, actor) ==> alwaysAccountRules(assignTriager(s, id, by_, checkedEpoch, actor)))
   ensures (inv(s) ==> canAssignTriager(s, id, by_, checkedEpoch, actor) ==> alwaysReservedAwardCanNotifyPaid(assignTriager(s, id, by_, checkedEpoch, actor)))
   ensures (inv(s) ==> canAssignTriager(s, id, by_, checkedEpoch, actor) ==> alwaysAwardRules(assignTriager(s, id, by_, checkedEpoch, actor)))
   ensures (inv(s) ==> canAssignTriager(s, id, by_, checkedEpoch, actor) ==> stepClosureKeepsObligations(s, "assignTriager", assignTriager(s, id, by_, checkedEpoch, actor)))
@@ -356,37 +397,15 @@ lemma assignTriager_ensures(s: Continuity, id: int, by_: int, checkedEpoch: int,
     assert stepClosureKeepsObligations(s, "assignTriager", after) && stepNoticesPermanent(s, after) && stepRolesKeepCommitments(s, "assignTriager", after) && stepReplacedReviewerReadsOnlyUnderCurrentRole(s, "assignTriager", after) by {
       reveal stepClosureKeepsObligations, stepNoticesPermanent, stepRolesKeepCommitments, stepReplacedReviewerReadsOnlyUnderCurrentRole, operations__notifications_stepNoticesPermanent;
     }
-    assert security__bounty_alwaysHoldsMatchCases(after.award.bounty) by {
-      reveal alwaysAwardRules, settlement__privateAward_alwaysHoldsKeepCaseRules, security__bounty_alwaysHoldsMatchCases, security__bounty_holdMatches, security__bounty_hasHold, security__cases_committed;
-      forall h | h in after.award.bounty.holds ensures security__bounty_holdMatches(after.award.bounty, h) {
-        assert h in s.award.bounty.holds;
-        assert security__bounty_holdMatches(s.award.bounty, h);
-      }
-    }
-    assert security__bounty_alwaysCasesKeepAwardRules(after.award.bounty) by {
-      reveal alwaysAwardRules, settlement__privateAward_alwaysHoldsKeepCaseRules, security__bounty_alwaysCasesKeepAwardRules, security__cases_alwaysProposalCommitsNothing, security__cases_alwaysCommitmentMatchesAward, security__cases_alwaysFullAwardHeld, security__cases_alwaysStandardAwardRail, security__cases_alwaysUnpaidHasNoAward, security__cases_alwaysVerifiedReceiptValid, security__cases_alwaysUnreceivedBlank, security__cases_alwaysConfirmedHasRootCause, security__cases_alwaysAppealState, security__cases_alwaysAppealSource, security__cases_alwaysCommittedFindingStands, security__cases_receiptOpen, security__cases_committed;
-    }
-    assert security__bounty_alwaysReservedIsOpenVaultHolds(after.award.bounty) by {
-      reveal alwaysAwardRules, settlement__privateAward_alwaysHoldsKeepCaseRules, security__bounty_alwaysReservedIsOpenVaultHolds;
-      ContOpenVaultGrossEq(s.award.bounty, after.award.bounty);
-    }
-    assert security__bounty_alwaysOneHoldPerRootCause(after.award.bounty) && security__bounty_alwaysFullAwardBindsNoVault(after.award.bounty) by {
-      reveal alwaysAwardRules, settlement__privateAward_alwaysHoldsKeepCaseRules, security__bounty_alwaysFullAwardBindsNoVault;
-      ContAlwaysOneHold(s.award.bounty, after.award.bounty);
-    }
-    assert settlement__privateAward_alwaysHoldsKeepCaseRules(after.award) by {
-      reveal settlement__privateAward_alwaysHoldsKeepCaseRules;
-    }
-    assert alwaysAwardRules(after) by {
-      reveal alwaysAwardRules, settlement__privateAward_alwaysVaultAwardReserved, settlement__privateAward_alwaysPaidNotified, settlement__privateAward_alwaysFundsSnapshotObserved, settlement__privateAward_alwaysCaseRevisionsCounted, settlement__privateAward_alwaysVaultTargetMatchesAward, settlement__privateAward_alwaysBountyReserveIsVaultReserve, settlement__privateAward_alwaysBountyCoverIsVaultFree, settlement__privateAward_alwaysCoverAmountsValid, settlement__privateAward_alwaysDirectJournalBound, settlement__privateAward_alwaysNothingAuthorizedBeforeAdmission, settlement__privateAward_alwaysShownAmountsExact, settlement__privateAward_alwaysCommittedWithinTerms, settlement__privateAward_alwaysShownCaseReceived, settlement__privateAward_alwaysAwardNoticesArePrivateCaseNotices, settlement__privateAward_alwaysCommitmentNotified, settlement__privateAward_alwaysPaidNoticeOnlyWhenPaid, settlement__privateAward_directCaseOf, settlement__privateAward_vaultHold, settlement__privateAward_directHold, settlement__privateAward_awardTarget, settlement__privateAward_typed0_settlement__privateAward, security__bounty_alwaysFundsObserved, security__cases_alwaysApprovedWithinTerms, security__cases_committed;
-    }
+    ContAssignTriagerBounty(s, after, id, by_, checkedEpoch, actor);
+    ContAssignTriagerAward(s, after, id, by_, checkedEpoch, actor);
   }
 }
 
 lemma observeFunds_ensures(s: Continuity, observedAt: int)
-  ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> alwaysAccountRules(observeFunds(s, observedAt)))
   ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> alwaysInboxConsentFollowsEnrollment(observeFunds(s, observedAt)))
   ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> alwaysClosedReporterWithdrawsConsent(observeFunds(s, observedAt)))
+  ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> alwaysAccountRules(observeFunds(s, observedAt)))
   ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> alwaysReservedAwardCanNotifyPaid(observeFunds(s, observedAt)))
   ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> alwaysAwardRules(observeFunds(s, observedAt)))
   ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> stepClosureKeepsObligations(s, "observeFunds", observeFunds(s, observedAt)))
@@ -402,9 +421,9 @@ lemma observeFunds_ensures(s: Continuity, observedAt: int)
 }
 
 lemma receive_ensures(s: Continuity, id: int, source: security__cases_ReceiptSource, terms: security__terms_ReceiptTerms, reportVersion: int)
-  ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> alwaysAccountRules(receive(s, id, source, terms, reportVersion)))
   ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> alwaysInboxConsentFollowsEnrollment(receive(s, id, source, terms, reportVersion)))
   ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> alwaysClosedReporterWithdrawsConsent(receive(s, id, source, terms, reportVersion)))
+  ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> alwaysAccountRules(receive(s, id, source, terms, reportVersion)))
   ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> alwaysReservedAwardCanNotifyPaid(receive(s, id, source, terms, reportVersion)))
   ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> alwaysAwardRules(receive(s, id, source, terms, reportVersion)))
   ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> stepClosureKeepsObligations(s, "receive", receive(s, id, source, terms, reportVersion)))
@@ -420,9 +439,9 @@ lemma receive_ensures(s: Continuity, id: int, source: security__cases_ReceiptSou
 }
 
 lemma decide_ensures(s: Continuity, id: int, by_: int, checkedEpoch: int, version: int, decision: security__cases_Decision)
-  ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysAccountRules(decide(s, id, by_, checkedEpoch, version, decision)))
   ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysInboxConsentFollowsEnrollment(decide(s, id, by_, checkedEpoch, version, decision)))
   ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysClosedReporterWithdrawsConsent(decide(s, id, by_, checkedEpoch, version, decision)))
+  ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysAccountRules(decide(s, id, by_, checkedEpoch, version, decision)))
   ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysReservedAwardCanNotifyPaid(decide(s, id, by_, checkedEpoch, version, decision)))
   ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysAwardRules(decide(s, id, by_, checkedEpoch, version, decision)))
   ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> stepClosureKeepsObligations(s, "decide", decide(s, id, by_, checkedEpoch, version, decision)))
@@ -438,9 +457,9 @@ lemma decide_ensures(s: Continuity, id: int, by_: int, checkedEpoch: int, versio
 }
 
 lemma showAmounts_ensures(s: Continuity, id: int, by_: int, checkedEpoch: int, gross: seq<int>)
-  ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysAccountRules(showAmounts(s, id, by_, checkedEpoch, gross)))
   ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysInboxConsentFollowsEnrollment(showAmounts(s, id, by_, checkedEpoch, gross)))
   ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysClosedReporterWithdrawsConsent(showAmounts(s, id, by_, checkedEpoch, gross)))
+  ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysAccountRules(showAmounts(s, id, by_, checkedEpoch, gross)))
   ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysReservedAwardCanNotifyPaid(showAmounts(s, id, by_, checkedEpoch, gross)))
   ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysAwardRules(showAmounts(s, id, by_, checkedEpoch, gross)))
   ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> stepClosureKeepsObligations(s, "showAmounts", showAmounts(s, id, by_, checkedEpoch, gross)))
@@ -456,9 +475,9 @@ lemma showAmounts_ensures(s: Continuity, id: int, by_: int, checkedEpoch: int, g
 }
 
 lemma decideAward_ensures(s: Continuity, id: int, by_: int, checkedEpoch: int, amount: seq<int>)
-  ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysAccountRules(decideAward(s, id, by_, checkedEpoch, amount)))
   ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysInboxConsentFollowsEnrollment(decideAward(s, id, by_, checkedEpoch, amount)))
   ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysClosedReporterWithdrawsConsent(decideAward(s, id, by_, checkedEpoch, amount)))
+  ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysAccountRules(decideAward(s, id, by_, checkedEpoch, amount)))
   ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysReservedAwardCanNotifyPaid(decideAward(s, id, by_, checkedEpoch, amount)))
   ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysAwardRules(decideAward(s, id, by_, checkedEpoch, amount)))
   ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> stepClosureKeepsObligations(s, "decideAward", decideAward(s, id, by_, checkedEpoch, amount)))
@@ -491,9 +510,9 @@ lemma decideAward_ensures(s: Continuity, id: int, by_: int, checkedEpoch: int, a
 }
 
 lemma updateDelivery_ensures(s: Continuity, update: settlement__composition_DeliveryUpdate)
-  ensures (inv(s) ==> canUpdateDelivery(s, update) ==> alwaysAccountRules(updateDelivery(s, update)))
   ensures (inv(s) ==> canUpdateDelivery(s, update) ==> alwaysInboxConsentFollowsEnrollment(updateDelivery(s, update)))
   ensures (inv(s) ==> canUpdateDelivery(s, update) ==> alwaysClosedReporterWithdrawsConsent(updateDelivery(s, update)))
+  ensures (inv(s) ==> canUpdateDelivery(s, update) ==> alwaysAccountRules(updateDelivery(s, update)))
   ensures (inv(s) ==> canUpdateDelivery(s, update) ==> alwaysReservedAwardCanNotifyPaid(updateDelivery(s, update)))
   ensures (inv(s) ==> canUpdateDelivery(s, update) ==> alwaysAwardRules(updateDelivery(s, update)))
   ensures (inv(s) ==> canUpdateDelivery(s, update) ==> stepClosureKeepsObligations(s, "updateDelivery", updateDelivery(s, update)))
@@ -509,9 +528,9 @@ lemma updateDelivery_ensures(s: Continuity, update: settlement__composition_Deli
 }
 
 lemma reconcile_ensures(s: Continuity, evidence: settlement__composition_FinalizedPayment)
-  ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysAccountRules(reconcile(s, evidence)))
   ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysInboxConsentFollowsEnrollment(reconcile(s, evidence)))
   ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysClosedReporterWithdrawsConsent(reconcile(s, evidence)))
+  ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysAccountRules(reconcile(s, evidence)))
   ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysReservedAwardCanNotifyPaid(reconcile(s, evidence)))
   ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysAwardRules(reconcile(s, evidence)))
   ensures (inv(s) ==> canReconcile(s, evidence) ==> stepClosureKeepsObligations(s, "reconcile", reconcile(s, evidence)))
@@ -528,9 +547,9 @@ lemma reconcile_ensures(s: Continuity, evidence: settlement__composition_Finaliz
 }
 
 lemma deposit_ensures(s: Continuity, amount: seq<int>, asset: string, receipt: int, finalized: bool)
-  ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysAccountRules(deposit(s, amount, asset, receipt, finalized)))
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysInboxConsentFollowsEnrollment(deposit(s, amount, asset, receipt, finalized)))
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysClosedReporterWithdrawsConsent(deposit(s, amount, asset, receipt, finalized)))
+  ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysAccountRules(deposit(s, amount, asset, receipt, finalized)))
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysReservedAwardCanNotifyPaid(deposit(s, amount, asset, receipt, finalized)))
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysAwardRules(deposit(s, amount, asset, receipt, finalized)))
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> stepClosureKeepsObligations(s, "deposit", deposit(s, amount, asset, receipt, finalized)))
@@ -562,7 +581,7 @@ lemma initialHolds_ensures()
     reveal alwaysReservedAwardCanNotifyPaid, realActors, settlement__privateAward_initial, settlement__privateAward_caseOf, security__bounty_initial, security__bounty_caseOf, security__bounty_caseIds, security__bounty_known, security__cases_initial, security__cases_noAuthority;
   }
   assert alwaysAccountRules(initial) by {
-    reveal alwaysAccountRules, backend__accounts_inv, backend__accounts_memberByActor, backend__accounts_withEmail, backend__accounts_replaceMember, backend__accounts_alwaysClosedPrivate, backend__accounts_alwaysSessionsBelongToOpenMembers, backend__accounts_alwaysClockShared, backend__xConnection_noLink, sampleAccount, typed0_security__continuity, ProofLib.Filter;
+    reveal alwaysAccountRules, backend__accounts_inv, backend__accounts_memberByActor, backend__accounts_nthOr0_backend__accounts, backend__accounts_withEmail, backend__accounts_replaceMember, backend__accounts_alwaysClosedPrivate, backend__accounts_alwaysSessionsBelongToOpenMembers, backend__accounts_alwaysClockShared, backend__xConnection_noLink, sampleAccount, typed0_security__continuity, ProofLib.Filter;
     ContFilterAllAny(backend__accounts_signedOld.members);
     var pM := (m: backend__accounts_Member) => (m.actor == 1101);
     var msOld := ProofLib.Filter(pM, backend__accounts_signedOld.members);
@@ -590,7 +609,7 @@ lemma initialHolds_ensures()
     }
   }
   assert alwaysInboxConsentFollowsEnrollment(initial) && alwaysClosedReporterWithdrawsConsent(initial) by {
-    reveal alwaysInboxConsentFollowsEnrollment, alwaysClosedReporterWithdrawsConsent, caseReporter, reporterMember, reporterClosed, settlement__privateAward_initial, settlement__privateAward_caseOf, security__bounty_initial, security__bounty_caseOf, security__cases_initial, operations__notifications_observeEnrollment, operations__notifications_withSnapshot, operations__notifications_accountService, operations__notifications_initial, operations__notifications_enrollmentOf, backend__accounts_memberByActor, backend__accounts_withEmail, backend__accounts_replaceMember, sampleAccount, typed0_security__continuity, Std.Collections.Seq.FoldLeft, ProofLib.Filter;
+    reveal alwaysInboxConsentFollowsEnrollment, alwaysClosedReporterWithdrawsConsent, caseReporter, reporterMember, reporterClosed, settlement__privateAward_initial, settlement__privateAward_caseOf, security__bounty_initial, security__bounty_caseOf, security__cases_initial, operations__notifications_observeEnrollment, operations__notifications_withSnapshot, operations__notifications_accountService, operations__notifications_initial, operations__notifications_enrollmentOf, backend__accounts_memberByActor, backend__accounts_nthOr0_backend__accounts, backend__accounts_withEmail, backend__accounts_replaceMember, sampleAccount, typed0_security__continuity, Std.Collections.Seq.FoldLeft, ProofLib.Filter;
     assert consentedInbox.enrollments == [consentedEmail.(actor := 1)];
     ContEnrollmentFold(backend__email_newEnrollment(1, 0), consentedInbox.enrollments, 1, consentedEmail.(actor := 1));
     assert operations__notifications_enrollmentOf(consentedInbox, 1) == consentedEmail.(actor := 1);

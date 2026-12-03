@@ -396,6 +396,9 @@ export function graphqlClient(options: GraphqlOptions) {
       const statistics = restPath === undefined && options.commitStatistics === true ? commitStatisticsFailure(envelope, active) : undefined
       const errors = envelope.errors
       if (Array.isArray(errors) && errors.length > 0 && unavailable.length === 0 && statistics === undefined) {
+        const reported = restPath === undefined ? parsedRateLimit(record(envelope.data)?.rateLimit) : undefined
+        if (reported !== undefined && [reported.cost, reported.limit, reported.remaining].every((value) => Number.isSafeInteger(value) && value >= 0)
+          && reported.cost <= reported.limit && reported.remaining <= reported.limit && Number.isFinite(millisOf(reported.resetAt))) try accounted(reported, label)
         throw new GraphqlFailed({ message: `${label} rejected the leaderboard query: ${errors.map(sanitizeGraphqlError).join("; ")}` })
       }
       if (restPath !== undefined) return envelope

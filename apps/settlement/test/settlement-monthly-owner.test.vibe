@@ -94,8 +94,8 @@ effect function proposed(env: Env, projectId: string, closeout = false, storedAt
   views.set(projectId, { projectId, revision: 1, manifestSha256, rowStatus: "Active", manifestStatus: "Active", listingTier: "Community", retirement: "NotRetired", stewardGithubId: steward, stewardAccount: userStewarded.has(projectId) ? "UserSteward" : "OrganizationSteward", listing: listers.has(projectId) ? { fromApplication: true, applicantGithubId: listers.get(projectId) } : { fromApplication: false }, repositories: [{ id: "9001", nodeId: "R_1", fullName: `slop/${projectId}`, integrationBranch: "main", aliases: [] }], closureConsent: false })
 }
 
-effect function snapshot(env: Env, projectId: string, free: string | null, observedAt: string, openPledged: string | null = null) {
-  try seed(env, "INSERT INTO vault_snapshots (project_id, network, chain, vault, asset_address, asset_decimals, total_deposited, total_paid, total_payout_fees, total_gross_withdrawn, total_withdrawal_fees, total_service_fees, free_balance, block_number, block_time, observed_at, open_pledged_gross) VALUES (?, 'base-sepolia', 'base', ?, ?, 6, ?, '0', '0', '0', '0', '0', ?, '1', ?, ?, ?) ON CONFLICT (project_id, network, vault) DO UPDATE SET free_balance = excluded.free_balance, total_deposited = excluded.total_deposited, observed_at = excluded.observed_at, open_pledged_gross = excluded.open_pledged_gross", projectId, vaultOf(projectId), asset, free ?? "0", free, observedAt, observedAt, openPledged)
+effect function snapshot(env: Env, projectId: string, free: string | null, observedAt: string, openPledged: string | null = null, blockTime: string = observedAt) {
+  try seed(env, "INSERT INTO vault_snapshots (project_id, network, chain, vault, asset_address, asset_decimals, total_deposited, total_paid, total_payout_fees, total_gross_withdrawn, total_withdrawal_fees, total_service_fees, free_balance, block_number, block_time, observed_at, open_pledged_gross) VALUES (?, 'base-sepolia', 'base', ?, ?, 6, ?, '0', '0', '0', '0', '0', ?, '1', ?, ?, ?) ON CONFLICT (project_id, network, vault) DO UPDATE SET free_balance = excluded.free_balance, total_deposited = excluded.total_deposited, block_time = excluded.block_time, observed_at = excluded.observed_at, open_pledged_gross = excluded.open_pledged_gross", projectId, vaultOf(projectId), asset, free ?? "0", free, blockTime, observedAt, openPledged)
 }
 
 effect function pledge(env: Env, projectId: string, period: string, amount: string, vault: string = vaultOf(projectId)) {
@@ -276,6 +276,8 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "30
     try snapshot(env, "charlie", "500000000", "2026-12-02T11:50:00.000Z")
     const first = try coordinate(env)
     const second = try coordinate(env)
+    try snapshot(env, "charlie", "2000000000", "2026-12-02T11:55:00.000Z", null, "2026-12-02T11:20:00.000Z")
+    const staleHead = try coordinate(env)
     try snapshot(env, "charlie", "2000000000", "2026-12-02T11:20:00.000Z")
     const stale = try coordinate(env)
     try snapshot(env, "charlie", "2000000000", "2026-12-02T11:55:00.000Z")
@@ -283,8 +285,8 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "30
     const notices = try count(env, "SELECT count(*) AS n FROM notifications WHERE event_key = 'monthly-underfunded:charlie:2026-11' AND recipient_github_id = '77'")
     const obligations = try count(env, "SELECT count(*) AS n FROM monthly_payment_obligations WHERE project_id = 'charlie' AND period = '2026-11'")
     const waitingOf = (report: typeof first) => report.waiting.filter((entry) => entry.key === "charlie/2026-11").map((entry) => entry.reason)
-    try same({ finalized: finalized.status, unknownFree: waitingOf(unknownFree), noticesAfterUnknownFree, first: waitingOf(first), second: waitingOf(second), stale: waitingOf(stale), funded: funded.created.includes("charlie/2026-11"), notices, obligations }, {
-      finalized: 200, unknownFree: ["underfunded"], noticesAfterUnknownFree: 1, first: ["underfunded"], second: ["underfunded"], stale: ["stale-funding"], funded: true, notices: 1, obligations: 3,
+    try same({ finalized: finalized.status, unknownFree: waitingOf(unknownFree), noticesAfterUnknownFree, first: waitingOf(first), second: waitingOf(second), staleHead: waitingOf(staleHead), stale: waitingOf(stale), funded: funded.created.includes("charlie/2026-11"), notices, obligations }, {
+      finalized: 200, unknownFree: ["underfunded"], noticesAfterUnknownFree: 1, first: ["underfunded"], second: ["underfunded"], staleHead: ["stale-funding"], stale: ["stale-funding"], funded: true, notices: 1, obligations: 3,
     })
     for (const projectId of ["oscar", "papa", "quebec", "whiskey"]) {
       try proposed(env, projectId)
@@ -430,6 +432,7 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "30
     clock.set(Date.parse("2026-12-04T00:01:00.000Z"))
     const afterCutoffCut = try ask(env, "/sierra/monthly/2026-11/allocations", { as: steward, json: { githubUserId: "101", grossBase: "450000000", expectedSequence: 1, reason } })
     const afterCutoffChange = try ask(env, "/sierra/monthly/2026-11/allocations", { as: steward, json: { githubUserId: "101", grossBase: "500000000", expectedSequence: 1 } })
+    const staleAfterCutoff = try ask(env, "/sierra/monthly/2026-11/allocations", { as: steward, json: { githubUserId: "101", grossBase: "500000000", expectedSequence: 0 } })
     const otherVault = try ask(env, "/tango/monthly/2026-11/allocations", { as: steward, json: { githubUserId: "101", grossBase: "450000000", expectedSequence: 0, reason } })
     const otherVaultNotice = try noticeDetail(env, "monthly-cut:tango:2026-11:1")
     const sierraChanges = try count(env, "SELECT count(*) AS n FROM monthly_allocation_changes WHERE project_id = 'sierra'")
@@ -438,14 +441,14 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "30
       earlyCut: earlyCut.status, earlyNoticeLocksAtCutoff: earlyNotice.includes("2026-12-04 00:00 UTC"),
       lateCut: [...errorOf(lateCut), String(field(lateCut.body, "message")).includes("2026-12-03 00:00 UTC")], lateCutChanges,
       kept: [kept.status, field(kept.body, "proposal", "allocationSequence")],
-      afterCutoffCut: errorOf(afterCutoffCut), afterCutoffChange: errorOf(afterCutoffChange),
+      afterCutoffCut: errorOf(afterCutoffCut), afterCutoffChange: errorOf(afterCutoffChange), staleAfterCutoff: errorOf(staleAfterCutoff),
       otherVault: otherVault.status, otherVaultNoticeLocksAtCutoff: otherVaultNotice.includes("2026-12-04 00:00 UTC"),
       sierraChanges, sierraNotices,
     }, {
       earlyCut: 200, earlyNoticeLocksAtCutoff: true,
       lateCut: [409, "cut_notice_window", true], lateCutChanges: 0,
       kept: [200, 1],
-      afterCutoffCut: [409, "cutoff_passed"], afterCutoffChange: [409, "cutoff_passed"],
+      afterCutoffCut: [409, "cutoff_passed"], afterCutoffChange: [409, "cutoff_passed"], staleAfterCutoff: [409, "cutoff_passed"],
       otherVault: 200, otherVaultNoticeLocksAtCutoff: false,
       sierraChanges: 1, sierraNotices: 0,
     })

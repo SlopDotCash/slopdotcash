@@ -1,4 +1,4 @@
-// spec/slopbot/jobQueue.md, "A failed or contended handler retries with a bounded delay"; spec/slopbot/webhookDelivery.md, "Current registration determines valuation and queue scope"; spec/slopbot/readyLabel.md, "A push, a review decision or a finished review queues a check, and the pull request's own events are GitHub's"; spec/slopbot/submissionFeeGate.md, "Due checks are claimed before they are sent, 20 every five minutes"
+// spec/slopbot/jobQueue.md, "A failed or contended handler retries with a bounded delay"; spec/slopbot/webhookDelivery.md, "Current registration determines valuation and queue scope"; spec/slopbot/readyLabel.md, "A push, a review decision or a finished review queues a check, and the pull request's own events are GitHub's"; spec/slopbot/submissionFeeGate.md, "Due checks are claimed before they are sent, 20 every five minutes"; spec/slopbot/jobQueue.md, "A value job runs at most once and leaves recovery to its claim's lease"
 import type { Queue } from "@repo/platform/bindings"
 
 export const appealCommands = ["accept", "reject", "uphold", "deny"] as const
@@ -91,7 +91,18 @@ export schema SubmissionFeeJob {
   readonly number: number
 }
 
-export const JobSchema = Schema.Union([ReviewJob, AppealJob, AppealCommandJob, AppealDueJob, MaintainerHoldJob, ReadyLabelJob, SubmissionFeeJob])
+export schema ValueJob {
+  readonly kind: "value"
+  readonly deliveryId: string
+  readonly claimToken: string
+  readonly installationId: number
+  readonly repositoryId: number
+  readonly owner: string
+  readonly repo: string
+  readonly number: number
+}
+
+export const JobSchema = Schema.Union([ReviewJob, AppealJob, AppealCommandJob, AppealDueJob, MaintainerHoldJob, ReadyLabelJob, SubmissionFeeJob, ValueJob])
 
 export type Job = typeof JobSchema.Type
 

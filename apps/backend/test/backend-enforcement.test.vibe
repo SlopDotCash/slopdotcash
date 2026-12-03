@@ -324,21 +324,23 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const reordered = try revise(4, Object.fromEntries(Object.entries({ ...base, listingTier: "community", status: "paused", name: "Renamed" }).toReversed()))
     const steward52 = { displayName: "member-52", kind: "individual", github: { actorId: "52", nodeId: "U_next", login: "member-52", type: "User", profileUrl: "https://github.com/member-52" }, website: null }
     const terms = { ...base.terms, revision: "draft-2" }
-    const stewarded = try revise(4, { ...base, listingTier: "community", status: "paused", name: "Renamed", steward: steward52, terms })
-    const delisted = try revise(5, { ...base, listingTier: "retired", status: "paused", name: "Renamed", steward: steward52, terms })
+    const termsOnly = try revise(4, { ...base, listingTier: "community", status: "paused", name: "Renamed", terms })
+    const terms3 = { ...base.terms, revision: "draft-3" }
+    const stewarded = try revise(5, { ...base, listingTier: "community", status: "paused", name: "Renamed", steward: steward52, terms: terms3 })
+    const delisted = try revise(6, { ...base, listingTier: "retired", status: "paused", name: "Renamed", steward: steward52, terms: terms3 })
     const kinds = try area.sql("SELECT revision, kind FROM project_revision_kinds WHERE project_id = 'admin-demo' ORDER BY revision")
     try area.redeploy({ vars: { ...roles, ADMIN_GITHUB_IDS: `${roles.ADMIN_GITHUB_IDS},8`, PROJECT_MODERATOR_GITHUB_IDS: "" } })
     const closed = try act(a, "admin-demo", "quarantine")
     const listed = try area.request("/api/v1/admin/projects", { as: a })
     const moderation = (field(listed.body, "projects") as ReadonlyArray<unknown>).map((entry) => field(entry, "enforcement", "moderation"))
     try same({
-      revisions: [outcome(placed), field(placed.body, "project", "revision"), outcome(held), outcome(twoFields), outcome(stale), outcome(unchanged), outcome(reordered), outcome(stewarded), outcome(delisted), field(delisted.body, "project", "status")],
+      revisions: [outcome(placed), field(placed.body, "project", "revision"), outcome(held), outcome(twoFields), outcome(stale), outcome(unchanged), outcome(reordered), outcome(termsOnly), outcome(stewarded), outcome(delisted), field(delisted.body, "project", "status")],
       kinds,
       closed: outcome(closed),
       moderation: [...new Set(moderation)],
     }, {
-      revisions: [[200, null], 2, [200, null], [200, null], [409, "stale_revision"], [422, "no_change"], [422, "no_change"], [200, null], [200, null], "paused"],
-      kinds: [{ revision: 2, kind: "Placement" }, { revision: 3, kind: "AdminHold" }, { revision: 4, kind: "AdminException" }, { revision: 5, kind: "AdminException" }, { revision: 6, kind: "AdminDelist" }],
+      revisions: [[200, null], 2, [200, null], [200, null], [409, "stale_revision"], [422, "no_change"], [422, "no_change"], [200, null], [200, null], [200, null], "paused"],
+      kinds: [{ revision: 2, kind: "Placement" }, { revision: 3, kind: "AdminHold" }, { revision: 4, kind: "AdminException" }, { revision: 5, kind: "AdminException" }, { revision: 6, kind: "AdminException" }, { revision: 7, kind: "AdminDelist" }],
       closed: [403, "moderation_unavailable"],
       moderation: ["unconfigured"],
     })

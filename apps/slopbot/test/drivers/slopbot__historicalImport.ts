@@ -68,6 +68,8 @@ let last: Imports["last"] = "NoImport";
 let refusals = 0;
 const published: AdmittedImport[] = [];
 const Digest = Schema.Struct({ record_digest: Schema.String });
+const ProjectRow = Schema.Struct({ project_id: Schema.String });
+const SourceKeyRow = Schema.Struct({ repository_node_id: Schema.String, pull_request_node_id: Schema.String });
 const keyOfDigest = new Map<string, number>();
 
 const installationId = () => 700_000 + generation;
@@ -230,7 +232,13 @@ const appendAdmitted = (admitted: AdmittedImport) => Effect.gen(function* () {
       return { recordDigest: stored.record_digest, sequence: stored.sequence };
     }
   }
-  const isolate = admitted.mode === "single";
+  const incompatibleJoint = admitted.mode === "work-unit" && admitted.supersedes.length > 0 && (yield* Effect.forEach(admitted.supersedes, (predecessor) => Effect.all({
+    project: first(ProjectRow, sql`SELECT project_id FROM slopbot_work_unit_journal WHERE record_digest = ${predecessor}`),
+    sources: rows(SourceKeyRow, sql`SELECT repository_node_id, pull_request_node_id FROM slopbot_work_unit_sources WHERE record_digest = ${predecessor}`),
+  }))).some((entry) =>
+    entry.project?.project_id !== source.projectId
+    || entry.sources.some((prior) => !admitted.sources.some((member) => member.repositoryNodeId === prior.repository_node_id && member.pullRequestNodeId === prior.pull_request_node_id)));
+  const isolate = admitted.mode === "single" || incompatibleJoint;
   const recordJson = JSON.stringify({
     schemaVersion: "slop-work-unit-record:v1",
     projectId: source.projectId,

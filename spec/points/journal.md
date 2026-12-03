@@ -138,6 +138,7 @@ pure def amountAllowed(cat: Category, amount: int): bool =
 pure def ruleAllowed(cat: Category, rule: SourceRule): bool =
   if (cat == Penalty) rule == PenaltyTable
   else if (cat == PayoutReceived) rule == VerifiedPayoutV1
+  else if (cat == TraceDoubling) rule == ScoreV2
   else rule != PenaltyTable and rule != VerifiedPayoutV1
 pure def validKey(k: AwardKey): bool =
   k.project != "" and k.source > 0 and k.workUnit > 0 and
@@ -149,7 +150,8 @@ pure def unitAllocation(r: Revision): bool =
      else A::canWriteAllocation(r.amount, r.recipients, r.completeLines, false) and
        r.shares == A::allocatePoints(r.amount, r.recipients) and A::pointTotal(r.shares) == r.amount)
   else r.recipients.length() == 0 and r.shares.length() == 0
-pure def decisionRule(cat: Category, rule: SourceRule): bool = rule == ScoreV2 or rule == ValueV1 or cat == Penalty
+pure def decisionRule(cat: Category, rule: SourceRule): bool =
+  cat != TraceDoubling and (rule == ScoreV2 or rule == ValueV1 or cat == Penalty)
 pure def alwaysNextIdPositive(l: Ledger): bool = l.nextId >= 1
 pure def alwaysRevisionsWellFormed(l: Ledger): bool = l.revisions.every(r =>
   r.id > 0 and r.id < l.nextId and r.previous >= 0 and r.previous < r.id and validKey(r.key) and
@@ -196,7 +198,7 @@ pure val noUnit: W::Unit = { id: 0, project: "", sources: Set(), commits: Set(),
 pure def unitOf(l: Ledger, unit: int): W::Unit = l.units.units.foldl(noUnit, (acc, u) => if (u.id == unit) u else acc)
 pure def sourceHasOrdinaryCredit(l: Ledger, source: int): bool =
   l.revisions.some(r => r.key.source == source and acceptedWork(r.key.category) and r.key.category != Evaluated and
-    r.key.category != MergedWork and r.amount > 0) or
+    r.key.category != MergedWork and r.key.category != TraceDoubling and r.amount > 0) or
   l.units.units.some(u => u.sources.contains(source) and unitCredited(l, u.id))
 pure def sourceHasEvaluation(l: Ledger, source: int): bool =
   l.revisions.some(r => r.key.source == source and r.key.category == Evaluated)
@@ -702,7 +704,7 @@ which is never earlier than September 2026 (`omissionAgrees`), or the whole
 snapshot is refused. The snapshot applier skips such a reallocation and
 refuses such a snapshot before it appends anything; the journal's
 transitions do not check either predicate (adapter obligation). The zero carries the superseding decision
-when there is one. A frozen reward period refuses it.
+when there is one (none for a trace doubling). A frozen reward period refuses it.
 
 ```quint
 type SourceCoverage = CoverageNotApplicable | CoverageAbsent | CoverageAssessed | CoverageRatified | CoverageLegacy |
@@ -732,6 +734,7 @@ pure def snapshotMayZero(cat: Category, inside: bool, snapshot: Supersession): b
   (snapshot.review == NotOmitted or (cat == Review and snapshot.review == AdverseExclusion)) and
   (inside or (cat == Review and snapshot.review == AdverseExclusion) or (cat == MergedWork and snapshot.explicitSupersession)) and
   (snapshot.explicitSupersession implies (cat == MergedWork and snapshot.decision.basis == Superseded and snapshot.decision.valued)) and
+  (cat == TraceDoubling implies snapshot.decision.basis == NoBasis) and
   not(replayKeepsPool(cat, snapshot)) and
   (coverageAllowsZero(snapshot) or (cat == Review and snapshot.coverage == CoverageReviewAssessed))
 pure def canZeroSuperseded(l: Ledger, k: AwardKey, snapshot: Supersession): bool =
