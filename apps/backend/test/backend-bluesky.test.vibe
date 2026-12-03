@@ -1,0 +1,324 @@
+import { assert, layer } from "@effect/vitest"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { type Answer, Area, areaLayer } from "@repo/platform/testing/area"
+import { internet } from "@repo/platform/testing/internet"
+import { Response } from "miniflare"
+
+module fakes {
+  import { type Request as WebRequest, Response as WebResponse } from "miniflare"
+  import type { Handler } from "@repo/platform/testing"
+
+  export interface Call {
+    readonly at: string
+    readonly status: number
+    readonly dpop: string
+    readonly authorization: string
+    readonly form: Readonly<Record<string, string>>
+    readonly json: unknown
+  }
+
+  export interface World {
+    readonly calls: Array<Call>
+    issued: number
+    lifetime: number
+    scope: string
+    readonly refused: Set<string>
+    tangledIssuer: string
+  }
+
+  export const issuer = "https://bsky.social"
+  export const charter = "did:plc:ebk3b5xh4mm67i7uyrrzg27t"
+  export const alice = `did:plc:${"a".repeat(24)}`
+  export const bob = `did:plc:${"b".repeat(24)}`
+  export const carol = `did:plc:${"c".repeat(24)}`
+  export const dave = `did:plc:${"d".repeat(24)}`
+  export const erin = "did:web:erin.example.com"
+  export const tangled = "https://tngl.sh"
+  export const aliceServer = "shiitake.us-east.host.bsky.network"
+  export const bobServer = "oyster.us-west.host.bsky.network"
+  export const post = { uri: `at://${charter}/app.bsky.feed.post/3kpost1`, cid: "bafyreicharterpost" }
+  export const authNonce = "auth-nonce-1"
+  export const dataNonce = "data-nonce-1"
+  export const hosts = ["bsky.social", "plc.directory", "public.api.bsky.app", "cloudflare-dns.com", "tngl.sh", "carol.tngl.sh", "nobody.tngl.sh", "erin.example.com", aliceServer, bobServer]
+
+  const es256 = { name: "ECDSA", namedCurve: "P-256" } as const
+
+  function parts(token: string): readonly [string, string, string] {
+    const [header = "", payload = "", signature = ""] = token.split(".")
+    return [header, payload, signature]
+  }
+
+  function decoded(part: string): Readonly<Record<string, unknown>> {
+    try {
+      return JSON.parse(Buffer.from(part, "base64url").toString("utf8")) as Readonly<Record<string, unknown>>
+    } catch {
+      return {}
+    }
+  }
+
+  export async function clientKey(): Promise<string> {
+    const pair = await crypto.subtle.generateKey(es256, true, ["sign", "verify"])
+    return JSON.stringify(await crypto.subtle.exportKey("jwk", pair.privateKey))
+  }
+
+  function answer(status: number, body: unknown, headers: Readonly<Record<string, string>> = {}) {
+    return new WebResponse(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } })
+  }
+
+  function document(did: string, handle: string, server: string) {
+    return { id: did, alsoKnownAs: [`at://${handle}`], service: [{ id: "#atproto_pds", type: "AtprotoPersonalDataServer", serviceEndpoint: `https://${server}` }] }
+  }
+
+  const dnsRecords: Readonly<Record<string, string>> = { "_atproto.alice.bsky.social": alice, "_atproto.bob.example.com": bob, "_atproto.dave.example.com": dave }
+  const wellKnown: Readonly<Record<string, string>> = { "carol.tngl.sh": carol, "erin.example.com": erin }
+
+  function dns(url: URL) {
+    const did = dnsRecords[url.searchParams.get("name") ?? ""]
+    return answer(200, did === undefined ? { Status: 0 } : { Status: 0, Answer: [{ name: url.searchParams.get("name"), type: 16, data: `"did=${did}"` }] })
+  }
+
+  function handleHost(url: URL) {
+    if (url.pathname === "/.well-known/did.json" && url.host === "erin.example.com") return answer(200, document(erin, "erin.example.com", "tngl.sh"))
+    const did = wellKnown[url.host]
+    return url.pathname === "/.well-known/atproto-did" && did !== undefined ? new WebResponse(`${did}\n`, { status: 200, headers: { "content-type": "text/plain" } }) : answer(404, {})
+  }
+
+  function granted(world: World, sub: string) {
+    world.issued += 1
+    return answer(200, { access_token: `access-${world.issued}`, token_type: "DPoP", refresh_token: `refresh-${world.issued}`, expires_in: world.lifetime, sub, scope: world.scope }, { "dpop-nonce": authNonce })
+  }
+
+  function token(world: World, form: Readonly<Record<string, string>>) {
+    if (form.grant_type === "refresh_token") return form.refresh_token === `refresh-${world.issued}` ? granted(world, alice) : answer(400, { error: "invalid_grant" })
+    if (form.code === "code-alice") return granted(world, alice)
+    if (form.code === "code-bob") return granted(world, bob)
+    if (form.code === "code-carol") return granted(world, carol)
+    return answer(400, { error: "invalid_grant" })
+  }
+
+  function directory(path: string) {
+    if (path === `/${alice}`) return answer(200, document(alice, "alice.bsky.social", aliceServer))
+    if (path === `/${bob}`) return answer(200, document(bob, "bob.example.com", bobServer))
+    if (path === `/${carol}`) return answer(200, document(carol, "carol.tngl.sh", "tngl.sh"))
+    if (path === `/${dave}`) return answer(200, document(dave, "dave.example.com", "10.0.0.5"))
+    return answer(404, {})
+  }
+
+  function publicApi(url: URL) {
+    if (url.pathname === "/xrpc/app.bsky.feed.getAuthorFeed") {
+      const parent = { uri: `at://${alice}/app.bsky.feed.post/3kalicepost`, cid: "bafyrealicepost" }
+      const reposted = { uri: `at://${bob}/app.bsky.feed.post/3kbobreply`, cid: "bafyreibobreply", author: { did: bob, handle: "bob.example.com" }, record: { text: "Bob answered Alice.", reply: { root: parent, parent } }, indexedAt: "2026-12-01T09:00:00.000Z" }
+      return answer(200, { feed: [
+        { post: { ...post, author: { did: charter, handle: "charter.slop.cash" }, record: { text: "Charter shipped a release." }, indexedAt: "2026-12-01T10:00:00.000Z" } },
+        { post: reposted, reply: { root: parent, parent }, reason: { $type: "app.bsky.feed.defs#reasonRepost" } },
+      ] })
+    }
+    if (url.pathname === "/xrpc/app.bsky.feed.getPostThread") return answer(200, { thread: { replies: [] } })
+    if (url.pathname === "/xrpc/com.atproto.identity.resolveHandle") return url.searchParams.get("handle") === "alice.bsky.social" ? answer(200, { did: alice }) : answer(400, {})
+    return answer(404, {})
+  }
+
+  function dataServer(world: World, url: URL, authorization: string, nonce: unknown, json: unknown) {
+    if (url.pathname === "/.well-known/oauth-protected-resource") {
+      const named = url.host === aliceServer ? [issuer] : url.origin === tangled ? [world.tangledIssuer] : ["https://elsewhere.example", issuer]
+      return answer(200, { resource: url.origin, authorization_servers: named })
+    }
+    if (url.pathname !== "/xrpc/com.atproto.repo.createRecord") return answer(404, {})
+    if (nonce !== dataNonce) return answer(401, { error: "use_dpop_nonce" }, { "dpop-nonce": dataNonce, "www-authenticate": 'DPoP error="use_dpop_nonce"' })
+    if (authorization !== `DPoP access-${world.issued}` || world.refused.has(authorization.slice("DPoP ".length))) return answer(401, { error: "InvalidToken" })
+    const repo = typeof json === "object" && json !== null && "repo" in json ? String(json.repo) : alice
+    return answer(200, { uri: `at://${repo}/app.bsky.feed.post/3kreply${world.calls.length}`, cid: "bafyreireply" })
+  }
+
+  function authorizationServer(world: World, url: URL, form: Readonly<Record<string, string>>, nonce: unknown) {
+    if (url.pathname === "/.well-known/oauth-authorization-server") {
+      const named = url.origin
+      return answer(200, { issuer: named, pushed_authorization_request_endpoint: `${named}/oauth/par`, authorization_endpoint: `${named}/oauth/authorize`, token_endpoint: `${named}/oauth/token` })
+    }
+    if (nonce !== authNonce) return answer(400, { error: "use_dpop_nonce" }, { "dpop-nonce": authNonce })
+    if (url.pathname === "/oauth/par") return answer(201, { request_uri: `urn:ietf:params:oauth:request_uri:req-${world.calls.length}`, expires_in: 299 }, { "dpop-nonce": authNonce })
+    if (url.pathname === "/oauth/token") return token(world, form)
+    return answer(404, {})
+  }
+
+  /** @throws {never} */
+  export function blueskyFake(world: World): Handler {
+    return async (request: WebRequest) => {
+      const url = new URL(request.url)
+      const text = request.method === "GET" ? "" : await request.text()
+      const type = request.headers.get("content-type") ?? ""
+      const form = type.includes("x-www-form-urlencoded") ? Object.fromEntries(new URLSearchParams(text)) : {}
+      const json: unknown = type.includes("json") ? JSON.parse(text) : undefined
+      const dpop = request.headers.get("dpop") ?? ""
+      const authorization = request.headers.get("authorization") ?? ""
+      const nonce = decoded(parts(dpop)[1]).nonce
+      const tangledServer = url.host === "tngl.sh" && url.pathname !== "/.well-known/oauth-protected-resource" && url.pathname !== "/xrpc/com.atproto.repo.createRecord"
+      const response = url.host === "bsky.social" || tangledServer ? authorizationServer(world, url, form, nonce)
+        : url.host === "plc.directory" ? directory(url.pathname)
+        : url.host === "public.api.bsky.app" ? publicApi(url)
+        : url.host === "cloudflare-dns.com" ? dns(url)
+        : url.host.endsWith(".tngl.sh") || url.host === "erin.example.com" ? handleHost(url)
+        : dataServer(world, url, authorization, nonce, json)
+      world.calls.push({ at: `${request.method} ${url.host}${url.pathname}`, status: response.status, dpop, authorization, form, json })
+      return response
+    }
+  }
+}
+import { type Call, type World, blueskyFake, clientKey, erin, hosts, tangled } from fakes
+
+const origin = "http://localhost:8787"
+const clientId = `${origin}/oauth/bluesky/client-metadata.json`
+const scope = "atproto repo:app.bsky.feed.post?action=create"
+const postUrl = "https://bsky.app/profile/did:plc:ebk3b5xh4mm67i7uyrrzg27t/post/3kpost1"
+const storeKey = "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+const world: World = { calls: [], issued: 0, lifetime: 3600, scope, refused: new Set(), tangledIssuer: tangled }
+const fake = blueskyFake(world)
+const net = internet({ hosts: Object.fromEntries(hosts.map((host) => [host, fake])) })
+
+service Keys {
+  readonly client: string
+}
+
+const Backend = Layer.provideMerge(Layer.unwrap(effect {
+  const { client } = try Keys
+  return areaLayer({
+    root: new URL("../../points", import.meta.url).pathname,
+    config: "test/support/backendRoutes/vite.config.ts",
+    entry: "backendRoutes",
+    origin,
+    d1: { SLOP_DB: "slop-private" },
+    vars: {
+      ADMIN_GITHUB_IDS: "7",
+      PROJECT_MODERATOR_GITHUB_IDS: "",
+      SLOP_ENVIRONMENT: "local",
+      PAYMENTS_ALLOWED_ORIGIN: origin,
+      SLOP_GITHUB_READ_TOKEN: "unused-read-token",
+      TRACE_AUTH_SECRET: "trace-auth-secret-for-the-bluesky-journey-001",
+      BLUESKY_REPLY: "off",
+      BLUESKY_CLIENT_KEY: client,
+      BLUESKY_STORE_KEY: storeKey,
+    },
+    services: { ASSETS: () => new Response("Not found", { status: 404 }) },
+    internet: net,
+  })
+}), Layer.effect(Keys, effect {
+  return { client: try promise(() => clientKey()) }
+}))
+
+type Body = Readonly<Record<string, unknown>>
+
+function fields(answer: Answer): Body {
+  return typeof answer.body === "object" && answer.body !== null ? answer.body as Body : {}
+}
+
+function shown(answer: Answer) {
+  return [answer.status, fields(answer).error ?? answer.body] as const
+}
+
+function taken(): ReadonlyArray<Call> {
+  return world.calls.splice(0)
+}
+
+function listed(calls: ReadonlyArray<Call>) {
+  return calls.map((call) => `${call.at} ${call.status}`)
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function charterListed() {
+  const area = try Area
+  const text = JSON.stringify({
+    id: "charter",
+    status: "active",
+    listingTier: "community",
+    steward: { github: { actorId: "41", nodeId: "U_41", login: "member-41" } },
+    authority: { repositoryId: 9001, repositoryNodeId: "R_9001" },
+    terms: { repositoryLicense: { state: "absent", spdx: null, url: null, commitSha: null, fileSha256: null } },
+    repositories: [{ id: "owner/charter" }],
+    reward: { chain: null, fundingState: "unfunded", committedMinor: "0", paymentMode: "none" },
+    funding: {},
+  })
+  const digest = try sha256Hex(text)
+  const at = "2026-11-01T00:00:00.000Z"
+  try area.sql("INSERT OR IGNORE INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (?, 1, ?, ?, ?, ?)", "charter", text, digest, "Registered", at)
+  try area.sql("INSERT OR IGNORE INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (?, ?, 1, ?, ?, ?, ?)", "charter", "active", text, digest, at, at)
+}
+
+effect function everyRoute(cookie: string) {
+  const area = try Area
+  return [
+    shown(try area.request("/oauth/bluesky/client-metadata.json")),
+    shown(try area.request("/api/v1/bluesky/start", { json: { returnTo: "/projects/charter", handle: "alice.bsky.social" } })),
+    shown(try area.request("/api/v1/bluesky/callback?state=x&code=y")),
+    shown(try area.request("/api/v1/bluesky/session", { headers: { cookie } })),
+    shown(try area.request("/api/v1/bluesky/session", { method: "DELETE", headers: { cookie } })),
+    shown(try area.request("/api/v1/project-feed/charter/replies", { json: { postUrl, text: "hello" }, headers: { cookie } })),
+  ]
+}
+
+layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "240 seconds" })((it) => {
+  it.effect('Every route is not found while the setting is off or a secret is missing (spec/backend/blueskyReply.md, "The feature is on only when its setting says on and both secrets are present")', () => effect {
+    const area = try Area
+    const notFound = Array.from({ length: 6 }, () => [404, "not_found"])
+    const off = try everyRoute("__Host-slop_bsky=none")
+    try area.redeploy({ vars: { BLUESKY_REPLY: "on", BLUESKY_STORE_KEY: "" } })
+    const withoutStoreKey = try everyRoute("__Host-slop_bsky=none")
+    try area.redeploy({ vars: { BLUESKY_STORE_KEY: storeKey, BLUESKY_CLIENT_KEY: '{"kty":"EC","crv":"P-256"}' } })
+    const withoutClientKey = try everyRoute("__Host-slop_bsky=none")
+    try same({ off, withoutStoreKey, withoutClientKey, outbound: taken() }, { off: notFound, withoutStoreKey: notFound, withoutClientKey: notFound, outbound: [] })
+  })
+
+  it.effect('No project is on the feed list, so with the setting on and Charter listed every sign-in and reply is refused before any outside call (spec/backend/blueskyReply.md, "Story: Reply to a project\'s post from its page"; spec/backend/blueskyReply.md, "A reply goes only to a top-level post now in a listed project\'s feed"; spec/backend/projectFeed.md, "Only a project on the feed list has a feed, and the list is empty")', () => effect {
+    const area = try Area
+    try area.redeploy({ vars: { BLUESKY_REPLY: "on", BLUESKY_STORE_KEY: storeKey, BLUESKY_CLIENT_KEY: (try Keys).client } })
+    try charterListed()
+    taken()
+
+    const metadata = fields(try area.request("/oauth/bluesky/client-metadata.json"))
+    const crossOrigin = shown(try area.request("/api/v1/bluesky/start", { json: { returnTo: "/projects/charter", handle: "alice.bsky.social" }, origin: "https://elsewhere.example" }))
+    const charter = shown(try area.request("/api/v1/bluesky/start", { json: { returnTo: "/projects/charter", handle: "alice.bsky.social" } }))
+    const unlisted = shown(try area.request("/api/v1/bluesky/start", { json: { returnTo: "/projects/slopdotcash", handle: "alice.bsky.social" } }))
+    const replied = shown(try area.request("/api/v1/project-feed/charter/replies", { json: { postUrl, text: "hello" }, headers: { cookie: "__Host-slop_bsky=none" } }))
+    const feed = shown(try area.request("/api/v1/project-feed/charter"))
+    try same({
+      client: [metadata.client_id, metadata.scope],
+      crossOrigin,
+      charter,
+      unlisted,
+      replied,
+      feed,
+      flows: try area.sql("SELECT did FROM bluesky_flows"),
+      sessions: try area.sql("SELECT did FROM bluesky_sessions"),
+      outbound: listed(taken()),
+    }, {
+      client: [clientId, scope],
+      crossOrigin: [403, "origin_forbidden"],
+      charter: [400, "invalid_request"],
+      unlisted: [400, "invalid_request"],
+      replied: [404, "not_found"],
+      feed: [404, "not_found"],
+      flows: [],
+      sessions: [],
+      outbound: [],
+    })
+  })
+
+  it.effect('No project is on the feed list, so a sign-in from an account on another atproto server, by handle or did:web, is refused before any lookup (spec/backend/blueskyReply.md, "Story: Reply to a project\'s post from its page")', () => effect {
+    const area = try Area
+    try area.redeploy({ vars: { BLUESKY_REPLY: "on", BLUESKY_STORE_KEY: storeKey, BLUESKY_CLIENT_KEY: (try Keys).client } })
+    try charterListed()
+    try area.sql("DELETE FROM identity_rate_limits")
+    taken()
+
+    const tried = []
+    for (const handle of ["carol.tngl.sh", "nobody.tngl.sh", "dave.example.com", erin]) tried.push(shown(try area.request("/api/v1/bluesky/start", { json: { returnTo: "/projects/charter", handle } })))
+    try same({ tried, flows: try area.sql("SELECT did FROM bluesky_flows"), outbound: listed(taken()) }, {
+      tried: Array.from({ length: 4 }, () => [400, "invalid_request"]),
+      flows: [],
+      outbound: [],
+    })
+    try same({ unexpected: net.unexpected, errors: area.outboundErrors }, { unexpected: [], errors: [] })
+  })
+})

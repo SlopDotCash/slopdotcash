@@ -7,6 +7,7 @@ import type { Driver, Options } from "../../gen/frontend__feePages.conformance.t
 import type { Event } from "../../gen/frontend__feePages.ts";
 import type { SlotStorage } from "../../src/wallets/core/slots.ts";
 import { type FeePay, feeDesk, publishedSetup } from "../../src/screens/fee/payFlow.vibe";
+import { signedIn } from "../../src/sender.auth.vibe";
 
 function memoryStorage(): SlotStorage {
   const values = new Map<string, string>();
@@ -22,8 +23,8 @@ export const driver: Driver = {
   reset: async () => {
     pay = await fresh();
   },
-  dispatch: (_key, event: Event, by) => outcome(pay.machine.send(event, Number(by))),
-  receive: (_key, raw, by) => outcome(pay.machine.receive(raw, Number(by))),
+  dispatch: (_key, event: Event, by) => outcome(pay.machine.send(event, signedIn(Number(by)))),
+  receive: (_key, raw, by) => outcome(pay.machine.receive(raw, signedIn(Number(by)))),
   observe: () => Effect.runPromise(pay.machine.get()),
 };
 

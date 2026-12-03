@@ -2326,7 +2326,14 @@
         {
           "spec": "spec/frontend/projectFeed.md",
           "rules": [
-            "Story: See a project's public conversation on its page"
+            "Story: See a project's public conversation on its page",
+            "Story: Reply to a project's post without leaving its page"
+          ]
+        },
+        {
+          "spec": "spec/backend/blueskyReply.md",
+          "rules": [
+            "Story: Reply to a project's post from its page"
           ]
         }
       ],

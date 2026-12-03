@@ -1153,6 +1153,201 @@
       ]
     },
     {
+      "path": "spec/backend/blueskyReply.md",
+      "sha256": "32a3f86b47501cfb5c22b74b743c6a84a315f2caca0bc0aaf6822149f8d233a8",
+      "module": "backend__blueskyReply",
+      "stories": [
+        {
+          "heading": "Story: Reply to a project's post from its page",
+          "line": 27
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Reply to a project's post from its page / The feature is on only when its setting says on and both secrets are present",
+          "line": 33,
+          "definitions": [
+            "ReplyRoute",
+            "replyOn",
+            "replyRoute",
+            "lawAMissingSecretIsOff",
+            "lawOnlyTheWordOnTurnsItOn",
+            "lawOnWithBothSecretsIsServed",
+            "settingValues"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post from its page / A sign-in asks the account's own authorization server for permission to create posts and nothing else",
+          "line": 55,
+          "definitions": [
+            "blueskyScope",
+            "scopeAsked",
+            "lawARefusedScopeIsNeverWidened",
+            "ScopeGrant",
+            "scopeGrant",
+            "lawOnlyAGrantWithEveryAskedPartIsAccepted",
+            "missingPartsValues"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post from its page / A sign-in flow lives ten minutes and only the browser that started it finishes it",
+          "line": 79,
+          "definitions": [
+            "FlowClaim",
+            "flowSeconds",
+            "flowClaim",
+            "lawACallbackWithoutTheBrowserCookieIsRefused",
+            "lawAnExpiredFlowIsRefused",
+            "lawAClaimedFlowIsGone",
+            "nowValues",
+            "startedAtValues",
+            "expiresAtValues"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post from its page / An account is found from its handle, and only one whose data server names a single authorization server is signed in",
+          "line": 103,
+          "definitions": [
+            "Discovery",
+            "discovery",
+            "shownHandle",
+            "lawAnAccountThatIsNotFoundIsNeverSignedIn",
+            "lawSeveralAuthorizationServersAreRefused",
+            "lawOnlyUsableServersAreSignedIn",
+            "lawAnUnconfirmedHandleShowsTheIdentifier",
+            "serverCountValues"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post from its page / A token is kept only for the account the sign-in started for and from the issuer that account's data server still names",
+          "line": 138,
+          "definitions": [
+            "tokenAccepted",
+            "lawATokenForAnotherAccountIsRefused",
+            "lawAnIssuerTheDataServerNoLongerNamesIsRefused",
+            "lawAMatchingAnswerIsKept",
+            "startedDidValues",
+            "subjectValues",
+            "startedIssuerValues",
+            "namedIssuerValues"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post from its page / Every address the server calls is https on a public name with a byte limit, a deadline and no redirect",
+          "line": 163,
+          "definitions": [
+            "addressCalled",
+            "lawANumericHostIsNeverCalled",
+            "lawALocalNameIsNeverCalled",
+            "lawPlainHttpIsNeverCalled"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post from its page / A session lives at most fourteen days and ends at sign-out or a refused refresh",
+          "line": 184,
+          "definitions": [
+            "sessionSeconds",
+            "sessionEnd",
+            "sessionLive",
+            "lawASessionEndsWithinFourteenDays",
+            "lawADeletedSessionIsNotLive",
+            "TokenRefusal",
+            "tokenRefusal",
+            "lawARefusedTokenEndsTheSessionOnlyAfterARefusedRefreshOrRetry",
+            "signedInAtValues",
+            "endsAtValues"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post from its page / An expired access token is refreshed by the one request that wins a conditional write",
+          "line": 214,
+          "definitions": [
+            "RefreshTurn",
+            "refreshLeadSeconds",
+            "refreshClaimSeconds",
+            "refreshTurn",
+            "lawAStaleReadNeverWins",
+            "lawAHeldClaimNeverWins",
+            "lawAFreshTokenIsNotRefreshed",
+            "accessEndsAtValues",
+            "claimedUntilValues",
+            "readVersionValues",
+            "storedVersionValues"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post from its page / Reply text is one to three hundred graphemes and at most three thousand bytes, with no control or direction characters",
+          "line": 243,
+          "definitions": [
+            "replyGraphemeLimit",
+            "replyByteLimit",
+            "replyTextAccepted",
+            "lawAnEmptyReplyIsRefused",
+            "lawAnOverlongReplyIsRefused",
+            "lawAHiddenCharacterIsRefused",
+            "graphemesValues",
+            "bytesValues"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post from its page / An account posts at most five replies in ten minutes and thirty in a day, and an address starts at most ten sign-ins in ten minutes",
+          "line": 263,
+          "definitions": [
+            "replyBurstLimit",
+            "replyBurstSeconds",
+            "replyDayLimit",
+            "replyDaySeconds",
+            "signInStartLimit",
+            "signInStartSeconds",
+            "withinReplyLimits",
+            "signInStartAllowed",
+            "lawTheSixthReplyInTenMinutesIsRefused",
+            "lawTheThirtyFirstReplyInADayIsRefused",
+            "lawTheEleventhStartIsRefused",
+            "inTenMinutesValues",
+            "inDayValues",
+            "startsValues"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post from its page / A reply goes only to a top-level post now in a listed project's feed",
+          "line": 289,
+          "definitions": [
+            "ReplyAnswer",
+            "ReplyAsk",
+            "replyAnswer",
+            "lawAReplyIsPostedOnlyToAFeedPostOfAListedProject",
+            "lawAPostOutsideTheFeedIsNeverRepliedTo",
+            "lawAnUnlistedProjectTakesNoReply",
+            "replyTarget",
+            "lawOnlyATopLevelPostIsATarget",
+            "lawAReplyIsNeverATarget",
+            "askValues"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post from its page / A reply never changes points, standings or pay, and Slop stores no reply text",
+          "line": 334,
+          "definitions": [
+            "storedAccountFields",
+            "pointsAfterReply",
+            "lawAReplyLeavesPointsUnchanged",
+            "lawNoReplyTextIsStored",
+            "storedValues"
+          ]
+        }
+      ],
+      "imports": [
+        "backend__projectFeed"
+      ],
+      "references": [
+        {
+          "target": "./projectFeed.md",
+          "line": 4
+        }
+      ]
+    },
+    {
       "path": "spec/backend/closureConsent.md",
       "sha256": "11ec3d4447f1378f80d7b032aa4285b9d8f7ce3d5c006ebcda331f39eb308274",
       "module": "backend__closureConsent",
@@ -1535,7 +1730,7 @@
     },
     {
       "path": "spec/backend/index.md",
-      "sha256": "452620c680d03dfe5027c7d11d82b9a1b8bdffa6c133d9631c6adef5dde080cc",
+      "sha256": "8cb8ac1066b521797b9968d4ddd7d32c3657c0ee2c282ce6253453346a4bfa8a",
       "module": "backend",
       "stories": [],
       "rules": [],
@@ -1630,28 +1825,32 @@
           "line": 28
         },
         {
-          "target": "./intakeCap.md",
+          "target": "./blueskyReply.md",
           "line": 29
         },
         {
-          "target": "./backlogRule.md",
+          "target": "./intakeCap.md",
           "line": 30
         },
         {
-          "target": "./readyLabelSettings.md",
+          "target": "./backlogRule.md",
           "line": 31
         },
         {
-          "target": "./submissionFeeTerms.md",
+          "target": "./readyLabelSettings.md",
           "line": 32
         },
         {
-          "target": "./submissionFeeSettings.md",
+          "target": "./submissionFeeTerms.md",
           "line": 33
         },
         {
-          "target": "./walletSignIn.md",
+          "target": "./submissionFeeSettings.md",
           "line": 34
+        },
+        {
+          "target": "./walletSignIn.md",
+          "line": 35
         }
       ]
     },
@@ -2458,31 +2657,30 @@
     },
     {
       "path": "spec/backend/projectFeed.md",
-      "sha256": "ec6611589734452ba975e7f1bef82d463544bc112a4e3097ffd18970560f3e3c",
+      "sha256": "a83f07c995a498c1b8dd436681a96f46867896eb5ce99c258e5d7869ebf03833",
       "module": "backend__projectFeed",
       "stories": [
         {
           "heading": "Story: Follow a project's public conversation from its page",
-          "line": 13
+          "line": 16
         }
       ],
       "rules": [
         {
-          "heading": "Story: Follow a project's public conversation from its page / Only a project on the feed list has a feed, and the list holds Charter alone",
-          "line": 19,
+          "heading": "Story: Follow a project's public conversation from its page / Only a project on the feed list has a feed, and the list is empty",
+          "line": 22,
           "definitions": [
             "FeedAccount",
-            "charterFeed",
             "feedAccounts",
             "feedAccountsOf",
             "hasFeed",
-            "lawOnlyCharterHasAFeed",
+            "lawNoProjectHasAFeed",
             "projectIdValues"
           ]
         },
         {
           "heading": "Story: Follow a project's public conversation from its page / A feed serves only a listed project that the public project read serves, and a failed Bluesky read serves nothing",
-          "line": 38,
+          "line": 40,
           "definitions": [
             "FeedResult",
             "feedResult",
@@ -2494,7 +2692,7 @@
         },
         {
           "heading": "Story: Follow a project's public conversation from its page / A feed holds at most five recent posts with at most ten replies each, kept for five minutes",
-          "line": 60,
+          "line": 62,
           "definitions": [
             "feedPostLimit",
             "feedReplyLimit",
@@ -2506,7 +2704,7 @@
         },
         {
           "heading": "Story: Follow a project's public conversation from its page / A stranger's post or reply is served only without a moderation label and with text left after cleaning",
-          "line": 79,
+          "line": 81,
           "definitions": [
             "feedTextLimit",
             "entryServed",
@@ -12878,18 +13076,22 @@
     },
     {
       "path": "spec/frontend/projectFeed.md",
-      "sha256": "0ed5d360319d3e886ef421d9481ec75a7338c0cb207be8990cb3552bad8b9720",
+      "sha256": "461129409a4fa241ee61705b660922a84e318b6f0dd2cfad49371175a63e7dde",
       "module": "frontend__projectFeed",
       "stories": [
         {
           "heading": "Story: See a project's public conversation on its page",
-          "line": 9
+          "line": 12
+        },
+        {
+          "heading": "Story: Reply to a project's post without leaving its page",
+          "line": 45
         }
       ],
       "rules": [
         {
           "heading": "Story: See a project's public conversation on its page / The feed section shows only for a listed project whose read succeeded with a post, and a project off the list is never asked for",
-          "line": 15,
+          "line": 18,
           "definitions": [
             "FeedStatus",
             "feedRequested",
@@ -12901,15 +13103,57 @@
             "lawListedReadyFeedShows",
             "projectIdValues"
           ]
+        },
+        {
+          "heading": "Story: Reply to a project's post without leaving its page / Sign-in is offered only while replying is on and the visitor is signed out, and an off feature leaves the section as before",
+          "line": 57,
+          "definitions": [
+            "BlueskyVisitor",
+            "signInOffered",
+            "replyFormShown",
+            "lawAnOffFeatureAddsNothing",
+            "lawSignInAndFormNeverShowTogether",
+            "lawASignedOutVisitorIsOfferedSignIn"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post without leaving its page / A reply can be sent only with one to three hundred graphemes and at most three thousand bytes, and not while one is sending",
+          "line": 86,
+          "definitions": [
+            "replySendable",
+            "lawNothingIsSentWhileSending",
+            "lawAnEmptyOrOverlongReplyIsNotSendable",
+            "lawAReplyWithinTheLimitsIsSendable",
+            "graphemesValues",
+            "bytesValues"
+          ]
+        },
+        {
+          "heading": "Story: Reply to a project's post without leaving its page / A draft is kept through the sign-in, restored once after a connected return and then cleared",
+          "line": 108,
+          "definitions": [
+            "BlueskyReturn",
+            "draftRestored",
+            "draftKeptAfter",
+            "returnNoticeShown",
+            "lawOnlyAConnectedReturnRestoresADraft",
+            "lawAReturnClearsTheDraft",
+            "lawADraftIsRestoredOnce"
+          ]
         }
       ],
       "imports": [
-        "backend__projectFeed"
+        "backend__projectFeed",
+        "backend__blueskyReply"
       ],
       "references": [
         {
           "target": "../backend/projectFeed.md",
           "line": 4
+        },
+        {
+          "target": "../backend/blueskyReply.md",
+          "line": 52
         }
       ]
     },
@@ -28576,7 +28820,7 @@
     },
     {
       "path": "spec/settlement/maintainerShare.md",
-      "sha256": "96cd31da126873e652ea0c3852de940c869e11c79a7024f6f6d816d006b4369c",
+      "sha256": "d383e60e22c53dcc52c7452e9aed76dc3e993f3e34b77294d02f2de584b2c7af",
       "module": "settlement__maintainerShare",
       "stories": [
         {
@@ -28598,12 +28842,13 @@
             "validRecord",
             "lawOwnCloseAndBotsCountForNobody",
             "lawHeadDeletionCloseCountsForNobody",
-            "lawMergeNeverHeadDeletion"
+            "lawMergeNeverHeadDeletion",
+            "lawCloseWithoutRoleCountsForNobody"
           ]
         },
         {
           "heading": "Story: Take the maintainer share out of the monthly amount / The share is a floor of the monthly amount and is split by decisions with ties to the lower account",
-          "line": 77,
+          "line": 85,
           "definitions": [
             "maxShareBasisPoints",
             "basisPointsDivisor",
@@ -28618,7 +28863,7 @@
         },
         {
           "heading": "Story: Take the maintainer share out of the monthly amount / A change starts with the next UTC month, and a month is proposed only from a complete read",
-          "line": 110,
+          "line": 118,
           "definitions": [
             "SharePhase",
             "DecisionRead",
@@ -28646,7 +28891,7 @@
         },
         {
           "heading": "Story: Take the maintainer share out of the monthly amount / Rules",
-          "line": 166,
+          "line": 174,
           "definitions": [
             "alwaysShareWithinLimits",
             "stepShareStartsNextMonth",
@@ -28668,7 +28913,7 @@
         },
         {
           "heading": "Story: Take the maintainer share out of the monthly amount / Simulation samples",
-          "line": 208,
+          "line": 216,
           "definitions": [
             "decided",
             "recordValues",
@@ -28705,11 +28950,11 @@
         },
         {
           "target": "./allocation.md",
-          "line": 83
+          "line": 91
         },
         {
           "target": "./allocation.md",
-          "line": 86
+          "line": 94
         }
       ]
     },
@@ -29115,7 +29360,7 @@
     },
     {
       "path": "spec/settlement/monthly.md",
-      "sha256": "73d775653db825d7c1b71ee6a8b9d381e424176223386385be950da9bb4fe12e",
+      "sha256": "e6bd1e71567fc1acb83d0234d5d67d1ccade329ba0ac3d8ad0c0eddf2717ea35",
       "module": "settlement__monthly",
       "stories": [
         {
@@ -31019,18 +31264,18 @@
     },
     {
       "path": "spec/settlement/paymentInvestigation.md",
-      "sha256": "ac4d64e94e914ea035b8645cf20b9e680cb9db4d3d54595e577d975fe5bc5a86",
+      "sha256": "02e8506647d446a27ce310352043874079dcec165930f50cf012c7fe1d34dfef",
       "module": "settlement__paymentInvestigation",
       "stories": [
         {
           "heading": "Story: Index a finalized payout only to an authorized wallet",
-          "line": 32
+          "line": 35
         }
       ],
       "rules": [
         {
           "heading": "Story: Index a finalized payout only to an authorized wallet / An obligation starts reserved with immutable terms",
-          "line": 34,
+          "line": 37,
           "definitions": [
             "LedgerPhase",
             "Terms",
@@ -31047,7 +31292,7 @@
         },
         {
           "heading": "Story: Index a finalized payout only to an authorized wallet / Wallet authorizations are append-only history",
-          "line": 60,
+          "line": 65,
           "definitions": [
             "canRecordWallet",
             "recordWallet"
@@ -31055,7 +31300,7 @@
         },
         {
           "heading": "Story: Index a finalized payout only to an authorized wallet / A matching finalized payout is paid if its destination is authorized, otherwise held for investigation",
-          "line": 71,
+          "line": 76,
           "definitions": [
             "canIndexEvent",
             "indexEvent",
@@ -31065,7 +31310,7 @@
         },
         {
           "heading": "Story: Index a finalized payout only to an authorized wallet / A later authorization of the same destination clears the hold as paid",
-          "line": 87,
+          "line": 92,
           "definitions": [
             "canReindex",
             "reindex"
@@ -31073,7 +31318,7 @@
         },
         {
           "heading": "Story: Index a finalized payout only to an authorized wallet / Only the role the platform owner's decision names confirms misuse",
-          "line": 100,
+          "line": 105,
           "definitions": [
             "canRecordDecision",
             "recordDecision",
@@ -31084,7 +31329,7 @@
         },
         {
           "heading": "Story: Index a finalized payout only to an authorized wallet / Paid needs an authorized destination and every outcome keeps the finalized payout",
-          "line": 121,
+          "line": 126,
           "definitions": [
             "alwaysPaidAuthorized",
             "alwaysHeldUntilResolved",
@@ -31103,7 +31348,7 @@
         },
         {
           "heading": "Story: Index a finalized payout only to an authorized wallet / Simulation samples",
-          "line": 146,
+          "line": 151,
           "definitions": [
             "walletValues",
             "samplePayout",
@@ -31113,7 +31358,9 @@
           ]
         }
       ],
-      "imports": [],
+      "imports": [
+        "settlement__money"
+      ],
       "references": [
         {
           "target": "./evmScan.md",
@@ -31128,8 +31375,12 @@
           "line": 18
         },
         {
+          "target": "./money.md",
+          "line": 20
+        },
+        {
           "target": "./evmScan.md",
-          "line": 30
+          "line": 33
         }
       ]
     },
@@ -35833,7 +36084,7 @@
     },
     {
       "path": "spec/slopbot/jobQueue.md",
-      "sha256": "42a44e779dabd49b4d22f6f50786b12f1e9d7167d59ba790043db68d57bb9666",
+      "sha256": "d455672bd2676e4e41e612ccc9c9124c321ed53a1fe97b80f3817381d98d9bc6",
       "module": "slopbot__jobQueue",
       "stories": [
         {
@@ -35878,8 +36129,16 @@
           ]
         },
         {
+          "heading": "Story: Deliver a job at least once and stop after the retry limit / A value job runs at most once and leaves recovery to its claim's lease",
+          "line": 93,
+          "definitions": [
+            "alwaysValueJobRunsAtMostTwice",
+            "sometimesValueRedeliveryAcked"
+          ]
+        },
+        {
           "heading": "Story: Deliver a job at least once and stop after the retry limit / A due maintainer hold or appeal is sent when due and again after a day without resolution",
-          "line": 92,
+          "line": 112,
           "definitions": [
             "canRedispatch",
             "redispatch",
@@ -35892,7 +36151,7 @@
         },
         {
           "heading": "Story: Deliver a job at least once and stop after the retry limit / A dead-lettered job stays visible and has no recovery route until the owner decides one",
-          "line": 121,
+          "line": 141,
           "definitions": [
             "deadLettered",
             "alwaysDeliveriesBounded",
@@ -35940,8 +36199,12 @@
           "line": 16
         },
         {
+          "target": "./valueRequests.md",
+          "line": 95
+        },
+        {
           "target": "./budgetBlocks.md",
-          "line": 105
+          "line": 125
         }
       ]
     },
@@ -38270,7 +38533,7 @@
     },
     {
       "path": "spec/slopbot/valueRequests.md",
-      "sha256": "da0d9bc29fc56d08b20cafd4d2389d826b25f39a7edb67f30c875e685220ee7b",
+      "sha256": "36035fa9c8330bc81675bcadf13cd307c7240fd2fc389c60bb4412282d3ec55f",
       "module": "slopbot__valueRequests",
       "stories": [
         {
@@ -38279,11 +38542,11 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence",
-          "line": 94
+          "line": 162
         },
         {
           "heading": "Story: Lease every source of a group or none",
-          "line": 270
+          "line": 338
         }
       ],
       "rules": [
@@ -38325,8 +38588,27 @@
           ]
         },
         {
+          "heading": "Story: Claim each due request alone for its pull request / A request claimed three times without an outcome ends as exhausted attempts",
+          "line": 113,
+          "definitions": [
+            "claimLimit",
+            "unfinished",
+            "canAbandon",
+            "abandon",
+            "lawAbandonOnlyAfterLimit"
+          ]
+        },
+        {
+          "heading": "Story: Claim each due request alone for its pull request / Every other claim of a run goes to the oldest never-started request",
+          "line": 140,
+          "definitions": [
+            "freshFirst",
+            "lawFreshEveryOtherClaim"
+          ]
+        },
+        {
           "heading": "Story: Decide one fixed outcome from current evidence / The outcome follows the consumer's checks in order",
-          "line": 96,
+          "line": 164,
           "definitions": [
             "PullRead",
             "Admission",
@@ -38346,7 +38628,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / Blocked outcomes back off, transient ones wait an hour, final ones stop",
-          "line": 185,
+          "line": 253,
           "definitions": [
             "backoff",
             "retryTime",
@@ -38360,7 +38642,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A parked request resumes when its repository is active again, checked in rotation",
-          "line": 232,
+          "line": 300,
           "definitions": [
             "targetOf",
             "parked",
@@ -38377,7 +38659,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Overlapping groups contend by permanent source ID",
-          "line": 272,
+          "line": 340,
           "definitions": [
             "tokenLive",
             "canClaimGroup",
@@ -38400,12 +38682,13 @@
             "sometimesBackedOff",
             "sometimesGapKeptThroughRetry",
             "sometimesExhausted",
-            "sometimesContendedGroup"
+            "sometimesContendedGroup",
+            "sometimesUnfinishedAbandoned"
           ]
         },
         {
           "heading": "Story: Lease every source of a group or none / Samples cover siblings, renamed sources, contention and every outcome",
-          "line": 339,
+          "line": 410,
           "definitions": [
             "keyA",
             "keyValues",
@@ -38427,10 +38710,12 @@
             "weight_record",
             "weight_claimGroup",
             "weight_startRun",
+            "weight_abandon",
             "eval_witness_sometimesPublished",
             "eval_witness_sometimesBackedOff",
             "eval_witness_sometimesGapKeptThroughRetry",
-            "eval_witness_sometimesExhausted"
+            "eval_witness_sometimesExhausted",
+            "eval_witness_sometimesUnfinishedAbandoned"
           ]
         }
       ],
@@ -38452,16 +38737,20 @@
           "line": 21
         },
         {
+          "target": "./jobQueue.md",
+          "line": 29
+        },
+        {
           "target": "./historicalImport.md",
-          "line": 112
+          "line": 180
         },
         {
           "target": "./valueInference.md",
-          "line": 117
+          "line": 185
         },
         {
           "target": "./valueInference.md",
-          "line": 127
+          "line": 195
         }
       ]
     },
@@ -38641,7 +38930,7 @@
     },
     {
       "path": "spec/slopbot/workUnits.md",
-      "sha256": "73ea6eedbdf4e0b48e98ebb9d57bdeb8faf4d6a11a3a5736a4387b8e7e147e0d",
+      "sha256": "651cefcaf60e137b240e6c13a722a3fecadb9ace28977949dffb727457f73c4b",
       "module": "slopbot__workUnits",
       "stories": [
         {
@@ -38650,7 +38939,7 @@
         },
         {
           "heading": "Story: Append a joint record that consumes every affected predecessor",
-          "line": 126
+          "line": 129
         }
       ],
       "rules": [
@@ -38671,7 +38960,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A referenced pull request that can never join the group is left out instead of holding it",
-          "line": 70,
+          "line": 73,
           "definitions": [
             "Discovery",
             "GroupJoin",
@@ -38685,7 +38974,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A complete partition assigns every claim to exactly one outcome",
-          "line": 106,
+          "line": 109,
           "definitions": [
             "completePartition",
             "lawPartialPartitionRefused",
@@ -38694,7 +38983,7 @@
         },
         {
           "heading": "Story: Append a joint record that consumes every affected predecessor / One transaction checks predecessors, legacy records, sources, claims and the publication fence",
-          "line": 128,
+          "line": 131,
           "definitions": [
             "JointRecord",
             "LegacyRecord",
@@ -38774,11 +39063,11 @@
         },
         {
           "target": "./historicalImport.md",
-          "line": 81
+          "line": 84
         },
         {
           "target": "./valueInference.md",
-          "line": 141
+          "line": 144
         }
       ]
     },

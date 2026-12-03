@@ -1,0 +1,4 @@
+// spec/frontend/ownerMonthly.md, "Only a current manager edits, and the editor closes at the cutoff"
+import { type Sender, authenticated } from "../gen/_machine.ts"
+
+export function signedIn<const By>(by: By): Sender<By> { return authenticated(by) }

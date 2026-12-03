@@ -3,11 +3,12 @@ import { isoAt } from "@repo/platform/clock"
 import { RowMismatch, type Statement, decoded, sql } from "@repo/platform/d1"
 import { type Aggregate, type Rows, load, update } from "@repo/platform/stored"
 import type { Accrual } from "../../gen/settlement__referralAccrual.ts"
-import { type Attempt, type Claim, type ClaimReceipt, type Event, type GasSettlement, type NotAState, type Publication, type Root, apply, decodeState, emptyRoot } from "../../gen/settlement__referralPublication.effect.vibe"
+import { type Attempt, type Claim, type ClaimReceipt, type Event, type GasSettlement, type NotAState, type Publication, type Rejected, type Root, apply, decodeState, emptyRoot } from "../../gen/settlement__referralPublication.effect.vibe"
 import { fromAmount, parseBaseUnits } from "../kernels/amounts.ts"
 import { formatPeriod, parsePeriod } from "../kernels/calendar.ts"
 import type { Deployment } from "./distributor.vibe"
 import { ordinalOf, periodOf } from "./periods.ts"
+import { signedIn } from "../sender.auth.vibe"
 
 export schema PostRow {
   readonly attempt: number
@@ -326,8 +327,9 @@ export function sessionOf(ledger: Ledger): Session {
   return { ledger, state: ledger.state }
 }
 
-export effect function applyInSession(session: Session, event: Event, by: string) {
-  return { ...session, state: try apply(session.state, event, by) } satisfies Session
+export effect function applyInSession(session: Session, event: Event, by: string): Session!Rejected {
+  const state: Publication = try apply(session.state, event, signedIn(by))
+  return { ...session, state }
 }
 
 export effect function commit(session: Session, events: ReadonlyArray<{ readonly event: Event; readonly by: string; readonly evidence?: Evidence }>) {
@@ -338,7 +340,7 @@ export effect function commit(session: Session, events: ReadonlyArray<{ readonly
     const writes: Statement[] = []
     if (fresh.state.currentAttempt !== session.ledger.state.currentAttempt || fresh.posts.length !== session.ledger.posts.length) throw new RowMismatch({ text: "referral_root_posts", issue: "the journal changed during this run" })
     for (const step of events) {
-      state = try apply(state, step.event, step.by)
+      state = try apply(state, step.event, signedIn(step.by))
       writes.push(...(try writesFor({ ...fresh, state }, state, step.event, step.evidence ?? {})))
     }
     return { value: state, writes }

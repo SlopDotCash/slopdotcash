@@ -209,6 +209,6 @@ export async function act(memory: Memory, tool: keyof typeof TOOLS, args: string
     }
     return ran;
   } finally {
-    if (temporary) fs.rmSync(where, { recursive: true, force: true });
+    if (temporary) try { fs.rmSync(where, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* Windows temp cleanup may still hold a handle */ }
   }
 }

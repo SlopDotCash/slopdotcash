@@ -19,6 +19,7 @@ import { octoberReviewedAcceptedLinesReason } from "../../../gen/points__journal
 import type { PointShare, Recipient } from "../../../gen/points__allocation.ts"
 import { type Collection, type ManifestCandidate, CorrectionRefused } from "./manifest.vibe"
 import { type DerivedProof, type ProjectOfRepository, check, correctionFailure, deriveProof, digestPattern, distinct, isEmptyPromotion, isInstant, isNodeId, sameSet, sourceRepository } from "./derive.vibe"
+import { signedIn } from "../../sender.auth.vibe"
 
 module verified {
   import { ambiguousPlans as ambiguous, connectedLabels as connected } from "./proofs.ts"
@@ -88,11 +89,11 @@ export function correctionLayer(start: Correction = initial) {
 }
 
 export effect function correctionSend(event: Event, by: Sender) {
-  return try (try Machine).send(event, by)
+  return try (try Machine).send(event, signedIn(by))
 }
 
 export effect function correctionReceive(input: unknown, by: Sender) {
-  return try (try Machine).receive(input, by)
+  return try (try Machine).receive(input, signedIn(by))
 }
 
 export effect function correctionState() {
@@ -375,17 +376,17 @@ effect function startOf(plan: Plan, collection: Collection, source: number, appl
 effect function opened(plan: Plan, input: PlanInput, applied: boolean) {
   const run = try correctionRun(try decodeState(try startOf(plan, input.collection, plan.index + 1, applied)))
   if (!applied) {
-    run.send({ type: "stageChunk", index: 0, digest: input.collection.chunkDigest }, trusted) catch effect () => {
+    run.send({ type: "stageChunk", index: 0, digest: input.collection.chunkDigest }, signedIn(trusted)) catch effect () => {
       throw new CorrectionRefused({ message: "Collection receipt or current registry does not authorize this correction" })
     }
-    try run.send({ type: "assemble" }, trusted)
+    try run.send({ type: "assemble" }, signedIn(trusted))
     if (input.mode === "apply") {
-      run.send({ type: "reviewPacket", digest: input.reviewedDigest }, owner) catch effect () => {
+      run.send({ type: "reviewPacket", digest: input.reviewedDigest }, signedIn(owner)) catch effect () => {
         throw new CorrectionRefused({ message: "The reviewed manifest digest is missing" })
       }
     }
   }
-  if (plan.protectedMonth !== undefined) try run.send({ type: "protect", f: plan.protectedMonth }, trusted)
+  if (plan.protectedMonth !== undefined) try run.send({ type: "protect", f: plan.protectedMonth }, signedIn(trusted))
   return run
 }
 
@@ -420,7 +421,7 @@ effect function settled(run: Machine.Shape | undefined, recipientBanned: boolean
   const state = try run.get()
   const event: Event | undefined = canCommit(state, recipientBanned, trusted) ? { type: "commit", recipientBanned }
     : canApplyUnchanged(state, recipientBanned, trusted) ? { type: "applyUnchanged", recipientBanned } : undefined
-  return event === undefined ? undefined : (try run.send(event, trusted)).phase
+  return event === undefined ? undefined : (try run.send(event, signedIn(trusted))).phase
 }
 
 effect function replayed(plans: ReadonlyArray<Plan>, input: PlanInput, prior: ReadonlyArray<Row>) {
@@ -441,7 +442,7 @@ effect function replayed(plans: ReadonlyArray<Plan>, input: PlanInput, prior: Re
   const phases: CorrectionPhase[] = []
   for (const plan of plans) {
     const recorded = writesOf(plan).some((award) => applied.has(award.key))
-    const phase = recorded ? (try (try opened(plan, input, true)).send({ type: "prepare", manifest: machineManifest(plan, input, plan.proof !== null) }, trusted)).phase : "Open"
+    const phase = recorded ? (try (try opened(plan, input, true)).send({ type: "prepare", manifest: machineManifest(plan, input, plan.proof !== null) }, signedIn(trusted))).phase : "Open"
     phases.push(phase)
     dispositions.push({ candidateId: plan.candidate.id, status: phase === "Replayed" ? "already-applied" : "retained" })
   }
@@ -570,7 +571,7 @@ export effect function planCorrections(input: PlanInput) {
     for (const plan of component) {
       const run = try opened(plan, input, false)
       const connected = complete && banned.every((other) => other === plan)
-      phases.set(plan.index, (try run.send({ type: "prepare", manifest: machineManifest(plan, input, connected) }, trusted)).phase)
+      phases.set(plan.index, (try run.send({ type: "prepare", manifest: machineManifest(plan, input, connected) }, signedIn(trusted))).phase)
       runs.set(plan.index, run)
     }
     const decided: Disposition | undefined = retained ? "retained" : !complete || banned.length > 0 ? "held" : component.every((plan) => writesOf(plan).length === 0) ? "unchanged" : undefined

@@ -27,6 +27,7 @@ import { analyzerId, noAnalysis } from "./analysis.vibe"
 import { type AdvisoryFacts, type FailureCode, type MarkerListing, type PostOutcome, createReport, findByMarker, getAdvisory, ghsaPattern, ghsaRank, installed, markerLine, sameRepository } from "./advisories.vibe"
 import { IntakeApp, type IntakeAppConfig, type ReporterGrant, beginAuthorization, clearGrantCookie, completeAuthorization, readGrant } from "./grant.vibe"
 import { type Loaded, type Shell, type Volatile, claimed, copyOf, failedTransition, forwarded, linkedTransition, loaded, noVolatile, phaseOf, reloaded, settled, stayTransition, stepped, transitionStatements, written } from "./store.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 interface Row {
   readonly status: number
@@ -492,7 +493,7 @@ effect function directCase(row: SubmissionRow, facts: AdvisoryFacts, nowMs: numb
   const receipt = try termsAtReceipt(row.project_id, facts.createdAt)
   const reporter = { githubId: row.reporter_github_id, login: row.reporter_github_login }
   const event = { type: "receive" as const, source: "GithubVerified" as const, terms: receipt.receiptTerms, history: "NewReceipt" as const, gross: receipt.receiptTerms.offeredGross, reportVersion: 1 }
-  const received = applyCase({ ...noCase, reporter: githubNumber(row.reporter_github_id) }, event, githubReceiptService) catch effect (error) => {
+  const received = applyCase({ ...noCase, reporter: githubNumber(row.reporter_github_id) }, event, signedIn(githubReceiptService)) catch effect (error) => {
     if (!(error instanceof CaseRejected)) throw error
     return undefined
   }

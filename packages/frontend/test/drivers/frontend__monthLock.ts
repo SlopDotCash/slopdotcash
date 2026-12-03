@@ -4,6 +4,7 @@ import { outcome } from "@repo/platform/testing/area";
 import type { Driver, Options } from "../../gen/frontend__monthLock.conformance.ts";
 import type { Event } from "../../gen/frontend__monthLock.ts";
 import { lockDesk, lockMachine } from "../../src/screens/funding/vault/monthLock.vibe";
+import { signedIn } from "../../src/sender.auth.vibe";
 
 const fresh = () => Effect.runPromise(Effect.provide(lockMachine(), lockDesk({ owner: "0x00000000000000000000000000000000000000aa", evm: undefined, solana: undefined })));
 let lock = await fresh();
@@ -12,8 +13,8 @@ export const driver: Driver = {
   reset: async () => {
     lock = await fresh();
   },
-  dispatch: (_key, event: Event, by) => outcome(lock.send(event, Number(by))),
-  receive: (_key, raw, by) => outcome(lock.receive(raw, Number(by))),
+  dispatch: (_key, event: Event, by) => outcome(lock.send(event, signedIn(Number(by)))),
+  receive: (_key, raw, by) => outcome(lock.receive(raw, signedIn(Number(by)))),
   observe: () => Effect.runPromise(lock.get()),
 };
 

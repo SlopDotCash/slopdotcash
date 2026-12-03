@@ -1,0 +1,162 @@
+// spec/backend/blueskyReply.md, "A token is kept only for the account the sign-in started for and from the issuer that account's data server still names"; spec/backend/blueskyReply.md, "A sign-in flow lives ten minutes and only the browser that started it finishes it"; spec/backend/blueskyReply.md, "A session lives at most fourteen days and ends at sign-out or a refused refresh"; spec/backend/blueskyReply.md, "An expired access token is refreshed by the one request that wins a conditional write"; spec/backend/blueskyReply.md, "A reply never changes points, standings or pay, and Slop stores no reply text"
+import { aesGcmOpen, aesGcmSeal, utf8 } from "@repo/platform/crypto"
+import { D1, first, sql } from "@repo/platform/d1"
+import { flowSeconds, refreshClaimSeconds, sessionEnd } from "../../gen/backend__blueskyReply.effect.vibe"
+import type { PrivateJwk } from "./es256.ts"
+
+schema SealedKey { readonly kty: "EC"; readonly crv: "P-256"; readonly x: string; readonly y: string; readonly d: string }
+schema FlowSecrets { readonly verifier: string; readonly key: SealedKey }
+schema SessionSecrets { readonly accessToken: string; readonly refreshToken: string; readonly key: SealedKey }
+schema FlowRow { readonly sealed: string; readonly did: string; readonly data_server: string; readonly issuer: string; readonly handle: string; readonly token_endpoint: string; readonly auth_nonce: string | null; readonly return_to: string }
+schema SessionRow {
+  readonly did: string
+  readonly handle: string
+  readonly data_server: string
+  readonly issuer: string
+  readonly token_endpoint: string
+  readonly sealed: string
+  readonly access_ends_at: number
+  readonly auth_nonce: string | null
+  readonly data_nonce: string | null
+  readonly version: number
+}
+
+export interface NewFlow {
+  readonly did: string
+  readonly dataServer: string
+  readonly issuer: string
+  readonly handle: string
+  readonly stateHash: string
+  readonly browserHash: string
+  readonly verifier: string
+  readonly key: PrivateJwk
+  readonly tokenEndpoint: string
+  readonly nonce: string | undefined
+  readonly returnTo: string
+}
+
+export interface Flow {
+  readonly did: string
+  readonly dataServer: string
+  readonly issuer: string
+  readonly handle: string
+  readonly verifier: string
+  readonly key: PrivateJwk
+  readonly tokenEndpoint: string
+  readonly nonce: string | undefined
+  readonly returnTo: string
+}
+
+export interface Granted {
+  readonly accessToken: Redacted.Redacted<string>
+  readonly refreshToken: Redacted.Redacted<string>
+  readonly accessEndsAt: number
+  readonly authNonce: string | undefined
+}
+
+export interface NewSession extends Granted {
+  readonly tokenHash: string
+  readonly did: string
+  readonly handle: string
+  readonly dataServer: string
+  readonly issuer: string
+  readonly tokenEndpoint: string
+  readonly key: PrivateJwk
+}
+
+export interface Session extends Granted {
+  readonly did: string
+  readonly handle: string
+  readonly dataServer: string
+  readonly issuer: string
+  readonly tokenEndpoint: string
+  readonly key: PrivateJwk
+  readonly dataNonce: string | undefined
+  readonly version: number
+}
+
+type StoreKey = Redacted.Redacted<string>
+
+const flowSecrets = Schema.decodeUnknownEffect(Schema.fromJsonString(FlowSecrets))
+const sessionSecrets = Schema.decodeUnknownEffect(Schema.fromJsonString(SessionSecrets))
+
+function flowLabel(stateHash: string) {
+  return `slop-bluesky-flow:v1:${stateHash}`
+}
+
+function sessionLabel(tokenHash: string) {
+  return `slop-bluesky-session:v1:${tokenHash}`
+}
+
+effect function opened(storeKey: StoreKey, sealed: string, label: string) {
+  const plain = try aesGcmOpen(storeKey, sealed, label)
+  return try Effect.try(() => new TextDecoder("utf-8", { fatal: true }).decode(plain))
+}
+
+effect function sealedSession(storeKey: StoreKey, tokenHash: string, granted: Granted, key: PrivateJwk) {
+  const secrets = { accessToken: Redacted.value(granted.accessToken), refreshToken: Redacted.value(granted.refreshToken), key } satisfies SessionSecrets
+  return try aesGcmSeal(storeKey, utf8(JSON.stringify(secrets)), sessionLabel(tokenHash))
+}
+
+export effect function storeFlow(storeKey: StoreKey, flow: NewFlow, now: number) {
+  const sealed = try aesGcmSeal(storeKey, utf8(JSON.stringify({ verifier: flow.verifier, key: flow.key } satisfies FlowSecrets)), flowLabel(flow.stateHash))
+  try (try D1).batch([
+    sql`DELETE FROM bluesky_flows WHERE expires_at <= ${now}`,
+    sql`DELETE FROM bluesky_sessions WHERE expires_at <= ${now}`,
+    sql`INSERT INTO bluesky_flows (state_hash, browser_hash, sealed, did, data_server, issuer, handle, token_endpoint, auth_nonce, return_to, expires_at) VALUES (${flow.stateHash}, ${flow.browserHash}, ${sealed}, ${flow.did}, ${flow.dataServer}, ${flow.issuer}, ${flow.handle}, ${flow.tokenEndpoint}, ${flow.nonce ?? null}, ${flow.returnTo}, ${now + flowSeconds})`,
+  ])
+}
+
+export effect function claimedFlow(storeKey: StoreKey, stateHash: string, browserHash: string, now: number) {
+  const row = try first(FlowRow, sql`DELETE FROM bluesky_flows WHERE state_hash = ${stateHash} AND browser_hash = ${browserHash} AND expires_at > ${now} RETURNING sealed, did, data_server, issuer, handle, token_endpoint, auth_nonce, return_to`)
+  if (row === undefined) return undefined
+  const secrets = effect { return try flowSecrets(try opened(storeKey, row.sealed, flowLabel(stateHash))) } catch () => undefined
+  if (secrets === undefined) return undefined
+  return { did: row.did, dataServer: row.data_server, issuer: row.issuer, handle: row.handle, verifier: secrets.verifier, key: secrets.key, tokenEndpoint: row.token_endpoint, nonce: row.auth_nonce ?? undefined, returnTo: row.return_to } satisfies Flow
+}
+
+export effect function createSession(storeKey: StoreKey, session: NewSession, now: number) {
+  const sealed = try sealedSession(storeKey, session.tokenHash, session, session.key)
+  try (try D1).run(sql`INSERT INTO bluesky_sessions (token_hash, did, handle, data_server, issuer, token_endpoint, sealed, access_ends_at, auth_nonce, created_at, expires_at)
+    VALUES (${session.tokenHash}, ${session.did}, ${session.handle}, ${session.dataServer}, ${session.issuer}, ${session.tokenEndpoint}, ${sealed}, ${session.accessEndsAt}, ${session.authNonce ?? null}, ${now}, ${sessionEnd(now)})`)
+}
+
+export effect function endSession(tokenHash: string) {
+  try (try D1).run(sql`DELETE FROM bluesky_sessions WHERE token_hash = ${tokenHash}`)
+}
+
+export effect function liveSession(storeKey: StoreKey, tokenHash: string, now: number) {
+  const row = try first(SessionRow, sql`SELECT did, handle, data_server, issuer, token_endpoint, sealed, access_ends_at, auth_nonce, data_nonce, version FROM bluesky_sessions WHERE token_hash = ${tokenHash} AND expires_at > ${now}`)
+  if (row === undefined) return undefined
+  const secrets = effect { return try sessionSecrets(try opened(storeKey, row.sealed, sessionLabel(tokenHash))) } catch () => undefined
+  if (secrets === undefined) return undefined
+  return {
+    did: row.did,
+    handle: row.handle,
+    dataServer: row.data_server,
+    issuer: row.issuer,
+    tokenEndpoint: row.token_endpoint,
+    key: secrets.key,
+    accessToken: Redacted.make(secrets.accessToken),
+    refreshToken: Redacted.make(secrets.refreshToken),
+    accessEndsAt: row.access_ends_at,
+    authNonce: row.auth_nonce ?? undefined,
+    dataNonce: row.data_nonce ?? undefined,
+    version: row.version,
+  } satisfies Session
+}
+
+export effect function claimRefresh(tokenHash: string, version: number, now: number) {
+  const changed = try (try D1).run(sql`UPDATE bluesky_sessions SET refresh_claimed_until = ${now + refreshClaimSeconds} WHERE token_hash = ${tokenHash} AND version = ${version} AND refresh_claimed_until <= ${now}`)
+  return changed === 1
+}
+
+export effect function storeRefreshed(storeKey: StoreKey, tokenHash: string, session: Session, granted: Granted) {
+  const sealed = try sealedSession(storeKey, tokenHash, granted, session.key)
+  try (try D1).run(sql`UPDATE bluesky_sessions SET sealed = ${sealed}, access_ends_at = ${granted.accessEndsAt}, auth_nonce = ${granted.authNonce ?? null}, version = version + 1, refresh_claimed_until = 0 WHERE token_hash = ${tokenHash} AND version = ${session.version}`)
+  return { ...session, ...granted, version: session.version + 1 } satisfies Session
+}
+
+export effect function keepDataNonce(tokenHash: string, nonce: string) {
+  try (try D1).run(sql`UPDATE bluesky_sessions SET data_nonce = ${nonce} WHERE token_hash = ${tokenHash}`)
+}

@@ -4,6 +4,7 @@ import type { Driver, Options } from "../../gen/slopbot__closureActivation.confo
 import type { Event } from "../../gen/slopbot__closureActivation.ts";
 import { activationLedger } from "../../src/activation/config.vibe";
 import { settled } from "../support/settled.ts";
+import { signedIn } from "../../src/sender.auth.vibe";
 
 const runtime = ManagedRuntime.make(Layer.empty);
 
@@ -17,8 +18,8 @@ export const driver: Driver & AsyncDisposable = {
   reset: async () => {
     ledger = await runtime.runPromise(activationLedger());
   },
-  dispatch: (_key, event: Event, by) => settled(ledger.send(event, sender(by)), runtime),
-  receive: (_key, raw, by) => settled(ledger.receive(raw, sender(by)), runtime),
+  dispatch: (_key, event: Event, by) => settled(ledger.send(event, signedIn(sender(by))), runtime),
+  receive: (_key, raw, by) => settled(ledger.receive(raw, signedIn(sender(by))), runtime),
   observe: () => runtime.runPromise(ledger.get()),
   [Symbol.asyncDispose]: () => runtime.dispose(),
 };
