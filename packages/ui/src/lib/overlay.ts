@@ -4,7 +4,7 @@ import { cn } from "./cn.ts";
 export const popover = "z-modal rounded-md border border-border bg-popover text-popover-foreground shadow-panel";
 
 /** The dimmed page behind a modal. */
-export const overlay = "fixed inset-0 z-modal bg-foreground/50";
+export const overlay = "fixed inset-0 z-modal bg-foreground/50 dark:bg-background/80";
 
 /** The modal panel, centred over the overlay and inset from a phone's edges. */
 export const panel = cn(popover, "fixed top-1/2 left-1/2 flex w-[calc(100%-2rem)] max-w-md -translate-1/2 flex-col gap-4 rounded-lg p-6 outline-none");

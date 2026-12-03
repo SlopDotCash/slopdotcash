@@ -10,7 +10,7 @@ import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
 import { type ControlKind, type Focus, heightPx, type Motion, moves, type Shown, showsRing, targetPx } from "../gen/ui.ts";
 import {
-  Button, Checkbox, ConfirmDialog, CopyButton, Dialog, DialogContent, DialogTitle, Disclosure, FileField, Identity, Input, NavTab, NavTabs, Pagination,
+  Button, Checkbox, ConfirmDialog, CopyButton, Dialog, DialogContent, DialogTitle, DialogTrigger, Disclosure, FileField, Identity, Input, NavTab, NavTabs, Pagination,
   Progress, RadioGroup, SegmentedControl, Select, SiteFooter, Skeleton, Spinner, Switch, Table, TableHead, TableHeader, TableRow, Textarea, useConfirmation,
 } from "../src/index.ts";
 
@@ -87,13 +87,42 @@ it('locks the page with external styles and keeps confirmation modal (spec/ui/co
   expect(scroll()).toBe(before.scroll);
 });
 
+it('locks the page with external styles when a dialog opens and stands still under reduced motion (spec/ui/index.md, "A shown control stands still under reduced motion, and keyboard focus shows its ring")', async () => {
+  const host = await show(
+    <div className="min-h-[200vh]">
+      <Dialog>
+        <DialogTrigger asChild><Button>Open details</Button></DialogTrigger>
+        <DialogContent><DialogTitle>Details</DialogTitle></DialogContent>
+      </Dialog>
+    </div>,
+  );
+  const trigger = host.querySelector("button")!;
+  const scroll = () => getComputedStyle(document.documentElement).overflowY;
+  const before = { styles: document.head.querySelectorAll("style").length, scroll: scroll() };
+
+  await act(() => userEvent.click(trigger));
+  await expect.poll(() => document.querySelector('[role="dialog"]')).not.toBeNull();
+  expect(document.head.querySelectorAll("style")).toHaveLength(before.styles);
+  expect(scroll()).toBe("hidden");
+  expect(getComputedStyle(document.querySelector("[data-modal-dialog]")!).animationName).toBe("ui-panel-in");
+  expect(parseFloat(getComputedStyle(document.querySelector("[data-modal-dialog]")!).animationDuration)).toBeGreaterThan(0);
+
+  await motion("reduce");
+  expect(getComputedStyle(document.querySelector("[data-modal-overlay]")!).animationName).toBe("none");
+  expect(getComputedStyle(document.querySelector("[data-modal-dialog]")!).animationName).toBe("none");
+
+  await act(() => userEvent.keyboard("{Escape}"));
+  await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull();
+  expect(scroll()).toBe(before.scroll);
+});
+
 /** The primitive of each kind (spec/ui/index.md, "Each control kind has one primitive, and every component has stories"), as a page would show it. */
 const samples: Record<ControlKind, ReactNode> = {
   Action: <Button size="sm">Save</Button>,
   Text: <Input aria-label="Name" />,
   LongText: <Textarea aria-label="Reason" />,
   Choice: <Select aria-label="Network"><option>Base</option></Select>,
-  OneOf: <RadioGroup legend="Network" options={[{ value: "base", label: "Base" }]} />,
+  OneOf: <RadioGroup legend="Network" options={[{ value: "base", label: "Base" }, { value: "solana", label: "Solana" }]} />,
   ViewSwitch: <SegmentedControl aria-label="Period" options={[{ value: "month", label: "Month" }, { value: "year", label: "Year" }]} value="month" onValueChange={nothing} />,
   Toggle: <Switch aria-label="Email" />,
   Check: <Checkbox aria-label="Agree" />,
@@ -182,7 +211,7 @@ it("can hit every control anywhere in a 44px square centered on it", async () =>
     "the close button of a dialog": <Dialog open><DialogContent><DialogTitle>Settings</DialogTitle></DialogContent></Dialog>,
     "a tab of the navigation": <NavTabs label="Main"><NavTab href="/how-it-works">How It Works</NavTab></NavTabs>,
     "a sorting column header": <Table label="Points"><TableHeader><TableRow><TableHead onSort={nothing}>#</TableHead></TableRow></TableHeader></Table>,
-    "a link of the footer": <SiteFooter><a href="mailto:hello@slop.cash">X</a></SiteFooter>,
+    "a link of the footer": <SiteFooter><a href="mailto:hello@slop.cash">X</a><a href="/privacy">Privacy</a></SiteFooter>,
     "a contributor's name": <Identity login="ab" href="/contributors/ab" />,
   };
   const missed: string[] = [];

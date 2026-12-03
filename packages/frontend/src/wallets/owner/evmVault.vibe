@@ -11,7 +11,7 @@ import { networkLabel } from "../../kernels/assetText.ts"
 import { WalletFailed } from "../core/discovery.vibe"
 import { type EvmConnection, evmChainId, evmRequest, offChainMessage, reachChain, requireSelected, sendTransaction } from "../core/evm.vibe"
 import { failureOf } from "../core/injected.ts"
-import { type Call, type Operation, type Step, type VaultCallTerms, type VaultReview, allowanceData, balanceOfData, batchCalls, batchPlan, callPlan, codeBytes, hexQuantity, quantityValue, samePlannedCall, transferCall, wordValue } from "./evmCalls.ts"
+import { type Call, type Operation, type Step, type VaultCallTerms, type VaultReview, allowanceData, balanceOfData, batchCalls, batchPlan, callPlan, codeBytes, coversApproval, hexQuantity, quantityValue, samePlannedCall, transferCall, wordValue } from "./evmCalls.ts"
 import { type BatchReport, type ExpectedCall, type WalletReceipt, atomicSupported, batchReferenceOf, batchRefusedCode, batchReport, blockHashOf, blockNumberOf, canonicalReceipt, canonicalReceiptAtIndex, expectedOf, isTransactionHash, matchesCall, receiptOf, receiptStatus, transactionOf, vaultEvents } from "./evmEvidence.ts"
 import { type DeploymentCheck, deploymentCheck, settled } from "./ownerDecisions.ts"
 import { pledgedFundsRefusal } from "./pledgeRefusals.ts"
@@ -306,13 +306,14 @@ effect function settledReceipt(connection: EvmConnection, receipt: WalletReceipt
   return outcome
 }
 
-export effect function readWalletTransaction(connection: EvmConnection, vault: EvmVault, hash: string, expected: ExpectedCall, finalityRequired: boolean) {
+export effect function readWalletTransaction(connection: EvmConnection, vault: EvmVault, hash: string, expected: ExpectedCall, finalityRequired: boolean, approval?: bigint) {
   try requireVaultWallet(connection, vault)
   if (!isTransactionHash(hash)) throw refused(evmVaultMessages.enterHash)
   const receipt = receiptOf(try evmRequest(connection, "eth_getTransactionReceipt", [hash]))
   if (receipt === undefined) return { status: "pending", receipt: undefined } satisfies ReadTransaction
   const transaction = transactionOf(try evmRequest(connection, "eth_getTransactionByHash", [hash]))
-  if (transaction === undefined || !matchesCall(transaction, expected)) throw refused(evmVaultMessages.mismatch)
+  const input = transaction !== undefined && approval !== undefined && coversApproval(termsOf(vault), approval, transaction.input) ? transaction.input : expected.input
+  if (transaction === undefined || !matchesCall(transaction, { ...expected, input })) throw refused(evmVaultMessages.mismatch)
   return { status: try settledReceipt(connection, receipt, hash, finalityRequired), receipt } satisfies ReadTransaction
 }
 
@@ -347,7 +348,7 @@ export effect function checkTransfer(connection: EvmConnection, vault: EvmVault,
   const native = termsOf(vault).native
   if (step !== "send" && native) throw refused(evmVaultMessages.noApprovalNative)
   const planned = try plannedTransfer(vault, operation, step, gross, plan)
-  const read = try readWalletTransaction(connection, vault, hash, expectedOf(planned), step === "send")
+  const read = try readWalletTransaction(connection, vault, hash, expectedOf(planned), step === "send", step === "approve" ? gross : undefined)
   if (step !== "send") return approvalCheck(read) satisfies TransferCheck
   if (operation === "deposit") return try depositEvidence(connection, vault, planned.from, gross, read)
   if (read.receipt === undefined || read.status === "pending") return "pending" satisfies TransferCheck

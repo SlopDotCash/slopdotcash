@@ -6,7 +6,7 @@ import { type SlopRate, SubmissionFeeRates } from "@repo/ports/backend"
 import { slopShareBps } from "../../gen/backend__submissionFeeTerms.effect.vibe"
 import type { Mode, Sender } from "../../gen/fees__runtime.ts"
 import type { Event, RateChange, RateLedger, RateWindow } from "../../gen/fees__submissionFeeRate.ts"
-import { ageOf, apply, hourMs, initial, newestRate, nextHourStart, nextRate, noRow } from "../../gen/fees__submissionFeeRate.effect.vibe"
+import { Rejected, ageOf, apply, hourMs, initial, newestRate, nextHourStart, nextRate, noRow } from "../../gen/fees__submissionFeeRate.effect.vibe"
 import type { SubmissionFeeConfig } from "./config.vibe"
 import { readPoolRate } from "./price.vibe"
 import { signedIn } from "../sender.auth.vibe"
@@ -134,7 +134,9 @@ export effect function averagesAt(at: number, label: string, rateInForce: string
 }
 
 export effect function send(ledger: RateLedger, fact: RateFact, by: Sender, label: string) {
-  const next = try apply(ledger, eventOf(fact), signedIn(by))
+  const event = eventOf(fact)
+  if (by !== "ReleaseWorkflow" && by !== "Worker") throw new Rejected({ event, state: ledger, by })
+  const next = try apply(ledger, event, signedIn(by))
   const db = try D1
   if (fact.type === "storeReading") {
     const at = try isoAt(ledger.clock)

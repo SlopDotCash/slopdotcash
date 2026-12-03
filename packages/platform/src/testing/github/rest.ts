@@ -225,6 +225,7 @@ export function pullJson(authority: string, world: GitHubWorld, pull: Pull) {
     labels: pull.labels.map((label) => labelJson(authority, repo, label)),
     assignees: pull.assignees.map((account) => userJson(authority, account)),
     requested_reviewers: pull.requestedReviewers.map((account) => userJson(authority, account)),
+    requested_teams: [],
     draft: pull.draft,
     created_at: pull.createdAt,
     updated_at: pull.updatedAt,

@@ -1221,6 +1221,8 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
       for (const path of ["/", "/sponsors"]) {
         const answer = try area.get(path)
         try same([answer.status, head(answer), answer.headers.vary, answer.headers["cache-control"]], [200, techHead, "Host", "public, max-age=0, no-transform"])
+        const headed = try area.request(path, { method: "HEAD" })
+        try same([headed.status, headed.body, headed.headers.vary, headed.headers["cache-control"]], [200, "", "Host", "public, max-age=0, no-transform"])
       }
       const image = try area.get("/og-slop-tech.png")
       try same([image.headers["content-type"], image.headers.vary], ["image/png", undefined])
@@ -1237,6 +1239,8 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
       try same(String(home.body).includes(`"send":{"to":"/cdn-cgi/rum"}`), true)
       const sponsors = try area.get("/sponsors")
       try same(head(sponsors), { ...sponsorHead, beacon: true })
+      const headed = try area.request("/", { method: "HEAD" })
+      try same([headed.status, headed.body, headed.headers.vary, headed.headers["cache-control"]], [200, "", undefined, "public, max-age=0, no-transform"])
     })
   })
 

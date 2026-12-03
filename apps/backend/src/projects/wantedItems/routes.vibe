@@ -1,7 +1,8 @@
 // spec/backend/wantedItems.md, "Story: Post the work a project wants on Slop"; spec/backend/wantedItems.md, "Only a current owner adds an item, to a repository the project lists, with a title and a description"; spec/backend/wantedItems.md, "An open item is finished once, as done or withdrawn, and then never changes"; spec/backend/wantedItems.md, "A write is a same-origin JSON request from a current owner naming an action"; spec/backend/wantedItems.md, "Story: Find the wanted work of a project"; spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"
 import { DatabaseFailure, databaseTemporarilyUnavailable } from "@repo/platform/d1"
-import { type Actor, Refused, handleRaw, json, jsonBody } from "@repo/platform/http"
+import { type Actor, Refused, admission, handleRaw, json, jsonBody } from "@repo/platform/http"
 import { cacheControl } from "@repo/platform/route"
+import { unbanned } from "../../../gen/backend__projectComposition.effect.vibe"
 import { descriptionFits, mayAdd, titleFits } from "../../../gen/backend__wantedItems.effect.vibe"
 import { currentPath } from "../../authority/live.vibe"
 import { getWantedItems as readRows, postWantedItems as writeRows } from "../../client/refusals.vibe"
@@ -11,6 +12,9 @@ import { currentAuthority } from "../owner/routes.vibe"
 import { storedProject } from "../owner/records.vibe"
 import { type Json, objectOf } from "../owner/revisionChanges.ts"
 import { projectRead } from "../public/reads.vibe"
+import { idOf } from "../store/codec.vibe"
+import { accountStanding } from "../store/facts.vibe"
+import { loadProject } from "../store/store.vibe"
 import { type ItemRow, addItem, finishItem, openCount, openItems } from "./store.vibe"
 
 interface Row {
@@ -55,6 +59,11 @@ effect function ownedProject(projectId: string, actor: Actor) {
   const authority = current.checked.authority
   if (authority.state === "retry") throw refused(writeRows.githubUnavailable)
   if (authority.state !== "verified" || current.mismatch !== undefined) throw refused(writeRows.ownerRequired)
+  const by = idOf(actor.githubId)
+  const state = (try loadProject(projectId)).state
+  const account = try accountStanding({ actor: by, steward: state.project.steward })
+  if (account.actorBan === "BanUnavailable" || account.stewardBan === "BanUnavailable") throw new Refused(admission.service)
+  if (!unbanned(by, account.steward, account) || state.security.restriction !== "Clear" || project.manifest.listingTier === "retired") throw refused(writeRows.ownerRequired)
   return listedPaths(project.manifest)
 }
 

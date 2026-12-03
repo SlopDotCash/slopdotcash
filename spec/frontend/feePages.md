@@ -277,7 +277,11 @@ pure def stepNoSecondPaymentWithinHour(before: PayFlow, after: PayFlow): bool =
 
 The chain reader checks the saved request against the reviewed way. A
 transaction must come from the connected wallet, to the reviewed contract or
-token, with the reviewed call and no native value. An approval or allowance
+token, with the reviewed call and no native value. An approval whose amount
+the payer raised in the wallet ("edit spending cap") is still the reviewed
+call when it approves the reviewed contract on the reviewed token for at
+least the amount due; a lower amount, another spender or another token does
+not match. An approval or allowance
 reset settles at canonical inclusion, as in the
 [batched deposit](./batchedDeposit.md) (`approvalSettled`), moves no funds
 and opens the deposit's review. A deposit is Received once the contract's

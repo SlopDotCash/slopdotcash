@@ -15,7 +15,7 @@ export type JwtFields = Readonly<Record<string, unknown>>;
 
 const es256 = { name: "ECDSA", namedCurve: "P-256" } as const;
 const signing = { name: "ECDSA", hash: "SHA-256" } as const;
-const coordinate = /^[A-Za-z0-9_-]{43}$/u;
+const coordinate = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/u;
 
 /** @throws {never} */
 function base64url(bytes: Uint8Array): string {
@@ -63,7 +63,7 @@ export async function sha256Base64url(text: string): Promise<string> {
 }
 
 export async function thumbprintOf(key: PublicJwk): Promise<string> {
-  return sha256Base64url(`{"crv":"P-256","kty":"EC","x":"${key.x}","y":"${key.y}"}`);
+  return sha256Base64url(JSON.stringify({ crv: "P-256", kty: "EC", x: key.x, y: key.y }));
 }
 
 export async function generatedPrivateJwk(): Promise<PrivateJwk> {

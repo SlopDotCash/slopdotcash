@@ -1,0 +1,109 @@
+// spec/backend/blueskyReply.md, "An account is found from its handle, and only one whose data server names a single authorization server is signed in"; spec/backend/blueskyReply.md, "A token is kept only for the account the sign-in started for and from the issuer that account's data server still names"; spec/backend/blueskyReply.md, "A sign-in flow lives ten minutes and only the browser that started it finishes it"; spec/backend/tangledLink.md, "A link asks for identity only and never a wider scope"; spec/backend/tangledLink.md, "Only a signed-in member starts a link, and only that member's sign-in finishes it"
+import { sha256Hex } from "@repo/platform/crypto"
+import { json, refuse } from "@repo/platform/http"
+import { flowSeconds, tokenAccepted } from "../../gen/backend__blueskyReply.effect.vibe"
+import { type PrivateJwk, generatedPrivateJwk } from "../bluesky/es256.ts"
+import { type Client, type Failed, type Identity, type Tokens, accountOf, identityOf, pushedRequest, redeemedCode } from "../bluesky/oauth.vibe"
+import type { ReplyClient } from "../bluesky/settings.vibe"
+import { blueskyClientMetadata } from "../client/bluesky.vibe"
+import { challengeOf, randomText } from "../identity/pkce.vibe"
+import { type Counted, retryAfterSeconds } from "../identity/rateWindow.vibe"
+
+export interface SignInAsk {
+  readonly scope: string
+  readonly callbackPath: string
+  readonly flowCookie: string
+  readonly unavailable: string
+  readonly unsupported: string
+}
+
+export interface FinishingFlow {
+  readonly did: string
+  readonly issuer: string
+  readonly tokenEndpoint: string
+  readonly key: PrivateJwk
+  readonly nonce: string | undefined
+  readonly verifier: string
+}
+
+export type SignInEnd = { readonly kind: "cancelled" | "failed" | "unsupported" } | { readonly kind: "accepted"; readonly tokens: Tokens; readonly identity: Identity }
+
+export const secretShape = /^[A-Za-z0-9_-]{43}$/u
+export const noStore = { "cache-control": "no-store" }
+export const originForbidden = refuse(403, "origin_forbidden", "Requests must come from this site")
+const longestCode = 2048
+
+export function cookie(name: string, value: string, seconds: number) {
+  return `${name}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${seconds}`
+}
+
+export function limited(counted: Counted, now: number, message: string) {
+  return json({ error: "rate_limited", message }, 429, { ...noStore, "retry-after": String(retryAfterSeconds(counted, now)) })
+}
+
+export effect function siteOrigin() {
+  return new URL((try HttpServerRequest.HttpServerRequest).originalUrl).origin
+}
+
+export effect function clientOf(signer: ReplyClient) {
+  return { id: `${try siteOrigin()}${blueskyClientMetadata.path}`, reply: signer } satisfies Client
+}
+
+export effect function warned(failure: Failed) {
+  try Effect.logWarning("[Slop atproto] Request failed", { stage: failure.stage, status: failure.status })
+}
+
+export effect function begunSignIn(signer: ReplyClient, typed: string, ask: SignInAsk) {
+  const unavailable = refuse(503, "temporarily_unavailable", ask.unavailable)
+  const account = try accountOf(typed)
+  if (account.kind === "failed") {
+    try warned(account)
+    throw unavailable
+  }
+  if (account.kind === "notFound") throw refuse(404, "handle_not_found", "No account was found for that handle. Check it and try again.")
+  if (account.kind === "unsupported") throw refuse(422, "server_unsupported", ask.unsupported)
+  const endpoints = account.endpoints
+  const client = try clientOf(signer)
+  const state = try randomText(32)
+  const capability = try randomText(32)
+  const verifier = try randomText(32)
+  const key = try promise(() => generatedPrivateJwk())
+  const pushed = try pushedRequest(client, endpoints, key, { redirectUri: `${try siteOrigin()}${ask.callbackPath}`, state, challenge: try challengeOf(verifier), loginHint: typed.trim().replace(/^@/u, "").toLowerCase(), scope: ask.scope })
+  if (pushed.kind === "failed") {
+    try warned(pushed)
+    throw unavailable
+  }
+  const query = new URLSearchParams({ client_id: client.id, request_uri: pushed.requestUri })
+  return {
+    flow: { stateHash: try sha256Hex(state), browserHash: try sha256Hex(capability), verifier, key, did: account.did, dataServer: account.dataServer, issuer: endpoints.issuer, handle: account.handle, tokenEndpoint: endpoints.token, nonce: pushed.nonce },
+    started: json({ authorizationUrl: `${endpoints.authorize}?${query.toString()}` }, 200, { ...noStore, "set-cookie": cookie(`${ask.flowCookie}_${state}`, capability, flowSeconds) }),
+  }
+}
+
+export effect function presentedFlow(query: URLSearchParams, flowCookie: string) {
+  const state = query.get("state") ?? ""
+  const name = secretShape.test(state) ? `${flowCookie}_${state}` : undefined
+  const capability = name === undefined ? "" : (try HttpServerRequest.HttpServerRequest).cookies[name] ?? ""
+  const cleared = name === undefined ? undefined : cookie(name, "", 0)
+  const hashes = secretShape.test(capability) ? { stateHash: try sha256Hex(state), browserHash: try sha256Hex(capability) } : undefined
+  return { hashes, cleared }
+}
+
+export effect function finishedSignIn(signer: ReplyClient, flow: FinishingFlow, query: URLSearchParams, ask: Pick<SignInAsk, "scope" | "callbackPath">) {
+  if (query.has("error")) return { kind: "cancelled" } satisfies SignInEnd
+  const code = query.get("code") ?? ""
+  if (query.get("iss") !== flow.issuer || code === "" || code.length > longestCode) return { kind: "failed" } satisfies SignInEnd
+  const tokens = try redeemedCode(try clientOf(signer), flow.issuer, flow.tokenEndpoint, flow.key, flow.nonce, { code, redirectUri: `${try siteOrigin()}${ask.callbackPath}`, verifier: flow.verifier, scope: ask.scope })
+  if (tokens.kind === "failed") {
+    try warned(tokens)
+    return { kind: "failed" } satisfies SignInEnd
+  }
+  const identity = try identityOf(flow.did)
+  if (identity.kind === "failed") try warned(identity)
+  if (identity.kind !== "identity") return { kind: identity.kind === "unsupported" ? "unsupported" : "failed" } satisfies SignInEnd
+  if (!tokenAccepted(flow.did, tokens.did, flow.issuer, query.get("iss") ?? "", identity.issuer)) {
+    try warned({ kind: "failed", stage: "token_account", refused: true })
+    return { kind: "failed" } satisfies SignInEnd
+  }
+  return { kind: "accepted", tokens, identity } satisfies SignInEnd
+}

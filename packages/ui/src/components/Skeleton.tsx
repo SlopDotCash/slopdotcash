@@ -12,7 +12,7 @@ export type SkeletonProps = Omit<ComponentProps<"span">, "children"> & {
   label?: string;
 };
 
-const bar = "block rounded-md bg-muted motion-safe:animate-pulse";
+const bar = "block rounded-md bg-muted-foreground/22 motion-safe:animate-pulse";
 
 const Bar = ({ className }: { className?: string }) => <span aria-hidden className={cn("h-4 w-full", bar, className)} />;
 

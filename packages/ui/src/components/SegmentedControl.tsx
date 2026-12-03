@@ -28,7 +28,7 @@ export function SegmentedControl({ options, value, onValueChange, disabled = fal
       type="single"
       value={value}
       onValueChange={(next) => next && onValueChange(next)}
-      className={cn("inline-flex gap-1 rounded-md border border-input bg-background p-1", className)}
+      className={cn("inline-flex max-w-full flex-wrap gap-1 rounded-md border border-input bg-background p-1", className)}
       {...props}
       {...controlState(disabled)}
     >
@@ -40,7 +40,7 @@ export function SegmentedControl({ options, value, onValueChange, disabled = fal
             focusRing,
             inactive,
             target,
-            "h-10 rounded-sm px-3 text-sm text-muted-foreground transition-colors duration-fast hover:text-foreground data-[state=on]:bg-secondary data-[state=on]:font-semibold data-[state=on]:text-secondary-foreground motion-reduce:transition-none",
+            "h-10 rounded-sm px-3 text-sm text-muted-foreground transition-colors duration-fast ease-standard hover:text-foreground data-[state=on]:bg-secondary data-[state=on]:font-semibold data-[state=on]:text-secondary-foreground motion-reduce:transition-none",
           )}
         >
           {option.label}

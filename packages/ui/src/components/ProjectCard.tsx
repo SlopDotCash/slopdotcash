@@ -59,7 +59,7 @@ export function ProjectCard({ children, name, image, icon, lazy = false, descrip
           {icon ? <>{icon}{" "}</> : null}
           {name}
         </CardTitle>
-        {link ? <ArrowRight aria-hidden className="size-6 shrink-0 text-muted-foreground group-hover:text-primary" /> : null}
+        {link ? <ArrowRight aria-hidden className="size-6 shrink-0 text-muted-foreground group-hover:translate-x-0.5 group-hover:text-primary motion-safe:transition-transform motion-safe:duration-fast motion-safe:ease-standard" /> : null}
       </div>
       <div className="flex min-w-0 flex-col gap-4">
         {description ? <p className="max-w-165 text-base leading-summary text-muted-foreground max-md:text-copy xl:text-xl">{description}</p> : null}
@@ -73,7 +73,7 @@ export function ProjectCard({ children, name, image, icon, lazy = false, descrip
             {tags}
           </p>
         ) : null}
-        {lines ? <div className="mt-1.75 flex flex-col gap-5.75 text-sm text-primary-hover">{lines}</div> : null}
+        {lines ? <div className="flex flex-col gap-1 text-sm text-primary-hover">{lines}</div> : null}
         {note ? <p className="text-sm text-muted-foreground">{note}</p> : null}
       </div>
     </Card>

@@ -351,6 +351,8 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
       try call(`${identity}/v1/no-such-route`),
     ].map((answer) => [answer.status, answer.body])
     const preflight = try call(`${identity}/v1/oauth/start`, { method: "OPTIONS", headers: { origin: site, "access-control-request-method": "POST", "access-control-request-headers": "content-type" } })
+    const tracedPreflight = try call(`${identity}/v1/oauth/start`, { method: "OPTIONS", headers: { origin: site, "access-control-request-method": "POST", "access-control-request-headers": "content-type, traceparent, tracestate, baggage, sentry-trace" } })
+    const refusedPreflight = try call(`${identity}/v1/oauth/start`, { method: "OPTIONS", headers: { origin: site, "access-control-request-method": "POST", "access-control-request-headers": "content-type, x-other" } })
 
     try same({
       denied: [deniedCallback.status, deniedCallback.text.includes("The sign-in response was invalid or expired."), deniedPoll],
@@ -369,6 +371,8 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
       unavailable: [unavailable.status, unavailable.body, unavailable.headers["retry-after"]],
       refusals,
       preflight: [preflight.status, preflight.headers["access-control-allow-origin"], preflight.headers["access-control-allow-methods"]],
+      tracedPreflight: [tracedPreflight.status, tracedPreflight.headers["access-control-allow-origin"], tracedPreflight.headers["access-control-allow-headers"], tracedPreflight.headers["access-control-allow-credentials"]],
+      refusedPreflight: [refusedPreflight.status, refusedPreflight.body, refusedPreflight.headers["access-control-allow-origin"]],
     }, {
       denied: [400, true, [410, { error: "callback_failed", message: "Identity sign-in failed; start again" }]],
       stateless: [400, [202, { status: "pending", retryAfterSeconds: 2 }]],
@@ -408,6 +412,8 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
         [404, { error: "not_found" }],
       ],
       preflight: [204, site, "POST"],
+      tracedPreflight: [204, site, "content-type, traceparent, tracestate, baggage, sentry-trace", "true"],
+      refusedPreflight: [403, { error: "headers_not_allowed", message: "These request headers are not allowed" }, site],
     })
   })
 

@@ -28,10 +28,13 @@ export effect function presentedTokenHash() {
   return token === undefined ? "" : try sha256Hex(token)
 }
 
-export effect function sessionMember() {
-  const hash = try presentedTokenHash()
+export effect function memberOfSession(hash: string) {
   if (hash === "") return undefined
   return try first(SessionMember, sql`SELECT m.actor_id, m.github_id, m.login, s.token_hash FROM points_members m JOIN points_sessions s ON s.actor_id = m.actor_id WHERE s.token_hash = ${hash} AND s.expires_at > ${try isoNow()} AND m.closed_at IS NULL`)
+}
+
+export effect function sessionMember() {
+  return try memberOfSession(try presentedTokenHash())
 }
 
 export effect function walletSessionMember() {

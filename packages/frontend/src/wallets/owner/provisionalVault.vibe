@@ -333,7 +333,7 @@ export effect function provisionalVault(storage: SlotStorage | undefined, key: s
   effect function followApproval(connection: EvmConnection, saved: SavedRequest, gross: bigint) {
     if (saved.plan.kind !== "evmDeposit") return try stopped(provisionalMessages.unreadable)
     const call = try plannedTransfer(vault, "deposit", saved.reset ? "reset" : "approve", gross, saved.plan)
-    const read = try readWalletTransaction(connection, vault, saved.hash, expectedOf(call), false)
+    const read = try readWalletTransaction(connection, vault, saved.hash, expectedOf(call), false, saved.reset ? undefined : gross)
     const evidence: ApprovalEvidence = read.status === "finalized" ? "ApprovalFinal" : read.status === "included" ? "ApprovalIncluded" : read.status === "failed" ? "ApprovalFailed" : "ApprovalPending"
     const state = try machine.get()
     if (canReadApproval(state, evidence, "chain")) try sent({ type: "readApproval", approvalRead: evidence }, "chain")

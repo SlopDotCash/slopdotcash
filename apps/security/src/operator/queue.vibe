@@ -46,7 +46,6 @@ export type SecurityQueueAnswer =
   | { readonly ran: false; readonly reason: "daily-limit" | "none-eligible" | "not-started"; readonly routed: number }
 
 const routeLimit = 5
-const routeRotationMs = 1000
 
 schema OpenRow {
   id: string
@@ -62,6 +61,10 @@ schema DailyCount {
   n: number
 }
 
+schema RoutingCursor {
+  start: number
+}
+
 schema ScreeningRow {
   submission_id: string
   project_id: string
@@ -75,8 +78,8 @@ schema ScreeningRow {
 
 effect function openReports() {
   return try rows(OpenRow, sql`SELECT c.id, c.project_id, c.created_at,
-      (i.case_id IS NULL OR COALESCE(i.review_decision, '') = 'forward'
-        OR (i.review_decision IS NULL AND i.screening_state = 'legitimate')) AS analyzable,
+      COALESCE(i.case_id IS NULL OR i.review_decision = 'forward'
+        OR (i.review_decision IS NULL AND i.screening_state = 'legitimate'), 0) AS analyzable,
       (SELECT COUNT(*) FROM security_case_analyses a
         WHERE a.case_id = c.id AND COALESCE(a.report_version, 1) = COALESCE(i.report_version, 1)) AS attempts,
       (SELECT a.state FROM security_case_analyses a
@@ -165,15 +168,22 @@ effect function utcDayStart(nowMs: number) {
   return `${(try isoAt(nowMs)).slice(0, 10)}T00:00:00.000Z`
 }
 
-export function routingWindow<Row>(unrouted: ReadonlyArray<Row>, nowMs: number) {
+export function routingWindow<Row>(unrouted: ReadonlyArray<Row>, start: number) {
   if (unrouted.length <= routeLimit) return unrouted
-  const start = (Math.floor(nowMs / routeRotationMs) * routeLimit) % unrouted.length
-  return [...unrouted.slice(start), ...unrouted.slice(0, start)].slice(0, routeLimit)
+  const offset = start % unrouted.length
+  return [...unrouted.slice(offset), ...unrouted.slice(0, offset)].slice(0, routeLimit)
 }
 
-effect function routeUnrouted(found: ReadonlyArray<ScreeningRow>, nowMs: number) {
+effect function routingStart() {
+  const claimed = try first(RoutingCursor, sql`INSERT INTO security_routing_cursor(id, next_start) VALUES(1, ${routeLimit}) ON CONFLICT(id) DO UPDATE SET next_start = next_start + ${routeLimit} RETURNING next_start - ${routeLimit} AS start`)
+  return claimed?.start ?? 0
+}
+
+effect function routeUnrouted(found: ReadonlyArray<ScreeningRow>) {
+  const unrouted = found.filter((entry) => entry.unrouted === 1)
+  const window = unrouted.length <= routeLimit ? unrouted : routingWindow(unrouted, try routingStart())
   let routed = 0
-  for (const row of routingWindow(found.filter((entry) => entry.unrouted === 1), nowMs)) {
+  for (const row of window) {
     const after = routeQualified(row.submission_id, row.project_id) catch effect () => {
       try Effect.logError("security queue: routing failed", { submissionId: row.submission_id })
       return undefined
@@ -216,7 +226,7 @@ effect function screeningRetry(found: ReadonlyArray<ScreeningRow>, nowMs: number
 export effect function runSecurityQueueRetry() {
   const nowMs = try Clock.currentTimeMillis
   const found = try openScreenings()
-  const routed = try routeUnrouted(found, nowMs)
+  const routed = try routeUnrouted(found)
   const started = try startedToday(nowMs)
   if (started.screenings < DAILY_ATTEMPT_LIMIT) {
     const phase = try screeningRetry(found, nowMs)

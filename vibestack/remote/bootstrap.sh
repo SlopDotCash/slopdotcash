@@ -29,7 +29,7 @@ install_node() {
   (
     trap 'rm -rf "$stage" "$stage.old"' EXIT
     chmod 755 "$stage"
-    curl -fsSL "https://nodejs.org/dist/$want/node-$want-linux-$arch.tar.xz" | tar -xJ -C "$stage" --strip-components 1
+    curl -fsSL --retry 3 --retry-all-errors "https://nodejs.org/dist/$want/node-$want-linux-$arch.tar.xz" | tar -xJ -C "$stage" --strip-components 1
     # npm starts through `env node`, and installs into the prefix of the Node
     # it finds. Node 25+ no longer bundles corepack; pnpm 10 switches itself
     # to the version a project's packageManager field pins.
@@ -111,7 +111,7 @@ cmd_bootstrap() {
   fi
   # Services and `systemd-run --user` need a user manager that outlives SSH sessions.
   if command -v loginctl >/dev/null && [ -d /run/systemd/system ]; then
-    sudo -n loginctl enable-linger "$USER" >/dev/null 2>&1 || true
+    sudo -n loginctl enable-linger "${USER:-$(id -un)}" >/dev/null 2>&1 || true
   fi
   # Mirror the laptop's home path (e.g. /Users/me) so worktree paths match.
   if [ -n "$laptop_home" ] && [[ "$laptop_home" =~ ^/[A-Za-z0-9._/-]+$ ]] && [ ! -w "$laptop_home" ]; then
