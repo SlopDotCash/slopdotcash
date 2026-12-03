@@ -608,9 +608,8 @@ export effect function createHistoricalSnapshot(collection: Collection, pin: His
 }
 
 function messageOf(error: { readonly _tag: string }) {
-  const fields: Readonly<Record<string, unknown>> = { ...error }
   for (const key of ["message", "reason"]) {
-    const value = fields[key]
+    const value: unknown = Reflect.get(error, key)
     if (typeof value === "string" && value !== "") return value
   }
   return error._tag

@@ -34,6 +34,7 @@ interface Read {
   readonly status: number
   readonly cache: string | null
   readonly body: unknown
+  readonly allow: string | null
 }
 
 const origin = "https://slop.test"
@@ -79,7 +80,7 @@ effect function ask(world: World, path: string, method = "GET") {
   const response = try promise(() => site.fetch(request as unknown as globalThis.Request, { SLOP_DB: world.db, ASSETS: assets }, context))
   const text = try promise(() => response.text())
   const body: unknown = text === "" ? null : try orDie(Effect.try(() => JSON.parse(text) as unknown))
-  return { status: response.status, cache: response.headers.get("cache-control"), body } satisfies Read
+  return { status: response.status, cache: response.headers.get("cache-control"), body, allow: response.headers.get("allow") } satisfies Read
 }
 
 function way(network: string, symbol: string, amount: string) {
@@ -93,7 +94,7 @@ function reportWay(amount: string) {
   return { network: slop.network, chainId: slop.chainId, token: slop.token, symbol: slop.symbol, decimals: slop.decimals, amount, contract: slop.contract, keptTo: slop.keptTo }
 }
 
-const rateBody = (current: unknown, previous: unknown) => ({ status: 200, cache: served, body: { schema: "slop-submission-fee-rate-v1", slopShareBps: 5000, rate: current, previous } })
+const rateBody = (current: unknown, previous: unknown) => ({ status: 200, cache: served, body: { schema: "slop-submission-fee-rate-v1", slopShareBps: 5000, rate: current, previous }, allow: null })
 
 layer(Layer.empty, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
   it.effect('The SLOP rate is null until one is in force, a rate of the next hour waits for it, and the previous rate is shown only during its 48 hours (spec/backend/submissionFeeTerms.md, "A SLOP rate is in force from its own hour, and the previous one still counts for 48 hours")', () => Effect.scoped(effect {
@@ -125,7 +126,7 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "180 seconds" })((it) =
     )
   }))
 
-  it.effect('An unpaid pull request lists each way to pay what was asked, SLOP only once a rate is in force; a paid one shows its deposit and nothing more is due; no row, a malformed path and a write are refused (spec/fees/submissionFeeDeposits.md, "A deposit pays its pull request only when it meets every term, and only one deposit pays it"; spec/backend/submissionFeeTerms.md, "A SLOP rate is in force from its own hour, and the previous one still counts for 48 hours")', () => Effect.scoped(effect {
+  it.effect('An unpaid pull request lists each way to pay what was asked, SLOP only once a rate is in force; a paid one shows its deposit and nothing more is due; no row, a malformed path and a wrong method are refused, the refusal naming the methods the path serves (spec/fees/submissionFeeDeposits.md, "A deposit pays its pull request only when it meets every term, and only one deposit pays it"; spec/backend/submissionFeeTerms.md, "A SLOP rate is in force from its own hour, and the previous one still counts for 48 hours")', () => Effect.scoped(effect {
     const world = try opened("fees-submission-fee-reads-items")
     try seed(world, [
       sql`INSERT INTO submission_fee_items (repository_id, pull_number, project_id, item, stable_minor, asked_at) VALUES (4242, 7, 'acme', ${pullItem}, '3000000', '2026-12-05T10:00:00.000Z')`,
@@ -146,6 +147,9 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "180 seconds" })((it) =
     const refused: Array<Read> = []
     for (const path of refusedPaths) refused.push(try ask(world, path))
     const write = try ask(world, "/api/v1/submission-fee/rate", "POST")
+    const removed = try ask(world, "/api/v1/submission-fee/items/4242/7", "DELETE")
+    const solanaWrite = try ask(world, "/api/v1/submission-fee/solana", "PUT")
+    const solanaRead = try ask(world, "/api/v1/submission-fee/solana")
     const head = try ask(world, "/api/v1/submission-fee/items/4242/7", "HEAD")
     const solanaWay = {
       network: SOLANA_SUBMISSION_FEE_NETWORK,
@@ -160,21 +164,25 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "180 seconds" })((it) =
     }
     const stable = [way("base-mainnet", "USDC", "3000000"), way("robinhood-mainnet", "USDG", "3000000")]
     try same(
-      { beforeRate, atRate, paid, refused, write, head: { status: head.status, cache: head.cache, body: head.body } },
+      { beforeRate, atRate, paid, refused, write, removed, solanaWrite, solanaRead, head: { status: head.status, cache: head.cache, body: head.body } },
       {
-        beforeRate: { status: 200, cache: served, body: { ...unpaid, due: [...stable, solanaWay] } },
-        atRate: { status: 200, cache: served, body: { ...unpaid, due: [...stable, way("robinhood-mainnet", "SLOP", "110000000000000000000"), solanaWay] } },
+        beforeRate: { status: 200, cache: served, body: { ...unpaid, due: [...stable, solanaWay] }, allow: null },
+        atRate: { status: 200, cache: served, body: { ...unpaid, due: [...stable, way("robinhood-mainnet", "SLOP", "110000000000000000000"), solanaWay] }, allow: null },
         paid: {
           status: 200,
           cache: served,
+          allow: null,
           body: {
             schema: "slop-submission-fee-item-v1", repositoryId: 4242, pullNumber: 8, projectId: "acme", item: paidItem, stableMinor: "2000000", askedAt: "2026-12-01T10:00:00.000Z", due: [],
             paid: { at: "2026-12-01T11:00:00.000Z", network: "base-mainnet", depositId: 3, token: "0xusdc", amount: "2000000", transaction: "0xdeposit", finalized: true },
             outcome: "refunded", outcomeAt: "2026-12-04T00:00:00.000Z", resolveTransaction: "0xresolve",
           },
         },
-        refused: refusedPaths.map(() => ({ status: 404, cache: served, body: { error: "not_found" } })),
-        write: { status: 405, cache: served, body: { error: "method_not_allowed" } },
+        refused: refusedPaths.map(() => ({ status: 404, cache: served, body: { error: "not_found" }, allow: null })),
+        write: { status: 405, cache: served, body: { error: "method_not_allowed" }, allow: "GET, HEAD" },
+        removed: { status: 405, cache: served, body: { error: "method_not_allowed" }, allow: "GET, HEAD" },
+        solanaWrite: { status: 405, cache: served, body: { error: "method_not_allowed" }, allow: "POST" },
+        solanaRead: { status: 404, cache: served, body: { error: "not_found" }, allow: null },
         head: { status: 200, cache: served, body: null },
       },
     )
@@ -201,6 +209,7 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "180 seconds" })((it) =
         asked: {
           status: 200,
           cache: "no-store",
+          allow: null,
           body: {
             schema: "slop-report-deposit-v1", caseId: askedCase, item: reportItem, askedAt: "2026-12-05T09:00:00.000Z", due: [reportWay("395000000000000000000")],
             paid: null, outcome: null, outcomeReason: null, outcomeAt: null, resolveTransaction: null,
@@ -209,15 +218,16 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "180 seconds" })((it) =
         paid: {
           status: 200,
           cache: "no-store",
+          allow: null,
           body: {
             schema: "slop-report-deposit-v1", caseId: paidCase, item: paidReportItem, askedAt: "2026-12-05T09:00:00.000Z", due: [],
             paid: { at: "2026-12-05T09:30:00.000Z", network: "robinhood-mainnet", depositId: 5, token: "0xslop", amount: "395000000000000000000", transaction: "0xreportdeposit", finalized: false },
             outcome: "refund_due", outcomeReason: "responded", outcomeAt: "2026-12-05T11:00:00.000Z", resolveTransaction: null,
           },
         },
-        recorded: { status: 404, cache: "no-store", body: { error: "not_found" } },
-        malformed: { status: 404, cache: "no-store", body: { error: "not_found" } },
-        extra: { status: 404, cache: served, body: { error: "not_found" } },
+        recorded: { status: 404, cache: "no-store", body: { error: "not_found" }, allow: null },
+        malformed: { status: 404, cache: "no-store", body: { error: "not_found" }, allow: null },
+        extra: { status: 404, cache: served, body: { error: "not_found" }, allow: null },
         mentionsProject: false,
       },
     )

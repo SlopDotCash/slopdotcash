@@ -1,6 +1,6 @@
-// spec/points/reviews.md, "Review records preserve first qualification and highest band"; spec/points/reviews.md, "Qualification excludes bots, self-review, repeated comments, empty reviews, and post-merge reviews"; spec/points/reviews.md, "Pool shares use ten-Point largest remainder and the original review order"; spec/points/reviews.md, "A review is empty unless it is an approval or a change request with twenty substantive characters or an inline comment"; spec/points/scoringPolicy.md, "A valid ratification takes precedence and a later assessment cannot replace it"
+// spec/points/reviews.md, "Review records preserve first qualification and highest band"; spec/points/reviews.md, "Qualification excludes bots, self-review, repeated comments, empty reviews, and post-merge reviews"; spec/points/reviews.md, "Pool shares use ten-Point largest remainder and the original review order"; spec/points/reviews.md, "A review is empty unless it is an approval or a change request with twenty substantive characters or an inline comment"; spec/points/scoringPolicy.md, "A valid ratification takes precedence and a later assessment cannot replace it"; spec/points/reviews.md, "A pull request closed by its own author credits no review"
 import { sizePoints } from "../../gen/points__allocation.effect.vibe"
-import { type ReviewEvidence, enabled, poolPoints, reviewShare } from "../../gen/points__reviews.effect.vibe"
+import { type ReviewEvidence, closedReviewsCredit, enabled, poolPoints, reviewShare } from "../../gen/points__reviews.effect.vibe"
 import { changedAcceptedOutcome, outcomeReviewWinner, reviewAwardPoints, reviewTiming, valuePolicyAt } from "../kernels/scoring/legacyV2.ts"
 import { reviewExclusionReason } from "../kernels/scoring/reviewBody.ts"
 import { reviewTierPoints, valueTierBand } from "../kernels/scoring/tiers.ts"
@@ -403,7 +403,7 @@ effect function mergedReviews(pull: MergedPull, context: ReviewContext, exclude:
 
 effect function closedReviews(pull: ClosedPull, context: ReviewContext, exclude: Exclude, omitted: OmittedReviewCredit[]) {
   const closedAt = try millisAt(pull.closedAt, pull.id)
-  if (closedAt < valuePolicyAt) return
+  if (closedAt < valuePolicyAt || !closedReviewsCredit(pull.author?.id ?? "", pull.closedBy?.id ?? "")) return
   const candidates: Candidate[] = []
   let sizeFloor = context.rolling ? sizePoints(0) : 0
   for (const review of pull.reviews) {

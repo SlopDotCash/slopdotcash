@@ -54,21 +54,48 @@ lemma SuppressMapIdentity(i: Inbox, after: Inbox)
   }
 }
 
+lemma EscalationChildOf(i: Inbox, prev: Notice)
+  requires alwaysEscalationOnce(i) && prev in i.notices
+  ensures prev.escalationOf >= 0
+  ensures prev.escalationOf == 0 ==> prev.key > 0 && prev.key < 1000
+  ensures prev.escalationOf > 0 ==> prev.kind.SecurityCase? && prev.key == 1000 + prev.escalationOf && prev.escalationOf < prev.id && 0 <= prev.escalationOf - 1 < |i.notices| && notice(i, prev.escalationOf) == i.notices[prev.escalationOf - 1] && i.notices[prev.escalationOf - 1].escalated && i.notices[prev.escalationOf - 1].channel.SecurityOutbox? && i.notices[prev.escalationOf - 1].escalationOf == 0 && prev.recipient > 0 && prev.recipient != i.notices[prev.escalationOf - 1].recipient && !prev.escalated
+{
+  hide *;
+  reveal alwaysEscalationOnce, notice, noNotice, nthOr0_operations__notifications;
+  if prev.escalationOf > 0 {
+    assert notice(i, prev.escalationOf).escalated;
+    assert !noNotice.escalated;
+  }
+}
+
 lemma SuppressMapEscalationChild(i: Inbox, after: Inbox, k: int)
   requires alwaysEscalationOnce(i)
   requires |after.notices| == |i.notices| && 0 <= k < |i.notices|
   requires forall m :: 0 <= m < |i.notices| ==> after.notices[m].id == i.notices[m].id && after.notices[m].key == i.notices[m].key && after.notices[m].kind == i.notices[m].kind && after.notices[m].recipient == i.notices[m].recipient && after.notices[m].channel == i.notices[m].channel && after.notices[m].escalationOf == i.notices[m].escalationOf && after.notices[m].escalated == i.notices[m].escalated
   ensures var n := after.notices[k]; n.escalationOf >= 0 && (n.escalationOf == 0 ==> n.key > 0 && n.key < 1000) && (n.escalationOf > 0 ==> n.kind.SecurityCase? && n.key == 1000 + n.escalationOf && n.escalationOf < n.id && notice(after, n.escalationOf).escalated && notice(after, n.escalationOf).channel.SecurityOutbox? && notice(after, n.escalationOf).escalationOf == 0 && n.recipient > 0 && n.recipient != notice(after, n.escalationOf).recipient && !n.escalated)
 {
+  hide *;
+  reveal notice, nthOr0_operations__notifications;
   var prev := i.notices[k];
   var n := after.notices[k];
   assert prev in i.notices;
+  EscalationChildOf(i, prev);
   if n.escalationOf > 0 {
     var p := prev.escalationOf - 1;
-    assert 0 <= p < |i.notices|;
-    assert notice(i, prev.escalationOf) == i.notices[p];
+    assert after.notices[p].escalated == i.notices[p].escalated;
+    assert after.notices[p].channel == i.notices[p].channel;
+    assert after.notices[p].escalationOf == i.notices[p].escalationOf;
+    assert after.notices[p].recipient == i.notices[p].recipient;
     assert notice(after, n.escalationOf) == after.notices[p];
   }
+}
+
+lemma EscalationFlagOf(i: Inbox, prev: Notice)
+  requires alwaysEscalationOnce(i) && prev in i.notices
+  ensures prev.escalated == (exists e :: e in i.notices && e.escalationOf == prev.id)
+{
+  hide *;
+  reveal alwaysEscalationOnce;
 }
 
 lemma SuppressMapEscalationFlag(i: Inbox, after: Inbox, k: int)
@@ -77,9 +104,11 @@ lemma SuppressMapEscalationFlag(i: Inbox, after: Inbox, k: int)
   requires forall m :: 0 <= m < |i.notices| ==> after.notices[m].id == i.notices[m].id && after.notices[m].escalationOf == i.notices[m].escalationOf && after.notices[m].escalated == i.notices[m].escalated
   ensures after.notices[k].escalated == (exists e :: e in after.notices && e.escalationOf == after.notices[k].id)
 {
+  hide *;
   var prev := i.notices[k];
   var n := after.notices[k];
   assert prev in i.notices;
+  EscalationFlagOf(i, prev);
   if n.escalated {
     var e :| e in i.notices && e.escalationOf == prev.id;
     var j :| 0 <= j < |i.notices| && i.notices[j] == e;
