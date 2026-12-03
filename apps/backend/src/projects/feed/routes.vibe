@@ -1,4 +1,4 @@
-// spec/backend/projectFeed.md, "Only a project on the feed list has a feed, and the list holds Charter alone"; spec/backend/projectFeed.md, "A feed holds at most five recent posts with at most ten replies each, kept for five minutes"; spec/backend/projectFeed.md, "A feed serves only a listed project that the public project read serves, and a failed Bluesky read serves nothing"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"
+// spec/backend/projectFeed.md, "Only a project on the feed list has a feed, and the list is empty"; spec/backend/projectFeed.md, "A feed holds at most five recent posts with at most ten replies each, kept for five minutes"; spec/backend/projectFeed.md, "A feed serves only a listed project that the public project read serves, and a failed Bluesky read serves nothing"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"
 import { handleRaw, json } from "@repo/platform/http"
 import { cacheControl } from "@repo/platform/route"
 import { type FeedAccount, feedAccountsOf, feedResult } from "../../../gen/backend__projectFeed.effect.vibe"
@@ -11,7 +11,7 @@ import { recentPosts } from "./bluesky.vibe"
 const uncached = { "cache-control": "no-store" }
 const servedCache = { "cache-control": cacheControl(projectFeed.cache) }
 
-effect function projectServed(id: string) {
+export effect function projectServed(id: string) {
   const project = try projectRead(id)
   return project !== undefined && publicReadOf(project, try sourceOf(project, try standing())) === "Listed"
 }

@@ -7,6 +7,7 @@ import { type Decision, type Rows, load, update } from "@repo/platform/stored"
 import { type Access, type Event, type ProjectRequestRead, apply, canAppeal, decodeEvent, initial, latestRecord, openAppealsOf, vettingService } from "../../gen/backend__access.effect.vibe"
 import { type HistoryRow, effectiveAppeal, foldRestriction, openAccountAppeal, openProjectAppeals, unreleasedBans } from "../projects/enforcement/reducers.vibe"
 import { AccessJournal, type AccountAction, JournalRow } from "@repo/ports/security"
+import { signedIn } from "../sender.auth.vibe"
 
 schema ProjectNumber { row: number; id: string }
 schema BanRow { enforcement_id: string; github_id: string; github_login: string }
@@ -127,7 +128,7 @@ function releasedBy(state: Access, decision: number): ReadonlyArray<string> {
 }
 
 effect function replayed(state: Access, sent: Sent, row: JournalRow) {
-  return apply(state, sent.event, sent.by) catch effect () => { throw new RowMismatch({ text: "access journal", issue: `record ${row.id} is not a ${sent.event.type} the rules admit` }) }
+  return apply(state, sent.event, signedIn(sent.by)) catch effect () => { throw new RowMismatch({ text: "access journal", issue: `record ${row.id} is not a ${sent.event.type} the rules admit` }) }
 }
 
 export effect function accessOf([journalRows, projectRows, banRows, releaseRows, tablesRows]: ReadonlyArray<Rows>, configured: ReadonlyArray<number>) {
@@ -238,7 +239,7 @@ function reviewersOf(loaded: Loaded, projectId: string, context: Context): Reado
 
 export effect function dryRun(loaded: Loaded, event: Event, by: number) {
   try planned(loaded, event)
-  return try apply(loaded.state, event, by)
+  return try apply(loaded.state, event, signedIn(by))
 }
 
 export effect function recordIdFor() {
@@ -247,7 +248,7 @@ export effect function recordIdFor() {
 
 effect function decide(loaded: Loaded, event: Event, by: number, context: Context) {
   const plan = try planned(loaded, event)
-  const after = try apply(loaded.state, event, by)
+  const after = try apply(loaded.state, event, signedIn(by))
   const recordId = try recordIdFor()
   const record = try (try AccessJournal).append({
     id: recordId,
@@ -279,7 +280,7 @@ export effect function eventOf(input: unknown) {
 
 export effect function admitted(event: Event, by: number) {
   const loaded = try loadAccess()
-  try apply(loaded.state, event, by)
+  try apply(loaded.state, event, signedIn(by))
   return loaded
 }
 
@@ -291,7 +292,7 @@ export interface Malice {
 export effect function maliceDecision(loaded: Loaded, by: number, projectId: string, sequence: number, accounts: ReadonlyArray<GithubActor>) {
   const project = loaded.numbers.get(projectId)
   if (project === undefined) throw new ProjectUnknown({ project: 0 })
-  const after = try apply(loaded.state, { type: "decideProjectBan", project, decision: loaded.nextDecision, accounts: accounts.map((account) => numberOf(account.githubId)) }, by)
+  const after = try apply(loaded.state, { type: "decideProjectBan", project, decision: loaded.nextDecision, accounts: accounts.map((account) => numberOf(account.githubId)) }, signedIn(by))
   const record = try (try AccessJournal).recordAt(projectId, sequence)
   return {
     after,

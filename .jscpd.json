@@ -4,6 +4,7 @@
   "ignore": [
     ".worktrees/**",
     "vibestack/examples/**",
+    "prototype/**",
     "**/test/fixtures/**",
     "**/test/**",
     "**/*.test.*",

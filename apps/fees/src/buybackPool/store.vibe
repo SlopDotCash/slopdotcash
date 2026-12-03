@@ -14,6 +14,7 @@ import * as W from "../journal/writes.vibe"
 import { errorText } from "../kernels/verified.vibe"
 import { slopToken } from "../runtime/pins.ts"
 import { type ArrivalEntry, type Ledger, type PoolInstance, type SendRecord, arrivalOf, assetToken, burnReasonText, closedUnlanded, decisionStateName, decodePool, poolReads, poolVersion, purchaseReasonText, receiptOf } from "./codec.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 
 module verified {
@@ -299,7 +300,7 @@ function observed(instance: PoolInstance, ledger: Ledger, event: Event, next: Po
 }
 
 effect function decide(loaded: Loaded, instance: PoolInstance, event: Event, by: Sender, facts: Facts) {
-  const next = try apply(loaded.ledger.state, event, by)
+  const next = try apply(loaded.ledger.state, event, signedIn(by))
   const writes: ReadonlyArray<Statement> = try writesFor(loaded, instance, event, next, facts)
   return { value: { state: next, instance: observed(instance, loaded.ledger, event, next) }, writes } satisfies Decision<Sent>
 }

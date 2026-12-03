@@ -24,6 +24,7 @@ import { CaseRow, caseColumns, caseRecord, shownRecord } from "./rows.vibe"
 import { type Observed, accessLog, audited, caseNotices, committed, notAllowed, observedAs, observedCase, refused } from "./store.vibe"
 import { type Starter, scheduledTriage, triageMayStart, triaged } from "./triage.vibe"
 import { type ExtraActions, caseView, noExtraActions } from "./view.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 export interface CaseActionInput {
   readonly observed: Observed
@@ -206,7 +207,7 @@ export effect function claimed(actor: Actor, body: Body) {
     if (replay !== undefined) return answer(replay)
     throw refused(createRows.advisoryAlreadyRecorded)
   }
-  try orDie(apply(initial, { type: "claim" }, initial.reporter))
+  try orDie(apply(initial, { type: "claim" }, signedIn(initial.reporter)))
   const id = `sc_${(try randomId()).replaceAll("-", "")}`
   const at = try isoNow()
   const ask = try depositAsk({ caseId: id, projectId, reporterGithubId: actor.githubId, at })
@@ -290,7 +291,7 @@ export effect function recorded(actor: Actor, body: Body) {
   const terms = receipt.receiptTerms
   const fresh = { ...initial, reporter: githubNumber(reporterId), authority }
   if (!canRecordAttested(fresh, by, authority.epoch, terms, true)) throw refused(createRows.forbiddenOnlyASecurityMaintainer)
-  const after = try orDie(apply(fresh, { type: "recordAttested", checkedEpoch: authority.epoch, terms, confirmed: true }, by))
+  const after = try orDie(apply(fresh, { type: "recordAttested", checkedEpoch: authority.epoch, terms, confirmed: true }, signedIn(by)))
   const linked = try first(Linked, sql`SELECT case_id FROM security_submissions WHERE project_id = ${projectId} AND repository = ${program.repository} AND advisory_ghsa = ${advisory} AND case_id IS NOT NULL AND state IN ('submitted', 'receipt-verified') AND EXISTS (SELECT 1 FROM security_submission_intake i WHERE i.submission_id = security_submissions.id)`)
   if (linked !== undefined) {
     const replay = try replayedRecord(linked.case_id, reporterId, actor, idempotencyKey)

@@ -1011,7 +1011,7 @@ function deploymentKeyChanged(deployment: Json, successor: Json, key: string): b
   if (offChainDeploymentKeys.includes(key)) return false;
   if (isRecord(deployment.evmUpgrade) && isRecord(successor.evmUpgrade) && ["evmUpgrade", "sourceCommit", "deploymentTransaction"].includes(key)) return false;
   if (Boolean(deployment.programId) && deployment.upgradeAuthority !== null && ["codeSha256", "upgradeAuthority", "sourceCommit", "deploymentTransaction"].includes(key)) return false;
-  return key === "evmUpgrade" ? JSON.stringify(deployment[key]) !== JSON.stringify(successor[key]) : deployment[key] !== successor[key];
+  return Object.hasOwn(deployment, key) !== Object.hasOwn(successor, key) || canonical(deployment[key]) !== canonical(successor[key]);
 }
 
 function assertEscrowTransition(previousValue: unknown, nextValue: unknown, allowUnfundedChange: boolean): void {
@@ -1025,7 +1025,7 @@ function assertEscrowTransition(previousValue: unknown, nextValue: unknown, allo
   const after = list(next.deployments).filter(isRecord);
   for (const deployment of before) {
     const successor = after.find((candidate) => candidate.network === deployment.network);
-    if (successor === undefined || isRecord(deployment.evmUpgrade) !== isRecord(successor.evmUpgrade) || Object.keys(deployment).some((key) => deploymentKeyChanged(deployment, successor, key))) fail("Historical escrow deployments are immutable");
+    if (successor === undefined || isRecord(deployment.evmUpgrade) !== isRecord(successor.evmUpgrade) || [...new Set([...Object.keys(deployment), ...Object.keys(successor)])].some((key) => deploymentKeyChanged(deployment, successor, key))) fail("Historical escrow deployments are immutable");
     if (isRecord(deployment.evmUpgrade) && isRecord(successor.evmUpgrade)) assertEvmUpgradeHistory(deployment.evmUpgrade, successor.evmUpgrade);
   }
 }

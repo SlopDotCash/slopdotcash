@@ -1,5 +1,5 @@
 // spec/points/authorship.md, "A verified October carry goes to the original contributor; otherwise primary authorship precedes the fallbacks"; spec/points/authorship.md, "Only accepted unique commits contribute line weight, a merge only through its one merge resolution"; spec/points/authorship.md, "Recipient line weights sum additions plus deletions over claimed commit paths"; spec/points/workUnits.md, "A new group supersedes every current group it touches, whole"; spec/points/allocation.md, "Largest remainder preserves the fixed pool and resolves equal remainders by actor ID"; spec/points/allocation.md, "Source eligibility and fixed financial history are checked before any allocation is written"; spec/points/scoringPolicy.md, "A valid ratification takes precedence and a later assessment cannot replace it"; spec/points/scoringPolicy.md, "A joint member that a sibling's ratification withholds keeps the accepted-merge minimum"; spec/points/authorship.md, "A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census"; spec/points/authorship.md, "Earlier accepted work owns its commits across windows, and a standalone assessment that overlaps it waits for joint review"; spec/points/authorship.md, "A joint assessment credits a retained copy to its original author, a verified repair to its accepted author, and holds an unverified repair"
-import { type CommitAttribution, type CopyBinding, type CreditSelection, type PathClaim, canAttribute, canCreditCommit, canObserveCopy, completeLines, copyCredit, contributes, eligibleKind, freshCreditHeld, initial as attributionInitial, ownsAcceptedOrdinaryCommit, recipientFor, recipientLines, requiresNativeTextProof, scoredDigestsAfter, standaloneOverlapHeld, usesEarlierOwners } from "../../gen/points__authorship.effect.vibe"
+import { type CommitAttribution, type CopyBinding, type CreditSelection, type PathClaim, canAttribute, canCreditCommit, canObserveCopy, completeLines, copyCredit, contributes, eligibleKind, freshCreditHeld, initial as attributionInitial, ownsAcceptedOrdinaryCommit, recipientFor, recipientLines, requiresNativeTextProof, scoredDigestsAfter, standaloneOverlapHeld, unresolvedWithTextProof, usesEarlierOwners } from "../../gen/points__authorship.effect.vibe"
 import type { CensusCommit } from "../../gen/points__corrections.effect.vibe"
 import { type PointShare, type Recipient, allocatePoints, canWriteAllocation, eligibleAllocation, lineTotal } from "../../gen/points__allocation.effect.vibe"
 import { periodOf } from "../../gen/points__periods.effect.vibe"
@@ -13,7 +13,7 @@ import { commitActorKind, isCreditEligibleCommitAuthor } from "../kernels/scorin
 import { valueTierBand } from "../kernels/scoring/tiers.ts"
 import { millisOf } from "@repo/platform/clock"
 import { Commits, Sources } from "./book.vibe"
-import { type AcceptedTextAttribution, type Actor, type ActorIndex, type ChangedFile, type ClosedPull, type Commit, FactsRefused, type HeldSource, type HoldReason, type ImplementationHistory, type JointClaim, type JointDecision, type JointMember, type JointUnit, type MergedPull, type ScoreEvent, type TraceBinding, compareCodeUnits, instantAtIso, legacyEvidenceBonus, millisAt, sameActor, traceDoublingFromMs, workUnitSlug } from "./facts.vibe"
+import { type AcceptedTextAttribution, type Actor, type ActorIndex, type ChangedFile, type ClosedPull, type Commit, FactsRefused, type HeldSource, type HoldReason, type ImplementationHistory, type JointClaim, type JointDecision, type JointMember, type JointUnit, type MergedPull, type ScoreEvent, type TraceBinding, compareCodeUnits, instantAtIso, jointSpansMonths, legacyEvidenceBonus, millisAt, sameActor, traceDoublingFromMs, workUnitSlug } from "./facts.vibe"
 import { scoredSource, valueAssessed } from "./policy.vibe"
 
 export interface JointReview {
@@ -375,8 +375,10 @@ function traceDoubling(merged: ScoreEvent, binding: TraceBinding | undefined, do
   const thirds = merged.scoreThirds
   if (binding === undefined || unit === undefined || thirds === undefined || thirds <= 0 || !(millisOf(merged.occurredAt) >= traceDoublingFromMs)) return []
   const key = `${merged.actor.id}\u0000${unit}`
-  if (doubled.has(key)) return []
+  const run = `run\u0000${binding.runId}`
+  if (doubled.has(key) || doubled.has(run)) return []
   doubled.add(key)
+  doubled.add(run)
   return [{
     id: `${merged.id}:trace`,
     actor: merged.actor,
@@ -599,7 +601,7 @@ export effect function mergedCredit(input: MergeInput, actors: ActorIndex) {
   const plans: Plan[] = []
   let units: Units = unitsInitial
   for (const decision of input.decisions) {
-    const spans = try spansPolicyStart(decision)
+    const spans = (try spansPolicyStart(decision)) || jointSpansMonths(decision)
     if (spans) {
       for (const member of decision.members) joint.set(member.pullId, { decision, member, spans, unitActors: new Map() })
       continue
@@ -688,7 +690,7 @@ export effect function mergedCredit(input: MergeInput, actors: ActorIndex) {
     const proof = history.acceptedTextAttribution?.get(pull.id)
     const requireText = requiresNativeTextProof(gate, proof !== undefined)
     const acceptedText = requireText ? withAcceptedText(pull, proof) : undefined
-    const unresolved = requireText ? acceptedText === undefined || history.unresolvedImplementationSources.has(pull.id) : gate.unresolved
+    const unresolved = unresolvedWithTextProof(gate, proof !== undefined, acceptedText !== undefined, history.unresolvedImplementationSources.has(pull.id))
     const selection: CreditSelection = { ...gate, unresolved, commits: censusOf(acceptedText ?? pull, implementationOwners) }
     const observations = acceptedText !== undefined ? try observed("accepted", acceptedText, implementationOwners, actors)
       : implementationOwners === owners ? observedCommits.get(pull.id) ?? [] : try observed("earlier", pull, implementationOwners, actors)

@@ -105,7 +105,7 @@ project activation, wallet binding or a first payment; continue those under
 `SubmissionDeposits` (`contracts/evm/src/SubmissionDeposits.sol`, not
 upgradeable, separate from the escrow) was deployed on Base and Robinhood Chain
 on 19 November 2026 by the steps in
-[`docs/submission-deposits-deploy-runbook.md`](../docs/submission-deposits-deploy-runbook.md),
+[`docs/submission-deposits-deploy-runbook.md`](../../docs/submission-deposits-deploy-runbook.md),
 from `main` at `3e42b20a` (contract source unchanged since `839399ad`). The
 deployer sent each from the same nonce, so both chains use one address:
 `0xDe40B32A4156ABC2A05987367966d994BcFbf8D8`.
@@ -160,7 +160,7 @@ been published (effective 20 November 2026 23:00 UTC).
 `slop-submission-deposits`
 (`contracts/solana/programs/slop-submission-deposits`, separate from the
 escrow) was deployed on Solana mainnet on 26 November 2026 by the steps in
-[`docs/submission-deposits-solana-deploy-runbook.md`](../docs/submission-deposits-solana-deploy-runbook.md)
+[`docs/submission-deposits-solana-deploy-runbook.md`](../../docs/submission-deposits-solana-deploy-runbook.md)
 (operator decision, 26 November 2026). Its upgrade authority was removed in the
 same sitting, so the program is not upgradeable and cannot be closed.
 
@@ -1155,11 +1155,12 @@ monthly authorization failure, which shows in the Cloudflare Workers logs of
 `slop-payments-base-mainnet-attester`
 (`./node_modules/.bin/wrangler tail --config "$CONFIG"`). No alerting service
 watches those Worker logs. The hourly
-[production watch](../.github/workflows/production-watch.yml)
-(`scripts/production-watch.ts`, on `main` only) detects one consequence from
-outside: it reads every vault in the public registry and fails when its
-cached finalized snapshot from `GET /api/v1/payments/projects/<id>/vault` is
-missing or older than the `staleAfterMs` that the response publishes. It also
+[production watch](../../.github/workflows/scheduled.yml)
+(`node apps/operations/dist/programs/main.js watch production`, on `main` only)
+detects one consequence from outside: it reads every vault in the public
+registry and fails when its cached finalized snapshot from
+`GET /api/v1/payments/projects/<id>/vault` is missing or older than the
+`staleAfterMs` that the response publishes. It also
 fails when `https://slop.cash/`, `GET /api/v1/projects` or
 `https://slopbot.slop.cash/health` returns a non-2xx status or does not answer
 within 20 seconds. It does not retry, uses no credentials, reads no chain RPC
@@ -1189,7 +1190,7 @@ only binding path. Slop does not submit the payout: `pay` is permissionless
 
 This is the sequence for the one first Base qualification transfer that the
 owner approved. The row "First Base qualification transfer" in
-[PRD section 11](../docs/slop-product-requirements.md#11-source-delivery-and-acceptance)
+[PRD section 11](../../docs/slop-product-requirements.md#11-source-delivery-and-acceptance)
 sets its recipient, amounts, vault policy and gas ceiling. Recheck each step
 against that row before you sign, and stop if eligibility, simulation or
 reconciliation fails. The owner must authorize each transaction before a

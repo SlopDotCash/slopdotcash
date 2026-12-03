@@ -6,6 +6,7 @@ import type { Driver, Options } from "../../gen/frontend__ownerVault.conformance
 import type { Event } from "../../gen/frontend__ownerVault.ts";
 import { type OwnerVaultPage, ownerVaultPage } from "../../src/wallets/owner/ownerVault.vibe";
 import type { SlotStorage } from "../../src/wallets/core/slots.ts";
+import { signedIn } from "../../src/sender.auth.vibe";
 
 function memoryStorage(): SlotStorage {
   const values = new Map<string, string>();
@@ -20,8 +21,8 @@ export const driver: Driver = {
   reset: async () => {
     page = await fresh();
   },
-  dispatch: (_key, event: Event, by) => outcome(page.machine.send(event, Number(by))),
-  receive: (_key, raw, by) => outcome(page.machine.receive(raw, Number(by))),
+  dispatch: (_key, event: Event, by) => outcome(page.machine.send(event, signedIn(Number(by)))),
+  receive: (_key, raw, by) => outcome(page.machine.receive(raw, signedIn(Number(by)))),
   observe: () => Effect.runPromise(page.machine.get()),
 };
 

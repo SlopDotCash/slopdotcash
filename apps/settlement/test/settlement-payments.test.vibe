@@ -599,25 +599,30 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "90
     })
   })
 
-  it.effect('Amounts and fees: the ordinary fee is ceil(gross / 50), a 1-unit award reserves a zero net, and a finalized reservation carrying the legacy floor fee is held, never recorded (spec/settlement/payment.md, "A reserved vault accepts an exact canonical scanner event"; spec/settlement/money.md, "The legacy floor fee is exactly one base unit below the ordinary fee when 50 does not divide the gross, and equal to it otherwise"; spec/settlement/vault.md, "Reservations require the complete amount and never consume another reserve")', () => effect {
+  it.effect('Amounts and fees: the ordinary fee is ceil(gross / 50), a 1-unit award reserves a zero net, an 18-decimal award above 2^53 base units reserves and projects like any other, and a finalized reservation carrying the legacy floor fee is held, never recorded (spec/settlement/payment.md, "A reserved vault accepts an exact canonical scanner event"; spec/settlement/money.md, "The legacy floor fee is exactly one base unit below the ordinary fee when 50 does not divide the gross, and equal to it otherwise"; spec/settlement/vault.md, "Reservations require the complete amount and never consume another reserve"; spec/settlement/paymentInvestigation.md, "Paid needs an authorized destination and every outcome keeps the finalized payout")', () => effect {
     const { escrow } = try Journey
     const { vault, deployment } = try opened(12n, escrow.roles.owner.address)
-    const funded = try promise(() => escrow.fund(vault, 20_000_000n, escrow.roles.donor.address))
+    const large = 530_000n * 10n ** 18n
+    const funded = try promise(() => escrow.fund(vault, 20_000_000n + large, escrow.roles.donor.address))
     const odd = try committed(vault, 0x1201n, 43n, 5_000_001n)
     const unit = try committed(vault, 0x1202n, 44n, 1n)
+    const wide = try committed(vault, 0x1204n, 46n, large)
     const floorAward = try committed(vault, 0x1203n, 45n, 5_000_001n)
     const outcomes = [
       outcomeOf(try indexed(deployment, "reserved", odd.receipt.transactionHash, odd.index, odd.id)),
       outcomeOf(try indexed(deployment, "reserved", unit.receipt.transactionHash, unit.index, unit.id)),
+      outcomeOf(try indexed(deployment, "reserved", wide.receipt.transactionHash, wide.index, wide.id)),
     ]
+    const wideProjected = (try phaseOf(deployment, wide.id)).investigation
     const amounts = try shell(rows(Schema.Struct({ gross_base: Schema.String, fee_base: Schema.String }), sql`SELECT gross_base, fee_base FROM payment_obligations WHERE vault = ${vault} ORDER BY rowid`))
     const tampered = try tamperedFor(deployment)
     const floor = outcomeOf(try throughTamper(floorAward.receipt.transactionHash, dataAt(floorAward.index, (data) => withWord(data, 1, 100_000n)), indexed(tampered, "reserved", floorAward.receipt.transactionHash, floorAward.index, floorAward.id)))
     const legacyRows = try shell(rows(Schema.Struct({ id: Schema.String }), sql`SELECT id FROM payment_obligations WHERE id = ${floorAward.id}`))
-    try same({ funded: funded.status, outcomes, amounts, floor, legacyRows }, {
+    try same({ funded: funded.status, outcomes, wideProjected, amounts, floor, legacyRows }, {
       funded: "success",
-      outcomes: ["Recorded", "Recorded"],
-      amounts: [{ gross_base: "5000001", fee_base: "100001" }, { gross_base: "1", fee_base: "1" }],
+      outcomes: ["Recorded", "Recorded", "Recorded"],
+      wideProjected: "Reserved",
+      amounts: [{ gross_base: "5000001", fee_base: "100001" }, { gross_base: "1", fee_base: "1" }, { gross_base: "530000000000000000000000", fee_base: "10600000000000000000000" }],
       floor: "held: LegacyFloorFee",
       legacyRows: [],
     })
