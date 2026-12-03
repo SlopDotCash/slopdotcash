@@ -4,7 +4,7 @@ import type { Fetcher } from "./bindings.ts"
 import { DeploymentTier } from "./config.vibe"
 import { type D1Error, databaseTemporarilyUnavailable } from "./d1.vibe"
 import { fetchVia } from "./fetcher.ts"
-import { type Access, type AnyRoute, type Refusal, type Route, cacheControl, corsHeadersOf } from "./route.vibe"
+import { type Access, type AnyRoute, type Cache, type Refusal, type Route, cacheControl, corsHeadersOf } from "./route.vibe"
 import { type SignatureRefused, type SignedRequest, serviceKeys, verifySigned } from "./signed.vibe"
 
 export error Refused { status: number; code: string; message: string; headers?: Readonly<Record<string, string>> }
@@ -317,6 +317,11 @@ function withCors(response: HttpServerResponse.HttpServerResponse, origin: strin
   return credentials ? HttpServerResponse.setHeader(varied, "access-control-allow-credentials", "true") : varied
 }
 
+function variedByOrigin(response: HttpServerResponse.HttpServerResponse, origins: ReadonlyArray<string> | undefined, cache: Cache) {
+  const stored = cache !== "no-store" && cache !== "private"
+  return stored && origins !== undefined && !origins.includes("*") ? HttpServerResponse.setHeader(response, "vary", "Origin") : response
+}
+
 effect function crossOriginAdmitted(route: AnyRoute, origins: ReadonlyArray<string> | undefined, request: HttpServerRequest.HttpServerRequest) {
   const origin = request.headers.origin
   if (origins === undefined || origin === undefined || (route.strictCors !== true && origin === originOf(request))) return
@@ -331,7 +336,7 @@ effect function served<E, R>(route: AnyRoute, program: HttpServerResponse.HttpSe
     try crossOriginAdmitted(route, origins, request)
     return try program
   }, routingOf(route))
-  return withCors(response, allowedOrigin(origins, request), route.corsCredentials === true)
+  return withCors(variedByOrigin(response, origins, route.cache), allowedOrigin(origins, request), route.corsCredentials === true)
 }
 
 const bearerToken = /^Bearer (\S+)$/u
@@ -423,6 +428,16 @@ export function handleRaw<B, A, X extends Access, E, R>(route: Route<B, A, X>, f
   }))
 }
 
+function corsPreflightHeaders(origin: string, route: AnyRoute, allowed: ReadonlyArray<string>) {
+  return {
+    "access-control-allow-origin": origin,
+    "access-control-allow-methods": route.method,
+    "access-control-allow-headers": allowed.join(", "),
+    vary: "Origin, Access-Control-Request-Method, Access-Control-Request-Headers",
+    ...route.corsCredentials === true ? { "access-control-allow-credentials": "true" } : {},
+  }
+}
+
 effect function preflighted(group: ReadonlyArray<AnyRoute>) {
   const request = try HttpServerRequest.HttpServerRequest
   const origin = request.headers.origin
@@ -433,16 +448,12 @@ effect function preflighted(group: ReadonlyArray<AnyRoute>) {
   if (origin === undefined || allowedOrigin(try corsOrigins(route), request) === undefined) throw fail(route.corsOrigin ?? admission.corsOrigin)
   const allowed = corsHeadersOf(route)
   const requested = (request.headers["access-control-request-headers"] ?? "").split(",").map((header) => header.trim().toLowerCase()).filter((header) => header !== "")
-  if (requested.some((header) => !allowed.includes(header))) throw fail({ ...admission.corsHeaders, headers: { "access-control-allow-origin": origin, vary: "Origin, Access-Control-Request-Method, Access-Control-Request-Headers" } })
+  if (requested.some((header) => !allowed.includes(header))) throw fail({ ...admission.corsHeaders, headers: corsPreflightHeaders(origin, route, allowed) })
   return HttpServerResponse.empty({
     status: 204,
     headers: {
-      "access-control-allow-origin": origin,
-      "access-control-allow-methods": route.method,
-      "access-control-allow-headers": allowed.join(", "),
-      vary: "Origin, Access-Control-Request-Method, Access-Control-Request-Headers",
+      ...corsPreflightHeaders(origin, route, allowed),
       "cache-control": "no-store",
-      ...route.corsCredentials === true ? { "access-control-allow-credentials": "true" } : {},
     },
   })
 }

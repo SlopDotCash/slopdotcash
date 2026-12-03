@@ -1,5 +1,5 @@
 // spec/security/cases.md, "A case is received once, from a Slop receipt, a verified GitHub receipt or a confirmed legacy claim"; spec/security/cases.md, "Authority snapshots advance and triager membership is audited at the next revision"; spec/security/cases.md, "Current technical approvers and triagers request information on the current report version"; spec/security/cases.md, "A technical decision records the finding, duplicate identity and relatedness"; spec/security/cases.md, "An award commits only under paid terms, eligibility and project clearance"; spec/security/cases.md, "An independent moderator upholds or returns the appeal"; spec/security/cases.md, "A routine decision changes only an unappealed undecided report and its close is appealed to the owner once"; spec/security/routineDecisions.md, "The reporter appeals a routine close once, to the owner, and the pass never reads the report again"; spec/security/terms.md, "A finding qualifies only under its frozen eligibility class"; spec/security/terms.md, "A fixed offer permits its receipt-time gross amount or no award"; spec/security/reportDeposit.md, "A report that waits for its deposit belongs to its reporter alone"
-import { millisOf } from "@repo/platform/clock"
+import { isoAt, millisOf } from "@repo/platform/clock"
 import { first, sql } from "@repo/platform/d1"
 import { type Actor, refuse } from "@repo/platform/http"
 import { Restrictions } from "@repo/ports/backend"
@@ -10,7 +10,7 @@ import { postSecurityCasesByIdActions as rows } from "../client/refusals.vibe"
 import { depositHeldOn } from "../deposit/hold.ts"
 import { githubNumber } from "../privacy/reads.vibe"
 import { githubAccountIdentity } from "../receipt/github.vibe"
-import { ReportingPrograms, receiptTermsOf } from "../receipt/program.vibe"
+import { termsAtReceipt } from "../receipt/program.vibe"
 import type { CaseRole } from "../receipt/statements.vibe"
 import { awardSplit } from "../terms/asset.ts"
 import { allowedAmount, amountOf, eligibleUnder, fixedOffer, fullAward, losses, offeredMinor, severities } from "../terms/receipt.vibe"
@@ -18,6 +18,7 @@ import { AwardClearances } from "./clearance.vibe"
 import { caseId as casePattern } from "./rows.vibe"
 import { type Assignments, type Change, type Observed, type Refusal, modelColumns, notAllowed, refused } from "./store.vibe"
 import { caseActions } from "./view.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 export type Body = Readonly<Record<string, unknown>>
 
@@ -84,7 +85,7 @@ effect function choice<T extends string>(body: Body, key: string, options: Reado
 export effect function timeField(body: Body, key: string, nowMs: number, past: boolean, invalid: Refusal) {
   const value = try stringField(body, key, timestamp, invalid)
   const time = millisOf(value)
-  if (!Number.isFinite(time) || (past ? time > nowMs : time <= nowMs)) throw refuse(400, "invalid_request", `${key} must be a ${past ? "past" : "future"} UTC time`)
+  if (!Number.isFinite(time) || (try isoAt(time)) !== value || (past ? time > nowMs : time <= nowMs)) throw refuse(400, "invalid_request", `${key} must be a ${past ? "past" : "future"} UTC time`)
   return value
 }
 
@@ -101,7 +102,7 @@ effect function requireAction(observed: Observed, viewer: number, action: string
 }
 
 effect function stepped(model: PrivateCase, event: Event, by: number, action: string, row?: Refusal) {
-  return apply(model, event, by) catch effect (error) => {
+  return apply(model, event, signedIn(by)) catch effect (error) => {
     if (error instanceof Rejected) throw row === undefined ? notAllowed(action) : refused(row)
     throw error
   }
@@ -119,18 +120,17 @@ effect function verifyLink(plan: Plan) {
   try requireAction(observed, by, "verify-link")
   if (body.confirmation !== true) throw refused(rows.confirmationRequiredConfirmThatTheGitHub)
   const receivedAt = try timeField(body, "receivedAt", nowMs, true, rows.invalidRequestInvalidReceivedAt)
-  const program = try (try ReportingPrograms).atReceipt({ projectId: observed.record.row.project_id, receivedAt })
-  if (program === undefined) throw notAllowed("verify-link")
-  const terms = receiptTermsOf(program, millisOf(program.publishedAt), millisOf(receivedAt))
+  const receipt = try termsAtReceipt(observed.record.row.project_id, receivedAt)
+  const terms = receipt.receiptTerms
   const next = try stepped(observed.model, { type: "verifyLink", checkedEpoch: observed.epoch, terms }, by, "verify-link")
   return changeOf(plan, observed.model, next, {
     kind: "verify-link",
     role: "security-maintainer",
     reason: null,
     evidenceReference: null,
-    detail: { receivedAt, receivedAtSource: "maintainer-attested", policyRevision: program.revision },
+    detail: { receivedAt, receivedAtSource: "maintainer-attested", policyRevision: receipt.policyRevision },
     event: { type: "verifyLink", checkedEpoch: observed.epoch, terms },
-    set: { submission_state: "verified", received_at: receivedAt, verified_at: at, verified_by_github_id: actor.githubId, policy_revision: program.revision, terms: program.terms === undefined ? null : JSON.stringify(program.terms), award_state: program.terms === undefined ? "not-applicable" : "pending", owner_github_id: actor.githubId },
+    set: { submission_state: "verified", received_at: receivedAt, verified_at: at, verified_by_github_id: actor.githubId, policy_revision: receipt.policyRevision, terms: receipt.terms === undefined ? null : JSON.stringify(receipt.terms), award_state: receipt.terms === undefined ? "not-applicable" : "pending", owner_github_id: actor.githubId },
     require: sql`NOT EXISTS (SELECT 1 FROM security_submissions s JOIN security_submission_intake i ON i.submission_id = s.id WHERE s.project_id = security_cases.project_id AND s.advisory_ghsa = security_cases.advisory_ghsa AND s.state IN ('submitted', 'receipt-verified'))`,
     unmet: rows.advisoryAlreadyRecordedThisAdvisoryAlreadyHas,
   })

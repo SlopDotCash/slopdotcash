@@ -111,9 +111,9 @@ export interface KeeperCore {
   absorb(step: GroupStep): void!!
 }
 
-export effect function configuredStart(config: Configuration, registry: number) {
-  const configured = try apply(initial, { type: "configure", config })
-  return { ...configured, journal: { ...configured.journal, registry } } satisfies Lifecycle
+export effect function configuredStart(config: Configuration, registry: number): Lifecycle!Rejected {
+  const configured: Lifecycle = try apply(initial, { type: "configure", config })
+  return { ...configured, journal: { ...configured.journal, registry } }
 }
 
 export effect function keeperCore(start: Lifecycle = initial) {
@@ -193,7 +193,7 @@ export function conclusionOf(state: Lifecycle, requestId: number): RunResult | u
 
 export effect function sendInGroup(core: KeeperCore, group: string, event: Event) {
   return try withGroup(core, group, 0, undefined, (state, found) => effect {
-    const next = try apply(state, event)
+    const next: Lifecycle = try apply(state, event)
     return { state: next, hashes: found?.hashes ?? [], value: next } satisfies GroupWork<Lifecycle>
   })
 }

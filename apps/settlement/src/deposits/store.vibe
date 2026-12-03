@@ -5,6 +5,7 @@ import { type SolanaDeposits, type SolanaRun, Rejected as SolanaRejected, apply 
 import { type Event as EvmEvent, type EvmDeposits, type Run, type VaultPurpose, type Rejected as EvmRejected, apply as applyEvm, initial as evmStart, runOf, validDepositRow, withRun } from "../../gen/settlement__vaultDeposits.effect.vibe"
 import { toAmount } from "../kernels/amounts.ts"
 import { type Chain, type NetworkKey, chainFamily, maxBaseUnitsForChain } from "../kernels/networks.ts"
+import { signedIn } from "../sender.auth.vibe"
 
 export interface DepositKey {
   readonly projectId: string
@@ -137,7 +138,7 @@ export effect function openEvmDeposits(key: DepositKey, options: { readonly purp
   }
   effect function send(event: EvmEvent, by: string, found: ReadonlyArray<VaultDepositRecord>) {
     const now = try current()
-    const next = try applyEvm(now, event, by)
+    const next = try applyEvm(now, event, signedIn(by))
     if (event.type === "startPage") {
       const end = now.cursor + options.pageBlocks
       held = withRun(event.slot, next, { active: true, fromBlock: now.cursor + 1, toBlock: end < now.finalized ? end : now.finalized })
@@ -181,13 +182,13 @@ export effect function openSolanaDeposits(key: DepositKey, limit: number) {
     return try storedSolanaCursor(key)
   }
   effect function start(slot: number, by: string, at: SolanaCursor, listed: ReadonlyArray<string>) {
-    try applySolana(model(), { type: "startRun", slot }, by)
+    try applySolana(model(), { type: "startRun", slot }, signedIn(by))
     const plan = { startPosition: at.position, top: at.pendingTop ?? listed[0] ?? null, remaining: listed, shortPage: listed.length < limit } satisfies SolanaPlan
     plans.set(slot, plan)
     return plan
   }
   effect function read(slot: number, by: string, found: ReadonlyArray<VaultDepositRecord>) {
-    try applySolana(model(), { type: "readTransaction", slot }, by)
+    try applySolana(model(), { type: "readTransaction", slot }, signedIn(by))
     const plan = plans.get(slot)
     const signature = plan?.remaining[0]
     if (plan === undefined || signature === undefined) throw new SolanaRejected({ event: { type: "readTransaction", slot }, state: model(), by })
@@ -207,11 +208,11 @@ export effect function openSolanaDeposits(key: DepositKey, limit: number) {
     return "Read" satisfies SolanaRead
   }
   effect function fail(slot: number, by: string) {
-    try applySolana(model(), { type: "failRun", slot }, by)
+    try applySolana(model(), { type: "failRun", slot }, signedIn(by))
     plans.delete(slot)
   }
   effect function finish(slot: number, by: string) {
-    try applySolana(model(), { type: "finishRun", slot }, by)
+    try applySolana(model(), { type: "finishRun", slot }, signedIn(by))
     const plan = plans.get(slot)
     plans.delete(slot)
     if (plan === undefined || !plan.shortPage) return

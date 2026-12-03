@@ -1,8 +1,11 @@
 import { createHash, createHmac } from "node:crypto";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import type { Effect } from "effect/Effect";
+import type { Layer } from "effect/Layer";
 
 export type StageTarget =
   | { readonly kind: "dev"; readonly stage: `dev_${string}`; readonly user: string; readonly worktree: string }
@@ -51,12 +54,22 @@ export interface EndpointCheck {
   readonly method?: "GET" | "HEAD" | "POST";
   readonly headers?: Readonly<Record<string, string>>;
   readonly body?: string;
+  readonly redirect?: RequestRedirect;
+  readonly timeoutMs?: number;
   readonly expectedStatus?: number | readonly number[];
   readonly expectedHeaders?: Readonly<Record<string, string | RegExp>>;
   readonly bodyIncludes?: readonly string[];
   readonly expectJson?: (parsed: unknown) => boolean | string;
   readonly expectedCommitSha?: string;
-  readonly timeoutMs?: number;
+}
+
+export interface HyperdriveRefOptions<TDev, TResult> {
+  readonly id: string;
+  readonly hyperdriveId: string;
+  readonly accountId?: string;
+  readonly dev?: TDev;
+  readonly asOutput: <T>(value: T) => unknown;
+  readonly isConnectionLookup: (value: unknown) => value is TResult;
 }
 
 export interface VerifyDeploymentOptions {
@@ -130,6 +143,7 @@ export type R2BucketConfig =
       readonly secretAccessKey: string;
       readonly endpoint?: string;
       readonly timeoutMs?: number;
+      readonly maxRetries?: number;
       readonly fetch?: typeof globalThis.fetch;
     }
   | {
@@ -139,8 +153,21 @@ export type R2BucketConfig =
       readonly apiToken: string;
       readonly baseUrl?: string;
       readonly timeoutMs?: number;
+      readonly maxRetries?: number;
       readonly fetch?: typeof globalThis.fetch;
     };
+
+export interface WorkerOnlyProvidersOptions {
+  readonly from?: string | URL;
+  readonly localOnly?: boolean;
+  readonly includeCommands?: boolean;
+}
+
+export interface ResolveAlchemyStateOptions {
+  readonly from?: string | URL;
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  readonly defaultPrefix?: string;
+}
 
 export class R2RequestError extends Error {
   readonly status?: number;
@@ -176,7 +203,9 @@ export interface AlchemyBucketObjects<E> {
 }
 
 const ASSET_SKIP_DIRS = new Set([".git", ".alchemy", ".wrangler", "node_modules"]);
+const ASSET_HASH_CHUNK_BYTES = 256 * 1024;
 const RETRYABLE_STATUSES = new Set([404, 408, 425, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524, 525, 526, 530]);
+const R2_RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504]);
 
 function sanitizeSlug(raw: string, fallback: string, maxLen = 24): string {
   const cleaned = raw
@@ -329,13 +358,23 @@ export function hashAssetDirectory(dir: string): HashedAssetDirectory {
     throw new Error(`Asset directory is empty: ${absDir}`);
   }
   const hasher = createHash("sha256");
+  const chunk = Buffer.allocUnsafe(ASSET_HASH_CHUNK_BYTES);
   let totalBytes = 0;
   for (const rel of files) {
-    const bytes = fs.readFileSync(path.join(absDir, rel));
-    totalBytes += bytes.byteLength;
-    hasher.update(`${rel}\0${String(bytes.byteLength)}\0`);
-    hasher.update(bytes);
-    hasher.update("\0");
+    const fd = fs.openSync(path.join(absDir, rel), "r");
+    try {
+      const size = fs.fstatSync(fd).size;
+      totalBytes += size;
+      hasher.update(`${rel}\0${String(size)}\0`);
+      for (;;) {
+        const read = fs.readSync(fd, chunk, 0, chunk.byteLength, null);
+        if (read === 0) break;
+        hasher.update(read === chunk.byteLength ? chunk : chunk.subarray(0, read));
+      }
+      hasher.update("\0");
+    } finally {
+      fs.closeSync(fd);
+    }
   }
   const hash = hasher.digest("hex");
   return { directory: absDir, path: absDir, hash, fileCount: files.length, totalBytes };
@@ -433,12 +472,15 @@ async function probeOnce(
       method,
       headers: check.headers,
       body: check.body,
+      ...(check.redirect !== undefined ? { redirect: check.redirect } : {}),
       signal: AbortSignal.timeout(effectiveTimeoutMs),
     });
     const bodyText = method === "HEAD" ? "" : await response.text();
     const mismatch = validateProbeResponse(check, response.status, response.headers, bodyText, defaultCommitSha);
     if (!mismatch) return { ok: true, status: response.status, retryable: false };
-    const retryable = RETRYABLE_STATUSES.has(response.status) && !matchesStatus(response.status, check.expectedStatus);
+    const retryable =
+      (RETRYABLE_STATUSES.has(response.status) && !matchesStatus(response.status, check.expectedStatus))
+      || mismatch.startsWith("expected commit SHA ");
     return { ok: false, status: response.status, retryable, error: mismatch };
   } catch (error) {
     return {
@@ -462,8 +504,7 @@ export async function verifyDeploymentEndpoints(
   const maxDelayMs = Math.max(initialDelayMs, options.maxDelayMs ?? 8_000);
   const timeoutMs = Math.max(100, options.timeoutMs ?? 10_000);
 
-  const probes: EndpointProbeResult[] = [];
-  for (const check of endpoints) {
+  const probes = await Promise.all(endpoints.map(async (check): Promise<EndpointProbeResult> => {
     const url = resolveProbeUrl(baseUrl, check.path);
     const method = check.method ?? "GET";
     const started = performance.now();
@@ -483,11 +524,12 @@ export async function verifyDeploymentEndpoints(
       }
       lastError = result.error;
       if (!result.retryable || attempt === maxAttempts) break;
-      const delay = Math.min(maxDelayMs, initialDelayMs * 2 ** (attempt - 1));
+      const baseDelay = Math.min(maxDelayMs, initialDelayMs * 2 ** (attempt - 1));
+      const delay = baseDelay > 0 ? Math.min(maxDelayMs, Math.round(baseDelay * (0.75 + Math.random() * 0.5))) : 0;
       if (delay > 0) await sleepFn(delay);
     }
 
-    probes.push({
+    return {
       url,
       method,
       ok: passed,
@@ -495,8 +537,8 @@ export async function verifyDeploymentEndpoints(
       attempts,
       durationMs: Math.round(performance.now() - started),
       ...(lastError !== undefined ? { error: lastError } : {}),
-    });
-  }
+    };
+  }));
 
   const receipt: DeploymentReceipt = {
     ok: probes.every((probe) => probe.ok),
@@ -549,10 +591,29 @@ function decodeXmlEntities(raw: string): string {
     .replaceAll("&amp;", "&");
 }
 
+const xmlTagPatternCache = new Map<string, RegExp>();
+function xmlTagPattern(tag: string): RegExp {
+  let pattern = xmlTagPatternCache.get(tag);
+  if (!pattern) {
+    pattern = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "g");
+    xmlTagPatternCache.set(tag, pattern);
+  }
+  pattern.lastIndex = 0;
+  return pattern;
+}
+
+function escapeXml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&apos;");
+}
+
 function extractXmlTagValues(xml: string, tag: string): string[] {
   const matches: string[] = [];
-  const pattern = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "g");
-  for (const match of xml.matchAll(pattern)) {
+  for (const match of xml.matchAll(xmlTagPattern(tag))) {
     if (match[1] !== undefined) matches.push(decodeXmlEntities(match[1]));
   }
   return matches;
@@ -560,11 +621,27 @@ function extractXmlTagValues(xml: string, tag: string): string[] {
 
 function extractXmlBlocks(xml: string, tag: string): string[] {
   const blocks: string[] = [];
-  const pattern = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "g");
-  for (const match of xml.matchAll(pattern)) {
+  for (const match of xml.matchAll(xmlTagPattern(tag))) {
     if (match[1] !== undefined) blocks.push(match[1]);
   }
   return blocks;
+}
+
+const sigV4KeyCache = new Map<string, Buffer>();
+function sigV4SigningKey(secretAccessKey: string, dateStamp: string, region: string, service: string): Buffer {
+  const cacheKey = `${dateStamp}\0${region}\0${service}\0${secretAccessKey}`;
+  const cached = sigV4KeyCache.get(cacheKey);
+  if (cached) return cached;
+  const kDate = hmacSha256(`AWS4${secretAccessKey}`, dateStamp);
+  const kRegion = hmacSha256(kDate, region);
+  const kService = hmacSha256(kRegion, service);
+  const kSigning = hmacSha256(kService, "aws4_request");
+  if (sigV4KeyCache.size >= 32) {
+    const oldest = sigV4KeyCache.keys().next().value;
+    if (oldest !== undefined) sigV4KeyCache.delete(oldest);
+  }
+  sigV4KeyCache.set(cacheKey, kSigning);
+  return kSigning;
 }
 
 function formatAmzDate(now: Date): { readonly amzDate: string; readonly dateStamp: string } {
@@ -607,10 +684,7 @@ function signS3Request(options: {
   ].join("\n");
   const credentialScope = `${dateStamp}/${region}/${service}/aws4_request`;
   const stringToSign = ["AWS4-HMAC-SHA256", amzDate, credentialScope, sha256Hex(canonicalRequest)].join("\n");
-  const kDate = hmacSha256(`AWS4${options.secretAccessKey}`, dateStamp);
-  const kRegion = hmacSha256(kDate, region);
-  const kService = hmacSha256(kRegion, service);
-  const kSigning = hmacSha256(kService, "aws4_request");
+  const kSigning = sigV4SigningKey(options.secretAccessKey, dateStamp, region, service);
   const signature = createHmac("sha256", kSigning).update(stringToSign).digest("hex");
   return {
     ...allHeaders,
@@ -627,6 +701,7 @@ interface R2Transport {
     readonly body?: string;
     readonly headers?: Readonly<Record<string, string>>;
   }) => Promise<Response>;
+  readonly deleteBatch?: (keys: readonly string[]) => Promise<boolean>;
 }
 
 async function cancelBody(response: Response): Promise<void> {
@@ -635,6 +710,17 @@ async function cancelBody(response: Response): Promise<void> {
   } catch {
     return;
   }
+}
+
+async function runWithConcurrency<T>(items: readonly T[], limit: number, work: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next++;
+      await work(items[index]!);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
 }
 
 function buildR2BucketClient(transport: R2Transport): R2BucketClient {
@@ -690,16 +776,50 @@ function buildR2BucketClient(transport: R2Transport): R2BucketClient {
       await cancelBody(response);
     },
     async deleteMany(keys) {
-      for (let i = 0; i < keys.length; i += 10) {
-        await Promise.all(keys.slice(i, i + 10).map((key) => this.delete(key)));
+      if (!keys.length) return;
+      if (transport.deleteBatch) {
+        const chunks: (readonly string[])[] = [];
+        for (let i = 0; i < keys.length; i += 1000) chunks.push(keys.slice(i, i + 1000));
+        const firstHandled = await transport.deleteBatch(chunks[0]!);
+        if (!firstHandled) {
+          await runWithConcurrency(keys, 10, (key) => this.delete(key));
+          return;
+        }
+        if (chunks.length > 1) {
+          await runWithConcurrency(chunks.slice(1), 4, async (chunk) => {
+            const handled = await transport.deleteBatch!(chunk);
+            if (!handled) await runWithConcurrency(chunk, 10, (key) => this.delete(key));
+          });
+        }
+      } else {
+        await runWithConcurrency(keys, 10, (key) => this.delete(key));
       }
     },
   };
 }
 
+async function fetchWithR2Retry(
+  send: () => Promise<Response>,
+  maxRetries: number,
+): Promise<Response> {
+  const attempts = Math.max(1, maxRetries + 1);
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      const response = await send();
+      if (attempt >= attempts || !R2_RETRYABLE_STATUSES.has(response.status)) return response;
+      await cancelBody(response);
+    } catch (error) {
+      if (attempt >= attempts) throw error;
+    }
+    const baseDelay = Math.min(2_000, 150 * 2 ** (attempt - 1));
+    await defaultSleep(Math.round(baseDelay * (0.75 + Math.random() * 0.5)));
+  }
+}
+
 function createS3R2Client(config: Extract<R2BucketConfig, { readonly kind: "s3" }>): R2BucketClient {
   const fetchFn = config.fetch ?? globalThis.fetch;
   const timeoutMs = Math.max(100, config.timeoutMs ?? 30_000);
+  const maxRetries = Math.max(0, config.maxRetries ?? 2);
   const endpoint = new URL(config.endpoint ?? `https://${config.accountId}.r2.cloudflarestorage.com`);
 
   async function request(options: {
@@ -712,23 +832,25 @@ function createS3R2Client(config: Extract<R2BucketConfig, { readonly kind: "s3" 
     const canonicalUri = encodeS3Path(config.bucket, options.key);
     const queryString = options.query ? canonicalQueryString(options.query) : "";
     const payloadHash = sha256Hex(options.body ?? "");
-    const signed = signS3Request({
-      method: options.method,
-      host: endpoint.host,
-      canonicalUri,
-      query: queryString,
-      payloadHash,
-      extraHeaders: options.headers,
-      accessKeyId: config.accessKeyId,
-      secretAccessKey: config.secretAccessKey,
-    });
     const url = `${endpoint.origin}${canonicalUri}${queryString ? `?${queryString}` : ""}`;
-    return fetchFn(url, {
-      method: options.method,
-      headers: signed,
-      signal: AbortSignal.timeout(timeoutMs),
-      ...(options.body !== undefined ? { body: options.body } : {}),
-    });
+    return fetchWithR2Retry(() => {
+      const signed = signS3Request({
+        method: options.method,
+        host: endpoint.host,
+        canonicalUri,
+        query: queryString,
+        payloadHash,
+        extraHeaders: options.headers,
+        accessKeyId: config.accessKeyId,
+        secretAccessKey: config.secretAccessKey,
+      });
+      return fetchFn(url, {
+        method: options.method,
+        headers: signed,
+        signal: AbortSignal.timeout(timeoutMs),
+        ...(options.body !== undefined ? { body: options.body } : {}),
+      });
+    }, maxRetries);
   }
 
   return buildR2BucketClient({
@@ -755,12 +877,38 @@ function createS3R2Client(config: Extract<R2BucketConfig, { readonly kind: "s3" 
       return { keys, children };
     },
     sendObject: (options) => request(options),
+    async deleteBatch(keys) {
+      const body = `<?xml version="1.0" encoding="UTF-8"?><Delete><Quiet>true</Quiet>${keys.map((key) => `<Object><Key>${escapeXml(key)}</Key></Object>`).join("")}</Delete>`;
+      const contentMd5 = createHash("md5").update(body).digest("base64");
+      const response = await request({
+        method: "POST",
+        query: [["delete", ""]],
+        body,
+        headers: { "content-type": "application/xml", "content-md5": contentMd5 },
+      });
+      if (response.status === 405 || response.status === 501) {
+        await cancelBody(response);
+        return false;
+      }
+      const xml = await response.text();
+      if (!response.ok) {
+        throw new R2RequestError(`R2 S3 batch delete failed (HTTP ${String(response.status)})`, response.status);
+      }
+      const errors = extractXmlBlocks(xml, "Error");
+      if (errors.length > 0) {
+        const failedKey = extractXmlTagValues(errors[0]!, "Key")[0] ?? "unknown";
+        const message = extractXmlTagValues(errors[0]!, "Message")[0] ?? "delete error";
+        throw new R2RequestError(`R2 S3 batch delete failed for "${failedKey}": ${message}`, response.status);
+      }
+      return true;
+    },
   });
 }
 
 function createApiR2Client(config: Extract<R2BucketConfig, { readonly kind: "api" }>): R2BucketClient {
   const fetchFn = config.fetch ?? globalThis.fetch;
   const timeoutMs = Math.max(100, config.timeoutMs ?? 30_000);
+  const maxRetries = Math.max(0, config.maxRetries ?? 2);
   const baseUrl = (config.baseUrl ?? "https://api.cloudflare.com/client/v4").replace(/\/+$/, "");
   const objectsBase = `${baseUrl}/accounts/${encodeURIComponent(config.accountId)}/r2/buckets/${encodeURIComponent(config.bucket)}/objects`;
   const authHeader = { authorization: `Bearer ${config.apiToken}` };
@@ -777,7 +925,10 @@ function createApiR2Client(config: Extract<R2BucketConfig, { readonly kind: "api
         if (prefix) url.searchParams.set("prefix", prefix);
         if (delimiter) url.searchParams.set("delimiter", delimiter);
         if (cursor) url.searchParams.set("cursor", cursor);
-        const response = await fetchFn(url, { method: "GET", headers: authHeader, signal: AbortSignal.timeout(timeoutMs) });
+        const response = await fetchWithR2Retry(
+          () => fetchFn(url, { method: "GET", headers: authHeader, signal: AbortSignal.timeout(timeoutMs) }),
+          maxRetries,
+        );
         if (!response.ok) {
           await cancelBody(response);
           throw new R2RequestError(`Cloudflare R2 API list failed (HTTP ${String(response.status)})`, response.status);
@@ -803,12 +954,16 @@ function createApiR2Client(config: Extract<R2BucketConfig, { readonly kind: "api
       return { keys, children };
     },
     sendObject: ({ method, key, body, headers }) =>
-      fetchFn(`${objectsBase}/${encodeKeyPath(key)}`, {
-        method,
-        headers: { ...authHeader, ...(headers ?? {}) },
-        signal: AbortSignal.timeout(timeoutMs),
-        ...(body !== undefined ? { body } : {}),
-      }),
+      fetchWithR2Retry(
+        () =>
+          fetchFn(`${objectsBase}/${encodeKeyPath(key)}`, {
+            method,
+            headers: { ...authHeader, ...(headers ?? {}) },
+            signal: AbortSignal.timeout(timeoutMs),
+            ...(body !== undefined ? { body } : {}),
+          }),
+        maxRetries,
+      ),
   });
 }
 
@@ -847,4 +1002,172 @@ export function makeR2BucketObjects<E>(
     delete: (key, ifVersion) => adapter.tryPromise({ try: () => client.delete(key, ifVersion), catch: (cause) => toError("delete", cause) }),
     deleteMany: (keys) => adapter.tryPromise({ try: () => client.deleteMany(keys), catch: (cause) => toError("deleteMany", cause) }),
   };
+}
+
+export const HYPERDRIVE_LOOKUP_TYPE_ID = Symbol.for("alchemy/Cloudflare/Hyperdrive/ConnectionLookup");
+
+export function createHyperdriveRef<TDev, TResult>(
+  options: HyperdriveRefOptions<TDev, TResult>,
+): TResult {
+  const id = options.id.trim();
+  if (!id) throw new Error("Hyperdrive reference requires a non-empty id");
+  const hyperdriveId = options.hyperdriveId.trim();
+  if (!hyperdriveId) throw new Error(`Hyperdrive reference "${id}" requires a non-empty hyperdriveId`);
+  const ref: unknown = {
+    [HYPERDRIVE_LOOKUP_TYPE_ID]: true,
+    Type: "Cloudflare.Hyperdrive",
+    LogicalId: id,
+    hyperdriveId: options.asOutput(hyperdriveId),
+    name: options.asOutput(id),
+    accountId: options.asOutput(options.accountId?.trim() ?? ""),
+    dev: options.asOutput<TDev | undefined>(options.dev),
+  };
+  if (!options.isConnectionLookup(ref)) {
+    throw new Error(`Invalid Hyperdrive lookup reference for "${id}"`);
+  }
+  return ref;
+}
+
+function loadFromOrigin(from: string | URL | undefined): (specifier: string) => Promise<any> {
+  const origin = from ?? pathToFileURL(path.join(process.cwd(), "package.json"));
+  const req = createRequire(origin);
+  return (specifier: string) => import(pathToFileURL(req.resolve(specifier)).href);
+}
+
+export async function workerOnlyProviders<ROut = unknown>(
+  options: WorkerOnlyProvidersOptions = {},
+): Promise<Layer<ROut, never, never>> {
+  const load = loadFromOrigin(options.from);
+  if (options.localOnly) {
+    const [LayerMod, ProviderMod, ProviderLayerMod, WorkerMod, LocalWorkerMod, LocalRuntimeMod, CfEnvMod, AuthMod, CredsStoreMod, ProfStoreMod, RandomMod, CommandMod] = await Promise.all([
+      load("effect/Layer"),
+      load("alchemy/Provider"),
+      load("alchemy/Local/ProviderLayer"),
+      load("@alchemy.run/cloudflare/Workers/Worker"),
+      load("@alchemy.run/cloudflare/Workers/LocalWorkerProvider"),
+      load("@alchemy.run/cloudflare/LocalRuntime"),
+      load("@alchemy.run/cloudflare/CloudflareEnvironment"),
+      load("@alchemy.run/cloudflare/Auth/AuthProvider"),
+      load("alchemy/Auth/Credentials"),
+      load("alchemy/Auth/Profile"),
+      load("alchemy/Random"),
+      options.includeCommands ? load("alchemy/Command") : Promise.resolve(undefined),
+    ]);
+    const cfEnvLive = CfEnvMod.fromProfile().pipe(
+      LayerMod.provideMerge(AuthMod.CloudflareAuth),
+      LayerMod.provideMerge(ProfStoreMod.ProfileStoreLive),
+      LayerMod.provideMerge(CredsStoreMod.CredentialsStoreLive),
+    );
+    const localWorkerLayer = LocalWorkerMod.LocalWorkerProvider().pipe(LayerMod.provide(LocalRuntimeMod.localRuntimeServices()));
+    const dualWorkerProvider = ProviderLayerMod.dual(WorkerMod.Worker, {
+      local: () => localWorkerLayer,
+      live: () => LayerMod.die(new Error("workerOnlyProviders({ localOnly: true }) cannot deploy live")),
+    });
+    class CloudflareProviders extends ProviderMod.ProviderCollection()("Cloudflare") {}
+    let layer = LayerMod.effect(CloudflareProviders, ProviderMod.collection([WorkerMod.Worker, RandomMod.Random])).pipe(
+      LayerMod.provide(dualWorkerProvider),
+      LayerMod.provideMerge(RandomMod.RandomProvider()),
+      LayerMod.provideMerge(cfEnvLive),
+    );
+    if (CommandMod) layer = layer.pipe(LayerMod.provideMerge(CommandMod.providers()));
+    return layer.pipe(LayerMod.orDie);
+  }
+  const [
+    LayerMod,
+    ProviderMod,
+    WorkerMod,
+    WorkerProviderMod,
+    CredentialsMod,
+    CfEnvMod,
+    AccessMod,
+    AuthMod,
+    CredsStoreMod,
+    ProfStoreMod,
+    Http1Mod,
+    RandomMod,
+    CommandMod,
+  ] = await Promise.all([
+    load("effect/Layer"),
+    load("alchemy/Provider"),
+    load("@alchemy.run/cloudflare/Workers/Worker"),
+    load("@alchemy.run/cloudflare/Workers/WorkerProvider"),
+    load("@alchemy.run/cloudflare/Credentials"),
+    load("@alchemy.run/cloudflare/CloudflareEnvironment"),
+    load("@alchemy.run/cloudflare/Access"),
+    load("@alchemy.run/cloudflare/Auth/AuthProvider"),
+    load("alchemy/Auth/Credentials"),
+    load("alchemy/Auth/Profile"),
+    load("alchemy/Util/Http1Dispatcher"),
+    load("alchemy/Random"),
+    options.includeCommands ? load("alchemy/Command") : Promise.resolve(undefined),
+  ]);
+  const apiLive = CredentialsMod.fromAuthProvider().pipe(
+    LayerMod.provideMerge(CfEnvMod.fromProfile()),
+    LayerMod.provideMerge(AuthMod.CloudflareAuth),
+    LayerMod.provideMerge(AccessMod.AccessLive),
+    LayerMod.provideMerge(ProfStoreMod.ProfileStoreLive),
+    LayerMod.provideMerge(CredsStoreMod.CredentialsStoreLive),
+    LayerMod.provideMerge(Http1Mod.Http1FetchHttpClient),
+  );
+  class CloudflareProviders extends ProviderMod.ProviderCollection()("Cloudflare") {}
+  let layer = LayerMod.effect(CloudflareProviders, ProviderMod.collection([WorkerMod.Worker, RandomMod.Random])).pipe(
+    LayerMod.provide(WorkerProviderMod.WorkerProvider()),
+    LayerMod.provideMerge(RandomMod.RandomProvider()),
+  );
+  if (CommandMod) layer = layer.pipe(LayerMod.provideMerge(CommandMod.providers()));
+  return layer.pipe(LayerMod.provideMerge(apiLive), LayerMod.orDie);
+}
+
+export async function resolveAlchemyStateLayer<TState = unknown>(
+  options: ResolveAlchemyStateOptions = {},
+): Promise<Layer<TState, never, never>> {
+  const env = options.env ?? process.env;
+  const load = loadFromOrigin(options.from);
+  if (env.ALCHEMY_STATE_STORE === "cloudflare") {
+    const StateStoreMod = await load("@alchemy.run/cloudflare/StateStore");
+    return StateStoreMod.state({
+      ...(env.CLOUDFLARE_ACCOUNT_ID ? { accountId: env.CLOUDFLARE_ACCOUNT_ID } : {}),
+    });
+  }
+  const bucket = env.R2_STATE_BUCKET;
+  const accountId = env.CLOUDFLARE_ACCOUNT_ID;
+  const accessKeyId = env.R2_STATE_ACCESS_KEY_ID;
+  const secretAccessKey = env.R2_STATE_SECRET_ACCESS_KEY;
+  if (bucket && accountId && accessKeyId && secretAccessKey) {
+    const [EffectMod, LayerMod, ScopeMod, BucketStateMod, StateMod] = await Promise.all([
+      load("effect/Effect"),
+      load("effect/Layer"),
+      load("effect/Scope"),
+      load("alchemy/State/BucketState"),
+      load("alchemy/State/State"),
+    ]);
+    const objects = makeR2BucketObjects(
+      { kind: "s3", accountId, bucket, accessKeyId, secretAccessKey },
+      {
+        tryPromise: EffectMod.tryPromise,
+        makeError: ({ message, cause, status }) =>
+          new StateMod.StateStoreError({
+            message,
+            ...(cause ? { cause } : {}),
+            ...(status !== undefined ? { http: { status } } : {}),
+          }),
+      },
+    );
+    return LayerMod.effect(
+      StateMod.State,
+      EffectMod.gen(function* () {
+        const context = yield* EffectMod.context();
+        const scope = yield* EffectMod.scope;
+        const make = BucketStateMod.makeBucketState({
+          id: "r2",
+          label: "Cloudflare R2",
+          prefix: env.R2_STATE_PREFIX ?? options.defaultPrefix ?? "alchemy/",
+          objects: EffectMod.succeed(objects),
+        }).pipe(ScopeMod.provide(scope), EffectMod.provideContext(context));
+        return yield* EffectMod.cached(make);
+      }),
+    );
+  }
+  const LocalStateMod = await load("alchemy/State/LocalState");
+  return LocalStateMod.localState();
 }

@@ -126,7 +126,7 @@ lemma CompareSuffixValue(a: seq<int>, b: seq<int>, work: seq<int>, index: int, p
   ensures var h := (n: int, d: int) => 1000*n + d;
     var u := Std.Collections.Seq.FoldLeft(h, 0, settlement__money_reverseAmount(a[if index < |a| then index else |a|..]));
     var v := Std.Collections.Seq.FoldLeft(h, 0, settlement__money_reverseAmount(b[if index < |b| then index else |b|..]));
-    (Std.Collections.Seq.FoldLeft((acc: settlement__money_CompareFold, ignored: int) => settlement__money_CompareFold((acc.index + 1), (if ((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) == (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) then acc.comparison else (if ((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) > (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) then 1 else -1))), settlement__money_CompareFold(index, previous), work).comparison ==
+    (Std.Collections.Seq.FoldLeft((acc: settlement__money_CompareFold, ignored: int) => settlement__money_CompareFold((acc.index + 1), (if (settlement__money_nthOr0_settlement__money(a, acc.index, 0) == settlement__money_nthOr0_settlement__money(b, acc.index, 0)) then acc.comparison else (if (settlement__money_nthOr0_settlement__money(a, acc.index, 0) > settlement__money_nthOr0_settlement__money(b, acc.index, 0)) then 1 else -1))), settlement__money_CompareFold(index, previous), work).comparison ==
       (if u > v then 1 else if u < v then -1 else previous))
   decreases |work|
 {

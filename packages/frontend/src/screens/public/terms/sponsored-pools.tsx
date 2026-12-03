@@ -4,19 +4,19 @@ import type { TermsPage } from "./terms.ts";
 
 export const sponsoredPools: TermsPage = {
   title: "Sponsored pools",
-  stamp: "Terms set 18 November 2026. Status updated 18 November 2026.",
+  stamp: "Terms set 18 November 2026. Status updated 2 December 2026.",
   status: (
     <>
       <p>
         <strong>
-          Status: open for entries. Nothing is funded or approved.
+          Status: open for entries until Friday 11 December 2026. Nothing is
+          funded or approved.
         </strong>{" "}
-        Maintainers can enter their repos now. No amount is set for any repo,
-        and no holder vote is scheduled yet.
+        Holders vote on Tuesday 15 December 2026, from 17:00 UTC, for 24 hours.
+        The proposal will state each repo and its amount.
       </p>
       <p>
-        When a vote is scheduled, its date and the link to the market will be on
-        this page.
+        The link to the market will be on this page when it opens.
       </p>
     </>
   ),

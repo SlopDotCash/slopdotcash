@@ -5,6 +5,7 @@ import type { Network } from "../../gen/fees__runtime.effect.vibe"
 import type { DirectBounty, Transfer as Receipt } from "../../gen/settlement__directBounty.ts"
 import type { BookedDirectFee } from "../buyback/income.vibe"
 import type { Transfer } from "../receipts/discover.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 export interface DirectAward {
   readonly bounty: DirectBounty
@@ -39,11 +40,11 @@ export effect function recognized<E, R>(network: Network, awards: ReadonlyArray<
   for (const award of awards) {
     const { bounty } = award
     if (bounty.terms.network !== network) continue
-    if (canRecordCash(try journal.get(), bounty, read, settlementJournal)) try journal.send({ type: "recordCash", bounty, read }, settlementJournal)
+    if (canRecordCash(try journal.get(), bounty, read, settlementJournal)) try journal.send({ type: "recordCash", bounty, read }, signedIn(settlementJournal))
     else if (cashFact(bounty, read).status === "UnknownCash") unknownCases.push(bounty.terms.caseId)
     if (!exactAwardComplete(bounty)) continue
     const timing = try timesOf(award, observe)
-    if (canBook(try journal.get(), bounty, timing, read, settlementJournal)) try journal.send({ type: "book", bounty, timing, read }, settlementJournal)
+    if (canBook(try journal.get(), bounty, timing, read, settlementJournal)) try journal.send({ type: "book", bounty, timing, read }, signedIn(settlementJournal))
   }
   return { journal: try journal.get(), unknownCases } satisfies Recognized
 }

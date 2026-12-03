@@ -1,0 +1,115 @@
+// spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted"; spec/points/tangledAwards.md, "Every award file is admitted as an evaluation manifest before it is written"
+module compression {
+  import { gunzipSync } from "node:zlib"
+  /** @throws {Error} */
+  export function gunzipped(bytes: Uint8Array, maxOutputLength: number): Uint8Array { return new Uint8Array(gunzipSync(bytes, { maxOutputLength })) }
+}
+import { gunzipped } from compression
+import { boundedBytes } from "@repo/platform/browser"
+import { sha256Hex } from "@repo/platform/crypto"
+import type { TangledLinkEntry } from "@repo/backend/client"
+import { externalSourceId } from "../client/snapshot/external.vibe"
+import type { AwardManifest } from "../evaluations/manifests.vibe"
+import { charter } from "./read.vibe"
+
+error CaptureFailed { message: string }
+
+const placeholderDecision = "https://github.com/SlopDotCash/slopdotcash/pull/1"
+const reviewer = "drew-dot-com"
+const wayback = "https://web.archive.org"
+const captureLimitBytes = 8 * 1024 * 1024
+const saveSeconds = 180
+const replaySeconds = 60
+const capturePath = /^\/web\/(\d{14})\/(https:\/\/.+)$/u
+const maximumReplayHops = 3
+
+export interface Evidence { readonly archiveUrl: string; readonly contentSha256: string; readonly capturedAt: string }
+
+export function recordUrl(ticket: number) {
+  return `${charter.records}${ticket}`
+}
+
+function pullPage(ticket: number) {
+  return `${charter.pages}/${ticket}`
+}
+
+effect function requested(url: string, seconds: number) {
+  const client = try HttpClient.HttpClient
+  const response = provideService(client.execute(HttpClientRequest.get(url)), FetchHttpClient.RequestInit, { redirect: "manual", cache: "no-store" })
+  const answered = timeout(response, Duration.seconds(seconds)) catch effect () => {
+    throw new CaptureFailed({ message: `${url} did not answer` })
+  }
+  return answered
+}
+
+effect function replayed(stamp: string, source: string) {
+  const first = `${wayback}/web/${stamp}id_/${source}`
+  const allowed = new Set([first, `${wayback}/web/${stamp}/${source}`])
+  let url = first
+  for (let hop = 0; hop <= maximumReplayHops; hop += 1) {
+    const replay = try requested(url, replaySeconds)
+    if (replay.status === 200) return replay
+    const next = URL.parse(replay.headers["location"] ?? "", url)?.href ?? ""
+    if (replay.status < 300 || replay.status > 399 || !allowed.has(next)) throw new CaptureFailed({ message: `the capture ${url} answered ${replay.status} outside its own capture` })
+    url = next
+  }
+  throw new CaptureFailed({ message: `the capture ${first} redirected more than ${maximumReplayHops} times` })
+}
+
+function captureTime(stamp: string) {
+  return `${stamp.slice(0, 4)}-${stamp.slice(4, 6)}-${stamp.slice(6, 8)}T${stamp.slice(8, 10)}:${stamp.slice(10, 12)}:${stamp.slice(12, 14)}.000Z`
+}
+
+export effect function capture(url: string) {
+  const saved = try requested(`${wayback}/save/${url}`, saveSeconds)
+  const location = saved.headers["location"] ?? saved.headers["content-location"] ?? ""
+  const target = URL.parse(location, wayback)
+  const match = target === null || target.origin !== wayback ? null : capturePath.exec(target.pathname)
+  const stamp = match?.[1]
+  if (stamp === undefined || `${match?.[2] ?? ""}${target?.search ?? ""}` !== url) throw new CaptureFailed({ message: `the Wayback Machine did not capture ${url}` })
+  const replay = try replayed(stamp, url)
+  const body = boundedBytes(replay, captureLimitBytes, url) catch effect () => {
+    throw new CaptureFailed({ message: `the capture of ${url} could not be read` })
+  }
+  const bytes = body[0] === 0x1f && body[1] === 0x8b ? try Effect.try({ try: () => gunzipped(body, captureLimitBytes), catch: () => new CaptureFailed({ message: `the capture of ${url} is not readable gzip` }) }) : body
+  return { archiveUrl: `${wayback}/web/${stamp}/${url}`, contentSha256: try sha256Hex(bytes), capturedAt: captureTime(stamp) } satisfies Evidence
+}
+
+export interface Credited {
+  readonly ticket: number
+  readonly title: string
+  readonly branch: string
+  readonly author: string
+  readonly handle: string | undefined
+  readonly head: string
+  readonly link: TangledLinkEntry
+  readonly occurredAt: string
+  readonly evidence: Evidence
+}
+
+function shortened(text: string, max: number) {
+  return text.length <= max ? text : `${text.slice(0, max - 3)}...`
+}
+
+export effect function awardOf(credited: Credited, reviewedAt: string) {
+  const url = recordUrl(credited.ticket)
+  const account = credited.handle === undefined ? credited.author : `${credited.handle} (${credited.author})`
+  const login = credited.link.githubLogin
+  return {
+    schemaVersion: "1",
+    kind: "evaluated-contribution",
+    id: `award_tangled_${charter.projectId}_${credited.ticket}`,
+    projectId: charter.projectId,
+    repository: charter.repository,
+    actor: { id: credited.link.githubNodeId, login, avatarUrl: `https://avatars.githubusercontent.com/u/${credited.link.githubId}?v=4`, url: `https://github.com/${login}`, kind: "User" },
+    occurredAt: credited.occurredAt,
+    points: 1,
+    source: { id: try externalSourceId(url), kind: "external", platform: "web", title: shortened(`Pull request #${credited.ticket} on Charter's Tangled copy: ${credited.title}`, 512), url, evidence: credited.evidence },
+    reason: shortened(`Pull request #${credited.ticket} on Charter's Tangled copy (${pullPage(credited.ticket)}), opened by the Tangled account ${account}, which is linked to @${login}; its head commit ${credited.head} is in ${credited.branch}. Tangled merges are credited through a reviewed award because the daily collection reads GitHub only.`, 1000),
+    review: { decisionUrl: placeholderDecision, reviewedAt, reviewer },
+  } satisfies AwardManifest
+}
+
+export function awardText(manifest: AwardManifest) {
+  return `${JSON.stringify(manifest, null, 2)}\n`
+}

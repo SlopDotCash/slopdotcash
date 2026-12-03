@@ -569,7 +569,7 @@ function findTokenBalance(entries: unknown, position: number): JsonObject | unde
 }
 
 /** @throws {never} */
-export function submissionSettlement(transaction: unknown, programId: string, deposit: string): SettlementParseResult {
+export function submissionSettlement(transaction: unknown, programId: string, deposit: string, depositId: number): SettlementParseResult {
   const executed = parseExecutedTx(transaction);
   if (executed === "invalid") return { ok: false, issue: "Invalid Solana transaction record" };
   if (executed === null) return { ok: true, settlement: null };
@@ -588,6 +588,7 @@ export function submissionSettlement(transaction: unknown, programId: string, de
     if (isResolve) {
       if (call.data.length !== 17 || (call.data[8] !== 0 && call.data[8] !== 1))
         return { ok: false, issue: "Malformed resolve instruction" };
+      if (readU64Le(call.data, 9) !== BigInt(depositId)) continue;
       kind = call.data[8] === 1 ? "refunded" : "kept";
     }
     const mint = call.accounts[4];

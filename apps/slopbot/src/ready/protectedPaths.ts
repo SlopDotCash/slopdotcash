@@ -109,14 +109,16 @@ function advanced(states: ReadonlyArray<boolean>, steps: ReadonlyArray<GlobStep>
 
 /** @throws {never} */
 export function ownerPatternMatches(pattern: string, path: string): boolean {
-  const trimmed = pattern.endsWith("/") ? pattern.slice(0, -1) : pattern;
+  const dirOnly = pattern.endsWith("/");
+  const trimmed = dirOnly ? pattern.slice(0, -1) : pattern;
+  if (trimmed === "") return false;
   const steps = globSteps(trimmed);
   const floating = !trimmed.includes("/");
   let states = steps.map(() => false).concat(false);
   for (let at = 0; ; at += 1) {
     states[0] ||= at === 0 || (floating && path[at - 1] === "/");
     states = withSkips(states, steps);
-    if (states[steps.length] === true && (at === path.length || path[at] === "/")) return true;
+    if (states[steps.length] === true && (path[at] === "/" || (!dirOnly && at === path.length))) return true;
     if (at >= path.length) return false;
     if (states.includes(true)) states = advanced(states, steps, path[at] ?? "");
     else if (floating && path.includes("/", at)) at = path.indexOf("/", at);

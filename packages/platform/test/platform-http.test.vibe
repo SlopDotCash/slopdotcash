@@ -203,7 +203,13 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
         body: "",
       },
       foreignPreflight: refusal(403, "origin_not_allowed", "This origin may not call this route"),
-      extraHeader: refusal(403, "headers_not_allowed", "These request headers are not allowed", { "cache-control": "no-store", "access-control-allow-origin": "https://slop.cash", vary: "Origin, Access-Control-Request-Method, Access-Control-Request-Headers" }),
+      extraHeader: refusal(403, "headers_not_allowed", "These request headers are not allowed", {
+        "cache-control": "no-store",
+        "access-control-allow-origin": "https://slop.cash",
+        "access-control-allow-methods": "POST",
+        "access-control-allow-headers": "authorization, content-type, traceparent, tracestate, baggage, sentry-trace",
+        vary: "Origin, Access-Control-Request-Method, Access-Control-Request-Headers",
+      }),
       tracedPreflight: {
         status: 204,
         headers: {

@@ -1,5 +1,6 @@
 // spec/frontend/directBountyPrompt.md, "A wallet prompt starts only after an atomic storage write owns its nonce"; spec/frontend/directBountyPrompt.md, "A late wallet result updates only the prompt that still owns the stored entry"; spec/frontend/directBountyPrompt.md, "Verification candidates merge atomically with current storage"; spec/frontend/directBountyPrompt.md, "Storage keeps the other leg and never grants settlement authority"; spec/settlement/payment.md, "The released direct full-award rail journals before submission and retain every uncertain attempt"; spec/settlement/directBounty.md, "Each finalized transaction belongs to one ledger and one exact request"
 import { randomId } from "@repo/platform/crypto"
+import type { Proven, Sender } from "../../../gen/_machine.ts"
 import { type Candidate, type CheckOutcome, type Event, type NotAnEvent, type Plan, type Prompt, type Rejected, type Slot, type Surface, type WalletResult, blocksSend, canCheck, canDepart, canMount, canReserve, conflicts, entry, initial, machineOver, noCandidate, noEntries, noEntry, noPlan, plan, validPlan, view } from "../../../gen/frontend__directBountyPrompt.effect.vibe"
 import type { Attempt } from "../../../gen/frontend__walletAttempt.effect.vibe"
 import { modelNumber } from "../../flows/security/private.vibe"
@@ -9,6 +10,7 @@ import { type EvmConnection, type EvmTransaction, connectEvm, estimateGas, evmAc
 import { type SlotStorage, readSlotText, slotWritable, writeSlotText } from "../core/slots.ts"
 import { type Authority, type BountyRefused, type PaymentCase, evmPaymentAuthority, paymentMessages, refused, sameActor, sessionActor } from "./paymentCase.vibe"
 import { type DirectTransaction, type Journal, type JournalEntry, type JournalRead, attemptEntry, entryAttempt, isEvmHash, journalText, nonceNumber, quantityOf, readJournal, sameAddress, sameAttempt, transactionBytes, transactionOf, transactionOfBytes } from "./records.ts"
+import { signedIn } from "../../sender.auth.vibe"
 
 export type { DirectTransaction, Slot, Surface }
 
@@ -69,8 +71,8 @@ export interface HashInputs {
 export interface DirectPromptMachine {
   readonly changes: Stream.Stream<Prompt>
   get(): Prompt!!
-  send(event: Event, by: number, isCurrent?: (state: Prompt) => boolean): CheckOutcome!Rejected
-  receive(input: unknown, by: number): CheckOutcome!(NotAnEvent | Rejected)
+  send<E extends Event>(event: E, by: Sender<number>, isCurrent?: (state: Prompt) => boolean): Proven<CheckOutcome, "frontend__directBountyPrompt", E>!Rejected
+  receive(input: unknown, by: Sender<number>): Proven<CheckOutcome, "frontend__directBountyPrompt", Event>!(NotAnEvent | Rejected)
 }
 
 export interface DirectPrompt {
@@ -148,7 +150,7 @@ export effect function directPromptOver(storage: SlotStorage | undefined, key: s
   const machine = try machineOver(load, keep)
 
   effect function written(event: Event, by: number) {
-    const sent = Effect.map(machine.send(event, by), (outcome) => ({ outcome }))
+    const sent = Effect.map(machine.send(event, signedIn(by)), (outcome) => ({ outcome }))
     const kept = try catchDefect(sent, (defect) => defect instanceof JournalUnwritable ? Effect.succeed(undefined) : Effect.die(defect))
     return kept?.outcome
   }

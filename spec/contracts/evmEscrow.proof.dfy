@@ -1495,6 +1495,120 @@ lemma CommitMonthlyTraced(e: Escrow, period: int, entries: seq<contracts__ledger
   TracedAppendMonth(e, after, nm);
 }
 
+lemma CommitMonthlyLeafFrame(e: Escrow, period: int, leaf: contracts__ledger_Leaf)
+  requires alwaysClockStarted(e) && alwaysFactoryRolesSeparate(e) && alwaysUninitializedEmpty(e)
+  requires alwaysRotationEffective(e) && alwaysOneVaultPerKey(e) && alwaysCreatedVault(e)
+  requires alwaysBountyHasNoMonthly(e) && alwaysPledgesCovered(e) && alwaysBindingsWellFormed(e)
+  requires canCommitMonthlyLeaf(e, period, leaf)
+  ensures alwaysClockStarted(commitMonthlyLeaf(e, period, leaf))
+  ensures alwaysFactoryRolesSeparate(commitMonthlyLeaf(e, period, leaf))
+  ensures alwaysUninitializedEmpty(commitMonthlyLeaf(e, period, leaf))
+  ensures alwaysRotationEffective(commitMonthlyLeaf(e, period, leaf))
+  ensures alwaysOneVaultPerKey(commitMonthlyLeaf(e, period, leaf))
+  ensures alwaysCreatedVault(commitMonthlyLeaf(e, period, leaf))
+  ensures alwaysBountyHasNoMonthly(commitMonthlyLeaf(e, period, leaf))
+  ensures alwaysPledgesCovered(commitMonthlyLeaf(e, period, leaf))
+  ensures alwaysBindingsWellFormed(commitMonthlyLeaf(e, period, leaf))
+  ensures stepAuthorityChanges(e, "commitMonthlyLeaf", commitMonthlyLeaf(e, period, leaf))
+  ensures stepConfigurationFixed(e, commitMonthlyLeaf(e, period, leaf))
+  ensures stepMonthlyPolicyByOwner(e, "commitMonthlyLeaf", commitMonthlyLeaf(e, period, leaf))
+  ensures stepPledgeIrrevocable(e, "commitMonthlyLeaf", commitMonthlyLeaf(e, period, leaf))
+  ensures stepNewBindingAttested(e, commitMonthlyLeaf(e, period, leaf))
+  ensures stepFreeSpentByOwnerOrAttestation(e, "commitMonthlyLeaf", commitMonthlyLeaf(e, period, leaf))
+  ensures stepFreeRisesOnlyByDepositOrRelease(e, "commitMonthlyLeaf", commitMonthlyLeaf(e, period, leaf))
+{
+  var after := commitMonthlyLeaf(e, period, leaf);
+  assert e.vault.key.purpose.Ordinary?;
+  assert after.vault.bindings == e.vault.bindings && after.now == e.now;
+  assert after.vault.pledges == e.vault.pledges && after.vault.pledged == e.vault.pledged && after.vault.free == e.vault.free;
+  PledgesKept(e, "commitMonthlyLeaf", after);
+}
+
+lemma CommitMonthlyLeafAwards(e: Escrow, period: int, leaf: contracts__ledger_Leaf)
+  requires alwaysClockStarted(e) && alwaysBountyHasNoMonthly(e)
+  requires alwaysAwardsWellFormed(e) && alwaysReservedMatchesAwards(e) && alwaysPaidMatchesAwards(e)
+  requires canCommitMonthlyLeaf(e, period, leaf)
+  ensures alwaysAwardsWellFormed(commitMonthlyLeaf(e, period, leaf))
+  ensures alwaysReservedMatchesAwards(commitMonthlyLeaf(e, period, leaf))
+  ensures alwaysPaidMatchesAwards(commitMonthlyLeaf(e, period, leaf))
+  ensures stepAwardsRetained(e, commitMonthlyLeaf(e, period, leaf))
+  ensures stepPaidToLiveBinding(e, commitMonthlyLeaf(e, period, leaf))
+  ensures stepSourceSequenceCountsOrdinaryAwards(e, commitMonthlyLeaf(e, period, leaf))
+  ensures 0 <= settlement__money_ordinaryFee(leaf.gross) <= leaf.gross
+{
+  var after := commitMonthlyLeaf(e, period, leaf);
+  assert e.vault.key.purpose.Ordinary?;
+  var n := contracts__ledger_newAward(leaf.source, leaf.actor, leaf.gross, settlement__money_ordinaryFee(leaf.gross), e.now);
+  RecordAward(e, after, n);
+}
+
+lemma CommitMonthlyLeafMonths(e: Escrow, period: int, leaf: contracts__ledger_Leaf)
+  requires alwaysMonthsWellFormed(e) && alwaysPendingMatchesMonths(e)
+  requires alwaysAdmittedInWindow(e) && alwaysPledgedMonthUnadmitted(e)
+  requires alwaysConserved(e) && alwaysBalanceCovers(e) && alwaysFeesAccounted(e) && alwaysNonnegative(e)
+  requires 0 <= settlement__money_ordinaryFee(leaf.gross) <= leaf.gross
+  requires canCommitMonthlyLeaf(e, period, leaf)
+  ensures alwaysMonthsWellFormed(commitMonthlyLeaf(e, period, leaf))
+  ensures alwaysPendingMatchesMonths(commitMonthlyLeaf(e, period, leaf))
+  ensures alwaysAdmittedInWindow(commitMonthlyLeaf(e, period, leaf))
+  ensures alwaysPledgedMonthUnadmitted(commitMonthlyLeaf(e, period, leaf))
+  ensures alwaysConserved(commitMonthlyLeaf(e, period, leaf))
+  ensures alwaysBalanceCovers(commitMonthlyLeaf(e, period, leaf))
+  ensures alwaysFeesAccounted(commitMonthlyLeaf(e, period, leaf))
+  ensures alwaysNonnegative(commitMonthlyLeaf(e, period, leaf))
+  ensures stepMonthsRetained(e, commitMonthlyLeaf(e, period, leaf))
+{
+  var after := commitMonthlyLeaf(e, period, leaf);
+  var i := MonthForIndex(e, period);
+  var m := e.vault.months[i];
+  assert m in e.vault.months;
+  assert m.released == 0;
+  var nm := m.(remaining := (m.remaining - leaf.gross), committedGross := (m.committedGross + leaf.gross));
+  ReplaceMonth(e, after, i, nm);
+  forall x | x in after.vault.months
+    ensures contracts__ledger_inWindow(x.period, x.admittedAt)
+  {
+    var k :| 0 <= k < |after.vault.months| && after.vault.months[k] == x;
+    WithMonthAt(e.vault.months, nm, k);
+    assert e.vault.months[k] in e.vault.months;
+  }
+  forall p | p in after.vault.pledges && p.open
+    ensures !hasMonth(after.vault.months, p.period)
+  {
+    if hasMonth(after.vault.months, p.period) {
+      var x :| x in after.vault.months && x.period == p.period;
+      var k :| 0 <= k < |after.vault.months| && after.vault.months[k] == x;
+      WithMonthAt(e.vault.months, nm, k);
+      assert e.vault.months[k] in e.vault.months;
+      assert e.vault.months[k].period == p.period;
+    }
+  }
+}
+
+lemma CommitMonthlyLeafTraced(e: Escrow, period: int, leaf: contracts__ledger_Leaf)
+  requires alwaysMonthsWellFormed(e) && alwaysAwardsWellFormed(e) && alwaysCommittedLeavesTraced(e)
+  requires alwaysAwardsWellFormed(commitMonthlyLeaf(e, period, leaf))
+  requires canCommitMonthlyLeaf(e, period, leaf)
+  ensures alwaysCommittedLeavesTraced(commitMonthlyLeaf(e, period, leaf))
+  ensures stepOriginsRetained(e, commitMonthlyLeaf(e, period, leaf))
+{
+  hide *;
+  reveal canCommitMonthlyLeaf, commitMonthlyLeaf, recorded, recordable, contracts__ledger_newAward;
+  var after := commitMonthlyLeaf(e, period, leaf);
+  var i := MonthForIndex(e, period);
+  var m := e.vault.months[i];
+  var nm := m.(remaining := (m.remaining - leaf.gross), committedGross := (m.committedGross + leaf.gross));
+  var n := contracts__ledger_newAward(leaf.source, leaf.actor, leaf.gross, settlement__money_ordinaryFee(leaf.gross), e.now);
+  assert contracts__ledger_uniqueSources(e.vault.awards) by {
+    reveal alwaysAwardsWellFormed;
+  }
+  assert contracts__ledger_uniqueSources(after.vault.awards) by {
+    reveal alwaysAwardsWellFormed;
+  }
+  MonthsDistinct(e);
+  CommitLeafTraced(e, after, i, nm, LeafOrigin(period, leaf), n);
+}
+
 // ---- Month pledges -------------------------------------------------------------
 
 // pledgeOf's fold returns its start or a pledge of that period, and a pledge of that period when one exists.
@@ -1740,8 +1854,8 @@ lemma PeriodsIncrease(g: (seq<int>, int) -> seq<int>, from: int, ps: seq<int>, x
 lemma PledgePeriodsIncrease(fromPeriod: int, count: int)
   ensures forall i, j :: 0 <= i < j < |pledgePeriods(fromPeriod, count)| ==> pledgePeriods(fromPeriod, count)[i] < pledgePeriods(fromPeriod, count)[j]
 {
-  PeriodsIncrease((ps: seq<int>, i: int) => (ps + [(if (|ps| == 0) then fromPeriod else contracts__ledger_nextPeriod((if ((0 <= (|ps| - 1)) && ((|ps| - 1) < |ps|)) then ps[(|ps| - 1)] else fromPeriod)))]), fromPeriod, [], ProofLib.Filter((i: int) => (i <= count), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]));
-  assert pledgePeriods(fromPeriod, count) == Std.Collections.Seq.FoldLeft((ps: seq<int>, i: int) => (ps + [(if (|ps| == 0) then fromPeriod else contracts__ledger_nextPeriod((if ((0 <= (|ps| - 1)) && ((|ps| - 1) < |ps|)) then ps[(|ps| - 1)] else fromPeriod)))]), [], ProofLib.Filter((i: int) => (i <= count), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]));
+  PeriodsIncrease((ps: seq<int>, i: int) => (ps + [(if (|ps| == 0) then fromPeriod else contracts__ledger_nextPeriod(nthOr1_contracts__evmEscrow(ps, (|ps| - 1), fromPeriod)))]), fromPeriod, [], ProofLib.Filter((i: int) => (i <= count), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]));
+  assert pledgePeriods(fromPeriod, count) == Std.Collections.Seq.FoldLeft((ps: seq<int>, i: int) => (ps + [(if (|ps| == 0) then fromPeriod else contracts__ledger_nextPeriod(nthOr1_contracts__evmEscrow(ps, (|ps| - 1), fromPeriod)))]), [], ProofLib.Filter((i: int) => (i <= count), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]));
 }
 
 lemma OpenCons(x: Pledge, rest: seq<Pledge>)
@@ -2028,6 +2142,92 @@ lemma Initial_alwaysAdmittedInWindow()
   assert initial.vault.months == [];
 }
 
+lemma PledgeMonthsFrameAlways(e: Escrow, fromPeriod: int, count: int, amount: int, by_: string)
+  requires inv(e) && canPledgeMonths(e, fromPeriod, count, amount, by_)
+  ensures alwaysClockStarted(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysFactoryRolesSeparate(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysUninitializedEmpty(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysRotationEffective(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysOneVaultPerKey(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysCreatedVault(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysConserved(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysBalanceCovers(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysFeesAccounted(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysNonnegative(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysReservedMatchesAwards(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysPaidMatchesAwards(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysAwardsWellFormed(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysMonthsWellFormed(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysPendingMatchesMonths(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysBountyHasNoMonthly(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysAdmittedInWindow(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysCommittedLeavesTraced(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysBindingsWellFormed(pledgeMonths(e, fromPeriod, count, amount, by_))
+{
+  var after := pledgeMonths(e, fromPeriod, count, amount, by_);
+  SameAwards(e, after);
+  TracedSame(e, after);
+  AwardsFrame(e, after);
+}
+
+lemma PledgeMonthsFrameSteps(e: Escrow, fromPeriod: int, count: int, amount: int, by_: string)
+  requires inv(e) && canPledgeMonths(e, fromPeriod, count, amount, by_)
+  ensures stepAuthorityChanges(e, "pledgeMonths", pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures stepConfigurationFixed(e, pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures stepSourceSequenceCountsOrdinaryAwards(e, pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures stepAwardsRetained(e, pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures stepMonthlyPolicyByOwner(e, "pledgeMonths", pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures stepMonthsRetained(e, pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures stepOriginsRetained(e, pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures stepNewBindingAttested(e, pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures stepPaidToLiveBinding(e, pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures stepFreeSpentByOwnerOrAttestation(e, "pledgeMonths", pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures stepFreeRisesOnlyByDepositOrRelease(e, "pledgeMonths", pledgeMonths(e, fromPeriod, count, amount, by_))
+{
+  var after := pledgeMonths(e, fromPeriod, count, amount, by_);
+  SameAwards(e, after);
+  TracedSame(e, after);
+  AwardsFrame(e, after);
+}
+
+lemma PledgeMonthsFrame(e: Escrow, fromPeriod: int, count: int, amount: int, by_: string)
+  requires inv(e) && canPledgeMonths(e, fromPeriod, count, amount, by_)
+  ensures alwaysClockStarted(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysFactoryRolesSeparate(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysUninitializedEmpty(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysRotationEffective(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysOneVaultPerKey(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysCreatedVault(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysConserved(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysBalanceCovers(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysFeesAccounted(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysNonnegative(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysReservedMatchesAwards(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysPaidMatchesAwards(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysAwardsWellFormed(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysMonthsWellFormed(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysPendingMatchesMonths(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysBountyHasNoMonthly(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysAdmittedInWindow(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysCommittedLeavesTraced(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysBindingsWellFormed(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures stepAuthorityChanges(e, "pledgeMonths", pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures stepConfigurationFixed(e, pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures stepSourceSequenceCountsOrdinaryAwards(e, pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures stepAwardsRetained(e, pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures stepMonthlyPolicyByOwner(e, "pledgeMonths", pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures stepMonthsRetained(e, pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures stepOriginsRetained(e, pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures stepNewBindingAttested(e, pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures stepPaidToLiveBinding(e, pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures stepFreeSpentByOwnerOrAttestation(e, "pledgeMonths", pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures stepFreeRisesOnlyByDepositOrRelease(e, "pledgeMonths", pledgeMonths(e, fromPeriod, count, amount, by_))
+{
+  hide *;
+  PledgeMonthsFrameAlways(e, fromPeriod, count, amount, by_);
+  PledgeMonthsFrameSteps(e, fromPeriod, count, amount, by_);
+}
+
 lemma pledgeMonths_ensures(e: Escrow, fromPeriod: int, count: int, amount: int, by_: string)
   ensures (inv(e) ==> canPledgeMonths(e, fromPeriod, count, amount, by_) ==> alwaysClockStarted(pledgeMonths(e, fromPeriod, count, amount, by_)))
   ensures (inv(e) ==> canPledgeMonths(e, fromPeriod, count, amount, by_) ==> alwaysFactoryRolesSeparate(pledgeMonths(e, fromPeriod, count, amount, by_)))
@@ -2063,10 +2263,10 @@ lemma pledgeMonths_ensures(e: Escrow, fromPeriod: int, count: int, amount: int, 
   ensures (inv(e) ==> canPledgeMonths(e, fromPeriod, count, amount, by_) ==> stepFreeSpentByOwnerOrAttestation(e, "pledgeMonths", pledgeMonths(e, fromPeriod, count, amount, by_)))
   ensures (inv(e) ==> canPledgeMonths(e, fromPeriod, count, amount, by_) ==> stepFreeRisesOnlyByDepositOrRelease(e, "pledgeMonths", pledgeMonths(e, fromPeriod, count, amount, by_)))
 {
+  hide *;
   if inv(e) && canPledgeMonths(e, fromPeriod, count, amount, by_) {
-    SameAwards(e, pledgeMonths(e, fromPeriod, count, amount, by_));
-    TracedSame(e, pledgeMonths(e, fromPeriod, count, amount, by_));
-    AwardsFrame(e, pledgeMonths(e, fromPeriod, count, amount, by_));    PledgeMonthsKeeps(e, fromPeriod, count, amount, by_);
+    PledgeMonthsFrame(e, fromPeriod, count, amount, by_);
+    PledgeMonthsKeeps(e, fromPeriod, count, amount, by_);
     PledgeMonthsCovers(e, fromPeriod, count, amount, by_);
   }
 }
@@ -2760,6 +2960,69 @@ lemma claimFees_ensures(e: Escrow, transferOk: bool)
   }
 }
 
+lemma CreateAlways(e: Escrow, project: string, token: string, purpose: contracts__ledger_Purpose, tokenReady: bool, by_: string)
+  requires inv(e) && canCreate(e, project, token, purpose, tokenReady, by_)
+  ensures alwaysClockStarted(create(e, project, token, purpose, tokenReady, by_))
+  ensures alwaysFactoryRolesSeparate(create(e, project, token, purpose, tokenReady, by_))
+  ensures alwaysUninitializedEmpty(create(e, project, token, purpose, tokenReady, by_))
+  ensures alwaysRotationEffective(create(e, project, token, purpose, tokenReady, by_))
+  ensures alwaysOneVaultPerKey(create(e, project, token, purpose, tokenReady, by_))
+  ensures alwaysCreatedVault(create(e, project, token, purpose, tokenReady, by_))
+  ensures alwaysConserved(create(e, project, token, purpose, tokenReady, by_))
+  ensures alwaysBalanceCovers(create(e, project, token, purpose, tokenReady, by_))
+  ensures alwaysFeesAccounted(create(e, project, token, purpose, tokenReady, by_))
+  ensures alwaysNonnegative(create(e, project, token, purpose, tokenReady, by_))
+  ensures alwaysReservedMatchesAwards(create(e, project, token, purpose, tokenReady, by_))
+  ensures alwaysPaidMatchesAwards(create(e, project, token, purpose, tokenReady, by_))
+  ensures alwaysAwardsWellFormed(create(e, project, token, purpose, tokenReady, by_))
+  ensures alwaysMonthsWellFormed(create(e, project, token, purpose, tokenReady, by_))
+  ensures alwaysPendingMatchesMonths(create(e, project, token, purpose, tokenReady, by_))
+  ensures alwaysBountyHasNoMonthly(create(e, project, token, purpose, tokenReady, by_))
+  ensures alwaysAdmittedInWindow(create(e, project, token, purpose, tokenReady, by_))
+  ensures alwaysCommittedLeavesTraced(create(e, project, token, purpose, tokenReady, by_))
+  ensures alwaysPledgesCovered(create(e, project, token, purpose, tokenReady, by_))
+  ensures alwaysPledgedMonthUnadmitted(create(e, project, token, purpose, tokenReady, by_))
+  ensures alwaysBindingsWellFormed(create(e, project, token, purpose, tokenReady, by_))
+{
+  var after := create(e, project, token, purpose, tokenReady, by_);
+  if !e.created {
+    assert e.vault == emptyVault;
+    assert after.vaultKeys == [keyOf(by_, project, token, purpose)];
+    assert nthOr0_contracts__evmEscrow(after.vaultKeys, 0, emptyKey) == after.vault.key;
+  } else {
+    assert after.vaultKeys[0] == e.vaultKeys[0];
+    assert nthOr0_contracts__evmEscrow(after.vaultKeys, 0, emptyKey) == nthOr0_contracts__evmEscrow(e.vaultKeys, 0, emptyKey);
+  }
+  assert after.vault.awards == e.vault.awards;
+  TracedSame(e, after);
+  AwardsFrame(e, after);
+  KeysAppend(e, after, keyOf(by_, project, token, purpose));
+}
+
+lemma CreateStep(e: Escrow, project: string, token: string, purpose: contracts__ledger_Purpose, tokenReady: bool, by_: string)
+  requires inv(e) && canCreate(e, project, token, purpose, tokenReady, by_)
+  ensures stepAuthorityChanges(e, "create", create(e, project, token, purpose, tokenReady, by_))
+  ensures stepConfigurationFixed(e, create(e, project, token, purpose, tokenReady, by_))
+  ensures stepSourceSequenceCountsOrdinaryAwards(e, create(e, project, token, purpose, tokenReady, by_))
+  ensures stepAwardsRetained(e, create(e, project, token, purpose, tokenReady, by_))
+  ensures stepMonthlyPolicyByOwner(e, "create", create(e, project, token, purpose, tokenReady, by_))
+  ensures stepMonthsRetained(e, create(e, project, token, purpose, tokenReady, by_))
+  ensures stepOriginsRetained(e, create(e, project, token, purpose, tokenReady, by_))
+  ensures stepPledgeIrrevocable(e, "create", create(e, project, token, purpose, tokenReady, by_))
+  ensures stepNewBindingAttested(e, create(e, project, token, purpose, tokenReady, by_))
+  ensures stepPaidToLiveBinding(e, create(e, project, token, purpose, tokenReady, by_))
+  ensures stepFreeSpentByOwnerOrAttestation(e, "create", create(e, project, token, purpose, tokenReady, by_))
+  ensures stepFreeRisesOnlyByDepositOrRelease(e, "create", create(e, project, token, purpose, tokenReady, by_))
+{
+  var after := create(e, project, token, purpose, tokenReady, by_);
+  if !e.created {
+    assert e.vault == emptyVault;
+  }
+  PledgesKept(e, "create", after);
+  SameAwards(e, after);
+  TracedSame(e, after);
+}
+
 lemma create_ensures(e: Escrow, project: string, token: string, purpose: contracts__ledger_Purpose, tokenReady: bool, by_: string)
   ensures (inv(e) ==> canCreate(e, project, token, purpose, tokenReady, by_) ==> alwaysClockStarted(create(e, project, token, purpose, tokenReady, by_)))
   ensures (inv(e) ==> canCreate(e, project, token, purpose, tokenReady, by_) ==> alwaysFactoryRolesSeparate(create(e, project, token, purpose, tokenReady, by_)))
@@ -2795,21 +3058,74 @@ lemma create_ensures(e: Escrow, project: string, token: string, purpose: contrac
   ensures (inv(e) ==> canCreate(e, project, token, purpose, tokenReady, by_) ==> stepFreeSpentByOwnerOrAttestation(e, "create", create(e, project, token, purpose, tokenReady, by_)))
   ensures (inv(e) ==> canCreate(e, project, token, purpose, tokenReady, by_) ==> stepFreeRisesOnlyByDepositOrRelease(e, "create", create(e, project, token, purpose, tokenReady, by_)))
 {
+  hide *;
   if inv(e) && canCreate(e, project, token, purpose, tokenReady, by_) {
-    PledgesKept(e, "create", create(e, project, token, purpose, tokenReady, by_));
+    CreateAlways(e, project, token, purpose, tokenReady, by_);
+    CreateStep(e, project, token, purpose, tokenReady, by_);
   }
+}
 
-  if inv(e) && canCreate(e, project, token, purpose, tokenReady, by_) {
-    var after := create(e, project, token, purpose, tokenReady, by_);
-    if !e.created {
-      assert e.vault == emptyVault;
-    }
-    assert after.vault.awards == e.vault.awards;
-    SameAwards(e, after);
-    TracedSame(e, after);
-    AwardsFrame(e, after);
-    KeysAppend(e, after, keyOf(by_, project, token, purpose));
+lemma CreateWithMonthlyAlways(e: Escrow, project: string, token: string, cap: int, on: bool, tokenReady: bool, by_: string)
+  requires inv(e) && canCreateWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_)
+  ensures alwaysClockStarted(createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_))
+  ensures alwaysFactoryRolesSeparate(createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_))
+  ensures alwaysUninitializedEmpty(createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_))
+  ensures alwaysRotationEffective(createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_))
+  ensures alwaysOneVaultPerKey(createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_))
+  ensures alwaysCreatedVault(createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_))
+  ensures alwaysConserved(createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_))
+  ensures alwaysBalanceCovers(createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_))
+  ensures alwaysFeesAccounted(createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_))
+  ensures alwaysNonnegative(createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_))
+  ensures alwaysReservedMatchesAwards(createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_))
+  ensures alwaysPaidMatchesAwards(createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_))
+  ensures alwaysAwardsWellFormed(createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_))
+  ensures alwaysMonthsWellFormed(createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_))
+  ensures alwaysPendingMatchesMonths(createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_))
+  ensures alwaysBountyHasNoMonthly(createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_))
+  ensures alwaysAdmittedInWindow(createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_))
+  ensures alwaysCommittedLeavesTraced(createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_))
+  ensures alwaysPledgesCovered(createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_))
+  ensures alwaysPledgedMonthUnadmitted(createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_))
+  ensures alwaysBindingsWellFormed(createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_))
+{
+  var after := createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_);
+  if !e.created {
+    assert e.vault == emptyVault;
+    assert after.vaultKeys == [keyOf(by_, project, token, contracts__ledger_Purpose.Ordinary)];
+    assert nthOr0_contracts__evmEscrow(after.vaultKeys, 0, emptyKey) == after.vault.key;
+  } else {
+    assert after.vaultKeys[0] == e.vaultKeys[0];
+    assert nthOr0_contracts__evmEscrow(after.vaultKeys, 0, emptyKey) == nthOr0_contracts__evmEscrow(e.vaultKeys, 0, emptyKey);
   }
+  assert after.vault.awards == e.vault.awards;
+  TracedSame(e, after);
+  AwardsFrame(e, after);
+  KeysAppend(e, after, keyOf(by_, project, token, contracts__ledger_Purpose.Ordinary));
+}
+
+lemma CreateWithMonthlyStep(e: Escrow, project: string, token: string, cap: int, on: bool, tokenReady: bool, by_: string)
+  requires inv(e) && canCreateWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_)
+  ensures stepAuthorityChanges(e, "createWithMonthlyCommitment", createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_))
+  ensures stepConfigurationFixed(e, createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_))
+  ensures stepSourceSequenceCountsOrdinaryAwards(e, createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_))
+  ensures stepAwardsRetained(e, createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_))
+  ensures stepMonthlyPolicyByOwner(e, "createWithMonthlyCommitment", createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_))
+  ensures stepMonthsRetained(e, createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_))
+  ensures stepOriginsRetained(e, createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_))
+  ensures stepPledgeIrrevocable(e, "createWithMonthlyCommitment", createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_))
+  ensures stepNewBindingAttested(e, createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_))
+  ensures stepPaidToLiveBinding(e, createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_))
+  ensures stepFreeSpentByOwnerOrAttestation(e, "createWithMonthlyCommitment", createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_))
+  ensures stepFreeRisesOnlyByDepositOrRelease(e, "createWithMonthlyCommitment", createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_))
+{
+  var after := createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_);
+  if !e.created {
+    assert e.vault == emptyVault;
+  }
+  PledgesKept(e, "createWithMonthlyCommitment", after);
+  SameAwards(e, after);
+  TracedSame(e, after);
 }
 
 lemma createWithMonthlyCommitment_ensures(e: Escrow, project: string, token: string, cap: int, on: bool, tokenReady: bool, by_: string)
@@ -2847,20 +3163,10 @@ lemma createWithMonthlyCommitment_ensures(e: Escrow, project: string, token: str
   ensures (inv(e) ==> canCreateWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_) ==> stepFreeSpentByOwnerOrAttestation(e, "createWithMonthlyCommitment", createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_)))
   ensures (inv(e) ==> canCreateWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_) ==> stepFreeRisesOnlyByDepositOrRelease(e, "createWithMonthlyCommitment", createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_)))
 {
+  hide *;
   if inv(e) && canCreateWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_) {
-    PledgesKept(e, "createWithMonthlyCommitment", createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_));
-  }
-
-  if inv(e) && canCreateWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_) {
-    var after := createWithMonthlyCommitment(e, project, token, cap, on, tokenReady, by_);
-    if !e.created {
-      assert e.vault == emptyVault;
-    }
-    assert after.vault.awards == e.vault.awards;
-    SameAwards(e, after);
-    TracedSame(e, after);
-    AwardsFrame(e, after);
-    KeysAppend(e, after, keyOf(by_, project, token, contracts__ledger_Purpose.Ordinary));
+    CreateWithMonthlyAlways(e, project, token, cap, on, tokenReady, by_);
+    CreateWithMonthlyStep(e, project, token, cap, on, tokenReady, by_);
   }
 }
 
@@ -2990,20 +3296,13 @@ lemma commitMonthlyLeaf_ensures(e: Escrow, period: int, leaf: contracts__ledger_
   ensures (inv(e) ==> canCommitMonthlyLeaf(e, period, leaf) ==> stepFreeSpentByOwnerOrAttestation(e, "commitMonthlyLeaf", commitMonthlyLeaf(e, period, leaf)))
   ensures (inv(e) ==> canCommitMonthlyLeaf(e, period, leaf) ==> stepFreeRisesOnlyByDepositOrRelease(e, "commitMonthlyLeaf", commitMonthlyLeaf(e, period, leaf)))
 {
+  hide *;
+  reveal inv;
   if inv(e) && canCommitMonthlyLeaf(e, period, leaf) {
-    PledgesKept(e, "commitMonthlyLeaf", commitMonthlyLeaf(e, period, leaf));
-  }
-
-  if inv(e) && canCommitMonthlyLeaf(e, period, leaf) {
-    var after := commitMonthlyLeaf(e, period, leaf);
-    var i := MonthForIndex(e, period);
-    var m := e.vault.months[i];
-    assert e.vault.key.purpose.Ordinary?;
-    RecordAward(e, after, contracts__ledger_newAward(leaf.source, leaf.actor, leaf.gross, settlement__money_ordinaryFee(leaf.gross), e.now));
-    assert m.released == 0;
-    ReplaceMonth(e, after, i, m.(remaining := (m.remaining - leaf.gross), committedGross := (m.committedGross + leaf.gross)));
-    MonthsDistinct(e);
-    CommitLeafTraced(e, after, i, m.(remaining := (m.remaining - leaf.gross), committedGross := (m.committedGross + leaf.gross)), LeafOrigin(period, leaf), contracts__ledger_newAward(leaf.source, leaf.actor, leaf.gross, settlement__money_ordinaryFee(leaf.gross), e.now));
+    CommitMonthlyLeafFrame(e, period, leaf);
+    CommitMonthlyLeafAwards(e, period, leaf);
+    CommitMonthlyLeafMonths(e, period, leaf);
+    CommitMonthlyLeafTraced(e, period, leaf);
   }
 }
 
