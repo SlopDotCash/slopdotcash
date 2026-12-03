@@ -76,6 +76,28 @@ pure val sampleListingValues = Set(
   { pageSizes: List(3), unavailable: false, reported: 3, itemCap: 0, repeatedKeys: true })
 ```
 
+### A merge with more than two parents that has the head as a parent integrates that head
+
+An octopus merge, a merge commit with more than two parents, accepts each
+parent head as written, the same way a two-parent merge accepts its second
+parent. When the reported merge commit of a merged pull request has more
+than two parents and the pull request's head is one of them, only the merge
+commit's header is read: it is recorded with its parents and no files, so
+neither its file listing nor its line totals can hold the pull request back,
+and the pull request is valued from its own diff. A merge with one or two
+parents, or an octopus that does not have the head as a parent, is read and
+proved exactly as before (operator decision, 3 December 2026).
+
+```quint
+pure def octopusIntegratesHead(parentCount: int, headIsParent: bool): bool =
+  parentCount > 2 and headIsParent
+pure def lawTwoParentsNeverOctopus(parentCount: int, headIsParent: bool): bool =
+  parentCount <= 2 implies not(octopusIntegratesHead(parentCount, headIsParent))
+pure def lawOctopusNeedsHeadParent(parentCount: int): bool =
+  not(octopusIntegratesHead(parentCount, false))
+pure val parentCountValues = Set(1, 2, 3, 538)
+```
+
 ### Absence is proved only by a hash-verified tree, never by a 404
 
 Source `readValueTreeProof`, `readValueTreeRootProof` and `readValuePaths`.

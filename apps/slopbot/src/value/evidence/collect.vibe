@@ -3,7 +3,7 @@ import { isoNow, millisOf } from "@repo/platform/clock"
 import { GitHub, GitHubMalformed, decoded } from "@repo/platform/github"
 import { isCreditEligibleCommitAuthor } from "@repo/points/client"
 import { sameRepositoryCommitHints } from "@repo/points/corrections"
-import { capReached, commitFileCap, evidencePageSize, listingComplete } from "../../../gen/slopbot__valueEvidence.effect.vibe"
+import { capReached, commitFileCap, evidencePageSize, listingComplete, octopusIntegratesHead } from "../../../gen/slopbot__valueEvidence.effect.vibe"
 import { type AcceptedPatchReplay, acceptedPatchReplay } from "../proofs/acceptedReplay.vibe"
 import { addedBinaryRecovery, binarySourceLimitations, recoverRetainedBinaryAtMerge } from "../proofs/binary.vibe"
 import { type Recovered, unrecovered } from "../proofs/blob.vibe"
@@ -229,6 +229,13 @@ export effect function commitChanges(repository: string, sha: string, label: str
   return { commit: { ...header, files }, limitations } satisfies CollectedChanges
 }
 
+effect function octopusHeader(repository: string, sha: string, headSha: string) {
+  const header = try read(`/repos/${repository}/commits/${sha}?per_page=1`, CommitPage, listingLimitBytes)
+  if (header === undefined || header.sha !== sha) return "unreadable" as const
+  if (!octopusIntegratesHead(header.parents.length, header.parents.some((parent) => parent.sha === headSha))) return undefined
+  return { sha: header.sha, html_url: header.html_url, parents: header.parents.map((parent) => ({ sha: parent.sha })), stats: header.stats, files: [] } satisfies CommitChanges
+}
+
 export interface CommitRange {
   readonly commits: number
   readonly base: { readonly sha: string }
@@ -353,7 +360,10 @@ export effect function collectEvidence(collection: Collection) {
   let acceptedRange: AcceptedRange | undefined
   let replayed: AcceptedPatchReplay | undefined
   if (pull.merged_at !== null) {
+    const octopus = pull.merge_commit_sha === null || pull.merge_commit_sha === "" ? undefined : try octopusHeader(repository, pull.merge_commit_sha, pull.head.sha)
     if (pull.merge_commit_sha === null || pull.merge_commit_sha === "") limitations.push("Reported merge commit is unavailable")
+    else if (octopus === "unreadable") limitations.push("Reported merge commit evidence is unavailable")
+    else if (octopus !== undefined) mergeCommitEvidence = octopus
     else {
       const accepted = try commitChanges(repository, pull.merge_commit_sha, "Reported merge commit", recovered, useNegotiatedDiff ? "accepted" : undefined)
       limitations.push(...accepted.limitations)
