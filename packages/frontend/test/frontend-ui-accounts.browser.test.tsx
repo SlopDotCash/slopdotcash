@@ -519,7 +519,7 @@ describe("Link a Tangled account to a member", () => {
 
     await signIn(users.ivy.login, "/account");
     await shown(named("heading", "Tangled account", { level: 2 })).toMatchObject({ visible: true });
-    await shown({ text: "Merged pull requests on Charter's Tangled copy count toward Charter's pool. Other projects are not included yet." }).toMatchObject({ visible: true });
+    await shown({ text: "Merged pull requests on Charter's Tangled copy count toward Charter's pool once approved. Other projects are not included yet. Linked accounts are listed publicly." }).toMatchObject({ visible: true });
     await shown(linkButton).toMatchObject({ visible: true, disabled: false });
 
     await site.click(linkButton);
