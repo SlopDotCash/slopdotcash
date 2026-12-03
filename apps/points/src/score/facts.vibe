@@ -170,6 +170,7 @@ export interface ClosedPull {
   readonly title: string
   readonly closedAt: string
   readonly author: Actor | null
+  readonly closedBy?: Actor | null
   readonly headRefOid: string
   readonly commits: ReadonlyArray<Commit> | null
   readonly reviews: ReadonlyArray<Review>
