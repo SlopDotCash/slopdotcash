@@ -69,7 +69,7 @@ effect function commitCarriers(evidence: Evidence, current: string, sha: string)
 
 function carryingMerge(evidence: Evidence) {
   const merge = evidence.mergeCommitEvidence
-  return merge !== null && octopusCarries(merge.parents.length) ? merge.sha : undefined
+  return merge !== null && octopusCarries(merge.parents.length, merge.parents.some((parent) => parent.sha === evidence.pull.head.sha)) ? merge.sha : undefined
 }
 
 export effect function acceptedCommitCarriers(evidence: Evidence, current: string, cache: Map<string, ReadonlyArray<Selection>>) {

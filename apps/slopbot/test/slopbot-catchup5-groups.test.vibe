@@ -6,7 +6,7 @@ import { database, migrate, startWorker } from "@repo/platform/testing"
 import { migrationsDir } from "@repo/platform/testing/paths"
 import { collectEvidence } from "../src/value/evidence/collect.vibe"
 import type { Evidence, RelatedPullRequest } from "../src/value/evidence/types.vibe"
-import { type GroupRepository, collectValueGroup, groupCarrierCommitLimit } from "../src/value/workUnits/group.vibe"
+import { type GroupRepository, acceptedCommitCarriers, collectValueGroup, groupCarrierCommitLimit } from "../src/value/workUnits/group.vibe"
 import { scriptCensus } from "./support/proofsWorker.vibe"
 import {
   type World,
@@ -171,6 +171,8 @@ effect function grouped(world: World, related: ReadonlyArray<RelatedPullRequest>
   }
 }
 
+effect function octopusCarriers(evidence: Evidence) { provide groupReadsOver() { return try acceptedCommitCarriers(evidence, repository, new Map()) } }
+
 effect function octopusGroup(world: World, collected: Evidence) {
   provide groupReadsOver() {
     return try collectValueGroup({ evidence: collected, policy: { sha: world.base, text: policyText } }, startAt, [groupRepository(world), otherProject])
@@ -238,7 +240,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     })
   })
 
-  it.effect('An octopus merge does not pull its other parents into the group (spec/slopbot/workUnits.md, "An octopus merge groups none of its parents")', () => effect {
+  it.effect('An octopus merge does not pull its other parents into the group (spec/slopbot/workUnits.md, "An octopus merge that merged the head groups none of its parents")', () => effect {
     const { world } = try Journey
     const { octopus } = try OctopusWorld
     const [twenty, twentyOne] = try Effect.try(() => octopusNumbers.map((number) => world.fake.world.pull(repository, number)))
@@ -255,5 +257,20 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const group = try octopusGroup(world, collected)
 
     try same({ group: group?.map(({ evidence }) => evidence.pull.number), carrierReads: carrierReads() - before }, { group: [20], carrierReads: 0 })
+  })
+
+  it.effect('An octopus merge that does not have the head as a parent still carries (spec/slopbot/workUnits.md, "An octopus merge that merged the head groups none of its parents")', () => effect {
+    const { world } = try Journey
+    const { octopus } = try OctopusWorld
+    const collected = try collectEvidence({ repository, number: octopusNumbers[0], policy: registered(world) })
+    const elsewhere: Evidence = { ...collected, pull: { ...collected.pull, head: { ...collected.pull.head, sha: "0".repeat(40) } } }
+    const [twentyShape, twentyOneShape] = try Effect.try(() => octopusNumbers.map((number) => world.fake.represent.pull(repository, number)))
+    try answerNext(world.fake, `/commits/${octopus.heads[0]}/pulls`, [twentyShape])
+    try answerNext(world.fake, `/commits/${octopus.merge}/pulls`, [twentyShape, twentyOneShape])
+    const carrierReads = () => world.fake.requests.filter((request) => request.url.includes(`/commits/${octopus.merge}/pulls`)).length
+    const before = carrierReads()
+    const carriers = try octopusCarriers(elsewhere)
+
+    try same({ carriers: carriers?.map((carrier) => carrier.number).sort(), carrierReads: carrierReads() - before }, { carriers: [20, 21], carrierReads: 1 })
   })
 })
