@@ -481,6 +481,34 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
       [[fundingPut.status, fundingPut.allow, fundingPut.cache, fundingPut.body], [fundingOptions.status, fundingOptions.allow], [fundingHead.status, fundingHead.allow, fundingHead.cache, fundingHead.body]],
       [[405, "GET, HEAD", "public, max-age=60, s-maxage=60", { error: "method_not_allowed" }], [405, "GET, HEAD"], [200, null, "public, max-age=60, s-maxage=60", null]],
     )
+    const otherPublicReads = [
+      ["PUT", "/api/v1/payments/received"],
+      ["POST", "/api/v1/payments/vault-payments"],
+      ["DELETE", "/api/v1/payments/projects/eliza/vault-payments"],
+      ["PATCH", "/api/v1/payments/actors/101/vault-payments"],
+      ["PUT", "/api/v1/payments/projects/eliza/direct-transfers"],
+      ["POST", "/api/v1/payments/actors/101/direct-transfers"],
+      ["OPTIONS", "/api/v1/payments/projects/eliza/totals"],
+      ["DELETE", "/api/v1/payments/projects/eliza/vault"],
+      ["PATCH", "/api/v1/payments/projects/eliza/deposits"],
+    ] as const
+    const otherPublicReadCaches = [
+      "public, max-age=60, s-maxage=60, stale-while-revalidate=600",
+      "private, no-store",
+      "private, no-store",
+      "private, no-store",
+      "private, no-store",
+      "private, no-store",
+      "private, no-store",
+      reads.vault.cache,
+      reads.vault.cache,
+    ]
+    const otherPublicReadAnswers: Array<[number, string | null, string | null, unknown]> = []
+    for (const [method, path] of otherPublicReads) {
+      const answer = try site.otherMethod(method, path)
+      otherPublicReadAnswers.push([answer.status, answer.allow, answer.cache, answer.body])
+    }
+    try same(otherPublicReadAnswers, otherPublicReadCaches.map((cache) => [405, "GET, HEAD", cache, { error: "method_not_allowed" }]))
     const received = reads.received.body as { contributors: unknown; totals: unknown; generatedAt: string }
     try same([reads.received.cache, received.contributors, received.totals], [
       "public, max-age=60, s-maxage=60, stale-while-revalidate=600",
