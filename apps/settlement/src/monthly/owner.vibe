@@ -1,5 +1,5 @@
 // spec/settlement/monthly.md, "Only a current owner, steward or repository administrator changes another recipient's amount"; spec/settlement/monthly.md, "A change below the proposed amount is a public cut with a reason and one Inbox notice"; spec/settlement/monthly.md, "Turning the automatic default on never locks a cut with less than 24 hours of notice"; spec/settlement/monthly.md, "The owner may finalize early; the coordinator freezes at the cutoff unless the default is off"; spec/settlement/monthly.md, "A stored pledge in the vault that pays the month freezes it at the cutoff, never for a retired project"; spec/settlement/asiNovemberCloseout.md, "A month freezes before its calendar end only from a reviewed closeout base, and a written base never changes"; spec/settlement/monthly.md, "The public cut list is exactly each contributor's latest change when that change is a cut"; spec/settlement/monthlySettings.md, "The default starts on, and each change appends the next sequence"; spec/settlement/monthly.md, "A month with no complete ledger in its window is proposed late, with its cutoff 72 hours after the proposal is stored"
-import { isoAt, nowSeconds } from "@repo/platform/clock"
+import { isoAt, isoNow, nowSeconds } from "@repo/platform/clock"
 import { type Statement, first, rows, sql } from "@repo/platform/d1"
 import { type Actor, Refused } from "@repo/platform/http"
 import type { Refusal } from "@repo/platform/route"
@@ -353,8 +353,8 @@ effect function freezeGuard(authorized: Authorized, key: MonthKey, state: Monthl
   const deployment = authorized.facts.eligibility.retired ? undefined : servedDeploymentOf(authorized.manifest, authorized.facts.served)
   const closesAt = cutoff(state)
   const deadline = closesAt - cutNoticeSeconds
-  const clock = sql`strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
-  const open = sql`(${state.now >= closesAt ? 1 : 0} = 0 AND ${clock} < ${try isoAt(closesAt * 1000)} AND (${cutting ? 1 : 0} = 0 OR (${state.now >= deadline ? 1 : 0} = 0 AND ${clock} < ${try isoAt(deadline * 1000)})))`
+  const now = try isoNow()
+  const open = sql`(${state.now >= closesAt ? 1 : 0} = 0 AND ${now} < ${try isoAt(closesAt * 1000)} AND (${cutting ? 1 : 0} = 0 OR (${state.now >= deadline ? 1 : 0} = 0 AND ${now} < ${try isoAt(deadline * 1000)})))`
   const automatic = sql`coalesce((SELECT automatic FROM monthly_payment_settings WHERE project_id = ${key.projectId} ORDER BY sequence DESC LIMIT 1), 1) <> 0`
   const pledged = deployment === undefined ? sql`0` : sql`EXISTS (SELECT 1 FROM vault_month_pledges WHERE project_id = ${key.projectId} AND network = ${deployment.network} AND vault = ${deployment.vault} AND period = ${formatPeriod(key.period)} AND amount <> '0')`
   return sql`SELECT CASE WHEN NOT (${automatic} OR ${pledged}) OR ${open} THEN 1 ELSE json('month freezes at the cutoff') END AS open`

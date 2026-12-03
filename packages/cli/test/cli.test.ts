@@ -165,6 +165,38 @@ describe("project CLI", () => {
       io: recorded.io,
     })).toBe(0);
     expect(recorded.out()).toBe("ok:HELLO WORLD\n");
+
+    const jsonAmbiguous = createRecorder();
+    expect(await runCli({
+      argv: ["echo", "--prefix", "--json", "hello"],
+      commands: [custom],
+      rootDir: templateRoot,
+      cwd: templateRoot,
+      io: jsonAmbiguous.io,
+    })).toBe(2);
+    expect(jsonAmbiguous.out()).toBe("");
+    expect(jsonAmbiguous.err()).toContain("ambiguous");
+
+    const helpAmbiguous = createRecorder();
+    expect(await runCli({
+      argv: ["echo", "--prefix", "--help", "hello"],
+      commands: [custom],
+      rootDir: templateRoot,
+      cwd: templateRoot,
+      io: helpAmbiguous.io,
+    })).toBe(2);
+    expect(helpAmbiguous.out()).toBe("");
+    expect(helpAmbiguous.err()).toContain("ambiguous");
+
+    const jsonLiteral = createRecorder();
+    expect(await runCli({
+      argv: ["echo", "--prefix=--json", "hello"],
+      commands: [custom],
+      rootDir: templateRoot,
+      cwd: templateRoot,
+      io: jsonLiteral.io,
+    })).toBe(0);
+    expect(jsonLiteral.out()).toBe("--json:hello\n");
   });
 
   test("executes directly on Node 26 via src/main.ts", () => {
@@ -207,7 +239,16 @@ describe("project CLI", () => {
       }),
     ).toBe(2);
 
+    let identityAnswer: { readonly status: number; readonly body: unknown } = {
+      status: 400,
+      body: { error: "invalid_request", message: "Invalid authorization link" },
+    };
     const server = createServer((req, res) => {
+      if (req.url === "/v1/oauth/authorize") {
+        res.writeHead(identityAnswer.status, { "content-type": "application/json" });
+        res.end(JSON.stringify(identityAnswer.body));
+        return;
+      }
       if (req.url === "/" || req.url === "/SKILL.md") {
         res.writeHead(200, { "content-type": "text/plain" });
         res.end("slop.cash ok");
@@ -264,6 +305,38 @@ describe("project CLI", () => {
       expect(liveParsed.ok).toBe(true);
       expect(liveParsed.data.siteReceipt.ok).toBe(true);
       expect(liveParsed.data.identityReceipt.ok).toBe(true);
+
+      const verifyLiveWith = async (answer: { readonly status: number; readonly body: unknown }) => {
+        identityAnswer = answer;
+        const recorder = createRecorder();
+        const exitCode = await runCli({
+          argv: ["verify-live", "--url", baseUrl, "--identity-url", baseUrl, "--json"],
+          commands,
+          rootDir: templateRoot,
+          cwd: templateRoot,
+          io: recorder.io,
+        });
+        const parsed = parseJson(recorder.out()) as {
+          readonly ok: boolean;
+          readonly data: {
+            readonly siteReceipt: { readonly ok: boolean };
+            readonly identityReceipt: { readonly ok: boolean; readonly probes: readonly { readonly ok: boolean; readonly error?: string }[] };
+          };
+        };
+        return { exitCode, parsed };
+      };
+
+      const wrongService = await verifyLiveWith({ status: 400, body: { error: "bad_request", message: "another service" } });
+      expect(wrongService.exitCode).toBe(1);
+      expect(wrongService.parsed.data.siteReceipt.ok).toBe(true);
+      expect(wrongService.parsed.data.identityReceipt.ok).toBe(false);
+      expect(wrongService.parsed.data.identityReceipt.probes[0]?.error).toContain("identity refusal");
+
+      const unrouted = await verifyLiveWith({ status: 404, body: { error: "not_found" } });
+      expect(unrouted.exitCode).toBe(1);
+      expect(unrouted.parsed.data.siteReceipt.ok).toBe(true);
+      expect(unrouted.parsed.data.identityReceipt.ok).toBe(false);
+      expect(unrouted.parsed.data.identityReceipt.probes[0]?.error).toContain("expected HTTP 400, got 404");
     } finally {
       await new Promise<void>((resolve) => {
         server.close(() => resolve());

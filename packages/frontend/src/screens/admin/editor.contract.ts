@@ -6,11 +6,11 @@ import { networkConversions, wellFormedReport } from "./feeReport.ts";
 import { clearEnforcement, decisionEnforcement, feeReport, projects } from "./fixtures.ts";
 import { adminAddressOf } from "./projects.ts";
 
-const engine = projects.find((project) => project.id === "engine");
-const edited = (change: (draft: ManifestDraft) => ManifestDraft) => {
-  if (engine === undefined) return "no fixture";
-  const built = builtManifest(engine, change(initialDraft(engine, undefined)));
-  return built.kind === "invalid" ? built.message : changedFields(engine.raw, built.manifest);
+const edited = (change: (draft: ManifestDraft) => ManifestDraft, id = "engine") => {
+  const project = projects.find((listed) => listed.id === id);
+  if (project === undefined) return "no fixture";
+  const built = builtManifest(project, change(initialDraft(project, undefined)));
+  return built.kind === "invalid" ? built.message : changedFields(project.raw, built.manifest);
 };
 
 export const addressesOpenTheirAdministrationView = vectors<string, readonly [string | null, string]>(
@@ -40,6 +40,8 @@ export const theEditorChangesOnlyWhatTheAdministratorChanged = vectors<string, u
     ["cleared skill", []],
     ["native coin", ["reward", "rewardAsset"]],
     ["unselected native coin", []],
+    ["external prize untouched", []],
+    ["external prize featured", ["listingTier"]],
   ],
   (name) =>
     edited((draft) => {
@@ -48,6 +50,7 @@ export const theEditorChangesOnlyWhatTheAdministratorChanged = vectors<string, u
         case "status":
           return { ...draft, status: "paused" };
         case "featured":
+        case "external prize featured":
           return { ...draft, text: withProjectField(fields, "listingTier", "featured") };
         case "controlled":
           return { ...draft, text: withProjectField(fields, "status", "paused") };
@@ -64,7 +67,7 @@ export const theEditorChangesOnlyWhatTheAdministratorChanged = vectors<string, u
         default:
           return draft;
       }
-    }),
+    }, name.startsWith("external prize") ? "prize" : "engine"),
 );
 
 export const moderatorsSeeOnlyTheActionsTheRestrictionAllows = vectors<string, ReadonlyArray<string>>(

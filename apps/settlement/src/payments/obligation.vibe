@@ -329,11 +329,6 @@ effect function actorOf(text: string) {
   return actor
 }
 
-effect function modelInteger(value: bigint, label: string) {
-  if (value > 9007199254740991n) throw new RowMismatch({ text: label, issue: "beyond the investigation model's integer range" })
-  return Number(value)
-}
-
 export effect function payoutOf(projection: Projection, obligationId: string, paid: PaidRecord) {
   const { chain } = projection.deployment
   return {
@@ -344,9 +339,9 @@ export effect function payoutOf(projection: Projection, obligationId: string, pa
     transaction: paid.transaction,
     index: paid.eventIndex,
     destination: canonicalAddress(chain, paid.destination),
-    gross: try modelInteger(paid.gross, "paid gross"),
-    fee: try modelInteger(paid.fee, "paid fee"),
-    net: try modelInteger(paid.net, "paid net"),
+    gross: try limbs(paid.gross),
+    fee: try limbs(paid.fee),
+    net: try limbs(paid.net),
     block: paid.height,
   } satisfies PaidEvent
 }
@@ -375,8 +370,8 @@ export effect function project(projection: Projection, rows: ObligationRows) {
       vault: canonicalAddress(projection.deployment.chain, projection.deployment.vault),
       network: projection.deployment.network,
       actor,
-      gross: try modelInteger(reservation.gross, "gross_base"),
-      fee: try modelInteger(reservation.fee, "fee_base"),
+      gross,
+      fee: try limbs(reservation.fee),
     },
     wallets: walletAuthorizations(projection, actor),
     payout: paid === undefined ? noEvent : try payoutOf(projection, reservation.obligationId, paid),

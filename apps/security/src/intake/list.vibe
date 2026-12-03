@@ -10,7 +10,7 @@ import { jsonDocument } from "../admission/binding.ts"
 import { AuthorityUnavailable, repositoryAuthorityOf } from "../caseAuthority/snapshot.vibe"
 import { caseRecord } from "../cases/rows.vibe"
 import { type Observed, observedAs } from "../cases/store.vibe"
-import { getSecuritySubmissions as listRows, getSecuritySubmissionsById as readRows } from "../client/refusals.vibe"
+import { getSecuritySubmissionsById as readRows } from "../client/refusals.vibe"
 import type { ReportDepositView } from "../client/reportDeposit.ts"
 import { listSubmissions, readSubmission } from "../client/submissions.vibe"
 import { depositHeldOn } from "../deposit/hold.ts"
@@ -40,6 +40,7 @@ schema ProjectId { id: string }
 schema MemberCase { case_id: string }
 
 const listLimit = 100
+const authorityReads = 8
 const listEpoch = 1
 const submittingTimeoutMs = 60_000
 const submittedLimitMs = 24 * 60 * 60 * 1000
@@ -90,23 +91,33 @@ effect function settledRow(row: SubmissionRow, saved: boolean, nowMs: number) {
 effect function ownView(row: SubmissionRow, stored: StoredIntake | undefined, standing: CaseStanding | undefined, nowMs: number, deposit: ReportDepositView | null) {
   const current = settledRow(row, stored !== undefined, nowMs) catch () => row
   if (stored === undefined) return { ...submissionView(current), intake: null }
-  if (standing === undefined) throw refused(listRows.notFoundReportNotFound)
+  if (standing === undefined) {
+    try Effect.logError("security submissions list: a submission has no case", { submissionId: row.id })
+    return undefined
+  }
   return withDeposit(reporterView(current, stored, standing, nowMs), deposit)
 }
 
 effect function scopedProjects(actor: Actor) {
-  const projects = try rows(ProjectId, sql`SELECT id FROM projects WHERE id IN (SELECT project_id FROM security_cases)`)
+  const projects = try rows(ProjectId, sql`SELECT id FROM projects WHERE id IN (SELECT c.project_id FROM security_cases c WHERE c.reporter_github_id<>${actor.githubId} AND NOT ${depositHeldOn("c.id")})`)
   const programs = try ReportingPrograms
   const authority = new Map<string, ProjectAuthority>()
   const scoped: string[] = []
   let authorityUnavailable = false
   const approved = new Map<string, NonNullable<ReportingProgram["approvers"]>>()
+  const unread = new Set<string>()
   for (const project of projects) {
-    const approvers = (try programs.current(project.id))?.approvers
-    if (approvers !== undefined) approved.set(project.id, approvers)
+    const program = programs.current(project.id) catch effect () => {
+      try Effect.logError("security submissions list: program unreadable", { projectId: project.id })
+      unread.add(project.id)
+      return undefined
+    }
+    if (program?.approvers !== undefined) approved.set(project.id, program.approvers)
   }
-  const reads = new Map(try Effect.forEach(projects.filter((project) => !approved.has(project.id)), (project) => repositoryAuthorityOf(project.id, actor.githubId), { concurrency: "unbounded" }))
-  for (const project of projects) {
+  const readable = projects.filter((project) => !unread.has(project.id))
+  if (unread.size > 0) authorityUnavailable = true
+  const reads = new Map(try Effect.forEach(readable.filter((project) => !approved.has(project.id)), (project) => repositoryAuthorityOf(project.id, actor.githubId), { concurrency: authorityReads }))
+  for (const project of readable) {
     const approvers = approved.get(project.id)
     const repository = reads.get(project.id) ?? "denied"
     authority.set(project.id, { approvers, repository })
@@ -157,7 +168,8 @@ effect function visible(actor: Actor) {
   const shown: Array<{ readonly createdAt: string; readonly rank?: number; readonly submission: unknown }> = []
   for (const row of own) {
     const intake = stored.get(row.id)
-    shown.push({ createdAt: row.created_at, submission: try ownView(row, intake, intake === undefined ? undefined : standings.get(intake.case_id), nowMs, intake === undefined ? null : deposits.get(intake.case_id) ?? null) })
+    const view = try ownView(row, intake, intake === undefined ? undefined : standings.get(intake.case_id), nowMs, intake === undefined ? null : deposits.get(intake.case_id) ?? null)
+    if (view !== undefined) shown.push({ createdAt: row.created_at, submission: view })
   }
   for (const candidate of candidates) {
     const intake = stored.get(candidate.id)

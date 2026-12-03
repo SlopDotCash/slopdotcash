@@ -5,6 +5,7 @@ import type { Driver, Options } from "../../gen/frontend__provisionalVault.confo
 import type { Event } from "../../gen/frontend__provisionalVault.ts";
 import type { SlotStorage } from "../../src/wallets/core/slots.ts";
 import { provisionalVault } from "../../src/wallets/owner/provisionalVault.vibe";
+import { signedIn } from "../../src/sender.auth.vibe";
 
 function memoryStorage(): SlotStorage {
   const values = new Map<string, string>();
@@ -35,8 +36,8 @@ export const driver: Driver = {
   reset: async () => {
     setup = await fresh();
   },
-  dispatch: (_key, event: Event, by) => outcome(setup.machine.send(event, actorOf(by))),
-  receive: (_key, raw, by) => outcome(setup.machine.receive(raw, actorOf(by))),
+  dispatch: (_key, event: Event, by) => outcome(setup.machine.send(event, signedIn(actorOf(by)))),
+  receive: (_key, raw, by) => outcome(setup.machine.receive(raw, signedIn(actorOf(by)))),
   observe: () => Effect.runPromise(setup.machine.get()),
 };
 

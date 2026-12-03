@@ -5,6 +5,19 @@ export interface HistoricalParts {
   readonly bundle: Uint8Array;
 }
 
+function isJsonMediaType(value: string): boolean {
+  const [mediaType, ...params] = value.split(";");
+  if ((mediaType ?? "").trim().toLowerCase() !== "application/json") return false;
+  for (const param of params) {
+    const [rawKey, rawValue] = param.split("=", 2);
+    if ((rawKey ?? "").trim().toLowerCase() === "charset") {
+      const charset = (rawValue ?? "").trim().replace(/^"|"$/gu, "").toLowerCase();
+      if (charset !== "utf-8") return false;
+    }
+  }
+  return true;
+}
+
 /** @throws {never} */
 export async function historicalParts(bytes: Uint8Array<ArrayBuffer>, contentType: string): Promise<HistoricalParts | undefined> {
   let response: Response;
@@ -19,7 +32,7 @@ export async function historicalParts(bytes: Uint8Array<ArrayBuffer>, contentTyp
   if (keys.length !== 2 || keys[0] !== "bundle" || keys[1] !== "envelope") return undefined;
   const envelope = form.get("envelope");
   const bundle = form.get("bundle");
-  if (!(envelope instanceof File) || envelope.type !== "application/json" || !(bundle instanceof File) || bundle.size === 0) return undefined;
+  if (!(envelope instanceof File) || !isJsonMediaType(envelope.type) || !(bundle instanceof File) || bundle.size === 0) return undefined;
   const envelopeBytes = await envelope.arrayBuffer().catch(() => undefined);
   const bundleBytes = await bundle.arrayBuffer().catch(() => undefined);
   if (envelopeBytes === undefined || bundleBytes === undefined) return undefined;

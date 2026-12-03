@@ -1,9 +1,14 @@
 // spec/operations/paymentRun.md, "Each step of a payments run fails alone and the run reports every failure at its end"
 import { Cause, Exit, Runtime } from "effect";
+import { stepRefusal } from "./refusal.ts";
 
 const messageLimit = 400;
 
-const printableFields: Readonly<Record<string, ReadonlyArray<string>>> = { ConfigInvalid: ["name", "issue"] };
+const printableFields: Readonly<Record<string, ReadonlyArray<string>>> = {
+  ConfigInvalid: ["name", "issue"],
+  FeedRefused: ["feed", "reason"],
+  ValueFeedUnavailable: ["feed", "reason"],
+};
 
 function tagOf(error: unknown): string {
   if (typeof error === "object" && error !== null && "_tag" in error && typeof error._tag === "string") return error._tag;
@@ -28,12 +33,17 @@ function messageOf(tag: string, error: unknown): string {
 export function failureLine(cause: Cause.Cause<unknown>): string {
   const error = Cause.squash(cause);
   const tag = tagOf(error);
-  const message = messageOf(tag, error).slice(0, messageLimit);
+  const message = (messageOf(tag, error) || (stepRefusal(error) ?? "")).slice(0, messageLimit);
   return message === "" ? tag : `${tag}: ${message}`;
 }
 
 /** @throws {never} */
 export function exitWithCode<A, E>(exit: Exit.Exit<A, E>, onExit: (code: number) => void): void {
-  if (Exit.isSuccess(exit) && typeof exit.value === "number") onExit(exit.value);
-  else Runtime.defaultTeardown(exit, onExit);
+  const exited = (code: number) => {
+    onExit(code);
+    process.exitCode = code;
+    process.stdout.write("", () => process.stderr.write("", () => process.exit(code)));
+  };
+  if (Exit.isSuccess(exit) && typeof exit.value === "number") exited(exit.value);
+  else Runtime.defaultTeardown(exit, exited);
 }

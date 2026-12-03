@@ -1,5 +1,5 @@
 // spec/frontend/registry.md, "A page that acts on a project manifest needs a current registry and other pages show the last good registry labelled stale"; spec/frontend/registry.md, "A failed live registry read installs the last published registry labelled stale with its sync time, and both failing shows the error"; spec/frontend/requests.md, "Empty and denied never display retained rows as current data"
-import { Alert, Button, cn, Logo, shell, Spinner } from "@repo/ui";
+import { Alert, Button, cn, shell, Skeleton } from "@repo/ui";
 import { RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
 import type { RouteKind } from "../../gen/app.ts";
@@ -22,10 +22,10 @@ export type RegistryGateProps = {
 export function RegistryGate({ kind, freshness, frame, onRetry, runtime, children }: RegistryGateProps) {
   if (freshness === undefined) {
     return (
-      <p role="status" aria-label="Loading" title="Loading" className="flex items-center justify-center gap-2 py-12">
-        <Logo size="lg" label="" aria-hidden />
-        <Spinner aria-hidden />
-      </p>
+      <div role="status" aria-label="Loading" className={cn(shell, "flex flex-col gap-6 py-12")}>
+        <Skeleton className="h-10 w-1/2" />
+        <Skeleton shape="lines" />
+      </div>
     );
   }
   const policy = registryPolicy(pageOf(kind));

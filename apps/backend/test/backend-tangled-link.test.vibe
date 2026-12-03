@@ -1,0 +1,234 @@
+import { assert, layer } from "@effect/vitest"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { type Answer, Area, areaLayer } from "@repo/platform/testing/area"
+import { internet } from "@repo/platform/testing/internet"
+import { Response } from "miniflare"
+import { type World, blueskyFake, clientKey, hosts, tangled, tangledAlice } from "./support/atproto.ts"
+
+const origin = "http://localhost:8787"
+const storeKey = "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+const world: World = { calls: [], issued: 0, lifetime: 3600, scope: "atproto", refused: new Set(), tangledIssuer: tangled }
+const fake = blueskyFake(world)
+const net = internet({ hosts: Object.fromEntries(hosts.map((host) => [host, fake])) })
+const flowCookie = /(__Host-slop_tangled_flow_[A-Za-z0-9_-]+)=([A-Za-z0-9_-]+)/u
+const story = 'spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"'
+
+service Keys {
+  readonly client: string
+}
+
+interface Member {
+  readonly githubId: string
+  readonly nodeId: string
+  readonly login: string
+  readonly cookie: string
+}
+
+const Backend = Layer.provideMerge(Layer.unwrap(effect {
+  const { client } = try Keys
+  return areaLayer({
+    root: new URL("../../points", import.meta.url).pathname,
+    config: "test/support/backendRoutes/vite.config.ts",
+    entry: "backendRoutes",
+    origin,
+    d1: { SLOP_DB: "slop-private" },
+    vars: {
+      ADMIN_GITHUB_IDS: "7",
+      PROJECT_MODERATOR_GITHUB_IDS: "",
+      SLOP_ENVIRONMENT: "local",
+      PAYMENTS_ALLOWED_ORIGIN: origin,
+      SLOP_GITHUB_READ_TOKEN: "unused-read-token",
+      TRACE_AUTH_SECRET: "trace-auth-secret-for-the-tangled-journey-0001",
+      BLUESKY_REPLY: "off",
+      TANGLED_LINK: "on",
+      BLUESKY_CLIENT_KEY: client,
+      BLUESKY_STORE_KEY: storeKey,
+    },
+    services: { ASSETS: () => new Response("Not found", { status: 404 }) },
+    internet: net,
+  })
+}), Layer.effect(Keys, effect {
+  return { client: try promise(() => clientKey()) }
+}))
+
+type Body = Readonly<Record<string, unknown>>
+
+function fields(answer: Answer): Body {
+  return typeof answer.body === "object" && answer.body !== null ? answer.body as Body : {}
+}
+
+function shown(answer: Answer) {
+  return [answer.status, fields(answer).error ?? answer.body] as const
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function fresh() {
+  const area = try Area
+  try area.sql("DELETE FROM tangled_links")
+  try area.sql("DELETE FROM tangled_link_flows")
+  try area.sql("DELETE FROM identity_rate_limits")
+  world.calls.splice(0)
+}
+
+effect function member(githubId: string, login: string) {
+  const area = try Area
+  const nodeId = `U_node_${login}`
+  const token = `tangled-session-${login}-`.padEnd(48, "x")
+  try area.sql("INSERT OR IGNORE INTO points_members (actor_id, github_id, login, joined_at, public, welcome) VALUES (?, ?, ?, ?, 1, 5)", nodeId, githubId, login, "2026-11-01T00:00:00.000Z")
+  try area.sql("INSERT OR IGNORE INTO points_sessions (token_hash, actor_id, expires_at) VALUES (?, ?, ?)", try sha256Hex(token), nodeId, "2099-01-01T00:00:00.000Z")
+  return { githubId, nodeId, login, cookie: `__Host-slop_points=${token}` } satisfies Member
+}
+
+effect function started(cookie: string) {
+  return try (try Area).request("/api/v1/tangled-link/start", { json: { handle: "alice.tngl.sh" }, headers: { cookie } })
+}
+
+function pushed() {
+  return world.calls.find((call) => call.at === "POST tngl.sh/oauth/par" && call.status === 201)?.form ?? {}
+}
+
+effect function finished(start: Answer, cookie = "") {
+  const state = pushed().state ?? ""
+  const [, name = "", capability = ""] = flowCookie.exec(start.headers["set-cookie"] ?? "") ?? []
+  const query = new URLSearchParams({ state, code: "code-tangled-alice", iss: tangled })
+  const answer = try (try Area).request(`/api/v1/tangled-link/callback?${query.toString()}`, { headers: { cookie: [`${name}=${capability}`, cookie].filter((part) => part !== "").join("; ") } })
+  world.calls.splice(0)
+  return [answer.status, answer.headers.location] as const
+}
+
+effect function linked(who: Member) {
+  return try finished(try started(who.cookie))
+}
+
+effect function listing() {
+  const answer = try (try Area).request("/api/v1/tangled-links")
+  return { cache: answer.headers["cache-control"], links: fields(answer).links }
+}
+
+function listed(who: Member) {
+  return { did: tangledAlice, githubId: who.githubId, githubNodeId: who.nodeId, githubLogin: who.login }
+}
+
+function withoutTimes(links: unknown) {
+  return Array.isArray(links) ? links.map((link: Body) => ({ did: link.did, githubId: link.githubId, githubNodeId: link.githubNodeId, githubLogin: link.githubLogin })) : links
+}
+
+const linkedHome = [303, "/account?tangled=linked#tangled"] as const
+
+layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "240 seconds" })((it) => {
+  it.effect(`linksAfterSignIn: a member links with identity scope and the public list names them (${story}; spec/backend/tangledLink.md, "A link asks for identity only and never a wider scope"; spec/backend/tangledLink.md, "The list of links is public and holds no token")`, () => effect {
+    try fresh()
+    const alice = try member("101", "alice-gh")
+    const start = try started(alice.cookie)
+    const scope = pushed().scope
+    const callback = try finished(start)
+    const own = fields(try (try Area).request("/api/v1/tangled-link", { headers: { cookie: alice.cookie } })).link
+    const list = try listing()
+    try same({ start: start.status, scope, callback, own: { did: (own as Body | undefined)?.did, handle: (own as Body | undefined)?.handle }, cache: list.cache, links: withoutTimes(list.links) }, {
+      start: 200,
+      scope: "atproto",
+      callback: linkedHome,
+      own: { did: tangledAlice, handle: "alice.tngl.sh" },
+      cache: "public, max-age=300",
+      links: [listed(alice)],
+    })
+  })
+
+  it.effect(`refusesWithoutMember: no member session starts a link, and a flow whose session was signed out links nothing (spec/backend/tangledLink.md, "Only a signed-in member starts a link, and only that member's sign-in finishes it")`, () => effect {
+    try fresh()
+    const area = try Area
+    const alice = try member("101", "alice-gh")
+    const bob = try member("202", "bob-gh")
+    const signedOut = shown(try area.request("/api/v1/tangled-link/start", { json: { handle: "alice.tngl.sh" } }))
+    const start = try started(alice.cookie)
+    const otherMember = try finished(start, bob.cookie)
+    const second = try started(alice.cookie)
+    try area.sql("DELETE FROM points_sessions WHERE actor_id = ?", alice.nodeId)
+    const afterSignOut = try finished(second)
+    try area.sql("INSERT INTO points_sessions (token_hash, actor_id, expires_at) VALUES (?, ?, ?)", try sha256Hex(alice.cookie.slice("__Host-slop_points=".length)), alice.nodeId, "2099-01-01T00:00:00.000Z")
+    try same({ signedOut, otherMember, afterSignOut, links: (try listing()).links }, {
+      signedOut: [401, "not_signed_in"],
+      otherMember: [303, "/account?tangled=failed#tangled"],
+      afterSignOut: [303, "/account?tangled=failed#tangled"],
+      links: [],
+    })
+  })
+
+  it.effect(`refusesDidHeldByAnotherAccount: an identifier linked to one member is refused as taken for another (spec/backend/tangledLink.md, "An account identifier links to at most one member and a member to at most one account")`, () => effect {
+    try fresh()
+    const alice = try member("101", "alice-gh")
+    const bob = try member("202", "bob-gh")
+    const first = try linked(alice)
+    const before = withoutTimes((try listing()).links)
+    const second = try linked(bob)
+    try same({ first, second, before, after: withoutTimes((try listing()).links) }, {
+      first: linkedHome,
+      second: [303, "/account?tangled=taken#tangled"],
+      before: [listed(alice)],
+      after: [listed(alice)],
+    })
+  })
+
+  it.effect(`relinkMovesFutureCredit: after a member unlinks, another member links the identifier (spec/backend/tangledLink.md, "Unlinking stops credit for later merges only")`, () => effect {
+    try fresh()
+    const area = try Area
+    const alice = try member("101", "alice-gh")
+    const bob = try member("202", "bob-gh")
+    try linked(alice)
+    const crossOrigin = shown(try area.request("/api/v1/tangled-link", { method: "DELETE", headers: { cookie: alice.cookie }, origin: "https://elsewhere.example" }))
+    const unlinked = (try area.request("/api/v1/tangled-link", { method: "DELETE", headers: { cookie: alice.cookie } })).status
+    const own = fields(try area.request("/api/v1/tangled-link", { headers: { cookie: alice.cookie } })).link
+    const relinked = try linked(bob)
+    try same({ crossOrigin, unlinked, own, relinked, links: withoutTimes((try listing()).links) }, {
+      crossOrigin: [403, "origin_forbidden"],
+      unlinked: 200,
+      own: null,
+      relinked: linkedHome,
+      links: [listed(bob)],
+    })
+  })
+
+  it.effect(`keepsNoTokens: a finished link leaves no session and no token behind (spec/backend/tangledLink.md, "The list of links is public and holds no token")`, () => effect {
+    try fresh()
+    const area = try Area
+    const alice = try member("101", "alice-gh")
+    const callback = try linked(alice)
+    const stored = JSON.stringify(try area.sql("SELECT * FROM tangled_links"))
+    try same({
+      callback,
+      sessions: try area.sql("SELECT did FROM bluesky_sessions"),
+      flows: try area.sql("SELECT state_hash FROM tangled_link_flows"),
+      columns: (try area.sql("SELECT name FROM pragma_table_info('tangled_links') ORDER BY cid")).map((row) => row.name),
+      tokens: /access-|refresh-/u.test(stored),
+    }, {
+      callback: linkedHome,
+      sessions: [],
+      flows: [],
+      columns: ["github_id", "github_node_id", "github_login", "did", "handle", "linked_at"],
+      tokens: false,
+    })
+  })
+
+  it.effect(`servedWhileReplyOff: the client metadata names both callbacks while only the link is on, and nothing starts while both are off (spec/backend/tangledLink.md, "The client metadata is served while either sign-in is on and names both callbacks"; spec/backend/tangledLink.md, "Starting and finishing a link is on only when its setting says on and both secrets are present")`, () => effect {
+    try fresh()
+    const area = try Area
+    const alice = try member("101", "alice-gh")
+    const metadata = try area.request("/oauth/bluesky/client-metadata.json")
+    try area.redeploy({ vars: { TANGLED_LINK: "off" } })
+    const offMetadata = shown(try area.request("/oauth/bluesky/client-metadata.json"))
+    const offStart = shown(try started(alice.cookie))
+    const offList = (try listing()).links
+    try area.redeploy({ vars: { TANGLED_LINK: "on" } })
+    try same({ status: metadata.status, uris: fields(metadata).redirect_uris, offMetadata, offStart, offList }, {
+      status: 200,
+      uris: [`${origin}/api/v1/bluesky/callback`, `${origin}/api/v1/tangled-link/callback`],
+      offMetadata: [404, "not_found"],
+      offStart: [404, "not_found"],
+      offList: [],
+    })
+    try same({ unexpected: net.unexpected, errors: area.outboundErrors }, { unexpected: [], errors: [] })
+  })
+})

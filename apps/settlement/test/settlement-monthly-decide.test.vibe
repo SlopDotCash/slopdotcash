@@ -1,6 +1,7 @@
 import { assert, it } from "@effect/vitest"
 import { type ChainView, type Commitment, apply, emptyView, factsAt, initial, monthSample } from "../gen/settlement__monthlyCommitment.effect.vibe"
 import { decide } from "../src/signer/monthlyRoot.vibe"
+import { signedIn } from "../src/sender.auth.vibe"
 
 const opened = 1796342400
 
@@ -9,13 +10,13 @@ function viewAt(height: number, sourceSequence: number, change: Partial<ChainVie
 }
 
 effect function signedAt(state: Commitment, view: ChainView, attemptId: number, root: string) {
-  const observed = try apply(state, { type: "observe", view }, view.authority)
-  const read = try apply(observed, { type: "observeFacts", facts: factsAt(view.height) }, view.authority)
-  return try apply(read, { type: "signEvm", attemptId, root }, view.authority)
+  const observed = try apply(state, { type: "observe", view }, signedIn(view.authority))
+  const read = try apply(observed, { type: "observeFacts", facts: factsAt(view.height) }, signedIn(view.authority))
+  return try apply(read, { type: "signEvm", attemptId, root }, signedIn(view.authority))
 }
 
 effect function authorized() {
-  return try apply(initial, { type: "authorize", family: "EvmV2", month: monthSample }, "attester")
+  return try apply(initial, { type: "authorize", family: "EvmV2", month: monthSample }, signedIn("attester"))
 }
 
 it.effect('A month signed before a rotation at an unchanged source sequence is held with SignedByFormerAuthority and not signed (spec/settlement/monthlyCommitment.md, "EVM signs the remaining sources at one finalized block; a source change makes a new attempt")', () => effect {

@@ -18,12 +18,13 @@ const noActivity: RawActivity = { comments: 0, reviews: 0, commits: 0, additions
 
 const categoryKeys = {
   "merged-pull-request": ["mergedPullRequests", "mergedPullRequests"],
+  "trace-doubling": ["mergedPullRequests", null],
   "resolved-issue": ["resolvedIssues", "resolvedIssues"],
   "material-test-change": ["materialTestChanges", "materialTestChanges"],
   evidence: ["evidence", "evidenceCategories"],
   "substantive-review": ["substantiveReviews", "substantiveReviews"],
   "evaluated-contribution": ["evaluatedContributions", "evaluatedContributions"],
-} as const satisfies Record<EventCategory, readonly [keyof CategoryCounts, keyof AcceptedOutcomes]>
+} as const satisfies Record<EventCategory, readonly [keyof CategoryCounts, keyof AcceptedOutcomes | null]>
 
 interface Tally {
   readonly actor: LedgerEvent["actor"]
@@ -61,7 +62,7 @@ export function leadersOf(ledger: ReadonlyArray<LedgerEvent>, penaltyThirds: Rea
     const [pointKey, outcomeKey] = categoryKeys[event.category]
     found.total += points
     found.points[pointKey] += points
-    found.outcomes[outcomeKey] += 1
+    if (outcomeKey !== null) found.outcomes[outcomeKey] += 1
   }
   const standings = [...tallies.values()]
     .filter((entry) => entry.total > 0 || entry.outcomes.mergedPullRequests > 0)
@@ -92,19 +93,22 @@ function githubWork(event: ScoreEvent) {
 interface LedgerBook extends Ledger {
   readonly events: ReadonlyArray<ScoreEvent>
   readonly bearing: (event: ScoreEvent) => boolean
+  readonly double: (event: ScoreEvent) => boolean
 }
 
 function ledgerOf(bans: ReadonlyMap<string, number>, projects: ReadonlyMap<string, string>): LedgerBook {
   const events: ScoreEvent[] = []
   const keys: CreditKey[] = []
   const sources = new Set<string>()
+  const merged = new Map<string, ScoreEvent>()
+  const doubled = new Set<string>()
   return {
     events,
     effect credit(event: ScoreEvent) {
       const project = projects.get(event.repository)
       if (project === undefined) throw new FactsRefused({ reason: `Score event repository is not registered: ${event.repository}`, sourceId: event.id })
       const occurredAt = try millisAt(event.occurredAt, event.id)
-      if (isBot(event.actor)) return false
+      if (isBot(event.actor) || event.category === "trace-doubling") return false
       const banned = bans.get(event.actor.id)
       if (banned !== undefined && occurredAt >= banned) return false
       if (occurredAt < scoreV2EffectiveAt) throw new FactsRefused({ reason: "work accepted before Score v2 is replayed by the frozen v2 scorer, never rescored", sourceId: event.id })
@@ -121,13 +125,23 @@ function ledgerOf(bans: ReadonlyMap<string, number>, projects: ReadonlyMap<strin
       }
       if (!admits(keys, key)) return false
       const thirds = scored.points / 10
-      events.push({ ...event, points: thirds / 3, scoreThirds: thirds, workUnitId: key.unit })
+      const credited = { ...event, points: thirds / 3, scoreThirds: thirds, workUnitId: key.unit }
+      events.push(credited)
+      if (key.merged) merged.set(`${credited.id}:trace`, credited)
       keys.push(key)
       sources.add(`${event.repository}\u0000${event.source.id}`)
       return true
     },
     scored(repository: string, sourceId: string) {
       return sources.has(`${repository}\u0000${sourceId}`)
+    },
+    double(event: ScoreEvent) {
+      const paired = merged.get(event.id)
+      const unit = `${event.actor.id}\u0000${paired?.workUnitId ?? ""}`
+      if (event.category !== "trace-doubling" || paired === undefined || paired.actor.id !== event.actor.id || doubled.has(unit)) return false
+      doubled.add(unit)
+      events.push({ ...event, points: paired.points, scoreThirds: paired.scoreThirds, workUnitId: paired.workUnitId, occurredAt: paired.occurredAt, repository: paired.repository, source: paired.source })
+      return true
     },
     bearing(event: ScoreEvent) {
       const work = githubWork(event)
@@ -217,7 +231,8 @@ effect function scoreWith(facts: ScoringFacts, reviewCutoff: number) {
   const creditedIds = new Set<string>()
   const implementationAllocations = new Map(merges.implementationAllocations)
   for (const event of merges.events) {
-    if (try ledger.credit(event)) creditedIds.add(event.id)
+    if (event.category === "trace-doubling") ledger.double(event)
+    else if (try ledger.credit(event)) creditedIds.add(event.id)
     else implementationAllocations.delete(event.source.id)
   }
   for (const pull of merged) {

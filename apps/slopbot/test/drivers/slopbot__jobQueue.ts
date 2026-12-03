@@ -60,6 +60,7 @@ function jobOf(key: string, kind: JobKind): Job {
     case "AppealDueJob": return { kind: "appeal_due", appealKey: rowKeyOf(key, kind), ...item };
     case "AppealCommandJob": return { kind: "appeal_command", command: "accept", ...item, senderId: 2 };
     case "HumanSignalJob": return { kind: "human_reopen", ...item, senderId: 2 };
+    case "ValueJob": return { kind: "value", deliveryId: item.deliveryId, claimToken: "claim-token", installationId: 1, repositoryId: 1, owner: "ada", repo: "widgets", number: 1 };
     case "ReadyLabelJob": return readyJob({ deliveryId: item.deliveryId, installationId: item.installationId, repositoryId: item.repositoryId, owner: item.owner, repo: item.repo, number: item.number });
     default: return { kind: "review", ...item };
   }
@@ -102,6 +103,7 @@ async function due(key: string, state: Held) {
 async function handled(key: string, state: Held, copy: Message, result: string, remaining: number) {
   const durable = await durableOf(key, state.kind);
   if (result === "Resolved" && !(durable.exists && state.now >= durable.dueAt)) return "refused" as const;
+  if (state.kind === "ValueJob" && copy.deliveries > 1 && result !== "Done") return "refused" as const;
   const message: QueueMessage = { id: `message-${state.messages.indexOf(copy) + 1}`, body: copy.job, attempts: copy.deliveries, ack: () => undefined, retry: () => undefined };
   const handler = (): Effect.Effect<Handled, ReviewBusy | Error> => result === "Busy" ? Effect.fail(new ReviewBusy({ remainingSeconds: remaining }))
     : result === "Failed" ? Effect.fail(new Error("handler failed"))

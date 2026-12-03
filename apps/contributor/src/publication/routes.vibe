@@ -1,12 +1,11 @@
 // spec/contributor/publication.md, "Every artifact response is uncached, cross-origin readable, framed nowhere and has no body on HEAD"; spec/contributor/publication.md, "A restricted project's artifacts answer gone and an unlisted or retired project's answer not found"; spec/contributor/publication.md, "terms.json is served for every listed project, paused included, and carries only public program terms"; spec/contributor/publication.md, "Skill artifacts need published skill fields and current clearance, and an unverified clearance answers retry"; spec/contributor/publication.md, "Discovery lists one row per repository of each installable project with published generated skills"; spec/contributor/publication.md, "Discovery leaves out a monthly pool configured at zero this month, a project paused at its intake cap or out of rotation, and a failed count read pauses nothing"; spec/contributor/publication.md, "The server renders only template files whose bytes match the index digest"; spec/contributor/skillAuthority.md, "A contributor also needs a fresh installable observation of the exact project"
 import { RowMismatch } from "@repo/platform/d1"
-import { RegistryManifests } from "@repo/ports/backend"
+import { type RegistryManifest, RegistryManifests } from "@repo/ports/backend"
 import { type Answer, type ArtifactFacts, type HttpMethod, type ArtifactRouteKind, artifactAnswer, canonicalArtifact, discoverable, discoveryRows, handled, respond } from "../../gen/contributor__publication.effect.vibe"
 import { type DiscoveryRow, artifactNames, discoveryPath } from "../client/publication.vibe"
 import { getProjectsByIdByArtifact as rows } from "../client/refusals.vibe"
 import { publicSiteOrigin } from "../render/fields.ts"
 import { buildProjectPublication } from "../render/publication.ts"
-import type { TemplateIndex } from "../render/templateIndex.ts"
 import { type RestrictionState, clearanceOf, gateOf, manifestOf, optimistic, publicReadOf, restrictionStateOf } from "./gate.vibe"
 import { intakeListingFor, intakeRead, monthListingFor } from "./listing.vibe"
 import { passThrough, templateBytes, templateIndex } from "./templates.vibe"
@@ -168,37 +167,50 @@ effect function discoveryFieldsOf(projectId: string, manifest: unknown) {
   return decodeFields(manifest) catch effect (error) => { throw new RowMismatch({ text: `project ${projectId}`, issue: error.message }) }
 }
 
+interface ReadableProject {
+  readonly position: number
+  readonly project: RegistryManifest
+  readonly manifest: unknown
+  readonly facts: ArtifactFacts
+}
+
 effect function discoveryReply(origin: string) {
   const projects = try (try RegistryManifests).current()
   const counts = try intakeRead()
   const now = try Clock.currentTimeMillis
-  let index: TemplateIndex | undefined
-  const listed: DiscoveryRow[] = []
-  for (const project of projects) {
+  const readable: ReadableProject[] = []
+  for concurrent(8) (const [position, project] of projects.entries()) {
     const manifest = try manifestOf(project)
     const hopeful = optimistic(project, manifest, "Listed", monthListingFor(manifest, now), intakeListingFor(counts, project, manifest, now))
-    if (!discoverable(hopeful)) continue
-    const facts = { ...hopeful, read: try publicReadOf(project, manifest) }
-    if (!discoverable(facts)) continue
-    index ??= try templateIndex(origin)
+    if (discoverable(hopeful)) {
+      const facts = { ...hopeful, read: try publicReadOf(project, manifest) }
+      if (discoverable(facts)) readable.push({ position, project, manifest, facts })
+    }
+  }
+  if (readable.length === 0) return servedJson({ schemaVersion: "1", projects: [] })
+  const index = try templateIndex(origin)
+  const listed: Array<{ readonly position: number; readonly rows: ReadonlyArray<DiscoveryRow> }> = []
+  for concurrent(8) (const { position, project, manifest, facts } of readable) {
     const known = { ...facts, clearance: try clearanceOf(project, index.templateSha256) }
-    if (!discoverable(known)) continue
-    const fields = try discoveryFieldsOf(project.projectId, manifest)
-    const repositories = fields.repositories.map((repository) => ({ id: repository.id, lastAlias: repository.aliases?.at(-1) ?? "" }))
-    for (const row of discoveryRows(known, project.projectId, repositories)) {
+    if (discoverable(known)) {
+      const fields = try discoveryFieldsOf(project.projectId, manifest)
+      const repositories = fields.repositories.map((repository) => ({ id: repository.id, lastAlias: repository.aliases?.at(-1) ?? "" }))
       listed.push({
-        project_id: row.projectId,
-        project_url: `${publicSiteOrigin}/projects/${row.projectId}/`,
-        repository: row.repositoryName,
-        review_skill: fields.reviewSkill.id,
-        review_skill_manifest: `${publicSiteOrigin}/projects/${row.projectId}/review-skill-manifest.json`,
-        skill: fields.skill.id,
-        skill_source: fields.skill.sourcePath,
-        wanted: `${publicSiteOrigin}/api/v1/projects/${row.projectId}/wanted`,
+        position,
+        rows: discoveryRows(known, project.projectId, repositories).map((row) => ({
+          project_id: row.projectId,
+          project_url: `${publicSiteOrigin}/projects/${row.projectId}/`,
+          repository: row.repositoryName,
+          review_skill: fields.reviewSkill.id,
+          review_skill_manifest: `${publicSiteOrigin}/projects/${row.projectId}/review-skill-manifest.json`,
+          skill: fields.skill.id,
+          skill_source: fields.skill.sourcePath,
+          wanted: `${publicSiteOrigin}/api/v1/projects/${row.projectId}/wanted`,
+        })),
       })
     }
   }
-  return servedJson({ schemaVersion: "1", projects: listed })
+  return servedJson({ schemaVersion: "1", projects: listed.sort((left, right) => left.position - right.position).flatMap((entry) => entry.rows) })
 }
 
 effect function replyTo(target: Target, origin: string) {

@@ -102,7 +102,7 @@ lemma AmountEqualLimb(a: seq<int>, b: seq<int>)
   ensures settlement__money_equalAmounts(a, b) == (forall i :: (0 <= i < (if |a| >= |b| then |a| else |b|) ==> ((if i < |a| then a[i] else 0) == (if i < |b| then b[i] else 0))))
 {
   var longest := (if (|a| >= |b|) then a else b);
-  var f := (acc: settlement__money_CompareFold, ignored: int) => settlement__money_CompareFold((acc.index + 1), (if ((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) == (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) then acc.comparison else (if ((if ((0 <= acc.index) && (acc.index < |a|)) then a[acc.index] else 0) > (if ((0 <= acc.index) && (acc.index < |b|)) then b[acc.index] else 0)) then 1 else -1)));
+  var f := (acc: settlement__money_CompareFold, ignored: int) => settlement__money_CompareFold((acc.index + 1), (if (settlement__money_nthOr0_settlement__money(a, acc.index, 0) == settlement__money_nthOr0_settlement__money(b, acc.index, 0)) then acc.comparison else (if (settlement__money_nthOr0_settlement__money(a, acc.index, 0) > settlement__money_nthOr0_settlement__money(b, acc.index, 0)) then 1 else -1)));
   var same := (i: int) => (if (0 <= i && i < |a|) then a[i] else 0) == (if (0 <= i && i < |b|) then b[i] else 0);
   forall acc: settlement__money_CompareFold, ignored: int
     ensures f(acc, ignored).index == acc.index + 1

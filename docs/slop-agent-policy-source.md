@@ -121,11 +121,11 @@ alias only.
 
 ## Scope and contribution rules
 
-The [canonical Slop PRD](docs/slop-product-requirements.md) defines product
+The [canonical Slop PRD](slop-product-requirements.md) defines product
 scope, acceptance, and completion. The repository PRD governs; the Google Docs
-version mirrors it. [CONTRIBUTING.md](CONTRIBUTING.md) holds the full
-contributor rules. Read both before you select work, propose a change, review
-a PR, or implement a feature. The hard rules:
+version mirrors it. [slop-contributing-source.md](slop-contributing-source.md)
+holds the full contributor rules. Read both before you select work, propose a
+change, review a PR, or implement a feature. The hard rules:
 
 - Scope: work only inside the approved MVP. Cite the PRD section and the
   acceptance result. Existing code, an open issue, a model suggestion, or a
@@ -134,16 +134,16 @@ a PR, or implement a feature. The hard rules:
   choices are decision gates, not authority for an agent to choose economic,
   security, or product policy. Do not start later PRD phases before
   maintainers record MVP completion in the PRD
-  ([MVP scope and phase gate](CONTRIBUTING.md#mvp-scope-and-phase-gate)).
+  ([MVP scope and phase gate](slop-contributing-source.md#mvp-scope-and-phase-gate)).
 - Issues: only project owners and maintainers open issues, here and in every
   target project. An agent that works for a contributor never opens, drafts
   for submission, or submits an issue by any path. It fixes and proves a
   defect in a pull request
-  ([Issues: owners and maintainers only](CONTRIBUTING.md#issues-owners-and-maintainers-only)).
+  ([Issues: owners and maintainers only](slop-contributing-source.md#issues-owners-and-maintainers-only)).
 - Bounty: this repository has a $1,000 monthly contributor pool. UI, style,
   and copy changes are not accepted, except a fix to a broken user flow with
   before and after video
-  ([Slop bounty: what is accepted](CONTRIBUTING.md#slop-bounty-what-is-accepted)).
+  ([Slop bounty: what is accepted](slop-contributing-source.md#slop-bounty-what-is-accepted)).
 - UI: do not change the interface unless it is necessary to fix a reproduced
   broken user flow or deliver an explicitly approved MVP requirement. Preserve
   the existing layout, style, labels, and controls in other work. Make the
@@ -154,13 +154,13 @@ a PR, or implement a feature. The hard rules:
   amounts, restrictions, and evidence visible. Review the actual UI diff and
   reject unrelated changes or clutter; passing tests alone are insufficient.
   Necessary UI changes require before and after video and the full UI checks
-  ([Preserve the user interface](CONTRIBUTING.md#preserve-the-user-interface)).
+  ([Preserve the user interface](slop-contributing-source.md#preserve-the-user-interface)).
 - Real LLM calls: prove model-backed behavior with real provider calls, never
   with mocked or recorded output
-  ([Test with real LLM calls](CONTRIBUTING.md#test-with-real-llm-calls)).
+  ([Test with real LLM calls](slop-contributing-source.md#test-with-real-llm-calls)).
 - Agent clients: test the affected workflow in the agent clients that use it.
   Record each client, version, provider, model, and result
-  ([Test in more than one agent client](CONTRIBUTING.md#test-in-more-than-one-agent-client)).
+  ([Test in more than one agent client](slop-contributing-source.md#test-in-more-than-one-agent-client)).
 - Stars and forks: an agent stars and forks the repository only when it can
   use computer use or browser use (PRD section 4). Stars and forks are never
   scored or paid.
@@ -372,7 +372,10 @@ submission does not require a measured run, device key, policy acknowledgement,
 private trace, usage collection, or payout registration. Optional signed receipts
 bind their actual evidence; missing evidence never earns a trace bonus. A device
 signature proves byte continuity, not provider billing truth. Token evidence is
-diagnostic and never changes score, rank, share, or payment.
+diagnostic and never changes score, rank, share, or payment. A qualifying
+uploaded trace doubles its author's own accepted-work Points for that work unit
+once, from reward month 2026-12 (owner decision, 30 November 2026; see Private
+traces).
 
 ## Private security reporting
 
@@ -425,6 +428,17 @@ The contributor upload route is write-only, bounded, authenticated,
 checksum-verified, and fail-closed. Public artifacts contain only safe metadata
 and the trace digest. Only optional trace collection depends on the independently renewed private
 request status. Website deployment and GitHub contribution remain independent.
+
+Owner decision, 30 November 2026: paid trace licensing has ended and no trace
+was ever sold or exported. Every licence and licensing setting is withdrawn with
+an append-only `program_retired` record; no licence is granted again. "Collect
+traces" (private trace contract version 4) doubles the trace owner's own
+accepted-work Points for a work unit once, from reward month 2026-12, when the
+trace was uploaded under version 4, the finalized server-side run is bound to that exact pull request by its own
+`pull_request_opened` event, has the author's immutable GitHub user ID, was
+finalized at or before the merge, is the first finalized run with its digest
+and passed the structural qualification recorded at finalization. This changes
+monthly shares; 2026-11 and frozen months are unchanged.
 
 ## Scoring and work selection
 
@@ -639,7 +653,7 @@ credentials.
 ## Working rules
 
 Every explicit and implicit application state transition requires a reviewed
-Quint model under [PRD section 12](docs/slop-product-requirements.md#12-state-correctness-and-quint-verification).
+Quint model under [PRD section 12](slop-product-requirements.md#12-state-correctness-and-quint-verification).
 Maintain source mappings, assumptions, reachable scenarios and implementation
 conformance evidence in `formal/`. Cover UI/UX, APIs, workers, storage, queues,
 scheduled jobs, contributor tools, contracts and release workflows, including
@@ -708,7 +722,7 @@ Rebase onto current `origin/development`, install the lockfile and local prover
 as above, sync the project registry with `bun run projects:sync`, and prepare the ledger with
 `bun run leaderboard:generate`. Do not commit the generated registry snapshot.
 Local pull-request checks may use the validated public-snapshot preparation in
-[Local review checks](README.md#local-review-checks) instead of live ingestion.
+[Local review checks](https://github.com/SlopDotCash/slopdotcash/blob/1ab0580604d66f57f662a6b47fab89b2a11e7da3/README.md#local-review-checks) instead of live ingestion.
 Stop if ledger preparation fails; never use a leftover ledger. Normal releases
 collect fresh GitHub data; the explicit manual-main exception is described in
 [Deployment](#deployment). Run `bun run verify`, `bun run format:check`, and real-browser E2E against the exact head.

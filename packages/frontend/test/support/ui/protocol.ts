@@ -43,7 +43,7 @@ export interface Shown {
   readonly visible: boolean;
   readonly text: string;
   readonly value: string | null;
-  readonly disabled: boolean;
+  readonly disabled: boolean | null;
   readonly checked: boolean | null;
   readonly focused: boolean;
   readonly href: string | null;
@@ -205,6 +205,8 @@ export type Op =
   | { readonly kind: "published"; readonly leaderboard: LeaderboardTransport }
   | { readonly kind: "unserve"; readonly path: string }
   | { readonly kind: "clock"; readonly iso: string }
+  | { readonly kind: "outbound"; readonly host: string; readonly path: string; readonly status: number; readonly body: unknown }
+  | { readonly kind: "asked"; readonly host: string }
   | { readonly kind: "sent" }
   | { readonly kind: "verifications" }
   | { readonly kind: "sql"; readonly text: string; readonly params: ReadonlyArray<string | number | null> }
@@ -271,6 +273,8 @@ export interface Results {
   readonly published: Published;
   readonly unserve: null;
   readonly clock: null;
+  readonly outbound: null;
+  readonly asked: ReadonlyArray<string>;
   readonly sent: ReadonlyArray<Sent>;
   readonly verifications: ReadonlyArray<Verification>;
   readonly sql: ReadonlyArray<Row>;

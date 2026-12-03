@@ -1,0 +1,237 @@
+// spec/backend/blueskyReply.md, "Story: Reply to a project's post from its page"; spec/backend/blueskyReply.md, "An account is found from its handle, and only one whose data server names a single authorization server is signed in"; spec/backend/blueskyReply.md, "A token is kept only for the account the sign-in started for and from the issuer that account's data server still names"; spec/backend/blueskyReply.md, "The feature is on only when its setting says on and both secrets are present"; spec/backend/blueskyReply.md, "A sign-in flow lives ten minutes and only the browser that started it finishes it"; spec/backend/blueskyReply.md, "A session lives at most fourteen days and ends at sign-out or a refused refresh"; spec/backend/blueskyReply.md, "An account posts at most five replies in ten minutes and thirty in a day, and an address starts at most ten sign-ins in ten minutes"; spec/backend/blueskyReply.md, "A reply goes only to a top-level post now in a listed project's feed"; spec/backend/tangledLink.md, "The client metadata is served while either sign-in is on and names both callbacks"
+import { isoNow, nowSeconds } from "@repo/platform/clock"
+import { sha256Hex } from "@repo/platform/crypto"
+import { type Refused, body, handleRaw, json, refuse, sameOriginWrite } from "@repo/platform/http"
+import { cacheControl } from "@repo/platform/route"
+import { type ReplyAnswer, blueskyScope, refreshLeadSeconds, replyBurstSeconds, replyDaySeconds, sessionSeconds, signInStartAllowed, signInStartSeconds, tokenRefusal, withinReplyLimits } from "../../gen/backend__blueskyReply.effect.vibe"
+import { type FeedAccount, feedAccountsOf, hasFeed } from "../../gen/backend__projectFeed.effect.vibe"
+import { metadataServed } from "../../gen/backend__tangledLink.effect.vibe"
+import { type SignInAsk, begunSignIn, clientOf, cookie, finishedSignIn, limited, noStore, originForbidden, presentedFlow, secretShape, siteOrigin, warned } from "../atproto/signIn.vibe"
+import { type BlueskyAccount, type BlueskyOutcome, BlueskyStart, type BlueskySignedOut, ProjectFeedReply, type ProjectFeedReplied, blueskyCallback, blueskyClientMetadata, blueskyOutcomeParameter, blueskyReturnFragment, blueskySession, blueskySignOut, blueskyStart, projectFeedReply } from "../client/bluesky.vibe"
+import { tangledLinkCallback } from "../client/tangled.vibe"
+import { randomText } from "../identity/pkce.vibe"
+import { countRequest, principalOf, windowKey } from "../identity/rateWindow.vibe"
+import { type ReplyTarget, replyTargetOf } from "../projects/feed/bluesky.vibe"
+import { projectServed } from "../projects/feed/routes.vibe"
+import { refreshedTokens, replyCreated } from "./oauth.vibe"
+import { type ReplyTextRefusal, replyTextOf } from "./replyText.ts"
+import { type Session, claimRefresh, claimedFlow, createSession, endSession, keepDataNonce, liveSession, storeFlow, storeRefreshed } from "./sessions.vibe"
+import { BlueskySettings, type ReplyClient } from "./settings.vibe"
+
+type Refusal = Exclude<ReplyAnswer, "ReplyPosted">
+
+interface Signed {
+  readonly tokenHash: string
+  readonly session: Session
+}
+
+const sessionCookie = "__Host-slop_bsky"
+const flowCookie = "__Host-slop_bsky_flow"
+const signInAsk = {
+  scope: blueskyScope,
+  callbackPath: blueskyCallback.path,
+  flowCookie,
+  unavailable: "Bluesky sign-in is unavailable. Try again.",
+  unsupported: "Replying here does not work with that account's server. Use Reply on Bluesky instead.",
+} satisfies SignInAsk
+const projectPage = /^\/projects\/([a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?)$/u
+const profiles = "https://bsky.app/profile"
+const signedOut = refuse(401, "not_signed_in", "Sign in with Bluesky to reply here.")
+
+const refusals: Readonly<Record<Refusal, Refused>> = {
+  ReplyNoFeed: refuse(404, "not_found", "This project has no feed."),
+  ReplySignedOut: signedOut,
+  ReplyTextRefused: refuse(422, "invalid_text", "A reply is 1 to 300 characters of plain text."),
+  ReplyLimited: refuse(429, "rate_limited", "Too many replies. Try again later."),
+  ReplyPostNotInFeed: refuse(404, "post_not_found", "That post is no longer in this project's feed."),
+  ReplyUnavailable: refuse(503, "temporarily_unavailable", "Bluesky could not take the reply. Try again."),
+}
+
+const textRefusals: Readonly<Record<ReplyTextRefusal, string>> = {
+  empty: "Write a reply first.",
+  tooLong: "A reply is at most 300 characters.",
+  hidden: "A reply cannot hold control or text-direction characters.",
+}
+
+effect function replyClient() {
+  const { reply } = try BlueskySettings
+  if (reply === undefined) throw refuse(404, "not_found")
+  return reply
+}
+
+effect function metadata() {
+  const { reply, tangledLink } = try BlueskySettings
+  const client = reply ?? tangledLink
+  if (client === undefined || !metadataServed(reply !== undefined, tangledLink !== undefined)) throw refuse(404, "not_found")
+  const origin = try siteOrigin()
+  return json({
+    client_id: `${origin}${blueskyClientMetadata.path}`,
+    client_name: "Slop Cash",
+    client_uri: origin,
+    redirect_uris: [`${origin}${blueskyCallback.path}`, `${origin}${tangledLinkCallback.path}`],
+    grant_types: ["authorization_code", "refresh_token"],
+    response_types: ["code"],
+    scope: blueskyScope,
+    application_type: "web",
+    token_endpoint_auth_method: "private_key_jwt",
+    token_endpoint_auth_signing_alg: "ES256",
+    dpop_bound_access_tokens: true,
+    jwks: { keys: [{ ...client.publicKey, kid: client.keyId, alg: "ES256", use: "sig" }] },
+  }, 200, { "cache-control": cacheControl(blueskyClientMetadata.cache) })
+}
+
+effect function start() {
+  const reply = try replyClient()
+  if (!(try sameOriginWrite())) throw originForbidden
+  const now = try nowSeconds()
+  const counted = try countRequest(try windowKey(reply.rateKey, "bluesky-start", principalOf((try HttpServerRequest.HttpServerRequest).headers)), now, signInStartSeconds)
+  if (!signInStartAllowed(counted.count)) return limited(counted, now, "Too many sign-in attempts. Try again in a few minutes.")
+  const { returnTo, handle } = try body(BlueskyStart, blueskyStart.limitKib)
+  if (!hasFeed(projectPage.exec(returnTo)?.[1] ?? "")) throw refuse(400, "invalid_request", "returnTo must be the page of a project with a feed")
+  const begun = try begunSignIn(reply, handle, signInAsk)
+  try storeFlow(reply.storeKey, { ...begun.flow, returnTo }, now)
+  return begun.started
+}
+
+function finished(returnTo: string, outcome: BlueskyOutcome, setCookie: string | undefined) {
+  const headers: Record<string, string> = { location: `${returnTo}?${blueskyOutcomeParameter}=${outcome}#${blueskyReturnFragment}`, "cache-control": "no-store", "referrer-policy": "no-referrer" }
+  if (setCookie !== undefined) headers["set-cookie"] = setCookie
+  return HttpServerResponse.empty({ status: 303, headers })
+}
+
+effect function callback(query: URLSearchParams) {
+  const reply = try replyClient()
+  const request = try HttpServerRequest.HttpServerRequest
+  const { hashes, cleared } = try presentedFlow(query, flowCookie)
+  if (hashes === undefined) return finished("/", "failed", cleared)
+  const now = try nowSeconds()
+  const flow = try claimedFlow(reply.storeKey, hashes.stateHash, hashes.browserHash, now)
+  if (flow === undefined) return finished("/", "failed", cleared)
+  const done = try finishedSignIn(reply, flow, query, signInAsk)
+  if (done.kind !== "accepted") return finished(flow.returnTo, done.kind, cleared)
+  const { tokens, identity } = done
+  const previous = request.cookies[sessionCookie] ?? ""
+  if (secretShape.test(previous)) try endSession(try sha256Hex(previous))
+  const token = try randomText(32)
+  try createSession(reply.storeKey, {
+    tokenHash: try sha256Hex(token),
+    did: tokens.did,
+    handle: flow.handle,
+    dataServer: identity.dataServer,
+    issuer: flow.issuer,
+    tokenEndpoint: flow.tokenEndpoint,
+    key: flow.key,
+    accessToken: tokens.accessToken,
+    refreshToken: tokens.refreshToken,
+    accessEndsAt: now + tokens.expiresIn,
+    authNonce: tokens.nonce,
+  }, now)
+  return finished(flow.returnTo, "connected", cookie(sessionCookie, token, sessionSeconds))
+}
+
+effect function signed(reply: ReplyClient, now: number) {
+  const token = (try HttpServerRequest.HttpServerRequest).cookies[sessionCookie] ?? ""
+  if (!secretShape.test(token)) return undefined
+  const tokenHash = try sha256Hex(token)
+  const session = try liveSession(reply.storeKey, tokenHash, now)
+  return session === undefined ? undefined : { tokenHash, session } satisfies Signed
+}
+
+effect function account() {
+  const reply = try replyClient()
+  const found = try signed(reply, try nowSeconds())
+  if (found === undefined) throw signedOut
+  return json({ handle: found.session.handle, did: found.session.did } satisfies BlueskyAccount, 200, noStore)
+}
+
+effect function signOut() {
+  const reply = try replyClient()
+  const request = try HttpServerRequest.HttpServerRequest
+  if (request.headers.origin !== (try siteOrigin())) throw originForbidden
+  const found = try signed(reply, try nowSeconds())
+  if (found !== undefined) try endSession(found.tokenHash)
+  return json({ signedOut: true } satisfies BlueskySignedOut, 200, { ...noStore, "set-cookie": cookie(sessionCookie, "", 0) })
+}
+
+effect function ended(tokenHash: string) {
+  try endSession(tokenHash)
+  return json({ error: signedOut.code, message: signedOut.message }, signedOut.status, { ...noStore, "set-cookie": cookie(sessionCookie, "", 0) })
+}
+
+effect function fresh(reply: ReplyClient, found: Signed, now: number, forced: boolean) {
+  const { tokenHash, session } = found
+  if (!forced && now + refreshLeadSeconds < session.accessEndsAt) return session
+  if (!(try claimRefresh(tokenHash, session.version, now))) {
+    const reread = try liveSession(reply.storeKey, tokenHash, now)
+    const renewed = reread !== undefined && (forced ? reread.version !== session.version : now + refreshLeadSeconds < reread.accessEndsAt)
+    return renewed ? reread : "busy"
+  }
+  const tokens = try refreshedTokens(try clientOf(reply), session.issuer, session.tokenEndpoint, session.key, session.authNonce, session.refreshToken)
+  if (tokens.kind === "failed") {
+    try warned(tokens)
+    return tokens.refused ? "ended" : "busy"
+  }
+  if (tokens.did !== session.did) return "ended"
+  return try storeRefreshed(reply.storeKey, tokenHash, session, { accessToken: tokens.accessToken, refreshToken: tokens.refreshToken, accessEndsAt: now + tokens.expiresIn, authNonce: tokens.nonce })
+}
+
+effect function written(tokenHash: string, session: Session, nonce: string | undefined, target: ReplyTarget, text: string, createdAt: string) {
+  const created = try replyCreated({ dataServer: session.dataServer, did: session.did, key: session.key, nonce, accessToken: session.accessToken }, target, text, createdAt)
+  if (created.nonce !== undefined && created.nonce !== nonce) try keepDataNonce(tokenHash, created.nonce)
+  return created
+}
+
+effect function retried(reply: ReplyClient, tokenHash: string, session: Session, nonce: string | undefined, target: ReplyTarget, text: string, createdAt: string) {
+  const renewed = try fresh(reply, { tokenHash, session }, try nowSeconds(), true)
+  if (renewed === "busy") return { kind: "failed", stage: "token_refresh", refused: false, nonce, tokenRefused: false } as const
+  const created = renewed === "ended" ? undefined : try written(tokenHash, renewed, nonce ?? renewed.dataNonce, target, text, createdAt)
+  const refusal = tokenRefusal(created === undefined, created?.kind === "failed" && created.tokenRefused)
+  return refusal === "TokenRefusalEnded" || created === undefined ? "ended" as const : created
+}
+
+effect function posted(reply: ReplyClient, account: FeedAccount, found: Signed, now: number) {
+  const asked = try body(ProjectFeedReply, projectFeedReply.limitKib)
+  const text = replyTextOf(asked.text)
+  if (text.kind === "refused") throw refuse(refusals.ReplyTextRefused.status, refusals.ReplyTextRefused.code, textRefusals[text.reason])
+  const { did, handle } = found.session
+  const burst = try countRequest(try windowKey(reply.rateKey, "bluesky-reply-burst", did), now, replyBurstSeconds)
+  const day = try countRequest(try windowKey(reply.rateKey, "bluesky-reply-day", did), now, replyDaySeconds)
+  if (!withinReplyLimits(burst.count, day.count)) return limited(withinReplyLimits(burst.count, 0) ? day : burst, now, refusals.ReplyLimited.message)
+  const target = replyTargetOf(account, asked.postUrl) catch () => "unreadable" as const
+  if (target === "unreadable") throw refusals.ReplyUnavailable
+  if (target === undefined) throw refusals.ReplyPostNotInFeed
+  const session = try fresh(reply, found, now, false)
+  if (session === "ended") return try ended(found.tokenHash)
+  if (session === "busy") throw refusals.ReplyUnavailable
+  const createdAt = try isoNow()
+  const first = try written(found.tokenHash, session, session.dataNonce, target, text.text, createdAt)
+  const created = first.kind === "failed" && first.tokenRefused ? try retried(reply, found.tokenHash, session, first.nonce, target, text.text, createdAt) : first
+  if (created === "ended") return try ended(found.tokenHash)
+  if (created.kind === "failed") {
+    try warned(created)
+    throw refusals.ReplyUnavailable
+  }
+  const key = `${did}/post/${created.key}`
+  const byProject = did === account.did || did === account.maintainerDid
+  return json({ url: `${profiles}/${key}`, reply: { key, handle, text: text.text, byProject } } satisfies ProjectFeedReplied, 200, noStore)
+}
+
+effect function replied(id: string) {
+  const reply = try replyClient()
+  if (!(try sameOriginWrite())) throw originForbidden
+  const [account] = feedAccountsOf(id)
+  if (account === undefined || !(try projectServed(account.projectId))) throw refusals.ReplyNoFeed
+  const now = try nowSeconds()
+  const found = try signed(reply, now)
+  if (found === undefined) throw refusals.ReplySignedOut
+  return try posted(reply, account, found, now)
+}
+
+export const BlueskyRoutes = Layer.mergeAll(
+  handleRaw(blueskyClientMetadata, () => metadata()),
+  handleRaw(blueskyStart, () => start()),
+  handleRaw(blueskyCallback, (input) => callback(input.query)),
+  handleRaw(blueskySession, () => account()),
+  handleRaw(blueskySignOut, () => signOut()),
+  handleRaw(projectFeedReply, (input) => replied(input.params.id ?? "")),
+)

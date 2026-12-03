@@ -1,5 +1,5 @@
 // spec/frontend/directBountyPrompt.md, "A wallet prompt starts only after an atomic storage write owns its nonce"; spec/frontend/directBountyPrompt.md, "A late wallet result updates only the prompt that still owns the stored entry"; spec/frontend/directBountyPrompt.md, "Verification candidates merge atomically with current storage"; spec/frontend/directBountyPrompt.md, "Storage keeps the other leg and never grants settlement authority"; spec/settlement/directBounty.md, "Each finalized transaction belongs to one ledger and one exact request"
-import { Alert, Button, Field, Input, Spinner, Status, TokenAmount, TransactionStatus, WalletChooser, type WalletOption } from "@repo/ui";
+import { Alert, Button, Field, Input, Skeleton, Status, TokenAmount, TransactionStatus, WalletChooser, type WalletOption } from "@repo/ui";
 import { Effect, Exit } from "effect";
 import { useState } from "react";
 import { type Slot, view } from "../../../../gen/frontend__directBountyPrompt.ts";
@@ -172,7 +172,7 @@ function OpenedPayment({ runtime, record, cancellation, legs, hold, opened }: Di
 export function DirectBountyPaymentSection(props: DirectBountyPaymentSectionProps) {
   const { runtime, record, cancellation } = props;
   const opened = useMounted(runtime, () => (cancellation ? openCancellationPayment(record) : openEvmPayment(record)));
-  if (opened.status === "running") return <Spinner size="sm" label="Checking saved payment…" />;
+  if (opened.status === "running") return <Skeleton shape="lines" count={2} label="Checking saved payment" />;
   if (opened.status === "failed") return <Alert variant="destructive">{opened.message}</Alert>;
   return <OpenedPayment {...props} opened={opened.value} />;
 }

@@ -134,6 +134,11 @@ export interface AcceptanceMarkers {
   readonly acceptedLineCountsDiffer?: true
 }
 
+export interface TraceBinding {
+  readonly runId: string
+  readonly finalizedAt: string
+}
+
 export interface MergedPull extends AcceptanceMarkers {
   readonly id: string
   readonly number: number
@@ -151,6 +156,7 @@ export interface MergedPull extends AcceptanceMarkers {
   readonly reviewValues: ReadonlyArray<ReviewValue>
   readonly externalPrize: boolean
   readonly traceUpload: boolean
+  readonly traceQualification?: TraceBinding
   readonly automatedReviews: ReadonlyArray<AutomatedReview>
   readonly valueActorIds?: ReadonlyArray<string>
 }
@@ -199,6 +205,17 @@ export interface JointDecision {
   readonly hashesVerified: boolean
   readonly members: ReadonlyArray<JointMember>
   readonly units: ReadonlyArray<JointUnit>
+}
+
+export function jointSpansMonths(decision: JointDecision): boolean {
+  const months = new Set<number>()
+  for (const member of decision.members) {
+    const at = member.acceptedAt === null ? Number.NaN : Date.parse(member.acceptedAt)
+    if (!Number.isFinite(at)) continue
+    const when = new Date(at)
+    months.add(when.getUTCFullYear() * 12 + when.getUTCMonth())
+  }
+  return months.size > 1
 }
 
 export interface HeldUnit {
@@ -264,7 +281,7 @@ export interface ScoringFacts extends Partial<ImplementationHistory> {
   readonly retainedReviews?: ReadonlyArray<ScoreEvent>
 }
 
-export type EventCategory = "merged-pull-request" | "resolved-issue" | "material-test-change" | "evidence" | "substantive-review" | "evaluated-contribution"
+export type EventCategory = "merged-pull-request" | "trace-doubling" | "resolved-issue" | "material-test-change" | "evidence" | "substantive-review" | "evaluated-contribution"
 
 export interface ExternalEvidence {
   readonly archiveUrl: string
@@ -315,6 +332,7 @@ export interface ScoreEvent {
   readonly reason: string
   readonly reviewHistory?: ReadonlyArray<ReviewDecision>
   readonly evaluation?: Evaluation
+  readonly traceRunId?: string
 }
 
 export type ReviewExclusionReason =
@@ -473,6 +491,13 @@ export function actorsOf(pulls: ReadonlyArray<MergedPull | ClosedPull>): Readonl
     for (const review of pull.reviews) if (review.author !== null) actors.push(review.author)
   }
   return actors
+}
+
+export const evidenceBonusRetiredAt = Date.UTC(2026, 11, 1)
+export const traceDoublingFromMs = Date.UTC(2026, 11, 1)
+
+export function legacyEvidenceBonus(traced: boolean, occurredAt: string): number {
+  return traced && millisOf(occurredAt) < evidenceBonusRetiredAt ? 1_500 : 0
 }
 
 export effect function millisAt(iso: string, sourceId: string) {

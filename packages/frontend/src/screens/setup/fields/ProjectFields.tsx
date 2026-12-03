@@ -1,5 +1,5 @@
 // spec/ui/controls.md, "An invalid field is described by its error, then its hint"
-import { describedBy, Input, Label, RadioGroup, type RadioOption, Select, StatusIcon, Textarea } from "@repo/ui";
+import { describedBy, Input, Label, RadioGroup, type RadioOption, Select, Skeleton, StatusIcon, Textarea } from "@repo/ui";
 import type { ReactNode } from "react";
 
 const fieldLabel = "text-xs font-bold";
@@ -71,23 +71,28 @@ export type SelectFieldProps = {
   onChange: (value: string) => void;
   error?: string;
   disabled?: boolean;
+  loading?: string;
 };
 
-/** A choice from a list, with the same stable ids as `TextField`. */
-export function SelectField({ label, name, value, options, onChange, error, disabled = false }: SelectFieldProps) {
+/** A choice from a list, with the same stable ids as `TextField`; while its choices load, a field-shaped placeholder named by `loading` stands in. */
+export function SelectField({ label, name, value, options, onChange, error, disabled = false, loading }: SelectFieldProps) {
   const { control, messages } = description(name, error, undefined);
   return (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={control.id} className={fieldLabel}>
         {label}
       </Label>
-      <Select {...control} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
-        {options.map(([option, text]) => (
-          <option key={option} value={option}>
-            {text}
-          </option>
-        ))}
-      </Select>
+      {loading ? (
+        <Skeleton label={loading} className="h-13" />
+      ) : (
+        <Select {...control} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
+          {options.map(([option, text]) => (
+            <option key={option} value={option}>
+              {text}
+            </option>
+          ))}
+        </Select>
+      )}
       {messages}
     </div>
   );

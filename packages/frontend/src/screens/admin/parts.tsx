@@ -31,15 +31,6 @@ export function openWithin(href: string) {
   };
 }
 
-export function Waiting({ children }: { children: ReactNode }) {
-  return (
-    <p aria-live="polite" className="flex items-center gap-2 text-sm text-muted-foreground">
-      <StatusIcon icon="Spinner" />
-      {children}
-    </p>
-  );
-}
-
 export function LoadFailure({ message, onRetry, retryLabel = "Retry" }: { message: string; onRetry: () => void; retryLabel?: string }) {
   return (
     <Alert

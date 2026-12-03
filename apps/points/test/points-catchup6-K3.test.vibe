@@ -215,11 +215,30 @@ layer(webCrypto, { excludeTestServices: true })((it) => {
     try Effect.try(() => {
       assert.deepStrictEqual(raw, { points: { alice: 5, mia: 5 }, held: [] })
       assert.deepStrictEqual(accepted, { points: { alice: 6, mia: 4 }, held: [] })
-      assert.deepStrictEqual(unavailable, { points: {}, held: [recreated.id] })
-      assert.deepStrictEqual(mismatched, unavailable)
+      assert.deepStrictEqual(unavailable, raw)
+      assert.deepStrictEqual(mismatched, raw)
       assert.deepStrictEqual(historical, raw)
       assert.deepStrictEqual(earlier, { points: { mia: 10 }, held: [] })
     })
+  })
+
+  it.effect('Keep the ordinary provisional credit for a branch brought up to date with its base, and keep every other hold (spec/points/authorship.md, "A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census")', () => effect {
+    const synchronized = pull(9, 6, bob, [commit("w1", bob, 40), commit("w2", bob, 12), commit("sync", mia, 0, { parentCount: 2 })])
+    const unproved = new Map([[synchronized.id, null]])
+    const kept = try credit([synchronized], { acceptedTextAttribution: unproved })
+    try Effect.try(() => assert.deepStrictEqual(kept, { credited: ["PR_9:merged bob"], ...nothingHeld, reviewCensus: ["PR_9 U_bob"] }))
+    const unrequested = try credit([synchronized])
+    try Effect.try(() => assert.deepStrictEqual(unrequested.credited, kept.credited))
+    const sourceUnresolved = try credit([synchronized], { acceptedTextAttribution: unproved, unresolvedImplementationSources: new Set([synchronized.id]) })
+    try Effect.try(() => assert.deepStrictEqual({ credited: sourceUnresolved.credited, implementationHeld: sourceUnresolved.implementationHeld }, { credited: [], implementationHeld: ["PR_9"] }))
+    const countsDiffer = try credit([{ ...synchronized, acceptedLineCountsDiffer: true }], { acceptedTextAttribution: unproved })
+    try Effect.try(() => assert.deepStrictEqual({ credited: countsDiffer.credited, implementationHeld: countsDiffer.implementationHeld }, { credited: [], implementationHeld: ["PR_9"] }))
+    const emptyMarker = try credit([{ ...synchronized, emptyAcceptanceMarker: true }], { acceptedTextAttribution: unproved })
+    try Effect.try(() => assert.deepStrictEqual({ credited: emptyMarker.credited, implementationHeld: emptyMarker.implementationHeld }, { credited: [], implementationHeld: ["PR_9"] }))
+    const repeated = try credit([synchronized], { acceptedTextAttribution: unproved, acceptedImplementationDigests: new Map([[synchronized.id, delta]]), previousImplementationDigests: new Set([`slopdotcash/slop\u0000${delta}`]) })
+    try Effect.try(() => assert.deepStrictEqual({ credited: repeated.credited, implementationHeld: repeated.implementationHeld }, { credited: [], implementationHeld: ["PR_9"] }))
+    const valued = try credit([assessed(synchronized)], { acceptedTextAttribution: unproved })
+    try Effect.try(() => assert.deepStrictEqual({ credited: valued.credited, implementationHeld: valued.implementationHeld }, { credited: ["PR_9:merged bob"], implementationHeld: [] }))
   })
 
   it.effect('Earlier accepted work owns its commits in rolling scoring, the review census stays whole, and a standalone assessment of that work is held for joint review (spec/points/authorship.md, "Earlier accepted work owns its commits across windows, and a standalone assessment that overlaps it waits for joint review"; spec/points/authorship.md, "Only accepted unique commits contribute line weight, a merge only through its one merge resolution")', () => effect {

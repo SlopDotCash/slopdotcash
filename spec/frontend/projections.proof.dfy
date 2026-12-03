@@ -130,7 +130,7 @@ lemma SmallAmountOrder(a: int, b: int)
   SmallAmountValue(b);
   var sa := settlement__money_smallAmount(a);
   var sb := settlement__money_smallAmount(b);
-  var f := (acc: settlement__money_CompareFold, ignored: int) => settlement__money_CompareFold((acc.index + 1), (if ((if ((0 <= acc.index) && (acc.index < |sa|)) then sa[acc.index] else 0) == (if ((0 <= acc.index) && (acc.index < |sb|)) then sb[acc.index] else 0)) then acc.comparison else (if ((if ((0 <= acc.index) && (acc.index < |sa|)) then sa[acc.index] else 0) > (if ((0 <= acc.index) && (acc.index < |sb|)) then sb[acc.index] else 0)) then 1 else -1)));
+  var f := (acc: settlement__money_CompareFold, ignored: int) => settlement__money_CompareFold((acc.index + 1), (if (settlement__money_nthOr0_settlement__money(sa, acc.index, 0) == settlement__money_nthOr0_settlement__money(sb, acc.index, 0)) then acc.comparison else (if (settlement__money_nthOr0_settlement__money(sa, acc.index, 0) > settlement__money_nthOr0_settlement__money(sb, acc.index, 0)) then 1 else -1)));
   var z := settlement__money_CompareFold(0, 0);
   ProofLib.FoldLeftAppend(f, z, [], sa[0]);
   ProofLib.FoldLeftAppend(f, z, sa[..1], sa[1]);
@@ -153,7 +153,7 @@ lemma SmallAmountPositive(n: int)
   SmallAmountValue(n);
   var sa := settlement__money_smallAmount(n);
   var sb := settlement__money_zero;
-  var f := (acc: settlement__money_CompareFold, ignored: int) => settlement__money_CompareFold((acc.index + 1), (if ((if ((0 <= acc.index) && (acc.index < |sa|)) then sa[acc.index] else 0) == (if ((0 <= acc.index) && (acc.index < |sb|)) then sb[acc.index] else 0)) then acc.comparison else (if ((if ((0 <= acc.index) && (acc.index < |sa|)) then sa[acc.index] else 0) > (if ((0 <= acc.index) && (acc.index < |sb|)) then sb[acc.index] else 0)) then 1 else -1)));
+  var f := (acc: settlement__money_CompareFold, ignored: int) => settlement__money_CompareFold((acc.index + 1), (if (settlement__money_nthOr0_settlement__money(sa, acc.index, 0) == settlement__money_nthOr0_settlement__money(sb, acc.index, 0)) then acc.comparison else (if (settlement__money_nthOr0_settlement__money(sa, acc.index, 0) > settlement__money_nthOr0_settlement__money(sb, acc.index, 0)) then 1 else -1)));
   var z := settlement__money_CompareFold(0, 0);
   ProofLib.FoldLeftAppend(f, z, [], sa[0]);
   ProofLib.FoldLeftAppend(f, z, sa[..1], sa[1]);

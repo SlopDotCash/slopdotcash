@@ -18,6 +18,7 @@ import { AwardClearances } from "./clearance.vibe"
 import { caseId as casePattern } from "./rows.vibe"
 import { type Assignments, type Change, type Observed, type Refusal, modelColumns, notAllowed, refused } from "./store.vibe"
 import { caseActions } from "./view.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 export type Body = Readonly<Record<string, unknown>>
 
@@ -101,7 +102,7 @@ effect function requireAction(observed: Observed, viewer: number, action: string
 }
 
 effect function stepped(model: PrivateCase, event: Event, by: number, action: string, row?: Refusal) {
-  return apply(model, event, by) catch effect (error) => {
+  return apply(model, event, signedIn(by)) catch effect (error) => {
     if (error instanceof Rejected) throw row === undefined ? notAllowed(action) : refused(row)
     throw error
   }

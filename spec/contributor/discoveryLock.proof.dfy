@@ -1,6 +1,6 @@
 lemma enterAcquire_ensures(s: DiscoveryLock, owner: int)
-  ensures (inv(s) ==> canEnterAcquire(s, owner) ==> alwaysOneOwnerAndOneAcquirer(enterAcquire(s, owner)))
   ensures (inv(s) ==> canEnterAcquire(s, owner) ==> alwaysClearScanHolds(enterAcquire(s, owner)))
+  ensures (inv(s) ==> canEnterAcquire(s, owner) ==> alwaysOneOwnerAndOneAcquirer(enterAcquire(s, owner)))
   ensures (inv(s) ==> canEnterAcquire(s, owner) ==> alwaysStaleCleanupGuarded(enterAcquire(s, owner)))
   ensures (inv(s) ==> canEnterAcquire(s, owner) ==> alwaysAdmittedLease(enterAcquire(s, owner)))
   ensures (inv(s) ==> canEnterAcquire(s, owner) ==> alwaysChildOwned(enterAcquire(s, owner)))
@@ -20,8 +20,8 @@ lemma enterAcquire_ensures(s: DiscoveryLock, owner: int)
 }
 
 lemma contend_ensures(s: DiscoveryLock, owner: int)
-  ensures (inv(s) ==> canContend(s, owner) ==> alwaysOneOwnerAndOneAcquirer(contend(s, owner)))
   ensures (inv(s) ==> canContend(s, owner) ==> alwaysClearScanHolds(contend(s, owner)))
+  ensures (inv(s) ==> canContend(s, owner) ==> alwaysOneOwnerAndOneAcquirer(contend(s, owner)))
   ensures (inv(s) ==> canContend(s, owner) ==> alwaysStaleCleanupGuarded(contend(s, owner)))
   ensures (inv(s) ==> canContend(s, owner) ==> alwaysAdmittedLease(contend(s, owner)))
   ensures (inv(s) ==> canContend(s, owner) ==> alwaysChildOwned(contend(s, owner)))

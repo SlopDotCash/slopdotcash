@@ -1,6 +1,6 @@
 // spec/settlement/directBounty.md, "A standard award freezes its network, asset and two split amounts"; spec/settlement/directBounty.md, "A recovered request changes only an unpaid leg after exact retirement"; spec/frontend/directBountyPrompt.md, "Storage keeps the other leg and never grants settlement authority"; spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery"
 import type { OwnerRequest } from "@repo/settlement/client";
-import { Alert, CopyButton, Spinner } from "@repo/ui";
+import { Alert, CopyButton, Skeleton } from "@repo/ui";
 import type { ReactNode } from "react";
 import type { PageRuntime } from "../../../app/runtime.vibe";
 import type { SecurityCase } from "../cases/case.schema.ts";
@@ -82,7 +82,7 @@ function Body({ runtime, record, hold, solana }: CasePaymentProps & { solana: So
 
 function WithSolana(props: CasePaymentProps) {
   const opened = useMounted(props.runtime, () => openSolanaPayment(props.record));
-  if (opened.status === "running") return <Spinner size="sm" label="Checking saved payment…" />;
+  if (opened.status === "running") return <Skeleton shape="lines" count={2} label="Checking saved payment" />;
   return <Body {...props} solana={opened.status === "done" ? { kind: "opened", opened: opened.value } : { kind: "failed", message: opened.message }} />;
 }
 

@@ -842,6 +842,7 @@ export const postPointsXVisibility = {
 export const getPointsPeople = {
   ...withOriginForbiddenNoStoreAndPointsUnavailableV4,
   invalidCursor: { status: 400, error: "invalid_cursor", headers: jsonNoStore },
+  invalidLimit: { status: 400, error: "invalid_limit", headers: jsonNoStore },
   otherMethods: {
     ...withOriginForbiddenNoStoreAndRateLimited,
   },

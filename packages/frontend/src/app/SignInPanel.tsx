@@ -1,5 +1,5 @@
 // spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"; spec/frontend/composition.md, "Sign-in keeps only a safe same-origin return destination"
-import { Alert, Button, StatusIcon } from "@repo/ui";
+import { Alert, Button, Skeleton } from "@repo/ui";
 import type { SessionView } from "../session/session.vibe";
 
 export type SignInPanelProps = {
@@ -9,14 +9,7 @@ export type SignInPanelProps = {
 };
 
 export function SignInPanel({ view, href, purpose }: SignInPanelProps) {
-  if (view.status === "checking") {
-    return (
-      <p aria-live="polite" className="flex items-center gap-2 text-sm text-muted-foreground">
-        <StatusIcon icon="Spinner" />
-        Checking sign-in…
-      </p>
-    );
-  }
+  if (view.status === "checking") return <Skeleton label="Checking sign-in" className="h-12 w-52" />;
   return (
     <div className="flex flex-col items-start gap-4">
       {purpose ? <p>{purpose}</p> : null}

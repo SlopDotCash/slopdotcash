@@ -510,9 +510,9 @@ lemma AppendJointGroupsOnlyMerge(j: Journal, r: JointRecord, e: Evidence, captur
 }
 
 lemma appendJoint_ensures(j: Journal, r: JointRecord, e: Evidence, captured: int)
-  ensures (inv(j) ==> canAppendJoint(j, r, e, captured) ==> alwaysRecordsAreUnique(appendJoint(j, r, e, captured)))
   ensures (inv(j) ==> canAppendJoint(j, r, e, captured) ==> alwaysOneCurrentCreditPerSource(appendJoint(j, r, e, captured)))
   ensures (inv(j) ==> canAppendJoint(j, r, e, captured) ==> alwaysCurrentRecordsAreDisjoint(appendJoint(j, r, e, captured)))
+  ensures (inv(j) ==> canAppendJoint(j, r, e, captured) ==> alwaysRecordsAreUnique(appendJoint(j, r, e, captured)))
   ensures (inv(j) ==> canAppendJoint(j, r, e, captured) ==> alwaysPredecessorsAreRetiredAndEarlier(appendJoint(j, r, e, captured)))
   ensures (inv(j) ==> canAppendJoint(j, r, e, captured) ==> alwaysRetiredWereRecorded(appendJoint(j, r, e, captured)))
   ensures (inv(j) ==> canAppendJoint(j, r, e, captured) ==> stepJournalIsAppendOnly(j, appendJoint(j, r, e, captured)))
@@ -618,9 +618,9 @@ lemma AppendLegacyRetiredWereRecorded(j: Journal, l: LegacyRecord, kind: SourceK
 }
 
 lemma appendLegacy_ensures(j: Journal, l: LegacyRecord, kind: SourceKind)
-  ensures (inv(j) ==> canAppendLegacy(j, l, kind) ==> alwaysRecordsAreUnique(appendLegacy(j, l, kind)))
   ensures (inv(j) ==> canAppendLegacy(j, l, kind) ==> alwaysOneCurrentCreditPerSource(appendLegacy(j, l, kind)))
   ensures (inv(j) ==> canAppendLegacy(j, l, kind) ==> alwaysCurrentRecordsAreDisjoint(appendLegacy(j, l, kind)))
+  ensures (inv(j) ==> canAppendLegacy(j, l, kind) ==> alwaysRecordsAreUnique(appendLegacy(j, l, kind)))
   ensures (inv(j) ==> canAppendLegacy(j, l, kind) ==> alwaysPredecessorsAreRetiredAndEarlier(appendLegacy(j, l, kind)))
   ensures (inv(j) ==> canAppendLegacy(j, l, kind) ==> alwaysRetiredWereRecorded(appendLegacy(j, l, kind)))
   ensures (inv(j) ==> canAppendLegacy(j, l, kind) ==> stepJournalIsAppendOnly(j, appendLegacy(j, l, kind)))

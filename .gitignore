@@ -32,6 +32,8 @@ build/
 # Cloudflare and Alchemy local state and secrets: never committed.
 .alchemy/
 .wrangler/
+.worktrees/
+/.worktrees.json*
 .dev.vars
 .dev.vars.*
 .env
