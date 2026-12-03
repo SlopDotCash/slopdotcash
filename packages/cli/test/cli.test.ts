@@ -165,6 +165,38 @@ describe("project CLI", () => {
       io: recorded.io,
     })).toBe(0);
     expect(recorded.out()).toBe("ok:HELLO WORLD\n");
+
+    const jsonAmbiguous = createRecorder();
+    expect(await runCli({
+      argv: ["echo", "--prefix", "--json", "hello"],
+      commands: [custom],
+      rootDir: templateRoot,
+      cwd: templateRoot,
+      io: jsonAmbiguous.io,
+    })).toBe(2);
+    expect(jsonAmbiguous.out()).toBe("");
+    expect(jsonAmbiguous.err()).toContain("ambiguous");
+
+    const helpAmbiguous = createRecorder();
+    expect(await runCli({
+      argv: ["echo", "--prefix", "--help", "hello"],
+      commands: [custom],
+      rootDir: templateRoot,
+      cwd: templateRoot,
+      io: helpAmbiguous.io,
+    })).toBe(2);
+    expect(helpAmbiguous.out()).toBe("");
+    expect(helpAmbiguous.err()).toContain("ambiguous");
+
+    const jsonLiteral = createRecorder();
+    expect(await runCli({
+      argv: ["echo", "--prefix=--json", "hello"],
+      commands: [custom],
+      rootDir: templateRoot,
+      cwd: templateRoot,
+      io: jsonLiteral.io,
+    })).toBe(0);
+    expect(jsonLiteral.out()).toBe("--json:hello\n");
   });
 
   test("executes directly on Node 26 via src/main.ts", () => {
