@@ -990,6 +990,12 @@ const HOME_SECRET_FILES = [
   ".config/gh/hosts.yml",
   ".docker/config.json",
   ".pypirc",
+  ".claude/.credentials.json",
+  ".codex/auth.json",
+  ".gemini/oauth_creds.json",
+  ".config/git/credentials",
+  ".wrangler/config/default.toml",
+  ".kube/config",
 ];
 const MAX_GUARD_FILES = 5000;
 const MAX_GUARD_STRINGS = 50000;
@@ -1038,27 +1044,34 @@ export function addSecretStrings(text, into) {
 // Keys whose values are credentials in the home credential files. A key is
 // read after its last ':' or '/', without leading underscores, lower case, so
 // npm's //host/:_authToken becomes authtoken.
-const CREDENTIAL_KEYS = new Set([
-  "oauth_token",
-  "token",
-  "authtoken",
-  "password",
-  "secret",
-  "auth",
-  "aws_access_key_id",
-  "aws_secret_access_key",
-  "aws_session_token",
-  "identitytoken",
-  "registrytoken",
-]);
+const CREDENTIAL_KEYS = new Set(
+  [
+    "oauth_token",
+    "token",
+    "authtoken",
+    "password",
+    "secret",
+    "auth",
+    "aws_access_key_id",
+    "aws_secret_access_key",
+    "aws_session_token",
+    "identitytoken",
+    "registrytoken",
+    "access_token",
+    "refresh_token",
+    "id_token",
+    "openai_api_key",
+    "client_key_data",
+  ].map((k) => k.replace(/[_-]+/g, "")),
+);
 
 function credentialKey(raw) {
   return raw
     .trim()
     .replace(/^["']+|["']+$/g, "")
+    .replace(/[_-]+/g, "")
     .split(/[:/]/)
     .pop()
-    .replace(/^_+/, "")
     .toLowerCase();
 }
 
@@ -1089,7 +1102,7 @@ export function addCredentialValues(file, text, into) {
     } catch {}
   }
   for (const line of text.split(/\r?\n/)) {
-    if (file === ".git-credentials") {
+    if (file === ".git-credentials" || file === ".config/git/credentials") {
       for (const m of line.matchAll(URL_USERINFO))
         for (const part of [m[1], m[2]]) addGuardString(into, part);
       continue;
