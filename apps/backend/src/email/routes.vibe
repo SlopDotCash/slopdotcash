@@ -290,7 +290,7 @@ export const EmailRoutes = Layer.mergeAll(
   handleRaw(emailVerification, () => emailAnswer(requestVerification())),
   handleRaw(emailVerify, () => emailAnswer(verify())),
   handleRaw(emailUnsubscribe, (input) => emailAnswer(unsubscribe(input.query))),
-  methodNotAllowed([emailPreference, emailConsent], succeed(json({ error: "method_not_allowed" }, 405, { allow: "GET, POST", "cache-control": "private, no-store" }))),
+  methodNotAllowed([emailPreference, emailConsent], succeed(json({ error: "method_not_allowed" }, 405, { allow: "GET, HEAD, POST", "cache-control": "private, no-store" }))),
   methodNotAllowed([emailVerification, emailVerify], emailAnswer(signedMethodNotAllowed())),
   methodNotAllowed([emailUnsubscribe], succeed(json({ error: "method_not_allowed" }, 405, { allow: "POST", "cache-control": "private, no-store" }))),
 )

@@ -397,8 +397,13 @@ effect function admissionOf<X extends Access>(route: Route<unknown, unknown, X>,
   return { params, query: new URL(request.originalUrl).searchParams, actor } as Admission<X>
 }
 
+function mounted<E, R>(route: AnyRoute, handler: HttpServerResponse.HttpServerResponse!E!R) {
+  const exact = [HttpRouter.route(route.method, route.path, handler)]
+  return HttpRouter.addAll(route.method === "GET" ? [...exact, HttpRouter.route("HEAD", route.path, handler)] : exact)
+}
+
 export function handle<B, A, X extends Access, E, R>(route: Route<B, A, X>, f: (input: Admitted<B, X>) => A!E!R): Handled<X, R> {
-  return HttpRouter.add(route.method, route.path, served(route, effect {
+  return mounted(route, served(route, effect {
     const credential = try credentialOf(route, true)
     const admitted = try admissionOf(route, credential)
     let decoded: unknown = undefined
@@ -414,7 +419,7 @@ export function answerSubtree<E, R>(path: `/${string}`, handler: HttpServerRespo
 }
 
 export function handleRaw<B, A, X extends Access, E, R>(route: Route<B, A, X>, f: (input: Admission<X>) => HttpServerResponse.HttpServerResponse!E!R): Handled<X, R> {
-  return HttpRouter.add(route.method, route.path, served(route, effect {
+  return mounted(route, served(route, effect {
     const credential = try credentialOf(route, true)
     const response = try f(try admissionOf(route, credential))
     if (response.headers["cache-control"] !== undefined) return response
@@ -454,7 +459,8 @@ export const methodNotAllowedAnswer = HttpServerResponse.empty({ status: 405, he
 function refusedMethods(routes: ReadonlyArray<AnyRoute>, path: string) {
   const onPath = routes.filter((route) => route.path === path)
   const preflighted = onPath.some((route) => route.cors !== undefined)
-  return answerableMethods.filter((method) => !onPath.some((route) => route.method === method) && (method !== "OPTIONS" || !preflighted))
+  const read = onPath.some((route) => route.method === "GET")
+  return answerableMethods.filter((method) => !onPath.some((route) => route.method === method) && (method !== "OPTIONS" || !preflighted) && (method !== "HEAD" || !read))
 }
 
 export function methodNotAllowed<E, R>(routes: ReadonlyArray<AnyRoute>, answer?: HttpServerResponse.HttpServerResponse!E!R) {
