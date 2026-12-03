@@ -188,7 +188,7 @@ effect function logged<A, E, R>(program: A!E!R) {
 }
 
 effect function parseWarnings(lines: ReadonlyArray<string>) {
-  return try Effect.try(() => lines.filter((line) => line.includes("value_request_source_incomplete")).map((line) => JSON.parse(line) as unknown))
+  return try Effect.try(() => lines.filter((line) => line.includes("value_request_source_incomplete") || line.includes("value_group_incomplete")).map((line) => JSON.parse(line) as unknown))
 }
 
 function patchedCommit(number: number) {
@@ -436,6 +436,12 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
         limitations: ["Full diff required: src/bad name 1.ts"],
       }],
       group: [{
+        event: "value_group_incomplete",
+        reason: "carriers-unreadable",
+        repository: "ada/alpha",
+        pull: 2,
+        detail: [],
+      }, {
         event: "value_request_source_incomplete",
         delivery: "si-grp-2",
         repository: "ada/alpha",
