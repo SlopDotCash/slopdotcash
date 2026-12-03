@@ -948,7 +948,7 @@ lemma MsPayAwardHasOrigin(e: settlement__escrow_Escrow, source: settlement__escr
     forall o :: settlement__escrow_hasAwardOf(e2, o) == settlement__escrow_hasAwardOf(e, o)
 {
   hide *;
-  reveal settlement__escrow_pay, settlement__escrow_markPaid, settlement__escrow_hasAwardOf, settlement__escrow_awardFor, settlement__escrow_noAward, settlement__escrow_noSource, settlement__escrow_validSource, settlement__escrow_canPay, settlement__escrow_sourceFree, ProofLib.Filter, ProofLib.DistinctBy;
+  reveal settlement__escrow_pay, settlement__escrow_markPaid, settlement__escrow_hasAwardOf, settlement__escrow_awardFor, settlement__escrow_nthOr2_settlement__escrow, settlement__escrow_noAward, settlement__escrow_noSource, settlement__escrow_validSource, settlement__escrow_canPay, settlement__escrow_sourceFree, ProofLib.Filter, ProofLib.DistinctBy;
   MsAwardsDistinct(e);
   var e2 := settlement__escrow_pay(e, source, binding, ev);
   var a0 := settlement__escrow_awardFor(e, source);
