@@ -110,7 +110,7 @@ const KEY_BYTES = [
   /(?<![0-9A-Za-z])[1-9A-HJ-NP-Za-km-z]{86,88}(?![0-9A-Za-z])/g,
 ];
 const PUBLIC_BYTES_LABEL =
-  /(?<![\w$])(?<name>[\w$-]*?)(?:tx(?:n|id)?|transaction|block|bytes32|signature|sig|hash|digest|root|topic|keccak256|sha256|sha3-?256|blake2s)(?:[_-]?(?:hash|sig|signature|id))?(?:es)?s?\d?(?![\w$-])(?:\((?:[^()]|\([^()]*\)){0,80}\))?["'`]?(?<open>[^\w]{1,80})$/i;
+  /(?<![\w$])(?<name>[\w$-]*?)(?:tx(?:n|id)?|transaction|block|bytes32|signature|sig|hash|digest|root|topic|keccak256|sha256|sha3-?256|blake2s)(?:[_-]?(?:hash|sig|signature|id))?(?:es|s)?\d?(?![\w$-])(?:\((?:[^()]|\([^()]*\)){0,80}\))?["'`]?(?<open>[^\w]{1,80})$/i;
 const PUBLIC_BYTES_RUN = /^(?:[ \t,"'`|]|\b(?:and|or)\b)*$/;
 const PUBLIC_BYTES_LIST_RUN = /^[\s,"'`|[\]]*$/;
 const PUBLIC_LOOKBACK = 200;
