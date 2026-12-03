@@ -2,7 +2,7 @@ import { assert, layer } from "@effect/vitest"
 import { Request as WorkerRequest } from "miniflare"
 import { webCrypto } from "../src/crypto.vibe"
 import { GitHubApp, githubApp } from "../src/github/app.vibe"
-import { Caller, Unauthenticated, handle, methodNotAllowed, outboundVia, refuse } from "../src/http.vibe"
+import { Caller, Unauthenticated, handle, json, methodNotAllowed, outboundVia, refuse } from "../src/http.vibe"
 import { route } from "../src/route.vibe"
 import { githubFake } from "../src/testing/github.ts"
 
@@ -32,6 +32,7 @@ const routes = Layer.mergeAll(
   handle(postOnly, () => effect { return { served: true } }),
   handle(headable, () => effect { return { served: true } }),
   methodNotAllowed([getOnly, postOnly]),
+  HttpRouter.add("*", "*", Effect.succeed(json({ error: "not_found" }, 404))),
 )
 
 service Site {
@@ -78,7 +79,7 @@ layer(Layer.merge(webCrypto, Served), { excludeTestServices: true, timeout: "60 
     try Effect.try(() => assert.deepStrictEqual({ before, followed, failure: [failure._tag, failure.status], movedReads }, { before: "77", followed: "77", failure: ["GitHubUnavailable", 301], movedReads: 1 }))
   })
 
-  it.effect('A refusal row without a message answers only its error code, and a route answers 405 to the methods it does not serve (spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/operations/notifications.md, "Story: Deliver each attempt once and never resend an uncertain one")', () => effect {
+  it.effect('A refusal row without a message answers only its error code, a route answers 405 to the methods it does not serve, and HEAD reads what GET reads (spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/operations/notifications.md, "Story: Deliver each attempt once and never resend an uncertain one")', () => effect {
     const site = try Site
     const silent = try site.ask("/v1/fixture/declined")
     const explained = try site.ask("/v1/fixture/declined?explained=1")
@@ -96,14 +97,16 @@ layer(Layer.merge(webCrypto, Served), { excludeTestServices: true, timeout: "60 
       silent: [silent.status, keys(silent)],
       explained: [explained.status, keys(explained)],
       served: [served.status, served.body],
-      notAllowed: [head, patch, options, postGet, postDelete, postPut].map((reply) => [reply.status, reply.cacheControl, reply.body]),
+      head: [head.status, head.cacheControl, head.body],
+      notAllowed: [patch, options, postGet, postDelete, postPut].map((reply) => [reply.status, reply.cacheControl, reply.body]),
       posted: [posted.status, posted.body],
       otherHead: otherHead.status,
     }, {
       silent: [400, ["error"]],
       explained: [400, ["error", "message"]],
       served: [200, { served: true }],
-      notAllowed: [refused, refused, refused, refused, refused, refused],
+      head: [200, "no-store", null],
+      notAllowed: [refused, refused, refused, refused, refused],
       posted: [200, { served: true }],
       otherHead: 200,
     }))
