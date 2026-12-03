@@ -43,6 +43,8 @@ lemma MonthStartSplit(period: int) returns (year: int, march: int)
   ensures march == (if period % 100 > 2 then period % 100 - 3 else period % 100 + 9) && 0 <= march <= 11
   ensures monthStart(period) == (((year) / 400 * 146097 + ((year) - (year) / 400 * 400) * 365 + ((year) - (year) / 400 * 400) / 4 - ((year) - (year) / 400 * 400) / 100) + (153 * march + 2) / 5 - 719468) * 86400
 {
+  hide *;
+  reveal monthStart;
   MonthlyCommitmentDivision(period, 100);
   year := (period / 100 - (if period % 100 <= 2 then 1 else 0));
   march := (if period % 100 > 2 then period % 100 - 3 else period % 100 + 9);
