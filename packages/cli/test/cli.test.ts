@@ -1,6 +1,8 @@
 import { execFileSync } from "node:child_process";
+import fs from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import os from "node:os";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { commands, defineCommand, runCli, type CliIo } from "../src/index.ts";
@@ -341,6 +343,61 @@ describe("project CLI", () => {
       await new Promise<void>((resolve) => {
         server.close(() => resolve());
       });
+    }
+  });
+
+  test("deploy enables --adopt by default for staging and production stages when --adopt is omitted", async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-deploy-"));
+    try {
+      const binDir = path.join(tmpRoot, "node_modules", ".bin");
+      fs.mkdirSync(binDir, { recursive: true });
+      fs.writeFileSync(path.join(tmpRoot, "alchemy.run.ts"), "export default {};\n", "utf8");
+      const argsLog = path.join(tmpRoot, "args.json");
+      const stubScript = path.join(tmpRoot, "alchemy-stub.cjs");
+      fs.writeFileSync(
+        stubScript,
+        `const fs = require("node:fs");\nfs.writeFileSync(${JSON.stringify(argsLog)}, JSON.stringify(process.argv.slice(2)));\nprocess.stdout.write("{}");\n`,
+        "utf8",
+      );
+      if (process.platform === "win32") {
+        fs.writeFileSync(
+          path.join(binDir, "alchemy.cmd"),
+          `@echo off\r\n"${process.execPath}" "${stubScript}" %*\r\n`,
+          "utf8",
+        );
+      } else {
+        fs.writeFileSync(
+          path.join(binDir, "alchemy"),
+          `#!/bin/sh\nexec "${process.execPath}" "${stubScript}" "$@"\n`,
+          { mode: 0o755 },
+        );
+      }
+
+      for (const [stage, expectedAdopt] of [
+        ["staging", true],
+        ["production", true],
+        ["pr-42", false],
+      ] as const) {
+        const rec = createRecorder();
+        const exitCode = await runCli({
+          argv: ["deploy", "--stage", stage, "--dry-run", "--json"],
+          commands,
+          rootDir: tmpRoot,
+          cwd: tmpRoot,
+          io: rec.io,
+        });
+        expect(exitCode).toBe(0);
+        const parsed = parseJson(rec.out()) as {
+          readonly ok: boolean;
+          readonly data: { readonly adopt: boolean; readonly stage: string };
+        };
+        expect(parsed.ok).toBe(true);
+        expect(parsed.data.adopt).toBe(expectedAdopt);
+        const invokedArgs = JSON.parse(fs.readFileSync(argsLog, "utf8")) as string[];
+        expect(invokedArgs.includes("--adopt")).toBe(expectedAdopt);
+      }
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
 });
