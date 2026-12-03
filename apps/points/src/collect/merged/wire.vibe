@@ -104,6 +104,7 @@ const pullRequestFragment = `
     comments(first: 100) { ${commentFields} }
     reviews(first: 100) { ${reviewFields} }
     files(first: 100) { ${fileFields} }
+    closedEvents: timelineItems(last: 1, itemTypes: [CLOSED_EVENT]) { nodes { ... on ClosedEvent { actor { ...LeaderboardActor } } } }
     closingIssuesReferences(first: 100) {
       totalCount
       pageInfo { hasNextPage endCursor }
