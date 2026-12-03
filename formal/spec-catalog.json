@@ -20140,7 +20140,7 @@
     },
     {
       "path": "spec/points/journal.md",
-      "sha256": "e7a8f46228c78a4862e254203a1c2504e3ddb7e2ed4f1c4fec07c1c2413d5c15",
+      "sha256": "fd06cce274a26b3cca96c0e90d45229331ba8384a25d6a71c4dd7642227b4822",
       "module": "points__journal",
       "stories": [
         {
