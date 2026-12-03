@@ -675,7 +675,7 @@ The owner approved zero mandatory award and identity-rotation delays and retaine
 
 `programs/slop-submission-deposits` is a separate program that holds refundable
 submission deposits, the Solana counterpart of
-[`contracts/evm/src/SubmissionDeposits.sol`](../evm/src/SubmissionDeposits.sol)
+[`packages/contracts/evm/src/SubmissionDeposits.sol`](../evm/src/SubmissionDeposits.sol)
 (operator decision, 18 November 2026: Solana is the second step of the platform
 submission fee, USDC only, with the same outcomes). **It was deployed on Solana
 mainnet on 26 November 2026** at `4St4KPBhaHZw29gEaqstU9TzYHRfXLq7aat932r1uzW7`
