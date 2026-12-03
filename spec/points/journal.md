@@ -357,9 +357,8 @@ pure def sometimesTraceDoublingRescored(l: Ledger): bool =
 
 ### A doubling that no longer equals its author's unit share is zeroed in the same batch
 
-A snapshot can zero a doubled unit (an explicit supersession, a joint
-decision invalidated by stale or incomplete coverage, a merge now scored by
-its own record) or change the actor's share of it (a rescore or a
+A snapshot can zero a doubled unit (an explicit supersession or a merge now
+scored by its own record) or change the actor's share of it (a rescore or a
 reallocation) without zeroing the doubling, whose coverage alone never
 zeroes it. After the batch credits the doublings it supplies, the snapshot
 applier appends, for each positive latest doubling that no longer equals
@@ -683,9 +682,8 @@ deciding assessment is explicitly named as superseded by a successor
 published in this snapshot (`explicitSupersession`, carrying the successor's
 value decision, regardless of window or source coverage). A pull request's
 award is otherwise zeroed only when its value coverage is assessed,
-human-ratified or legacy-policy, or a stale or incomplete coverage invalidates
-its joint decision, or a merge now scored by its own record absorbs its joint
-unit: a missing valuation, or a pull request absent from coverage, never
+human-ratified or legacy-policy, or a merge now scored by its own record
+absorbs its joint unit: a missing valuation, or a pull request absent from coverage, never
 zeroes it, and a held unassessed pool is skipped (the holds of the next rule,
 and a source with missing or legacy-policy coverage and a recorded merge
 pool). A review of a source whose implementation is held for joint review,
@@ -705,13 +703,23 @@ snapshot is refused. The snapshot applier skips such a reallocation and
 refuses such a snapshot before it appends anything; the journal's
 transitions do not check either predicate (adapter obligation). The zero carries the superseding decision
 when there is one (none for a trace doubling). A frozen reward period refuses it.
+A joint decision whose exact completion source is now stale or incomplete
+still stands, as an assessment of one pull request does while it waits for
+the next: it keeps its credit until a newer assessment supersedes it or an
+assessed record of the source itself absorbs it, and any award the snapshot
+offers for that source in its own unit (the ordinary minimum) is neither
+credited nor allowed to absorb the joint unit (`jointStands`), and neither is
+its trace doubling, so the joint unit's doubling stands with it. Any edit or
+comment on any pull request of the group makes its decision stale, so
+withdrawing the credit then would let anyone take a contributor's accepted
+work to zero (operator decision, 3 December 2026).
 
 ```quint
 type SourceCoverage = CoverageNotApplicable | CoverageAbsent | CoverageAssessed | CoverageRatified | CoverageLegacy |
   CoverageStale | CoverageIncomplete | CoverageMissing | CoverageReviewAssessed
 type ReviewOmission = NotOmitted | OmittedBeforePolicy | OmittedOutsideWindow | AdverseExclusion
 type Supersession = { snapshotDigest: str, windowFrom: int, windowTo: int, policyFrom: int, supplied: List[AwardKey],
-  projectCollected: bool, heldPool: bool, coverage: SourceCoverage, invalidatesJoint: bool, ownRecordAbsorbs: bool,
+  projectCollected: bool, heldPool: bool, coverage: SourceCoverage, ownRecordAbsorbs: bool,
   explicitSupersession: bool, review: ReviewOmission, decision: Decision, preserveHeld: bool }
 pure def exactSourceUnassessed(coverage: SourceCoverage): bool =
   coverage == CoverageStale or coverage == CoverageIncomplete or coverage == CoverageMissing or coverage == CoverageReviewAssessed
@@ -721,7 +729,7 @@ pure def inWindow(at: int, snapshot: Supersession): bool = at >= snapshot.window
 pure def coverageAllowsZero(snapshot: Supersession): bool =
   snapshot.coverage == CoverageNotApplicable or snapshot.coverage == CoverageAssessed or
   snapshot.coverage == CoverageRatified or snapshot.coverage == CoverageLegacy or
-  snapshot.invalidatesJoint or snapshot.ownRecordAbsorbs or snapshot.explicitSupersession
+  snapshot.ownRecordAbsorbs or snapshot.explicitSupersession
 pure def omissionAgrees(at: int, snapshot: Supersession): bool =
   if (snapshot.review == OmittedBeforePolicy) snapshot.policyFrom >= P::september2026Start and at < snapshot.policyFrom
   else if (snapshot.review == OmittedOutsideWindow) not(inWindow(at, snapshot))
@@ -756,11 +764,18 @@ pure def lawPolicyOmissionNeverZeroes(cat: Category, inside: bool, snapshot: Sup
   (snapshot.review == OmittedBeforePolicy or snapshot.review == OmittedOutsideWindow) implies
     not(snapshotMayZero(cat, inside, snapshot))
 pure def lawMissingValuationNeverZeroes(cat: Category, inside: bool, snapshot: Supersession): bool =
-  ((snapshot.coverage == CoverageAbsent or snapshot.coverage == CoverageMissing) and not(snapshot.invalidatesJoint) and
+  ((snapshot.coverage == CoverageAbsent or snapshot.coverage == CoverageMissing) and
     not(snapshot.ownRecordAbsorbs) and not(snapshot.explicitSupersession)) implies not(snapshotMayZero(cat, inside, snapshot))
 pure def lawHeldImplementationReviewOnlyZeroesReviews(cat: Category, inside: bool, snapshot: Supersession): bool =
-  (snapshot.coverage == CoverageReviewAssessed and cat != Review and not(snapshot.invalidatesJoint) and
+  (snapshot.coverage == CoverageReviewAssessed and cat != Review and
     not(snapshot.ownRecordAbsorbs) and not(snapshot.explicitSupersession)) implies not(snapshotMayZero(cat, inside, snapshot))
+pure def jointStands(coverage: SourceCoverage, decidedByRecord: bool): bool =
+  (coverage == CoverageStale or coverage == CoverageIncomplete) and decidedByRecord
+pure def lawStaleJointNeverZeroes(cat: Category, inside: bool, snapshot: Supersession): bool =
+  ((snapshot.coverage == CoverageStale or snapshot.coverage == CoverageIncomplete) and not(snapshot.ownRecordAbsorbs) and
+    not(snapshot.explicitSupersession)) implies not(snapshotMayZero(cat, inside, snapshot))
+pure def lawOnlyUnassessedJointStands(coverage: SourceCoverage, decidedByRecord: bool): bool =
+  jointStands(coverage, decidedByRecord) implies (decidedByRecord and exactSourceUnassessed(coverage))
 pure def lawReplayKeepsUnassessedMergePool(inside: bool, snapshot: Supersession): bool =
   (snapshot.preserveHeld and exactSourceUnassessed(snapshot.coverage) and not(snapshot.explicitSupersession)) implies not(snapshotMayZero(MergedWork, inside, snapshot))
 pure val verifiedAllocationReason =
@@ -1183,7 +1198,7 @@ pure val kValues = Set(keyEval, keyReview, unitKey("p", 1))
 pure val batchValues = Set({ digest: "b1", supplied: List(), listedProjects: Set("p") },
   { digest: "b2", supplied: List(keyReview), listedProjects: Set("p") }, { digest: "b3", supplied: List(), listedProjects: Set("q") })
 pure val supersedingSample: Supersession = { snapshotDigest: "s1", windowFrom: 2432000, windowTo: 2432200, policyFrom: 2432000,
-  supplied: List(), projectCollected: true, heldPool: false, coverage: CoverageAssessed, invalidatesJoint: false,
+  supplied: List(), projectCollected: true, heldPool: false, coverage: CoverageAssessed,
   ownRecordAbsorbs: false, explicitSupersession: false, review: NotOmitted,
   decision: { basis: Superseded, effectiveAt: 2432000, reason: "superseded", delta: 0, source: "value:s1", valued: true },
   preserveHeld: false }
@@ -1192,6 +1207,8 @@ pure val snapshotValues = Set(supersedingSample, { ...supersedingSample, decisio
   { ...supersedingSample, preserveHeld: true, coverage: CoverageMissing, ownRecordAbsorbs: true },
   { ...supersedingSample, coverage: CoverageMissing, ownRecordAbsorbs: true },
   { ...supersedingSample, coverage: CoverageAbsent }, { ...supersedingSample, review: OmittedOutsideWindow },
+  { ...supersedingSample, decision: noDecision, coverage: CoverageStale },
+  { ...supersedingSample, decision: noDecision, coverage: CoverageIncomplete, ownRecordAbsorbs: true },
   { ...supersedingSample, windowFrom: 2432100, review: AdverseExclusion },
   { ...supersedingSample, windowFrom: 2432100, coverage: CoverageAbsent, explicitSupersession: true })
 pure val retirementValues = Set(RH::readyRetirement, { ...RH::readyRetirement, claimedPaths: 2 }, RH::nativeRetirement)
