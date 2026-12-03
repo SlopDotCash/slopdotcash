@@ -13,8 +13,8 @@ member](../backend/tangledLink.md) describes.
 
 The command reads Charter's completed tickets and their patches from
 `api.tangled.org`, the public list of links and Charter's public project
-record from `slop.cash`, and the history of an anonymous `git clone` of the
-Tangled copy. Everything it reads is data: it runs no code from a patch or a
+record from `slop.cash`, each author's handle from `plc.directory`, and the
+history of an anonymous `git clone` of the Tangled copy. Everything it reads is data: it runs no code from a patch or a
 page, and it writes nothing but award files.
 
 `tangled prepare <clone> <out> [--skip <ticket numbers>]` prints one line per
@@ -22,12 +22,18 @@ completed ticket, `{ ticket, status, reason? }`, with status `prepared`,
 `held` or `skipped`. A prepared ticket's file is
 `<out>/award-tangled-<ticket>.json`: id `award_tangled_charter_<ticket>`,
 project `charter`, repository `drew-dot-com/charter`, 1 point, reviewer
-`drew-dot-com`, source `external` on platform `web` with the stable pull
-request page `https://tangled.org/dpiers1.tngl.sh/charter/pulls/<ticket>`.
+`drew-dot-com`, source `external` on platform `web` with the ticket's
+public record
+`https://api.tangled.org/xrpc/org.tangled.track.getTicket?uri=at:%2F%2Fdid:plc:ilzscltxeffh4kiiztapwr2y%2Forg.tangled.track.ticket%2F<ticket>`,
+written in exactly the form the Wayback Machine names its capture by: the
+Wayback Machine refuses to capture `tangled.org` pages and does capture this
+record (checked 3 December 2026). The record names no author, so the reason
+names the author's handle and identifier, the merged head commit and the
+pull request page `https://tangled.org/dpiers1.tngl.sh/charter/pulls/<ticket>`.
 Its decision is the placeholder
 `https://github.com/SlopDotCash/slopdotcash/pull/1` and its review time is
-the preparation time, or the latest capture time if that is later, until `tangled finalize <file> <pull request>
-<reviewedAt>` names the award's own pull request.
+the preparation time, or its capture time if that is later, until
+`tangled finalize <file> <pull request> <reviewedAt>` names the award's own pull request.
 
 ## Story: Credit a merge on Charter's Tangled copy through a reviewed award
 
@@ -35,44 +41,48 @@ the preparation time, or the latest capture time if that is later, until `tangle
 > Tangled copy, I want my merge prepared as an award for the owner to approve,
 > so that it counts in Charter's pool like a merge on GitHub.
 
-### A ticket is prepared only when its head landed, its author is linked and its page was captured
+### A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted
 
 A ticket counts only when the head commit of its newest patch is an ancestor
 of its target branch in the clone: Tangled marks a ticket completed by hand
 as well as by a merge, so the completed state alone is no proof. Its author's
 account identifier must be in the public list of links; an unlinked merge is
 held and found again on every run, and is prepared once the author links.
-Then the pull request page is captured by the Wayback Machine, and the file
-cites that capture of the exact page URL, the sha256 of the captured bytes
-and the capture time. A failed capture, or a capture older than the merge,
-holds the ticket and writes nothing.
+Then the ticket's public record is captured by the Wayback Machine, and the
+file cites that capture of the exact record URL, the sha256 of the captured
+bytes and the capture time. The captured bytes are read from the capture
+itself: a replay that redirects anywhere but the same capture is no evidence.
+A failed capture, or a capture older than the merge, holds the ticket and
+writes nothing. Last, the ticket's file is admitted on its own as an
+evaluation manifest; a refused file holds that ticket alone.
 A held ticket's reason is the first check it failed: `not-landed`,
-`unlinked`, then `capture`.
+`unlinked`, `capture`, then `admission`.
 
 ```quint
-type TicketReason = ReasonOwner | ReasonSkipList | ReasonNotLanded | ReasonUnlinked | ReasonCapture | ReasonNone
+type TicketReason = ReasonOwner | ReasonSkipList | ReasonNotLanded | ReasonUnlinked | ReasonCapture | ReasonAdmission | ReasonNone
 type TicketStatus = TicketPrepared | TicketHeld | TicketSkipped
 pure val charterOwner = "did:plc:h5qxrmh3wwje3lcsyqeo5zm6"
-pure def ticketReason(author: str, skipped: bool, landed: bool, linked: bool, captured: bool): TicketReason =
+pure def ticketReason(author: str, skipped: bool, landed: bool, linked: bool, captured: bool, admitted: bool): TicketReason =
   if (author == charterOwner) ReasonOwner
   else if (skipped) ReasonSkipList
   else if (not(landed)) ReasonNotLanded
   else if (not(linked)) ReasonUnlinked
   else if (not(captured)) ReasonCapture
+  else if (not(admitted)) ReasonAdmission
   else ReasonNone
-pure def ticketStatus(author: str, skipped: bool, landed: bool, linked: bool, captured: bool): TicketStatus =
-  val reason = ticketReason(author, skipped, landed, linked, captured)
+pure def ticketStatus(author: str, skipped: bool, landed: bool, linked: bool, captured: bool, admitted: bool): TicketStatus =
+  val reason = ticketReason(author, skipped, landed, linked, captured, admitted)
   if (reason == ReasonOwner or reason == ReasonSkipList) TicketSkipped
   else if (reason == ReasonNone) TicketPrepared
   else TicketHeld
 pure def needsCapture(author: str, skipped: bool, landed: bool, linked: bool): bool =
-  ticketStatus(author, skipped, landed, linked, true) == TicketPrepared
-pure def lawCreditOnlyLandedHead(author: str, skipped: bool, linked: bool, captured: bool): bool =
-  ticketStatus(author, skipped, false, linked, captured) != TicketPrepared
-pure def lawUnlinkedHeld(author: str, landed: bool, captured: bool): bool =
-  (author != charterOwner and landed) implies ticketStatus(author, false, landed, false, captured) == TicketHeld
-pure def lawEvidenceBeforeFile(author: str, skipped: bool, landed: bool, linked: bool): bool =
-  ticketStatus(author, skipped, landed, linked, false) != TicketPrepared
+  ticketStatus(author, skipped, landed, linked, true, true) == TicketPrepared
+pure def lawCreditOnlyLandedHead(author: str, skipped: bool, linked: bool, captured: bool, admitted: bool): bool =
+  ticketStatus(author, skipped, false, linked, captured, admitted) != TicketPrepared
+pure def lawUnlinkedHeld(author: str, landed: bool, captured: bool, admitted: bool): bool =
+  (author != charterOwner and landed) implies ticketStatus(author, false, landed, false, captured, admitted) == TicketHeld
+pure def lawEvidenceBeforeFile(author: str, skipped: bool, landed: bool, linked: bool, admitted: bool): bool =
+  ticketStatus(author, skipped, landed, linked, false, admitted) != TicketPrepared
 pure val authorValues = Set("did:plc:h5qxrmh3wwje3lcsyqeo5zm6", "did:plc:outside")
 ```
 
@@ -85,10 +95,10 @@ request, or an award file on `main`, is skipped, so a refused award is never
 opened again.
 
 ```quint
-pure def lawOwnerNeverAwarded(skipped: bool, landed: bool, linked: bool, captured: bool): bool =
-  ticketStatus(charterOwner, skipped, landed, linked, captured) == TicketSkipped
-pure def lawOneAwardPerTicket(author: str, landed: bool, linked: bool, captured: bool): bool =
-  ticketStatus(author, true, landed, linked, captured) == TicketSkipped
+pure def lawOwnerNeverAwarded(skipped: bool, landed: bool, linked: bool, captured: bool, admitted: bool): bool =
+  ticketStatus(charterOwner, skipped, landed, linked, captured, admitted) == TicketSkipped
+pure def lawOneAwardPerTicket(author: str, landed: bool, linked: bool, captured: bool, admitted: bool): bool =
+  ticketStatus(author, true, landed, linked, captured, admitted) == TicketSkipped
 ```
 
 ### The contribution time is when the head reached the target branch
@@ -110,16 +120,19 @@ pure def lawOccurredAtIsMergeTime(holdsHead: bool, parentHoldsHead: bool): bool 
 
 ### Every award file is admitted as an evaluation manifest before it is written
 
-Before writing anything, the command admits every prepared file, with the
-manifest checks of [Evaluation manifests](./evaluations.md), against
-Charter's public project record; finalizing admits the rewritten file again.
-A refusal, such as a Charter that has not opted in to external evaluated
-contributions, writes no file and ends the command with exit status 1.
+The command first reads Charter's public project record and stops with exit
+status 1, before reading any ticket or asking for any capture, unless Charter
+has opted in to external evaluated contributions. Each prepared file is then
+admitted on its own, with the manifest checks of [Evaluation
+manifests](./evaluations.md), against that record, and only an admitted file
+is written; a refused one holds its ticket with reason `admission` and the
+other tickets go on. Finalizing admits the rewritten file again and ends with
+exit status 1, rewriting nothing, when it is refused.
 
 ```quint
-pure def awardFilesWritten(admitted: bool, prepared: int): int = if (admitted) prepared else 0
-pure def awardExit(admitted: bool): int = if (admitted) 0 else 1
-pure def lawNothingWrittenUnlessAdmitted(admitted: bool, prepared: int): bool =
-  (not(admitted) implies (awardFilesWritten(admitted, prepared) == 0 and awardExit(admitted) == 1))
-    and (admitted implies awardFilesWritten(admitted, prepared) == prepared)
+pure def runStarts(optedIn: bool): bool = optedIn
+pure def runExit(optedIn: bool): int = if (runStarts(optedIn)) 0 else 1
+pure def lawNothingWrittenUnlessAdmitted(author: str, skipped: bool, landed: bool, linked: bool, captured: bool, optedIn: bool): bool =
+  ticketStatus(author, skipped, landed, linked, captured, false) != TicketPrepared
+    and (not(optedIn) implies (not(runStarts(optedIn)) and runExit(optedIn) == 1))
 ```

@@ -1,4 +1,4 @@
-// spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked and its page was captured"; spec/points/tangledAwards.md, "Every award file is admitted as an evaluation manifest before it is written"
+// spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted"; spec/points/tangledAwards.md, "Every award file is admitted as an evaluation manifest before it is written"
 import { sha256Hex } from "@repo/platform/crypto"
 import { ProjectDetail, TangledLinkEntry, TangledLinks, publicProject, tangledLinks } from "@repo/backend/client"
 import { FeedRefused, decodedFeed, feedJson, feedTimeoutMs } from "../collect/feeds/authoritative.vibe"
@@ -11,10 +11,12 @@ export const charter = {
   repository: "drew-dot-com/charter",
   repoDid: "did:plc:ilzscltxeffh4kiiztapwr2y",
   pages: "https://tangled.org/dpiers1.tngl.sh/charter/pulls",
+  records: "https://api.tangled.org/xrpc/org.tangled.track.getTicket?uri=at:%2F%2Fdid:plc:ilzscltxeffh4kiiztapwr2y%2Forg.tangled.track.ticket%2F",
 } as const
 
 const tangledApi = "https://api.tangled.org/xrpc"
 const slopOrigin = "https://slop.cash"
+const plcDirectory = "https://plc.directory"
 const maximumPages = 50
 const ticketNumber = /^[1-9]\d{0,8}$/u
 const githubId = /^[1-9]\d{0,19}$/u
@@ -27,6 +29,10 @@ schema PatchOid { readonly oid: string }
 schema PatchValue { readonly head: PatchOid; readonly createdAt: string }
 schema Patch { readonly value: PatchValue }
 schema PatchPage { readonly items: ReadonlyArray<Patch> }
+schema DidDocument { readonly alsoKnownAs?: ReadonlyArray<string> }
+schema ExternalEvaluations { readonly enabled: boolean }
+schema RewardPolicy { readonly externalEvaluations?: ExternalEvaluations }
+schema ProjectPolicy { readonly reward: RewardPolicy }
 
 export interface CompletedTicket {
   readonly ticket: number
@@ -90,10 +96,19 @@ export effect function projectRecord(projectId: string) {
   const url = `${slopOrigin}${publicProject.path.replace(":id", encodeURIComponent(projectId))}`
   const detail = try decodedFeed(ProjectDetail, try json("project record", url), "project record", "The project record has an unexpected shape")
   const project = try decodedFeed(SnapshotProject, detail.project, "project record", "The project record has an unexpected shape")
+  const policy = try decodedFeed(ProjectPolicy, detail.project, "project record", "The project record has no readable reward policy")
   if (project.id !== projectId) throw new FeedRefused({ feed: "project record", reason: `The project record is not ${projectId}` })
   const manifest = JSON.stringify(detail.project)
   return {
+    optedIn: policy.reward.externalEvaluations?.enabled === true,
     registry: snapshotRegistry([{ projectId, active: project.status === "active", revision: detail.revision, manifest, manifestSha256: try sha256Hex(manifest), updatedAt: detail.updatedAt }]),
     repositories: repositoriesOf(try repositoryRegistry([project]), {}),
   }
+}
+
+export effect function handleOf(did: string) {
+  if (!/^did:plc:[a-z2-7]{24}$/u.test(did)) return undefined
+  const document = try decodedFeed(DidDocument, try json("account directory", `${plcDirectory}/${did}`), "account directory", "The account directory answer has an unexpected shape")
+  const known = (document.alsoKnownAs ?? []).find((alias) => /^at:\/\/[A-Za-z0-9.-]{1,253}$/u.test(alias))
+  return known?.slice("at://".length)
 }

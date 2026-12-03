@@ -1,4 +1,4 @@
-// spec/points/tangledAwards.md, "Story: Credit a merge on Charter's Tangled copy through a reviewed award"; spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked and its page was captured"; spec/points/tangledAwards.md, "The project owner is never awarded and a ticket is prepared at most once"; spec/points/tangledAwards.md, "Every award file is admitted as an evaluation manifest before it is written"
+// spec/points/tangledAwards.md, "Story: Credit a merge on Charter's Tangled copy through a reviewed award"; spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted"; spec/points/tangledAwards.md, "The project owner is never awarded and a ticket is prepared at most once"; spec/points/tangledAwards.md, "Every award file is admitted as an evaluation manifest before it is written"
 import { isoNow } from "@repo/platform/clock"
 import { utf8 } from "@repo/platform/crypto"
 import type { RegistryManifests } from "@repo/ports/backend"
@@ -6,10 +6,10 @@ import { usageFailure } from "@repo/platform/program"
 import { AwardManifest, type ManifestInput, admitManifests } from "../evaluations/manifests.vibe"
 import type { Repositories } from "../journal/ledger.vibe"
 import { atomicWrite } from "../snapshot/files.vibe"
-import { type Credited, awardOf, awardText, capture, pullUrl } from "../tangled/award.vibe"
+import { type Credited, awardOf, awardText, capture, recordUrl } from "../tangled/award.vibe"
 import { landed, reachedAt, verifiedClone } from "../tangled/merged.vibe"
-import { charter, completedTickets, linkedAccounts, projectRecord } from "../tangled/read.vibe"
-import { type TicketReason, type TicketStatus, needsCapture, ticketReason, ticketStatus } from "../../gen/points__tangledAwards.effect.vibe"
+import { charter, completedTickets, handleOf, linkedAccounts, projectRecord } from "../tangled/read.vibe"
+import { type TicketReason, type TicketStatus, needsCapture, runStarts, ticketReason, ticketStatus } from "../../gen/points__tangledAwards.effect.vibe"
 
 export error TangledRefused { message: string }
 
@@ -22,6 +22,7 @@ const reasons: Readonly<Record<TicketReason, string | undefined>> = {
   ReasonNotLanded: "not-landed",
   ReasonUnlinked: "unlinked",
   ReasonCapture: "capture",
+  ReasonAdmission: "admission",
   ReasonNone: undefined,
 }
 
@@ -33,43 +34,58 @@ function skipList(args: ReadonlyArray<string>) {
   return flag === "--skip" && rest.length === 0 && ticketList.test(list) ? new Set(list.split(",").map(Number)) : undefined
 }
 
-effect function admittedOrRefused(inputs: ReadonlyArray<ManifestInput>, project: { readonly registry: Layer.Layer<RegistryManifests>; readonly repositories: Repositories }) {
+interface Project { readonly registry: Layer.Layer<RegistryManifests>; readonly repositories: Repositories }
+
+effect function admittedOrRefused(input: ManifestInput, project: Project) {
   provide project.registry {
-    admitManifests(inputs, project.repositories) catch effect (error) => {
+    admitManifests([input], project.repositories) catch effect (error) => {
       if (error._tag === "EvaluationRefused") throw new TangledRefused({ message: `${error.path}: ${error.reason}` })
       throw error
     }
   }
 }
 
+effect function admitted(input: ManifestInput, project: Project) {
+  const outcome = Effect.as(admittedOrRefused(input, project), true) catch effect (error) => {
+    if (error._tag !== "TangledRefused") throw error
+    try Console.error(error.message)
+    return false
+  }
+  return outcome
+}
+
 effect function prepare(clone: string, out: string, skip: ReadonlySet<number>) {
   try verifiedClone(clone)
   const project = try projectRecord(charter.projectId)
+  if (!runStarts(project.optedIn)) throw new TangledRefused({ message: `project ${charter.projectId} has not opted in to external evaluated contributions` })
   const links = try linkedAccounts()
-  const lines: string[] = []
-  const credited: Credited[] = []
+  const fs = try FileSystem.FileSystem
   for (const ticket of try completedTickets()) {
     const skipped = skip.has(ticket.ticket)
     const link = links.get(ticket.author)
     const isLanded = try landed(clone, ticket.head, ticket.branch)
     let captured = false
+    let isAdmitted = false
     if (needsCapture(ticket.author, skipped, isLanded, link !== undefined) && link !== undefined && ticket.head !== undefined) {
       const occurredAt = try reachedAt(clone, ticket.head, ticket.branch)
-      const evidence = capture(pullUrl(ticket.ticket)) catch effect () => undefined
+      const evidence = capture(recordUrl(ticket.ticket)) catch effect () => undefined
       captured = evidence !== undefined && evidence.capturedAt >= occurredAt
-      if (captured && evidence !== undefined) credited.push({ ticket: ticket.ticket, title: ticket.title, branch: ticket.branch, author: ticket.author, link, occurredAt, evidence })
+      if (captured && evidence !== undefined) {
+        const handle = handleOf(ticket.author) catch effect () => undefined
+        const credited: Credited = { ticket: ticket.ticket, title: ticket.title, branch: ticket.branch, author: ticket.author, handle, head: ticket.head, link, occurredAt, evidence }
+        const reviewedAt = [try isoNow(), evidence.capturedAt].sort().at(-1) ?? ""
+        const text = awardText(try awardOf(credited, reviewedAt))
+        const name = `award-tangled-${ticket.ticket}.json`
+        isAdmitted = try admitted({ path: `evaluations/${charter.projectId}/${name}`, text }, project)
+        if (isAdmitted) {
+          try fs.makeDirectory(out, { recursive: true })
+          try atomicWrite(`${out}/${name}`, utf8(text))
+        }
+      }
     }
-    const reason = reasons[ticketReason(ticket.author, skipped, isLanded, link !== undefined, captured)]
-    lines.push(JSON.stringify({ ticket: ticket.ticket, status: statuses[ticketStatus(ticket.author, skipped, isLanded, link !== undefined, captured)], ...(reason === undefined ? {} : { reason }) }))
+    const reason = reasons[ticketReason(ticket.author, skipped, isLanded, link !== undefined, captured, isAdmitted)]
+    try Console.log(JSON.stringify({ ticket: ticket.ticket, status: statuses[ticketStatus(ticket.author, skipped, isLanded, link !== undefined, captured, isAdmitted)], ...(reason === undefined ? {} : { reason }) }))
   }
-  const reviewedAt = [try isoNow(), ...credited.map((item) => item.evidence.capturedAt)].sort().at(-1) ?? ""
-  const files = []
-  for (const item of credited) files.push({ ticket: item.ticket, manifest: try awardOf(item, reviewedAt) })
-  try admittedOrRefused(files.map(({ ticket, manifest }) => ({ path: `evaluations/${charter.projectId}/award-tangled-${ticket}.json`, text: awardText(manifest) })), project)
-  const fs = try FileSystem.FileSystem
-  if (files.length > 0) try fs.makeDirectory(out, { recursive: true })
-  for (const { ticket, manifest } of files) try atomicWrite(`${out}/award-tangled-${ticket}.json`, utf8(awardText(manifest)))
-  for (const line of lines) try Console.log(line)
 }
 
 effect function finalize(file: string, decisionUrl: string, reviewedAt: string) {
@@ -83,7 +99,7 @@ effect function finalize(file: string, decisionUrl: string, reviewedAt: string) 
   const updated: AwardManifest = { ...manifest, review: { ...manifest.review, decisionUrl, reviewedAt } }
   const input: ManifestInput = { path: `evaluations/${updated.projectId}/${files.basename(file)}`, text: awardText(updated) }
   const project = try projectRecord(updated.projectId)
-  try admittedOrRefused([input], project)
+  try admittedOrRefused(input, project)
   try atomicWrite(file, utf8(input.text))
 }
 

@@ -22210,18 +22210,18 @@
     },
     {
       "path": "spec/points/tangledAwards.md",
-      "sha256": "5e6e76c0f893939fcee8ff636ddddf0543c1214a789fa55879a7322b8324f63f",
+      "sha256": "b2636494aa7250db04dbe80bbbc0c6da8bb3edbb3e16b6d56c7bbb3f797771f8",
       "module": "points__tangledAwards",
       "stories": [
         {
           "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award",
-          "line": 32
+          "line": 38
         }
       ],
       "rules": [
         {
-          "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award / A ticket is prepared only when its head landed, its author is linked and its page was captured",
-          "line": 38,
+          "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award / A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted",
+          "line": 44,
           "definitions": [
             "TicketReason",
             "TicketStatus",
@@ -22237,7 +22237,7 @@
         },
         {
           "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award / The project owner is never awarded and a ticket is prepared at most once",
-          "line": 79,
+          "line": 89,
           "definitions": [
             "lawOwnerNeverAwarded",
             "lawOneAwardPerTicket"
@@ -22245,7 +22245,7 @@
         },
         {
           "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award / The contribution time is when the head reached the target branch",
-          "line": 94,
+          "line": 104,
           "definitions": [
             "reachedBranchAt",
             "lawOccurredAtIsMergeTime"
@@ -22253,10 +22253,10 @@
         },
         {
           "heading": "Story: Credit a merge on Charter's Tangled copy through a reviewed award / Every award file is admitted as an evaluation manifest before it is written",
-          "line": 111,
+          "line": 121,
           "definitions": [
-            "awardFilesWritten",
-            "awardExit",
+            "runStarts",
+            "runExit",
             "lawNothingWrittenUnlessAdmitted"
           ]
         }
@@ -22266,10 +22266,6 @@
         {
           "target": "./evaluations.md",
           "line": 7
-        },
-        {
-          "target": "./evaluations.md",
-          "line": 114
         }
       ]
     },

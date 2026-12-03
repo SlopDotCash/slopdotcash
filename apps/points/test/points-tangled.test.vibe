@@ -11,7 +11,7 @@ import { admitManifests } from "../src/evaluations/manifests.vibe"
 import { repositoriesOf } from "../src/journal/build.vibe"
 import { tangled } from "../src/programs/tangled.vibe"
 import { repositoryRegistry, SnapshotProject } from "../src/programs/registry.vibe"
-import { type TangledWorld, captureStamp, capturedHtml, charterProject, fetcherOf, linkOf, ownerDid, pullPage } from "./support/tangled.ts"
+import { type TangledWorld, captureStamp, capturedHtml, charterProject, fetcherOf, linkOf, ownerDid, pullPage, recordUrl } from "./support/tangled.ts"
 import { userNodeId } from "./support/u10/actors.ts"
 
 const placeholder = "https://github.com/SlopDotCash/slopdotcash/pull/1"
@@ -72,7 +72,7 @@ effect function admittedFiles(texts: ReadonlyArray<{ readonly path: string; read
 }
 
 effect function award(ticket: number, login: string, githubId: number, occurredAt: string) {
-  const url = pullPage(ticket)
+  const url = recordUrl(ticket)
   return {
     schemaVersion: "1",
     kind: "evaluated-contribution",
@@ -93,6 +93,11 @@ effect function award(ticket: number, login: string, githubId: number, occurredA
   }
 }
 
+function reasonNames(value: unknown, names: ReadonlyArray<string>) {
+  const { reason } = value as { readonly reason: string }
+  return names.filter((name) => !reason.includes(name))
+}
+
 function withoutProse(value: unknown) {
   const manifest = value as { readonly reason: string; readonly source: { readonly title: string } }
   const { reason: _reason, source, ...rest } = manifest
@@ -100,7 +105,7 @@ function withoutProse(value: unknown) {
   return { ...rest, source: sourceRest }
 }
 
-it.live(`Prepare and finalize Charter awards from Tangled merges (spec/points/tangledAwards.md, "Story: Credit a merge on Charter's Tangled copy through a reviewed award"; spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked and its page was captured"; spec/points/tangledAwards.md, "The project owner is never awarded and a ticket is prepared at most once"; spec/points/tangledAwards.md, "The contribution time is when the head reached the target branch"; spec/points/tangledAwards.md, "Every award file is admitted as an evaluation manifest before it is written")`, () => effect {
+it.live(`Prepare and finalize Charter awards from Tangled merges (spec/points/tangledAwards.md, "Story: Credit a merge on Charter's Tangled copy through a reviewed award"; spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted"; spec/points/tangledAwards.md, "The project owner is never awarded and a ticket is prepared at most once"; spec/points/tangledAwards.md, "The contribution time is when the head reached the target branch"; spec/points/tangledAwards.md, "Every award file is admitted as an evaluation manifest before it is written")`, () => effect {
   const clock = settableClock(preparedAt)
   provide NodeServices.layer, clock.layer, systemGit, webCrypto {
     const fs = try FileSystem.FileSystem
@@ -126,20 +131,26 @@ it.live(`Prepare and finalize Charter awards from Tangled merges (spec/points/ta
       try git(source, ["checkout", "-q", "main"])
       try git(root, ["clone", "-q", source, clone])
 
-      const outsider = "did:plc:outsideada"
+      const outsider = "did:plc:adaadaadaadaadaadaadaada"
+      const grace = "did:plc:gracegracegracegracegrac"
+      const badLogin = "did:plc:badloginbadloginbadlogin"
       const latest = (head: string) => [{ head: unmerged, createdAt: "2026-12-04T00:00:00Z" }, { head, createdAt: "2026-12-05T00:00:00Z" }]
       const world: TangledWorld = {
         tickets: [
           { ticket: 1, author: outsider, heads: latest(merged), title: "Merged with a merge commit" },
-          { ticket: 2, author: "did:plc:outsidegrace", heads: [{ head: fastForward, createdAt: "2026-12-11T09:00:00Z" }], title: "Fast-forwarded" },
+          { ticket: 2, author: grace, heads: [{ head: fastForward, createdAt: "2026-12-11T09:00:00Z" }], title: "Fast-forwarded" },
           { ticket: 3, author: outsider, heads: [{ head: unmerged, createdAt: "2026-12-11T10:00:00Z" }], title: "Marked merged by hand" },
           { ticket: 4, author: ownerDid, heads: latest(merged), title: "By the owner" },
-          { ticket: 5, author: "did:plc:unlinked", heads: latest(merged), title: "By an unlinked account" },
+          { ticket: 5, author: "did:plc:unlinkedunlinkedunlinked", heads: latest(merged), title: "By an unlinked account" },
           { ticket: 6, author: outsider, heads: latest(merged), title: "Already awarded" },
           { ticket: 7, author: outsider, heads: latest(merged), title: "Capture fails" },
+          { ticket: 8, author: badLogin, heads: latest(merged), title: "Refused at admission" },
+          { ticket: 9, author: outsider, heads: latest(merged), title: "Replay leaves its capture" },
         ],
-        links: [linkOf(outsider, 1101, "ada"), linkOf("did:plc:outsidegrace", 1102, "grace"), linkOf(ownerDid, 202660855, "drew-dot-com")],
-        unsaved: new Set([pullPage(7)]),
+        links: [linkOf(outsider, 1101, "ada"), linkOf(grace, 1102, "grace"), linkOf(ownerDid, 202660855, "drew-dot-com"), linkOf(badLogin, 1103, "not a login")],
+        unsaved: new Set([recordUrl(7)]),
+        replays: new Map([[recordUrl(2), "same-capture"], [recordUrl(9), "other-capture"]]),
+        handles: new Map([[outsider, "ada.tngl.sh"]]),
         saves: [],
         optedIn: true,
       }
@@ -162,6 +173,7 @@ it.live(`Prepare and finalize Charter awards from Tangled merges (spec/points/ta
 
       world.optedIn = false
       const closedOut = `${root}/closed`
+      const savesBeforeClosed = world.saves.length
       const closed = try run(world, ["prepare", clone, closedOut])
       const closedFiles = (try fs.exists(closedOut)) ? (try fs.readDirectory(closedOut)) : []
 
@@ -171,13 +183,14 @@ it.live(`Prepare and finalize Charter awards from Tangled merges (spec/points/ta
         names,
         first: withoutProse(first),
         second: withoutProse(second),
+        reasons: [reasonNames(first, ["ada.tngl.sh", outsider, merged, pullPage(1)]), reasonNames(second, [grace, fastForward, pullPage(2)])],
         admitted,
         saves,
         finalized: finalized.status,
         review,
         refusedFinalize: refusedFinalize.status,
         keptAfterRefusal,
-        closed: { status: closed.status, files: closedFiles, optedOut: closed.errors.some((line) => line.includes("has not opted in to external evaluated contributions")) },
+        closed: { status: closed.status, files: closedFiles, saves: world.saves.length - savesBeforeClosed, optedOut: closed.errors.some((line) => line.includes("has not opted in to external evaluated contributions")) },
       }, {
         status: 0,
         lines: [
@@ -188,17 +201,20 @@ it.live(`Prepare and finalize Charter awards from Tangled merges (spec/points/ta
           { ticket: 5, status: "held", reason: "unlinked" },
           { ticket: 6, status: "skipped", reason: "skip-list" },
           { ticket: 7, status: "held", reason: "capture" },
+          { ticket: 8, status: "held", reason: "admission" },
+          { ticket: 9, status: "held", reason: "capture" },
         ],
         names: ["award-tangled-1.json", "award-tangled-2.json"],
         first: withoutProse(try award(1, "ada", 1101, "2026-12-10T12:00:00.000Z")),
         second: withoutProse(try award(2, "grace", 1102, "2026-12-11T09:00:00.000Z")),
+        reasons: [[], []],
         admitted: ["evaluations/charter/award-tangled-1.json", "evaluations/charter/award-tangled-2.json"],
-        saves: [pullPage(1), pullPage(2), pullPage(7)],
+        saves: [1, 2, 7, 8, 9].map(recordUrl),
         finalized: 0,
         review: { decisionUrl: pull, reviewedAt: "2026-12-12T07:00:00.000Z", reviewer: "drew-dot-com" },
         refusedFinalize: 1,
         keptAfterRefusal: true,
-        closed: { status: 1, files: [], optedOut: true },
+        closed: { status: 1, files: [], saves: 0, optedOut: true },
       })
     })
   }
