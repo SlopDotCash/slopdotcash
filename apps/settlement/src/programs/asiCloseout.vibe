@@ -17,6 +17,7 @@ import { manifestOf, monthlyFacts } from "../monthly/store.vibe"
 import { IdentityRegistry, countedRepositories, digestPattern, heldWorkOf, readHeldWorkUnitRecords, refusal } from "../closeout/heldSources.vibe"
 import { closeoutKey, modelPacket, reviewedPacket, verifyCapture, verifyPool } from "../closeout/packet.vibe"
 import { closeoutPlan, closeoutPoints, coverageComplete, executeCloseout, proposeCloseout, verifyCurrentOwner } from "../closeout/run.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 export error CloseoutStopped { message: string }
 
@@ -57,7 +58,7 @@ effect function currentMain(checkout: string, source: string) {
 
 effect function send(event: Event, by: string, message: string) {
   const closeout = try Machine
-  return closeout.send(event, by) catch effect () => {
+  return closeout.send(event, signedIn(by)) catch effect () => {
     throw refusal(message)
   }
 }

@@ -22,6 +22,9 @@ export type Unavailable =
   | { readonly reason: "notUtf8"; readonly role: Role; readonly path: string }
   | { readonly reason: "guide"; readonly role: Role; readonly message: string };
 
+const referencePath = /^references\/[a-z0-9-]{1,96}\.md$/u;
+export const isReferencePath = (path: string): boolean => referencePath.test(path);
+
 export type Publication =
   | { readonly kind: "published"; readonly files: ReadonlyMap<string, Uint8Array> }
   | { readonly kind: "unpublished" }
@@ -109,8 +112,9 @@ function publishRole(input: PublicationInput, role: Role, binding: Binding): Rol
   if (skill === undefined) return unavailable({ reason: "render", role, refusal: { kind: "refusedTemplate", problem: "lacksSkill" } });
   const skillText = decoded(skill);
   if (skillText.kind === "notUtf8") return unavailable({ reason: "notUtf8", role, path: skillText.path });
+  const referenceFiles = rendered.files.filter(({ path }) => isReferencePath(path));
   const references: string[] = [];
-  for (const file of rendered.files.filter(({ path }) => path.startsWith("references/") && path.endsWith(".md"))) {
+  for (const file of referenceFiles) {
     const reference = decoded(file);
     if (reference.kind === "notUtf8") return unavailable({ reason: "notUtf8", role, path: reference.path });
     references.push(reference.text);
@@ -195,6 +199,7 @@ function publishRole(input: PublicationInput, role: Role, binding: Binding): Rol
     files: [
       { path: `${prefix}skill.md`, bytes: skill.bytes },
       { path: `${prefix}mission.md`, bytes: markdown(`${skillText.text}\n\n---\n\n${references.join("\n\n---\n\n")}`) },
+      ...referenceFiles.map(({ path, bytes }) => ({ path: `${prefix}${path}`, bytes })),
       { path: `${prefix}codex.md`, bytes: guideBytes.codex },
       { path: `${prefix}claude.md`, bytes: guideBytes["claude-code"] },
       { path: `${prefix}claude-code.md`, bytes: guideBytes["claude-code"] },

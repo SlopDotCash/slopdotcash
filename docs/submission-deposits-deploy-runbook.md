@@ -1,12 +1,13 @@
 # Submission deposits: mainnet deployment runbook
 
 The owner ran these steps on 19 November 2026; the result is in
-[`contracts/DEPLOY-MAINNET.md`](../contracts/DEPLOY-MAINNET.md#submission-fee-deposit-contracts-19-november-2026).
+[`packages/contracts/DEPLOY-MAINNET.md`](../packages/contracts/DEPLOY-MAINNET.md#submission-fee-deposit-contracts-19-november-2026).
 The owner named the Worker's resolver with `setResolver` on both chains the
 same day; the steps are kept for the record. The repository owner signs every transaction in this runbook; no agent
 and no Slop service does. The contract is
-`contracts/evm/src/SubmissionDeposits.sol`; see the
-[contract section](../contracts/evm/README.md#submission-deposits) and the
+`packages/contracts/evm/src/SubmissionDeposits.sol`; see the
+[contract section](../packages/contracts/evm/README.md#submission-deposits), the
+[specification](../spec/fees/submissionFeeDeposits.md) and the
 [AI-assisted review note](submission-deposits-ai-review-2026-11-18.md).
 
 One deployment each on Robinhood Chain (chain id 4663) and Base (chain id 8453).
@@ -37,8 +38,8 @@ deployment.
 ```sh
 git fetch origin && git checkout origin/main
 forge --version            # 1.7.1 (commit 4072e48705af9d93e3c0f6e29e93b5e9a40caed8)
-forge build --root contracts/evm
-forge test --root contracts/evm --match-path "test/SubmissionDeposits*.t.sol"
+forge build --root packages/contracts/evm
+forge test --root packages/contracts/evm --match-path "test/SubmissionDeposits*.t.sol"
 ```
 
 Stop if a test fails.
@@ -59,7 +60,7 @@ Set the two public addresses once in the shell:
 ```sh
 export SUBMISSION_DEPOSITS_OWNER=<owner address>
 export SUBMISSION_DEPOSITS_RESOLVER=<resolver address>
-cd contracts/evm
+cd packages/contracts/evm
 ```
 
 Robinhood Chain, dry run (sends nothing):
@@ -119,7 +120,7 @@ contract and moved no tokens.
 
 ## 6. Publish the source on Sourcify
 
-From `contracts/evm` at the same commit, once per chain:
+From `packages/contracts/evm` at the same commit, once per chain:
 
 ```sh
 forge verify-contract $ADDR src/SubmissionDeposits.sol:SubmissionDeposits --chain-id 4663 --verifier sourcify --watch --constructor-args $(cast abi-encode "constructor(address,address,uint64)" $SUBMISSION_DEPOSITS_OWNER $SUBMISSION_DEPOSITS_RESOLVER 2592000)
@@ -142,8 +143,8 @@ arguments.
 A separate reviewed change, not part of deployment:
 
 - Add both addresses, the deployment transactions, blocks and the runtime code
-  hash to `contracts/DEPLOY-MAINNET.md` and to the contract section of
-  `contracts/evm/README.md`.
+  hash to `packages/contracts/DEPLOY-MAINNET.md` and to the contract section of
+  `packages/contracts/evm/README.md`.
 - Set the two addresses in the fee constants the Worker and Slopbot read.
   Nothing collects a fee until that change and the separate switch to record-only
   or live.

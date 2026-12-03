@@ -8,7 +8,7 @@ import { Authority, Registry, Restrictions } from "@repo/ports/backend"
 import { Notices } from "@repo/ports/operations"
 import { Rejected as CaseRejected, apply as applyCase, githubReceiptService, initial as noCase } from "../../gen/security__cases.effect.vibe"
 import type { AdvisoryRead, Copy, DirectCheck, DirectRequest, Listing, Request, SendClaim, SendGate } from "../../gen/security__forwarding.ts"
-import { canClaimSend, canReadReceipt, canReconcile, directReceiptCheck, readReceipt, withReadiness } from "../../gen/security__forwarding.effect.vibe"
+import { canClaimSend, canReadReceipt, canReconcile, directReceiptCheck, readReceipt, receiptIdentityMatches, withReadiness } from "../../gen/security__forwarding.effect.vibe"
 import { qualified } from "../../gen/security__screening.effect.vibe"
 import { jsonDocument } from "../admission/binding.ts"
 import { scheduleReceiptAnalysis } from "../assessment/routes.vibe"
@@ -27,6 +27,7 @@ import { analyzerId, noAnalysis } from "./analysis.vibe"
 import { type AdvisoryFacts, type FailureCode, type MarkerListing, type PostOutcome, createReport, findByMarker, getAdvisory, ghsaPattern, ghsaRank, installed, markerLine, sameRepository } from "./advisories.vibe"
 import { IntakeApp, type IntakeAppConfig, type ReporterGrant, beginAuthorization, clearGrantCookie, completeAuthorization, readGrant } from "./grant.vibe"
 import { type Loaded, type Shell, type Volatile, claimed, copyOf, failedTransition, forwarded, linkedTransition, loaded, noVolatile, phaseOf, reloaded, settled, stayTransition, stepped, transitionStatements, written } from "./store.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 interface Row {
   readonly status: number
@@ -195,7 +196,7 @@ effect function verified(app: IntakeAppConfig, forwarding: Loaded, grant: Report
     githubState: githubStateOf(facts?.state ?? ""),
   }
   if (!canReadReceipt(forwarding.state, request, read)) throw refused(stale)
-  const linkable = read.status === "Found" && facts !== undefined && row.case_id !== null && read.currentContacts && !read.competingCase
+  const linkable = receiptIdentityMatches(forwarding.state, read) && facts !== undefined && row.case_id !== null && read.currentContacts && !read.competingCase
   if (linkable && facts !== undefined && row.case_id !== null) {
     const committed = try written(row, linkedTransition(row.case_id, facts, row.project_id, row.reporter_github_id, at))
     if (committed) {
@@ -492,7 +493,7 @@ effect function directCase(row: SubmissionRow, facts: AdvisoryFacts, nowMs: numb
   const receipt = try termsAtReceipt(row.project_id, facts.createdAt)
   const reporter = { githubId: row.reporter_github_id, login: row.reporter_github_login }
   const event = { type: "receive" as const, source: "GithubVerified" as const, terms: receipt.receiptTerms, history: "NewReceipt" as const, gross: receipt.receiptTerms.offeredGross, reportVersion: 1 }
-  const received = applyCase({ ...noCase, reporter: githubNumber(row.reporter_github_id) }, event, githubReceiptService) catch effect (error) => {
+  const received = applyCase({ ...noCase, reporter: githubNumber(row.reporter_github_id) }, event, signedIn(githubReceiptService)) catch effect (error) => {
     if (!(error instanceof CaseRejected)) throw error
     return undefined
   }

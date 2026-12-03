@@ -21,7 +21,9 @@ export function validIdentifier(value: unknown): value is string {
 
 /** @throws {never} */
 export function validRepository(value: unknown): value is string {
-  return typeof value === "string" && repositoryPattern.test(value);
+  if (typeof value !== "string" || !repositoryPattern.test(value)) return false;
+  const [owner, repo] = value.split("/");
+  return owner !== "." && owner !== ".." && repo !== "." && repo !== "..";
 }
 
 /** @throws {never} */
@@ -61,8 +63,10 @@ export function validIsoTimestamp(value: unknown): value is string {
 /** @throws {never} */
 export function validGithubUrl(value: unknown): value is string {
   if (typeof value !== "string" || !URL.canParse(value)) return false;
+  const authority = value.replace(/[\t\n\r]/gu, "").replace(/^[^:]*:[/\\]*/u, "").split(/[/?#\\]/u, 1)[0] ?? "";
+  if (authority.includes("@")) return false;
   const url = new URL(value);
-  return url.protocol === "https:" && url.hostname === "github.com";
+  return url.protocol === "https:" && url.hostname === "github.com" && url.username === "" && url.password === "" && url.port === "";
 }
 
 /** @throws {never} */

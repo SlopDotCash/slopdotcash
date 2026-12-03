@@ -1,4 +1,4 @@
-// spec/slopbot/jobQueue.md, "A failed or contended handler retries with a bounded delay"; spec/slopbot/webhookDelivery.md, "Current registration determines valuation and queue scope"; spec/slopbot/readyLabel.md, "A push, a review decision or a finished review queues a check, and the pull request's own events are GitHub's"; spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row"
+// spec/slopbot/jobQueue.md, "A failed or contended handler retries with a bounded delay"; spec/slopbot/webhookDelivery.md, "Current registration determines valuation and queue scope"; spec/slopbot/readyLabel.md, "A push, a review decision or a finished review queues a check, and the pull request's own events are GitHub's"; spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row"; spec/slopbot/jobQueue.md, "A value job runs at most once and leaves recovery to its claim's lease"
 import { isoNow } from "@repo/platform/clock"
 import { GitHubApp } from "@repo/platform/github/app"
 import { qualityHook } from "../activation/quality.vibe"
@@ -15,10 +15,11 @@ import { feeCheckWanted } from "../fee/dispatch.vibe"
 import { feeReviewJob, refreshSubmissionFee } from "../fee/refresh.vibe"
 import { recordHold } from "../holds/record.vibe"
 import { applyMaintainerHold } from "../holds/timeline.vibe"
-import { type Job, type ReviewJob, type SubmissionFeeJob, feeJob, send } from "../jobs/job.vibe"
+import { type Job, type ReviewJob, type SubmissionFeeJob, type ValueJob, feeJob, send } from "../jobs/job.vibe"
 import type { Handled } from "../jobs/retry.vibe"
 import { queueReadyAfterReview, refreshReadyLabel } from "../ready/refresh.vibe"
 import { type ReviewHooks, type ReviewSettings, reviewItem } from "../review/run.vibe"
+import { consumeValueJob } from "../value/inference/consumer.vibe"
 
 export service JobSettings {
   readonly review: ReviewSettings
@@ -67,13 +68,15 @@ effect function feeCheckAfterReview(review: ReviewJob) {
   }
 }
 
-effect function afterReview(job: Job) {
+type InstalledJob = Exclude<Job, ValueJob>
+
+effect function afterReview(job: InstalledJob) {
   if (job.kind !== "review" || job.itemKind !== "pull_request") return
   try queueReadyAfterReview(job)
   try feeCheckAfterReview(job)
 }
 
-effect function handled(job: Job) {
+effect function handled(job: InstalledJob) {
   const { review, appeal } = try JobSettings
   const hooks = valueDisputeHooks(appeal)
   switch (job.kind) {
@@ -95,7 +98,7 @@ effect function handled(job: Job) {
   }
 }
 
-effect function installed(job: Job) {
+effect function installed(job: InstalledJob) {
   const app = try GitHubApp
   provide app.asInstallation(String(job.installationId)) {
     return try handled(job)
@@ -103,6 +106,11 @@ effect function installed(job: Job) {
 }
 
 export effect function dispatchJob(job: Job) {
+  if (job.kind === "value") {
+    try consumeValueJob(job)
+    const done: Handled = "Done"
+    return done
+  }
   const outcome = try installed(job)
   try Effect.logInfo("slopbot job outcome", { delivery: job.deliveryId, kind: job.kind, outcome })
   try afterReview(job)

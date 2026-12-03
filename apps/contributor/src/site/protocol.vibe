@@ -11,7 +11,7 @@ const privacyV2Heading = "## Private trace privacy contract v2"
 const privacyV3Heading = "## Private trace privacy contract v3"
 const privacyV4Heading = "## Private trace privacy contract v4"
 const pointsHeading = "## 7. Points, discovery, and clear pages"
-const prdLink = "https://github.com/SlopDotCash/slopdotcash/blob/development/docs/slop-product-requirements.md#7-points-discovery-and-clear-pages"
+const prdLink = "https://github.com/SlopDotCash/slopdotcash/blob/develop/docs/slop-product-requirements.md#7-points-discovery-and-clear-pages"
 
 function documentSection(source: string, heading: string): string | undefined {
   const start = source.indexOf(`${heading}\n`)

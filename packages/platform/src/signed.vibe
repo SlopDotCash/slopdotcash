@@ -24,8 +24,16 @@ function base64Bytes(text: string): Uint8Array | undefined {
 }
 
 function signable(path: string) {
-  const url = new URL(path, "https://signer.invalid")
-  return url.origin === "https://signer.invalid" && `${url.pathname}${url.search}` === path && url.pathname.startsWith(signablePrefix)
+  const url = URL.parse(path, "https://signer.invalid")
+  return url !== null && url.origin === "https://signer.invalid" && `${url.pathname}${url.search}` === path && url.pathname.startsWith(signablePrefix)
+}
+
+function parseTimestamp(timestamp: string): number {
+  if (!instant.test(timestamp)) return Number.NaN
+  const parsed = Date.parse(timestamp)
+  if (!Number.isFinite(parsed)) return Number.NaN
+  const canonical = timestamp.includes(".") ? timestamp : `${timestamp.slice(0, -1)}.000Z`
+  return new Date(parsed).toISOString() === canonical ? parsed : Number.NaN
 }
 
 export effect function signedMessage(method: string, path: string, timestamp: string, body: Uint8Array) {
@@ -61,7 +69,7 @@ export effect function signedHeaders(request: { readonly key: Redacted.Redacted<
 
 export effect function verifySigned(request: SignedRequest, keys: ReadonlyMap<string, Uint8Array>, windowSeconds = 300) {
   const timestamp = request.headers[signatureHeaders.timestamp] ?? ""
-  const at = instant.test(timestamp) ? Date.parse(timestamp) : Number.NaN
+  const at = parseTimestamp(timestamp)
   if (!Number.isFinite(at)) throw new SignatureRefused({ reason: "missing" })
   const now = try Clock.currentTimeMillis
   if (now - at > windowSeconds * 1000) throw new SignatureRefused({ reason: "expired" })

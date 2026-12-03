@@ -10,6 +10,7 @@ import type { Delivery } from "../../../gen/slopbot__valueRequests.effect.vibe"
 import { type IncompleteAssessment, type IncompleteAssessments, assessmentRefusals, assessmentsPerPage, maxCursorLength } from "../../client/inbox.vibe"
 import { DeliveryRow, deliveriesWhere, deliveryFrom, numbered } from "../requests/rows.vibe"
 import { type AccessActor, type AccessAnswer, RepositoryAccessReader } from "./access.vibe"
+import { signedIn } from "../../sender.auth.vibe"
 
 export type PageOutcome =
   | { readonly kind: "ready"; readonly answer: IncompleteAssessments }
@@ -74,11 +75,11 @@ function ofPull(deliveries: ReadonlyArray<Delivery>, key: PrKey): Delivery[] {
 }
 
 export effect function readItem(current: QueueRead, request: QueueRequest, by: number, deliveries: ReadonlyArray<Delivery>) {
-  return try apply(current, { type: "read", request, rows: ofPull(deliveries, request.key) }, by)
+  return try apply(current, { type: "read", request, rows: ofPull(deliveries, request.key) }, signedIn(by))
 }
 
 export effect function completeItem(current: QueueRead, requestId: number, currentBinding: RegistryBinding, access: AccessCheck, deliveries: ReadonlyArray<Delivery>) {
-  return try apply(current, { type: "complete", requestId, currentBinding, access, rows: ofPull(deliveries, current.request.key) }, current.request.actor)
+  return try apply(current, { type: "complete", requestId, currentBinding, access, rows: ofPull(deliveries, current.request.key) }, signedIn(current.request.actor))
 }
 
 export effect function cursorOf(text: string | null) {

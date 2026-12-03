@@ -124,8 +124,8 @@ function MergeLine({ project, reads, nowMs }: Pick<Found, "project" | "reads"> &
   return <MergeActivity project={project} merge={merge} nowMs={nowMs} />;
 }
 
-function Feed({ project, reads }: Pick<Found, "project" | "reads">) {
-  return <ProjectFeed projectId={project.id} feed={useShownRead(reads.feed, project.id)} />;
+function Feed({ runtime, project, reads }: Pick<Found, "runtime" | "project" | "reads">) {
+  return <ProjectFeed runtime={runtime} projectId={project.id} feed={useShownRead(reads.feed, project.id)} />;
 }
 
 function Install({ runtime, project, reads, networkPays, nowMs }: Pick<Found, "runtime" | "project" | "reads" | "networkPays"> & { nowMs: number }) {
@@ -237,7 +237,7 @@ function ProjectOverview({ section, ...found }: Found & { section: ProjectRuntim
         ) : null}
         <Participation project={project} successorName={successor} install={<Install runtime={runtime} project={project} reads={reads} networkPays={networkPays} nowMs={nowMs} />} />
       </section>
-      {feedRequested(project.id) ? <Feed project={project} reads={reads} /> : null}
+      {feedRequested(project.id) ? <Feed runtime={runtime} project={project} reads={reads} /> : null}
       {active ? <SuggestedWork section={section} project={project} boot={boot} reads={reads} repositoryRegistry={repositoryRegistry} /> : null}
       <History runtime={runtime} project={project} reads={reads} networkPays={networkPays} nowMs={nowMs} />
       <div id="contributors">

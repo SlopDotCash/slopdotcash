@@ -1,0 +1,2047 @@
+/* Slop Interactive Prototype — Vibe Studio opaque-origin sandbox-safe (in-memory state, hash routing, zero external dependencies) */
+(function () {
+  "use strict";
+
+  const DATA = window.SLOP_DATA;
+
+  const state = {
+    route: "home",
+    params: {},
+    theme: "dark",
+    sessionKey: "admin", // admin | contributor | wallet | signedOut
+    dataMode: "happy", // happy | loading | empty | stale | error
+    reducedMotion: false,
+    host: "slop.cash", // slop.cash | slop.tech
+    journey: "Contributor", // Contributor | Maintainer
+    noticeDismissed: false,
+    accountMenuOpen: false,
+    protoOpen: false,
+    copyState: "ready", // ready | copied | failed
+    communityPage: 1,
+    contributorQuery: "",
+    cycleFilter: { project: "", month: "", state: "" },
+    adminTab: "projects", // projects | fees
+    feeState: "Due", // Due | SwitchedOff | Recorded | NothingAsked
+    feePayOpen: false,
+    tracesVisible: 3,
+    activityEmail: true,
+    digestEmail: false,
+    walletSignInEnabled: true,
+    wallets: {
+      evm: "0x71C7656EC7ab88b098defB751B7401B5f6d89A4e",
+      solana: "",
+      pendingChange: false,
+    },
+    setup: {
+      step: 0, // 0 Project | 1 Rewards | 2 Review
+      repo: "SlopDotCash/example-agent",
+      name: "Example Agent",
+      description: "Autonomous code verification agent with deterministic sandbox runners.",
+      rewardMode: "monthly-pool", // monthly-pool | bounty-only | points-only
+      monthlyAmount: "5000",
+      asset: "USDC",
+      chain: "Base",
+      honorSystem: false, // spec: starts unchecked
+      closureConsent: false, // spec (Nov 13 2026): starts unchecked
+      submissionFee: true,
+      wantedIssues: true,
+      reportDeposit: true,
+      bountyAmount: "25000",
+      readiness: {
+        authority: "Ready",
+        slopbot: "Ready",
+        security: "Ready",
+        funding: "Missing",
+      },
+      published: false,
+    },
+    manage: {
+      intakeCap: "150",
+      maintainerShare: "10",
+      integrationBranch: "develop",
+      headline: "Autonomous multi-agent framework in TypeScript",
+      honorSystem: false,
+      closureConsent: false,
+      submissionFee: true,
+      wantedIssues: true,
+      reportDeposit: true,
+      error: "",
+      savedNotice: "",
+    },
+    reportForm: {
+      title: "",
+      summary: "",
+      severity: "Critical",
+      submitted: false,
+      error: "",
+    },
+    toast: "",
+    toastTimer: null,
+    campaignText: "",
+    campaignTimer: null,
+  };
+
+  function esc(str) {
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function showToast(msg) {
+    state.toast = msg;
+    renderToast();
+    if (state.toastTimer) clearTimeout(state.toastTimer);
+    state.toastTimer = setTimeout(function () {
+      state.toast = "";
+      renderToast();
+    }, 2400);
+  }
+
+  function renderToast() {
+    var existing = document.getElementById("slop-toast");
+    if (!state.toast) {
+      if (existing) existing.remove();
+      return;
+    }
+    if (!existing) {
+      existing = document.createElement("div");
+      existing.id = "slop-toast";
+      existing.className = "toast";
+      existing.setAttribute("role", "status");
+      existing.setAttribute("aria-live", "polite");
+      document.body.appendChild(existing);
+    }
+    existing.textContent = state.toast;
+  }
+
+  function logoSvg(sizePx, inverse) {
+    var tile = inverse ? "#0f0e0c" : "#ff5a19";
+    var ink = inverse ? "#ff5a19" : "#0f0e0c";
+    return (
+      '<svg width="' + sizePx + '" height="' + sizePx + '" viewBox="0 0 64 64" aria-hidden="true" style="flex-shrink:0">' +
+      '<rect width="64" height="64" rx="6" fill="' + tile + '"/>' +
+      '<g transform="translate(4.5 4) scale(0.86)">' +
+      '<path d="M44 18C40 12 22 11 21 22C20 32 44 31 43 42C42 53 24 53 19 46" fill="none" stroke="' + ink + '" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<path fill="' + ink + '" d="M16 46h6v9a3 3 0 0 1-6 0ZM25 51h6v7a3 3 0 0 1-6 0ZM34.5 49.5h5v5.5a2.5 2.5 0 0 1-5 0ZM41 18h6v10a3 3 0 0 1-6 0ZM28.9 13.6h5v6.5a2.5 2.5 0 0 1-5 0Z"/>' +
+      "</g></svg>"
+    );
+  }
+
+  function iconSvg(name, size) {
+    var s = size || 16;
+    var paths = {
+      arrow: '<path d="M5 12h14M13 5l7 7-7 7"/>',
+      chevronRight: '<path d="m9 18 6-6-6-6"/>',
+      chevronDown: '<path d="m6 9 6 6 6-6"/>',
+      plus: '<path d="M12 5v14M5 12h14"/>',
+      shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+      wallet: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M16 12h4"/>',
+      copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+      check: '<path d="M20 6 9 17l-5-5"/>',
+      x: '<path d="M18 6 6 18M6 6l12 12"/>',
+      inbox: '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+      users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+      book: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+      calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+      flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/>',
+      sliders: '<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>',
+      lock: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+      receipt: '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8M8 11h8M8 15h5"/>',
+      coins: '<circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/>',
+      external: '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>',
+      terminal: '<polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/>',
+    };
+    return (
+      '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      (paths[name] || paths.arrow) +
+      "</svg>"
+    );
+  }
+
+  function currentSession() {
+    return DATA.sessions[state.sessionKey] || DATA.sessions.signedOut;
+  }
+
+  function originUrl() {
+    return "https://" + state.host;
+  }
+
+  function promptFor(path) {
+    return "Read " + originUrl() + path + " and follow it.";
+  }
+
+  function parseHash(rawHash) {
+    var clean = (rawHash || "").replace(/^#\/?/, "");
+    if (!clean) return { route: "home", params: {} };
+    var parts = clean.split("/").filter(Boolean);
+    var first = parts[0];
+    var second = parts[1] || "";
+    var third = parts[2] || "";
+    var fourth = parts[3] || "";
+
+    // Canonical redirects per spec/app/index.md
+    if (first === "wallet" && parts.length === 1) return { route: "account", params: { section: "wallets" } };
+    if (first === "verification" && parts.length === 1) return { route: "how-it-works", params: {} };
+    if (first === "projects" && parts.length === 1) return { route: "home", params: {} };
+
+    if (first === "home") return { route: "home", params: {} };
+    if (first === "how-it-works") return { route: "how-it-works", params: {} };
+    if (first === "sponsors") return { route: "sponsors", params: {} };
+    if (first === "points") return { route: "points", params: {} };
+    if (first === "account") return { route: "account", params: { section: second || "" } };
+    if (first === "login") return { route: "login", params: {} };
+    if (first === "earnings") return { route: "earnings", params: {} };
+    if (first === "inbox") return { route: "inbox", params: {} };
+    if (first === "admin") return { route: "admin", params: { tab: second || "" } };
+    if (first === "security") return { route: "security", params: {} };
+    if (first === "requested") return { route: "requested", params: {} };
+    if (first === "record") return { route: "record", params: {} };
+    if (first === "sponsored-pools") return { route: "sponsors", params: { notice: "sponsored-pools" } };
+    if (first === "cycles" && parts.length === 1) return { route: "cycles", params: {} };
+    if (first === "cycles" && parts.length === 3) return { route: "cycle-detail", params: { projectId: second, cycleId: third } };
+    if (first === "contributors" && second) return { route: "profile", params: { login: second } };
+    if (first === "projects" && second === "new") return { route: "new-project", params: {} };
+    if (first === "projects" && second && third === "manage") return { route: "manage-project", params: { slug: second } };
+    if (first === "projects" && second && third === "security") return { route: "security-program", params: { slug: second } };
+    if (first === "projects" && second) return { route: "project", params: { slug: second } };
+    if (first === "fee" && second === "report" && third) return { route: "fee-report", params: { caseId: third } };
+    if (first === "fee" && parts.length === 4) return { route: "fee", params: { owner: second, repo: third, number: fourth } };
+    return { route: "not-found", params: { raw: clean } };
+  }
+
+  function go(hash) {
+    state.accountMenuOpen = false;
+    var next = hash.startsWith("#") ? hash : "#" + hash;
+    if (window.location.hash !== next) {
+      window.location.hash = next;
+    } else {
+      applyRoute(next);
+    }
+  }
+
+  function applyRoute(rawHash) {
+    var parsed = parseHash(rawHash);
+    state.route = parsed.route;
+    state.params = parsed.params;
+    state.copyState = "ready";
+    if (state.route === "home") {
+      startCampaignLoop();
+    } else {
+      stopCampaignLoop();
+    }
+    render();
+    window.scrollTo(0, 0);
+  }
+
+  // Campaign heading typewriter loop matching spec/frontend/presentation.md timings
+  var campaignStepIdx = 0;
+  var campaignCharIdx = 0;
+  var campaignDeleting = false;
+
+  function stopCampaignLoop() {
+    if (state.campaignTimer) {
+      clearTimeout(state.campaignTimer);
+      state.campaignTimer = null;
+    }
+  }
+
+  function startCampaignLoop() {
+    stopCampaignLoop();
+    var c = DATA.campaigns[state.journey];
+    if (state.reducedMotion || c.actions.length <= 1) {
+      state.campaignText = c.actions[0];
+      updateCampaignDom();
+      return;
+    }
+    campaignStepIdx = 0;
+    campaignCharIdx = c.actions[0].length;
+    campaignDeleting = false;
+    state.campaignText = c.actions[0];
+    updateCampaignDom();
+    scheduleCampaignTick(2400);
+  }
+
+  function scheduleCampaignTick(delay) {
+    stopCampaignLoop();
+    state.campaignTimer = setTimeout(function () {
+      var c = DATA.campaigns[state.journey];
+      if (state.reducedMotion || state.route !== "home" || c.actions.length <= 1) return;
+      var target = c.actions[campaignStepIdx];
+      if (!campaignDeleting) {
+        if (campaignCharIdx < target.length) {
+          campaignCharIdx += 1;
+          state.campaignText = target.slice(0, campaignCharIdx);
+          updateCampaignDom();
+          scheduleCampaignTick(55);
+        } else {
+          campaignDeleting = true;
+          scheduleCampaignTick(2400);
+        }
+      } else {
+        if (campaignCharIdx > 0) {
+          campaignCharIdx -= 1;
+          state.campaignText = target.slice(0, campaignCharIdx);
+          updateCampaignDom();
+          scheduleCampaignTick(30);
+        } else {
+          campaignDeleting = false;
+          campaignStepIdx = (campaignStepIdx + 1) % c.actions.length;
+          scheduleCampaignTick(220);
+        }
+      }
+    }, delay);
+  }
+
+  function updateCampaignDom() {
+    var el = document.getElementById("campaign-live-text");
+    if (el) el.textContent = state.campaignText;
+  }
+
+  function triggerCopy(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(
+        function () {
+          state.copyState = "copied";
+          render();
+          showToast("Copied prompt to clipboard");
+          setTimeout(function () {
+            if (state.copyState === "copied") {
+              state.copyState = "ready";
+              render();
+            }
+          }, 1600);
+        },
+        function () {
+          state.copyState = "copied";
+          render();
+          showToast("Prompt copied (sandbox preview)");
+          setTimeout(function () {
+            if (state.copyState === "copied") {
+              state.copyState = "ready";
+              render();
+            }
+          }, 1600);
+        }
+      );
+    } else {
+      state.copyState = "copied";
+      render();
+      showToast("Prompt copied (sandbox preview)");
+      setTimeout(function () {
+        if (state.copyState === "copied") {
+          state.copyState = "ready";
+          render();
+        }
+      }, 1600);
+    }
+  }
+
+  function renderHeader() {
+    var session = currentSession();
+    var dot = state.host.indexOf(".");
+    var hostHtml =
+      dot >= 0
+        ? esc(state.host.slice(0, dot)) + '<span class="dot">.</span>' + esc(state.host.slice(dot + 1))
+        : esc(state.host);
+
+    var accountHtml = "";
+    if (session.status !== "signedIn") {
+      if (state.route !== "login") {
+        accountHtml =
+          '<a href="#login" class="btn btn-inverse btn-sm" data-proto-id="header-login">Log in</a>';
+      }
+    } else {
+      var unread = DATA.inboxNotices.filter(function (n) { return n.unread; }).length;
+      accountHtml =
+        '<div class="account-menu-wrap" data-proto-id="header-account-menu">' +
+        '<button type="button" class="account-trigger" data-action="toggle-account-menu" aria-expanded="' + String(state.accountMenuOpen) + '">' +
+        '<span class="avatar-circle">' + esc(session.avatarInitials) + "</span>" +
+        "<span>@" + esc(session.githubLogin) + (session.wallet ? " (wallet)" : "") + "</span>" +
+        iconSvg("chevronDown", 14) +
+        "</button>" +
+        (state.accountMenuOpen
+          ? '<div class="account-dropdown" role="menu" data-proto-id="account-dropdown">' +
+            '<div class="account-dropdown-head"><strong>@' + esc(session.githubLogin) + "</strong>" + (session.wallet ? "Wallet session (restricted)" : session.admin ? "GitHub · Admin" : "GitHub member") + "</div>" +
+            '<a class="menu-item" href="#contributors/' + esc(session.githubLogin) + '" data-proto-id="menu-profile">View profile</a>' +
+            '<a class="menu-item" href="#inbox" data-proto-id="menu-inbox"><span>Inbox</span>' + (unread > 0 ? '<span class="chip chip-info">' + unread + "</span>" : "") + "</a>" +
+            '<a class="menu-item" href="#earnings" data-proto-id="menu-payouts">Payouts</a>' +
+            '<a class="menu-item" href="#account" data-proto-id="menu-settings">Settings</a>' +
+            '<a class="menu-item" href="#security" data-proto-id="menu-security-cases">Security cases</a>' +
+            (session.admin ? '<a class="menu-item" href="#admin" data-proto-id="menu-admin">Admin</a>' : "") +
+            '<button type="button" class="menu-item menu-item-danger" data-action="sign-out" data-proto-id="menu-sign-out">Sign out</button>' +
+            "</div>"
+          : "") +
+        "</div>";
+    }
+
+    return (
+      '<header class="site-header" data-proto-id="site-header">' +
+      '<div class="shell site-header-inner">' +
+      '<a href="#home" class="brand-link" aria-label="Slop home" data-proto-id="header-brand">' +
+      logoSvg(36, false) +
+      '<span class="brand-wordmark">' + hostHtml + "</span>" +
+      "</a>" +
+      '<div class="header-right">' +
+      '<a href="#how-it-works" class="btn btn-outline btn-sm" data-proto-id="header-how-it-works">How It Works</a>' +
+      accountHtml +
+      "</div></div></header>"
+    );
+  }
+
+  function renderFooter() {
+    var home = state.route === "home";
+    return (
+      '<footer class="site-footer' + (home ? "" : " compact") + '" data-proto-id="site-footer">' +
+      '<div class="shell site-footer-inner">' +
+      '<div style="display:flex;align-items:center;gap:0.85rem">' +
+      logoSvg(home ? 84 : 40, true) +
+      '<span class="mono" style="font-size:13px;font-weight:700;opacity:0.85">' + esc(state.host) + "</span>" +
+      "</div>" +
+      '<nav aria-label="Community" class="footer-nav" data-proto-id="footer-links">' +
+      '<a href="#sponsors">Fund a project</a>' +
+      '<a href="#points">Contributors</a>' +
+      '<a href="#cycles">Payment cycles</a>' +
+      '<a href="#requested">Requested repos</a>' +
+      '<a href="#record">Public record</a>' +
+      '<a href="mailto:hello@slop.cash">hello@slop.cash</a>' +
+      "</nav></div></footer>"
+    );
+  }
+
+  function renderSignInInPlace(purpose) {
+    return (
+      '<div class="card-panel" data-proto-id="sign-in-in-place">' +
+      '<h2 class="section-h2">Sign in required</h2>' +
+      '<p class="muted-text">' + esc(purpose || "Sign in with GitHub to access this private destination. Your URL stays in place while private reads stay disabled.") + "</p>" +
+      '<div class="row-wrap">' +
+      '<button type="button" class="btn btn-sm" data-action="quick-signin-contributor" data-proto-id="signin-github-btn">Sign in with GitHub</button>' +
+      '<button type="button" class="btn btn-secondary btn-sm" data-action="quick-signin-wallet" data-proto-id="signin-wallet-btn">Sign in with payout wallet</button>' +
+      '<a href="#login" class="btn btn-outline btn-sm">Open login page</a>' +
+      "</div></div>"
+    );
+  }
+
+  function renderDataBanner() {
+    if (state.dataMode === "stale") {
+      return (
+        '<div class="alert alert-warn" role="status" data-proto-id="state-stale-banner">' +
+        '<span>Showing cached registry snapshot (stale · generated 9h ago). Live refresh pending.</span>' +
+        '<button type="button" class="btn btn-outline btn-xs" data-action="set-data-happy">Retry</button>' +
+        "</div>"
+      );
+    }
+    if (state.dataMode === "error") {
+      return (
+        '<div class="alert alert-destructive" role="alert" data-proto-id="state-error-banner">' +
+        '<span>Discovery read failed. Contribution and private report entry points stay available.</span>' +
+        '<button type="button" class="btn btn-outline btn-xs" data-action="set-data-happy">Try again</button>' +
+        "</div>"
+      );
+    }
+    return "";
+  }
+
+  function renderSkeletonList(count) {
+    var out = '<div style="display:flex;flex-direction:column;gap:0.85rem" aria-busy="true" data-proto-id="state-loading-skeleton">';
+    for (var i = 0; i < (count || 4); i++) {
+      out += '<div class="skeleton-block" style="height:68px;width:100%"></div>';
+    }
+    return out + "</div>";
+  }
+
+  function renderAgentPrompt(promptText, showOpenIn, skillPath) {
+    var copyLabel = state.copyState === "copied" ? "Copied" : state.copyState === "failed" ? "Select text" : "Copy";
+    var shortcutsHtml = "";
+    if (showOpenIn) {
+      shortcutsHtml =
+        '<div class="open-in-row" data-proto-id="agent-shortcuts">' +
+        "<span>Open in</span>" +
+        '<ul class="agent-shortcuts">' +
+        DATA.agentShortcuts
+          .map(function (s) {
+            return (
+              '<li><button type="button" class="agent-shortcut-btn" data-action="open-agent" data-agent="' +
+              esc(s.agent) +
+              '" data-prompt="' +
+              esc(promptText) +
+              '" data-skill="' +
+              esc(skillPath || "/SKILL.md") +
+              '" data-proto-id="agent-' +
+              esc(s.agent.toLowerCase().replace(/\s+/g, "-")) +
+              '">' +
+              iconSvg("terminal", 14) +
+              esc(s.agent) +
+              "</button></li>"
+            );
+          })
+          .join("") +
+        "</ul></div>";
+    }
+    return (
+      '<div class="agent-prompt-wrap" data-proto-id="agent-prompt">' +
+      '<div class="command-block">' +
+      '<code class="command-text">' + esc(promptText) + "</code>" +
+      '<button type="button" class="btn btn-sm" data-action="copy-prompt" data-prompt="' + esc(promptText) + '" data-proto-id="copy-prompt-btn">' +
+      iconSvg(state.copyState === "copied" ? "check" : "copy", 15) +
+      "<span>" + copyLabel + "</span>" +
+      "</button>" +
+      "</div>" +
+      shortcutsHtml +
+      "</div>"
+    );
+  }
+
+  function fundingChip(tag) {
+    if (!tag) return "";
+    var cls = tag === "Vaulted" ? "chip-ok" : tag === "Promised" ? "chip-gold" : "chip-warn";
+    return '<span class="chip ' + cls + '">' + esc(tag) + "</span>";
+  }
+
+  // ---------------- VIEW: HOME ----------------
+  function renderHome() {
+    var campaign = DATA.campaigns[state.journey];
+    var promptText = promptFor(campaign.skillPath);
+    var visibleAction = state.reducedMotion ? campaign.actions[0] : (state.campaignText || campaign.actions[0]);
+    var featured = DATA.projects.filter(function (p) { return p.tier === "featured"; });
+    var community = DATA.projects.filter(function (p) { return p.tier === "community"; });
+    var offers = DATA.projects.filter(function (p) { return p.securityBounty && p.securityBounty.status === "open"; });
+
+    var noticeHtml = !state.noticeDismissed
+      ? '<aside class="sponsored-notice" aria-label="Sponsored pools" data-proto-id="sponsored-pools-notice">' +
+        '<div class="shell sponsored-notice-inner">' +
+        '<p style="margin:0"><strong>Maintainers:</strong> enter your open-source repo for a treasury-funded pool. Holders vote in early December. ' +
+        '<a href="#sponsors" class="text-link">How to enter</a></p>' +
+        '<button type="button" class="icon-btn" aria-label="Dismiss sponsored pools notice" data-action="dismiss-notice" data-proto-id="dismiss-notice-btn">' + iconSvg("x", 16) + "</button>" +
+        "</div></aside>"
+      : "";
+
+    var offersContent = "";
+    if (state.dataMode === "loading") {
+      offersContent = renderSkeletonList(2);
+    } else if (state.dataMode === "empty" || state.dataMode === "error") {
+      offersContent =
+        '<p class="muted-text" data-proto-id="security-offers-empty">No open bounties. <a href="#projects" class="text-link">Report privately</a> on any project.</p>';
+    } else {
+      offersContent =
+        '<ul class="project-grid" data-proto-id="security-offers-grid">' +
+        offers
+          .map(function (p) {
+            var per = p.securityBounty.eligibility === "critical-loss-of-funds" ? "/ critical finding" : "/ finding";
+            return (
+              '<li><a href="#projects/' + esc(p.slug) + '/security" class="project-card" data-proto-id="bounty-card-' + esc(p.slug) + '">' +
+              '<div class="project-card-head">' +
+              '<span class="project-avatar">' + esc(p.name.slice(0, 1)) + "</span>" +
+              '<h3 class="project-card-title"><span style="color:var(--primary-hover)">' + iconSvg("shield", 20) + "</span> " + esc(p.name) + "</h3>" +
+              '<span class="project-card-arrow">' + iconSvg("arrow", 20) + "</span>" +
+              "</div>" +
+              '<div class="project-card-body">' +
+              '<p class="project-card-desc">' + esc(p.description) + "</p>" +
+              '<p class="project-amount-row"><strong class="project-amount">' + esc(p.securityBounty.gross) + '</strong> <span class="project-unit">' + esc(per) + "</span> " + fundingChip("Vaulted") + "</p>" +
+              "</div></a></li>"
+            );
+          })
+          .join("") +
+        "</ul>";
+    }
+
+    var projectsContent = "";
+    if (state.dataMode === "loading") {
+      projectsContent = renderSkeletonList(4);
+    } else if (state.dataMode === "empty") {
+      projectsContent = '<p class="muted-text" data-proto-id="projects-empty">No listed projects right now.</p>';
+    } else if (state.dataMode === "error") {
+      projectsContent = renderDataBanner();
+    } else {
+      var perPage = 10;
+      var totalPages = Math.max(1, Math.ceil(community.length / perPage));
+      if (state.communityPage > totalPages) state.communityPage = totalPages;
+      var start = (state.communityPage - 1) * perPage;
+      var slice = community.slice(start, start + perPage);
+
+      projectsContent =
+        (state.dataMode === "stale" ? renderDataBanner() + '<div style="height:1rem"></div>' : "") +
+        '<h3 class="tier-title">Featured</h3>' +
+        '<ul class="project-grid" data-proto-id="featured-projects-grid">' +
+        featured
+          .map(function (p) {
+            var sublines = [];
+            if (p.coversMonths > 0) sublines.push("Covers " + p.coversMonths + " months");
+            if (p.maintainerSharePct > 0) sublines.push(p.maintainerSharePct + "% maintainer share");
+            if (p.honorSystem) sublines.push("Honor system (not vaulted or guaranteed)");
+            if (p.reviewBudget && p.reviewBudget.committed) sublines.push("Review budget: " + p.reviewBudget.funded + " / " + p.reviewBudget.cap);
+            return (
+              '<li><a href="#projects/' + esc(p.slug) + '" class="project-card" data-proto-id="project-card-' + esc(p.slug) + '">' +
+              '<div class="project-card-head">' +
+              '<span class="project-avatar">' + esc(p.name.slice(0, 1)) + "</span>" +
+              '<h3 class="project-card-title">' + (p.rewardKind === "bounty-only" ? '<span style="color:var(--primary-hover)">' + iconSvg("shield", 20) + "</span>" : "") + esc(p.name) + "</h3>" +
+              '<span class="project-card-arrow">' + iconSvg("arrow", 20) + "</span>" +
+              "</div>" +
+              '<div class="project-card-body">' +
+              '<p class="project-card-desc">' + esc(p.description) + "</p>" +
+              '<p class="project-amount-row"><strong class="project-amount">' + esc(p.amount) + "</strong>" +
+              (p.unit ? '<span class="project-unit">' + esc(p.unit) + "</span>" : "") +
+              fundingChip(p.fundingTag) +
+              (p.chain ? '<span class="chip">' + esc(p.chain) + "</span>" : "") +
+              "</p>" +
+              (sublines.length ? '<div style="display:flex;flex-direction:column;gap:0.2rem">' + sublines.map(function (l) { return '<span class="project-subline">' + esc(l) + "</span>"; }).join("") + "</div>" : "") +
+              "</div></a></li>"
+            );
+          })
+          .join("") +
+        "</ul>" +
+        '<div style="margin-top:3rem">' +
+        '<h3 class="tier-title">Community</h3>' +
+        '<ul class="community-list" data-proto-id="community-projects-list">' +
+        slice
+          .map(function (p) {
+            return (
+              '<li class="community-row">' +
+              '<a href="#projects/' + esc(p.slug) + '" class="community-row-link" data-proto-id="community-row-' + esc(p.slug) + '">' +
+              '<span class="project-avatar project-avatar-sm">' + esc(p.name.slice(0, 1)) + "</span>" +
+              '<span class="community-row-info"><strong>' + esc(p.name) + "</strong><small>" + esc(p.description) + "</small></span>" +
+              '<span class="community-row-amount"><span>' + esc(p.amount) + (p.unit ? " " + esc(p.unit) : "") + "</span>" +
+              '<span class="row-wrap">' + fundingChip(p.fundingTag) + (p.honorSystem ? '<span class="muted-text" style="font-size:11px">Not vaulted</span>' : "") + "</span></span>" +
+              '<span style="color:var(--muted-foreground)">' + iconSvg("chevronRight", 18) + "</span>" +
+              "</a></li>"
+            );
+          })
+          .join("") +
+        "</ul>" +
+        '<nav class="pagination" aria-label="Community project pages" data-proto-id="community-pagination">' +
+        '<button type="button" class="btn btn-outline btn-xs" data-action="community-prev" ' + (state.communityPage <= 1 ? "disabled" : "") + ">Previous</button>" +
+        '<span class="mono muted-text">' + state.communityPage + " / " + totalPages + "</span>" +
+        '<button type="button" class="btn btn-outline btn-xs" data-action="community-next" ' + (state.communityPage >= totalPages ? "disabled" : "") + ">Next</button>" +
+        "</nav></div>";
+    }
+
+    return (
+      noticeHtml +
+      '<main class="shell" data-proto-id="view-home">' +
+      '<section class="home-hero" data-proto-id="home-hero">' +
+      '<fieldset class="journey-switch" aria-label="Choose your Slop journey" data-proto-id="journey-switch">' +
+      '<button type="button" class="journey-btn" aria-pressed="' + String(state.journey === "Contributor") + '" data-action="set-journey" data-journey="Contributor" data-proto-id="journey-contributor">Contributor</button>' +
+      '<button type="button" class="journey-btn" aria-pressed="' + String(state.journey === "Maintainer") + '" data-action="set-journey" data-journey="Maintainer" data-proto-id="journey-maintainer">Maintainer</button>' +
+      "</fieldset>" +
+      '<h1 class="campaign-heading" aria-label="' + esc(campaign.accessibleHeading) + '" data-proto-id="campaign-heading">' +
+      "<span>" + esc(campaign.lead) + "</span>" +
+      '<span class="campaign-action"><span id="campaign-live-text">' + esc(visibleAction) + '</span><span class="caret" aria-hidden="true"></span></span>' +
+      "</h1>" +
+      '<p class="install-lead">Paste into your agent.</p>' +
+      renderAgentPrompt(promptText, true, campaign.skillPath) +
+      "</section>" +
+      '<section id="security-bounties" class="home-section" style="padding-top:0" data-proto-id="home-security-offers">' +
+      '<div class="section-heading-row">' +
+      '<h2 class="section-title-display">Security bounties</h2>' +
+      '<a href="#projects/new" class="btn btn-sm" data-proto-id="add-bounty-btn">' + iconSvg("plus", 16) + " Add a bounty</a>" +
+      "</div>" +
+      offersContent +
+      "</section>" +
+      '<section id="projects" class="home-section" style="padding-top:1rem" data-proto-id="home-projects">' +
+      '<div class="section-heading-row">' +
+      '<h2 class="section-title-display">Projects</h2>' +
+      '<a href="#projects/new" class="btn btn-sm" data-proto-id="add-project-btn">' + iconSvg("plus", 16) + " Add a project</a>" +
+      "</div>" +
+      projectsContent +
+      "</section></main>"
+    );
+  }
+
+  // ---------------- VIEW: PROJECT DETAIL ----------------
+  function findProject(slug) {
+    return DATA.projects.find(function (p) { return p.slug === slug; }) || DATA.projects[0];
+  }
+
+  function renderProjectDetail() {
+    var p = findProject(state.params.slug);
+    var skillPath = p.cleared ? "/projects/" + p.slug + "/SKILL.md" : "/SKILL.md";
+    var work = (p.wantedWork || []).slice().sort(function (a, b) {
+      if (a.wanted !== b.wanted) return a.wanted ? -1 : 1;
+      if (a.claimed !== b.claimed) return a.claimed ? 1 : -1;
+      return 0;
+    });
+
+    return (
+      '<main class="shell page-main" data-proto-id="view-project">' +
+      renderDataBanner() +
+      '<div class="page-header">' +
+      '<div style="display:flex;align-items:center;gap:1rem">' +
+      '<span class="project-avatar">' + esc(p.name.slice(0, 1)) + "</span>" +
+      '<div><h1 class="page-title" style="text-transform:uppercase">' + esc(p.name) + '</h1><p class="muted-text" style="margin:0.25rem 0 0">' + esc(p.repo) + "</p></div>" +
+      "</div>" +
+      '<div class="row-wrap">' +
+      '<a href="#projects/' + esc(p.slug) + '/security" class="btn btn-outline btn-sm" data-proto-id="project-security-link">' + iconSvg("shield", 15) + " Security</a>" +
+      '<a href="#projects/' + esc(p.slug) + '/manage" class="btn btn-secondary btn-sm" data-proto-id="project-manage-link">' + iconSvg("sliders", 15) + " Manage project</a>" +
+      "</div></div>" +
+      '<div style="display:flex;flex-direction:column;gap:0.45rem" data-proto-id="project-reward-summary">' +
+      (p.fundingState === "PoolWithdrawn"
+        ? '<div class="alert alert-warn">Funds were withdrawn from the vault during November 2026; it no longer covers this month\'s amount.</div>'
+        : "") +
+      '<p class="gold-line" style="margin:0">' + esc(p.exactAmount) + (p.unit ? " " + esc(p.unit) : "") + (p.honorSystem ? " · Promised (honor system)" : "") + "</p>" +
+      (p.honorSystem ? '<p class="gold-line" style="margin:0;font-size:14px">Honor system: promised by the project owner, not vaulted or guaranteed by escrow.</p>' : "") +
+      (p.maintainerSharePct > 0
+        ? '<p class="gold-line" style="margin:0;font-size:14px">Maintainer share: ' + p.maintainerSharePct + "% of monthly pool" + (p.nextMonthSharePct !== null ? " (changing to " + p.nextMonthSharePct + "% next month)" : "") + "</p>"
+        : p.nextMonthSharePct !== null
+        ? '<p class="gold-line" style="margin:0;font-size:14px">Maintainer share: 0% this month (changing to ' + p.nextMonthSharePct + "% next month)</p>"
+        : "") +
+      '<p class="muted-text" style="margin:0.25rem 0 0">' + esc(p.description) + "</p>" +
+      '<div class="row-wrap" style="margin-top:0.4rem">' +
+      fundingChip(p.fundingTag) +
+      (p.chain ? '<span class="chip">' + esc(p.chain) + "</span>" : "") +
+      (p.coversMonths > 0 ? '<span class="chip chip-ok">Covers ' + p.coversMonths + " months</span>" : "") +
+      '<span class="chip">' + p.merges30d + " merged PRs (30d)</span>" +
+      '<span class="chip">' + p.reviews30d + " accepted reviews</span>" +
+      "</div></div>" +
+      (p.reviewBudget && p.reviewBudget.committed
+        ? '<div class="card-panel" data-proto-id="project-review-meter">' +
+          '<div class="row-between"><strong>Reviews budget</strong><span class="mono">' + esc(p.reviewBudget.funded) + " / " + esc(p.reviewBudget.cap) + "</span></div>" +
+          '<div class="meter-bar"><div class="meter-fill" style="width:' + p.reviewBudget.pct + '%"></div></div>' +
+          "</div>"
+        : "") +
+      '<section class="card-panel" data-proto-id="project-agent-install">' +
+      '<h2 class="section-h2">Contribute with your agent</h2>' +
+      renderAgentPrompt(promptFor(skillPath), true, skillPath) +
+      "</section>" +
+      '<section class="card-panel" data-proto-id="project-suggested-work">' +
+      '<div class="row-between"><h2 class="section-h2">Suggested work</h2><span class="muted-text">Wanted issues first · unclaimed before taken</span></div>' +
+      (state.dataMode === "loading"
+        ? renderSkeletonList(3)
+        : work.length === 0
+        ? '<p class="muted-text">No open suggested issues right now.</p>'
+        : '<div class="table-wrap"><table class="data-table"><thead><tr><th>Issue</th><th>Status</th><th>Tier</th></tr></thead><tbody>' +
+          work
+            .map(function (w) {
+              return (
+                "<tr><td><strong>#" + w.number + "</strong> " + esc(w.title) + "</td>" +
+                '<td>' + (w.wanted ? '<span class="chip chip-gold">Wanted</span> ' : "") + (w.claimed ? '<span class="chip">Taken</span>' : '<span class="chip chip-ok">Unclaimed</span>') + "</td>" +
+                '<td><span class="chip">' + esc(w.tier) + "</span></td></tr>"
+              );
+            })
+            .join("") +
+          "</tbody></table></div>") +
+      "</section>" +
+      '<div class="two-col-grid">' +
+      '<section class="card-panel" data-proto-id="project-funded-by">' +
+      '<h2 class="section-h2">Funded by</h2>' +
+      (p.vaultAddress ? '<p class="muted-text mono" style="margin:0;font-size:12px">Vault: ' + esc(p.vaultAddress) + "</p>" : "") +
+      ((p.fundedBy || []).length === 0
+        ? '<p class="muted-text">No finalized vault deposits yet.</p>'
+        : '<div class="table-wrap"><table class="data-table"><thead><tr><th>Depositor</th><th>Amount</th><th>Date</th></tr></thead><tbody>' +
+          p.fundedBy
+            .map(function (d) {
+              return '<tr><td class="mono">' + esc(d.depositor) + '</td><td class="mono">' + esc(d.amount) + '</td><td class="muted-text">' + esc(d.date) + "</td></tr>";
+            })
+            .join("") +
+          "</tbody></table></div>") +
+      "</section>" +
+      '<section class="card-panel" data-proto-id="project-standings">' +
+      '<h2 class="section-h2">Current month contributors</h2>' +
+      ((p.standings || []).length === 0
+        ? '<p class="muted-text">No scored merges this month yet.</p>'
+        : '<div class="table-wrap"><table class="data-table"><thead><tr><th>Contributor</th><th class="num-col">Points</th><th class="num-col">PRs</th><th>Trace 2×</th></tr></thead><tbody>' +
+          p.standings
+            .map(function (s) {
+              return (
+                '<tr><td><a class="text-link" href="#contributors/' + esc(s.login) + '">@' + esc(s.login) + "</a></td>" +
+                '<td class="num-col">' + s.points + "</td>" +
+                '<td class="num-col">' + s.merges + "</td>" +
+                "<td>" + (s.traceDoubled ? '<span class="chip chip-ok">2× v4</span>' : '<span class="muted-text">—</span>') + "</td></tr>"
+              );
+            })
+            .join("") +
+          "</tbody></table></div>") +
+      "</section></div></main>"
+    );
+  }
+
+  // ---------------- VIEW: SECURITY PROGRAM ----------------
+  function renderSecurityProgram() {
+    var p = findProject(state.params.slug);
+    var terms = p.securityBounty;
+    var promptText = "Read " + originUrl() + "/SKILL.md and audit " + p.repo + " for critical security vulnerabilities.";
+
+    return (
+      '<main class="shell page-main" data-proto-id="view-security-program">' +
+      '<div class="page-header">' +
+      '<h1 class="page-title">' + iconSvg("shield", 28) + " " + esc(p.name) + " security</h1>" +
+      '<a href="#projects/' + esc(p.slug) + '" class="btn btn-outline btn-sm">Back to project</a>' +
+      "</div>" +
+      (terms
+        ? '<div class="metric-grid" data-proto-id="security-program-metrics">' +
+          '<div class="metric-card"><div class="metric-label">Gross bounty</div><div class="metric-value">' + esc(terms.gross) + "</div></div>" +
+          '<div class="metric-card"><div class="metric-label">Researcher share</div><div class="metric-value" style="color:var(--ok)">' + esc(terms.researcherShare) + "</div></div>" +
+          '<div class="metric-card"><div class="metric-label">Slop share</div><div class="metric-value">' + esc(terms.slopShare) + "</div></div>" +
+          '<div class="metric-card"><div class="metric-label">Status</div><div class="metric-value"><span class="chip chip-ok">' + esc(terms.status.toUpperCase()) + "</span></div></div>" +
+          "</div>" +
+          '<section class="card-panel" data-proto-id="security-agent-setup">' +
+          '<h2 class="section-h2">Agent setup</h2>' +
+          renderAgentPrompt(promptText, false, "/SKILL.md") +
+          "</section>" +
+          '<div class="two-col-grid">' +
+          '<section class="card-panel"><h2 class="section-h2">In scope</h2><ul style="margin:0;padding-left:1.25rem;display:flex;flex-direction:column;gap:0.4rem">' +
+          terms.scope.map(function (s) { return '<li class="mono" style="font-size:13px">' + esc(s) + "</li>"; }).join("") +
+          "</ul></section>" +
+          '<section class="card-panel"><h2 class="section-h2">Exclusions (frozen advice)</h2><ul style="margin:0;padding-left:1.25rem;display:flex;flex-direction:column;gap:0.4rem">' +
+          terms.exclusions.map(function (s) { return '<li class="muted-text">' + esc(s) + "</li>"; }).join("") +
+          "</ul></section></div>"
+        : '<div class="alert alert-info">No paid security bounty published for this project. Private disclosure intake remains open.</div>') +
+      '<section class="card-panel" data-proto-id="private-report-form">' +
+      '<h2 class="section-h2">File a confidential security report</h2>' +
+      '<p class="muted-text" style="margin:0">Reports are encrypted for project maintainers only. Report deposit is refunded on first maintainer response and kept only after a keeping close stands 7 days.</p>' +
+      (state.reportForm.submitted
+        ? '<div class="alert alert-ok">Report submitted as <strong class="mono">sc_88f1c0e42a10</strong>. <a class="text-link" href="#fee/report/sc_88f1c0e42a10">Open report deposit</a> · <a class="text-link" href="#security">View Security cases</a></div>'
+        : '<div class="field"><label class="field-label" for="rep-title">Finding title</label><input id="rep-title" class="input" type="text" placeholder="Concise vulnerability title" value="' + esc(state.reportForm.title) + '" data-bind="report-title"/></div>' +
+          '<div class="field"><label class="field-label" for="rep-severity">Severity</label><select id="rep-severity" class="select" data-bind="report-severity">' +
+          ["Critical", "High", "Medium", "Low"].map(function (sv) { return '<option value="' + sv + '"' + (state.reportForm.severity === sv ? " selected" : "") + ">" + sv + "</option>"; }).join("") +
+          "</select></div>" +
+          '<div class="field"><label class="field-label" for="rep-summary">Proof of concept & reproduction steps</label><textarea id="rep-summary" class="textarea" placeholder="Affected file, exploit path, impact, and verification steps..." data-bind="report-summary">' + esc(state.reportForm.summary) + "</textarea></div>" +
+          (state.reportForm.error ? '<div class="field-error" role="alert">' + esc(state.reportForm.error) + "</div>" : "") +
+          '<div><button type="button" class="btn btn-sm" data-action="submit-report" data-proto-id="submit-report-btn">Submit confidential report</button></div>') +
+      "</section></main>"
+    );
+  }
+
+  // ---------------- VIEW: ADD A PROJECT (3-STEP WIZARD) ----------------
+  function renderNewProject() {
+    var session = currentSession();
+    if (session.status !== "signedIn") {
+      return (
+        '<main class="shell-md page-main" data-proto-id="view-new-project">' +
+        '<div class="page-header"><h1 class="page-title">' + iconSvg("plus", 26) + " Add a project</h1></div>" +
+        renderSignInInPlace("Sign in with GitHub to propose and configure a project.") +
+        "</main>"
+      );
+    }
+    var st = state.setup;
+    var amountPositive = Number(st.monthlyAmount) > 0;
+    var honorEditable = amountPositive || st.honorSystem;
+    var bountyOnly = st.rewardMode === "bounty-only";
+
+    var r = st.readiness;
+    var nextAction =
+      r.authority !== "Ready" ? "Resolve GitHub authority" :
+      r.slopbot !== "Ready" ? "Install free Slopbot" :
+      r.security !== "Ready" ? "Resolve security scan" :
+      "Ready to review & publish (funding is optional)";
+
+    var stepHtml = "";
+    if (st.step === 0) {
+      stepHtml =
+        '<div class="card-panel" data-proto-id="setup-step-project">' +
+        '<h2 class="section-h2">1. Repository & public listing</h2>' +
+        '<div class="field"><label class="field-label" for="setup-repo">Public repository (picker or URL)</label>' +
+        '<input id="setup-repo" class="input mono" type="text" value="' + esc(st.repo) + '" data-bind="setup-repo"/></div>' +
+        '<div class="field"><label class="field-label" for="setup-name">Project name</label>' +
+        '<input id="setup-name" class="input" type="text" value="' + esc(st.name) + '" data-bind="setup-name"/></div>' +
+        '<div class="field"><label class="field-label" for="setup-desc">Description</label>' +
+        '<textarea id="setup-desc" class="textarea" data-bind="setup-desc">' + esc(st.description) + "</textarea></div>" +
+        '<div class="two-col-grid">' +
+        '<div><p class="tier-title">Contributor skill preview</p><pre class="code-preview"># ' + esc(st.name) + ' contributor skill\nRepo: ' + esc(st.repo) + '\nRead /projects/' + esc(st.name.toLowerCase().replace(/\s+/g, "-")) + '/SKILL.md\nSubmit tested PRs with reproducible evidence.</pre></div>' +
+        '<div><p class="tier-title">Reviewer skill preview</p><pre class="code-preview"># ' + esc(st.name) + ' reviewer skill\nTriage PRs against quoted project rules.\nReward tiers: Triage 10 · Standard 30 · Deep 90.</pre></div>' +
+        "</div>" +
+        '<div class="row-between"><span></span><button type="button" class="btn btn-sm" data-action="setup-step" data-step="1">Next: Rewards</button></div>' +
+        "</div>";
+    } else if (st.step === 1) {
+      stepHtml =
+        '<div class="card-panel" data-proto-id="setup-step-rewards">' +
+        '<h2 class="section-h2">2. Rewards (no second review pool)</h2>' +
+        '<div class="proto-seg" style="gap:8px">' +
+        [["monthly-pool", "Monthly pool"], ["bounty-only", "Private security bounty only"], ["points-only", "Points only"]].map(function (opt) {
+          return '<button type="button" class="btn btn-xs ' + (st.rewardMode === opt[0] ? "" : "btn-outline") + '" data-action="setup-reward-mode" data-mode="' + opt[0] + '">' + opt[1] + "</button>";
+        }).join("") +
+        "</div>" +
+        (st.rewardMode === "monthly-pool"
+          ? '<div class="two-col-grid">' +
+            '<div class="field"><label class="field-label" for="setup-amt">Monthly amount</label><input id="setup-amt" class="input mono" type="number" min="0" value="' + esc(st.monthlyAmount) + '" data-bind="setup-amount"/></div>' +
+            '<div class="field"><label class="field-label" for="setup-asset">Asset & chain</label><select id="setup-asset" class="select" data-bind="setup-asset">' +
+            '<option value="USDC"' + (st.asset === "USDC" ? " selected" : "") + '>USDC on Base</option>' +
+            '<option value="SOL"' + (st.asset === "SOL" ? " selected" : "") + '>SOL on Solana</option>' +
+            '<option value="$CREDIT"' + (st.asset === "$CREDIT" ? " selected" : "") + '>$CREDIT (Project token)</option>' +
+            "</select></div></div>" +
+            '<label class="checkbox-row" data-proto-id="setup-honor-system">' +
+            '<input type="checkbox" ' + (st.honorSystem ? "checked" : "") + (honorEditable ? "" : " disabled") + ' data-action="toggle-setup-field" data-field="honorSystem"/>' +
+            '<span><strong>Promise this amount on the honor system</strong><br/><span class="muted-text">Starts unchecked. Shown as "Honor system (not vaulted or guaranteed)" — never vault-backed.</span></span>' +
+            "</label>"
+          : st.rewardMode === "bounty-only"
+          ? '<div class="field"><label class="field-label" for="setup-bounty">Gross security bounty (USDC)</label><input id="setup-bounty" class="input mono" type="number" value="' + esc(st.bountyAmount) + '" data-bind="setup-bounty"/></div>' +
+            '<p class="muted-text" style="margin:0">Split: 90% researcher · 10% Slop. A bounty-only listing publishes no closure consent, submission fee, or wanted issues.</p>'
+          : '<p class="muted-text" style="margin:0">Contributors earn Points with no monthly escrow pool required.</p>') +
+        '<div class="row-between">' +
+        '<button type="button" class="btn btn-outline btn-sm" data-action="setup-step" data-step="0">Back</button>' +
+        '<button type="button" class="btn btn-sm" data-action="setup-step" data-step="2">Next: Review</button>' +
+        "</div></div>";
+    } else {
+      stepHtml =
+        '<div class="card-panel" data-proto-id="setup-step-review">' +
+        '<h2 class="section-h2">3. Review & controls</h2>' +
+        '<div class="card-panel" style="background:var(--background)">' +
+        '<div class="row-between"><strong>' + esc(st.name) + '</strong><span class="chip">' + esc(st.repo) + "</span></div>" +
+        '<p class="gold-line" style="margin:0;font-size:15px">' +
+        (st.rewardMode === "monthly-pool"
+          ? esc(st.monthlyAmount) + " " + esc(st.asset) + " /mo" + (st.honorSystem ? " · Honor system (not vaulted or guaranteed)" : " · Vaulted escrow")
+          : st.rewardMode === "bounty-only"
+          ? "$" + esc(st.bountyAmount) + " gross bounty (90% researcher · 10% Slop)"
+          : "Points only") +
+        "</p></div>" +
+        (!bountyOnly
+          ? '<label class="checkbox-row" data-proto-id="setup-closure-consent">' +
+            '<input type="checkbox" ' + (st.closureConsent ? "checked" : "") + ' data-action="toggle-setup-field" data-field="closureConsent"/>' +
+            '<span><strong>Allow Slopbot automatic PR closure</strong><br/><span class="muted-text">Starts unchecked by default (13 Nov 2026 owner decision). Explicit consent is required.</span></span>' +
+            "</label>" +
+            '<label class="checkbox-row"><input type="checkbox" ' + (st.submissionFee ? "checked" : "") + ' data-action="toggle-setup-field" data-field="submissionFee"/><span><strong>Submission fee gate</strong> (starts checked)</span></label>' +
+            '<label class="checkbox-row"><input type="checkbox" ' + (st.wantedIssues ? "checked" : "") + ' data-action="toggle-setup-field" data-field="wantedIssues"/><span><strong>Wanted issues</strong> (starts checked)</span></label>'
+          : "") +
+        '<label class="checkbox-row"><input type="checkbox" ' + (st.reportDeposit ? "checked" : "") + ' data-action="toggle-setup-field" data-field="reportDeposit"/><span><strong>Private report deposit</strong> (starts checked)</span></label>' +
+        (st.published ? '<div class="alert alert-ok">Project listing published! <a class="text-link" href="#projects/eliza">Open project</a></div>' : "") +
+        '<div class="row-between">' +
+        '<button type="button" class="btn btn-outline btn-sm" data-action="setup-step" data-step="1">Back</button>' +
+        '<button type="button" class="btn btn-sm" data-action="publish-setup" ' + (r.authority !== "Ready" || r.slopbot !== "Ready" || r.security !== "Ready" ? "disabled" : "") + ' data-proto-id="setup-publish-btn">Publish project</button>' +
+        "</div></div>";
+    }
+
+    return (
+      '<main class="shell-lg page-main" data-proto-id="view-new-project">' +
+      '<div class="page-header"><h1 class="page-title">' + iconSvg("plus", 26) + " Add a project</h1></div>" +
+      '<section class="card-panel" data-proto-id="setup-readiness-summary">' +
+      '<div class="row-between"><h2 class="section-h2">Setup readiness</h2><span class="chip chip-info">' + esc(nextAction) + "</span></div>" +
+      '<div class="readiness-grid">' +
+      [["authority", "Authority"], ["slopbot", "Slopbot"], ["security", "Security"], ["funding", "Funding (optional)"]].map(function (item) {
+        var val = r[item[0]];
+        var cls = val === "Ready" ? "chip-ok" : val === "Missing" ? "chip-warn" : "chip-destructive";
+        return (
+          '<button type="button" class="readiness-card" data-action="cycle-readiness" data-key="' + item[0] + '" data-proto-id="readiness-' + item[0] + '" style="text-align:left">' +
+          '<span class="muted-text" style="font-size:12px">' + item[1] + "</span>" +
+          '<span class="chip ' + cls + '" style="align-self:flex-start">' + esc(val) + "</span>" +
+          "</button>"
+        );
+      }).join("") +
+      "</div></section>" +
+      '<nav aria-label="Setup steps" data-proto-id="setup-steps"><ol class="setup-steps">' +
+      ["Project", "Rewards", "Review"].map(function (label, idx) {
+        return (
+          '<li><button type="button" class="setup-step-btn" ' + (st.step === idx ? 'aria-current="step"' : "") + ' data-action="setup-step" data-step="' + idx + '">' +
+          '<span class="step-badge">' + (idx + 1) + "</span>" + label + "</button></li>"
+        );
+      }).join("") +
+      "</ol></nav>" +
+      stepHtml +
+      "</main>"
+    );
+  }
+
+  // ---------------- VIEW: MANAGE PROJECT ----------------
+  function renderManageProject() {
+    var session = currentSession();
+    var p = findProject(state.params.slug);
+    if (session.status !== "signedIn") {
+      return (
+        '<main class="shell-md page-main" data-proto-id="view-manage-project">' +
+        '<div class="page-header"><h1 class="page-title">Manage project</h1></div>' +
+        renderSignInInPlace("Maintainers only") +
+        "</main>"
+      );
+    }
+    var m = state.manage;
+    var capNum = m.intakeCap.trim() === "" ? null : Number(m.intakeCap);
+    var capInvalid = capNum !== null && (!Number.isInteger(capNum) || capNum < 1 || capNum > 500);
+    var shareNum = m.maintainerShare.trim() === "" ? 0 : Number(m.maintainerShare);
+    var shareInvalid = !Number.isInteger(shareNum) || shareNum < 0 || shareNum > 30;
+    var branchChanged = m.integrationBranch.trim() !== p.integrationBranch;
+    var otherChanged = m.headline !== "Autonomous multi-agent framework in TypeScript" || String(m.intakeCap) !== String(p.intakeCap || "") || String(m.maintainerShare) !== String(p.maintainerSharePct);
+    var branchConflict = branchChanged && otherChanged;
+
+    return (
+      '<main class="shell-md page-main" data-proto-id="view-manage-project">' +
+      '<div class="page-header">' +
+      '<h1 class="page-title">' + iconSvg("sliders", 26) + " Manage " + esc(p.name) + "</h1>" +
+      '<a href="#projects/' + esc(p.slug) + '" class="btn btn-outline btn-sm">Back to project</a>' +
+      "</div>" +
+      '<div class="card-panel" data-proto-id="manage-settings-form">' +
+      '<div class="field"><div class="row-between"><label class="field-label" for="m-headline">Headline</label><span class="chip chip-ok">Live now</span></div>' +
+      '<input id="m-headline" class="input" type="text" value="' + esc(m.headline) + '" data-bind="manage-headline"/></div>' +
+      '<div class="two-col-grid">' +
+      '<div class="field"><div class="row-between"><label class="field-label" for="m-cap">Intake cap (1–500 or empty)</label><span class="chip chip-ok">Live now</span></div>' +
+      '<input id="m-cap" class="input mono ' + (capInvalid ? "input-invalid" : "") + '" type="text" value="' + esc(m.intakeCap) + '" data-bind="manage-cap"/>' +
+      (capInvalid ? '<span class="field-error" role="alert">Enter empty (off) or a whole number from 1 to 500.</span>' : "") + "</div>" +
+      '<div class="field"><div class="row-between"><label class="field-label" for="m-share">Maintainer share % (0–30)</label><span class="chip chip-warn">Next month</span></div>' +
+      '<input id="m-share" class="input mono ' + (shareInvalid ? "input-invalid" : "") + '" type="text" value="' + esc(m.maintainerShare) + '" data-bind="manage-share"/>' +
+      (shareInvalid ? '<span class="field-error" role="alert">Enter a whole percent from 0 to 30.</span>' : "") + "</div>" +
+      "</div>" +
+      '<div class="field"><div class="row-between"><label class="field-label" for="m-branch">Integration branch</label><span class="chip chip-ok">Live now (stands alone)</span></div>' +
+      '<input id="m-branch" class="input mono ' + (branchConflict ? "input-invalid" : "") + '" type="text" value="' + esc(m.integrationBranch) + '" data-bind="manage-branch"/>' +
+      (branchConflict ? '<span class="field-error" role="alert">Save the other settings before changing the integration branch.</span>' : "") + "</div>" +
+      '<label class="checkbox-row"><input type="checkbox" ' + (m.honorSystem ? "checked" : "") + ' data-action="toggle-manage-field" data-field="honorSystem"/><span><strong>Honor-system promise</strong> (On/Off)</span></label>' +
+      '<label class="checkbox-row"><input type="checkbox" ' + (m.closureConsent ? "checked" : "") + ' data-action="toggle-manage-field" data-field="closureConsent"/><span><strong>Slopbot automatic closure consent</strong></span></label>' +
+      (m.savedNotice ? '<div class="alert alert-ok">' + esc(m.savedNotice) + "</div>" : "") +
+      '<div><button type="button" class="btn btn-sm" data-action="save-manage" ' + (capInvalid || shareInvalid || branchConflict ? "disabled" : "") + ' data-proto-id="manage-publish-btn">Publish changes</button></div>' +
+      "</div></main>"
+    );
+  }
+
+  // ---------------- VIEW: CONTRIBUTORS (/points) ----------------
+  function renderPoints() {
+    var q = state.contributorQuery.trim().toLowerCase();
+    var members = DATA.contributors.filter(function (c) {
+      if (!q) return true;
+      return c.login.toLowerCase().includes(q) || c.name.toLowerCase().includes(q) || c.role.toLowerCase().includes(q);
+    });
+
+    return (
+      '<main class="shell page-main" data-proto-id="view-points">' +
+      '<div class="page-header"><h1 class="page-title">' + iconSvg("users", 28) + " Contributors</h1></div>" +
+      renderDataBanner() +
+      '<div class="card-panel" data-proto-id="contributors-directory">' +
+      '<div class="row-between">' +
+      '<div class="field" style="flex:1;max-width:340px"><label class="sr-only" for="contrib-search">Filter contributors</label><input id="contrib-search" class="input" type="search" placeholder="Search by GitHub login or role…" value="' + esc(state.contributorQuery) + '" data-bind="contrib-query"/></div>' +
+      '<span class="muted-text">Contributor directory (never a ranking) · ' + members.length + " public members</span>" +
+      "</div>" +
+      (state.dataMode === "loading"
+        ? renderSkeletonList(5)
+        : state.dataMode === "empty" || members.length === 0
+        ? '<p class="muted-text">No matching public contributors.</p>'
+        : '<div class="table-wrap"><table class="data-table"><thead><tr><th>Contributor</th><th>Role</th><th>Joined</th><th class="num-col">Merged PRs</th><th class="num-col">Reviews</th><th>Collect traces</th></tr></thead><tbody>' +
+          members
+            .map(function (c) {
+              return (
+                '<tr><td><a class="text-link" href="#contributors/' + esc(c.login) + '"><strong>@' + esc(c.login) + '</strong></a><div class="muted-text" style="font-size:12px">' + esc(c.name) + "</div></td>" +
+                '<td><span class="chip">' + esc(c.role) + "</span></td>" +
+                '<td class="muted-text">' + esc(c.joined) + "</td>" +
+                '<td class="num-col">' + c.merges + "</td>" +
+                '<td class="num-col">' + c.reviews + "</td>" +
+                "<td>" + (c.traceDoubled ? '<span class="chip chip-ok">2× v4 active</span>' : '<span class="muted-text">—</span>') + "</td></tr>"
+              );
+            })
+            .join("") +
+          "</tbody></table></div>") +
+      "</div>" +
+      '<details class="disclosure" open data-proto-id="points-rules-disclosure">' +
+      '<summary><span>Rules</span>' + iconSvg("chevronDown", 16) + "</summary>" +
+      '<div class="disclosure-body">' +
+      '<div class="two-col-grid">' +
+      '<div><p class="tier-title">Contribution tiers</p><table class="data-table"><thead><tr><th>Tier</th><th class="num-col">Points</th></tr></thead><tbody>' +
+      DATA.pointTiers.map(function (t) { return "<tr><td>" + esc(t.tier) + '</td><td class="num-col">' + t.points.toLocaleString("en-US") + "</td></tr>"; }).join("") +
+      "</tbody></table></div>" +
+      '<div><p class="tier-title">Review tiers</p><div class="row-wrap" style="margin-bottom:1rem">' +
+      DATA.reviewTiers.map(function (t) { return '<span class="chip">' + esc(t.tier) + " " + t.points + "</span>"; }).join("") +
+      '</div><p class="muted-text">Points have no cash value and cannot be transferred or redeemed. From reward month 2026-12, a qualifying private trace (v4) doubles the author\'s own accepted-work Points for that pull request.</p></div>' +
+      "</div></div></details></main>"
+    );
+  }
+
+  // ---------------- VIEW: SPONSORS (/sponsors) ----------------
+  function renderSponsors() {
+    var funded = DATA.projects.filter(function (p) { return p.rewardKind !== "points-only"; });
+    return (
+      '<main class="shell page-main" data-proto-id="view-sponsors">' +
+      '<div class="page-header"><h1 class="page-title">' + iconSvg("coins", 28) + ' Fund a project</h1><a href="#projects/new" class="btn btn-sm">Add a project</a></div>' +
+      '<p class="muted-text" style="margin:0;max-width:70ch">Anyone can deposit from their own wallet into a project\'s registered vault. Deposits are public. Depositors have no refund right, and the project owner can withdraw free funds, less a 2% fee.</p>' +
+      renderDataBanner() +
+      (state.dataMode === "loading"
+        ? renderSkeletonList(4)
+        : '<div class="two-col-grid" data-proto-id="sponsor-pools-grid">' +
+          funded
+            .map(function (p) {
+              return (
+                '<article class="card-panel">' +
+                '<div class="row-between"><a href="#projects/' + esc(p.slug) + '" class="text-link" style="font-size:18px">' + esc(p.name) + '</a>' + fundingChip(p.fundingTag) + "</div>" +
+                '<div class="mono" style="font-size:18px;font-weight:700">' + esc(p.exactAmount) + (p.unit ? " " + esc(p.unit) : "") + "</div>" +
+                '<div class="row-wrap">' + (p.chain ? '<span class="chip">' + esc(p.chain) + "</span>" : "") + (p.coversMonths > 0 ? '<span class="chip chip-ok">Covers ' + p.coversMonths + " months</span>" : "") + "</div>" +
+                (p.reviewBudget && p.reviewBudget.committed ? '<div class="muted-text" style="font-size:12px">Reviews: ' + esc(p.reviewBudget.funded) + " / " + esc(p.reviewBudget.cap) + "</div>" : "") +
+                "</article>"
+              );
+            })
+            .join("") +
+          "</div>") +
+      '<details class="disclosure" open data-proto-id="sponsors-fees-disclosure">' +
+      '<summary><span>Fees &amp; rules</span>' + iconSvg("chevronDown", 16) + "</summary>" +
+      '<div class="disclosure-body"><div class="two-col-grid">' +
+      '<div><span class="chip chip-gold">2% fee</span><p class="muted-text">Held in the project vault contract. Owner withdrawals carry a 2% fee; reserved awards remain locked.</p></div>' +
+      '<div class="card-panel" style="background:var(--background)">' +
+      '<div class="row-between"><span class="muted-text">Awards</span><strong class="mono">$5,000</strong></div>' +
+      '<div class="row-between"><span class="muted-text">Fee 2%</span><strong class="mono">$100</strong></div>' +
+      '<div class="row-between"><span class="muted-text">Paid out</span><strong class="mono" style="color:var(--ok)">$4,900</strong></div>' +
+      "</div></div></div></details>" +
+      '<section class="card-panel"><h2 class="section-h2">Public records</h2><div class="row-wrap">' +
+      '<a href="#points" class="text-link">Contributors</a> · <a href="#cycles" class="text-link">Cycle archive</a> · <a href="#record" class="text-link">Public record</a>' +
+      "</div></section></main>"
+    );
+  }
+
+  // ---------------- VIEW: CYCLES ARCHIVE & DETAIL ----------------
+  function renderCycles() {
+    var f = state.cycleFilter;
+    var filtered = DATA.cycles.filter(function (c) {
+      return (!f.project || c.projectId === f.project) && (!f.month || c.cycleId === f.month) && (!f.state || c.state === f.state);
+    });
+    var projects = [...new Set(DATA.cycles.map(function (c) { return c.projectId; }))];
+    var months = [...new Set(DATA.cycles.map(function (c) { return c.cycleId; }))];
+    var states = [...new Set(DATA.cycles.map(function (c) { return c.state; }))];
+
+    return (
+      '<main class="shell page-main" data-proto-id="view-cycles">' +
+      '<div class="page-header"><h1 class="page-title">' + iconSvg("calendar", 28) + " Payment cycles</h1></div>" +
+      renderDataBanner() +
+      '<div class="row-wrap" data-proto-id="cycle-filters">' +
+      '<div class="field" style="min-width:160px"><label class="field-label" for="cf-proj">Project</label><select id="cf-proj" class="select" data-bind="cf-project"><option value="">All</option>' +
+      projects.map(function (id) { return '<option value="' + id + '"' + (f.project === id ? " selected" : "") + ">" + id + "</option>"; }).join("") + "</select></div>" +
+      '<div class="field" style="min-width:160px"><label class="field-label" for="cf-month">Month</label><select id="cf-month" class="select" data-bind="cf-month"><option value="">All</option>' +
+      months.map(function (m) { return '<option value="' + m + '"' + (f.month === m ? " selected" : "") + ">" + m + "</option>"; }).join("") + "</select></div>" +
+      '<div class="field" style="min-width:160px"><label class="field-label" for="cf-state">State</label><select id="cf-state" class="select" data-bind="cf-state"><option value="">All</option>' +
+      states.map(function (s) { return '<option value="' + s + '"' + (f.state === s ? " selected" : "") + ">" + s + "</option>"; }).join("") + "</select></div>" +
+      '<span class="muted-text" style="align-self:flex-end;padding-bottom:0.75rem">' + filtered.length + " of " + DATA.cycles.length + " cycles</span>" +
+      "</div>" +
+      (state.dataMode === "loading"
+        ? renderSkeletonList(4)
+        : filtered.length === 0
+        ? '<p class="muted-text">No matches · <button type="button" class="btn-link" data-action="clear-cycle-filters">Clear</button></p>'
+        : '<div class="card-panel">' +
+          filtered
+            .map(function (c) {
+              var cls = c.state === "paid" ? "chip-ok" : c.state === "approved" ? "chip-info" : "chip-warn";
+              return (
+                '<div class="row-between" style="padding-block:0.85rem;border-bottom:1px solid var(--border)">' +
+                '<div><a class="text-link" style="font-size:16px" href="#cycles/' + esc(c.projectId) + "/" + esc(c.cycleId) + '">' + esc(c.projectName) + " · " + esc(c.cycleId) + "</a>" +
+                '<div class="row-wrap" style="margin-top:0.35rem"><span class="chip ' + cls + '">' + esc(c.stage) + '</span><span class="muted-text">' + c.contributors + " contributors · " + c.merged + " PRs</span></div></div>" +
+                '<div class="mono" style="font-size:18px;font-weight:700">' + esc(c.amount) + "</div>" +
+                "</div>"
+              );
+            })
+            .join("") +
+          "</div>") +
+      "</main>"
+    );
+  }
+
+  function renderCycleDetail() {
+    var c =
+      DATA.cycles.find(function (x) { return x.projectId === state.params.projectId && x.cycleId === state.params.cycleId; }) ||
+      DATA.cycles[0];
+    return (
+      '<main class="shell page-main" data-proto-id="view-cycle-detail">' +
+      '<div class="page-header"><h1 class="page-title">' + esc(c.projectName) + " · " + esc(c.cycleId) + '</h1><a href="#cycles" class="btn btn-outline btn-sm">All cycles</a></div>' +
+      '<div class="metric-grid">' +
+      '<div class="metric-card"><div class="metric-label">Pool amount</div><div class="metric-value">' + esc(c.amount) + "</div></div>" +
+      '<div class="metric-card"><div class="metric-label">Stage</div><div class="metric-value">' + esc(c.stage) + "</div></div>" +
+      '<div class="metric-card"><div class="metric-label">Contributors</div><div class="metric-value">' + c.contributors + "</div></div>" +
+      '<div class="metric-card"><div class="metric-label">Maintainer share</div><div class="metric-value">' + c.ownerCutPct + "%</div></div>" +
+      "</div>" +
+      '<section class="card-panel"><h2 class="section-h2">Allocations</h2>' +
+      (c.allocations.length === 0
+        ? '<p class="muted-text">Historical allocation archived in repository JSON.</p>'
+        : '<div class="table-wrap"><table class="data-table"><thead><tr><th>Contributor</th><th class="num-col">Points</th><th class="num-col">Share</th><th class="num-col">Gross</th><th class="num-col">Fee (2%)</th><th class="num-col">Net</th><th>Status</th></tr></thead><tbody>' +
+          c.allocations
+            .map(function (a) {
+              return (
+                '<tr><td><a class="text-link" href="#contributors/' + esc(a.login) + '">@' + esc(a.login) + "</a></td>" +
+                '<td class="num-col">' + a.points + '</td><td class="num-col">' + esc(a.share) + '</td><td class="num-col">' + esc(a.gross) + '</td><td class="num-col muted-text">' + esc(a.fee) + '</td><td class="num-col" style="color:var(--ok)">' + esc(a.net) + "</td>" +
+                '<td><span class="chip">' + esc(a.status) + "</span></td></tr>"
+              );
+            })
+            .join("") +
+          "</tbody></table></div>") +
+      "</section></main>"
+    );
+  }
+
+  // ---------------- VIEW: HOW IT WORKS ----------------
+  function renderHowItWorks() {
+    return (
+      '<main class="shell page-main" data-proto-id="view-how-it-works">' +
+      '<div class="page-header"><h1 class="page-title">' + iconSvg("book", 28) + " How Slop works</h1></div>" +
+      '<section data-proto-id="hiw-contributor-path"><h2 class="tier-title" style="font-size:20px;color:var(--foreground)">For contributors</h2>' +
+      '<ol class="path-grid">' +
+      '<li class="path-cell"><strong>1. Choose work</strong><span class="muted-text"><a class="text-link" href="#home">Use the contributor skill</a> to find unblocked work.</span></li>' +
+      '<li class="path-cell"><strong>2. Submit a PR</strong><span class="muted-text">Any agent, model, or human workflow.</span></li>' +
+      '<li class="path-cell"><strong>3. Maintainer review</strong><span class="muted-text">Merged PRs and accepted reviews earn Points.</span></li>' +
+      '<li class="path-cell"><strong>4. Points and payout</strong><span class="muted-text"><a class="text-link" href="#earnings">Track payouts</a> settled on chain.</span></li>' +
+      "</ol></section>" +
+      '<section data-proto-id="hiw-maintainer-path"><h2 class="tier-title" style="font-size:20px;color:var(--foreground)">For maintainers</h2>' +
+      '<ol class="path-grid">' +
+      '<li class="path-cell"><strong>1. Add or resume</strong><span class="muted-text"><a class="text-link" href="#projects/new">Use the maintainer skill</a>.</span></li>' +
+      '<li class="path-cell"><strong>2. Get ready</strong><span class="muted-text">GitHub access. Free Slopbot. Admission.</span></li>' +
+      '<li class="path-cell"><strong>3. Maintain your project</strong><span class="muted-text">PRs, CI, rules and private reports.</span></li>' +
+      '<li class="path-cell"><strong>4. Manage rewards</strong><span class="muted-text">Funding is optional. Adjust allocations before the monthly cutoff.</span></li>' +
+      "</ol></section>" +
+      '<div class="two-col-grid">' +
+      '<section class="card-panel" data-proto-id="hiw-points"><h2 class="section-h2">Points</h2><p class="muted-text" style="margin:0">Min 10 points per accepted merge. From 2026-12, a qualifying v4 trace doubles your own accepted-work Points once.</p>' +
+      '<table class="data-table"><thead><tr><th>Tier</th><th class="num-col">Points</th></tr></thead><tbody>' +
+      DATA.pointTiers.map(function (t) { return "<tr><td>" + esc(t.tier) + '</td><td class="num-col" style="color:var(--primary-hover)">' + t.points.toLocaleString("en-US") + "</td></tr>"; }).join("") +
+      "</tbody></table></section>" +
+      '<section class="card-panel" data-proto-id="hiw-penalties"><h2 class="section-h2">Penalties</h2>' +
+      '<table class="data-table"><thead><tr><th>Category</th><th>Action</th><th class="num-col">Points</th></tr></thead><tbody>' +
+      DATA.penalties.map(function (p) { return "<tr><td>" + esc(p.label) + '</td><td class="mono" style="font-size:12px">' + esc(p.action) + '</td><td class="num-col" style="color:var(--destructive)">' + p.points + "</td></tr>"; }).join("") +
+      "</tbody></table></section></div>" +
+      '<section class="card-panel" data-proto-id="hiw-allocation">' +
+      '<h2 class="section-h2">Example allocation &amp; payment lifecycle</h2>' +
+      '<div class="two-col-grid">' +
+      '<div style="display:flex;flex-direction:column;gap:0.65rem">' +
+      '<div class="row-between" style="border-bottom:1px solid var(--border);padding-bottom:0.5rem"><span class="muted-text">Accepted share</span><strong class="mono" style="color:var(--primary-hover)">270 ÷ 900 = 30%</strong></div>' +
+      '<div class="row-between" style="border-bottom:1px solid var(--border);padding-bottom:0.5rem"><span class="muted-text">Funded pool</span><strong class="mono" style="color:var(--primary-hover)">$5,000</strong></div>' +
+      '<div class="row-between"><span class="muted-text">Projected allocation</span><strong class="mono" style="color:var(--primary-hover)">30% × $5,000 = $1,500</strong></div>' +
+      "</div>" +
+      '<div><p class="muted-text" style="margin:0">Formula: <strong>Your points ÷ Project points × Funded pool = Your share</strong></p>' +
+      '<ol class="milestones">' +
+      '<li class="milestone"><strong>Month ends</strong><span class="muted-text">UTC</span></li>' +
+      '<li class="milestone"><strong>72h review</strong><span class="muted-text">Owner adjusts</span></li>' +
+      '<li class="milestone"><strong>Locks</strong><span class="muted-text">Automatically</span></li>' +
+      '<li class="milestone"><strong>Paid</strong><span class="muted-text">On chain · 2% fee</span></li>' +
+      "</ol></div></div></section></main>"
+    );
+  }
+
+  // ---------------- VIEW: SETTINGS (/account) ----------------
+  function renderAccount() {
+    var session = currentSession();
+    var walletsOnlySignedOut = state.params.section === "wallets";
+    if (session.status !== "signedIn" && !walletsOnlySignedOut) {
+      return (
+        '<main class="shell-md page-main" data-proto-id="view-account">' +
+        '<div class="page-header"><h1 class="page-title">Settings</h1></div>' +
+        renderSignInInPlace("Sign in to manage wallets, email preferences, referrals, Collect traces, and security read keys.") +
+        "</main>"
+      );
+    }
+
+    // Spec (spec/backend/walletSignIn.md): wallet-only session sees ONLY Wallet sign-in in Settings
+    if (session.status === "signedIn" && session.wallet) {
+      return (
+        '<main class="shell-md page-main" data-proto-id="view-account-wallet-only">' +
+        '<div class="page-header"><h1 class="page-title">Settings</h1><span class="chip chip-warn">Wallet session</span></div>' +
+        '<section class="card-panel" data-proto-id="settings-wallet-signin">' +
+        '<h2 class="section-h2">Wallet sign-in</h2>' +
+        '<div class="switch-row"><span>Allow signing in with an authorized payout wallet when GitHub is unavailable</span>' +
+        '<button type="button" class="switch-btn" role="switch" aria-checked="' + String(state.walletSignInEnabled) + '" data-action="toggle-wallet-signin"><span class="switch-thumb"></span></button></div>' +
+        '<p class="muted-text" style="margin:0">Wallet sessions reach only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out, and this switch.</p>' +
+        "</section></main>"
+      );
+    }
+
+    var traces = DATA.traces.slice(0, state.tracesVisible);
+    var eligibleCount = DATA.traces.filter(function (t) { return t.doubling === "eligible"; }).length;
+
+    return (
+      '<main class="shell-md page-main" data-proto-id="view-account">' +
+      '<div class="page-header"><h1 class="page-title">Settings</h1></div>' +
+      // No account navigation tabs per spec/frontend/presentation.md! Expanded Wallets + Email + Referrals + Wallet sign-in + Collect traces + Security read key
+      '<section id="wallets" class="card-panel" data-proto-id="settings-wallets">' +
+      '<h2 class="section-h2">Wallets</h2>' +
+      '<div class="row-between" style="border-bottom:1px solid var(--border);padding-bottom:0.75rem">' +
+      '<div><strong>EVM (Base / Ethereum / Robinhood Chain)</strong><div class="mono muted-text" style="font-size:13px">' + esc(state.wallets.evm) + "</div></div>" +
+      '<div class="row-wrap"><button type="button" class="btn btn-outline btn-xs" data-action="copy-prompt" data-prompt="' + esc(state.wallets.evm) + '">Copy</button>' +
+      '<button type="button" class="btn btn-secondary btn-xs" data-action="toggle-wallet-change">Change</button></div></div>' +
+      (state.wallets.pendingChange
+        ? '<div class="alert alert-warn"><span>Confirm replacing saved EVM wallet? Existing reserved payouts stay bound to their recorded wallet.</span><div class="row-wrap"><button type="button" class="btn btn-xs" data-action="confirm-wallet-change">Confirm change</button><button type="button" class="btn btn-outline btn-xs" data-action="toggle-wallet-change">Keep saved</button></div></div>'
+        : "") +
+      '<div class="row-between">' +
+      '<div><strong>Solana</strong><div class="mono muted-text" style="font-size:13px">' + (state.wallets.solana ? esc(state.wallets.solana) : "Not connected — needed for Solana payouts") + "</div></div>" +
+      '<button type="button" class="btn btn-sm" data-action="connect-solana" data-proto-id="connect-solana-btn">' + (state.wallets.solana ? "Reconnect" : "Connect Solana wallet") + "</button>" +
+      "</div></section>" +
+      (session.status === "signedIn"
+        ? '<section id="notifications" class="card-panel" data-proto-id="settings-email">' +
+          '<h2 class="section-h2">Email preferences</h2>' +
+          '<p class="muted-text" style="margin:0">Verified address: <strong style="color:var(--foreground)">' + esc(session.email) + "</strong></p>" +
+          '<div class="switch-row"><span>Activity email (PR reviews, payout approvals, private case updates)</span>' +
+          '<button type="button" class="switch-btn" role="switch" aria-checked="' + String(state.activityEmail) + '" data-action="toggle-activity-email" data-proto-id="activity-email-switch"><span class="switch-thumb"></span></button></div>' +
+          '<div class="switch-row"><span>Monthly cycle summary</span>' +
+          '<button type="button" class="switch-btn" role="switch" aria-checked="' + String(state.digestEmail) + '" data-action="toggle-digest-email"><span class="switch-thumb"></span></button></div>' +
+          "</section>" +
+          '<section id="referrals" class="card-panel" data-proto-id="settings-referrals">' +
+          '<h2 class="section-h2">Referrals</h2>' +
+          '<div class="row-between"><span class="mono">SLOP-OCTO-26</span><button type="button" class="btn btn-outline btn-xs" data-action="copy-prompt" data-prompt="' + originUrl() + '/?ref=SLOP-OCTO-26">Copy referral link</button></div>' +
+          "</section>" +
+          '<section id="wallet-sign-in" class="card-panel" data-proto-id="settings-wallet-signin">' +
+          '<h2 class="section-h2">Wallet sign-in</h2>' +
+          '<div class="switch-row"><span>Allow signing in with your verified payout wallet</span>' +
+          '<button type="button" class="switch-btn" role="switch" aria-checked="' + String(state.walletSignInEnabled) + '" data-action="toggle-wallet-signin"><span class="switch-thumb"></span></button></div>' +
+          "</section>" +
+          '<section id="trace-licensing" class="card-panel" data-proto-id="settings-collect-traces">' +
+          '<h2 class="section-h2">Collect traces</h2>' +
+          '<p class="muted-text" style="margin:0">Upload the agent session with your pull request. From the 2026-12 reward month, a qualifying session doubles your own accepted-work Points for that pull request. <a href="#how-it-works" class="text-link">Terms (private-trace-v4)</a></p>' +
+          (state.dataMode === "loading"
+            ? renderSkeletonList(2)
+            : state.dataMode === "empty"
+            ? '<p class="muted-text">No traces yet</p>'
+            : '<p class="muted-text" style="margin:0;font-size:12px">Your traces (' + DATA.traces.length + ") · qualifying " + eligibleCount + "</p>" +
+              '<div class="table-wrap"><table class="data-table"><thead><tr><th>Project</th><th>Model</th><th>Terms</th><th>Finalized</th><th>Status</th></tr></thead><tbody>' +
+              traces
+                .map(function (t) {
+                  return (
+                    "<tr><td>" + esc(t.projectId) + '</td><td class="mono" style="font-size:12px">' + esc(t.provider + "/" + t.model) + '</td><td class="muted-text">' + esc(t.termsVersion) + '</td><td class="muted-text">' + esc(t.finalizedAt) + "</td>" +
+                    '<td><span class="chip ' + (t.doubling === "eligible" ? "chip-ok" : "") + '">' + esc(t.label) + "</span></td></tr>"
+                  );
+                })
+                .join("") +
+              "</tbody></table></div>" +
+              (state.tracesVisible < DATA.traces.length
+                ? '<div><button type="button" class="btn btn-outline btn-xs" data-action="more-traces" data-proto-id="traces-more-btn">More</button></div>'
+                : "")) +
+          "</section>" +
+          '<section id="security-read-key" class="card-panel" data-proto-id="settings-security-key">' +
+          '<h2 class="section-h2">Security read key</h2>' +
+          '<p class="muted-text" style="margin:0">Public encryption key used to seal confidential vulnerability reports addressed to you.</p>' +
+          '<div class="row-between"><code class="mono" style="font-size:12px">age1slop9k3m4q7x8z2v6w5n1p0r4t8y2u6i9o3a5s7d8f0g</code><button type="button" class="btn btn-outline btn-xs" data-action="copy-prompt" data-prompt="age1slop9k3m4q7x8z2v6w5n1p0r4t8y2u6i9o3a5s7d8f0g">Copy key</button></div>' +
+          "</section>"
+        : "") +
+      "</main>"
+    );
+  }
+
+  // ---------------- VIEW: PAYOUTS (/earnings) ----------------
+  function renderPayouts() {
+    var session = currentSession();
+    if (session.status !== "signedIn") {
+      return (
+        '<main class="shell-lg page-main" data-proto-id="view-payouts">' +
+        '<div class="page-header"><h1 class="page-title">' + iconSvg("wallet", 26) + " Payouts</h1></div>" +
+        renderSignInInPlace("Sign in with GitHub or your payout wallet to view awards, consent to payouts, and inspect transfer receipts.") +
+        "</main>"
+      );
+    }
+    return (
+      '<main class="shell-lg page-main" data-proto-id="view-payouts">' +
+      '<div class="page-header"><h1 class="page-title">' + iconSvg("wallet", 26) + ' Payouts</h1><a href="#account/wallets" class="btn btn-secondary btn-sm" data-proto-id="payouts-wallets-link">' + iconSvg("wallet", 15) + " Wallets</a></div>" +
+      renderDataBanner() +
+      (state.dataMode === "loading"
+        ? renderSkeletonList(3)
+        : state.dataMode === "empty"
+        ? '<section class="card-panel"><h2 class="section-h2">Awards and payments</h2><p class="muted-text">No awards yet</p></section>'
+        : '<section class="card-panel" data-proto-id="payouts-awards">' +
+          '<h2 class="section-h2">Awards and payments</h2>' +
+          '<div class="table-wrap"><table class="data-table"><thead><tr><th>Project</th><th>Month</th><th>Network</th><th class="num-col">Net amount</th><th>Status</th><th>Action</th></tr></thead><tbody>' +
+          DATA.payouts.monthlyAwards
+            .map(function (a) {
+              return (
+                "<tr><td><strong>" + esc(a.projectName) + "</strong></td><td>" + esc(a.period) + '</td><td><span class="chip">' + esc(a.chain) + '</span></td><td class="num-col">' + esc(a.amount) + "</td>" +
+                '<td><span class="chip chip-' + a.tone + '">' + esc(a.consented ? "Authorized · Queued" : a.status) + "</span></td>" +
+                "<td>" + (a.needsConsent && !a.consented ? '<button type="button" class="btn btn-xs" data-action="authorize-payout" data-id="' + esc(a.id) + '" data-proto-id="authorize-payout-btn">Authorize</button>' : '<span class="muted-text">—</span>') + "</td></tr>"
+              );
+            })
+            .join("") +
+          DATA.payouts.payments
+            .map(function (pay) {
+              return (
+                "<tr><td><strong>" + esc(pay.projectName) + "</strong></td><td>" + esc(pay.period) + '</td><td><span class="chip">' + esc(pay.chain) + '</span></td><td class="num-col">' + esc(pay.amount) + "</td>" +
+                '<td><span class="chip chip-' + pay.tone + '">' + esc(pay.status) + "</span></td>" +
+                "<td>" +
+                (pay.deliveryState === "needs_wallet"
+                  ? '<a href="#account/wallets" class="text-link">Add ' + esc(pay.chain) + " wallet</a>"
+                  : '<span class="mono muted-text" style="font-size:12px">' + esc(pay.tx) + "</span>") +
+                "</td></tr>"
+              );
+            })
+            .join("") +
+          "</tbody></table></div></section>" +
+          '<section class="card-panel" data-proto-id="payouts-direct"><h2 class="section-h2">Direct transfers</h2>' +
+          '<div class="table-wrap"><table class="data-table"><thead><tr><th>Project</th><th>Month</th><th>Network</th><th class="num-col">Amount</th><th>Status</th><th>Tx</th></tr></thead><tbody>' +
+          DATA.payouts.directTransfers
+            .map(function (t) {
+              return "<tr><td><strong>" + esc(t.projectName) + "</strong></td><td>" + esc(t.period) + '</td><td><span class="chip">' + esc(t.chain) + '</span></td><td class="num-col">' + esc(t.amount) + '</td><td><span class="chip chip-ok">Received</span></td><td class="mono muted-text" style="font-size:12px">' + esc(t.tx) + "</td></tr>";
+            })
+            .join("") +
+          "</tbody></table></div></section>" +
+          '<section class="card-panel" data-proto-id="payouts-referrals"><h2 class="section-h2">Referral claims</h2>' +
+          DATA.payouts.referrals
+            .map(function (r) {
+              return (
+                '<div class="row-between"><div><strong class="mono">' + esc(r.code) + '</strong> · <span class="muted-text">' + esc(r.invitedProject) + "</span></div>" +
+                '<div class="row-wrap"><strong class="mono">' + esc(r.claimable) + "</strong>" +
+                (r.claimed ? '<span class="chip chip-ok">Claimed</span>' : '<button type="button" class="btn btn-xs" data-action="claim-referral" data-code="' + esc(r.code) + '">Claim</button>') +
+                "</div></div>"
+              );
+            })
+            .join("") +
+          "</section>") +
+      "</main>"
+    );
+  }
+
+  // ---------------- VIEW: INBOX (/inbox) ----------------
+  function renderInbox() {
+    var session = currentSession();
+    if (session.status !== "signedIn") {
+      return (
+        '<main class="shell-md page-main" data-proto-id="view-inbox">' +
+        '<div class="page-header"><h1 class="page-title">' + iconSvg("inbox", 26) + " Inbox</h1></div>" +
+        renderSignInInPlace("Sign in to read private case notices, payout updates, and assessment reviews.") +
+        "</main>"
+      );
+    }
+    var unread = DATA.inboxNotices.filter(function (n) { return n.unread; }).length;
+    return (
+      '<main class="shell-md page-main" data-proto-id="view-inbox">' +
+      '<div class="page-header"><h1 class="page-title">' + iconSvg("inbox", 26) + " Inbox</h1>" +
+      '<div class="row-wrap">' + (unread > 0 ? '<span class="chip chip-info">' + unread + " unread</span>" : "") + '<a href="#account" class="btn btn-outline btn-xs">Email preferences</a></div></div>' +
+      renderDataBanner() +
+      (state.dataMode === "loading"
+        ? renderSkeletonList(3)
+        : state.dataMode === "empty"
+        ? '<div class="card-panel"><p class="muted-text">No notifications right now.</p></div>'
+        : '<section class="card-panel" data-proto-id="inbox-notices">' +
+          DATA.inboxNotices
+            .map(function (n) {
+              return (
+                '<div class="row-between" style="padding-block:0.85rem;border-bottom:1px solid var(--border)">' +
+                '<div><div class="row-wrap">' + (n.unread ? '<span class="chip chip-info">New</span>' : "") + '<span class="chip">' + esc(n.project) + '</span><span class="muted-text" style="font-size:12px">' + esc(n.date) + "</span></div>" +
+                '<p style="margin:0.4rem 0 0"><a href="' + esc(n.href) + '" class="text-link">' + esc(n.title) + "</a></p></div>" +
+                '<div class="row-wrap">' +
+                (n.requiresAck
+                  ? n.acknowledged
+                    ? '<span class="chip chip-ok">Acknowledged</span>'
+                    : '<button type="button" class="btn btn-xs" data-action="ack-notice" data-id="' + esc(n.id) + '" data-proto-id="ack-notice-btn">Acknowledge</button>'
+                  : "") +
+                (n.unread ? '<button type="button" class="btn btn-outline btn-xs" data-action="mark-read" data-id="' + esc(n.id) + '">Mark read</button>' : "") +
+                "</div></div>"
+              );
+            })
+            .join("") +
+          "</section>") +
+      (session.wallet
+        ? '<div class="alert alert-info" data-proto-id="inbox-wallet-restriction">You signed in with a wallet. Private reports and Points reviews need a GitHub sign-in.</div>'
+        : '<section class="card-panel" data-proto-id="inbox-security-embedded"><div class="row-between"><h2 class="section-h2">Your private security cases</h2><a href="#security" class="text-link">View all</a></div>' +
+          DATA.securityCases
+            .map(function (c) {
+              return '<div class="row-between" style="border-top:1px solid var(--border);padding-top:0.75rem"><div><strong class="mono">' + esc(c.id) + "</strong> · " + esc(c.title) + '</div><span class="chip chip-warn">' + esc(c.status) + "</span></div>";
+            })
+            .join("") +
+          "</section>") +
+      "</main>"
+    );
+  }
+
+  // ---------------- VIEW: SECURITY CASES (/security) ----------------
+  function renderSecurityCases() {
+    var session = currentSession();
+    if (session.status !== "signedIn") {
+      return (
+        '<main class="shell-lg page-main" data-proto-id="view-security-cases">' +
+        '<div class="page-header"><h1 class="page-title">' + iconSvg("shield", 26) + " Security cases</h1></div>" +
+        renderSignInInPlace("Sign in to see your security cases.") +
+        "</main>"
+      );
+    }
+    return (
+      '<main class="shell-lg page-main" data-proto-id="view-security-cases">' +
+      '<div class="page-header"><h1 class="page-title">' + iconSvg("shield", 26) + " Security cases</h1></div>" +
+      DATA.securityCases
+        .map(function (c) {
+          return (
+            '<article class="card-panel" data-proto-id="security-case-' + esc(c.id) + '">' +
+            '<div class="row-between"><div class="row-wrap"><strong class="mono">' + esc(c.id) + '</strong><span class="chip">' + esc(c.projectName) + '</span><span class="chip chip-destructive">' + esc(c.severity) + '</span></div><span class="chip chip-warn">' + esc(c.status) + "</span></div>" +
+            '<h2 class="section-h2">' + esc(c.title) + "</h2>" +
+            '<div class="row-between muted-text"><span>Deposit: ' + esc(c.depositStatus) + ' · Award: <strong style="color:var(--foreground)">' + esc(c.award) + '</strong></span><a href="#fee/report/' + esc(c.id) + '" class="text-link">Report deposit record</a></div>' +
+            "</article>"
+          );
+        })
+        .join("") +
+      "</main>"
+    );
+  }
+
+  // ---------------- VIEW: SUBMISSION FEE & REPORT DEPOSIT ----------------
+  function renderFee(isReport) {
+    var targetLabel = isReport
+      ? "Private report " + (state.params.caseId || "sc_9f2a8c41b0e7")
+      : (state.params.owner || "elizaOS") + "/" + (state.params.repo || "eliza") + " #" + (state.params.number || "4821");
+
+    return (
+      '<main class="shell-md page-main" data-proto-id="' + (isReport ? "view-fee-report" : "view-fee") + '">' +
+      '<div class="page-header"><h1 class="page-title">' + iconSvg("receipt", 26) + (isReport ? " Report deposit" : " Submission fee") + "</h1>" +
+      '<div class="proto-seg">' +
+      ["Due", "SwitchedOff", "Recorded", "NothingAsked"].map(function (st) {
+        return '<button type="button" class="' + (state.feeState === st ? "active" : "") + '" data-action="set-fee-state" data-state="' + st + '">' + st + "</button>";
+      }).join("") +
+      "</div></div>" +
+      '<p class="muted-text" style="margin:0">' + esc(targetLabel) + ' · <a class="text-link" href="#projects/eliza">elizaOS</a> (public — no account required)</p>' +
+      (state.feeState === "SwitchedOff"
+        ? '<div class="alert alert-info">The submission fee is not switched on. No fee is due, and this page offers no way to pay.</div>'
+        : state.feeState === "NothingAsked"
+        ? '<p class="muted-text">Slop has not asked a deposit for this item. Nothing is due.</p>'
+        : state.feeState === "Recorded"
+        ? '<div class="alert alert-ok">Deposit recorded on Base (<span class="mono">0x71c9...4b12</span>). The deposit is held by the deposit contract until decided.</div>'
+        : '<section class="card-panel" data-proto-id="fee-due-card">' +
+          '<h2 class="section-h2">' + (isReport ? "Deposit due" : "Fee due") + "</h2>" +
+          '<p class="muted-text" style="margin:0">' + (isReport ? "A refundable deposit of about 5 US dollars of SLOP on Robinhood Chain is sent back on first maintainer response." : "One deposit pays the fee for this pull request. Slopbot's review is free and starts once the deposit is recorded.") + "</p>" +
+          '<ul style="margin:0;padding-left:1.25rem;display:flex;flex-direction:column;gap:0.4rem">' +
+          '<li><strong class="mono">5 USDC</strong> on Base</li>' +
+          '<li><strong class="mono">5 USDC</strong> on Solana</li>' +
+          '<li><strong class="mono">740 SLOP</strong> on Robinhood Chain (follows published rate)</li>' +
+          "</ul>" +
+          '<div class="row-wrap">' +
+          '<button type="button" class="btn btn-sm" data-action="toggle-fee-pay" data-proto-id="pay-from-wallet-btn">Pay from a wallet</button>' +
+          '<button type="button" class="btn btn-secondary btn-sm" data-action="mark-fee-paid">Pay on Solana</button>' +
+          "</div>" +
+          (state.feePayOpen
+            ? '<div class="card-panel" style="background:var(--background)"><p class="muted-text" style="margin:0">Deposit contract: <code class="mono">0x9F10c42A8E74b610C538d21a9047D8b551A03e12</code></p><button type="button" class="btn btn-sm" data-action="mark-fee-paid">Confirm &amp; send deposit</button></div>'
+            : "") +
+          "</section>") +
+      '<section class="card-panel"><h2 class="section-h2">What happens to a deposit</h2>' +
+      '<ul class="muted-text" style="margin:0;padding-left:1.25rem;display:flex;flex-direction:column;gap:0.5rem">' +
+      "<li>Returned to the paying wallet when merged, or if undecided 14 days after deposit.</li>" +
+      "<li>Kept only if closed without merge and stays closed for 7 days (wanted-issue PRs refund unless labelled keep-fee).</li>" +
+      "<li>An AI agent does not move money. It hands this page to the person it works for.</li>" +
+      "</ul></section></main>"
+    );
+  }
+
+  // ---------------- VIEW: REQUESTED REPOS (/requested) ----------------
+  function renderRequested() {
+    var session = currentSession();
+    return (
+      '<main class="shell-lg page-main" data-proto-id="view-requested">' +
+      '<div class="page-header"><h1 class="page-title">' + iconSvg("flag", 26) + " Requested repos</h1></div>" +
+      '<section class="card-panel" data-proto-id="flag-repo-form">' +
+      '<h2 class="section-h2" style="text-transform:uppercase">Flag a repo</h2>' +
+      (session.status !== "signedIn"
+        ? renderSignInInPlace("Sign in with GitHub to flag a repo you'd work on.")
+        : '<div class="row-wrap" style="align-items:flex-end">' +
+          '<div class="field" style="flex:1;min-width:220px"><label class="field-label" for="flag-repo-input">Repository</label><input id="flag-repo-input" class="input mono" type="text" placeholder="owner/name"/></div>' +
+          '<button type="button" class="btn btn-sm" data-action="flag-repo" data-proto-id="flag-repo-submit">Flag</button>' +
+          "</div>") +
+      "</section>" +
+      '<section class="card-panel" data-proto-id="requested-repos-table">' +
+      '<div class="table-wrap"><table class="data-table"><thead><tr><th>Repo</th><th class="num-col">Contributors</th><th>Last flagged</th><th>Actions</th></tr></thead><tbody>' +
+      DATA.requestedRepos
+        .map(function (r) {
+          return (
+            '<tr><td><strong class="mono">' + esc(r.repo) + "</strong></td>" +
+            '<td class="num-col">' + r.contributors + '</td><td class="muted-text">' + esc(r.lastFlagged) + "</td>" +
+            '<td><div class="row-wrap">' +
+            '<button type="button" class="btn btn-outline btn-xs" data-action="copy-prompt" data-prompt="Pitch ' + esc(r.repo) + ' for Slop: ' + originUrl() + '/requested?flag=' + esc(r.repo) + '">Copy pitch</button>' +
+            (session.status === "signedIn"
+              ? '<button type="button" class="btn btn-secondary btn-xs" data-action="toggle-flag-repo" data-repo="' + esc(r.repo) + '">' + (r.flaggedByMe ? "Withdraw" : "Flag") + "</button>"
+              : "") +
+            "</div></td></tr>"
+          );
+        })
+        .join("") +
+      "</tbody></table></div></section></main>"
+    );
+  }
+
+  // ---------------- VIEW: PUBLIC RECORD (/record) ----------------
+  function renderRecord() {
+    return (
+      '<main class="shell-lg page-main" data-proto-id="view-record">' +
+      '<div class="page-header"><h1 class="page-title">Public record</h1></div>' +
+      '<section class="card-panel"><h2 class="section-h2">Five monthly cycles scored since July</h2>' +
+      '<p class="muted-text" style="margin:0">Each month is frozen from the same scoring ledger into a file in the repository. Counts come straight from those frozen files.</p>' +
+      '<div class="table-wrap"><table class="data-table"><thead><tr><th>Month</th><th>Pools</th><th class="num-col">Merged PRs</th><th class="num-col">Accepted reviews</th><th class="num-col">Contributors</th><th>State</th></tr></thead><tbody>' +
+      "<tr><td>July 2026</td><td>eliza</td><td class='num-col'>4,766</td><td class='num-col'>14</td><td class='num-col'>25</td><td>Trial, proposal never approved</td></tr>" +
+      "<tr><td>August 2026</td><td>eliza, asi</td><td class='num-col'>5,588</td><td class='num-col'>2,674</td><td class='num-col'>108 + 26</td><td>Sent, 72 transfers</td></tr>" +
+      "<tr><td>September 2026</td><td>eliza, asi</td><td class='num-col'>3,812</td><td class='num-col'>1,940</td><td class='num-col'>89 + 31</td><td>Paid Oct 5, verified on chain</td></tr>" +
+      "<tr><td>October 2026</td><td>eliza, asi, slop</td><td class='num-col'>4,104</td><td class='num-col'>2,315</td><td class='num-col'>112 + 34 + 38</td><td>Paid Nov 4, verified on chain</td></tr>" +
+      "<tr><td>November 2026</td><td>eliza, slop</td><td class='num-col'>2,980</td><td class='num-col'>1,610</td><td class='num-col'>94 + 41</td><td>Frozen Dec 1, under review until Dec 4</td></tr>" +
+      "</tbody></table></div></section></main>"
+    );
+  }
+
+  // ---------------- VIEW: CONTRIBUTOR PROFILE ----------------
+  function renderProfile() {
+    var login = state.params.login || "octocat";
+    var c = DATA.contributors.find(function (x) { return x.login === login; }) || DATA.contributors[1];
+    return (
+      '<main class="shell-lg page-main" data-proto-id="view-profile">' +
+      '<div class="page-header"><div style="display:flex;align-items:center;gap:1rem">' +
+      '<span class="project-avatar">' + esc(c.login.slice(0, 2).toUpperCase()) + "</span>" +
+      '<div><h1 class="page-title">@' + esc(c.login) + '</h1><p class="muted-text" style="margin:0.2rem 0 0">' + esc(c.name) + " · " + esc(c.role) + " · Joined " + esc(c.joined) + "</p></div>" +
+      "</div></div>" +
+      '<div class="metric-grid">' +
+      '<div class="metric-card"><div class="metric-label">Current month Points</div><div class="metric-value">' + c.pointsMonth + "</div></div>" +
+      '<div class="metric-card"><div class="metric-label">Merged PRs</div><div class="metric-value">' + c.merges + "</div></div>" +
+      '<div class="metric-card"><div class="metric-label">Accepted reviews</div><div class="metric-value">' + c.reviews + "</div></div>" +
+      '<div class="metric-card"><div class="metric-label">Public wallet proof</div><div class="metric-value" style="font-size:16px">' + esc(c.wallet) + "</div></div>" +
+      "</div>" +
+      '<p class="muted-text" style="margin:0">Contributor profiles carry no payout-wallet management shortcut (per spec/frontend/presentation.md).</p>' +
+      "</main>"
+    );
+  }
+
+  // ---------------- VIEW: LOGIN ----------------
+  function renderLogin() {
+    var session = currentSession();
+    return (
+      '<main class="shell-sm page-main" data-proto-id="view-login">' +
+      '<div class="page-header"><h1 class="page-title">' + (session.status === "signedIn" ? "Signed in" : "Log in") + "</h1></div>" +
+      (session.status === "signedIn"
+        ? '<div class="alert alert-ok">Signed in as <strong>@' + esc(session.githubLogin) + '</strong>. <a href="#home" class="text-link">Return home</a></div>'
+        : '<section class="card-panel" data-proto-id="login-github-card">' +
+          '<h2 class="section-h2">Sign in with GitHub</h2>' +
+          '<p class="muted-text" style="margin:0">Opens public membership for Points, Settings, Inbox, Security cases, and project management.</p>' +
+          '<div class="row-wrap">' +
+          '<button type="button" class="btn btn-sm" data-action="quick-signin-contributor" data-proto-id="login-github-btn">Continue with GitHub</button>' +
+          '<button type="button" class="btn btn-outline btn-sm" data-action="quick-signin-admin">Sign in as Admin</button>' +
+          "</div></section>" +
+          '<section class="card-panel" data-proto-id="login-wallet-card">' +
+          '<h2 class="section-h2">Sign in with payout wallet</h2>' +
+          '<p class="muted-text" style="margin:0">When GitHub cannot vouch, an authorized payout wallet reaches Payouts, Inbox notices, payout consent, and wallet sign-in settings.</p>' +
+          '<div><button type="button" class="btn btn-secondary btn-sm" data-action="quick-signin-wallet" data-proto-id="login-wallet-btn">Sign message with MetaMask / Phantom</button></div>' +
+          "</section>") +
+      "</main>"
+    );
+  }
+
+  // ---------------- VIEW: ADMIN ----------------
+  function renderAdmin() {
+    var session = currentSession();
+    if (session.status !== "signedIn") {
+      return (
+        '<main class="shell-lg page-main" data-proto-id="view-admin">' +
+        '<div class="page-header"><h1 class="page-title">' + iconSvg("shield", 26) + " Admin</h1></div>" +
+        renderSignInInPlace("Sign in with an administrator GitHub account.") +
+        "</main>"
+      );
+    }
+    if (!session.admin) {
+      return (
+        '<main class="shell-lg page-main" data-proto-id="view-admin-denied">' +
+        '<div class="page-header"><h1 class="page-title">' + iconSvg("shield", 26) + " Admin</h1></div>" +
+        '<div class="alert alert-destructive" role="alert">' + iconSvg("lock", 16) + " Admins only</div>" +
+        "</main>"
+      );
+    }
+
+    var isFees = state.adminTab === "fees";
+    return (
+      '<main class="shell-lg page-main" data-proto-id="view-admin">' +
+      '<div class="page-header"><h1 class="page-title">' + iconSvg("shield", 26) + " Admin</h1></div>" +
+      '<nav class="nav-tabs" aria-label="Administration" data-proto-id="admin-tabs">' +
+      '<button type="button" class="nav-tab" aria-selected="' + String(!isFees) + '" data-action="admin-tab" data-tab="projects" data-proto-id="admin-tab-projects">Projects</button>' +
+      '<button type="button" class="nav-tab" aria-selected="' + String(isFees) + '" data-action="admin-tab" data-tab="fees" data-proto-id="admin-tab-fees">Fee conversions</button>' +
+      "</nav>" +
+      (isFees
+        ? '<section class="card-panel" data-proto-id="admin-fee-conversions"><h2 class="section-h2">Fee conversions</h2>' +
+          '<div class="table-wrap"><table class="data-table"><thead><tr><th>ID</th><th>Chain</th><th>From</th><th>To</th><th>Route</th><th>Status</th></tr></thead><tbody>' +
+          DATA.adminQueue.feeConversions
+            .map(function (fc) {
+              return '<tr><td class="mono">' + esc(fc.id) + "</td><td>" + esc(fc.chain) + '</td><td class="mono">' + esc(fc.fromAmount) + '</td><td class="mono">' + esc(fc.toAmount) + "</td><td>" + esc(fc.route) + '</td><td><span class="chip ' + (fc.status === "Settled" ? "chip-ok" : "chip-warn") + '">' + esc(fc.status) + "</span></td></tr>";
+            })
+            .join("") +
+          "</tbody></table></div></section>"
+        : '<section class="card-panel" data-proto-id="admin-applications"><h2 class="section-h2">Activation clearance &amp; vetting</h2>' +
+          '<div class="table-wrap"><table class="data-table"><thead><tr><th>Repository</th><th>Applicant</th><th>Slopbot</th><th>Security</th><th>Status</th><th>Action</th></tr></thead><tbody>' +
+          DATA.adminQueue.applications
+            .map(function (app) {
+              return (
+                '<tr><td class="mono">' + esc(app.repo) + "</td><td>@" + esc(app.applicant) + '</td><td><span class="chip chip-ok">' + esc(app.slopbot) + '</span></td><td><span class="chip ' + (app.security === "Verified" ? "chip-ok" : "chip-warn") + '">' + esc(app.security) + "</span></td>" +
+                "<td>" + esc(app.status) + "</td>" +
+                '<td><button type="button" class="btn btn-xs" data-action="approve-app" data-id="' + esc(app.id) + '">' + (app.status === "Cleared" ? "Cleared" : "Approve") + "</button></td></tr>"
+              );
+            })
+            .join("") +
+          "</tbody></table></div></section>" +
+          '<section class="card-panel" data-proto-id="admin-incomplete-assessments"><h2 class="section-h2">Incomplete assessments</h2>' +
+          '<div class="table-wrap"><table class="data-table"><thead><tr><th>Pull request</th><th>Reason</th><th class="num-col">Attempts</th><th>Queued</th></tr></thead><tbody>' +
+          DATA.adminQueue.incompleteAssessments
+            .map(function (ia) {
+              return '<tr><td class="mono">' + esc(ia.pr) + "</td><td>" + esc(ia.reason) + '</td><td class="num-col">' + ia.attempts + '</td><td class="muted-text">' + esc(ia.queuedAt) + "</td></tr>";
+            })
+            .join("") +
+          "</tbody></table></div></section>") +
+      "</main>"
+    );
+  }
+
+  function renderNotFound() {
+    return (
+      '<main class="shell-md page-main" data-proto-id="view-not-found">' +
+      '<h1 class="page-title">Page not found</h1>' +
+      '<p class="muted-text">This address does not name a Slop page.</p>' +
+      '<div><a href="#home" class="btn btn-sm">Back to home</a></div>' +
+      "</main>"
+    );
+  }
+
+  function renderMain() {
+    switch (state.route) {
+      case "home": return renderHome();
+      case "project": return renderProjectDetail();
+      case "security-program": return renderSecurityProgram();
+      case "new-project": return renderNewProject();
+      case "manage-project": return renderManageProject();
+      case "points": return renderPoints();
+      case "sponsors": return renderSponsors();
+      case "cycles": return renderCycles();
+      case "cycle-detail": return renderCycleDetail();
+      case "how-it-works": return renderHowItWorks();
+      case "account": return renderAccount();
+      case "earnings": return renderPayouts();
+      case "inbox": return renderInbox();
+      case "security": return renderSecurityCases();
+      case "fee": return renderFee(false);
+      case "fee-report": return renderFee(true);
+      case "requested": return renderRequested();
+      case "record": return renderRecord();
+      case "profile": return renderProfile();
+      case "login": return renderLogin();
+      case "admin": return renderAdmin();
+      default: return renderNotFound();
+    }
+  }
+
+  // ---------------- UNOBTRUSIVE PROTOTYPE SCENARIO DOCK ----------------
+  function renderProtoDock() {
+    var routes = [
+      ["#home", "Home (/)"],
+      ["#projects/eliza", "Project: elizaOS (Vaulted)"],
+      ["#projects/asi", "Project: ASI (Promised $CREDIT)"],
+      ["#projects/dafny-bridge", "Project: Dafny Bridge (PoolWithdrawn)"],
+      ["#projects/eliza/security", "Security Program (/projects/eliza/security)"],
+      ["#projects/new", "Add a Project (/projects/new)"],
+      ["#projects/eliza/manage", "Manage Project (/projects/eliza/manage)"],
+      ["#points", "Contributors (/points)"],
+      ["#sponsors", "Fund a Project (/sponsors)"],
+      ["#cycles", "Payment Cycles (/cycles)"],
+      ["#cycles/eliza/2026-11", "Cycle Detail (eliza · 2026-11)"],
+      ["#how-it-works", "How It Works (/how-it-works)"],
+      ["#requested", "Requested Repos (/requested)"],
+      ["#record", "Public Record (/record)"],
+      ["#contributors/octocat", "Contributor Profile (/contributors/octocat)"],
+      ["#account", "Settings & Collect Traces (/account)"],
+      ["#earnings", "Payouts (/earnings)"],
+      ["#inbox", "Inbox (/inbox)"],
+      ["#security", "Security Cases (/security)"],
+      ["#fee/elizaOS/eliza/4821", "PR Submission Fee (/fee/...)"],
+      ["#fee/report/sc_9f2a8c41b0e7", "Report Deposit (/fee/report/...)"],
+      ["#login", "Log in (/login)"],
+      ["#admin", "Admin Console (/admin)"],
+      ["#unknown-path", "404 Not Found"],
+    ];
+
+    var currentHash = window.location.hash || "#" + state.route;
+
+    return (
+      '<aside class="proto-dock" aria-label="Prototype scenario controls" data-proto-id="proto-toolbar">' +
+      (state.protoOpen
+        ? '<div class="proto-panel">' +
+          '<div class="row-between"><strong>Prototype scenarios</strong><button type="button" class="icon-btn" data-action="toggle-proto" aria-label="Close">' + iconSvg("x", 14) + "</button></div>" +
+          '<div class="proto-group"><span class="proto-group-label">Route</span>' +
+          '<select class="proto-select" data-bind="proto-route" data-proto-id="proto-route-select">' +
+          routes.map(function (r) { return '<option value="' + r[0] + '"' + (currentHash === r[0] ? " selected" : "") + ">" + r[1] + "</option>"; }).join("") +
+          "</select></div>" +
+          '<div class="proto-group"><span class="proto-group-label">Session</span><div class="proto-seg">' +
+          [["admin", "Admin"], ["contributor", "Contributor"], ["wallet", "Wallet-only"], ["signedOut", "Signed out"]].map(function (s) {
+            return '<button type="button" class="' + (state.sessionKey === s[0] ? "active" : "") + '" data-action="set-session" data-val="' + s[0] + '">' + s[1] + "</button>";
+          }).join("") +
+          "</div></div>" +
+          '<div class="proto-group"><span class="proto-group-label">Data state</span><div class="proto-seg">' +
+          [["happy", "Happy"], ["loading", "Loading"], ["empty", "Empty"], ["stale", "Stale"], ["error", "Error"]].map(function (d) {
+            return '<button type="button" class="' + (state.dataMode === d[0] ? "active" : "") + '" data-action="set-data" data-val="' + d[0] + '">' + d[1] + "</button>";
+          }).join("") +
+          "</div></div>" +
+          '<div class="proto-group"><span class="proto-group-label">Theme &amp; Motion &amp; Host</span><div class="proto-seg">' +
+          '<button type="button" class="' + (state.theme === "dark" ? "active" : "") + '" data-action="set-theme" data-val="dark">Dark</button>' +
+          '<button type="button" class="' + (state.theme === "light" ? "active" : "") + '" data-action="set-theme" data-val="light">Light</button>' +
+          '<button type="button" class="' + (state.reducedMotion ? "active" : "") + '" data-action="toggle-motion">Reduced motion</button>' +
+          '<button type="button" class="' + (state.host === "slop.tech" ? "active" : "") + '" data-action="toggle-host">' + esc(state.host) + "</button>" +
+          "</div></div>" +
+          "</div>"
+        : "") +
+      '<button type="button" class="proto-pill" data-action="toggle-proto" data-proto-id="proto-toggle-btn">' +
+      iconSvg("sliders", 14) +
+      "<span>Scenarios · " + esc(state.sessionKey) + " · " + esc(state.dataMode) + "</span>" +
+      "</button></aside>"
+    );
+  }
+
+  function render() {
+    var root = document.documentElement;
+    root.classList.toggle("dark", state.theme === "dark");
+    root.classList.toggle("light", state.theme === "light");
+    root.classList.toggle("reduced-motion", state.reducedMotion);
+
+    var mount = document.getElementById("app");
+    if (!mount) return;
+    mount.innerHTML =
+      '<div class="app-frame">' +
+      renderHeader() +
+      renderMain() +
+      renderFooter() +
+      renderProtoDock() +
+      "</div>";
+  }
+
+  // Event delegation
+  document.addEventListener("click", function (ev) {
+    var el = ev.target.closest("[data-action]");
+    if (!el) {
+      if (state.accountMenuOpen && !ev.target.closest(".account-menu-wrap")) {
+        state.accountMenuOpen = false;
+        render();
+      }
+      return;
+    }
+    var action = el.getAttribute("data-action");
+    if (action === "toggle-account-menu") {
+      state.accountMenuOpen = !state.accountMenuOpen;
+      render();
+    } else if (action === "sign-out") {
+      state.sessionKey = "signedOut";
+      state.accountMenuOpen = false;
+      showToast("Signed out");
+      render();
+    } else if (action === "quick-signin-contributor") {
+      state.sessionKey = "contributor";
+      showToast("Signed in as @octocat");
+      render();
+    } else if (action === "quick-signin-admin") {
+      state.sessionKey = "admin";
+      showToast("Signed in as @shawmakesmagic (Admin)");
+      render();
+    } else if (action === "quick-signin-wallet") {
+      state.sessionKey = "wallet";
+      showToast("Signed in with payout wallet (restricted session)");
+      render();
+    } else if (action === "dismiss-notice") {
+      state.noticeDismissed = true;
+      render();
+    } else if (action === "set-journey") {
+      var j = el.getAttribute("data-journey");
+      if (j && j !== state.journey) {
+        state.journey = j;
+        state.copyState = "ready";
+        startCampaignLoop();
+        render();
+      }
+    } else if (action === "copy-prompt") {
+      triggerCopy(el.getAttribute("data-prompt") || "");
+    } else if (action === "open-agent") {
+      var ag = el.getAttribute("data-agent");
+      triggerCopy(el.getAttribute("data-prompt") || "");
+      showToast("Opening " + ag + " + copied prompt");
+    } else if (action === "community-prev") {
+      state.communityPage = Math.max(1, state.communityPage - 1);
+      render();
+    } else if (action === "community-next") {
+      state.communityPage += 1;
+      render();
+    } else if (action === "toggle-proto") {
+      state.protoOpen = !state.protoOpen;
+      render();
+    } else if (action === "set-session") {
+      state.sessionKey = el.getAttribute("data-val");
+      render();
+    } else if (action === "set-data" || action === "set-data-happy") {
+      state.dataMode = action === "set-data-happy" ? "happy" : el.getAttribute("data-val");
+      render();
+    } else if (action === "set-theme") {
+      state.theme = el.getAttribute("data-val");
+      render();
+    } else if (action === "toggle-motion") {
+      state.reducedMotion = !state.reducedMotion;
+      if (state.route === "home") startCampaignLoop();
+      render();
+    } else if (action === "toggle-host") {
+      state.host = state.host === "slop.cash" ? "slop.tech" : "slop.cash";
+      render();
+    } else if (action === "setup-step") {
+      state.setup.step = Number(el.getAttribute("data-step"));
+      render();
+    } else if (action === "setup-reward-mode") {
+      state.setup.rewardMode = el.getAttribute("data-mode");
+      if (state.setup.rewardMode !== "monthly-pool") state.setup.honorSystem = false;
+      render();
+    } else if (action === "toggle-setup-field") {
+      var sf = el.getAttribute("data-field");
+      state.setup[sf] = !state.setup[sf];
+      render();
+    } else if (action === "cycle-readiness") {
+      var rk = el.getAttribute("data-key");
+      var order = ["Ready", "Missing", "Refused"];
+      var cur = order.indexOf(state.setup.readiness[rk]);
+      state.setup.readiness[rk] = order[(cur + 1) % order.length];
+      render();
+    } else if (action === "publish-setup") {
+      state.setup.published = true;
+      showToast("Project listing published");
+      render();
+    } else if (action === "toggle-manage-field") {
+      var mf = el.getAttribute("data-field");
+      state.manage[mf] = !state.manage[mf];
+      render();
+    } else if (action === "save-manage") {
+      state.manage.savedNotice = "Changes published. Maintainer share takes effect next month; other changes are live now.";
+      showToast("Settings saved");
+      render();
+    } else if (action === "submit-report") {
+      if (!state.reportForm.title.trim() || !state.reportForm.summary.trim()) {
+        state.reportForm.error = "Enter a finding title and reproduction summary.";
+        render();
+      } else {
+        state.reportForm.error = "";
+        state.reportForm.submitted = true;
+        showToast("Confidential report submitted");
+        render();
+      }
+    } else if (action === "clear-cycle-filters") {
+      state.cycleFilter = { project: "", month: "", state: "" };
+      render();
+    } else if (action === "toggle-activity-email") {
+      state.activityEmail = !state.activityEmail;
+      render();
+    } else if (action === "toggle-digest-email") {
+      state.digestEmail = !state.digestEmail;
+      render();
+    } else if (action === "toggle-wallet-signin") {
+      state.walletSignInEnabled = !state.walletSignInEnabled;
+      render();
+    } else if (action === "toggle-wallet-change") {
+      state.wallets.pendingChange = !state.wallets.pendingChange;
+      render();
+    } else if (action === "confirm-wallet-change") {
+      state.wallets.evm = "0x91Aa340e82F19B77c401eF5541aB80217c42E901";
+      state.wallets.pendingChange = false;
+      showToast("EVM wallet updated");
+      render();
+    } else if (action === "connect-solana") {
+      state.wallets.solana = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU";
+      showToast("Solana wallet connected");
+      render();
+    } else if (action === "more-traces") {
+      state.tracesVisible = DATA.traces.length;
+      render();
+    } else if (action === "authorize-payout") {
+      var aid = el.getAttribute("data-id");
+      DATA.payouts.monthlyAwards.forEach(function (a) {
+        if (a.id === aid) a.consented = true;
+      });
+      showToast("Payout authorized");
+      render();
+    } else if (action === "claim-referral") {
+      var code = el.getAttribute("data-code");
+      DATA.payouts.referrals.forEach(function (r) {
+        if (r.code === code) r.claimed = true;
+      });
+      showToast("Referral claim submitted");
+      render();
+    } else if (action === "ack-notice") {
+      var nid = el.getAttribute("data-id");
+      DATA.inboxNotices.forEach(function (n) {
+        if (n.id === nid) {
+          n.acknowledged = true;
+          n.unread = false;
+        }
+      });
+      showToast("Private case notice acknowledged");
+      render();
+    } else if (action === "mark-read") {
+      var mid = el.getAttribute("data-id");
+      DATA.inboxNotices.forEach(function (n) {
+        if (n.id === mid) n.unread = false;
+      });
+      render();
+    } else if (action === "set-fee-state") {
+      state.feeState = el.getAttribute("data-state");
+      state.feePayOpen = false;
+      render();
+    } else if (action === "toggle-fee-pay") {
+      state.feePayOpen = !state.feePayOpen;
+      render();
+    } else if (action === "mark-fee-paid") {
+      state.feeState = "Recorded";
+      state.feePayOpen = false;
+      showToast("Deposit recorded on chain");
+      render();
+    } else if (action === "flag-repo") {
+      var inp = document.getElementById("flag-repo-input");
+      var val = (inp ? inp.value : "").trim();
+      if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(val)) {
+        showToast("Enter a repository as owner/name");
+        return;
+      }
+      DATA.requestedRepos.unshift({ repo: val, contributors: 1, lastFlagged: "Just now", flaggedByMe: true });
+      showToast("Flagged " + val);
+      render();
+    } else if (action === "toggle-flag-repo") {
+      var rn = el.getAttribute("data-repo");
+      DATA.requestedRepos.forEach(function (r) {
+        if (r.repo === rn) {
+          r.flaggedByMe = !r.flaggedByMe;
+          r.contributors += r.flaggedByMe ? 1 : -1;
+        }
+      });
+      render();
+    } else if (action === "admin-tab") {
+      state.adminTab = el.getAttribute("data-tab");
+      render();
+    } else if (action === "approve-app") {
+      var apId = el.getAttribute("data-id");
+      DATA.adminQueue.applications.forEach(function (a) {
+        if (a.id === apId) a.status = "Cleared";
+      });
+      showToast("Application approved for activation");
+      render();
+    }
+  });
+
+  document.addEventListener("input", function (ev) {
+    var bind = ev.target.getAttribute("data-bind");
+    if (!bind) return;
+    var val = ev.target.value;
+    if (bind === "contrib-query") {
+      state.contributorQuery = val;
+      render();
+      var inp = document.getElementById("contrib-search");
+      if (inp) { inp.focus(); inp.setSelectionRange(val.length, val.length); }
+    } else if (bind === "setup-repo") {
+      state.setup.repo = val;
+    } else if (bind === "setup-name") {
+      state.setup.name = val;
+    } else if (bind === "setup-desc") {
+      state.setup.description = val;
+    } else if (bind === "setup-amount") {
+      state.setup.monthlyAmount = val;
+      if (Number(val) <= 0 && !state.setup.honorSystem) render();
+    } else if (bind === "setup-bounty") {
+      state.setup.bountyAmount = val;
+    } else if (bind === "manage-headline") {
+      state.manage.headline = val;
+      render();
+    } else if (bind === "manage-cap") {
+      state.manage.intakeCap = val;
+      render();
+    } else if (bind === "manage-share") {
+      state.manage.maintainerShare = val;
+      render();
+    } else if (bind === "manage-branch") {
+      state.manage.integrationBranch = val;
+      render();
+    } else if (bind === "report-title") {
+      state.reportForm.title = val;
+    } else if (bind === "report-summary") {
+      state.reportForm.summary = val;
+    }
+  });
+
+  document.addEventListener("change", function (ev) {
+    var bind = ev.target.getAttribute("data-bind");
+    if (!bind) return;
+    var val = ev.target.value;
+    if (bind === "proto-route") {
+      go(val);
+    } else if (bind === "cf-project") {
+      state.cycleFilter.project = val;
+      render();
+    } else if (bind === "cf-month") {
+      state.cycleFilter.month = val;
+      render();
+    } else if (bind === "cf-state") {
+      state.cycleFilter.state = val;
+      render();
+    } else if (bind === "setup-asset") {
+      state.setup.asset = val;
+      render();
+    } else if (bind === "report-severity") {
+      state.reportForm.severity = val;
+    }
+  });
+
+  window.addEventListener("hashchange", function () {
+    applyRoute(window.location.hash);
+  });
+
+  document.addEventListener("DOMContentLoaded", function () {
+    var defaultRoute = document.body.getAttribute("data-default-route") || "#home";
+    applyRoute(window.location.hash || defaultRoute);
+  });
+})();

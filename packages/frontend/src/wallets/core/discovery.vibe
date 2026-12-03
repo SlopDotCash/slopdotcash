@@ -3,6 +3,7 @@ import type { Wallet } from "@wallet-standard/base"
 import { type Consent, type Event as ConsentEvent, Machine as ConsentMachine, discovery, machine as consentMachineOf, trusted } from "../../../gen/frontend__walletConsent.effect.vibe"
 import { legacySolanaOffered, solanaBinds, solanaFunds, solanaQualifies } from "../../../gen/frontend__wallets.effect.vibe"
 import { type Announcement, type Eip1193, type LegacySolana, type ProviderFeed, type WalletSource, browserSource, shownIcon, standardShape } from "./injected.ts"
+import { signedIn } from "../../sender.auth.vibe"
 
 export type Family = "evm" | "solana"
 
@@ -96,7 +97,7 @@ export function walletChoiceOver(source: WalletSource) {
     const lock = try Semaphore.make(1)
 
     effect function tell(event: ConsentEvent) {
-      consent.send(event, discovery) catch () => undefined
+      consent.send(event, signedIn(discovery)) catch () => undefined
     }
 
     effect function announced(entry: Announcement) {
@@ -190,7 +191,7 @@ export function walletChoiceServicesOver(source: WalletSource) {
 export const walletChoiceServices = walletChoiceServicesOver(browserSource)
 
 export effect function sendConsent(event: ConsentEvent, by: number) {
-  return try (try ConsentMachine).send(event, by)
+  return try (try ConsentMachine).send(event, signedIn(by))
 }
 
 export effect function consentState() {

@@ -2,6 +2,7 @@
 import { type Actor, type Environment, type Event, type Release, initial, machineOver } from "../../../gen/operations__release.effect.vibe"
 import type { Actor as LockActor } from "../../../gen/operations__publicationLock.effect.vibe"
 import { type LockRecord, lockRecord } from "../../publicationLock/lock.vibe"
+import { signedIn } from "../../sender.auth.vibe"
 
 export error ReleaseRefused { step: string; phase: string }
 
@@ -21,7 +22,7 @@ export effect function startRun(environment: Environment, by: Actor) {
   const machine = try machineOver(() => Ref.get(held), (next) => Ref.set(held, next))
   const ids = try Ref.make(new Map<string, number>())
   effect function sendAs(event: Event, sender: Actor) {
-    return machine.send(event, sender) catch effect (error) => {
+    return machine.send(event, signedIn(sender)) catch effect (error) => {
       throw new ReleaseRefused({ step: event.type, phase: error.state.phase })
     }
   }

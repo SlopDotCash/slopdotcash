@@ -1,6 +1,7 @@
 // spec/settlement/signer.md, "Story: Journal one binding intent and keep both possible winners"; spec/settlement/signer.md, "A binding needs the account's current intent and the wallet's own signature"; spec/settlement/signer.md, "Both possible winners stay retained"
 import { type Binding, type Event, apply, decodeEvent, decodeState, initial } from "../../gen/settlement__signer.effect.vibe"
 import { type Entries, JournalValueInvalid } from "./journal.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 export interface BindingRecord {
   readonly state: Binding
@@ -59,7 +60,7 @@ export function withAuthority(record: BindingRecord, address: string) {
 
 export effect function advance(entries: Entries, key: string, record: BindingRecord, steps: ReadonlyArray<Step>) {
   let state = record.state
-  for (const step of steps) state = try apply(state, step.event, step.by)
+  for (const step of steps) state = try apply(state, step.event, signedIn(step.by))
   const next = { ...record, state } satisfies BindingRecord
   try entries.put(stateKey(key), { schema: "binding-state-v1", state: next.state, transactions: next.transactions, authorities: next.authorities })
   return next

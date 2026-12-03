@@ -6,6 +6,7 @@ import { BindingAttempts } from "@repo/ports/settlement"
 import { type Binding, type CaseAccess, type Consent, type Deployment, type Event, type EvmConsentSignature, type PaymentEvidence, type SolanaGeneration, type NotAState, apply, decodeState, solanaClaim } from "../../gen/backend__bindingConsent.effect.vibe"
 import type { WalletChain } from "../../gen/backend__wallets.effect.vibe"
 import { type Context, type Loaded as Partition, claimAt, loadPartition, positionOf } from "../wallets/store.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 schema ConsentRow {
   readonly claim_id: string
@@ -205,7 +206,7 @@ effect function decide<X>(loaded: Loaded<X>, steps: ReadonlyArray<Step>) {
   let state = loaded.state
   const writes: Statement[] = []
   for (const step of steps) {
-    const next = try apply(state, step.event, step.by)
+    const next = try apply(state, step.event, signedIn(step.by))
     writes.push(...(try writesOf(loaded, state, step)))
     state = next
   }
