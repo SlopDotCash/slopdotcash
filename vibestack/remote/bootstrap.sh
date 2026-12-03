@@ -111,7 +111,7 @@ cmd_bootstrap() {
   fi
   # Services and `systemd-run --user` need a user manager that outlives SSH sessions.
   if command -v loginctl >/dev/null && [ -d /run/systemd/system ]; then
-    sudo -n loginctl enable-linger "$USER" >/dev/null 2>&1 || true
+    sudo -n loginctl enable-linger "${USER:-$(id -un)}" >/dev/null 2>&1 || true
   fi
   # Mirror the laptop's home path (e.g. /Users/me) so worktree paths match.
   if [ -n "$laptop_home" ] && [[ "$laptop_home" =~ ^/[A-Za-z0-9._/-]+$ ]] && [ ! -w "$laptop_home" ]; then
