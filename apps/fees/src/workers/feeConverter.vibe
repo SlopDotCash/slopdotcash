@@ -49,6 +49,7 @@ import { feeSolana } from "../solana/client.vibe"
 import { type KeptSubmissionFee, keptFees } from "../submissionFee/income.vibe"
 
 import { errorText } from "../kernels/verified.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 export interface Env extends FeeVars, FeeSecrets {
   readonly FEE_DB: D1Database
@@ -156,9 +157,9 @@ effect function keptOf(escrows: ReadonlyArray<string>) {
 }
 
 effect function creditKept(flow: Machine.Shape, keptFee: KeptFee) {
-  const observed = flow.send({ type: "observeKeptFee", keptFee }, "Worker") catch () => undefined
+  const observed = flow.send({ type: "observeKeptFee", keptFee }, signedIn("Worker")) catch () => undefined
   if (observed === undefined) return false
-  const credited = flow.send({ type: "creditKeptFee", deposit: keptFee.deposit, chainTime: keptFee.chainTime }, "Worker") catch () => undefined
+  const credited = flow.send({ type: "creditKeptFee", deposit: keptFee.deposit, chainTime: keptFee.chainTime }, signedIn("Worker")) catch () => undefined
   return credited !== undefined
 }
 
@@ -170,9 +171,9 @@ effect function creditedKept(network: Network, names: Names, wallet: string, fee
   const start: FeeFlow = { ...flowStart, fee: { ...flowStart.fee, network }, buyback: { ...flowStart.buyback, source: network } }
   const held = try Ref.make(start)
   const flow = try machineOver(() => Ref.get(held), (next) => Ref.set(held, next))
-  try flow.send({ type: "addToken", asset: "TargetStable" }, "Worker")
+  try flow.send({ type: "addToken", asset: "TargetStable" }, signedIn("Worker"))
   const now = try Clock.currentTimeMillis
-  if (canAdvanceBuybackClock(try flow.get(), now, "Worker")) try flow.send({ type: "advanceBuybackClock", now }, "Worker")
+  if (canAdvanceBuybackClock(try flow.get(), now, "Worker")) try flow.send({ type: "advanceBuybackClock", now }, signedIn("Worker"))
   const credited: Array<KeptSubmissionFee> = []
   for (const fee of fees) {
     if ((usdc !== undefined && !sameAddress(network, fee.token, usdc)) || !sameAddress(network, fee.keptTo, wallet)) continue

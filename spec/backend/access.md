@@ -7,7 +7,8 @@ individually; current ownership or original application authorship never
 establishes responsibility. A moderator decides the account bans on a
 project's confirmed-malicious result, naming the responsible accounts in that
 decision. Each ban is its own permanent record and is released only by a
-moderator's account reinstatement decision on the account's open appeal, by a
+moderator's account reinstatement decision on the account's open appeal or
+the project's open reinstatement request, by a
 moderator other than the one who banned; one decision may release several
 bans. Project reinstatement never releases an account. A moderator decides a
 ban appeal directly: there is no Slopbot triage of an account-ban appeal

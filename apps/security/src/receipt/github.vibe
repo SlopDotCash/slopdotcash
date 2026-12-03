@@ -34,8 +34,12 @@ function packagesOf(value: unknown) {
 }
 
 export function privateReportOf(value: unknown): PrivateReport | undefined {
+  return record(record(value)?.submission) === undefined ? undefined : advisoryOf(value)
+}
+
+function advisoryOf(value: unknown): PrivateReport | undefined {
   const advisory = record(value)
-  if (advisory === undefined || record(advisory.submission) === undefined) return undefined
+  if (advisory === undefined) return undefined
   const author = record(advisory.author)
   const ghsa = advisory.ghsa_id
   const created = typeof advisory.created_at === "string" ? Date.parse(advisory.created_at) : Number.NaN
@@ -49,16 +53,42 @@ export function privateReportOf(value: unknown): PrivateReport | undefined {
     state: typeof advisory.state === "string" ? advisory.state : null,
     createdAt: new Date(created).toISOString(),
     author: { githubId: String(id), login },
-    report: {
-      summary: text(advisory.summary, 1024),
-      description: description.slice(0, maxDescription),
-      severity: typeof advisory.severity === "string" ? advisory.severity : null,
-      cvss: null,
-      cweIds: Array.isArray(advisory.cwe_ids) ? advisory.cwe_ids.filter((cwe): cwe is string => typeof cwe === "string").slice(0, 20) : [],
-      packages: packagesOf(advisory.vulnerabilities),
-    },
+    report: reportFields(advisory),
     referenceLines: description.split(/\r?\n/u).map((line) => line.trim()).filter((line) => line.startsWith(referencePrefix)),
   }
+}
+
+function reportFields(advisory: Readonly<Record<string, unknown>>): AnalysisReport {
+  const description = typeof advisory.description === "string" ? advisory.description : ""
+  return {
+    summary: text(advisory.summary, 1024),
+    description: description.slice(0, maxDescription),
+    severity: typeof advisory.severity === "string" ? advisory.severity : null,
+    cvss: null,
+    cweIds: Array.isArray(advisory.cwe_ids) ? advisory.cwe_ids.filter((cwe): cwe is string => typeof cwe === "string").slice(0, 20) : [],
+    packages: packagesOf(advisory.vulnerabilities),
+  }
+}
+
+export function recordedReportOf(value: unknown, ghsa: string): AnalysisReport | undefined {
+  const advisory = record(value)
+  if (advisory === undefined || advisory.ghsa_id !== ghsa) return undefined
+  const report = reportFields(advisory)
+  return report.summary.length === 0 && report.description.length === 0 ? undefined : report
+}
+
+export function privateReportProblem(value: unknown, requireSubmission = true): string | undefined {
+  const advisory = record(value)
+  if (advisory === undefined) return `answer is ${Array.isArray(value) ? "an array" : value === null ? "null" : typeof value}`
+  if (requireSubmission && record(advisory.submission) === undefined) return `submission is ${advisory.submission === null ? "null" : typeof advisory.submission}`
+  if (typeof advisory.ghsa_id !== "string" || !ghsaPattern.test(advisory.ghsa_id)) return "ghsa_id is not an advisory id"
+  if (typeof advisory.created_at !== "string" || !Number.isFinite(Date.parse(advisory.created_at))) return "created_at is not a date"
+  const author = record(advisory.author)
+  if (author === undefined) return `author is ${advisory.author === null ? "null" : typeof advisory.author}`
+  if (author.type !== "User") return `author.type is ${typeof author.type === "string" ? author.type.slice(0, 40) : typeof author.type}`
+  if (typeof author.id !== "number" || !Number.isSafeInteger(author.id) || author.id <= 0) return "author.id is not a positive integer"
+  if (typeof author.login !== "string" || !loginPattern.test(author.login)) return "author.login is not a GitHub login"
+  return undefined
 }
 
 effect function advisoryReader(owner: string, name: string) {
@@ -160,8 +190,8 @@ export effect function advisoryReport(repository: string, ghsa: string) {
       try Effect.logError(`security advisory read failed for ${ghsa}: ${failureShape(read.cause)}`)
       return undefined
     }
-    const report = privateReportOf(read.value)?.report
-    if (report === undefined) try Effect.logError(`security advisory read for ${ghsa}: GitHub's answer is not a readable private report`)
+    const report = recordedReportOf(read.value, ghsa)
+    if (report === undefined) try Effect.logError(`security advisory read for ${ghsa}: GitHub's answer is not a readable advisory (${record(read.value)?.ghsa_id === ghsa ? "summary and description are empty" : "ghsa_id does not match"}; keys ${Object.keys(record(read.value) ?? {}).sort().join(",").slice(0, 400)})`)
     return report
   }
 }

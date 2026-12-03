@@ -4,7 +4,7 @@ import { sha256Hex } from "@repo/platform/crypto"
 import { ConstraintViolation, D1, RowMismatch, type Statement, decoded, first, sql } from "@repo/platform/d1"
 import { type Aggregate, type Rows, load, update } from "@repo/platform/stored"
 import type { Amount } from "../../gen/settlement__money.ts"
-import { type Accrual, type AccrualRecord, type Attribution, type Event, type Filing, type Payout, type RootEntry, type Wallet, type NotAState, actorAccrued, apply, decodeEvent, decodeState, firstPeriod, initial, poolCap, projectCap, rateFor, totalAccrued, windowEnd } from "../../gen/settlement__referralAccrual.effect.vibe"
+import { type Accrual, type AccrualRecord, type Attribution, type Event, type Filing, type Payout, type Rejected, type RootEntry, type Wallet, type NotAState, actorAccrued, apply, decodeEvent, decodeState, firstPeriod, initial, poolCap, projectCap, rateFor, totalAccrued, windowEnd } from "../../gen/settlement__referralAccrual.effect.vibe"
 import { fromAmount, parseBaseUnits, toAmount } from "../kernels/amounts.ts"
 import { formatPeriod, parsePeriod } from "../kernels/calendar.ts"
 import type { Accruing } from "./config.vibe"
@@ -12,6 +12,7 @@ import { type FileAccrual, type FileMode, RULE_VERSION, type ReferrerTotal, asse
 import { type StoredOutcome, countsTowardTotals, modelOutcome, rowConsistent, storedOutcome } from "./judge.ts"
 import { calendarDate, closedBy, isoOfDate, ordinalOf, periodOf, periodOfInstant } from "./periods.ts"
 import type { ReferralAttribution } from "@repo/ports/backend"
+import { signedIn } from "../sender.auth.vibe"
 import type { Snapshot, SourceRow } from "./source.vibe"
 
 export const leaseMillis = 10 * 60 * 1000
@@ -240,13 +241,13 @@ function setupOf(book: Book): Setup {
   return { mode: book.mode, start: book.state, projects: book.projects }
 }
 
-export effect function programSetup(accruing: Accruing, mode: "DryRun" | "Posting", attributions: ReadonlyArray<ReferralAttribution>) {
-  const configured = try apply(initial, { type: "configure", tokenUnit: accruing.tokenUnit, verified: accruing.verified }, owner)
-  const ready = try apply(configured, { type: "enableDryRun", reactivationApproved: accruing.reactivationApproved }, owner)
+export effect function programSetup(accruing: Accruing, mode: "DryRun" | "Posting", attributions: ReadonlyArray<ReferralAttribution>): Setup!Rejected {
+  const configured = try apply(initial, { type: "configure", tokenUnit: accruing.tokenUnit, verified: accruing.verified }, signedIn(owner))
+  const ready: Accrual = try apply(configured, { type: "enableDryRun", reactivationApproved: accruing.reactivationApproved }, signedIn(owner))
   const sorted = [...attributions].sort((left, right) => (left.projectId < right.projectId ? -1 : left.projectId > right.projectId ? 1 : 0))
   const projects = new Map(sorted.map((entry, index) => [entry.projectId, index + 1]))
   const referred = sorted.map((entry, index) => ({ project: index + 1, applicant: Number(entry.applicantGithubId), steward: Number(entry.stewardGithubId), referrer: Number(entry.referrerGithubId) }) satisfies Attribution)
-  return { mode: mode === "Posting" ? "live" : "dry_run", start: { ...ready, attributions: referred }, projects } satisfies Setup
+  return { mode: mode === "Posting" ? "live" : "dry_run", start: { ...ready, attributions: referred }, projects }
 }
 
 export function blankSetup(projects: ReadonlyMap<string, number>): Setup {
@@ -265,8 +266,9 @@ export effect function decodeLedgerEvent(raw: unknown) {
   return try decodeEvent(raw)
 }
 
-export effect function applyToBook(book: Book, event: Event, by: string) {
-  return { ...book, state: try apply(book.state, event, by) } satisfies Book
+export effect function applyToBook(book: Book, event: Event, by: string): Book!Rejected {
+  const state: Accrual = try apply(book.state, event, signedIn(by))
+  return { ...book, state }
 }
 
 export effect function acquireLease(runId: string) {
@@ -310,7 +312,8 @@ export effect function beginMonth(book: Book, snapshot: Snapshot, runId: string)
     leaseId: runId,
     leaseCurrent: try leaseHeld(runId),
   }
-  return { ...book, state: try apply(book.state, event, job), payoutIds, sources } satisfies Book
+  const state: Accrual = try apply(book.state, event, signedIn(job))
+  return { ...book, state, payoutIds, sources } satisfies Book
 }
 
 export effect function accrueNext(book: Book) {
@@ -424,7 +427,7 @@ effect function filingWrites(book: Book, next: Accrual, runId: string, now: stri
 }
 
 export effect function fileMonth(book: Book, wallets: ReadonlyArray<Wallet>, runId: string) {
-  const next = try apply(book.state, { type: "fileMonth", wallets: [...wallets], leaseId: runId, leaseCurrent: try leaseHeld(runId) }, job)
+  const next = try apply(book.state, { type: "fileMonth", wallets: [...wallets], leaseId: runId, leaseCurrent: try leaseHeld(runId) }, signedIn(job))
   const writes = try filingWrites(book, next, runId, try isoNow())
   update(ledger(setupOf(book), book.payoutIds), (loaded) => effect {
     if (loaded.fingerprint !== book.fingerprint) throw new LedgerChanged({ expected: book.fingerprint, found: loaded.fingerprint })

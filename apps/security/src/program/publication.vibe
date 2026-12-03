@@ -9,6 +9,7 @@ import { type OwnerVerdict, ownerVerdict } from "./kernel.ts"
 import { type Json, type ManifestContext, canonical, fundingEvidence, isFullAwardSplit, offerOf, ownerChangeOf, securityBountyProblem } from "./manifest.ts"
 import { programFunds } from "./funds.vibe"
 import { programOf } from "./store.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 type Terms = { readonly [key: string]: Json }
 
@@ -78,7 +79,7 @@ effect function valid(terms: unknown, context: ManifestContext) {
 }
 
 effect function stepped(program: Program, event: Event, by: number) {
-  return apply(program, event, by) catch effect (error) => {
+  return apply(program, event, signedIn(by)) catch effect (error) => {
     if (error instanceof Rejected) return undefined
     throw error
   }

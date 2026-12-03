@@ -7,6 +7,7 @@ import { Notices } from "@repo/ports/operations"
 import { Audit } from "@repo/ports/security"
 import { type Event, type VerifiedRead, type WalletChain, type WalletClaim, type WalletRegistration, NotAState, apply, challengeLifetime, decodeState, possessionLifetime, possessionMatches, sameRegistryWallet } from "../../gen/backend__wallets.effect.vibe"
 import { chainName } from "./records.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 schema ClaimRow {
   readonly id: string
@@ -328,7 +329,7 @@ effect function decide(loaded: Loaded, partition: Partition, steps: ReadonlyArra
   let state = loaded.state
   const writes: Statement[] = []
   for (const step of steps) {
-    const next = try apply(state, step.event, step.by)
+    const next = try apply(state, step.event, signedIn(step.by))
     writes.push(...(try writesOf(loaded, partition, state, next, step)))
     state = next
   }

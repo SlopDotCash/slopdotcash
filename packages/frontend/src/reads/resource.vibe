@@ -1,4 +1,5 @@
 // spec/frontend/requests.md, "Changing a resource clears its data and invalidates in-flight results"; spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/frontend/requests.md, "Empty and denied never display retained rows as current data"
+import type { Proven } from "../../gen/_machine.ts"
 import { type Event, type NotAnEvent, type ReadResult, type ReadState, type Rejected, initial, machineOver } from "../../gen/frontend__requests.effect.vibe"
 import { type CallFailure, NetworkError, readResultOf } from "../platform/api.vibe"
 import type { BodyTooLarge, BodyUnreadable } from "../platform/bounded.vibe"
@@ -30,8 +31,8 @@ interface Loading<T> {
 export interface RequestMachine {
   readonly changes: Stream.Stream<ReadState>
   get(): ReadState!!
-  send(event: Event, isCurrent?: (state: ReadState) => boolean): ReadState!Rejected
-  receive(input: unknown): ReadState!(NotAnEvent | Rejected)
+  send<E extends Event>(event: E, isCurrent?: (state: ReadState) => boolean): Proven<ReadState, "frontend__requests", E>!Rejected
+  receive(input: unknown): Proven<ReadState, "frontend__requests", Event>!(NotAnEvent | Rejected)
 }
 
 export interface Resource<T> {

@@ -9,6 +9,7 @@ import { escalationStatements, publicationConfirmed, resolutionDays } from "../a
 import type { AppealDueJob } from "../jobs/job.vibe"
 import { actionStatement } from "../publish/actions.vibe"
 import { hundredths } from "../review/verdict.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 export schema ValueDisputeRow {
   readonly appeal_key: string
@@ -314,7 +315,7 @@ export effect function commitDispute(key: string, options: ValueOptions, steps: 
     const writes: Statement[] = []
     for (const step of steps(loaded)) {
       if (step.optional === true && !enabled(dispute, step.event, step.by)) continue
-      const next = try apply(dispute, step.event, step.by)
+      const next = try apply(dispute, step.event, signedIn(step.by))
       writes.push(...(try writesFor(key, options, loaded, dispute, next, step)))
       applied.push(step.event.type)
       dispute = next

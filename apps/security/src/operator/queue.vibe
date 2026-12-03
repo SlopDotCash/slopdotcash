@@ -75,8 +75,8 @@ schema ScreeningRow {
 
 effect function openReports() {
   return try rows(OpenRow, sql`SELECT c.id, c.project_id, c.created_at,
-      (i.case_id IS NULL OR COALESCE(i.review_decision, '') = 'forward'
-        OR (i.review_decision IS NULL AND i.screening_state = 'legitimate')) AS analyzable,
+      COALESCE(i.case_id IS NULL OR i.review_decision = 'forward'
+        OR (i.review_decision IS NULL AND i.screening_state = 'legitimate'), 0) AS analyzable,
       (SELECT COUNT(*) FROM security_case_analyses a
         WHERE a.case_id = c.id AND COALESCE(a.report_version, 1) = COALESCE(i.report_version, 1)) AS attempts,
       (SELECT a.state FROM security_case_analyses a
