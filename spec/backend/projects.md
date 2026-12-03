@@ -144,14 +144,18 @@ submitted `reward.maintainerShareHistory` is refused (422 `invalid_manifest`,
 share"). Revision 1 is paused and listed in Community with no money. The
 recorded referrer is never the acting creator or applicant: a self-referral
 is refused (422 `invalid_referrer`) at creation and at publication. A
-stored applicant publishes a pending application through the same checks,
+referrer named at creation is an open member: an account that never signed
+in or whose account is closed is refused (422 `invalid_referrer`), as a
+closed account's referral link already leads to the form without a referral.
+A stored applicant publishes a pending application through the same checks,
 and becomes the listing account; a cancelled application can never publish.
 Funding readiness never controls creation.
 
 ```quint
 type RepositoryFacts = { repository: int, owner: int, public: bool, archived: bool, fork: bool, branch: int }
 type Creation = { authority: AuthorityRead, facts: RepositoryFacts, fieldsComplete: bool, license: License,
-  fundingChoice: C::FundingChoice, closureChecked: bool, referrer: int, reward: RewardPromise, shareHistory: List[ShareEntry] }
+  fundingChoice: C::FundingChoice, closureChecked: bool, referrer: int, referrerOpen: bool, reward: RewardPromise,
+  shareHistory: List[ShareEntry] }
 pure def licenseRecorded(l: License): bool = l.url > 0 and l.commit > 0 and l.digest > 0
 pure def licenseValid(l: License): bool =
   if (l.terms == UnknownTerms) l.url == 0 and l.commit == 0 and l.digest == 0 else licenseRecorded(l)
@@ -167,7 +171,7 @@ pure def created(by: int, creation: Creation, p: Project): Project =
     honorSystem: creation.reward.honor == HonorTrue, share: creation.reward.share, shareHistory: List() }
 pure def canCreate(p: Project, by: int, creation: Creation): bool =
   (p.application == NoApplication or p.application == ApplicationCancelled) and creationValid(p, by, creation) and
-  creation.referrer >= 0 and creation.referrer != by
+  creation.referrer >= 0 and creation.referrer != by and (creation.referrer == 0 or creation.referrerOpen)
 pure def create(p: Project, by: int, creation: Creation): Project = { ...created(by, creation, p), referrer: creation.referrer }
 pure def canPublishApplication(p: Project, by: int, creation: Creation): bool =
   p.application == ApplicationPending and by == p.applicant and creationValid(p, by, creation) and p.referrer != by
@@ -176,8 +180,9 @@ pure def publishApplication(p: Project, by: int, creation: Creation): Project =
 pure val facts1: RepositoryFacts = { repository: 1, owner: 1, public: true, archived: false, fork: false, branch: 1 }
 pure val license1: License = { terms: SpdxLicense, url: 1, commit: 1, digest: 1 }
 pure val creation1: Creation = { authority: owner1, facts: facts1, fieldsComplete: true, license: license1,
-  fundingChoice: C::OrdinarySetup, closureChecked: false, referrer: 0, reward: noPromise, shareHistory: List() }
+  fundingChoice: C::OrdinarySetup, closureChecked: false, referrer: 0, referrerOpen: false, reward: noPromise, shareHistory: List() }
 pure val creationValues = Set(creation1, { ...creation1, closureChecked: true },
+  { ...creation1, referrer: 9, referrerOpen: true }, { ...creation1, referrer: 9 },
   { ...creation1, license: { ...license1, terms: MixedTerms } }, { ...creation1, fundingChoice: C::BountyOnly, closureChecked: true },
   { ...creation1, authority: { ...owner1, permission: PermissionUnavailable } }, { ...creation1, fieldsComplete: false },
   { ...creation1, license: { ...license1, digest: 0 } }, { ...creation1, facts: { ...facts1, public: false } },

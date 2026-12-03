@@ -34,6 +34,7 @@ import { evmFeeWallet } from "../src/signer/feeWallet.vibe"
 import { type FeeSolana, feeSolana } from "../src/solana/client.vibe"
 import { generationInstance, journalDatabase } from "./support/journal.ts"
 import { logged, same } from "./support/checks.vibe"
+import { signedIn } from "../src/sender.auth.vibe"
 
 const contracts = new URL("../../../packages/contracts/evm", import.meta.url).pathname
 const sources = ["src/ProjectEscrow.sol", "vendor/openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol", "test/FeeConverterFixture.sol"]
@@ -205,9 +206,9 @@ function claimChain(fact: VaultFact) {
 
 effect function runtimeLive() {
   const config: WorkerConfig = { source: 1, converterMode: "Live", buybackMode: "Off", networks: ["Ethereum"], keys: ["Ethereum"], nativeLimits: ["Ethereum"], evmWallet: 1, solanaWallet: 2 }
-  const variable: Runtime = try apply(initial, { type: "setReleaseVariable", variable: true }, "Owner")
-  const published = try apply(variable, { type: "publish", config }, "ReleaseWorkflow")
-  return try apply(published, { type: "verifyReadiness", network: "Ethereum" }, "Owner")
+  const variable: Runtime = try apply(initial, { type: "setReleaseVariable", variable: true }, signedIn("Owner"))
+  const published = try apply(variable, { type: "publish", config }, signedIn("ReleaseWorkflow"))
+  return try apply(published, { type: "verifyReadiness", network: "Ethereum" }, signedIn("Owner"))
 }
 
 interface World {
@@ -376,8 +377,8 @@ const idleConversions = Layer.succeed(ConversionChain, {
 
 effect function runtimeDryRun() {
   const config: WorkerConfig = { source: 1, converterMode: "DryRun", buybackMode: "DryRun", networks: ["Base", "Ethereum", "Robinhood"], keys: [], nativeLimits: ["Base", "Ethereum", "Robinhood"], evmWallet: 1, solanaWallet: 2 }
-  const variable: Runtime = try apply(initial, { type: "setReleaseVariable", variable: true }, "Owner")
-  return try apply(variable, { type: "publish", config }, "ReleaseWorkflow")
+  const variable: Runtime = try apply(initial, { type: "setReleaseVariable", variable: true }, signedIn("Owner"))
+  return try apply(variable, { type: "publish", config }, signedIn("ReleaseWorkflow"))
 }
 
 effect function floorRun(network: FloorNetwork, generation: number) {

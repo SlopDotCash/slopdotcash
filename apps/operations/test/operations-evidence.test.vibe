@@ -450,6 +450,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, syste
     const released = try committed(repository, "README.md", "slop.cash\n", "Released source")
     const head = try committed(repository, "skills/slop/SKILL.md", "# Slop\nUse the reviewed workflow.\n", "Change the Slop skill")
     const unrelated = try committed(repository, "README.md", "slop.cash, the release\n", "Change only the readme")
+    const dependencyOnly = try committed(repository, "pnpm-lock.yaml", "lockfileVersion: '9.0'\n", "Override a dependency")
     const served: { revision: string | undefined } = { revision: released }
     const site: Handler = (request) => {
       if (request.url !== "https://slop.cash/skill-manifest.json") return new Response("no fake answers this", { status: 599 })
@@ -484,12 +485,13 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, syste
     const cutover = try gate(head)
     served.revision = head
     const nothingChanged = try gate(unrelated)
+    const dependencyChanged = try gate(dependencyOnly)
     const log = new TextEncoder().encode(`[Slop] published and verified ${unrelated}\n`)
     const out = files.join(directory, "evidence", "production")
     try sealEvidence(out, verification(unrelated, { bytes: log.length, sha256: try sha256Hex(log) }), log)
     const releasedWithoutRecords = try settled(configured(evidence(["validate", out]), { GITHUB_SHA: unrelated }))
 
-    try Effect.try(() => assert.deepStrictEqual({ complete, commanded, missingClient, missingModel, missingVersion, placeholderProvider, failed, staleSource: staleSource.split(": ")[0], unreadableServed, unrelatedServed, cutover, nothingChanged, releasedWithoutRecords }, {
+    try Effect.try(() => assert.deepStrictEqual({ complete, commanded, missingClient, missingModel, missingVersion, placeholderProvider, failed, staleSource: staleSource.split(": ")[0], unreadableServed, unrelatedServed, cutover, nothingChanged, dependencyChanged, releasedWithoutRecords }, {
       complete: "ok",
       commanded: "ok",
       missingClient: `release refused: the affected agent-client workflows lack passing records for ${head}: contributor-skill has no recorded result for muse`,
@@ -502,6 +504,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, syste
       unrelatedServed: "the agent-client records must be a non-empty regular file within 1 MiB",
       cutover: "ok",
       nothingChanged: "ok",
+      dependencyChanged: "ok",
       releasedWithoutRecords: "ok",
     }))
   }))

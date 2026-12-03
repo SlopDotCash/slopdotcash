@@ -12,6 +12,7 @@ import { type Revision, revisionStatements } from "../intake/revision.vibe"
 import { StoredIntake } from "../intake/rows.vibe"
 import { githubNumber } from "../privacy/reads.vibe"
 import { caseTerms } from "../terms/receipt.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 export interface Loaded {
   readonly screening: Screening
@@ -133,7 +134,7 @@ function qualifiedAt(submissionId: string, revision: number): Statement {
 
 effect function decided<E, R>(id: string, event: Event, by: number, writes: (current: Loaded, next: Screening) => ReadonlyArray<Statement>!E!R) {
   return try update(aggregateOf(id), (current: Loaded) => effect {
-    const next = try apply(current.screening, event, by)
+    const next = try apply(current.screening, event, signedIn(by))
     return { value: next, writes: try writes(current, next) }
   })
 }

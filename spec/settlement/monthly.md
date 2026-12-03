@@ -173,14 +173,16 @@ pure def proposalShares(snapshot: X::WorkSnapshot, exclusions: List[X::Exclusion
 pure def proposalWindowOpen(m: Monthly): bool = m.now >= monthEnd(m.period) and m.now < monthEnd(m.period) + proposalWindowSeconds
 pure def projectMayPropose(e: Eligibility, revision: RevisionFact): bool = e.revision == revision.number and e.revision > 0
   and e.active and not(e.paused) and not(e.retired) and e.vaultRegistered and e.monthlyPoolReward
+pure def rewardStartedFor(revision: RevisionFact, period: int): bool =
+  revision.rewardStartAt < monthEnd(period) and revision.effectivePeriod <= period
 pure def canPropose(m: Monthly, snapshot: X::WorkSnapshot, exclusions: List[X::Exclusion], revision: RevisionFact, basisPoints: int,
   record: S::DecisionRecord): bool =
   val weights = X::rewardWeights(snapshot, exclusions)
   val pool = maintainerPool(revision, exclusions, basisPoints, record)
   m.phase == Collecting and (proposalWindowOpen(m) or lateProposalOpen(m))
     and revision == m.currentRevision and projectMayPropose(m.eligibility, revision)
-    and revision.rewardStartAt < monthEnd(m.period) and exclusions == revision.exclusions
-    and X::novemberException(m.project, exclusions) and revision.effectivePeriod <= m.period and M::validAmount(revision.monthlyAmount) and M::positiveAmount(revision.monthlyAmount)
+    and rewardStartedFor(revision, m.period) and exclusions == revision.exclusions
+    and X::novemberException(m.project, exclusions) and M::validAmount(revision.monthlyAmount) and M::positiveAmount(revision.monthlyAmount)
     and M::withinMaximum(revision.monthlyAmount, revision.maximum) and not(revision.reviewBudget)
     and X::usableSnapshot(snapshot, m.project, m.period)
     and shareRecordFits(m, basisPoints, record) and M::compareAmounts(revision.monthlyAmount, pool) >= 0
@@ -226,8 +228,8 @@ pure def canProposeCloseout(m: Monthly, snapshot: X::WorkSnapshot, exclusions: L
   val weights = X::rewardWeights(snapshot, exclusions)
   m.phase == Collecting and C::closeoutMonth(m.project, m.period) and m.now >= C::closeoutCutoff and C::packetApproved(packet)
     and revision == m.currentRevision and projectMayPropose(m.eligibility, revision) and not(m.eligibility.restricted)
-    and not(revision.reviewBudget) and revision.rewardStartAt < monthEnd(m.period) and exclusions == revision.exclusions
-    and X::novemberException(m.project, exclusions) and revision.effectivePeriod <= m.period
+    and not(revision.reviewBudget) and rewardStartedFor(revision, m.period) and exclusions == revision.exclusions
+    and X::novemberException(m.project, exclusions)
     and M::validAmount(revision.monthlyAmount) and M::positiveAmount(revision.monthlyAmount)
     and X::usableSnapshot(snapshot, m.project, m.period)
     and (weights.length() == 0 or A::canCommitAllocation(C::closeoutCap, weights))
@@ -304,7 +306,10 @@ pure def sometimesLateProposalFrozenAtItsCutoff(m: Monthly): bool = m.trigger ==
 
 The reason comes from the current revision and eligibility the month
 observed: an eligible project with no positive monthly amount is unfunded;
-an inactive, paused or unregistered project is not eligible; an eligible,
+an inactive, paused or unregistered project is not eligible, and so is a
+project whose reward or escrow policy starts after the month ends (operator
+decision, 3 December 2026: a project listed after the month has no month to
+propose and is skipped, never refused); an eligible,
 funded project with an active review budget for the month is skipped for
 that budget. Each of these closes once the three-day window has passed. An eligible funded month from 2026-11
 on stays open for a late proposal until the late path closes, and an earlier
@@ -314,7 +319,8 @@ window.
 
 ```quint
 pure def skipReason(m: Monthly): SkipReason =
-  if (not(m.eligibility.active) or m.eligibility.paused or not(m.eligibility.vaultRegistered) or m.currentRevision.number == 0) NotEligible
+  if (not(m.eligibility.active) or m.eligibility.paused or not(m.eligibility.vaultRegistered) or m.currentRevision.number == 0
+    or not(rewardStartedFor(m.currentRevision, m.period))) NotEligible
   else if (not(M::positiveAmount(m.currentRevision.monthlyAmount))) Unfunded
   else if (m.currentRevision.reviewBudget) ReviewBudget else WindowPassed
 pure def proposalClosesAt(m: Monthly): int =
@@ -345,7 +351,13 @@ project's pledge, leaves changes open (development `8660a6121`,
 `backend/payments/monthly.ts`, the change write). The reviewed closeout
 month accepts no change at all (409 `closeout_allocations_fixed`). A change at or above the contributor's
 proposed amount is private: it is kept in the change journal for disputes
-and reconciliation and needs no reason.
+and reconciliation and needs no reason. A refused change names the first of
+these reasons that holds: a banned account (`account_banned`), a stale project
+revision (`project_changed`) or missing owner authority, the cutoff
+(`cutoff_passed`), then another change since the owner's read
+(`allocations_changed`). A write that missed the cutoff is told so even when
+it also read an older sequence (`changeRefusal`, development
+`backend/payments/monthly.ts`, the change write).
 
 ```quint
 pure def manages(fact: AuthorityFact, m: Monthly): bool =
@@ -362,6 +374,18 @@ pure def changeAllowed(m: Monthly, actor: int, amount: M::Amount, expectedSequen
     and M::compareAmounts(A::allocatedTotal(replaceShare(m.shares, actor, amount)), m.cap) <= 0
     and not(freezesAtCutoff(m) and m.now >= cutoff(m)) and m.earlyCloseAt == 0
 pure def freezesAtCutoff(m: Monthly): bool = m.automatic or pledgeKeepsMonth(m)
+type ChangeRefusal = ChangeByBannedAccount | ChangeUnderChangedProject | ChangeWithoutOwner | ChangeAfterCutoff | ChangeOfChangedAllocations | ChangeOtherwiseInvalid
+pure def changeRefusal(m: Monthly, expectedSequence: int, fact: AuthorityFact): ChangeRefusal =
+  if (fact.banned) ChangeByBannedAccount
+  else if (not(manages(fact, m))) (if (fact.revision != m.eligibility.revision) ChangeUnderChangedProject else ChangeWithoutOwner)
+  else if (freezesAtCutoff(m) and m.now >= cutoff(m)) ChangeAfterCutoff
+  else if (expectedSequence != m.sequence) ChangeOfChangedAllocations
+  else ChangeOtherwiseInvalid
+pure def lawCutoffPrecedesStaleRead(m: Monthly, expectedSequence: int, fact: AuthorityFact): bool =
+  (manages(fact, m) and freezesAtCutoff(m) and m.now >= cutoff(m)) implies changeRefusal(m, expectedSequence, fact) == ChangeAfterCutoff
+pure def lawStaleReadBeforeCutoffIsChangedAllocations(m: Monthly, expectedSequence: int, fact: AuthorityFact): bool =
+  (manages(fact, m) and not(freezesAtCutoff(m) and m.now >= cutoff(m)) and expectedSequence != m.sequence)
+    implies changeRefusal(m, expectedSequence, fact) == ChangeOfChangedAllocations
 pure def canAdjust(m: Monthly, actor: int, amount: M::Amount, expectedSequence: int, fact: AuthorityFact): bool =
   changeAllowed(m, actor, amount, expectedSequence, fact) and not(belowProposal(m, actor, amount))
 pure def adjust(m: Monthly, actor: int, amount: M::Amount, expectedSequence: int, fact: AuthorityFact): Monthly =
@@ -837,7 +861,7 @@ pure val projectValues = Set("eliza", "asi")
 pure val basisPointsValues = Set(0, 2000)
 pure val decisionSample: S::Decision = { repository: 1, pull: 1, author: 9, authorOutside: true, decider: 1, deciderBot: false,
   kind: S::MergedByMaintainer, period: 202611, headForkOwnedByDecider: false, headForkMissing: false,
-  deciderDeletedHeadWithinWindow: false }
+  deciderDeletedHeadWithinWindow: false, deciderHoldsRole: true }
 pure val recordValues = Set(noShareRecord, { period: 202611, repositories: List(1), deciders: List(1, 4), digest: "m1",
   decisions: List(decisionSample, { ...decisionSample, pull: 2, decider: 4 }) })
 pure val exclusionsValues = Set(List(), List({ actor: 3, relationship: X::RelatedParty, fromPeriod: 202610, untilPeriod: 0 }))

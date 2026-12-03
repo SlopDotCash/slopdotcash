@@ -3,8 +3,11 @@ import type { Fetcher } from "@repo/platform/bindings"
 import { github } from "@repo/platform/github"
 import { outboundVia } from "@repo/platform/http"
 import { type GitHubFake, githubFake } from "@repo/platform/testing/github"
+import type { CensusOutcome } from "@repo/ports/points"
 import { Acceptance } from "../../src/value/evidence/acceptance.vibe"
 import type { RegisteredRepository } from "../../src/value/evidence/types.vibe"
+import { valueRubricVersion } from "../../src/value/inference/assessment.vibe"
+import { type SourceBinding, type WorkUnitRecord, workUnitRecordVersion } from "../../src/value/workUnits/record.vibe"
 import { rewriteNext } from "./proofsWorker.vibe"
 
 export const repository = "ada/widgets"
@@ -116,6 +119,45 @@ export effect function seeded() {
 
 function fetcherOf(fake: GitHubFake): Fetcher {
   return { fetch: (request) => fake.fetch(request) }
+}
+
+export const producer = { producerRevision: "c".repeat(40), model: { provider: "surplus", requested: "gpt-5.5", reported: "gpt-5.5" } }
+
+export function bindingOf(world: Seeded, pullRequestNodeId: string, pullRequestNumber: number): SourceBinding {
+  return {
+    repository,
+    repositoryNodeId: world.repositoryNodeId,
+    repositoryDatabaseId: 7397,
+    pullRequestNodeId,
+    pullRequestNumber,
+    headSha: world.head,
+    mergeSha: world.merge,
+    occurredAt: mergedAt,
+    policySha: world.base,
+    sourceDigest: "a".repeat(64),
+  }
+}
+
+export function recordOf(world: Seeded, sources: ReadonlyArray<SourceBinding>): WorkUnitRecord {
+  return {
+    schemaVersion: workUnitRecordVersion,
+    projectId: policyOf(world).projectId,
+    sourceDigest: "b".repeat(64),
+    sources,
+    claims: [],
+    units: [],
+    rubricVersion: valueRubricVersion,
+    assessedAt: "2026-11-11T00:00:00.000Z",
+    supersedes: [],
+    legacyPredecessors: [],
+    revisionReason: null,
+    ...producer,
+  }
+}
+
+export effect function outcomeOf(world: Seeded, number: number) {
+  const pull = try Effect.try(() => world.fake.world.pull(repository, number))
+  return { id: pull.nodeId, url: `https://github.com/${repository}/pull/${number}`, number, headRefOid: pull.headSha, updatedAt: pull.updatedAt, mergedAt, closedAt: null } satisfies CensusOutcome
 }
 
 export function githubOver(world: Seeded) {

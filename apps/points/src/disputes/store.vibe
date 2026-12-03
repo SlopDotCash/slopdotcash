@@ -7,6 +7,7 @@ import { type Notice, Notices } from "@repo/ports/operations"
 import { type Availability, type Dispute, type Escalation, type Event, type RecordView, NotAState, apply, decodeState, initial } from "../../gen/points__disputes.effect.vibe"
 import { resolutionSeconds, slopModerators } from "../../gen/slopbot__appeals.effect.vibe"
 import { type Retained, RevisionRow, retained, revisionRow } from "./records.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 export schema DisputeRow {
   appeal_key: string
@@ -248,7 +249,7 @@ effect function writesOf(held: Held, intent: Intent, event: Event, next: Dispute
 
 effect function decide(held: Held, intent: Intent, by: number) {
   const event = try eventOf(held, intent)
-  const next = try apply(held.dispute, event, by)
+  const next = try apply(held.dispute, event, signedIn(by))
   const token = event.type === "claim" ? try randomId() : ""
   const writes: ReadonlyArray<Statement> = try writesOf(held, intent, event, next, by, token)
   return { value: { dispute: next, token: token === "" ? undefined : token } satisfies Sent, writes } satisfies Decision<Sent>

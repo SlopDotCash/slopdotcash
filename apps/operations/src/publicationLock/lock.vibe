@@ -1,5 +1,6 @@
 // spec/operations/publicationLock.md, "At most one run of an environment holds the lock, and health jobs never take it"
 import { type Actor, type Event, type Locks, initial, machineOver } from "../../gen/operations__publicationLock.effect.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 export error LockRefused { step: string }
 
@@ -16,7 +17,7 @@ export effect function lockRecord(start: Locks = initial) {
   return {
     state: () => machine.get(),
     effect send(event: Event, by: Actor) {
-      return machine.send(event, by) catch effect () => {
+      return machine.send(event, signedIn(by)) catch effect () => {
         throw new LockRefused({ step: event.type })
       }
     },

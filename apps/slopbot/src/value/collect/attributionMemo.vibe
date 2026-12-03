@@ -1,7 +1,8 @@
 // spec/points/collectionMemo.md, "A collection reuses an earlier answer only while every input it was derived from is unchanged"; spec/points/collectionMemo.md, "The next memo records exactly the live version of every fenced answer and is written only after the snapshot"
-import { GitHub, decoded } from "@repo/platform/github"
-import { type AttributionMemoEntry, type AttributionMemoFence, type AttributionMemoResult, type AttributionPullDependency, type AttributionReferenceDependency, Graphql, canonicalJson } from "@repo/points/collect"
-import { referenceTimelineRequest, valueReferenceQuery } from "../evidence/references.vibe"
+import { sha256Of } from "@repo/platform/git/bytes"
+import { GitHub, type GitHubFailure, decoded } from "@repo/platform/github"
+import { type AttributionMemoEntry, type AttributionMemoFence, type AttributionMemoResult, type AttributionPullDependency, type AttributionReadDependency, type AttributionReferenceDependency, Graphql, attributionReadLimit, canonicalJson } from "@repo/points/collect"
+import { confirmedMissingReference, missingReferenceItem, referenceTimelineRequest, valueReferenceQuery } from "../evidence/references.vibe"
 
 type Fields = Readonly<Record<string, unknown>>
 
@@ -14,6 +15,8 @@ const pullPath = /^pulls\/([1-9]\d*)$/u
 const discussionPath = /^(?:pulls\/([1-9]\d*)\/(?:reviews|comments|files|commits)|issues\/([1-9]\d*)\/comments)(?:\?.*)?$/u
 const pullUrl = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/[1-9]\d*$/u
 const maxReasons = 8
+const readLimitBytes = 16 * 1024 * 1024
+const readConcurrency = 8
 
 const pullFenceQuery = "query SlopAttributionPullFences($ids:[ID!]!){nodes(ids:$ids){__typename ... on PullRequest{id updatedAt url state}} rateLimit{cost limit remaining resetAt}}"
 const incomingFenceQuery = "query SlopAttributionIncomingFences($ids:[ID!]!){nodes(ids:$ids){__typename ... on PullRequest{id timelineItems(first:100,itemTypes:[CROSS_REFERENCED_EVENT]){pageInfo{hasNextPage} nodes{... on CrossReferencedEvent{source{__typename ... on PullRequest{id number url repository{nameWithOwner isPrivate}}}}}}}} rateLimit{cost limit remaining resetAt}}"
@@ -51,6 +54,56 @@ function pullState(pull: Fields): AttributionPullDependency["state"] | undefined
   return undefined
 }
 
+interface ObservedPull {
+  readonly dependency: AttributionPullDependency
+  readonly number: number
+  readonly repository: string
+}
+
+function observedPull(value: unknown): ObservedPull | undefined {
+  const pull = fieldsOf(value)
+  const state = pull === undefined ? undefined : pullState(pull)
+  const id = pull?.["node_id"]
+  const updatedAt = pull?.["updated_at"]
+  const url = pull?.["html_url"]
+  const number = pull?.["number"]
+  const repository = typeof url === "string" ? pullUrl.exec(url)?.[1] : undefined
+  if (state === undefined || typeof id !== "string" || typeof updatedAt !== "string" || !Number.isFinite(Date.parse(updatedAt))
+    || typeof url !== "string" || typeof number !== "number" || repository === undefined) return undefined
+  return { dependency: { id, updatedAt: isoOf(updatedAt), state, url }, number, repository }
+}
+
+function fenced(value: unknown): unknown {
+  if (Array.isArray(value)) return (value as ReadonlyArray<unknown>).map(fenced)
+  const fields = fieldsOf(value)
+  if (fields === undefined) return value
+  const pull = observedPull(fields)
+  if (pull !== undefined) return { pullRequest: pull.dependency }
+  return Object.fromEntries(Object.entries(fields).map(([key, entry]) => [key, fenced(entry)] as const))
+}
+
+function restAnswer(value: unknown) {
+  return sha256Of(canonicalJson(fenced(value)))
+}
+
+function graphqlAnswer(data: unknown) {
+  const fields = fieldsOf(data)
+  if (fields === undefined) return sha256Of(canonicalJson(data))
+  const { rateLimit: _, ...answer } = fields
+  return sha256Of(canonicalJson(answer))
+}
+
+function absence(error: GitHubFailure) {
+  if (error._tag === "NotFound") return "absent"
+  if (error._tag === "GitHubRefused" && error.status === 422) return "refused-422"
+  if (error._tag === "GitHubUnavailable" && (error.status === 301 || error.status === 404)) return `unavailable-${error.status}`
+  return undefined
+}
+
+function readKey(read: AttributionReadDependency) {
+  return read.kind === "get" ? canonicalJson(["get", read.path]) : canonicalJson(["graphql", read.query, read.variables])
+}
+
 function timelineNodes(value: unknown) {
   const items = fieldsOf(fieldsOf(fieldsOf(fieldsOf(value)?.["repository"])?.["pullRequest"])?.["timelineItems"])
   const nodes = items?.["nodes"]
@@ -58,144 +111,169 @@ function timelineNodes(value: unknown) {
   return Array.isArray(nodes) && complete ? nodes as ReadonlyArray<unknown> : undefined
 }
 
+export type AttributionObservation =
+  | { readonly kind: "pull"; readonly pull: ObservedPull }
+  | { readonly kind: "discussion"; readonly number: number }
+  | { readonly kind: "reference"; readonly dependency: AttributionReferenceDependency }
+  | { readonly kind: "read"; readonly dependency: AttributionReadDependency }
+  | { readonly kind: "refusal"; readonly reason: string }
+
 export interface AttributionRecorder {
   readonly reasons: ReadonlyArray<string>
-  observePull(value: unknown): void
+  mark(): number
+  since(mark: number): ReadonlyArray<AttributionObservation>
+  adopt(observations: ReadonlyArray<AttributionObservation> | undefined): void
   observeGet(path: string, value: unknown): void
+  observeOpaque(path: string): void
+  observeFailure(path: string | undefined, error: GitHubFailure): void
   observeGraphql(query: string, variables: Readonly<Record<string, unknown>>, data: unknown): void
-  observeDiscussion(answer: unknown): void
-  observeError(): void
+  observeDiscussion(variables: Readonly<Record<string, unknown>>, answer: unknown): void
   entry(outcomeId: string, fence: AttributionMemoFence, result: AttributionMemoResult | null): AttributionMemoEntry | undefined
 }
 
-export function attributionRecorder(spellings: ReadonlyArray<string>, repositoryDatabaseId: number): AttributionRecorder {
+export function attributionRecorder(spellings: ReadonlyArray<string>, repositoryDatabaseId: number, pullNumber: number): AttributionRecorder {
   const names = new Set(spellings.map((name) => name.toLowerCase()))
   const pulls = new Map<string, AttributionPullDependency>()
   const pullNumbers = new Set<number>()
   const subresources = new Set<number>()
   const references = new Map<string, AttributionReferenceDependency>()
+  const reads = new Map<string, AttributionReadDependency>()
   const reasons: string[] = []
+  const observed: AttributionObservation[] = []
   let incoming: string[] | undefined = undefined
 
-  function named(value: string) {
-    return names.has(value.toLowerCase())
+  function apply(observation: AttributionObservation) {
+    observed.push(observation)
+    if (observation.kind === "refusal") {
+      if (reasons.length < maxReasons) reasons.push(observation.reason)
+      return
+    }
+    if (observation.kind === "discussion") {
+      subresources.add(observation.number)
+      return
+    }
+    if (observation.kind === "reference") {
+      const { dependency } = observation
+      references.set(canonicalJson([dependency.owner, dependency.name, dependency.number]), dependency)
+      return
+    }
+    if (observation.kind === "pull") {
+      const { dependency, number, repository } = observation.pull
+      if (!names.has(repository.toLowerCase())) return apply({ kind: "refusal", reason: "unrecognized pull request read" })
+      const prior = pulls.get(dependency.id)
+      pulls.set(dependency.id, dependency)
+      pullNumbers.add(number)
+      if (prior !== undefined && canonicalJson(prior) !== canonicalJson(dependency)) apply({ kind: "refusal", reason: "pull request changed during the computation" })
+      return
+    }
+    const key = readKey(observation.dependency)
+    const prior = reads.get(key)
+    if (prior === undefined && reads.size >= attributionReadLimit) return apply({ kind: "refusal", reason: "more changeable reads than a saved answer re-checks" })
+    reads.set(key, observation.dependency)
+    if (prior !== undefined && prior.answer !== observation.dependency.answer) apply({ kind: "refusal", reason: "a read changed during the computation" })
   }
 
   function refuse(reason: string) {
-    if (reasons.length < maxReasons) reasons.push(reason)
-  }
-
-  function observePull(value: unknown) {
-    const pull = fieldsOf(value)
-    const state = pull === undefined ? undefined : pullState(pull)
-    const id = pull?.["node_id"]
-    const updatedAt = pull?.["updated_at"]
-    const url = pull?.["html_url"]
-    const number = pull?.["number"]
-    if (pull === undefined || state === undefined || typeof id !== "string" || typeof updatedAt !== "string" || !Number.isFinite(Date.parse(updatedAt))
-      || typeof url !== "string" || typeof number !== "number" || !named(pullUrl.exec(url)?.[1] ?? "")) {
-      refuse("unrecognized pull request read")
-      return
-    }
-    const dependency: AttributionPullDependency = { id, updatedAt: isoOf(updatedAt), state, url }
-    const prior = pulls.get(id)
-    if (prior !== undefined && canonicalJson(prior) !== canonicalJson(dependency)) refuse("pull request changed during the computation")
-    pulls.set(id, dependency)
-    pullNumbers.add(number)
+    apply({ kind: "refusal", reason })
   }
 
   function observeIncoming(nodes: ReadonlyArray<unknown>) {
-    if (incoming !== undefined) {
-      refuse("incoming references read twice")
-      return
-    }
     incoming = nodes.map(normalizeIncoming).sort()
+  }
+
+  function ownTimeline(variables: Readonly<Record<string, unknown>>) {
+    return variables["number"] === pullNumber && names.has(`${String(variables["owner"])}/${String(variables["name"])}`.toLowerCase())
   }
 
   function restOf(path: string) {
     const listed = /^\/repos\/([^/]+)\/([^/?]+)(?:\/(.*))?$/u.exec(path)
-    if (listed !== null && named(`${listed[1]}/${listed[2]}`)) return { inside: true, rest: listed[3] }
+    if (listed !== null && names.has(`${listed[1]}/${listed[2]}`.toLowerCase())) return { inside: true, rest: listed[3] }
     const numbered = /^\/repositories\/([1-9]\d*)(?:\/(.*))?$/u.exec(path)
     if (numbered !== null && Number(numbered[1]) === repositoryDatabaseId) return { inside: true, rest: numbered[2] }
     return { inside: false, rest: undefined }
   }
 
+  function observeRest(path: string, answer: { readonly value: unknown } | undefined) {
+    const { inside, rest } = restOf(path)
+    if (!inside) return refuse(`read outside the repository: ${path.slice(0, 80)}`)
+    if (rest === undefined) return
+    if (answer !== undefined && pullPath.test(rest)) {
+      const pull = observedPull(answer.value)
+      return apply(pull === undefined ? { kind: "refusal", reason: "unrecognized pull request read" } : { kind: "pull", pull })
+    }
+    const discussion = discussionPath.exec(rest)
+    if (discussion !== null) return apply({ kind: "discussion", number: Number(discussion[1] ?? discussion[2]) })
+    if (exactRef.test(contentsPath.exec(rest)?.[1] ?? "") || immutablePath.test(rest)) return
+    if (answer === undefined) return refuse(`unfenced read: ${rest.slice(0, 80)}`)
+    apply({ kind: "read", dependency: { kind: "get", path, answer: restAnswer(answer.value) } })
+  }
+
   return {
     reasons,
-    observePull,
+    mark: () => observed.length,
+    since: (mark: number) => observed.slice(mark),
+    adopt(observations: ReadonlyArray<AttributionObservation> | undefined) {
+      if (observations === undefined) return refuse("evidence was collected outside a recorded answer")
+      for (const observation of observations) apply(observation)
+    },
     observeGet(path: string, value: unknown) {
+      observeRest(path, { value })
+    },
+    observeOpaque(path: string) {
+      observeRest(path, undefined)
+    },
+    observeFailure(path: string | undefined, error: GitHubFailure) {
+      const answer = absence(error)
+      if (path === undefined || answer === undefined) return refuse("a read failed")
       const { inside, rest } = restOf(path)
-      if (!inside) {
-        refuse(`read outside the repository: ${path.slice(0, 80)}`)
-        return
-      }
-      if (rest === undefined) return
-      if (pullPath.test(rest)) {
-        observePull(value)
-        return
-      }
-      const discussion = discussionPath.exec(rest)
-      if (discussion !== null) {
-        subresources.add(Number(discussion[1] ?? discussion[2]))
-        return
-      }
-      const contents = contentsPath.exec(rest)
-      if (contents !== null) {
-        if (!exactRef.test(contents[1] ?? "")) refuse("file read outside an exact commit")
-        return
-      }
-      if (immutablePath.test(rest)) return
-      refuse(`unfenced read: ${rest.slice(0, 80)}`)
+      if (!inside) return refuse(`read outside the repository: ${path.slice(0, 80)}`)
+      if (answer === "absent" && exactRef.test(contentsPath.exec(rest ?? "")?.[1] ?? "")) return
+      apply({ kind: "read", dependency: { kind: "get", path, answer } })
     },
     observeGraphql(query: string, variables: Readonly<Record<string, unknown>>, data: unknown) {
       if (query === valueReferenceQuery) {
         const repository = fieldsOf(fieldsOf(data)?.["repository"])
-        if (repository === undefined || repository["isPrivate"] !== false || fieldsOf(repository["issueOrPullRequest"]) === undefined) {
-          refuse("reference is private, renamed or unavailable")
-          return
-        }
-        const dependency: AttributionReferenceDependency = { owner: String(variables["owner"]), name: String(variables["name"]), number: Number(variables["number"]), repository }
-        references.set(canonicalJson([dependency.owner, dependency.name, dependency.number]), dependency)
-        return
+        const owner = String(variables["owner"])
+        const name = String(variables["name"])
+        if (confirmedMissingReference(data, owner, name)) return apply({ kind: "read", dependency: { kind: "graphql", query, variables, answer: graphqlAnswer(data) } })
+        if (repository === undefined || repository["isPrivate"] !== false || fieldsOf(repository["issueOrPullRequest"]) === undefined) return refuse("reference is private, renamed or unavailable")
+        return apply({ kind: "reference", dependency: { owner, name, number: Number(variables["number"]), repository } })
       }
-      if (query === timelineQuery) {
-        const items = fieldsOf(fieldsOf(fieldsOf(fieldsOf(data)?.["repository"])?.["pullRequest"])?.["timelineItems"])
-        const nodes = items?.["nodes"]
-        if (items === undefined || !Array.isArray(nodes) || fieldsOf(items["pageInfo"])?.["hasNextPage"] === true) {
-          refuse("incoming references span several pages")
-          return
-        }
-        observeIncoming(nodes)
-        return
+      if (query === timelineQuery && incoming === undefined && ownTimeline(variables)) {
+        const nodes = timelineNodes(data)
+        if (nodes === undefined) return refuse("incoming references span several pages")
+        return observeIncoming(nodes)
       }
-      refuse("unfenced GraphQL read")
+      apply({ kind: "read", dependency: { kind: "graphql", query, variables, answer: graphqlAnswer(data) } })
     },
-    observeDiscussion(answer: unknown) {
+    observeDiscussion(variables: Readonly<Record<string, unknown>>, answer: unknown) {
       const nodes = timelineNodes(answer)
-      if (nodes !== undefined) observeIncoming(nodes)
-    },
-    observeError() {
-      refuse("a read failed")
+      if (nodes === undefined) return
+      if (!ownTimeline(variables)) return refuse("another pull request's incoming references were read as this one's")
+      if (incoming !== undefined) return refuse("incoming references read twice")
+      observeIncoming(nodes)
     },
     entry(outcomeId: string, fence: AttributionMemoFence, result: AttributionMemoResult | null) {
       if (result === null) refuse("the attribution was deferred for this collection")
       if (incoming === undefined) refuse("incoming references were not read")
       for (const number of subresources) if (!pullNumbers.has(number)) refuse("a pull request's discussion was read without its version")
       if (reasons.length > 0 || result === null || incoming === undefined) return undefined
+      const sorted = <T>(entries: ReadonlyMap<string, T>) => [...entries.entries()].sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)).map(([, dependency]) => dependency)
       return {
         outcomeId,
         fence,
-        pulls: [...pulls.values()].sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0)),
-        references: [...references.entries()].sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)).map(([, dependency]) => dependency),
+        pulls: sorted(pulls),
+        references: sorted(references),
         incoming,
+        reads: sorted(reads),
         result,
       } satisfies AttributionMemoEntry
     },
   }
 }
 
-effect function watched<A, E, R>(recorder: AttributionRecorder | undefined, read: Effect.Effect<A, E, R>) {
-  return try Effect.tapError(read, () => Effect.sync(() => recorder?.observeError()))
+effect function watched<A, R>(recorder: AttributionRecorder | undefined, path: string | undefined, read: A!GitHubFailure!R) {
+  return try Effect.tapError(read, (error) => Effect.sync(() => recorder?.observeFailure(path, error)))
 }
 
 export function recordingGitHub(inner: GitHub.Shape, current: () => AttributionRecorder | undefined): GitHub.Shape {
@@ -203,23 +281,19 @@ export function recordingGitHub(inner: GitHub.Shape, current: () => AttributionR
     ...inner,
     json: (path, schema, options) => effect {
       const recorder = current()
-      return try watched(recorder, effect {
-        const raw: unknown = try inner.json(path, Schema.Unknown, options)
-        recorder?.observeGet(path, raw)
-        return try decoded(schema, raw, path)
-      })
+      const raw: unknown = try watched(recorder, path, inner.json(path, Schema.Unknown, options))
+      recorder?.observeGet(path, raw)
+      return try watched(recorder, undefined, decoded(schema, raw, path))
     },
     pages: (path, itemSchema, options) => effect {
       const recorder = current()
-      return try watched(recorder, effect {
-        const items = try inner.pages(path, itemSchema, options)
-        recorder?.observeGet(path, items)
-        return items
-      })
+      const items = try watched(recorder, undefined, inner.pages(path, itemSchema, options))
+      recorder?.observeOpaque(path)
+      return items
     },
     graphql: (query, variables, schema, options) => effect {
       const recorder = current()
-      return try watched(recorder, effect {
+      return try watched(recorder, undefined, effect {
         const raw: unknown = try inner.graphql(query, variables, Schema.Unknown, options)
         recorder?.observeGraphql(query, variables, raw)
         return try decoded(schema, raw, "/graphql")
@@ -227,19 +301,15 @@ export function recordingGitHub(inner: GitHub.Shape, current: () => AttributionR
     },
     bytes: (path, limitBytes, options) => effect {
       const recorder = current()
-      return try watched(recorder, effect {
-        const bytes = try inner.bytes(path, limitBytes, options)
-        recorder?.observeGet(path, undefined)
-        return bytes
-      })
+      const bytes = try watched(recorder, undefined, inner.bytes(path, limitBytes, options))
+      recorder?.observeOpaque(path)
+      return bytes
     },
     status: (path) => effect {
       const recorder = current()
-      return try watched(recorder, effect {
-        const status = try inner.status(path)
-        recorder?.observeGet(path, undefined)
-        return status
-      })
+      const status = try watched(recorder, undefined, inner.status(path))
+      recorder?.observeOpaque(path)
+      return status
     },
   }
 }
@@ -249,8 +319,8 @@ export function recordingGraphql(inner: Graphql.Shape, current: () => Attributio
     ...inner,
     tryReferenceDiscussion: (variables, deadlineMs) => effect {
       const recorder = current()
-      const answer = try watched(recorder, inner.tryReferenceDiscussion(variables, deadlineMs))
-      if (answer !== null) recorder?.observeDiscussion(answer)
+      const answer = try inner.tryReferenceDiscussion(variables, deadlineMs)
+      if (answer !== null) recorder?.observeDiscussion({ ...variables }, answer)
       return answer
     },
   }
@@ -272,6 +342,15 @@ effect function listedNodes(document: string, ids: ReadonlyArray<string>) {
   const answer = try fenceAnswer(document, { ids })
   const nodes = answer?.["nodes"]
   return Array.isArray(nodes) && nodes.length === ids.length ? nodes as ReadonlyArray<unknown> : undefined
+}
+
+effect function liveRead(read: AttributionReadDependency) {
+  const github = try GitHub
+  const asked = read.kind === "get"
+    ? Effect.map(github.json(read.path, Schema.Unknown, { limitBytes: readLimitBytes }), restAnswer)
+    : Effect.map(github.graphql(read.query, read.variables, Schema.Unknown, read.query === valueReferenceQuery ? { absent: missingReferenceItem } : undefined), graphqlAnswer)
+  const answer: string | undefined = asked catch (error) => absence(error)
+  return answer
 }
 
 export effect function revalidateAttributionEntries(entries: ReadonlyArray<AttributionMemoEntry>) {
@@ -326,12 +405,15 @@ export effect function revalidateAttributionEntries(entries: ReadonlyArray<Attri
     }
   }
 
-  const valid = new Set<string>()
-  for (const entry of entries) {
-    const pullsMatch = entry.pulls.every((pull) => livePulls.get(pull.id) === canonicalJson(pull))
-    const incomingMatch = liveIncoming.get(entry.outcomeId) === canonicalJson(entry.incoming)
-    const referencesMatch = entry.references.every((reference) => liveReferences.get(canonicalJson([reference.owner, reference.name, reference.number])) === canonicalJson(reference.repository))
-    if (pullsMatch && incomingMatch && referencesMatch) valid.add(entry.outcomeId)
-  }
-  return valid
+  const fencesHold = entries.filter((entry) =>
+    entry.pulls.every((pull) => livePulls.get(pull.id) === canonicalJson(pull))
+    && liveIncoming.get(entry.outcomeId) === canonicalJson(entry.incoming)
+    && entry.references.every((reference) => liveReferences.get(canonicalJson([reference.owner, reference.name, reference.number])) === canonicalJson(reference.repository)))
+  const recorded = new Map(fencesHold.flatMap((entry) => entry.reads.map((read) => [readKey(read), read] as const)))
+  const liveReads = new Map<string, string>()
+  try Effect.forEach([...recorded], ([key, read]) => effect {
+    const answer = try liveRead(read)
+    if (answer !== undefined) liveReads.set(key, answer)
+  }, { concurrency: readConcurrency, discard: true })
+  return new Set(fencesHold.filter((entry) => entry.reads.every((read) => liveReads.get(readKey(read)) === read.answer)).map((entry) => entry.outcomeId))
 }
