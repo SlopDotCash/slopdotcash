@@ -38764,11 +38764,11 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence",
-          "line": 162
+          "line": 163
         },
         {
           "heading": "Story: Lease every source of a group or none",
-          "line": 345
+          "line": 349
         }
       ],
       "rules": [
@@ -38822,7 +38822,7 @@
         },
         {
           "heading": "Story: Claim each due request alone for its pull request / Every other claim of a run goes to the oldest never-started request",
-          "line": 140,
+          "line": 141,
           "definitions": [
             "freshFirst",
             "lawFreshEveryOtherClaim"
@@ -38830,7 +38830,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / The outcome follows the consumer's checks in order",
-          "line": 164,
+          "line": 165,
           "definitions": [
             "PullRead",
             "Admission",
@@ -38850,7 +38850,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / Blocked outcomes back off, transient ones wait an hour, final ones stop",
-          "line": 253,
+          "line": 254,
           "definitions": [
             "weekSeconds",
             "backoff",
@@ -38866,7 +38866,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A parked request resumes when its repository is active again, checked in rotation",
-          "line": 307,
+          "line": 311,
           "definitions": [
             "targetOf",
             "parked",
@@ -38883,7 +38883,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Overlapping groups contend by permanent source ID",
-          "line": 347,
+          "line": 351,
           "definitions": [
             "tokenLive",
             "canClaimGroup",
@@ -38913,7 +38913,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Samples cover siblings, renamed sources, contention and every outcome",
-          "line": 419,
+          "line": 423,
           "definitions": [
             "keyA",
             "keyValues",
@@ -38967,15 +38967,15 @@
         },
         {
           "target": "./historicalImport.md",
-          "line": 180
+          "line": 181
         },
         {
           "target": "./valueInference.md",
-          "line": 185
+          "line": 186
         },
         {
           "target": "./valueInference.md",
-          "line": 195
+          "line": 196
         }
       ]
     },
