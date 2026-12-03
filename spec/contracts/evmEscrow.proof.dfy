@@ -1495,6 +1495,120 @@ lemma CommitMonthlyTraced(e: Escrow, period: int, entries: seq<contracts__ledger
   TracedAppendMonth(e, after, nm);
 }
 
+lemma CommitMonthlyLeafFrame(e: Escrow, period: int, leaf: contracts__ledger_Leaf)
+  requires alwaysClockStarted(e) && alwaysFactoryRolesSeparate(e) && alwaysUninitializedEmpty(e)
+  requires alwaysRotationEffective(e) && alwaysOneVaultPerKey(e) && alwaysCreatedVault(e)
+  requires alwaysBountyHasNoMonthly(e) && alwaysPledgesCovered(e) && alwaysBindingsWellFormed(e)
+  requires canCommitMonthlyLeaf(e, period, leaf)
+  ensures alwaysClockStarted(commitMonthlyLeaf(e, period, leaf))
+  ensures alwaysFactoryRolesSeparate(commitMonthlyLeaf(e, period, leaf))
+  ensures alwaysUninitializedEmpty(commitMonthlyLeaf(e, period, leaf))
+  ensures alwaysRotationEffective(commitMonthlyLeaf(e, period, leaf))
+  ensures alwaysOneVaultPerKey(commitMonthlyLeaf(e, period, leaf))
+  ensures alwaysCreatedVault(commitMonthlyLeaf(e, period, leaf))
+  ensures alwaysBountyHasNoMonthly(commitMonthlyLeaf(e, period, leaf))
+  ensures alwaysPledgesCovered(commitMonthlyLeaf(e, period, leaf))
+  ensures alwaysBindingsWellFormed(commitMonthlyLeaf(e, period, leaf))
+  ensures stepAuthorityChanges(e, "commitMonthlyLeaf", commitMonthlyLeaf(e, period, leaf))
+  ensures stepConfigurationFixed(e, commitMonthlyLeaf(e, period, leaf))
+  ensures stepMonthlyPolicyByOwner(e, "commitMonthlyLeaf", commitMonthlyLeaf(e, period, leaf))
+  ensures stepPledgeIrrevocable(e, "commitMonthlyLeaf", commitMonthlyLeaf(e, period, leaf))
+  ensures stepNewBindingAttested(e, commitMonthlyLeaf(e, period, leaf))
+  ensures stepFreeSpentByOwnerOrAttestation(e, "commitMonthlyLeaf", commitMonthlyLeaf(e, period, leaf))
+  ensures stepFreeRisesOnlyByDepositOrRelease(e, "commitMonthlyLeaf", commitMonthlyLeaf(e, period, leaf))
+{
+  var after := commitMonthlyLeaf(e, period, leaf);
+  assert e.vault.key.purpose.Ordinary?;
+  assert after.vault.bindings == e.vault.bindings && after.now == e.now;
+  assert after.vault.pledges == e.vault.pledges && after.vault.pledged == e.vault.pledged && after.vault.free == e.vault.free;
+  PledgesKept(e, "commitMonthlyLeaf", after);
+}
+
+lemma CommitMonthlyLeafAwards(e: Escrow, period: int, leaf: contracts__ledger_Leaf)
+  requires alwaysClockStarted(e) && alwaysBountyHasNoMonthly(e)
+  requires alwaysAwardsWellFormed(e) && alwaysReservedMatchesAwards(e) && alwaysPaidMatchesAwards(e)
+  requires canCommitMonthlyLeaf(e, period, leaf)
+  ensures alwaysAwardsWellFormed(commitMonthlyLeaf(e, period, leaf))
+  ensures alwaysReservedMatchesAwards(commitMonthlyLeaf(e, period, leaf))
+  ensures alwaysPaidMatchesAwards(commitMonthlyLeaf(e, period, leaf))
+  ensures stepAwardsRetained(e, commitMonthlyLeaf(e, period, leaf))
+  ensures stepPaidToLiveBinding(e, commitMonthlyLeaf(e, period, leaf))
+  ensures stepSourceSequenceCountsOrdinaryAwards(e, commitMonthlyLeaf(e, period, leaf))
+  ensures 0 <= settlement__money_ordinaryFee(leaf.gross) <= leaf.gross
+{
+  var after := commitMonthlyLeaf(e, period, leaf);
+  assert e.vault.key.purpose.Ordinary?;
+  var n := contracts__ledger_newAward(leaf.source, leaf.actor, leaf.gross, settlement__money_ordinaryFee(leaf.gross), e.now);
+  RecordAward(e, after, n);
+}
+
+lemma CommitMonthlyLeafMonths(e: Escrow, period: int, leaf: contracts__ledger_Leaf)
+  requires alwaysMonthsWellFormed(e) && alwaysPendingMatchesMonths(e)
+  requires alwaysAdmittedInWindow(e) && alwaysPledgedMonthUnadmitted(e)
+  requires alwaysConserved(e) && alwaysBalanceCovers(e) && alwaysFeesAccounted(e) && alwaysNonnegative(e)
+  requires 0 <= settlement__money_ordinaryFee(leaf.gross) <= leaf.gross
+  requires canCommitMonthlyLeaf(e, period, leaf)
+  ensures alwaysMonthsWellFormed(commitMonthlyLeaf(e, period, leaf))
+  ensures alwaysPendingMatchesMonths(commitMonthlyLeaf(e, period, leaf))
+  ensures alwaysAdmittedInWindow(commitMonthlyLeaf(e, period, leaf))
+  ensures alwaysPledgedMonthUnadmitted(commitMonthlyLeaf(e, period, leaf))
+  ensures alwaysConserved(commitMonthlyLeaf(e, period, leaf))
+  ensures alwaysBalanceCovers(commitMonthlyLeaf(e, period, leaf))
+  ensures alwaysFeesAccounted(commitMonthlyLeaf(e, period, leaf))
+  ensures alwaysNonnegative(commitMonthlyLeaf(e, period, leaf))
+  ensures stepMonthsRetained(e, commitMonthlyLeaf(e, period, leaf))
+{
+  var after := commitMonthlyLeaf(e, period, leaf);
+  var i := MonthForIndex(e, period);
+  var m := e.vault.months[i];
+  assert m in e.vault.months;
+  assert m.released == 0;
+  var nm := m.(remaining := (m.remaining - leaf.gross), committedGross := (m.committedGross + leaf.gross));
+  ReplaceMonth(e, after, i, nm);
+  forall x | x in after.vault.months
+    ensures contracts__ledger_inWindow(x.period, x.admittedAt)
+  {
+    var k :| 0 <= k < |after.vault.months| && after.vault.months[k] == x;
+    WithMonthAt(e.vault.months, nm, k);
+    assert e.vault.months[k] in e.vault.months;
+  }
+  forall p | p in after.vault.pledges && p.open
+    ensures !hasMonth(after.vault.months, p.period)
+  {
+    if hasMonth(after.vault.months, p.period) {
+      var x :| x in after.vault.months && x.period == p.period;
+      var k :| 0 <= k < |after.vault.months| && after.vault.months[k] == x;
+      WithMonthAt(e.vault.months, nm, k);
+      assert e.vault.months[k] in e.vault.months;
+      assert e.vault.months[k].period == p.period;
+    }
+  }
+}
+
+lemma CommitMonthlyLeafTraced(e: Escrow, period: int, leaf: contracts__ledger_Leaf)
+  requires alwaysMonthsWellFormed(e) && alwaysAwardsWellFormed(e) && alwaysCommittedLeavesTraced(e)
+  requires alwaysAwardsWellFormed(commitMonthlyLeaf(e, period, leaf))
+  requires canCommitMonthlyLeaf(e, period, leaf)
+  ensures alwaysCommittedLeavesTraced(commitMonthlyLeaf(e, period, leaf))
+  ensures stepOriginsRetained(e, commitMonthlyLeaf(e, period, leaf))
+{
+  hide *;
+  reveal canCommitMonthlyLeaf, commitMonthlyLeaf, recorded, recordable, contracts__ledger_newAward;
+  var after := commitMonthlyLeaf(e, period, leaf);
+  var i := MonthForIndex(e, period);
+  var m := e.vault.months[i];
+  var nm := m.(remaining := (m.remaining - leaf.gross), committedGross := (m.committedGross + leaf.gross));
+  var n := contracts__ledger_newAward(leaf.source, leaf.actor, leaf.gross, settlement__money_ordinaryFee(leaf.gross), e.now);
+  assert contracts__ledger_uniqueSources(e.vault.awards) by {
+    reveal alwaysAwardsWellFormed;
+  }
+  assert contracts__ledger_uniqueSources(after.vault.awards) by {
+    reveal alwaysAwardsWellFormed;
+  }
+  MonthsDistinct(e);
+  CommitLeafTraced(e, after, i, nm, LeafOrigin(period, leaf), n);
+}
+
 // ---- Month pledges -------------------------------------------------------------
 
 // pledgeOf's fold returns its start or a pledge of that period, and a pledge of that period when one exists.
@@ -2990,20 +3104,13 @@ lemma commitMonthlyLeaf_ensures(e: Escrow, period: int, leaf: contracts__ledger_
   ensures (inv(e) ==> canCommitMonthlyLeaf(e, period, leaf) ==> stepFreeSpentByOwnerOrAttestation(e, "commitMonthlyLeaf", commitMonthlyLeaf(e, period, leaf)))
   ensures (inv(e) ==> canCommitMonthlyLeaf(e, period, leaf) ==> stepFreeRisesOnlyByDepositOrRelease(e, "commitMonthlyLeaf", commitMonthlyLeaf(e, period, leaf)))
 {
+  hide *;
+  reveal inv;
   if inv(e) && canCommitMonthlyLeaf(e, period, leaf) {
-    PledgesKept(e, "commitMonthlyLeaf", commitMonthlyLeaf(e, period, leaf));
-  }
-
-  if inv(e) && canCommitMonthlyLeaf(e, period, leaf) {
-    var after := commitMonthlyLeaf(e, period, leaf);
-    var i := MonthForIndex(e, period);
-    var m := e.vault.months[i];
-    assert e.vault.key.purpose.Ordinary?;
-    RecordAward(e, after, contracts__ledger_newAward(leaf.source, leaf.actor, leaf.gross, settlement__money_ordinaryFee(leaf.gross), e.now));
-    assert m.released == 0;
-    ReplaceMonth(e, after, i, m.(remaining := (m.remaining - leaf.gross), committedGross := (m.committedGross + leaf.gross)));
-    MonthsDistinct(e);
-    CommitLeafTraced(e, after, i, m.(remaining := (m.remaining - leaf.gross), committedGross := (m.committedGross + leaf.gross)), LeafOrigin(period, leaf), contracts__ledger_newAward(leaf.source, leaf.actor, leaf.gross, settlement__money_ordinaryFee(leaf.gross), e.now));
+    CommitMonthlyLeafFrame(e, period, leaf);
+    CommitMonthlyLeafAwards(e, period, leaf);
+    CommitMonthlyLeafMonths(e, period, leaf);
+    CommitMonthlyLeafTraced(e, period, leaf);
   }
 }
 
