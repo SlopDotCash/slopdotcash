@@ -1469,6 +1469,25 @@ import { seededGithub, slopbotFake } from fakes
     }
   })
 
+  it.effect('One qualifying trace backs one doubling even when its pull request feeds two work units of a joint decision (spec/points/journal.md, "A qualifying trace doubles its author\'s own share of a credited unit once, from December 2026"; spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check")', () => effect {
+    const frank = actor("frank")
+    const gina = actor("gina")
+    const traced = pull(901, "2026-12-05T10:00:00Z", frank, [commit("p1", frank, 10, 0), commit("p2", frank, 10, 0)], { traceQualification: { runId: "run_once", finalizedAt: "2026-12-05T09:00:00.000Z" } })
+    const other = pull(902, "2026-12-06T10:00:00Z", gina, [commit("q1", gina, 10, 0)])
+    const scoring = try scoreSnapshot(facts([traced, other], {
+      windowFrom: "2026-11-15T00:00:00.000Z",
+      windowTo: "2026-12-20T00:00:00.000Z",
+      joint: [decision("k", [traced, other], [unit("wu_slop_first", "small", [traced, other], ["p1"], "First."), unit("wu_slop_second", "small", [traced, other], ["p2", "q1"], "Second.")], { recordedAt: "2026-12-07T00:00:00.000Z" })],
+    }))
+    try Effect.try(() => assert.deepStrictEqual(plain({
+      doubled: scoring.ledger.filter((event) => event.category === "trace-doubling").map((event) => [event.workUnitId, event.actor.login, event.scoreThirds, event.traceRunId]),
+      standings: scoring.leaders.map((leader) => [leader.actor.login, leader.scoreThirds]).sort(),
+    }), {
+      doubled: [["wu_slop_first", "frank", 3, "run_once"]],
+      standings: [["frank", 7.5], ["gina", 1.5]],
+    }))
+  })
+
   const leo = actor("leo")
   const nia = actor("nia")
   const quin = actor("quin")
