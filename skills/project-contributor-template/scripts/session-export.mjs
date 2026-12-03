@@ -68,6 +68,7 @@ const SECRET_SHAPES = [
   /\bBearer\s+[A-Za-z0-9._~+/=-]{20,}/g,
   /\b(?:glpat-|GOCSPX-|whsec_)[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g,
   /\b(?:hf_|npm_|gsk_|dop_v1_)[A-Za-z0-9_-]{30,}(?![A-Za-z0-9_-])/g,
+  /\bpul-[a-f0-9]{32,}\b/g,
   /\bpypi-[A-Za-z0-9_-]{40,}(?![A-Za-z0-9_-])/g,
   /\b[rs]k_(?:live|test)_[A-Za-z0-9]{16,}\b/g,
   /\bSG\.[A-Za-z0-9_-]{16,64}\.[A-Za-z0-9_-]{16,64}(?![A-Za-z0-9_-])/g,
