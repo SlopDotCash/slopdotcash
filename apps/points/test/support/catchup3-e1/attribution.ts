@@ -8,6 +8,8 @@ const client = "claude-code";
 const skillRevision = `${repository}@${"a".repeat(40)}:skills/widgets/SKILL.md`;
 export const traceSha256 = "e".repeat(64);
 export const declaredIdentifier = `${provider}/${model}`;
+export const tracedServerRunId = "srv_widgets_fixture";
+export const tracedClientRunId = `run_${"0".repeat(25)}1`;
 
 /** @throws {never} */
 function signedByFreshDevice(unsigned: Omit<ProjectRunReceipt, "devicePublicKey" | "deviceKeyId" | "deviceSignature">): ProjectRunReceipt {
@@ -33,7 +35,7 @@ function footer(marker: string): string {
 export function tracedBody(at: string): string {
   const receipt = signedByFreshDevice({
     schemaVersion: "1",
-    runId: `run_${"0".repeat(25)}1`,
+    runId: tracedClientRunId,
     projectId: "widgets",
     repositoryId: repository,
     startedAt: at,
@@ -45,7 +47,7 @@ export function tracedBody(at: string): string {
     skillSha256: "b".repeat(64),
     usage: { source: "none", confidence: "unavailable", inputTokens: 0, outputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, totalTokens: 0, costMicroUsd: "0", sessionCount: 0 },
     trajectorySha256: traceSha256,
-    traceUpload: { authority: "https://api.slop.cash", serverRunId: "srv_widgets_fixture", objectId: `sha256:${traceSha256}`, sha256: traceSha256 },
+    traceUpload: { authority: "https://api.slop.cash", serverRunId: tracedServerRunId, objectId: `sha256:${traceSha256}`, sha256: traceSha256 },
     signatureAlgorithm: "ed25519",
   });
   return `Pairs the widget change.\n\n${footer(JSON.stringify(markerOf(receipt)))}`;

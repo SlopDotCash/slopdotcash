@@ -1,0 +1,28 @@
+// spec/points/modelAttribution.md, "A trace bonus needs a finalized run that Slop recorded"
+import { type AnyRoute, route } from "@repo/platform/route"
+
+export schema FinalizedTraceRunRow {
+  readonly serverRunId: string
+  readonly clientRunId: string
+  readonly githubLogin: string
+  readonly sha256: string
+}
+
+export schema FinalizedTraceRuns {
+  readonly schema: "slop-finalized-trace-runs-v1"
+  readonly generatedAt: string
+  readonly runs: ReadonlyArray<FinalizedTraceRunRow>
+}
+
+export const finalizedTracesRoute = route({
+  method: "GET",
+  path: "/api/v1/operator/finalized-trace-runs",
+  access: "public",
+  limitKib: 1,
+  request: undefined,
+  answer: FinalizedTraceRuns,
+  rejected: "finalized_trace_runs_unavailable",
+  cache: "no-store",
+})
+
+export const api: ReadonlyArray<AnyRoute> = [finalizedTracesRoute]

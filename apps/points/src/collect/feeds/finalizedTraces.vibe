@@ -1,0 +1,54 @@
+// spec/points/modelAttribution.md, "A trace bonus needs a finalized run that Slop recorded"
+import { boundedBytes } from "@repo/platform/browser"
+import { finalizedTracesRoute } from "../../client/finalizedTraces.vibe"
+import { FinalizedTraces } from "../../score/attribution/finalizedTraces.vibe"
+
+error FinalizedTracesRefused { reason: string }
+
+const maxAnswerBytes = 16 * 1024 * 1024
+const readTimeoutMs = 60_000
+const noBonus = "no private-trace bonus is granted in this collection"
+
+function refused(reason: string) {
+  return new FinalizedTracesRefused({ reason })
+}
+
+effect function readRuns(origin: string, token: string) {
+  const url = `${origin}${finalizedTracesRoute.path}`
+  const client = try HttpClient.HttpClient
+  const read = effect {
+    const response = try client.execute(HttpClientRequest.get(url, { headers: { accept: "application/json", authorization: `Bearer ${token}` } }))
+    if (response.status !== 200) throw refused(`HTTP ${response.status}`)
+    return boundedBytes(response, maxAnswerBytes, "finalized trace runs") catch effect (error) => {
+      throw refused(error._tag === "BodyTooLarge" ? "answer too large" : "unreadable answer")
+    }
+  }
+  const bytes = try timeout(provideService(read, FetchHttpClient.RequestInit, { redirect: "error", cache: "no-store" }), Duration.millis(readTimeoutMs))
+  const value: unknown = Effect.try(() => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown) catch effect () => {
+    throw refused("malformed answer")
+  }
+  const answer = Schema.decodeUnknownEffect(finalizedTracesRoute.answer)(value) catch effect () => {
+    throw refused("malformed answer")
+  }
+  return answer.runs
+}
+
+function reasonOf(error: unknown) {
+  if (typeof error === "object" && error !== null && "_tag" in error && error._tag === "FinalizedTracesRefused" && "reason" in error && typeof error.reason === "string") return error.reason
+  return typeof error === "object" && error !== null && "_tag" in error && typeof error._tag === "string" && /^[A-Za-z]{1,40}$/u.test(error._tag) ? error._tag : "Error"
+}
+
+export effect function finalizedTracesLayer(origin: string) {
+  const token = Redacted.value(try Config.withDefault(Config.Redacted("POINTS_PROTECTION_TOKEN"), Redacted.make("")))
+  if (token === "") {
+    try Console.error(`[slop.cash] finalized trace runs not read (no POINTS_PROTECTION_TOKEN); ${noBonus}`)
+    return Layer.empty
+  }
+  const runs = readRuns(origin, token) catch effect (error) => {
+    try Console.error(`[slop.cash] finalized trace runs could not be read (${reasonOf(error)}); ${noBonus}`)
+    return undefined
+  }
+  if (runs === undefined) return Layer.empty
+  try Console.error(`[slop.cash] finalized trace runs read: ${runs.length}`)
+  return Layer.succeed(FinalizedTraces, { runs })
+}
