@@ -2,7 +2,7 @@
 import { EdgeCache, cacheKey } from "@repo/platform/cache"
 import { isoNow } from "@repo/platform/clock"
 import { Refused, handle, handleRaw, json, methodNotAllowed } from "@repo/platform/http"
-import { type Refusal, type Route, cacheControl } from "@repo/platform/route"
+import { type AnyRoute, type Refusal, type Route, cacheControl } from "@repo/platform/route"
 import { actorDirectTransfers, actorVaultPayments, directHistoryHeader, paymentsMe, poolFunding as poolFundingRoute, projectDirectTransfers, projectVaultPayments, receivedTotals as receivedRoute, vaultPayments } from "../client/public.vibe"
 import { getPaymentsActorsByGithubIdVaultPayments as actorParity, getPaymentsMe as accountParity, getPaymentsProjectsByIdVault as vaultParity } from "../client/refusals.vibe"
 import { projectDeposits, projectTotals as totalsRoute, projectVault, staleAfterMs, vaultEdgeSeconds } from "../client/vault.vibe"
@@ -57,6 +57,10 @@ effect function encoded<A>(descriptor: Route<unknown, A>, answer: A) {
   return json(body, 200, { "cache-control": cacheControl(descriptor.cache) })
 }
 
+function otherMethods(read: AnyRoute) {
+  return methodNotAllowed([read], succeed(json({ error: "method_not_allowed" }, 405, { "cache-control": cacheControl(read.cache) })))
+}
+
 effect function edgeCached<E, R>(build: HttpServerResponse.HttpServerResponse!E!R, seconds: number) {
   const key = cacheKey((try HttpServerRequest.HttpServerRequest).originalUrl, 0)
   const cache = try EdgeCache
@@ -89,32 +93,40 @@ export const publicRoutes = Layer.mergeAll(
   handleRaw(receivedRoute, () => edgeCached(effect {
     return try encoded(receivedRoute, try served(receivedTotals(try isoNow())))
   }, receivedEdgeSeconds)),
+  otherMethods(receivedRoute),
   handle(vaultPayments, (input) => vaultPage({ kind: "all" }, input.query)),
+  otherMethods(vaultPayments),
   handle(projectVaultPayments, (input) => effect {
     return try vaultPage({ kind: "project", projectId: try projectOf(input.params) }, input.query)
   }),
+  otherMethods(projectVaultPayments),
   handle(actorVaultPayments, (input) => effect {
     const githubUserId = input.params.id ?? ""
     if (!actorId.test(githubUserId)) throw new Refused(refusals.actor)
     return try vaultPage({ kind: "actor", githubUserId }, input.query)
   }),
+  otherMethods(actorVaultPayments),
   handle(projectDirectTransfers, (input) => effect {
     return try directHistory({ kind: "project", projectId: try projectOf(input.params) }, input.query)
   }),
+  otherMethods(projectDirectTransfers),
   handle(actorDirectTransfers, (input) => effect {
     const githubUserId = input.params.id ?? ""
     if (!actorId.test(githubUserId)) throw new Refused(refusals.notFound)
     return try directHistory({ kind: "actor", githubUserId }, input.query)
   }),
+  otherMethods(actorDirectTransfers),
   handle(poolFundingRoute, () => poolFunding()),
-  methodNotAllowed([poolFundingRoute], succeed(json({ error: "method_not_allowed" }, 405, { "cache-control": "public, max-age=60, s-maxage=60" }))),
+  otherMethods(poolFundingRoute),
   handle(totalsRoute, (input) => effect {
     return try served(projectTotals(try projectOf(input.params)))
   }),
+  otherMethods(totalsRoute),
   handleRaw(projectVault, (input) => effect {
     const id = try projectOf(input.params)
     return try edgeCached(projectVaultAnswer(id), vaultEdgeSeconds)
   }),
+  otherMethods(projectVault),
   handleRaw(projectDeposits, (input) => effect {
     const id = try projectOf(input.params)
     return try edgeCached(effect {
@@ -122,4 +134,5 @@ export const publicRoutes = Layer.mergeAll(
       return try encoded(projectDeposits, { projectId: id, ...read, servedAt: try isoNow() })
     }, vaultEdgeSeconds)
   }),
+  otherMethods(projectDeposits),
 )
