@@ -1488,6 +1488,35 @@ import { seededGithub, slopbotFake } from fakes
     }))
   })
 
+  it.effect('A trace on a joint member merged before the snapshot window doubles nothing (spec/points/journal.md, "A qualifying trace doubles its author\'s own share of a credited unit once, from December 2026"; spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check")', () => effect {
+    const frank = actor("frank")
+    const gina = actor("gina")
+    const traced = { runId: "run_member", finalizedAt: "2026-12-02T09:00:00.000Z" }
+    const earlier = pull(911, "2026-12-02T10:00:00Z", frank, [commit("c1", frank, 10, 0)], { traceQualification: traced })
+    const landed = pull(912, "2026-12-08T10:00:00Z", gina, [commit("c2", gina, 10, 0)])
+    const joint = (members: ReadonlyArray<MergedPull>) => decision("z", members, [unit("wu_slop_joint", "small", members, ["c1", "c2"], "Both.")], { recordedAt: "2026-12-09T00:00:00.000Z" })
+    const scored = (windowFrom: string, merged: ReadonlyArray<MergedPull>, contexts: ReadonlyArray<MergedPull>) => scoreSnapshot(facts(merged, {
+      windowFrom,
+      windowTo: "2026-12-20T00:00:00.000Z",
+      contexts,
+      joint: [joint([earlier, landed])],
+    }))
+    const outside = try scored("2026-12-05T00:00:00.000Z", [landed], [earlier])
+    const inside = try scored("2026-12-01T00:00:00.000Z", [earlier, landed], [])
+    const view = (scoring: typeof outside) => scoring.ledger.map((event) => [event.id, event.actor.login, event.scoreThirds, event.traceRunId ?? null])
+    try Effect.try(() => assert.deepStrictEqual(plain({ outside: view(outside), inside: view(inside) }), {
+      outside: [
+        ["PR_912:joint:wu_slop_joint:merged:U_frank", "frank", 1.5, null],
+        ["PR_912:joint:wu_slop_joint:merged:U_gina", "gina", 1.5, null],
+      ],
+      inside: [
+        ["PR_912:joint:wu_slop_joint:merged:U_frank", "frank", 1.5, null],
+        ["PR_912:joint:wu_slop_joint:merged:U_frank:trace", "frank", 1.5, "run_member"],
+        ["PR_912:joint:wu_slop_joint:merged:U_gina", "gina", 1.5, null],
+      ],
+    }))
+  })
+
   const leo = actor("leo")
   const nia = actor("nia")
   const quin = actor("quin")
