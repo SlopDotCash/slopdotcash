@@ -102,6 +102,7 @@ const PRIVATE_REQUEST_INTAKE_STATUS = `${TRACE_AUTHORITY}/api/v1/private-request
 // so a developer checkout whose remote still uses one is the same source.
 const SKILL_SOURCE_REPOSITORY = "SlopDotCash/slopdotcash";
 const SKILL_SOURCE_REPOSITORY_ALIASES = ["elizaOS/army", "elizaOS/slopdotcash"];
+const PROJECT_REMOTES = ["origin", "upstream"];
 const SKILL_SOURCE_REMOTES = new Set(
   [SKILL_SOURCE_REPOSITORY, ...SKILL_SOURCE_REPOSITORY_ALIASES].map(
     (repository) => `https://github.com/${repository.toLowerCase()}`,
@@ -990,22 +991,35 @@ export function isRepositoryRoot(repositoryRoot) {
   return git(root, ["rev-parse", "--show-prefix"]) === "";
 }
 
+function remoteUrl(repositoryRoot, name) {
+  const result = spawnSync(
+    "git",
+    ["-C", repositoryRoot, "remote", "get-url", name],
+    { encoding: "utf8", timeout: 10_000 },
+  );
+  if (result.error || result.signal) {
+    fail(`git remote failed for the contribution repository`);
+  }
+  return result.status === 0 ? result.stdout.trim() : "";
+}
+
 function requireRepository(repositoryRoot) {
   const root = realpathSync(resolve(repositoryRoot));
   if (!isRepositoryRoot(root)) {
     fail("--repo-root must be the Git repository root");
   }
-  const remote = git(root, ["remote", "get-url", "origin"]);
-  const normalizedRemote = remote
-    .replace(/^git@github\.com:/u, "https://github.com/")
-    .replace(/^ssh:\/\/git@github\.com\//u, "https://github.com/")
-    .replace(/\.git$/u, "")
+  const projectRemote = `https://github.com/${PROJECT.repositoryId}`
     .toLowerCase();
-  if (
-    normalizedRemote !==
-    `https://github.com/${PROJECT.repositoryId}`.toLowerCase()
-  ) {
-    fail(`origin must be ${PROJECT.repositoryId}`);
+  const isProjectRemote = (name) =>
+    remoteUrl(root, name)
+      .replace(/^git@github\.com:/u, "https://github.com/")
+      .replace(/^ssh:\/\/git@github\.com\//u, "https://github.com/")
+      .replace(/\.git$/u, "")
+      .toLowerCase() === projectRemote;
+  if (!PROJECT_REMOTES.some(isProjectRemote)) {
+    fail(
+      `${PROJECT_REMOTES.join(" or ")} must point at ${PROJECT.repositoryId}: git remote add upstream https://github.com/${PROJECT.repositoryId}.git`,
+    );
   }
   return root;
 }

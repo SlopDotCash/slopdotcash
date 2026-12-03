@@ -5,6 +5,7 @@ import { isoNow } from "@repo/platform/clock"
 import { ed25519Verify, utf8 } from "@repo/platform/crypto"
 import { type Approver, type Event, type Qualification, apply, decodeEvent, decodeSender, decodeState, initial } from "../../../gen/operations__escrowQualification.effect.vibe"
 import { type Registry, approvalKeys } from "./registry.ts"
+import { signedIn } from "../../sender.auth.vibe"
 
 export error LedgerInvalid { message: string }
 
@@ -108,7 +109,7 @@ export effect function loadLedger(path: string, registry: Registry) {
     }
     if ((event.type === "retainAttempt") !== (entry.raw !== undefined)) throw refusedAt("must retain its signed bytes exactly when it retains an attempt")
     if (!(try approvalHolds(registry, event, by, entry.approval))) throw refusedAt("must carry a reviewed owner key's signature exactly when it approves")
-    state = apply(state, event, by) catch effect () => {
+    state = apply(state, event, signedIn(by)) catch effect () => {
       throw refusedAt("is not allowed by the qualification rules from the entries before it")
     }
     entries.push({ at: entry.at, by, event, ...(entry.raw === undefined ? {} : { raw: entry.raw }), ...(entry.approval === undefined ? {} : { approval: entry.approval }) })
@@ -121,7 +122,7 @@ export effect function loadLedger(path: string, registry: Registry) {
 
 export effect function recordEntry(loaded: Loaded, event: Event, by: Approver, extra: Extra = {}) {
   const fs = try FileSystem.FileSystem
-  const next = try apply(loaded.state, event, by)
+  const next = try apply(loaded.state, event, signedIn(by))
   if (!(try approvalHolds(loaded.registry, event, by, extra.approval))) throw new LedgerInvalid({ message: "an approval needs a reviewed owner key's signature over its review" })
   const entry: Entry = { at: try isoNow(), by, event, ...(extra.raw === undefined ? {} : { raw: extra.raw }), ...(extra.approval === undefined ? {} : { approval: extra.approval }) }
   if ((try readText(loaded.path)) !== loaded.text) throw new LedgerInvalid({ message: `the ledger ${loaded.path} changed while this run read the chain; run again` })

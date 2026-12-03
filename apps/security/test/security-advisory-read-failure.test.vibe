@@ -1,0 +1,23 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { GitHubRefused, GitHubUnavailable } from "@repo/platform/github"
+import { failureShape, privateReportOf, privateReportProblem, recordedReportOf } from "../src/receipt/github.vibe"
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('A failed GitHub advisory read is logged by its type, status and path, never by report text (spec/security/forwarding.md, "A separate exact advisory read links one verified receipt to the saved case")', () => effect {
+    const refused = new GitHubRefused({ status: 403, path: "/repos/o/r/security-advisories/GHSA-aaaa-bbbb-cccc", message: "Resource not accessible by integration", remaining: null, resetAt: null, retryAfterSeconds: null })
+    try Effect.try(() => assert.strictEqual(failureShape(Cause.fail(refused)), "tag=GitHubRefused status=403 path=/repos/o/r/security-advisories/GHSA-aaaa-bbbb-cccc message=Resource not accessible by integration"))
+    try Effect.try(() => assert.strictEqual(failureShape(Cause.fail(new GitHubUnavailable({ path: "/app" }))), "tag=GitHubUnavailable path=/app"))
+    try Effect.try(() => assert.strictEqual(failureShape(Cause.die(new TypeError("boom"))), "tag=TypeError"))
+    const advisory = { ghsa_id: "GHSA-368j-32rx-rp98", created_at: "2026-11-13T20:02:02Z", submission: { accepted: false }, author: { id: 7, login: "reporter", type: "User" }, summary: "s", description: "d" }
+    try Effect.try(() => assert.strictEqual(privateReportProblem(advisory), undefined))
+    try Effect.try(() => assert.notStrictEqual(privateReportOf(advisory), undefined))
+    try Effect.try(() => assert.strictEqual(privateReportProblem({ ...advisory, submission: null }), "submission is null"))
+    try Effect.try(() => assert.strictEqual(privateReportProblem({ ...advisory, author: null }), "author is null"))
+    try Effect.try(() => assert.strictEqual(privateReportProblem({ ...advisory, author: { ...advisory.author, type: "Bot" } }), "author.type is Bot"))
+    try Effect.try(() => assert.strictEqual(privateReportOf({ ...advisory, author: null }), undefined))
+    try Effect.try(() => assert.strictEqual(recordedReportOf({ ...advisory, submission: null, created_at: null, author: null }, advisory.ghsa_id)?.description, "d"))
+    try Effect.try(() => assert.strictEqual(recordedReportOf(advisory, "GHSA-2222-3333-4444"), undefined))
+    try Effect.try(() => assert.strictEqual(recordedReportOf({ ...advisory, summary: "", description: "" }, advisory.ghsa_id), undefined))
+  })
+})

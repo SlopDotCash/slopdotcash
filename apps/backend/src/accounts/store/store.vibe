@@ -5,6 +5,7 @@ import { type Aggregate, type Decision, load, update } from "@repo/platform/stor
 import { type Accounts, type Event, apply } from "../../../gen/backend__accounts.effect.vibe"
 import { type VerificationDelivery, type Enrollment, type SecurityChoice, needsVerifiedVersion } from "../../../gen/backend__email.ts"
 import { type Facts, type Loaded, type Names, accountReads, accountVersion, decodeAccounts, issued, known, named, noFacts, requestKeyOf } from "./codec.vibe"
+import { signedIn } from "../../sender.auth.vibe"
 
 export schema GitHubAssertion { githubId: string; login: string; nodeId: string }
 
@@ -262,7 +263,7 @@ effect function decide(loaded: Loaded, intent: Intent, sender: Sender, facts: Fa
   const by = senderOf(sender, loaded)
   const event = eventOf(intent, loaded, by)
   if (eligibilityUnread(loaded, event, by, facts)) throw new EmailUnavailable()
-  const next = try apply(loaded.state, event, by)
+  const next = try apply(loaded.state, event, signedIn(by))
   if (intent.kind === "issueUnsubscribe" && known(loaded.names, "unsubscribe", intent.tokenHash) > 0) {
     return { value: { event, next: loaded.state, before: loaded } satisfies Settled, writes: [] } satisfies Decision<Settled>
   }

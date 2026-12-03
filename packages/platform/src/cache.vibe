@@ -2,8 +2,8 @@
 import type { CacheStorage } from "./bindings.ts"
 
 export service EdgeCache {
-  match(key: string): (HttpServerResponse.HttpServerResponse | undefined)!!
-  put(key: string, response: HttpServerResponse.HttpServerResponse, maxAgeSeconds: number): HttpServerResponse.HttpServerResponse!!
+  match(key: string): (HttpServerResponse.HttpServerResponse | undefined)!!HttpServerRequest.HttpServerRequest
+  put(key: string, response: HttpServerResponse.HttpServerResponse, maxAgeSeconds: number): HttpServerResponse.HttpServerResponse!!HttpServerRequest.HttpServerRequest
 }
 
 const keyPrefix = "/__slop-cache"
@@ -14,8 +14,28 @@ export function cacheKey(url: string, generation: number): string {
   return parsed === null ? `https://cache.invalid${scope}/${encodeURIComponent(url)}` : `${parsed.origin}${scope}${parsed.pathname}${parsed.search}`
 }
 
-function cacheable(response: HttpServerResponse.HttpServerResponse, maxAgeSeconds: number): HttpServerResponse.HttpServerResponse {
-  return response.headers["cache-control"] === undefined ? HttpServerResponse.setHeader(response, "cache-control", `public, max-age=0, s-maxage=${maxAgeSeconds}`) : response
+effect function publicRepresentation(response: HttpServerResponse.HttpServerResponse, maxAgeSeconds: number) {
+  const controlled = response.headers["cache-control"] === undefined ? HttpServerResponse.setHeader(response, "cache-control", `public, max-age=0, s-maxage=${maxAgeSeconds}`) : response
+  if (controlled.headers["last-modified"] !== undefined) return { response: controlled, synthesized: false }
+  const now = try Clock.currentTimeMillis
+  return { response: HttpServerResponse.setHeader(controlled, "last-modified", new Date(now).toUTCString()), synthesized: true }
+}
+
+function unmodified(request: HttpServerRequest.HttpServerRequest, response: HttpServerResponse.HttpServerResponse): boolean {
+  if (request.method !== "GET" && request.method !== "HEAD") return false
+  if (request.headers["if-none-match"] !== undefined) return false
+  const modified = Date.parse(response.headers["last-modified"] ?? "")
+  const since = Date.parse(request.headers["if-modified-since"] ?? "")
+  return Number.isFinite(modified) && Number.isFinite(since) && modified <= since
+}
+
+function notModified(response: HttpServerResponse.HttpServerResponse): HttpServerResponse.HttpServerResponse {
+  const headers = Object.fromEntries(Object.entries(response.headers).filter(([name]) => name !== "content-length" && name !== "content-type"))
+  return HttpServerResponse.empty({ status: 304, headers })
+}
+
+function answered(request: HttpServerRequest.HttpServerRequest, response: HttpServerResponse.HttpServerResponse): HttpServerResponse.HttpServerResponse {
+  return unmodified(request, response) ? notModified(response) : response
 }
 
 export function edgeCache(caches: CacheStorage) {
@@ -23,18 +43,22 @@ export function edgeCache(caches: CacheStorage) {
   return Layer.succeed(EdgeCache, {
     match: (key) => effect {
       const found = tryPromise(() => store.match(key)) catch () => undefined
-      return found === undefined ? undefined : HttpServerResponse.fromWeb(found)
+      return found === undefined ? undefined : answered(try HttpServerRequest.HttpServerRequest, HttpServerResponse.fromWeb(found))
     },
     put: (key, response, maxAgeSeconds) => effect {
       if (response.status !== 200) return response
-      const kept = cacheable(response, maxAgeSeconds)
+      const { response: kept, synthesized } = try publicRepresentation(response, maxAgeSeconds)
       tryPromise(() => store.put(key, HttpServerResponse.toWeb(kept))) catch () => undefined
-      return kept
+      return synthesized ? kept : answered(try HttpServerRequest.HttpServerRequest, kept)
     },
   })
 }
 
 export const noEdgeCache = Layer.succeed(EdgeCache, {
   match: () => succeed(undefined),
-  put: (_key, response, maxAgeSeconds) => succeed(response.status === 200 ? cacheable(response, maxAgeSeconds) : response),
+  put: (_key, response, maxAgeSeconds) => effect {
+    if (response.status !== 200) return response
+    const { response: kept, synthesized } = try publicRepresentation(response, maxAgeSeconds)
+    return synthesized ? kept : answered(try HttpServerRequest.HttpServerRequest, kept)
+  },
 })

@@ -327,9 +327,9 @@ lemma start_ensures(s: Identity, client: int, audience: Audience, mode: FlowMode
   ensures (inv(s) ==> canStart(s, client, audience, mode, origin) ==> alwaysAssertionsMatchTheirFlow(start(s, client, audience, mode, origin)))
   ensures (inv(s) ==> canStart(s, client, audience, mode, origin) ==> alwaysConsumedOnce(start(s, client, audience, mode, origin)))
   ensures (inv(s) ==> canStart(s, client, audience, mode, origin) ==> alwaysConsumedBeforeExpiry(start(s, client, audience, mode, origin)))
-  ensures (inv(s) ==> canStart(s, client, audience, mode, origin) ==> stepDeliveryHistoryRetained(s, start(s, client, audience, mode, origin)))
   ensures (inv(s) ==> canStart(s, client, audience, mode, origin) ==> stepFlowsMoveForward(s, start(s, client, audience, mode, origin)))
   ensures (inv(s) ==> canStart(s, client, audience, mode, origin) ==> stepPurgeKeepsLiveFlows(s, start(s, client, audience, mode, origin)))
+  ensures (inv(s) ==> canStart(s, client, audience, mode, origin) ==> stepDeliveryHistoryRetained(s, start(s, client, audience, mode, origin)))
   ensures (inv(s) ==> canStart(s, client, audience, mode, origin) ==> stepNoAssertionWithoutCompleteParent(s, start(s, client, audience, mode, origin)))
 {
   if inv(s) && canStart(s, client, audience, mode, origin) {
@@ -368,9 +368,9 @@ lemma startStorageFailed_ensures(s: Identity, client: int)
   ensures (inv(s) ==> canStartStorageFailed(s, client) ==> alwaysAssertionsMatchTheirFlow(startStorageFailed(s, client)))
   ensures (inv(s) ==> canStartStorageFailed(s, client) ==> alwaysConsumedOnce(startStorageFailed(s, client)))
   ensures (inv(s) ==> canStartStorageFailed(s, client) ==> alwaysConsumedBeforeExpiry(startStorageFailed(s, client)))
-  ensures (inv(s) ==> canStartStorageFailed(s, client) ==> stepDeliveryHistoryRetained(s, startStorageFailed(s, client)))
   ensures (inv(s) ==> canStartStorageFailed(s, client) ==> stepFlowsMoveForward(s, startStorageFailed(s, client)))
   ensures (inv(s) ==> canStartStorageFailed(s, client) ==> stepPurgeKeepsLiveFlows(s, startStorageFailed(s, client)))
+  ensures (inv(s) ==> canStartStorageFailed(s, client) ==> stepDeliveryHistoryRetained(s, startStorageFailed(s, client)))
   ensures (inv(s) ==> canStartStorageFailed(s, client) ==> stepNoAssertionWithoutCompleteParent(s, startStorageFailed(s, client)))
 {
   if inv(s) && canStartStorageFailed(s, client) {
@@ -394,9 +394,9 @@ lemma refuseRateLimited_ensures(s: Identity, client: int, scope: RateScope)
   ensures (inv(s) ==> canRefuseRateLimited(s, client, scope) ==> alwaysAssertionsMatchTheirFlow(refuseRateLimited(s, client, scope)))
   ensures (inv(s) ==> canRefuseRateLimited(s, client, scope) ==> alwaysConsumedOnce(refuseRateLimited(s, client, scope)))
   ensures (inv(s) ==> canRefuseRateLimited(s, client, scope) ==> alwaysConsumedBeforeExpiry(refuseRateLimited(s, client, scope)))
-  ensures (inv(s) ==> canRefuseRateLimited(s, client, scope) ==> stepDeliveryHistoryRetained(s, refuseRateLimited(s, client, scope)))
   ensures (inv(s) ==> canRefuseRateLimited(s, client, scope) ==> stepFlowsMoveForward(s, refuseRateLimited(s, client, scope)))
   ensures (inv(s) ==> canRefuseRateLimited(s, client, scope) ==> stepPurgeKeepsLiveFlows(s, refuseRateLimited(s, client, scope)))
+  ensures (inv(s) ==> canRefuseRateLimited(s, client, scope) ==> stepDeliveryHistoryRetained(s, refuseRateLimited(s, client, scope)))
   ensures (inv(s) ==> canRefuseRateLimited(s, client, scope) ==> stepNoAssertionWithoutCompleteParent(s, refuseRateLimited(s, client, scope)))
 {
   if inv(s) && canRefuseRateLimited(s, client, scope) {
@@ -420,9 +420,9 @@ lemma refuseOriginRequired_ensures(s: Identity, client: int)
   ensures (inv(s) ==> canRefuseOriginRequired(s, client) ==> alwaysAssertionsMatchTheirFlow(refuseOriginRequired(s, client)))
   ensures (inv(s) ==> canRefuseOriginRequired(s, client) ==> alwaysConsumedOnce(refuseOriginRequired(s, client)))
   ensures (inv(s) ==> canRefuseOriginRequired(s, client) ==> alwaysConsumedBeforeExpiry(refuseOriginRequired(s, client)))
-  ensures (inv(s) ==> canRefuseOriginRequired(s, client) ==> stepDeliveryHistoryRetained(s, refuseOriginRequired(s, client)))
   ensures (inv(s) ==> canRefuseOriginRequired(s, client) ==> stepFlowsMoveForward(s, refuseOriginRequired(s, client)))
   ensures (inv(s) ==> canRefuseOriginRequired(s, client) ==> stepPurgeKeepsLiveFlows(s, refuseOriginRequired(s, client)))
+  ensures (inv(s) ==> canRefuseOriginRequired(s, client) ==> stepDeliveryHistoryRetained(s, refuseOriginRequired(s, client)))
   ensures (inv(s) ==> canRefuseOriginRequired(s, client) ==> stepNoAssertionWithoutCompleteParent(s, refuseOriginRequired(s, client)))
 {
   if inv(s) && canRefuseOriginRequired(s, client) {
@@ -446,9 +446,9 @@ lemma failCallback_ensures(s: Identity, by_: int, flowId: int)
   ensures (inv(s) ==> canFailCallback(s, by_, flowId) ==> alwaysAssertionsMatchTheirFlow(failCallback(s, by_, flowId)))
   ensures (inv(s) ==> canFailCallback(s, by_, flowId) ==> alwaysConsumedOnce(failCallback(s, by_, flowId)))
   ensures (inv(s) ==> canFailCallback(s, by_, flowId) ==> alwaysConsumedBeforeExpiry(failCallback(s, by_, flowId)))
-  ensures (inv(s) ==> canFailCallback(s, by_, flowId) ==> stepDeliveryHistoryRetained(s, failCallback(s, by_, flowId)))
   ensures (inv(s) ==> canFailCallback(s, by_, flowId) ==> stepFlowsMoveForward(s, failCallback(s, by_, flowId)))
   ensures (inv(s) ==> canFailCallback(s, by_, flowId) ==> stepPurgeKeepsLiveFlows(s, failCallback(s, by_, flowId)))
+  ensures (inv(s) ==> canFailCallback(s, by_, flowId) ==> stepDeliveryHistoryRetained(s, failCallback(s, by_, flowId)))
   ensures (inv(s) ==> canFailCallback(s, by_, flowId) ==> stepNoAssertionWithoutCompleteParent(s, failCallback(s, by_, flowId)))
 {
   if inv(s) && canFailCallback(s, by_, flowId) {
@@ -474,9 +474,9 @@ lemma completeCallback_ensures(s: Identity, by_: int, flowId: int, github: GitHu
   ensures (inv(s) ==> canCompleteCallback(s, by_, flowId, github) ==> alwaysAssertionsMatchTheirFlow(completeCallback(s, by_, flowId, github)))
   ensures (inv(s) ==> canCompleteCallback(s, by_, flowId, github) ==> alwaysConsumedOnce(completeCallback(s, by_, flowId, github)))
   ensures (inv(s) ==> canCompleteCallback(s, by_, flowId, github) ==> alwaysConsumedBeforeExpiry(completeCallback(s, by_, flowId, github)))
-  ensures (inv(s) ==> canCompleteCallback(s, by_, flowId, github) ==> stepDeliveryHistoryRetained(s, completeCallback(s, by_, flowId, github)))
   ensures (inv(s) ==> canCompleteCallback(s, by_, flowId, github) ==> stepFlowsMoveForward(s, completeCallback(s, by_, flowId, github)))
   ensures (inv(s) ==> canCompleteCallback(s, by_, flowId, github) ==> stepPurgeKeepsLiveFlows(s, completeCallback(s, by_, flowId, github)))
+  ensures (inv(s) ==> canCompleteCallback(s, by_, flowId, github) ==> stepDeliveryHistoryRetained(s, completeCallback(s, by_, flowId, github)))
   ensures (inv(s) ==> canCompleteCallback(s, by_, flowId, github) ==> stepNoAssertionWithoutCompleteParent(s, completeCallback(s, by_, flowId, github)))
 {
   if inv(s) && canCompleteCallback(s, by_, flowId, github) {
@@ -502,9 +502,9 @@ lemma claimCallback_ensures(s: Identity, oauthState: int, cookie: int)
   ensures (inv(s) ==> canClaimCallback(s, oauthState, cookie) ==> alwaysAssertionsMatchTheirFlow(claimCallback(s, oauthState, cookie)))
   ensures (inv(s) ==> canClaimCallback(s, oauthState, cookie) ==> alwaysConsumedOnce(claimCallback(s, oauthState, cookie)))
   ensures (inv(s) ==> canClaimCallback(s, oauthState, cookie) ==> alwaysConsumedBeforeExpiry(claimCallback(s, oauthState, cookie)))
-  ensures (inv(s) ==> canClaimCallback(s, oauthState, cookie) ==> stepDeliveryHistoryRetained(s, claimCallback(s, oauthState, cookie)))
   ensures (inv(s) ==> canClaimCallback(s, oauthState, cookie) ==> stepFlowsMoveForward(s, claimCallback(s, oauthState, cookie)))
   ensures (inv(s) ==> canClaimCallback(s, oauthState, cookie) ==> stepPurgeKeepsLiveFlows(s, claimCallback(s, oauthState, cookie)))
+  ensures (inv(s) ==> canClaimCallback(s, oauthState, cookie) ==> stepDeliveryHistoryRetained(s, claimCallback(s, oauthState, cookie)))
   ensures (inv(s) ==> canClaimCallback(s, oauthState, cookie) ==> stepNoAssertionWithoutCompleteParent(s, claimCallback(s, oauthState, cookie)))
 {
   if inv(s) && canClaimCallback(s, oauthState, cookie) {
@@ -530,9 +530,9 @@ lemma issueAssertion_ensures(s: Identity, flowId: int, capability: int, audience
   ensures (inv(s) ==> canIssueAssertion(s, flowId, capability, audience, binding) ==> alwaysAssertionsMatchTheirFlow(issueAssertion(s, flowId, capability, audience, binding)))
   ensures (inv(s) ==> canIssueAssertion(s, flowId, capability, audience, binding) ==> alwaysConsumedOnce(issueAssertion(s, flowId, capability, audience, binding)))
   ensures (inv(s) ==> canIssueAssertion(s, flowId, capability, audience, binding) ==> alwaysConsumedBeforeExpiry(issueAssertion(s, flowId, capability, audience, binding)))
-  ensures (inv(s) ==> canIssueAssertion(s, flowId, capability, audience, binding) ==> stepDeliveryHistoryRetained(s, issueAssertion(s, flowId, capability, audience, binding)))
   ensures (inv(s) ==> canIssueAssertion(s, flowId, capability, audience, binding) ==> stepFlowsMoveForward(s, issueAssertion(s, flowId, capability, audience, binding)))
   ensures (inv(s) ==> canIssueAssertion(s, flowId, capability, audience, binding) ==> stepPurgeKeepsLiveFlows(s, issueAssertion(s, flowId, capability, audience, binding)))
+  ensures (inv(s) ==> canIssueAssertion(s, flowId, capability, audience, binding) ==> stepDeliveryHistoryRetained(s, issueAssertion(s, flowId, capability, audience, binding)))
   ensures (inv(s) ==> canIssueAssertion(s, flowId, capability, audience, binding) ==> stepNoAssertionWithoutCompleteParent(s, issueAssertion(s, flowId, capability, audience, binding)))
 {
   if inv(s) && canIssueAssertion(s, flowId, capability, audience, binding) {
@@ -567,9 +567,9 @@ lemma pollAnswered_ensures(s: Identity, client: int, flowId: int, capability: in
   ensures (inv(s) ==> canPollAnswered(s, client, flowId, capability, audience, localRoute, binding) ==> alwaysAssertionsMatchTheirFlow(pollAnswered(s, client, flowId, capability, audience, localRoute, binding)))
   ensures (inv(s) ==> canPollAnswered(s, client, flowId, capability, audience, localRoute, binding) ==> alwaysConsumedOnce(pollAnswered(s, client, flowId, capability, audience, localRoute, binding)))
   ensures (inv(s) ==> canPollAnswered(s, client, flowId, capability, audience, localRoute, binding) ==> alwaysConsumedBeforeExpiry(pollAnswered(s, client, flowId, capability, audience, localRoute, binding)))
-  ensures (inv(s) ==> canPollAnswered(s, client, flowId, capability, audience, localRoute, binding) ==> stepDeliveryHistoryRetained(s, pollAnswered(s, client, flowId, capability, audience, localRoute, binding)))
   ensures (inv(s) ==> canPollAnswered(s, client, flowId, capability, audience, localRoute, binding) ==> stepFlowsMoveForward(s, pollAnswered(s, client, flowId, capability, audience, localRoute, binding)))
   ensures (inv(s) ==> canPollAnswered(s, client, flowId, capability, audience, localRoute, binding) ==> stepPurgeKeepsLiveFlows(s, pollAnswered(s, client, flowId, capability, audience, localRoute, binding)))
+  ensures (inv(s) ==> canPollAnswered(s, client, flowId, capability, audience, localRoute, binding) ==> stepDeliveryHistoryRetained(s, pollAnswered(s, client, flowId, capability, audience, localRoute, binding)))
   ensures (inv(s) ==> canPollAnswered(s, client, flowId, capability, audience, localRoute, binding) ==> stepNoAssertionWithoutCompleteParent(s, pollAnswered(s, client, flowId, capability, audience, localRoute, binding)))
 {
   if inv(s) && canPollAnswered(s, client, flowId, capability, audience, localRoute, binding) {
@@ -593,9 +593,9 @@ lemma storeAssertion_ensures(s: Identity, client: int, flowId: int, capability: 
   ensures (inv(s) ==> canStoreAssertion(s, client, flowId, capability, audience, binding) ==> alwaysAssertionsMatchTheirFlow(storeAssertion(s, client, flowId, capability, audience, binding)))
   ensures (inv(s) ==> canStoreAssertion(s, client, flowId, capability, audience, binding) ==> alwaysConsumedOnce(storeAssertion(s, client, flowId, capability, audience, binding)))
   ensures (inv(s) ==> canStoreAssertion(s, client, flowId, capability, audience, binding) ==> alwaysConsumedBeforeExpiry(storeAssertion(s, client, flowId, capability, audience, binding)))
-  ensures (inv(s) ==> canStoreAssertion(s, client, flowId, capability, audience, binding) ==> stepDeliveryHistoryRetained(s, storeAssertion(s, client, flowId, capability, audience, binding)))
   ensures (inv(s) ==> canStoreAssertion(s, client, flowId, capability, audience, binding) ==> stepFlowsMoveForward(s, storeAssertion(s, client, flowId, capability, audience, binding)))
   ensures (inv(s) ==> canStoreAssertion(s, client, flowId, capability, audience, binding) ==> stepPurgeKeepsLiveFlows(s, storeAssertion(s, client, flowId, capability, audience, binding)))
+  ensures (inv(s) ==> canStoreAssertion(s, client, flowId, capability, audience, binding) ==> stepDeliveryHistoryRetained(s, storeAssertion(s, client, flowId, capability, audience, binding)))
   ensures (inv(s) ==> canStoreAssertion(s, client, flowId, capability, audience, binding) ==> stepNoAssertionWithoutCompleteParent(s, storeAssertion(s, client, flowId, capability, audience, binding)))
 {
   if inv(s) && canStoreAssertion(s, client, flowId, capability, audience, binding) {
@@ -652,9 +652,9 @@ lemma pollLocal_ensures(s: Identity, client: int, flowId: int, capability: int)
   ensures (inv(s) ==> canPollLocal(s, client, flowId, capability) ==> alwaysAssertionsMatchTheirFlow(pollLocal(s, client, flowId, capability)))
   ensures (inv(s) ==> canPollLocal(s, client, flowId, capability) ==> alwaysConsumedOnce(pollLocal(s, client, flowId, capability)))
   ensures (inv(s) ==> canPollLocal(s, client, flowId, capability) ==> alwaysConsumedBeforeExpiry(pollLocal(s, client, flowId, capability)))
-  ensures (inv(s) ==> canPollLocal(s, client, flowId, capability) ==> stepDeliveryHistoryRetained(s, pollLocal(s, client, flowId, capability)))
   ensures (inv(s) ==> canPollLocal(s, client, flowId, capability) ==> stepFlowsMoveForward(s, pollLocal(s, client, flowId, capability)))
   ensures (inv(s) ==> canPollLocal(s, client, flowId, capability) ==> stepPurgeKeepsLiveFlows(s, pollLocal(s, client, flowId, capability)))
+  ensures (inv(s) ==> canPollLocal(s, client, flowId, capability) ==> stepDeliveryHistoryRetained(s, pollLocal(s, client, flowId, capability)))
   ensures (inv(s) ==> canPollLocal(s, client, flowId, capability) ==> stepNoAssertionWithoutCompleteParent(s, pollLocal(s, client, flowId, capability)))
 {
   if inv(s) && canPollLocal(s, client, flowId, capability) {
@@ -688,9 +688,9 @@ lemma consume_ensures(s: Identity, token: int, audience: Audience)
   ensures (inv(s) ==> canConsume(s, token, audience) ==> alwaysAssertionsMatchTheirFlow(consume(s, token, audience)))
   ensures (inv(s) ==> canConsume(s, token, audience) ==> alwaysConsumedOnce(consume(s, token, audience)))
   ensures (inv(s) ==> canConsume(s, token, audience) ==> alwaysConsumedBeforeExpiry(consume(s, token, audience)))
-  ensures (inv(s) ==> canConsume(s, token, audience) ==> stepDeliveryHistoryRetained(s, consume(s, token, audience)))
   ensures (inv(s) ==> canConsume(s, token, audience) ==> stepFlowsMoveForward(s, consume(s, token, audience)))
   ensures (inv(s) ==> canConsume(s, token, audience) ==> stepPurgeKeepsLiveFlows(s, consume(s, token, audience)))
+  ensures (inv(s) ==> canConsume(s, token, audience) ==> stepDeliveryHistoryRetained(s, consume(s, token, audience)))
   ensures (inv(s) ==> canConsume(s, token, audience) ==> stepNoAssertionWithoutCompleteParent(s, consume(s, token, audience)))
 {
   if inv(s) && canConsume(s, token, audience) {
@@ -768,9 +768,9 @@ lemma advanceTime_ensures(s: Identity, by_: int, now: int)
   ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> alwaysAssertionsMatchTheirFlow(advanceTime(s, by_, now)))
   ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> alwaysConsumedOnce(advanceTime(s, by_, now)))
   ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> alwaysConsumedBeforeExpiry(advanceTime(s, by_, now)))
-  ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> stepDeliveryHistoryRetained(s, advanceTime(s, by_, now)))
   ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> stepFlowsMoveForward(s, advanceTime(s, by_, now)))
   ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> stepPurgeKeepsLiveFlows(s, advanceTime(s, by_, now)))
+  ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> stepDeliveryHistoryRetained(s, advanceTime(s, by_, now)))
   ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> stepNoAssertionWithoutCompleteParent(s, advanceTime(s, by_, now)))
 {
   if inv(s) && canAdvanceTime(s, by_, now) {
@@ -793,9 +793,9 @@ lemma purgeExpired_ensures(s: Identity, by_: int)
   ensures (inv(s) ==> canPurgeExpired(s, by_) ==> alwaysAssertionsMatchTheirFlow(purgeExpired(s, by_)))
   ensures (inv(s) ==> canPurgeExpired(s, by_) ==> alwaysConsumedOnce(purgeExpired(s, by_)))
   ensures (inv(s) ==> canPurgeExpired(s, by_) ==> alwaysConsumedBeforeExpiry(purgeExpired(s, by_)))
-  ensures (inv(s) ==> canPurgeExpired(s, by_) ==> stepDeliveryHistoryRetained(s, purgeExpired(s, by_)))
   ensures (inv(s) ==> canPurgeExpired(s, by_) ==> stepFlowsMoveForward(s, purgeExpired(s, by_)))
   ensures (inv(s) ==> canPurgeExpired(s, by_) ==> stepPurgeKeepsLiveFlows(s, purgeExpired(s, by_)))
+  ensures (inv(s) ==> canPurgeExpired(s, by_) ==> stepDeliveryHistoryRetained(s, purgeExpired(s, by_)))
   ensures (inv(s) ==> canPurgeExpired(s, by_) ==> stepNoAssertionWithoutCompleteParent(s, purgeExpired(s, by_)))
 {
   if inv(s) && canPurgeExpired(s, by_) {

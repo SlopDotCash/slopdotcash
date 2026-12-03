@@ -95,7 +95,7 @@ effect function readLog(directory: string, origin: string, now: number) {
       if (event.seq <= seq) continue
       const receivedAt = Date.parse(event.receivedAt)
       if (!Number.isFinite(receivedAt)) continue
-      if (seq === 0 && kept === undefined) logFrom = event.seq === 1 ? receivedAt : unknownStart
+      if (seq === 0 && logFrom === unknownStart) logFrom = event.seq === 1 ? receivedAt : unknownStart
       seq = event.seq
       if (event.itemNumber > 0 && now - receivedAt < keptEventsMs) events.push({ repository: event.repository.toLowerCase(), number: event.itemNumber, receivedAt })
     }
@@ -104,7 +104,7 @@ effect function readLog(directory: string, origin: string, now: number) {
       break
     }
   }
-  if (kept === undefined && seq === 0 && complete) logFrom = now
+  if (logFrom === unknownStart && seq === 0 && complete) logFrom = now
   try writeJson(path, { version: 1, seq, logFrom, events } satisfies KeptEvents)
   return { events, complete, logFrom } satisfies LogRead
 }

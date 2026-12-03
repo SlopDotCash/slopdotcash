@@ -1926,6 +1926,12 @@
           ]
         },
         {
+          "spec": "spec/points/tangledAwards.md",
+          "rules": [
+            "Story: Credit a merge on Charter's Tangled copy through a reviewed award"
+          ]
+        },
+        {
           "spec": "spec/points/ingestion.md",
           "rules": [
             "Story: Read GitHub without retrying writes or inventing success"
@@ -2315,6 +2321,31 @@
           "spec": "spec/frontend/recordPages.md",
           "rules": [
             "Story: Read the public record and published payout receipts without mistaking failure for an empty record / A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"
+          ]
+        },
+        {
+          "spec": "spec/backend/projectFeed.md",
+          "rules": [
+            "Story: Follow a project's public conversation from its page"
+          ]
+        },
+        {
+          "spec": "spec/frontend/projectFeed.md",
+          "rules": [
+            "Story: See a project's public conversation on its page",
+            "Story: Reply to a project's post without leaving its page"
+          ]
+        },
+        {
+          "spec": "spec/backend/blueskyReply.md",
+          "rules": [
+            "Story: Reply to a project's post from its page"
+          ]
+        },
+        {
+          "spec": "spec/backend/tangledLink.md",
+          "rules": [
+            "Story: Link a Tangled account to a member"
           ]
         }
       ],

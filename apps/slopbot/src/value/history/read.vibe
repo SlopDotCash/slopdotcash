@@ -1,8 +1,8 @@
-// spec/slopbot/valueHistory.md, "Each page agrees with the first through sequence and total count"; spec/slopbot/valueHistory.md, "A successor consumes every affected predecessor and its complete source set"; spec/slopbot/publicFeeds.md, "A joint work-unit page requires a through bound"
+// spec/slopbot/valueHistory.md, "Each page agrees with the first through sequence and total count"; spec/slopbot/valueHistory.md, "A successor consumes every affected predecessor and its complete source set"; spec/slopbot/publicFeeds.md, "A joint work-unit page requires a through bound"; spec/slopbot/publicFeeds.md, "A whole-journal page serves one registered repository's records up to a through bound"
 import { sha256Hex } from "@repo/platform/crypto"
-import { first, sql } from "@repo/platform/d1"
+import { type Statement, first, rows, sql } from "@repo/platform/d1"
 import { WorkUnitHistoryRow } from "@repo/ports/slopbot"
-import { feedPageSize, hasNextPage, pageRecords } from "../../../gen/slopbot__publicFeeds.effect.vibe"
+import { feedPageSize, hasNextPage, journalPageBytes, journalRowFits, pageRecords } from "../../../gen/slopbot__publicFeeds.effect.vibe"
 
 export interface HistoryRepository {
   readonly id: string
@@ -70,6 +70,65 @@ export effect function workUnitHistoryPage(repository: HistoryRepository, pullRe
     FROM bounds b`)
   if (found === undefined || found.through_sequence > found.maximum) throw new HistoryUnreadable({ issue: "joint history sequence boundary is unavailable" })
   return { ...paged(try journalRows(found.records_json)), throughSequence: found.through_sequence, totalRecords: found.total_records }
+}
+
+schema JournalBounds { maximum: number; through_sequence: number; total_records: number; remaining_records: number }
+
+schema JournalPageRow { sequence: number; record_digest: string; record_json: string; recorded_at: string; position: number; bytes_before: number }
+
+effect function journalPage(bounds: Statement, page: (throughSequence: number) => Statement) {
+  const found = try first(JournalBounds, bounds)
+  if (found === undefined || found.through_sequence > found.maximum) throw new HistoryUnreadable({ issue: "journal sequence boundary is unavailable" })
+  const fitting = (try rows(JournalPageRow, page(found.through_sequence))).filter((row) => journalRowFits(row.position, row.bytes_before))
+  const records: ReadonlyArray<JournalRow> = fitting.map(({ sequence, record_digest, record_json, recorded_at }) => ({ sequence, record_digest, record_json, recorded_at }))
+  const last = records[records.length - 1]
+  return { records, nextAfter: last !== undefined && records.length < found.remaining_records ? last.sequence : null, throughSequence: found.through_sequence, totalRecords: found.total_records }
+}
+
+function boundedPage(source: Statement) {
+  return sql`SELECT sequence, record_digest, record_json, recorded_at, position, bytes_before FROM (
+    SELECT sequence, record_digest, record_json, recorded_at,
+      ROW_NUMBER() OVER (ORDER BY sequence) - 1 AS position,
+      COALESCE(SUM(LENGTH(CAST(record_json AS BLOB))) OVER (ORDER BY sequence ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS bytes_before
+    FROM (${source}))
+    WHERE position = 0 OR bytes_before < ${journalPageBytes} ORDER BY sequence LIMIT ${feedPageSize}`
+}
+
+export effect function valueJournalPage(repository: HistoryRepository, after: number, through: number | null) {
+  const identity = repository.nodeId === null ? sql`json_extract(record_json, '$.repository')` : sql`repository_node_id`
+  const key = repository.nodeId ?? repository.id
+  return try journalPage(
+    sql`WITH bounds AS (SELECT COALESCE(MAX(sequence), 0) AS maximum, COALESCE(${through}, MAX(sequence), 0) AS through_sequence FROM slopbot_value_journal)
+      SELECT b.maximum, b.through_sequence,
+        (SELECT COUNT(*) FROM slopbot_value_journal WHERE ${identity} = ${key} AND sequence <= b.through_sequence) AS total_records,
+        (SELECT COUNT(*) FROM slopbot_value_journal WHERE ${identity} = ${key} AND sequence > ${after} AND sequence <= b.through_sequence) AS remaining_records
+      FROM bounds b`,
+    (throughSequence) => boundedPage(sql`SELECT sequence, record_digest, record_json, recorded_at FROM slopbot_value_journal
+      WHERE ${identity} = ${key} AND sequence > ${after} AND sequence <= ${throughSequence}`),
+  )
+}
+
+export effect function workUnitJournalPage(repository: HistoryRepository, after: number, through: number | null) {
+  const identity = repository.nodeId === null ? sql`repository` : sql`repository_node_id`
+  const key = repository.nodeId ?? repository.id
+  const lineage = (bound: Statement) => sql`lineage(record_digest) AS (
+      SELECT j.record_digest FROM slopbot_work_unit_source_numbers n
+      JOIN slopbot_work_unit_journal j ON j.record_digest = n.record_digest
+      WHERE n.${identity} = ${key} AND j.sequence <= ${bound}
+      UNION
+      SELECT p.predecessor_digest FROM slopbot_work_unit_predecessors p JOIN lineage l ON p.record_digest = l.record_digest
+    )`
+  return try journalPage(
+    sql`WITH RECURSIVE
+      bounds AS (SELECT COALESCE(MAX(sequence), 0) AS maximum, COALESCE(${through}, MAX(sequence), 0) AS through_sequence FROM slopbot_work_unit_journal),
+      ${lineage(sql`(SELECT through_sequence FROM bounds)`)}
+      SELECT b.maximum, b.through_sequence, (SELECT COUNT(*) FROM lineage) AS total_records,
+        (SELECT COUNT(*) FROM slopbot_work_unit_journal j JOIN lineage l ON l.record_digest = j.record_digest WHERE j.sequence > ${after}) AS remaining_records
+      FROM bounds b`,
+    (throughSequence) => sql`WITH RECURSIVE ${lineage(sql`${throughSequence}`)}
+      ${boundedPage(sql`SELECT j.sequence, j.record_digest, j.record_json, j.recorded_at FROM slopbot_work_unit_journal j JOIN lineage l ON l.record_digest = j.record_digest
+        WHERE j.sequence > ${after}`)}`,
+  )
 }
 
 export interface LegacySource {
