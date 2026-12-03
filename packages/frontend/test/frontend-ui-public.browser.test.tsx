@@ -17,7 +17,8 @@ import { formatRewardMinor } from "../src/kernels/assetText.ts";
 import { loginPath } from "../src/platform/environment.ts";
 import { paidCycle } from "../src/screens/cycles/fixtures.ts";
 import { pointsText } from "../src/screens/cycles/labels.ts";
-import { FeeSetup, type FeePay, type PayAddress, openPayPage } from "../src/screens/fee/payFlow.vibe";
+import { STANDING_DEPOSIT_API, STANDING_DEPOSIT_CONTRACT, loadStandingDeposit, standingDepositItem } from "../src/flows/account/standingDeposit.vibe";
+import { FeeSetup, type FeePay, type PayAddress, openPayPage, standingTerms } from "../src/screens/fee/payFlow.vibe";
 import { formatMonth } from "../src/screens/projects/summary.ts";
 import { WalletChoice, walletChoiceServices } from "../src/wallets/core/discovery.vibe";
 import { sessionSlots } from "../src/wallets/core/slots.ts";
@@ -1091,12 +1092,13 @@ const registry = { schemaVersion: "1", projects: [{ id: "demo", name: "Demo", sl
 interface Api {
   item: unknown;
   report: unknown;
+  standing: unknown;
   rate: unknown;
   reads: string[];
 }
 
 function api(state: Partial<Api> = {}) {
-  const held: Api = { item: undefined, report: undefined, rate: { schema: "slop-submission-fee-rate-v1", slopShareBps: 5000, rate: { effectiveAt: askedAt, slopPerUsd: rate }, previous: null }, reads: [], ...state };
+  const held: Api = { item: undefined, report: undefined, standing: undefined, rate: { schema: "slop-submission-fee-rate-v1", slopShareBps: 5000, rate: { effectiveAt: askedAt, slopPerUsd: rate }, previous: null }, reads: [], ...state };
   const answer = (body: unknown) => (body === undefined ? new Response(null, { status: 404 }) : body === "down" ? new Response(null, { status: 503 }) : Response.json(body));
   const fetch: typeof globalThis.fetch = (input) => {
     const path = new URL(input instanceof Request ? input.url : String(input), location.href).pathname;
@@ -1105,6 +1107,7 @@ function api(state: Partial<Api> = {}) {
     if (path === `/api/v1/submission-fee/items/${repositoryId}/${pullNumber}`) return Promise.resolve(answer(held.item));
     if (path === `/api/v1/submission-fee/reports/${caseId}`) return Promise.resolve(answer(held.report));
     if (path === "/api/v1/submission-fee/rate") return Promise.resolve(answer(held.rate));
+    if (path === STANDING_DEPOSIT_API) return Promise.resolve(answer(held.standing));
     return Promise.resolve(new Response(null, { status: 404 }));
   };
   return { held, fetch };
@@ -1291,6 +1294,51 @@ describe("Pay a refundable deposit for a pull request or a", () => {
       reportInStable: { page: "Failed", ...nothing, refused: true },
       offRate: { page: "Failed", ...nothing, refused: true },
       rateUnread: { page: "Due", dueWays: 1, due: ["USDC"], withheld: true },
+    });
+  });
+});
+
+// spec/fees/submissionFeeStandingDeposits.md, "Story: Take and settle standing deposits only as burned SLOP on the standing ledger"; spec/frontend/feePages.md, "A pay page offers a way to pay only from a record that equals the published terms"; spec/frontend/feePages.md, "A deposit is received at canonical inclusion and finished only at finality, and a deposit from the tab blocks another for an hour"
+describe("Pay a standing deposit from its API record", () => {
+  it("an asked deposit offers one SLOP way, then is", async () => {
+    const githubId = "4242";
+    const item = standingDepositItem(githubId, 1);
+    const standingAddress: PayAddress = { kind: "standingDeposit", githubId, item };
+    const standingAmount = (40n * 10n ** 18n).toString();
+    const row = (settled: Record<string, unknown> = {}) => ({ round: 1, item, amount: standingAmount, askedAt, paid: null, withdrawRequestedAt: null, outcome: null, outcomeReason: null, outcomeAt: null, resolveTransaction: null, ...settled });
+    const answer = (deposit: unknown) => ({ schema: "slop-standing-deposit-v1", deployed: true, network: "robinhood-mainnet", chainId: robinhood.chainId, contract: STANDING_DEPOSIT_CONTRACT, token: slop.address, symbol: "SLOP", decimals: 18, keptTo: publishedTerms.burn, quote: (41n * 10n ** 18n).toString(), deposit, covers: [] });
+    const chain = fakeChain({ atomic: false });
+    const { held: served, fetch } = api({ standing: answer(row()) });
+    const runtime = started(fetch, undefined, standingTerms);
+    const page = (loaded: Exit.Exit<Effect.Success<ReturnType<typeof loadStandingDeposit>>, { readonly message: string }>) =>
+      Exit.isSuccess(loaded) ? { due: loaded.value.deposit?.due.map((way) => [way.symbol, way.amount]) ?? [], paid: loaded.value.deposit?.paid?.depositId ?? 0 } : loaded.cause.toString().includes("could not be checked") ? "refused" : "failed";
+    const asked = page(await runtime.runPromiseExit(loadStandingDeposit(githubId)));
+    const result = await runtime.runPromise(Effect.gen(function* () {
+      announce(crypto.randomUUID(), chain.provider);
+      const pay = yield* openPayPage(standingAddress, sessionSlots());
+      const opened = yield* shownPage(pay);
+      if (opened.page !== "Due") return { opened };
+      yield* pay.connect(yield* walletId);
+      yield* pay.review();
+      yield* pay.pay();
+      yield* pay.check("");
+      yield* pay.review();
+      yield* pay.pay();
+      yield* pay.check("");
+      chain.finalize();
+      served.standing = answer(row({ paid: { at: "2026-11-20T11:00:00.000Z", network: "robinhood-mainnet", depositId: 1, token: slop.address, amount: standingAmount, transaction: `0x${"a".repeat(64)}`, finalized: true } }));
+      const final = yield* pay.check("");
+      return { opened, final: [final.evidence, final.phase], recorded: (yield* shownPage(pay)).page };
+    }));
+    const paidPage = page(await runtime.runPromiseExit(loadStandingDeposit(githubId)));
+    const [, deposit] = chain.mined;
+    expect({ asked, ...result, depositTo: deposit?.to.toLowerCase(), paidPage }).toEqual({
+      asked: { due: [["SLOP", standingAmount]], paid: 0 },
+      opened: { page: "Due", dueWays: 1, due: ["SLOP"], solana: null, withheld: false, paid: 0, refused: false },
+      final: ["Finished", "Idle"],
+      recorded: "Recorded",
+      depositTo: STANDING_DEPOSIT_CONTRACT.toLowerCase(),
+      paidPage: { due: [], paid: 1 },
     });
   });
 });
