@@ -253,8 +253,12 @@ pure def lawIncompleteIsNeverAScore(o: Observation, installed: bool, leased: boo
 
 A final outcome completes the request with no retry time. A parked request
 waits with no retry time. A transient retry waits one hour and does not
-count as an attempt. A blocked outcome counts one attempt for the claimed
-delivery and waits one hour doubled per earlier attempt, at most one day.
+count as an attempt. A blocked outcome counts one attempt for the pull
+request: the claimed delivery and every delivery it settles carry the new
+count. It waits one hour doubled per earlier attempt, and from the fifth
+blocked attempt on it waits one week, so a source that keeps failing the
+same way stops taking claims from the rest of the queue (operator decision,
+3 December 2026).
 The first incomplete outcome records when the source gap started, and so
 does an exhausted-attempts end, which is final yet not an assessment, so
 that the pull request enters the maintainer's Inbox when its paid attempts
@@ -266,9 +270,11 @@ name and pull request received by the claim time, without counting an
 attempt for them. Completion needs the current claim and an unexpired lease.
 
 ```quint
+pure val weekSeconds = 604800
 pure def backoff(attempts: int): int =
   if (attempts <= 0) 3600 else if (attempts == 1) 7200 else if (attempts == 2) 14400
-  else if (attempts == 3) 28800 else if (attempts == 4) 57600 else 86400
+  else if (attempts == 3) 28800 else weekSeconds
+pure def counted(attempts: int, code: Outcome): int = attempts + (if (blocked(code)) 1 else 0)
 pure def retryTime(code: Outcome, attempts: int, now: int): int =
   if (terminal(code) or code == Parked) 0
   else if (code == Retry) now + 3600 else now + backoff(attempts)
@@ -277,11 +283,12 @@ pure def gapSince(prior: int, code: Outcome, now: int): int =
 pure def settleDelivery(d: Delivery, owner: Delivery, code: Outcome, now: int): Delivery =
   if (d.id == owner.id)
     { ...d, state: if (terminal(code)) Completed else Waiting, code: code, leaseUntil: 0,
-      retryAt: retryTime(code, d.attempts, now), attempts: d.attempts + (if (blocked(code)) 1 else 0),
+      retryAt: retryTime(code, d.attempts, now), attempts: counted(d.attempts, code),
       incompleteSince: gapSince(d.incompleteSince, code, now), updatedAt: now, claims: 0 }
   else if (d.key == owner.key and d.receivedAt <= owner.claimedAt and (d.state == Unread or d.state == Waiting))
     { ...d, state: if (terminal(code)) Completed else Waiting, code: code, leaseUntil: 0,
       retryAt: retryTime(code, owner.attempts, now),
+      attempts: if (d.attempts > counted(owner.attempts, code)) d.attempts else counted(owner.attempts, code),
       incompleteSince: gapSince(d.incompleteSince, code, now), updatedAt: now }
   else d
 pure def canFinish(v: ValueRequests, deliveryId: int, token: int, observation: Observation): bool =
@@ -292,7 +299,7 @@ pure def finish(v: ValueRequests, deliveryId: int, token: int, observation: Obse
   val code = outcomeFor(v, token, observation)
   { ...v, deliveries: v.deliveries.listMap(d => settleDelivery(d, owner, code, v.now)),
     groups: v.groups.select(g => g.token != token) }
-pure def lawBackoffIsBounded(attempts: int): bool = backoff(attempts) >= 3600 and backoff(attempts) <= 86400
+pure def lawBackoffIsBounded(attempts: int): bool = backoff(attempts) >= 3600 and backoff(attempts) <= weekSeconds
 pure def lawTransientRetryWaitsOneHour(attempts: int, now: int): bool = retryTime(Retry, attempts, now) == now + 3600
 ```
 
@@ -376,9 +383,11 @@ pure def stepPublishNeedsLiveGroupAndInstallation(before: ValueRequests, after: 
     (I::active(before.install) and before.groups.some(g => tokenLive(before, g.token)))
 pure def stepCompletedIsFinal(before: ValueRequests, after: ValueRequests): bool =
   before.deliveries.every(d => d.state == Completed implies after.deliveries.includes(d))
+pure def pullAttempts(v: ValueRequests, k: PrKey): int =
+  v.deliveries.foldl(0, (most, o) => if (samePull(o.key, k) and o.attempts > most) o.attempts else most)
 pure def stepSourcesImmutable(before: ValueRequests, after: ValueRequests): bool =
   before.deliveries.every(d => deliveryOf(after, d.id).key == d.key and deliveryOf(after, d.id).receivedAt == d.receivedAt
-    and deliveryOf(after, d.id).attempts >= d.attempts and deliveryOf(after, d.id).attempts <= d.attempts + 1)
+    and deliveryOf(after, d.id).attempts >= d.attempts and deliveryOf(after, d.id).attempts <= pullAttempts(before, d.key) + 1)
 pure def sometimesPublished(v: ValueRequests): bool = v.deliveries.some(d => d.code == Published)
 pure def sometimesSiblingSettled(v: ValueRequests): bool =
   v.deliveries.some(d => d.state == Completed and d.claimedAt == 0)
