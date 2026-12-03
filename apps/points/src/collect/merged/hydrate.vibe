@@ -1,4 +1,4 @@
-// spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"; spec/points/authorship.md, "Commit identity, observations and line evidence remain bound together"
+// spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"; spec/points/authorship.md, "Commit identity, observations and line evidence remain bound together"; spec/points/reviews.md, "A pull request closed by its own author credits no review"
 import { OpenSetChanged } from "../../census/collect.vibe"
 import { currentHeadReviewDecision } from "../../census/reviews.vibe"
 import { Graphql, detailBatchSize, executeNodeBatch, reviewDetailBatchSize } from "../../ingestion/graphql.vibe"
@@ -29,6 +29,7 @@ export interface PullRequestRecord {
   readonly editor: Actor | null
   readonly mergedAt: string | null
   readonly closedAt: string | null
+  readonly closedBy?: Actor | null
   readonly headRefOid: string
   readonly isDraft: boolean
   readonly reviewDecision: string | null
@@ -124,6 +125,7 @@ schema PullRequestNode {
   readonly comments: CommentConnection
   readonly reviews: ReviewConnection
   readonly files: FileConnection | null
+  readonly closedEvents?: { readonly nodes: ReadonlyArray<{ readonly actor?: ActorNode | null } | null> }
   readonly closingIssuesReferences: IdConnection
 }
 
@@ -262,6 +264,7 @@ effect function parsedPull(node: PullRequestNode, path: string) {
       editor: try actorOf(node.editor, `${path}.editor`),
       mergedAt: node.mergedAt,
       closedAt: node.closedAt ?? null,
+      closedBy: try actorOf(node.closedEvents?.nodes.at(-1)?.actor ?? null, `${path}.closedEvents`),
       isDraft: node.isDraft,
       headRefOid,
       activeReviewRequestCount: node.reviewRequests.totalCount,
