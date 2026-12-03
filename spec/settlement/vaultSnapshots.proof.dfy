@@ -13,7 +13,7 @@ lemma RequestRowBridge(s: Snapshots, requestId: int)
       noRequest)
 {
   hide *;
-  reveal requestRow, ProofLib.Filter;
+  reveal requestRow, nthOr0_settlement__vaultSnapshots, ProofLib.Filter;
 }
 
 lemma RequestsDistinct(s: Snapshots)
@@ -114,7 +114,7 @@ lemma SavedCreationBridge(s: Snapshots, savedId: int)
       noSavedCreation)
 {
   hide *;
-  reveal savedCreation, ProofLib.Filter;
+  reveal savedCreation, nthOr2_settlement__vaultSnapshots, ProofLib.Filter;
 }
 
 lemma SavedForBridge(s: Snapshots, network: string, tx: string)
@@ -125,7 +125,7 @@ lemma SavedForBridge(s: Snapshots, network: string, tx: string)
       noSavedCreation)
 {
   hide *;
-  reveal savedFor, ProofLib.Filter;
+  reveal savedFor, nthOr2_settlement__vaultSnapshots, ProofLib.Filter;
 }
 
 lemma WaitingCountBridge(s: Snapshots)
@@ -563,7 +563,7 @@ lemma ReadForBridge(pledges: seq<settlement__monthPledges_ChainPledge>, period: 
       settlement__monthPledges_noChainPledge)
 {
   hide *;
-  reveal settlement__monthPledges_readFor, ProofLib.Filter;
+  reveal settlement__monthPledges_readFor, settlement__monthPledges_nthOr0_settlement__monthPledges, ProofLib.Filter;
 }
 
 lemma ReadForInPledges(pledges: seq<settlement__monthPledges_ChainPledge>, period: int)
