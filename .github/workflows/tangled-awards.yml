@@ -1,0 +1,236 @@
+name: Charter Tangled awards
+
+on:
+  schedule:
+    - cron: "23 6 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Still runs prepare (Wayback saves, award files in a temp dir) but opens no branch, pull request or comment on GitHub"
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: tangled-awards
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CI: "true"
+  TURBO_TELEMETRY_DISABLED: "1"
+  TURBO_CACHE: "local:rw"
+
+jobs:
+  awards:
+    if: github.repository == 'SlopDotCash/slopdotcash'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        with:
+          job: tangled-awards
+          verification: "false"
+          publication: "true"
+      - run: pnpm all build --filter=@repo/points
+      - name: Clone Charter's Tangled copy
+        run: git clone --filter=blob:none https://tangled.org/dpiers1.tngl.sh/charter "$RUNNER_TEMP/charter"
+      - name: Collect tickets already handled
+        run: |
+          set -euo pipefail
+          branches="$(git ls-remote --heads origin 'tangled-award/charter-*')"
+          heads="$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" --jq '.[] | select(.head.repo.full_name == "SlopDotCash/slopdotcash" and .user.login == "github-actions[bot]") | .head.ref')"
+          files="$(git ls-tree --name-only origin/main evaluations/charter/)"
+          {
+            printf '%s\n' "$branches" | sed -n 's#.*refs/heads/tangled-award/charter-\([0-9]*\)$#\1#p'
+            printf '%s\n' "$heads" | sed -n 's#^tangled-award/charter-\([0-9]*\)$#\1#p'
+            printf '%s\n' "$files" | sed -n 's#^evaluations/charter/award-tangled-\([0-9]*\)\.json$#\1#p'
+          } | { grep -E '^[1-9][0-9]{0,8}$' || true; } | sort -un | paste -sd, - > "$RUNNER_TEMP/skip.txt"
+          echo "Already handled: $(cat "$RUNNER_TEMP/skip.txt")"
+      - name: Prepare awards
+        id: prepare
+        run: |
+          set -euo pipefail
+          skip=()
+          if [ -s "$RUNNER_TEMP/skip.txt" ]; then
+            skip=(--skip "$(cat "$RUNNER_TEMP/skip.txt")")
+          fi
+          mkdir -p "$RUNNER_TEMP/awards"
+          node apps/points/dist/programs/main.js tangled prepare "$RUNNER_TEMP/charter" "$RUNNER_TEMP/awards" "${skip[@]}" | tee "$RUNNER_TEMP/tickets.jsonl"
+      - name: Open one pull request per award
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=("$RUNNER_TEMP"/awards/award-tangled-*.json)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No awards to open."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          retry="To retry this ticket, close this pull request and delete its branch; the next daily run prepares it again."
+          pr_url=""
+          branch=""
+
+          award() {
+            local source="$1" name ticket login url reviewed
+            name="$(basename "$source")"
+            if ! [[ "$name" =~ ^award-tangled-([1-9][0-9]{0,8})\.json$ ]]; then
+              echo "::error::Unexpected award file name."
+              return 1
+            fi
+            ticket="${BASH_REMATCH[1]}"
+            branch="tangled-award/charter-$ticket"
+            pr_url=""
+            login="$(jq -r '.actor.login // empty' "$source")" || login=""
+            if ! [[ "$login" =~ ^[A-Za-z0-9-]{1,39}$ ]]; then
+              login="the contributor"
+            fi
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "Dry run: would open $branch: Charter award: Tangled pull request #$ticket by $login."
+              branch=""
+              return 0
+            fi
+            git switch --force-create "$branch" origin/main || return 1
+            mkdir -p evaluations/charter || return 1
+            cp "$source" "evaluations/charter/$name" || return 1
+            git add "evaluations/charter/$name" || return 1
+            git commit -m "Charter award: Tangled pull request #$ticket by $login" || return 1
+            git push origin "$branch" || return 1
+            printf '%s\n' \
+              "Credit for $login's pull request #$ticket on Charter's Tangled copy, which landed on its main branch." \
+              "" \
+              "Tangled pull request: https://tangled.org/dpiers1.tngl.sh/charter/pulls/$ticket" \
+              "" \
+              "Merge to approve." \
+              "Close to refuse (leave the branch)." \
+              "To retry this ticket, close and delete the branch." > "$RUNNER_TEMP/body.md"
+            url="$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" --title "Charter award: Tangled pull request #$ticket by $login" --body-file "$RUNNER_TEMP/body.md")" || return 1
+            pr_url="$url"
+            reviewed="$(date -u +%Y-%m-%dT%H:%M:%S.000Z)"
+            if ! node apps/points/dist/programs/main.js tangled finalize "evaluations/charter/$name" "$url" "$reviewed" > "$RUNNER_TEMP/finalize.txt" 2>&1; then
+              {
+                echo "The award file was not admitted with this pull request as its decision, so this pull request is a draft. Do not merge it."
+                echo
+                echo '```'
+                head -c 2000 "$RUNNER_TEMP/finalize.txt"
+                echo
+                echo '```'
+                echo
+                echo "$retry"
+              } > "$RUNNER_TEMP/comment.md"
+              echo "::error::Finalizing the award for ticket $ticket failed."
+              return 1
+            fi
+            git add "evaluations/charter/$name" || return 1
+            git commit -m "Charter award: record the decision for Tangled pull request #$ticket" || return 1
+            git push origin "$branch" || return 1
+            gh pr comment "$url" --repo "$GITHUB_REPOSITORY" --body "Admitted: the award file passes evaluation admission with this pull request as its decision." || echo "::warning::Could not comment on $url."
+          }
+
+          clean_tree() {
+            git reset --hard origin/main || true
+            git clean -fdq evaluations || true
+            git switch --detach origin/main || true
+          }
+
+          cleanup() {
+            if [ -n "$pr_url" ]; then
+              if [ ! -s "$RUNNER_TEMP/comment.md" ]; then
+                printf '%s\n\n%s\n' "The award did not finish, so this pull request is a draft. Do not merge it." "$retry" > "$RUNNER_TEMP/comment.md"
+              fi
+              gh pr ready --undo "$pr_url" --repo "$GITHUB_REPOSITORY" || echo "::warning::Could not convert $pr_url to a draft."
+              gh pr comment "$pr_url" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/comment.md" || echo "::warning::Could not comment on $pr_url."
+            elif [ -n "$branch" ]; then
+              git push origin --delete "$branch" || true
+            fi
+            clean_tree
+          }
+
+          failed=0
+          for source in "${files[@]}"; do
+            rm -f "$RUNNER_TEMP/comment.md"
+            if ! award "$source"; then
+              failed=1
+              cleanup
+            else
+              clean_tree
+            fi
+          done
+          exit "$failed"
+      - name: Report held merges
+        if: ${{ always() && steps.prepare.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          title="Charter Tangled merges held"
+          held="$(jq -rR 'fromjson? // empty | select(type == "object" and .status == "held" and .reason != "owner") | "\(.ticket) \(.reason)"' "$RUNNER_TEMP/tickets.jsonl")"
+          lines=()
+          while read -r ticket reason; do
+            [ -n "$ticket" ] || continue
+            [[ "$ticket" =~ ^[1-9][0-9]{0,8}$ ]] || continue
+            case "$reason" in
+              unlinked|not-landed|capture|admission|month-closed) ;;
+              *) reason="other" ;;
+            esac
+            lines+=("$ticket $reason")
+          done <<< "$held"
+          existing="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" --jq '.[] | select(.pull_request == null and .user.login == "github-actions[bot]" and .title == "Charter Tangled merges held") | .number' | awk 'NR == 1')"
+          if [ "${#lines[@]}" -eq 0 ]; then
+            if [ -z "$existing" ]; then
+              echo "No held merges and no open issue."
+            elif [ "$DRY_RUN" = "true" ]; then
+              echo "Dry run: would close issue #$existing."
+            else
+              gh issue close "$existing" --repo "$GITHUB_REPOSITORY" --comment "No Charter Tangled merges are held any more."
+            fi
+            exit 0
+          fi
+          {
+            echo "Charter Tangled merges held at the last daily run, by Tangled pull request number and reason:"
+            echo
+            echo '```text'
+            printf '%s\n' "${lines[@]}" | sort -n -k1,1 | sed 's/^\([0-9]*\) \(.*\)$/#\1: \2/'
+            echo '```'
+            echo
+            echo "- unlinked: the author's Tangled account is not linked to a GitHub account on slop.cash yet; the merge is credited once they link."
+            echo "- not-landed: the pull request's head commit is not in Charter's main branch, so it was marked merged without its commits landing."
+            echo "- capture: the Wayback Machine has not captured the pull request's record since the merge; the next daily run tries again."
+            echo "- admission: the award file did not pass evaluation admission; the run log names the reason."
+            echo "- month-closed: the merge's month passed its cutoff (72 hours after the month ends), so it can no longer be credited."
+            echo "- other: a reason this workflow does not know; read the run log."
+            echo
+            echo "A Tangled merge must be a merge, not a rebase."
+          } > "$RUNNER_TEMP/held.md"
+          if [ -z "$existing" ]; then
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "Dry run: would open the held issue:"
+              cat "$RUNNER_TEMP/held.md"
+            else
+              gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$RUNNER_TEMP/held.md"
+            fi
+            exit 0
+          fi
+          current="$(gh api "repos/$GITHUB_REPOSITORY/issues/$existing" --jq '.body // ""')"
+          if [ "$current" = "$(cat "$RUNNER_TEMP/held.md")" ]; then
+            echo "Held issue #$existing is up to date."
+          elif [ "$DRY_RUN" = "true" ]; then
+            echo "Dry run: would update issue #$existing:"
+            cat "$RUNNER_TEMP/held.md"
+          else
+            gh issue edit "$existing" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/held.md"
+          fi

@@ -1,4 +1,5 @@
-// spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"
+// spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"; spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"
+import { tangledLinkReturnFragment } from "@repo/backend/client";
 import { PageHeader } from "@repo/ui";
 import { UserRound } from "lucide-react";
 import type { ReactNode } from "react";
@@ -24,6 +25,7 @@ import {
   watchWallets,
 } from "./runtime.vibe";
 import { SecurityReadKey } from "./SecurityReadKey.tsx";
+import { TangledLink } from "./TangledLink.tsx";
 import { TraceLicensing } from "./TraceLicensing.tsx";
 import { useView } from "./useView.ts";
 import { walletPanelOpened } from "./walletPanel.vibe";
@@ -125,6 +127,11 @@ export function SettingsPage({ runtime }: PageProps) {
       {githubId !== undefined ? (
         <SettingsSection id="security-read-key" title="Security read key">
           <SecurityReadKey runtime={runtime} githubId={githubId} />
+        </SettingsSection>
+      ) : null}
+      {githubId !== undefined ? (
+        <SettingsSection id={tangledLinkReturnFragment} title="Tangled account">
+          <TangledLink runtime={runtime} githubId={githubId} />
         </SettingsSection>
       ) : null}
     </SettingsView>

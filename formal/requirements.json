@@ -1907,6 +1907,12 @@
           ]
         },
         {
+          "spec": "spec/points/tangledAwards.md",
+          "rules": [
+            "Story: Credit a merge on Charter's Tangled copy through a reviewed award"
+          ]
+        },
+        {
           "spec": "spec/points/ingestion.md",
           "rules": [
             "Story: Read GitHub without retrying writes or inventing success"
@@ -2315,6 +2321,12 @@
           "spec": "spec/backend/blueskyReply.md",
           "rules": [
             "Story: Reply to a project's post from its page"
+          ]
+        },
+        {
+          "spec": "spec/backend/tangledLink.md",
+          "rules": [
+            "Story: Link a Tangled account to a member"
           ]
         }
       ],

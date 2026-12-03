@@ -1,4 +1,4 @@
-// spec/backend/blueskyReply.md, "A sign-in asks the account's own authorization server for permission to create posts and nothing else"; spec/backend/blueskyReply.md, "An account is found from its handle, and only one whose data server names a single authorization server is signed in"; spec/backend/blueskyReply.md, "A token is kept only for the account the sign-in started for and from the issuer that account's data server still names"; spec/backend/blueskyReply.md, "Every address the server calls is https on a public name with a byte limit, a deadline and no redirect"; spec/backend/blueskyReply.md, "An expired access token is refreshed by the one request that wins a conditional write"; spec/backend/blueskyReply.md, "A reply goes only to a top-level post now in a listed project's feed"
+// spec/backend/blueskyReply.md, "A sign-in asks the account's own authorization server for permission to create posts and nothing else"; spec/backend/tangledLink.md, "A link asks for identity only and never a wider scope"; spec/backend/blueskyReply.md, "An account is found from its handle, and only one whose data server names a single authorization server is signed in"; spec/backend/blueskyReply.md, "A token is kept only for the account the sign-in started for and from the issuer that account's data server still names"; spec/backend/blueskyReply.md, "Every address the server calls is https on a public name with a byte limit, a deadline and no redirect"; spec/backend/blueskyReply.md, "An expired access token is refreshed by the one request that wins a conditional write"; spec/backend/blueskyReply.md, "A reply goes only to a top-level post now in a listed project's feed"
 import { boundedBytes } from "@repo/platform/browser"
 import { nowSeconds } from "@repo/platform/clock"
 import { addressCalled, blueskyScope, discovery, scopeGrant, shownHandle } from "../../gen/backend__blueskyReply.effect.vibe"
@@ -267,7 +267,7 @@ effect function clientForm(client: Client, issuer: string, address: string, fiel
   return HttpClientRequest.bodyUrlParams(request, { ...fields, client_id: client.id, client_assertion_type: assertionType, client_assertion: try assertionOf(client, issuer) })
 }
 
-function tokensOf(stage: string, exchange: Exchange): Tokens | Failed {
+function tokensOf(stage: string, scopeAsked: string, exchange: Exchange): Tokens | Failed {
   const answer = exchange.answer
   const decoded = answer !== undefined && ok(answer.status) ? Schema.decodeUnknownOption(TokenAnswer)(answer.value) : Option.none()
   if (Option.isNone(decoded)) return failed(stage, answer)
@@ -276,12 +276,12 @@ function tokensOf(stage: string, exchange: Exchange): Tokens | Failed {
     && type.toLowerCase() === "dpop" && Number.isSafeInteger(lifetime) && lifetime > 0
   if (!wellFormed) return failed(`${stage}_response`, answer)
   const granted = new Set(scope.split(" "))
-  if (scopeGrant(blueskyScope.split(" ").filter((part) => !granted.has(part)).length) === "ScopeGrantShort") return { ...failed(`${stage}_scope`, answer), refused: true }
+  if (scopeGrant(scopeAsked.split(" ").filter((part) => !granted.has(part)).length) === "ScopeGrantShort") return { ...failed(`${stage}_scope`, answer), refused: true }
   return { kind: "tokens", accessToken: Redacted.make(access), refreshToken: Redacted.make(refresh), expiresIn: Math.min(lifetime, longestLifetime), did: sub, nonce: exchange.nonce }
 }
 
-export effect function pushedRequest(client: Client, endpoints: Endpoints, key: PrivateJwk, ask: { readonly redirectUri: string; readonly state: string; readonly challenge: string; readonly loginHint: string }) {
-  const fields = { response_type: "code", redirect_uri: ask.redirectUri, scope: blueskyScope, state: ask.state, code_challenge: ask.challenge, code_challenge_method: "S256", login_hint: ask.loginHint }
+export effect function pushedRequest(client: Client, endpoints: Endpoints, key: PrivateJwk, ask: { readonly redirectUri: string; readonly state: string; readonly challenge: string; readonly loginHint: string; readonly scope: string }) {
+  const fields = { response_type: "code", redirect_uri: ask.redirectUri, scope: ask.scope, state: ask.state, code_challenge: ask.challenge, code_challenge_method: "S256", login_hint: ask.loginHint }
   const exchange = try proved(key, { method: "POST", address: endpoints.pushed, nonce: undefined }, (dpop) => clientForm(client, endpoints.issuer, endpoints.pushed, fields, dpop))
   const answer = exchange.answer
   const uri = answer !== undefined && ok(answer.status) && isRecord(answer.value) ? answer.value.request_uri : undefined
@@ -289,14 +289,14 @@ export effect function pushedRequest(client: Client, endpoints: Endpoints, key: 
   return { kind: "pushed", requestUri: uri, nonce: exchange.nonce } satisfies Pushed
 }
 
-export effect function redeemedCode(client: Client, issuer: string, tokenEndpoint: string, key: PrivateJwk, nonce: string | undefined, ask: { readonly code: string; readonly redirectUri: string; readonly verifier: string }) {
+export effect function redeemedCode(client: Client, issuer: string, tokenEndpoint: string, key: PrivateJwk, nonce: string | undefined, ask: { readonly code: string; readonly redirectUri: string; readonly verifier: string; readonly scope: string }) {
   const fields = { grant_type: "authorization_code", code: ask.code, redirect_uri: ask.redirectUri, code_verifier: ask.verifier }
-  return tokensOf("token_exchange", try proved(key, { method: "POST", address: tokenEndpoint, nonce }, (dpop) => clientForm(client, issuer, tokenEndpoint, fields, dpop)))
+  return tokensOf("token_exchange", ask.scope, try proved(key, { method: "POST", address: tokenEndpoint, nonce }, (dpop) => clientForm(client, issuer, tokenEndpoint, fields, dpop)))
 }
 
 export effect function refreshedTokens(client: Client, issuer: string, tokenEndpoint: string, key: PrivateJwk, nonce: string | undefined, refreshToken: Redacted.Redacted<string>) {
   const fields = { grant_type: "refresh_token", refresh_token: Redacted.value(refreshToken) }
-  return tokensOf("token_refresh", try proved(key, { method: "POST", address: tokenEndpoint, nonce }, (dpop) => clientForm(client, issuer, tokenEndpoint, fields, dpop)))
+  return tokensOf("token_refresh", blueskyScope, try proved(key, { method: "POST", address: tokenEndpoint, nonce }, (dpop) => clientForm(client, issuer, tokenEndpoint, fields, dpop)))
 }
 
 export effect function replyCreated(writer: Writer, target: ReplyTarget, text: string, createdAt: string) {
