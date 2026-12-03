@@ -16,6 +16,7 @@ export interface FeedRead {
   readonly oversized: string
   readonly notFoundIsOutage: boolean
   readonly timeoutMs: number
+  readonly retryDelaysMs?: ReadonlyArray<number>
 }
 
 function outage(status: number, notFoundIsOutage: boolean) {
@@ -45,13 +46,13 @@ effect function answered(read: FeedRead) {
   return bytes
 }
 
-effect function feedRetryDelays() {
+effect function feedRetryDelays(fallback: ReadonlyArray<number>) {
   const invalid = new FeedRefused({ feed: feedRetryDelaysVariable, reason: `${feedRetryDelaysVariable} is invalid` })
   const configured: string = Config.withDefault(Config.String(feedRetryDelaysVariable), "") catch effect () => {
     throw invalid
   }
   const raw = configured.trim()
-  if (raw === "") return []
+  if (raw === "") return [...fallback]
   const delays = raw.split(",").map((part) => Number(part.trim()))
   if (!delays.every((delay) => Number.isSafeInteger(delay)) || !feedDelaysValid(delays)) throw invalid
   return delays
@@ -68,8 +69,8 @@ effect function retried<A, E, R>(read: A!E!R, delays: number[], attempt: number)
   return value
 }
 
-effect function withFeedRetry<A, E, R>(read: A!E!R) {
-  const delays = try feedRetryDelays()
+effect function withFeedRetry<A, E, R>(read: A!E!R, fallback: ReadonlyArray<number>) {
+  const delays = try feedRetryDelays(fallback)
   return try retried(read, delays, 1)
 }
 
@@ -82,7 +83,7 @@ effect function answeredInTime(read: FeedRead) {
 }
 
 export effect function feedJson(read: FeedRead) {
-  const bytes = try withFeedRetry(answeredInTime(read))
+  const bytes = try withFeedRetry(answeredInTime(read), read.retryDelaysMs ?? [])
   const parsed = parsedText(bytes)
   if (parsed === undefined) throw new FeedRefused({ feed: read.feed, reason: `${read.feed} is not valid JSON` })
   return parsed.value

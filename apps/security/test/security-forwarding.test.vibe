@@ -251,6 +251,17 @@ effect function withRequestId(forwarding: Forwarding.Shape, requestId: string) {
   try orDie(Effect.try(() => forwarding.fake.alterNext(reports, alter)))
 }
 
+effect function withoutMarker(forwarding: Forwarding.Shape, marker: string) {
+  const alter: Alter = async (response) => {
+    const body = await response.json() as { readonly description?: unknown }
+    const description = typeof body.description === "string" ? body.description.split(/\r?\n/u).filter((line) => line.trim() !== `Report reference: ${marker}`).join("\n") : body.description
+    const headers = new WorkerHeaders([...response.headers])
+    headers.delete("content-length")
+    return new WorkerResponse(JSON.stringify({ ...body, description }), { status: response.status, headers }) as unknown as Altered
+  }
+  try orDie(Effect.try(() => forwarding.fake.alterNext(/GET \/repos\/slop-test\/intake\/security-advisories\/GHSA-/u, alter)))
+}
+
 layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
   it.effect(`Forward the approved saved report and verify its GitHub receipt (spec/security/forwarding.md, "Story: Forward the approved saved report using the researcher's consent"; spec/security/forwarding.md, "Story: Reconcile the exact privately submitted copy and verify its receipt"; spec/security/forwarding.md, "Each request uses its own exact row revision and a reporter-only v1 grant"; spec/security/forwarding.md, "The atomic claim and exact readback precede any GitHub POST"; spec/security/forwarding.md, "Only recognized throttling reopens the same draft without a listing"; spec/security/forwarding.md, "A complete matching listing chooses the earliest copy or permits retry after the quiet window"; spec/security/forwarding.md, "A separate exact advisory read links one verified receipt to the saved case"; spec/security/journey.md, "Forwarding sends only the current qualified version with the reporter's grant")`, () => effect {
     const forwarding = try Forwarding
@@ -292,6 +303,22 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       credentials: [`user:${login}`, "unknown"],
     })
     try same(duplicate.ghsaId === landed?.ghsaId, false)
+  })
+
+  it.effect('A receipt read without the submission marker does not link the case (spec/security/forwarding.md, "A separate exact advisory read links one verified receipt to the saved case")', () => effect {
+    const forwarding = try Forwarding
+    const id = try submitted(forwarding, "forward-marker-0001", "Export endpoint marker removed")
+    const grant = try consented(forwarding, id)
+    try withoutMarker(forwarding, try markerOf(forwarding, id))
+    const sent = try call(forwarding, `/api/v1/security-submissions/${id}/send`, [grant], { expectedRevision: 1 })
+    const kinds = try promise(() => rows(forwarding.world, "SELECT kind FROM security_submission_events WHERE submission_id=? ORDER BY revision", id))
+    try same({
+      sent: [...brief(sent), shown(sent).failureCode, shown(sent).advisory?.ghsa === undefined],
+      kinds: kinds.map((entry) => entry.kind),
+    }, {
+      sent: [200, "failed", 4, "invalid", false],
+      kinds: ["create", "send", "created", "verify-failed"],
+    })
   })
 
   it.effect('An empty listing keeps a lost send uncertain until the quiet window (spec/security/forwarding.md, "A complete matching listing chooses the earliest copy or permits retry after the quiet window"; spec/security/forwarding.md, "Each request uses its own exact row revision and a reporter-only v1 grant")', () => effect {

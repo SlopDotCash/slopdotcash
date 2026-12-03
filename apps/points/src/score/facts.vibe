@@ -207,6 +207,17 @@ export interface JointDecision {
   readonly units: ReadonlyArray<JointUnit>
 }
 
+export function jointSpansMonths(decision: JointDecision): boolean {
+  const months = new Set<number>()
+  for (const member of decision.members) {
+    const at = member.acceptedAt === null ? Number.NaN : Date.parse(member.acceptedAt)
+    if (!Number.isFinite(at)) continue
+    const when = new Date(at)
+    months.add(when.getUTCFullYear() * 12 + when.getUTCMonth())
+  }
+  return months.size > 1
+}
+
 export interface HeldUnit {
   readonly sources: ReadonlyArray<string>
 }

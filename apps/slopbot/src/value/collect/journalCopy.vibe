@@ -1,0 +1,182 @@
+// spec/slopbot/historyReadAhead.md, "A collection answers every history page from one copy of each repository's journals when the feed serves them"; spec/slopbot/valueHistory.md, "Each page agrees with the first through sequence and total count"
+import { type HistoryPage, type HistorySource, type JointPage, type RepositoryJournal, valueHistoryPage, valueJournal, workUnitHistoryPage, workUnitJournal } from "@repo/points/collect"
+import { type WorkUnitHistoryRow, maximumPageRecords } from "@repo/ports/slopbot"
+import { copyAnswers, copyComplete } from "../../../gen/slopbot__historyReadAhead.effect.vibe"
+import { EvidenceRefused } from "../evidence/types.vibe"
+
+export interface CopyTarget {
+  readonly history: HistorySource
+  readonly repositoryNodeId: string
+}
+
+interface CopiedRecord {
+  readonly row: WorkUnitHistoryRow
+  readonly supersedes: ReadonlyArray<string>
+}
+
+interface RepositoryCopy {
+  readonly through: number
+  readonly single: ReadonlyMap<number, ReadonlyArray<WorkUnitHistoryRow>>
+  readonly seeds: ReadonlyMap<number, ReadonlyArray<string>>
+  readonly records: ReadonlyMap<string, CopiedRecord>
+}
+
+const incomplete = "Value journal coverage is incomplete"
+const boundaryChanged = "Joint value history has an invalid snapshot boundary"
+
+function refused(reason: string) {
+  return new EvidenceRefused({ reason })
+}
+
+function isFields(value: unknown): value is Readonly<Record<string, unknown>> {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+}
+
+function listed(value: unknown): ReadonlyArray<unknown> {
+  return Array.isArray(value) ? value : []
+}
+
+effect function fieldsOf(row: WorkUnitHistoryRow) {
+  const parsed = Effect.try(() => JSON.parse(row.record_json) as unknown) catch () => undefined
+  if (!isFields(parsed)) throw refused("Value journal record is not a JSON object")
+  return parsed
+}
+
+function added<K, V>(index: Map<K, V[]>, key: K, value: V) {
+  const held = index.get(key)
+  if (held === undefined) index.set(key, [value])
+  else if (!held.includes(value)) held.push(value)
+}
+
+function whole(journal: RepositoryJournal) {
+  const last = journal.rows[journal.rows.length - 1]?.sequence ?? 0
+  return copyComplete(journal.rows.length, journal.totalRecords, last, journal.throughSequence)
+}
+
+effect function copyOf(joint: RepositoryJournal, single: RepositoryJournal) {
+  if (!whole(joint) || !whole(single)) throw refused(incomplete)
+  const named = joint.repositoryNodeId === null ? "repository" : "repositoryNodeId"
+  const identity = joint.repositoryNodeId ?? joint.repository
+  if (identity === null) throw refused("Value journal names no repository")
+  const records = new Map<string, CopiedRecord>()
+  const seeds = new Map<number, string[]>()
+  for (const row of joint.rows) {
+    const fields = try fieldsOf(row)
+    records.set(row.record_digest, { row, supersedes: listed(fields["supersedes"]).filter((digest) => typeof digest === "string") })
+    for (const source of listed(fields["sources"])) {
+      if (!isFields(source) || source[named] !== identity) continue
+      const pull = source["pullRequestNumber"]
+      if (typeof pull === "number") added(seeds, pull, row.record_digest)
+    }
+  }
+  for (const record of records.values()) {
+    if (!record.supersedes.every((digest) => records.has(digest))) throw refused("Value journal copy lacks a predecessor")
+  }
+  const pulls = new Map<number, WorkUnitHistoryRow[]>()
+  for (const row of single.rows) {
+    const pull = (try fieldsOf(row))["pullRequestNumber"]
+    if (typeof pull === "number") added(pulls, pull, row)
+  }
+  return { through: joint.throughSequence, single: pulls, seeds, records } satisfies RepositoryCopy
+}
+
+function lineageOf(copy: RepositoryCopy, pull: number) {
+  const found = new Map<string, WorkUnitHistoryRow>()
+  const pending = [...copy.seeds.get(pull) ?? []]
+  for (let digest = pending.pop(); digest !== undefined; digest = pending.pop()) {
+    const record = found.has(digest) ? undefined : copy.records.get(digest)
+    if (record === undefined) continue
+    found.set(digest, record.row)
+    pending.push(...record.supersedes)
+  }
+  return [...found.values()].sort((left, right) => left.sequence - right.sequence)
+}
+
+function pageOf(rows: ReadonlyArray<WorkUnitHistoryRow>, after: number) {
+  const later = rows.filter((row) => row.sequence > after)
+  const records = later.slice(0, maximumPageRecords)
+  return { records, nextAfter: later.length > records.length ? records[records.length - 1]?.sequence ?? null : null } satisfies HistoryPage
+}
+
+function keyOf(target: CopyTarget) {
+  return JSON.stringify([target.history.repository, target.history.pinnedNodeId, target.repositoryNodeId])
+}
+
+function reasonOf(error: unknown) {
+  if (typeof error !== "object" || error === null) return "Unknown failure"
+  if ("reason" in error && typeof error.reason === "string") return error.reason
+  return "_tag" in error && typeof error._tag === "string" ? error._tag : "Unknown failure"
+}
+
+export const copySwitchedOff = "Switched off by SLOP_VALUE_JOURNAL_COPY"
+export const copyUnresolved = "An outcome repository could not be resolved"
+
+export effect function valueJournalCopy() {
+  return (try Config.withDefault(Config.String("SLOP_VALUE_JOURNAL_COPY"), "")).trim() !== "0"
+}
+
+export function historyPages(wanted: boolean) {
+  const copies = new Map<string, RepositoryCopy>()
+  let decided = false
+  let through: number | null = null
+  let requests = 0
+  let records = 0
+  let pageByPage = 0
+
+  effect function load(target: CopyTarget) {
+    const joint = try workUnitJournal(target.history, through, target.repositoryNodeId)
+    const single = try valueJournal(target.history, null, target.repositoryNodeId)
+    const copy = try copyOf(joint, single)
+    through = copy.through
+    requests += joint.requests + single.requests
+    records += joint.rows.length + single.rows.length
+    copies.set(keyOf(target), copy)
+  }
+
+  effect function loadEach(targets: ReadonlyArray<CopyTarget>) {
+    for (const target of targets) {
+      if (!copies.has(keyOf(target))) try load(target)
+    }
+    return undefined
+  }
+
+  effect function unused(reason: string) {
+    copies.clear()
+    try Console.error(JSON.stringify({ event: "value_history_journal_not_used", reason }))
+    return false
+  }
+
+  return {
+    effect begin(targets: ReadonlyArray<CopyTarget | undefined>) {
+      if (decided) return copies.size > 0
+      decided = true
+      if (!wanted) return try unused(copySwitchedOff)
+      if (targets.length === 0) return false
+      const resolved = targets.filter((target) => target !== undefined)
+      if (resolved.length < targets.length) return try unused(copyUnresolved)
+      const failure = loadEach(resolved) catch (error) => reasonOf(error)
+      return failure === undefined ? true : try unused(failure)
+    },
+    effect single(history: HistorySource, pull: number, after: number, repositoryNodeId: string) {
+      const copy = copies.get(keyOf({ history, repositoryNodeId }))
+      if (copy !== undefined) return pageOf(copy.single.get(pull) ?? [], after)
+      pageByPage += 1
+      return try valueHistoryPage(history, pull, after, repositoryNodeId)
+    },
+    effect joint(history: HistorySource, pull: number, after: number, asked: number | null, repositoryNodeId: string) {
+      const copy = copies.get(keyOf({ history, repositoryNodeId }))
+      if (copy === undefined) {
+        pageByPage += 1
+        return try workUnitHistoryPage(history, pull, after, asked, repositoryNodeId)
+      }
+      if (!copyAnswers(asked !== null, asked ?? 0, copy.through)) throw refused(boundaryChanged)
+      const lineage = lineageOf(copy, pull)
+      return { ...pageOf(lineage, after), throughSequence: copy.through, totalRecords: lineage.length } satisfies JointPage
+    },
+    effect report() {
+      if (copies.size > 0) try Console.error(JSON.stringify({ event: "value_history_journal_copied", repositories: copies.size, requests, records, throughSequence: through, pageByPage }))
+    },
+  }
+}
+
+export type HistoryPages = ReturnType<typeof historyPages>

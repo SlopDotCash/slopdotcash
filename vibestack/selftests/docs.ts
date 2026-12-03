@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { LIB_FILE } from "../prove.ts";
-import { bin, exec, makeTempDir, removeTempDir } from "../run.ts";
+import { bin, exec } from "../run.ts";
 import { scanSpec } from "../scan.ts";
 import { filesUnder } from "../util.ts";
 import { exampleCheckKeys } from "./examples.ts";
@@ -37,6 +37,7 @@ describe("the documents name what exists", () => {
     const workspace = ["packages", "apps"].flatMap(within).filter((dir) => fs.existsSync(path.join(project, dir, "package.json")));
     // What pnpm itself provides, and what a document proposes rather than names.
     const scripts = new Set(["install", "exec", "add", "pack", ...["", "vibestack/studio", ...workspace, ...within("vibestack/examples")].flatMap((dir) => Object.keys(manifest(dir).scripts ?? {}))]);
+    const exports = new Set(Object.keys(manifest("").exports ?? {}).filter((k) => k.startsWith("./")).map((k) => `vibestack/${k.slice(2)}`));
     const proposed = ["apps/billing", "packages/billing", "vibestack/README.md", "vibestack/LICENSE"];
     // A heading as GitHub links to it.
     const anchors = (file: string) => read(file).split("\n").flatMap((line) => /^#{1,6} /.test(line) ? [line.replace(/^#+ /, "").toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").trim().replace(/\s/g, "-")] : []);
@@ -50,7 +51,7 @@ describe("the documents name what exists", () => {
       }).map((m) => m[0]);
       // gen/ and generated/ are written by the tools, so a fresh checkout has none; vibestack/gen/ is the translator's source.
       const paths = code.flatMap((span) => [...span.matchAll(/(?<![\w./-])((?:vibestack|docs|packages|apps|\.github|\.agents|\.claude)\/[\w./@-]*)(?![\w<*{…])/g)].map((m) => m[1].replace(/[.:]+$/, "")))
-        .filter((file) => !fs.existsSync(path.join(project, file)) && !proposed.includes(file) && !/^(?!vibestack\/gen\/).*\/(gen|generated)(\/|$)/.test(file));
+        .filter((file) => !fs.existsSync(path.join(project, file)) && !exports.has(file) && !proposed.includes(file) && !/^(?!vibestack\/gen\/).*\/(gen|generated)(\/|$)/.test(file));
       const commands = code.flatMap((span) => [...span.matchAll(/\bpnpm ([a-z][\w:-]*)/g)].map((m) => m[1])).filter((script) => !scripts.has(script)).map((script) => `pnpm ${script}`);
       return [...links, ...paths, ...commands].map((what) => `${doc}: ${what}`);
     });
@@ -90,7 +91,7 @@ describe("the documents name what exists", () => {
       && ((!workspace(file) && PACKED.includes(file)) || /^(vibestack\/(?!examples\/)|vibestack\/examples\/order\/|\.agents\/skills\/)/.test(file));
     assert.deepEqual({
       docs: missed(docs, () => true),
-      examples: missed(examples, (file) => ![toolSource, docsSource, toolMetadata].includes(file) && /^vibestack\/(examples\/|(?!studio\/|fixtures\/|(testing|stories|design)\/test\/))/.test(file)),
+      examples: missed(examples, (file) => ![toolSource, docsSource, toolMetadata].includes(file) && /^vibestack\/(examples\/|(?!studio\/|fixtures\/|(testing|stories|design|remote)\/test\/))/.test(file)),
       tools: tools.flatMap((hashed) => missed(hashed, (file) => toolInput(file) && (hashed === packed || file !== "README.md"))),
       packed: missed(packed, (file) => file === ".gitignore" || PACKED.includes(file) || /^(packages|spec)\//.test(file)),
       unstagedAppFiles: [...packed].filter((file) => file.startsWith("apps/") && !PACKED.includes(file)),
@@ -149,8 +150,8 @@ describe("the documents name what exists", () => {
   test("tasks wait for the root's gen where needed; selftest edits keep the CLI build cached, and Studio only reacts to its inputs", async (context) => {
     const scripts = { build: "true", typecheck: "true", test: 'node -p "process.env.QUINT_HOME"', "test:browser": "true" };
     const turbo = bin("turbo", project);
-    const root = makeTempDir("spec-docs-selftest-", fs.realpathSync(os.tmpdir()));
-    context.after(() => removeTempDir(root));
+    const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "spec-docs-selftest-"));
+    context.after(() => fs.rmSync(root, { recursive: true, force: true }));
     fs.mkdirSync(path.join(root, "spec/kit"), { recursive: true });
     fs.mkdirSync(path.join(root, "packages/kit"), { recursive: true });
     fs.writeFileSync(path.join(root, "spec/kit/index.md"), "# Kit\n");

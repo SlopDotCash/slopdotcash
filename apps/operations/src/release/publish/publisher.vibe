@@ -328,7 +328,7 @@ effect function canonicalRecordsFor(siteDirectory: string, records: ReadonlyArra
   const rendered = try productionRootBytes(raw)
   if (rendered === undefined) throw refused("index.html could not accept the production analytics beacon")
   const published = { path: "index.html", bytes: rendered.length, sha256: try sha256Hex(rendered) } satisfies FileRecord
-  return records.flatMap((record) => liveDataPath(record.path) ? [] : [record.path === "index.html" ? published : record])
+  return records.map((record) => record.path === "index.html" ? published : record)
 }
 
 const listedMismatches = 20
@@ -559,7 +559,7 @@ export function publisher(options: PublisherOptions) {
       if (url === undefined) throw refused(`deployment ${deploymentId} is not in this attempt's provider listing`)
       const siteDirectory = try bundleSite(files.resolve(target.bundle))
       const local = try verifyPagesManifest(siteDirectory)
-      const records = [...local.manifest.files.filter((record) => !record.path.startsWith("data/")), { path: pagesManifestName, bytes: local.bytes.length, sha256: try sha256Hex(local.bytes) }]
+      const records = [...local.manifest.files.filter((record) => !liveDataPath(record.path)), { path: pagesManifestName, bytes: local.bytes.length, sha256: try sha256Hex(local.bytes) }]
       const deploymentOrigin = new URL(url).origin
       const canonical = siteOrigins[target.environment]
       const atDeployment = try servedDifferences(deploymentOrigin, records, target.sourceSha, patience)

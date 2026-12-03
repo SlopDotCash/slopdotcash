@@ -78,8 +78,8 @@ lemma RecordForAppend(v: Vetting, after: Vetting, rec: security__admission_Asses
 }
 
 lemma deliver_ensures(v: Vetting, by_: int, scan: security__admission_Scan, readable: bool)
-  ensures (inv(v) ==> canDeliver(v, by_, scan, readable) ==> alwaysRecordsUnique(deliver(v, by_, scan, readable)))
   ensures (inv(v) ==> canDeliver(v, by_, scan, readable) ==> alwaysCleanFedOnlyByQualifiedRecord(deliver(v, by_, scan, readable)))
+  ensures (inv(v) ==> canDeliver(v, by_, scan, readable) ==> alwaysRecordsUnique(deliver(v, by_, scan, readable)))
   ensures (inv(v) ==> canDeliver(v, by_, scan, readable) ==> alwaysCompletedCleanHasQualifiedRecord(deliver(v, by_, scan, readable)))
   ensures (inv(v) ==> canDeliver(v, by_, scan, readable) ==> stepRecordsRetained(v, deliver(v, by_, scan, readable)))
   ensures (inv(v) ==> canDeliver(v, by_, scan, readable) ==> stepFlagPauseLiftsOnlyOnFreshRecords(v, "deliver", deliver(v, by_, scan, readable)))
@@ -160,8 +160,8 @@ lemma deliver_ensures(v: Vetting, by_: int, scan: security__admission_Scan, read
 }
 
 lemma reinstateFlagPause_ensures(v: Vetting, by_: int, pins: seq<security__enforcement_PinRead>)
-  ensures (inv(v) ==> canReinstateFlagPause(v, by_, pins) ==> alwaysRecordsUnique(reinstateFlagPause(v, by_, pins)))
   ensures (inv(v) ==> canReinstateFlagPause(v, by_, pins) ==> alwaysCleanFedOnlyByQualifiedRecord(reinstateFlagPause(v, by_, pins)))
+  ensures (inv(v) ==> canReinstateFlagPause(v, by_, pins) ==> alwaysRecordsUnique(reinstateFlagPause(v, by_, pins)))
   ensures (inv(v) ==> canReinstateFlagPause(v, by_, pins) ==> alwaysCompletedCleanHasQualifiedRecord(reinstateFlagPause(v, by_, pins)))
   ensures (inv(v) ==> canReinstateFlagPause(v, by_, pins) ==> stepRecordsRetained(v, reinstateFlagPause(v, by_, pins)))
   ensures (inv(v) ==> canReinstateFlagPause(v, by_, pins) ==> stepFlagPauseLiftsOnlyOnFreshRecords(v, "reinstateFlagPause", reinstateFlagPause(v, by_, pins)))

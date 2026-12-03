@@ -27,6 +27,7 @@ the work unit, once per unit.
 - [Read-only historical assessment audit](./assessmentAudit.md)
 - [Historical collector quota recovery](./quotaRecovery.md)
 - [Evaluation manifests](./evaluations.md)
+- [Charter awards from Tangled merges](./tangledAwards.md)
 - [Points disputes](./disputes.md)
 - [Source census](./census.md)
 - [Rolling 35-day ledger](./window.md)

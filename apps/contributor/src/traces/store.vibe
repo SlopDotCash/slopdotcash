@@ -9,6 +9,7 @@ import { type Event, type NotAState, type Put, type TraceServer, Rejected, apply
 import { EventRow, IntentRow, KeyRow, ObjectRow, ReservationRow, RunRow, type RunRows, type StoredEventKind, type StoredSource, type TraceContentType, type TraceTermsVersion, contentTypeOf, contentTypes, eventKindOf, modelOf, runStates, sameBlob, sourceOf } from "./codec.vibe"
 import { bannedOf, secondsAt } from "./facts.vibe"
 import { TraceObjects, objectKey } from "./objects.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 export type RunLocator = { readonly runId: string } | { readonly owner: string; readonly createKey: string }
 
@@ -247,7 +248,7 @@ export effect function createRun(input: CreateRun) {
       type: "createRun",
       key: input.key,
       request: { clientRun: request.clientRunId, project, repository: request.repository, policyRevision: request.policyRevision, provider: request.provider, model: request.model, client: request.client, clientVersion: request.clientVersion },
-    }, by)
+    }, signedIn(by))
     if (next.reply !== "ReplyCreated") return unchanged(loaded, next)
     const now = try isoAt(next.now * 1000)
     const run: RunRow = {
@@ -277,7 +278,7 @@ export effect function createRun(input: CreateRun) {
 
 export effect function createIntent(input: CreateIntent) {
   return try settle(scopeOf(input.run, fallbackOwner(input.run, senderText(input.by)), { intent: input.key }), (loaded) => effect {
-    const next = try apply(loaded.model, { type: "createIntent", key: input.key, digest: input.digest, byteCount: input.byteCount, contentType: contentTypeOf[input.contentType] }, input.by)
+    const next = try apply(loaded.model, { type: "createIntent", key: input.key, digest: input.digest, byteCount: input.byteCount, contentType: contentTypeOf[input.contentType] }, signedIn(input.by))
     const prior = loaded.rows.intents.find((intent) => intent.idempotency_key === input.key)
     if (next.reply !== "ReplyCreated" && next.reply !== "ReplyRenewed") return unchanged(loaded, next, prior === undefined ? {} : { intent: prior })
     const run = try recorded(loaded)
@@ -308,7 +309,7 @@ export effect function createIntent(input: CreateIntent) {
 
 export effect function beginPut(input: BeginPut) {
   return try settle(scopeOf(input.run, fallbackOwner(input.run, ""), {}, [input.digest], input.puts), (loaded) => effect {
-    const next = try apply(loaded.model, { type: "beginPut", key: input.key, digest: input.digest, byteCount: input.byteCount, contentType: contentTypeOf[input.contentType] }, serverRuntime)
+    const next = try apply(loaded.model, { type: "beginPut", key: input.key, digest: input.digest, byteCount: input.byteCount, contentType: contentTypeOf[input.contentType] }, signedIn(serverRuntime))
     const put = next.puts.length > loaded.model.puts.length ? next.puts[next.puts.length - 1] : undefined
     if (put === undefined) return unchanged(loaded, next)
     if (loaded.rows.reservation !== undefined) return unchanged(loaded, next, { put })
@@ -330,7 +331,7 @@ export effect function writeBytes(input: WriteBytes) {
   const conflicting = current.model.objects.some((object) => object.digest === reserved.blob.digest && !sameBlob(object, reserved.blob))
   const succeeds = !conflicting && (try (try TraceObjects).store({ digest: reserved.blob.digest, size: reserved.blob.size, contentType: contentTypes[reserved.blob.contentType] }, input.bytes))
   return try settle(scope, (loaded) => effect {
-    const next = try apply(loaded.model, { type: "writeBytes", key: input.key, succeeds }, input.by)
+    const next = try apply(loaded.model, { type: "writeBytes", key: input.key, succeeds }, signedIn(input.by))
     if (next.objects.length === loaded.model.objects.length) return unchanged(loaded, next)
     const blob = reserved.blob
     const now = try isoAt(next.now * 1000)
@@ -344,7 +345,7 @@ export effect function writeBytes(input: WriteBytes) {
 export effect function attachPut(input: AttachPut) {
   return try settle(scopeOf(input.run, fallbackOwner(input.run, ""), {}, [], input.puts), (loaded) => effect {
     const written = loaded.model.puts.find((put) => put.key === input.key && put.stage === "PutWritten")
-    const next = try apply(loaded.model, { type: "attachPut", key: input.key }, serverRuntime)
+    const next = try apply(loaded.model, { type: "attachPut", key: input.key }, signedIn(serverRuntime))
     const intent = loaded.rows.intents.find((row) => row.idempotency_key === input.key)
     if (next.reply !== "ReplyCreated" || written === undefined || intent === undefined) return unchanged(loaded, next)
     const run = try recorded(loaded)
@@ -372,7 +373,7 @@ export effect function stampTermsVersion(runId: string, githubId: string, versio
 
 export effect function finalize(input: Finalize) {
   return try settle(scopeOf(input.run, fallbackOwner(input.run, senderText(input.by))), (loaded) => effect {
-    const next = try apply(loaded.model, { type: "finalize", key: input.key }, input.by)
+    const next = try apply(loaded.model, { type: "finalize", key: input.key }, signedIn(input.by))
     if (next.reply !== "ReplyCreated") return unchanged(loaded, next)
     const run = try recorded(loaded)
     const now = try isoAt(next.finalizedAt * 1000)
@@ -397,7 +398,7 @@ export effect function appendEvent(input: AppendEvent) {
       source: sourceOf[input.source],
       occurredAt,
       githubObject: input.githubObject ?? "",
-    }, input.by)
+    }, signedIn(input.by))
     const prior = loaded.rows.events.find((event) => event.idempotency_key === input.key)
     if (next.reply !== "ReplyCreated") return unchanged(loaded, next, prior === undefined ? {} : { event: prior })
     const run = try recorded(loaded)

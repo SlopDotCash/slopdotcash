@@ -51,6 +51,7 @@ const jobKinds: Readonly<Record<Job["kind"], JobKind>> = {
   maintainer_hold: "NoJob",
   ready_label: "NoJob",
   submission_fee: "NoJob",
+  value: "NoJob",
 }
 
 const feeActions: ReadonlySet<string> = new Set(["closed", "reopened"])

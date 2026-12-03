@@ -21,6 +21,7 @@ import { loadValuePolicy, verifyCurrentValueSource } from "../src/value/inferenc
 import { unrecovered } from "../src/value/proofs/blob.vibe"
 import { sourceDigestOf } from "../src/value/workUnits/prepare.vibe"
 import type { WorkUnitSource } from "../src/value/workUnits/types.vibe"
+import { journalUnserved } from "./support/collectWorld.vibe"
 import { type Seeded, acceptanceRecorder, mergedAt, policyOf, policyText, repository, requested, seeded } from "./support/evidenceWorker.vibe"
 
 const feedHost = "slopbot.slop.cash"
@@ -38,6 +39,8 @@ effect function same(actual: unknown, expected: unknown) {
 function emptyHistory(feed: Feed): Handler {
   return (request) => {
     const url = new URL(request.url)
+    const unserved = journalUnserved(url)
+    if (unserved !== undefined && feed.status === 200) return unserved
     feed.asked.push(`${url.pathname}?${url.searchParams.toString()}`)
     if (feed.status !== 200) return new WebResponse("unavailable", { status: feed.status })
     const joint = url.pathname === "/v1/work-unit-assessments"
@@ -83,6 +86,22 @@ it.live('GitHub read failures report a safe stage and endpoint family (spec/poin
   const world = try seeded()
   const feed: Feed = { status: 200, asked: [] }
   const outcome = try outcomeOf(world, { commits: [{ oid: world.head, author: null, parentCount: 1 }] })
+  let transientFailures = 0
+  const transientRecovery: Handler = (request) => {
+    const url = new URL(request.url)
+    if (url.pathname === `/repos/${repository}/pulls/1/reviews` && url.searchParams.has("page") && transientFailures === 0) {
+      transientFailures += 1
+      return new WebResponse("temporary upstream error", { status: 503 })
+    }
+    return world.fake.handler(request)
+  }
+  provide inputsOver(world, feed, transientRecovery) {
+    const recovered = try loaded({ value: [], attribution: [outcome] })
+    try same(
+      { kind: recovered.kind, transientFailures, pullReads: requested(world, /^GET \/repos\/ada\/widgets\/pulls\/1$/u) },
+      { kind: "loaded", transientFailures: 1, pullReads: 1 },
+    )
+  }
   const responseFailure: Handler = (request) => {
     const url = new URL(request.url)
     if (url.pathname === `/repos/${repository}/pulls/1/reviews` && url.searchParams.has("page")) {

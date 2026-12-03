@@ -83,8 +83,8 @@ lemma FilterConcat<T>(f: T -> bool, xs: seq<T>, ys: seq<T>)
 }
 
 lemma recordVettingBan_ensures(a: Access, by_: int, project: int, decision: int)
-  ensures (inv(a) ==> canRecordVettingBan(a, by_, project, decision) ==> alwaysProjectBansConfirmed(recordVettingBan(a, by_, project, decision)))
   ensures (inv(a) ==> canRecordVettingBan(a, by_, project, decision) ==> alwaysEnforcementSequenced(recordVettingBan(a, by_, project, decision)))
+  ensures (inv(a) ==> canRecordVettingBan(a, by_, project, decision) ==> alwaysProjectBansConfirmed(recordVettingBan(a, by_, project, decision)))
   ensures (inv(a) ==> canRecordVettingBan(a, by_, project, decision) ==> alwaysBansDecidedOnConfirmedMalice(recordVettingBan(a, by_, project, decision)))
   ensures (inv(a) ==> canRecordVettingBan(a, by_, project, decision) ==> alwaysReleasesIndependent(recordVettingBan(a, by_, project, decision)))
   ensures (inv(a) ==> canRecordVettingBan(a, by_, project, decision) ==> alwaysAppealsDecidedByModerators(recordVettingBan(a, by_, project, decision)))
@@ -159,8 +159,8 @@ lemma ReinstateReleasesUnique(releases: seq<Release>, added: seq<Release>)
 }
 
 lemma decideProjectBan_ensures(a: Access, by_: int, project: int, decision: int, accounts: seq<int>)
-  ensures (inv(a) ==> canDecideProjectBan(a, by_, project, decision, accounts) ==> alwaysProjectBansConfirmed(decideProjectBan(a, by_, project, decision, accounts)))
   ensures (inv(a) ==> canDecideProjectBan(a, by_, project, decision, accounts) ==> alwaysEnforcementSequenced(decideProjectBan(a, by_, project, decision, accounts)))
+  ensures (inv(a) ==> canDecideProjectBan(a, by_, project, decision, accounts) ==> alwaysProjectBansConfirmed(decideProjectBan(a, by_, project, decision, accounts)))
   ensures (inv(a) ==> canDecideProjectBan(a, by_, project, decision, accounts) ==> alwaysBansDecidedOnConfirmedMalice(decideProjectBan(a, by_, project, decision, accounts)))
   ensures (inv(a) ==> canDecideProjectBan(a, by_, project, decision, accounts) ==> alwaysReleasesIndependent(decideProjectBan(a, by_, project, decision, accounts)))
   ensures (inv(a) ==> canDecideProjectBan(a, by_, project, decision, accounts) ==> alwaysAppealsDecidedByModerators(decideProjectBan(a, by_, project, decision, accounts)))
@@ -255,8 +255,8 @@ lemma decideProjectBan_ensures(a: Access, by_: int, project: int, decision: int,
 }
 
 lemma reinstateProject_ensures(a: Access, by_: int, project: int, decision: int)
-  ensures (inv(a) ==> canReinstateProject(a, by_, project, decision) ==> alwaysProjectBansConfirmed(reinstateProject(a, by_, project, decision)))
   ensures (inv(a) ==> canReinstateProject(a, by_, project, decision) ==> alwaysEnforcementSequenced(reinstateProject(a, by_, project, decision)))
+  ensures (inv(a) ==> canReinstateProject(a, by_, project, decision) ==> alwaysProjectBansConfirmed(reinstateProject(a, by_, project, decision)))
   ensures (inv(a) ==> canReinstateProject(a, by_, project, decision) ==> alwaysBansDecidedOnConfirmedMalice(reinstateProject(a, by_, project, decision)))
   ensures (inv(a) ==> canReinstateProject(a, by_, project, decision) ==> alwaysReleasesIndependent(reinstateProject(a, by_, project, decision)))
   ensures (inv(a) ==> canReinstateProject(a, by_, project, decision) ==> alwaysAppealsDecidedByModerators(reinstateProject(a, by_, project, decision)))
@@ -384,8 +384,8 @@ lemma SameCoreKeepsInv(a: Access, b: Access)
 }
 
 lemma reinstateAccounts_ensures(a: Access, by_: int, decision: int, project: int, targets: seq<int>, projectRequest: ProjectRequestRead)
-  ensures (inv(a) ==> canReinstateAccounts(a, by_, decision, project, targets, projectRequest) ==> alwaysProjectBansConfirmed(reinstateAccounts(a, by_, decision, project, targets, projectRequest)))
   ensures (inv(a) ==> canReinstateAccounts(a, by_, decision, project, targets, projectRequest) ==> alwaysEnforcementSequenced(reinstateAccounts(a, by_, decision, project, targets, projectRequest)))
+  ensures (inv(a) ==> canReinstateAccounts(a, by_, decision, project, targets, projectRequest) ==> alwaysProjectBansConfirmed(reinstateAccounts(a, by_, decision, project, targets, projectRequest)))
   ensures (inv(a) ==> canReinstateAccounts(a, by_, decision, project, targets, projectRequest) ==> alwaysBansDecidedOnConfirmedMalice(reinstateAccounts(a, by_, decision, project, targets, projectRequest)))
   ensures (inv(a) ==> canReinstateAccounts(a, by_, decision, project, targets, projectRequest) ==> alwaysReleasesIndependent(reinstateAccounts(a, by_, decision, project, targets, projectRequest)))
   ensures (inv(a) ==> canReinstateAccounts(a, by_, decision, project, targets, projectRequest) ==> alwaysAppealsDecidedByModerators(reinstateAccounts(a, by_, decision, project, targets, projectRequest)))
@@ -466,8 +466,8 @@ lemma lawReinstatementKeepsOtherProjectBans_ensures(a: Access, by_: int, decisio
 }
 
 lemma denyAppeal_ensures(a: Access, by_: int, project: int, decision: int, projectRequest: ProjectRequestRead)
-  ensures (inv(a) ==> canDenyAppeal(a, by_, project, decision, projectRequest) ==> alwaysProjectBansConfirmed(denyAppeal(a, by_, project, decision, projectRequest)))
   ensures (inv(a) ==> canDenyAppeal(a, by_, project, decision, projectRequest) ==> alwaysEnforcementSequenced(denyAppeal(a, by_, project, decision, projectRequest)))
+  ensures (inv(a) ==> canDenyAppeal(a, by_, project, decision, projectRequest) ==> alwaysProjectBansConfirmed(denyAppeal(a, by_, project, decision, projectRequest)))
   ensures (inv(a) ==> canDenyAppeal(a, by_, project, decision, projectRequest) ==> alwaysBansDecidedOnConfirmedMalice(denyAppeal(a, by_, project, decision, projectRequest)))
   ensures (inv(a) ==> canDenyAppeal(a, by_, project, decision, projectRequest) ==> alwaysReleasesIndependent(denyAppeal(a, by_, project, decision, projectRequest)))
   ensures (inv(a) ==> canDenyAppeal(a, by_, project, decision, projectRequest) ==> alwaysAppealsDecidedByModerators(denyAppeal(a, by_, project, decision, projectRequest)))
@@ -503,8 +503,8 @@ lemma denyAppeal_ensures(a: Access, by_: int, project: int, decision: int, proje
 }
 
 lemma reserveAward_ensures(a: Access, by_: int, awardId: int, recipient: int)
-  ensures (inv(a) ==> canReserveAward(a, by_, awardId, recipient) ==> alwaysProjectBansConfirmed(reserveAward(a, by_, awardId, recipient)))
   ensures (inv(a) ==> canReserveAward(a, by_, awardId, recipient) ==> alwaysEnforcementSequenced(reserveAward(a, by_, awardId, recipient)))
+  ensures (inv(a) ==> canReserveAward(a, by_, awardId, recipient) ==> alwaysProjectBansConfirmed(reserveAward(a, by_, awardId, recipient)))
   ensures (inv(a) ==> canReserveAward(a, by_, awardId, recipient) ==> alwaysBansDecidedOnConfirmedMalice(reserveAward(a, by_, awardId, recipient)))
   ensures (inv(a) ==> canReserveAward(a, by_, awardId, recipient) ==> alwaysReleasesIndependent(reserveAward(a, by_, awardId, recipient)))
   ensures (inv(a) ==> canReserveAward(a, by_, awardId, recipient) ==> alwaysAppealsDecidedByModerators(reserveAward(a, by_, awardId, recipient)))
@@ -565,8 +565,8 @@ lemma SameNonAwardsKeepsInv(a: Access, b: Access)
 }
 
 lemma payAward_ensures(a: Access, by_: int, awardId: int)
-  ensures (inv(a) ==> canPayAward(a, by_, awardId) ==> alwaysProjectBansConfirmed(payAward(a, by_, awardId)))
   ensures (inv(a) ==> canPayAward(a, by_, awardId) ==> alwaysEnforcementSequenced(payAward(a, by_, awardId)))
+  ensures (inv(a) ==> canPayAward(a, by_, awardId) ==> alwaysProjectBansConfirmed(payAward(a, by_, awardId)))
   ensures (inv(a) ==> canPayAward(a, by_, awardId) ==> alwaysBansDecidedOnConfirmedMalice(payAward(a, by_, awardId)))
   ensures (inv(a) ==> canPayAward(a, by_, awardId) ==> alwaysReleasesIndependent(payAward(a, by_, awardId)))
   ensures (inv(a) ==> canPayAward(a, by_, awardId) ==> alwaysAppealsDecidedByModerators(payAward(a, by_, awardId)))
@@ -590,8 +590,8 @@ lemma payAward_ensures(a: Access, by_: int, awardId: int)
 }
 
 lemma appeal_ensures(a: Access, by_: int, project: int)
-  ensures (inv(a) ==> canAppeal(a, by_, project) ==> alwaysProjectBansConfirmed(appeal(a, by_, project)))
   ensures (inv(a) ==> canAppeal(a, by_, project) ==> alwaysEnforcementSequenced(appeal(a, by_, project)))
+  ensures (inv(a) ==> canAppeal(a, by_, project) ==> alwaysProjectBansConfirmed(appeal(a, by_, project)))
   ensures (inv(a) ==> canAppeal(a, by_, project) ==> alwaysBansDecidedOnConfirmedMalice(appeal(a, by_, project)))
   ensures (inv(a) ==> canAppeal(a, by_, project) ==> alwaysReleasesIndependent(appeal(a, by_, project)))
   ensures (inv(a) ==> canAppeal(a, by_, project) ==> alwaysAppealsDecidedByModerators(appeal(a, by_, project)))

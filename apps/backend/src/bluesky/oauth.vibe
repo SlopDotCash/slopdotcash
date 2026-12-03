@@ -1,0 +1,315 @@
+// spec/backend/blueskyReply.md, "A sign-in asks the account's own authorization server for permission to create posts and nothing else"; spec/backend/tangledLink.md, "A link asks for identity only and never a wider scope"; spec/backend/blueskyReply.md, "An account is found from its handle, and only one whose data server names a single authorization server is signed in"; spec/backend/blueskyReply.md, "A token is kept only for the account the sign-in started for and from the issuer that account's data server still names"; spec/backend/blueskyReply.md, "Every address the server calls is https on a public name with a byte limit, a deadline and no redirect"; spec/backend/blueskyReply.md, "An expired access token is refreshed by the one request that wins a conditional write"; spec/backend/blueskyReply.md, "A reply goes only to a top-level post now in a listed project's feed"
+import { boundedBytes } from "@repo/platform/browser"
+import { nowSeconds } from "@repo/platform/clock"
+import { addressCalled, blueskyScope, discovery, scopeGrant, shownHandle } from "../../gen/backend__blueskyReply.effect.vibe"
+import { randomText } from "../identity/pkce.vibe"
+import type { ReplyTarget } from "../projects/feed/bluesky.vibe"
+import { handleOf, unknownHandle } from "../projects/feed/text.ts"
+import { type PrivateJwk, publicJwkOf, sha256Base64url, signedJwt } from "./es256.ts"
+import type { ReplyClient } from "./settings.vibe"
+
+export interface Client {
+  readonly id: string
+  readonly reply: ReplyClient
+}
+
+export interface Endpoints {
+  readonly issuer: string
+  readonly pushed: string
+  readonly authorize: string
+  readonly token: string
+}
+
+export type Failed = { readonly kind: "failed"; readonly stage: string; readonly status?: number; readonly refused: boolean }
+export type Pushed = { readonly kind: "pushed"; readonly requestUri: string; readonly nonce: string | undefined }
+export type Tokens = { readonly kind: "tokens"; readonly accessToken: Redacted.Redacted<string>; readonly refreshToken: Redacted.Redacted<string>; readonly expiresIn: number; readonly did: string; readonly nonce: string | undefined }
+export type Identity = { readonly kind: "identity"; readonly did: string; readonly dataServer: string; readonly issuer: string; readonly named: string }
+export type Missing = { readonly kind: "notFound" } | { readonly kind: "unsupported" }
+export type Account = { readonly kind: "account"; readonly did: string; readonly dataServer: string; readonly handle: string; readonly endpoints: Endpoints }
+export type Created = { readonly kind: "created"; readonly key: string; readonly nonce: string | undefined }
+
+interface Answered {
+  readonly status: number
+  readonly text: string
+  readonly value: unknown
+  readonly nonce: string | undefined
+  readonly challenge: string
+}
+
+interface Proof {
+  readonly method: "GET" | "POST"
+  readonly address: string
+  readonly nonce: string | undefined
+  readonly accessToken?: Redacted.Redacted<string>
+}
+
+interface Exchange {
+  readonly answer: Answered | undefined
+  readonly nonce: string | undefined
+}
+
+export interface Writer {
+  readonly dataServer: string
+  readonly did: string
+  readonly key: PrivateJwk
+  readonly nonce: string | undefined
+  readonly accessToken: Redacted.Redacted<string>
+}
+
+schema ServerMetadata { readonly issuer: string; readonly pushed_authorization_request_endpoint: string; readonly authorization_endpoint: string; readonly token_endpoint: string }
+schema DataService { readonly id: string; readonly type: string; readonly serviceEndpoint: string }
+const ProtectedResource = Schema.Struct({ authorization_servers: Schema.Array(Schema.Unknown) })
+schema TokenAnswer { readonly access_token: string; readonly token_type: string; readonly refresh_token: string; readonly expires_in: number; readonly sub: string; readonly scope: string }
+schema CreatedRecord { readonly uri: string }
+const DidDocument = Schema.Struct({ id: Schema.String, alsoKnownAs: Schema.optionalKey(Schema.Array(Schema.Unknown)), service: Schema.optionalKey(Schema.Array(Schema.Unknown)) })
+
+const directory = "https://plc.directory"
+const dnsOverHttps = "https://cloudflare-dns.com/dns-query"
+const hostName = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/u
+const localSuffixes = [".local", ".internal", ".localhost", ".arpa", ".lan", ".home", ".corp", ".intranet", ".invalid", ".onion", ".alt"]
+const plcShape = /^did:plc:[a-z2-7]{24}$/u
+const webShape = /^did:web:([a-z0-9.-]{1,253})$/u
+const nonceShape = /^[\x21-\x7e]{1,512}$/u
+const recordKey = /^[A-Za-z0-9._~-]{1,64}$/u
+const assertionType = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+const postCollection = "app.bsky.feed.post"
+const answerBytes = 256 * 1024
+const deadlineMs = 8000
+const assertionSeconds = 60
+const longestToken = 8192
+const longestRequestUri = 512
+const longestLifetime = 24 * 60 * 60
+const longestTyped = 260
+const manualRedirect: globalThis.RequestInit = { redirect: "manual" }
+const dataService = Schema.decodeUnknownOption(DataService)
+const notFound: Missing = { kind: "notFound" }
+const unsupported: Missing = { kind: "unsupported" }
+
+function failed(stage: string, answer: Answered | undefined): Failed {
+  const error = isRecord(answer?.value) ? answer.value.error : undefined
+  const refused = answer !== undefined && (answer.status === 400 || answer.status === 401) && error === "invalid_grant"
+  return answer === undefined ? { kind: "failed", stage, refused } : { kind: "failed", stage, status: answer.status, refused }
+}
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function ok(status: number) {
+  return status >= 200 && status <= 299
+}
+
+function localName(host: string) {
+  return host === "localhost" || localSuffixes.some((suffix) => host.endsWith(suffix))
+}
+
+function plainAddress(address: string) {
+  const url = URL.parse(address)
+  if (url === null || url.username !== "" || url.password !== "") return undefined
+  const host = url.hostname
+  const numericHost = host.length > 253 || !hostName.test(host)
+  return addressCalled(url.protocol === "https:", url.port === "", numericHost, localName(host)) ? url : undefined
+}
+
+export function reachable(address: string): boolean {
+  return plainAddress(address) !== undefined
+}
+
+function serverOrigin(address: string) {
+  const url = plainAddress(address)
+  return url !== undefined && url.pathname === "/" && url.search === "" && url.hash === "" ? url.origin : undefined
+}
+
+function issuerOrigin(address: string) {
+  const url = plainAddress(address)
+  return url !== undefined && address === url.origin ? url.origin : undefined
+}
+
+function atIssuer(address: string, issuer: string) {
+  const url = plainAddress(address)
+  return url !== undefined && url.origin === issuer && url.search === "" && url.hash === ""
+}
+
+function nonceOf(header: string | undefined) {
+  return header !== undefined && nonceShape.test(header) ? header : undefined
+}
+
+function nonceWanted(answer: Answered) {
+  return (isRecord(answer.value) && answer.value.error === "use_dpop_nonce") || answer.challenge.includes("use_dpop_nonce")
+}
+
+export function didAccepted(did: string): boolean {
+  if (plcShape.test(did)) return true
+  const host = webShape.exec(did)?.[1]
+  return host !== undefined && plainAddress(`https://${host}`) !== undefined
+}
+
+effect function sent(request: HttpClientRequest.HttpClientRequest) {
+  if (!reachable(request.url)) return undefined
+  provide FetchHttpClient.RequestInit = manualRedirect {
+    return try Effect.timeoutOrElse(effect {
+      const response = provideService(HttpClient.execute(request), HttpClient.TracerPropagationEnabled, false) catch () => undefined
+      if (response === undefined) return undefined
+      const bytes = boundedBytes(response, answerBytes, "bluesky") catch () => undefined
+      if (bytes === undefined) return undefined
+      const text = Effect.try(() => new TextDecoder("utf-8", { fatal: true }).decode(bytes)) catch () => undefined
+      if (text === undefined) return undefined
+      const value: unknown = Effect.try(() => JSON.parse(text) as unknown) catch () => undefined
+      return { status: response.status, text, value, nonce: nonceOf(response.headers["dpop-nonce"]), challenge: response.headers["www-authenticate"] ?? "" } satisfies Answered
+    }, { duration: deadlineMs, orElse: () => succeed(undefined) })
+  }
+}
+
+effect function read(address: string, accept: string) {
+  return try sent(HttpClientRequest.make("GET")(address, { headers: { accept } }))
+}
+
+effect function asked(address: string) {
+  const answer = try read(address, "application/json")
+  return answer?.status === 200 ? answer.value : undefined
+}
+
+effect function dnsDid(handle: string) {
+  const answer = try read(`${dnsOverHttps}?${new URLSearchParams({ name: `_atproto.${handle}`, type: "TXT" }).toString()}`, "application/dns-json")
+  const records: ReadonlyArray<unknown> = answer?.status === 200 && isRecord(answer.value) && Array.isArray(answer.value.Answer) ? answer.value.Answer : []
+  const dids = records.flatMap((record) => isRecord(record) && record.type === 16 && typeof record.data === "string" ? [record.data.replaceAll("\"", "")] : [])
+    .filter((text) => text.startsWith("did=")).map((text) => text.slice("did=".length))
+  const [only] = dids
+  return dids.length === 1 && only !== undefined && didAccepted(only) ? only : undefined
+}
+
+effect function wellKnownDid(handle: string) {
+  const answer = try read(`https://${handle}/.well-known/atproto-did`, "text/plain")
+  const did = answer?.status === 200 ? answer.text.trim() : ""
+  return didAccepted(did) ? did : undefined
+}
+
+export effect function didOfHandle(handle: string) {
+  if (handleOf(handle) !== handle || localName(handle)) return undefined
+  return (try dnsDid(handle)) ?? (try wellKnownDid(handle))
+}
+
+function documentAddress(did: string) {
+  const host = webShape.exec(did)?.[1]
+  return host === undefined ? `${directory}/${did}` : `https://${host}/.well-known/did.json`
+}
+
+export effect function identityOf(did: string) {
+  if (!didAccepted(did)) return did.startsWith("did:plc:") || did.startsWith("did:web:") ? notFound : unsupported
+  const answer = try read(documentAddress(did), "application/json")
+  if (answer === undefined) return failed("identity_document", undefined)
+  const document = answer.status === 200 ? Schema.decodeUnknownOption(DidDocument)(answer.value) : Option.none()
+  if (Option.isNone(document) || document.value.id !== did) return notFound
+  const service = (document.value.service ?? []).flatMap((raw) => Option.toArray(dataService(raw))).find((each) => each.id === "#atproto_pds" && each.type === "AtprotoPersonalDataServer")
+  const dataServer = service === undefined ? undefined : serverOrigin(service.serviceEndpoint)
+  const resourceAnswer = dataServer === undefined ? undefined : try read(`${dataServer}/.well-known/oauth-protected-resource`, "application/json")
+  if (dataServer !== undefined && resourceAnswer === undefined) return failed("protected_resource", undefined)
+  const resource = resourceAnswer?.status === 200 ? Schema.decodeUnknownOption(ProtectedResource)(resourceAnswer.value) : Option.none()
+  const servers = Option.isSome(resource) ? resource.value.authorization_servers : []
+  const [first] = servers
+  const issuer = typeof first === "string" ? issuerOrigin(first) : undefined
+  const found = discovery(true, dataServer !== undefined && Option.isSome(resource), servers.length, issuer !== undefined)
+  if (found !== "DiscoveryFound" || dataServer === undefined || issuer === undefined) return unsupported
+  const known = (document.value.alsoKnownAs ?? []).find((name): name is string => typeof name === "string" && name.startsWith("at://"))
+  return { kind: "identity", did, dataServer, issuer, named: handleOf(known?.slice("at://".length)) } satisfies Identity
+}
+
+export effect function serverEndpoints(issuer: string) {
+  const metadata = Schema.decodeUnknownOption(ServerMetadata)(try asked(`${issuer}/.well-known/oauth-authorization-server`))
+  if (Option.isNone(metadata) || metadata.value.issuer !== issuer) return undefined
+  const { pushed_authorization_request_endpoint: pushed, authorization_endpoint: authorize, token_endpoint: token } = metadata.value
+  return atIssuer(pushed, issuer) && atIssuer(authorize, issuer) && atIssuer(token, issuer) ? { issuer, pushed, authorize, token } satisfies Endpoints : undefined
+}
+
+export effect function accountOf(input: string) {
+  const typed = input.trim().replace(/^@/u, "").toLowerCase()
+  if (typed === "" || typed.length > longestTyped) return notFound
+  const typedHandle = typed.startsWith("did:") ? undefined : typed
+  const did = typedHandle === undefined ? typed : try didOfHandle(typedHandle)
+  if (did === undefined) return notFound
+  const identity = try identityOf(did)
+  if (identity.kind !== "identity") return identity
+  const named = identity.named
+  const confirmed = named !== unknownHandle && (named === typedHandle || (try didOfHandle(named)) === did)
+  const endpoints = try serverEndpoints(identity.issuer)
+  if (endpoints === undefined) return unsupported
+  return { kind: "account", did, dataServer: identity.dataServer, handle: shownHandle(named, did, confirmed), endpoints } satisfies Account
+}
+
+effect function proofOf(key: PrivateJwk, proof: Proof) {
+  const token = proof.accessToken
+  const fields = {
+    jti: try randomText(16),
+    htm: proof.method,
+    htu: proof.address,
+    iat: try nowSeconds(),
+    ...proof.nonce === undefined ? {} : { nonce: proof.nonce },
+    ...token === undefined ? {} : { ath: try promise(() => sha256Base64url(Redacted.value(token))) },
+  }
+  return try promise(() => signedJwt(key, { typ: "dpop+jwt", jwk: publicJwkOf(key) }, fields))
+}
+
+effect function assertionOf(client: Client, issuer: string) {
+  const now = try nowSeconds()
+  const fields = { iss: client.id, sub: client.id, aud: issuer, jti: try randomText(16), iat: now, exp: now + assertionSeconds }
+  return try promise(() => signedJwt(Redacted.value(client.reply.key), { typ: "JWT", kid: client.reply.keyId }, fields))
+}
+
+effect function proved<R>(key: PrivateJwk, proof: Proof, build: (dpop: string) => HttpClientRequest.HttpClientRequest!!R) {
+  const first = try sent(try build(try proofOf(key, proof)))
+  if (first === undefined || !nonceWanted(first) || first.nonce === undefined || first.nonce === proof.nonce) return { answer: first, nonce: first?.nonce ?? proof.nonce } satisfies Exchange
+  const second = try sent(try build(try proofOf(key, { ...proof, nonce: first.nonce })))
+  return { answer: second, nonce: second?.nonce ?? first.nonce } satisfies Exchange
+}
+
+effect function clientForm(client: Client, issuer: string, address: string, fields: Readonly<Record<string, string>>, dpop: string) {
+  const request = HttpClientRequest.make("POST")(address, { headers: { accept: "application/json", dpop } })
+  return HttpClientRequest.bodyUrlParams(request, { ...fields, client_id: client.id, client_assertion_type: assertionType, client_assertion: try assertionOf(client, issuer) })
+}
+
+function tokensOf(stage: string, scopeAsked: string, exchange: Exchange): Tokens | Failed {
+  const answer = exchange.answer
+  const decoded = answer !== undefined && ok(answer.status) ? Schema.decodeUnknownOption(TokenAnswer)(answer.value) : Option.none()
+  if (Option.isNone(decoded)) return failed(stage, answer)
+  const { access_token: access, token_type: type, refresh_token: refresh, expires_in: lifetime, sub, scope } = decoded.value
+  const wellFormed = access !== "" && access.length <= longestToken && refresh !== "" && refresh.length <= longestToken
+    && type.toLowerCase() === "dpop" && Number.isSafeInteger(lifetime) && lifetime > 0
+  if (!wellFormed) return failed(`${stage}_response`, answer)
+  const granted = new Set(scope.split(" "))
+  if (scopeGrant(scopeAsked.split(" ").filter((part) => !granted.has(part)).length) === "ScopeGrantShort") return { ...failed(`${stage}_scope`, answer), refused: true }
+  return { kind: "tokens", accessToken: Redacted.make(access), refreshToken: Redacted.make(refresh), expiresIn: Math.min(lifetime, longestLifetime), did: sub, nonce: exchange.nonce }
+}
+
+export effect function pushedRequest(client: Client, endpoints: Endpoints, key: PrivateJwk, ask: { readonly redirectUri: string; readonly state: string; readonly challenge: string; readonly loginHint: string; readonly scope: string }) {
+  const fields = { response_type: "code", redirect_uri: ask.redirectUri, scope: ask.scope, state: ask.state, code_challenge: ask.challenge, code_challenge_method: "S256", login_hint: ask.loginHint }
+  const exchange = try proved(key, { method: "POST", address: endpoints.pushed, nonce: undefined }, (dpop) => clientForm(client, endpoints.issuer, endpoints.pushed, fields, dpop))
+  const answer = exchange.answer
+  const uri = answer !== undefined && ok(answer.status) && isRecord(answer.value) ? answer.value.request_uri : undefined
+  if (typeof uri !== "string" || uri === "" || uri.length > longestRequestUri) return failed("pushed_request", answer)
+  return { kind: "pushed", requestUri: uri, nonce: exchange.nonce } satisfies Pushed
+}
+
+export effect function redeemedCode(client: Client, issuer: string, tokenEndpoint: string, key: PrivateJwk, nonce: string | undefined, ask: { readonly code: string; readonly redirectUri: string; readonly verifier: string; readonly scope: string }) {
+  const fields = { grant_type: "authorization_code", code: ask.code, redirect_uri: ask.redirectUri, code_verifier: ask.verifier }
+  return tokensOf("token_exchange", ask.scope, try proved(key, { method: "POST", address: tokenEndpoint, nonce }, (dpop) => clientForm(client, issuer, tokenEndpoint, fields, dpop)))
+}
+
+export effect function refreshedTokens(client: Client, issuer: string, tokenEndpoint: string, key: PrivateJwk, nonce: string | undefined, refreshToken: Redacted.Redacted<string>) {
+  const fields = { grant_type: "refresh_token", refresh_token: Redacted.value(refreshToken) }
+  return tokensOf("token_refresh", blueskyScope, try proved(key, { method: "POST", address: tokenEndpoint, nonce }, (dpop) => clientForm(client, issuer, tokenEndpoint, fields, dpop)))
+}
+
+export effect function replyCreated(writer: Writer, target: ReplyTarget, text: string, createdAt: string) {
+  const address = `${writer.dataServer}/xrpc/com.atproto.repo.createRecord`
+  const post = { uri: target.uri, cid: target.cid }
+  const body = { repo: writer.did, collection: postCollection, record: { $type: postCollection, text, createdAt, reply: { root: post, parent: post } } }
+  const authorization = `DPoP ${Redacted.value(writer.accessToken)}`
+  const exchange = try proved(writer.key, { method: "POST", address, nonce: writer.nonce, accessToken: writer.accessToken }, (dpop) =>
+    succeed(HttpClientRequest.bodyJsonUnsafe(HttpClientRequest.make("POST")(address, { headers: { accept: "application/json", authorization, dpop } }), body)))
+  const answer = exchange.answer
+  const created = answer !== undefined && ok(answer.status) ? Schema.decodeUnknownOption(CreatedRecord)(answer.value) : Option.none()
+  const prefix = `at://${writer.did}/${postCollection}/`
+  const key = Option.isSome(created) && created.value.uri.startsWith(prefix) ? created.value.uri.slice(prefix.length) : ""
+  if (!recordKey.test(key)) return { ...failed("create_record", answer), nonce: exchange.nonce, tokenRefused: answer?.status === 401 && !nonceWanted(answer) }
+  return { kind: "created", key, nonce: exchange.nonce } satisfies Created
+}

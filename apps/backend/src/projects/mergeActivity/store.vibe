@@ -6,6 +6,7 @@ import type { Event, Merges, Row, Summary } from "../../../gen/backend__mergeAct
 import { type NotAState, apply, decodeEvent, decodeState, noRow, noSummary, registry, schedule } from "../../../gen/backend__mergeActivity.effect.vibe"
 import { WantedIssue } from "../../client/projects.vibe"
 import { hourMillis, hourOf, ownIssue } from "./github.vibe"
+import { signedIn } from "../../sender.auth.vibe"
 
 export schema StoredRow {
   project_id: string
@@ -155,7 +156,7 @@ effect function decide(key: Key, facts: Facts, steps: ReadonlyArray<Step>, evide
   let state = current
   const touched: Event[] = []
   for (const { event, by } of steps) {
-    const next = try apply(state, event, by)
+    const next = try apply(state, event, signedIn(by))
     if (next.out.some((write) => write.table === "MergeActivityRows" && write.repository === state.repository)) touched.push(event)
     state = next.state
   }

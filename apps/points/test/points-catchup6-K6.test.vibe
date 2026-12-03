@@ -343,6 +343,26 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, systemGit), { excludeTestSer
     try same([byNumber, byDecision], ["Historical Points change would alter a retained removed-merge group", "Historical Points change would alter a retained removed-merge group"])
   })
 
+  it.effect('An assessment receipt hashes a canonical encoding: keys sort by UTF-16 code units, undefined entries are omitted and undefined array elements become null (spec/points/assessmentAudit.md, "A replay qualifies only an exact merged scope, and its private review is staged only on request after exact readback")', () => effect {
+    const sparse: unknown[] = [1]
+    sparse[2] = 3
+    const encoded = canonicalJson({ a: 1, B: 2, _: 3, omitted: undefined, list: [1, undefined, 2], sparse })
+    try same(
+      {
+        encoded,
+        parsed: try Effect.try(() => JSON.parse(encoded) as unknown),
+        sameWithoutUndefined: canonicalJson({ a: 1, skipped: undefined }) === canonicalJson({ a: 1 }),
+        topLevelDistinct: canonicalJson(undefined) !== canonicalJson(null),
+      },
+      {
+        encoded: '{"B":2,"_":3,"a":1,"list":[1,null,2],"sparse":[1,null,3]}',
+        parsed: { B: 2, _: 3, a: 1, list: [1, null, 2], sparse: [1, null, 3] },
+        sameWithoutUndefined: true,
+        topLevelDistinct: true,
+      },
+    )
+  })
+
   it.effect('The points publisher refuses a replay and names the slopbot entry; a review retrieval needs an exact receipt and output (spec/points/assessmentAudit.md, "A replay qualifies only an exact merged scope, and its private review is staged only on request after exact readback")', () => effect {
     provide outbound {
       const replay = try Effect.flip(reviewed(["--replay-assessments"]))

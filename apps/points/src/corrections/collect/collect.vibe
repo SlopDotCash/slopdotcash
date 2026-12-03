@@ -16,6 +16,7 @@ import { type CorrectionBaseline, type CorrectionCandidate, type CorrectionManif
 import { type CensusMonth, canonicalInstant, censusMonths, historicalCutoff, isCanonicalInstant, isCensusMonth, wholeSecondIso } from "./calendar.vibe"
 import { assertCorrectionRegistry } from "./registry.vibe"
 import { type RetainedOriginals, discoveryStale, hasUnlinkedCommit, retainedOriginals } from "./retained.vibe"
+import { signedIn } from "../../sender.auth.vibe"
 
 export const collectorWorkflow = ".github/workflows/points-implementation-corrections.yml"
 export const newCampaignPageSize = 50
@@ -503,8 +504,8 @@ function unresolvedOwnership(unavailable: ReadonlyMap<string, MergedOutcome>, ow
 }
 
 effect function supplementHolds(affects: boolean) {
-  const required = try applyCorrection(openCorrection, { type: "requireSupplement", affects }, "TrustedWorkflow")
-  const settled = try applyCorrection(required, { type: "verifySupplement", result: "SupplementUnavailable" }, "TrustedWorkflow")
+  const required = try applyCorrection(openCorrection, { type: "requireSupplement", affects }, signedIn("TrustedWorkflow"))
+  const settled = try applyCorrection(required, { type: "verifySupplement", result: "SupplementUnavailable" }, signedIn("TrustedWorkflow"))
   return settled.supplementAffects && settled.supplement === "SupplementUnavailable"
 }
 

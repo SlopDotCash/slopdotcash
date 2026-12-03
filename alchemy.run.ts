@@ -153,6 +153,22 @@ const PublishPagesRelease = Alchemy.Action(
     }),
 );
 
+const IDENTITY_REFUSALS: readonly string[] = ["invalid_request", "https_required"];
+
+function identityCheck(): EndpointCheck {
+  return {
+    path: "/v1/oauth/authorize",
+    expectedStatus: 400,
+    expectJson: (parsed) =>
+      typeof parsed === "object" &&
+      parsed !== null &&
+      "error" in parsed &&
+      IDENTITY_REFUSALS.some((code) => parsed.error === code)
+        ? true
+        : `expected an identity refusal (${IDENTITY_REFUSALS.join(", ")}), got ${JSON.stringify(parsed).slice(0, 200)}`,
+  };
+}
+
 const VerifySlopDeployment = Alchemy.Action(
   "VerifySlopDeployment",
   (input: {
@@ -177,7 +193,7 @@ const VerifySlopDeployment = Alchemy.Action(
       const identityReceipt = input.identityUrl
         ? await verifyDeploymentEndpoints(
             input.identityUrl,
-            [{ path: "/v1/oauth/authorize", expectedStatus: [400, 404] }],
+            [identityCheck()],
             {},
           )
         : undefined;

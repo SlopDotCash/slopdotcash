@@ -39,7 +39,7 @@ effect function snapshotManifests(path: string) {
   return manifests
 }
 
-function snapshotRegistry(manifests: ReadonlyArray<RegistryManifest>) {
+export function snapshotRegistry(manifests: ReadonlyArray<RegistryManifest>) {
   return Layer.succeed(RegistryManifests, {
     current: () => effect { return manifests },
     project: (projectId) => effect { return manifests.find((manifest) => manifest.projectId === projectId) },

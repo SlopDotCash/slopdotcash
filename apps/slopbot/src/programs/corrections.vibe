@@ -16,6 +16,7 @@ import {
   proveRetained,
 } from "@repo/points/corrections"
 import { collectValueInputs } from "../value/collect/inputs.vibe"
+import { valueJournalCopy } from "../value/collect/journalCopy.vibe"
 import { valueFeedConcurrency } from "../value/collect/warmup.vibe"
 import { bindRetained, collectedSource, refused, relevantOriginals, sourceEvidenceUnavailable } from "../value/corrections/bind.vibe"
 import { nativeOriginalWithSyncMerges, originalContributorFollowupProof } from "../value/corrections/followup.vibe"
@@ -121,7 +122,8 @@ type BinderEffect = ReturnType<Binder["ordinary"] | Binder["grouped"] | Binder["
 effect function proveWithBinder(evidence: CollectedEvidence) {
   const repositories = try collectedTargets(try fetchRegistry())
   const feedConcurrency = try valueFeedConcurrency()
-  const inputs = Layer.provide(collectValueInputs({ repositories, feedConcurrency }), acceptanceWith(collectRetainedMergeReferences))
+  const journalCopy = try valueJournalCopy()
+  const inputs = Layer.provide(collectValueInputs({ repositories, feedConcurrency, journalCopy }), acceptanceWith(collectRetainedMergeReferences))
   provide inputs {
     return try proveRetained<Effect.Error<BinderEffect>, Effect.Services<BinderEffect>>(evidence, retainedBinder(repositories))
   }

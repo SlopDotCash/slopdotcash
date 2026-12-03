@@ -27,7 +27,7 @@
   "queues": {
     "producers": [{ "binding": "SLOPBOT_QUEUE", "queue": "slopbot-jobs" }],
     "consumers": [
-      { "queue": "slopbot-jobs", "max_batch_size": 5, "max_retries": 5, "dead_letter_queue": "slopbot-jobs-dlq" }
+      { "queue": "slopbot-jobs", "max_batch_size": 1, "max_retries": 5, "dead_letter_queue": "slopbot-jobs-dlq" }
     ]
   },
   "vars": {

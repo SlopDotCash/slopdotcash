@@ -1,0 +1,58 @@
+// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"
+import { assert, it } from "@effect/vitest"
+import { failureLine } from "../src/programExit.ts"
+import { failureText, refusalDuring, stepRefusal } from "../src/refusal.ts"
+
+const refused = { _tag: "Rejected", event: { type: "computeLive", outcomeId: 7, result: "private result" }, state: { phase: "Answering", answers: ["private answer"] } }
+
+it('A refused state machine step is described by its event and state and never by its payload (spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window")', () => {
+  assert.deepStrictEqual(
+    {
+      step: stepRefusal(refused),
+      during: refusalDuring(refused, "retained attribution"),
+      text: failureText(refused),
+      line: failureLine(Cause.fail(refused)),
+      plainState: stepRefusal({ event: { type: "close" }, state: "Open" }),
+      taggedState: stepRefusal({ event: { type: "close" }, state: { _tag: "Open" } }),
+      unnamedState: stepRefusal({ event: { type: "close" }, state: { count: 1 } }),
+      unsafeEvent: stepRefusal({ event: { type: "https://example.test/?token=secret" }, state: { phase: "Open" } }),
+      unsafeState: stepRefusal({ event: { type: "close" }, state: { phase: "token secret" } }),
+      noState: stepRefusal({ event: { type: "close" } }),
+      notRefused: refusalDuring({ _tag: "GitHubUnavailable", path: "/repos/ada/widgets" }, "retained attribution"),
+    },
+    {
+      step: "event computeLive in state Answering",
+      during: "Rejected during retained attribution (event computeLive in state Answering)",
+      text: "Rejected: event computeLive in state Answering",
+      line: "Rejected: event computeLive in state Answering",
+      plainState: "event close in state Open",
+      taggedState: "event close in state Open",
+      unnamedState: "event close in state unnamed",
+      unsafeEvent: undefined,
+      unsafeState: "event close in state unnamed",
+      noState: undefined,
+      notRefused: undefined,
+    },
+  )
+})
+
+it('A failure with its own message keeps it, and one with neither a message nor a refused step keeps its tag (spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window")', () => {
+  assert.deepStrictEqual(
+    {
+      reason: failureText({ _tag: "EvidenceRefused", reason: "Value census repeats a source" }),
+      messageOnly: failureText({ _tag: "Refused", reason: "not read", message: "read" }, ["message"]),
+      messageWins: failureText({ ...refused, message: "The memo refused" }),
+      tagOnly: failureText({ _tag: "NotCollected" }),
+      tagLine: failureLine(Cause.fail({ _tag: "NotCollected" })),
+      messageLine: failureLine(Cause.fail({ _tag: "CollectUsage", message: "Usage: collect <registry.json>" })),
+    },
+    {
+      reason: "Value census repeats a source",
+      messageOnly: "read",
+      messageWins: "The memo refused",
+      tagOnly: "NotCollected",
+      tagLine: "NotCollected",
+      messageLine: "CollectUsage: Usage: collect <registry.json>",
+    },
+  )
+})
