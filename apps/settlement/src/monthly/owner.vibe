@@ -353,11 +353,11 @@ effect function freezeGuard(authorized: Authorized, key: MonthKey, state: Monthl
   const deployment = authorized.facts.eligibility.retired ? undefined : servedDeploymentOf(authorized.manifest, authorized.facts.served)
   const closesAt = cutoff(state)
   const deadline = closesAt - cutNoticeSeconds
-  const clock = sql`strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
-  const open = sql`(${state.now >= closesAt ? 1 : 0} = 0 AND ${clock} < ${try isoAt(closesAt * 1000)} AND (${cutting ? 1 : 0} = 0 OR (${state.now >= deadline ? 1 : 0} = 0 AND ${clock} < ${try isoAt(deadline * 1000)})))`
+  const now = try nowSeconds()
+  const open = state.now < closesAt && now < closesAt && (!cutting || (state.now < deadline && now < deadline))
   const automatic = sql`coalesce((SELECT automatic FROM monthly_payment_settings WHERE project_id = ${key.projectId} ORDER BY sequence DESC LIMIT 1), 1) <> 0`
   const pledged = deployment === undefined ? sql`0` : sql`EXISTS (SELECT 1 FROM vault_month_pledges WHERE project_id = ${key.projectId} AND network = ${deployment.network} AND vault = ${deployment.vault} AND period = ${formatPeriod(key.period)} AND amount <> '0')`
-  return sql`SELECT CASE WHEN NOT (${automatic} OR ${pledged}) OR ${open} THEN 1 ELSE json('month freezes at the cutoff') END AS open`
+  return sql`SELECT CASE WHEN NOT (${automatic} OR ${pledged}) OR ${open ? 1 : 0} = 1 THEN 1 ELSE json('month freezes at the cutoff') END AS open`
 }
 
 export effect function changeAllocation(projectId: string, periodText: string, actor: Actor, request: ChangeRequest) {
