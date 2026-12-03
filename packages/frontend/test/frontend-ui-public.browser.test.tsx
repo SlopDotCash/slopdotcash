@@ -203,6 +203,11 @@ describe("Open every product route at its existing address", () => {
       await opened(path, title);
       await shown(named("link", "Sign in with GitHub")).toMatchObject({ visible: true, href: loginPath(path) });
       if (purpose !== undefined) await shown({ text: purpose }).toMatchObject({ visible: true });
+      if (path === "/security") {
+        await shown(named("heading", "Report a security vulnerability privately", { level: 2 })).toMatchObject({ visible: true });
+        await shown({ text: "Never put one in a public issue or pull request." }).toMatchObject({ visible: true });
+        await shown(named("link", "get private security reporting for your repo")).toMatchObject({ visible: true, href: "/secure-your-repo" });
+      }
     }
     const privateReads = (await site.sent()).filter((sent) => /^\/api\/v1\/(payments|admin|points\/me)/u.test(sent.path));
     expect(privateReads).toEqual([]);

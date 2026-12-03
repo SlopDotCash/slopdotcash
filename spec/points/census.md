@@ -305,6 +305,11 @@ and the source recorded unavailable in that attempt, with no recollection; a
 probe that resolves the batch, reports other sources or fails otherwise
 discards the attempt and the collection recollects once, as above. The
 recollection holds such a member on its own single probe.
+A joint value-record member that GitHub resolves but that is no longer
+closed (its author reopened it) holds its work unit in the same way, with no
+probe and no recollection: the record earns nothing while the member is open,
+and it is consumed again once the member is closed (operator decision,
+3 December 2026). A reopened member never stops the collection.
 The 9,900 is GitHub's 10,000-point hourly GraphQL limit for an app
 installation on an Enterprise organization, less the reserve (operator
 decision, 29 November 2026; it was 4,900 for the 5,000-point limit). On a
@@ -340,6 +345,14 @@ pure def lawFirstAttemptHoldNeedsEveryProbe(agreeingProbes: int): bool =
 pure def lawRecollectionHoldsOnOneProbe(agreeingProbes: int): bool =
   agreeingProbes >= 1 implies holdsJointMember(2, agreeingProbes)
 pure def lawUnprobedMemberNeverHeld(attempt: int): bool = not(holdsJointMember(attempt, 0))
+type MemberState = MemberClosed | MemberReopened
+type JointOutcome = ConsumeRecord | HoldRecord
+pure def jointOutcome(memberState: MemberState): JointOutcome =
+  if (memberState == MemberReopened) HoldRecord else ConsumeRecord
+pure def lawReopenedMemberHoldsItsRecord(memberState: MemberState): bool =
+  memberState == MemberReopened implies jointOutcome(memberState) == HoldRecord
+pure def lawClosedMemberIsConsumed(memberState: MemberState): bool =
+  memberState == MemberClosed implies jointOutcome(memberState) == ConsumeRecord
 pure def lawSpendKeepsCapAndReserve(budget: Budget, cost: int): bool =
   budgetDecision(budget, cost) == SpendNow implies
     (budget.windowSpent + cost <= maxGenerationCost and budget.windowDrain + cost <= maxGenerationCost and
@@ -360,6 +373,7 @@ pure val costValues = Set(-1, 0, 1, 100, 4900, 4901, 9900, 9901)
 pure val remainingValues = Set(0, 100, 5000, 10000)
 pure val attemptValues = Set(1, 2)
 pure val agreeingProbesValues = Set(0, 1, 2, 3, 4)
+pure val memberStateValues = Set(MemberClosed, MemberReopened)
 ```
 
 ### A split Search range whose children disagree with the parent count is repeated once
