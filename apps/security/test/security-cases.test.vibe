@@ -515,6 +515,22 @@ effect function listedAtOnce(cases: Cases.Shape) {
   )
 }
 
+effect function claimBeforeProgram(cases: Cases.Shape) {
+  const earlyClaimant = "409"
+  try orDie(Effect.try(() => cases.github.world.addUser({ id: Number(earlyClaimant), login: loginOf(earlyClaimant) })))
+  const advisory = try advisoryBy(cases, earlyClaimant, "Bridge relayer accepts a replayed withdrawal proof")
+  keys += 1
+  try createdAs(earlyClaimant, { mode: "claim", projectId: paid, advisory, idempotencyKey: `cases-claim-key-${keys}`.padEnd(20, "0") })
+  const [claimed] = try casesOf(cases, earlyClaimant)
+  const id = String(claimed?.id ?? "")
+  const verified = try act(maintainer, id, "verify-link", { receivedAt: "2020-01-02T03:04:05.000Z", confirmation: true })
+  const row = try promise(() => rows(cases.world, "SELECT submission_state, received_at, policy_revision, terms, award_state FROM security_cases WHERE id=?", id))
+  try same({ verified: verified.refused, row }, {
+    verified: undefined,
+    row: [{ submission_state: "verified", received_at: "2020-01-02T03:04:05.000Z", policy_revision: null, terms: null, award_state: "not-applicable" }],
+  })
+}
+
 layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
   it.effect('Receipt-time terms stay frozen and an unpaid receipt creates no award (spec/security/terms.md, "A fixed offer permits its receipt-time gross amount or no award"; spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"; spec/security/cases.md, "An award commits only under paid terms, eligibility and project clearance")', () => effect {
     const cases = try Cases
@@ -547,6 +563,13 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const cases = try Cases
     provide shellOf(cases) {
       try legacyReceipts(cases)
+    }
+  })
+
+  it.effect('A maintainer verifies a claimed link received before the project\'s first program revision under unpaid terms (spec/security/cases.md, "A case is received once, from a Slop receipt, a verified GitHub receipt or a confirmed legacy claim")', () => effect {
+    const cases = try Cases
+    provide shellOf(cases) {
+      try claimBeforeProgram(cases)
     }
   })
 
