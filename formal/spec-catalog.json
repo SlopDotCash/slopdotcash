@@ -38534,7 +38534,7 @@
     },
     {
       "path": "spec/slopbot/workUnits.md",
-      "sha256": "c49b516b80bd1a33eb116b8bf3a66f91b6f78882d60b90b914f876c70e5120e6",
+      "sha256": "df16c19391cc764c419aaa36a2849c7df6b9b83e4258d9fbc2bb8ed7602f0e48",
       "module": "slopbot__workUnits",
       "stories": [
         {
@@ -38543,7 +38543,7 @@
         },
         {
           "heading": "Story: Append a joint record that consumes every affected predecessor",
-          "line": 201
+          "line": 205
         }
       ],
       "rules": [
@@ -38588,18 +38588,19 @@
           ]
         },
         {
-          "heading": "Story: Prepare a group whose every claim is credited once / An octopus merge groups none of its parents",
+          "heading": "Story: Prepare a group whose every claim is credited once / An octopus merge that merged the head groups none of its parents",
           "line": 136,
           "definitions": [
             "octopusCarries",
             "lawOrdinaryMergeStillCarries",
-            "lawOctopusNeverCarries",
+            "lawOctopusWithoutHeadStillCarries",
+            "lawOctopusWithHeadNeverCarries",
             "parentCountValues"
           ]
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A candidate never merged that cannot be read whole is left out",
-          "line": 155,
+          "line": 159,
           "definitions": [
             "unreadUnmergedLeftOut",
             "lawMergedCandidateNeverLeftOutUnread",
@@ -38610,7 +38611,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A complete partition assigns every claim to exactly one outcome",
-          "line": 181,
+          "line": 185,
           "definitions": [
             "completePartition",
             "lawPartialPartitionRefused",
@@ -38619,7 +38620,7 @@
         },
         {
           "heading": "Story: Append a joint record that consumes every affected predecessor / One transaction checks predecessors, legacy records, sources, claims and the publication fence",
-          "line": 203,
+          "line": 207,
           "definitions": [
             "JointRecord",
             "LegacyRecord",
@@ -38703,7 +38704,7 @@
         },
         {
           "target": "./valueInference.md",
-          "line": 216
+          "line": 220
         }
       ]
     },
