@@ -5,6 +5,7 @@ import { type Event as ControlEvent, type Referral, type ReferralMode, Rejected 
 import { canConfigure, canEnableDryRun, configure, initial as ledgerStart, initialRateUnits, poolCap, projectCap } from "../../gen/settlement__referralAccrual.effect.vibe"
 import { fromAmount, parseBaseUnits, toAmount } from "../kernels/amounts.ts"
 import { FIRST_REFERRAL_PERIOD } from "./periods.ts"
+import { signedIn } from "../sender.auth.vibe"
 
 export interface ReferralVars {
   readonly REFERRAL_ACCRUAL_MODE?: string
@@ -45,7 +46,7 @@ const uint256Max = (1n << 256n) - 1n
 
 export effect function controlled(history: ReadonlyArray<ControlStep>) {
   let state = controlStart
-  for (const step of history) state = try applyControl(state, step.event, step.by)
+  for (const step of history) state = try applyControl(state, step.event, signedIn(step.by))
   return state
 }
 

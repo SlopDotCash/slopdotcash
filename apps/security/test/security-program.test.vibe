@@ -21,7 +21,7 @@ import { SecurityProgramPublicationLive } from "../src/program/publication.vibe"
 import { programOf } from "../src/program/store.vibe"
 import { reportingProgramsLive } from "../src/receipt/program.vibe"
 import { caseActionHandlersLive } from "../src/cases/handlers.vibe"
-import { type World, maintainer, other, reporter, request, rows, started as startedWorld } from "./support/intake/harness.ts"
+import { type World, maintainer, other, programs, reporter, request, rows, started as startedWorld } from "./support/intake/harness.ts"
 import { receiptNotices } from "./support/intake/notices.vibe"
 
 interface Box<T> {
@@ -152,6 +152,39 @@ effect function firstQualifying(program: Program.Shape) {
   })
 }
 
+effect function unpaidEarlier(program: Program.Shape) {
+  const { world } = program
+  const project = "intake-unpaid"
+  const earlier = try submit(world, reporter, project, "Paused program: stale oracle price drains the vault")
+  const earlierDirect = try submit(world, reporter, project, "Paused program: unchecked callback drains the vault")
+  const manifest = JSON.stringify({ id: project, status: "active", repositories: [{ id: "slop-test/intake" }], securityBounty: programs[paid] })
+  const at = new Date(Date.now() - 1000).toISOString()
+  try promise(() => world.db.batch([
+    world.db.prepare("INSERT INTO project_revisions(project_id,revision,manifest,manifest_sha256,reason,created_at) VALUES(?,2,?,?,'Program reopened',?)").bind(project, manifest, "f".repeat(64), at),
+    world.db.prepare("UPDATE projects SET revision = 2, manifest = ?, manifest_sha256 = ?, updated_at = ? WHERE id = ?").bind(manifest, "f".repeat(64), at, project),
+  ]))
+  const later = try submit(world, other, project, "Open program: borrowing against a stale price drains the pool")
+  const laterDirect = try submit(world, other, project, "Open program: a reentrant callback drains the pool")
+  for (const [id, key] of [[earlier, "paused-stale-oracle"], [later, "paused-stale-oracle"], [earlierDirect, "paused-callback"], [laterDirect, "paused-callback"]]) try act(maintainer, id, "decide", decision(key))
+  program.funds.current = vault("1500000")
+  const vaultRail = try act(maintainer, later, "award", amount("1000000"))
+  program.funds.current = undefined
+  program.route.current = { qualified: true, observedAt: new Date(Date.now() - 60_000).toISOString() }
+  const directRail = try act(maintainer, laterDirect, "award", amount("1000000"))
+  program.route.current = undefined
+  const cases = try promise(() => rows(world, "SELECT c.reporter_github_id = ? AS later, c.root_cause_key, c.terms IS NOT NULL AS paid, c.award_state, (SELECT COUNT(*) FROM security_award_reservations r WHERE r.case_id = c.id) AS reservations, (SELECT COUNT(*) FROM security_direct_awards d WHERE d.case_id = c.id) AS direct FROM security_cases c WHERE c.project_id = ? ORDER BY c.root_cause_key, c.received_at, c.id", other, project))
+  try same({ vaultRail, directRail, cases }, {
+    vaultRail: "done",
+    directRail: "done",
+    cases: [
+      { later: 0, root_cause_key: "paused-callback", paid: 0, award_state: "not-applicable", reservations: 0, direct: 0 },
+      { later: 1, root_cause_key: "paused-callback", paid: 1, award_state: "approved", reservations: 0, direct: 1 },
+      { later: 0, root_cause_key: "paused-stale-oracle", paid: 0, award_state: "not-applicable", reservations: 0, direct: 0 },
+      { later: 1, root_cause_key: "paused-stale-oracle", paid: 1, award_state: "approved", reservations: 1, direct: 0 },
+    ],
+  })
+}
+
 function fullTerms() {
   const person = { githubId: administrator, githubLogin: "administrator" }
   return {
@@ -255,10 +288,12 @@ effect function fullAward(program: Program.Shape) {
   const approved = try act(maintainer, held, "award", amount("500001"))
   const row = try promise(() => rows(world, "SELECT award_state, payment_state, (SELECT COUNT(*) FROM security_award_reservations WHERE case_id = c.id) AS vault, (SELECT COUNT(*) FROM security_direct_awards WHERE case_id = c.id) AS direct FROM security_cases c WHERE id = ?", held))
   const owed = try approvedAward(held)
+  const later = try submit(world, other, full, "Unchecked withdrawal empties the treasury")
+  const duplicate = try act(maintainer, later, "decide", decision("unchecked-withdrawal"))
   try same({
     elsewhere, byOwner,
     platform: typeof platform === "string" ? platform : funding(platform),
-    approved, row, owed: owed === undefined ? undefined : { split: owed.split, direct: owed.direct, gross: owed.grossBaseUnits },
+    approved, row, owed: owed === undefined ? undefined : { split: owed.split, direct: owed.direct, gross: owed.grossBaseUnits }, duplicate,
   }, {
     elsewhere: "SplitRestricted",
     byOwner: "SplitRestricted",
@@ -266,6 +301,7 @@ effect function fullAward(program: Program.Shape) {
     approved: "done",
     row: [{ award_state: "approved", payment_state: "rail-unavailable", vault: 0, direct: 0 }],
     owed: { split: "FullAward", direct: false, gross: "500001" },
+    duplicate: [409, "root_cause_reserved", "This root cause already holds an award or a pending review; record a duplicate instead"],
   })
 }
 
@@ -397,7 +433,14 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     }
   })
 
-  it.effect('A full award is published only on slopdotcash and is approved with no payment rail (spec/security/program.md, "A program revision needs current owner authority and exact split rules"; spec/security/program.md, "Administrators approve a split exception for one exact future revision"; spec/security/cases.md, "An award commits only under paid terms, eligibility and project clearance")', () => effect {
+  it.effect('An earlier report confirmed under unpaid terms does not take the first qualifying place of a later paid report (spec/security/bounty.md, "The earliest human-confirmed eligible report of a root cause qualifies first"; spec/security/terms.md, "A finding qualifies only under its frozen eligibility class")', () => effect {
+    const program = try Program
+    provide shellOf(program) {
+      try unpaidEarlier(program)
+    }
+  })
+
+  it.effect('A full award is published only on slopdotcash, is approved with no payment rail and holds its root cause (spec/security/program.md, "A program revision needs current owner authority and exact split rules"; spec/security/program.md, "Administrators approve a split exception for one exact future revision"; spec/security/cases.md, "An award commits only under paid terms, eligibility and project clearance"; spec/security/bounty.md, "Awards, related-party reviews and appeals go through the case with project clearance")', () => effect {
     const program = try Program
     provide shellOf(program) {
       try fullAward(program)

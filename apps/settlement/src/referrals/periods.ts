@@ -48,6 +48,9 @@ export function calendarDate(iso: string): CalendarDate | undefined {
   const millis = Date.parse(iso);
   if (!Number.isFinite(millis)) return undefined;
   const date = new Date(millis);
+  const dot = iso.indexOf(".");
+  const canonical = dot < 0 ? `${iso.slice(0, -1)}.000Z` : `${iso.slice(0, dot)}.${iso.slice(dot + 1, -1).padEnd(3, "0")}Z`;
+  if (date.toISOString() !== canonical) return undefined;
   return {
     year: date.getUTCFullYear(),
     month: date.getUTCMonth() + 1,

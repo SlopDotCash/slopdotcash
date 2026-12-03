@@ -16,6 +16,7 @@ import { manifestOf } from "../store/rows.vibe"
 import { type Observation, loadProject, send } from "../store/store.vibe"
 import { type ProjectRow, type Row, boundedText, positiveInteger, projectIdPattern, projectRow, refused, requireModerator } from "./admission.vibe"
 import { recordView } from "./views.vibe"
+import { signedIn } from "../../sender.auth.vibe"
 
 const bodyBytes = 65536
 const actions = ["quarantine", "ban", "request_reinstatement", "reinstate", "reinstate_accounts", "deny_reinstatement"] as const
@@ -141,7 +142,7 @@ function compositionRefusal(registry: Registry, event: Event, by: number): Refus
 }
 
 effect function applied(registry: Registry, event: Event, by: number) {
-  return apply(registry, event, by) catch effect (error) => { throw compositionRefusal(registry, event, by) ?? error }
+  return apply(registry, event, signedIn(by)) catch effect (error) => { throw compositionRefusal(registry, event, by) ?? error }
 }
 
 function accessRefusal(a: Access, event: AccessEvent, by: number): Refused | undefined {
@@ -295,7 +296,7 @@ effect function observedFor(projectId: string, registry: Registry) {
   const observations = observationsOf(try (try EnforcementRows).reinstatement(projectId))
   let observed = registry
   for (const observation of observations) {
-    const next = apply(observed, observation, platform) catch effect () => { throw refused(decisionRows.vettingRequiredReinstatementRequiresAFresh) }
+    const next = apply(observed, observation, signedIn(platform)) catch effect () => { throw refused(decisionRows.vettingRequiredReinstatementRequiresAFresh) }
     observed = next
   }
   return { observations, observed }

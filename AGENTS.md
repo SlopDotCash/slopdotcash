@@ -73,10 +73,20 @@ The spec format, naming rules and everything the tools accept are in
 - **Just do it.** Use any available MCP tool within its permissions. Reversible
   work and authorized external actions (team chat, ticket updates, kicking off
   evals) proceed without asking for confirmation.
-- **Worktrees** → make one with `pnpm exec vibestack worktrees add <name>
-  --purpose <text>` or your agent's own command, never in `/tmp` or a scratch
-  directory; after a merge and at the end of a session run
-  `pnpm exec vibestack clean` and report what it can reclaim
+- **Worktrees** → every worktree is listed in the git-ignored
+  `.worktrees.json` at the main worktree's root, whoever makes it: the git
+  hook `vibestack link` installs records each `git worktree add` with the
+  agent that ran it, and `pnpm exec vibestack doctor` says if it is missing.
+  Before parallel work run `pnpm exec vibestack worktrees` and reuse one that
+  fits, or `pnpm exec vibestack worktrees add <name> --purpose "<what for>"`,
+  or use your agent's own command; never `/tmp` or a scratch directory. In
+  any worktree you did not make with `add`, record its purpose before
+  anything else, with the command your agent's SessionStart hook prints or,
+  where it prints none,
+  `"$(git rev-parse --path-format=absolute --git-common-dir)/vibestack-hook" worktrees note . "<purpose>"`:
+  neither needs an install there. After a
+  merge and at the end of a session run `pnpm exec vibestack clean` and
+  report what it can reclaim
   ([`worktrees` skill](.agents/skills/worktrees/SKILL.md)).
 - **Vibe Studio and review links** → during development in a project with a
   `spec/` tree, check `.studio/serving.json` (`curl -sf <url>`). At the start
@@ -86,7 +96,27 @@ The spec format, naming rules and everything the tools accept are in
   background task—proceeding directly without asking—and include Studio's
   review link in chat (`<studioUrl>&view=prototypes` whenever prototypes exist
   or changed, plus the app's `Local: http://…` URL when running,
-  http://localhost:5173 unless taken).
+  http://localhost:5173 unless taken). For a phone, a scaffolded project's
+  `pnpm cli device` prints the app's address and a QR code for the same
+  Wi-Fi, runs `adb reverse` for each attached Android device, and regenerates
+  `gen/` when a spec is saved (`--https` serves it from a self-signed
+  certificate, for what a phone's browser allows only on a secure page, and
+  is refused with `--ios` or `--android`; with no network it serves
+  `127.0.0.1` alone). To see it on a device without a phone,
+  `pnpm cli device --json --host 127.0.0.1 --ios` opens it in Safari in the
+  iOS Simulator, on a server that answers this computer alone, and
+  `--android` runs `adb reverse` and opens it in Chrome in an Android
+  emulator. That was checked in a simulator and an emulator, never on a
+  phone: there a saved `.tsx` edit or design token reaches the page as a hot
+  update that keeps what was typed. A saved `.vibe` edit reaches it as a hot
+  update that `src/main.tsx` takes without running again, so the page
+  neither reloads nor loses what was typed; that was checked in desktop
+  Chromium, not yet in a simulator or emulator. Studio's App drawer shows
+  the same: while the app answers on the network, its address, QR code, and
+  the simulator and emulator commands that reuse that server; otherwise these
+  `pnpm cli device` commands. `pnpm dev` keeps the app on `localhost`. The drawer
+  was seen only in desktop Chromium: no device has opened the app from its
+  QR code or its commands.
 - **Session overrides:** "Don't stop" / "going to bed" / "run until done" /
   "be fully autonomous" → keep going.
 - **No is an acceptable answer.** Asked whether to do something, invited to add
@@ -95,38 +125,109 @@ The spec format, naming rules and everything the tools accept are in
   judgment, not a validation. Agreement is not the default, candor over
   sycophancy.
 
-## Remote boxes
+## Remote boxes (cloud containers)
 
-When a repository is enabled with `vibestack-remote enable`, `pnpm`, `npx` and `pnpx`
-run on a remote box. Use them exactly as usual:
+Heavy commands can run on a remote Linux box, a boat.dev sandbox per worktree or a
+VM you reach over SSH, while agents, git and commits stay on this machine. Read the
+[`remote` skill](.agents/skills/remote/SKILL.md) before setting up, configuring or
+debugging one.
+
+- **Setup** is the user's to run; propose it, since `add boat` opens a browser login.
+  Once per machine: `pnpm exec vibestack remote setup` installs `vibestack-remote` and
+  the `pnpm`, `npx`, `pnpx` and `vsr` shims in `~/.local/bin`, which must come first on
+  PATH; then `vibestack-remote add boat` or `vibestack-remote add ssh <host>`. Once per
+  repository: `vibestack-remote enable` covers every worktree and branch of it;
+  `vibestack-remote doctor` checks it end to end and `disable` undoes it.
+- **What the project needs** goes in `vibestack.json` `remote`, never where it runs:
+  `memoryGb`, `cpus`, `commands.<script>` (`memoryGb`, `cpus`, `watch`, `local`,
+  `timeoutMinutes`, `stallMinutes`), `include`, `outputs`, `lazyOutputs`, `env` (a name
+  to copy from the shell, or `NAME=value`), `setup`, `setupInputs`, `provision`,
+  `provisionInputs`, `start`, `node`, `timeoutMinutes`, `stallMinutes` and `detachHours`.
+  Unknown keys are ignored when commands run, so run `vibestack-remote doctor` after
+  editing the block; it checks it only in an enabled repository.
+- **An agent that itself runs in a cloud container** (Codex cloud, Claude Code on the
+  web, a devcontainer) has no shims, and a fresh container lacks what `pnpm check`
+  needs. Install Node 26 and pnpm 10, run `pnpm install`, then
+  `pnpm exec vibestack doctor --install-dafny` (Dafny and Z3, x86_64 only),
+  `pnpm exec playwright install --with-deps chromium` when the lockfile has
+  Playwright, and a Java runtime for `quint verify`; `pnpm exec vibestack doctor`
+  confirms the rest (the [`remote` skill](.agents/skills/remote/SKILL.md#agents-running-in-a-cloud-container)).
+
+In an enabled repository, use `pnpm`, `npx` and `pnpx` exactly as usual:
 
 - Lines starting with `[remote]` come from the runner. Files the command writes come
-  back when it exits; commit and push locally as usual.
+  back when it exits; commit and push locally as usual. Traces (`gen/traces/**`, the
+  default `remote.lazyOutputs`) stay on the box, and a `[remote] N files … stayed on the
+  box` line says so: `vsr pull 'gen/traces/<name>/**'` brings back the ones you need to
+  read (globs relative to the current directory), `vsr pull` all of them.
 - There may be no local `node_modules`: run tools through pnpm (`pnpm exec vitest`), and
   prefix any other heavy command with `vsr` (`vsr node <script>`).
 - `pnpm exec vibestack worktrees`, `clean` and `remote` manage this machine and run
   here, from a local install: `VIBESTACK_REMOTE=off pnpm install` makes one.
-- A dev server prints `[remote] http://localhost:PORT`; open that URL.
+- A dev server prints `[remote] http://localhost:PORT`; open that URL. Every command's
+  listening ports are forwarded while it runs (non-watched commands after their first 3
+  seconds), while only a watched command (a script named `dev`, `start`, `serve`,
+  `preview`, `studio`, `storybook` or `watch`, or one with `commands.<script>.watch`)
+  prints the forwarded URL and stops when you kill it. Any other command that never ends
+  (`pnpm exec vite`, `vsr node server.js`) keeps running on the box after you kill it: a
+  server listening on a port until it has written nothing for 10 minutes with no client,
+  anything else until its stall window or its timeout ends it. Stop it with `vsr cancel`.
 - `[remote] ... reserved by N run(s)` and `reconnecting` mean the command is queued for
   memory or still running: wait, do not interrupt or rerun it.
-- Exit code 75 means the runner could not start or reach the command: wait a minute and
-  retry once, then report it. Never use `VIBESTACK_REMOTE=off` for builds, tests or
-  proofs; this machine cannot take them.
-- `[remote] setup failed` means fix `remote.setup` in `vibestack.json`.
+- Exit code 75 is the runner's, never the command's. The `[remote]` line before it
+  says which of two cases it is:
+  - **The command keeps running** (`[remote] detached: ... keeps running on the box`,
+    after a tool timeout or a closed terminal ended the client): run the same command
+    again, or `vsr attach`, as often as it takes, until it returns the command's own
+    exit code; each time prints the run's last 400 lines, for an hour after it ended
+    (`vsr attach` for 7 days). A long check under a short
+    tool timeout exits 75 many times; that is never a failure to report. Change no
+    file in the worktree in between: the same command on changed, added or deleted
+    files (ignored files apart; a commit of the same files changes nothing) is a new
+    run that starts from the beginning and stops the one in progress (`[remote]
+    replaced run ...`), so write logs outside the worktree. Another command on changed
+    files leaves it running on a mix of both, which it says, and its files do not come
+    back. `vsr attach` follows the run whatever the files are now and prints all
+    its output (`vsr attach --tail 200`: its last 200 lines).
+    `vsr runs` lists the worktree's runs and `vsr cancel` stops one; neither starts or
+    resumes a sandbox.
+  - **The command did not run, or its run is gone** (`no box available: ...`,
+    `could not send this worktree's files`, `the box no longer has this run`): wait a
+    minute and run it once more; if it exits 75 again, report it with its `[remote]`
+    lines (`vibestack-remote doctor` says what is wrong). `[remote] not uploading ... of
+    this repository's history` is the user's to decide: report it without retrying.
+  A dropped connection never loses a check: the runner reconnects, and after 30 minutes
+  awake without the box (a sleep of this machine does not count) it detaches as above,
+  the check still running. Never
+  use `VIBESTACK_REMOTE=off` for builds, tests or proofs; this machine cannot take them.
+- `[remote] the box cannot keep itself on` means the box stays on only while a command is
+  connected to it: after an exit 75, run the same command again at once, each time, until
+  it ends.
+- `[remote] setup failed`, `provision failed` or `start failed` means a command of
+  `remote.setup`, `provision` or `start` in `vibestack.json` failed: the `[remote]
+  setup:`, `provision:` or `start:` line before its output names the command to fix.
 - `[remote] out of memory` means raise `remote.commands.<script>.memoryGb` in
   `vibestack.json` (`vibestack-remote stats` suggests values). When it also says the box
   is too small, the boat plan or the command's limit must change: report it.
+- `[remote] timed out` means raise `remote.commands.<script>.timeoutMinutes`, or the
+  top-level `remote.timeoutMinutes` for every command.
+  `vibestack-remote status` shows the box without starting one, and `shell` opens the
+  worktree on it.
+- `vibestack clean` never deletes sandboxes: after `vibestack clean --apply`, run
+  `vibestack-remote gc`. The unrecorded sandboxes it lists may be another machine's
+  live ones: show them to the user, and run `gc --yes` or `destroy` only when asked.
 
 ## Loading skills
 
 The canonical skill files are committed in `.agents/skills/`, including
 `sync`, `shell`, `prove`, `design`, `make-a-prototype`, `alchemy`, `architect`,
 `bug-review`, `make-it-secure`, `make-it-faster`, `make-it-better`,
-`make-it-complete`, `worktrees` and the [principles](#principles).
-Edit them there. `pnpm install` and `spec init` create project-relative skill
-links for Claude, Cursor, Muse, Grokbot and the other supported agents, and
-`CLAUDE.md` links to `AGENTS.md`. These generated paths are ignored by Git;
-`.claude/` contains no committed files.
+`make-it-complete`, `worktrees`, `remote` and the [principles](#principles).
+Edit them there. `pnpm install` (via `vibestack link`) and `vibestack init`
+create project-relative skill links for Claude, Cursor, Muse, Grokbot and the
+other supported agents, and `CLAUDE.md` links to `AGENTS.md`. Use
+`vibestack upgrade` to refresh managed skills and docs when upgrading Vibestack.
+These generated paths are ignored by Git; `.claude/` contains no committed files.
 
 A skill's name and description are only its discovery metadata. Before
 the work listed in [Where the rest is](#where-the-rest-is), read the matching
@@ -202,6 +303,7 @@ installed the tools has `README.md` in `node_modules/vibestack/`.
 | [`make-a-prototype` skill](.agents/skills/make-a-prototype/SKILL.md) | frontends and terminal UIs (TUIs): interactive HTML prototypes in `prototype/`, synced with specs and `prototype/.notes.json` feedback |
 | [`alchemy` skill](.agents/skills/alchemy/SKILL.md) | configuring `alchemy.run.ts`, running local `workerd` dev/tests (`pnpm dev:cf`, `pnpm test:deploy`), deploying to Cloudflare, or writing deployment CI workflows |
 | [`worktrees` skill](.agents/skills/worktrees/SKILL.md) | creating a worktree for parallel work, after a pull request merges, at the end of a session, and when the disk fills up |
+| [`remote` skill](.agents/skills/remote/SKILL.md) | setting up, configuring or debugging remote boxes: `vibestack-remote`, `vibestack.json` `remote`, `[remote]` lines and exit code 75, or an agent running in a cloud container |
 | [`bug-review` skill](.agents/skills/bug-review/SKILL.md) | finishing an app, feature or PR: parallel review for bugs, leaks, state/rendering issues, inefficiencies and smells past `pnpm check` |
 | [`make-it-secure` skill](.agents/skills/make-it-secure/SKILL.md) | before building a feature (Phase A threat and abuse modeling) and after building it (Phase B security and abuse audit of specs, shells, UI and deployments) |
 | [`make-it-faster` skill](.agents/skills/make-it-faster/SKILL.md) | after a major feature add or milestone: measured runtime, React rendering, Worker/DO, bundle size and build/check/test speedups |
@@ -222,8 +324,8 @@ installed the tools has `README.md` in `node_modules/vibestack/`.
 - Never run `pnpm accept unproved` unless the user asks. It lowers the
   listed obligations from proved to simulated.
 - Read each rule `review` lists, recorded or not, and make its prose and
-  Quint say the same thing. Where the project sets `"signOff": true` (as Slop
-  does), run `pnpm accept` only when the user asks, and only after that reading.
+  Quint say the same thing. Where the project sets `"signOff": true`, run
+  `pnpm accept` only when the user asks, and only after that reading.
 - Never weaken or delete a rule (`always`, `step`, `sometimes`, `leadsTo` or `law`) to
   make a check pass without telling the user which rule and why.
 - Proving obligations is your work, in `spec/<path>.proof.dfy` or
@@ -253,7 +355,14 @@ Check each point before you write, and again after.
   indirection. Shorter, if it reads as well.
 - **No code comments.** Use clear names and structure to make the code readable.
   Use comment syntax only for required tool directives that need it, such as
-  `//@` contracts and Vitest environment directives.
+  `//@` contracts, spec citations and Vitest environment directives, and a doc
+  comment only where a generator reads it: on a `@repo/ui` component and its
+  props. This holds for the project's own code, tests, scripts and proof files;
+  `vibestack/` and vendored checkouts are upstream's. In `apps/` and
+  `packages/`, `pnpm lint:js` enforces it, with no effect hooks, timers or
+  `console`. An `eslint-disable` there names its rules, never `code/*`,
+  `barrel/*`, `machine/*` or `no-console`, and says why; any other inline config fails the
+  lint.
 - **Scripts, project CLI and tests.** Put operational, verification, seeding,
   inspection, validation, and migration levers in the project CLI
   (`packages/cli`, run with `pnpm cli <command>`) as typed subcommands with
@@ -442,9 +551,17 @@ How `pnpm check` runs them, in its `tests` stage:
   both from `check`. It runs `test/**/*.test.{ts,tsx,vibe}` in Node (a test
   that needs a DOM says `// @vitest-environment happy-dom`), and
   `*.browser.test.*` in Chromium, by `vitest run --project browser` (the
-  `test:browser` script). Before each run it writes the
+  `test:browser` script). Code the tests load from the built `dist/` of a
+  workspace package they depend on runs as Node loads an installed package,
+  not transformed by Vite: it has no `import.meta.env` and no Vite-only
+  imports such as CSS or extensionless paths, and `vi.mock`, `vi.spyOn` and
+  `vi.resetModules` do not reach inside it. A package that reaches a
+  workspace package exported from source is still transformed, so that source
+  loads once. In watch mode a rebuilt `dist/` reruns no test; the next run
+  loads it. Before each run it writes the
   [generated property tests](CONTRIBUTING.md#which-test-for-what) of
-  every `src/**/*.schema.*` and `src/**/*.contract.*`; a module that yields
+  every `src/**/*.schema.*` and `src/**/*.contract.*`, and of the Schemas
+  each `gen/<name>.effect.vibe` exports; a `src/` module that yields
   none fails the run, with why. A package with no tests passes.
 - **Citations.** A test, or a shell file in `src/`, in VibeLang or
   TypeScript, names the story or rule it serves by its heading, on one line:

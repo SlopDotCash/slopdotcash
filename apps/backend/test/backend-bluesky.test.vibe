@@ -1,199 +1,12 @@
 import { assert, layer } from "@effect/vitest"
-import { aesGcmOpen, sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { type Answer, Area, areaLayer } from "@repo/platform/testing/area"
 import { internet } from "@repo/platform/testing/internet"
 import { Response } from "miniflare"
-
-module fakes {
-  import { type Request as WebRequest, Response as WebResponse } from "miniflare"
-  import type { Handler } from "@repo/platform/testing"
-  import type { webcrypto } from "node:crypto"
-
-  export interface Call {
-    readonly at: string
-    readonly status: number
-    readonly dpop: string
-    readonly authorization: string
-    readonly form: Readonly<Record<string, string>>
-    readonly json: unknown
-  }
-
-  export interface World {
-    readonly calls: Array<Call>
-    issued: number
-    lifetime: number
-    scope: string
-    readonly refused: Set<string>
-    tangledIssuer: string
-  }
-
-  export interface Jwt {
-    readonly header: Readonly<Record<string, unknown>>
-    readonly payload: Readonly<Record<string, unknown>>
-    readonly valid: boolean
-  }
-
-  export const issuer = "https://bsky.social"
-  export const charter = "did:plc:ebk3b5xh4mm67i7uyrrzg27t"
-  export const alice = `did:plc:${"a".repeat(24)}`
-  export const bob = `did:plc:${"b".repeat(24)}`
-  export const carol = `did:plc:${"c".repeat(24)}`
-  export const dave = `did:plc:${"d".repeat(24)}`
-  export const erin = "did:web:erin.example.com"
-  export const tangled = "https://tngl.sh"
-  export const aliceServer = "shiitake.us-east.host.bsky.network"
-  export const bobServer = "oyster.us-west.host.bsky.network"
-  export const post = { uri: `at://${charter}/app.bsky.feed.post/3kpost1`, cid: "bafyreicharterpost" }
-  export const authNonce = "auth-nonce-1"
-  export const dataNonce = "data-nonce-1"
-  export const hosts = ["bsky.social", "plc.directory", "public.api.bsky.app", "cloudflare-dns.com", "tngl.sh", "carol.tngl.sh", "nobody.tngl.sh", "erin.example.com", aliceServer, bobServer]
-
-  const es256 = { name: "ECDSA", namedCurve: "P-256" } as const
-
-  function parts(token: string): readonly [string, string, string] {
-    const [header = "", payload = "", signature = ""] = token.split(".")
-    return [header, payload, signature]
-  }
-
-  function decoded(part: string): Readonly<Record<string, unknown>> {
-    try {
-      return JSON.parse(Buffer.from(part, "base64url").toString("utf8")) as Readonly<Record<string, unknown>>
-    } catch {
-      return {}
-    }
-  }
-
-  export async function jwtOf(token: string, key?: unknown): Promise<Jwt> {
-    const [head, body, signature] = parts(token)
-    const header = decoded(head)
-    const imported = await crypto.subtle.importKey("jwk", (key ?? header.jwk) as webcrypto.JsonWebKey, es256, false, ["verify"])
-    const valid = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, imported, Buffer.from(signature, "base64url"), new TextEncoder().encode(`${head}.${body}`))
-    return { header, payload: decoded(body), valid }
-  }
-
-  export async function clientKey(): Promise<string> {
-    const pair = await crypto.subtle.generateKey(es256, true, ["sign", "verify"])
-    return JSON.stringify(await crypto.subtle.exportKey("jwk", pair.privateKey))
-  }
-
-  export async function accessHash(token: string): Promise<string> {
-    return Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token))).toString("base64url")
-  }
-
-  export async function derived(secret: string, label: string): Promise<string> {
-    const key = await crypto.subtle.importKey("raw", Buffer.from(secret, "base64url"), "HKDF", false, ["deriveBits"])
-    const bits = await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(), info: new TextEncoder().encode(label) }, key, 256)
-    return Buffer.from(bits).toString("base64url")
-  }
-
-  function answer(status: number, body: unknown, headers: Readonly<Record<string, string>> = {}) {
-    return new WebResponse(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } })
-  }
-
-  function document(did: string, handle: string, server: string) {
-    return { id: did, alsoKnownAs: [`at://${handle}`], service: [{ id: "#atproto_pds", type: "AtprotoPersonalDataServer", serviceEndpoint: `https://${server}` }] }
-  }
-
-  const dnsRecords: Readonly<Record<string, string>> = { "_atproto.alice.bsky.social": alice, "_atproto.bob.example.com": bob, "_atproto.dave.example.com": dave }
-  const wellKnown: Readonly<Record<string, string>> = { "carol.tngl.sh": carol, "erin.example.com": erin }
-
-  function dns(url: URL) {
-    const did = dnsRecords[url.searchParams.get("name") ?? ""]
-    return answer(200, did === undefined ? { Status: 0 } : { Status: 0, Answer: [{ name: url.searchParams.get("name"), type: 16, data: `"did=${did}"` }] })
-  }
-
-  function handleHost(url: URL) {
-    if (url.pathname === "/.well-known/did.json" && url.host === "erin.example.com") return answer(200, document(erin, "erin.example.com", "tngl.sh"))
-    const did = wellKnown[url.host]
-    return url.pathname === "/.well-known/atproto-did" && did !== undefined ? new WebResponse(`${did}\n`, { status: 200, headers: { "content-type": "text/plain" } }) : answer(404, {})
-  }
-
-  function granted(world: World, sub: string) {
-    world.issued += 1
-    return answer(200, { access_token: `access-${world.issued}`, token_type: "DPoP", refresh_token: `refresh-${world.issued}`, expires_in: world.lifetime, sub, scope: world.scope }, { "dpop-nonce": authNonce })
-  }
-
-  function token(world: World, form: Readonly<Record<string, string>>) {
-    if (form.grant_type === "refresh_token") return form.refresh_token === `refresh-${world.issued}` ? granted(world, alice) : answer(400, { error: "invalid_grant" })
-    if (form.code === "code-alice") return granted(world, alice)
-    if (form.code === "code-bob") return granted(world, bob)
-    if (form.code === "code-carol") return granted(world, carol)
-    return answer(400, { error: "invalid_grant" })
-  }
-
-  function directory(path: string) {
-    if (path === `/${alice}`) return answer(200, document(alice, "alice.bsky.social", aliceServer))
-    if (path === `/${bob}`) return answer(200, document(bob, "bob.example.com", bobServer))
-    if (path === `/${carol}`) return answer(200, document(carol, "carol.tngl.sh", "tngl.sh"))
-    if (path === `/${dave}`) return answer(200, document(dave, "dave.example.com", "10.0.0.5"))
-    return answer(404, {})
-  }
-
-  function publicApi(url: URL) {
-    if (url.pathname === "/xrpc/app.bsky.feed.getAuthorFeed") {
-      const parent = { uri: `at://${alice}/app.bsky.feed.post/3kalicepost`, cid: "bafyrealicepost" }
-      const reposted = { uri: `at://${bob}/app.bsky.feed.post/3kbobreply`, cid: "bafyreibobreply", author: { did: bob, handle: "bob.example.com" }, record: { text: "Bob answered Alice.", reply: { root: parent, parent } }, indexedAt: "2026-12-01T09:00:00.000Z" }
-      return answer(200, { feed: [
-        { post: { ...post, author: { did: charter, handle: "charter.slop.cash" }, record: { text: "Charter shipped a release." }, indexedAt: "2026-12-01T10:00:00.000Z" } },
-        { post: reposted, reply: { root: parent, parent }, reason: { $type: "app.bsky.feed.defs#reasonRepost" } },
-      ] })
-    }
-    if (url.pathname === "/xrpc/app.bsky.feed.getPostThread") return answer(200, { thread: { replies: [] } })
-    if (url.pathname === "/xrpc/com.atproto.identity.resolveHandle") return url.searchParams.get("handle") === "alice.bsky.social" ? answer(200, { did: alice }) : answer(400, {})
-    return answer(404, {})
-  }
-
-  function dataServer(world: World, url: URL, authorization: string, nonce: unknown, json: unknown) {
-    if (url.pathname === "/.well-known/oauth-protected-resource") {
-      const named = url.host === aliceServer ? [issuer] : url.origin === tangled ? [world.tangledIssuer] : ["https://elsewhere.example", issuer]
-      return answer(200, { resource: url.origin, authorization_servers: named })
-    }
-    if (url.pathname !== "/xrpc/com.atproto.repo.createRecord") return answer(404, {})
-    if (nonce !== dataNonce) return answer(401, { error: "use_dpop_nonce" }, { "dpop-nonce": dataNonce, "www-authenticate": 'DPoP error="use_dpop_nonce"' })
-    if (authorization !== `DPoP access-${world.issued}` || world.refused.has(authorization.slice("DPoP ".length))) return answer(401, { error: "InvalidToken" })
-    const repo = typeof json === "object" && json !== null && "repo" in json ? String(json.repo) : alice
-    return answer(200, { uri: `at://${repo}/app.bsky.feed.post/3kreply${world.calls.length}`, cid: "bafyreireply" })
-  }
-
-  function authorizationServer(world: World, url: URL, form: Readonly<Record<string, string>>, nonce: unknown) {
-    if (url.pathname === "/.well-known/oauth-authorization-server") {
-      const named = url.origin
-      return answer(200, { issuer: named, pushed_authorization_request_endpoint: `${named}/oauth/par`, authorization_endpoint: `${named}/oauth/authorize`, token_endpoint: `${named}/oauth/token` })
-    }
-    if (nonce !== authNonce) return answer(400, { error: "use_dpop_nonce" }, { "dpop-nonce": authNonce })
-    if (url.pathname === "/oauth/par") return answer(201, { request_uri: `urn:ietf:params:oauth:request_uri:req-${world.calls.length}`, expires_in: 299 }, { "dpop-nonce": authNonce })
-    if (url.pathname === "/oauth/token") return token(world, form)
-    return answer(404, {})
-  }
-
-  /** @throws {never} */
-  export function blueskyFake(world: World): Handler {
-    return async (request: WebRequest) => {
-      const url = new URL(request.url)
-      const text = request.method === "GET" ? "" : await request.text()
-      const type = request.headers.get("content-type") ?? ""
-      const form = type.includes("x-www-form-urlencoded") ? Object.fromEntries(new URLSearchParams(text)) : {}
-      const json: unknown = type.includes("json") ? JSON.parse(text) : undefined
-      const dpop = request.headers.get("dpop") ?? ""
-      const authorization = request.headers.get("authorization") ?? ""
-      const nonce = decoded(parts(dpop)[1]).nonce
-      const tangledServer = url.host === "tngl.sh" && url.pathname !== "/.well-known/oauth-protected-resource" && url.pathname !== "/xrpc/com.atproto.repo.createRecord"
-      const response = url.host === "bsky.social" || tangledServer ? authorizationServer(world, url, form, nonce)
-        : url.host === "plc.directory" ? directory(url.pathname)
-        : url.host === "public.api.bsky.app" ? publicApi(url)
-        : url.host === "cloudflare-dns.com" ? dns(url)
-        : url.host.endsWith(".tngl.sh") || url.host === "erin.example.com" ? handleHost(url)
-        : dataServer(world, url, authorization, nonce, json)
-      world.calls.push({ at: `${request.method} ${url.host}${url.pathname}`, status: response.status, dpop, authorization, form, json })
-      return response
-    }
-  }
-}
-import { type Call, type World, accessHash, alice, derived, aliceServer, authNonce, blueskyFake, bob, carol, clientKey, dataNonce, erin, hosts, issuer, jwtOf, post, tangled } from fakes
+import { type Call, type World, blueskyFake, clientKey, erin, hosts, tangled } from "./support/atproto.ts"
 
 const origin = "http://localhost:8787"
 const clientId = `${origin}/oauth/bluesky/client-metadata.json`
-const redirectUri = `${origin}/api/v1/bluesky/callback`
 const scope = "atproto repo:app.bsky.feed.post?action=create"
 const postUrl = "https://bsky.app/profile/did:plc:ebk3b5xh4mm67i7uyrrzg27t/post/3kpost1"
 const storeKey = "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
@@ -241,10 +54,6 @@ function shown(answer: Answer) {
   return [answer.status, fields(answer).error ?? answer.body] as const
 }
 
-function cookieOf(answer: Answer) {
-  return (answer.headers["set-cookie"] ?? "").split(";")[0] ?? ""
-}
-
 function taken(): ReadonlyArray<Call> {
   return world.calls.splice(0)
 }
@@ -288,36 +97,6 @@ effect function everyRoute(cookie: string) {
   ]
 }
 
-effect function started(handle = "alice.bsky.social") {
-  const answer = try (try Area).request("/api/v1/bluesky/start", { json: { returnTo: "/projects/charter", handle }, headers: { "cf-connecting-ip": "203.0.113.7" } })
-  const url = new URL(String(fields(answer).authorizationUrl ?? "https://invalid.example"))
-  const cookie = cookieOf(answer)
-  return { answer, url, cookie, state: /^__Host-slop_bsky_flow_([^=]+)=/u.exec(cookie)?.[1] ?? "" }
-}
-
-effect function returned(state: string, query: string, cookie: string | undefined) {
-  const answer = try (try Area).request(`/api/v1/bluesky/callback?state=${state}&${query}`, cookie === undefined ? {} : { headers: { cookie } })
-  return { shown: [answer.status, answer.headers.location ?? ""] as const, cookie: cookieOf(answer) }
-}
-
-effect function reply(cookie: string, text: string, url = postUrl) {
-  return try (try Area).request("/api/v1/project-feed/charter/replies", { json: { postUrl: url, text }, headers: { cookie } })
-}
-
-effect function opensUnder(key: string, sealed: string, label: string) {
-  const plain = aesGcmOpen(Redacted.make(key), sealed, label) catch () => undefined
-  return plain !== undefined
-}
-
-effect function proofs(calls: ReadonlyArray<Call>) {
-  const read: Array<readonly [boolean, unknown, unknown, unknown, unknown, string]> = []
-  for (const call of calls) {
-    const proof = try promise(() => jwtOf(call.dpop))
-    read.push([proof.valid, proof.header.typ, proof.payload.htm, proof.payload.htu, proof.payload.nonce, JSON.stringify(proof.header.jwk)])
-  }
-  return read
-}
-
 layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "240 seconds" })((it) => {
   it.effect('Every route is not found while the setting is off or a secret is missing (spec/backend/blueskyReply.md, "The feature is on only when its setting says on and both secrets are present")', () => effect {
     const area = try Area
@@ -330,377 +109,54 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
     try same({ off, withoutStoreKey, withoutClientKey, outbound: taken() }, { off: notFound, withoutStoreKey: notFound, withoutClientKey: notFound, outbound: [] })
   })
 
-  it.effect('Sign in with Bluesky, reply to a feed post, refresh, hit the limit, sign out and lose a revoked token or grant, and keep a session whose token one refresh renews (spec/backend/blueskyReply.md, "Story: Reply to a project\'s post from its page"; spec/backend/blueskyReply.md, "A sign-in asks the account\'s own authorization server for permission to create posts and nothing else"; spec/backend/blueskyReply.md, "A sign-in flow lives ten minutes and only the browser that started it finishes it"; spec/backend/blueskyReply.md, "An account is found from its handle, and only one whose data server names a single authorization server is signed in"; spec/backend/blueskyReply.md, "A token is kept only for the account the sign-in started for and from the issuer that account\'s data server still names"; spec/backend/blueskyReply.md, "A session lives at most fourteen days and ends at sign-out or a refused refresh"; spec/backend/blueskyReply.md, "An expired access token is refreshed by the one request that wins a conditional write"; spec/backend/blueskyReply.md, "Reply text is one to three hundred graphemes and at most three thousand bytes, with no control or direction characters"; spec/backend/blueskyReply.md, "An account posts at most five replies in ten minutes and thirty in a day, and an address starts at most ten sign-ins in ten minutes"; spec/backend/blueskyReply.md, "A reply goes only to a top-level post now in a listed project\'s feed"; spec/backend/blueskyReply.md, "A reply never changes points, standings or pay, and Slop stores no reply text")', () => effect {
+  it.effect('No project is on the feed list, so with the setting on and Charter listed every sign-in and reply is refused before any outside call (spec/backend/blueskyReply.md, "Story: Reply to a project\'s post from its page"; spec/backend/blueskyReply.md, "A reply goes only to a top-level post now in a listed project\'s feed"; spec/backend/projectFeed.md, "Only a project on the feed list has a feed, and the list is empty")', () => effect {
     const area = try Area
     try area.redeploy({ vars: { BLUESKY_REPLY: "on", BLUESKY_STORE_KEY: storeKey, BLUESKY_CLIENT_KEY: (try Keys).client } })
     try charterListed()
+    taken()
 
     const metadata = fields(try area.request("/oauth/bluesky/client-metadata.json"))
-    const [published] = (metadata.jwks as { readonly keys: ReadonlyArray<Body> }).keys
-    try same({ ...metadata, jwks: Object.keys(published ?? {}).sort() }, {
-      client_id: clientId,
-      client_name: "Slop Cash",
-      client_uri: origin,
-      redirect_uris: [redirectUri],
-      grant_types: ["authorization_code", "refresh_token"],
-      response_types: ["code"],
-      scope,
-      application_type: "web",
-      token_endpoint_auth_method: "private_key_jwt",
-      token_endpoint_auth_signing_alg: "ES256",
-      dpop_bound_access_tokens: true,
-      jwks: ["alg", "crv", "kid", "kty", "use", "x", "y"],
-    })
-
     const crossOrigin = shown(try area.request("/api/v1/bluesky/start", { json: { returnTo: "/projects/charter", handle: "alice.bsky.social" }, origin: "https://elsewhere.example" }))
-    const elsewhere = shown(try area.request("/api/v1/bluesky/start", { json: { returnTo: "https://elsewhere.example/projects/charter", handle: "alice.bsky.social" } }))
+    const charter = shown(try area.request("/api/v1/bluesky/start", { json: { returnTo: "/projects/charter", handle: "alice.bsky.social" } }))
     const unlisted = shown(try area.request("/api/v1/bluesky/start", { json: { returnTo: "/projects/slopdotcash", handle: "alice.bsky.social" } }))
-    try same({ crossOrigin, elsewhere, unlisted, outbound: taken() }, { crossOrigin: [403, "origin_forbidden"], elsewhere: [400, "invalid_request"], unlisted: [400, "invalid_request"], outbound: [] })
-
-    const first = try started()
-    const pushes = taken()
-    const [, retried] = pushes.slice(4)
-    const assertion = try promise(() => jwtOf(retried?.form.client_assertion ?? "", published))
-    const { client_assertion: _assertion, code_challenge: challenge = "", ...pushedForm } = retried?.form ?? {}
+    const replied = shown(try area.request("/api/v1/project-feed/charter/replies", { json: { postUrl, text: "hello" }, headers: { cookie: "__Host-slop_bsky=none" } }))
+    const feed = shown(try area.request("/api/v1/project-feed/charter"))
     try same({
-      started: [first.answer.status, `${first.url.origin}${first.url.pathname}`, first.url.searchParams.get("client_id"), first.url.searchParams.get("request_uri"), /; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=600$/u.test(first.answer.headers["set-cookie"] ?? "")],
-      outbound: listed(pushes),
-      form: pushedForm,
-      challenge: challenge.length,
-      assertion: [assertion.valid, assertion.header.alg, assertion.header.kid === published?.kid, assertion.payload.iss, assertion.payload.sub, assertion.payload.aud, typeof assertion.payload.jti, Number(assertion.payload.exp) - Number(assertion.payload.iat)],
-      proofs: (try proofs(pushes.slice(4))).map((proof) => proof.slice(0, 5)),
+      client: [metadata.client_id, metadata.scope],
+      crossOrigin,
+      charter,
+      unlisted,
+      replied,
+      feed,
+      flows: try area.sql("SELECT did FROM bluesky_flows"),
+      sessions: try area.sql("SELECT did FROM bluesky_sessions"),
+      outbound: listed(taken()),
     }, {
-      started: [200, `${issuer}/oauth/authorize`, clientId, "urn:ietf:params:oauth:request_uri:req-5", true],
-      outbound: ["GET cloudflare-dns.com/dns-query 200", `GET plc.directory/${alice} 200`, `GET ${aliceServer}/.well-known/oauth-protected-resource 200`, "GET bsky.social/.well-known/oauth-authorization-server 200", "POST bsky.social/oauth/par 400", "POST bsky.social/oauth/par 201"],
-      form: { response_type: "code", redirect_uri: redirectUri, scope, state: first.state, code_challenge_method: "S256", login_hint: "alice.bsky.social", client_id: clientId, client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer" },
-      challenge: 43,
-      assertion: [true, "ES256", true, clientId, clientId, issuer, "string", 60],
-      proofs: [[true, "dpop+jwt", "POST", `${issuer}/oauth/par`, undefined], [true, "dpop+jwt", "POST", `${issuer}/oauth/par`, authNonce]],
-    })
-
-    const withoutCookie = try returned(first.state, `iss=${encodeURIComponent(issuer)}&code=code-alice`, undefined)
-    const otherBrowser = try returned(first.state, `iss=${encodeURIComponent(issuer)}&code=code-alice`, `__Host-slop_bsky_flow_${first.state}=${"z".repeat(43)}`)
-    try same({ withoutCookie: withoutCookie.shown, otherBrowser: otherBrowser.shown, sessions: try area.sql("SELECT did FROM bluesky_sessions"), outbound: taken() }, {
-      withoutCookie: [303, "/?bluesky=failed#conversation"],
-      otherBrowser: [303, "/?bluesky=failed#conversation"],
-      sessions: [],
-      outbound: [],
-    })
-
-    const unsupportedStart = shown(try area.request("/api/v1/bluesky/start", { json: { returnTo: "/projects/charter", handle: "@Bob.Example.com" } }))
-    try same({ unsupportedStart, outbound: listed(taken()) }, {
-      unsupportedStart: [422, "server_unsupported"],
-      outbound: ["GET cloudflare-dns.com/dns-query 200", `GET plc.directory/${bob} 200`, "GET oyster.us-west.host.bsky.network/.well-known/oauth-protected-resource 200"],
-    })
-    const other = try started()
-    taken()
-    const otherAccount = try returned(other.state, `iss=${encodeURIComponent(issuer)}&code=code-bob`, other.cookie)
-    try same({ otherAccount: otherAccount.shown, cookie: otherAccount.cookie, sessions: try area.sql("SELECT did FROM bluesky_sessions"), outbound: listed(taken()) }, {
-      otherAccount: [303, "/projects/charter?bluesky=failed#conversation"],
-      cookie: `__Host-slop_bsky_flow_${other.state}=`,
-      sessions: [],
-      outbound: ["POST bsky.social/oauth/token 200", `GET plc.directory/${alice} 200`, `GET ${aliceServer}/.well-known/oauth-protected-resource 200`],
-    })
-
-    const connected = try returned(first.state, `iss=${encodeURIComponent(issuer)}&code=code-alice`, first.cookie)
-    const exchange = taken()
-    const [redeemed] = exchange
-    const replayed = try returned(first.state, `iss=${encodeURIComponent(issuer)}&code=code-alice`, first.cookie)
-    const session = connected.cookie
-    const { client_assertion: _redeemAssertion, code_verifier: verifier = "", ...redeemForm } = redeemed?.form ?? {}
-    const stored = try area.sql("SELECT did, handle, data_server, issuer, sealed, expires_at - created_at AS lifetime FROM bluesky_sessions")
-    const sealed = String(stored[0]?.sealed ?? "")
-    const sealedLabel = `slop-bluesky-session:v1:${try sha256Hex(session.slice("__Host-slop_bsky=".length))}`
-    const rateKey = try promise(() => derived(storeKey, "slop-bluesky-rate"))
-    const counters = (try area.sql("SELECT key_hash FROM identity_rate_limits")).map((row) => row.key_hash)
-    const keys = [
-      try opensUnder(storeKey, sealed, sealedLabel),
-      try opensUnder(try promise(() => derived(storeKey, "slop-bluesky-store")), sealed, sealedLabel),
-      counters.includes(try sha256Hex(`slop-identity-rate:v1:${rateKey}:bluesky-start:203.0.113.7`)),
-      counters.includes(try sha256Hex(`slop-identity-rate:v1:${storeKey}:bluesky-start:203.0.113.7`)),
-    ]
-    try same({
-      connected: [connected.shown, /^__Host-slop_bsky=[A-Za-z0-9_-]{43}$/u.test(session)],
-      replayed: replayed.shown,
-      outbound: listed(exchange),
-      form: redeemForm,
-      challenge: (try sha256Hex(verifier)).length,
-      sameKey: (try proofs(pushes.slice(4)))[1]?.[5] === (try proofs(exchange.slice(0, 1)))[0]?.[5],
-      proof: (try proofs(exchange.slice(0, 1))).map((proof) => proof.slice(0, 5)),
-      stored: stored.map((row) => [row.did, row.handle, row.data_server, row.issuer, row.lifetime]),
-      sealed: [sealed.includes("access-"), sealed.includes("refresh-"), sealed.includes('"d"')],
-      keys,
-      flows: try area.sql("SELECT state_hash FROM bluesky_flows"),
-      account: shown(try area.request("/api/v1/bluesky/session", { headers: { cookie: session } })).slice(0, 1).concat([fields(try area.request("/api/v1/bluesky/session", { headers: { cookie: session } }))]),
-      stranger: shown(try area.request("/api/v1/bluesky/session", { headers: { cookie: `__Host-slop_bsky=${"q".repeat(43)}` } })),
-    }, {
-      connected: [[303, "/projects/charter?bluesky=connected#conversation"], true],
-      replayed: [303, "/?bluesky=failed#conversation"],
-      outbound: ["POST bsky.social/oauth/token 200", `GET plc.directory/${alice} 200`, `GET ${aliceServer}/.well-known/oauth-protected-resource 200`],
-      form: { grant_type: "authorization_code", code: "code-alice", redirect_uri: redirectUri, client_id: clientId, client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer" },
-      challenge: 64,
-      sameKey: true,
-      proof: [[true, "dpop+jwt", "POST", `${issuer}/oauth/token`, authNonce]],
-      stored: [[alice, "alice.bsky.social", `https://${aliceServer}`, issuer, 14 * 24 * 60 * 60]],
-      sealed: [false, false, false],
-      keys: [false, true, true, false],
+      client: [clientId, scope],
+      crossOrigin: [403, "origin_forbidden"],
+      charter: [400, "invalid_request"],
+      unlisted: [400, "invalid_request"],
+      replied: [404, "not_found"],
+      feed: [404, "not_found"],
       flows: [],
-      account: [200, { handle: "alice.bsky.social", did: alice }],
-      stranger: [401, "not_signed_in"],
-    })
-    taken()
-
-    const signedOutReply = shown(try reply("", "hello"))
-    const crossOriginReply = shown(try area.request("/api/v1/project-feed/charter/replies", { json: { postUrl, text: "hello" }, headers: { cookie: session }, origin: "https://elsewhere.example" }))
-    const noFeed = shown(try area.request("/api/v1/project-feed/slopdotcash/replies", { json: { postUrl, text: "hello" }, headers: { cookie: session } }))
-    const hidden = shown(try reply(session, `safe${String.fromCodePoint(0x202e)}gnp.exe`))
-    const empty = shown(try reply(session, "   "))
-    const overlong = shown(try reply(session, "a".repeat(301)))
-    try same({ signedOutReply, crossOriginReply, noFeed, hidden, empty, overlong, outbound: listed(taken()) }, {
-      signedOutReply: [401, "not_signed_in"],
-      crossOriginReply: [403, "origin_forbidden"],
-      noFeed: [404, "not_found"],
-      hidden: [422, "invalid_text"],
-      empty: [422, "invalid_text"],
-      overlong: [422, "invalid_text"],
-      outbound: [],
-    })
-
-    const outside = shown(try reply(session, "hello", "https://bsky.app/profile/did:plc:someoneelse/post/3kother"))
-    const repostedReply = shown(try reply(session, "hello", `https://bsky.app/profile/${bob}/post/3kbobreply`))
-    try same({ outside, repostedReply, outbound: listed(taken()) }, {
-      outside: [404, "post_not_found"],
-      repostedReply: [404, "post_not_found"],
-      outbound: ["GET public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed 200", "GET public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed 200"],
-    })
-
-    const posted = try reply(session, "  Nice work, Charter!\r\nSecond line  ")
-    const writes = taken().slice(1)
-    const [, written] = writes
-    const writeProof = try promise(() => jwtOf(written?.dpop ?? ""))
-    const record = (written?.json as { readonly record?: Body } | undefined)?.record ?? {}
-    try same({
-      posted: [posted.status, fields(posted)],
-      outbound: listed(writes),
-      body: { ...written?.json as Body, record: { ...record, createdAt: typeof record.createdAt } },
-      authorization: written?.authorization,
-      proof: [writeProof.valid, writeProof.payload.htm, writeProof.payload.htu, writeProof.payload.nonce, writeProof.payload.ath === (try promise(() => accessHash("access-2")))],
-      sameKey: JSON.stringify(writeProof.header.jwk) === (try proofs(exchange.slice(0, 1)))[0]?.[5],
-    }, {
-      posted: [200, { url: `https://bsky.app/profile/${alice}/post/3kreply2`, reply: { key: `${alice}/post/3kreply2`, handle: "alice.bsky.social", text: "Nice work, Charter!\nSecond line", byProject: false } }],
-      outbound: [`POST ${aliceServer}/xrpc/com.atproto.repo.createRecord 401`, `POST ${aliceServer}/xrpc/com.atproto.repo.createRecord 200`],
-      body: { repo: alice, collection: "app.bsky.feed.post", record: { $type: "app.bsky.feed.post", text: "Nice work, Charter!\nSecond line", createdAt: "string", reply: { root: post, parent: post } } },
-      authorization: "DPoP access-2",
-      proof: [true, "POST", `https://${aliceServer}/xrpc/com.atproto.repo.createRecord`, dataNonce, true],
-      sameKey: true,
-    })
-
-    try area.sql("UPDATE bluesky_sessions SET access_ends_at = 0")
-    const afterExpiry = try reply(session, "After a refresh")
-    const refreshed = taken().slice(1)
-    const again = try reply(session, "With the refreshed token")
-    try same({
-      afterExpiry: afterExpiry.status,
-      outbound: listed(refreshed),
-      form: [refreshed[0]?.form.grant_type, refreshed[0]?.form.refresh_token],
-      authorization: refreshed[1]?.authorization,
-      again: [again.status, listed(taken().slice(1))],
-      version: try area.sql("SELECT version, refresh_claimed_until FROM bluesky_sessions"),
-    }, {
-      afterExpiry: 200,
-      outbound: ["POST bsky.social/oauth/token 200", `POST ${aliceServer}/xrpc/com.atproto.repo.createRecord 200`],
-      form: ["refresh_token", "refresh-2"],
-      authorization: "DPoP access-3",
-      again: [200, [`POST ${aliceServer}/xrpc/com.atproto.repo.createRecord 200`]],
-      version: [{ version: 2, refresh_claimed_until: 0 }],
-    })
-
-    const sixth = try reply(session, "One too many")
-    try same({ sixth: [...shown(sixth), Number(sixth.headers["retry-after"]) > 0], outbound: taken(), text: (try area.sql("SELECT * FROM bluesky_sessions")).some((row) => JSON.stringify(row).includes("Nice work")) }, {
-      sixth: [429, "rate_limited", true],
-      outbound: [],
-      text: false,
-    })
-
-    const foreign = shown(try area.request("/api/v1/bluesky/session", { method: "DELETE", headers: { cookie: session }, origin: "https://elsewhere.example" }))
-    const out = try area.request("/api/v1/bluesky/session", { method: "DELETE", headers: { cookie: session } })
-    try same({
-      foreign,
-      out: [out.status, out.body, cookieOf(out), (out.headers["set-cookie"] ?? "").includes("Max-Age=0")],
-      sessions: try area.sql("SELECT did FROM bluesky_sessions"),
-      account: shown(try area.request("/api/v1/bluesky/session", { headers: { cookie: session } })),
-      reply: shown(try reply(session, "After signing out")),
-    }, {
-      foreign: [403, "origin_forbidden"],
-      out: [200, { signedOut: true }, "__Host-slop_bsky=", true],
       sessions: [],
-      account: [401, "not_signed_in"],
-      reply: [401, "not_signed_in"],
-    })
-
-    try area.sql("DELETE FROM identity_rate_limits")
-    const second = try started()
-    const back = try returned(second.state, `iss=${encodeURIComponent(issuer)}&code=code-alice`, second.cookie)
-    const replacing = try started()
-    const replaced = try returned(replacing.state, `iss=${encodeURIComponent(issuer)}&code=code-alice`, `${replacing.cookie}; ${back.cookie}`)
-    const afterReplacing = [(try area.sql("SELECT did FROM bluesky_sessions")).length, shown(try area.request("/api/v1/bluesky/session", { headers: { cookie: back.cookie } }))[0], shown(try area.request("/api/v1/bluesky/session", { headers: { cookie: replaced.cookie } }))[0]]
-    world.issued += 1
-    taken()
-    const tokenRefused = try reply(replaced.cookie, "After the access token was revoked")
-    const tokenOutbound = listed(taken())
-    const third = try started()
-    const resumed = try returned(third.state, `iss=${encodeURIComponent(issuer)}&code=code-alice`, third.cookie)
-    try area.sql("UPDATE bluesky_sessions SET access_ends_at = 0")
-    world.issued += 1
-    taken()
-    const refreshRefused = try reply(resumed.cookie, "After the grant was revoked")
-    const refreshOutbound = listed(taken())
-    const fifth = try started()
-    const renewing = try returned(fifth.state, `iss=${encodeURIComponent(issuer)}&code=code-alice`, fifth.cookie)
-    world.refused.add(`access-${world.issued}`)
-    taken()
-    const retriedReply = try reply(renewing.cookie, "After the data server refused the token")
-    const retriedOutbound = listed(taken())
-    world.refused.add(`access-${world.issued}`).add(`access-${world.issued + 1}`)
-    const doublyRefused = try reply(renewing.cookie, "After the refreshed token was refused too")
-    const doublyOutbound = listed(taken())
-    world.refused.clear()
-    world.scope = "atproto"
-    const narrow = try started()
-    const narrowed = try returned(narrow.state, `iss=${encodeURIComponent(issuer)}&code=code-alice`, narrow.cookie)
-    const narrowSessions = try area.sql("SELECT did FROM bluesky_sessions")
-    world.scope = scope
-    const fourth = try started()
-    const kept = try returned(fourth.state, `iss=${encodeURIComponent(issuer)}&code=code-alice`, fourth.cookie)
-    try area.sql("UPDATE bluesky_sessions SET access_ends_at = 0")
-    world.scope = "atproto"
-    taken()
-    const shortRefresh = try reply(kept.cookie, "After a refresh that granted less")
-    world.scope = scope
-    const ending = (answer: Answer) => [...shown(answer), cookieOf(answer), (answer.headers["set-cookie"] ?? "").includes("Max-Age=0")]
-    try same({
-      back: [back.shown, resumed.shown],
-      afterReplacing,
-      tokenRefused: ending(tokenRefused),
-      tokenOutbound,
-      refreshRefused: ending(refreshRefused),
-      refreshOutbound,
-      retried: [retriedReply.status, retriedOutbound],
-      doublyRefused: ending(doublyRefused),
-      doublyOutbound,
-      narrowed: [narrowed.shown, narrowSessions, kept.shown],
-      shortRefresh: ending(shortRefresh),
-      shortRefreshOutbound: listed(taken()),
-      sessions: try area.sql("SELECT did FROM bluesky_sessions"),
-      unexpected: net.unexpected,
-      errors: area.outboundErrors,
-    }, {
-      back: [[303, "/projects/charter?bluesky=connected#conversation"], [303, "/projects/charter?bluesky=connected#conversation"]],
-      afterReplacing: [1, 401, 200],
-      tokenRefused: [401, "not_signed_in", "__Host-slop_bsky=", true],
-      tokenOutbound: ["GET public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed 200", `POST ${aliceServer}/xrpc/com.atproto.repo.createRecord 401`, `POST ${aliceServer}/xrpc/com.atproto.repo.createRecord 401`, "POST bsky.social/oauth/token 400"],
-      refreshRefused: [401, "not_signed_in", "__Host-slop_bsky=", true],
-      refreshOutbound: ["GET public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed 200", "POST bsky.social/oauth/token 400"],
-      retried: [200, ["GET public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed 200", `POST ${aliceServer}/xrpc/com.atproto.repo.createRecord 401`, `POST ${aliceServer}/xrpc/com.atproto.repo.createRecord 401`, "POST bsky.social/oauth/token 200", `POST ${aliceServer}/xrpc/com.atproto.repo.createRecord 200`]],
-      doublyRefused: [401, "not_signed_in", "__Host-slop_bsky=", true],
-      doublyOutbound: ["GET public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed 200", `POST ${aliceServer}/xrpc/com.atproto.repo.createRecord 401`, "POST bsky.social/oauth/token 200", `POST ${aliceServer}/xrpc/com.atproto.repo.createRecord 401`],
-      narrowed: [[303, "/projects/charter?bluesky=failed#conversation"], [], [303, "/projects/charter?bluesky=connected#conversation"]],
-      shortRefresh: [401, "not_signed_in", "__Host-slop_bsky=", true],
-      shortRefreshOutbound: ["GET public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed 200", "POST bsky.social/oauth/token 200"],
-      sessions: [],
-      unexpected: [],
-      errors: [],
+      outbound: [],
     })
   })
 
-  it.effect('Sign in from an account on another atproto server, by handle or did:web, and refuse an unknown handle, a moved issuer, a mismatched callback issuer and a data server named by a number (spec/backend/blueskyReply.md, "An account is found from its handle, and only one whose data server names a single authorization server is signed in"; spec/backend/blueskyReply.md, "A token is kept only for the account the sign-in started for and from the issuer that account\'s data server still names"; spec/backend/blueskyReply.md, "Every address the server calls is https on a public name with a byte limit, a deadline and no redirect"; spec/backend/blueskyReply.md, "A sign-in asks the account\'s own authorization server for permission to create posts and nothing else")', () => effect {
+  it.effect('No project is on the feed list, so a sign-in from an account on another atproto server, by handle or did:web, is refused before any lookup (spec/backend/blueskyReply.md, "Story: Reply to a project\'s post from its page")', () => effect {
     const area = try Area
     try area.redeploy({ vars: { BLUESKY_REPLY: "on", BLUESKY_STORE_KEY: storeKey, BLUESKY_CLIENT_KEY: (try Keys).client } })
     try charterListed()
     try area.sql("DELETE FROM identity_rate_limits")
-    try area.sql("DELETE FROM bluesky_sessions")
-    world.scope = scope
-    world.refused.clear()
-    world.tangledIssuer = tangled
     taken()
 
-    const unknown = shown(try area.request("/api/v1/bluesky/start", { json: { returnTo: "/projects/charter", handle: "nobody.tngl.sh" } }))
-    const unknownOutbound = listed(taken())
-    const blank = shown(try area.request("/api/v1/bluesky/start", { json: { returnTo: "/projects/charter", handle: "  " } }))
-    const numbered = shown(try area.request("/api/v1/bluesky/start", { json: { returnTo: "/projects/charter", handle: "dave.example.com" } }))
-    const numberedOutbound = listed(taken())
-    try same({ unknown, unknownOutbound, blank, numbered, numberedOutbound }, {
-      unknown: [404, "handle_not_found"],
-      unknownOutbound: ["GET cloudflare-dns.com/dns-query 200", "GET nobody.tngl.sh/.well-known/atproto-did 404"],
-      blank: [404, "handle_not_found"],
-      numbered: [422, "server_unsupported"],
-      numberedOutbound: ["GET cloudflare-dns.com/dns-query 200", `GET plc.directory/did:plc:${"d".repeat(24)} 200`],
-    })
-
-    const elsewhere = try started("carol.tngl.sh")
-    const pushes = taken()
-    const [, pushed] = pushes.slice(5)
-    const metadata = fields(try area.request("/oauth/bluesky/client-metadata.json"))
-    const [published] = (metadata.jwks as { readonly keys: ReadonlyArray<Body> }).keys
-    const assertion = try promise(() => jwtOf(pushed?.form.client_assertion ?? "", published))
-    try same({
-      started: [elsewhere.answer.status, `${elsewhere.url.origin}${elsewhere.url.pathname}`],
-      outbound: listed(pushes),
-      hint: pushed?.form.login_hint,
-      audience: [assertion.valid, assertion.payload.aud],
-      flow: try area.sql("SELECT did, data_server, issuer, handle, token_endpoint FROM bluesky_flows"),
-    }, {
-      started: [200, `${tangled}/oauth/authorize`],
-      outbound: ["GET cloudflare-dns.com/dns-query 200", "GET carol.tngl.sh/.well-known/atproto-did 200", `GET plc.directory/${carol} 200`, "GET tngl.sh/.well-known/oauth-protected-resource 200", "GET tngl.sh/.well-known/oauth-authorization-server 200", "POST tngl.sh/oauth/par 400", "POST tngl.sh/oauth/par 201"],
-      hint: "carol.tngl.sh",
-      audience: [true, tangled],
-      flow: [{ did: carol, data_server: tangled, issuer: tangled, handle: "carol.tngl.sh", token_endpoint: `${tangled}/oauth/token` }],
-    })
-
-    const wrongIssuer = try returned(elsewhere.state, `iss=${encodeURIComponent(issuer)}&code=code-carol`, elsewhere.cookie)
-    try same({ wrongIssuer: wrongIssuer.shown, sessions: try area.sql("SELECT did FROM bluesky_sessions"), outbound: listed(taken()) }, {
-      wrongIssuer: [303, "/projects/charter?bluesky=failed#conversation"],
-      sessions: [],
+    const tried = []
+    for (const handle of ["carol.tngl.sh", "nobody.tngl.sh", "dave.example.com", erin]) tried.push(shown(try area.request("/api/v1/bluesky/start", { json: { returnTo: "/projects/charter", handle } })))
+    try same({ tried, flows: try area.sql("SELECT did FROM bluesky_flows"), outbound: listed(taken()) }, {
+      tried: Array.from({ length: 4 }, () => [400, "invalid_request"]),
+      flows: [],
       outbound: [],
-    })
-
-    const moving = try started("carol.tngl.sh")
-    taken()
-    world.tangledIssuer = "https://other.example"
-    const moved = try returned(moving.state, `iss=${encodeURIComponent(tangled)}&code=code-carol`, moving.cookie)
-    world.tangledIssuer = tangled
-    try same({ moved: moved.shown, sessions: try area.sql("SELECT did FROM bluesky_sessions"), outbound: listed(taken()) }, {
-      moved: [303, "/projects/charter?bluesky=failed#conversation"],
-      sessions: [],
-      outbound: ["POST tngl.sh/oauth/token 200", `GET plc.directory/${carol} 200`, "GET tngl.sh/.well-known/oauth-protected-resource 200"],
-    })
-
-    const carolFlow = try started("carol.tngl.sh")
-    taken()
-    const connected = try returned(carolFlow.state, `iss=${encodeURIComponent(tangled)}&code=code-carol`, carolFlow.cookie)
-    const exchange = listed(taken())
-    const session = connected.cookie
-    const posted = try reply(session, "Hello from Tangled")
-    const writes = listed(taken())
-    try same({
-      connected: connected.shown,
-      exchange,
-      stored: try area.sql("SELECT did, handle, data_server, issuer FROM bluesky_sessions"),
-      posted: [posted.status, String(fields(posted).url).startsWith(`https://bsky.app/profile/${carol}/post/3kreply`)],
-      writes,
-    }, {
-      connected: [303, "/projects/charter?bluesky=connected#conversation"],
-      exchange: ["POST tngl.sh/oauth/token 200", `GET plc.directory/${carol} 200`, "GET tngl.sh/.well-known/oauth-protected-resource 200"],
-      stored: [{ did: carol, handle: "carol.tngl.sh", data_server: tangled, issuer: tangled }],
-      posted: [200, true],
-      writes: ["GET public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed 200", "POST tngl.sh/xrpc/com.atproto.repo.createRecord 401", "POST tngl.sh/xrpc/com.atproto.repo.createRecord 200"],
-    })
-
-    const byDid = try started(erin)
-    try same({ started: [byDid.answer.status, `${byDid.url.origin}${byDid.url.pathname}`], outbound: listed(taken()), flow: (try area.sql("SELECT did, handle FROM bluesky_flows")).filter((row) => row.did === erin) }, {
-      started: [200, `${tangled}/oauth/authorize`],
-      outbound: ["GET erin.example.com/.well-known/did.json 200", "GET tngl.sh/.well-known/oauth-protected-resource 200", "GET cloudflare-dns.com/dns-query 200", "GET erin.example.com/.well-known/atproto-did 200", "GET tngl.sh/.well-known/oauth-authorization-server 200", "POST tngl.sh/oauth/par 400", "POST tngl.sh/oauth/par 201"],
-      flow: [{ did: erin, handle: "erin.example.com" }],
     })
     try same({ unexpected: net.unexpected, errors: area.outboundErrors }, { unexpected: [], errors: [] })
   })

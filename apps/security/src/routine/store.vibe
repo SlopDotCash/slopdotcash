@@ -16,6 +16,7 @@ import { caseEvent } from "../receipt/statements.vibe"
 import { screeningAt } from "../screening/store.vibe"
 import { type RoutineOutcomeName, routineActorGithubId, routineProofNextAction, routineReason } from "./reasons.ts"
 import { type ActiveMode, bases, basisNames, holdNames, holds, isRoutineSeverity, modes, outcomeNames, outcomes, severityOfRank, severityRanks } from "./tables.ts"
+import { signedIn } from "../sender.auth.vibe"
 
 export error RoutineCaseMissing { caseId: string }
 
@@ -219,7 +220,7 @@ effect function liveStatements(current: Loaded, next: Routine, facts: DecisionFa
 export effect function recorded(caseId: string, mode: ActiveMode, seen: { readonly revision: number; readonly nowMs: number; readonly proofFile: boolean }, event: Event, facts: DecisionFacts) {
   return update(aggregateOf(caseId, mode, seen.nowMs, seen.proofFile), (current: Loaded) => effect {
     if (current.routine.privateCase.revision !== seen.revision) return { value: false, writes: [] }
-    const next = apply(current.routine, event, 0) catch effect (error) => {
+    const next = apply(current.routine, event, signedIn(0)) catch effect (error) => {
       if (error instanceof Rejected) return undefined
       throw error
     }

@@ -6,12 +6,13 @@ import { type SlopRate, SubmissionFeeRates } from "@repo/ports/backend"
 import { type ReportDeposit, ReportDeposits } from "@repo/ports/security"
 import { type SubmissionFeeItem, SubmissionFeeItems } from "@repo/ports/slopbot"
 import { burnAddress, keptToFor, tokenKind, unknownItemGraceMs } from "../../gen/backend__submissionFeeTerms.effect.vibe"
-import { type DepositFacts, type Party, type Refusal, apply, canJudge, depositVerdict, judgedPerRun } from "../../gen/fees__submissionFeeDeposits.effect.vibe"
+import { type DepositFacts, type Refusal, apply, canJudge, depositVerdict, judgedPerRun } from "../../gen/fees__submissionFeeDeposits.effect.vibe"
 import { type ReportDeposit as ReportModel, type ReportFacts, apply as applyReport, canJudge as canJudgeReport, reportVerdict } from "../../gen/fees__submissionFeeReportDeposits.effect.vibe"
 import { type DepositRow, depositView, paidByOf, reasonText } from "./codec.vibe"
 import { judgeStandingDeposits } from "./standing.vibe"
 import { STANDING_DEPOSIT_LEDGER } from "./standingTerms.ts"
 import { setJudgement, setJudgementIfItemPaid, setJudgementIfReportPaid, unjudged } from "./store.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 interface Judged {
   readonly judged: number
@@ -20,7 +21,7 @@ interface Judged {
 
 export const reportNetwork = "robinhood-mainnet"
 
-const worker: Party = "Worker"
+const worker = "Worker" as const
 
 function lower(value: string) {
   return value.toLowerCase()
@@ -67,7 +68,7 @@ effect function judgeItem(deposit: DepositRow, item: SubmissionFeeItem | null, r
     graceOver: graceOver(deposit, now),
   })
   if (!canJudge(view, worker)) return "waiting"
-  const next = try apply(view, { type: "judge" }, worker)
+  const next = try apply(view, { type: "judge" }, signedIn(worker))
   const refusal = verdict !== "NoRefusal" ? verdict : next.reason
   if (refusal !== "NoRefusal") {
     try refuse(deposit, refusal, item)
@@ -116,7 +117,7 @@ effect function judgeReport(deposit: DepositRow, report: ReportDeposit, now: num
     keptToBurn: facts.keptToBurn,
   } satisfies ReportModel
   if (!canJudgeReport(view, worker)) return "waiting"
-  const next = try applyReport(view, { type: "judge" }, worker)
+  const next = try applyReport(view, { type: "judge" }, signedIn(worker))
   const refusal = verdict !== "NoRefusal" ? verdict : next.deposit.reason
   if (refusal !== "NoRefusal") {
     try refuse(deposit, refusal, null)

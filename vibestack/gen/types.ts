@@ -9,6 +9,10 @@ export const fail = (msg: string): never => { throw new Error(msg); };
 export const typeOfIn = (inferred: (id: number) => Json | undefined) => (id: number): Json => inferred(id) ?? fail(`no inferred type for expression ${id}`);
 
 const PRIMITIVE: Record<string, string> = { int: "number", bool: "boolean", str: "string" };
+/** What a declaration writes before an array that is a set (`declared`, below). */
+export const SET_MARK = "/* set */";
+/** The optional field that tells one named integer or string from another in the module Node runs (`declaration`, below). */
+export const FLAVOR = "__named";
 
 /**
  * `typedefs` are the types a module can name: its own and those of the specs it imports. A type the module defines
@@ -248,14 +252,13 @@ export function typeWalks(typedefs: Json[], module: string, prefix = "") {
     return known!;
   };
   // Quint sometimes names a type from a module imported under a name without that name; `base` finds it.
-  const names = new Map<string, Json>();
-  const typedef = (n: string): Json => {
-    const known = names.get(n);
-    if (known !== undefined) return known;
-    const definition = typedefs.find((d) => d.name === n) ?? typedefs.find((d) => d.base === n) ?? fail(`unknown type ${n}`);
-    names.set(n, definition);
-    return definition;
-  };
+  const byName = new Map<string, Json>();
+  const byBase = new Map<string, Json>();
+  for (const d of typedefs) {
+    if (!byName.has(d.name)) byName.set(d.name, d);
+    if (d.base !== undefined && !byBase.has(d.base)) byBase.set(d.base, d);
+  }
+  const typedef = (n: string): Json => byName.get(n) ?? byBase.get(n) ?? fail(`unknown type ${n}`);
   const resolvedCache = new WeakMap<object, Json>();
   const resolve = (t: Json): Json => {
     if (t.kind !== "const") return t;
@@ -432,17 +435,32 @@ export function typeWalks(typedefs: Json[], module: string, prefix = "") {
     const d = named(t);
     return d ? typeName(d) : fail(`a ${t.kind} type is not in the Quint a spec may use (SPEC.md, "Supported Quint"); name it with \`type\` or use a supported one`);
   };
-  /** The TypeScript declaration of one of the module's own types. */
-  const declaration = (d: Json): string => {
+  /**
+   * A type as a declaration spells it in the module Node runs: `tsType`, with each set marked. An array does not say
+   * whether it may hold a value twice, and the Schema of gen/<name>.effect.vibe is read off these declarations (gen/vibe.ts).
+   */
+  const declared = (t: Json, own = false): string => {
+    // What an event carries keeps the name the spec gave an integer or a string, so that one kind is not sent for another.
+    if (own && t.kind === "const" && typedef(t.name).type.kind !== "const" && ["int", "str"].includes(typedef(t.name).type.kind)) return typeName(typedef(t.name));
+    if (t.kind === "set") return `${SET_MARK} ${tsType(t)}`;
+    if (t.kind === "list") return `${declared(t.elem)}[]`;
+    if (t.kind === "fun") return `Record<${tsType(keyOf(t))}, ${declared(t.res)}>`;
+    return tsType(t);
+  };
+  /** The TypeScript declaration of one of the module's own types; `marked` for the module Node runs, never for the prover's. */
+  const declaration = (d: Json, marked = false): string => {
     const t = d.type;
+    const spelled = marked ? declared : tsType;
     if (tagged(t)) {
-      const variant = (f: Json) => `{ ${[`tag: ${JSON.stringify(f.fieldName)}`, ...(payload(f) ? fields(payload(f)).map((x: Json) => `${x.fieldName}: ${tsType(x.fieldType)}`) : [])].join("; ")} }`;
+      const variant = (f: Json) => `{ ${[`tag: ${JSON.stringify(f.fieldName)}`, ...(payload(f) ? fields(payload(f)).map((x: Json) => `${x.fieldName}: ${spelled(x.fieldType)}`) : [])].join("; ")} }`;
       return `export type ${prefix}${d.name} =\n${fields(t).map((f) => `  | ${variant(f)}`).join("\n")};`;
     }
     if (t.kind === "sum") return `export type ${prefix}${d.name} = ${fields(t).map((f) => JSON.stringify(f.fieldName)).join(" | ")};`;
     if (t.kind === "rec")
-      return `export interface ${prefix}${d.name} { ${fields(t).map((f) => `${f.fieldName}: ${tsType(f.fieldType)}`).join("; ")} }`;
-    return `export type ${prefix}${d.name} = ${tsType(t)};`;
+      return `export interface ${prefix}${d.name} { ${fields(t).map((f) => `${f.fieldName}: ${spelled(f.fieldType)}`).join("; ")} }`;
+    // An integer or a string under a name of its own is told from every other, and still takes and gives a bare one.
+    if (marked && (t.kind === "int" || t.kind === "str")) return `export type ${d.name} = ${PRIMITIVE[t.kind]} & { readonly ${FLAVOR}?: ${JSON.stringify(`${d.module}.${d.name}`)} };`;
+    return `export type ${prefix}${d.name} = ${spelled(t)};`;
   };
   /** A type as the harness writes it: named types by the module that defines them. */
   const qType = (t: Json): string => {
@@ -473,6 +491,6 @@ export function typeWalks(typedefs: Json[], module: string, prefix = "") {
     return fail(`a comparison of type ${t.kind} is not supported`);
   };
 
-  return { fields, typedef, resolve, shape, payload, tagged, isScalar, setElem, keyOf, storedKey, holdsSet, named, ownerOf, typeName, tsType, declaration, qType, parsers, decode, canon, comparison };
+  return { fields, typedef, resolve, shape, payload, tagged, isScalar, setElem, keyOf, storedKey, holdsSet, named, ownerOf, typeName, tsType, declared, declaration, qType, parsers, decode, canon, comparison };
 }
 export type Types = ReturnType<typeof typeWalks>;

@@ -22,6 +22,7 @@ import { parseReport } from "../intake/report.vibe"
 import { StoredIntake, screeningOf } from "../intake/rows.vibe"
 import { reportBytes } from "../privacy/reads.vibe"
 import { caseTerms } from "../terms/receipt.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 export schema AttemptRow {
   attempt: number
@@ -130,7 +131,7 @@ effect function receiptAssessment(row: CaseRow, found: ReadonlyArray<AttemptRow>
   })
   const source = receiptSourceOf(row)
   if (!canObserveReceiptQualified(received, source)) return received
-  return apply(received, { type: "observeReceiptQualified", source }, 0) catch effect (error) => match (error) {
+  return apply(received, { type: "observeReceiptQualified", source }, signedIn(0)) catch effect (error) => match (error) {
     when Rejected: throw new NotAState({ input: received });
     default: throw error;
   }
@@ -176,7 +177,7 @@ export effect function assessmentAt(caseId: string, authority: Authority = initi
 
 export effect function authorityAfter(caseId: string, held: Authority, snapshot: Authority) {
   const current = try assessmentAt(caseId, held)
-  return (try apply(current.assessment, { type: "observeAuthority", snapshot }, 0)).authority
+  return (try apply(current.assessment, { type: "observeAuthority", snapshot }, signedIn(0))).authority
 }
 
 export effect function started(caseId: string, event: Extract<Event, { type: "startAutomatic" | "startOwnerRun" }>, by: number, authority: Authority, expectedVersion?: number) {
@@ -185,7 +186,7 @@ export effect function started(caseId: string, event: Extract<Event, { type: "st
   const at = try isoAt(event.nowMs)
   return try update(aggregate(caseId, authority), (current) => effect {
     if (expectedVersion !== undefined && current.assessment.reportVersion !== expectedVersion) throw new NotAssessable({ caseId })
-    const next = try apply(current.assessment, event, by)
+    const next = try apply(current.assessment, event, signedIn(by))
     const attempt = next.count
     return {
       value: { current: { ...current, assessment: next }, attempt } satisfies Run,
@@ -223,7 +224,7 @@ export effect function concluded(run: Run, conclusion: Conclusion) {
   const proposal = conclusion.kind === "answered" ? conclusion.proposal : undefined
   const { authority } = run.current.assessment
   const next = try update(aggregate(caseId, authority), (current) => effect {
-    const finished = try apply(begun(current.assessment, run), eventOf(run, conclusion), 0)
+    const finished = try apply(begun(current.assessment, run), eventOf(run, conclusion), signedIn(0))
     const state = finished.attempts[run.attempt]?.state ?? "AttemptFailed"
     return { value: finished, writes: [finishWrite(caseId, run.attempt, state, conclusion.digest, proposal, finishedAt)] }
   })

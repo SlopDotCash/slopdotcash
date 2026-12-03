@@ -389,6 +389,31 @@ it.effect("uses the selected profile", () => Effect.gen(function* () {
     expect(rerun.said).toContain("Shrunk input: -1");
   });
 
+  it("loads a workspace dependency's built JavaScript as Node does, unless it reaches a workspace package's source, which stays one instance", async () => {
+    const dir = fixture("built-dependency");
+    const transformed = "export const transformed = import.meta.env !== undefined;\n";
+    const add = (at: string, entry: string, code: string, dependencies: string[]) => {
+      fs.mkdirSync(path.join(dir, at, "node_modules"), { recursive: true });
+      fs.mkdirSync(path.dirname(path.join(dir, at, entry)), { recursive: true });
+      fs.writeFileSync(path.join(dir, at, "package.json"), JSON.stringify({ type: "module", exports: `./${entry}`, dependencies: Object.fromEntries(dependencies.map((name) => [name, "workspace:*"])) }));
+      fs.writeFileSync(path.join(dir, at, entry), code);
+      for (const name of dependencies) fs.symlinkSync(path.join(dir, "packages", name), path.join(dir, at, "node_modules", name), "dir");
+    };
+    add("packages/kit", "dist/index.js", transformed, []);
+    add("packages/state", "src/index.ts", "export const state: object = {};\n", []);
+    add("packages/bridge", "dist/index.js", 'export { state } from "state";\n', ["state"]);
+    add("packages/shell", "dist/index.js", `export { state } from "bridge";\n${transformed}`, ["bridge"]);
+    add(".", "test/built.test.ts", `import { expect, it } from "vitest";
+import * as kit from "kit";
+import * as shell from "shell";
+import { state } from "state";
+it("built", () => expect([kit.transformed, shell.transformed, shell.state === state, import.meta.env !== undefined]).toEqual([false, true, true, true]));
+`, ["kit", "shell", "state"]);
+    const run = await vitest(dir);
+    expect(run.status, run.said).toBe(0);
+    expect(run.said).toMatch(/^ *✓ \|node\| test\/built\.test\.ts \(1 test\)/m);
+  }, 120_000);
+
   it("does not record a passing receipt for positional file filters or unmatched filters", async () => {
     const dir = fixture("positional-filter");
     const receipt = testReceipt(dir);

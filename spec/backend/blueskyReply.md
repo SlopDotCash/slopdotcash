@@ -4,7 +4,9 @@ Operator decision, 2 December 2026 (project social feed, step 2b): a visitor
 to a [feed project's](./projectFeed.md) page who has a Bluesky account can
 sign in with Bluesky and reply to the project's posts without leaving Slop.
 The reply is an ordinary Bluesky post from the visitor's own account. No Slop
-or GitHub account is needed, and the trial is Charter alone, like the feed.
+or GitHub account is needed. Operator decision, 2 December 2026: the trial is
+paused, the feed list is empty and `BLUESKY_REPLY` is off in production, so
+every start and reply is refused until a project is put back on the list.
 
 The backend runs the whole flow, so a visitor's browser never calls Bluesky
 or the account's own server. Slop is a confidential OAuth client whose
@@ -32,8 +34,9 @@ under a key derived from a deployment secret and are never logged or returned.
 
 One deployment setting, `BLUESKY_REPLY`, turns the feature on, and it is off
 in every reviewed configuration. A missing or malformed client signing key or
-storage key leaves it off. While it is off the client metadata, the start,
-the callback, the session and the reply routes all answer not found.
+storage key leaves it off. While it is off the start, the callback, the
+session and the reply routes all answer not found, and so does the client
+metadata unless the [Tangled account link](./tangledLink.md) is on.
 
 ```quint
 type ReplyRoute = ReplyRouteServed | ReplyRouteNotFound

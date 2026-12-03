@@ -18,6 +18,7 @@ import { depositAsk } from "../deposit/ask.vibe"
 import { depositHeld } from "../deposit/held.vibe"
 import { recordAdvisoryStates } from "./advisoryStates.vibe"
 import { accessLog, caseNotices } from "./store.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 export type Reconciled = { readonly kind: "ok"; readonly received: ReadonlyArray<string> } | { readonly kind: "unavailable" }
 
@@ -46,14 +47,14 @@ function roleOf(actor: Actor, reporterGithubId: string): CaseRole {
 }
 
 effect function settled(model: PrivateCase, listed: boolean, terms: ReceiptTerms) {
-  return apply(model, { type: "settleClaim", listed, terms }, githubReceiptService) catch effect (error) => {
+  return apply(model, { type: "settleClaim", listed, terms }, signedIn(githubReceiptService)) catch effect (error) => {
     if (!(error instanceof Rejected)) throw error
     return undefined
   }
 }
 
 effect function received(model: PrivateCase, terms: ReceiptTerms) {
-  return apply(model, { type: "receive", source: "GithubVerified", terms, history: "NewReceipt", gross: zero, reportVersion: 1 }, githubReceiptService) catch effect (error) => {
+  return apply(model, { type: "receive", source: "GithubVerified", terms, history: "NewReceipt", gross: zero, reportVersion: 1 }, signedIn(githubReceiptService)) catch effect (error) => {
     if (!(error instanceof Rejected)) throw error
     return undefined
   }

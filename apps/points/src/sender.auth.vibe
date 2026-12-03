@@ -1,0 +1,4 @@
+// spec/points/corrections.md, "A historical source retains its original carrier and every successor"
+import { type Sender, authenticated } from "../gen/_machine.ts"
+
+export function signedIn<const By>(by: By): Sender<By> { return authenticated(by) }
