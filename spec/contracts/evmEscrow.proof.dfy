@@ -2142,6 +2142,54 @@ lemma Initial_alwaysAdmittedInWindow()
   assert initial.vault.months == [];
 }
 
+lemma PledgeMonthsFrameAlways(e: Escrow, fromPeriod: int, count: int, amount: int, by_: string)
+  requires inv(e) && canPledgeMonths(e, fromPeriod, count, amount, by_)
+  ensures alwaysClockStarted(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysFactoryRolesSeparate(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysUninitializedEmpty(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysRotationEffective(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysOneVaultPerKey(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysCreatedVault(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysConserved(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysBalanceCovers(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysFeesAccounted(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysNonnegative(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysReservedMatchesAwards(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysPaidMatchesAwards(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysAwardsWellFormed(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysMonthsWellFormed(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysPendingMatchesMonths(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysBountyHasNoMonthly(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysAdmittedInWindow(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysCommittedLeavesTraced(pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures alwaysBindingsWellFormed(pledgeMonths(e, fromPeriod, count, amount, by_))
+{
+  var after := pledgeMonths(e, fromPeriod, count, amount, by_);
+  SameAwards(e, after);
+  TracedSame(e, after);
+  AwardsFrame(e, after);
+}
+
+lemma PledgeMonthsFrameSteps(e: Escrow, fromPeriod: int, count: int, amount: int, by_: string)
+  requires inv(e) && canPledgeMonths(e, fromPeriod, count, amount, by_)
+  ensures stepAuthorityChanges(e, "pledgeMonths", pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures stepConfigurationFixed(e, pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures stepSourceSequenceCountsOrdinaryAwards(e, pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures stepAwardsRetained(e, pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures stepMonthlyPolicyByOwner(e, "pledgeMonths", pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures stepMonthsRetained(e, pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures stepOriginsRetained(e, pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures stepNewBindingAttested(e, pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures stepPaidToLiveBinding(e, pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures stepFreeSpentByOwnerOrAttestation(e, "pledgeMonths", pledgeMonths(e, fromPeriod, count, amount, by_))
+  ensures stepFreeRisesOnlyByDepositOrRelease(e, "pledgeMonths", pledgeMonths(e, fromPeriod, count, amount, by_))
+{
+  var after := pledgeMonths(e, fromPeriod, count, amount, by_);
+  SameAwards(e, after);
+  TracedSame(e, after);
+  AwardsFrame(e, after);
+}
+
 lemma PledgeMonthsFrame(e: Escrow, fromPeriod: int, count: int, amount: int, by_: string)
   requires inv(e) && canPledgeMonths(e, fromPeriod, count, amount, by_)
   ensures alwaysClockStarted(pledgeMonths(e, fromPeriod, count, amount, by_))
@@ -2175,10 +2223,9 @@ lemma PledgeMonthsFrame(e: Escrow, fromPeriod: int, count: int, amount: int, by_
   ensures stepFreeSpentByOwnerOrAttestation(e, "pledgeMonths", pledgeMonths(e, fromPeriod, count, amount, by_))
   ensures stepFreeRisesOnlyByDepositOrRelease(e, "pledgeMonths", pledgeMonths(e, fromPeriod, count, amount, by_))
 {
-  var after := pledgeMonths(e, fromPeriod, count, amount, by_);
-  SameAwards(e, after);
-  TracedSame(e, after);
-  AwardsFrame(e, after);
+  hide *;
+  PledgeMonthsFrameAlways(e, fromPeriod, count, amount, by_);
+  PledgeMonthsFrameSteps(e, fromPeriod, count, amount, by_);
 }
 
 lemma pledgeMonths_ensures(e: Escrow, fromPeriod: int, count: int, amount: int, by_: string)
