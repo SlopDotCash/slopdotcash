@@ -694,8 +694,15 @@ effect function consumedGroup(run: Run, outcome: CensusOutcome, graph: JointHist
         members.push(collected)
         legacyDigests.set(member.pullRequestNodeId, try legacyDigestOf(run, collected, reading))
       }
-      decision = try consumeJointMembers(graph, members, legacyDigests, run.closedContexts?.get(outcome.id), run.options.repositories)
-      if (decision.status === "assessed") try hydrateActors(run, jointActorIds(decision.evidence, decision.assessment))
+      const reopened = members.filter((member) => member.evidence.pull.state !== "closed").map((member) => member.evidence.pull.node_id)
+      if (reopened.length > 0) {
+        const held = heldJointDecision(graph, current, reopened)
+        run.held.push(held.held)
+        decision = held.decision
+      } else {
+        decision = try consumeJointMembers(graph, members, legacyDigests, run.closedContexts?.get(outcome.id), run.options.repositories)
+        if (decision.status === "assessed") try hydrateActors(run, jointActorIds(decision.evidence, decision.assessment))
+      }
     }
     run.groups.set(digest, decision)
   }
