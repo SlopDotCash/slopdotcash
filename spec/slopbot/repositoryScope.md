@@ -28,6 +28,11 @@ It never authorizes review of whatever repository now holds that name.
 A renamed or transferred repository is reviewed only after an immutable
 project revision records its new current path. Until then it is
 unregistered for review, and its history remains readable by permanent ID.
+After that revision, a value request queued under the former path is read
+under the current path when its own permanent repository ID is the
+registered one, and a parked one resumes in rotation. A request at the
+former path from any other repository stays unregistered (operator
+decision, 3 December 2026).
 
 ```quint
 import installation as I from "./installation"
