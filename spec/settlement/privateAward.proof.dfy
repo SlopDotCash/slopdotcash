@@ -1734,39 +1734,98 @@ lemma InitialPart2()
   InitialPart2b();
 }
 
-lemma FoldSaveFacts(inbox: operations__notifications_Inbox, key: int, rs: seq<int>)
-  ensures (|Std.Collections.Seq.FoldLeft((i: operations__notifications_Inbox, t: int) => operations__notifications_save(i, key, operations__notifications_Kind.SecurityCase, t), inbox, rs).notices| >= |inbox.notices| && Std.Collections.Seq.FoldLeft((i: operations__notifications_Inbox, t: int) => operations__notifications_save(i, key, operations__notifications_Kind.SecurityCase, t), inbox, rs).notices[..|inbox.notices|] == inbox.notices)
-  ensures (operations__notifications_alwaysChannelByKind(inbox) && (forall n :: n in inbox.notices ==> n.kind.SecurityCase? && n.template.CaseTemplate?)) ==> (operations__notifications_alwaysChannelByKind(Std.Collections.Seq.FoldLeft((i: operations__notifications_Inbox, t: int) => operations__notifications_save(i, key, operations__notifications_Kind.SecurityCase, t), inbox, rs)) && (forall n :: n in Std.Collections.Seq.FoldLeft((i: operations__notifications_Inbox, t: int) => operations__notifications_save(i, key, operations__notifications_Kind.SecurityCase, t), inbox, rs).notices ==> n.kind.SecurityCase? && n.template.CaseTemplate?))
-  ensures (forall k, t :: operations__notifications_noticeExists(Std.Collections.Seq.FoldLeft((i: operations__notifications_Inbox, t: int) => operations__notifications_save(i, key, operations__notifications_Kind.SecurityCase, t), inbox, rs), k, t)
+lemma SaveStepFacts(inbox: operations__notifications_Inbox, key: int, r: int)
+  ensures var next := operations__notifications_save(inbox, key, operations__notifications_Kind.SecurityCase, r);
+    |next.notices| >= |inbox.notices| && next.notices[..|inbox.notices|] == inbox.notices
+  ensures var next := operations__notifications_save(inbox, key, operations__notifications_Kind.SecurityCase, r);
+    (operations__notifications_alwaysChannelByKind(inbox) && (forall n :: n in inbox.notices ==> n.kind.SecurityCase? && n.template.CaseTemplate?))
+      ==> (operations__notifications_alwaysChannelByKind(next) && (forall n :: n in next.notices ==> n.kind.SecurityCase? && n.template.CaseTemplate?))
+  ensures var next := operations__notifications_save(inbox, key, operations__notifications_Kind.SecurityCase, r);
+    forall k, t :: operations__notifications_noticeExists(next, k, t) == (operations__notifications_noticeExists(inbox, k, t) || (k == key && t == r))
+{
+  hide *;
+  reveal operations__notifications_save, operations__notifications_newNotice, operations__notifications_noticeExists, operations__notifications_alwaysChannelByKind, operations__notifications_securityKind, operations__notifications_categoryOf;
+  var next := operations__notifications_save(inbox, key, operations__notifications_Kind.SecurityCase, r);
+  if !operations__notifications_noticeExists(inbox, key, r) {
+    var added := next.notices[|inbox.notices|];
+    assert next.notices == inbox.notices + [added];
+    assert added.key == key && added.recipient == r && added.kind.SecurityCase? && added.template.CaseTemplate?;
+    forall n | n in next.notices ensures n in inbox.notices || n == added {}
+  }
+  forall k, t
+    ensures operations__notifications_noticeExists(next, k, t) == (operations__notifications_noticeExists(inbox, k, t) || (k == key && t == r))
+  {
+    if operations__notifications_noticeExists(inbox, k, t) {
+      var n :| n in inbox.notices && n.key == k && n.recipient == t;
+      assert n in next.notices;
+    }
+    if k == key && t == r && !operations__notifications_noticeExists(inbox, key, r) {
+      assert next.notices[|inbox.notices|] in next.notices;
+      assert next.notices[|inbox.notices|].key == key && next.notices[|inbox.notices|].recipient == r;
+    }
+    if operations__notifications_noticeExists(next, k, t) && !operations__notifications_noticeExists(inbox, key, r) {
+      var added := next.notices[|inbox.notices|];
+      var n :| n in next.notices && n.key == k && n.recipient == t;
+      assert n in inbox.notices || n == added;
+    }
+  }
+}
+
+lemma FoldLeftEq(
+  f: (operations__notifications_Inbox, int) -> operations__notifications_Inbox,
+  g: (operations__notifications_Inbox, int) -> operations__notifications_Inbox,
+  inbox: operations__notifications_Inbox,
+  rs: seq<int>
+)
+  requires forall i, t :: f(i, t) == g(i, t)
+  ensures Std.Collections.Seq.FoldLeft(f, inbox, rs) == Std.Collections.Seq.FoldLeft(g, inbox, rs)
+  decreases |rs|
+{
+  hide *;
+  reveal Std.Collections.Seq.FoldLeft;
+  if |rs| > 0 {
+    assert f(inbox, rs[0]) == g(inbox, rs[0]);
+    FoldLeftEq(f, g, f(inbox, rs[0]), rs[1..]);
+  }
+}
+
+lemma FoldSaveFacts(
+  f: (operations__notifications_Inbox, int) -> operations__notifications_Inbox,
+  inbox: operations__notifications_Inbox,
+  key: int,
+  rs: seq<int>
+)
+  requires forall i, t :: f(i, t) == operations__notifications_save(i, key, operations__notifications_Kind.SecurityCase, t)
+  ensures (|Std.Collections.Seq.FoldLeft(f, inbox, rs).notices| >= |inbox.notices| && Std.Collections.Seq.FoldLeft(f, inbox, rs).notices[..|inbox.notices|] == inbox.notices)
+  ensures (operations__notifications_alwaysChannelByKind(inbox) && (forall n :: n in inbox.notices ==> n.kind.SecurityCase? && n.template.CaseTemplate?)) ==> (operations__notifications_alwaysChannelByKind(Std.Collections.Seq.FoldLeft(f, inbox, rs)) && (forall n :: n in Std.Collections.Seq.FoldLeft(f, inbox, rs).notices ==> n.kind.SecurityCase? && n.template.CaseTemplate?))
+  ensures (forall k, t :: operations__notifications_noticeExists(Std.Collections.Seq.FoldLeft(f, inbox, rs), k, t)
             == (operations__notifications_noticeExists(inbox, k, t) || (k == key && t in rs)))
   decreases |rs|
 {
   hide *;
-  reveal Std.Collections.Seq.FoldLeft, operations__notifications_save, operations__notifications_newNotice, operations__notifications_noticeExists, operations__notifications_alwaysChannelByKind, operations__notifications_securityKind, operations__notifications_categoryOf;
-  var f := (i: operations__notifications_Inbox, t: int) => operations__notifications_save(i, key, operations__notifications_Kind.SecurityCase, t);
+  reveal Std.Collections.Seq.FoldLeft;
+  var res := Std.Collections.Seq.FoldLeft(f, inbox, rs);
   if |rs| == 0 {
-    assert Std.Collections.Seq.FoldLeft(f, inbox, rs) == inbox;
+    assert res == inbox;
+    forall k, t
+      ensures operations__notifications_noticeExists(res, k, t) == (operations__notifications_noticeExists(inbox, k, t) || (k == key && t in rs))
+    {
+      assert !(t in rs);
+    }
   } else {
-    var next := operations__notifications_save(inbox, key, operations__notifications_Kind.SecurityCase, rs[0]);
-    assert Std.Collections.Seq.FoldLeft(f, inbox, rs) == Std.Collections.Seq.FoldLeft(f, next, rs[1..]);
-    FoldSaveFacts(next, key, rs[1..]);
-    assert (|next.notices| >= |inbox.notices| && next.notices[..|inbox.notices|] == inbox.notices);
-    if !operations__notifications_noticeExists(inbox, key, rs[0]) {
-      var added := next.notices[|inbox.notices|];
-      assert next.notices == inbox.notices + [added];
-      assert added.key == key && added.recipient == rs[0] && added.kind.SecurityCase? && added.template.CaseTemplate?;
-      forall n | n in next.notices ensures n in inbox.notices || n == added { }
+    var next := f(inbox, rs[0]);
+    assert next == operations__notifications_save(inbox, key, operations__notifications_Kind.SecurityCase, rs[0]);
+    assert res == Std.Collections.Seq.FoldLeft(f, next, rs[1..]);
+    SaveStepFacts(inbox, key, rs[0]);
+    FoldSaveFacts(f, next, key, rs[1..]);
+    assert res.notices[..|inbox.notices|] == res.notices[..|next.notices|][..|inbox.notices|];
+    forall k, t
+      ensures operations__notifications_noticeExists(res, k, t) == (operations__notifications_noticeExists(inbox, k, t) || (k == key && t in rs))
+    {
+      assert operations__notifications_noticeExists(res, k, t) == (operations__notifications_noticeExists(next, k, t) || (k == key && t in rs[1..]));
+      assert operations__notifications_noticeExists(next, k, t) == (operations__notifications_noticeExists(inbox, k, t) || (k == key && t == rs[0]));
+      assert (t in rs) == (t == rs[0] || t in rs[1..]);
     }
-    forall k, t ensures operations__notifications_noticeExists(next, k, t) == (operations__notifications_noticeExists(inbox, k, t) || (k == key && t == rs[0])) {
-      if operations__notifications_noticeExists(inbox, k, t) {
-        var n :| n in inbox.notices && n.key == k && n.recipient == t;
-        assert n in next.notices;
-      }
-      if !operations__notifications_noticeExists(inbox, key, rs[0]) {
-        assert next.notices[|inbox.notices|] in next.notices;
-      }
-    }
-    assert forall t :: t in rs <==> (t == rs[0] || t in rs[1..]);
   }
 }
 
@@ -1781,15 +1840,10 @@ lemma NotifyCaseFacts(inbox: operations__notifications_Inbox, key: int, c: secur
   hide *;
   reveal notifyCase, caseRecipients;
   var rs := caseRecipients(c);
-  FoldSaveFacts(inbox, key, rs);
-  assert notifyCase(inbox, key, c) == Std.Collections.Seq.FoldLeft((i: operations__notifications_Inbox, t: int) => operations__notifications_save(i, key, operations__notifications_Kind.SecurityCase, t), inbox, rs);
-  forall k, t
-    ensures operations__notifications_noticeExists(notifyCase(inbox, key, c), k, t)
-      == (operations__notifications_noticeExists(inbox, k, t) || (k == key && t in rs))
-  {
-    assert operations__notifications_noticeExists(Std.Collections.Seq.FoldLeft((i: operations__notifications_Inbox, t: int) => operations__notifications_save(i, key, operations__notifications_Kind.SecurityCase, t), inbox, rs), k, t)
-      == (operations__notifications_noticeExists(inbox, k, t) || (k == key && t in rs));
-  }
+  var f := (i: operations__notifications_Inbox, t: int) => operations__notifications_save(i, key, operations__notifications_Kind.SecurityCase, t);
+  FoldLeftEq((i: operations__notifications_Inbox, t: int) => operations__notifications_save(i, key, operations__notifications_Kind.SecurityCase, t), f, inbox, rs);
+  assert notifyCase(inbox, key, c) == Std.Collections.Seq.FoldLeft(f, inbox, rs);
+  FoldSaveFacts(f, inbox, key, rs);
   assert rs[0] == c.reporter;
 }
 
