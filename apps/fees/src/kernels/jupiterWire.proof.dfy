@@ -205,6 +205,8 @@ lemma ReadFacts(data: seq<int>, table: WireTable, shape: int, at: nat, nodes: in
   ensures var r := readShape(data, table, shape, at, nodes, depth); r.error == 0 && at <= |data| ==> encodeNodes(table, [r.node] + r.items) == data[at .. r.at]
   decreases (maximumDepth + 1 - depth) * 258
 {
+  hide *;
+  reveal readShape, withNode, refusal, nodeBytes, encodeNodes, unsignedShape, boolShape, bytesShape, optionShape, vecShape, arrayShape, structShape, enumShape, maximumNodes, maximumDepth, maximumCollection, boundsExceeded, truncated, collectionTooLarge, invalidBool, invalidOption, unknownVariant;
   var r := readShape(data, table, shape, at, nodes, depth);
   var n := nodes + 1;
   if n <= maximumNodes && depth <= maximumDepth {
@@ -679,7 +681,13 @@ lemma decodeJupiter_ensures(data: seq<int>, table: WireTable)
   ensures (decodeJupiter(data, table).route? ==> forall k: int :: ((0 <= k) ==> (k < |decodeJupiter(data, table).fields|) ==> (fieldShape(table, decodeJupiter(data, table).layout, k).kind == vecShape) ==> ((((0 <= decodeJupiter(data, table).fields[k].start) && ((decodeJupiter(data, table).fields[k].start + 4) <= decodeJupiter(data, table).fields[k].end)) && (decodeJupiter(data, table).fields[k].end <= |data|)) && (decodeJupiter(data, table).fields[k].value == lengthPrefix(data, decodeJupiter(data, table).fields[k].start)))))
   ensures (decodeJupiter(data, table).route? ==> (decodeJupiter(data, table).fields[table.layouts[decodeJupiter(data, table).layout].routePlan].value != 0))
 {
+  hide *;
+  reveal discriminatorBytes, maximumInstructionBytes, sizeRefused;
+  var d := decodeJupiter(data, table);
   if discriminatorBytes <= |data| && |data| <= maximumInstructionBytes {
+    assert d == decodeLayout(data, table, 0) by { reveal decodeJupiter; }
     DecodeLayoutFacts(data, table, 0);
+  } else {
+    assert d.refused? && d.error == sizeRefused by { reveal decodeJupiter; }
   }
 }

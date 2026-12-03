@@ -96,7 +96,27 @@ The spec format, naming rules and everything the tools accept are in
   background task—proceeding directly without asking—and include Studio's
   review link in chat (`<studioUrl>&view=prototypes` whenever prototypes exist
   or changed, plus the app's `Local: http://…` URL when running,
-  http://localhost:5173 unless taken).
+  http://localhost:5173 unless taken). For a phone, a scaffolded project's
+  `pnpm cli device` prints the app's address and a QR code for the same
+  Wi-Fi, runs `adb reverse` for each attached Android device, and regenerates
+  `gen/` when a spec is saved (`--https` serves it from a self-signed
+  certificate, for what a phone's browser allows only on a secure page, and
+  is refused with `--ios` or `--android`; with no network it serves
+  `127.0.0.1` alone). To see it on a device without a phone,
+  `pnpm cli device --json --host 127.0.0.1 --ios` opens it in Safari in the
+  iOS Simulator, on a server that answers this computer alone, and
+  `--android` runs `adb reverse` and opens it in Chrome in an Android
+  emulator. That was checked in a simulator and an emulator, never on a
+  phone: there a saved `.tsx` edit or design token reaches the page as a hot
+  update that keeps what was typed. A saved `.vibe` edit reaches it as a hot
+  update that `src/main.tsx` takes without running again, so the page
+  neither reloads nor loses what was typed; that was checked in desktop
+  Chromium, not yet in a simulator or emulator. Studio's App drawer shows
+  the same: while the app answers on the network, its address, QR code, and
+  the simulator and emulator commands that reuse that server; otherwise these
+  `pnpm cli device` commands. `pnpm dev` keeps the app on `localhost`. The drawer
+  was seen only in desktop Chromium: no device has opened the app from its
+  QR code or its commands.
 - **Session overrides:** "Don't stop" / "going to bed" / "run until done" /
   "be fully autonomous" → keep going.
 - **No is an acceptable answer.** Asked whether to do something, invited to add
@@ -120,8 +140,9 @@ debugging one.
   `vibestack-remote doctor` checks it end to end and `disable` undoes it.
 - **What the project needs** goes in `vibestack.json` `remote`, never where it runs:
   `memoryGb`, `cpus`, `commands.<script>` (`memoryGb`, `cpus`, `watch`, `local`,
-  `timeoutMinutes`, `stallMinutes`), `include`, `outputs`, `env`, `setup`, `setupInputs`,
-  `provision`, `start`, `node`, `timeoutMinutes`, `stallMinutes` and `detachHours`.
+  `timeoutMinutes`, `stallMinutes`), `include`, `outputs`, `lazyOutputs`, `env` (a name
+  to copy from the shell, or `NAME=value`), `setup`, `setupInputs`, `provision`,
+  `provisionInputs`, `start`, `node`, `timeoutMinutes`, `stallMinutes` and `detachHours`.
   Unknown keys are ignored when commands run, so run `vibestack-remote doctor` after
   editing the block; it checks it only in an enabled repository.
 - **An agent that itself runs in a cloud container** (Codex cloud, Claude Code on the
@@ -135,23 +156,56 @@ debugging one.
 In an enabled repository, use `pnpm`, `npx` and `pnpx` exactly as usual:
 
 - Lines starting with `[remote]` come from the runner. Files the command writes come
-  back when it exits; commit and push locally as usual.
+  back when it exits; commit and push locally as usual. Traces (`gen/traces/**`, the
+  default `remote.lazyOutputs`) stay on the box, and a `[remote] N files … stayed on the
+  box` line says so: `vsr pull 'gen/traces/<name>/**'` brings back the ones you need to
+  read (globs relative to the current directory), `vsr pull` all of them.
 - There may be no local `node_modules`: run tools through pnpm (`pnpm exec vitest`), and
   prefix any other heavy command with `vsr` (`vsr node <script>`).
 - `pnpm exec vibestack worktrees`, `clean` and `remote` manage this machine and run
   here, from a local install: `VIBESTACK_REMOTE=off pnpm install` makes one.
-- A dev server prints `[remote] http://localhost:PORT`; open that URL.
+- A dev server prints `[remote] http://localhost:PORT`; open that URL. Every command's
+  listening ports are forwarded while it runs (non-watched commands after their first 3
+  seconds), while only a watched command (a script named `dev`, `start`, `serve`,
+  `preview`, `studio`, `storybook` or `watch`, or one with `commands.<script>.watch`)
+  prints the forwarded URL and stops when you kill it. Any other command that never ends
+  (`pnpm exec vite`, `vsr node server.js`) keeps running on the box after you kill it: a
+  server listening on a port until it has written nothing for 10 minutes with no client,
+  anything else until its stall window or its timeout ends it. Stop it with `vsr cancel`.
 - `[remote] ... reserved by N run(s)` and `reconnecting` mean the command is queued for
   memory or still running: wait, do not interrupt or rerun it.
-- Exit code 75 means the runner could not start or reach the command, or that it
-  detached from it (`[remote] detached: ... keeps running on the box`): run the same
-  command again, which picks the run up where it is, then report it if it fails again.
-  A dropped connection never loses a check; the runner reconnects until it ends. Never
+- Exit code 75 is the runner's, never the command's. The `[remote]` line before it
+  says which of two cases it is:
+  - **The command keeps running** (`[remote] detached: ... keeps running on the box`,
+    after a tool timeout or a closed terminal ended the client): run the same command
+    again, or `vsr attach`, as often as it takes, until it returns the command's own
+    exit code; each time prints the run's last 400 lines, for an hour after it ended
+    (`vsr attach` for 7 days). A long check under a short
+    tool timeout exits 75 many times; that is never a failure to report. Change no
+    file in the worktree in between: the same command on changed, added or deleted
+    files (ignored files apart; a commit of the same files changes nothing) is a new
+    run that starts from the beginning and stops the one in progress (`[remote]
+    replaced run ...`), so write logs outside the worktree. Another command on changed
+    files leaves it running on a mix of both, which it says, and its files do not come
+    back. `vsr attach` follows the run whatever the files are now and prints all
+    its output (`vsr attach --tail 200`: its last 200 lines).
+    `vsr runs` lists the worktree's runs and `vsr cancel` stops one; neither starts or
+    resumes a sandbox.
+  - **The command did not run, or its run is gone** (`no box available: ...`,
+    `could not send this worktree's files`, `the box no longer has this run`): wait a
+    minute and run it once more; if it exits 75 again, report it with its `[remote]`
+    lines (`vibestack-remote doctor` says what is wrong). `[remote] not uploading ... of
+    this repository's history` is the user's to decide: report it without retrying.
+  A dropped connection never loses a check: the runner reconnects, and after 30 minutes
+  awake without the box (a sleep of this machine does not count) it detaches as above,
+  the check still running. Never
   use `VIBESTACK_REMOTE=off` for builds, tests or proofs; this machine cannot take them.
 - `[remote] the box cannot keep itself on` means the box stays on only while a command is
   connected to it: after an exit 75, run the same command again at once, each time, until
   it ends.
-- `[remote] setup failed` means fix `remote.setup` in `vibestack.json`.
+- `[remote] setup failed`, `provision failed` or `start failed` means a command of
+  `remote.setup`, `provision` or `start` in `vibestack.json` failed: the `[remote]
+  setup:`, `provision:` or `start:` line before its output names the command to fix.
 - `[remote] out of memory` means raise `remote.commands.<script>.memoryGb` in
   `vibestack.json` (`vibestack-remote stats` suggests values). When it also says the box
   is too small, the boat plan or the command's limit must change: report it.
@@ -270,8 +324,8 @@ installed the tools has `README.md` in `node_modules/vibestack/`.
 - Never run `pnpm accept unproved` unless the user asks. It lowers the
   listed obligations from proved to simulated.
 - Read each rule `review` lists, recorded or not, and make its prose and
-  Quint say the same thing. Where the project sets `"signOff": true` (as Slop
-  does), run `pnpm accept` only when the user asks, and only after that reading.
+  Quint say the same thing. Where the project sets `"signOff": true`, run
+  `pnpm accept` only when the user asks, and only after that reading.
 - Never weaken or delete a rule (`always`, `step`, `sometimes`, `leadsTo` or `law`) to
   make a check pass without telling the user which rule and why.
 - Proving obligations is your work, in `spec/<path>.proof.dfy` or
@@ -497,10 +551,14 @@ How `pnpm check` runs them, in its `tests` stage:
   both from `check`. It runs `test/**/*.test.{ts,tsx,vibe}` in Node (a test
   that needs a DOM says `// @vitest-environment happy-dom`), and
   `*.browser.test.*` in Chromium, by `vitest run --project browser` (the
-  `test:browser` script). What the tests load from the built `dist/` of a
-  workspace package they depend on, Node loads as it does an installed
-  package: untransformed, so without `import.meta.env`. Before each run it
-  writes the
+  `test:browser` script). Code the tests load from the built `dist/` of a
+  workspace package they depend on runs as Node loads an installed package,
+  not transformed by Vite: it has no `import.meta.env` and no Vite-only
+  imports such as CSS or extensionless paths, and `vi.mock`, `vi.spyOn` and
+  `vi.resetModules` do not reach inside it. A package that reaches a
+  workspace package exported from source is still transformed, so that source
+  loads once. In watch mode a rebuilt `dist/` reruns no test; the next run
+  loads it. Before each run it writes the
   [generated property tests](CONTRIBUTING.md#which-test-for-what) of
   every `src/**/*.schema.*` and `src/**/*.contract.*`, and of the Schemas
   each `gen/<name>.effect.vibe` exports; a `src/` module that yields

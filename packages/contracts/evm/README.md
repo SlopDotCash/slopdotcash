@@ -667,3 +667,71 @@ until the owner sets a poster at activation. It holds no tokens and the
 program is inactive; `workers/referral-accrual/wrangler.toml` is unchanged. The AI-assisted internal review is
 the source repository's `docs/security/referral-distributor-ai-review-2026-10-25.md`;
 it is not an audit.
+
+## Submission deposits
+
+`src/SubmissionDeposits.sol` is a separate, non-upgradeable contract with no
+proxy that holds refundable submission deposits, one per payment for a named
+item (a pull request), the EVM counterpart of
+[the Solana program](../solana/README.md#submission-deposits) (PRD section 6,
+FEE-06). It has no factory, no project id and no vault role, and the escrow
+never calls it. A deployment fixes its owner, its resolver and a reclaim delay
+from 1 second to `MAX_RECLAIM_DELAY` (365 days); the owner and the resolver
+are never the same address.
+
+- `deposit(item, token, amount, keptTo)` pulls exactly `amount` of `token`
+  from the caller and fixes, for the life of the deposit, the only two places
+  its tokens can go: back to that payer, or to the `keptTo` address. It is
+  refused while deposits are paused, for a zero amount, a zero or unusable
+  `keptTo`, a token without code, and any delivery that is not exactly
+  `amount`, so fee-on-transfer and rebasing tokens cannot deposit.
+- The resolver settles an open deposit once with `resolve(id, refund)`:
+  `refund` sends it to the payer, otherwise to `keptTo`. `resolveMany` settles
+  several in one transaction, all or nothing. The resolver chooses between
+  those two destinations and nothing else.
+- Nobody else can move a deposit. If it stays unresolved, the payer calls
+  `reclaim(id)` after `reclaimDelay` and takes it back without anyone's help.
+  `deposits(id)` returns the record, `reclaimableAt(id)` when the payer may
+  reclaim, and `openTotal(token)` the sum of the open deposits of a token.
+- The owner replaces the resolver, pauses and resumes new deposits, and hands
+  over ownership in two steps. Pausing never blocks `resolve` or `reclaim`,
+  and no owner or resolver action sends a deposit anywhere but its payer or
+  its `keptTo`.
+- The contract keeps no list of accepted tokens, amounts or kept addresses;
+  that check is off chain, and a deposit that fails it is refunded by the
+  resolver or reclaimed by its payer. Tokens sent to it without `deposit`
+  belong to no deposit and cannot be moved by anyone. All timing uses
+  `block.timestamp`.
+
+`script/DeploySubmissionDeposits.sol` fixes the reclaim delay at 30 days;
+`script/DeploySubmissionDepositsBase.s.sol` and
+`script/DeploySubmissionDepositsRobinhood.s.sol` run it on Base (chain id
+8453) and Robinhood Chain (chain id 4663), and `script/DeployStandingDeposits.sol`
+deploys a second instance on Robinhood Chain with the 365-day delay for
+standing deposits (PRD section 5, "Standing deposit", and section 6, FEE-08).
+The submission-fee deployments of 19 November 2026 share the address
+`0xDe40B32A4156ABC2A05987367966d994BcFbf8D8` on both chains, and the
+standing-deposit deployment of 24 November 2026 is at
+`0x446604d5c3Cc99c60CCE3d5C4357BC60f5b45993`;
+[the deployment record](../DEPLOY-MAINNET.md#submission-fee-deposit-contracts-19-november-2026)
+holds the transactions, blocks, roles and read-back values. The steps are the
+[source repository's deployment runbook](../../../docs/submission-deposits-deploy-runbook.md).
+A deployment collects no fee; since 21 November 2026 the submission-fee
+Worker's resolver has been live and signs refunds and kept fees.
+
+`test/SubmissionDeposits.t.sol` covers the constructor refusals, the deposit
+record, every refused deposit (short, excess, false return, missing allowance,
+non-token), amounts beyond `uint64`, the two fixed destinations, single
+resolution, resolver-only settlement, `resolveMany` all-or-nothing, reclaim by
+the payer only after the delay, pausing that never blocks `resolve` or
+`reclaim`, an owner who cannot touch a deposit, two-step ownership, tokens
+sent without a deposit, and reentrancy from hostile tokens and callers.
+`test/SubmissionDepositsInvariant.t.sol` runs random payer, resolver, owner
+and passer-by sequences over two tokens and checks that the contract holds
+exactly the open deposits of each token and that every rule above holds.
+`test/SubmissionDepositsDeploy.t.sol` and `test/StandingDepositsDeploy.t.sol`
+cover the deployment scripts: the named chains and delays, reported values,
+refusals of other chains and of missing or shared roles, and the pinned
+mainnet address and runtime code hash. The AI-assisted internal review is the
+[source repository's](../../../docs/submission-deposits-ai-review-2026-11-18.md);
+it is not an audit.

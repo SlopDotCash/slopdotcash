@@ -2,7 +2,7 @@
 import { deploymentOrigins, tierOf } from "@repo/platform/config"
 import type { TokenRefusal } from "@repo/platform/github"
 import type { Job } from "@repo/platform/worker"
-import { type GitHubAnswer, type Health, Machine, type Observation, type RenewalResult, type Renewer, type Skip, canRenew, initial, machine, observedAt, renew } from "../../gen/operations__intakeHealth.effect.vibe"
+import { type GitHubAnswer, type Health, Machine, type Observation, Rejected, type RenewalResult, type Renewer, type Skip, canRenew, initial, machine, observedAt, renew, renewerAllowed } from "../../gen/operations__intakeHealth.effect.vibe"
 import { intakeVerdict } from "./facts.vibe"
 import { recordObservation, storedObservation } from "./store.vibe"
 import { signedIn } from "../sender.auth.vibe"
@@ -46,29 +46,45 @@ export effect function observedHealth() {
 }
 
 export effect function advanceClock(now: number, by: Renewer) {
-  return try (try Machine).send({ type: "advanceClock", now }, signedIn(by))
+  const health = try Machine
+  const event = { type: "advanceClock", now } as const
+  if (by !== "PlatformClock") throw new Rejected({ event, state: try health.get(), by })
+  return try health.send(event, signedIn(by))
 }
 
 export effect function startRead(withToken: boolean, by: Renewer) {
-  return try (try Machine).send({ type: "startRead", withToken }, signedIn(by))
+  const health = try Machine
+  const event = { type: "startRead", withToken } as const
+  if (!renewerAllowed(by)) throw new Rejected({ event, state: try health.get(), by })
+  return try health.send(event, signedIn(by))
 }
 
 export effect function rejectToken(by: Renewer) {
-  return try (try Machine).send({ type: "rejectToken" }, signedIn(by))
+  const health = try Machine
+  const event = { type: "rejectToken" } as const
+  if (!renewerAllowed(by)) throw new Rejected({ event, state: try health.get(), by })
+  return try health.send(event, signedIn(by))
 }
 
 export effect function failWrite(by: Renewer) {
-  return try (try Machine).send({ type: "failWrite" }, signedIn(by))
+  const health = try Machine
+  const event = { type: "failWrite" } as const
+  if (!renewerAllowed(by)) throw new Rejected({ event, state: try health.get(), by })
+  return try health.send(event, signedIn(by))
 }
 
 export effect function watchHealth(by: Renewer) {
-  return try (try Machine).send({ type: "watch" }, signedIn(by))
+  const health = try Machine
+  const event = { type: "watch" } as const
+  if (by !== "HealthWatch") throw new Rejected({ event, state: try health.get(), by })
+  return try health.send(event, signedIn(by))
 }
 
 export effect function settleRenewal(answer: GitHubAnswer, readAt: number, by: Renewer) {
   const health = try Machine
   const current = try health.get()
   const event = { type: "renew", answer, readAt } as const
+  if (!renewerAllowed(by)) throw new Rejected({ event, state: current, by })
   if (!canRenew(current, answer, readAt, by)) return try health.send(event, signedIn(by))
   const next = renew(current, answer, readAt, by)
   const observation = next.observation

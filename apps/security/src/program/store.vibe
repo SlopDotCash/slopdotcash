@@ -32,7 +32,7 @@ export effect function configuredProgram(projectId: string) {
 export effect function programOf(projectId: string) {
   const revisions = try rows(RevisionRow, sql`SELECT revision, manifest, actor_github_id, created_at FROM project_revisions WHERE project_id = ${projectId} ORDER BY revision`)
   const roles = try Roles
-  let program = try configuredProgram(projectId)
+  let program: Program = try configuredProgram(projectId)
   let terms: unknown = undefined
   let manifest: unknown = undefined
   for (const row of revisions) {

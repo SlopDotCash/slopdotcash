@@ -138,7 +138,7 @@ effect function paidRecord(event: FinalizedPaymentEvent, evidence: string) {
 
 function samePayout(left: PaidEvent, right: PaidEvent) {
   return left.transaction === right.transaction && left.index === right.index && left.destination === right.destination && left.block === right.block
-    && left.obligation === right.obligation && left.gross === right.gross && left.fee === right.fee && left.net === right.net
+    && left.obligation === right.obligation && equalAmounts(left.gross, right.gross) && equalAmounts(left.fee, right.fee) && equalAmounts(left.net, right.net)
 }
 
 effect function paidWrites(deployment: PaymentDeployment, reservation: Reservation, record: PaidRecord, insert: { readonly network: string; readonly evidence: string } | undefined, observedAt: string) {
