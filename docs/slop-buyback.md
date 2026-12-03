@@ -4,8 +4,8 @@ Owner decision, 10 November 2026 ([PRD section 6](slop-product-requirements.md#s
 Half of all fee income buys SLOP on Robinhood Chain. The SLOP stays in the
 Robinhood Chain fee wallet, and half of it is then burned. This document
 records the research, the contract review, the design, the state models and
-the local evidence. The operating instructions are in the
-[fee-converter guide](../workers/fee-converter/README.md#slop-buyback).
+the local evidence. The buyback rules are in the
+[SLOP buyback spec](../spec/fees/buyback.md).
 
 `BUYBACK_MODE` is `live` in the production Worker configuration from
 `2026-11-12T00:00:00.000Z`, by operator decision of 12 November 2026, and `off`
