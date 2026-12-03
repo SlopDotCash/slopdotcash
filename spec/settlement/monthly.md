@@ -351,7 +351,13 @@ project's pledge, leaves changes open (development `8660a6121`,
 `backend/payments/monthly.ts`, the change write). The reviewed closeout
 month accepts no change at all (409 `closeout_allocations_fixed`). A change at or above the contributor's
 proposed amount is private: it is kept in the change journal for disputes
-and reconciliation and needs no reason.
+and reconciliation and needs no reason. A refused change names the first of
+these reasons that holds: a banned account (`account_banned`), a stale project
+revision (`project_changed`) or missing owner authority, the cutoff
+(`cutoff_passed`), then another change since the owner's read
+(`allocations_changed`). A write that missed the cutoff is told so even when
+it also read an older sequence (`changeRefusal`, development
+`backend/payments/monthly.ts`, the change write).
 
 ```quint
 pure def manages(fact: AuthorityFact, m: Monthly): bool =
@@ -368,6 +374,18 @@ pure def changeAllowed(m: Monthly, actor: int, amount: M::Amount, expectedSequen
     and M::compareAmounts(A::allocatedTotal(replaceShare(m.shares, actor, amount)), m.cap) <= 0
     and not(freezesAtCutoff(m) and m.now >= cutoff(m)) and m.earlyCloseAt == 0
 pure def freezesAtCutoff(m: Monthly): bool = m.automatic or pledgeKeepsMonth(m)
+type ChangeRefusal = ChangeByBannedAccount | ChangeUnderChangedProject | ChangeWithoutOwner | ChangeAfterCutoff | ChangeOfChangedAllocations | ChangeOtherwiseInvalid
+pure def changeRefusal(m: Monthly, expectedSequence: int, fact: AuthorityFact): ChangeRefusal =
+  if (fact.banned) ChangeByBannedAccount
+  else if (not(manages(fact, m))) (if (fact.revision != m.eligibility.revision) ChangeUnderChangedProject else ChangeWithoutOwner)
+  else if (freezesAtCutoff(m) and m.now >= cutoff(m)) ChangeAfterCutoff
+  else if (expectedSequence != m.sequence) ChangeOfChangedAllocations
+  else ChangeOtherwiseInvalid
+pure def lawCutoffPrecedesStaleRead(m: Monthly, expectedSequence: int, fact: AuthorityFact): bool =
+  (manages(fact, m) and freezesAtCutoff(m) and m.now >= cutoff(m)) implies changeRefusal(m, expectedSequence, fact) == ChangeAfterCutoff
+pure def lawStaleReadBeforeCutoffIsChangedAllocations(m: Monthly, expectedSequence: int, fact: AuthorityFact): bool =
+  (manages(fact, m) and not(freezesAtCutoff(m) and m.now >= cutoff(m)) and expectedSequence != m.sequence)
+    implies changeRefusal(m, expectedSequence, fact) == ChangeOfChangedAllocations
 pure def canAdjust(m: Monthly, actor: int, amount: M::Amount, expectedSequence: int, fact: AuthorityFact): bool =
   changeAllowed(m, actor, amount, expectedSequence, fact) and not(belowProposal(m, actor, amount))
 pure def adjust(m: Monthly, actor: int, amount: M::Amount, expectedSequence: int, fact: AuthorityFact): Monthly =

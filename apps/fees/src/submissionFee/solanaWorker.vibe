@@ -793,7 +793,7 @@ function makeSolanaReader(transport: SolanaTransport) {
   }
 
   effect function proveSettlement(tx: unknown, signature: string, row: TrackedSolanaDeposit) {
-    const parsed = submissionSettlement(tx, config.programId, row.account)
+    const parsed = submissionSettlement(tx, config.programId, row.account, row.depositId)
     if (!parsed.ok) throw refused(parsed.issue)
     if (parsed.settlement === null) return null
     const settled = parsed.settlement
@@ -837,7 +837,7 @@ function makeSolanaReader(transport: SolanaTransport) {
           budget.reads -= 1
           const tx = try getTransaction(entry.signature)
           if (tx === null) return { done: false, before, candidate } satisfies SolanaSearchStep
-          const checked = submissionSettlement(tx, config.programId, row.account)
+          const checked = submissionSettlement(tx, config.programId, row.account, row.depositId)
           if (!checked.ok) throw refused(checked.issue)
           if (checked.settlement !== null) candidate = entry.signature
         }

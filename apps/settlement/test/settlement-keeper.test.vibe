@@ -737,6 +737,10 @@ layer(Layer.mergeAll(Layer.provideMerge(Started, Layer.merge(webCrypto, NodeServ
     try promise(() => escrow.chain.mine())
     const early = try keeperRun(text)
     clock.advance(601_000)
+    const unactivated = try keeperRun(try Effect.try(() => JSON.stringify({ ...JSON.parse(text) as Record<string, unknown>, replacementActivated: undefined })))
+    const unactivatedRecord = try journal(recordOf(`fee-bump:${original?.transaction_id ?? ""}`))
+    const unactivatedReplacements = (unactivatedRecord as { readonly replacements?: ReadonlyArray<unknown> } | undefined)?.replacements?.length ?? 0
+    clock.advance(601_000)
     const tight = try keeperRun(try operatorConfig(escrow.chain.url, { perTransaction: original?.maximum ?? "1" }))
     const steps: Array<string | undefined> = []
     for (let step = 0; step < 6; step += 1) {
@@ -760,6 +764,7 @@ layer(Layer.mergeAll(Layer.provideMerge(Started, Layer.merge(webCrypto, NodeServ
     try same({
       first: outcomeOf(first, id)?.state,
       early: outcomeOf(early, id)?.state,
+      unactivated: [outcomeOf(unactivated, id), unactivatedReplacements],
       tight: outcomeOf(tight, id),
       steps: steps.at(-1),
       replaced: replacements.length,
@@ -771,6 +776,7 @@ layer(Layer.mergeAll(Layer.provideMerge(Started, Layer.merge(webCrypto, NodeServ
     }, {
       first: "submitted",
       early: "submitted",
+      unactivated: [{ state: "waiting", error: "max fee per gas less than block base fee" }, 0],
       tight: { state: "waiting", error: "Fee replacement waits: Fee replacement is outside the keeper budget" },
       steps: "Fee replacement cap reached; journaled attempts wait for a lower network fee",
       replaced: 5,
