@@ -12,6 +12,7 @@ interface Answer {
   readonly status: number
   readonly cache: string | null
   readonly control: string | null
+  readonly modified: string | null
   readonly body: unknown
 }
 
@@ -92,7 +93,7 @@ const Started = Layer.effect(Storage, effect {
         body: init.body === undefined ? undefined : JSON.stringify(init.body),
       })
       const type = response.headers.get("content-type") ?? ""
-      return { status: response.status, cache: response.headers.get("x-slop-cache"), control: response.headers.get("cache-control"), body: type.startsWith("application/json") ? await response.json() : await response.text() }
+      return { status: response.status, cache: response.headers.get("x-slop-cache"), control: response.headers.get("cache-control"), modified: response.headers.get("last-modified"), body: type.startsWith("application/json") ? await response.json() : await response.text() }
     }),
   }
 })
@@ -171,20 +172,28 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     }))
   })
 
-  it.effect('The edge cache serves a public list with the cache-control of its miss until the enforcement generation changes (spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed")', () => effect {
+  it.effect('The edge cache serves a public list with the cache-control of its miss until the enforcement generation changes and answers an unchanged hit revalidation with 304 (spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed")', () => effect {
     const storage = try Storage
     const at = (generation: number) => storage.request("/cached/projects", { headers: { "x-generation": String(generation) } })
     const [miss, hit, changed, kept] = [try at(1), try at(1), try at(2), try at(2)]
     const [plain, plainAgain] = [try storage.request("/uncached/projects"), try storage.request("/uncached/projects")]
     const [vaultMiss, vaultHit] = [try storage.request("/cached/vault"), try storage.request("/cached/vault")]
+    const since = (at: string | null) => ({ "if-modified-since": at ?? "" })
+    const same = try storage.request("/cached/projects", { headers: { "x-generation": "1", ...since(hit.modified) } })
+    const stale = try storage.request("/cached/projects", { headers: { "x-generation": "2", ...since(new Date(Date.parse(kept.modified ?? "") - 1000).toUTCString()) } })
+    const ignored = try storage.request("/cached/projects", { headers: { "x-generation": "1", ...since(hit.modified), "if-none-match": "\"v1\"" } })
+    const bumpedSameSecond = try storage.request("/cached/projects", { headers: { "x-generation": "3", ...since(hit.modified) } })
+    const plainSame = try storage.request("/uncached/projects", { headers: since(plain.modified) })
     try Effect.try(() => assert.deepStrictEqual({
       caches: [miss.cache, hit.cache, changed.cache, kept.cache, plain.cache, plainAgain.cache, vaultMiss.cache, vaultHit.cache],
       sameBody: [hit.body === miss.body, changed.body === miss.body, kept.body === changed.body, plainAgain.body === plain.body, vaultHit.body === vaultMiss.body],
       controls: [miss.control, hit.control, plain.control, vaultMiss.control, vaultHit.control],
+      revalidated: [same.status, same.cache, same.body, same.control, stale.status, stale.cache, stale.body === kept.body, ignored.status, bumpedSameSecond.status, bumpedSameSecond.cache, plainSame.status, plainSame.cache],
     }, {
       caches: ["miss", "hit", "miss", "hit", "miss", "miss", "miss", "hit"],
       sameBody: [true, false, true, false, true],
       controls: ["public, max-age=0, s-maxage=30", "public, max-age=0, s-maxage=30", "public, max-age=0, s-maxage=30", "public, max-age=60, s-maxage=60", "public, max-age=60, s-maxage=60"],
+      revalidated: [304, "hit", "", "public, max-age=0, s-maxage=30", 200, "hit", true, 200, 200, "miss", 200, "miss"],
     }))
   })
 
