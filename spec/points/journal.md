@@ -709,7 +709,7 @@ the next: it keeps its credit until a newer assessment supersedes it or an
 assessed record of the source itself absorbs it, and any award the snapshot
 offers for that source in its own unit (the ordinary minimum) is neither
 credited nor allowed to absorb the joint unit (`jointStands`), and neither is
-its trace doubling, so the joint unit's doubling stands with it. Any edit or
+its trace doubling, so the joint unit's doubling stands with it. A re-assessment that then goes stale again does not un-decide the joint: the joint is decided by any earlier value record for the source, not only by the latest record digest, so a newer digest alone never withdraws its credit. Any edit or
 comment on any pull request of the group makes its decision stale, so
 withdrawing the credit then would let anyone take a contributor's accepted
 work to zero (operator decision, 3 December 2026).

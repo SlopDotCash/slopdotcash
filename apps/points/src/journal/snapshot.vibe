@@ -751,10 +751,9 @@ export effect function applySnapshot(store: Store, repositories: Repositories, s
   }
   effect function standingJoint(award: Award) {
     const row = coverage.get(award.sourceId)
-    const record = `value:${row?.recordDigest ?? ""}`
     let decided = false
     for (const prior of merges.get(sourceKey(award.projectId, award.sourceId)) ?? []) {
-      if (prior.award.amount > 0 && prior.decision?.sourceId === record && (try unitNameOf(prior.award)) !== ownUnit(prior.award.projectId, prior.award.sourceId)) decided = true
+      if (prior.award.amount > 0 && prior.decision?.sourceId.startsWith("value:") === true && (try unitNameOf(prior.award)) !== ownUnit(prior.award.projectId, prior.award.sourceId)) decided = true
     }
     return jointStands(coverageStates[row?.status ?? ""] ?? "CoverageMissing", decided)
   }
