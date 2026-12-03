@@ -28,7 +28,7 @@ lemma RNRouteSaveStep(inbox: operations__notifications_Inbox, key: int, t: int, 
       n.kind.SecurityCase? && n.key == key && n.recipient == t)
 {
   hide *;
-  reveal operations__notifications_save, operations__notifications_newNotice, operations__notifications_canSave, operations__notifications_alwaysChannelByKind, operations__notifications_alwaysNoticeIdentity, operations__notifications_stepNoticesPermanent, operations__notifications_notice, operations__notifications_noNotice, operations__notifications_securityKind, operations__notifications_categoryOf, operations__notifications_noticeExists, operations__notifications_nthOr0_operations__notifications;
+  reveal operations__notifications_save, operations__notifications_newNotice, operations__notifications_canSave, operations__notifications_alwaysChannelByKind, operations__notifications_alwaysNoticeIdentity, operations__notifications_stepNoticesPermanent, operations__notifications_notice, operations__notifications_nthOr0_operations__notifications, operations__notifications_noNotice, operations__notifications_securityKind, operations__notifications_categoryOf, operations__notifications_noticeExists;
   var after := operations__notifications_save(inbox, key, operations__notifications_Kind.SecurityCase, t);
   if !operations__notifications_noticeExists(inbox, key, t) {
     var added := operations__notifications_newNotice(inbox, key, operations__notifications_Kind.SecurityCase, t, 0);
@@ -163,7 +163,7 @@ lemma route_ensures(r: ReportNotices, seenRevision: int)
       }
     }
     assert alwaysBodiesMatchVersions(after) && alwaysBodiesBoundToRecords(after) && alwaysAdviceUsesReceiptExclusions(after) && alwaysCanonicalIsEarliestBindingCopy(after) by {
-      reveal alwaysBodiesMatchVersions, alwaysBodiesBoundToRecords, alwaysAdviceUsesReceiptExclusions, alwaysCanonicalIsEarliestBindingCopy, security__journey_alwaysAdviceUsesReceiptExclusions, security__journey_alwaysNothingBeforeReceipt, security__journey_received, nthOr0_security__reportNotices;
+      reveal alwaysBodiesMatchVersions, alwaysBodiesBoundToRecords, alwaysAdviceUsesReceiptExclusions, alwaysCanonicalIsEarliestBindingCopy, security__journey_alwaysAdviceUsesReceiptExclusions, security__journey_alwaysNothingBeforeReceipt, security__journey_received;
     }
     assert alwaysUnverifiableKeepsCase(after) && alwaysVerifiedReceiptLinksRetainedCase(after) && alwaysDirectCaseChecked(after) && alwaysDirectCaseSeparate(after) && stepCanonicalFixed(r, after) && stepForwardingKeepsSlopReceipt(r, "route", after) by {
       reveal alwaysUnverifiableKeepsCase, alwaysVerifiedReceiptLinksRetainedCase, alwaysDirectCaseChecked, alwaysDirectCaseSeparate, stepCanonicalFixed, stepForwardingKeepsSlopReceipt, forwardingStep, security__journey_alwaysSendFollowsReceipt, security__journey_alwaysCaseHoldsReceiptTerms, security__journey_received, security__forwarding_stepCanonicalFixed;
@@ -249,7 +249,7 @@ lemma RNForwardingFrame(r: ReportNotices, via: string, after: ReportNotices)
     reveal alwaysInboxChannels, alwaysReceiptNoticeAtomic, alwaysOwnerNoticeRouted, receiptNoticeKey, receiptKey, directNoticeKey, caseReporter;
   }
   assert alwaysBodiesMatchVersions(after) && alwaysBodiesBoundToRecords(after) && alwaysDirectCaseChecked(after) by {
-    reveal alwaysBodiesMatchVersions, alwaysBodiesBoundToRecords, alwaysDirectCaseChecked, nthOr0_security__reportNotices;
+    reveal alwaysBodiesMatchVersions, alwaysBodiesBoundToRecords, alwaysDirectCaseChecked;
   }
   assert stepNoticesPermanent(r, after) && stepReceiptNoticeNeedsReceipt(r, after) && stepOwnerNoticeNeedsQualification(r, after) && stepOutageKeepsCases(r, after) && stepForwardingKeepsSlopReceipt(r, via, after) by {
     reveal stepNoticesPermanent, stepReceiptNoticeNeedsReceipt, stepOwnerNoticeNeedsQualification, stepOutageKeepsCases, stepForwardingKeepsSlopReceipt, sameReceipt, alwaysReceiptNoticeAtomic, receiptNoticeKey, receiptKey, caseReporter, security__intake_alwaysReceivedHasReceipt, security__journey_received, operations__notifications_stepNoticesPermanent;

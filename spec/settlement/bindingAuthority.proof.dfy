@@ -13,7 +13,7 @@ lemma ActorStateBridge(b: Bindings, actor: int)
       noActor.(actor := actor))
 {
   hide *;
-  reveal actorState, ProofLib.Filter, nthOr0_settlement__bindingAuthority;
+  reveal actorState, nthOr0_settlement__bindingAuthority, ProofLib.Filter;
 }
 
 lemma ActorsDistinctFromUnique(b: Bindings)
@@ -328,6 +328,24 @@ lemma SameCurrentHistoryPreserves(b: Bindings, after: Bindings, ab: ActorBinding
   }
 }
 
+lemma CurrentInHistoryParts(b: Bindings)
+  requires alwaysCurrentInHistory(b)
+  ensures forall a :: a in b.actors && a.current.version != 0 ==> (a.current.actor == a.actor && a.current in b.history)
+  ensures forall h :: h in b.history ==> (h.actor > 0 && h.version > 0 && (exists a :: a in b.actors && a.actor == h.actor && h.version <= a.current.version && (h.version == a.current.version ==> h == a.current)))
+{
+  hide *;
+  reveal alwaysCurrentInHistory;
+}
+
+lemma CurrentInHistoryBuild(b: Bindings)
+  requires forall a :: a in b.actors && a.current.version != 0 ==> (a.current.actor == a.actor && a.current in b.history)
+  requires forall h :: h in b.history ==> (h.actor > 0 && h.version > 0 && (exists a :: a in b.actors && a.actor == h.actor && h.version <= a.current.version && (h.version == a.current.version ==> h == a.current)))
+  ensures alwaysCurrentInHistory(b)
+{
+  hide *;
+  reveal alwaysCurrentInHistory;
+}
+
 lemma BindHistoryPreserves(b: Bindings, after: Bindings, ab: ActorBinding, bound: Binding, updated: ActorBinding)
   requires alwaysActorsUnique(b)
   requires alwaysCurrentInHistory(b)
@@ -342,189 +360,45 @@ lemma BindHistoryPreserves(b: Bindings, after: Bindings, ab: ActorBinding, bound
   ensures alwaysCurrentInHistory(after)
 {
   hide *;
-  reveal alwaysCurrentInHistory, noActor, noBinding;
+  reveal noActor, noBinding;
   ActorStateInOrMissing(b, updated.actor);
-  forall a | a in after.actors && a.current.version > 0
-    ensures a.current.actor == a.actor && a.current in after.history
-  {
-    if a == updated {
-      assert bound in after.history;
-    }
-  }
-  forall h | h in after.history
-    ensures h.actor > 0 && h.version > 0 &&
-      exists a :: a in after.actors && a.actor == h.actor && h.version <= a.current.version &&
-        (h.version == a.current.version ==> h == a.current)
-  {
-    if h == bound {
-      assert updated in after.actors && updated.actor == h.actor && h.version == updated.current.version && h == updated.current;
-    } else {
-      assert h in b.history;
-      var a :| a in b.actors && a.actor == h.actor && h.version <= a.current.version &&
-        (h.version == a.current.version ==> h == a.current);
-      if a.actor == updated.actor {
-        assert a == ab;
-        assert h.version <= ab.current.version < updated.current.version;
-        assert updated in after.actors;
+  CurrentInHistoryParts(b);
+  assert forall a :: a in after.actors && a.current.version != 0 ==> (a.current.actor == a.actor && a.current in after.history) by {
+    forall a | a in after.actors && a.current.version != 0
+      ensures a.current.actor == a.actor && a.current in after.history
+    {
+      if a == updated {
+        assert bound in after.history;
       } else {
-        assert a in after.actors;
+        assert a in b.actors;
+        assert a.current in b.history;
+        assert a.current in after.history;
       }
     }
   }
-}
-
-lemma CancelHistoryRetainedAndSafe(b: Bindings, after: Bindings, actor: int, expectedVersion: int, ab: ActorBinding, cancelled: Binding, updated: ActorBinding)
-  requires alwaysActorsUnique(b)
-  requires alwaysCurrentInHistory(b)
-  requires alwaysSolanaDestinationsSafe(b)
-  requires ab == actorState(b, actor) && ab in b.actors && ab.actor == actor
-  requires ab.current.version > 0 && ab.current.version == expectedVersion
-  requires cancelled == ab.current.(cancelled := true)
-  requires updated.actor == actor && updated.current == cancelled
-  requires after.chain == b.chain && after.project == b.project && after.vault == b.vault
-  requires after.history == seq(|b.history|, i requires 0 <= i < |b.history| => if b.history[i].actor == actor && b.history[i].version == expectedVersion then cancelled else b.history[i])
-  ensures alwaysSolanaDestinationsSafe(after)
-  ensures stepHistoryRetained(b, after)
-{
-  hide *;
-  reveal alwaysCurrentInHistory, alwaysSolanaDestinationsSafe;
-  ActorStateInOrMissing(b, actor);
-  forall i | 0 <= i < |b.history|
-    ensures var h := b.history[i]; var n := after.history[i];
-      n.actor == h.actor && n.version == h.version && n.destination == h.destination &&
-      n.claimDigest == h.claimDigest && n.activatesAt == h.activatesAt &&
-      (b.chain.SolanaChain? ==> n.destination != b.project && n.destination != b.vault)
-  {
-    var h := b.history[i];
-    if h.actor == actor && h.version == expectedVersion {
-      var a :| a in b.actors && a.actor == h.actor && h.version <= a.current.version &&
-        (h.version == a.current.version ==> h == a.current);
-      assert a == ab by { reveal alwaysActorsUnique; }
-      assert h == ab.current;
-      assert after.history[i] == cancelled;
-    } else {
-      assert after.history[i] == h;
+  assert forall h :: h in after.history ==> (h.actor > 0 && h.version > 0 && (exists a :: a in after.actors && a.actor == h.actor && h.version <= a.current.version && (h.version == a.current.version ==> h == a.current))) by {
+    forall h | h in after.history
+      ensures h.actor > 0 && h.version > 0 &&
+        exists a :: a in after.actors && a.actor == h.actor && h.version <= a.current.version &&
+          (h.version == a.current.version ==> h == a.current)
+    {
+      if h == bound {
+        assert updated in after.actors && updated.actor == h.actor && h.version == updated.current.version && h == updated.current;
+      } else {
+        assert h in b.history;
+        var a :| a in b.actors && a.actor == h.actor && h.version <= a.current.version &&
+          (h.version == a.current.version ==> h == a.current);
+        if a.actor == updated.actor {
+          assert a == ab;
+          assert h.version <= ab.current.version < updated.current.version;
+          assert updated in after.actors;
+        } else {
+          assert a in after.actors;
+        }
+      }
     }
   }
-  HistoryRetainedByIndex(b, after);
-}
-
-lemma AlwaysCurrentInHistoryIntro(after: Bindings)
-  requires forall a :: a in after.actors ==> a.current.version == 0 || (a.current.actor == a.actor && a.current in after.history)
-  requires forall h :: h in after.history ==> h.actor > 0 && h.version > 0 && exists a :: a in after.actors && a.actor == h.actor && h.version <= a.current.version && (h.version == a.current.version ==> h == a.current)
-  ensures alwaysCurrentInHistory(after)
-{
-  hide *;
-  reveal alwaysCurrentInHistory;
-}
-
-lemma CurrentHistoryActorPresent(b: Bindings, a: ActorBinding)
-  requires alwaysCurrentInHistory(b) && a in b.actors && a.current.version != 0
-  ensures a.current.actor == a.actor && a.current in b.history
-{
-  hide *;
-  reveal alwaysCurrentInHistory;
-}
-
-lemma CurrentHistoryEntryActor(b: Bindings, h: Binding) returns (a: ActorBinding)
-  requires alwaysCurrentInHistory(b) && h in b.history
-  ensures h.actor > 0 && h.version > 0 && a in b.actors && a.actor == h.actor && h.version <= a.current.version && (h.version == a.current.version ==> h == a.current)
-{
-  hide *;
-  reveal alwaysCurrentInHistory;
-  a :| a in b.actors && a.actor == h.actor && h.version <= a.current.version && (h.version == a.current.version ==> h == a.current);
-}
-
-lemma CancelHistoryCurrentInHistory(b: Bindings, after: Bindings, actor: int, expectedVersion: int, ab: ActorBinding, cancelled: Binding, updated: ActorBinding)
-  requires alwaysCurrentInHistory(b)
-  requires ab in b.actors && ab.actor == actor
-  requires ab.current.version > 0 && ab.current.version == expectedVersion
-  requires cancelled == ab.current.(cancelled := true)
-  requires updated.actor == actor && updated.current == cancelled
-  requires forall a :: a in after.actors ==> a == updated || (a in b.actors && a.actor != actor)
-  requires after.history == seq(|b.history|, i requires 0 <= i < |b.history| => if b.history[i].actor == actor && b.history[i].version == expectedVersion then cancelled else b.history[i])
-  ensures forall a :: a in after.actors ==> a.current.version == 0 || (a.current.actor == a.actor && a.current in after.history)
-{
-  hide *;
-  forall a | a in after.actors && a.current.version != 0
-    ensures a.current.actor == a.actor && a.current in after.history
-  {
-    if a == updated {
-      CurrentHistoryActorPresent(b, ab);
-      var idx :| 0 <= idx < |b.history| && b.history[idx] == ab.current;
-      assert after.history[idx] == cancelled;
-    } else {
-      assert a in b.actors && a.actor != actor;
-      CurrentHistoryActorPresent(b, a);
-      var idx :| 0 <= idx < |b.history| && b.history[idx] == a.current;
-      assert after.history[idx] == a.current;
-    }
-  }
-}
-
-lemma CancelHistoryEntryAt(b: Bindings, after: Bindings, actor: int, expectedVersion: int, ab: ActorBinding, cancelled: Binding, updated: ActorBinding, i: int)
-  requires alwaysActorsUnique(b)
-  requires alwaysCurrentInHistory(b)
-  requires ab in b.actors && ab.actor == actor
-  requires ab.current.version > 0 && ab.current.version == expectedVersion
-  requires cancelled == ab.current.(cancelled := true)
-  requires updated.actor == actor && updated.current == cancelled
-  requires updated in after.actors
-  requires forall a :: a in b.actors && a.actor != actor ==> a in after.actors
-  requires 0 <= i < |b.history| && |after.history| == |b.history|
-  requires after.history[i] == (if b.history[i].actor == actor && b.history[i].version == expectedVersion then cancelled else b.history[i])
-  ensures var n := after.history[i];
-    n.actor > 0 && n.version > 0 &&
-    exists a :: a in after.actors && a.actor == n.actor && n.version <= a.current.version &&
-      (n.version == a.current.version ==> n == a.current)
-{
-  hide *;
-  var h := b.history[i];
-  var n := after.history[i];
-  assert h in b.history;
-  var a := CurrentHistoryEntryActor(b, h);
-  if a.actor == actor {
-    assert a == ab by {
-      ActorsDistinctFromUnique(b);
-      var i1 :| 0 <= i1 < |b.actors| && b.actors[i1] == a;
-      var i2 :| 0 <= i2 < |b.actors| && b.actors[i2] == ab;
-      assert i1 == i2;
-    }
-    assert updated in after.actors;
-    if h.version == expectedVersion {
-      assert n == cancelled == updated.current;
-    } else {
-      assert n == h && h.version < expectedVersion == updated.current.version;
-    }
-  } else {
-    assert a in after.actors && n == h;
-  }
-}
-
-lemma CancelHistoryEntriesInActors(b: Bindings, after: Bindings, actor: int, expectedVersion: int, ab: ActorBinding, cancelled: Binding, updated: ActorBinding)
-  requires alwaysActorsUnique(b)
-  requires alwaysCurrentInHistory(b)
-  requires ab in b.actors && ab.actor == actor
-  requires ab.current.version > 0 && ab.current.version == expectedVersion
-  requires cancelled == ab.current.(cancelled := true)
-  requires updated.actor == actor && updated.current == cancelled
-  requires updated in after.actors
-  requires forall a :: a in b.actors && a.actor != actor ==> a in after.actors
-  requires after.history == seq(|b.history|, i requires 0 <= i < |b.history| => if b.history[i].actor == actor && b.history[i].version == expectedVersion then cancelled else b.history[i])
-  ensures forall n :: n in after.history ==>
-    n.actor > 0 && n.version > 0 &&
-    exists a :: a in after.actors && a.actor == n.actor && n.version <= a.current.version &&
-      (n.version == a.current.version ==> n == a.current)
-{
-  hide *;
-  forall n | n in after.history
-    ensures n.actor > 0 && n.version > 0 &&
-      exists a :: a in after.actors && a.actor == n.actor && n.version <= a.current.version &&
-        (n.version == a.current.version ==> n == a.current)
-  {
-    var i :| 0 <= i < |after.history| && after.history[i] == n;
-    CancelHistoryEntryAt(b, after, actor, expectedVersion, ab, cancelled, updated, i);
-  }
+  CurrentInHistoryBuild(after);
 }
 
 lemma CancelHistoryPreserves(b: Bindings, after: Bindings, actor: int, expectedVersion: int, ab: ActorBinding, cancelled: Binding, updated: ActorBinding)
@@ -545,10 +419,76 @@ lemma CancelHistoryPreserves(b: Bindings, after: Bindings, actor: int, expectedV
   ensures stepHistoryRetained(b, after)
 {
   hide *;
-  CancelHistoryRetainedAndSafe(b, after, actor, expectedVersion, ab, cancelled, updated);
-  CancelHistoryCurrentInHistory(b, after, actor, expectedVersion, ab, cancelled, updated);
-  CancelHistoryEntriesInActors(b, after, actor, expectedVersion, ab, cancelled, updated);
-  AlwaysCurrentInHistoryIntro(after);
+  ActorStateInOrMissing(b, actor);
+  CurrentInHistoryParts(b);
+  assert ab.current.actor == actor && ab.current in b.history;
+  forall i | 0 <= i < |b.history|
+    ensures var h := b.history[i]; var n := after.history[i];
+      n.actor == h.actor && n.version == h.version && n.destination == h.destination &&
+      n.claimDigest == h.claimDigest && n.activatesAt == h.activatesAt
+  {
+    var h := b.history[i];
+    if h.actor == actor && h.version == expectedVersion {
+      var a :| a in b.actors && a.actor == h.actor && h.version <= a.current.version &&
+        (h.version == a.current.version ==> h == a.current);
+      assert a == ab;
+      assert h == ab.current;
+      assert after.history[i] == cancelled;
+    } else {
+      assert after.history[i] == h;
+    }
+  }
+  HistoryRetainedByIndex(b, after);
+  assert alwaysSolanaDestinationsSafe(after) by {
+    reveal alwaysSolanaDestinationsSafe;
+    forall n | n in after.history
+      ensures b.chain.SolanaChain? ==> n.destination != b.project && n.destination != b.vault
+    {
+      var i :| 0 <= i < |after.history| && after.history[i] == n;
+      assert b.history[i] in b.history;
+      assert n.destination == b.history[i].destination;
+    }
+  }
+  assert forall a :: a in after.actors && a.current.version != 0 ==> (a.current.actor == a.actor && a.current in after.history) by {
+    forall a | a in after.actors && a.current.version != 0
+      ensures a.current.actor == a.actor && a.current in after.history
+    {
+      if a == updated {
+        var idx :| 0 <= idx < |b.history| && b.history[idx] == ab.current;
+        assert after.history[idx] == cancelled;
+      } else {
+        assert a in b.actors && a.actor != actor;
+        assert a.current.actor == a.actor && a.current in b.history;
+        var idx :| 0 <= idx < |b.history| && b.history[idx] == a.current;
+        assert after.history[idx] == a.current;
+      }
+    }
+  }
+  assert forall h :: h in after.history ==> (h.actor > 0 && h.version > 0 && (exists a :: a in after.actors && a.actor == h.actor && h.version <= a.current.version && (h.version == a.current.version ==> h == a.current))) by {
+    forall i | 0 <= i < |after.history|
+      ensures var n := after.history[i];
+        n.actor > 0 && n.version > 0 &&
+        exists a :: a in after.actors && a.actor == n.actor && n.version <= a.current.version &&
+          (n.version == a.current.version ==> n == a.current)
+    {
+      var h := b.history[i];
+      var n := after.history[i];
+      var a :| a in b.actors && a.actor == h.actor && h.version <= a.current.version &&
+        (h.version == a.current.version ==> h == a.current);
+      if a.actor == actor {
+        assert a == ab;
+        assert updated in after.actors;
+        if h.version == expectedVersion {
+          assert n == cancelled == updated.current;
+        } else {
+          assert n == h && h.version < expectedVersion == updated.current.version;
+        }
+      } else {
+        assert a in after.actors && n == h;
+      }
+    }
+  }
+  CurrentInHistoryBuild(after);
 }
 
 lemma deploy_ensures(b: Bindings, chain: Chain, delay: int, rotation: int)

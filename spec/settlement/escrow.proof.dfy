@@ -760,7 +760,7 @@ lemma EscCommitHistory(e: Escrow, source: SourceKey, actor: int, gross: seq<int>
   ensures stepOneRootPerPeriod(e, "commitAward", commitAward(e, source, actor, gross, ev, by_))
 {
   hide *;
-  reveal canCommitAward, validAwardTerms, positiveInRange, commitAward, withAward, ProofLib.Filter, alwaysEvmReleaseWhole, alwaysTouchedMonthsShrink, alwaysReleaseWhole, alwaysWithdrawalFees, alwaysMonths, alwaysAwards, alwaysReleasedLeavesAdmitted, stepAwardsRetained, stepMonthsRetained, stepWithdrawalsRetained, stepOneRootPerPeriod, sameAwardTerms, sameMonthTerms, validAward, hasMonth, leafTouched, sourceFree, validSource, feeFor, advance, settlement__money_validAmount, settlement__money_positiveAmount;
+  reveal canCommitAward, commitAward, advance, withAward, validAwardTerms, positiveInRange, sourceFree, alwaysEvmReleaseWhole, alwaysTouchedMonthsShrink, alwaysReleaseWhole, alwaysWithdrawalFees, alwaysMonths, alwaysAwards, alwaysReleasedLeavesAdmitted, stepAwardsRetained, stepMonthsRetained, stepWithdrawalsRetained, stepOneRootPerPeriod, sameAwardTerms, sameMonthTerms, validAward, hasMonth, leafTouched, ProofLib.Filter;
   var a := commitAward(e, source, actor, gross, ev, by_);
   var award := Award(source, actor, gross, feeFor(e.purpose, gross), AwardOrigin.ManualAward, 0, -1, ev.time, false, "", 0, "");
   assert a.awards == e.awards + [award];
@@ -1830,6 +1830,8 @@ lemma EscPayMonths(e: Escrow, source: SourceKey, binding: PayableBinding, ev: Ch
   ensures alwaysMonths(pay(e, source, binding, ev))
   ensures stepOneRootPerPeriod(e, "pay", pay(e, source, binding, ev))
 {
+  hide *;
+  reveal pay, advance, alwaysWithdrawalFees, alwaysMonths, stepMonthsRetained, stepWithdrawalsRetained, stepOneRootPerPeriod, sameMonthTerms;
   var a := pay(e, source, binding, ev);
   assert a.months == e.months && a.withdrawals == e.withdrawals;
   forall x | x in e.months ensures exists z :: z in a.months && sameMonthTerms(x, z) {
@@ -2384,11 +2386,11 @@ lemma EscPledgePeriodsDistinct(fromPeriod: int, count: int)
   requires forall p :: p in pledgePeriods(fromPeriod, count) ==> validPeriod(p)
   ensures ProofLib.Distinct(pledgePeriods(fromPeriod, count))
 {
-  var step1 := (ps: seq<int>, i: int) => (ps + [(if (|ps| == 0) then fromPeriod else nextPeriod((if ((0 <= (|ps| - 1)) && ((|ps| - 1) < |ps|)) then ps[(|ps| - 1)] else fromPeriod)))]);
+  var step1 := (ps: seq<int>, i: int) => (ps + [(if (|ps| == 0) then fromPeriod else nextPeriod(nthOr0_settlement__escrow(ps, (|ps| - 1), fromPeriod)))]);
   var xs := ProofLib.Filter((i: int) => (i <= count), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   ProofLib.FilterSamePredicate((i: int) => (i <= count), (i: int) => (i <= count), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   ProofLib.FoldLeftPointwise(
-    (ps: seq<int>, i: int) => (ps + [(if (|ps| == 0) then fromPeriod else nextPeriod((if ((0 <= (|ps| - 1)) && ((|ps| - 1) < |ps|)) then ps[(|ps| - 1)] else fromPeriod)))]),
+    (ps: seq<int>, i: int) => (ps + [(if (|ps| == 0) then fromPeriod else nextPeriod(nthOr0_settlement__escrow(ps, (|ps| - 1), fromPeriod)))]),
     step1, [], xs, xs);
   assert pledgePeriods(fromPeriod, count) == Std.Collections.Seq.FoldLeft(step1, [], xs);
   EscPledgePeriodsInc(step1, fromPeriod, [], xs);
