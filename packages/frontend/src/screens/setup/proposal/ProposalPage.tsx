@@ -60,6 +60,10 @@ export type ProposalPageProps = PageProps & {
 
 type Submission = { readonly status: "idle" | "submitting" } | { readonly status: "failed"; readonly message: string; readonly installSlopbot: boolean } | ({ readonly status: "created" } & CreatedProject);
 
+const focusOnMount = (node: HTMLHeadingElement | null) => {
+  node?.focus();
+};
+
 const page = cn(shell, "flex max-w-240 flex-1 flex-col pt-6 pb-12");
 const header = "mb-5 [&_h1]:text-3xl lg:[&_h1]:text-5xl";
 const signInReturn = "/projects/new";
@@ -179,7 +183,7 @@ function ProposalForm({ runtime, store, view, shown, pendingApplications, setupS
   if (submission.status === "created")
     return (
       <main className={page}>
-        <h1 ref={(node) => node?.focus()} tabIndex={-1} className="text-2xl font-semibold text-foreground">
+        <h1 ref={focusOnMount} tabIndex={-1} className="text-2xl font-semibold text-foreground">
           Project created
         </h1>
         {setupStatus?.(submission)}

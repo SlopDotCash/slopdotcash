@@ -99,7 +99,7 @@ export function PaymentHistory({ project, cycles, direct, nowMs }: PaymentHistor
             {(showHistory ? listed : listed.slice(0, historyShown)).map((cycle) => (
               <TableRow key={cycle.cycleId}>
                 <TableHead scope="row">
-                  <a href={`/cycles/${project.slug}/${cycle.cycleId}`} className={linkClass}>
+                  <a href={`/cycles/${encodeURIComponent(project.id)}/${cycle.cycleId}`} className={linkClass}>
                     {cycle.cycleId}
                   </a>
                 </TableHead>

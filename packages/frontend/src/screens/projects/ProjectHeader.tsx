@@ -29,7 +29,7 @@ function ProjectImage({ project }: ProjectHeaderProps) {
       </span>
     );
   }
-  return <img key={src} src={src} alt="" aria-hidden="true" decoding="async" width={48} height={48} className="size-12 rounded-md bg-muted" onError={() => setFailed((known) => new Set(known).add(src))} />;
+  return <img key={src} src={src} alt="" aria-hidden="true" decoding="async" width={48} height={48} className="size-12 shrink-0 rounded-md bg-muted object-cover" onError={() => setFailed((known) => new Set(known).add(src))} />;
 }
 
 /** The project's name, image and description, with its repository on GitHub. */

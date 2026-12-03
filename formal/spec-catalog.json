@@ -6686,7 +6686,7 @@
     },
     {
       "path": "spec/contributor/publication.md",
-      "sha256": "00a226b58dbe4a3830a9314e924a6306cdbef8166e7d975af2a8cfa181c88e1f",
+      "sha256": "f688ce4f568df867102b412f2c060997fa97e38128182e40947b4a43a1b0e665",
       "module": "contributor__publication",
       "stories": [
         {
@@ -6695,15 +6695,15 @@
         },
         {
           "heading": "Story: Publish the build's template index with exact provenance",
-          "line": 257
+          "line": 259
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source",
-          "line": 366
+          "line": 371
         },
         {
           "heading": "Story: Publish the sitemap from the route list, the registry and the cycle index",
-          "line": 609
+          "line": 614
         }
       ],
       "rules": [
@@ -6726,7 +6726,7 @@
         },
         {
           "heading": "Story: Serve a project's skills only while it is listed and cleared / terms.json is served for every listed project, paused included, and carries only public program terms",
-          "line": 62,
+          "line": 64,
           "definitions": [
             "TermsField",
             "termsFields",
@@ -6737,7 +6737,7 @@
         },
         {
           "heading": "Story: Serve a project's skills only while it is listed and cleared / Skill artifacts need published skill fields and current clearance, and an unverified clearance answers retry",
-          "line": 81,
+          "line": 83,
           "definitions": [
             "artifactAnswer",
             "lawSkillNeedsFieldsAndClearance",
@@ -6747,7 +6747,7 @@
         },
         {
           "heading": "Story: Serve a project's skills only while it is listed and cleared / Discovery lists one row per repository of each installable project with published generated skills",
-          "line": 123,
+          "line": 125,
           "definitions": [
             "RepositoryEntry",
             "DiscoveryRow",
@@ -6761,7 +6761,7 @@
         },
         {
           "heading": "Story: Serve a project's skills only while it is listed and cleared / Discovery leaves out a monthly pool configured at zero this month, a project paused at its intake cap or out of rotation, and a failed count read pauses nothing",
-          "line": 164,
+          "line": 166,
           "definitions": [
             "MonthListing",
             "IntakeListing",
@@ -6780,7 +6780,7 @@
         },
         {
           "heading": "Story: Serve a project's skills only while it is listed and cleared / Every artifact response is uncached, cross-origin readable, framed nowhere and has no body on HEAD",
-          "line": 226,
+          "line": 228,
           "definitions": [
             "ArtifactResponse",
             "handled",
@@ -6792,7 +6792,7 @@
         },
         {
           "heading": "Story: Publish the build's template index with exact provenance / The template index binds templateSha256 to the template, renderer and accepted-revision digests",
-          "line": 268,
+          "line": 270,
           "definitions": [
             "RevisionStatus",
             "SourceFile",
@@ -6813,7 +6813,7 @@
         },
         {
           "heading": "Story: Publish the build's template index with exact provenance / Only bytes equal to the build commit's tracked tree are labelled committed",
-          "line": 317,
+          "line": 319,
           "definitions": [
             "sourceStatus",
             "groupStatus",
@@ -6825,7 +6825,7 @@
         },
         {
           "heading": "Story: Publish the build's template index with exact provenance / The server renders only template files whose bytes match the index digest",
-          "line": 345,
+          "line": 347,
           "definitions": [
             "ServedTemplateFile",
             "maxTemplateFileBytes",
@@ -6836,7 +6836,7 @@
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source / Each global skill, its discovery copy, its index entry and llms.txt carry the same digest",
-          "line": 373,
+          "line": 378,
           "definitions": [
             "GlobalRole",
             "GlobalSource",
@@ -6865,7 +6865,7 @@
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source / llms.txt and skill-manifest.json state the build commit and its committed or working-tree status",
-          "line": 455,
+          "line": 460,
           "definitions": [
             "manifestStatus",
             "lawGlobalStatusIsExact",
@@ -6874,7 +6874,7 @@
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source / The bootstrap's renderer contract names files that exist byte-identical at the build commit",
-          "line": 480,
+          "line": 485,
           "definitions": [
             "guideRendererPaths",
             "globalSetPublishable",
@@ -6886,7 +6886,7 @@
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source / Protocol documents are generated from their one maintained source and historical protocol links stay immutable",
-          "line": 510,
+          "line": 515,
           "definitions": [
             "ProtocolDocument",
             "DocumentSource",
@@ -6901,7 +6901,7 @@
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source / Simulation samples cover listed, paused, restricted and unverified projects and committed and working-tree builds",
-          "line": 557,
+          "line": 562,
           "definitions": [
             "servedFacts",
             "knownValues",
@@ -6933,7 +6933,7 @@
         },
         {
           "heading": "Story: Publish the sitemap from the route list, the registry and the cycle index / The sitemap lists every fixed indexed page, each listed project and each published cycle, and no private route",
-          "line": 618,
+          "line": 623,
           "definitions": [
             "SitemapProject",
             "PublishedCycle",
@@ -6975,43 +6975,43 @@
         },
         {
           "target": "../backend/backlogRule.md",
-          "line": 129
+          "line": 131
         },
         {
           "target": "../backend/wantedItems.md",
-          "line": 138
-        },
-        {
-          "target": "./skillAuthority.md",
           "line": 140
         },
         {
+          "target": "./skillAuthority.md",
+          "line": 142
+        },
+        {
           "target": "../frontend/poolListing.md",
-          "line": 168
+          "line": 170
         },
         {
           "target": "../backend/mergeActivity.md",
-          "line": 174
+          "line": 176
         },
         {
           "target": "../backend/intakeCap.md",
-          "line": 175
+          "line": 177
         },
         {
           "target": "../backend/backlogRule.md",
-          "line": 178
+          "line": 180
         },
         {
           "target": "./skillAuthority.md",
-          "line": 325
+          "line": 327
         },
         {
           "target": "../app/index.md",
-          "line": 626
+          "line": 631
         },
         {
           "target": "../frontend/routes.md",
-          "line": 627
+          "line": 632
         }
       ]
     },
@@ -11039,7 +11039,7 @@
     },
     {
       "path": "spec/frontend/batchedDeposit.md",
-      "sha256": "e2156e4faf3c8bd5ebdc34b4d51ead705296303c8a06b9e005b49c85896e21a1",
+      "sha256": "6f4f09370231f4f6108cc8bafefde7045dd5a0ec48053445621271bc623b157a",
       "module": "frontend__batchedDeposit",
       "stories": [
         {
@@ -11048,7 +11048,7 @@
         },
         {
           "heading": "Story: Verify money moved from matching finalized evidence",
-          "line": 126
+          "line": 129
         }
       ],
       "rules": [
@@ -11106,7 +11106,7 @@
         },
         {
           "heading": "Story: Verify money moved from matching finalized evidence / Included or missing-event evidence leaves verification pending",
-          "line": 128,
+          "line": 131,
           "definitions": [
             "canObserveChain",
             "observeChain",
@@ -11555,7 +11555,7 @@
     },
     {
       "path": "spec/frontend/feePages.md",
-      "sha256": "ad8eed3dd64337430802f067cfc8ed1771a1251fe29265bd2b7f11b379e724b1",
+      "sha256": "95b757b677e1c9bf651a0a95cb073aaca935bfe2f6ae3902f13c7f42d33648aa",
       "module": "frontend__feePages",
       "stories": [
         {
@@ -11677,7 +11677,7 @@
         },
         {
           "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / Rules",
-          "line": 332,
+          "line": 336,
           "definitions": [
             "alwaysAttemptSaved",
             "alwaysOnlyDueOffersWays",
@@ -11748,11 +11748,11 @@
         },
         {
           "target": "./batchedDeposit.md",
-          "line": 282
+          "line": 286
         },
         {
           "target": "./ownerVault.md",
-          "line": 297
+          "line": 301
         }
       ]
     },
@@ -14380,7 +14380,7 @@
     },
     {
       "path": "spec/frontend/routes.md",
-      "sha256": "d02a43b7fdd7479ef998938a8dd12c8084ee4c65c5d77a239504689dc90d284c",
+      "sha256": "f7b9b405ea90e3b11f38aa4c0d8aae843f483c598a700330f0e659c32ed7eb20",
       "module": "frontend__routes",
       "stories": [
         {
@@ -14451,11 +14451,11 @@
         },
         {
           "target": "../app/index.md",
-          "line": 95
+          "line": 98
         },
         {
           "target": "./navigation.md",
-          "line": 96
+          "line": 99
         }
       ]
     },

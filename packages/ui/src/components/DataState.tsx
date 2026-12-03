@@ -62,9 +62,9 @@ export function DataState({ status, children, onRetry, retryLabel = "Retry", ske
     );
   return (
     <div className={cn("flex flex-col gap-4", className)} {...props}>
-      <div aria-live={politeness[readAnnouncement(status)]}>{notice}</div>
+      <div aria-live={politeness[readAnnouncement(status)]} className={notice && status !== "Loading" ? undefined : "sr-only"}>{notice}</div>
       {status === "Loading" && (skeleton ?? <Skeleton shape="lines" />)}
-      {readShowsRows(status) && children}
+      {readShowsRows(status) && children ? <div data-ui-reveal="" className="flex min-w-0 flex-col gap-4">{children}</div> : null}
     </div>
   );
 }

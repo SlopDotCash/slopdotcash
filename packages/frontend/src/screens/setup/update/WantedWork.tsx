@@ -1,6 +1,6 @@
 // spec/backend/wantedItems.md, "Story: Post the work a project wants on Slop"; spec/backend/wantedItems.md, "Only a current owner adds an item, to a repository the project lists, with a title and a description"; spec/backend/wantedItems.md, "An open item is finished once, as done or withdrawn, and then never changes"; spec/backend/wantedItems.md, "A write is a same-origin JSON request from a current owner naming an action"
 import { type WantedItem, wantedAnchor, wantedLinkLabel } from "@repo/backend/client";
-import { Alert, Button, sectionTitle } from "@repo/ui";
+import { Alert, Button, Skeleton, sectionTitle } from "@repo/ui";
 import { Exit } from "effect";
 import { useState } from "react";
 import type { PageRuntime } from "../../../app/runtime.vibe";
@@ -88,11 +88,19 @@ export function WantedWork({ runtime, manifest, actorId, onAccessLost }: WantedW
           >
             {read.message}
           </Alert>
-        ) : null
+        ) : (
+          <div className="flex flex-col gap-3" aria-busy="true">
+            <span role="status" aria-label="Loading wanted work…" className="sr-only">
+              Loading wanted work…
+            </span>
+            <Skeleton className="h-11 w-full" />
+            <Skeleton className="h-11 w-full" />
+          </div>
+        )
       ) : shown.length === 0 ? (
         <p className="text-muted-foreground">Nothing open</p>
       ) : (
-        <ul aria-label="Open wanted items" className="flex flex-col">
+        <ul aria-label="Open wanted items" className="flex flex-col" data-ui-reveal="">
           {shown.map((item) => (
             <li key={item.number} className="flex flex-wrap items-center gap-3 border-t border-border py-3">
               <a href={`/projects/${manifest.slug}#${wantedAnchor(item.number)}`} className="min-w-0 flex-1 break-words text-foreground underline underline-offset-4">

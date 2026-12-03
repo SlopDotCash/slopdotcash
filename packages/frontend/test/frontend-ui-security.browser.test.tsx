@@ -398,7 +398,7 @@ describe("Change accounts without disclosing the prior", () => {
 
 // spec/security/journey.md, "Story: Carry one report from durable receipt to a decision and optional forwarding"; spec/security/cases.md, "Story: Obtain a human decision on every report the routine pass leaves open"
 describe("Carry one report from durable receipt to a decision", () => {
-  // spec/security/cases.md, "Authority snapshots advance and triager membership is audited at the next revision"; spec/security/cases.md, "Current technical approvers and triagers request information on the current report version"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/security/cases.md, "A technical decision records the finding, duplicate identity and relatedness"; spec/security/reportDeposit.md, "A paid deposit is sent back on a first response and kept only after a keeping close stood seven days"
+  // spec/security/cases.md, "Authority snapshots advance and triager membership is audited at the next revision"; spec/security/cases.md, "Current technical approvers and triagers request information on the current report version"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/security/cases.md, "A technical decision records the finding, duplicate identity and relatedness"; spec/security/cases.md, "A claimed link settles against GitHub when its reporter or a maintainer checks the receipt"; spec/security/reportDeposit.md, "A paid deposit is sent back on a first response and kept only after a keeping close stood seven days"
   it("the reporter and the current maintainer each see the", async () => {
     await site.allow(...expectedFailures);
     await signIn(users.rae.login, programPath(vaultKit));
@@ -450,6 +450,19 @@ describe("Carry one report from durable receipt to a decision", () => {
     await expect
       .poll(() => site.sql("SELECT json_extract(detail, '$.outcome') AS outcome, json_extract(detail, '$.spam') AS spam FROM security_case_events WHERE case_id = ? AND kind = 'decide'", caseId), { timeout: journeyMs })
       .toEqual([{ outcome: "rejected", spam: 1 }]);
+    const ghsa = "GHSA-q4w2-7rv3-x9m5";
+    const forwardedAt = new Date().toISOString();
+    await site.sql("UPDATE security_submissions SET state = 'receipt-verified', advisory_ghsa = ?, github_created_at = ?, revision = revision + 1, updated_at = ? WHERE case_id = ?", ghsa, forwardedAt, forwardedAt, caseId);
+    await site.sql("INSERT INTO security_advisory_states (repository, ghsa, state, changed_at) VALUES (?, ?, 'triage', ?)", repositoryOf(vaultKit), ghsa, forwardedAt);
+    await site.open(`/security?case=${caseId}`);
+    await shown({ text: "GitHub: Open, in triage", exact: true }).toMatchObject({ visible: true });
+    await shown(named("link", "Close on GitHub", { exact: false })).toMatchObject({ visible: true });
+    await signOut(users.max.login);
+    await signIn(users.rae.login, `/security?case=${caseId}`);
+    await shown({ text: "GitHub: Open, in triage", exact: true }).toMatchObject({ visible: true });
+    await shown(named("link", "Close on GitHub", { exact: false })).toMatchObject({ count: 0 });
+    await signOut(users.rae.login);
+    await signIn(users.max.login, "/security");
 
     await publishRevision(vaultKit, 2, bountyTerms(vaultKit, [users.fin], ownerLines));
     await site.open("/security");

@@ -5,7 +5,7 @@ import { REPORT_DEPOSIT_SWITCHED_ON } from "@repo/security/client"
 import type { Proven, Sender } from "../../../gen/_machine.ts"
 import { type ChainResult, type Event, type FreshRead, type NotAnEvent, type PayFlow, type Rejected, adapter, autoAskDelay, bundle, canAnswer, canAsk, canConfirmDue, canConfirmUnsent, canConnectWallet, canDisconnectWallet, canEnterHash, canObserveClock, canObserveNoRecord, canObserveRecord, canOpenPage, canReadFails, canReview, canSetTabHidden, canWalletReply, chainReader, clock, depositedWithinHour, initial, machineOver, payer, reader, recordRefreshDue, recordRefreshSeconds, recordShown, recordValid, tab, timer } from "../../../gen/frontend__feePages.effect.vibe"
 import type { Attempt } from "../../../gen/frontend__walletAttempt.effect.vibe"
-import { STANDING_DEPOSIT_API, STANDING_DEPOSIT_CONTRACT, STANDING_DEPOSIT_NETWORK } from "../../flows/account/standingDeposit.vibe"
+import { STANDING_DEPOSIT_API, STANDING_DEPOSIT_CONTRACT, STANDING_DEPOSIT_NETWORK, standingRowOf } from "../../flows/account/standingDeposit.vibe"
 import { networkLabel } from "../../kernels/assetText.ts"
 import { fetchBounded, fetchBoundedBytes } from "../../platform/bounded.vibe"
 import { bootedRegistry, registryUnavailable } from "../../reads/registry.vibe"
@@ -251,8 +251,9 @@ effect function readFeeRecord(subject: FeeSubject | undefined, terms: FeeTerms) 
   if (subject.kind === "StandingDeposit") {
     const record = typeof body === "object" && body !== null && !Array.isArray(body) ? (body as Readonly<Record<string, unknown>>) : undefined
     if (record?.schema !== "slop-standing-deposit-v1" || record.deployed !== true) return { kind: "missing" } satisfies Read
-    if (record.deposit === null || record.deposit === undefined) return { kind: "missing" } satisfies Read
-    return { kind: "checked", checked: checkedRecord(record.deposit, subject, terms, undefined) } satisfies Read
+    const row = standingRowOf(record)
+    if (row === undefined) return { kind: "missing" } satisfies Read
+    return { kind: "checked", checked: checkedRecord(row, subject, terms, undefined) } satisfies Read
   }
   const rates = listsSlop(body) ? try readRates() : undefined
   return { kind: "checked", checked: checkedRecord(body, subject, terms, rates) } satisfies Read

@@ -1,8 +1,9 @@
 // spec/backend/accounts.md, "Public reads show only public open members and never publish anything"; spec/backend/xConnection.md, "The verified X ID is reserved forever to the first GitHub identity that links it"; spec/ui/pagination.md, "The page stays within the pages that exist"
 import type { Person, XProfile } from "@repo/backend/client";
 import type { ProfileIndex } from "@repo/points/client";
-import { DataState, ExternalLink, Pagination, Skeleton } from "@repo/ui";
+import { cn, DataState, ExternalLink, focusRing, Pagination, Skeleton, Status } from "@repo/ui";
 import { GitMerge, Wrench } from "lucide-react";
+import type { ReadStatus } from "../../../gen/frontend__requests.ts";
 import type { Shown } from "../home/listing.ts";
 import { pageRows, usePages } from "./pages.ts";
 import { type ListedPerson, listedPeople, peoplePageSize } from "./peopleRows.ts";
@@ -24,6 +25,8 @@ export type PeopleProps = {
 export const panelClass = "flex flex-col gap-4 rounded-xl border border-border p-4 md:p-6 lg:p-7.5 xl:p-8";
 
 const linkClass = "text-primary underline underline-offset-4 hover:decoration-2";
+const pendingStatus: ReadonlySet<ReadStatus> = new Set(["Idle", "Loading"]);
+const problemStatus: ReadonlySet<ReadStatus> = new Set(["Failed", "Invalid", "Unavailable", "Denied", "Cancelled", "Stale"]);
 
 /** The public X profile a member connected, opened by its numeric id. */
 export function XAccountLink({ account }: { account: XProfile }) {
@@ -37,8 +40,8 @@ export function XAccountLink({ account }: { account: XProfile }) {
 function PersonRow({ person, stewards }: { person: ListedPerson } & Pick<PeopleProps, "stewards">) {
   const maintains = stewards.get(person.id) ?? [];
   return (
-    <li className="grid gap-2 rounded-md border border-border p-4 wrap-anywhere">
-      <a href={`/contributors/${encodeURIComponent(person.login)}`} className="justify-self-start underline decoration-foreground/22 underline-offset-4 hover:decoration-foreground">
+    <li className="grid gap-2 rounded-md border border-border p-4 wrap-anywhere hover:border-foreground/30 motion-safe:transition-colors motion-safe:duration-fast motion-safe:ease-standard">
+      <a href={`/contributors/${encodeURIComponent(person.login)}`} className={cn(focusRing, "justify-self-start rounded-sm underline decoration-foreground/22 underline-offset-4 hover:decoration-foreground motion-safe:transition-colors motion-safe:duration-fast motion-safe:ease-standard")}>
         {person.login}
       </a>
       <span className="inline-flex items-center gap-1.5" title={person.merged === null ? "PR count unavailable" : "Merged PRs"}>
@@ -79,22 +82,39 @@ export function People({ census, members, stewards, query }: PeopleProps) {
   const read = members.kind === "read" ? members.people : undefined;
   const people = listedPeople(census.value, read?.value);
   const shown = census.value !== undefined || read?.value !== undefined;
+  const censusPending = pendingStatus.has(census.status);
+  const membersPending = read !== undefined && pendingStatus.has(read.status);
+  const censusProblem = problemStatus.has(census.status);
+  const membersProblem = read !== undefined && problemStatus.has(read.status);
+  const anyPending = censusPending || membersPending;
+  const bothEmpty = !shown && !anyPending && !censusProblem && !membersProblem;
   return (
     <section id="people" aria-labelledby="people-heading" className={panelClass}>
       <h2 id="people-heading" className="mb-1 text-2xl leading-page font-extrabold tracking-amount uppercase">
         People
       </h2>
-      <DataState status={census.status} onRetry={census.onRetry} retryLabel="Retry contributors" skeleton={<Skeleton shape="list" />} />
+      {censusProblem ? <DataState status={census.status} onRetry={census.onRetry} retryLabel="Retry contributors" /> : null}
       {members.kind === "preview" ? (
         <p>
           <a href={`${members.site}/points#people`} className={linkClass}>
             View on {new URL(members.site).hostname}
           </a>
         </p>
-      ) : (
-        <DataState status={members.people.status} onRetry={members.people.onRetry} retryLabel="Retry members" skeleton={<Skeleton shape="list" />} />
-      )}
-      {shown ? <List key={query} people={matching(people, query.trim(), (person) => person.login)} stewards={stewards} /> : null}
+      ) : membersProblem ? (
+        <DataState status={members.people.status} onRetry={members.people.onRetry} retryLabel="Retry members" />
+      ) : null}
+      {!shown && anyPending ? <DataState status="Loading" skeleton={<Skeleton shape="list" />} /> : null}
+      {shown && anyPending ? (
+        <div role="status" aria-label="Loading" className="text-sm text-muted-foreground">
+          <Status presentation={{ tone: "Neutral", icon: "Spinner", label: "Loading" }} />
+        </div>
+      ) : null}
+      {bothEmpty ? <DataState status="Empty" /> : null}
+      {shown ? (
+        <div data-ui-reveal="" className="flex flex-col gap-4">
+          <List key={query} people={matching(people, query.trim(), (person) => person.login)} stewards={stewards} />
+        </div>
+      ) : null}
     </section>
   );
 }

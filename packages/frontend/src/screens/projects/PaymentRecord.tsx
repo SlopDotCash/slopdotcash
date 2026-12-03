@@ -1,7 +1,7 @@
 // spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"; spec/frontend/presentation.md, "Amounts display exactly in their asset's decimals with grouped whole digits and no trailing fraction zeros"
 import type { PublicVaultPayment } from "@repo/settlement/client";
 import { isNetworkKey, NETWORKS } from "@repo/settlement/kernels/networks";
-import { Button, cn, ExternalLink, NetworkMark, Skeleton, Status, StatusIcon } from "@repo/ui";
+import { Button, cn, ExternalLink, NetworkMark, Skeleton, Status, StatusIcon, target } from "@repo/ui";
 import { ExternalLink as ExternalLinkIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type { ReadStatus } from "../../../gen/frontend__requests.ts";
@@ -77,7 +77,7 @@ export function VaultPaymentRecord({ payment, projectName }: VaultPaymentRecordP
       }
       action={
         href ? (
-          <ExternalLink href={href} label="View transaction" title="View transaction" className="inline-grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground">
+          <ExternalLink href={href} label="View transaction" title="View transaction" className={cn(target, "inline-grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground motion-safe:transition-colors motion-safe:duration-fast motion-safe:ease-standard")}>
             <ExternalLinkIcon aria-hidden className="size-4" />
           </ExternalLink>
         ) : (

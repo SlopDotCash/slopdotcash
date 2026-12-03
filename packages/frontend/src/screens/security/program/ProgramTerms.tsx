@@ -14,7 +14,7 @@ const sectionClass = "grid gap-3 rounded-xl border border-border bg-card p-6 tex
 
 function Fact({ term, children }: { term: string; children: ReactNode }) {
   return (
-    <div className="grid gap-1 sm:grid-cols-[12rem_1fr] sm:gap-4">
+    <div className="grid gap-1 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-4">
       <dt className="font-medium text-muted-foreground">{term}</dt>
       <dd className="min-w-0 break-words">{children}</dd>
     </div>

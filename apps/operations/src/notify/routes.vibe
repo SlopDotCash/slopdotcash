@@ -26,7 +26,7 @@ import { sendVerification } from "./verification.vibe"
 const notifyInternalOrigin = `https://${notifyInternalHost}`
 
 const otherMethods: ReadonlyArray<Method> = ["GET", "PUT", "DELETE"]
-const extraDisallowedMethods = ["PATCH", "HEAD", "OPTIONS"] as const
+const extraDisallowedMethods = ["PATCH", "OPTIONS"] as const
 
 function descriptor(method: Method, path: `/${string}`, limitKib: number) {
   return route({ method, path, access: "public", limitKib, request: undefined, answer: Schema.Unknown, rejected: "rejected", cache: "no-store" })

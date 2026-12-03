@@ -56,7 +56,7 @@ export function Notice({ children }: { children: ReactNode }) {
 }
 
 export function Facts({ children }: { children: ReactNode }) {
-  return <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-[minmax(10rem,auto)_1fr]">{children}</dl>;
+  return <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-[minmax(10rem,auto)_minmax(0,1fr)]">{children}</dl>;
 }
 
 export function Fact({ term, children }: { term: ReactNode; children: ReactNode }) {

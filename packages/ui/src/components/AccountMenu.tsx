@@ -25,7 +25,7 @@ export type AccountMenuProps = {
 export type AccountMenuItemProps = ComponentProps<typeof Menu.Item>;
 
 const item =
-  "flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground aria-disabled:opacity-50";
+  "flex min-h-11 min-w-0 cursor-default items-center gap-2 rounded-sm px-2.5 py-2 text-sm outline-none select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground aria-disabled:opacity-50 motion-safe:transition-colors motion-safe:duration-fast motion-safe:ease-standard [&_svg]:shrink-0";
 
 /**
  * The signed-in account's menu: Settings, Payouts and Inbox stay separate pages reached from it, and signing out
@@ -36,13 +36,13 @@ const item =
 export function AccountMenu({ login, avatarUrl, points, children, onSignOut, loading = false, signOutLabel = "Sign out" }: AccountMenuProps) {
   return (
     <Menu.Root modal={false}>
-      <Menu.Trigger className={cn(focusRing, target, "inline-flex items-center gap-2 rounded-full py-1 pr-3 pl-1 text-sm hover:bg-accent data-[state=open]:bg-accent")}>
+      <Menu.Trigger className={cn(focusRing, target, "inline-flex items-center gap-2 rounded-full py-1 pr-3 pl-1 text-sm hover:bg-accent data-[state=open]:bg-accent motion-safe:transition-colors motion-safe:duration-fast motion-safe:ease-standard")}>
         <Avatar name={login} src={avatarUrl} />
         <span className="sr-only">{login}</span>
         {points ? <span className="font-mono tabular-nums">{points}</span> : null}
       </Menu.Trigger>
       <Menu.Portal>
-        <Menu.Content align="end" sideOffset={6} className={cn(popover, "min-w-48 p-1")}>
+        <Menu.Content align="end" sideOffset={6} data-ui-popover="" className={cn(popover, "max-h-[min(var(--radix-dropdown-menu-content-available-height,100dvh),calc(100dvh-5rem))] min-w-48 max-w-[calc(100vw-2rem)] overflow-y-auto p-1")}>
           <Menu.Label className="truncate px-2 py-1.5 text-sm font-medium">{login}</Menu.Label>
           {children}
           <Menu.Separator className="my-1 h-px bg-border" />

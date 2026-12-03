@@ -103,7 +103,7 @@ function Archive({ cycles, boot, nowMs }: { cycles: Shown<CycleIndex>; boot: Reg
           </Button>
         </p>
       ) : null}
-      <div className="flex flex-col">
+      <div className="flex flex-col" data-ui-reveal="">
         {view.cycles.map((cycle) => (
           <CycleRecord key={`${cycle.projectId}-${cycle.cycleId}`} cycle={cycle} name={nameOf(cycle.projectId)} nowMs={nowMs} />
         ))}
@@ -146,7 +146,7 @@ function Loaded({ runtime, section, reads, boot }: { runtime: ProjectRuntime; se
       <Header>
         <IndexState cycles={cycles} nowMs={nowMs} />
       </Header>
-      <VaultPaymentHistory className="py-24" payments={payments} nameOf={(projectId) => (boot === undefined ? undefined : projectName(boot, projectId))} />
+      <VaultPaymentHistory className="py-10 max-md:py-8" payments={payments} nameOf={(projectId) => (boot === undefined ? undefined : projectName(boot, projectId))} />
       <Archive cycles={cycles} boot={boot} nowMs={nowMs} />
     </>
   );

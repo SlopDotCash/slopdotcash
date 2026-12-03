@@ -36,7 +36,11 @@ export function JoinPoints({ session, attempt, elsewhere, onStart }: JoinPointsP
         {attempt.waiting ? null : <LogIn aria-hidden className="size-4.5" />}
         {attempt.waiting ? "Waiting for GitHub…" : attempt.closedAccount ? "Reopen account" : "Continue with GitHub"}
       </Button>
-      <p role="status">{attempt.message}</p>
+      {attempt.message ? (
+        <p role="status" className="mt-3 text-sm text-muted-foreground">
+          {attempt.message}
+        </p>
+      ) : null}
     </div>
   );
 }

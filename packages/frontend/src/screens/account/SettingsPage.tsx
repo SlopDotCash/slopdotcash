@@ -53,7 +53,7 @@ function SettingsSection({ id, title, children }: { id: string; title: string; c
 
 export function SettingsView({ children }: { children: ReactNode }) {
   return (
-    <PageShell width="md" gap="12" className="py-12">
+    <PageShell width="md" gap="12" className="py-12" data-ui-reveal="">
       <PageHeader title="Settings" icon={<UserRound className="size-6" />} />
       {children}
     </PageShell>
@@ -110,7 +110,24 @@ function Email({ section, signInHref, localMailHref }: { section: AccountRuntime
 
 export function SettingsPage({ runtime }: PageProps) {
   const shown = useSession(runtime);
-  if (shown === undefined) return null;
+  if (shown === undefined) {
+    return (
+      <PageShell width="md" gap="12" className="py-12" aria-busy="true">
+        <span role="status" aria-label="Loading settings" className="sr-only">
+          Loading settings
+        </span>
+        <div className="flex items-center gap-3">
+          <Skeleton className="size-8 rounded-md" />
+          <Skeleton className="h-9 w-40" />
+        </div>
+        <div className="flex flex-col gap-4">
+          <Skeleton className="h-6 w-28" />
+          <Skeleton className="h-32 w-full rounded-card" />
+          <Skeleton className="h-32 w-full rounded-card" />
+        </div>
+      </PageShell>
+    );
+  }
   const section = accountRuntime(runtime);
   const member = shown.view.status === "signedIn";
   const viaWallet = member && shown.view.session.wallet === true;
@@ -131,12 +148,12 @@ export function SettingsPage({ runtime }: PageProps) {
       {walletSignIn}
       {githubId !== undefined ? (
         <SettingsSection id="trace-licensing" title="Collect traces">
-          <TraceCollection runtime={runtime} githubId={githubId} />
+          <TraceCollection key={githubId} runtime={runtime} githubId={githubId} />
         </SettingsSection>
       ) : null}
       {githubId !== undefined ? (
         <SettingsSection id="security-read-key" title="Security read key">
-          <SecurityReadKey runtime={runtime} githubId={githubId} />
+          <SecurityReadKey key={githubId} runtime={runtime} githubId={githubId} />
         </SettingsSection>
       ) : null}
       {githubId !== undefined ? (
