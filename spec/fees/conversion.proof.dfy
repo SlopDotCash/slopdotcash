@@ -1640,6 +1640,34 @@ lemma EvaluateAppendPreservesRes(before: Fee, after: Fee, runId: int, quote: Quo
   }
 }
 
+lemma RowIdentityAppendRow(before: Fee, after: Fee, row: Row)
+  requires alwaysRowIdentity(before)
+  requires after.rows == before.rows + [row]
+  requires after.gas == before.gas
+  requires row.id == |before.rows| + 1
+  requires row.amountIn > 0 && row.valueMicro >= 0
+  requires row.state.Quoted? ==> row.kind.Conversion? && |row.attempts| == 0
+  requires !row.reason.ExpiredUnlanded?
+  ensures alwaysRowIdentity(after)
+{
+  hide *;
+  RowsIdsEquiv(before.rows, 0);
+  RowsIdsEquiv(after.rows, 0);
+  reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
+  forall r | r in after.rows
+    ensures r.id > 0 && nthOr2_fees__conversion(after.rows, r.id - 1, noRow) == r && r.amountIn > 0 && r.valueMicro >= 0 && (r.state.Quoted? ==> r.kind.Conversion? && |r.attempts| == 0) && (r.reason.ExpiredUnlanded? ==> r.state.Failed?)
+  {
+    if r == row {
+      assert after.rows[|before.rows|] == row;
+    } else {
+      assert r in before.rows;
+      var i :| 0 <= i < |before.rows| && before.rows[i] == r;
+      assert r.id == i + 1;
+      assert after.rows[i] == r;
+    }
+  }
+}
+
 lemma EvaluateAppendPreservesRest(before: Fee, after: Fee, runId: int, quote: Quote, row: Row)
   requires inv(before) && canEvaluate(before, runId, quote, fees__runtime_Sender.Worker)
   requires row == evaluationRow(before, runId, quote)
@@ -1685,11 +1713,7 @@ lemma EvaluateAppendPreservesRest(before: Fee, after: Fee, runId: int, quote: Qu
   assert alwaysLiabilityWithinDay(after) by { reveal alwaysLiabilityWithinDay; }
   assert alwaysExpiryProven(after) by { reveal alwaysExpiryProven; }
   assert alwaysAttemptsKeepContent(after) by { reveal alwaysAttemptsKeepContent; }
-  assert alwaysRowIdentity(after) by {
-    reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
-    RowsIdsEquiv(before.rows, 0);
-    RowsIdsEquiv(after.rows, 0);
-  }
+  RowIdentityAppendRow(before, after, row);
   assert alwaysDryRowsNeverSign(after) by { reveal alwaysDryRowsNeverSign; }
   assert stepEvidencePermanent(before, after) by { reveal stepEvidencePermanent; }
   assert stepJournalAppendOnly(before, after) by {
@@ -4578,6 +4602,46 @@ lemma replace_ensures(f: Fee, runId: int, id: int, tx: int, networkFee: NetworkF
   }
 }
 
+lemma ClaimPreservesRowId(before: Fee, after: Fee, row: Row, newG: Reservation)
+  requires alwaysRowIdentity(before)
+  requires after.rows == before.rows + [row]
+  requires after.gas == before.gas + [newG]
+  requires row.id == |before.rows| + 1 && row.amountIn > 0 && row.valueMicro >= 0 && !row.state.Quoted? && !row.reason.ExpiredUnlanded?
+  requires newG.id == |before.gas| + 1
+  ensures alwaysRowIdentity(after)
+{
+  hide *;
+  RowsIdsEquiv(before.rows, 0);
+  RowsIdsEquiv(after.rows, 0);
+  GasIdsEquiv(before.gas, 0);
+  GasIdsEquiv(after.gas, 0);
+  reveal alwaysRowIdentity, nthOr0_fees__conversion, nthOr2_fees__conversion;
+  forall r | r in after.rows
+    ensures r.id > 0 && nthOr2_fees__conversion(after.rows, r.id - 1, noRow) == r && r.amountIn > 0 && r.valueMicro >= 0 && (r.state.Quoted? ==> r.kind.Conversion? && |r.attempts| == 0) && (r.reason.ExpiredUnlanded? ==> r.state.Failed?)
+  {
+    if r == row {
+      assert after.rows[|before.rows|] == row;
+    } else {
+      assert r in before.rows;
+      var i :| 0 <= i < |before.rows| && before.rows[i] == r;
+      assert r.id == i + 1;
+      assert after.rows[i] == r;
+    }
+  }
+  forall g | g in after.gas
+    ensures g.id > 0 && nthOr0_fees__conversion(after.gas, g.id - 1, noGas).id == g.id
+  {
+    if g == newG {
+      assert after.gas[|before.gas|] == newG;
+    } else {
+      assert g in before.gas;
+      var i :| 0 <= i < |before.gas| && before.gas[i] == g;
+      assert g.id == i + 1;
+      assert after.gas[i] == g;
+    }
+  }
+}
+
 lemma ClaimPreservesRowIdentity(f: Fee, after: Fee, runId: int, vaultClaim: VaultClaim, by_: fees__runtime_Sender)
   requires inv(f) && canClaim(f, runId, vaultClaim, by_)
   requires after == claim(f, runId, vaultClaim, by_)
@@ -4586,13 +4650,10 @@ lemma ClaimPreservesRowIdentity(f: Fee, after: Fee, runId: int, vaultClaim: Vaul
 {
   hide *;
   reveal inv, canClaim, claim, claimAdmitted, noRow;
-  assert alwaysRowIdentity(after) by {
-    reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
-    RowsIdsEquiv(f.rows, 0);
-    RowsIdsEquiv(after.rows, 0);
-    GasIdsEquiv(f.gas, 0);
-    GasIdsEquiv(after.gas, 0);
-  }
+  var row := after.rows[|f.rows|];
+  var newG := after.gas[|f.gas|];
+  assert after.rows == f.rows + [row] && after.gas == f.gas + [newG];
+  ClaimPreservesRowId(f, after, row, newG);
   assert alwaysDryRowsNeverSign(after) by { reveal alwaysDryRowsNeverSign; }
 }
 
