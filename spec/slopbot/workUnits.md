@@ -134,6 +134,25 @@ pure def lawOnlyCarriersLeftOutAsPromotions(discovery: Discovery, acceptedAt: in
 pure val foundAtValues = Set(0, 1793491200, 1793491300)
 ```
 
+### An octopus merge groups none of its parents
+
+A merge commit with more than two parents is not a carrier: neither the pull
+requests GitHub lists for it nor the census's carriers of it join a group.
+Each of its parents was accepted as written and is valued on its own, so the
+octopus would otherwise pull every pull request it merged into one group.
+Its parents still join through any commit they share, through references and
+through membership. A merge with one or two parents still carries as before
+(operator decision, 3 December 2026).
+
+```quint
+pure def octopusCarries(parentCount: int): bool = parentCount <= 2
+pure def lawOrdinaryMergeStillCarries(parentCount: int): bool =
+  parentCount <= 2 implies octopusCarries(parentCount)
+pure def lawOctopusNeverCarries(parentCount: int): bool =
+  parentCount > 2 implies not(octopusCarries(parentCount))
+pure val parentCountValues = Set(1, 2, 3, 1118)
+```
+
 ### A candidate never merged that cannot be read whole is left out
 
 A candidate other than the request's own pull request is left out of the
