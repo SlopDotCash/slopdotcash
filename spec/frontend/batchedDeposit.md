@@ -105,11 +105,14 @@ pure def recoverHash(b: Batch, transaction: str, by: int): Batch = { ...b, phase
 On the separate-signature path the token approval, or the allowance reset
 before it, moves no funds. The chain reader (`by` is `chainReader`) settles it
 from a successful matching transaction in a canonical block, included or
-finalized; a failed receipt fails it. A settled approval only lets the owner
-go on: the deposit review reads the live allowance again before its own
-wallet prompt, so a reorganized approval fails there, and only the
-deposit's own finalized vault event counts as funding (development
-`src/lib/evm-vault-actions.ts` `checkVaultAction`, 67fd54fd4).
+finalized; a failed receipt fails it. An approval whose amount the owner
+raised in the wallet ("edit spending cap") still matches when it approves the
+vault on the vault's token for at least the reviewed amount; a lower amount,
+another spender or another token does not, and a reset matches only exactly.
+A settled approval only lets the owner go on: the deposit review reads the
+live allowance again before its own wallet prompt, so a reorganized approval
+fails there, and only the deposit's own finalized vault event counts as
+funding (development `src/lib/evm-vault-actions.ts` `checkVaultAction`, 67fd54fd4).
 
 ```quint
 type ApprovalEvidence = ApprovalPending | ApprovalIncluded | ApprovalFinal | ApprovalFailed
