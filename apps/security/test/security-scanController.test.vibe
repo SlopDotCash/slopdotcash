@@ -24,6 +24,7 @@ layer(Layer.mergeAll(NodeServices.layer, systemGit), { excludeTestServices: true
     const space = try opened()
     const resolved = try orDie(Effect.try(() => scannerRepository(space.root, "scanner", [
       "import { git } from \"@repo/platform/git\"",
+      "import { abi } from \"@repo/settlement/chain/evm/abi\"",
       "import { runnerMayScan } from \"../../gen/security__scanController.effect.vibe\"",
       "import { Effect } from \"effect\"",
       "",
@@ -32,7 +33,7 @@ layer(Layer.mergeAll(NodeServices.layer, systemGit), { excludeTestServices: true
     try same({
       sorted: [...files].sort().join("\n") === files.join("\n"),
       entries: [...SCANNER_ENTRIES, ...SCANNER_FILES].every((path) => files.includes(path)),
-      imported: ["apps/security/src/programs/scan.vibe", "packages/platform/src/git/index.ts", "packages/platform/package.json"].every((path) => files.includes(path)),
+      imported: ["apps/security/src/programs/scan.vibe", "packages/platform/src/git/index.ts", "packages/platform/package.json", "apps/settlement/src/chain/evm/abi.ts", "apps/settlement/package.json"].every((path) => files.includes(path)),
       generatedFromSpec: ["spec/security/scanController.md", "spec/security/kernel.md"].every((path) => files.includes(path)),
       notRun: ["apps/security/src/scanner/run/pass.test.vibe", "apps/security/src/scanner/run/README.md"].some((path) => files.includes(path)),
       unrelated: files.includes("apps/points/src/unrelated.vibe"),
