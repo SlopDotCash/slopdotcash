@@ -116,7 +116,7 @@ function exported(exports: Readonly<Record<string, unknown>>, subpath: string): 
     const suffix = key.slice(star + 1);
     if (subpath.length > prefix.length + suffix.length && subpath.startsWith(prefix) && subpath.endsWith(suffix)) {
       const middle = subpath.slice(prefix.length, subpath.length - suffix.length);
-      if (!middle.includes("/")) return target.replace("*", middle);
+      if (!middle.split("/").some((part) => part === "" || part === "." || part === "..")) return target.replace("*", () => middle);
     }
   }
   return undefined;
