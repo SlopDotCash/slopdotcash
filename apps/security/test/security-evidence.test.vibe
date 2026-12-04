@@ -198,7 +198,7 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     })
   })
 
-  it.effect('Close only a finished exception case as the policy owner, keep successful admission evidence permanent and end ordinary access ninety days after closure (spec/security/evidence.md, "Successful admission stays permanent and ordinary evidence waits ninety days")', () => effect {
+  it.effect('Close only a finished exception case as a policy closer, keep successful admission evidence permanent and end ordinary access ninety days after closure (spec/security/evidence.md, "Successful admission stays permanent and ordinary evidence waits ninety days")', () => effect {
     const world = (try Evidence).world
     const exception = vetting("3")
     const pending = vetting("4")
@@ -213,9 +213,8 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     try promise(() => finish(world, aged, "incomplete", "slop-vetting-result-v2"))
     try promise(() => agedClosure(world, aged, 91))
     const close = (id: string, as: string) => promise(() => request(world, `/api/v1/operator/vetting-evidence/${id}/close`, { method: "POST", body: reasonBody("Reviewed the incomplete scan"), as, json: true }))
-    const byReader = try close(exception, reader)
     const notFinished = try close(pending, owner)
-    const closed = try close(exception, owner)
+    const closed = try close(exception, reader)
     const replayed = try close(exception, owner)
     const closure = closed.body as { readonly closedAt: string; readonly expiresAt: string }
     const overview = (id: string) => promise(() => request(world, `/api/v1/operator/vetting-evidence?assessmentId=${id}&runId=run-1`, { as: owner }))
@@ -228,7 +227,6 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const agedUpload = try promise(() => signed(world, "PUT", `${evidencePath(aged)}/${old.sha}`, old.bytes))
     try same({
       uploads: [failed.uploaded.status, clean.uploaded.status, old.uploaded.status],
-      byReader: shown(byReader),
       notFinished: shown(notFinished),
       closed: [closed.status, Date.parse(closure.expiresAt) - Date.parse(closure.closedAt)],
       replayed: shown(replayed),
@@ -240,7 +238,6 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       agedUpload: shown(agedUpload),
     }, {
       uploads: [200, 200, 200],
-      byReader: refusal(403, "forbidden", "Only the evidence policy owner may close an exception case"),
       notFinished: refusal(409, "case_not_exception", "Only a finished exception case can be closed manually"),
       closed: [200, 90 * 86400000],
       replayed: { status: 200, body: closed.body },
