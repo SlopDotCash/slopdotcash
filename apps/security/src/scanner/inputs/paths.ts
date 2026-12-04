@@ -108,10 +108,13 @@ function exportTarget(value: unknown): string | undefined {
 function exported(exports: Readonly<Record<string, unknown>>, subpath: string): string | undefined {
   const exact = exportTarget(exports[subpath]);
   if (exact !== undefined) return exact;
-  for (const [key, rawTarget] of Object.entries(exports)) {
+  const patterns = Object.entries(exports)
+    .filter(([key]) => key.includes("*"))
+    .sort(([left], [right]) => right.indexOf("*") - left.indexOf("*") || right.length - left.length);
+  for (const [key, rawTarget] of patterns) {
     const star = key.indexOf("*");
     const target = exportTarget(rawTarget);
-    if (star < 0 || target === undefined) continue;
+    if (target === undefined) continue;
     const prefix = key.slice(0, star);
     const suffix = key.slice(star + 1);
     if (subpath.length > prefix.length + suffix.length && subpath.startsWith(prefix) && subpath.endsWith(suffix)) {
