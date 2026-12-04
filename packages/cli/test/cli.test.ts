@@ -199,6 +199,28 @@ describe("project CLI", () => {
       io: jsonLiteral.io,
     })).toBe(0);
     expect(jsonLiteral.out()).toBe("--json:hello\n");
+
+    for (const cluster of ["-uh", "-hu"]) {
+      const clustered = createRecorder();
+      expect(await runCli({
+        argv: ["echo", cluster, "hello"],
+        commands: [custom],
+        rootDir: templateRoot,
+        cwd: templateRoot,
+        io: clustered.io,
+      })).toBe(0);
+      expect(clustered.out()).toContain("Usage: pnpm cli echo [options]");
+    }
+
+    const clusteredString = createRecorder();
+    expect(await runCli({
+      argv: ["status", "-hp", "@repo/app"],
+      commands,
+      rootDir: templateRoot,
+      cwd: templateRoot,
+      io: clusteredString.io,
+    })).toBe(0);
+    expect(clusteredString.out()).toContain("Usage: pnpm cli status [--package <name|path>] [--json]");
   });
 
   test("executes directly on Node 26 via src/main.ts", () => {
