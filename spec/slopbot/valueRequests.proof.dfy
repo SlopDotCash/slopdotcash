@@ -128,29 +128,6 @@ lemma PullAttemptsGe(v: ValueRequests, d: Delivery, k: PrKey)
   }
 }
 
-lemma PullRetriesFoldGe(f: (int, Delivery) -> int, init: int, xs: seq<Delivery>, k: PrKey)
-  requires forall most, o :: f(most, o) == (if (samePull(o.key, k) && (o.retries > most)) then o.retries else most)
-  ensures Std.Collections.Seq.FoldLeft(f, init, xs) >= init
-  decreases |xs|
-{
-  if |xs| > 0 {
-    var next := f(init, xs[0]);
-    PullRetriesFoldGe(f, next, xs[1..], k);
-    assert Std.Collections.Seq.FoldLeft(f, init, xs) == Std.Collections.Seq.FoldLeft(f, next, xs[1..]);
-  }
-}
-
-lemma PullRetriesNonNeg(v: ValueRequests, k: PrKey)
-  ensures pullRetries(v, k) >= 0
-{
-  forall f: (int, Delivery) -> int {:trigger Std.Collections.Seq.FoldLeft(f, 0, v.deliveries)} |
-    forall most, o :: f(most, o) == (if (samePull(o.key, k) && (o.retries > most)) then o.retries else most)
-    ensures Std.Collections.Seq.FoldLeft(f, 0, v.deliveries) >= 0
-  {
-    PullRetriesFoldGe(f, 0, v.deliveries, k);
-  }
-}
-
 lemma SameDeliveriesStep(before: ValueRequests, after: ValueRequests)
   requires alwaysRowsMatchState(before) && after.deliveries == before.deliveries
   ensures stepPublishNeedsLiveGroupAndInstallation(before, after)
@@ -408,7 +385,7 @@ lemma SettleRowsMatch(v: ValueRequests, after: ValueRequests, owner: Delivery, c
   requires after.now == v.now && after.lastToken == v.lastToken && after.runStartedAt == v.runStartedAt
   requires after.runClaims == v.runClaims && after.parkedChecks == v.parkedChecks
   requires |after.deliveries| == |v.deliveries|
-  requires forall i :: 0 <= i < |v.deliveries| ==> after.deliveries[i] == settleDelivery(v.deliveries[i], owner, code, v.now, pullAttempts(v, owner.key), pullRetries(v, owner.key))
+  requires forall i :: 0 <= i < |v.deliveries| ==> after.deliveries[i] == settleDelivery(v.deliveries[i], owner, code, v.now, pullAttempts(v, owner.key))
   ensures alwaysRowsMatchState(after)
   ensures alwaysOneLiveClaimPerPull(after)
   ensures alwaysRunWithinLimits(after)
@@ -416,8 +393,6 @@ lemma SettleRowsMatch(v: ValueRequests, after: ValueRequests, owner: Delivery, c
 {
   RowsMatchBridge(v);
   RowsMatchBridge(after);
-  PullAttemptsGe(v, owner, owner.key);
-  PullRetriesNonNeg(v, owner.key);
   forall i | 0 <= i < |after.deliveries|
     ensures |ProofLib.Filter((o: Delivery) => (o.id == after.deliveries[i].id), after.deliveries)| == 1
   {
@@ -434,7 +409,7 @@ lemma SettleGroups(v: ValueRequests, after: ValueRequests, owner: Delivery, code
   requires inv(v) && owner.id > 0 && owner.state.Running? && owner in v.deliveries && !code.NoOutcome?
   requires after.now == v.now && after.lastToken == v.lastToken
   requires |after.deliveries| == |v.deliveries|
-  requires forall i :: 0 <= i < |v.deliveries| ==> after.deliveries[i] == settleDelivery(v.deliveries[i], owner, code, v.now, pullAttempts(v, owner.key), pullRetries(v, owner.key))
+  requires forall i :: 0 <= i < |v.deliveries| ==> after.deliveries[i] == settleDelivery(v.deliveries[i], owner, code, v.now, pullAttempts(v, owner.key))
   requires after.groups == ProofLib.Filter((g: GroupLease) => (g.token != droppedToken), v.groups)
   ensures alwaysOneGroupPerToken(after)
   ensures alwaysExclusiveLiveGroups(after)
@@ -469,7 +444,7 @@ lemma SettleGroups(v: ValueRequests, after: ValueRequests, owner: Delivery, code
 lemma SettleStepProps(v: ValueRequests, after: ValueRequests, owner: Delivery, code: Outcome)
   requires inv(v) && alwaysRowsMatchState(after) && owner.id > 0 && owner.state.Running? && owner in v.deliveries && !code.NoOutcome?
   requires |after.deliveries| == |v.deliveries|
-  requires forall i :: 0 <= i < |v.deliveries| ==> after.deliveries[i] == settleDelivery(v.deliveries[i], owner, code, v.now, pullAttempts(v, owner.key), pullRetries(v, owner.key))
+  requires forall i :: 0 <= i < |v.deliveries| ==> after.deliveries[i] == settleDelivery(v.deliveries[i], owner, code, v.now, pullAttempts(v, owner.key))
   requires code.Published? ==> slopbot__installation_active(v.install) && (exists g :: g in v.groups && tokenLive(v, g.token))
   ensures stepCompletedIsFinal(v, after)
   ensures stepPublishNeedsLiveGroupAndInstallation(v, after)
