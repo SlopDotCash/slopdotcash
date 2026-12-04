@@ -416,11 +416,18 @@ describe("run links", () => {
     const send = (frame: ToBox | Link, n?: number) => { if (child.stdin.writable) child.stdin.write(encode(frame, n)); };
     const hello = (seen: number) => send({ t: "hello", seen, client });
     const frames = () => lines.filter((line): line is Numbered<FromBox> => "frame" in line);
+    let uncollected = false;
     // Like the client: acknowledge what arrived, often enough to keep the lease.
-    const ping = setInterval(() => { if (acknowledge && lines.some(isAck)) send({ t: "ack", n: frames().at(-1)?.n ?? 0 }); }, 200);
+    const ping = setInterval(() => {
+      if (!acknowledge || !lines.some(isAck)) return;
+      const all = frames();
+      const at = uncollected ? all.findIndex((line) => line.frame.t === "exit") : -1;
+      send({ t: "ack", n: (at < 0 ? all : all.slice(0, at)).at(-1)?.n ?? 0 });
+    }, 200);
     const closed = new Promise<void>((resolve) => child.on("close", () => { clearInterval(ping); resolve(); }));
     const find = <T extends FromBox["t"]>(t: T) => frames().find((line) => line.frame.t === t);
-    return { child, client, lines, send, hello, frames, find, closed };
+    const holdExit = () => { uncollected = true; };
+    return { child, client, lines, send, hello, frames, find, holdExit, closed };
   }
 
   /** A first link that starts `request` as `runId` and, like the client, acknowledges the run. */
@@ -810,10 +817,12 @@ describe("run links", () => {
     const first = await startRun(home, "img-1", request);
     await until(() => (fs.existsSync(path.join(worktree, ".spec-cache", entry)) ? true : undefined), "the check to write its result");
     expect(seal("k")).toEqual({ facts: null, busy: 1 });
+    first.holdExit();
     fs.writeFileSync(path.join(worktree, "go"), "");
     const exit = await until(() => first.find("exit"), "the exit frame");
     // Its client never collects it: the result waits on the saved box, and would in a copy.
     first.child.kill("SIGKILL");
+    await first.closed;
     await until(() => (owned(home, "img-1") ? undefined : true), "the check's owner to leave");
     const second = await finish(home, "img-2", { ...request, key: "k2", worktree: path.join(home, "wt2"), argv: ["sh", "-c", `test -f .spec-cache/${entry}`] });
     const facts = { setup: expect.stringMatching(/^[0-9a-f]{24}$/) as string, provision: "", node: process.versions.node, specResults: 1, depot };
