@@ -190,10 +190,10 @@ export effect function qualifyAccess(env: FixtureEnv) {
   try db.run(sql`INSERT INTO points_sessions(token_hash,actor_id,expires_at) VALUES(${readerSession.hash},${readerSession.actorId},${try isoNow(3_600_000)})`)
 
   const closePath = `${root}/${single.id}/close`
-  try verify((try request(closePath, reader, { body: { reason: "Reader cannot close a case" } })).status === 403, "Reader closed case")
-  try verify((try request(closePath, owner, { body: { reason: "Cross-site closure refused" }, headers: { origin: "https://other.invalid" } })).status === 403, "Cross-site closure accepted")
-  const closed = try request(closePath, owner, { body: { reason: "Close harmless qualification exception" } })
-  try verify(closed.status === 200, "Owner closure failed")
+  try verify((try request(closePath, other, { body: { reason: "Administrator cannot close a case" } })).status === 403, "Administrator closed case")
+  try verify((try request(closePath, reader, { body: { reason: "Cross-site closure refused" }, headers: { origin: "https://other.invalid" } })).status === 403, "Cross-site closure accepted")
+  const closed = try request(closePath, reader, { body: { reason: "Close harmless qualification exception" } })
+  try verify(closed.status === 200, "Policy closer closure failed")
   const replay = try request(closePath, owner, { body: { reason: "Repeat the same harmless closure" } })
   const closure = Schema.decodeUnknownEffect(Schema.Tuple([Closed, Closed]))([closed.body, replay.body]) catch effect () => {
     throw new FixtureRefused({ issue: "Closure answer changed" })
