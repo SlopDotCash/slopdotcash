@@ -463,12 +463,13 @@ effect function repositoryPolicy(repository: string, baseSha: string) {
   return try loadValuePolicy(identity.id, baseSha)
 }
 
-export function groupReadsFor(claim: Claim, repositories: ReadonlyArray<RegisteredRepository>, installationId: number) {
+export function groupReadsFor(claim: Claim, repositories: ReadonlyArray<RegisteredRepository>, installationId: number, gap: (reason: string) => void!!) {
   return Layer.effect(GroupReads, effect {
     const services = try Effect.context<Registry | Enforcement | D1 | Experimental.Crypto.Crypto>()
     return {
       authorize: (source) => Effect.mapError(Effect.provide(authorized(claim, repositories, installationId, source), services), refusalOf),
       policy: (repository, baseSha) => Effect.mapError(Effect.provide(repositoryPolicy(repository, baseSha), services), refusalOf),
+      gap,
     }
   })
 }
