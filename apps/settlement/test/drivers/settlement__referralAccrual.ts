@@ -1,11 +1,10 @@
 // spec/settlement/referralAccrual.md, "Filed records, first-use wallet pins and exact roots commit atomically"; spec/settlement/referralAccrual.md, "A complete immutable source snapshot is filed in ordinal-month order"; spec/settlement/referralAccrual.md, "Verified token units and approved reactivation precede dry-run accrual"
 import { Cause, type Effect, Exit, Layer, ManagedRuntime } from "effect";
-import type { D1Database } from "@repo/platform/bindings";
 import { webCrypto } from "@repo/platform/crypto";
 import { d1 } from "@repo/platform/d1";
-import { database, migrate, startWorker } from "@repo/platform/testing";
+import { openMemoryD1 } from "@repo/platform/sqliteD1";
 import { settableClock } from "@repo/platform/testing/clock";
-import { migrationsDir } from "@repo/platform/testing/paths";
+import { readMigrations } from "@repo/platform/testing/paths";
 import type { Driver, Options } from "../../gen/settlement__referralAccrual.conformance.ts";
 import type { Amount } from "../../gen/settlement__money.ts";
 import type { Accrual, AccrualRecord, Event, Payout, Wallet } from "../../gen/settlement__referralAccrual.ts";
@@ -14,23 +13,20 @@ import { type Book, abandonMonth, applyToBook, beginMonth, blankSetup, decodeLed
 import { isoOfDate, periodBounds, periodOf } from "../../src/referrals/periods.ts";
 import type { Snapshot, SourceRow } from "../../src/referrals/source.vibe";
 
-const SLOTS = 24;
 const LEASE_MILLIS = 10 * 60 * 1000;
 const DAY_MILLIS = 86_400_000;
-const mf = startWorker({ d1: Object.fromEntries(Array.from({ length: SLOTS }, (_, slot) => [`LEDGER_${slot}`, `referral-accrual-conformance-${slot}`])) });
+const memory = openMemoryD1(readMigrations());
+const db = memory.database;
 const clock = settableClock(Date.parse("2026-12-15T00:00:00.000Z"));
 const projects = new Map(Array.from({ length: 20 }, (_, index) => [`project-${index + 1}`, index + 1] as const));
-const runtimeOver = (db: D1Database) => ManagedRuntime.make(Layer.mergeAll(d1(db), webCrypto, clock.layer));
+const runtime = ManagedRuntime.make(Layer.mergeAll(d1(db), webCrypto, clock.layer));
 
-let slot = -1;
-let db: D1Database | undefined;
-let runtime: ReturnType<typeof runtimeOver> | undefined;
 let book: Book | undefined;
 const addresses = new Map<string, string>();
 const names = new Map<string, string>();
 
 const current = () => {
-  if (db === undefined || runtime === undefined || book === undefined) throw new Error("the referral ledger driver was not reset");
+  if (book === undefined) throw new Error("the referral ledger driver was not reset");
   return { db, runtime, book };
 };
 
@@ -83,7 +79,7 @@ function sourceOf(state: Accrual, payout: Payout): SourceRow {
   };
 }
 
-async function attempt(next: Effect.Effect<Book, unknown, ManagedRuntime.ManagedRuntime.Services<ReturnType<typeof runtimeOver>>>) {
+async function attempt(next: Effect.Effect<Book, unknown, ManagedRuntime.ManagedRuntime.Services<typeof runtime>>) {
   const exit = await current().runtime.runPromiseExit(next);
   if (Exit.isSuccess(exit)) {
     book = exit.value;
@@ -149,14 +145,7 @@ type View = ReturnType<typeof project>;
 
 export const driver: Driver<View> & AsyncDisposable = {
   reset: async () => {
-    slot += 1;
-    if (slot >= SLOTS) throw new Error(`the referral ledger driver has only ${SLOTS} fresh databases`);
-    const binding = `LEDGER_${slot}`;
-    const failed = (await migrate(mf, binding, migrationsDir)).find((applied) => applied.error !== undefined);
-    if (failed !== undefined) throw new Error(`migration ${failed.file} failed: ${failed.error}`);
-    await runtime?.dispose();
-    db = await database(mf, binding);
-    runtime = runtimeOver(db);
+    memory.reset();
     addresses.clear();
     names.clear();
     clock.set(Date.parse("2026-12-15T00:00:00.000Z"));
@@ -172,8 +161,8 @@ export const driver: Driver<View> & AsyncDisposable = {
     return project(modelTerms(book.state.phase === "Collecting" ? book.state : (await runtime.runPromise(reload(book))).state));
   },
   [Symbol.asyncDispose]: async () => {
-    await runtime?.dispose();
-    await mf.dispose();
+    await runtime.dispose();
+    memory.close();
   },
 };
 
