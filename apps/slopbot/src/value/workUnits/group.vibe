@@ -31,6 +31,7 @@ export interface GroupIdentity {
 export service GroupReads {
   authorize(source: GroupIdentity): boolean!AcceptanceFailure!GitHub
   policy(repository: string, baseSha: string): Policy!AcceptanceFailure!GitHub
+  gap(reason: string): void!!
 }
 
 schema BaseRepo { readonly id: number; readonly node_id: string; readonly full_name: string; readonly private: boolean }
@@ -142,6 +143,7 @@ function discovered(discovery: Discovery, selections: ReadonlyArray<Selection>, 
 
 effect function incomplete(reason: string, at: { readonly repository: string; readonly number: number }, detail: ReadonlyArray<string> = []) {
   try Effect.logWarning(JSON.stringify({ event: "value_group_incomplete", reason, repository: at.repository, pull: at.number, detail: detail.slice(0, 5).map((entry) => entry.slice(0, 200)) }))
+  try (try GroupReads).gap(reason)
   return undefined
 }
 
