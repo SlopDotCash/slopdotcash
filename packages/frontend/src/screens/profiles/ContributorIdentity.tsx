@@ -18,7 +18,7 @@ export function ContributorIdentity({ actor, children }: ContributorIdentityProp
     <section className="flex items-center gap-3.5 pt-1 pb-5 md:gap-5.5">
       {actor.url ? <Avatar size="lg" name={actor.login} src={actor.avatarUrl} className="size-14 border border-border bg-secondary md:size-20" /> : null}
       <div className="flex min-w-0 flex-col gap-2">
-        <h1 className="truncate text-heading leading-heading font-extrabold tracking-tighter text-foreground uppercase lg:text-4xl xl:text-hero xl:leading-none">{actor.login}</h1>
+        <h1 className="truncate text-heading leading-heading font-extrabold tracking-tighter text-foreground uppercase lg:text-4xl xl:text-hero xl:leading-tight">{actor.login}</h1>
         {actor.url ? (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-ui font-semibold text-muted-foreground">
             <ExternalLink href={actor.url} label={`GitHub · @${actor.login}`} className={linkClass}>
