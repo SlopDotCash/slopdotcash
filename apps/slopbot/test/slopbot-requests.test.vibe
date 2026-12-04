@@ -33,7 +33,6 @@ const administrator = { githubId: "8100003", login: "root-admin" }
 const gapSince = "2026-11-03T00:00:00.000Z"
 const gapRetry = "2026-11-03T01:00:00.000Z"
 const seededAt = "2026-11-01T00:00:00.000Z"
-const operatorSecret = "value-queue-operator-secret-0123456789abcdef"
 const assets: Fetcher = { fetch: () => Promise.resolve(new WebResponse("static asset", { status: 404 }) as unknown as globalThis.Response) }
 
 type ProjectStatus = "active" | "paused"
@@ -125,7 +124,7 @@ const Started = Layer.unwrap(effect {
     try (try D1).batch(try revised("Alpha", "active", "Created"))
   }
   const access = slopbotAccess({ fetch: (request) => github.fetch(request) }, { id: github.app.id, privateKeyPem: github.app.privateKeyPem })
-  const env: SiteEnv = { SLOPBOT_DB: db, ASSETS: assets, SLOPBOT: access, ADMIN_GITHUB_IDS: administrator.githubId, OPERATOR_FEED_TOKEN: operatorSecret }
+  const env: SiteEnv = { SLOPBOT_DB: db, ASSETS: assets, SLOPBOT: access, ADMIN_GITHUB_IDS: administrator.githubId }
   return Layer.mergeAll(registryOver(db), webCrypto, clock.layer, Layer.succeed(Journey, { db, github, env }))
 })
 
@@ -215,7 +214,7 @@ effect function inbox(options: { readonly as?: string; readonly expected?: strin
 }
 
 layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
-  it.effect(`Value requests settle in order, back off, park and resume, and overlapping groups never both lease (spec/slopbot/valueRequests.md, "Story: Claim each due request alone for its pull request"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "Every other claim of a run goes to the oldest never-started request"; spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueRequests.md, "Blocked and transient outcomes back off per pull request, final ones stop"; spec/slopbot/valueRequests.md, "A parked request resumes when its repository is active again, checked in rotation"; spec/slopbot/valueRequests.md, "Overlapping groups contend by permanent source ID")`, () => effect {
+  it.effect(`Value requests settle in order, back off, park and resume, and overlapping groups never both lease (spec/slopbot/valueRequests.md, "Story: Claim each due request alone for its pull request"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "Every other claim of a run goes to the oldest never-started request"; spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueRequests.md, "Blocked outcomes back off, transient ones wait an hour, final ones stop"; spec/slopbot/valueRequests.md, "A parked request resumes when its repository is active again, checked in rotation"; spec/slopbot/valueRequests.md, "Overlapping groups contend by permanent source ID")`, () => effect {
     try batch([
       sql`INSERT INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at) VALUES (501, 101, 'ada', 'User', ${seededAt}, 1)`,
       ...requested("vr-a1", 5, at(0)),
@@ -296,7 +295,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const settled = try claimed(try startRun(), "vr-week1")
     try recordOutcome(settled.claim, { ...publishable, pull: "PullMissing" }, [])
   })
-  it.effect(`A blocked delivery waits from the pull request's highest attempt count, so a sibling that already waits a week keeps its week and a fresh delivery for the same pull request waits a week too (spec/slopbot/valueRequests.md, "Blocked and transient outcomes back off per pull request, final ones stop")`, () => effect {
+  it.effect(`A blocked delivery waits from the pull request's highest attempt count, so a sibling that already waits a week keeps its week and a fresh delivery for the same pull request waits a week too (spec/slopbot/valueRequests.md, "Blocked outcomes back off, transient ones wait an hour, final ones stop")`, () => effect {
     try batch([
       sql`INSERT OR IGNORE INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at) VALUES (501, 101, 'ada', 'User', ${seededAt}, 1)`,
       ...requested("vr-sib-owner", 9, at(30_000)),
@@ -307,8 +306,8 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const owner = try claimed(try startRun(), "vr-sib-owner")
     try recordOutcome(owner.claim, { ...publishable, evidenceComplete: false }, [])
     try same(try processing("vr-sib"), [
-      { delivery_id: "vr-sib-1", state: "waiting", outcome: "source-incomplete", retry_at: at(30_010 + 604_800), attempts: 6, incomplete_since: at(20_000) },
-      { delivery_id: "vr-sib-owner", state: "waiting", outcome: "source-incomplete", retry_at: at(30_010 + 604_800), attempts: 6, incomplete_since: at(30_010) },
+      { delivery_id: "vr-sib-1", state: "waiting", outcome: "source-incomplete", retry_at: at(30_010 + 604_800), attempts: 5, incomplete_since: at(20_000) },
+      { delivery_id: "vr-sib-owner", state: "waiting", outcome: "source-incomplete", retry_at: at(30_010 + 604_800), attempts: 1, incomplete_since: at(30_010) },
     ])
     clock.set(t0 + 634_810_000)
     const settled = try claimed(try startRun(), "vr-sib-owner")
@@ -533,95 +532,6 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
         { delivery_id: "crash-2", state: "completed", outcome: "attempts-exhausted", retry_at: null, attempts: 0, incomplete_since: endedAt, unfinished_claims: 0 },
       ],
       again: undefined,
-    })
-  })
-
-  it.effect(`A busy pull request backs off as one, an expired claim goes first and is settled with its siblings, and the operator sees why (spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "Every other claim of a run goes to the oldest never-started request"; spec/slopbot/valueRequests.md, "Blocked and transient outcomes back off per pull request, final ones stop"; spec/slopbot/valueRequests.md, "A retry or incomplete source keeps one fixed reason code"; spec/slopbot/valueRequests.md, "The queue counts open only for the operator secret and name no pull request")`, () => effect {
-    const { env } = try Journey
-    const base = t0 + 500 * 24 * 3600 * 1000
-    const iso = (seconds: number) => new Date(base + seconds * 1000).toISOString()
-    clock.set(base)
-    try batch([
-      sql`INSERT OR IGNORE INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at) VALUES (501, 101, 'ada', 'User', ${seededAt}, 1)`,
-      ...requested("bq-a1", 60, iso(-60)),
-    ])
-    const rowsOf = effect {
-      return try (try D1).all(sql`SELECT delivery_id, state, outcome, retry_at, attempts, retries, reason FROM slopbot_value_processing WHERE delivery_id LIKE 'bq-%' ORDER BY delivery_id`)
-    }
-    const first = try claimed(try startRun(), "bq-a1")
-    try recordOutcome(first.claim, { ...publishable, threw: true }, [], "threw:GitHubFailure")
-    try batch(requested("bq-a2", 60, iso(60)))
-    clock.set(base + 120_000)
-    const heldDue = try dueRequests(5)
-    const held = try claimRequest(try startRun(), "bq-a2")
-    clock.set(base + 3_610_000)
-    const second = try claimed(try startRun(), "bq-a1")
-    try recordOutcome(second.claim, { ...publishable, threw: true }, [], "threw:GitHubFailure")
-    const afterSecondRetry = try rowsOf
-    clock.set(base + 3_610_000 + 7_200_000)
-    const third = try claimed(try startRun(), "bq-a2")
-    try recordOutcome(third.claim, { ...publishable, groupComplete: false }, [], "group:carrier-too-large")
-    const afterIncomplete = try rowsOf
-
-    const later = base + 20_000_000
-    clock.set(later)
-    try batch([
-      ...requested("bq-b1", 61, new Date(later - 60_000).toISOString()),
-      ...requested("bq-b2", 61, new Date(later - 30_000).toISOString()),
-      ...requested("bq-c1", 62, new Date(later - 40_000).toISOString()),
-      sql`INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, outcome, retry_at, updated_at, attempts, incomplete_since) VALUES ('bq-c1', '', '', 'waiting', 'source-incomplete', ${iso(1)}, ${iso(1)}, 1, ${iso(1)})`,
-    ])
-    const crashed = try claimed(try startRun(), "bq-b1")
-    clock.set(later + 900_000)
-    const due = try dueRequests(5)
-    const run = { startedAt: Math.floor((later + 900_000) / 1000), claims: 1 }
-    const picked = pickDue(due, run, new Set())?.deliveryId
-    const sibling = try claimed(try startRun(), "bq-b2")
-    try recordOutcome(sibling.claim, { ...publishable, pull: "PullMissing" }, [])
-    const settled = try (try D1).all(sql`SELECT delivery_id, state, outcome, unfinished_claims FROM slopbot_value_processing WHERE delivery_id IN ('bq-b1', 'bq-b2') ORDER BY delivery_id`)
-
-    const queue = effect {
-      const answer = try promise(() => inboxSite.fetch(new WebRequest(`${origin}/api/v1/operator/value-queue`, { headers: { authorization: `Bearer ${operatorSecret}` } }) as unknown as globalThis.Request, env, idle))
-      const body: unknown = try promise(() => answer.json())
-      return { status: answer.status, body }
-    }
-    const read = try queue
-    const closed = try promise(() => inboxSite.fetch(new WebRequest(`${origin}/api/v1/operator/value-queue`) as unknown as globalThis.Request, env, idle))
-    const rows = typeof read.body === "object" && read.body !== null && "rows" in read.body && Array.isArray(read.body.rows) ? read.body.rows as ReadonlyArray<Readonly<Record<string, unknown>>> : []
-
-    try same({
-      heldDue: [...heldDue.fresh, ...heldDue.oldest, ...heldDue.expired].some((request) => request.deliveryId === "bq-a2"),
-      held,
-      afterSecondRetry,
-      afterIncomplete,
-      expired: due.expired.map((request) => request.deliveryId),
-      picked,
-      crashed: crashed.claim.deliveryId,
-      settled,
-      status: read.status,
-      closed: closed.status,
-      incomplete: rows.filter((row) => row.reason === "group:carrier-too-large").map(({ due: counted, ...row }) => ({ ...row, dueCounted: typeof counted === "number" })),
-    }, {
-      heldDue: false,
-      held: undefined,
-      afterSecondRetry: [
-        { delivery_id: "bq-a1", state: "waiting", outcome: "retry", retry_at: iso(3_610 + 7_200), attempts: 0, retries: 2, reason: "threw:GitHubFailure" },
-        { delivery_id: "bq-a2", state: "waiting", outcome: "retry", retry_at: iso(3_610 + 7_200), attempts: 0, retries: 2, reason: "threw:GitHubFailure" },
-      ],
-      afterIncomplete: [
-        { delivery_id: "bq-a1", state: "waiting", outcome: "source-incomplete", retry_at: iso(10_810 + 3_600), attempts: 1, retries: 0, reason: "group:carrier-too-large" },
-        { delivery_id: "bq-a2", state: "waiting", outcome: "source-incomplete", retry_at: iso(10_810 + 3_600), attempts: 1, retries: 0, reason: "group:carrier-too-large" },
-      ],
-      expired: ["bq-b1"],
-      picked: "bq-b1",
-      crashed: "bq-b1",
-      settled: [
-        { delivery_id: "bq-b1", state: "completed", outcome: "missing", unfinished_claims: 0 },
-        { delivery_id: "bq-b2", state: "completed", outcome: "missing", unfinished_claims: 0 },
-      ],
-      status: 200,
-      closed: 404,
-      incomplete: [{ repository: "ada/alpha", state: "waiting", outcome: "source-incomplete", reason: "group:carrier-too-large", requests: 2, pulls: 1, dueCounted: true }],
     })
   })
 })

@@ -13,9 +13,8 @@ covers the same outcomes. The preserved draft
 `formal/drafts/value-group-leases.md` supplied the group lease rules.
 
 This unit owns the durable value request rows of every delivery, their
-processing claim, outcome, retry time, blocked attempt and transient retry
-counts, the fixed reason of a retry or incomplete source, first source gap,
-and the source group leases of running claims. The
+processing claim, outcome, retry time, blocked attempt count and first
+source gap, and the source group leases of running claims. The
 [webhook](./webhookDelivery.md) records each request with its immutable
 source. The [value inference](./valueInference.md) unit owns provider
 attempts, retained results and publication for one inference key.
@@ -50,17 +49,7 @@ installation, the permanent repository ID, the
 repository owner and name as received, and the pull request number.
 A new request, a waiting request whose retry time has come and a running
 request whose claim expired are due. A completed request is never claimed
-again. A parked request has no retry time and is not due. A new or waiting
-request is held back while another request of the same repository ID and
-pull request number waits for a retry time still to come, and a new request
-also while one of them is parked: it takes the pull request's wait instead
-of jumping the queue, and the request that holds it settles it when that
-request is claimed and records an outcome. An expired claim is never held
-back, so it is claimed again or ends as exhausted attempts. Operator
-decision, 4 December 2026: on 4 December production held 3,230 never-claimed
-elizaOS/eliza deliveries, the oldest received 28 November, and a new webhook
-delivery for a pull request already backing off was claimed at once as a
-fresh request. Two deliveries
+again. A parked request has no retry time and is not due. Two deliveries
 of the same repository ID and pull request number never hold live claims
 at once, even under different installations or names. Every claim gets a
 fresh token and a ten-minute lease, and clears the earlier outcome.
@@ -73,8 +62,7 @@ type Outcome = NoOutcome | Published | Current | StillOpen | Historical | Missin
   | SourceIncomplete | AuthorityWait | Parked | BudgetWait | Retry
 type ProcState = Unread | Running | Waiting | Completed
 type Delivery = { id: int, key: PrKey, receivedAt: int, state: ProcState, token: int, claimedAt: int,
-  leaseUntil: int, code: Outcome, retryAt: int, attempts: int, incompleteSince: int, updatedAt: int, claims: int,
-  retries: int }
+  leaseUntil: int, code: Outcome, retryAt: int, attempts: int, incompleteSince: int, updatedAt: int, claims: int }
 type GroupLease = { token: int, sources: Set[int] }
 type ParkedTarget = { repository: int, owner: str, repo: str }
 type ParkedCheck = { target: ParkedTarget, checkedAt: int }
@@ -89,7 +77,7 @@ pure val initial: ValueRequests = { now: 1793491300, lastToken: 0, deliveries: L
   install: I::initial, runStartedAt: 0, runClaims: 0, parkedChecks: List() }
 pure val noDelivery: Delivery = { id: 0, key: { installation: 0, repository: 0, owner: "", repo: "", pull: 0 },
   receivedAt: 0, state: Unread, token: 0, claimedAt: 0, leaseUntil: 0, code: NoOutcome, retryAt: 0,
-  attempts: 0, incompleteSince: 0, updatedAt: 0, claims: 0, retries: 0 }
+  attempts: 0, incompleteSince: 0, updatedAt: 0, claims: 0 }
 pure def deliveryOf(v: ValueRequests, deliveryId: int): Delivery =
   v.deliveries.select(d => d.id == deliveryId).nthOr(0, noDelivery)
 pure def samePull(a: PrKey, b: PrKey): bool = a.repository == b.repository and a.pull == b.pull
@@ -111,23 +99,15 @@ pure def record(v: ValueRequests, deliveryId: int, key: PrKey): ValueRequests =
 pure def due(d: Delivery, now: int): bool =
   d.state == Unread or (d.state == Running and d.leaseUntil <= now)
     or (d.state == Waiting and d.retryAt > 0 and d.retryAt <= now)
-pure def heldBack(v: ValueRequests, d: Delivery): bool =
-  (d.state == Unread or d.state == Waiting) and v.deliveries.some(o => o.id != d.id and samePull(o.key, d.key)
-    and o.state == Waiting and (o.retryAt > v.now or (d.state == Unread and o.code == Parked and o.retryAt == 0)))
-pure def dueIn(v: ValueRequests, d: Delivery): bool = due(d, v.now) and not(heldBack(v, d))
 pure def canClaim(v: ValueRequests, deliveryId: int): bool =
   val d = deliveryOf(v, deliveryId)
-  d.id > 0 and dueIn(v, d) and d.claims < claimLimit and runOpen(v)
+  d.id > 0 and due(d, v.now) and d.claims < claimLimit and runOpen(v)
     and v.deliveries.every(o => o.id == d.id or not(samePull(o.key, d.key)) or not(liveClaim(o, v.now)))
 pure def claim(v: ValueRequests, deliveryId: int): ValueRequests =
   val token = v.lastToken + 1
   { ...v, lastToken: token, runClaims: v.runClaims + 1, deliveries: v.deliveries.listMap(d => if (d.id == deliveryId)
     { ...d, state: Running, token: token, claimedAt: v.now, leaseUntil: v.now + leaseSeconds,
       code: NoOutcome, retryAt: 0, updatedAt: v.now, claims: d.claims + 1 } else d) }
-pure def lawExpiredClaimNeverHeld(v: ValueRequests, deliveryId: int): bool =
-  deliveryOf(v, deliveryId).state == Running implies not(heldBack(v, deliveryOf(v, deliveryId)))
-pure def lawHeldRequestIsNotClaimed(v: ValueRequests, deliveryId: int): bool =
-  heldBack(v, deliveryOf(v, deliveryId)) implies not(canClaim(v, deliveryId))
 ```
 
 ### A request claimed three times without an outcome ends as exhausted attempts
@@ -151,9 +131,8 @@ pure def canAbandon(v: ValueRequests, deliveryId: int): bool =
   d.id > 0 and unfinished(d, v.now)
 pure def abandon(v: ValueRequests, deliveryId: int): ValueRequests =
   val owner = deliveryOf(v, deliveryId)
-  val attempts = pullAttempts(v, owner.key)
-  val retries = pullRetries(v, owner.key)
-  { ...v, deliveries: v.deliveries.listMap(d => settleDelivery(d, owner, AttemptsExhausted, v.now, attempts, retries)),
+  val pullMax = pullAttempts(v, owner.key)
+  { ...v, deliveries: v.deliveries.listMap(d => settleDelivery(d, owner, AttemptsExhausted, v.now, pullMax)),
     groups: v.groups.select(g => g.token != owner.token) }
 pure def lawAbandonOnlyAfterLimit(v: ValueRequests, deliveryId: int): bool =
   canAbandon(v, deliveryId) implies not(canClaim(v, deliveryId))
@@ -161,20 +140,10 @@ pure def lawAbandonOnlyAfterLimit(v: ValueRequests, deliveryId: int): bool =
 
 ### Every other claim of a run goes to the oldest never-started request
 
-A run first claims again every expired claim it can, oldest lease end
-first, so a claim whose job never recorded an outcome is claimed again, or
-ends as exhausted attempts, within one lease of expiring instead of waiting
-behind every due retry (operator decision, 4 December 2026: on 4 December
-1,209 requests sat running with expired leases, the oldest since
-24 November, because the oldest due requests then were retries due since
-24 November). Expired claims are few: at most sixty claims are live at
-once, and the claim limit ends one after three claims. After them a run
-picks its next request by how many it has claimed so far. The first,
-third, fifth and every later odd-numbered claim takes the oldest due
-request of a pull request that has no claimed or settled request yet, by
-arrival time, when one can be claimed; otherwise it takes the oldest due
-request of any kind. A new delivery for a pull request that was claimed
-before is not never-started. Every other
+A run picks its next request by how many it has claimed so far. The first,
+third, fifth and every later odd-numbered claim takes the oldest due request
+that has never been claimed or settled, by arrival time, when one can be
+claimed; otherwise it takes the oldest due request of any kind. Every other
 claim takes the oldest due request of any kind: a waiting request by its
 retry time, an expired claim by its lease end and a new request by its
 arrival. Requests that keep coming due again after a blocked or transient
@@ -186,18 +155,9 @@ waiting requests whose retry time had passed, and a blocked request that
 was claimed again published about one time in twelve.
 
 ```quint
-type Pick = PickExpired | PickFresh | PickOldest
 pure def freshFirst(runClaims: int): bool = runClaims % 2 == 0
-pure def neverStarted(v: ValueRequests, d: Delivery): bool =
-  d.state == Unread and v.deliveries.every(o => not(samePull(o.key, d.key)) or o.state == Unread)
-pure def pickFor(expiredDue: bool, runClaims: int): Pick =
-  if (expiredDue) PickExpired else if (freshFirst(runClaims)) PickFresh else PickOldest
 pure def lawFreshEveryOtherClaim(runClaims: int): bool =
   runClaims >= 0 implies (freshFirst(runClaims) or freshFirst(runClaims + 1))
-pure def lawExpiredClaimsGoFirst(runClaims: int): bool = pickFor(true, runClaims) == PickExpired
-pure def lawNeverStartedHasNoStartedSibling(v: ValueRequests, deliveryId: int): bool =
-  neverStarted(v, deliveryOf(v, deliveryId)) implies
-    v.deliveries.every(o => not(samePull(o.key, deliveryOf(v, deliveryId).key)) or o.state == Unread)
 ```
 
 ## Story: Decide one fixed outcome from current evidence
@@ -291,59 +251,49 @@ pure def lawIncompleteIsNeverAScore(o: Observation, installed: bool, leased: boo
     (decide(o, installed, leased) != Published and decide(o, installed, leased) != Current)
 ```
 
-### Blocked and transient outcomes back off per pull request, final ones stop
+### Blocked outcomes back off, transient ones wait an hour, final ones stop
 
 A final outcome completes the request with no retry time. A parked request
-waits with no retry time. A blocked outcome counts one attempt for the pull
-request, starting from the highest attempt count any of its requests
-carries: the claimed delivery and every delivery it settles carry the new
-count. It waits one hour doubled per earlier attempt, and from the fifth
+waits with no retry time. A transient retry waits one hour and does not
+count as an attempt. A blocked outcome counts one attempt for the pull
+request: the claimed delivery and every delivery it settles carry the new
+count. The wait counts from the highest attempt count of any delivery of the
+same pull request, so a fresh delivery blocked while a sibling already waits
+a week waits a week too. It waits one hour doubled per earlier attempt, and from the fifth
 blocked attempt on it waits one week, so a source that keeps failing the
 same way stops taking claims from the rest of the queue (operator decision,
-3 December 2026). A transient retry does not count as an attempt; it counts
-one retry for the pull request, from the highest retry count any of its
-requests carries, and waits one hour doubled per earlier retry, two, four
-and eight hours, then one day from the fifth retry on. Any other outcome
-sets the retry count back to none. Operator decision, 4 December 2026: on
-4 December 17,102 requests waited as transient retries, 16,713 of them due,
-and a retry that waited only one hour came back every hour and took half of
-every run; elizaOS/eliza published 1 to 9 pull requests an hour.
+3 December 2026).
 The first incomplete outcome records when the source gap started, and so
 does an exhausted-attempts end, which is final yet not an assessment, so
 that the pull request enters the maintainer's Inbox when its paid attempts
 run out (`value-processing.ts` lines 199-211, development `6dc34ed89`,
 #3172). Later non-resolving outcomes keep it. Only an accepted final outcome
-other than exhausted attempts clears it. The outcome also settles every unread,
-waiting or expired running delivery for the identical installation,
-repository ID, owner, name and pull request received by the claim time,
-without counting an attempt of their own, so a crashed earlier claim of the
-same pull request does not stay running. Completion needs the current claim and an unexpired lease.
+other than exhausted attempts clears it. The outcome also settles every unread or
+waiting delivery for the identical installation, repository ID, owner,
+name and pull request received by the claim time, without counting an
+attempt for them. Completion needs the current claim and an unexpired lease.
 
 ```quint
 pure val weekSeconds = 604800
-pure val daySeconds = 86400
 pure def backoff(attempts: int): int =
   if (attempts <= 0) 3600 else if (attempts == 1) 7200 else if (attempts == 2) 14400
   else if (attempts == 3) 28800 else weekSeconds
-pure def retryWait(retries: int): int =
-  if (retries <= 0) 3600 else if (retries == 1) 7200 else if (retries == 2) 14400
-  else if (retries == 3) 28800 else daySeconds
 pure def counted(attempts: int, code: Outcome): int = attempts + (if (blocked(code)) 1 else 0)
-pure def countedRetries(retries: int, code: Outcome): int = if (code == Retry) retries + 1 else 0
-pure def retryTime(code: Outcome, attempts: int, retries: int, now: int): int =
+pure def retryTime(code: Outcome, attempts: int, now: int): int =
   if (terminal(code) or code == Parked) 0
-  else if (code == Retry) now + retryWait(retries) else now + backoff(attempts)
+  else if (code == Retry) now + 3600 else now + backoff(attempts)
 pure def gapSince(prior: int, code: Outcome, now: int): int =
   if (resolving(code)) 0 else if (prior > 0) prior else if (code == SourceIncomplete or code == AttemptsExhausted) now else 0
-pure def settles(d: Delivery, owner: Delivery, now: int): bool =
-  d.key == owner.key and d.receivedAt <= owner.claimedAt
-    and (d.state == Unread or d.state == Waiting or (d.state == Running and d.leaseUntil <= now))
-pure def settleDelivery(d: Delivery, owner: Delivery, code: Outcome, now: int, attempts: int, retries: int): Delivery =
-  if (d.id == owner.id or settles(d, owner, now))
+pure def settleDelivery(d: Delivery, owner: Delivery, code: Outcome, now: int, pullMax: int): Delivery =
+  if (d.id == owner.id)
     { ...d, state: if (terminal(code)) Completed else Waiting, code: code, leaseUntil: 0,
-      retryAt: retryTime(code, attempts, retries, now), attempts: counted(attempts, code),
-      retries: countedRetries(retries, code),
+      retryAt: retryTime(code, if (d.attempts > pullMax) d.attempts else pullMax, now), attempts: counted(d.attempts, code),
       incompleteSince: gapSince(d.incompleteSince, code, now), updatedAt: now, claims: 0 }
+  else if (d.key == owner.key and d.receivedAt <= owner.claimedAt and (d.state == Unread or d.state == Waiting))
+    { ...d, state: if (terminal(code)) Completed else Waiting, code: code, leaseUntil: 0,
+      retryAt: retryTime(code, if (d.attempts > pullMax) d.attempts else pullMax, now),
+      attempts: if (d.attempts > counted(owner.attempts, code)) d.attempts else counted(owner.attempts, code),
+      incompleteSince: gapSince(d.incompleteSince, code, now), updatedAt: now }
   else d
 pure def canFinish(v: ValueRequests, deliveryId: int, token: int, observation: Observation): bool =
   val d = deliveryOf(v, deliveryId)
@@ -351,47 +301,11 @@ pure def canFinish(v: ValueRequests, deliveryId: int, token: int, observation: O
 pure def finish(v: ValueRequests, deliveryId: int, token: int, observation: Observation): ValueRequests =
   val owner = deliveryOf(v, deliveryId)
   val code = outcomeFor(v, token, observation)
-  val attempts = pullAttempts(v, owner.key)
-  val retries = pullRetries(v, owner.key)
-  { ...v, deliveries: v.deliveries.listMap(d => settleDelivery(d, owner, code, v.now, attempts, retries)),
+  val pullMax = pullAttempts(v, owner.key)
+  { ...v, deliveries: v.deliveries.listMap(d => settleDelivery(d, owner, code, v.now, pullMax)),
     groups: v.groups.select(g => g.token != token) }
 pure def lawBackoffIsBounded(attempts: int): bool = backoff(attempts) >= 3600 and backoff(attempts) <= weekSeconds
-pure def lawRetryBackoffIsBounded(retries: int): bool = retryWait(retries) >= 3600 and retryWait(retries) <= daySeconds
-pure def lawFirstRetryWaitsOneHour(attempts: int, now: int): bool = retryTime(Retry, attempts, 0, now) == now + 3600
-pure def lawOtherOutcomesClearRetries(retries: int, code: Outcome): bool = code != Retry implies countedRetries(retries, code) == 0
-```
-
-### A retry or incomplete source keeps one fixed reason code
-
-A request that waits as a transient retry or an incomplete source also
-records why, as one fixed code, so the operator can see what holds the
-queue without reading logs. A thrown failure records `threw:` and the
-failure's class name, or `threw:unknown` when it has none that is a plain
-name. Otherwise a retry records `installation-inactive`, `group-held`,
-`inference-pending` or `provider-failed`, in the order of the checks above.
-An incomplete source records `pull-unreadable`, `close-time-invalid`,
-`evidence`, `work-unit`, or `group:` and the reason the group collection
-gave (such as `group:carrier-too-large`). Every delivery the outcome settles
-records the same code, and any other outcome, and every claim, clears it.
-The code is never message, model or limitation text. Once, when this rule
-shipped, every claim left running past its lease became a due retry at its
-old lease end with one retry counted and the code `claim-expired`. Operator decision,
-4 December 2026: on 4 December 21,103 requests waited as incomplete sources
-and 17,102 as retries, and why was only in the Worker log.
-
-```quint
-pure def reasonOf(o: Observation, installed: bool, leased: bool, detail: str): str =
-  val code = decide(o, installed, leased)
-  if (code == Retry)
-    (if (o.threw) detail else if (not(installed)) "installation-inactive" else if (not(leased)) "group-held"
-      else if (o.admission == AdmitPending) "inference-pending" else "provider-failed")
-  else if (code == SourceIncomplete)
-    (if (o.pull == PullUnreadable) "pull-unreadable" else if (o.occurredAt <= 0) "close-time-invalid" else detail)
-  else ""
-pure def lawReasonOnlyWhileRetryingOrIncomplete(o: Observation, installed: bool, leased: bool, detail: str): bool =
-  (decide(o, installed, leased) != Retry and decide(o, installed, leased) != SourceIncomplete) implies
-    reasonOf(o, installed, leased, detail) == ""
-pure val detailValues = Set("", "threw:GitHubFailure", "evidence", "group:carrier-too-large")
+pure def lawTransientRetryWaitsOneHour(attempts: int, now: int): bool = retryTime(Retry, attempts, now) == now + 3600
 ```
 
 ### A parked request resumes when its repository is active again, checked in rotation
@@ -466,8 +380,6 @@ pure def alwaysRowsMatchState(v: ValueRequests): bool =
   v.deliveries.every(d => d.id > 0 and validKey(d.key) and d.attempts >= 0 and d.incompleteSince >= 0
     and v.deliveries.select(o => o.id == d.id).length() == 1 and d.token <= v.lastToken
     and d.claims >= 0 and d.claims <= claimLimit and (d.state != Running implies d.claims == 0)
-    and d.retries >= 0 and (d.state == Unread implies d.retries == 0) and (d.state == Completed implies d.retries == 0)
-    and (d.state == Waiting and d.code != Retry implies d.retries == 0)
     and (d.state == Running implies d.token > 0 and d.leaseUntil > 0 and d.code == NoOutcome and d.retryAt == 0)
     and (d.state == Completed implies terminal(d.code) and d.retryAt == 0 and d.leaseUntil == 0)
     and (d.state == Waiting implies not(terminal(d.code)) and d.code != NoOutcome and d.leaseUntil == 0
@@ -486,8 +398,6 @@ pure def stepCompletedIsFinal(before: ValueRequests, after: ValueRequests): bool
   before.deliveries.every(d => d.state == Completed implies after.deliveries.includes(d))
 pure def pullAttempts(v: ValueRequests, k: PrKey): int =
   v.deliveries.foldl(0, (most, o) => if (samePull(o.key, k) and o.attempts > most) o.attempts else most)
-pure def pullRetries(v: ValueRequests, k: PrKey): int =
-  v.deliveries.foldl(0, (most, o) => if (samePull(o.key, k) and o.retries > most) o.retries else most)
 pure def stepSourcesImmutable(before: ValueRequests, after: ValueRequests): bool =
   before.deliveries.every(d => deliveryOf(after, d.id).key == d.key and deliveryOf(after, d.id).receivedAt == d.receivedAt
     and deliveryOf(after, d.id).attempts >= d.attempts and deliveryOf(after, d.id).attempts <= pullAttempts(before, d.key) + 1)
@@ -502,11 +412,6 @@ pure def sometimesRunExhausted(v: ValueRequests): bool =
   v.runClaims == runRequests or (v.runStartedAt > 0 and v.now >= v.runStartedAt + runSeconds
     and v.deliveries.some(d => d.state == Unread))
 pure def sometimesBackedOff(v: ValueRequests): bool = v.deliveries.some(d => d.attempts >= 2 and d.state == Waiting)
-pure def sometimesRetriesBackedOff(v: ValueRequests): bool = v.deliveries.some(d => d.retries >= 2 and d.state == Waiting)
-pure def sometimesHeldBack(v: ValueRequests): bool = v.deliveries.some(d => d.state == Unread and heldBack(v, d))
-pure def sometimesExpiredSiblingSettled(v: ValueRequests): bool =
-  v.deliveries.some(d => d.state != Running and d.token > 0 and d.claimedAt > 0 and v.deliveries.some(o =>
-    o.id != d.id and o.key == d.key and o.claimedAt > d.claimedAt and o.state != Running and o.updatedAt == d.updatedAt))
 pure def sometimesGapKeptThroughRetry(v: ValueRequests): bool =
   v.deliveries.some(d => d.incompleteSince > 0 and d.code != SourceIncomplete)
 pure def sometimesExhausted(v: ValueRequests): bool = v.deliveries.some(d => d.code == AttemptsExhausted and d.incompleteSince > 0)
@@ -601,70 +506,4 @@ pure val eval_witness_sometimesUnfinishedAbandoned = (
   ("elapse", 3600),
   ("abandon", 1)
 )
-pure val eval_witness_sometimesRetriesBackedOff = (
-  ("applyInstallation", { delivery: 1, kind: I::Created, sourceTime: 1, hasAccount: true, validTime: true }),
-  "startRun",
-  ("record", 1, keyA),
-  ("claim", 1),
-  ("finish", 1, 1, { ...publishable, threw: true }),
-  ("elapse", 3600),
-  "startRun",
-  ("claim", 1),
-  ("finish", 1, 2, { ...publishable, threw: true })
-)
-pure val eval_witness_sometimesHeldBack = (
-  ("applyInstallation", { delivery: 1, kind: I::Created, sourceTime: 1, hasAccount: true, validTime: true }),
-  "startRun",
-  ("record", 1, keyA),
-  ("claim", 1),
-  ("finish", 1, 1, { ...publishable, evidenceComplete: false }),
-  ("record", 2, keyA)
-)
-pure val eval_witness_sometimesExpiredSiblingSettled = (
-  ("applyInstallation", { delivery: 1, kind: I::Created, sourceTime: 1, hasAccount: true, validTime: true }),
-  "startRun",
-  ("record", 1, keyA),
-  ("record", 2, keyA),
-  ("claim", 1),
-  ("elapse", 3600),
-  "startRun",
-  ("claim", 2),
-  ("finish", 2, 2, { ...publishable, evidenceComplete: false })
-)
-```
-
-## Story: Show the operator what holds the queue
-
-> As the operator, I want the value queue's counts by repository, state,
-> outcome and reason, so that I can see what keeps pull requests from being
-> sized without reading the Worker log.
-
-### The queue counts open only for the operator secret and name no pull request
-
-`/api/v1/operator/value-queue` answers only a request whose
-`Authorization` header carries the operator secret
-(`OPERATOR_FEED_TOKEN`), checked the way every private operator route
-checks its own secret: in constant time, and a secret shorter than 32
-characters counts as unset. Without it the request gets the API's ordinary
-not-found answer. With it a method other than `GET` or `HEAD` answers 405
-`method_not_allowed`; a read answers
-`{ schema: "slop-value-queue-v1", generatedAt, rows }`, one row per
-repository (owner and name as received), state, outcome and reason with its
-count of requests, its count of distinct pull requests and how many of its
-requests are due now, with `Cache-Control: no-store`. A request never claimed counts
-as `unread`. The answer names no pull request, delivery, installation or
-model text, and the read writes nothing. Operator decision, 4 December 2026.
-
-```quint
-type QueueAnswer = QueueNotFound | QueueMethodNotAllowed | QueueCounts
-pure val valueQueueSchema = "slop-value-queue-v1"
-pure val minimumSecretLength = 32
-pure def queueOpen(secretLength: int, presentedMatches: bool): bool = secretLength >= minimumSecretLength and presentedMatches
-pure def queueAnswer(secretLength: int, presentedMatches: bool, readRequest: bool): QueueAnswer =
-  if (not(queueOpen(secretLength, presentedMatches))) QueueNotFound
-  else if (not(readRequest)) QueueMethodNotAllowed
-  else QueueCounts
-pure def lawClosedQueueAnswersNothing(secretLength: int, presentedMatches: bool, readRequest: bool): bool =
-  not(queueOpen(secretLength, presentedMatches)) implies queueAnswer(secretLength, presentedMatches, readRequest) == QueueNotFound
-pure val secretLengthValues = Set(0, 31, 32, 64)
 ```

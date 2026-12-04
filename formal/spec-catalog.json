@@ -38799,30 +38799,26 @@
     },
     {
       "path": "spec/slopbot/valueRequests.md",
-      "sha256": "de47c303f434775b4fd37cb9ba220dbea68a8359e8eb35c8c7f23a1e3d492f6d",
+      "sha256": "17856285b6819469e47ae9b14979cc76ab8751ff600399ba0e81f23b22814ba2",
       "module": "slopbot__valueRequests",
       "stories": [
         {
           "heading": "Story: Claim each due request alone for its pull request",
-          "line": 24
+          "line": 23
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence",
-          "line": 203
+          "line": 163
         },
         {
           "heading": "Story: Lease every source of a group or none",
-          "line": 435
-        },
-        {
-          "heading": "Story: Show the operator what holds the queue",
-          "line": 636
+          "line": 349
         }
       ],
       "rules": [
         {
           "heading": "Story: Claim each due request alone for its pull request / A ten-minute claim needs a due row and no other live claim on the same pull request",
-          "line": 26,
+          "line": 25,
           "definitions": [
             "PrKey",
             "Outcome",
@@ -38853,17 +38849,13 @@
             "canRecord",
             "record",
             "due",
-            "heldBack",
-            "dueIn",
             "canClaim",
-            "claim",
-            "lawExpiredClaimNeverHeld",
-            "lawHeldRequestIsNotClaimed"
+            "claim"
           ]
         },
         {
           "heading": "Story: Claim each due request alone for its pull request / A request claimed three times without an outcome ends as exhausted attempts",
-          "line": 133,
+          "line": 113,
           "definitions": [
             "claimLimit",
             "unfinished",
@@ -38874,20 +38866,15 @@
         },
         {
           "heading": "Story: Claim each due request alone for its pull request / Every other claim of a run goes to the oldest never-started request",
-          "line": 162,
+          "line": 141,
           "definitions": [
-            "Pick",
             "freshFirst",
-            "neverStarted",
-            "pickFor",
-            "lawFreshEveryOtherClaim",
-            "lawExpiredClaimsGoFirst",
-            "lawNeverStartedHasNoStartedSibling"
+            "lawFreshEveryOtherClaim"
           ]
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / The outcome follows the consumer's checks in order",
-          "line": 205,
+          "line": 165,
           "definitions": [
             "PullRead",
             "Admission",
@@ -38906,39 +38893,24 @@
           ]
         },
         {
-          "heading": "Story: Decide one fixed outcome from current evidence / Blocked and transient outcomes back off per pull request, final ones stop",
-          "line": 294,
+          "heading": "Story: Decide one fixed outcome from current evidence / Blocked outcomes back off, transient ones wait an hour, final ones stop",
+          "line": 254,
           "definitions": [
             "weekSeconds",
-            "daySeconds",
             "backoff",
-            "retryWait",
             "counted",
-            "countedRetries",
             "retryTime",
             "gapSince",
-            "settles",
             "settleDelivery",
             "canFinish",
             "finish",
             "lawBackoffIsBounded",
-            "lawRetryBackoffIsBounded",
-            "lawFirstRetryWaitsOneHour",
-            "lawOtherOutcomesClearRetries"
-          ]
-        },
-        {
-          "heading": "Story: Decide one fixed outcome from current evidence / A retry or incomplete source keeps one fixed reason code",
-          "line": 364,
-          "definitions": [
-            "reasonOf",
-            "lawReasonOnlyWhileRetryingOrIncomplete",
-            "detailValues"
+            "lawTransientRetryWaitsOneHour"
           ]
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A parked request resumes when its repository is active again, checked in rotation",
-          "line": 397,
+          "line": 311,
           "definitions": [
             "targetOf",
             "parked",
@@ -38955,7 +38927,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Overlapping groups contend by permanent source ID",
-          "line": 437,
+          "line": 351,
           "definitions": [
             "tokenLive",
             "canClaimGroup",
@@ -38970,7 +38942,6 @@
             "stepPublishNeedsLiveGroupAndInstallation",
             "stepCompletedIsFinal",
             "pullAttempts",
-            "pullRetries",
             "stepSourcesImmutable",
             "sometimesPublished",
             "sometimesSiblingSettled",
@@ -38978,9 +38949,6 @@
             "sometimesParkedRotated",
             "sometimesRunExhausted",
             "sometimesBackedOff",
-            "sometimesRetriesBackedOff",
-            "sometimesHeldBack",
-            "sometimesExpiredSiblingSettled",
             "sometimesGapKeptThroughRetry",
             "sometimesExhausted",
             "sometimesContendedGroup",
@@ -38989,7 +38957,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Samples cover siblings, renamed sources, contention and every outcome",
-          "line": 518,
+          "line": 423,
           "definitions": [
             "keyA",
             "keyValues",
@@ -39016,23 +38984,7 @@
             "eval_witness_sometimesBackedOff",
             "eval_witness_sometimesGapKeptThroughRetry",
             "eval_witness_sometimesExhausted",
-            "eval_witness_sometimesUnfinishedAbandoned",
-            "eval_witness_sometimesRetriesBackedOff",
-            "eval_witness_sometimesHeldBack",
-            "eval_witness_sometimesExpiredSiblingSettled"
-          ]
-        },
-        {
-          "heading": "Story: Show the operator what holds the queue / The queue counts open only for the operator secret and name no pull request",
-          "line": 642,
-          "definitions": [
-            "QueueAnswer",
-            "valueQueueSchema",
-            "minimumSecretLength",
-            "queueOpen",
-            "queueAnswer",
-            "lawClosedQueueAnswersNothing",
-            "secretLengthValues"
+            "eval_witness_sometimesUnfinishedAbandoned"
           ]
         }
       ],
@@ -39043,31 +38995,31 @@
       "references": [
         {
           "target": "./webhookDelivery.md",
+          "line": 18
+        },
+        {
+          "target": "./valueInference.md",
           "line": 19
         },
         {
-          "target": "./valueInference.md",
-          "line": 20
-        },
-        {
           "target": "./assessmentInbox.md",
-          "line": 22
+          "line": 21
         },
         {
           "target": "./jobQueue.md",
-          "line": 30
+          "line": 29
         },
         {
           "target": "./historicalImport.md",
-          "line": 221
+          "line": 181
         },
         {
           "target": "./valueInference.md",
-          "line": 226
+          "line": 186
         },
         {
           "target": "./valueInference.md",
-          "line": 236
+          "line": 196
         }
       ]
     },

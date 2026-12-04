@@ -18,7 +18,7 @@ import { AccessJournalLive, ClearanceLive, EnforcementLive, PublicSecurityLive, 
 import { githubApp, unconfiguredGitHubApp } from "@repo/platform/github/app"
 import { NETWORKS, isNetworkKey } from "@repo/settlement/kernels/networks"
 import { DirectPaymentsLive, DirectRoutesLive, type MonthlyReleaseBindings, type PaymentNetworkVars, type RecoveryBindings, type ReservedAwardFeedVars, bindingRecovery, evmDirectRails, monthlyReleases, paymentNetworks, paymentRpc, reservedAwardFeedAccess, reviewedGenesis, settlement, solanaDirectRails, sweepSavedVaultCreations } from "@repo/settlement/live"
-import { type HistoricalValueBinding, ReportingReadinessLive, historicalValueImport, repositoryAccessReader, slopbot, valueQueueAccess } from "@repo/slopbot/live"
+import { type HistoricalValueBinding, ReportingReadinessLive, historicalValueImport, repositoryAccessReader, slopbot } from "@repo/slopbot/live"
 import { documents } from "./document.vibe"
 import { workerCaches } from "./edgeCaches.ts"
 
@@ -83,7 +83,6 @@ function bindings(env: PagesEnv) {
     evmDirectRails(env.PAYMENT_RPC_URLS),
     solanaDirectRails({ paymentRpcUrls: env.PAYMENT_RPC_URLS, localSolanaGenesis: env.SLOP_LOCAL_SOLANA_GENESIS, recoveryRpcUrl: env.SOLANA_RECOVERY_RPC_URL }),
     reservedAwardFeedAccess(env.OPERATOR_FEED_TOKEN),
-    valueQueueAccess(env.OPERATOR_FEED_TOKEN),
     protectedMonthsAccess(env.POINTS_PROTECTION_TOKEN),
     publicDataStore(env.PUBLIC_DATA, env.PUBLIC_DATA_TOKEN),
   )

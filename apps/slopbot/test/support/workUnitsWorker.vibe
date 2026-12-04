@@ -209,7 +209,6 @@ export function groupReadsOver() {
   return Layer.succeed(GroupReads, {
     authorize: () => Effect.succeed(true),
     policy: (_repository: string, baseSha: string) => Effect.succeed({ sha: baseSha, text: policyText }),
-    gap: () => Effect.void,
   })
 }
 
