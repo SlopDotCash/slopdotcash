@@ -238,6 +238,21 @@ function toWorkerHeaders(headers: Headers): Array<[string, string]> {
   return entries;
 }
 
+async function startOrCleanup<T extends ReadonlyArray<{ readonly stop: () => Promise<void> } | undefined>>(
+  promises: { readonly [K in keyof T]: Promise<T[K]> },
+): Promise<T> {
+  const results = await Promise.allSettled(promises);
+  const firstRejected = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
+  if (firstRejected !== undefined) {
+    const started = results.flatMap((result) =>
+      result.status === "fulfilled" && result.value !== undefined ? [result.value.stop()] : [],
+    );
+    await Promise.allSettled(started);
+    throw firstRejected.reason;
+  }
+  return results.map((result) => (result as PromiseFulfilledResult<T[number]>).value) as unknown as T;
+}
+
 async function startWrappedServices(options: EmulatedBoxOptions) {
   let activeGithub = githubFake(options.github);
   let activeProviders = providerFake(options.providers);
@@ -249,7 +264,7 @@ async function startWrappedServices(options: EmulatedBoxOptions) {
   let quotesFetcher = asFetch(activeQuotes.handler);
   let cloudflareFetcher = asFetch(activeCloudflare.handler);
 
-  const [github, providers, quotes, cloudflare] = await Promise.all([
+  const [github, providers, quotes, cloudflare] = await startOrCleanup([
     wrapEmulateService({
       service: "github",
       target: {
@@ -299,7 +314,7 @@ async function startWrappedServices(options: EmulatedBoxOptions) {
         },
       },
     }),
-  ]);
+  ] as const);
 
   const fakes = {
     get github() {
@@ -316,7 +331,11 @@ async function startWrappedServices(options: EmulatedBoxOptions) {
     },
   };
 
-  return { github, providers, quotes, cloudflare, fakes };
+  const stop = async (): Promise<void> => {
+    await Promise.allSettled([github.stop(), providers.stop(), quotes.stop(), cloudflare.stop()]);
+  };
+
+  return { github, providers, quotes, cloudflare, fakes, stop };
 }
 
 function buildHostMap(
@@ -396,14 +415,14 @@ function findCredentialViolations(
 }
 
 export async function startEmulatedBox(options: EmulatedBoxOptions = {}): Promise<EmulatedBox> {
-  const [wrapped, atproto, tangled, xOAuth, rpc, gitHttp] = await Promise.all([
+  const [wrapped, atproto, tangled, xOAuth, rpc, gitHttp] = await startOrCleanup([
     startWrappedServices(options),
     createAtprotoEmulator(),
     createTangledEmulator(),
     createXOAuthEmulator(),
     createRpcEmulator(),
     options.gitRoot !== undefined ? createGitHttpEmulator(options.gitRoot) : Promise.resolve(undefined),
-  ]);
+  ] as const);
 
   const origins = {
     github: wrapped.github.origin,

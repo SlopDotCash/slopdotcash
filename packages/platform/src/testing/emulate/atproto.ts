@@ -59,6 +59,8 @@ export interface AtprotoState {
   readonly posts: AtprotoPost[];
   readonly profiles: Record<string, AtprotoProfile>;
   readonly codes: Record<string, string>;
+  readonly usedCodes: string[];
+  readonly refreshTokens: Record<string, string>;
   readonly refusedTokens: string[];
   readonly createdRecords: AtprotoCreatedRecord[];
   issued: number;
@@ -216,6 +218,8 @@ function createInitialState(): AtprotoState {
       "code-carol": carolDid,
       "code-tangled-alice": tangledAliceDid,
     },
+    usedCodes: [],
+    refreshTokens: {},
     refusedTokens: [],
     createdRecords: [],
     issued: 0,
@@ -326,13 +330,15 @@ function handlePublicApi(state: AtprotoState, req: ParsedRequest, res: ServerRes
 
 function issueToken(state: AtprotoState, sub: string, res: ServerResponse): void {
   state.issued += 1;
+  const refreshToken = `refresh-${state.issued}`;
+  state.refreshTokens[refreshToken] = sub;
   sendJson(
     res,
     200,
     {
       access_token: `access-${state.issued}`,
       token_type: "DPoP",
-      refresh_token: `refresh-${state.issued}`,
+      refresh_token: refreshToken,
       expires_in: state.lifetime,
       sub,
       scope: state.scope,
@@ -371,8 +377,10 @@ function handleAuthServer(state: AtprotoState, req: ParsedRequest, res: ServerRe
     const grantType = asString(ownGet(req.params, "grant_type"));
     if (grantType === "refresh_token") {
       const refresh = asString(ownGet(req.params, "refresh_token"));
-      if (refresh === `refresh-${state.issued}` && state.issued > 0) {
-        issueToken(state, atprotoDefaults.aliceDid, res);
+      const sub = ownGet(state.refreshTokens, refresh);
+      if (refresh && sub && refresh === `refresh-${state.issued}`) {
+        delete state.refreshTokens[refresh];
+        issueToken(state, sub, res);
         return;
       }
       sendJson(res, 400, { error: "invalid_grant" });
@@ -380,10 +388,11 @@ function handleAuthServer(state: AtprotoState, req: ParsedRequest, res: ServerRe
     }
     const code = asString(ownGet(req.params, "code"));
     const sub = ownGet(state.codes, code);
-    if (!sub) {
+    if (!code || !sub || state.usedCodes.includes(code)) {
       sendJson(res, 400, { error: "invalid_grant" });
       return;
     }
+    state.usedCodes.push(code);
     issueToken(state, sub, res);
     return;
   }

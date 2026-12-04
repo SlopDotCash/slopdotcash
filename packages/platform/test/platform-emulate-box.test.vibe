@@ -278,7 +278,30 @@ it.effect(
         body: "grant_type=authorization_code&code=code-alice",
       }),
     )
-    const tokenBody = (try promise(() => jsonOf(tokenRes))) as { readonly access_token: string }
+    const tokenReplay = try promise(() =>
+      fetchA("https://bsky.social/oauth/token", {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", dpop: makeDpopJwt(authNonce) },
+        body: "grant_type=authorization_code&code=code-alice",
+      }),
+    )
+    const tokenBody = (try promise(() => jsonOf(tokenRes))) as { readonly access_token: string; readonly refresh_token: string }
+    const bobTokenRes = try promise(() =>
+      fetchB("https://bsky.social/oauth/token", {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", dpop: makeDpopJwt(authNonce) },
+        body: "grant_type=authorization_code&code=code-bob",
+      }),
+    )
+    const bobTokenBody = (try promise(() => jsonOf(bobTokenRes))) as { readonly refresh_token: string }
+    const bobRefreshedRes = try promise(() =>
+      fetchB("https://bsky.social/oauth/token", {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded", dpop: makeDpopJwt(authNonce) },
+        body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(bobTokenBody.refresh_token)}`,
+      }),
+    )
+    const bobRefreshedBody = (try promise(() => jsonOf(bobRefreshedRes))) as { readonly sub: string }
     const pdsNeedNonce = try promise(() =>
       fetchA(`https://${atprotoDefaults.alicePdsHost}/xrpc/com.atproto.repo.createRecord`, {
         method: "POST",
@@ -414,7 +437,7 @@ it.effect(
 
     try same(
       {
-        atproto: [dohRes.status, plcRes.status, feedRes.status, parChallenge.status, parOk.status, tokenRes.status, pdsNeedNonce.status, pdsCreated.status],
+        atproto: [dohRes.status, plcRes.status, feedRes.status, parChallenge.status, parOk.status, tokenRes.status, tokenReplay.status, bobRefreshedRes.status, bobRefreshedBody.sub, pdsNeedNonce.status, pdsCreated.status],
         tangled: [tangledTicket.status, waybackSave.status, waybackReplay.status, waybackHtml.includes("org.tangled.track.getTicket")],
         xOAuth: [xAuth.status, xTokenRes.status, xReplay.status, xMeRes.status, xMeBody.data.id, xMeBody.data.username],
         rpc: [baseRpcBody[0]?.result, baseRpcBody[1]?.result.endsWith("06"), robinhoodBody.result, solanaBody.result],
@@ -423,7 +446,7 @@ it.effect(
         worker: [viaWorkerBody.status, viaWorkerParsed.result, worker.outboundErrors],
       },
       {
-        atproto: [200, 200, 200, 400, 201, 200, 401, 200],
+        atproto: [200, 200, 200, 400, 201, 200, 400, 200, atprotoDefaults.bobDid, 401, 200],
         tangled: [200, 302, 200, true],
         xOAuth: [302, 200, 400, 200, "4200001", "slop_builder"],
         rpc: ["0x2105", true, "0x1237", "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d"],
