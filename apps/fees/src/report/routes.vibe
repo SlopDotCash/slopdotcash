@@ -208,6 +208,6 @@ export const feeReportRoutes = Layer.mergeAll(
     return try report()
   }),
   ...otherFeeConversionMethods.map((descriptor) => handleRaw(descriptor, () => effect {
-    return json({ error: methodNotAllowed.error }, methodNotAllowed.status, { "cache-control": methodNotAllowed.headers["cache-control"] })
+    return json({ error: methodNotAllowed.error }, methodNotAllowed.status, { "cache-control": methodNotAllowed.headers["cache-control"], allow: methodNotAllowed.headers["allow"] })
   })),
 )

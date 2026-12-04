@@ -12,7 +12,7 @@ export const getAdminFeeConversions = {
   forbidden: { status: 403, error: "forbidden", message: "Admin access is required", headers: jsonPrivateNoStore },
   internalError: { status: 500, error: "internal_error", message: "Internal error", headers: jsonPrivateNoStore },
   otherMethods: {
-    methodNotAllowed: { status: 405, error: "method_not_allowed", headers: jsonPrivateNoStore },
+    methodNotAllowed: { status: 405, error: "method_not_allowed", headers: { ...jsonPrivateNoStore, allow: "GET, HEAD" } },
   },
 } as const
 

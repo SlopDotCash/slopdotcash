@@ -589,6 +589,7 @@ layer(SiteLive, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       reportWallet, reportToken, circleUsdc.base, `0x${"4".repeat(64)}`, signedBytes, `0x${"4".repeat(64)}`, now, now, now, now)
     const admin = try session(administrator)
     const member = try session("42")
+    const postedAnswer = try area.request(feeConversionsPath, { method: "POST", body: "{}", as: admin })
     const report = try area.get(feeConversionsPath, { as: admin })
     const body = report.body as {
       readonly schemaVersion: string
@@ -604,7 +605,7 @@ layer(SiteLive, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       signedBytes: JSON.stringify(body).includes(signedBytes.slice(2)),
       member: refusal(try area.get(feeConversionsPath, { as: member })),
       visitor: refusal(try area.get(feeConversionsPath)),
-      posted: refusal(try area.request(feeConversionsPath, { method: "POST", body: "{}", as: admin })),
+      posted: [...refusal(postedAnswer), postedAnswer.headers["allow"]],
     }, {
       report: [200, "private, no-store", "1"],
       recent: [["conversion-e2e-0001", "finalized", "1000000000"]],
@@ -613,7 +614,7 @@ layer(SiteLive, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       signedBytes: false,
       member: [403, "forbidden"],
       visitor: [401, "unauthorized"],
-      posted: [405, "method_not_allowed"],
+      posted: [405, "method_not_allowed", "GET, HEAD"],
     })
   })
 })
