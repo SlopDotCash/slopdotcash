@@ -114,12 +114,13 @@ function exported(exports: Readonly<Record<string, unknown>>, subpath: string): 
   for (const [key, rawTarget] of patterns) {
     const star = key.indexOf("*");
     const target = exportTarget(rawTarget);
-    if (target === undefined) continue;
     const prefix = key.slice(0, star);
     const suffix = key.slice(star + 1);
     if (subpath.length > prefix.length + suffix.length && subpath.startsWith(prefix) && subpath.endsWith(suffix)) {
+      if (target === undefined) return undefined;
       const middle = subpath.slice(prefix.length, subpath.length - suffix.length);
-      if (!middle.split("/").some((part) => part === "" || part === "." || part === "..")) return target.replace("*", () => middle);
+      if (middle.split("/").some((part) => part === "" || part === "." || part === "..")) return undefined;
+      return target.replace("*", () => middle);
     }
   }
   return undefined;
