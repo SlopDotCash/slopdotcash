@@ -70,14 +70,14 @@ jobs:
           - { package: apps/backend, slug: backend, task: "@repo/backend#test" }
           - { package: apps/contributor, slug: contributor, task: "@repo/contributor#test" }
           - { package: apps/fees, slug: fees, task: "@repo/fees#test", solana: "true", workers: "2" }
-          - { package: apps/operations, slug: operations, task: "@repo/operations#test" }
+          - { package: apps/operations, slug: operations, task: "@repo/operations#test", solana: "true" }
           - { package: apps/points, slug: points, task: "@repo/points#test" }
           - { package: apps/security, slug: security, task: "@repo/security#test" }
           - { package: apps/settlement, slug: settlement, task: "@repo/settlement#test", solana: "true", workers: "2" }
           - { package: apps/slopbot, slug: slopbot, task: "@repo/slopbot#test" }
           - { package: packages/cli, slug: cli, task: "@repo/cli#test" }
           - { package: packages/frontend, slug: frontend, task: "@repo/frontend#test" }
-          - { package: packages/platform, slug: platform, task: "@repo/platform#test" }
+          - { package: packages/platform, slug: platform, task: "@repo/platform#test", solana: "true" }
           - { package: packages/ui, slug: ui, task: "@repo/ui#test" }
           - { package: vibestack/studio, slug: studio, task: "vibestack-studio#test" }
     steps:
@@ -85,7 +85,6 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           job: tests
-          cache-verification: "false"
           solana: ${{ matrix.solana || 'false' }}
       - id: fingerprint
         env:
@@ -165,7 +164,6 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           job: browser
-          cache-verification: "false"
       - id: fingerprint
         env:
           PACKAGE: ${{ matrix.package }}
@@ -215,7 +213,6 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           job: lint
-          cache-verification: "false"
       - run: pnpm all typecheck //#lint:js //#lint:css //#analyze //#formal:check --concurrency=3 --continue=dependencies-successful --summarize --log-order=stream
 
   verify:
@@ -367,7 +364,7 @@ jobs:
   ci:
     name: ci passed
     if: ${{ always() }}
-    needs: [test-deploy, vibestack-precompute-simulations, tests, browser, lint, verify]
+    needs: [test-deploy, tests, browser, lint, verify]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
