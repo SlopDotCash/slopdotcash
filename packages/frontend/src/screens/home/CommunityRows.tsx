@@ -29,13 +29,13 @@ function CommunityRow({ project }: { project: ListedProject }) {
         href={projectHref(project)}
         className={cn(
           focusRing,
-          "group flex items-center gap-5 px-2 py-4.5 hover:bg-foreground/3 max-md:grid max-md:grid-cols-[auto_minmax(0,1fr)_auto] max-md:items-start max-md:gap-x-3 max-md:gap-y-2",
+          "group flex items-center gap-5 px-2 py-4.5 hover:bg-foreground/3 motion-safe:transition-colors motion-safe:duration-fast motion-safe:ease-standard max-md:grid max-md:grid-cols-[auto_minmax(0,1fr)_auto] max-md:items-start max-md:gap-x-3 max-md:gap-y-2",
         )}
       >
         <RowImage project={project} />
         <span className="grid min-w-0 flex-1 gap-0.5">
           <strong className="text-lg leading-page font-bold text-foreground">{project.name}</strong>
-          <small className="mt-1.25 text-sm leading-page wrap-anywhere text-muted-foreground">{homeDescription(project.description)}</small>
+          <small className="mt-1.25 text-sm leading-summary wrap-anywhere text-muted-foreground">{homeDescription(project.description)}</small>
         </span>
         <span className="grid max-w-[36%] gap-1 font-mono text-copy leading-data font-bold wrap-anywhere text-foreground max-md:col-start-2 max-md:max-w-none">
           <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1.5">
@@ -46,12 +46,12 @@ function CommunityRow({ project }: { project: ListedProject }) {
             <FundingTags reward={reward} />
           </span>
           {cardLines(project).map((line) => (
-            <small key={line} className="mt-1.75 block text-sm text-primary-hover">
+            <small key={line} className="mt-0.5 block text-sm text-primary-hover">
               {line}
             </small>
           ))}
         </span>
-        <ChevronRight aria-hidden className="size-4.5 shrink-0 text-muted-foreground group-hover:text-primary max-md:col-start-3 max-md:row-start-1" />
+        <ChevronRight aria-hidden className="size-4.5 shrink-0 text-muted-foreground group-hover:translate-x-0.5 group-hover:text-primary motion-safe:transition-transform motion-safe:duration-fast motion-safe:ease-standard max-md:col-start-3 max-md:row-start-1" />
       </a>
     </li>
   );

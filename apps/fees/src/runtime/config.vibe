@@ -6,6 +6,7 @@ import type { Environment, Event, Mode, Network, Runtime, Sender, WorkerConfig }
 import { apply, initial, readinessEntryApplies, readyFor, walletOf } from "../../gen/fees__runtime.effect.vibe"
 import { type FeeSecrets, type FeeVars, type NetworkDefinition, type SecretName, allowedSecrets, definitions, evmNetworks, isTokenAddress, networkNamed, networkOrder, secretNames } from "./networks.vibe"
 import { jupiter, kyberswap } from "./pins.ts"
+import { signedIn } from "../sender.auth.vibe"
 
 export interface NativeLimits { readonly perTransaction: bigint; readonly perDay: bigint; readonly additionalFeeReserve: bigint }
 
@@ -388,7 +389,7 @@ error ReadinessUnbound { network: Network }
 export effect function send(held: Held, event: RuntimeEvent, by: Sender) {
   if (event.type === "verifyReadiness" && !readinessEntryApplies(held.runtime, event.network, walletId(held.wallets, event.wallet))) throw new ReadinessUnbound({ network: event.network })
   const next = specEvent(held, event)
-  const runtime = try apply(held.runtime, next.event, by)
+  const runtime = try apply(held.runtime, next.event, signedIn(by))
   return { runtime, wallets: next.wallets } satisfies Held
 }
 

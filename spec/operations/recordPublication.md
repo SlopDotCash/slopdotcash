@@ -32,14 +32,14 @@ type WrittenFile = FileAbsent | FileNew | FilePrevious
 type RecordRun = { phase: RecordPhase, switched: bool, hasPrev: bool, prevReceipts: int, file: WrittenFile, fileReceipts: int, releaseFailed: bool }
 pure val initial: RecordRun = { phase: PhaseUnconfigured, switched: false, hasPrev: false, prevReceipts: 0, file: FileAbsent, fileReceipts: 0, releaseFailed: false }
 pure def canConfigure(r: RecordRun, switched: bool, hasPrev: bool, prevReceipts: int): bool =
-  r.phase == PhaseUnconfigured and prevReceipts >= 0 and prevReceipts <= 3
+  r.phase == PhaseUnconfigured and prevReceipts >= 0
 pure def configure(r: RecordRun, switched: bool, hasPrev: bool, prevReceipts: int): RecordRun =
   { phase: PhaseStart, switched: switched, hasPrev: hasPrev, prevReceipts: if (hasPrev) prevReceipts else 0,
     file: FileAbsent, fileReceipts: 0, releaseFailed: false }
 pure def canSkip(r: RecordRun): bool = r.phase == PhaseStart and not(r.switched)
 pure def skip(r: RecordRun): RecordRun = { ...r, phase: PhaseSkipped }
 pure def canBuild(r: RecordRun, receiptsRead: bool, added: int): bool =
-  r.phase == PhaseStart and r.switched and added >= 0 and added <= 2
+  r.phase == PhaseStart and r.switched and added >= 0
 pure def build(r: RecordRun, receiptsRead: bool, added: int): RecordRun =
   { ...r, phase: PhaseBuilt, file: FileNew, fileReceipts: r.prevReceipts + (if (receiptsRead) added else 0) }
 pure def canFailBuild(r: RecordRun): bool = r.phase == PhaseStart and r.switched

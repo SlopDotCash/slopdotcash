@@ -1338,3 +1338,65 @@ layer(activityStarted("merge-activity-catchup5-wanted", wantedWorld), { excludeT
     }))
   })
 })
+
+layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect('A current owner adds and finishes wanted items over HTTP, anyone reads the open ones, and nobody else can write (spec/backend/wantedItems.md, "Story: Post the work a project wants on Slop"; spec/backend/wantedItems.md, "Only a current owner adds an item, to a repository the project lists, with a title and a description"; spec/backend/wantedItems.md, "An open item is finished once, as done or withdrawn, and then never changes"; spec/backend/wantedItems.md, "A write is a same-origin JSON request from a current owner naming an action"; spec/backend/wantedItems.md, "Story: Find the wanted work of a project"; spec/backend/wantedItems.md, "The public list serves a project\'s open items, newest first, at most 50"; spec/backend/projectComposition.md, "Activation needs current clearance and no restriction, and owner writes need a clear project")', () => effect {
+    const area = try Area
+    const steward = try member(stewardId)
+    const outsider = try member(42)
+    const tool = try listed("wanted-tool", "tool", primaryId)
+    const id = tool.id
+    const created = try area.request("/api/v1/projects", { json: { manifest: manifest(tool) }, as: steward })
+    const path = `/api/v1/projects/${id}/wanted`
+    const repository = `Member-${stewardId}/Tool`
+    const add = (title: string, description = "Add a usage example to the README.") => ({ action: "add", repository, title, description })
+    const signedOut = try area.request(path, { json: add("Document the CLI flags") })
+    const notOwner = try area.request(path, { json: add("Document the CLI flags"), as: outsider })
+    const crossOrigin = try area.request(path, { json: add("Document the CLI flags"), as: steward, origin: "https://elsewhere.test" })
+    const missing = try area.request("/api/v1/projects/no-such-project/wanted", { json: add("Document the CLI flags"), as: steward })
+    const extra = try area.request(path, { json: { ...add("Document the CLI flags"), why: "x" }, as: steward })
+    const unknownAction = try area.request(path, { json: { action: "label", number: 1 }, as: steward })
+    const shortTitle = try area.request(path, { json: add("Docs"), as: steward })
+    const otherRepository = try area.request(path, { json: { ...add("Document the CLI flags"), repository: "someone/else" }, as: steward })
+    const first = try area.request(path, { json: add("  Document the CLI flags  "), as: steward })
+    const second = try area.request(path, { json: add("Cover the parser with tests", "The parser has no tests.\n\nDone when parse.ts has a test file."), as: steward })
+    const third = try area.request(path, { json: add("Translate the README to Spanish"), as: steward })
+    const done = try area.request(path, { json: { action: "done", number: 1 }, as: steward })
+    const doneAgain = try area.request(path, { json: { action: "withdraw", number: 1 }, as: steward })
+    const withdrawn = try area.request(path, { json: { action: "withdraw", number: 3 }, as: steward })
+    const outsiderDone = try area.request(path, { json: { action: "done", number: 2 }, as: outsider })
+    const publicList = try area.request(path, { method: "GET" })
+    const missingList = try area.request("/api/v1/projects/no-such-project/wanted", { method: "GET" })
+    const fourth = try area.request(path, { json: add("Fix the broken link in the docs"), as: steward })
+    const removed = try area.request(`/api/v1/projects/${id}/remove`, { json: { expectedRevision: 1 }, as: steward })
+    const afterRemoval = try area.request(path, { json: add("Write the migration guide"), as: steward })
+    const finishedAfterRemoval = try area.request(path, { json: { action: "done", number: 2 }, as: steward })
+    const items = (answer: Answer) => ((field(answer.body, "items") ?? []) as ReadonlyArray<Record<string, unknown>>).map((row) => [row.number, row.repository, row.title, row.state])
+    const stored = try area.sql("SELECT number, state, created_by, finished_by FROM wanted_items WHERE project_id = ? ORDER BY number", id)
+    try same({
+      created: created.status,
+      refused: [outcome(signedOut), outcome(notOwner), outcome(crossOrigin), outcome(missing), outcome(extra), outcome(unknownAction), outcome(shortTitle), outcome(otherRepository), outcome(doneAgain), outcome(outsiderDone)],
+      first: [first.status, field(first.body, "number"), field(first.body, "title"), field(first.body, "repository"), field(first.body, "link")],
+      second: [second.status, field(second.body, "number"), field(second.body, "description")],
+      third: [third.status, field(third.body, "number")],
+      finished: [[done.status, field(done.body, "state")], [withdrawn.status, field(withdrawn.body, "state")]],
+      publicList: [publicList.status, field(publicList.body, "projectId"), items(publicList)],
+      missingList: outcome(missingList),
+      fourth: [fourth.status, field(fourth.body, "number")],
+      removed: [removed.status, outcome(afterRemoval), outcome(finishedAfterRemoval)],
+      stored: stored.map((row) => [row.number, row.state, row.created_by, row.finished_by ?? null]),
+    }, {
+      created: 201,
+      refused: [[401, "unauthorized"], [403, "owner_required"], [403, "origin_forbidden"], [404, "not_found"], [400, "invalid_request"], [400, "invalid_request"], [400, "invalid_item"], [400, "invalid_item"], [404, "not_found"], [403, "owner_required"]],
+      first: [201, 1, "Document the CLI flags", `member-${stewardId}/tool`, `${field(first.body, "link") === undefined ? "" : String(field(first.body, "link")).split("/projects/")[0]}/projects/${id}#wanted-1`],
+      second: [201, 2, "The parser has no tests.\n\nDone when parse.ts has a test file."],
+      third: [201, 3],
+      finished: [[200, "done"], [200, "withdrawn"]],
+      publicList: [200, id, [[2, `member-${stewardId}/tool`, "Cover the parser with tests", "open"]]],
+      missingList: [404, "not_found"],
+      fourth: [201, 4],
+      removed: [200, [403, "owner_required"], [403, "owner_required"]],
+      stored: [[1, "done", String(stewardId), String(stewardId)], [2, "open", String(stewardId), null], [3, "withdrawn", String(stewardId), String(stewardId)], [4, "open", String(stewardId), null]],
+    })
+  })
+})

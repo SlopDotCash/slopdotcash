@@ -43,7 +43,7 @@ export interface Shown {
   readonly visible: boolean;
   readonly text: string;
   readonly value: string | null;
-  readonly disabled: boolean;
+  readonly disabled: boolean | null;
   readonly checked: boolean | null;
   readonly focused: boolean;
   readonly href: string | null;

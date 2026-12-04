@@ -1,4 +1,4 @@
-// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit"
+// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"
 import { crc32, inflateRawSync } from "node:zlib";
 import { type ZipRecord, directoryRecords, endRecordAt, entryData } from "./zipLayout.ts";
 

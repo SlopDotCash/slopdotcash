@@ -160,6 +160,7 @@ function fakeChain(options: {
   readonly lockBatch?: LockBatchReport;
   readonly batchRefusal?: () => Error;
   readonly walletOn?: number;
+  readonly edit?: (call: { to: string; data: string }) => { to: string; data: string };
 }) {
   const free = 10n ** 19n;
   const mined: Mined[] = [];
@@ -259,7 +260,8 @@ function fakeChain(options: {
       if (method === "wallet_getCapabilities") return Promise.resolve(options.atomic ? { [quantity(BigInt(chainId))]: { atomic: { status: "supported" } } } : {});
       if (method === "eth_sendTransaction") {
         if (options.send === "unclear") return Promise.reject(new Error("RPC timeout"));
-        return Promise.resolve(mine(first as unknown as { to: string; data: string; value?: string }).hash);
+        const asked = first as unknown as { to: string; data: string; value?: string };
+        return Promise.resolve(mine({ ...asked, ...options.edit?.(asked) }).hash);
       }
       if (method === "wallet_sendCalls") {
         if (options.batchRefusal !== undefined) return Promise.reject(options.batchRefusal());
@@ -413,7 +415,7 @@ const connected = Effect.gen(function* () {
   return yield* connectEvm(id, false);
 });
 
-// spec/frontend/ownerVault.md, "Story: Create and register the vault without asking the wallet twice"; spec/frontend/ownerVault.md, "A flow sends only after storage saves its attempt"; spec/frontend/ownerVault.md, "A wallet reply settles only its own attempt; an unclear one waits for the owner"; spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and failures keep the saved request"; spec/settlement/ownerTransactions.md, "The pending request is saved before the wallet call and recovered without resubmission"; spec/settlement/ownerTransactions.md, "Only the exact finalized submitted transaction completes the request"
+// spec/frontend/ownerVault.md, "Story: Create and register the vault without asking the wallet twice"; spec/frontend/ownerVault.md, "A flow sends only after storage saves its attempt"; spec/frontend/ownerVault.md, "A wallet reply settles only its own attempt; an unclear one waits for the owner"; spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request"; spec/settlement/ownerTransactions.md, "The pending request is saved before the wallet call and recovered without resubmission"; spec/settlement/ownerTransactions.md, "Only the exact finalized submitted transaction completes the request"
 describe("Owner vault registration", () => {
   // spec/frontend/composition.md, "A focus identity refresh changes the account only through sign-in or sign-out"
   it("owner deposits once, sign-out/sign-in resumes check, finalized clears slot", async () => {
@@ -519,6 +521,17 @@ describe("Owner vault registration", () => {
   });
 });
 
+const otherAddress = `0x${"5".repeat(40)}`;
+const mismatch = "This transaction does not match the pending wallet action. Check its hash in your wallet.";
+const editedApproval = (token: string, spender: string, amount: bigint) => (call: { to: string; data: string }) =>
+  call.data.startsWith(toFunctionSelector("approve(address,uint256)")) ? { to: token, data: encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [spender as Hex, amount] }) } : call;
+const editedCaps = [
+  { edited: "a raised spending cap", token: tokenVault.asset, spender: tokenVault.vault, amount: 2_000_000n * 5n, settled: true },
+  { edited: "a lowered spending cap", token: tokenVault.asset, spender: tokenVault.vault, amount: 2_000_000n - 1n, settled: false },
+  { edited: "another spender", token: tokenVault.asset, spender: otherAddress, amount: 2_000_000n * 5n, settled: false },
+  { edited: "another token", token: otherAddress, spender: tokenVault.vault, amount: 2_000_000n * 5n, settled: false },
+];
+
 // spec/frontend/batchedDeposit.md, "Story: Offer one atomic request only on a wallet that already supports it"; spec/frontend/batchedDeposit.md, "Capabilities that require a wallet upgrade use the separate-signature path"; spec/frontend/batchedDeposit.md, "Wallet references identify later lookups and uncertainty preserves the intent"; spec/frontend/batchedDeposit.md, "Included or missing-event evidence leaves verification pending"
 describe("Atomic batch deposit", () => {
   it("atomic wallet approves and deposits once and reload resumes until finalized", async () => {
@@ -580,7 +593,7 @@ describe("Atomic batch deposit", () => {
     expect(chain.seen.filter((method) => method === "wallet_sendCalls" || method === "eth_sendTransaction")).toEqual(["wallet_sendCalls"]);
   });
 
-  // spec/frontend/batchedDeposit.md, "A separate approval proceeds at canonical inclusion and never counts as funding"; spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and failures keep the saved request"
+  // spec/frontend/batchedDeposit.md, "A separate approval proceeds at canonical inclusion and never counts as funding"; spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request"
   it("separate approval proceeds at inclusion and deposit counts at finality", async () => {
     const options = { atomic: false, send: "mine" as const, approved: false };
     const chain = fakeChain(options);
@@ -611,6 +624,38 @@ describe("Atomic batch deposit", () => {
       };
     }));
     expect(result).toEqual({ needed: [true, false], approved: ["Counted", "Done"], included: ["Received", "Sent"], counted: ["Counted", "Done", null], prompts: 2 });
+  });
+
+  // spec/frontend/batchedDeposit.md, "A separate approval proceeds at canonical inclusion and never counts as funding"; spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request"
+  it.each(editedCaps)("an approval sent with $edited settles only if it covers the deposit", async ({ token, spender, amount, settled }) => {
+    const options = { atomic: false, send: "mine" as const, approved: false, edit: editedApproval(token, spender, amount) };
+    const chain = fakeChain(options);
+    const runtime = started();
+    const result = await runtime.runPromise(Effect.gen(function* () {
+      announce(crypto.randomUUID(), chain.provider);
+      const connection = yield* connected;
+      const page = yield* ownerVaultPage(sessionSlots(), { creation: keys.creation, transfer: batchKey }, true);
+      yield* page.follow(actor);
+      yield* reviewTransfer(connection, tokenVault, "deposit", "2", "finalized");
+      yield* page.review("Transfer", 0n, quietPool, unreadLocks, "");
+      yield* page.submit("Transfer", (beforePrompt) => sendTransfer(connection, tokenVault, "deposit", "approve", "2", "finalized", beforePrompt));
+      let error = "";
+      const checkStep = (step: "approve" | "send") => (saved: Saved) => Effect.map(checkTransfer(connection, tokenVault, "deposit", step, 2_000_000n, saved.plan, saved.attempt.hash), (status): Answer => (status === "approvalConfirmed" ? "FinalRead" : status === "received" ? "IncludedRead" : "StillPending")).pipe(Effect.catch((refusal) => Effect.sync((): Answer => {
+        error = refusal.message;
+        return "Refused";
+      })));
+      const approved = yield* page.ask("Transfer", "OwnerCheck", checkStep("approve"));
+      if (approved.transfer.phase !== "Done") return { approved: [approved.notice, approved.transfer.phase], error, included: null };
+      options.approved = true;
+      yield* reviewTransfer(connection, tokenVault, "deposit", "2", "finalized");
+      yield* page.review("Transfer", 0n, quietPool, unreadLocks, "");
+      yield* page.submit("Transfer", (beforePrompt) => sendTransfer(connection, tokenVault, "deposit", "send", "2", "finalized", beforePrompt));
+      const included = yield* page.ask("Transfer", "OwnerCheck", checkStep("send"));
+      return { approved: [approved.notice, approved.transfer.phase], error, included: [included.notice, included.transfer.phase] };
+    }));
+    expect({ ...result, deposits: chain.mined.slice(1).map((entry) => entry.input) }).toEqual(settled
+      ? { approved: ["Counted", "Done"], error: "", included: ["Received", "Sent"], deposits: [depositCalldata(2_000_000n)] }
+      : { approved: ["CheckFailed", "Sent"], error: mismatch, included: null, deposits: [] });
   });
 
   it("a wallet on another network switches, and a deposit whose allowance already covers the amount asks it for the deposit alone, with no approval", async () => {
@@ -761,6 +806,26 @@ describe("Provisional deposit recovery", () => {
     });
   });
 
+  // spec/frontend/provisionalVault.md, "Only the owner opens the provisional token deposit prompt, after storage saves its attempt"
+  it.each(editedCaps)("a provisional approval sent with $edited settles only if it covers the deposit", async ({ token, spender, amount, settled }) => {
+    const options = { atomic: false, send: "mine" as const, approved: false, edit: editedApproval(token, spender, amount) };
+    const chain = fakeChain(options);
+    const runtime = started();
+    const result = await runtime.runPromise(Effect.gen(function* () {
+      announce(crypto.randomUUID(), chain.provider);
+      const connection = yield* connected;
+      const page = yield* openedProvisional(connection, chain.mineCreation());
+      yield* page.deposit(connection, "2");
+      const followed = yield* Effect.match(page.followSaved(connection), { onFailure: (error) => [error._tag, error.message], onSuccess: ({ state }) => [state.approval, state.phase] });
+      options.approved = true;
+      const deposit = yield* Effect.match(page.deposit(connection, "2"), { onFailure: (error) => [error._tag], onSuccess: ({ step, state }) => [step, state.phase] });
+      return { followed, deposit };
+    }));
+    expect({ ...result, deposits: chain.mined.slice(2).map((entry) => entry.input) }).toEqual(settled
+      ? { followed: ["ApprovalConfirmed", "NoDeposit"], deposit: ["send", "Submitted"], deposits: [depositCalldata(2_000_000n)] }
+      : { followed: ["VaultActionRefused", mismatch], deposit: ["DepositStopped"], deposits: [] });
+  });
+
   // spec/frontend/batchedDeposit.md, "Wallet references identify later lookups and uncertainty preserves the intent"
   it("atomic provisional deposit resumes on reload and counts at finality", async () => {
     const chain = fakeChain({ atomic: true, send: "mine" });
@@ -883,7 +948,7 @@ const cardState = Effect.flatMap(lockMachine(), (lock) => lock.get());
 const evmCard = Effect.map(connected, (evm): LockConnection => ({ family: "evm", address: evm.address, evm }));
 const tagOf = <A, E extends { readonly _tag: string }, R>(work: Effect.Effect<A, E, R>) => Effect.match(work, { onFailure: (error) => error._tag, onSuccess: () => "done" });
 
-// spec/frontend/monthLock.md, "Story: Lock months from the owner's wallet"; spec/frontend/monthLock.md, "The card appears only once the finalized read shows pledge support"; spec/frontend/monthLock.md, "A review runs the lock refusals against the card's own read, and only the owner's accepted review can be sent"; spec/frontend/monthLock.md, "A lapsed month stays locked until any connected wallet sends its release"; spec/frontend/monthLock.md, "A declined or unclear wallet request sends nothing new, and a sent one is checked every five seconds at most 720 times"; spec/frontend/monthLock.md, "A failed transaction locks or releases nothing, and an included one waits for the finalized read before the card shows it"; spec/frontend/vaultLocks.md, "A lock covers its count of months from the vault's current month, and an unreserved month is releasable from 00:00 UTC on the 4th of the second month after it"
+// spec/frontend/monthLock.md, "Story: Lock months from the owner's wallet"; spec/frontend/monthLock.md, "The card appears only once the finalized read shows pledge support"; spec/frontend/monthLock.md, "A review runs the lock refusals against the card's own read, and only the owner's accepted review can be sent"; spec/frontend/monthLock.md, "A lapsed month stays locked until any connected wallet sends its release"; spec/frontend/monthLock.md, "A declined or unclear wallet request sends nothing new, and a sent one is checked every five seconds at most 720 times"; spec/frontend/monthLock.md, "A failed transaction locks or releases nothing, an included lock waits for the finalized read before the card shows it, and an included release lowers the shown total at once"; spec/frontend/vaultLocks.md, "A lock covers its count of months from the vault's current month, and an unreserved month is releasable from 00:00 UTC on the 4th of the second month after it"
 describe("Month locks", () => {
   it("unsupported vault hides card and owner locks three months until finalized", async () => {
     const pledges: Pledges = new Map();
@@ -1162,7 +1227,7 @@ describe("Withdrawal guards", () => {
   });
 });
 
-// spec/frontend/ownerVault.md, "Story: Check registration and transfers automatically without retiring the owner"; spec/frontend/ownerVault.md, "A timer asks only for a wallet-returned hash the owner is not editing"; spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and failures keep the saved request"
+// spec/frontend/ownerVault.md, "Story: Check registration and transfers automatically without retiring the owner"; spec/frontend/ownerVault.md, "A timer asks only for a wallet-returned hash the owner is not editing"; spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request"
 describe("Automatic registration and transfer checks", () => {
   it("in a hidden tab a saved transfer is not checked automatically and spends none of its automatic asks", async () => {
     const chain = fakeChain({ atomic: false, send: "mine" });
@@ -1665,7 +1730,7 @@ describe("Read the private bounty vault's funds under current authority", () => 
   });
 });
 
-// spec/frontend/ownerVault.md, "Story: Create and register the vault without asking the wallet twice"; spec/frontend/provisionalVault.md, "Reviewed identity and current chain evidence govern the form"; spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and failures keep the saved request"
+// spec/frontend/ownerVault.md, "Story: Create and register the vault without asking the wallet twice"; spec/frontend/provisionalVault.md, "Reviewed identity and current chain evidence govern the form"; spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request"
 describe("Vault setup review", () => {
   it("mismatched factory call refused, matching saved before wallet, registers finalized", async () => {
     const usdc = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";

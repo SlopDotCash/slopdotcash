@@ -133,7 +133,6 @@ module actionsSimulation {
   export interface Shape {
     readonly collect?: string | null
     readonly collectedAt?: string
-    readonly profilesAt?: string
     readonly restore?: string
     readonly published?: boolean
     readonly dataPublished?: boolean
@@ -151,7 +150,7 @@ module actionsSimulation {
     readonly outcomes?: ReadonlyArray<Outcome>
     readonly returnRunId?: boolean
     readonly prepareDoneAfter?: { readonly id: number; readonly reads: number }
-    readonly liveFrom?: { readonly read: number; readonly generatedAt: string }
+    readonly liveFrom?: { readonly read: number; readonly coverageEnd: string }
     readonly unavailableOnce?: string
   }
 
@@ -195,15 +194,15 @@ module actionsSimulation {
         status: prepare,
         conclusion: prepare !== "completed" ? null : shape.collect === "failure" ? "failure" : "success",
         steps: [
-          { name: "Generate live contribution data", status: "completed", conclusion: shape.collect === undefined ? "success" : shape.collect, completed_at: shape.collectedAt ?? "2026-11-19T06:00:00Z" },
-          { name: "Generate live contributor profiles", status: "completed", conclusion: "success", started_at: shape.profilesAt ?? "2026-11-19T10:00:00Z" },
+          { name: "Generate live contribution data", status: "completed", conclusion: shape.collect === undefined ? "success" : shape.collect, started_at: "2026-11-19T00:30:00Z", completed_at: shape.collectedAt ?? "2026-11-19T06:00:00Z" },
+          { name: "Generate live contributor profiles", status: "completed", conclusion: "success", started_at: "2026-11-19T10:00:00Z" },
         ],
       },
       {
         name: "Deploy trusted production bundle",
         status: "completed",
         conclusion: "success",
-        steps: [{ name: "Verify Cloudflare deployment commit metadata", status: "completed", conclusion: shape.published === true ? "success" : "skipped" }],
+        steps: [{ name: "Publish the release's data generation", status: "completed", conclusion: shape.published === true ? "success" : "skipped" }],
       },
     ]
     if (shape.restore !== undefined) list.push({ name: "Restore trusted production discussion reads", status: "completed", conclusion: shape.restore })
@@ -244,9 +243,10 @@ module actionsSimulation {
         const url = new URL(input instanceof Request ? input.url : String(input))
         const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
         if (url.host === "slop.cash") {
+          if (url.pathname !== "/data/points.json") return json({ message: "Not found" }, 404)
           liveReads += 1
-          if (options.liveFrom !== undefined && liveReads >= options.liveFrom.read) return json({ generatedAt: options.liveFrom.generatedAt })
-          return options.live === undefined ? new Response("", { status: 503 }) : json({ generatedAt: options.live })
+          const coverageEnd = options.liveFrom !== undefined && liveReads >= options.liveFrom.read ? options.liveFrom.coverageEnd : options.live
+          return coverageEnd === undefined ? new Response("", { status: 503 }) : json({ coverage: [{ to: coverageEnd }] })
         }
         world.credentials.push(new Headers(init?.headers).get("authorization") ?? "")
         const path = url.pathname.replace(`/repos/${actionsRepository}`, "")
@@ -283,7 +283,12 @@ module actionsSimulation {
         if (listed !== null) {
           const source = listed[1] === "monthly-rewards.yml" ? (options.monthly ?? []) : [...runs.values()]
           const event = url.searchParams.get("event")
-          return json({ workflow_runs: source.filter((run) => event === null || run.event === event) })
+          const created = url.searchParams.get("created")
+          const [from, to] = created === null ? [] : created.split("..")
+          const listedRuns = source
+            .filter((run) => (event === null || run.event === event) && (from === undefined || run.created_at.slice(0, 10) >= from) && (to === undefined || run.created_at.slice(0, 10) <= to))
+            .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+          return json({ workflow_runs: listedRuns.slice(0, Number(url.searchParams.get("per_page") ?? 30)) })
         }
         const one = /^\/actions\/runs\/(\d+)(\/jobs|\/artifacts)?$/u.exec(path)
         if (one !== null) {
@@ -326,6 +331,7 @@ module workflowShape {
     readonly "timeout-minutes"?: string | number
     readonly concurrency?: { readonly group: string }
     readonly env?: Readonly<Record<string, string>>
+    readonly environment?: string | { readonly name: string }
     readonly steps: ReadonlyArray<Step>
   }
   export interface Workflow { readonly permissions?: Readonly<Record<string, string>>; readonly concurrency?: { readonly group: string }; readonly jobs: Readonly<Record<string, Job>> }
@@ -372,7 +378,7 @@ module workflowShape {
         run_attempt: 2,
         event: { repository: { id: 100 }, schedule: run.schedule ?? "", workflow_run: { head_repository: {}, ...run.workflowRun } },
       },
-      inputs: run.inputs ?? {},
+      inputs: { collector_runner: "", ...run.inputs },
       vars: { SLOP_COLLECTOR_RUNNER: run.collectorRunner ?? "", COLLECTOR_APP_CLIENT_ID: "collector" },
       runner: { environment: run.hosted === false ? "self-hosted" : "github-hosted" },
     }
@@ -381,7 +387,8 @@ module workflowShape {
   /** @throws {Error} */
   function evaluate(expression: string, context: Context): unknown {
     const source = expression.replace(/([=!])=/gu, "$1==")
-    return new Function("github", "inputs", "vars", "runner", "steps", "cancelled", `return (${source});`)(context.github, context.inputs, context.vars, context.runner, context.steps ?? {}, () => false)
+    const format = (template: string, ...values: ReadonlyArray<unknown>) => template.replace(/\{(\d+)\}/gu, (_, index: string) => String(values[Number(index)] ?? ""))
+    return new Function("github", "inputs", "vars", "runner", "steps", "cancelled", "format", `return (${source});`)(context.github, context.inputs, context.vars, context.runner, context.steps ?? {}, () => false, format)
   }
 
   /** @throws {Error} */
@@ -476,6 +483,8 @@ mkdir -p "$BUNDLE/github"
     const prepare = jobOf(deploy, "prepare")
     const restoreMemo = jobOf(deploy, "restore_memo")
     const reserve = stepOf(prepare, "Reserve checked bundle time for hosted main collection")
+    const mint = stepOf(prepare, "Mint collector token")
+    const mints = (run: Run) => runs(mint.if, contextOf(run))
     const memoSteps = [stepOf(prepare, "Save the collection memo for the next trusted collection"), stepOf(prepare, "Save accepted implementation evidence for the next trusted collection")]
     const savesMemo = (ref: string, outcome: string) => memoSteps.map((step) => runs(step.if, { ...contextOf({ ref }), steps: { live_ledger: { outcome } } }))
     const lane = (run: Run) => {
@@ -495,6 +504,10 @@ mkdir -p "$BUNDLE/github"
     const productionWatch = jobOf(scheduledFile, "production-watch")
     const intakeWatch = jobOf(scheduledFile, "intake-watch")
     const referralRoots = jobOf(scheduledFile, "referral-roots")
+    const securityQueue = jobOf(scheduledFile, "security-queue")
+    const securityDispatch = jobOf(scheduledFile, "security-queue-dispatch")
+    const securityDispatchStep = stepOf(securityDispatch, "Dispatch the queue run in the production environment")
+    const securityDispatchWith = (mainWorkflow: string) => bash(`gh() { if [ "$1" = api ]; then printf '%s\\n' "$MAIN_WORKFLOW"; else echo "gh $*"; fi; }\n${securityDispatchStep.run ?? ""}`, { GITHUB_REPOSITORY: "SlopDotCash/slopdotcash", MAIN_WORKFLOW: mainWorkflow }, tmpdir())
     const monthlyDispatch = jobOf(monthlyFile, "dispatch")
     const monthlyPropose = jobOf(monthlyFile, "propose")
     const checkout = (job: Job, run: Run) => evaluated(String(job.steps[0]?.with?.ref ?? ""), contextOf(run))
@@ -504,7 +517,7 @@ mkdir -p "$BUNDLE/github"
     }
     const watch = (run: Run) => {
       const context = contextOf(run)
-      return { production: runs(productionWatch.if, context), intake: runs(intakeWatch.if, context), referral: runs(referralRoots.if, context) }
+      return { production: runs(productionWatch.if, context), intake: runs(intakeWatch.if, context), referral: runs(referralRoots.if, context), security: runs(securityQueue.if, context), securityDispatch: runs(securityDispatch.if, context) }
     }
     const monthly = (run: Run) => {
       const context = contextOf(run)
@@ -514,6 +527,7 @@ mkdir -p "$BUNDLE/github"
     const scheduled: Run = { ref: "develop", event: "schedule" }
     const scheduledWatch17: Run = { ref: "develop", event: "schedule", schedule: "17 * * * *" }
     const scheduledWatch47: Run = { ref: "develop", event: "schedule", schedule: "47 * * * *" }
+    const scheduledWatch37: Run = { ref: "develop", event: "schedule", schedule: "37 * * * *" }
     const manualStart: Run = { event: "workflow_dispatch", inputs: { release_run_id: "" } }
     const manualFollowUp: Run = { event: "workflow_dispatch", inputs: { release_run_id: "900" } }
     const followUpCommand = (run: Run) => recorded(followUpStep, { RELEASE_RUN_ID: evaluated(followUpStep.env?.RELEASE_RUN_ID, contextOf(run)) })
@@ -527,6 +541,13 @@ mkdir -p "$BUNDLE/github"
     }
     return {
       prepareNeedsMemo: (prepare.needs ?? []).includes("restore_memo"),
+      mintsCollectorToken: {
+        mainPush: mints({ ref: "main", event: "push" }),
+        mainManual: mints({ ref: "main", event: "workflow_dispatch", inputs: { use_published_data: false } }),
+        mainRetained: mints({ ref: "main", event: "workflow_dispatch", inputs: { use_published_data: true } }),
+        developPush: mints({ ref: "develop", event: "push" }),
+        developManual: mints({ ref: "develop", event: "workflow_dispatch", inputs: { use_published_data: false } }),
+      },
       savesMemo: { collected: savesMemo("main", "success"), stopped: savesMemo("main", "failure"), skipped: savesMemo("main", "skipped"), staging: savesMemo("develop", "failure") },
       lanes: {
         freshOnCollector: lane({ ref: "main", event: "push", collectorRunner: "slop-collector", hosted: false }),
@@ -553,13 +574,22 @@ mkdir -p "$BUNDLE/github"
       scheduled: {
         cron17OnDevelop: watch(scheduledWatch17),
         cron47OnDevelop: watch(scheduledWatch47),
+        cron37OnDevelop: watch(scheduledWatch37),
+        securityManualOnMain: watch({ ref: "main", event: "workflow_dispatch", inputs: { operation: "security-queue" } }),
+        securityManualOnDevelop: watch({ ref: "develop", event: "workflow_dispatch", inputs: { operation: "security-queue" } }),
         manualOnMain: watch({ ref: "main", event: "workflow_dispatch", inputs: { operation: "production-watch" } }),
         manualOnDevelop: watch({ ref: "develop", event: "workflow_dispatch", inputs: { operation: "production-watch" } }),
         checkouts: {
           productionSchedule: checkout(productionWatch, scheduledWatch17),
           intakeSchedule: checkout(intakeWatch, scheduledWatch47),
           referralSchedule: checkout(referralRoots, scheduledWatch47),
+          securityManual: checkout(securityQueue, { ref: "main", event: "workflow_dispatch", inputs: { operation: "security-queue" } }),
+          securityEnvironment: securityQueue.environment,
           productionManual: checkout(productionWatch, { ref: "main", event: "workflow_dispatch", inputs: { operation: "production-watch" } }),
+        },
+        securityDispatch: {
+          beforePromotion: securityDispatchWith("jobs:\n  production-watch: {}"),
+          afterPromotion: securityDispatchWith("if: inputs.operation == 'security-queue'"),
         },
       },
       monthly: {
@@ -955,7 +985,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       recordedAt: "2026-11-17T00:00:00.000Z",
     })
     const stagingManifested = try attempt(["manifest", "staging", stagingBundle])
-    const stagingReceipts = try receipts("staging-receipts", [...fullGates, "BrowserSmoke"], try sha256Hex(try fs.readFile(files.join(stagingBundle, "release-manifest.json"))))
+    const stagingReceipts = try receipts("staging-receipts", fullGates, try sha256Hex(try fs.readFile(files.join(stagingBundle, "release-manifest.json"))))
     try git(origin, ["branch", "develop", tested])
     const divergent = try git(origin, ["commit-tree", `${initial}^{tree}`, "-p", initial, "-m", "divergent"])
     const newer = try git(root, ["commit-tree", `${tested}^{tree}`, "-p", tested, "-m", "newer attempt"])
@@ -1035,7 +1065,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       recordedAt: "2026-11-10T00:00:00.000Z",
     })
     const retainedManifested = try attempt(["manifest", "staging", retainedBundle])
-    const retainedReceipts = try receipts("retained-receipts", [...fullGates, "BrowserSmoke"], try sha256Hex(try fs.readFile(files.join(retainedBundle, "release-manifest.json"))))
+    const retainedReceipts = try receipts("retained-receipts", fullGates, try sha256Hex(try fs.readFile(files.join(retainedBundle, "release-manifest.json"))))
     const stagingRun: Readonly<Record<string, string>> = {
       GITHUB_REF: "refs/heads/develop",
       GITHUB_WORKFLOW_REF: `${repository}/.github/workflows/deploy.yml@refs/heads/develop`,
@@ -1279,6 +1309,9 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       secondFailureToday: try followed(failedRun(2), { collect: "failure" }, [], [[failedRun(1), { collect: "failure" }]]),
       thirdFailureToday: try followed(failedRun(3), { collect: "failure" }, [], [[failedRun(1), { collect: "failure" }], [failedRun(2), { collect: "failure" }]]),
       yesterdaysFailuresUncounted: try followed(failedRun(3), { collect: "failure" }, [], [[failedRun(1), { collect: "failure", collectedAt: "2026-11-18T23:00:00Z" }], [failedRun(2), { collect: "failure", collectedAt: "2026-11-18T22:00:00Z" }]]),
+      failureJustBeforeMidnight: try followed(failedRun(1), { collect: "failure", collectedAt: "2026-11-18T23:56:00Z" }, []),
+      thirdFailureJustBeforeMidnight: try followed(failedRun(3), { collect: "failure", collectedAt: "2026-11-18T23:56:00Z" }, [], [[failedRun(1), { collect: "failure", collectedAt: "2026-11-18T22:00:00Z" }], [failedRun(2), { collect: "failure", collectedAt: "2026-11-18T23:00:00Z" }]]),
+      thirdFailureOfAnOlderDay: try followed(failedRun(3, { created_at: "2026-11-10T08:00:00Z" }), { collect: "failure", collectedAt: "2026-11-10T20:00:00Z" }, [], [[failedRun(1, { created_at: "2026-11-10T01:00:00Z" }), { collect: "failure", collectedAt: "2026-11-10T10:00:00Z" }], [failedRun(2, { created_at: "2026-11-10T04:00:00Z" }), { collect: "failure", collectedAt: "2026-11-10T15:00:00Z" }], ...Array.from({ length: 100 }, (_, index) => [actionRun(10 + index, { created_at: "2026-11-18T12:00:00Z" }), {}] as const)]),
       freshWhileCollecting: try followed(failedRun(1), { collect: "failure" }, [], [[actionRun(4, { status: "in_progress", conclusion: null, event: "push" }), { prepare: "in_progress" }]]),
       cancelled: try followed(actionRun(1, { conclusion: "cancelled" }), { collect: "cancelled" }, []),
       retained: try followed(actionRun(1), { collect: "skipped" }, []),
@@ -1303,8 +1336,8 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
     const threeSuperseded = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({}) }, live: stale, outcomes: [superseded, superseded, superseded] }, ["follow-up", "1"])
     const recovered = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({}) }, live: stale, outcomes: [{ conclusion: "failure", published: false, afterRerun: true }] }, ["follow-up", "1"])
     const failedTwice = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({}) }, live: stale, outcomes: [{ conclusion: "failure", published: false, afterRerun: false }] }, ["follow-up", "1"])
-    const alreadyServed = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({ profilesAt: "2026-11-19T10:00:00Z" }) }, live: "2026-11-19T10:05:00Z" }, ["follow-up", "1"])
-    const newerMeanwhile = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({}) }, live: stale, liveFrom: { read: 2, generatedAt: "2026-11-19T12:00:00Z" }, outcomes: [{ conclusion: "failure", published: false }] }, ["follow-up", "1"])
+    const alreadyServed = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({}) }, live: fresh }, ["follow-up", "1"])
+    const newerMeanwhile = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({}) }, live: stale, liveFrom: { read: 2, coverageEnd: "2026-11-19T12:00:00Z" }, outcomes: [{ conclusion: "failure", published: false }] }, ["follow-up", "1"])
     const resumed = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({ collect: "failure" }) }, artifacts: { 1: checkpoint } }, ["follow-up", "1"])
     const busyResume = try daily({ runs: [actionRun(3), actionRun(4, { status: "in_progress", conclusion: null, event: "push" })], jobs: { 3: actionJobs({ collect: "failure" }), 4: actionJobs({ prepare: "in_progress" }) }, artifacts: { 3: checkpoint } }, ["follow-up", "3"])
     const count = (ran: { readonly code: number; readonly world: World }) => ({ code: ran.code, dispatched: ran.world.dispatched.length, reruns: ran.world.reruns })
@@ -1342,6 +1375,9 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
         secondFailureToday: { code: 0, dispatched: ["fresh"] },
         thirdFailureToday: none,
         yesterdaysFailuresUncounted: { code: 0, dispatched: ["fresh"] },
+        failureJustBeforeMidnight: { code: 0, dispatched: ["fresh"] },
+        thirdFailureJustBeforeMidnight: none,
+        thirdFailureOfAnOlderDay: none,
         freshWhileCollecting: none,
         cancelled: none,
         retained: none,
@@ -1372,6 +1408,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       busyResume: { code: 1, dispatched: 0, reruns: [] },
       workflows: {
         prepareNeedsMemo: true,
+        mintsCollectorToken: { mainPush: true, mainManual: true, mainRetained: false, developPush: false, developManual: false },
         savesMemo: { collected: [true, true], stopped: [true, true], skipped: [false, false], staging: [false, false] },
         lanes: {
           freshOnCollector: { runsOn: "slop-collector", group: "slop-quality-refs/heads/main-collect", timeout: "1440", deadline: "72000", reserves: false, restoresMemo: true },
@@ -1403,15 +1440,24 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
           followUpCommands: [["apps/operations/dist/programs/main.js release daily follow-up 900"], ["apps/operations/dist/programs/main.js release daily follow-up 900"]],
         },
         scheduled: {
-          cron17OnDevelop: { production: true, intake: false, referral: false },
-          cron47OnDevelop: { production: false, intake: true, referral: true },
-          manualOnMain: { production: true, intake: false, referral: false },
-          manualOnDevelop: { production: false, intake: false, referral: false },
+          cron17OnDevelop: { production: true, intake: false, referral: false, security: false, securityDispatch: false },
+          cron47OnDevelop: { production: false, intake: true, referral: true, security: false, securityDispatch: false },
+          cron37OnDevelop: { production: false, intake: false, referral: false, security: false, securityDispatch: true },
+          securityManualOnMain: { production: false, intake: false, referral: false, security: true, securityDispatch: false },
+          securityManualOnDevelop: { production: false, intake: false, referral: false, security: false, securityDispatch: false },
+          manualOnMain: { production: true, intake: false, referral: false, security: false, securityDispatch: false },
+          manualOnDevelop: { production: false, intake: false, referral: false, security: false, securityDispatch: false },
           checkouts: {
             productionSchedule: "refs/heads/main",
             intakeSchedule: "refs/heads/main",
             referralSchedule: "refs/heads/main",
+            securityManual: "a".repeat(40),
+            securityEnvironment: "slop-production",
             productionManual: "a".repeat(40),
+          },
+          securityDispatch: {
+            beforePromotion: { code: 0, lines: [] },
+            afterPromotion: { code: 0, lines: ["gh workflow run scheduled.yml --repo SlopDotCash/slopdotcash --ref main -f operation=security-queue"] },
           },
         },
         monthly: {

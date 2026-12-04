@@ -2,7 +2,7 @@
 import { isoNow } from "@repo/platform/clock"
 import { type Address, EvmRpc, type Hex, checksum, evmRpc } from "@repo/platform/chain/evm"
 import { type RpcFailure } from "@repo/platform/chain/rpc"
-import { SolanaRpc, TOKEN_2022_PROGRAM, TOKEN_PROGRAM, address as solanaAddress, decodeMint, solanaRpc } from "@repo/platform/chain/solana"
+import { type MintAccount, SolanaRpc, TOKEN_2022_PROGRAM, TOKEN_PROGRAM, address as solanaAddress, decodeMint, publicKey, solanaRpc } from "@repo/platform/chain/solana"
 import { Refused } from "@repo/platform/http"
 import { type AssetReading, assetVerified, maxRewardAssetDecimals } from "../../../gen/backend__rewardAsset.effect.vibe"
 import { putProjectsById } from "../../client/refusals.vibe"
@@ -134,13 +134,23 @@ effect function evmToken(token: Address) {
   return { kind: "read", decimals: Number(value), symbol: symbol === undefined ? null : try decodeSymbol(symbol) } satisfies TokenRead
 }
 
+const maxToken2022MintBytes = 1024
+const metadataExtensionBytes: ReadonlyMap<number, number> = new Map([[18, 64], [19, 72]])
+
+function immutableMetadataOnly(data: Uint8Array, mint: MintAccount, key: Uint8Array): boolean {
+  return data.length <= maxToken2022MintBytes && mint.mintAuthority === undefined && mint.freezeAuthority === undefined
+    && mint.extensions.every((extension) => extension.bytes.length >= (metadataExtensionBytes.get(extension.type) ?? Infinity)
+      && extension.bytes.subarray(0, 32).every((byte) => byte === 0) && extension.bytes.subarray(32, 64).every((byte, index) => byte === key[index]))
+}
+
 effect function solanaToken(mint: string) {
   const key = solanaAddress(mint)
   if (key === undefined) return { kind: "refused", reason: "No account exists at that mint address" } satisfies TokenRead
   const account = try (try SolanaRpc).account(key, "finalized")
   if (account === undefined) return { kind: "refused", reason: "No account exists at that mint address" } satisfies TokenRead
   const decoded = account.owner === TOKEN_PROGRAM || account.owner === TOKEN_2022_PROGRAM ? decodeMint(account.data) : undefined
-  if (decoded === undefined || decoded.kind !== "decoded" || !decoded.value.initialized) return { kind: "refused", reason: "The account is not a supported SPL mint" } satisfies TokenRead
+  if (decoded === undefined || decoded.kind !== "decoded" || !decoded.value.initialized
+    || (account.owner === TOKEN_2022_PROGRAM && !immutableMetadataOnly(account.data, decoded.value, publicKey(key) ?? new Uint8Array()))) return { kind: "refused", reason: "The account is not a supported SPL mint" } satisfies TokenRead
   return { kind: "read", decimals: decoded.value.decimals, symbol: null } satisfies TokenRead
 }
 

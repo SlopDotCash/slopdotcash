@@ -652,14 +652,6 @@ export const postSecuritySubmissions = {
   ...withInvalidReportProof,
 } as const
 
-export const getSecuritySubmissions = {
-  ...withUnauthorizedAndInvalidExpectedActorV5,
-  ...withNotFoundReportNotFound,
-  otherMethods: {
-    ...withOriginForbiddenV2,
-  },
-} as const
-
 export const getSecuritySubmissionsById = {
   ...withUnauthorized,
   otherMethods: {

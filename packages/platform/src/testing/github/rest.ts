@@ -1,4 +1,4 @@
-// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit"
+// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"
 import { type Credential, type Credentials, granted } from "./oauth.ts";
 import {
   type Access, type Account, type Advisory, type App, type Comment, type Commit, type Deployment, type GitHubWorld, type Installation, type Item, type Label,
@@ -225,6 +225,7 @@ export function pullJson(authority: string, world: GitHubWorld, pull: Pull) {
     labels: pull.labels.map((label) => labelJson(authority, repo, label)),
     assignees: pull.assignees.map((account) => userJson(authority, account)),
     requested_reviewers: pull.requestedReviewers.map((account) => userJson(authority, account)),
+    requested_teams: [],
     draft: pull.draft,
     created_at: pull.createdAt,
     updated_at: pull.updatedAt,

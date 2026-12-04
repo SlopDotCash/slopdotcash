@@ -11,6 +11,7 @@ import { type SolanaConnection, connectSolana, solanaSignAndSend } from "../core
 import { readSlotText, slotWritable, writeSlotText } from "../core/slots.ts"
 import { type Authority, type BountyRefused, type PaymentCase, type SolanaPlanView, expiryEstablished, paidWith, paymentMessages, refused, sameActor, sessionActor, solanaPaymentAuthority } from "./paymentCase.vibe"
 import { type ListedStorage, type SolanaRead, attemptSolanaRecord, isSolanaSignature, keysWithPrefix, payerMessage, readSolanaRecord, sameAttempt, solanaAttempt } from "./records.ts"
+import { signedIn } from "../../sender.auth.vibe"
 
 export const solanaChain = "solana:mainnet"
 
@@ -119,7 +120,7 @@ export effect function solanaPromptOver(storage: ListedStorage | undefined, pref
   const machine = try machineOver(load, keep)
 
   effect function written(event: Event, by: number) {
-    const sent = Effect.map(machine.send(event, by), (state) => ({ state }))
+    const sent = Effect.map(machine.send(event, signedIn(by)), (state) => ({ state }))
     const kept = try catchDefect(sent, (defect) => defect instanceof SolanaJournalUnwritable ? Effect.succeed(undefined) : Effect.die(defect))
     return kept?.state
   }

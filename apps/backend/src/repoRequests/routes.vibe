@@ -166,8 +166,5 @@ const otherMethods = ["PUT", "PATCH", "DELETE", "OPTIONS"] as const
 export const RepoRequestRoutes = Layer.mergeAll(
   handleRaw(repoRequestBoard, () => boardAnswer()),
   handleRaw(flagWrite, () => written()),
-  HttpRouter.addAll([
-    HttpRouter.route("HEAD", repoRequestsPath, answered(boardAnswer())),
-    ...otherMethods.map((method) => HttpRouter.route(method, repoRequestsPath, answered(effect { throw refused(rows.originForbidden) }))),
-  ]),
+  HttpRouter.addAll(otherMethods.map((method) => HttpRouter.route(method, repoRequestsPath, answered(effect { throw refused(rows.originForbidden) })))),
 )

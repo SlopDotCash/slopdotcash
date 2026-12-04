@@ -17,7 +17,7 @@ export function Checkbox({ invalid = false, className, ...props }: CheckboxProps
         focusRing,
         inactive,
         target,
-        "peer inline-flex size-5 shrink-0 items-center justify-center rounded-sm border border-input bg-background aria-invalid:border-destructive data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground",
+        "peer inline-flex size-5 shrink-0 items-center justify-center rounded-sm border border-input bg-background aria-invalid:border-destructive data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground motion-safe:transition-colors motion-safe:duration-fast motion-safe:ease-standard",
         className,
       )}
       {...props}

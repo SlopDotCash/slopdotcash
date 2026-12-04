@@ -1,7 +1,7 @@
 // spec/frontend/feePages.md, "A pay page offers a way to pay only from a record that equals the published terms"; spec/frontend/feePages.md, "A deposit is received at canonical inclusion and finished only at finality, and a deposit from the tab blocks another for an hour"
 import { type FeeNetwork, burnAddress, feeNetworks, feeWallet, validStableFee } from "@repo/backend/client";
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
-import { decodeAbiParameters, encodeFunctionData, parseAbi, toEventSelector } from "viem";
+import { decodeAbiParameters, decodeFunctionData, encodeFunctionData, parseAbi, toEventSelector } from "viem";
 import type { WalletReceipt } from "../owner/evmEvidence.ts";
 
 export type WayKind = "stable" | "slop";
@@ -251,6 +251,16 @@ export function planText(saved: SavedDeposit): string {
 /** @throws {never} */
 export function approveCall(way: FeeWay, value: bigint): Call {
   return { to: way.token, data: encodeFunctionData({ abi: tokenAbi, functionName: "approve", args: [way.contract as `0x${string}`, value] }), value: "0x0" };
+}
+
+/** @throws {never} */
+export function coversApproval(way: FeeWay, input: string): boolean {
+  try {
+    const { functionName, args } = decodeFunctionData({ abi: tokenAbi, data: input as `0x${string}` });
+    return functionName === "approve" && same(args[0], way.contract) && args[1] >= BigInt(way.amount);
+  } catch {
+    return false;
+  }
 }
 
 /** @throws {never} */

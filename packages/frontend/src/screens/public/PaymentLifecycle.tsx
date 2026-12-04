@@ -16,7 +16,7 @@ const marker = "before:absolute before:size-3.75 before:rounded-full before:bg-p
 /** Ordered milestones on a line, each with the one fact a reader needs about it. */
 export function Milestones({ label, milestones }: MilestonesProps) {
   return (
-    <ol aria-label={label} className="mt-6 grid grid-cols-4 text-muted-foreground max-md:grid-cols-2 max-md:gap-y-5">
+    <ol aria-label={label} className="mt-6 grid grid-cols-1 text-muted-foreground lg:grid-cols-4">
       {milestones.map((milestone) => (
         <li key={milestone.name} className={`relative grid content-start gap-1.5 leading-prose ${marker} max-lg:border-l-3 max-lg:border-foreground/22 max-lg:pt-4.5 max-lg:pb-5.5 max-lg:pl-7 lg:border-t-3 lg:border-foreground/22 lg:pt-4.5 lg:pr-4`}>
           <strong className="font-bold">{milestone.name}</strong>

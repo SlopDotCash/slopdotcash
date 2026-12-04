@@ -5,9 +5,9 @@ import * as Hex from "effect/encoding/Hex"
 import { operatorBearerAuthorized, sha256Hex } from "@repo/platform/crypto"
 import { answered, json, requestBytes } from "@repo/platform/http"
 import { bucket } from "@repo/platform/r2"
-import { dataSource, goesLive } from "../../gen/points__retainedFreshness.effect.vibe"
+import { dataSource, goesLive, notFuture } from "../../gen/points__retainedFreshness.effect.vibe"
 import { dataResponse } from "./liveDataResponse.ts"
-import { dataFileKey, dataFormat, dataPointerKey, generationTime, isDataPath, maxDataFileBytes, maxManifestBytes } from "./liveDataFormat.vibe"
+import { DataGeneration, type DataFile, addressOf, dataFileKey, dataFormat, dataPointerKey, generationTime, isDataPath, maxDataFileBytes, maxManifestBytes } from "./liveDataFormat.vibe"
 
 export interface PublicDataVars {
   readonly PUBLIC_DATA?: R2Bucket
@@ -19,16 +19,7 @@ service PublicDataStore {
   readonly secret: Redacted.Redacted<string> | undefined
 }
 
-schema DataFile { readonly path: string; readonly size: number; readonly sha256: string }
-schema DataGeneration {
-  readonly format: string
-  readonly leaderboardGeneratedAt: string
-  readonly profilesGeneratedAt: string
-  readonly files: ReadonlyArray<DataFile>
-}
-
 const digestPattern = /^[a-f0-9]{64}$/u
-const futureSlackMillis = 5 * 60 * 1000
 const filesRoute = "/api/v1/operator/data-files/"
 const generationsRoute = "/api/v1/operator/data-generations"
 const servedHeaders = {
@@ -39,6 +30,13 @@ const servedHeaders = {
 
 export function publicDataStore(binding: R2Bucket | undefined, token: string | undefined) {
   return Layer.succeed(PublicDataStore, { binding, secret: token === undefined ? undefined : Redacted.make(token) })
+}
+
+function heldTagMatches(header: string | null, etag: string) {
+  return header !== null && header.split(",").some((listed) => {
+    const tag = listed.trim()
+    return tag === "*" || (tag.startsWith("W/") ? tag.slice(2) : tag) === etag
+  })
 }
 
 function contentTypeOf(path: string) {
@@ -76,8 +74,10 @@ effect function storedFile(binding: R2Bucket, file: DataFile, withBody: boolean)
     return intact(head, file) ? null : undefined
   }
   const found = tryPromise(() => binding.get(dataFileKey(file.sha256))) catch () => null
-  if (found === null || !intact(found, file)) return undefined
-  return tryPromise(() => found.arrayBuffer()) catch () => undefined
+  if (found === null) return undefined
+  if (intact(found, file)) return found.body
+  tryPromise(() => found.body.cancel()) catch () => undefined
+  return undefined
 }
 
 effect function contentAddressedPart(binding: R2Bucket, path: string) {
@@ -89,20 +89,24 @@ effect function contentAddressedPart(binding: R2Bucket, path: string) {
 
 export effect function liveDataResponse(binding: R2Bucket | undefined, request: globalThis.Request) {
   if (binding === undefined || (request.method !== "GET" && request.method !== "HEAD")) return undefined
-  const path = new URL(request.url).pathname
+  const url = new URL(request.url)
+  const path = url.pathname
   if (!isDataPath(path)) return undefined
   const live = try liveGeneration(binding)
   const named = live?.files.find((file) => file.path === path)
-  const listed = named ?? (live === undefined ? undefined : try contentAddressedPart(binding, path))
-  const etag = listed === undefined ? "" : `"${listed.sha256}"`
-  const unchanged = request.headers.get("if-none-match") === etag
-  const stored = listed === undefined ? undefined : try storedFile(binding, listed, request.method === "GET" && !unchanged)
-  const paths = [...(live?.files.map((file) => file.path) ?? []), ...(named === undefined && listed !== undefined ? [path] : [])]
-  const source = dataSource({ present: live !== undefined, paths }, path, stored !== undefined)
-  if (source !== "FromGeneration" || listed === undefined || stored === undefined) return undefined
+  const part = named === undefined && live !== undefined ? try contentAddressedPart(binding, path) : undefined
+  const listed = named ?? part
+  const generation = { present: live !== undefined, paths: live?.files.map((file) => file.path) ?? [] }
+  const read = { address: addressOf(url), path, storedPart: part !== undefined }
+  const answers = (storedIntact: boolean) => dataSource(generation, read, storedIntact) === "FromGeneration"
+  if (listed === undefined || !answers(true)) return undefined
+  const etag = `"${listed.sha256}"`
+  const unchanged = heldTagMatches(request.headers.get("if-none-match"), etag)
+  const stored = try storedFile(binding, listed, request.method === "GET" && !unchanged)
+  if (!answers(stored !== undefined) || stored === undefined) return undefined
   const headers = { ...servedHeaders, "content-type": contentTypeOf(path), etag }
   if (unchanged) return dataResponse(null, 304, headers)
-  return dataResponse(stored, 200, headers)
+  return dataResponse(stored, 200, { ...headers, "content-length": String(listed.size) })
 }
 
 function notFound() {
@@ -143,6 +147,14 @@ effect function complete(binding: R2Bucket, manifest: DataGeneration) {
   return true
 }
 
+effect function liveManifest() {
+  const access = try authorized()
+  if (access === undefined) return notFound()
+  const current = try pointer(access.binding)
+  if (current === undefined) return json({ error: "no_live_generation" }, 404)
+  return json(current.manifest, 200)
+}
+
 effect function finishGeneration() {
   const access = try authorized()
   if (access === undefined) return notFound()
@@ -151,12 +163,12 @@ effect function finishGeneration() {
   const current = try pointer(access.binding)
   const live = current?.manifest
   const times = { leaderboard: generationTime(manifest.leaderboardGeneratedAt), profiles: generationTime(manifest.profilesGeneratedAt) }
-  const latest = (try Clock.currentTimeMillis) + futureSlackMillis
-  if (times.leaderboard.millis > latest || times.profiles.millis > latest) return json({ error: "future_generation_time" }, 400)
+  const nowMs = try Clock.currentTimeMillis
+  if (!notFuture(times, nowMs)) return json({ error: "future_generation_time" }, 400)
   const served = live === undefined ? times : { leaderboard: generationTime(live.leaderboardGeneratedAt), profiles: generationTime(live.profilesGeneratedAt) }
   const submission = { authorized: true, complete: try complete(access.binding, manifest), times }
   if (!submission.complete) return json({ error: "incomplete_generation" }, 409)
-  if (!goesLive(submission, served)) return json({ error: "older_than_live" }, 409)
+  if (!goesLive(submission, served, nowMs)) return json({ error: "older_than_live" }, 409)
   const text = new TextEncoder().encode(`${JSON.stringify(manifest)}\n`)
   const condition = current === undefined ? { etagDoesNotMatch: "*" } : { etagMatches: current.etag }
   const written = tryPromise(() => access.binding.put(dataPointerKey, text, { onlyIf: condition, httpMetadata: { contentType: "application/json; charset=utf-8" } })) catch () => null
@@ -167,4 +179,5 @@ effect function finishGeneration() {
 export const LiveDataRoutes = Layer.mergeAll(
   HttpRouter.add("PUT", `${filesRoute}*`, answered(storeFile())),
   HttpRouter.add("POST", generationsRoute, answered(finishGeneration())),
+  HttpRouter.add("GET", generationsRoute, answered(liveManifest())),
 )

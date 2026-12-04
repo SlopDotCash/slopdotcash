@@ -1,4 +1,5 @@
 import { assert, describe, it, layer } from "@effect/vitest"
+import { TestClock } from "effect/testing"
 import { CallerLive } from "@repo/backend/caller"
 import { api as backendApi, emailVerification, emailVerify } from "@repo/backend/client"
 import { backend, backendServices, slopbotAccess } from "@repo/backend/live"
@@ -19,12 +20,11 @@ import { rolesFrom } from "@repo/platform/roles"
 import { bundle, type Handler } from "@repo/platform/testing"
 import { type Answer, Area, areaLayer, type Ask, type Session as SessionArea } from "@repo/platform/testing/area"
 import { settableClock } from "@repo/platform/testing/clock"
-import { asFetch, held } from "@repo/platform/testing/quotes"
+import { asFetch, drippingSite, held } from "@repo/platform/testing/quotes"
 import { pages } from "@repo/platform/worker"
 import { encodeParts, leaderboardMethodology, paymentReviewBasisOmittedReason, paymentReviewPolicy, paymentReviewPolicyAt, pointRevisionId, api as pointsApi, type RepositoryRegistry, type RevisionBody, ruleVersion, schemaVersion, scoreWindowDays, validatePaymentSnapshot, verificationWindowDays } from "@repo/points/client"
 import { type Notice, type NoticeKind, Notices } from "@repo/ports/operations"
 import { PublicSecurity, SecurityNoticeAccess } from "@repo/ports/security"
-import { AssessmentQueue } from "@repo/ports/slopbot"
 import { api as securityApi } from "@repo/security/client"
 import { security, securityBindings, enforcementPorts, EnforcementRowsLive } from "@repo/security/live"
 import { api as settlementApi } from "@repo/settlement/client"
@@ -51,8 +51,8 @@ import { closeReportDetail, detailStamp, openReportDetail, reportHeadings } from
 import { emptyReport, type ReportDraft } from "../src/flows/security/private.vibe"
 import { loadReportText, pruneReportTexts, reportTextErasure, saveReportText, type TextOwner } from "../src/flows/security/reportText.vibe"
 import { poolFunding } from "../src/kernels/poolFunding.ts"
-import { call } from "../src/platform/api.vibe"
-import { fetchBounded } from "../src/platform/bounded.vibe"
+import { call, type NetworkError, type Refused } from "../src/platform/api.vibe"
+import { type BodyTooLarge, type BodyUnreadable, downloadBoundedBytes, fetchBounded, fetchBoundedBytes } from "../src/platform/bounded.vibe"
 import { Deployment } from "../src/platform/config.vibe"
 import { locks } from "../src/platform/locks.vibe"
 import { type BrowserStore, LocalStore, SessionStore, storeOver } from "../src/platform/storage.vibe"
@@ -60,6 +60,7 @@ import { publishedShare } from "../src/projections/maintainerShare.ts"
 import { type ProfileActorSource, resolveProfileActor } from "../src/projections/profile.ts"
 import { allocateByWeight, projectCycleView, type ProjectTerms } from "../src/projections/projectView.ts"
 import { globalStandings, reviewerStandings, standingHistory, standingsFor } from "../src/projections/standings.ts"
+import { snapshotStandings } from "../src/screens/profiles/profile.ts"
 import { loadPoolFunding } from "../src/reads/funding.vibe"
 import { readCompletePages } from "../src/reads/paged.vibe"
 import { loadDirectTransfers, loadVaultPayments } from "../src/reads/payments.vibe"
@@ -1220,6 +1221,8 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
       for (const path of ["/", "/sponsors"]) {
         const answer = try area.get(path)
         try same([answer.status, head(answer), answer.headers.vary, answer.headers["cache-control"]], [200, techHead, "Host", "public, max-age=0, no-transform"])
+        const headed = try area.request(path, { method: "HEAD" })
+        try same([headed.status, headed.body, headed.headers.vary, headed.headers["cache-control"]], [200, "", "Host", "public, max-age=0, no-transform"])
       }
       const image = try area.get("/og-slop-tech.png")
       try same([image.headers["content-type"], image.headers.vary], ["image/png", undefined])
@@ -1236,6 +1239,8 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
       try same(String(home.body).includes(`"send":{"to":"/cdn-cgi/rum"}`), true)
       const sponsors = try area.get("/sponsors")
       try same(head(sponsors), { ...sponsorHead, beacon: true })
+      const headed = try area.request("/", { method: "HEAD" })
+      try same([headed.status, headed.body, headed.headers.vary, headed.headers["cache-control"]], [200, "", undefined, "public, max-age=0, no-transform"])
     })
   })
 
@@ -1961,7 +1966,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
   const serve: Handler = async (request) => {
     const url = new URL(request.url)
     if (url.pathname === "/data/leaderboard.json") {
-      requests.push(`root retry=${url.searchParams.get("retry") ?? ""}`)
+      requests.push(`root ${request.cache}${url.search}`)
       if (site.failRoot > 0) {
         site.failRoot -= 1
         return new Response("unavailable", { status: 500 })
@@ -2087,16 +2092,16 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
         scored: [scoredRequests, scoredRead.payable, scoredChecks.result, scoredChecks.score.ledger.map((row) => `${row.kind} ${row.source} ${row.parentPr}`), scoredChecks.score.basis.removedEvents.length],
         refused: [refused, afterRefusal.result, afterRefusal.scoreDigest === scoredRead.sha256, shownAfterRefusal?.sha256 === scoredRead.sha256],
       }, {
-        shared: [["root retry=0", "part", "part", "part", "part"], true, true, generatedAt],
+        shared: [["root no-cache", "part", "part", "part", "part"], true, true, generatedAt],
         reused: [[], true],
-        retried: [["root retry=0", "root retry=1", "part", "part", "part", "part"], true],
-        failed: ["Refused: snapshot returned 500", ["root retry=0", "root retry=1"]],
+        retried: [["root no-cache", "root no-cache", "part", "part", "part", "part"], true],
+        failed: ["Refused: snapshot returned 500", ["root no-cache", "root no-cache"]],
         corrupted: "Unreadable: Leaderboard part size or digest mismatch",
         kept: true,
         stale: [false, true],
         cancelled: [["aborted"], true],
         ranked: "ScoreAndPayment",
-        scored: [["root retry=0"], true, "ScoreAndPayment", ["DirectMerge PR_1 PR_1", "IndirectMerge PR_2 PR_2", "MaterialChange PR_1 PR_1", "Review PRR_1 PR_1", "Review PRR_2 PR_1", "Review PRR_3 PR_1"], 3],
+        scored: [["root no-cache"], true, "ScoreAndPayment", ["DirectMerge PR_1 PR_1", "IndirectMerge PR_2 PR_2", "MaterialChange PR_1 PR_1", "Review PRR_1 PR_1", "Review PRR_2 PR_1", "Review PRR_3 PR_1"], 3],
         refused: ["Unreadable: snapshot ledger exceeds the collection coverage published in source.counts", "ScoreAndPayment", true, true],
       })
     }))
@@ -2127,6 +2132,78 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
         mixed: ["Invalid", undefined, "Unreadable: History changed while reading", ["history ", "history ?after=4&through=9"]],
       })
     }))
+  })
+}
+
+{
+  const origin = "https://slop.test"
+  const site = drippingSite("/data/silent.json")
+
+  effect function settled() {
+    for (let turn = 0; turn < 4; turn++) {
+      try promise(() => held(new AbortController().signal, 25))
+    }
+  }
+
+  effect function drip(path: string, chunks: number) {
+    for (let chunk = 0; chunk < chunks; chunk++) {
+      site.push(path)
+      try settled()
+      try TestClock.adjust("10 seconds")
+      try settled()
+    }
+  }
+
+  effect function started(read: Uint8Array!(NetworkError | Refused | BodyTooLarge | BodyUnreadable)!HttpClient.HttpClient) {
+    provide FetchHttpClient.Fetch = site.fetch {
+      return try Effect.forkChild(read)
+    }
+  }
+
+  effect function outcome(fiber: Fiber.Fiber<Uint8Array, NetworkError | Refused | BodyTooLarge | BodyUnreadable>) {
+    const bytes = Fiber.join(fiber) catch (error) => error._tag === "NetworkError" ? error.message : error._tag
+    return typeof bytes === "string" ? bytes : new TextDecoder().decode(bytes)
+  }
+
+  describe('A data download fails only when it stops arriving (spec/frontend/requests.md, "Loading, empty, stale, denied, invalid and unavailable remain distinct")', () => {
+    it.effect('A slow data download completes while it keeps arriving, a stalled or silent one and an API read past 15 seconds time out, and every download ends at 120 seconds', () => effect {
+      provide FetchHttpClient.layer {
+        const slow = try started(downloadBoundedBytes(`${origin}/data/slow.json`, 1024, "slow"))
+        try settled()
+        try drip("/data/slow.json", 4)
+        site.close("/data/slow.json")
+        const completed = try outcome(slow)
+
+        const stalling = try started(downloadBoundedBytes(`${origin}/data/stalled.json`, 1024, "stalled"))
+        try settled()
+        try drip("/data/stalled.json", 1)
+        try TestClock.adjust("5 seconds")
+        const stalled = try outcome(stalling)
+
+        const silence = try started(downloadBoundedBytes(`${origin}/data/silent.json`, 1024, "silent"))
+        try settled()
+        try TestClock.adjust("15 seconds")
+        const silent = try outcome(silence)
+
+        const api = try started(fetchBoundedBytes(`${origin}/api/v1/drip`, 1024, "drip"))
+        try settled()
+        try drip("/api/v1/drip", 2)
+        const apiRead = try outcome(api)
+
+        const endless = try started(downloadBoundedBytes(`${origin}/data/endless.json`, 1024, "endless"))
+        try settled()
+        try drip("/data/endless.json", 12)
+        const ceiling = try outcome(endless)
+
+        try same({ completed, stalled, silent, apiRead, ceiling }, {
+          completed: "xxxx",
+          stalled: "The request timed out. Try again.",
+          silent: "The request timed out. Try again.",
+          apiRead: "The request timed out. Try again.",
+          ceiling: "The request timed out. Try again.",
+        })
+      }
+    })
   })
 }
 
@@ -2287,13 +2364,14 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
   const Browser = Layer.mergeAll(FetchHttpClient.layer, webCrypto, deployment, settableClock(generatedMs).layer)
 
   layer(Browser, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
-    it.effect(`A visitor reads the published leaderboard and sees project, reviewer and cross-project standings with equal ranks for equal totals (spec/frontend/projections.md, "Story: Read Points standings with equal ranks for equal totals"; spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"; spec/settlement/allocation.md, "The largest remainders receive the remaining units exactly once"; spec/settlement/allocation.md, "Equal weights favour the lower actor ID"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division")`, () => Effect.provideService(effect {
+    it.effect(`A visitor reads the published leaderboard and sees project, reviewer and cross-project standings with equal ranks for equal totals, as a profile does (spec/frontend/projections.md, "Story: Read Points standings with equal ranks for equal totals"; spec/frontend/views.md, "Story: Read a contributor's profile"; spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"; spec/settlement/allocation.md, "The largest remainders receive the remaining units exactly once"; spec/settlement/allocation.md, "Equal weights favour the lower actor ID"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division")`, () => Effect.provideService(effect {
       const { cache } = try leaderboard()
       const read = try cache.read(cache.consumer(), registry, false)
       const payment = try validatePaymentSnapshot(read.snapshot, registry)
       const view = try Effect.try(() => projectCycleView({ snapshot: read.snapshot, payment, registry, project: terms, cycleId: "2026-10" }))
       const published = { snapshot: read.snapshot, registry, projects: [terms], views: [view], cycles: [september] }
       const global = try Effect.try(() => globalStandings(published))
+      const profile = snapshotStandings(read.snapshot, read.payment, registry, [terms], [])
       const history = try Effect.try(() => standingHistory(published))
       const reviewers = reviewerStandings(view.ledger)
       const standings = (period: number) => standingsFor(history.entries, period).map((entry) => [history.actors[entry.actor]?.login, entry.points, entry.rank])
@@ -2312,6 +2390,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
         reward: view.reward,
         reviewers: reviewers.map((entry) => [entry.actor.login, entry.rank, entry.reviewPoints, entry.reviewEventCount]),
         global: global.map((entry) => [entry.actor.login, entry.actor.avatarUrl, entry.rank, entry.points, entry.paidMinor, entry.projects, entry.cycles]),
+        profile: profile?.global.map((entry) => [entry.actor.login, entry.rank, entry.points]),
         lifetime: standings(0),
         september: standings(202609),
         october: standings(202610),
@@ -2331,6 +2410,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
           ["bob", bob.avatarUrl, 1, 420, 750_000n, 1, 2],
           ["carol", "https://avatars.githubusercontent.com/carol?size=96", 3, 60, 500_000n, 1, 1],
         ],
+        profile: [["alice", 1, 420], ["bob", 2, 270]],
         lifetime: [["bob", 420, 1], ["alice", 420, 1], ["carol", 60, 3]],
         september: [["bob", 150, 1], ["carol", 60, 2]],
         october: [["alice", 420, 1], ["bob", 270, 2]],
@@ -2382,14 +2462,12 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
     },
   })
 
-  const noAssessments = Layer.succeed(AssessmentQueue, { bundled: () => Effect.succeed(null) })
-
   const Started = Layer.effect(Browser, effect {
     const started = try acquireRelease(promise(() => startWorld()), (opened) => promise(() => opened.dispose()))
     const env = { SLOP_DB: started.db, ASSETS: assets }
     const operationsSite = pages({
       areas: [operations],
-      services: (bound: typeof env) => Layer.provideMerge(CallerLive, Layer.mergeAll(d1(bound.SLOP_DB), webCrypto, rolesFrom({ ADMIN_GITHUB_IDS: "", PROJECT_MODERATOR_GITHUB_IDS: "" }), caseNoticeAccess, noAssessments)),
+      services: (bound: typeof env) => Layer.provideMerge(CallerLive, Layer.mergeAll(d1(bound.SLOP_DB), webCrypto, rolesFrom({ ADMIN_GITHUB_IDS: "", PROJECT_MODERATOR_GITHUB_IDS: "" }), caseNoticeAccess)),
       assets: "ASSETS",
     })
     started.serveOperations((request) => operationsSite.fetch(request, env, context))

@@ -1,5 +1,5 @@
 // spec/frontend/solanaBountyPrompt.md, "The wallet sends only a saved, unexpired plan"; spec/frontend/solanaBountyPrompt.md, "Verification and history recovery rechecks the account and never sends"; spec/frontend/walletAttempt.md, "A wallet prompt starts only after storage creates an empty slot"; spec/frontend/walletAttempt.md, "A late wallet reply changes only the slot that still holds its own attempt"
-import { Button, Field, Input, Spinner, Status, TransactionStatus, WalletChooser, type WalletOption } from "@repo/ui";
+import { Button, Field, Input, Skeleton, Status, TransactionStatus, WalletChooser, type WalletOption } from "@repo/ui";
 import { useState } from "react";
 import { type Phase, visible } from "../../../../gen/frontend__solanaBountyPrompt.ts";
 import { useMachine } from "../../../../gen/frontend__solanaBountyPrompt.react.ts";
@@ -93,7 +93,7 @@ export function SolanaBountyPaymentSection({ runtime, record, opened, hold }: So
   const [wallet, setWallet] = useState<SolanaConnection | null>(null);
   const [typed, setTyped] = useState<string | undefined>(undefined);
   const action = useAction(() => hold.hold(null));
-  if (state === undefined) return <Spinner size="sm" label="Checking saved payment…" />;
+  if (state === undefined) return <Skeleton shape="lines" count={2} label="Checking saved payment" />;
   return (
     <SolanaBountyPayment
       network={record.settlement?.network ?? ""}

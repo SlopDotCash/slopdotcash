@@ -30,7 +30,7 @@ import { emptyReview } from "../gen/points__reviews.effect.vibe"
 import { Machine, machine } from "../gen/points__window.effect.vibe"
 import type { RegistryProject } from "../src/census/projects.vibe"
 import { pointsRule } from "../src/client/journal.vibe"
-import { DataPublishRefused, data } from "../src/programs/data.vibe"
+import { DataPublishRefused, publishData } from "../src/programs/data.vibe"
 import { LiveDataRoutes, liveDataResponse, publicDataStore } from "../src/publication/liveData.vibe"
 import { leaderboardMethodology } from "../src/client/snapshot/methodology.vibe"
 import { encodeParts, maxFileBytes, maxPartBytes } from "../src/client/snapshot/parts.vibe"
@@ -40,6 +40,9 @@ import { planReferencedArtifacts, verifyReferencedArtifacts } from "../src/colle
 import { keepPreviousWindow } from "../src/collect/feeds/authoritative.vibe"
 import { accountBanFeedUrl, participationBans } from "../src/collect/feeds/bans.vibe"
 import { acceptedReviewHistory, acceptedReviewHistoryPath, evaluatedContributions, evaluatedContributionsPath } from "../src/collect/feeds/history.vibe"
+import { type Qualification, doublingQualifications, traceQualificationFeedUrl, traceQualifications } from "../src/collect/feeds/traces.vibe"
+import { traceBinding } from "../src/score/assemble/inputs.vibe"
+import { registryOf } from "../src/client/snapshot/checks.vibe"
 import { penaltyState, projectPenaltyHistory, projectPenaltyState } from "../src/collect/feeds/penalties.vibe"
 import { valueHistoryPage, valueHistoryRecords, workUnitHistory, workUnitHistoryPage } from "../src/collect/feeds/value.vibe"
 import { type Collection, collectSnapshot, SnapshotAssembly } from "../src/collect/run/pipeline.vibe"
@@ -418,7 +421,7 @@ import { seededGithub, slopbotFake } from fakes
     try Effect.try(() => assert.deepStrictEqual(actual, expected))
   }
 
-  it.live('Rate-limited reads wait only for a rate limit, never retry a write and stop at the checkpoint (spec/points/ingestion.md, "Story: Read GitHub without retrying writes or inventing success"; spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit")', () => effect {
+  it.live('Rate-limited reads wait only for a rate limit, never retry a write and stop at the checkpoint (spec/points/ingestion.md, "Story: Read GitHub without retrying writes or inventing success"; spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
     const clock = settableClock(start)
     const world = try Effect.try(() => seeded(clock.now))
     const fake = world.fake
@@ -498,7 +501,7 @@ import { seededGithub, slopbotFake } from fakes
     }
   })
 
-  it.live('A trusted main run revalidates a checkpointed discussion with its recorded validator and refetches when the validator changed (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit")', () => effect {
+  it.live('A trusted main run revalidates a checkpointed discussion with its recorded validator and refetches when the validator changed (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
     const clock = settableClock(start)
     const world = try Effect.try(() => seeded(clock.now))
     const fake = world.fake
@@ -672,10 +675,57 @@ import { seededGithub, slopbotFake } from fakes
     }
   })
 
+  it.live('A failed GitHub query accounts only valid reported quota without accepting partial data (spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget")', () => effect {
+    const clock = settableClock(start)
+    const firstReset = new Date(start + 3_600_000).toISOString()
+    const secondReset = new Date(start + 7_200_000).toISOString()
+    const failure = { message: "Fixture query field is unavailable" }
+    const accepted = { cost: 5, limit: 10_000, remaining: 9_994, resetAt: firstReset }
+    const bodies = [
+      { data: { rateLimit: { cost: 1, limit: 10_000, remaining: 9_999, resetAt: firstReset } } },
+      { data: { rateLimit: accepted, nodes: [{ id: "partial" }] }, errors: [failure] },
+      { errors: [failure] },
+      { data: { rateLimit: { ...accepted, cost: "5" } }, errors: [failure] },
+      { data: { rateLimit: { ...accepted, cost: -5 } }, errors: [failure] },
+      { data: { rateLimit: { ...accepted, remaining: 10_001 } }, errors: [failure] },
+      { data: { rateLimit: { ...accepted, resetAt: "not-a-date" } }, errors: [failure] },
+      { data: { rateLimit: { cost: 7, limit: 10_000, remaining: 9_993, resetAt: secondReset } }, errors: [failure] },
+      { data: { rateLimit: { cost: 9_900, limit: 10_000, remaining: 93, resetAt: secondReset } }, errors: [failure] },
+    ]
+    const waits: number[] = []
+    const client = graphqlClient({ token: Redacted.make("fixture-token"), sleep: (millis) => Effect.sync(() => { waits.push(millis) }) })
+    let index = 0
+    const fetcher: Fetcher = {
+      fetch: async () => new MiniflareResponse(JSON.stringify(bodies[index++]), { status: 200, headers: { "content-type": "application/json" } }) as unknown as globalThis.Response,
+    }
+    provide Layer.provide(client, outboundVia(fetcher)), clock.layer {
+      const graphql = try Graphql
+      try graphql.execute(rateLimitQuery)
+      const rejected: string[] = []
+      const observations: { readonly consumed: number; readonly remaining: number; readonly available: number; readonly resetAt: string }[] = []
+      for (let position = 1; position < bodies.length; position += 1) {
+        const outcome = Effect.as(graphql.execute(rateLimitQuery), "accepted") catch (error) => error._tag
+        const rate = try graphql.rateLimit()
+        rejected.push(outcome)
+        observations.push({ consumed: rate.consumedDuringRun, remaining: rate.remaining, available: try graphql.availableBudget(), resetAt: rate.resetAt })
+      }
+      try same({ rejected, observations, waits, requests: try graphql.requestCount() }, {
+        rejected: [...Array.from({ length: 7 }, () => "GraphqlFailed"), "BudgetExceeded"],
+        observations: [
+          ...Array.from({ length: 6 }, () => ({ consumed: 6, remaining: 9_994, available: 9_894, resetAt: firstReset })),
+          { consumed: 13, remaining: 9_993, available: 9_893, resetAt: secondReset },
+          { consumed: 9_913, remaining: 93, available: -7, resetAt: secondReset },
+        ],
+        waits: [],
+        requests: 9,
+      })
+    }
+  })
+
   const encoder = new TextEncoder()
   const decoder = new TextDecoder()
 
-  it.live('A resumed collection restores only the exact trusted checkpoint and refuses a mismatched digest or an unsafe entry (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit")', () => effect {
+  it.live('A resumed collection restores only the exact trusted checkpoint and refuses a mismatched digest or an unsafe entry (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
     const clock = settableClock(start)
     const world = try Effect.try(() => seeded(clock.now))
     const fake = world.fake
@@ -1334,6 +1384,138 @@ import { seededGithub, slopbotFake } from fakes
       "Joint scoring requires current human decision and review sources for every member",
       "Detailed pull request PR_604 falls outside the verification window",
     ]))
+  })
+
+  it.live('A qualifying trace doubles its author\'s own merged share once per work unit from December 2026 (spec/points/journal.md, "A qualifying trace doubles its author\'s own share of a credited unit once, from December 2026"; spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check"; spec/points/window.md, "A hosted feed outage is read again on the configured delays; any other failure stops at once")', () => effect {
+    const row = (runId: string, extra: Partial<Qualification> = {}): Qualification => ({
+      runId, githubUserId: "101", projectId: "slop", repository, pullRequestNodeId: "PR_801", traceSha256: "a".repeat(64),
+      finalizedAt: "2026-12-02T09:00:00.000Z", termsVersion: "private-trace-v4", doubling: "eligible", ...extra,
+    })
+    const cursor = "2026-12-02T09:00:00.000Z|run_a"
+    const net = scripted()
+    net.reply(traceQualificationFeedUrl,
+      { json: { qualifications: [row("run_a")], nextCursor: cursor } },
+      { status: 503 },
+      { json: { qualifications: [row("run_a"), row("run_a")], nextCursor: null } })
+    net.reply(`${traceQualificationFeedUrl}?cursor=${encodeURIComponent(cursor)}`, { json: { qualifications: [row("run_b", { pullRequestNodeId: "PR_802" })], nextCursor: null } })
+    const registry = registryOf({
+      registered: [{ id: repository, owner: "SlopDotCash", name: "slop", displayName: "Slop", githubUrl: `https://github.com/${repository}`, description: "Slop", integrationBranch: "develop", projectId: "slop", nodeId: "R_slop", aliases: ["SlopDotCash/old-slop"] }],
+      targets: [],
+      projects: [{ id: "slop", skillSourcePath: "SKILL.md" }],
+    })
+    const ada = { ...actor("ada"), id: "MDQ6VXNlcjEwMQ==" }
+    const merge = { id: "PR_801", mergedAt: "2026-12-02T10:00:00Z", author: ada, repository, project: "slop" }
+    const bound = (rows: ReadonlyArray<Qualification>, pull = merge) => traceBinding(pull, new Map([["PR_801", rows]]), registry)?.runId ?? null
+    const traced = { runId: "run_alias", finalizedAt: "2026-12-02T09:00:00.000Z" }
+    const solo = pull(801, "2026-12-02T10:00:00Z", alice, [commit("t1", alice, 10, 0)], { traceQualification: traced })
+    const shared = pull(802, "2026-12-03T10:00:00Z", bob, [commit("t2", bob, 20, 0), commit("t3", carol, 10, 0)], {
+      assessment: { ...assessment("medium", "head-802", "g", "Shared change."), recordedAt: "2026-12-04T00:00:00.000Z" },
+      traceQualification: { ...traced, runId: "run_shared" },
+    })
+    const november = pull(803, "2026-11-30T10:00:00Z", dave, [commit("t4", dave, 10, 0)], { traceQualification: { ...traced, runId: "run_november" } })
+    const untraced = pull(804, "2026-12-04T10:00:00Z", erin, [commit("t5", erin, 10, 0)])
+    const splitA = pull(805, "2026-12-05T10:00:00Z", frank, [commit("s1", frank, 10, 0)], { traceQualification: { ...traced, runId: "run_split_a" } })
+    const splitB = pull(806, "2026-12-06T10:00:00Z", frank, [commit("s2", frank, 10, 0)], { traceQualification: { ...traced, runId: "run_split_b" } })
+    const split = unit("wu_slop_split", "small", [splitA, splitB], ["s1", "s2"], "Split change.")
+    const live = Layer.mergeAll(outboundVia(net.fetcher), webCrypto)
+    provide live {
+      const paged = (try traceQualifications()).map((qualification) => qualification.runId)
+      const outage = try Effect.flip(traceQualifications())
+      const repeated = try Effect.flip(traceQualifications())
+      const beforeDecember = try doublingQualifications([{ mergedAt: "2026-11-30T23:59:59Z" }])
+      const scoring = try scoreSnapshot(facts([solo, shared, november, untraced, splitA, splitB], {
+        windowFrom: "2026-11-15T00:00:00.000Z",
+        windowTo: "2026-12-20T00:00:00.000Z",
+        joint: [decision("h", [splitA, splitB], [split], { recordedAt: "2026-12-07T00:00:00.000Z" })],
+      }))
+      try Effect.try(() => assert.deepStrictEqual(plain({
+        feed: { paged, outage: `${outage._tag}: ${outage.reason}`, repeated: `${repeated._tag}: ${repeated.reason}`, beforeDecember: beforeDecember === undefined },
+        bindings: {
+          qualifying: bound([row("run_late", { finalizedAt: "2026-12-02T09:30:00.000Z" }), row("run_alias", { repository: "SlopDotCash/old-slop" })]),
+          otherAuthor: bound([row("run_x", { githubUserId: "102" })]),
+          finalizedAfterMerge: bound([row("run_x", { finalizedAt: "2026-12-02T10:00:01.000Z" })]),
+          mergedBeforeDecember: bound([row("run_x", { finalizedAt: "2026-11-30T09:00:00.000Z" })], { ...merge, mergedAt: "2026-11-30T10:00:00Z" }),
+          olderTerms: bound([row("run_x", { termsVersion: "private-trace-v3" })]),
+          ineligible: bound([row("run_x", { doubling: "duplicate_trace" })]),
+          otherRepository: bound([row("run_x", { repository: "someone/else" })]),
+          otherProject: bound([row("run_x", { projectId: "other" })]),
+          noTrace: bound([]),
+          unknownAuthorId: bound([row("run_x")], { ...merge, author: actor("ivy") }),
+        },
+        doubled: scoring.ledger.filter((event) => event.category === "trace-doubling").map((event) => [event.id, event.actor.login, event.scoreThirds, event.workUnitId, event.traceRunId]).sort(),
+        standings: scoring.leaders.map((leader) => [leader.actor.login, leader.scoreThirds, leader.pointThirds.mergedPullRequests, leader.acceptedOutcomes.mergedPullRequests]).sort(),
+        unexpected: net.unexpected,
+      }), {
+        feed: { paged: ["run_a", "run_b"], outage: "ValueFeedUnavailable: HTTP 503", repeated: "FeedRefused: The trace qualification feed has an invalid record", beforeDecember: true },
+        bindings: {
+          qualifying: "run_alias",
+          otherAuthor: null,
+          finalizedAfterMerge: null,
+          mergedBeforeDecember: null,
+          olderTerms: null,
+          ineligible: null,
+          otherRepository: null,
+          otherProject: null,
+          noTrace: null,
+          unknownAuthorId: null,
+        },
+        doubled: [
+          ["PR_801:merged:trace", "alice", 1, "wu_slopdotcash_slop_pr_801", "run_alias"],
+          ["PR_802:merged:trace", "bob", 6, "wu_slopdotcash_slop_pr_802", "run_shared"],
+          ["PR_806:joint:wu_slop_split:merged:U_frank:trace", "frank", 3, "wu_slop_split", "run_split_a"],
+        ],
+        standings: [["alice", 2, 2, 1], ["bob", 12, 12, 1], ["carol", 3, 3, 1], ["dave", 1, 1, 1], ["erin", 1, 1, 1], ["frank", 6, 6, 1]],
+        unexpected: [],
+      }))
+    }
+  })
+
+  it.effect('One qualifying trace backs one doubling even when its pull request feeds two work units of a joint decision (spec/points/journal.md, "A qualifying trace doubles its author\'s own share of a credited unit once, from December 2026"; spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check")', () => effect {
+    const frank = actor("frank")
+    const gina = actor("gina")
+    const traced = pull(901, "2026-12-05T10:00:00Z", frank, [commit("p1", frank, 10, 0), commit("p2", frank, 10, 0)], { traceQualification: { runId: "run_once", finalizedAt: "2026-12-05T09:00:00.000Z" } })
+    const other = pull(902, "2026-12-06T10:00:00Z", gina, [commit("q1", gina, 10, 0)])
+    const scoring = try scoreSnapshot(facts([traced, other], {
+      windowFrom: "2026-11-15T00:00:00.000Z",
+      windowTo: "2026-12-20T00:00:00.000Z",
+      joint: [decision("k", [traced, other], [unit("wu_slop_first", "small", [traced, other], ["p1"], "First."), unit("wu_slop_second", "small", [traced, other], ["p2", "q1"], "Second.")], { recordedAt: "2026-12-07T00:00:00.000Z" })],
+    }))
+    try Effect.try(() => assert.deepStrictEqual(plain({
+      doubled: scoring.ledger.filter((event) => event.category === "trace-doubling").map((event) => [event.workUnitId, event.actor.login, event.scoreThirds, event.traceRunId]),
+      standings: scoring.leaders.map((leader) => [leader.actor.login, leader.scoreThirds]).sort(),
+    }), {
+      doubled: [["wu_slop_first", "frank", 3, "run_once"]],
+      standings: [["frank", 7.5], ["gina", 1.5]],
+    }))
+  })
+
+  it.effect('A trace on a joint member merged before the snapshot window doubles nothing (spec/points/journal.md, "A qualifying trace doubles its author\'s own share of a credited unit once, from December 2026"; spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check")', () => effect {
+    const frank = actor("frank")
+    const gina = actor("gina")
+    const traced = { runId: "run_member", finalizedAt: "2026-12-02T09:00:00.000Z" }
+    const earlier = pull(911, "2026-12-02T10:00:00Z", frank, [commit("c1", frank, 10, 0)], { traceQualification: traced })
+    const landed = pull(912, "2026-12-08T10:00:00Z", gina, [commit("c2", gina, 10, 0)])
+    const joint = (members: ReadonlyArray<MergedPull>) => decision("z", members, [unit("wu_slop_joint", "small", members, ["c1", "c2"], "Both.")], { recordedAt: "2026-12-09T00:00:00.000Z" })
+    const scored = (windowFrom: string, merged: ReadonlyArray<MergedPull>, contexts: ReadonlyArray<MergedPull>) => scoreSnapshot(facts(merged, {
+      windowFrom,
+      windowTo: "2026-12-20T00:00:00.000Z",
+      contexts,
+      joint: [joint([earlier, landed])],
+    }))
+    const outside = try scored("2026-12-05T00:00:00.000Z", [landed], [earlier])
+    const inside = try scored("2026-12-01T00:00:00.000Z", [earlier, landed], [])
+    const view = (scoring: typeof outside) => scoring.ledger.map((event) => [event.id, event.actor.login, event.scoreThirds, event.traceRunId ?? null])
+    try Effect.try(() => assert.deepStrictEqual(plain({ outside: view(outside), inside: view(inside) }), {
+      outside: [
+        ["PR_912:joint:wu_slop_joint:merged:U_frank", "frank", 1.5, null],
+        ["PR_912:joint:wu_slop_joint:merged:U_gina", "gina", 1.5, null],
+      ],
+      inside: [
+        ["PR_912:joint:wu_slop_joint:merged:U_frank", "frank", 1.5, null],
+        ["PR_912:joint:wu_slop_joint:merged:U_frank:trace", "frank", 1.5, "run_member"],
+        ["PR_912:joint:wu_slop_joint:merged:U_gina", "gina", 1.5, null],
+      ],
+    }))
   })
 
   const leo = actor("leo")
@@ -3502,7 +3684,7 @@ import { seededGithub, slopbotFake } from fakes
   const validationFailed = () => webJson({ message: "Validation Failed" }, { status: 422 })
   const limited = () => webResponse("limited", { status: 429, headers: { "retry-after": "3" } })
 
-  it.live('Exact evidence pages retry a server error twice and a commit file page once without spending quota attempts (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit")', () => effect {
+  it.live('Exact evidence pages retry a server error twice and a commit file page once without spending quota attempts (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
     const clock = settableClock(start)
     const world = try Effect.try(() => seeded(clock.now))
     const fake = world.fake
@@ -4492,7 +4674,7 @@ import { seededGithub, slopbotFake } from fakes
   const gatewayFailed = () => webResponse("bad gateway", { status: 502 })
   const limited = () => webResponse("limited", { status: 429, headers: { "retry-after": "3" } })
 
-  it.live('Per-item list pages retry two server errors and an exact commit file page two gateway errors on budgets of their own (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit")', () => effect {
+  it.live('Per-item list pages retry two server errors and an exact commit file page two gateway errors on budgets of their own (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
     const clock = settableClock(start)
     const world = try Effect.try(() => seeded(clock.now))
     const fake = world.fake
@@ -4868,7 +5050,7 @@ import { seededGithub, slopbotFake } from fakes
     return { seen, fetcher }
   }
 
-  it.live('A resumed collection revalidates commit-addressed pages and never keeps another commit, a branch name or an unregistered repository (spec/points/ingestion.md, "Story: Read GitHub without retrying writes or inventing success"; spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit")', () => effect {
+  it.live('A resumed collection revalidates commit-addressed pages and never keeps another commit, a branch name or an unregistered repository (spec/points/ingestion.md, "Story: Read GitHub without retrying writes or inventing success"; spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
     const clock = settableClock(start)
     const world = try Effect.try(() => seeded(clock.now))
     const sha = "a".repeat(40)
@@ -6522,11 +6704,22 @@ import { seededGithub, slopbotFake } from fakes
     return directory
   }
 
-  effect function published(handler: WebHandler, directory: string, token: string) {
-    const fetch = ((input: string | URL | globalThis.Request, init?: RequestInit) => handler(webRequest(input, init))) as typeof globalThis.fetch
+  effect function published(handler: WebHandler, binding: Parameters<typeof publicDataStore>[0], directory: string, token: string, onFirstRead?: () => Promise<unknown>) {
+    let firstRead = onFirstRead
+    const site = async (request: globalThis.Request) => {
+      if (!new URL(request.url).pathname.startsWith("/data/")) {
+        const response = await handler(request)
+        const concurrent = request.method === "GET" ? firstRead : undefined
+        if (concurrent !== undefined) firstRead = undefined
+        await concurrent?.()
+        return response
+      }
+      return (await Effect.runPromise(liveDataResponse(binding, request))) ?? webResponse("not in this release", { status: 404 })
+    }
+    const fetch = ((input: string | URL | globalThis.Request, init?: RequestInit) => site(webRequest(input, init))) as typeof globalThis.fetch
     const config = ConfigProvider.layer(ConfigProvider.fromUnknown({ PUBLIC_DATA_TOKEN: token }))
-    const run = Effect.provide(provideService(data(["publish", directory, origin]), FetchHttpClient.Fetch, fetch), config)
-    const outcome: string = Effect.as(run, "published") catch (error) => match (error) {
+    const run = Effect.provide(provideService(publishData(directory, origin), FetchHttpClient.Fetch, fetch), config)
+    const outcome: string = run catch (error) => match (error) {
       when DataPublishRefused: error.message.replace(/: .*$/su, "");
       default: error._tag;
     }
@@ -6540,9 +6733,35 @@ import { seededGithub, slopbotFake } from fakes
     return `${response.status} ${response.headers.get("content-type") ?? ""} ${text.trim()}`.trim()
   }
 
+  effect function streamed(response: globalThis.Response) {
+    const reader = response.body?.getReader()
+    if (reader === undefined) return `${response.status} no body`
+    let chunks = 0
+    let bytes = 0
+    for (let next = try promise(() => reader.read()); !next.done; next = try promise(() => reader.read())) {
+      chunks += 1
+      bytes += next.value.byteLength
+    }
+    return `${response.status} ${response.headers.get("content-length") ?? ""} ${bytes} ${chunks > 1 ? "streamed" : "buffered"}`
+  }
+
   effect function answered(handler: WebHandler, path: string, init: RequestInit) {
     const response = try promise(() => handler(webRequest(`${origin}${path}`, init)))
     return response.status
+  }
+
+  effect function staged(handler: WebHandler, directory: string, generatedAt: string) {
+    const fs = try FileSystem.FileSystem
+    const authorization = `Bearer ${secret}`
+    const files = []
+    for (const name of ["leaderboard.json", "points/0.json", "profiles.json"]) {
+      const bytes = try fs.readFile(`${directory}/${name}`)
+      const sha256 = try sha256Hex(bytes)
+      try answered(handler, `/api/v1/operator/data-files/${sha256}`, { method: "PUT", body: bytes, headers: { authorization, "content-type": "application/octet-stream" } })
+      files.push({ path: `/data/${name}`, size: bytes.length, sha256 })
+    }
+    const body = JSON.stringify({ format: "slop-data-generation-v1", leaderboardGeneratedAt: generatedAt, profilesGeneratedAt: generatedAt, files })
+    return () => handler(webRequest(`${origin}/api/v1/operator/data-generations`, { method: "POST", body, headers: { authorization, "content-type": "application/json" } }))
   }
 
   it.effect(`Publish a collection's data without a code release (spec/points/retainedFreshness.md, "Story: Collected data goes live without a code release"; spec/points/retainedFreshness.md, "The site serves each data file from the live generation, and otherwise from its own release"; spec/points/retainedFreshness.md, "A generation goes live only from the operator key, complete, and not older than the live data")`, () => scoped(effect {
@@ -6554,54 +6773,66 @@ import { seededGithub, slopbotFake } from fakes
       const unconfigured = try handlerOf(binding, undefined)
       const root = try fs.makeTempDirectoryScoped()
       const before = try served(binding, "/data/leaderboard.json")
-      const wrongKey = try published(open, try written(`${root}/wrong`, first, "wrong"), "w".repeat(40))
+      const wrongKey = try published(open, binding, try written(`${root}/wrong`, first, "wrong"), "w".repeat(40))
       const noSecret = try answered(unconfigured, `/api/v1/operator/data-files/${"a".repeat(64)}`, { method: "PUT", body: "x", headers: { authorization: `Bearer ${secret}` } })
       const firstDirectory = try written(`${root}/first`, first, "first")
       try fs.writeFileString(`${firstDirectory}/big.part`, "a".repeat(9 * 1024 * 1024))
-      const firstRun = try published(open, firstDirectory, secret)
+      const firstRun = try published(open, binding, firstDirectory, secret)
       const big = try liveDataResponse(binding, webRequest(`${origin}/data/big.part`))
-      const bigSize = big === undefined ? "release" : `${big.status} ${(try promise(() => big.arrayBuffer())).byteLength}`
+      const bigSize = big === undefined ? "release" : try streamed(big)
       const live = try served(binding, "/data/points/0.json")
+      const atDeployment = (try liveDataResponse(binding, webRequest("https://0a1b2c3d.slop-cash.pages.dev/data/points/0.json"))) === undefined ? "release" : "generation"
       const etag = `"${try sha256Hex(`${JSON.stringify({ marker: "first" })}\n`)}"`
       const unchanged = try served(binding, "/data/points/0.json", { "if-none-match": etag })
+      const weaklyUnchanged = try served(binding, "/data/points/0.json", { "if-none-match": `"other", W/${etag}` })
+      const changedTag = try served(binding, "/data/points/0.json", { "if-none-match": `W/"other"` })
       const unlisted = try served(binding, "/data/cycles/index.json")
       const headed = try liveDataResponse(binding, webRequest(`${origin}/data/points/0.json`, { method: "HEAD" }))
-      const head = headed === undefined ? "release" : `${headed.status} ${(try promise(() => headed.text())).length}`
+      const head = headed === undefined ? "release" : `${headed.status} ${headed.headers.get("content-length") ?? ""} ${(try promise(() => headed.text())).length}`
       const partBytes = "p".repeat(64)
       const partSha = try sha256Hex(partBytes)
       try fs.writeFileString(`${root}/part.txt`, partBytes)
       try promise(() => binding.put(`files/${partSha}`, new TextEncoder().encode(partBytes), { sha256: partSha }))
       const keptPart = try served(binding, `/data/leaderboard/${partSha}.part`)
-      const olderRun = try published(open, try written(`${root}/older`, earlier, "older"), secret)
+      const olderRun = try published(open, binding, try written(`${root}/older`, earlier, "older"), secret)
       const afterOlder = try served(binding, "/data/points/0.json")
       const incomplete = try answered(open, "/api/v1/operator/data-generations", {
         method: "POST",
         headers: { authorization: `Bearer ${secret}`, "content-type": "application/json" },
         body: JSON.stringify({ format: "slop-data-generation-v1", leaderboardGeneratedAt: later, profilesGeneratedAt: later, files: [{ path: "/data/leaderboard.json", size: 2, sha256: "b".repeat(64) }, { path: "/data/profiles.json", size: 2, sha256: "c".repeat(64) }] }),
       })
-      const newerRun = try published(open, try written(`${root}/newer`, later, "newer"), secret)
+      const newerRun = try published(open, binding, try written(`${root}/newer`, later, "newer"), secret)
       const newer = try served(binding, "/data/points/0.json")
       const shard = `${JSON.stringify({ marker: "newer" })}\n`
       const shardKey = `files/${try sha256Hex(shard)}`
       try promise(() => binding.put(shardKey, new TextEncoder().encode("damaged\n")))
       const damaged = try served(binding, "/data/points/0.json")
-      try Effect.try(() => assert.deepStrictEqual({ before, wrongKey, noSecret, firstRun, bigSize, live, unchanged, unlisted, head, keptPart, olderRun, afterOlder, incomplete, newerRun, newer, damaged }, {
+      const latest = "2026-11-29T12:00:00.000Z"
+      const concurrent = try staged(open, try written(`${root}/concurrent`, latest, "concurrent"), latest)
+      const racedRun = try published(open, binding, try written(`${root}/raced`, "2026-11-29T11:00:00.000Z", "raced"), secret, concurrent)
+      const raced = try served(binding, "/data/points/0.json")
+      try Effect.try(() => assert.deepStrictEqual({ before, wrongKey, noSecret, firstRun, bigSize, live, atDeployment, unchanged, weaklyUnchanged, changedTag, unlisted, head, keptPart, olderRun, afterOlder, incomplete, newerRun, newer, damaged, racedRun, raced }, {
         before: "release",
         wrongKey: "Storing /data/leaderboard.json answered HTTP 404",
         noSecret: 404,
-        firstRun: "published",
-        bigSize: `200 ${9 * 1024 * 1024}`,
+        firstRun: "own",
+        bigSize: `200 ${9 * 1024 * 1024} ${9 * 1024 * 1024} streamed`,
         live: '200 application/json; charset=utf-8 {"marker":"first"}',
+        atDeployment: "release",
         unchanged: "304 application/json; charset=utf-8",
+        weaklyUnchanged: "304 application/json; charset=utf-8",
+        changedTag: '200 application/json; charset=utf-8 {"marker":"first"}',
         unlisted: "release",
-        head: "200 0",
+        head: "200 19 0",
         keptPart: `200 text/plain; charset=utf-8 ${"p".repeat(64)}`,
-        olderRun: "published",
+        olderRun: "newer",
         afterOlder: '200 application/json; charset=utf-8 {"marker":"first"}',
         incomplete: 409,
-        newerRun: "published",
+        newerRun: "own",
         newer: '200 application/json; charset=utf-8 {"marker":"newer"}',
         damaged: "release",
+        racedRun: "newer",
+        raced: '200 application/json; charset=utf-8 {"marker":"concurrent"}',
       }))
     }
   }), { timeout: 120_000 })

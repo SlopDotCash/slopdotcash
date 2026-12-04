@@ -18,6 +18,12 @@ per-assessment record (`recordOf`). The shell supplies both from the stored
 assessment row, which it parses through this machine's state (composition
 obligation recorded in the area report).
 
+A clean assessment records only the evaluated commit. Routine later changes
+retain admission under policy without claiming the changed bytes were
+scanned; a different immutable repository identity needs its own admission
+([Project restrictions](./enforcement.md), "Each repository clears on its own
+admission, exemption or retained clean scan").
+
 Repository scans use only the two pinned Surplus profiles: Surplus
 `claude-sonnet-5.5` (Anthropic Messages) as the primary reviewer and Surplus
 `gpt-6.1-terra` (Responses) as the specialist, both with the operator's
@@ -602,7 +608,7 @@ pure def sometimesBlockedArtifactIncomplete(s: Scan): bool = s.phase == Recorded
 
 ### Simulation weights steer runs to each outcome
 
-These sets and weights bound simulation only.
+These weights bound simulation only.
 
 ```quint
 pure val weight_acquire = 5
@@ -618,8 +624,3 @@ pure val weight_send = 5
 pure val weight_recordReceipt = 4
 pure val weight_start = 4
 ```
-
-A clean assessment records only the evaluated commit. Routine later changes
-retain admission under policy without claiming the changed bytes were
-scanned; a different immutable repository identity needs its own admission
-(enforcement).

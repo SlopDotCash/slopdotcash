@@ -5,7 +5,7 @@ import { changedAcceptedOutcome, outcomeReviewWinner, reviewAwardPoints, reviewT
 import { reviewContent, reviewExclusionReason } from "../kernels/scoring/reviewBody.ts"
 import { reviewTierPoints, valueTierBand } from "../kernels/scoring/tiers.ts"
 import { ReviewRecords } from "./book.vibe"
-import { type Actor, type ClosedPull, FactsRefused, type MergedPull, type OmittedReviewCredit, type Review, type ReviewDecision, type ReviewExclusion, type ReviewExclusionReason, type ReviewLoad, type ReviewValue, type ScoreEvent, compareCodeUnits, isBot, millisAt, sameActor, workUnitSlug } from "./facts.vibe"
+import { type Actor, type ClosedPull, FactsRefused, type MergedPull, type OmittedReviewCredit, type Review, type ReviewDecision, type ReviewExclusion, type ReviewExclusionReason, type ReviewLoad, type ReviewValue, type ScoreEvent, compareCodeUnits, isBot, legacyEvidenceBonus, millisAt, sameActor, workUnitSlug } from "./facts.vibe"
 import type { Merges } from "./merges.vibe"
 
 export interface Credit {
@@ -53,7 +53,7 @@ interface Candidate {
 const automatedThirds: Record<ReviewLoad, number> = { triage: 1, standard: 3, deep: 9, specialist: 24 }
 
 function compareReviews(left: Review, right: Review) {
-  if (left.submittedAt === right.submittedAt) return left.id.localeCompare(right.id, "en")
+  if (left.submittedAt === right.submittedAt) return compareCodeUnits(left.id, right.id)
   if (left.submittedAt === null) return -1
   if (right.submittedAt === null) return 1
   return left.submittedAt.localeCompare(right.submittedAt)
@@ -251,7 +251,7 @@ function legacyAward(pull: MergedPull, review: Review, actor: Actor, outcomeBoun
   const thirds = reviewAwardPoints(outcomeBound) / 10
   const occurredAt = review.submittedAt ?? pull.mergedAt
   const workUnitId = `wu_${pull.project}_${workUnitSlug(review.id)}`
-  const bonus = review.traceUpload ? { evidenceBonusBasisPoints: 1_500 } : {}
+  const bonus = legacyEvidenceBonus(review.traceUpload, occurredAt) > 0 ? { evidenceBonusBasisPoints: 1_500 } : {}
   if (outcomeBound) return {
     id: `${pull.id}:reviewer:${actor.id}`,
     actor,
@@ -292,7 +292,7 @@ effect function automatedReviews(pull: MergedPull, mergedAt: number, credited: R
       category: "substantive-review",
       points: thirds / 3,
       scoreThirds: thirds,
-      evidenceBonusBasisPoints: review.traceUpload ? 1_500 : 0,
+      evidenceBonusBasisPoints: legacyEvidenceBonus(review.traceUpload, review.createdAt),
       workUnitId: `${review.workUnitId}_review_${workUnitSlug(review.author.id)}`,
       occurredAt: review.createdAt,
       repository: pull.repository,

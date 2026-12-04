@@ -1,6 +1,6 @@
-// spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"; spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"
+// spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"; spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"; spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"
 import { tangledLinkReturnFragment } from "@repo/backend/client";
-import { PageHeader } from "@repo/ui";
+import { PageHeader, Skeleton } from "@repo/ui";
 import { UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 import type { PageProps } from "../../app/pages.ts";
@@ -26,10 +26,11 @@ import {
 } from "./runtime.vibe";
 import { SecurityReadKey } from "./SecurityReadKey.tsx";
 import { TangledLink } from "./TangledLink.tsx";
-import { TraceLicensing } from "./TraceLicensing.tsx";
+import { TraceCollection } from "./TraceCollection.tsx";
 import { useView } from "./useView.ts";
 import { walletPanelOpened } from "./walletPanel.vibe";
 import { WalletManagement } from "./WalletManagement.tsx";
+import { WalletSignInSetting } from "./WalletSignInSetting.tsx";
 
 export const walletsAddress = "/account#wallets";
 export const notificationsAddress = "/account#notifications";
@@ -52,7 +53,7 @@ function SettingsSection({ id, title, children }: { id: string; title: string; c
 
 export function SettingsView({ children }: { children: ReactNode }) {
   return (
-    <PageShell width="md" gap="12" className="py-12">
+    <PageShell width="md" gap="12" className="py-12" data-ui-reveal="">
       <PageHeader title="Settings" icon={<UserRound className="size-6" />} />
       {children}
     </PageShell>
@@ -101,7 +102,7 @@ function Email({ section, signInHref, localMailHref }: { section: AccountRuntime
           onRetry={() => send(reloadEmail())}
         />
       ) : (
-        <p role="status">Checking your account…</p>
+        <Skeleton shape="form" count={2} label="Checking your account" />
       )}
     </SettingsSection>
   );
@@ -109,24 +110,50 @@ function Email({ section, signInHref, localMailHref }: { section: AccountRuntime
 
 export function SettingsPage({ runtime }: PageProps) {
   const shown = useSession(runtime);
-  if (shown === undefined) return null;
+  if (shown === undefined) {
+    return (
+      <PageShell width="md" gap="12" className="py-12" aria-busy="true">
+        <span role="status" aria-label="Loading settings" className="sr-only">
+          Loading settings
+        </span>
+        <div className="flex items-center gap-3">
+          <Skeleton className="size-8 rounded-md" />
+          <Skeleton className="h-9 w-40" />
+        </div>
+        <div className="flex flex-col gap-4">
+          <Skeleton className="h-6 w-28" />
+          <Skeleton className="h-32 w-full rounded-card" />
+          <Skeleton className="h-32 w-full rounded-card" />
+        </div>
+      </PageShell>
+    );
+  }
   const section = accountRuntime(runtime);
-  const signedIn = shown.view.status === "signedIn";
+  const member = shown.view.status === "signedIn";
+  const viaWallet = member && shown.view.session.wallet === true;
+  const signedIn = member && !viaWallet;
   const githubId = signedIn ? shown.view.session.githubId : undefined;
   const local = shown.deployment.localBackendOrigin;
+  const walletSignIn = member ? (
+    <SettingsSection id="wallet-sign-in" title="Wallet sign-in">
+      <WalletSignInSetting runtime={runtime} />
+    </SettingsSection>
+  ) : null;
+  if (viaWallet) return <SettingsView>{walletSignIn}</SettingsView>;
   return (
     <SettingsView>
       <Wallets section={section} signInHref={loginHrefFor(shown, walletsAddress)} />
       {signedIn ? <Email section={section} signInHref={loginHrefFor(shown, notificationsAddress)} localMailHref={local === undefined ? undefined : `${local}/__dev/mail`} /> : null}
       {signedIn ? <ReferralSection runtime={runtime} /> : null}
+      {walletSignIn}
       {githubId !== undefined ? (
-        <SettingsSection id="trace-licensing" title="Trace licensing">
-          <TraceLicensing runtime={runtime} githubId={githubId} />
+        <SettingsSection id="trace-licensing" title="Collect traces">
+          <TraceCollection key={githubId} runtime={runtime} githubId={githubId} />
         </SettingsSection>
       ) : null}
       {githubId !== undefined ? (
         <SettingsSection id="security-read-key" title="Security read key">
-          <SecurityReadKey runtime={runtime} githubId={githubId} />
+          <SecurityReadKey key={githubId} runtime={runtime} githubId={githubId} />
         </SettingsSection>
       ) : null}
       {githubId !== undefined ? (

@@ -113,7 +113,7 @@ Each route on `develop` (`packages/frontend/src/app/registered.tsx` and
 | `/sponsors` | `SponsorsPage` | `frontend/poolListing`, `projections`, `views` | `screens/public` | None |
 | `/cycles`, `/cycles/:project/:cycle` | `CyclePages`, `ProjectLeaderboard`, `VaultPaymentHistory` | `frontend/views`, `projections`, `rankedSnapshot`, `paymentHistory`, `snapshotCache` | `screens/cycles` | None |
 | `/points` | `PointsPage` in `Points.tsx` | `frontend/projections`, `rankedSnapshot`, `requests`, `routes` | `screens/points` | None (titled "Contributors", Points hidden) |
-| `/account`, `/wallet`, `/points?x` | `AccountPage`, `InboxEmail`, `ReferralCode`, `TraceLicensing` | `frontend/presentation`, `walletConsent`, `referralSettings`, `backend/email`, `xConnection` | `screens/account`, `referrals` | None |
+| `/account`, `/wallet`, `/points?x` | `AccountPage`, `InboxEmail`, `ReferralCode`, `TraceCollection` | `frontend/presentation`, `walletConsent`, `referralSettings`, `backend/email`, `xConnection` | `screens/account`, `referrals` | None |
 | `/login` | `LoginPage` in `Points.tsx` | `backend/accounts`, `frontend/composition` | `screens/account` | None (browser-bound sign-in ported) |
 | `/earnings` | `Earnings`, `PayoutRows`, `PayoutConsent`, `ContributorAllocation`, `ReferralClaims` | `frontend/projections`, `walletConsent`, `referralSettings`, `settlement/publicRecords` | `screens/payouts` | None (`ContributorAllocationRow` rendered on `/earnings`) |
 | `/inbox` | `Inbox`, `InboxEmailAction`, `IncompleteAssessments`, `PointsDisputes`, `PrivateReportSummary` | `frontend/navigation`, `emailAction`, `reportDetails`, `operations/notifications`, `slopbot/assessmentInbox`, `points/disputes` | `screens/inbox` | None |
@@ -239,6 +239,27 @@ the proposal and settles through its existing vault under the
 [October import rules](../spec/settlement/octoberImport.md).
 The commands in the [carried runbook](./october-payout-proposal-import.md)
 refer to the legacy checkout.
+
+#### Slop first-import evidence
+
+The reviewed packet binds `slopCut` with the public Points revision count and
+both private assessment journal cutoffs. `evidence.census` commits to the
+canonical official merge census and each winning merged-request Points row.
+`evidence.assessmentJournal` commits to the scoped private catalog and its
+Points and registry checkpoint. The first import rechecks those bindings. Its
+atomic write also checks the D1 Points revision count and rejects a newer
+assessment in either scoped journal. A repeated import reads the recorded
+proposal at its original reviewed digest.
+
+A missing paying archive source requires `slopCut.archiveReplay` in the
+owner-reviewed packet. Its run ID, attempt, artifact ID and qualification digest
+name a completed protected historical replay from the same main commit. The
+importer verifies the donor and compares its archived dispositions to the exact
+missing sources and winning Points revisions. The approved census digest binds
+those dispositions and the current live source window. A GitHub timeline
+establishes merge identity. The protected replay must also resolve original
+authorship and prior-credit overlap before an archive winner can contribute to
+an import.
 
 ### EVM failed-recipient qualification
 

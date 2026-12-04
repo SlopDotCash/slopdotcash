@@ -20,6 +20,15 @@ keeps the previous census. The adapter names each repository by a number
 and supplies its permanent registry identity (`profileCanonicalRepository`)
 as `canonical`, 0 when the registry does not know the name.
 
+The manual extension of a published census (`extend-published-profiles.ts`,
+`apps/points/src/profiles/extend.vibe`) is shell work outside this machine:
+it adds no collection and changes no count. It lists each newly active
+repository in the census's repository coverage with a placeholder row of
+zero pull requests, adds nothing to any person's profile, and keeps every
+retained issue, until the next full collection replaces the placeholder
+with a reconciled count. A profile page reads a person's counts, never the
+coverage row, so a placeholder is never shown as anyone's zero count.
+
 ## Story: Publish a profile census that never loses counts
 
 ### A profile census carries the counts of removed repositories forward
@@ -27,9 +36,7 @@ as `canonical`, 0 when the registry does not know the name.
 A previous row is carried unchanged when its repository is not collected
 now and its registry identity is unknown or not collected under any name
 (`isCarriedProfileRepository`): removing or pausing a project keeps the
-profile totals it earned. The manual extension of a published census
-(`extend-published-profiles.ts`) adds newly active repositories with zero
-counts until the next full collection replaces them.
+profile totals it earned.
 
 ```quint
 type ProfilePhase = Idle | Collecting

@@ -14,7 +14,10 @@ a qualification workflow, or a retired pre-cutover `development` or `staging`
 record, is not a release and is skipped. Each record read
 carries its revision, whether `git merge-base --is-ancestor` found it an
 ancestor of or equal to the candidate, and whether a non-release workflow
-created it; the candidate is an ancestor of or equal to itself.
+created it; the candidate is an ancestor of or equal to itself. The check
+allows publication only when the history read holds a record of the
+candidate itself, the current staging attempt; a pass that reads no such
+record is refused.
 
 A GitHub refusal that is a usable quota signal (HTTP 403 or 429 with
 `x-ratelimit-remaining: 0` and a numeric reset in the future, plus one second,
@@ -22,9 +25,10 @@ and/or a numeric `retry-after`; the later of the two) is retried once, by a
 whole fresh pass that discards every earlier observation. The time a pass may
 use after the first refusal is bounded by the shared deadline: 120 seconds
 after the check started, or the job's `STAGING_ORDER_RETRY_UNTIL` when that
-is earlier. Time is in milliseconds since the check started; the shell
-supplies the quota delay already parsed, and `validDelay` is false for any
-header it could not use.
+is earlier. Without a usable `STAGING_ORDER_RETRY_UNTIL` in the future, the
+deadline is the check's start, so a quota refusal is not retried. Time is in
+milliseconds since the check started; the shell supplies the quota delay
+already parsed, and `validDelay` is false for any header it could not use.
 
 ## Story: Allow staging publication only from one complete, fresh history read
 
@@ -33,9 +37,9 @@ header it could not use.
 A second quota refusal, an unusable delay, a wait that would reach the
 deadline, or any other refused read refuses the check. The retry waits until
 the quota delay has passed, then fetches, checks ancestry and reads the
-history again; nothing seen before the refusal counts. A retried pass still
-running at the deadline is refused. The first pass is bounded only by its own
-calls.
+history again; nothing seen before the refusal counts. A pass whose history
+holds no record of the candidate is refused. A retried pass still running at
+the deadline is refused. The first pass is bounded only by its own calls.
 
 ```quint
 type OrderPhase = NotStarted | Inspecting | ReadingHistory | WaitingForQuota | OrderAllowed | OrderRefused

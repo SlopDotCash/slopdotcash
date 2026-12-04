@@ -4,7 +4,7 @@ import type { Fetcher } from "./bindings.ts"
 import { DeploymentTier } from "./config.vibe"
 import { type D1Error, databaseTemporarilyUnavailable } from "./d1.vibe"
 import { fetchVia } from "./fetcher.ts"
-import { type Access, type AnyRoute, type Refusal, type Route, cacheControl, corsHeadersOf } from "./route.vibe"
+import { type Access, type AnyRoute, type Cache, type Refusal, type Route, cacheControl, corsHeadersOf } from "./route.vibe"
 import { type SignatureRefused, type SignedRequest, serviceKeys, verifySigned } from "./signed.vibe"
 
 export error Refused { status: number; code: string; message: string; headers?: Readonly<Record<string, string>> }
@@ -165,7 +165,7 @@ export error SessionExpired
 export error ActorChanged { expected: string }
 
 export service Caller {
-  current(route?: Pick<AnyRoute, "actorMismatch">): Actor!(Unauthenticated | SessionExpired | ActorChanged | Refused | D1Error)!HttpServerRequest.HttpServerRequest
+  current(route?: Pick<AnyRoute, "actorMismatch" | "walletSignIn">): Actor!(Unauthenticated | SessionExpired | ActorChanged | Refused | D1Error)!HttpServerRequest.HttpServerRequest
 }
 
 export schema Bearer { githubId: string; login: string; roles: ReadonlyArray<string>; tokenId: string }
@@ -317,6 +317,11 @@ function withCors(response: HttpServerResponse.HttpServerResponse, origin: strin
   return credentials ? HttpServerResponse.setHeader(varied, "access-control-allow-credentials", "true") : varied
 }
 
+function variedByOrigin(response: HttpServerResponse.HttpServerResponse, origins: ReadonlyArray<string> | undefined, cache: Cache) {
+  const stored = cache !== "no-store" && cache !== "private"
+  return stored && origins !== undefined && !origins.includes("*") ? HttpServerResponse.setHeader(response, "vary", "Origin") : response
+}
+
 effect function crossOriginAdmitted(route: AnyRoute, origins: ReadonlyArray<string> | undefined, request: HttpServerRequest.HttpServerRequest) {
   const origin = request.headers.origin
   if (origins === undefined || origin === undefined || (route.strictCors !== true && origin === originOf(request))) return
@@ -331,7 +336,7 @@ effect function served<E, R>(route: AnyRoute, program: HttpServerResponse.HttpSe
     try crossOriginAdmitted(route, origins, request)
     return try program
   }, routingOf(route))
-  return withCors(response, allowedOrigin(origins, request), route.corsCredentials === true)
+  return withCors(variedByOrigin(response, origins, route.cache), allowedOrigin(origins, request), route.corsCredentials === true)
 }
 
 const bearerToken = /^Bearer (\S+)$/u
@@ -397,8 +402,13 @@ effect function admissionOf<X extends Access>(route: Route<unknown, unknown, X>,
   return { params, query: new URL(request.originalUrl).searchParams, actor } as Admission<X>
 }
 
+function mounted<E, R>(route: AnyRoute, handler: HttpServerResponse.HttpServerResponse!E!R) {
+  const exact = [HttpRouter.route(route.method, route.path, handler)]
+  return HttpRouter.addAll(route.method === "GET" ? [...exact, HttpRouter.route("HEAD", route.path, handler)] : exact)
+}
+
 export function handle<B, A, X extends Access, E, R>(route: Route<B, A, X>, f: (input: Admitted<B, X>) => A!E!R): Handled<X, R> {
-  return HttpRouter.add(route.method, route.path, served(route, effect {
+  return mounted(route, served(route, effect {
     const credential = try credentialOf(route, true)
     const admitted = try admissionOf(route, credential)
     let decoded: unknown = undefined
@@ -414,13 +424,23 @@ export function answerSubtree<E, R>(path: `/${string}`, handler: HttpServerRespo
 }
 
 export function handleRaw<B, A, X extends Access, E, R>(route: Route<B, A, X>, f: (input: Admission<X>) => HttpServerResponse.HttpServerResponse!E!R): Handled<X, R> {
-  return HttpRouter.add(route.method, route.path, served(route, effect {
+  return mounted(route, served(route, effect {
     const credential = try credentialOf(route, true)
     const response = try f(try admissionOf(route, credential))
     if (response.headers["cache-control"] !== undefined) return response
     const succeeded = response.status >= 200 && response.status <= 299
     return HttpServerResponse.setHeader(response, "cache-control", succeeded ? cacheControl(route.cache) : "no-store")
   }))
+}
+
+function corsPreflightHeaders(origin: string, route: AnyRoute, allowed: ReadonlyArray<string>) {
+  return {
+    "access-control-allow-origin": origin,
+    "access-control-allow-methods": route.method,
+    "access-control-allow-headers": allowed.join(", "),
+    vary: "Origin, Access-Control-Request-Method, Access-Control-Request-Headers",
+    ...route.corsCredentials === true ? { "access-control-allow-credentials": "true" } : {},
+  }
 }
 
 effect function preflighted(group: ReadonlyArray<AnyRoute>) {
@@ -433,16 +453,12 @@ effect function preflighted(group: ReadonlyArray<AnyRoute>) {
   if (origin === undefined || allowedOrigin(try corsOrigins(route), request) === undefined) throw fail(route.corsOrigin ?? admission.corsOrigin)
   const allowed = corsHeadersOf(route)
   const requested = (request.headers["access-control-request-headers"] ?? "").split(",").map((header) => header.trim().toLowerCase()).filter((header) => header !== "")
-  if (requested.some((header) => !allowed.includes(header))) throw fail(admission.corsHeaders)
+  if (requested.some((header) => !allowed.includes(header))) throw fail({ ...admission.corsHeaders, headers: corsPreflightHeaders(origin, route, allowed) })
   return HttpServerResponse.empty({
     status: 204,
     headers: {
-      "access-control-allow-origin": origin,
-      "access-control-allow-methods": route.method,
-      "access-control-allow-headers": allowed.join(", "),
-      vary: "Origin, Access-Control-Request-Method, Access-Control-Request-Headers",
+      ...corsPreflightHeaders(origin, route, allowed),
       "cache-control": "no-store",
-      ...route.corsCredentials === true ? { "access-control-allow-credentials": "true" } : {},
     },
   })
 }
@@ -454,13 +470,23 @@ export const methodNotAllowedAnswer = HttpServerResponse.empty({ status: 405, he
 function refusedMethods(routes: ReadonlyArray<AnyRoute>, path: string) {
   const onPath = routes.filter((route) => route.path === path)
   const preflighted = onPath.some((route) => route.cors !== undefined)
-  return answerableMethods.filter((method) => !onPath.some((route) => route.method === method) && (method !== "OPTIONS" || !preflighted))
+  const read = onPath.some((route) => route.method === "GET")
+  return answerableMethods.filter((method) => !onPath.some((route) => route.method === method) && (method !== "OPTIONS" || !preflighted) && (method !== "HEAD" || !read))
+}
+
+function refusalsOn<E, R>(routes: ReadonlyArray<AnyRoute>, response: HttpServerResponse.HttpServerResponse!E!R, path: AnyRoute["path"]) {
+  const refused = refusedMethods(routes, path)
+  const allow = answerableMethods.filter((method) => !refused.includes(method)).join(", ")
+  return refused.map((method) => HttpRouter.route(method, path, answered(effect {
+    const reply = try response
+    return reply.status === 405 ? HttpServerResponse.setHeader(reply, "allow", allow) : reply
+  })))
 }
 
 export function methodNotAllowed<E, R>(routes: ReadonlyArray<AnyRoute>, answer?: HttpServerResponse.HttpServerResponse!E!R) {
   const response: HttpServerResponse.HttpServerResponse!E!R = answer ?? succeed(methodNotAllowedAnswer)
   const paths = [...new Set(routes.map((route) => route.path))]
-  return HttpRouter.addAll(paths.flatMap((path) => refusedMethods(routes, path).map((method) => HttpRouter.route(method, path, answered(response)))))
+  return HttpRouter.addAll(paths.flatMap((path) => refusalsOn(routes, response, path)))
 }
 
 export function preflight(routes: ReadonlyArray<AnyRoute>) {

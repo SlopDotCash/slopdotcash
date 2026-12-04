@@ -25,7 +25,7 @@ const STEWARD = "1";
 const NETWORK = "base-sepolia";
 const SERVED: ReadonlySet<string> = new Set([NETWORK]);
 const START = 1793491200;
-const ZERO_REVISION: RevisionFact = { number: 0, effectivePeriod: 0, monthlyAmount: [0], maximum: [0], rewardStartAt: 0, vault: "", asset: "", feePolicy: "", exclusions: [] };
+const ZERO_REVISION: RevisionFact = { number: 0, effectivePeriod: 0, monthlyAmount: [0], maximum: [0], rewardStartAt: 0, vault: "", asset: "", feePolicy: "", exclusions: [], reviewBudget: false };
 const NO_ELIGIBILITY: Eligibility = { revision: 0, active: false, paused: false, restricted: false, retired: false, vaultRegistered: false, networkServed: false, monthlyPoolReward: false };
 const NO_SHARE_RECORD: DecisionRecord = { period: 0, repositories: [], deciders: [], decisions: [], digest: "" };
 const NO_CURSOR: MonthlySettlement["cursor"] = { period: 0, root: "", leafCount: 0, position: 0, passed: [] };
@@ -149,8 +149,8 @@ const syncSnapshot = async (w: World) => {
   const { escrow, headTime } = w.chain;
   if (!escrow.deployed) return;
   const free = fromAmount(escrow.free).toString();
-  await w.db.prepare("INSERT INTO vault_snapshots (project_id, network, chain, vault, asset_address, asset_decimals, total_deposited, total_paid, total_payout_fees, total_gross_withdrawn, total_withdrawal_fees, total_service_fees, free_balance, block_number, block_time, observed_at, open_pledged_gross) VALUES (?, ?, 'base', ?, ?, 6, ?, '0', '0', '0', '0', '0', ?, '1', ?, ?, ?) ON CONFLICT (project_id, network, vault) DO UPDATE SET free_balance = excluded.free_balance, total_deposited = excluded.total_deposited, observed_at = excluded.observed_at, open_pledged_gross = excluded.open_pledged_gross")
-    .bind(PROJECT, NETWORK, escrow.vault, assetHex(escrow.asset.token), fromAmount(escrow.deposited).toString(), free, iso(escrow.clock), iso(headTime), fromAmount(escrow.pledged).toString()).run();
+  await w.db.prepare("INSERT INTO vault_snapshots (project_id, network, chain, vault, asset_address, asset_decimals, total_deposited, total_paid, total_payout_fees, total_gross_withdrawn, total_withdrawal_fees, total_service_fees, free_balance, block_number, block_time, observed_at, open_pledged_gross) VALUES (?, ?, 'base', ?, ?, 6, ?, '0', '0', '0', '0', '0', ?, '1', ?, ?, ?) ON CONFLICT (project_id, network, vault) DO UPDATE SET free_balance = excluded.free_balance, total_deposited = excluded.total_deposited, block_time = excluded.block_time, observed_at = excluded.observed_at, open_pledged_gross = excluded.open_pledged_gross")
+    .bind(PROJECT, NETWORK, escrow.vault, assetHex(escrow.asset.token), fromAmount(escrow.deposited).toString(), free, iso(headTime), iso(headTime), fromAmount(escrow.pledged).toString()).run();
   for (const pledge of escrow.pledges)
     await w.db.prepare("INSERT INTO vault_month_pledges (project_id, network, vault, period, amount, open, block_number, observed_at) VALUES (?, ?, ?, ?, ?, ?, '1', ?) ON CONFLICT (project_id, network, vault, period) DO UPDATE SET amount = excluded.amount, open = excluded.open, observed_at = excluded.observed_at")
       .bind(PROJECT, NETWORK, escrow.vault, formatPeriod(pledge.period as Period), fromAmount(pledge.amount).toString(), pledge.open ? 1 : 0, iso(headTime)).run();

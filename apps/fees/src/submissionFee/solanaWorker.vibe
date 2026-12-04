@@ -793,7 +793,7 @@ function makeSolanaReader(transport: SolanaTransport) {
   }
 
   effect function proveSettlement(tx: unknown, signature: string, row: TrackedSolanaDeposit) {
-    const parsed = submissionSettlement(tx, config.programId, row.account)
+    const parsed = submissionSettlement(tx, config.programId, row.account, row.depositId)
     if (!parsed.ok) throw refused(parsed.issue)
     if (parsed.settlement === null) return null
     const settled = parsed.settlement
@@ -837,7 +837,7 @@ function makeSolanaReader(transport: SolanaTransport) {
           budget.reads -= 1
           const tx = try getTransaction(entry.signature)
           if (tx === null) return { done: false, before, candidate } satisfies SolanaSearchStep
-          const checked = submissionSettlement(tx, config.programId, row.account)
+          const checked = submissionSettlement(tx, config.programId, row.account, row.depositId)
           if (!checked.ok) throw refused(checked.issue)
           if (checked.settlement !== null) candidate = entry.signature
         }
@@ -1304,10 +1304,11 @@ effect function vetSolana(config: SolanaLedgerConfig, sendConfig: SendConfig, ch
   ].slice(0, SOLANA_VETTED_PER_RUN)
   const entries: SendEntry[] = []
   let parkedCount = 0
+  let batchHasTainted = false
   for (const entry of ordered) {
     if (entries.length >= solanaMaxBatch) break
     const alone = failed.together.has(entry.id)
-    if (!solanaMayJoinBatch(entries.length, alone)) continue
+    if (!solanaMayJoinBatch(entries.length, batchHasTainted, alone)) continue
     const checked = effect {
       const row = try storedDeposit(config.network, entry.id)
       if (row === null) throw refused("A planned deposit has no row")
@@ -1327,7 +1328,7 @@ effect function vetSolana(config: SolanaLedgerConfig, sendConfig: SendConfig, ch
     }
     if (outcome !== "ok") continue
     entries.push(entry)
-    if (alone) break
+    if (alone) batchHasTainted = true
   }
   return { entries, parked: parkedCount }
 }

@@ -1,7 +1,8 @@
-// spec/settlement/vaultSnapshots.md, "A failed refresh keeps the last totals marked stale"; spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and failures keep the saved request"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"; spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/frontend/ownerVault.md, "A withdrawal that would break the month's promise is refused on Slop's pages"; spec/frontend/monthLock.md, "The card appears only once the finalized read shows pledge support"; spec/frontend/vaultLocks.md, "A vault with month locks refuses a withdrawal into its locked funds before the wallet is asked, and Slop's own guard applies only to a vault without them"; spec/frontend/projections.md, "The public page offers only a deposit, after the no-refund disclosure"; spec/frontend/projections.md, "Free funds show how many whole months of the current amount they cover"; spec/frontend/projections.md, "Story: Let anyone fund a project from its public page and see who funded"
+// spec/settlement/vaultSnapshots.md, "A failed refresh keeps the last totals marked stale"; spec/frontend/ownerVault.md, "Only a finalized matching result registers or counts, and a refusal or failed read keeps the saved request"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"; spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/frontend/ownerVault.md, "A withdrawal that would break the month's promise is refused on Slop's pages"; spec/frontend/monthLock.md, "The card appears only once the finalized read shows pledge support"; spec/frontend/vaultLocks.md, "A vault with month locks refuses a withdrawal into its locked funds before the wallet is asked, and Slop's own guard applies only to a vault without them"; spec/frontend/projections.md, "The public page offers only a deposit, after the no-refund disclosure"; spec/frontend/projections.md, "Free funds show how many whole months of the current amount they cover"; spec/frontend/projections.md, "Story: Let anyone fund a project from its public page and see who funded"
 import { fromAmount, parseBaseUnits, toAmount } from "@repo/settlement/kernels/amounts";
 import { type Period, periodContaining } from "@repo/settlement/kernels/calendar";
-import { Alert, cn, DataState, NetworkMark, Spinner, sectionTitle } from "@repo/ui";
+import { isChain } from "@repo/settlement/kernels/networks";
+import { Alert, cn, DataState, NetworkMark, sectionTitle, Skeleton } from "@repo/ui";
 import { Hourglass } from "lucide-react";
 import { useState } from "react";
 import { type Coverage, fundersView, lessThanOneMonthText, monthsCovered, type PoolFacts, publicFunding } from "../../../../gen/frontend__projections.ts";
@@ -11,7 +12,7 @@ import type { PageRuntime } from "../../../app/runtime.vibe";
 import { useAddress } from "../../../app/useAddress.ts";
 import { loginHrefFor, useSession } from "../../../app/useSession.ts";
 import { viewActor } from "../../../session/session.vibe";
-import { formatRewardMinor, type RewardAmountAsset } from "../../../kernels/assetText.ts";
+import { CHAIN_NAMES, formatRewardMinor, type RewardAmountAsset } from "../../../kernels/assetText.ts";
 import type { FundingVault } from "../../../kernels/poolFunding.ts";
 import { AutomaticMonthlyPayment } from "./AutomaticMonthlyPayment.tsx";
 import { type Connection, fundersRuntime, showFunders, type TotalsRuntime, type VaultTotals as TotalsRead, totalsRuntime } from "./funding.vibe";
@@ -83,7 +84,7 @@ function PublicFunders({ projectId, revision }: { projectId: string; revision: n
   const [attempt, setAttempt] = useState(0);
   const loaded = useSettled(runtime, `funders:${revision}:${attempt}`, () => showFunders(projectId));
   const view = fundersView(true, read.state?.status ?? "Idle");
-  return <VaultFunders view={view} funders={view === "FundersListed" && loaded.status === "done" ? loaded.value : undefined} onRetry={() => setAttempt((count) => count + 1)} />;
+  return <VaultFunders view={view} funders={(view === "FundersListed" || view === "FundersStale") && loaded.status === "done" ? loaded.value : undefined} onRetry={() => setAttempt((count) => count + 1)} />;
 }
 
 /** The finalized totals of each vault, refreshed when they turn stale, with the last ones kept in view while a refresh runs. */
@@ -93,7 +94,7 @@ function FundingTotals({ runtime, projectId }: { runtime: TotalsRuntime; project
   const status = read.state?.status ?? "Loading";
   const rows = totals?.snapshots.map((snapshot) => <VaultTotals key={`${snapshot.network}:${snapshot.vault}`} snapshot={snapshot} />);
   const empty = !rows?.length;
-  if (status === "Loading" && empty) return <Spinner size="sm" label="Loading vault totals" />;
+  if (status === "Loading" && empty) return <Skeleton shape="metrics" label="Loading vault totals" />;
   const pending = (
     <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
       <Hourglass aria-hidden="true" className="size-4" />
@@ -187,7 +188,7 @@ export function EscrowFunding({ runtime, project, listing, pool, vaults, reloadP
   return (
     <section className="flex flex-col gap-4" aria-label="Project escrow">
       <h2 className={cn(sectionTitle, "flex items-center gap-3")}>
-        Project vault {chain === "base" ? <NetworkMark network="Base" showName={false} /> : chain === "solana" ? <NetworkMark network="Solana" showName={false} /> : null}
+        Project vault {chain && isChain(chain) ? <NetworkMark network={CHAIN_NAMES[chain]} showName={false} /> : null}
       </h2>
       {deployments.length === 0 && account > 0 && onVaultRegistered !== undefined ? (
         <OwnerVaultSetup

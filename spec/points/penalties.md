@@ -113,7 +113,8 @@ pure def confirmReopen(p: Penalties, reopen: Reopen): Penalties = { ...p, reopen
 pure def covers(r: PenaltyRow, authority: ReversalAuthority): bool =
   r.item == authority.item and (r.revision == authority.revision or r.recordedAt <= authority.at)
 pure def canReversePenalty(p: Penalties, authority: ReversalAuthority): bool = authority.at > 0 and
-  (authority.reason != MaintainerReopen or reopenedRevision(p, authority.item, authority.revision)) and
+  (authority.reason != MaintainerReopen or
+    p.reopens.some(o => o.item == authority.item and o.revision == authority.revision and o.at == authority.at)) and
   p.rows.some(r => not(r.reversed) and covers(r, authority))
 pure def reversePenalty(p: Penalties, authority: ReversalAuthority): Penalties =
   { ...p, rows: p.rows.listMap(r => if (not(r.reversed) and covers(r, authority))
@@ -189,6 +190,7 @@ pure val reopenValues = Set({ item: "pr", revision: "h1", at: 150, actor: 9, rol
   { item: "pr", revision: "h1", at: 50, actor: 9, role: VerifiedMaintainer },
   { item: "pr", revision: "h1", at: 50, actor: 5, role: NotVerifiedMaintainer })
 pure val authorityValues = Set({ item: "pr", revision: "h1", at: 150, reason: MaintainerReopen },
+  { item: "pr", revision: "h1", at: 400, reason: MaintainerReopen },
   { item: "pr", revision: "h1", at: 150, reason: AppealUpheld }, { item: "pr", revision: "h1", at: 50, reason: AppealUpheld },
   { item: "pr2", revision: "h9", at: 250, reason: AppealUpheld })
 pure val bValues = bucketValues

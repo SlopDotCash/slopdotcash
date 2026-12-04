@@ -88,9 +88,13 @@ interface RepositoryPaths {
   readonly release: RegExp | undefined;
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+}
+
 function repositoryPaths(repositories: ReadonlyArray<string>): RepositoryPaths {
   if (repositories.length === 0) return { asset: undefined, release: undefined };
-  const names = `(?:${repositories.map((repository) => repository.replaceAll(".", "\\.")).join("|")})`;
+  const names = `(?:${repositories.map(escapeRegExp).join("|")})`;
   return {
     asset: new RegExp(`^/${names}/assets/[0-9]+/${uuidPath}$`, "i"),
     release: new RegExp(`^/${names}/releases/download/pr-evidence(?:-[1-9][0-9]*)?/([^/]+)$`, "i"),
@@ -182,7 +186,8 @@ export function trustedDownloadUrl(rawUrl: string, base?: string): URL | null {
 
 /** @throws {never} */
 export function carriesGitHubCredential(url: string): boolean {
-  return URL.parse(url)?.hostname.toLowerCase() === githubAuthorityHost;
+  const parsed = URL.parse(url);
+  return parsed !== null && parsed.protocol === "https:" && !parsed.username && !parsed.password && !parsed.port && parsed.hostname.toLowerCase() === githubAuthorityHost;
 }
 
 function substantiveTrajectoryValue(value: unknown, minimumLength: number): boolean {
@@ -223,6 +228,9 @@ function boundRowBlock(block: string): string {
       if (line.trim() === "") continue;
       started = true;
       out.push(line);
+      detailsDepth += (line.match(/<details\b/gi) ?? []).length;
+      detailsDepth -= (line.match(/<\/details>/gi) ?? []).length;
+      detailsDepth = Math.max(0, detailsDepth);
       continue;
     }
     const trimmed = line.trim();

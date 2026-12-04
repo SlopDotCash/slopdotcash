@@ -3,7 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, it } from "@effect/vitest"
 import { Response as WebResponse } from "miniflare"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
-import { systemGit } from "@repo/platform/git"
+import { type PublicMergeRepository, systemGit } from "@repo/platform/git"
 import { gitObjectId, textBytes } from "@repo/platform/git/bytes"
 import { github } from "@repo/platform/github"
 import { outboundVia } from "@repo/platform/http"
@@ -12,12 +12,15 @@ import { asFetch } from "@repo/platform/testing/quotes"
 import { graphqlClient } from "@repo/points/collect"
 import { type CensusOutcome, type ValueCensus, ValueInputs } from "@repo/ports/points"
 import { collectValueInputs } from "../src/value/collect/inputs.vibe"
+import { recoverValueSourceFiles } from "../src/value/collect/recovery.vibe"
 import { attributionSourceChanged } from "../src/value/collect/discussion.vibe"
 import { collectEvidence, commitChanges } from "../src/value/evidence/collect.vibe"
+import type { RegisteredRepository } from "../src/value/evidence/types.vibe"
 import { valueRubricVersion } from "../src/value/inference/assessment.vibe"
 import { loadValuePolicy, verifyCurrentValueSource } from "../src/value/inference/publish.vibe"
 import { unrecovered } from "../src/value/proofs/blob.vibe"
 import { sourceDigestOf } from "../src/value/workUnits/prepare.vibe"
+import type { WorkUnitSource } from "../src/value/workUnits/types.vibe"
 import { journalUnserved } from "./support/collectWorld.vibe"
 import { type Seeded, acceptanceRecorder, mergedAt, policyOf, policyText, repository, requested, seeded } from "./support/evidenceWorker.vibe"
 
@@ -312,13 +315,17 @@ it.live(`An ordinary commit recovers omitted counts only when its exact patch an
   }
 }, 90_000)
 
-it.live("publication and collection both recheck the recovered ordinary commit against the retained source digest", () => effect {
+effect function recoveredName(source: WorkUnitSource, identity: PublicMergeRepository, directory: string, registration: RegisteredRepository) {
+  return Effect.map(recoverValueSourceFiles(source, identity, directory, registration, true), (done) => done.evidence.repository) catch (error) => error._tag === "EvidenceRefused" ? error.reason : error._tag
+}
+
+it.live('publication and collection both recheck the recovered ordinary commit against the retained source digest, and recover a moved repository only at the current path its registration records (spec/slopbot/repositoryScope.md, "A current path lookup must also match the permanent repository ID")', () => effect {
   const world = try seeded()
   const source = try seededCountOmission(world)
   const handler = omittedCountReads(world, source.head, "exact")
   const outbound = outboundVia({ fetch: async (request) => asFetch(handler)(request) })
   const policy = policyOf(world)
-  provide Layer.provide(github({ token: Redacted.make(world.token), userAgent: "slopbot-evidence" }), outbound), acceptanceRecorder().layer, webCrypto {
+  provide Layer.provide(github({ token: Redacted.make(world.token), userAgent: "slopbot-evidence" }), outbound), acceptanceRecorder().layer, webCrypto, systemGit, NodeServices.layer {
     const original = try collectEvidence({ repository, number: 5, policy })
     try same(original.limitations, [`Incomplete commit ${source.head} additions`, `Incomplete commit ${source.head} deletions`])
     const recovered = try collectEvidence({ repository, number: 5, policy, negotiatedDiff: true })
@@ -329,5 +336,16 @@ it.live("publication and collection both recheck the recovered ordinary commit a
     try same(try sourceDigestOf(published.evidence, published.policy), digest)
     try same(try loadRetainedDecision(world, source, handler, digest), "unresolved")
     try same(try loadRetainedDecision(world, source, omittedCountReads(world, source.head, "altered-text"), digest), "incomplete")
+    const current = "ada/moved-widgets"
+    try Effect.try(() => world.fake.world.renameRepo(repository, current))
+    const recorded = { ...policy, aliases: [current] }
+    const movedSource = { evidence: try collectEvidence({ repository, number: 5, policy: recorded, negotiatedDiff: true }), policy: valuePolicy }
+    const live = { id: movedSource.evidence.repositoryDatabaseId, node_id: movedSource.evidence.repositoryNodeId, private: false, full_name: current }
+    const directory = try (try FileSystem.FileSystem).makeTempDirectoryScoped({ prefix: "slopbot-moved-" })
+    try same({
+      recorded: try recoveredName(movedSource, live, directory, recorded),
+      unrecorded: try recoveredName(movedSource, live, directory, policy),
+      reused: try recoveredName(movedSource, { ...live, id: live.id + 1 }, directory, recorded),
+    }, { recorded: repository, unrecorded: "Immutable file recovery repository differs", reused: "Immutable file recovery repository differs" })
   }
 }, 90_000)

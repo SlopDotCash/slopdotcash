@@ -87,14 +87,14 @@ const TRACE_AUTHORITY = "https://api.slop.cash";
 const IDENTITY_AUTHORITY = "https://identity.slop.cash";
 const TRACE_PRIVACY_CONTRACT = "https://slop.cash/protocol/private-trace-v1.md";
 const TRACE_TERMS_V1 = "private-trace-v1";
-const TRACE_TERMS_V3 = "private-trace-v3";
-// The skill uploads under v1 (trace) or v3 (session); each has its own copy.
-const TRACE_TERMS_VERSIONS = new Set([TRACE_TERMS_V1, TRACE_TERMS_V3]);
+const TRACE_TERMS_V4 = "private-trace-v4";
+// The skill uploads under v1 (trace) or v4 (session); each has its own copy.
+const TRACE_TERMS_VERSIONS = new Set([TRACE_TERMS_V1, TRACE_TERMS_V4]);
 const SESSION_PRIVACY_CONTRACT =
-  "https://slop.cash/protocol/private-trace-v3.md";
+  "https://slop.cash/protocol/private-trace-v4.md";
 const SESSION_SETTINGS_FILE = "session-upload.json";
-const LICENSING_LINE =
-  "Sessions you upload can be licensed for pay, half of each sale to you. It is off until you turn it on: https://slop.cash/account#trace-licensing";
+const DOUBLING_LINE =
+  "From the 2026-12 reward month, a qualifying session doubles your own accepted-work Points for this pull request when it is merged: https://slop.cash/protocol/private-trace-v4.md";
 const PRIVATE_REQUEST_INTAKE_STATUS = `${TRACE_AUTHORITY}/api/v1/private-request-intake`;
 // The Slop repository is the one trust root for the generic skill template
 // (PRD section 4, SKL-04). elizaOS/army and elizaOS/slopdotcash are earlier
@@ -102,6 +102,7 @@ const PRIVATE_REQUEST_INTAKE_STATUS = `${TRACE_AUTHORITY}/api/v1/private-request
 // so a developer checkout whose remote still uses one is the same source.
 const SKILL_SOURCE_REPOSITORY = "SlopDotCash/slopdotcash";
 const SKILL_SOURCE_REPOSITORY_ALIASES = ["elizaOS/army", "elizaOS/slopdotcash"];
+const PROJECT_REMOTES = ["origin", "upstream"];
 const SKILL_SOURCE_REMOTES = new Set(
   [SKILL_SOURCE_REPOSITORY, ...SKILL_SOURCE_REPOSITORY_ALIASES].map(
     (repository) => `https://github.com/${repository.toLowerCase()}`,
@@ -154,7 +155,7 @@ Commands:
            pull_request_opened event; uploads no trace, usage, or source
   session  After the pull request exists, clean this run's agent session on
            this machine, show it, sign in once with GitHub, upload it under
-           private-trace-v3 and record pull_request_opened on the same run
+           private-trace-v4 and record pull_request_opened on the same run
   trace-off Stop session uploads on this machine
   trace-on  Allow session uploads on this machine again
   finish   Close a measured run and print its device-signed GitHub footer
@@ -990,22 +991,35 @@ export function isRepositoryRoot(repositoryRoot) {
   return git(root, ["rev-parse", "--show-prefix"]) === "";
 }
 
+function remoteUrl(repositoryRoot, name) {
+  const result = spawnSync(
+    "git",
+    ["-C", repositoryRoot, "remote", "get-url", name],
+    { encoding: "utf8", timeout: 10_000 },
+  );
+  if (result.error || result.signal) {
+    fail(`git remote failed for the contribution repository`);
+  }
+  return result.status === 0 ? result.stdout.trim() : "";
+}
+
 function requireRepository(repositoryRoot) {
   const root = realpathSync(resolve(repositoryRoot));
   if (!isRepositoryRoot(root)) {
     fail("--repo-root must be the Git repository root");
   }
-  const remote = git(root, ["remote", "get-url", "origin"]);
-  const normalizedRemote = remote
-    .replace(/^git@github\.com:/u, "https://github.com/")
-    .replace(/^ssh:\/\/git@github\.com\//u, "https://github.com/")
-    .replace(/\.git$/u, "")
+  const projectRemote = `https://github.com/${PROJECT.repositoryId}`
     .toLowerCase();
-  if (
-    normalizedRemote !==
-    `https://github.com/${PROJECT.repositoryId}`.toLowerCase()
-  ) {
-    fail(`origin must be ${PROJECT.repositoryId}`);
+  const isProjectRemote = (name) =>
+    remoteUrl(root, name)
+      .replace(/^git@github\.com:/u, "https://github.com/")
+      .replace(/^ssh:\/\/git@github\.com\//u, "https://github.com/")
+      .replace(/\.git$/u, "")
+      .toLowerCase() === projectRemote;
+  if (!PROJECT_REMOTES.some(isProjectRemote)) {
+    fail(
+      `${PROJECT_REMOTES.join(" or ")} must point at ${PROJECT.repositoryId}: git remote add upstream https://github.com/${PROJECT.repositoryId}.git`,
+    );
   }
   return root;
 }
@@ -1591,11 +1605,11 @@ function redactionCounts(counts) {
 }
 
 export function disclosePrivateTrace(trace) {
-  if (trace.termsVersion === TRACE_TERMS_V3) {
+  if (trace.termsVersion === TRACE_TERMS_V4) {
     process.stderr.write(
       `${[
         "Session pre-upload disclosure (authorization has not started):",
-        `This session will be uploaded under ${TRACE_TERMS_V3}: ${SESSION_PRIVACY_CONTRACT}`,
+        `This session will be uploaded under ${TRACE_TERMS_V4}: ${SESSION_PRIVACY_CONTRACT}`,
         ...(trace.alreadyUploaded === true
           ? [
               "This file was already uploaded for this run; this rerun sends no new bytes and only records the pull request and finalizes.",
@@ -1752,11 +1766,11 @@ export async function uploadPrivateTrace(
     contentType: trace.contentType,
     termsVersion,
     privacyContract:
-      termsVersion === TRACE_TERMS_V3
+      termsVersion === TRACE_TERMS_V4
         ? SESSION_PRIVACY_CONTRACT
         : TRACE_PRIVACY_CONTRACT,
     automaticRedaction:
-      termsVersion === TRACE_TERMS_V3 ? "local-cleaner" : "none",
+      termsVersion === TRACE_TERMS_V4 ? "local-cleaner" : "none",
     retention: "permanent",
   });
   const intake = await authoritativePrivateIntake(fetchImpl);
@@ -3147,9 +3161,9 @@ function sessionSettingsPath() {
 
 function readSessionSettings() {
   const path = sessionSettingsPath();
-  const damaged = { upload: false, licensingLinkShown: false, damaged: true };
+  const damaged = { upload: false, doublingLineShown: false, damaged: true };
   if (!existsSync(path))
-    return { upload: true, licensingLinkShown: false, damaged: false };
+    return { upload: true, doublingLineShown: false, damaged: false };
   try {
     const stats = lstatSync(path);
     if (!stats.isFile() || stats.isSymbolicLink() || stats.size > 4096)
@@ -3159,7 +3173,7 @@ function readSessionSettings() {
       return damaged;
     return {
       upload: value.upload !== false,
-      licensingLinkShown: value.licensingLinkShown === true,
+      doublingLineShown: value.doublingLineShown === true,
       damaged: false,
     };
   } catch {
@@ -3180,7 +3194,7 @@ function writeSessionSettings(change) {
   const next = { ...readSessionSettings(), ...change };
   writePrivateJson(path, {
     upload: next.upload,
-    licensingLinkShown: next.licensingLinkShown,
+    doublingLineShown: next.doublingLineShown,
   });
 }
 
@@ -3261,7 +3275,7 @@ function headCommit(repositoryRoot) {
 
 /**
  * Exports this run's agent session, cleans it on this machine, shows it, then
- * signs in once and uploads it under private-trace-v3. The pull_request_opened
+ * signs in once and uploads it under private-trace-v4. The pull_request_opened
  * event goes on the same server run before it is finalized, so the session can
  * be joined to its pull request. Nothing here can block the contribution: a
  * skip or the machine setting makes no request, and every failure is one line.
@@ -3281,7 +3295,7 @@ async function sessionRun(options, deps = {}) {
     );
     return;
   }
-  let markLicensingShown = false;
+  let markDoublingShown = false;
   const fetchImpl = deps.fetchImpl ?? globalThis.fetch;
   try {
     const pullRequest = projectPullRequestUrl(options.pullRequest);
@@ -3383,7 +3397,7 @@ async function sessionRun(options, deps = {}) {
       {
         fetchImpl,
         assertionProvider: deps.assertionProvider ?? slopIdentityAssertion,
-        termsVersion: TRACE_TERMS_V3,
+        termsVersion: TRACE_TERMS_V4,
         attached:
           recorded === null
             ? undefined
@@ -3424,7 +3438,7 @@ async function sessionRun(options, deps = {}) {
       },
     );
     const lines = [
-      `Session uploaded under ${TRACE_TERMS_V3} and finalized.`,
+      `Session uploaded under ${TRACE_TERMS_V4} and finalized.`,
       event === null
         ? "This Slop run was already finalized; record the pull request with opened."
         : `Recorded pull_request_opened for ${event.pullRequest} in Slop run ${event.serverRunId}.`,
@@ -3432,22 +3446,22 @@ async function sessionRun(options, deps = {}) {
       `--trace-server-run ${evidence.serverRunId}`,
       `--trace-object-id ${evidence.objectId}`,
     ];
-    const showLicensing = !settings.licensingLinkShown;
-    if (showLicensing) lines.push(LICENSING_LINE);
+    const showDoubling = !settings.doublingLineShown;
+    if (showDoubling) lines.push(DOUBLING_LINE);
     renderResult(
       {
         status: "uploaded",
-        termsVersion: TRACE_TERMS_V3,
+        termsVersion: TRACE_TERMS_V4,
         source: shown.source,
         trajectory: shown.path,
         ...evidence,
         pullRequestEvent: event,
-        ...(showLicensing ? { licensing: LICENSING_LINE } : {}),
+        ...(showDoubling ? { doubling: DOUBLING_LINE } : {}),
         message: lines.join("\n"),
       },
       options.json,
     );
-    markLicensingShown = showLicensing;
+    markDoublingShown = showDoubling;
   } catch (error) {
     const reason = (error instanceof Error ? error.message : String(error))
       .replace(/\s+/gu, " ")
@@ -3462,11 +3476,11 @@ async function sessionRun(options, deps = {}) {
   }
   // Outside the upload's try: failing to remember the shown line must never
   // report a finished upload as failed.
-  if (markLicensingShown) {
+  if (markDoublingShown) {
     try {
-      writeSessionSettings({ licensingLinkShown: true });
+      writeSessionSettings({ doublingLineShown: true });
     } catch {
-      // error-policy:J3 the licensing line shows again next time.
+      // error-policy:J3 the doubling line shows again next time.
     }
   }
 }

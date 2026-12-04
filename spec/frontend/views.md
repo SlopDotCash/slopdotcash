@@ -141,6 +141,9 @@ pure def wantedOrder(issues: List[WantedIssue]): List[WantedIssue] =
     .foldl(List(), (kept, i) => if (kept.length() < wantedShown) kept.append(i) else kept)
 pure def wantedListed(wantedRead: WantedRead): List[WantedIssue] =
   match wantedRead { | WantedReady(r) => wantedOrder(r.issues) | _ => List() }
+pure def wantedUrls(wantedRead: WantedRead): List[str] = wantedListed(wantedRead).listMap(w => w.url)
+pure def suggestionsAfterWanted(suggestions: List[str], wanted: List[str]): List[str] =
+  suggestions.select(s => not(wanted.includes(s)))
 pure def snapshotErrorShown(snapshotFailed: bool, wantedRead: WantedRead): bool =
   snapshotFailed and wantedListed(wantedRead).length() == 0
 pure def lawUnclaimedFirst(issues: List[WantedIssue]): bool =
@@ -149,6 +152,15 @@ pure def lawAtMostTen(issues: List[WantedIssue]): bool = wantedOrder(issues).len
 pure def lawFailedReadChangesNothing(snapshotFailed: bool): bool =
   wantedListed(WantedFailed).length() == 0 and wantedListed(WantedPending).length() == 0
     and snapshotErrorShown(snapshotFailed, WantedFailed) == snapshotFailed
+    and snapshotErrorShown(snapshotFailed, WantedPending) == snapshotFailed
+pure def lawFailedReadKeepsSuggestions(suggestions: List[str]): bool =
+  suggestionsAfterWanted(suggestions, wantedUrls(WantedFailed)) == suggestions
+    and suggestionsAfterWanted(suggestions, wantedUrls(WantedPending)) == suggestions
+pure def lawNoSuggestionRepeatsAWanted(suggestions: List[str], wantedRead: WantedRead): bool =
+  suggestionsAfterWanted(suggestions, wantedUrls(wantedRead)).every(s => not(wantedUrls(wantedRead).includes(s)))
+pure def lawOtherSuggestionsFollow(suggestions: List[str], wantedRead: WantedRead): bool =
+  suggestions.every(s => wantedUrls(wantedRead).includes(s) or suggestionsAfterWanted(suggestions, wantedUrls(wantedRead)).includes(s))
+pure val suggestionsValues = Set(List(), List("a", "x"), List("b", "a", "b"))
 pure val issuesValues = Set(List(), List({ url: "a", openPulls: 1 }, { url: "b", openPulls: 0 }),
   List({ url: "a", openPulls: 0 }, { url: "b", openPulls: 0 }, { url: "c", openPulls: 0 }, { url: "d", openPulls: 0 },
     { url: "e", openPulls: 0 }, { url: "f", openPulls: 0 }, { url: "g", openPulls: 0 }, { url: "h", openPulls: 0 },
@@ -236,7 +248,10 @@ pure val requestedValues = Set(
 > holds that login now. A profile shows the contribution record, payments and
 > penalties and the projects by name, and neither it nor the account menu
 > shows a recent, total or daily Points figure (development `src/Profiles.tsx`,
-> `src/ProfilePage.tsx` and `src/Points.tsx` `PointsNav` at `8660a6121`).
+> `src/ProfilePage.tsx` and `src/Points.tsx` `PointsNav` at `8660a6121`). A
+> profile shows no "Data last updated" line and no Points history link: stale
+> published data is fixed where it is published, and a profile that cannot be
+> read or loaded still says so (owner decision, 30 November 2026).
 
 ### A profile login resolves through membership, current actors, directory and journal in that order, and any current source vetoes a stale login
 

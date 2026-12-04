@@ -37,6 +37,10 @@
       "types": "./.vibe/declarations/src/release/rpc/command.d.vibe.ts",
       "default": "./src/release/rpc/command.vibe"
     },
+    "./served": {
+      "types": "./.vibe/declarations/src/release/verify/served.d.vibe.ts",
+      "default": "./src/release/verify/served.vibe"
+    },
     "./wrangler": {
       "types": "./.vibe/declarations/src/release/wrangler/cloudflare.d.vibe.ts",
       "default": "./src/release/wrangler/cloudflare.vibe"

@@ -21,7 +21,9 @@ predicates; it keeps no state.
 An artifact path is one of `skill.md`, `mission.md`, `codex.md`,
 `claude.md`, `claude-code.md`, `cursor.md`, `hermes.md`, `manual.md`,
 `skill-manifest.json` (each also with a `review-` prefix),
-`downloads/<name>.skill` and its `.sha256`
+`references/<file>.md` for each `references/<file>.md` in the role's
+template (`<file>` of 1 to 96 characters from `a-z0-9-`, also with a
+`review-` prefix), `downloads/<name>.skill` and its `.sha256`
 (`<name>` of 1 to 96 characters from `a-z0-9-`), `terms.json`, and the
 aliases `SKILL.md` (for `skill.md`) and `review/SKILL.md` (for
 `review-skill.md`), under a valid project id. A restricted project answers
@@ -132,8 +134,10 @@ it out rather than failing the index. Each of its repositories gives one row:
 `project_id`, `project_url` (`https://slop.cash/projects/<id>/`),
 `repository` (the repository's last alias, else its id), `review_skill`,
 `review_skill_manifest`
-(`https://slop.cash/projects/<id>/review-skill-manifest.json`), `skill` and
-`skill_source`. Apart from the month listing, the intake cap and the backlog
+(`https://slop.cash/projects/<id>/review-skill-manifest.json`), `skill`,
+`skill_source` and `wanted`
+(`https://slop.cash/api/v1/projects/<id>/wanted`, the project's
+[wanted items](../backend/wantedItems.md)). Apart from the month listing, the intake cap and the backlog
 rule, this gate is exactly the installer's (`frontend/projections.md`
 `installable`, used by [skill authority](./skillAuthority.md)).
 
@@ -346,7 +350,10 @@ Before rendering a role, the server checks that the index names the role's
 template path and a full 40-character commit, and reads each listed file
 (path separators normalized to `/`) from the build's static assets: a file
 larger than 1 MiB, missing, or whose SHA-256 differs from the index entry
-fails the request with 503. Only verified bytes reach the renderer.
+fails the request with 503. Only verified bytes reach the renderer. Each
+`references/<file>.md` of the role's template is served byte-identical to
+those verified bytes at `references/<file>.md`, beside the `skill.md`
+that folds them in.
 
 ```quint
 type ServedTemplateFile = { indexed: str, servedSha256: str, size: int, present: bool }
@@ -517,12 +524,15 @@ contract of 22 November 2026), trimmed, with its `###` headings raised to
 `##`. `/protocol/private-trace-v3.md` is `# Private trace privacy contract v3`,
 a blank line, and the one maintained section `## Private trace privacy
 contract v3` of the same file (the version 3 contract of 23 November 2026),
-trimmed, with its `###` headings raised to `##`. A section ends at the next
-heading of its depth or shallower, so versions 1 and 2 stay published byte for
-byte: each keeps governing traces uploaded under it, and each privacy
+trimmed, with its `###` headings raised to `##`. `/protocol/private-trace-v4.md`
+is `# Private trace privacy contract v4`, a blank line, and the one maintained
+section `## Private trace privacy contract v4` of the same file (the version 4
+contract of 30 November 2026), trimmed, with its `###` headings raised to
+`##`. A section ends at the next heading of its depth or shallower, so
+versions 1, 2 and 3 stay published byte for byte: each keeps governing traces uploaded under it, and each privacy
 document has exactly its own section. `/protocol/points-v1.md` and
 `/protocol/scoring-v2.md` are `# Slop Points`, a link to PRD section 7 on the
-`development` branch, that section with headings raised, and a historical
+`develop` branch, that section with headings raised, and a historical
 record section linking the former document at the immutable commit
 `ebf468873147a7ec119858915deca6cb3177eb0d` (`protocol/<name>`).
 `/protocol/identity-v1.json` is the validated identity record
@@ -531,11 +541,11 @@ final newline. A missing source section or an invalid identity record fails
 the build; no second copy of any of them is maintained.
 
 ```quint
-type ProtocolDocument = PrivateTraceV1 | PrivateTraceV2 | PrivateTraceV3 | PointsV1 | ScoringV2 | IdentityV1
-type DocumentSource = PrivacyContractSection | PrivacyContractV2Section | PrivacyContractV3Section | PrdSectionSeven | IdentityRecordSource
+type ProtocolDocument = PrivateTraceV1 | PrivateTraceV2 | PrivateTraceV3 | PrivateTraceV4 | PointsV1 | ScoringV2 | IdentityV1
+type DocumentSource = PrivacyContractSection | PrivacyContractV2Section | PrivacyContractV3Section | PrivacyContractV4Section | PrdSectionSeven | IdentityRecordSource
 pure val historicalProtocolCommit = "ebf468873147a7ec119858915deca6cb3177eb0d"
 pure def documentSource(doc: ProtocolDocument): DocumentSource =
-  if (doc == PrivateTraceV1) PrivacyContractSection else if (doc == PrivateTraceV2) PrivacyContractV2Section else if (doc == PrivateTraceV3) PrivacyContractV3Section else if (doc == IdentityV1) IdentityRecordSource else PrdSectionSeven
+  if (doc == PrivateTraceV1) PrivacyContractSection else if (doc == PrivateTraceV2) PrivacyContractV2Section else if (doc == PrivateTraceV3) PrivacyContractV3Section else if (doc == PrivateTraceV4) PrivacyContractV4Section else if (doc == IdentityV1) IdentityRecordSource else PrdSectionSeven
 pure def historicalLink(doc: ProtocolDocument): str =
   if (doc == PointsV1 or doc == ScoringV2) historicalProtocolCommit else ""
 pure def protocolPublishable(sectionsFound: bool, identityValid: bool): bool = sectionsFound and identityValid
@@ -545,6 +555,7 @@ pure def lawPrivacyContractHasOneSource(doc: ProtocolDocument): bool =
   (documentSource(doc) == PrivacyContractSection iff doc == PrivateTraceV1)
     and (documentSource(doc) == PrivacyContractV2Section iff doc == PrivateTraceV2)
     and (documentSource(doc) == PrivacyContractV3Section iff doc == PrivateTraceV3)
+    and (documentSource(doc) == PrivacyContractV4Section iff doc == PrivateTraceV4)
 pure def lawMissingSourceFailsBuild(identityValid: bool): bool = not(protocolPublishable(false, identityValid))
 ```
 

@@ -19,7 +19,7 @@ and the source group leases of running claims. The
 [webhook](./webhookDelivery.md) records each request with its immutable
 source. The [value inference](./valueInference.md) unit owns provider
 attempts, retained results and publication for one inference key.
-The [incomplete-assessment Inbox](./assessmentInbox.md) reads these rows.
+The [incomplete-assessment queue](./assessmentInbox.md) reads these rows.
 
 ## Story: Claim each due request alone for its pull request
 
@@ -221,11 +221,12 @@ UTC, which alerts-only mode sets to that date (`valueSettings` in
 `value-settings.ts`). A repository that GitHub no
 longer identifies by the registered ID waits for authority. A pull request
 GitHub reports as absent from a repository the installation still reads is
-missing. An unreadable pull request, an invalid close time and an
-incomplete source or group are incomplete. An open pull request stays
-open. Work accepted before the configured start is historical and belongs
-to the [subscription import](./historicalImport.md), whose cutoff is the
-same start (`subscriptionCutoff`). The claim then leases
+missing. An unreadable pull request is incomplete. An open pull request
+stays open. An invalid close time is incomplete. Work accepted before the
+configured start is historical and belongs to the
+[subscription import](./historicalImport.md), whose cutoff is the same
+start (`subscriptionCutoff`). An incomplete source or group is then
+incomplete. The claim then leases
 the whole source group below; a group it does not hold is a transient
 retry. A reusable current assessment is current. The
 [inference admission](./valueInference.md) then decides between exhausted
@@ -404,10 +405,11 @@ pure val detailValues = Set("", "threw:GitHubFailure", "evidence", "group:carrie
 Each run checks up to 20 parked repositories, each named by its permanent
 ID and the owner and name its requests were received under. A repository
 never checked comes first, then the one checked longest ago. The check
-reads the live registry and records its time only after the registry
-answered, so a failed read records nothing and resumes nothing. An active
-repository gives every parked request under that name a retry time of now.
-An inactive one keeps them parked and moves to the back of the rotation.
+reads the live registry. An active repository gives every parked request
+under that name a retry time of now. An inactive one keeps them parked and
+moves to the back of the rotation. A failed read resumes nothing and also
+moves the repository to the back, so a repository whose read keeps failing
+never holds back the others.
 
 ```quint
 pure def targetOf(d: Delivery): ParkedTarget = { repository: d.key.repository, owner: d.key.owner, repo: d.key.repo }
@@ -417,16 +419,23 @@ pure def lastChecked(v: ValueRequests, t: ParkedTarget): int =
 pure def nextInRotation(v: ValueRequests, t: ParkedTarget): bool =
   v.deliveries.some(d => parked(d) and targetOf(d) == t)
     and v.deliveries.every(d => not(parked(d)) or lastChecked(v, targetOf(d)) >= lastChecked(v, t))
+pure def checkedNow(v: ValueRequests, target: ParkedTarget): List[ParkedCheck] =
+  v.parkedChecks.select(c => c.target != target).append({ target: target, checkedAt: v.now })
 pure def canCheckParked(v: ValueRequests, target: ParkedTarget, registry: RS::RegistryObservation): bool =
   target.repository > 0 and nextInRotation(v, target)
 pure def checkParked(v: ValueRequests, target: ParkedTarget, registry: RS::RegistryObservation): ValueRequests =
   val active = RS::mayAssessValue(RS::slopbotScope(registry)) and registry.observedId == target.repository
-  val checks = v.parkedChecks.select(c => c.target != target).append({ target: target, checkedAt: v.now })
-  { ...v, parkedChecks: checks, deliveries: v.deliveries.listMap(d =>
+  { ...v, parkedChecks: checkedNow(v, target), deliveries: v.deliveries.listMap(d =>
     if (active and parked(d) and targetOf(d) == target) { ...d, retryAt: v.now, updatedAt: v.now } else d) }
+pure def canDeferParked(v: ValueRequests, target: ParkedTarget): bool =
+  target.repository > 0 and nextInRotation(v, target)
+pure def deferParked(v: ValueRequests, target: ParkedTarget): ValueRequests =
+  { ...v, parkedChecks: checkedNow(v, target) }
 pure def lawInactiveCheckResumesNothing(v: ValueRequests, target: ParkedTarget, registry: RS::RegistryObservation): bool =
   not(RS::mayAssessValue(RS::slopbotScope(registry))) implies
     checkParked(v, target, registry).deliveries == v.deliveries
+pure def lawFailedReadResumesNothing(v: ValueRequests, target: ParkedTarget): bool =
+  deferParked(v, target).deliveries == v.deliveries
 ```
 
 ## Story: Lease every source of a group or none

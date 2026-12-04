@@ -54,21 +54,48 @@ lemma SuppressMapIdentity(i: Inbox, after: Inbox)
   }
 }
 
+lemma EscalationChildOf(i: Inbox, prev: Notice)
+  requires alwaysEscalationOnce(i) && prev in i.notices
+  ensures prev.escalationOf >= 0
+  ensures prev.escalationOf == 0 ==> prev.key > 0 && prev.key < 1000
+  ensures prev.escalationOf > 0 ==> prev.kind.SecurityCase? && prev.key == 1000 + prev.escalationOf && prev.escalationOf < prev.id && 0 <= prev.escalationOf - 1 < |i.notices| && notice(i, prev.escalationOf) == i.notices[prev.escalationOf - 1] && i.notices[prev.escalationOf - 1].escalated && i.notices[prev.escalationOf - 1].channel.SecurityOutbox? && i.notices[prev.escalationOf - 1].escalationOf == 0 && prev.recipient > 0 && prev.recipient != i.notices[prev.escalationOf - 1].recipient && !prev.escalated
+{
+  hide *;
+  reveal alwaysEscalationOnce, notice, noNotice, nthOr0_operations__notifications;
+  if prev.escalationOf > 0 {
+    assert notice(i, prev.escalationOf).escalated;
+    assert !noNotice.escalated;
+  }
+}
+
 lemma SuppressMapEscalationChild(i: Inbox, after: Inbox, k: int)
   requires alwaysEscalationOnce(i)
   requires |after.notices| == |i.notices| && 0 <= k < |i.notices|
   requires forall m :: 0 <= m < |i.notices| ==> after.notices[m].id == i.notices[m].id && after.notices[m].key == i.notices[m].key && after.notices[m].kind == i.notices[m].kind && after.notices[m].recipient == i.notices[m].recipient && after.notices[m].channel == i.notices[m].channel && after.notices[m].escalationOf == i.notices[m].escalationOf && after.notices[m].escalated == i.notices[m].escalated
   ensures var n := after.notices[k]; n.escalationOf >= 0 && (n.escalationOf == 0 ==> n.key > 0 && n.key < 1000) && (n.escalationOf > 0 ==> n.kind.SecurityCase? && n.key == 1000 + n.escalationOf && n.escalationOf < n.id && notice(after, n.escalationOf).escalated && notice(after, n.escalationOf).channel.SecurityOutbox? && notice(after, n.escalationOf).escalationOf == 0 && n.recipient > 0 && n.recipient != notice(after, n.escalationOf).recipient && !n.escalated)
 {
+  hide *;
+  reveal notice, nthOr0_operations__notifications;
   var prev := i.notices[k];
   var n := after.notices[k];
   assert prev in i.notices;
+  EscalationChildOf(i, prev);
   if n.escalationOf > 0 {
     var p := prev.escalationOf - 1;
-    assert 0 <= p < |i.notices|;
-    assert notice(i, prev.escalationOf) == i.notices[p];
+    assert after.notices[p].escalated == i.notices[p].escalated;
+    assert after.notices[p].channel == i.notices[p].channel;
+    assert after.notices[p].escalationOf == i.notices[p].escalationOf;
+    assert after.notices[p].recipient == i.notices[p].recipient;
     assert notice(after, n.escalationOf) == after.notices[p];
   }
+}
+
+lemma EscalationFlagOf(i: Inbox, prev: Notice)
+  requires alwaysEscalationOnce(i) && prev in i.notices
+  ensures prev.escalated == (exists e :: e in i.notices && e.escalationOf == prev.id)
+{
+  hide *;
+  reveal alwaysEscalationOnce;
 }
 
 lemma SuppressMapEscalationFlag(i: Inbox, after: Inbox, k: int)
@@ -77,9 +104,11 @@ lemma SuppressMapEscalationFlag(i: Inbox, after: Inbox, k: int)
   requires forall m :: 0 <= m < |i.notices| ==> after.notices[m].id == i.notices[m].id && after.notices[m].escalationOf == i.notices[m].escalationOf && after.notices[m].escalated == i.notices[m].escalated
   ensures after.notices[k].escalated == (exists e :: e in after.notices && e.escalationOf == after.notices[k].id)
 {
+  hide *;
   var prev := i.notices[k];
   var n := after.notices[k];
   assert prev in i.notices;
+  EscalationFlagOf(i, prev);
   if n.escalated {
     var e :| e in i.notices && e.escalationOf == prev.id;
     var j :| 0 <= j < |i.notices| && i.notices[j] == e;
@@ -318,8 +347,8 @@ lemma observeEnrollment_ensures(i: Inbox, by_: int, enrollment: backend__email_E
   ensures (inv(i) ==> canObserveEnrollment(i, by_, enrollment) ==> alwaysSettledHasDigest(observeEnrollment(i, by_, enrollment)))
   ensures (inv(i) ==> canObserveEnrollment(i, by_, enrollment) ==> alwaysAcknowledgmentOnSecurityNotices(observeEnrollment(i, by_, enrollment)))
   ensures (inv(i) ==> canObserveEnrollment(i, by_, enrollment) ==> alwaysEscalationOnce(observeEnrollment(i, by_, enrollment)))
-  ensures (inv(i) ==> canObserveEnrollment(i, by_, enrollment) ==> stepNoticesPermanent(i, observeEnrollment(i, by_, enrollment)))
   ensures (inv(i) ==> canObserveEnrollment(i, by_, enrollment) ==> stepNoticeFresh(i, observeEnrollment(i, by_, enrollment)))
+  ensures (inv(i) ==> canObserveEnrollment(i, by_, enrollment) ==> stepNoticesPermanent(i, observeEnrollment(i, by_, enrollment)))
   ensures (inv(i) ==> canObserveEnrollment(i, by_, enrollment) ==> stepConsentNeverQueuesHistory(i, "observeEnrollment", observeEnrollment(i, by_, enrollment)))
   ensures (inv(i) ==> canObserveEnrollment(i, by_, enrollment) ==> stepSuppressedStaysSuppressed(i, observeEnrollment(i, by_, enrollment)))
   ensures (inv(i) ==> canObserveEnrollment(i, by_, enrollment) ==> stepProviderStatesNeedEvidence(i, "observeEnrollment", observeEnrollment(i, by_, enrollment)))
@@ -346,8 +375,8 @@ lemma closeAccount_ensures(i: Inbox, by_: int, enrollment: backend__email_Enroll
   ensures (inv(i) ==> canCloseAccount(i, by_, enrollment) ==> alwaysSettledHasDigest(closeAccount(i, by_, enrollment)))
   ensures (inv(i) ==> canCloseAccount(i, by_, enrollment) ==> alwaysAcknowledgmentOnSecurityNotices(closeAccount(i, by_, enrollment)))
   ensures (inv(i) ==> canCloseAccount(i, by_, enrollment) ==> alwaysEscalationOnce(closeAccount(i, by_, enrollment)))
-  ensures (inv(i) ==> canCloseAccount(i, by_, enrollment) ==> stepNoticesPermanent(i, closeAccount(i, by_, enrollment)))
   ensures (inv(i) ==> canCloseAccount(i, by_, enrollment) ==> stepNoticeFresh(i, closeAccount(i, by_, enrollment)))
+  ensures (inv(i) ==> canCloseAccount(i, by_, enrollment) ==> stepNoticesPermanent(i, closeAccount(i, by_, enrollment)))
   ensures (inv(i) ==> canCloseAccount(i, by_, enrollment) ==> stepConsentNeverQueuesHistory(i, "closeAccount", closeAccount(i, by_, enrollment)))
   ensures (inv(i) ==> canCloseAccount(i, by_, enrollment) ==> stepSuppressedStaysSuppressed(i, closeAccount(i, by_, enrollment)))
   ensures (inv(i) ==> canCloseAccount(i, by_, enrollment) ==> stepProviderStatesNeedEvidence(i, "closeAccount", closeAccount(i, by_, enrollment)))
@@ -374,8 +403,8 @@ lemma claim_ensures(i: Inbox, id: int)
   ensures (inv(i) ==> canClaim(i, id) ==> alwaysSettledHasDigest(claim(i, id)))
   ensures (inv(i) ==> canClaim(i, id) ==> alwaysAcknowledgmentOnSecurityNotices(claim(i, id)))
   ensures (inv(i) ==> canClaim(i, id) ==> alwaysEscalationOnce(claim(i, id)))
-  ensures (inv(i) ==> canClaim(i, id) ==> stepNoticesPermanent(i, claim(i, id)))
   ensures (inv(i) ==> canClaim(i, id) ==> stepNoticeFresh(i, claim(i, id)))
+  ensures (inv(i) ==> canClaim(i, id) ==> stepNoticesPermanent(i, claim(i, id)))
   ensures (inv(i) ==> canClaim(i, id) ==> stepConsentNeverQueuesHistory(i, "claim", claim(i, id)))
   ensures (inv(i) ==> canClaim(i, id) ==> stepSuppressedStaysSuppressed(i, claim(i, id)))
   ensures (inv(i) ==> canClaim(i, id) ==> stepProviderStatesNeedEvidence(i, "claim", claim(i, id)))
@@ -407,8 +436,8 @@ lemma expireClaim_ensures(i: Inbox, id: int)
   ensures (inv(i) ==> canExpireClaim(i, id) ==> alwaysSettledHasDigest(expireClaim(i, id)))
   ensures (inv(i) ==> canExpireClaim(i, id) ==> alwaysAcknowledgmentOnSecurityNotices(expireClaim(i, id)))
   ensures (inv(i) ==> canExpireClaim(i, id) ==> alwaysEscalationOnce(expireClaim(i, id)))
-  ensures (inv(i) ==> canExpireClaim(i, id) ==> stepNoticesPermanent(i, expireClaim(i, id)))
   ensures (inv(i) ==> canExpireClaim(i, id) ==> stepNoticeFresh(i, expireClaim(i, id)))
+  ensures (inv(i) ==> canExpireClaim(i, id) ==> stepNoticesPermanent(i, expireClaim(i, id)))
   ensures (inv(i) ==> canExpireClaim(i, id) ==> stepConsentNeverQueuesHistory(i, "expireClaim", expireClaim(i, id)))
   ensures (inv(i) ==> canExpireClaim(i, id) ==> stepSuppressedStaysSuppressed(i, expireClaim(i, id)))
   ensures (inv(i) ==> canExpireClaim(i, id) ==> stepProviderStatesNeedEvidence(i, "expireClaim", expireClaim(i, id)))
@@ -440,8 +469,8 @@ lemma failPreparation_ensures(i: Inbox, id: int, attempt: int)
   ensures (inv(i) ==> canFailPreparation(i, id, attempt) ==> alwaysSettledHasDigest(failPreparation(i, id, attempt)))
   ensures (inv(i) ==> canFailPreparation(i, id, attempt) ==> alwaysAcknowledgmentOnSecurityNotices(failPreparation(i, id, attempt)))
   ensures (inv(i) ==> canFailPreparation(i, id, attempt) ==> alwaysEscalationOnce(failPreparation(i, id, attempt)))
-  ensures (inv(i) ==> canFailPreparation(i, id, attempt) ==> stepNoticesPermanent(i, failPreparation(i, id, attempt)))
   ensures (inv(i) ==> canFailPreparation(i, id, attempt) ==> stepNoticeFresh(i, failPreparation(i, id, attempt)))
+  ensures (inv(i) ==> canFailPreparation(i, id, attempt) ==> stepNoticesPermanent(i, failPreparation(i, id, attempt)))
   ensures (inv(i) ==> canFailPreparation(i, id, attempt) ==> stepConsentNeverQueuesHistory(i, "failPreparation", failPreparation(i, id, attempt)))
   ensures (inv(i) ==> canFailPreparation(i, id, attempt) ==> stepSuppressedStaysSuppressed(i, failPreparation(i, id, attempt)))
   ensures (inv(i) ==> canFailPreparation(i, id, attempt) ==> stepProviderStatesNeedEvidence(i, "failPreparation", failPreparation(i, id, attempt)))
@@ -473,8 +502,8 @@ lemma send_ensures(i: Inbox, id: int, attempt: int, result: ProviderResult)
   ensures (inv(i) ==> canSend(i, id, attempt, result) ==> alwaysSettledHasDigest(send(i, id, attempt, result)))
   ensures (inv(i) ==> canSend(i, id, attempt, result) ==> alwaysAcknowledgmentOnSecurityNotices(send(i, id, attempt, result)))
   ensures (inv(i) ==> canSend(i, id, attempt, result) ==> alwaysEscalationOnce(send(i, id, attempt, result)))
-  ensures (inv(i) ==> canSend(i, id, attempt, result) ==> stepNoticesPermanent(i, send(i, id, attempt, result)))
   ensures (inv(i) ==> canSend(i, id, attempt, result) ==> stepNoticeFresh(i, send(i, id, attempt, result)))
+  ensures (inv(i) ==> canSend(i, id, attempt, result) ==> stepNoticesPermanent(i, send(i, id, attempt, result)))
   ensures (inv(i) ==> canSend(i, id, attempt, result) ==> stepConsentNeverQueuesHistory(i, "send", send(i, id, attempt, result)))
   ensures (inv(i) ==> canSend(i, id, attempt, result) ==> stepSuppressedStaysSuppressed(i, send(i, id, attempt, result)))
   ensures (inv(i) ==> canSend(i, id, attempt, result) ==> stepProviderStatesNeedEvidence(i, "send", send(i, id, attempt, result)))
@@ -506,8 +535,8 @@ lemma prepare_ensures(i: Inbox, id: int, attempt: int, access: AccessCheck)
   ensures (inv(i) ==> canPrepare(i, id, attempt, access) ==> alwaysSettledHasDigest(prepare(i, id, attempt, access)))
   ensures (inv(i) ==> canPrepare(i, id, attempt, access) ==> alwaysAcknowledgmentOnSecurityNotices(prepare(i, id, attempt, access)))
   ensures (inv(i) ==> canPrepare(i, id, attempt, access) ==> alwaysEscalationOnce(prepare(i, id, attempt, access)))
-  ensures (inv(i) ==> canPrepare(i, id, attempt, access) ==> stepNoticesPermanent(i, prepare(i, id, attempt, access)))
   ensures (inv(i) ==> canPrepare(i, id, attempt, access) ==> stepNoticeFresh(i, prepare(i, id, attempt, access)))
+  ensures (inv(i) ==> canPrepare(i, id, attempt, access) ==> stepNoticesPermanent(i, prepare(i, id, attempt, access)))
   ensures (inv(i) ==> canPrepare(i, id, attempt, access) ==> stepConsentNeverQueuesHistory(i, "prepare", prepare(i, id, attempt, access)))
   ensures (inv(i) ==> canPrepare(i, id, attempt, access) ==> stepSuppressedStaysSuppressed(i, prepare(i, id, attempt, access)))
   ensures (inv(i) ==> canPrepare(i, id, attempt, access) ==> stepProviderStatesNeedEvidence(i, "prepare", prepare(i, id, attempt, access)))
@@ -540,8 +569,8 @@ lemma reconcile_ensures(i: Inbox, id: int, providerEvidence: ProviderEvidence)
   ensures (inv(i) ==> canReconcile(i, id, providerEvidence) ==> alwaysSettledHasDigest(reconcile(i, id, providerEvidence)))
   ensures (inv(i) ==> canReconcile(i, id, providerEvidence) ==> alwaysAcknowledgmentOnSecurityNotices(reconcile(i, id, providerEvidence)))
   ensures (inv(i) ==> canReconcile(i, id, providerEvidence) ==> alwaysEscalationOnce(reconcile(i, id, providerEvidence)))
-  ensures (inv(i) ==> canReconcile(i, id, providerEvidence) ==> stepNoticesPermanent(i, reconcile(i, id, providerEvidence)))
   ensures (inv(i) ==> canReconcile(i, id, providerEvidence) ==> stepNoticeFresh(i, reconcile(i, id, providerEvidence)))
+  ensures (inv(i) ==> canReconcile(i, id, providerEvidence) ==> stepNoticesPermanent(i, reconcile(i, id, providerEvidence)))
   ensures (inv(i) ==> canReconcile(i, id, providerEvidence) ==> stepConsentNeverQueuesHistory(i, "reconcile", reconcile(i, id, providerEvidence)))
   ensures (inv(i) ==> canReconcile(i, id, providerEvidence) ==> stepSuppressedStaysSuppressed(i, reconcile(i, id, providerEvidence)))
   ensures (inv(i) ==> canReconcile(i, id, providerEvidence) ==> stepProviderStatesNeedEvidence(i, "reconcile", reconcile(i, id, providerEvidence)))
@@ -573,8 +602,8 @@ lemma read_ensures(i: Inbox, id: int, by_: int)
   ensures (inv(i) ==> canRead(i, id, by_) ==> alwaysSettledHasDigest(read(i, id, by_)))
   ensures (inv(i) ==> canRead(i, id, by_) ==> alwaysAcknowledgmentOnSecurityNotices(read(i, id, by_)))
   ensures (inv(i) ==> canRead(i, id, by_) ==> alwaysEscalationOnce(read(i, id, by_)))
-  ensures (inv(i) ==> canRead(i, id, by_) ==> stepNoticesPermanent(i, read(i, id, by_)))
   ensures (inv(i) ==> canRead(i, id, by_) ==> stepNoticeFresh(i, read(i, id, by_)))
+  ensures (inv(i) ==> canRead(i, id, by_) ==> stepNoticesPermanent(i, read(i, id, by_)))
   ensures (inv(i) ==> canRead(i, id, by_) ==> stepConsentNeverQueuesHistory(i, "read", read(i, id, by_)))
   ensures (inv(i) ==> canRead(i, id, by_) ==> stepSuppressedStaysSuppressed(i, read(i, id, by_)))
   ensures (inv(i) ==> canRead(i, id, by_) ==> stepProviderStatesNeedEvidence(i, "read", read(i, id, by_)))
@@ -606,8 +635,8 @@ lemma acknowledge_ensures(i: Inbox, id: int, by_: int, access: AccessCheck)
   ensures (inv(i) ==> canAcknowledge(i, id, by_, access) ==> alwaysSettledHasDigest(acknowledge(i, id, by_, access)))
   ensures (inv(i) ==> canAcknowledge(i, id, by_, access) ==> alwaysAcknowledgmentOnSecurityNotices(acknowledge(i, id, by_, access)))
   ensures (inv(i) ==> canAcknowledge(i, id, by_, access) ==> alwaysEscalationOnce(acknowledge(i, id, by_, access)))
-  ensures (inv(i) ==> canAcknowledge(i, id, by_, access) ==> stepNoticesPermanent(i, acknowledge(i, id, by_, access)))
   ensures (inv(i) ==> canAcknowledge(i, id, by_, access) ==> stepNoticeFresh(i, acknowledge(i, id, by_, access)))
+  ensures (inv(i) ==> canAcknowledge(i, id, by_, access) ==> stepNoticesPermanent(i, acknowledge(i, id, by_, access)))
   ensures (inv(i) ==> canAcknowledge(i, id, by_, access) ==> stepConsentNeverQueuesHistory(i, "acknowledge", acknowledge(i, id, by_, access)))
   ensures (inv(i) ==> canAcknowledge(i, id, by_, access) ==> stepSuppressedStaysSuppressed(i, acknowledge(i, id, by_, access)))
   ensures (inv(i) ==> canAcknowledge(i, id, by_, access) ==> stepProviderStatesNeedEvidence(i, "acknowledge", acknowledge(i, id, by_, access)))
@@ -814,8 +843,8 @@ lemma escalate_ensures(i: Inbox, id: int, primaryAccess: AccessCheck, backupAcce
   ensures (inv(i) ==> canEscalate(i, id, primaryAccess, backupAccess) ==> alwaysSettledHasDigest(escalate(i, id, primaryAccess, backupAccess)))
   ensures (inv(i) ==> canEscalate(i, id, primaryAccess, backupAccess) ==> alwaysAcknowledgmentOnSecurityNotices(escalate(i, id, primaryAccess, backupAccess)))
   ensures (inv(i) ==> canEscalate(i, id, primaryAccess, backupAccess) ==> alwaysEscalationOnce(escalate(i, id, primaryAccess, backupAccess)))
-  ensures (inv(i) ==> canEscalate(i, id, primaryAccess, backupAccess) ==> stepNoticesPermanent(i, escalate(i, id, primaryAccess, backupAccess)))
   ensures (inv(i) ==> canEscalate(i, id, primaryAccess, backupAccess) ==> stepNoticeFresh(i, escalate(i, id, primaryAccess, backupAccess)))
+  ensures (inv(i) ==> canEscalate(i, id, primaryAccess, backupAccess) ==> stepNoticesPermanent(i, escalate(i, id, primaryAccess, backupAccess)))
   ensures (inv(i) ==> canEscalate(i, id, primaryAccess, backupAccess) ==> stepConsentNeverQueuesHistory(i, "escalate", escalate(i, id, primaryAccess, backupAccess)))
   ensures (inv(i) ==> canEscalate(i, id, primaryAccess, backupAccess) ==> stepSuppressedStaysSuppressed(i, escalate(i, id, primaryAccess, backupAccess)))
   ensures (inv(i) ==> canEscalate(i, id, primaryAccess, backupAccess) ==> stepProviderStatesNeedEvidence(i, "escalate", escalate(i, id, primaryAccess, backupAccess)))

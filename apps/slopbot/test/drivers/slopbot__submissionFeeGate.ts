@@ -15,7 +15,7 @@ import type { StoredFeeSetting } from "../../gen/backend__submissionFeeSettings.
 import type { Driver, Options } from "../../gen/slopbot__submissionFeeGate.conformance.ts";
 import type { Event, FeeFacts, FeeGate, GateState, PullFacts, Settlement } from "../../gen/slopbot__submissionFeeGate.ts";
 import { dispatchFeeChecks } from "../../src/fee/dispatch.vibe";
-import { gateSubmissionFee } from "../../src/fee/gate.vibe";
+import { gateSubmissionFee, storedSettingOf } from "../../src/fee/gate.vibe";
 import { reopenKeptFee } from "../../src/fee/items.vibe";
 import { refreshSubmissionFee } from "../../src/fee/refresh.vibe";
 import { SubmissionFeeMode, feeNeededLabel, handBackLease, markAsked } from "../../src/fee/store.vibe";
@@ -214,22 +214,41 @@ async function realizePull(state: Held, pull: PullFacts) {
   const nodeId = `PR_fee_${state.key}_g${state.gen}_s${++state.nodeSeq}`;
   state.report = { ...state.report, node_id: nodeId, state: pull.open && !pull.merged ? "open" : "closed", merged: pull.merged, draft: pull.draft, closed_at: pull.closedAt > 0 ? iso(pull.closedAt) : null };
   await state.db.prepare("UPDATE slopbot_installations SET removed_at = ? WHERE installation_id = ?").bind(pull.installationActive ? null : iso(start), installationId).run();
-  if (pull.appealOpen || pull.appealUpheldAt > 0) {
-    const jobJson = JSON.stringify({ itemKind: "pull_request", number: state.number });
-    const seq = ++state.appealSeq;
-    await state.db.prepare("INSERT INTO slopbot_actions (review_key, repository_id, item_node_id, action, detail, created_at) VALUES (?, ?, ?, 'close', '', ?)").bind(`close:${nodeId}:${seq}`, repositoryId, nodeId, iso(start)).run();
-    await state.db.prepare("INSERT INTO slopbot_appeals (appeal_key, repository_id, item_node_id, appellant_github_id, job_json, opened_at, due_at, resolved_at, resolution, resolved_by) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?)").bind(
-      `appeal:${nodeId}:${seq}`,
-      repositoryId,
-      nodeId,
-      jobJson,
-      iso(start),
-      iso(start + hour),
-      pull.appealOpen ? null : iso(pull.appealUpheldAt),
-      pull.appealOpen ? null : "upheld",
-      pull.appealOpen ? null : "moderator",
-    ).run();
-  }
+  await closeAppeal(state, nodeId, pull);
+}
+
+async function closeAppeal(state: Held, nodeId: string, pull: PullFacts) {
+  const seq = ++state.appealSeq;
+  const appealKey = `appeal:${nodeId}:${seq}`;
+  if (!pull.appealOpen && pull.appealUpheldAt <= 0) return appealKey;
+  const jobJson = JSON.stringify({ itemKind: "pull_request", number: state.number });
+  await state.db.prepare("INSERT INTO slopbot_actions (review_key, repository_id, item_node_id, action, detail, created_at) VALUES (?, ?, ?, 'close', '', ?)").bind(`close:${nodeId}:${seq}`, repositoryId, nodeId, iso(start)).run();
+  await state.db.prepare("INSERT INTO slopbot_appeals (appeal_key, repository_id, item_node_id, appellant_github_id, job_json, opened_at, due_at, resolved_at, resolution, resolved_by) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?)").bind(
+    appealKey,
+    repositoryId,
+    nodeId,
+    jobJson,
+    iso(start),
+    iso(start + hour),
+    pull.appealOpen ? null : iso(pull.appealUpheldAt),
+    pull.appealOpen ? null : "upheld",
+    pull.appealOpen ? null : "moderator",
+  ).run();
+  return appealKey;
+}
+
+async function resolverSend(state: Held, seq: number) {
+  const id = `sfs_reopen_${state.key}_g${state.gen}_${seq}`;
+  await state.db.prepare("INSERT INTO submission_fee_sends (id, network, mode, contract, deposits, resolver, tx_id, raw_tx, evm_nonce, maximum_native_wei, state, reason, block_number, created_at, updated_at, finalized_at) VALUES (?, 'base-mainnet', 'live', ?, '[{\"id\":1,\"refund\":false}]', ?, ?, '0x02deadbeef', ?, '900000000000', 'submitted', NULL, NULL, ?, ?, NULL)").bind(
+    id,
+    `0x${"1".repeat(40)}`,
+    `0x${"2".repeat(40)}`,
+    `0x${state.gen.toString(16).padStart(32, "0")}${seq.toString(16).padStart(32, "0")}`,
+    seq,
+    iso(state.now),
+    iso(state.now),
+  ).run();
+  return id;
 }
 
 function jobOf(state: Held) {
@@ -278,9 +297,24 @@ function verdict(accepted: boolean): "accepted" | "refused" {
   return accepted ? "accepted" : "refused";
 }
 
+function liveMode(facts: FeeFacts) {
+  return facts.mode === "FeeLive" && facts.contractPublished;
+}
+
+function settingEnabled(facts: FeeFacts) {
+  const submissionFee = settingValue(facts.feeSetting);
+  return storedSettingOf({ slopbot: submissionFee === undefined ? {} : { submissionFee } }).enabled;
+}
+
 async function dispatched(key: string, event: Event): Promise<"accepted" | "refused"> {
   const state = await stateOf(key);
   const before = await gateRow(state);
+  const item = await firstRow(ItemRow, state, "SELECT paid_at, outcome FROM submission_fee_items WHERE repository_id = ? AND pull_number = ?");
+  const present = item !== null;
+  const paid = item !== null && item.paid_at !== null;
+  const inFlight = before?.state === "asking" && Date.parse(before.updated_at) > (state.now - 600) * 1000;
+  const stands = before?.state === "asked" || (before?.state === "asking" && !inFlight);
+  const reachable = (pull: PullFacts) => pull.installationActive && pull.readable;
   switch (event.type) {
     case "elapse":
       if (event.seconds <= 0) return "refused";
@@ -291,7 +325,7 @@ async function dispatched(key: string, event: Event): Promise<"accepted" | "refu
       await gated(state, event.facts);
       return verdict((await gateRow(state))?.state === "recorded");
     case "claimAsk": {
-      if (event.facts.mode !== "FeeLive" || !event.facts.contractPublished || !event.facts.feeSetting.present || !event.facts.feeSetting.enabled || event.facts.exemption !== "NotExempt" || !event.facts.mayAsk || before?.state === "asked" || before?.state === "paid") return "refused";
+      if (!liveMode(event.facts) || !settingEnabled(event.facts) || event.facts.exemption !== "NotExempt" || !event.facts.mayAsk || before?.state === "asked" || before?.state === "paid") return "refused";
       state.failLabels = true;
       state.labelAttempted = false;
       await gated(state, event.facts);
@@ -302,7 +336,7 @@ async function dispatched(key: string, event: Event): Promise<"accepted" | "refu
       return verdict(claimed);
     }
     case "failAsk": {
-      if (before?.state !== "asking" || Date.parse(before.updated_at) <= (state.now - 600) * 1000) return "refused";
+      if (!inFlight || before === null) return "refused";
       const exit = await run(state, handBackLease(pullOf(state), before.updated_at, iso(Math.floor(Date.parse(before.updated_at) / 1000) - 600)));
       return verdict(exit._tag === "Success");
     }
@@ -315,33 +349,38 @@ async function dispatched(key: string, event: Event): Promise<"accepted" | "refu
       return verdict(exit._tag === "Success" && (await gateRow(state))?.state === "asked");
     }
     case "release":
-      if (event.commentId <= 0 || (before?.state !== "asking" && before?.state !== "asked")) return "refused";
+      if (event.commentId <= 0 || !liveMode(event.facts) || !present || paid || !stands || (settingEnabled(event.facts) && event.facts.exemption !== "Exempt")) return "refused";
       await gated(state, event.facts);
       return verdict((await gateRow(state))?.state === "released");
     case "releaseChecked":
-      if (event.commentId <= 0) return "refused";
+      if (event.commentId <= 0 || !present || paid || !reachable(event.pull) || !stands || settingEnabled(event.facts)) return "refused";
       return verdict((await refreshed(state, event.facts, event.pull)) === "submission fee released: setting off");
     case "deferCheck":
+      if (!present || !paid || !reachable(event.pull) || !inFlight) return "refused";
       return verdict((await refreshed(state, event.facts, event.pull)) === "submission fee ask in progress");
     case "refreshPaid": {
-      if (event.commentId <= 0) return "refused";
+      if (event.commentId <= 0 || !present || !paid || !reachable(event.pull) || inFlight) return "refused";
       const outcome = await refreshed(state, event.facts, event.pull);
       return verdict(outcome === "submission fee paid" || outcome.startsWith("submission fee: "));
     }
     case "reopenKept": {
       const nodeId = typeof state.report.node_id === "string" ? state.report.node_id : state.fake.world.pull(repo, state.number).nodeId;
-      const seq = ++state.appealSeq;
-      const appealKey = `appeal:${nodeId}:reopen:${seq}`;
-      const jobJson = JSON.stringify({ itemKind: "pull_request", number: state.number });
-      await state.db.prepare("INSERT INTO slopbot_actions (review_key, repository_id, item_node_id, action, detail, created_at) VALUES (?, ?, ?, 'close', '', ?)").bind(`close:${nodeId}:reopen:${seq}`, repositoryId, nodeId, iso(start)).run();
-      await state.db.prepare("INSERT INTO slopbot_appeals (appeal_key, repository_id, item_node_id, appellant_github_id, job_json, opened_at, due_at) VALUES (?, ?, ?, 1, ?, ?, ?)").bind(appealKey, repositoryId, nodeId, jobJson, iso(start), iso(start + hour)).run();
+      const appealKey = await closeAppeal(state, nodeId, event.pull);
+      const send = event.sendRecorded ? await resolverSend(state, state.appealSeq) : undefined;
       const exit = await run(state, reopenKeptFee(appealKey, iso(state.now)));
+      if (send !== undefined) await state.db.prepare("UPDATE submission_fee_sends SET state = 'failed', reason = 'conformance', updated_at = ? WHERE id = ?").bind(iso(state.now), send).run();
       return verdict(exit._tag === "Success" && exit.value === true);
     }
+    case "deferUnreachable": {
+      if (reachable(event.pull)) return "refused";
+      const outcome = await refreshed(state, event.facts, event.pull);
+      return verdict(outcome === "installation removed or suspended" || outcome === "pull request not readable");
+    }
     case "askAgain":
-      if (event.commentId <= 0) return "refused";
+      if (event.commentId <= 0 || !present || paid || !reachable(event.pull) || before?.state !== "paid") return "refused";
       return verdict((await refreshed(state, event.facts, event.pull)) === "submission fee payment withdrawn; asked again");
     case "clearCheck":
+      if (!present || paid || !reachable(event.pull) || before?.state === "paid" || (stands && !settingEnabled(event.facts))) return "refused";
       return verdict((await refreshed(state, event.facts, event.pull)) === "submission fee not paid");
     case "observePaid":
       if (event.paidAt <= 0) return "refused";

@@ -696,7 +696,7 @@ async function published(context: BrowserCommandContext, into: Session, leaderbo
   };
 }
 
-const absent: Shown = { count: 0, visible: false, text: "", value: null, disabled: false, checked: null, focused: false, href: null };
+const absent: Shown = { count: 0, visible: false, text: "", value: null, disabled: null, checked: null, focused: false, href: null };
 
 async function read(into: Session, target: Target): Promise<Shown> {
   const found = locate(pageOf(into), target);

@@ -14,6 +14,7 @@ import { errorText } from "../kernels/verified.vibe"
 import { robinhoodUsdg } from "../runtime/pins.ts"
 import { type ReceiptFacts as SettledReceipt, type Loaded as Bound, type SignedFacts, bound as boundTo, checkedBytes, plain as plainOf, reservation, settlement } from "./send.vibe"
 import { type IncomeEntry, type Leg, type Ledger, type SendRecord, type Terms, decisionStateName, decodeLedger, legReads, legVersion, matchesIncome, reasonText } from "./codec.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 export error BuybackRefused { event: string; issue: string }
 
@@ -269,7 +270,7 @@ function observed(leg: Leg, ledger: Ledger, event: Event, next: Buyback): Leg {
 }
 
 effect function decide(loaded: Loaded, leg: Leg, event: Event, by: Sender, facts: Facts) {
-  const next = try apply(loaded.ledger.state, event, by)
+  const next = try apply(loaded.ledger.state, event, signedIn(by))
   const writes: ReadonlyArray<Statement> = try writesFor(loaded, leg, event, next, facts)
   return { value: { state: next, leg: observed(leg, loaded.ledger, event, next) }, writes } satisfies Decision<Sent>
 }

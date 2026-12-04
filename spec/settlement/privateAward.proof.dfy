@@ -2,23 +2,23 @@
 
 // A deposit only raises the free amount the cover is compared with.
 lemma deposit_ensures(s: PrivateAward, amount: seq<int>, asset: string, receipt: int, finalized: bool)
+  ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysVaultAwardReserved(deposit(s, amount, asset, receipt, finalized)))
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysHoldsKeepCaseRules(deposit(s, amount, asset, receipt, finalized)))
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysFundsSnapshotObserved(deposit(s, amount, asset, receipt, finalized)))
+  ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysCaseRevisionsCounted(deposit(s, amount, asset, receipt, finalized)))
+  ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysVaultTargetMatchesAward(deposit(s, amount, asset, receipt, finalized)))
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysBountyReserveIsVaultReserve(deposit(s, amount, asset, receipt, finalized)))
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysBountyCoverIsVaultFree(deposit(s, amount, asset, receipt, finalized)))
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysCoverAmountsValid(deposit(s, amount, asset, receipt, finalized)))
-  ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysVaultAwardReserved(deposit(s, amount, asset, receipt, finalized)))
-  ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysCaseRevisionsCounted(deposit(s, amount, asset, receipt, finalized)))
-  ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysVaultTargetMatchesAward(deposit(s, amount, asset, receipt, finalized)))
-  ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysNothingAuthorizedBeforeAdmission(deposit(s, amount, asset, receipt, finalized)))
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysDirectJournalBound(deposit(s, amount, asset, receipt, finalized)))
+  ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysNothingAuthorizedBeforeAdmission(deposit(s, amount, asset, receipt, finalized)))
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysShownAmountsExact(deposit(s, amount, asset, receipt, finalized)))
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysCommittedWithinTerms(deposit(s, amount, asset, receipt, finalized)))
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysShownCaseReceived(deposit(s, amount, asset, receipt, finalized)))
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysAwardNoticesArePrivateCaseNotices(deposit(s, amount, asset, receipt, finalized)))
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysCommitmentNotified(deposit(s, amount, asset, receipt, finalized)))
-  ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysPaidNoticeOnlyWhenPaid(deposit(s, amount, asset, receipt, finalized)))
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysPaidNotified(deposit(s, amount, asset, receipt, finalized)))
+  ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysPaidNoticeOnlyWhenPaid(deposit(s, amount, asset, receipt, finalized)))
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> stepVaultReservationNeedsCommitment(s, "deposit", deposit(s, amount, asset, receipt, finalized)))
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> stepDirectPaymentNeedsFinancialApprover(s, "deposit", deposit(s, amount, asset, receipt, finalized)))
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> stepAuthorizationFollowsDisplay(s, "deposit", deposit(s, amount, asset, receipt, finalized)))
@@ -39,23 +39,23 @@ lemma deposit_ensures(s: PrivateAward, amount: seq<int>, asset: string, receipt:
 
 // The snapshot is the vault's own free and reserved total, so the cover it leaves is the vault's free amount.
 lemma observeFunds_ensures(s: PrivateAward, observedAt: int)
+  ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> alwaysVaultAwardReserved(observeFunds(s, observedAt)))
   ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> alwaysHoldsKeepCaseRules(observeFunds(s, observedAt)))
   ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> alwaysFundsSnapshotObserved(observeFunds(s, observedAt)))
+  ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> alwaysCaseRevisionsCounted(observeFunds(s, observedAt)))
+  ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> alwaysVaultTargetMatchesAward(observeFunds(s, observedAt)))
   ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> alwaysBountyReserveIsVaultReserve(observeFunds(s, observedAt)))
   ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> alwaysBountyCoverIsVaultFree(observeFunds(s, observedAt)))
   ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> alwaysCoverAmountsValid(observeFunds(s, observedAt)))
-  ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> alwaysVaultAwardReserved(observeFunds(s, observedAt)))
-  ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> alwaysCaseRevisionsCounted(observeFunds(s, observedAt)))
-  ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> alwaysVaultTargetMatchesAward(observeFunds(s, observedAt)))
-  ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> alwaysNothingAuthorizedBeforeAdmission(observeFunds(s, observedAt)))
   ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> alwaysDirectJournalBound(observeFunds(s, observedAt)))
+  ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> alwaysNothingAuthorizedBeforeAdmission(observeFunds(s, observedAt)))
   ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> alwaysShownAmountsExact(observeFunds(s, observedAt)))
   ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> alwaysCommittedWithinTerms(observeFunds(s, observedAt)))
   ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> alwaysShownCaseReceived(observeFunds(s, observedAt)))
   ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> alwaysAwardNoticesArePrivateCaseNotices(observeFunds(s, observedAt)))
   ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> alwaysCommitmentNotified(observeFunds(s, observedAt)))
-  ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> alwaysPaidNoticeOnlyWhenPaid(observeFunds(s, observedAt)))
   ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> alwaysPaidNotified(observeFunds(s, observedAt)))
+  ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> alwaysPaidNoticeOnlyWhenPaid(observeFunds(s, observedAt)))
   ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> stepVaultReservationNeedsCommitment(s, "observeFunds", observeFunds(s, observedAt)))
   ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> stepDirectPaymentNeedsFinancialApprover(s, "observeFunds", observeFunds(s, observedAt)))
   ensures (inv(s) ==> canObserveFunds(s, observedAt) ==> stepAuthorizationFollowsDisplay(s, "observeFunds", observeFunds(s, observedAt)))
@@ -70,23 +70,23 @@ lemma observeFunds_ensures(s: PrivateAward, observedAt: int)
 
 // The clock and the route observation touch no hold, case or reserved total.
 lemma advanceClock_ensures(s: PrivateAward, nowMs: int)
+  ensures (inv(s) ==> canAdvanceClock(s, nowMs) ==> alwaysVaultAwardReserved(advanceClock(s, nowMs)))
   ensures (inv(s) ==> canAdvanceClock(s, nowMs) ==> alwaysHoldsKeepCaseRules(advanceClock(s, nowMs)))
   ensures (inv(s) ==> canAdvanceClock(s, nowMs) ==> alwaysFundsSnapshotObserved(advanceClock(s, nowMs)))
+  ensures (inv(s) ==> canAdvanceClock(s, nowMs) ==> alwaysCaseRevisionsCounted(advanceClock(s, nowMs)))
+  ensures (inv(s) ==> canAdvanceClock(s, nowMs) ==> alwaysVaultTargetMatchesAward(advanceClock(s, nowMs)))
   ensures (inv(s) ==> canAdvanceClock(s, nowMs) ==> alwaysBountyReserveIsVaultReserve(advanceClock(s, nowMs)))
   ensures (inv(s) ==> canAdvanceClock(s, nowMs) ==> alwaysBountyCoverIsVaultFree(advanceClock(s, nowMs)))
   ensures (inv(s) ==> canAdvanceClock(s, nowMs) ==> alwaysCoverAmountsValid(advanceClock(s, nowMs)))
-  ensures (inv(s) ==> canAdvanceClock(s, nowMs) ==> alwaysVaultAwardReserved(advanceClock(s, nowMs)))
-  ensures (inv(s) ==> canAdvanceClock(s, nowMs) ==> alwaysCaseRevisionsCounted(advanceClock(s, nowMs)))
-  ensures (inv(s) ==> canAdvanceClock(s, nowMs) ==> alwaysVaultTargetMatchesAward(advanceClock(s, nowMs)))
-  ensures (inv(s) ==> canAdvanceClock(s, nowMs) ==> alwaysNothingAuthorizedBeforeAdmission(advanceClock(s, nowMs)))
   ensures (inv(s) ==> canAdvanceClock(s, nowMs) ==> alwaysDirectJournalBound(advanceClock(s, nowMs)))
+  ensures (inv(s) ==> canAdvanceClock(s, nowMs) ==> alwaysNothingAuthorizedBeforeAdmission(advanceClock(s, nowMs)))
   ensures (inv(s) ==> canAdvanceClock(s, nowMs) ==> alwaysShownAmountsExact(advanceClock(s, nowMs)))
   ensures (inv(s) ==> canAdvanceClock(s, nowMs) ==> alwaysCommittedWithinTerms(advanceClock(s, nowMs)))
   ensures (inv(s) ==> canAdvanceClock(s, nowMs) ==> alwaysShownCaseReceived(advanceClock(s, nowMs)))
   ensures (inv(s) ==> canAdvanceClock(s, nowMs) ==> alwaysAwardNoticesArePrivateCaseNotices(advanceClock(s, nowMs)))
   ensures (inv(s) ==> canAdvanceClock(s, nowMs) ==> alwaysCommitmentNotified(advanceClock(s, nowMs)))
-  ensures (inv(s) ==> canAdvanceClock(s, nowMs) ==> alwaysPaidNoticeOnlyWhenPaid(advanceClock(s, nowMs)))
   ensures (inv(s) ==> canAdvanceClock(s, nowMs) ==> alwaysPaidNotified(advanceClock(s, nowMs)))
+  ensures (inv(s) ==> canAdvanceClock(s, nowMs) ==> alwaysPaidNoticeOnlyWhenPaid(advanceClock(s, nowMs)))
   ensures (inv(s) ==> canAdvanceClock(s, nowMs) ==> stepVaultReservationNeedsCommitment(s, "advanceClock", advanceClock(s, nowMs)))
   ensures (inv(s) ==> canAdvanceClock(s, nowMs) ==> stepDirectPaymentNeedsFinancialApprover(s, "advanceClock", advanceClock(s, nowMs)))
   ensures (inv(s) ==> canAdvanceClock(s, nowMs) ==> stepAuthorizationFollowsDisplay(s, "advanceClock", advanceClock(s, nowMs)))
@@ -98,23 +98,23 @@ lemma advanceClock_ensures(s: PrivateAward, nowMs: int)
 }
 
 lemma observeRoute_ensures(s: PrivateAward, route: security__bounty_RouteObservation)
+  ensures (inv(s) ==> canObserveRoute(s, route) ==> alwaysVaultAwardReserved(observeRoute(s, route)))
   ensures (inv(s) ==> canObserveRoute(s, route) ==> alwaysHoldsKeepCaseRules(observeRoute(s, route)))
   ensures (inv(s) ==> canObserveRoute(s, route) ==> alwaysFundsSnapshotObserved(observeRoute(s, route)))
+  ensures (inv(s) ==> canObserveRoute(s, route) ==> alwaysCaseRevisionsCounted(observeRoute(s, route)))
+  ensures (inv(s) ==> canObserveRoute(s, route) ==> alwaysVaultTargetMatchesAward(observeRoute(s, route)))
   ensures (inv(s) ==> canObserveRoute(s, route) ==> alwaysBountyReserveIsVaultReserve(observeRoute(s, route)))
   ensures (inv(s) ==> canObserveRoute(s, route) ==> alwaysBountyCoverIsVaultFree(observeRoute(s, route)))
   ensures (inv(s) ==> canObserveRoute(s, route) ==> alwaysCoverAmountsValid(observeRoute(s, route)))
-  ensures (inv(s) ==> canObserveRoute(s, route) ==> alwaysVaultAwardReserved(observeRoute(s, route)))
-  ensures (inv(s) ==> canObserveRoute(s, route) ==> alwaysCaseRevisionsCounted(observeRoute(s, route)))
-  ensures (inv(s) ==> canObserveRoute(s, route) ==> alwaysVaultTargetMatchesAward(observeRoute(s, route)))
-  ensures (inv(s) ==> canObserveRoute(s, route) ==> alwaysNothingAuthorizedBeforeAdmission(observeRoute(s, route)))
   ensures (inv(s) ==> canObserveRoute(s, route) ==> alwaysDirectJournalBound(observeRoute(s, route)))
+  ensures (inv(s) ==> canObserveRoute(s, route) ==> alwaysNothingAuthorizedBeforeAdmission(observeRoute(s, route)))
   ensures (inv(s) ==> canObserveRoute(s, route) ==> alwaysShownAmountsExact(observeRoute(s, route)))
   ensures (inv(s) ==> canObserveRoute(s, route) ==> alwaysCommittedWithinTerms(observeRoute(s, route)))
   ensures (inv(s) ==> canObserveRoute(s, route) ==> alwaysShownCaseReceived(observeRoute(s, route)))
   ensures (inv(s) ==> canObserveRoute(s, route) ==> alwaysAwardNoticesArePrivateCaseNotices(observeRoute(s, route)))
   ensures (inv(s) ==> canObserveRoute(s, route) ==> alwaysCommitmentNotified(observeRoute(s, route)))
-  ensures (inv(s) ==> canObserveRoute(s, route) ==> alwaysPaidNoticeOnlyWhenPaid(observeRoute(s, route)))
   ensures (inv(s) ==> canObserveRoute(s, route) ==> alwaysPaidNotified(observeRoute(s, route)))
+  ensures (inv(s) ==> canObserveRoute(s, route) ==> alwaysPaidNoticeOnlyWhenPaid(observeRoute(s, route)))
   ensures (inv(s) ==> canObserveRoute(s, route) ==> stepVaultReservationNeedsCommitment(s, "observeRoute", observeRoute(s, route)))
   ensures (inv(s) ==> canObserveRoute(s, route) ==> stepDirectPaymentNeedsFinancialApprover(s, "observeRoute", observeRoute(s, route)))
   ensures (inv(s) ==> canObserveRoute(s, route) ==> stepAuthorizationFollowsDisplay(s, "observeRoute", observeRoute(s, route)))
@@ -128,23 +128,23 @@ lemma observeRoute_ensures(s: PrivateAward, route: security__bounty_RouteObserva
 
 // A receipt, claim or link step changes only an unreceived case, which holds nothing and is never the shown case.
 lemma receive_ensures(s: PrivateAward, id: int, source: security__cases_ReceiptSource, terms: security__terms_ReceiptTerms, reportVersion: int)
+  ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> alwaysVaultAwardReserved(receive(s, id, source, terms, reportVersion)))
   ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> alwaysHoldsKeepCaseRules(receive(s, id, source, terms, reportVersion)))
   ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> alwaysFundsSnapshotObserved(receive(s, id, source, terms, reportVersion)))
+  ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> alwaysCaseRevisionsCounted(receive(s, id, source, terms, reportVersion)))
+  ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> alwaysVaultTargetMatchesAward(receive(s, id, source, terms, reportVersion)))
   ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> alwaysBountyReserveIsVaultReserve(receive(s, id, source, terms, reportVersion)))
   ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> alwaysBountyCoverIsVaultFree(receive(s, id, source, terms, reportVersion)))
   ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> alwaysCoverAmountsValid(receive(s, id, source, terms, reportVersion)))
-  ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> alwaysVaultAwardReserved(receive(s, id, source, terms, reportVersion)))
-  ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> alwaysCaseRevisionsCounted(receive(s, id, source, terms, reportVersion)))
-  ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> alwaysVaultTargetMatchesAward(receive(s, id, source, terms, reportVersion)))
-  ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> alwaysNothingAuthorizedBeforeAdmission(receive(s, id, source, terms, reportVersion)))
   ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> alwaysDirectJournalBound(receive(s, id, source, terms, reportVersion)))
+  ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> alwaysNothingAuthorizedBeforeAdmission(receive(s, id, source, terms, reportVersion)))
   ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> alwaysShownAmountsExact(receive(s, id, source, terms, reportVersion)))
   ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> alwaysCommittedWithinTerms(receive(s, id, source, terms, reportVersion)))
   ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> alwaysShownCaseReceived(receive(s, id, source, terms, reportVersion)))
   ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> alwaysAwardNoticesArePrivateCaseNotices(receive(s, id, source, terms, reportVersion)))
   ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> alwaysCommitmentNotified(receive(s, id, source, terms, reportVersion)))
-  ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> alwaysPaidNoticeOnlyWhenPaid(receive(s, id, source, terms, reportVersion)))
   ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> alwaysPaidNotified(receive(s, id, source, terms, reportVersion)))
+  ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> alwaysPaidNoticeOnlyWhenPaid(receive(s, id, source, terms, reportVersion)))
   ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> stepVaultReservationNeedsCommitment(s, "receive", receive(s, id, source, terms, reportVersion)))
   ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> stepDirectPaymentNeedsFinancialApprover(s, "receive", receive(s, id, source, terms, reportVersion)))
   ensures (inv(s) ==> canReceive(s, id, source, terms, reportVersion) ==> stepAuthorizationFollowsDisplay(s, "receive", receive(s, id, source, terms, reportVersion)))
@@ -203,23 +203,23 @@ lemma ReceivePart2(s: PrivateAward, id: int, source: security__cases_ReceiptSour
 }
 
 lemma claim_ensures(s: PrivateAward, id: int, by_: int)
+  ensures (inv(s) ==> canClaim(s, id, by_) ==> alwaysVaultAwardReserved(claim(s, id, by_)))
   ensures (inv(s) ==> canClaim(s, id, by_) ==> alwaysHoldsKeepCaseRules(claim(s, id, by_)))
   ensures (inv(s) ==> canClaim(s, id, by_) ==> alwaysFundsSnapshotObserved(claim(s, id, by_)))
+  ensures (inv(s) ==> canClaim(s, id, by_) ==> alwaysCaseRevisionsCounted(claim(s, id, by_)))
+  ensures (inv(s) ==> canClaim(s, id, by_) ==> alwaysVaultTargetMatchesAward(claim(s, id, by_)))
   ensures (inv(s) ==> canClaim(s, id, by_) ==> alwaysBountyReserveIsVaultReserve(claim(s, id, by_)))
   ensures (inv(s) ==> canClaim(s, id, by_) ==> alwaysBountyCoverIsVaultFree(claim(s, id, by_)))
   ensures (inv(s) ==> canClaim(s, id, by_) ==> alwaysCoverAmountsValid(claim(s, id, by_)))
-  ensures (inv(s) ==> canClaim(s, id, by_) ==> alwaysVaultAwardReserved(claim(s, id, by_)))
-  ensures (inv(s) ==> canClaim(s, id, by_) ==> alwaysCaseRevisionsCounted(claim(s, id, by_)))
-  ensures (inv(s) ==> canClaim(s, id, by_) ==> alwaysVaultTargetMatchesAward(claim(s, id, by_)))
-  ensures (inv(s) ==> canClaim(s, id, by_) ==> alwaysNothingAuthorizedBeforeAdmission(claim(s, id, by_)))
   ensures (inv(s) ==> canClaim(s, id, by_) ==> alwaysDirectJournalBound(claim(s, id, by_)))
+  ensures (inv(s) ==> canClaim(s, id, by_) ==> alwaysNothingAuthorizedBeforeAdmission(claim(s, id, by_)))
   ensures (inv(s) ==> canClaim(s, id, by_) ==> alwaysShownAmountsExact(claim(s, id, by_)))
   ensures (inv(s) ==> canClaim(s, id, by_) ==> alwaysCommittedWithinTerms(claim(s, id, by_)))
   ensures (inv(s) ==> canClaim(s, id, by_) ==> alwaysShownCaseReceived(claim(s, id, by_)))
   ensures (inv(s) ==> canClaim(s, id, by_) ==> alwaysAwardNoticesArePrivateCaseNotices(claim(s, id, by_)))
   ensures (inv(s) ==> canClaim(s, id, by_) ==> alwaysCommitmentNotified(claim(s, id, by_)))
-  ensures (inv(s) ==> canClaim(s, id, by_) ==> alwaysPaidNoticeOnlyWhenPaid(claim(s, id, by_)))
   ensures (inv(s) ==> canClaim(s, id, by_) ==> alwaysPaidNotified(claim(s, id, by_)))
+  ensures (inv(s) ==> canClaim(s, id, by_) ==> alwaysPaidNoticeOnlyWhenPaid(claim(s, id, by_)))
   ensures (inv(s) ==> canClaim(s, id, by_) ==> stepVaultReservationNeedsCommitment(s, "claim", claim(s, id, by_)))
   ensures (inv(s) ==> canClaim(s, id, by_) ==> stepDirectPaymentNeedsFinancialApprover(s, "claim", claim(s, id, by_)))
   ensures (inv(s) ==> canClaim(s, id, by_) ==> stepAuthorizationFollowsDisplay(s, "claim", claim(s, id, by_)))
@@ -276,23 +276,23 @@ lemma ClaimPart2(s: PrivateAward, id: int, by_: int)
 }
 
 lemma verifyLink_ensures(s: PrivateAward, id: int, by_: int, checkedEpoch: int, terms: security__terms_ReceiptTerms)
+  ensures (inv(s) ==> canVerifyLink(s, id, by_, checkedEpoch, terms) ==> alwaysVaultAwardReserved(verifyLink(s, id, by_, checkedEpoch, terms)))
   ensures (inv(s) ==> canVerifyLink(s, id, by_, checkedEpoch, terms) ==> alwaysHoldsKeepCaseRules(verifyLink(s, id, by_, checkedEpoch, terms)))
   ensures (inv(s) ==> canVerifyLink(s, id, by_, checkedEpoch, terms) ==> alwaysFundsSnapshotObserved(verifyLink(s, id, by_, checkedEpoch, terms)))
+  ensures (inv(s) ==> canVerifyLink(s, id, by_, checkedEpoch, terms) ==> alwaysCaseRevisionsCounted(verifyLink(s, id, by_, checkedEpoch, terms)))
+  ensures (inv(s) ==> canVerifyLink(s, id, by_, checkedEpoch, terms) ==> alwaysVaultTargetMatchesAward(verifyLink(s, id, by_, checkedEpoch, terms)))
   ensures (inv(s) ==> canVerifyLink(s, id, by_, checkedEpoch, terms) ==> alwaysBountyReserveIsVaultReserve(verifyLink(s, id, by_, checkedEpoch, terms)))
   ensures (inv(s) ==> canVerifyLink(s, id, by_, checkedEpoch, terms) ==> alwaysBountyCoverIsVaultFree(verifyLink(s, id, by_, checkedEpoch, terms)))
   ensures (inv(s) ==> canVerifyLink(s, id, by_, checkedEpoch, terms) ==> alwaysCoverAmountsValid(verifyLink(s, id, by_, checkedEpoch, terms)))
-  ensures (inv(s) ==> canVerifyLink(s, id, by_, checkedEpoch, terms) ==> alwaysVaultAwardReserved(verifyLink(s, id, by_, checkedEpoch, terms)))
-  ensures (inv(s) ==> canVerifyLink(s, id, by_, checkedEpoch, terms) ==> alwaysCaseRevisionsCounted(verifyLink(s, id, by_, checkedEpoch, terms)))
-  ensures (inv(s) ==> canVerifyLink(s, id, by_, checkedEpoch, terms) ==> alwaysVaultTargetMatchesAward(verifyLink(s, id, by_, checkedEpoch, terms)))
-  ensures (inv(s) ==> canVerifyLink(s, id, by_, checkedEpoch, terms) ==> alwaysNothingAuthorizedBeforeAdmission(verifyLink(s, id, by_, checkedEpoch, terms)))
   ensures (inv(s) ==> canVerifyLink(s, id, by_, checkedEpoch, terms) ==> alwaysDirectJournalBound(verifyLink(s, id, by_, checkedEpoch, terms)))
+  ensures (inv(s) ==> canVerifyLink(s, id, by_, checkedEpoch, terms) ==> alwaysNothingAuthorizedBeforeAdmission(verifyLink(s, id, by_, checkedEpoch, terms)))
   ensures (inv(s) ==> canVerifyLink(s, id, by_, checkedEpoch, terms) ==> alwaysShownAmountsExact(verifyLink(s, id, by_, checkedEpoch, terms)))
   ensures (inv(s) ==> canVerifyLink(s, id, by_, checkedEpoch, terms) ==> alwaysCommittedWithinTerms(verifyLink(s, id, by_, checkedEpoch, terms)))
   ensures (inv(s) ==> canVerifyLink(s, id, by_, checkedEpoch, terms) ==> alwaysShownCaseReceived(verifyLink(s, id, by_, checkedEpoch, terms)))
   ensures (inv(s) ==> canVerifyLink(s, id, by_, checkedEpoch, terms) ==> alwaysAwardNoticesArePrivateCaseNotices(verifyLink(s, id, by_, checkedEpoch, terms)))
   ensures (inv(s) ==> canVerifyLink(s, id, by_, checkedEpoch, terms) ==> alwaysCommitmentNotified(verifyLink(s, id, by_, checkedEpoch, terms)))
-  ensures (inv(s) ==> canVerifyLink(s, id, by_, checkedEpoch, terms) ==> alwaysPaidNoticeOnlyWhenPaid(verifyLink(s, id, by_, checkedEpoch, terms)))
   ensures (inv(s) ==> canVerifyLink(s, id, by_, checkedEpoch, terms) ==> alwaysPaidNotified(verifyLink(s, id, by_, checkedEpoch, terms)))
+  ensures (inv(s) ==> canVerifyLink(s, id, by_, checkedEpoch, terms) ==> alwaysPaidNoticeOnlyWhenPaid(verifyLink(s, id, by_, checkedEpoch, terms)))
   ensures (inv(s) ==> canVerifyLink(s, id, by_, checkedEpoch, terms) ==> stepVaultReservationNeedsCommitment(s, "verifyLink", verifyLink(s, id, by_, checkedEpoch, terms)))
   ensures (inv(s) ==> canVerifyLink(s, id, by_, checkedEpoch, terms) ==> stepDirectPaymentNeedsFinancialApprover(s, "verifyLink", verifyLink(s, id, by_, checkedEpoch, terms)))
   ensures (inv(s) ==> canVerifyLink(s, id, by_, checkedEpoch, terms) ==> stepAuthorizationFollowsDisplay(s, "verifyLink", verifyLink(s, id, by_, checkedEpoch, terms)))
@@ -349,23 +349,23 @@ lemma VerifyLinkPart2(s: PrivateAward, id: int, by_: int, checkedEpoch: int, ter
 }
 
 lemma rejectLink_ensures(s: PrivateAward, id: int, by_: int, checkedEpoch: int)
+  ensures (inv(s) ==> canRejectLink(s, id, by_, checkedEpoch) ==> alwaysVaultAwardReserved(rejectLink(s, id, by_, checkedEpoch)))
   ensures (inv(s) ==> canRejectLink(s, id, by_, checkedEpoch) ==> alwaysHoldsKeepCaseRules(rejectLink(s, id, by_, checkedEpoch)))
   ensures (inv(s) ==> canRejectLink(s, id, by_, checkedEpoch) ==> alwaysFundsSnapshotObserved(rejectLink(s, id, by_, checkedEpoch)))
+  ensures (inv(s) ==> canRejectLink(s, id, by_, checkedEpoch) ==> alwaysCaseRevisionsCounted(rejectLink(s, id, by_, checkedEpoch)))
+  ensures (inv(s) ==> canRejectLink(s, id, by_, checkedEpoch) ==> alwaysVaultTargetMatchesAward(rejectLink(s, id, by_, checkedEpoch)))
   ensures (inv(s) ==> canRejectLink(s, id, by_, checkedEpoch) ==> alwaysBountyReserveIsVaultReserve(rejectLink(s, id, by_, checkedEpoch)))
   ensures (inv(s) ==> canRejectLink(s, id, by_, checkedEpoch) ==> alwaysBountyCoverIsVaultFree(rejectLink(s, id, by_, checkedEpoch)))
   ensures (inv(s) ==> canRejectLink(s, id, by_, checkedEpoch) ==> alwaysCoverAmountsValid(rejectLink(s, id, by_, checkedEpoch)))
-  ensures (inv(s) ==> canRejectLink(s, id, by_, checkedEpoch) ==> alwaysVaultAwardReserved(rejectLink(s, id, by_, checkedEpoch)))
-  ensures (inv(s) ==> canRejectLink(s, id, by_, checkedEpoch) ==> alwaysCaseRevisionsCounted(rejectLink(s, id, by_, checkedEpoch)))
-  ensures (inv(s) ==> canRejectLink(s, id, by_, checkedEpoch) ==> alwaysVaultTargetMatchesAward(rejectLink(s, id, by_, checkedEpoch)))
-  ensures (inv(s) ==> canRejectLink(s, id, by_, checkedEpoch) ==> alwaysNothingAuthorizedBeforeAdmission(rejectLink(s, id, by_, checkedEpoch)))
   ensures (inv(s) ==> canRejectLink(s, id, by_, checkedEpoch) ==> alwaysDirectJournalBound(rejectLink(s, id, by_, checkedEpoch)))
+  ensures (inv(s) ==> canRejectLink(s, id, by_, checkedEpoch) ==> alwaysNothingAuthorizedBeforeAdmission(rejectLink(s, id, by_, checkedEpoch)))
   ensures (inv(s) ==> canRejectLink(s, id, by_, checkedEpoch) ==> alwaysShownAmountsExact(rejectLink(s, id, by_, checkedEpoch)))
   ensures (inv(s) ==> canRejectLink(s, id, by_, checkedEpoch) ==> alwaysCommittedWithinTerms(rejectLink(s, id, by_, checkedEpoch)))
   ensures (inv(s) ==> canRejectLink(s, id, by_, checkedEpoch) ==> alwaysShownCaseReceived(rejectLink(s, id, by_, checkedEpoch)))
   ensures (inv(s) ==> canRejectLink(s, id, by_, checkedEpoch) ==> alwaysAwardNoticesArePrivateCaseNotices(rejectLink(s, id, by_, checkedEpoch)))
   ensures (inv(s) ==> canRejectLink(s, id, by_, checkedEpoch) ==> alwaysCommitmentNotified(rejectLink(s, id, by_, checkedEpoch)))
-  ensures (inv(s) ==> canRejectLink(s, id, by_, checkedEpoch) ==> alwaysPaidNoticeOnlyWhenPaid(rejectLink(s, id, by_, checkedEpoch)))
   ensures (inv(s) ==> canRejectLink(s, id, by_, checkedEpoch) ==> alwaysPaidNotified(rejectLink(s, id, by_, checkedEpoch)))
+  ensures (inv(s) ==> canRejectLink(s, id, by_, checkedEpoch) ==> alwaysPaidNoticeOnlyWhenPaid(rejectLink(s, id, by_, checkedEpoch)))
   ensures (inv(s) ==> canRejectLink(s, id, by_, checkedEpoch) ==> stepVaultReservationNeedsCommitment(s, "rejectLink", rejectLink(s, id, by_, checkedEpoch)))
   ensures (inv(s) ==> canRejectLink(s, id, by_, checkedEpoch) ==> stepDirectPaymentNeedsFinancialApprover(s, "rejectLink", rejectLink(s, id, by_, checkedEpoch)))
   ensures (inv(s) ==> canRejectLink(s, id, by_, checkedEpoch) ==> stepAuthorizationFollowsDisplay(s, "rejectLink", rejectLink(s, id, by_, checkedEpoch)))
@@ -424,23 +424,23 @@ lemma RejectLinkPart2(s: PrivateAward, id: int, by_: int, checkedEpoch: int)
 }
 
 lemma recordAttested_ensures(s: PrivateAward, id: int, by_: int, checkedEpoch: int, terms: security__terms_ReceiptTerms, confirmed: bool)
+  ensures (inv(s) ==> canRecordAttested(s, id, by_, checkedEpoch, terms, confirmed) ==> alwaysVaultAwardReserved(recordAttested(s, id, by_, checkedEpoch, terms, confirmed)))
   ensures (inv(s) ==> canRecordAttested(s, id, by_, checkedEpoch, terms, confirmed) ==> alwaysHoldsKeepCaseRules(recordAttested(s, id, by_, checkedEpoch, terms, confirmed)))
   ensures (inv(s) ==> canRecordAttested(s, id, by_, checkedEpoch, terms, confirmed) ==> alwaysFundsSnapshotObserved(recordAttested(s, id, by_, checkedEpoch, terms, confirmed)))
+  ensures (inv(s) ==> canRecordAttested(s, id, by_, checkedEpoch, terms, confirmed) ==> alwaysCaseRevisionsCounted(recordAttested(s, id, by_, checkedEpoch, terms, confirmed)))
+  ensures (inv(s) ==> canRecordAttested(s, id, by_, checkedEpoch, terms, confirmed) ==> alwaysVaultTargetMatchesAward(recordAttested(s, id, by_, checkedEpoch, terms, confirmed)))
   ensures (inv(s) ==> canRecordAttested(s, id, by_, checkedEpoch, terms, confirmed) ==> alwaysBountyReserveIsVaultReserve(recordAttested(s, id, by_, checkedEpoch, terms, confirmed)))
   ensures (inv(s) ==> canRecordAttested(s, id, by_, checkedEpoch, terms, confirmed) ==> alwaysBountyCoverIsVaultFree(recordAttested(s, id, by_, checkedEpoch, terms, confirmed)))
   ensures (inv(s) ==> canRecordAttested(s, id, by_, checkedEpoch, terms, confirmed) ==> alwaysCoverAmountsValid(recordAttested(s, id, by_, checkedEpoch, terms, confirmed)))
-  ensures (inv(s) ==> canRecordAttested(s, id, by_, checkedEpoch, terms, confirmed) ==> alwaysVaultAwardReserved(recordAttested(s, id, by_, checkedEpoch, terms, confirmed)))
-  ensures (inv(s) ==> canRecordAttested(s, id, by_, checkedEpoch, terms, confirmed) ==> alwaysCaseRevisionsCounted(recordAttested(s, id, by_, checkedEpoch, terms, confirmed)))
-  ensures (inv(s) ==> canRecordAttested(s, id, by_, checkedEpoch, terms, confirmed) ==> alwaysVaultTargetMatchesAward(recordAttested(s, id, by_, checkedEpoch, terms, confirmed)))
-  ensures (inv(s) ==> canRecordAttested(s, id, by_, checkedEpoch, terms, confirmed) ==> alwaysNothingAuthorizedBeforeAdmission(recordAttested(s, id, by_, checkedEpoch, terms, confirmed)))
   ensures (inv(s) ==> canRecordAttested(s, id, by_, checkedEpoch, terms, confirmed) ==> alwaysDirectJournalBound(recordAttested(s, id, by_, checkedEpoch, terms, confirmed)))
+  ensures (inv(s) ==> canRecordAttested(s, id, by_, checkedEpoch, terms, confirmed) ==> alwaysNothingAuthorizedBeforeAdmission(recordAttested(s, id, by_, checkedEpoch, terms, confirmed)))
   ensures (inv(s) ==> canRecordAttested(s, id, by_, checkedEpoch, terms, confirmed) ==> alwaysShownAmountsExact(recordAttested(s, id, by_, checkedEpoch, terms, confirmed)))
   ensures (inv(s) ==> canRecordAttested(s, id, by_, checkedEpoch, terms, confirmed) ==> alwaysCommittedWithinTerms(recordAttested(s, id, by_, checkedEpoch, terms, confirmed)))
   ensures (inv(s) ==> canRecordAttested(s, id, by_, checkedEpoch, terms, confirmed) ==> alwaysShownCaseReceived(recordAttested(s, id, by_, checkedEpoch, terms, confirmed)))
   ensures (inv(s) ==> canRecordAttested(s, id, by_, checkedEpoch, terms, confirmed) ==> alwaysAwardNoticesArePrivateCaseNotices(recordAttested(s, id, by_, checkedEpoch, terms, confirmed)))
   ensures (inv(s) ==> canRecordAttested(s, id, by_, checkedEpoch, terms, confirmed) ==> alwaysCommitmentNotified(recordAttested(s, id, by_, checkedEpoch, terms, confirmed)))
-  ensures (inv(s) ==> canRecordAttested(s, id, by_, checkedEpoch, terms, confirmed) ==> alwaysPaidNoticeOnlyWhenPaid(recordAttested(s, id, by_, checkedEpoch, terms, confirmed)))
   ensures (inv(s) ==> canRecordAttested(s, id, by_, checkedEpoch, terms, confirmed) ==> alwaysPaidNotified(recordAttested(s, id, by_, checkedEpoch, terms, confirmed)))
+  ensures (inv(s) ==> canRecordAttested(s, id, by_, checkedEpoch, terms, confirmed) ==> alwaysPaidNoticeOnlyWhenPaid(recordAttested(s, id, by_, checkedEpoch, terms, confirmed)))
   ensures (inv(s) ==> canRecordAttested(s, id, by_, checkedEpoch, terms, confirmed) ==> stepVaultReservationNeedsCommitment(s, "recordAttested", recordAttested(s, id, by_, checkedEpoch, terms, confirmed)))
   ensures (inv(s) ==> canRecordAttested(s, id, by_, checkedEpoch, terms, confirmed) ==> stepDirectPaymentNeedsFinancialApprover(s, "recordAttested", recordAttested(s, id, by_, checkedEpoch, terms, confirmed)))
   ensures (inv(s) ==> canRecordAttested(s, id, by_, checkedEpoch, terms, confirmed) ==> stepAuthorizationFollowsDisplay(s, "recordAttested", recordAttested(s, id, by_, checkedEpoch, terms, confirmed)))
@@ -497,23 +497,23 @@ lemma RecordAttestedPart2(s: PrivateAward, id: int, by_: int, checkedEpoch: int,
 }
 
 lemma settleClaim_ensures(s: PrivateAward, id: int, by_: int, listed: bool, terms: security__terms_ReceiptTerms)
+  ensures (inv(s) ==> canSettleClaim(s, id, by_, listed, terms) ==> alwaysVaultAwardReserved(settleClaim(s, id, by_, listed, terms)))
   ensures (inv(s) ==> canSettleClaim(s, id, by_, listed, terms) ==> alwaysHoldsKeepCaseRules(settleClaim(s, id, by_, listed, terms)))
   ensures (inv(s) ==> canSettleClaim(s, id, by_, listed, terms) ==> alwaysFundsSnapshotObserved(settleClaim(s, id, by_, listed, terms)))
+  ensures (inv(s) ==> canSettleClaim(s, id, by_, listed, terms) ==> alwaysCaseRevisionsCounted(settleClaim(s, id, by_, listed, terms)))
+  ensures (inv(s) ==> canSettleClaim(s, id, by_, listed, terms) ==> alwaysVaultTargetMatchesAward(settleClaim(s, id, by_, listed, terms)))
   ensures (inv(s) ==> canSettleClaim(s, id, by_, listed, terms) ==> alwaysBountyReserveIsVaultReserve(settleClaim(s, id, by_, listed, terms)))
   ensures (inv(s) ==> canSettleClaim(s, id, by_, listed, terms) ==> alwaysBountyCoverIsVaultFree(settleClaim(s, id, by_, listed, terms)))
   ensures (inv(s) ==> canSettleClaim(s, id, by_, listed, terms) ==> alwaysCoverAmountsValid(settleClaim(s, id, by_, listed, terms)))
-  ensures (inv(s) ==> canSettleClaim(s, id, by_, listed, terms) ==> alwaysVaultAwardReserved(settleClaim(s, id, by_, listed, terms)))
-  ensures (inv(s) ==> canSettleClaim(s, id, by_, listed, terms) ==> alwaysCaseRevisionsCounted(settleClaim(s, id, by_, listed, terms)))
-  ensures (inv(s) ==> canSettleClaim(s, id, by_, listed, terms) ==> alwaysVaultTargetMatchesAward(settleClaim(s, id, by_, listed, terms)))
-  ensures (inv(s) ==> canSettleClaim(s, id, by_, listed, terms) ==> alwaysNothingAuthorizedBeforeAdmission(settleClaim(s, id, by_, listed, terms)))
   ensures (inv(s) ==> canSettleClaim(s, id, by_, listed, terms) ==> alwaysDirectJournalBound(settleClaim(s, id, by_, listed, terms)))
+  ensures (inv(s) ==> canSettleClaim(s, id, by_, listed, terms) ==> alwaysNothingAuthorizedBeforeAdmission(settleClaim(s, id, by_, listed, terms)))
   ensures (inv(s) ==> canSettleClaim(s, id, by_, listed, terms) ==> alwaysShownAmountsExact(settleClaim(s, id, by_, listed, terms)))
   ensures (inv(s) ==> canSettleClaim(s, id, by_, listed, terms) ==> alwaysCommittedWithinTerms(settleClaim(s, id, by_, listed, terms)))
   ensures (inv(s) ==> canSettleClaim(s, id, by_, listed, terms) ==> alwaysShownCaseReceived(settleClaim(s, id, by_, listed, terms)))
   ensures (inv(s) ==> canSettleClaim(s, id, by_, listed, terms) ==> alwaysAwardNoticesArePrivateCaseNotices(settleClaim(s, id, by_, listed, terms)))
   ensures (inv(s) ==> canSettleClaim(s, id, by_, listed, terms) ==> alwaysCommitmentNotified(settleClaim(s, id, by_, listed, terms)))
-  ensures (inv(s) ==> canSettleClaim(s, id, by_, listed, terms) ==> alwaysPaidNoticeOnlyWhenPaid(settleClaim(s, id, by_, listed, terms)))
   ensures (inv(s) ==> canSettleClaim(s, id, by_, listed, terms) ==> alwaysPaidNotified(settleClaim(s, id, by_, listed, terms)))
+  ensures (inv(s) ==> canSettleClaim(s, id, by_, listed, terms) ==> alwaysPaidNoticeOnlyWhenPaid(settleClaim(s, id, by_, listed, terms)))
   ensures (inv(s) ==> canSettleClaim(s, id, by_, listed, terms) ==> stepVaultReservationNeedsCommitment(s, "settleClaim", settleClaim(s, id, by_, listed, terms)))
   ensures (inv(s) ==> canSettleClaim(s, id, by_, listed, terms) ==> stepDirectPaymentNeedsFinancialApprover(s, "settleClaim", settleClaim(s, id, by_, listed, terms)))
   ensures (inv(s) ==> canSettleClaim(s, id, by_, listed, terms) ==> stepAuthorizationFollowsDisplay(s, "settleClaim", settleClaim(s, id, by_, listed, terms)))
@@ -547,6 +547,33 @@ lemma SettleClaimPart1(s: PrivateAward, id: int, by_: int, listed: bool, terms: 
   assert !security__cases_committed(c) && !c.relatedReview.ReviewPending?;
 }
 
+lemma SettleClaimPart2Always(s: PrivateAward, id: int, by_: int, listed: bool, terms: security__terms_ReceiptTerms)
+  requires inv(s) && canSettleClaim(s, id, by_, listed, terms)
+  ensures alwaysShownAmountsExact(settleClaim(s, id, by_, listed, terms))
+  ensures alwaysCommittedWithinTerms(settleClaim(s, id, by_, listed, terms))
+  ensures alwaysShownCaseReceived(settleClaim(s, id, by_, listed, terms))
+  ensures alwaysAwardNoticesArePrivateCaseNotices(settleClaim(s, id, by_, listed, terms))
+  ensures alwaysCommitmentNotified(settleClaim(s, id, by_, listed, terms))
+  ensures alwaysPaidNoticeOnlyWhenPaid(settleClaim(s, id, by_, listed, terms))
+  ensures alwaysPaidNotified(settleClaim(s, id, by_, listed, terms))
+{
+  var c := caseOf(s, id);
+  assert id in security__bounty_caseIds;
+  CaseRulesOf(s.bounty, id);
+  assert c.revision >= 0;
+  assert !security__cases_committed(c) && !c.relatedReview.ReviewPending?;
+  assert s.shown.caseId > 0 ==> s.shown.caseId != id;
+}
+
+lemma SettleClaimPart2Steps(s: PrivateAward, id: int, by_: int, listed: bool, terms: security__terms_ReceiptTerms)
+  requires inv(s) && canSettleClaim(s, id, by_, listed, terms)
+  ensures stepVaultReservationNeedsCommitment(s, "settleClaim", settleClaim(s, id, by_, listed, terms))
+  ensures stepDirectPaymentNeedsFinancialApprover(s, "settleClaim", settleClaim(s, id, by_, listed, terms))
+  ensures stepAuthorizationFollowsDisplay(s, "settleClaim", settleClaim(s, id, by_, listed, terms))
+  ensures stepNoticesPermanent(s, settleClaim(s, id, by_, listed, terms))
+{
+}
+
 lemma SettleClaimPart2(s: PrivateAward, id: int, by_: int, listed: bool, terms: security__terms_ReceiptTerms)
   requires inv(s) && canSettleClaim(s, id, by_, listed, terms)
   ensures alwaysShownAmountsExact(settleClaim(s, id, by_, listed, terms))
@@ -561,33 +588,30 @@ lemma SettleClaimPart2(s: PrivateAward, id: int, by_: int, listed: bool, terms: 
   ensures stepAuthorizationFollowsDisplay(s, "settleClaim", settleClaim(s, id, by_, listed, terms))
   ensures stepNoticesPermanent(s, settleClaim(s, id, by_, listed, terms))
 {
-  var c := caseOf(s, id);
-  assert id in security__bounty_caseIds;
-  CaseRulesOf(s.bounty, id);
-  assert c.revision >= 0;
-  assert !security__cases_committed(c) && !c.relatedReview.ReviewPending?;
-  assert s.shown.caseId > 0 ==> s.shown.caseId != id;
+  hide *;
+  SettleClaimPart2Always(s, id, by_, listed, terms);
+  SettleClaimPart2Steps(s, id, by_, listed, terms);
 }
 
 // A new snapshot has a later epoch than every case's, so a direct authorization stays within the current epoch.
 lemma observeAuthority_ensures(s: PrivateAward, snapshot: security__cases_Authority)
+  ensures (inv(s) ==> canObserveAuthority(s, snapshot) ==> alwaysVaultAwardReserved(observeAuthority(s, snapshot)))
   ensures (inv(s) ==> canObserveAuthority(s, snapshot) ==> alwaysHoldsKeepCaseRules(observeAuthority(s, snapshot)))
   ensures (inv(s) ==> canObserveAuthority(s, snapshot) ==> alwaysFundsSnapshotObserved(observeAuthority(s, snapshot)))
+  ensures (inv(s) ==> canObserveAuthority(s, snapshot) ==> alwaysCaseRevisionsCounted(observeAuthority(s, snapshot)))
+  ensures (inv(s) ==> canObserveAuthority(s, snapshot) ==> alwaysVaultTargetMatchesAward(observeAuthority(s, snapshot)))
   ensures (inv(s) ==> canObserveAuthority(s, snapshot) ==> alwaysBountyReserveIsVaultReserve(observeAuthority(s, snapshot)))
   ensures (inv(s) ==> canObserveAuthority(s, snapshot) ==> alwaysBountyCoverIsVaultFree(observeAuthority(s, snapshot)))
   ensures (inv(s) ==> canObserveAuthority(s, snapshot) ==> alwaysCoverAmountsValid(observeAuthority(s, snapshot)))
-  ensures (inv(s) ==> canObserveAuthority(s, snapshot) ==> alwaysVaultAwardReserved(observeAuthority(s, snapshot)))
-  ensures (inv(s) ==> canObserveAuthority(s, snapshot) ==> alwaysCaseRevisionsCounted(observeAuthority(s, snapshot)))
-  ensures (inv(s) ==> canObserveAuthority(s, snapshot) ==> alwaysVaultTargetMatchesAward(observeAuthority(s, snapshot)))
-  ensures (inv(s) ==> canObserveAuthority(s, snapshot) ==> alwaysNothingAuthorizedBeforeAdmission(observeAuthority(s, snapshot)))
   ensures (inv(s) ==> canObserveAuthority(s, snapshot) ==> alwaysDirectJournalBound(observeAuthority(s, snapshot)))
+  ensures (inv(s) ==> canObserveAuthority(s, snapshot) ==> alwaysNothingAuthorizedBeforeAdmission(observeAuthority(s, snapshot)))
   ensures (inv(s) ==> canObserveAuthority(s, snapshot) ==> alwaysShownAmountsExact(observeAuthority(s, snapshot)))
   ensures (inv(s) ==> canObserveAuthority(s, snapshot) ==> alwaysCommittedWithinTerms(observeAuthority(s, snapshot)))
   ensures (inv(s) ==> canObserveAuthority(s, snapshot) ==> alwaysShownCaseReceived(observeAuthority(s, snapshot)))
   ensures (inv(s) ==> canObserveAuthority(s, snapshot) ==> alwaysAwardNoticesArePrivateCaseNotices(observeAuthority(s, snapshot)))
   ensures (inv(s) ==> canObserveAuthority(s, snapshot) ==> alwaysCommitmentNotified(observeAuthority(s, snapshot)))
-  ensures (inv(s) ==> canObserveAuthority(s, snapshot) ==> alwaysPaidNoticeOnlyWhenPaid(observeAuthority(s, snapshot)))
   ensures (inv(s) ==> canObserveAuthority(s, snapshot) ==> alwaysPaidNotified(observeAuthority(s, snapshot)))
+  ensures (inv(s) ==> canObserveAuthority(s, snapshot) ==> alwaysPaidNoticeOnlyWhenPaid(observeAuthority(s, snapshot)))
   ensures (inv(s) ==> canObserveAuthority(s, snapshot) ==> stepVaultReservationNeedsCommitment(s, "observeAuthority", observeAuthority(s, snapshot)))
   ensures (inv(s) ==> canObserveAuthority(s, snapshot) ==> stepDirectPaymentNeedsFinancialApprover(s, "observeAuthority", observeAuthority(s, snapshot)))
   ensures (inv(s) ==> canObserveAuthority(s, snapshot) ==> stepAuthorizationFollowsDisplay(s, "observeAuthority", observeAuthority(s, snapshot)))
@@ -641,58 +665,102 @@ lemma ObserveAuthorityPart2(s: PrivateAward, snapshot: security__cases_Authority
 }
 
 // A finding is decided only on an open receipt, which has neither a commitment nor a pending proposal.
+lemma DecidePart1(s: PrivateAward, id: int, by_: int, checkedEpoch: int, version: int, decision: security__cases_Decision)
+  requires inv(s) && canDecide(s, id, by_, checkedEpoch, version, decision)
+  ensures alwaysVaultAwardReserved(decide(s, id, by_, checkedEpoch, version, decision))
+  ensures alwaysHoldsKeepCaseRules(decide(s, id, by_, checkedEpoch, version, decision))
+  ensures alwaysFundsSnapshotObserved(decide(s, id, by_, checkedEpoch, version, decision))
+  ensures alwaysCaseRevisionsCounted(decide(s, id, by_, checkedEpoch, version, decision))
+  ensures alwaysVaultTargetMatchesAward(decide(s, id, by_, checkedEpoch, version, decision))
+  ensures alwaysBountyReserveIsVaultReserve(decide(s, id, by_, checkedEpoch, version, decision))
+  ensures alwaysBountyCoverIsVaultFree(decide(s, id, by_, checkedEpoch, version, decision))
+  ensures alwaysCoverAmountsValid(decide(s, id, by_, checkedEpoch, version, decision))
+  ensures alwaysDirectJournalBound(decide(s, id, by_, checkedEpoch, version, decision))
+  ensures alwaysNothingAuthorizedBeforeAdmission(decide(s, id, by_, checkedEpoch, version, decision))
+{
+  security__bounty_decide_ensures(s.bounty, id, by_, checkedEpoch, version, decision);
+  var c := caseOf(s, id);
+  assert id in security__bounty_caseIds;
+  CaseRulesOf(s.bounty, id);
+  assert c.revision >= 0;
+  assert !security__cases_committed(c) && !c.relatedReview.ReviewPending?;
+}
+
+lemma DecidePart2Always(s: PrivateAward, id: int, by_: int, checkedEpoch: int, version: int, decision: security__cases_Decision)
+  requires inv(s) && canDecide(s, id, by_, checkedEpoch, version, decision)
+  ensures alwaysShownAmountsExact(decide(s, id, by_, checkedEpoch, version, decision))
+  ensures alwaysCommittedWithinTerms(decide(s, id, by_, checkedEpoch, version, decision))
+  ensures alwaysShownCaseReceived(decide(s, id, by_, checkedEpoch, version, decision))
+  ensures alwaysAwardNoticesArePrivateCaseNotices(decide(s, id, by_, checkedEpoch, version, decision))
+  ensures alwaysCommitmentNotified(decide(s, id, by_, checkedEpoch, version, decision))
+  ensures alwaysPaidNotified(decide(s, id, by_, checkedEpoch, version, decision))
+  ensures alwaysPaidNoticeOnlyWhenPaid(decide(s, id, by_, checkedEpoch, version, decision))
+{
+  var c := caseOf(s, id);
+  assert id in security__bounty_caseIds;
+  CaseRulesOf(s.bounty, id);
+  assert !security__cases_committed(c) && !c.relatedReview.ReviewPending?;
+}
+
+lemma DecidePart2Steps(s: PrivateAward, id: int, by_: int, checkedEpoch: int, version: int, decision: security__cases_Decision)
+  requires inv(s) && canDecide(s, id, by_, checkedEpoch, version, decision)
+  ensures stepVaultReservationNeedsCommitment(s, "decide", decide(s, id, by_, checkedEpoch, version, decision))
+  ensures stepDirectPaymentNeedsFinancialApprover(s, "decide", decide(s, id, by_, checkedEpoch, version, decision))
+  ensures stepAuthorizationFollowsDisplay(s, "decide", decide(s, id, by_, checkedEpoch, version, decision))
+  ensures stepNoticesPermanent(s, decide(s, id, by_, checkedEpoch, version, decision))
+{
+}
+
 lemma decide_ensures(s: PrivateAward, id: int, by_: int, checkedEpoch: int, version: int, decision: security__cases_Decision)
+  ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysVaultAwardReserved(decide(s, id, by_, checkedEpoch, version, decision)))
   ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysHoldsKeepCaseRules(decide(s, id, by_, checkedEpoch, version, decision)))
   ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysFundsSnapshotObserved(decide(s, id, by_, checkedEpoch, version, decision)))
+  ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysCaseRevisionsCounted(decide(s, id, by_, checkedEpoch, version, decision)))
+  ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysVaultTargetMatchesAward(decide(s, id, by_, checkedEpoch, version, decision)))
   ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysBountyReserveIsVaultReserve(decide(s, id, by_, checkedEpoch, version, decision)))
   ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysBountyCoverIsVaultFree(decide(s, id, by_, checkedEpoch, version, decision)))
   ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysCoverAmountsValid(decide(s, id, by_, checkedEpoch, version, decision)))
-  ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysVaultAwardReserved(decide(s, id, by_, checkedEpoch, version, decision)))
-  ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysCaseRevisionsCounted(decide(s, id, by_, checkedEpoch, version, decision)))
-  ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysVaultTargetMatchesAward(decide(s, id, by_, checkedEpoch, version, decision)))
-  ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysNothingAuthorizedBeforeAdmission(decide(s, id, by_, checkedEpoch, version, decision)))
   ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysDirectJournalBound(decide(s, id, by_, checkedEpoch, version, decision)))
+  ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysNothingAuthorizedBeforeAdmission(decide(s, id, by_, checkedEpoch, version, decision)))
   ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysShownAmountsExact(decide(s, id, by_, checkedEpoch, version, decision)))
   ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysCommittedWithinTerms(decide(s, id, by_, checkedEpoch, version, decision)))
   ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysShownCaseReceived(decide(s, id, by_, checkedEpoch, version, decision)))
   ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysAwardNoticesArePrivateCaseNotices(decide(s, id, by_, checkedEpoch, version, decision)))
   ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysCommitmentNotified(decide(s, id, by_, checkedEpoch, version, decision)))
-  ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysPaidNoticeOnlyWhenPaid(decide(s, id, by_, checkedEpoch, version, decision)))
   ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysPaidNotified(decide(s, id, by_, checkedEpoch, version, decision)))
+  ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> alwaysPaidNoticeOnlyWhenPaid(decide(s, id, by_, checkedEpoch, version, decision)))
   ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> stepVaultReservationNeedsCommitment(s, "decide", decide(s, id, by_, checkedEpoch, version, decision)))
   ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> stepDirectPaymentNeedsFinancialApprover(s, "decide", decide(s, id, by_, checkedEpoch, version, decision)))
   ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> stepAuthorizationFollowsDisplay(s, "decide", decide(s, id, by_, checkedEpoch, version, decision)))
   ensures (inv(s) ==> canDecide(s, id, by_, checkedEpoch, version, decision) ==> stepNoticesPermanent(s, decide(s, id, by_, checkedEpoch, version, decision)))
 {
+  hide *;
   if inv(s) && canDecide(s, id, by_, checkedEpoch, version, decision) {
-    security__bounty_decide_ensures(s.bounty, id, by_, checkedEpoch, version, decision);
-    var c := caseOf(s, id);
-    assert id in security__bounty_caseIds;
-    CaseRulesOf(s.bounty, id);
-    assert c.revision >= 0;
-    assert !security__cases_committed(c) && !c.relatedReview.ReviewPending?;
+    DecidePart1(s, id, by_, checkedEpoch, version, decision);
+    DecidePart2Always(s, id, by_, checkedEpoch, version, decision);
+    DecidePart2Steps(s, id, by_, checkedEpoch, version, decision);
   }
 }
 
 // A commitment adds the award to both reserved totals and takes it from the vault's free amount.
 lemma decideAward_ensures(s: PrivateAward, id: int, by_: int, checkedEpoch: int, amount: seq<int>)
+  ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysVaultAwardReserved(decideAward(s, id, by_, checkedEpoch, amount)))
   ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysHoldsKeepCaseRules(decideAward(s, id, by_, checkedEpoch, amount)))
   ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysFundsSnapshotObserved(decideAward(s, id, by_, checkedEpoch, amount)))
+  ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysCaseRevisionsCounted(decideAward(s, id, by_, checkedEpoch, amount)))
+  ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysVaultTargetMatchesAward(decideAward(s, id, by_, checkedEpoch, amount)))
   ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysBountyReserveIsVaultReserve(decideAward(s, id, by_, checkedEpoch, amount)))
   ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysBountyCoverIsVaultFree(decideAward(s, id, by_, checkedEpoch, amount)))
   ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysCoverAmountsValid(decideAward(s, id, by_, checkedEpoch, amount)))
-  ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysVaultAwardReserved(decideAward(s, id, by_, checkedEpoch, amount)))
-  ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysCaseRevisionsCounted(decideAward(s, id, by_, checkedEpoch, amount)))
-  ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysVaultTargetMatchesAward(decideAward(s, id, by_, checkedEpoch, amount)))
-  ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysNothingAuthorizedBeforeAdmission(decideAward(s, id, by_, checkedEpoch, amount)))
   ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysDirectJournalBound(decideAward(s, id, by_, checkedEpoch, amount)))
+  ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysNothingAuthorizedBeforeAdmission(decideAward(s, id, by_, checkedEpoch, amount)))
   ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysShownAmountsExact(decideAward(s, id, by_, checkedEpoch, amount)))
   ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysCommittedWithinTerms(decideAward(s, id, by_, checkedEpoch, amount)))
   ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysShownCaseReceived(decideAward(s, id, by_, checkedEpoch, amount)))
   ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysAwardNoticesArePrivateCaseNotices(decideAward(s, id, by_, checkedEpoch, amount)))
   ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysCommitmentNotified(decideAward(s, id, by_, checkedEpoch, amount)))
-  ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysPaidNoticeOnlyWhenPaid(decideAward(s, id, by_, checkedEpoch, amount)))
   ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysPaidNotified(decideAward(s, id, by_, checkedEpoch, amount)))
+  ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysPaidNoticeOnlyWhenPaid(decideAward(s, id, by_, checkedEpoch, amount)))
   ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> stepVaultReservationNeedsCommitment(s, "decideAward", decideAward(s, id, by_, checkedEpoch, amount)))
   ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> stepDirectPaymentNeedsFinancialApprover(s, "decideAward", decideAward(s, id, by_, checkedEpoch, amount)))
   ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> stepAuthorizationFollowsDisplay(s, "decideAward", decideAward(s, id, by_, checkedEpoch, amount)))
@@ -740,14 +808,8 @@ lemma DecideAwardPart1b(s: PrivateAward, id: int, by_: int, checkedEpoch: int, a
   requires inv(s) && canDecideAward(s, id, by_, checkedEpoch, amount)
   ensures alwaysVaultAwardReserved(decideAward(s, id, by_, checkedEpoch, amount))
 {
-  hide security__bounty_alwaysOneHoldPerRootCause, security__bounty_alwaysReservedIsOpenVaultHolds,
-    security__bounty_alwaysCasesKeepAwardRules, security__bounty_alwaysFullAwardBindsNoVault,
-    security__bounty_alwaysFundsObserved, alwaysShownAmountsExact, alwaysCommittedWithinTerms,
-    alwaysShownCaseReceived, alwaysAwardNoticesArePrivateCaseNotices, alwaysCommitmentNotified,
-    alwaysPaidNoticeOnlyWhenPaid, alwaysPaidNotified, alwaysDirectJournalBound,
-    alwaysNothingAuthorizedBeforeAdmission, alwaysBountyReserveIsVaultReserve,
-    alwaysBountyCoverIsVaultFree, alwaysCoverAmountsValid, alwaysCaseRevisionsCounted,
-    alwaysVaultTargetMatchesAward;
+  hide *;
+  reveal inv, canDecideAward, decideAward, withCommitment, withInbox, withSettlement, withBounty, caseOf, vaultHold, vaultObligation, vaultCommitmentReady, awardTarget, alwaysHoldsKeepCaseRules, alwaysVaultAwardReserved, ProofLib.Filter, security__bounty_canDecideAward, security__bounty_decideAward, security__bounty_withHold, security__bounty_putCase, security__bounty_caseOf, security__bounty_caseIds, security__bounty_holdFor, security__bounty_clearanceFor, security__bounty_alwaysCasesKeepAwardRules, security__bounty_alwaysHoldsMatchCases, security__bounty_holdMatches, security__bounty_hasHold, security__bounty_known, security__cases_canDecideAward, security__cases_decideAward, security__cases_committedWith, security__cases_committed, security__cases_alwaysProposalCommitsNothing, security__cases_alwaysCommitmentMatchesAward, security__cases_alwaysFullAwardHeld, security__cases_alwaysStandardAwardRail, settlement__composition_canConfigure, settlement__composition_configure, settlement__composition_canReserve, settlement__composition_reserve, settlement__composition_hasReserve, settlement__payment_canConfigure, settlement__payment_configure, settlement__payment_reserveVault, settlement__vault_reserve, settlement__vault_reservationMatches, settlement__money_positiveAmount, settlement__money_lawEqualReflexive;
   var b := s.bounty;
   var c := caseOf(s, id);
   var clearance := security__bounty_clearanceFor(b, id, amount);
@@ -789,7 +851,7 @@ lemma DecideAwardPart1c(s: PrivateAward, id: int, by_: int, checkedEpoch: int, a
   }
 }
 
-lemma DecideAwardPart2(s: PrivateAward, id: int, by_: int, checkedEpoch: int, amount: seq<int>)
+lemma DecideAwardPart2Always(s: PrivateAward, id: int, by_: int, checkedEpoch: int, amount: seq<int>)
   requires inv(s) && canDecideAward(s, id, by_, checkedEpoch, amount)
   ensures alwaysShownAmountsExact(decideAward(s, id, by_, checkedEpoch, amount))
   ensures alwaysCommittedWithinTerms(decideAward(s, id, by_, checkedEpoch, amount))
@@ -798,10 +860,6 @@ lemma DecideAwardPart2(s: PrivateAward, id: int, by_: int, checkedEpoch: int, am
   ensures alwaysCommitmentNotified(decideAward(s, id, by_, checkedEpoch, amount))
   ensures alwaysPaidNoticeOnlyWhenPaid(decideAward(s, id, by_, checkedEpoch, amount))
   ensures alwaysPaidNotified(decideAward(s, id, by_, checkedEpoch, amount))
-  ensures stepVaultReservationNeedsCommitment(s, "decideAward", decideAward(s, id, by_, checkedEpoch, amount))
-  ensures stepDirectPaymentNeedsFinancialApprover(s, "decideAward", decideAward(s, id, by_, checkedEpoch, amount))
-  ensures stepAuthorizationFollowsDisplay(s, "decideAward", decideAward(s, id, by_, checkedEpoch, amount))
-  ensures stepNoticesPermanent(s, decideAward(s, id, by_, checkedEpoch, amount))
 {
   var b := s.bounty;
   var c := caseOf(s, id);
@@ -818,24 +876,62 @@ lemma DecideAwardPart2(s: PrivateAward, id: int, by_: int, checkedEpoch: int, am
   assert !operations__notifications_noticeExists(s.inbox, noticeKey(AwardNotice.AwardPaid, id), c.reporter);
 }
 
+lemma DecideAwardPart2Steps(s: PrivateAward, id: int, by_: int, checkedEpoch: int, amount: seq<int>)
+  requires inv(s) && canDecideAward(s, id, by_, checkedEpoch, amount)
+  ensures stepVaultReservationNeedsCommitment(s, "decideAward", decideAward(s, id, by_, checkedEpoch, amount))
+  ensures stepDirectPaymentNeedsFinancialApprover(s, "decideAward", decideAward(s, id, by_, checkedEpoch, amount))
+  ensures stepAuthorizationFollowsDisplay(s, "decideAward", decideAward(s, id, by_, checkedEpoch, amount))
+  ensures stepNoticesPermanent(s, decideAward(s, id, by_, checkedEpoch, amount))
+{
+  hide *;
+  reveal inv, canDecideAward, decideAward, withCommitment, withInbox, withSettlement, withBounty, caseOf, amountsShownFor, amountsFor, vaultCommitmentReady, vaultObligation, lastDecider, nthOr0_settlement__privateAward, noticeKey, noticeCode, alwaysHoldsKeepCaseRules, stepVaultReservationNeedsCommitment, stepDirectPaymentNeedsFinancialApprover, stepAuthorizationFollowsDisplay, stepNoticesPermanent, operations__notifications_stepNoticesPermanent, security__bounty_canDecideAward, security__bounty_decideAward, security__bounty_withHold, security__bounty_putCase, security__bounty_caseOf, security__bounty_caseIds, security__bounty_clearanceFor, security__bounty_known, security__bounty_alwaysCasesKeepAwardRules, security__cases_canDecideAward, security__cases_decideAward, security__cases_committedWith, security__cases_committed, security__cases_alwaysProposalCommitsNothing, settlement__composition_configure, settlement__composition_reserve, settlement__payment_configure, settlement__payment_reserveVault, settlement__vault_reserve, settlement__money_lawEqualReflexive;
+  var b := s.bounty;
+  var nb := security__bounty_decideAward(b, id, by_, checkedEpoch, amount);
+  assert id in security__bounty_caseIds;
+  CaseRulesOf(b, id);
+  settlement__money_lawEqualReflexive_ensures(amount);
+  assert lastDecider(security__bounty_caseOf(nb, id)) == by_;
+  NotifyCaseFacts(s.inbox, noticeKey(AwardNotice.AwardCommitted, id), security__bounty_caseOf(nb, id));
+  PrefixKeepsNotices(s.inbox, notifyCase(s.inbox, noticeKey(AwardNotice.AwardCommitted, id), security__bounty_caseOf(nb, id)));
+}
+
+lemma DecideAwardPart2(s: PrivateAward, id: int, by_: int, checkedEpoch: int, amount: seq<int>)
+  requires inv(s) && canDecideAward(s, id, by_, checkedEpoch, amount)
+  ensures alwaysShownAmountsExact(decideAward(s, id, by_, checkedEpoch, amount))
+  ensures alwaysCommittedWithinTerms(decideAward(s, id, by_, checkedEpoch, amount))
+  ensures alwaysShownCaseReceived(decideAward(s, id, by_, checkedEpoch, amount))
+  ensures alwaysAwardNoticesArePrivateCaseNotices(decideAward(s, id, by_, checkedEpoch, amount))
+  ensures alwaysCommitmentNotified(decideAward(s, id, by_, checkedEpoch, amount))
+  ensures alwaysPaidNoticeOnlyWhenPaid(decideAward(s, id, by_, checkedEpoch, amount))
+  ensures alwaysPaidNotified(decideAward(s, id, by_, checkedEpoch, amount))
+  ensures stepVaultReservationNeedsCommitment(s, "decideAward", decideAward(s, id, by_, checkedEpoch, amount))
+  ensures stepDirectPaymentNeedsFinancialApprover(s, "decideAward", decideAward(s, id, by_, checkedEpoch, amount))
+  ensures stepAuthorizationFollowsDisplay(s, "decideAward", decideAward(s, id, by_, checkedEpoch, amount))
+  ensures stepNoticesPermanent(s, decideAward(s, id, by_, checkedEpoch, amount))
+{
+  hide *;
+  DecideAwardPart2Always(s, id, by_, checkedEpoch, amount);
+  DecideAwardPart2Steps(s, id, by_, checkedEpoch, amount);
+}
+
 lemma reviewRelated_ensures(s: PrivateAward, id: int, by_: int, checkedEpoch: int, approve: bool)
+  ensures (inv(s) ==> canReviewRelated(s, id, by_, checkedEpoch, approve) ==> alwaysVaultAwardReserved(reviewRelated(s, id, by_, checkedEpoch, approve)))
   ensures (inv(s) ==> canReviewRelated(s, id, by_, checkedEpoch, approve) ==> alwaysHoldsKeepCaseRules(reviewRelated(s, id, by_, checkedEpoch, approve)))
   ensures (inv(s) ==> canReviewRelated(s, id, by_, checkedEpoch, approve) ==> alwaysFundsSnapshotObserved(reviewRelated(s, id, by_, checkedEpoch, approve)))
+  ensures (inv(s) ==> canReviewRelated(s, id, by_, checkedEpoch, approve) ==> alwaysCaseRevisionsCounted(reviewRelated(s, id, by_, checkedEpoch, approve)))
+  ensures (inv(s) ==> canReviewRelated(s, id, by_, checkedEpoch, approve) ==> alwaysVaultTargetMatchesAward(reviewRelated(s, id, by_, checkedEpoch, approve)))
   ensures (inv(s) ==> canReviewRelated(s, id, by_, checkedEpoch, approve) ==> alwaysBountyReserveIsVaultReserve(reviewRelated(s, id, by_, checkedEpoch, approve)))
   ensures (inv(s) ==> canReviewRelated(s, id, by_, checkedEpoch, approve) ==> alwaysBountyCoverIsVaultFree(reviewRelated(s, id, by_, checkedEpoch, approve)))
   ensures (inv(s) ==> canReviewRelated(s, id, by_, checkedEpoch, approve) ==> alwaysCoverAmountsValid(reviewRelated(s, id, by_, checkedEpoch, approve)))
-  ensures (inv(s) ==> canReviewRelated(s, id, by_, checkedEpoch, approve) ==> alwaysVaultAwardReserved(reviewRelated(s, id, by_, checkedEpoch, approve)))
-  ensures (inv(s) ==> canReviewRelated(s, id, by_, checkedEpoch, approve) ==> alwaysCaseRevisionsCounted(reviewRelated(s, id, by_, checkedEpoch, approve)))
-  ensures (inv(s) ==> canReviewRelated(s, id, by_, checkedEpoch, approve) ==> alwaysVaultTargetMatchesAward(reviewRelated(s, id, by_, checkedEpoch, approve)))
-  ensures (inv(s) ==> canReviewRelated(s, id, by_, checkedEpoch, approve) ==> alwaysNothingAuthorizedBeforeAdmission(reviewRelated(s, id, by_, checkedEpoch, approve)))
   ensures (inv(s) ==> canReviewRelated(s, id, by_, checkedEpoch, approve) ==> alwaysDirectJournalBound(reviewRelated(s, id, by_, checkedEpoch, approve)))
+  ensures (inv(s) ==> canReviewRelated(s, id, by_, checkedEpoch, approve) ==> alwaysNothingAuthorizedBeforeAdmission(reviewRelated(s, id, by_, checkedEpoch, approve)))
   ensures (inv(s) ==> canReviewRelated(s, id, by_, checkedEpoch, approve) ==> alwaysShownAmountsExact(reviewRelated(s, id, by_, checkedEpoch, approve)))
   ensures (inv(s) ==> canReviewRelated(s, id, by_, checkedEpoch, approve) ==> alwaysCommittedWithinTerms(reviewRelated(s, id, by_, checkedEpoch, approve)))
   ensures (inv(s) ==> canReviewRelated(s, id, by_, checkedEpoch, approve) ==> alwaysShownCaseReceived(reviewRelated(s, id, by_, checkedEpoch, approve)))
   ensures (inv(s) ==> canReviewRelated(s, id, by_, checkedEpoch, approve) ==> alwaysAwardNoticesArePrivateCaseNotices(reviewRelated(s, id, by_, checkedEpoch, approve)))
   ensures (inv(s) ==> canReviewRelated(s, id, by_, checkedEpoch, approve) ==> alwaysCommitmentNotified(reviewRelated(s, id, by_, checkedEpoch, approve)))
-  ensures (inv(s) ==> canReviewRelated(s, id, by_, checkedEpoch, approve) ==> alwaysPaidNoticeOnlyWhenPaid(reviewRelated(s, id, by_, checkedEpoch, approve)))
   ensures (inv(s) ==> canReviewRelated(s, id, by_, checkedEpoch, approve) ==> alwaysPaidNotified(reviewRelated(s, id, by_, checkedEpoch, approve)))
+  ensures (inv(s) ==> canReviewRelated(s, id, by_, checkedEpoch, approve) ==> alwaysPaidNoticeOnlyWhenPaid(reviewRelated(s, id, by_, checkedEpoch, approve)))
   ensures (inv(s) ==> canReviewRelated(s, id, by_, checkedEpoch, approve) ==> stepVaultReservationNeedsCommitment(s, "reviewRelated", reviewRelated(s, id, by_, checkedEpoch, approve)))
   ensures (inv(s) ==> canReviewRelated(s, id, by_, checkedEpoch, approve) ==> stepDirectPaymentNeedsFinancialApprover(s, "reviewRelated", reviewRelated(s, id, by_, checkedEpoch, approve)))
   ensures (inv(s) ==> canReviewRelated(s, id, by_, checkedEpoch, approve) ==> stepAuthorizationFollowsDisplay(s, "reviewRelated", reviewRelated(s, id, by_, checkedEpoch, approve)))
@@ -966,7 +1062,7 @@ lemma ReviewRelatedPart1c(s: PrivateAward, id: int, by_: int, checkedEpoch: int,
   }
 }
 
-lemma ReviewRelatedPart2(s: PrivateAward, id: int, by_: int, checkedEpoch: int, approve: bool)
+lemma ReviewRelatedPart2Always(s: PrivateAward, id: int, by_: int, checkedEpoch: int, approve: bool)
   requires inv(s) && canReviewRelated(s, id, by_, checkedEpoch, approve)
   ensures alwaysShownAmountsExact(reviewRelated(s, id, by_, checkedEpoch, approve))
   ensures alwaysCommittedWithinTerms(reviewRelated(s, id, by_, checkedEpoch, approve))
@@ -975,11 +1071,9 @@ lemma ReviewRelatedPart2(s: PrivateAward, id: int, by_: int, checkedEpoch: int, 
   ensures alwaysCommitmentNotified(reviewRelated(s, id, by_, checkedEpoch, approve))
   ensures alwaysPaidNoticeOnlyWhenPaid(reviewRelated(s, id, by_, checkedEpoch, approve))
   ensures alwaysPaidNotified(reviewRelated(s, id, by_, checkedEpoch, approve))
-  ensures stepVaultReservationNeedsCommitment(s, "reviewRelated", reviewRelated(s, id, by_, checkedEpoch, approve))
-  ensures stepDirectPaymentNeedsFinancialApprover(s, "reviewRelated", reviewRelated(s, id, by_, checkedEpoch, approve))
-  ensures stepAuthorizationFollowsDisplay(s, "reviewRelated", reviewRelated(s, id, by_, checkedEpoch, approve))
-  ensures stepNoticesPermanent(s, reviewRelated(s, id, by_, checkedEpoch, approve))
 {
+  hide *;
+  reveal inv, canReviewRelated, reviewRelated, withCommitment, withInbox, withSettlement, withBounty, caseOf, directCaseOf, directHold, vaultHold, amountsShownFor, amountsFor, vaultCommitmentReady, vaultObligation, lastDecider, nthOr0_settlement__privateAward, alwaysHoldsKeepCaseRules, alwaysShownAmountsExact, alwaysCommittedWithinTerms, alwaysShownCaseReceived, alwaysAwardNoticesArePrivateCaseNotices, alwaysCommitmentNotified, alwaysPaidNoticeOnlyWhenPaid, alwaysPaidNotified, alwaysVaultAwardReserved, alwaysDirectJournalBound, noticeKey, noticeCode, security__bounty_canReviewRelated, security__bounty_reviewRelated, security__bounty_withHold, security__bounty_putCase, security__bounty_caseOf, security__bounty_caseIds, security__bounty_clearanceFor, security__bounty_known, security__bounty_holdFor, security__bounty_alwaysCasesKeepAwardRules, security__bounty_alwaysHoldsMatchCases, security__bounty_holdMatches, security__bounty_hasHold, security__cases_canReviewRelated, security__cases_reviewRelated, security__cases_committedWith, security__cases_committed, security__cases_alwaysProposalCommitsNothing, security__cases_alwaysApprovedWithinTerms, security__terms_amountAllowed, settlement__composition_configure, settlement__composition_reserve, settlement__payment_configure, settlement__payment_reserveVault, settlement__vault_reserve, settlement__money_lawEqualReflexive;
   var b := s.bounty;
   var c := caseOf(s, id);
   var gross := c.grossChosen;
@@ -997,25 +1091,64 @@ lemma ReviewRelatedPart2(s: PrivateAward, id: int, by_: int, checkedEpoch: int, 
   assert !operations__notifications_noticeExists(s.inbox, noticeKey(AwardNotice.AwardPaid, id), c.reporter);
 }
 
+lemma ReviewRelatedPart2Steps(s: PrivateAward, id: int, by_: int, checkedEpoch: int, approve: bool)
+  requires inv(s) && canReviewRelated(s, id, by_, checkedEpoch, approve)
+  ensures stepVaultReservationNeedsCommitment(s, "reviewRelated", reviewRelated(s, id, by_, checkedEpoch, approve))
+  ensures stepDirectPaymentNeedsFinancialApprover(s, "reviewRelated", reviewRelated(s, id, by_, checkedEpoch, approve))
+  ensures stepAuthorizationFollowsDisplay(s, "reviewRelated", reviewRelated(s, id, by_, checkedEpoch, approve))
+  ensures stepNoticesPermanent(s, reviewRelated(s, id, by_, checkedEpoch, approve))
+{
+  hide *;
+  reveal inv, canReviewRelated, reviewRelated, withCommitment, withInbox, withSettlement, withBounty, caseOf, amountsShownFor, amountsFor, vaultCommitmentReady, vaultObligation, lastDecider, nthOr0_settlement__privateAward, noticeKey, noticeCode, alwaysHoldsKeepCaseRules, stepVaultReservationNeedsCommitment, stepDirectPaymentNeedsFinancialApprover, stepAuthorizationFollowsDisplay, stepNoticesPermanent, operations__notifications_stepNoticesPermanent, security__bounty_canReviewRelated, security__bounty_reviewRelated, security__bounty_withHold, security__bounty_putCase, security__bounty_caseOf, security__bounty_caseIds, security__bounty_clearanceFor, security__bounty_known, security__bounty_alwaysCasesKeepAwardRules, security__cases_canReviewRelated, security__cases_reviewRelated, security__cases_committedWith, security__cases_committed, security__cases_alwaysProposalCommitsNothing, settlement__composition_configure, settlement__composition_reserve, settlement__payment_configure, settlement__payment_reserveVault, settlement__vault_reserve, settlement__money_lawEqualReflexive;
+  var b := s.bounty;
+  var c := caseOf(s, id);
+  var nb := security__bounty_reviewRelated(b, id, by_, checkedEpoch, approve);
+  assert id in security__bounty_caseIds;
+  CaseRulesOf(b, id);
+  settlement__money_lawEqualReflexive_ensures(c.grossChosen);
+  assert lastDecider(security__bounty_caseOf(nb, id)) == by_;
+  NotifyCaseFacts(s.inbox, noticeKey(AwardNotice.AwardCommitted, id), security__bounty_caseOf(nb, id));
+  PrefixKeepsNotices(s.inbox, notifyCase(s.inbox, noticeKey(AwardNotice.AwardCommitted, id), security__bounty_caseOf(nb, id)));
+}
+
+lemma ReviewRelatedPart2(s: PrivateAward, id: int, by_: int, checkedEpoch: int, approve: bool)
+  requires inv(s) && canReviewRelated(s, id, by_, checkedEpoch, approve)
+  ensures alwaysShownAmountsExact(reviewRelated(s, id, by_, checkedEpoch, approve))
+  ensures alwaysCommittedWithinTerms(reviewRelated(s, id, by_, checkedEpoch, approve))
+  ensures alwaysShownCaseReceived(reviewRelated(s, id, by_, checkedEpoch, approve))
+  ensures alwaysAwardNoticesArePrivateCaseNotices(reviewRelated(s, id, by_, checkedEpoch, approve))
+  ensures alwaysCommitmentNotified(reviewRelated(s, id, by_, checkedEpoch, approve))
+  ensures alwaysPaidNoticeOnlyWhenPaid(reviewRelated(s, id, by_, checkedEpoch, approve))
+  ensures alwaysPaidNotified(reviewRelated(s, id, by_, checkedEpoch, approve))
+  ensures stepVaultReservationNeedsCommitment(s, "reviewRelated", reviewRelated(s, id, by_, checkedEpoch, approve))
+  ensures stepDirectPaymentNeedsFinancialApprover(s, "reviewRelated", reviewRelated(s, id, by_, checkedEpoch, approve))
+  ensures stepAuthorizationFollowsDisplay(s, "reviewRelated", reviewRelated(s, id, by_, checkedEpoch, approve))
+  ensures stepNoticesPermanent(s, reviewRelated(s, id, by_, checkedEpoch, approve))
+{
+  hide *;
+  ReviewRelatedPart2Always(s, id, by_, checkedEpoch, approve);
+  ReviewRelatedPart2Steps(s, id, by_, checkedEpoch, approve);
+}
+
 // A finalized payout takes the award from both reserved totals.
 lemma reconcile_ensures(s: PrivateAward, evidence: settlement__composition_FinalizedPayment)
+  ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysVaultAwardReserved(reconcile(s, evidence)))
   ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysHoldsKeepCaseRules(reconcile(s, evidence)))
   ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysFundsSnapshotObserved(reconcile(s, evidence)))
+  ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysCaseRevisionsCounted(reconcile(s, evidence)))
+  ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysVaultTargetMatchesAward(reconcile(s, evidence)))
   ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysBountyReserveIsVaultReserve(reconcile(s, evidence)))
   ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysBountyCoverIsVaultFree(reconcile(s, evidence)))
   ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysCoverAmountsValid(reconcile(s, evidence)))
-  ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysVaultAwardReserved(reconcile(s, evidence)))
-  ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysCaseRevisionsCounted(reconcile(s, evidence)))
-  ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysVaultTargetMatchesAward(reconcile(s, evidence)))
-  ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysNothingAuthorizedBeforeAdmission(reconcile(s, evidence)))
   ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysDirectJournalBound(reconcile(s, evidence)))
+  ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysNothingAuthorizedBeforeAdmission(reconcile(s, evidence)))
   ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysShownAmountsExact(reconcile(s, evidence)))
   ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysCommittedWithinTerms(reconcile(s, evidence)))
   ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysShownCaseReceived(reconcile(s, evidence)))
   ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysAwardNoticesArePrivateCaseNotices(reconcile(s, evidence)))
   ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysCommitmentNotified(reconcile(s, evidence)))
-  ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysPaidNoticeOnlyWhenPaid(reconcile(s, evidence)))
   ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysPaidNotified(reconcile(s, evidence)))
+  ensures (inv(s) ==> canReconcile(s, evidence) ==> alwaysPaidNoticeOnlyWhenPaid(reconcile(s, evidence)))
   ensures (inv(s) ==> canReconcile(s, evidence) ==> stepVaultReservationNeedsCommitment(s, "reconcile", reconcile(s, evidence)))
   ensures (inv(s) ==> canReconcile(s, evidence) ==> stepDirectPaymentNeedsFinancialApprover(s, "reconcile", reconcile(s, evidence)))
   ensures (inv(s) ==> canReconcile(s, evidence) ==> stepAuthorizationFollowsDisplay(s, "reconcile", reconcile(s, evidence)))
@@ -1218,23 +1351,23 @@ lemma ReconcilePart2b(s: PrivateAward, evidence: settlement__composition_Finaliz
 
 // Admission changes only the journal; its terms repeat the committed direct award, and nothing was authorized before it.
 lemma admitDirect_ensures(s: PrivateAward, id: int, by_: int, checkedEpoch: int, journalTerms: settlement__directBounty_Terms, qualifiedRoute: settlement__directBounty_QualifiedRoute)
+  ensures (inv(s) ==> canAdmitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute) ==> alwaysVaultAwardReserved(admitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute)))
   ensures (inv(s) ==> canAdmitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute) ==> alwaysHoldsKeepCaseRules(admitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute)))
   ensures (inv(s) ==> canAdmitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute) ==> alwaysFundsSnapshotObserved(admitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute)))
+  ensures (inv(s) ==> canAdmitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute) ==> alwaysCaseRevisionsCounted(admitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute)))
+  ensures (inv(s) ==> canAdmitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute) ==> alwaysVaultTargetMatchesAward(admitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute)))
   ensures (inv(s) ==> canAdmitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute) ==> alwaysBountyReserveIsVaultReserve(admitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute)))
   ensures (inv(s) ==> canAdmitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute) ==> alwaysBountyCoverIsVaultFree(admitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute)))
   ensures (inv(s) ==> canAdmitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute) ==> alwaysCoverAmountsValid(admitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute)))
-  ensures (inv(s) ==> canAdmitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute) ==> alwaysVaultAwardReserved(admitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute)))
-  ensures (inv(s) ==> canAdmitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute) ==> alwaysCaseRevisionsCounted(admitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute)))
-  ensures (inv(s) ==> canAdmitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute) ==> alwaysVaultTargetMatchesAward(admitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute)))
-  ensures (inv(s) ==> canAdmitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute) ==> alwaysNothingAuthorizedBeforeAdmission(admitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute)))
   ensures (inv(s) ==> canAdmitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute) ==> alwaysDirectJournalBound(admitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute)))
+  ensures (inv(s) ==> canAdmitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute) ==> alwaysNothingAuthorizedBeforeAdmission(admitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute)))
   ensures (inv(s) ==> canAdmitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute) ==> alwaysShownAmountsExact(admitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute)))
   ensures (inv(s) ==> canAdmitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute) ==> alwaysCommittedWithinTerms(admitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute)))
   ensures (inv(s) ==> canAdmitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute) ==> alwaysShownCaseReceived(admitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute)))
   ensures (inv(s) ==> canAdmitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute) ==> alwaysAwardNoticesArePrivateCaseNotices(admitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute)))
   ensures (inv(s) ==> canAdmitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute) ==> alwaysCommitmentNotified(admitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute)))
-  ensures (inv(s) ==> canAdmitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute) ==> alwaysPaidNoticeOnlyWhenPaid(admitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute)))
   ensures (inv(s) ==> canAdmitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute) ==> alwaysPaidNotified(admitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute)))
+  ensures (inv(s) ==> canAdmitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute) ==> alwaysPaidNoticeOnlyWhenPaid(admitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute)))
   ensures (inv(s) ==> canAdmitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute) ==> stepVaultReservationNeedsCommitment(s, "admitDirect", admitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute)))
   ensures (inv(s) ==> canAdmitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute) ==> stepDirectPaymentNeedsFinancialApprover(s, "admitDirect", admitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute)))
   ensures (inv(s) ==> canAdmitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute) ==> stepAuthorizationFollowsDisplay(s, "admitDirect", admitDirect(s, id, by_, checkedEpoch, journalTerms, qualifiedRoute)))
@@ -1259,23 +1392,23 @@ lemma admitDirect_ensures(s: PrivateAward, id: int, by_: int, checkedEpoch: int,
 
 // The payer saw exactly the journal's gross amount.
 lemma prepareDirect_ensures(s: PrivateAward, by_: int, checkedEpoch: int, intent: settlement__directBounty_Intent, observedRevision: int, proofAvailable: bool, nonceReserved: bool)
+  ensures (inv(s) ==> canPrepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved) ==> alwaysVaultAwardReserved(prepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved)))
   ensures (inv(s) ==> canPrepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved) ==> alwaysHoldsKeepCaseRules(prepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved)))
   ensures (inv(s) ==> canPrepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved) ==> alwaysFundsSnapshotObserved(prepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved)))
+  ensures (inv(s) ==> canPrepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved) ==> alwaysCaseRevisionsCounted(prepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved)))
+  ensures (inv(s) ==> canPrepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved) ==> alwaysVaultTargetMatchesAward(prepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved)))
   ensures (inv(s) ==> canPrepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved) ==> alwaysBountyReserveIsVaultReserve(prepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved)))
   ensures (inv(s) ==> canPrepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved) ==> alwaysBountyCoverIsVaultFree(prepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved)))
   ensures (inv(s) ==> canPrepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved) ==> alwaysCoverAmountsValid(prepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved)))
-  ensures (inv(s) ==> canPrepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved) ==> alwaysVaultAwardReserved(prepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved)))
-  ensures (inv(s) ==> canPrepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved) ==> alwaysCaseRevisionsCounted(prepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved)))
-  ensures (inv(s) ==> canPrepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved) ==> alwaysVaultTargetMatchesAward(prepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved)))
-  ensures (inv(s) ==> canPrepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved) ==> alwaysNothingAuthorizedBeforeAdmission(prepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved)))
   ensures (inv(s) ==> canPrepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved) ==> alwaysDirectJournalBound(prepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved)))
+  ensures (inv(s) ==> canPrepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved) ==> alwaysNothingAuthorizedBeforeAdmission(prepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved)))
   ensures (inv(s) ==> canPrepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved) ==> alwaysShownAmountsExact(prepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved)))
   ensures (inv(s) ==> canPrepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved) ==> alwaysCommittedWithinTerms(prepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved)))
   ensures (inv(s) ==> canPrepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved) ==> alwaysShownCaseReceived(prepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved)))
   ensures (inv(s) ==> canPrepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved) ==> alwaysAwardNoticesArePrivateCaseNotices(prepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved)))
   ensures (inv(s) ==> canPrepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved) ==> alwaysCommitmentNotified(prepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved)))
-  ensures (inv(s) ==> canPrepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved) ==> alwaysPaidNoticeOnlyWhenPaid(prepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved)))
   ensures (inv(s) ==> canPrepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved) ==> alwaysPaidNotified(prepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved)))
+  ensures (inv(s) ==> canPrepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved) ==> alwaysPaidNoticeOnlyWhenPaid(prepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved)))
   ensures (inv(s) ==> canPrepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved) ==> stepVaultReservationNeedsCommitment(s, "prepareDirect", prepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved)))
   ensures (inv(s) ==> canPrepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved) ==> stepDirectPaymentNeedsFinancialApprover(s, "prepareDirect", prepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved)))
   ensures (inv(s) ==> canPrepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved) ==> stepAuthorizationFollowsDisplay(s, "prepareDirect", prepareDirect(s, by_, checkedEpoch, intent, observedRevision, proofAvailable, nonceReserved)))
@@ -1287,23 +1420,23 @@ lemma prepareDirect_ensures(s: PrivateAward, by_: int, checkedEpoch: int, intent
 }
 
 lemma recoverDirect_ensures(s: PrivateAward, by_: int, checkedEpoch: int, successor: settlement__directBounty_Intent, retirement: settlement__directBounty_Retirement, observedRevision: int, nonceReserved: bool)
+  ensures (inv(s) ==> canRecoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved) ==> alwaysVaultAwardReserved(recoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved)))
   ensures (inv(s) ==> canRecoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved) ==> alwaysHoldsKeepCaseRules(recoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved)))
   ensures (inv(s) ==> canRecoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved) ==> alwaysFundsSnapshotObserved(recoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved)))
+  ensures (inv(s) ==> canRecoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved) ==> alwaysCaseRevisionsCounted(recoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved)))
+  ensures (inv(s) ==> canRecoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved) ==> alwaysVaultTargetMatchesAward(recoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved)))
   ensures (inv(s) ==> canRecoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved) ==> alwaysBountyReserveIsVaultReserve(recoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved)))
   ensures (inv(s) ==> canRecoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved) ==> alwaysBountyCoverIsVaultFree(recoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved)))
   ensures (inv(s) ==> canRecoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved) ==> alwaysCoverAmountsValid(recoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved)))
-  ensures (inv(s) ==> canRecoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved) ==> alwaysVaultAwardReserved(recoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved)))
-  ensures (inv(s) ==> canRecoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved) ==> alwaysCaseRevisionsCounted(recoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved)))
-  ensures (inv(s) ==> canRecoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved) ==> alwaysVaultTargetMatchesAward(recoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved)))
-  ensures (inv(s) ==> canRecoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved) ==> alwaysNothingAuthorizedBeforeAdmission(recoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved)))
   ensures (inv(s) ==> canRecoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved) ==> alwaysDirectJournalBound(recoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved)))
+  ensures (inv(s) ==> canRecoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved) ==> alwaysNothingAuthorizedBeforeAdmission(recoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved)))
   ensures (inv(s) ==> canRecoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved) ==> alwaysShownAmountsExact(recoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved)))
   ensures (inv(s) ==> canRecoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved) ==> alwaysCommittedWithinTerms(recoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved)))
   ensures (inv(s) ==> canRecoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved) ==> alwaysShownCaseReceived(recoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved)))
   ensures (inv(s) ==> canRecoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved) ==> alwaysAwardNoticesArePrivateCaseNotices(recoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved)))
   ensures (inv(s) ==> canRecoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved) ==> alwaysCommitmentNotified(recoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved)))
-  ensures (inv(s) ==> canRecoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved) ==> alwaysPaidNoticeOnlyWhenPaid(recoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved)))
   ensures (inv(s) ==> canRecoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved) ==> alwaysPaidNotified(recoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved)))
+  ensures (inv(s) ==> canRecoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved) ==> alwaysPaidNoticeOnlyWhenPaid(recoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved)))
   ensures (inv(s) ==> canRecoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved) ==> stepVaultReservationNeedsCommitment(s, "recoverDirect", recoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved)))
   ensures (inv(s) ==> canRecoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved) ==> stepDirectPaymentNeedsFinancialApprover(s, "recoverDirect", recoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved)))
   ensures (inv(s) ==> canRecoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved) ==> stepAuthorizationFollowsDisplay(s, "recoverDirect", recoverDirect(s, by_, checkedEpoch, successor, retirement, observedRevision, nonceReserved)))
@@ -1316,23 +1449,23 @@ lemma recoverDirect_ensures(s: PrivateAward, by_: int, checkedEpoch: int, succes
 
 // Each new leg and a newly paid award save case notices under their own keys, after every earlier notice.
 lemma recordTransfer_ensures(s: PrivateAward, transfer: settlement__directBounty_Transfer, observedRevision: int, generation: int)
+  ensures (inv(s) ==> canRecordTransfer(s, transfer, observedRevision, generation) ==> alwaysVaultAwardReserved(recordTransfer(s, transfer, observedRevision, generation)))
   ensures (inv(s) ==> canRecordTransfer(s, transfer, observedRevision, generation) ==> alwaysHoldsKeepCaseRules(recordTransfer(s, transfer, observedRevision, generation)))
   ensures (inv(s) ==> canRecordTransfer(s, transfer, observedRevision, generation) ==> alwaysFundsSnapshotObserved(recordTransfer(s, transfer, observedRevision, generation)))
+  ensures (inv(s) ==> canRecordTransfer(s, transfer, observedRevision, generation) ==> alwaysCaseRevisionsCounted(recordTransfer(s, transfer, observedRevision, generation)))
+  ensures (inv(s) ==> canRecordTransfer(s, transfer, observedRevision, generation) ==> alwaysVaultTargetMatchesAward(recordTransfer(s, transfer, observedRevision, generation)))
   ensures (inv(s) ==> canRecordTransfer(s, transfer, observedRevision, generation) ==> alwaysBountyReserveIsVaultReserve(recordTransfer(s, transfer, observedRevision, generation)))
   ensures (inv(s) ==> canRecordTransfer(s, transfer, observedRevision, generation) ==> alwaysBountyCoverIsVaultFree(recordTransfer(s, transfer, observedRevision, generation)))
   ensures (inv(s) ==> canRecordTransfer(s, transfer, observedRevision, generation) ==> alwaysCoverAmountsValid(recordTransfer(s, transfer, observedRevision, generation)))
-  ensures (inv(s) ==> canRecordTransfer(s, transfer, observedRevision, generation) ==> alwaysVaultAwardReserved(recordTransfer(s, transfer, observedRevision, generation)))
-  ensures (inv(s) ==> canRecordTransfer(s, transfer, observedRevision, generation) ==> alwaysCaseRevisionsCounted(recordTransfer(s, transfer, observedRevision, generation)))
-  ensures (inv(s) ==> canRecordTransfer(s, transfer, observedRevision, generation) ==> alwaysVaultTargetMatchesAward(recordTransfer(s, transfer, observedRevision, generation)))
-  ensures (inv(s) ==> canRecordTransfer(s, transfer, observedRevision, generation) ==> alwaysNothingAuthorizedBeforeAdmission(recordTransfer(s, transfer, observedRevision, generation)))
   ensures (inv(s) ==> canRecordTransfer(s, transfer, observedRevision, generation) ==> alwaysDirectJournalBound(recordTransfer(s, transfer, observedRevision, generation)))
+  ensures (inv(s) ==> canRecordTransfer(s, transfer, observedRevision, generation) ==> alwaysNothingAuthorizedBeforeAdmission(recordTransfer(s, transfer, observedRevision, generation)))
   ensures (inv(s) ==> canRecordTransfer(s, transfer, observedRevision, generation) ==> alwaysShownAmountsExact(recordTransfer(s, transfer, observedRevision, generation)))
   ensures (inv(s) ==> canRecordTransfer(s, transfer, observedRevision, generation) ==> alwaysCommittedWithinTerms(recordTransfer(s, transfer, observedRevision, generation)))
   ensures (inv(s) ==> canRecordTransfer(s, transfer, observedRevision, generation) ==> alwaysShownCaseReceived(recordTransfer(s, transfer, observedRevision, generation)))
   ensures (inv(s) ==> canRecordTransfer(s, transfer, observedRevision, generation) ==> alwaysAwardNoticesArePrivateCaseNotices(recordTransfer(s, transfer, observedRevision, generation)))
   ensures (inv(s) ==> canRecordTransfer(s, transfer, observedRevision, generation) ==> alwaysCommitmentNotified(recordTransfer(s, transfer, observedRevision, generation)))
-  ensures (inv(s) ==> canRecordTransfer(s, transfer, observedRevision, generation) ==> alwaysPaidNoticeOnlyWhenPaid(recordTransfer(s, transfer, observedRevision, generation)))
   ensures (inv(s) ==> canRecordTransfer(s, transfer, observedRevision, generation) ==> alwaysPaidNotified(recordTransfer(s, transfer, observedRevision, generation)))
+  ensures (inv(s) ==> canRecordTransfer(s, transfer, observedRevision, generation) ==> alwaysPaidNoticeOnlyWhenPaid(recordTransfer(s, transfer, observedRevision, generation)))
   ensures (inv(s) ==> canRecordTransfer(s, transfer, observedRevision, generation) ==> stepVaultReservationNeedsCommitment(s, "recordTransfer", recordTransfer(s, transfer, observedRevision, generation)))
   ensures (inv(s) ==> canRecordTransfer(s, transfer, observedRevision, generation) ==> stepDirectPaymentNeedsFinancialApprover(s, "recordTransfer", recordTransfer(s, transfer, observedRevision, generation)))
   ensures (inv(s) ==> canRecordTransfer(s, transfer, observedRevision, generation) ==> stepAuthorizationFollowsDisplay(s, "recordTransfer", recordTransfer(s, transfer, observedRevision, generation)))
@@ -1421,23 +1554,23 @@ lemma RecordTransferPart2b(s: PrivateAward, transfer: settlement__directBounty_T
 }
 
 lemma recordPair_ensures(s: PrivateAward, pair: settlement__directBounty_ReceiptPair, observedRevision: int, generation: int)
+  ensures (inv(s) ==> canRecordPair(s, pair, observedRevision, generation) ==> alwaysVaultAwardReserved(recordPair(s, pair, observedRevision, generation)))
   ensures (inv(s) ==> canRecordPair(s, pair, observedRevision, generation) ==> alwaysHoldsKeepCaseRules(recordPair(s, pair, observedRevision, generation)))
   ensures (inv(s) ==> canRecordPair(s, pair, observedRevision, generation) ==> alwaysFundsSnapshotObserved(recordPair(s, pair, observedRevision, generation)))
+  ensures (inv(s) ==> canRecordPair(s, pair, observedRevision, generation) ==> alwaysCaseRevisionsCounted(recordPair(s, pair, observedRevision, generation)))
+  ensures (inv(s) ==> canRecordPair(s, pair, observedRevision, generation) ==> alwaysVaultTargetMatchesAward(recordPair(s, pair, observedRevision, generation)))
   ensures (inv(s) ==> canRecordPair(s, pair, observedRevision, generation) ==> alwaysBountyReserveIsVaultReserve(recordPair(s, pair, observedRevision, generation)))
   ensures (inv(s) ==> canRecordPair(s, pair, observedRevision, generation) ==> alwaysBountyCoverIsVaultFree(recordPair(s, pair, observedRevision, generation)))
   ensures (inv(s) ==> canRecordPair(s, pair, observedRevision, generation) ==> alwaysCoverAmountsValid(recordPair(s, pair, observedRevision, generation)))
-  ensures (inv(s) ==> canRecordPair(s, pair, observedRevision, generation) ==> alwaysVaultAwardReserved(recordPair(s, pair, observedRevision, generation)))
-  ensures (inv(s) ==> canRecordPair(s, pair, observedRevision, generation) ==> alwaysCaseRevisionsCounted(recordPair(s, pair, observedRevision, generation)))
-  ensures (inv(s) ==> canRecordPair(s, pair, observedRevision, generation) ==> alwaysVaultTargetMatchesAward(recordPair(s, pair, observedRevision, generation)))
-  ensures (inv(s) ==> canRecordPair(s, pair, observedRevision, generation) ==> alwaysNothingAuthorizedBeforeAdmission(recordPair(s, pair, observedRevision, generation)))
   ensures (inv(s) ==> canRecordPair(s, pair, observedRevision, generation) ==> alwaysDirectJournalBound(recordPair(s, pair, observedRevision, generation)))
+  ensures (inv(s) ==> canRecordPair(s, pair, observedRevision, generation) ==> alwaysNothingAuthorizedBeforeAdmission(recordPair(s, pair, observedRevision, generation)))
   ensures (inv(s) ==> canRecordPair(s, pair, observedRevision, generation) ==> alwaysShownAmountsExact(recordPair(s, pair, observedRevision, generation)))
   ensures (inv(s) ==> canRecordPair(s, pair, observedRevision, generation) ==> alwaysCommittedWithinTerms(recordPair(s, pair, observedRevision, generation)))
   ensures (inv(s) ==> canRecordPair(s, pair, observedRevision, generation) ==> alwaysShownCaseReceived(recordPair(s, pair, observedRevision, generation)))
   ensures (inv(s) ==> canRecordPair(s, pair, observedRevision, generation) ==> alwaysAwardNoticesArePrivateCaseNotices(recordPair(s, pair, observedRevision, generation)))
   ensures (inv(s) ==> canRecordPair(s, pair, observedRevision, generation) ==> alwaysCommitmentNotified(recordPair(s, pair, observedRevision, generation)))
-  ensures (inv(s) ==> canRecordPair(s, pair, observedRevision, generation) ==> alwaysPaidNoticeOnlyWhenPaid(recordPair(s, pair, observedRevision, generation)))
   ensures (inv(s) ==> canRecordPair(s, pair, observedRevision, generation) ==> alwaysPaidNotified(recordPair(s, pair, observedRevision, generation)))
+  ensures (inv(s) ==> canRecordPair(s, pair, observedRevision, generation) ==> alwaysPaidNoticeOnlyWhenPaid(recordPair(s, pair, observedRevision, generation)))
   ensures (inv(s) ==> canRecordPair(s, pair, observedRevision, generation) ==> stepVaultReservationNeedsCommitment(s, "recordPair", recordPair(s, pair, observedRevision, generation)))
   ensures (inv(s) ==> canRecordPair(s, pair, observedRevision, generation) ==> stepDirectPaymentNeedsFinancialApprover(s, "recordPair", recordPair(s, pair, observedRevision, generation)))
   ensures (inv(s) ==> canRecordPair(s, pair, observedRevision, generation) ==> stepAuthorizationFollowsDisplay(s, "recordPair", recordPair(s, pair, observedRevision, generation)))
@@ -1496,23 +1629,23 @@ lemma RecordPairPart2b(s: PrivateAward, pair: settlement__directBounty_ReceiptPa
 
 // An unreceived case has unpaid terms and no award, so no amount can be shown for it; a shown amount is one the terms allow, split exactly.
 lemma showAmounts_ensures(s: PrivateAward, id: int, by_: int, checkedEpoch: int, gross: seq<int>)
+  ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysVaultAwardReserved(showAmounts(s, id, by_, checkedEpoch, gross)))
   ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysHoldsKeepCaseRules(showAmounts(s, id, by_, checkedEpoch, gross)))
   ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysFundsSnapshotObserved(showAmounts(s, id, by_, checkedEpoch, gross)))
+  ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysCaseRevisionsCounted(showAmounts(s, id, by_, checkedEpoch, gross)))
+  ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysVaultTargetMatchesAward(showAmounts(s, id, by_, checkedEpoch, gross)))
   ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysBountyReserveIsVaultReserve(showAmounts(s, id, by_, checkedEpoch, gross)))
   ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysBountyCoverIsVaultFree(showAmounts(s, id, by_, checkedEpoch, gross)))
   ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysCoverAmountsValid(showAmounts(s, id, by_, checkedEpoch, gross)))
-  ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysVaultAwardReserved(showAmounts(s, id, by_, checkedEpoch, gross)))
-  ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysCaseRevisionsCounted(showAmounts(s, id, by_, checkedEpoch, gross)))
-  ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysVaultTargetMatchesAward(showAmounts(s, id, by_, checkedEpoch, gross)))
-  ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysNothingAuthorizedBeforeAdmission(showAmounts(s, id, by_, checkedEpoch, gross)))
   ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysDirectJournalBound(showAmounts(s, id, by_, checkedEpoch, gross)))
+  ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysNothingAuthorizedBeforeAdmission(showAmounts(s, id, by_, checkedEpoch, gross)))
   ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysShownAmountsExact(showAmounts(s, id, by_, checkedEpoch, gross)))
   ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysCommittedWithinTerms(showAmounts(s, id, by_, checkedEpoch, gross)))
   ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysShownCaseReceived(showAmounts(s, id, by_, checkedEpoch, gross)))
   ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysAwardNoticesArePrivateCaseNotices(showAmounts(s, id, by_, checkedEpoch, gross)))
   ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysCommitmentNotified(showAmounts(s, id, by_, checkedEpoch, gross)))
-  ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysPaidNoticeOnlyWhenPaid(showAmounts(s, id, by_, checkedEpoch, gross)))
   ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysPaidNotified(showAmounts(s, id, by_, checkedEpoch, gross)))
+  ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysPaidNoticeOnlyWhenPaid(showAmounts(s, id, by_, checkedEpoch, gross)))
   ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> stepVaultReservationNeedsCommitment(s, "showAmounts", showAmounts(s, id, by_, checkedEpoch, gross)))
   ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> stepDirectPaymentNeedsFinancialApprover(s, "showAmounts", showAmounts(s, id, by_, checkedEpoch, gross)))
   ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> stepAuthorizationFollowsDisplay(s, "showAmounts", showAmounts(s, id, by_, checkedEpoch, gross)))
@@ -1569,6 +1702,24 @@ lemma InitialPart1()
   security__bounty_initialHolds_ensures();
 }
 
+lemma InitialPart2a()
+  ensures alwaysShownAmountsExact(initialHolds())
+  ensures alwaysCommittedWithinTerms(initialHolds())
+  ensures alwaysShownCaseReceived(initialHolds())
+{
+  hide *;
+  reveal initialHolds, initial, startingAward, noAmounts, alwaysShownAmountsExact, alwaysCommittedWithinTerms, alwaysShownCaseReceived, caseOf, security__bounty_initial, security__bounty_caseOf, security__bounty_caseIds, security__cases_initial, security__cases_alwaysApprovedWithinTerms, security__cases_committed, settlement__money_zero, settlement__money_equalAmounts, settlement__money_addAmounts, settlement__money_compareAmounts, settlement__money_nthOr0_settlement__money, settlement__money_quotient_settlement__money, settlement__money_remainder_settlement__money, Std.Collections.Seq.FoldLeft, JSFloorDiv, MathAbs;
+}
+
+lemma InitialPart2b()
+  ensures alwaysAwardNoticesArePrivateCaseNotices(initialHolds())
+  ensures alwaysCommitmentNotified(initialHolds())
+  ensures alwaysPaidNoticeOnlyWhenPaid(initialHolds())
+  ensures alwaysPaidNotified(initialHolds())
+{
+  operations__notifications_initialHolds_ensures();
+}
+
 lemma InitialPart2()
   ensures alwaysShownAmountsExact(initialHolds())
   ensures alwaysCommittedWithinTerms(initialHolds())
@@ -1578,42 +1729,103 @@ lemma InitialPart2()
   ensures alwaysPaidNoticeOnlyWhenPaid(initialHolds())
   ensures alwaysPaidNotified(initialHolds())
 {
-  operations__notifications_initialHolds_ensures();
+  hide *;
+  InitialPart2a();
+  InitialPart2b();
 }
 
-lemma FoldSaveFacts(inbox: operations__notifications_Inbox, key: int, rs: seq<int>)
-  ensures (|Std.Collections.Seq.FoldLeft((i: operations__notifications_Inbox, t: int) => operations__notifications_save(i, key, operations__notifications_Kind.SecurityCase, t), inbox, rs).notices| >= |inbox.notices| && Std.Collections.Seq.FoldLeft((i: operations__notifications_Inbox, t: int) => operations__notifications_save(i, key, operations__notifications_Kind.SecurityCase, t), inbox, rs).notices[..|inbox.notices|] == inbox.notices)
-  ensures (operations__notifications_alwaysChannelByKind(inbox) && (forall n :: n in inbox.notices ==> n.kind.SecurityCase? && n.template.CaseTemplate?)) ==> (operations__notifications_alwaysChannelByKind(Std.Collections.Seq.FoldLeft((i: operations__notifications_Inbox, t: int) => operations__notifications_save(i, key, operations__notifications_Kind.SecurityCase, t), inbox, rs)) && (forall n :: n in Std.Collections.Seq.FoldLeft((i: operations__notifications_Inbox, t: int) => operations__notifications_save(i, key, operations__notifications_Kind.SecurityCase, t), inbox, rs).notices ==> n.kind.SecurityCase? && n.template.CaseTemplate?))
-  ensures (forall k, t :: operations__notifications_noticeExists(Std.Collections.Seq.FoldLeft((i: operations__notifications_Inbox, t: int) => operations__notifications_save(i, key, operations__notifications_Kind.SecurityCase, t), inbox, rs), k, t)
+lemma SaveStepFacts(inbox: operations__notifications_Inbox, key: int, r: int)
+  ensures var next := operations__notifications_save(inbox, key, operations__notifications_Kind.SecurityCase, r);
+    |next.notices| >= |inbox.notices| && next.notices[..|inbox.notices|] == inbox.notices
+  ensures var next := operations__notifications_save(inbox, key, operations__notifications_Kind.SecurityCase, r);
+    (operations__notifications_alwaysChannelByKind(inbox) && (forall n :: n in inbox.notices ==> n.kind.SecurityCase? && n.template.CaseTemplate?))
+      ==> (operations__notifications_alwaysChannelByKind(next) && (forall n :: n in next.notices ==> n.kind.SecurityCase? && n.template.CaseTemplate?))
+  ensures var next := operations__notifications_save(inbox, key, operations__notifications_Kind.SecurityCase, r);
+    forall k, t :: operations__notifications_noticeExists(next, k, t) == (operations__notifications_noticeExists(inbox, k, t) || (k == key && t == r))
+{
+  hide *;
+  reveal operations__notifications_save, operations__notifications_newNotice, operations__notifications_noticeExists, operations__notifications_alwaysChannelByKind, operations__notifications_securityKind, operations__notifications_categoryOf;
+  var next := operations__notifications_save(inbox, key, operations__notifications_Kind.SecurityCase, r);
+  if !operations__notifications_noticeExists(inbox, key, r) {
+    var added := next.notices[|inbox.notices|];
+    assert next.notices == inbox.notices + [added];
+    assert added.key == key && added.recipient == r && added.kind.SecurityCase? && added.template.CaseTemplate?;
+    forall n | n in next.notices ensures n in inbox.notices || n == added {}
+  }
+  forall k, t
+    ensures operations__notifications_noticeExists(next, k, t) == (operations__notifications_noticeExists(inbox, k, t) || (k == key && t == r))
+  {
+    if operations__notifications_noticeExists(inbox, k, t) {
+      var n :| n in inbox.notices && n.key == k && n.recipient == t;
+      assert n in next.notices;
+    }
+    if k == key && t == r && !operations__notifications_noticeExists(inbox, key, r) {
+      assert next.notices[|inbox.notices|] in next.notices;
+      assert next.notices[|inbox.notices|].key == key && next.notices[|inbox.notices|].recipient == r;
+    }
+    if operations__notifications_noticeExists(next, k, t) && !operations__notifications_noticeExists(inbox, key, r) {
+      var added := next.notices[|inbox.notices|];
+      var n :| n in next.notices && n.key == k && n.recipient == t;
+      assert n in inbox.notices || n == added;
+    }
+  }
+}
+
+lemma FoldLeftEq(
+  f: (operations__notifications_Inbox, int) -> operations__notifications_Inbox,
+  g: (operations__notifications_Inbox, int) -> operations__notifications_Inbox,
+  inbox: operations__notifications_Inbox,
+  rs: seq<int>
+)
+  requires forall i, t :: f(i, t) == g(i, t)
+  ensures Std.Collections.Seq.FoldLeft(f, inbox, rs) == Std.Collections.Seq.FoldLeft(g, inbox, rs)
+  decreases |rs|
+{
+  hide *;
+  reveal Std.Collections.Seq.FoldLeft;
+  if |rs| > 0 {
+    assert f(inbox, rs[0]) == g(inbox, rs[0]);
+    FoldLeftEq(f, g, f(inbox, rs[0]), rs[1..]);
+  }
+}
+
+lemma FoldSaveFacts(
+  f: (operations__notifications_Inbox, int) -> operations__notifications_Inbox,
+  inbox: operations__notifications_Inbox,
+  key: int,
+  rs: seq<int>
+)
+  requires forall i, t :: f(i, t) == operations__notifications_save(i, key, operations__notifications_Kind.SecurityCase, t)
+  ensures (|Std.Collections.Seq.FoldLeft(f, inbox, rs).notices| >= |inbox.notices| && Std.Collections.Seq.FoldLeft(f, inbox, rs).notices[..|inbox.notices|] == inbox.notices)
+  ensures (operations__notifications_alwaysChannelByKind(inbox) && (forall n :: n in inbox.notices ==> n.kind.SecurityCase? && n.template.CaseTemplate?)) ==> (operations__notifications_alwaysChannelByKind(Std.Collections.Seq.FoldLeft(f, inbox, rs)) && (forall n :: n in Std.Collections.Seq.FoldLeft(f, inbox, rs).notices ==> n.kind.SecurityCase? && n.template.CaseTemplate?))
+  ensures (forall k, t :: operations__notifications_noticeExists(Std.Collections.Seq.FoldLeft(f, inbox, rs), k, t)
             == (operations__notifications_noticeExists(inbox, k, t) || (k == key && t in rs)))
   decreases |rs|
 {
   hide *;
-  reveal Std.Collections.Seq.FoldLeft, operations__notifications_save, operations__notifications_newNotice, operations__notifications_noticeExists, operations__notifications_alwaysChannelByKind, operations__notifications_securityKind, operations__notifications_categoryOf;
-  var f := (i: operations__notifications_Inbox, t: int) => operations__notifications_save(i, key, operations__notifications_Kind.SecurityCase, t);
+  reveal Std.Collections.Seq.FoldLeft;
+  var res := Std.Collections.Seq.FoldLeft(f, inbox, rs);
   if |rs| == 0 {
-    assert Std.Collections.Seq.FoldLeft(f, inbox, rs) == inbox;
+    assert res == inbox;
+    forall k, t
+      ensures operations__notifications_noticeExists(res, k, t) == (operations__notifications_noticeExists(inbox, k, t) || (k == key && t in rs))
+    {
+      assert !(t in rs);
+    }
   } else {
-    var next := operations__notifications_save(inbox, key, operations__notifications_Kind.SecurityCase, rs[0]);
-    assert Std.Collections.Seq.FoldLeft(f, inbox, rs) == Std.Collections.Seq.FoldLeft(f, next, rs[1..]);
-    FoldSaveFacts(next, key, rs[1..]);
-    assert (|next.notices| >= |inbox.notices| && next.notices[..|inbox.notices|] == inbox.notices);
-    if !operations__notifications_noticeExists(inbox, key, rs[0]) {
-      var added := next.notices[|inbox.notices|];
-      assert next.notices == inbox.notices + [added];
-      assert added.key == key && added.recipient == rs[0] && added.kind.SecurityCase? && added.template.CaseTemplate?;
-      forall n | n in next.notices ensures n in inbox.notices || n == added { }
+    var next := f(inbox, rs[0]);
+    assert next == operations__notifications_save(inbox, key, operations__notifications_Kind.SecurityCase, rs[0]);
+    assert res == Std.Collections.Seq.FoldLeft(f, next, rs[1..]);
+    SaveStepFacts(inbox, key, rs[0]);
+    FoldSaveFacts(f, next, key, rs[1..]);
+    assert res.notices[..|inbox.notices|] == res.notices[..|next.notices|][..|inbox.notices|];
+    forall k, t
+      ensures operations__notifications_noticeExists(res, k, t) == (operations__notifications_noticeExists(inbox, k, t) || (k == key && t in rs))
+    {
+      assert operations__notifications_noticeExists(res, k, t) == (operations__notifications_noticeExists(next, k, t) || (k == key && t in rs[1..]));
+      assert operations__notifications_noticeExists(next, k, t) == (operations__notifications_noticeExists(inbox, k, t) || (k == key && t == rs[0]));
+      assert (t in rs) == (t == rs[0] || t in rs[1..]);
     }
-    forall k, t ensures operations__notifications_noticeExists(next, k, t) == (operations__notifications_noticeExists(inbox, k, t) || (k == key && t == rs[0])) {
-      if operations__notifications_noticeExists(inbox, k, t) {
-        var n :| n in inbox.notices && n.key == k && n.recipient == t;
-        assert n in next.notices;
-      }
-      if !operations__notifications_noticeExists(inbox, key, rs[0]) {
-        assert next.notices[|inbox.notices|] in next.notices;
-      }
-    }
-    assert forall t :: t in rs <==> (t == rs[0] || t in rs[1..]);
   }
 }
 
@@ -1628,15 +1840,10 @@ lemma NotifyCaseFacts(inbox: operations__notifications_Inbox, key: int, c: secur
   hide *;
   reveal notifyCase, caseRecipients;
   var rs := caseRecipients(c);
-  FoldSaveFacts(inbox, key, rs);
-  assert notifyCase(inbox, key, c) == Std.Collections.Seq.FoldLeft((i: operations__notifications_Inbox, t: int) => operations__notifications_save(i, key, operations__notifications_Kind.SecurityCase, t), inbox, rs);
-  forall k, t
-    ensures operations__notifications_noticeExists(notifyCase(inbox, key, c), k, t)
-      == (operations__notifications_noticeExists(inbox, k, t) || (k == key && t in rs))
-  {
-    assert operations__notifications_noticeExists(Std.Collections.Seq.FoldLeft((i: operations__notifications_Inbox, t: int) => operations__notifications_save(i, key, operations__notifications_Kind.SecurityCase, t), inbox, rs), k, t)
-      == (operations__notifications_noticeExists(inbox, k, t) || (k == key && t in rs));
-  }
+  var f := (i: operations__notifications_Inbox, t: int) => operations__notifications_save(i, key, operations__notifications_Kind.SecurityCase, t);
+  FoldLeftEq((i: operations__notifications_Inbox, t: int) => operations__notifications_save(i, key, operations__notifications_Kind.SecurityCase, t), f, inbox, rs);
+  assert notifyCase(inbox, key, c) == Std.Collections.Seq.FoldLeft(f, inbox, rs);
+  FoldSaveFacts(f, inbox, key, rs);
   assert rs[0] == c.reporter;
 }
 

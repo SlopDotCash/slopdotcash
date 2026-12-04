@@ -1,13 +1,82 @@
 /* The classes of every component: an application's Tailwind entry imports this beside the theme. */
 @source "./src";
 
-html:has([data-confirmation-dialog][data-state="open"]) {
+html:has([data-confirmation-dialog][data-state="open"]),
+html:has([data-modal-dialog][data-state="open"]) {
   overflow: hidden;
   scrollbar-gutter: stable;
 }
 
-[data-confirmation-dialog] {
+[data-confirmation-dialog],
+[data-modal-dialog] {
   max-block-size: calc(100dvh - 2rem);
   overflow-y: auto;
   overscroll-behavior-y: contain;
+}
+
+@keyframes ui-overlay-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ui-panel-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ui-popover-in {
+  from {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes ui-reveal-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-modal-overlay][data-state="open"] {
+    animation: ui-overlay-in var(--duration-base) var(--ease-standard);
+  }
+
+  [data-confirmation-dialog][data-state="open"],
+  [data-modal-dialog][data-state="open"] {
+    animation: ui-panel-in var(--duration-base) var(--ease-standard);
+  }
+
+  [data-ui-popover][data-state="open"] {
+    animation: ui-popover-in var(--duration-fast) var(--ease-standard);
+  }
+
+  [data-ui-disclosure-content][data-state="open"] {
+    animation: ui-reveal-in var(--duration-fast) var(--ease-standard);
+  }
+
+  [data-ui-reveal] {
+    animation: ui-reveal-in var(--duration-base) var(--ease-standard);
+  }
 }

@@ -1,11 +1,10 @@
-// spec/operations/notifications.md, "Story: Read, acknowledge and escalate private case notices"; spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/operations/notifications.md, "The Inbox shows one delivery word and never the address, digest, provider reference or attempt count"; spec/operations/moderation.md, "Every open rechecks the current roster and refuses a stale or unavailable check"; spec/slopbot/assessmentInbox.md, "A read captures its actor, exact registry binding and response route"
+// spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"; spec/operations/notifications.md, "Story: Read, acknowledge and escalate private case notices"; spec/operations/notifications.md, "Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment"; spec/operations/notifications.md, "The Inbox shows one delivery word and never the address, digest, provider reference or attempt count"; spec/operations/moderation.md, "Every open rechecks the current roster and refuses a stale or unavailable check"
 import { first, rows, sql } from "@repo/platform/d1"
 import { Caller, handle, handleRaw, jsonBody, sameOriginWrite, strictBody } from "@repo/platform/http"
 import { Roles } from "@repo/platform/roles"
 import type { Access, Route } from "@repo/platform/route"
 import { Conflict } from "@repo/platform/stored"
 import { AuthorityUnavailable, SecurityNoticeAccess } from "@repo/ports/security"
-import { AssessmentQueue } from "@repo/ports/slopbot"
 import { Rejected } from "../../gen/operations__notifications.effect.vibe"
 import { AcknowledgeFields, acknowledgeCaseNotice, appealPrefix, isNotificationEventKey, listNotices, markNoticesRead, maxNotificationMark, openAppealReview, openScamReview, otherInboxMethods, scamReviewPrefix } from "../client/inbox.vibe"
 import { postSecurityCasesByIdAcknowledge } from "../client/refusals.vibe"
@@ -46,8 +45,8 @@ function inside<B, A, X extends Access>(descriptor: Route<B, A, X>): Route<undef
   return { ...descriptor, access: "public", request: undefined }
 }
 
-effect function member() {
-  return (try Caller).current() catch effect (error) => {
+effect function member(walletSignIn?: true) {
+  return (try Caller).current(walletSignIn === true ? { walletSignIn } : undefined) catch effect (error) => {
     if (error._tag === "Unauthenticated") throw refused(refusals.notSignedIn)
     if (error._tag === "ActorChanged") throw refused(refusals.actorChanged)
     if (error._tag === "Refused" && error.code === refusals.invalidExpectedActor.code) throw refused(refusals.invalidExpectedActor)
@@ -68,12 +67,11 @@ function redirect(location: string) {
 }
 
 effect function listed(query: URLSearchParams) {
-  const actor = try member()
+  const actor = try member(true)
   const text = query.get("cursor")
   const cursor = text === null ? undefined : try cursorOf(text)
   if (text !== null && cursor === undefined) throw refused(refusals.invalidCursor)
-  const page = try inboxPage(actor.githubId, try moderator(actor.githubId), cursor)
-  return { ...page, incompleteAssessments: try (try AssessmentQueue).bundled(actor, query) }
+  return try inboxPage(actor.githubId, try moderator(actor.githubId), cursor)
 }
 
 function markedKeys(input: unknown): ReadonlyArray<string> | undefined {
@@ -86,7 +84,7 @@ function markedKeys(input: unknown): ReadonlyArray<string> | undefined {
 
 effect function marked() {
   if (!(try sameOriginWrite())) throw refused(refusals.originForbidden)
-  const actor = try member()
+  const actor = try member(true)
   const input = jsonBody(32) catch effect () => { throw refused(refusals.invalidRequest) }
   const eventKeys = markedKeys(input)
   if (eventKeys === undefined) throw refused(refusals.invalidRequest)

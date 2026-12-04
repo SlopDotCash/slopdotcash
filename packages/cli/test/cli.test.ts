@@ -1,6 +1,8 @@
 import { execFileSync } from "node:child_process";
+import fs from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import os from "node:os";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { commands, defineCommand, runCli, type CliIo } from "../src/index.ts";
@@ -165,6 +167,38 @@ describe("project CLI", () => {
       io: recorded.io,
     })).toBe(0);
     expect(recorded.out()).toBe("ok:HELLO WORLD\n");
+
+    const jsonAmbiguous = createRecorder();
+    expect(await runCli({
+      argv: ["echo", "--prefix", "--json", "hello"],
+      commands: [custom],
+      rootDir: templateRoot,
+      cwd: templateRoot,
+      io: jsonAmbiguous.io,
+    })).toBe(2);
+    expect(jsonAmbiguous.out()).toBe("");
+    expect(jsonAmbiguous.err()).toContain("ambiguous");
+
+    const helpAmbiguous = createRecorder();
+    expect(await runCli({
+      argv: ["echo", "--prefix", "--help", "hello"],
+      commands: [custom],
+      rootDir: templateRoot,
+      cwd: templateRoot,
+      io: helpAmbiguous.io,
+    })).toBe(2);
+    expect(helpAmbiguous.out()).toBe("");
+    expect(helpAmbiguous.err()).toContain("ambiguous");
+
+    const jsonLiteral = createRecorder();
+    expect(await runCli({
+      argv: ["echo", "--prefix=--json", "hello"],
+      commands: [custom],
+      rootDir: templateRoot,
+      cwd: templateRoot,
+      io: jsonLiteral.io,
+    })).toBe(0);
+    expect(jsonLiteral.out()).toBe("--json:hello\n");
   });
 
   test("executes directly on Node 26 via src/main.ts", () => {
@@ -207,7 +241,16 @@ describe("project CLI", () => {
       }),
     ).toBe(2);
 
+    let identityAnswer: { readonly status: number; readonly body: unknown } = {
+      status: 400,
+      body: { error: "invalid_request", message: "Invalid authorization link" },
+    };
     const server = createServer((req, res) => {
+      if (req.url === "/v1/oauth/authorize") {
+        res.writeHead(identityAnswer.status, { "content-type": "application/json" });
+        res.end(JSON.stringify(identityAnswer.body));
+        return;
+      }
       if (req.url === "/" || req.url === "/SKILL.md") {
         res.writeHead(200, { "content-type": "text/plain" });
         res.end("slop.cash ok");
@@ -264,10 +307,97 @@ describe("project CLI", () => {
       expect(liveParsed.ok).toBe(true);
       expect(liveParsed.data.siteReceipt.ok).toBe(true);
       expect(liveParsed.data.identityReceipt.ok).toBe(true);
+
+      const verifyLiveWith = async (answer: { readonly status: number; readonly body: unknown }) => {
+        identityAnswer = answer;
+        const recorder = createRecorder();
+        const exitCode = await runCli({
+          argv: ["verify-live", "--url", baseUrl, "--identity-url", baseUrl, "--json"],
+          commands,
+          rootDir: templateRoot,
+          cwd: templateRoot,
+          io: recorder.io,
+        });
+        const parsed = parseJson(recorder.out()) as {
+          readonly ok: boolean;
+          readonly data: {
+            readonly siteReceipt: { readonly ok: boolean };
+            readonly identityReceipt: { readonly ok: boolean; readonly probes: readonly { readonly ok: boolean; readonly error?: string }[] };
+          };
+        };
+        return { exitCode, parsed };
+      };
+
+      const wrongService = await verifyLiveWith({ status: 400, body: { error: "bad_request", message: "another service" } });
+      expect(wrongService.exitCode).toBe(1);
+      expect(wrongService.parsed.data.siteReceipt.ok).toBe(true);
+      expect(wrongService.parsed.data.identityReceipt.ok).toBe(false);
+      expect(wrongService.parsed.data.identityReceipt.probes[0]?.error).toContain("identity refusal");
+
+      const unrouted = await verifyLiveWith({ status: 404, body: { error: "not_found" } });
+      expect(unrouted.exitCode).toBe(1);
+      expect(unrouted.parsed.data.siteReceipt.ok).toBe(true);
+      expect(unrouted.parsed.data.identityReceipt.ok).toBe(false);
+      expect(unrouted.parsed.data.identityReceipt.probes[0]?.error).toContain("expected HTTP 400, got 404");
     } finally {
       await new Promise<void>((resolve) => {
         server.close(() => resolve());
       });
+    }
+  });
+
+  test("deploy enables --adopt by default for staging and production stages when --adopt is omitted", async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-deploy-"));
+    try {
+      const binDir = path.join(tmpRoot, "node_modules", ".bin");
+      fs.mkdirSync(binDir, { recursive: true });
+      fs.writeFileSync(path.join(tmpRoot, "alchemy.run.ts"), "export default {};\n", "utf8");
+      const argsLog = path.join(tmpRoot, "args.json");
+      const stubScript = path.join(tmpRoot, "alchemy-stub.cjs");
+      fs.writeFileSync(
+        stubScript,
+        `const fs = require("node:fs");\nfs.writeFileSync(${JSON.stringify(argsLog)}, JSON.stringify(process.argv.slice(2)));\nprocess.stdout.write("{}");\n`,
+        "utf8",
+      );
+      if (process.platform === "win32") {
+        fs.writeFileSync(
+          path.join(binDir, "alchemy.cmd"),
+          `@echo off\r\n"${process.execPath}" "${stubScript}" %*\r\n`,
+          "utf8",
+        );
+      } else {
+        fs.writeFileSync(
+          path.join(binDir, "alchemy"),
+          `#!/bin/sh\nexec "${process.execPath}" "${stubScript}" "$@"\n`,
+          { mode: 0o755 },
+        );
+      }
+
+      for (const [stage, expectedAdopt] of [
+        ["staging", true],
+        ["production", true],
+        ["pr-42", false],
+      ] as const) {
+        const rec = createRecorder();
+        const exitCode = await runCli({
+          argv: ["deploy", "--stage", stage, "--dry-run", "--json"],
+          commands,
+          rootDir: tmpRoot,
+          cwd: tmpRoot,
+          io: rec.io,
+        });
+        expect(exitCode).toBe(0);
+        const parsed = parseJson(rec.out()) as {
+          readonly ok: boolean;
+          readonly data: { readonly adopt: boolean; readonly stage: string };
+        };
+        expect(parsed.ok).toBe(true);
+        expect(parsed.data.adopt).toBe(expectedAdopt);
+        const invokedArgs = JSON.parse(fs.readFileSync(argsLog, "utf8")) as string[];
+        expect(invokedArgs.includes("--adopt")).toBe(expectedAdopt);
+      }
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
 });

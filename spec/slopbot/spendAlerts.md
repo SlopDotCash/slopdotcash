@@ -27,7 +27,8 @@ estimate, including a reported zero. Each new row bills zero, so no project
 or vault pays for Slopbot. Rows written before the free-review migration
 keep their original billed amounts. Each row also keeps its job (the review
 key and call kind), the requested model, the recorded failure text and its
-time. A new failed Orbio or Surplus call queues one failure notice.
+time. Only a Surplus call can record a spending denial. A new failed
+Orbio or Surplus call queues one failure notice.
 Historical rows never become a notice backlog.
 
 ```quint
@@ -49,6 +50,7 @@ pure val initial: Spend = { costs: List(historicalRow), alerts: List(), failures
 pure def amountOf(c: CallInput): int = if (c.providerReported) c.reported else c.estimate
 pure def canRecordCall(s: Spend, c: CallInput): bool =
   c.month > 0 and c.estimate >= 0 and c.reported >= 0 and c.at >= 0
+    and (c.failure == BudgetExhausted implies c.provider == Surplus)
 pure def recordCall(s: Spend, c: CallInput): Spend =
   val id = s.costs.length() + 1
   { ...s, costs: s.costs.append({ id: id, month: c.month, amount: amountOf(c), provider: c.provider,

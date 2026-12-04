@@ -35,9 +35,9 @@ export function partsShaped(payloadLength: number, signatureLength: number): boo
 export function claimsTimely(issuedAt: number, expiresAt: number, now: number, operator: boolean): boolean {
   //@ ensures \result ==> expiresAt > issuedAt
   //@ ensures \result ==> expiresAt - issuedAt <= maxLifetime(operator)
-  //@ ensures \result ==> issuedAt <= now + 30 && expiresAt > now - 30
-  //@ ensures \result === (expiresAt > issuedAt && issuedAt <= now + 30 && expiresAt > now - 30 && expiresAt - issuedAt <= maxLifetime(operator))
-  return expiresAt > issuedAt && issuedAt <= now + clockSkewSeconds && expiresAt > now - clockSkewSeconds && expiresAt - issuedAt <= maxLifetime(operator);
+  //@ ensures \result ==> issuedAt <= now + 30 && expiresAt > now
+  //@ ensures \result === (expiresAt > issuedAt && issuedAt <= now + 30 && expiresAt > now && expiresAt - issuedAt <= maxLifetime(operator))
+  return expiresAt > issuedAt && issuedAt <= now + clockSkewSeconds && expiresAt > now && expiresAt - issuedAt <= maxLifetime(operator);
 }
 
 /** @throws {never} */

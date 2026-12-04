@@ -8,6 +8,7 @@ import { writes as referrals } from "./referrals/tables.ts";
 import { writes as repoRequests } from "./repoRequests/tables.ts";
 import { writes as submissionFee } from "./submissionFee/tables.ts";
 import { writes as tangled } from "./tangled/tables.ts";
+import { writes as walletSignIn } from "./walletSignIn/tables.ts";
 import { writes as wallets } from "./wallets/tables.ts";
 
-export const writes = [...accounts, ...projects, ...access, ...wallets, ...binding, ...referrals, ...repoRequests, ...submissionFee, ...identity, ...bluesky, ...tangled] as const;
+export const writes = [...accounts, ...projects, ...access, ...wallets, ...binding, ...referrals, ...repoRequests, ...submissionFee, ...identity, ...walletSignIn, ...bluesky, ...tangled] as const;

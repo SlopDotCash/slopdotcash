@@ -1,4 +1,4 @@
-// spec/frontend/navigation.md, "Every existing product route is one Page and only private destinations need an account"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"
+// spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"; spec/frontend/navigation.md, "Every existing product route is one Page and only private destinations need an account"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"
 import type { Tier } from "./config.vibe"
 
 export type Method = "GET" | "POST" | "PUT" | "DELETE"
@@ -53,6 +53,7 @@ export interface Route<B, A, X extends Access = Access> {
   readonly originForbidden?: Refusal
   readonly corsOrigin?: Refusal
   readonly strictCors?: true
+  readonly walletSignIn?: true
 }
 
 export type AnyRoute = Route<unknown, unknown, Access>
@@ -74,8 +75,10 @@ export function cacheControl(cache: Cache): string {
   ].join(", ")
 }
 
+const tracingHeaders = ["traceparent", "tracestate", "baggage", "sentry-trace"]
+
 export function corsHeadersOf(route: AnyRoute): ReadonlyArray<string> {
-  return route.corsHeaders ?? [...(route.access === "bearer" ? ["authorization"] : []), ...(route.request === undefined ? [] : ["content-type"])]
+  return route.corsHeaders ?? [...(route.access === "bearer" ? ["authorization"] : []), ...(route.request === undefined ? [] : ["content-type"]), ...tracingHeaders]
 }
 
 function normalizedPath(path: string): string {

@@ -21,6 +21,7 @@ export interface ServedSite {
   readonly artifactSha256: string
   readonly environment: Environment
   readonly dnsTlsHeaders: boolean
+  readonly problems: ReadonlyArray<string>
 }
 
 export type FeeSettings = Omit<WorkerConfig, "source">

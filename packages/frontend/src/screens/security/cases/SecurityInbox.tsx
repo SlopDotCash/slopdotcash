@@ -1,6 +1,6 @@
 // spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/frontend/navigation.md, "An identity refresh applies only within the navigation lifetime that requested it"; spec/frontend/reportDetails.md, "An individual mount or close changes only its own submission"
-import { Alert, Button, Field, Select, Spinner, Status } from "@repo/ui";
-import { ArrowLeft, RotateCcw } from "lucide-react";
+import { Alert, Button, Field, ListItem, Select, Skeleton, Status } from "@repo/ui";
+import { ArrowLeft, Clock, LockKeyhole, RotateCcw } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import type { PageRuntime } from "../../../app/runtime.vibe";
 import { SignInPanel } from "../../../app/SignInPanel.tsx";
@@ -9,8 +9,9 @@ import { useView } from "../../account/useView.ts";
 import { run, useMounted } from "../program/hooks.ts";
 import { type CaseList, type SecurityCase, caseOf } from "./case.schema.ts";
 import { CaseDetail, type PaymentSlot } from "./CaseDetail.tsx";
-import { SecurityReports } from "./LinkReports.tsx";
-import { type ReportFilter, awardShort, badge, caseTitle, filterOption, listPresentation, matchesReport, reportFilters } from "./labels.ts";
+import { type CaseRows, type CaseRowsSlot, SecurityReports } from "./LinkReports.tsx";
+import { utc } from "../program/summary.ts";
+import { type ReportFilter, awardShort, badge, caseTitle, filterOption, listPresentation, matchesReport, reportFilters, sectionMessage } from "./labels.ts";
 import { RetryButton, StaleNotice } from "./parts.tsx";
 import { type CasesRuntime, casesRuntime, loadCases, openCase, recheckSession, watchCases } from "./runtime.vibe";
 
@@ -27,8 +28,8 @@ export type CasesViewProps = {
   onReload: () => void;
   /** The selected case. */
   detail: ReactNode;
-  /** The viewer's reports around the case list, given the list without the cases they already show. */
-  reports?: (cases: (known: ReadonlyArray<string>) => ReactNode) => ReactNode;
+  /** The viewer's reports, given the case rows, the filter and the opened case to list beside them. */
+  reports?: (slot: CaseRowsSlot) => ReactNode;
 };
 
 function Retry({ label, onRetry }: { label: string; onRetry: () => void }) {
@@ -39,82 +40,94 @@ function Retry({ label, onRetry }: { label: string; onRetry: () => void }) {
   );
 }
 
-function CaseChoice({ record, selected, onOpen }: { record: SecurityCase; selected: boolean; onOpen: () => void }) {
+function CaseRow({ record, selected, onOpen, opened }: { record: SecurityCase; selected: boolean; onOpen: () => void; opened: ReactNode }) {
   return (
-    <li>
-      <button
-        type="button"
-        aria-pressed={selected}
-        onClick={onOpen}
-        className="flex w-full flex-col items-start gap-1 rounded-md border border-border p-4 text-left hover:border-primary aria-pressed:border-primary"
-      >
-        <span className="text-sm text-muted-foreground">{record.projectId}</span>
-        <strong title={record.id} className="text-foreground">
-          {caseTitle(record)}
-        </strong>
-        <span className="inline-flex flex-wrap items-center gap-2">
-          <Status presentation={listPresentation(record)} />
-          <small className="text-muted-foreground">{record.nextStep}</small>
-        </span>
-        <Status title="Award" presentation={badge(awardShort(record))} />
-      </button>
-    </li>
+    <>
+      <ListItem
+        leading={
+          <span className="inline-flex rounded-md bg-info/10 p-2 text-info">
+            <LockKeyhole aria-hidden className="size-5" />
+          </span>
+        }
+        title={
+          <button type="button" aria-expanded={selected} title={record.id} className="truncate text-left underline-offset-4 hover:underline" onClick={onOpen}>
+            {`${record.projectId} · ${caseTitle(record)}`}
+          </button>
+        }
+        detail={selected ? undefined : <span className="whitespace-normal">{record.nextStep}</span>}
+        trailing={
+          <span className="inline-flex flex-wrap items-center justify-end gap-2">
+            <Status presentation={listPresentation(record)} />
+            {record.nextStepDueAt && !selected ? (
+              <span title="Due" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Clock aria-hidden className="size-3.5" />
+                <span className="sr-only">Due </span>
+                {utc(record.nextStepDueAt)}
+              </span>
+            ) : null}
+            {record.award && record.terms && !selected ? <Status title="Award" presentation={{ tone: "Neutral", icon: "Wallet", label: awardShort(record) }} /> : null}
+          </span>
+        }
+      />
+      {selected ? <li className="flex flex-col gap-3 border-b border-border pb-4 last:border-0">{opened}</li> : null}
+    </>
   );
 }
 
-/** The viewer's private cases: a filter for maintainers, the case list and the selected case. */
+/** The viewer's private cases in one list with their reports: a filter for maintainers and the selected case below its row. */
 export function CasesView({ list, filter, onFilter, selected, onOpen, note, refreshError, onReload, detail, reports }: CasesViewProps) {
   const maintains = list.programs.some((entry) => entry.roles.includes("security-maintainer"));
-  const cases = (known: ReadonlyArray<string>) => (
-    <section aria-labelledby="security-cases" className="flex flex-col gap-4">
-      <h2 id="security-cases" className="text-xl font-semibold text-foreground">
-        Cases
-      </h2>
+  const controls = maintains ? (
+    <Field label={<span className="sr-only">Show reports</span>} className="max-w-xs">
+      <Select value={filter} onChange={(event) => onFilter(event.target.value as ReportFilter)}>
+        {reportFilters.map(([value, label]) => (
+          <option key={value} value={value}>
+            {filterOption(value, label, list.cases)}
+          </option>
+        ))}
+      </Select>
+    </Field>
+  ) : null;
+  const opened = selected ? (
+    <>
+      <Button variant="ghost" size="icon" className="self-start" aria-label="Back to reports" title="Back to reports" onClick={() => onOpen(null)}>
+        <ArrowLeft aria-hidden className="size-4" />
+      </Button>
+      {detail}
+    </>
+  ) : null;
+  const rows = (known: ReadonlyArray<string>): CaseRows => {
+    const shown = list.cases.filter((record) => !known.includes(record.id) && matchesReport(record, filter));
+    return {
+      ids: shown.map((record) => record.id),
+      rows: shown.map((record) => <CaseRow key={record.id} record={record} selected={selected === record.id} onOpen={() => onOpen(selected === record.id ? null : record.id)} opened={opened} />),
+    };
+  };
+  const listed = rows([]);
+  return (
+    <div className="flex flex-col gap-6">
+      {note ? <p role="status">{note}</p> : null}
+      {refreshError ? <StaleNotice error={refreshError} onRetry={onReload} /> : null}
       {list.authorityUnavailable === true ? (
         <p role="status" className="flex items-center gap-2">
           <Status title="Some maintainer access could not be checked" presentation={badge("Partial list", "Caution", "Alert")} />
           <RetryButton label="Retry access check" onRetry={onReload} />
         </p>
       ) : null}
-      {list.cases.length === 0 ? (
-        <p className="text-muted-foreground">No cases</p>
+      {reports ? (
+        reports({ controls, rows, opened })
       ) : (
-        <ul className="flex flex-col gap-2">
-          {list.cases
-            .filter((record) => !known.includes(record.id) && matchesReport(record, filter))
-            .map((record) => (
-              <CaseChoice key={record.id} record={record} selected={selected === record.id} onOpen={() => onOpen(record.id)} />
-            ))}
-        </ul>
-      )}
-      {selected ? (
         <>
-          <Button variant="ghost" size="icon" className="self-start" aria-label="Back to reports" title="Back to reports" onClick={() => onOpen(null)}>
-            <ArrowLeft aria-hidden className="size-4" />
-          </Button>
-          {detail}
+          {controls}
+          {listed.ids.length > 0 ? <ul aria-label="Private reports">{listed.rows}</ul> : null}
         </>
-      ) : null}
-    </section>
-  );
-  return (
-    <div className="flex flex-col gap-6">
-      {note ? <p role="status">{note}</p> : null}
-      {refreshError ? <StaleNotice error={refreshError} onRetry={onReload} /> : null}
-      {maintains ? (
-        <Field label={<span className="sr-only">Show reports</span>} className="max-w-xs">
-          <Select value={filter} onChange={(event) => onFilter(event.target.value as ReportFilter)}>
-            {reportFilters.map(([value, label]) => (
-              <option key={value} value={value}>
-                {filterOption(value, label, list.cases)}
-              </option>
-            ))}
-          </Select>
-        </Field>
-      ) : null}
-      {reports ? reports(cases) : cases([])}
+      )}
     </div>
   );
+}
+
+function scrollBehavior(): ScrollBehavior {
+  return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
 }
 
 function initialCase(): string | null {
@@ -136,7 +149,7 @@ function InboxContent({ runtime, section, owner, embedded, payment }: ContentPro
     if (node === null || pendingScrollRef.current === null || pendingScrollRef.current !== selected) return;
     pendingScrollRef.current = null;
     node.focus({ preventScroll: true });
-    node.scrollIntoView({ behavior: "smooth", block: "start" });
+    node.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
   };
   const reload = () => void run(section, loadCases(owner));
   const open = (caseId: string | null) => {
@@ -151,7 +164,7 @@ function InboxContent({ runtime, section, owner, embedded, payment }: ContentPro
     if (caseId) {
       reload();
       if (selected === caseId && typeof document !== "undefined") {
-        document.getElementById("security-case-detail")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        document.getElementById("security-case-detail")?.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
       } else {
         pendingScrollRef.current = caseId;
       }
@@ -166,18 +179,18 @@ function InboxContent({ runtime, section, owner, embedded, payment }: ContentPro
     setNote("Report saved.");
     reload();
   };
-  if (list === undefined || list.status === "loading" || (list.status === "ready" && list.value.viewer.githubId !== owner)) return <Spinner size="sm" label="Loading your cases…" />;
+  if (list === undefined || list.status === "loading" || (list.status === "ready" && list.value.viewer.githubId !== owner)) return <Skeleton shape="list" count={2} label="Loading your cases" />;
   switch (list.status) {
     case "problem":
       return (
         <Alert variant="destructive" action={<Retry label="Reload" onRetry={() => void run(section, recheckSession()).then(reload)} />}>
-          {list.message}
+          {sectionMessage(list.message, embedded)}
         </Alert>
       );
     case "failed":
       return (
         <Alert variant="destructive" action={<Retry label="Retry" onRetry={reload} />}>
-          {list.message}
+          {sectionMessage(list.message, embedded)}
         </Alert>
       );
     case "ready":
@@ -233,7 +246,7 @@ export function SecurityInbox({ runtime, embedded = false, payment }: SecurityIn
   const section = casesRuntime(runtime);
   const signIn = shown === undefined ? "" : loginHrefFor(shown, embedded ? "/inbox?view=reports" : "/security");
   let body: ReactNode;
-  if (shown === undefined || shown.view.status === "checking") body = <Spinner size="sm" label="Checking private session…" />;
+  if (shown === undefined || shown.view.status === "checking") body = <Skeleton shape="list" count={2} label="Checking private session" />;
   else if (shown.view.status === "signedIn")
     body = <InboxContent key={shown.view.session.githubId} runtime={runtime} section={section} owner={shown.view.session.githubId} embedded={embedded} payment={payment} />;
   else body = <SignInPanel view={shown.view} href={signIn} />;

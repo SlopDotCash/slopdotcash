@@ -1,7 +1,7 @@
 // spec/frontend/feePages.md, "Story: Pay a refundable deposit for a pull request or a private report from any wallet"; spec/frontend/feePages.md, "A pay page offers a way to pay only from a record that equals the published terms"; spec/frontend/feePages.md, "Nothing is offered while the deposit is switched off, and a recorded deposit is still shown"; spec/backend/submissionFeeTerms.md, "The submission fee terms are published constants that change only by a reviewed change"
 import { keepFeeLabel, keptAfterClosedDays, reclaimDays, refundUndecidedDays } from "@repo/backend/client";
 import type { Layer } from "effect";
-import { Alert, Button, ExternalLink, PageHeader, Spinner } from "@repo/ui";
+import { Alert, Button, ExternalLink, PageHeader, Skeleton } from "@repo/ui";
 import { Receipt } from "lucide-react";
 import { useState } from "react";
 import { wantedLabelName } from "../../../gen/backend__mergeActivity.ts";
@@ -151,7 +151,14 @@ function Opened({ runtime, pay, named, number }: { runtime: FeeRuntime; pay: Fee
             </>
           ) : null}
           {state.switchedOn && (open || state.slot.identity !== "" || shown.unreadable) ? (
-            <PayForm runtime={runtime} pay={pay} state={state} shown={shown} noun="pull request" />
+            <>
+              <PayForm runtime={runtime} pay={pay} state={state} shown={shown} noun="pull request" />
+              {solanaDue !== null && solanaSubject !== null && !openSolana ? (
+                <div>
+                  <Button variant="secondary" onClick={() => setOpenSolana(true)}>Pay on Solana</Button>
+                </div>
+              ) : null}
+            </>
           ) : state.switchedOn && due.length > 0 ? (
             <div className="flex flex-wrap gap-2">
               <Button onClick={() => setOpen(true)}>Pay from a wallet</Button>
@@ -194,7 +201,7 @@ export function SubmissionFeePage({ route, setup }: Pick<PageProps, "route"> & {
   return (
     <PageShell width="md" gap="8">
       <PageHeader title="Submission fee" icon={<Receipt className="size-6 text-primary" />} />
-      {opened.status === "running" ? <Spinner label="Loading the fee record" /> : null}
+      {opened.status === "running" ? <Skeleton shape="form" label="Loading the fee record" /> : null}
       {opened.status === "failed" ? <Alert variant="destructive">{opened.message}</Alert> : null}
       {opened.status === "done" ? (
         <Opened runtime={runtime} pay={opened.value} named={opened.value.repository?.repository ?? `${route.owner}/${route.repo}`} number={route.number} />

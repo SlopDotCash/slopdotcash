@@ -61,11 +61,11 @@ interface Row {
   readonly status: number
   readonly error: string
   readonly message?: string
-  readonly headers: { readonly "cache-control": string }
+  readonly headers: { readonly "cache-control": string; readonly allow?: string }
 }
 
 function refusal(row: Row) {
-  return json(row.message === undefined ? { error: row.error } : { error: row.error, message: row.message }, row.status, { "cache-control": row.headers["cache-control"] })
+  return json(row.message === undefined ? { error: row.error } : { error: row.error, message: row.message }, row.status, { "cache-control": row.headers["cache-control"], ...row.headers.allow === undefined ? {} : { allow: row.headers.allow } })
 }
 
 function listed(method: Method, path: Path, registered: ReadonlyArray<Registration>) {

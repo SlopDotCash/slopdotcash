@@ -30,6 +30,7 @@ const serverAddress = () => "/";
 export function navigateWithin(href: string): void {
   if (typeof history === "undefined") return;
   history.pushState({}, "", href);
+  if (typeof dispatchEvent !== "undefined") dispatchEvent(new Event("slop:address"));
   notifyAll();
 }
 

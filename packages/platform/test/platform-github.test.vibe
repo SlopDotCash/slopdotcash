@@ -259,7 +259,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     }))
   })
 
-  it.effect('A write is sent once with the token and answers its status and decoded body (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit")', () => effect {
+  it.effect('A write is sent once with the token and answers its status and decoded body (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
     const harness = try Harness
     const issue = harness.issues[0] ?? 0
     const commented = try harness.request(`/comments/octo/tool-1/${issue}`, posted({ text: "Thanks for the report." }))
@@ -272,7 +272,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     }))
   })
 
-  it.effect('A primary and a secondary rate limit are told apart with their waits (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit")', () => effect {
+  it.effect('A primary and a secondary rate limit are told apart with their waits (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
     const harness = try Harness
     try sync(() => harness.fake.failNext(/\/users\/octo(?:$|\?)/u, { rateLimit: { secondary: false, retryAfterSeconds: 120 } }))
     const primary = try harness.request("/accounts/octo")
@@ -314,7 +314,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     }))
   })
 
-  it.effect('A refused or malformed token is replaced by one anonymous read only where asked, and the caller is told (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit")', () => effect {
+  it.effect('A refused or malformed token is replaced by one anonymous read only where asked, and the caller is told (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
     const harness = try Harness
     const before = at(harness.seen, "/users/octo").length
     try sync(() => harness.fake.failNext(/\/users\/octo(?:$|\?)/u, { status: 401 }))
@@ -335,7 +335,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     }))
   })
 
-  it.effect('GraphQL errors and GraphQL rate limits fail typed instead of answering partial data (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit")', () => effect {
+  it.effect('GraphQL errors and GraphQL rate limits fail typed instead of answering partial data (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
     const harness = try Harness
     const unknownField = try harness.request("/graphql", posted({ query: "query { viewer { noSuchField } }", variables: {} }))
     try sync(() => harness.fake.failNext(/\/graphql(?:$|\?)/u, { rateLimit: { secondary: false, retryAfterSeconds: 60 } }))

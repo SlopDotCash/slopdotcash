@@ -1,5 +1,5 @@
 // spec/frontend/projections.md, "The public page offers only a deposit, after the no-refund disclosure"; spec/frontend/ownerVault.md, "A flow sends only after storage saves its attempt"
-import { Button, Spinner } from "@repo/ui";
+import { Button, Skeleton } from "@repo/ui";
 import { lazy, Suspense, useState } from "react";
 import { noRefundDisclosure } from "../../../../gen/frontend__projections.ts";
 import { networkLabel } from "../../../kernels/assetText.ts";
@@ -30,7 +30,7 @@ export function PublicVaultFunding({ project, deployment, period, account, showN
     <div className="flex flex-col gap-3">
       <p className="text-sm text-foreground">{noRefundDisclosure}</p>
       {open ? (
-        <Suspense fallback={<Spinner size="sm" label="Loading the funding form" />}>
+        <Suspense fallback={<Skeleton shape="form" label="Loading the funding form" />}>
           <VaultActions depositOnly project={project} deployment={deployment} period={period} account={account} onFinalized={onFinalized} />
         </Suspense>
       ) : (

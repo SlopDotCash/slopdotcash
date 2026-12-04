@@ -1,5 +1,5 @@
 // spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
-import { Alert, Button, ExternalLink, PageHeader, Spinner, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
+import { Alert, Button, ExternalLink, PageHeader, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
 import { retryOnce, useNow, useOnce } from "../../app/hooks.ts";
 import { PageShell } from "../../app/PageShell.tsx";
 import type { PageRuntime } from "../../app/runtime.vibe";
@@ -73,62 +73,60 @@ function Cycles({ months, now }: { months: ReadonlyArray<RecordMonth>; now: numb
       <p className="text-sm text-muted-foreground">
         Each month is frozen from the same scoring ledger into a file in the repository. Counts below come straight from those frozen files, so they do not move as the live window rolls.
       </p>
-      <div className="overflow-x-auto">
-        <Table label="Monthly cycles">
-          <TableHeader>
-            <TableRow>
-              <TableHead>Month</TableHead>
-              <TableHead>Pools</TableHead>
-              <TableHead className="text-right">Merged PRs</TableHead>
-              <TableHead className="text-right">Accepted reviews</TableHead>
-              <TableHead className="text-right">Contributors</TableHead>
-              <TableHead>State</TableHead>
-              <TableHead>Record</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            <TableRow>
-              <TableCell>July 2026</TableCell>
-              <TableCell>eliza</TableCell>
-              <TableCell className="text-right font-mono text-xs">4,766</TableCell>
-              <TableCell className="text-right font-mono text-xs">14</TableCell>
-              <TableCell className="text-right font-mono text-xs">25</TableCell>
-              <TableCell>Trial, proposal never approved</TableCell>
-              <TableCell><ExternalLink href={`${ARCHIVE}cycles/eliza/2026-07`}>cycles/eliza/2026-07</ExternalLink></TableCell>
-            </TableRow>
-            <TableRow>
-              <TableCell>August 2026</TableCell>
-              <TableCell>eliza, asi</TableCell>
-              <TableCell className="text-right font-mono text-xs">5,588</TableCell>
-              <TableCell className="text-right font-mono text-xs">2,674</TableCell>
-              <TableCell className="text-right font-mono text-xs">108 + 26</TableCell>
-              <TableCell>Sent, 72 transfers</TableCell>
-              <TableCell><ExternalLink href="https://github.com/SlopDotCash/slopdotcash/tree/main/funding/preparations">funding/preparations</ExternalLink></TableCell>
-            </TableRow>
-            {rows.map((m) => {
-              const pools = byContributors(m.pools);
-              return (
-                <TableRow key={m.month}>
-                  <TableCell>{monthName(m.month)}</TableCell>
-                  <TableCell>{pools.map((c) => c.projectId).join(", ")}</TableCell>
-                  <TableCell className="text-right font-mono text-xs">{n(m.counts?.merged ?? 0)}</TableCell>
-                  <TableCell className="text-right font-mono text-xs">{n(m.counts?.reviews ?? 0)}</TableCell>
-                  <TableCell className="text-right font-mono text-xs">{pools.map((c) => n(c.contributors)).join(" + ")}</TableCell>
-                  <TableCell>{monthState(pools, now)}</TableCell>
-                  <TableCell>
-                    {pools.map((c, i) => (
-                      <span key={c.projectId}>
-                        {i > 0 ? ", " : null}
-                        <ExternalLink href={`${ARCHIVE}cycles/${c.projectId}/${m.month}`}>{`${c.projectId}/${m.month}`}</ExternalLink>
-                      </span>
-                    ))}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </div>
+      <Table label="Monthly cycles">
+        <TableHeader>
+          <TableRow>
+            <TableHead className="whitespace-nowrap">Month</TableHead>
+            <TableHead className="whitespace-nowrap">Pools</TableHead>
+            <TableHead className="text-right whitespace-nowrap">Merged PRs</TableHead>
+            <TableHead className="text-right whitespace-nowrap">Accepted reviews</TableHead>
+            <TableHead className="text-right whitespace-nowrap">Contributors</TableHead>
+            <TableHead className="whitespace-nowrap">State</TableHead>
+            <TableHead className="whitespace-nowrap">Record</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow>
+            <TableCell className="whitespace-nowrap">July 2026</TableCell>
+            <TableCell className="whitespace-nowrap">eliza</TableCell>
+            <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">4,766</TableCell>
+            <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">14</TableCell>
+            <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">25</TableCell>
+            <TableCell>Trial, proposal never approved</TableCell>
+            <TableCell className="whitespace-nowrap"><ExternalLink href={`${ARCHIVE}cycles/eliza/2026-07`}>cycles/eliza/2026-07</ExternalLink></TableCell>
+          </TableRow>
+          <TableRow>
+            <TableCell className="whitespace-nowrap">August 2026</TableCell>
+            <TableCell className="whitespace-nowrap">eliza, asi</TableCell>
+            <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">5,588</TableCell>
+            <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">2,674</TableCell>
+            <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">108 + 26</TableCell>
+            <TableCell>Sent, 72 transfers</TableCell>
+            <TableCell className="whitespace-nowrap"><ExternalLink href="https://github.com/SlopDotCash/slopdotcash/tree/main/funding/preparations">funding/preparations</ExternalLink></TableCell>
+          </TableRow>
+          {rows.map((m) => {
+            const pools = byContributors(m.pools);
+            return (
+              <TableRow key={m.month}>
+                <TableCell className="whitespace-nowrap">{monthName(m.month)}</TableCell>
+                <TableCell className="whitespace-nowrap">{pools.map((c) => c.projectId).join(", ")}</TableCell>
+                <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">{n(m.counts?.merged ?? 0)}</TableCell>
+                <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">{n(m.counts?.reviews ?? 0)}</TableCell>
+                <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">{pools.map((c) => n(c.contributors)).join(" + ")}</TableCell>
+                <TableCell>{monthState(pools, now)}</TableCell>
+                <TableCell className="whitespace-nowrap">
+                  {pools.map((c, i) => (
+                    <span key={c.projectId}>
+                      {i > 0 ? ", " : null}
+                      <ExternalLink href={`${ARCHIVE}cycles/${c.projectId}/${m.month}`}>{`${c.projectId}/${m.month}`}</ExternalLink>
+                    </span>
+                  ))}
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
       <p className="text-xs text-muted-foreground">
         Counted once per calendar month (July 1 to {lastDay(last)}), the {word(total)} cycles hold <strong className="text-foreground">{n(merged)} merged pull requests</strong> and <strong className="text-foreground">{n(reviews)} accepted reviews</strong>; the table rows overlap by a few days at each boundary because every cycle scores a 35-day window. Contributors are listed per pool: {perPool.join(", ")}.{overlaps} August asi reviews are the pool&apos;s scored events minus its scored merges. Review scoring was barely live in July, which is why that row is low.
       </p>
@@ -149,69 +147,67 @@ function Money({ record }: { record: PublicRecord }) {
         USDC transfers on Solana mainnet, finalized on chain, for{" "}
         {settlements.length > 0 ? `${paidMonths}; August was sent directly, later months through the verified settlement flow` : "the August 2026 contribution month"}. Every signature is published in the repository and reconciled row by row against the frozen preparation for each pool.
       </p>
-      <div className="overflow-x-auto">
-        <Table label="Monthly cycles">
-          <TableHeader>
-            <TableRow>
-              <TableHead>Pool</TableHead>
-              <TableHead className="text-right">Cap</TableHead>
-              <TableHead className="text-right">Allocated</TableHead>
-              <TableHead className="text-right">Paid</TableHead>
-              <TableHead className="text-right">Transfers</TableHead>
-              <TableHead className="text-right">Unclaimed</TableHead>
-              <TableHead>Sent</TableHead>
-              <TableHead>Record</TableHead>
+      <Table label="Money that has reached contributors">
+        <TableHeader>
+          <TableRow>
+            <TableHead className="whitespace-nowrap">Pool</TableHead>
+            <TableHead className="text-right whitespace-nowrap">Cap</TableHead>
+            <TableHead className="text-right whitespace-nowrap">Allocated</TableHead>
+            <TableHead className="text-right whitespace-nowrap">Paid</TableHead>
+            <TableHead className="text-right whitespace-nowrap">Transfers</TableHead>
+            <TableHead className="text-right whitespace-nowrap">Unclaimed</TableHead>
+            <TableHead className="whitespace-nowrap">Sent</TableHead>
+            <TableHead className="whitespace-nowrap">Record</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {M.pools.map((p) => (
+            <TableRow key={`${p.projectId}-${p.month}`}>
+              <TableCell className="whitespace-nowrap"><strong className="text-foreground">{p.projectId}</strong> <span className="text-xs text-muted-foreground">{p.month}</span></TableCell>
+              <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">{usd(p.capUsdc)}</TableCell>
+              <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">{usd(p.allocatedUsdc)}</TableCell>
+              <TableCell className="text-right font-mono text-xs font-semibold whitespace-nowrap tabular-nums">{usd(p.paidUsdc)}</TableCell>
+              <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">{p.transfers} of {p.rows} rows</TableCell>
+              <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">{usd(p.unclaimedUsdc)} ({p.unclaimedRows})</TableCell>
+              <TableCell className="whitespace-nowrap">{p.firstAt ? day(p.firstAt) : ""}</TableCell>
+              <TableCell className="whitespace-nowrap">
+                <ExternalLink href={`${ARCHIVE_BLOB}disclosures/${p.file || `${p.projectId}-${p.month}-direct-payments.json`}`}>JSON</ExternalLink>
+                {p.exampleSignature ? (
+                  <>
+                    {" · "}
+                    <ExternalLink href={`https://solscan.io/tx/${p.exampleSignature}`}>example tx</ExternalLink>
+                  </>
+                ) : null}
+              </TableCell>
             </TableRow>
-          </TableHeader>
-          <TableBody>
-            {M.pools.map((p) => (
-              <TableRow key={`${p.projectId}-${p.month}`}>
-                <TableCell><strong className="text-foreground">{p.projectId}</strong> <span className="text-xs text-muted-foreground">{p.month}</span></TableCell>
-                <TableCell className="text-right font-mono text-xs">{usd(p.capUsdc)}</TableCell>
-                <TableCell className="text-right font-mono text-xs">{usd(p.allocatedUsdc)}</TableCell>
-                <TableCell className="text-right font-mono text-xs font-semibold">{usd(p.paidUsdc)}</TableCell>
-                <TableCell className="text-right font-mono text-xs">{p.transfers} of {p.rows} rows</TableCell>
-                <TableCell className="text-right font-mono text-xs">{usd(p.unclaimedUsdc)} ({p.unclaimedRows})</TableCell>
-                <TableCell>{p.firstAt ? day(p.firstAt) : ""}</TableCell>
-                <TableCell>
-                  <ExternalLink href={`${ARCHIVE_BLOB}disclosures/${p.file || `${p.projectId}-${p.month}-direct-payments.json`}`}>JSON</ExternalLink>
-                  {p.exampleSignature ? (
-                    <>
-                      {" · "}
-                      <ExternalLink href={`https://solscan.io/tx/${p.exampleSignature}`}>example tx</ExternalLink>
-                    </>
-                  ) : null}
-                </TableCell>
-              </TableRow>
-            ))}
-            {settlements.map((x) => (
-              <TableRow key={`settled-${x.projectId}-${x.month}`}>
-                <TableCell><strong className="text-foreground">{x.projectId}</strong> <span className="text-xs text-muted-foreground">{x.month}</span></TableCell>
-                <TableCell className="text-right font-mono text-xs">{x.capUsdc === null ? "" : usd(x.capUsdc)}</TableCell>
-                <TableCell className="text-right" />
-                <TableCell className="text-right font-mono text-xs font-semibold">{usd(x.paidUsdc)}</TableCell>
-                <TableCell className="text-right font-mono text-xs">{x.transfers}</TableCell>
-                <TableCell className="text-right" />
-                <TableCell>{day(x.settledAt)}</TableCell>
-                <TableCell>
-                  <ExternalLink href={`${ARCHIVE}cycles/${x.projectId}/${x.month}`}>settlement</ExternalLink>{" "}
-                  <span className="text-xs text-ok">verified</span>
-                </TableCell>
-              </TableRow>
-            ))}
-            <TableRow>
-              <TableCell><strong className="text-foreground">Total</strong></TableCell>
-              <TableCell />
-              <TableCell className="text-right font-mono text-xs">{usd(M.allocatedUsdc)}</TableCell>
-              <TableCell className="text-right font-mono text-xs font-semibold">{usd(M.paidUsdc)}</TableCell>
-              <TableCell className="text-right font-mono text-xs">{M.transfers}</TableCell>
-              <TableCell className="text-right font-mono text-xs">{usd(M.unclaimedUsdc)}</TableCell>
-              <TableCell />
-              <TableCell />
+          ))}
+          {settlements.map((x) => (
+            <TableRow key={`settled-${x.projectId}-${x.month}`}>
+              <TableCell className="whitespace-nowrap"><strong className="text-foreground">{x.projectId}</strong> <span className="text-xs text-muted-foreground">{x.month}</span></TableCell>
+              <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">{x.capUsdc === null ? "" : usd(x.capUsdc)}</TableCell>
+              <TableCell className="text-right" />
+              <TableCell className="text-right font-mono text-xs font-semibold whitespace-nowrap tabular-nums">{usd(x.paidUsdc)}</TableCell>
+              <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">{x.transfers}</TableCell>
+              <TableCell className="text-right" />
+              <TableCell className="whitespace-nowrap">{day(x.settledAt)}</TableCell>
+              <TableCell className="whitespace-nowrap">
+                <ExternalLink href={`${ARCHIVE}cycles/${x.projectId}/${x.month}`}>settlement</ExternalLink>{" "}
+                <span className="text-xs text-ok">verified</span>
+              </TableCell>
             </TableRow>
-          </TableBody>
-        </Table>
-      </div>
+          ))}
+          <TableRow>
+            <TableCell className="whitespace-nowrap"><strong className="text-foreground">Total</strong></TableCell>
+            <TableCell />
+            <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">{usd(M.allocatedUsdc)}</TableCell>
+            <TableCell className="text-right font-mono text-xs font-semibold whitespace-nowrap tabular-nums">{usd(M.paidUsdc)}</TableCell>
+            <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">{M.transfers}</TableCell>
+            <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">{usd(M.unclaimedUsdc)}</TableCell>
+            <TableCell />
+            <TableCell />
+          </TableRow>
+        </TableBody>
+      </Table>
       <div className="flex flex-col gap-2 rounded-lg border border-border bg-card p-4 text-sm text-muted-foreground">
         <p>
           <strong className="text-foreground">How the August transfers were sent.</strong> The project creator signed and broadcast these transfers directly from the project&apos;s own wallet. Slop held no funds and no keys for these transfers. They went out before any month had run through Slop&apos;s own payment flow, so the repository records them as <code className="font-mono text-xs">sent-outside-verified-flow</code>, with a reconciliation that found zero unmatched transfers and no row with a registered wallet above the $2.00 minimum left unpaid.
@@ -238,39 +234,37 @@ function Pools({ record }: { record: PublicRecord }) {
   return (
     <section aria-labelledby="record-pools" className="flex flex-col gap-3">
       <h2 id="record-pools" className="text-lg font-semibold text-foreground">Pools</h2>
-      <div className="overflow-x-auto">
-        <Table label="Monthly cycles">
-          <TableHeader>
-            <TableRow>
-              <TableHead>Project</TableHead>
-              <TableHead>Repository</TableHead>
-              <TableHead className="text-right">Monthly cap</TableHead>
-              <TableHead>Rail</TableHead>
-              <TableHead>Status</TableHead>
+      <Table label="Pools">
+        <TableHeader>
+          <TableRow>
+            <TableHead className="whitespace-nowrap">Project</TableHead>
+            <TableHead className="whitespace-nowrap">Repository</TableHead>
+            <TableHead className="text-right whitespace-nowrap">Monthly cap</TableHead>
+            <TableHead className="whitespace-nowrap">Rail</TableHead>
+            <TableHead className="whitespace-nowrap">Status</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {record.projects.map((p) => (
+            <TableRow key={p.id}>
+              <TableCell className="whitespace-nowrap"><strong className="text-foreground">{p.name}</strong></TableCell>
+              <TableCell className="whitespace-nowrap">
+                {p.repository ? <ExternalLink href={p.repository}>{p.repository.replace("https://github.com/", "")}</ExternalLink> : null}
+              </TableCell>
+              <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">
+                {p.kind === "external-prize-share" ? (p.prize ? <ExternalLink href={p.prize}>external prize</ExternalLink> : "external prize") : p.capDisplay || ""}
+              </TableCell>
+              <TableCell className="whitespace-nowrap">{p.chain ? (CHAIN_NAMES[p.chain] ?? p.chain) : p.kind === "external-prize-share" ? "prize share" : ""}</TableCell>
+              <TableCell className="whitespace-nowrap">
+                {p.status}{" "}
+                <span className="text-xs text-muted-foreground">
+                  {p.authority === "verified" ? "authority verified" : `authority ${p.authority || "unverified"}`}
+                </span>
+              </TableCell>
             </TableRow>
-          </TableHeader>
-          <TableBody>
-            {record.projects.map((p) => (
-              <TableRow key={p.id}>
-                <TableCell><strong className="text-foreground">{p.name}</strong></TableCell>
-                <TableCell>
-                  {p.repository ? <ExternalLink href={p.repository}>{p.repository.replace("https://github.com/", "")}</ExternalLink> : null}
-                </TableCell>
-                <TableCell className="text-right font-mono text-xs">
-                  {p.kind === "external-prize-share" ? <ExternalLink href={p.prize || "#"}>external prize</ExternalLink> : p.capDisplay || ""}
-                </TableCell>
-                <TableCell>{p.chain ? (CHAIN_NAMES[p.chain] ?? p.chain) : p.kind === "external-prize-share" ? "prize share" : ""}</TableCell>
-                <TableCell>
-                  {p.status}{" "}
-                  <span className="text-xs text-muted-foreground">
-                    {p.authority === "verified" ? "authority verified" : `authority ${p.authority || "unverified"}`}
-                  </span>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+          ))}
+        </TableBody>
+      </Table>
       <p className="text-xs text-muted-foreground">
         First frozen proposal: <strong className="text-foreground">{pr.projectId} {pr.cycleId}</strong>, {pr.allocations} proposed allocations under a {usd(pr.capUsdc)} cap, generated {day(pr.generatedAt)}. State <code className="font-mono text-xs">{pr.status}</code>, approved {usd(pr.approvedUsdc)}. Proposed is not approved, and approved is not paid. <a href="/cycles" className="text-primary underline underline-offset-4">slop.cash/cycles</a>
       </p>
@@ -305,18 +299,21 @@ export function RecordPage({ runtime }: { runtime: PageRuntime }) {
         Built from slop.cash&apos;s own public data and the public Slop repository on GitHub with every site release. Every number links back to its source.
       </p>
       {state.status === "running" ? (
-        <Spinner label="Loading the record" />
+        <div role="status" aria-label="Loading the record" className="flex flex-col gap-6">
+          <Skeleton shape="metrics" count={4} />
+          <Skeleton shape="table" />
+        </div>
       ) : state.status === "failed" ? (
         <Alert variant="destructive" action={<Button variant="outline" size="sm" onClick={() => retryOnce(runtime, "public-record")}>Retry</Button>}>
           The public record could not be loaded. Please try again shortly.
         </Alert>
       ) : (
-        <>
+        <div data-ui-reveal="" className="flex flex-col gap-8">
           <p className="text-xs text-muted-foreground">Rebuilt {when(state.value.builtAt)}</p>
           <Money record={state.value} />
           {state.value.months ? <Cycles months={state.value.months} now={now} /> : null}
           <Pools record={state.value} />
-        </>
+        </div>
       )}
       <Sources />
     </PageShell>

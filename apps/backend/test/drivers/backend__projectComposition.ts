@@ -93,7 +93,6 @@ interface World {
   updateCancelledEarly: boolean;
   activeRestrictions: ActiveRestriction[];
   failBanReads: Set<string>;
-  manifestNonce: number;
   banSeq: number;
   assetOrder: Map<number, string>;
 }
@@ -104,7 +103,6 @@ const fresh = (): World => ({
   updateCancelledEarly: false,
   activeRestrictions: [],
   failBanReads: new Set(),
-  manifestNonce: 0,
   banSeq: 0,
   assetOrder: new Map([[1, "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"]]),
 });
@@ -498,6 +496,11 @@ function prospectiveShare(current: Registry["project"], share: number): ShareEnt
   return current.shareHistory.concat([{ throughMonth: current.month, basisPoints: current.share }]);
 }
 
+function currentBump(base: Manifest): number {
+  const cap = Number(base.reward.monthlyCapMinor ?? "0");
+  return Number.isFinite(cap) && cap >= 1_000_000 ? cap - 1_000_000 : 0;
+}
+
 function ownerChangeManifest(current: Registry, base: Manifest, change: OwnerChange, exclusions: ReadonlyArray<Exclusion>): Manifest {
   const priorRepos = base.repositories.map((entry, idx) => ({
     id: idx === 0 ? Number(base.authority.repositoryId) : Number(entry.githubId ?? 0),
@@ -505,7 +508,7 @@ function ownerChangeManifest(current: Registry, base: Manifest, change: OwnerCha
     countsFrom: entry.countsFrom,
   }));
   const appended = change.appends.map((item) => ({ id: item.facts.repository }));
-  const bump = change.financial ? ++world.manifestNonce : undefined;
+  const bump = change.financial ? currentBump(base) + 1 : currentBump(base);
   return buildManifest({
     id: PROJECT,
     status: current.project.status,
@@ -523,7 +526,7 @@ function ownerChangeManifest(current: Registry, base: Manifest, change: OwnerCha
     promise: change.reward,
     exclusions,
     shareHistory: prospectiveShare(current.project, change.reward.share),
-    ...(bump === undefined ? {} : { bump }),
+    bump,
   });
 }
 
@@ -534,7 +537,7 @@ function adminReviseManifest(base: Manifest, exception: Exception, exclusions: R
     countsFrom: entry.countsFrom,
   }));
   const appended = exception.appended.map((item) => ({ id: item.repositoryId, countsFrom: dateOfMonth(item.month) }));
-  const bump = exception.financial ? ++world.manifestNonce : undefined;
+  const bump = exception.financial ? currentBump(base) + 1 : currentBump(base);
   return buildManifest({
     id: PROJECT,
     status: exception.status,
@@ -552,7 +555,7 @@ function adminReviseManifest(base: Manifest, exception: Exception, exclusions: R
     promise: exception.reward,
     exclusions,
     shareHistory: exception.shareHistory,
-    ...(bump === undefined ? {} : { bump }),
+    bump,
   });
 }
 

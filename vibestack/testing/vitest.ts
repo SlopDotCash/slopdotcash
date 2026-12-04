@@ -1,83 +1,134 @@
-// The one Vitest configuration of a package (AGENTS.md, "Tests"; "Building, running and testing"): `spec init` writes
-// `export default project({ root: import.meta.dirname })`. The examples, which do not install these tools, keep a
-// standalone copy of its defaults.
 import fs from "node:fs";
 import path from "node:path";
-import vibelang from "vibelang-vite";
 import { defineConfig } from "vitest/config";
 import type { Reporter } from "vitest/node";
 import type { PluginOption } from "vite";
-import { testInputs, testReceipt, writeWhole } from "../util.ts";
+import { withCheckMemo } from "../installed.ts";
+import { escapeRegex } from "../run.ts";
+import { manifest, packageFiles, testInputs, testReceipt, workspacePackages, writeWhole } from "../util.ts";
 
 export interface Project {
-  /** The package directory: `import.meta.dirname` of its vitest.config.ts. */
   root: string;
-  /** The tests that are not browser tests, where they are not TESTS. */
   tests?: string[];
-  /** Vite plugins the tests' sources need, such as Tailwind's. */
   plugins?: PluginOption[];
 }
 
 const GENERATED = ".cache/generated/tests";
-/** The package's own tests, and the mount of every story `spec stories gen` writes. They run in Node; a test that needs a DOM names it, as the mount does: `// @vitest-environment happy-dom`. */
 const TESTS = ["test/**/*.test.{ts,tsx,vibe}", "generated/stories/stories.test.tsx"];
-/** The tests of the `browser` project, in one headless Chromium: `vitest run --project browser`, the `test:browser` script. */
 const BROWSER = ["test/**/*.browser.test.{ts,tsx,vibe}", "generated/stories/stories.browser.test.tsx"];
 
-/** The package's tests, and those generate.ts derives from its schemas and contracts, written first (its `main`). */
+function wantsBrowserProject(argv: readonly string[]): boolean {
+  if (!argv.some((arg) => /vitest/i.test(arg))) return true;
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === "--browser" || arg.startsWith("--browser=") || arg.startsWith("--browser.")) return true;
+    if (arg === "--project" || arg === "-p") {
+      const value = argv[++i];
+      if (value && value !== "node" && value !== "!browser") return true;
+    } else if (arg.startsWith("--project=") || arg.startsWith("-p=")) {
+      const value = arg.slice(arg.indexOf("=") + 1);
+      if (value && value !== "node" && value !== "!browser") return true;
+    }
+  }
+  return false;
+}
+
+const CONDITIONS = new Set(["node", "import", "require", "module-sync", "module", "development", "default"]);
+/** The files a package's `exports`, or its `main` and `module`, name under the conditions Node and Vite resolve a test's imports by. */
+const entries = (route: unknown): string[] => typeof route === "string" ? [route]
+  : Object.entries(route ?? {}).flatMap(([key, target]) => Array.isArray(route) || key.startsWith(".") || CONDITIONS.has(key) ? entries(target) : []);
+/** Whether every entry of a workspace package, but its static assets, is JavaScript built into its `dist/`. */
+const built = (directory: string) => {
+  const pkg = manifest(directory);
+  return entries(pkg.exports ?? [pkg.main ?? "index.js", pkg.module]).every((file) => /^(?:\.\/)?dist\/.*\.[cm]?js$|\.(?!(?:[cm]?[jt]sx?|vibex?)$)\w+$/.test(file));
+};
+
+/**
+ * The built JavaScript of each workspace package `root` depends on, for Node to load as it does an installed package's.
+ * None of a package that reaches, by the dependencies its built code may import, a workspace package not `built`:
+ * Node would load that one's source beside the copy Vite loads for the tests.
+ */
+const builtDependencies = (root: string) => workspacePackages(root).slice(1)
+  .filter(({ directory }) => workspacePackages(directory, undefined, ["peerDependencies", "dependencies", "optionalDependencies"]).every((loaded) => built(loaded.directory)))
+  .map(({ directory }) => new RegExp(`^${escapeRegex(directory.split(path.sep).join("/"))}/dist/.*\\.[cm]?js$`));
+
+function usesVibe(root: string): boolean {
+  const isVibe = (file: string) => /\.vibex?$/.test(file);
+  for (const { directory } of workspacePackages(root)) {
+    if (packageFiles(directory, isVibe).length > 0) return true;
+    const genDir = path.join(directory, "gen");
+    if (fs.existsSync(genDir) && fs.readdirSync(genDir).some(isVibe)) return true;
+  }
+  return false;
+}
+
 export const project = ({ root, tests = TESTS, plugins = [] }: Project): ReturnType<typeof defineConfig> =>
   defineConfig(async ({ mode }) => {
-    const browser = fs.globSync(BROWSER, { cwd: root }).length > 0;
+    const browser = wantsBrowserProject(process.argv) && fs.globSync(BROWSER, { cwd: root }).length > 0;
     const selected = mode === "nightly" ? "nightly" : "normal", receipt = testReceipt(root, selected);
     let fingerprint: string | undefined, complete = false;
+    let vitestCtx: { filenamePattern?: readonly string[] } | undefined;
     const scheduled = new Set<string>();
+    const underSpecCheck = (() => {
+      const checked = process.env.SPEC_TESTS;
+      if (!checked) return false;
+      try {
+        const rel = path.relative(fs.realpathSync(checked), fs.realpathSync(root));
+        return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+      } catch {
+        return false;
+      }
+    })();
     const record: Reporter = {
       onInit(ctx) {
-        const config = ctx.config;
+        const config = ctx.config as typeof ctx.config & { _cliFilters?: readonly string[]; standalone?: boolean };
+        vitestCtx = ctx as typeof ctx & { filenamePattern?: readonly string[] };
         if ((mode !== "test" && mode !== "nightly") || config.project.some((name) => name !== "node" && name !== "!browser")) return;
         fs.rmSync(receipt, { force: true });
-        if (config.allowOnly || config.watch || config.filters?.length || config.testNamePattern || config.related?.length || config.changed
-          || config.shard || config.cliExclude?.length || config.tagsFilter?.length) return;
-        fingerprint = testInputs(root, selected);
+        if (underSpecCheck || config.allowOnly || config.watch || config.standalone || config.filters?.length || config._cliFilters?.length || vitestCtx.filenamePattern?.length
+          || config.testNamePattern || config.related?.length || config.changed || config.shard || config.cliExclude?.length || config.tagsFilter?.length) return;
+        fingerprint = withCheckMemo(() => testInputs(root, selected));
       },
       onTestRunStart(specifications) {
-        complete = fingerprint !== undefined && specifications.every((specification) => specification.project.name === "node"
+        scheduled.clear();
+        complete = fingerprint !== undefined && !vitestCtx?.filenamePattern?.length && specifications.every((specification) => specification.project.name === "node"
           && !specification.testLines && !specification.testNamePattern && !specification.testIds && !specification.testTagsFilter);
         for (const specification of specifications) scheduled.add(specification.moduleId);
       },
       onTestRunEnd(modules, errors, reason) {
         if (!complete || reason !== "passed" || errors.length || modules.length !== scheduled.size
-          || modules.some((module) => !module.ok() || !scheduled.has(module.moduleId)) || fingerprint !== testInputs(root, selected)) return;
+          || modules.some((module) => !module.ok() || !scheduled.has(module.moduleId))
+          || fingerprint !== withCheckMemo(() => testInputs(root, selected))) return;
         writeWhole(receipt, JSON.stringify({ fingerprint }));
       },
     };
     const generatedTests = {
       name: "vibestack-generated-tests",
       async configureVitest() {
-        if (fs.existsSync(path.join(root, GENERATED)) || fs.globSync("src/**/*.{schema,contract}.{ts,vibe}", { cwd: root }).some((file) => !/(?:^|\/)test\/fixtures?\//.test(file.split(path.sep).join("/"))))
-          await (await import("./generate.ts")).main(root);
+        const sources = fs.globSync("src/**/*.{schema,contract}.{ts,vibe}", { cwd: root })
+          .map((file) => file.split(path.sep).join("/"))
+          .filter((file) => !/(?:^|\/)test\/fixtures?\//.test(file))
+          .sort();
+        if (fs.existsSync(path.join(root, GENERATED)) || sources.length > 0 || fs.globSync("gen/*.effect.vibe", { cwd: root }).length > 0)
+          await (await import("./generate.ts")).main(root, sources);
       },
     };
+    const vibePlugins: PluginOption[] = usesVibe(root) ? [(await import("vibelang-vite")).default()] : [];
     return {
       root,
-      plugins: [vibelang(), ...plugins],
+      plugins: [...vibePlugins, ...plugins],
       resolve: { dedupe: ["vitest"] },
       test: {
-        // Keep Effect's test adapter on the same runner instance as the owning package.
-        server: { deps: { inline: ["@effect/vitest"] } },
+        server: { deps: { inline: ["@effect/vitest"], external: builtDependencies(root) } },
         reporters: ["default", record],
         allowOnly: false,
         passWithNoTests: true,
         attachmentsDir: ".cache/vitest/attachments",
         fsModuleCachePath: ".cache/vitest/modules",
-        // `vitest run` leaves Chromium to `test:browser`, whose `--project browser` takes the place of this filter.
         project: ["!browser"],
-        // A failure repeats: fixed order, no retry that could hide a flaky test. Properties use profile.ts.
         sequence: { shuffle: false, seed: 1 },
         retry: 0,
         maxConcurrency: 3,
-        // A journey fails by its assertions, not by the clock: it starts real servers and databases, and the first
-        // import of Effect alone can take longer than Vitest's 5 s on a busy machine.
         testTimeout: 60_000,
         hookTimeout: 60_000,
         projects: [
@@ -86,13 +137,11 @@ export const project = ({ root, tests = TESTS, plugins = [] }: Project): ReturnT
             plugins: [generatedTests],
             test: { name: "node", include: [...tests, `${GENERATED}/**/*.test.ts`], exclude: ["**/node_modules/**", ...BROWSER], environment: "node" },
           },
-          // Chromium, and the provider that drives it, only where there are browser tests.
           ...browser ? [{
             extends: true,
             test: {
               name: "browser",
               include: BROWSER,
-              // One page at a time in the one browser, so a journey never sees another file's storage or focus.
               fileParallelism: false,
               browser: {
                 enabled: true, provider: (await import("@vitest/browser-playwright")).playwright(), headless: true,

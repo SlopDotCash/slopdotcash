@@ -58,15 +58,20 @@ pure val transfersValues = Set(0, 1, 3)
 
 A payment counts when it is finalized and ordinary (the public projection
 lists no reserved, unfinalized or security-bounty payment), on a known
-escrow network that is not a testnet, with a proven contribution month and
-a positive net amount, for a recipient whose numeric GitHub ID resolves (an
-unresolvable identity fails the run). It earns exactly 25 Points at the
-instant its finalized evidence was indexed, never its block time; the
-amount, the number of transfers and the network never change the 25. A
-testnet, unproven-month or zero payment earns nothing. Payments are read in
-order of indexing time, then payment ID, and only the first recognition of
-a month is kept, so a second network or a second node-ID spelling of the
-same GitHub account recognizes nothing more.
+escrow network that is not a testnet, with a proven contribution month, a
+positive net amount and a recorded indexing instant. It earns exactly 25
+Points; the amount, the number of transfers and the network never change
+the 25. A testnet, unproven-month or zero payment earns nothing. The
+[Points journal](./journal.md) appends the recognition once per project,
+month and actor, dated at the instant its finalized evidence was indexed,
+never its block time.
+
+The adapter's obligations, which this model does not express: it reads
+payments in order of indexing time, then payment ID, so the recognition the
+journal keeps for a month is the first, and a second network or a second
+node-ID spelling of the same GitHub account recognizes nothing more; it
+resolves every node-ID spelling of one numeric GitHub ID to one actor; and
+an identity it cannot resolve fails the run.
 
 ```quint
 type VaultPayment = { project: str, actor: int, month: int, knownNetwork: bool, testnet: bool, finalized: bool,

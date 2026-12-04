@@ -322,18 +322,20 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
   it.effect('A single-source record is consumed once by the joint record of its source, which then refuses the single route (spec/slopbot/workUnits.md, "One transaction checks predecessors, legacy records, sources, claims and the publication fence")', () => effect {
     const { world } = try Journey
     const { third } = shapes(world)
-    const kind = { indirect: false, noChangePromotion: false }
+    const kind = { multiSource: false, indirect: false, noChangePromotion: false }
     const single = try appendSingleRecord(legacyRecord(world, 3, null), binding(), kind)
     const replayedSingle = try appendSingleRecord(legacyRecord(world, 3, null), binding(), kind)
-    const indirect = try refusal(appendSingleRecord(legacyRecord(world, 4, null), binding(), { indirect: true, noChangePromotion: false }))
+    const indirect = try refusal(appendSingleRecord(legacyRecord(world, 4, null), binding(), { ...kind, indirect: true }))
+    const split = try refusal(appendSingleRecord(legacyRecord(world, 4, null), binding(), { ...kind, multiSource: true }))
     const consumed = try published([sourceOf(world, third)], "single-source history joins the journal")
     const stored = try currentWorkUnitRecord(world.repositoryNodeId, pullNodeId(3))
     const parsed: unknown = stored === undefined ? undefined : try orDie(Effect.try(() => JSON.parse(stored.record_json) as unknown))
     const legacy = typeof parsed === "object" && parsed !== null ? Reflect.get(parsed, "legacyPredecessors") : undefined
     const again = try refusal(appendSingleRecord(legacyRecord(world, 3, single.record_digest), binding(), kind))
-    try same({ replayed: [replayedSingle.sequence, replayedSingle.record_digest], indirect, legacy, current: stored?.record_digest, again }, {
+    try same({ replayed: [replayedSingle.sequence, replayedSingle.record_digest], indirect, split, legacy, current: stored?.record_digest, again }, {
       replayed: [single.sequence, single.record_digest],
       indirect: "refused",
+      split: "refused",
       legacy: [single.record_digest],
       current: consumed.record_digest,
       again: "refused",

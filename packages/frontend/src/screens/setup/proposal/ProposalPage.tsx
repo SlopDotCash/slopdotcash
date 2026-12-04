@@ -1,6 +1,6 @@
 // spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"; spec/backend/referralCodes.md, "A current reservation resolves through current open membership"; spec/frontend/projectDrafts.md, "A project setup draft belongs to one live document slot that a duplicated tab cannot take"
 import type { SetupStatus } from "@repo/backend/client";
-import { Alert, Button, cn, PageHeader, shell, StatusIcon } from "@repo/ui";
+import { Alert, Button, cn, PageHeader, shell, Skeleton } from "@repo/ui";
 import { Exit } from "effect";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
@@ -60,6 +60,10 @@ export type ProposalPageProps = PageProps & {
 
 type Submission = { readonly status: "idle" | "submitting" } | { readonly status: "failed"; readonly message: string; readonly installSlopbot: boolean } | ({ readonly status: "created" } & CreatedProject);
 
+const focusOnMount = (node: HTMLHeadingElement | null) => {
+  node?.focus();
+};
+
 const page = cn(shell, "flex max-w-240 flex-1 flex-col pt-6 pb-12");
 const header = "mb-5 [&_h1]:text-3xl lg:[&_h1]:text-5xl";
 const signInReturn = "/projects/new";
@@ -86,10 +90,7 @@ export function ProposalPage({ runtime, pendingApplications, setupStatus }: Prop
     return (
       <main className={page}>
         <PageHeader title="Add a project" className={header} />
-        <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-          <StatusIcon icon="Spinner" />
-          Loading saved draft…
-        </p>
+        <Skeleton shape="form" count={4} label="Loading saved draft" />
       </main>
     );
   return <ProposalForm runtime={runtime} store={store} view={view} shown={shown} pendingApplications={pendingApplications} setupStatus={setupStatus} />;
@@ -182,7 +183,7 @@ function ProposalForm({ runtime, store, view, shown, pendingApplications, setupS
   if (submission.status === "created")
     return (
       <main className={page}>
-        <h1 ref={(node) => node?.focus()} tabIndex={-1} className="text-2xl font-semibold text-foreground">
+        <h1 ref={focusOnMount} tabIndex={-1} className="text-2xl font-semibold text-foreground">
           Project created
         </h1>
         {setupStatus?.(submission)}

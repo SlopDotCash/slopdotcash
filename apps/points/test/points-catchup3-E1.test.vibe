@@ -1,5 +1,6 @@
 import { assert, it } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
+import type { Fetcher } from "@repo/platform/bindings"
 import { webCrypto } from "@repo/platform/crypto"
 import { systemGit } from "@repo/platform/git"
 import { github } from "@repo/platform/github"
@@ -10,7 +11,8 @@ import { maxOpenPullRequestFiles } from "../src/collect/merged/hydrate.vibe"
 import { graphqlClient } from "../src/ingestion/graphql.vibe"
 import { snapshotAssembly } from "../src/score/assemble/assemble.vibe"
 import { type Seeded, repository, requestsMatching, seeded, start } from "./support/u5/github.ts"
-import { acceptedReviewHistoryJson, repositoryRegistry, served } from "./support/catchup3-e1/world.ts"
+import { jsonAnswer } from "./support/u3/github.ts"
+import { acceptedReviewHistoryJson, registryAnswer, repositoryRegistry, served } from "./support/catchup3-e1/world.ts"
 import { scoringInputs } from "./support/catchup3-e1/scoring.vibe"
 
 effect function same(actual: unknown, expected: unknown) {
@@ -24,6 +26,9 @@ interface Attempt {
   readonly outage?: boolean
   readonly unboundHold?: boolean
   readonly deadlineMs?: number
+  readonly registryPath?: string
+  readonly registryOrigin?: string
+  readonly fetcher?: Fetcher
 }
 
 interface Asked {
@@ -33,7 +38,7 @@ interface Asked {
 }
 
 function layers(world: Seeded, attempt: Attempt, asked: Asked) {
-  const outbound = outboundVia(served(world).fetcher)
+  const outbound = outboundVia(attempt.fetcher ?? served(world).fetcher)
   const values = Layer.succeed(ValueInputs, {
     load: (census: ValueCensus) => effect {
       asked.census.push(census)
@@ -69,7 +74,14 @@ function layers(world: Seeded, attempt: Attempt, asked: Asked) {
 effect function collectOnce(world: Seeded, directory: string, attempt: Attempt, asked: Asked) {
   const fs = try FileSystem.FileSystem
   const output = `${directory}/${attempt.name}/leaderboard.json`
-  const request = { registryPath: `${directory}/registry.json`, cutoffMs: start, dataRoot: directory, output, ...(attempt.deadlineMs === undefined ? {} : { discussionCheckpoint: { deadlineMs: attempt.deadlineMs } }) }
+  const request = {
+    registryPath: attempt.registryPath ?? `${directory}/registry.json`,
+    cutoffMs: start,
+    dataRoot: directory,
+    output,
+    ...(attempt.registryOrigin === undefined ? {} : { registryOrigin: attempt.registryOrigin }),
+    ...(attempt.deadlineMs === undefined ? {} : { discussionCheckpoint: { deadlineMs: attempt.deadlineMs } }),
+  }
   const outcome = Effect.provide(collectSnapshot(request), layers(world, attempt, asked)) catch (error) => ({ tag: error._tag, message: Reflect.get(error, "message") })
   const written = try fs.exists(output)
   const bytes = written ? (try fs.readFileString(output)) : ""
@@ -150,6 +162,45 @@ it.live('Collect merged work end to end through the ValueInputs port (spec/point
       openCount: 1,
       queued: [{ id: oversizedId, filesAvailable: false }],
       opportunities: ["missing-evidence"],
+    })
+    const baseRegistry = repositoryRegistry(world)
+    const stagingOnly = { ...baseRegistry.registered[0], id: "slop-acceptance/hosted-base-keeper", owner: "slop-acceptance", name: "hosted-base-keeper", displayName: "Hosted Base Keeper", githubUrl: "https://github.com/slop-acceptance/hosted-base-keeper", projectId: "hosted-base-keeper", nodeId: "R_staging_only" }
+    const stagingRegistryPath = `${directory}/staging-registry.json`
+    try fs.writeFileString(stagingRegistryPath, JSON.stringify({ ...baseRegistry, registered: [...baseRegistry.registered, stagingOnly], projects: [...baseRegistry.projects, { id: "hosted-base-keeper", skillSourcePath: "skills/hosted-base-keeper/SKILL.md" }] }))
+    const baseAnswer = registryAnswer(world)
+    const stagingProject = { ...baseAnswer.projects[0], id: "hosted-base-keeper", name: "hosted-base-keeper", status: "paused", authority: { ...baseAnswer.projects[0].authority, repositoryId: stagingOnly.id, repositoryNodeId: stagingOnly.nodeId }, repositories: [{ ...baseAnswer.projects[0].repositories[0], id: stagingOnly.id, displayName: stagingOnly.displayName, githubUrl: stagingOnly.githubUrl }] }
+    const stagingAnswer = { ...baseAnswer, projects: [...baseAnswer.projects, stagingProject] }
+    const penaltyRequestsFor = (origin: string) => {
+      const baseFetcher = served(world).fetcher
+      const penaltyProjects: Array<string> = []
+      const fetcher: Fetcher = {
+        fetch: (request) => {
+          const url = new URL(request.url)
+          if (url.href === "https://staging.slop.cash/api/v1/projects") {
+            return Promise.resolve(jsonAnswer(stagingAnswer, { headers: { "content-type": "application/json", "x-slop-project-api-contract": "1" } }))
+          }
+          if (url.origin === "https://slopbot.slop.cash" && url.pathname === "/v1/penalties") {
+            const project = url.searchParams.get("project") ?? ""
+            penaltyProjects.push(project)
+            if (project === "hosted-base-keeper") {
+              return Promise.resolve(jsonAnswer({ error: "Invalid penalty query" }, { status: 400, headers: { "content-type": "application/json" } }))
+            }
+          }
+          return baseFetcher.fetch(request)
+        },
+      }
+      return { fetcher, penaltyProjects, registryOrigin: origin }
+    }
+    const stagingRun = penaltyRequestsFor("https://staging.slop.cash")
+    const stagingCollected = try collectOnce(world, directory, { name: "staging", registryPath: stagingRegistryPath, registryOrigin: stagingRun.registryOrigin, fetcher: stagingRun.fetcher }, asked)
+    const prodRun = penaltyRequestsFor("https://slop.cash")
+    const prodRefused = try collectOnce(world, directory, { name: "prod-unregistered", registryPath: stagingRegistryPath, registryOrigin: prodRun.registryOrigin, fetcher: prodRun.fetcher }, asked)
+    try same({
+      staging: { outcome: stagingCollected.outcome, written: stagingCollected.written, penaltyProjects: stagingRun.penaltyProjects },
+      prod: { outcome: prodRefused.outcome, written: prodRefused.written, penaltyProjects: prodRun.penaltyProjects },
+    }, {
+      staging: { outcome: "Published", written: true, penaltyProjects: ["widgets"] },
+      prod: { outcome: "FeedRefused", written: false, penaltyProjects: ["hosted-base-keeper"] },
     })
   })
   }

@@ -21,21 +21,21 @@ export type ListItemProps = Omit<ComponentProps<"li">, "title" | "children"> & {
 /** One row of a list: payouts, payment records, Inbox items and projects. Place it in a `ul` or `ol`. */
 export function ListItem({ title, leading, detail, trailing, actions, unread = false, unreadLabel = "Unread", className, ...props }: ListItemProps) {
   return (
-    <li className={cn("flex min-w-0 items-center gap-3 border-b border-border py-3 last:border-0", className)} {...props}>
+    <li className={cn("flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border py-3 last:border-0", className)} {...props}>
       {leading ? <div className="shrink-0">{leading}</div> : null}
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <div className="flex min-w-44 flex-1 flex-col gap-0.5">
         <div className={cn("flex min-w-0 items-center gap-2", unread ? "font-semibold text-foreground" : "font-medium")}>
           {unread ? (
             <span className="size-2 shrink-0 rounded-full bg-info">
               <span className="sr-only">{unreadLabel}</span>
             </span>
           ) : null}
-          <span className="truncate">{title}</span>
+          <span className="min-w-0 wrap-anywhere">{title}</span>
         </div>
-        {detail ? <div className="truncate text-sm text-muted-foreground">{detail}</div> : null}
+        {detail ? <div className="min-w-0 text-sm wrap-anywhere text-muted-foreground">{detail}</div> : null}
       </div>
-      {trailing ? <div className="shrink-0 text-right">{trailing}</div> : null}
-      {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+      {trailing ? <div className="max-w-full shrink-0 text-right">{trailing}</div> : null}
+      {actions ? <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
     </li>
   );
 }

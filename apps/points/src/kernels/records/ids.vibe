@@ -39,7 +39,7 @@ export effect function batchDigest(journal: Journal) {
 function keyHolds(award: Award) {
   const parts = { projectId: award.projectId, actorId: award.actor.id, category: award.category, sourceId: award.sourceId }
   if (award.key === keyDigest(parts)) return true
-  return award.category === "merged-pull-request" && workUnitPattern.test(award.workUnitId) && award.key === keyDigest({ ...parts, workUnitId: award.workUnitId })
+  return (award.category === "merged-pull-request" || award.category === "trace-doubling") && workUnitPattern.test(award.workUnitId) && award.key === keyDigest({ ...parts, workUnitId: award.workUnitId })
 }
 
 function sourceFault(award: Award): string {

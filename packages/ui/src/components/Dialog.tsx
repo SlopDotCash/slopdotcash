@@ -31,11 +31,11 @@ export const DialogFooter = CardFooter;
 export function DialogContent({ closeLabel = "Close", className, children, ...props }: DialogContentProps) {
   return (
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className={overlay} />
+      <div aria-hidden="true" data-modal-overlay="" data-state="open" className={cn(overlay, "pointer-events-auto")} />
       {/* A `DialogDescription`, when there is one, describes the panel all the same. */}
-      <DialogPrimitive.Content aria-describedby={undefined} className={cn(panel, className)} {...props}>
+      <DialogPrimitive.Content aria-describedby={undefined} data-modal-dialog="" className={cn(panel, className)} {...props}>
         {children}
-        <DialogPrimitive.Close aria-label={closeLabel} className={cn(focusRing, target, "absolute top-4 right-4 rounded-sm text-muted-foreground hover:text-foreground")}>
+        <DialogPrimitive.Close aria-label={closeLabel} className={cn(focusRing, target, "absolute top-4 right-4 rounded-sm text-muted-foreground hover:text-foreground motion-safe:transition-colors motion-safe:duration-fast motion-safe:ease-standard")}>
           <X aria-hidden className="size-4" />
         </DialogPrimitive.Close>
       </DialogPrimitive.Content>
@@ -45,7 +45,7 @@ export function DialogContent({ closeLabel = "Close", className, children, ...pr
 
 /** The dialog's heading and accessible name. */
 export function DialogTitle({ className, ...props }: DialogTitleProps) {
-  return <DialogPrimitive.Title className={cn(heading, className)} {...props} />;
+  return <DialogPrimitive.Title className={cn(heading, "pr-10", className)} {...props} />;
 }
 
 /** What the dialog is about, read with its title. */

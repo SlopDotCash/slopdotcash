@@ -5,6 +5,7 @@ import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { Effect, ManagedRuntime } from "effect";
 import type { Driver, Options } from "../../gen/operations__localValidator.conformance.ts";
+import type { Rejected } from "../../gen/operations__localValidator.effect.vibe";
 import type { Event } from "../../gen/operations__localValidator.ts";
 import { type ValidatorMachine, startStage, validatorMachine } from "../../src/local/validator/steps.vibe";
 
@@ -30,7 +31,7 @@ const machineFor = async (key: string) => {
 const mountsOf = (publicOnly: boolean) => publicOnly ? [program, account] : [program, keypair];
 const endpointOf = (local: boolean) => local ? "http://127.0.0.1:18999" : "https://api.devnet.solana.com";
 
-const sent = (machine: ValidatorMachine, event: Event) => event.type === "startStage"
+const sent = (machine: ValidatorMachine, event: Event): Effect.Effect<unknown, Rejected, ManagedRuntime.ManagedRuntime.Services<typeof runtime>> => event.type === "startStage"
   ? startStage(machine, { mode: event.mode, receipt: event.receipt, mounts: mountsOf(event.publicReadOnlyMounts), keypair, endpoint: endpointOf(event.localEndpoint) })
   : machine.send(event);
 
@@ -38,8 +39,7 @@ export const driver: Driver & AsyncDisposable = {
   reset: () => {
     machines = new Map();
   },
-  dispatch: async (key, event: Event) => runtime.runPromise(sent(await machineFor(key), event).pipe(
-    Effect.as("accepted" as const),
+  dispatch: async (key, event: Event) => runtime.runPromise(Effect.as(sent(await machineFor(key), event), "accepted" as const).pipe(
     Effect.catchTag("Rejected", () => Effect.succeed("refused" as const)),
   )),
   observe: async (key) => runtime.runPromise((await machineFor(key)).get()),

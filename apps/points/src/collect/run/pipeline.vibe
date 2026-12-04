@@ -19,6 +19,7 @@ import { type WindowBounds, publishRefresh, startWindow, windowBounds, windowRun
 import { participationBans } from "../feeds/bans.vibe"
 import { type AcceptedReviewHistory, type EvaluatedContribution, type Retained, acceptedReviewHistory, evaluatedContributions } from "../feeds/history.vibe"
 import { type PenaltyFeedRecord, projectPenaltyState } from "../feeds/penalties.vibe"
+import { type Qualification, doublingQualifications } from "../feeds/traces.vibe"
 import { type PullRequestEvidence, evidenceVerificationCandidates, verifyPullRequestEvidence } from "../evidence/artifacts.vibe"
 import { type MergedRepository, type MergedWork, type RepositoryCollection, collectMergedWork, confirmReviewCensus, probeUnavailableSources } from "../merged/collection.vibe"
 import { commitLineLoader } from "../merged/commits.vibe"
@@ -82,6 +83,7 @@ export interface Collection {
   readonly evaluatedContributions: Retained<{ readonly sourceRevision: string; readonly awards: ReadonlyArray<EvaluatedContribution> }> | undefined
   readonly source: CollectionSource
   readonly implementation?: ImplementationCollected
+  readonly traceQualifications?: ReadonlyArray<Qualification>
 }
 
 export service SnapshotAssembly {
@@ -298,7 +300,11 @@ export effect function collectSourceMetadata(
 }
 
 effect function generation(request: CollectRequest, bounds: WindowBounds, registry: RepositoryRegistry, recollection: Recollection) {
-  const registered = try fetchRegistry(request.registryOrigin ?? defaultRegistryOrigin)
+  const origin = request.registryOrigin ?? defaultRegistryOrigin
+  const registered = try fetchRegistry(origin)
+  const historyProjects = URL.parse(origin)?.origin === defaultRegistryOrigin
+    ? undefined
+    : new Set((try fetchRegistry(defaultRegistryOrigin)).map((project) => project.projectId))
   const targets = try collectedTargets(registered)
   const views = new Map(registered.map((project) => [project.projectId, project.view] as const))
   const ids = identities()
@@ -328,8 +334,12 @@ effect function generation(request: CollectRequest, bounds: WindowBounds, regist
   if (deadline !== undefined && checkedAt >= deadline) throw new CollectDeferred({ message: checkpointMessage })
   if (request.onPhase !== undefined) try request.onPhase("penalties, bans and source metadata")
   const bans = try participationBans()
+  const traceQualifications = try doublingQualifications(work.outcomes)
   const cutoff = bounds.to
-  const feeds = try penaltyFeeds([...new Set(registry.registered.map((repository) => repository.projectId))].sort(), cutoff)
+  const penaltyProjects = [...new Set(registry.registered.map((repository) => repository.projectId))]
+    .filter((projectId) => historyProjects === undefined || historyProjects.has(projectId))
+    .sort()
+  const feeds = try penaltyFeeds(penaltyProjects, cutoff)
   const root = request.dataRoot ?? "."
   const reviewHistory = try acceptedReviewHistory(root)
   const evaluated = try evaluatedContributions(root)
@@ -355,6 +365,7 @@ effect function generation(request: CollectRequest, bounds: WindowBounds, regist
     evaluatedContributions: evaluated,
     source,
     ...(implementation === undefined ? {} : { implementation }),
+    ...(traceQualifications === undefined ? {} : { traceQualifications }),
   }
   if (request.onPhase !== undefined) try request.onPhase("assembling the snapshot")
   const raw = try (try SnapshotAssembly).assemble(collection)

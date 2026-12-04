@@ -39,8 +39,13 @@ lemma FinishGroupsBridge(v: ValueRequests, deliveryId: int, token: int, observat
 {
 }
 
-lemma CheckParkedChecksBridge(v: ValueRequests, target: ParkedTarget, registry: slopbot__repositoryScope_RegistryObservation)
-  ensures checkParked(v, target, registry).parkedChecks == ProofLib.Filter((c: ParkedCheck) => (c.target != target), v.parkedChecks) + [ParkedCheck(target, v.now)]
+lemma AbandonGroupsBridge(v: ValueRequests, deliveryId: int)
+  ensures abandon(v, deliveryId).groups == ProofLib.Filter((g: GroupLease) => (g.token != deliveryOf(v, deliveryId).token), v.groups)
+{
+}
+
+lemma CheckedNowBridge(v: ValueRequests, target: ParkedTarget)
+  ensures checkedNow(v, target) == ProofLib.Filter((c: ParkedCheck) => (c.target != target), v.parkedChecks) + [ParkedCheck(target, v.now)]
 {
 }
 
@@ -98,6 +103,54 @@ lemma DeliveryOfAbsent(v: ValueRequests, deliveryId: int)
   }
 }
 
+lemma PullAttemptsFoldGe(f: (int, Delivery) -> int, init: int, xs: seq<Delivery>, k: PrKey)
+  requires forall most, o :: f(most, o) == (if (samePull(o.key, k) && (o.attempts > most)) then o.attempts else most)
+  ensures Std.Collections.Seq.FoldLeft(f, init, xs) >= init
+  ensures forall o :: o in xs && samePull(o.key, k) ==> Std.Collections.Seq.FoldLeft(f, init, xs) >= o.attempts
+  decreases |xs|
+{
+  if |xs| > 0 {
+    var next := f(init, xs[0]);
+    PullAttemptsFoldGe(f, next, xs[1..], k);
+    assert Std.Collections.Seq.FoldLeft(f, init, xs) == Std.Collections.Seq.FoldLeft(f, next, xs[1..]);
+  }
+}
+
+lemma PullAttemptsGe(v: ValueRequests, d: Delivery, k: PrKey)
+  requires d in v.deliveries && samePull(d.key, k)
+  ensures pullAttempts(v, k) >= d.attempts
+{
+  forall f: (int, Delivery) -> int {:trigger Std.Collections.Seq.FoldLeft(f, 0, v.deliveries)} |
+    forall most, o :: f(most, o) == (if (samePull(o.key, k) && (o.attempts > most)) then o.attempts else most)
+    ensures Std.Collections.Seq.FoldLeft(f, 0, v.deliveries) >= d.attempts
+  {
+    PullAttemptsFoldGe(f, 0, v.deliveries, k);
+  }
+}
+
+lemma PullRetriesFoldGe(f: (int, Delivery) -> int, init: int, xs: seq<Delivery>, k: PrKey)
+  requires forall most, o :: f(most, o) == (if (samePull(o.key, k) && (o.retries > most)) then o.retries else most)
+  ensures Std.Collections.Seq.FoldLeft(f, init, xs) >= init
+  decreases |xs|
+{
+  if |xs| > 0 {
+    var next := f(init, xs[0]);
+    PullRetriesFoldGe(f, next, xs[1..], k);
+    assert Std.Collections.Seq.FoldLeft(f, init, xs) == Std.Collections.Seq.FoldLeft(f, next, xs[1..]);
+  }
+}
+
+lemma PullRetriesNonNeg(v: ValueRequests, k: PrKey)
+  ensures pullRetries(v, k) >= 0
+{
+  forall f: (int, Delivery) -> int {:trigger Std.Collections.Seq.FoldLeft(f, 0, v.deliveries)} |
+    forall most, o :: f(most, o) == (if (samePull(o.key, k) && (o.retries > most)) then o.retries else most)
+    ensures Std.Collections.Seq.FoldLeft(f, 0, v.deliveries) >= 0
+  {
+    PullRetriesFoldGe(f, 0, v.deliveries, k);
+  }
+}
+
 lemma SameDeliveriesStep(before: ValueRequests, after: ValueRequests)
   requires alwaysRowsMatchState(before) && after.deliveries == before.deliveries
   ensures stepPublishNeedsLiveGroupAndInstallation(before, after)
@@ -105,10 +158,12 @@ lemma SameDeliveriesStep(before: ValueRequests, after: ValueRequests)
 {
   forall d | d in before.deliveries
     ensures deliveryOf(before, d.id) == d && deliveryOf(after, d.id) == d
+    ensures pullAttempts(before, d.key) >= d.attempts
   {
     DeliveryOfMember(before, d);
     DeliveryOfBridge(before, d.id);
     DeliveryOfBridge(after, d.id);
+    PullAttemptsGe(before, d, d.key);
   }
 }
 
@@ -144,15 +199,42 @@ lemma ParkedTargetsDistinct(v: ValueRequests)
   }
 }
 
+lemma CheckedNowUnique(v: ValueRequests, target: ParkedTarget, after: ValueRequests)
+  requires inv(v) && after.now == v.now && after.parkedChecks == checkedNow(v, target)
+  ensures alwaysParkedChecksAreUnique(after)
+{
+  CheckedNowBridge(v, target);
+  ParkedChecksUniqueBridge(v);
+  ParkedChecksUniqueBridge(after);
+  ParkedTargetsDistinct(v);
+  var kept := ProofLib.Filter((c: ParkedCheck) => (c.target != target), v.parkedChecks);
+  var added := ParkedCheck(target, v.now);
+  ProofLib.FilterKeepsDistinctBy((c: ParkedCheck) => (c.target != target), v.parkedChecks, (c: ParkedCheck) => c.target);
+  forall i | 0 <= i < |kept|
+    ensures kept[i] in v.parkedChecks && kept[i].target != target && |ProofLib.Filter((o: ParkedCheck) => (o.target == kept[i].target), kept)| == 1
+  {
+    ProofLib.FilterMember((c: ParkedCheck) => (c.target != target), v.parkedChecks, kept[i]);
+    ProofLib.FilterCountOneIffUnique((o: ParkedCheck) => (o.target == kept[i].target), kept, (c: ParkedCheck) => c.target, i);
+  }
+  forall c | c in after.parkedChecks
+    ensures c.checkedAt > 0 && c.checkedAt <= after.now && |ProofLib.Filter((o: ParkedCheck) => (o.target == c.target), after.parkedChecks)| == 1
+  {
+    ProofLib.FilterAppend((o: ParkedCheck) => (o.target == c.target), kept, added);
+    if c == added {
+      ProofLib.FilterNone((o: ParkedCheck) => (o.target == added.target), kept);
+    }
+  }
+}
+
 lemma elapse_ensures(v: ValueRequests, seconds: int)
+  ensures (inv(v) ==> canElapse(v, seconds) ==> alwaysExclusiveLiveGroups(elapse(v, seconds)))
   ensures (inv(v) ==> canElapse(v, seconds) ==> alwaysOneGroupPerToken(elapse(v, seconds)))
   ensures (inv(v) ==> canElapse(v, seconds) ==> alwaysOneLiveClaimPerPull(elapse(v, seconds)))
+  ensures (inv(v) ==> canElapse(v, seconds) ==> alwaysRowsMatchState(elapse(v, seconds)))
   ensures (inv(v) ==> canElapse(v, seconds) ==> alwaysRunWithinLimits(elapse(v, seconds)))
   ensures (inv(v) ==> canElapse(v, seconds) ==> alwaysParkedChecksAreUnique(elapse(v, seconds)))
-  ensures (inv(v) ==> canElapse(v, seconds) ==> alwaysExclusiveLiveGroups(elapse(v, seconds)))
-  ensures (inv(v) ==> canElapse(v, seconds) ==> alwaysRowsMatchState(elapse(v, seconds)))
-  ensures (inv(v) ==> canElapse(v, seconds) ==> stepCompletedIsFinal(v, elapse(v, seconds)))
   ensures (inv(v) ==> canElapse(v, seconds) ==> stepPublishNeedsLiveGroupAndInstallation(v, elapse(v, seconds)))
+  ensures (inv(v) ==> canElapse(v, seconds) ==> stepCompletedIsFinal(v, elapse(v, seconds)))
   ensures (inv(v) ==> canElapse(v, seconds) ==> stepSourcesImmutable(v, elapse(v, seconds)))
 {
   if inv(v) && canElapse(v, seconds) {
@@ -161,14 +243,14 @@ lemma elapse_ensures(v: ValueRequests, seconds: int)
 }
 
 lemma applyInstallation_ensures(v: ValueRequests, e: slopbot__installation_InstallEvent)
+  ensures (inv(v) ==> canApplyInstallation(v, e) ==> alwaysExclusiveLiveGroups(applyInstallation(v, e)))
   ensures (inv(v) ==> canApplyInstallation(v, e) ==> alwaysOneGroupPerToken(applyInstallation(v, e)))
   ensures (inv(v) ==> canApplyInstallation(v, e) ==> alwaysOneLiveClaimPerPull(applyInstallation(v, e)))
+  ensures (inv(v) ==> canApplyInstallation(v, e) ==> alwaysRowsMatchState(applyInstallation(v, e)))
   ensures (inv(v) ==> canApplyInstallation(v, e) ==> alwaysRunWithinLimits(applyInstallation(v, e)))
   ensures (inv(v) ==> canApplyInstallation(v, e) ==> alwaysParkedChecksAreUnique(applyInstallation(v, e)))
-  ensures (inv(v) ==> canApplyInstallation(v, e) ==> alwaysExclusiveLiveGroups(applyInstallation(v, e)))
-  ensures (inv(v) ==> canApplyInstallation(v, e) ==> alwaysRowsMatchState(applyInstallation(v, e)))
-  ensures (inv(v) ==> canApplyInstallation(v, e) ==> stepCompletedIsFinal(v, applyInstallation(v, e)))
   ensures (inv(v) ==> canApplyInstallation(v, e) ==> stepPublishNeedsLiveGroupAndInstallation(v, applyInstallation(v, e)))
+  ensures (inv(v) ==> canApplyInstallation(v, e) ==> stepCompletedIsFinal(v, applyInstallation(v, e)))
   ensures (inv(v) ==> canApplyInstallation(v, e) ==> stepSourcesImmutable(v, applyInstallation(v, e)))
 {
   if inv(v) && canApplyInstallation(v, e) {
@@ -177,14 +259,14 @@ lemma applyInstallation_ensures(v: ValueRequests, e: slopbot__installation_Insta
 }
 
 lemma startRun_ensures(v: ValueRequests)
+  ensures (inv(v) ==> canStartRun(v) ==> alwaysExclusiveLiveGroups(startRun(v)))
   ensures (inv(v) ==> canStartRun(v) ==> alwaysOneGroupPerToken(startRun(v)))
   ensures (inv(v) ==> canStartRun(v) ==> alwaysOneLiveClaimPerPull(startRun(v)))
+  ensures (inv(v) ==> canStartRun(v) ==> alwaysRowsMatchState(startRun(v)))
   ensures (inv(v) ==> canStartRun(v) ==> alwaysRunWithinLimits(startRun(v)))
   ensures (inv(v) ==> canStartRun(v) ==> alwaysParkedChecksAreUnique(startRun(v)))
-  ensures (inv(v) ==> canStartRun(v) ==> alwaysExclusiveLiveGroups(startRun(v)))
-  ensures (inv(v) ==> canStartRun(v) ==> alwaysRowsMatchState(startRun(v)))
-  ensures (inv(v) ==> canStartRun(v) ==> stepCompletedIsFinal(v, startRun(v)))
   ensures (inv(v) ==> canStartRun(v) ==> stepPublishNeedsLiveGroupAndInstallation(v, startRun(v)))
+  ensures (inv(v) ==> canStartRun(v) ==> stepCompletedIsFinal(v, startRun(v)))
   ensures (inv(v) ==> canStartRun(v) ==> stepSourcesImmutable(v, startRun(v)))
 {
   if inv(v) && canStartRun(v) {
@@ -193,14 +275,14 @@ lemma startRun_ensures(v: ValueRequests)
 }
 
 lemma record_ensures(v: ValueRequests, deliveryId: int, key: PrKey)
+  ensures (inv(v) ==> canRecord(v, deliveryId, key) ==> alwaysExclusiveLiveGroups(record(v, deliveryId, key)))
   ensures (inv(v) ==> canRecord(v, deliveryId, key) ==> alwaysOneGroupPerToken(record(v, deliveryId, key)))
   ensures (inv(v) ==> canRecord(v, deliveryId, key) ==> alwaysOneLiveClaimPerPull(record(v, deliveryId, key)))
+  ensures (inv(v) ==> canRecord(v, deliveryId, key) ==> alwaysRowsMatchState(record(v, deliveryId, key)))
   ensures (inv(v) ==> canRecord(v, deliveryId, key) ==> alwaysRunWithinLimits(record(v, deliveryId, key)))
   ensures (inv(v) ==> canRecord(v, deliveryId, key) ==> alwaysParkedChecksAreUnique(record(v, deliveryId, key)))
-  ensures (inv(v) ==> canRecord(v, deliveryId, key) ==> alwaysExclusiveLiveGroups(record(v, deliveryId, key)))
-  ensures (inv(v) ==> canRecord(v, deliveryId, key) ==> alwaysRowsMatchState(record(v, deliveryId, key)))
-  ensures (inv(v) ==> canRecord(v, deliveryId, key) ==> stepCompletedIsFinal(v, record(v, deliveryId, key)))
   ensures (inv(v) ==> canRecord(v, deliveryId, key) ==> stepPublishNeedsLiveGroupAndInstallation(v, record(v, deliveryId, key)))
+  ensures (inv(v) ==> canRecord(v, deliveryId, key) ==> stepCompletedIsFinal(v, record(v, deliveryId, key)))
   ensures (inv(v) ==> canRecord(v, deliveryId, key) ==> stepSourcesImmutable(v, record(v, deliveryId, key)))
 {
   if inv(v) && canRecord(v, deliveryId, key) {
@@ -223,9 +305,11 @@ lemma record_ensures(v: ValueRequests, deliveryId: int, key: PrKey)
     assert stepPublishNeedsLiveGroupAndInstallation(v, after) && stepSourcesImmutable(v, after) by {
       forall d | d in v.deliveries
         ensures deliveryOf(v, d.id) == d && deliveryOf(after, d.id) == d
+        ensures pullAttempts(v, d.key) >= d.attempts
       {
         DeliveryOfMember(v, d);
         DeliveryOfMember(after, d);
+        PullAttemptsGe(v, d, d.key);
       }
     }
   }
@@ -240,7 +324,11 @@ lemma ClaimRowsMatch(v: ValueRequests, deliveryId: int)
   RowsMatchBridge(after);
   forall i | 0 <= i < |after.deliveries|
     ensures |ProofLib.Filter((o: Delivery) => (o.id == after.deliveries[i].id), after.deliveries)| == 1
+    ensures after.deliveries[i].claims <= claimLimit
   {
+    if v.deliveries[i].id == deliveryId {
+      DeliveryOfMember(v, v.deliveries[i]);
+    }
     ProofLib.FilterLengthPointwise(
       (o: Delivery) => (o.id == v.deliveries[i].id),
       (o: Delivery) => (o.id == after.deliveries[i].id),
@@ -286,9 +374,11 @@ lemma ClaimStepProps(v: ValueRequests, deliveryId: int)
   forall i | 0 <= i < |v.deliveries|
     ensures deliveryOf(v, v.deliveries[i].id) == v.deliveries[i] && deliveryOf(after, after.deliveries[i].id) == after.deliveries[i]
     ensures v.deliveries[i].state.Completed? ==> after.deliveries[i] == v.deliveries[i]
+    ensures pullAttempts(v, v.deliveries[i].key) >= v.deliveries[i].attempts
   {
     DeliveryOfMember(v, v.deliveries[i]);
     DeliveryOfMember(after, after.deliveries[i]);
+    PullAttemptsGe(v, v.deliveries[i], v.deliveries[i].key);
     if v.deliveries[i].state.Completed? {
       assert i != k;
     }
@@ -296,14 +386,14 @@ lemma ClaimStepProps(v: ValueRequests, deliveryId: int)
 }
 
 lemma claim_ensures(v: ValueRequests, deliveryId: int)
+  ensures (inv(v) ==> canClaim(v, deliveryId) ==> alwaysExclusiveLiveGroups(claim(v, deliveryId)))
   ensures (inv(v) ==> canClaim(v, deliveryId) ==> alwaysOneGroupPerToken(claim(v, deliveryId)))
   ensures (inv(v) ==> canClaim(v, deliveryId) ==> alwaysOneLiveClaimPerPull(claim(v, deliveryId)))
+  ensures (inv(v) ==> canClaim(v, deliveryId) ==> alwaysRowsMatchState(claim(v, deliveryId)))
   ensures (inv(v) ==> canClaim(v, deliveryId) ==> alwaysRunWithinLimits(claim(v, deliveryId)))
   ensures (inv(v) ==> canClaim(v, deliveryId) ==> alwaysParkedChecksAreUnique(claim(v, deliveryId)))
-  ensures (inv(v) ==> canClaim(v, deliveryId) ==> alwaysExclusiveLiveGroups(claim(v, deliveryId)))
-  ensures (inv(v) ==> canClaim(v, deliveryId) ==> alwaysRowsMatchState(claim(v, deliveryId)))
-  ensures (inv(v) ==> canClaim(v, deliveryId) ==> stepCompletedIsFinal(v, claim(v, deliveryId)))
   ensures (inv(v) ==> canClaim(v, deliveryId) ==> stepPublishNeedsLiveGroupAndInstallation(v, claim(v, deliveryId)))
+  ensures (inv(v) ==> canClaim(v, deliveryId) ==> stepCompletedIsFinal(v, claim(v, deliveryId)))
   ensures (inv(v) ==> canClaim(v, deliveryId) ==> stepSourcesImmutable(v, claim(v, deliveryId)))
 {
   if inv(v) && canClaim(v, deliveryId) {
@@ -313,15 +403,133 @@ lemma claim_ensures(v: ValueRequests, deliveryId: int)
   }
 }
 
+lemma SettleRowsMatch(v: ValueRequests, after: ValueRequests, owner: Delivery, code: Outcome)
+  requires inv(v) && owner.id > 0 && owner.state.Running? && owner in v.deliveries && !code.NoOutcome?
+  requires after.now == v.now && after.lastToken == v.lastToken && after.runStartedAt == v.runStartedAt
+  requires after.runClaims == v.runClaims && after.parkedChecks == v.parkedChecks
+  requires |after.deliveries| == |v.deliveries|
+  requires forall i :: 0 <= i < |v.deliveries| ==> after.deliveries[i] == settleDelivery(v.deliveries[i], owner, code, v.now, pullAttempts(v, owner.key), pullRetries(v, owner.key))
+  ensures alwaysRowsMatchState(after)
+  ensures alwaysOneLiveClaimPerPull(after)
+  ensures alwaysRunWithinLimits(after)
+  ensures alwaysParkedChecksAreUnique(after)
+{
+  RowsMatchBridge(v);
+  RowsMatchBridge(after);
+  PullAttemptsGe(v, owner, owner.key);
+  PullRetriesNonNeg(v, owner.key);
+  forall i | 0 <= i < |after.deliveries|
+    ensures |ProofLib.Filter((o: Delivery) => (o.id == after.deliveries[i].id), after.deliveries)| == 1
+  {
+    ProofLib.FilterLengthPointwise(
+      (o: Delivery) => (o.id == v.deliveries[i].id),
+      (o: Delivery) => (o.id == after.deliveries[i].id),
+      v.deliveries,
+      after.deliveries
+    );
+  }
+}
+
+lemma SettleGroups(v: ValueRequests, after: ValueRequests, owner: Delivery, code: Outcome, droppedToken: int)
+  requires inv(v) && owner.id > 0 && owner.state.Running? && owner in v.deliveries && !code.NoOutcome?
+  requires after.now == v.now && after.lastToken == v.lastToken
+  requires |after.deliveries| == |v.deliveries|
+  requires forall i :: 0 <= i < |v.deliveries| ==> after.deliveries[i] == settleDelivery(v.deliveries[i], owner, code, v.now, pullAttempts(v, owner.key), pullRetries(v, owner.key))
+  requires after.groups == ProofLib.Filter((g: GroupLease) => (g.token != droppedToken), v.groups)
+  ensures alwaysOneGroupPerToken(after)
+  ensures alwaysExclusiveLiveGroups(after)
+{
+  assert alwaysOneGroupPerToken(after) by {
+    GroupsUniqueBridge(v);
+    GroupsUniqueBridge(after);
+    GroupTokensDistinct(v);
+    ProofLib.FilterKeepsDistinctBy((g: GroupLease) => (g.token != droppedToken), v.groups, (g: GroupLease) => g.token);
+    forall i | 0 <= i < |after.groups|
+      ensures after.groups[i] in v.groups && |ProofLib.Filter((o: GroupLease) => (o.token == after.groups[i].token), after.groups)| == 1
+    {
+      ProofLib.FilterMember((g: GroupLease) => (g.token != droppedToken), v.groups, after.groups[i]);
+      ProofLib.FilterCountOneIffUnique((o: GroupLease) => (o.token == after.groups[i].token), after.groups, (g: GroupLease) => g.token, i);
+    }
+  }
+  assert alwaysExclusiveLiveGroups(after) by {
+    forall t | tokenLive(after, t)
+      ensures tokenLive(v, t)
+    {
+      var i :| 0 <= i < |after.deliveries| && after.deliveries[i].token == t && liveClaim(after.deliveries[i], after.now);
+      assert after.deliveries[i] == v.deliveries[i];
+    }
+    forall g | g in after.groups
+      ensures g in v.groups
+    {
+      ProofLib.FilterMember((x: GroupLease) => (x.token != droppedToken), v.groups, g);
+    }
+  }
+}
+
+lemma SettleStepProps(v: ValueRequests, after: ValueRequests, owner: Delivery, code: Outcome)
+  requires inv(v) && alwaysRowsMatchState(after) && owner.id > 0 && owner.state.Running? && owner in v.deliveries && !code.NoOutcome?
+  requires |after.deliveries| == |v.deliveries|
+  requires forall i :: 0 <= i < |v.deliveries| ==> after.deliveries[i] == settleDelivery(v.deliveries[i], owner, code, v.now, pullAttempts(v, owner.key), pullRetries(v, owner.key))
+  requires code.Published? ==> slopbot__installation_active(v.install) && (exists g :: g in v.groups && tokenLive(v, g.token))
+  ensures stepCompletedIsFinal(v, after)
+  ensures stepPublishNeedsLiveGroupAndInstallation(v, after)
+  ensures stepSourcesImmutable(v, after)
+{
+  DeliveryIdsDistinct(v);
+  forall i | 0 <= i < |v.deliveries| && v.deliveries[i].state.Completed?
+    ensures v.deliveries[i] in after.deliveries
+  {
+    if v.deliveries[i].id == owner.id {
+      var k :| 0 <= k < |v.deliveries| && v.deliveries[k] == owner;
+      assert i == k;
+    }
+    assert after.deliveries[i] == v.deliveries[i];
+  }
+  forall i | 0 <= i < |v.deliveries|
+    ensures deliveryOf(v, v.deliveries[i].id) == v.deliveries[i] && deliveryOf(after, after.deliveries[i].id) == after.deliveries[i]
+    ensures pullAttempts(v, v.deliveries[i].key) >= v.deliveries[i].attempts
+    ensures v.deliveries[i].key == owner.key ==> pullAttempts(v, v.deliveries[i].key) >= owner.attempts
+  {
+    DeliveryOfMember(v, v.deliveries[i]);
+    DeliveryOfMember(after, after.deliveries[i]);
+    PullAttemptsGe(v, v.deliveries[i], v.deliveries[i].key);
+    if v.deliveries[i].key == owner.key {
+      PullAttemptsGe(v, owner, v.deliveries[i].key);
+    }
+  }
+}
+
+lemma abandon_ensures(v: ValueRequests, deliveryId: int)
+  ensures (inv(v) ==> canAbandon(v, deliveryId) ==> alwaysExclusiveLiveGroups(abandon(v, deliveryId)))
+  ensures (inv(v) ==> canAbandon(v, deliveryId) ==> alwaysOneGroupPerToken(abandon(v, deliveryId)))
+  ensures (inv(v) ==> canAbandon(v, deliveryId) ==> alwaysOneLiveClaimPerPull(abandon(v, deliveryId)))
+  ensures (inv(v) ==> canAbandon(v, deliveryId) ==> alwaysRowsMatchState(abandon(v, deliveryId)))
+  ensures (inv(v) ==> canAbandon(v, deliveryId) ==> alwaysRunWithinLimits(abandon(v, deliveryId)))
+  ensures (inv(v) ==> canAbandon(v, deliveryId) ==> alwaysParkedChecksAreUnique(abandon(v, deliveryId)))
+  ensures (inv(v) ==> canAbandon(v, deliveryId) ==> stepPublishNeedsLiveGroupAndInstallation(v, abandon(v, deliveryId)))
+  ensures (inv(v) ==> canAbandon(v, deliveryId) ==> stepCompletedIsFinal(v, abandon(v, deliveryId)))
+  ensures (inv(v) ==> canAbandon(v, deliveryId) ==> stepSourcesImmutable(v, abandon(v, deliveryId)))
+{
+  if inv(v) && canAbandon(v, deliveryId) {
+    var after := abandon(v, deliveryId);
+    var owner := deliveryOf(v, deliveryId);
+    DeliveryOfLookup(v, deliveryId);
+    AbandonGroupsBridge(v, deliveryId);
+    SettleRowsMatch(v, after, owner, Outcome.AttemptsExhausted);
+    SettleGroups(v, after, owner, Outcome.AttemptsExhausted, owner.token);
+    SettleStepProps(v, after, owner, Outcome.AttemptsExhausted);
+  }
+}
+
 lemma finish_ensures(v: ValueRequests, deliveryId: int, token: int, observation: Observation)
+  ensures (inv(v) ==> canFinish(v, deliveryId, token, observation) ==> alwaysExclusiveLiveGroups(finish(v, deliveryId, token, observation)))
   ensures (inv(v) ==> canFinish(v, deliveryId, token, observation) ==> alwaysOneGroupPerToken(finish(v, deliveryId, token, observation)))
   ensures (inv(v) ==> canFinish(v, deliveryId, token, observation) ==> alwaysOneLiveClaimPerPull(finish(v, deliveryId, token, observation)))
+  ensures (inv(v) ==> canFinish(v, deliveryId, token, observation) ==> alwaysRowsMatchState(finish(v, deliveryId, token, observation)))
   ensures (inv(v) ==> canFinish(v, deliveryId, token, observation) ==> alwaysRunWithinLimits(finish(v, deliveryId, token, observation)))
   ensures (inv(v) ==> canFinish(v, deliveryId, token, observation) ==> alwaysParkedChecksAreUnique(finish(v, deliveryId, token, observation)))
-  ensures (inv(v) ==> canFinish(v, deliveryId, token, observation) ==> alwaysExclusiveLiveGroups(finish(v, deliveryId, token, observation)))
-  ensures (inv(v) ==> canFinish(v, deliveryId, token, observation) ==> alwaysRowsMatchState(finish(v, deliveryId, token, observation)))
-  ensures (inv(v) ==> canFinish(v, deliveryId, token, observation) ==> stepCompletedIsFinal(v, finish(v, deliveryId, token, observation)))
   ensures (inv(v) ==> canFinish(v, deliveryId, token, observation) ==> stepPublishNeedsLiveGroupAndInstallation(v, finish(v, deliveryId, token, observation)))
+  ensures (inv(v) ==> canFinish(v, deliveryId, token, observation) ==> stepCompletedIsFinal(v, finish(v, deliveryId, token, observation)))
   ensures (inv(v) ==> canFinish(v, deliveryId, token, observation) ==> stepSourcesImmutable(v, finish(v, deliveryId, token, observation)))
 {
   if inv(v) && canFinish(v, deliveryId, token, observation) {
@@ -329,7 +537,27 @@ lemma finish_ensures(v: ValueRequests, deliveryId: int, token: int, observation:
     var owner := deliveryOf(v, deliveryId);
     var code := outcomeFor(v, token, observation);
     DeliveryOfLookup(v, deliveryId);
-    assert !code.NoOutcome?;
+    FinishGroupsBridge(v, deliveryId, token, observation);
+    SettleRowsMatch(v, after, owner, code);
+    SettleGroups(v, after, owner, code, token);
+    SettleStepProps(v, after, owner, code);
+  }
+}
+
+lemma checkParked_ensures(v: ValueRequests, target: ParkedTarget, registry: slopbot__repositoryScope_RegistryObservation)
+  ensures (inv(v) ==> canCheckParked(v, target, registry) ==> alwaysExclusiveLiveGroups(checkParked(v, target, registry)))
+  ensures (inv(v) ==> canCheckParked(v, target, registry) ==> alwaysOneGroupPerToken(checkParked(v, target, registry)))
+  ensures (inv(v) ==> canCheckParked(v, target, registry) ==> alwaysOneLiveClaimPerPull(checkParked(v, target, registry)))
+  ensures (inv(v) ==> canCheckParked(v, target, registry) ==> alwaysRowsMatchState(checkParked(v, target, registry)))
+  ensures (inv(v) ==> canCheckParked(v, target, registry) ==> alwaysRunWithinLimits(checkParked(v, target, registry)))
+  ensures (inv(v) ==> canCheckParked(v, target, registry) ==> alwaysParkedChecksAreUnique(checkParked(v, target, registry)))
+  ensures (inv(v) ==> canCheckParked(v, target, registry) ==> stepPublishNeedsLiveGroupAndInstallation(v, checkParked(v, target, registry)))
+  ensures (inv(v) ==> canCheckParked(v, target, registry) ==> stepCompletedIsFinal(v, checkParked(v, target, registry)))
+  ensures (inv(v) ==> canCheckParked(v, target, registry) ==> stepSourcesImmutable(v, checkParked(v, target, registry)))
+{
+  if inv(v) && canCheckParked(v, target, registry) {
+    var after := checkParked(v, target, registry);
+    CheckedNowUnique(v, target, after);
     assert alwaysRowsMatchState(after) by {
       RowsMatchBridge(v);
       RowsMatchBridge(after);
@@ -344,121 +572,41 @@ lemma finish_ensures(v: ValueRequests, deliveryId: int, token: int, observation:
         );
       }
     }
-    assert alwaysOneGroupPerToken(after) by {
-      FinishGroupsBridge(v, deliveryId, token, observation);
-      GroupsUniqueBridge(v);
-      GroupsUniqueBridge(after);
-      GroupTokensDistinct(v);
-      ProofLib.FilterKeepsDistinctBy((g: GroupLease) => (g.token != token), v.groups, (g: GroupLease) => g.token);
-      forall i | 0 <= i < |after.groups|
-        ensures after.groups[i] in v.groups && |ProofLib.Filter((o: GroupLease) => (o.token == after.groups[i].token), after.groups)| == 1
-      {
-        ProofLib.FilterMember((g: GroupLease) => (g.token != token), v.groups, after.groups[i]);
-        ProofLib.FilterCountOneIffUnique((o: GroupLease) => (o.token == after.groups[i].token), after.groups, (g: GroupLease) => g.token, i);
-      }
-    }
-    assert alwaysExclusiveLiveGroups(after) by {
-      FinishGroupsBridge(v, deliveryId, token, observation);
-      forall t | tokenLive(after, t)
-        ensures tokenLive(v, t)
-      {
-        var i :| 0 <= i < |after.deliveries| && after.deliveries[i].token == t && liveClaim(after.deliveries[i], after.now);
-        assert after.deliveries[i] == v.deliveries[i];
-      }
-      forall g | g in after.groups
-        ensures g in v.groups
-      {
-        ProofLib.FilterMember((x: GroupLease) => (x.token != token), v.groups, g);
-      }
-    }
     assert stepCompletedIsFinal(v, after) by {
-      DeliveryIdsDistinct(v);
       forall i | 0 <= i < |v.deliveries| && v.deliveries[i].state.Completed?
         ensures v.deliveries[i] in after.deliveries
       {
-        if v.deliveries[i].id == owner.id {
-          var k :| 0 <= k < |v.deliveries| && v.deliveries[k] == owner;
-          assert i == k;
-        }
         assert after.deliveries[i] == v.deliveries[i];
       }
     }
     assert stepPublishNeedsLiveGroupAndInstallation(v, after) && stepSourcesImmutable(v, after) by {
       forall i | 0 <= i < |v.deliveries|
         ensures deliveryOf(v, v.deliveries[i].id) == v.deliveries[i] && deliveryOf(after, after.deliveries[i].id) == after.deliveries[i]
+        ensures pullAttempts(v, v.deliveries[i].key) >= v.deliveries[i].attempts
       {
         DeliveryOfMember(v, v.deliveries[i]);
         DeliveryOfMember(after, after.deliveries[i]);
+        PullAttemptsGe(v, v.deliveries[i], v.deliveries[i].key);
       }
     }
   }
 }
 
-lemma checkParked_ensures(v: ValueRequests, target: ParkedTarget, registry: slopbot__repositoryScope_RegistryObservation)
-  ensures (inv(v) ==> canCheckParked(v, target, registry) ==> alwaysOneGroupPerToken(checkParked(v, target, registry)))
-  ensures (inv(v) ==> canCheckParked(v, target, registry) ==> alwaysOneLiveClaimPerPull(checkParked(v, target, registry)))
-  ensures (inv(v) ==> canCheckParked(v, target, registry) ==> alwaysRunWithinLimits(checkParked(v, target, registry)))
-  ensures (inv(v) ==> canCheckParked(v, target, registry) ==> alwaysParkedChecksAreUnique(checkParked(v, target, registry)))
-  ensures (inv(v) ==> canCheckParked(v, target, registry) ==> alwaysExclusiveLiveGroups(checkParked(v, target, registry)))
-  ensures (inv(v) ==> canCheckParked(v, target, registry) ==> alwaysRowsMatchState(checkParked(v, target, registry)))
-  ensures (inv(v) ==> canCheckParked(v, target, registry) ==> stepCompletedIsFinal(v, checkParked(v, target, registry)))
-  ensures (inv(v) ==> canCheckParked(v, target, registry) ==> stepPublishNeedsLiveGroupAndInstallation(v, checkParked(v, target, registry)))
-  ensures (inv(v) ==> canCheckParked(v, target, registry) ==> stepSourcesImmutable(v, checkParked(v, target, registry)))
+lemma deferParked_ensures(v: ValueRequests, target: ParkedTarget)
+  ensures (inv(v) ==> canDeferParked(v, target) ==> alwaysExclusiveLiveGroups(deferParked(v, target)))
+  ensures (inv(v) ==> canDeferParked(v, target) ==> alwaysOneGroupPerToken(deferParked(v, target)))
+  ensures (inv(v) ==> canDeferParked(v, target) ==> alwaysOneLiveClaimPerPull(deferParked(v, target)))
+  ensures (inv(v) ==> canDeferParked(v, target) ==> alwaysRowsMatchState(deferParked(v, target)))
+  ensures (inv(v) ==> canDeferParked(v, target) ==> alwaysRunWithinLimits(deferParked(v, target)))
+  ensures (inv(v) ==> canDeferParked(v, target) ==> alwaysParkedChecksAreUnique(deferParked(v, target)))
+  ensures (inv(v) ==> canDeferParked(v, target) ==> stepPublishNeedsLiveGroupAndInstallation(v, deferParked(v, target)))
+  ensures (inv(v) ==> canDeferParked(v, target) ==> stepCompletedIsFinal(v, deferParked(v, target)))
+  ensures (inv(v) ==> canDeferParked(v, target) ==> stepSourcesImmutable(v, deferParked(v, target)))
 {
-  if inv(v) && canCheckParked(v, target, registry) {
-    var after := checkParked(v, target, registry);
-    assert alwaysParkedChecksAreUnique(after) by {
-      CheckParkedChecksBridge(v, target, registry);
-      ParkedChecksUniqueBridge(v);
-      ParkedChecksUniqueBridge(after);
-      ParkedTargetsDistinct(v);
-      var kept := ProofLib.Filter((c: ParkedCheck) => (c.target != target), v.parkedChecks);
-      var added := ParkedCheck(target, v.now);
-      ProofLib.FilterKeepsDistinctBy((c: ParkedCheck) => (c.target != target), v.parkedChecks, (c: ParkedCheck) => c.target);
-      forall i | 0 <= i < |kept|
-        ensures kept[i] in v.parkedChecks && kept[i].target != target && |ProofLib.Filter((o: ParkedCheck) => (o.target == kept[i].target), kept)| == 1
-      {
-        ProofLib.FilterMember((c: ParkedCheck) => (c.target != target), v.parkedChecks, kept[i]);
-        ProofLib.FilterCountOneIffUnique((o: ParkedCheck) => (o.target == kept[i].target), kept, (c: ParkedCheck) => c.target, i);
-      }
-      forall c | c in after.parkedChecks
-        ensures c.checkedAt > 0 && c.checkedAt <= after.now && |ProofLib.Filter((o: ParkedCheck) => (o.target == c.target), after.parkedChecks)| == 1
-      {
-        ProofLib.FilterAppend((o: ParkedCheck) => (o.target == c.target), kept, added);
-        if c == added {
-          ProofLib.FilterNone((o: ParkedCheck) => (o.target == added.target), kept);
-        }
-      }
-    }
-    assert alwaysRowsMatchState(after) by {
-      RowsMatchBridge(v);
-      RowsMatchBridge(after);
-      forall i | 0 <= i < |after.deliveries|
-        ensures |ProofLib.Filter((o: Delivery) => (o.id == after.deliveries[i].id), after.deliveries)| == 1
-      {
-        ProofLib.FilterLengthPointwise(
-          (o: Delivery) => (o.id == v.deliveries[i].id),
-          (o: Delivery) => (o.id == after.deliveries[i].id),
-          v.deliveries,
-          after.deliveries
-        );
-      }
-    }
-    assert stepCompletedIsFinal(v, after) by {
-      forall i | 0 <= i < |v.deliveries| && v.deliveries[i].state.Completed?
-        ensures v.deliveries[i] in after.deliveries
-      {
-        assert after.deliveries[i] == v.deliveries[i];
-      }
-    }
-    assert stepPublishNeedsLiveGroupAndInstallation(v, after) && stepSourcesImmutable(v, after) by {
-      forall i | 0 <= i < |v.deliveries|
-        ensures deliveryOf(v, v.deliveries[i].id) == v.deliveries[i] && deliveryOf(after, after.deliveries[i].id) == after.deliveries[i]
-      {
-        DeliveryOfMember(v, v.deliveries[i]);
-        DeliveryOfMember(after, after.deliveries[i]);
-      }
-    }
+  if inv(v) && canDeferParked(v, target) {
+    var after := deferParked(v, target);
+    SameDeliveriesStep(v, after);
+    CheckedNowUnique(v, target, after);
   }
 }
 
@@ -517,14 +665,14 @@ lemma ClaimGroupExclusive(v: ValueRequests, token: int, sources: seq<int>)
 }
 
 lemma claimGroup_ensures(v: ValueRequests, token: int, sources: seq<int>)
+  ensures (inv(v) ==> canClaimGroup(v, token, sources) ==> alwaysExclusiveLiveGroups(claimGroup(v, token, sources)))
   ensures (inv(v) ==> canClaimGroup(v, token, sources) ==> alwaysOneGroupPerToken(claimGroup(v, token, sources)))
   ensures (inv(v) ==> canClaimGroup(v, token, sources) ==> alwaysOneLiveClaimPerPull(claimGroup(v, token, sources)))
+  ensures (inv(v) ==> canClaimGroup(v, token, sources) ==> alwaysRowsMatchState(claimGroup(v, token, sources)))
   ensures (inv(v) ==> canClaimGroup(v, token, sources) ==> alwaysRunWithinLimits(claimGroup(v, token, sources)))
   ensures (inv(v) ==> canClaimGroup(v, token, sources) ==> alwaysParkedChecksAreUnique(claimGroup(v, token, sources)))
-  ensures (inv(v) ==> canClaimGroup(v, token, sources) ==> alwaysExclusiveLiveGroups(claimGroup(v, token, sources)))
-  ensures (inv(v) ==> canClaimGroup(v, token, sources) ==> alwaysRowsMatchState(claimGroup(v, token, sources)))
-  ensures (inv(v) ==> canClaimGroup(v, token, sources) ==> stepCompletedIsFinal(v, claimGroup(v, token, sources)))
   ensures (inv(v) ==> canClaimGroup(v, token, sources) ==> stepPublishNeedsLiveGroupAndInstallation(v, claimGroup(v, token, sources)))
+  ensures (inv(v) ==> canClaimGroup(v, token, sources) ==> stepCompletedIsFinal(v, claimGroup(v, token, sources)))
   ensures (inv(v) ==> canClaimGroup(v, token, sources) ==> stepSourcesImmutable(v, claimGroup(v, token, sources)))
 {
   if inv(v) && canClaimGroup(v, token, sources) {

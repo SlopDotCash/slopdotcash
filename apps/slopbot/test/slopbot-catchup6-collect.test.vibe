@@ -877,7 +877,7 @@ describe('Collect publishes a verified window (spec/points/window.md, "Publicati
     }
   })
 
-  it.live('slopbot collect with a kept folder saves the commit pages it read, and the next collect, under another token, revalidates each of them by date instead of reading it in full (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit")', () => effect {
+  it.live('slopbot collect with a kept folder saves the commit pages it read, and the next collect, under another token, revalidates each of them by date instead of reading it in full (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
     provide NodeServices.layer, webCrypto {
       const fs = try FileSystem.FileSystem
       const world = try collectWorld()

@@ -6,6 +6,7 @@ import { currentAddress } from "../../session/address.ts"
 import { BrowserSession } from "../../session/browserSession.vibe"
 import { resumeLocalSignIn, signIn } from "../../session/identity.vibe"
 import { Session } from "../../session/session.vibe"
+import { walletChoiceServices } from "../../wallets/core/discovery.vibe"
 import { type SignInWindow, closeSignInWindow, leaveFor, showAuthorization } from "./browserWindow.ts"
 
 export const signInMessages = {
@@ -114,7 +115,7 @@ effect function followSession(attempt: SignInAttempt.Shape) {
 export type LoginRuntime = ReturnType<typeof makeLoginRuntime>
 
 function makeLoginRuntime(page: PageRuntime) {
-  return ManagedRuntime.make(Layer.provideMerge(signInAttempt, Layer.effectContext(page.contextEffect)))
+  return ManagedRuntime.make(Layer.provideMerge(signInAttempt, Layer.provideMerge(walletChoiceServices, Layer.effectContext(page.contextEffect))))
 }
 
 const logins = new WeakMap<PageRuntime, LoginRuntime>()

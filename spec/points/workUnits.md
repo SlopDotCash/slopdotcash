@@ -20,7 +20,9 @@ supplies `GroupEvidence` for the exact PRs and accepted commits it names; its
 and commit hashes (an adapter obligation). The freeze comes from monthly
 settlement through [periods](./periods.md). The [allocation](./allocation.md)
 divides a unit's value; the [Points journal](./journal.md) owns one copy of
-this machine and records each unit's shares.
+this machine and records each unit's shares. From reward month 2026-12 the
+journal also doubles a trace owner's own share of a unit once, however many
+of the unit's PRs carry a qualifying trace.
 
 ## Story: Value one logical work unit once
 
@@ -51,8 +53,9 @@ pure def alwaysCurrentUnitsDisjoint(s: Units): bool = s.units.every(u => live(u)
 ### A new group supersedes every current group it touches, whole
 
 An unassessed group takes the 10-Point minimum. The band follows the size
-table; a zero-size assessment keeps 10 Points. A branch promotion forms a
-unit only when its complete trees show changed content.
+table of [allocation](./allocation.md); a zero-size assessment keeps 10
+Points. A branch promotion forms a unit only when its complete trees show
+changed content.
 
 ```quint
 type Trees = { base: str, head: str, merge: str }
@@ -97,7 +100,7 @@ pure def canRecordPromotion(s: Units, g: GroupEvidence): bool =
   not(s.promotions.includes(g.digest))
 pure def recordPromotion(s: Units, g: GroupEvidence): Units = { ...s, promotions: s.promotions.append(g.digest) }
 pure def canHoldPromotion(s: Units, g: GroupEvidence): bool =
-  g.digest != "" and not(promotionSeen(s, g.digest)) and
+  g.digest != "" and isPromotion(g.promotion) and not(promotionSeen(s, g.digest)) and
   (missingTrees(g.promotion) or not(g.hashesVerified) or (identicalTrees(g.promotion) and not(coveredByAccepted(s, g))))
 pure def holdPromotion(s: Units, g: GroupEvidence): Units = { ...s, heldPromotions: s.heldPromotions.append(g.digest) }
 pure def stepPromotionAddsNoUnit(before: Units, via: str, after: Units): bool =

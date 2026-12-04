@@ -19,6 +19,7 @@ export interface SignedEvmTransaction {
 
 export type Envelope = { readonly kind: "decoded"; readonly value: SignedEvmTransaction } | { readonly kind: "malformed"; readonly issue: string };
 
+const SECP256K1_ORDER = BigInt("0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141");
 const HALF_ORDER = BigInt("0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0");
 const EVEN_HEX = /^0x(?:[0-9a-f]{2})+$/u;
 
@@ -141,7 +142,7 @@ function decoded(fields: Fields): Envelope {
   if (nonce === undefined || fee === undefined || gas === undefined || value === undefined) return { kind: "malformed", issue: "a nonce, fee, gas or value field is not a canonical integer" };
   if (to === undefined) return { kind: "malformed", issue: "the transaction has no 20-byte recipient" };
   if (fields.input?.kind !== "bytes") return { kind: "malformed", issue: "the transaction input is not a byte string" };
-  if (r === undefined || s === undefined || r === 0n || s === 0n || s > HALF_ORDER || parity === undefined || parity > 1n) return { kind: "malformed", issue: "the signature is not a canonical secp256k1 signature" };
+  if (r === undefined || s === undefined || r === 0n || r >= SECP256K1_ORDER || s === 0n || s > HALF_ORDER || parity === undefined || parity > 1n) return { kind: "malformed", issue: "the signature is not a canonical secp256k1 signature" };
   return {
     kind: "decoded",
     value: {
@@ -185,6 +186,13 @@ function typed(kind: 1 | 2, items: ReadonlyArray<Item>): Envelope {
   const fields = kind === 1 ? 11 : 12;
   const chainId = integer(items[0], 8);
   if (items.length !== fields || chainId === undefined) return { kind: "malformed", issue: `a type ${kind} transaction has ${fields} fields and a chain id` };
+  if (kind === 2) {
+    const priorityFee = integer(items[2]);
+    const maxFee = integer(items[3]);
+    if (priorityFee === undefined || maxFee === undefined || priorityFee > maxFee) {
+      return { kind: "malformed", issue: "the EIP-1559 priority fee must be a canonical integer not exceeding maxFeePerGas" };
+    }
+  }
   const shift = kind === 1 ? 0 : 1;
   return decoded({
     chainId,

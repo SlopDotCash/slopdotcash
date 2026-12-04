@@ -46,6 +46,7 @@ const Started = Layer.effect(Journey, effect {
 
 interface Shape {
   readonly reward?: Readonly<Record<string, unknown>>
+  readonly escrow?: Readonly<Record<string, unknown>>
   readonly authority?: Readonly<Record<string, unknown>>
   readonly receiptPolicy?: Readonly<Record<string, unknown>>
   readonly deployments?: ReadonlyArray<Readonly<Record<string, unknown>>>
@@ -66,7 +67,7 @@ function manifestOf(projectId: string, monthlyCapMinor: string, shape: Shape = {
     authority: { state: "verified", ...shape.authority },
     terms: { receiptPolicy: { state: "active", ...shape.receiptPolicy } },
     reward: { kind: "monthly-pool", monthlyCapMinor, rewardStartAt: "2026-10-01T00:00:00.000Z", ...shape.reward },
-    escrow: { chain: "base", effectiveCycle: shape.effectiveCycle ?? "2026-11", feeMode: "deduct-from-gross", feeBasisPoints: 200, withdrawalFeeBasisPoints: 200, deployments: shape.deployments ?? [{ network: "base-sepolia", vault, asset }] },
+    escrow: { chain: "base", effectiveCycle: shape.effectiveCycle ?? "2026-11", feeMode: "deduct-from-gross", feeBasisPoints: 200, withdrawalFeeBasisPoints: 200, ...shape.escrow, deployments: shape.deployments ?? [{ network: "base-sepolia", vault, asset }] },
     ...(shape.repositories === undefined ? {} : { repositories: shape.repositories }),
   })
 }
@@ -292,16 +293,18 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
     const selfServed = try registered(env, "self-service-pool", "1000", {}, selfService)
     const vaultless = try registered(env, "vaultless-pool", "1000", {}, { deployments: [] })
     const unfunded = try registered(env, "unfunded-pool", "0", {})
-    const notStarted = try registered(env, "december-pool", "1000", {}, { reward: { rewardStartAt: "2026-12-01T14:05:27.480Z" }, effectiveCycle: "2026-12" })
+    const laterStart = try registered(env, "later-start-pool", "1000", {}, { reward: { rewardStartAt: "2026-12-01T14:05:27.480Z" } })
+    const laterCycle = try registered(env, "later-cycle-pool", "1000", {}, { effectiveCycle: "2026-12" })
     const ledgers = try ledgersOf({
       alpha: [{ githubId: "1001", login: "first", points: 3 }, { githubId: "1002", login: "second", points: 1 }, { githubId: "1003", login: "idle", points: 0 }],
       "paused-pool": [{ githubId: "1001", login: "first", points: 3 }],
       "retired-pool": [{ githubId: "1001", login: "first", points: 3 }],
       "self-service-pool": [{ githubId: "1001", login: "first", points: 1 }, { githubId: "1002", login: "second", points: 1 }],
       "vaultless-pool": [{ githubId: "1001", login: "first", points: 3 }],
-      "december-pool": [{ githubId: "1001", login: "first", points: 3 }],
+      "later-start-pool": [{ githubId: "1001", login: "first", points: 3 }],
+      "later-cycle-pool": [{ githubId: "1001", login: "first", points: 3 }],
     })
-    provide services(env, [active, paused, retired, selfServed, vaultless, unfunded, notStarted], ledgers) {
+    provide services(env, [active, paused, retired, selfServed, vaultless, unfunded, laterStart, laterCycle], ledgers) {
       ledgerReads.length = 0
       try proposeMonth(["--cycle", "2026-11"])
       const first = try proposals(env)

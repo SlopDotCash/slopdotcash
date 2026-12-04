@@ -23,6 +23,7 @@ export const getNotificationsIncompleteAssessments = {
   invalidExpectedActor: { status: 400, error: "invalid_expected_actor", headers: jsonPrivateNoStore },
   actorChanged: { status: 403, error: "actor_changed", headers: jsonPrivateNoStore },
   invalidCursor: { status: 400, error: "invalid_cursor", headers: jsonPrivateNoStore },
+  invalidProject: { status: 400, error: "invalid_project", headers: jsonPrivateNoStore },
   githubUnavailable: { status: 503, error: "github_unavailable", headers: jsonPrivateNoStore },
   projectChanged: { status: 503, error: "project_changed", headers: jsonPrivateNoStore },
   internalError: { status: 500, error: "internal_error", headers: jsonPrivateNoStore },

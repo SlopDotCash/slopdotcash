@@ -19,8 +19,8 @@ export function Stepper({ steps, current, doneLabel = "Done", className, ...prop
         const done = current !== undefined && index < current;
         const now = index === current;
         return (
-          <li key={name} aria-current={now ? "step" : undefined} className={cn("flex items-center gap-2", now ? "font-medium text-foreground" : "text-muted-foreground")}>
-            <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-full border font-mono text-xs tabular-nums", now ? "border-primary bg-primary text-primary-foreground" : "border-input")}>
+          <li key={name} aria-current={now ? "step" : undefined} className={cn("flex items-center gap-2 motion-safe:transition-colors motion-safe:duration-fast motion-safe:ease-standard", now ? "font-medium text-foreground" : "text-muted-foreground")}>
+            <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-full border font-mono text-xs tabular-nums motion-safe:transition-colors motion-safe:duration-fast motion-safe:ease-standard", now ? "border-primary bg-primary text-primary-foreground" : "border-input")}>
               {done ? <StatusIcon icon="Check" role="img" aria-label={doneLabel} className="size-3.5" /> : index + 1}
             </span>
             {name}

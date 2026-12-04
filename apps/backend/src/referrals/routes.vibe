@@ -92,8 +92,8 @@ effect function followed(key: string | undefined) {
 
 const linkHeaders = getReferralByCode.thisReferralLinkIs.headers
 
-function plain(row: { readonly status: number; readonly text: string }) {
-  return HttpServerResponse.text(row.text, { status: row.status, headers: linkHeaders, contentType: linkHeaders["content-type"] })
+function plain(row: { readonly status: number; readonly text: string; readonly headers: Readonly<Record<string, string>> }) {
+  return HttpServerResponse.text(row.text, { status: row.status, headers: row.headers, contentType: row.headers["content-type"] })
 }
 
 function redirect(target: URL) {

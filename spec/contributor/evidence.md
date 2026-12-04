@@ -38,7 +38,7 @@ type RunReply = { serverRun: str, stage: ServerStage, storedDigest: str }
 type UploadReply = { serverRun: str, digest: str, stage: ServerStage }
 type SignedReceipt = { signed: bool, runDigest: str, traceDigest: str, deviceKey: str,
   provider: str, model: str, client: str }
-type Evidence = { phase: EvidencePhase, digest: str, size: int, storedDigest: str, receipt: SignedReceipt }
+type EvidenceState = { phase: EvidencePhase, digest: str, size: int, storedDigest: str, receipt: SignedReceipt }
 pure val maxTraceBytes = 8388608
 pure val signatureVerifier = -1
 pure val slopServer = -2
@@ -46,10 +46,10 @@ pure val contributorClient = 1
 pure val noSnapshot: Snapshot = { digest: "", size: 0, media: PlainText, inspected: false, disclosed: false, consent: false }
 pure val noReceipt: SignedReceipt = { signed: false, runDigest: "", traceDigest: "", deviceKey: "",
   provider: "", model: "", client: "" }
-pure val initial: Evidence = { phase: Undecided, digest: "", size: 0, storedDigest: "", receipt: noReceipt }
-pure def canDecline(e: Evidence, by: int): bool = by == contributorClient
+pure val initial: EvidenceState = { phase: Undecided, digest: "", size: 0, storedDigest: "", receipt: noReceipt }
+pure def canDecline(e: EvidenceState, by: int): bool = by == contributorClient
   and (e.phase == Undecided or e.phase == Selected or e.phase == UploadFailed)
-pure def decline(e: Evidence, by: int): Evidence = { ...e, phase: Declined }
+pure def decline(e: EvidenceState, by: int): EvidenceState = { ...e, phase: Declined }
 ```
 
 ### A human-only contribution uploads no agent trace and signs no agent receipt
@@ -60,12 +60,12 @@ human-only contribution; that contributor uploads no agent trace. Selection
 is refused afterwards.
 
 ```quint
-pure def canDeclareHumanOnly(e: Evidence, by: int): bool = by == contributorClient and e.phase == Undecided
+pure def canDeclareHumanOnly(e: EvidenceState, by: int): bool = by == contributorClient and e.phase == Undecided
   and not(e.receipt.signed)
-pure def declareHumanOnly(e: Evidence, by: int): Evidence = { ...e, phase: HumanOnly }
-pure def alwaysHumanOnlyHasNoTrace(e: Evidence): bool = e.phase == HumanOnly implies
+pure def declareHumanOnly(e: EvidenceState, by: int): EvidenceState = { ...e, phase: HumanOnly }
+pure def alwaysHumanOnlyHasNoTrace(e: EvidenceState): bool = e.phase == HumanOnly implies
   e.digest == "" and e.storedDigest == "" and not(e.receipt.signed)
-pure def sometimesHumanOnly(e: Evidence): bool = e.phase == HumanOnly
+pure def sometimesHumanOnly(e: EvidenceState): bool = e.phase == HumanOnly
 ```
 
 ### Only one inspected, disclosed, consented snapshot of bounded size can be selected
@@ -81,11 +81,11 @@ declaration.
 ```quint
 pure def validSnapshot(snapshot: Snapshot): bool = snapshot.digest != "" and 1 <= snapshot.size
   and snapshot.size <= maxTraceBytes and snapshot.inspected and snapshot.disclosed and snapshot.consent
-pure def canSelectTrace(e: Evidence, by: int, snapshot: Snapshot): bool = by == contributorClient and validSnapshot(snapshot) and
+pure def canSelectTrace(e: EvidenceState, by: int, snapshot: Snapshot): bool = by == contributorClient and validSnapshot(snapshot) and
   (e.phase == Undecided or e.phase == Declined or e.phase == UploadFailed or e.phase == Stored)
-pure def selectTrace(e: Evidence, by: int, snapshot: Snapshot): Evidence =
+pure def selectTrace(e: EvidenceState, by: int, snapshot: Snapshot): EvidenceState =
   { ...e, phase: Selected, digest: snapshot.digest, size: snapshot.size }
-pure def alwaysSelection(e: Evidence): bool = ((e.phase == Selected or e.phase == Stored) implies
+pure def alwaysSelection(e: EvidenceState): bool = ((e.phase == Selected or e.phase == Stored) implies
   e.digest != "" and 1 <= e.size and e.size <= maxTraceBytes)
   and (e.phase == Undecided implies e.digest == "" and e.storedDigest == "")
 ```
@@ -101,24 +101,24 @@ attempt keeps whatever the server retained.
 ```quint
 pure def consistentRun(reply: RunReply): bool = reply.serverRun != "" and reply.stage != NoServerRun
   and ((reply.stage == AwaitingTrace) iff (reply.storedDigest == ""))
-pure def canRegister(e: Evidence, by: int, runReply: RunReply): bool = by == slopServer and e.phase == Selected
+pure def canRegister(e: EvidenceState, by: int, runReply: RunReply): bool = by == slopServer and e.phase == Selected
   and consistentRun(runReply)
   and (e.storedDigest == "" or runReply.storedDigest == e.storedDigest)
-pure def register(e: Evidence, by: int, runReply: RunReply): Evidence =
+pure def register(e: EvidenceState, by: int, runReply: RunReply): EvidenceState =
   { ...e, storedDigest: if (e.storedDigest == "") runReply.storedDigest else e.storedDigest }
-pure def canStore(e: Evidence, by: int, uploadReply: UploadReply): bool = by == slopServer and e.phase == Selected
+pure def canStore(e: EvidenceState, by: int, uploadReply: UploadReply): bool = by == slopServer and e.phase == Selected
   and e.storedDigest == ""
   and uploadReply.serverRun != "" and uploadReply.digest == e.digest and uploadReply.stage == TraceUploaded
-pure def store(e: Evidence, by: int, uploadReply: UploadReply): Evidence = { ...e, phase: Stored, storedDigest: uploadReply.digest }
-pure def canReuse(e: Evidence, by: int): bool = by == contributorClient and e.phase == Selected and e.storedDigest != "" and e.storedDigest == e.digest
-pure def reuse(e: Evidence, by: int): Evidence = { ...e, phase: Stored }
-pure def canRefuseDifferentSelection(e: Evidence, by: int): bool = by == contributorClient and e.phase == Selected and e.storedDigest != "" and e.storedDigest != e.digest
-pure def refuseDifferentSelection(e: Evidence, by: int): Evidence = { ...e, phase: UploadFailed }
-pure def canStopAttempt(e: Evidence, by: int): bool = by == contributorClient and (e.phase == Selected or e.phase == Stored)
-pure def stopAttempt(e: Evidence, by: int): Evidence =
+pure def store(e: EvidenceState, by: int, uploadReply: UploadReply): EvidenceState = { ...e, phase: Stored, storedDigest: uploadReply.digest }
+pure def canReuse(e: EvidenceState, by: int): bool = by == contributorClient and e.phase == Selected and e.storedDigest != "" and e.storedDigest == e.digest
+pure def reuse(e: EvidenceState, by: int): EvidenceState = { ...e, phase: Stored }
+pure def canRefuseDifferentSelection(e: EvidenceState, by: int): bool = by == contributorClient and e.phase == Selected and e.storedDigest != "" and e.storedDigest != e.digest
+pure def refuseDifferentSelection(e: EvidenceState, by: int): EvidenceState = { ...e, phase: UploadFailed }
+pure def canStopAttempt(e: EvidenceState, by: int): bool = by == contributorClient and (e.phase == Selected or e.phase == Stored)
+pure def stopAttempt(e: EvidenceState, by: int): EvidenceState =
   { ...e, phase: if (e.storedDigest != "" and e.storedDigest == e.digest) Stored else UploadFailed }
-pure def alwaysStoredExact(e: Evidence): bool = e.phase == Stored implies e.storedDigest == e.digest and e.digest != ""
-pure def stepStoredDigestImmutable(before: Evidence, after: Evidence): bool =
+pure def alwaysStoredExact(e: EvidenceState): bool = e.phase == Stored implies e.storedDigest == e.digest and e.digest != ""
+pure def stepStoredDigestImmutable(before: EvidenceState, after: EvidenceState): bool =
   before.storedDigest != "" implies after.storedDigest == before.storedDigest
 ```
 
@@ -143,21 +143,21 @@ pure def receiptMatchesRun(receipt: SignedReceipt, local: LR::LocalReceipt): boo
   and local.completed.valid and receipt.runDigest == local.completed.digest
   and receipt.provider == local.declared.provider and receipt.model == local.declared.model
   and receipt.client == local.declared.client
-pure def canSignReceipt(e: Evidence, by: int, receipt: SignedReceipt, local: LR::LocalReceipt): bool =
+pure def canSignReceipt(e: EvidenceState, by: int, receipt: SignedReceipt, local: LR::LocalReceipt): bool =
   by == signatureVerifier and not(e.receipt.signed) and e.phase != HumanOnly
   and receiptComplete(receipt) and receiptMatchesRun(receipt, local)
   and (receipt.traceDigest == "" or (e.phase == Stored and receipt.traceDigest == e.storedDigest))
-pure def signReceipt(e: Evidence, by: int, receipt: SignedReceipt, local: LR::LocalReceipt): Evidence = { ...e, receipt: receipt }
-pure def alwaysReceiptBindsEvidence(e: Evidence): bool = e.receipt.signed implies receiptComplete(e.receipt)
+pure def signReceipt(e: EvidenceState, by: int, receipt: SignedReceipt, local: LR::LocalReceipt): EvidenceState = { ...e, receipt: receipt }
+pure def alwaysReceiptBindsEvidence(e: EvidenceState): bool = e.receipt.signed implies receiptComplete(e.receipt)
   and (e.receipt.traceDigest == "" or e.receipt.traceDigest == e.storedDigest)
-pure def stepReceiptImmutable(before: Evidence, after: Evidence): bool =
+pure def stepReceiptImmutable(before: EvidenceState, after: EvidenceState): bool =
   before.receipt.signed implies after.receipt == before.receipt
-pure def sometimesDeclined(e: Evidence): bool = e.phase == Declined and e.digest != ""
-pure def sometimesUploadFailed(e: Evidence): bool = e.phase == UploadFailed
-pure def sometimesStored(e: Evidence): bool = e.phase == Stored
-pure def sometimesReceiptWithoutTrace(e: Evidence): bool = e.receipt.signed and e.receipt.traceDigest == ""
-pure def sometimesReceiptBindsTrace(e: Evidence): bool = e.receipt.signed and e.receipt.traceDigest != ""
-pure def sometimesChangedSelectionRefused(e: Evidence): bool = e.phase == UploadFailed and e.storedDigest != "" and e.storedDigest != e.digest
+pure def sometimesDeclined(e: EvidenceState): bool = e.phase == Declined and e.digest != ""
+pure def sometimesUploadFailed(e: EvidenceState): bool = e.phase == UploadFailed
+pure def sometimesStored(e: EvidenceState): bool = e.phase == Stored
+pure def sometimesReceiptWithoutTrace(e: EvidenceState): bool = e.receipt.signed and e.receipt.traceDigest == ""
+pure def sometimesReceiptBindsTrace(e: EvidenceState): bool = e.receipt.signed and e.receipt.traceDigest != ""
+pure def sometimesChangedSelectionRefused(e: EvidenceState): bool = e.phase == UploadFailed and e.storedDigest != "" and e.storedDigest != e.digest
 ```
 
 ### A receipt verifies only under its exact published schema version, signing payload and Ed25519 device key

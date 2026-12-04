@@ -3,7 +3,7 @@ import { millisOf } from "@repo/platform/clock"
 import { isLegacyProject, legacyProjects } from "@repo/backend/legacy"
 import { parseBaseUnits } from "@repo/settlement/kernels/amounts"
 import { type PublishedRead, type RegistryFreshness, bootRegistry } from "../../gen/frontend__registry.effect.vibe"
-import { fetchBounded } from "../platform/bounded.vibe"
+import { downloadBounded, fetchBounded } from "../platform/bounded.vibe"
 import { Unreadable } from "./resource.vibe"
 
 export const registryLimitBytes = 4 * 1024 * 1024
@@ -60,7 +60,7 @@ export effect function liveRegistry() {
 }
 
 export effect function publishedRegistry() {
-  const body = try fetchBounded(publishedRegistryPath, registryLimitBytes, "The published project registry")
+  const body = try downloadBounded(publishedRegistryPath, registryLimitBytes, "The published project registry")
   const read = Schema.decodeUnknownEffect(PublishedRegistry)(body) catch effect () => { throw new Unreadable({ message: unpublished }) }
   if (!Number.isFinite(millisOf(read.syncedAt))) throw new Unreadable({ message: unpublished })
   return read

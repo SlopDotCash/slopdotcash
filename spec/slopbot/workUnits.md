@@ -39,16 +39,17 @@ claim shares it. The group lists its sources in acceptance order, and a
 claim is credited to the earliest accepted source that carries it. A
 later carrier that only repeats an accepted claim never earns an
 independent award. A limitation in any source refuses publication of the
-whole group. Split, stacked, indirectly accepted and no-change-promoted
-pull requests, and any source already in a joint record, take this joint
-route instead of the single-source one. The merge reconstruction, patch
-replay and retained copies that establish indirect acceptance and
-no-change promotion are verified shell evidence of the merge verifier;
-this unit consumes only their result for each source. When the
-registered integration branch can no longer be read under its name (GitHub
-answers that it moved or is missing, as after a rename), that source's
-indirect acceptance stays unresolved, a limitation, and the collection goes
-on (operator decision, 30 November 2026).
+whole group. Split and stacked pull requests, that is any source whose
+collected group has more than one source, indirectly accepted and
+no-change-promoted pull requests, and any source already in a joint record,
+take this joint route instead of the single-source one. The merge
+reconstruction, patch replay and retained copies that establish indirect
+acceptance and no-change promotion are verified shell evidence of the
+merge verifier; this unit consumes only their result for each source.
+When the registered integration branch can no longer be read under its
+name (GitHub answers that it moved or is missing, as after a rename), that
+source's indirect acceptance stays unresolved, a limitation, and the
+collection goes on (operator decision, 30 November 2026).
 
 ```quint
 type Claim = { id: int, carriers: Set[int], credit: int }
@@ -263,14 +264,14 @@ pure def canAppendJoint(j: Journal, r: JointRecord, e: Evidence, captured: int):
 pure def appendJoint(j: Journal, r: JointRecord, e: Evidence, captured: int): Journal =
   { ...j, records: j.records.append({ ...r, sequence: j.lastSequence + 1 }), retired: j.retired.union(r.parents),
     legacyRetired: j.legacyRetired.union(r.legacyParents), lastSequence: j.lastSequence + 1 }
-type SourceKind = { indirect: bool, noChangePromotion: bool }
+type SourceKind = { multiSource: bool, indirect: bool, noChangePromotion: bool }
 pure def needsJointRoute(j: Journal, source: int, kind: SourceKind): bool =
-  kind.indirect or kind.noChangePromotion or jointSource(j, source)
+  kind.multiSource or kind.indirect or kind.noChangePromotion or jointSource(j, source)
 pure def canAppendLegacy(j: Journal, l: LegacyRecord, kind: SourceKind): bool =
   l.source > 0 and l.digest > 0 and not(needsJointRoute(j, l.source, kind))
     and not(j.legacy.some(o => o.digest == l.digest)) and recordOf(j, l.digest).digest == 0
-pure def lawIndirectOrPromotedWorkNeverTakesTheSingleRoute(j: Journal, l: LegacyRecord, kind: SourceKind): bool =
-  (kind.indirect or kind.noChangePromotion) implies not(canAppendLegacy(j, l, kind))
+pure def lawGroupedIndirectOrPromotedWorkNeverTakesTheSingleRoute(j: Journal, l: LegacyRecord, kind: SourceKind): bool =
+  (kind.multiSource or kind.indirect or kind.noChangePromotion) implies not(canAppendLegacy(j, l, kind))
 pure def appendLegacy(j: Journal, l: LegacyRecord, kind: SourceKind): Journal =
   { ...j, legacy: j.legacy.append(l),
     legacyRetired: j.legacyRetired.union(currentLegacyOf(j, Set(l.source))) }
@@ -339,7 +340,9 @@ pure val rValues = Set(recordOne, { ...recordOne, legacyParents: Set(11), revisi
   { ...recordOne, digest: 6, assessmentKey: 6, sources: Set(1, 2), claims: Set(1, 2, 3), units: List(Set(1, 2), Set(2, 3)) },
   { ...recordOne, digest: 7, assessmentKey: 7, sources: Set(3), claims: Set(), units: List() })
 pure val lValues = Set({ digest: 11, source: 1 }, { digest: 12, source: 2 }, { digest: 13, source: 1 })
-pure val kindValues = Set({ indirect: false, noChangePromotion: false }, { indirect: true, noChangePromotion: false })
+pure val kindValues = Set({ multiSource: false, indirect: false, noChangePromotion: false },
+  { multiSource: true, indirect: false, noChangePromotion: false }, { multiSource: false, indirect: true, noChangePromotion: false },
+  { multiSource: false, indirect: false, noChangePromotion: true })
 pure val changeValues = Set({ delivery: 1, kind: I::Created, sourceTime: 1, hasAccount: true, validTime: true },
   { delivery: 2, kind: I::Suspend, sourceTime: 2, hasAccount: true, validTime: true })
 pure val capturedValues = Set(1, 2)

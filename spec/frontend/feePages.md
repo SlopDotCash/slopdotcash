@@ -61,8 +61,10 @@ its repository id and number or its case, its item), its recorded fee within
 the published limits (a pull request), list at most 8 ways for a pull
 request and at most 1 for a report, never the same network and token twice
 (tokens compared lowercased), list nothing due once a deposit is recorded,
-an outcome only after one, and exactly one way while a report is unpaid; a
-recorded report deposit is SLOP on Robinhood Chain. A record that fails any
+whether or not the SLOP rate can be read, and that deposit's network and
+token in the published terms, an outcome only after one, and exactly one way
+while a report is unpaid; a recorded report deposit is SLOP on Robinhood
+Chain. A record that fails any
 of this is refused whole: it offers nothing, it is never kept on screen, and
 the page says "… could not be checked against Slop's published addresses. Do
 not pay from this page.". While the published SLOP rate cannot be read the
@@ -96,7 +98,7 @@ pure def recordValid(record: FeeRecord, ratesRead: bool): bool =
     and record.ways.length() <= (if (record.subject == ReportDeposit) maxReportWays else maxPullRequestWays)
     and record.ways.every(w => wayValid(record.subject, w, record.stableMinor, ratesRead)
       and record.ways.select(o => o.network == w.network and o.token == w.token).length() == 1)
-    and (record.paid implies (due.length() == 0 and record.paidPublished))
+    and (record.paid implies (record.ways.length() == 0 and record.paidPublished))
     and (record.outcome != NoOutcome implies record.paid)
     and (record.subject == ReportDeposit implies
       (if (record.paid) record.paidNetwork == reportNetwork and record.paidKind == SlopWay else due.length() == 1))
@@ -124,7 +126,7 @@ pure val paidFee: FeeRecord = { ...dueFee, ways: List(), paid: true, paidPublish
 pure val recordValues = Set(dueFee, dueReport, paidFee, { ...dueFee, ownRecord: false },
   { ...dueFee, ways: List(stableWay, { ...slopWay, publishedSlopPair: false }) }, { ...dueFee, ways: List(stableWay, stableWay) },
   { ...dueFee, paid: true, paidPublished: true }, { ...dueReport, ways: List({ ...slopWay, wholeSlop: false }) },
-  { ...dueFee, ways: List() })
+  { ...dueFee, ways: List() }, { ...dueFee, ways: List(slopWay), paid: true, paidPublished: true, outcome: RefundDue })
 ```
 
 ### Nothing is offered while the deposit is switched off, and a recorded deposit is still shown
@@ -275,7 +277,11 @@ pure def stepNoSecondPaymentWithinHour(before: PayFlow, after: PayFlow): bool =
 
 The chain reader checks the saved request against the reviewed way. A
 transaction must come from the connected wallet, to the reviewed contract or
-token, with the reviewed call and no native value. An approval or allowance
+token, with the reviewed call and no native value. An approval whose amount
+the payer raised in the wallet ("edit spending cap") is still the reviewed
+call when it approves the reviewed contract on the reviewed token for at
+least the amount due; a lower amount, another spender or another token does
+not match. An approval or allowance
 reset settles at canonical inclusion, as in the
 [batched deposit](./batchedDeposit.md) (`approvalSettled`), moves no funds
 and opens the deposit's review. A deposit is Received once the contract's

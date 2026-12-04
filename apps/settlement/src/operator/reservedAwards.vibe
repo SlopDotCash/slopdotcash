@@ -117,7 +117,7 @@ function notFound() {
 effect function answer() {
   const request = try HttpServerRequest.HttpServerRequest
   if (!(try (try ReservedAwardFeedAccess).authorized(request.headers.authorization))) return notFound()
-  if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "method_not_allowed" }, 405)
+  if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "method_not_allowed" }, 405, { allow: "GET, HEAD" })
   const answer = { schema: "slop-reserved-awards-v1" as const, generatedAt: try isoNow(), awards: try readReservedAwards() }
   const encoded = try orDie(Schema.encodeUnknownEffect(reservedAwardsRoute.answer)(answer))
   return json(encoded, 200, { "cache-control": cacheControl(reservedAwardsRoute.cache) })

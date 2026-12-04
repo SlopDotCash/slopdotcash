@@ -1,5 +1,7 @@
 import { assert, layer } from "@effect/vitest"
 import type { D1Database, ExecutionContext, Fetcher } from "@repo/platform/bindings"
+import { identitySettings } from "@repo/backend/identity/config"
+import { intakeRenewal as identityIntake, renewIntake as identityRenewal } from "@repo/backend/identity/maintenance"
 import { isoAt, isoNow } from "@repo/platform/clock"
 import { D1, d1, decoded, sql } from "@repo/platform/d1"
 import { outboundVia } from "@repo/platform/http"
@@ -110,7 +112,7 @@ effect function requested(url: string, method: "POST" | "GET" | "PUT" | "DELETE"
   const response = try promise(() => app.fetch(request as unknown as globalThis.Request, env, context))
   const text = try promise(() => response.text())
   const body: unknown = text === "" ? null : try orDie(Effect.try(() => JSON.parse(text) as unknown))
-  return { status: response.status, cache: response.headers.get("cache-control") ?? "", body }
+  return { status: response.status, cache: response.headers.get("cache-control") ?? "", allow: response.headers.get("allow") ?? "", body }
 }
 
 schema StoredIntake { readonly enabled: number; readonly verified_at: string }
@@ -140,6 +142,19 @@ effect function renewed(...answers: ReadonlyArray<Scripted>) {
   const job = try scheduled(production)
   const row = try stored()
   return { job, credentials: seen.map((request) => request.authorization === "" ? "anonymous" : request.authorization === `Bearer ${statusToken}` ? "token" : "other"), row: row === undefined ? undefined : { enabled: row.enabled, fresh: row.verified_at >= before } }
+}
+
+const identityKey = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+
+const identityVars = { SLOP_ENVIRONMENT: "production", GITHUB_APP_CLIENT_ID: "Iv1.notifyjourney", GITHUB_APP_CLIENT_SECRET: "notify-journey-secret", IDENTITY_STATE_KEY: identityKey, IDENTITY_ASSERTION_KEY: identityKey }
+
+effect function identityRenewed(bound: boolean, ...answers: ReadonlyArray<Scripted>) {
+  scripted(...answers)
+  const env = try envOf()
+  const notify: Fetcher = { fetch: (request) => app.fetch(request as unknown as globalThis.Request, env, context) as unknown as ReturnType<Fetcher["fetch"]> }
+  provide Layer.merge(identitySettings(identityVars), identityIntake(bound ? notify : undefined)) {
+    return Effect.as(identityRenewal(), "renewed") catch (error) => error._tag === "IntakeRenewalFailed" ? error.cause : error._tag
+  }
 }
 
 const now = Date.UTC(2030, 5, 1, 12)
@@ -222,6 +237,7 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const unavailable = try renewed({ status: 500, body: "{}" })
     const unreachable = try renewed({ status: 0, disconnect: true })
     const unauthorized = try renewed({ status: 401, body: "{}" }, { status: 401, body: "{}" })
+    const identityJob = { renewed: try identityRenewed(true, status(true)), unavailable: try identityRenewed(true, { status: 500, body: "{}" }), unbound: try identityRenewed(false) }
     scripted(status(true))
     const badToken = try scheduled({ GITHUB_INTAKE_STATUS_TOKEN: "short" })
     const badTokenReads = seen.map((request) => request.authorization)
@@ -229,7 +245,7 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     try seed(0, "2100-01-01T00:00:00.000Z")
     const late = try renewed(status(true))
     const port = try intakePort()
-    try Effect.try(() => assert.deepStrictEqual({ routeOutside: routeOutside.status, route: { status: route.status, result: (route.body as { readonly result?: string } | null)?.result }, staging, elsewhere, offProductionReads, enabled, disabled, refusedToken, rateLimited, malformed, unavailable, unreachable, unauthorized, badToken, badTokenReads, late, port }, {
+    try Effect.try(() => assert.deepStrictEqual({ routeOutside: routeOutside.status, route: { status: route.status, result: (route.body as { readonly result?: string } | null)?.result }, staging, elsewhere, offProductionReads, enabled, disabled, refusedToken, rateLimited, malformed, unavailable, unreachable, unauthorized, identityJob, badToken, badTokenReads, late, port }, {
       routeOutside: 404,
       route: { status: 200, result: "Renewed" },
       staging: "renewed",
@@ -243,6 +259,7 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       unavailable: { job: "failed", credentials: ["token"], row: { enabled: 1, fresh: false } },
       unreachable: { job: "failed", credentials: ["token"], row: { enabled: 1, fresh: false } },
       unauthorized: { job: "failed", credentials: ["token", "anonymous"], row: { enabled: 1, fresh: false } },
+      identityJob: { renewed: "renewed", unavailable: "SLOP_NOTIFY answered HTTP 503 without a usable renewal", unbound: "the SLOP_NOTIFY binding is missing" },
       badToken: "renewed",
       badTokenReads: [""],
       late: { job: "renewed", credentials: ["token"], row: { enabled: 0, fresh: true } },
@@ -264,20 +281,20 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const activityPut = try requested("https://notify.internal/v1/activity-notifications/eligibility", "PUT")
     const verificationDelete = try requested("https://notify.internal/v1/email/verification", "DELETE")
     const spendGet = try requested("https://notify.internal/v1/slopbot-spend", "GET")
-    const notFound = { status: 404, cache: "no-store", body: { error: "not_found" } }
+    const notFound = { status: 404, cache: "no-store", allow: "", body: { error: "not_found" } }
     try Effect.try(() => assert.deepStrictEqual({ outside, plainHttp, withPort, withQuery, outsideGet, security, activity, capabilities, securityGet, activityPut, verificationDelete, spendGet, outbound: seen.length }, {
       outside: notFound,
       plainHttp: notFound,
       withPort: notFound,
       withQuery: notFound,
       outsideGet: notFound,
-      security: { status: 503, cache: "private, no-store", body: null },
-      activity: { status: 503, cache: "private, no-store", body: null },
-      capabilities: { status: 200, cache: "private, no-store", body: { enrollmentAvailable: false } },
-      securityGet: { status: 405, cache: "private, no-store", body: null },
-      activityPut: { status: 405, cache: "private, no-store", body: null },
-      verificationDelete: { status: 405, cache: "private, no-store", body: null },
-      spendGet: { status: 405, cache: "no-store", body: { error: "method_not_allowed" } },
+      security: { status: 503, cache: "private, no-store", allow: "", body: null },
+      activity: { status: 503, cache: "private, no-store", allow: "", body: null },
+      capabilities: { status: 200, cache: "private, no-store", allow: "", body: { enrollmentAvailable: false } },
+      securityGet: { status: 405, cache: "private, no-store", allow: "POST", body: null },
+      activityPut: { status: 405, cache: "private, no-store", allow: "POST", body: null },
+      verificationDelete: { status: 405, cache: "private, no-store", allow: "POST", body: null },
+      spendGet: { status: 405, cache: "no-store", allow: "POST", body: { error: "method_not_allowed" } },
       outbound: 0,
     }))
   })

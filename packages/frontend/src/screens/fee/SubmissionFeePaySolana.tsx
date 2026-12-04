@@ -155,7 +155,7 @@ export function SubmissionFeePaySolana({ runtime, subject, way, reclaim, default
           </div>
           {feePlan !== null ? (
             <div className="flex flex-col gap-3 text-sm">
-              <dl className="grid gap-2 sm:grid-cols-[max-content_1fr]">
+              <dl className="grid gap-2 sm:grid-cols-[max-content_minmax(0,1fr)]">
                 <dt className="text-muted-foreground">Amount</dt>
                 <dd>{amountText(way)}</dd>
                 <dt className="text-muted-foreground">Program</dt>
@@ -201,7 +201,7 @@ export function SubmissionFeePaySolana({ runtime, subject, way, reclaim, default
           </div>
           {reclaimPlan !== null ? (
             <div className="flex flex-col gap-3 text-sm">
-              <dl className="grid gap-2 sm:grid-cols-[max-content_1fr]">
+              <dl className="grid gap-2 sm:grid-cols-[max-content_minmax(0,1fr)]">
                 <dt className="text-muted-foreground">Deposit record</dt>
                 <dd><Address value={reclaimPlan.deposit} label="Deposit record" /></dd>
                 <dt className="text-muted-foreground">Estimated network fee</dt>

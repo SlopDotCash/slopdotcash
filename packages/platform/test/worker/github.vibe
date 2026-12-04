@@ -1,4 +1,4 @@
-// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit"; spec/contributor/artifactTransport.md, "Each request carries a credential only at the GitHub authority"; spec/slopbot/webhookDelivery.md, "Bounded bytes and strict object decoding are required"; spec/slopbot/installation.md, "Every Slopbot effect requires an active installation"
+// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"; spec/contributor/artifactTransport.md, "Each request carries a credential only at the GitHub authority"; spec/slopbot/webhookDelivery.md, "Bounded bytes and strict object decoding are required"; spec/slopbot/installation.md, "Every Slopbot effect requires an active installation"
 import { webCrypto } from "../../src/crypto.vibe"
 import { json, outbound } from "../../src/http.vibe"
 import { worker } from "../../src/worker.vibe"

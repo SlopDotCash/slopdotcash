@@ -100,24 +100,47 @@ lemma LiveWeightsPositive(s: MonthlyWeights)
 }
 
 lemma appendExclusion_ensures(s: MonthlyWeights, x: Exclusion)
-  ensures (inv(s) ==> canAppendExclusion(s, x) ==> alwaysNovemberListsEmpty(appendExclusion(s, x)))
+  ensures (inv(s) ==> canAppendExclusion(s, x) ==> alwaysExclusionsDisjoint(appendExclusion(s, x)))
   ensures (inv(s) ==> canAppendExclusion(s, x) ==> alwaysWeightsPositive(appendExclusion(s, x)))
+  ensures (inv(s) ==> canAppendExclusion(s, x) ==> alwaysNovemberListsEmpty(appendExclusion(s, x)))
   ensures (inv(s) ==> canAppendExclusion(s, x) ==> stepFixedWeightsStable(s, appendExclusion(s, x)))
-  ensures (inv(s) ==> canAppendExclusion(s, x) ==> stepIdentityStable(s, appendExclusion(s, x)))
   ensures (inv(s) ==> canAppendExclusion(s, x) ==> stepExclusionsProspective(s, appendExclusion(s, x)))
+  ensures (inv(s) ==> canAppendExclusion(s, x) ==> stepIdentityStable(s, appendExclusion(s, x)))
   ensures (inv(s) ==> canAppendExclusion(s, x) ==> stepBanNeverRedistributes(s, "appendExclusion", appendExclusion(s, x)))
 {
   if inv(s) && canAppendExclusion(s, x) {
     LiveWeightsPositive(appendExclusion(s, x));
+    AppendKeepsDisjoint(s, x);
+  }
+}
+
+lemma AppendKeepsDisjoint(s: MonthlyWeights, x: Exclusion)
+  requires alwaysExclusionsDisjoint(s) && canAppendExclusion(s, x)
+  ensures alwaysExclusionsDisjoint(appendExclusion(s, x))
+{
+  var ys := appendExclusion(s, x).exclusions;
+  forall a, b | a in ys && b in ys
+    ensures a == b || !overlaps(a, b)
+  {
+    if a != b {
+      if a == x {
+        assert b in s.exclusions && !overlaps(b, x);
+      } else if b == x {
+        assert a in s.exclusions && !overlaps(a, x);
+      } else {
+        assert a in s.exclusions && b in s.exclusions;
+      }
+    }
   }
 }
 
 lemma endExclusion_ensures(s: MonthlyWeights, x: Exclusion, untilPeriod: int)
-  ensures (inv(s) ==> canEndExclusion(s, x, untilPeriod) ==> alwaysNovemberListsEmpty(endExclusion(s, x, untilPeriod)))
+  ensures (inv(s) ==> canEndExclusion(s, x, untilPeriod) ==> alwaysExclusionsDisjoint(endExclusion(s, x, untilPeriod)))
   ensures (inv(s) ==> canEndExclusion(s, x, untilPeriod) ==> alwaysWeightsPositive(endExclusion(s, x, untilPeriod)))
+  ensures (inv(s) ==> canEndExclusion(s, x, untilPeriod) ==> alwaysNovemberListsEmpty(endExclusion(s, x, untilPeriod)))
   ensures (inv(s) ==> canEndExclusion(s, x, untilPeriod) ==> stepFixedWeightsStable(s, endExclusion(s, x, untilPeriod)))
-  ensures (inv(s) ==> canEndExclusion(s, x, untilPeriod) ==> stepIdentityStable(s, endExclusion(s, x, untilPeriod)))
   ensures (inv(s) ==> canEndExclusion(s, x, untilPeriod) ==> stepExclusionsProspective(s, endExclusion(s, x, untilPeriod)))
+  ensures (inv(s) ==> canEndExclusion(s, x, untilPeriod) ==> stepIdentityStable(s, endExclusion(s, x, untilPeriod)))
   ensures (inv(s) ==> canEndExclusion(s, x, untilPeriod) ==> stepBanNeverRedistributes(s, "endExclusion", endExclusion(s, x, untilPeriod)))
 {
   if inv(s) && canEndExclusion(s, x, untilPeriod) {
@@ -138,6 +161,29 @@ lemma endExclusion_ensures(s: MonthlyWeights, x: Exclusion, untilPeriod: int)
       {
         EndKeepsCoverage(s, x, untilPeriod, e.actor);
       }
+    }
+    EndKeepsDisjoint(s, x, untilPeriod);
+  }
+}
+
+lemma EndKeepsDisjoint(s: MonthlyWeights, x: Exclusion, untilPeriod: int)
+  requires alwaysExclusionsDisjoint(s) && canEndExclusion(s, x, untilPeriod)
+  ensures alwaysExclusionsDisjoint(endExclusion(s, x, untilPeriod))
+{
+  var xs := s.exclusions;
+  var ended := x.(untilPeriod := untilPeriod);
+  var ys := endExclusion(s, x, untilPeriod).exclusions;
+  assert |ys| == |xs|;
+  forall a, b | a in ys && b in ys
+    ensures a == b || !overlaps(a, b)
+  {
+    var i :| 0 <= i < |ys| && ys[i] == a;
+    var j :| 0 <= j < |ys| && ys[j] == b;
+    assert xs[i] in xs && xs[j] in xs;
+    if xs[i] == x && xs[j] != x {
+      assert !overlaps(xs[j], ended);
+    } else if xs[i] != x && xs[j] == x {
+      assert !overlaps(xs[i], ended);
     }
   }
 }
@@ -164,11 +210,12 @@ lemma EndKeepsCoverage(s: MonthlyWeights, x: Exclusion, untilPeriod: int, actor:
 }
 
 lemma observeBan_ensures(s: MonthlyWeights, actor: int)
-  ensures (inv(s) ==> canObserveBan(s, actor) ==> alwaysNovemberListsEmpty(observeBan(s, actor)))
+  ensures (inv(s) ==> canObserveBan(s, actor) ==> alwaysExclusionsDisjoint(observeBan(s, actor)))
   ensures (inv(s) ==> canObserveBan(s, actor) ==> alwaysWeightsPositive(observeBan(s, actor)))
+  ensures (inv(s) ==> canObserveBan(s, actor) ==> alwaysNovemberListsEmpty(observeBan(s, actor)))
   ensures (inv(s) ==> canObserveBan(s, actor) ==> stepFixedWeightsStable(s, observeBan(s, actor)))
-  ensures (inv(s) ==> canObserveBan(s, actor) ==> stepIdentityStable(s, observeBan(s, actor)))
   ensures (inv(s) ==> canObserveBan(s, actor) ==> stepExclusionsProspective(s, observeBan(s, actor)))
+  ensures (inv(s) ==> canObserveBan(s, actor) ==> stepIdentityStable(s, observeBan(s, actor)))
   ensures (inv(s) ==> canObserveBan(s, actor) ==> stepBanNeverRedistributes(s, "observeBan", observeBan(s, actor)))
 {
   if inv(s) && canObserveBan(s, actor) {
@@ -177,11 +224,12 @@ lemma observeBan_ensures(s: MonthlyWeights, actor: int)
 }
 
 lemma observe_ensures(s: MonthlyWeights, l: points__journal_Ledger)
-  ensures (inv(s) ==> canObserve(s, l) ==> alwaysNovemberListsEmpty(observe(s, l)))
+  ensures (inv(s) ==> canObserve(s, l) ==> alwaysExclusionsDisjoint(observe(s, l)))
   ensures (inv(s) ==> canObserve(s, l) ==> alwaysWeightsPositive(observe(s, l)))
+  ensures (inv(s) ==> canObserve(s, l) ==> alwaysNovemberListsEmpty(observe(s, l)))
   ensures (inv(s) ==> canObserve(s, l) ==> stepFixedWeightsStable(s, observe(s, l)))
-  ensures (inv(s) ==> canObserve(s, l) ==> stepIdentityStable(s, observe(s, l)))
   ensures (inv(s) ==> canObserve(s, l) ==> stepExclusionsProspective(s, observe(s, l)))
+  ensures (inv(s) ==> canObserve(s, l) ==> stepIdentityStable(s, observe(s, l)))
   ensures (inv(s) ==> canObserve(s, l) ==> stepBanNeverRedistributes(s, "observe", observe(s, l)))
 {
   if inv(s) && canObserve(s, l) {

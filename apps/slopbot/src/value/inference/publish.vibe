@@ -338,6 +338,7 @@ export interface SinglePublication {
   readonly job: PublicationJobPath
   readonly result: SingleResult
   readonly evidence: Evidence
+  readonly multiSource: boolean
   readonly producerRevision: string
   readonly supersedes: string | null
   readonly revisionReason: string | null
@@ -374,7 +375,7 @@ export effect function publishValueAssessment(publication: SinglePublication) {
     projectId: registered.view.projectId,
     registryFence: try registryFence(registered, [currentPathOf(target)]),
     ...(claim === undefined ? {} : { leaseFence: try leaseFence(claim, sources) }),
-  }, sourceKindOf(evidence))
+  }, sourceKindOf(evidence, publication.multiSource))
 }
 
 const subscriptionChannels: Readonly<Record<string, string>> = { "chatgpt-subscription": "openai", "claude-subscription": "anthropic", "codex-subscription": "openai" }

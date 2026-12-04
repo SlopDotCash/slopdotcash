@@ -91,7 +91,7 @@ export function checkedDlnOrder(data: Hex, intent: DlnEvmIntent): DlnOrderCheck 
   )
     return refused("Bridge order differs from the fee-wallet intent");
   const taker = lower(order.allowedTakerDst);
-  if (taker !== "0x" && !intent.allowedTakers.includes(taker)) return refused("Bridge order reserves its fill for an unknown taker");
+  if (taker !== "0x" && !intent.allowedTakers.some((allowed) => lower(allowed) === taker)) return refused("Bridge order reserves its fill for an unknown taker");
   if (order.takeAmount <= 0n || salt <= 0n) return refused("Bridge order has no arrival amount or salt");
   if (metadata.length > metadataLimitHex) return refused("Bridge order metadata is too large");
   const encoded = encodeFunctionData({ abi: dlnSourceAbi, functionName: "createSaltedOrder", args });

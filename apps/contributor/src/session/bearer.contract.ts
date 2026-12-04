@@ -18,7 +18,7 @@ export const aTokenNeverOutlivesItsRole = contract({
   run: ({ issuedAt, expiresAt, now, operator }: { readonly issuedAt: number; readonly expiresAt: number; readonly now: number; readonly operator: boolean }) => claimsTimely(issuedAt, expiresAt, now, operator),
   deterministic: true,
   invariant: ({ issuedAt, expiresAt, now, operator }, timely) =>
-    !timely || (expiresAt > issuedAt && expiresAt - issuedAt <= (operator ? 300 : 600) && issuedAt <= now + 30 && expiresAt > now - 30),
+    !timely || (expiresAt > issuedAt && expiresAt - issuedAt <= (operator ? 300 : 600) && issuedAt <= now + 30 && expiresAt > now),
 });
 
 export const onlyExactPartsAreAdmitted = contract({

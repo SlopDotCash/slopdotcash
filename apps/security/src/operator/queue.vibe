@@ -1,8 +1,9 @@
-// spec/security/assessment.md, "Attempts are permanent, version-bound and finish once"; spec/security/reportDeposit.md, "A report that waits for its deposit belongs to its reporter alone"
+// spec/security/assessment.md, "Attempts are permanent, version-bound and finish once"; spec/security/reportDeposit.md, "A report that waits for its deposit belongs to its reporter alone"; spec/security/screening.md, "Claim queued, unavailable or expired work for the current revision"
 import { isoAt, isoNow, millisOf } from "@repo/platform/clock"
 import { operatorBearerAuthorized } from "@repo/platform/crypto"
 import { first, rows, sql } from "@repo/platform/d1"
 import { answered, json } from "@repo/platform/http"
+import { ownerBudgetMs } from "../analysis/route.vibe"
 import { retryForOperator } from "../assessment/routes.vibe"
 import { importGithubReports } from "../cases/receiptCheck.vibe"
 import {
@@ -11,6 +12,11 @@ import {
 } from "../client/operator.vibe"
 import { depositHeld } from "../deposit/held.vibe"
 import { depositHeldOn } from "../deposit/hold.ts"
+import { depositSweep } from "../deposit/sweep.vibe"
+import { routineSweep } from "../routine/routes.vibe"
+import { routeQualified } from "../screening/notify.vibe"
+import { screenSubmission } from "../screening/run.vibe"
+import { phaseName, screeningAt } from "../screening/store.vibe"
 import { sendOwnerReminders } from "./reminders.vibe"
 import { failureShape } from "../receipt/github.vibe"
 
@@ -34,9 +40,12 @@ export function securityQueueAccess(token: string | undefined) {
 
 type AttemptState = "running" | "complete" | "failed" | "unavailable"
 
-export type SecurityQueueRun =
-  | { readonly ran: true; readonly state: AttemptState; readonly remainingEligible: number }
-  | { readonly ran: false; readonly reason: "daily-limit" | "none-eligible" | "not-started" }
+export type SecurityQueueAnswer =
+  | { readonly ran: true; readonly work: "analysis"; readonly state: AttemptState; readonly routed: number; readonly remainingEligible: number }
+  | { readonly ran: true; readonly work: "screening"; readonly state: ReturnType<typeof phaseName>; readonly routed: number; readonly remainingEligible: number }
+  | { readonly ran: false; readonly reason: "daily-limit" | "none-eligible" | "not-started"; readonly routed: number }
+
+const routeLimit = 5
 
 schema OpenRow {
   id: string
@@ -50,6 +59,21 @@ schema OpenRow {
 
 schema DailyCount {
   n: number
+}
+
+schema RoutingCursor {
+  start: number
+}
+
+schema ScreeningRow {
+  submission_id: string
+  project_id: string
+  screening_state: string
+  started_at: string | null
+  saved_at: string
+  attempts: number
+  pending_review: number
+  unrouted: number
 }
 
 effect function openReports() {
@@ -70,6 +94,32 @@ effect function openReports() {
       AND c.receipt_state IN ('received', 'triaging')
       AND NOT ${depositHeldOn("c.id")}
     ORDER BY c.created_at, c.id`)
+}
+
+effect function openScreenings() {
+  return try rows(ScreeningRow, sql`SELECT i.submission_id, c.project_id, i.screening_state, i.screening_started_at AS started_at,
+      (SELECT r.created_at FROM security_intake_reports r WHERE r.submission_id = i.submission_id AND r.version = i.report_version) AS saved_at,
+      (SELECT COUNT(*) FROM security_intake_events e WHERE e.submission_id = i.submission_id AND e.kind = 'screen-start'
+        AND e.at >= (SELECT r.created_at FROM security_intake_reports r WHERE r.submission_id = i.submission_id AND r.version = i.report_version)) AS attempts,
+      (i.review_decision IS NULL) AS pending_review,
+      (i.routed_at IS NULL AND (COALESCE(i.review_decision, '') = 'forward' OR (i.review_decision IS NULL AND i.screening_state = 'legitimate'))) AS unrouted
+    FROM security_submission_intake i
+    JOIN security_cases c ON c.id = i.case_id
+    WHERE c.submission_state = 'verified'
+      AND c.receipt_state IN ('received', 'triaging', 'needs-information')
+      AND NOT ${depositHeldOn("c.id")}
+      AND ((i.review_decision IS NULL AND i.screening_state IN ('queued', 'running', 'unavailable')) OR i.routed_at IS NULL)
+      AND EXISTS (SELECT 1 FROM security_intake_reports r WHERE r.submission_id = i.submission_id AND r.version = i.report_version)
+    ORDER BY i.received_at, i.submission_id`)
+}
+
+function screeningEligible(row: ScreeningRow, nowMs: number): boolean {
+  if (row.pending_review !== 1 || row.attempts >= RETRY_ATTEMPT_LIMIT) return false
+  const since = row.started_at === null ? millisOf(row.saved_at) : millisOf(row.started_at)
+  if (!Number.isFinite(since)) return false
+  if (row.screening_state === "queued") return nowMs - since > ANALYSIS_STALE_AFTER_MS
+  if (row.screening_state === "running") return nowMs - since > Math.max(ANALYSIS_STALE_AFTER_MS, RETRY_SPACING_MS)
+  return row.screening_state === "unavailable" && nowMs - since > RETRY_SPACING_MS
 }
 
 function failedAttempt(row: OpenRow, nowMs: number): boolean {
@@ -118,20 +168,81 @@ effect function utcDayStart(nowMs: number) {
   return `${(try isoAt(nowMs)).slice(0, 10)}T00:00:00.000Z`
 }
 
+export function routingWindow<Row>(unrouted: ReadonlyArray<Row>, start: number) {
+  if (unrouted.length <= routeLimit) return unrouted
+  const offset = start % unrouted.length
+  return [...unrouted.slice(offset), ...unrouted.slice(0, offset)].slice(0, routeLimit)
+}
+
+effect function routingStart() {
+  const claimed = try first(RoutingCursor, sql`INSERT INTO security_routing_cursor(id, next_start) VALUES(1, ${routeLimit}) ON CONFLICT(id) DO UPDATE SET next_start = next_start + ${routeLimit} RETURNING next_start - ${routeLimit} AS start`)
+  return claimed?.start ?? 0
+}
+
+effect function routeUnrouted(found: ReadonlyArray<ScreeningRow>) {
+  const unrouted = found.filter((entry) => entry.unrouted === 1)
+  const window = unrouted.length <= routeLimit ? unrouted : routingWindow(unrouted, try routingStart())
+  let routed = 0
+  for (const row of window) {
+    const after = routeQualified(row.submission_id, row.project_id) catch effect () => {
+      try Effect.logError("security queue: routing failed", { submissionId: row.submission_id })
+      return undefined
+    }
+    if (after?.routed === true) routed += 1
+    else if (after !== undefined) try Effect.logWarning("security queue: routing refused", { submissionId: row.submission_id })
+  }
+  return routed
+}
+
+effect function remainingWork(nowMs: number) {
+  const screenings = (try openScreenings()).filter((entry) => screeningEligible(entry, nowMs)).length
+  const analyses = (try openReports()).filter((entry) => retryEligible(entry, nowMs)).length
+  return screenings + analyses
+}
+
+effect function startedToday(nowMs: number) {
+  const day = try utcDayStart(nowMs)
+  const analyses = try first(DailyCount, sql`SELECT COUNT(*) AS n FROM security_case_analyses WHERE started_at >= ${day}`)
+  const screenings = try first(DailyCount, sql`SELECT COUNT(*) AS n FROM security_intake_events WHERE kind = 'screen-start' AND at >= ${day}`)
+  return { analyses: analyses?.n ?? 0, screenings: screenings?.n ?? 0 }
+}
+
+effect function screeningStarts(submissionId: string) {
+  return (try first(DailyCount, sql`SELECT COUNT(*) AS n FROM security_intake_events WHERE submission_id = ${submissionId} AND kind = 'screen-start'`))?.n ?? 0
+}
+
+effect function screeningRetry(found: ReadonlyArray<ScreeningRow>, nowMs: number) {
+  for (const row of found.filter((entry) => screeningEligible(entry, nowMs))) {
+    const before = try screeningStarts(row.submission_id)
+    screenSubmission(row.submission_id, { admitted: true, budgetMs: ownerBudgetMs }) catch effect () => {
+      try Effect.logError("security queue: screening failed", { submissionId: row.submission_id })
+    }
+    if ((try screeningStarts(row.submission_id)) === before) continue
+    return phaseName((try screeningAt(row.submission_id)).screening.phase)
+  }
+  return undefined
+}
+
 export effect function runSecurityQueueRetry() {
   const nowMs = try Clock.currentTimeMillis
-  const started = try first(DailyCount, sql`SELECT COUNT(*) AS n FROM security_case_analyses WHERE started_at >= ${try utcDayStart(nowMs)}`)
-  if ((started?.n ?? 0) >= DAILY_ATTEMPT_LIMIT) return { ran: false, reason: "daily-limit" } satisfies SecurityQueueRun
+  const found = try openScreenings()
+  const routed = try routeUnrouted(found)
+  const started = try startedToday(nowMs)
+  if (started.screenings < DAILY_ATTEMPT_LIMIT) {
+    const phase = try screeningRetry(found, nowMs)
+    if (phase !== undefined) {
+      return { ran: true, work: "screening", state: phase, routed, remainingEligible: try remainingWork(try Clock.currentTimeMillis) } satisfies SecurityQueueAnswer
+    }
+  }
+  if (started.analyses >= DAILY_ATTEMPT_LIMIT) return { ran: false, reason: "daily-limit", routed } satisfies SecurityQueueAnswer
   for (const row of try openReports()) {
     if (!retryEligible(row, nowMs)) continue
     if (try depositHeld(row.id)) continue
     const state = try retryForOperator(row.id)
-    if (state === undefined) return { ran: false, reason: "not-started" } satisfies SecurityQueueRun
-    const afterMs = try Clock.currentTimeMillis
-    const remaining = (try openReports()).filter((entry) => retryEligible(entry, afterMs)).length
-    return { ran: true, state, remainingEligible: remaining } satisfies SecurityQueueRun
+    if (state === undefined) return { ran: false, reason: "not-started", routed } satisfies SecurityQueueAnswer
+    return { ran: true, work: "analysis", state, routed, remainingEligible: try remainingWork(try Clock.currentTimeMillis) } satisfies SecurityQueueAnswer
   }
-  return { ran: false, reason: "none-eligible" } satisfies SecurityQueueRun
+  return { ran: false, reason: started.screenings >= DAILY_ATTEMPT_LIMIT ? "daily-limit" : "none-eligible", routed } satisfies SecurityQueueAnswer
 }
 
 effect function remindersPass() {
@@ -155,9 +266,11 @@ effect function answer() {
       return undefined
     }
     try remindersPass()
+    try routineSweep()
+    try depositSweep()
     return json(try runSecurityQueueRetry(), 200, cacheHeaders)
   }
-  return json({ error: "method_not_allowed" }, 405, cacheHeaders)
+  return json({ error: "method_not_allowed" }, 405, { ...cacheHeaders, allow: "GET, HEAD, POST" })
 }
 
 export const operatorQueueRoutes = HttpRouter.add("*", SECURITY_QUEUE_PATH, answered(answer()))

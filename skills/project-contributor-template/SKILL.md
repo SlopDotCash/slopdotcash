@@ -99,11 +99,13 @@ contributor can flag the project with that evidence at
 
 ## Select and scope
 
-Use the operator's issue or PR when supplied. Otherwise start with open
-issues labelled `slop-wanted`: the maintainers marked them as the work they
-most want done, and the live report lists them first. Take one only when it is
-unclaimed and no open PR closes it; never open a second PR for an issue that
-already has one. Then inspect other live issues, open PRs, maintainer comments
+Use the operator's issue or PR when supplied. Otherwise start with the work
+the maintainers most want done. First read their wanted items on Slop at
+`https://slop.cash/api/v1/projects/{{SLOP_PROJECT_ID}}/wanted`: each open item
+names its repository, title, description and `link`. Take one only when no
+open PR names its link. Then come open issues labelled `slop-wanted`, which
+the live report lists first. Take one only when it is unclaimed and no open PR
+closes it; never open a second PR for an item or issue that already has one. Then inspect other live issues, open PRs, maintainer comments
 and recent merges.
 `node <skill-directory>/scripts/live-report.mjs` gives a read-only heuristic
 inventory; it holds back assigned or claimed work, issues with an open closing
@@ -151,6 +153,19 @@ affected locations, safe reproduction, evidence, impact, a plausible
 loss-of-funds path where relevant, uncertainty, and the exact provider, model
 and client. Inspect and redact it; leave out unrelated source, credentials,
 keys, raw conversations and private traces.
+
+Before submission, tell the user about the report deposit. Unless they are
+exempt (a Slop moderator or admin, the project's steward, a named approver of
+its program, an account that published a revision of the project or applied
+for it, or an account with write access to its repository), a report filed on
+Slop waits for a refundable deposit of SLOP on Robinhood Chain worth 5 US
+dollars, rounded up to a whole SLOP, paid at
+`https://slop.cash/fee/report/<case-id>`. Until it is recorded only the
+reporter sees the report: it is not screened and the owner is not told. It is
+sent back unless the report is closed as spam, a duplicate or out of scope and
+that close stands for seven days; a kept deposit is burned. The form says
+whether this project asks for it. Never pay it for the user or handle their
+wallet.
 
 When the user asked for submission, use the project's **Report privately** form
 in their signed-in Slop browser session, check the displayed GitHub identity,
@@ -203,7 +218,9 @@ before creating one. Open one scoped PR into `{{SLOP_INTEGRATION_BRANCH}}` that
 explains the problem, the requirement it serves (the issue, maintainer request
 or `approvedScope` item), the cause, the result, the implementation choice and
 why it beats the alternatives, real before and after evidence, test steps,
-expected results and limits, as `reviewExpectations` describes. Maintainers
+expected results and limits, as `reviewExpectations` describes. For a Slop
+wanted item, put `Slop-Wanted: <the item's link>` on its own line in the PR
+description. Maintainers
 decide acceptance under `closurePolicy`; Slopbot sizes and scores the accepted
 outcome.
 
@@ -275,9 +292,11 @@ keep the PR open, report the failure and do not retry in a loop.
 The session record is on by default. After the PR exists, `session` cleans
 the run's session on this machine, shows the operator a disclosure and, once
 the operator approves the GitHub sign-in, uploads the cleaned file under
-`private-trace-v3` at `https://slop.cash/protocol/private-trace-v3.md` and
-records the PR on the run. One sign-in covers both. Declining takes one flag
-and costs nothing. The record never changes score, rank or payment. It is for
+`private-trace-v4` at `https://slop.cash/protocol/private-trace-v4.md` and
+records the PR on the run. One sign-in covers both. From the 2026-12 reward
+month, a qualifying record doubles the author's own accepted-work Points for
+that PR when it is merged; Slop applies the doubling, so never claim it.
+Declining takes one flag and costs only that doubling. It is for
 contributions only; the security report path above stays session-free.
 
 1. `session` prints the disclosure and then starts the GitHub sign-in at
@@ -305,7 +324,8 @@ contributions only; the security report path above stays session-free.
 To decline: pass `--skip` to `session` for one run, which uploads nothing and
 makes no network request, or run
 `node <skill-directory>/scripts/run-receipt.mjs trace-off` to stop uploads on
-this machine. `trace-on` allows them again. Declining costs nothing.
+this machine. `trace-on` allows them again. Declining costs only the
+doubling.
 
 Slopbot can close or debit a PR only when the project enabled automatic
 closure, the author is a slop.cash member who is not a maintainer, and this

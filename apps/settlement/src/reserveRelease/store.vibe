@@ -3,6 +3,7 @@ import * as KeyValueStore from "effect/persistence/KeyValueStore"
 import type { DurableObjectStorage } from "@repo/platform/bindings"
 import { sha256Hex } from "@repo/platform/crypto"
 import { type Event, Machine, stored } from "../../gen/settlement__reserveRelease.effect.vibe"
+import { signedIn } from "../sender.auth.vibe"
 
 export interface ReleaseScope {
   readonly network: string
@@ -33,13 +34,13 @@ export effect function release(scope: ReleaseScope) {
 
 export effect function send(scope: ReleaseScope, event: Event, by: string) {
   provide stored(releaseKey(scope)) {
-    return try (try Machine).send(event, by)
+    return try (try Machine).send(event, signedIn(by))
   }
 }
 
 export effect function receive(scope: ReleaseScope, input: unknown, by: string) {
   provide stored(releaseKey(scope)) {
-    return try (try Machine).receive(input, by)
+    return try (try Machine).receive(input, signedIn(by))
   }
 }
 

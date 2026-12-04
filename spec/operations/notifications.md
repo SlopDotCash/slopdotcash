@@ -20,7 +20,7 @@ provider records. `NotifyConfig` is the recipient configuration of the
 reviewed notification Worker release (`SLOP_NOTIFY_RELEASE`): each
 operator-verified pilot destination of the restricted security pilot
 (PRD SEC-16), its effective time, the configured backup of each recipient,
-and whether registered account destinations (`SLOP_NOTIFY_GENERAL_EMAIL`)
+and whether registered account destinations (`NOTIFY_GENERAL_EMAIL_ENABLED`)
 are in use. The shell supplies it only from that release.
 
 Each notice has a category. Security mail (private case notices, report
@@ -41,7 +41,11 @@ the security outbox, with the case template or the receipt template. Wallet
 changes are essential activity mail. Every other kind is queued only when
 the recipient has activity email enabled at that moment. A queued row binds
 the destination version consented for its channel. Enabling email never
-queues history.
+queues history. The `TraceLicensingAvailable` kind keeps the notices
+sent once before paid trace licensing ended (owner decision, 30 November
+2026); no source change writes it any more (the shell's `NoticeKind` port
+excludes it, while the model keeps `TraceLicensingAvailable` in `Kind` for
+historical notices).
 
 ```quint
 import email as E from "../backend/email"
@@ -425,10 +429,11 @@ times and one email word, and no other outbox field. Queued, retrying and
 sending rows read `queued`; provider acceptance reads `sent`, never
 delivered; independent delivery evidence reads `delivered`; a bounce, or an
 exhausted row whose attempt bound a destination, reads `failed`; an
-ambiguous row reads `uncertain`. A row that sent nothing (suppressed for
-consent, access, destination or account closure, never queued,
-or exhausted without a bound destination) shows no email word, so the Inbox
-never reveals why private mail was withheld. Whether an exhausted row bound a destination is read from
+ambiguous row reads `uncertain`. A suppressed row shows no email word,
+whether it was suppressed for consent, access, destination or account
+closure or by provider evidence after it was sent, and so does a row never
+queued or exhausted without a bound destination, so the Inbox never reveals
+why private mail was withheld. Whether an exhausted row bound a destination is read from
 its destination digest, which a claim keeps, so it reads whether any of its
 attempts bound one. Only case notices show an acknowledgment time.
 
@@ -492,8 +497,10 @@ receipt escalates only on failed delivery. Activity notices, acknowledged
 notices, withheld or access-suppressed mail and escalation copies never
 escalate. The backup is the recipient's backup in the current released
 configuration, must itself be a configured recipient, needs current access to
-the case, and receives one generic private notice. A later configuration
-never changes an escalation already made. Primary notices carry keys from 1
+the case, and receives one generic private notice. The primary recipient must
+still have current access to the case too: a notice whose recipient has lost
+access never escalates, whether its delivery failed or it is overdue. A later
+configuration never changes an escalation already made. Primary notices carry keys from 1
 to 999 with `escalationOf` 0, while each escalation copy carries key
 `1000 + parentId`.
 

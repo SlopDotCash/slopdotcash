@@ -17,6 +17,7 @@ export function ProjectNav({ runtime, project, current }: { runtime: PageRuntime
   const links: ReadonlyArray<{ readonly id: ProjectSection; readonly label: string; readonly href: string }> = [
     { id: "overview", label: "Overview", href: base },
     project.bountyOnly ? { id: "security", label: "Security bounty", href: `${base}/security` } : { id: "funding", label: "Funds & awards", href: `${base}/funding` },
+    ...(!project.bountyOnly && current === "security" ? [{ id: "security" as const, label: "Security bounty", href: `${base}/security` }] : []),
     ...(current === "settings" || (access?.status === "done" && access.value.kind === "Allowed") ? [{ id: "settings" as const, label: "Settings", href: `${base}/manage` }] : []),
   ];
   return (

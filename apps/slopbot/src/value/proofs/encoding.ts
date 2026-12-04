@@ -20,7 +20,7 @@ export function base64Text(bytes: Uint8Array): string {
 /** @throws {never} */
 export function contentsPath(repository: string, path: string, ref: string): string | undefined {
   try {
-    return `/repos/${repository}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${ref}`;
+    return `/repos/${repository}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(ref)}`;
   } catch {
     return undefined;
   }
@@ -64,6 +64,7 @@ export function responseSignature(path: string, result: unknown): string {
 
 /** @throws {never} */
 export async function gunzipped(compressed: Uint8Array, size: number): Promise<Uint8Array | undefined> {
+  if (!Number.isSafeInteger(size) || size < 0) return undefined;
   try {
     const reader = new Blob([compressed.slice()]).stream().pipeThrough(new DecompressionStream("gzip")).getReader();
     const bytes = new Uint8Array(size);

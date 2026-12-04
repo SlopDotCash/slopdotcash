@@ -65,7 +65,7 @@ many repositories that is and names any it reads without the directory.
 
 ## Story: Read GitHub without retrying writes or inventing success
 
-### A read classifies each response and waits only for a rate limit
+### A read classifies each response and waits only for a rate limit, a retried page or a gateway error
 
 ```quint
 type Method = Get | Write

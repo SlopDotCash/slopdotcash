@@ -58,11 +58,23 @@ export const ownerPatternsAnchorOnlyWithASlash = exactly<readonly [string, strin
   [["src/*.ts", "src/a/b.ts"], false],
   [["src/**/x.ts", "src/x.ts"], true],
   [["packages/design-system/", "packages/design-system/tokens.css"], true],
+  [["packages/design-system/", "packages/design-system"], false],
   [["packages/design-system/", "packages/design/tokens.css"], false],
+  [["docs/", "docs"], false],
+  [["docs/", "site/docs"], false],
+  [["docs/", "docs/a.md"], true],
+  [["/", "src/a.ts"], false],
+  [["", "src/a.ts"], false],
   [["docker-compose.yml", "deploy/docker-compose.yml"], true],
   [["packages/@scope/auth/**", "packages/@scope/auth/login.ts"], true],
   [["packages/@scope/auth/**", "packages/scope/auth/login.ts"], false],
   [["src/c++/", "src/c++/main.cc"], true],
+  [["**/x.ts", "a/b/x.ts"], true],
+  [["**/x.ts", "a/bx.ts"], false],
+  [["src/**/secrets.ts", "src/mysecrets.ts"], false],
+  [["*-*-*-*-*-*-*.lock", "deps/a-b-c-d-e-f-g.lock"], true],
+  [["*-*-*-*-*-*-*.lock", `${"-".repeat(400)}x`], false],
+  [["secret", "secret/a\nb.ts"], true],
 ], ([pattern, path]) => ownerPatternMatches(pattern, path));
 
 export const theFirstProtectedChangeNamesItsPath = exactly<ReadonlyArray<GitHubFile>, string | null>([

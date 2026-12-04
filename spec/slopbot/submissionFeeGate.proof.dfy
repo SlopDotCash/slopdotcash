@@ -27,3 +27,12 @@ lemma lawLatestLabelEventDecides_ensures(e: LabelEvent, opened_: int)
   assert [e1, e2] == [e1] + [e2];
   ProofLib.FoldLeftAppend(f, LabelScan(-1, false), [e1], e2);
 }
+
+lemma lawOpenItemOfOwnRepositoryInvites_ensures(named: NamedItem, opened_: int)
+  ensures (lawOpenItemOfOwnRepositoryInvites(named, opened_) == true)
+{
+  assert named in [named];
+  if ((named.ownRepository && (named.addedAt <= opened_)) && (named.finishedAt <= 0)) {
+    assert itemOpenAt(named, opened_);
+  }
+}

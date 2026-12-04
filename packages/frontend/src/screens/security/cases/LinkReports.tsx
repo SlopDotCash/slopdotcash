@@ -1,5 +1,5 @@
 // spec/security/cases.md, "A case is received once, from a Slop receipt, a verified GitHub receipt or a confirmed legacy claim"; spec/security/forwarding.md, "A separate exact advisory read links one verified receipt to the saved case"; spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery"; spec/frontend/reportDetails.md, "An individual mount or close changes only its own submission"; spec/frontend/drafts.md, "Submitted report text is kept only while its submission can still be sent and is erased on sign-out"; spec/security/reportDeposit.md, "A deposit is asked only with a new case, at a rate in force, from a reporter who is not exempt"
-import { Alert, Button, Checkbox, Disclosure, Field, Input, Label, Select } from "@repo/ui";
+import { Alert, Button, Checkbox, Disclosure, Field, Input, Label, Select, Skeleton } from "@repo/ui";
 import { GitBranch } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 import type { SubmissionView } from "@repo/security/client";
@@ -14,10 +14,10 @@ import { type DetailRead, ReportDetail } from "../program/ReportDetail.tsx";
 import { type ProgramRuntime, type SubmissionRequest, actOnSubmission, programRuntime } from "../program/runtime.vibe";
 import { SubmissionEntry } from "../program/SubmissionCard.tsx";
 import { type SubmissionList, SubmissionsPanel } from "../program/SubmissionsPanel.tsx";
-import { type CaseSummary, knownCaseIds, needsLinkFallback } from "../program/summary.ts";
+import { type CaseSummary, knownCaseIds, needsLinkFallback, orderedSubmissions } from "../program/summary.ts";
 import type { Sent } from "./ActionForm.tsx";
 import type { CaseList, SecurityCase } from "./case.schema.ts";
-import { type ReportFilter, awardShort, matchesReport } from "./labels.ts";
+import { type ReportFilter, awardShort, matchesReport, sectionMessage } from "./labels.ts";
 import { type CasesRuntime, programChoices } from "./runtime.vibe";
 
 export type Verified = Sent & { readonly unavailable: boolean };
@@ -229,7 +229,7 @@ export type LinkReportsProps = {
 /** The link, verify, record and import forms over the viewer's program choices; every refusal is the server's. */
 export function LinkReports({ runtime, section, owner, maintained, automatic, fallback, onCreated, onImported }: LinkReportsProps) {
   const choices = useMounted(section, programChoices);
-  if (choices.status === "running") return <p role="status">Loading projects…</p>;
+  if (choices.status === "running") return <Skeleton shape="form" count={2} label="Loading projects" />;
   if (choices.status === "failed") return <Alert variant="destructive">{choices.message}</Alert>;
   if (choices.value.kind === "failed") return <Alert variant="destructive">{choices.value.message}</Alert>;
   const projects = choices.value.projects;
@@ -277,6 +277,17 @@ export function LinkReports({ runtime, section, owner, maintained, automatic, fa
 const submissionPattern = /^ss_[A-Za-z0-9_-]{8,72}$/u;
 const grantPattern = /^grant_[a-z_]{3,40}$/u;
 
+export type CaseRows = {
+  readonly rows: ReactNode;
+  readonly ids: ReadonlyArray<string>;
+};
+
+export type CaseRowsSlot = {
+  controls: ReactNode;
+  rows: (known: ReadonlyArray<string>) => CaseRows;
+  opened: ReactNode;
+};
+
 export type ReportsSlot = {
   section: CasesRuntime;
   /** The signed-in viewer's GitHub user ID. */
@@ -288,8 +299,8 @@ export type ReportsSlot = {
   /** The case a link or record created, as the server returned it. */
   onCreated: (created: unknown) => void;
   onReload: () => void;
-  /** The case list section without the cases already shown as reports, shown when one remains. */
-  cases: (known: ReadonlyArray<string>) => ReactNode;
+  /** The case rows, the maintainer's filter and the opened case, listed with the reports. */
+  cases: CaseRowsSlot;
   /** Shown inside the Inbox: the linked receipt is read first, no report text is read and nothing is linked. */
   embedded: boolean;
 };
@@ -305,7 +316,7 @@ function returned(): { readonly focusId: string | null; readonly grantError: str
 }
 
 function summaryOf(record: SecurityCase): CaseSummary {
-  return { id: record.id, advisory: record.advisory ?? null, nextStep: record.nextStep, nextStepDueAt: record.nextStepDueAt, award: awardShort(record) };
+  return { id: record.id, advisory: record.advisory ?? null, nextStep: record.nextStep, nextStepDueAt: record.nextStepDueAt, award: record.award && record.terms ? awardShort(record) : null };
 }
 
 function detailOf(read: Settled<ReportRead>): DetailRead {
@@ -413,14 +424,16 @@ export function SecurityReports({ runtime, section, owner, list, filter, selecte
     read === null
       ? { status: "loading" }
       : read.kind === "failed"
-        ? { status: "failed", message: read.message }
+        ? { status: "failed", message: sectionMessage(read.message, embedded) }
         : { status: "ready", submissions, authorityUnavailable: read.authorityUnavailable, refreshError: read.error };
-  const known = knownCaseIds(submissions, focusId);
-  const showsCases = selected !== null || (read !== null && (list.authorityUnavailable === true || list.cases.some((record) => !known.includes(record.id))));
+  const summaries = list.cases.map(summaryOf);
   const shows = (summary: CaseSummary | undefined) => {
     const record = summary === undefined ? undefined : list.cases.find((entry) => entry.id === summary.id);
     return record === undefined ? filter === "all" : matchesReport(record, filter);
   };
+  const caseRows = cases.rows(knownCaseIds(submissions, focusId));
+  const reportCases = orderedSubmissions(submissions, focusId, (submission) => summaries.find((record) => record.id === submission.caseId), shows).map((submission) => submission.caseId);
+  const openedApart = read !== null && selected !== null && !caseRows.ids.includes(selected) && !reportCases.includes(selected);
   const maintained = list.programs.filter((entry) => entry.roles.includes("security-maintainer")).map((entry) => entry.projectId);
   const entry = (submission: SubmissionView, caseRecord: CaseSummary | undefined, focused: boolean) => (
     <SubmissionEntry
@@ -432,14 +445,27 @@ export function SecurityReports({ runtime, section, owner, list, filter, selecte
       caseDeposit={caseRecord === undefined ? undefined : list.cases.find((record) => record.id === caseRecord.id)?.deposit}
       focused={focused}
       report={embedded || submission.intake === null ? undefined : (headings) => <ReportReader section={program} owner={owner} submission={submission} headings={headings} focused={focused} onUpdated={update} />}
+      caseDetail={submission.caseId !== null && submission.caseId === selected ? cases.opened : undefined}
       onUpdated={update}
       onOpenCase={onOpen}
     />
   );
   return (
     <>
-      <SubmissionsPanel list={shown} cases={list.cases.map(summaryOf)} focusId={focusId} grantError={grantError} shows={shows} onRefresh={refresh} entry={entry} />
-      {showsCases ? cases(known) : null}
+      <SubmissionsPanel
+        list={shown}
+        cases={summaries}
+        focusId={focusId}
+        grantError={grantError}
+        shows={shows}
+        onRefresh={refresh}
+        entry={entry}
+        controls={cases.controls}
+        caseRows={caseRows.rows}
+        hasCaseRows={caseRows.ids.length > 0}
+        empty={embedded ? null : <p className="text-muted-foreground">No reports</p>}
+      />
+      {openedApart ? <div className="flex flex-col gap-3">{cases.opened}</div> : null}
       {embedded ? null : (
         <LinkReports
           runtime={runtime}

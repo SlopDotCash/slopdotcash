@@ -176,6 +176,50 @@ export async function termsPreflightAcknowledgesTheServedTerms(): Promise<void> 
     writeFileSync(join(drifted, "projects", projectId, "terms.json"), JSON.stringify({ ...cached, terms: { ...cached.terms, repositoryLicense: { ...cached.terms.repositoryLicense, url: pathToFileURL(driftedLicense).href } } }));
     await expect(module.preflight(projectId, { testAuthority: pathToFileURL(drifted).href })).rejects.toThrow("LICENSE digest drifted");
 
+    const rules = Buffer.from("Synthetic external prize rules.\n");
+    const rulesSha256 = sha(rules);
+    const commit = "b".repeat(40);
+    const sourcesProbe = `
+      const [url, policyJson, projectId, rulesText, rulesUrls] = process.argv.slice(1);
+      const { preflight } = await import(url);
+      const outcomes = [];
+      for (const rulesUrl of JSON.parse(rulesUrls)) {
+        const reads = [];
+        globalThis.fetch = async (input) => {
+          reads.push(String(input));
+          if (String(input) === 'https://slop.cash/projects/' + projectId + '/terms.json') {
+            const policy = JSON.parse(policyJson);
+            policy.terms.externalPrize = { ...policy.terms.externalPrize, rulesUrl };
+            return new Response(JSON.stringify(policy), { status: 200 });
+          }
+          return new Response(rulesText, { status: 200 });
+        };
+        try {
+          const result = await preflight(projectId);
+          outcomes.push({ prizeRulesSha256: result.prizeRulesSha256, reads });
+        } catch (error) {
+          outcomes.push({ error: error.message, reads });
+        }
+      }
+      process.stdout.write(JSON.stringify(outcomes));
+    `;
+    const prized = { ...policy, terms: { ...terms, externalPrize: { rulesUrl: "", rulesSha256 } } };
+    const named = [
+      `https://github.com/example/project/blob/${commit}/RULES.md`,
+      `https://rules.example.org/example/project/blob/${commit}/RULES.md`,
+      `https://proximityprize.org:8443/example/project/blob/${commit}/RULES.md`,
+      `http://github.com/example/project/blob/${commit}/RULES.md`,
+    ];
+    const sources = node(["--input-type=module", "--eval", sourcesProbe, pathToFileURL(script).href, JSON.stringify(prized), projectId, rules.toString(), JSON.stringify(named)], { XDG_CACHE_HOME: join(f.root, "cache-sources") });
+    expect(sources.status, sources.stderr).toBe(0);
+    const policyUrl = `https://slop.cash/projects/${projectId}/terms.json`;
+    expect(JSON.parse(sources.stdout)).toEqual([
+      { prizeRulesSha256: rulesSha256, reads: [policyUrl, `https://raw.githubusercontent.com/example/project/${commit}/RULES.md`] },
+      { error: "prize rules authority is not allowed", reads: [policyUrl] },
+      { error: "prize rules authority is not allowed", reads: [policyUrl] },
+      { error: "prize rules authority is not allowed", reads: [policyUrl] },
+    ]);
+
     const paused = { ...policy, status: "paused" };
     const pausedProbe = `
       import { pathToFileURL } from 'node:url';
@@ -236,9 +280,10 @@ interface LiveRun {
   readonly candidateIssues: ReadonlyArray<{ readonly number: number }>;
   readonly wantedIssues: ReadonlyArray<{ readonly number: number }>;
   readonly filtered: { readonly issuesWithOpenPullRequests: ReadonlyArray<{ readonly number: number; readonly closingPullRequests: ReadonlyArray<number> }> };
+  readonly selection: { readonly reviewEpoch: { readonly candidates: ReadonlyArray<{ readonly number: number }> } };
 }
 
-const isLiveRun = (value: unknown): value is LiveRun => isRecord(value) && Array.isArray(value.candidateIssues) && Array.isArray(value.wantedIssues) && isRecord(value.filtered) && Array.isArray(value.filtered.issuesWithOpenPullRequests);
+const isLiveRun = (value: unknown): value is LiveRun => isRecord(value) && Array.isArray(value.candidateIssues) && Array.isArray(value.wantedIssues) && isRecord(value.filtered) && Array.isArray(value.filtered.issuesWithOpenPullRequests) && isRecord(value.selection) && isRecord(value.selection.reviewEpoch) && Array.isArray(value.selection.reviewEpoch.candidates);
 
 /** @throws {Error} */
 export async function theLiveReportRunsThroughGhAndRetriesAChangedInventory(): Promise<void> {
@@ -258,6 +303,8 @@ export async function theLiveReportRunsThroughGhAndRetriesAChangedInventory(): P
     const blocking = world.addPull({ repo: liveRepo, number: 3, author: "dependabot[bot]", title: "Fix 2", body: "Closes #2", createdAt: at });
     const vanishing = world.addIssue({ repo: liveRepo, number: 4, author: "ada", title: "Defect 4", labels: ["bug-confirmed"], createdAt: at });
     const wanted = world.addIssue({ repo: liveRepo, number: 5, author: "ada", title: "Defect 5", labels: ["bug-confirmed", "slop-wanted"], createdAt: at });
+    const ownPull = world.addPull({ repo: liveRepo, number: 6, author: "runner", title: "Fix 6", createdAt: at });
+    const foreignPull = world.addPull({ repo: liveRepo, number: 7, author: "ada", title: "Fix 7", createdAt: at });
     github.fake.alterNext(`GET /repos/${liveRepo}/pulls?state=open`, (response) => {
       Object.assign(world.item(liveRepo, vanishing), { state: "closed", stateReason: "completed", closedAt: at });
       return response;
@@ -269,14 +316,18 @@ export async function theLiveReportRunsThroughGhAndRetriesAChangedInventory(): P
     if (!isLiveRun(report)) throw new Error("live-report --json printed no report");
     const rendered = (await import(f.url)) as Rendered;
     const sections = rendered.renderMarkdown(report).split(/^## /mu);
-    const listedIn = (priority: string) => [...(sections.find((section) => section.startsWith(`Priority ${priority}:`)) ?? "").matchAll(/^- \[#(\d+)\]/gmu)].map((match) => Number(match[1]));
+    const listedIn = (heading: string) => [...(sections.find((section) => section.startsWith(heading)) ?? "").matchAll(/^- \[#(\d+)\]/gmu)].map((match) => Number(match[1]));
     expect({
       candidates: report.candidateIssues.map((item) => item.number),
       wanted: report.wantedIssues.map((item) => item.number),
-      priority0: listedIn("0"),
-      priority1: listedIn("1"),
+      priority0: listedIn("Priority 0:"),
+      priority1: listedIn("Priority 1:"),
+      priority2: listedIn("Priority 2:"),
+      own: listedIn("Your own pull requests"),
+      epochCandidates: report.selection.reviewEpoch.candidates.map((item) => item.number),
       blocked: report.filtered.issuesWithOpenPullRequests.map((item) => ({ number: item.number, closingPullRequests: item.closingPullRequests })),
-    }).toEqual({ candidates: [free, wanted], wanted: [wanted], priority0: [wanted], priority1: [free], blocked: [{ number: blocked, closingPullRequests: [blocking] }] });
+    }).toEqual({ candidates: [free, wanted], wanted: [wanted], priority0: [wanted], priority1: [free], priority2: [foreignPull], own: [ownPull], epochCandidates: [foreignPull], blocked: [{ number: blocked, closingPullRequests: [blocking] }] });
+    expect(report.filtered).toMatchObject({ ownPullRequests: [{ number: ownPull }] });
     expect(github.fake.requests.filter((request) => request.url.includes(`/repos/${liveRepo}/issues?state=open`)).length).toBe(2);
   } finally {
     await github.close();

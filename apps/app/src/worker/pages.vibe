@@ -161,7 +161,6 @@ effect function unmatchedPagesApiResponse() {
   const request = try HttpServerRequest.HttpServerRequest
   const path = URL.parse(request.originalUrl)?.pathname ?? ""
   const write = request.method !== "GET" && request.method !== "HEAD" && request.method !== "OPTIONS"
-  if (path === "/api/v1/pool-funding") return json({ error: "method_not_allowed" }, 405, { "cache-control": "public, max-age=60, s-maxage=60" })
   if (projectRoute(request.originalUrl) && write && !(try sameOriginWrite())) return json({ error: "origin_forbidden", message: "Requests must come from this site" }, 403, projectContractHeaders)
   if (securityPath(path)) {
     if (write && !(try sameOriginWrite())) return json({ error: "origin_forbidden", message: "Requests must come from this site" }, 403, securityRefusalHeaders)

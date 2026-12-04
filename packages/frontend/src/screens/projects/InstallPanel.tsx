@@ -1,5 +1,5 @@
 // spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/frontend/poolListing.md, "A project left out of the lists still opens by direct link and says why"; spec/frontend/poolListing.md, "A monthly pool is listed only while this month's configured amount is positive"; spec/frontend/presentation.md, "Agent shortcuts sit beside the generic agent setup and opening one also copies the prompt"; spec/frontend/presentation.md, "Home keeps distinct contribution and report entry points and generic agent setup"
-import { Spinner, Status } from "@repo/ui";
+import { Skeleton, Status } from "@repo/ui";
 import { installNotice, type ListingFacts, listedThisMonth, notListedInstallText, pausedInstallText } from "../../../gen/frontend__poolListing.ts";
 import { bootstrapPrompt, projectSkillPath } from "../home/agentLinks.ts";
 import { AgentPrompt } from "../home/AgentPrompt.tsx";
@@ -34,7 +34,7 @@ function ClearanceState({ project, clearance, listing, held }: Pick<InstallPanel
     case "ready":
       return null;
     case "loading":
-      return <Spinner size="sm" label="Checking project clearance" />;
+      return <Skeleton label="Checking project clearance" className="h-12 w-52" />;
     case "blocked": {
       const notice = installNotice(true, held, listedThisMonth(listing));
       switch (notice) {

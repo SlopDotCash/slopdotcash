@@ -32,9 +32,9 @@ export function RadioGroup({ legend, options, error, hint, disabled = false, cla
       <legend id={`${id}-legend`} className="mb-3 text-sm font-medium text-foreground">
         {legend}
       </legend>
-      <RadioGroupPrimitive.Root aria-labelledby={`${id}-legend`} {...control} className="group flex flex-col gap-3" {...props} {...controlState(disabled)}>
+      <RadioGroupPrimitive.Root aria-labelledby={`${id}-legend`} {...control} className="group flex flex-col gap-1" {...props} {...controlState(disabled)}>
         {options.map((option) => (
-          <div key={option.value} className="flex items-center gap-2">
+          <div key={option.value} className="flex min-h-11 items-center gap-2.5">
             <RadioGroupPrimitive.Item
               id={`${id}-${option.value}`}
               value={option.value}
@@ -43,7 +43,7 @@ export function RadioGroup({ legend, options, error, hint, disabled = false, cla
                 focusRing,
                 inactive,
                 target,
-                "peer inline-flex size-5 shrink-0 items-center justify-center rounded-full border border-input bg-background group-aria-invalid:border-destructive data-[state=checked]:border-primary",
+                "peer inline-flex size-5 shrink-0 items-center justify-center rounded-full border border-input bg-background group-aria-invalid:border-destructive data-[state=checked]:border-primary motion-safe:transition-colors motion-safe:duration-fast motion-safe:ease-standard",
               )}
             >
               <RadioGroupPrimitive.Indicator className="size-2.5 rounded-full bg-primary" />

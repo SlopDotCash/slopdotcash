@@ -9,6 +9,7 @@ export schema DiscoveryRow {
   readonly review_skill_manifest: string
   readonly skill: string
   readonly skill_source: string
+  readonly wanted: string
 }
 
 export schema ProjectDiscovery {
@@ -33,6 +34,8 @@ const guideNames = ["skill.md", "mission.md", "codex.md", "claude.md", "claude-c
 export const artifactNames: ReadonlyArray<string> = [
   ...guideNames,
   ...guideNames.map((name) => `review-${name}`),
+  "references/:file",
+  "review-references/:file",
   "terms.json",
   "SKILL.md",
   "review/SKILL.md",

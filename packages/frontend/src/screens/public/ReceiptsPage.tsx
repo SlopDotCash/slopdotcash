@@ -1,11 +1,11 @@
 // spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
-import { Alert, Button, ExternalLink, PageHeader, Spinner, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
+import { Alert, Button, ExternalLink, PageHeader, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
 import { retryOnce, useOnce } from "../../app/hooks.ts";
 import { PageShell } from "../../app/PageShell.tsx";
 import type { PageRuntime } from "../../app/runtime.vibe";
 import { loadPublicRecord, type Receipt } from "../../reads/record.vibe";
 
-const safeUrl = (u: string) => (/^https:\/\/[^\s"'<>]+$/u.test(u) ? u : "#");
+const safeUrl = (u: string) => (/^https:\/\/[^\s"'<>]+$/u.test(u) ? u : null);
 const monthName = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 const people = (k: number) => (k === 1 ? "1 outside contributor" : `${k} outside contributors`);
@@ -47,7 +47,7 @@ function ReceiptSection({ r }: { r: Receipt }) {
             Sent {sent} · <a href={`#${r.anchor}`} className="text-primary underline underline-offset-4">link to this receipt</a>
           </p>
         </div>
-        <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[minmax(11rem,auto)_1fr]">
+        <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[minmax(11rem,auto)_minmax(0,1fr)]">
           <dt className="text-muted-foreground">Project</dt>
           <dd><a href={`/projects/${encodeURIComponent(r.projectId)}`} className="text-primary underline underline-offset-4">{r.project}</a></dd>
           <dt className="text-muted-foreground">For work merged in</dt>
@@ -63,36 +63,41 @@ function ReceiptSection({ r }: { r: Receipt }) {
               : `About ${r.fee} ${r.asset}, worked out from the amounts received (Slop takes 2% of each award before the contributor is sent the rest). The public record gives fees per project, not per month.`}
           </dd>
         </dl>
-        <div className="overflow-x-auto">
-          <Table label={`${r.project}, ${monthName(r.month)}: recipients`}>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Contributor</TableHead>
-                <TableHead className="text-right">Received</TableHead>
-                <TableHead>Transaction</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {r.recipients.map((p) => (
-                <TableRow key={p.transactions.map((t) => t.id).join(" ")}>
-                  <TableCell>
-                    {p.login ? <ExternalLink href={`https://github.com/${encodeURIComponent(p.login)}`}>{p.login}</ExternalLink> : "An account the site did not name"}
-                  </TableCell>
-                  <TableCell className="text-right font-mono text-xs">{p.received} {r.asset}</TableCell>
-                  <TableCell>
-                    <div className="flex flex-col gap-1">
-                      {p.transactions.map((t) => (
-                        <ExternalLink key={t.id} href={safeUrl(t.url)} className="font-mono text-xs">
+        <Table label={`${r.project}, ${monthName(r.month)}: recipients`}>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="whitespace-nowrap">Contributor</TableHead>
+              <TableHead className="text-right whitespace-nowrap">Received</TableHead>
+              <TableHead className="whitespace-nowrap">Transaction</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {r.recipients.map((p) => (
+              <TableRow key={p.transactions.map((t) => t.id).join(" ")}>
+                <TableCell className="whitespace-nowrap">
+                  {p.login ? <ExternalLink href={`https://github.com/${encodeURIComponent(p.login)}`}>{p.login}</ExternalLink> : "An account the site did not name"}
+                </TableCell>
+                <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">{p.received} {r.asset}</TableCell>
+                <TableCell className="whitespace-nowrap">
+                  <div className="flex flex-col gap-1">
+                    {p.transactions.map((t) => {
+                      const href = safeUrl(t.url);
+                      return href ? (
+                        <ExternalLink key={t.id} href={href} className="font-mono text-xs whitespace-nowrap">
                           {short(t.id)}
                         </ExternalLink>
-                      ))}
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+                      ) : (
+                        <span key={t.id} className="font-mono text-xs whitespace-nowrap">
+                          {short(t.id)}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
         <p className="text-xs text-muted-foreground">Amounts are what each contributor received, after the fee. Each transaction was confirmed final on {r.networkName} before this receipt was published.</p>
         <p className="text-xs text-muted-foreground">Merging at this project: {mergeLine(r.merges)}</p>
         {notes.map((note) => (
@@ -110,7 +115,7 @@ export function ReceiptsPage({ runtime }: { runtime: PageRuntime }) {
     <PageShell width="lg" gap="6">
       <PageHeader title="Receipts" />
       {state.status === "running" ? (
-        <Spinner label="Loading receipts" />
+        <Skeleton shape="table" label="Loading receipts" />
       ) : state.status === "failed" ? (
         <Alert variant="destructive" action={<Button variant="outline" size="sm" onClick={() => retryOnce(runtime, "public-record")}>Retry</Button>}>
           The receipts could not be loaded. Please try again shortly.
@@ -119,13 +124,13 @@ export function ReceiptsPage({ runtime }: { runtime: PageRuntime }) {
         const record = state.value;
         const items = record.receipts?.items ?? [];
         if (items.length === 0) return <p className="text-sm text-muted-foreground">{EMPTY}</p>;
-        const newestFirst = [...items].sort((a, b) => (a.firstSentAt < b.firstSentAt ? 1 : -1));
+        const newestFirst = [...items].sort((a, b) => (a.firstSentAt < b.firstSentAt ? 1 : a.firstSentAt > b.firstSentAt ? -1 : 0));
         return (
-          <>
+          <div data-ui-reveal="" className="flex flex-col gap-6">
             <p className="text-xs text-muted-foreground">
               Rebuilt {day(record.receipts?.builtAt || record.builtAt)} from slop.cash&apos;s public payment record.
             </p>
-            <p className="text-sm leading-relaxed text-muted-foreground">
+            <p className="text-sm leading-prose text-muted-foreground">
               Each receipt below is one month in which a project on Slop Cash sent money from its own vault to people outside the project for work the project merged. It names who received what and links every transaction.
             </p>
             <div className="flex flex-col gap-6">
@@ -151,7 +156,7 @@ export function ReceiptsPage({ runtime }: { runtime: PageRuntime }) {
               </ul>
               <p className="text-xs text-muted-foreground">The receipts are rebuilt with every slop.cash release, so a new payment can take some hours to appear.</p>
             </section>
-          </>
+          </div>
         );
       })()}
     </PageShell>
