@@ -167,7 +167,7 @@ export effect function productionRestore(args: ReadonlyArray<string>) {
         content_type: "json",
         body: { kind: "restore", day, key: selected.copy.key, checkId },
       }) catch effect (error) => {
-        if (error.status >= 400 && error.status < 500 && error.status !== 408) {
+        if (error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429) {
           throw new ProductionRestoreRefused({ message: `Restore queue submission refused (HTTP ${error.status})` })
         }
       }
@@ -176,7 +176,7 @@ export effect function productionRestore(args: ReadonlyArray<string>) {
     while (restored === undefined && (try Clock.currentTimeMillis) < deadline) {
       try sleep(Duration.seconds(5))
       restored = receipt(RestoreReceipt, "restore receipt", receiptKey) catch effect (error) => {
-        if (error instanceof ControlRefused && (error.status === 0 || error.status === 408 || error.status >= 500)) return undefined
+        if (error instanceof ControlRefused && (error.status === 0 || error.status === 408 || error.status === 429 || error.status >= 500)) return undefined
         throw error
       }
     }

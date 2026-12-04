@@ -99,6 +99,10 @@ function ok(status: number) {
   return status >= 200 && status <= 299
 }
 
+function transientFailure(status: number) {
+  return status === 408 || status === 429 || status >= 500
+}
+
 function localName(host: string) {
   return host === "localhost" || localSuffixes.some((suffix) => host.endsWith(suffix))
 }
@@ -164,11 +168,6 @@ effect function read(address: string, accept: string) {
   return try sent(HttpClientRequest.make("GET")(address, { headers: { accept } }))
 }
 
-effect function asked(address: string) {
-  const answer = try read(address, "application/json")
-  return answer?.status === 200 ? answer.value : undefined
-}
-
 effect function dnsDid(handle: string) {
   const answer = try read(`${dnsOverHttps}?${new URLSearchParams({ name: `_atproto.${handle}`, type: "TXT" }).toString()}`, "application/dns-json")
   const records: ReadonlyArray<unknown> = answer?.status === 200 && isRecord(answer.value) && Array.isArray(answer.value.Answer) ? answer.value.Answer : []
@@ -197,13 +196,13 @@ function documentAddress(did: string) {
 export effect function identityOf(did: string) {
   if (!didAccepted(did)) return did.startsWith("did:plc:") || did.startsWith("did:web:") ? notFound : unsupported
   const answer = try read(documentAddress(did), "application/json")
-  if (answer === undefined) return failed("identity_document", undefined)
+  if (answer === undefined || transientFailure(answer.status)) return failed("identity_document", answer)
   const document = answer.status === 200 ? Schema.decodeUnknownOption(DidDocument)(answer.value) : Option.none()
   if (Option.isNone(document) || document.value.id !== did) return notFound
   const service = (document.value.service ?? []).flatMap((raw) => Option.toArray(dataService(raw))).find((each) => each.id === "#atproto_pds" && each.type === "AtprotoPersonalDataServer")
   const dataServer = service === undefined ? undefined : serverOrigin(service.serviceEndpoint)
   const resourceAnswer = dataServer === undefined ? undefined : try read(`${dataServer}/.well-known/oauth-protected-resource`, "application/json")
-  if (dataServer !== undefined && resourceAnswer === undefined) return failed("protected_resource", undefined)
+  if (dataServer !== undefined && (resourceAnswer === undefined || transientFailure(resourceAnswer.status))) return failed("protected_resource", resourceAnswer)
   const resource = resourceAnswer?.status === 200 ? Schema.decodeUnknownOption(ProtectedResource)(resourceAnswer.value) : Option.none()
   const servers = Option.isSome(resource) ? resource.value.authorization_servers : []
   const [first] = servers
@@ -215,10 +214,12 @@ export effect function identityOf(did: string) {
 }
 
 export effect function serverEndpoints(issuer: string) {
-  const metadata = Schema.decodeUnknownOption(ServerMetadata)(try asked(`${issuer}/.well-known/oauth-authorization-server`))
-  if (Option.isNone(metadata) || metadata.value.issuer !== issuer) return undefined
+  const answer = try read(`${issuer}/.well-known/oauth-authorization-server`, "application/json")
+  if (answer === undefined || transientFailure(answer.status)) return failed("authorization_server", answer)
+  const metadata = answer.status === 200 ? Schema.decodeUnknownOption(ServerMetadata)(answer.value) : Option.none()
+  if (Option.isNone(metadata) || metadata.value.issuer !== issuer) return unsupported
   const { pushed_authorization_request_endpoint: pushed, authorization_endpoint: authorize, token_endpoint: token } = metadata.value
-  return atIssuer(pushed, issuer) && atIssuer(authorize, issuer) && atIssuer(token, issuer) ? { issuer, pushed, authorize, token } satisfies Endpoints : undefined
+  return atIssuer(pushed, issuer) && atIssuer(authorize, issuer) && atIssuer(token, issuer) ? { kind: "endpoints", issuer, pushed, authorize, token } as const : unsupported
 }
 
 export effect function accountOf(input: string) {
@@ -232,8 +233,8 @@ export effect function accountOf(input: string) {
   const named = identity.named
   const confirmed = named !== unknownHandle && (named === typedHandle || (try didOfHandle(named)) === did)
   const endpoints = try serverEndpoints(identity.issuer)
-  if (endpoints === undefined) return unsupported
-  return { kind: "account", did, dataServer: identity.dataServer, handle: shownHandle(named, did, confirmed), endpoints } satisfies Account
+  if (endpoints.kind !== "endpoints") return endpoints
+  return { kind: "account", did, dataServer: identity.dataServer, handle: shownHandle(named, did, confirmed), endpoints: { issuer: endpoints.issuer, pushed: endpoints.pushed, authorize: endpoints.authorize, token: endpoints.token } } satisfies Account
 }
 
 effect function proofOf(key: PrivateJwk, proof: Proof) {
