@@ -588,6 +588,8 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     }
     const read = try queue
     const closed = try promise(() => inboxSite.fetch(new WebRequest(`${origin}/api/v1/operator/value-queue`) as unknown as globalThis.Request, env, idle))
+    const denied = try promise(() => inboxSite.fetch(new WebRequest(`${origin}/api/v1/operator/value-queue`, { method: "POST", headers: { authorization: `Bearer ${operatorSecret}` } }) as unknown as globalThis.Request, env, idle))
+    const deniedBody: unknown = try promise(() => denied.json())
     const rows = typeof read.body === "object" && read.body !== null && "rows" in read.body && Array.isArray(read.body.rows) ? read.body.rows as ReadonlyArray<Readonly<Record<string, unknown>>> : []
 
     try same({
@@ -602,6 +604,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       settled,
       status: read.status,
       closed: closed.status,
+      denied: { status: denied.status, cacheControl: denied.headers.get("cache-control"), allow: denied.headers.get("allow"), body: deniedBody },
       incomplete: rows.filter((row) => row.reason === "group:carrier-too-large").map(({ due: counted, ...row }) => ({ ...row, dueCounted: typeof counted === "number" })),
     }, {
       heldDue: false,
@@ -624,6 +627,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       ],
       status: 200,
       closed: 404,
+      denied: { status: 405, cacheControl: "no-store", allow: "GET, HEAD", body: { error: "method_not_allowed" } },
       incomplete: [{ repository: "ada/alpha", state: "waiting", outcome: "source-incomplete", reason: "group:carrier-too-large", requests: 2, pulls: 1, dueCounted: true }],
     })
   })
