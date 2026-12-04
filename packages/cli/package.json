@@ -16,5 +16,10 @@
     "typescript": "catalog:",
     "vibestack": "workspace:*",
     "vitest": "catalog:"
-  }
+  },
+  "testReads": [
+    "apps",
+    "packages",
+    "spec"
+  ]
 }

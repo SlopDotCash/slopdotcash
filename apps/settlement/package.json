@@ -57,5 +57,10 @@
     "vibestack": "workspace:*",
     "vite": "catalog:",
     "vitest": "catalog:"
-  }
+  },
+  "testReads": [
+    "apps/app/public",
+    "cycles",
+    "packages/contracts"
+  ]
 }

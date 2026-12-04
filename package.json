@@ -159,5 +159,8 @@
       "./util": "./dist/util.js",
       "./design/tokens": "./dist/design/tokens.js"
     }
-  }
+  },
+  "testReads": [
+    "packages/design-system/design.md"
+  ]
 }

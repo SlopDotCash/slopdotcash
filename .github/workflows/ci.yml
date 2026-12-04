@@ -95,8 +95,9 @@ jobs:
           set -euo pipefail
           answer=$(pnpm -s cli test-fingerprint "$PACKAGE" --json)
           fingerprint=$(jq -er '.data.fingerprint | select(test("^[0-9a-f]{64}$"))' <<< "$answer")
+          inputs=$(jq -er '.data.key | select(test("^[0-9a-f]{64}$"))' <<< "$answer")
           receipt=$(jq -er '.data.receipt' <<< "$answer")
-          printf 'fingerprint=%s\nreceipt=%s\nkey=%s-v1-%s-%s-%s\n' "$fingerprint" "$receipt" "$KIND" "$RUNNER_OS" "$SLUG" "$fingerprint" >> "$GITHUB_OUTPUT"
+          printf 'fingerprint=%s\nreceipt=%s\nkey=%s-v1-%s-%s-%s\n' "$fingerprint" "$receipt" "$KIND" "$RUNNER_OS" "$SLUG" "$inputs" >> "$GITHUB_OUTPUT"
       - id: restored
         uses: actions/cache/restore@v6
         with:
@@ -173,8 +174,9 @@ jobs:
           set -euo pipefail
           answer=$(pnpm -s cli test-fingerprint "$PACKAGE" --json)
           fingerprint=$(jq -er '.data.fingerprint | select(test("^[0-9a-f]{64}$"))' <<< "$answer")
+          inputs=$(jq -er '.data.key | select(test("^[0-9a-f]{64}$"))' <<< "$answer")
           receipt=$(jq -er '.data.receipt' <<< "$answer")
-          printf 'fingerprint=%s\nreceipt=%s\nkey=%s-v1-%s-%s-%s\n' "$fingerprint" "$receipt" "$KIND" "$RUNNER_OS" "$SLUG" "$fingerprint" >> "$GITHUB_OUTPUT"
+          printf 'fingerprint=%s\nreceipt=%s\nkey=%s-v1-%s-%s-%s\n' "$fingerprint" "$receipt" "$KIND" "$RUNNER_OS" "$SLUG" "$inputs" >> "$GITHUB_OUTPUT"
       - id: restored
         uses: actions/cache/restore@v6
         with:

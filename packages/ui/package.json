@@ -57,5 +57,8 @@
     "vibestack": "workspace:*",
     "vite": "catalog:",
     "vitest": "catalog:"
-  }
+  },
+  "testReads": [
+    "packages/ui/.storybook"
+  ]
 }
