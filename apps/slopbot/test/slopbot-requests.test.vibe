@@ -505,6 +505,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const heldDue = try dueRequests(5)
     const held = try claimRequest(try startRun(), "bq-a2")
     clock.set(base + 3_610_000)
+    const startedDue = try dueRequests(200)
     const second = try claimed(try startRun(), "bq-a1")
     try recordOutcome(second.claim, { ...publishable, threw: true }, [], "threw:GitHubFailure")
     const afterSecondRetry = try rowsOf
@@ -542,6 +543,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     try same({
       heldDue: [...heldDue.fresh, ...heldDue.oldest, ...heldDue.expired].some((request) => request.deliveryId === "bq-a2"),
       held,
+      startedDue: { fresh: startedDue.fresh.some((request) => request.deliveryId === "bq-a2"), oldest: startedDue.oldest.some((request) => request.deliveryId === "bq-a2") },
       afterSecondRetry,
       afterIncomplete,
       expired: due.expired.map((request) => request.deliveryId),
@@ -554,6 +556,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     }, {
       heldDue: false,
       held: undefined,
+      startedDue: { fresh: false, oldest: true },
       afterSecondRetry: [
         { delivery_id: "bq-a1", state: "waiting", outcome: "retry", retry_at: iso(3_610 + 7_200), attempts: 0, retries: 2, reason: "threw:GitHubFailure" },
         { delivery_id: "bq-a2", state: "waiting", outcome: "retry", retry_at: iso(3_610 + 7_200), attempts: 0, retries: 2, reason: "threw:GitHubFailure" },

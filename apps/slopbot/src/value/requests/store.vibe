@@ -73,7 +73,8 @@ export interface Context {
 
 schema LeaseRow { scope_key: string; claim_token: string; delivery_id: string; lease_until: string }
 schema CheckRow { repository_id: number; owner: string; repo: string; checked_at: string }
-schema DueRow { delivery_id: string; installation_id: number; repository_id: number; owner: string; repo: string; pull_request_number: number }
+schema DueRow { delivery_id: string; installation_id: number; repository_id: number; owner: string; repo: string; pull_request_number: number; due_at: string }
+schema PullRow { repository_id: number; pull_request_number: number; started: number; live: number; backing_off: number; parked: number }
 schema ParkedRow { repository_id: number; owner: string; repo: string }
 
 const parkedRow = sql`p.state = 'waiting' AND p.outcome = 'parked' AND p.retry_at IS NULL`
@@ -257,47 +258,71 @@ export interface DueRequests {
   readonly oldest: ReadonlyArray<ValueRequest>
 }
 
-type DueKind = "expired" | "fresh" | "oldest"
-
-function dueOf(kind: DueKind, now: string): Statement {
-  const expired = sql`p.state = 'running' AND p.lease_until <= ${now}`
-  const started = sql`EXISTS (SELECT 1 FROM slopbot_value_requests sibling JOIN slopbot_value_processing sp ON sp.delivery_id = sibling.delivery_id
-    WHERE sibling.repository_id = r.repository_id AND sibling.pull_request_number = r.pull_request_number)`
-  const free = sql`NOT EXISTS (SELECT 1 FROM held WHERE held.repository_id = r.repository_id AND held.pull_request_number = r.pull_request_number
-    AND (held.parked = 0 OR p.delivery_id IS NULL))`
-  if (kind === "expired") return expired
-  if (kind === "fresh") return sql`p.delivery_id IS NULL AND NOT ${started}`
-  return sql`(${expired} OR ((p.delivery_id IS NULL OR (p.state = 'waiting' AND p.retry_at <= ${now})) AND ${free}))`
-}
+type DueKind = "unread" | "waiting" | "expired"
 
 function dueRead(kind: DueKind, now: string, limit: number): Statement {
-  return sql`WITH busy AS MATERIALIZED (
-      SELECT DISTINCT other.repository_id, other.pull_request_number FROM slopbot_value_processing live
-      JOIN slopbot_value_requests other ON other.delivery_id = live.delivery_id
-      WHERE live.state = 'running' AND live.lease_until > ${now}),
-    held AS MATERIALIZED (
-      SELECT waiting.repository_id, waiting.pull_request_number, min(wp.retry_at IS NULL) AS parked FROM slopbot_value_processing wp
-      JOIN slopbot_value_requests waiting ON waiting.delivery_id = wp.delivery_id
-      WHERE wp.state = 'waiting' AND (wp.retry_at > ${now} OR (wp.outcome = 'parked' AND wp.retry_at IS NULL))
-      GROUP BY waiting.repository_id, waiting.pull_request_number)
-    SELECT r.delivery_id, r.installation_id, r.repository_id, r.owner, r.repo, r.pull_request_number
-    FROM slopbot_value_requests r LEFT JOIN slopbot_value_processing p ON p.delivery_id = r.delivery_id
-    WHERE ${dueOf(kind, now)}
-      AND NOT EXISTS (SELECT 1 FROM busy WHERE busy.repository_id = r.repository_id AND busy.pull_request_number = r.pull_request_number)
-    ORDER BY COALESCE(p.retry_at, p.lease_until, r.received_at), r.delivery_id
+  if (kind === "unread") {
+    return sql`SELECT r.delivery_id, r.installation_id, r.repository_id, r.owner, r.repo, r.pull_request_number, r.received_at AS due_at
+      FROM slopbot_value_requests r LEFT JOIN slopbot_value_processing p ON p.delivery_id = r.delivery_id
+      WHERE p.delivery_id IS NULL
+      ORDER BY r.received_at, r.delivery_id
+      LIMIT ${limit}`
+  }
+  const due = kind === "waiting" ? sql`p.state = 'waiting' AND p.retry_at <= ${now}` : sql`p.state = 'running' AND p.lease_until <= ${now}`
+  const at = kind === "waiting" ? sql`p.retry_at` : sql`p.lease_until`
+  return sql`SELECT r.delivery_id, r.installation_id, r.repository_id, r.owner, r.repo, r.pull_request_number, ${at} AS due_at
+    FROM slopbot_value_processing p JOIN slopbot_value_requests r ON r.delivery_id = p.delivery_id
+    WHERE ${due}
+    ORDER BY ${at}, p.delivery_id
     LIMIT ${limit}`
+}
+
+function pullsRead(pairs: string, now: string): Statement {
+  return sql`SELECT r.repository_id, r.pull_request_number,
+      coalesce(max(p.delivery_id IS NOT NULL), 0) AS started,
+      coalesce(max(p.state = 'running' AND p.lease_until > ${now}), 0) AS live,
+      coalesce(max(p.state = 'waiting' AND p.retry_at > ${now}), 0) AS backing_off,
+      coalesce(max(p.state = 'waiting' AND p.outcome = 'parked' AND p.retry_at IS NULL), 0) AS parked
+    FROM json_each(${pairs}) pair
+    JOIN slopbot_value_requests r ON r.repository_id = json_extract(pair.value, '$[0]') AND r.pull_request_number = json_extract(pair.value, '$[1]')
+    LEFT JOIN slopbot_value_processing p ON p.delivery_id = r.delivery_id
+    GROUP BY r.repository_id, r.pull_request_number`
 }
 
 function requestOf(row: DueRow): ValueRequest {
   return { deliveryId: row.delivery_id, installationId: row.installation_id, repositoryId: row.repository_id, owner: row.owner, repo: row.repo, number: row.pull_request_number }
 }
 
+function pullKey(repositoryId: number, number: number) {
+  return `${repositoryId}#${number}`
+}
+
+function byDue(left: DueRow, right: DueRow) {
+  if (left.due_at !== right.due_at) return left.due_at < right.due_at ? -1 : 1
+  return left.delivery_id < right.delivery_id ? -1 : left.delivery_id > right.delivery_id ? 1 : 0
+}
+
 export effect function dueRequests(limit: number) {
   const now = try isoAt((try nowSeconds()) * 1000)
-  const expired = try rows(DueRow, dueRead("expired", now, limit))
-  const fresh = try rows(DueRow, dueRead("fresh", now, limit))
-  const oldest = try rows(DueRow, dueRead("oldest", now, limit))
-  return { expired: expired.map(requestOf), fresh: fresh.map(requestOf), oldest: oldest.map(requestOf) } satisfies DueRequests
+  const read = limit * 2
+  const unread = try rows(DueRow, dueRead("unread", now, read))
+  const waiting = try rows(DueRow, dueRead("waiting", now, read))
+  const expired = try rows(DueRow, dueRead("expired", now, read))
+  const candidates = [...unread, ...waiting, ...expired]
+  const pairs = [...new Map(candidates.map((row) => [pullKey(row.repository_id, row.pull_request_number), [row.repository_id, row.pull_request_number]])).values()]
+  const pulls = pairs.length === 0 ? [] : try rows(PullRow, pullsRead(JSON.stringify(pairs), now))
+  const states = new Map(pulls.map((pull) => [pullKey(pull.repository_id, pull.pull_request_number), pull]))
+  const free = (kind: DueKind) => (row: DueRow) => {
+    const pull = states.get(pullKey(row.repository_id, row.pull_request_number))
+    if (pull === undefined) return false
+    if (pull.live === 1) return false
+    if (kind === "expired") return true
+    return pull.backing_off !== 1 && !(kind === "unread" && pull.parked === 1)
+  }
+  const open = { unread: unread.filter(free("unread")), waiting: waiting.filter(free("waiting")), expired: expired.filter(free("expired")) }
+  const fresh = open.unread.filter((row) => states.get(pullKey(row.repository_id, row.pull_request_number))?.started !== 1)
+  const oldest = [...open.unread, ...open.waiting, ...open.expired].sort(byDue)
+  return { expired: open.expired.slice(0, limit).map(requestOf), fresh: fresh.slice(0, limit).map(requestOf), oldest: oldest.slice(0, limit).map(requestOf) } satisfies DueRequests
 }
 
 export function pullOf(request: ValueRequest) {
