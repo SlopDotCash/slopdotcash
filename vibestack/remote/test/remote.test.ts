@@ -441,7 +441,11 @@ describe("run links", () => {
     frames.map(({ frame }) => (frame.t === stream ? Buffer.from(frame.data, "base64").toString() : "")).join("");
   const records = (home: string): RunRecord[] => {
     const file = path.join(home, ".vibestack", "runs.jsonl");
-    return fs.existsSync(file) ? fs.readFileSync(file, "utf8").trim().split("\n").map((line) => JSON.parse(line) as RunRecord) : [];
+    if (!fs.existsSync(file)) return [];
+    const raw = fs.readFileSync(file, "utf8");
+    const lastNewline = raw.lastIndexOf("\n");
+    if (lastNewline < 0) return [];
+    return raw.slice(0, lastNewline).split("\n").filter((line) => line.trim().length > 0).map((line) => JSON.parse(line) as RunRecord);
   };
   /** What the box holds for runs: owner sockets and logs, job directories, and the job keys a start joins. */
   const runsLeft = (home: string) => [
