@@ -342,7 +342,7 @@ effect function served<E, R>(route: AnyRoute, program: HttpServerResponse.HttpSe
   return withCors(variedByOrigin(response, origins, route.cache), allowedOrigin(origins, request), route.corsCredentials === true)
 }
 
-const bearerToken = /^Bearer (\S+)$/u
+const bearerToken = /^bearer (\S+)$/iu
 
 effect function bearerOf(request: HttpServerRequest.HttpServerRequest) {
   const token = bearerToken.exec(request.headers.authorization ?? "")?.[1]
