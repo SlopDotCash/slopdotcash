@@ -60,19 +60,19 @@ effect function withBatchPull(world: World) {
     const commits: string[] = []
     let parent = world.base
     for (let index = 0; index <= groupCarrierCommitLimit; index += 1) {
-      parent = world.fake.world.addCommit(repository, { branch: "batch", parents: [parent], message: `Batch step ${index}`, author: "ada", date: "2026-11-07T00:00:00Z", files: { [`batch/${index}.ts`]: `export const step = ${index};\n` } })
+      parent = world.fake.world.addCommit(repository, { branch: "batch", parents: [parent], message: `Batch step ${index}`, author: "ada", date: "2026-11-04T00:00:00Z", files: { [`batch/${index}.ts`]: `export const step = ${index};\n` } })
       commits.push(parent)
     }
-    const merge = world.fake.world.addCommit(repository, { branch: "batch-merge", parents: [world.base, parent], message: `Merge pull request #${batchNumber}`, author: "ada", date: "2026-11-07T21:55:48Z", files: {} })
+    const merge = world.fake.world.addCommit(repository, { branch: "batch-merge", parents: [world.base, parent], message: `Merge pull request #${batchNumber}`, author: "ada", date: "2026-11-04T21:55:48Z", files: {} })
     world.fake.world.addPull({
       repo: repository,
       number: batchNumber,
       author: "ada",
       title: "Batch merge",
-      createdAt: "2026-11-07T00:00:00Z",
+      createdAt: "2026-11-04T00:00:00Z",
       headSha: parent,
       commits,
-      mergedAt: "2026-11-07T21:55:48Z",
+      mergedAt: "2026-11-04T21:55:48Z",
       mergeCommit: merge,
       files: [{ path: "batch/0.ts", status: "added", additions: 1, deletions: 0, patch: "@@ -0,0 +1 @@\n+export const step = 0;" }],
     })
@@ -200,7 +200,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     })
   })
 
-  it.effect('A carrier with more than the commit limit keeps the group pending without its evidence being read (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier")', () => effect {
+  it.effect('A carrier with more than the commit limit that was accepted no later than its source keeps the group pending without its evidence being read (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"; spec/slopbot/workUnits.md, "A carrier merged later and too large to read whole is left out")', () => effect {
     const { world } = try Journey
     const batch = try grouped(world, [], [batchNumber])
     const batchEvidenceReads = world.fake.requests.filter((request) => request.url.includes(`/pulls/${batchNumber}/`)).length
