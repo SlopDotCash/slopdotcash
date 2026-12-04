@@ -94,7 +94,7 @@ export function directoryRecords(bytes: Uint8Array, end: number): ZipDirectory {
     const nameLength = uint16At(bytes, at + 28);
     const extraLength = uint16At(bytes, at + 30);
     const commentLength = uint16At(bytes, at + 32);
-    if (at + 46 + nameLength > end) return { error: 3, records };
+    if (at + 46 + nameLength + extraLength + commentLength > end) return { error: 3, records };
     const flags = uint16At(bytes, at + 8);
     const method = uint16At(bytes, at + 10);
     const crc = uint32At(bytes, at + 16);
