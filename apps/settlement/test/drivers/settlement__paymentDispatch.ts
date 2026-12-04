@@ -41,8 +41,27 @@ const evmBounty = createEvmFixture({ projectId: PROJECT, network: "base-mainnet"
 const solanaOrdinary = createSolanaFixture({ projectId: PROJECT, network: "solana-mainnet", scope: "Ordinary", decimals: 9, rpcUrl: SOLANA_ORDINARY_RPC });
 const solanaBounty = createSolanaFixture({ projectId: PROJECT, network: "solana-mainnet", scope: "PrivateBounty", decimals: 9, rpcUrl: SOLANA_BOUNTY_RPC });
 
+const ACTIVE_WALLET_VIEW = {
+  file: "conformance_active_wallet.sql",
+  sql: `
+    CREATE TABLE conformance_active_wallet (
+      github_user_id TEXT NOT NULL,
+      chain TEXT NOT NULL,
+      claim_id TEXT NOT NULL,
+      PRIMARY KEY (github_user_id, chain)
+    ) STRICT;
+    DROP VIEW effective_payment_wallet_claims;
+    CREATE VIEW effective_payment_wallet_claims AS
+    SELECT w.* FROM wallet_claims w
+    JOIN conformance_active_wallet c
+      ON c.github_user_id = w.github_user_id
+     AND c.chain = w.chain
+     AND c.claim_id = w.id;
+  `,
+} as const;
+
 const clock = settableClock(EPOCH);
-const memory = openMemoryD1(readMigrations());
+const memory = openMemoryD1([...readMigrations(), ACTIVE_WALLET_VIEW]);
 const db = memory.database;
 
 interface World {
@@ -309,6 +328,8 @@ async function dispatched(event: Event): Promise<Outcome> {
       world.storedClaims.set(event.binding.claim, event.binding);
     }
     world.activeClaim = event.binding.claim;
+    await db.prepare("INSERT INTO conformance_active_wallet (github_user_id, chain, claim_id) VALUES (?, ?, ?) ON CONFLICT (github_user_id, chain) DO UPDATE SET claim_id = excluded.claim_id")
+      .bind(String(world.target.actor), active.deployment.chain, event.binding.claim).run();
     await runtime.runPromise(releaseAuthorized(active.deployment, active.asset));
     return "accepted";
   }
@@ -317,6 +338,8 @@ async function dispatched(event: Event): Promise<Outcome> {
     if (current.queue === "Indexed" || !event.verifiedChange || !validBinding(event.binding)) return "refused";
     if (!sameBinding(modelBinding(current.wallet), event.binding)) return "refused";
     world.activeClaim = undefined;
+    await db.prepare("DELETE FROM conformance_active_wallet WHERE github_user_id = ? AND chain = ?")
+      .bind(String(world.target.actor), active.deployment.chain).run();
     return "accepted";
   }
 
