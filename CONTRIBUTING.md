@@ -489,9 +489,9 @@ replay. The nightly check and other setup paths that need both browsers install 
 setup.
 Pull requests read shared results; only branch pushes receive the publishing
 credential, protected by the `turbo-cache-publish` environment's branch
-policy. Only a push to the default branch saves the spec cache and Turborepo's GitHub-local cache, which every
-branch and pull request can read; a pull request or another branch saves only its small test receipts, so the
-repository stays under GitHub's 10 GB cache limit. Newer commits replace an older run of the same pull request.
+policy. Only a push to the default branch saves Turborepo's GitHub-local cache, which every branch and pull request
+can read. The default branch and each pull request save the spec cache, which a pull request's next push reads
+first; other branches save only their small test receipts, so the repository stays under GitHub's 10 GB cache limit. Newer commits replace an older run of the same pull request.
 Trusted publication jobs skip dependency and task-cache restoration.
 The standalone native contract job checks formatting and bytecode sizes
 with its native toolchain. Its setup omits application dependencies, browser

@@ -309,7 +309,7 @@ jobs:
           echo "Skipping the spec cache upload for superseded commit $GITHUB_SHA."
       - if: >-
           always() && steps.setup.outputs.spec-cache-key != '' && steps.superseded-spec-cache.outputs.skip != 'true' &&
-          github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+          (github.event_name == 'pull_request' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
         uses: actions/cache/save@v6
         with:
           path: ${{ steps.setup.outputs.spec-cache-path }}
