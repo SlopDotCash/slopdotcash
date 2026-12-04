@@ -39038,7 +39038,7 @@
     },
     {
       "path": "spec/slopbot/valueRequests.md",
-      "sha256": "518c22dadf7fe06fe7ce49f738a0f335b59939d0f1372cde09de7caf73e74a0d",
+      "sha256": "c342e988046a0e4825af6352047ad0838fb27eff3ff1c844e860d6ba3edb6239",
       "module": "slopbot__valueRequests",
       "stories": [
         {
@@ -39047,15 +39047,15 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence",
-          "line": 260
+          "line": 268
         },
         {
           "heading": "Story: Lease every source of a group or none",
-          "line": 492
+          "line": 500
         },
         {
           "heading": "Story: Show the operator what holds the queue",
-          "line": 693
+          "line": 701
         }
       ],
       "rules": [
@@ -39102,7 +39102,7 @@
         },
         {
           "heading": "Story: Claim each due request alone for its pull request / A request claimed three times without an outcome ends as exhausted attempts",
-          "line": 139,
+          "line": 147,
           "definitions": [
             "claimLimit",
             "unfinished",
@@ -39113,7 +39113,7 @@
         },
         {
           "heading": "Story: Claim each due request alone for its pull request / Every other claim of a run goes to the oldest never-started request",
-          "line": 168,
+          "line": 176,
           "definitions": [
             "Pick",
             "freshFirst",
@@ -39126,7 +39126,7 @@
         },
         {
           "heading": "Story: Claim each due request alone for its pull request / A run claims for an installation only within its remaining GitHub allowance",
-          "line": 209,
+          "line": 217,
           "definitions": [
             "allowanceReserve",
             "claimCost",
@@ -39143,7 +39143,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / The outcome follows the consumer's checks in order",
-          "line": 262,
+          "line": 270,
           "definitions": [
             "PullRead",
             "Admission",
@@ -39163,7 +39163,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / Blocked and transient outcomes back off per pull request, final ones stop",
-          "line": 351,
+          "line": 359,
           "definitions": [
             "weekSeconds",
             "daySeconds",
@@ -39185,7 +39185,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A retry or incomplete source keeps one fixed reason code",
-          "line": 421,
+          "line": 429,
           "definitions": [
             "reasonOf",
             "lawReasonOnlyWhileRetryingOrIncomplete",
@@ -39194,7 +39194,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A parked request resumes when its repository is active again, checked in rotation",
-          "line": 454,
+          "line": 462,
           "definitions": [
             "targetOf",
             "parked",
@@ -39211,7 +39211,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Overlapping groups contend by permanent source ID",
-          "line": 494,
+          "line": 502,
           "definitions": [
             "tokenLive",
             "canClaimGroup",
@@ -39245,7 +39245,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Samples cover siblings, renamed sources, contention and every outcome",
-          "line": 575,
+          "line": 583,
           "definitions": [
             "keyA",
             "keyValues",
@@ -39280,7 +39280,7 @@
         },
         {
           "heading": "Story: Show the operator what holds the queue / The queue counts open only for the operator secret and name no pull request",
-          "line": 699,
+          "line": 707,
           "definitions": [
             "QueueAnswer",
             "valueQueueSchema",
@@ -39315,15 +39315,15 @@
         },
         {
           "target": "./historicalImport.md",
-          "line": 278
+          "line": 286
         },
         {
           "target": "./valueInference.md",
-          "line": 283
+          "line": 291
         },
         {
           "target": "./valueInference.md",
-          "line": 293
+          "line": 301
         }
       ]
     },
