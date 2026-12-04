@@ -1,5 +1,5 @@
 // spec/security/privacy.md, "A scanner evidence grant is redeemed once, and a download needs exactly one grant cookie, a same-origin GET and no range"
-import { refuse } from "@repo/platform/http"
+import { Refused, refuse } from "@repo/platform/http"
 import {
   getOperatorVettingEvidence as overview,
   getOperatorVettingEvidenceByAssessmentByRunByShaDownload as download,
@@ -16,10 +16,13 @@ export interface Row {
   readonly status: number
   readonly error: string
   readonly message: string
+  readonly headers?: Readonly<Record<string, string>>
 }
 
 export function refused(row: Row) {
-  return refuse(row.status, row.error, row.message)
+  const { status, error: code, message } = row
+  const allow = row.headers?.allow
+  return allow === undefined ? refuse(status, code, message) : new Refused({ status, code, message, headers: { allow } })
 }
 
 export const rows = {

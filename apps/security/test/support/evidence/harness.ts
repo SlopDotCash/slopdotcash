@@ -121,7 +121,7 @@ export async function respond(world: World, path: string, ask: Ask = {}): Promis
 export async function request(world: World, path: string, ask: Ask = {}): Promise<Answer> {
   const response = await respond(world, path, ask);
   const type = response.headers.get("content-type") ?? "";
-  const shown = ["cache-control", "set-cookie", "accept-ranges", "content-disposition", "x-robots-tag"];
+  const shown = ["allow", "cache-control", "set-cookie", "accept-ranges", "content-disposition", "x-robots-tag"];
   const headers = Object.fromEntries(shown.flatMap((name) => {
     const value = response.headers.get(name);
     return value === null ? [] : [[name, value]];

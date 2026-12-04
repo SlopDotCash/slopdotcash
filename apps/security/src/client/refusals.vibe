@@ -828,7 +828,7 @@ export const getOperatorVettingEvidenceByAssessmentByRunByShaDownload = {
   forbiddenTheDownloadOperatorChanged: { status: 403, error: "forbidden", message: "The download operator changed", headers: jsonPrivateNoStoreRobotsTag },
   otherMethods: {
     ...withOriginForbiddenV2,
-    methodNotAllowed: { status: 405, error: "method_not_allowed", message: "Native downloads require GET", headers: jsonPrivateNoStoreRobotsTag },
+    methodNotAllowed: { status: 405, error: "method_not_allowed", message: "Native downloads require GET", headers: { ...jsonPrivateNoStoreRobotsTag, allow: "GET" } },
   },
 } as const
 
