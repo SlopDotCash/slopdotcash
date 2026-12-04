@@ -1,4 +1,4 @@
-// spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery"
+// spec/security/privacy.md, "A read key reads only what its account reads, on two GET routes, and nothing else"
 import { type AnyRoute, route } from "@repo/platform/route"
 
 export const SECURITY_READ_KEY_API = "/api/v1/security-read-key"

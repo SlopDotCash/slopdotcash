@@ -26,8 +26,8 @@ fields, and a moderator decides only appeals and related-party reviews.
 
 A Slop or GitHub-verified receipt is created by the intake and forwarding
 specifications with terms the [program](./program.md) issued at receipt; a
-maintainer's import of the program's GitHub private reports creates
-GitHub-verified receipts the same way. A
+maintainer's import of the program's GitHub private reports, or the
+automatic import below, creates GitHub-verified receipts the same way. A
 legacy reporter claim (before which no finding, award, appeal or
 relatedness exists) stays a claim until a current technical approver
 verifies that the GitHub advisory names this reporter, freezing the terms in
@@ -607,4 +607,36 @@ pure val eval_witness_sometimesInformationProvided = (
   ("receive", SlopReceived, T::standardTerms, NewReceipt, M::zero, 1, 1),
   ("requestInformation", 2, 1),
   ("reviseReport", 1, 2))
+```
+
+## Story: Import reports filed straight on GitHub without a maintainer pressing import
+
+> As a reporter who filed on the project's GitHub advisory page, I want my
+> report to reach the owner's Inbox, analysis and reminders, so that filing
+> on GitHub instead of slop.cash does not leave it unseen.
+
+### The queue job imports GitHub reports of active security programs only, five programs a run
+
+Each run of the keyed security queue job ([screening](./screening.md),
+`importGithubReports` in `apps/security/src/cases/receiptCheck.vibe`,
+operator decision of 25 November 2026) runs the maintainer's import for at
+most five projects, chosen from the active projects that have a security
+program, starting at a place that moves with the clock so every program is
+reached in turn. It acts as the routine actor and imports every report the
+program's GitHub advisories list, as GitHub-verified receipts under the
+terms in force. A project without a program is never read, so no third
+party's private report reaches the analysis model unasked. The import asks no
+report deposit, closes nothing on GitHub and writes nothing to GitHub. One
+program that cannot be read is logged and skipped; the job goes on.
+
+```quint
+type ImportProject = { active: bool, hasProgram: bool }
+pure def imported(p: ImportProject): bool = p.active and p.hasProgram
+pure def programsThisRun(eligible: int): int = if (eligible > 5) 5 else if (eligible < 0) 0 else eligible
+pure def lawNoProgramNoImport(p: ImportProject): bool = not(p.hasProgram) implies not(imported(p))
+pure def lawPausedProjectNotImported(p: ImportProject): bool = not(p.active) implies not(imported(p))
+pure def lawAtMostFivePrograms(eligible: int): bool = programsThisRun(eligible) <= 5 and programsThisRun(eligible) >= 0
+pure val pValues = Set({ active: true, hasProgram: true }, { active: true, hasProgram: false },
+  { active: false, hasProgram: true })
+pure val eligibleValues = Set(0, 2, 5, 9)
 ```
