@@ -536,6 +536,41 @@ it.effect('Review bands: on each side of the 1 November 2026 policy switch only 
   try Effect.try(() => assert.strictEqual(staleRefusal, "Value review decision does not match the current head"))
 })
 
+it.effect('A review of a merged pull request that awaits its value assessment earns provisional credit until the assessment replaces it (spec/points/reviews.md, "A review of a merged pull request that awaits its value assessment earns provisional credit"; spec/points/reviews.md, "Pool shares use ten-Point largest remainder and the original review order")', () => effect {
+  const unsized = pull(301, "2026-11-10T12:00:00Z", vic, [commit("u1", vic, 10, 2)], {
+    reviews: [
+      review("PRR_p1", rev1, "APPROVED", "2026-11-08T09:00:00Z", substantive),
+      review("PRR_p2", rev2, "CHANGES_REQUESTED", "2026-11-09T09:00:00Z", substantive),
+      review("PRR_p3", robot, "APPROVED", "2026-11-09T10:00:00Z", substantive),
+      review("PRR_p4", vic, "APPROVED", "2026-11-09T11:00:00Z", substantive),
+      review("PRR_p5", rev3, "APPROVED", "2026-11-09T12:00:00Z", "LGTM"),
+      review("PRR_p6", rev4, "COMMENTED", "2026-11-09T13:00:00Z", substantive),
+      review("PRR_p7", rev5, "APPROVED", "2026-11-10T13:00:00Z", substantive),
+    ],
+  })
+  const before = try scoreSnapshot(facts([unsized]))
+  try Effect.try(() => assert.deepStrictEqual(plain({
+    credited: before.ledger.map((event) => [event.id, event.scoreThirds, event.scoreDecisionSourceId ?? null, event.reason]),
+    excluded: before.reviewExclusions.map((exclusion) => [exclusion.reviewId, exclusion.reason]),
+  }), {
+    credited: [
+      ["PR_301:merged", 1, null, "Accepted outcome awaits a current Slopbot value assessment; it keeps the one-third minimum until assessed."],
+      ["PR_301:value-review:PRR_p1", 1, null, "Provisional review credit while the pull request awaits its value assessment; reviewer 1 of 2 credited, 1 of 1 review-credit thirds."],
+    ],
+    excluded: [
+      ["PRR_p2", "review-credit-zero-share"],
+      ["PRR_p3", "bot-reviewer"],
+      ["PRR_p4", "self-review"],
+      ["PRR_p5", "insufficient-substance"],
+      ["PRR_p6", "non-decision"],
+      ["PRR_p7", "post-merge"],
+    ],
+  }))
+  const sized = { ...unsized, assessment: assessment("small", "head-301", "f", "Small change."), reviewValues: [valued("PRR_p1", "standard"), valued("PRR_p2", "none"), valued("PRR_p4", "none"), valued("PRR_p5", "none"), valued("PRR_p6", "none")] }
+  const after = try credited(facts([sized]))
+  try Effect.try(() => assert.deepStrictEqual(plain(after), [["PR_301:merged", 3], ["PR_301:value-review:PRR_p1", 3]]))
+})
+
 it.effect('Closed window bound: a closed unmerged pull request closed exactly at the window end is outside its census, while one closed a millisecond earlier is admitted (spec/points/window.md, "A window spans exactly 35 days and never moves back"; spec/points/window.md, "Each permanent ID is recorded once with the reason it counts or not")', () => effect {
   const atWindowEnd = closed(804, "2026-11-16T00:00:00.000Z", oscar, [commit("o4", oscar, 3, 0)], {
     assessment: assessment("small", "head-804", "a", "Closed change."),

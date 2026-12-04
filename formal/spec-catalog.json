@@ -21837,7 +21837,7 @@
     },
     {
       "path": "spec/points/reviews.md",
-      "sha256": "6de5fc9b9e1592e3b0383179d20b84089a61af53385f7eea29d5410d0e38fe58",
+      "sha256": "9e9f44fe496b6af5503e4fe1f115ac75b0748da342688f3beb474fa00b2a5094",
       "module": "points__reviews",
       "stories": [
         {
@@ -21923,7 +21923,7 @@
         },
         {
           "heading": "Story: Credit the first five distinct useful reviewers / A pull request closed by its own author credits no review",
-          "line": 186,
+          "line": 188,
           "definitions": [
             "authorClosed",
             "closedReviewsCredit",
@@ -21933,8 +21933,25 @@
           ]
         },
         {
+          "heading": "Story: Credit the first five distinct useful reviewers / A review of a merged pull request that awaits its value assessment earns provisional credit",
+          "line": 208,
+          "definitions": [
+            "ReviewValueState",
+            "ReviewAwardKey",
+            "provisionalReviewBand",
+            "provisionalReviewSize",
+            "provisionalBand",
+            "reviewAwardKey",
+            "lawProvisionalOnlyAwaitingAssessment",
+            "lawEmptyReviewEarnsNoProvisionalBand",
+            "lawProvisionalBandIsLowest",
+            "lawProvisionalPoolIsTheMinimum",
+            "lawAssessmentReplacesProvisionalAward"
+          ]
+        },
+        {
           "heading": "Story: Credit the first five distinct useful reviewers / Simulation samples exercise missing, matching and conflicting evidence",
-          "line": 206,
+          "line": 252,
           "definitions": [
             "review1",
             "evidenceValues",
@@ -21953,6 +21970,14 @@
         {
           "target": "./corrections.md",
           "line": 74
+        },
+        {
+          "target": "./scoringPolicy.md",
+          "line": 212
+        },
+        {
+          "target": "./corrections.md",
+          "line": 226
         }
       ]
     },
