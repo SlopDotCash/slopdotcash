@@ -16,6 +16,9 @@ export const transactionsLinkToTheirNetworkExplorer = vectors<readonly [string, 
   [["base-mainnet", null], undefined],
   [["base-mainnet", ""], undefined],
   [["anvil", "0xab"], undefined],
+  [["toString", "0xab"], undefined],
+  [["constructor", "0xab"], undefined],
+  [["__proto__", "0xab"], undefined],
 ], ([network, id]) => transactionUrl(network, id));
 
 export const assetsLinkToTheirExplorerPage = vectors<ExplorerAsset, string>([
