@@ -85,9 +85,9 @@ export function projectFunding({ project, read, networkPays, nowMs }: { project:
   });
 }
 
-/** The project page's listing facts this month, from the registry alone: the configured amount of the UTC month, never a funding read. @throws {RangeError} */
-export function projectListing({ project, networkPays, nowMs }: { project: ShownProject; networkPays: NetworkPays; nowMs: number }): ListingFacts {
-  const funding = projectFunding({ project, read: { status: "Idle", vaults: undefined }, networkPays, nowMs });
+/** The project page's listing facts this month: the configured amount of the UTC month and this month's pool funding. @throws {RangeError} */
+export function projectListing({ project, read, networkPays, nowMs }: { project: ShownProject; read: FundingVaults; networkPays: NetworkPays; nowMs: number }): ListingFacts {
+  const funding = projectFunding({ project, read, networkPays, nowMs });
   return { securityOpen: project.securityBounty?.status === "open", pool: funding.facts };
 }
 

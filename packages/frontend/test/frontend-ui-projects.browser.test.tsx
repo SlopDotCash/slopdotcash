@@ -767,6 +767,11 @@ async function monthlyPool(id: string, owner: User, more: { readonly active?: bo
   await site.sql("UPDATE projects SET status = ?, revision = ?, manifest = ?, manifest_sha256 = ?, updated_at = ? WHERE id = ?", status, revision, written, digest, now, id);
 }
 
+async function fundingUnread() {
+  await site.allow("^503 GET /api/v1/pool-funding$", "^console Failed to load resource: the server responded with a status of 503");
+  await site.fail("GET", "/api/v1/pool-funding", 503, { error: "unavailable", message: "Pool funding is unavailable." });
+}
+
 async function proposeMonth(id: string, rows: ReadonlyArray<readonly [User, string]>) {
   const period = awardPeriod();
   const cap = rows.reduce((sum, [, gross]) => sum + BigInt(gross), 0n).toString();
@@ -965,7 +970,7 @@ describe("Edit the month's awards after leaving the page", () => {
 
 // spec/settlement/maintainerShare.md, "Story: Take the maintainer share out of the monthly amount"; spec/frontend/views.md, "Story: Read a project's rewards and activity at a glance"
 describe("Take the maintainer share out of the monthly amount", () => {
-  // spec/backend/projects.md, "The maintainer share is an owner setting whose history only the server writes"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read"; spec/frontend/views.md, "A published maintainer share shows this month's share, and next month's while a change waits"
+  // spec/backend/projects.md, "The maintainer share is an owner setting whose history only the server writes"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read"; spec/frontend/views.md, "A published maintainer share shows this month's share, and next month's while a change waits"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"
   it("the owner sets, changes and clears the maintainer", async () => {
     await site.allow(refusedLoads, "^404 GET /data/", "^console Failed to load resource: the server responded with a status of 404");
     const fullName = await repository(users.eli, "sharecrop");
@@ -994,10 +999,12 @@ describe("Take the maintainer share out of the monthly amount", () => {
     const changing = `Maintainer share: none of the monthly amount this month, 20% from ${monthName(1)}, ${deciders}.`;
     expect((await site.open(`/projects/${encodeURIComponent(id)}`)).status).toBe(200);
     await shown(text(changing, true)).toMatchObject({ visible: true });
+    await fundingUnread();
     expect((await site.open("/")).status).toBe(200);
     await shown(named("link", "Sharecrop", { exact: false, within: named("region", "Projects") })).toMatchObject({ text: expect.stringContaining(`Maintainer share 20% from ${monthName(1)}`) as unknown });
     expect((await site.open("/sponsors")).status).toBe(200);
     await shown(text(`Maintainer share 20% from ${monthName(1)}`, true)).toMatchObject({ visible: true });
+    await site.unfail("GET", "/api/v1/pool-funding");
 
     await manage(id);
     await openGroup("Monthly rewards");
@@ -1012,7 +1019,7 @@ describe("Take the maintainer share out of the monthly amount", () => {
     await shown(text("Maintainer share")).toMatchObject({ count: 0 });
   });
 
-  // spec/frontend/views.md, "A published maintainer share shows this month's share, and next month's while a change waits"; spec/settlement/maintainerShare.md, "The share is a floor of the monthly amount and is split by decisions with ties to the lower account"
+  // spec/frontend/views.md, "A published maintainer share shows this month's share, and next month's while a change waits"; spec/settlement/maintainerShare.md, "The share is a floor of the monthly amount and is split by decisions with ties to the lower account"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"
   it("a share in force this month reads as the same share", async () => {
     await site.allow(refusedLoads, "^404 GET /data/", "^console Failed to load resource: the server responded with a status of 404");
     const fullName = await repository(users.uma, "shared-now");
@@ -1022,12 +1029,14 @@ describe("Take the maintainer share out of the monthly amount", () => {
 
     expect((await site.open(`/projects/${encodeURIComponent(id)}`)).status).toBe(200);
     await shown(text(`Maintainer share: 20% of the monthly amount, ${deciders}.`, true)).toMatchObject({ visible: true });
+    await fundingUnread();
     expect((await site.open("/")).status).toBe(200);
     const card = named("link", "Shared now", { exact: false, within: named("region", "Projects") });
     await shown(card).toMatchObject({ text: expect.stringContaining("Maintainer share 20%") as unknown });
     expect((await site.read(card)).text).not.toContain("Maintainer share 20% from");
     expect((await site.open("/sponsors")).status).toBe(200);
     await shown(text("Maintainer share 20%", true)).toMatchObject({ visible: true });
+    await site.unfail("GET", "/api/v1/pool-funding");
   });
 });
 

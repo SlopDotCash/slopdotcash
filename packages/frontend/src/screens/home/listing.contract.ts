@@ -1,7 +1,9 @@
-// spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/frontend/poolListing.md, "A monthly pool is listed only while this month's configured amount is positive"; spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order"; spec/frontend/projections.md, "Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"
+// spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order"; spec/frontend/projections.md, "Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"
 import { vectors } from "../../kernels/vectors.ts";
 import type { SecurityProgramStatus } from "../../kernels/rewardSummary.ts";
 import { bounty, community, configured, funded, held, pointsOnly, pool, prize, promised, reviewed, tokenPool, unread, unverified, withdrawn } from "./fixtures.ts";
+
+const unreadable = (project: ListedProject, read: "PoolFailed" | "PoolStale" | "PoolLoading"): ListedProject => ({ ...project, funding: { ...project.funding, read } });
 import { type CardReward, cardLines, cardReward, homeDescription, homeProjectOrder, homeProjects, homeSections, listedThisMonth, type ListedProject, onSponsors, sponsorPoolLine } from "./listing.ts";
 
 const separateBounty = (status: SecurityProgramStatus): ListedProject => ({
@@ -35,10 +37,18 @@ export const cardLinesShowACommittedReviewBudgetAndTheShareBesideAShownMonth = v
   [{ ...reviewed, funding: pointsOnly, reward: { ...reviewed.reward, reviewBudget: { ...reviewed.reward.reviewBudget!, fundingState: "pledged" } } }, []],
 ], cardLines);
 
-export const aMonthlyPoolIsListedOnlyWithAPositiveConfiguredAmount = vectors<ListedProject, boolean>([
+export const aMonthlyPoolIsListedOnlyInAMonthItsVaultsFund = vectors<ListedProject, boolean>([
   [pool, true],
-  [{ ...pool, funding: withdrawn(250_000_000n) }, true],
+  [tokenPool, true],
+  [{ ...pool, funding: withdrawn(250_000_000n) }, false],
+  [configured, false],
+  [promised, false],
+  [unverified, false],
   [{ ...pool, funding: unread(250_000_000n) }, true],
+  [unreadable(configured, "PoolFailed"), true],
+  [unreadable(promised, "PoolStale"), true],
+  [unreadable(configured, "PoolLoading"), true],
+  [{ ...separateBounty("open"), funding: promised.funding }, true],
   [{ ...pool, funding: pointsOnly }, false],
   [{ ...pool, funding: { ...pointsOnly, read: "PoolFailed" } }, false],
   [{ ...pool, status: "paused", funding: pointsOnly }, false],
@@ -52,6 +62,9 @@ export const sponsorsListAnyStatusButLeaveAHeldProjectOut = vectors<ListedProjec
   [{ ...pool, status: "paused" }, true],
   [held, false],
   [{ ...pool, funding: pointsOnly }, false],
+  [configured, false],
+  [promised, false],
+  [unreadable(configured, "PoolFailed"), true],
 ], onSponsors);
 
 export const sponsorsWriteTheMonthWithItsTagOrInTheVault = vectors<ListedProject, string>([
@@ -74,8 +87,12 @@ export const homeListsSettledListedPlacedProjectsWithoutBountyCards = vectors<Re
       held,
       named(pool, "loading", { funding: { ...funded(5_000_000_000n), read: "PoolLoading" } }),
       named(pool, "failed-read", { funding: unread(5_000_000_000n) }),
+      named(configured, "unvaulted"),
+      named(promised, "promised-only"),
+      named(pool, "withdrawn", { funding: withdrawn(5_000_000_000n) }),
+      named(tokenPool, "vaulted-token"),
     ],
-    ["slopdotcash", "prize-lab", "failed-read"],
+    ["slopdotcash", "prize-lab", "failed-read", "vaulted-token"],
   ],
 ], (projects) => ids(homeProjects(projects)));
 
@@ -87,7 +104,7 @@ export const homeOrdersByListedAmountThenGroupThenFeaturedThenRegistry = vectors
 ], (projects) => ids(homeProjectOrder(projects)));
 
 export const homeSplitsTheOneOrderIntoFeaturedCardsAndCommunityRows = vectors<ReadonlyArray<ListedProject>, [string[], string[]]>([
-  [[configured, bounty, tokenPool, prize, pool, larger], [["slopdotcash", "prize-lab"], ["larger", "configured-pool", "token-pool"]]],
+  [[{ ...configured, funding: funded(250_000_000n) }, bounty, tokenPool, prize, pool, larger], [["slopdotcash", "prize-lab"], ["larger", "configured-pool", "token-pool"]]],
   [[bounty, held], [[], []]],
 ], (projects) => {
   const { featured, community: rows } = homeSections(projects);

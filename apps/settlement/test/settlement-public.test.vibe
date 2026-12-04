@@ -17,7 +17,9 @@ import { reservedAwardsRoute } from "../src/client/operator.vibe"
 import { DisclosuresRefused } from "../src/directTransfers/disclosures.vibe"
 import { ReservedAwardFeedRoutes, type ReservedAwardFeedVars, reservedAwardFeedAccess } from "../src/operator/reservedAwards.vibe"
 import { disclosures } from "../src/programs/disclosures.vibe"
+import { PoolMonthFundingLive } from "../src/public/monthFunding.vibe"
 import { publicRoutes } from "../src/public/routes.vibe"
+import { PoolMonthFunding } from "@repo/ports/settlement"
 
 const now = Date.parse("2026-11-17T12:00:00.000Z")
 const vault = `0x${"a".repeat(40)}`
@@ -481,6 +483,19 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
       [[fundingPut.status, fundingPut.allow, fundingPut.cache, fundingPut.body], [fundingOptions.status, fundingOptions.allow], [fundingHead.status, fundingHead.allow, fundingHead.cache, fundingHead.body]],
       [[405, "GET, HEAD", "public, max-age=60, s-maxage=60", { error: "method_not_allowed" }], [405, "GET, HEAD"], [200, null, "public, max-age=60, s-maxage=60", null]],
     )
+    const registered = (projectId: string, manifest: string) => ({ projectId, active: true, revision: 1, manifest, manifestSha256: digest("a"), updatedAt: "2026-11-01T00:00:00.000Z" })
+    const poolManifest = (projectId: string, cap: string) => JSON.stringify({ id: projectId, reward: { kind: "monthly-pool", monthlyCapMinor: cap }, escrow: { deployments: [{ network: "base-mainnet", vault }] } })
+    const discoveryFunding = effect {
+      provide Layer.provide(PoolMonthFundingLive, Layer.mergeAll(d1(site.reads), Layer.succeed(DeploymentTier, { tier: "production" }))), settableClock(now).layer {
+        return try (try PoolMonthFunding).facts([registered("eliza", poolManifest("eliza", "5000000")), registered("unvaulted", poolManifest("unvaulted", "5000000")), registered("unreadable", "{")])
+      }
+    }
+    const zero = [0]
+    const month = { read: "PoolCurrent", monthlyPool: true, period: 202611, amount: [0, 0, 5], priorAmount: zero, priorPending: false, withdrawnSince: false, pledgeSupport: false, pledged: zero }
+    try same([...(try discoveryFunding)], [
+      ["eliza", { ...month, freeNow: [0, 0, 7], monthStartRead: true, freeAtStart: [0, 0, 7] }],
+      ["unvaulted", { ...month, freeNow: zero, monthStartRead: false, freeAtStart: zero }],
+    ])
     const otherPublicReads = [
       ["PUT", "/api/v1/payments/received"],
       ["POST", "/api/v1/payments/vault-payments"],

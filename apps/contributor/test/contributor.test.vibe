@@ -1312,7 +1312,8 @@ function monthlyPool(monthlyCapMinor: string, cycleCaps: ReadonlyArray<{ readonl
   }
 }
 const poolProject: Fixture = { id: "pool-project", status: "active", listingTier: "community", contribution: true, repositories: [{ id: "example/pool-project" }], extra: monthlyPool("1000000000", [{ cycleId: thisMonth, monthlyCapMinor: "0" }]) }
-const nextPool: Fixture = { id: "next-pool", status: "active", listingTier: "community", contribution: true, repositories: [{ id: "example/next-pool" }], extra: monthlyPool("1000000000", [{ cycleId: nextMonth, monthlyCapMinor: "0" }]) }
+const nextPoolTerms = monthlyPool("1000000000", [{ cycleId: nextMonth, monthlyCapMinor: "0" }])
+const nextPool: Fixture = { id: "next-pool", status: "active", listingTier: "community", contribution: true, repositories: [{ id: "example/next-pool" }], extra: { ...nextPoolTerms, reward: { ...nextPoolTerms.reward, honorSystem: true } } }
 const zeroPool: Fixture = { id: "zero-pool", status: "active", listingTier: "community", contribution: true, repositories: [{ id: "example/zero-pool" }], extra: monthlyPool("0") }
 const securityProject: Fixture = { id: "security-project", status: "active", listingTier: "community", contribution: true, repositories: [{ id: "example/security-project" }], securityBounty: { status: "open" }, extra: monthlyPool("0") }
 const pausedPool: Fixture = { id: "paused-pool", status: "paused", listingTier: "community", contribution: true, repositories: [{ id: "example/paused-pool" }], extra: monthlyPool("1000000000") }
@@ -1441,6 +1442,7 @@ effect function bodyOf(path: string, bytes: Uint8Array) {
 }
 
 const countsUnavailable = "project discovery intake counts unavailable"
+const fundingUnavailable = "project discovery pool funding unavailable"
 
 interface IntakeSeen {
   readonly asked: number
@@ -1485,6 +1487,27 @@ effect function underIntake<A>(plan: IntakePlan, step: A!!World) {
   const result = try step
   const seen = try planIntake(plan)
   return { result, asked: seen.asked, unavailable: seen.logged.filter((line) => line === countsUnavailable).length }
+}
+
+interface FundingPlan {
+  readonly answer: "Facts" | "Fail"
+  readonly funded: ReadonlyArray<string>
+  readonly unfunded: ReadonlyArray<string>
+}
+
+effect function planFunding(plan: FundingPlan) {
+  const answer = try call("/api/v1/test/publication-funding", { json: plan })
+  if (answer.status !== 200) return try Effect.die(new Error(`the funding plan was refused: ${answer.status}`))
+}
+
+effect function discoveredFunding(plan: FundingPlan) {
+  try planFunding(plan)
+  try planIntake(intakeCounts("Counts"))
+  const answer = try call("/.well-known/slop/projects.json")
+  const seen = try planIntake(intakeCounts("Counts"))
+  try planFunding({ answer: "Facts", funded: [], unfunded: [] })
+  const body = answer.body as { readonly projects: ReadonlyArray<{ readonly project_id: string }> }
+  return { listed: body.projects.map((entry) => entry.project_id), unavailable: seen.logged.filter((line) => line === fundingUnavailable).length }
 }
 
 effect function discoveredUnder(plan: IntakePlan) {
@@ -1659,7 +1682,7 @@ effect function reinstate(githubId: string) {
 }
 
 layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
-  it.effect(`Serve each project's skills, terms and discovery row only while it is listed and cleared (spec/contributor/publication.md, "Story: Serve a project's skills only while it is listed and cleared"; spec/contributor/publication.md, "A restricted project's artifacts answer gone and an unlisted or retired project's answer not found"; spec/contributor/publication.md, "terms.json is served for every listed project, paused included, and carries only public program terms"; spec/contributor/publication.md, "Skill artifacts need published skill fields and current clearance, and an unverified clearance answers retry"; spec/contributor/publication.md, "Discovery lists one row per repository of each installable project with published generated skills"; spec/contributor/publication.md, "Discovery leaves out a monthly pool configured at zero this month, a project paused at its intake cap or out of rotation, and a failed count read pauses nothing"; spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/frontend/poolListing.md, "A monthly pool is listed only while this month's configured amount is positive"; spec/frontend/poolListing.md, "A project left out of the lists still opens by direct link and says why"; spec/contributor/publication.md, "Every artifact response is uncached, cross-origin readable, framed nowhere and has no body on HEAD"; spec/contributor/publication.md, "The server renders only template files whose bytes match the index digest"; spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/frontend/projections.md, "Removed public evidence pages and downloads stay unavailable"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed")`, () => effect {
+  it.effect(`Serve each project's skills, terms and discovery row only while it is listed and cleared (spec/contributor/publication.md, "Story: Serve a project's skills only while it is listed and cleared"; spec/contributor/publication.md, "A restricted project's artifacts answer gone and an unlisted or retired project's answer not found"; spec/contributor/publication.md, "terms.json is served for every listed project, paused included, and carries only public program terms"; spec/contributor/publication.md, "Skill artifacts need published skill fields and current clearance, and an unverified clearance answers retry"; spec/contributor/publication.md, "Discovery lists one row per repository of each installable project with published generated skills"; spec/contributor/publication.md, "Discovery leaves out a monthly pool its vaults do not fund this month, a project paused at its intake cap or out of rotation, and a failed count or funding read leaves out nothing"; spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/frontend/poolListing.md, "A project left out of the lists still opens by direct link and says why"; spec/contributor/publication.md, "Every artifact response is uncached, cross-origin readable, framed nowhere and has no body on HEAD"; spec/contributor/publication.md, "The server renders only template files whose bytes match the index digest"; spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/frontend/projections.md, "Removed public evidence pages and downloads stay unavailable"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed")`, () => effect {
     const records = new Map<string, Stored>()
     for (const fixture of fixtures) records.set(fixture.id, try storeRevision(fixture, 1, manifestOf(fixture)))
     try secured(
@@ -1770,6 +1793,19 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       backlogOut: listedAs(rotatedOut, 0),
       noCounts: listedAs(open, 0),
       failed: listedAs(open, 1),
+    })
+
+    const funded = {
+      vaulted: try discoveredFunding({ answer: "Facts", funded: ["lowered-pool", "next-pool", "security-project"], unfunded: [] }),
+      unvaulted: try discoveredFunding({ answer: "Facts", funded: ["lowered-pool"], unfunded: ["next-pool", "security-project"] }),
+      noneVaulted: try discoveredFunding({ answer: "Facts", funded: [], unfunded: ["lowered-pool", "next-pool", "security-project"] }),
+      failed: try discoveredFunding({ answer: "Fail", funded: [], unfunded: ["lowered-pool", "next-pool"] }),
+    }
+    try same(funded, {
+      vaulted: { listed: open, unavailable: 0 },
+      unvaulted: { listed: open.filter((id) => id !== "next-pool"), unavailable: 0 },
+      noneVaulted: { listed: ["alpha", "alpha", "beta", "capped-project", "capped-project", "security-project"], unavailable: 0 },
+      failed: { listed: open, unavailable: 1 },
     })
 
     const direct = ["pool-project", "zero-pool", "capped-project"].flatMap((id) => ["skill.md", "skill-manifest.json", `downloads/contribute-to-${id}.skill`, "terms.json"].map((path) => `/projects/${id}/${path}`))
