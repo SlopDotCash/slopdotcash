@@ -66,7 +66,7 @@ export function endRecordAt(bytes: Uint8Array): number {
     //@ invariant 0 <= lowest && lowest - 1 <= offset && offset + 22 <= bytes.length
     //@ decreases offset - lowest + 1
     const signature = uint32At(bytes, offset);
-    if (signature === endSignature) return offset;
+    if (signature === endSignature && uint16At(bytes, offset + 20) === bytes.length - offset - 22) return offset;
     offset = offset - 1;
   }
   return -1;
