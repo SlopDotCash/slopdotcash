@@ -6686,7 +6686,7 @@
     },
     {
       "path": "spec/contributor/publication.md",
-      "sha256": "f688ce4f568df867102b412f2c060997fa97e38128182e40947b4a43a1b0e665",
+      "sha256": "d4fd447f013e055409575e5110da5468350e1e08a626c0db40cf2fa3b415dcd1",
       "module": "contributor__publication",
       "stories": [
         {
@@ -6695,15 +6695,15 @@
         },
         {
           "heading": "Story: Publish the build's template index with exact provenance",
-          "line": 259
+          "line": 266
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source",
-          "line": 371
+          "line": 378
         },
         {
           "heading": "Story: Publish the sitemap from the route list, the registry and the cycle index",
-          "line": 614
+          "line": 621
         }
       ],
       "rules": [
@@ -6760,7 +6760,7 @@
           ]
         },
         {
-          "heading": "Story: Serve a project's skills only while it is listed and cleared / Discovery leaves out a monthly pool configured at zero this month, a project paused at its intake cap or out of rotation, and a failed count read pauses nothing",
+          "heading": "Story: Serve a project's skills only while it is listed and cleared / Discovery leaves out a monthly pool its vaults do not fund this month, a project paused at its intake cap or out of rotation, and a failed count or funding read leaves out nothing",
           "line": 166,
           "definitions": [
             "MonthListing",
@@ -6768,7 +6768,7 @@
             "monthListingOf",
             "intakeListingOf",
             "lawNotListedProjectNotDiscovered",
-            "lawMonthListingFollowsTheRegistry",
+            "lawMonthListingFollowsThePoolListing",
             "lawPausedAtCapNotDiscovered",
             "lawFailedCountReadPausesNothing",
             "lawUnreadCountsPauseNothing",
@@ -6780,7 +6780,7 @@
         },
         {
           "heading": "Story: Serve a project's skills only while it is listed and cleared / Every artifact response is uncached, cross-origin readable, framed nowhere and has no body on HEAD",
-          "line": 228,
+          "line": 235,
           "definitions": [
             "ArtifactResponse",
             "handled",
@@ -6792,7 +6792,7 @@
         },
         {
           "heading": "Story: Publish the build's template index with exact provenance / The template index binds templateSha256 to the template, renderer and accepted-revision digests",
-          "line": 270,
+          "line": 277,
           "definitions": [
             "RevisionStatus",
             "SourceFile",
@@ -6813,7 +6813,7 @@
         },
         {
           "heading": "Story: Publish the build's template index with exact provenance / Only bytes equal to the build commit's tracked tree are labelled committed",
-          "line": 319,
+          "line": 326,
           "definitions": [
             "sourceStatus",
             "groupStatus",
@@ -6825,7 +6825,7 @@
         },
         {
           "heading": "Story: Publish the build's template index with exact provenance / The server renders only template files whose bytes match the index digest",
-          "line": 347,
+          "line": 354,
           "definitions": [
             "ServedTemplateFile",
             "maxTemplateFileBytes",
@@ -6836,7 +6836,7 @@
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source / Each global skill, its discovery copy, its index entry and llms.txt carry the same digest",
-          "line": 378,
+          "line": 385,
           "definitions": [
             "GlobalRole",
             "GlobalSource",
@@ -6865,7 +6865,7 @@
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source / llms.txt and skill-manifest.json state the build commit and its committed or working-tree status",
-          "line": 460,
+          "line": 467,
           "definitions": [
             "manifestStatus",
             "lawGlobalStatusIsExact",
@@ -6874,7 +6874,7 @@
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source / The bootstrap's renderer contract names files that exist byte-identical at the build commit",
-          "line": 485,
+          "line": 492,
           "definitions": [
             "guideRendererPaths",
             "globalSetPublishable",
@@ -6886,7 +6886,7 @@
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source / Protocol documents are generated from their one maintained source and historical protocol links stay immutable",
-          "line": 515,
+          "line": 522,
           "definitions": [
             "ProtocolDocument",
             "DocumentSource",
@@ -6901,7 +6901,7 @@
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source / Simulation samples cover listed, paused, restricted and unverified projects and committed and working-tree builds",
-          "line": 562,
+          "line": 569,
           "definitions": [
             "servedFacts",
             "knownValues",
@@ -6933,7 +6933,7 @@
         },
         {
           "heading": "Story: Publish the sitemap from the route list, the registry and the cycle index / The sitemap lists every fixed indexed page, each listed project and each published cycle, and no private route",
-          "line": 623,
+          "line": 630,
           "definitions": [
             "SitemapProject",
             "PublishedCycle",
@@ -6987,31 +6987,35 @@
         },
         {
           "target": "../frontend/poolListing.md",
-          "line": 170
+          "line": 171
+        },
+        {
+          "target": "../frontend/projections.md",
+          "line": 175
         },
         {
           "target": "../backend/mergeActivity.md",
-          "line": 176
+          "line": 183
         },
         {
           "target": "../backend/intakeCap.md",
-          "line": 177
+          "line": 184
         },
         {
           "target": "../backend/backlogRule.md",
-          "line": 180
+          "line": 187
         },
         {
           "target": "./skillAuthority.md",
-          "line": 327
+          "line": 334
         },
         {
           "target": "../app/index.md",
-          "line": 631
+          "line": 638
         },
         {
           "target": "../frontend/routes.md",
-          "line": 632
+          "line": 639
         }
       ]
     },
@@ -12650,35 +12654,41 @@
     },
     {
       "path": "spec/frontend/poolListing.md",
-      "sha256": "61c4f3cbe4ca51a47c1452627cf0c5e22112ef635f577a24cbece37a2485badb",
+      "sha256": "a9ca81ac23401d876dc6c83b86126bc58dfabe1efb6bc86b69e3a7e25dd45a95",
       "module": "frontend__poolListing",
       "stories": [
         {
-          "heading": "Story: List a monthly pool only in a month it has an amount",
-          "line": 23
+          "heading": "Story: List a monthly pool only in a month its vaults fund",
+          "line": 26
         },
         {
           "heading": "Story: Pick a project from the Featured and Community sections",
-          "line": 114
+          "line": 140
         }
       ],
       "rules": [
         {
-          "heading": "Story: List a monthly pool only in a month it has an amount / A monthly pool is listed only while this month's configured amount is positive",
-          "line": 28,
+          "heading": "Story: List a monthly pool only in a month its vaults fund / A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount",
+          "line": 32,
           "definitions": [
             "ListingFacts",
+            "fundingUsable",
+            "monthFunded",
             "listedThisMonth",
-            "lawFundingNeverChangesListing",
+            "lawFundedPoolIsListed",
+            "lawUnfundedCurrentReadLeaves",
+            "lawPromiseNeverLists",
+            "lawUnusableReadListsOnAmount",
             "lawZeroAmountLeaves",
             "lawOpenSecurityProgramStaysListed",
             "lawOtherRewardsStayListed",
-            "listingValues"
+            "listingValues",
+            "promiseValues"
           ]
         },
         {
-          "heading": "Story: List a monthly pool only in a month it has an amount / A project left out of the lists still opens by direct link and says why",
-          "line": 65,
+          "heading": "Story: List a monthly pool only in a month its vaults fund / A project left out of the lists still opens by direct link and says why",
+          "line": 91,
           "definitions": [
             "InstallNotice",
             "pausedInstallText",
@@ -12700,7 +12710,7 @@
         },
         {
           "heading": "Story: Pick a project from the Featured and Community sections / Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page",
-          "line": 116,
+          "line": 142,
           "definitions": [
             "HomeEntry",
             "noProjectsText",
@@ -12712,21 +12722,20 @@
             "inHomeSection",
             "showsNoProjects",
             "lawLoadingShowsNothing",
-            "lawSettledReadNeverChangesHome",
+            "lawUnfundedPoolLeavesHome",
             "lawEachCardIsInOneSection",
             "lawBountyCardsLeaveTheGrid",
             "lawUnplacedProjectsLeaveTheGrid",
             "lawHeldProjectLeavesHome",
             "lawUnlistedProjectLeavesHome",
             "entryValues",
-            "otherValues",
             "fundingReadValues",
             "shownCountValues"
           ]
         },
         {
           "heading": "Story: Pick a project from the Featured and Community sections / Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order",
-          "line": 184,
+          "line": 210,
           "definitions": [
             "HomeGroup",
             "HomeCard",
@@ -12755,43 +12764,47 @@
       "references": [
         {
           "target": "./projections.md",
-          "line": 5
+          "line": 6
         },
         {
           "target": "../backend/listing.md",
-          "line": 15
-        },
-        {
-          "target": "../contributor/publication.md",
           "line": 18
         },
         {
-          "target": "../backend/backlogRule.md",
+          "target": "../contributor/publication.md",
           "line": 21
         },
         {
-          "target": "../backend/intakeCap.md",
-          "line": 67
-        },
-        {
           "target": "../backend/backlogRule.md",
-          "line": 68
-        },
-        {
-          "target": "../backend/backlogRule.md",
-          "line": 120
-        },
-        {
-          "target": "../ui/pagination.md",
-          "line": 129
-        },
-        {
-          "target": "../backend/projects.md",
-          "line": 137
+          "line": 24
         },
         {
           "target": "./projections.md",
-          "line": 187
+          "line": 38
+        },
+        {
+          "target": "../backend/intakeCap.md",
+          "line": 93
+        },
+        {
+          "target": "../backend/backlogRule.md",
+          "line": 94
+        },
+        {
+          "target": "../backend/backlogRule.md",
+          "line": 146
+        },
+        {
+          "target": "../ui/pagination.md",
+          "line": 156
+        },
+        {
+          "target": "../backend/projects.md",
+          "line": 164
+        },
+        {
+          "target": "./projections.md",
+          "line": 213
         }
       ]
     },

@@ -1,4 +1,4 @@
-// spec/contributor/publication.md, "Discovery leaves out a monthly pool configured at zero this month, a project paused at its intake cap or out of rotation, and a failed count read pauses nothing"
+// spec/contributor/publication.md, "Discovery leaves out a monthly pool its vaults do not fund this month, a project paused at its intake cap or out of rotation, and a failed count or funding read leaves out nothing"
 
 lemma lawOutOfRotationPauses_ensures(cap: int)
   ensures (lawOutOfRotationPauses(cap) == true)
