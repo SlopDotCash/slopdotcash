@@ -137,6 +137,7 @@
     "./eslint": "./vibestack/eslint.ts",
     "./vite": "./vibestack/vite.ts",
     "./package.json": "./package.json",
+    "./util": "./vibestack/util.ts",
     "./design/tokens": "./vibestack/design/tokens.ts"
   },
   "publishConfig": {
@@ -155,6 +156,7 @@
       "./eslint": "./dist/eslint.js",
       "./vite": "./dist/vite.js",
       "./package.json": "./package.json",
+      "./util": "./dist/util.js",
       "./design/tokens": "./dist/design/tokens.js"
     }
   }

@@ -74,7 +74,7 @@ does not import React, and a UI package holds no business rules. A shared type l
 |---|---|
 | `pnpm dev` | Studio, and every package's `dev` script beside it |
 | `pnpm quick` | the fast local check: types, tests, ESLint and Stylelint, in every package |
-| `pnpm verify` | what CI runs: build, types, tests, browser tests, every `check`, lint, `pnpm analyze` over this project's packages, and `pnpm formal:check` |
+| `pnpm verify` | in one local run, everything CI checks: build, types, tests, browser tests, every `check`, lint, `pnpm analyze` over this project's packages, and `pnpm formal:check` |
 | `pnpm all <task>…` | one or more kinds of task in every package: `pnpm all build typecheck test` |
 | `pnpm test:browser` | the browser tests |
 | `pnpm test:models` | every workspace `check`: the root's, which is its owners' too, and Studio's |
@@ -378,8 +378,8 @@ against the installed binary. The task runner supplies the evaluator fingerprint
 to simulation-capable tests and selftests, leaving generation, builds and
 typechecks reusable before and after installation. Turbo passes `QUINT_HOME`
 to tasks so they use the selected evaluator. Its bytes determine the fingerprint.
-In CI, a Turborepo cache entry is
-kept for seven days after its last hit, which the run summary names.
+In CI, the default branch's `verify` job saves only the Turborepo entries its
+own run hit or wrote, which the run summary names.
 
 The shared Dafny library is a direct input of the tool package build and the
 Studio tests that run proofs. An edit to that library leaves application build
@@ -453,11 +453,15 @@ configured scopes are in `knip.config.js`, `.madgerc`, `.jscpd.json` and
 
 | When | Runs |
 |---|---|
-| Configured pull request and push triggers for `develop`, `staging` and `main` | Browser tests one package at a time, then the tests of `@repo/contracts`, `@repo/settlement` and `@repo/fees`, which start local chains, one package at a time, then `pnpm verify --concurrency=3 --continue=dependencies-successful --summarize`, which reuses both from Turborepo's local cache: build, types, tests, browser tests, all checks, formal inventory, ESLint, Stylelint, Knip, Madge, and jscpd |
-| Native contract checks | Forge formatting and size checks, Foundry tests and SMT checks, locked Cargo tests, and a separate reproducible Solana artifact build |
+| Configured pull request and push triggers for `develop`, `staging` and `main` | In parallel jobs: each workspace package's tests, each package's browser tests, types with ESLint, Stylelint, Knip, Madge, jscpd and the formal inventory, and the offline `workerd` deploy tests; then, after the tests, every check, as `pnpm all check --only` |
+| Native contract checks | Forge formatting and size checks and a separate reproducible Solana artifact build; the check's tests stage runs the Foundry tests, SMT checks and locked Cargo tests |
 | Nightly on the default branch | `pnpm all check --continue -- --nightly` runs every check fresh under the fixed nightly profile |
 
-Each row's budget is in [Seeds and budgets](#seeds-and-budgets). CI continues checks whose prerequisites pass. A failing
+Each row's budget is in [Seeds and budgets](#seeds-and-budgets). A package's tests or browser tests run only when
+`pnpm cli test-fingerprint <package>`, the fingerprint of what they read (`vibestack/util.ts`, `testInputs`), has no
+passing run in the GitHub cache. A run that passes saves the receipt Vitest wrote, or for browser tests a marker, under
+that fingerprint, and hands the receipts to the check, which reuses a receipt whose fingerprint matches as a pass and
+runs any other package's tests itself. The `ci passed` job fails unless every other job passed. CI continues checks whose prerequisites pass. A failing
 run keeps `test/counterexamples/` and `test/__traces__/`, where a broken
 exploration is, as an artifact.
 
@@ -474,7 +478,7 @@ The default branch's `verify` job publishes the pnpm store after the frozen
 install. Verification jobs can restore it by the same lockfile key; publication
 jobs restore no cache. This store holds public packages only because fork pull
 requests can read it.
-Turborepo shares task results through the private Cloudflare/R2 cache.
+Turborepo shares task results through a remote cache only where `TURBO_TOKEN` is set; otherwise through the GitHub cache.
 The task entry point disables Turbo telemetry. Each `selftest:tools` task waits for the root and
 Studio test tasks so those integration journeys do not compete with it.
 Canonical hosted verification installs the headless shell for Playwright.
@@ -483,21 +487,18 @@ replay. The nightly check and other setup paths that need both browsers install 
 setup.
 Pull requests read shared results; only branch pushes receive the publishing
 credential, protected by the `turbo-cache-publish` environment's branch
-policy. A pull request keeps its own Turborepo results in the GitHub cache
-instead, which only that pull request reads, so its next push reuses them. Newer commits replace an older run of the same pull request. A branch push
-without a remote cache token also restores and saves its GitHub-local cache.
+policy. Only a push to the default branch saves the spec cache and Turborepo's GitHub-local cache, which every
+branch and pull request can read; a pull request or another branch saves only its small test receipts, so the
+repository stays under GitHub's 10 GB cache limit. Newer commits replace an older run of the same pull request.
 Trusted publication jobs skip dependency and task-cache restoration.
-The standalone native contract job invokes the same package test script
+The standalone native contract job checks formatting and bytecode sizes
 with its native toolchain. Its setup omits application dependencies, browser
 tools and the formal model toolchain. Turborepo's native contract build and
 test tasks use contract inputs; the TypeScript contract harness still
 depends on generated models. Settlement and fee bundles keep their workspace
 build dependencies without compiling the native contracts. Their tests
 still build the native artifacts and track the contracts workspace inputs.
-A job restores only the Turborepo results a job of its name saved.
-Attempt-one pull requests that GitHub confirms are closed skip late spec and
-Turbo cache uploads. Open requests, reruns, branch pushes and inconclusive
-lookups keep the ordinary publication path.
+A job restores the Turborepo results a job of its name saved, else those of the default branch's `verify` job.
 Pushes to one branch run one at a time. A run that has started finishes and
 shares its completed tasks through the cache, and the newest pushed commit
 replaces any run still waiting. Re-run a specific commit when you need the
