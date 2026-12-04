@@ -34,6 +34,13 @@ interface Answer {
   readonly cache: string | null
 }
 
+interface MethodAnswer {
+  readonly status: number
+  readonly body: unknown
+  readonly allow: string | null
+  readonly cache: string | null
+}
+
 interface OperatorEnv extends ReservedAwardFeedVars {
   readonly SLOP_DB: D1Database
   readonly ASSETS: Fetcher
@@ -71,6 +78,7 @@ service Public {
   readonly outbound: ReadonlyArray<string>
   read(tier: Tier, path: string, headers?: Readonly<Record<string, string>>): Answer!!
   readImports(path: string, headers?: Readonly<Record<string, string>>): Answer!!
+  otherMethod(method: string, path: string, headers?: Readonly<Record<string, string>>): MethodAnswer!!
   readDeposits(tier: Tier, path: string): Funders!!
 }
 
@@ -198,6 +206,24 @@ const seed = [
   pledge("pledged", pledgedVault, "2026-12", "0", 1),
   pledge("eliza", vault, "2026-11", "5", 1),
   sql`INSERT INTO payment_chain_cursors (project_id, network, position, synced_at) VALUES ('eliza', 'base-mainnet', '12345', '2026-11-17T11:50:00.000Z')`,
+  sql`INSERT INTO wallet_claims (id, github_user_id, github_login, wallet_address, source, issue_repository, issue_number, source_body_sha256, observed_at, record_sha256, supersedes_claim_id, created_at, chain)
+    VALUES ('claim-103-solana', '103', 'carol', 'SolanaWallet1031111111111111111111111111111', 'd1_registry', NULL, NULL, ${digest("e")}, '2026-11-01T00:00:00.000Z', ${digest("f")}, NULL, '2026-11-01T00:00:00.000Z', 'solana')`,
+  sql`INSERT INTO payment_wallet_challenges (id, claim_id, github_user_id, message, expires_at, consumed_at)
+    VALUES ('challenge-103', 'claim-103-solana', '103', 'authorize', '2026-11-02T00:00:00.000Z', '2026-11-01T00:00:00.000Z')`,
+  sql`INSERT INTO payment_wallet_authorizations (claim_id, github_user_id, authorized_at, challenge_id, signature)
+    VALUES ('claim-103-solana', '103', '2026-11-01T00:00:00.000Z', 'challenge-103', 'sig')`,
+  sql`INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction)
+    VALUES ('s1', 'solana-proj', '103', 'solana-mainnet', 'solana', 'SolanaVault11111111111111111111111111111111', 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 6, '1000000', '20000', ${digest("1")}, 'reserved', '2026-11-01T00:00:00.000Z', NULL)`,
+  sql`INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction)
+    VALUES ('s2', 'solana-proj', '103', 'solana-mainnet', 'solana', 'SolanaVault11111111111111111111111111111111', 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 6, '1000000', '20000', ${digest("2")}, 'reserved', '2026-11-01T00:00:00.000Z', NULL)`,
+  sql`INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction)
+    VALUES ('s3', 'solana-proj', '103', 'solana-mainnet', 'solana', 'SolanaVault11111111111111111111111111111111', 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', 6, '1000000', '20000', ${digest("3")}, 'reserved', '2026-11-01T00:00:00.000Z', NULL)`,
+  sql`INSERT INTO payment_outbox (obligation_id, state, lease_token, lease_until, updated_at) VALUES ('s1', 'submitted', NULL, NULL, '2026-11-01T00:00:00.000Z')`,
+  sql`INSERT INTO payment_outbox (obligation_id, state, lease_token, lease_until, updated_at) VALUES ('s2', 'ready', NULL, NULL, '2026-11-01T00:00:00.000Z')`,
+  sql`INSERT INTO payment_outbox (obligation_id, state, lease_token, lease_until, updated_at) VALUES ('s3', 'ready', NULL, NULL, '2026-11-01T00:00:00.000Z')`,
+  sql`INSERT INTO payment_attempts (id, obligation_id, claim_id, created_at, transaction_id, state) VALUES ('a1', 's1', 'claim-103-solana', '2026-11-01T00:00:00.000Z', 'sig-submitted', 'submitted')`,
+  sql`INSERT INTO payment_attempts (id, obligation_id, claim_id, created_at, transaction_id, state) VALUES ('a2', 's2', 'claim-103-solana', '2026-11-01T00:00:00.000Z', 'sig-finalized', 'finalized')`,
+  sql`INSERT INTO payment_attempts (id, obligation_id, claim_id, created_at, transaction_id, state) VALUES ('a3', 's3', 'claim-103-solana', '2026-11-01T00:00:00.000Z', 'sig-failed', 'failed')`,
 ]
 
 const linkedVault = `0x${"c".repeat(40)}`
@@ -270,12 +296,20 @@ const Started = Layer.effect(Public, effect {
     const body: unknown = try orDie(Effect.try(() => text === "" ? null : JSON.parse(text) as unknown))
     return { status: response.status, body, cache: response.headers.get("cache-control") } satisfies Answer
   }
+  const otherMethod = (method: string, path: string, headers: Readonly<Record<string, string>> = {}) => effect {
+    const request = try orDie(Effect.try(() => new WebRequest(`https://slop.test${path}`, { method, headers })))
+    const response = try promise(() => sites.production.fetch(request as unknown as globalThis.Request, {}, context))
+    const text = try promise(() => response.text())
+    const body: unknown = text === "" ? null : try orDie(Effect.try(() => JSON.parse(text) as unknown))
+    return { status: response.status, body, allow: response.headers.get("allow"), cache: response.headers.get("cache-control") } satisfies MethodAnswer
+  }
   return {
     reads,
     imports,
     outbound,
     read: (tier, path, headers = {}) => answered(sites[tier], path, headers),
     readImports: (path, headers = {}) => answered(importSite, path, headers),
+    otherMethod,
     readDeposits: (tier, path) => effect {
       const request = try orDie(Effect.try(() => new WebRequest(`https://slop.test${path}`, { method: "GET" })))
       const response = try promise(() => depositSites[tier].fetch(request as unknown as globalThis.Request, {}, context))
@@ -350,7 +384,7 @@ const pledgedFunding = { projectId: "pledged", vaults: [{ network: "base-mainnet
 ] }] }
 
 layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
-  it.effect(`Public payment reads serve only stored records, never reach a chain during an RPC outage, and link a paid award to its month under either 2% rounding of the same gross (spec/settlement/publicRecords.md, "Public vault payments are paged at most 100 per page under a frozen upper bound"; spec/settlement/publicRecords.md, "A paid row is published only with its finalized payment event"; spec/settlement/money.md, "The legacy floor fee is exactly one base unit below the ordinary fee when 50 does not divide the gross, and equal to it otherwise"; spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"; spec/settlement/vaultSnapshots.md, "A failed refresh keeps the last totals marked stale"; spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/settlement/monthPledges.md, "Pool funding serves a vault's open total, or none without pledge support, with its pledges above zero from the previous UTC month on and every one still open")`, () => effect {
+  it.effect(`Public payment reads serve only stored records, never reach a chain during an RPC outage, and link a paid award to its month under either 2% rounding of the same gross (spec/settlement/publicRecords.md, "Public vault payments are paged at most 100 per page under a frozen upper bound"; spec/settlement/publicRecords.md, "A paid row is published only with its finalized payment event"; spec/settlement/money.md, "The legacy floor fee is exactly one base unit below the ordinary fee when 50 does not divide the gross, and equal to it otherwise"; spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"; spec/settlement/vaultSnapshots.md, "A failed refresh keeps the last totals marked stale"; spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/settlement/monthPledges.md, "Pool funding serves a vault's open total, or none without pledge support, with its pledges above zero from the previous UTC month on and every one still open"; spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes")`, () => effect {
     const site = try Public
     const reads = {
       all: try site.read("production", "/api/v1/payments/vault-payments"),
@@ -435,8 +469,49 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     }
     const accountMonths = (body: unknown) => (body as { readonly payments: ReadonlyArray<{ readonly id: string; readonly contributionMonth: string | null }> }).payments.map((payment) => [payment.id, payment.contributionMonth])
     try same([accountMonths(linkedAccounts.floor.body), accountMonths(linkedAccounts.mismatch.body)], [[["m5", "2026-11"]], [["m6", null]]])
+    const solanaAccount = try site.read("production", "/api/v1/payments/me", { "x-test-github-id": "103" })
+    const solanaPayments = (solanaAccount.body as { readonly payments: ReadonlyArray<{ readonly id: string; readonly bindingStatus?: string; readonly deliveryState: string }> }).payments
+    try same([...solanaPayments].sort((left, right) => left.id.localeCompare(right.id)).map((payment) => [payment.id, payment.bindingStatus ?? null, payment.deliveryState]), [["s1", "pending", "submitted"], ["s2", "finalized", "ready"], ["s3", null, "ready"]])
     const shown = reads.vault.body as { snapshots: ReadonlyArray<{ network: string; freeBalance: string | null }>; staleAfterMs: number; servedAt: string }
     try same([shown.snapshots.map((row) => [row.network, row.freeBalance]), shown.staleAfterMs, shown.servedAt], [[["base-mainnet", "7000000"]], 1_800_000, "2026-11-17T12:00:00.000Z"])
+    const fundingPut = try site.otherMethod("PUT", "/api/v1/pool-funding")
+    const fundingOptions = try site.otherMethod("OPTIONS", "/api/v1/pool-funding")
+    const fundingHead = try site.otherMethod("HEAD", "/api/v1/pool-funding")
+    try same(
+      [[fundingPut.status, fundingPut.allow, fundingPut.cache, fundingPut.body], [fundingOptions.status, fundingOptions.allow], [fundingHead.status, fundingHead.allow, fundingHead.cache, fundingHead.body]],
+      [[405, "GET, HEAD", "public, max-age=60, s-maxage=60", { error: "method_not_allowed" }], [405, "GET, HEAD"], [200, null, "public, max-age=60, s-maxage=60", null]],
+    )
+    const otherPublicReads = [
+      ["PUT", "/api/v1/payments/received"],
+      ["POST", "/api/v1/payments/vault-payments"],
+      ["DELETE", "/api/v1/payments/projects/eliza/vault-payments"],
+      ["PATCH", "/api/v1/payments/actors/101/vault-payments"],
+      ["PUT", "/api/v1/payments/projects/eliza/direct-transfers"],
+      ["POST", "/api/v1/payments/actors/101/direct-transfers"],
+      ["OPTIONS", "/api/v1/payments/projects/eliza/totals"],
+      ["DELETE", "/api/v1/payments/projects/eliza/vault"],
+      ["PATCH", "/api/v1/payments/projects/eliza/deposits"],
+    ] as const
+    const otherPublicReadCaches = [
+      "public, max-age=60, s-maxage=60, stale-while-revalidate=600",
+      "private, no-store",
+      "private, no-store",
+      "private, no-store",
+      "private, no-store",
+      "private, no-store",
+      "private, no-store",
+      reads.vault.cache,
+      reads.vault.cache,
+    ]
+    const sameOriginJsonHeaders = { origin: "https://slop.test", "content-type": "application/json" } as const
+    const otherPublicReadAnswers: Array<[number, string | null, string | null, unknown]> = []
+    for (const [method, path] of otherPublicReads) {
+      const answer = try site.otherMethod(method, path, method === "OPTIONS" ? {} : sameOriginJsonHeaders)
+      otherPublicReadAnswers.push([answer.status, answer.allow, answer.cache, answer.body])
+    }
+    try same(otherPublicReadAnswers, otherPublicReadCaches.map((cache) => [405, "GET, HEAD", cache, { error: "method_not_allowed" }]))
+    const crossOriginDelete = try site.otherMethod("DELETE", "/api/v1/payments/projects/eliza/vault", { origin: "https://slop.test" })
+    try same([crossOriginDelete.status, crossOriginDelete.allow, crossOriginDelete.cache, crossOriginDelete.body], [403, null, "private, no-store", { error: "origin_forbidden" }])
     const received = reads.received.body as { contributors: unknown; totals: unknown; generatedAt: string }
     try same([reads.received.cache, received.contributors, received.totals], [
       "public, max-age=60, s-maxage=60, stale-while-revalidate=600",
@@ -589,7 +664,7 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     const head = try operatorAsk(site.imports, path, { ...options, method: "HEAD" })
     try same([head.status, head.body], [200, null])
     const post = try operatorAsk(site.imports, path, { ...options, method: "POST" })
-    try same([post.status, post.body], [405, { error: "method_not_allowed" }])
+    try same([post.status, post.body, post.headers.find(([name]) => name === "allow")?.[1] ?? null], [405, { error: "method_not_allowed" }, "GET, HEAD"])
   })
 
   it.effect('A disclosure import is idempotent, and a contradicting disclosure or a README wallet observation it cannot write fails the whole import and writes nothing (spec/settlement/directTransfers.md, "An identical import is a no-op and a contradicting one fails the whole import")', () => effect {

@@ -8,12 +8,13 @@ import type { Revision } from "../src/kernels/records/canonical.ts"
 import { batchDigest } from "../src/kernels/records/ids.vibe"
 import { valueHistoryPage, workUnitHistoryPage } from "../src/collect/feeds/value.vibe"
 import { type SourceAudit, digestText } from "../src/corrections/reviewed/packet.vibe"
-import { type PacketManifest, type PacketStorage, gitLine } from "../src/corrections/reviewed/transport.vibe"
+import { type PacketManifest, type PacketStorage, decryptPacketObject, encryptPacketObject, gitLine } from "../src/corrections/reviewed/transport.vibe"
 import type { HistoricalAssessmentCatalog } from "../src/corrections/reviewed/audit/catalog.vibe"
 import { type HistoricalAssessmentReceipt, canonicalJson } from "../src/corrections/reviewed/audit/reconcile.vibe"
 import { historicalClosedContextBindings } from "../src/corrections/reviewed/replay/bindings.vibe"
 import { historicalAssessmentTransport } from "../src/corrections/reviewed/replay/history.vibe"
-import { type HistoricalReplayReceipt, readTrustedHistoricalReplay, workflowPath } from "../src/corrections/reviewed/replay/receipt.vibe"
+import { type HistoricalReplayReceipt, readTrustedHistoricalReplay, readTrustedSlopOctoberReplay, replayReceipt, workflowPath } from "../src/corrections/reviewed/replay/receipt.vibe"
+import { archiveOrdinaryCut, archiveOrdinarySummary, archivedOrdinaryNativeDigest } from "../src/corrections/reviewed/replay/archivedOrdinary.ts"
 import { readHistoricalReplayReview, stageHistoricalReplayReview } from "../src/corrections/reviewed/replay/review.vibe"
 import { type ReplayContext, assertRemovedMergeGroupsPreserved, sourceAuditSha256, verifyHistoricalValueReplay } from "../src/corrections/reviewed/replay/value.vibe"
 import { reviewed } from "../src/programs/reviewed.vibe"
@@ -121,7 +122,7 @@ function actionsApi(sourceCommit: string, archive: Uint8Array, seen: string[], o
   })
 }
 
-function environment(sourceCommit: string, token = "replay-token") {
+function environment(sourceCommit: string, token = "replay-token", callerWorkflow = workflowPath) {
   return ConfigProvider.layer(ConfigProvider.fromUnknown({
     GITHUB_REPOSITORY: repository,
     GITHUB_REPOSITORY_ID: "100",
@@ -129,10 +130,12 @@ function environment(sourceCommit: string, token = "replay-token") {
     GITHUB_ACTIONS: "true",
     GITHUB_EVENT_NAME: "workflow_dispatch",
     GITHUB_REF: "refs/heads/main",
-    GITHUB_WORKFLOW_REF: `${repository}/${workflowPath}@refs/heads/main`,
+    GITHUB_WORKFLOW_REF: `${repository}/${callerWorkflow}@refs/heads/main`,
     GITHUB_WORKFLOW_SHA: sourceCommit,
     GITHUB_SHA: sourceCommit,
     HISTORICAL_REPLAY_ACTIONS_TOKEN: token,
+    OCTOBER_PROJECT: "slopdotcash",
+    OCTOBER_GITHUB_READ_TOKEN: token,
     PATH: "/usr/bin:/bin",
   }))
 }
@@ -232,6 +235,72 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, systemGit), { excludeTestSer
     try same([otherQualification, unstaged], ["Historical replay review differs from the trusted receipt", "Historical replay receipt has no private review manifest"])
   })
 
+  it.effect('An archived ordinary handoff binds the exact replay cut and immutable winner rows (spec/points/assessmentAudit.md, "A replay qualifies only an exact merged scope, and its private review is staged only on request after exact readback")', () => effect {
+    const ciphertext = new Map<string, Uint8Array>()
+    const key = new Uint8Array(32).fill(5)
+    const storage = {
+      check: (_create: boolean) => effect {},
+      get: (manifest: PacketManifest, suffix: string) => effect {
+        const frame = ciphertext.get(suffix)
+        return frame === undefined ? null : try decryptPacketObject(JSON.stringify(manifest), suffix, frame, key)
+      },
+      putExact: (manifest: PacketManifest, suffix: string, bytes: Uint8Array) => effect {
+        ciphertext.set(suffix, try encryptPacketObject(JSON.stringify(manifest), suffix, bytes, key))
+      },
+    }
+    const sourceAudit = { ...audit, repository: "SlopDotCash/slopdotcash", repositoryNodeId: "R_kgDOTqq9PQ" }
+    const base = { ...receiptOf("c".repeat(40)), projectId: "slopdotcash", sourceRepositoryNodeId: sourceAudit.repositoryNodeId,
+      sourceDigest: digestText(sourceAudit), status: "requires-value-replay" as const }
+    const nativeEvidence = [{ id: "PR_archived", actorId: "U_actor", eventNodeId: "ME_event", eventSha256: "a".repeat(64),
+      nativeProofSha256: "b".repeat(64), acceptedDeltaSha256: "c".repeat(64), submitted: ["b".repeat(40)] }]
+    const proof = { scope: try Effect.try(() => archiveOrdinaryCut(base)), nativeEvidence,
+      nativeEvidenceSha256: try Effect.try(() => archivedOrdinaryNativeDigest(nativeEvidence)), sources: [
+      { id: "PR_archived", number: 1792, headSha: "b".repeat(40), acceptedSha: "c".repeat(40), mergedAt: "2026-10-30T01:00:00.000Z",
+        winners: [{ key: "c".repeat(64), revisionId: "d".repeat(64) }] },
+    ] }
+    const review = { sourceAudit, valueSnapshot: { ledger: [] }, valueKeys: [] as string[], qualificationSha256: "e".repeat(64), archivedOrdinary: proof }
+    const manifest = try stageHistoricalReplayReview(review, storage)
+    const receipt = { ...base, replay: { ...base.replay, snapshotSha256: digestText(review.valueSnapshot), privateReviewManifest: manifest,
+      archivedOrdinary: try Effect.try(() => archiveOrdinarySummary(proof)) } }
+    const read = try replayReceipt(textBytes(JSON.stringify(receipt)), base.sourceCommit)
+    const bytes = try readHistoricalReplayReview(read, storage)
+    try same((try Effect.try(() => JSON.parse(new TextDecoder().decode(bytes)) as unknown)), { schemaVersion: "slop-historical-replay-review-v1", ...review })
+    const stale = readHistoricalReplayReview({ ...read, jointThrough: read.jointThrough + 1 }, storage) catch effect (failure) => messageOf(failure)
+    const wrongProof = readHistoricalReplayReview({ ...read, replay: { ...read.replay,
+      archivedOrdinary: { evidenceSha256: "f".repeat(64), sources: proof.sources } } }, storage) catch effect (failure) => messageOf(failure)
+    const crossProject = replayReceipt(textBytes(JSON.stringify({ ...receipt, projectId: "eliza" })), base.sourceCommit) catch effect (failure) => messageOf(failure)
+    try same([stale, wrongProof, crossProject], ["Historical replay review differs from the trusted receipt",
+      "Historical replay review differs from the trusted receipt", "Invalid historical replay evidence"])
+  })
+
+
+  it.effect('October reads archive evidence only from the exact trusted historical workflow attempt (spec/points/assessmentAudit.md, "A replay qualifies only an exact merged scope, and its private review is staged only on request after exact readback")', () => effect {
+    const sourceCommit = try gitLine(["rev-parse", "HEAD"], "checkout unavailable")
+    const base = receiptOf(sourceCommit)
+    const manifest = try stageHistoricalReplayReview({ sourceAudit: audit, valueSnapshot: { ledger: [] }, valueKeys: [], qualificationSha256: "e".repeat(64) }, memoryStorage(new Map()))
+    const receipt = { ...base, projectId: "slopdotcash", sourceRepositoryNodeId: "R_kgDOTqq9PQ", replay: { ...base.replay,
+      privateReviewManifest: manifest, archivedOrdinary: { evidenceSha256: "b".repeat(64), sources: [
+        { id: "PR_archive", number: 1792, headSha: "d".repeat(40), acceptedSha: "e".repeat(40), mergedAt: "2026-10-30T03:01:43.000Z",
+          winners: [{ key: "c".repeat(64), revisionId: "d".repeat(64) }] },
+      ] } } }
+    const blob = zipOf("receipt.json", textBytes(JSON.stringify(receipt)))
+    const seen: string[] = []
+    const reference = { runId: 41, attempt: 2, artifactId: 77, qualificationSha256: "e".repeat(64) }
+    provide environment(sourceCommit, "october-token", ".github/workflows/october-rewards.yml"), HttpClient.HttpClient = actionsApi(sourceCommit, blob, seen) {
+      try same(try readTrustedSlopOctoberReplay(reference, sourceCommit), receipt)
+      const mismatch = readTrustedSlopOctoberReplay({ ...reference, qualificationSha256: "7".repeat(64) }, sourceCommit) catch effect (failure) => messageOf(failure)
+      try same(mismatch, "Invalid historical replay evidence")
+    }
+    try same(seen.filter((row) => row === "GET https://blob.example/receipt.zip").length, 2)
+    const refused: string[] = []
+    provide environment(sourceCommit), HttpClient.HttpClient = actionsApi(sourceCommit, blob, refused) {
+      const wrongCaller = readTrustedSlopOctoberReplay(reference, sourceCommit) catch effect (failure) => messageOf(failure)
+      try same(wrongCaller, "Invalid historical replay evidence")
+    }
+    try same(refused, [])
+  })
+
+
   it.effect('A replay reads assessment history only from the frozen catalog (spec/points/assessmentAudit.md, "A replay qualifies only an exact merged scope, and its private review is staged only on request after exact readback")', () => effect {
     const forwarded: string[] = []
     const network = Layer.succeed(HttpClient.HttpClient, HttpClient.make((request) => {
@@ -272,6 +341,26 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, systemGit), { excludeTestSer
     const byNumber = assertRemovedMergeGroupsPreserved([revision("r2", "PR_new", `https://github.com/${repository}/pull/9`)], held, new Map()) catch effect (failure) => messageOf(failure)
     const byDecision = assertRemovedMergeGroupsPreserved([revision("r3", "PR_new", `https://github.com/${repository}/pull/11`, `value:${digestA}`)], held, new Map()) catch effect (failure) => messageOf(failure)
     try same([byNumber, byDecision], ["Historical Points change would alter a retained removed-merge group", "Historical Points change would alter a retained removed-merge group"])
+  })
+
+  it.effect('An assessment receipt hashes a canonical encoding: keys sort by UTF-16 code units, undefined entries are omitted and undefined array elements become null (spec/points/assessmentAudit.md, "A replay qualifies only an exact merged scope, and its private review is staged only on request after exact readback")', () => effect {
+    const sparse: unknown[] = [1]
+    sparse[2] = 3
+    const encoded = canonicalJson({ a: 1, B: 2, _: 3, omitted: undefined, list: [1, undefined, 2], sparse })
+    try same(
+      {
+        encoded,
+        parsed: try Effect.try(() => JSON.parse(encoded) as unknown),
+        sameWithoutUndefined: canonicalJson({ a: 1, skipped: undefined }) === canonicalJson({ a: 1 }),
+        topLevelDistinct: canonicalJson(undefined) !== canonicalJson(null),
+      },
+      {
+        encoded: '{"B":2,"_":3,"a":1,"list":[1,null,2],"sparse":[1,null,3]}',
+        parsed: { B: 2, _: 3, a: 1, list: [1, null, 2], sparse: [1, null, 3] },
+        sameWithoutUndefined: true,
+        topLevelDistinct: true,
+      },
+    )
   })
 
   it.effect('The points publisher refuses a replay and names the slopbot entry; a review retrieval needs an exact receipt and output (spec/points/assessmentAudit.md, "A replay qualifies only an exact merged scope, and its private review is staged only on request after exact readback")', () => effect {

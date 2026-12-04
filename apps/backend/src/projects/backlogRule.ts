@@ -29,7 +29,7 @@ export interface BacklogProjectManifest {
   readonly id?: string;
   readonly status?: string;
   readonly listingTier?: string;
-  readonly reward?: { readonly kind?: string; readonly monthlyCapMinor?: string } | null;
+  readonly reward?: { readonly kind?: string; readonly monthlyCapMinor?: string; readonly cycleCaps?: ReadonlyArray<{ readonly cycleId?: string; readonly monthlyCapMinor?: string }> | null } | null;
   readonly securityBounty?: { readonly rewardMode?: string } | null;
   readonly slopbot?: BacklogSlopbotSettings | null;
 }
@@ -61,23 +61,30 @@ function isInstant(value: unknown): value is string {
   );
 }
 
-export function securityOnly(project: BacklogProjectManifest | null | undefined): boolean {
+function configuredMonthlyCapMinor(project: BacklogProjectManifest | null | undefined, nowMs: number): string | undefined {
+  const reward = project?.reward;
+  if (reward === undefined || reward === null) return undefined;
+  const month = new Date(nowMs).toISOString().slice(0, 7);
+  return reward.cycleCaps?.find((cap) => cap.cycleId === month)?.monthlyCapMinor ?? reward.monthlyCapMinor;
+}
+
+export function securityOnly(project: BacklogProjectManifest | null | undefined, nowMs: number): boolean {
   const program = project?.securityBounty;
   return (
     program !== undefined
     && program !== null
-    && (program.rewardMode === "bounty-only" || project?.reward?.monthlyCapMinor === "0")
+    && (program.rewardMode === "bounty-only" || configuredMonthlyCapMinor(project, nowMs) === "0")
   );
 }
 
-export function backlogJudged(project: BacklogProjectManifest | null | undefined): boolean {
+export function backlogJudged(project: BacklogProjectManifest | null | undefined, nowMs: number): boolean {
   return (
     project !== undefined
     && project !== null
     && project.status === "active"
     && project.listingTier !== "retired"
     && project.reward?.kind === "monthly-pool"
-    && !securityOnly(project)
+    && !securityOnly(project, nowMs)
   );
 }
 
@@ -123,7 +130,7 @@ function daysSince(iso: string | null, nowMs: number): number | null {
 }
 
 export function backlogState(project: BacklogProjectManifest | null | undefined, rows: ReadonlyArray<BacklogCountRow> | undefined, nowMs: number): BacklogState {
-  const judged = backlogJudged(project);
+  const judged = backlogJudged(project, nowMs);
   const figures = judged ? backlogFigures(rows, nowMs) : null;
   const sinceMerge = figures === null ? null : daysSince(figures.lastMergedAt, nowMs);
   let reason: BacklogReason = null;

@@ -60,10 +60,10 @@ export function ProjectStep({ proposal: p, picker, branches, branchesLoading, ex
   const branchOptions =
     branches.length > 0
       ? [...(branches.includes(p.integrationBranch) ? [] : [["", "Select a branch"] as const]), ...branches.map((branch) => [branch, branch] as const)]
-      : [["", branchesLoading ? "Loading branches…" : "Choose a repository"] as const];
+      : [["", "Choose a repository"] as const];
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid items-start gap-4 sm:grid-cols-[2fr_1fr]">
+      <div className="grid items-start gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         {picker}
         <SelectField
           label="Integration branch"
@@ -71,11 +71,12 @@ export function ProjectStep({ proposal: p, picker, branches, branchesLoading, ex
           value={branches.includes(p.integrationBranch) ? p.integrationBranch : ""}
           options={branchOptions}
           disabled={branches.length === 0}
+          loading={branchesLoading ? "Loading branches" : undefined}
           error={branches.length > 0 ? shown("integrationBranch") : undefined}
           onChange={(value) => onChange("integrationBranch", value)}
         />
       </div>
-      <div className="grid grid-cols-[auto_1fr] items-center gap-4">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-4">
         <ProjectImageField key={imageKey} ownerLogin={p.stewardLogin} value={p.image} onChange={(value) => onChange("image", value)} />
         {text({ field: "name", label: "Project name" })}
       </div>

@@ -2,7 +2,7 @@
 import type { DirectTransfer, PublicVaultPayment } from "@repo/settlement/client";
 import { parseBaseUnits } from "@repo/settlement/kernels/amounts";
 import { isNetworkKey, NETWORKS } from "@repo/settlement/kernels/networks";
-import { Button, cn, ExternalLink, NetworkMark, Spinner, Status } from "@repo/ui";
+import { Button, cn, ExternalLink, focusRing, NetworkMark, Skeleton, Status, target } from "@repo/ui";
 import { ExternalLink as ExternalLinkIcon, RotateCcw } from "lucide-react";
 import { Fragment, type ReactNode, useState } from "react";
 import type { ReadStatus } from "../../../gen/frontend__requests.ts";
@@ -110,11 +110,11 @@ function directEntry(payment: DirectTransfer, nameOf: ProfilePaymentsProps["name
         }
         action={
           href ? (
-            <ExternalLink href={href} className={linkClass} label="Transaction">
+            <ExternalLink href={href} className={cn(focusRing, linkClass, target, "inline-flex items-center justify-center rounded-sm")} label="Transaction">
               <ExternalLinkIcon aria-hidden className="size-4" />
             </ExternalLink>
           ) : (
-            <a href={`/projects/${payment.projectId}/funding`} className={linkClass} aria-label="Funding record" title="Funding record">
+            <a href={`/projects/${payment.projectId}/funding`} className={cn(focusRing, linkClass, target, "inline-flex items-center justify-center rounded-sm")} aria-label="Funding record" title="Funding record">
               <ExternalLinkIcon aria-hidden className="size-4" />
             </a>
           )
@@ -136,7 +136,7 @@ function Notices({ direct, vault }: Pick<ProfilePaymentsProps, "direct" | "vault
       </p>
     );
   }
-  return pending.has(direct.status) || pending.has(vault.status) ? <Spinner label="Loading payments" /> : null;
+  return null;
 }
 
 /** One record list keeping archived awards, direct transfers and vault payments distinct, with the money received over all time. */
@@ -146,6 +146,7 @@ export function ProfilePayments({ cycles, githubId, direct, vault, nameOf, nowMs
   const vaultRows = settled.has(vault.status) ? (vault.value ?? []) : undefined;
   const total = githubId === undefined ? undefined : moneyReceived({ tier, cycles, direct: directRows, vault: vaultRows });
   const failed = githubId === undefined || !(settled.has(direct.status) || pending.has(direct.status)) || !(settled.has(vault.status) || pending.has(vault.status));
+  const loading = githubId !== undefined && !failed && (cycles === undefined || pending.has(direct.status) || pending.has(vault.status));
   const entries = [
     ...(cycles ?? []).map((share) => cycleEntry(share, nameOf, nowMs)),
     ...(directRows ?? []).map((payment) => directEntry(payment, nameOf)),
@@ -163,18 +164,20 @@ export function ProfilePayments({ cycles, githubId, direct, vault, nameOf, nowMs
               —
             </span>
           ) : (
-            <Spinner label="Loading" />
+            <Skeleton label="Loading" className="h-8 w-32" />
           )}
         </strong>
         Received
       </p>
       {githubId === undefined ? null : <Notices direct={direct} vault={vault} />}
       {entries.length > 0 ? (
-        <ul className="flex flex-col divide-y divide-border">
+        <ul data-ui-reveal="" className="flex flex-col divide-y divide-border">
           {(showAll ? entries : entries.slice(0, shownRecords)).map((entry) => (
             <Fragment key={entry.id}>{entry.content}</Fragment>
           ))}
         </ul>
+      ) : loading ? (
+        <Skeleton shape="list" count={2} label="Loading payments" />
       ) : directRows !== undefined && vaultRows !== undefined ? (
         <p className="text-muted-foreground">None yet</p>
       ) : null}

@@ -20,7 +20,7 @@ export type DataStateProps = ComponentProps<"div"> & {
   onRetry?: () => void;
   /** The accessible name of the retry control. */
   retryLabel?: string;
-  /** The shape of the rows while they load; three lines by default. */
+  /** The shape of the rows while they load, such as a `Skeleton` of a table; three lines by default. */
   skeleton?: ReactNode;
   /** The one control that fills an empty read, such as a `Button` that creates the first row. */
   emptyAction?: ReactNode;
@@ -45,7 +45,7 @@ export function DataState({ status, children, onRetry, retryLabel = "Retry", ske
     : null;
   const notice =
     status === "Current" ? null : status === "Loading" ? (
-      <Status presentation={presentation} />
+      <span className="sr-only">{presentation.label}</span>
     ) : status === "Empty" ? (
       <EmptyState title={presentation.label} icon={<StatusIcon icon={presentation.icon} className="size-6" />}>{emptyAction}</EmptyState>
     ) : stale ? (
@@ -62,9 +62,9 @@ export function DataState({ status, children, onRetry, retryLabel = "Retry", ske
     );
   return (
     <div className={cn("flex flex-col gap-4", className)} {...props}>
-      <div aria-live={politeness[readAnnouncement(status)]}>{notice}</div>
-      {status === "Loading" && (skeleton ?? [0, 1, 2].map((line) => <Skeleton key={line} />))}
-      {readShowsRows(status) && children}
+      <div aria-live={politeness[readAnnouncement(status)]} className={notice && status !== "Loading" ? undefined : "sr-only"}>{notice}</div>
+      {status === "Loading" && (skeleton ?? <Skeleton shape="lines" />)}
+      {readShowsRows(status) && children ? <div data-ui-reveal="" className="flex min-w-0 flex-col gap-4">{children}</div> : null}
     </div>
   );
 }

@@ -1,13 +1,16 @@
 import { assert, layer } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
-import { webCrypto } from "@repo/platform/crypto"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { type Served, serve } from "@repo/platform/testing/chains"
 import { cloudflareApi as cloudflareFake } from "@repo/platform/testing/cloudflare"
+import { internet } from "@repo/platform/testing/internet"
 import { repoRoot } from "@repo/platform/testing/paths"
+import { asFetch } from "@repo/platform/testing/quotes"
 import { Response } from "miniflare"
-import { ControlPlane, controlPlane } from "../src/qualification/recovery/account.vibe"
+import { ControlPlane, controlPlane, readPrivateObject } from "../src/qualification/recovery/account.vibe"
+import { productionRestore } from "../src/qualification/recovery/productionRestore.vibe"
 import { safeFailure } from "../src/qualification/recovery/hosted.vibe"
-import { protectedWorkflow } from "../src/qualification/recovery/plan.vibe"
+import { protectedWorkflow, sourceRevision } from "../src/qualification/recovery/plan.vibe"
 import { recovery } from "../src/qualification/recovery/recovery.vibe"
 
 const accountId = "0123456789abcdef0123456789abcdef"
@@ -58,6 +61,111 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
       CLOUDFLARE_ACCOUNT_ID: accountId,
       CLOUDFLARE_API_TOKEN: "journey-token",
       CLOUDFLARE_API_BASE_URL: `${served.url}/client/v4`,
+    })
+  }))
+
+  it.effect('Production scanner restore needs the protected operator; private receipt transport returns exact bytes and only a typed refusal (spec/operations/backup.md, "Restoration verifies the whole chain and reads back the exact bytes, never over live evidence")', () => scoped(effect {
+    const context = { GITHUB_RUN_ID: "4242", GITHUB_RUN_ATTEMPT: "1", GITHUB_ACTIONS: "true", GITHUB_TRIGGERING_ACTOR: "unrelated" }
+    const selected = ["inspect", "2026-11-29", "0", "0"]
+    try same(try configured(settled(productionRestore(selected)), context), "ProductionRestoreRefused: Protected operator workflow required")
+    const bytes = new TextEncoder().encode(' { "fixture": "disposable" }\n')
+    const served = try acquireRelease(promise(() => serve((request) => {
+      const resource = new URL(request.url).pathname.split("/").at(-1)
+      if (resource === "receipt.json") return new Response(bytes)
+      if (resource === "access-denied.json") return new Response("private detail", { status: 403 })
+      return new Response(null, { status: 404 })
+    })), (server) => promise(() => server.close()))
+    try configured(effect {
+      const restored = try readPrivateObject("test receipt", "r2/buckets/fixture/objects/receipt.json")
+      const absent = try readPrivateObject("test receipt", "r2/buckets/fixture/objects/missing.json")
+      const denied = try exit(readPrivateObject("test receipt", "r2/buckets/fixture/objects/access-denied.json"))
+      try same(restored, bytes)
+      try same(absent, undefined)
+      try same(Exit.isFailure(denied) ? safeFailure(denied.cause) : undefined, { kind: "ControlRefused", reason: "test receipt", status: 403, cloudflareCodes: [] })
+    }, {
+      CLOUDFLARE_ACCOUNT_ID: accountId,
+      CLOUDFLARE_API_TOKEN: "journey-token",
+      CLOUDFLARE_API_BASE_URL: `${served.url}/client/v4`,
+    })
+  }))
+
+  it.effect('Re-run a production scanner restore that failed before submission and verify its one exact receipt (spec/operations/backup.md, "Restoration verifies the whole chain and reads back the exact bytes, never over live evidence")', () => scoped(effect {
+    const day = "2026-11-29"
+    const startedAt = "2026-11-29T00:00:00.000Z"
+    const checkId = "operator-4242"
+    const versionId = "01234567-89ab-cdef-0123-456789abcdef"
+    const queue = "fedcba9876543210fedcba9876543210"
+    const encoded = (value: unknown) => new TextEncoder().encode(JSON.stringify(value))
+    const evidence = new TextEncoder().encode("scanner evidence")
+    const copy = { key: "vetting/scan/evidence.json", backupKey: `daily/${day}/objects/vetting/scan/evidence.json`, sha256: try sha256Hex(evidence), sizeBytes: evidence.length }
+    const page = encoded({ previous: null, cursor: null, next: null, objects: [copy] })
+    const pageSha = try sha256Hex(page)
+    const complete = encoded({ day, startedAt, pages: 1, lastPageSha256: pageSha, objects: 1, bytes: evidence.length })
+    const completeSha = try sha256Hex(complete)
+    const commit = try sourceRevision(".")
+    const restored = encoded({ day, checkId, key: `restore-checks/${checkId}/${copy.key}`, sha256: copy.sha256, sizeBytes: copy.sizeBytes, completeSha256: completeSha })
+    const objects = new Map<string, Uint8Array>(Object.entries({
+      [`daily/${day}/start.json`]: encoded({ day, startedAt }),
+      [`daily/${day}/complete.json`]: complete,
+      [`daily/${day}/pages/0.json`]: page,
+    }))
+    const results = new Map<string, unknown>(Object.entries({
+      "r2/buckets/slop-vetting-evidence-backups/objects": [{ key: copy.backupKey, size: copy.sizeBytes }],
+      "r2/buckets/slop-vetting-evidence-backups/domains/managed": { enabled: false },
+      "r2/buckets/slop-vetting-evidence-backups/domains/custom": { domains: [] },
+      "workers/scripts/slop-vetting-backup/deployments": { deployments: [{ versions: [{ version_id: versionId, percentage: 100 }] }] },
+      [`workers/scripts/slop-vetting-backup/versions/${versionId}`]: {
+        id: versionId,
+        annotations: { "workers/tag": commit, "workers/message": `slop.cash release ${commit}` },
+        resources: { bindings: [{ name: "EVIDENCE_BACKUPS", type: "r2_bucket", bucket_name: "slop-vetting-evidence-backups" }] },
+      },
+      "workers/services/slop-vetting-backup": { default_environment: { environment: "production" } },
+      "workers/services/slop-vetting-backup/environments/production/subdomain": { enabled: false, previews_enabled: false },
+      "workers/services/slop-vetting-backup/environments/production/routes": [],
+      "workers/domains/records": [],
+      queues: [{ queue_id: queue, queue_name: "slop-vetting-backup" }],
+      [`queues/${queue}`]: { queue_id: queue, queue_name: "slop-vetting-backup", consumers: [{ type: "worker", script_name: "slop-vetting-backup" }], settings: {} },
+    }))
+    const enqueued: unknown[] = []
+    let unavailable = 1
+    const net = internet({ hosts: { "api.cloudflare.com": async (request) => {
+      const resource = new URL(request.url).pathname.replace(`/client/v4/accounts/${accountId}/`, "")
+      const stored = resource.replace("r2/buckets/slop-vetting-evidence-backups/objects/", "")
+      if (resource === `queues/${queue}/messages` && request.method === "POST") {
+        const sent = (await request.json()) as { readonly body: unknown }
+        enqueued.push(sent.body)
+        return Response.json({ success: true, result: {} })
+      }
+      if (resource === "workers/scripts/slop-vetting-backup/deployments" && unavailable-- > 0) return new Response(null, { status: 502 })
+      if (stored === `restored/${day}/${checkId}.json`) return enqueued.length === 0 ? new Response(null, { status: 404 }) : new Response(restored)
+      const object = objects.get(stored)
+      if (object !== undefined) return new Response(object)
+      if (results.has(resource)) return Response.json({ success: true, result: results.get(resource) })
+      return new Response(null, { status: 404 })
+    } } })
+    const operator = {
+      GITHUB_ACTIONS: "true",
+      GITHUB_EVENT_NAME: "workflow_dispatch",
+      GITHUB_REPOSITORY: "SlopDotCash/slopdotcash",
+      GITHUB_REF: "refs/heads/main",
+      GITHUB_WORKFLOW_REF: "SlopDotCash/slopdotcash/.github/workflows/operator.yml@refs/heads/main",
+      GITHUB_ACTOR_ID: "18633264",
+      GITHUB_TRIGGERING_ACTOR: "lalalune",
+      GITHUB_SHA: commit,
+      GITHUB_RUN_ID: "4242",
+      CLOUDFLARE_ACCOUNT_ID: accountId,
+      CLOUDFLARE_API_TOKEN: "journey-token",
+      PATH: try Config.withDefault(Config.String("PATH"), ""),
+    }
+    const restore = productionRestore(["execute", day, "0", "0", completeSha, pageSha, versionId])
+    const attempt = (number: string) => configured(settled(Effect.provideService(restore, FetchHttpClient.Fetch, asFetch(net.handler))), { ...operator, GITHUB_RUN_ATTEMPT: number })
+    const first = try attempt("1")
+    const rerun = try attempt("2")
+    try same({ first, rerun, enqueued, unexpected: net.unexpected }, {
+      first: "ControlRefused",
+      rerun: "ok",
+      enqueued: [{ kind: "restore", day, key: copy.key, checkId }],
+      unexpected: [],
     })
   }))
 

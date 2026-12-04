@@ -11,6 +11,12 @@ Settings. Private screens clear retained data when the account changes.
 
 The return destination is a validated internal route. The HTTP boundary must
 reject external redirects and invalid route parameters before making an event.
+The private pages, the ones that need a signed-in account, are Add project,
+Manage project, Settings, Payouts, Inbox, Report (the report form), Recovery
+(payout consent), Administration, private vetting evidence and Security
+cases. Every other page, Login included, is public. Private here means needing
+an account, not the search-index policy of [routes](./routes.md), which counts
+Log in as private and Add a project as public.
 
 ```quint
 type Page = Home | Projects | Project | AddProject | ManageProject | Profile | Rankings | Cycle | Settings | Payouts | Inbox | Report | Recovery | Administration | Gone
@@ -173,14 +179,20 @@ pure val adminRequestValues = Set(
 
 `returnPage` is the destination the address bar names. Signed out on a private
 destination, the shell keeps that URL and renders the sign-in panel in place
-(a polite "Checking sign-in…" status, then "Sign in with GitHub" returning to
-the same URL, or an alert when the session check fails), while the machine's
+(a polite "Checking sign-in" status in the shape of its button, then "Sign in
+with GitHub" returning to the same URL, or an alert when the session check
+fails), while the machine's
 page stays Home and no private read can be received. Settings' `#wallets`
 section, because it holds only this browser's wallet choice, and the Inbox's
 email link action (an emailed verify or unsubscribe token,
 [email link actions](./emailAction.md); development `src/Inbox.tsx`
 `InboxEmailAction` at `67fd54fd4`) are the parts of a private page that
-render signed out; neither holds a private row. Otherwise the shown page is the
+render signed out; neither holds a private row. Signed out, Security cases
+also shows a fixed explanation above the sign-in panel: what private reporting
+on Slop is, how a report is filed from a project's security page, the
+refundable report deposit while it is switched on, and that a report filed on
+GitHub can be linked after sign-in; it reads nothing and holds no private row
+(operator decision, 3 December 2026). Otherwise the shown page is the
 addressed one, signed in or out: signing out on a public page leaves that page
 shown at its URL.
 

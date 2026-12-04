@@ -5,6 +5,7 @@ import { join } from "node:path";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { Effect, ManagedRuntime } from "effect";
 import type { Driver, Options } from "../../gen/operations__localCommand.conformance.ts";
+import type { Rejected } from "../../gen/operations__localCommand.effect.vibe";
 import type { Event } from "../../gen/operations__localCommand.ts";
 import { type CommandMachine, commandMachine, launch, launchFacts } from "../../src/local/command/steps.vibe";
 
@@ -26,7 +27,7 @@ const machineFor = async (key: string) => {
 const endpointOf = (loopback: boolean) => loopback ? "http://127.0.0.1:8899" : "https://api.mainnet-beta.solana.com";
 const keypairOf = (local: boolean) => local ? keypair : join(workspace, "missing.json");
 
-const sent = (machine: CommandMachine, event: Event) => {
+const sent = (machine: CommandMachine, event: Event): Effect.Effect<unknown, Rejected, ManagedRuntime.ManagedRuntime.Services<typeof runtime>> => {
   if (event.type !== "launch") return machine.send(event);
   return Effect.flatMap(launchFacts(endpointOf(event.loopbackHttp), keypairOf(event.localPayer)), (facts) => launch(machine, event.receipt, event.group, event.now, facts));
 };
@@ -35,8 +36,7 @@ export const driver: Driver & AsyncDisposable = {
   reset: () => {
     machines = new Map();
   },
-  dispatch: async (key, event: Event) => runtime.runPromise(sent(await machineFor(key), event).pipe(
-    Effect.as("accepted" as const),
+  dispatch: async (key, event: Event) => runtime.runPromise(Effect.as(sent(await machineFor(key), event), "accepted" as const).pipe(
     Effect.catchTag("Rejected", () => Effect.succeed("refused" as const)),
   )),
   observe: async (key) => runtime.runPromise((await machineFor(key)).get()),

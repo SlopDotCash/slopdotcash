@@ -22,7 +22,7 @@ import { type AssessedUnit, prepareWorkUnitRecord } from "../src/value/workUnits
 import { type Predecessors, appendSingleRecord, appendWorkUnitRecord, currentWorkUnitRecord, expectedPredecessors } from "../src/value/workUnits/store.vibe"
 import { WorkUnitRefused, type WorkUnitEvidence, type WorkUnitSource } from "../src/value/workUnits/types.vibe"
 import type { MergeVerifierBinding } from "../src/value/workUnits/verifierBinding.ts"
-import { rewriteNext } from "./support/proofsWorker.vibe"
+import { rewriteNext, scriptCensus } from "./support/proofsWorker.vibe"
 import {
   type PullShape,
   type VerifierCalls,
@@ -160,7 +160,7 @@ effect function publishedThrough(world: World, request: JointPublication) {
   }
 }
 
-effect function discovered(world: World) {
+effect function discovered(world: World, carrierBase?: string, keptCensus = false) {
   const [firstId, secondId] = world.pullIds
   const seed = try collectEvidence({ repository, number: 1, policy: registered(world) })
   const [one, two] = try Effect.try(() => [world.fake.represent.pull(repository, 1), world.fake.represent.pull(repository, 2)])
@@ -168,10 +168,15 @@ effect function discovered(world: World) {
   try answerNext(world.fake, `/commits/${world.merged1}/pulls`, [one])
   try answerNext(world.fake, `/commits/${world.second}/pulls`, [two])
   try answerNext(world.fake, `/commits/${world.merged2}/pulls`, [two])
-  try rewriteNext(world.fake, "POST /graphql", censusAnswer(world, [
-    { id: firstId, number: 1, mergedAt: "2026-11-05T00:00:00Z", baseRefOid: world.base, headRefOid: world.first, mergeCommit: world.merged1, listed: [world.first], total: 1 },
-    { id: secondId, number: 2, mergedAt: "2026-11-06T00:00:00Z", baseRefOid: world.base, headRefOid: world.second, mergeCommit: world.merged2, listed: [world.first, world.second], total: 2 },
-  ]))
+  if (!keptCensus) {
+    try scriptCensus(world.fake, censusAnswer(world, [
+      { id: firstId, number: 1, mergedAt: "2026-11-05T00:00:00Z", baseRefOid: world.base, headRefOid: world.first, mergeCommit: world.merged1, listed: [world.first], total: 1 },
+      { id: secondId, number: 2, mergedAt: "2026-11-06T00:00:00Z", baseRefOid: world.base, headRefOid: world.second, mergeCommit: world.merged2, listed: [world.first, world.second], total: 2 },
+    ]))
+  }
+  if (carrierBase !== undefined) {
+    for (const _ of [0, 1]) try rewriteNext(world.fake, `GET /repos/${repository}/pulls/2`, (body) => ({ ...body, base: { ...(body["base"] as object), ref: carrierBase } }))
+  }
   provide groupReadsOver() {
     return try collectValueGroup({ evidence: seed, policy: { sha: world.base, text: policyText } }, startAt, [groupRepository(world)])
   }
@@ -228,7 +233,7 @@ function legacyRecord(world: World, number: number, supersedes: string | null) {
 }
 
 layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
-  it.effect('Stacked pull requests form one unit whose every claim is credited once, the successor consumes every predecessor and a fork is refused (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"; spec/slopbot/workUnits.md, "A complete partition assigns every claim to exactly one outcome"; spec/slopbot/workUnits.md, "One transaction checks predecessors, legacy records, sources, claims and the publication fence"; spec/slopbot/valueHistory.md, "A successor consumes every affected predecessor and its complete source set")', () => effect {
+  it.effect('Stacked pull requests form one unit whose every claim is credited once, a later promotion outside the integration branch is left out, a second collection reuses the kept census, the successor consumes every predecessor and a fork is refused (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"; spec/slopbot/workUnits.md, "A carrier merged later outside the integration branch is left out"; spec/slopbot/valueEvidence.md, "A complete census is shared for an hour after the source it serves was accepted"; spec/slopbot/workUnits.md, "A complete partition assigns every claim to exactly one outcome"; spec/slopbot/workUnits.md, "One transaction checks predecessors, legacy records, sources, claims and the publication fence"; spec/slopbot/valueHistory.md, "A successor consumes every affected predecessor and its complete source set")', () => effect {
     const { world } = try Journey
     const { first, second, third } = shapes(world)
     const [firstId, secondId] = world.pullIds
@@ -246,6 +251,17 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
         { path: "b.ts", carriers: [secondId], credit: secondId, actors: [world.grace.node_id] },
       ],
     })
+    const graphqlCalls = () => world.fake.requests.filter((request) => request.method === "POST" && request.url.endsWith("/graphql")).length
+    const beforeFresh = graphqlCalls()
+    const fresh = try discovered(world)
+    const beforeKept = graphqlCalls()
+    const kept = try discovered(world, undefined, true)
+    try same({
+      groups: [fresh, kept].map((group) => group?.map(({ evidence }) => evidence.pull.number)),
+      censusSearchesSaved: (beforeKept - beforeFresh) - (graphqlCalls() - beforeKept),
+    }, { groups: [[1, 2], [1, 2]], censusSearchesSaved: 1 })
+    const promoted = try discovered(world, "release")
+    try same(promoted?.map(({ evidence }) => evidence.pull.number), [1])
 
     const stacked = try prepareWorkUnitEvidence([sourceOf(world, second), sourceOf(world, first)], [registered(world)])
     try same({
@@ -306,18 +322,20 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
   it.effect('A single-source record is consumed once by the joint record of its source, which then refuses the single route (spec/slopbot/workUnits.md, "One transaction checks predecessors, legacy records, sources, claims and the publication fence")', () => effect {
     const { world } = try Journey
     const { third } = shapes(world)
-    const kind = { indirect: false, noChangePromotion: false }
+    const kind = { multiSource: false, indirect: false, noChangePromotion: false }
     const single = try appendSingleRecord(legacyRecord(world, 3, null), binding(), kind)
     const replayedSingle = try appendSingleRecord(legacyRecord(world, 3, null), binding(), kind)
-    const indirect = try refusal(appendSingleRecord(legacyRecord(world, 4, null), binding(), { indirect: true, noChangePromotion: false }))
+    const indirect = try refusal(appendSingleRecord(legacyRecord(world, 4, null), binding(), { ...kind, indirect: true }))
+    const split = try refusal(appendSingleRecord(legacyRecord(world, 4, null), binding(), { ...kind, multiSource: true }))
     const consumed = try published([sourceOf(world, third)], "single-source history joins the journal")
     const stored = try currentWorkUnitRecord(world.repositoryNodeId, pullNodeId(3))
     const parsed: unknown = stored === undefined ? undefined : try orDie(Effect.try(() => JSON.parse(stored.record_json) as unknown))
     const legacy = typeof parsed === "object" && parsed !== null ? Reflect.get(parsed, "legacyPredecessors") : undefined
     const again = try refusal(appendSingleRecord(legacyRecord(world, 3, single.record_digest), binding(), kind))
-    try same({ replayed: [replayedSingle.sequence, replayedSingle.record_digest], indirect, legacy, current: stored?.record_digest, again }, {
+    try same({ replayed: [replayedSingle.sequence, replayedSingle.record_digest], indirect, split, legacy, current: stored?.record_digest, again }, {
       replayed: [single.sequence, single.record_digest],
       indirect: "refused",
+      split: "refused",
       legacy: [single.record_digest],
       current: consumed.record_digest,
       again: "refused",

@@ -47,14 +47,18 @@ const unreachable = { status: 0, error: "network_error", message: "The network r
 
 export error BodyTooLarge { label: string; limitBytes: number }
 export error BodyUnreadable { label: string; reason: string; cause?: unknown }
+export error BodyStalled { label: string; stallMs: number }
 
-export effect function boundedBytes(response: HttpClientResponse.HttpClientResponse, limitBytes: number, label: string) {
+function readable(response: HttpClientResponse.HttpClientResponse, label: string) {
+  return Stream.mapError(response.stream, (cause) => new BodyUnreadable({ label, reason: `${label} returned no readable body`, cause }))
+}
+
+effect function collected<E>(response: HttpClientResponse.HttpClientResponse, body: Stream.Stream<Uint8Array, E>, limitBytes: number, label: string) {
   const declared = response.headers["content-length"]
   if (declared !== undefined && !declaredLength.test(declared)) throw new BodyUnreadable({ label, reason: `${label} returned an invalid content length` })
   if (declared !== undefined && Number(declared) > limitBytes) throw new BodyTooLarge({ label, limitBytes })
   const chunks: Uint8Array[] = []
   let size = 0
-  const body = Stream.mapError(response.stream, (cause) => new BodyUnreadable({ label, reason: `${label} returned no readable body`, cause }))
   try Stream.runForEach(body, (chunk) => effect {
     size += chunk.byteLength
     if (size > limitBytes) throw new BodyTooLarge({ label, limitBytes })
@@ -69,13 +73,22 @@ export effect function boundedBytes(response: HttpClientResponse.HttpClientRespo
   return bytes
 }
 
+export effect function boundedBytes(response: HttpClientResponse.HttpClientResponse, limitBytes: number, label: string) {
+  return try collected(response, readable(response, label), limitBytes, label)
+}
+
+export effect function progressingBytes(response: HttpClientResponse.HttpClientResponse, limitBytes: number, label: string, stallMs: number) {
+  const body = Stream.timeoutOrElse(readable(response, label), { duration: stallMs, orElse: () => Stream.fail(new BodyStalled({ label, stallMs })) })
+  return try collected(response, body, limitBytes, label)
+}
+
 export function outgoing(method: Method, url: string, body: unknown, headers: Readonly<Record<string, string>>) {
   const base = HttpClientRequest.make(method)(url, { headers: { accept: "application/json", ...headers } })
   return body === undefined ? base : HttpClientRequest.bodyJsonUnsafe(base, body)
 }
 
 export effect function exchanged(request: HttpClientRequest.HttpClientRequest, limitBytes: number) {
-  const response = HttpClient.execute(request) catch () => undefined
+  const response = provideService(HttpClient.execute(request), HttpClient.TracerPropagationEnabled, false) catch () => undefined
   if (response === undefined) return { kind: "unreachable" } satisfies Outcome
   const status = response.status
   const bytes = boundedBytes(response, limitBytes, request.url) catch (error) => error._tag

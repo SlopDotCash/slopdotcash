@@ -265,7 +265,7 @@ function xmlCharacterReference(
     if (!xmlScalar(code)) return null;
     return { value: String.fromCodePoint(code), length: semi - index + 1 };
   }
-  const named = NAMED_XML_ENTITIES[body];
+  const named = Object.hasOwn(NAMED_XML_ENTITIES, body) ? NAMED_XML_ENTITIES[body] : undefined;
   if (named === undefined) return null;
   return { value: named, length: semi - index + 1 };
 }

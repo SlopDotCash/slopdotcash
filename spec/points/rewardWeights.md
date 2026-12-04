@@ -1,8 +1,12 @@
 # Reward weights from accepted-work Points
 
 PRD sections 6 and 7: only accepted-work Points for the project and period
-determine reward shares. Participation, payout recognition, usage and trace
-evidence never change a payment share. A penalty debit affects only that UTC
+determine reward shares. Participation, payout recognition and usage never
+change a payment share. Trace evidence changes one only through the trace
+doubling of the owner decision of 30 November 2026 (PRD sections 7 and 8),
+from reward month 2026-12: the journal records it as a separate
+accepted-work revision, so it reaches the weight like the merged credit it
+doubles. A penalty debit affects only that UTC
 month's accepted-work Points of its author in that project and never reduces
 them below zero. Payout exclusions apply prospectively to owners, funded
 employees and related parties, and an excluded weight never reduces another
@@ -68,7 +72,7 @@ pure val secondValues = Set(0, 10, 30)
 ### A month's net weight is its accepted-work credit less its applied debits
 
 Evidence, payout recognition and participation are not accepted work, so
-they never reach a weight. The book lists every actor the journal credits or
+they never reach a weight; a trace doubling is accepted work and does. The book lists every actor the journal credits or
 debits in the project and month, each once, so no credited actor can be left
 out.
 
@@ -93,17 +97,17 @@ pure def lawDebitNeverRaises(e: Entry, extra: int): bool =
   extra >= 0 implies netWeight({ ...e, debit: e.debit + extra }) <= netWeight(e)
 pure val eValues = Set({ actor: 1, credit: 30, debit: 0 }, { actor: 2, credit: 30, debit: 240 }, { actor: 3, credit: 0, debit: 0 })
 pure val extraValues = Set(0, 10, 240)
-pure val catValues = Set(J::MergedWork, J::Review, J::Evaluated, J::Evidence, J::PayoutReceived, J::Penalty)
+pure val catValues = Set(J::MergedWork, J::TraceDoubling, J::Review, J::Evaluated, J::Evidence, J::PayoutReceived, J::Penalty)
 ```
 
 ### Payout exclusions cover whole months and leave every other weight unchanged
 
 An exclusion names one immutable GitHub actor and the months from its first
-month up to, but not including, its end month (0 means open-ended). Entries
-for one actor never overlap. For November 2026 the exclusion lists of
-`slopdotcash`, `eliza`, `thenetwork` and `asi` stay empty (PRD section 7,
-which names these projects): an exclusion that would cover that month for
-one of them is refused, not silently ignored.
+month up to, but not including, its end month (0 means open-ended). No two
+different entries of one actor overlap. For November 2026 the exclusion
+lists of `slopdotcash`, `eliza`, `thenetwork` and `asi` stay empty (PRD
+section 7, which names these projects): an exclusion that would cover that
+month for one of them is refused, not silently ignored.
 
 ```quint
 type Relationship = Owner | FundedEmployee | RelatedParty
@@ -121,13 +125,16 @@ pure def overlaps(a: Exclusion, b: Exclusion): bool =
   a.actor == b.actor and (b.untilPeriod == 0 or a.fromPeriod < b.untilPeriod) and (a.untilPeriod == 0 or b.fromPeriod < a.untilPeriod)
 pure def novemberAllowed(project: str, x: Exclusion): bool =
   not(novemberEmptyProjects.contains(project) and covers(x, P::november2026))
+pure def alwaysExclusionsDisjoint(s: MonthlyWeights): bool =
+  s.exclusions.every(a => s.exclusions.every(b => a == b or not(overlaps(a, b))))
 pure val projectValues = Set("p", "slopdotcash")
 ```
 
 ### One month's weights follow the journal until settlement freezes them
 
 The prospective rule forbids any change to who is excluded, or why, in the
-open month or earlier. A new or changed exclusion starts with a later month.
+open month or earlier. A new or changed exclusion starts with a later month,
+and ending an entry never makes it overlap another entry of the same actor.
 At the freeze the book must equal the book of a journal in which the month is
 frozen. Once fixed, the month's weights never change: later credits,
 penalties, appeals and exclusions affect Points standings only.
@@ -139,6 +146,11 @@ never reach a weight, and the complete coverage a closed month needs is
 counted from that instant, never from an earlier one (`projectCycleWindow`
 in `src/lib/project-view.ts`, `ensureCompleteCycle` in
 `src/lib/reward-cycle.ts`, `recordCounts` in `src/lib/global-leaderboard.ts`).
+This machine has no reward start: the weights adapter
+(`apps/points/src/rewardWeights/live.vibe`) reads only revisions dated from
+that instant, and checks coverage from it, before it builds the ledger the
+book is derived from. That is an adapter obligation, not a property this
+machine proves.
 
 A ban does not remove or redistribute a weight. The fixed snapshot keeps the
 banned recipient's weight, so every other recipient's share of the month is
@@ -163,7 +175,8 @@ pure def canAppendExclusion(s: MonthlyWeights, x: Exclusion): bool =
 pure def appendExclusion(s: MonthlyWeights, x: Exclusion): MonthlyWeights = { ...s, exclusions: s.exclusions.append(x) }
 pure def canEndExclusion(s: MonthlyWeights, x: Exclusion, untilPeriod: int): bool =
   s.exclusions.includes(x) and untilPeriod > s.openPeriod and untilPeriod > x.fromPeriod and
-  (x.untilPeriod == 0 or x.untilPeriod > s.openPeriod) and novemberAllowed(s.project, { ...x, untilPeriod: untilPeriod })
+  (x.untilPeriod == 0 or x.untilPeriod > s.openPeriod) and novemberAllowed(s.project, { ...x, untilPeriod: untilPeriod }) and
+  not(s.exclusions.some(o => o != x and overlaps(o, { ...x, untilPeriod: untilPeriod })))
 pure def endExclusion(s: MonthlyWeights, x: Exclusion, untilPeriod: int): MonthlyWeights =
   { ...s, exclusions: s.exclusions.listMap(o => if (o == x) { ...o, untilPeriod: untilPeriod } else o) }
 pure def canAdvanceMonth(s: MonthlyWeights, period: int): bool = period > s.openPeriod

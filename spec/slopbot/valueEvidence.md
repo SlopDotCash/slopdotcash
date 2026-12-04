@@ -76,6 +76,28 @@ pure val sampleListingValues = Set(
   { pageSizes: List(3), unavailable: false, reported: 3, itemCap: 0, repeatedKeys: true })
 ```
 
+### A merge with more than two parents that has the head as a parent integrates that head
+
+An octopus merge, a merge commit with more than two parents, accepts each
+parent head as written, the same way a two-parent merge accepts its second
+parent. When the reported merge commit of a merged pull request has more
+than two parents and the pull request's head is one of them, only the merge
+commit's header is read: it is recorded with its parents and no files, so
+neither its file listing nor its line totals can hold the pull request back,
+and the pull request is valued from its own diff. A merge with one or two
+parents, or an octopus that does not have the head as a parent, is read and
+proved exactly as before (operator decision, 3 December 2026).
+
+```quint
+pure def octopusIntegratesHead(parentCount: int, headIsParent: bool): bool =
+  parentCount > 2 and headIsParent
+pure def lawTwoParentsNeverOctopus(parentCount: int, headIsParent: bool): bool =
+  parentCount <= 2 implies not(octopusIntegratesHead(parentCount, headIsParent))
+pure def lawOctopusNeedsHeadParent(parentCount: int): bool =
+  not(octopusIntegratesHead(parentCount, false))
+pure val parentCountValues = Set(1, 2, 3, 538)
+```
+
 ### Absence is proved only by a hash-verified tree, never by a 404
 
 Source `readValueTreeProof`, `readValueTreeRootProof` and `readValuePaths`.
@@ -343,4 +365,33 @@ pure val sampleCensusValues = Set(
   { issueCount: 1, countsStable: true, cursorsFresh: true, pulls: List({ ...smallPull, listedCommits: 2 }) },
   { issueCount: 1001, countsStable: true, cursorsFresh: true, pulls: List() },
   { issueCount: 1, countsStable: false, cursorsFresh: true, pulls: List(smallPull) })
+```
+
+### A complete census is shared for an hour after the source it serves was accepted
+
+Every value request of a repository needs the same census, and a busy
+repository's census costs hundreds of GitHub reads, more than the hourly
+allowance when each request reads its own. A complete census is therefore
+kept per repository, value start and current name, and a later request
+reuses it instead of reading GitHub again when it was collected less than an
+hour ago, no earlier than the source it serves was accepted, and, for a
+merged source, lists that source. Otherwise the request collects a fresh
+census and keeps it in place of the old one. An incomplete census is never
+kept, and a kept census is used exactly as a fresh one would be (operator
+decision, 3 December 2026).
+
+```quint
+pure val censusShareMillis = 3600000
+pure def censusReusable(collectedAt: int, now: int, acceptedAt: int, listsSource: bool): bool =
+  collectedAt > 0 and acceptedAt > 0 and collectedAt >= acceptedAt and collectedAt <= now and
+    now - collectedAt < censusShareMillis and listsSource
+pure def lawHourOldCensusIsCollectedAgain(collectedAt: int, now: int, acceptedAt: int, listsSource: bool): bool =
+  now - collectedAt >= censusShareMillis implies not(censusReusable(collectedAt, now, acceptedAt, listsSource))
+pure def lawCensusBeforeTheSourceIsCollectedAgain(collectedAt: int, now: int, acceptedAt: int, listsSource: bool): bool =
+  collectedAt < acceptedAt implies not(censusReusable(collectedAt, now, acceptedAt, listsSource))
+pure def lawCensusMissingTheSourceIsCollectedAgain(collectedAt: int, now: int, acceptedAt: int, listsSource: bool): bool =
+  not(listsSource) implies not(censusReusable(collectedAt, now, acceptedAt, listsSource))
+pure val collectedAtValues = Set(0, 1793491200000, 1793494800000)
+pure val nowValues = Set(1793491200000, 1793494799999, 1793494800000, 1793498400000)
+pure val acceptedAtValues = Set(0, 1793491100000, 1793491200000, 1793494800000)
 ```

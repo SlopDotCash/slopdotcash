@@ -5,6 +5,7 @@ import { buyback } from "./terms/buyback.tsx";
 import { octoberAllocation } from "./terms/october-allocation.tsx";
 import { privacy } from "./terms/privacy.tsx";
 import { referrals } from "./terms/referrals.tsx";
+import { secureYourRepo } from "./terms/secure-your-repo.tsx";
 import { sponsoredPools } from "./terms/sponsored-pools.tsx";
 import type { TermsPage } from "./terms/terms.ts";
 
@@ -14,6 +15,7 @@ export const TERMS_PAGES = {
   "october-allocation": octoberAllocation,
   "sponsored-pools": sponsoredPools,
   privacy,
+  "secure-your-repo": secureYourRepo,
 } satisfies Record<string, TermsPage>;
 
 export type TermsPageName = keyof typeof TERMS_PAGES;
@@ -24,8 +26,8 @@ export function RecordTermsPage({ name }: { name: TermsPageName }) {
     <PageShell width="md" gap="6">
       <PageHeader title={page.title} />
       <p className="text-xs text-muted-foreground">{page.stamp}</p>
-      {page.status ? <div className="rounded-lg border border-border bg-card p-4 text-sm leading-relaxed text-foreground">{page.status}</div> : null}
-      <article className="flex flex-col gap-4 text-sm leading-relaxed text-foreground [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-4 [&_h2]:mt-4 [&_h2]:text-base [&_h2]:font-semibold [&_ol]:list-decimal [&_ol]:space-y-2 [&_ol]:pl-5 [&_p]:text-muted-foreground [&_strong]:text-foreground [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-5">
+      {page.status ? <div className="rounded-lg border border-border bg-card p-4 text-sm leading-prose text-foreground">{page.status}</div> : null}
+      <article className="flex flex-col gap-4 text-sm leading-prose text-foreground [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-4 [&_h2]:mt-4 [&_h2]:text-base [&_h2]:font-semibold [&_ol]:list-decimal [&_ol]:space-y-2 [&_ol]:pl-5 [&_p]:text-muted-foreground [&_strong]:text-foreground [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-5">
         {page.body}
       </article>
       <p className="border-t border-border pt-4 text-sm text-muted-foreground [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-4">

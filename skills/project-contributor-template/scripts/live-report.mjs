@@ -3284,10 +3284,21 @@ export function collectLiveReport(
   onProgress = () => {},
   openActivity = null,
   projectEligibleIssueLabels = DEFAULT_CONTRIBUTOR_READY_LABELS,
+  authenticatedLogin = null,
 ) {
   if (!REPOSITORY_RE.test(repo)) {
     throw new TypeError("Repository must use the owner/name form");
   }
+  if (
+    authenticatedLogin !== null &&
+    (typeof authenticatedLogin !== "string" || authenticatedLogin.length === 0)
+  ) {
+    throw new TypeError(
+      "The authenticated login must be null or a non-empty string",
+    );
+  }
+  const ownLogin =
+    authenticatedLogin === null ? null : authenticatedLogin.toLowerCase();
   const referenceTime = nowTime(now);
   const snapshotCutoff = now.toISOString();
   const candidateLabelSet = new Set(
@@ -3442,6 +3453,7 @@ export function collectLiveReport(
   const claimedPullRequests = [];
   const reviewedPullRequests = [];
   const changesRequestedPullRequests = [];
+  const ownPullRequests = [];
   const pullRequestAudits = [];
 
   onProgress({ phase: "pull requests", current: 0, total: pullItems.length });
@@ -3580,6 +3592,10 @@ export function collectLiveReport(
       reviewedPullRequests.push(detailedSummary);
       continue;
     }
+    if (ownLogin !== null && item.user.login.toLowerCase() === ownLogin) {
+      ownPullRequests.push(detailedSummary);
+      continue;
+    }
     reviewablePullRequests.push(detailedSummary);
   }
 
@@ -3619,6 +3635,7 @@ export function collectLiveReport(
       reviewedPullRequests: reviewedPullRequests.sort(compareByNumber),
       changesRequestedPullRequests:
         changesRequestedPullRequests.sort(compareByNumber),
+      ownPullRequests: ownPullRequests.sort(compareByNumber),
     },
     audits: {
       skipped: {
@@ -3685,6 +3702,12 @@ export function renderMarkdown(report) {
     "## Priority 2: pull requests with no current-head review",
     "",
     markdownItems(report.reviewablePullRequests),
+    "",
+    "## Your own pull requests with no current-head review",
+    "",
+    "Reviewing your own pull request earns nothing.",
+    "",
+    markdownItems(report.filtered.ownPullRequests),
     "",
     "## Issues already represented by an open pull request",
     "",
@@ -3971,6 +3994,7 @@ export function main(args = process.argv.slice(2)) {
             },
             loadActivity,
             selectionPolicy.eligibleIssueLabels,
+            authenticatedIdentity.login,
           ),
         };
       },

@@ -51,7 +51,7 @@ export function ProjectRemoved({ name }: { name: string }) {
     <main className={pageShellClass("lg", "6")}>
       <PageHeader title="Project removed" />
       <p role="status">{name} is removed from Slop. History, earned Points, private cases, and funded obligations are preserved.</p>
-      <a href="/projects" className="text-primary underline underline-offset-4">
+      <a href="/#projects" className="text-primary underline underline-offset-4">
         Browse projects
       </a>
     </main>

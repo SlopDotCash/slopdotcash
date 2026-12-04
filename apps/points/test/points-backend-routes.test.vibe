@@ -647,12 +647,12 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "30
       served: [served.status, served.body, served.headers["cache-control"]],
       slash: [slash.status, slash.body],
       head: [head.status, head.body, head.headers["cache-control"]],
-      write: [write.status, write.body, write.headers["cache-control"]],
+      write: [write.status, write.body, write.headers["cache-control"], write.headers.allow ?? null],
     }, {
       served: [200, body, "public, max-age=300"],
       slash: [200, body],
       head: [200, "", "public, max-age=300"],
-      write: [405, { error: "method_not_allowed" }, "public, max-age=300"],
+      write: [405, { error: "method_not_allowed" }, "public, max-age=300", "GET, HEAD"],
     })
   })
 

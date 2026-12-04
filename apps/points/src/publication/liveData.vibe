@@ -1,0 +1,183 @@
+// spec/points/retainedFreshness.md, "Story: Collected data goes live without a code release"; spec/points/retainedFreshness.md, "The site serves each data file from the live generation, and otherwise from its own release"; spec/points/retainedFreshness.md, "A generation goes live only from the operator key, complete, and not older than the live data"
+import type { R2Bucket, R2Object } from "@repo/platform/bindings"
+import { partsDirectory } from "../client/snapshot/parts.vibe"
+import * as Hex from "effect/encoding/Hex"
+import { operatorBearerAuthorized, sha256Hex } from "@repo/platform/crypto"
+import { answered, json, requestBytes } from "@repo/platform/http"
+import { bucket } from "@repo/platform/r2"
+import { dataSource, goesLive, notFuture } from "../../gen/points__retainedFreshness.effect.vibe"
+import { dataResponse } from "./liveDataResponse.ts"
+import { DataGeneration, type DataFile, addressOf, dataFileKey, dataFormat, dataPointerKey, generationTime, isDataPath, maxDataFileBytes, maxManifestBytes } from "./liveDataFormat.vibe"
+
+export interface PublicDataVars {
+  readonly PUBLIC_DATA?: R2Bucket
+  readonly PUBLIC_DATA_TOKEN?: string
+}
+
+service PublicDataStore {
+  readonly binding: R2Bucket | undefined
+  readonly secret: Redacted.Redacted<string> | undefined
+}
+
+const digestPattern = /^[a-f0-9]{64}$/u
+const filesRoute = "/api/v1/operator/data-files/"
+const generationsRoute = "/api/v1/operator/data-generations"
+const servedHeaders = {
+  "access-control-allow-origin": "*",
+  "cache-control": "public, max-age=300, stale-while-revalidate=900",
+  "x-content-type-options": "nosniff",
+}
+
+export function publicDataStore(binding: R2Bucket | undefined, token: string | undefined) {
+  return Layer.succeed(PublicDataStore, { binding, secret: token === undefined ? undefined : Redacted.make(token) })
+}
+
+function heldTagMatches(header: string | null, etag: string) {
+  return header !== null && header.split(",").some((listed) => {
+    const tag = listed.trim()
+    return tag === "*" || (tag.startsWith("W/") ? tag.slice(2) : tag) === etag
+  })
+}
+
+function contentTypeOf(path: string) {
+  if (path.endsWith(".json")) return "application/json; charset=utf-8"
+  if (path.endsWith(".part")) return "text/plain; charset=utf-8"
+  return "application/octet-stream"
+}
+
+effect function decodedGeneration(bytes: Uint8Array) {
+  const value: unknown = Effect.try(() => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown) catch () => undefined
+  return Schema.decodeUnknownEffect(DataGeneration)(value, { onExcessProperty: "error" }) catch () => undefined
+}
+
+effect function pointer(binding: R2Bucket) {
+  const found = tryPromise(() => binding.get(dataPointerKey)) catch () => null
+  if (found === null) return undefined
+  const bytes = tryPromise(() => found.arrayBuffer()) catch () => undefined
+  if (bytes === undefined) return undefined
+  const manifest = try decodedGeneration(new Uint8Array(bytes))
+  return manifest === undefined ? undefined : { manifest, etag: found.etag }
+}
+
+effect function liveGeneration(binding: R2Bucket) {
+  return (try pointer(binding))?.manifest
+}
+
+function intact(found: R2Object | null, file: DataFile) {
+  const recorded = found?.checksums.sha256
+  return found !== null && recorded !== undefined && found.size === file.size && Hex.encode(new Uint8Array(recorded)) === file.sha256
+}
+
+effect function storedFile(binding: R2Bucket, file: DataFile, withBody: boolean) {
+  if (!withBody) {
+    const head = tryPromise(() => binding.head(dataFileKey(file.sha256))) catch () => null
+    return intact(head, file) ? null : undefined
+  }
+  const found = tryPromise(() => binding.get(dataFileKey(file.sha256))) catch () => null
+  if (found === null) return undefined
+  if (intact(found, file)) return found.body
+  tryPromise(() => found.body.cancel()) catch () => undefined
+  return undefined
+}
+
+effect function contentAddressedPart(binding: R2Bucket, path: string) {
+  const sha256 = path.startsWith(partsDirectory) && path.endsWith(".part") ? path.slice(partsDirectory.length, -".part".length) : ""
+  if (!digestPattern.test(sha256)) return undefined
+  const head = tryPromise(() => binding.head(dataFileKey(sha256))) catch () => null
+  return head === null ? undefined : { path, size: head.size, sha256 }
+}
+
+export effect function liveDataResponse(binding: R2Bucket | undefined, request: globalThis.Request) {
+  if (binding === undefined || (request.method !== "GET" && request.method !== "HEAD")) return undefined
+  const url = new URL(request.url)
+  const path = url.pathname
+  if (!isDataPath(path)) return undefined
+  const live = try liveGeneration(binding)
+  const named = live?.files.find((file) => file.path === path)
+  const part = named === undefined && live !== undefined ? try contentAddressedPart(binding, path) : undefined
+  const listed = named ?? part
+  const generation = { present: live !== undefined, paths: live?.files.map((file) => file.path) ?? [] }
+  const read = { address: addressOf(url), path, storedPart: part !== undefined }
+  const answers = (storedIntact: boolean) => dataSource(generation, read, storedIntact) === "FromGeneration"
+  if (listed === undefined || !answers(true)) return undefined
+  const etag = `"${listed.sha256}"`
+  const unchanged = heldTagMatches(request.headers.get("if-none-match"), etag)
+  const stored = try storedFile(binding, listed, request.method === "GET" && !unchanged)
+  if (!answers(stored !== undefined) || stored === undefined) return undefined
+  const headers = { ...servedHeaders, "content-type": contentTypeOf(path), etag }
+  if (unchanged) return dataResponse(null, 304, headers)
+  return dataResponse(stored, 200, { ...headers, "content-length": String(listed.size) })
+}
+
+function notFound() {
+  return json({ error: "not_found" }, 404)
+}
+
+effect function authorized() {
+  const request = try HttpServerRequest.HttpServerRequest
+  const store = try PublicDataStore
+  if (store.binding === undefined || !operatorBearerAuthorized(request.headers.authorization, store.secret)) return undefined
+  return { request, binding: store.binding }
+}
+
+effect function storeFile() {
+  const access = try authorized()
+  if (access === undefined) return notFound()
+  const sha256 = new URL(access.request.originalUrl).pathname.slice(filesRoute.length)
+  if (!digestPattern.test(sha256)) return json({ error: "invalid_digest" }, 400)
+  const bytes = try requestBytes(maxDataFileBytes)
+  if ((try sha256Hex(bytes)) !== sha256) return json({ error: "digest_mismatch" }, 400)
+  const store = bucket(access.binding)
+  const kept = store.head(dataFileKey(sha256)) catch () => undefined
+  if (kept !== undefined && kept.size === bytes.length) return json({ stored: sha256, size: bytes.length }, 200)
+  try store.put(dataFileKey(sha256), bytes, { sha256, contentType: "application/octet-stream" })
+  return json({ stored: sha256, size: bytes.length }, 201)
+}
+
+effect function complete(binding: R2Bucket, manifest: DataGeneration) {
+  const paths = new Set(manifest.files.map((file) => file.path))
+  if (manifest.format !== dataFormat || paths.size !== manifest.files.length || manifest.files.length === 0) return false
+  if (!paths.has("/data/leaderboard.json") || !paths.has("/data/profiles.json")) return false
+  const store = bucket(binding)
+  for (const file of manifest.files) {
+    if (!isDataPath(file.path) || !digestPattern.test(file.sha256) || !Number.isSafeInteger(file.size) || file.size < 0) return false
+    const kept = store.head(dataFileKey(file.sha256)) catch () => undefined
+    if (kept === undefined || kept.size !== file.size || (kept.sha256 !== undefined && kept.sha256 !== file.sha256)) return false
+  }
+  return true
+}
+
+effect function liveManifest() {
+  const access = try authorized()
+  if (access === undefined) return notFound()
+  const current = try pointer(access.binding)
+  if (current === undefined) return json({ error: "no_live_generation" }, 404)
+  return json(current.manifest, 200)
+}
+
+effect function finishGeneration() {
+  const access = try authorized()
+  if (access === undefined) return notFound()
+  const manifest = try decodedGeneration(try requestBytes(maxManifestBytes))
+  if (manifest === undefined) return json({ error: "invalid_manifest" }, 400)
+  const current = try pointer(access.binding)
+  const live = current?.manifest
+  const times = { leaderboard: generationTime(manifest.leaderboardGeneratedAt), profiles: generationTime(manifest.profilesGeneratedAt) }
+  const nowMs = try Clock.currentTimeMillis
+  if (!notFuture(times, nowMs)) return json({ error: "future_generation_time" }, 400)
+  const served = live === undefined ? times : { leaderboard: generationTime(live.leaderboardGeneratedAt), profiles: generationTime(live.profilesGeneratedAt) }
+  const submission = { authorized: true, complete: try complete(access.binding, manifest), times }
+  if (!submission.complete) return json({ error: "incomplete_generation" }, 409)
+  if (!goesLive(submission, served, nowMs)) return json({ error: "older_than_live" }, 409)
+  const text = new TextEncoder().encode(`${JSON.stringify(manifest)}\n`)
+  const condition = current === undefined ? { etagDoesNotMatch: "*" } : { etagMatches: current.etag }
+  const written = tryPromise(() => access.binding.put(dataPointerKey, text, { onlyIf: condition, httpMetadata: { contentType: "application/json; charset=utf-8" } })) catch () => null
+  if (written === null) return json({ error: "live_generation_changed" }, 409)
+  return json({ live: true, files: manifest.files.length, leaderboardGeneratedAt: manifest.leaderboardGeneratedAt, profilesGeneratedAt: manifest.profilesGeneratedAt }, 200)
+}
+
+export const LiveDataRoutes = Layer.mergeAll(
+  HttpRouter.add("PUT", `${filesRoute}*`, answered(storeFile())),
+  HttpRouter.add("POST", generationsRoute, answered(finishGeneration())),
+  HttpRouter.add("GET", generationsRoute, answered(liveManifest())),
+)

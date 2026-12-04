@@ -3,13 +3,15 @@ import { assert, describe, it } from "@effect/vitest"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { github } from "@repo/platform/github"
 import { outboundVia } from "@repo/platform/http"
+import { type ValueCensus, ValueInputs } from "@repo/ports/points"
 import { githubFake } from "@repo/platform/testing/github"
 import { type Recollection, recollectedOnce } from "../src/census/reviews.vibe"
 import { leaderboardMethodology } from "../src/client/snapshot/methodology.vibe"
 import { type RegisteredRepository, type RepositoryRegistry, paymentReviewBasisOmittedReason, paymentReviewPolicy, paymentReviewPolicyAt, ruleVersion, schemaVersion, scoreWindowDays, verificationWindowDays } from "../src/client/snapshot/schema.vibe"
 import { accountBanFeedUrl, participationBans } from "../src/collect/feeds/bans.vibe"
-import { type ConfirmationWait, probeUnavailableSources } from "../src/collect/merged/collection.vibe"
-import { Graphql, type UnavailableSource, graphqlClient } from "../src/ingestion/graphql.vibe"
+import { type ConfirmationWait, type MergedWork, probeUnavailableSources } from "../src/collect/merged/collection.vibe"
+import { type OpenCollection, valueInputs } from "../src/collect/run/pipeline.vibe"
+import { Graphql, type GraphqlFailed, type UnavailableSource, graphqlClient } from "../src/ingestion/graphql.vibe"
 import { journalText } from "../src/kernels/records/canonical.ts"
 import { journalFile } from "../src/kernels/records/ids.vibe"
 import { projectionFiles } from "../src/publication/projections.vibe"
@@ -304,8 +306,57 @@ describe('Publish one complete window with exact counts (spec/points/window.md, 
         newerCutoff: "unverified",
         brokenDigest: "unverified",
         withoutHistory: "unverified",
-        description: "drift",
+        description: "branch:develop",
       })
     }
   })
+})
+
+describe('Collected data goes live without a code release (spec/points/retainedFreshness.md, "A retained leaderboard is listed in the current registry\'s order, with repositories active since added empty")', () => {
+  it.live("a reordered registry lists the leaderboard in its order, and a dropped repository is left for publication to refuse", () => effect {
+    provide webCrypto {
+      const other: RegisteredRepository = { ...repository, id: "member-41/gadgets", name: "gadgets", displayName: "member-41/gadgets", githubUrl: "https://github.com/member-41/gadgets", projectId: "gadgets", nodeId: "R_9002" }
+      const base = deployedLedger("develop", "R_9001")
+      const listed = { id: other.id, owner: other.owner, name: other.name, displayName: other.displayName, githubUrl: other.githubUrl, description: other.description, integrationBranch: other.integrationBranch, projectId: other.projectId, role: "member" }
+      const deployed = { ...base, repositories: [...base.repositories, listed], source: { ...base.source, repositories: [...base.source.repositories, { id: other.id, repositoryId: other.nodeId }] } }
+      const projects = [...registry.projects, { id: "gadgets", skillSourcePath: "skills/project-contributor-template" }]
+      const reordered: RepositoryRegistry = { registered: [repository, other], targets: [other, repository], projects }
+      const dropped: RepositoryRegistry = { registered: [repository, other], targets: [repository], projects }
+      effect function order(target: RepositoryRegistry) {
+        const outcome: string = Effect.map(adaptPullRequestLedger(deployed, target, []), (snapshot) => {
+          const rows = (snapshot as { readonly repositories?: ReadonlyArray<{ readonly id?: unknown; readonly role?: unknown }> }).repositories ?? []
+          return rows.map((row) => `${String(row.id)}:${String(row.role)}`).join(",")
+        }) catch (error) => error._tag
+        return outcome
+      }
+      try same({ reordered: try order(reordered), dropped: try order(dropped) }, {
+        reordered: "member-41/gadgets:primary,member-41/widgets:member",
+        dropped: "member-41/widgets:primary,member-41/gadgets:member",
+      })
+    }
+  })
+})
+
+it.live('A step refused inside the joint source probe is reported with its stage, event and state (spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window")', () => effect {
+  const refused = { _tag: "Rejected", event: { type: "recordPage", page: "private page" }, state: { phase: "Collected", note: "private state" } }
+  const graph = Layer.succeed(Graphql, {
+    execute: () => Effect.fail(refused as unknown as GraphqlFailed),
+    compareCommitPage: () => Effect.succeed({}),
+    ensureBudget: () => Effect.void,
+    availableBudget: () => Effect.succeed(5000),
+    tryReferenceDiscussion: () => Effect.succeed(null),
+    requestCount: () => Effect.succeed(0),
+    rateLimit: () => Effect.succeed({ cost: 1, consumedDuringRun: 1, limit: 5000, remaining: 4999, resetAt: "" }),
+  })
+  const values = Layer.succeed(ValueInputs, {
+    load: (census: ValueCensus) => effect {
+      if (census.unavailableJointSources !== undefined) try census.unavailableJointSources(["PR_gone"])
+      return { valueDecisions: [], jointValueDecisions: [], valueActors: [], retainedCommitCredits: [], attributionHolds: [], heldWorkUnits: [] }
+    },
+  })
+  const work = { outcomes: [], closedUnmergedPullRequests: [] } as unknown as MergedWork<OpenCollection>
+  provide Layer.mergeAll(graph, values) {
+    const read: string = Effect.map(valueInputs(work, firstAttempt), () => "loaded") catch (error) => `${error._tag}: ${error.message}`
+    try same(read, "ValueEvidenceRefused: Rejected during the joint source probe (event recordPage in state Collected)")
+  }
 })

@@ -1,4 +1,4 @@
-// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit"
+// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"
 import {
   type Account, type Comment, type Commit, type GitHubWorld, type Issue, type Item, type Label, type Pull, type Repository, type Review,
   type TimelineEvent, blobSha, treeOf,
@@ -732,6 +732,7 @@ const types: Record<string, ObjectType> = {
           },
         },
         reviewRequests: { type: "ReviewRequestConnection", resolve: (pull, args) => connection("ReviewRequest", pull.requestedReviewers.map((account) => new Obj("ReviewRequest", { account, pull })), args) },
+        reviewThreads: { type: "PullRequestReviewThreadConnection", resolve: (pull, args) => connection("PullRequestReviewThread", pull.reviewComments.map((comment) => new Obj("PullRequestReviewThread", { comment, pull })), args) },
         closingIssuesReferences: {
           type: "IssueConnection",
           resolve: (pull, args) => connection("Issue", closedNumbers(pull).flatMap((number) => {
@@ -816,6 +817,15 @@ const types: Record<string, ObjectType> = {
       updatedAt: scalar("DateTime", ({ comment }) => comment.updatedAt),
       url: scalar("URI", ({ comment, pull }) => `${github}/${fullName(pull.repository)}/pull/${pull.number}#discussion_r${comment.id}`),
       author: { type: "Actor", resolve: ({ comment }) => actor(comment.author) },
+      authorAssociation: scalar("CommentAuthorAssociation", ({ comment, pull }, _args, ctx) => association(ctx.world, pull.repository, comment.author)),
+    }),
+  },
+  PullRequestReviewThread: {
+    implements: ["Node"],
+    fields: fieldsOf<{ comment: Comment; pull: Pull }>({
+      id: scalar("ID", ({ comment }) => `PRRT_${comment.nodeId}`),
+      isResolved: scalar("Boolean", () => false),
+      comments: { type: "PullRequestReviewCommentConnection", resolve: ({ comment, pull }, args) => connection("PullRequestReviewComment", [new Obj("PullRequestReviewComment", { comment, pull })], args) },
     }),
   },
   PullRequestChangedFile: {
@@ -876,7 +886,7 @@ const abstracts: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   PullRequestTimelineItems: {},
 };
 
-for (const node of ["PullRequest", "Issue", "Label", "User", "IssueComment", "PullRequestReview", "PullRequestReviewComment", "PullRequestChangedFile", "PullRequestCommit", "Commit", "Ref", "ReviewRequest", "SearchResultItem", "IssueTimelineItems", "PullRequestTimelineItems"]) {
+for (const node of ["PullRequest", "Issue", "Label", "User", "IssueComment", "PullRequestReview", "PullRequestReviewComment", "PullRequestReviewThread", "PullRequestChangedFile", "PullRequestCommit", "Commit", "Ref", "ReviewRequest", "SearchResultItem", "IssueTimelineItems", "PullRequestTimelineItems"]) {
   types[`${node}Connection`] = connectionType(node);
   types[`${node}Edge`] = edgeType(node);
 }

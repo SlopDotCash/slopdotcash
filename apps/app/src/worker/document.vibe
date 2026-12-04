@@ -1,9 +1,13 @@
-// spec/frontend/presentation.md, "Only production slop.cash loads the approved first-party Cloudflare beacon"; spec/frontend/presentation.md, "A blocked or failed beacon cannot block the page or its actions"; spec/frontend/presentation.md, "The wordmark and footer domain follow the serving host"
-import type { Fetcher } from "@repo/platform/bindings"
+// spec/frontend/presentation.md, "Only production slop.cash loads the approved first-party Cloudflare beacon"; spec/frontend/presentation.md, "A blocked or failed beacon cannot block the page or its actions"; spec/frontend/presentation.md, "The wordmark and footer domain follow the serving host"; spec/points/retainedFreshness.md, "The site serves each data file from the live generation, and otherwise from its own release"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
+import type { Fetcher, R2Bucket } from "@repo/platform/bindings"
+import { liveDataResponse } from "@repo/points/live"
 import { boundedBytes } from "@repo/platform/browser"
 import { type Tier, productionBeaconTag, tierOf } from "@repo/platform/config"
 import { document, documentHeaders } from "./html.ts"
 import { type BeaconEvidence, type SiteEnvironment, analyticsMayLoad } from "@repo/frontend/presentation"
+import { initial, open } from "../../gen/app.ts"
+import { segmentsOf } from "../address.ts"
+import { documentHead } from "../head.ts"
 
 module subtle {
   import { Effect } from "effect"
@@ -62,6 +66,17 @@ function sponsorPage(pathname: string) {
   return pathname === "/sponsors" || pathname === "/sponsors/"
 }
 
+const homeAddress = `https://${cashDomain}/`
+
+function addressHead(pathname: string, search: string) {
+  const segments = segmentsOf(pathname)
+  if (segments === undefined) return undefined
+  const withX = new URLSearchParams(search).has("x")
+  const canonical = documentHead(open(initial, segments, withX, false).route, undefined)?.canonical
+  if (canonical === undefined || canonical === homeAddress) return undefined
+  return [['href="https://slop.cash/"', `href="${canonical}"`, 1], ['content="https://slop.cash/"', `content="${canonical}"`, 1]] as const satisfies ReadonlyArray<Replacement>
+}
+
 effect function replacedExactly(contents: string, replacements: ReadonlyArray<Replacement>) {
   let html = contents
   for (const [source, replacement, expected] of replacements) {
@@ -72,9 +87,9 @@ effect function replacedExactly(contents: string, replacements: ReadonlyArray<Re
   return html
 }
 
-function withSponsorHead(contents: string) {
-  if (sponsorHead.some(([source, , expected]) => occurrences(contents, source) !== expected)) return contents
-  return sponsorHead.reduce((html, [source, replacement]) => html.replaceAll(source, replacement), contents)
+function withHead(contents: string, replacements: ReadonlyArray<Replacement>) {
+  if (replacements.some(([source, , expected]) => occurrences(contents, source) !== expected)) return contents
+  return replacements.reduce((html, [source, replacement]) => html.replaceAll(source, replacement), contents)
 }
 
 effect function withBeacon(contents: string) {
@@ -87,26 +102,31 @@ effect function htmlOf(request: globalThis.Request, response: globalThis.Respons
   return new TextDecoder().decode(bytes)
 }
 
-effect function served(assets: Fetcher, environment: string | undefined, request: globalThis.Request) {
+effect function served(assets: Fetcher, environment: string | undefined, data: R2Bucket | undefined, request: globalThis.Request) {
+  const live = try liveDataResponse(data, request)
+  if (live !== undefined) return live
   const response = try orDie(tryPromise(() => assets.fetch(request)))
-  if (request.method !== "GET") return response
+  if (request.method !== "GET" && request.method !== "HEAD") return response
   if (response.status < 200 || response.status >= 300 || !(response.headers.get("content-type") ?? "").includes("text/html")) return response
-  const { hostname, pathname } = new URL(request.url)
+  const { hostname, pathname, search } = new URL(request.url)
   const host = hostOf(hostname)
   const cash = domainOf(host) === cashDomain
   const sponsor = cash && sponsorPage(pathname)
+  const head = cash && !sponsor ? addressHead(pathname, search) : undefined
+  const rewrite = (html: string) => sponsor ? withHead(html, sponsorHead) : head === undefined ? html : withHead(html, head)
   const headers = documentHeaders(response, !cash)
+  if (request.method === "HEAD") return document(response, headers)
   const tier = environments[try tierOf(environment)]
   const beacon = try Effect.orDie(Effect.try({ try: () => analyticsMayLoad(tier, host, beaconEvidence), catch: (error) => error }))
   if (beacon) {
     const html = try htmlOf(request, response)
-    return document(response, headers, try withBeacon(sponsor ? withSponsorHead(html) : html))
+    return document(response, headers, try withBeacon(rewrite(html)))
   }
-  if (sponsor) return document(response, headers, withSponsorHead(try htmlOf(request, response)))
+  if (sponsor || head !== undefined) return document(response, headers, rewrite(try htmlOf(request, response)))
   if (cash) return document(response, headers)
   return document(response, headers, try replacedExactly(try htmlOf(request, response), techShell))
 }
 
-export function documents(assets: Fetcher, environment: string | undefined) {
-  return fetcherOf((request) => served(assets, environment, request))
+export function documents(assets: Fetcher, environment: string | undefined, data: R2Bucket | undefined) {
+  return fetcherOf((request) => served(assets, environment, data, request))
 }

@@ -3,6 +3,8 @@
   "pages_build_output_dir": "../dist",
   "compatibility_date": "2026-07-30",
   "vars": {
+    "BLUESKY_REPLY": "off",
+    "TANGLED_LINK": "on",
     "SLOP_ENVIRONMENT": "production",
     "PUBLIC_SITE_URL": "https://slop.cash",
     "ADMIN_GITHUB_IDS": "18633264,202660855",
@@ -23,6 +25,7 @@
     }
   ],
   "r2_buckets": [
+    { "binding": "PUBLIC_DATA", "bucket_name": "slop-public-data" },
     { "binding": "PRIVATE_TRACES", "bucket_name": "slop-private-traces" },
     { "binding": "VETTING_EVIDENCE", "bucket_name": "slop-vetting-evidence" }
   ],
@@ -46,6 +49,8 @@
     "TRACE_AUTH_SECRET"
   ],
   "optionalSecrets": [
+    "BLUESKY_CLIENT_KEY",
+    "BLUESKY_STORE_KEY",
     "GITHUB_INTAKE_APP_CLIENT_ID",
     "GITHUB_INTAKE_APP_CLIENT_SECRET",
     "GITHUB_INTAKE_APP_ID",

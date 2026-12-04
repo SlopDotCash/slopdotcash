@@ -1,5 +1,6 @@
-// spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueInference.md, "Take all source leases or none"; spec/slopbot/valueInference.md, "A remote membership lookup is followed by current local authority and lease checks"; spec/slopbot/valueInference.md, "A retained inference survives stale publication without another charge"
+// spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueRequests.md, "A retry or incomplete source keeps one fixed reason code"; spec/slopbot/valueRequests.md, "Every other claim of a run goes to the oldest never-started request"; spec/slopbot/valueInference.md, "Take all source leases or none"; spec/slopbot/valueInference.md, "A remote membership lookup is followed by current local authority and lease checks"; spec/slopbot/valueInference.md, "A retained inference survives stale publication without another charge"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/jobQueue.md, "A value job runs at most once and leaves recovery to its claim's lease"
 import { millisOf } from "@repo/platform/clock"
+import { failureOf } from "@repo/platform/worker"
 import { D1, first, sql } from "@repo/platform/d1"
 import { Registry } from "@repo/ports/backend"
 import { Enforcement } from "@repo/ports/security"
@@ -7,12 +8,12 @@ import { GitHub, GitHubMalformed, NotFound } from "@repo/platform/github"
 import { GitHubApp } from "@repo/platform/github/app"
 import { Provider as Gateways } from "@repo/platform/providers"
 import { absentOn404 } from "../../context/load.vibe"
-import { observe } from "../../scope/facts.vibe"
+import { atCurrentPath, observe } from "../../scope/facts.vibe"
 import { collectEvidence } from "../evidence/collect.vibe"
 import { type RegisteredRepository, findRepository } from "../evidence/types.vibe"
 import { type CurrentEvidence, decideCurrent, legacyHeads, readHistory, sourceKey } from "../history/store.vibe"
 import { leaseSources, ownsSources } from "../requests/leases.vibe"
-import { type Claim, type Gathered, type Run, type ValueRequest, claimRequest, idle, nextDue, ownsRequest, recordOutcome, resumeParked, startRun } from "../requests/store.vibe"
+import { type Claim, type Gathered, type Run, type ValueRequest, abandonUnfinished, claimRequest, dueRequests, idle, ownsRequest, pickDue, pullOf, recordOutcome, startRun } from "../requests/store.vibe"
 import { noChangePromotionDeferralOnly } from "../workUnits/acceptance.vibe"
 import { collectValueGroup } from "../workUnits/group.vibe"
 import { nativeMergeDeferralOnly } from "../workUnits/native.vibe"
@@ -23,14 +24,14 @@ import { expectedPredecessors } from "../workUnits/store.vibe"
 import type { WorkUnitEvidence, WorkUnitSource } from "../workUnits/types.vibe"
 import { mayAssessValue, slopbotScope } from "../../../gen/slopbot__repositoryScope.effect.vibe"
 import type { Source } from "../../../gen/slopbot__valueInference.effect.vibe"
-import { Rejected as RequestRejected, apiStart } from "../../../gen/slopbot__valueRequests.effect.vibe"
+import { Rejected as RequestRejected, apiStart, runRequests, runSeconds } from "../../../gen/slopbot__valueRequests.effect.vibe"
+import { type ValueJob, send } from "../../jobs/job.vibe"
 import { jointValueCall, singleRouteAllowed, singleValueCall, validateWorkUnitAssessment, valueRubricVersion } from "./assessment.vibe"
 import { type Registered, ValueRefused, assertListed, groupReadsFor, listedSources, loadValuePolicy, localAuthority, producerRecognized, publishValueAssessment, registeredProject, registeredSource, singleDecision } from "./publish.vibe"
 import { type InferenceChecks, type InferenceOutcome, producerIdentity, publishRetained, runValueInference } from "./run.vibe"
 import { InferenceConfig, budgetConfigured, subscriptionCutoff } from "./settings.vibe"
 
-export const runRequests = 10
-export const runMillis = 4 * 60 * 1000
+export const abandonsPerRun = 50
 
 const passing: Omit<Gathered, "registry" | "occurredAt" | "valueStart"> = {
   threw: false,
@@ -48,6 +49,13 @@ const passing: Omit<Gathered, "registry" | "occurredAt" | "valueStart"> = {
 interface Gathering {
   readonly gathered: Gathered
   readonly sources: ReadonlyArray<{ readonly repositoryDatabaseId: number; readonly pullRequestNumber: number }>
+  readonly detail?: string
+}
+
+const failureName = /^[A-Za-z][A-Za-z0-9]{0,63}$/u
+
+function threwDetail(failure: string) {
+  return `threw:${failureName.test(failure) ? failure : "unknown"}`
 }
 
 schema PullState { state: string; merged_at: string | null; closed_at: string | null }
@@ -109,7 +117,7 @@ function admissionOf<T>(outcome: InferenceOutcome<T>): Pick<Gathered, "admission
   }
 }
 
-effect function single(job: ValueRequest, claim: Claim, registered: Registered, repository: RegisteredRepository, source: WorkUnitSource, base: Gathered) {
+effect function single(job: ValueRequest, claim: Claim, registered: Registered, repository: RegisteredRepository, source: WorkUnitSource, multiSource: boolean, base: Gathered) {
   const { evidence, policy } = source
   const decision = try singleDecision(evidence, policy, repository)
   if (decision.status === "assessed" || decision.status === "unresolved") return { ...base, alreadyCurrent: true } satisfies Gathered
@@ -128,6 +136,7 @@ effect function single(job: ValueRequest, claim: Claim, registered: Registered, 
     job,
     result: { verdict: outcome.verdict, servedBy: outcome.servedBy, assessedAt: outcome.inferredAt, sourceDigest, policySha: policy.sha, headSha: evidence.pull.head.sha, pullRequestNodeId: evidence.pull.node_id },
     evidence,
+    multiSource,
     producerRevision: revision,
     supersedes: decision.latestDigest,
     revisionReason: decision.latestDigest === null ? null : "Source changed; automatic provisional reassessment",
@@ -258,8 +267,10 @@ effect function joint(job: ValueRequest, claim: Claim, registered: Registered, s
 }
 
 effect function groupOf(claim: Claim, registered: Registered, installationId: number, seed: WorkUnitSource, startAt: number) {
-  provide groupReadsFor(claim, registered.repositories, installationId) {
-    return try collectValueGroup(seed, startAt, registered.repositories)
+  const gap = try Ref.make("")
+  provide groupReadsFor(claim, registered.repositories, installationId, (reason) => Ref.set(gap, reason)) {
+    const group = try collectValueGroup(seed, startAt, registered.repositories)
+    return { group, gap: try Ref.get(gap) }
   }
 }
 
@@ -267,7 +278,8 @@ function needsJoint(sources: ReadonlyArray<WorkUnitSource>, grouped: boolean) {
   return sources.length > 1 || grouped || sources.some(({ evidence }) => !singleRouteAllowed(evidence))
 }
 
-effect function gather(job: ValueRequest, claim: Claim) {
+effect function gather(request: ValueRequest, claim: Claim) {
+  const job: ValueRequest = { ...request, ...(try atCurrentPath(request)) }
   const observed = try observe({ owner: job.owner, repo: job.repo, repositoryId: job.repositoryId })
   const config = try InferenceConfig
   const start: Gathered = { ...passing, registry: observed.observation, occurredAt: 0, valueStart: subscriptionCutoff(config.settings) }
@@ -291,14 +303,14 @@ effect function gather(job: ValueRequest, claim: Claim) {
     const evidence = try collectEvidence({ repository: repository.id, number: job.number, policy: repository, negotiatedDiff: true })
     if (evidence.limitations.length > 0 && !noChangePromotionDeferralOnly(evidence) && !nativeMergeDeferralOnly(evidence)) {
       try logSourceIncomplete(job, "evidence", evidence.limitations)
-      return { gathered: { ...occurred, evidenceComplete: false }, sources: [] } satisfies Gathering
+      return { gathered: { ...occurred, evidenceComplete: false }, sources: [], detail: "evidence" } satisfies Gathering
     }
     const policy = try loadValuePolicy(evidence.repositoryDatabaseId, evidence.pull.base.sha)
     const startAt = config.settings?.start ?? apiStart * 1000
-    const group = try groupOf(claim, registered, job.installationId, { evidence, policy }, startAt)
+    const { group, gap } = try groupOf(claim, registered, job.installationId, { evidence, policy }, startAt)
     if (group === undefined || group.length === 0) {
       try logSourceIncomplete(job, "group", [group === undefined ? "Value group collection is incomplete" : "Value group is empty"])
-      return { gathered: { ...occurred, groupComplete: false }, sources: [] } satisfies Gathering
+      return { gathered: { ...occurred, groupComplete: false }, sources: [], detail: `group:${group === undefined ? gap || "incomplete" : "empty"}` } satisfies Gathering
     }
     const scopes = scopesOf(group)
     if (!(try leaseSources(claim, scopes))) return { gathered: occurred, sources: scopes } satisfies Gathering
@@ -306,37 +318,59 @@ effect function gather(job: ValueRequest, claim: Claim) {
     const [seed] = group
     const gathered = needsJoint(group, grouped) || seed === undefined
       ? try joint(job, claim, registered, group, occurred)
-      : try single(job, claim, registered, repository, seed, occurred)
-    return { gathered, sources: scopes } satisfies Gathering
+      : try single(job, claim, registered, repository, seed, group.length > 1, occurred)
+    return { gathered, sources: scopes, detail: gathered.groupComplete ? "" : "work-unit" } satisfies Gathering
   }
+}
+
+effect function consumeClaimed(job: ValueRequest, claim: Claim) {
+  const gathering: Gathering = gather(job, claim) catch effect (error) => {
+    try Effect.logWarning(JSON.stringify({ event: "value_request_retry", delivery: job.deliveryId, kind: failureOf(error).failure, detail: failureOf(error).detail }))
+    return { gathered: { ...passing, registry: { lookup: "NoRow", registeredId: 0, observedId: 0, rowActive: false, manifestActive: false, retirement: "NotRetired", restriction: "Clear", flags: "NotFlagged" }, occurredAt: 0, valueStart: apiStart, threw: true }, sources: [], detail: threwDetail(failureOf(error).failure) } satisfies Gathering
+  }
+  const outcome = recordOutcome(claim, gathering.gathered, gathering.sources, gathering.detail ?? "") catch effect (error) => match (error) {
+    when RequestRejected: "lease-lost" as const;
+    default: throw error;
+  }
+  return outcome
 }
 
 export effect function consumeValueRequest(job: ValueRequest, run: Run) {
   const claimed = try claimRequest(run, job.deliveryId)
-  if (claimed === undefined) return { outcome: "not-claimed", run } as const
-  const { claim } = claimed
-  const gathering: Gathering = gather(job, claim) catch effect (error) => {
-    try Effect.logWarning(JSON.stringify({ event: "value_request_retry", delivery: job.deliveryId, kind: typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "unknown" }))
-    return { gathered: { ...passing, registry: { lookup: "NoRow", registeredId: 0, observedId: 0, rowActive: false, manifestActive: false, retirement: "NotRetired", restriction: "Clear", flags: "NotFlagged" }, occurredAt: 0, valueStart: apiStart, threw: true }, sources: [] } satisfies Gathering
+  if (claimed === undefined) {
+    const abandoned = try abandonUnfinished(job.deliveryId)
+    return { outcome: abandoned === undefined ? "not-claimed" : "abandoned", run } as const
   }
-  const outcome = recordOutcome(claim, gathering.gathered, gathering.sources) catch effect (error) => match (error) {
-    when RequestRejected: "lease-lost" as const;
-    default: throw error;
-  }
-  return { outcome, run: claimed.run } as const
+  return { outcome: try consumeClaimed(job, claimed.claim), run: claimed.run } as const
 }
 
-export effect function consumePendingValueRequests() {
+export effect function consumeValueJob(job: ValueJob) {
+  const { claimToken, ...request } = job
+  const outcome = try consumeClaimed(request, { deliveryId: job.deliveryId, token: claimToken })
+  try Effect.logInfo(JSON.stringify({ event: "value_job_outcome", delivery: job.deliveryId, outcome }))
+  return outcome
+}
+
+export effect function dispatchValueRequests() {
   const started = try Clock.currentTimeMillis
-  try resumeParked()
   let run = try startRun(idle)
-  const outcomes: string[] = []
-  while (outcomes.length < runRequests && (try Clock.currentTimeMillis) - started < runMillis) {
-    const job = try nextDue()
+  const due = try dueRequests(runRequests + abandonsPerRun)
+  const taken = new Set<string>()
+  const sent: ValueJob[] = []
+  let abandoned = 0
+  while (sent.length < runRequests && abandoned < abandonsPerRun && (try Clock.currentTimeMillis) - started < runSeconds * 1000) {
+    const job = pickDue(due, run, taken)
     if (job === undefined) break
-    const consumed = try consumeValueRequest(job, run)
-    run = consumed.run
-    outcomes.push(consumed.outcome)
+    taken.add(pullOf(job))
+    const claimed = try claimRequest(run, job.deliveryId)
+    if (claimed === undefined) {
+      if ((try abandonUnfinished(job.deliveryId)) !== undefined) abandoned += 1
+      continue
+    }
+    run = claimed.run
+    const valueJob: ValueJob = { kind: "value", ...job, claimToken: claimed.claim.token }
+    try send(valueJob)
+    sent.push(valueJob)
   }
-  return outcomes
+  return sent
 }

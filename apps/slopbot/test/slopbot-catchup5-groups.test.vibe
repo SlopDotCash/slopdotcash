@@ -5,9 +5,9 @@ import { d1 } from "@repo/platform/d1"
 import { database, migrate, startWorker } from "@repo/platform/testing"
 import { migrationsDir } from "@repo/platform/testing/paths"
 import { collectEvidence } from "../src/value/evidence/collect.vibe"
-import type { RelatedPullRequest } from "../src/value/evidence/types.vibe"
-import { type GroupRepository, collectValueGroup } from "../src/value/workUnits/group.vibe"
-import { rewriteNext } from "./support/proofsWorker.vibe"
+import type { Evidence, RelatedPullRequest } from "../src/value/evidence/types.vibe"
+import { type GroupRepository, acceptedCommitCarriers, collectValueGroup, groupCarrierCommitLimit } from "../src/value/workUnits/group.vibe"
+import { scriptCensus } from "./support/proofsWorker.vibe"
 import {
   type World,
   acceptance,
@@ -53,15 +53,93 @@ effect function withHistoricalPull(world: World) {
   })
 }
 
+const batchNumber = 6
+
+effect function withBatchPull(world: World) {
+  try Effect.try(() => {
+    const commits: string[] = []
+    let parent = world.base
+    for (let index = 0; index <= groupCarrierCommitLimit; index += 1) {
+      parent = world.fake.world.addCommit(repository, { branch: "batch", parents: [parent], message: `Batch step ${index}`, author: "ada", date: "2026-11-07T00:00:00Z", files: { [`batch/${index}.ts`]: `export const step = ${index};\n` } })
+      commits.push(parent)
+    }
+    const merge = world.fake.world.addCommit(repository, { branch: "batch-merge", parents: [world.base, parent], message: `Merge pull request #${batchNumber}`, author: "ada", date: "2026-11-07T21:55:48Z", files: {} })
+    world.fake.world.addPull({
+      repo: repository,
+      number: batchNumber,
+      author: "ada",
+      title: "Batch merge",
+      createdAt: "2026-11-07T00:00:00Z",
+      headSha: parent,
+      commits,
+      mergedAt: "2026-11-07T21:55:48Z",
+      mergeCommit: merge,
+      files: [{ path: "batch/0.ts", status: "added", additions: 1, deletions: 0, patch: "@@ -0,0 +1 @@\n+export const step = 0;" }],
+    })
+  })
+}
+
+const staleNumber = 9
+
+effect function withStalePull(world: World) {
+  try Effect.try(() => {
+    const commits: string[] = []
+    let parent = world.base
+    for (let index = 0; index <= groupCarrierCommitLimit; index += 1) {
+      parent = world.fake.world.addCommit(repository, { branch: "stale", parents: [parent], message: `Stale step ${index}`, author: "ada", date: "2026-11-08T00:00:00Z", files: { [`stale/${index}.ts`]: `export const step = ${index};\n` } })
+      commits.push(parent)
+    }
+    world.fake.world.addPull({
+      repo: repository,
+      number: staleNumber,
+      author: "ada",
+      title: "Stale branch",
+      state: "closed",
+      createdAt: "2026-11-08T00:00:00Z",
+      closedAt: "2026-11-09T00:00:00Z",
+      headSha: parent,
+      commits,
+      files: [{ path: "stale/0.ts", status: "added", additions: 1, deletions: 0, patch: "@@ -0,0 +1 @@\n+export const step = 0;" }],
+    })
+  })
+}
+
+const octopusNumbers = [20, 21] as const
+
+interface Octopus {
+  readonly heads: readonly [string, string]
+  readonly merge: string
+}
+
+service OctopusWorld {
+  readonly octopus: Octopus
+}
+
+effect function withOctopusPulls(world: World) {
+  return try Effect.try(() => {
+    const files = { "octo/twenty.ts": "export const twenty = 20;\n", "octo/twentyone.ts": "export const twentyone = 21;\n" }
+    const twenty = world.fake.world.addCommit(repository, { branch: "octo-20", parents: [world.base], message: "Add twenty", author: "ada", date: "2026-11-10T00:00:00Z", files: { "octo/twenty.ts": files["octo/twenty.ts"] } })
+    const twentyOne = world.fake.world.addCommit(repository, { branch: "octo-21", parents: [world.base], message: "Add twenty-one", author: "grace", date: "2026-11-10T01:00:00Z", files: { "octo/twentyone.ts": files["octo/twentyone.ts"] } })
+    const merge = world.fake.world.addCommit(repository, { branch: "octopus", parents: [world.base, twenty, twentyOne], message: "Integrate 2 pull requests", author: "ada", date: "2026-11-11T00:00:00Z", files })
+    const pulled = (path: string, text: string) => ({ path, status: "added" as const, additions: 1, deletions: 0, patch: `@@ -0,0 +1 @@\n+${text.replace(/\n$/u, "")}` })
+    world.fake.world.addPull({ repo: repository, number: 20, author: "ada", title: "Add twenty", createdAt: "2026-11-10T00:00:00Z", headSha: twenty, commits: [twenty], mergedAt: "2026-11-11T00:00:00Z", mergeCommit: merge, files: [pulled("octo/twenty.ts", files["octo/twenty.ts"])] })
+    world.fake.world.addPull({ repo: repository, number: 21, author: "grace", title: "Add twenty-one", createdAt: "2026-11-10T01:00:00Z", headSha: twentyOne, commits: [twentyOne], mergedAt: "2026-11-11T00:00:00Z", mergeCommit: merge, files: [pulled("octo/twentyone.ts", files["octo/twentyone.ts"])] })
+    return { heads: [twenty, twentyOne], merge } satisfies Octopus
+  })
+}
+
 const Started = Layer.unwrap(effect {
   const world = try seeded()
   try withHistoricalPull(world)
+  try withBatchPull(world)
+  try withStalePull(world)
+  const octopus = try withOctopusPulls(world)
   const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOPBOT_DB: "work-unit-groups-journey" } })), (started) => promise(() => started.dispose()))
   const applied = try promise(() => migrate(mf, "SLOPBOT_DB", migrationsDir))
   const broken = applied.find((file) => file.error !== undefined)
   if (broken !== undefined) return try die(new Error(`migration ${broken.file} failed: ${broken.error}`))
   const db = try promise(() => database(mf, "SLOPBOT_DB"))
-  return Layer.mergeAll(d1(db), webCrypto, githubOver(world), noRetainedCopies, acceptance, Layer.succeed(Journey, { world }))
+  return Layer.mergeAll(d1(db), webCrypto, githubOver(world), noRetainedCopies, acceptance, Layer.succeed(Journey, { world }), Layer.succeed(OctopusWorld, { octopus }))
 })
 
 effect function same(actual: unknown, expected: unknown) {
@@ -83,13 +161,21 @@ effect function grouped(world: World, related: ReadonlyArray<RelatedPullRequest>
   try answerNext(world.fake, `/commits/${world.merged1}/pulls`, [one])
   try answerNext(world.fake, `/commits/${world.second}/pulls`, [two])
   try answerNext(world.fake, `/commits/${world.merged2}/pulls`, [two])
-  try rewriteNext(world.fake, "POST /graphql", censusAnswer(world, [
+  try scriptCensus(world.fake, censusAnswer(world, [
     { id: firstId, number: 1, mergedAt: "2026-11-05T00:00:00Z", baseRefOid: world.base, headRefOid: world.first, mergeCommit: world.merged1, listed: [world.first], total: 1 },
     { id: secondId, number: 2, mergedAt: "2026-11-06T00:00:00Z", baseRefOid: world.base, headRefOid: world.second, mergeCommit: world.merged2, listed: [world.first, world.second], total: 2 },
   ]))
   provide groupReadsOver() {
     const group = try collectValueGroup({ evidence: seed, policy: { sha: world.base, text: policyText } }, startAt, [groupRepository(world), otherProject])
     return group?.map(({ evidence }) => [evidence.pull.number, evidence.pull.node_id])
+  }
+}
+
+effect function octopusCarriers(evidence: Evidence) { provide groupReadsOver() { return try acceptedCommitCarriers(evidence, repository, new Map()) } }
+
+effect function octopusGroup(world: World, collected: Evidence) {
+  provide groupReadsOver() {
+    return try collectValueGroup({ evidence: collected, policy: { sha: world.base, text: policyText } }, startAt, [groupRepository(world), otherProject])
   }
 }
 
@@ -112,5 +198,79 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       unrelatedReads: 0,
       carried: undefined,
     })
+  })
+
+  it.effect('A carrier with more than the commit limit keeps the group pending without its evidence being read (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier")', () => effect {
+    const { world } = try Journey
+    const batch = try grouped(world, [], [batchNumber])
+    const batchEvidenceReads = world.fake.requests.filter((request) => request.url.includes(`/pulls/${batchNumber}/`)).length
+
+    try same({ batch, batchEvidenceReads }, { batch: undefined, batchEvidenceReads: 0 })
+  })
+
+  it.effect('A referenced pull request never merged with more than the commit limit is left out without its evidence being read, and the group is collected (spec/slopbot/workUnits.md, "A candidate never merged that cannot be read whole is left out")', () => effect {
+    const { world } = try Journey
+    const [firstId, secondId] = world.pullIds
+    const pull = try Effect.try(() => world.fake.world.pull(repository, staleNumber))
+    const stale = try grouped(world, [{ id: pull.nodeId, number: staleNumber, url: `https://github.com/${repository}/pull/${staleNumber}`, repository }], [])
+    const staleEvidenceReads = world.fake.requests.filter((request) => request.url.includes(`/pulls/${staleNumber}/`)).length
+
+    try same({ stale, staleEvidenceReads }, { stale: [[1, firstId], [2, secondId]], staleEvidenceReads: 0 })
+  })
+
+  it.effect('A pull request whose head is a parent of an octopus merge is accepted as written without the merge commit\'s files being read (spec/slopbot/valueEvidence.md, "A merge with more than two parents that has the head as a parent integrates that head")', () => effect {
+    const { world } = try Journey
+    const { octopus } = try OctopusWorld
+    const listing = () => world.fake.requests.filter((request) => request.url.includes(`/commits/${octopus.merge}?per_page=100`)).length
+    const before = listing()
+    const evidence = try collectEvidence({ repository, number: octopusNumbers[0], policy: registered(world) })
+
+    try same({
+      limitations: evidence.limitations,
+      parents: evidence.mergeCommitEvidence?.parents.map((parent) => parent.sha),
+      mergeFiles: evidence.mergeCommitEvidence?.files,
+      files: evidence.files.map((file) => file.filename),
+      listingReads: listing() - before,
+    }, {
+      limitations: [],
+      parents: [world.base, ...octopus.heads],
+      mergeFiles: [],
+      files: ["octo/twenty.ts"],
+      listingReads: 0,
+    })
+  })
+
+  it.effect('An octopus merge does not pull its other parents into the group (spec/slopbot/workUnits.md, "An octopus merge that merged the head groups none of its parents")', () => effect {
+    const { world } = try Journey
+    const { octopus } = try OctopusWorld
+    const [twenty, twentyOne] = try Effect.try(() => octopusNumbers.map((number) => world.fake.world.pull(repository, number)))
+    const collected = try collectEvidence({ repository, number: octopusNumbers[0], policy: registered(world) })
+    const [twentyShape, twentyOneShape] = try Effect.try(() => octopusNumbers.map((number) => world.fake.represent.pull(repository, number)))
+    try answerNext(world.fake, `/commits/${octopus.heads[0]}/pulls`, [twentyShape])
+    try answerNext(world.fake, `/commits/${octopus.merge}/pulls`, [twentyShape, twentyOneShape])
+    try scriptCensus(world.fake, censusAnswer(world, [
+      { id: twenty?.nodeId ?? "", number: 20, mergedAt: "2026-11-11T00:00:00Z", baseRefOid: world.base, headRefOid: octopus.heads[0], mergeCommit: octopus.merge, listed: [octopus.heads[0]], total: 1 },
+      { id: twentyOne?.nodeId ?? "", number: 21, mergedAt: "2026-11-11T00:00:00Z", baseRefOid: world.base, headRefOid: octopus.heads[1], mergeCommit: octopus.merge, listed: [octopus.heads[1]], total: 1 },
+    ]))
+    const carrierReads = () => world.fake.requests.filter((request) => request.url.includes(`/commits/${octopus.merge}/pulls`)).length
+    const before = carrierReads()
+    const group = try octopusGroup(world, collected)
+
+    try same({ group: group?.map(({ evidence }) => evidence.pull.number), carrierReads: carrierReads() - before }, { group: [20], carrierReads: 0 })
+  })
+
+  it.effect('An octopus merge that does not have the head as a parent still carries (spec/slopbot/workUnits.md, "An octopus merge that merged the head groups none of its parents")', () => effect {
+    const { world } = try Journey
+    const { octopus } = try OctopusWorld
+    const collected = try collectEvidence({ repository, number: octopusNumbers[0], policy: registered(world) })
+    const elsewhere: Evidence = { ...collected, pull: { ...collected.pull, head: { ...collected.pull.head, sha: "0".repeat(40) } } }
+    const [twentyShape, twentyOneShape] = try Effect.try(() => octopusNumbers.map((number) => world.fake.represent.pull(repository, number)))
+    try answerNext(world.fake, `/commits/${octopus.heads[0]}/pulls`, [twentyShape])
+    try answerNext(world.fake, `/commits/${octopus.merge}/pulls`, [twentyShape, twentyOneShape])
+    const carrierReads = () => world.fake.requests.filter((request) => request.url.includes(`/commits/${octopus.merge}/pulls`)).length
+    const before = carrierReads()
+    const carriers = try octopusCarriers(elsewhere)
+
+    try same({ carriers: carriers?.map((carrier) => carrier.number).sort(), carrierReads: carrierReads() - before }, { carriers: [20, 21], carrierReads: 1 })
   })
 })

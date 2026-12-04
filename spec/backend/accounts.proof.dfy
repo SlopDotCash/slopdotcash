@@ -261,7 +261,7 @@ lemma KeepXLinkReserved(a: Accounts, b: Accounts)
   ensures alwaysXLinkReserved(b)
 {
   hide *;
-  reveal alwaysXLinkReserved, backend__xConnection_claimOwner;
+  reveal alwaysXLinkReserved, backend__xConnection_claimOwner, backend__xConnection_nthOr1_backend__xConnection;
 }
 
 lemma KeepXLinkPublicWhenRecent(a: Accounts, b: Accounts)
@@ -359,7 +359,7 @@ lemma MemberByActorAt(s: Accounts, i: int)
   ensures memberByActor(s, s.members[i].actor) == s.members[i]
 {
   hide *;
-  reveal memberByActor, ProofLib.Filter;
+  reveal memberByActor, ProofLib.Filter, nthOr0_backend__accounts;
   MembersUnique(s);
   FilterSingleValue((m: Member) => (m.actor == s.members[i].actor), s.members, i);
 }
@@ -369,7 +369,7 @@ lemma MemberByGithubAt(s: Accounts, i: int)
   ensures memberByGithub(s, s.members[i].githubId) == s.members[i]
 {
   hide *;
-  reveal memberByGithub, ProofLib.Filter;
+  reveal memberByGithub, ProofLib.Filter, nthOr0_backend__accounts;
   MembersUnique(s);
   FilterSingleValue((m: Member) => (m.githubId == s.members[i].githubId), s.members, i);
 }
@@ -379,7 +379,7 @@ lemma MemberByActorAbsent(s: Accounts, actor: int)
   ensures memberByActor(s, actor) == absentMember
 {
   hide *;
-  reveal memberByActor, ProofLib.Filter;
+  reveal memberByActor, ProofLib.Filter, nthOr0_backend__accounts;
   ProofLib.FilterNone((m: Member) => (m.actor == actor), s.members);
 }
 
@@ -449,7 +449,7 @@ lemma SenderActorMember(s: Accounts, by_: int)
   ensures exists i :: 0 <= i < |s.members| && s.members[i].actor == senderActor(s, by_) && s.members[i].membership.Open? && memberByActor(s, senderActor(s, by_)) == s.members[i]
 {
   hide *;
-  reveal inv, senderActor, sessionLive, alwaysSessionsBelongToOpenMembers, ProofLib.Filter;
+  reveal inv, senderActor, sessionLive, alwaysSessionsBelongToOpenMembers, ProofLib.Filter, nthOr1_backend__accounts;
   assert sessionLive(s, by_);
   var x :| x in s.sessions && x.id == by_ && x.expiresAt > s.now;
   var xi :| 0 <= xi < |s.sessions| && s.sessions[xi] == x;
@@ -598,7 +598,7 @@ lemma AssertionInStore(s: Accounts, token: int)
     && (!a.audience.PointsWeb? || a.github.nodeId > 0)
 {
   hide *;
-  reveal alwaysIdentityStoreValid, backend__identity_hasAssertion, backend__identity_assertionFor, backend__identity_alwaysOneAssertionPerFlow, ProofLib.Filter;
+  reveal alwaysIdentityStoreValid, backend__identity_hasAssertion, backend__identity_assertionFor, backend__identity_alwaysOneAssertionPerFlow, ProofLib.Filter, backend__identity_nthOr1_backend__identity;
   var p := (a: backend__identity_Assertion) => (a.token == token);
   var ax :| ax in s.identity.assertions && ax.token == token;
   ProofLib.FilterMember(p, s.identity.assertions, ax);
@@ -685,7 +685,7 @@ lemma XClaimOwnerProps(r: backend__xConnection_XRegistry, now: int, xId: string)
   ensures backend__xConnection_claimOwner(r, xId) > 0 ==> exists c :: c in r.claims && c.xId == xId && c.actor == backend__xConnection_claimOwner(r, xId)
 {
   hide *;
-  reveal backend__xConnection_registryWellFormed, backend__xConnection_claimOwner, ProofLib.Filter;
+  reveal backend__xConnection_registryWellFormed, backend__xConnection_claimOwner, ProofLib.Filter, backend__xConnection_nthOr1_backend__xConnection;
   var p := (c: backend__xConnection_XClaim) => (c.xId == xId);
   var res := ProofLib.Filter(p, r.claims);
   if |res| > 0 {
@@ -702,7 +702,7 @@ lemma XClaimOwnerAppend(r: backend__xConnection_XRegistry, now: int, added: back
     == (if xId == added.xId then added.actor else backend__xConnection_claimOwner(r, xId))
 {
   hide *;
-  reveal backend__xConnection_claimOwner, ProofLib.Filter;
+  reveal backend__xConnection_claimOwner, ProofLib.Filter, backend__xConnection_nthOr1_backend__xConnection;
   var p := (c: backend__xConnection_XClaim) => (c.xId == xId);
   ProofLib.FilterAppend(p, r.claims, added);
   if xId == added.xId {
@@ -716,7 +716,7 @@ lemma XFlowByIdHit(r: backend__xConnection_XRegistry, now: int, flowId: int)
   ensures backend__xConnection_xFlowById(r, flowId) in r.flows && backend__xConnection_xFlowById(r, flowId).id == flowId
 {
   hide *;
-  reveal backend__xConnection_xFlowById, backend__xConnection_absentXFlow, ProofLib.Filter;
+  reveal backend__xConnection_xFlowById, backend__xConnection_absentXFlow, ProofLib.Filter, backend__xConnection_nthOr0_backend__xConnection;
   var p := (f: backend__xConnection_XFlow) => (f.id == flowId);
   var res := ProofLib.Filter(p, r.flows);
   assert |res| > 0;
@@ -845,6 +845,66 @@ lemma SyncMailPreservesOutbox(s: Accounts, i: int, e': backend__email_Enrollment
   }
 }
 
+lemma EmailValidAfterSameIdsAt(s: Accounts, i: int, e': backend__email_Enrollment, after: Accounts, j: int)
+  requires alwaysEmailValid(s) && 0 <= i < |s.members| && 0 <= j < |s.members| && |after.members| == |s.members|
+  requires after.now == s.now && after.lastEmailId >= s.lastEmailId && after.lastVersion >= s.lastVersion && after.lastUnsubscribe >= s.lastUnsubscribe
+  requires forall k :: 0 <= k < |s.members| ==> after.members[k].githubId == s.members[k].githubId && after.members[k].email == (if k == i then e' else s.members[k].email)
+  requires backend__email_wellFormed(e', after.now)
+  requires e'.destination.version <= after.lastVersion && e'.preference.version <= after.lastVersion && e'.pilotVersion <= after.lastVersion
+  requires !e'.preference.stored ==> e'.preference.revision == 0 && e'.preference.version == 0
+  requires e'.destination.version == s.members[i].email.destination.version || e'.destination.version > s.lastVersion
+  requires e'.unsubscribeTokens == s.members[i].email.unsubscribeTokens
+  requires |e'.verifications| == |s.members[i].email.verifications|
+  requires forall k :: 0 <= k < |e'.verifications| ==> e'.verifications[k].id == s.members[i].email.verifications[k].id
+  ensures backend__email_wellFormed(after.members[j].email, after.now)
+  ensures after.members[j].email.destination.version <= after.lastVersion && after.members[j].email.preference.version <= after.lastVersion && after.members[j].email.pilotVersion <= after.lastVersion
+  ensures !after.members[j].email.preference.stored ==> after.members[j].email.preference.revision == 0 && after.members[j].email.preference.version == 0
+  ensures forall v :: v in after.members[j].email.verifications ==> v.id <= after.lastEmailId && (forall o :: o in after.members && o.githubId != after.members[j].githubId ==> !(exists w :: w in o.email.verifications && w.id == v.id))
+  ensures forall t :: t in after.members[j].email.unsubscribeTokens ==> t.token <= after.lastUnsubscribe && (forall o :: o in after.members && o.githubId != after.members[j].githubId ==> !(exists u :: u in o.email.unsubscribeTokens && u.token == t.token))
+  ensures after.members[j].email.destination.version > 0 ==> forall o :: o in after.members && o.githubId != after.members[j].githubId ==> o.email.destination.version != after.members[j].email.destination.version
+{
+  hide *;
+  reveal alwaysEmailValid;
+  assert s.members[j] in s.members;
+  forall v | v in after.members[j].email.verifications
+    ensures v.id <= after.lastEmailId
+    ensures forall o :: o in after.members && o.githubId != after.members[j].githubId ==> !(exists w :: w in o.email.verifications && w.id == v.id)
+  {
+    var vi :| 0 <= vi < |after.members[j].email.verifications| && after.members[j].email.verifications[vi] == v;
+    assert s.members[j].email.verifications[vi] in s.members[j].email.verifications;
+    assert s.members[j].email.verifications[vi].id == v.id;
+    forall o | o in after.members && o.githubId != after.members[j].githubId
+      ensures !(exists w :: w in o.email.verifications && w.id == v.id)
+    {
+      var oi :| 0 <= oi < |after.members| && after.members[oi] == o;
+      assert s.members[oi] in s.members;
+      forall wi | 0 <= wi < |o.email.verifications| ensures o.email.verifications[wi].id != v.id {
+        assert s.members[oi].email.verifications[wi] in s.members[oi].email.verifications;
+        assert s.members[oi].email.verifications[wi].id == o.email.verifications[wi].id;
+      }
+    }
+  }
+  forall t | t in after.members[j].email.unsubscribeTokens
+    ensures t.token <= after.lastUnsubscribe
+    ensures forall o :: o in after.members && o.githubId != after.members[j].githubId ==> !(exists u :: u in o.email.unsubscribeTokens && u.token == t.token)
+  {
+    forall o | o in after.members && o.githubId != after.members[j].githubId
+      ensures !(exists u :: u in o.email.unsubscribeTokens && u.token == t.token)
+    {
+      var oi :| 0 <= oi < |after.members| && after.members[oi] == o;
+      assert s.members[oi] in s.members;
+    }
+  }
+  if after.members[j].email.destination.version > 0 {
+    forall o | o in after.members && o.githubId != after.members[j].githubId
+      ensures o.email.destination.version != after.members[j].email.destination.version
+    {
+      var oi :| 0 <= oi < |after.members| && after.members[oi] == o;
+      assert s.members[oi] in s.members;
+    }
+  }
+}
+
 lemma EmailValidAfterSameIds(s: Accounts, i: int, e': backend__email_Enrollment, after: Accounts)
   requires alwaysEmailValid(s) && 0 <= i < |s.members| && |after.members| == |s.members|
   requires after.now == s.now && after.lastEmailId >= s.lastEmailId && after.lastVersion >= s.lastVersion && after.lastUnsubscribe >= s.lastUnsubscribe
@@ -860,50 +920,16 @@ lemma EmailValidAfterSameIds(s: Accounts, i: int, e': backend__email_Enrollment,
 {
   hide *;
   reveal alwaysEmailValid;
-  forall j | 0 <= j < |after.members|
-    ensures backend__email_wellFormed(after.members[j].email, after.now)
-    ensures after.members[j].email.destination.version <= after.lastVersion && after.members[j].email.preference.version <= after.lastVersion && after.members[j].email.pilotVersion <= after.lastVersion
-    ensures !after.members[j].email.preference.stored ==> after.members[j].email.preference.revision == 0 && after.members[j].email.preference.version == 0
-    ensures forall v :: v in after.members[j].email.verifications ==> v.id <= after.lastEmailId && (forall o :: o in after.members && o.githubId != after.members[j].githubId ==> !(exists w :: w in o.email.verifications && w.id == v.id))
-    ensures forall t :: t in after.members[j].email.unsubscribeTokens ==> t.token <= after.lastUnsubscribe && (forall o :: o in after.members && o.githubId != after.members[j].githubId ==> !(exists u :: u in o.email.unsubscribeTokens && u.token == t.token))
-    ensures after.members[j].email.destination.version > 0 ==> forall o :: o in after.members && o.githubId != after.members[j].githubId ==> o.email.destination.version != after.members[j].email.destination.version
+  forall m | m in after.members
+    ensures backend__email_wellFormed(m.email, after.now)
+    ensures m.email.destination.version <= after.lastVersion && m.email.preference.version <= after.lastVersion && m.email.pilotVersion <= after.lastVersion
+    ensures !m.email.preference.stored ==> m.email.preference.revision == 0 && m.email.preference.version == 0
+    ensures forall v :: v in m.email.verifications ==> v.id <= after.lastEmailId && (forall o :: o in after.members && o.githubId != m.githubId ==> !(exists w :: w in o.email.verifications && w.id == v.id))
+    ensures forall t :: t in m.email.unsubscribeTokens ==> t.token <= after.lastUnsubscribe && (forall o :: o in after.members && o.githubId != m.githubId ==> !(exists u :: u in o.email.unsubscribeTokens && u.token == t.token))
+    ensures m.email.destination.version > 0 ==> forall o :: o in after.members && o.githubId != m.githubId ==> o.email.destination.version != m.email.destination.version
   {
-    assert s.members[j] in s.members;
-    forall v | v in after.members[j].email.verifications
-      ensures v.id <= after.lastEmailId
-      ensures forall o :: o in after.members && o.githubId != after.members[j].githubId ==> !(exists w :: w in o.email.verifications && w.id == v.id)
-    {
-      var vi :| 0 <= vi < |after.members[j].email.verifications| && after.members[j].email.verifications[vi] == v;
-      assert s.members[j].email.verifications[vi].id == v.id;
-      forall o | o in after.members && o.githubId != after.members[j].githubId
-        ensures !(exists w :: w in o.email.verifications && w.id == v.id)
-      {
-        var oi :| 0 <= oi < |after.members| && after.members[oi] == o;
-        assert s.members[oi] in s.members;
-        forall wi | 0 <= wi < |o.email.verifications| ensures o.email.verifications[wi].id != v.id {
-          assert s.members[oi].email.verifications[wi].id == o.email.verifications[wi].id;
-        }
-      }
-    }
-    forall t | t in after.members[j].email.unsubscribeTokens
-      ensures t.token <= after.lastUnsubscribe
-      ensures forall o :: o in after.members && o.githubId != after.members[j].githubId ==> !(exists u :: u in o.email.unsubscribeTokens && u.token == t.token)
-    {
-      forall o | o in after.members && o.githubId != after.members[j].githubId
-        ensures !(exists u :: u in o.email.unsubscribeTokens && u.token == t.token)
-      {
-        var oi :| 0 <= oi < |after.members| && after.members[oi] == o;
-        assert s.members[oi] in s.members;
-      }
-    }
-    if after.members[j].email.destination.version > 0 {
-      forall o | o in after.members && o.githubId != after.members[j].githubId
-        ensures o.email.destination.version != after.members[j].email.destination.version
-      {
-        var oi :| 0 <= oi < |after.members| && after.members[oi] == o;
-        assert s.members[oi] in s.members;
-      }
-    }
+    var j :| 0 <= j < |after.members| && after.members[j] == m;
+    EmailValidAfterSameIdsAt(s, i, e', after, j);
   }
 }
 
@@ -1121,7 +1147,7 @@ lemma VerificationByTokenHit(e: backend__email_Enrollment, now: int, token: int)
       && (forall j :: 0 <= j < |e.verifications| && j != vi ==> e.verifications[j].tokenDigest != token)
 {
   hide *;
-  reveal backend__email_wellFormed, backend__email_pending, backend__email_verificationByToken, ProofLib.Filter;
+  reveal backend__email_wellFormed, backend__email_pending, backend__email_verificationByToken, ProofLib.Filter, backend__email_nthOr0_backend__email;
   var p := (v: backend__email_Verification) => (v.tokenDigest == token);
   var res := ProofLib.Filter(p, e.verifications);
   assert |res| > 0;
@@ -1141,7 +1167,7 @@ lemma UnsubscribeHolderHit(s: Accounts, token: int)
   ensures exists i :: 0 <= i < |s.members| && s.members[i] == unsubscribeHolder(s, token)
 {
   hide *;
-  reveal canUnsubscribe, unsubscribeHolder, absentMember, ProofLib.Filter;
+  reveal canUnsubscribe, unsubscribeHolder, absentMember, ProofLib.Filter, nthOr0_backend__accounts;
   var p := (m: Member) => (exists t :: t in m.email.unsubscribeTokens && (t.token == token));
   var res := ProofLib.Filter(p, s.members);
   assert |res| > 0;
@@ -1154,7 +1180,7 @@ lemma UnsubscribeTokenExists(e: backend__email_Enrollment, token: int)
   ensures exists t :: t in e.unsubscribeTokens && t.token == token && t.version == e.destination.version && t.version == e.preference.version && t.version > 0
 {
   hide *;
-  reveal backend__email_canUnsubscribe, backend__email_unsubscribeVersion, ProofLib.Filter;
+  reveal backend__email_canUnsubscribe, backend__email_unsubscribeVersion, ProofLib.Filter, backend__email_nthOr1_backend__email;
   var p := (t: backend__email_UnsubscribeToken) => (t.token == token);
   var res := ProofLib.Filter(p, e.unsubscribeTokens);
   assert |res| > 0;
@@ -1177,13 +1203,7 @@ lemma initialHolds_ensures()
   assert alwaysSessionsBelongToOpenMembers(s) by { reveal alwaysSessionsBelongToOpenMembers; }
   assert alwaysClockShared(s) by { reveal alwaysClockShared; }
   assert alwaysIdentityStoreValid(s) by {
-    reveal alwaysIdentityStoreValid, backend__identity_alwaysFlowsWellFormed, backend__identity_alwaysFlowIdsUnique,
-      backend__identity_alwaysRateWindowsCounted, backend__identity_alwaysOneAssertionPerFlow, backend__identity_alwaysIssuedOnce,
-      backend__identity_alwaysIssuedFlowsClosed, backend__identity_alwaysConsumedOnce, backend__identity_alwaysConsumedBeforeExpiry,
-      backend__identity_alwaysIdentityAfterCallback, backend__identity_alwaysAssertionsMatchTheirFlow,
-      backend__identity_alwaysVerifierOnlyWhilePending, backend__identity_alwaysLocalFlowsHaveNoAssertion,
-      backend__identity_alwaysBoundOnlyForWebsite, backend__identity_websiteFlow, backend__identity_identityComplete,
-      backend__identity_hasAssertion, backend__identity_assertionFor, ProofLib.Filter;
+    reveal alwaysIdentityStoreValid, backend__identity_alwaysFlowsWellFormed, backend__identity_alwaysFlowIdsUnique, backend__identity_alwaysRateWindowsCounted, backend__identity_alwaysOneAssertionPerFlow, backend__identity_alwaysIssuedOnce, backend__identity_alwaysIssuedFlowsClosed, backend__identity_alwaysConsumedOnce, backend__identity_alwaysConsumedBeforeExpiry, backend__identity_alwaysIdentityAfterCallback, backend__identity_alwaysAssertionsMatchTheirFlow, backend__identity_alwaysVerifierOnlyWhilePending, backend__identity_alwaysLocalFlowsHaveNoAssertion, backend__identity_alwaysBoundOnlyForWebsite, backend__identity_websiteFlow, backend__identity_identityComplete, backend__identity_hasAssertion, backend__identity_assertionFor, ProofLib.Filter, backend__identity_nthOr1_backend__identity;
     var id := s.identity;
     forall i | 0 <= i < |id.flows|
       ensures |ProofLib.Filter((g: backend__identity_Flow) => (g.id == id.flows[i].id), id.flows)| == 1
@@ -1215,7 +1235,7 @@ lemma initialHolds_ensures()
     ProofLib.FilterOne((d: backend__xConnection_XClaim) => (d.xId == s.xRegistry.claims[0].xId), s.xRegistry.claims, 0);
   }
   assert alwaysXLinkReserved(s) by {
-    reveal alwaysXLinkReserved, backend__xConnection_claimOwner, ProofLib.Filter;
+    reveal alwaysXLinkReserved, backend__xConnection_claimOwner, ProofLib.Filter, backend__xConnection_nthOr1_backend__xConnection;
     FilterSingleValue((c: backend__xConnection_XClaim) => (c.xId == legacyMember.xLink.xId), s.xRegistry.claims, 0);
   }
   assert alwaysXLinkPublicWhenRecent(s) by { reveal alwaysXLinkPublicWhenRecent; }
@@ -1286,7 +1306,7 @@ lemma lawClosedMemberHasNoPublicX_ensures(s: Accounts, actor: int)
   ensures (lawClosedMemberHasNoPublicX(s, actor) == true)
 {
   hide *;
-  reveal lawClosedMemberHasNoPublicX, alwaysClosedPrivate, publicXProfile, memberByActor, absentMember, backend__xConnection_noLink, ProofLib.Filter;
+  reveal lawClosedMemberHasNoPublicX, alwaysClosedPrivate, publicXProfile, memberByActor, absentMember, backend__xConnection_noLink, ProofLib.Filter, nthOr0_backend__accounts;
   if alwaysClosedPrivate(s) && memberByActor(s, actor).membership.Closed? {
     var p := (m: Member) => (m.actor == actor);
     var res := ProofLib.Filter(p, s.members);
@@ -1300,7 +1320,7 @@ lemma lawClosureInvalidatesEverySession_ensures(s: Accounts, by_: int, confirmat
   ensures (lawClosureInvalidatesEverySession(s, by_, confirmation, other) == true)
 {
   hide *;
-  reveal lawClosureInvalidatesEverySession, canClose, close, senderActor, sessionLive, memberByActor, absentMember, ProofLib.Filter;
+  reveal lawClosureInvalidatesEverySession, canClose, close, senderActor, sessionLive, memberByActor, absentMember, ProofLib.Filter, nthOr1_backend__accounts, nthOr0_backend__accounts;
   if alwaysSessionsBelongToOpenMembers(s) && canClose(s, by_, confirmation) && senderActor(s, other) == senderActor(s, by_) {
     var a := senderActor(s, by_);
     var pm := (m: Member) => (m.actor == a);
@@ -1334,10 +1354,10 @@ lemma signInStorageFailed_ensures(s: Accounts, token: int)
   ensures (inv(s) ==> canSignInStorageFailed(s, token) ==> alwaysSessionsBelongToOpenMembers(signInStorageFailed(s, token)))
   ensures (inv(s) ==> canSignInStorageFailed(s, token) ==> alwaysClockShared(signInStorageFailed(s, token)))
   ensures (inv(s) ==> canSignInStorageFailed(s, token) ==> alwaysIdentityStoreValid(signInStorageFailed(s, token)))
-  ensures (inv(s) ==> canSignInStorageFailed(s, token) ==> alwaysParticipationAwardsHistorical(signInStorageFailed(s, token)))
   ensures (inv(s) ==> canSignInStorageFailed(s, token) ==> alwaysRefusalsConsumed(signInStorageFailed(s, token)))
   ensures (inv(s) ==> canSignInStorageFailed(s, token) ==> alwaysPublicMembershipIsOpen(signInStorageFailed(s, token)))
   ensures (inv(s) ==> canSignInStorageFailed(s, token) ==> alwaysClosedPrivate(signInStorageFailed(s, token)))
+  ensures (inv(s) ==> canSignInStorageFailed(s, token) ==> alwaysParticipationAwardsHistorical(signInStorageFailed(s, token)))
   ensures (inv(s) ==> canSignInStorageFailed(s, token) ==> alwaysXRegistryValid(signInStorageFailed(s, token)))
   ensures (inv(s) ==> canSignInStorageFailed(s, token) ==> alwaysXLinkReserved(signInStorageFailed(s, token)))
   ensures (inv(s) ==> canSignInStorageFailed(s, token) ==> alwaysXLinkPublicWhenRecent(signInStorageFailed(s, token)))
@@ -1345,7 +1365,6 @@ lemma signInStorageFailed_ensures(s: Accounts, token: int)
   ensures (inv(s) ==> canSignInStorageFailed(s, token) ==> alwaysOutboxSeesCurrentConsent(signInStorageFailed(s, token)))
   ensures (inv(s) ==> canSignInStorageFailed(s, token) ==> stepMembersPermanent(s, signInStorageFailed(s, token)))
   ensures (inv(s) ==> canSignInStorageFailed(s, token) ==> stepSessionIdsFresh(s, signInStorageFailed(s, token)))
-  ensures (inv(s) ==> canSignInStorageFailed(s, token) ==> stepNoNewParticipationAward(s, signInStorageFailed(s, token)))
   ensures (inv(s) ==> canSignInStorageFailed(s, token) ==> stepSignInPreservesEmail(s, "signInStorageFailed", signInStorageFailed(s, token)))
   ensures (inv(s) ==> canSignInStorageFailed(s, token) ==> stepPublicationOnlyBySignIn(s, "signInStorageFailed", signInStorageFailed(s, token)))
   ensures (inv(s) ==> canSignInStorageFailed(s, token) ==> stepSessionLifetimeFixedAtSignIn(s, signInStorageFailed(s, token)))
@@ -1354,9 +1373,10 @@ lemma signInStorageFailed_ensures(s: Accounts, token: int)
   ensures (inv(s) ==> canSignInStorageFailed(s, token) ==> stepClosureCancelsWaitingMail(s, signInStorageFailed(s, token)))
   ensures (inv(s) ==> canSignInStorageFailed(s, token) ==> stepClosedAtStable(s, signInStorageFailed(s, token)))
   ensures (inv(s) ==> canSignInStorageFailed(s, token) ==> stepTelegramFrozen(s, signInStorageFailed(s, token)))
+  ensures (inv(s) ==> canSignInStorageFailed(s, token) ==> stepNoNewParticipationAward(s, signInStorageFailed(s, token)))
   ensures (inv(s) ==> canSignInStorageFailed(s, token) ==> stepXReservationsPermanent(s, signInStorageFailed(s, token)))
-  ensures (inv(s) ==> canSignInStorageFailed(s, token) ==> stepFailedXKeepsLink(s, "signInStorageFailed", signInStorageFailed(s, token)))
   ensures (inv(s) ==> canSignInStorageFailed(s, token) ==> stepXConfersNoOtherAuthority(s, "signInStorageFailed", signInStorageFailed(s, token)))
+  ensures (inv(s) ==> canSignInStorageFailed(s, token) ==> stepFailedXKeepsLink(s, "signInStorageFailed", signInStorageFailed(s, token)))
   ensures (inv(s) ==> canSignInStorageFailed(s, token) ==> stepConsentOnlyFromExplicitChoice(s, "signInStorageFailed", signInStorageFailed(s, token)))
   ensures (inv(s) ==> canSignInStorageFailed(s, token) ==> stepEmailHistoryRetained(s, signInStorageFailed(s, token)))
 {
@@ -1389,10 +1409,10 @@ lemma refuseClosedSignIn_ensures(s: Accounts, token: int)
   ensures (inv(s) ==> canRefuseClosedSignIn(s, token) ==> alwaysSessionsBelongToOpenMembers(refuseClosedSignIn(s, token)))
   ensures (inv(s) ==> canRefuseClosedSignIn(s, token) ==> alwaysClockShared(refuseClosedSignIn(s, token)))
   ensures (inv(s) ==> canRefuseClosedSignIn(s, token) ==> alwaysIdentityStoreValid(refuseClosedSignIn(s, token)))
-  ensures (inv(s) ==> canRefuseClosedSignIn(s, token) ==> alwaysParticipationAwardsHistorical(refuseClosedSignIn(s, token)))
   ensures (inv(s) ==> canRefuseClosedSignIn(s, token) ==> alwaysRefusalsConsumed(refuseClosedSignIn(s, token)))
   ensures (inv(s) ==> canRefuseClosedSignIn(s, token) ==> alwaysPublicMembershipIsOpen(refuseClosedSignIn(s, token)))
   ensures (inv(s) ==> canRefuseClosedSignIn(s, token) ==> alwaysClosedPrivate(refuseClosedSignIn(s, token)))
+  ensures (inv(s) ==> canRefuseClosedSignIn(s, token) ==> alwaysParticipationAwardsHistorical(refuseClosedSignIn(s, token)))
   ensures (inv(s) ==> canRefuseClosedSignIn(s, token) ==> alwaysXRegistryValid(refuseClosedSignIn(s, token)))
   ensures (inv(s) ==> canRefuseClosedSignIn(s, token) ==> alwaysXLinkReserved(refuseClosedSignIn(s, token)))
   ensures (inv(s) ==> canRefuseClosedSignIn(s, token) ==> alwaysXLinkPublicWhenRecent(refuseClosedSignIn(s, token)))
@@ -1400,7 +1420,6 @@ lemma refuseClosedSignIn_ensures(s: Accounts, token: int)
   ensures (inv(s) ==> canRefuseClosedSignIn(s, token) ==> alwaysOutboxSeesCurrentConsent(refuseClosedSignIn(s, token)))
   ensures (inv(s) ==> canRefuseClosedSignIn(s, token) ==> stepMembersPermanent(s, refuseClosedSignIn(s, token)))
   ensures (inv(s) ==> canRefuseClosedSignIn(s, token) ==> stepSessionIdsFresh(s, refuseClosedSignIn(s, token)))
-  ensures (inv(s) ==> canRefuseClosedSignIn(s, token) ==> stepNoNewParticipationAward(s, refuseClosedSignIn(s, token)))
   ensures (inv(s) ==> canRefuseClosedSignIn(s, token) ==> stepSignInPreservesEmail(s, "refuseClosedSignIn", refuseClosedSignIn(s, token)))
   ensures (inv(s) ==> canRefuseClosedSignIn(s, token) ==> stepPublicationOnlyBySignIn(s, "refuseClosedSignIn", refuseClosedSignIn(s, token)))
   ensures (inv(s) ==> canRefuseClosedSignIn(s, token) ==> stepSessionLifetimeFixedAtSignIn(s, refuseClosedSignIn(s, token)))
@@ -1409,9 +1428,10 @@ lemma refuseClosedSignIn_ensures(s: Accounts, token: int)
   ensures (inv(s) ==> canRefuseClosedSignIn(s, token) ==> stepClosureCancelsWaitingMail(s, refuseClosedSignIn(s, token)))
   ensures (inv(s) ==> canRefuseClosedSignIn(s, token) ==> stepClosedAtStable(s, refuseClosedSignIn(s, token)))
   ensures (inv(s) ==> canRefuseClosedSignIn(s, token) ==> stepTelegramFrozen(s, refuseClosedSignIn(s, token)))
+  ensures (inv(s) ==> canRefuseClosedSignIn(s, token) ==> stepNoNewParticipationAward(s, refuseClosedSignIn(s, token)))
   ensures (inv(s) ==> canRefuseClosedSignIn(s, token) ==> stepXReservationsPermanent(s, refuseClosedSignIn(s, token)))
-  ensures (inv(s) ==> canRefuseClosedSignIn(s, token) ==> stepFailedXKeepsLink(s, "refuseClosedSignIn", refuseClosedSignIn(s, token)))
   ensures (inv(s) ==> canRefuseClosedSignIn(s, token) ==> stepXConfersNoOtherAuthority(s, "refuseClosedSignIn", refuseClosedSignIn(s, token)))
+  ensures (inv(s) ==> canRefuseClosedSignIn(s, token) ==> stepFailedXKeepsLink(s, "refuseClosedSignIn", refuseClosedSignIn(s, token)))
   ensures (inv(s) ==> canRefuseClosedSignIn(s, token) ==> stepConsentOnlyFromExplicitChoice(s, "refuseClosedSignIn", refuseClosedSignIn(s, token)))
   ensures (inv(s) ==> canRefuseClosedSignIn(s, token) ==> stepEmailHistoryRetained(s, refuseClosedSignIn(s, token)))
 {
@@ -1657,10 +1677,10 @@ lemma signIn_ensures(s: Accounts, token: int)
   ensures (inv(s) ==> canSignIn(s, token) ==> alwaysSessionsBelongToOpenMembers(signIn(s, token)))
   ensures (inv(s) ==> canSignIn(s, token) ==> alwaysClockShared(signIn(s, token)))
   ensures (inv(s) ==> canSignIn(s, token) ==> alwaysIdentityStoreValid(signIn(s, token)))
-  ensures (inv(s) ==> canSignIn(s, token) ==> alwaysParticipationAwardsHistorical(signIn(s, token)))
   ensures (inv(s) ==> canSignIn(s, token) ==> alwaysRefusalsConsumed(signIn(s, token)))
   ensures (inv(s) ==> canSignIn(s, token) ==> alwaysPublicMembershipIsOpen(signIn(s, token)))
   ensures (inv(s) ==> canSignIn(s, token) ==> alwaysClosedPrivate(signIn(s, token)))
+  ensures (inv(s) ==> canSignIn(s, token) ==> alwaysParticipationAwardsHistorical(signIn(s, token)))
   ensures (inv(s) ==> canSignIn(s, token) ==> alwaysXRegistryValid(signIn(s, token)))
   ensures (inv(s) ==> canSignIn(s, token) ==> alwaysXLinkReserved(signIn(s, token)))
   ensures (inv(s) ==> canSignIn(s, token) ==> alwaysXLinkPublicWhenRecent(signIn(s, token)))
@@ -1668,7 +1688,6 @@ lemma signIn_ensures(s: Accounts, token: int)
   ensures (inv(s) ==> canSignIn(s, token) ==> alwaysOutboxSeesCurrentConsent(signIn(s, token)))
   ensures (inv(s) ==> canSignIn(s, token) ==> stepMembersPermanent(s, signIn(s, token)))
   ensures (inv(s) ==> canSignIn(s, token) ==> stepSessionIdsFresh(s, signIn(s, token)))
-  ensures (inv(s) ==> canSignIn(s, token) ==> stepNoNewParticipationAward(s, signIn(s, token)))
   ensures (inv(s) ==> canSignIn(s, token) ==> stepSignInPreservesEmail(s, "signIn", signIn(s, token)))
   ensures (inv(s) ==> canSignIn(s, token) ==> stepPublicationOnlyBySignIn(s, "signIn", signIn(s, token)))
   ensures (inv(s) ==> canSignIn(s, token) ==> stepSessionLifetimeFixedAtSignIn(s, signIn(s, token)))
@@ -1677,9 +1696,10 @@ lemma signIn_ensures(s: Accounts, token: int)
   ensures (inv(s) ==> canSignIn(s, token) ==> stepClosureCancelsWaitingMail(s, signIn(s, token)))
   ensures (inv(s) ==> canSignIn(s, token) ==> stepClosedAtStable(s, signIn(s, token)))
   ensures (inv(s) ==> canSignIn(s, token) ==> stepTelegramFrozen(s, signIn(s, token)))
+  ensures (inv(s) ==> canSignIn(s, token) ==> stepNoNewParticipationAward(s, signIn(s, token)))
   ensures (inv(s) ==> canSignIn(s, token) ==> stepXReservationsPermanent(s, signIn(s, token)))
-  ensures (inv(s) ==> canSignIn(s, token) ==> stepFailedXKeepsLink(s, "signIn", signIn(s, token)))
   ensures (inv(s) ==> canSignIn(s, token) ==> stepXConfersNoOtherAuthority(s, "signIn", signIn(s, token)))
+  ensures (inv(s) ==> canSignIn(s, token) ==> stepFailedXKeepsLink(s, "signIn", signIn(s, token)))
   ensures (inv(s) ==> canSignIn(s, token) ==> stepConsentOnlyFromExplicitChoice(s, "signIn", signIn(s, token)))
   ensures (inv(s) ==> canSignIn(s, token) ==> stepEmailHistoryRetained(s, signIn(s, token)))
 {
@@ -1695,10 +1715,10 @@ lemma reopen_ensures(s: Accounts, token: int)
   ensures (inv(s) ==> canReopen(s, token) ==> alwaysSessionsBelongToOpenMembers(reopen(s, token)))
   ensures (inv(s) ==> canReopen(s, token) ==> alwaysClockShared(reopen(s, token)))
   ensures (inv(s) ==> canReopen(s, token) ==> alwaysIdentityStoreValid(reopen(s, token)))
-  ensures (inv(s) ==> canReopen(s, token) ==> alwaysParticipationAwardsHistorical(reopen(s, token)))
   ensures (inv(s) ==> canReopen(s, token) ==> alwaysRefusalsConsumed(reopen(s, token)))
   ensures (inv(s) ==> canReopen(s, token) ==> alwaysPublicMembershipIsOpen(reopen(s, token)))
   ensures (inv(s) ==> canReopen(s, token) ==> alwaysClosedPrivate(reopen(s, token)))
+  ensures (inv(s) ==> canReopen(s, token) ==> alwaysParticipationAwardsHistorical(reopen(s, token)))
   ensures (inv(s) ==> canReopen(s, token) ==> alwaysXRegistryValid(reopen(s, token)))
   ensures (inv(s) ==> canReopen(s, token) ==> alwaysXLinkReserved(reopen(s, token)))
   ensures (inv(s) ==> canReopen(s, token) ==> alwaysXLinkPublicWhenRecent(reopen(s, token)))
@@ -1706,7 +1726,6 @@ lemma reopen_ensures(s: Accounts, token: int)
   ensures (inv(s) ==> canReopen(s, token) ==> alwaysOutboxSeesCurrentConsent(reopen(s, token)))
   ensures (inv(s) ==> canReopen(s, token) ==> stepMembersPermanent(s, reopen(s, token)))
   ensures (inv(s) ==> canReopen(s, token) ==> stepSessionIdsFresh(s, reopen(s, token)))
-  ensures (inv(s) ==> canReopen(s, token) ==> stepNoNewParticipationAward(s, reopen(s, token)))
   ensures (inv(s) ==> canReopen(s, token) ==> stepSignInPreservesEmail(s, "reopen", reopen(s, token)))
   ensures (inv(s) ==> canReopen(s, token) ==> stepPublicationOnlyBySignIn(s, "reopen", reopen(s, token)))
   ensures (inv(s) ==> canReopen(s, token) ==> stepSessionLifetimeFixedAtSignIn(s, reopen(s, token)))
@@ -1715,9 +1734,10 @@ lemma reopen_ensures(s: Accounts, token: int)
   ensures (inv(s) ==> canReopen(s, token) ==> stepClosureCancelsWaitingMail(s, reopen(s, token)))
   ensures (inv(s) ==> canReopen(s, token) ==> stepClosedAtStable(s, reopen(s, token)))
   ensures (inv(s) ==> canReopen(s, token) ==> stepTelegramFrozen(s, reopen(s, token)))
+  ensures (inv(s) ==> canReopen(s, token) ==> stepNoNewParticipationAward(s, reopen(s, token)))
   ensures (inv(s) ==> canReopen(s, token) ==> stepXReservationsPermanent(s, reopen(s, token)))
-  ensures (inv(s) ==> canReopen(s, token) ==> stepFailedXKeepsLink(s, "reopen", reopen(s, token)))
   ensures (inv(s) ==> canReopen(s, token) ==> stepXConfersNoOtherAuthority(s, "reopen", reopen(s, token)))
+  ensures (inv(s) ==> canReopen(s, token) ==> stepFailedXKeepsLink(s, "reopen", reopen(s, token)))
   ensures (inv(s) ==> canReopen(s, token) ==> stepConsentOnlyFromExplicitChoice(s, "reopen", reopen(s, token)))
   ensures (inv(s) ==> canReopen(s, token) ==> stepEmailHistoryRetained(s, reopen(s, token)))
 {
@@ -1733,10 +1753,10 @@ lemma signOut_ensures(s: Accounts, by_: int)
   ensures (inv(s) ==> canSignOut(s, by_) ==> alwaysSessionsBelongToOpenMembers(signOut(s, by_)))
   ensures (inv(s) ==> canSignOut(s, by_) ==> alwaysClockShared(signOut(s, by_)))
   ensures (inv(s) ==> canSignOut(s, by_) ==> alwaysIdentityStoreValid(signOut(s, by_)))
-  ensures (inv(s) ==> canSignOut(s, by_) ==> alwaysParticipationAwardsHistorical(signOut(s, by_)))
   ensures (inv(s) ==> canSignOut(s, by_) ==> alwaysRefusalsConsumed(signOut(s, by_)))
   ensures (inv(s) ==> canSignOut(s, by_) ==> alwaysPublicMembershipIsOpen(signOut(s, by_)))
   ensures (inv(s) ==> canSignOut(s, by_) ==> alwaysClosedPrivate(signOut(s, by_)))
+  ensures (inv(s) ==> canSignOut(s, by_) ==> alwaysParticipationAwardsHistorical(signOut(s, by_)))
   ensures (inv(s) ==> canSignOut(s, by_) ==> alwaysXRegistryValid(signOut(s, by_)))
   ensures (inv(s) ==> canSignOut(s, by_) ==> alwaysXLinkReserved(signOut(s, by_)))
   ensures (inv(s) ==> canSignOut(s, by_) ==> alwaysXLinkPublicWhenRecent(signOut(s, by_)))
@@ -1744,7 +1764,6 @@ lemma signOut_ensures(s: Accounts, by_: int)
   ensures (inv(s) ==> canSignOut(s, by_) ==> alwaysOutboxSeesCurrentConsent(signOut(s, by_)))
   ensures (inv(s) ==> canSignOut(s, by_) ==> stepMembersPermanent(s, signOut(s, by_)))
   ensures (inv(s) ==> canSignOut(s, by_) ==> stepSessionIdsFresh(s, signOut(s, by_)))
-  ensures (inv(s) ==> canSignOut(s, by_) ==> stepNoNewParticipationAward(s, signOut(s, by_)))
   ensures (inv(s) ==> canSignOut(s, by_) ==> stepSignInPreservesEmail(s, "signOut", signOut(s, by_)))
   ensures (inv(s) ==> canSignOut(s, by_) ==> stepPublicationOnlyBySignIn(s, "signOut", signOut(s, by_)))
   ensures (inv(s) ==> canSignOut(s, by_) ==> stepSessionLifetimeFixedAtSignIn(s, signOut(s, by_)))
@@ -1753,9 +1772,10 @@ lemma signOut_ensures(s: Accounts, by_: int)
   ensures (inv(s) ==> canSignOut(s, by_) ==> stepClosureCancelsWaitingMail(s, signOut(s, by_)))
   ensures (inv(s) ==> canSignOut(s, by_) ==> stepClosedAtStable(s, signOut(s, by_)))
   ensures (inv(s) ==> canSignOut(s, by_) ==> stepTelegramFrozen(s, signOut(s, by_)))
+  ensures (inv(s) ==> canSignOut(s, by_) ==> stepNoNewParticipationAward(s, signOut(s, by_)))
   ensures (inv(s) ==> canSignOut(s, by_) ==> stepXReservationsPermanent(s, signOut(s, by_)))
-  ensures (inv(s) ==> canSignOut(s, by_) ==> stepFailedXKeepsLink(s, "signOut", signOut(s, by_)))
   ensures (inv(s) ==> canSignOut(s, by_) ==> stepXConfersNoOtherAuthority(s, "signOut", signOut(s, by_)))
+  ensures (inv(s) ==> canSignOut(s, by_) ==> stepFailedXKeepsLink(s, "signOut", signOut(s, by_)))
   ensures (inv(s) ==> canSignOut(s, by_) ==> stepConsentOnlyFromExplicitChoice(s, "signOut", signOut(s, by_)))
   ensures (inv(s) ==> canSignOut(s, by_) ==> stepEmailHistoryRetained(s, signOut(s, by_)))
 {
@@ -1799,10 +1819,10 @@ lemma advanceTime_ensures(s: Accounts, by_: int, now: int)
   ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> alwaysSessionsBelongToOpenMembers(advanceTime(s, by_, now)))
   ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> alwaysClockShared(advanceTime(s, by_, now)))
   ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> alwaysIdentityStoreValid(advanceTime(s, by_, now)))
-  ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> alwaysParticipationAwardsHistorical(advanceTime(s, by_, now)))
   ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> alwaysRefusalsConsumed(advanceTime(s, by_, now)))
   ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> alwaysPublicMembershipIsOpen(advanceTime(s, by_, now)))
   ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> alwaysClosedPrivate(advanceTime(s, by_, now)))
+  ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> alwaysParticipationAwardsHistorical(advanceTime(s, by_, now)))
   ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> alwaysXRegistryValid(advanceTime(s, by_, now)))
   ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> alwaysXLinkReserved(advanceTime(s, by_, now)))
   ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> alwaysXLinkPublicWhenRecent(advanceTime(s, by_, now)))
@@ -1810,7 +1830,6 @@ lemma advanceTime_ensures(s: Accounts, by_: int, now: int)
   ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> alwaysOutboxSeesCurrentConsent(advanceTime(s, by_, now)))
   ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> stepMembersPermanent(s, advanceTime(s, by_, now)))
   ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> stepSessionIdsFresh(s, advanceTime(s, by_, now)))
-  ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> stepNoNewParticipationAward(s, advanceTime(s, by_, now)))
   ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> stepSignInPreservesEmail(s, "advanceTime", advanceTime(s, by_, now)))
   ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> stepPublicationOnlyBySignIn(s, "advanceTime", advanceTime(s, by_, now)))
   ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> stepSessionLifetimeFixedAtSignIn(s, advanceTime(s, by_, now)))
@@ -1819,9 +1838,10 @@ lemma advanceTime_ensures(s: Accounts, by_: int, now: int)
   ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> stepClosureCancelsWaitingMail(s, advanceTime(s, by_, now)))
   ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> stepClosedAtStable(s, advanceTime(s, by_, now)))
   ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> stepTelegramFrozen(s, advanceTime(s, by_, now)))
+  ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> stepNoNewParticipationAward(s, advanceTime(s, by_, now)))
   ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> stepXReservationsPermanent(s, advanceTime(s, by_, now)))
-  ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> stepFailedXKeepsLink(s, "advanceTime", advanceTime(s, by_, now)))
   ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> stepXConfersNoOtherAuthority(s, "advanceTime", advanceTime(s, by_, now)))
+  ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> stepFailedXKeepsLink(s, "advanceTime", advanceTime(s, by_, now)))
   ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> stepConsentOnlyFromExplicitChoice(s, "advanceTime", advanceTime(s, by_, now)))
   ensures (inv(s) ==> canAdvanceTime(s, by_, now) ==> stepEmailHistoryRetained(s, advanceTime(s, by_, now)))
 {
@@ -1857,10 +1877,10 @@ lemma purgeExpired_ensures(s: Accounts, by_: int)
   ensures (inv(s) ==> canPurgeExpired(s, by_) ==> alwaysSessionsBelongToOpenMembers(purgeExpired(s, by_)))
   ensures (inv(s) ==> canPurgeExpired(s, by_) ==> alwaysClockShared(purgeExpired(s, by_)))
   ensures (inv(s) ==> canPurgeExpired(s, by_) ==> alwaysIdentityStoreValid(purgeExpired(s, by_)))
-  ensures (inv(s) ==> canPurgeExpired(s, by_) ==> alwaysParticipationAwardsHistorical(purgeExpired(s, by_)))
   ensures (inv(s) ==> canPurgeExpired(s, by_) ==> alwaysRefusalsConsumed(purgeExpired(s, by_)))
   ensures (inv(s) ==> canPurgeExpired(s, by_) ==> alwaysPublicMembershipIsOpen(purgeExpired(s, by_)))
   ensures (inv(s) ==> canPurgeExpired(s, by_) ==> alwaysClosedPrivate(purgeExpired(s, by_)))
+  ensures (inv(s) ==> canPurgeExpired(s, by_) ==> alwaysParticipationAwardsHistorical(purgeExpired(s, by_)))
   ensures (inv(s) ==> canPurgeExpired(s, by_) ==> alwaysXRegistryValid(purgeExpired(s, by_)))
   ensures (inv(s) ==> canPurgeExpired(s, by_) ==> alwaysXLinkReserved(purgeExpired(s, by_)))
   ensures (inv(s) ==> canPurgeExpired(s, by_) ==> alwaysXLinkPublicWhenRecent(purgeExpired(s, by_)))
@@ -1868,7 +1888,6 @@ lemma purgeExpired_ensures(s: Accounts, by_: int)
   ensures (inv(s) ==> canPurgeExpired(s, by_) ==> alwaysOutboxSeesCurrentConsent(purgeExpired(s, by_)))
   ensures (inv(s) ==> canPurgeExpired(s, by_) ==> stepMembersPermanent(s, purgeExpired(s, by_)))
   ensures (inv(s) ==> canPurgeExpired(s, by_) ==> stepSessionIdsFresh(s, purgeExpired(s, by_)))
-  ensures (inv(s) ==> canPurgeExpired(s, by_) ==> stepNoNewParticipationAward(s, purgeExpired(s, by_)))
   ensures (inv(s) ==> canPurgeExpired(s, by_) ==> stepSignInPreservesEmail(s, "purgeExpired", purgeExpired(s, by_)))
   ensures (inv(s) ==> canPurgeExpired(s, by_) ==> stepPublicationOnlyBySignIn(s, "purgeExpired", purgeExpired(s, by_)))
   ensures (inv(s) ==> canPurgeExpired(s, by_) ==> stepSessionLifetimeFixedAtSignIn(s, purgeExpired(s, by_)))
@@ -1877,9 +1896,10 @@ lemma purgeExpired_ensures(s: Accounts, by_: int)
   ensures (inv(s) ==> canPurgeExpired(s, by_) ==> stepClosureCancelsWaitingMail(s, purgeExpired(s, by_)))
   ensures (inv(s) ==> canPurgeExpired(s, by_) ==> stepClosedAtStable(s, purgeExpired(s, by_)))
   ensures (inv(s) ==> canPurgeExpired(s, by_) ==> stepTelegramFrozen(s, purgeExpired(s, by_)))
+  ensures (inv(s) ==> canPurgeExpired(s, by_) ==> stepNoNewParticipationAward(s, purgeExpired(s, by_)))
   ensures (inv(s) ==> canPurgeExpired(s, by_) ==> stepXReservationsPermanent(s, purgeExpired(s, by_)))
-  ensures (inv(s) ==> canPurgeExpired(s, by_) ==> stepFailedXKeepsLink(s, "purgeExpired", purgeExpired(s, by_)))
   ensures (inv(s) ==> canPurgeExpired(s, by_) ==> stepXConfersNoOtherAuthority(s, "purgeExpired", purgeExpired(s, by_)))
+  ensures (inv(s) ==> canPurgeExpired(s, by_) ==> stepFailedXKeepsLink(s, "purgeExpired", purgeExpired(s, by_)))
   ensures (inv(s) ==> canPurgeExpired(s, by_) ==> stepConsentOnlyFromExplicitChoice(s, "purgeExpired", purgeExpired(s, by_)))
   ensures (inv(s) ==> canPurgeExpired(s, by_) ==> stepEmailHistoryRetained(s, purgeExpired(s, by_)))
 {
@@ -1953,10 +1973,10 @@ lemma revokeSession_ensures(s: Accounts, by_: int, target: int)
   ensures (inv(s) ==> canRevokeSession(s, by_, target) ==> alwaysSessionsBelongToOpenMembers(revokeSession(s, by_, target)))
   ensures (inv(s) ==> canRevokeSession(s, by_, target) ==> alwaysClockShared(revokeSession(s, by_, target)))
   ensures (inv(s) ==> canRevokeSession(s, by_, target) ==> alwaysIdentityStoreValid(revokeSession(s, by_, target)))
-  ensures (inv(s) ==> canRevokeSession(s, by_, target) ==> alwaysParticipationAwardsHistorical(revokeSession(s, by_, target)))
   ensures (inv(s) ==> canRevokeSession(s, by_, target) ==> alwaysRefusalsConsumed(revokeSession(s, by_, target)))
   ensures (inv(s) ==> canRevokeSession(s, by_, target) ==> alwaysPublicMembershipIsOpen(revokeSession(s, by_, target)))
   ensures (inv(s) ==> canRevokeSession(s, by_, target) ==> alwaysClosedPrivate(revokeSession(s, by_, target)))
+  ensures (inv(s) ==> canRevokeSession(s, by_, target) ==> alwaysParticipationAwardsHistorical(revokeSession(s, by_, target)))
   ensures (inv(s) ==> canRevokeSession(s, by_, target) ==> alwaysXRegistryValid(revokeSession(s, by_, target)))
   ensures (inv(s) ==> canRevokeSession(s, by_, target) ==> alwaysXLinkReserved(revokeSession(s, by_, target)))
   ensures (inv(s) ==> canRevokeSession(s, by_, target) ==> alwaysXLinkPublicWhenRecent(revokeSession(s, by_, target)))
@@ -1964,7 +1984,6 @@ lemma revokeSession_ensures(s: Accounts, by_: int, target: int)
   ensures (inv(s) ==> canRevokeSession(s, by_, target) ==> alwaysOutboxSeesCurrentConsent(revokeSession(s, by_, target)))
   ensures (inv(s) ==> canRevokeSession(s, by_, target) ==> stepMembersPermanent(s, revokeSession(s, by_, target)))
   ensures (inv(s) ==> canRevokeSession(s, by_, target) ==> stepSessionIdsFresh(s, revokeSession(s, by_, target)))
-  ensures (inv(s) ==> canRevokeSession(s, by_, target) ==> stepNoNewParticipationAward(s, revokeSession(s, by_, target)))
   ensures (inv(s) ==> canRevokeSession(s, by_, target) ==> stepSignInPreservesEmail(s, "revokeSession", revokeSession(s, by_, target)))
   ensures (inv(s) ==> canRevokeSession(s, by_, target) ==> stepPublicationOnlyBySignIn(s, "revokeSession", revokeSession(s, by_, target)))
   ensures (inv(s) ==> canRevokeSession(s, by_, target) ==> stepSessionLifetimeFixedAtSignIn(s, revokeSession(s, by_, target)))
@@ -1973,9 +1992,10 @@ lemma revokeSession_ensures(s: Accounts, by_: int, target: int)
   ensures (inv(s) ==> canRevokeSession(s, by_, target) ==> stepClosureCancelsWaitingMail(s, revokeSession(s, by_, target)))
   ensures (inv(s) ==> canRevokeSession(s, by_, target) ==> stepClosedAtStable(s, revokeSession(s, by_, target)))
   ensures (inv(s) ==> canRevokeSession(s, by_, target) ==> stepTelegramFrozen(s, revokeSession(s, by_, target)))
+  ensures (inv(s) ==> canRevokeSession(s, by_, target) ==> stepNoNewParticipationAward(s, revokeSession(s, by_, target)))
   ensures (inv(s) ==> canRevokeSession(s, by_, target) ==> stepXReservationsPermanent(s, revokeSession(s, by_, target)))
-  ensures (inv(s) ==> canRevokeSession(s, by_, target) ==> stepFailedXKeepsLink(s, "revokeSession", revokeSession(s, by_, target)))
   ensures (inv(s) ==> canRevokeSession(s, by_, target) ==> stepXConfersNoOtherAuthority(s, "revokeSession", revokeSession(s, by_, target)))
+  ensures (inv(s) ==> canRevokeSession(s, by_, target) ==> stepFailedXKeepsLink(s, "revokeSession", revokeSession(s, by_, target)))
   ensures (inv(s) ==> canRevokeSession(s, by_, target) ==> stepConsentOnlyFromExplicitChoice(s, "revokeSession", revokeSession(s, by_, target)))
   ensures (inv(s) ==> canRevokeSession(s, by_, target) ==> stepEmailHistoryRetained(s, revokeSession(s, by_, target)))
 {
@@ -2041,10 +2061,10 @@ lemma publishMembership_ensures(s: Accounts, by_: int, requestPublic: bool)
   ensures (inv(s) ==> canPublishMembership(s, by_, requestPublic) ==> alwaysSessionsBelongToOpenMembers(publishMembership(s, by_, requestPublic)))
   ensures (inv(s) ==> canPublishMembership(s, by_, requestPublic) ==> alwaysClockShared(publishMembership(s, by_, requestPublic)))
   ensures (inv(s) ==> canPublishMembership(s, by_, requestPublic) ==> alwaysIdentityStoreValid(publishMembership(s, by_, requestPublic)))
-  ensures (inv(s) ==> canPublishMembership(s, by_, requestPublic) ==> alwaysParticipationAwardsHistorical(publishMembership(s, by_, requestPublic)))
   ensures (inv(s) ==> canPublishMembership(s, by_, requestPublic) ==> alwaysRefusalsConsumed(publishMembership(s, by_, requestPublic)))
   ensures (inv(s) ==> canPublishMembership(s, by_, requestPublic) ==> alwaysPublicMembershipIsOpen(publishMembership(s, by_, requestPublic)))
   ensures (inv(s) ==> canPublishMembership(s, by_, requestPublic) ==> alwaysClosedPrivate(publishMembership(s, by_, requestPublic)))
+  ensures (inv(s) ==> canPublishMembership(s, by_, requestPublic) ==> alwaysParticipationAwardsHistorical(publishMembership(s, by_, requestPublic)))
   ensures (inv(s) ==> canPublishMembership(s, by_, requestPublic) ==> alwaysXRegistryValid(publishMembership(s, by_, requestPublic)))
   ensures (inv(s) ==> canPublishMembership(s, by_, requestPublic) ==> alwaysXLinkReserved(publishMembership(s, by_, requestPublic)))
   ensures (inv(s) ==> canPublishMembership(s, by_, requestPublic) ==> alwaysXLinkPublicWhenRecent(publishMembership(s, by_, requestPublic)))
@@ -2052,7 +2072,6 @@ lemma publishMembership_ensures(s: Accounts, by_: int, requestPublic: bool)
   ensures (inv(s) ==> canPublishMembership(s, by_, requestPublic) ==> alwaysOutboxSeesCurrentConsent(publishMembership(s, by_, requestPublic)))
   ensures (inv(s) ==> canPublishMembership(s, by_, requestPublic) ==> stepMembersPermanent(s, publishMembership(s, by_, requestPublic)))
   ensures (inv(s) ==> canPublishMembership(s, by_, requestPublic) ==> stepSessionIdsFresh(s, publishMembership(s, by_, requestPublic)))
-  ensures (inv(s) ==> canPublishMembership(s, by_, requestPublic) ==> stepNoNewParticipationAward(s, publishMembership(s, by_, requestPublic)))
   ensures (inv(s) ==> canPublishMembership(s, by_, requestPublic) ==> stepSignInPreservesEmail(s, "publishMembership", publishMembership(s, by_, requestPublic)))
   ensures (inv(s) ==> canPublishMembership(s, by_, requestPublic) ==> stepPublicationOnlyBySignIn(s, "publishMembership", publishMembership(s, by_, requestPublic)))
   ensures (inv(s) ==> canPublishMembership(s, by_, requestPublic) ==> stepSessionLifetimeFixedAtSignIn(s, publishMembership(s, by_, requestPublic)))
@@ -2061,9 +2080,10 @@ lemma publishMembership_ensures(s: Accounts, by_: int, requestPublic: bool)
   ensures (inv(s) ==> canPublishMembership(s, by_, requestPublic) ==> stepClosureCancelsWaitingMail(s, publishMembership(s, by_, requestPublic)))
   ensures (inv(s) ==> canPublishMembership(s, by_, requestPublic) ==> stepClosedAtStable(s, publishMembership(s, by_, requestPublic)))
   ensures (inv(s) ==> canPublishMembership(s, by_, requestPublic) ==> stepTelegramFrozen(s, publishMembership(s, by_, requestPublic)))
+  ensures (inv(s) ==> canPublishMembership(s, by_, requestPublic) ==> stepNoNewParticipationAward(s, publishMembership(s, by_, requestPublic)))
   ensures (inv(s) ==> canPublishMembership(s, by_, requestPublic) ==> stepXReservationsPermanent(s, publishMembership(s, by_, requestPublic)))
-  ensures (inv(s) ==> canPublishMembership(s, by_, requestPublic) ==> stepFailedXKeepsLink(s, "publishMembership", publishMembership(s, by_, requestPublic)))
   ensures (inv(s) ==> canPublishMembership(s, by_, requestPublic) ==> stepXConfersNoOtherAuthority(s, "publishMembership", publishMembership(s, by_, requestPublic)))
+  ensures (inv(s) ==> canPublishMembership(s, by_, requestPublic) ==> stepFailedXKeepsLink(s, "publishMembership", publishMembership(s, by_, requestPublic)))
   ensures (inv(s) ==> canPublishMembership(s, by_, requestPublic) ==> stepConsentOnlyFromExplicitChoice(s, "publishMembership", publishMembership(s, by_, requestPublic)))
   ensures (inv(s) ==> canPublishMembership(s, by_, requestPublic) ==> stepEmailHistoryRetained(s, publishMembership(s, by_, requestPublic)))
 {
@@ -2198,10 +2218,10 @@ lemma close_ensures(s: Accounts, by_: int, confirmation: string)
   ensures (inv(s) ==> canClose(s, by_, confirmation) ==> alwaysSessionsBelongToOpenMembers(close(s, by_, confirmation)))
   ensures (inv(s) ==> canClose(s, by_, confirmation) ==> alwaysClockShared(close(s, by_, confirmation)))
   ensures (inv(s) ==> canClose(s, by_, confirmation) ==> alwaysIdentityStoreValid(close(s, by_, confirmation)))
-  ensures (inv(s) ==> canClose(s, by_, confirmation) ==> alwaysParticipationAwardsHistorical(close(s, by_, confirmation)))
   ensures (inv(s) ==> canClose(s, by_, confirmation) ==> alwaysRefusalsConsumed(close(s, by_, confirmation)))
   ensures (inv(s) ==> canClose(s, by_, confirmation) ==> alwaysPublicMembershipIsOpen(close(s, by_, confirmation)))
   ensures (inv(s) ==> canClose(s, by_, confirmation) ==> alwaysClosedPrivate(close(s, by_, confirmation)))
+  ensures (inv(s) ==> canClose(s, by_, confirmation) ==> alwaysParticipationAwardsHistorical(close(s, by_, confirmation)))
   ensures (inv(s) ==> canClose(s, by_, confirmation) ==> alwaysXRegistryValid(close(s, by_, confirmation)))
   ensures (inv(s) ==> canClose(s, by_, confirmation) ==> alwaysXLinkReserved(close(s, by_, confirmation)))
   ensures (inv(s) ==> canClose(s, by_, confirmation) ==> alwaysXLinkPublicWhenRecent(close(s, by_, confirmation)))
@@ -2209,7 +2229,6 @@ lemma close_ensures(s: Accounts, by_: int, confirmation: string)
   ensures (inv(s) ==> canClose(s, by_, confirmation) ==> alwaysOutboxSeesCurrentConsent(close(s, by_, confirmation)))
   ensures (inv(s) ==> canClose(s, by_, confirmation) ==> stepMembersPermanent(s, close(s, by_, confirmation)))
   ensures (inv(s) ==> canClose(s, by_, confirmation) ==> stepSessionIdsFresh(s, close(s, by_, confirmation)))
-  ensures (inv(s) ==> canClose(s, by_, confirmation) ==> stepNoNewParticipationAward(s, close(s, by_, confirmation)))
   ensures (inv(s) ==> canClose(s, by_, confirmation) ==> stepSignInPreservesEmail(s, "close", close(s, by_, confirmation)))
   ensures (inv(s) ==> canClose(s, by_, confirmation) ==> stepPublicationOnlyBySignIn(s, "close", close(s, by_, confirmation)))
   ensures (inv(s) ==> canClose(s, by_, confirmation) ==> stepSessionLifetimeFixedAtSignIn(s, close(s, by_, confirmation)))
@@ -2218,9 +2237,10 @@ lemma close_ensures(s: Accounts, by_: int, confirmation: string)
   ensures (inv(s) ==> canClose(s, by_, confirmation) ==> stepClosureCancelsWaitingMail(s, close(s, by_, confirmation)))
   ensures (inv(s) ==> canClose(s, by_, confirmation) ==> stepClosedAtStable(s, close(s, by_, confirmation)))
   ensures (inv(s) ==> canClose(s, by_, confirmation) ==> stepTelegramFrozen(s, close(s, by_, confirmation)))
+  ensures (inv(s) ==> canClose(s, by_, confirmation) ==> stepNoNewParticipationAward(s, close(s, by_, confirmation)))
   ensures (inv(s) ==> canClose(s, by_, confirmation) ==> stepXReservationsPermanent(s, close(s, by_, confirmation)))
-  ensures (inv(s) ==> canClose(s, by_, confirmation) ==> stepFailedXKeepsLink(s, "close", close(s, by_, confirmation)))
   ensures (inv(s) ==> canClose(s, by_, confirmation) ==> stepXConfersNoOtherAuthority(s, "close", close(s, by_, confirmation)))
+  ensures (inv(s) ==> canClose(s, by_, confirmation) ==> stepFailedXKeepsLink(s, "close", close(s, by_, confirmation)))
   ensures (inv(s) ==> canClose(s, by_, confirmation) ==> stepConsentOnlyFromExplicitChoice(s, "close", close(s, by_, confirmation)))
   ensures (inv(s) ==> canClose(s, by_, confirmation) ==> stepEmailHistoryRetained(s, close(s, by_, confirmation)))
 {
@@ -2283,7 +2303,7 @@ lemma close_ensures(s: Accounts, by_: int, confirmation: string)
       reveal alwaysClosedPrivate, alwaysClockShared, launchClock;
     }
     assert alwaysXLinkReserved(after) by {
-      reveal alwaysXLinkReserved, backend__xConnection_claimOwner, backend__xConnection_noLink;
+      reveal alwaysXLinkReserved, backend__xConnection_claimOwner, backend__xConnection_noLink, backend__xConnection_nthOr1_backend__xConnection;
     }
     assert alwaysXLinkPublicWhenRecent(after) by { reveal alwaysXLinkPublicWhenRecent, backend__xConnection_noLink; }
     assert alwaysOutboxSeesCurrentConsent(after) by {
@@ -2325,10 +2345,10 @@ lemma claimXCallback_ensures(s: Accounts, flowId: int, browserCap: int)
   ensures (inv(s) ==> canClaimXCallback(s, flowId, browserCap) ==> alwaysSessionsBelongToOpenMembers(claimXCallback(s, flowId, browserCap)))
   ensures (inv(s) ==> canClaimXCallback(s, flowId, browserCap) ==> alwaysClockShared(claimXCallback(s, flowId, browserCap)))
   ensures (inv(s) ==> canClaimXCallback(s, flowId, browserCap) ==> alwaysIdentityStoreValid(claimXCallback(s, flowId, browserCap)))
-  ensures (inv(s) ==> canClaimXCallback(s, flowId, browserCap) ==> alwaysParticipationAwardsHistorical(claimXCallback(s, flowId, browserCap)))
   ensures (inv(s) ==> canClaimXCallback(s, flowId, browserCap) ==> alwaysRefusalsConsumed(claimXCallback(s, flowId, browserCap)))
   ensures (inv(s) ==> canClaimXCallback(s, flowId, browserCap) ==> alwaysPublicMembershipIsOpen(claimXCallback(s, flowId, browserCap)))
   ensures (inv(s) ==> canClaimXCallback(s, flowId, browserCap) ==> alwaysClosedPrivate(claimXCallback(s, flowId, browserCap)))
+  ensures (inv(s) ==> canClaimXCallback(s, flowId, browserCap) ==> alwaysParticipationAwardsHistorical(claimXCallback(s, flowId, browserCap)))
   ensures (inv(s) ==> canClaimXCallback(s, flowId, browserCap) ==> alwaysXRegistryValid(claimXCallback(s, flowId, browserCap)))
   ensures (inv(s) ==> canClaimXCallback(s, flowId, browserCap) ==> alwaysXLinkReserved(claimXCallback(s, flowId, browserCap)))
   ensures (inv(s) ==> canClaimXCallback(s, flowId, browserCap) ==> alwaysXLinkPublicWhenRecent(claimXCallback(s, flowId, browserCap)))
@@ -2336,7 +2356,6 @@ lemma claimXCallback_ensures(s: Accounts, flowId: int, browserCap: int)
   ensures (inv(s) ==> canClaimXCallback(s, flowId, browserCap) ==> alwaysOutboxSeesCurrentConsent(claimXCallback(s, flowId, browserCap)))
   ensures (inv(s) ==> canClaimXCallback(s, flowId, browserCap) ==> stepMembersPermanent(s, claimXCallback(s, flowId, browserCap)))
   ensures (inv(s) ==> canClaimXCallback(s, flowId, browserCap) ==> stepSessionIdsFresh(s, claimXCallback(s, flowId, browserCap)))
-  ensures (inv(s) ==> canClaimXCallback(s, flowId, browserCap) ==> stepNoNewParticipationAward(s, claimXCallback(s, flowId, browserCap)))
   ensures (inv(s) ==> canClaimXCallback(s, flowId, browserCap) ==> stepSignInPreservesEmail(s, "claimXCallback", claimXCallback(s, flowId, browserCap)))
   ensures (inv(s) ==> canClaimXCallback(s, flowId, browserCap) ==> stepPublicationOnlyBySignIn(s, "claimXCallback", claimXCallback(s, flowId, browserCap)))
   ensures (inv(s) ==> canClaimXCallback(s, flowId, browserCap) ==> stepSessionLifetimeFixedAtSignIn(s, claimXCallback(s, flowId, browserCap)))
@@ -2345,9 +2364,10 @@ lemma claimXCallback_ensures(s: Accounts, flowId: int, browserCap: int)
   ensures (inv(s) ==> canClaimXCallback(s, flowId, browserCap) ==> stepClosureCancelsWaitingMail(s, claimXCallback(s, flowId, browserCap)))
   ensures (inv(s) ==> canClaimXCallback(s, flowId, browserCap) ==> stepClosedAtStable(s, claimXCallback(s, flowId, browserCap)))
   ensures (inv(s) ==> canClaimXCallback(s, flowId, browserCap) ==> stepTelegramFrozen(s, claimXCallback(s, flowId, browserCap)))
+  ensures (inv(s) ==> canClaimXCallback(s, flowId, browserCap) ==> stepNoNewParticipationAward(s, claimXCallback(s, flowId, browserCap)))
   ensures (inv(s) ==> canClaimXCallback(s, flowId, browserCap) ==> stepXReservationsPermanent(s, claimXCallback(s, flowId, browserCap)))
-  ensures (inv(s) ==> canClaimXCallback(s, flowId, browserCap) ==> stepFailedXKeepsLink(s, "claimXCallback", claimXCallback(s, flowId, browserCap)))
   ensures (inv(s) ==> canClaimXCallback(s, flowId, browserCap) ==> stepXConfersNoOtherAuthority(s, "claimXCallback", claimXCallback(s, flowId, browserCap)))
+  ensures (inv(s) ==> canClaimXCallback(s, flowId, browserCap) ==> stepFailedXKeepsLink(s, "claimXCallback", claimXCallback(s, flowId, browserCap)))
   ensures (inv(s) ==> canClaimXCallback(s, flowId, browserCap) ==> stepConsentOnlyFromExplicitChoice(s, "claimXCallback", claimXCallback(s, flowId, browserCap)))
   ensures (inv(s) ==> canClaimXCallback(s, flowId, browserCap) ==> stepEmailHistoryRetained(s, claimXCallback(s, flowId, browserCap)))
 {
@@ -2400,10 +2420,10 @@ lemma failX_ensures(s: Accounts, by_: int, flowId: int)
   ensures (inv(s) ==> canFailX(s, by_, flowId) ==> alwaysSessionsBelongToOpenMembers(failX(s, by_, flowId)))
   ensures (inv(s) ==> canFailX(s, by_, flowId) ==> alwaysClockShared(failX(s, by_, flowId)))
   ensures (inv(s) ==> canFailX(s, by_, flowId) ==> alwaysIdentityStoreValid(failX(s, by_, flowId)))
-  ensures (inv(s) ==> canFailX(s, by_, flowId) ==> alwaysParticipationAwardsHistorical(failX(s, by_, flowId)))
   ensures (inv(s) ==> canFailX(s, by_, flowId) ==> alwaysRefusalsConsumed(failX(s, by_, flowId)))
   ensures (inv(s) ==> canFailX(s, by_, flowId) ==> alwaysPublicMembershipIsOpen(failX(s, by_, flowId)))
   ensures (inv(s) ==> canFailX(s, by_, flowId) ==> alwaysClosedPrivate(failX(s, by_, flowId)))
+  ensures (inv(s) ==> canFailX(s, by_, flowId) ==> alwaysParticipationAwardsHistorical(failX(s, by_, flowId)))
   ensures (inv(s) ==> canFailX(s, by_, flowId) ==> alwaysXRegistryValid(failX(s, by_, flowId)))
   ensures (inv(s) ==> canFailX(s, by_, flowId) ==> alwaysXLinkReserved(failX(s, by_, flowId)))
   ensures (inv(s) ==> canFailX(s, by_, flowId) ==> alwaysXLinkPublicWhenRecent(failX(s, by_, flowId)))
@@ -2411,7 +2431,6 @@ lemma failX_ensures(s: Accounts, by_: int, flowId: int)
   ensures (inv(s) ==> canFailX(s, by_, flowId) ==> alwaysOutboxSeesCurrentConsent(failX(s, by_, flowId)))
   ensures (inv(s) ==> canFailX(s, by_, flowId) ==> stepMembersPermanent(s, failX(s, by_, flowId)))
   ensures (inv(s) ==> canFailX(s, by_, flowId) ==> stepSessionIdsFresh(s, failX(s, by_, flowId)))
-  ensures (inv(s) ==> canFailX(s, by_, flowId) ==> stepNoNewParticipationAward(s, failX(s, by_, flowId)))
   ensures (inv(s) ==> canFailX(s, by_, flowId) ==> stepSignInPreservesEmail(s, "failX", failX(s, by_, flowId)))
   ensures (inv(s) ==> canFailX(s, by_, flowId) ==> stepPublicationOnlyBySignIn(s, "failX", failX(s, by_, flowId)))
   ensures (inv(s) ==> canFailX(s, by_, flowId) ==> stepSessionLifetimeFixedAtSignIn(s, failX(s, by_, flowId)))
@@ -2420,9 +2439,10 @@ lemma failX_ensures(s: Accounts, by_: int, flowId: int)
   ensures (inv(s) ==> canFailX(s, by_, flowId) ==> stepClosureCancelsWaitingMail(s, failX(s, by_, flowId)))
   ensures (inv(s) ==> canFailX(s, by_, flowId) ==> stepClosedAtStable(s, failX(s, by_, flowId)))
   ensures (inv(s) ==> canFailX(s, by_, flowId) ==> stepTelegramFrozen(s, failX(s, by_, flowId)))
+  ensures (inv(s) ==> canFailX(s, by_, flowId) ==> stepNoNewParticipationAward(s, failX(s, by_, flowId)))
   ensures (inv(s) ==> canFailX(s, by_, flowId) ==> stepXReservationsPermanent(s, failX(s, by_, flowId)))
-  ensures (inv(s) ==> canFailX(s, by_, flowId) ==> stepFailedXKeepsLink(s, "failX", failX(s, by_, flowId)))
   ensures (inv(s) ==> canFailX(s, by_, flowId) ==> stepXConfersNoOtherAuthority(s, "failX", failX(s, by_, flowId)))
+  ensures (inv(s) ==> canFailX(s, by_, flowId) ==> stepFailedXKeepsLink(s, "failX", failX(s, by_, flowId)))
   ensures (inv(s) ==> canFailX(s, by_, flowId) ==> stepConsentOnlyFromExplicitChoice(s, "failX", failX(s, by_, flowId)))
   ensures (inv(s) ==> canFailX(s, by_, flowId) ==> stepEmailHistoryRetained(s, failX(s, by_, flowId)))
 {
@@ -2463,10 +2483,10 @@ lemma commitX_ensures(s: Accounts, by_: int, flowId: int, xIdentity: backend__xC
   ensures (inv(s) ==> canCommitX(s, by_, flowId, xIdentity) ==> alwaysSessionsBelongToOpenMembers(commitX(s, by_, flowId, xIdentity)))
   ensures (inv(s) ==> canCommitX(s, by_, flowId, xIdentity) ==> alwaysClockShared(commitX(s, by_, flowId, xIdentity)))
   ensures (inv(s) ==> canCommitX(s, by_, flowId, xIdentity) ==> alwaysIdentityStoreValid(commitX(s, by_, flowId, xIdentity)))
-  ensures (inv(s) ==> canCommitX(s, by_, flowId, xIdentity) ==> alwaysParticipationAwardsHistorical(commitX(s, by_, flowId, xIdentity)))
   ensures (inv(s) ==> canCommitX(s, by_, flowId, xIdentity) ==> alwaysRefusalsConsumed(commitX(s, by_, flowId, xIdentity)))
   ensures (inv(s) ==> canCommitX(s, by_, flowId, xIdentity) ==> alwaysPublicMembershipIsOpen(commitX(s, by_, flowId, xIdentity)))
   ensures (inv(s) ==> canCommitX(s, by_, flowId, xIdentity) ==> alwaysClosedPrivate(commitX(s, by_, flowId, xIdentity)))
+  ensures (inv(s) ==> canCommitX(s, by_, flowId, xIdentity) ==> alwaysParticipationAwardsHistorical(commitX(s, by_, flowId, xIdentity)))
   ensures (inv(s) ==> canCommitX(s, by_, flowId, xIdentity) ==> alwaysXRegistryValid(commitX(s, by_, flowId, xIdentity)))
   ensures (inv(s) ==> canCommitX(s, by_, flowId, xIdentity) ==> alwaysXLinkReserved(commitX(s, by_, flowId, xIdentity)))
   ensures (inv(s) ==> canCommitX(s, by_, flowId, xIdentity) ==> alwaysXLinkPublicWhenRecent(commitX(s, by_, flowId, xIdentity)))
@@ -2474,7 +2494,6 @@ lemma commitX_ensures(s: Accounts, by_: int, flowId: int, xIdentity: backend__xC
   ensures (inv(s) ==> canCommitX(s, by_, flowId, xIdentity) ==> alwaysOutboxSeesCurrentConsent(commitX(s, by_, flowId, xIdentity)))
   ensures (inv(s) ==> canCommitX(s, by_, flowId, xIdentity) ==> stepMembersPermanent(s, commitX(s, by_, flowId, xIdentity)))
   ensures (inv(s) ==> canCommitX(s, by_, flowId, xIdentity) ==> stepSessionIdsFresh(s, commitX(s, by_, flowId, xIdentity)))
-  ensures (inv(s) ==> canCommitX(s, by_, flowId, xIdentity) ==> stepNoNewParticipationAward(s, commitX(s, by_, flowId, xIdentity)))
   ensures (inv(s) ==> canCommitX(s, by_, flowId, xIdentity) ==> stepSignInPreservesEmail(s, "commitX", commitX(s, by_, flowId, xIdentity)))
   ensures (inv(s) ==> canCommitX(s, by_, flowId, xIdentity) ==> stepPublicationOnlyBySignIn(s, "commitX", commitX(s, by_, flowId, xIdentity)))
   ensures (inv(s) ==> canCommitX(s, by_, flowId, xIdentity) ==> stepSessionLifetimeFixedAtSignIn(s, commitX(s, by_, flowId, xIdentity)))
@@ -2483,9 +2502,10 @@ lemma commitX_ensures(s: Accounts, by_: int, flowId: int, xIdentity: backend__xC
   ensures (inv(s) ==> canCommitX(s, by_, flowId, xIdentity) ==> stepClosureCancelsWaitingMail(s, commitX(s, by_, flowId, xIdentity)))
   ensures (inv(s) ==> canCommitX(s, by_, flowId, xIdentity) ==> stepClosedAtStable(s, commitX(s, by_, flowId, xIdentity)))
   ensures (inv(s) ==> canCommitX(s, by_, flowId, xIdentity) ==> stepTelegramFrozen(s, commitX(s, by_, flowId, xIdentity)))
+  ensures (inv(s) ==> canCommitX(s, by_, flowId, xIdentity) ==> stepNoNewParticipationAward(s, commitX(s, by_, flowId, xIdentity)))
   ensures (inv(s) ==> canCommitX(s, by_, flowId, xIdentity) ==> stepXReservationsPermanent(s, commitX(s, by_, flowId, xIdentity)))
-  ensures (inv(s) ==> canCommitX(s, by_, flowId, xIdentity) ==> stepFailedXKeepsLink(s, "commitX", commitX(s, by_, flowId, xIdentity)))
   ensures (inv(s) ==> canCommitX(s, by_, flowId, xIdentity) ==> stepXConfersNoOtherAuthority(s, "commitX", commitX(s, by_, flowId, xIdentity)))
+  ensures (inv(s) ==> canCommitX(s, by_, flowId, xIdentity) ==> stepFailedXKeepsLink(s, "commitX", commitX(s, by_, flowId, xIdentity)))
   ensures (inv(s) ==> canCommitX(s, by_, flowId, xIdentity) ==> stepConsentOnlyFromExplicitChoice(s, "commitX", commitX(s, by_, flowId, xIdentity)))
   ensures (inv(s) ==> canCommitX(s, by_, flowId, xIdentity) ==> stepEmailHistoryRetained(s, commitX(s, by_, flowId, xIdentity)))
 {
@@ -2533,31 +2553,7 @@ lemma commitX_ensures(s: Accounts, by_: int, flowId: int, xIdentity: backend__xC
         }
       }
     }
-    assert alwaysXLinkReserved(after) by {
-      reveal alwaysXLinkReserved, alwaysClockShared, launchClock;
-      if backend__xConnection_claimOwner(s.xRegistry, xIdentity.xId) == 0 {
-        XClaimOwnerProps(s.xRegistry, s.now, xIdentity.xId);
-        var added := backend__xConnection_XClaim(xIdentity.xId, fl.actor, s.now);
-        forall k | 0 <= k < |after.members| && after.members[k].xLink.xId != ""
-          ensures backend__xConnection_claimOwner(after.xRegistry, after.members[k].xLink.xId) == after.members[k].actor
-        {
-          XClaimOwnerAppend(s.xRegistry, s.now, added, after.members[k].xLink.xId);
-          assert backend__xConnection_claimOwner(after.xRegistry, after.members[k].xLink.xId)
-            == backend__xConnection_claimOwner(s.xRegistry.(claims := s.xRegistry.claims + [added]), after.members[k].xLink.xId) by {
-            reveal backend__xConnection_claimOwner;
-          }
-          if k != i {
-            MemberFieldsValid(s, k);
-            assert after.members[k] == s.members[k];
-            assert backend__xConnection_claimOwner(s.xRegistry, s.members[k].xLink.xId) == s.members[k].actor;
-            assert s.members[k].xLink.xId != xIdentity.xId;
-          }
-        }
-      } else {
-        assert after.xRegistry.claims == s.xRegistry.claims;
-        reveal backend__xConnection_claimOwner;
-      }
-    }
+    CommitXLinkReserved(s, after, i, xIdentity);
     KeepSessions(s, after);
     KeepClockShared(s, after);
     KeepIdentityStoreValid(s, after);
@@ -2585,15 +2581,62 @@ lemma commitX_ensures(s: Accounts, by_: int, flowId: int, xIdentity: backend__xC
   }
 }
 
+lemma CommitXLinkReserved(s: Accounts, after: Accounts, i: int, xIdentity: backend__xConnection_XProviderIdentity)
+  requires alwaysXLinkReserved(s) && alwaysMembersIdentified(s) && alwaysClockShared(s)
+  requires backend__xConnection_registryWellFormed(s.xRegistry, s.now)
+  requires 0 <= i < |s.members| && s.members[i].membership.Open?
+  requires xIdentity.xId != "" && xIdentity.username != ""
+  requires backend__xConnection_claimOwner(s.xRegistry, xIdentity.xId) == 0 || backend__xConnection_claimOwner(s.xRegistry, xIdentity.xId) == s.members[i].actor
+  requires |after.members| == |s.members| && after.members[i] == s.members[i].(xLink := backend__xConnection_committedLink(s.now, xIdentity))
+  requires forall j :: 0 <= j < |s.members| && j != i ==> after.members[j] == s.members[j]
+  requires after.xRegistry.claims == (if backend__xConnection_claimOwner(s.xRegistry, xIdentity.xId) == 0 then s.xRegistry.claims + [backend__xConnection_XClaim(xIdentity.xId, s.members[i].actor, s.now)] else s.xRegistry.claims)
+  ensures alwaysXLinkReserved(after)
+{
+  hide *;
+  reveal alwaysXLinkReserved, alwaysClockShared, launchClock, backend__xConnection_committedLink;
+  assert forall m :: m in s.members && m.xLink.xId != "" ==> backend__xConnection_claimOwner(s.xRegistry, m.xLink.xId) == m.actor;
+  MemberFieldsValid(s, i);
+  var actor := s.members[i].actor;
+  forall k | 0 <= k < |after.members| && after.members[k].xLink.xId != ""
+    ensures backend__xConnection_claimOwner(after.xRegistry, after.members[k].xLink.xId) == after.members[k].actor
+    ensures after.members[k].xLink.username != "" && after.members[k].xLink.verifiedAt > 0 && after.members[k].membership.Open?
+  {
+    var x := after.members[k].xLink.xId;
+    if backend__xConnection_claimOwner(s.xRegistry, xIdentity.xId) == 0 {
+      XClaimOwnerProps(s.xRegistry, s.now, xIdentity.xId);
+      var added := backend__xConnection_XClaim(xIdentity.xId, actor, s.now);
+      XClaimOwnerAppend(s.xRegistry, s.now, added, x);
+      assert backend__xConnection_claimOwner(after.xRegistry, x) == backend__xConnection_claimOwner(s.xRegistry.(claims := s.xRegistry.claims + [added]), x) by {
+        reveal backend__xConnection_claimOwner, backend__xConnection_nthOr1_backend__xConnection;
+      }
+      if k != i {
+        assert after.members[k] == s.members[k];
+        assert s.members[k] in s.members;
+        MemberFieldsValid(s, k);
+        assert backend__xConnection_claimOwner(s.xRegistry, s.members[k].xLink.xId) == s.members[k].actor;
+        assert x != xIdentity.xId;
+      }
+    } else {
+      assert backend__xConnection_claimOwner(after.xRegistry, x) == backend__xConnection_claimOwner(s.xRegistry, x) by {
+        reveal backend__xConnection_claimOwner, backend__xConnection_nthOr1_backend__xConnection;
+      }
+      if k != i {
+        assert after.members[k] == s.members[k];
+        assert s.members[k] in s.members;
+      }
+    }
+  }
+}
+
 lemma startX_ensures(s: Accounts, by_: int)
   ensures (inv(s) ==> canStartX(s, by_) ==> alwaysMembersIdentified(startX(s, by_)))
   ensures (inv(s) ==> canStartX(s, by_) ==> alwaysSessionsBelongToOpenMembers(startX(s, by_)))
   ensures (inv(s) ==> canStartX(s, by_) ==> alwaysClockShared(startX(s, by_)))
   ensures (inv(s) ==> canStartX(s, by_) ==> alwaysIdentityStoreValid(startX(s, by_)))
-  ensures (inv(s) ==> canStartX(s, by_) ==> alwaysParticipationAwardsHistorical(startX(s, by_)))
   ensures (inv(s) ==> canStartX(s, by_) ==> alwaysRefusalsConsumed(startX(s, by_)))
   ensures (inv(s) ==> canStartX(s, by_) ==> alwaysPublicMembershipIsOpen(startX(s, by_)))
   ensures (inv(s) ==> canStartX(s, by_) ==> alwaysClosedPrivate(startX(s, by_)))
+  ensures (inv(s) ==> canStartX(s, by_) ==> alwaysParticipationAwardsHistorical(startX(s, by_)))
   ensures (inv(s) ==> canStartX(s, by_) ==> alwaysXRegistryValid(startX(s, by_)))
   ensures (inv(s) ==> canStartX(s, by_) ==> alwaysXLinkReserved(startX(s, by_)))
   ensures (inv(s) ==> canStartX(s, by_) ==> alwaysXLinkPublicWhenRecent(startX(s, by_)))
@@ -2601,7 +2644,6 @@ lemma startX_ensures(s: Accounts, by_: int)
   ensures (inv(s) ==> canStartX(s, by_) ==> alwaysOutboxSeesCurrentConsent(startX(s, by_)))
   ensures (inv(s) ==> canStartX(s, by_) ==> stepMembersPermanent(s, startX(s, by_)))
   ensures (inv(s) ==> canStartX(s, by_) ==> stepSessionIdsFresh(s, startX(s, by_)))
-  ensures (inv(s) ==> canStartX(s, by_) ==> stepNoNewParticipationAward(s, startX(s, by_)))
   ensures (inv(s) ==> canStartX(s, by_) ==> stepSignInPreservesEmail(s, "startX", startX(s, by_)))
   ensures (inv(s) ==> canStartX(s, by_) ==> stepPublicationOnlyBySignIn(s, "startX", startX(s, by_)))
   ensures (inv(s) ==> canStartX(s, by_) ==> stepSessionLifetimeFixedAtSignIn(s, startX(s, by_)))
@@ -2610,9 +2652,10 @@ lemma startX_ensures(s: Accounts, by_: int)
   ensures (inv(s) ==> canStartX(s, by_) ==> stepClosureCancelsWaitingMail(s, startX(s, by_)))
   ensures (inv(s) ==> canStartX(s, by_) ==> stepClosedAtStable(s, startX(s, by_)))
   ensures (inv(s) ==> canStartX(s, by_) ==> stepTelegramFrozen(s, startX(s, by_)))
+  ensures (inv(s) ==> canStartX(s, by_) ==> stepNoNewParticipationAward(s, startX(s, by_)))
   ensures (inv(s) ==> canStartX(s, by_) ==> stepXReservationsPermanent(s, startX(s, by_)))
-  ensures (inv(s) ==> canStartX(s, by_) ==> stepFailedXKeepsLink(s, "startX", startX(s, by_)))
   ensures (inv(s) ==> canStartX(s, by_) ==> stepXConfersNoOtherAuthority(s, "startX", startX(s, by_)))
+  ensures (inv(s) ==> canStartX(s, by_) ==> stepFailedXKeepsLink(s, "startX", startX(s, by_)))
   ensures (inv(s) ==> canStartX(s, by_) ==> stepConsentOnlyFromExplicitChoice(s, "startX", startX(s, by_)))
   ensures (inv(s) ==> canStartX(s, by_) ==> stepEmailHistoryRetained(s, startX(s, by_)))
 {
@@ -2687,10 +2730,10 @@ lemma disconnectX_ensures(s: Accounts, by_: int)
   ensures (inv(s) ==> canDisconnectX(s, by_) ==> alwaysSessionsBelongToOpenMembers(disconnectX(s, by_)))
   ensures (inv(s) ==> canDisconnectX(s, by_) ==> alwaysClockShared(disconnectX(s, by_)))
   ensures (inv(s) ==> canDisconnectX(s, by_) ==> alwaysIdentityStoreValid(disconnectX(s, by_)))
-  ensures (inv(s) ==> canDisconnectX(s, by_) ==> alwaysParticipationAwardsHistorical(disconnectX(s, by_)))
   ensures (inv(s) ==> canDisconnectX(s, by_) ==> alwaysRefusalsConsumed(disconnectX(s, by_)))
   ensures (inv(s) ==> canDisconnectX(s, by_) ==> alwaysPublicMembershipIsOpen(disconnectX(s, by_)))
   ensures (inv(s) ==> canDisconnectX(s, by_) ==> alwaysClosedPrivate(disconnectX(s, by_)))
+  ensures (inv(s) ==> canDisconnectX(s, by_) ==> alwaysParticipationAwardsHistorical(disconnectX(s, by_)))
   ensures (inv(s) ==> canDisconnectX(s, by_) ==> alwaysXRegistryValid(disconnectX(s, by_)))
   ensures (inv(s) ==> canDisconnectX(s, by_) ==> alwaysXLinkReserved(disconnectX(s, by_)))
   ensures (inv(s) ==> canDisconnectX(s, by_) ==> alwaysXLinkPublicWhenRecent(disconnectX(s, by_)))
@@ -2698,7 +2741,6 @@ lemma disconnectX_ensures(s: Accounts, by_: int)
   ensures (inv(s) ==> canDisconnectX(s, by_) ==> alwaysOutboxSeesCurrentConsent(disconnectX(s, by_)))
   ensures (inv(s) ==> canDisconnectX(s, by_) ==> stepMembersPermanent(s, disconnectX(s, by_)))
   ensures (inv(s) ==> canDisconnectX(s, by_) ==> stepSessionIdsFresh(s, disconnectX(s, by_)))
-  ensures (inv(s) ==> canDisconnectX(s, by_) ==> stepNoNewParticipationAward(s, disconnectX(s, by_)))
   ensures (inv(s) ==> canDisconnectX(s, by_) ==> stepSignInPreservesEmail(s, "disconnectX", disconnectX(s, by_)))
   ensures (inv(s) ==> canDisconnectX(s, by_) ==> stepPublicationOnlyBySignIn(s, "disconnectX", disconnectX(s, by_)))
   ensures (inv(s) ==> canDisconnectX(s, by_) ==> stepSessionLifetimeFixedAtSignIn(s, disconnectX(s, by_)))
@@ -2707,9 +2749,10 @@ lemma disconnectX_ensures(s: Accounts, by_: int)
   ensures (inv(s) ==> canDisconnectX(s, by_) ==> stepClosureCancelsWaitingMail(s, disconnectX(s, by_)))
   ensures (inv(s) ==> canDisconnectX(s, by_) ==> stepClosedAtStable(s, disconnectX(s, by_)))
   ensures (inv(s) ==> canDisconnectX(s, by_) ==> stepTelegramFrozen(s, disconnectX(s, by_)))
+  ensures (inv(s) ==> canDisconnectX(s, by_) ==> stepNoNewParticipationAward(s, disconnectX(s, by_)))
   ensures (inv(s) ==> canDisconnectX(s, by_) ==> stepXReservationsPermanent(s, disconnectX(s, by_)))
-  ensures (inv(s) ==> canDisconnectX(s, by_) ==> stepFailedXKeepsLink(s, "disconnectX", disconnectX(s, by_)))
   ensures (inv(s) ==> canDisconnectX(s, by_) ==> stepXConfersNoOtherAuthority(s, "disconnectX", disconnectX(s, by_)))
+  ensures (inv(s) ==> canDisconnectX(s, by_) ==> stepFailedXKeepsLink(s, "disconnectX", disconnectX(s, by_)))
   ensures (inv(s) ==> canDisconnectX(s, by_) ==> stepConsentOnlyFromExplicitChoice(s, "disconnectX", disconnectX(s, by_)))
   ensures (inv(s) ==> canDisconnectX(s, by_) ==> stepEmailHistoryRetained(s, disconnectX(s, by_)))
 {
@@ -2752,7 +2795,7 @@ lemma disconnectX_ensures(s: Accounts, by_: int)
     StepSameXClaims(s, after);
     assert alwaysPublicMembershipIsOpen(after) by { reveal alwaysPublicMembershipIsOpen; }
     assert alwaysClosedPrivate(after) by { reveal alwaysClosedPrivate; }
-    assert alwaysXLinkReserved(after) by { reveal alwaysXLinkReserved, backend__xConnection_claimOwner, backend__xConnection_noLink; }
+    assert alwaysXLinkReserved(after) by { reveal alwaysXLinkReserved, backend__xConnection_claimOwner, backend__xConnection_noLink, backend__xConnection_nthOr1_backend__xConnection; }
     assert alwaysXLinkPublicWhenRecent(after) by { reveal alwaysXLinkPublicWhenRecent, backend__xConnection_noLink; }
     assert stepNoNewParticipationAward(s, after) by { reveal stepNoNewParticipationAward; }
     assert stepSignInPreservesEmail(s, "disconnectX", after) by { reveal stepSignInPreservesEmail; }
@@ -2774,10 +2817,10 @@ lemma publishX_ensures(s: Accounts, by_: int)
   ensures (inv(s) ==> canPublishX(s, by_) ==> alwaysSessionsBelongToOpenMembers(publishX(s, by_)))
   ensures (inv(s) ==> canPublishX(s, by_) ==> alwaysClockShared(publishX(s, by_)))
   ensures (inv(s) ==> canPublishX(s, by_) ==> alwaysIdentityStoreValid(publishX(s, by_)))
-  ensures (inv(s) ==> canPublishX(s, by_) ==> alwaysParticipationAwardsHistorical(publishX(s, by_)))
   ensures (inv(s) ==> canPublishX(s, by_) ==> alwaysRefusalsConsumed(publishX(s, by_)))
   ensures (inv(s) ==> canPublishX(s, by_) ==> alwaysPublicMembershipIsOpen(publishX(s, by_)))
   ensures (inv(s) ==> canPublishX(s, by_) ==> alwaysClosedPrivate(publishX(s, by_)))
+  ensures (inv(s) ==> canPublishX(s, by_) ==> alwaysParticipationAwardsHistorical(publishX(s, by_)))
   ensures (inv(s) ==> canPublishX(s, by_) ==> alwaysXRegistryValid(publishX(s, by_)))
   ensures (inv(s) ==> canPublishX(s, by_) ==> alwaysXLinkReserved(publishX(s, by_)))
   ensures (inv(s) ==> canPublishX(s, by_) ==> alwaysXLinkPublicWhenRecent(publishX(s, by_)))
@@ -2785,7 +2828,6 @@ lemma publishX_ensures(s: Accounts, by_: int)
   ensures (inv(s) ==> canPublishX(s, by_) ==> alwaysOutboxSeesCurrentConsent(publishX(s, by_)))
   ensures (inv(s) ==> canPublishX(s, by_) ==> stepMembersPermanent(s, publishX(s, by_)))
   ensures (inv(s) ==> canPublishX(s, by_) ==> stepSessionIdsFresh(s, publishX(s, by_)))
-  ensures (inv(s) ==> canPublishX(s, by_) ==> stepNoNewParticipationAward(s, publishX(s, by_)))
   ensures (inv(s) ==> canPublishX(s, by_) ==> stepSignInPreservesEmail(s, "publishX", publishX(s, by_)))
   ensures (inv(s) ==> canPublishX(s, by_) ==> stepPublicationOnlyBySignIn(s, "publishX", publishX(s, by_)))
   ensures (inv(s) ==> canPublishX(s, by_) ==> stepSessionLifetimeFixedAtSignIn(s, publishX(s, by_)))
@@ -2794,9 +2836,10 @@ lemma publishX_ensures(s: Accounts, by_: int)
   ensures (inv(s) ==> canPublishX(s, by_) ==> stepClosureCancelsWaitingMail(s, publishX(s, by_)))
   ensures (inv(s) ==> canPublishX(s, by_) ==> stepClosedAtStable(s, publishX(s, by_)))
   ensures (inv(s) ==> canPublishX(s, by_) ==> stepTelegramFrozen(s, publishX(s, by_)))
+  ensures (inv(s) ==> canPublishX(s, by_) ==> stepNoNewParticipationAward(s, publishX(s, by_)))
   ensures (inv(s) ==> canPublishX(s, by_) ==> stepXReservationsPermanent(s, publishX(s, by_)))
-  ensures (inv(s) ==> canPublishX(s, by_) ==> stepFailedXKeepsLink(s, "publishX", publishX(s, by_)))
   ensures (inv(s) ==> canPublishX(s, by_) ==> stepXConfersNoOtherAuthority(s, "publishX", publishX(s, by_)))
+  ensures (inv(s) ==> canPublishX(s, by_) ==> stepFailedXKeepsLink(s, "publishX", publishX(s, by_)))
   ensures (inv(s) ==> canPublishX(s, by_) ==> stepConsentOnlyFromExplicitChoice(s, "publishX", publishX(s, by_)))
   ensures (inv(s) ==> canPublishX(s, by_) ==> stepEmailHistoryRetained(s, publishX(s, by_)))
 {
@@ -2850,10 +2893,10 @@ lemma saveNotice_ensures(s: Accounts, by_: int, key: int, kind: operations__noti
   ensures (inv(s) ==> canSaveNotice(s, by_, key, kind, githubId) ==> alwaysSessionsBelongToOpenMembers(saveNotice(s, by_, key, kind, githubId)))
   ensures (inv(s) ==> canSaveNotice(s, by_, key, kind, githubId) ==> alwaysClockShared(saveNotice(s, by_, key, kind, githubId)))
   ensures (inv(s) ==> canSaveNotice(s, by_, key, kind, githubId) ==> alwaysIdentityStoreValid(saveNotice(s, by_, key, kind, githubId)))
-  ensures (inv(s) ==> canSaveNotice(s, by_, key, kind, githubId) ==> alwaysParticipationAwardsHistorical(saveNotice(s, by_, key, kind, githubId)))
   ensures (inv(s) ==> canSaveNotice(s, by_, key, kind, githubId) ==> alwaysRefusalsConsumed(saveNotice(s, by_, key, kind, githubId)))
   ensures (inv(s) ==> canSaveNotice(s, by_, key, kind, githubId) ==> alwaysPublicMembershipIsOpen(saveNotice(s, by_, key, kind, githubId)))
   ensures (inv(s) ==> canSaveNotice(s, by_, key, kind, githubId) ==> alwaysClosedPrivate(saveNotice(s, by_, key, kind, githubId)))
+  ensures (inv(s) ==> canSaveNotice(s, by_, key, kind, githubId) ==> alwaysParticipationAwardsHistorical(saveNotice(s, by_, key, kind, githubId)))
   ensures (inv(s) ==> canSaveNotice(s, by_, key, kind, githubId) ==> alwaysXRegistryValid(saveNotice(s, by_, key, kind, githubId)))
   ensures (inv(s) ==> canSaveNotice(s, by_, key, kind, githubId) ==> alwaysXLinkReserved(saveNotice(s, by_, key, kind, githubId)))
   ensures (inv(s) ==> canSaveNotice(s, by_, key, kind, githubId) ==> alwaysXLinkPublicWhenRecent(saveNotice(s, by_, key, kind, githubId)))
@@ -2861,7 +2904,6 @@ lemma saveNotice_ensures(s: Accounts, by_: int, key: int, kind: operations__noti
   ensures (inv(s) ==> canSaveNotice(s, by_, key, kind, githubId) ==> alwaysOutboxSeesCurrentConsent(saveNotice(s, by_, key, kind, githubId)))
   ensures (inv(s) ==> canSaveNotice(s, by_, key, kind, githubId) ==> stepMembersPermanent(s, saveNotice(s, by_, key, kind, githubId)))
   ensures (inv(s) ==> canSaveNotice(s, by_, key, kind, githubId) ==> stepSessionIdsFresh(s, saveNotice(s, by_, key, kind, githubId)))
-  ensures (inv(s) ==> canSaveNotice(s, by_, key, kind, githubId) ==> stepNoNewParticipationAward(s, saveNotice(s, by_, key, kind, githubId)))
   ensures (inv(s) ==> canSaveNotice(s, by_, key, kind, githubId) ==> stepSignInPreservesEmail(s, "saveNotice", saveNotice(s, by_, key, kind, githubId)))
   ensures (inv(s) ==> canSaveNotice(s, by_, key, kind, githubId) ==> stepPublicationOnlyBySignIn(s, "saveNotice", saveNotice(s, by_, key, kind, githubId)))
   ensures (inv(s) ==> canSaveNotice(s, by_, key, kind, githubId) ==> stepSessionLifetimeFixedAtSignIn(s, saveNotice(s, by_, key, kind, githubId)))
@@ -2870,9 +2912,10 @@ lemma saveNotice_ensures(s: Accounts, by_: int, key: int, kind: operations__noti
   ensures (inv(s) ==> canSaveNotice(s, by_, key, kind, githubId) ==> stepClosureCancelsWaitingMail(s, saveNotice(s, by_, key, kind, githubId)))
   ensures (inv(s) ==> canSaveNotice(s, by_, key, kind, githubId) ==> stepClosedAtStable(s, saveNotice(s, by_, key, kind, githubId)))
   ensures (inv(s) ==> canSaveNotice(s, by_, key, kind, githubId) ==> stepTelegramFrozen(s, saveNotice(s, by_, key, kind, githubId)))
+  ensures (inv(s) ==> canSaveNotice(s, by_, key, kind, githubId) ==> stepNoNewParticipationAward(s, saveNotice(s, by_, key, kind, githubId)))
   ensures (inv(s) ==> canSaveNotice(s, by_, key, kind, githubId) ==> stepXReservationsPermanent(s, saveNotice(s, by_, key, kind, githubId)))
-  ensures (inv(s) ==> canSaveNotice(s, by_, key, kind, githubId) ==> stepFailedXKeepsLink(s, "saveNotice", saveNotice(s, by_, key, kind, githubId)))
   ensures (inv(s) ==> canSaveNotice(s, by_, key, kind, githubId) ==> stepXConfersNoOtherAuthority(s, "saveNotice", saveNotice(s, by_, key, kind, githubId)))
+  ensures (inv(s) ==> canSaveNotice(s, by_, key, kind, githubId) ==> stepFailedXKeepsLink(s, "saveNotice", saveNotice(s, by_, key, kind, githubId)))
   ensures (inv(s) ==> canSaveNotice(s, by_, key, kind, githubId) ==> stepConsentOnlyFromExplicitChoice(s, "saveNotice", saveNotice(s, by_, key, kind, githubId)))
   ensures (inv(s) ==> canSaveNotice(s, by_, key, kind, githubId) ==> stepEmailHistoryRetained(s, saveNotice(s, by_, key, kind, githubId)))
 {
@@ -2947,10 +2990,10 @@ lemma markEmailDelivery_ensures(s: Accounts, by_: int, githubId: int, id: int, n
   ensures (inv(s) ==> canMarkEmailDelivery(s, by_, githubId, id, nextState) ==> alwaysSessionsBelongToOpenMembers(markEmailDelivery(s, by_, githubId, id, nextState)))
   ensures (inv(s) ==> canMarkEmailDelivery(s, by_, githubId, id, nextState) ==> alwaysClockShared(markEmailDelivery(s, by_, githubId, id, nextState)))
   ensures (inv(s) ==> canMarkEmailDelivery(s, by_, githubId, id, nextState) ==> alwaysIdentityStoreValid(markEmailDelivery(s, by_, githubId, id, nextState)))
-  ensures (inv(s) ==> canMarkEmailDelivery(s, by_, githubId, id, nextState) ==> alwaysParticipationAwardsHistorical(markEmailDelivery(s, by_, githubId, id, nextState)))
   ensures (inv(s) ==> canMarkEmailDelivery(s, by_, githubId, id, nextState) ==> alwaysRefusalsConsumed(markEmailDelivery(s, by_, githubId, id, nextState)))
   ensures (inv(s) ==> canMarkEmailDelivery(s, by_, githubId, id, nextState) ==> alwaysPublicMembershipIsOpen(markEmailDelivery(s, by_, githubId, id, nextState)))
   ensures (inv(s) ==> canMarkEmailDelivery(s, by_, githubId, id, nextState) ==> alwaysClosedPrivate(markEmailDelivery(s, by_, githubId, id, nextState)))
+  ensures (inv(s) ==> canMarkEmailDelivery(s, by_, githubId, id, nextState) ==> alwaysParticipationAwardsHistorical(markEmailDelivery(s, by_, githubId, id, nextState)))
   ensures (inv(s) ==> canMarkEmailDelivery(s, by_, githubId, id, nextState) ==> alwaysXRegistryValid(markEmailDelivery(s, by_, githubId, id, nextState)))
   ensures (inv(s) ==> canMarkEmailDelivery(s, by_, githubId, id, nextState) ==> alwaysXLinkReserved(markEmailDelivery(s, by_, githubId, id, nextState)))
   ensures (inv(s) ==> canMarkEmailDelivery(s, by_, githubId, id, nextState) ==> alwaysXLinkPublicWhenRecent(markEmailDelivery(s, by_, githubId, id, nextState)))
@@ -2958,7 +3001,6 @@ lemma markEmailDelivery_ensures(s: Accounts, by_: int, githubId: int, id: int, n
   ensures (inv(s) ==> canMarkEmailDelivery(s, by_, githubId, id, nextState) ==> alwaysOutboxSeesCurrentConsent(markEmailDelivery(s, by_, githubId, id, nextState)))
   ensures (inv(s) ==> canMarkEmailDelivery(s, by_, githubId, id, nextState) ==> stepMembersPermanent(s, markEmailDelivery(s, by_, githubId, id, nextState)))
   ensures (inv(s) ==> canMarkEmailDelivery(s, by_, githubId, id, nextState) ==> stepSessionIdsFresh(s, markEmailDelivery(s, by_, githubId, id, nextState)))
-  ensures (inv(s) ==> canMarkEmailDelivery(s, by_, githubId, id, nextState) ==> stepNoNewParticipationAward(s, markEmailDelivery(s, by_, githubId, id, nextState)))
   ensures (inv(s) ==> canMarkEmailDelivery(s, by_, githubId, id, nextState) ==> stepSignInPreservesEmail(s, "markEmailDelivery", markEmailDelivery(s, by_, githubId, id, nextState)))
   ensures (inv(s) ==> canMarkEmailDelivery(s, by_, githubId, id, nextState) ==> stepPublicationOnlyBySignIn(s, "markEmailDelivery", markEmailDelivery(s, by_, githubId, id, nextState)))
   ensures (inv(s) ==> canMarkEmailDelivery(s, by_, githubId, id, nextState) ==> stepSessionLifetimeFixedAtSignIn(s, markEmailDelivery(s, by_, githubId, id, nextState)))
@@ -2967,9 +3009,10 @@ lemma markEmailDelivery_ensures(s: Accounts, by_: int, githubId: int, id: int, n
   ensures (inv(s) ==> canMarkEmailDelivery(s, by_, githubId, id, nextState) ==> stepClosureCancelsWaitingMail(s, markEmailDelivery(s, by_, githubId, id, nextState)))
   ensures (inv(s) ==> canMarkEmailDelivery(s, by_, githubId, id, nextState) ==> stepClosedAtStable(s, markEmailDelivery(s, by_, githubId, id, nextState)))
   ensures (inv(s) ==> canMarkEmailDelivery(s, by_, githubId, id, nextState) ==> stepTelegramFrozen(s, markEmailDelivery(s, by_, githubId, id, nextState)))
+  ensures (inv(s) ==> canMarkEmailDelivery(s, by_, githubId, id, nextState) ==> stepNoNewParticipationAward(s, markEmailDelivery(s, by_, githubId, id, nextState)))
   ensures (inv(s) ==> canMarkEmailDelivery(s, by_, githubId, id, nextState) ==> stepXReservationsPermanent(s, markEmailDelivery(s, by_, githubId, id, nextState)))
-  ensures (inv(s) ==> canMarkEmailDelivery(s, by_, githubId, id, nextState) ==> stepFailedXKeepsLink(s, "markEmailDelivery", markEmailDelivery(s, by_, githubId, id, nextState)))
   ensures (inv(s) ==> canMarkEmailDelivery(s, by_, githubId, id, nextState) ==> stepXConfersNoOtherAuthority(s, "markEmailDelivery", markEmailDelivery(s, by_, githubId, id, nextState)))
+  ensures (inv(s) ==> canMarkEmailDelivery(s, by_, githubId, id, nextState) ==> stepFailedXKeepsLink(s, "markEmailDelivery", markEmailDelivery(s, by_, githubId, id, nextState)))
   ensures (inv(s) ==> canMarkEmailDelivery(s, by_, githubId, id, nextState) ==> stepConsentOnlyFromExplicitChoice(s, "markEmailDelivery", markEmailDelivery(s, by_, githubId, id, nextState)))
   ensures (inv(s) ==> canMarkEmailDelivery(s, by_, githubId, id, nextState) ==> stepEmailHistoryRetained(s, markEmailDelivery(s, by_, githubId, id, nextState)))
 {
@@ -3036,10 +3079,10 @@ lemma issueUnsubscribe_ensures(s: Accounts, by_: int, githubId: int)
   ensures (inv(s) ==> canIssueUnsubscribe(s, by_, githubId) ==> alwaysSessionsBelongToOpenMembers(issueUnsubscribe(s, by_, githubId)))
   ensures (inv(s) ==> canIssueUnsubscribe(s, by_, githubId) ==> alwaysClockShared(issueUnsubscribe(s, by_, githubId)))
   ensures (inv(s) ==> canIssueUnsubscribe(s, by_, githubId) ==> alwaysIdentityStoreValid(issueUnsubscribe(s, by_, githubId)))
-  ensures (inv(s) ==> canIssueUnsubscribe(s, by_, githubId) ==> alwaysParticipationAwardsHistorical(issueUnsubscribe(s, by_, githubId)))
   ensures (inv(s) ==> canIssueUnsubscribe(s, by_, githubId) ==> alwaysRefusalsConsumed(issueUnsubscribe(s, by_, githubId)))
   ensures (inv(s) ==> canIssueUnsubscribe(s, by_, githubId) ==> alwaysPublicMembershipIsOpen(issueUnsubscribe(s, by_, githubId)))
   ensures (inv(s) ==> canIssueUnsubscribe(s, by_, githubId) ==> alwaysClosedPrivate(issueUnsubscribe(s, by_, githubId)))
+  ensures (inv(s) ==> canIssueUnsubscribe(s, by_, githubId) ==> alwaysParticipationAwardsHistorical(issueUnsubscribe(s, by_, githubId)))
   ensures (inv(s) ==> canIssueUnsubscribe(s, by_, githubId) ==> alwaysXRegistryValid(issueUnsubscribe(s, by_, githubId)))
   ensures (inv(s) ==> canIssueUnsubscribe(s, by_, githubId) ==> alwaysXLinkReserved(issueUnsubscribe(s, by_, githubId)))
   ensures (inv(s) ==> canIssueUnsubscribe(s, by_, githubId) ==> alwaysXLinkPublicWhenRecent(issueUnsubscribe(s, by_, githubId)))
@@ -3047,7 +3090,6 @@ lemma issueUnsubscribe_ensures(s: Accounts, by_: int, githubId: int)
   ensures (inv(s) ==> canIssueUnsubscribe(s, by_, githubId) ==> alwaysOutboxSeesCurrentConsent(issueUnsubscribe(s, by_, githubId)))
   ensures (inv(s) ==> canIssueUnsubscribe(s, by_, githubId) ==> stepMembersPermanent(s, issueUnsubscribe(s, by_, githubId)))
   ensures (inv(s) ==> canIssueUnsubscribe(s, by_, githubId) ==> stepSessionIdsFresh(s, issueUnsubscribe(s, by_, githubId)))
-  ensures (inv(s) ==> canIssueUnsubscribe(s, by_, githubId) ==> stepNoNewParticipationAward(s, issueUnsubscribe(s, by_, githubId)))
   ensures (inv(s) ==> canIssueUnsubscribe(s, by_, githubId) ==> stepSignInPreservesEmail(s, "issueUnsubscribe", issueUnsubscribe(s, by_, githubId)))
   ensures (inv(s) ==> canIssueUnsubscribe(s, by_, githubId) ==> stepPublicationOnlyBySignIn(s, "issueUnsubscribe", issueUnsubscribe(s, by_, githubId)))
   ensures (inv(s) ==> canIssueUnsubscribe(s, by_, githubId) ==> stepSessionLifetimeFixedAtSignIn(s, issueUnsubscribe(s, by_, githubId)))
@@ -3056,9 +3098,10 @@ lemma issueUnsubscribe_ensures(s: Accounts, by_: int, githubId: int)
   ensures (inv(s) ==> canIssueUnsubscribe(s, by_, githubId) ==> stepClosureCancelsWaitingMail(s, issueUnsubscribe(s, by_, githubId)))
   ensures (inv(s) ==> canIssueUnsubscribe(s, by_, githubId) ==> stepClosedAtStable(s, issueUnsubscribe(s, by_, githubId)))
   ensures (inv(s) ==> canIssueUnsubscribe(s, by_, githubId) ==> stepTelegramFrozen(s, issueUnsubscribe(s, by_, githubId)))
+  ensures (inv(s) ==> canIssueUnsubscribe(s, by_, githubId) ==> stepNoNewParticipationAward(s, issueUnsubscribe(s, by_, githubId)))
   ensures (inv(s) ==> canIssueUnsubscribe(s, by_, githubId) ==> stepXReservationsPermanent(s, issueUnsubscribe(s, by_, githubId)))
-  ensures (inv(s) ==> canIssueUnsubscribe(s, by_, githubId) ==> stepFailedXKeepsLink(s, "issueUnsubscribe", issueUnsubscribe(s, by_, githubId)))
   ensures (inv(s) ==> canIssueUnsubscribe(s, by_, githubId) ==> stepXConfersNoOtherAuthority(s, "issueUnsubscribe", issueUnsubscribe(s, by_, githubId)))
+  ensures (inv(s) ==> canIssueUnsubscribe(s, by_, githubId) ==> stepFailedXKeepsLink(s, "issueUnsubscribe", issueUnsubscribe(s, by_, githubId)))
   ensures (inv(s) ==> canIssueUnsubscribe(s, by_, githubId) ==> stepConsentOnlyFromExplicitChoice(s, "issueUnsubscribe", issueUnsubscribe(s, by_, githubId)))
   ensures (inv(s) ==> canIssueUnsubscribe(s, by_, githubId) ==> stepEmailHistoryRetained(s, issueUnsubscribe(s, by_, githubId)))
 {
@@ -3105,10 +3148,10 @@ lemma unsubscribe_ensures(s: Accounts, token: int)
   ensures (inv(s) ==> canUnsubscribe(s, token) ==> alwaysSessionsBelongToOpenMembers(unsubscribe(s, token)))
   ensures (inv(s) ==> canUnsubscribe(s, token) ==> alwaysClockShared(unsubscribe(s, token)))
   ensures (inv(s) ==> canUnsubscribe(s, token) ==> alwaysIdentityStoreValid(unsubscribe(s, token)))
-  ensures (inv(s) ==> canUnsubscribe(s, token) ==> alwaysParticipationAwardsHistorical(unsubscribe(s, token)))
   ensures (inv(s) ==> canUnsubscribe(s, token) ==> alwaysRefusalsConsumed(unsubscribe(s, token)))
   ensures (inv(s) ==> canUnsubscribe(s, token) ==> alwaysPublicMembershipIsOpen(unsubscribe(s, token)))
   ensures (inv(s) ==> canUnsubscribe(s, token) ==> alwaysClosedPrivate(unsubscribe(s, token)))
+  ensures (inv(s) ==> canUnsubscribe(s, token) ==> alwaysParticipationAwardsHistorical(unsubscribe(s, token)))
   ensures (inv(s) ==> canUnsubscribe(s, token) ==> alwaysXRegistryValid(unsubscribe(s, token)))
   ensures (inv(s) ==> canUnsubscribe(s, token) ==> alwaysXLinkReserved(unsubscribe(s, token)))
   ensures (inv(s) ==> canUnsubscribe(s, token) ==> alwaysXLinkPublicWhenRecent(unsubscribe(s, token)))
@@ -3116,7 +3159,6 @@ lemma unsubscribe_ensures(s: Accounts, token: int)
   ensures (inv(s) ==> canUnsubscribe(s, token) ==> alwaysOutboxSeesCurrentConsent(unsubscribe(s, token)))
   ensures (inv(s) ==> canUnsubscribe(s, token) ==> stepMembersPermanent(s, unsubscribe(s, token)))
   ensures (inv(s) ==> canUnsubscribe(s, token) ==> stepSessionIdsFresh(s, unsubscribe(s, token)))
-  ensures (inv(s) ==> canUnsubscribe(s, token) ==> stepNoNewParticipationAward(s, unsubscribe(s, token)))
   ensures (inv(s) ==> canUnsubscribe(s, token) ==> stepSignInPreservesEmail(s, "unsubscribe", unsubscribe(s, token)))
   ensures (inv(s) ==> canUnsubscribe(s, token) ==> stepPublicationOnlyBySignIn(s, "unsubscribe", unsubscribe(s, token)))
   ensures (inv(s) ==> canUnsubscribe(s, token) ==> stepSessionLifetimeFixedAtSignIn(s, unsubscribe(s, token)))
@@ -3125,9 +3167,10 @@ lemma unsubscribe_ensures(s: Accounts, token: int)
   ensures (inv(s) ==> canUnsubscribe(s, token) ==> stepClosureCancelsWaitingMail(s, unsubscribe(s, token)))
   ensures (inv(s) ==> canUnsubscribe(s, token) ==> stepClosedAtStable(s, unsubscribe(s, token)))
   ensures (inv(s) ==> canUnsubscribe(s, token) ==> stepTelegramFrozen(s, unsubscribe(s, token)))
+  ensures (inv(s) ==> canUnsubscribe(s, token) ==> stepNoNewParticipationAward(s, unsubscribe(s, token)))
   ensures (inv(s) ==> canUnsubscribe(s, token) ==> stepXReservationsPermanent(s, unsubscribe(s, token)))
-  ensures (inv(s) ==> canUnsubscribe(s, token) ==> stepFailedXKeepsLink(s, "unsubscribe", unsubscribe(s, token)))
   ensures (inv(s) ==> canUnsubscribe(s, token) ==> stepXConfersNoOtherAuthority(s, "unsubscribe", unsubscribe(s, token)))
+  ensures (inv(s) ==> canUnsubscribe(s, token) ==> stepFailedXKeepsLink(s, "unsubscribe", unsubscribe(s, token)))
   ensures (inv(s) ==> canUnsubscribe(s, token) ==> stepConsentOnlyFromExplicitChoice(s, "unsubscribe", unsubscribe(s, token)))
   ensures (inv(s) ==> canUnsubscribe(s, token) ==> stepEmailHistoryRetained(s, unsubscribe(s, token)))
 {
@@ -3219,10 +3262,10 @@ lemma requestEmail_ensures(s: Accounts, by_: int, requestKey: int, address: stri
   ensures (inv(s) ==> canRequestEmail(s, by_, requestKey, address, addressKey, activity, security) ==> alwaysSessionsBelongToOpenMembers(requestEmail(s, by_, requestKey, address, addressKey, activity, security)))
   ensures (inv(s) ==> canRequestEmail(s, by_, requestKey, address, addressKey, activity, security) ==> alwaysClockShared(requestEmail(s, by_, requestKey, address, addressKey, activity, security)))
   ensures (inv(s) ==> canRequestEmail(s, by_, requestKey, address, addressKey, activity, security) ==> alwaysIdentityStoreValid(requestEmail(s, by_, requestKey, address, addressKey, activity, security)))
-  ensures (inv(s) ==> canRequestEmail(s, by_, requestKey, address, addressKey, activity, security) ==> alwaysParticipationAwardsHistorical(requestEmail(s, by_, requestKey, address, addressKey, activity, security)))
   ensures (inv(s) ==> canRequestEmail(s, by_, requestKey, address, addressKey, activity, security) ==> alwaysRefusalsConsumed(requestEmail(s, by_, requestKey, address, addressKey, activity, security)))
   ensures (inv(s) ==> canRequestEmail(s, by_, requestKey, address, addressKey, activity, security) ==> alwaysPublicMembershipIsOpen(requestEmail(s, by_, requestKey, address, addressKey, activity, security)))
   ensures (inv(s) ==> canRequestEmail(s, by_, requestKey, address, addressKey, activity, security) ==> alwaysClosedPrivate(requestEmail(s, by_, requestKey, address, addressKey, activity, security)))
+  ensures (inv(s) ==> canRequestEmail(s, by_, requestKey, address, addressKey, activity, security) ==> alwaysParticipationAwardsHistorical(requestEmail(s, by_, requestKey, address, addressKey, activity, security)))
   ensures (inv(s) ==> canRequestEmail(s, by_, requestKey, address, addressKey, activity, security) ==> alwaysXRegistryValid(requestEmail(s, by_, requestKey, address, addressKey, activity, security)))
   ensures (inv(s) ==> canRequestEmail(s, by_, requestKey, address, addressKey, activity, security) ==> alwaysXLinkReserved(requestEmail(s, by_, requestKey, address, addressKey, activity, security)))
   ensures (inv(s) ==> canRequestEmail(s, by_, requestKey, address, addressKey, activity, security) ==> alwaysXLinkPublicWhenRecent(requestEmail(s, by_, requestKey, address, addressKey, activity, security)))
@@ -3230,7 +3273,6 @@ lemma requestEmail_ensures(s: Accounts, by_: int, requestKey: int, address: stri
   ensures (inv(s) ==> canRequestEmail(s, by_, requestKey, address, addressKey, activity, security) ==> alwaysOutboxSeesCurrentConsent(requestEmail(s, by_, requestKey, address, addressKey, activity, security)))
   ensures (inv(s) ==> canRequestEmail(s, by_, requestKey, address, addressKey, activity, security) ==> stepMembersPermanent(s, requestEmail(s, by_, requestKey, address, addressKey, activity, security)))
   ensures (inv(s) ==> canRequestEmail(s, by_, requestKey, address, addressKey, activity, security) ==> stepSessionIdsFresh(s, requestEmail(s, by_, requestKey, address, addressKey, activity, security)))
-  ensures (inv(s) ==> canRequestEmail(s, by_, requestKey, address, addressKey, activity, security) ==> stepNoNewParticipationAward(s, requestEmail(s, by_, requestKey, address, addressKey, activity, security)))
   ensures (inv(s) ==> canRequestEmail(s, by_, requestKey, address, addressKey, activity, security) ==> stepSignInPreservesEmail(s, "requestEmail", requestEmail(s, by_, requestKey, address, addressKey, activity, security)))
   ensures (inv(s) ==> canRequestEmail(s, by_, requestKey, address, addressKey, activity, security) ==> stepPublicationOnlyBySignIn(s, "requestEmail", requestEmail(s, by_, requestKey, address, addressKey, activity, security)))
   ensures (inv(s) ==> canRequestEmail(s, by_, requestKey, address, addressKey, activity, security) ==> stepSessionLifetimeFixedAtSignIn(s, requestEmail(s, by_, requestKey, address, addressKey, activity, security)))
@@ -3239,9 +3281,10 @@ lemma requestEmail_ensures(s: Accounts, by_: int, requestKey: int, address: stri
   ensures (inv(s) ==> canRequestEmail(s, by_, requestKey, address, addressKey, activity, security) ==> stepClosureCancelsWaitingMail(s, requestEmail(s, by_, requestKey, address, addressKey, activity, security)))
   ensures (inv(s) ==> canRequestEmail(s, by_, requestKey, address, addressKey, activity, security) ==> stepClosedAtStable(s, requestEmail(s, by_, requestKey, address, addressKey, activity, security)))
   ensures (inv(s) ==> canRequestEmail(s, by_, requestKey, address, addressKey, activity, security) ==> stepTelegramFrozen(s, requestEmail(s, by_, requestKey, address, addressKey, activity, security)))
+  ensures (inv(s) ==> canRequestEmail(s, by_, requestKey, address, addressKey, activity, security) ==> stepNoNewParticipationAward(s, requestEmail(s, by_, requestKey, address, addressKey, activity, security)))
   ensures (inv(s) ==> canRequestEmail(s, by_, requestKey, address, addressKey, activity, security) ==> stepXReservationsPermanent(s, requestEmail(s, by_, requestKey, address, addressKey, activity, security)))
-  ensures (inv(s) ==> canRequestEmail(s, by_, requestKey, address, addressKey, activity, security) ==> stepFailedXKeepsLink(s, "requestEmail", requestEmail(s, by_, requestKey, address, addressKey, activity, security)))
   ensures (inv(s) ==> canRequestEmail(s, by_, requestKey, address, addressKey, activity, security) ==> stepXConfersNoOtherAuthority(s, "requestEmail", requestEmail(s, by_, requestKey, address, addressKey, activity, security)))
+  ensures (inv(s) ==> canRequestEmail(s, by_, requestKey, address, addressKey, activity, security) ==> stepFailedXKeepsLink(s, "requestEmail", requestEmail(s, by_, requestKey, address, addressKey, activity, security)))
   ensures (inv(s) ==> canRequestEmail(s, by_, requestKey, address, addressKey, activity, security) ==> stepConsentOnlyFromExplicitChoice(s, "requestEmail", requestEmail(s, by_, requestKey, address, addressKey, activity, security)))
   ensures (inv(s) ==> canRequestEmail(s, by_, requestKey, address, addressKey, activity, security) ==> stepEmailHistoryRetained(s, requestEmail(s, by_, requestKey, address, addressKey, activity, security)))
 {
@@ -3320,10 +3363,10 @@ lemma verifyEmail_ensures(s: Accounts, by_: int, token: int, checkedRevision: in
   ensures (inv(s) ==> canVerifyEmail(s, by_, token, checkedRevision) ==> alwaysSessionsBelongToOpenMembers(verifyEmail(s, by_, token, checkedRevision)))
   ensures (inv(s) ==> canVerifyEmail(s, by_, token, checkedRevision) ==> alwaysClockShared(verifyEmail(s, by_, token, checkedRevision)))
   ensures (inv(s) ==> canVerifyEmail(s, by_, token, checkedRevision) ==> alwaysIdentityStoreValid(verifyEmail(s, by_, token, checkedRevision)))
-  ensures (inv(s) ==> canVerifyEmail(s, by_, token, checkedRevision) ==> alwaysParticipationAwardsHistorical(verifyEmail(s, by_, token, checkedRevision)))
   ensures (inv(s) ==> canVerifyEmail(s, by_, token, checkedRevision) ==> alwaysRefusalsConsumed(verifyEmail(s, by_, token, checkedRevision)))
   ensures (inv(s) ==> canVerifyEmail(s, by_, token, checkedRevision) ==> alwaysPublicMembershipIsOpen(verifyEmail(s, by_, token, checkedRevision)))
   ensures (inv(s) ==> canVerifyEmail(s, by_, token, checkedRevision) ==> alwaysClosedPrivate(verifyEmail(s, by_, token, checkedRevision)))
+  ensures (inv(s) ==> canVerifyEmail(s, by_, token, checkedRevision) ==> alwaysParticipationAwardsHistorical(verifyEmail(s, by_, token, checkedRevision)))
   ensures (inv(s) ==> canVerifyEmail(s, by_, token, checkedRevision) ==> alwaysXRegistryValid(verifyEmail(s, by_, token, checkedRevision)))
   ensures (inv(s) ==> canVerifyEmail(s, by_, token, checkedRevision) ==> alwaysXLinkReserved(verifyEmail(s, by_, token, checkedRevision)))
   ensures (inv(s) ==> canVerifyEmail(s, by_, token, checkedRevision) ==> alwaysXLinkPublicWhenRecent(verifyEmail(s, by_, token, checkedRevision)))
@@ -3331,7 +3374,6 @@ lemma verifyEmail_ensures(s: Accounts, by_: int, token: int, checkedRevision: in
   ensures (inv(s) ==> canVerifyEmail(s, by_, token, checkedRevision) ==> alwaysOutboxSeesCurrentConsent(verifyEmail(s, by_, token, checkedRevision)))
   ensures (inv(s) ==> canVerifyEmail(s, by_, token, checkedRevision) ==> stepMembersPermanent(s, verifyEmail(s, by_, token, checkedRevision)))
   ensures (inv(s) ==> canVerifyEmail(s, by_, token, checkedRevision) ==> stepSessionIdsFresh(s, verifyEmail(s, by_, token, checkedRevision)))
-  ensures (inv(s) ==> canVerifyEmail(s, by_, token, checkedRevision) ==> stepNoNewParticipationAward(s, verifyEmail(s, by_, token, checkedRevision)))
   ensures (inv(s) ==> canVerifyEmail(s, by_, token, checkedRevision) ==> stepSignInPreservesEmail(s, "verifyEmail", verifyEmail(s, by_, token, checkedRevision)))
   ensures (inv(s) ==> canVerifyEmail(s, by_, token, checkedRevision) ==> stepPublicationOnlyBySignIn(s, "verifyEmail", verifyEmail(s, by_, token, checkedRevision)))
   ensures (inv(s) ==> canVerifyEmail(s, by_, token, checkedRevision) ==> stepSessionLifetimeFixedAtSignIn(s, verifyEmail(s, by_, token, checkedRevision)))
@@ -3340,9 +3382,10 @@ lemma verifyEmail_ensures(s: Accounts, by_: int, token: int, checkedRevision: in
   ensures (inv(s) ==> canVerifyEmail(s, by_, token, checkedRevision) ==> stepClosureCancelsWaitingMail(s, verifyEmail(s, by_, token, checkedRevision)))
   ensures (inv(s) ==> canVerifyEmail(s, by_, token, checkedRevision) ==> stepClosedAtStable(s, verifyEmail(s, by_, token, checkedRevision)))
   ensures (inv(s) ==> canVerifyEmail(s, by_, token, checkedRevision) ==> stepTelegramFrozen(s, verifyEmail(s, by_, token, checkedRevision)))
+  ensures (inv(s) ==> canVerifyEmail(s, by_, token, checkedRevision) ==> stepNoNewParticipationAward(s, verifyEmail(s, by_, token, checkedRevision)))
   ensures (inv(s) ==> canVerifyEmail(s, by_, token, checkedRevision) ==> stepXReservationsPermanent(s, verifyEmail(s, by_, token, checkedRevision)))
-  ensures (inv(s) ==> canVerifyEmail(s, by_, token, checkedRevision) ==> stepFailedXKeepsLink(s, "verifyEmail", verifyEmail(s, by_, token, checkedRevision)))
   ensures (inv(s) ==> canVerifyEmail(s, by_, token, checkedRevision) ==> stepXConfersNoOtherAuthority(s, "verifyEmail", verifyEmail(s, by_, token, checkedRevision)))
+  ensures (inv(s) ==> canVerifyEmail(s, by_, token, checkedRevision) ==> stepFailedXKeepsLink(s, "verifyEmail", verifyEmail(s, by_, token, checkedRevision)))
   ensures (inv(s) ==> canVerifyEmail(s, by_, token, checkedRevision) ==> stepConsentOnlyFromExplicitChoice(s, "verifyEmail", verifyEmail(s, by_, token, checkedRevision)))
   ensures (inv(s) ==> canVerifyEmail(s, by_, token, checkedRevision) ==> stepEmailHistoryRetained(s, verifyEmail(s, by_, token, checkedRevision)))
 {
@@ -3390,10 +3433,10 @@ lemma setEmailConsent_ensures(s: Accounts, by_: int, activity: bool, choice: bac
   ensures (inv(s) ==> canSetEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision) ==> alwaysSessionsBelongToOpenMembers(setEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision)))
   ensures (inv(s) ==> canSetEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision) ==> alwaysClockShared(setEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision)))
   ensures (inv(s) ==> canSetEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision) ==> alwaysIdentityStoreValid(setEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision)))
-  ensures (inv(s) ==> canSetEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision) ==> alwaysParticipationAwardsHistorical(setEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision)))
   ensures (inv(s) ==> canSetEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision) ==> alwaysRefusalsConsumed(setEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision)))
   ensures (inv(s) ==> canSetEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision) ==> alwaysPublicMembershipIsOpen(setEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision)))
   ensures (inv(s) ==> canSetEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision) ==> alwaysClosedPrivate(setEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision)))
+  ensures (inv(s) ==> canSetEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision) ==> alwaysParticipationAwardsHistorical(setEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision)))
   ensures (inv(s) ==> canSetEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision) ==> alwaysXRegistryValid(setEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision)))
   ensures (inv(s) ==> canSetEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision) ==> alwaysXLinkReserved(setEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision)))
   ensures (inv(s) ==> canSetEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision) ==> alwaysXLinkPublicWhenRecent(setEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision)))
@@ -3401,7 +3444,6 @@ lemma setEmailConsent_ensures(s: Accounts, by_: int, activity: bool, choice: bac
   ensures (inv(s) ==> canSetEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision) ==> alwaysOutboxSeesCurrentConsent(setEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision)))
   ensures (inv(s) ==> canSetEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision) ==> stepMembersPermanent(s, setEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision)))
   ensures (inv(s) ==> canSetEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision) ==> stepSessionIdsFresh(s, setEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision)))
-  ensures (inv(s) ==> canSetEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision) ==> stepNoNewParticipationAward(s, setEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision)))
   ensures (inv(s) ==> canSetEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision) ==> stepSignInPreservesEmail(s, "setEmailConsent", setEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision)))
   ensures (inv(s) ==> canSetEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision) ==> stepPublicationOnlyBySignIn(s, "setEmailConsent", setEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision)))
   ensures (inv(s) ==> canSetEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision) ==> stepSessionLifetimeFixedAtSignIn(s, setEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision)))
@@ -3410,9 +3452,10 @@ lemma setEmailConsent_ensures(s: Accounts, by_: int, activity: bool, choice: bac
   ensures (inv(s) ==> canSetEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision) ==> stepClosureCancelsWaitingMail(s, setEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision)))
   ensures (inv(s) ==> canSetEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision) ==> stepClosedAtStable(s, setEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision)))
   ensures (inv(s) ==> canSetEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision) ==> stepTelegramFrozen(s, setEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision)))
+  ensures (inv(s) ==> canSetEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision) ==> stepNoNewParticipationAward(s, setEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision)))
   ensures (inv(s) ==> canSetEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision) ==> stepXReservationsPermanent(s, setEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision)))
-  ensures (inv(s) ==> canSetEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision) ==> stepFailedXKeepsLink(s, "setEmailConsent", setEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision)))
   ensures (inv(s) ==> canSetEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision) ==> stepXConfersNoOtherAuthority(s, "setEmailConsent", setEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision)))
+  ensures (inv(s) ==> canSetEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision) ==> stepFailedXKeepsLink(s, "setEmailConsent", setEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision)))
   ensures (inv(s) ==> canSetEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision) ==> stepConsentOnlyFromExplicitChoice(s, "setEmailConsent", setEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision)))
   ensures (inv(s) ==> canSetEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision) ==> stepEmailHistoryRetained(s, setEmailConsent(s, by_, activity, choice, suppliedVersion, checkedRevision)))
 {
@@ -3441,10 +3484,10 @@ lemma identityStart_ensures(s: Accounts, client: int, audience: backend__identit
   ensures (inv(s) ==> canIdentityStart(s, client, audience) ==> alwaysSessionsBelongToOpenMembers(identityStart(s, client, audience)))
   ensures (inv(s) ==> canIdentityStart(s, client, audience) ==> alwaysClockShared(identityStart(s, client, audience)))
   ensures (inv(s) ==> canIdentityStart(s, client, audience) ==> alwaysIdentityStoreValid(identityStart(s, client, audience)))
-  ensures (inv(s) ==> canIdentityStart(s, client, audience) ==> alwaysParticipationAwardsHistorical(identityStart(s, client, audience)))
   ensures (inv(s) ==> canIdentityStart(s, client, audience) ==> alwaysRefusalsConsumed(identityStart(s, client, audience)))
   ensures (inv(s) ==> canIdentityStart(s, client, audience) ==> alwaysPublicMembershipIsOpen(identityStart(s, client, audience)))
   ensures (inv(s) ==> canIdentityStart(s, client, audience) ==> alwaysClosedPrivate(identityStart(s, client, audience)))
+  ensures (inv(s) ==> canIdentityStart(s, client, audience) ==> alwaysParticipationAwardsHistorical(identityStart(s, client, audience)))
   ensures (inv(s) ==> canIdentityStart(s, client, audience) ==> alwaysXRegistryValid(identityStart(s, client, audience)))
   ensures (inv(s) ==> canIdentityStart(s, client, audience) ==> alwaysXLinkReserved(identityStart(s, client, audience)))
   ensures (inv(s) ==> canIdentityStart(s, client, audience) ==> alwaysXLinkPublicWhenRecent(identityStart(s, client, audience)))
@@ -3452,7 +3495,6 @@ lemma identityStart_ensures(s: Accounts, client: int, audience: backend__identit
   ensures (inv(s) ==> canIdentityStart(s, client, audience) ==> alwaysOutboxSeesCurrentConsent(identityStart(s, client, audience)))
   ensures (inv(s) ==> canIdentityStart(s, client, audience) ==> stepMembersPermanent(s, identityStart(s, client, audience)))
   ensures (inv(s) ==> canIdentityStart(s, client, audience) ==> stepSessionIdsFresh(s, identityStart(s, client, audience)))
-  ensures (inv(s) ==> canIdentityStart(s, client, audience) ==> stepNoNewParticipationAward(s, identityStart(s, client, audience)))
   ensures (inv(s) ==> canIdentityStart(s, client, audience) ==> stepSignInPreservesEmail(s, "identityStart", identityStart(s, client, audience)))
   ensures (inv(s) ==> canIdentityStart(s, client, audience) ==> stepPublicationOnlyBySignIn(s, "identityStart", identityStart(s, client, audience)))
   ensures (inv(s) ==> canIdentityStart(s, client, audience) ==> stepSessionLifetimeFixedAtSignIn(s, identityStart(s, client, audience)))
@@ -3461,9 +3503,10 @@ lemma identityStart_ensures(s: Accounts, client: int, audience: backend__identit
   ensures (inv(s) ==> canIdentityStart(s, client, audience) ==> stepClosureCancelsWaitingMail(s, identityStart(s, client, audience)))
   ensures (inv(s) ==> canIdentityStart(s, client, audience) ==> stepClosedAtStable(s, identityStart(s, client, audience)))
   ensures (inv(s) ==> canIdentityStart(s, client, audience) ==> stepTelegramFrozen(s, identityStart(s, client, audience)))
+  ensures (inv(s) ==> canIdentityStart(s, client, audience) ==> stepNoNewParticipationAward(s, identityStart(s, client, audience)))
   ensures (inv(s) ==> canIdentityStart(s, client, audience) ==> stepXReservationsPermanent(s, identityStart(s, client, audience)))
-  ensures (inv(s) ==> canIdentityStart(s, client, audience) ==> stepFailedXKeepsLink(s, "identityStart", identityStart(s, client, audience)))
   ensures (inv(s) ==> canIdentityStart(s, client, audience) ==> stepXConfersNoOtherAuthority(s, "identityStart", identityStart(s, client, audience)))
+  ensures (inv(s) ==> canIdentityStart(s, client, audience) ==> stepFailedXKeepsLink(s, "identityStart", identityStart(s, client, audience)))
   ensures (inv(s) ==> canIdentityStart(s, client, audience) ==> stepConsentOnlyFromExplicitChoice(s, "identityStart", identityStart(s, client, audience)))
   ensures (inv(s) ==> canIdentityStart(s, client, audience) ==> stepEmailHistoryRetained(s, identityStart(s, client, audience)))
 {
@@ -3485,10 +3528,10 @@ lemma identityClaimCallback_ensures(s: Accounts, oauthState: int, cookie: int)
   ensures (inv(s) ==> canIdentityClaimCallback(s, oauthState, cookie) ==> alwaysSessionsBelongToOpenMembers(identityClaimCallback(s, oauthState, cookie)))
   ensures (inv(s) ==> canIdentityClaimCallback(s, oauthState, cookie) ==> alwaysClockShared(identityClaimCallback(s, oauthState, cookie)))
   ensures (inv(s) ==> canIdentityClaimCallback(s, oauthState, cookie) ==> alwaysIdentityStoreValid(identityClaimCallback(s, oauthState, cookie)))
-  ensures (inv(s) ==> canIdentityClaimCallback(s, oauthState, cookie) ==> alwaysParticipationAwardsHistorical(identityClaimCallback(s, oauthState, cookie)))
   ensures (inv(s) ==> canIdentityClaimCallback(s, oauthState, cookie) ==> alwaysRefusalsConsumed(identityClaimCallback(s, oauthState, cookie)))
   ensures (inv(s) ==> canIdentityClaimCallback(s, oauthState, cookie) ==> alwaysPublicMembershipIsOpen(identityClaimCallback(s, oauthState, cookie)))
   ensures (inv(s) ==> canIdentityClaimCallback(s, oauthState, cookie) ==> alwaysClosedPrivate(identityClaimCallback(s, oauthState, cookie)))
+  ensures (inv(s) ==> canIdentityClaimCallback(s, oauthState, cookie) ==> alwaysParticipationAwardsHistorical(identityClaimCallback(s, oauthState, cookie)))
   ensures (inv(s) ==> canIdentityClaimCallback(s, oauthState, cookie) ==> alwaysXRegistryValid(identityClaimCallback(s, oauthState, cookie)))
   ensures (inv(s) ==> canIdentityClaimCallback(s, oauthState, cookie) ==> alwaysXLinkReserved(identityClaimCallback(s, oauthState, cookie)))
   ensures (inv(s) ==> canIdentityClaimCallback(s, oauthState, cookie) ==> alwaysXLinkPublicWhenRecent(identityClaimCallback(s, oauthState, cookie)))
@@ -3496,7 +3539,6 @@ lemma identityClaimCallback_ensures(s: Accounts, oauthState: int, cookie: int)
   ensures (inv(s) ==> canIdentityClaimCallback(s, oauthState, cookie) ==> alwaysOutboxSeesCurrentConsent(identityClaimCallback(s, oauthState, cookie)))
   ensures (inv(s) ==> canIdentityClaimCallback(s, oauthState, cookie) ==> stepMembersPermanent(s, identityClaimCallback(s, oauthState, cookie)))
   ensures (inv(s) ==> canIdentityClaimCallback(s, oauthState, cookie) ==> stepSessionIdsFresh(s, identityClaimCallback(s, oauthState, cookie)))
-  ensures (inv(s) ==> canIdentityClaimCallback(s, oauthState, cookie) ==> stepNoNewParticipationAward(s, identityClaimCallback(s, oauthState, cookie)))
   ensures (inv(s) ==> canIdentityClaimCallback(s, oauthState, cookie) ==> stepSignInPreservesEmail(s, "identityClaimCallback", identityClaimCallback(s, oauthState, cookie)))
   ensures (inv(s) ==> canIdentityClaimCallback(s, oauthState, cookie) ==> stepPublicationOnlyBySignIn(s, "identityClaimCallback", identityClaimCallback(s, oauthState, cookie)))
   ensures (inv(s) ==> canIdentityClaimCallback(s, oauthState, cookie) ==> stepSessionLifetimeFixedAtSignIn(s, identityClaimCallback(s, oauthState, cookie)))
@@ -3505,9 +3547,10 @@ lemma identityClaimCallback_ensures(s: Accounts, oauthState: int, cookie: int)
   ensures (inv(s) ==> canIdentityClaimCallback(s, oauthState, cookie) ==> stepClosureCancelsWaitingMail(s, identityClaimCallback(s, oauthState, cookie)))
   ensures (inv(s) ==> canIdentityClaimCallback(s, oauthState, cookie) ==> stepClosedAtStable(s, identityClaimCallback(s, oauthState, cookie)))
   ensures (inv(s) ==> canIdentityClaimCallback(s, oauthState, cookie) ==> stepTelegramFrozen(s, identityClaimCallback(s, oauthState, cookie)))
+  ensures (inv(s) ==> canIdentityClaimCallback(s, oauthState, cookie) ==> stepNoNewParticipationAward(s, identityClaimCallback(s, oauthState, cookie)))
   ensures (inv(s) ==> canIdentityClaimCallback(s, oauthState, cookie) ==> stepXReservationsPermanent(s, identityClaimCallback(s, oauthState, cookie)))
-  ensures (inv(s) ==> canIdentityClaimCallback(s, oauthState, cookie) ==> stepFailedXKeepsLink(s, "identityClaimCallback", identityClaimCallback(s, oauthState, cookie)))
   ensures (inv(s) ==> canIdentityClaimCallback(s, oauthState, cookie) ==> stepXConfersNoOtherAuthority(s, "identityClaimCallback", identityClaimCallback(s, oauthState, cookie)))
+  ensures (inv(s) ==> canIdentityClaimCallback(s, oauthState, cookie) ==> stepFailedXKeepsLink(s, "identityClaimCallback", identityClaimCallback(s, oauthState, cookie)))
   ensures (inv(s) ==> canIdentityClaimCallback(s, oauthState, cookie) ==> stepConsentOnlyFromExplicitChoice(s, "identityClaimCallback", identityClaimCallback(s, oauthState, cookie)))
   ensures (inv(s) ==> canIdentityClaimCallback(s, oauthState, cookie) ==> stepEmailHistoryRetained(s, identityClaimCallback(s, oauthState, cookie)))
 {
@@ -3529,10 +3572,10 @@ lemma identityFailCallback_ensures(s: Accounts, by_: int, flowId: int)
   ensures (inv(s) ==> canIdentityFailCallback(s, by_, flowId) ==> alwaysSessionsBelongToOpenMembers(identityFailCallback(s, by_, flowId)))
   ensures (inv(s) ==> canIdentityFailCallback(s, by_, flowId) ==> alwaysClockShared(identityFailCallback(s, by_, flowId)))
   ensures (inv(s) ==> canIdentityFailCallback(s, by_, flowId) ==> alwaysIdentityStoreValid(identityFailCallback(s, by_, flowId)))
-  ensures (inv(s) ==> canIdentityFailCallback(s, by_, flowId) ==> alwaysParticipationAwardsHistorical(identityFailCallback(s, by_, flowId)))
   ensures (inv(s) ==> canIdentityFailCallback(s, by_, flowId) ==> alwaysRefusalsConsumed(identityFailCallback(s, by_, flowId)))
   ensures (inv(s) ==> canIdentityFailCallback(s, by_, flowId) ==> alwaysPublicMembershipIsOpen(identityFailCallback(s, by_, flowId)))
   ensures (inv(s) ==> canIdentityFailCallback(s, by_, flowId) ==> alwaysClosedPrivate(identityFailCallback(s, by_, flowId)))
+  ensures (inv(s) ==> canIdentityFailCallback(s, by_, flowId) ==> alwaysParticipationAwardsHistorical(identityFailCallback(s, by_, flowId)))
   ensures (inv(s) ==> canIdentityFailCallback(s, by_, flowId) ==> alwaysXRegistryValid(identityFailCallback(s, by_, flowId)))
   ensures (inv(s) ==> canIdentityFailCallback(s, by_, flowId) ==> alwaysXLinkReserved(identityFailCallback(s, by_, flowId)))
   ensures (inv(s) ==> canIdentityFailCallback(s, by_, flowId) ==> alwaysXLinkPublicWhenRecent(identityFailCallback(s, by_, flowId)))
@@ -3540,7 +3583,6 @@ lemma identityFailCallback_ensures(s: Accounts, by_: int, flowId: int)
   ensures (inv(s) ==> canIdentityFailCallback(s, by_, flowId) ==> alwaysOutboxSeesCurrentConsent(identityFailCallback(s, by_, flowId)))
   ensures (inv(s) ==> canIdentityFailCallback(s, by_, flowId) ==> stepMembersPermanent(s, identityFailCallback(s, by_, flowId)))
   ensures (inv(s) ==> canIdentityFailCallback(s, by_, flowId) ==> stepSessionIdsFresh(s, identityFailCallback(s, by_, flowId)))
-  ensures (inv(s) ==> canIdentityFailCallback(s, by_, flowId) ==> stepNoNewParticipationAward(s, identityFailCallback(s, by_, flowId)))
   ensures (inv(s) ==> canIdentityFailCallback(s, by_, flowId) ==> stepSignInPreservesEmail(s, "identityFailCallback", identityFailCallback(s, by_, flowId)))
   ensures (inv(s) ==> canIdentityFailCallback(s, by_, flowId) ==> stepPublicationOnlyBySignIn(s, "identityFailCallback", identityFailCallback(s, by_, flowId)))
   ensures (inv(s) ==> canIdentityFailCallback(s, by_, flowId) ==> stepSessionLifetimeFixedAtSignIn(s, identityFailCallback(s, by_, flowId)))
@@ -3549,9 +3591,10 @@ lemma identityFailCallback_ensures(s: Accounts, by_: int, flowId: int)
   ensures (inv(s) ==> canIdentityFailCallback(s, by_, flowId) ==> stepClosureCancelsWaitingMail(s, identityFailCallback(s, by_, flowId)))
   ensures (inv(s) ==> canIdentityFailCallback(s, by_, flowId) ==> stepClosedAtStable(s, identityFailCallback(s, by_, flowId)))
   ensures (inv(s) ==> canIdentityFailCallback(s, by_, flowId) ==> stepTelegramFrozen(s, identityFailCallback(s, by_, flowId)))
+  ensures (inv(s) ==> canIdentityFailCallback(s, by_, flowId) ==> stepNoNewParticipationAward(s, identityFailCallback(s, by_, flowId)))
   ensures (inv(s) ==> canIdentityFailCallback(s, by_, flowId) ==> stepXReservationsPermanent(s, identityFailCallback(s, by_, flowId)))
-  ensures (inv(s) ==> canIdentityFailCallback(s, by_, flowId) ==> stepFailedXKeepsLink(s, "identityFailCallback", identityFailCallback(s, by_, flowId)))
   ensures (inv(s) ==> canIdentityFailCallback(s, by_, flowId) ==> stepXConfersNoOtherAuthority(s, "identityFailCallback", identityFailCallback(s, by_, flowId)))
+  ensures (inv(s) ==> canIdentityFailCallback(s, by_, flowId) ==> stepFailedXKeepsLink(s, "identityFailCallback", identityFailCallback(s, by_, flowId)))
   ensures (inv(s) ==> canIdentityFailCallback(s, by_, flowId) ==> stepConsentOnlyFromExplicitChoice(s, "identityFailCallback", identityFailCallback(s, by_, flowId)))
   ensures (inv(s) ==> canIdentityFailCallback(s, by_, flowId) ==> stepEmailHistoryRetained(s, identityFailCallback(s, by_, flowId)))
 {
@@ -3573,10 +3616,10 @@ lemma identityCompleteCallback_ensures(s: Accounts, by_: int, flowId: int, githu
   ensures (inv(s) ==> canIdentityCompleteCallback(s, by_, flowId, github) ==> alwaysSessionsBelongToOpenMembers(identityCompleteCallback(s, by_, flowId, github)))
   ensures (inv(s) ==> canIdentityCompleteCallback(s, by_, flowId, github) ==> alwaysClockShared(identityCompleteCallback(s, by_, flowId, github)))
   ensures (inv(s) ==> canIdentityCompleteCallback(s, by_, flowId, github) ==> alwaysIdentityStoreValid(identityCompleteCallback(s, by_, flowId, github)))
-  ensures (inv(s) ==> canIdentityCompleteCallback(s, by_, flowId, github) ==> alwaysParticipationAwardsHistorical(identityCompleteCallback(s, by_, flowId, github)))
   ensures (inv(s) ==> canIdentityCompleteCallback(s, by_, flowId, github) ==> alwaysRefusalsConsumed(identityCompleteCallback(s, by_, flowId, github)))
   ensures (inv(s) ==> canIdentityCompleteCallback(s, by_, flowId, github) ==> alwaysPublicMembershipIsOpen(identityCompleteCallback(s, by_, flowId, github)))
   ensures (inv(s) ==> canIdentityCompleteCallback(s, by_, flowId, github) ==> alwaysClosedPrivate(identityCompleteCallback(s, by_, flowId, github)))
+  ensures (inv(s) ==> canIdentityCompleteCallback(s, by_, flowId, github) ==> alwaysParticipationAwardsHistorical(identityCompleteCallback(s, by_, flowId, github)))
   ensures (inv(s) ==> canIdentityCompleteCallback(s, by_, flowId, github) ==> alwaysXRegistryValid(identityCompleteCallback(s, by_, flowId, github)))
   ensures (inv(s) ==> canIdentityCompleteCallback(s, by_, flowId, github) ==> alwaysXLinkReserved(identityCompleteCallback(s, by_, flowId, github)))
   ensures (inv(s) ==> canIdentityCompleteCallback(s, by_, flowId, github) ==> alwaysXLinkPublicWhenRecent(identityCompleteCallback(s, by_, flowId, github)))
@@ -3584,7 +3627,6 @@ lemma identityCompleteCallback_ensures(s: Accounts, by_: int, flowId: int, githu
   ensures (inv(s) ==> canIdentityCompleteCallback(s, by_, flowId, github) ==> alwaysOutboxSeesCurrentConsent(identityCompleteCallback(s, by_, flowId, github)))
   ensures (inv(s) ==> canIdentityCompleteCallback(s, by_, flowId, github) ==> stepMembersPermanent(s, identityCompleteCallback(s, by_, flowId, github)))
   ensures (inv(s) ==> canIdentityCompleteCallback(s, by_, flowId, github) ==> stepSessionIdsFresh(s, identityCompleteCallback(s, by_, flowId, github)))
-  ensures (inv(s) ==> canIdentityCompleteCallback(s, by_, flowId, github) ==> stepNoNewParticipationAward(s, identityCompleteCallback(s, by_, flowId, github)))
   ensures (inv(s) ==> canIdentityCompleteCallback(s, by_, flowId, github) ==> stepSignInPreservesEmail(s, "identityCompleteCallback", identityCompleteCallback(s, by_, flowId, github)))
   ensures (inv(s) ==> canIdentityCompleteCallback(s, by_, flowId, github) ==> stepPublicationOnlyBySignIn(s, "identityCompleteCallback", identityCompleteCallback(s, by_, flowId, github)))
   ensures (inv(s) ==> canIdentityCompleteCallback(s, by_, flowId, github) ==> stepSessionLifetimeFixedAtSignIn(s, identityCompleteCallback(s, by_, flowId, github)))
@@ -3593,9 +3635,10 @@ lemma identityCompleteCallback_ensures(s: Accounts, by_: int, flowId: int, githu
   ensures (inv(s) ==> canIdentityCompleteCallback(s, by_, flowId, github) ==> stepClosureCancelsWaitingMail(s, identityCompleteCallback(s, by_, flowId, github)))
   ensures (inv(s) ==> canIdentityCompleteCallback(s, by_, flowId, github) ==> stepClosedAtStable(s, identityCompleteCallback(s, by_, flowId, github)))
   ensures (inv(s) ==> canIdentityCompleteCallback(s, by_, flowId, github) ==> stepTelegramFrozen(s, identityCompleteCallback(s, by_, flowId, github)))
+  ensures (inv(s) ==> canIdentityCompleteCallback(s, by_, flowId, github) ==> stepNoNewParticipationAward(s, identityCompleteCallback(s, by_, flowId, github)))
   ensures (inv(s) ==> canIdentityCompleteCallback(s, by_, flowId, github) ==> stepXReservationsPermanent(s, identityCompleteCallback(s, by_, flowId, github)))
-  ensures (inv(s) ==> canIdentityCompleteCallback(s, by_, flowId, github) ==> stepFailedXKeepsLink(s, "identityCompleteCallback", identityCompleteCallback(s, by_, flowId, github)))
   ensures (inv(s) ==> canIdentityCompleteCallback(s, by_, flowId, github) ==> stepXConfersNoOtherAuthority(s, "identityCompleteCallback", identityCompleteCallback(s, by_, flowId, github)))
+  ensures (inv(s) ==> canIdentityCompleteCallback(s, by_, flowId, github) ==> stepFailedXKeepsLink(s, "identityCompleteCallback", identityCompleteCallback(s, by_, flowId, github)))
   ensures (inv(s) ==> canIdentityCompleteCallback(s, by_, flowId, github) ==> stepConsentOnlyFromExplicitChoice(s, "identityCompleteCallback", identityCompleteCallback(s, by_, flowId, github)))
   ensures (inv(s) ==> canIdentityCompleteCallback(s, by_, flowId, github) ==> stepEmailHistoryRetained(s, identityCompleteCallback(s, by_, flowId, github)))
 {
@@ -3617,10 +3660,10 @@ lemma identityPoll_ensures(s: Accounts, client: int, flowId: int, capability: in
   ensures (inv(s) ==> canIdentityPoll(s, client, flowId, capability, audience) ==> alwaysSessionsBelongToOpenMembers(identityPoll(s, client, flowId, capability, audience)))
   ensures (inv(s) ==> canIdentityPoll(s, client, flowId, capability, audience) ==> alwaysClockShared(identityPoll(s, client, flowId, capability, audience)))
   ensures (inv(s) ==> canIdentityPoll(s, client, flowId, capability, audience) ==> alwaysIdentityStoreValid(identityPoll(s, client, flowId, capability, audience)))
-  ensures (inv(s) ==> canIdentityPoll(s, client, flowId, capability, audience) ==> alwaysParticipationAwardsHistorical(identityPoll(s, client, flowId, capability, audience)))
   ensures (inv(s) ==> canIdentityPoll(s, client, flowId, capability, audience) ==> alwaysRefusalsConsumed(identityPoll(s, client, flowId, capability, audience)))
   ensures (inv(s) ==> canIdentityPoll(s, client, flowId, capability, audience) ==> alwaysPublicMembershipIsOpen(identityPoll(s, client, flowId, capability, audience)))
   ensures (inv(s) ==> canIdentityPoll(s, client, flowId, capability, audience) ==> alwaysClosedPrivate(identityPoll(s, client, flowId, capability, audience)))
+  ensures (inv(s) ==> canIdentityPoll(s, client, flowId, capability, audience) ==> alwaysParticipationAwardsHistorical(identityPoll(s, client, flowId, capability, audience)))
   ensures (inv(s) ==> canIdentityPoll(s, client, flowId, capability, audience) ==> alwaysXRegistryValid(identityPoll(s, client, flowId, capability, audience)))
   ensures (inv(s) ==> canIdentityPoll(s, client, flowId, capability, audience) ==> alwaysXLinkReserved(identityPoll(s, client, flowId, capability, audience)))
   ensures (inv(s) ==> canIdentityPoll(s, client, flowId, capability, audience) ==> alwaysXLinkPublicWhenRecent(identityPoll(s, client, flowId, capability, audience)))
@@ -3628,7 +3671,6 @@ lemma identityPoll_ensures(s: Accounts, client: int, flowId: int, capability: in
   ensures (inv(s) ==> canIdentityPoll(s, client, flowId, capability, audience) ==> alwaysOutboxSeesCurrentConsent(identityPoll(s, client, flowId, capability, audience)))
   ensures (inv(s) ==> canIdentityPoll(s, client, flowId, capability, audience) ==> stepMembersPermanent(s, identityPoll(s, client, flowId, capability, audience)))
   ensures (inv(s) ==> canIdentityPoll(s, client, flowId, capability, audience) ==> stepSessionIdsFresh(s, identityPoll(s, client, flowId, capability, audience)))
-  ensures (inv(s) ==> canIdentityPoll(s, client, flowId, capability, audience) ==> stepNoNewParticipationAward(s, identityPoll(s, client, flowId, capability, audience)))
   ensures (inv(s) ==> canIdentityPoll(s, client, flowId, capability, audience) ==> stepSignInPreservesEmail(s, "identityPoll", identityPoll(s, client, flowId, capability, audience)))
   ensures (inv(s) ==> canIdentityPoll(s, client, flowId, capability, audience) ==> stepPublicationOnlyBySignIn(s, "identityPoll", identityPoll(s, client, flowId, capability, audience)))
   ensures (inv(s) ==> canIdentityPoll(s, client, flowId, capability, audience) ==> stepSessionLifetimeFixedAtSignIn(s, identityPoll(s, client, flowId, capability, audience)))
@@ -3637,9 +3679,10 @@ lemma identityPoll_ensures(s: Accounts, client: int, flowId: int, capability: in
   ensures (inv(s) ==> canIdentityPoll(s, client, flowId, capability, audience) ==> stepClosureCancelsWaitingMail(s, identityPoll(s, client, flowId, capability, audience)))
   ensures (inv(s) ==> canIdentityPoll(s, client, flowId, capability, audience) ==> stepClosedAtStable(s, identityPoll(s, client, flowId, capability, audience)))
   ensures (inv(s) ==> canIdentityPoll(s, client, flowId, capability, audience) ==> stepTelegramFrozen(s, identityPoll(s, client, flowId, capability, audience)))
+  ensures (inv(s) ==> canIdentityPoll(s, client, flowId, capability, audience) ==> stepNoNewParticipationAward(s, identityPoll(s, client, flowId, capability, audience)))
   ensures (inv(s) ==> canIdentityPoll(s, client, flowId, capability, audience) ==> stepXReservationsPermanent(s, identityPoll(s, client, flowId, capability, audience)))
-  ensures (inv(s) ==> canIdentityPoll(s, client, flowId, capability, audience) ==> stepFailedXKeepsLink(s, "identityPoll", identityPoll(s, client, flowId, capability, audience)))
   ensures (inv(s) ==> canIdentityPoll(s, client, flowId, capability, audience) ==> stepXConfersNoOtherAuthority(s, "identityPoll", identityPoll(s, client, flowId, capability, audience)))
+  ensures (inv(s) ==> canIdentityPoll(s, client, flowId, capability, audience) ==> stepFailedXKeepsLink(s, "identityPoll", identityPoll(s, client, flowId, capability, audience)))
   ensures (inv(s) ==> canIdentityPoll(s, client, flowId, capability, audience) ==> stepConsentOnlyFromExplicitChoice(s, "identityPoll", identityPoll(s, client, flowId, capability, audience)))
   ensures (inv(s) ==> canIdentityPoll(s, client, flowId, capability, audience) ==> stepEmailHistoryRetained(s, identityPoll(s, client, flowId, capability, audience)))
 {
@@ -3653,9 +3696,7 @@ lemma identityPoll_ensures(s: Accounts, client: int, flowId: int, capability: in
     assert backend__identity_inv(mid) by { reveal backend__identity_inv; }
     backend__identity_issueAssertion_ensures(mid, flowId, capability, audience, true);
     assert alwaysIdentityStoreValid(after) by {
-      reveal alwaysIdentityStoreValid, backend__identity_inv, backend__identity_canStoreAssertion,
-        backend__identity_pollOutcome, backend__identity_live, backend__identity_flowById,
-        backend__identity_absentFlow, backend__identity_alwaysIdentityAfterCallback, backend__identity_identityComplete;
+      reveal alwaysIdentityStoreValid, backend__identity_inv, backend__identity_canStoreAssertion, backend__identity_pollOutcome, backend__identity_live, backend__identity_flowById, backend__identity_absentFlow, backend__identity_alwaysIdentityAfterCallback, backend__identity_identityComplete, backend__identity_nthOr0_backend__identity;
       if !backend__identity_hasAssertion(s.identity, flowId) {
         var pf := (f: backend__identity_Flow) => (f.id == flowId);
         var fres := ProofLib.Filter(pf, s.identity.flows);

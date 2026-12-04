@@ -1,0 +1,191 @@
+// spec/operations/backup.md, "Restoration verifies the whole chain and reads back the exact bytes, never over live evidence"
+import { sha256Hex } from "@repo/platform/crypto"
+import { CompleteReceipt, PageReceipt, RestoreReceipt, StartReceipt, pageObjects, parsed, sha256Pattern } from "../../backup/codec.vibe"
+import { dayNumber } from "../../backup/days.ts"
+import { completeKey, copyKey, pageKey, restoredKey, startKey } from "../../backup/store.vibe"
+import { privateBoundary } from "../../release/publish/order.vibe"
+import { cloudflare, pinnedWrangler } from "../../release/wrangler/cloudflare.vibe"
+import { releaseMessage } from "../../release/wrangler/outputs.vibe"
+import { ControlPlane, ControlRefused, controlPlane, readPrivateObject } from "./account.vibe"
+import { sourceRevision } from "./plan.vibe"
+
+export error ProductionRestoreRefused { message: string }
+
+const worker = "slop-vetting-backup"
+const backupBucket = "slop-vetting-evidence-backups"
+const bucketPath = `r2/buckets/${backupBucket}`
+const location = `${bucketPath}/objects`
+const revisionPattern = /^[a-f0-9]{40}$/u
+const versionPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u
+const decimalPattern = /^(0|[1-9][0-9]{0,6})$/u
+const maxPartBytes = 8 * 1024 * 1024
+
+schema Queue { queue_id: string; queue_name: string }
+schema Consumer { type: string; script_name?: string; script?: string }
+schema QueueDetail { queue_id: string; queue_name: string; consumers: ReadonlyArray<Consumer>; settings: { delivery_paused?: boolean } }
+schema ListedObject { key: string; size: number }
+schema ActiveVersion { version_id: string; percentage: number }
+schema Deployments { deployments: ReadonlyArray<{ versions: ReadonlyArray<ActiveVersion> }> }
+schema BackupBinding { name: string; type: string; bucket_name?: string }
+schema Version { id: string; annotations?: Record<string, string>; resources: { bindings: ReadonlyArray<BackupBinding> } }
+schema ManagedDomain { enabled: boolean }
+schema CustomDomains { domains: ReadonlyArray<Schema.Unknown> }
+
+effect function receipt<S extends Schema.Constraint>(schema: S, name: string, key: string) {
+  const path = key.split("/").map(encodeURIComponent).join("/")
+  const bytes = try readPrivateObject(name, `${location}/${path}`)
+  if (bytes === undefined) return undefined
+  const value = parsed(schema, name, bytes) catch effect () => {
+    throw new ProductionRestoreRefused({ message: `Invalid ${name}` })
+  }
+  return { value, sha256: try sha256Hex(bytes) }
+}
+
+effect function selection(day: string, page: number, ordinal: number) {
+  const complete = try receipt(CompleteReceipt, "completion receipt", try completeKey(day))
+  const start = try receipt(StartReceipt, "start receipt", try startKey(day))
+  if (start === undefined || complete === undefined || start.value.day !== day || complete.value.day !== day || start.value.startedAt !== complete.value.startedAt) {
+    throw new ProductionRestoreRefused({ message: "No matching completed backup cycle" })
+  }
+  if (!Number.isSafeInteger(complete.value.pages) || page >= complete.value.pages) {
+    throw new ProductionRestoreRefused({ message: "Selected backup page does not exist" })
+  }
+  const selected = try receipt(PageReceipt, "backup page receipt", try pageKey(day, page))
+  const copy = selected?.value.objects[ordinal]
+  if (
+    selected === undefined || copy === undefined || !copy.key.startsWith("vetting/") ||
+    copy.key.split("/").some((segment) => segment === "" || segment === "." || segment === "..") ||
+    !sha256Pattern.test(copy.sha256) || !Number.isSafeInteger(copy.sizeBytes) || copy.sizeBytes < 1 || copy.sizeBytes > maxPartBytes ||
+    copy.backupKey !== (try copyKey(day, copy.key))
+  ) throw new ProductionRestoreRefused({ message: "Selected scanner backup object is ineligible" })
+  const result = try (try ControlPlane).call("backup copy metadata", "GET", `${location}?prefix=${encodeURIComponent(copy.backupKey)}&per_page=1`)
+  const objects = Schema.decodeUnknownEffect(Schema.Array(ListedObject))(result) catch () => []
+  if (!objects.some((object) => object.key === copy.backupKey && object.size === copy.sizeBytes)) {
+    throw new ProductionRestoreRefused({ message: "Selected backup copy is unavailable" })
+  }
+  return { completeSha256: complete.sha256, pageSha256: selected.sha256, copy }
+}
+
+effect function queueId() {
+  const api = try ControlPlane
+  const listed = try api.call("backup queue", "GET", `queues?name=${worker}`)
+  const queues = Schema.decodeUnknownEffect(Schema.Array(Queue))(listed) catch () => []
+  const matching = queues.filter((queue) => queue.queue_name === worker)
+  const id = matching[0]?.queue_id
+  if (matching.length !== 1 || id === undefined || !/^[a-f0-9]{32}$/u.test(id)) {
+    throw new ProductionRestoreRefused({ message: "Expected production backup queue not found" })
+  }
+  const observed = try api.call("backup queue consumer", "GET", `queues/${id}`)
+  const details = Schema.decodeUnknownEffect(QueueDetail)(observed) catch () => undefined
+  const [consumer, ...others] = details?.consumers ?? []
+  const names = [consumer?.script_name, consumer?.script].filter((name) => name !== undefined)
+  if (
+    details?.queue_id !== id || details.queue_name !== worker || details.settings.delivery_paused === true ||
+    consumer?.type !== "worker" || others.length > 0 || names.length === 0 || names.some((name) => name !== worker)
+  ) {
+    throw new ProductionRestoreRefused({ message: "Expected production backup consumer not available" })
+  }
+  return id
+}
+
+effect function activeBackupWorker() {
+  const api = try ControlPlane
+  const status = try api.call("backup deployment", "GET", `workers/scripts/${worker}/deployments?per_page=1`)
+  const deployment = Schema.decodeUnknownEffect(Deployments)(status) catch () => undefined
+  const [active, ...others] = deployment?.deployments[0]?.versions ?? []
+  if (active === undefined || active.percentage !== 100 || others.length !== 0 || !versionPattern.test(active.version_id)) {
+    throw new ProductionRestoreRefused({ message: "No exact backup Worker deployment" })
+  }
+  const versionId = active.version_id
+  const version = try api.call("backup version bindings", "GET", `workers/scripts/${worker}/versions/${versionId}`)
+  const detail = Schema.decodeUnknownEffect(Version)(version) catch () => undefined
+  const source = detail?.annotations?.["workers/tag"] ?? ""
+  const bindings = detail?.resources.bindings.filter((binding) => binding.name === "EVIDENCE_BACKUPS") ?? []
+  const [binding] = bindings
+  if (
+    !revisionPattern.test(source) || detail?.id !== versionId ||
+    detail.annotations?.["workers/message"] !== releaseMessage(source) || bindings.length !== 1 ||
+    binding?.type !== "r2_bucket" || binding.bucket_name !== backupBucket
+  ) throw new ProductionRestoreRefused({ message: "Active backup Worker does not bind the expected private destination" })
+  try privateBoundary(worker)
+  const managed = Schema.decodeUnknownEffect(ManagedDomain)(try api.call("backup bucket managed domain", "GET", `${bucketPath}/domains/managed`)) catch () => undefined
+  const custom = Schema.decodeUnknownEffect(CustomDomains)(try api.call("backup bucket custom domains", "GET", `${bucketPath}/domains/custom`)) catch () => undefined
+  if (managed?.enabled !== false || custom?.domains.length !== 0) throw new ProductionRestoreRefused({ message: "Backup bucket privacy could not be verified" })
+  return { source, versionId }
+}
+
+export effect function productionRestore(args: ReadonlyArray<string>) {
+  const [mode, day = "", pageText = "", ordinalText = "", completeSha = "", pageSha = "", versionId = ""] = args
+  const execute = mode === "execute"
+  if (
+    (execute ? args.length !== 7 || !sha256Pattern.test(completeSha) || !sha256Pattern.test(pageSha) || !versionPattern.test(versionId) : mode !== "inspect" || args.length !== 4) ||
+    dayNumber(day) === undefined || !decimalPattern.test(pageText) || !decimalPattern.test(ordinalText) || Number(ordinalText) >= pageObjects
+  ) throw new ProductionRestoreRefused({ message: "Expected inspect <day> <page> <ordinal> or execute <day> <page> <ordinal> <complete sha> <page sha> <worker version>" })
+
+  const expectedContext = {
+    GITHUB_ACTIONS: "true",
+    GITHUB_EVENT_NAME: "workflow_dispatch",
+    GITHUB_REPOSITORY: "SlopDotCash/slopdotcash",
+    GITHUB_REF: "refs/heads/main",
+    GITHUB_WORKFLOW_REF: "SlopDotCash/slopdotcash/.github/workflows/operator.yml@refs/heads/main",
+    GITHUB_ACTOR_ID: "18633264",
+    GITHUB_TRIGGERING_ACTOR: "lalalune",
+  }
+  for (const [name, expected] of Object.entries(expectedContext)) {
+    if ((try Config.withDefault(Config.String(name), "")) !== expected) {
+      throw new ProductionRestoreRefused({ message: "Protected operator workflow required" })
+    }
+  }
+  const commit = try sourceRevision(".")
+  if (
+    (try Config.withDefault(Config.String("GITHUB_SHA"), "")) !== commit ||
+    Option.isSome(try Config.option(Config.String("CLOUDFLARE_API_BASE_URL")))
+  ) throw new ProductionRestoreRefused({ message: "Exact checkout and official Cloudflare endpoint required" })
+
+  const run = try Config.withDefault(Config.String("GITHUB_RUN_ID"), "")
+  if (!/^[1-9][0-9]{0,19}$/u.test(run)) throw new ProductionRestoreRefused({ message: "Protected operator workflow required" })
+  const page = Number(pageText)
+  const ordinal = Number(ordinalText)
+  provide controlPlane, cloudflare({ root: ".", wrangler: pinnedWrangler(".") }) {
+    const selected = try selection(day, page, ordinal)
+    const active = try activeBackupWorker()
+    const result = { revision: commit, day, page, ordinal, bytes: selected.copy.sizeBytes, completeSha256: selected.completeSha256, pageSha256: selected.pageSha256, workerSource: active.source, workerVersion: active.versionId }
+    if (!execute) {
+      try Console.log(JSON.stringify({ status: "ready", ...result }))
+      return
+    }
+    if (selected.completeSha256 !== completeSha || selected.pageSha256 !== pageSha || active.versionId !== versionId) {
+      throw new ProductionRestoreRefused({ message: "Reviewed backup receipts or active Worker version changed" })
+    }
+    const checkId = `operator-${run}`
+    const receiptKey = restoredKey(day, checkId)
+    let restored = try receipt(RestoreReceipt, "restore receipt", receiptKey)
+    if (restored === undefined) {
+      const queue = try queueId()
+      const api = try ControlPlane
+      api.call("enqueueing restore", "POST", `queues/${queue}/messages`, {
+        content_type: "json",
+        body: { kind: "restore", day, key: selected.copy.key, checkId },
+      }) catch effect (error) => {
+        if (error.status >= 400 && error.status < 500 && error.status !== 408) {
+          throw new ProductionRestoreRefused({ message: `Restore queue submission refused (HTTP ${error.status})` })
+        }
+      }
+    }
+    const deadline = (try Clock.currentTimeMillis) + 180_000
+    while (restored === undefined && (try Clock.currentTimeMillis) < deadline) {
+      try sleep(Duration.seconds(5))
+      restored = receipt(RestoreReceipt, "restore receipt", receiptKey) catch effect (error) => {
+        if (error instanceof ControlRefused && (error.status === 0 || error.status === 408 || error.status >= 500)) return undefined
+        throw error
+      }
+    }
+    const value = restored?.value
+    if (
+      value === undefined || value.day !== day || value.checkId !== checkId || value.key !== `restore-checks/${checkId}/${selected.copy.key}` ||
+      value.sha256 !== selected.copy.sha256 || value.sizeBytes !== selected.copy.sizeBytes || value.completeSha256 !== completeSha
+    ) throw new ProductionRestoreRefused({ message: "An exact isolated restore receipt has not been verified" })
+    if ((try activeBackupWorker()).versionId !== versionId) throw new ProductionRestoreRefused({ message: "Active backup Worker version changed during the restore check" })
+    try Console.log(JSON.stringify({ status: "restored", ...result, checkId }))
+  }
+}

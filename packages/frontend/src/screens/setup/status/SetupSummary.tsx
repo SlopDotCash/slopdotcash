@@ -1,5 +1,5 @@
 // spec/frontend/presentation.md, "Setup readiness shows authority, Slopbot, security and funding separately"; spec/ui/status.md, "Setup checks never look ready unless they are"; spec/backend/projectComposition.md, "The setup status names one next state from the same checks"; spec/security/enforcement.md, "Each repository clears on its own admission, exemption or retained clean scan"; spec/frontend/projections.md, "An exemption is never displayed as a passed scan"
-import { Alert, Button, Checklist, Disclosure, NetworkMark, Status, StatusIcon, TokenAmount } from "@repo/ui";
+import { Alert, Button, Checklist, Disclosure, NetworkMark, Skeleton, Status, TokenAmount } from "@repo/ui";
 import { isChain } from "@repo/settlement/kernels/networks";
 import { ExternalLink, RefreshCw } from "lucide-react";
 import { CHAIN_NAMES } from "../../../kernels/assetText.ts";
@@ -54,10 +54,7 @@ export function SetupSummary({ projectId, view: { setup, busy, error }, onCheck,
       </h2>
       {setup === null ? (
         error ? null : (
-          <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-            <StatusIcon icon="Spinner" />
-            Checking setup…
-          </p>
+          <Skeleton shape="list" count={4} label="Checking setup" />
         )
       ) : (
         <>
@@ -107,7 +104,7 @@ export function SetupSummary({ projectId, view: { setup, busy, error }, onCheck,
             </dd>
           </dl>
           <Disclosure summary="Check details">
-            <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[minmax(8rem,auto)_1fr]">
+            <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[minmax(8rem,auto)_minmax(0,1fr)]">
               <dt className="text-muted-foreground">GitHub access</dt>
               <dd>{setup.checks.authority.message}</dd>
               <dt className="text-muted-foreground">Slopbot</dt>

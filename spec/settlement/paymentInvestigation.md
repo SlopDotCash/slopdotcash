@@ -16,7 +16,10 @@ payout comes from the [EVM scanner](./evmScan.md) or the
 [Solana scanner](./solanaScan.md); authorized wallet history comes from
 backend wallets as typed `WalletAuthorization` rows. The contract has already
 moved the funds; [escrow accounting](./escrow.md) records that chain fact
-regardless of this ledger decision.
+regardless of this ledger decision. Gross, fee and net are full-width
+[money amounts](./money.md), as in the vault and allocation, so an award in an
+18-decimal token above 2^53 base units is indexed like any other (operator
+decision, 2 December 2026).
 
 Owner decision gate: no owner decision names who closes an investigation,
 whether closing it lets the vault's scanner resume, or whether the
@@ -34,26 +37,28 @@ investigation holds, the scanner holds the payout's block
 ### An obligation starts reserved with immutable terms
 
 ```quint
+import money as M from "./money"
 type LedgerPhase = Reserved | Paid | Investigating | MisuseConfirmed
-type Terms = { obligation: str, vault: str, network: str, actor: int, gross: int, fee: int }
+type Terms = { obligation: str, vault: str, network: str, actor: int, gross: M::Amount, fee: M::Amount }
 type WalletAuthorization = { actor: int, network: str, address: str, claim: str }
 type PaidEvent = { obligation: str, vault: str, network: str, actor: int, transaction: str, index: int,
-  destination: str, gross: int, fee: int, net: int, block: int }
+  destination: str, gross: M::Amount, fee: M::Amount, net: M::Amount, block: int }
 type Resolver = NoResolver | PlatformOwnerResolves | ModeratorResolves | AdministratorResolves
 type ResolutionDecision = { resolver: Resolver, resumesIndexing: bool }
 type Investigation = { phase: LedgerPhase, terms: Terms, wallets: List[WalletAuthorization], payout: PaidEvent,
   decision: ResolutionDecision, resolvedBy: str, cursorHeld: bool, replays: int }
 pure val noEvent: PaidEvent = { obligation: "", vault: "", network: "", actor: 0, transaction: "", index: -1,
-  destination: "", gross: 0, fee: 0, net: 0, block: 0 }
+  destination: "", gross: M::zero, fee: M::zero, net: M::zero, block: 0 }
 pure val initial: Investigation = { phase: Reserved,
-  terms: { obligation: "o1", vault: "vault", network: "base", actor: 7, gross: 100, fee: 2 },
+  terms: { obligation: "o1", vault: "vault", network: "base", actor: 7, gross: List(100), fee: List(2) },
   wallets: List(), payout: noEvent, decision: { resolver: NoResolver, resumesIndexing: false }, resolvedBy: "", cursorHeld: false, replays: 0 }
 pure def authorized(i: Investigation, address: str): bool =
   i.wallets.some(w => w.actor == i.terms.actor and w.network == i.terms.network and w.address == address)
 pure def matchesTerms(i: Investigation, payout: PaidEvent): bool =
   payout.obligation == i.terms.obligation and payout.vault == i.terms.vault and payout.network == i.terms.network
-    and payout.actor == i.terms.actor and payout.gross == i.terms.gross and payout.fee == i.terms.fee
-    and payout.net == payout.gross - payout.fee and payout.transaction != "" and payout.index >= 0
+    and payout.actor == i.terms.actor and M::equalAmounts(payout.gross, i.terms.gross) and M::equalAmounts(payout.fee, i.terms.fee)
+    and M::validAmount(payout.net) and M::equalAmounts(M::addAmounts(payout.net, payout.fee), payout.gross)
+    and payout.transaction != "" and payout.index >= 0
     and payout.block > 0 and payout.destination != ""
 ```
 
@@ -149,9 +154,9 @@ pure def sometimesHistoricalPaid(i: Investigation): bool = i.phase == Paid and i
 pure val walletValues = Set({ actor: 7, network: "base", address: "w1", claim: "c1" },
   { actor: 7, network: "base", address: "w2", claim: "c2" }, { actor: 8, network: "base", address: "w3", claim: "c3" })
 pure val samplePayout: PaidEvent = { obligation: "o1", vault: "vault", network: "base", actor: 7, transaction: "t1", index: 0,
-  destination: "w1", gross: 100, fee: 2, net: 98, block: 5 }
+  destination: "w1", gross: List(100), fee: List(2), net: List(98), block: 5 }
 pure val payoutValues = Set(samplePayout, { ...samplePayout, destination: "w2" }, { ...samplePayout, destination: "w3" },
-  { ...samplePayout, net: 100 }, { ...samplePayout, transaction: "t2", destination: "w1" })
+  { ...samplePayout, net: List(100) }, { ...samplePayout, transaction: "t2", destination: "w1" })
 pure val decisionValues = Set({ resolver: ModeratorResolves, resumesIndexing: true }, { resolver: PlatformOwnerResolves, resumesIndexing: false })
 pure val byValues = Set("platform-owner", "moderator", "anyone")
 ```

@@ -33,8 +33,12 @@ and [The Network on Robinhood Chain](https://robinhoodchain.blockscout.com/tx/0x
 
 USDC applies on Base and Solana. USDG applies on Robinhood. Monetary quantities
 in the plan are stablecoin micro-units. Gas is integer gwei for EVM networks, with any fractional gwei rounded up by the adapter, and
-lamports for Solana. The Base ceiling covers the reviewed upgrade and the
-whole sequence across wallets. The evidence reader checks Slop's Base vault
+lamports for Solana. Networks qualify one at a time, Base first, then Solana,
+then Robinhood Chain. Each plan has a monthly cap of exactly 1,000 stablecoin
+units (1,000,000,000 micro-units) with automatic monthly payment off. The
+total native gas ceiling of a lane is 0.001 ETH (1,000,000 gwei) on Base and
+on Robinhood Chain, and 0.01 SOL (10,000,000 lamports) on Solana. The Base
+ceiling covers the reviewed upgrade and the whole sequence across wallets. The evidence reader checks Slop's Base vault
 or the first qualifying Solana or Robinhood vault. Testnet, deployment bytes,
 asset identity and current signing authority must match the plan. Owner
 authorization is state this machine owns: the repository owner, authenticated
@@ -94,6 +98,8 @@ scope cannot move qualification principal. Every upgrade or funding action
 requires its own reviewed execution plan and owner authorization. A signed
 attempt's identity and native liability are durable before dispatch. A
 retransmission uses the retained transaction and reserves no additional gas.
+A new Solana attempt also needs the historical Solana executions recorded
+first (see the Solana upgrade evidence rule below).
 
 ```quint
 pure def fresh(checks: FreshChecks): bool = checks.currentAuthority and checks.exactPlanAuthorized and checks.eligible
@@ -108,6 +114,7 @@ pure def allowedOperation(q: Qualification, operation: Operation): bool =
     else operation.gross == 0 and operation.net == 0 and operation.fee == 0 and operation.actor == 0)
 pure def canRetainAttempt(q: Qualification, operation: Operation, checks: FreshChecks): bool =
   q.phase == Ready and fresh(checks) and allowedOperation(q, operation) and not(q.transactions.includes(operation.transaction))
+    and (q.plan.network == Solana implies solanaHistoryChecked(q))
 pure def retainAttempt(q: Qualification, operation: Operation, checks: FreshChecks): Qualification =
   { ...q, phase: AwaitingReceipt, pending: operation, transactions: q.transactions.append(operation.transaction) }
 pure def liveAttempt(q: Qualification): bool = q.phase == AwaitingReceipt or q.phase == Uncertain
@@ -254,7 +261,8 @@ pure def lawImplementationApprovalIsNotAction(token: TokenFacts, flow: AssetChec
 The recorded second-operator and different-machine build waiver leaves these
 checks in effect. The completed controls release, program upgrade and 0.05 SOL
 gas top-up are historical records. Check those executions before any later
-operation.
+operation: each is recorded once, and no new Solana attempt is retained until
+all three are recorded.
 
 ```quint
 type SolanaUpgradeEvidence = { deterministicPinnedBuild: bool, exactOnChainBytes: bool, publicTestnet: bool, ownerAuthorized: bool }
@@ -273,6 +281,10 @@ pure def stepHistoricalEvidenceSignsNothing(before: Qualification, via: str, aft
 pure def stepHistoricalStepsOnce(before: Qualification, after: Qualification): bool = after.historicalSolana == before.historicalSolana
   or (after.historicalSolana.length() == before.historicalSolana.length() + 1
     and not(before.historicalSolana.includes(after.historicalSolana.nthOr(before.historicalSolana.length(), GasTopUp))))
+pure def solanaHistoryChecked(q: Qualification): bool = q.historicalSolana.includes(ControlsRelease)
+  and q.historicalSolana.includes(ProgramUpgrade) and q.historicalSolana.includes(GasTopUp)
+pure def stepSolanaAttemptAfterHistory(before: Qualification, via: str, after: Qualification): bool =
+  (via == "retainAttempt" and after.plan.network == Solana) implies solanaHistoryChecked(before)
 pure def sometimesHistoricalRecorded(q: Qualification): bool = q.historicalSolana.length() == 3
 ```
 

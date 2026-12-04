@@ -6,11 +6,13 @@ import { type PoolFacts, type PromiseFacts, poolDisplay, promiseWarning } from "
 /** Whether some recorded paying vault has neither a read free balance nor pledge support: every one while the read is not current, none when the project records none. @throws {never} */
 export function vaultUnread(current: boolean, recordedRead: boolean[]): boolean {
   //@ ensures !current ==> (\result <==> recordedRead.length > 0)
+  //@ ensures current ==> (\result <==> exists(i, 0 <= i && i < recordedRead.length && !recordedRead[i]))
   //@ ensures recordedRead.length === 0 ==> !\result
   if (!current) return recordedRead.length > 0;
   let i = 0;
   while (i < recordedRead.length) {
     //@ invariant 0 <= i && i <= recordedRead.length
+    //@ invariant forall(k, 0 <= k && k < i ==> recordedRead[k])
     if (!recordedRead[i]) return true;
     i = i + 1;
   }
@@ -22,6 +24,8 @@ export function promiseFacts(pool: PoolFacts, honorSystem: boolean, recordedRead
   //@ ensures !honorSystem ==> promiseWarning(\result) === "NoPromise"
   //@ ensures promiseWarning(\result) !== "NoPromise" ==> poolDisplay(pool) !== "PoolFunded"
   //@ ensures recordedRead.length === 0 ==> promiseWarning(\result) !== "PromisedUnverified"
+  //@ ensures \result.pool === pool && \result.honorSystem === honorSystem
+  //@ ensures \result.vaultUnread <==> ((pool.read !== "PoolCurrent" && recordedRead.length > 0) || (pool.read === "PoolCurrent" && exists(i, 0 <= i && i < recordedRead.length && !recordedRead[i])))
   const unread = vaultUnread(pool.read === "PoolCurrent", recordedRead);
   return { pool: pool, honorSystem: honorSystem, vaultUnread: unread };
 }

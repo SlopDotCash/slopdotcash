@@ -691,7 +691,7 @@ lemma PreserveSameCoreA(before: Fee, after: Fee)
 {
   hide *;
   reveal inv;
-  assert forall t :: holding(after, t) == holding(before, t) by { reveal holding; }
+  assert forall t :: holding(after, t) == holding(before, t) by { reveal holding, nthOr1_fees__conversion; }
   assert forall t :: validToken(after, t) == validToken(before, t) by { reveal validToken; }
   assert forall t :: openAmount(after, t) == openAmount(before, t) by { reveal openAmount; }
   assert forall t :: openClaims(after, t) == openClaims(before, t) by { reveal openClaims; }
@@ -732,13 +732,13 @@ lemma PreserveSameCoreB(before: Fee, after: Fee)
   assert forall r :: pendingIntent(after, r) == pendingIntent(before, r) by { reveal pendingIntent; }
   assert day(after) == day(before) by { reveal day; }
   assert journaledGas(after) == journaledGas(before) by { reveal journaledGas; }
-  assert alwaysReservationsWithinTransaction(after) by { reveal alwaysReservationsWithinTransaction; }
+  assert alwaysReservationsWithinTransaction(after) by { reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion; }
   assert alwaysOpenSendHeld(after) by { reveal alwaysOpenSendHeld; }
   assert alwaysSignedRowsAttributed(after) by { reveal alwaysSignedRowsAttributed; }
   assert alwaysLiabilityWithinDay(after) by { reveal alwaysLiabilityWithinDay; }
   assert alwaysExpiryProven(after) by { reveal alwaysExpiryProven; }
   assert alwaysAttemptsKeepContent(after) by { reveal alwaysAttemptsKeepContent; }
-  assert alwaysRowIdentity(after) by { reveal alwaysRowIdentity; }
+  assert alwaysRowIdentity(after) by { reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion; }
   assert alwaysDryRowsNeverSign(after) by { reveal alwaysDryRowsNeverSign; }
   assert stepJournalAppendOnly(before, after) by { reveal stepJournalAppendOnly; }
 }
@@ -830,7 +830,7 @@ lemma PreserveStepsOther(before: Fee, via: string, after: Fee)
   ensures stepSignaturesNeedLive(before, via, after)
 {
   hide *;
-  reveal stepStaleRunCannotSign, stepRotationBlocksRuns, stepRotationOnlyWhenQuiet, stepReplacementNeedsActivation, stepSignaturesNeedLive;
+  reveal stepStaleRunCannotSign, stepRotationBlocksRuns, stepRotationOnlyWhenQuiet, stepReplacementNeedsActivation, stepSignaturesNeedLive, nthOr0_fees__conversion;
 }
 
 lemma PreserveRuntimeTransition(before: Fee, via: string, after: Fee)
@@ -907,7 +907,7 @@ lemma GasDistinctById(f: Fee)
   ensures ProofLib.DistinctBy(f.gas, (g: Reservation) => g.id)
 {
   hide *;
-  reveal alwaysRowIdentity, ProofLib.DistinctBy;
+  reveal alwaysRowIdentity, ProofLib.DistinctBy, nthOr2_fees__conversion, nthOr0_fees__conversion;
   GasIdsEquiv(f.gas, 0);
 }
 
@@ -916,7 +916,7 @@ lemma RowsPositional(f: Fee)
   ensures forall i :: 0 <= i < |f.rows| ==> f.rows[i].id == i + 1
 {
   hide *;
-  reveal alwaysRowIdentity;
+  reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
   RowsIdsEquiv(f.rows, 0);
 }
 
@@ -949,7 +949,7 @@ lemma AbandonGasLiability(before: Fee, after: Fee)
       }
       assert after.gas == before.gas[k := before.gas[k].(state := GasState.Abandoned)];
       assert p(before.gas[k]) && !before.gas[k].settled by {
-        reveal alwaysReservationsWithinTransaction;
+        reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
         assert before.gas[k] in before.gas;
       }
       var j := FilterUpdateSamePred(p, before.gas, k, before.gas[k].(state := GasState.Abandoned));
@@ -957,7 +957,7 @@ lemma AbandonGasLiability(before: Fee, after: Fee)
       ProofLib.FilterKeepsDistinctBy(p, before.gas, (g: Reservation) => g.id);
       ProofLib.FilterSubset(p, before.gas);
       assert forall g :: g in jb ==> g.maximum > 0 && g.actual >= 0 by {
-        reveal alwaysReservationsWithinTransaction;
+        reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
         forall g | g in jb ensures g.maximum > 0 && g.actual >= 0 {
           var idx :| 0 <= idx < |jb| && jb[idx] == g;
           assert g in before.gas;
@@ -1010,7 +1010,7 @@ lemma PreserveRowUpdateCore(before: Fee, after: Fee, idx: int)
 {
   hide *;
   reveal inv;
-  assert forall t :: holding(after, t) == holding(before, t) by { reveal holding; }
+  assert forall t :: holding(after, t) == holding(before, t) by { reveal holding, nthOr1_fees__conversion; }
   assert forall t :: validToken(after, t) == validToken(before, t) by { reveal validToken; }
   assert forall t :: evaluated(after, t) == evaluated(before, t) by { reveal evaluated; }
   assert alwaysRotationOnlyOnSolana(after) by { reveal alwaysRotationOnlyOnSolana; }
@@ -1025,7 +1025,7 @@ lemma PreserveRowUpdateCore(before: Fee, after: Fee, idx: int)
     assert before.rows[idx] in before.rows;
   }
   assert alwaysAttemptsKeepContent(after) by {
-    reveal alwaysAttemptsKeepContent, firstAttempt;
+    reveal alwaysAttemptsKeepContent, firstAttempt, nthOr3_fees__conversion;
     assert before.rows[idx] in before.rows;
   }
   assert stepEvidencePermanent(before, after) by { reveal stepEvidencePermanent; }
@@ -1182,7 +1182,7 @@ lemma RowUpdatePreservesRes(before: Fee, after: Fee, idx: int)
   ensures alwaysReservationsWithinTransaction(after)
 {
   hide *;
-  reveal inv, alwaysReservationsWithinTransaction;
+  reveal inv, alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
   assert day(after) == day(before) by { reveal day; }
   forall i | 0 <= i < |after.rows| ensures after.rows[i].wallet == before.rows[i].wallet && ((after.rows[i].state.Submitted? || after.rows[i].state.Unknown?) ==> (before.rows[i].state.Submitted? || before.rows[i].state.Unknown?)) {}
 }
@@ -1228,7 +1228,7 @@ lemma RowUpdatePreservesRowId(before: Fee, after: Fee, idx: int)
   ensures alwaysRowIdentity(after)
 {
   hide *;
-  reveal alwaysRowIdentity;
+  reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
   RowsIdsEquiv(before.rows, 0);
   assert before.rows[idx] in before.rows;
   RowsIdsEquiv(after.rows, 0);
@@ -1303,7 +1303,7 @@ lemma AbandonGasPreservesRes(before: Fee, after: Fee)
   ensures alwaysReservationsWithinTransaction(after)
 {
   hide *;
-  reveal inv, alwaysReservationsWithinTransaction;
+  reveal inv, alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
   assert day(after) == day(before) by { reveal day; }
   forall i | 0 <= i < |after.gas| ensures after.gas[i].state.Signed? ==> after.gas[i] == before.gas[i] {
     assert before.gas[i] in before.gas;
@@ -1315,7 +1315,7 @@ lemma ReservedNotSettled(f: Fee)
   ensures forall g :: g in f.gas && g.state.Reserved? ==> !g.settled
 {
   hide *;
-  reveal alwaysReservationsWithinTransaction;
+  reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
 }
 
 lemma AcquireLeasePreservesGasCore(before: Fee, after: Fee)
@@ -1363,7 +1363,7 @@ lemma AcquireLeasePreservesGasRowId(before: Fee, after: Fee)
   hide *;
   GasDistinctById(before);
   GasIdsEquiv(after.gas, 0);
-  reveal alwaysRowIdentity;
+  reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
   forall g | g in after.gas ensures g.id > 0 && (if 0 <= g.id - 1 < |after.gas| then after.gas[g.id - 1] else noGas).id == g.id {
     var i :| 0 <= i < |after.gas| && after.gas[i] == g;
     assert g.id == i + 1;
@@ -1459,7 +1459,7 @@ lemma RowIdentityFromPointwise(before: Fee, after: Fee)
   GasDistinctById(before);
   RowsIdsEquiv(after.rows, 0);
   GasIdsEquiv(after.gas, 0);
-  reveal alwaysRowIdentity;
+  reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
   forall r | r in after.rows ensures r.id > 0 && (if 0 <= (r.id - 1) < |after.rows| then (after.rows)[r.id - 1] else noRow) == r && r.amountIn > 0 && r.valueMicro >= 0 && (r.state.Quoted? ==> r.kind.Conversion? && |r.attempts| == 0) && (r.reason.ExpiredUnlanded? ==> r.state.Failed?) {
     var i :| 0 <= i < |after.rows| && after.rows[i] == r;
     assert r.id == i + 1;
@@ -1482,7 +1482,7 @@ lemma FailPrepPreservesRowId(before: Fee, after: Fee, runId: int, idx: int)
   hide *;
   assert forall i :: 0 <= i < |before.rows| ==> before.rows[i] in before.rows;
   assert forall i :: 0 <= i < |before.rows| ==> after.rows[i].id == before.rows[i].id && after.rows[i].amountIn > 0 && after.rows[i].valueMicro >= 0 && (after.rows[i].state.Quoted? ==> after.rows[i].kind.Conversion? && |after.rows[i].attempts| == 0) && (after.rows[i].reason.ExpiredUnlanded? ==> after.rows[i].state.Failed?) by {
-    reveal alwaysRowIdentity;
+    reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
   }
   RowIdentityFromPointwise(before, after);
 }
@@ -1585,7 +1585,7 @@ lemma EvaluateAppendPreservesFolds(before: Fee, after: Fee, runId: int, quote: Q
     ProofLib.FoldLeftAppend((t: int, r: Row) => (if (((r.kind.Conversion? && r.live) && ((r.state.Submitted? || r.state.Unknown?) || r.state.Finalized?)) && (r.createdAt > (before.clock - dayMs))) then (t + r.valueMicro) else t), 0, before.rows, row);
   }
   assert alwaysTopUpsNeverSold(after) by {
-    reveal alwaysTopUpsNeverSold, spendable, perTransactionReserve, fees__runtime_transactionCeilingOf, alwaysHoldingsIdentity, holding, validToken;
+    reveal alwaysTopUpsNeverSold, spendable, perTransactionReserve, fees__runtime_transactionCeilingOf, alwaysHoldingsIdentity, holding, validToken, nthOr1_fees__conversion;
     HoldingsIdsEquiv(before.holdings, 0);
     var h := before.holdings[quote.token - 1];
     assert h in before.holdings && h.token == quote.token && holding(before, quote.token) == h;
@@ -1619,7 +1619,7 @@ lemma EvaluateAppendPreservesRes(before: Fee, after: Fee, runId: int, quote: Quo
   ensures alwaysReservationsWithinTransaction(after)
 {
   hide *;
-  reveal inv, canEvaluate, alwaysReservationsWithinTransaction;
+  reveal inv, canEvaluate, alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
   assert day(after) == day(before) by { reveal day; }
   assert forall g :: g in before.gas ==> !g.state.Reserved? by {
     reveal alwaysLeaseIdentity, leaseHeld;
@@ -1636,6 +1636,34 @@ lemma EvaluateAppendPreservesRes(before: Fee, after: Fee, runId: int, quote: Quo
     forall g | g in before.gas && g.state.Signed? ensures 0 <= g.row - 1 < |before.rows| && after.rows[g.row - 1] == before.rows[g.row - 1] {
       var r :| r in before.rows && r.id == g.row && r.nonce == g.nonce && (exists a :: a in r.attempts && a.tx == g.tx);
       assert r.id == g.row && 0 <= r.id - 1 < |before.rows|;
+    }
+  }
+}
+
+lemma RowIdentityAppendRow(before: Fee, after: Fee, row: Row)
+  requires alwaysRowIdentity(before)
+  requires after.rows == before.rows + [row]
+  requires after.gas == before.gas
+  requires row.id == |before.rows| + 1
+  requires row.amountIn > 0 && row.valueMicro >= 0
+  requires row.state.Quoted? ==> row.kind.Conversion? && |row.attempts| == 0
+  requires !row.reason.ExpiredUnlanded?
+  ensures alwaysRowIdentity(after)
+{
+  hide *;
+  RowsIdsEquiv(before.rows, 0);
+  RowsIdsEquiv(after.rows, 0);
+  reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
+  forall r | r in after.rows
+    ensures r.id > 0 && nthOr2_fees__conversion(after.rows, r.id - 1, noRow) == r && r.amountIn > 0 && r.valueMicro >= 0 && (r.state.Quoted? ==> r.kind.Conversion? && |r.attempts| == 0) && (r.reason.ExpiredUnlanded? ==> r.state.Failed?)
+  {
+    if r == row {
+      assert after.rows[|before.rows|] == row;
+    } else {
+      assert r in before.rows;
+      var i :| 0 <= i < |before.rows| && before.rows[i] == r;
+      assert r.id == i + 1;
+      assert after.rows[i] == r;
     }
   }
 }
@@ -1668,7 +1696,7 @@ lemma EvaluateAppendPreservesRest(before: Fee, after: Fee, runId: int, quote: Qu
   assert row.valueMicro >= 0 && row.amountIn > 0 && !row.reason.ExpiredUnlanded?;
   assert day(after) == day(before) by { reveal day; }
   assert journaledGas(after) == journaledGas(before) by { reveal journaledGas; }
-  assert forall t :: holding(after, t) == holding(before, t) by { reveal holding; }
+  assert forall t :: holding(after, t) == holding(before, t) by { reveal holding, nthOr1_fees__conversion; }
   assert forall t :: validToken(after, t) == validToken(before, t) by { reveal validToken; }
   assert forall t :: evaluated(after, t) == evaluated(before, t) by { reveal evaluated; }
   assert alwaysLeaseIdentity(after) by { reveal alwaysLeaseIdentity, leaseHeld; }
@@ -1685,11 +1713,7 @@ lemma EvaluateAppendPreservesRest(before: Fee, after: Fee, runId: int, quote: Qu
   assert alwaysLiabilityWithinDay(after) by { reveal alwaysLiabilityWithinDay; }
   assert alwaysExpiryProven(after) by { reveal alwaysExpiryProven; }
   assert alwaysAttemptsKeepContent(after) by { reveal alwaysAttemptsKeepContent; }
-  assert alwaysRowIdentity(after) by {
-    reveal alwaysRowIdentity;
-    RowsIdsEquiv(before.rows, 0);
-    RowsIdsEquiv(after.rows, 0);
-  }
+  RowIdentityAppendRow(before, after, row);
   assert alwaysDryRowsNeverSign(after) by { reveal alwaysDryRowsNeverSign; }
   assert stepEvidencePermanent(before, after) by { reveal stepEvidencePermanent; }
   assert stepJournalAppendOnly(before, after) by {
@@ -1700,32 +1724,32 @@ lemma EvaluateAppendPreservesRest(before: Fee, after: Fee, runId: int, quote: Qu
 
 lemma publishWorker_ensures(f: Fee, config: fees__runtime_WorkerConfig, by_: fees__runtime_Sender)
   ensures (inv(f) ==> canPublishWorker(f, config, by_) ==> alwaysLeaseIdentity(publishWorker(f, config, by_)))
-  ensures (inv(f) ==> canPublishWorker(f, config, by_) ==> alwaysRotationOnlyOnSolana(publishWorker(f, config, by_)))
   ensures (inv(f) ==> canPublishWorker(f, config, by_) ==> alwaysRotationExcludesRuns(publishWorker(f, config, by_)))
+  ensures (inv(f) ==> canPublishWorker(f, config, by_) ==> alwaysRotationOnlyOnSolana(publishWorker(f, config, by_)))
   ensures (inv(f) ==> canPublishWorker(f, config, by_) ==> alwaysRuntimeSound(publishWorker(f, config, by_)))
   ensures (inv(f) ==> canPublishWorker(f, config, by_) ==> alwaysHoldingsIdentity(publishWorker(f, config, by_)))
   ensures (inv(f) ==> canPublishWorker(f, config, by_) ==> alwaysTopUpsNeverSold(publishWorker(f, config, by_)))
   ensures (inv(f) ==> canPublishWorker(f, config, by_) ==> alwaysAccrualFromVault(publishWorker(f, config, by_)))
-  ensures (inv(f) ==> canPublishWorker(f, config, by_) ==> alwaysRunValueBounded(publishWorker(f, config, by_)))
   ensures (inv(f) ==> canPublishWorker(f, config, by_) ==> alwaysNotConvertedRetained(publishWorker(f, config, by_)))
-  ensures (inv(f) ==> canPublishWorker(f, config, by_) ==> alwaysOpenSendHeld(publishWorker(f, config, by_)))
-  ensures (inv(f) ==> canPublishWorker(f, config, by_) ==> alwaysSignedRowsAttributed(publishWorker(f, config, by_)))
+  ensures (inv(f) ==> canPublishWorker(f, config, by_) ==> alwaysRunValueBounded(publishWorker(f, config, by_)))
   ensures (inv(f) ==> canPublishWorker(f, config, by_) ==> alwaysLiabilityWithinDay(publishWorker(f, config, by_)))
   ensures (inv(f) ==> canPublishWorker(f, config, by_) ==> alwaysReservationsWithinTransaction(publishWorker(f, config, by_)))
   ensures (inv(f) ==> canPublishWorker(f, config, by_) ==> alwaysOneOpenSend(publishWorker(f, config, by_)))
-  ensures (inv(f) ==> canPublishWorker(f, config, by_) ==> alwaysClaimsFromReceipts(publishWorker(f, config, by_)))
+  ensures (inv(f) ==> canPublishWorker(f, config, by_) ==> alwaysOpenSendHeld(publishWorker(f, config, by_)))
+  ensures (inv(f) ==> canPublishWorker(f, config, by_) ==> alwaysSignedRowsAttributed(publishWorker(f, config, by_)))
   ensures (inv(f) ==> canPublishWorker(f, config, by_) ==> alwaysOutputFromReceipts(publishWorker(f, config, by_)))
+  ensures (inv(f) ==> canPublishWorker(f, config, by_) ==> alwaysClaimsFromReceipts(publishWorker(f, config, by_)))
   ensures (inv(f) ==> canPublishWorker(f, config, by_) ==> alwaysExpiryProven(publishWorker(f, config, by_)))
   ensures (inv(f) ==> canPublishWorker(f, config, by_) ==> alwaysAttemptsKeepContent(publishWorker(f, config, by_)))
-  ensures (inv(f) ==> canPublishWorker(f, config, by_) ==> alwaysDryRowsNeverSign(publishWorker(f, config, by_)))
   ensures (inv(f) ==> canPublishWorker(f, config, by_) ==> alwaysRowIdentity(publishWorker(f, config, by_)))
+  ensures (inv(f) ==> canPublishWorker(f, config, by_) ==> alwaysDryRowsNeverSign(publishWorker(f, config, by_)))
   ensures (inv(f) ==> canPublishWorker(f, config, by_) ==> stepStaleRunCannotSign(f, "publishWorker", publishWorker(f, config, by_)))
   ensures (inv(f) ==> canPublishWorker(f, config, by_) ==> stepRotationBlocksRuns(f, "publishWorker", publishWorker(f, config, by_)))
   ensures (inv(f) ==> canPublishWorker(f, config, by_) ==> stepRotationOnlyWhenQuiet(f, "publishWorker", publishWorker(f, config, by_)))
   ensures (inv(f) ==> canPublishWorker(f, config, by_) ==> stepEvidencePermanent(f, publishWorker(f, config, by_)))
   ensures (inv(f) ==> canPublishWorker(f, config, by_) ==> stepReplacementNeedsActivation(f, "publishWorker", publishWorker(f, config, by_)))
-  ensures (inv(f) ==> canPublishWorker(f, config, by_) ==> stepSignaturesNeedLive(f, "publishWorker", publishWorker(f, config, by_)))
   ensures (inv(f) ==> canPublishWorker(f, config, by_) ==> stepJournalAppendOnly(f, publishWorker(f, config, by_)))
+  ensures (inv(f) ==> canPublishWorker(f, config, by_) ==> stepSignaturesNeedLive(f, "publishWorker", publishWorker(f, config, by_)))
 {
   hide *;
   if inv(f) && canPublishWorker(f, config, by_) {
@@ -1738,32 +1762,32 @@ lemma publishWorker_ensures(f: Fee, config: fees__runtime_WorkerConfig, by_: fee
 
 lemma setReleaseVariable_ensures(f: Fee, variable: bool, by_: fees__runtime_Sender)
   ensures (inv(f) ==> canSetReleaseVariable(f, variable, by_) ==> alwaysLeaseIdentity(setReleaseVariable(f, variable, by_)))
-  ensures (inv(f) ==> canSetReleaseVariable(f, variable, by_) ==> alwaysRotationOnlyOnSolana(setReleaseVariable(f, variable, by_)))
   ensures (inv(f) ==> canSetReleaseVariable(f, variable, by_) ==> alwaysRotationExcludesRuns(setReleaseVariable(f, variable, by_)))
+  ensures (inv(f) ==> canSetReleaseVariable(f, variable, by_) ==> alwaysRotationOnlyOnSolana(setReleaseVariable(f, variable, by_)))
   ensures (inv(f) ==> canSetReleaseVariable(f, variable, by_) ==> alwaysRuntimeSound(setReleaseVariable(f, variable, by_)))
   ensures (inv(f) ==> canSetReleaseVariable(f, variable, by_) ==> alwaysHoldingsIdentity(setReleaseVariable(f, variable, by_)))
   ensures (inv(f) ==> canSetReleaseVariable(f, variable, by_) ==> alwaysTopUpsNeverSold(setReleaseVariable(f, variable, by_)))
   ensures (inv(f) ==> canSetReleaseVariable(f, variable, by_) ==> alwaysAccrualFromVault(setReleaseVariable(f, variable, by_)))
-  ensures (inv(f) ==> canSetReleaseVariable(f, variable, by_) ==> alwaysRunValueBounded(setReleaseVariable(f, variable, by_)))
   ensures (inv(f) ==> canSetReleaseVariable(f, variable, by_) ==> alwaysNotConvertedRetained(setReleaseVariable(f, variable, by_)))
-  ensures (inv(f) ==> canSetReleaseVariable(f, variable, by_) ==> alwaysOpenSendHeld(setReleaseVariable(f, variable, by_)))
-  ensures (inv(f) ==> canSetReleaseVariable(f, variable, by_) ==> alwaysSignedRowsAttributed(setReleaseVariable(f, variable, by_)))
+  ensures (inv(f) ==> canSetReleaseVariable(f, variable, by_) ==> alwaysRunValueBounded(setReleaseVariable(f, variable, by_)))
   ensures (inv(f) ==> canSetReleaseVariable(f, variable, by_) ==> alwaysLiabilityWithinDay(setReleaseVariable(f, variable, by_)))
   ensures (inv(f) ==> canSetReleaseVariable(f, variable, by_) ==> alwaysReservationsWithinTransaction(setReleaseVariable(f, variable, by_)))
   ensures (inv(f) ==> canSetReleaseVariable(f, variable, by_) ==> alwaysOneOpenSend(setReleaseVariable(f, variable, by_)))
-  ensures (inv(f) ==> canSetReleaseVariable(f, variable, by_) ==> alwaysClaimsFromReceipts(setReleaseVariable(f, variable, by_)))
+  ensures (inv(f) ==> canSetReleaseVariable(f, variable, by_) ==> alwaysOpenSendHeld(setReleaseVariable(f, variable, by_)))
+  ensures (inv(f) ==> canSetReleaseVariable(f, variable, by_) ==> alwaysSignedRowsAttributed(setReleaseVariable(f, variable, by_)))
   ensures (inv(f) ==> canSetReleaseVariable(f, variable, by_) ==> alwaysOutputFromReceipts(setReleaseVariable(f, variable, by_)))
+  ensures (inv(f) ==> canSetReleaseVariable(f, variable, by_) ==> alwaysClaimsFromReceipts(setReleaseVariable(f, variable, by_)))
   ensures (inv(f) ==> canSetReleaseVariable(f, variable, by_) ==> alwaysExpiryProven(setReleaseVariable(f, variable, by_)))
   ensures (inv(f) ==> canSetReleaseVariable(f, variable, by_) ==> alwaysAttemptsKeepContent(setReleaseVariable(f, variable, by_)))
-  ensures (inv(f) ==> canSetReleaseVariable(f, variable, by_) ==> alwaysDryRowsNeverSign(setReleaseVariable(f, variable, by_)))
   ensures (inv(f) ==> canSetReleaseVariable(f, variable, by_) ==> alwaysRowIdentity(setReleaseVariable(f, variable, by_)))
+  ensures (inv(f) ==> canSetReleaseVariable(f, variable, by_) ==> alwaysDryRowsNeverSign(setReleaseVariable(f, variable, by_)))
   ensures (inv(f) ==> canSetReleaseVariable(f, variable, by_) ==> stepStaleRunCannotSign(f, "setReleaseVariable", setReleaseVariable(f, variable, by_)))
   ensures (inv(f) ==> canSetReleaseVariable(f, variable, by_) ==> stepRotationBlocksRuns(f, "setReleaseVariable", setReleaseVariable(f, variable, by_)))
   ensures (inv(f) ==> canSetReleaseVariable(f, variable, by_) ==> stepRotationOnlyWhenQuiet(f, "setReleaseVariable", setReleaseVariable(f, variable, by_)))
   ensures (inv(f) ==> canSetReleaseVariable(f, variable, by_) ==> stepEvidencePermanent(f, setReleaseVariable(f, variable, by_)))
   ensures (inv(f) ==> canSetReleaseVariable(f, variable, by_) ==> stepReplacementNeedsActivation(f, "setReleaseVariable", setReleaseVariable(f, variable, by_)))
-  ensures (inv(f) ==> canSetReleaseVariable(f, variable, by_) ==> stepSignaturesNeedLive(f, "setReleaseVariable", setReleaseVariable(f, variable, by_)))
   ensures (inv(f) ==> canSetReleaseVariable(f, variable, by_) ==> stepJournalAppendOnly(f, setReleaseVariable(f, variable, by_)))
+  ensures (inv(f) ==> canSetReleaseVariable(f, variable, by_) ==> stepSignaturesNeedLive(f, "setReleaseVariable", setReleaseVariable(f, variable, by_)))
 {
   hide *;
   if inv(f) && canSetReleaseVariable(f, variable, by_) {
@@ -1776,32 +1800,32 @@ lemma setReleaseVariable_ensures(f: Fee, variable: bool, by_: fees__runtime_Send
 
 lemma verifyReadiness_ensures(f: Fee, by_: fees__runtime_Sender)
   ensures (inv(f) ==> canVerifyReadiness(f, by_) ==> alwaysLeaseIdentity(verifyReadiness(f, by_)))
-  ensures (inv(f) ==> canVerifyReadiness(f, by_) ==> alwaysRotationOnlyOnSolana(verifyReadiness(f, by_)))
   ensures (inv(f) ==> canVerifyReadiness(f, by_) ==> alwaysRotationExcludesRuns(verifyReadiness(f, by_)))
+  ensures (inv(f) ==> canVerifyReadiness(f, by_) ==> alwaysRotationOnlyOnSolana(verifyReadiness(f, by_)))
   ensures (inv(f) ==> canVerifyReadiness(f, by_) ==> alwaysRuntimeSound(verifyReadiness(f, by_)))
   ensures (inv(f) ==> canVerifyReadiness(f, by_) ==> alwaysHoldingsIdentity(verifyReadiness(f, by_)))
   ensures (inv(f) ==> canVerifyReadiness(f, by_) ==> alwaysTopUpsNeverSold(verifyReadiness(f, by_)))
   ensures (inv(f) ==> canVerifyReadiness(f, by_) ==> alwaysAccrualFromVault(verifyReadiness(f, by_)))
-  ensures (inv(f) ==> canVerifyReadiness(f, by_) ==> alwaysRunValueBounded(verifyReadiness(f, by_)))
   ensures (inv(f) ==> canVerifyReadiness(f, by_) ==> alwaysNotConvertedRetained(verifyReadiness(f, by_)))
-  ensures (inv(f) ==> canVerifyReadiness(f, by_) ==> alwaysOpenSendHeld(verifyReadiness(f, by_)))
-  ensures (inv(f) ==> canVerifyReadiness(f, by_) ==> alwaysSignedRowsAttributed(verifyReadiness(f, by_)))
+  ensures (inv(f) ==> canVerifyReadiness(f, by_) ==> alwaysRunValueBounded(verifyReadiness(f, by_)))
   ensures (inv(f) ==> canVerifyReadiness(f, by_) ==> alwaysLiabilityWithinDay(verifyReadiness(f, by_)))
   ensures (inv(f) ==> canVerifyReadiness(f, by_) ==> alwaysReservationsWithinTransaction(verifyReadiness(f, by_)))
   ensures (inv(f) ==> canVerifyReadiness(f, by_) ==> alwaysOneOpenSend(verifyReadiness(f, by_)))
-  ensures (inv(f) ==> canVerifyReadiness(f, by_) ==> alwaysClaimsFromReceipts(verifyReadiness(f, by_)))
+  ensures (inv(f) ==> canVerifyReadiness(f, by_) ==> alwaysOpenSendHeld(verifyReadiness(f, by_)))
+  ensures (inv(f) ==> canVerifyReadiness(f, by_) ==> alwaysSignedRowsAttributed(verifyReadiness(f, by_)))
   ensures (inv(f) ==> canVerifyReadiness(f, by_) ==> alwaysOutputFromReceipts(verifyReadiness(f, by_)))
+  ensures (inv(f) ==> canVerifyReadiness(f, by_) ==> alwaysClaimsFromReceipts(verifyReadiness(f, by_)))
   ensures (inv(f) ==> canVerifyReadiness(f, by_) ==> alwaysExpiryProven(verifyReadiness(f, by_)))
   ensures (inv(f) ==> canVerifyReadiness(f, by_) ==> alwaysAttemptsKeepContent(verifyReadiness(f, by_)))
-  ensures (inv(f) ==> canVerifyReadiness(f, by_) ==> alwaysDryRowsNeverSign(verifyReadiness(f, by_)))
   ensures (inv(f) ==> canVerifyReadiness(f, by_) ==> alwaysRowIdentity(verifyReadiness(f, by_)))
+  ensures (inv(f) ==> canVerifyReadiness(f, by_) ==> alwaysDryRowsNeverSign(verifyReadiness(f, by_)))
   ensures (inv(f) ==> canVerifyReadiness(f, by_) ==> stepStaleRunCannotSign(f, "verifyReadiness", verifyReadiness(f, by_)))
   ensures (inv(f) ==> canVerifyReadiness(f, by_) ==> stepRotationBlocksRuns(f, "verifyReadiness", verifyReadiness(f, by_)))
   ensures (inv(f) ==> canVerifyReadiness(f, by_) ==> stepRotationOnlyWhenQuiet(f, "verifyReadiness", verifyReadiness(f, by_)))
   ensures (inv(f) ==> canVerifyReadiness(f, by_) ==> stepEvidencePermanent(f, verifyReadiness(f, by_)))
   ensures (inv(f) ==> canVerifyReadiness(f, by_) ==> stepReplacementNeedsActivation(f, "verifyReadiness", verifyReadiness(f, by_)))
-  ensures (inv(f) ==> canVerifyReadiness(f, by_) ==> stepSignaturesNeedLive(f, "verifyReadiness", verifyReadiness(f, by_)))
   ensures (inv(f) ==> canVerifyReadiness(f, by_) ==> stepJournalAppendOnly(f, verifyReadiness(f, by_)))
+  ensures (inv(f) ==> canVerifyReadiness(f, by_) ==> stepSignaturesNeedLive(f, "verifyReadiness", verifyReadiness(f, by_)))
 {
   hide *;
   if inv(f) && canVerifyReadiness(f, by_) {
@@ -1814,32 +1838,32 @@ lemma verifyReadiness_ensures(f: Fee, by_: fees__runtime_Sender)
 
 lemma withdrawReadiness_ensures(f: Fee, by_: fees__runtime_Sender)
   ensures (inv(f) ==> canWithdrawReadiness(f, by_) ==> alwaysLeaseIdentity(withdrawReadiness(f, by_)))
-  ensures (inv(f) ==> canWithdrawReadiness(f, by_) ==> alwaysRotationOnlyOnSolana(withdrawReadiness(f, by_)))
   ensures (inv(f) ==> canWithdrawReadiness(f, by_) ==> alwaysRotationExcludesRuns(withdrawReadiness(f, by_)))
+  ensures (inv(f) ==> canWithdrawReadiness(f, by_) ==> alwaysRotationOnlyOnSolana(withdrawReadiness(f, by_)))
   ensures (inv(f) ==> canWithdrawReadiness(f, by_) ==> alwaysRuntimeSound(withdrawReadiness(f, by_)))
   ensures (inv(f) ==> canWithdrawReadiness(f, by_) ==> alwaysHoldingsIdentity(withdrawReadiness(f, by_)))
   ensures (inv(f) ==> canWithdrawReadiness(f, by_) ==> alwaysTopUpsNeverSold(withdrawReadiness(f, by_)))
   ensures (inv(f) ==> canWithdrawReadiness(f, by_) ==> alwaysAccrualFromVault(withdrawReadiness(f, by_)))
-  ensures (inv(f) ==> canWithdrawReadiness(f, by_) ==> alwaysRunValueBounded(withdrawReadiness(f, by_)))
   ensures (inv(f) ==> canWithdrawReadiness(f, by_) ==> alwaysNotConvertedRetained(withdrawReadiness(f, by_)))
-  ensures (inv(f) ==> canWithdrawReadiness(f, by_) ==> alwaysOpenSendHeld(withdrawReadiness(f, by_)))
-  ensures (inv(f) ==> canWithdrawReadiness(f, by_) ==> alwaysSignedRowsAttributed(withdrawReadiness(f, by_)))
+  ensures (inv(f) ==> canWithdrawReadiness(f, by_) ==> alwaysRunValueBounded(withdrawReadiness(f, by_)))
   ensures (inv(f) ==> canWithdrawReadiness(f, by_) ==> alwaysLiabilityWithinDay(withdrawReadiness(f, by_)))
   ensures (inv(f) ==> canWithdrawReadiness(f, by_) ==> alwaysReservationsWithinTransaction(withdrawReadiness(f, by_)))
   ensures (inv(f) ==> canWithdrawReadiness(f, by_) ==> alwaysOneOpenSend(withdrawReadiness(f, by_)))
-  ensures (inv(f) ==> canWithdrawReadiness(f, by_) ==> alwaysClaimsFromReceipts(withdrawReadiness(f, by_)))
+  ensures (inv(f) ==> canWithdrawReadiness(f, by_) ==> alwaysOpenSendHeld(withdrawReadiness(f, by_)))
+  ensures (inv(f) ==> canWithdrawReadiness(f, by_) ==> alwaysSignedRowsAttributed(withdrawReadiness(f, by_)))
   ensures (inv(f) ==> canWithdrawReadiness(f, by_) ==> alwaysOutputFromReceipts(withdrawReadiness(f, by_)))
+  ensures (inv(f) ==> canWithdrawReadiness(f, by_) ==> alwaysClaimsFromReceipts(withdrawReadiness(f, by_)))
   ensures (inv(f) ==> canWithdrawReadiness(f, by_) ==> alwaysExpiryProven(withdrawReadiness(f, by_)))
   ensures (inv(f) ==> canWithdrawReadiness(f, by_) ==> alwaysAttemptsKeepContent(withdrawReadiness(f, by_)))
-  ensures (inv(f) ==> canWithdrawReadiness(f, by_) ==> alwaysDryRowsNeverSign(withdrawReadiness(f, by_)))
   ensures (inv(f) ==> canWithdrawReadiness(f, by_) ==> alwaysRowIdentity(withdrawReadiness(f, by_)))
+  ensures (inv(f) ==> canWithdrawReadiness(f, by_) ==> alwaysDryRowsNeverSign(withdrawReadiness(f, by_)))
   ensures (inv(f) ==> canWithdrawReadiness(f, by_) ==> stepStaleRunCannotSign(f, "withdrawReadiness", withdrawReadiness(f, by_)))
   ensures (inv(f) ==> canWithdrawReadiness(f, by_) ==> stepRotationBlocksRuns(f, "withdrawReadiness", withdrawReadiness(f, by_)))
   ensures (inv(f) ==> canWithdrawReadiness(f, by_) ==> stepRotationOnlyWhenQuiet(f, "withdrawReadiness", withdrawReadiness(f, by_)))
   ensures (inv(f) ==> canWithdrawReadiness(f, by_) ==> stepEvidencePermanent(f, withdrawReadiness(f, by_)))
   ensures (inv(f) ==> canWithdrawReadiness(f, by_) ==> stepReplacementNeedsActivation(f, "withdrawReadiness", withdrawReadiness(f, by_)))
-  ensures (inv(f) ==> canWithdrawReadiness(f, by_) ==> stepSignaturesNeedLive(f, "withdrawReadiness", withdrawReadiness(f, by_)))
   ensures (inv(f) ==> canWithdrawReadiness(f, by_) ==> stepJournalAppendOnly(f, withdrawReadiness(f, by_)))
+  ensures (inv(f) ==> canWithdrawReadiness(f, by_) ==> stepSignaturesNeedLive(f, "withdrawReadiness", withdrawReadiness(f, by_)))
 {
   hide *;
   if inv(f) && canWithdrawReadiness(f, by_) {
@@ -1852,32 +1876,32 @@ lemma withdrawReadiness_ensures(f: Fee, by_: fees__runtime_Sender)
 
 lemma setReplacement_ensures(f: Fee, active: bool, by_: fees__runtime_Sender)
   ensures (inv(f) ==> canSetReplacement(f, active, by_) ==> alwaysLeaseIdentity(setReplacement(f, active, by_)))
-  ensures (inv(f) ==> canSetReplacement(f, active, by_) ==> alwaysRotationOnlyOnSolana(setReplacement(f, active, by_)))
   ensures (inv(f) ==> canSetReplacement(f, active, by_) ==> alwaysRotationExcludesRuns(setReplacement(f, active, by_)))
+  ensures (inv(f) ==> canSetReplacement(f, active, by_) ==> alwaysRotationOnlyOnSolana(setReplacement(f, active, by_)))
   ensures (inv(f) ==> canSetReplacement(f, active, by_) ==> alwaysRuntimeSound(setReplacement(f, active, by_)))
   ensures (inv(f) ==> canSetReplacement(f, active, by_) ==> alwaysHoldingsIdentity(setReplacement(f, active, by_)))
   ensures (inv(f) ==> canSetReplacement(f, active, by_) ==> alwaysTopUpsNeverSold(setReplacement(f, active, by_)))
   ensures (inv(f) ==> canSetReplacement(f, active, by_) ==> alwaysAccrualFromVault(setReplacement(f, active, by_)))
-  ensures (inv(f) ==> canSetReplacement(f, active, by_) ==> alwaysRunValueBounded(setReplacement(f, active, by_)))
   ensures (inv(f) ==> canSetReplacement(f, active, by_) ==> alwaysNotConvertedRetained(setReplacement(f, active, by_)))
-  ensures (inv(f) ==> canSetReplacement(f, active, by_) ==> alwaysOpenSendHeld(setReplacement(f, active, by_)))
-  ensures (inv(f) ==> canSetReplacement(f, active, by_) ==> alwaysSignedRowsAttributed(setReplacement(f, active, by_)))
+  ensures (inv(f) ==> canSetReplacement(f, active, by_) ==> alwaysRunValueBounded(setReplacement(f, active, by_)))
   ensures (inv(f) ==> canSetReplacement(f, active, by_) ==> alwaysLiabilityWithinDay(setReplacement(f, active, by_)))
   ensures (inv(f) ==> canSetReplacement(f, active, by_) ==> alwaysReservationsWithinTransaction(setReplacement(f, active, by_)))
   ensures (inv(f) ==> canSetReplacement(f, active, by_) ==> alwaysOneOpenSend(setReplacement(f, active, by_)))
-  ensures (inv(f) ==> canSetReplacement(f, active, by_) ==> alwaysClaimsFromReceipts(setReplacement(f, active, by_)))
+  ensures (inv(f) ==> canSetReplacement(f, active, by_) ==> alwaysOpenSendHeld(setReplacement(f, active, by_)))
+  ensures (inv(f) ==> canSetReplacement(f, active, by_) ==> alwaysSignedRowsAttributed(setReplacement(f, active, by_)))
   ensures (inv(f) ==> canSetReplacement(f, active, by_) ==> alwaysOutputFromReceipts(setReplacement(f, active, by_)))
+  ensures (inv(f) ==> canSetReplacement(f, active, by_) ==> alwaysClaimsFromReceipts(setReplacement(f, active, by_)))
   ensures (inv(f) ==> canSetReplacement(f, active, by_) ==> alwaysExpiryProven(setReplacement(f, active, by_)))
   ensures (inv(f) ==> canSetReplacement(f, active, by_) ==> alwaysAttemptsKeepContent(setReplacement(f, active, by_)))
-  ensures (inv(f) ==> canSetReplacement(f, active, by_) ==> alwaysDryRowsNeverSign(setReplacement(f, active, by_)))
   ensures (inv(f) ==> canSetReplacement(f, active, by_) ==> alwaysRowIdentity(setReplacement(f, active, by_)))
+  ensures (inv(f) ==> canSetReplacement(f, active, by_) ==> alwaysDryRowsNeverSign(setReplacement(f, active, by_)))
   ensures (inv(f) ==> canSetReplacement(f, active, by_) ==> stepStaleRunCannotSign(f, "setReplacement", setReplacement(f, active, by_)))
   ensures (inv(f) ==> canSetReplacement(f, active, by_) ==> stepRotationBlocksRuns(f, "setReplacement", setReplacement(f, active, by_)))
   ensures (inv(f) ==> canSetReplacement(f, active, by_) ==> stepRotationOnlyWhenQuiet(f, "setReplacement", setReplacement(f, active, by_)))
   ensures (inv(f) ==> canSetReplacement(f, active, by_) ==> stepEvidencePermanent(f, setReplacement(f, active, by_)))
   ensures (inv(f) ==> canSetReplacement(f, active, by_) ==> stepReplacementNeedsActivation(f, "setReplacement", setReplacement(f, active, by_)))
-  ensures (inv(f) ==> canSetReplacement(f, active, by_) ==> stepSignaturesNeedLive(f, "setReplacement", setReplacement(f, active, by_)))
   ensures (inv(f) ==> canSetReplacement(f, active, by_) ==> stepJournalAppendOnly(f, setReplacement(f, active, by_)))
+  ensures (inv(f) ==> canSetReplacement(f, active, by_) ==> stepSignaturesNeedLive(f, "setReplacement", setReplacement(f, active, by_)))
 {
   hide *;
   if inv(f) && canSetReplacement(f, active, by_) {
@@ -1890,32 +1914,32 @@ lemma setReplacement_ensures(f: Fee, active: bool, by_: fees__runtime_Sender)
 
 lemma chooseInstance_ensures(f: Fee, network: fees__runtime_Network, by_: fees__runtime_Sender)
   ensures (inv(f) ==> canChooseInstance(f, network, by_) ==> alwaysLeaseIdentity(chooseInstance(f, network, by_)))
-  ensures (inv(f) ==> canChooseInstance(f, network, by_) ==> alwaysRotationOnlyOnSolana(chooseInstance(f, network, by_)))
   ensures (inv(f) ==> canChooseInstance(f, network, by_) ==> alwaysRotationExcludesRuns(chooseInstance(f, network, by_)))
+  ensures (inv(f) ==> canChooseInstance(f, network, by_) ==> alwaysRotationOnlyOnSolana(chooseInstance(f, network, by_)))
   ensures (inv(f) ==> canChooseInstance(f, network, by_) ==> alwaysRuntimeSound(chooseInstance(f, network, by_)))
   ensures (inv(f) ==> canChooseInstance(f, network, by_) ==> alwaysHoldingsIdentity(chooseInstance(f, network, by_)))
   ensures (inv(f) ==> canChooseInstance(f, network, by_) ==> alwaysTopUpsNeverSold(chooseInstance(f, network, by_)))
   ensures (inv(f) ==> canChooseInstance(f, network, by_) ==> alwaysAccrualFromVault(chooseInstance(f, network, by_)))
-  ensures (inv(f) ==> canChooseInstance(f, network, by_) ==> alwaysRunValueBounded(chooseInstance(f, network, by_)))
   ensures (inv(f) ==> canChooseInstance(f, network, by_) ==> alwaysNotConvertedRetained(chooseInstance(f, network, by_)))
-  ensures (inv(f) ==> canChooseInstance(f, network, by_) ==> alwaysOpenSendHeld(chooseInstance(f, network, by_)))
-  ensures (inv(f) ==> canChooseInstance(f, network, by_) ==> alwaysSignedRowsAttributed(chooseInstance(f, network, by_)))
+  ensures (inv(f) ==> canChooseInstance(f, network, by_) ==> alwaysRunValueBounded(chooseInstance(f, network, by_)))
   ensures (inv(f) ==> canChooseInstance(f, network, by_) ==> alwaysLiabilityWithinDay(chooseInstance(f, network, by_)))
   ensures (inv(f) ==> canChooseInstance(f, network, by_) ==> alwaysReservationsWithinTransaction(chooseInstance(f, network, by_)))
   ensures (inv(f) ==> canChooseInstance(f, network, by_) ==> alwaysOneOpenSend(chooseInstance(f, network, by_)))
-  ensures (inv(f) ==> canChooseInstance(f, network, by_) ==> alwaysClaimsFromReceipts(chooseInstance(f, network, by_)))
+  ensures (inv(f) ==> canChooseInstance(f, network, by_) ==> alwaysOpenSendHeld(chooseInstance(f, network, by_)))
+  ensures (inv(f) ==> canChooseInstance(f, network, by_) ==> alwaysSignedRowsAttributed(chooseInstance(f, network, by_)))
   ensures (inv(f) ==> canChooseInstance(f, network, by_) ==> alwaysOutputFromReceipts(chooseInstance(f, network, by_)))
+  ensures (inv(f) ==> canChooseInstance(f, network, by_) ==> alwaysClaimsFromReceipts(chooseInstance(f, network, by_)))
   ensures (inv(f) ==> canChooseInstance(f, network, by_) ==> alwaysExpiryProven(chooseInstance(f, network, by_)))
   ensures (inv(f) ==> canChooseInstance(f, network, by_) ==> alwaysAttemptsKeepContent(chooseInstance(f, network, by_)))
-  ensures (inv(f) ==> canChooseInstance(f, network, by_) ==> alwaysDryRowsNeverSign(chooseInstance(f, network, by_)))
   ensures (inv(f) ==> canChooseInstance(f, network, by_) ==> alwaysRowIdentity(chooseInstance(f, network, by_)))
+  ensures (inv(f) ==> canChooseInstance(f, network, by_) ==> alwaysDryRowsNeverSign(chooseInstance(f, network, by_)))
   ensures (inv(f) ==> canChooseInstance(f, network, by_) ==> stepStaleRunCannotSign(f, "chooseInstance", chooseInstance(f, network, by_)))
   ensures (inv(f) ==> canChooseInstance(f, network, by_) ==> stepRotationBlocksRuns(f, "chooseInstance", chooseInstance(f, network, by_)))
   ensures (inv(f) ==> canChooseInstance(f, network, by_) ==> stepRotationOnlyWhenQuiet(f, "chooseInstance", chooseInstance(f, network, by_)))
   ensures (inv(f) ==> canChooseInstance(f, network, by_) ==> stepEvidencePermanent(f, chooseInstance(f, network, by_)))
   ensures (inv(f) ==> canChooseInstance(f, network, by_) ==> stepReplacementNeedsActivation(f, "chooseInstance", chooseInstance(f, network, by_)))
-  ensures (inv(f) ==> canChooseInstance(f, network, by_) ==> stepSignaturesNeedLive(f, "chooseInstance", chooseInstance(f, network, by_)))
   ensures (inv(f) ==> canChooseInstance(f, network, by_) ==> stepJournalAppendOnly(f, chooseInstance(f, network, by_)))
+  ensures (inv(f) ==> canChooseInstance(f, network, by_) ==> stepSignaturesNeedLive(f, "chooseInstance", chooseInstance(f, network, by_)))
 {
   hide *;
   if inv(f) && canChooseInstance(f, network, by_) {
@@ -1929,12 +1953,12 @@ lemma chooseInstance_ensures(f: Fee, network: fees__runtime_Network, by_: fees__
     assert alwaysRotationOnlyOnSolana(after) by { reveal alwaysRotationOnlyOnSolana; }
     assert alwaysRotationExcludesRuns(after) by { reveal alwaysRotationExcludesRuns, rotationHolds, runHolds; }
     assert alwaysRuntimeSound(after) by { reveal alwaysRuntimeSound; }
-    assert alwaysHoldingsIdentity(after) by { reveal alwaysHoldingsIdentity, holding, validToken; }
+    assert alwaysHoldingsIdentity(after) by { reveal alwaysHoldingsIdentity, holding, validToken, nthOr1_fees__conversion; }
     assert alwaysTopUpsNeverSold(after) by { reveal alwaysTopUpsNeverSold; }
     assert alwaysAccrualFromVault(after) by { reveal alwaysAccrualFromVault; }
     assert alwaysRunValueBounded(after) by { reveal alwaysRunValueBounded, dayValue; }
     assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained; }
-    assert alwaysReservationsWithinTransaction(after) by { reveal alwaysReservationsWithinTransaction; }
+    assert alwaysReservationsWithinTransaction(after) by { reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion; }
     assert alwaysOpenSendHeld(after) by { reveal alwaysOpenSendHeld; }
     assert alwaysSignedRowsAttributed(after) by { reveal alwaysSignedRowsAttributed; }
     assert alwaysLiabilityWithinDay(after) by {
@@ -1947,7 +1971,7 @@ lemma chooseInstance_ensures(f: Fee, network: fees__runtime_Network, by_: fees__
     assert alwaysOutputFromReceipts(after) by { reveal alwaysOutputFromReceipts; }
     assert alwaysExpiryProven(after) by { reveal alwaysExpiryProven; }
     assert alwaysAttemptsKeepContent(after) by { reveal alwaysAttemptsKeepContent; }
-    assert alwaysRowIdentity(after) by { reveal alwaysRowIdentity; }
+    assert alwaysRowIdentity(after) by { reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion; }
     assert alwaysDryRowsNeverSign(after) by { reveal alwaysDryRowsNeverSign; }
     PreserveStepsOther(f, "chooseInstance", after);
     assert stepEvidencePermanent(f, after) by { reveal stepEvidencePermanent; }
@@ -1957,32 +1981,32 @@ lemma chooseInstance_ensures(f: Fee, network: fees__runtime_Network, by_: fees__
 
 lemma advanceClock_ensures(f: Fee, elapsed: int, by_: fees__runtime_Sender)
   ensures (inv(f) ==> canAdvanceClock(f, elapsed, by_) ==> alwaysLeaseIdentity(advanceClock(f, elapsed, by_)))
-  ensures (inv(f) ==> canAdvanceClock(f, elapsed, by_) ==> alwaysRotationOnlyOnSolana(advanceClock(f, elapsed, by_)))
   ensures (inv(f) ==> canAdvanceClock(f, elapsed, by_) ==> alwaysRotationExcludesRuns(advanceClock(f, elapsed, by_)))
+  ensures (inv(f) ==> canAdvanceClock(f, elapsed, by_) ==> alwaysRotationOnlyOnSolana(advanceClock(f, elapsed, by_)))
   ensures (inv(f) ==> canAdvanceClock(f, elapsed, by_) ==> alwaysRuntimeSound(advanceClock(f, elapsed, by_)))
   ensures (inv(f) ==> canAdvanceClock(f, elapsed, by_) ==> alwaysHoldingsIdentity(advanceClock(f, elapsed, by_)))
   ensures (inv(f) ==> canAdvanceClock(f, elapsed, by_) ==> alwaysTopUpsNeverSold(advanceClock(f, elapsed, by_)))
   ensures (inv(f) ==> canAdvanceClock(f, elapsed, by_) ==> alwaysAccrualFromVault(advanceClock(f, elapsed, by_)))
-  ensures (inv(f) ==> canAdvanceClock(f, elapsed, by_) ==> alwaysRunValueBounded(advanceClock(f, elapsed, by_)))
   ensures (inv(f) ==> canAdvanceClock(f, elapsed, by_) ==> alwaysNotConvertedRetained(advanceClock(f, elapsed, by_)))
-  ensures (inv(f) ==> canAdvanceClock(f, elapsed, by_) ==> alwaysOpenSendHeld(advanceClock(f, elapsed, by_)))
-  ensures (inv(f) ==> canAdvanceClock(f, elapsed, by_) ==> alwaysSignedRowsAttributed(advanceClock(f, elapsed, by_)))
+  ensures (inv(f) ==> canAdvanceClock(f, elapsed, by_) ==> alwaysRunValueBounded(advanceClock(f, elapsed, by_)))
   ensures (inv(f) ==> canAdvanceClock(f, elapsed, by_) ==> alwaysLiabilityWithinDay(advanceClock(f, elapsed, by_)))
   ensures (inv(f) ==> canAdvanceClock(f, elapsed, by_) ==> alwaysReservationsWithinTransaction(advanceClock(f, elapsed, by_)))
   ensures (inv(f) ==> canAdvanceClock(f, elapsed, by_) ==> alwaysOneOpenSend(advanceClock(f, elapsed, by_)))
-  ensures (inv(f) ==> canAdvanceClock(f, elapsed, by_) ==> alwaysClaimsFromReceipts(advanceClock(f, elapsed, by_)))
+  ensures (inv(f) ==> canAdvanceClock(f, elapsed, by_) ==> alwaysOpenSendHeld(advanceClock(f, elapsed, by_)))
+  ensures (inv(f) ==> canAdvanceClock(f, elapsed, by_) ==> alwaysSignedRowsAttributed(advanceClock(f, elapsed, by_)))
   ensures (inv(f) ==> canAdvanceClock(f, elapsed, by_) ==> alwaysOutputFromReceipts(advanceClock(f, elapsed, by_)))
+  ensures (inv(f) ==> canAdvanceClock(f, elapsed, by_) ==> alwaysClaimsFromReceipts(advanceClock(f, elapsed, by_)))
   ensures (inv(f) ==> canAdvanceClock(f, elapsed, by_) ==> alwaysExpiryProven(advanceClock(f, elapsed, by_)))
   ensures (inv(f) ==> canAdvanceClock(f, elapsed, by_) ==> alwaysAttemptsKeepContent(advanceClock(f, elapsed, by_)))
-  ensures (inv(f) ==> canAdvanceClock(f, elapsed, by_) ==> alwaysDryRowsNeverSign(advanceClock(f, elapsed, by_)))
   ensures (inv(f) ==> canAdvanceClock(f, elapsed, by_) ==> alwaysRowIdentity(advanceClock(f, elapsed, by_)))
+  ensures (inv(f) ==> canAdvanceClock(f, elapsed, by_) ==> alwaysDryRowsNeverSign(advanceClock(f, elapsed, by_)))
   ensures (inv(f) ==> canAdvanceClock(f, elapsed, by_) ==> stepStaleRunCannotSign(f, "advanceClock", advanceClock(f, elapsed, by_)))
   ensures (inv(f) ==> canAdvanceClock(f, elapsed, by_) ==> stepRotationBlocksRuns(f, "advanceClock", advanceClock(f, elapsed, by_)))
   ensures (inv(f) ==> canAdvanceClock(f, elapsed, by_) ==> stepRotationOnlyWhenQuiet(f, "advanceClock", advanceClock(f, elapsed, by_)))
   ensures (inv(f) ==> canAdvanceClock(f, elapsed, by_) ==> stepEvidencePermanent(f, advanceClock(f, elapsed, by_)))
   ensures (inv(f) ==> canAdvanceClock(f, elapsed, by_) ==> stepReplacementNeedsActivation(f, "advanceClock", advanceClock(f, elapsed, by_)))
-  ensures (inv(f) ==> canAdvanceClock(f, elapsed, by_) ==> stepSignaturesNeedLive(f, "advanceClock", advanceClock(f, elapsed, by_)))
   ensures (inv(f) ==> canAdvanceClock(f, elapsed, by_) ==> stepJournalAppendOnly(f, advanceClock(f, elapsed, by_)))
+  ensures (inv(f) ==> canAdvanceClock(f, elapsed, by_) ==> stepSignaturesNeedLive(f, "advanceClock", advanceClock(f, elapsed, by_)))
 {
   hide *;
   if inv(f) && canAdvanceClock(f, elapsed, by_) {
@@ -1995,11 +2019,11 @@ lemma advanceClock_ensures(f: Fee, elapsed: int, by_: fees__runtime_Sender)
     assert alwaysRotationOnlyOnSolana(after) by { reveal alwaysRotationOnlyOnSolana; }
     assert alwaysRotationExcludesRuns(after) by { reveal alwaysRotationExcludesRuns, rotationHolds, runHolds; }
     assert alwaysRuntimeSound(after) by { reveal alwaysRuntimeSound; }
-    assert alwaysHoldingsIdentity(after) by { reveal alwaysHoldingsIdentity, holding, validToken; }
+    assert alwaysHoldingsIdentity(after) by { reveal alwaysHoldingsIdentity, holding, validToken, nthOr1_fees__conversion; }
     assert alwaysTopUpsNeverSold(after) by { reveal alwaysTopUpsNeverSold, openAmount; }
     assert alwaysAccrualFromVault(after) by { reveal alwaysAccrualFromVault, openClaims; }
     assert alwaysRunValueBounded(after) by {
-      reveal alwaysRunValueBounded, dayValue, alwaysRowIdentity;
+      reveal alwaysRunValueBounded, dayValue, alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
       var f1 := (t: int, r: Row) => (if (((r.kind.Conversion? && r.live) && ((r.state.Submitted? || r.state.Unknown?) || r.state.Finalized?)) && (r.createdAt > (after.clock - dayMs))) then (t + r.valueMicro) else t);
       var v1 := (r: Row) => (if (((r.kind.Conversion? && r.live) && ((r.state.Submitted? || r.state.Unknown?) || r.state.Finalized?)) && (r.createdAt > (after.clock - dayMs))) then r.valueMicro else 0);
       var f2 := (t: int, r: Row) => (if (((r.kind.Conversion? && r.live) && ((r.state.Submitted? || r.state.Unknown?) || r.state.Finalized?)) && (r.createdAt > (f.clock - dayMs))) then (t + r.valueMicro) else t);
@@ -2009,12 +2033,12 @@ lemma advanceClock_ensures(f: Fee, elapsed: int, by_: fees__runtime_Sender)
       }
       SumFoldCompare(f1, v1, f2, v2, 0, 0, f.rows, f.rows);
     }
-    assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding; }
-    assert alwaysReservationsWithinTransaction(after) by { reveal alwaysReservationsWithinTransaction, pendingIntent; }
+    assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding, nthOr1_fees__conversion; }
+    assert alwaysReservationsWithinTransaction(after) by { reveal alwaysReservationsWithinTransaction, pendingIntent, nthOr2_fees__conversion; }
     assert alwaysOpenSendHeld(after) by { reveal alwaysOpenSendHeld; }
     assert alwaysSignedRowsAttributed(after) by { reveal alwaysSignedRowsAttributed; }
     assert alwaysLiabilityWithinDay(after) by {
-      reveal alwaysLiabilityWithinDay, alwaysReservationsWithinTransaction;
+      reveal alwaysLiabilityWithinDay, alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
       JournaledGasDef(f);
       JournaledGasDef(after);
       var jg := ProofLib.Filter((g: Reservation) => !(g.imported), f.gas);
@@ -2030,7 +2054,7 @@ lemma advanceClock_ensures(f: Fee, elapsed: int, by_: fees__runtime_Sender)
     assert alwaysOutputFromReceipts(after) by { reveal alwaysOutputFromReceipts, finalizedOutput; }
     assert alwaysExpiryProven(after) by { reveal alwaysExpiryProven; }
     assert alwaysAttemptsKeepContent(after) by { reveal alwaysAttemptsKeepContent; }
-    assert alwaysRowIdentity(after) by { reveal alwaysRowIdentity; }
+    assert alwaysRowIdentity(after) by { reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion; }
     assert alwaysDryRowsNeverSign(after) by { reveal alwaysDryRowsNeverSign; }
     PreserveStepsOther(f, "advanceClock", after);
     assert stepEvidencePermanent(f, after) by { reveal stepEvidencePermanent; }
@@ -2040,32 +2064,32 @@ lemma advanceClock_ensures(f: Fee, elapsed: int, by_: fees__runtime_Sender)
 
 lemma renewLease_ensures(f: Fee, runId: int, by_: fees__runtime_Sender)
   ensures (inv(f) ==> canRenewLease(f, runId, by_) ==> alwaysLeaseIdentity(renewLease(f, runId, by_)))
-  ensures (inv(f) ==> canRenewLease(f, runId, by_) ==> alwaysRotationOnlyOnSolana(renewLease(f, runId, by_)))
   ensures (inv(f) ==> canRenewLease(f, runId, by_) ==> alwaysRotationExcludesRuns(renewLease(f, runId, by_)))
+  ensures (inv(f) ==> canRenewLease(f, runId, by_) ==> alwaysRotationOnlyOnSolana(renewLease(f, runId, by_)))
   ensures (inv(f) ==> canRenewLease(f, runId, by_) ==> alwaysRuntimeSound(renewLease(f, runId, by_)))
   ensures (inv(f) ==> canRenewLease(f, runId, by_) ==> alwaysHoldingsIdentity(renewLease(f, runId, by_)))
   ensures (inv(f) ==> canRenewLease(f, runId, by_) ==> alwaysTopUpsNeverSold(renewLease(f, runId, by_)))
   ensures (inv(f) ==> canRenewLease(f, runId, by_) ==> alwaysAccrualFromVault(renewLease(f, runId, by_)))
-  ensures (inv(f) ==> canRenewLease(f, runId, by_) ==> alwaysRunValueBounded(renewLease(f, runId, by_)))
   ensures (inv(f) ==> canRenewLease(f, runId, by_) ==> alwaysNotConvertedRetained(renewLease(f, runId, by_)))
-  ensures (inv(f) ==> canRenewLease(f, runId, by_) ==> alwaysOpenSendHeld(renewLease(f, runId, by_)))
-  ensures (inv(f) ==> canRenewLease(f, runId, by_) ==> alwaysSignedRowsAttributed(renewLease(f, runId, by_)))
+  ensures (inv(f) ==> canRenewLease(f, runId, by_) ==> alwaysRunValueBounded(renewLease(f, runId, by_)))
   ensures (inv(f) ==> canRenewLease(f, runId, by_) ==> alwaysLiabilityWithinDay(renewLease(f, runId, by_)))
   ensures (inv(f) ==> canRenewLease(f, runId, by_) ==> alwaysReservationsWithinTransaction(renewLease(f, runId, by_)))
   ensures (inv(f) ==> canRenewLease(f, runId, by_) ==> alwaysOneOpenSend(renewLease(f, runId, by_)))
-  ensures (inv(f) ==> canRenewLease(f, runId, by_) ==> alwaysClaimsFromReceipts(renewLease(f, runId, by_)))
+  ensures (inv(f) ==> canRenewLease(f, runId, by_) ==> alwaysOpenSendHeld(renewLease(f, runId, by_)))
+  ensures (inv(f) ==> canRenewLease(f, runId, by_) ==> alwaysSignedRowsAttributed(renewLease(f, runId, by_)))
   ensures (inv(f) ==> canRenewLease(f, runId, by_) ==> alwaysOutputFromReceipts(renewLease(f, runId, by_)))
+  ensures (inv(f) ==> canRenewLease(f, runId, by_) ==> alwaysClaimsFromReceipts(renewLease(f, runId, by_)))
   ensures (inv(f) ==> canRenewLease(f, runId, by_) ==> alwaysExpiryProven(renewLease(f, runId, by_)))
   ensures (inv(f) ==> canRenewLease(f, runId, by_) ==> alwaysAttemptsKeepContent(renewLease(f, runId, by_)))
-  ensures (inv(f) ==> canRenewLease(f, runId, by_) ==> alwaysDryRowsNeverSign(renewLease(f, runId, by_)))
   ensures (inv(f) ==> canRenewLease(f, runId, by_) ==> alwaysRowIdentity(renewLease(f, runId, by_)))
+  ensures (inv(f) ==> canRenewLease(f, runId, by_) ==> alwaysDryRowsNeverSign(renewLease(f, runId, by_)))
   ensures (inv(f) ==> canRenewLease(f, runId, by_) ==> stepStaleRunCannotSign(f, "renewLease", renewLease(f, runId, by_)))
   ensures (inv(f) ==> canRenewLease(f, runId, by_) ==> stepRotationBlocksRuns(f, "renewLease", renewLease(f, runId, by_)))
   ensures (inv(f) ==> canRenewLease(f, runId, by_) ==> stepRotationOnlyWhenQuiet(f, "renewLease", renewLease(f, runId, by_)))
   ensures (inv(f) ==> canRenewLease(f, runId, by_) ==> stepEvidencePermanent(f, renewLease(f, runId, by_)))
   ensures (inv(f) ==> canRenewLease(f, runId, by_) ==> stepReplacementNeedsActivation(f, "renewLease", renewLease(f, runId, by_)))
-  ensures (inv(f) ==> canRenewLease(f, runId, by_) ==> stepSignaturesNeedLive(f, "renewLease", renewLease(f, runId, by_)))
   ensures (inv(f) ==> canRenewLease(f, runId, by_) ==> stepJournalAppendOnly(f, renewLease(f, runId, by_)))
+  ensures (inv(f) ==> canRenewLease(f, runId, by_) ==> stepSignaturesNeedLive(f, "renewLease", renewLease(f, runId, by_)))
 {
   hide *;
   if inv(f) && canRenewLease(f, runId, by_) {
@@ -2083,32 +2107,32 @@ lemma renewLease_ensures(f: Fee, runId: int, by_: fees__runtime_Sender)
 
 lemma releaseLease_ensures(f: Fee, runId: int, by_: fees__runtime_Sender)
   ensures (inv(f) ==> canReleaseLease(f, runId, by_) ==> alwaysLeaseIdentity(releaseLease(f, runId, by_)))
-  ensures (inv(f) ==> canReleaseLease(f, runId, by_) ==> alwaysRotationOnlyOnSolana(releaseLease(f, runId, by_)))
   ensures (inv(f) ==> canReleaseLease(f, runId, by_) ==> alwaysRotationExcludesRuns(releaseLease(f, runId, by_)))
+  ensures (inv(f) ==> canReleaseLease(f, runId, by_) ==> alwaysRotationOnlyOnSolana(releaseLease(f, runId, by_)))
   ensures (inv(f) ==> canReleaseLease(f, runId, by_) ==> alwaysRuntimeSound(releaseLease(f, runId, by_)))
   ensures (inv(f) ==> canReleaseLease(f, runId, by_) ==> alwaysHoldingsIdentity(releaseLease(f, runId, by_)))
   ensures (inv(f) ==> canReleaseLease(f, runId, by_) ==> alwaysTopUpsNeverSold(releaseLease(f, runId, by_)))
   ensures (inv(f) ==> canReleaseLease(f, runId, by_) ==> alwaysAccrualFromVault(releaseLease(f, runId, by_)))
-  ensures (inv(f) ==> canReleaseLease(f, runId, by_) ==> alwaysRunValueBounded(releaseLease(f, runId, by_)))
   ensures (inv(f) ==> canReleaseLease(f, runId, by_) ==> alwaysNotConvertedRetained(releaseLease(f, runId, by_)))
-  ensures (inv(f) ==> canReleaseLease(f, runId, by_) ==> alwaysOpenSendHeld(releaseLease(f, runId, by_)))
-  ensures (inv(f) ==> canReleaseLease(f, runId, by_) ==> alwaysSignedRowsAttributed(releaseLease(f, runId, by_)))
+  ensures (inv(f) ==> canReleaseLease(f, runId, by_) ==> alwaysRunValueBounded(releaseLease(f, runId, by_)))
   ensures (inv(f) ==> canReleaseLease(f, runId, by_) ==> alwaysLiabilityWithinDay(releaseLease(f, runId, by_)))
   ensures (inv(f) ==> canReleaseLease(f, runId, by_) ==> alwaysReservationsWithinTransaction(releaseLease(f, runId, by_)))
   ensures (inv(f) ==> canReleaseLease(f, runId, by_) ==> alwaysOneOpenSend(releaseLease(f, runId, by_)))
-  ensures (inv(f) ==> canReleaseLease(f, runId, by_) ==> alwaysClaimsFromReceipts(releaseLease(f, runId, by_)))
+  ensures (inv(f) ==> canReleaseLease(f, runId, by_) ==> alwaysOpenSendHeld(releaseLease(f, runId, by_)))
+  ensures (inv(f) ==> canReleaseLease(f, runId, by_) ==> alwaysSignedRowsAttributed(releaseLease(f, runId, by_)))
   ensures (inv(f) ==> canReleaseLease(f, runId, by_) ==> alwaysOutputFromReceipts(releaseLease(f, runId, by_)))
+  ensures (inv(f) ==> canReleaseLease(f, runId, by_) ==> alwaysClaimsFromReceipts(releaseLease(f, runId, by_)))
   ensures (inv(f) ==> canReleaseLease(f, runId, by_) ==> alwaysExpiryProven(releaseLease(f, runId, by_)))
   ensures (inv(f) ==> canReleaseLease(f, runId, by_) ==> alwaysAttemptsKeepContent(releaseLease(f, runId, by_)))
-  ensures (inv(f) ==> canReleaseLease(f, runId, by_) ==> alwaysDryRowsNeverSign(releaseLease(f, runId, by_)))
   ensures (inv(f) ==> canReleaseLease(f, runId, by_) ==> alwaysRowIdentity(releaseLease(f, runId, by_)))
+  ensures (inv(f) ==> canReleaseLease(f, runId, by_) ==> alwaysDryRowsNeverSign(releaseLease(f, runId, by_)))
   ensures (inv(f) ==> canReleaseLease(f, runId, by_) ==> stepStaleRunCannotSign(f, "releaseLease", releaseLease(f, runId, by_)))
   ensures (inv(f) ==> canReleaseLease(f, runId, by_) ==> stepRotationBlocksRuns(f, "releaseLease", releaseLease(f, runId, by_)))
   ensures (inv(f) ==> canReleaseLease(f, runId, by_) ==> stepRotationOnlyWhenQuiet(f, "releaseLease", releaseLease(f, runId, by_)))
   ensures (inv(f) ==> canReleaseLease(f, runId, by_) ==> stepEvidencePermanent(f, releaseLease(f, runId, by_)))
   ensures (inv(f) ==> canReleaseLease(f, runId, by_) ==> stepReplacementNeedsActivation(f, "releaseLease", releaseLease(f, runId, by_)))
-  ensures (inv(f) ==> canReleaseLease(f, runId, by_) ==> stepSignaturesNeedLive(f, "releaseLease", releaseLease(f, runId, by_)))
   ensures (inv(f) ==> canReleaseLease(f, runId, by_) ==> stepJournalAppendOnly(f, releaseLease(f, runId, by_)))
+  ensures (inv(f) ==> canReleaseLease(f, runId, by_) ==> stepSignaturesNeedLive(f, "releaseLease", releaseLease(f, runId, by_)))
 {
   hide *;
   if inv(f) && canReleaseLease(f, runId, by_) {
@@ -2126,32 +2150,32 @@ lemma releaseLease_ensures(f: Fee, runId: int, by_: fees__runtime_Sender)
 
 lemma acquireRotationLease_ensures(f: Fee, rotationId: int, by_: fees__runtime_Sender)
   ensures (inv(f) ==> canAcquireRotationLease(f, rotationId, by_) ==> alwaysLeaseIdentity(acquireRotationLease(f, rotationId, by_)))
-  ensures (inv(f) ==> canAcquireRotationLease(f, rotationId, by_) ==> alwaysRotationOnlyOnSolana(acquireRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canAcquireRotationLease(f, rotationId, by_) ==> alwaysRotationExcludesRuns(acquireRotationLease(f, rotationId, by_)))
+  ensures (inv(f) ==> canAcquireRotationLease(f, rotationId, by_) ==> alwaysRotationOnlyOnSolana(acquireRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canAcquireRotationLease(f, rotationId, by_) ==> alwaysRuntimeSound(acquireRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canAcquireRotationLease(f, rotationId, by_) ==> alwaysHoldingsIdentity(acquireRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canAcquireRotationLease(f, rotationId, by_) ==> alwaysTopUpsNeverSold(acquireRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canAcquireRotationLease(f, rotationId, by_) ==> alwaysAccrualFromVault(acquireRotationLease(f, rotationId, by_)))
-  ensures (inv(f) ==> canAcquireRotationLease(f, rotationId, by_) ==> alwaysRunValueBounded(acquireRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canAcquireRotationLease(f, rotationId, by_) ==> alwaysNotConvertedRetained(acquireRotationLease(f, rotationId, by_)))
-  ensures (inv(f) ==> canAcquireRotationLease(f, rotationId, by_) ==> alwaysOpenSendHeld(acquireRotationLease(f, rotationId, by_)))
-  ensures (inv(f) ==> canAcquireRotationLease(f, rotationId, by_) ==> alwaysSignedRowsAttributed(acquireRotationLease(f, rotationId, by_)))
+  ensures (inv(f) ==> canAcquireRotationLease(f, rotationId, by_) ==> alwaysRunValueBounded(acquireRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canAcquireRotationLease(f, rotationId, by_) ==> alwaysLiabilityWithinDay(acquireRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canAcquireRotationLease(f, rotationId, by_) ==> alwaysReservationsWithinTransaction(acquireRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canAcquireRotationLease(f, rotationId, by_) ==> alwaysOneOpenSend(acquireRotationLease(f, rotationId, by_)))
-  ensures (inv(f) ==> canAcquireRotationLease(f, rotationId, by_) ==> alwaysClaimsFromReceipts(acquireRotationLease(f, rotationId, by_)))
+  ensures (inv(f) ==> canAcquireRotationLease(f, rotationId, by_) ==> alwaysOpenSendHeld(acquireRotationLease(f, rotationId, by_)))
+  ensures (inv(f) ==> canAcquireRotationLease(f, rotationId, by_) ==> alwaysSignedRowsAttributed(acquireRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canAcquireRotationLease(f, rotationId, by_) ==> alwaysOutputFromReceipts(acquireRotationLease(f, rotationId, by_)))
+  ensures (inv(f) ==> canAcquireRotationLease(f, rotationId, by_) ==> alwaysClaimsFromReceipts(acquireRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canAcquireRotationLease(f, rotationId, by_) ==> alwaysExpiryProven(acquireRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canAcquireRotationLease(f, rotationId, by_) ==> alwaysAttemptsKeepContent(acquireRotationLease(f, rotationId, by_)))
-  ensures (inv(f) ==> canAcquireRotationLease(f, rotationId, by_) ==> alwaysDryRowsNeverSign(acquireRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canAcquireRotationLease(f, rotationId, by_) ==> alwaysRowIdentity(acquireRotationLease(f, rotationId, by_)))
+  ensures (inv(f) ==> canAcquireRotationLease(f, rotationId, by_) ==> alwaysDryRowsNeverSign(acquireRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canAcquireRotationLease(f, rotationId, by_) ==> stepStaleRunCannotSign(f, "acquireRotationLease", acquireRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canAcquireRotationLease(f, rotationId, by_) ==> stepRotationBlocksRuns(f, "acquireRotationLease", acquireRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canAcquireRotationLease(f, rotationId, by_) ==> stepRotationOnlyWhenQuiet(f, "acquireRotationLease", acquireRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canAcquireRotationLease(f, rotationId, by_) ==> stepEvidencePermanent(f, acquireRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canAcquireRotationLease(f, rotationId, by_) ==> stepReplacementNeedsActivation(f, "acquireRotationLease", acquireRotationLease(f, rotationId, by_)))
-  ensures (inv(f) ==> canAcquireRotationLease(f, rotationId, by_) ==> stepSignaturesNeedLive(f, "acquireRotationLease", acquireRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canAcquireRotationLease(f, rotationId, by_) ==> stepJournalAppendOnly(f, acquireRotationLease(f, rotationId, by_)))
+  ensures (inv(f) ==> canAcquireRotationLease(f, rotationId, by_) ==> stepSignaturesNeedLive(f, "acquireRotationLease", acquireRotationLease(f, rotationId, by_)))
 {
   hide *;
   if inv(f) && canAcquireRotationLease(f, rotationId, by_) {
@@ -2162,7 +2186,7 @@ lemma acquireRotationLease_ensures(f: Fee, rotationId: int, by_: fees__runtime_S
     assert alwaysRotationOnlyOnSolana(after) by { reveal alwaysRotationOnlyOnSolana; }
     assert alwaysRotationExcludesRuns(after) by { reveal alwaysRotationExcludesRuns, rotationHolds, runHolds; }
     assert alwaysRuntimeSound(after) by { reveal alwaysRuntimeSound; }
-    assert stepStaleRunCannotSign(f, "acquireRotationLease", after) by { reveal stepStaleRunCannotSign; }
+    assert stepStaleRunCannotSign(f, "acquireRotationLease", after) by { reveal stepStaleRunCannotSign, nthOr0_fees__conversion; }
     assert stepRotationBlocksRuns(f, "acquireRotationLease", after) by { reveal stepRotationBlocksRuns; }
     assert stepRotationOnlyWhenQuiet(f, "acquireRotationLease", after) by { reveal stepRotationOnlyWhenQuiet; }
     assert stepEvidencePermanent(f, after) by { reveal stepEvidencePermanent; }
@@ -2173,32 +2197,32 @@ lemma acquireRotationLease_ensures(f: Fee, rotationId: int, by_: fees__runtime_S
 
 lemma renewRotationLease_ensures(f: Fee, rotationId: int, by_: fees__runtime_Sender)
   ensures (inv(f) ==> canRenewRotationLease(f, rotationId, by_) ==> alwaysLeaseIdentity(renewRotationLease(f, rotationId, by_)))
-  ensures (inv(f) ==> canRenewRotationLease(f, rotationId, by_) ==> alwaysRotationOnlyOnSolana(renewRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canRenewRotationLease(f, rotationId, by_) ==> alwaysRotationExcludesRuns(renewRotationLease(f, rotationId, by_)))
+  ensures (inv(f) ==> canRenewRotationLease(f, rotationId, by_) ==> alwaysRotationOnlyOnSolana(renewRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canRenewRotationLease(f, rotationId, by_) ==> alwaysRuntimeSound(renewRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canRenewRotationLease(f, rotationId, by_) ==> alwaysHoldingsIdentity(renewRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canRenewRotationLease(f, rotationId, by_) ==> alwaysTopUpsNeverSold(renewRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canRenewRotationLease(f, rotationId, by_) ==> alwaysAccrualFromVault(renewRotationLease(f, rotationId, by_)))
-  ensures (inv(f) ==> canRenewRotationLease(f, rotationId, by_) ==> alwaysRunValueBounded(renewRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canRenewRotationLease(f, rotationId, by_) ==> alwaysNotConvertedRetained(renewRotationLease(f, rotationId, by_)))
-  ensures (inv(f) ==> canRenewRotationLease(f, rotationId, by_) ==> alwaysOpenSendHeld(renewRotationLease(f, rotationId, by_)))
-  ensures (inv(f) ==> canRenewRotationLease(f, rotationId, by_) ==> alwaysSignedRowsAttributed(renewRotationLease(f, rotationId, by_)))
+  ensures (inv(f) ==> canRenewRotationLease(f, rotationId, by_) ==> alwaysRunValueBounded(renewRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canRenewRotationLease(f, rotationId, by_) ==> alwaysLiabilityWithinDay(renewRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canRenewRotationLease(f, rotationId, by_) ==> alwaysReservationsWithinTransaction(renewRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canRenewRotationLease(f, rotationId, by_) ==> alwaysOneOpenSend(renewRotationLease(f, rotationId, by_)))
-  ensures (inv(f) ==> canRenewRotationLease(f, rotationId, by_) ==> alwaysClaimsFromReceipts(renewRotationLease(f, rotationId, by_)))
+  ensures (inv(f) ==> canRenewRotationLease(f, rotationId, by_) ==> alwaysOpenSendHeld(renewRotationLease(f, rotationId, by_)))
+  ensures (inv(f) ==> canRenewRotationLease(f, rotationId, by_) ==> alwaysSignedRowsAttributed(renewRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canRenewRotationLease(f, rotationId, by_) ==> alwaysOutputFromReceipts(renewRotationLease(f, rotationId, by_)))
+  ensures (inv(f) ==> canRenewRotationLease(f, rotationId, by_) ==> alwaysClaimsFromReceipts(renewRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canRenewRotationLease(f, rotationId, by_) ==> alwaysExpiryProven(renewRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canRenewRotationLease(f, rotationId, by_) ==> alwaysAttemptsKeepContent(renewRotationLease(f, rotationId, by_)))
-  ensures (inv(f) ==> canRenewRotationLease(f, rotationId, by_) ==> alwaysDryRowsNeverSign(renewRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canRenewRotationLease(f, rotationId, by_) ==> alwaysRowIdentity(renewRotationLease(f, rotationId, by_)))
+  ensures (inv(f) ==> canRenewRotationLease(f, rotationId, by_) ==> alwaysDryRowsNeverSign(renewRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canRenewRotationLease(f, rotationId, by_) ==> stepStaleRunCannotSign(f, "renewRotationLease", renewRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canRenewRotationLease(f, rotationId, by_) ==> stepRotationBlocksRuns(f, "renewRotationLease", renewRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canRenewRotationLease(f, rotationId, by_) ==> stepRotationOnlyWhenQuiet(f, "renewRotationLease", renewRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canRenewRotationLease(f, rotationId, by_) ==> stepEvidencePermanent(f, renewRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canRenewRotationLease(f, rotationId, by_) ==> stepReplacementNeedsActivation(f, "renewRotationLease", renewRotationLease(f, rotationId, by_)))
-  ensures (inv(f) ==> canRenewRotationLease(f, rotationId, by_) ==> stepSignaturesNeedLive(f, "renewRotationLease", renewRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canRenewRotationLease(f, rotationId, by_) ==> stepJournalAppendOnly(f, renewRotationLease(f, rotationId, by_)))
+  ensures (inv(f) ==> canRenewRotationLease(f, rotationId, by_) ==> stepSignaturesNeedLive(f, "renewRotationLease", renewRotationLease(f, rotationId, by_)))
 {
   hide *;
   if inv(f) && canRenewRotationLease(f, rotationId, by_) {
@@ -2209,7 +2233,7 @@ lemma renewRotationLease_ensures(f: Fee, rotationId: int, by_: fees__runtime_Sen
     assert alwaysRotationOnlyOnSolana(after) by { reveal alwaysRotationOnlyOnSolana; }
     assert alwaysRotationExcludesRuns(after) by { reveal alwaysRotationExcludesRuns, rotationHolds, runHolds; }
     assert alwaysRuntimeSound(after) by { reveal alwaysRuntimeSound; }
-    assert stepStaleRunCannotSign(f, "renewRotationLease", after) by { reveal stepStaleRunCannotSign; }
+    assert stepStaleRunCannotSign(f, "renewRotationLease", after) by { reveal stepStaleRunCannotSign, nthOr0_fees__conversion; }
     assert stepRotationBlocksRuns(f, "renewRotationLease", after) by { reveal stepRotationBlocksRuns; }
     assert stepRotationOnlyWhenQuiet(f, "renewRotationLease", after) by { reveal stepRotationOnlyWhenQuiet; }
     assert stepEvidencePermanent(f, after) by { reveal stepEvidencePermanent; }
@@ -2220,32 +2244,32 @@ lemma renewRotationLease_ensures(f: Fee, rotationId: int, by_: fees__runtime_Sen
 
 lemma releaseRotationLease_ensures(f: Fee, rotationId: int, by_: fees__runtime_Sender)
   ensures (inv(f) ==> canReleaseRotationLease(f, rotationId, by_) ==> alwaysLeaseIdentity(releaseRotationLease(f, rotationId, by_)))
-  ensures (inv(f) ==> canReleaseRotationLease(f, rotationId, by_) ==> alwaysRotationOnlyOnSolana(releaseRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canReleaseRotationLease(f, rotationId, by_) ==> alwaysRotationExcludesRuns(releaseRotationLease(f, rotationId, by_)))
+  ensures (inv(f) ==> canReleaseRotationLease(f, rotationId, by_) ==> alwaysRotationOnlyOnSolana(releaseRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canReleaseRotationLease(f, rotationId, by_) ==> alwaysRuntimeSound(releaseRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canReleaseRotationLease(f, rotationId, by_) ==> alwaysHoldingsIdentity(releaseRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canReleaseRotationLease(f, rotationId, by_) ==> alwaysTopUpsNeverSold(releaseRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canReleaseRotationLease(f, rotationId, by_) ==> alwaysAccrualFromVault(releaseRotationLease(f, rotationId, by_)))
-  ensures (inv(f) ==> canReleaseRotationLease(f, rotationId, by_) ==> alwaysRunValueBounded(releaseRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canReleaseRotationLease(f, rotationId, by_) ==> alwaysNotConvertedRetained(releaseRotationLease(f, rotationId, by_)))
-  ensures (inv(f) ==> canReleaseRotationLease(f, rotationId, by_) ==> alwaysOpenSendHeld(releaseRotationLease(f, rotationId, by_)))
-  ensures (inv(f) ==> canReleaseRotationLease(f, rotationId, by_) ==> alwaysSignedRowsAttributed(releaseRotationLease(f, rotationId, by_)))
+  ensures (inv(f) ==> canReleaseRotationLease(f, rotationId, by_) ==> alwaysRunValueBounded(releaseRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canReleaseRotationLease(f, rotationId, by_) ==> alwaysLiabilityWithinDay(releaseRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canReleaseRotationLease(f, rotationId, by_) ==> alwaysReservationsWithinTransaction(releaseRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canReleaseRotationLease(f, rotationId, by_) ==> alwaysOneOpenSend(releaseRotationLease(f, rotationId, by_)))
-  ensures (inv(f) ==> canReleaseRotationLease(f, rotationId, by_) ==> alwaysClaimsFromReceipts(releaseRotationLease(f, rotationId, by_)))
+  ensures (inv(f) ==> canReleaseRotationLease(f, rotationId, by_) ==> alwaysOpenSendHeld(releaseRotationLease(f, rotationId, by_)))
+  ensures (inv(f) ==> canReleaseRotationLease(f, rotationId, by_) ==> alwaysSignedRowsAttributed(releaseRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canReleaseRotationLease(f, rotationId, by_) ==> alwaysOutputFromReceipts(releaseRotationLease(f, rotationId, by_)))
+  ensures (inv(f) ==> canReleaseRotationLease(f, rotationId, by_) ==> alwaysClaimsFromReceipts(releaseRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canReleaseRotationLease(f, rotationId, by_) ==> alwaysExpiryProven(releaseRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canReleaseRotationLease(f, rotationId, by_) ==> alwaysAttemptsKeepContent(releaseRotationLease(f, rotationId, by_)))
-  ensures (inv(f) ==> canReleaseRotationLease(f, rotationId, by_) ==> alwaysDryRowsNeverSign(releaseRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canReleaseRotationLease(f, rotationId, by_) ==> alwaysRowIdentity(releaseRotationLease(f, rotationId, by_)))
+  ensures (inv(f) ==> canReleaseRotationLease(f, rotationId, by_) ==> alwaysDryRowsNeverSign(releaseRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canReleaseRotationLease(f, rotationId, by_) ==> stepStaleRunCannotSign(f, "releaseRotationLease", releaseRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canReleaseRotationLease(f, rotationId, by_) ==> stepRotationBlocksRuns(f, "releaseRotationLease", releaseRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canReleaseRotationLease(f, rotationId, by_) ==> stepRotationOnlyWhenQuiet(f, "releaseRotationLease", releaseRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canReleaseRotationLease(f, rotationId, by_) ==> stepEvidencePermanent(f, releaseRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canReleaseRotationLease(f, rotationId, by_) ==> stepReplacementNeedsActivation(f, "releaseRotationLease", releaseRotationLease(f, rotationId, by_)))
-  ensures (inv(f) ==> canReleaseRotationLease(f, rotationId, by_) ==> stepSignaturesNeedLive(f, "releaseRotationLease", releaseRotationLease(f, rotationId, by_)))
   ensures (inv(f) ==> canReleaseRotationLease(f, rotationId, by_) ==> stepJournalAppendOnly(f, releaseRotationLease(f, rotationId, by_)))
+  ensures (inv(f) ==> canReleaseRotationLease(f, rotationId, by_) ==> stepSignaturesNeedLive(f, "releaseRotationLease", releaseRotationLease(f, rotationId, by_)))
 {
   hide *;
   if inv(f) && canReleaseRotationLease(f, rotationId, by_) {
@@ -2263,32 +2287,32 @@ lemma releaseRotationLease_ensures(f: Fee, rotationId: int, by_: fees__runtime_S
 
 lemma recordScan_ensures(f: Fee, runId: int, scan: ExpiryScan, by_: fees__runtime_Sender)
   ensures (inv(f) ==> canRecordScan(f, runId, scan, by_) ==> alwaysLeaseIdentity(recordScan(f, runId, scan, by_)))
-  ensures (inv(f) ==> canRecordScan(f, runId, scan, by_) ==> alwaysRotationOnlyOnSolana(recordScan(f, runId, scan, by_)))
   ensures (inv(f) ==> canRecordScan(f, runId, scan, by_) ==> alwaysRotationExcludesRuns(recordScan(f, runId, scan, by_)))
+  ensures (inv(f) ==> canRecordScan(f, runId, scan, by_) ==> alwaysRotationOnlyOnSolana(recordScan(f, runId, scan, by_)))
   ensures (inv(f) ==> canRecordScan(f, runId, scan, by_) ==> alwaysRuntimeSound(recordScan(f, runId, scan, by_)))
   ensures (inv(f) ==> canRecordScan(f, runId, scan, by_) ==> alwaysHoldingsIdentity(recordScan(f, runId, scan, by_)))
   ensures (inv(f) ==> canRecordScan(f, runId, scan, by_) ==> alwaysTopUpsNeverSold(recordScan(f, runId, scan, by_)))
   ensures (inv(f) ==> canRecordScan(f, runId, scan, by_) ==> alwaysAccrualFromVault(recordScan(f, runId, scan, by_)))
-  ensures (inv(f) ==> canRecordScan(f, runId, scan, by_) ==> alwaysRunValueBounded(recordScan(f, runId, scan, by_)))
   ensures (inv(f) ==> canRecordScan(f, runId, scan, by_) ==> alwaysNotConvertedRetained(recordScan(f, runId, scan, by_)))
-  ensures (inv(f) ==> canRecordScan(f, runId, scan, by_) ==> alwaysOpenSendHeld(recordScan(f, runId, scan, by_)))
-  ensures (inv(f) ==> canRecordScan(f, runId, scan, by_) ==> alwaysSignedRowsAttributed(recordScan(f, runId, scan, by_)))
+  ensures (inv(f) ==> canRecordScan(f, runId, scan, by_) ==> alwaysRunValueBounded(recordScan(f, runId, scan, by_)))
   ensures (inv(f) ==> canRecordScan(f, runId, scan, by_) ==> alwaysLiabilityWithinDay(recordScan(f, runId, scan, by_)))
   ensures (inv(f) ==> canRecordScan(f, runId, scan, by_) ==> alwaysReservationsWithinTransaction(recordScan(f, runId, scan, by_)))
   ensures (inv(f) ==> canRecordScan(f, runId, scan, by_) ==> alwaysOneOpenSend(recordScan(f, runId, scan, by_)))
-  ensures (inv(f) ==> canRecordScan(f, runId, scan, by_) ==> alwaysClaimsFromReceipts(recordScan(f, runId, scan, by_)))
+  ensures (inv(f) ==> canRecordScan(f, runId, scan, by_) ==> alwaysOpenSendHeld(recordScan(f, runId, scan, by_)))
+  ensures (inv(f) ==> canRecordScan(f, runId, scan, by_) ==> alwaysSignedRowsAttributed(recordScan(f, runId, scan, by_)))
   ensures (inv(f) ==> canRecordScan(f, runId, scan, by_) ==> alwaysOutputFromReceipts(recordScan(f, runId, scan, by_)))
+  ensures (inv(f) ==> canRecordScan(f, runId, scan, by_) ==> alwaysClaimsFromReceipts(recordScan(f, runId, scan, by_)))
   ensures (inv(f) ==> canRecordScan(f, runId, scan, by_) ==> alwaysExpiryProven(recordScan(f, runId, scan, by_)))
   ensures (inv(f) ==> canRecordScan(f, runId, scan, by_) ==> alwaysAttemptsKeepContent(recordScan(f, runId, scan, by_)))
-  ensures (inv(f) ==> canRecordScan(f, runId, scan, by_) ==> alwaysDryRowsNeverSign(recordScan(f, runId, scan, by_)))
   ensures (inv(f) ==> canRecordScan(f, runId, scan, by_) ==> alwaysRowIdentity(recordScan(f, runId, scan, by_)))
+  ensures (inv(f) ==> canRecordScan(f, runId, scan, by_) ==> alwaysDryRowsNeverSign(recordScan(f, runId, scan, by_)))
   ensures (inv(f) ==> canRecordScan(f, runId, scan, by_) ==> stepStaleRunCannotSign(f, "recordScan", recordScan(f, runId, scan, by_)))
   ensures (inv(f) ==> canRecordScan(f, runId, scan, by_) ==> stepRotationBlocksRuns(f, "recordScan", recordScan(f, runId, scan, by_)))
   ensures (inv(f) ==> canRecordScan(f, runId, scan, by_) ==> stepRotationOnlyWhenQuiet(f, "recordScan", recordScan(f, runId, scan, by_)))
   ensures (inv(f) ==> canRecordScan(f, runId, scan, by_) ==> stepEvidencePermanent(f, recordScan(f, runId, scan, by_)))
   ensures (inv(f) ==> canRecordScan(f, runId, scan, by_) ==> stepReplacementNeedsActivation(f, "recordScan", recordScan(f, runId, scan, by_)))
-  ensures (inv(f) ==> canRecordScan(f, runId, scan, by_) ==> stepSignaturesNeedLive(f, "recordScan", recordScan(f, runId, scan, by_)))
   ensures (inv(f) ==> canRecordScan(f, runId, scan, by_) ==> stepJournalAppendOnly(f, recordScan(f, runId, scan, by_)))
+  ensures (inv(f) ==> canRecordScan(f, runId, scan, by_) ==> stepSignaturesNeedLive(f, "recordScan", recordScan(f, runId, scan, by_)))
 {
   hide *;
   if inv(f) && canRecordScan(f, runId, scan, by_) {
@@ -2306,32 +2330,32 @@ lemma recordScan_ensures(f: Fee, runId: int, scan: ExpiryScan, by_: fees__runtim
 
 lemma registerVault_ensures(f: Fee, reviewed: ReviewedVault, by_: fees__runtime_Sender)
   ensures (inv(f) ==> canRegisterVault(f, reviewed, by_) ==> alwaysLeaseIdentity(registerVault(f, reviewed, by_)))
-  ensures (inv(f) ==> canRegisterVault(f, reviewed, by_) ==> alwaysRotationOnlyOnSolana(registerVault(f, reviewed, by_)))
   ensures (inv(f) ==> canRegisterVault(f, reviewed, by_) ==> alwaysRotationExcludesRuns(registerVault(f, reviewed, by_)))
+  ensures (inv(f) ==> canRegisterVault(f, reviewed, by_) ==> alwaysRotationOnlyOnSolana(registerVault(f, reviewed, by_)))
   ensures (inv(f) ==> canRegisterVault(f, reviewed, by_) ==> alwaysRuntimeSound(registerVault(f, reviewed, by_)))
   ensures (inv(f) ==> canRegisterVault(f, reviewed, by_) ==> alwaysHoldingsIdentity(registerVault(f, reviewed, by_)))
   ensures (inv(f) ==> canRegisterVault(f, reviewed, by_) ==> alwaysTopUpsNeverSold(registerVault(f, reviewed, by_)))
   ensures (inv(f) ==> canRegisterVault(f, reviewed, by_) ==> alwaysAccrualFromVault(registerVault(f, reviewed, by_)))
-  ensures (inv(f) ==> canRegisterVault(f, reviewed, by_) ==> alwaysRunValueBounded(registerVault(f, reviewed, by_)))
   ensures (inv(f) ==> canRegisterVault(f, reviewed, by_) ==> alwaysNotConvertedRetained(registerVault(f, reviewed, by_)))
-  ensures (inv(f) ==> canRegisterVault(f, reviewed, by_) ==> alwaysOpenSendHeld(registerVault(f, reviewed, by_)))
-  ensures (inv(f) ==> canRegisterVault(f, reviewed, by_) ==> alwaysSignedRowsAttributed(registerVault(f, reviewed, by_)))
+  ensures (inv(f) ==> canRegisterVault(f, reviewed, by_) ==> alwaysRunValueBounded(registerVault(f, reviewed, by_)))
   ensures (inv(f) ==> canRegisterVault(f, reviewed, by_) ==> alwaysLiabilityWithinDay(registerVault(f, reviewed, by_)))
   ensures (inv(f) ==> canRegisterVault(f, reviewed, by_) ==> alwaysReservationsWithinTransaction(registerVault(f, reviewed, by_)))
   ensures (inv(f) ==> canRegisterVault(f, reviewed, by_) ==> alwaysOneOpenSend(registerVault(f, reviewed, by_)))
-  ensures (inv(f) ==> canRegisterVault(f, reviewed, by_) ==> alwaysClaimsFromReceipts(registerVault(f, reviewed, by_)))
+  ensures (inv(f) ==> canRegisterVault(f, reviewed, by_) ==> alwaysOpenSendHeld(registerVault(f, reviewed, by_)))
+  ensures (inv(f) ==> canRegisterVault(f, reviewed, by_) ==> alwaysSignedRowsAttributed(registerVault(f, reviewed, by_)))
   ensures (inv(f) ==> canRegisterVault(f, reviewed, by_) ==> alwaysOutputFromReceipts(registerVault(f, reviewed, by_)))
+  ensures (inv(f) ==> canRegisterVault(f, reviewed, by_) ==> alwaysClaimsFromReceipts(registerVault(f, reviewed, by_)))
   ensures (inv(f) ==> canRegisterVault(f, reviewed, by_) ==> alwaysExpiryProven(registerVault(f, reviewed, by_)))
   ensures (inv(f) ==> canRegisterVault(f, reviewed, by_) ==> alwaysAttemptsKeepContent(registerVault(f, reviewed, by_)))
-  ensures (inv(f) ==> canRegisterVault(f, reviewed, by_) ==> alwaysDryRowsNeverSign(registerVault(f, reviewed, by_)))
   ensures (inv(f) ==> canRegisterVault(f, reviewed, by_) ==> alwaysRowIdentity(registerVault(f, reviewed, by_)))
+  ensures (inv(f) ==> canRegisterVault(f, reviewed, by_) ==> alwaysDryRowsNeverSign(registerVault(f, reviewed, by_)))
   ensures (inv(f) ==> canRegisterVault(f, reviewed, by_) ==> stepStaleRunCannotSign(f, "registerVault", registerVault(f, reviewed, by_)))
   ensures (inv(f) ==> canRegisterVault(f, reviewed, by_) ==> stepRotationBlocksRuns(f, "registerVault", registerVault(f, reviewed, by_)))
   ensures (inv(f) ==> canRegisterVault(f, reviewed, by_) ==> stepRotationOnlyWhenQuiet(f, "registerVault", registerVault(f, reviewed, by_)))
   ensures (inv(f) ==> canRegisterVault(f, reviewed, by_) ==> stepEvidencePermanent(f, registerVault(f, reviewed, by_)))
   ensures (inv(f) ==> canRegisterVault(f, reviewed, by_) ==> stepReplacementNeedsActivation(f, "registerVault", registerVault(f, reviewed, by_)))
-  ensures (inv(f) ==> canRegisterVault(f, reviewed, by_) ==> stepSignaturesNeedLive(f, "registerVault", registerVault(f, reviewed, by_)))
   ensures (inv(f) ==> canRegisterVault(f, reviewed, by_) ==> stepJournalAppendOnly(f, registerVault(f, reviewed, by_)))
+  ensures (inv(f) ==> canRegisterVault(f, reviewed, by_) ==> stepSignaturesNeedLive(f, "registerVault", registerVault(f, reviewed, by_)))
 {
   hide *;
   if inv(f) && canRegisterVault(f, reviewed, by_) {
@@ -2339,10 +2363,10 @@ lemma registerVault_ensures(f: Fee, reviewed: ReviewedVault, by_: fees__runtime_
     var after := registerVault(f, reviewed, by_);
     PreserveRowsAndGasUnchanged(f, after);
     PreserveStepsOther(f, "registerVault", after);
-    assert alwaysHoldingsIdentity(after) by { reveal alwaysHoldingsIdentity, holding, validToken; }
+    assert alwaysHoldingsIdentity(after) by { reveal alwaysHoldingsIdentity, holding, validToken, nthOr1_fees__conversion; }
     assert alwaysTopUpsNeverSold(after) by { reveal alwaysTopUpsNeverSold, openAmount; }
     assert alwaysAccrualFromVault(after) by { reveal alwaysAccrualFromVault, openClaims; }
-    assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding; }
+    assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding, nthOr1_fees__conversion; }
     assert alwaysOneOpenSend(after) by { reveal alwaysOneOpenSend, openRows; }
     assert alwaysClaimsFromReceipts(after) by { reveal alwaysClaimsFromReceipts; }
     assert alwaysOutputFromReceipts(after) by { reveal alwaysOutputFromReceipts, finalizedOutput; }
@@ -2351,32 +2375,32 @@ lemma registerVault_ensures(f: Fee, reviewed: ReviewedVault, by_: fees__runtime_
 
 lemma addToken_ensures(f: Fee, asset: HoldingKind, by_: fees__runtime_Sender)
   ensures (inv(f) ==> canAddToken(f, asset, by_) ==> alwaysLeaseIdentity(addToken(f, asset, by_)))
-  ensures (inv(f) ==> canAddToken(f, asset, by_) ==> alwaysRotationOnlyOnSolana(addToken(f, asset, by_)))
   ensures (inv(f) ==> canAddToken(f, asset, by_) ==> alwaysRotationExcludesRuns(addToken(f, asset, by_)))
+  ensures (inv(f) ==> canAddToken(f, asset, by_) ==> alwaysRotationOnlyOnSolana(addToken(f, asset, by_)))
   ensures (inv(f) ==> canAddToken(f, asset, by_) ==> alwaysRuntimeSound(addToken(f, asset, by_)))
   ensures (inv(f) ==> canAddToken(f, asset, by_) ==> alwaysHoldingsIdentity(addToken(f, asset, by_)))
   ensures (inv(f) ==> canAddToken(f, asset, by_) ==> alwaysTopUpsNeverSold(addToken(f, asset, by_)))
   ensures (inv(f) ==> canAddToken(f, asset, by_) ==> alwaysAccrualFromVault(addToken(f, asset, by_)))
-  ensures (inv(f) ==> canAddToken(f, asset, by_) ==> alwaysRunValueBounded(addToken(f, asset, by_)))
   ensures (inv(f) ==> canAddToken(f, asset, by_) ==> alwaysNotConvertedRetained(addToken(f, asset, by_)))
-  ensures (inv(f) ==> canAddToken(f, asset, by_) ==> alwaysOpenSendHeld(addToken(f, asset, by_)))
-  ensures (inv(f) ==> canAddToken(f, asset, by_) ==> alwaysSignedRowsAttributed(addToken(f, asset, by_)))
+  ensures (inv(f) ==> canAddToken(f, asset, by_) ==> alwaysRunValueBounded(addToken(f, asset, by_)))
   ensures (inv(f) ==> canAddToken(f, asset, by_) ==> alwaysLiabilityWithinDay(addToken(f, asset, by_)))
   ensures (inv(f) ==> canAddToken(f, asset, by_) ==> alwaysReservationsWithinTransaction(addToken(f, asset, by_)))
   ensures (inv(f) ==> canAddToken(f, asset, by_) ==> alwaysOneOpenSend(addToken(f, asset, by_)))
-  ensures (inv(f) ==> canAddToken(f, asset, by_) ==> alwaysClaimsFromReceipts(addToken(f, asset, by_)))
+  ensures (inv(f) ==> canAddToken(f, asset, by_) ==> alwaysOpenSendHeld(addToken(f, asset, by_)))
+  ensures (inv(f) ==> canAddToken(f, asset, by_) ==> alwaysSignedRowsAttributed(addToken(f, asset, by_)))
   ensures (inv(f) ==> canAddToken(f, asset, by_) ==> alwaysOutputFromReceipts(addToken(f, asset, by_)))
+  ensures (inv(f) ==> canAddToken(f, asset, by_) ==> alwaysClaimsFromReceipts(addToken(f, asset, by_)))
   ensures (inv(f) ==> canAddToken(f, asset, by_) ==> alwaysExpiryProven(addToken(f, asset, by_)))
   ensures (inv(f) ==> canAddToken(f, asset, by_) ==> alwaysAttemptsKeepContent(addToken(f, asset, by_)))
-  ensures (inv(f) ==> canAddToken(f, asset, by_) ==> alwaysDryRowsNeverSign(addToken(f, asset, by_)))
   ensures (inv(f) ==> canAddToken(f, asset, by_) ==> alwaysRowIdentity(addToken(f, asset, by_)))
+  ensures (inv(f) ==> canAddToken(f, asset, by_) ==> alwaysDryRowsNeverSign(addToken(f, asset, by_)))
   ensures (inv(f) ==> canAddToken(f, asset, by_) ==> stepStaleRunCannotSign(f, "addToken", addToken(f, asset, by_)))
   ensures (inv(f) ==> canAddToken(f, asset, by_) ==> stepRotationBlocksRuns(f, "addToken", addToken(f, asset, by_)))
   ensures (inv(f) ==> canAddToken(f, asset, by_) ==> stepRotationOnlyWhenQuiet(f, "addToken", addToken(f, asset, by_)))
   ensures (inv(f) ==> canAddToken(f, asset, by_) ==> stepEvidencePermanent(f, addToken(f, asset, by_)))
   ensures (inv(f) ==> canAddToken(f, asset, by_) ==> stepReplacementNeedsActivation(f, "addToken", addToken(f, asset, by_)))
-  ensures (inv(f) ==> canAddToken(f, asset, by_) ==> stepSignaturesNeedLive(f, "addToken", addToken(f, asset, by_)))
   ensures (inv(f) ==> canAddToken(f, asset, by_) ==> stepJournalAppendOnly(f, addToken(f, asset, by_)))
+  ensures (inv(f) ==> canAddToken(f, asset, by_) ==> stepSignaturesNeedLive(f, "addToken", addToken(f, asset, by_)))
 {
   hide *;
   if inv(f) && canAddToken(f, asset, by_) {
@@ -2390,7 +2414,7 @@ lemma addToken_ensures(f: Fee, asset: HoldingKind, by_: fees__runtime_Sender)
       reveal alwaysHoldingsIdentity, validToken;
     }
     assert alwaysHoldingsIdentity(after) by {
-      reveal alwaysHoldingsIdentity, holding, validToken;
+      reveal alwaysHoldingsIdentity, holding, validToken, nthOr1_fees__conversion;
       HoldingsIdsEquiv(f.holdings, 0);
       HoldingsIdsEquiv(after.holdings, 0);
     }
@@ -2408,7 +2432,7 @@ lemma addToken_ensures(f: Fee, asset: HoldingKind, by_: fees__runtime_Sender)
     }
     assert alwaysTopUpsNeverSold(after) by { reveal alwaysTopUpsNeverSold, openAmount; }
     assert alwaysAccrualFromVault(after) by { reveal alwaysAccrualFromVault, openClaims; }
-    assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding; }
+    assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding, nthOr1_fees__conversion; }
     assert alwaysOneOpenSend(after) by { reveal alwaysOneOpenSend, openRows; }
     assert alwaysClaimsFromReceipts(after) by {
       reveal alwaysClaimsFromReceipts;
@@ -2430,32 +2454,32 @@ lemma addToken_ensures(f: Fee, asset: HoldingKind, by_: fees__runtime_Sender)
 
 lemma receiveFee_ensures(f: Fee, transfer: FinalizedTransfer, by_: fees__runtime_Sender)
   ensures (inv(f) ==> canReceiveFee(f, transfer, by_) ==> alwaysLeaseIdentity(receiveFee(f, transfer, by_)))
-  ensures (inv(f) ==> canReceiveFee(f, transfer, by_) ==> alwaysRotationOnlyOnSolana(receiveFee(f, transfer, by_)))
   ensures (inv(f) ==> canReceiveFee(f, transfer, by_) ==> alwaysRotationExcludesRuns(receiveFee(f, transfer, by_)))
+  ensures (inv(f) ==> canReceiveFee(f, transfer, by_) ==> alwaysRotationOnlyOnSolana(receiveFee(f, transfer, by_)))
   ensures (inv(f) ==> canReceiveFee(f, transfer, by_) ==> alwaysRuntimeSound(receiveFee(f, transfer, by_)))
   ensures (inv(f) ==> canReceiveFee(f, transfer, by_) ==> alwaysHoldingsIdentity(receiveFee(f, transfer, by_)))
   ensures (inv(f) ==> canReceiveFee(f, transfer, by_) ==> alwaysTopUpsNeverSold(receiveFee(f, transfer, by_)))
   ensures (inv(f) ==> canReceiveFee(f, transfer, by_) ==> alwaysAccrualFromVault(receiveFee(f, transfer, by_)))
-  ensures (inv(f) ==> canReceiveFee(f, transfer, by_) ==> alwaysRunValueBounded(receiveFee(f, transfer, by_)))
   ensures (inv(f) ==> canReceiveFee(f, transfer, by_) ==> alwaysNotConvertedRetained(receiveFee(f, transfer, by_)))
-  ensures (inv(f) ==> canReceiveFee(f, transfer, by_) ==> alwaysOpenSendHeld(receiveFee(f, transfer, by_)))
-  ensures (inv(f) ==> canReceiveFee(f, transfer, by_) ==> alwaysSignedRowsAttributed(receiveFee(f, transfer, by_)))
+  ensures (inv(f) ==> canReceiveFee(f, transfer, by_) ==> alwaysRunValueBounded(receiveFee(f, transfer, by_)))
   ensures (inv(f) ==> canReceiveFee(f, transfer, by_) ==> alwaysLiabilityWithinDay(receiveFee(f, transfer, by_)))
   ensures (inv(f) ==> canReceiveFee(f, transfer, by_) ==> alwaysReservationsWithinTransaction(receiveFee(f, transfer, by_)))
   ensures (inv(f) ==> canReceiveFee(f, transfer, by_) ==> alwaysOneOpenSend(receiveFee(f, transfer, by_)))
-  ensures (inv(f) ==> canReceiveFee(f, transfer, by_) ==> alwaysClaimsFromReceipts(receiveFee(f, transfer, by_)))
+  ensures (inv(f) ==> canReceiveFee(f, transfer, by_) ==> alwaysOpenSendHeld(receiveFee(f, transfer, by_)))
+  ensures (inv(f) ==> canReceiveFee(f, transfer, by_) ==> alwaysSignedRowsAttributed(receiveFee(f, transfer, by_)))
   ensures (inv(f) ==> canReceiveFee(f, transfer, by_) ==> alwaysOutputFromReceipts(receiveFee(f, transfer, by_)))
+  ensures (inv(f) ==> canReceiveFee(f, transfer, by_) ==> alwaysClaimsFromReceipts(receiveFee(f, transfer, by_)))
   ensures (inv(f) ==> canReceiveFee(f, transfer, by_) ==> alwaysExpiryProven(receiveFee(f, transfer, by_)))
   ensures (inv(f) ==> canReceiveFee(f, transfer, by_) ==> alwaysAttemptsKeepContent(receiveFee(f, transfer, by_)))
-  ensures (inv(f) ==> canReceiveFee(f, transfer, by_) ==> alwaysDryRowsNeverSign(receiveFee(f, transfer, by_)))
   ensures (inv(f) ==> canReceiveFee(f, transfer, by_) ==> alwaysRowIdentity(receiveFee(f, transfer, by_)))
+  ensures (inv(f) ==> canReceiveFee(f, transfer, by_) ==> alwaysDryRowsNeverSign(receiveFee(f, transfer, by_)))
   ensures (inv(f) ==> canReceiveFee(f, transfer, by_) ==> stepStaleRunCannotSign(f, "receiveFee", receiveFee(f, transfer, by_)))
   ensures (inv(f) ==> canReceiveFee(f, transfer, by_) ==> stepRotationBlocksRuns(f, "receiveFee", receiveFee(f, transfer, by_)))
   ensures (inv(f) ==> canReceiveFee(f, transfer, by_) ==> stepRotationOnlyWhenQuiet(f, "receiveFee", receiveFee(f, transfer, by_)))
   ensures (inv(f) ==> canReceiveFee(f, transfer, by_) ==> stepEvidencePermanent(f, receiveFee(f, transfer, by_)))
   ensures (inv(f) ==> canReceiveFee(f, transfer, by_) ==> stepReplacementNeedsActivation(f, "receiveFee", receiveFee(f, transfer, by_)))
-  ensures (inv(f) ==> canReceiveFee(f, transfer, by_) ==> stepSignaturesNeedLive(f, "receiveFee", receiveFee(f, transfer, by_)))
   ensures (inv(f) ==> canReceiveFee(f, transfer, by_) ==> stepJournalAppendOnly(f, receiveFee(f, transfer, by_)))
+  ensures (inv(f) ==> canReceiveFee(f, transfer, by_) ==> stepSignaturesNeedLive(f, "receiveFee", receiveFee(f, transfer, by_)))
 {
   hide *;
   if inv(f) && canReceiveFee(f, transfer, by_) {
@@ -2464,16 +2488,16 @@ lemma receiveFee_ensures(f: Fee, transfer: FinalizedTransfer, by_: fees__runtime
     var h0 := holding(f, transfer.token);
     var h1 := h0.(balance := (h0.balance + transfer.amount), feeIncome := (h0.feeIncome + transfer.amount));
     assert h0 == f.holdings[transfer.token - 1] && h0 in f.holdings && h0.token == transfer.token by {
-      reveal alwaysHoldingsIdentity, holding, validToken;
+      reveal alwaysHoldingsIdentity, holding, validToken, nthOr1_fees__conversion;
       HoldingsIdsEquiv(f.holdings, 0);
     }
     WithHoldingShape(f, transfer.token, h1);
     PreserveRowsAndGasUnchanged(f, after);
     PreserveStepsOther(f, "receiveFee", after);
-    assert alwaysHoldingsIdentity(after) by { reveal alwaysHoldingsIdentity, holding, validToken; }
+    assert alwaysHoldingsIdentity(after) by { reveal alwaysHoldingsIdentity, holding, validToken, nthOr1_fees__conversion; }
     assert alwaysTopUpsNeverSold(after) by { reveal alwaysTopUpsNeverSold, openAmount; }
     assert alwaysAccrualFromVault(after) by { reveal alwaysAccrualFromVault, openClaims; }
-    assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding; }
+    assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding, nthOr1_fees__conversion; }
     assert alwaysOneOpenSend(after) by { reveal alwaysOneOpenSend, openRows; }
     assert alwaysClaimsFromReceipts(after) by { reveal alwaysClaimsFromReceipts; }
     assert alwaysOutputFromReceipts(after) by { reveal alwaysOutputFromReceipts, finalizedOutput; }
@@ -2482,32 +2506,32 @@ lemma receiveFee_ensures(f: Fee, transfer: FinalizedTransfer, by_: fees__runtime
 
 lemma receiveTopUp_ensures(f: Fee, token: int, amount: int, by_: fees__runtime_Sender)
   ensures (inv(f) ==> canReceiveTopUp(f, token, amount, by_) ==> alwaysLeaseIdentity(receiveTopUp(f, token, amount, by_)))
-  ensures (inv(f) ==> canReceiveTopUp(f, token, amount, by_) ==> alwaysRotationOnlyOnSolana(receiveTopUp(f, token, amount, by_)))
   ensures (inv(f) ==> canReceiveTopUp(f, token, amount, by_) ==> alwaysRotationExcludesRuns(receiveTopUp(f, token, amount, by_)))
+  ensures (inv(f) ==> canReceiveTopUp(f, token, amount, by_) ==> alwaysRotationOnlyOnSolana(receiveTopUp(f, token, amount, by_)))
   ensures (inv(f) ==> canReceiveTopUp(f, token, amount, by_) ==> alwaysRuntimeSound(receiveTopUp(f, token, amount, by_)))
   ensures (inv(f) ==> canReceiveTopUp(f, token, amount, by_) ==> alwaysHoldingsIdentity(receiveTopUp(f, token, amount, by_)))
   ensures (inv(f) ==> canReceiveTopUp(f, token, amount, by_) ==> alwaysTopUpsNeverSold(receiveTopUp(f, token, amount, by_)))
   ensures (inv(f) ==> canReceiveTopUp(f, token, amount, by_) ==> alwaysAccrualFromVault(receiveTopUp(f, token, amount, by_)))
-  ensures (inv(f) ==> canReceiveTopUp(f, token, amount, by_) ==> alwaysRunValueBounded(receiveTopUp(f, token, amount, by_)))
   ensures (inv(f) ==> canReceiveTopUp(f, token, amount, by_) ==> alwaysNotConvertedRetained(receiveTopUp(f, token, amount, by_)))
-  ensures (inv(f) ==> canReceiveTopUp(f, token, amount, by_) ==> alwaysOpenSendHeld(receiveTopUp(f, token, amount, by_)))
-  ensures (inv(f) ==> canReceiveTopUp(f, token, amount, by_) ==> alwaysSignedRowsAttributed(receiveTopUp(f, token, amount, by_)))
+  ensures (inv(f) ==> canReceiveTopUp(f, token, amount, by_) ==> alwaysRunValueBounded(receiveTopUp(f, token, amount, by_)))
   ensures (inv(f) ==> canReceiveTopUp(f, token, amount, by_) ==> alwaysLiabilityWithinDay(receiveTopUp(f, token, amount, by_)))
   ensures (inv(f) ==> canReceiveTopUp(f, token, amount, by_) ==> alwaysReservationsWithinTransaction(receiveTopUp(f, token, amount, by_)))
   ensures (inv(f) ==> canReceiveTopUp(f, token, amount, by_) ==> alwaysOneOpenSend(receiveTopUp(f, token, amount, by_)))
-  ensures (inv(f) ==> canReceiveTopUp(f, token, amount, by_) ==> alwaysClaimsFromReceipts(receiveTopUp(f, token, amount, by_)))
+  ensures (inv(f) ==> canReceiveTopUp(f, token, amount, by_) ==> alwaysOpenSendHeld(receiveTopUp(f, token, amount, by_)))
+  ensures (inv(f) ==> canReceiveTopUp(f, token, amount, by_) ==> alwaysSignedRowsAttributed(receiveTopUp(f, token, amount, by_)))
   ensures (inv(f) ==> canReceiveTopUp(f, token, amount, by_) ==> alwaysOutputFromReceipts(receiveTopUp(f, token, amount, by_)))
+  ensures (inv(f) ==> canReceiveTopUp(f, token, amount, by_) ==> alwaysClaimsFromReceipts(receiveTopUp(f, token, amount, by_)))
   ensures (inv(f) ==> canReceiveTopUp(f, token, amount, by_) ==> alwaysExpiryProven(receiveTopUp(f, token, amount, by_)))
   ensures (inv(f) ==> canReceiveTopUp(f, token, amount, by_) ==> alwaysAttemptsKeepContent(receiveTopUp(f, token, amount, by_)))
-  ensures (inv(f) ==> canReceiveTopUp(f, token, amount, by_) ==> alwaysDryRowsNeverSign(receiveTopUp(f, token, amount, by_)))
   ensures (inv(f) ==> canReceiveTopUp(f, token, amount, by_) ==> alwaysRowIdentity(receiveTopUp(f, token, amount, by_)))
+  ensures (inv(f) ==> canReceiveTopUp(f, token, amount, by_) ==> alwaysDryRowsNeverSign(receiveTopUp(f, token, amount, by_)))
   ensures (inv(f) ==> canReceiveTopUp(f, token, amount, by_) ==> stepStaleRunCannotSign(f, "receiveTopUp", receiveTopUp(f, token, amount, by_)))
   ensures (inv(f) ==> canReceiveTopUp(f, token, amount, by_) ==> stepRotationBlocksRuns(f, "receiveTopUp", receiveTopUp(f, token, amount, by_)))
   ensures (inv(f) ==> canReceiveTopUp(f, token, amount, by_) ==> stepRotationOnlyWhenQuiet(f, "receiveTopUp", receiveTopUp(f, token, amount, by_)))
   ensures (inv(f) ==> canReceiveTopUp(f, token, amount, by_) ==> stepEvidencePermanent(f, receiveTopUp(f, token, amount, by_)))
   ensures (inv(f) ==> canReceiveTopUp(f, token, amount, by_) ==> stepReplacementNeedsActivation(f, "receiveTopUp", receiveTopUp(f, token, amount, by_)))
-  ensures (inv(f) ==> canReceiveTopUp(f, token, amount, by_) ==> stepSignaturesNeedLive(f, "receiveTopUp", receiveTopUp(f, token, amount, by_)))
   ensures (inv(f) ==> canReceiveTopUp(f, token, amount, by_) ==> stepJournalAppendOnly(f, receiveTopUp(f, token, amount, by_)))
+  ensures (inv(f) ==> canReceiveTopUp(f, token, amount, by_) ==> stepSignaturesNeedLive(f, "receiveTopUp", receiveTopUp(f, token, amount, by_)))
 {
   hide *;
   if inv(f) && canReceiveTopUp(f, token, amount, by_) {
@@ -2516,16 +2540,16 @@ lemma receiveTopUp_ensures(f: Fee, token: int, amount: int, by_: fees__runtime_S
     var h0 := holding(f, token);
     var h1 := h0.(balance := (h0.balance + amount), topUps := (h0.topUps + amount));
     assert h0 == f.holdings[token - 1] && h0 in f.holdings && h0.token == token by {
-      reveal alwaysHoldingsIdentity, holding, validToken;
+      reveal alwaysHoldingsIdentity, holding, validToken, nthOr1_fees__conversion;
       HoldingsIdsEquiv(f.holdings, 0);
     }
     WithHoldingShape(f, token, h1);
     PreserveRowsAndGasUnchanged(f, after);
     PreserveStepsOther(f, "receiveTopUp", after);
-    assert alwaysHoldingsIdentity(after) by { reveal alwaysHoldingsIdentity, holding, validToken; }
+    assert alwaysHoldingsIdentity(after) by { reveal alwaysHoldingsIdentity, holding, validToken, nthOr1_fees__conversion; }
     assert alwaysTopUpsNeverSold(after) by { reveal alwaysTopUpsNeverSold, openAmount; }
     assert alwaysAccrualFromVault(after) by { reveal alwaysAccrualFromVault, openClaims; }
-    assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding; }
+    assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding, nthOr1_fees__conversion; }
     assert alwaysOneOpenSend(after) by { reveal alwaysOneOpenSend, openRows; }
     assert alwaysClaimsFromReceipts(after) by { reveal alwaysClaimsFromReceipts; }
     assert alwaysOutputFromReceipts(after) by { reveal alwaysOutputFromReceipts, finalizedOutput; }
@@ -2534,32 +2558,32 @@ lemma receiveTopUp_ensures(f: Fee, token: int, amount: int, by_: fees__runtime_S
 
 lemma observeBalance_ensures(f: Fee, token: int, balance: int, by_: fees__runtime_Sender)
   ensures (inv(f) ==> canObserveBalance(f, token, balance, by_) ==> alwaysLeaseIdentity(observeBalance(f, token, balance, by_)))
-  ensures (inv(f) ==> canObserveBalance(f, token, balance, by_) ==> alwaysRotationOnlyOnSolana(observeBalance(f, token, balance, by_)))
   ensures (inv(f) ==> canObserveBalance(f, token, balance, by_) ==> alwaysRotationExcludesRuns(observeBalance(f, token, balance, by_)))
+  ensures (inv(f) ==> canObserveBalance(f, token, balance, by_) ==> alwaysRotationOnlyOnSolana(observeBalance(f, token, balance, by_)))
   ensures (inv(f) ==> canObserveBalance(f, token, balance, by_) ==> alwaysRuntimeSound(observeBalance(f, token, balance, by_)))
   ensures (inv(f) ==> canObserveBalance(f, token, balance, by_) ==> alwaysHoldingsIdentity(observeBalance(f, token, balance, by_)))
   ensures (inv(f) ==> canObserveBalance(f, token, balance, by_) ==> alwaysTopUpsNeverSold(observeBalance(f, token, balance, by_)))
   ensures (inv(f) ==> canObserveBalance(f, token, balance, by_) ==> alwaysAccrualFromVault(observeBalance(f, token, balance, by_)))
-  ensures (inv(f) ==> canObserveBalance(f, token, balance, by_) ==> alwaysRunValueBounded(observeBalance(f, token, balance, by_)))
   ensures (inv(f) ==> canObserveBalance(f, token, balance, by_) ==> alwaysNotConvertedRetained(observeBalance(f, token, balance, by_)))
-  ensures (inv(f) ==> canObserveBalance(f, token, balance, by_) ==> alwaysOpenSendHeld(observeBalance(f, token, balance, by_)))
-  ensures (inv(f) ==> canObserveBalance(f, token, balance, by_) ==> alwaysSignedRowsAttributed(observeBalance(f, token, balance, by_)))
+  ensures (inv(f) ==> canObserveBalance(f, token, balance, by_) ==> alwaysRunValueBounded(observeBalance(f, token, balance, by_)))
   ensures (inv(f) ==> canObserveBalance(f, token, balance, by_) ==> alwaysLiabilityWithinDay(observeBalance(f, token, balance, by_)))
   ensures (inv(f) ==> canObserveBalance(f, token, balance, by_) ==> alwaysReservationsWithinTransaction(observeBalance(f, token, balance, by_)))
   ensures (inv(f) ==> canObserveBalance(f, token, balance, by_) ==> alwaysOneOpenSend(observeBalance(f, token, balance, by_)))
-  ensures (inv(f) ==> canObserveBalance(f, token, balance, by_) ==> alwaysClaimsFromReceipts(observeBalance(f, token, balance, by_)))
+  ensures (inv(f) ==> canObserveBalance(f, token, balance, by_) ==> alwaysOpenSendHeld(observeBalance(f, token, balance, by_)))
+  ensures (inv(f) ==> canObserveBalance(f, token, balance, by_) ==> alwaysSignedRowsAttributed(observeBalance(f, token, balance, by_)))
   ensures (inv(f) ==> canObserveBalance(f, token, balance, by_) ==> alwaysOutputFromReceipts(observeBalance(f, token, balance, by_)))
+  ensures (inv(f) ==> canObserveBalance(f, token, balance, by_) ==> alwaysClaimsFromReceipts(observeBalance(f, token, balance, by_)))
   ensures (inv(f) ==> canObserveBalance(f, token, balance, by_) ==> alwaysExpiryProven(observeBalance(f, token, balance, by_)))
   ensures (inv(f) ==> canObserveBalance(f, token, balance, by_) ==> alwaysAttemptsKeepContent(observeBalance(f, token, balance, by_)))
-  ensures (inv(f) ==> canObserveBalance(f, token, balance, by_) ==> alwaysDryRowsNeverSign(observeBalance(f, token, balance, by_)))
   ensures (inv(f) ==> canObserveBalance(f, token, balance, by_) ==> alwaysRowIdentity(observeBalance(f, token, balance, by_)))
+  ensures (inv(f) ==> canObserveBalance(f, token, balance, by_) ==> alwaysDryRowsNeverSign(observeBalance(f, token, balance, by_)))
   ensures (inv(f) ==> canObserveBalance(f, token, balance, by_) ==> stepStaleRunCannotSign(f, "observeBalance", observeBalance(f, token, balance, by_)))
   ensures (inv(f) ==> canObserveBalance(f, token, balance, by_) ==> stepRotationBlocksRuns(f, "observeBalance", observeBalance(f, token, balance, by_)))
   ensures (inv(f) ==> canObserveBalance(f, token, balance, by_) ==> stepRotationOnlyWhenQuiet(f, "observeBalance", observeBalance(f, token, balance, by_)))
   ensures (inv(f) ==> canObserveBalance(f, token, balance, by_) ==> stepEvidencePermanent(f, observeBalance(f, token, balance, by_)))
   ensures (inv(f) ==> canObserveBalance(f, token, balance, by_) ==> stepReplacementNeedsActivation(f, "observeBalance", observeBalance(f, token, balance, by_)))
-  ensures (inv(f) ==> canObserveBalance(f, token, balance, by_) ==> stepSignaturesNeedLive(f, "observeBalance", observeBalance(f, token, balance, by_)))
   ensures (inv(f) ==> canObserveBalance(f, token, balance, by_) ==> stepJournalAppendOnly(f, observeBalance(f, token, balance, by_)))
+  ensures (inv(f) ==> canObserveBalance(f, token, balance, by_) ==> stepSignaturesNeedLive(f, "observeBalance", observeBalance(f, token, balance, by_)))
 {
   hide *;
   if inv(f) && canObserveBalance(f, token, balance, by_) {
@@ -2568,17 +2592,17 @@ lemma observeBalance_ensures(f: Fee, token: int, balance: int, by_: fees__runtim
     var h0 := holding(f, token);
     var h1 := h0.(balance := balance, feeIncome := (if (balance > h0.balance) then ((h0.feeIncome + balance) - h0.balance) else h0.feeIncome));
     assert h0 == f.holdings[token - 1] && h0 in f.holdings && h0.token == token by {
-      reveal alwaysHoldingsIdentity, holding, validToken;
+      reveal alwaysHoldingsIdentity, holding, validToken, nthOr1_fees__conversion;
       HoldingsIdsEquiv(f.holdings, 0);
     }
     OpenRowsZeroImpliesNone(f, token);
     WithHoldingShape(f, token, h1);
     PreserveRowsAndGasUnchanged(f, after);
     PreserveStepsOther(f, "observeBalance", after);
-    assert alwaysHoldingsIdentity(after) by { reveal alwaysHoldingsIdentity, holding, validToken; }
+    assert alwaysHoldingsIdentity(after) by { reveal alwaysHoldingsIdentity, holding, validToken, nthOr1_fees__conversion; }
     assert alwaysTopUpsNeverSold(after) by { reveal alwaysTopUpsNeverSold, openAmount; }
     assert alwaysAccrualFromVault(after) by { reveal alwaysAccrualFromVault, openClaims; }
-    assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding; }
+    assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding, nthOr1_fees__conversion; }
     assert alwaysOneOpenSend(after) by { reveal alwaysOneOpenSend, openRows; }
     assert alwaysClaimsFromReceipts(after) by { reveal alwaysClaimsFromReceipts; }
     assert alwaysOutputFromReceipts(after) by { reveal alwaysOutputFromReceipts, finalizedOutput; }
@@ -2587,32 +2611,32 @@ lemma observeBalance_ensures(f: Fee, token: int, balance: int, by_: fees__runtim
 
 lemma accrue_ensures(f: Fee, accrual: VaultAccrual, by_: fees__runtime_Sender)
   ensures (inv(f) ==> canAccrue(f, accrual, by_) ==> alwaysLeaseIdentity(accrue(f, accrual, by_)))
-  ensures (inv(f) ==> canAccrue(f, accrual, by_) ==> alwaysRotationOnlyOnSolana(accrue(f, accrual, by_)))
   ensures (inv(f) ==> canAccrue(f, accrual, by_) ==> alwaysRotationExcludesRuns(accrue(f, accrual, by_)))
+  ensures (inv(f) ==> canAccrue(f, accrual, by_) ==> alwaysRotationOnlyOnSolana(accrue(f, accrual, by_)))
   ensures (inv(f) ==> canAccrue(f, accrual, by_) ==> alwaysRuntimeSound(accrue(f, accrual, by_)))
   ensures (inv(f) ==> canAccrue(f, accrual, by_) ==> alwaysHoldingsIdentity(accrue(f, accrual, by_)))
   ensures (inv(f) ==> canAccrue(f, accrual, by_) ==> alwaysTopUpsNeverSold(accrue(f, accrual, by_)))
   ensures (inv(f) ==> canAccrue(f, accrual, by_) ==> alwaysAccrualFromVault(accrue(f, accrual, by_)))
-  ensures (inv(f) ==> canAccrue(f, accrual, by_) ==> alwaysRunValueBounded(accrue(f, accrual, by_)))
   ensures (inv(f) ==> canAccrue(f, accrual, by_) ==> alwaysNotConvertedRetained(accrue(f, accrual, by_)))
-  ensures (inv(f) ==> canAccrue(f, accrual, by_) ==> alwaysOpenSendHeld(accrue(f, accrual, by_)))
-  ensures (inv(f) ==> canAccrue(f, accrual, by_) ==> alwaysSignedRowsAttributed(accrue(f, accrual, by_)))
+  ensures (inv(f) ==> canAccrue(f, accrual, by_) ==> alwaysRunValueBounded(accrue(f, accrual, by_)))
   ensures (inv(f) ==> canAccrue(f, accrual, by_) ==> alwaysLiabilityWithinDay(accrue(f, accrual, by_)))
   ensures (inv(f) ==> canAccrue(f, accrual, by_) ==> alwaysReservationsWithinTransaction(accrue(f, accrual, by_)))
   ensures (inv(f) ==> canAccrue(f, accrual, by_) ==> alwaysOneOpenSend(accrue(f, accrual, by_)))
-  ensures (inv(f) ==> canAccrue(f, accrual, by_) ==> alwaysClaimsFromReceipts(accrue(f, accrual, by_)))
+  ensures (inv(f) ==> canAccrue(f, accrual, by_) ==> alwaysOpenSendHeld(accrue(f, accrual, by_)))
+  ensures (inv(f) ==> canAccrue(f, accrual, by_) ==> alwaysSignedRowsAttributed(accrue(f, accrual, by_)))
   ensures (inv(f) ==> canAccrue(f, accrual, by_) ==> alwaysOutputFromReceipts(accrue(f, accrual, by_)))
+  ensures (inv(f) ==> canAccrue(f, accrual, by_) ==> alwaysClaimsFromReceipts(accrue(f, accrual, by_)))
   ensures (inv(f) ==> canAccrue(f, accrual, by_) ==> alwaysExpiryProven(accrue(f, accrual, by_)))
   ensures (inv(f) ==> canAccrue(f, accrual, by_) ==> alwaysAttemptsKeepContent(accrue(f, accrual, by_)))
-  ensures (inv(f) ==> canAccrue(f, accrual, by_) ==> alwaysDryRowsNeverSign(accrue(f, accrual, by_)))
   ensures (inv(f) ==> canAccrue(f, accrual, by_) ==> alwaysRowIdentity(accrue(f, accrual, by_)))
+  ensures (inv(f) ==> canAccrue(f, accrual, by_) ==> alwaysDryRowsNeverSign(accrue(f, accrual, by_)))
   ensures (inv(f) ==> canAccrue(f, accrual, by_) ==> stepStaleRunCannotSign(f, "accrue", accrue(f, accrual, by_)))
   ensures (inv(f) ==> canAccrue(f, accrual, by_) ==> stepRotationBlocksRuns(f, "accrue", accrue(f, accrual, by_)))
   ensures (inv(f) ==> canAccrue(f, accrual, by_) ==> stepRotationOnlyWhenQuiet(f, "accrue", accrue(f, accrual, by_)))
   ensures (inv(f) ==> canAccrue(f, accrual, by_) ==> stepEvidencePermanent(f, accrue(f, accrual, by_)))
   ensures (inv(f) ==> canAccrue(f, accrual, by_) ==> stepReplacementNeedsActivation(f, "accrue", accrue(f, accrual, by_)))
-  ensures (inv(f) ==> canAccrue(f, accrual, by_) ==> stepSignaturesNeedLive(f, "accrue", accrue(f, accrual, by_)))
   ensures (inv(f) ==> canAccrue(f, accrual, by_) ==> stepJournalAppendOnly(f, accrue(f, accrual, by_)))
+  ensures (inv(f) ==> canAccrue(f, accrual, by_) ==> stepSignaturesNeedLive(f, "accrue", accrue(f, accrual, by_)))
 {
   hide *;
   if inv(f) && canAccrue(f, accrual, by_) {
@@ -2627,16 +2651,16 @@ lemma accrue_ensures(f: Fee, accrual: VaultAccrual, by_: fees__runtime_Sender)
     var h0 := holding(f, v.token);
     var h1 := h0.(accrued := accrual.accrued, vaultObserved := accrual.accrued, vault := v.vault);
     assert h0 == f.holdings[v.token - 1] && h0 in f.holdings && h0.token == v.token by {
-      reveal alwaysHoldingsIdentity, holding, validToken;
+      reveal alwaysHoldingsIdentity, holding, validToken, nthOr1_fees__conversion;
       HoldingsIdsEquiv(f.holdings, 0);
     }
     WithHoldingShape(f, v.token, h1);
     PreserveRowsAndGasUnchanged(f, after);
     PreserveStepsOther(f, "accrue", after);
-    assert alwaysHoldingsIdentity(after) by { reveal alwaysHoldingsIdentity, holding, validToken; }
+    assert alwaysHoldingsIdentity(after) by { reveal alwaysHoldingsIdentity, holding, validToken, nthOr1_fees__conversion; }
     assert alwaysTopUpsNeverSold(after) by { reveal alwaysTopUpsNeverSold, openAmount; }
     assert alwaysAccrualFromVault(after) by { reveal alwaysAccrualFromVault, openClaims; }
-    assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding; }
+    assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding, nthOr1_fees__conversion; }
     assert alwaysOneOpenSend(after) by { reveal alwaysOneOpenSend, openRows; }
     assert alwaysClaimsFromReceipts(after) by { reveal alwaysClaimsFromReceipts; }
     assert alwaysOutputFromReceipts(after) by { reveal alwaysOutputFromReceipts, finalizedOutput; }
@@ -2645,32 +2669,32 @@ lemma accrue_ensures(f: Fee, accrual: VaultAccrual, by_: fees__runtime_Sender)
 
 lemma acquireLease_ensures(f: Fee, runId: int, trigger: Trigger, by_: fees__runtime_Sender)
   ensures (inv(f) ==> canAcquireLease(f, runId, trigger, by_) ==> alwaysLeaseIdentity(acquireLease(f, runId, trigger, by_)))
-  ensures (inv(f) ==> canAcquireLease(f, runId, trigger, by_) ==> alwaysRotationOnlyOnSolana(acquireLease(f, runId, trigger, by_)))
   ensures (inv(f) ==> canAcquireLease(f, runId, trigger, by_) ==> alwaysRotationExcludesRuns(acquireLease(f, runId, trigger, by_)))
+  ensures (inv(f) ==> canAcquireLease(f, runId, trigger, by_) ==> alwaysRotationOnlyOnSolana(acquireLease(f, runId, trigger, by_)))
   ensures (inv(f) ==> canAcquireLease(f, runId, trigger, by_) ==> alwaysRuntimeSound(acquireLease(f, runId, trigger, by_)))
   ensures (inv(f) ==> canAcquireLease(f, runId, trigger, by_) ==> alwaysHoldingsIdentity(acquireLease(f, runId, trigger, by_)))
   ensures (inv(f) ==> canAcquireLease(f, runId, trigger, by_) ==> alwaysTopUpsNeverSold(acquireLease(f, runId, trigger, by_)))
   ensures (inv(f) ==> canAcquireLease(f, runId, trigger, by_) ==> alwaysAccrualFromVault(acquireLease(f, runId, trigger, by_)))
-  ensures (inv(f) ==> canAcquireLease(f, runId, trigger, by_) ==> alwaysRunValueBounded(acquireLease(f, runId, trigger, by_)))
   ensures (inv(f) ==> canAcquireLease(f, runId, trigger, by_) ==> alwaysNotConvertedRetained(acquireLease(f, runId, trigger, by_)))
-  ensures (inv(f) ==> canAcquireLease(f, runId, trigger, by_) ==> alwaysOpenSendHeld(acquireLease(f, runId, trigger, by_)))
-  ensures (inv(f) ==> canAcquireLease(f, runId, trigger, by_) ==> alwaysSignedRowsAttributed(acquireLease(f, runId, trigger, by_)))
+  ensures (inv(f) ==> canAcquireLease(f, runId, trigger, by_) ==> alwaysRunValueBounded(acquireLease(f, runId, trigger, by_)))
   ensures (inv(f) ==> canAcquireLease(f, runId, trigger, by_) ==> alwaysLiabilityWithinDay(acquireLease(f, runId, trigger, by_)))
   ensures (inv(f) ==> canAcquireLease(f, runId, trigger, by_) ==> alwaysReservationsWithinTransaction(acquireLease(f, runId, trigger, by_)))
   ensures (inv(f) ==> canAcquireLease(f, runId, trigger, by_) ==> alwaysOneOpenSend(acquireLease(f, runId, trigger, by_)))
-  ensures (inv(f) ==> canAcquireLease(f, runId, trigger, by_) ==> alwaysClaimsFromReceipts(acquireLease(f, runId, trigger, by_)))
+  ensures (inv(f) ==> canAcquireLease(f, runId, trigger, by_) ==> alwaysOpenSendHeld(acquireLease(f, runId, trigger, by_)))
+  ensures (inv(f) ==> canAcquireLease(f, runId, trigger, by_) ==> alwaysSignedRowsAttributed(acquireLease(f, runId, trigger, by_)))
   ensures (inv(f) ==> canAcquireLease(f, runId, trigger, by_) ==> alwaysOutputFromReceipts(acquireLease(f, runId, trigger, by_)))
+  ensures (inv(f) ==> canAcquireLease(f, runId, trigger, by_) ==> alwaysClaimsFromReceipts(acquireLease(f, runId, trigger, by_)))
   ensures (inv(f) ==> canAcquireLease(f, runId, trigger, by_) ==> alwaysExpiryProven(acquireLease(f, runId, trigger, by_)))
   ensures (inv(f) ==> canAcquireLease(f, runId, trigger, by_) ==> alwaysAttemptsKeepContent(acquireLease(f, runId, trigger, by_)))
-  ensures (inv(f) ==> canAcquireLease(f, runId, trigger, by_) ==> alwaysDryRowsNeverSign(acquireLease(f, runId, trigger, by_)))
   ensures (inv(f) ==> canAcquireLease(f, runId, trigger, by_) ==> alwaysRowIdentity(acquireLease(f, runId, trigger, by_)))
+  ensures (inv(f) ==> canAcquireLease(f, runId, trigger, by_) ==> alwaysDryRowsNeverSign(acquireLease(f, runId, trigger, by_)))
   ensures (inv(f) ==> canAcquireLease(f, runId, trigger, by_) ==> stepStaleRunCannotSign(f, "acquireLease", acquireLease(f, runId, trigger, by_)))
   ensures (inv(f) ==> canAcquireLease(f, runId, trigger, by_) ==> stepRotationBlocksRuns(f, "acquireLease", acquireLease(f, runId, trigger, by_)))
   ensures (inv(f) ==> canAcquireLease(f, runId, trigger, by_) ==> stepRotationOnlyWhenQuiet(f, "acquireLease", acquireLease(f, runId, trigger, by_)))
   ensures (inv(f) ==> canAcquireLease(f, runId, trigger, by_) ==> stepEvidencePermanent(f, acquireLease(f, runId, trigger, by_)))
   ensures (inv(f) ==> canAcquireLease(f, runId, trigger, by_) ==> stepReplacementNeedsActivation(f, "acquireLease", acquireLease(f, runId, trigger, by_)))
-  ensures (inv(f) ==> canAcquireLease(f, runId, trigger, by_) ==> stepSignaturesNeedLive(f, "acquireLease", acquireLease(f, runId, trigger, by_)))
   ensures (inv(f) ==> canAcquireLease(f, runId, trigger, by_) ==> stepJournalAppendOnly(f, acquireLease(f, runId, trigger, by_)))
+  ensures (inv(f) ==> canAcquireLease(f, runId, trigger, by_) ==> stepSignaturesNeedLive(f, "acquireLease", acquireLease(f, runId, trigger, by_)))
 {
   hide *;
   if inv(f) && canAcquireLease(f, runId, trigger, by_) {
@@ -2678,7 +2702,7 @@ lemma acquireLease_ensures(f: Fee, runId: int, trigger: Trigger, by_: fees__runt
     var after := acquireLease(f, runId, trigger, by_);
     AcquireLeasePreservesGas(f, after);
     PreserveSameCoreA(f, after.(runValue := f.runValue, gas := f.gas));
-    assert forall t :: holding(after, t) == holding(f, t) by { reveal holding; }
+    assert forall t :: holding(after, t) == holding(f, t) by { reveal holding, nthOr1_fees__conversion; }
     assert forall t :: validToken(after, t) == validToken(f, t) by { reveal validToken; }
     assert forall t :: openAmount(after, t) == openAmount(f, t) by { reveal openAmount; }
     assert forall t :: openClaims(after, t) == openClaims(f, t) by { reveal openClaims; }
@@ -2700,7 +2724,7 @@ lemma acquireLease_ensures(f: Fee, runId: int, trigger: Trigger, by_: fees__runt
     assert alwaysExpiryProven(after) by { reveal alwaysExpiryProven; }
     assert alwaysAttemptsKeepContent(after) by { reveal alwaysAttemptsKeepContent; }
     assert alwaysDryRowsNeverSign(after) by { reveal alwaysDryRowsNeverSign; }
-    assert stepStaleRunCannotSign(f, "acquireLease", after) by { reveal stepStaleRunCannotSign; }
+    assert stepStaleRunCannotSign(f, "acquireLease", after) by { reveal stepStaleRunCannotSign, nthOr0_fees__conversion; }
     assert stepRotationBlocksRuns(f, "acquireLease", after) by { reveal stepRotationBlocksRuns; }
     assert stepRotationOnlyWhenQuiet(f, "acquireLease", after) by { reveal stepRotationOnlyWhenQuiet; }
     assert stepEvidencePermanent(f, after) by { reveal stepEvidencePermanent; }
@@ -2711,32 +2735,32 @@ lemma acquireLease_ensures(f: Fee, runId: int, trigger: Trigger, by_: fees__runt
 
 lemma broadcastFail_ensures(f: Fee, runId: int, id: int, by_: fees__runtime_Sender)
   ensures (inv(f) ==> canBroadcastFail(f, runId, id, by_) ==> alwaysLeaseIdentity(broadcastFail(f, runId, id, by_)))
-  ensures (inv(f) ==> canBroadcastFail(f, runId, id, by_) ==> alwaysRotationOnlyOnSolana(broadcastFail(f, runId, id, by_)))
   ensures (inv(f) ==> canBroadcastFail(f, runId, id, by_) ==> alwaysRotationExcludesRuns(broadcastFail(f, runId, id, by_)))
+  ensures (inv(f) ==> canBroadcastFail(f, runId, id, by_) ==> alwaysRotationOnlyOnSolana(broadcastFail(f, runId, id, by_)))
   ensures (inv(f) ==> canBroadcastFail(f, runId, id, by_) ==> alwaysRuntimeSound(broadcastFail(f, runId, id, by_)))
   ensures (inv(f) ==> canBroadcastFail(f, runId, id, by_) ==> alwaysHoldingsIdentity(broadcastFail(f, runId, id, by_)))
   ensures (inv(f) ==> canBroadcastFail(f, runId, id, by_) ==> alwaysTopUpsNeverSold(broadcastFail(f, runId, id, by_)))
   ensures (inv(f) ==> canBroadcastFail(f, runId, id, by_) ==> alwaysAccrualFromVault(broadcastFail(f, runId, id, by_)))
-  ensures (inv(f) ==> canBroadcastFail(f, runId, id, by_) ==> alwaysRunValueBounded(broadcastFail(f, runId, id, by_)))
   ensures (inv(f) ==> canBroadcastFail(f, runId, id, by_) ==> alwaysNotConvertedRetained(broadcastFail(f, runId, id, by_)))
-  ensures (inv(f) ==> canBroadcastFail(f, runId, id, by_) ==> alwaysOpenSendHeld(broadcastFail(f, runId, id, by_)))
-  ensures (inv(f) ==> canBroadcastFail(f, runId, id, by_) ==> alwaysSignedRowsAttributed(broadcastFail(f, runId, id, by_)))
+  ensures (inv(f) ==> canBroadcastFail(f, runId, id, by_) ==> alwaysRunValueBounded(broadcastFail(f, runId, id, by_)))
   ensures (inv(f) ==> canBroadcastFail(f, runId, id, by_) ==> alwaysLiabilityWithinDay(broadcastFail(f, runId, id, by_)))
   ensures (inv(f) ==> canBroadcastFail(f, runId, id, by_) ==> alwaysReservationsWithinTransaction(broadcastFail(f, runId, id, by_)))
   ensures (inv(f) ==> canBroadcastFail(f, runId, id, by_) ==> alwaysOneOpenSend(broadcastFail(f, runId, id, by_)))
-  ensures (inv(f) ==> canBroadcastFail(f, runId, id, by_) ==> alwaysClaimsFromReceipts(broadcastFail(f, runId, id, by_)))
+  ensures (inv(f) ==> canBroadcastFail(f, runId, id, by_) ==> alwaysOpenSendHeld(broadcastFail(f, runId, id, by_)))
+  ensures (inv(f) ==> canBroadcastFail(f, runId, id, by_) ==> alwaysSignedRowsAttributed(broadcastFail(f, runId, id, by_)))
   ensures (inv(f) ==> canBroadcastFail(f, runId, id, by_) ==> alwaysOutputFromReceipts(broadcastFail(f, runId, id, by_)))
+  ensures (inv(f) ==> canBroadcastFail(f, runId, id, by_) ==> alwaysClaimsFromReceipts(broadcastFail(f, runId, id, by_)))
   ensures (inv(f) ==> canBroadcastFail(f, runId, id, by_) ==> alwaysExpiryProven(broadcastFail(f, runId, id, by_)))
   ensures (inv(f) ==> canBroadcastFail(f, runId, id, by_) ==> alwaysAttemptsKeepContent(broadcastFail(f, runId, id, by_)))
-  ensures (inv(f) ==> canBroadcastFail(f, runId, id, by_) ==> alwaysDryRowsNeverSign(broadcastFail(f, runId, id, by_)))
   ensures (inv(f) ==> canBroadcastFail(f, runId, id, by_) ==> alwaysRowIdentity(broadcastFail(f, runId, id, by_)))
+  ensures (inv(f) ==> canBroadcastFail(f, runId, id, by_) ==> alwaysDryRowsNeverSign(broadcastFail(f, runId, id, by_)))
   ensures (inv(f) ==> canBroadcastFail(f, runId, id, by_) ==> stepStaleRunCannotSign(f, "broadcastFail", broadcastFail(f, runId, id, by_)))
   ensures (inv(f) ==> canBroadcastFail(f, runId, id, by_) ==> stepRotationBlocksRuns(f, "broadcastFail", broadcastFail(f, runId, id, by_)))
   ensures (inv(f) ==> canBroadcastFail(f, runId, id, by_) ==> stepRotationOnlyWhenQuiet(f, "broadcastFail", broadcastFail(f, runId, id, by_)))
   ensures (inv(f) ==> canBroadcastFail(f, runId, id, by_) ==> stepEvidencePermanent(f, broadcastFail(f, runId, id, by_)))
   ensures (inv(f) ==> canBroadcastFail(f, runId, id, by_) ==> stepReplacementNeedsActivation(f, "broadcastFail", broadcastFail(f, runId, id, by_)))
-  ensures (inv(f) ==> canBroadcastFail(f, runId, id, by_) ==> stepSignaturesNeedLive(f, "broadcastFail", broadcastFail(f, runId, id, by_)))
   ensures (inv(f) ==> canBroadcastFail(f, runId, id, by_) ==> stepJournalAppendOnly(f, broadcastFail(f, runId, id, by_)))
+  ensures (inv(f) ==> canBroadcastFail(f, runId, id, by_) ==> stepSignaturesNeedLive(f, "broadcastFail", broadcastFail(f, runId, id, by_)))
 {
   hide *;
   if inv(f) && canBroadcastFail(f, runId, id, by_) {
@@ -2756,32 +2780,32 @@ lemma broadcastFail_ensures(f: Fee, runId: int, id: int, by_: fees__runtime_Send
 
 lemma rebroadcast_ensures(f: Fee, runId: int, id: int, accepted: bool, by_: fees__runtime_Sender)
   ensures (inv(f) ==> canRebroadcast(f, runId, id, accepted, by_) ==> alwaysLeaseIdentity(rebroadcast(f, runId, id, accepted, by_)))
-  ensures (inv(f) ==> canRebroadcast(f, runId, id, accepted, by_) ==> alwaysRotationOnlyOnSolana(rebroadcast(f, runId, id, accepted, by_)))
   ensures (inv(f) ==> canRebroadcast(f, runId, id, accepted, by_) ==> alwaysRotationExcludesRuns(rebroadcast(f, runId, id, accepted, by_)))
+  ensures (inv(f) ==> canRebroadcast(f, runId, id, accepted, by_) ==> alwaysRotationOnlyOnSolana(rebroadcast(f, runId, id, accepted, by_)))
   ensures (inv(f) ==> canRebroadcast(f, runId, id, accepted, by_) ==> alwaysRuntimeSound(rebroadcast(f, runId, id, accepted, by_)))
   ensures (inv(f) ==> canRebroadcast(f, runId, id, accepted, by_) ==> alwaysHoldingsIdentity(rebroadcast(f, runId, id, accepted, by_)))
   ensures (inv(f) ==> canRebroadcast(f, runId, id, accepted, by_) ==> alwaysTopUpsNeverSold(rebroadcast(f, runId, id, accepted, by_)))
   ensures (inv(f) ==> canRebroadcast(f, runId, id, accepted, by_) ==> alwaysAccrualFromVault(rebroadcast(f, runId, id, accepted, by_)))
-  ensures (inv(f) ==> canRebroadcast(f, runId, id, accepted, by_) ==> alwaysRunValueBounded(rebroadcast(f, runId, id, accepted, by_)))
   ensures (inv(f) ==> canRebroadcast(f, runId, id, accepted, by_) ==> alwaysNotConvertedRetained(rebroadcast(f, runId, id, accepted, by_)))
-  ensures (inv(f) ==> canRebroadcast(f, runId, id, accepted, by_) ==> alwaysOpenSendHeld(rebroadcast(f, runId, id, accepted, by_)))
-  ensures (inv(f) ==> canRebroadcast(f, runId, id, accepted, by_) ==> alwaysSignedRowsAttributed(rebroadcast(f, runId, id, accepted, by_)))
+  ensures (inv(f) ==> canRebroadcast(f, runId, id, accepted, by_) ==> alwaysRunValueBounded(rebroadcast(f, runId, id, accepted, by_)))
   ensures (inv(f) ==> canRebroadcast(f, runId, id, accepted, by_) ==> alwaysLiabilityWithinDay(rebroadcast(f, runId, id, accepted, by_)))
   ensures (inv(f) ==> canRebroadcast(f, runId, id, accepted, by_) ==> alwaysReservationsWithinTransaction(rebroadcast(f, runId, id, accepted, by_)))
   ensures (inv(f) ==> canRebroadcast(f, runId, id, accepted, by_) ==> alwaysOneOpenSend(rebroadcast(f, runId, id, accepted, by_)))
-  ensures (inv(f) ==> canRebroadcast(f, runId, id, accepted, by_) ==> alwaysClaimsFromReceipts(rebroadcast(f, runId, id, accepted, by_)))
+  ensures (inv(f) ==> canRebroadcast(f, runId, id, accepted, by_) ==> alwaysOpenSendHeld(rebroadcast(f, runId, id, accepted, by_)))
+  ensures (inv(f) ==> canRebroadcast(f, runId, id, accepted, by_) ==> alwaysSignedRowsAttributed(rebroadcast(f, runId, id, accepted, by_)))
   ensures (inv(f) ==> canRebroadcast(f, runId, id, accepted, by_) ==> alwaysOutputFromReceipts(rebroadcast(f, runId, id, accepted, by_)))
+  ensures (inv(f) ==> canRebroadcast(f, runId, id, accepted, by_) ==> alwaysClaimsFromReceipts(rebroadcast(f, runId, id, accepted, by_)))
   ensures (inv(f) ==> canRebroadcast(f, runId, id, accepted, by_) ==> alwaysExpiryProven(rebroadcast(f, runId, id, accepted, by_)))
   ensures (inv(f) ==> canRebroadcast(f, runId, id, accepted, by_) ==> alwaysAttemptsKeepContent(rebroadcast(f, runId, id, accepted, by_)))
-  ensures (inv(f) ==> canRebroadcast(f, runId, id, accepted, by_) ==> alwaysDryRowsNeverSign(rebroadcast(f, runId, id, accepted, by_)))
   ensures (inv(f) ==> canRebroadcast(f, runId, id, accepted, by_) ==> alwaysRowIdentity(rebroadcast(f, runId, id, accepted, by_)))
+  ensures (inv(f) ==> canRebroadcast(f, runId, id, accepted, by_) ==> alwaysDryRowsNeverSign(rebroadcast(f, runId, id, accepted, by_)))
   ensures (inv(f) ==> canRebroadcast(f, runId, id, accepted, by_) ==> stepStaleRunCannotSign(f, "rebroadcast", rebroadcast(f, runId, id, accepted, by_)))
   ensures (inv(f) ==> canRebroadcast(f, runId, id, accepted, by_) ==> stepRotationBlocksRuns(f, "rebroadcast", rebroadcast(f, runId, id, accepted, by_)))
   ensures (inv(f) ==> canRebroadcast(f, runId, id, accepted, by_) ==> stepRotationOnlyWhenQuiet(f, "rebroadcast", rebroadcast(f, runId, id, accepted, by_)))
   ensures (inv(f) ==> canRebroadcast(f, runId, id, accepted, by_) ==> stepEvidencePermanent(f, rebroadcast(f, runId, id, accepted, by_)))
   ensures (inv(f) ==> canRebroadcast(f, runId, id, accepted, by_) ==> stepReplacementNeedsActivation(f, "rebroadcast", rebroadcast(f, runId, id, accepted, by_)))
-  ensures (inv(f) ==> canRebroadcast(f, runId, id, accepted, by_) ==> stepSignaturesNeedLive(f, "rebroadcast", rebroadcast(f, runId, id, accepted, by_)))
   ensures (inv(f) ==> canRebroadcast(f, runId, id, accepted, by_) ==> stepJournalAppendOnly(f, rebroadcast(f, runId, id, accepted, by_)))
+  ensures (inv(f) ==> canRebroadcast(f, runId, id, accepted, by_) ==> stepSignaturesNeedLive(f, "rebroadcast", rebroadcast(f, runId, id, accepted, by_)))
 {
   hide *;
   if inv(f) && canRebroadcast(f, runId, id, accepted, by_) {
@@ -2811,36 +2835,36 @@ lemma rebroadcast_ensures(f: Fee, runId: int, id: int, accepted: bool, by_: fees
 
 lemma abandonIntent_ensures(f: Fee, runId: int, id: int, by_: fees__runtime_Sender)
   ensures (inv(f) ==> canAbandonIntent(f, runId, id, by_) ==> alwaysLeaseIdentity(abandonIntent(f, runId, id, by_)))
-  ensures (inv(f) ==> canAbandonIntent(f, runId, id, by_) ==> alwaysRotationOnlyOnSolana(abandonIntent(f, runId, id, by_)))
   ensures (inv(f) ==> canAbandonIntent(f, runId, id, by_) ==> alwaysRotationExcludesRuns(abandonIntent(f, runId, id, by_)))
+  ensures (inv(f) ==> canAbandonIntent(f, runId, id, by_) ==> alwaysRotationOnlyOnSolana(abandonIntent(f, runId, id, by_)))
   ensures (inv(f) ==> canAbandonIntent(f, runId, id, by_) ==> alwaysRuntimeSound(abandonIntent(f, runId, id, by_)))
   ensures (inv(f) ==> canAbandonIntent(f, runId, id, by_) ==> alwaysHoldingsIdentity(abandonIntent(f, runId, id, by_)))
   ensures (inv(f) ==> canAbandonIntent(f, runId, id, by_) ==> alwaysTopUpsNeverSold(abandonIntent(f, runId, id, by_)))
   ensures (inv(f) ==> canAbandonIntent(f, runId, id, by_) ==> alwaysAccrualFromVault(abandonIntent(f, runId, id, by_)))
-  ensures (inv(f) ==> canAbandonIntent(f, runId, id, by_) ==> alwaysRunValueBounded(abandonIntent(f, runId, id, by_)))
   ensures (inv(f) ==> canAbandonIntent(f, runId, id, by_) ==> alwaysNotConvertedRetained(abandonIntent(f, runId, id, by_)))
-  ensures (inv(f) ==> canAbandonIntent(f, runId, id, by_) ==> alwaysOpenSendHeld(abandonIntent(f, runId, id, by_)))
-  ensures (inv(f) ==> canAbandonIntent(f, runId, id, by_) ==> alwaysSignedRowsAttributed(abandonIntent(f, runId, id, by_)))
+  ensures (inv(f) ==> canAbandonIntent(f, runId, id, by_) ==> alwaysRunValueBounded(abandonIntent(f, runId, id, by_)))
   ensures (inv(f) ==> canAbandonIntent(f, runId, id, by_) ==> alwaysLiabilityWithinDay(abandonIntent(f, runId, id, by_)))
   ensures (inv(f) ==> canAbandonIntent(f, runId, id, by_) ==> alwaysReservationsWithinTransaction(abandonIntent(f, runId, id, by_)))
   ensures (inv(f) ==> canAbandonIntent(f, runId, id, by_) ==> alwaysOneOpenSend(abandonIntent(f, runId, id, by_)))
-  ensures (inv(f) ==> canAbandonIntent(f, runId, id, by_) ==> alwaysClaimsFromReceipts(abandonIntent(f, runId, id, by_)))
+  ensures (inv(f) ==> canAbandonIntent(f, runId, id, by_) ==> alwaysOpenSendHeld(abandonIntent(f, runId, id, by_)))
+  ensures (inv(f) ==> canAbandonIntent(f, runId, id, by_) ==> alwaysSignedRowsAttributed(abandonIntent(f, runId, id, by_)))
   ensures (inv(f) ==> canAbandonIntent(f, runId, id, by_) ==> alwaysOutputFromReceipts(abandonIntent(f, runId, id, by_)))
+  ensures (inv(f) ==> canAbandonIntent(f, runId, id, by_) ==> alwaysClaimsFromReceipts(abandonIntent(f, runId, id, by_)))
   ensures (inv(f) ==> canAbandonIntent(f, runId, id, by_) ==> alwaysExpiryProven(abandonIntent(f, runId, id, by_)))
   ensures (inv(f) ==> canAbandonIntent(f, runId, id, by_) ==> alwaysAttemptsKeepContent(abandonIntent(f, runId, id, by_)))
-  ensures (inv(f) ==> canAbandonIntent(f, runId, id, by_) ==> alwaysDryRowsNeverSign(abandonIntent(f, runId, id, by_)))
   ensures (inv(f) ==> canAbandonIntent(f, runId, id, by_) ==> alwaysRowIdentity(abandonIntent(f, runId, id, by_)))
+  ensures (inv(f) ==> canAbandonIntent(f, runId, id, by_) ==> alwaysDryRowsNeverSign(abandonIntent(f, runId, id, by_)))
   ensures (inv(f) ==> canAbandonIntent(f, runId, id, by_) ==> stepStaleRunCannotSign(f, "abandonIntent", abandonIntent(f, runId, id, by_)))
   ensures (inv(f) ==> canAbandonIntent(f, runId, id, by_) ==> stepRotationBlocksRuns(f, "abandonIntent", abandonIntent(f, runId, id, by_)))
   ensures (inv(f) ==> canAbandonIntent(f, runId, id, by_) ==> stepRotationOnlyWhenQuiet(f, "abandonIntent", abandonIntent(f, runId, id, by_)))
   ensures (inv(f) ==> canAbandonIntent(f, runId, id, by_) ==> stepEvidencePermanent(f, abandonIntent(f, runId, id, by_)))
   ensures (inv(f) ==> canAbandonIntent(f, runId, id, by_) ==> stepReplacementNeedsActivation(f, "abandonIntent", abandonIntent(f, runId, id, by_)))
-  ensures (inv(f) ==> canAbandonIntent(f, runId, id, by_) ==> stepSignaturesNeedLive(f, "abandonIntent", abandonIntent(f, runId, id, by_)))
   ensures (inv(f) ==> canAbandonIntent(f, runId, id, by_) ==> stepJournalAppendOnly(f, abandonIntent(f, runId, id, by_)))
+  ensures (inv(f) ==> canAbandonIntent(f, runId, id, by_) ==> stepSignaturesNeedLive(f, "abandonIntent", abandonIntent(f, runId, id, by_)))
 {
   hide *;
   if inv(f) && canAbandonIntent(f, runId, id, by_) {
-    reveal inv, canAbandonIntent, abandonIntent, noRow;
+    reveal inv, canAbandonIntent, abandonIntent, noRow, nthOr2_fees__conversion;
     var after := abandonIntent(f, runId, id, by_);
     RowsPositional(f);
     var idx := id - 1;
@@ -2848,7 +2872,7 @@ lemma abandonIntent_ensures(f: Fee, runId: int, id: int, by_: fees__runtime_Send
     var r0 := f.rows[idx];
     assert r0 in f.rows && r0.id == id && r0.state.Quoted? && r0.live && r0.runId != runId;
     assert r0.amountIn > 0 && r0.valueMicro >= 0 && isOpen(r0) && !rowFrozen(r0) by {
-      reveal alwaysRowIdentity, isOpen, rowFrozen, settledState;
+      reveal alwaysRowIdentity, isOpen, rowFrozen, settledState, nthOr2_fees__conversion, nthOr0_fees__conversion;
     }
     forall g | g in f.gas && g.state.Reserved? ensures pendingIntent(after, g.runId) == pendingIntent(f, g.runId) {
       reveal alwaysLeaseIdentity, leaseHeld, pendingIntent;
@@ -2864,32 +2888,32 @@ lemma abandonIntent_ensures(f: Fee, runId: int, id: int, by_: fees__runtime_Send
 
 lemma failPreparation_ensures(f: Fee, runId: int, by_: fees__runtime_Sender)
   ensures (inv(f) ==> canFailPreparation(f, runId, by_) ==> alwaysLeaseIdentity(failPreparation(f, runId, by_)))
-  ensures (inv(f) ==> canFailPreparation(f, runId, by_) ==> alwaysRotationOnlyOnSolana(failPreparation(f, runId, by_)))
   ensures (inv(f) ==> canFailPreparation(f, runId, by_) ==> alwaysRotationExcludesRuns(failPreparation(f, runId, by_)))
+  ensures (inv(f) ==> canFailPreparation(f, runId, by_) ==> alwaysRotationOnlyOnSolana(failPreparation(f, runId, by_)))
   ensures (inv(f) ==> canFailPreparation(f, runId, by_) ==> alwaysRuntimeSound(failPreparation(f, runId, by_)))
   ensures (inv(f) ==> canFailPreparation(f, runId, by_) ==> alwaysHoldingsIdentity(failPreparation(f, runId, by_)))
   ensures (inv(f) ==> canFailPreparation(f, runId, by_) ==> alwaysTopUpsNeverSold(failPreparation(f, runId, by_)))
   ensures (inv(f) ==> canFailPreparation(f, runId, by_) ==> alwaysAccrualFromVault(failPreparation(f, runId, by_)))
-  ensures (inv(f) ==> canFailPreparation(f, runId, by_) ==> alwaysRunValueBounded(failPreparation(f, runId, by_)))
   ensures (inv(f) ==> canFailPreparation(f, runId, by_) ==> alwaysNotConvertedRetained(failPreparation(f, runId, by_)))
-  ensures (inv(f) ==> canFailPreparation(f, runId, by_) ==> alwaysOpenSendHeld(failPreparation(f, runId, by_)))
-  ensures (inv(f) ==> canFailPreparation(f, runId, by_) ==> alwaysSignedRowsAttributed(failPreparation(f, runId, by_)))
+  ensures (inv(f) ==> canFailPreparation(f, runId, by_) ==> alwaysRunValueBounded(failPreparation(f, runId, by_)))
   ensures (inv(f) ==> canFailPreparation(f, runId, by_) ==> alwaysLiabilityWithinDay(failPreparation(f, runId, by_)))
   ensures (inv(f) ==> canFailPreparation(f, runId, by_) ==> alwaysReservationsWithinTransaction(failPreparation(f, runId, by_)))
   ensures (inv(f) ==> canFailPreparation(f, runId, by_) ==> alwaysOneOpenSend(failPreparation(f, runId, by_)))
-  ensures (inv(f) ==> canFailPreparation(f, runId, by_) ==> alwaysClaimsFromReceipts(failPreparation(f, runId, by_)))
+  ensures (inv(f) ==> canFailPreparation(f, runId, by_) ==> alwaysOpenSendHeld(failPreparation(f, runId, by_)))
+  ensures (inv(f) ==> canFailPreparation(f, runId, by_) ==> alwaysSignedRowsAttributed(failPreparation(f, runId, by_)))
   ensures (inv(f) ==> canFailPreparation(f, runId, by_) ==> alwaysOutputFromReceipts(failPreparation(f, runId, by_)))
+  ensures (inv(f) ==> canFailPreparation(f, runId, by_) ==> alwaysClaimsFromReceipts(failPreparation(f, runId, by_)))
   ensures (inv(f) ==> canFailPreparation(f, runId, by_) ==> alwaysExpiryProven(failPreparation(f, runId, by_)))
   ensures (inv(f) ==> canFailPreparation(f, runId, by_) ==> alwaysAttemptsKeepContent(failPreparation(f, runId, by_)))
-  ensures (inv(f) ==> canFailPreparation(f, runId, by_) ==> alwaysDryRowsNeverSign(failPreparation(f, runId, by_)))
   ensures (inv(f) ==> canFailPreparation(f, runId, by_) ==> alwaysRowIdentity(failPreparation(f, runId, by_)))
+  ensures (inv(f) ==> canFailPreparation(f, runId, by_) ==> alwaysDryRowsNeverSign(failPreparation(f, runId, by_)))
   ensures (inv(f) ==> canFailPreparation(f, runId, by_) ==> stepStaleRunCannotSign(f, "failPreparation", failPreparation(f, runId, by_)))
   ensures (inv(f) ==> canFailPreparation(f, runId, by_) ==> stepRotationBlocksRuns(f, "failPreparation", failPreparation(f, runId, by_)))
   ensures (inv(f) ==> canFailPreparation(f, runId, by_) ==> stepRotationOnlyWhenQuiet(f, "failPreparation", failPreparation(f, runId, by_)))
   ensures (inv(f) ==> canFailPreparation(f, runId, by_) ==> stepEvidencePermanent(f, failPreparation(f, runId, by_)))
   ensures (inv(f) ==> canFailPreparation(f, runId, by_) ==> stepReplacementNeedsActivation(f, "failPreparation", failPreparation(f, runId, by_)))
-  ensures (inv(f) ==> canFailPreparation(f, runId, by_) ==> stepSignaturesNeedLive(f, "failPreparation", failPreparation(f, runId, by_)))
   ensures (inv(f) ==> canFailPreparation(f, runId, by_) ==> stepJournalAppendOnly(f, failPreparation(f, runId, by_)))
+  ensures (inv(f) ==> canFailPreparation(f, runId, by_) ==> stepSignaturesNeedLive(f, "failPreparation", failPreparation(f, runId, by_)))
 {
   hide *;
   if inv(f) && canFailPreparation(f, runId, by_) {
@@ -2898,13 +2922,13 @@ lemma failPreparation_ensures(f: Fee, runId: int, by_: fees__runtime_Sender)
     RowsPositional(f);
     var intent := pendingIntent(f, runId);
     assert intent in f.rows && intent.state.Quoted? && intent.live && intent.runId == runId by {
-      reveal pendingIntent, alwaysRowIdentity;
+      reveal pendingIntent, alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
       PendingIntentAux(f.rows, runId, noRow);
     }
     var idx := intent.id - 1;
     assert 0 <= idx < |f.rows| && f.rows[idx] == intent;
     assert intent.amountIn > 0 && intent.valueMicro >= 0 && isOpen(intent) by {
-      reveal alwaysRowIdentity, isOpen;
+      reveal alwaysRowIdentity, isOpen, nthOr2_fees__conversion, nthOr0_fees__conversion;
     }
     PreserveRowUpdateCore(f, after, idx);
     RowCloseToFailedPreservesFolds(f, after, idx);
@@ -2915,36 +2939,36 @@ lemma failPreparation_ensures(f: Fee, runId: int, by_: fees__runtime_Sender)
 
 lemma expireEvm_ensures(f: Fee, runId: int, id: int, deadline: DeadlineEvidence, by_: fees__runtime_Sender)
   ensures (inv(f) ==> canExpireEvm(f, runId, id, deadline, by_) ==> alwaysLeaseIdentity(expireEvm(f, runId, id, deadline, by_)))
-  ensures (inv(f) ==> canExpireEvm(f, runId, id, deadline, by_) ==> alwaysRotationOnlyOnSolana(expireEvm(f, runId, id, deadline, by_)))
   ensures (inv(f) ==> canExpireEvm(f, runId, id, deadline, by_) ==> alwaysRotationExcludesRuns(expireEvm(f, runId, id, deadline, by_)))
+  ensures (inv(f) ==> canExpireEvm(f, runId, id, deadline, by_) ==> alwaysRotationOnlyOnSolana(expireEvm(f, runId, id, deadline, by_)))
   ensures (inv(f) ==> canExpireEvm(f, runId, id, deadline, by_) ==> alwaysRuntimeSound(expireEvm(f, runId, id, deadline, by_)))
   ensures (inv(f) ==> canExpireEvm(f, runId, id, deadline, by_) ==> alwaysHoldingsIdentity(expireEvm(f, runId, id, deadline, by_)))
   ensures (inv(f) ==> canExpireEvm(f, runId, id, deadline, by_) ==> alwaysTopUpsNeverSold(expireEvm(f, runId, id, deadline, by_)))
   ensures (inv(f) ==> canExpireEvm(f, runId, id, deadline, by_) ==> alwaysAccrualFromVault(expireEvm(f, runId, id, deadline, by_)))
-  ensures (inv(f) ==> canExpireEvm(f, runId, id, deadline, by_) ==> alwaysRunValueBounded(expireEvm(f, runId, id, deadline, by_)))
   ensures (inv(f) ==> canExpireEvm(f, runId, id, deadline, by_) ==> alwaysNotConvertedRetained(expireEvm(f, runId, id, deadline, by_)))
-  ensures (inv(f) ==> canExpireEvm(f, runId, id, deadline, by_) ==> alwaysOpenSendHeld(expireEvm(f, runId, id, deadline, by_)))
-  ensures (inv(f) ==> canExpireEvm(f, runId, id, deadline, by_) ==> alwaysSignedRowsAttributed(expireEvm(f, runId, id, deadline, by_)))
+  ensures (inv(f) ==> canExpireEvm(f, runId, id, deadline, by_) ==> alwaysRunValueBounded(expireEvm(f, runId, id, deadline, by_)))
   ensures (inv(f) ==> canExpireEvm(f, runId, id, deadline, by_) ==> alwaysLiabilityWithinDay(expireEvm(f, runId, id, deadline, by_)))
   ensures (inv(f) ==> canExpireEvm(f, runId, id, deadline, by_) ==> alwaysReservationsWithinTransaction(expireEvm(f, runId, id, deadline, by_)))
   ensures (inv(f) ==> canExpireEvm(f, runId, id, deadline, by_) ==> alwaysOneOpenSend(expireEvm(f, runId, id, deadline, by_)))
-  ensures (inv(f) ==> canExpireEvm(f, runId, id, deadline, by_) ==> alwaysClaimsFromReceipts(expireEvm(f, runId, id, deadline, by_)))
+  ensures (inv(f) ==> canExpireEvm(f, runId, id, deadline, by_) ==> alwaysOpenSendHeld(expireEvm(f, runId, id, deadline, by_)))
+  ensures (inv(f) ==> canExpireEvm(f, runId, id, deadline, by_) ==> alwaysSignedRowsAttributed(expireEvm(f, runId, id, deadline, by_)))
   ensures (inv(f) ==> canExpireEvm(f, runId, id, deadline, by_) ==> alwaysOutputFromReceipts(expireEvm(f, runId, id, deadline, by_)))
+  ensures (inv(f) ==> canExpireEvm(f, runId, id, deadline, by_) ==> alwaysClaimsFromReceipts(expireEvm(f, runId, id, deadline, by_)))
   ensures (inv(f) ==> canExpireEvm(f, runId, id, deadline, by_) ==> alwaysExpiryProven(expireEvm(f, runId, id, deadline, by_)))
   ensures (inv(f) ==> canExpireEvm(f, runId, id, deadline, by_) ==> alwaysAttemptsKeepContent(expireEvm(f, runId, id, deadline, by_)))
-  ensures (inv(f) ==> canExpireEvm(f, runId, id, deadline, by_) ==> alwaysDryRowsNeverSign(expireEvm(f, runId, id, deadline, by_)))
   ensures (inv(f) ==> canExpireEvm(f, runId, id, deadline, by_) ==> alwaysRowIdentity(expireEvm(f, runId, id, deadline, by_)))
+  ensures (inv(f) ==> canExpireEvm(f, runId, id, deadline, by_) ==> alwaysDryRowsNeverSign(expireEvm(f, runId, id, deadline, by_)))
   ensures (inv(f) ==> canExpireEvm(f, runId, id, deadline, by_) ==> stepStaleRunCannotSign(f, "expireEvm", expireEvm(f, runId, id, deadline, by_)))
   ensures (inv(f) ==> canExpireEvm(f, runId, id, deadline, by_) ==> stepRotationBlocksRuns(f, "expireEvm", expireEvm(f, runId, id, deadline, by_)))
   ensures (inv(f) ==> canExpireEvm(f, runId, id, deadline, by_) ==> stepRotationOnlyWhenQuiet(f, "expireEvm", expireEvm(f, runId, id, deadline, by_)))
   ensures (inv(f) ==> canExpireEvm(f, runId, id, deadline, by_) ==> stepEvidencePermanent(f, expireEvm(f, runId, id, deadline, by_)))
   ensures (inv(f) ==> canExpireEvm(f, runId, id, deadline, by_) ==> stepReplacementNeedsActivation(f, "expireEvm", expireEvm(f, runId, id, deadline, by_)))
-  ensures (inv(f) ==> canExpireEvm(f, runId, id, deadline, by_) ==> stepSignaturesNeedLive(f, "expireEvm", expireEvm(f, runId, id, deadline, by_)))
   ensures (inv(f) ==> canExpireEvm(f, runId, id, deadline, by_) ==> stepJournalAppendOnly(f, expireEvm(f, runId, id, deadline, by_)))
+  ensures (inv(f) ==> canExpireEvm(f, runId, id, deadline, by_) ==> stepSignaturesNeedLive(f, "expireEvm", expireEvm(f, runId, id, deadline, by_)))
 {
   hide *;
   if inv(f) && canExpireEvm(f, runId, id, deadline, by_) {
-    reveal inv, canExpireEvm, expireEvm, noRow;
+    reveal inv, canExpireEvm, expireEvm, noRow, nthOr2_fees__conversion;
     var after := expireEvm(f, runId, id, deadline, by_);
     RowsPositional(f);
     var idx := id - 1;
@@ -2952,7 +2976,7 @@ lemma expireEvm_ensures(f: Fee, runId: int, id: int, deadline: DeadlineEvidence,
     var r0 := f.rows[idx];
     assert r0 in f.rows && r0.id == id && (r0.state.Submitted? || r0.state.Unknown?);
     assert r0.amountIn > 0 && r0.valueMicro >= 0 && isOpen(r0) && !rowFrozen(r0) by {
-      reveal alwaysRowIdentity, isOpen, rowFrozen, settledState;
+      reveal alwaysRowIdentity, isOpen, rowFrozen, settledState, nthOr2_fees__conversion, nthOr0_fees__conversion;
     }
     forall g | g in f.gas && g.state.Reserved? ensures pendingIntent(after, g.runId) == pendingIntent(f, g.runId) {
       reveal pendingIntent;
@@ -2968,32 +2992,32 @@ lemma expireEvm_ensures(f: Fee, runId: int, id: int, deadline: DeadlineEvidence,
 
 lemma evaluate_ensures(f: Fee, runId: int, quote: Quote, by_: fees__runtime_Sender)
   ensures (inv(f) ==> canEvaluate(f, runId, quote, by_) ==> alwaysLeaseIdentity(evaluate(f, runId, quote, by_)))
-  ensures (inv(f) ==> canEvaluate(f, runId, quote, by_) ==> alwaysRotationOnlyOnSolana(evaluate(f, runId, quote, by_)))
   ensures (inv(f) ==> canEvaluate(f, runId, quote, by_) ==> alwaysRotationExcludesRuns(evaluate(f, runId, quote, by_)))
+  ensures (inv(f) ==> canEvaluate(f, runId, quote, by_) ==> alwaysRotationOnlyOnSolana(evaluate(f, runId, quote, by_)))
   ensures (inv(f) ==> canEvaluate(f, runId, quote, by_) ==> alwaysRuntimeSound(evaluate(f, runId, quote, by_)))
   ensures (inv(f) ==> canEvaluate(f, runId, quote, by_) ==> alwaysHoldingsIdentity(evaluate(f, runId, quote, by_)))
   ensures (inv(f) ==> canEvaluate(f, runId, quote, by_) ==> alwaysTopUpsNeverSold(evaluate(f, runId, quote, by_)))
   ensures (inv(f) ==> canEvaluate(f, runId, quote, by_) ==> alwaysAccrualFromVault(evaluate(f, runId, quote, by_)))
-  ensures (inv(f) ==> canEvaluate(f, runId, quote, by_) ==> alwaysRunValueBounded(evaluate(f, runId, quote, by_)))
   ensures (inv(f) ==> canEvaluate(f, runId, quote, by_) ==> alwaysNotConvertedRetained(evaluate(f, runId, quote, by_)))
-  ensures (inv(f) ==> canEvaluate(f, runId, quote, by_) ==> alwaysOpenSendHeld(evaluate(f, runId, quote, by_)))
-  ensures (inv(f) ==> canEvaluate(f, runId, quote, by_) ==> alwaysSignedRowsAttributed(evaluate(f, runId, quote, by_)))
+  ensures (inv(f) ==> canEvaluate(f, runId, quote, by_) ==> alwaysRunValueBounded(evaluate(f, runId, quote, by_)))
   ensures (inv(f) ==> canEvaluate(f, runId, quote, by_) ==> alwaysLiabilityWithinDay(evaluate(f, runId, quote, by_)))
   ensures (inv(f) ==> canEvaluate(f, runId, quote, by_) ==> alwaysReservationsWithinTransaction(evaluate(f, runId, quote, by_)))
   ensures (inv(f) ==> canEvaluate(f, runId, quote, by_) ==> alwaysOneOpenSend(evaluate(f, runId, quote, by_)))
-  ensures (inv(f) ==> canEvaluate(f, runId, quote, by_) ==> alwaysClaimsFromReceipts(evaluate(f, runId, quote, by_)))
+  ensures (inv(f) ==> canEvaluate(f, runId, quote, by_) ==> alwaysOpenSendHeld(evaluate(f, runId, quote, by_)))
+  ensures (inv(f) ==> canEvaluate(f, runId, quote, by_) ==> alwaysSignedRowsAttributed(evaluate(f, runId, quote, by_)))
   ensures (inv(f) ==> canEvaluate(f, runId, quote, by_) ==> alwaysOutputFromReceipts(evaluate(f, runId, quote, by_)))
+  ensures (inv(f) ==> canEvaluate(f, runId, quote, by_) ==> alwaysClaimsFromReceipts(evaluate(f, runId, quote, by_)))
   ensures (inv(f) ==> canEvaluate(f, runId, quote, by_) ==> alwaysExpiryProven(evaluate(f, runId, quote, by_)))
   ensures (inv(f) ==> canEvaluate(f, runId, quote, by_) ==> alwaysAttemptsKeepContent(evaluate(f, runId, quote, by_)))
-  ensures (inv(f) ==> canEvaluate(f, runId, quote, by_) ==> alwaysDryRowsNeverSign(evaluate(f, runId, quote, by_)))
   ensures (inv(f) ==> canEvaluate(f, runId, quote, by_) ==> alwaysRowIdentity(evaluate(f, runId, quote, by_)))
+  ensures (inv(f) ==> canEvaluate(f, runId, quote, by_) ==> alwaysDryRowsNeverSign(evaluate(f, runId, quote, by_)))
   ensures (inv(f) ==> canEvaluate(f, runId, quote, by_) ==> stepStaleRunCannotSign(f, "evaluate", evaluate(f, runId, quote, by_)))
   ensures (inv(f) ==> canEvaluate(f, runId, quote, by_) ==> stepRotationBlocksRuns(f, "evaluate", evaluate(f, runId, quote, by_)))
   ensures (inv(f) ==> canEvaluate(f, runId, quote, by_) ==> stepRotationOnlyWhenQuiet(f, "evaluate", evaluate(f, runId, quote, by_)))
   ensures (inv(f) ==> canEvaluate(f, runId, quote, by_) ==> stepEvidencePermanent(f, evaluate(f, runId, quote, by_)))
   ensures (inv(f) ==> canEvaluate(f, runId, quote, by_) ==> stepReplacementNeedsActivation(f, "evaluate", evaluate(f, runId, quote, by_)))
-  ensures (inv(f) ==> canEvaluate(f, runId, quote, by_) ==> stepSignaturesNeedLive(f, "evaluate", evaluate(f, runId, quote, by_)))
   ensures (inv(f) ==> canEvaluate(f, runId, quote, by_) ==> stepJournalAppendOnly(f, evaluate(f, runId, quote, by_)))
+  ensures (inv(f) ==> canEvaluate(f, runId, quote, by_) ==> stepSignaturesNeedLive(f, "evaluate", evaluate(f, runId, quote, by_)))
 {
   hide *;
   if inv(f) && canEvaluate(f, runId, quote, by_) {
@@ -3040,7 +3064,7 @@ lemma LiabilityOfAppendedGas(before: Fee, after: Fee, newG: Reservation, stub: R
     }
   }
   assert forall g :: g in after.gas ==> g.maximum >= 0 && g.actual >= 0 by {
-    reveal alwaysReservationsWithinTransaction;
+    reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
     forall g | g in after.gas ensures g.maximum >= 0 && g.actual >= 0 {
       if g in before.gas {}
     }
@@ -3054,7 +3078,7 @@ lemma NoReservedWhenOwnZero(f: Fee, runId: int)
   ensures forall g :: g in f.gas ==> !g.state.Reserved?
 {
   hide *;
-  reveal inv, leaseHeld, alwaysLeaseIdentity, alwaysRowIdentity, ownReservation, noGas;
+  reveal inv, leaseHeld, alwaysLeaseIdentity, alwaysRowIdentity, ownReservation, noGas, nthOr2_fees__conversion, nthOr0_fees__conversion;
   OwnReservationAux(f.gas, runId, noGas);
 }
 
@@ -3110,7 +3134,7 @@ lemma NonceAboveOpenAndSameWallet(f: Fee, nonce: int)
       NonceFloorBound(f, f.gas, 0);
     }
     assert forall o :: o in f.gas && o.state.Signed? && !o.settled && o.nonce == nonce ==> 0 <= o.row - 1 < |f.rows| && f.rows[o.row - 1].wallet == wallet(f) && f.rows[o.row - 1].state.Failed? by {
-      reveal expiredRow, alwaysRowIdentity;
+      reveal expiredRow, alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
       forall o | o in f.gas && o.state.Signed? && !o.settled && o.nonce == nonce ensures 0 <= o.row - 1 < |f.rows| && f.rows[o.row - 1].wallet == wallet(f) && f.rows[o.row - 1].state.Failed? {
         assert expiredRow(f, o.row);
         var r :| r in f.rows && r.id == o.row && r.reason.ExpiredUnlanded? && r.wallet == wallet(f);
@@ -3133,11 +3157,76 @@ lemma ReserveGasPreservesRes(before: Fee, after: Fee, runId: int, nonce: int, ma
   ensures alwaysReservationsWithinTransaction(after)
 {
   hide *;
-  reveal inv, canReserveGas, reserveGas, alwaysReservationsWithinTransaction;
+  reveal inv, canReserveGas, reserveGas, alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
   assert day(after) == day(before) by { reveal day; }
   assert forall r :: pendingIntent(after, r) == pendingIntent(before, r) by { reveal pendingIntent; }
   NoReservedWhenOwnZero(before, runId);
   NonceAboveOpenAndSameWallet(before, nonce);
+}
+
+lemma ReserveGasPreservesAlways(before: Fee, after: Fee, runId: int, nonce: int, maximum: int)
+  requires inv(before) && canReserveGas(before, runId, nonce, maximum, fees__runtime_Sender.Worker)
+  requires after == reserveGas(before, runId, nonce, maximum, fees__runtime_Sender.Worker)
+  ensures alwaysLeaseIdentity(after)
+  ensures alwaysRotationOnlyOnSolana(after)
+  ensures alwaysRotationExcludesRuns(after)
+  ensures alwaysRuntimeSound(after)
+  ensures alwaysOpenSendHeld(after)
+  ensures alwaysSignedRowsAttributed(after)
+  ensures alwaysExpiryProven(after)
+  ensures alwaysAttemptsKeepContent(after)
+  ensures alwaysRowIdentity(after)
+  ensures alwaysDryRowsNeverSign(after)
+{
+  hide *;
+  reveal inv, canReserveGas, reserveGas;
+  NoReservedWhenOwnZero(before, runId);
+  assert alwaysLeaseIdentity(after) by { reveal alwaysLeaseIdentity, leaseHeld; }
+  assert alwaysRotationOnlyOnSolana(after) by { reveal alwaysRotationOnlyOnSolana; }
+  assert alwaysRotationExcludesRuns(after) by { reveal alwaysRotationExcludesRuns, rotationHolds, runHolds; }
+  assert alwaysRuntimeSound(after) by { reveal alwaysRuntimeSound; }
+  assert alwaysOpenSendHeld(after) by {
+    reveal alwaysOpenSendHeld;
+    forall g | g in before.gas ensures g in after.gas {}
+  }
+  assert alwaysSignedRowsAttributed(after) by { reveal alwaysSignedRowsAttributed; }
+  assert alwaysExpiryProven(after) by { reveal alwaysExpiryProven; }
+  assert alwaysAttemptsKeepContent(after) by { reveal alwaysAttemptsKeepContent; }
+  assert alwaysRowIdentity(after) by {
+    GasDistinctById(before);
+    GasIdsEquiv(after.gas, 0);
+    reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
+    forall g | g in after.gas ensures g.id > 0 && (if 0 <= g.id - 1 < |after.gas| then after.gas[g.id - 1] else noGas).id == g.id {
+      var i :| 0 <= i < |after.gas| && after.gas[i] == g;
+      assert g.id == i + 1;
+    }
+  }
+  assert alwaysDryRowsNeverSign(after) by { reveal alwaysDryRowsNeverSign; }
+}
+
+lemma ReserveGasPreservesSteps(before: Fee, after: Fee, runId: int, nonce: int, maximum: int)
+  requires inv(before) && canReserveGas(before, runId, nonce, maximum, fees__runtime_Sender.Worker)
+  requires after == reserveGas(before, runId, nonce, maximum, fees__runtime_Sender.Worker)
+  ensures stepStaleRunCannotSign(before, "reserveGas", after)
+  ensures stepRotationBlocksRuns(before, "reserveGas", after)
+  ensures stepRotationOnlyWhenQuiet(before, "reserveGas", after)
+  ensures stepEvidencePermanent(before, after)
+  ensures stepReplacementNeedsActivation(before, "reserveGas", after)
+  ensures stepSignaturesNeedLive(before, "reserveGas", after)
+  ensures stepJournalAppendOnly(before, after)
+{
+  hide *;
+  reveal inv, canReserveGas, reserveGas;
+  assert stepStaleRunCannotSign(before, "reserveGas", after) by { reveal stepStaleRunCannotSign, nthOr0_fees__conversion; }
+  assert stepRotationBlocksRuns(before, "reserveGas", after) by { reveal stepRotationBlocksRuns, alwaysRotationExcludesRuns, runHolds, leaseHeld; }
+  assert stepRotationOnlyWhenQuiet(before, "reserveGas", after) by { reveal stepRotationOnlyWhenQuiet; }
+  assert stepEvidencePermanent(before, after) by { reveal stepEvidencePermanent; }
+  assert stepReplacementNeedsActivation(before, "reserveGas", after) by { reveal stepReplacementNeedsActivation; }
+  assert stepSignaturesNeedLive(before, "reserveGas", after) by { reveal stepSignaturesNeedLive; }
+  assert stepJournalAppendOnly(before, after) by {
+    reveal stepJournalAppendOnly;
+    forall g | g in before.gas ensures g in after.gas {}
+  }
 }
 
 lemma ReserveGasPreservesRest(before: Fee, after: Fee, runId: int, nonce: int, maximum: int)
@@ -3162,39 +3251,8 @@ lemma ReserveGasPreservesRest(before: Fee, after: Fee, runId: int, nonce: int, m
   ensures stepJournalAppendOnly(before, after)
 {
   hide *;
-  reveal inv, canReserveGas, reserveGas;
-  NoReservedWhenOwnZero(before, runId);
-  assert alwaysLeaseIdentity(after) by { reveal alwaysLeaseIdentity, leaseHeld; }
-  assert alwaysRotationOnlyOnSolana(after) by { reveal alwaysRotationOnlyOnSolana; }
-  assert alwaysRotationExcludesRuns(after) by { reveal alwaysRotationExcludesRuns, rotationHolds, runHolds; }
-  assert alwaysRuntimeSound(after) by { reveal alwaysRuntimeSound; }
-  assert alwaysOpenSendHeld(after) by {
-    reveal alwaysOpenSendHeld;
-    forall g | g in before.gas ensures g in after.gas {}
-  }
-  assert alwaysSignedRowsAttributed(after) by { reveal alwaysSignedRowsAttributed; }
-  assert alwaysExpiryProven(after) by { reveal alwaysExpiryProven; }
-  assert alwaysAttemptsKeepContent(after) by { reveal alwaysAttemptsKeepContent; }
-  assert alwaysRowIdentity(after) by {
-    GasDistinctById(before);
-    GasIdsEquiv(after.gas, 0);
-    reveal alwaysRowIdentity;
-    forall g | g in after.gas ensures g.id > 0 && (if 0 <= g.id - 1 < |after.gas| then after.gas[g.id - 1] else noGas).id == g.id {
-      var i :| 0 <= i < |after.gas| && after.gas[i] == g;
-      assert g.id == i + 1;
-    }
-  }
-  assert alwaysDryRowsNeverSign(after) by { reveal alwaysDryRowsNeverSign; }
-  assert stepStaleRunCannotSign(before, "reserveGas", after) by { reveal stepStaleRunCannotSign; }
-  assert stepRotationBlocksRuns(before, "reserveGas", after) by { reveal stepRotationBlocksRuns, alwaysRotationExcludesRuns, runHolds, leaseHeld; }
-  assert stepRotationOnlyWhenQuiet(before, "reserveGas", after) by { reveal stepRotationOnlyWhenQuiet; }
-  assert stepEvidencePermanent(before, after) by { reveal stepEvidencePermanent; }
-  assert stepReplacementNeedsActivation(before, "reserveGas", after) by { reveal stepReplacementNeedsActivation; }
-  assert stepSignaturesNeedLive(before, "reserveGas", after) by { reveal stepSignaturesNeedLive; }
-  assert stepJournalAppendOnly(before, after) by {
-    reveal stepJournalAppendOnly;
-    forall g | g in before.gas ensures g in after.gas {}
-  }
+  ReserveGasPreservesAlways(before, after, runId, nonce, maximum);
+  ReserveGasPreservesSteps(before, after, runId, nonce, maximum);
 }
 
 lemma SignPreservesFolds(before: Fee, after: Fee, runId: int, send: SignedSend, idx: int)
@@ -3220,7 +3278,7 @@ lemma SignPreservesFolds(before: Fee, after: Fee, runId: int, send: SignedSend, 
   var r0 := before.rows[idx];
   assert r0 in before.rows;
   assert r0.kind.Conversion? && r0.amountIn > 0 && r0.valueMicro >= 0 by {
-    reveal alwaysRowIdentity;
+    reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
   }
   RowUpdatePreservesReceipts(before, after, idx);
   forall tok ensures openAmount(after, tok) <= openAmount(before, tok) {
@@ -3270,7 +3328,7 @@ lemma ResFromConjuncts(f: Fee)
   ensures alwaysReservationsWithinTransaction(f)
 {
   hide *;
-  reveal alwaysReservationsWithinTransaction;
+  reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
 }
 
 lemma SignPreservesResWallet(before: Fee, after: Fee, runId: int, send: SignedSend, idx: int, gIdx: int)
@@ -3294,7 +3352,7 @@ lemma SignPreservesResWallet(before: Fee, after: Fee, runId: int, send: SignedSe
   var r0 := before.rows[idx];
   var g0 := before.gas[gIdx];
   assert r0 in before.rows && g0 in before.gas;
-  reveal alwaysReservationsWithinTransaction;
+  reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
   forall g, o | g in after.gas && o in after.gas && g.state.Signed? && !g.settled && o.state.Signed? && !o.settled && o.nonce == g.nonce
     ensures (if 0 <= g.row - 1 < |after.rows| then after.rows[g.row - 1] else noRow).wallet == (if 0 <= o.row - 1 < |after.rows| then after.rows[o.row - 1] else noRow).wallet {
     var k1 :| 0 <= k1 < |after.gas| && after.gas[k1] == g;
@@ -3350,14 +3408,14 @@ lemma SignPreservesResOnly(before: Fee, after: Fee, runId: int, send: SignedSend
     }
   }
   assert forall g :: g in after.gas ==> g.maximum > 0 && (!g.imported ==> g.maximum <= fees__runtime_transactionCeilingOf(after.network)) && (g.imported ==> g.state.Signed?) && g.actual >= 0 && (g.settled ==> g.state.Signed? && g.settledDay <= day(after)) && (g.state.Signed? ==> g.tx > 0 && (if after.network.Solana? then g.blockhashSlot > 0 else g.blockhashSlot == 0)) by {
-    reveal alwaysReservationsWithinTransaction;
+    reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
     forall g | g in after.gas ensures g.maximum > 0 && (!g.imported ==> g.maximum <= fees__runtime_transactionCeilingOf(after.network)) && (g.imported ==> g.state.Signed?) && g.actual >= 0 && (g.settled ==> g.state.Signed? && g.settledDay <= day(after)) && (g.state.Signed? ==> g.tx > 0 && (if after.network.Solana? then g.blockhashSlot > 0 else g.blockhashSlot == 0)) {
       var k :| 0 <= k < |after.gas| && after.gas[k] == g;
       if k != gIdx { assert before.gas[k] in before.gas; }
     }
   }
   assert forall g, o :: g in after.gas && o in after.gas && g.tx > 0 && o.tx == g.tx ==> o.id == g.id by {
-    reveal alwaysReservationsWithinTransaction;
+    reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
     forall g, o | g in after.gas && o in after.gas && g.tx > 0 && o.tx == g.tx ensures o.id == g.id {
       var k1 :| 0 <= k1 < |after.gas| && after.gas[k1] == g;
       var k2 :| 0 <= k2 < |after.gas| && after.gas[k2] == o;
@@ -3390,7 +3448,7 @@ lemma SignPreservesOpenSendHeld(before: Fee, after: Fee, runId: int, send: Signe
   var g0 := before.gas[gIdx];
   assert r0 in before.rows && g0 in before.gas;
   assert forall r :: r in before.rows && (r.state.Submitted? || r.state.Unknown?) ==> r.nonce != g0.nonce by {
-    reveal alwaysReservationsWithinTransaction;
+    reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
   }
   reveal alwaysOpenSendHeld;
   assert after.gas[gIdx] in after.gas;
@@ -3437,7 +3495,7 @@ lemma SignPreservesSignedAttributed(before: Fee, after: Fee, send: SignedSend, i
   RowsPositional(before);
   var r0 := before.rows[idx];
   assert r0 in before.rows;
-  assert |r0.attempts| == 0 by { reveal alwaysRowIdentity; }
+  assert |r0.attempts| == 0 by { reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion; }
   reveal alwaysSignedRowsAttributed;
   assert after.rows[idx] in after.rows && after.rows[idx].attempts[0] in after.rows[idx].attempts;
   forall g | g in after.gas && g.state.Signed? ensures exists r :: r in after.rows && r.id == g.row && r.nonce == g.nonce && (exists a :: a in r.attempts && a.tx == g.tx) {
@@ -3461,7 +3519,7 @@ lemma SignPreservesLiab(before: Fee, after: Fee, gIdx: int)
   ensures alwaysLiabilityWithinDay(after)
 {
   hide *;
-  reveal inv, alwaysLiabilityWithinDay, alwaysReservationsWithinTransaction;
+  reveal inv, alwaysLiabilityWithinDay, alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
   assert day(after) == day(before) by { reveal day; }
   JournaledGasDef(before);
   JournaledGasDef(after);
@@ -3494,7 +3552,7 @@ lemma SignPreservesRestA1(before: Fee, after: Fee, runId: int, idx: int, gIdx: i
   GasDistinctById(before);
   var g0 := before.gas[gIdx];
   assert before.rows[idx] in before.rows && g0 in before.gas;
-  assert forall t :: holding(after, t) == holding(before, t) by { reveal holding; }
+  assert forall t :: holding(after, t) == holding(before, t) by { reveal holding, nthOr1_fees__conversion; }
   assert forall t :: validToken(after, t) == validToken(before, t) by { reveal validToken; }
   assert alwaysLeaseIdentity(after) by {
     reveal alwaysLeaseIdentity;
@@ -3530,9 +3588,9 @@ lemma SignPreservesRestA2(before: Fee, after: Fee, send: SignedSend, idx: int)
   reveal inv;
   var r0 := before.rows[idx];
   assert r0 in before.rows;
-  assert forall t :: evaluated(after, t) == evaluated(before, t) by { reveal evaluated, holding; }
+  assert forall t :: evaluated(after, t) == evaluated(before, t) by { reveal evaluated, holding, nthOr1_fees__conversion; }
   assert alwaysNotConvertedRetained(after) by {
-    reveal alwaysNotConvertedRetained, alwaysRowIdentity;
+    reveal alwaysNotConvertedRetained, alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
     assert r0.kind.Conversion?;
     forall i | 0 <= i < |after.rows| && i != idx ensures after.rows[i] == before.rows[i] && before.rows[i] in before.rows {}
   }
@@ -3541,7 +3599,7 @@ lemma SignPreservesRestA2(before: Fee, after: Fee, send: SignedSend, idx: int)
     forall i | 0 <= i < |after.rows| && i != idx ensures after.rows[i] == before.rows[i] && before.rows[i] in before.rows {}
   }
   assert alwaysAttemptsKeepContent(after) by {
-    reveal alwaysAttemptsKeepContent, firstAttempt;
+    reveal alwaysAttemptsKeepContent, firstAttempt, nthOr3_fees__conversion;
     forall i | 0 <= i < |after.rows| && i != idx ensures after.rows[i] == before.rows[i] && before.rows[i] in before.rows {}
   }
   assert alwaysDryRowsNeverSign(after) by {
@@ -3592,11 +3650,11 @@ lemma SignPreservesSteps(before: Fee, after: Fee, runId: int, idx: int, gIdx: in
   reveal inv;
   assert before.rows[idx] in before.rows;
   assert forall i :: 0 <= i < |before.rows| ==> after.rows[i].id == before.rows[i].id && after.rows[i].amountIn > 0 && after.rows[i].valueMicro >= 0 && (after.rows[i].state.Quoted? ==> after.rows[i].kind.Conversion? && |after.rows[i].attempts| == 0) && (after.rows[i].reason.ExpiredUnlanded? ==> after.rows[i].state.Failed?) by {
-    reveal alwaysRowIdentity;
+    reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
     forall i | 0 <= i < |before.rows| ensures before.rows[i] in before.rows {}
   }
   RowIdentityFromPointwise(before, after);
-  assert stepStaleRunCannotSign(before, "sign", after) by { reveal stepStaleRunCannotSign; }
+  assert stepStaleRunCannotSign(before, "sign", after) by { reveal stepStaleRunCannotSign, nthOr0_fees__conversion; }
   assert stepRotationBlocksRuns(before, "sign", after) by { reveal stepRotationBlocksRuns, alwaysRotationExcludesRuns, runHolds, leaseHeld; }
   assert stepRotationOnlyWhenQuiet(before, "sign", after) by { reveal stepRotationOnlyWhenQuiet; }
   assert stepEvidencePermanent(before, after) by { reveal stepEvidencePermanent; }
@@ -3669,22 +3727,22 @@ lemma ImportRecordedPreservesFolds(before: Fee, after: Fee, runId: int, recorded
   }
   var h0 := holding(before, recorded.token);
   assert h0 == before.holdings[recorded.token - 1] && h0 in before.holdings && h0.token == recorded.token by {
-    reveal alwaysHoldingsIdentity, holding, validToken;
+    reveal alwaysHoldingsIdentity, holding, validToken, nthOr1_fees__conversion;
     HoldingsIdsEquiv(before.holdings, 0);
   }
   if recorded.kind.Claim? {
     WithHoldingShape(before, recorded.token, h0.(accrued := h0.accrued - recorded.amountIn));
   }
-  assert alwaysHoldingsIdentity(after) by { reveal alwaysHoldingsIdentity, holding, validToken; }
+  assert alwaysHoldingsIdentity(after) by { reveal alwaysHoldingsIdentity, holding, validToken, nthOr1_fees__conversion; }
   assert alwaysTopUpsNeverSold(after) by {
-    reveal alwaysTopUpsNeverSold, spendable, perTransactionReserve, fees__runtime_transactionCeilingOf, holding, validToken;
+    reveal alwaysTopUpsNeverSold, spendable, perTransactionReserve, fees__runtime_transactionCeilingOf, holding, validToken, nthOr1_fees__conversion;
     if recorded.kind.Conversion? {
       assert recorded.amountIn <= h0.balance && h0.sold + recorded.amountIn <= h0.feeIncome;
     }
   }
   assert alwaysAccrualFromVault(after) by { reveal alwaysAccrualFromVault; }
   assert alwaysRunValueBounded(after) by { reveal alwaysRunValueBounded; }
-  assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding; }
+  assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding, nthOr1_fees__conversion; }
   assert alwaysOneOpenSend(after) by { reveal alwaysOneOpenSend; }
   assert alwaysClaimsFromReceipts(after) by {
     reveal alwaysClaimsFromReceipts;
@@ -3710,7 +3768,7 @@ lemma ImportRecordedPreservesResOnly(before: Fee, after: Fee, runId: int, record
   ensures alwaysReservationsWithinTransaction(after)
 {
   hide *;
-  reveal inv, canImportRecorded, importRecorded, noRow, alwaysReservationsWithinTransaction, txUsed;
+  reveal inv, canImportRecorded, importRecorded, noRow, alwaysReservationsWithinTransaction, txUsed, nthOr2_fees__conversion;
   NoReservedWhenOwnZero(before, runId);
   SignedGasRowInBounds(before);
   GasDistinctById(before);
@@ -3759,6 +3817,63 @@ lemma ImportRecordedPreservesOpenSignedLiab(before: Fee, after: Fee, row: Row, n
   }
 }
 
+lemma ImportRecordedPreservesAlways(before: Fee, after: Fee, runId: int, recorded: RecordedSend)
+  requires inv(before) && canImportRecorded(before, runId, recorded, fees__runtime_Sender.Worker)
+  requires after == importRecorded(before, runId, recorded, fees__runtime_Sender.Worker)
+  ensures alwaysLeaseIdentity(after)
+  ensures alwaysRotationOnlyOnSolana(after)
+  ensures alwaysRotationExcludesRuns(after)
+  ensures alwaysRuntimeSound(after)
+  ensures alwaysExpiryProven(after)
+  ensures alwaysAttemptsKeepContent(after)
+  ensures alwaysRowIdentity(after)
+  ensures alwaysDryRowsNeverSign(after)
+{
+  hide *;
+  reveal inv, canImportRecorded, importRecorded, noRow;
+  NoReservedWhenOwnZero(before, runId);
+  assert alwaysLeaseIdentity(after) by { reveal alwaysLeaseIdentity, leaseHeld; }
+  assert alwaysRotationOnlyOnSolana(after) by { reveal alwaysRotationOnlyOnSolana; }
+  assert alwaysRotationExcludesRuns(after) by { reveal alwaysRotationExcludesRuns, rotationHolds, runHolds; }
+  assert alwaysRuntimeSound(after) by { reveal alwaysRuntimeSound; }
+  assert alwaysExpiryProven(after) by { reveal alwaysExpiryProven; }
+  assert alwaysAttemptsKeepContent(after) by { reveal alwaysAttemptsKeepContent, firstAttempt, nthOr3_fees__conversion; }
+  assert alwaysRowIdentity(after) by {
+    reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
+    RowsIdsEquiv(before.rows, 0);
+    RowsIdsEquiv(after.rows, 0);
+    GasIdsEquiv(before.gas, 0);
+    GasIdsEquiv(after.gas, 0);
+  }
+  assert alwaysDryRowsNeverSign(after) by { reveal alwaysDryRowsNeverSign; }
+}
+
+lemma ImportRecordedPreservesSteps(before: Fee, after: Fee, runId: int, recorded: RecordedSend)
+  requires inv(before) && canImportRecorded(before, runId, recorded, fees__runtime_Sender.Worker)
+  requires after == importRecorded(before, runId, recorded, fees__runtime_Sender.Worker)
+  ensures stepStaleRunCannotSign(before, "importRecorded", after)
+  ensures stepRotationBlocksRuns(before, "importRecorded", after)
+  ensures stepRotationOnlyWhenQuiet(before, "importRecorded", after)
+  ensures stepEvidencePermanent(before, after)
+  ensures stepReplacementNeedsActivation(before, "importRecorded", after)
+  ensures stepSignaturesNeedLive(before, "importRecorded", after)
+  ensures stepJournalAppendOnly(before, after)
+{
+  hide *;
+  reveal inv, canImportRecorded, importRecorded, noRow;
+  assert stepStaleRunCannotSign(before, "importRecorded", after) by { reveal stepStaleRunCannotSign, nthOr0_fees__conversion; }
+  assert stepRotationBlocksRuns(before, "importRecorded", after) by { reveal stepRotationBlocksRuns; }
+  assert stepRotationOnlyWhenQuiet(before, "importRecorded", after) by { reveal stepRotationOnlyWhenQuiet; }
+  assert stepEvidencePermanent(before, after) by { reveal stepEvidencePermanent; }
+  assert stepReplacementNeedsActivation(before, "importRecorded", after) by { reveal stepReplacementNeedsActivation; }
+  assert stepSignaturesNeedLive(before, "importRecorded", after) by { reveal stepSignaturesNeedLive; }
+  assert stepJournalAppendOnly(before, after) by {
+    reveal stepJournalAppendOnly;
+    forall r | r in before.rows ensures r in after.rows {}
+    forall g | g in before.gas ensures g in after.gas {}
+  }
+}
+
 lemma ImportRecordedPreservesRest(before: Fee, after: Fee, runId: int, recorded: RecordedSend)
   requires inv(before) && canImportRecorded(before, runId, recorded, fees__runtime_Sender.Worker)
   requires after == importRecorded(before, runId, recorded, fees__runtime_Sender.Worker)
@@ -3779,33 +3894,8 @@ lemma ImportRecordedPreservesRest(before: Fee, after: Fee, runId: int, recorded:
   ensures stepJournalAppendOnly(before, after)
 {
   hide *;
-  reveal inv, canImportRecorded, importRecorded, noRow;
-  NoReservedWhenOwnZero(before, runId);
-  assert alwaysLeaseIdentity(after) by { reveal alwaysLeaseIdentity, leaseHeld; }
-  assert alwaysRotationOnlyOnSolana(after) by { reveal alwaysRotationOnlyOnSolana; }
-  assert alwaysRotationExcludesRuns(after) by { reveal alwaysRotationExcludesRuns, rotationHolds, runHolds; }
-  assert alwaysRuntimeSound(after) by { reveal alwaysRuntimeSound; }
-  assert alwaysExpiryProven(after) by { reveal alwaysExpiryProven; }
-  assert alwaysAttemptsKeepContent(after) by { reveal alwaysAttemptsKeepContent, firstAttempt; }
-  assert alwaysRowIdentity(after) by {
-    reveal alwaysRowIdentity;
-    RowsIdsEquiv(before.rows, 0);
-    RowsIdsEquiv(after.rows, 0);
-    GasIdsEquiv(before.gas, 0);
-    GasIdsEquiv(after.gas, 0);
-  }
-  assert alwaysDryRowsNeverSign(after) by { reveal alwaysDryRowsNeverSign; }
-  assert stepStaleRunCannotSign(before, "importRecorded", after) by { reveal stepStaleRunCannotSign; }
-  assert stepRotationBlocksRuns(before, "importRecorded", after) by { reveal stepRotationBlocksRuns; }
-  assert stepRotationOnlyWhenQuiet(before, "importRecorded", after) by { reveal stepRotationOnlyWhenQuiet; }
-  assert stepEvidencePermanent(before, after) by { reveal stepEvidencePermanent; }
-  assert stepReplacementNeedsActivation(before, "importRecorded", after) by { reveal stepReplacementNeedsActivation; }
-  assert stepSignaturesNeedLive(before, "importRecorded", after) by { reveal stepSignaturesNeedLive; }
-  assert stepJournalAppendOnly(before, after) by {
-    reveal stepJournalAppendOnly;
-    forall r | r in before.rows ensures r in after.rows {}
-    forall g | g in before.gas ensures g in after.gas {}
-  }
+  ImportRecordedPreservesAlways(before, after, runId, recorded);
+  ImportRecordedPreservesSteps(before, after, runId, recorded);
 }
 
 lemma ReplaceCeilPos(f0Max: int, f0Prio: int, l0Max: int, l0Prio: int, ceil: int)
@@ -3845,7 +3935,7 @@ lemma ReplaceFeeMath(f: Fee, r: Row)
     r.gasLimit * stepped.maxFee + additionalReserve(f.network) <= fees__runtime_transactionCeilingOf(f.network)
 {
   hide *;
-  reveal inv, alwaysAttemptsKeepContent, firstAttempt, latestAttempt, replacementFees;
+  reveal inv, alwaysAttemptsKeepContent, firstAttempt, latestAttempt, replacementFees, nthOr3_fees__conversion;
   var f0 := firstAttempt(r);
   var l0 := latestAttempt(r);
   assert f0 in r.attempts && l0 in r.attempts;
@@ -3879,7 +3969,7 @@ lemma ReplacePreservesFolds(before: Fee, after: Fee, runId: int, id: int, tx: in
   ensures forall r :: pendingIntent(after, r) == pendingIntent(before, r)
 {
   hide *;
-  reveal inv, canReplace, replace, isOpen;
+  reveal inv, canReplace, replace, isOpen, nthOr2_fees__conversion;
   RowsPositional(before);
   var r0 := before.rows[idx];
   RowUpdatePreservesReceipts(before, after, idx);
@@ -3938,7 +4028,7 @@ lemma ReplacePreservesResOnly(before: Fee, after: Fee, idx: int, newRow: Row, ne
   assert r0 in before.rows;
   var g0 := OpenRowHasUnsettledSignedGas(before, r0);
   assert day(after) == day(before) by { reveal day; }
-  reveal alwaysReservationsWithinTransaction;
+  reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
   assert g0 in before.gas && g0.row == idx + 1;
   forall g | g in after.gas ensures g.maximum > 0 && g.actual >= 0 && (g.settled ==> g.state.Signed? && g.settledDay <= day(after)) && (!g.imported ==> g.maximum <= fees__runtime_transactionCeilingOf(after.network)) && (g.state.Signed? ==> g.tx > 0 && (if after.network.Solana? then g.blockhashSlot > 0 else g.blockhashSlot == 0) && (forall o :: o in after.gas && o.tx == g.tx ==> o.id == g.id) && (!g.settled ==> forall o :: o in after.gas && o.state.Signed? && !o.settled && o.nonce == g.nonce ==> (if 0 <= (o.row - 1) < |after.rows| then (after.rows)[o.row - 1] else noRow).wallet == (if 0 <= (g.row - 1) < |after.rows| then (after.rows)[g.row - 1] else noRow).wallet)) && (g.imported ==> g.state.Signed?) && (g.state.Reserved? ==> g.row == 0 && !g.settled && g.blockhashSlot == 0 && g.tx == 0 && pendingIntent(after, g.runId).id > 0 && (forall o :: o in after.rows && (o.state.Submitted? || o.state.Unknown?) ==> o.nonce != g.nonce) && (forall o :: o in after.gas && o.state.Signed? && !o.settled && o.nonce == g.nonce ==> (if 0 <= (o.row - 1) < |after.rows| then (after.rows)[o.row - 1] else noRow).wallet == pendingIntent(after, g.runId).wallet)) {
     if g == newG {
@@ -4089,7 +4179,7 @@ lemma ReplacePreservesRestA(before: Fee, after: Fee, runId: int, idx: int, newRo
   reveal inv;
   var r0 := before.rows[idx];
   assert r0 in before.rows;
-  assert forall t :: holding(after, t) == holding(before, t) by { reveal holding; }
+  assert forall t :: holding(after, t) == holding(before, t) by { reveal holding, nthOr1_fees__conversion; }
   assert forall t :: validToken(after, t) == validToken(before, t) by { reveal validToken; }
   assert forall t :: evaluated(after, t) == evaluated(before, t) by { reveal evaluated; }
   assert alwaysLeaseIdentity(after) by {
@@ -4112,7 +4202,7 @@ lemma ReplacePreservesRestA(before: Fee, after: Fee, runId: int, idx: int, newRo
     forall i | 0 <= i < |after.rows| && i != idx ensures after.rows[i] == before.rows[i] && before.rows[i] in before.rows {}
   }
   assert alwaysAttemptsKeepContent(after) by {
-    reveal alwaysAttemptsKeepContent, firstAttempt;
+    reveal alwaysAttemptsKeepContent, firstAttempt, nthOr3_fees__conversion;
     assert firstAttempt(after.rows[idx]) == firstAttempt(r0);
     forall i | 0 <= i < |after.rows| && i != idx ensures after.rows[i] == before.rows[i] && before.rows[i] in before.rows {}
   }
@@ -4130,7 +4220,7 @@ lemma RowIdentityAppendGas(before: Fee, after: Fee, newG: Reservation)
   hide *;
   GasDistinctById(before);
   GasIdsEquiv(after.gas, 0);
-  reveal alwaysRowIdentity;
+  reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
   forall g | g in after.gas ensures g.id > 0 && (if 0 <= g.id - 1 < |after.gas| then after.gas[g.id - 1] else noGas).id == g.id {
     var i :| 0 <= i < |after.gas| && after.gas[i] == g;
     assert g.id == i + 1;
@@ -4149,7 +4239,7 @@ lemma ReplacePreservesRowId(before: Fee, after: Fee, idx: int, newRow: Row, newG
   hide *;
   var mid := after.(gas := before.gas);
   assert forall i :: 0 <= i < |before.rows| ==> mid.rows[i].id == before.rows[i].id && mid.rows[i].amountIn > 0 && mid.rows[i].valueMicro >= 0 && (mid.rows[i].state.Quoted? ==> mid.rows[i].kind.Conversion? && |mid.rows[i].attempts| == 0) && (mid.rows[i].reason.ExpiredUnlanded? ==> mid.rows[i].state.Failed?) by {
-    reveal alwaysRowIdentity;
+    reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
     forall i | 0 <= i < |before.rows| ensures before.rows[i] in before.rows {}
   }
   RowIdentityFromPointwise(before, mid);
@@ -4175,7 +4265,7 @@ lemma ReplacePreservesSteps(before: Fee, after: Fee, runId: int, idx: int, newRo
 {
   hide *;
   reveal inv, fees__runtime_replacementSigns;
-  assert stepStaleRunCannotSign(before, "replace", after) by { reveal stepStaleRunCannotSign, leaseHeld; }
+  assert stepStaleRunCannotSign(before, "replace", after) by { reveal stepStaleRunCannotSign, leaseHeld, nthOr0_fees__conversion; }
   assert stepRotationBlocksRuns(before, "replace", after) by { reveal stepRotationBlocksRuns, alwaysRotationExcludesRuns, runHolds, leaseHeld; }
   assert stepRotationOnlyWhenQuiet(before, "replace", after) by { reveal stepRotationOnlyWhenQuiet; }
   assert stepEvidencePermanent(before, after) by { reveal stepEvidencePermanent; }
@@ -4225,15 +4315,15 @@ lemma ClaimPreservesFolds(before: Fee, after: Fee, runId: int, vaultClaim: Vault
   }
   var h0 := holding(before, token);
   assert h0 == before.holdings[token - 1] && h0 in before.holdings && h0.token == token by {
-    reveal alwaysHoldingsIdentity, holding, validToken;
+    reveal alwaysHoldingsIdentity, holding, validToken, nthOr1_fees__conversion;
     HoldingsIdsEquiv(before.holdings, 0);
   }
   WithHoldingShape(before, token, h0.(accrued := h0.accrued - vaultClaim.amount));
-  assert alwaysHoldingsIdentity(after) by { reveal alwaysHoldingsIdentity, holding, validToken; }
+  assert alwaysHoldingsIdentity(after) by { reveal alwaysHoldingsIdentity, holding, validToken, nthOr1_fees__conversion; }
   assert alwaysTopUpsNeverSold(after) by { reveal alwaysTopUpsNeverSold; }
   assert alwaysAccrualFromVault(after) by { reveal alwaysAccrualFromVault; }
   assert alwaysRunValueBounded(after) by { reveal alwaysRunValueBounded; }
-  assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding; }
+  assert alwaysNotConvertedRetained(after) by { reveal alwaysNotConvertedRetained, evaluated, holding, nthOr1_fees__conversion; }
   assert alwaysOneOpenSend(after) by { reveal alwaysOneOpenSend; }
   assert alwaysClaimsFromReceipts(after) by {
     reveal alwaysClaimsFromReceipts;
@@ -4259,7 +4349,7 @@ lemma ClaimPreservesResOnly(before: Fee, after: Fee, runId: int, vaultClaim: Vau
   ensures alwaysReservationsWithinTransaction(after)
 {
   hide *;
-  reveal inv, canClaim, claim, noRow, alwaysReservationsWithinTransaction, txUsed;
+  reveal inv, canClaim, claim, noRow, alwaysReservationsWithinTransaction, txUsed, nthOr2_fees__conversion;
   NoReservedWhenOwnZero(before, runId);
   NonceAboveOpenAndSameWallet(before, vaultClaim.nonce);
   SignedGasRowInBounds(before);
@@ -4297,32 +4387,32 @@ lemma ClaimPreservesOpenSignedLiab(before: Fee, after: Fee, runId: int, vaultCla
 
 lemma reserveGas_ensures(f: Fee, runId: int, nonce: int, maximum: int, by_: fees__runtime_Sender)
   ensures (inv(f) ==> canReserveGas(f, runId, nonce, maximum, by_) ==> alwaysLeaseIdentity(reserveGas(f, runId, nonce, maximum, by_)))
-  ensures (inv(f) ==> canReserveGas(f, runId, nonce, maximum, by_) ==> alwaysRotationOnlyOnSolana(reserveGas(f, runId, nonce, maximum, by_)))
   ensures (inv(f) ==> canReserveGas(f, runId, nonce, maximum, by_) ==> alwaysRotationExcludesRuns(reserveGas(f, runId, nonce, maximum, by_)))
+  ensures (inv(f) ==> canReserveGas(f, runId, nonce, maximum, by_) ==> alwaysRotationOnlyOnSolana(reserveGas(f, runId, nonce, maximum, by_)))
   ensures (inv(f) ==> canReserveGas(f, runId, nonce, maximum, by_) ==> alwaysRuntimeSound(reserveGas(f, runId, nonce, maximum, by_)))
   ensures (inv(f) ==> canReserveGas(f, runId, nonce, maximum, by_) ==> alwaysHoldingsIdentity(reserveGas(f, runId, nonce, maximum, by_)))
   ensures (inv(f) ==> canReserveGas(f, runId, nonce, maximum, by_) ==> alwaysTopUpsNeverSold(reserveGas(f, runId, nonce, maximum, by_)))
   ensures (inv(f) ==> canReserveGas(f, runId, nonce, maximum, by_) ==> alwaysAccrualFromVault(reserveGas(f, runId, nonce, maximum, by_)))
-  ensures (inv(f) ==> canReserveGas(f, runId, nonce, maximum, by_) ==> alwaysRunValueBounded(reserveGas(f, runId, nonce, maximum, by_)))
   ensures (inv(f) ==> canReserveGas(f, runId, nonce, maximum, by_) ==> alwaysNotConvertedRetained(reserveGas(f, runId, nonce, maximum, by_)))
-  ensures (inv(f) ==> canReserveGas(f, runId, nonce, maximum, by_) ==> alwaysOpenSendHeld(reserveGas(f, runId, nonce, maximum, by_)))
-  ensures (inv(f) ==> canReserveGas(f, runId, nonce, maximum, by_) ==> alwaysSignedRowsAttributed(reserveGas(f, runId, nonce, maximum, by_)))
+  ensures (inv(f) ==> canReserveGas(f, runId, nonce, maximum, by_) ==> alwaysRunValueBounded(reserveGas(f, runId, nonce, maximum, by_)))
   ensures (inv(f) ==> canReserveGas(f, runId, nonce, maximum, by_) ==> alwaysLiabilityWithinDay(reserveGas(f, runId, nonce, maximum, by_)))
   ensures (inv(f) ==> canReserveGas(f, runId, nonce, maximum, by_) ==> alwaysReservationsWithinTransaction(reserveGas(f, runId, nonce, maximum, by_)))
   ensures (inv(f) ==> canReserveGas(f, runId, nonce, maximum, by_) ==> alwaysOneOpenSend(reserveGas(f, runId, nonce, maximum, by_)))
-  ensures (inv(f) ==> canReserveGas(f, runId, nonce, maximum, by_) ==> alwaysClaimsFromReceipts(reserveGas(f, runId, nonce, maximum, by_)))
+  ensures (inv(f) ==> canReserveGas(f, runId, nonce, maximum, by_) ==> alwaysOpenSendHeld(reserveGas(f, runId, nonce, maximum, by_)))
+  ensures (inv(f) ==> canReserveGas(f, runId, nonce, maximum, by_) ==> alwaysSignedRowsAttributed(reserveGas(f, runId, nonce, maximum, by_)))
   ensures (inv(f) ==> canReserveGas(f, runId, nonce, maximum, by_) ==> alwaysOutputFromReceipts(reserveGas(f, runId, nonce, maximum, by_)))
+  ensures (inv(f) ==> canReserveGas(f, runId, nonce, maximum, by_) ==> alwaysClaimsFromReceipts(reserveGas(f, runId, nonce, maximum, by_)))
   ensures (inv(f) ==> canReserveGas(f, runId, nonce, maximum, by_) ==> alwaysExpiryProven(reserveGas(f, runId, nonce, maximum, by_)))
   ensures (inv(f) ==> canReserveGas(f, runId, nonce, maximum, by_) ==> alwaysAttemptsKeepContent(reserveGas(f, runId, nonce, maximum, by_)))
-  ensures (inv(f) ==> canReserveGas(f, runId, nonce, maximum, by_) ==> alwaysDryRowsNeverSign(reserveGas(f, runId, nonce, maximum, by_)))
   ensures (inv(f) ==> canReserveGas(f, runId, nonce, maximum, by_) ==> alwaysRowIdentity(reserveGas(f, runId, nonce, maximum, by_)))
+  ensures (inv(f) ==> canReserveGas(f, runId, nonce, maximum, by_) ==> alwaysDryRowsNeverSign(reserveGas(f, runId, nonce, maximum, by_)))
   ensures (inv(f) ==> canReserveGas(f, runId, nonce, maximum, by_) ==> stepStaleRunCannotSign(f, "reserveGas", reserveGas(f, runId, nonce, maximum, by_)))
   ensures (inv(f) ==> canReserveGas(f, runId, nonce, maximum, by_) ==> stepRotationBlocksRuns(f, "reserveGas", reserveGas(f, runId, nonce, maximum, by_)))
   ensures (inv(f) ==> canReserveGas(f, runId, nonce, maximum, by_) ==> stepRotationOnlyWhenQuiet(f, "reserveGas", reserveGas(f, runId, nonce, maximum, by_)))
   ensures (inv(f) ==> canReserveGas(f, runId, nonce, maximum, by_) ==> stepEvidencePermanent(f, reserveGas(f, runId, nonce, maximum, by_)))
   ensures (inv(f) ==> canReserveGas(f, runId, nonce, maximum, by_) ==> stepReplacementNeedsActivation(f, "reserveGas", reserveGas(f, runId, nonce, maximum, by_)))
-  ensures (inv(f) ==> canReserveGas(f, runId, nonce, maximum, by_) ==> stepSignaturesNeedLive(f, "reserveGas", reserveGas(f, runId, nonce, maximum, by_)))
   ensures (inv(f) ==> canReserveGas(f, runId, nonce, maximum, by_) ==> stepJournalAppendOnly(f, reserveGas(f, runId, nonce, maximum, by_)))
+  ensures (inv(f) ==> canReserveGas(f, runId, nonce, maximum, by_) ==> stepSignaturesNeedLive(f, "reserveGas", reserveGas(f, runId, nonce, maximum, by_)))
 {
   hide *;
   if inv(f) && canReserveGas(f, runId, nonce, maximum, by_) {
@@ -4335,7 +4425,7 @@ lemma reserveGas_ensures(f: Fee, runId: int, nonce: int, maximum: int, by_: fees
     LiabilityOfAppendedGas(f, after, newG, stub);
     ReserveGasPreservesRest(f, after, runId, nonce, maximum);
     PreserveSameCoreA(f, after.(gas := f.gas));
-    assert forall t :: holding(after, t) == holding(f, t) by { reveal holding; }
+    assert forall t :: holding(after, t) == holding(f, t) by { reveal holding, nthOr1_fees__conversion; }
     assert forall t :: validToken(after, t) == validToken(f, t) by { reveal validToken; }
     assert forall t :: openAmount(after, t) == openAmount(f, t) by { reveal openAmount; }
     assert forall t :: openClaims(after, t) == openClaims(f, t) by { reveal openClaims; }
@@ -4356,32 +4446,32 @@ lemma reserveGas_ensures(f: Fee, runId: int, nonce: int, maximum: int, by_: fees
 
 lemma sign_ensures(f: Fee, runId: int, send: SignedSend, by_: fees__runtime_Sender)
   ensures (inv(f) ==> canSign(f, runId, send, by_) ==> alwaysLeaseIdentity(sign(f, runId, send, by_)))
-  ensures (inv(f) ==> canSign(f, runId, send, by_) ==> alwaysRotationOnlyOnSolana(sign(f, runId, send, by_)))
   ensures (inv(f) ==> canSign(f, runId, send, by_) ==> alwaysRotationExcludesRuns(sign(f, runId, send, by_)))
+  ensures (inv(f) ==> canSign(f, runId, send, by_) ==> alwaysRotationOnlyOnSolana(sign(f, runId, send, by_)))
   ensures (inv(f) ==> canSign(f, runId, send, by_) ==> alwaysRuntimeSound(sign(f, runId, send, by_)))
   ensures (inv(f) ==> canSign(f, runId, send, by_) ==> alwaysHoldingsIdentity(sign(f, runId, send, by_)))
   ensures (inv(f) ==> canSign(f, runId, send, by_) ==> alwaysTopUpsNeverSold(sign(f, runId, send, by_)))
   ensures (inv(f) ==> canSign(f, runId, send, by_) ==> alwaysAccrualFromVault(sign(f, runId, send, by_)))
-  ensures (inv(f) ==> canSign(f, runId, send, by_) ==> alwaysRunValueBounded(sign(f, runId, send, by_)))
   ensures (inv(f) ==> canSign(f, runId, send, by_) ==> alwaysNotConvertedRetained(sign(f, runId, send, by_)))
-  ensures (inv(f) ==> canSign(f, runId, send, by_) ==> alwaysOpenSendHeld(sign(f, runId, send, by_)))
-  ensures (inv(f) ==> canSign(f, runId, send, by_) ==> alwaysSignedRowsAttributed(sign(f, runId, send, by_)))
+  ensures (inv(f) ==> canSign(f, runId, send, by_) ==> alwaysRunValueBounded(sign(f, runId, send, by_)))
   ensures (inv(f) ==> canSign(f, runId, send, by_) ==> alwaysLiabilityWithinDay(sign(f, runId, send, by_)))
   ensures (inv(f) ==> canSign(f, runId, send, by_) ==> alwaysReservationsWithinTransaction(sign(f, runId, send, by_)))
   ensures (inv(f) ==> canSign(f, runId, send, by_) ==> alwaysOneOpenSend(sign(f, runId, send, by_)))
-  ensures (inv(f) ==> canSign(f, runId, send, by_) ==> alwaysClaimsFromReceipts(sign(f, runId, send, by_)))
+  ensures (inv(f) ==> canSign(f, runId, send, by_) ==> alwaysOpenSendHeld(sign(f, runId, send, by_)))
+  ensures (inv(f) ==> canSign(f, runId, send, by_) ==> alwaysSignedRowsAttributed(sign(f, runId, send, by_)))
   ensures (inv(f) ==> canSign(f, runId, send, by_) ==> alwaysOutputFromReceipts(sign(f, runId, send, by_)))
+  ensures (inv(f) ==> canSign(f, runId, send, by_) ==> alwaysClaimsFromReceipts(sign(f, runId, send, by_)))
   ensures (inv(f) ==> canSign(f, runId, send, by_) ==> alwaysExpiryProven(sign(f, runId, send, by_)))
   ensures (inv(f) ==> canSign(f, runId, send, by_) ==> alwaysAttemptsKeepContent(sign(f, runId, send, by_)))
-  ensures (inv(f) ==> canSign(f, runId, send, by_) ==> alwaysDryRowsNeverSign(sign(f, runId, send, by_)))
   ensures (inv(f) ==> canSign(f, runId, send, by_) ==> alwaysRowIdentity(sign(f, runId, send, by_)))
+  ensures (inv(f) ==> canSign(f, runId, send, by_) ==> alwaysDryRowsNeverSign(sign(f, runId, send, by_)))
   ensures (inv(f) ==> canSign(f, runId, send, by_) ==> stepStaleRunCannotSign(f, "sign", sign(f, runId, send, by_)))
   ensures (inv(f) ==> canSign(f, runId, send, by_) ==> stepRotationBlocksRuns(f, "sign", sign(f, runId, send, by_)))
   ensures (inv(f) ==> canSign(f, runId, send, by_) ==> stepRotationOnlyWhenQuiet(f, "sign", sign(f, runId, send, by_)))
   ensures (inv(f) ==> canSign(f, runId, send, by_) ==> stepEvidencePermanent(f, sign(f, runId, send, by_)))
   ensures (inv(f) ==> canSign(f, runId, send, by_) ==> stepReplacementNeedsActivation(f, "sign", sign(f, runId, send, by_)))
-  ensures (inv(f) ==> canSign(f, runId, send, by_) ==> stepSignaturesNeedLive(f, "sign", sign(f, runId, send, by_)))
   ensures (inv(f) ==> canSign(f, runId, send, by_) ==> stepJournalAppendOnly(f, sign(f, runId, send, by_)))
+  ensures (inv(f) ==> canSign(f, runId, send, by_) ==> stepSignaturesNeedLive(f, "sign", sign(f, runId, send, by_)))
 {
   hide *;
   if inv(f) && canSign(f, runId, send, by_) {
@@ -4392,11 +4482,11 @@ lemma sign_ensures(f: Fee, runId: int, send: SignedSend, by_: fees__runtime_Send
     var intent := pendingIntent(f, runId);
     var held := ownReservation(f, runId);
     assert intent in f.rows && intent.state.Quoted? && intent.live && intent.runId == runId by {
-      reveal pendingIntent, alwaysRowIdentity;
+      reveal pendingIntent, alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
       PendingIntentAux(f.rows, runId, noRow);
     }
     assert held in f.gas && held.state.Reserved? && held.runId == runId by {
-      reveal ownReservation, alwaysRowIdentity;
+      reveal ownReservation, alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
       OwnReservationAux(f.gas, runId, noGas);
     }
     var idx := intent.id - 1;
@@ -4417,32 +4507,32 @@ lemma sign_ensures(f: Fee, runId: int, send: SignedSend, by_: fees__runtime_Send
 
 lemma importRecorded_ensures(f: Fee, runId: int, recorded: RecordedSend, by_: fees__runtime_Sender)
   ensures (inv(f) ==> canImportRecorded(f, runId, recorded, by_) ==> alwaysLeaseIdentity(importRecorded(f, runId, recorded, by_)))
-  ensures (inv(f) ==> canImportRecorded(f, runId, recorded, by_) ==> alwaysRotationOnlyOnSolana(importRecorded(f, runId, recorded, by_)))
   ensures (inv(f) ==> canImportRecorded(f, runId, recorded, by_) ==> alwaysRotationExcludesRuns(importRecorded(f, runId, recorded, by_)))
+  ensures (inv(f) ==> canImportRecorded(f, runId, recorded, by_) ==> alwaysRotationOnlyOnSolana(importRecorded(f, runId, recorded, by_)))
   ensures (inv(f) ==> canImportRecorded(f, runId, recorded, by_) ==> alwaysRuntimeSound(importRecorded(f, runId, recorded, by_)))
   ensures (inv(f) ==> canImportRecorded(f, runId, recorded, by_) ==> alwaysHoldingsIdentity(importRecorded(f, runId, recorded, by_)))
   ensures (inv(f) ==> canImportRecorded(f, runId, recorded, by_) ==> alwaysTopUpsNeverSold(importRecorded(f, runId, recorded, by_)))
   ensures (inv(f) ==> canImportRecorded(f, runId, recorded, by_) ==> alwaysAccrualFromVault(importRecorded(f, runId, recorded, by_)))
-  ensures (inv(f) ==> canImportRecorded(f, runId, recorded, by_) ==> alwaysRunValueBounded(importRecorded(f, runId, recorded, by_)))
   ensures (inv(f) ==> canImportRecorded(f, runId, recorded, by_) ==> alwaysNotConvertedRetained(importRecorded(f, runId, recorded, by_)))
-  ensures (inv(f) ==> canImportRecorded(f, runId, recorded, by_) ==> alwaysOpenSendHeld(importRecorded(f, runId, recorded, by_)))
-  ensures (inv(f) ==> canImportRecorded(f, runId, recorded, by_) ==> alwaysSignedRowsAttributed(importRecorded(f, runId, recorded, by_)))
+  ensures (inv(f) ==> canImportRecorded(f, runId, recorded, by_) ==> alwaysRunValueBounded(importRecorded(f, runId, recorded, by_)))
   ensures (inv(f) ==> canImportRecorded(f, runId, recorded, by_) ==> alwaysLiabilityWithinDay(importRecorded(f, runId, recorded, by_)))
   ensures (inv(f) ==> canImportRecorded(f, runId, recorded, by_) ==> alwaysReservationsWithinTransaction(importRecorded(f, runId, recorded, by_)))
   ensures (inv(f) ==> canImportRecorded(f, runId, recorded, by_) ==> alwaysOneOpenSend(importRecorded(f, runId, recorded, by_)))
-  ensures (inv(f) ==> canImportRecorded(f, runId, recorded, by_) ==> alwaysClaimsFromReceipts(importRecorded(f, runId, recorded, by_)))
+  ensures (inv(f) ==> canImportRecorded(f, runId, recorded, by_) ==> alwaysOpenSendHeld(importRecorded(f, runId, recorded, by_)))
+  ensures (inv(f) ==> canImportRecorded(f, runId, recorded, by_) ==> alwaysSignedRowsAttributed(importRecorded(f, runId, recorded, by_)))
   ensures (inv(f) ==> canImportRecorded(f, runId, recorded, by_) ==> alwaysOutputFromReceipts(importRecorded(f, runId, recorded, by_)))
+  ensures (inv(f) ==> canImportRecorded(f, runId, recorded, by_) ==> alwaysClaimsFromReceipts(importRecorded(f, runId, recorded, by_)))
   ensures (inv(f) ==> canImportRecorded(f, runId, recorded, by_) ==> alwaysExpiryProven(importRecorded(f, runId, recorded, by_)))
   ensures (inv(f) ==> canImportRecorded(f, runId, recorded, by_) ==> alwaysAttemptsKeepContent(importRecorded(f, runId, recorded, by_)))
-  ensures (inv(f) ==> canImportRecorded(f, runId, recorded, by_) ==> alwaysDryRowsNeverSign(importRecorded(f, runId, recorded, by_)))
   ensures (inv(f) ==> canImportRecorded(f, runId, recorded, by_) ==> alwaysRowIdentity(importRecorded(f, runId, recorded, by_)))
+  ensures (inv(f) ==> canImportRecorded(f, runId, recorded, by_) ==> alwaysDryRowsNeverSign(importRecorded(f, runId, recorded, by_)))
   ensures (inv(f) ==> canImportRecorded(f, runId, recorded, by_) ==> stepStaleRunCannotSign(f, "importRecorded", importRecorded(f, runId, recorded, by_)))
   ensures (inv(f) ==> canImportRecorded(f, runId, recorded, by_) ==> stepRotationBlocksRuns(f, "importRecorded", importRecorded(f, runId, recorded, by_)))
   ensures (inv(f) ==> canImportRecorded(f, runId, recorded, by_) ==> stepRotationOnlyWhenQuiet(f, "importRecorded", importRecorded(f, runId, recorded, by_)))
   ensures (inv(f) ==> canImportRecorded(f, runId, recorded, by_) ==> stepEvidencePermanent(f, importRecorded(f, runId, recorded, by_)))
   ensures (inv(f) ==> canImportRecorded(f, runId, recorded, by_) ==> stepReplacementNeedsActivation(f, "importRecorded", importRecorded(f, runId, recorded, by_)))
-  ensures (inv(f) ==> canImportRecorded(f, runId, recorded, by_) ==> stepSignaturesNeedLive(f, "importRecorded", importRecorded(f, runId, recorded, by_)))
   ensures (inv(f) ==> canImportRecorded(f, runId, recorded, by_) ==> stepJournalAppendOnly(f, importRecorded(f, runId, recorded, by_)))
+  ensures (inv(f) ==> canImportRecorded(f, runId, recorded, by_) ==> stepSignaturesNeedLive(f, "importRecorded", importRecorded(f, runId, recorded, by_)))
 {
   hide *;
   if inv(f) && canImportRecorded(f, runId, recorded, by_) {
@@ -4459,36 +4549,36 @@ lemma importRecorded_ensures(f: Fee, runId: int, recorded: RecordedSend, by_: fe
 
 lemma replace_ensures(f: Fee, runId: int, id: int, tx: int, networkFee: NetworkFeeObservation, by_: fees__runtime_Sender)
   ensures (inv(f) ==> canReplace(f, runId, id, tx, networkFee, by_) ==> alwaysLeaseIdentity(replace(f, runId, id, tx, networkFee, by_)))
-  ensures (inv(f) ==> canReplace(f, runId, id, tx, networkFee, by_) ==> alwaysRotationOnlyOnSolana(replace(f, runId, id, tx, networkFee, by_)))
   ensures (inv(f) ==> canReplace(f, runId, id, tx, networkFee, by_) ==> alwaysRotationExcludesRuns(replace(f, runId, id, tx, networkFee, by_)))
+  ensures (inv(f) ==> canReplace(f, runId, id, tx, networkFee, by_) ==> alwaysRotationOnlyOnSolana(replace(f, runId, id, tx, networkFee, by_)))
   ensures (inv(f) ==> canReplace(f, runId, id, tx, networkFee, by_) ==> alwaysRuntimeSound(replace(f, runId, id, tx, networkFee, by_)))
   ensures (inv(f) ==> canReplace(f, runId, id, tx, networkFee, by_) ==> alwaysHoldingsIdentity(replace(f, runId, id, tx, networkFee, by_)))
   ensures (inv(f) ==> canReplace(f, runId, id, tx, networkFee, by_) ==> alwaysTopUpsNeverSold(replace(f, runId, id, tx, networkFee, by_)))
   ensures (inv(f) ==> canReplace(f, runId, id, tx, networkFee, by_) ==> alwaysAccrualFromVault(replace(f, runId, id, tx, networkFee, by_)))
-  ensures (inv(f) ==> canReplace(f, runId, id, tx, networkFee, by_) ==> alwaysRunValueBounded(replace(f, runId, id, tx, networkFee, by_)))
   ensures (inv(f) ==> canReplace(f, runId, id, tx, networkFee, by_) ==> alwaysNotConvertedRetained(replace(f, runId, id, tx, networkFee, by_)))
-  ensures (inv(f) ==> canReplace(f, runId, id, tx, networkFee, by_) ==> alwaysOpenSendHeld(replace(f, runId, id, tx, networkFee, by_)))
-  ensures (inv(f) ==> canReplace(f, runId, id, tx, networkFee, by_) ==> alwaysSignedRowsAttributed(replace(f, runId, id, tx, networkFee, by_)))
+  ensures (inv(f) ==> canReplace(f, runId, id, tx, networkFee, by_) ==> alwaysRunValueBounded(replace(f, runId, id, tx, networkFee, by_)))
   ensures (inv(f) ==> canReplace(f, runId, id, tx, networkFee, by_) ==> alwaysLiabilityWithinDay(replace(f, runId, id, tx, networkFee, by_)))
   ensures (inv(f) ==> canReplace(f, runId, id, tx, networkFee, by_) ==> alwaysReservationsWithinTransaction(replace(f, runId, id, tx, networkFee, by_)))
   ensures (inv(f) ==> canReplace(f, runId, id, tx, networkFee, by_) ==> alwaysOneOpenSend(replace(f, runId, id, tx, networkFee, by_)))
-  ensures (inv(f) ==> canReplace(f, runId, id, tx, networkFee, by_) ==> alwaysClaimsFromReceipts(replace(f, runId, id, tx, networkFee, by_)))
+  ensures (inv(f) ==> canReplace(f, runId, id, tx, networkFee, by_) ==> alwaysOpenSendHeld(replace(f, runId, id, tx, networkFee, by_)))
+  ensures (inv(f) ==> canReplace(f, runId, id, tx, networkFee, by_) ==> alwaysSignedRowsAttributed(replace(f, runId, id, tx, networkFee, by_)))
   ensures (inv(f) ==> canReplace(f, runId, id, tx, networkFee, by_) ==> alwaysOutputFromReceipts(replace(f, runId, id, tx, networkFee, by_)))
+  ensures (inv(f) ==> canReplace(f, runId, id, tx, networkFee, by_) ==> alwaysClaimsFromReceipts(replace(f, runId, id, tx, networkFee, by_)))
   ensures (inv(f) ==> canReplace(f, runId, id, tx, networkFee, by_) ==> alwaysExpiryProven(replace(f, runId, id, tx, networkFee, by_)))
   ensures (inv(f) ==> canReplace(f, runId, id, tx, networkFee, by_) ==> alwaysAttemptsKeepContent(replace(f, runId, id, tx, networkFee, by_)))
-  ensures (inv(f) ==> canReplace(f, runId, id, tx, networkFee, by_) ==> alwaysDryRowsNeverSign(replace(f, runId, id, tx, networkFee, by_)))
   ensures (inv(f) ==> canReplace(f, runId, id, tx, networkFee, by_) ==> alwaysRowIdentity(replace(f, runId, id, tx, networkFee, by_)))
+  ensures (inv(f) ==> canReplace(f, runId, id, tx, networkFee, by_) ==> alwaysDryRowsNeverSign(replace(f, runId, id, tx, networkFee, by_)))
   ensures (inv(f) ==> canReplace(f, runId, id, tx, networkFee, by_) ==> stepStaleRunCannotSign(f, "replace", replace(f, runId, id, tx, networkFee, by_)))
   ensures (inv(f) ==> canReplace(f, runId, id, tx, networkFee, by_) ==> stepRotationBlocksRuns(f, "replace", replace(f, runId, id, tx, networkFee, by_)))
   ensures (inv(f) ==> canReplace(f, runId, id, tx, networkFee, by_) ==> stepRotationOnlyWhenQuiet(f, "replace", replace(f, runId, id, tx, networkFee, by_)))
   ensures (inv(f) ==> canReplace(f, runId, id, tx, networkFee, by_) ==> stepEvidencePermanent(f, replace(f, runId, id, tx, networkFee, by_)))
   ensures (inv(f) ==> canReplace(f, runId, id, tx, networkFee, by_) ==> stepReplacementNeedsActivation(f, "replace", replace(f, runId, id, tx, networkFee, by_)))
-  ensures (inv(f) ==> canReplace(f, runId, id, tx, networkFee, by_) ==> stepSignaturesNeedLive(f, "replace", replace(f, runId, id, tx, networkFee, by_)))
   ensures (inv(f) ==> canReplace(f, runId, id, tx, networkFee, by_) ==> stepJournalAppendOnly(f, replace(f, runId, id, tx, networkFee, by_)))
+  ensures (inv(f) ==> canReplace(f, runId, id, tx, networkFee, by_) ==> stepSignaturesNeedLive(f, "replace", replace(f, runId, id, tx, networkFee, by_)))
 {
   hide *;
   if inv(f) && canReplace(f, runId, id, tx, networkFee, by_) {
-    reveal inv, canReplace, replace, noRow, noGas, fees__runtime_replacementSigns;
+    reveal inv, canReplace, replace, noRow, noGas, fees__runtime_replacementSigns, nthOr2_fees__conversion;
     var after := replace(f, runId, id, tx, networkFee, by_);
     RowsPositional(f);
     var idx := id - 1;
@@ -4512,34 +4602,139 @@ lemma replace_ensures(f: Fee, runId: int, id: int, tx: int, networkFee: NetworkF
   }
 }
 
+lemma ClaimPreservesRowId(before: Fee, after: Fee, row: Row, newG: Reservation)
+  requires alwaysRowIdentity(before)
+  requires after.rows == before.rows + [row]
+  requires after.gas == before.gas + [newG]
+  requires row.id == |before.rows| + 1 && row.amountIn > 0 && row.valueMicro >= 0 && !row.state.Quoted? && !row.reason.ExpiredUnlanded?
+  requires newG.id == |before.gas| + 1
+  ensures alwaysRowIdentity(after)
+{
+  hide *;
+  RowsIdsEquiv(before.rows, 0);
+  RowsIdsEquiv(after.rows, 0);
+  GasIdsEquiv(before.gas, 0);
+  GasIdsEquiv(after.gas, 0);
+  reveal alwaysRowIdentity, nthOr0_fees__conversion, nthOr2_fees__conversion;
+  forall r | r in after.rows
+    ensures r.id > 0 && nthOr2_fees__conversion(after.rows, r.id - 1, noRow) == r && r.amountIn > 0 && r.valueMicro >= 0 && (r.state.Quoted? ==> r.kind.Conversion? && |r.attempts| == 0) && (r.reason.ExpiredUnlanded? ==> r.state.Failed?)
+  {
+    if r == row {
+      assert after.rows[|before.rows|] == row;
+    } else {
+      assert r in before.rows;
+      var i :| 0 <= i < |before.rows| && before.rows[i] == r;
+      assert r.id == i + 1;
+      assert after.rows[i] == r;
+    }
+  }
+  forall g | g in after.gas
+    ensures g.id > 0 && nthOr0_fees__conversion(after.gas, g.id - 1, noGas).id == g.id
+  {
+    if g == newG {
+      assert after.gas[|before.gas|] == newG;
+    } else {
+      assert g in before.gas;
+      var i :| 0 <= i < |before.gas| && before.gas[i] == g;
+      assert g.id == i + 1;
+      assert after.gas[i] == g;
+    }
+  }
+}
+
+lemma ClaimPreservesRowIdentity(f: Fee, after: Fee, runId: int, vaultClaim: VaultClaim, by_: fees__runtime_Sender)
+  requires inv(f) && canClaim(f, runId, vaultClaim, by_)
+  requires after == claim(f, runId, vaultClaim, by_)
+  ensures alwaysRowIdentity(after)
+  ensures alwaysDryRowsNeverSign(after)
+{
+  hide *;
+  reveal inv, canClaim, claim, claimAdmitted, noRow;
+  var row := after.rows[|f.rows|];
+  var newG := after.gas[|f.gas|];
+  assert after.rows == f.rows + [row] && after.gas == f.gas + [newG];
+  ClaimPreservesRowId(f, after, row, newG);
+  assert alwaysDryRowsNeverSign(after) by { reveal alwaysDryRowsNeverSign; }
+}
+
+lemma ClaimPreservesRestAlways(f: Fee, after: Fee, runId: int, vaultClaim: VaultClaim, by_: fees__runtime_Sender)
+  requires inv(f) && canClaim(f, runId, vaultClaim, by_)
+  requires after == claim(f, runId, vaultClaim, by_)
+  ensures alwaysLeaseIdentity(after)
+  ensures alwaysRotationOnlyOnSolana(after)
+  ensures alwaysRotationExcludesRuns(after)
+  ensures alwaysRuntimeSound(after)
+  ensures alwaysExpiryProven(after)
+  ensures alwaysAttemptsKeepContent(after)
+  ensures alwaysRowIdentity(after)
+  ensures alwaysDryRowsNeverSign(after)
+{
+  hide *;
+  ClaimPreservesRowIdentity(f, after, runId, vaultClaim, by_);
+  reveal inv, canClaim, claim, claimAdmitted, noRow;
+  NoReservedWhenOwnZero(f, runId);
+  assert alwaysLeaseIdentity(after) by { reveal alwaysLeaseIdentity, leaseHeld; }
+  assert alwaysRotationOnlyOnSolana(after) by { reveal alwaysRotationOnlyOnSolana; }
+  assert alwaysRotationExcludesRuns(after) by { reveal alwaysRotationExcludesRuns, rotationHolds, runHolds; }
+  assert alwaysRuntimeSound(after) by { reveal alwaysRuntimeSound; }
+  assert alwaysExpiryProven(after) by { reveal alwaysExpiryProven; }
+  assert alwaysAttemptsKeepContent(after) by { reveal alwaysAttemptsKeepContent, firstAttempt, nthOr3_fees__conversion; }
+}
+
+lemma ClaimPreservesRestSteps(f: Fee, after: Fee, runId: int, vaultClaim: VaultClaim, by_: fees__runtime_Sender)
+  requires inv(f) && canClaim(f, runId, vaultClaim, by_)
+  requires after == claim(f, runId, vaultClaim, by_)
+  ensures stepStaleRunCannotSign(f, "claim", after)
+  ensures stepRotationBlocksRuns(f, "claim", after)
+  ensures stepRotationOnlyWhenQuiet(f, "claim", after)
+  ensures stepEvidencePermanent(f, after)
+  ensures stepReplacementNeedsActivation(f, "claim", after)
+  ensures stepSignaturesNeedLive(f, "claim", after)
+  ensures stepJournalAppendOnly(f, after)
+{
+  hide *;
+  reveal inv, canClaim, claim, claimAdmitted, noRow;
+  assert stepStaleRunCannotSign(f, "claim", after) by { reveal stepStaleRunCannotSign, nthOr0_fees__conversion; }
+  assert stepRotationBlocksRuns(f, "claim", after) by { reveal stepRotationBlocksRuns, alwaysRotationExcludesRuns, runHolds, leaseHeld; }
+  assert stepRotationOnlyWhenQuiet(f, "claim", after) by { reveal stepRotationOnlyWhenQuiet; }
+  assert stepEvidencePermanent(f, after) by { reveal stepEvidencePermanent; }
+  assert stepReplacementNeedsActivation(f, "claim", after) by { reveal stepReplacementNeedsActivation; }
+  assert stepSignaturesNeedLive(f, "claim", after) by { reveal stepSignaturesNeedLive; }
+  assert stepJournalAppendOnly(f, after) by {
+    reveal stepJournalAppendOnly;
+    forall r | r in f.rows ensures r in after.rows {}
+    forall g | g in f.gas ensures g in after.gas {}
+  }
+}
+
 lemma claim_ensures(f: Fee, runId: int, vaultClaim: VaultClaim, by_: fees__runtime_Sender)
   ensures (inv(f) ==> canClaim(f, runId, vaultClaim, by_) ==> alwaysLeaseIdentity(claim(f, runId, vaultClaim, by_)))
-  ensures (inv(f) ==> canClaim(f, runId, vaultClaim, by_) ==> alwaysRotationOnlyOnSolana(claim(f, runId, vaultClaim, by_)))
   ensures (inv(f) ==> canClaim(f, runId, vaultClaim, by_) ==> alwaysRotationExcludesRuns(claim(f, runId, vaultClaim, by_)))
+  ensures (inv(f) ==> canClaim(f, runId, vaultClaim, by_) ==> alwaysRotationOnlyOnSolana(claim(f, runId, vaultClaim, by_)))
   ensures (inv(f) ==> canClaim(f, runId, vaultClaim, by_) ==> alwaysRuntimeSound(claim(f, runId, vaultClaim, by_)))
   ensures (inv(f) ==> canClaim(f, runId, vaultClaim, by_) ==> alwaysHoldingsIdentity(claim(f, runId, vaultClaim, by_)))
   ensures (inv(f) ==> canClaim(f, runId, vaultClaim, by_) ==> alwaysTopUpsNeverSold(claim(f, runId, vaultClaim, by_)))
   ensures (inv(f) ==> canClaim(f, runId, vaultClaim, by_) ==> alwaysAccrualFromVault(claim(f, runId, vaultClaim, by_)))
-  ensures (inv(f) ==> canClaim(f, runId, vaultClaim, by_) ==> alwaysRunValueBounded(claim(f, runId, vaultClaim, by_)))
   ensures (inv(f) ==> canClaim(f, runId, vaultClaim, by_) ==> alwaysNotConvertedRetained(claim(f, runId, vaultClaim, by_)))
-  ensures (inv(f) ==> canClaim(f, runId, vaultClaim, by_) ==> alwaysOpenSendHeld(claim(f, runId, vaultClaim, by_)))
-  ensures (inv(f) ==> canClaim(f, runId, vaultClaim, by_) ==> alwaysSignedRowsAttributed(claim(f, runId, vaultClaim, by_)))
+  ensures (inv(f) ==> canClaim(f, runId, vaultClaim, by_) ==> alwaysRunValueBounded(claim(f, runId, vaultClaim, by_)))
   ensures (inv(f) ==> canClaim(f, runId, vaultClaim, by_) ==> alwaysLiabilityWithinDay(claim(f, runId, vaultClaim, by_)))
   ensures (inv(f) ==> canClaim(f, runId, vaultClaim, by_) ==> alwaysReservationsWithinTransaction(claim(f, runId, vaultClaim, by_)))
   ensures (inv(f) ==> canClaim(f, runId, vaultClaim, by_) ==> alwaysOneOpenSend(claim(f, runId, vaultClaim, by_)))
-  ensures (inv(f) ==> canClaim(f, runId, vaultClaim, by_) ==> alwaysClaimsFromReceipts(claim(f, runId, vaultClaim, by_)))
+  ensures (inv(f) ==> canClaim(f, runId, vaultClaim, by_) ==> alwaysOpenSendHeld(claim(f, runId, vaultClaim, by_)))
+  ensures (inv(f) ==> canClaim(f, runId, vaultClaim, by_) ==> alwaysSignedRowsAttributed(claim(f, runId, vaultClaim, by_)))
   ensures (inv(f) ==> canClaim(f, runId, vaultClaim, by_) ==> alwaysOutputFromReceipts(claim(f, runId, vaultClaim, by_)))
+  ensures (inv(f) ==> canClaim(f, runId, vaultClaim, by_) ==> alwaysClaimsFromReceipts(claim(f, runId, vaultClaim, by_)))
   ensures (inv(f) ==> canClaim(f, runId, vaultClaim, by_) ==> alwaysExpiryProven(claim(f, runId, vaultClaim, by_)))
   ensures (inv(f) ==> canClaim(f, runId, vaultClaim, by_) ==> alwaysAttemptsKeepContent(claim(f, runId, vaultClaim, by_)))
-  ensures (inv(f) ==> canClaim(f, runId, vaultClaim, by_) ==> alwaysDryRowsNeverSign(claim(f, runId, vaultClaim, by_)))
   ensures (inv(f) ==> canClaim(f, runId, vaultClaim, by_) ==> alwaysRowIdentity(claim(f, runId, vaultClaim, by_)))
+  ensures (inv(f) ==> canClaim(f, runId, vaultClaim, by_) ==> alwaysDryRowsNeverSign(claim(f, runId, vaultClaim, by_)))
   ensures (inv(f) ==> canClaim(f, runId, vaultClaim, by_) ==> stepStaleRunCannotSign(f, "claim", claim(f, runId, vaultClaim, by_)))
   ensures (inv(f) ==> canClaim(f, runId, vaultClaim, by_) ==> stepRotationBlocksRuns(f, "claim", claim(f, runId, vaultClaim, by_)))
   ensures (inv(f) ==> canClaim(f, runId, vaultClaim, by_) ==> stepRotationOnlyWhenQuiet(f, "claim", claim(f, runId, vaultClaim, by_)))
   ensures (inv(f) ==> canClaim(f, runId, vaultClaim, by_) ==> stepEvidencePermanent(f, claim(f, runId, vaultClaim, by_)))
   ensures (inv(f) ==> canClaim(f, runId, vaultClaim, by_) ==> stepReplacementNeedsActivation(f, "claim", claim(f, runId, vaultClaim, by_)))
-  ensures (inv(f) ==> canClaim(f, runId, vaultClaim, by_) ==> stepSignaturesNeedLive(f, "claim", claim(f, runId, vaultClaim, by_)))
   ensures (inv(f) ==> canClaim(f, runId, vaultClaim, by_) ==> stepJournalAppendOnly(f, claim(f, runId, vaultClaim, by_)))
+  ensures (inv(f) ==> canClaim(f, runId, vaultClaim, by_) ==> stepSignaturesNeedLive(f, "claim", claim(f, runId, vaultClaim, by_)))
 {
   hide *;
   if inv(f) && canClaim(f, runId, vaultClaim, by_) {
@@ -4553,31 +4748,8 @@ lemma claim_ensures(f: Fee, runId: int, vaultClaim: VaultClaim, by_: fees__runti
     ClaimPreservesFolds(f, after, runId, vaultClaim, row, token);
     ClaimPreservesResOnly(f, after, runId, vaultClaim);
     ClaimPreservesOpenSignedLiab(f, after, runId, vaultClaim);
-    assert alwaysLeaseIdentity(after) by { reveal alwaysLeaseIdentity, leaseHeld; }
-    assert alwaysRotationOnlyOnSolana(after) by { reveal alwaysRotationOnlyOnSolana; }
-    assert alwaysRotationExcludesRuns(after) by { reveal alwaysRotationExcludesRuns, rotationHolds, runHolds; }
-    assert alwaysRuntimeSound(after) by { reveal alwaysRuntimeSound; }
-    assert alwaysExpiryProven(after) by { reveal alwaysExpiryProven; }
-    assert alwaysAttemptsKeepContent(after) by { reveal alwaysAttemptsKeepContent, firstAttempt; }
-    assert alwaysRowIdentity(after) by {
-      reveal alwaysRowIdentity;
-      RowsIdsEquiv(f.rows, 0);
-      RowsIdsEquiv(after.rows, 0);
-      GasIdsEquiv(f.gas, 0);
-      GasIdsEquiv(after.gas, 0);
-    }
-    assert alwaysDryRowsNeverSign(after) by { reveal alwaysDryRowsNeverSign; }
-    assert stepStaleRunCannotSign(f, "claim", after) by { reveal stepStaleRunCannotSign; }
-    assert stepRotationBlocksRuns(f, "claim", after) by { reveal stepRotationBlocksRuns, alwaysRotationExcludesRuns, runHolds, leaseHeld; }
-    assert stepRotationOnlyWhenQuiet(f, "claim", after) by { reveal stepRotationOnlyWhenQuiet; }
-    assert stepEvidencePermanent(f, after) by { reveal stepEvidencePermanent; }
-    assert stepReplacementNeedsActivation(f, "claim", after) by { reveal stepReplacementNeedsActivation; }
-    assert stepSignaturesNeedLive(f, "claim", after) by { reveal stepSignaturesNeedLive; }
-    assert stepJournalAppendOnly(f, after) by {
-      reveal stepJournalAppendOnly;
-      forall r | r in f.rows ensures r in after.rows {}
-      forall g | g in f.gas ensures g in after.gas {}
-    }
+    ClaimPreservesRestAlways(f, after, runId, vaultClaim, by_);
+    ClaimPreservesRestSteps(f, after, runId, vaultClaim, by_);
   }
 }
 
@@ -4624,7 +4796,7 @@ lemma SettleGasShape(before: Fee, r: Row, tx: int, actualNative: int)
 {
   hide *;
   SignedGasRowInBounds(before);
-  reveal settleGas, noRow;
+  reveal settleGas, noRow, nthOr2_fees__conversion;
 }
 
 lemma SettleGasFilterBasic(before: Fee, tx: int, actualNative: int, jb: seq<Reservation>, idx: seq<int>)
@@ -4648,14 +4820,14 @@ lemma SettleGasFilterBasic(before: Fee, tx: int, actualNative: int, jb: seq<Rese
     }
   }
   assert forall g :: g in jb ==> g.maximum > 0 && g.actual >= 0 by {
-    reveal alwaysReservationsWithinTransaction;
+    reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
     forall g | g in jb ensures g.maximum > 0 && g.actual >= 0 {
       var j :| 0 <= j < |jb| && jb[j] == g;
       assert before.gas[idx[j]] in before.gas;
     }
   }
   assert forall a, b :: 0 <= a < |jb| && 0 <= b < |jb| && a != b && jb[a].tx > 0 ==> jb[a].tx != jb[b].tx by {
-    reveal alwaysReservationsWithinTransaction;
+    reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
     forall a, b | 0 <= a < |jb| && 0 <= b < |jb| && a != b && jb[a].tx > 0 ensures jb[a].tx != jb[b].tx {
       assert before.gas[idx[a]] in before.gas && before.gas[idx[b]] in before.gas && idx[a] != idx[b];
       if jb[a].tx == jb[b].tx {
@@ -4666,7 +4838,7 @@ lemma SettleGasFilterBasic(before: Fee, tx: int, actualNative: int, jb: seq<Rese
   var txUse := if tx > 0 then tx else 0;
   var actUse := if tx > 0 then actualNative else 0;
   assert forall g :: g in jb && g.tx == txUse && !g.state.Abandoned? && !g.settled ==> actUse <= g.maximum by {
-    reveal overran, alwaysReservationsWithinTransaction;
+    reveal overran, alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
     forall g | g in jb && g.tx == txUse && !g.state.Abandoned? && !g.settled ensures actUse <= g.maximum {
       var j :| 0 <= j < |jb| && jb[j] == g;
       assert before.gas[idx[j]] in before.gas;
@@ -4695,7 +4867,7 @@ lemma SettleGasFilterMap(before: Fee, after: Fee, r: Row, tx: int, actualNative:
   assert before.gas[i0].state.Signed? && !before.gas[i0].settled && before.gas[i0].nonce == r.nonce && before.rows[before.gas[i0].row - 1].wallet == r.wallet;
   var txUse := if tx > 0 then tx else 0;
   var actUse := if tx > 0 then actualNative else 0;
-  reveal alwaysReservationsWithinTransaction;
+  reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
   forall j | 0 <= j < |jb| ensures
     if !jb[j].state.Abandoned? && !jb[j].settled && jb[j].nonce == r.nonce then
       ja[j] == jb[j].(settled := true, actual := (if jb[j].tx == txUse then actUse else 0), settledDay := day(before))
@@ -4765,7 +4937,7 @@ lemma SettleGasResWalletAndReserved(before: Fee, after: Fee, r: Row, tx: int, ac
   hide *;
   reveal inv;
   SettleGasShape(before, r, tx, actualNative);
-  reveal alwaysReservationsWithinTransaction;
+  reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
   forall g, o | g in after.gas && o in after.gas && g.state.Signed? && !g.settled && o.state.Signed? && !o.settled && o.nonce == g.nonce
     ensures (if 0 <= g.row - 1 < |after.rows| then after.rows[g.row - 1] else noRow).wallet == (if 0 <= o.row - 1 < |after.rows| then after.rows[o.row - 1] else noRow).wallet {
     var k1 :| 0 <= k1 < |after.gas| && after.gas[k1] == g;
@@ -4808,14 +4980,14 @@ lemma SettleGasPreservesResOnly(before: Fee, after: Fee, r: Row, tx: int, actual
   SettleGasShape(before, r, tx, actualNative);
   assert day(after) == day(before) by { reveal day; }
   assert forall g :: g in after.gas ==> g.maximum > 0 && (!g.imported ==> g.maximum <= fees__runtime_transactionCeilingOf(after.network)) && (g.imported ==> g.state.Signed?) && g.actual >= 0 && (g.settled ==> g.state.Signed? && g.settledDay <= day(after)) && (g.state.Signed? ==> g.tx > 0 && (if after.network.Solana? then g.blockhashSlot > 0 else g.blockhashSlot == 0)) by {
-    reveal alwaysReservationsWithinTransaction;
+    reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
     forall g | g in after.gas ensures g.maximum > 0 && (!g.imported ==> g.maximum <= fees__runtime_transactionCeilingOf(after.network)) && (g.imported ==> g.state.Signed?) && g.actual >= 0 && (g.settled ==> g.state.Signed? && g.settledDay <= day(after)) && (g.state.Signed? ==> g.tx > 0 && (if after.network.Solana? then g.blockhashSlot > 0 else g.blockhashSlot == 0)) {
       var k :| 0 <= k < |after.gas| && after.gas[k] == g;
       assert before.gas[k] in before.gas;
     }
   }
   assert forall g, o :: g in after.gas && o in after.gas && g.tx > 0 && o.tx == g.tx ==> o.id == g.id by {
-    reveal alwaysReservationsWithinTransaction;
+    reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
     forall g, o | g in after.gas && o in after.gas && g.tx > 0 && o.tx == g.tx ensures o.id == g.id {
       var k1 :| 0 <= k1 < |after.gas| && after.gas[k1] == g;
       var k2 :| 0 <= k2 < |after.gas| && after.gas[k2] == o;
@@ -4842,9 +5014,9 @@ lemma RowCloseOpenFolds(before: Fee, after: Fee, idx: int)
   reveal inv, isOpen;
   var r0 := before.rows[idx];
   assert r0 in before.rows;
-  assert r0.amountIn > 0 && r0.valueMicro >= 0 by { reveal alwaysRowIdentity; }
+  assert r0.amountIn > 0 && r0.valueMicro >= 0 by { reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion; }
   forall tok ensures openAmount(after, tok) == openAmount(before, tok) - (if r0.kind.Conversion? && r0.token == tok then r0.amountIn else 0) && openAmount(after, tok) >= 0 {
-    reveal openAmount, alwaysRowIdentity;
+    reveal openAmount, alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
     var f := (t: int, r: Row) => (if ((isOpen(r) && r.kind.Conversion?) && (r.token == tok)) then (t + r.amountIn) else t);
     var v := (r: Row) => (if ((isOpen(r) && r.kind.Conversion?) && (r.token == tok)) then r.amountIn else 0);
     SumFoldPointwiseDiff(f, v, 0, before.rows, after.rows, idx);
@@ -4899,16 +5071,16 @@ lemma FinalizeSendHoldingsCore(before: Fee, after: Fee, idx: int, receipt: SendR
   reveal inv;
   var r0 := before.rows[idx];
   assert r0 in before.rows;
-  assert r0.amountIn > 0 by { reveal alwaysRowIdentity; }
+  assert r0.amountIn > 0 by { reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion; }
   assert validToken(before, r0.token) by { reveal alwaysHoldingsIdentity; }
   var h0 := holding(before, r0.token);
   assert h0 == before.holdings[r0.token - 1] && h0 in before.holdings && h0.token == r0.token by {
-    reveal alwaysHoldingsIdentity, holding, validToken;
+    reveal alwaysHoldingsIdentity, holding, validToken, nthOr1_fees__conversion;
     HoldingsIdsEquiv(before.holdings, 0);
   }
   WithHoldingShape(before, r0.token, newH);
   assert alwaysHoldingsIdentity(after) by {
-    reveal alwaysHoldingsIdentity, holding, validToken;
+    reveal alwaysHoldingsIdentity, holding, validToken, nthOr1_fees__conversion;
     forall i | 0 <= i < |after.rows| ensures validToken(after, after.rows[i].token) { if i != idx { assert before.rows[i] in before.rows; } }
   }
   assert alwaysTopUpsNeverSold(after) by {
@@ -4950,13 +5122,13 @@ lemma FinalizeSendHoldingsRest(before: Fee, after: Fee, idx: int, receipt: SendR
   assert validToken(before, r0.token) by { reveal alwaysHoldingsIdentity; }
   var h0 := holding(before, r0.token);
   assert h0 == before.holdings[r0.token - 1] && h0 in before.holdings && h0.token == r0.token by {
-    reveal alwaysHoldingsIdentity, holding, validToken;
+    reveal alwaysHoldingsIdentity, holding, validToken, nthOr1_fees__conversion;
     HoldingsIdsEquiv(before.holdings, 0);
   }
   WithHoldingShape(before, r0.token, newH);
   assert alwaysRunValueBounded(after) by { reveal alwaysRunValueBounded; }
   assert alwaysNotConvertedRetained(after) by {
-    reveal alwaysNotConvertedRetained, evaluated, holding;
+    reveal alwaysNotConvertedRetained, evaluated, holding, nthOr1_fees__conversion;
     forall h | h in after.holdings ensures !evaluated(after, h.token) ==> (forall r :: r in after.rows ==> r.token != h.token || !r.kind.Conversion?) && h.sold == 0 {
       var hi :| 0 <= hi < |after.holdings| && after.holdings[hi] == h;
       assert before.holdings[hi] in before.holdings;
@@ -5009,7 +5181,7 @@ lemma FinalizeSendPreservesReceipts(before: Fee, after: Fee, idx: int, receipt: 
   assert validToken(before, r0.token) by { reveal alwaysHoldingsIdentity; }
   var h0 := holding(before, r0.token);
   assert h0 == before.holdings[r0.token - 1] && h0 in before.holdings && h0.token == r0.token by {
-    reveal alwaysHoldingsIdentity, holding, validToken;
+    reveal alwaysHoldingsIdentity, holding, validToken, nthOr1_fees__conversion;
     HoldingsIdsEquiv(before.holdings, 0);
   }
   var newH := h0.(
@@ -5046,6 +5218,70 @@ lemma FinalizeSendPreservesReceipts(before: Fee, after: Fee, idx: int, receipt: 
   }
 }
 
+lemma RowCloseSettleGasOpen(before: Fee, after: Fee, idx: int, tx: int, actualNative: int)
+  requires inv(before)
+  requires 0 <= idx < |before.rows| && (before.rows[idx].state.Submitted? || before.rows[idx].state.Unknown?)
+  requires |after.rows| == |before.rows|
+  requires forall i :: 0 <= i < |before.rows| && i != idx ==> after.rows[i] == before.rows[i]
+  requires after.rows[idx].id == before.rows[idx].id && after.rows[idx].nonce == before.rows[idx].nonce && after.rows[idx].attempts == before.rows[idx].attempts
+  requires after.rows[idx].state.Finalized? || after.rows[idx].state.Failed?
+  requires after.gas == settleGas(before, before.rows[idx], tx, actualNative)
+  ensures alwaysOpenSendHeld(after)
+{
+  hide *;
+  reveal inv;
+  RowsPositional(before);
+  SettleGasShape(before, before.rows[idx], tx, actualNative);
+  var r0 := before.rows[idx];
+  assert r0 in before.rows;
+  assert alwaysOpenSendHeld(after) by {
+    reveal alwaysOpenSendHeld, alwaysSignedRowsAttributed;
+    forall r | r in after.rows && (r.state.Submitted? || r.state.Unknown?)
+      ensures |r.attempts| > 0
+      ensures forall a :: a in r.attempts ==> exists g :: g in after.gas && g.row == r.id && g.tx == a.tx && g.state.Signed? && !g.settled
+      ensures forall o :: o in after.rows && (o.state.Submitted? || o.state.Unknown?) && o.id != r.id ==> o.nonce != r.nonce
+    {
+      var ri :| 0 <= ri < |after.rows| && after.rows[ri] == r;
+      assert ri != idx && before.rows[ri] == r && r in before.rows;
+      assert r.nonce != r0.nonce;
+      forall a | a in r.attempts ensures exists g :: g in after.gas && g.row == r.id && g.tx == a.tx && g.state.Signed? && !g.settled {
+        var g :| g in before.gas && g.row == r.id && g.tx == a.tx && g.state.Signed? && !g.settled;
+        var gi :| 0 <= gi < |before.gas| && before.gas[gi] == g;
+        var rg :| rg in before.rows && rg.id == g.row && rg.nonce == g.nonce;
+        assert rg == before.rows[rg.id - 1] == before.rows[r.id - 1] == r;
+        assert after.gas[gi] == g && g in after.gas;
+      }
+      forall o | o in after.rows && (o.state.Submitted? || o.state.Unknown?) && o.id != r.id ensures o.nonce != r.nonce {
+        var oi :| 0 <= oi < |after.rows| && after.rows[oi] == o;
+        assert oi != idx && before.rows[oi] == o && o in before.rows;
+      }
+    }
+  }
+}
+
+lemma RowCloseSettleGasSigned(before: Fee, after: Fee, idx: int, tx: int, actualNative: int)
+  requires inv(before)
+  requires 0 <= idx < |before.rows| && (before.rows[idx].state.Submitted? || before.rows[idx].state.Unknown?)
+  requires |after.rows| == |before.rows|
+  requires forall i :: 0 <= i < |before.rows| && i != idx ==> after.rows[i] == before.rows[i]
+  requires after.rows[idx].id == before.rows[idx].id && after.rows[idx].nonce == before.rows[idx].nonce && after.rows[idx].attempts == before.rows[idx].attempts
+  requires after.rows[idx].state.Finalized? || after.rows[idx].state.Failed?
+  requires after.gas == settleGas(before, before.rows[idx], tx, actualNative)
+  ensures alwaysSignedRowsAttributed(after)
+{
+  hide *;
+  reveal inv;
+  RowsPositional(before);
+  SettleGasShape(before, before.rows[idx], tx, actualNative);
+  reveal alwaysSignedRowsAttributed;
+  forall g | g in after.gas && g.state.Signed? ensures exists r :: r in after.rows && r.id == g.row && r.nonce == g.nonce && (exists a :: a in r.attempts && a.tx == g.tx) {
+    var gi :| 0 <= gi < |after.gas| && after.gas[gi] == g;
+    assert before.gas[gi] in before.gas;
+    var r :| r in before.rows && r.id == g.row && r.nonce == g.nonce && (exists a :: a in r.attempts && a.tx == g.tx);
+    assert after.rows[r.id - 1] in after.rows;
+  }
+}
+
 lemma RowCloseSettleGasOpenAndSigned(before: Fee, after: Fee, idx: int, tx: int, actualNative: int)
   requires inv(before)
   requires 0 <= idx < |before.rows| && (before.rows[idx].state.Submitted? || before.rows[idx].state.Unknown?)
@@ -5058,35 +5294,8 @@ lemma RowCloseSettleGasOpenAndSigned(before: Fee, after: Fee, idx: int, tx: int,
   ensures alwaysSignedRowsAttributed(after)
 {
   hide *;
-  reveal inv;
-  RowsPositional(before);
-  SettleGasShape(before, before.rows[idx], tx, actualNative);
-  var r0 := before.rows[idx];
-  assert r0 in before.rows;
-  assert alwaysOpenSendHeld(after) by {
-    reveal alwaysOpenSendHeld;
-    forall r | r in after.rows && (r.state.Submitted? || r.state.Unknown?) ensures (exists g :: g in after.gas && g.state.Signed? && !g.settled && g.row == r.id) && (forall o :: o in after.rows && (o.state.Submitted? || o.state.Unknown?) && o.nonce == r.nonce ==> o.id == r.id) {
-      var ri :| 0 <= ri < |after.rows| && after.rows[ri] == r;
-      assert ri != idx && before.rows[ri] == r && r in before.rows;
-      assert r.nonce != r0.nonce;
-      var g := OpenRowHasUnsettledSignedGas(before, r);
-      var gi :| 0 <= gi < |before.gas| && before.gas[gi] == g;
-      assert after.gas[gi] == g && g in after.gas;
-      forall o | o in after.rows && (o.state.Submitted? || o.state.Unknown?) && o.nonce == r.nonce ensures o.id == r.id {
-        var oi :| 0 <= oi < |after.rows| && after.rows[oi] == o;
-        assert oi != idx && before.rows[oi] == o && o in before.rows;
-      }
-    }
-  }
-  assert alwaysSignedRowsAttributed(after) by {
-    reveal alwaysSignedRowsAttributed;
-    forall g | g in after.gas && g.state.Signed? ensures exists r :: r in after.rows && r.id == g.row && r.nonce == g.nonce && (exists a :: a in r.attempts && a.tx == g.tx) {
-      var gi :| 0 <= gi < |after.gas| && after.gas[gi] == g;
-      assert before.gas[gi] in before.gas;
-      var r :| r in before.rows && r.id == g.row && r.nonce == g.nonce && (exists a :: a in r.attempts && a.tx == g.tx);
-      assert after.rows[r.id - 1] in after.rows;
-    }
-  }
+  RowCloseSettleGasOpen(before, after, idx, tx, actualNative);
+  RowCloseSettleGasSigned(before, after, idx, tx, actualNative);
 }
 
 lemma SettleGasPreservesCore4(before: Fee, after: Fee, r0: Row, tx: int, actualNative: int)
@@ -5153,11 +5362,11 @@ lemma FinalizeSendPreservesMisc(before: Fee, after: Fee, idx: int, tx: int, actu
     forall i | 0 <= i < |after.rows| && i != idx ensures after.rows[i] == before.rows[i] && before.rows[i] in before.rows {}
   }
   assert alwaysAttemptsKeepContent(after) by {
-    reveal alwaysAttemptsKeepContent, firstAttempt;
+    reveal alwaysAttemptsKeepContent, firstAttempt, nthOr3_fees__conversion;
     forall i | 0 <= i < |after.rows| && i != idx ensures after.rows[i] == before.rows[i] && before.rows[i] in before.rows {}
   }
   assert forall i :: 0 <= i < |before.rows| ==> after.rows[i].id == before.rows[i].id && after.rows[i].amountIn > 0 && after.rows[i].valueMicro >= 0 && (after.rows[i].state.Quoted? ==> after.rows[i].kind.Conversion? && |after.rows[i].attempts| == 0) && (after.rows[i].reason.ExpiredUnlanded? ==> after.rows[i].state.Failed?) by {
-    reveal alwaysRowIdentity;
+    reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
     forall i | 0 <= i < |before.rows| ensures before.rows[i] in before.rows {}
   }
   RowIdentityFromPointwise(before, after);
@@ -5170,36 +5379,36 @@ lemma FinalizeSendPreservesMisc(before: Fee, after: Fee, idx: int, tx: int, actu
 
 lemma finalizeSend_ensures(f: Fee, runId: int, id: int, receipt: SendReceipt, by_: fees__runtime_Sender)
   ensures (inv(f) ==> canFinalizeSend(f, runId, id, receipt, by_) ==> alwaysLeaseIdentity(finalizeSend(f, runId, id, receipt, by_)))
-  ensures (inv(f) ==> canFinalizeSend(f, runId, id, receipt, by_) ==> alwaysRotationOnlyOnSolana(finalizeSend(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canFinalizeSend(f, runId, id, receipt, by_) ==> alwaysRotationExcludesRuns(finalizeSend(f, runId, id, receipt, by_)))
+  ensures (inv(f) ==> canFinalizeSend(f, runId, id, receipt, by_) ==> alwaysRotationOnlyOnSolana(finalizeSend(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canFinalizeSend(f, runId, id, receipt, by_) ==> alwaysRuntimeSound(finalizeSend(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canFinalizeSend(f, runId, id, receipt, by_) ==> alwaysHoldingsIdentity(finalizeSend(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canFinalizeSend(f, runId, id, receipt, by_) ==> alwaysTopUpsNeverSold(finalizeSend(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canFinalizeSend(f, runId, id, receipt, by_) ==> alwaysAccrualFromVault(finalizeSend(f, runId, id, receipt, by_)))
-  ensures (inv(f) ==> canFinalizeSend(f, runId, id, receipt, by_) ==> alwaysRunValueBounded(finalizeSend(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canFinalizeSend(f, runId, id, receipt, by_) ==> alwaysNotConvertedRetained(finalizeSend(f, runId, id, receipt, by_)))
-  ensures (inv(f) ==> canFinalizeSend(f, runId, id, receipt, by_) ==> alwaysOpenSendHeld(finalizeSend(f, runId, id, receipt, by_)))
-  ensures (inv(f) ==> canFinalizeSend(f, runId, id, receipt, by_) ==> alwaysSignedRowsAttributed(finalizeSend(f, runId, id, receipt, by_)))
+  ensures (inv(f) ==> canFinalizeSend(f, runId, id, receipt, by_) ==> alwaysRunValueBounded(finalizeSend(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canFinalizeSend(f, runId, id, receipt, by_) ==> alwaysLiabilityWithinDay(finalizeSend(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canFinalizeSend(f, runId, id, receipt, by_) ==> alwaysReservationsWithinTransaction(finalizeSend(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canFinalizeSend(f, runId, id, receipt, by_) ==> alwaysOneOpenSend(finalizeSend(f, runId, id, receipt, by_)))
-  ensures (inv(f) ==> canFinalizeSend(f, runId, id, receipt, by_) ==> alwaysClaimsFromReceipts(finalizeSend(f, runId, id, receipt, by_)))
+  ensures (inv(f) ==> canFinalizeSend(f, runId, id, receipt, by_) ==> alwaysOpenSendHeld(finalizeSend(f, runId, id, receipt, by_)))
+  ensures (inv(f) ==> canFinalizeSend(f, runId, id, receipt, by_) ==> alwaysSignedRowsAttributed(finalizeSend(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canFinalizeSend(f, runId, id, receipt, by_) ==> alwaysOutputFromReceipts(finalizeSend(f, runId, id, receipt, by_)))
+  ensures (inv(f) ==> canFinalizeSend(f, runId, id, receipt, by_) ==> alwaysClaimsFromReceipts(finalizeSend(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canFinalizeSend(f, runId, id, receipt, by_) ==> alwaysExpiryProven(finalizeSend(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canFinalizeSend(f, runId, id, receipt, by_) ==> alwaysAttemptsKeepContent(finalizeSend(f, runId, id, receipt, by_)))
-  ensures (inv(f) ==> canFinalizeSend(f, runId, id, receipt, by_) ==> alwaysDryRowsNeverSign(finalizeSend(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canFinalizeSend(f, runId, id, receipt, by_) ==> alwaysRowIdentity(finalizeSend(f, runId, id, receipt, by_)))
+  ensures (inv(f) ==> canFinalizeSend(f, runId, id, receipt, by_) ==> alwaysDryRowsNeverSign(finalizeSend(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canFinalizeSend(f, runId, id, receipt, by_) ==> stepStaleRunCannotSign(f, "finalizeSend", finalizeSend(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canFinalizeSend(f, runId, id, receipt, by_) ==> stepRotationBlocksRuns(f, "finalizeSend", finalizeSend(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canFinalizeSend(f, runId, id, receipt, by_) ==> stepRotationOnlyWhenQuiet(f, "finalizeSend", finalizeSend(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canFinalizeSend(f, runId, id, receipt, by_) ==> stepEvidencePermanent(f, finalizeSend(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canFinalizeSend(f, runId, id, receipt, by_) ==> stepReplacementNeedsActivation(f, "finalizeSend", finalizeSend(f, runId, id, receipt, by_)))
-  ensures (inv(f) ==> canFinalizeSend(f, runId, id, receipt, by_) ==> stepSignaturesNeedLive(f, "finalizeSend", finalizeSend(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canFinalizeSend(f, runId, id, receipt, by_) ==> stepJournalAppendOnly(f, finalizeSend(f, runId, id, receipt, by_)))
+  ensures (inv(f) ==> canFinalizeSend(f, runId, id, receipt, by_) ==> stepSignaturesNeedLive(f, "finalizeSend", finalizeSend(f, runId, id, receipt, by_)))
 {
   hide *;
   if inv(f) && canFinalizeSend(f, runId, id, receipt, by_) {
-    reveal inv, canFinalizeSend, finalizeSend, noRow;
+    reveal inv, canFinalizeSend, finalizeSend, noRow, nthOr2_fees__conversion;
     var after := finalizeSend(f, runId, id, receipt, by_);
     RowsPositional(f);
     var idx := id - 1;
@@ -5208,7 +5417,7 @@ lemma finalizeSend_ensures(f: Fee, runId: int, id: int, receipt: SendReceipt, by
     assert r0 in f.rows;
     assert !rowFrozen(r0) by { reveal rowFrozen, settledState; }
     assert forall g :: g in f.gas && g.state.Reserved? ==> g.nonce != r0.nonce by {
-      reveal alwaysReservationsWithinTransaction;
+      reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
     }
     forall g | g in f.gas && g.state.Reserved? ensures pendingIntent(after, g.runId) == pendingIntent(f, g.runId) {
       reveal pendingIntent;
@@ -5248,7 +5457,7 @@ lemma SettleExpiredOpenClaimsFold(before: Fee, after: Fee, r0: Row)
   ensures forall tok :: openClaims(after, tok) + nonceLosers(before, r0, tok) == openClaims(before, tok) && nonceLosers(before, r0, tok) >= 0
 {
   hide *;
-  reveal inv, isOpen, reusedNonce, openClaims, nonceLosers, alwaysRowIdentity;
+  reveal inv, isOpen, reusedNonce, openClaims, nonceLosers, alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
   forall tok ensures openClaims(after, tok) + nonceLosers(before, r0, tok) == openClaims(before, tok) && nonceLosers(before, r0, tok) >= 0 {
     var f1 := (t: int, r: Row) => (if ((isOpen(r) && r.kind.Claim?) && (r.token == tok)) then (t + r.amountIn) else t);
     var v1 := (r: Row) => (if ((isOpen(r) && r.kind.Claim?) && (r.token == tok)) then r.amountIn else 0);
@@ -5272,7 +5481,7 @@ lemma SettleExpiredOpenAmountRowsFold(before: Fee, after: Fee, r0: Row)
   hide *;
   reveal inv, isOpen, reusedNonce;
   forall tok ensures openAmount(after, tok) <= openAmount(before, tok) {
-    reveal openAmount, alwaysRowIdentity;
+    reveal openAmount, alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
     var f := (t: int, r: Row) => (if ((isOpen(r) && r.kind.Conversion?) && (r.token == tok)) then (t + r.amountIn) else t);
     var v := (r: Row) => (if ((isOpen(r) && r.kind.Conversion?) && (r.token == tok)) then r.amountIn else 0);
     forall i | 0 <= i < |before.rows| ensures v(after.rows[i]) <= v(before.rows[i]) {
@@ -5296,7 +5505,7 @@ lemma SettleExpiredDayValueFold(before: Fee, after: Fee, r0: Row)
 {
   hide *;
   assert forall i :: 0 <= i < |before.rows| ==> before.rows[i].valueMicro >= 0 by {
-    reveal inv, alwaysRowIdentity;
+    reveal inv, alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
     forall i | 0 <= i < |before.rows| ensures before.rows[i].valueMicro >= 0 {
       assert before.rows[i] in before.rows;
     }
@@ -5340,7 +5549,7 @@ lemma SettleExpiredPreservesHoldings(before: Fee, after: Fee, r0: Row)
   reveal inv;
   SettleExpiredOpenFolds(before, after, r0);
   assert alwaysHoldingsIdentity(after) by {
-    reveal alwaysHoldingsIdentity, holding, validToken;
+    reveal alwaysHoldingsIdentity, holding, validToken, nthOr1_fees__conversion;
     HoldingsIdsEquiv(before.holdings, 0);
     HoldingsIdsEquiv(after.holdings, 0);
     forall h | h in after.holdings ensures h.token >= 1 && holding(after, h.token) == h {
@@ -5365,7 +5574,7 @@ lemma SettleExpiredPreservesHoldings(before: Fee, after: Fee, r0: Row)
   }
   assert alwaysRunValueBounded(after) by { reveal alwaysRunValueBounded; }
   assert alwaysNotConvertedRetained(after) by {
-    reveal alwaysNotConvertedRetained, evaluated, holding;
+    reveal alwaysNotConvertedRetained, evaluated, holding, nthOr1_fees__conversion;
     forall h | h in after.holdings ensures !evaluated(after, h.token) ==> (forall r :: r in after.rows ==> r.token != h.token || !r.kind.Conversion?) && h.sold == 0 {
       var i :| 0 <= i < |after.holdings| && after.holdings[i] == h;
       assert before.holdings[i] in before.holdings;
@@ -5489,7 +5698,7 @@ lemma SettleExpiredPreservesMisc(before: Fee, after: Fee, r0: Row, tx: int, actu
   ensures stepEvidencePermanent(before, after)
 {
   hide *;
-  reveal inv, reusedNonce;
+  reveal inv;
   SettleGasShape(before, r0, tx, actualNative);
   assert alwaysExpiryProven(after) by { reveal alwaysExpiryProven; }
   assert alwaysAttemptsKeepContent(after) by {
@@ -5516,36 +5725,36 @@ lemma SettleExpiredPreservesMisc(before: Fee, after: Fee, r0: Row, tx: int, actu
 
 lemma settleExpired_ensures(f: Fee, runId: int, id: int, receipt: SendReceipt, by_: fees__runtime_Sender)
   ensures (inv(f) ==> canSettleExpired(f, runId, id, receipt, by_) ==> alwaysLeaseIdentity(settleExpired(f, runId, id, receipt, by_)))
-  ensures (inv(f) ==> canSettleExpired(f, runId, id, receipt, by_) ==> alwaysRotationOnlyOnSolana(settleExpired(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canSettleExpired(f, runId, id, receipt, by_) ==> alwaysRotationExcludesRuns(settleExpired(f, runId, id, receipt, by_)))
+  ensures (inv(f) ==> canSettleExpired(f, runId, id, receipt, by_) ==> alwaysRotationOnlyOnSolana(settleExpired(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canSettleExpired(f, runId, id, receipt, by_) ==> alwaysRuntimeSound(settleExpired(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canSettleExpired(f, runId, id, receipt, by_) ==> alwaysHoldingsIdentity(settleExpired(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canSettleExpired(f, runId, id, receipt, by_) ==> alwaysTopUpsNeverSold(settleExpired(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canSettleExpired(f, runId, id, receipt, by_) ==> alwaysAccrualFromVault(settleExpired(f, runId, id, receipt, by_)))
-  ensures (inv(f) ==> canSettleExpired(f, runId, id, receipt, by_) ==> alwaysRunValueBounded(settleExpired(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canSettleExpired(f, runId, id, receipt, by_) ==> alwaysNotConvertedRetained(settleExpired(f, runId, id, receipt, by_)))
-  ensures (inv(f) ==> canSettleExpired(f, runId, id, receipt, by_) ==> alwaysOpenSendHeld(settleExpired(f, runId, id, receipt, by_)))
-  ensures (inv(f) ==> canSettleExpired(f, runId, id, receipt, by_) ==> alwaysSignedRowsAttributed(settleExpired(f, runId, id, receipt, by_)))
+  ensures (inv(f) ==> canSettleExpired(f, runId, id, receipt, by_) ==> alwaysRunValueBounded(settleExpired(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canSettleExpired(f, runId, id, receipt, by_) ==> alwaysLiabilityWithinDay(settleExpired(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canSettleExpired(f, runId, id, receipt, by_) ==> alwaysReservationsWithinTransaction(settleExpired(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canSettleExpired(f, runId, id, receipt, by_) ==> alwaysOneOpenSend(settleExpired(f, runId, id, receipt, by_)))
-  ensures (inv(f) ==> canSettleExpired(f, runId, id, receipt, by_) ==> alwaysClaimsFromReceipts(settleExpired(f, runId, id, receipt, by_)))
+  ensures (inv(f) ==> canSettleExpired(f, runId, id, receipt, by_) ==> alwaysOpenSendHeld(settleExpired(f, runId, id, receipt, by_)))
+  ensures (inv(f) ==> canSettleExpired(f, runId, id, receipt, by_) ==> alwaysSignedRowsAttributed(settleExpired(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canSettleExpired(f, runId, id, receipt, by_) ==> alwaysOutputFromReceipts(settleExpired(f, runId, id, receipt, by_)))
+  ensures (inv(f) ==> canSettleExpired(f, runId, id, receipt, by_) ==> alwaysClaimsFromReceipts(settleExpired(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canSettleExpired(f, runId, id, receipt, by_) ==> alwaysExpiryProven(settleExpired(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canSettleExpired(f, runId, id, receipt, by_) ==> alwaysAttemptsKeepContent(settleExpired(f, runId, id, receipt, by_)))
-  ensures (inv(f) ==> canSettleExpired(f, runId, id, receipt, by_) ==> alwaysDryRowsNeverSign(settleExpired(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canSettleExpired(f, runId, id, receipt, by_) ==> alwaysRowIdentity(settleExpired(f, runId, id, receipt, by_)))
+  ensures (inv(f) ==> canSettleExpired(f, runId, id, receipt, by_) ==> alwaysDryRowsNeverSign(settleExpired(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canSettleExpired(f, runId, id, receipt, by_) ==> stepStaleRunCannotSign(f, "settleExpired", settleExpired(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canSettleExpired(f, runId, id, receipt, by_) ==> stepRotationBlocksRuns(f, "settleExpired", settleExpired(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canSettleExpired(f, runId, id, receipt, by_) ==> stepRotationOnlyWhenQuiet(f, "settleExpired", settleExpired(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canSettleExpired(f, runId, id, receipt, by_) ==> stepEvidencePermanent(f, settleExpired(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canSettleExpired(f, runId, id, receipt, by_) ==> stepReplacementNeedsActivation(f, "settleExpired", settleExpired(f, runId, id, receipt, by_)))
-  ensures (inv(f) ==> canSettleExpired(f, runId, id, receipt, by_) ==> stepSignaturesNeedLive(f, "settleExpired", settleExpired(f, runId, id, receipt, by_)))
   ensures (inv(f) ==> canSettleExpired(f, runId, id, receipt, by_) ==> stepJournalAppendOnly(f, settleExpired(f, runId, id, receipt, by_)))
+  ensures (inv(f) ==> canSettleExpired(f, runId, id, receipt, by_) ==> stepSignaturesNeedLive(f, "settleExpired", settleExpired(f, runId, id, receipt, by_)))
 {
   hide *;
   if inv(f) && canSettleExpired(f, runId, id, receipt, by_) {
-    reveal inv, canSettleExpired, settleExpired, noRow;
+    reveal inv, canSettleExpired, settleExpired, noRow, nthOr2_fees__conversion;
     var after := settleExpired(f, runId, id, receipt, by_);
     var r0 := (if 0 <= (id - 1) < |f.rows| then (f.rows)[id - 1] else noRow);
     assert r0 in f.rows;
@@ -5591,18 +5800,18 @@ lemma ExpireSolanaPreservesHoldings(before: Fee, after: Fee, idx: int)
   RowUpdatePreservesReceipts(before, after.(holdings := before.holdings), idx);
   var r0 := before.rows[idx];
   assert r0 in before.rows;
-  assert r0.amountIn > 0 by { reveal alwaysRowIdentity; }
+  assert r0.amountIn > 0 by { reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion; }
   assert validToken(before, r0.token) by { reveal alwaysHoldingsIdentity; }
   var h0 := holding(before, r0.token);
   assert h0 == before.holdings[r0.token - 1] && h0 in before.holdings && h0.token == r0.token by {
-    reveal alwaysHoldingsIdentity, holding, validToken;
+    reveal alwaysHoldingsIdentity, holding, validToken, nthOr1_fees__conversion;
     HoldingsIdsEquiv(before.holdings, 0);
   }
   if r0.kind.Claim? {
     WithHoldingShape(before, r0.token, h0.(accrued := h0.accrued + r0.amountIn));
   }
   assert alwaysHoldingsIdentity(after) by {
-    reveal alwaysHoldingsIdentity, holding, validToken;
+    reveal alwaysHoldingsIdentity, holding, validToken, nthOr1_fees__conversion;
     forall i | 0 <= i < |after.rows| ensures validToken(after, after.rows[i].token) { if i != idx { assert before.rows[i] in before.rows; } }
   }
   assert alwaysTopUpsNeverSold(after) by {
@@ -5621,7 +5830,7 @@ lemma ExpireSolanaPreservesHoldings(before: Fee, after: Fee, idx: int)
   }
   assert alwaysRunValueBounded(after) by { reveal alwaysRunValueBounded; }
   assert alwaysNotConvertedRetained(after) by {
-    reveal alwaysNotConvertedRetained, evaluated, holding;
+    reveal alwaysNotConvertedRetained, evaluated, holding, nthOr1_fees__conversion;
     forall h | h in after.holdings ensures !evaluated(after, h.token) ==> (forall r :: r in after.rows ==> r.token != h.token || !r.kind.Conversion?) && h.sold == 0 {
       var hi :| 0 <= hi < |after.holdings| && after.holdings[hi] == h;
       assert before.holdings[hi] in before.holdings;
@@ -5684,11 +5893,11 @@ lemma ExpireSolanaPreservesMisc(before: Fee, after: Fee, idx: int, proof: Expiry
     forall i | 0 <= i < |after.rows| && i != idx ensures after.rows[i] == before.rows[i] && before.rows[i] in before.rows {}
   }
   assert alwaysAttemptsKeepContent(after) by {
-    reveal alwaysAttemptsKeepContent, firstAttempt;
+    reveal alwaysAttemptsKeepContent, firstAttempt, nthOr3_fees__conversion;
     forall i | 0 <= i < |after.rows| && i != idx ensures after.rows[i] == before.rows[i] && before.rows[i] in before.rows {}
   }
   assert forall i :: 0 <= i < |before.rows| ==> after.rows[i].id == before.rows[i].id && after.rows[i].amountIn > 0 && after.rows[i].valueMicro >= 0 && (after.rows[i].state.Quoted? ==> after.rows[i].kind.Conversion? && |after.rows[i].attempts| == 0) && (after.rows[i].reason.ExpiredUnlanded? ==> after.rows[i].state.Failed?) by {
-    reveal alwaysRowIdentity;
+    reveal alwaysRowIdentity, nthOr2_fees__conversion, nthOr0_fees__conversion;
     forall i | 0 <= i < |before.rows| ensures before.rows[i] in before.rows {}
   }
   RowIdentityFromPointwise(before, after);
@@ -5704,36 +5913,36 @@ lemma ExpireSolanaPreservesMisc(before: Fee, after: Fee, idx: int, proof: Expiry
 
 lemma expireSolana_ensures(f: Fee, runId: int, id: int, proof: ExpiryProof, by_: fees__runtime_Sender)
   ensures (inv(f) ==> canExpireSolana(f, runId, id, proof, by_) ==> alwaysLeaseIdentity(expireSolana(f, runId, id, proof, by_)))
-  ensures (inv(f) ==> canExpireSolana(f, runId, id, proof, by_) ==> alwaysRotationOnlyOnSolana(expireSolana(f, runId, id, proof, by_)))
   ensures (inv(f) ==> canExpireSolana(f, runId, id, proof, by_) ==> alwaysRotationExcludesRuns(expireSolana(f, runId, id, proof, by_)))
+  ensures (inv(f) ==> canExpireSolana(f, runId, id, proof, by_) ==> alwaysRotationOnlyOnSolana(expireSolana(f, runId, id, proof, by_)))
   ensures (inv(f) ==> canExpireSolana(f, runId, id, proof, by_) ==> alwaysRuntimeSound(expireSolana(f, runId, id, proof, by_)))
   ensures (inv(f) ==> canExpireSolana(f, runId, id, proof, by_) ==> alwaysHoldingsIdentity(expireSolana(f, runId, id, proof, by_)))
   ensures (inv(f) ==> canExpireSolana(f, runId, id, proof, by_) ==> alwaysTopUpsNeverSold(expireSolana(f, runId, id, proof, by_)))
   ensures (inv(f) ==> canExpireSolana(f, runId, id, proof, by_) ==> alwaysAccrualFromVault(expireSolana(f, runId, id, proof, by_)))
-  ensures (inv(f) ==> canExpireSolana(f, runId, id, proof, by_) ==> alwaysRunValueBounded(expireSolana(f, runId, id, proof, by_)))
   ensures (inv(f) ==> canExpireSolana(f, runId, id, proof, by_) ==> alwaysNotConvertedRetained(expireSolana(f, runId, id, proof, by_)))
-  ensures (inv(f) ==> canExpireSolana(f, runId, id, proof, by_) ==> alwaysOpenSendHeld(expireSolana(f, runId, id, proof, by_)))
-  ensures (inv(f) ==> canExpireSolana(f, runId, id, proof, by_) ==> alwaysSignedRowsAttributed(expireSolana(f, runId, id, proof, by_)))
+  ensures (inv(f) ==> canExpireSolana(f, runId, id, proof, by_) ==> alwaysRunValueBounded(expireSolana(f, runId, id, proof, by_)))
   ensures (inv(f) ==> canExpireSolana(f, runId, id, proof, by_) ==> alwaysLiabilityWithinDay(expireSolana(f, runId, id, proof, by_)))
   ensures (inv(f) ==> canExpireSolana(f, runId, id, proof, by_) ==> alwaysReservationsWithinTransaction(expireSolana(f, runId, id, proof, by_)))
   ensures (inv(f) ==> canExpireSolana(f, runId, id, proof, by_) ==> alwaysOneOpenSend(expireSolana(f, runId, id, proof, by_)))
-  ensures (inv(f) ==> canExpireSolana(f, runId, id, proof, by_) ==> alwaysClaimsFromReceipts(expireSolana(f, runId, id, proof, by_)))
+  ensures (inv(f) ==> canExpireSolana(f, runId, id, proof, by_) ==> alwaysOpenSendHeld(expireSolana(f, runId, id, proof, by_)))
+  ensures (inv(f) ==> canExpireSolana(f, runId, id, proof, by_) ==> alwaysSignedRowsAttributed(expireSolana(f, runId, id, proof, by_)))
   ensures (inv(f) ==> canExpireSolana(f, runId, id, proof, by_) ==> alwaysOutputFromReceipts(expireSolana(f, runId, id, proof, by_)))
+  ensures (inv(f) ==> canExpireSolana(f, runId, id, proof, by_) ==> alwaysClaimsFromReceipts(expireSolana(f, runId, id, proof, by_)))
   ensures (inv(f) ==> canExpireSolana(f, runId, id, proof, by_) ==> alwaysExpiryProven(expireSolana(f, runId, id, proof, by_)))
   ensures (inv(f) ==> canExpireSolana(f, runId, id, proof, by_) ==> alwaysAttemptsKeepContent(expireSolana(f, runId, id, proof, by_)))
-  ensures (inv(f) ==> canExpireSolana(f, runId, id, proof, by_) ==> alwaysDryRowsNeverSign(expireSolana(f, runId, id, proof, by_)))
   ensures (inv(f) ==> canExpireSolana(f, runId, id, proof, by_) ==> alwaysRowIdentity(expireSolana(f, runId, id, proof, by_)))
+  ensures (inv(f) ==> canExpireSolana(f, runId, id, proof, by_) ==> alwaysDryRowsNeverSign(expireSolana(f, runId, id, proof, by_)))
   ensures (inv(f) ==> canExpireSolana(f, runId, id, proof, by_) ==> stepStaleRunCannotSign(f, "expireSolana", expireSolana(f, runId, id, proof, by_)))
   ensures (inv(f) ==> canExpireSolana(f, runId, id, proof, by_) ==> stepRotationBlocksRuns(f, "expireSolana", expireSolana(f, runId, id, proof, by_)))
   ensures (inv(f) ==> canExpireSolana(f, runId, id, proof, by_) ==> stepRotationOnlyWhenQuiet(f, "expireSolana", expireSolana(f, runId, id, proof, by_)))
   ensures (inv(f) ==> canExpireSolana(f, runId, id, proof, by_) ==> stepEvidencePermanent(f, expireSolana(f, runId, id, proof, by_)))
   ensures (inv(f) ==> canExpireSolana(f, runId, id, proof, by_) ==> stepReplacementNeedsActivation(f, "expireSolana", expireSolana(f, runId, id, proof, by_)))
-  ensures (inv(f) ==> canExpireSolana(f, runId, id, proof, by_) ==> stepSignaturesNeedLive(f, "expireSolana", expireSolana(f, runId, id, proof, by_)))
   ensures (inv(f) ==> canExpireSolana(f, runId, id, proof, by_) ==> stepJournalAppendOnly(f, expireSolana(f, runId, id, proof, by_)))
+  ensures (inv(f) ==> canExpireSolana(f, runId, id, proof, by_) ==> stepSignaturesNeedLive(f, "expireSolana", expireSolana(f, runId, id, proof, by_)))
 {
   hide *;
   if inv(f) && canExpireSolana(f, runId, id, proof, by_) {
-    reveal inv, canExpireSolana, expireSolana, noRow;
+    reveal inv, canExpireSolana, expireSolana, noRow, nthOr2_fees__conversion, nthOr3_fees__conversion;
     var after := expireSolana(f, runId, id, proof, by_);
     RowsPositional(f);
     var idx := id - 1;
@@ -5742,10 +5951,10 @@ lemma expireSolana_ensures(f: Fee, runId: int, id: int, proof: ExpiryProof, by_:
     assert r0 in f.rows;
     assert !rowFrozen(r0) by { reveal rowFrozen, settledState; }
     assert !overran(f, 0, 0) by {
-      reveal overran, alwaysReservationsWithinTransaction;
+      reveal overran, alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
     }
     assert forall g :: g in f.gas && g.state.Reserved? ==> g.nonce != r0.nonce by {
-      reveal alwaysReservationsWithinTransaction;
+      reveal alwaysReservationsWithinTransaction, nthOr2_fees__conversion;
     }
     forall g | g in f.gas && g.state.Reserved? ensures pendingIntent(after, g.runId) == pendingIntent(f, g.runId) {
       reveal pendingIntent;

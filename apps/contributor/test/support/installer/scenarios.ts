@@ -669,6 +669,11 @@ export function exactRenderingInstallsAdvancesAndRollsBack(): void {
   expect(offline.status, offline.stderr).toBe(0);
   const project = JSON.parse(readFileSync(join(installedSkill, "project.json"), "utf8")) as { readonly repositoryId: string };
   const target = targetRepository(f.root, "target", project.repositoryId);
+  spawnSync("git", ["-C", target, "remote", "set-url", "origin", "https://github.com/contributor/slopdotcash.git"]);
+  const forkOnly = runReceipt(script, ["start", ...declaredRun("fixture", target)], { XDG_CONFIG_HOME: join(f.root, "state") });
+  expect(forkOnly.status).not.toBe(0);
+  expect(forkOnly.stderr).toContain(`upstream must point at ${project.repositoryId}`);
+  spawnSync("git", ["-C", target, "remote", "add", "upstream", `https://github.com/${project.repositoryId}.git`]);
   const start = runReceipt(script, ["start", ...declaredRun("fixture", target)], { XDG_CONFIG_HOME: join(f.root, "state") });
   expect(start.status, start.stderr).toBe(0);
   expect((JSON.parse(start.stdout) as { readonly runId?: string }).runId).toBeTruthy();

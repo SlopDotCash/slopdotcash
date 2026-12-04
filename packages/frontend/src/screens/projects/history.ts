@@ -61,16 +61,25 @@ export function rowsValid(rows: readonly CycleRow[], generatedMs: number): boole
 }
 
 /** @throws {never} */
+//@ pure
+export function sumOf(amounts: readonly bigint[], count: number): bigint {
+  //@ requires 0 <= count && count <= amounts.length
+  //@ decreases count
+  if (count === 0) return 0n;
+  return sumOf(amounts, count - 1) + amounts[count - 1];
+}
+
+/** @throws {never} */
 export function totalOf(amounts: readonly bigint[]): bigint {
   //@ requires forall(i, 0 <= i && i < amounts.length ==> amounts[i] >= 0)
+  //@ ensures \result === sumOf(amounts, amounts.length)
   //@ ensures \result >= 0
-  //@ ensures forall(i, 0 <= i && i < amounts.length ==> \result >= amounts[i])
   let total = 0n;
   let i = 0;
   while (i < amounts.length) {
     //@ invariant 0 <= i && i <= amounts.length
+    //@ invariant total === sumOf(amounts, i)
     //@ invariant total >= 0
-    //@ invariant forall(k, 0 <= k && k < i ==> total >= amounts[k])
     //@ decreases amounts.length - i
     total = total + amounts[i];
     i += 1;

@@ -14,7 +14,7 @@ import { feeNeededReason } from "../../src/fee/store.vibe";
 import type { ReviewJob } from "../../src/jobs/job.vibe";
 import type { ReviewRow } from "../../src/lease/writes.vibe";
 import { admitMonth } from "../../src/review/cap.vibe";
-import { intakeCapReason } from "../../src/review/intake.vibe";
+import { type AdmissionHolds, intakeCapReason } from "../../src/review/intake.vibe";
 import { type Attempt, type ReviewView, admitAttempt, bindAttempt, blockAttempt, completeAttempt, finishAttempt, keepCalls, openAttempt, recheckAttempt, recordAttemptCall, refuseAttempt, reviewView, skipAttemptStep, startCalls } from "../../src/review/store.vibe";
 import { type CallRecord, budgetExhausted, stepOf, triageRoute } from "../../src/route/route.vibe";
 import { settled } from "../support/settled.ts";
@@ -77,6 +77,10 @@ async function admission(alreadyAdmitted: boolean, usedThisMonth: number) {
     db.prepare("INSERT INTO slopbot_review_month_starts (repository_id, month, item_kind, item_number, started_at) SELECT ?, ?, 'issue', 1, ? WHERE ?").bind(repositoryId(), month, now, alreadyAdmitted ? 1 : 0),
   ]);
   return runtime.runPromise(admitMonth({ repositoryId: repositoryId(), itemKind: "issue", number: 1 }));
+}
+
+function holdsOf({ paused, outsidePull, reviewedBefore, feeWaits }: AdmissionHolds): AdmissionHolds {
+  return { paused, outsidePull, reviewedBefore, feeWaits };
 }
 
 async function opened(route: Route) {
@@ -153,9 +157,9 @@ async function dispatch(event: Event) {
     case "finish":
       return settled(completeAttempt(held, {}, event.unreviewed), runtime);
     case "admitMonthly":
-      return settled(admitAttempt(held, await admission(event.alreadyAdmitted, event.usedThisMonth)), runtime);
+      return settled(admitAttempt(held, await admission(event.alreadyAdmitted, event.usedThisMonth), holdsOf(event)), runtime);
     case "refuseMonthlyCap": {
-      const refused = refuseAttempt(held, await admission(event.alreadyAdmitted, event.usedThisMonth));
+      const refused = refuseAttempt(held, await admission(event.alreadyAdmitted, event.usedThisMonth), holdsOf(event));
       return settled(refused.pipe(Effect.flatMap(() => finishAttempt(held, "skipped", { skipReason: "monthly-review-cap" }))), runtime);
     }
   }

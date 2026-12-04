@@ -20,6 +20,7 @@ import type { SolanaVaultTerms } from "../../../wallets/owner/solanaPlans.ts"
 import { type FundingProject, deploymentsOf } from "../vault/project.schema.ts"
 import { solanaTerms } from "../vault/savedPlans.ts"
 import { type SavedAward, commitmentKey, savedAward } from "./month.ts"
+import { signedIn } from "../../../sender.auth.vibe"
 
 export type { MonthlyOwnerView, ReleaseReady, WalletOffer }
 
@@ -195,7 +196,7 @@ export effect function setAutomatic(automatic: boolean) {
 effect function tick() {
   const { monthly } = try AwardsDesk
   const now = Math.floor((try Clock.currentTimeMillis) / 1000)
-  if (canObserveClock(try monthly.machine.get(), now, clock)) try Effect.ignore(monthly.machine.send({ type: "observeClock", now }, clock))
+  if (canObserveClock(try monthly.machine.get(), now, clock)) try Effect.ignore(monthly.machine.send({ type: "observeClock", now }, signedIn(clock)))
 }
 
 effect function followClock() {

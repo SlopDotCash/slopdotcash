@@ -1,6 +1,6 @@
 // spec/frontend/requestedRepos.md, "Story: See requested repos, flag one, renew or withdraw it"; spec/frontend/requestedRepos.md, "A board read keeps a ready board on screen and a failed one offers Try again"; spec/frontend/requestedRepos.md, "One flag, renew or withdraw is in flight per lifetime, a success reloads the board and a refusal changes nothing else"
 import { parseRepoInput, pitchText, repoInputRule, repoPathRule, repoUrl, validRepoPath } from "@repo/backend/client";
-import { Alert, Button, CopyButton, cn, ExternalLink, Field, Input, PageHeader, shell, Spinner, StatusIcon, Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
+import { Alert, Button, CopyButton, cn, ExternalLink, Field, Input, PageHeader, shell, Skeleton, Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
 import { Flag } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { SignInPanel } from "../../app/SignInPanel.tsx";
@@ -73,7 +73,7 @@ function FlagField({ busy, onFlag }: { busy: boolean; onFlag: (repo: string) => 
             }}
           />
         </Field>
-        <Button type="submit" loading={busy} disabled={busy || entry.trim() === ""}>
+        <Button type="submit" loading={busy} disabled={busy || entry.trim() === ""} className="disabled:border-border disabled:bg-secondary disabled:text-muted-foreground disabled:opacity-100">
           {busy ? "Saving…" : "Flag"}
         </Button>
       </form>
@@ -97,10 +97,7 @@ function FlagPanel({ repo, signedIn, busy, session, signInHref, onAct }: { repo:
   }
   if (session.status === "checking" || session.status === "signedIn") {
     return (
-      <p aria-live="polite" className="flex items-center gap-2 text-sm text-muted-foreground">
-        <StatusIcon icon="Spinner" />
-        Checking sign-in
-      </p>
+      <Skeleton label="Checking sign-in" className="h-12 w-52" />
     );
   }
   return (
@@ -121,40 +118,42 @@ function Board({ view, origin, onRetry, onCopy }: Pick<RequestedReposProps, "vie
       </Alert>
     );
   }
-  if (page.board === "BoardLoading" || board === undefined) return <Spinner label="Loading requested repos" />;
+  if (page.board === "BoardLoading" || board === undefined) return <Skeleton shape="table" label="Loading requested repos" />;
   if (board.repos.length === 0) return <p>No repos are flagged yet.</p>;
   const pitchTo = pitchLink(origin, view.viewer);
   return (
-    <Table label="Requested repos">
-      <TableCaption visuallyHidden>Requested repos</TableCaption>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Repo</TableHead>
-          <TableHead>Contributors</TableHead>
-          <TableHead>Last flagged</TableHead>
-          <TableHead>Pitch</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {board.repos.map((row) => (
-          <TableRow key={row.repo}>
-            <TableHead scope="row" className="text-foreground">
-              <RepoLink repo={row.repo} />
-            </TableHead>
-            <TableCell className="tabular-nums">{row.count}</TableCell>
-            <TableCell>{formatDate(row.newestAt)}</TableCell>
-            <TableCell>
-              <CopyButton
-                text={pitchText(row.count, row.repo, pitchTo)}
-                label={`Copy pitch for ${row.repo}`}
-                labels={{ ready: "Copy pitch", copied: "Copied.", failed: "Copy failed. Select and copy the text." }}
-                onCopy={onCopy}
-              />
-            </TableCell>
+    <div data-ui-reveal="">
+      <Table label="Requested repos">
+        <TableCaption visuallyHidden>Requested repos</TableCaption>
+        <TableHeader>
+          <TableRow>
+            <TableHead className="whitespace-nowrap">Repo</TableHead>
+            <TableHead className="whitespace-nowrap">Contributors</TableHead>
+            <TableHead className="whitespace-nowrap">Last flagged</TableHead>
+            <TableHead className="whitespace-nowrap">Pitch</TableHead>
           </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+        </TableHeader>
+        <TableBody>
+          {board.repos.map((row) => (
+            <TableRow key={row.repo}>
+              <TableHead scope="row" className="whitespace-nowrap text-foreground">
+                <RepoLink repo={row.repo} />
+              </TableHead>
+              <TableCell className="whitespace-nowrap tabular-nums">{row.count}</TableCell>
+              <TableCell className="whitespace-nowrap">{formatDate(row.newestAt)}</TableCell>
+              <TableCell className="whitespace-nowrap">
+                <CopyButton
+                  text={pitchText(row.count, row.repo, pitchTo)}
+                  label={`Copy pitch for ${row.repo}`}
+                  labels={{ ready: "Copy pitch", copied: "Copied.", failed: "Copy failed. Select and copy the text." }}
+                  onCopy={onCopy}
+                />
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
   );
 }
 

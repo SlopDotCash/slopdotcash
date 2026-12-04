@@ -1,5 +1,5 @@
 // spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/backend/accounts.md, "Public reads show only public open members and never publish anything"; spec/frontend/requests.md, "Only the current request may publish its validated result"
-import { cn, DataState, Disclosure, PageHeader, shell, Status } from "@repo/ui";
+import { cn, DataState, Disclosure, PageHeader, shell, Skeleton, Status } from "@repo/ui";
 import type { Effect } from "effect";
 import { BookOpen, Download, Users } from "lucide-react";
 import type { PageProps } from "../../app/pages.ts";
@@ -11,7 +11,7 @@ import { retryOnce, type Settled, useOnce } from "../../app/hooks.ts";
 import { People, type PeopleMembers, panelClass } from "./People.tsx";
 import { stewardsOf } from "./peopleRows.ts";
 import { useQuery } from "./query.ts";
-import { type ContributorRuntime, contributorReads, contributorRuntime, origin, registryBoot } from "./reads.vibe";
+import { contributorReads, contributorRuntime, origin, registryBoot } from "./reads.vibe";
 
 const pageClass = cn(shell, "flex flex-1 flex-col gap-8 pt-10 pb-16");
 const linkClass = "inline-flex items-center gap-1 font-bold text-foreground underline decoration-foreground/22 underline-offset-5";
@@ -60,13 +60,6 @@ function PublicMembers({ reads, boot }: { reads: Reads; boot: RegistryBoot | und
   return <Directory reads={reads} boot={boot} members={{ kind: "read", people }} />;
 }
 
-function Members({ section, reads, boot }: { section: ContributorRuntime; reads: Reads; boot: RegistryBoot | undefined }) {
-  const site = useOnce(section, "origin", () => origin());
-  if (site.status === "running") return <DataState status="Loading" />;
-  if (site.status === "done" && !site.value.product) return <Directory reads={reads} boot={boot} members={{ kind: "preview", site: site.value.site }} />;
-  return <PublicMembers reads={reads} boot={boot} />;
-}
-
 function bootOf(read: Settled<RegistryBoot>): RegistryBoot | undefined {
   return read.status === "done" && read.value.error === undefined ? read.value : undefined;
 }
@@ -75,16 +68,20 @@ function bootOf(read: Settled<RegistryBoot>): RegistryBoot | undefined {
 export function PointsPage({ runtime }: PageProps) {
   const section = contributorRuntime(runtime);
   const reads = useOnce(section, "reads", () => contributorReads());
+  const site = useOnce(section, "origin", () => origin());
   const registry = useOnce(projectRuntime(runtime), "registry", () => registryBoot());
+  const boot = bootOf(registry);
   return (
     <main className={pageClass}>
       <PageHeader icon={<Users aria-hidden />} title="Contributors" />
-      {reads.status === "running" ? (
-        <DataState status="Loading" />
+      {reads.status === "running" || site.status === "running" ? (
+        <DataState status="Loading" skeleton={<Skeleton shape="list" count={6} />} />
       ) : reads.status === "failed" ? (
         <DataState status="Failed" onRetry={() => retryOnce(section, "reads")} retryLabel="Retry contributors" />
+      ) : site.status === "done" && !site.value.product ? (
+        <Directory reads={reads.value} boot={boot} members={{ kind: "preview", site: site.value.site }} />
       ) : (
-        <Members section={section} reads={reads.value} boot={bootOf(registry)} />
+        <PublicMembers reads={reads.value} boot={boot} />
       )}
       <Rules />
     </main>

@@ -76,6 +76,13 @@ export function approveCall(terms: VaultCallTerms, value: bigint): Call {
   return { to: terms.asset, data: encodeFunctionData({ abi: tokenAbi, functionName: "approve", args: [terms.vault as `0x${string}`, value] }), value: "0x0" };
 }
 
+/** @throws {never} */
+export function coversApproval(terms: VaultCallTerms, gross: bigint, input: string): boolean {
+  const spender = approveCall(terms, 0n).data.toLowerCase().slice(0, 74);
+  const amount = input.length === 138 && input.toLowerCase().startsWith(spender) ? wordValue(`0x${input.slice(74)}`) : undefined;
+  return amount !== undefined && amount >= gross;
+}
+
 /** @throws {RangeError} */
 export function transferCall(terms: VaultCallTerms, operation: Operation, step: Step, gross: bigint): Call {
   if (step !== "send") return approveCall(terms, step === "reset" ? 0n : gross);

@@ -1,6 +1,7 @@
 // spec/settlement/maintainerShare.md, "Only another person's outside pull request, merged or closed by a person, is a decision"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read"
 import { isoAt, millisOf } from "@repo/platform/clock"
-import { GitHub, type GitHubFailure } from "@repo/platform/github"
+import { GitHub, type GitHubFailure, NotFound } from "@repo/platform/github"
+import { GitHubApp } from "@repo/platform/github/app"
 import { type Decision, closedByHeadDeletion, countedDecision, deletionWindowSeconds } from "../../gen/settlement__maintainerShare.effect.vibe"
 import { type Period, formatPeriod, periodEndSeconds, periodStartSeconds } from "../kernels/calendar.ts"
 
@@ -42,6 +43,7 @@ const pageSize = 50
 const maxPages = 400
 const catchUpPasses = 5
 const maintainerAssociations = new Set(["OWNER", "MEMBER", "COLLABORATOR"])
+const closingRoles = new Set(["admin", "maintain", "write", "triage"])
 const loginPattern = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u
 const deletionWindowMs = deletionWindowSeconds * 1000
 
@@ -70,6 +72,7 @@ schema PageInfo { readonly hasNextPage: boolean; readonly endCursor: string | nu
 schema PullRequests { readonly pageInfo: PageInfo; readonly nodes: ReadonlyArray<PullNode> }
 schema RepositoryPage { readonly id: string; readonly pullRequests: PullRequests }
 schema DecisionsPage { readonly repository: RepositoryPage }
+schema RoleAnswer { readonly permission: string; readonly role_name: string; readonly user: { readonly login: string } }
 
 export error DecisionsUnread { reason: string }
 
@@ -139,6 +142,37 @@ effect function instant(value: string | null | undefined, field: string) {
   return parsed
 }
 
+interface Reader {
+  readonly github: GitHub.Shape
+  readonly app: GitHubApp.Shape
+  readonly http: HttpClient.HttpClient
+  readonly roles: Map<string, boolean>
+}
+
+effect function holdsRole(reader: Reader, repository: string, login: string) {
+  const key = `${repository.toLowerCase()} ${login.toLowerCase()}`
+  const known = reader.roles.get(key)
+  if (known !== undefined) return known
+  const [owner = "", name = ""] = repository.split("/")
+  const installation = reader.app.installationFor(owner, name) catch effect (error) => {
+    throw unread(`Slopbot cannot read roles on ${repository}: ${reasonOf(error)}`)
+  }
+  const held = effect {
+    provide Layer.provide(reader.app.asInstallation(installation, { repositories: [name], permissions: { metadata: "read" } }), Layer.succeed(HttpClient.HttpClient, reader.http)) {
+      const answer = (try GitHub).json(`/repos/${owner}/${name}/collaborators/${encodeURIComponent(login)}/permission`, RoleAnswer)
+      const role = try answer
+      if (!sameLogin(role.user.login, login)) throw unread(`GitHub answered the role of another account on ${repository}`)
+      return closingRoles.has(role.role_name) || closingRoles.has(role.permission)
+    }
+  } catch effect (error) => match (error) {
+    when DecisionsUnread: throw error;
+    when NotFound: false;
+    default: throw unread(`Slopbot cannot read roles on ${repository}: ${reasonOf(error)}`);
+  }
+  reader.roles.set(key, held)
+  return held
+}
+
 effect function closer(node: PullNode, merged: boolean) {
   if (merged) return { actor: node.mergedBy, closedAt: 0 }
   const close = node.timelineItems.nodes.at(-1)
@@ -165,7 +199,7 @@ effect function headDeletion(node: PullNode, login: string, closedAt: number) {
   return { headForkOwnedByDecider, headForkMissing, deciderDeletedHeadWithinWindow }
 }
 
-effect function judged(node: PullNode, merged: boolean, repository: string, index: number, period: Period) {
+effect function judged(reader: Reader, node: PullNode, merged: boolean, repository: string, index: number, period: Period) {
   const authorOutside = node.author?.__typename !== "Bot" && !maintainerAssociations.has(node.authorAssociation)
   const unjudged: Decision = {
     repository: index,
@@ -179,6 +213,7 @@ effect function judged(node: PullNode, merged: boolean, repository: string, inde
     headForkOwnedByDecider: false,
     headForkMissing: false,
     deciderDeletedHeadWithinWindow: false,
+    deciderHoldsRole: merged,
   }
   if (!authorOutside) return { decision: unjudged, account: undefined }
   const { actor, closedAt } = try closer(node, merged)
@@ -189,7 +224,9 @@ effect function judged(node: PullNode, merged: boolean, repository: string, inde
   const { login, id, databaseId } = actor
   if (login === undefined || id === undefined || databaseId === undefined || !Number.isSafeInteger(databaseId) || databaseId <= 0) throw unread("GitHub returned an incomplete deciding account")
   const author = node.author?.login ?? "ghost"
-  const decision: Decision = { ...byPerson, decider: databaseId, author: sameLogin(author, login) ? databaseId : 0 }
+  const unchecked: Decision = { ...byPerson, decider: databaseId, author: sameLogin(author, login) ? databaseId : 0 }
+  if (!countedDecision({ ...unchecked, deciderHoldsRole: true })) return { decision: unchecked, account: undefined }
+  const decision: Decision = merged ? unchecked : { ...unchecked, deciderHoldsRole: try holdsRole(reader, repository, login) }
   if (!countedDecision(decision)) return { decision, account: undefined }
   if (!Number.isSafeInteger(node.number) || node.number <= 0) throw unread("GitHub returned an invalid pull request number")
   if (!loginPattern.test(login) || !loginPattern.test(author) || githubUserIdFromNodeId(id) !== (try orDie(Effect.try(() => BigInt(databaseId))))) throw unread(`Maintainer decision record has an invalid decision: ${repository}#${node.number}`)
@@ -207,7 +244,7 @@ effect function page(github: GitHub.Shape, variables: Readonly<Record<string, un
   }
 }
 
-effect function repositoryDecisions(github: GitHub.Shape, month: DecisionMonth, repository: CountedRepository, index: number) {
+effect function repositoryDecisions(reader: Reader, month: DecisionMonth, repository: CountedRepository, index: number) {
   const [owner, name, ...rest] = repository.id.split("/")
   if (owner === undefined || owner === "" || name === undefined || name === "" || rest.length > 0) throw unread(`Repository ${repository.id} is not owner/name`)
   const from = periodStartSeconds(month.period) * 1000
@@ -222,7 +259,7 @@ effect function repositoryDecisions(github: GitHub.Shape, month: DecisionMonth, 
     let after: string | null = null
     for (let read = 0; ; read += 1) {
       if (read >= maxPages) throw unread(`Repository ${repository.id} has more closed pull requests than one read covers`)
-      const listed: RepositoryPage = (try page(github, { owner, name, first: pageSize, after })).repository
+      const listed: RepositoryPage = (try page(reader.github, { owner, name, first: pageSize, after })).repository
       if (repository.nodeId !== undefined && listed.id !== repository.nodeId) throw unread(`Repository ${repository.id} is not the registered repository`)
       let older = false
       for (const node of listed.pullRequests.nodes) {
@@ -240,7 +277,7 @@ effect function repositoryDecisions(github: GitHub.Shape, month: DecisionMonth, 
         const merged = node.mergedAt !== null
         const decidedAt = try instant(merged ? node.mergedAt : node.closedAt, "decision time")
         if (decidedAt < from || decidedAt >= to) continue
-        const { decision, account } = try judged(node, merged, repository.id, index, month.period)
+        const { decision, account } = try judged(reader, node, merged, repository.id, index, month.period)
         if (account === undefined) continue
         found.set(node.number, {
           file: { repository: repository.id, number: node.number, outcome: merged ? "merged" : "closed", decidedAt: try isoAt(decidedAt), author: account.author, githubUserId: account.githubUserId, nodeId: account.nodeId, login: account.login },
@@ -258,10 +295,10 @@ effect function repositoryDecisions(github: GitHub.Shape, month: DecisionMonth, 
   return [...found.values()]
 }
 
-effect function collected(github: GitHub.Shape, month: DecisionMonth) {
+effect function collected(reader: Reader, month: DecisionMonth) {
   const repositories = [...month.repositories].sort((left, right) => left.id < right.id ? -1 : left.id > right.id ? 1 : 0)
   const found: Found[] = []
-  for (const [index, repository] of repositories.entries()) found.push(...(try repositoryDecisions(github, month, repository, index + 1)))
+  for (const [index, repository] of repositories.entries()) found.push(...(try repositoryDecisions(reader, month, repository, index + 1)))
   found.sort((left, right) => left.file.repository.localeCompare(right.file.repository) || left.file.number - right.file.number)
   return {
     file: { schemaVersion: "1", projectId: month.projectId, period: formatPeriod(month.period), repositories: repositories.map((repository) => repository.id), decisions: found.map((entry) => entry.file) },
@@ -271,7 +308,9 @@ effect function collected(github: GitHub.Shape, month: DecisionMonth) {
 
 export const maintainerDecisions = Layer.effect(MaintainerDecisions, effect {
   const github = try GitHub
-  return { read: (month) => collected(github, month) } satisfies MaintainerDecisions.Shape
+  const app = try GitHubApp
+  const http = try HttpClient.HttpClient
+  return { read: (month) => collected({ github, app, http, roles: new Map() }, month) } satisfies MaintainerDecisions.Shape
 })
 
 export const noDecisionReader = Layer.succeed(MaintainerDecisions, {

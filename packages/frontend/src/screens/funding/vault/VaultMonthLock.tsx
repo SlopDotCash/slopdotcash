@@ -1,4 +1,4 @@
-// spec/frontend/monthLock.md, "Story: Lock months from the owner's wallet"; spec/frontend/monthLock.md, "The card appears only once the finalized read shows pledge support"; spec/frontend/monthLock.md, "A review runs the lock refusals against the card's own read, and only the owner's accepted review can be sent"; spec/frontend/monthLock.md, "A lapsed month stays locked until any connected wallet sends its release"; spec/frontend/monthLock.md, "A failed transaction locks or releases nothing, and an included one waits for the finalized read before the card shows it"; spec/frontend/vaultLocks.md, "A lock covers its count of months from the vault's current month, and an unreserved month is releasable from 00:00 UTC on the 4th of the second month after it"
+// spec/frontend/monthLock.md, "Story: Lock months from the owner's wallet"; spec/frontend/monthLock.md, "The card appears only once the finalized read shows pledge support"; spec/frontend/monthLock.md, "A review runs the lock refusals against the card's own read, and only the owner's accepted review can be sent"; spec/frontend/monthLock.md, "A lapsed month stays locked until any connected wallet sends its release"; spec/frontend/monthLock.md, "A failed transaction locks or releases nothing, an included lock waits for the finalized read before the card shows it, and an included release lowers the shown total at once"; spec/frontend/vaultLocks.md, "A lock covers its count of months from the vault's current month, and an unreserved month is releasable from 00:00 UTC on the 4th of the second month after it"
 import { formatBaseUnits, fromAmount, toAmount } from "@repo/settlement/kernels/amounts";
 import { Alert, Button, Card, CardTitle, Field, Input, RadioGroup, Status } from "@repo/ui";
 import { Effect } from "effect";
@@ -176,7 +176,7 @@ export function VaultMonthLock({ project, deployment, period, row, free, decimal
           </form>
           {review && state.phase === "LockReviewed" && first !== undefined && last !== undefined ? (
             <section aria-label="Review month lock" className="flex flex-col gap-3">
-              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
                 <dt className="text-muted-foreground">Months</dt>
                 <dd className="text-foreground">{first === last ? monthName(first) : `${monthName(first)} to ${monthName(last)}`}</dd>
                 <dt className="text-muted-foreground">Locked each month</dt>

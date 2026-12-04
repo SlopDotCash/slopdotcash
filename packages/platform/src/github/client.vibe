@@ -1,4 +1,4 @@
-// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit"; spec/contributor/artifactTransport.md, "Each request carries a credential only at the GitHub authority"
+// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"; spec/contributor/artifactTransport.md, "Each request carries a credential only at the GitHub authority"
 import { boundedBytes } from "../browser.vibe"
 import { type GitHubFailure, GitHubMalformed, GitHubUnavailable, NotFound, classify, isRefusal, rateLimited, refused, refusalMessage, secondaryLimitMessage } from "./errors.vibe"
 

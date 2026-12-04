@@ -12,6 +12,14 @@
       "types": "./.vibe/declarations/src/client/index.d.vibe.ts",
       "default": "./src/client/index.vibe"
     },
+    "./identity/config": {
+      "types": "./.vibe/declarations/src/identity/config.d.vibe.ts",
+      "default": "./src/identity/config.vibe"
+    },
+    "./identity/maintenance": {
+      "types": "./.vibe/declarations/src/identity/maintenance.d.vibe.ts",
+      "default": "./src/identity/maintenance.vibe"
+    },
     "./legacy": "./src/projects/store/legacy.ts",
     "./live": {
       "types": "./.vibe/declarations/src/live.d.vibe.ts",

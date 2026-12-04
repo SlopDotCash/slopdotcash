@@ -35,12 +35,17 @@ interface Reference {
 }
 
 interface RepositoryPaths {
-  readonly legacyAsset: RegExp
-  readonly releaseAsset: RegExp
+  readonly legacyAsset: RegExp | undefined
+  readonly releaseAsset: RegExp | undefined
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")
 }
 
 function repositoryPaths(repositories: ReadonlyArray<string>): RepositoryPaths {
-  const pattern = `(?:${repositories.map((repository) => repository.replaceAll(".", "\\.")).join("|")})`
+  if (repositories.length === 0) return { legacyAsset: undefined, releaseAsset: undefined }
+  const pattern = `(?:${repositories.map(escapeRegExp).join("|")})`
   return {
     legacyAsset: new RegExp(`^/${pattern}/assets/[0-9]+/${uuidPath}$`, "i"),
     releaseAsset: new RegExp(`^/${pattern}/releases/download/pr-evidence(?:-[1-9][0-9]*)?/([^/]+)$`, "i"),
@@ -79,8 +84,8 @@ function trustedArtifact(reference: Reference, paths: RepositoryPaths): TrustedA
   if (extension === undefined || extension === ".zip") return undefined
   const base = { url: url.href, presentation: reference.presentation, identity: `${url.origin}${url.pathname}`, extension }
   if (hostname === "github.com") {
-    if (userAttachmentPath.test(url.pathname) || paths.legacyAsset.test(url.pathname)) return { ...base, kind: "opaque-upload" }
-    if (paths.releaseAsset.test(url.pathname)) return { ...base, kind: "release-upload" }
+    if (userAttachmentPath.test(url.pathname) || paths.legacyAsset?.test(url.pathname) === true) return { ...base, kind: "opaque-upload" }
+    if (paths.releaseAsset?.test(url.pathname) === true) return { ...base, kind: "release-upload" }
     return undefined
   }
   if (hostname === "user-images.githubusercontent.com" && legacyUserImagePath.test(url.pathname) && imageExtensions.has(extension)) return { ...base, kind: "legacy-image" }
@@ -137,6 +142,7 @@ function boundRowBlock(block: string): string {
       if (line.trim() === "") continue
       started = true
       out.push(line)
+      detailsDepth = Math.max(0, detailsDepth + (line.match(/<details\b/gi) ?? []).length - (line.match(/<\/details>/gi) ?? []).length)
       continue
     }
     const trimmed = line.trim()

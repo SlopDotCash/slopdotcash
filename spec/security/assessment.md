@@ -14,9 +14,11 @@ duplicate candidates and root cause are advice: no field of the
 ### Attempts are permanent, version-bound and finish once
 
 The automatic attempt runs once per qualified report version with a 25 s
-provider budget. A current technical approver may run another attempt with a
-120 s budget after a failed or unavailable attempt, or after a running one is
-lost (no result for 15 minutes). A result after its budget is unavailable. A
+provider budget. A current technical approver may run an attempt with a
+120 s budget when the current qualified version has no attempt yet, after a
+failed or unavailable attempt, or after a running one is lost (no result for
+15 minutes). An approver's run for a version with no attempt takes the place
+of the automatic one, which then does not run for that version. A result after its budget is unavailable. A
 finished attempt is immutable. Only a complete attempt for the current report
 version is shown; a newer version hides every older result. Each attempt
 records the exclusion context it was asked with: Slop's default exclusions
@@ -46,7 +48,7 @@ pure def startAutomatic(a: Assessment, nowMs: int, exclusions: T::ExclusionConte
   { ...a, count: a.count + 1, attempts: a.attempts.put(a.count + 1, runningAttempt(a.reportVersion, Automatic, nowMs, 25000, exclusions)) }
 pure def canStartOwnerRun(a: Assessment, by: int, checkedEpoch: int, nowMs: int, exclusions: T::ExclusionContext): bool =
   a.qualifiedVersion == a.reportVersion and nowMs > 0 and T::validExclusions(exclusions)
-  and checkedEpoch == a.authority.epoch and checkedEpoch > 0 and a.authority.technical.includes(by) and by != 1 and retryable(a, nowMs)
+  and checkedEpoch == a.authority.epoch and checkedEpoch > 0 and a.authority.technical.includes(by) and retryable(a, nowMs)
 pure def startOwnerRun(a: Assessment, by: int, checkedEpoch: int, nowMs: int, exclusions: T::ExclusionContext): Assessment =
   { ...a, count: a.count + 1, attempts: a.attempts.put(a.count + 1, runningAttempt(a.reportVersion, OwnerRun, nowMs, 120000, exclusions)) }
 pure def canFinish(a: Assessment, attempt: int, complete: bool, elapsedMs: int): bool = attempt > 0 and attempt <= a.count

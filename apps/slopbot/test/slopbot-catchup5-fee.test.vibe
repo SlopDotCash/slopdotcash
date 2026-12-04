@@ -200,6 +200,15 @@ effect function wantedIssue(labelledAt: number) {
   })
 }
 
+effect function spellWantedLabel(name: string) {
+  const { fees } = try FeeWorld
+  try Effect.try(() => {
+    const labels = fees.fake.world.repo(repo).labels
+    const label = labels.get("slop-wanted")
+    if (label !== undefined) labels.set("slop-wanted", { ...label, name })
+  })
+}
+
 effect function keepMarked(number: number, labelledAt: number) {
   const { fees } = try FeeWorld
   try Effect.try(() => {
@@ -393,7 +402,8 @@ layer(World, { timeout: "240 seconds" })((it) => {
     const appealed = try opened("Closed PR with close appeal", t0 - 1000)
     const unread = try opened("Wanted link unreadable", t0 - 1000, `Closes #${wantedBefore}`)
     const lateLabel = try opened("Labelled after opening", t0 - 1000, `Closes #${wantedAfter}`)
-    const wanted = [invited, marked, lateMarked, appealed, unread, lateLabel]
+    const spelled = try opened("Wanted work under the label's own spelling", t0 - 1000, `Closes #${wantedBefore}`)
+    const wanted = [invited, marked, lateMarked, appealed, unread, lateLabel, spelled]
     for (const number of wanted) try gated(number, t0)
     for (const number of wanted) try paidBy(number, t0 + 1000)
     for (const number of wanted) try refreshed(number, t0 + 3000)
@@ -425,6 +435,9 @@ layer(World, { timeout: "240 seconds" })((it) => {
     fees.unreadLink = false
     const labelCallsUnread = try keepLabelCalls()
     try refreshed(lateLabel, decidedAt)
+    try spellWantedLabel("Slop-Wanted")
+    try refreshed(spelled, decidedAt)
+    try spellWantedLabel("slop-wanted")
     const repositoryLabel = try Effect.try(() => fees.fake.world.repo(repo).labels.has("slop-keep-fee"))
     const undecided = try opened("Closed after the fourteen days", t0 - 1000)
     const undecidedMarked = try opened("Wanted work marked after the fourteen days", t0 - 1000, `Closes #${wantedBefore}`)
@@ -452,6 +465,7 @@ layer(World, { timeout: "240 seconds" })((it) => {
       appealed: { heldByAppeal, beforeUpheldWeek, afterUpheldWeek, reopenedChanges, afterReopen },
       unread: { item: (try seen(unread)).item?.outcome ?? null, gate: try gateOf(unread), labelCalls: labelCallsUnread.slice(labelCallsBeforeUnread.length) },
       lateLabel: { item: (try seen(lateLabel)).item?.outcome ?? null, gate: (try gateOf(lateLabel))?.reason ?? null },
+      spelled: { item: (try seen(spelled)).item?.outcome ?? null, gate: (try gateOf(spelled))?.reason ?? null },
     }, {
       invited: { item: "refund_due", gate: "refund_due: wanted", labelCalls: ["GET", "POST"], repositoryLabel: true },
       marked: { item: "kept_due", gate: "kept_due: marked", labelCalls: ["GET"] },
@@ -459,6 +473,7 @@ layer(World, { timeout: "240 seconds" })((it) => {
       appealed: { heldByAppeal: null, beforeUpheldWeek: null, afterUpheldWeek: "kept_due", reopenedChanges: true, afterReopen: null },
       unread: { item: null, gate: { reason: "fee-paid", next_check_at: iso(decidedAt + day) }, labelCalls: [] },
       lateLabel: { item: "kept_due", gate: "kept_due: closed" },
+      spelled: { item: "refund_due", gate: "refund_due: wanted" },
     })
     try same({
       unpaidBefore,
@@ -504,6 +519,59 @@ layer(World, { timeout: "240 seconds" })((it) => {
       onTheDay: { item: null, gate: { reason: "fee-paid", next_check_at: iso(refundAt + 7 * day) } },
       undecidedAppealed: { held: { item: null, gate: { reason: "fee-paid", next_check_at: iso(refundAt + 2 * hour + day) } }, item: "refund_due", gate: "refund_due: undecided" },
     })
+  })
+
+  it.effect('A pull request that names an open Slop wanted item of its own project and repository is invited work, and an item of another repository or project, one added after the opening, one done or withdrawn before it, or a number that names no item is not (spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row"; spec/backend/wantedItems.md, "The public list serves a project\'s open items, newest first, at most 50")', () => effect {
+    const { fees } = try FeeWorld
+    const item = (owner: string, number: number, repository: string, createdAt: number, finish: { readonly state: "done" | "withdrawn"; readonly at: number } | null) =>
+      Effect.promise(() => fees.db.prepare("INSERT INTO wanted_items (project_id, number, repository, title, description, state, created_at, created_by, finished_at, finished_by) VALUES (?, ?, ?, ?, 'Done when it is merged.', ?, ?, '100', ?, ?)").bind(owner, number, repository, `Wanted item ${number}`, finish?.state ?? "open", iso(createdAt), finish === null ? null : iso(finish.at), finish === null ? null : "100").run())
+    try item(projectId, 1, repo, t0 - day, null)
+    try item(projectId, 2, "ada/elsewhere", t0 - day, null)
+    try item(projectId, 3, repo, t0, null)
+    try item(projectId, 4, repo, t0 - day, { state: "done", at: t0 - 2000 })
+    try item(projectId, 5, repo, t0 - day, { state: "withdrawn", at: t0 - 2000 })
+    try item("another-project", 6, repo, t0 - day, null)
+    const link = (owner: string, number: number) => `Fixes the thing.\n\nSlop-Wanted: https://slop.cash/projects/${owner}#wanted-${number}`
+    const named = try opened("Names an open item", t0 - 1000, link(projectId, 1))
+    const other = try opened("Names another repository's item", t0 - 1000, link(projectId, 2))
+    const later = try opened("Names an item added later", t0 - 1000, link(projectId, 3))
+    const finished = try opened("Names a finished item", t0 - 1000, link(projectId, 4))
+    const withdrawn = try opened("Names a withdrawn item", t0 - 1000, link(projectId, 5))
+    const foreign = try opened("Names another project's item", t0 - 1000, link("another-project", 6))
+    const unknown = try opened("Names no item", t0 - 1000, link(projectId, 99))
+    const pulls = [named, other, later, finished, withdrawn, foreign, unknown]
+    for (const number of pulls) try gated(number, t0)
+    for (const number of pulls) try paidBy(number, t0 + 1000)
+    for (const number of pulls) try refreshed(number, t0 + 3000)
+    for (const number of pulls) try closed(number, t0 + 4000, false)
+    for (const number of pulls) try refreshed(number, t0 + 4000 + 7 * day)
+    const outcomes = []
+    for (const number of pulls) outcomes.push([(try seen(number)).item?.outcome ?? null, (try gateOf(number))?.reason ?? null])
+    try same(outcomes, [["refund_due", "refund_due: wanted"], ...Array.from({ length: 6 }, () => ["kept_due", "kept_due: closed"])])
+  })
+
+  it.effect('An appeal of the close leaves kept due once a resolver send of the paying deposit is recorded, on Solana as on the EVM networks (spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row")', () => effect {
+    const { fees } = try FeeWorld
+    const evmSent = try opened("Kept on Base with a send recorded", t0 - 1000)
+    const solanaSent = try opened("Kept on Solana with a send recorded", t0 - 1000)
+    const solanaUnsent = try opened("Kept on Solana with no send yet", t0 - 1000)
+    const pulls = [evmSent, solanaSent, solanaUnsent]
+    for (const number of pulls) try gated(number, t0)
+    for (const number of pulls) try paidBy(number, t0 + 1000)
+    try Effect.promise(() => fees.db.prepare("UPDATE submission_fee_items SET paid_network = 'solana-mainnet' WHERE repository_id = ? AND pull_number IN (?, ?)").bind(repositoryId, solanaSent, solanaUnsent).run())
+    for (const number of pulls) try refreshed(number, t0 + 3000)
+    for (const number of pulls) try closed(number, t0 + 4000, false)
+    for (const number of pulls) try refreshed(number, t0 + 4000 + 7 * day)
+    const sentAt = iso(t0 + 4000 + 7 * day + hour)
+    try Effect.promise(() => fees.db.prepare("INSERT INTO submission_fee_sends (id, network, mode, contract, deposits, resolver, tx_id, raw_tx, evm_nonce, maximum_native_wei, state, reason, block_number, created_at, updated_at, finalized_at) VALUES (?, 'base-mainnet', 'live', ?, ?, ?, ?, '0x02deadbeef', 1, '900000000000', 'submitted', NULL, NULL, ?, ?, NULL)").bind(`sfs_kept_send_${evmSent}`, `0x${"1".repeat(40)}`, JSON.stringify([{ id: evmSent, refund: false }]), `0x${"2".repeat(40)}`, `0x${String(evmSent).padStart(64, "0")}`, sentAt, sentAt).run())
+    try Effect.promise(() => fees.db.prepare("INSERT INTO submission_fee_solana_sends (id, network, mode, program, deposits, resolver, tx_id, raw_tx, last_valid_block_height, maximum_lamports, state, reason, slot, created_at, updated_at, finalized_at) VALUES (?, 'solana-mainnet', 'live', ?, ?, ?, ?, 'AQIDBAUGBwg=', 100, '5000', 'submitted', NULL, NULL, ?, ?, NULL)").bind(`sfs_kept_send_${solanaSent}`, "1".repeat(32), JSON.stringify([{ id: solanaSent, refund: false }]), "2".repeat(32), String(solanaSent).padStart(64, "3"), sentAt, sentAt).run())
+    const reopened = []
+    for (const number of pulls) {
+      const appealKey = try closeAppealed(number, t0 + 4000 + 7 * day + 2 * hour)
+      const changed = try at(t0 + 4000 + 7 * day + 3 * hour, reopenKeptFee(appealKey, iso(t0 + 4000 + 7 * day + 3 * hour)))
+      reopened.push([changed, (try seen(number)).item?.outcome ?? null])
+    }
+    try same(reopened, [[false, "kept_due"], [false, "kept_due"], [true, null]])
   })
 
   it.effect(`A paused project holds only a new outside pull request that Slopbot never completed a review of (spec/backend/intakeCap.md, "Slopbot skips only a new outside pull request of a paused project, and scoring never reads the cap"; spec/slopbot/review.md, "A bound review of a paused project's new outside pull request, or one whose submission fee is unpaid, is skipped before the monthly cap")`, () => effect {

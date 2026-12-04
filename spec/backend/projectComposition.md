@@ -40,6 +40,10 @@ the settlement area's vault setup service (`-2`) after finality.
 Every composed action calls each child transition only under that child's own
 guard, so the children's rules hold of the composed state. The child facts the
 composed rules rely on are restated here so the composition proves them too.
+A retired project is listed again only by reinstatement, which lists a
+restriction-retired project as a paused Community listing, or by an
+administrator exception on an owner-removed or delisted project while no
+restriction holds.
 
 ```quint
 import closureConsent as C from "./closureConsent"
@@ -197,8 +201,8 @@ never be activated, so a fair run stopped with it paused; the read is now
 taken from the state it observes, as often as activation is tried
 (`weight_readSetup`). Owner revisions,
 appended repositories, consent edits, vault registrations and placements are
-refused while any restriction holds (`project_restricted`), and for a banned
-acting account or steward. An owner revision that appends repositories
+refused while any restriction holds (`project_restricted`); the owner writes
+among them are also refused for a banned acting account or steward. An owner revision that appends repositories
 checks each against the registry (`appendReads`: no other project lists it
 and no restriction binds it) and records them on the security side in the
 same batch, unassessed. While a restriction holds, a pending restriction
@@ -478,7 +482,9 @@ pure def lawPausedProjectNotDiscoverable(c: Registry, evidence: WorkEvidence, cl
 ### Slopbot scope and monthly eligibility derive from the same state
 
 Slopbot reviews only registered repositories. An active, unrestricted,
-unclosed, cleared project gets full review. A paused, flagged, quarantined or
+unclosed, cleared project gets full review on a repository whose start month
+has come; before that month, as for a repository appended for next month,
+that repository gets security-only review. A paused, flagged, quarantined or
 banned project, and one closed by another project's restriction, gets
 security-only review (comment and scam label): the retirement a quarantine or
 ban applies keeps the security review (owner decision D12,
@@ -548,9 +554,9 @@ pure def lawReadyMeansCollectable(c: Registry, check: P::SetupCheck): bool =
 PRD section 4: a clean scan of the last uncleared repository reactivates the
 project. The setup refresh (`refreshProjectSetup`) reruns the setup check for
 the creator after each recorded result. While the creator's authority and
-installation reads verify and nothing else changes, a paused project that
-clears, has its skill fields, open participation, no restriction and no ban
-does not stay paused.
+installation reads verify and nothing else changes, a paused, unretired
+project with known license terms that clears, has its skill fields, open
+participation, no restriction and no ban does not stay paused.
 
 ```quint
 pure def readyToActivate(c: Registry): bool =

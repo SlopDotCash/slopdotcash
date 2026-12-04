@@ -318,7 +318,11 @@ current version; anything else is acknowledged as triaging. The pass never
 confirms a finding or commits an award. The reporter's appeal of a routine
 close that no person reviewed needs no moderator: the report returns to the
 program owner as triaging, a withheld award reopens, and the history records
-the return. A later appeal of the owner's decision follows the moderator path.
+the return. The return sends a case notice to the program's technical
+approvers or, for a project without paid terms, to the audience of its other
+owner notices (its steward and the accounts that published its revisions or
+applied for it, with current repository access); when GitHub cannot confirm
+that access the appeal is refused for retry. A later appeal of the owner's decision follows the moderator path.
 [Routine decisions](./routineDecisions.md) supplies these changes.
 
 ```quint
@@ -372,6 +376,12 @@ retired program, starts no new commitment. A standard award commits to a
 reviewed bounty-vault reservation or to a direct standard award. A full
 award never uses either: it stays approved with no payment rail until a
 full-award payment path is approved and released.
+A migrated case's imported bounty-vault reservation is already a commitment,
+made under paid terms when it was imported. While no appeal is open and the
+case is not held for its deposit, a current technical approver may approve
+it at exactly its reserved amount, without a new finding, eligibility check
+or project clearance; the approval starts no new commitment, and a reserved
+award is never decided again.
 The [direct standard award journal](../settlement/directBounty.md) admits only
 a `DirectAward` commitment of a standard split, through `D::caseApproval`.
 Settlement owns verified funds, partial direct legs, successor requests and

@@ -1,12 +1,6 @@
 // spec/frontend/navigation.md, "Navigation gates private destinations on a signed-in account"; spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"; spec/backend/accounts.md, "Sign-out ends only the caller's session and revocation never reaches another account"
-import { AccountMenu, AccountMenuItem, Button, Spinner } from "@repo/ui";
+import { AccountMenu, AccountMenuItem, Button, Skeleton } from "@repo/ui";
 import type { SessionView } from "../session/session.vibe";
-
-export interface OwnedProjectLink {
-  readonly id: string;
-  readonly slug: string;
-  readonly name: string;
-}
 
 export type AccountControlProps = {
   view: SessionView;
@@ -15,14 +9,13 @@ export type AccountControlProps = {
   signingOut: boolean;
   signOutFailed: boolean;
   onSignOut: () => void;
-  ownedProjects?: ReadonlyArray<OwnedProjectLink>;
 };
 
 const avatarOf = (login: string) => `https://avatars.githubusercontent.com/${encodeURIComponent(login)}?size=80`;
 
-export function AccountControl({ view, loginHref, onLoginPage, signingOut, signOutFailed, onSignOut, ownedProjects = [] }: AccountControlProps) {
+export function AccountControl({ view, loginHref, onLoginPage, signingOut, signOutFailed, onSignOut }: AccountControlProps) {
   if (view.status !== "signedIn" && onLoginPage) return null;
-  if (view.status === "checking") return <Spinner label="Checking login" />;
+  if (view.status === "checking") return <Skeleton label="Checking login" className="size-8 rounded-full" />;
   if (view.status !== "signedIn") {
     return (
       <Button asChild variant="inverse" size="sm" className="max-md:h-11">
@@ -36,7 +29,6 @@ export function AccountControl({ view, loginHref, onLoginPage, signingOut, signO
     ["Inbox", "/inbox"],
     ["Payouts", "/earnings"],
     ["Settings", "/account"],
-    ...ownedProjects.map((project): readonly [string, string] => [`${project.name} settings`, `/projects/${encodeURIComponent(project.slug)}/manage`]),
     ...(admin ? [["Admin", "/admin"] as const] : []),
   ];
   return (

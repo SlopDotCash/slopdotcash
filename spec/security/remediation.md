@@ -44,7 +44,9 @@ pure def revokeTriager(r: Remediation, by: int, checkedEpoch: int, actor: int): 
 A current technical approver or triager moves remediation. A recorded patch
 digest names its author. Resolution requires exact-revision tests of that
 digest by a different reviewer. Deployed mitigation is verified only after
-resolution, at the same digest. Reopening keeps every earlier verified patch.
+resolution, at the same digest. Reopening keeps every earlier verified patch,
+and a digest that was already verified cannot be recorded again, so a reopened
+case needs a new patch.
 
 ```quint
 pure def remediator(r: Remediation, by: int, checkedEpoch: int): bool = by > 0

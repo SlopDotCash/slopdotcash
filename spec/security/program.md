@@ -7,6 +7,19 @@ removed. Pausing or closing it keeps every received case's receipt terms and
 every funded obligation. The program issues the only paid
 [receipt terms](./terms.md) a new report can freeze.
 
+Slop's own program follows the operator decision of 20 November 2026
+(`SECURITY.md`, PRD section 8, "Slop payout code"), which replaces the offer
+of 28 October 2026: the Slop Cash decision market of 24 November 2026 passed
+and the program opened on 26 November 2026. It pays $5,000 in full to the
+first qualifying reporter of each accepted critical finding, at most two
+awards, and closes on 1 December 2027 or after its second award, as its
+published revision states; the Slop Cash S.P. pays each approved award
+directly, through no Slop vault or payment rail. Reports filed before it
+opened carry no paid award.
+These terms are operator policy that the administrators' split approval puts
+into effect; the model does not express the market, the amount or the award
+count.
+
 ## Story: Publish, pause and close an offer without changing received reports
 
 ### A program revision needs current owner authority and exact split rules
@@ -20,14 +33,7 @@ with an audited administrator split approval recorded for that exact program
 revision. A standard split divides exactly by four. The owner's exclusion
 lines are part of the revision ([terms](./terms.md)), so a change applies
 only to later reports. A full award is an
-after-approval pledge: it binds no 75/25 bounty vault. Slop's own program
-follows the operator decision of 20 November 2026 (`SECURITY.md`, PRD
-section 8, "Slop payout code"), which replaces the offer of 28 October 2026:
-it opens only if the Slop Cash decision market of 24 November 2026 passes,
-pays $5,000 in full to the first qualifying reporter of each accepted critical
-finding, at most two awards within 12 months, and the Slop Cash S.P. pays each
-approved award directly, through no Slop vault or payment rail. Until it
-opens, no paid award is offered for Slop's own code.
+after-approval pledge: it binds no 75/25 bounty vault.
 
 ```quint
 import money as M from "../settlement/money"

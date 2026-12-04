@@ -172,7 +172,7 @@ export function HowItWorksPage() {
           </p>
           <PaymentLifecycle />
         </section>
-        <section id="faq" aria-labelledby="faq-title" className={cn(panel, "scroll-mt-16")}>
+        <section id="faq" aria-labelledby="faq-title" className={cn(panel, "scroll-mt-24 max-md:scroll-mt-20")}>
           <h2 id="faq-title" className={panelTitle}>
             Questions
           </h2>
@@ -191,15 +191,21 @@ export function HowItWorksPage() {
             </Answer>
             <Answer question="How do points work?">
               <p className="flex flex-wrap items-center gap-2">
-                {formula.map((part, index) =>
+                {formula.slice(0, -2).map((part, index) =>
                   index % 2 === 1 ? (
                     <span key={part}>{part}</span>
                   ) : (
-                    <b key={part} className={cn("rounded-md border px-2.5 py-1.5 text-sm font-bold", index === formula.length - 1 ? "border-primary text-primary" : "border-foreground/22 text-foreground")}>
+                    <b key={part} className="rounded-md border border-foreground/22 px-2.5 py-1.5 text-sm font-bold text-foreground">
                       {part}
                     </b>
                   ),
                 )}
+                <span className="inline-flex items-center gap-2 whitespace-nowrap">
+                  <span>{formula[formula.length - 2]}</span>
+                  <b className="rounded-md border border-primary px-2.5 py-1.5 text-sm font-bold text-primary">
+                    {formula[formula.length - 1]}
+                  </b>
+                </span>
               </p>
               <ul className="mt-4.5 grid gap-x-10 gap-y-3 pl-5 md:grid-cols-2 [&_svg]:size-4.5 [&_svg]:shrink-0 [&_svg]:text-primary">
                 <li className="flex items-center gap-2.5">

@@ -1,12 +1,14 @@
-// spec/backend/accounts.md, "Active memberships are public and a hide request is refused"; spec/backend/referralCodes.md, "Write admission binds an authenticated member and the reviewed name bytes"; spec/backend/repoRequests.md, "A flag write is a same-origin JSON request naming exactly a repository and an action"
+// spec/backend/accounts.md, "Active memberships are public and a hide request is refused"; spec/backend/referralCodes.md, "Write admission binds an authenticated member and the reviewed name bytes"; spec/backend/repoRequests.md, "A flag write is a same-origin JSON request naming exactly a repository and an action"; spec/backend/wantedItems.md, "A write is a same-origin JSON request from a current owner naming an action"
 
 const jsonNoStoreSlopProjectApiContract = { "cache-control": "no-store", "content-type": "application/json; charset=utf-8", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "x-slop-project-api-contract": "project-registry-v1" } as const
 const jsonPrivateNoStore = { "cache-control": "private, no-store", "content-type": "application/json; charset=utf-8", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" } as const
 const jsonPublicMaxAge300 = { "cache-control": "public, max-age=300", "content-type": "application/json; charset=utf-8", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" } as const
+const jsonPublicMaxAge300Allow = { "allow": "GET, HEAD", "cache-control": "public, max-age=300", "content-type": "application/json; charset=utf-8", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" } as const
 const jsonNoStore = { "cache-control": "no-store", "content-type": "application/json; charset=utf-8", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" } as const
 const jsonNoStoreV2 = { "cache-control": "no-store", "content-type": "application/json", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" } as const
 const jsonNoStoreSlopTraceApiContract = { "cache-control": "no-store", "content-type": "application/json; charset=utf-8", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "x-slop-trace-api-contract": "private-trace-v1-opaque-hmac-v1" } as const
 const textNoStorePlain = { "cache-control": "no-store", "content-type": "text/plain; charset=utf-8", "x-content-type-options": "nosniff" } as const
+const textNoStorePlainAllow = { "allow": "GET, HEAD", "cache-control": "no-store", "content-type": "text/plain; charset=utf-8", "x-content-type-options": "nosniff" } as const
 const jsonNoStoreRetryAfter = { "cache-control": "no-store", "content-type": "application/json; charset=utf-8", "referrer-policy": "no-referrer", "retry-after": "60", "x-content-type-options": "nosniff" } as const
 const htmlNoStore = { "cache-control": "no-store", "content-type": "text/html; charset=utf-8", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" } as const
 
@@ -674,7 +676,7 @@ export const getReferralsProjects = {
   notFoundPublicMaxAge300: { status: 404, error: "not_found", headers: jsonPublicMaxAge300 },
   ...withInternalErrorInternalError,
   otherMethods: {
-    methodNotAllowed: { status: 405, error: "method_not_allowed", headers: jsonPublicMaxAge300 },
+    methodNotAllowed: { status: 405, error: "method_not_allowed", headers: jsonPublicMaxAge300Allow },
   },
 } as const
 
@@ -701,6 +703,24 @@ export const postRepoRequests = {
   internalError: { status: 500, error: "internal_error", message: "Internal error", headers: jsonPrivateNoStore },
 } as const
 
+export const getWantedItems = {
+  notFound: { status: 404, error: "not_found", message: "Project not found", headers: jsonPrivateNoStore },
+  internalError: { status: 500, error: "internal_error", message: "Internal error", headers: jsonPrivateNoStore },
+} as const
+
+export const postWantedItems = {
+  originForbidden: { status: 403, error: "origin_forbidden", headers: jsonPrivateNoStore },
+  unauthorized: { status: 401, error: "unauthorized", message: "Sign in with GitHub", headers: jsonPrivateNoStore },
+  notFound: { status: 404, error: "not_found", message: "Project not found", headers: jsonPrivateNoStore },
+  githubUnavailable: { status: 503, error: "github_unavailable", message: "GitHub could not be checked. Try again.", headers: jsonPrivateNoStore },
+  ownerRequired: { status: 403, error: "owner_required", message: "Only a current maintainer of this project can post its wanted work.", headers: jsonPrivateNoStore },
+  invalidRequestNotAnObject: { status: 400, error: "invalid_request", message: "Request body must be a JSON object", headers: jsonPrivateNoStore },
+  invalidRequestFields: { status: 400, error: "invalid_request", message: "Send action add with repository, title and description, or action done or withdraw with number.", headers: jsonPrivateNoStore },
+  invalidItem: { status: 400, error: "invalid_item", message: "Pick a repository this project lists, a title of 8 to 120 characters and a description of up to 4,000 characters. A project has at most 50 open items.", headers: jsonPrivateNoStore },
+  itemNotFound: { status: 404, error: "not_found", message: "That item is not open.", headers: jsonPrivateNoStore },
+  internalError: { status: 500, error: "internal_error", message: "Internal error", headers: jsonPrivateNoStore },
+} as const
+
 export const getRepoRequests = {
   internalError: { status: 500, error: "internal_error", message: "Internal error", headers: jsonPrivateNoStore },
 } as const
@@ -708,7 +728,7 @@ export const getRepoRequests = {
 export const getMergeActivity = {
   internalError: { status: 500, error: "internal_error", message: "Internal error", headers: jsonPrivateNoStore },
   otherMethods: {
-    methodNotAllowed: { status: 405, error: "method_not_allowed", headers: jsonPublicMaxAge300 },
+    methodNotAllowed: { status: 405, error: "method_not_allowed", headers: jsonPublicMaxAge300Allow },
   },
 } as const
 
@@ -824,6 +844,7 @@ export const postPointsXVisibility = {
 export const getPointsPeople = {
   ...withOriginForbiddenNoStoreAndPointsUnavailableV4,
   invalidCursor: { status: 400, error: "invalid_cursor", headers: jsonNoStore },
+  invalidLimit: { status: 400, error: "invalid_limit", headers: jsonNoStore },
   otherMethods: {
     ...withOriginForbiddenNoStoreAndRateLimited,
   },
@@ -965,7 +986,7 @@ export const postOperatorWalletClaims = {
 export const getReferralByCode = {
   thisReferralLinkIs: { status: 503, text: "This referral link is unavailable. Retry.", headers: textNoStorePlain },
   otherMethods: {
-    methodNotAllowedNoStore: { status: 405, text: "Method not allowed", headers: textNoStorePlain },
+    methodNotAllowedNoStore: { status: 405, text: "Method not allowed", headers: textNoStorePlainAllow },
   },
 } as const
 

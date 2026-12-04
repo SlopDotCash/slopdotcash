@@ -1,0 +1,24 @@
+import { assert, describe, it } from "@effect/vitest";
+import { canonicalJson } from "../src/admission/binding.ts";
+
+describe("canonicalJson", () => {
+  it('omits undefined object entries, maps sparse or undefined array elements to null, and orders keys by UTF-16 code units (spec/security/admission.md, "An assessment is bound to its queued revision, commit and template")', () => {
+    const sparse: unknown[] = [1];
+    sparse[2] = 3;
+    const encoded = canonicalJson({ a: 1, B: 2, _: 3, omitted: undefined, list: [1, undefined, 2], sparse });
+    assert.deepStrictEqual(
+      {
+        encoded,
+        parsed: JSON.parse(encoded) as unknown,
+        sameWithoutUndefined: canonicalJson({ a: 1, skipped: undefined }) === canonicalJson({ a: 1 }),
+        topLevelDistinct: canonicalJson(undefined) !== canonicalJson(null),
+      },
+      {
+        encoded: '{"B":2,"_":3,"a":1,"list":[1,null,2],"sparse":[1,null,3]}',
+        parsed: { B: 2, _: 3, a: 1, list: [1, null, 2], sparse: [1, null, 3] },
+        sameWithoutUndefined: true,
+        topLevelDistinct: true,
+      },
+    );
+  });
+});

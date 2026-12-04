@@ -36,6 +36,7 @@ const vaultNetwork = "base-mainnet";
 const depositorFunds = 1_000_000_000n;
 const mintAbi = parseAbi(["function mint(address to, uint256 amount)"]);
 const backendRpcHost = "rpc.base-mainnet.test";
+const blueskyHost = "public.api.bsky.app";
 const zeroWordCode = "0x600060005260206000f3";
 const fundedWordCode = `0x6f${"ff".repeat(16)}60005260206000f3`;
 const placeholder = '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="#777"/></svg>';
@@ -57,6 +58,8 @@ interface Started {
   readonly deploy: (deployment: Deployment) => Promise<void>;
   readonly scanner: (method: Method, path: string, body: string) => Promise<Answered>;
   readonly replace: (bucket: Bucket, key: string, text: string) => Promise<void>;
+  readonly answers: Map<string, Extract<Canned, { kind: "json" }>>;
+  readonly asked: (host: string) => ReadonlyArray<string>;
   readonly dispose: () => Promise<void>;
 }
 
@@ -255,7 +258,8 @@ export const prepare = () => (built ??= build());
 async function open({ assets, script, identityScript, slopbotScript }: Built, chains: ReadonlyMap<number, Promise<Anvil>>): Promise<Started> {
   const github = githubFake();
   github.world.addUser(reader);
-  const net = internet({ github: github.handler, hosts: { [backendRpcHost]: chainRpc(chains) } });
+  const answers: Started["answers"] = new Map();
+  const net = internet({ github: github.handler, hosts: { [backendRpcHost]: chainRpc(chains), [blueskyHost]: answeredFrom(answers) } });
   const verifications: Verification[] = [];
   const signer = scannerKey();
   const readToken = github.tokens.user(reader.login);
@@ -335,11 +339,21 @@ async function open({ assets, script, identityScript, slopbotScript }: Built, ch
       if (found === null) throw new Error(`site: no ${bucket} object ${key}`);
       await objects.put(key, new TextEncoder().encode(text), { ...(found.httpMetadata === undefined ? {} : { httpMetadata: found.httpMetadata }), ...(found.customMetadata === undefined ? {} : { customMetadata: found.customMetadata }) });
     },
+    answers,
+    asked: (host) => net.requests.filter((request) => request.host === host).map((request) => request.url),
     dispose: () => mf.dispose(),
   };
 }
 
 const slots = new Map<string, Slot>();
+
+function answeredFrom(answers: Started["answers"]): Handler {
+  return (request) => {
+    const url = new URL(request.url);
+    const canned = answers.get(`${url.host}${url.pathname}`);
+    return canned === undefined ? new Response("no answer set", { status: 503 }) : Response.json(canned.body, { status: canned.status });
+  };
+}
 
 function chainRpc(chains: ReadonlyMap<number, Promise<Anvil>>): Handler {
   return async (request) => {
@@ -682,7 +696,7 @@ async function published(context: BrowserCommandContext, into: Session, leaderbo
   };
 }
 
-const absent: Shown = { count: 0, visible: false, text: "", value: null, disabled: false, checked: null, focused: false, href: null };
+const absent: Shown = { count: 0, visible: false, text: "", value: null, disabled: null, checked: null, focused: false, href: null };
 
 async function read(into: Session, target: Target): Promise<Shown> {
   const found = locate(pageOf(into), target);
@@ -916,6 +930,11 @@ async function run(context: BrowserCommandContext, op: Op): Promise<unknown> {
       session.clocked = true;
       return null;
     }
+    case "outbound":
+      started.answers.set(`${op.host}${op.path}`, { kind: "json", status: op.status, body: op.body });
+      return null;
+    case "asked":
+      return started.asked(op.host);
     case "sent":
       return [...session.sent];
     case "verifications":

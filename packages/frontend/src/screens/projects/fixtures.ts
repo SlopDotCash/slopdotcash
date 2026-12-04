@@ -1,5 +1,5 @@
 // spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/frontend/views.md, "Suggested work lists the wanted issues first, unclaimed before taken, at most ten, and a failed wanted read leaves the suggestions as before"; spec/frontend/views.md, "A published maintainer share shows this month's share, and next month's while a change waits"; spec/frontend/projections.md, "An owner's honor-system promise shows this month's amount as promised, never as vault-backed"; spec/frontend/poolListing.md, "A project left out of the lists still opens by direct link and says why"; spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"
-import type { MergeRepository } from "@repo/backend/client";
+import type { MergeRepository, WantedItem } from "@repo/backend/client";
 import type { WorkItem } from "@repo/points/client";
 import type { CycleIndexEntry, DirectTransfer, PublicVaultPayment } from "@repo/settlement/client";
 import { periodContaining } from "@repo/settlement/kernels/calendar";
@@ -135,6 +135,11 @@ export const failedMerge: Shown<MergeIndex> = { status: "Failed", value: undefin
 export const wanted = wantedReadOf(heldProject, heldMerge);
 
 export const noWanted = wantedReadOf(heldProject, failedMerge);
+
+export const slopItems: ReadonlyArray<WantedItem> = [
+  { number: 2, repository: "slopdotcash/slop", title: "Show the vault balance on the receipt", description: "The receipt page should name the vault and its free balance at the time of payment.", link: `${origin}/projects/slop#wanted-2`, state: "open", createdAt: "2026-11-29T12:00:00.000Z" },
+  { number: 1, repository: "slopdotcash/slop", title: "Document the payout check", description: "Explain each step of the payout check in the contributor guide.", link: `${origin}/projects/slop#wanted-1`, state: "open", createdAt: "2026-11-28T12:00:00.000Z" },
+];
 
 export const shareNotice = maintainerShareLines({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", maintainerShare: 1000 } }, new Date(listedAt))?.notice ?? null;
 

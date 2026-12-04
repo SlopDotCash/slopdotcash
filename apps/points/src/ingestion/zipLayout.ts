@@ -1,5 +1,5 @@
 //@ backend dafny
-// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit"
+// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"
 
 export interface ZipRecord {
   nameStart: number;

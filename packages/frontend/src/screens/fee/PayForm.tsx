@@ -1,5 +1,5 @@
 // spec/frontend/feePages.md, "The wallet is asked only after a fresh read shows the same amount due, from one saved attempt per item"; spec/frontend/feePages.md, "A deposit is received at canonical inclusion and finished only at finality, and a deposit from the tab blocks another for an hour"; spec/frontend/feePages.md, "Nothing is offered while the deposit is switched off, and a recorded deposit is still shown"
-import { Address, Alert, Button, ExternalLink, RadioGroup, Spinner, WalletChooser } from "@repo/ui";
+import { Address, Alert, Button, ExternalLink, RadioGroup, Skeleton, WalletChooser } from "@repo/ui";
 import { canConfirmUnsent, canDisconnectWallet, depositedWithinHour, payer, type PayFlow } from "../../../gen/frontend__feePages.ts";
 import { networkLabel } from "../../kernels/assetText.ts";
 import { transactionUrl } from "../../kernels/explorers.ts";
@@ -74,7 +74,7 @@ export function RecordState({ state, shown, loading, onRetry }: { state: PayFlow
         {shown?.message}
       </Alert>
     );
-  if (state === undefined || state.page === "Loading") return <Spinner label={loading} />;
+  if (state === undefined || state.page === "Loading") return <Skeleton shape="form" label={loading} />;
   return shown?.refreshFailed ? <p role="status" className="text-muted-foreground">The record could not be read again just now. The last one read is shown.</p> : null;
 }
 
@@ -157,7 +157,7 @@ export function PayForm({ runtime, pay, state, shown, noun }: { runtime: FeeRunt
           </div>
           {reviewed ? (
             <section aria-label="Review deposit" className="flex flex-col gap-3">
-              <dl className="grid gap-2 text-sm sm:grid-cols-[max-content_1fr]">
+              <dl className="grid gap-2 text-sm sm:grid-cols-[max-content_minmax(0,1fr)]">
                 <dt className="text-muted-foreground">Amount</dt>
                 <dd>{amountText(reviewed.way)}</dd>
                 <dt className="text-muted-foreground">Network</dt>

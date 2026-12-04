@@ -38,7 +38,7 @@ export function TableHeader({ className, ...props }: TableSectionProps) {
 
 /** The body rows of a `Table`. */
 export function TableBody({ className, ...props }: TableSectionProps) {
-  return <tbody className={cn("[&_tr:last-child]:border-0", className)} {...props} />;
+  return <tbody className={cn("[&_tr:last-child]:border-0 [&_tr]:hover:bg-accent/40 [&_tr]:motion-safe:transition-colors [&_tr]:motion-safe:duration-fast [&_tr]:motion-safe:ease-standard", className)} {...props} />;
 }
 
 /** A row of a `Table`. */
@@ -52,7 +52,7 @@ export function TableHead({ sort, onSort, scope = "col", className, children, ..
   return (
     <th scope={scope} aria-sort={sort ?? (onSort && "none")} className={cn(onSort ? "h-11 py-0" : "py-3.75", "px-2.5 text-left font-bold whitespace-nowrap text-foreground", className)} {...props}>
       {onSort ? (
-        <button type="button" onClick={onSort} className={cn(focusRing, target, "inline-flex items-center gap-1 rounded-sm hover:text-foreground")}>
+        <button type="button" onClick={onSort} className={cn(focusRing, target, "inline-flex items-center gap-1 rounded-sm hover:text-primary motion-safe:transition-colors motion-safe:duration-fast motion-safe:ease-standard")}>
           {children}
           <Arrow aria-hidden className="size-3.5" />
         </button>
@@ -70,5 +70,5 @@ export function TableCell({ className, ...props }: TableCellProps) {
 
 /** The table's title, read first by assistive technology. */
 export function TableCaption({ visuallyHidden = false, className, ...props }: TableCaptionProps) {
-  return <caption className={cn(visuallyHidden ? "sr-only" : "pb-3 text-left text-ui font-semibold tracking-caps text-muted-foreground uppercase", className)} {...props} />;
+  return <caption className={cn(visuallyHidden ? "sr-only" : "px-2.5 pt-3 pb-2 text-left text-ui font-semibold tracking-caps text-muted-foreground uppercase", className)} {...props} />;
 }

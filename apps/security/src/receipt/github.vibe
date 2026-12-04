@@ -1,5 +1,5 @@
 // spec/security/cases.md, "A claimed link settles against GitHub when its reporter or a maintainer checks the receipt"; spec/security/cases.md, "A case is received once, from a Slop receipt, a verified GitHub receipt or a confirmed legacy claim"
-import { GitHub, exchanged, githubApi, githubJson, manualRedirects, parsed } from "@repo/platform/github"
+import { GitHub } from "@repo/platform/github"
 import { GitHubApp } from "@repo/platform/github/app"
 import type { AnalysisReport } from "../analysis/prompts.ts"
 import { ghsaPattern, markerLine } from "../forwarding/advisories.vibe"
@@ -34,8 +34,12 @@ function packagesOf(value: unknown) {
 }
 
 export function privateReportOf(value: unknown): PrivateReport | undefined {
+  return record(record(value)?.submission) === undefined ? undefined : advisoryOf(value)
+}
+
+function advisoryOf(value: unknown): PrivateReport | undefined {
   const advisory = record(value)
-  if (advisory === undefined || record(advisory.submission) === undefined) return undefined
+  if (advisory === undefined) return undefined
   const author = record(advisory.author)
   const ghsa = advisory.ghsa_id
   const created = typeof advisory.created_at === "string" ? Date.parse(advisory.created_at) : Number.NaN
@@ -49,16 +53,42 @@ export function privateReportOf(value: unknown): PrivateReport | undefined {
     state: typeof advisory.state === "string" ? advisory.state : null,
     createdAt: new Date(created).toISOString(),
     author: { githubId: String(id), login },
-    report: {
-      summary: text(advisory.summary, 1024),
-      description: description.slice(0, maxDescription),
-      severity: typeof advisory.severity === "string" ? advisory.severity : null,
-      cvss: null,
-      cweIds: Array.isArray(advisory.cwe_ids) ? advisory.cwe_ids.filter((cwe): cwe is string => typeof cwe === "string").slice(0, 20) : [],
-      packages: packagesOf(advisory.vulnerabilities),
-    },
+    report: reportFields(advisory),
     referenceLines: description.split(/\r?\n/u).map((line) => line.trim()).filter((line) => line.startsWith(referencePrefix)),
   }
+}
+
+function reportFields(advisory: Readonly<Record<string, unknown>>): AnalysisReport {
+  const description = typeof advisory.description === "string" ? advisory.description : ""
+  return {
+    summary: text(advisory.summary, 1024),
+    description: description.slice(0, maxDescription),
+    severity: typeof advisory.severity === "string" ? advisory.severity : null,
+    cvss: null,
+    cweIds: Array.isArray(advisory.cwe_ids) ? advisory.cwe_ids.filter((cwe): cwe is string => typeof cwe === "string").slice(0, 20) : [],
+    packages: packagesOf(advisory.vulnerabilities),
+  }
+}
+
+export function recordedReportOf(value: unknown, ghsa: string): AnalysisReport | undefined {
+  const advisory = record(value)
+  if (advisory === undefined || advisory.ghsa_id !== ghsa) return undefined
+  const report = reportFields(advisory)
+  return report.summary.length === 0 && report.description.length === 0 ? undefined : report
+}
+
+export function privateReportProblem(value: unknown, requireSubmission = true): string | undefined {
+  const advisory = record(value)
+  if (advisory === undefined) return `answer is ${Array.isArray(value) ? "an array" : value === null ? "null" : typeof value}`
+  if (requireSubmission && record(advisory.submission) === undefined) return `submission is ${advisory.submission === null ? "null" : typeof advisory.submission}`
+  if (typeof advisory.ghsa_id !== "string" || !ghsaPattern.test(advisory.ghsa_id)) return "ghsa_id is not an advisory id"
+  if (typeof advisory.created_at !== "string" || !Number.isFinite(Date.parse(advisory.created_at))) return "created_at is not a date"
+  const author = record(advisory.author)
+  if (author === undefined) return `author is ${advisory.author === null ? "null" : typeof advisory.author}`
+  if (author.type !== "User") return `author.type is ${typeof author.type === "string" ? author.type.slice(0, 40) : typeof author.type}`
+  if (typeof author.id !== "number" || !Number.isSafeInteger(author.id) || author.id <= 0) return "author.id is not a positive integer"
+  if (typeof author.login !== "string" || !loginPattern.test(author.login)) return "author.login is not a GitHub login"
+  return undefined
 }
 
 effect function advisoryReader(owner: string, name: string) {
@@ -87,13 +117,28 @@ effect function installed() {
   return Option.isNone(app) || Option.isNone(client) ? undefined : { app: app.value, client: client.value }
 }
 
+export function failureShape(cause: Cause.Cause<unknown>): string {
+  const failure = Cause.squash(cause)
+  const found = typeof failure === "object" && failure !== null ? failure as Readonly<Record<string, unknown>> : {}
+  const tag = typeof found._tag === "string" ? found._tag : failure instanceof Error ? failure.name : typeof failure
+  const parts = [`tag=${tag}`]
+  if (typeof found.status === "number") parts.push(`status=${found.status}`)
+  if (typeof found.path === "string") parts.push(`path=${found.path.slice(0, 200)}`)
+  if (typeof found.issue === "string") parts.push(`issue=${found.issue.slice(0, 200)}`)
+  if (tag === "GitHubRefused" && typeof found.message === "string") parts.push(`message=${found.message.slice(0, 200)}`)
+  return parts.join(" ")
+}
+
 export effect function privateReports(repository: string) {
   const parts = repositoryPath.exec(repository)
   const services = try installed()
   if (parts === null || services === undefined) return undefined
   provide GitHubApp = services.app, HttpClient.HttpClient = services.client {
     const read = try exit(listed(parts[1] ?? "", parts[2] ?? ""))
-    if (!Exit.isSuccess(read)) return undefined
+    if (!Exit.isSuccess(read)) {
+      try Effect.logError(`security advisory list failed for ${repository}: ${failureShape(read.cause)}`)
+      return undefined
+    }
     const reports: PrivateReport[] = []
     for (const item of read.value) {
       const report = privateReportOf(item)
@@ -109,9 +154,16 @@ export type IdentityFacts =
   | { readonly state: "unavailable" }
 
 const identityLimitBytes = 64 * 1024
-const identityTimeoutMs = 10_000
 
-export effect function githubAccountIdentity(githubId: string) {
+effect function accountRead(owner: string, name: string, githubId: string) {
+  const app = try GitHubApp
+  const installation = try app.installationFor(owner, name, { followRenamed: false })
+  provide app.asInstallation(installation, { repositories: [name], permissions: { metadata: "read" } }) {
+    return try (try GitHub).json(`/user/${encodeURIComponent(githubId)}`, Schema.Unknown, { limitBytes: identityLimitBytes, followRenamed: false })
+  }
+}
+
+export effect function githubAccountIdentity(githubId: string, repository: string) {
   const services = try installed()
   if (services === undefined) return undefined
   const jwtExit = try exit(services.app.appJwt())
@@ -120,24 +172,36 @@ export effect function githubAccountIdentity(githubId: string) {
     if (typeof failure === "object" && failure !== null && "_tag" in failure && failure._tag === "GitHubUnavailable" && "path" in failure && failure.path === "/app") return undefined
     return { state: "unavailable" } satisfies IdentityFacts
   }
-  const url = `${githubApi}/user/${encodeURIComponent(githubId)}`
-  const exchange = { client: manualRedirects(services.client), authority: githubApi, userAgent: "slop.cash", timeoutMs: identityTimeoutMs }
-  const answer = exchanged(exchange, { method: "GET", url, accept: githubJson, bearer: Redacted.make(jwtExit.value), followRenamed: false }, identityLimitBytes) catch effect (error) => {
-    return error._tag === "NotFound" ? ({ state: "missing" } satisfies IdentityFacts) : ({ state: "unavailable" } satisfies IdentityFacts)
+  const parts = repositoryPath.exec(repository)
+  if (parts === null) return { state: "unavailable" } satisfies IdentityFacts
+  provide GitHubApp = services.app, HttpClient.HttpClient = services.client {
+    const read = try exit(accountRead(parts[1] ?? "", parts[2] ?? "", githubId))
+    if (Exit.isFailure(read)) {
+      const failure = record(Cause.squash(read.cause))
+      const missing = failure?._tag === "NotFound" && typeof failure.path === "string" && failure.path.startsWith("/user/")
+      return missing ? ({ state: "missing" } satisfies IdentityFacts) : ({ state: "unavailable" } satisfies IdentityFacts)
+    }
+    const body = record(read.value)
+    if (body === undefined || String(body.id) !== githubId || typeof body.login !== "string") return { state: "unavailable" } satisfies IdentityFacts
+    return { state: "found", login: body.login } satisfies IdentityFacts
   }
-  if ("state" in answer) return answer
-  if (answer.status !== 200) return { state: "unavailable" } satisfies IdentityFacts
-  const body = record(parsed(answer.bytes, url) catch () => undefined)
-  if (body === undefined || String(body.id) !== githubId || typeof body.login !== "string") return { state: "unavailable" } satisfies IdentityFacts
-  return { state: "found", login: body.login } satisfies IdentityFacts
 }
 
 export effect function advisoryReport(repository: string, ghsa: string) {
   const parts = repositoryPath.exec(repository)
   const services = try installed()
-  if (parts === null || services === undefined || !ghsaPattern.test(ghsa)) return undefined
+  if (parts === null || services === undefined || !ghsaPattern.test(ghsa)) {
+    try Effect.logError(`security advisory read skipped for ${ghsa}: ${parts === null ? "repository name" : services === undefined ? "GitHub app not configured" : "advisory id"}`)
+    return undefined
+  }
   provide GitHubApp = services.app, HttpClient.HttpClient = services.client {
     const read = try exit(one(parts[1] ?? "", parts[2] ?? "", ghsa))
-    return Exit.isSuccess(read) ? privateReportOf(read.value)?.report : undefined
+    if (!Exit.isSuccess(read)) {
+      try Effect.logError(`security advisory read failed for ${ghsa}: ${failureShape(read.cause)}`)
+      return undefined
+    }
+    const report = recordedReportOf(read.value, ghsa)
+    if (report === undefined) try Effect.logError(`security advisory read for ${ghsa}: GitHub's answer is not a readable advisory (${record(read.value)?.ghsa_id === ghsa ? "summary and description are empty" : "ghsa_id does not match"}; keys ${Object.keys(record(read.value) ?? {}).sort().join(",").slice(0, 400)})`)
+    return report
   }
 }

@@ -11,7 +11,7 @@ import { Response } from "miniflare"
 import { QualificationRefused, sandboxPlan, sandboxQualification } from "../src/qualification/sandbox.vibe"
 import { ScreeningQualificationFailed, screeningPlan, securityScreening } from "../src/qualification/screening.vibe"
 import { VettingControlsRefused, flagsPlan, flagsRun, vettingControls } from "../src/qualification/vettingControls.vibe"
-import { flagsQualification } from "../src/qualification/flags/hosted.vibe"
+import { FlagsCommandDeadline, fixtureCommandRefusal, flagsQualification, safeFailure } from "../src/qualification/flags/hosted.vibe"
 import { ControlPlane, ControlRefused, type Method } from "@repo/operations/controlPlane"
 import { qualificationAccounts, qualificationMigrations, qualificationSchema } from "@repo/operations/recoveryPlan"
 import { Cloudflare } from "@repo/operations/wrangler"
@@ -127,6 +127,27 @@ function smallBytes(index: number) {
 }
 
 layer(Layer.mergeAll(NodeServices.layer, systemGit, webCrypto, FetchHttpClient.layer), { excludeTestServices: true, timeout: "2 minutes" })((it) => {
+  it.effect('Report only bounded hosted flag command failures (spec/security/enforcement.md, "Story: Two eligible contributors pause a project and a fresh clean scan resumes it")', () => effect {
+    const database = try Effect.flip(fixtureCommandRefusal("initial", JSON.stringify({ failed: true, category: "DatabaseFailure", detail: "unused synthetic data" })))
+    const status = try Effect.flip(fixtureCommandRefusal("initial", JSON.stringify({ failed: true, category: "Queue failed (403)" })))
+    const unknown = try Effect.flip(fixtureCommandRefusal("replay", JSON.stringify({ failed: true, category: "unknown synthetic data" })))
+    const invalid = try Effect.flip(fixtureCommandRefusal("initial", JSON.stringify({ failed: false, category: "DatabaseFailure" })))
+    const padded = try Effect.flip(fixtureCommandRefusal("replay", JSON.stringify({ failed: true, category: "Queue failed (403)\n" })))
+    const oversized = try Effect.flip(fixtureCommandRefusal("replay", JSON.stringify({ failed: true, category: "DatabaseFailure", detail: "x".repeat(300) })))
+    const deadline = new FlagsCommandDeadline({ attempt: "replay", waitingFor: "result" })
+    const cleanupDeadline = new FlagsCommandDeadline({ attempt: "cleanup", waitingFor: "acknowledgment" })
+    try same([database, status, unknown, invalid, padded, oversized, deadline, cleanupDeadline].map((error) => safeFailure(Cause.fail(error))), [
+      { kind: "FlagsCommandRefused", reason: "Qualification flags initial command was refused: DatabaseFailure", status: null, cloudflareCodes: [] },
+      { kind: "FlagsCommandRefused", reason: "Qualification flags initial command was refused: Queue failed (403)", status: null, cloudflareCodes: [] },
+      { kind: "FlagsCommandRefused", reason: "Qualification flags replay command was refused", status: null, cloudflareCodes: [] },
+      { kind: "FlagsCommandRefused", reason: "Qualification flags initial command was refused", status: null, cloudflareCodes: [] },
+      { kind: "FlagsCommandRefused", reason: "Qualification flags replay command was refused", status: null, cloudflareCodes: [] },
+      { kind: "FlagsCommandRefused", reason: "Qualification flags replay command was refused", status: null, cloudflareCodes: [] },
+      { kind: "FlagsCommandDeadline", reason: "Qualification flags replay command timed out awaiting result", status: null, cloudflareCodes: [] },
+      { kind: "FlagsCommandDeadline", reason: "Qualification empty cleanup command timed out awaiting acknowledgment", status: null, cloudflareCodes: [] },
+    ])
+  })
+
   it.effect('Sandbox and flag qualification plans run offline and deterministically, and execution refuses outside the protected operator job; the screening plan builds its bounded request without sending it (spec/security/sandbox.md, "Story: Execute one verified artifact in isolation and always destroy the sandbox"; spec/security/admission.md, "Risky artifacts run in an isolated sandbox without network or secrets"; spec/security/enforcement.md, "The second distinct active flag quarantines a clear project and later flags only record"; spec/security/screening.md, "The fixed private route treats missing and partial provider evidence as unavailable")', () => effect {
     const requests: string[] = []
     const offline = (input: unknown) => {

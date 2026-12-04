@@ -11,8 +11,8 @@ export const ListedRepository = Schema.Struct({
 
 export const ManagedReward = Schema.Struct({
   kind: Schema.String,
-  chain: Schema.optional(Schema.String),
-  currency: Schema.optional(Schema.String),
+  chain: Schema.optional(Schema.NullOr(Schema.String)),
+  currency: Schema.optional(Schema.NullOr(Schema.String)),
   monthlyCapMinor: Schema.optional(Schema.String),
   committedMinor: Schema.optional(Schema.String),
   fundingState: Schema.optional(Schema.String),

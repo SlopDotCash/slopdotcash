@@ -1,4 +1,4 @@
-// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit"
+// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"
 import { randomId, sha256Hex, utf8 } from "@repo/platform/crypto"
 import type { RecordedRepository } from "../census/projects.vibe"
 
@@ -52,6 +52,7 @@ export interface DiscussionCacheOptions {
   readonly directory: string
   readonly repositories: ReadonlyArray<CheckpointRepository>
   readonly kept?: boolean
+  readonly confirmedDirectory?: string
 }
 
 export interface Validators {
@@ -78,6 +79,7 @@ export interface DiscussionCheckpoint {
   readonly directory: string
   readonly deadlineMs: number
   readonly kept: boolean
+  readonly confirmedDirectory?: string
 }
 
 interface Admission {
@@ -186,13 +188,14 @@ export effect function discussionCheckpoint() {
   const deadline = try Config.withDefault(Config.String("SLOP_DISCUSSION_DEADLINE_MS"), "")
   if (directory === "" && deadline === "") return undefined
   const kept = (try Config.withDefault(Config.String("SLOP_DISCUSSION_KEPT"), "")) === "1"
+  const confirmedDirectory = kept ? try Config.withDefault(Config.String("SLOP_DISCUSSION_CONFIRMED"), "") : ""
   const actions = try Config.withDefault(Config.String("GITHUB_ACTIONS"), "")
   const ref = try Config.withDefault(Config.String("GITHUB_REF"), "")
   const event = try Config.withDefault(Config.String("GITHUB_EVENT_NAME"), "")
   const deadlineMs = deadline.trim() === "" ? Number.NaN : Number(deadline)
   const now = try Clock.currentTimeMillis
   try refuseIf(actions !== "true" || ref !== "refs/heads/main" || !["push", "workflow_dispatch"].includes(event) || directory === "" || !Number.isSafeInteger(deadlineMs) || deadlineMs <= now, "Invalid trusted production discussion checkpoint settings")
-  return { directory, deadlineMs, kept } satisfies DiscussionCheckpoint
+  return { directory, deadlineMs, kept, ...(confirmedDirectory === "" ? {} : { confirmedDirectory }) } satisfies DiscussionCheckpoint
 }
 
 interface Retention {
@@ -229,6 +232,7 @@ export effect function discussionCache(options: DiscussionCacheOptions) {
   const fs = try FileSystem.FileSystem
   const crypto = try Experimental.Crypto.Crypto
   const directory = options.directory
+  const confirmedDirectory = options.kept === true ? options.confirmedDirectory : undefined
   const retention = options.kept === true ? keptRetention : checkpointRetention
   const sizes = new Map<string, number>()
   const writing = new Set<string>()
@@ -326,7 +330,15 @@ export effect function discussionCache(options: DiscussionCacheOptions) {
         if (try written(validators, bytes)) saved += 1
       },
       confirm: (cached) => effect {
-        if (cached.lastModified !== undefined || (try written(cached, cached.bytes))) reused += 1
+        if (cached.lastModified === undefined) {
+          if (try written(cached, cached.bytes)) reused += 1
+          return
+        }
+        reused += 1
+        if (confirmedDirectory !== undefined) {
+          const marker = `${confirmedDirectory}/${try name()}`
+          fs.writeFile(marker, new Uint8Array(0), { flag: "wx", mode: 0o600 }) catch () => undefined
+        }
       },
     }
   }

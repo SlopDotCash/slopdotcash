@@ -197,7 +197,7 @@ it.live(`Read immutable Git objects without spending the GitHub allowance (spec/
   }
 })
 
-it.live('Read GitHub without retrying writes or inventing success: every exact GET retries two gateway errors (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit")', () => effect {
+it.live('Read GitHub without retrying writes or inventing success: every exact GET retries two gateway errors (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
   const clock = settableClock(start)
   const world = try Effect.try(() => seeded(clock.now))
   const fake = world.fake

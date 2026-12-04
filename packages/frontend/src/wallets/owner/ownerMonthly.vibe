@@ -9,6 +9,7 @@ import type { SlotStorage } from "../core/slots.ts"
 import { readText, slotOfText } from "./flowSlots.ts"
 import { type OwnerPlan, planOf, planText } from "./ownerPlans.schema.ts"
 import { type SlotKeeper, keptOrChanged, sameSlot, slotChangedMessage, slotKeeper, storageBlockedMessage } from "./slotKeeper.vibe"
+import { signedIn } from "../../sender.auth.vibe"
 
 export type { ChainResult, MonthView, Notice, OwnerMonthly, Target }
 
@@ -143,7 +144,7 @@ export effect function ownerMonthlyPage(storage: SlotStorage | undefined, keys: 
   const machine = try machineOver(load, keep)
 
   effect function sent(event: Event, by: number) {
-    return try keptOrChanged(Effect.ignore(machine.send(event, by)))
+    return try keptOrChanged(Effect.ignore(machine.send(event, signedIn(by))))
   }
 
   effect function tick() {

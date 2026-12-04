@@ -3,7 +3,7 @@ import type { MergeRepository, WantedIssue } from "@repo/backend/client";
 import type { WorkItem, WorkQueue } from "@repo/points/client";
 import type { CycleIndex, CycleIndexEntry, DirectTransfer } from "@repo/settlement/client";
 import { fromAmount, parseBaseUnits } from "@repo/settlement/kernels/amounts";
-import { formatPeriod, type Period } from "@repo/settlement/kernels/calendar";
+import { formatPeriod, type Period, periodContaining } from "@repo/settlement/kernels/calendar";
 import { Result, Schema } from "effect";
 import type { BacklogRead } from "../../../gen/backend__backlogRule.ts";
 import { catchUpNoticePrefix, catchUpNoticeSuffix, dormantNotice, overLimitHeld, overLimitNotice } from "../../../gen/backend__backlogRule.ts";
@@ -12,7 +12,7 @@ import { wantedLabelName } from "../../../gen/backend__mergeActivity.ts";
 import { backlogHeld, intakeHeld, type ListingFacts } from "../../../gen/frontend__poolListing.ts";
 import { type PromiseFacts, promiseWarning } from "../../../gen/frontend__projections.ts";
 import type { ReadStatus } from "../../../gen/frontend__requests.ts";
-import { type WantedRead, wantedListed } from "../../../gen/frontend__views.ts";
+import { suggestionsAfterWanted, type WantedRead, wantedListed } from "../../../gen/frontend__views.ts";
 import { formatRewardMinor } from "../../kernels/assetText.ts";
 import { type PoolFunding, poolFunding, zeroedPoolCap } from "../../kernels/poolFunding.ts";
 import type { NetworkPays } from "../public/funding.ts";
@@ -145,11 +145,11 @@ export function projectHeld(project: Pick<ShownProject, "id" | "status" | "recor
   return intakeHeld(intakeCap, active, (merge.value?.get(project.id) ?? []).map(storedCount), Math.floor(nowMs / hourMs));
 }
 
-/** @throws {never} */
-export function backlogExempt(project: Pick<ShownProject, "reward" | "securityBounty">): boolean {
+/** @throws {RangeError} */
+export function backlogExempt(project: Pick<ShownProject, "reward" | "securityBounty">, nowMs: number): boolean {
   if (project.reward.kind !== "monthly-pool") return true;
   if (project.securityBounty?.rewardMode === "bounty-only") return true;
-  return project.reward.monthlyCapMinor <= 0n;
+  return capOf(project, periodContaining(Math.floor(nowMs / 1000))) <= 0n;
 }
 
 /** @throws {RangeError} */
@@ -159,7 +159,7 @@ export function projectOutOfRotation(project: Pick<ShownProject, "id" | "status"
   const parsed = catchUpUntil === undefined ? Number.NaN : Date.parse(catchUpUntil);
   const until = Number.isFinite(parsed) ? Math.floor(parsed / hourMs) : 0;
   const now = Math.floor(nowMs / hourMs);
-  return backlogHeld(active, backlogExempt(project), until > now, until, (merge.value?.get(project.id) ?? []).map(storedBacklogRead), now);
+  return backlogHeld(active, backlogExempt(project, nowMs), until > now, until, (merge.value?.get(project.id) ?? []).map(storedBacklogRead), now);
 }
 
 /** @throws {RangeError} */
@@ -171,7 +171,7 @@ export function projectBacklogNotice(project: Pick<ShownProject, "id" | "status"
   const now = Math.floor(nowMs / hourMs);
   if (until > now && catchUpUntil !== undefined) return `${catchUpNoticePrefix}${formatDate(catchUpUntil)}${catchUpNoticeSuffix}`;
   const reads = (merge.value?.get(project.id) ?? []).map(storedBacklogRead);
-  if (!backlogHeld(active, backlogExempt(project), false, until, reads, now)) return undefined;
+  if (!backlogHeld(active, backlogExempt(project, nowMs), false, until, reads, now)) return undefined;
   return overLimitHeld(reads, now) ? overLimitNotice : dormantNotice;
 }
 
@@ -223,8 +223,9 @@ export function projectPrompt(project: Pick<ShownProject, "repositories">, origi
 /** The snapshot's suggested work in the project's repositories that nothing blocks, without the wanted issues listed above it. @throws {never} */
 export function suggestedWork(queue: WorkQueue, project: Pick<ShownProject, "repositories">, wanted: ReadonlyArray<Pick<WantedIssue, "url">>): ReadonlyArray<WorkItem> {
   const repositories = new Set(project.repositories.map(({ id }) => id));
-  const wantedUrls = new Set(wanted.map(({ url }) => url.toLowerCase()));
-  return [queue.issues, queue.pullRequests].flatMap((items) => items.filter((item) => repositories.has(item.repository) && item.selection.status === "candidate" && !wantedUrls.has(item.url.toLowerCase())));
+  const candidates = [queue.issues, queue.pullRequests].flatMap((items) => items.filter((item) => repositories.has(item.repository) && item.selection.status === "candidate"));
+  const kept = new Set(suggestionsAfterWanted(candidates.map(({ url }) => url.toLowerCase()), wanted.map(({ url }) => url.toLowerCase())));
+  return candidates.filter(({ url }) => kept.has(url.toLowerCase()));
 }
 
 /** Direct payments by contribution month, newest month first. @throws {never} */

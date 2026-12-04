@@ -1,4 +1,4 @@
-// spec/points/protectedMonths.md, "The generator reads the protected months only from this site's own route, once, with a bounded answer"; spec/points/projectionTransport.md, "A reset read of the published index or a shard is repeated at most three times"; spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit"
+// spec/points/protectedMonths.md, "The generator reads the protected months only from this site's own route, once, with a bounded answer"; spec/points/projectionTransport.md, "A reset read of the published index or a shard is repeated at most three times"; spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"
 export type WebHandler = (request: Request) => Promise<Response>;
 export type Answer = (url: URL) => Response;
 

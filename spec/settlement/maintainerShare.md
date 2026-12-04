@@ -32,12 +32,17 @@ field of the [project registry](../backend/projects.md) revision.
 
 The deciding account is the one GitHub records as merging or closing the
 pull request. GitHub lets only an account with maintainer rights merge
-another person's pull request, so no permission list is read. A close is
-different: deleting the head branch or the fork closes the pull request, and
-GitHub records the deleting account as the closer. So a close counts for
-nobody when the closer owns the fork the pull request came from (or GitHub
-names no owner for it), when that fork no longer exists, or when the closer deleted the head branch within 60
-seconds of the close, before or after it (development `8660a6121`,
+another person's pull request, so a merge reads no permission. A close is
+different: deleting the head branch or the fork, or pushing the head branch
+back to the base, closes the pull request, and GitHub records that account as
+the closer, whatever its rights on the repository. So a close counts only when
+the closer holds the triage, write, maintain or admin role on the repository,
+read through the Slopbot installation on it (operator decision, 2 December
+2026); a repository whose roles cannot be read refuses the month, like any
+other incomplete read. A close also counts for nobody when the closer owns
+the fork the pull request came from (or GitHub names no owner for it), when
+that fork no longer exists, or when the closer deleted the head branch within
+60 seconds of the close, before or after it (development `8660a6121`,
 `scripts/maintainer-decisions.ts` `closedByHeadDeletion`); a merge is
 unaffected. The author's own close, a merge or close by a bot or by an
 account GitHub no longer names, and a pull request whose author is an owner,
@@ -54,13 +59,14 @@ import allocation as A from "./allocation"
 import payoutExclusions as X from "./payoutExclusions"
 type DecisionKind = MergedByMaintainer | ClosedByMaintainer
 type Decision = { repository: int, pull: int, author: int, authorOutside: bool, decider: int, deciderBot: bool,
-  kind: DecisionKind, period: int, headForkOwnedByDecider: bool, headForkMissing: bool, deciderDeletedHeadWithinWindow: bool }
+  kind: DecisionKind, period: int, headForkOwnedByDecider: bool, headForkMissing: bool, deciderDeletedHeadWithinWindow: bool,
+  deciderHoldsRole: bool }
 type DecisionRecord = { period: int, repositories: List[int], deciders: List[int], decisions: List[Decision], digest: str }
 pure val deletionWindowSeconds = 60
 pure def closedByHeadDeletion(d: Decision): bool = d.kind == ClosedByMaintainer
   and (d.headForkOwnedByDecider or d.headForkMissing or d.deciderDeletedHeadWithinWindow)
 pure def countedDecision(d: Decision): bool = d.authorOutside and not(d.deciderBot) and d.decider != d.author and d.decider > 0
-  and not(closedByHeadDeletion(d))
+  and not(closedByHeadDeletion(d)) and (d.kind == MergedByMaintainer or d.deciderHoldsRole)
 pure def validRecord(record: DecisionRecord, period: int, repositories: List[int]): bool =
   record.period == period and record.repositories == repositories and record.digest != ""
     and record.decisions.every(d => d.period == period and repositories.includes(d.repository) and d.pull > 0
@@ -72,6 +78,8 @@ pure def lawOwnCloseAndBotsCountForNobody(d: Decision): bool =
   (d.decider == d.author or d.deciderBot or not(d.authorOutside)) implies not(countedDecision(d))
 pure def lawHeadDeletionCloseCountsForNobody(d: Decision): bool = closedByHeadDeletion(d) implies not(countedDecision(d))
 pure def lawMergeNeverHeadDeletion(d: Decision): bool = d.kind == MergedByMaintainer implies not(closedByHeadDeletion(d))
+pure def lawCloseWithoutRoleCountsForNobody(d: Decision): bool =
+  (d.kind == ClosedByMaintainer and not(d.deciderHoldsRole)) implies not(countedDecision(d))
 ```
 
 ### The share is a floor of the monthly amount and is split by decisions with ties to the lower account
@@ -79,9 +87,10 @@ pure def lawMergeNeverHeadDeletion(d: Decision): bool = d.kind == MergedByMainta
 Each deciding account weighs the number of its counted decisions. An account
 on the payout exclusion list for the month is left out, so its decisions
 count for nobody. The share is the monthly amount times the basis points,
-divided by 10,000 and rounded down, in the asset's base units; with no
-counted decision, or a share of zero, it is zero and the whole amount stays
-with contributors. The share is divided by largest remainder, equal
+divided by 10,000 and rounded down, in the asset's base units. With a share
+of zero, or without weights that [allocation](./allocation.md) admits, such
+as when no decision counted, it is zero and the whole amount stays with
+contributors. The share is divided by largest remainder, equal
 remainders going to the lower GitHub actor ID ([allocation](./allocation.md),
 `portionBefore`).
 
@@ -94,7 +103,7 @@ pure def shareWeights(record: DecisionRecord, exclusions: List[X::Exclusion]): L
   record.deciders.select(a => a > 0 and decisionsBy(record, a) > 0 and not(X::excludedIn(exclusions, a, record.period)))
     .listMap(a => { actor: a, weight: M::smallAmount(decisionsBy(record, a)) })
 pure def sharePool(amount: M::Amount, basisPoints: int, weights: List[A::Weight]): M::Amount =
-  if (weights.length() == 0 or basisPoints <= 0) M::zero
+  if (not(A::validWeights(weights)) or basisPoints <= 0) M::zero
   else M::divideAmounts(M::multiplyAmounts(amount, M::smallAmount(basisPoints)), M::smallAmount(basisPointsDivisor)).quotient
 pure def maintainerShares(pool: M::Amount, weights: List[A::Weight]): List[A::Share] =
   if (M::positiveAmount(pool)) A::allocateAmounts(pool, weights) else List()
@@ -109,7 +118,10 @@ pure def lawZeroShareNoPool(amount: M::Amount, record: DecisionRecord, exclusion
 ### A change starts with the next UTC month, and a month is proposed only from a complete read
 
 The owner's revision sets the share for later months; the month in which it
-is made and every earlier month keep the share they had. After the month
+is made and every earlier month keep the share they had. A revision made
+while the month is open starts with the next month. One made after the month
+closes is made in a later UTC month, so the next month keeps the share it
+already had and the revision starts with the month after it. After the month
 closes, the trusted monthly workflow reads the decisions from public GitHub
 data. A month with a share is proposed only from a complete read of exactly
 that month and the project's counted repositories; a failed read proposes
@@ -121,19 +133,20 @@ Points split, and is never computed again.
 ```quint
 type SharePhase = MonthOpen | MonthClosed | MonthProposed
 type DecisionRead = NotRead | ReadFailed | ReadComplete
-type ShareMonth = { phase: SharePhase, period: int, setting: int, monthShare: int, amount: M::Amount,
+type ShareMonth = { phase: SharePhase, period: int, setting: int, monthShare: int, nextShare: int, amount: M::Amount,
   repositories: List[int], exclusions: List[X::Exclusion], read: DecisionRead, record: DecisionRecord,
   pool: M::Amount, maintainers: List[A::Share], contributors: M::Amount }
 pure val owner = "owner"
 pure val workflow = "monthly-workflow"
 pure val clock = "clock"
 pure val noRecord: DecisionRecord = { period: 0, repositories: List(), deciders: List(), decisions: List(), digest: "" }
-pure val initial: ShareMonth = { phase: MonthOpen, period: 202612, setting: 0, monthShare: 0, amount: M::zero,
+pure val initial: ShareMonth = { phase: MonthOpen, period: 202612, setting: 0, monthShare: 0, nextShare: 0, amount: M::zero,
   repositories: List(), exclusions: List(), read: NotRead, record: noRecord, pool: M::zero, maintainers: List(),
   contributors: M::zero }
 pure def canSetShare(m: ShareMonth, basisPoints: int, by: str): bool =
   by == owner and basisPoints >= 0 and basisPoints <= maxShareBasisPoints
-pure def setShare(m: ShareMonth, basisPoints: int, by: str): ShareMonth = { ...m, setting: basisPoints }
+pure def setShare(m: ShareMonth, basisPoints: int, by: str): ShareMonth =
+  { ...m, setting: basisPoints, nextShare: if (m.phase == MonthOpen) basisPoints else m.nextShare }
 pure def canCloseMonth(m: ShareMonth, amount: M::Amount, repositories: List[int], exclusions: List[X::Exclusion], by: str): bool =
   by == clock and m.phase == MonthOpen and M::validAmount(amount) and repositories.length() > 0
 pure def closeMonth(m: ShareMonth, amount: M::Amount, repositories: List[int], exclusions: List[X::Exclusion], by: str): ShareMonth =
@@ -155,27 +168,34 @@ pure def propose(m: ShareMonth, by: str): ShareMonth =
     contributors: M::subtractAmounts(m.amount, pool) }
 pure def canNextMonth(m: ShareMonth, by: str): bool = by == clock and m.phase == MonthProposed
 pure def nextMonth(m: ShareMonth, by: str): ShareMonth =
-  { ...initial, period: X::nextPeriod(m.period), setting: m.setting, monthShare: m.setting }
+  { ...initial, period: X::nextPeriod(m.period), setting: m.setting, monthShare: m.nextShare, nextShare: m.setting }
 ```
 
 ### Rules
 
-The month keeps the share it opened with. A proposed month distributes
-exactly its amount: the maintainer amounts sum to the share, and the share
-plus the contributors' amount is the monthly amount. A month with a share is
-split only from a complete read, a complete read is the valid record of that
-month and its counted repositories, and an excluded account receives nothing.
+The month keeps the share it opened with, and the next month opens with the
+setting as this month closed: a revision made after the close waits one month
+more. The owner's setting and every month's share stay within 0 to 3,000
+basis points, and the monthly amount is a valid amount. A proposed month
+distributes exactly its amount: the maintainer amounts sum to the share, and
+the share plus the contributors' amount is the monthly amount. A month with a
+share is split only from a complete read, a complete read is the valid record
+of that month and its counted repositories, decisions are read only for a
+closed month with a share, and an excluded account receives nothing.
 
 ```quint
 pure def alwaysShareWithinLimits(m: ShareMonth): bool =
   m.setting >= 0 and m.setting <= maxShareBasisPoints and m.monthShare >= 0 and m.monthShare <= maxShareBasisPoints
+    and m.nextShare >= 0 and m.nextShare <= maxShareBasisPoints
 pure def stepShareStartsNextMonth(before: ShareMonth, via: str, after: ShareMonth): bool =
-  via != "nextMonth" implies after.monthShare == before.monthShare
+  after.monthShare == (if (via == "nextMonth") before.nextShare else before.monthShare)
+pure def stepRevisionAfterCloseWaitsAMonth(before: ShareMonth, via: str, after: ShareMonth): bool =
+  after.nextShare == (if (via == "nextMonth" or (via == "setShare" and before.phase == MonthOpen)) after.setting else before.nextShare)
 pure def alwaysAmountValid(m: ShareMonth): bool = M::validAmount(m.amount)
 pure def alwaysProposalIsTheAmount(m: ShareMonth): bool = m.phase == MonthProposed implies
   M::equalAmounts(M::addAmounts(m.contributors, m.pool), m.amount)
 pure def alwaysMaintainersSplitTheShare(m: ShareMonth): bool = m.phase == MonthProposed implies
-  (m.maintainers.length() == 0 or M::equalAmounts(A::allocatedTotal(m.maintainers), m.pool))
+  M::equalAmounts(A::allocatedTotal(m.maintainers), m.pool)
 pure def alwaysShareOnlyFromCompleteRead(m: ShareMonth): bool =
   (m.phase == MonthProposed and M::positiveAmount(m.pool)) implies (m.read == ReadComplete and m.monthShare > 0)
 pure def alwaysCompleteReadIsTheMonth(m: ShareMonth): bool =
@@ -190,6 +210,7 @@ pure def sometimesHeldByFailedRead(m: ShareMonth): bool = m.phase == MonthClosed
 pure def sometimesExcludedLeftOut(m: ShareMonth): bool = m.phase == MonthProposed and m.maintainers.length() == 1
   and m.exclusions.length() > 0 and m.record.deciders.length() == 2
 pure def sometimesChangeWaitsForNextMonth(m: ShareMonth): bool = m.phase == MonthProposed and m.setting != m.monthShare
+pure def sometimesChangeAfterCloseWaitsAMonth(m: ShareMonth): bool = m.phase != MonthOpen and m.nextShare != m.setting
 ```
 
 ### Simulation samples
@@ -197,7 +218,7 @@ pure def sometimesChangeWaitsForNextMonth(m: ShareMonth): bool = m.phase == Mont
 ```quint
 pure val decided: Decision = { repository: 1, pull: 1, author: 9, authorOutside: true, decider: 1, deciderBot: false,
   kind: MergedByMaintainer, period: 202701, headForkOwnedByDecider: false, headForkMissing: false,
-  deciderDeletedHeadWithinWindow: false }
+  deciderDeletedHeadWithinWindow: false, deciderHoldsRole: true }
 pure val recordValues = Set(
   { period: 202701, repositories: List(1), deciders: List(1, 2), digest: "r1",
     decisions: List(decided, { ...decided, pull: 2, decider: 2, kind: ClosedByMaintainer }, { ...decided, pull: 3, decider: 2 }) },
@@ -215,6 +236,7 @@ pure val dValues = Set(decided, { ...decided, decider: 9 }, { ...decided, decide
   { ...decided, kind: ClosedByMaintainer }, { ...decided, kind: ClosedByMaintainer, headForkOwnedByDecider: true },
   { ...decided, kind: ClosedByMaintainer, headForkMissing: true },
   { ...decided, kind: ClosedByMaintainer, deciderDeletedHeadWithinWindow: true },
+  { ...decided, kind: ClosedByMaintainer, deciderHoldsRole: false }, { ...decided, deciderHoldsRole: false },
   { ...decided, headForkMissing: true })
 pure val byValues = Set(owner, workflow, clock)
 pure val weight_readCompletes = 4

@@ -1,0 +1,49 @@
+// spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"; spec/backend/tangledLink.md, "Only a signed-in member starts a link, and only that member's sign-in finishes it"; spec/backend/tangledLink.md, "Unlinking stops credit for later merges only"
+import { type TangledOwnLink, tangledLinkMine, tangledLinkStart, tangledUnlink } from "@repo/backend/client"
+import { call } from "../../platform/api.vibe"
+
+export type { TangledOwnLink }
+
+const tangledLimitBytes = 4096
+
+export const tangledLinkMessages = {
+  readFailed: "Your Tangled link could not be read.",
+  handleMissing: "Enter your Tangled handle first, such as alice.tngl.sh.",
+  handleNotFound: "No account was found for that handle. Check it and try again.",
+  serverUnsupported: "Linking does not work with that account's server.",
+  limited: "Too many link attempts. Try again in a few minutes.",
+  startFailed: "Linking could not start. Try again.",
+  unlinkFailed: "Unlinking did not finish. Try again.",
+} as const
+
+export error TangledLinkError {
+  readonly message: string
+}
+
+export effect function readTangledLink() {
+  const read = call(tangledLinkMine, {}, { limitBytes: tangledLimitBytes }) catch effect () => {
+    throw new TangledLinkError({ message: tangledLinkMessages.readFailed })
+  }
+  return read.link
+}
+
+export effect function startTangledLink(handle: string) {
+  const typed = handle.trim()
+  if (typed === "") throw new TangledLinkError({ message: tangledLinkMessages.handleMissing })
+  const started = call(tangledLinkStart, { body: { handle: typed } }, { limitBytes: tangledLimitBytes }) catch (failure) => ({ failure })
+  if ("failure" in started) {
+    const refused = started.failure._tag === "Refused" ? started.failure : undefined
+    if (refused?.status === 404 && refused.error === "handle_not_found") throw new TangledLinkError({ message: tangledLinkMessages.handleNotFound })
+    if (refused?.status === 422 && refused.error === "server_unsupported") throw new TangledLinkError({ message: tangledLinkMessages.serverUnsupported })
+    if (refused?.status === 429) throw new TangledLinkError({ message: tangledLinkMessages.limited })
+    throw new TangledLinkError({ message: tangledLinkMessages.startFailed })
+  }
+  if (!URL.canParse(started.authorizationUrl) || new URL(started.authorizationUrl).protocol !== "https:") throw new TangledLinkError({ message: tangledLinkMessages.startFailed })
+  return started.authorizationUrl
+}
+
+export effect function unlinkTangled() {
+  call(tangledUnlink, {}, { limitBytes: tangledLimitBytes }) catch effect () => {
+    throw new TangledLinkError({ message: tangledLinkMessages.unlinkFailed })
+  }
+}

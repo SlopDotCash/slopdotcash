@@ -40,13 +40,9 @@ const StandingDueWaySchema = Schema.Struct({
 
 schema StandingPaidSchema {
   readonly network: string
-  readonly depositId: string
+  readonly depositId: number
   readonly token: string
-  readonly symbol: string
-  readonly decimals: number
-  readonly kind: "stable" | "slop"
   readonly amount: string
-  readonly payer: string
   readonly transaction: string
   readonly at: string
   readonly finalized: boolean
@@ -85,6 +81,21 @@ export error StandingDepositError {
 }
 
 const sameAddress = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+
+function fieldsOf(value: unknown): Readonly<Record<string, unknown>> | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Readonly<Record<string, unknown>>) : undefined
+}
+
+export function standingRowOf(body: unknown): Readonly<Record<string, unknown>> | undefined {
+  const record = fieldsOf(body)
+  const row = fieldsOf(record?.deposit)
+  if (record === undefined || row === undefined) return undefined
+  const unpaid = (row.paid === null || row.paid === undefined) && (row.outcome === null || row.outcome === undefined)
+  const due = unpaid && record.deployed === true
+    ? [{ network: record.network, chainId: record.chainId, contract: record.contract, token: record.token, symbol: record.symbol, decimals: record.decimals, kind: "slop", amount: row.amount, keptTo: record.keptTo }]
+    : []
+  return { ...row, due }
+}
 
 export type StandingPhase =
   | { readonly phase: "covering"; readonly coverEndsAt: Date }
@@ -159,7 +170,8 @@ effect function requestStandingDeposit(path: string, method: "GET" | "POST", git
       : "The standing deposit is unavailable. Try again."
     throw new StandingDepositError({ message })
   }
-  const decoded = Schema.decodeUnknownEffect(StandingDepositPayloadSchema)(body) catch effect () => {
+  const row = standingRowOf(body)
+  const decoded = Schema.decodeUnknownEffect(StandingDepositPayloadSchema)(row === undefined ? body : { ...fieldsOf(body), deposit: row }) catch effect () => {
     throw new StandingDepositError({ message: "The standing deposit record could not be checked against Slop's published addresses. Do not pay from this page." })
   }
   if (!verifyStandingRecord(decoded, githubId)) {

@@ -15,19 +15,20 @@ import { CallerLive } from "@repo/backend/caller"
 import { noticePorts } from "@repo/operations/live"
 import { Authority, type ProjectView, Registry, Restrictions } from "@repo/ports/backend"
 import { Request as WorkerRequest } from "miniflare"
+import { analysisPrompt, screeningPrompt } from "../src/analysis/prompts.ts"
 import { privateRoute } from "../src/analysis/route.vibe"
 import { caseRoutes } from "../src/cases/routes.vibe"
 import { SECURITY_READ_KEY_PATTERN } from "../src/client/readKey.vibe"
 import { reportDepositSettings } from "../src/deposit/settings.vibe"
 import { intakeSettings } from "../src/intake/availability.vibe"
 import { submissionReadRoutes } from "../src/intake/list.vibe"
-import { operatorQueueRoutes, securityQueueAccess } from "../src/operator/queue.vibe"
+import { operatorQueueRoutes, routingWindow, securityQueueAccess } from "../src/operator/queue.vibe"
 import { ownerReminderKey } from "../src/operator/reminders.vibe"
 import { reportBucket } from "../src/privacy/reads.vibe"
 import { readKeyRoutes } from "../src/readKey/routes.vibe"
 import { ReportingPrograms, reportingProgramsLive } from "../src/receipt/program.vibe"
 import { routineRoutes, routineSettings } from "../src/routine/routes.vibe"
-import { type World, digest, maintainer, origin, reporter, rows, started as startedWorld } from "./support/intake/harness.ts"
+import { type World, digest, maintainer, origin, reporter, request, rows, started as startedWorld } from "./support/intake/harness.ts"
 
 type WebHandler = (request: globalThis.Request, context: Context.Context<Execution>) => Promise<globalThis.Response>
 
@@ -171,7 +172,7 @@ effect function call(
   while (parity.pending.length > 0) try promise(() => Promise.allSettled(parity.pending.splice(0)))
   const text = try promise(() => response.text())
   const body: unknown = text === "" ? null : Effect.try(() => JSON.parse(text)) catch () => text
-  return { status: response.status, body }
+  return { status: response.status, allow: response.headers.get("allow"), body }
 }
 
 effect function same(actual: unknown, expected: unknown) {
@@ -186,8 +187,8 @@ layer(Started, { excludeTestServices: true, timeout: "120 seconds" })("security 
     const createdBody = created.body as { readonly key: { readonly createdAt: string; readonly lastUsedAt: string | null } | null; readonly secret: string }
     const wrongMethod = try call(parity, "PUT", "/api/v1/security-read-key", { actor: maintainer, body: {} })
     try same(
-      { initial: [initial.status, initial.body], createdStatus: created.status, pattern: SECURITY_READ_KEY_PATTERN.test(createdBody.secret), wrongMethod: wrongMethod.status },
-      { initial: [200, { key: null }], createdStatus: 201, pattern: true, wrongMethod: 405 },
+      { initial: [initial.status, initial.body], createdStatus: created.status, pattern: SECURITY_READ_KEY_PATTERN.test(createdBody.secret), wrongMethod: [wrongMethod.status, wrongMethod.allow] },
+      { initial: [200, { key: null }], createdStatus: 201, pattern: true, wrongMethod: [405, "GET, POST, DELETE, HEAD"] },
     )
 
     const casesRead = try call(parity, "GET", "/api/v1/security-cases", { bearer: createdBody.secret })
@@ -249,20 +250,27 @@ layer(Started, { excludeTestServices: true, timeout: "120 seconds" })("security 
     const queue = try call(parity, "GET", "/api/v1/operator/security-queue", { bearer: operatorToken })
     const queueBody = queue.body as { readonly schema: string; readonly projects: ReadonlyArray<{ readonly projectId: string; readonly open: number; readonly analysisFailed: number; readonly undecidedOver7Days: number }> }
     const retryPost = try call(parity, "POST", "/api/v1/operator/security-queue", { bearer: operatorToken })
-    const retryBody = retryPost.body as { readonly ran: boolean; readonly state?: string; readonly remainingEligible?: number }
+    const retryBody = retryPost.body as { readonly ran: boolean; readonly work?: string; readonly state?: string; readonly remainingEligible?: number }
     const repeatPost = try call(parity, "POST", "/api/v1/operator/security-queue", { bearer: operatorToken })
     const repeatBody = repeatPost.body as { readonly ran: boolean; readonly reason?: string }
     const reminderRows = try promise(() => rows(parity.world, "SELECT event_key, recipient_github_id FROM notifications WHERE event_key = ?", ownerReminderKey(project, parity.clock.now())))
     const badRoutine = try call(parity, "POST", "/api/v1/security-routine", { actor: admin, body: { action: "stop" } })
+    const screenedAt = new Date(parity.clock.now()).toISOString()
+    try promise(() => parity.world.db.batch([
+      parity.world.db.prepare("INSERT INTO security_submissions(id,project_id,repository,reporter_github_id,reporter_github_login,origin,idempotency_key,marker,state,case_id,revision,created_at,updated_at) VALUES(?,?,?,?,?,'slop',?,?,'draft',?,1,?,?)").bind("ss_screening_wait", project, "owner/repository", "4242", "screened-reporter", "k".repeat(32), "a".repeat(32), importedCase?.id ?? "", screenedAt, screenedAt),
+      parity.world.db.prepare("INSERT INTO security_submission_intake(submission_id,case_id,received_at,screening_state) VALUES(?,?,?,'queued')").bind("ss_screening_wait", importedCase?.id ?? "", screenedAt),
+    ]))
+    const screeningQueue = try call(parity, "GET", "/api/v1/operator/security-queue", { bearer: operatorToken })
+    try Effect.try(() => assert.strictEqual(screeningQueue.status, 200))
 
     try same(
       {
         hidden: hidden.status,
-        badMethod: badMethod.status,
+        badMethod: [badMethod.status, badMethod.allow],
         firstPost: post.status,
         queueSchema: queueBody.schema,
         queueEntry: queueBody.projects.find((entry) => entry.projectId === project),
-        retry: [retryPost.status, retryBody.ran, retryBody.state, retryBody.remainingEligible],
+        retry: [retryPost.status, retryBody.ran, retryBody.work, retryBody.state, retryBody.remainingEligible],
         repeat: [repeatPost.status, repeatBody.ran, repeatBody.reason],
         githubState: importedCase?.advisory?.githubState,
         reminders: reminderRows,
@@ -270,16 +278,54 @@ layer(Started, { excludeTestServices: true, timeout: "120 seconds" })("security 
       },
       {
         hidden: 404,
-        badMethod: 405,
+        badMethod: [405, "GET, HEAD, POST"],
         firstPost: 200,
         queueSchema: "slop-security-queue-v1",
         queueEntry: { projectId: project, open: 1, withoutAnalysis: 0, analysisFailed: 1, undecidedOver7Days: 1, oldestOpenAt: createdAt },
-        retry: [200, true, "complete", 0],
+        retry: [200, true, "analysis", "complete", 0],
         repeat: [200, false, "none-eligible"],
         githubState: "triage",
         reminders: [{ event_key: ownerReminderKey(project, parity.clock.now()), recipient_github_id: maintainer }],
         badRoutine: 400,
       },
+    )
+  })
+  it.effect('The hourly security queue retries a failed screening and routes the qualified report to its owners (spec/security/screening.md, "Claim queued, unavailable or expired work for the current revision"; spec/security/screening.md, "Routing writes only private references for the current qualified version")', () => effect {
+    const parity = try Parity
+    const summary = "Withdrawal queue skips the ownership check"
+    const answer = try promise(() => request(parity.world, "/api/v1/security-submissions", { as: "41201", json: { projectId: project, idempotencyKey: "queue-screening-0001", origin: "slop", report: { summary, description: "Any caller can withdraw a queued request that belongs to another depositor.", severity: "high" } } }))
+    const submission = (answer.body as { readonly submission: { readonly id: string; readonly caseId: string } }).submission
+    const screeningRow = () => promise(() => rows(parity.world, "SELECT screening_state AS state, routed_at IS NOT NULL AS routed FROM security_submission_intake WHERE submission_id = ?", submission.id))
+    const startedAt = () => promise(() => rows(parity.world, "SELECT screening_started_at AS at FROM security_submission_intake WHERE submission_id = ?", submission.id))
+    let before = try screeningRow()
+    for (let polls = 0; polls < 200 && ["queued", "running"].includes(String(before[0]?.state)); polls += 1) before = try screeningRow()
+    parity.fake.reply((call) => call.system === screeningPrompt && (call.messages[0]?.content ?? "").includes(summary), { text: JSON.stringify({ decision: "legitimate", reason: "Names the withdrawal queue and a safe reproduction.", duplicateCaseIds: [] }) })
+    parity.fake.reply((call) => call.system === analysisPrompt && (call.messages[0]?.content ?? "").includes(summary), { text: JSON.stringify({ summary: "Withdrawals skip the owner check.", severity: "high", potentialLoss: "likely", duplicateCaseIds: [], rootCauseKey: "withdraw-owner", remediation: "Check the owner." }) })
+    parity.clock.set(Date.parse(String((try startedAt())[0]?.at)) + 10 * minute)
+    const early = try call(parity, "POST", "/api/v1/operator/security-queue", { bearer: operatorToken })
+    parity.clock.set(parity.clock.now() + 25 * minute)
+    const retried = try call(parity, "POST", "/api/v1/operator/security-queue", { bearer: operatorToken })
+    const after = try screeningRow()
+    const routed = try promise(() => rows(parity.world, "SELECT recipient_github_id FROM notifications WHERE event_key = ?", `security-route:${submission.id}:1`))
+    try same(
+      { received: answer.status, before: before[0]?.state, early: early.body, retried: retried.body, after: after[0], routed },
+      {
+        received: 201,
+        before: "unavailable",
+        early: { ran: false, reason: "none-eligible", routed: 0 },
+        retried: { ran: true, work: "screening", state: "legitimate", routed: 0, remainingEligible: 0 },
+        after: { state: "legitimate", routed: 1 },
+        routed: [{ recipient_github_id: maintainer }],
+      },
+    )
+  })
+  it.effect('Routing retries start at a different place on each request, so unroutable reports never hold back newer ones (spec/security/screening.md, "Routing writes only private references for the current qualified version")', () => effect {
+    const unrouted = Array.from({ length: 12 }, (_, index) => `report-${index}`)
+    const windows = [0, 5, 10].map((start) => routingWindow(unrouted, start))
+    const reached = new Set(windows.flat())
+    try same(
+      { widest: Math.max(...windows.map((window) => window.length)), starts: windows.map((window) => window[0]), unreached: unrouted.filter((id) => !reached.has(id)), few: routingWindow(unrouted.slice(0, 3), 0) },
+      { widest: 5, starts: ["report-0", "report-5", "report-10"], unreached: [], few: ["report-0", "report-1", "report-2"] },
     )
   })
 })

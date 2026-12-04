@@ -5,7 +5,9 @@ import { type Coverage, type Journal, type Revision, type RevisionBody, journalT
 import { batchDigest, journalFile, pointKey, pointRevisionId } from "../src/kernels/records/ids.vibe"
 import { projectionFiles } from "../src/publication/projections.vibe"
 import { type StageFacts, publishable } from "../src/publication/publish.vibe"
+import { publishedCheckpoint, publishedJournal } from "../src/corrections/collect/published.vibe"
 import { recoverPublished } from "../src/recovery/published.vibe"
+import { verifyUnchangedBaseline } from "../src/corrections/reviewed/verify.vibe"
 import type { Environment } from "../gen/points__recovery.ts"
 import { type Site, absentService, areaApi, site } from "./support/u11/pages.ts"
 
@@ -219,7 +221,7 @@ layer(Layer.mergeAll(Published, webCrypto, FetchHttpClient.layer), { excludeTest
     })
   })
 
-  it.effect(`Recovery from API + shards, 503 retried three times (spec/points/recovery.md, "Story: Resume generation from the complete published journal"; spec/points/recovery.md, "Recovery requires both verified public copies from the requested environment"; spec/points/recovery.md, "Bootstrap starts an empty journal only when no public copy exists"; spec/points/recovery.md, "Recovery retains exact coverage even when no award revision changes"; spec/points/journal.md, "Public totals are views of the latest revisions, with penalties bounded by the month's credit")`, () => effect {
+  it.effect(`Recovery from API + shards, 503 retried three times (spec/points/recovery.md, "Story: Resume generation from the complete published journal"; spec/points/recovery.md, "Recovery requires both verified public copies from the requested environment"; spec/points/recovery.md, "Bootstrap starts an empty journal only when no public copy exists"; spec/points/recovery.md, "Recovery retains exact coverage even when no award revision changes"; spec/points/journal.md, "Public totals are views of the latest revisions, with penalties bounded by the month's credit"; spec/points/reviewedHistory.md, "A reviewed packet applies only to the baseline it was reviewed on and only as reviewed")`, () => effect {
     const area = try Area
     const api = areaApi(area)
     const at = (day: string) => `2026-11-${day}T00:00:00.000Z`
@@ -248,6 +250,42 @@ layer(Layer.mergeAll(Published, webCrypto, FetchHttpClient.layer), { excludeTest
     const alice = try revision({ project: "delta", actor: "MDQ6VXNlcjEwMQ==", login: "alice", source: "issue-107", amount: 30, occurredAt: "2026-10-15T00:00:00.000Z", recordedAt: at("02"), previous: null })
     const dave = try revision({ project: "delta", actor: "MDQ6VXNlcjEwNA==", login: "dave", source: "issue-108", amount: 30, occurredAt: "2026-10-16T00:00:00.000Z", recordedAt: at("02"), previous: null })
     const bob = try revision({ project: "delta", actor: "MDQ6VXNlcjEwMg==", login: "bob", source: "issue-109", amount: 10, occurredAt: "2026-10-17T00:00:00.000Z", recordedAt: at("02"), previous: null })
+    const timestampOnly = try pagesOf((try fixture(at("03"), checkpoint.journal.coverage, checkpoint.journal.revisions)).journal)
+    const olderPrefix = try pagesOf(earlier)
+    const pagesAhead = try pagesOf((try fixture(at("03"), checkpoint.journal.coverage, [...checkpoint.journal.revisions, alice])).journal)
+    const extraCoverage = try pagesOf(expected.journal)
+    const differentCoverage = try pagesOf((try fixture(at("03"), [refreshed], checkpoint.journal.revisions)).journal)
+    const exactRead = try provideService(publishedCheckpoint(), FetchHttpClient.Fetch, site({ api, files: timestampOnly }).fetch)
+    const prefixRead = try provideService(publishedCheckpoint(), FetchHttpClient.Fetch, site({ api, files: olderPrefix }).fetch)
+    const generalRead = try provideService(publishedJournal(), FetchHttpClient.Fetch, site({ api, files: timestampOnly }).fetch)
+    const rechecked = try provideService(verifyUnchangedBaseline(checkpoint.journal, try batchDigest(checkpoint.journal)), FetchHttpClient.Fetch, site({ api, files: timestampOnly }).fetch)
+    const moved = try Effect.flip(provideService(verifyUnchangedBaseline(earlier, try batchDigest(earlier)), FetchHttpClient.Fetch, site({ api, files: timestampOnly }).fetch))
+    const rejected: string[] = []
+    for (const files of [pagesAhead, extraCoverage, differentCoverage, forked, torn]) {
+      const error = try Effect.flip(provideService(publishedCheckpoint(), FetchHttpClient.Fetch, site({ api, files }).fetch))
+      rejected.push(error.message)
+    }
+    try same({
+      protectedDigest: try batchDigest(exactRead),
+      exact: journalText(exactRead),
+      prefix: journalText(prefixRead),
+      generalTime: generalRead.generatedAt,
+      recheck: [journalText(rechecked), moved.message],
+      rejected,
+    }, {
+      protectedDigest: try batchDigest(checkpoint.journal),
+      exact: checkpoint.text.trimEnd(),
+      prefix: checkpoint.text.trimEnd(),
+      generalTime: at("03"),
+      recheck: [checkpoint.text.trimEnd(), "Historical Points baseline changed before import"],
+      rejected: [
+        "Published Points history extends beyond its D1 checkpoint",
+        "Published Points history extends beyond its D1 checkpoint",
+        "Published Points history extends beyond its D1 checkpoint",
+        "Published points history diverged from its checkpoint",
+        "Points shard checksum mismatch",
+      ],
+    })
     const ranked = try projectionFiles((try fixture(at("03"), [], [bob, dave, alice])).journal)
     const summary: unknown = try Effect.try(() => JSON.parse(ranked.summary) as unknown)
     try same({

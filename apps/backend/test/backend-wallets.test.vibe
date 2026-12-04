@@ -11,14 +11,16 @@ const operatorId = "900"
 // The wallet and project routes need the security area's enforcement ports, so they are served by the composed backend and
 // security Worker that the points package builds (apps/points/test/support/backendRoutes); apps/backend's own
 // Worker entry serves only the account, binding and referral-code routes.
-const Backend = areaLayer({
+const backendArea = {
   root: new URL("../../points", import.meta.url).pathname,
   config: "test/support/backendRoutes/vite.config.ts",
   entry: "backendRoutes",
   d1: { SLOP_DB: "slop-private" },
   vars: { ADMIN_GITHUB_IDS: "7", PROJECT_MODERATOR_GITHUB_IDS: "", OPERATOR_GITHUB_IDS: operatorId, TRACE_AUTH_SECRET: traceSecret, SLOP_ENVIRONMENT: "local" },
   services: { ASSETS: () => new Response("Not found", { status: 404 }) },
-})
+}
+
+const Backend = areaLayer(backendArea)
 
 interface Wallet {
   readonly jwk: string
@@ -86,6 +88,30 @@ effect function trace(path: string, headers: Readonly<Record<string, string>>, j
 
 effect function read(path: string, headers: Readonly<Record<string, string>> = {}) {
   return try (try Area).request(`/api/v1/${path}`, { headers })
+}
+
+effect function authorized(member: Session, wallet: Wallet) {
+  const registered = try pay(member, "register", { chain: "solana", address: wallet.address })
+  const challenged = try pay(member, "challenge", { claimId: text(registered, "claimId") })
+  return try pay(member, "authorize", { claimId: text(registered, "claimId"), challengeId: text(challenged, "challengeId"), signature: try signed(wallet, text(challenged, "message")) })
+}
+
+function walletCookie(answer: Answer, owner: Session): Session {
+  const set = answer.headers["set-cookie"] ?? ""
+  return { ...owner, cookie: set.split(";")[0] ?? "" }
+}
+
+let caller = 0
+
+effect function points(path: string, options: { readonly json?: unknown; readonly as?: Session } = {}) {
+  caller += 1
+  return try (try Area).request(`/api/v1/points/${path}`, { ...options, headers: { "cf-connecting-ip": `198.51.100.${caller}` } })
+}
+
+effect function walletSignIn(signer: Wallet, address: string = signer.address) {
+  const issued = try points("wallet-sign-in/challenge", { json: { address } })
+  const answer = try points("wallet-sign-in", { json: { challengeId: text(issued, "challengeId"), signature: try signed(signer, text(issued, "message")) } })
+  return { issued, answer }
 }
 
 layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "600 seconds" })((it) => {
@@ -167,6 +193,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const published = try read("wallet-claims/actors/202/current")
     const nobody = try read("wallet-claims/actors/999/current")
     const byId = try read(`wallet-claims/${first}`)
+    const byIdCrossOrigin = try read(`wallet-claims/${first}`, { origin: "https://slop.test" })
     const unproven = try read(`wallet-claims/${first}/possession`)
 
     const firstChallenge = try trace(`wallet-claims/${first}/possession-challenge`, contributor)
@@ -203,7 +230,8 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
 
     try same({
       registered: [anonymous.status, created.status, field(created, "source"), field(created, "supersedesClaimId"), unchanged.status, text(unchanged, "claimId") === first, outcome(stale)],
-      reads: [current.status, text(current, "claimId") === first, published.status, published.headers["cache-control"], nobody.status, nobody.body, byId.status, byId.headers["cache-control"], field(unproven, "state")],
+      reads: [current.status, text(current, "claimId") === first, published.status, published.headers["cache-control"], published.headers.vary, nobody.status, nobody.body, byId.status, byId.headers["cache-control"], byId.headers.vary, field(unproven, "state")],
+      crossOrigin: [byIdCrossOrigin.status, byIdCrossOrigin.headers["access-control-allow-origin"], byIdCrossOrigin.headers.vary, byIdCrossOrigin.headers["cache-control"]],
       possession: [firstChallenge.status, outcome(forgedSigner), field(forgedSigner, "message"), outcome(burned), secondChallenge.status, attested.status, field(attested, "state"), repeated.status, field(repeated, "state"), field(proven, "state"), proven.headers["cache-control"]],
       unsignable: [offCurveClaim.status, outcome(unsignable)],
       smallOrder: [smallOrderClaim.status, smallOrderChallenge.status, outcome(smallOrderForged), field(smallOrderForged, "message")],
@@ -213,7 +241,8 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       audits,
     }, {
       registered: [401, 201, "d1_registry", null, 200, true, [409, "stale_wallet_claim"]],
-      reads: [200, true, 200, "public, max-age=60, must-revalidate", 200, null, 200, "public, max-age=31536000, immutable", "unproven"],
+      reads: [200, true, 200, "public, max-age=60, must-revalidate", "Origin", 200, null, 200, "public, max-age=31536000, immutable", "Origin", "unproven"],
+      crossOrigin: [200, "https://slop.test", "Origin", "public, max-age=31536000, immutable"],
       possession: [201, [400, "invalid_possession_proof"], "Wallet possession signature is invalid", [409, "possession_challenge_unavailable"], 201, 201, "proven", 200, "proven", "proven", "public, max-age=60, must-revalidate"],
       unsignable: [201, [409, "address_not_signable"]],
       smallOrder: [201, 201, [400, "invalid_possession_proof"], "Wallet possession signature is invalid"],
@@ -225,6 +254,83 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
         { action: "wallet_claim.operator_recovery_created", actor_github_id: operatorId },
         { action: "wallet_possession.attested", actor_github_id: "202" },
       ],
+    })
+  })
+})
+
+const local = "http://localhost:8787"
+
+layer(Layer.merge(areaLayer({ ...backendArea, origin: local, vars: { ...backendArea.vars, PAYMENTS_ALLOWED_ORIGIN: local } }), webCrypto), { excludeTestServices: true, timeout: "600 seconds" })((it) => {
+  it.effect(`Sign in with an authorized payout wallet, stay inside its areas and turn it off (spec/backend/walletSignIn.md, "Story: Sign in with an authorized payout wallet when GitHub cannot vouch"; spec/backend/walletSignIn.md, "A sign-in challenge names one wallet, lasts five minutes and is used at most once"; spec/backend/walletSignIn.md, "A signed challenge opens a wallet session only for the one open, non-team account that authorized that wallet and allows wallet sign-in"; spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"; spec/backend/walletSignIn.md, "A wallet session ends at its expiry, at sign-out or when the account closes"; spec/backend/walletSignIn.md, "Wallet sign-in starts on; turning it on needs a GitHub session; turning it off works from either session and ends every wallet session"; spec/backend/walletSignIn.md, "An administrator can only turn a member's wallet sign-in off")`, () => effect {
+    const area = try Area
+    const member = try signIn("301")
+    const unregistered = try walletSignIn(alpha)
+    try authorized(member, alpha)
+    const malformed = try points("wallet-sign-in/challenge", { json: { address: "not-a-wallet" } })
+    const wrongSigner = try walletSignIn(bravo, alpha.address)
+    const first = try walletSignIn(alpha)
+    const session = walletCookie(first.answer, member)
+    const replayed = try points("wallet-sign-in", { json: { challengeId: text(first.issued, "challengeId"), signature: try signed(alpha, text(first.issued, "message")) } })
+    const projectSession = try area.request("/api/v1/project-session", { as: session })
+    const me = try points("me", { as: session })
+    const claims = try area.sql("SELECT id FROM effective_payment_wallet_claims WHERE github_user_id = ?", "301")
+    const reauthorize = try pay(session, "challenge", { claimId: String(claims[0]?.id ?? "") })
+    const register = try pay(session, "register", { chain: "solana", address: bravo.address })
+    const turnOnFromWallet = try points("wallet-sign-in/setting", { json: { enabled: true }, as: session })
+    const signedOut = try points("signout", { json: {}, as: session })
+    const afterSignOut = try area.request("/api/v1/project-session", { as: session })
+
+    const second = walletCookie((try walletSignIn(alpha)).answer, member)
+    const turnedOff = try points("wallet-sign-in/setting", { json: { enabled: false }, as: second })
+    const afterOff = try area.request("/api/v1/project-session", { as: second })
+    const whileOff = try walletSignIn(alpha)
+    const turnOnWithGitHub = try points("wallet-sign-in/setting", { json: { enabled: true }, as: member })
+    const third = walletCookie((try walletSignIn(alpha)).answer, member)
+    const admin = try signIn("7")
+    const notAdmin = try points("wallet-sign-in/turn-off", { json: { githubId: "301" }, as: member })
+    const adminOff = try points("wallet-sign-in/turn-off", { json: { githubId: "301" }, as: admin })
+    const afterAdminOff = try area.request("/api/v1/project-session", { as: third })
+    const setting = try points("wallet-sign-in/setting", { as: member })
+
+    try authorized(admin, bravo)
+    const team = try walletSignIn(bravo)
+    const other = try signIn("302")
+    try points("wallet-sign-in/setting", { json: { enabled: true }, as: member })
+    try authorized(other, alpha)
+    const shared = try walletSignIn(alpha)
+
+    try same({
+      unregistered: outcome(unregistered.answer),
+      malformed: outcome(malformed),
+      challenge: [first.issued.status, text(first.issued, "message").includes(`Address: ${alpha.address}`)],
+      wrongSigner: outcome(wrongSigner.answer),
+      signedIn: [first.answer.status, field(first.answer, "githubLogin"), session.cookie.startsWith("__Host-slop_points=")],
+      replayed: outcome(replayed),
+      projectSession: field(projectSession, "session"),
+      me: [me.status, me.body, me.headers["set-cookie"] ?? null],
+      allowed: reauthorize.status,
+      refused: [outcome(register), outcome(turnOnFromWallet)],
+      signedOut: [signedOut.status, field(afterSignOut, "session")],
+      turnedOff: [field(turnedOff, "enabled"), field(afterOff, "session"), outcome(whileOff.answer), field(turnOnWithGitHub, "enabled")],
+      administrator: [outcome(notAdmin), adminOff.status, field(afterAdminOff, "session"), field(setting, "enabled")],
+      team: outcome(team.answer),
+      shared: outcome(shared.answer),
+    }, {
+      unregistered: [403, "wallet_cannot_sign_in"],
+      malformed: [400, "invalid_wallet_address"],
+      challenge: [200, true],
+      wrongSigner: [401, "wallet_signature_invalid"],
+      signedIn: [200, "member-301", true],
+      replayed: [401, "wallet_sign_in_expired"],
+      projectSession: { githubId: "301", githubLogin: "member-301", admin: false, wallet: true },
+      me: [200, null, null],
+      allowed: 200,
+      refused: [[401, "not_signed_in"], [403, "github_session_required"]],
+      signedOut: [200, null],
+      turnedOff: [false, null, [403, "wallet_cannot_sign_in"], true],
+      administrator: [[403, "administrator_required"], 200, null, false],
+      team: [403, "wallet_cannot_sign_in"],
+      shared: [403, "wallet_cannot_sign_in"],
     })
   })
 })

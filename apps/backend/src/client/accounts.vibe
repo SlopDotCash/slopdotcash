@@ -49,7 +49,7 @@ export schema XStarted { readonly authorizationUrl: string }
 export schema XDisconnected { readonly disconnected: boolean }
 export schema XUpdated { readonly updated: boolean }
 
-export schema WebSession { readonly githubId: string; readonly githubLogin: string; readonly admin: boolean }
+export schema WebSession { readonly githubId: string; readonly githubLogin: string; readonly admin: boolean; readonly wallet?: boolean }
 export schema ProjectSession { readonly session: WebSession | null }
 
 const points = { access: "public", rejected: "points_unavailable", cache: "no-store" } as const
@@ -71,6 +71,21 @@ export const xStart = route({ ...points, method: "POST", path: "/api/v1/points/x
 export const xDisconnect = route({ ...points, method: "POST", path: "/api/v1/points/x/disconnect", limitKib: 1, request: NoFields, answer: XDisconnected })
 export const xVisibility = route({ ...points, method: "POST", path: "/api/v1/points/x/visibility", limitKib: 1, request: Visibility, answer: XUpdated })
 
+export schema WalletAddress { readonly address: string }
+export schema WalletChallengeIssued { readonly challengeId: string; readonly message: string; readonly expiresAt: string }
+export schema WalletSignature { readonly challengeId: string; readonly signature: string }
+export schema WalletSignedIn { readonly signedIn: boolean; readonly githubLogin: string }
+export schema WalletSignInState { readonly enabled: boolean; readonly signedInWith: "github" | "wallet" }
+export schema WalletSignInChange { readonly enabled: boolean }
+export schema WalletSignInOffFor { readonly githubId: string }
+export schema WalletSignInTurnedOff { readonly enabled: boolean; readonly githubId: string; readonly login: string }
+
+export const walletSignInChallenge = route({ ...points, method: "POST", path: "/api/v1/points/wallet-sign-in/challenge", limitKib: 1, request: WalletAddress, answer: WalletChallengeIssued })
+export const walletSignInComplete = route({ ...points, method: "POST", path: "/api/v1/points/wallet-sign-in", limitKib: 2, request: WalletSignature, answer: WalletSignedIn })
+export const walletSignInSetting = route({ ...points, method: "GET", path: "/api/v1/points/wallet-sign-in/setting", limitKib: 1, request: undefined, answer: WalletSignInState })
+export const walletSignInSettingChange = route({ ...points, method: "POST", path: "/api/v1/points/wallet-sign-in/setting", limitKib: 1, request: WalletSignInChange, answer: WalletSignInState })
+export const walletSignInTurnOff = route({ ...points, method: "POST", path: "/api/v1/points/wallet-sign-in/turn-off", limitKib: 1, request: WalletSignInOffFor, answer: WalletSignInTurnedOff })
+
 export const projectSession = route({ method: "GET", path: "/api/v1/project-session", access: "public", limitKib: 1, request: undefined, answer: ProjectSession, rejected: "internal_error", cache: "no-store", refusalHeaders: { "x-slop-project-api-contract": "project-registry-v1" } })
 
-export const api: ReadonlyArray<AnyRoute> = [pointsPeople, pointsMember, pointsJoin, pointsMe, pointsSignOut, pointsSessions, pointsRevokeSession, pointsVisibility, pointsClose, xProfile, xCallbackRoute, xMe, xStart, xDisconnect, xVisibility, projectSession]
+export const api: ReadonlyArray<AnyRoute> = [pointsPeople, pointsMember, pointsJoin, pointsMe, pointsSignOut, pointsSessions, pointsRevokeSession, pointsVisibility, pointsClose, xProfile, xCallbackRoute, xMe, xStart, xDisconnect, xVisibility, projectSession, walletSignInChallenge, walletSignInComplete, walletSignInSetting, walletSignInSettingChange, walletSignInTurnOff]

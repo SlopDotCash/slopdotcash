@@ -29,18 +29,27 @@ single-source record is current for each source.
 Group collection follows current references and retained joint membership,
 leaving out a referenced pull request that can never join (next rule).
 Its bounds are a collection limit, not a scoring cap: an unfinished group
-stays pending and is never published in part. Each claim names a
+stays pending and is never published in part. A candidate other than the
+request's own pull request that has more than 100 commits also keeps the
+group pending, unless it was never merged (a later rule leaves it out), and
+its evidence is not read, so one batch merge cannot run
+the value Worker out of memory (operator decision, 2 December 2026). Each claim names a
 repository, commit and path. Every pull request that carries the same
 claim shares it. The group lists its sources in acceptance order, and a
 claim is credited to the earliest accepted source that carries it. A
 later carrier that only repeats an accepted claim never earns an
 independent award. A limitation in any source refuses publication of the
-whole group. Split, stacked, indirectly accepted and no-change-promoted
-pull requests, and any source already in a joint record, take this joint
-route instead of the single-source one. The merge reconstruction, patch
-replay and retained copies that establish indirect acceptance and
-no-change promotion are verified shell evidence of the merge verifier;
-this unit consumes only their result for each source.
+whole group. Split and stacked pull requests, that is any source whose
+collected group has more than one source, indirectly accepted and
+no-change-promoted pull requests, and any source already in a joint record,
+take this joint route instead of the single-source one. The merge
+reconstruction, patch replay and retained copies that establish indirect
+acceptance and no-change promotion are verified shell evidence of the
+merge verifier; this unit consumes only their result for each source.
+When the registered integration branch can no longer be read under its
+name (GitHub answers that it moved or is missing, as after a rename), that
+source's indirect acceptance stays unresolved, a limitation, and the
+collection goes on (operator decision, 30 November 2026).
 
 ```quint
 type Claim = { id: int, carriers: Set[int], credit: int }
@@ -76,7 +85,7 @@ consumer's configured start: such work belongs to another project or to the
 [historical import](./historicalImport.md) and can never be valued here.
 The same cases for a carrier or a retained member still keep the group
 pending, since a shared accepted commit or a retained record ties it to the
-group. A candidate with no readable acceptance time, an unreadable or
+group, except for the carrier the next rule leaves out. A candidate with no readable acceptance time, an unreadable or
 private repository, or a refused read keeps the group pending however it
 was found. A candidate that is left out is not a source of the group.
 
@@ -96,6 +105,82 @@ pure def lawOnlyRegisteredCurrentWorkJoins(discovery: Discovery, sameProject: bo
   joins(discovery, sameProject, acceptedAt, valueStart) == Joins implies (sameProject and acceptedAt >= valueStart and acceptedAt > 0)
 pure val acceptedAtValues = Set(0, 1793491100, 1793491300)
 pure val valueStartValues = Set(1793491200)
+```
+
+### A carrier merged later outside the integration branch is left out
+
+A carrier found through an accepted commit of a source is left out of the
+group when it was accepted after that source and merged into a branch other
+than its repository's registered integration branch, such as a promotion of
+the integration branch into a release branch. Every claim it shares with
+that source is credited to that source or an earlier one, so it could earn
+nothing for them, and its own commits would otherwise pull every pull
+request it promoted into the group. It is decided from the pull request
+alone, before its evidence is read. A carrier accepted no later than the
+source, as a stacked pull request merged into its parent's branch is, or
+merged into the integration branch, still joins, and a repository with no
+registered integration branch leaves out no carrier (operator decision,
+3 December 2026).
+
+```quint
+pure def promotedCarrier(discovery: Discovery, acceptedAt: int, foundAt: int, intoIntegration: bool): bool =
+  discovery == ByCarrier and foundAt > 0 and acceptedAt > foundAt and not(intoIntegration)
+pure def lawEarlierCarrierNeverLeftOut(discovery: Discovery, acceptedAt: int, foundAt: int, intoIntegration: bool): bool =
+  acceptedAt <= foundAt implies not(promotedCarrier(discovery, acceptedAt, foundAt, intoIntegration))
+pure def lawIntegrationCarrierNeverLeftOut(discovery: Discovery, acceptedAt: int, foundAt: int, intoIntegration: bool): bool =
+  intoIntegration implies not(promotedCarrier(discovery, acceptedAt, foundAt, intoIntegration))
+pure def lawOnlyCarriersLeftOutAsPromotions(discovery: Discovery, acceptedAt: int, foundAt: int, intoIntegration: bool): bool =
+  discovery != ByCarrier implies not(promotedCarrier(discovery, acceptedAt, foundAt, intoIntegration))
+pure val foundAtValues = Set(0, 1793491200, 1793491300)
+```
+
+### An octopus merge that merged the head groups none of its parents
+
+A merge commit with more than two parents that has the pull request's own head
+as a parent is not a carrier for that pull request: neither the pull requests
+GitHub lists for it nor the census's carriers of it join the group. Each of its
+parents was accepted as written and is valued on its own, so the octopus would
+otherwise pull every pull request it merged into one group. Its parents still
+join through any commit they share, through references and through membership.
+An octopus that does not have the head as a parent, and a merge with one or two
+parents, still carries as before (operator decision, 3 December 2026).
+
+```quint
+pure def octopusCarries(parentCount: int, headIsParent: bool): bool =
+  parentCount <= 2 or not(headIsParent)
+pure def lawOrdinaryMergeStillCarries(parentCount: int, headIsParent: bool): bool =
+  parentCount <= 2 implies octopusCarries(parentCount, headIsParent)
+pure def lawOctopusWithoutHeadStillCarries(parentCount: int): bool =
+  octopusCarries(parentCount, false)
+pure def lawOctopusWithHeadNeverCarries(parentCount: int): bool =
+  parentCount > 2 implies not(octopusCarries(parentCount, true))
+pure val parentCountValues = Set(1, 2, 3, 1118)
+```
+
+### A candidate never merged that cannot be read whole is left out
+
+A candidate other than the request's own pull request is left out of the
+group, instead of keeping it pending, when it was never merged, carries no
+observed indirect acceptance, and either has too many commits to read or
+its own evidence is incomplete. A pull request closed without a merge
+accepted none of the group's commits and is valued as not merged, so it
+earns no credit for any claim it shares; such candidates are mostly stale
+branches that carry thousands of already-merged commits. A merged candidate
+that cannot be read whole, and the request's own pull request, still keep
+the group pending. A candidate that is left out is not a source of the
+group (operator decision, 3 December 2026).
+
+```quint
+pure def unreadUnmergedLeftOut(seed: bool, merged: bool, indirectlyAccepted: bool, readWhole: bool): bool =
+  not(seed) and not(merged) and not(indirectlyAccepted) and not(readWhole)
+pure def lawMergedCandidateNeverLeftOutUnread(seed: bool, indirectlyAccepted: bool, readWhole: bool): bool =
+  not(unreadUnmergedLeftOut(seed, true, indirectlyAccepted, readWhole))
+pure def lawSeedNeverLeftOutUnread(merged: bool, indirectlyAccepted: bool, readWhole: bool): bool =
+  not(unreadUnmergedLeftOut(true, merged, indirectlyAccepted, readWhole))
+pure def lawIndirectlyAcceptedNeverLeftOutUnread(seed: bool, merged: bool, readWhole: bool): bool =
+  not(unreadUnmergedLeftOut(seed, merged, true, readWhole))
+pure def lawReadableCandidateNeverLeftOutUnread(seed: bool, merged: bool, indirectlyAccepted: bool): bool =
+  not(unreadUnmergedLeftOut(seed, merged, indirectlyAccepted, true))
 ```
 
 ### A complete partition assigns every claim to exactly one outcome
@@ -179,14 +264,14 @@ pure def canAppendJoint(j: Journal, r: JointRecord, e: Evidence, captured: int):
 pure def appendJoint(j: Journal, r: JointRecord, e: Evidence, captured: int): Journal =
   { ...j, records: j.records.append({ ...r, sequence: j.lastSequence + 1 }), retired: j.retired.union(r.parents),
     legacyRetired: j.legacyRetired.union(r.legacyParents), lastSequence: j.lastSequence + 1 }
-type SourceKind = { indirect: bool, noChangePromotion: bool }
+type SourceKind = { multiSource: bool, indirect: bool, noChangePromotion: bool }
 pure def needsJointRoute(j: Journal, source: int, kind: SourceKind): bool =
-  kind.indirect or kind.noChangePromotion or jointSource(j, source)
+  kind.multiSource or kind.indirect or kind.noChangePromotion or jointSource(j, source)
 pure def canAppendLegacy(j: Journal, l: LegacyRecord, kind: SourceKind): bool =
   l.source > 0 and l.digest > 0 and not(needsJointRoute(j, l.source, kind))
     and not(j.legacy.some(o => o.digest == l.digest)) and recordOf(j, l.digest).digest == 0
-pure def lawIndirectOrPromotedWorkNeverTakesTheSingleRoute(j: Journal, l: LegacyRecord, kind: SourceKind): bool =
-  (kind.indirect or kind.noChangePromotion) implies not(canAppendLegacy(j, l, kind))
+pure def lawGroupedIndirectOrPromotedWorkNeverTakesTheSingleRoute(j: Journal, l: LegacyRecord, kind: SourceKind): bool =
+  (kind.multiSource or kind.indirect or kind.noChangePromotion) implies not(canAppendLegacy(j, l, kind))
 pure def appendLegacy(j: Journal, l: LegacyRecord, kind: SourceKind): Journal =
   { ...j, legacy: j.legacy.append(l),
     legacyRetired: j.legacyRetired.union(currentLegacyOf(j, Set(l.source))) }
@@ -255,7 +340,9 @@ pure val rValues = Set(recordOne, { ...recordOne, legacyParents: Set(11), revisi
   { ...recordOne, digest: 6, assessmentKey: 6, sources: Set(1, 2), claims: Set(1, 2, 3), units: List(Set(1, 2), Set(2, 3)) },
   { ...recordOne, digest: 7, assessmentKey: 7, sources: Set(3), claims: Set(), units: List() })
 pure val lValues = Set({ digest: 11, source: 1 }, { digest: 12, source: 2 }, { digest: 13, source: 1 })
-pure val kindValues = Set({ indirect: false, noChangePromotion: false }, { indirect: true, noChangePromotion: false })
+pure val kindValues = Set({ multiSource: false, indirect: false, noChangePromotion: false },
+  { multiSource: true, indirect: false, noChangePromotion: false }, { multiSource: false, indirect: true, noChangePromotion: false },
+  { multiSource: false, indirect: false, noChangePromotion: true })
 pure val changeValues = Set({ delivery: 1, kind: I::Created, sourceTime: 1, hasAccount: true, validTime: true },
   { delivery: 2, kind: I::Suspend, sourceTime: 2, hasAccount: true, validTime: true })
 pure val capturedValues = Set(1, 2)

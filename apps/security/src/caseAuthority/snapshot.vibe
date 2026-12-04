@@ -1,4 +1,4 @@
-// spec/security/cases.md, "Authority snapshots advance and triager membership is audited at the next revision"; spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery"
+// spec/security/cases.md, "Authority snapshots advance and triager membership is audited at the next revision"; spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery"; spec/security/reportNotices.md, "Routing saves one private case notice per eligible technical recipient"
 import { rows, sql } from "@repo/platform/d1"
 import { Roles } from "@repo/platform/roles"
 import { Authority as RepositoryAuthority, Registry, Restrictions } from "@repo/ports/backend"
@@ -52,6 +52,24 @@ export effect function repositoryAuthority(scope: Pick<CaseScope, "projectId" | 
   if (read.permission === "PermissionUnavailable" || read.installation === "InstallationUnavailable") return "unavailable" as const
   const granted = read.installation === "Installed" && (scope.viewerGithubId === project.stewardGithubId || read.permission === "PermissionVerified")
   return granted ? "granted" as const : "denied" as const
+}
+
+schema Candidate { github_id: string }
+
+export effect function ownerAudience(projectId: string) {
+  const project = try (try Registry).project(projectId)
+  const first = project?.repositories[0]
+  if (project === undefined || first === undefined) return undefined
+  const found = try rows(Candidate, sql`SELECT actor_github_id AS github_id FROM project_revisions WHERE project_id = ${projectId} AND actor_github_id IS NOT NULL UNION SELECT a.applicant_github_id FROM projects p JOIN project_applications a ON a.id = p.source_application_id WHERE p.id = ${projectId}`)
+  const candidates = [...new Set([...found.map((candidate) => candidate.github_id), project.stewardGithubId])]
+  const authority = try RepositoryAuthority
+  const technical: string[] = []
+  for (const candidate of candidates) {
+    const read = try authority.repository({ actorGithubId: candidate, repositoryId: first.id })
+    if (read.permission === "PermissionUnavailable" || read.installation === "InstallationUnavailable") return "unavailable" as const
+    if (read.installation === "Installed" && (candidate === project.stewardGithubId || read.permission === "PermissionVerified")) technical.push(candidate)
+  }
+  return technical
 }
 
 export effect function repositoryAuthorityOf(projectId: string, viewerGithubId: string) {

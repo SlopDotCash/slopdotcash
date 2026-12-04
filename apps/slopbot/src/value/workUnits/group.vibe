@@ -1,14 +1,14 @@
-// spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"; spec/slopbot/workUnits.md, "A referenced pull request that can never join the group is left out instead of holding it"; spec/slopbot/valueEvidence.md, "Accepted-commit census pages past the GraphQL limit through compare and refuses an overflow"
+// spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"; spec/slopbot/workUnits.md, "A referenced pull request that can never join the group is left out instead of holding it"; spec/slopbot/workUnits.md, "A carrier merged later outside the integration branch is left out"; spec/slopbot/valueEvidence.md, "A complete census is shared for an hour after the source it serves was accepted"; spec/slopbot/valueEvidence.md, "Accepted-commit census pages past the GraphQL limit through compare and refuses an overflow"
 import { parsedJson as parsedText } from "@repo/platform/git/bytes"
 import { GitHub } from "@repo/platform/github"
-import { type Discovery, joins } from "../../../gen/slopbot__workUnits.effect.vibe"
+import { type Discovery, joins, octopusCarries, promotedCarrier, unreadUnmergedLeftOut } from "../../../gen/slopbot__workUnits.effect.vibe"
 import type { AcceptanceFailure } from "../evidence/acceptance.vibe"
 import { collectEvidence } from "../evidence/collect.vibe"
 import { type ContextSelection, collectContext, validContextSelections } from "../evidence/context.vibe"
 import { type Evidence, type RegisteredRepository, findRepository } from "../evidence/types.vibe"
 import { HistoryUnreadable, parsedJson, recordByDigest, verifiedLegacyHead } from "../history/read.vibe"
 import { noChangePromotionDeferralOnly } from "./acceptance.vibe"
-import { type AcceptedCommitCensus, type Selection, collectAcceptedCommitCensus } from "./census.vibe"
+import { type AcceptedCommitCensus, type Selection, sharedCensus } from "./census.vibe"
 import { nativeMergeDeferralOnly } from "./native.vibe"
 import { acceptedWorkUnitCommits } from "./prepare.vibe"
 import { answer, millis } from "./source.vibe"
@@ -16,6 +16,7 @@ import { currentWorkUnitRecord } from "./store.vibe"
 import type { Policy, WorkUnitSource } from "./types.vibe"
 
 export const groupSourceLimit = 32
+export const groupCarrierCommitLimit = 100
 
 export interface GroupRepository extends RegisteredRepository {
   readonly current: string
@@ -30,6 +31,7 @@ export interface GroupIdentity {
 export service GroupReads {
   authorize(source: GroupIdentity): boolean!AcceptanceFailure!GitHub
   policy(repository: string, baseSha: string): Policy!AcceptanceFailure!GitHub
+  gap(reason: string): void!!
 }
 
 schema BaseRepo { readonly id: number; readonly node_id: string; readonly full_name: string; readonly private: boolean }
@@ -43,6 +45,7 @@ schema CommitPull {
   readonly base: PullBase
 }
 schema RepositoryIdentity { readonly id: number; readonly node_id: string; readonly private: boolean }
+schema PullSize { readonly commits: number; readonly merged_at: string | null; readonly base: { readonly ref: string } }
 
 function carrierMatches(pull: CommitPull, evidence: Evidence, current: string) {
   const repo = pull.base.repo
@@ -65,10 +68,16 @@ effect function commitCarriers(evidence: Evidence, current: string, sha: string)
   }
 }
 
+function carryingMerge(evidence: Evidence) {
+  const merge = evidence.mergeCommitEvidence
+  return merge !== null && octopusCarries(merge.parents.length, merge.parents.some((parent) => parent.sha === evidence.pull.head.sha)) ? merge.sha : undefined
+}
+
 export effect function acceptedCommitCarriers(evidence: Evidence, current: string, cache: Map<string, ReadonlyArray<Selection>>) {
   if (evidence.pull.merged_at === null && evidence.indirectAcceptance === undefined) return []
   const shas = new Set(acceptedWorkUnitCommits(evidence).map((commit) => commit.sha))
-  if (evidence.pull.merged_at !== null && evidence.mergeCommitEvidence !== null) shas.add(evidence.mergeCommitEvidence.sha)
+  const merge = evidence.pull.merged_at === null ? undefined : carryingMerge(evidence)
+  if (merge !== undefined) shas.add(merge)
   const carriers = new Map<string, Selection>()
   for (const sha of shas) {
     const key = `${evidence.repositoryNodeId}:${sha}`
@@ -125,10 +134,17 @@ effect function contextOf(repository: GroupRepository, evidence: Evidence, retai
 
 interface Candidate extends Selection {
   readonly discovery: Discovery
+  readonly foundAt?: number
 }
 
-function discovered(discovery: Discovery, selections: ReadonlyArray<Selection>): Candidate[] {
-  return selections.map((selection) => ({ ...selection, discovery }))
+function discovered(discovery: Discovery, selections: ReadonlyArray<Selection>, foundAt?: number): Candidate[] {
+  return selections.map((selection) => ({ ...selection, discovery, foundAt }))
+}
+
+effect function incomplete(reason: string, at: { readonly repository: string; readonly number: number }, detail: ReadonlyArray<string> = []) {
+  try Effect.logWarning(JSON.stringify({ event: "value_group_incomplete", reason, repository: at.repository, pull: at.number, detail: detail.slice(0, 5).map((entry) => entry.slice(0, 200)) }))
+  try (try GroupReads).gap(reason)
+  return undefined
 }
 
 interface Visit {
@@ -141,23 +157,31 @@ effect function visitSource(visit: Visit, startAt: number) {
   const reads = try GroupReads
   const { selected, repository } = visit
   const identity = try answer(`/repos/${repository.id}`, RepositoryIdentity)
-  if (identity === undefined || identity.private) return undefined
-  if (!(try reads.authorize({ repository: repository.id, repositoryDatabaseId: identity.id, repositoryNodeId: identity.node_id }))) return undefined
+  if (identity === undefined || identity.private) return try incomplete("repository-unreadable", selected)
+  if (!(try reads.authorize({ repository: repository.id, repositoryDatabaseId: identity.id, repositoryNodeId: identity.node_id }))) return try incomplete("repository-unauthorized", selected)
+  if (visit.seed === undefined) {
+    const size = try answer(`/repos/${repository.id}/pulls/${selected.number}`, PullSize)
+    if (size !== undefined && promotedCarrier(selected.discovery, millis(size.merged_at) || 0, selected.foundAt ?? 0, repository.integrationBranch === "" || size.base.ref === repository.integrationBranch)) return "LeftOut"
+    const readWhole = size !== undefined && Number.isSafeInteger(size.commits) && size.commits <= groupCarrierCommitLimit
+    if (size !== undefined && unreadUnmergedLeftOut(false, size.merged_at !== null, false, readWhole)) return "LeftOut"
+    if (!readWhole) return try incomplete("carrier-too-large", selected, [`commits ${size?.commits ?? "unreadable"}`])
+  }
   let evidence = visit.seed?.evidence ?? try collectEvidence({ repository: repository.id, number: selected.number, policy: repository, negotiatedDiff: true })
   if (
     evidence.pull.node_id !== selected.nodeId || evidence.repositoryDatabaseId !== identity.id ||
     evidence.repositoryNodeId !== identity.node_id || evidence.pull.state !== "closed"
-  ) return undefined
+  ) return try incomplete("source-mismatch-or-open", selected, [`state ${evidence.pull.state}`])
   const occurred = millis(evidence.pull.merged_at ?? evidence.indirectAcceptance?.observedOnBranchAt ?? evidence.pull.closed_at)
   const joined = joins(selected.discovery, true, Number.isFinite(occurred) ? occurred : 0, startAt)
   if (joined !== "Joins") return joined
-  if (!deferredOnly(evidence)) return undefined
+  if (unreadUnmergedLeftOut(visit.seed !== undefined, evidence.pull.merged_at !== null, evidence.indirectAcceptance !== undefined, deferredOnly(evidence))) return "LeftOut"
+  if (!deferredOnly(evidence)) return try incomplete("member-evidence-incomplete", selected, evidence.limitations)
   const previous = try currentWorkUnitRecord(evidence.repositoryNodeId, evidence.pull.node_id)
   const retained = retainedSelections(previous?.record_json, evidence.pull.node_id)
   const context: ReadonlyArray<ContextSelection> | undefined = try contextOf(repository, evidence, retained)
-  if (context === undefined) return undefined
+  if (context === undefined) return try incomplete("context-unavailable", selected)
   if (context.length > 0) evidence = try collectContext(evidence, context)
-  if (!deferredOnly(evidence)) return undefined
+  if (!deferredOnly(evidence)) return try incomplete("member-context-incomplete", selected, evidence.limitations)
   const policy = visit.seed?.policy ?? try reads.policy(repository.id, evidence.pull.base.sha)
   return { source: { evidence, policy } satisfies WorkUnitSource, previous: previous?.record_json }
 }
@@ -174,7 +198,7 @@ function siblingsOf(recordJson: string | undefined) {
 
 export effect function collectValueGroup(seed: WorkUnitSource, startAt: number, repositories: ReadonlyArray<GroupRepository>) {
   const root = repositories.find((repository) => repository.id === seed.evidence.repository)
-  if (root === undefined) return undefined
+  if (root === undefined) return try incomplete("root-not-registered", { repository: seed.evidence.repository, number: seed.evidence.pull.number })
   const queue: Candidate[] = [{ repository: root.id, number: seed.evidence.pull.number, nodeId: seed.evidence.pull.node_id, discovery: "ByCarrier" }]
   const sources = new Map<string, WorkUnitSource>()
   const historicalReferences = new Set<string>()
@@ -186,38 +210,41 @@ export effect function collectValueGroup(seed: WorkUnitSource, startAt: number, 
     const key = `${selected.repository.toLowerCase()}#${selected.number}`
     const prior = sources.get(key)
     if (prior !== undefined) {
-      if (prior.evidence.pull.node_id !== selected.nodeId) return undefined
+      if (prior.evidence.pull.node_id !== selected.nodeId) return try incomplete("source-identity-changed", selected)
       continue
     }
     if (selected.discovery === "ByReference" && historicalReferences.has(key)) continue
-    if (sources.size >= groupSourceLimit) return undefined
+    if (sources.size >= groupSourceLimit) return try incomplete("group-too-large", selected, [`sources ${sources.size}`])
     const named = findRepository(repositories.filter((repository) => repository.projectId === root.projectId), selected.repository)
     const repository = repositories.find((entry) => entry === named)
     if (repository === undefined) {
       if (joins(selected.discovery, false, 0, startAt) === "LeftOut") continue
-      return undefined
+      return try incomplete("repository-outside-project", selected)
     }
     const visited = try visitSource({ selected, repository, seed: position === 0 ? seed : undefined }, startAt)
     if (visited === "LeftOut") {
       historicalReferences.add(key)
       continue
     }
-    if (visited === undefined || visited === "JoinPending") return undefined
+    if (visited === "JoinPending") return try incomplete("join-pending", selected, [selected.discovery])
+    if (visited === undefined) return undefined
     const { evidence } = visited.source
     sources.set(key, visited.source)
+    const acceptedAt = millis(evidence.pull.merged_at ?? evidence.indirectAcceptance?.observedOnBranchAt ?? evidence.pull.closed_at)
     const carriers = try acceptedCommitCarriers(evidence, repository.current, commitCarrierCache)
-    if (carriers === undefined) return undefined
-    queue.push(...discovered("ByCarrier", carriers))
+    if (carriers === undefined) return try incomplete("carriers-unreadable", selected)
+    queue.push(...discovered("ByCarrier", carriers, acceptedAt))
     if (evidence.pull.merged_at !== null || evidence.indirectAcceptance !== undefined) {
       let census = censuses.get(evidence.repositoryNodeId)
       if (census === undefined) {
-        census = try collectAcceptedCommitCensus(evidence, startAt, repository.current)
-        if (census === undefined) return undefined
+        census = try sharedCensus(evidence, startAt, repository.current, acceptedAt)
+        if (census === undefined) return try incomplete("census-incomplete", selected, [repository.current])
         censuses.set(evidence.repositoryNodeId, census)
       }
-      if (evidence.pull.merged_at !== null && !census.ids.has(evidence.pull.node_id)) return undefined
-      for (const commit of acceptedWorkUnitCommits(evidence)) queue.push(...discovered("ByCarrier", census.carriers.get(commit.sha) ?? []))
-      if (evidence.mergeCommitEvidence !== null) queue.push(...discovered("ByCarrier", census.carriers.get(evidence.mergeCommitEvidence.sha) ?? []))
+      if (evidence.pull.merged_at !== null && !census.ids.has(evidence.pull.node_id)) return try incomplete("missing-from-census", selected, [repository.current])
+      for (const commit of acceptedWorkUnitCommits(evidence)) queue.push(...discovered("ByCarrier", census.carriers.get(commit.sha) ?? [], acceptedAt))
+      const merge = carryingMerge(evidence)
+      if (merge !== undefined) queue.push(...discovered("ByCarrier", census.carriers.get(merge) ?? [], acceptedAt))
     }
     for (const related of evidence.relatedPullRequests) queue.push({ repository: related.repository, number: related.number, nodeId: related.id, discovery: "ByReference" })
     queue.push(...discovered("ByMembership", siblingsOf(visited.previous)))

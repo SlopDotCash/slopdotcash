@@ -28,8 +28,8 @@ export function SiteFooter({ label = "Community", brand, compact = false, classN
           className={cn(
             childFocusRing,
             childTarget,
-            "ml-auto flex min-w-0 max-w-full flex-col items-end gap-3 font-semibold *:w-fit *:min-w-11 *:max-w-full *:text-right *:rounded-sm *:wrap-anywhere *:underline-offset-4 *:hover:underline",
-            compact ? "text-sm leading-page" : "text-base leading-page *:focus-visible:ring-primary-foreground",
+            "ml-auto flex min-w-0 max-w-full flex-col items-end gap-0 font-semibold *:inline-flex *:min-h-11 *:w-fit *:min-w-11 *:max-w-full *:items-center *:justify-end *:rounded-sm *:text-right *:wrap-anywhere *:underline-offset-4 *:hover:underline *:motion-safe:transition-colors *:motion-safe:duration-fast *:motion-safe:ease-standard",
+            compact ? "text-sm leading-page" : "text-base leading-page *:focus-visible:ring-primary-foreground *:focus-visible:ring-offset-primary",
           )}
         >
           {children}

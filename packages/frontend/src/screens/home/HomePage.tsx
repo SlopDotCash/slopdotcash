@@ -68,7 +68,7 @@ function Projects({ projects, funding }: HomeReads) {
           </a>
         </Button>
       </div>
-      <ListedRead read={projects}>
+      <ListedRead read={projects} loading={funding === "PoolLoading"}>
         {showsNoProjects(funding, featured.length + community.length) ? <p className={tierNote}>{noProjectsText}</p> : null}
         {featured.length > 0 ? (
           <section aria-labelledby="featured-projects">

@@ -1,7 +1,7 @@
 // spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/frontend/poolListing.md, "A monthly pool is listed only while this month's configured amount is positive"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/frontend/projections.md, "Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted"; spec/frontend/projections.md, "Free funds show how many whole months of the current amount they cover"; spec/frontend/views.md, "A published maintainer share shows this month's share, and next month's while a change waits"; spec/frontend/projections.md, "The merge line stays hidden until a repository is read, and a failed read shows its date"; spec/frontend/views.md, "Who-builds counts come only from the committed 2026-09-17 snapshot pinned by its digest"
 import { fromAmount } from "@repo/settlement/kernels/amounts";
 import { isChain } from "@repo/settlement/kernels/networks";
-import { cn, DataState, Disclosure, ExternalLink, focusRing, NetworkMark, PageHeader, shell } from "@repo/ui";
+import { cn, DataState, Disclosure, ExternalLink, focusRing, NetworkMark, PageHeader, shell, Skeleton } from "@repo/ui";
 import { ArrowRight, HandCoins } from "lucide-react";
 import { reviewBudgetShown } from "../../../gen/frontend__views.ts";
 import type { PageRuntime } from "../../app/runtime.vibe";
@@ -34,7 +34,7 @@ const sectionTitle = "text-xl leading-page font-extrabold tracking-tighter text-
 const panel = "my-6 border border-border bg-card p-6 max-md:p-4";
 const panelTitle = cn(sectionTitle, "mt-3 mb-4.5 tracking-display");
 const twoColumns = "grid list-disc gap-x-10 gap-y-3 pl-5 leading-prose text-muted-foreground marker:text-muted-foreground md:grid-cols-2";
-const details = "gap-0 border-t border-foreground py-4 [&>button]:min-h-11 [&>button]:text-base [&>button]:font-bold";
+const details = "gap-0 border-t border-border py-4 [&>button]:min-h-11 [&>button]:text-base [&>button]:font-bold";
 
 function PoolLabel({ project }: { project: ListedProject }) {
   const prize = project.reward.kind === "external-prize-share" ? project.reward.externalOpportunity : undefined;
@@ -51,10 +51,10 @@ function SponsorCard({ project, mergeLine, networkPays }: { project: ListedProje
   const months = project.coverage?.tag === "Covers" ? fromAmount(project.coverage.months) : 0n;
   const notes = [months > 0n ? `Covers ${months} ${months === 1n ? "month" : "months"}` : null, merge].filter((note) => note !== null);
   return (
-    <li className="min-w-0 rounded-xl border border-muted-foreground/20 bg-background p-4.5 leading-body text-muted-foreground">
-      <a href={`/projects/${project.slug}/funding`} className={cn(focusRing, "flex items-center justify-between gap-3 rounded-sm text-base leading-prose hover:text-foreground")}>
+    <li className="min-w-0 rounded-xl border border-muted-foreground/20 bg-background p-4.5 leading-body text-muted-foreground hover:border-foreground/30 motion-safe:transition-colors motion-safe:duration-fast motion-safe:ease-standard">
+      <a href={`/projects/${project.slug}/funding`} className={cn(focusRing, "group flex items-center justify-between gap-3 rounded-sm text-base leading-prose hover:text-foreground motion-safe:transition-colors motion-safe:duration-fast motion-safe:ease-standard")}>
         <strong className="font-bold">{project.name}</strong>
-        <ArrowRight aria-hidden className="size-4 shrink-0 text-primary-hover" />
+        <ArrowRight aria-hidden className="size-4 shrink-0 text-primary-hover group-hover:translate-x-0.5 motion-safe:transition-transform motion-safe:duration-fast motion-safe:ease-standard" />
       </a>
       <p className="my-2.5 text-sm leading-prose text-foreground/80">
         <PoolLabel project={project} />
@@ -85,13 +85,13 @@ export function SponsorsView({ projects, mergeLine, networkPays, whoBuilds, live
       <section className="my-6">
         <div className="mb-5.5 grid items-end gap-4 md:mb-7 lg:grid-cols-[minmax(0,1.35fr)_minmax(16.25rem,0.65fr)] lg:gap-8">
           <h2 className={sectionTitle}>Projects</h2>
-          <a className={cn(focusRing, "block min-h-11 border-b-2 border-primary py-2.5 text-sm font-heavy text-foreground")} href="/projects/new">
+          <a className={cn(focusRing, "inline-flex min-h-11 w-fit items-center justify-self-start border-b-2 border-primary py-2.5 text-sm font-heavy text-foreground hover:text-primary motion-safe:transition-colors motion-safe:duration-fast motion-safe:ease-standard")} href="/projects/new">
             Add a project
           </a>
         </div>
         <p className="mb-2 max-w-[70ch] leading-prose text-muted-foreground">Anyone can deposit from their own wallet into a project's registered vault. Deposits are public. Depositors have no refund right, and the project owner can withdraw free funds, less a 2% fee.</p>
-        <DataState status={projects.status} onRetry={projects.onRetry}>
-          <ul aria-label="Project funding pools" className="grid gap-x-10 gap-y-3 pl-5 md:grid-cols-2">
+        <DataState status={projects.status} onRetry={projects.onRetry} skeleton={<Skeleton shape="lines" count={6} />}>
+          <ul aria-label="Project funding pools" className="grid gap-x-10 gap-y-3 md:grid-cols-2">
             {listed.filter(onSponsors).map((project) => (
               <SponsorCard key={project.id} project={project} mergeLine={mergeLine} networkPays={networkPays} />
             ))}
@@ -114,7 +114,7 @@ export function SponsorsView({ projects, mergeLine, networkPays, whoBuilds, live
             ].map(([term, value]) => (
               <div key={term} className="flex flex-wrap items-baseline justify-between gap-2">
                 <dt className="text-ui font-semibold">{term}</dt>
-                <dd className="font-mono text-lg font-medium text-figure tabular-nums">{value}</dd>
+                <dd className="font-mono text-lg font-medium text-foreground tabular-nums">{value}</dd>
               </div>
             ))}
           </dl>
@@ -134,7 +134,7 @@ export function SponsorsView({ projects, mergeLine, networkPays, whoBuilds, live
       </Disclosure>
       {whoBuilds === undefined ? null : (
         <Disclosure summary={`Audience report · ${whoBuildsDateLabel(whoBuilds.generatedAt)}`} className={details}>
-          <div className="pt-2">
+          <div data-ui-reveal="" className="pt-2">
             <WhoBuilds snapshot={whoBuilds} live={live} branch={branch} />
           </div>
         </Disclosure>
@@ -174,5 +174,5 @@ export type SponsorsPageProps = SponsorsReads & {
 
 export function SponsorsPage({ runtime, ...reads }: SponsorsPageProps) {
   const shown = useSession(runtime);
-  return shown ? <SponsorsView {...reads} branch={shown.deployment.origins.branch} /> : null;
+  return <SponsorsView {...reads} branch={shown?.deployment.origins.branch ?? "main"} />;
 }

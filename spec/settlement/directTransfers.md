@@ -15,7 +15,10 @@ finalized vault payments; that projection belongs to the frontend.
 ### An identical import is a no-op and a contradicting one fails the whole import
 
 A disclosure is keyed by network and transaction. Its project, month,
-contributor, chain, recipient, amount and block facts are immutable.
+contributor, chain, recipient, amount and block facts are immutable. An
+import is refused when its batch is empty or when any disclosure in it is
+missing a field, has no contributor, is on a chain other than Base or Solana,
+or has an amount or block time that is not positive.
 
 ```quint
 type Disclosure = { network: str, transaction: str, project: str, month: int, actor: int, chain: str,

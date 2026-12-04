@@ -326,6 +326,20 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
     const retiredSolo = supersessionStore.latest.get(soloRow?.award.key ?? "")
     const retiredChainLength = chainOf(supersessionStore, soloRow?.award.key ?? "").length
     try applySnapshots(supersessionStore, repositories, [{ snapshot: { ...publishedJointSnapshot, generatedAt: "2026-11-20T00:00:00.000Z" }, digest: try sha256Hex("reapply-supersession") }], "2026-11-20T00:00:00.000Z")
+    const jointRow = [...supersessionStore.latest.values()].find((entry) => entry.award.sourceId === "PR_new_joint" && entry.award.workUnitId === "wu_joint_802")
+    const staleJointSnapshot: LeaderboardSnapshot = {
+      ...publishedJointSnapshot,
+      generatedAt: "2026-11-21T00:00:00.000Z",
+      window: { days: 35, from: "2026-11-10T00:00:00.000Z", to: "2026-11-21T00:00:00.000Z" },
+      valueAssessmentCoverage: [{ pullRequestId: "PR_new_joint", pullRequestNumber: 802, repository: "elizaOS/eliza", status: "stale", recordDigest: successorDigest }],
+      ledger: [{ ...jointMergeEvent, id: "PR_new_joint:merged", points: 1 / 3, scoreThirds: 1, workUnitId: "wu_eliza_pr_new_joint", scoreDecisionSourceId: undefined, scoreDecisionAt: undefined, reason: "Ordinary minimum." }],
+    }
+    try applySnapshots(supersessionStore, repositories, [{ snapshot: staleJointSnapshot, digest: try sha256Hex(JSON.stringify(staleJointSnapshot)) }], "2026-11-21T00:00:00.000Z")
+    const afterStale = [...supersessionStore.latest.values()].filter((entry) => entry.award.sourceId === "PR_new_joint" || entry.award.sourceId === "PR_old_solo")
+    try Effect.try(() => assert.deepStrictEqual(
+      afterStale.map(({ award }) => ({ source: award.sourceId, unit: award.workUnitId, amount: award.amount })).sort((left, right) => left.source.localeCompare(right.source)),
+      [{ source: "PR_new_joint", unit: "wu_joint_802", amount: jointRow?.award.amount ?? -1 }, { source: "PR_old_solo", unit: soloRow?.award.workUnitId ?? "", amount: 0 }],
+    ))
 
     try Effect.try(() => assert.deepStrictEqual({
       retained: {

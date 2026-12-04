@@ -21,11 +21,22 @@ function isText(value: unknown, max: number): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= max;
 }
 
+function encodeCanonical(value: unknown): string | undefined {
+  if (Array.isArray(value)) return `[${Array.from(value, (item) => encodeCanonical(item) ?? "null").join(",")}]`;
+  if (isRecord(value)) {
+    const entries: string[] = [];
+    for (const [key, child] of Object.entries(value).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))) {
+      const encoded = encodeCanonical(child);
+      if (encoded !== undefined) entries.push(`${JSON.stringify(key)}:${encoded}`);
+    }
+    return `{${entries.join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
 /** @throws {never} */
 export function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  if (isRecord(value)) return `{${Object.entries(value).sort(([left], [right]) => left.localeCompare(right)).map(([key, child]) => `${JSON.stringify(key)}:${canonicalJson(child)}`).join(",")}}`;
-  return JSON.stringify(value);
+  return encodeCanonical(value) ?? "undefined";
 }
 
 /** @throws {never} */

@@ -1,25 +1,27 @@
-// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/localGitObjects.md, "A Git tree or commit read is answered from a local clone only when the answer is certain to equal GitHub's"; spec/points/referenceDiscussion.md, "A counted discussion read binds the census source and never replaces the retained-copy proof"; spec/points/reviewedHistory.md, "A historical replay scores only the pinned project's one repository"; spec/points/assessmentAudit.md, "A replay qualifies only an exact merged scope, and its private review is staged only on request after exact readback"
+// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/keptNodeAnswers.md, "A verifying collection reads every node live, counts each reusable answer that differs from GitHub's, and uses only the live answer"; spec/points/localGitObjects.md, "A Git tree or commit read is answered from a local clone only when the answer is certain to equal GitHub's"; spec/points/referenceDiscussion.md, "A counted discussion read binds the census source and never replaces the retained-copy proof"; spec/points/reviewedHistory.md, "A historical replay scores only the pinned project's one repository"; spec/points/assessmentAudit.md, "A replay qualifies only an exact merged scope, and its private review is staged only on request after exact readback"
 export { collectedTargets, fetchRegistry, recordedRepositories } from "../../census/projects.vibe"
 export { Graphql, graphqlClient, tryReferenceDiscussion } from "../../ingestion/graphql.vibe"
+export { type KeptNodeOptions, type KeptNodeStats, keptGraphql, keptNodeStats, keptNodeSummary } from "../merged/kept.vibe"
+export { keptNodeOptions, recordVerification } from "../merged/keptLog.vibe"
 export { CheckpointInvalid, type DiscussionCheckpoint, discussionCache, discussionCheckpoint, keptRepositories } from "../../ingestion/discussions.vibe"
 export { validateHistoricalDiscussion } from "../../ingestion/historicalDiscussion.vibe"
 export { type LocalAnswer, type LocalGitObjects, type LocalGitStats, localGitObjects, localGitObjectsFromEnv, localGitSummary } from "../../ingestion/localGit.vibe"
 export { type IngestionGitHubOptions, type TransportOptions, ingestionGitHub } from "../../ingestion/read.vibe"
 export { actionsToken, collectorRenewal } from "../../ingestion/token.vibe"
-export { ValueFeedUnavailable } from "../feeds/authoritative.vibe"
+export { FeedRefused, ValueFeedUnavailable } from "../feeds/authoritative.vibe"
 export { audited, auditedAt } from "../../../gen/points__collectionMemo.effect.vibe"
 export {
   ATTRIBUTION_RULES_VERSION, IMPLEMENTATION_MEMO_RULES_VERSION, type AttributionLog, type AttributionMemoEntry, type AttributionMemoFence, type AttributionMemoResult,
-  type AttributionPullDependency, type AttributionReferenceDependency, type AuthorRow, type CollectionMemoFile, type CommitLineRow, type LiveAnswer, MemoInvalid, MemoRefused,
-  type MemoSession, type MemoStats, type OpenedMemo, type RulesSource, attributionAuditOneIn, attributionChangedCodeAuditOneIn, attributionRefreshAge, attributionRefreshMs,
+  type AttributionPullDependency, type AttributionReadDependency, type AttributionReferenceDependency, type AuthorRow, type CollectionMemoFile, type CommitLineRow, type LiveAnswer, MemoInvalid, MemoRefused,
+  type MemoSession, type MemoStats, type OpenedMemo, type RulesSource, attributionAuditOneIn, attributionChangedCodeAuditOneIn, attributionReadLimit, attributionRefreshAge, attributionRefreshMs,
   attributionRulesDigest, attributionRulesHash, attributionRulesSources, attributionRulesVersion, auditSample, canonicalJson, collectionMemoFormat, collectionMemoStatsLines, implementationMemoAuditOneIn, implementationMemoChangedCodeAuditOneIn,
-  implementationMemoRulesVersion, openMemoFromEnv, rulesDigest, sameFence, slowAttributionMs, watchAttribution, writeMemo, writePartialMemo,
+  implementationMemoRulesVersion, memoAccepts, openMemoFromEnv, rulesDigest, sameFence, slowAttributionMs, watchAttribution, writeMemo, writePartialMemo,
 } from "../memo/memo.vibe"
 export { type ImplementationCollected, type ImplementationRequest, implementationFacts, publishedJournalReader } from "../implementation/facts.vibe"
 export { ImplementationMemoAudit, type ImplementationMemoStats, implementationCodeDigest, implementationMemoRulesDigest, implementationMemoRulesHash, implementationMemoRulesSources, openImplementationMemo, writeImplementationMemo } from "../implementation/memo.vibe"
 export { nativeLineProofReader, nativeProofReader } from "../implementation/native.vibe"
 export { EvidenceUnavailable } from "../evidence/artifacts.vibe"
-export { type HistoryPage, type HistorySource, type JointPage, valueHistoryPage, workUnitHistory, workUnitHistoryPage } from "../feeds/value.vibe"
+export { type HistoryPage, type HistorySource, type JointPage, type RepositoryJournal, journalUnserved, valueHistoryPage, valueJournal, workUnitHistory, workUnitHistoryPage, workUnitJournal } from "../feeds/value.vibe"
 export { AssemblyRefused, type Collection, type CollectionSource, type CollectOptions, type CollectRequest, CollectDeferred, CollectUsage, type OpenCollection, SnapshotAssembly, collectArguments, collectSnapshot, collectUsage } from "./pipeline.vibe"
 export { type AssemblyScope, assembleSnapshot, createHistoricalSnapshot, rollingRepositories, snapshotAssembly } from "../../score/assemble/assemble.vibe"
 export { type HistoricalPin, type HistoricalProject, validateHistoricalSnapshot } from "../../client/snapshot/validate.vibe"
@@ -28,3 +30,4 @@ export { type HistoryTransport, type ReplayPhase, type ReplayValueInputs, replay
 export { registrySnapshotManifests } from "../../evaluations/offline.vibe"
 export { reviewed } from "../../programs/reviewed.vibe"
 export { JointEvidence, type LineCounts, type RepairRequest } from "../../score/assemble/lines.vibe"
+export { finalizedTracesLayer } from "../feeds/finalizedTraces.vibe"

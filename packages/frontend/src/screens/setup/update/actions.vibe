@@ -1,6 +1,6 @@
-// spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/backend/projects.md, "A current maintainer removes a project and a lost reply can be retried"; spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"; spec/frontend/projectDrafts.md, "A project setup draft belongs to one live document slot that a duplicated tab cannot take"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/backend/projects.md, "A current repository administrator moves the integration branch with a committed declaration"
+// spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/backend/projects.md, "A current maintainer removes a project and a lost reply can be retried"; spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"; spec/frontend/projectDrafts.md, "A project setup draft belongs to one live document slot that a duplicated tab cannot take"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/backend/projects.md, "A current repository administrator moves the integration branch with a committed declaration"; spec/backend/wantedItems.md, "A write is a same-origin JSON request from a current owner naming an action"; spec/backend/wantedItems.md, "An open item is finished once, as done or withdrawn, and then never changes"
 import { route } from "@repo/platform/route"
-import { publicProject, reviseProject } from "@repo/backend/client"
+import { listWantedItems, publicProject, reviseProject, writeWantedItem } from "@repo/backend/client"
 import { type EditorAccountChanged, projectReplyLimitBytes, publishRevision, removeProject, requireEditorActor } from "../../../flows/projects/api.vibe"
 import { ProjectDrafts, draftSaver, legacyUpdateDraft, projectDrafts, updateDraftKey } from "../../../flows/projects/draftStore.vibe"
 import { type CallFailure, call } from "../../../platform/api.vibe"
@@ -19,6 +19,19 @@ schema BranchHead { readonly name: string; readonly commitSha: string }
 schema BranchChange { readonly expectedRevision: number; readonly integrationBranch: BranchHead; readonly contribution?: Schema.Unknown }
 
 const moveBranch = route({ ...reviseProject, request: BranchChange })
+
+schema WantedAdd { readonly action: "add"; readonly repository: string; readonly title: string; readonly description: string }
+
+schema WantedFinish { readonly action: "done" | "withdraw"; readonly number: number }
+
+const WantedChange = Schema.Union([WantedAdd, WantedFinish])
+
+export type WantedChange = typeof WantedChange.Type
+
+const changeWanted = route({ ...writeWantedItem, request: WantedChange })
+
+export const wantedLimitBytes = 1_048_576
+export const wantedUnconfirmed = "The wanted item could not be saved. Try again."
 
 export error RevisionUnavailable { message: string }
 export error EditorRefused { message: string; staleRevision: boolean; accessLost: boolean; branchMoved: boolean }
@@ -106,4 +119,17 @@ effect function removed(projectId: string, expectedRevision: number, actor: stri
 
 export effect function removeManaged(projectId: string, expectedRevision: number, actor: string) {
   return removed(projectId, expectedRevision, actor) catch effect (failure) => { throw try refused(failure, actor, removalUnconfirmed) }
+}
+
+export effect function ownerWantedItems(projectId: string) {
+  return (try call(listWantedItems, { params: { id: projectId } }, { limitBytes: wantedLimitBytes })).items
+}
+
+effect function wantedSent(projectId: string, change: WantedChange, actor: string) {
+  try requireEditorActor(actor)
+  return try call(changeWanted, { body: change, params: { id: projectId } }, { limitBytes: wantedLimitBytes, expectedActor: actor })
+}
+
+export effect function sendWanted(projectId: string, change: WantedChange, actor: string) {
+  return wantedSent(projectId, change, actor) catch effect (failure) => { throw try refused(failure, actor, wantedUnconfirmed) }
 }

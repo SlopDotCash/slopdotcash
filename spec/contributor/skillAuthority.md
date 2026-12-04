@@ -85,6 +85,7 @@ pure def transient(issue: Issue): bool = issue == Timeout or issue == Connection
 pure def nextDelay(attempts: int): int = if (attempts == 1) 2 else if (attempts == 2) 4 else 0
 pure def canFetch(s: SkillRead, authority: Authority, sameAuthority: bool): bool =
   (s.transport == NewObject or s.transport == Retry) and s.attempts < 3 and validSelection(s.selection)
+  and (s.transport != Retry or authority == s.source)
 pure def fetch(s: SkillRead, authority: Authority, sameAuthority: bool): SkillRead =
   if (transportAllowed(authority, sameAuthority)) { ...s, transport: Reading, attempts: s.attempts + 1, source: authority }
   else { ...s, transport: Refused, source: authority, refusal: InvalidAuthority }
@@ -94,6 +95,8 @@ pure def rejectRead(s: SkillRead, issue: Issue): SkillRead =
   else { ...s, transport: Refused, refusal: issue }
 pure def canDownloadComplete(s: SkillRead): bool = s.transport == Reading
 pure def downloadComplete(s: SkillRead): SkillRead = { ...s, transport: Downloaded, projectFresh: false }
+pure def stepRetryKeepsAuthority(before: SkillRead, after: SkillRead): bool =
+  (before.transport == Retry and after.transport == Reading) implies after.source == before.source
 ```
 
 ## Story: Admit the exact role and rendered payload

@@ -8,7 +8,8 @@ and edits.
 
 The value policy also permits credit for an independent human review
 submitted before a verified unmerged closure when a positive assessment
-binds the exact review and head. That award records review credit alone.
+binds the exact review and head and the author did not close the pull
+request themselves (below). That award records review credit alone.
 Reviewed historical replays apply their separate closure evidence rules. See
 the [value assessment](../slopbot/valueInference.md) and [historical
 audit](./assessmentAudit.md).
@@ -158,7 +159,9 @@ hint that a decided review still needs substance to qualify after merge
 (bands 10, 30, 90 and 240) is the value-policy pool
 (`valueReviewCandidate`): it refuses a missing or bot reviewer, a missing
 time, a review at or after the merge and an external-prize repository, and
-otherwise takes the assessment's verdict alone. For this pool the adapter
+otherwise takes the assessment's verdict alone; a merged pull request that
+awaits its assessment applies the test instead (below). For an assessed pull
+request the adapter
 sets `ReviewEvidence.emptyOrDuplicate` from the assessment only, never from
 `emptyReview`, so a comment-only or short review the assessment credits
 keeps its band.
@@ -180,6 +183,70 @@ pure val contentValues = Set(substantiveApproval, { ...substantiveApproval, subs
   { ...substantiveApproval, decision: ChangesRequestedDecision, substantiveChars: 0, inlineComments: 1 },
   { ...substantiveApproval, decision: CommentedOnly, substantiveChars: 400, inlineComments: 3 },
   { ...substantiveApproval, decision: DismissedReview }, { ...substantiveApproval, decision: PendingReview })
+```
+
+### A pull request closed by its own author credits no review
+
+A review of a pull request closed without a merge earns credit only when
+someone other than the pull request's author closed it. The collector reads
+the actor of the pull request's last close event; when that actor is the
+author, every review of the pull request is left without credit, whatever
+its assessment. A close by a maintainer, a bot or an unknown actor (a
+deleted account, or a record collected before the closer was read) keeps
+the value policy above. Otherwise two accounts could farm review credit by
+opening and closing pull requests between themselves (operator decision,
+3 December 2026).
+
+```quint
+pure def authorClosed(author: str, closer: str): bool = closer != "" and closer == author
+pure def closedReviewsCredit(author: str, closer: str): bool = not(authorClosed(author, closer))
+pure def lawAuthorCloseCreditsNoReview(author: str): bool = author != "" implies not(closedReviewsCredit(author, author))
+pure def lawUnknownCloserKeepsPolicy(author: str): bool = closedReviewsCredit(author, "")
+pure def lawOtherCloserKeepsPolicy(author: str, closer: str): bool = closer != author implies closedReviewsCredit(author, closer)
+```
+
+### A review of a merged pull request that awaits its value assessment earns provisional credit
+
+A merged pull request with no value assessment, no joint decision and no
+ratification keeps its author's provisional one-third minimum
+([scoring policy](./scoringPolicy.md)). Its reviews earn provisional credit
+the same way, so a slow assessment queue changes how much a reviewer
+receives, never whether the review is counted. Without a verdict the review
+qualifies by the substance test above (`emptyReview`) and by every other
+exclusion in this file: a missing or bot reviewer, the pull request's
+author or an implementation author, a missing time, a review at or after
+the merge or before the value policy, a banned account, the window, the
+five-reviewer limit and a reviewer already awarded. A pull request held
+from author credit earns no provisional review credit. Each qualifying
+review takes the lowest band, and the pool is assessed at the provisional
+minimum size, the size the author's minimum uses, so the first qualifying
+reviewer receives one third and the pool never grows past it. The award
+keeps the identity the assessed award would have, so when the assessment
+arrives the assessed share replaces the provisional one in the Points
+journal ([corrections](./corrections.md)) and is never added beside it. A
+stale, mismatched or undecided assessment, a joint decision, a ratified
+pull request and a pull request closed without a merge keep the rules
+above (operator decision, 4 December 2026).
+
+```quint
+type ReviewValueState = AwaitsAssessment | Assessed | JointDecided | Ratified
+type ReviewAwardKey = { pullId: int, reviewId: int }
+pure val provisionalReviewBand = 10
+pure val provisionalReviewSize = 10
+pure def provisionalBand(valueState: ReviewValueState, content: ReviewContent): int =
+  if (valueState == AwaitsAssessment and not(emptyReview(content))) provisionalReviewBand else 0
+pure def reviewAwardKey(pullId: int, reviewId: int, valueState: ReviewValueState): ReviewAwardKey =
+  { pullId: pullId, reviewId: reviewId }
+pure def lawProvisionalOnlyAwaitingAssessment(valueState: ReviewValueState, content: ReviewContent): bool =
+  valueState != AwaitsAssessment implies provisionalBand(valueState, content) == 0
+pure def lawEmptyReviewEarnsNoProvisionalBand(valueState: ReviewValueState, content: ReviewContent): bool =
+  emptyReview(content) implies provisionalBand(valueState, content) == 0
+pure def lawProvisionalBandIsLowest(valueState: ReviewValueState, content: ReviewContent): bool =
+  provisionalBand(valueState, content) == 0 or provisionalBand(valueState, content) == 10
+pure def lawProvisionalPoolIsTheMinimum(r: Reviews): bool =
+  r.assessed == provisionalReviewSize implies poolPoints(r) <= provisionalReviewSize
+pure def lawAssessmentReplacesProvisionalAward(pullId: int, reviewId: int, valueState: ReviewValueState): bool =
+  reviewAwardKey(pullId, reviewId, valueState) == reviewAwardKey(pullId, reviewId, Assessed)
 ```
 
 ### Simulation samples exercise missing, matching and conflicting evidence

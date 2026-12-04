@@ -5,6 +5,7 @@ import type { Driver, Options } from "../../gen/frontend__directBountyPrompt.con
 import type { CheckOutcome, Event, Prompt } from "../../gen/frontend__directBountyPrompt.ts";
 import type { SlotStorage } from "../../src/wallets/core/slots.ts";
 import { type DirectPrompt, directKey, directPromptOver } from "../../src/wallets/bounty/directPrompt.vibe";
+import { signedIn } from "../../src/sender.auth.vibe";
 
 function memoryStorage(): SlotStorage {
   const values = new Map<string, string>();
@@ -85,10 +86,12 @@ const fresh = () => Effect.runPromise(directPromptOver(memoryStorage(), key));
 let prompt: DirectPrompt = await fresh();
 let output: CheckOutcome["out"] = [];
 
-const sent = (event: unknown, by: unknown) =>
-  outcome(Effect.tap(prompt.machine.send(toShell(event) as Event, Number(by)), (result) => Effect.sync(() => {
+const sent = (effect: Effect.Effect<{ readonly out: CheckOutcome["out"] }, { readonly _tag: string }>) => {
+  output = [];
+  return outcome(Effect.tap(effect, (result) => Effect.sync(() => {
     output = result.out;
   })));
+};
 
 export const driver: Driver = {
   reset: async () => {
@@ -96,8 +99,8 @@ export const driver: Driver = {
     payer = "payer";
     output = [];
   },
-  dispatch: (_key, event: Event, by) => sent(event, by),
-  receive: (_key, raw, by) => outcome(prompt.machine.receive(toShell(raw), Number(by))),
+  dispatch: (_key, event: Event, by) => sent(prompt.machine.send(toShell(event) as Event, signedIn(Number(by)))),
+  receive: (_key, raw, by) => sent(prompt.machine.receive(toShell(raw), signedIn(Number(by)))),
   observe: async () => toModel(await Effect.runPromise(prompt.machine.get())) as Prompt,
   observeOutput: () => toModel(output),
 };

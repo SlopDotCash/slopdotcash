@@ -41,7 +41,7 @@ export effect function currentSession() {
   const found = answer.session
   if (found === null) return null
   if (!wellFormed(found)) throw new InvalidResponse({ status: 200, message: invalidSession })
-  return { githubId: found.githubId, githubLogin: found.githubLogin, admin: found.admin } satisfies WebSession
+  return { githubId: found.githubId, githubLogin: found.githubLogin, admin: found.admin, ...found.wallet === true ? { wallet: true } : {} } satisfies WebSession
 }
 
 export service Session {

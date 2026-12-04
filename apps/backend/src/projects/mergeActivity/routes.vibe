@@ -26,7 +26,7 @@ interface Refusal {
   readonly status: number
   readonly error: string
   readonly message?: string
-  readonly headers: { readonly "cache-control": string }
+  readonly headers: { readonly "cache-control": string; readonly allow?: string }
 }
 
 const hoursPerDay = 24
@@ -34,7 +34,7 @@ const servedCache = { "cache-control": cacheControl(mergeActivity.cache) }
 const decodeWanted = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Array(WantedIssue)))
 
 function refused(row: Refusal) {
-  return json(row.message === undefined ? { error: row.error } : { error: row.error, message: row.message }, row.status, { "cache-control": row.headers["cache-control"] })
+  return json(row.message === undefined ? { error: row.error } : { error: row.error, message: row.message }, row.status, { "cache-control": row.headers["cache-control"], ...row.headers.allow === undefined ? {} : { allow: row.headers.allow } })
 }
 
 effect function wantedOf(row: ServedRow) {

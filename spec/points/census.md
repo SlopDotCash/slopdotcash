@@ -78,8 +78,11 @@ that connection. For a connection-only entry in the date window, detail
 hydration reads the exact node in the same repository and rechecks its
 number, head and merge time. A missing or changed identity, drifting
 total, repeated number or incomplete cursor chain stops the report
-before scoring. The independent census and detail checks do not change
-the trusted replay's registry or financial protection checks.
+before scoring: the census agrees only when every Search entry is in the
+connection unchanged, no number repeats in the connection, and every
+connection-only entry was hydrated unchanged. The independent census and
+detail checks do not change the trusted replay's registry or financial
+protection checks.
 
 ```quint
 pure def canRecordPage(c: Census, page: Page): bool =
@@ -104,6 +107,31 @@ pure def finish(c: Census): Census = { ...c, phase: ReadyForPublication }
 pure def sometimesOnePageReady(c: Census): bool =
   c.phase == ReadyForPublication and c.cursorsSeen.length() == 1 and c.items.length() > 0
 pure def sometimesEmptyReady(c: Census): bool = c.phase == ReadyForPublication and c.totalCount == 0
+type MergedRef = { id: int, number: int, head: int, mergedAt: int }
+pure def mergedNumberRepeated(connection: List[MergedRef], entry: MergedRef): bool =
+  connection.select(o => o.number == entry.number).length() > 1
+pure def mergedCensusAgrees(search: List[MergedRef], connection: List[MergedRef], hydrated: List[MergedRef]): bool =
+  search.every(s => connection.includes(s)) and connection.every(n => not(mergedNumberRepeated(connection, n)))
+    and connection.every(n => search.some(s => s.id == n.id) or hydrated.includes(n))
+pure def lawSearchEntryMustMatchConnection(entry: MergedRef, search: List[MergedRef], connection: List[MergedRef],
+  hydrated: List[MergedRef]): bool =
+  (search.includes(entry) and not(connection.includes(entry))) implies not(mergedCensusAgrees(search, connection, hydrated))
+pure def lawConnectionOnlyEntryNeedsExactHydration(entry: MergedRef, search: List[MergedRef], connection: List[MergedRef],
+  hydrated: List[MergedRef]): bool =
+  (connection.includes(entry) and not(search.some(s => s.id == entry.id)) and not(hydrated.includes(entry)))
+    implies not(mergedCensusAgrees(search, connection, hydrated))
+pure def lawRepeatedMergedNumberStops(entry: MergedRef, search: List[MergedRef], connection: List[MergedRef],
+  hydrated: List[MergedRef]): bool =
+  (connection.includes(entry) and mergedNumberRepeated(connection, entry)) implies not(mergedCensusAgrees(search, connection, hydrated))
+pure val entryValues = Set({ id: 1, number: 1, head: 1, mergedAt: 1 }, { id: 2, number: 2, head: 2, mergedAt: 2 },
+  { id: 3, number: 1, head: 3, mergedAt: 3 }, { id: 1, number: 1, head: 2, mergedAt: 1 })
+pure val searchValues = Set(List(), List({ id: 1, number: 1, head: 1, mergedAt: 1 }),
+  List({ id: 1, number: 1, head: 2, mergedAt: 1 }))
+pure val connectionValues = Set(List({ id: 1, number: 1, head: 1, mergedAt: 1 }),
+  List({ id: 1, number: 1, head: 1, mergedAt: 1 }, { id: 2, number: 2, head: 2, mergedAt: 2 }),
+  List({ id: 1, number: 1, head: 1, mergedAt: 1 }, { id: 3, number: 1, head: 3, mergedAt: 3 }))
+pure val hydratedValues = Set(List(), List({ id: 2, number: 2, head: 2, mergedAt: 2 }),
+  List({ id: 2, number: 2, head: 3, mergedAt: 2 }))
 ```
 
 ### Every retained item has a deterministic, fail-closed selection decision with all its reasons
@@ -113,9 +141,22 @@ drafts, blocked labels, active review requests, approvals, changes
 requested, security labels, human-gated work and epics are not offered. An
 issue without a contributor-ready label is untriaged and not offered.
 Closed items and bot authors are not offered either. Every retained item
-keeps its decision, which lists every applicable reason once, in a fixed order
-(`src/lib/leaderboard.ts`, `candidateExclusionReasons`): an item is a
-candidate exactly when it has none.
+keeps its decision, which lists every applicable reason once, in the model's
+fixed order of fifteen reasons: closed, unknown author, bot-authored,
+unavailable diff, untriaged, blocked, security label, human-gated, epic,
+assigned, claimed, draft, review requested, approved and changes requested.
+An item is a candidate exactly when it has none.
+
+The published work queue (`apps/points/src/census/selection.vibe`,
+`wire.ts`) states this decision with development's ten published reasons
+(`src/lib/leaderboard.ts`, `candidateExclusionReasons`), in their order:
+unknown-author, bot-authored, security-sensitive, untriaged, claimed,
+blocked, draft, active-review-request, already-approved and
+changes-requested. An epic is published as untriaged, an assignee as
+claimed and an unavailable diff as blocked; blocked is left out when draft
+is present; a closed item is not published. An open human-gated item has no
+published reason, so the census refuses it rather than publish a decision
+that omits it.
 
 ```quint
 type Reason = Closed | AuthorUnknown | BotAuthored | DiffUnavailable | Untriaged | Blocked | Assigned | Claimed |
@@ -264,6 +305,11 @@ and the source recorded unavailable in that attempt, with no recollection; a
 probe that resolves the batch, reports other sources or fails otherwise
 discards the attempt and the collection recollects once, as above. The
 recollection holds such a member on its own single probe.
+A joint value-record member that GitHub resolves but that is no longer
+closed (its author reopened it) holds its work unit in the same way, with no
+probe and no recollection: the record earns nothing while the member is open,
+and it is consumed again once the member is closed (operator decision,
+3 December 2026). A reopened member never stops the collection.
 The 9,900 is GitHub's 10,000-point hourly GraphQL limit for an app
 installation on an Enterprise organization, less the reserve (operator
 decision, 29 November 2026; it was 4,900 for the 5,000-point limit). On a
@@ -299,6 +345,14 @@ pure def lawFirstAttemptHoldNeedsEveryProbe(agreeingProbes: int): bool =
 pure def lawRecollectionHoldsOnOneProbe(agreeingProbes: int): bool =
   agreeingProbes >= 1 implies holdsJointMember(2, agreeingProbes)
 pure def lawUnprobedMemberNeverHeld(attempt: int): bool = not(holdsJointMember(attempt, 0))
+type MemberState = MemberClosed | MemberReopened
+type JointOutcome = ConsumeRecord | HoldRecord
+pure def jointOutcome(memberState: MemberState): JointOutcome =
+  if (memberState == MemberReopened) HoldRecord else ConsumeRecord
+pure def lawReopenedMemberHoldsItsRecord(memberState: MemberState): bool =
+  memberState == MemberReopened implies jointOutcome(memberState) == HoldRecord
+pure def lawClosedMemberIsConsumed(memberState: MemberState): bool =
+  memberState == MemberClosed implies jointOutcome(memberState) == ConsumeRecord
 pure def lawSpendKeepsCapAndReserve(budget: Budget, cost: int): bool =
   budgetDecision(budget, cost) == SpendNow implies
     (budget.windowSpent + cost <= maxGenerationCost and budget.windowDrain + cost <= maxGenerationCost and
@@ -319,6 +373,7 @@ pure val costValues = Set(-1, 0, 1, 100, 4900, 4901, 9900, 9901)
 pure val remainingValues = Set(0, 100, 5000, 10000)
 pure val attemptValues = Set(1, 2)
 pure val agreeingProbesValues = Set(0, 1, 2, 3, 4)
+pure val memberStateValues = Set(MemberClosed, MemberReopened)
 ```
 
 ### A split Search range whose children disagree with the parent count is repeated once
@@ -364,6 +419,30 @@ pure def lawReconciledSplitCollected(attempt: int, parentCount: int): bool =
 pure def lawLargeRangeSplits(parentCount: int, cursorUnique: int): bool =
   parentCount >= searchSafeResultLimit implies splitNeeded(parentCount, cursorUnique)
 pure def lawMinimumRangeNeverSplits(rangeMs: int): bool = rangeMs <= minimumSearchSliceMs implies not(splitAllowed(rangeMs))
+type RangeOutcome = RangeCollected | RangeSplit | RangeRefused
+pure def rangeOutcome(rangeMs: int, parentCount: int, cursorUnique: int, pageCountChanged: bool): RangeOutcome =
+  if (parentCount < searchSafeResultLimit and pageCountChanged) RangeRefused
+  else if (not(splitNeeded(parentCount, cursorUnique))) RangeCollected
+  else if (splitAllowed(rangeMs)) RangeSplit
+  else RangeRefused
+pure def lawUnsplittableRangeRefused(rangeMs: int, parentCount: int, cursorUnique: int): bool =
+  (splitNeeded(parentCount, cursorUnique) and rangeMs <= minimumSearchSliceMs)
+    implies rangeOutcome(rangeMs, parentCount, cursorUnique, false) == RangeRefused
+pure def lawPageCountChangeRefused(rangeMs: int, parentCount: int, cursorUnique: int): bool =
+  parentCount < searchSafeResultLimit implies rangeOutcome(rangeMs, parentCount, cursorUnique, true) == RangeRefused
+pure def lawReconciledRangeCollected(rangeMs: int, parentCount: int): bool =
+  parentCount < searchSafeResultLimit implies rangeOutcome(rangeMs, parentCount, parentCount, false) == RangeCollected
+pure def secondAtOrAfter(ms: int): int = if (ms % 1000 == 0) ms else (ms / 1000 + 1) * 1000
+pure def splitMidpoint(fromMs: int, toMs: int): int =
+  fromMs + (if ((toMs - fromMs) / 2000 > 1) (toMs - fromMs) / 2000 else 1) * 1000
+pure def lawRangeBoundsWholeSeconds(ms: int): bool = ms >= 0 implies
+  (secondAtOrAfter(ms) % 1000 == 0 and secondAtOrAfter(ms) >= ms and secondAtOrAfter(ms) < ms + 1000)
+pure def lawSplitFallsInsideOnWholeSecond(fromMs: int, toMs: int): bool =
+  (fromMs >= 0 and splitAllowed(toMs - fromMs)) implies
+    (fromMs < splitMidpoint(fromMs, toMs) and splitMidpoint(fromMs, toMs) < toMs and (splitMidpoint(fromMs, toMs) - fromMs) % 1000 == 0)
+pure val msValues = Set(-1, 0, 1, 999, 1000, 1001, 2500)
+pure val fromMsValues = Set(0, 1, 500)
+pure val toMsValues = Set(1000, 1001, 2001, 4500, 10000)
 pure val parentCountValues = Set(0, 949, 950, 951)
 pure val childrenUniqueValues = Set(0, 949, 950, 951)
 pure val cursorUniqueValues = Set(0, 949, 950)

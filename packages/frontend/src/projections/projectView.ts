@@ -8,7 +8,7 @@ import { ordinaryFeeBase } from "@repo/settlement/kernels/fees";
 import { monthShareOf, type ShareEntry } from "../../gen/backend__projects.ts";
 import { contributorPool, rankAt } from "../../gen/frontend__projections.ts";
 
-export type ScoreCategory = "merged-pull-request" | "resolved-issue" | "material-test-change" | "evidence" | "substantive-review" | "evaluated-contribution";
+export type ScoreCategory = "merged-pull-request" | "trace-doubling" | "resolved-issue" | "material-test-change" | "evidence" | "substantive-review" | "evaluated-contribution";
 export type ExclusionRelationship = "owner" | "funded-employee" | "related-party";
 export type UsageConfidence = "none" | "partial" | "verified-device";
 export type ReceiptConflictReason = "conflicting-receipt-bytes" | "device-key-shared-between-actors" | "marker-copied-between-actors" | "outside-snapshot-window";
@@ -190,8 +190,9 @@ const sharePartsPerMillion = 1_000_000;
 const paymentBasisFromCycle = "2026-10";
 const pointsWeightFromCycle = "2026-11";
 
-const categoryCap: Readonly<Record<ScoreCategory, keyof Omit<CapUsage, "month">>> = {
+const categoryCap: Readonly<Record<ScoreCategory, keyof Omit<CapUsage, "month"> | null>> = {
   "merged-pull-request": "mergedPullRequests",
+  "trace-doubling": null,
   "resolved-issue": "resolvedIssues",
   "material-test-change": "materialTestChanges",
   evidence: "evidencePoints",
@@ -274,8 +275,9 @@ function capUsageOf(month: string, events: ReadonlyArray<ScoreEvent>): CapUsage 
   const used: Record<keyof Omit<CapUsage, "month">, number> = { mergedPullRequests: 0, resolvedIssues: 0, materialTestChanges: 0, evidencePoints: 0, substantiveReviews: 0, evaluatedContributions: 0 };
   for (const event of events) {
     if (event.occurredAt.slice(0, 7) !== month) continue;
-    const bucket = categoryCap[event.category as ScoreCategory] ?? "evaluatedContributions";
-    used[bucket] += bucket === "evidencePoints" ? event.points : 1;
+    const bucket = categoryCap[event.category as ScoreCategory];
+    if (bucket === null) continue;
+    used[bucket ?? "evaluatedContributions"] += bucket === "evidencePoints" ? event.points : 1;
   }
   return {
     month,
@@ -414,7 +416,7 @@ function contributor(request: { readonly project: ProjectTerms; readonly cycleId
   const exactWeight = earnedWeight(cycleId, events, earnedPoints);
   const payoutExclusion = payoutExclusionFor(project, cycleId, actor.id);
   const weighted = penaltyPoints === 0 ? exactWeight : (exactWeight * BigInt(points)) / BigInt(earnedPoints);
-  const categoryPoints: Record<ScoreCategory, number> = { "merged-pull-request": 0, "resolved-issue": 0, "material-test-change": 0, evidence: 0, "substantive-review": 0, "evaluated-contribution": 0 };
+  const categoryPoints: Record<ScoreCategory, number> = { "merged-pull-request": 0, "trace-doubling": 0, "resolved-issue": 0, "material-test-change": 0, evidence: 0, "substantive-review": 0, "evaluated-contribution": 0 };
   for (const event of events) categoryPoints[event.category as ScoreCategory] += event.points;
   return {
     rank: 0,
@@ -424,7 +426,7 @@ function contributor(request: { readonly project: ProjectTerms; readonly cycleId
     weight: payoutExclusion === null ? weighted : 0n,
     computeBonusBasisPoints: earnedPoints === 0 ? 0 : Number((exactWeight * 10n) / BigInt(earnedPoints)) - 10_000,
     categoryPoints,
-    acceptedOutcomeCount: events.length,
+    acceptedOutcomeCount: events.filter((event) => event.category !== "trace-doubling").length,
     evidenceEventIds: events.map((event) => event.id).sort(),
     reportedModels: [...new Set(runs.map((run) => `${run.receipt.provider}/${run.receipt.model}`))].sort(),
     usage: usageOf(events, runs),

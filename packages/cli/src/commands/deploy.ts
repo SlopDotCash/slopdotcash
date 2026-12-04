@@ -117,7 +117,7 @@ export const deployCommand = defineCommand({
     }
 
     const action: DeploySummary["action"] = flags["dry-run"] ? "plan" : flags.destroy ? "destroy" : "deploy";
-    const adopt = flags.adopt ?? (target.kind === "staging" || target.kind === "production");
+    const adopt = flags.adopt || target.kind === "staging" || target.kind === "production";
     const args = ["--fast-distilled", action, "--stage", target.stage, "--config", configPath];
     if (adopt && action !== "destroy") args.push("--adopt");
     if (action !== "plan") args.push("--yes", "--no-input");

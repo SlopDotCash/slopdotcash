@@ -4,6 +4,8 @@ const jsonPrivateNoStoreRobotsTag = { "cache-control": "private, no-store", "con
 const jsonPrivateNoStore = { "cache-control": "private, no-store", "content-type": "application/json; charset=utf-8", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" } as const
 const jsonPrivateNoStorePlain = { "cache-control": "private, no-store", "content-type": "application/json" } as const
 const barePrivateNoStorePlain = { "cache-control": "private, no-store" } as const
+const jsonPrivateNoStorePlainAllow = { "allow": "POST", "cache-control": "private, no-store", "content-type": "application/json" } as const
+const barePrivateNoStorePlainAllow = { "allow": "POST", "cache-control": "private, no-store" } as const
 const jsonNoStorePlain = { "cache-control": "no-store", "content-type": "application/json; charset=utf-8", "x-content-type-options": "nosniff" } as const
 const jsonNoStorePlainAllow = { "allow": "POST", "cache-control": "no-store", "content-type": "application/json; charset=utf-8", "x-content-type-options": "nosniff" } as const
 
@@ -62,11 +64,11 @@ const withMethodNotAllowed = {
 } as const
 
 const withStatus405 = {
-  status405: { status: 405, body: null, headers: jsonPrivateNoStorePlain },
+  status405: { status: 405, body: null, headers: jsonPrivateNoStorePlainAllow },
 } as const
 
 const withStatus405PrivateNoStore = {
-  status405PrivateNoStore: { status: 405, body: null, headers: barePrivateNoStorePlain },
+  status405PrivateNoStore: { status: 405, body: null, headers: barePrivateNoStorePlainAllow },
 } as const
 
 const withMethodNotAllowedNoStore = {
