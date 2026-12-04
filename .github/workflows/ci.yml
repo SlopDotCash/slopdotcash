@@ -31,7 +31,6 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           job: test-deploy
-          verification: "false"
       - name: Run offline Alchemy workerd deploy tests
         run: pnpm all //#test:deploy --concurrency=3 --summarize --log-order=stream
 

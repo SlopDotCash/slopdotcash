@@ -265,7 +265,7 @@ runs:
       env:
         JOB: ${{ inputs.job }}
       run: |
-        case $JOB in simulate-* | tests | browser | lint) JOB=verify ;; esac
+        case $JOB in simulate-* | tests | browser | lint | test-deploy) JOB=verify ;; esac
         lock='${{ hashFiles('.nvmrc', 'pnpm-lock.yaml') }}'
         named="spec-${{ runner.os }}-${{ runner.arch }}-${JOB}-"
         prefix="${named}${lock}-"
