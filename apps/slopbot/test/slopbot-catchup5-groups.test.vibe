@@ -200,12 +200,13 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     })
   })
 
-  it.effect('A carrier with more than the commit limit keeps the group pending without its evidence being read (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier")', () => effect {
+  it.effect('A carrier merged later with more than the commit limit is left out without its evidence being read, and the group is collected (spec/slopbot/workUnits.md, "A carrier merged later and too large to read whole is left out")', () => effect {
     const { world } = try Journey
+    const [firstId, secondId] = world.pullIds
     const batch = try grouped(world, [], [batchNumber])
     const batchEvidenceReads = world.fake.requests.filter((request) => request.url.includes(`/pulls/${batchNumber}/`)).length
 
-    try same({ batch, batchEvidenceReads }, { batch: undefined, batchEvidenceReads: 0 })
+    try same({ batch, batchEvidenceReads }, { batch: [[1, firstId], [2, secondId]], batchEvidenceReads: 0 })
   })
 
   it.effect('A referenced pull request never merged with more than the commit limit is left out without its evidence being read, and the group is collected (spec/slopbot/workUnits.md, "A candidate never merged that cannot be read whole is left out")', () => effect {
