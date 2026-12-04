@@ -315,7 +315,8 @@ and belongs to its first accepted carrier"). A proposal has
 exactly the schema's fields, a non-empty rationale and six non-empty
 dimensions (`alignment`, `impact`, `complexity`, `verification`,
 `maintenance`, `overlap`). Every evidence and related-PR URL it cites was
-collected. A merged source assessed as `assessed` needs a tier and at
+collected; the request lists those collected URLs and tells the model any
+other URL voids its answer (operator decision of 4 December 2026). A merged source assessed as `assessed` needs a tier and at
 least one evidence URL; an unmerged source or an `unresolved` proposal has
 no tier, and `unresolved` names at least one limitation. An `assessed`
 proposal relates only PRs whose full evidence is in the same joint

@@ -198,7 +198,10 @@ missing or fractional receipt keeps the cost unknown, and an unknown cost
 never becomes zero. The route is Surplus Sol, Surplus Terra, then
 Orbio Sonnet. A missing Surplus key skips both Surplus steps, and a
 missing Orbio key skips Orbio, without a call row and before the step's
-registry recheck. A failed call goes to
+registry recheck. The production setting `SLOPBOT_ORBIO_FALLBACK` set to
+`off` withholds the Orbio key from the route, so Orbio is skipped the same
+way (operator decision of 4 December 2026: work both Surplus models fail
+waits for the queue's retry instead of a paid Orbio call). A failed call goes to
 the next step. A structured Surplus spending denial is recorded as a call
 that served nothing; it skips the remaining Surplus step, which shares the
 denied budget, and asks Orbio in the same attempt, and the review
