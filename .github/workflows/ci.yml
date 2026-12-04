@@ -90,6 +90,12 @@ jobs:
             done < <(find "$RUNNER_TEMP/simulation-receipts" -maxdepth 2 -type f \( -name 'action-*.json.zst' -o -name 'simulate-*.json.zst' -o -name 'action-*.json.gz' -o -name 'simulate-*.json.gz' \) -print0)
           fi
           echo "Seeded $seeded precomputed simulation receipts into .spec-cache."
+      - id: verify-emulate-qa
+        name: Verify emulate coverage and QA status
+        run: |
+          node vibestack/spec.ts emulate status
+          node vibestack/spec.ts emulate audit
+          node vibestack/spec.ts qa status --summary
       - id: verify-browser
         name: Run browser tests in isolation
         env:
