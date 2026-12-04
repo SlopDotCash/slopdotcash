@@ -167,6 +167,8 @@ effect function visitSource(visit: Visit, startAt: number) {
   if (!(try reads.authorize({ repository: repository.id, repositoryDatabaseId: identity.id, repositoryNodeId: identity.node_id }))) return try incomplete("repository-unauthorized", selected)
   if (visit.seed === undefined) {
     const size = try answer(`/repos/${repository.id}/pulls/${selected.number}`, PullSize)
+    const mergedAt = size === undefined ? Number.NaN : millis(size.merged_at)
+    if (Number.isFinite(mergedAt) && (joins(selected.discovery, true, mergedAt, startAt) === "LeftOut" || (Number.isFinite(visit.requestMonth) && referenceOtherMonth(selected.discovery, utcMonth(mergedAt), visit.requestMonth)))) return "LeftOut"
     if (size !== undefined && promotedCarrier(selected.discovery, millis(size.merged_at) || 0, selected.foundAt ?? 0, repository.integrationBranch === "" || size.base.ref === repository.integrationBranch)) return "LeftOut"
     const readWhole = size !== undefined && Number.isSafeInteger(size.commits) && size.commits <= groupCarrierCommitLimit
     if (size !== undefined && laterLargeCarrier(selected.discovery, millis(size.merged_at) || 0, selected.foundAt ?? 0, readWhole)) return "LeftOut"

@@ -126,6 +126,32 @@ effect function withLaterMonthPull(world: World) {
   })
 }
 
+const laterMonthLargeNumber = 31
+
+effect function withLaterMonthLargePull(world: World) {
+  try Effect.try(() => {
+    const commits: string[] = []
+    let parent = world.base
+    for (let index = 0; index <= groupCarrierCommitLimit; index += 1) {
+      parent = world.fake.world.addCommit(repository, { branch: "later-month-large", parents: [parent], message: `Later large step ${index}`, author: "grace", date: "2026-12-02T00:00:00Z", files: { [`later-large/${index}.ts`]: `export const step = ${index};\n` } })
+      commits.push(parent)
+    }
+    const merge = world.fake.world.addCommit(repository, { branch: "later-month-large-merge", parents: [world.base, parent], message: `Merge pull request #${laterMonthLargeNumber}`, author: "grace", date: "2026-12-03T00:00:00Z", files: {} })
+    world.fake.world.addPull({
+      repo: repository,
+      number: laterMonthLargeNumber,
+      author: "grace",
+      title: "Later large follow up",
+      createdAt: "2026-12-02T00:00:00Z",
+      headSha: parent,
+      commits,
+      mergedAt: "2026-12-03T00:00:00Z",
+      mergeCommit: merge,
+      files: [{ path: "later-large/0.ts", status: "added", additions: 1, deletions: 0, patch: "@@ -0,0 +1 @@\n+export const step = 0;" }],
+    })
+  })
+}
+
 const octopusNumbers = [20, 21] as const
 
 interface Octopus {
@@ -156,6 +182,7 @@ const Started = Layer.unwrap(effect {
   try withBatchPull(world)
   try withStalePull(world)
   try withLaterMonthPull(world)
+  try withLaterMonthLargePull(world)
   const octopus = try withOctopusPulls(world)
   const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOPBOT_DB: "work-unit-groups-journey" } })), (started) => promise(() => started.dispose()))
   const applied = try promise(() => migrate(mf, "SLOPBOT_DB", migrationsDir))
@@ -249,6 +276,16 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const later = try grouped(world, [{ id: pull.nodeId, number: laterMonthNumber, url: `https://github.com/${repository}/pull/${laterMonthNumber}`, repository }], [])
 
     try same(later, [[1, firstId], [2, secondId]])
+  })
+
+  it.effect('A large pull request merged in another UTC month and found only by reference is left out without its evidence being read, and the group is collected (spec/slopbot/workUnits.md, "A pull request found only by reference in another UTC month is left out")', () => effect {
+    const { world } = try Journey
+    const [firstId, secondId] = world.pullIds
+    const pull = try Effect.try(() => world.fake.world.pull(repository, laterMonthLargeNumber))
+    const later = try grouped(world, [{ id: pull.nodeId, number: laterMonthLargeNumber, url: `https://github.com/${repository}/pull/${laterMonthLargeNumber}`, repository }], [])
+    const evidenceReads = world.fake.requests.filter((request) => request.url.includes(`/pulls/${laterMonthLargeNumber}/`)).length
+
+    try same({ later, evidenceReads }, { later: [[1, firstId], [2, secondId]], evidenceReads: 0 })
   })
 
   it.effect('A pull request whose head is a parent of an octopus merge is accepted as written without the merge commit\'s files being read (spec/slopbot/valueEvidence.md, "A merge with more than two parents that has the head as a parent integrates that head")', () => effect {
