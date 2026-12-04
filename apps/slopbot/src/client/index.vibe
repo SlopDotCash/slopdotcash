@@ -3,8 +3,10 @@ import type { AnyRoute } from "@repo/platform/route"
 import { importApi } from "./import.vibe"
 import { assessmentApi } from "./inbox.vibe"
 import { summaryApi } from "./feeds.vibe"
+import { queueApi } from "./queue.vibe"
 
 export * from "./inbox.vibe"
+export * from "./queue.vibe"
 export { type Category, currentTableVersion, debitFor, moderatorReview, permittedAction } from "../../gen/slopbot__categories.ts"
 
-export const api: ReadonlyArray<AnyRoute> = [...assessmentApi, ...summaryApi, ...importApi]
+export const api: ReadonlyArray<AnyRoute> = [...assessmentApi, ...summaryApi, ...importApi, ...queueApi]
