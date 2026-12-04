@@ -75,9 +75,10 @@ export interface Loaded {
   readonly result: StoredResult | undefined
 }
 
-const providers: ReadonlyArray<Provider> = ["SurplusSonnet", "SurplusTerra", "OrbioSonnet"]
+const providers: ReadonlyArray<Provider> = ["SurplusSol", "SurplusTerra", "OrbioSonnet"]
 
 export function providerOfCall(gateway: string, requestedModel: string): Provider {
+  if (gateway === "surplus" && requestedModel === "claude-sonnet-5.5") return "SurplusSol"
   return providers.find((provider) => stepOf(provider).gateway === gateway && stepOf(provider).model === requestedModel) ?? "OrbioSonnet"
 }
 

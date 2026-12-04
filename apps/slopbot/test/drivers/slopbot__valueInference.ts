@@ -19,7 +19,7 @@ const runtime = ManagedRuntime.make(Layer.mergeAll(d1(await database(mf, "SLOPBO
 
 const refusals = new Set(["Rejected", "NotAnEvent", "InferenceRaced"]);
 const steps: Readonly<Record<Provider, { readonly gateway: "orbio" | "surplus"; readonly model: string; readonly perEstimate: number }>> = {
-  SurplusSonnet: { gateway: "surplus", model: "claude-sonnet-5.5", perEstimate: 10 },
+  SurplusSol: { gateway: "surplus", model: "gpt-6.1-sol", perEstimate: 10 },
   SurplusTerra: { gateway: "surplus", model: "gpt-6.1-terra", perEstimate: 20 },
   OrbioSonnet: { gateway: "orbio", model: "anthropic/claude-sonnet-5.5", perEstimate: 10 },
 };

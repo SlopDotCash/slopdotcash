@@ -37336,22 +37336,22 @@
     },
     {
       "path": "spec/slopbot/review.md",
-      "sha256": "572abdd65606b777a1f0ec4891b4fe66b72b8cc58567c24526f1b6bbece72a69",
+      "sha256": "30eb526eb3e01d6f4d5a65044cf08c0861185069467aece80b21586475b83e16",
       "module": "slopbot__review",
       "stories": [
         {
           "heading": "Story: Review registered work and preserve incomplete outcomes",
-          "line": 26
+          "line": 28
         },
         {
           "heading": "Story: Read the whole bounded input and keep one disclosed review comment",
-          "line": 507
+          "line": 509
         }
       ],
       "rules": [
         {
           "heading": "Story: Review registered work and preserve incomplete outcomes / A routed item is reviewed only with isolation and an exact bound source",
-          "line": 28,
+          "line": 30,
           "definitions": [
             "Provider",
             "CallKind",
@@ -37377,7 +37377,7 @@
         },
         {
           "heading": "Story: Review registered work and preserve incomplete outcomes / A bound review of a paused project's new outside pull request, or one whose submission fee is unpaid, is skipped before the monthly cap",
-          "line": 75,
+          "line": 77,
           "definitions": [
             "intakeHolds",
             "heldBeforeAdmission",
@@ -37393,7 +37393,7 @@
         },
         {
           "heading": "Story: Review registered work and preserve incomplete outcomes / A bound review of a new item over the month's free-review cap is skipped before any call",
-          "line": 123,
+          "line": 125,
           "definitions": [
             "canAdmitMonthly",
             "admitMonthly",
@@ -37409,7 +37409,7 @@
         },
         {
           "heading": "Story: Review registered work and preserve incomplete outcomes / Each provider step first rechecks the live registry",
-          "line": 171,
+          "line": 173,
           "definitions": [
             "canRecheckRegistry",
             "recheckRegistry",
@@ -37418,7 +37418,7 @@
         },
         {
           "heading": "Story: Review registered work and preserve incomplete outcomes / Each call is recorded free, and only a Surplus spending denial blocks the route",
-          "line": 190,
+          "line": 192,
           "definitions": [
             "noCall",
             "expectedModel",
@@ -37438,7 +37438,7 @@
         },
         {
           "heading": "Story: Review registered work and preserve incomplete outcomes / A closure needs a second, agreeing review, and limited coverage stays advisory",
-          "line": 255,
+          "line": 257,
           "definitions": [
             "hasFinding",
             "agrees",
@@ -37457,7 +37457,7 @@
         },
         {
           "heading": "Story: Review registered work and preserve incomplete outcomes / Every call is free, attributed and accounted",
-          "line": 310,
+          "line": 312,
           "definitions": [
             "alwaysFreeAndAttributed",
             "alwaysOnlySurplusBlocks",
@@ -37469,7 +37469,7 @@
         },
         {
           "heading": "Story: Review registered work and preserve incomplete outcomes / A failed review restarts on a new delivery, and a blocked one only after its reset",
-          "line": 331,
+          "line": 333,
           "definitions": [
             "canRetry",
             "retry",
@@ -37488,7 +37488,7 @@
         },
         {
           "heading": "Story: Review registered work and preserve incomplete outcomes / Simulation samples exercise each call outcome, verdict and coverage",
-          "line": 367,
+          "line": 369,
           "definitions": [
             "sure",
             "okOrbio",
@@ -37524,7 +37524,7 @@
         },
         {
           "heading": "Story: Read the whole bounded input and keep one disclosed review comment / Coverage is complete only when the whole compared diff fits in 120,000 characters and under 300 files, and guidance only when every policy file found is within 64 KiB",
-          "line": 513,
+          "line": 515,
           "definitions": [
             "ComparedFile",
             "DiffTally",
@@ -37557,7 +37557,7 @@
         },
         {
           "heading": "Story: Read the whole bounded input and keep one disclosed review comment / Each item carries one Slopbot review comment, found again only through the App's own actor, and echoed text is neutralized",
-          "line": 595,
+          "line": 597,
           "definitions": [
             "IssueComment",
             "CommentHistory",
@@ -37590,51 +37590,51 @@
       "references": [
         {
           "target": "./reviewCap.md",
-          "line": 10
+          "line": 12
         },
         {
           "target": "./routing.md",
-          "line": 20
-        },
-        {
-          "target": "./reviewLease.md",
-          "line": 21
-        },
-        {
-          "target": "./budgetBlocks.md",
           "line": 22
         },
         {
-          "target": "./jobQueue.md",
+          "target": "./reviewLease.md",
           "line": 23
         },
         {
-          "target": "./spendAlerts.md",
+          "target": "./budgetBlocks.md",
           "line": 24
         },
         {
+          "target": "./jobQueue.md",
+          "line": 25
+        },
+        {
+          "target": "./spendAlerts.md",
+          "line": 26
+        },
+        {
           "target": "./submissionFeeGate.md",
-          "line": 81
+          "line": 83
         },
         {
           "target": "../backend/intakeCap.md",
-          "line": 85
+          "line": 87
         },
         {
           "target": "./reviewCap.md",
-          "line": 126
+          "line": 128
         },
         {
           "target": "./jobQueue.md",
-          "line": 335
+          "line": 337
         },
         {
           "target": "./budgetBlocks.md",
-          "line": 336
+          "line": 338
         },
         {
           "target": "./closure.md",
-          "line": 528
+          "line": 530
         }
       ]
     },
@@ -38630,7 +38630,7 @@
     },
     {
       "path": "spec/slopbot/valueInference.md",
-      "sha256": "18d7ab8778534c98f79a55f1e3c879e69fdbb454ba4eb452bd6276692b0d0bc7",
+      "sha256": "294a3d4886ad9b3d7e42bdc2d44ddccb78f485b687c480f39b5ead42d1bbb94c",
       "module": "slopbot__valueInference",
       "stories": [
         {

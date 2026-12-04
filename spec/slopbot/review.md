@@ -1,8 +1,10 @@
 # Review attempts and provider recovery
 
 PRD section 5 (operator decision of 16 November 2026, replacing the
-Orbio-first order of 11 November) selects Surplus Claude Sonnet 5.5, then
-Surplus GPT-6.1 Terra, then Orbio Claude Sonnet 5.5 as the backstop. A
+Orbio-first order of 11 November) selects Surplus GPT-6.1 Sol, then
+Surplus GPT-6.1 Terra, then Orbio Claude Sonnet 5.5 as the backstop. Operator decision of 4 December 2026:
+the first step asks Surplus for GPT-6.1 Sol instead of Claude Sonnet 5.5,
+which Slopbot's Surplus calls answered with HTTP 404 from 2 December. A
 Surplus spending denial skips the remaining Surplus model and goes directly
 to Orbio; the review waits for the Surplus reset only when Orbio does not
 serve. Every Orbio failure, including exhausted credits, is an ordinary
@@ -40,7 +42,7 @@ left queued. The bound scope is the one the routing decision derived.
 import routing as R from "./routing"
 import repositoryScope as RS from "./repositoryScope"
 import reviewCap as C from "./reviewCap"
-type Provider = OrbioSonnet | SurplusSonnet | SurplusTerra
+type Provider = OrbioSonnet | SurplusSol | SurplusTerra
 type CallKind = Triage | Confirm
 type CallOutcome = CallOk | CallFailed | CallBudgetDenied
 type Category = NoFinding | Spam | Scam | LowQuality | OtherFinding
@@ -55,7 +57,7 @@ type Review = { status: ReviewStatus, bound: bool, scope: RS::Scope, kind: CallK
   confirmed: bool, uncertain: bool, now: int, retryAt: int, capAdmitted: bool, blocks: int }
 pure val closeConfidence = 90
 pure val noVerdict: Verdict = { category: NoFinding, confidence: 0, limitations: 0, grounded: false }
-pure val initial: Review = { status: Queued, bound: false, scope: RS::Unregistered, kind: Triage, provider: SurplusSonnet,
+pure val initial: Review = { status: Queued, bound: false, scope: RS::Unregistered, kind: Triage, provider: SurplusSol,
   calls: List(), attempts: 0, unreviewed: 0, rechecked: false, triage: noVerdict, second: noVerdict,
   confirmed: false, uncertain: false, now: 1, retryAt: 0, capAdmitted: false, blocks: 0 }
 pure def routeScope(route: R::Route): RS::Scope = if (route == R::SecurityReviewOnly) RS::SecurityOnly else RS::Contributor
@@ -66,7 +68,7 @@ pure def bindSource(r: Review, route: R::Route, source: SourceBinding): Review =
   else { ...r, status: Skipped, capAdmitted: false }
 pure def canStart(r: Review): bool = r.status == Queued and r.bound and r.capAdmitted
 pure def start(r: Review): Review =
-  { ...r, status: InFlight, kind: Triage, provider: SurplusSonnet, attempts: r.attempts + 1, triage: noVerdict,
+  { ...r, status: InFlight, kind: Triage, provider: SurplusSol, attempts: r.attempts + 1, triage: noVerdict,
     second: noVerdict, confirmed: false, uncertain: false, unreviewed: 0, rechecked: false }
 pure def canElapse(r: Review, seconds: int): bool = seconds > 0
 pure def elapse(r: Review, seconds: int): Review = { ...r, now: r.now + seconds }
@@ -193,7 +195,7 @@ The call row is written with the call kind, route step, provider, the
 model GitHub-visible attribution requires, the served model, the internal
 cost and a zero customer charge. A provider-reported amount is known. A
 missing or fractional receipt keeps the cost unknown, and an unknown cost
-never becomes zero. The route is Surplus Sonnet, Surplus Terra, then
+never becomes zero. The route is Surplus Sol, Surplus Terra, then
 Orbio Sonnet. A missing Surplus key skips both Surplus steps, and a
 missing Orbio key skips Orbio, without a call row and before the step's
 registry recheck. A failed call goes to
@@ -217,8 +219,8 @@ pure val noCall: CallRecord = { kind: Triage, provider: OrbioSonnet, outcome: Ca
   known: false, amount: 0, customerCharge: 0, verdict: noVerdict }
 pure def expectedModel(provider: Provider): str =
   if (provider == SurplusTerra) "gpt-6.1-terra"
-  else if (provider == OrbioSonnet) "anthropic/claude-sonnet-5.5" else "claude-sonnet-5.5"
-pure def nextProvider(p: Provider): Provider = if (p == SurplusSonnet) SurplusTerra else OrbioSonnet
+  else if (provider == OrbioSonnet) "anthropic/claude-sonnet-5.5" else "gpt-6.1-sol"
+pure def nextProvider(p: Provider): Provider = if (p == SurplusSol) SurplusTerra else OrbioSonnet
 pure def routeEnd(retryAt: int): ReviewStatus = if (retryAt > 0) BudgetBlocked else RetryableFailure
 pure def blocksAfter(r: Review): int = r.blocks + (if (routeEnd(r.retryAt) == BudgetBlocked) 1 else 0)
 pure def validVerdict(v: Verdict): bool = v.confidence >= 0 and v.confidence <= 100 and v.limitations >= 0
@@ -255,7 +257,7 @@ pure def sometimesOrbioServesAfterADenial(r: Review): bool =
 ### A closure needs a second, agreeing review, and limited coverage stays advisory
 
 A triage answer with a finding may start a separate confirmation route, the
-same route as triage from Surplus Sonnet, when the closure decision needs the
+same route as triage from Surplus Sol, when the closure decision needs the
 finding confirmed; a finding finished without confirmation is neither
 confirmed nor uncertain and stays advisory. An answered triage or confirmation
 verdict comes from a recorded successful call of that kind, confirmation keeps
@@ -280,7 +282,7 @@ pure def agrees(first: Verdict, second: Verdict): bool =
     and first.confidence >= closeConfidence and second.confidence >= closeConfidence
     and first.limitations == 0 and second.limitations == 0 and first.grounded and second.grounded
 pure def canStartConfirm(r: Review): bool = r.status == Answered and r.kind == Triage and hasFinding(r)
-pure def startConfirm(r: Review): Review = { ...r, status: InFlight, kind: Confirm, provider: SurplusSonnet, rechecked: false }
+pure def startConfirm(r: Review): Review = { ...r, status: InFlight, kind: Confirm, provider: SurplusSol, rechecked: false }
 pure def canFinish(r: Review, unreviewed: int): bool = r.status == Answered and unreviewed >= 0
 pure def finish(r: Review, unreviewed: int): Review =
   val confirmed = r.kind == Confirm and agrees(r.triage, r.second)
@@ -338,7 +340,7 @@ only decides whether a delivery may restart the review. While a budget
 block's reset time has not come, every delivery is refused without a
 claim. After the reset any delivery may restart it, and the block's resume
 is the delivery that does so when GitHub sends nothing. A restart begins
-again at Surplus Sonnet and keeps every earlier call row. The review counts
+again at Surplus Sol and keeps every earlier call row. The review counts
 the budget blocks it has met, so a review completed after a blocked
 attempt is told apart from one Orbio served after a denial. Limited and complete
 reviews are final for their revision and policy. A dead-lettered job has no
@@ -349,7 +351,7 @@ GitHub's next event.
 pure def canRetry(r: Review): bool =
   r.status == RetryableFailure or (r.status == BudgetBlocked and r.now >= r.retryAt)
 pure def retry(r: Review): Review =
-  { ...r, status: Queued, provider: SurplusSonnet, kind: Triage, retryAt: 0, rechecked: false, capAdmitted: false }
+  { ...r, status: Queued, provider: SurplusSol, kind: Triage, retryAt: 0, rechecked: false, capAdmitted: false }
 pure def stepBlockWaitsForReset(before: Review, after: Review): bool =
   (before.status == BudgetBlocked and after.status != BudgetBlocked) implies before.now >= before.retryAt
 pure def sometimesComplete(r: Review): bool = r.status == Complete and not(hasFinding(r))
@@ -357,7 +359,7 @@ pure def sometimesEnforceable(r: Review): bool = mayEnforce(r)
 pure def sometimesUncertain(r: Review): bool = r.status == Complete and r.uncertain and hasFinding(r)
 pure def sometimesLimited(r: Review): bool = r.status == Limited
 pure def sometimesSkipped(r: Review): bool = r.status == Skipped
-pure def sometimesBackup(r: Review): bool = r.provider == SurplusSonnet and r.status == InFlight
+pure def sometimesBackup(r: Review): bool = r.provider == SurplusSol and r.status == InFlight
 pure def sometimesProviderFailure(r: Review): bool = r.status == RetryableFailure and r.calls.length() > 0
 pure def sometimesRegistryStopped(r: Review): bool = r.status == RetryableFailure and r.calls.length() == 0
 pure def sometimesBudgetBlocked(r: Review): bool = r.status == BudgetBlocked
@@ -376,13 +378,13 @@ pure val okOrbio: CallRecord = { kind: Triage, provider: OrbioSonnet, outcome: C
 pure val failed: CallRecord = { ...okOrbio, outcome: CallFailed, servedModel: "", known: false, amount: 0, verdict: noVerdict }
 pure val callValues = Set(okOrbio, { ...okOrbio, verdict: noVerdict }, failed,
   { ...failed, outcome: CallBudgetDenied },
-  { ...okOrbio, provider: SurplusSonnet, servedModel: "claude-sonnet-5.5" },
-  { ...failed, provider: SurplusSonnet, outcome: CallBudgetDenied }, { ...failed, provider: SurplusSonnet },
+  { ...okOrbio, provider: SurplusSol, servedModel: "gpt-6.1-sol" },
+  { ...failed, provider: SurplusSol, outcome: CallBudgetDenied }, { ...failed, provider: SurplusSol },
   { ...okOrbio, provider: SurplusTerra, servedModel: "gpt-6.1-terra" }, { ...failed, provider: SurplusTerra },
   { ...failed, provider: SurplusTerra, outcome: CallBudgetDenied },
   { ...okOrbio, kind: Confirm }, { ...okOrbio, kind: Confirm, verdict: { ...sure, confidence: 60 } },
   { ...okOrbio, kind: Confirm, verdict: { ...sure, category: Scam } },
-  { ...okOrbio, kind: Confirm, provider: SurplusSonnet, servedModel: "claude-sonnet-5.5" },
+  { ...okOrbio, kind: Confirm, provider: SurplusSol, servedModel: "gpt-6.1-sol" },
   { ...failed, kind: Confirm })
 pure val unreviewedValues = Set(0, 2)
 pure val activeRegistry: RS::RegistryObservation = { lookup: RS::CurrentPath, registeredId: 1, observedId: 1,
@@ -420,13 +422,13 @@ pure val eval_witness_sometimesOrbioAfterADenial = (
   ("admitMonthly", false, 0, false, false, false, false),
   "start",
   ("recheckRegistry", activeRegistry),
-  ("recordCall", { ...failed, provider: SurplusSonnet, outcome: CallBudgetDenied }, 50))
+  ("recordCall", { ...failed, provider: SurplusSol, outcome: CallBudgetDenied }, 50))
 pure val eval_witness_sometimesOrbioServesAfterADenial = (
   ("bindSource", R::MayCloseReview, { requested: "r1", fetched: "r1", isolation: ApprovedIsolation }),
   ("admitMonthly", false, 0, false, false, false, false),
   "start",
   ("recheckRegistry", activeRegistry),
-  ("recordCall", { ...failed, provider: SurplusSonnet, outcome: CallBudgetDenied }, 50),
+  ("recordCall", { ...failed, provider: SurplusSol, outcome: CallBudgetDenied }, 50),
   ("recheckRegistry", activeRegistry),
   ("recordCall", okOrbio, 0))
 pure val eval_witness_sometimesProviderFailure = (
@@ -434,7 +436,7 @@ pure val eval_witness_sometimesProviderFailure = (
   ("admitMonthly", false, 0, false, false, false, false),
   "start",
   ("recheckRegistry", activeRegistry),
-  ("recordCall", { ...failed, provider: SurplusSonnet }, 0),
+  ("recordCall", { ...failed, provider: SurplusSol }, 0),
   "skipMissingCredential",
   "skipMissingCredential")
 pure val eval_witness_sometimesRestartSkippedByMonthlyCap = (
@@ -442,7 +444,7 @@ pure val eval_witness_sometimesRestartSkippedByMonthlyCap = (
   ("admitMonthly", false, 0, false, false, false, false),
   "start",
   ("recheckRegistry", activeRegistry),
-  ("recordCall", { ...failed, provider: SurplusSonnet }, 0),
+  ("recordCall", { ...failed, provider: SurplusSol }, 0),
   "skipMissingCredential",
   "skipMissingCredential",
   "retry",
@@ -452,55 +454,55 @@ pure val eval_witness_sometimesBudgetBlocked = (
   ("admitMonthly", false, 0, false, false, false, false),
   "start",
   ("recheckRegistry", activeRegistry),
-  ("recordCall", { ...failed, provider: SurplusSonnet, outcome: CallBudgetDenied }, 50),
+  ("recordCall", { ...failed, provider: SurplusSol, outcome: CallBudgetDenied }, 50),
   "skipMissingCredential")
 pure val eval_witness_sometimesRetriedAfterBlock = (
   ("bindSource", R::MayCloseReview, { requested: "r1", fetched: "r1", isolation: ApprovedIsolation }),
   ("admitMonthly", false, 0, false, false, false, false),
   "start",
   ("recheckRegistry", activeRegistry),
-  ("recordCall", { ...failed, provider: SurplusSonnet, outcome: CallBudgetDenied }, 50),
+  ("recordCall", { ...failed, provider: SurplusSol, outcome: CallBudgetDenied }, 50),
   "skipMissingCredential",
   ("elapse", 60),
   "retry",
   ("admitMonthly", true, 2000, false, false, false, false),
   "start",
   ("recheckRegistry", activeRegistry),
-  ("recordCall", { ...okOrbio, provider: SurplusSonnet, servedModel: "claude-sonnet-5.5", verdict: noVerdict }, 0),
+  ("recordCall", { ...okOrbio, provider: SurplusSol, servedModel: "gpt-6.1-sol", verdict: noVerdict }, 0),
   ("finish", 0))
 pure val eval_witness_sometimesComplete = (
   ("bindSource", R::MayCloseReview, { requested: "r1", fetched: "r1", isolation: ApprovedIsolation }),
   ("admitMonthly", false, 0, false, false, false, false),
   "start",
   ("recheckRegistry", activeRegistry),
-  ("recordCall", { ...okOrbio, provider: SurplusSonnet, servedModel: "claude-sonnet-5.5", verdict: noVerdict }, 0),
+  ("recordCall", { ...okOrbio, provider: SurplusSol, servedModel: "gpt-6.1-sol", verdict: noVerdict }, 0),
   ("finish", 0))
 pure val eval_witness_sometimesLimited = (
   ("bindSource", R::MayCloseReview, { requested: "r1", fetched: "r1", isolation: ApprovedIsolation }),
   ("admitMonthly", false, 0, false, false, false, false),
   "start",
   ("recheckRegistry", activeRegistry),
-  ("recordCall", { ...okOrbio, provider: SurplusSonnet, servedModel: "claude-sonnet-5.5", verdict: noVerdict }, 0),
+  ("recordCall", { ...okOrbio, provider: SurplusSol, servedModel: "gpt-6.1-sol", verdict: noVerdict }, 0),
   ("finish", 2))
 pure val eval_witness_sometimesEnforceable = (
   ("bindSource", R::MayCloseReview, { requested: "r1", fetched: "r1", isolation: ApprovedIsolation }),
   ("admitMonthly", false, 0, false, false, false, false),
   "start",
   ("recheckRegistry", activeRegistry),
-  ("recordCall", { ...okOrbio, provider: SurplusSonnet, servedModel: "claude-sonnet-5.5" }, 0),
+  ("recordCall", { ...okOrbio, provider: SurplusSol, servedModel: "gpt-6.1-sol" }, 0),
   "startConfirm",
   ("recheckRegistry", activeRegistry),
-  ("recordCall", { ...okOrbio, kind: Confirm, provider: SurplusSonnet, servedModel: "claude-sonnet-5.5" }, 0),
+  ("recordCall", { ...okOrbio, kind: Confirm, provider: SurplusSol, servedModel: "gpt-6.1-sol" }, 0),
   ("finish", 0))
 pure val eval_witness_sometimesUncertain = (
   ("bindSource", R::MayCloseReview, { requested: "r1", fetched: "r1", isolation: ApprovedIsolation }),
   ("admitMonthly", false, 0, false, false, false, false),
   "start",
   ("recheckRegistry", activeRegistry),
-  ("recordCall", { ...okOrbio, provider: SurplusSonnet, servedModel: "claude-sonnet-5.5" }, 0),
+  ("recordCall", { ...okOrbio, provider: SurplusSol, servedModel: "gpt-6.1-sol" }, 0),
   "startConfirm",
   ("recheckRegistry", activeRegistry),
-  ("recordCall", { ...okOrbio, kind: Confirm, provider: SurplusSonnet, servedModel: "claude-sonnet-5.5", verdict: { ...sure, confidence: 60 } }, 0),
+  ("recordCall", { ...okOrbio, kind: Confirm, provider: SurplusSol, servedModel: "gpt-6.1-sol", verdict: { ...sure, confidence: 60 } }, 0),
   ("finish", 0))
 ```
 
