@@ -187,7 +187,7 @@ export function wantedReadOf(project: Pick<ShownProject, "id" | "status" | "reco
   return { read, issues: wantedListed(read).flatMap(({ url }) => byUrl.get(url) ?? []) };
 }
 
-/** The project with this month's pool amount as its cap. @throws {RangeError} */
+/** @throws {RangeError} */
 function withMonthAmount(project: ShownProject, funding: PoolFunding): ShownProject {
   const month = fromAmount(funding.facts.amount);
   return { ...project, reward: { ...project.reward, monthlyCapMinor: month, monthlyCapDisplay: formatRewardMinor(month, project.rewardAsset), cycleCaps: [] } };
