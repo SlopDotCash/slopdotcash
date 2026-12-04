@@ -86,7 +86,7 @@ effect function call(scenario: Scenario, method: "GET" | "POST" | "DELETE", path
   const request = body === undefined ? base : HttpClientRequest.bodyText(base, body, "application/json")
   provide outboundVia(fetcher) {
     const response = try HttpClient.execute(request)
-    return { status: response.status, type: response.headers["content-type"], cache: response.headers["cache-control"], text: try response.text, calls: log.calls, ids: log.ids }
+    return { status: response.status, type: response.headers["content-type"], cache: response.headers["cache-control"], allow: response.headers["allow"], text: try response.text, calls: log.calls, ids: log.ids }
   }
 }
 
@@ -158,7 +158,7 @@ layer(webCrypto, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
     })
     try same({
       health: { status: health.status, type: health.type, body: parsedJson(health.text)?.value },
-      other: { ...shown(other), calls: other.calls },
+      other: { ...shown(other), allow: other.allow, calls: other.calls },
       extra: { ...shown(extra), calls: extra.calls },
       mismatch: { ...shown(mismatch), calls: mismatch.calls },
       empty: { ...shown(empty), calls: empty.calls },
@@ -174,7 +174,7 @@ layer(webCrypto, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
       leaked: { ...shown(leaked), calls: leaked.calls },
     }, {
       health: { status: 200, type: "application/json", body: { service: "vetting-sandbox", ok: true, revision: release.SLOP_RELEASE_SHA, imageSha256: release.RUNNER_IMAGE_SHA256 } },
-      other: { status: 405, type: "text/plain;charset=UTF-8", cache: undefined, text: "Method not allowed", calls: [] },
+      other: { status: 405, type: "text/plain;charset=UTF-8", cache: undefined, allow: "POST", text: "Method not allowed", calls: [] },
       extra: { status: 400, type: "text/plain;charset=UTF-8", cache: undefined, text: "Invalid artifact request", calls: [] },
       mismatch: { status: 400, type: "text/plain;charset=UTF-8", cache: undefined, text: "Invalid artifact request", calls: [] },
       empty: { status: 400, type: "text/plain;charset=UTF-8", cache: undefined, text: "Invalid artifact request", calls: [] },
