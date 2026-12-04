@@ -146,3 +146,43 @@ pure val checkedEpochValues = Set(1, 2)
 pure val minutesValues = Set(1, 15)
 pure val snapshotValues = Set({ ...C::staff, epoch: 2 }, { ...C::staff, epoch: 3, technical: List(3) })
 ```
+
+## Story: Read my own Inbox from a script with a personal read key
+
+> As a program reviewer, I want a key a script of mine can use to read the
+> reports and cases my account can already read, so that I do not have to
+> sign in on the website every hour.
+
+### A read key reads only what its account reads, on two GET routes, and nothing else
+
+A signed-in member creates, sees or revokes their own key at
+`/api/v1/security-read-key` (GET, POST, DELETE, website session only;
+`apps/security/src/readKey/routes.vibe`, operator decision of
+25 November 2026). The key is `slop_sr_` and 43 base64url characters, shown
+once at creation; only its SHA-256 is stored. An account has at most one key
+in use: creating one revokes the old one, and revoking leaves none. A request
+that carries no website session may send `Authorization: Bearer <key>`, and
+it is then read as the key's account only when the method is GET, the path is
+the list or one record of `security-cases` or `security-submissions`, the key
+is in use and the account is not closed. Every other route, every write and
+every other method ignores the header. The key confers no role of its own:
+what it reads is what that account reads under the read authorization rule
+above, audited the same way. Its last use is recorded at most once an hour.
+
+```quint
+type KeyMethod = KeyGet | KeyPost | KeyDelete
+type KeyRoute = CasesRoute | SubmissionsRoute | OtherRoute
+type KeyRequest = { keyMethod: KeyMethod, keyRoute: KeyRoute, pathParts: int, keyInUse: bool, accountClosed: bool }
+pure def keyActsAsAccount(r: KeyRequest): bool =
+  r.keyMethod == KeyGet and (r.keyRoute == CasesRoute or r.keyRoute == SubmissionsRoute)
+    and r.pathParts >= 1 and r.pathParts <= 2 and r.keyInUse and not(r.accountClosed)
+pure def lawKeyNeverWrites(r: KeyRequest): bool = r.keyMethod != KeyGet implies not(keyActsAsAccount(r))
+pure def lawKeyOnlyOnInboxReads(r: KeyRequest): bool = r.keyRoute == OtherRoute implies not(keyActsAsAccount(r))
+pure def lawRevokedOrClosedKeyReadsNothing(r: KeyRequest): bool =
+  (not(r.keyInUse) or r.accountClosed) implies not(keyActsAsAccount(r))
+pure def lawDeeperPathIgnoresKey(r: KeyRequest): bool = r.pathParts > 2 implies not(keyActsAsAccount(r))
+pure val keyRequest: KeyRequest = { keyMethod: KeyGet, keyRoute: CasesRoute, pathParts: 1, keyInUse: true, accountClosed: false }
+pure val rValues = Set(keyRequest, { ...keyRequest, keyMethod: KeyPost }, { ...keyRequest, keyMethod: KeyDelete },
+  { ...keyRequest, keyRoute: SubmissionsRoute, pathParts: 2 }, { ...keyRequest, keyRoute: OtherRoute },
+  { ...keyRequest, pathParts: 3 }, { ...keyRequest, keyInUse: false }, { ...keyRequest, accountClosed: true })
+```

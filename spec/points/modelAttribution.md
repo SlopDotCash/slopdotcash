@@ -99,6 +99,28 @@ pure val cValues = Set({ serverRun: "srv_1", clientRun: "run_1", login: "ada", d
   { serverRun: "", clientRun: "run_1", login: "ada", digest: "e" }, { serverRun: "srv_1", clientRun: "run_1", login: "ada", digest: "" })
 ```
 
+### The 15% trace bonus counts only for work before 1 December 2026
+
+The private-trace bonus of the rule above (1,500 basis points of the work
+unit) applies only to work that occurred before 2026-12-01T00:00:00Z
+(`evidenceBonusRetiredAt` and `legacyEvidenceBonus` in
+`apps/points/src/score/facts.vibe`; PRD section 4). From that instant a
+qualifying uploaded trace doubles its author's own accepted-work Points under
+the [journal](./journal.md) rule instead, so the same work never earns both.
+Work before that instant keeps its bonus in every later collection.
+
+```quint
+pure val bonusRetiredMonth = 202612
+pure def legacyTraceBonus(traced: bool, occurredMonth: int): int = if (traced and occurredMonth < bonusRetiredMonth) 1500 else 0
+pure def lawNoTraceBonusFromDecember(traced: bool, occurredMonth: int): bool =
+  occurredMonth >= bonusRetiredMonth implies legacyTraceBonus(traced, occurredMonth) == 0
+pure def lawUntracedEarnsNoTraceBonus(occurredMonth: int): bool = legacyTraceBonus(false, occurredMonth) == 0
+pure def lawEarlierTracedWorkKeepsBonus(occurredMonth: int): bool =
+  occurredMonth < bonusRetiredMonth implies legacyTraceBonus(true, occurredMonth) == 1500
+pure val tracedValues = Set(true, false)
+pure val occurredMonthValues = Set(202610, 202611, 202612, 202701)
+```
+
 ### Attribution never changes Points, rank, share or payment
 
 The published work item carries the status and the exact identifiers next to

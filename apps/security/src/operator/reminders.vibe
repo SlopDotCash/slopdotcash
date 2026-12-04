@@ -1,4 +1,4 @@
-// spec/security/reportNotices.md, "Routing saves one private case notice per eligible technical recipient"
+// spec/security/reportNotices.md, "Each ISO week a project with reports undecided 7+ days sends its reviewers one Inbox notice"
 import { isoAt } from "@repo/platform/clock"
 import { D1, sql } from "@repo/platform/d1"
 import type { SecurityQueueProject } from "../client/operator.vibe"

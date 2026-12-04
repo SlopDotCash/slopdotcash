@@ -173,8 +173,10 @@ finalized `Resolved` event, accepted, finalized, resolved, kept to this fee
 wallet and in the asset asked, so a refunded or reclaimed deposit, one not
 yet resolved and kept SLOP, which goes to the burn address, never count. It
 is keyed by its deposit, counted once, in the network's USDC, at its
-resolution time, and only from the activation instant. Only Base and
-Robinhood Chain have the contract, so the Ethereum and Solana legs read none.
+resolution time, and only from the activation instant. Base, Robinhood
+Chain and Solana have the contract (`escrowNetworks` in
+`apps/fees/src/buyback/income.vibe`; Solana's program from 26 November
+2026), so only the Ethereum leg reads none.
 
 ```quint
 pure def entryFor(s: FeeFlow, feeReceipt: int): FeeEntry =

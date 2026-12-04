@@ -515,3 +515,38 @@ pure val eval_witness_sometimesUnverifiableKeepsCase = (
 pure val eval_witness_sometimesDirectReceived = (
   ("receiveDirect", githubFirstReceipt, { ghsa: 3, repository: 1, reporter: 1 }, 1))
 ```
+
+## Story: Remind a program's reviewers of reports left waiting
+
+> As the operator, I want a program's reviewers reminded once a week of
+> reports that have waited a week for a decision, so that a quiet owner does
+> not leave reporters waiting without anyone noticing.
+
+### Each ISO week a project with reports undecided 7+ days sends its reviewers one Inbox notice
+
+Each run of the keyed security queue job
+([screening](./screening.md), `apps/security/src/operator/reminders.vibe`,
+operator decision of 25 November 2026) reads, per project, the open reports
+that have waited more than seven days for a decision. A project with at least
+one writes one Inbox notice to each reviewer, keyed
+`security-queue:<project>:<ISO week>` per recipient, so a project's reviewers
+get at most one reminder a week however often the job runs. Its reviewers are
+the program's technical approvers; a project with none names its steward, or,
+for an organization's project, the account that listed it. The notice says
+how many reports have waited and when the oldest arrived, links to `/inbox`,
+and carries no report text, reporter or amount. It goes to the Inbox only. A
+write that fails is logged and skipped; it never stops the queue job.
+
+```quint
+type ReminderRun = { waitingOver7Days: int, alreadySentThisWeek: bool }
+pure def remindersWritten(week: ReminderRun, reviewers: int): int =
+  if (week.waitingOver7Days < 1 or week.alreadySentThisWeek) 0 else reviewers
+pure def lawNoReminderWithoutWaitingReports(reviewers: int): bool =
+  remindersWritten({ waitingOver7Days: 0, alreadySentThisWeek: false }, reviewers) == 0
+pure def lawOneReminderPerWeek(week: ReminderRun, reviewers: int): bool =
+  week.alreadySentThisWeek implies remindersWritten(week, reviewers) == 0
+pure def lawEachReviewerOnce(week: ReminderRun, reviewers: int): bool = reviewers >= 0 implies remindersWritten(week, reviewers) <= reviewers
+pure val weekValues = Set({ waitingOver7Days: 0, alreadySentThisWeek: false }, { waitingOver7Days: 3, alreadySentThisWeek: false },
+  { waitingOver7Days: 3, alreadySentThisWeek: true })
+pure val reviewersValues = Set(0, 1, 3)
+```
