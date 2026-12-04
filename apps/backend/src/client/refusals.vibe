@@ -1038,9 +1038,13 @@ export const identityPostV1OauthPoll = {
   },
 } as const
 
+const assertionBearerChallenge = 'Bearer realm="slop.cash"'
+const assertionBearerRejected = `${assertionBearerChallenge}, error="invalid_token"`
+
 export const identityPostV1AssertionsConsume = {
   ...withHttpsRequiredNoStore,
-  unauthorizedIdentityAssertionIsInvalid: { status: 401, error: "unauthorized", message: "Identity assertion is invalid", headers: jsonNoStore },
+  unauthorizedIdentityAssertionMissing: { status: 401, error: "unauthorized", message: "Identity assertion is invalid", headers: { ...jsonNoStore, "www-authenticate": assertionBearerChallenge } },
+  unauthorizedIdentityAssertionIsInvalid: { status: 401, error: "unauthorized", message: "Identity assertion is invalid", headers: { ...jsonNoStore, "www-authenticate": assertionBearerRejected } },
   invalidRequestInvalidAssertionAudience: { status: 400, error: "invalid_request", message: "Invalid assertion audience", headers: jsonNoStore },
-  unauthorizedIdentityAssertionIsInvalidUsedOrExpired: { status: 401, error: "unauthorized", message: "Identity assertion is invalid, used, or expired", headers: jsonNoStore },
+  unauthorizedIdentityAssertionIsInvalidUsedOrExpired: { status: 401, error: "unauthorized", message: "Identity assertion is invalid, used, or expired", headers: { ...jsonNoStore, "www-authenticate": assertionBearerRejected } },
 } as const

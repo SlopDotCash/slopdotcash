@@ -1,6 +1,6 @@
 // spec/backend/identity.md, "A flow starts pending, carries its audience and mode, and expires after five minutes"; spec/backend/identity.md, "A website flow belongs to the browser that started it"; spec/backend/identity.md, "At most one poll receives the flow's identity"; spec/backend/local.md, "A handoff binds one actor, exact loopback origin and environment"
 import type { RateLimit } from "@repo/platform/bindings"
-import { Refused, bytesBody, json, refuse } from "@repo/platform/http"
+import { Refused, bytesBody, json } from "@repo/platform/http"
 import { type PollOutcome, type RateScope, Rejected, flowLifetime, websiteFlow } from "../../gen/backend__identity.effect.vibe"
 import { identityPostV1AssertionsConsume as bodyRows, identityPostV1LocalStart as localStartRows, identityPostV1OauthPoll as pollRows, identityPostV1OauthStart as startRows } from "../client/refusals.vibe"
 import { localFlowId, localFlowOrigin, returnOriginOf } from "../local/origin.vibe"
@@ -19,6 +19,7 @@ interface Row {
   readonly status: number
   readonly error: string
   readonly message: string
+  readonly headers?: Readonly<Record<string, string>>
 }
 
 export const flowShape = /^flow_[A-Za-z0-9_-]{20,64}$/u
@@ -54,7 +55,7 @@ export effect function browserBound(flow: FlowRow) {
 }
 
 export function refusedBy(row: Row) {
-  return refuse(row.status, row.error, row.message)
+  return new Refused({ status: row.status, code: row.error, message: row.message, ...row.headers === undefined ? {} : { headers: row.headers } })
 }
 
 export function bare(row: { readonly status: number; readonly error: string }) {

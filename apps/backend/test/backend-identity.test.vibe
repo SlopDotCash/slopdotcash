@@ -147,9 +147,12 @@ effect function callback(url: string, state: string, binding: string) {
   return try call(url, { headers: cookies(state === "" ? "" : `__Host-slop_oauth_state=${state}`, binding) })
 }
 
-effect function consume(assertion: unknown, audience: string, origin = internal) {
-  const answer = try call(`${origin}/v1/assertions/consume`, { json: { audience }, headers: { authorization: `Bearer ${String(assertion)}` } })
-  return [answer.status, answer.body]
+const assertionChallenge = 'Bearer realm="slop.cash"'
+const assertionRejected = `${assertionChallenge}, error="invalid_token"`
+
+effect function consume(assertion: unknown, audience: string, origin = internal, authorization = `Bearer ${String(assertion)}`) {
+  const answer = try call(`${origin}/v1/assertions/consume`, { json: { audience }, headers: authorization === "" ? {} : { authorization } })
+  return [answer.status, answer.body, answer.headers["www-authenticate"]]
 }
 
 function diagnosticsIn(logs: ReadonlyArray<IdentityLog>) {
@@ -210,6 +213,8 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
       try consume(assertion, "private-trace-api"),
       try consume(assertion, "slop-points-web"),
       try consume(assertion, "slop-points-web"),
+      try consume("", "slop-points-web", internal, "Bearer slop_assert_v1_malformed"),
+      try consume("", "slop-points-web", internal, ""),
     ]
 
     const cli = try begin("/v1/oauth/start", { audience: "private-trace-api" }, { "cf-connecting-ip": "198.51.100.2" })
@@ -245,14 +250,16 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
       issued: [200, "SlopIdentity", true],
       reissued: [410, { error: "flow_consumed", message: "Identity flow was already consumed" }],
       consumption: [
-        [404, { error: "not_found" }],
-        [401, { error: "unauthorized", message: "Identity assertion is invalid, used, or expired" }],
-        [200, { githubActorId: "7", githubLogin: "octo", audience: "slop-points-web", githubNodeId: "U_octo" }],
-        [401, { error: "unauthorized", message: "Identity assertion is invalid, used, or expired" }],
+        [404, { error: "not_found" }, undefined],
+        [401, { error: "unauthorized", message: "Identity assertion is invalid, used, or expired" }, assertionRejected],
+        [200, { githubActorId: "7", githubLogin: "octo", audience: "slop-points-web", githubNodeId: "U_octo" }, undefined],
+        [401, { error: "unauthorized", message: "Identity assertion is invalid, used, or expired" }, assertionRejected],
+        [401, { error: "unauthorized", message: "Identity assertion is invalid" }, assertionRejected],
+        [401, { error: "unauthorized", message: "Identity assertion is invalid" }, assertionChallenge],
       ],
       bound: [true, [403, { error: "browser_mismatch", message: "This sign-in belongs to another browser" }], "", `__Host-slop_oauth_bind_${web.flow.flowId}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=None`],
       cli: [201, undefined, 200, 200],
-      cliConsumed: [200, { githubActorId: "7", githubLogin: "octo", audience: "private-trace-api", githubNodeId: "U_octo" }],
+      cliConsumed: [200, { githubActorId: "7", githubLogin: "octo", audience: "private-trace-api", githubNodeId: "U_octo" }, undefined],
       stored: [{ status: "assertion_issued", encrypted_pkce_verifier: null, github_actor_id: "7", github_login: "octo", github_node_id: "U_octo" }],
       diagnostics: [],
     })

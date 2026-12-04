@@ -124,7 +124,9 @@ effect function consumeAssertion() {
   if (refused !== undefined) return refused
   const request = try HttpServerRequest.HttpServerRequest
   if (new URL(request.originalUrl).host !== identityInternalHost) return bare(consumeRows.notFoundNoStore)
-  const token = bearerAssertion.exec(request.headers.authorization ?? "")?.[1]
+  const authorization = request.headers.authorization ?? ""
+  if (authorization === "") throw refusedBy(consumeRows.unauthorizedIdentityAssertionMissing)
+  const token = bearerAssertion.exec(authorization)?.[1]
   if (token === undefined) throw refusedBy(consumeRows.unauthorizedIdentityAssertionIsInvalid)
   const body = try readJson()
   const audience = body.audience
