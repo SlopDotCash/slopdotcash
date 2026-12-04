@@ -366,6 +366,7 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
       try call(importUrl, { origin: site, cookie: "7", json: producedBy(envelope(7), "codex-subscription", "openai") }),
     ]
     const refusedRows = try count(journal)
+    const wrongMethod = try call(importUrl, { method: "GET" })
     const imported = try call(importUrl, { origin: site, cookie: "7", json: envelope(7) })
     const repeated = try call(importUrl, { origin: site, cookie: "7", json: envelope(7) })
     const repeatedRows = try count(journal)
@@ -380,6 +381,7 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     try same({
       steps: steps.map((answer) => [answer.status, answer.text]),
       refusedRows,
+      wrongMethod: [wrongMethod.status, wrongMethod.headers["allow"], wrongMethod.text],
       imported: [imported.status, imported.headers["cache-control"], typeof receipt.recordDigest, receipt.sequence],
       repeated: [repeated.status, repeated.body, repeatedRows],
       configured: [configured.status, (configured.body as { readonly sequence?: unknown }).sequence],
@@ -398,6 +400,7 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
         [409, '{"error":"assessment_not_published"}'],
       ],
       refusedRows: 0,
+      wrongMethod: [405, "POST", '{"error":"method_not_allowed"}'],
       imported: [200, "private, no-store", "string", 1],
       repeated: [200, imported.body, 1],
       configured: [200, 2],

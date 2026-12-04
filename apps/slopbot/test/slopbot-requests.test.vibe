@@ -201,7 +201,7 @@ function patchedCommit(number: number) {
   }
 }
 
-effect function inbox(options: { readonly as?: string; readonly expected?: string; readonly query?: string; readonly method?: string } = {}) {
+effect function inbox(options: { readonly as?: string; readonly expected?: string; readonly query?: string; readonly method?: string; readonly withAllow?: boolean } = {}) {
   const { env } = try Journey
   const headers: Record<string, string> = {}
   if (options.as !== undefined) headers.cookie = `__Host-slop_points=${tokenOf(options.as)}`
@@ -211,7 +211,8 @@ effect function inbox(options: { readonly as?: string; readonly expected?: strin
   const text = try promise(() => response.text())
   const body: unknown = text === "" ? null : try orDie(Effect.try(() => JSON.parse(text) as unknown))
   const error = typeof body === "object" && body !== null && "error" in body ? body.error : undefined
-  return { status: response.status, cache: response.headers.get("cache-control"), body: error === undefined ? body : { error } }
+  const answer = { status: response.status, cache: response.headers.get("cache-control"), body: error === undefined ? body : { error } }
+  return options.withAllow === true ? { ...answer, allow: response.headers.get("allow") } : answer
 }
 
 layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
@@ -360,7 +361,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const changedActor = try inbox({ as: maintainer.githubId, expected: reader.githubId, query: scoped })
     const badCursor = try inbox({ as: maintainer.githubId, query: `${scoped}&after=not-a-page` })
     const badProject = try inbox({ as: maintainer.githubId, query: "?project=Not%20a%20project" })
-    const otherMethod = try inbox({ as: maintainer.githubId, method: "DELETE" })
+    const otherMethod = try inbox({ as: maintainer.githubId, method: "DELETE", withAllow: true })
     try batch([
       ...requested("ia-4", 15, "2026-11-03T02:00:00.000Z"),
       sql`INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, outcome, retry_at, updated_at, attempts, incomplete_since)
@@ -389,7 +390,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       changedActor: { status: 403, cache: "private, no-store", body: { error: "actor_changed" } },
       badCursor: { status: 400, cache: "private, no-store", body: { error: "invalid_cursor" } },
       badProject: { status: 400, cache: "private, no-store", body: { error: "invalid_project" } },
-      otherMethod: { status: 405, cache: "private, no-store", body: { error: "method_not_allowed" } },
+      otherMethod: { status: 405, cache: "private, no-store", body: { error: "method_not_allowed" }, allow: "GET, HEAD" },
       completed: { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [], next: null } },
       exhausted: "AttemptsExhausted",
       exhaustedShown: { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [{ ...item, pullRequest: 17, since: "2026-11-03T03:00:10.000Z", retryAt: null }], next: null } },

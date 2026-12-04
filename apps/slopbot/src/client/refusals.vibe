@@ -28,7 +28,7 @@ export const getNotificationsIncompleteAssessments = {
   projectChanged: { status: 503, error: "project_changed", headers: jsonPrivateNoStore },
   internalError: { status: 500, error: "internal_error", headers: jsonPrivateNoStore },
   otherMethods: {
-    methodNotAllowed: { status: 405, error: "method_not_allowed", headers: jsonPrivateNoStore },
+    methodNotAllowed: { status: 405, error: "method_not_allowed", headers: { ...jsonPrivateNoStore, allow: "GET, HEAD" } },
   },
 } as const
 
@@ -40,7 +40,7 @@ export const postSlopbotValueImport = {
   invalidRequest: { status: 400, error: "invalid_request", headers: jsonPrivateNoStorePlain },
   assessmentNotPublished: { status: 409, error: "assessment_not_published", headers: jsonPrivateNoStorePlain },
   otherMethods: {
-    methodNotAllowedPrivateNoStore: { status: 405, error: "method_not_allowed", headers: jsonPrivateNoStorePlain },
+    methodNotAllowedPrivateNoStore: { status: 405, error: "method_not_allowed", headers: { ...jsonPrivateNoStorePlain, allow: "POST" } },
   },
 } as const
 
