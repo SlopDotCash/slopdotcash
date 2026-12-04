@@ -124,6 +124,8 @@
   "packageManager": "pnpm@10.24.0",
   "exports": {
     "./alchemy": "./vibestack/alchemy.ts",
+    "./emulate": "./vibestack/emulate/index.ts",
+    "./qa": "./vibestack/qa/index.ts",
     "./chromium": "./vibestack/chromium.ts",
     "./config": "./vibestack/config.ts",
     "./formal": "./vibestack/formal.ts",
@@ -142,6 +144,8 @@
   "publishConfig": {
     "exports": {
       "./alchemy": "./dist/alchemy.js",
+      "./emulate": "./dist/emulate/index.js",
+      "./qa": "./dist/qa/index.js",
       "./chromium": "./dist/chromium.js",
       "./config": "./dist/config.js",
       "./formal": "./dist/formal.js",

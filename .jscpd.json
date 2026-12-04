@@ -3,6 +3,7 @@
   "formatsExts": { "typescript": ["ts", "mts", "vibe", "vibex"] },
   "ignore": [
     ".worktrees/**",
+    ".muse/worktrees/**",
     "vibestack/examples/**",
     "prototype/**",
     "**/test/fixtures/**",

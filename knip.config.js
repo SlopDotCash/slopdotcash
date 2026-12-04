@@ -229,6 +229,7 @@ export default {
         "vibestack/lsc-worker.ts",
         "vibestack/conform-worker.ts",
         "vibestack/machine.ts",
+        "vibestack/{emulate,qa}/index.ts",
         "vibestack/*/test/*.test.ts",
         "vibestack/testing/test/fixture/*/src/*.{schema,contract}.{ts,vibe}"
       ],

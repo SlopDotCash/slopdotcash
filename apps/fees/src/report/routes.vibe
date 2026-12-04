@@ -4,7 +4,7 @@ import { RowMismatch, rows, sql } from "@repo/platform/d1"
 import { isoAt, millisOf } from "@repo/platform/clock"
 import { Refused, handle, handleRaw, json } from "@repo/platform/http"
 import { Roles } from "@repo/platform/roles"
-import { type BridgeOutcome, type ClaimTotal, type JournalRecord, type LegTotal, type RecordKind, type RecordState, type StateCount, type TokenTotal, feeReport, recentLimit, reportAccess, reportDayMs, reportRoutes } from "../../gen/fees__feeReport.effect.vibe"
+import { type BridgeOutcome, type ClaimTotal, type JournalRecord, type LegTotal, type RecordKind, type RecordState, Schemas, type StateCount, type TokenTotal, feeReport, recentLimit, reportAccess, reportDayMs, reportRoutes } from "../../gen/fees__feeReport.effect.vibe"
 import type { Network } from "../../gen/fees__runtime.effect.vibe"
 import { amountOf as limbsOf } from "../buyback/codec.vibe"
 import { amountOf } from "../journal/codec.vibe"
@@ -69,6 +69,9 @@ effect function recordOf(row: Row) {
   const state = recordStates[row.state]
   const network = networkNamed(row.network)
   if (kind === undefined || state === undefined || network === undefined) throw new RowMismatch({ text: label, issue: "kind, state or network is not one the journal holds" })
+  const signedBytes = Schema.decodeUnknownEffect(Schemas.SecretSignedBytes)("") catch effect () => {
+    throw new RowMismatch({ text: label, issue: "signed bytes secret could not be decoded" })
+  }
   return {
     id: row.seq,
     kind,
@@ -88,7 +91,7 @@ effect function recordOf(row: Row) {
     feeWallet: row.fee_wallet,
     projectId: row.project_id ?? "",
     vault: row.vault ?? "",
-    signedBytes: "",
+    signedBytes,
   } satisfies JournalRecord
 }
 

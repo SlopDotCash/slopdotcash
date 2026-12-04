@@ -17,7 +17,7 @@
     "!vibestack/selftest.ts",
     "!vibestack/remote-cache.ts",
     "!vibestack/proof/lib.dfy",
-    "!vibestack/{testing,stories,design,remote}/test/**",
+    "!vibestack/{testing,stories,design,remote,emulate,qa}/test/**",
     ".cache/toolchain.json"
   ],
   "tasks": {
@@ -124,7 +124,7 @@
         "vibestack/**",
         "!vibestack/selftest.ts",
         "!vibestack/selftests/**",
-        "!vibestack/{testing,stories,design,remote}/test/**",
+        "!vibestack/{testing,stories,design,remote,emulate,qa}/test/**",
         "!vibestack/fixtures/**",
         "!vibestack/examples/**",
         "!**/{node_modules,dist,.vibe,.cache,.spec-cache,.turbo,.alchemy,.wrangler,generated,storybook-static}/**",
@@ -285,6 +285,7 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "!.claude/worktrees/**",
+        "!.muse/worktrees/**",
         "!.worktrees/**",
         "!**/{node_modules,dist,.vibe,.cache,.spec-cache,.turbo,.alchemy,.wrangler,generated,storybook-static,__traces__}/**",
         "!{apps,packages,vibestack/studio,vibestack/examples}/**/gen/**"
@@ -297,7 +298,7 @@
         "!vibestack/selftest.ts",
         "!vibestack/selftests/{docs,tools}.ts",
         "!vibestack/{studio,fixtures}/**",
-        "!vibestack/{testing,stories,design,remote}/test/**",
+        "!vibestack/{testing,stories,design,remote,emulate,qa}/test/**",
         "!**/{node_modules,dist,.vibe,.cache,.spec-cache,.turbo,.alchemy,.wrangler,generated,storybook-static,__traces__}/**",
         "!**/.DS_Store",
         "!{apps,packages,vibestack/studio,vibestack/examples}/**/gen/**",
@@ -364,6 +365,7 @@
       "inputs": [
         "**/*.css",
         "!.claude/**",
+        "!.muse/worktrees/**",
         "!**/{node_modules,dist,.vibe,.cache,.spec-cache,.turbo,.alchemy,.wrangler,generated,storybook-static}/**",
         "!**/.DS_Store",
         "!{apps,packages,vibestack/studio}/**/gen/**",
