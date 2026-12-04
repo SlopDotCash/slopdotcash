@@ -1,0 +1,49 @@
+// spec/points/journal.md, "Public totals are views of the latest revisions, with penalties bounded by the month's credit"; spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"
+import { describe, expect, it } from "vitest";
+import { type JournalRows, standingHistory, standingRows } from "../src/screens/points/standings.ts";
+
+const alice = { id: "U_alice", login: "alice" };
+const bob = { id: "U_bob", login: "bob" };
+const at = "2026-11-10T00:00:00.000Z";
+const row = (key: string, category: string, amount: number, extra: Record<string, unknown> = {}, actor = alice) => ({
+  recordedAt: at,
+  award: { key, actor, projectId: "slop", category, amount, occurredAt: at, ...extra },
+});
+const points = (revisions: unknown[]) =>
+  standingRows(standingHistory({ generatedAt: at, revisions } as unknown as JournalRows), "lifetime", Date.parse(at)).map((r) => [r.actor.login, r.points]);
+
+describe("slop333 standings counted totals", () => {
+  it("a review with a positive evaluated award for the same pull request counts once (spec/points/journal.md, \"Public totals are views of the latest revisions, with penalties bounded by the month's credit\")", () => {
+    expect(points([
+      row("k-review", "substantive-review", 30, { sourceId: "PRR_1", sourceUrl: "https://github.com/SlopDotCash/slopdotcash/pull/1#pullrequestreview-1", workUnitId: "wu-r1", provisional: false }),
+      row("k-eval", "evaluated-contribution", 60, { sourceId: "eval-1", sourceUrl: "https://github.com/SlopDotCash/slopdotcash/pull/1#pullrequestreview-1", workUnitId: "wu-e1", provisional: false }),
+    ])).toEqual([["alice", 60]]);
+  });
+
+  it("two reviews of one pull request count once at the highest amount (spec/points/journal.md, \"Public totals are views of the latest revisions, with penalties bounded by the month's credit\")", () => {
+    expect(points([
+      row("k-r1", "substantive-review", 30, { sourceId: "PRR_1", sourceUrl: "https://github.com/SlopDotCash/slopdotcash/pull/1#pullrequestreview-1", workUnitId: "wu-r1", provisional: false }),
+      row("k-r2", "substantive-review", 20, { sourceId: "PRR_2", sourceUrl: "https://github.com/SlopDotCash/slopdotcash/pull/1#pullrequestreview-2", workUnitId: "wu-r2", provisional: false }),
+    ])).toEqual([["alice", 30]]);
+  });
+
+  it("a review and an evaluated award for different pull requests both count (spec/points/journal.md, \"Public totals are views of the latest revisions, with penalties bounded by the month's credit\")", () => {
+    expect(points([
+      row("k-review", "substantive-review", 30, { sourceId: "PRR_1", sourceUrl: "https://github.com/SlopDotCash/slopdotcash/pull/1#pullrequestreview-1", workUnitId: "wu-r1", provisional: false }),
+      row("k-eval", "evaluated-contribution", 60, { sourceId: "eval-2", sourceUrl: "https://github.com/SlopDotCash/slopdotcash/pull/2#pullrequestreview-9", workUnitId: "wu-e2", provisional: false }),
+    ])).toEqual([["alice", 90]]);
+  });
+
+  it("ordinary awards, penalties and revisions keep their totals (spec/points/journal.md, \"Public totals are views of the latest revisions, with penalties bounded by the month's credit\")", () => {
+    expect(points([
+      row("k-1", "merged-pull-request", 100, { sourceId: "PR_1", sourceUrl: "https://github.com/SlopDotCash/slopdotcash/pull/11", workUnitId: "wu-1", provisional: false }),
+      row("k-2", "merged-pull-request", 50, { sourceId: "PR_2", sourceUrl: "https://github.com/SlopDotCash/slopdotcash/pull/12", workUnitId: "wu-2", provisional: false }),
+      row("k-3", "substantive-review", 30, { sourceId: "PRR_9", sourceUrl: "https://github.com/SlopDotCash/slopdotcash/pull/9#pullrequestreview-9", workUnitId: "wu-r9", provisional: false }),
+      row("k-4", "slopbot-penalty", -40, { sourceId: "pen-1", sourceUrl: "https://github.com/SlopDotCash/slopdotcash/pull/11", workUnitId: "wu-p1", provisional: false }),
+      row("k-5", "merged-pull-request", 10, { sourceId: "PR_5", sourceUrl: "https://github.com/SlopDotCash/slopdotcash/pull/15", workUnitId: "wu-5", provisional: false }),
+      row("k-5", "merged-pull-request", 20, { sourceId: "PR_5", sourceUrl: "https://github.com/SlopDotCash/slopdotcash/pull/15", workUnitId: "wu-5", provisional: false }),
+      row("k-6", "merged-pull-request", 70, { sourceId: "PR_6", sourceUrl: "https://github.com/SlopDotCash/slopdotcash/pull/16", workUnitId: "wu-6", provisional: false }, bob),
+      row("k-7", "evaluated-contribution", 0, { sourceId: "eval-0", sourceUrl: "https://github.com/SlopDotCash/slopdotcash/pull/9#pullrequestreview-9", workUnitId: "wu-e0", provisional: false }),
+    ])).toEqual([["alice", 160], ["bob", 70]]);
+  });
+});
