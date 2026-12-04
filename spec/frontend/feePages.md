@@ -4,7 +4,7 @@ PRD sections 5 and 8 (operator decisions, 19 to 21 November 2026): the
 contributor pay page of the refundable submission fee
 (`/fee/<owner>/<repo>/<number>`) and the reporter's pay page of the private
 report deposit (`/fee/report/<case>`). No sign-in: any wallet may pay, and a
-refund goes to the wallet that paid. Slop signs nothing and no key enters the
+refund goes to the wallet that paid. On this page Slop signs nothing and no key enters the
 page. Sources at Slop development `8660a6121`: `src/lib/submission-fee-page.ts`
 (`feeRoute`, `feeRepository`, `readFeeItem`, `readFeeSettlement`,
 `publishedSlopAmounts`), `src/lib/report-deposit-page.ts`

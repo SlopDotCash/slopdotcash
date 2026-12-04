@@ -17,8 +17,9 @@ What is due comes from the [deposit judgement](./submissionFeeDeposits.md)
 and the [report deposit judgement](./submissionFeeReportDeposits.md); the
 contracts, chain ids and start blocks are the published
 [terms](../backend/submissionFeeTerms.md). The release program publishes the
-Worker's mode and ceilings and refuses `live` unless both contracts and the
-key are in place ([release](../operations/release.md)).
+Worker's mode and ceilings and refuses `live` unless each ledger's contract (Base, Robinhood
+Chain and the Robinhood Chain standing-deposit ledger, and the Solana program
+under its own switch) and the key are in place ([release](../operations/release.md)).
 
 One instance follows the send journal of one network. A send is signed,
 recorded with its bytes, then broadcast, and a run may die between any two

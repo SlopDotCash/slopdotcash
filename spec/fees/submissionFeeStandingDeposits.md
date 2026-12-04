@@ -5,7 +5,9 @@ PRD section 5, "Standing deposit", and section 6, FEE-08 (operator decision,
 `0x446604d5c3Cc99c60CCE3d5C4357BC60f5b45993`, start block 122128533): a
 contributor with a prior merged pull request on a project may post one
 refundable SLOP standing deposit on the `robinhood-standing` ledger instead of
-paying per pull request. Sources at Slop `main-old`:
+paying per pull request. The live code is
+`apps/fees/src/submissionFee/standing.vibe` and `standingTerms.ts`. The
+original sources at Slop `main-old` were
 `src/lib/standing-deposit.mjs`, `workers/submission-fee/standing.ts`,
 `workers/slopbot/standing-deposit.ts`, migrations `0149_standing_deposits.sql`
 and `0150_standing_deposit_merged_authors.sql`, and

@@ -3,7 +3,8 @@
 PRD section 6, "Submission fee deposits" (operator decisions of 18 and
 21 November 2026): an outside contributor whose project asks a refundable
 submission fee deposits it into the published `SubmissionDeposits`
-contract of Base or Robinhood Chain, naming the pull request's item hash.
+contract of Base or Robinhood Chain, or the Solana fee program
+(`4St4KPBhaHZw29gEaqstU9TzYHRfXLq7aat932r1uzW7`, from 26 November 2026), naming the pull request's item hash.
 The submission-fee Worker of `apps/fees` records each deposit from the
 contract's events, judges whether it pays its pull request, marks the pull
 request paid, copies what Slopbot decided onto the deposit and writes the
@@ -110,8 +111,13 @@ pure val verdictFactsValues = Set(
 Nothing is sent before a deposit is finalized and judged, once it has left
 the open states (`open`, `refund_due`, `kept_due`), or ever for a token
 outside the table: the resolver makes no call into a token nobody reviewed,
-and its payer reclaims it from the contract after 30 days. A refused deposit
-of an accepted token is refunded. An accepted one is refunded when its own
+and its payer reclaims it from the contract after 30 days. On Base and Robinhood
+Chain a refused deposit of an accepted token is refunded. On Solana a
+deposit refused as `token_not_accepted`, `wrong_kept_to`,
+`amount_below_due` or `item_fee_invalid` is never resolved by the Worker
+(`SOLANA_NEVER_RESOLVED` in `apps/fees/src/submissionFee/solanaWorker.vibe`),
+so refused deposits cannot stall the refund queue; its payer reclaims it from
+the program after 30 days. An accepted one is refunded when its own
 pull request's row says `refund_due`, and kept only when that row says
 `kept_due` and names this very deposit as the one that paid; no other input
 produces a keep. Each run copies the action onto the deposit as its due
