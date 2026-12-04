@@ -245,7 +245,7 @@ export effect function collectValueGroup(seed: WorkUnitSource, startAt: number, 
     queue.push(...discovered("ByCarrier", carriers, acceptedAt))
     if (evidence.pull.merged_at !== null || evidence.indirectAcceptance !== undefined) {
       let census = censuses.get(evidence.repositoryNodeId)
-      if (census === undefined) {
+      if (census === undefined || (evidence.pull.merged_at !== null && !census.ids.has(evidence.pull.node_id))) {
         census = try sharedCensus(evidence, startAt, repository.current, acceptedAt)
         if (census === undefined) return try incomplete("census-incomplete", selected, [repository.current])
         censuses.set(evidence.repositoryNodeId, census)
