@@ -12,6 +12,7 @@ import { initiallyUncertain } from "../../gen/slopbot__closure.effect.vibe"
 import { resumeBudgetBlocks } from "../../src/budget/store.vibe"
 import { type Job, JobQueue, ReviewJob } from "../../src/jobs/job.vibe"
 import { type ReviewHooks, type ReviewOutcome, type ReviewSettings, reviewItem } from "../../src/review/run.vibe"
+import { reviewView } from "../../src/review/store.vibe"
 import { routeProviders } from "../../src/route/route.vibe"
 import { Participation } from "../../src/routing/facts.vibe"
 import { reviewIntakeGate } from "./intakeGate.vibe"
@@ -37,6 +38,8 @@ schema TestProject {
 const TestProjects = Schema.Array(TestProject)
 
 schema IntakeSwitch { readonly paused: boolean }
+
+schema ViewAsk { readonly reviewKey: string }
 
 const registryReads = { count: 0 }
 
@@ -146,6 +149,11 @@ const resumed = HttpRouter.add("POST", "/test/budget-resume", answered(effect {
   return json({ sent, queued: queued.map((job) => job.deliveryId) })
 }))
 
+const viewed = HttpRouter.add("POST", "/test/review-view", answered(effect {
+  const { reviewKey } = try body(ViewAsk, 1)
+  return json(try reviewView(reviewKey))
+}))
+
 function services(env: Env) {
   return Layer.mergeAll(
     d1(env.SLOPBOT_DB),
@@ -160,4 +168,4 @@ function services(env: Env) {
   )
 }
 
-export default worker({ services, routes: Layer.mergeAll(HttpRouter.add("POST", "/test/review", reviewed()), reads, resumed, pausing) })
+export default worker({ services, routes: Layer.mergeAll(HttpRouter.add("POST", "/test/review", reviewed()), reads, resumed, pausing, viewed) })

@@ -598,3 +598,85 @@ layer(reviewArea({ ORBIO_API_KEY: "orbio-test-credential" }), { excludeTestServi
     })
   })
 })
+
+const formerModel = "claude-sonnet-5.5"
+const formerSnapshot = "claude-sonnet-5.5-20260901"
+
+effect function askedTheFormerModel(area: AreaShape, fake: Fake, number: number, gateway: string, model: string, served: string) {
+  const [trigger] = try area.sql("SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'slopbot_costs_immutable'")
+  try area.sql("DROP TRIGGER slopbot_costs_immutable")
+  try area.sql("UPDATE slopbot_costs SET requested_model = ?, served_model = CASE WHEN served_model IS NULL THEN NULL ELSE ? END WHERE provider = ? AND requested_model = ? AND review_key IN (SELECT review_key FROM slopbot_reviews WHERE item_node_id = ?)", formerModel, served, gateway, model, try nodeOf(fake, number))
+  try area.sql(String(trigger?.sql))
+}
+
+effect function askedTheFormerFirstStep(area: AreaShape, fake: Fake, number: number, served: string = formerModel) {
+  try askedTheFormerModel(area, fake, number, "surplus", sonnetModel, served)
+}
+
+effect function storedView(area: AreaShape, fake: Fake, number: number) {
+  const [found] = try area.sql("SELECT review_key FROM slopbot_reviews WHERE item_node_id = ?", try nodeOf(fake, number))
+  return (try area.post("/test/review-view", { reviewKey: String(found?.review_key) })).body
+}
+
+layer(reviewArea(bothKeys), { excludeTestServices: true, timeout: "240 seconds" })((it) => {
+  it.effect('A review blocked by a Surplus spending denial, or failed after an answer, from Claude Sonnet 5.5 before the first step became GPT-6.1 Sol restarts at Surplus Sol on the next delivery once any reset has passed (spec/slopbot/review.md, "A failed review restarts on a new delivery, and a blocked one only after its reset"; spec/slopbot/review.md, "Every call is free, attributed and accounted")', () => effect {
+    const area = try Area
+    const { fake, providers, items } = try World
+    try installed(area)
+    try Effect.try(() => {
+      providers.reply(about("LAPSED-TOKEN"), { failure: "spendDenied", resetsAt: pastReset })
+      providers.reply(asked("orbio", orbioModel, "LAPSED-TOKEN"), { text: "{}" })
+      providers.reply(about("BACKSTOP-TOKEN"), { failure: "spendDenied", resetsAt: pastReset })
+      providers.reply(asked("orbio", orbioModel, "BACKSTOP-TOKEN"), { text: "{}" })
+      providers.reply(about("QUIET-TOKEN"), useful)
+      providers.reply(about("RESTARTED-TOKEN"), useful)
+      fake.failNext(new RegExp(`^POST /repositories/${repositoryId}/issues/${items.quiet}/comments$`, "u"), { status: 502 })
+      fake.failNext(new RegExp(`^POST /repositories/${repositoryId}/issues/${items.restarted}/comments$`, "u"), { status: 502 })
+    })
+    const blocked = try reviewed(area, items.lapsed)
+    const answeredThenFailed = try reviewed(area, items.quiet)
+    const servedAnother = try reviewed(area, items.restarted)
+    const orbioBlocked = try reviewed(area, items.backstop)
+    try askedTheFormerFirstStep(area, fake, items.lapsed)
+    try askedTheFormerFirstStep(area, fake, items.quiet)
+    try askedTheFormerFirstStep(area, fake, items.restarted, formerSnapshot)
+    try askedTheFormerModel(area, fake, items.backstop, "orbio", orbioModel, formerModel)
+    const views = [try storedView(area, fake, items.lapsed), try storedView(area, fake, items.quiet), try storedView(area, fake, items.restarted), try storedView(area, fake, items.backstop)]
+    try Effect.try(() => {
+      providers.reply(about("LAPSED-TOKEN"), useful)
+      providers.reply(about("QUIET-TOKEN"), useful)
+    })
+    const start = providers.calls.length
+    const restarted = [try reviewed(area, items.lapsed), try reviewed(area, items.quiet), try reviewed(area, items.restarted)]
+    try same({
+      before: [blocked, answeredThenFailed, servedAnother, orbioBlocked],
+      views,
+      restarted,
+      calls: providers.calls.slice(start).map((call) => [call.route, call.model]),
+      costs: [try costsOf(area, fake, items.lapsed), try costsOf(area, fake, items.quiet), try costsOf(area, fake, items.restarted), try costsOf(area, fake, items.backstop)],
+      published: [(try botComments(fake, items.lapsed)).length, (try botComments(fake, items.quiet)).length, (try botComments(fake, items.restarted)).length],
+    }, {
+      before: [
+        { kind: "settled", result: `blocked: provider budget until ${pastReset}` },
+        { kind: "failed", error: "GitHubUnavailable" },
+        { kind: "failed", error: "GitHubUnavailable" },
+        { kind: "settled", result: `blocked: provider budget until ${pastReset}` },
+      ],
+      views: [
+        { phase: "blocked", calls: [["Triage", "SurplusSol", "CallBudgetDenied"], ["Triage", "OrbioSonnet", "CallFailed"]] },
+        { phase: "failed", calls: [["Triage", "SurplusSol", "CallOk"]] },
+        { phase: "failed", calls: [["Triage", "SurplusSol", "CallOk"]] },
+        { phase: "blocked", calls: [["Triage", "SurplusSol", "CallBudgetDenied"]] },
+      ],
+      restarted: [{ kind: "settled", result: "review published (no finding)" }, { kind: "settled", result: "review published (no finding)" }, { kind: "failed", error: "NotAState" }],
+      calls: [["surplus-anthropic", sonnetModel], ["surplus-anthropic", sonnetModel]],
+      costs: [
+        [row(1, "surplus", formerModel, "failed", 1), row(3, "orbio", orbioModel, "failed", 0), row(1, "surplus", sonnetModel, "ok", 0)],
+        [row(1, "surplus", formerModel, "ok", 0), row(1, "surplus", sonnetModel, "ok", 0)],
+        [row(1, "surplus", formerModel, "ok", 0)],
+        [row(1, "surplus", sonnetModel, "failed", 1), row(3, "orbio", formerModel, "failed", 0)],
+      ],
+      published: [1, 1, 1],
+    })
+  })
+})
