@@ -1,10 +1,11 @@
-// spec/slopbot/valueRequests.md, "A request claimed three times without an outcome ends as exhausted attempts"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "Every other claim of a run goes to the oldest never-started request"; spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueRequests.md, "Blocked outcomes back off, transient ones wait an hour, final ones stop"; spec/slopbot/valueRequests.md, "A parked request resumes when its repository is active again, checked in rotation"
+// spec/slopbot/valueRequests.md, "A request claimed three times without an outcome ends as exhausted attempts"; spec/slopbot/valueRequests.md, "A retry or incomplete source keeps one fixed reason code"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "Every other claim of a run goes to the oldest never-started request"; spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueRequests.md, "Blocked and transient outcomes back off per pull request, final ones stop"; spec/slopbot/valueRequests.md, "A parked request resumes when its repository is active again, checked in rotation"
 import { isoAt, nowSeconds } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
 import { type RowMismatch, type Statement, decoded, rows, sql } from "@repo/platform/d1"
 import { type Aggregate, Conflict, type Decision, type Rows, load, update } from "@repo/platform/stored"
 import type { RegistryObservation } from "../../../gen/slopbot__repositoryScope.effect.vibe"
-import { type Delivery, type NotAState, type Observation, type Outcome, type ValueRequests, Rejected, apply, decodeState, deliveryOf, freshFirst, initial, outcomeFor, parked, settleDelivery, tokenLive } from "../../../gen/slopbot__valueRequests.effect.vibe"
+import { active } from "../../../gen/slopbot__installation.effect.vibe"
+import { type Delivery, type NotAState, type Observation, type Outcome, type ValueRequests, Rejected, apply, decodeState, deliveryOf, initial, mayUseGroup, outcomeFor, parked, pickFor, pullAttempts, pullRetries, reasonOf, settleDelivery, tokenLive } from "../../../gen/slopbot__valueRequests.effect.vibe"
 import { installationOf } from "../../installation/store.vibe"
 import { atCurrentPath, observe } from "../../scope/facts.vibe"
 import { DeliveryRow, type Numbering, type Source, deliveriesVersion, deliveriesWhere, deliveryFrom, numbered, outcomeNames, scopeKeysOf, stateNames, timeOf } from "./rows.vibe"
@@ -209,21 +210,28 @@ effect function claimWrite(deliveryId: string, token: string, claimed: Delivery)
   return sql`INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, updated_at, unfinished_claims)
     VALUES (${deliveryId}, ${token}, ${leaseUntil}, 'running', ${updatedAt}, ${claimed.claims})
     ON CONFLICT(delivery_id) DO UPDATE SET claim_token = excluded.claim_token, lease_until = excluded.lease_until,
-      state = 'running', outcome = NULL, retry_at = NULL, updated_at = excluded.updated_at, unfinished_claims = excluded.unfinished_claims`
+      state = 'running', outcome = NULL, retry_at = NULL, reason = NULL, updated_at = excluded.updated_at, unfinished_claims = excluded.unfinished_claims`
 }
 
-effect function settledWrite(deliveryId: string, before: Delivery, after: Delivery) {
+const reasonCode = /^[a-z][a-z-]*(:[A-Za-z][A-Za-z0-9-]{0,63})?$/u
+
+function storedReason(reason: string) {
+  return reasonCode.test(reason) ? reason : null
+}
+
+effect function settledWrite(deliveryId: string, before: Delivery, after: Delivery, reason: string) {
   const state = stateNames[after.state === "Completed" ? "Completed" : "Waiting"]
   const outcome = after.code === "NoOutcome" ? null : outcomeNames[after.code]
   const retryAt = try instant(after.retryAt)
   const updatedAt = try isoAt(after.updatedAt * 1000)
   const incompleteSince = try instant(after.incompleteSince)
+  const kept = storedReason(reason)
   if (before.state === "Unread") {
-    return sql`INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, outcome, retry_at, updated_at, attempts, incomplete_since, unfinished_claims)
-      VALUES (${deliveryId}, '', '', ${state}, ${outcome}, ${retryAt}, ${updatedAt}, ${after.attempts}, ${incompleteSince}, ${after.claims})`
+    return sql`INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, outcome, retry_at, updated_at, attempts, incomplete_since, unfinished_claims, retries, reason)
+      VALUES (${deliveryId}, '', '', ${state}, ${outcome}, ${retryAt}, ${updatedAt}, ${after.attempts}, ${incompleteSince}, ${after.claims}, ${after.retries}, ${kept})`
   }
   return sql`UPDATE slopbot_value_processing SET state = ${state}, outcome = ${outcome}, retry_at = ${retryAt}, updated_at = ${updatedAt},
-      attempts = ${after.attempts}, incomplete_since = ${incompleteSince}, unfinished_claims = ${after.claims} WHERE delivery_id = ${deliveryId}`
+      attempts = ${after.attempts}, incomplete_since = ${incompleteSince}, unfinished_claims = ${after.claims}, retries = ${after.retries}, reason = ${kept} WHERE delivery_id = ${deliveryId}`
 }
 
 function checkWrite(target: Target, checkedAt: string): Statement {
@@ -244,20 +252,37 @@ export effect function startRun(previous: Run = idle) {
 }
 
 export interface DueRequests {
+  readonly expired: ReadonlyArray<ValueRequest>
   readonly fresh: ReadonlyArray<ValueRequest>
   readonly oldest: ReadonlyArray<ValueRequest>
 }
 
-function dueRead(now: string, freshOnly: boolean, limit: number): Statement {
+type DueKind = "expired" | "fresh" | "oldest"
+
+function dueOf(kind: DueKind, now: string): Statement {
+  const expired = sql`p.state = 'running' AND p.lease_until <= ${now}`
+  const started = sql`EXISTS (SELECT 1 FROM slopbot_value_requests sibling JOIN slopbot_value_processing sp ON sp.delivery_id = sibling.delivery_id
+    WHERE sibling.repository_id = r.repository_id AND sibling.pull_request_number = r.pull_request_number)`
+  const free = sql`NOT EXISTS (SELECT 1 FROM held WHERE held.repository_id = r.repository_id AND held.pull_request_number = r.pull_request_number
+    AND (held.parked = 0 OR p.delivery_id IS NULL))`
+  if (kind === "expired") return expired
+  if (kind === "fresh") return sql`p.delivery_id IS NULL AND NOT ${started}`
+  return sql`(${expired} OR ((p.delivery_id IS NULL OR (p.state = 'waiting' AND p.retry_at <= ${now})) AND ${free}))`
+}
+
+function dueRead(kind: DueKind, now: string, limit: number): Statement {
   return sql`WITH busy AS MATERIALIZED (
-      SELECT DISTINCT other.repository_id, other.pull_request_number FROM slopbot_value_processing held
-      JOIN slopbot_value_requests other ON other.delivery_id = held.delivery_id
-      WHERE held.state = 'running' AND held.lease_until > ${now})
+      SELECT DISTINCT other.repository_id, other.pull_request_number FROM slopbot_value_processing live
+      JOIN slopbot_value_requests other ON other.delivery_id = live.delivery_id
+      WHERE live.state = 'running' AND live.lease_until > ${now}),
+    held AS MATERIALIZED (
+      SELECT waiting.repository_id, waiting.pull_request_number, min(wp.retry_at IS NULL) AS parked FROM slopbot_value_processing wp
+      JOIN slopbot_value_requests waiting ON waiting.delivery_id = wp.delivery_id
+      WHERE wp.state = 'waiting' AND (wp.retry_at > ${now} OR (wp.outcome = 'parked' AND wp.retry_at IS NULL))
+      GROUP BY waiting.repository_id, waiting.pull_request_number)
     SELECT r.delivery_id, r.installation_id, r.repository_id, r.owner, r.repo, r.pull_request_number
     FROM slopbot_value_requests r LEFT JOIN slopbot_value_processing p ON p.delivery_id = r.delivery_id
-    WHERE (p.delivery_id IS NULL
-      OR (${freshOnly ? 0 : 1} = 1 AND p.state = 'waiting' AND p.retry_at <= ${now})
-      OR (${freshOnly ? 0 : 1} = 1 AND p.state = 'running' AND p.lease_until <= ${now}))
+    WHERE ${dueOf(kind, now)}
       AND NOT EXISTS (SELECT 1 FROM busy WHERE busy.repository_id = r.repository_id AND busy.pull_request_number = r.pull_request_number)
     ORDER BY COALESCE(p.retry_at, p.lease_until, r.received_at), r.delivery_id
     LIMIT ${limit}`
@@ -269,9 +294,10 @@ function requestOf(row: DueRow): ValueRequest {
 
 export effect function dueRequests(limit: number) {
   const now = try isoAt((try nowSeconds()) * 1000)
-  const fresh = try rows(DueRow, dueRead(now, true, limit))
-  const oldest = try rows(DueRow, dueRead(now, false, limit))
-  return { fresh: fresh.map(requestOf), oldest: oldest.map(requestOf) } satisfies DueRequests
+  const expired = try rows(DueRow, dueRead("expired", now, limit))
+  const fresh = try rows(DueRow, dueRead("fresh", now, limit))
+  const oldest = try rows(DueRow, dueRead("oldest", now, limit))
+  return { expired: expired.map(requestOf), fresh: fresh.map(requestOf), oldest: oldest.map(requestOf) } satisfies DueRequests
 }
 
 export function pullOf(request: ValueRequest) {
@@ -280,7 +306,10 @@ export function pullOf(request: ValueRequest) {
 
 export function pickDue(due: DueRequests, run: Run, taken: ReadonlySet<string>) {
   const open = (request: ValueRequest) => !taken.has(pullOf(request))
-  return freshFirst(run.claims) ? due.fresh.find(open) ?? due.oldest.find(open) : due.oldest.find(open)
+  const expired = due.expired.find(open)
+  const pick = pickFor(expired !== undefined, run.claims)
+  if (pick === "PickExpired") return expired
+  return pick === "PickFresh" ? due.fresh.find(open) ?? due.oldest.find(open) : due.oldest.find(open)
 }
 
 export effect function claimRequest(run: Run, deliveryId: string) {
@@ -304,7 +333,7 @@ effect function settledWrites(current: Projection, next: ValueRequests) {
   for (const [index, before] of current.state.deliveries.entries()) {
     const after = next.deliveries[index] ?? before
     const row = current.rows[index]
-    if (after !== before && row !== undefined) writes.push(try settledWrite(row.delivery_id, before, after))
+    if (after !== before && row !== undefined) writes.push(try settledWrite(row.delivery_id, before, after, ""))
   }
   return writes
 }
@@ -335,7 +364,7 @@ export effect function abandonUnfinished(deliveryId: string) {
   return abandoned
 }
 
-export effect function recordOutcome(claim: Claim, gathered: Gathered, sources: ReadonlyArray<Source>) {
+export effect function recordOutcome(claim: Claim, gathered: Gathered, sources: ReadonlyArray<Source>, detail = "") {
   const wanted = try scopeKeysOf(sources)
   const now = try nowSeconds()
   return try update(aggregate(claimScope(claim.deliveryId), { now, run: idle, wanted }), (current) => effect {
@@ -345,11 +374,14 @@ export effect function recordOutcome(claim: Claim, gathered: Gathered, sources: 
     try apply(current.state, { type: "finish", deliveryId: id, token, observation })
     const owner = deliveryOf(current.state, id)
     const code = outcomeFor(current.state, token, observation)
+    const reason = reasonOf(observation, active(current.state.install), mayUseGroup(current.state, token, observation.sources), detail)
+    const attempts = pullAttempts(current.state, owner.key)
+    const retries = pullRetries(current.state, owner.key)
     const writes: Statement[] = []
     for (const [index, before] of current.state.deliveries.entries()) {
-      const after = settleDelivery(before, owner, code, current.state.now)
+      const after = settleDelivery(before, owner, code, current.state.now, attempts, retries)
       const row = current.rows[index]
-      if (after !== before && row !== undefined) writes.push(try settledWrite(row.delivery_id, before, after))
+      if (after !== before && row !== undefined) writes.push(try settledWrite(row.delivery_id, before, after, reason))
     }
     return { value: code, writes } satisfies Decision<Outcome>
   })
