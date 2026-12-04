@@ -150,7 +150,7 @@ jobs:
           include-hidden-files: true
 
   browser:
-    name: browser ${{ matrix.package }}
+    name: browser ${{ matrix.slug }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -158,7 +158,11 @@ jobs:
       matrix:
         include:
           - { package: apps/app, slug: app, task: "@repo/app#test:browser" }
-          - { package: packages/frontend, slug: frontend, task: "@repo/frontend#test:browser" }
+          - { package: packages/frontend, slug: frontend-projects, task: "@repo/frontend#test:browser", files: "test/frontend-ui-projects.browser.test.tsx" }
+          - { package: packages/frontend, slug: frontend-public, task: "@repo/frontend#test:browser", files: "test/frontend-ui-public.browser.test.tsx" }
+          - { package: packages/frontend, slug: frontend-security, task: "@repo/frontend#test:browser", files: "test/frontend-ui-security.browser.test.tsx" }
+          - { package: packages/frontend, slug: frontend-accounts, task: "@repo/frontend#test:browser", files: "test/frontend-ui-accounts.browser.test.tsx" }
+          - { package: packages/frontend, slug: frontend-rest, task: "@repo/frontend#test:browser", files: "--exclude test/frontend-ui-projects.browser.test.tsx --exclude test/frontend-ui-public.browser.test.tsx --exclude test/frontend-ui-security.browser.test.tsx --exclude test/frontend-ui-accounts.browser.test.tsx" }
           - { package: packages/ui, slug: ui, task: "@repo/ui#test:browser" }
     steps:
       - uses: actions/checkout@v7
@@ -185,8 +189,11 @@ jobs:
       - if: steps.restored.outputs.cache-hit != 'true'
         env:
           TASK: ${{ matrix.task }}
+          FILES: ${{ matrix.files }}
           VITEST_MAX_WORKERS: "3"
-        run: pnpm all "$TASK" --summarize --log-order=stream
+        run: |
+          read -ra files <<< "$FILES"
+          pnpm all "$TASK" --summarize --log-order=stream ${files[@]+-- "${files[@]}"}
       - if: steps.restored.outputs.cache-hit != 'true'
         env:
           FINGERPRINT: ${{ steps.fingerprint.outputs.fingerprint }}

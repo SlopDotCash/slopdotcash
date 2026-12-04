@@ -453,7 +453,7 @@ configured scopes are in `knip.config.js`, `.madgerc`, `.jscpd.json` and
 
 | When | Runs |
 |---|---|
-| Configured pull request and push triggers for `develop`, `staging` and `main` | In parallel jobs: each workspace package's tests, each package's browser tests, types with ESLint, Stylelint, Knip, Madge, jscpd and the formal inventory, and the offline `workerd` deploy tests; then, after the tests, every check, as `pnpm all check --only` |
+| Configured pull request and push triggers for `develop`, `staging` and `main` | In parallel jobs: each workspace package's tests, each package's browser tests (the frontend's four slowest files each in a job of its own, and one job for the rest), types with ESLint, Stylelint, Knip, Madge, jscpd and the formal inventory, and the offline `workerd` deploy tests; then, after the tests, every check, as `pnpm all check --only` |
 | Native contract checks | Forge formatting and size checks and a separate reproducible Solana artifact build; the check's tests stage runs the Foundry tests, SMT checks and locked Cargo tests |
 | Nightly on the default branch | `pnpm all check --continue -- --nightly` runs every check fresh under the fixed nightly profile |
 
