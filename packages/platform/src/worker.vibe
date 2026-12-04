@@ -149,7 +149,8 @@ export effect function forward(assets: Fetcher) {
   const request = try HttpServerRequest.HttpServerRequest
   const web = try orDie(HttpServerRequest.toWeb(request))
   const response = try orDie(tryPromise(() => assets.fetch(web)))
-  return HttpServerResponse.fromWeb(response)
+  const served = HttpServerResponse.fromWeb(response)
+  return response.status === 405 ? HttpServerResponse.setHeader(served, "allow", "GET, HEAD") : served
 }
 
 effect function routable<E, R>(app: HttpServerResponse.HttpServerResponse!E!R) {

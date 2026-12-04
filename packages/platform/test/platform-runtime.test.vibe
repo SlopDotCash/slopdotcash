@@ -78,6 +78,12 @@ effect function askRefused(path: string) {
   return (try promise(() => refused.fetch(`https://runtime.test${path}`))).status
 }
 
+effect function allowOf(path: string, method: string) {
+  const { mf } = try Fixture
+  const response = try promise(() => mf.dispatchFetch(`https://runtime.test${path}`, { method }))
+  return [response.status, response.headers.get("allow")]
+}
+
 effect function jobs() {
   const { db } = try Fixture
   const result = try promise(() => db.prepare("SELECT job FROM runs ORDER BY rowid").all())
@@ -108,11 +114,19 @@ effect function same(actual: unknown, expected: unknown) {
 }
 
 layer(Layer.mergeAll(Layer.provide(Started, NodeServices.layer), NodeServices.layer, webCrypto), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
-  it.effect('Two areas share one Pages Worker, reach its Durable Object and entrypoint, and every other path falls through to the static assets (spec/frontend/requests.md, "Story: Read current data without losing the last good result")', () => effect {
+  it.effect('Two areas share one Pages Worker, reach its Durable Object and entrypoint, and every other path falls through to the static assets, whose refused method is named (spec/frontend/requests.md, "Story: Read current data without losing the last good result")', () => effect {
     const greeted = try ask("/api/beta/greet/ada")
     const home = try ask("/")
     const file = try ask("/about.txt")
     const missing = try ask("/no-such-page")
+    const refused = [
+      try allowOf("/about.txt", "PUT"),
+      try allowOf("/", "POST"),
+      try allowOf("/about.txt", "DELETE"),
+      try allowOf("/about.txt", "HEAD"),
+      try allowOf("/", "GET"),
+      try allowOf("/no-such-page", "GET"),
+    ]
     const deferred = try ask("/api/beta/later/k1", "POST")
     const kept = try eventually(jobs(), (rows) => rows.includes("k1"))
     const committed = try ask("/api/beta/ledger/l1/keep", "POST")
@@ -121,12 +135,13 @@ layer(Layer.mergeAll(Layer.provide(Started, NodeServices.layer), NodeServices.la
     const unstamped = try ask("/api/beta/stamp/refuse", "POST")
     const answer = (body: unknown) => ({ status: 200, body: JSON.stringify(body) })
     try same(
-      { greeted, home: [home.status, home.body.includes("Runtime fixture")], file, missing: missing.status, deferred, kept, committed, rolledBack, stamped, unstamped },
+      { greeted, home: [home.status, home.body.includes("Runtime fixture")], file, missing: missing.status, refused, deferred, kept, committed, rolledBack, stamped, unstamped },
       {
         greeted: { status: 200, body: JSON.stringify({ greeting: "hello ada" }) },
         home: [200, true],
         file: { status: 200, body: about },
         missing: 404,
+        refused: [[405, "GET, HEAD"], [405, "GET, HEAD"], [405, "GET, HEAD"], [200, null], [200, null], [404, null]],
         deferred: { status: 202, body: JSON.stringify({ scheduled: "k1" }) },
         kept: ["k1"],
         committed: answer({ outcome: { settled: 2 }, entries: ["first", "second"] }),
