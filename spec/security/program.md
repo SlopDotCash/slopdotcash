@@ -101,7 +101,11 @@ reads only an observation made for the published asset no more than 30
 minutes before the publish. Only the funding observer sends the observation:
 the shell sends it from its own read of the vault snapshots
 (`readSecurityProgramFunds` in `backend/security/program-funds.ts`), never
-from a request. A later observation never rewrites a published revision.
+from a request. A later observation never rewrites a published revision. An
+administrator's manifest revision is outside this machine: Slop's own
+program, a full-award program the S.P. pays directly from 0xbCA4, was
+recorded that way on 26 November 2026 with its treasury transfer as the
+funding evidence (operator decision).
 
 ```quint
 type FundingSnapshot = { finalized: bool, observedAt: int, asset: str, free: M::Amount }

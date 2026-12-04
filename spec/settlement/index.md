@@ -1,6 +1,6 @@
 # Settlement and independent distributions
 
-PRD sections 2, 3, 6, 7, 8, 10, 11 and 12 govern these financial state machines. Runtime money movement is outside this specification-only migration. Every external observation needs an authenticated, source-bound adapter and implementation conformance before deployment. The models preserve immutable obligations, integer amounts, uncertain attempts and explicit authority.
+PRD sections 2, 3, 6, 7, 8, 10, 11 and 12 govern these financial state machines. Payout execution runs in production on Base, Robinhood Chain and Solana (Ethereum is off). Every external observation needs an authenticated, source-bound adapter and implementation conformance before deployment. The models preserve immutable obligations, integer amounts, uncertain attempts and explicit authority.
 
 - [Exact amounts](./money.md)
 - [Exact half shares](./half.md)
