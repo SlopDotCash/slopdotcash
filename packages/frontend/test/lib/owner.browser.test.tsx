@@ -521,7 +521,6 @@ describe("Owner vault registration", () => {
   });
 });
 
-// spec/frontend/batchedDeposit.md, "Story: Offer one atomic request only on a wallet that already supports it"; spec/frontend/batchedDeposit.md, "Capabilities that require a wallet upgrade use the separate-signature path"; spec/frontend/batchedDeposit.md, "Wallet references identify later lookups and uncertainty preserves the intent"; spec/frontend/batchedDeposit.md, "Included or missing-event evidence leaves verification pending"
 const otherAddress = `0x${"5".repeat(40)}`;
 const mismatch = "This transaction does not match the pending wallet action. Check its hash in your wallet.";
 const editedApproval = (token: string, spender: string, amount: bigint) => (call: { to: string; data: string }) =>
@@ -533,6 +532,7 @@ const editedCaps = [
   { edited: "another token", token: otherAddress, spender: tokenVault.vault, amount: 2_000_000n * 5n, settled: false },
 ];
 
+// spec/frontend/batchedDeposit.md, "Story: Offer one atomic request only on a wallet that already supports it"; spec/frontend/batchedDeposit.md, "Capabilities that require a wallet upgrade use the separate-signature path"; spec/frontend/batchedDeposit.md, "Wallet references identify later lookups and uncertainty preserves the intent"; spec/frontend/batchedDeposit.md, "Included or missing-event evidence leaves verification pending"
 describe("Atomic batch deposit", () => {
   it("atomic wallet approves and deposits once and reload resumes until finalized", async () => {
     const chain = fakeChain({ atomic: true, send: "mine" });
