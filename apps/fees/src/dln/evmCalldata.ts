@@ -127,8 +127,8 @@ export function takeStatusOf(data: Hex): number | undefined {
 export function giveOrderOf(data: Hex): GiveOrder | undefined {
   if (!/^0x[0-9a-fA-F]{512}$/u.test(data)) return undefined;
   try {
-    const [status, , , , percentFee, giveAmount, , affiliateAmount] = decodeFunctionResult({ abi: dlnSourceReads, functionName: "giveOrders", data });
-    return { status, refundable: giveAmount + percentFee + affiliateAmount };
+    const [status, , , , , giveAmount] = decodeFunctionResult({ abi: dlnSourceReads, functionName: "giveOrders", data });
+    return { status, refundable: giveAmount };
   } catch {
     return undefined;
   }
