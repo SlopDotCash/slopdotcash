@@ -42,7 +42,15 @@ lease end, each through its own order and at most twice the run's limit,
 then one indexed read of the claim state of just the pull requests those
 requests belong to, which tells live claims, pull requests already started,
 backing off or parked. It claims down that list, one request per pull
-request, skipping a request whose claim is refused; it never reads per
+request, skipping a request whose claim is refused. When a full read of one
+order leaves fewer requests that can be claimed than the run's limit,
+because the others are held back or their pull request holds a live claim,
+the run reads on in that order from the last request it read, with the
+claim state of the pull requests it has not seen yet, until it has the run's
+limit of requests that can be claimed, the order ends or the run's four
+minutes have passed. Every such read starts after the last request of the
+one before, so it ends. Held requests at the head of an order therefore
+never hide the requests behind them that can be claimed. It never reads per
 claim, and no read scans the requests once per row (operator decision,
 2 December 2026: on 2 December one read took 1.3 seconds over 1.1 million
 rows, and reading again for every claim overloaded the database for every

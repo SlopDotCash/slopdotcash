@@ -536,7 +536,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     })
   })
 
-  it.effect(`A busy pull request backs off as one, an expired claim goes first and is settled with its siblings, and the operator sees why (spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "Every other claim of a run goes to the oldest never-started request"; spec/slopbot/valueRequests.md, "Blocked and transient outcomes back off per pull request, final ones stop"; spec/slopbot/valueRequests.md, "A retry or incomplete source keeps one fixed reason code"; spec/slopbot/valueRequests.md, "The queue counts open only for the operator secret and name no pull request")`, () => effect {
+  it.effect(`A busy pull request backs off as one, an expired claim goes first and is settled with its siblings, a new request behind held ones is still read, and the operator sees why (spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "Every other claim of a run goes to the oldest never-started request"; spec/slopbot/valueRequests.md, "Blocked and transient outcomes back off per pull request, final ones stop"; spec/slopbot/valueRequests.md, "A retry or incomplete source keeps one fixed reason code"; spec/slopbot/valueRequests.md, "The queue counts open only for the operator secret and name no pull request")`, () => effect {
     const { env } = try Journey
     const base = t0 + 500 * 24 * 3600 * 1000
     const iso = (seconds: number) => new Date(base + seconds * 1000).toISOString()
@@ -581,6 +581,16 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     try recordOutcome(sibling.claim, { ...publishable, pull: "PullMissing" }, [])
     const settled = try (try D1).all(sql`SELECT delivery_id, state, outcome, unfinished_claims FROM slopbot_value_processing WHERE delivery_id IN ('bq-b1', 'bq-b2') ORDER BY delivery_id`)
 
+    try batch(requested("bq-h0", 63, "2020-01-01T00:00:00.000Z"))
+    const holder = try claimed(try startRun(), "bq-h0")
+    try recordOutcome(holder.claim, { ...publishable, evidenceComplete: false }, [], "evidence")
+    try batch([
+      ...Array.from({ length: 24 }, (_, index) => requested(`bq-h${index + 1}`, 63, `2020-01-02T00:00:${String(index).padStart(2, "0")}.000Z`)).flat(),
+      ...requested("bq-n1", 64, "2020-01-04T00:00:00.000Z"),
+    ])
+    const behindHeld = try dueRequests(1)
+    const outOfTime = try dueRequests(1, 1)
+
     const queue = effect {
       const answer = try promise(() => inboxSite.fetch(new WebRequest(`${origin}/api/v1/operator/value-queue`, { headers: { authorization: `Bearer ${operatorSecret}` } }) as unknown as globalThis.Request, env, idle))
       const body: unknown = try promise(() => answer.json())
@@ -600,6 +610,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       picked,
       crashed: crashed.claim.deliveryId,
       settled,
+      behindHeld: { fresh: behindHeld.fresh.map((request) => request.deliveryId), picked: pickDue(behindHeld, { startedAt: 0, claims: 0 }, new Set())?.deliveryId, outOfTime: outOfTime.fresh.map((request) => request.deliveryId) },
       status: read.status,
       closed: closed.status,
       incomplete: rows.filter((row) => row.reason === "group:carrier-too-large").map(({ due: counted, ...row }) => ({ ...row, dueCounted: typeof counted === "number" })),
@@ -622,6 +633,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
         { delivery_id: "bq-b1", state: "completed", outcome: "missing", unfinished_claims: 0 },
         { delivery_id: "bq-b2", state: "completed", outcome: "missing", unfinished_claims: 0 },
       ],
+      behindHeld: { fresh: ["bq-n1"], picked: "bq-n1", outOfTime: [] },
       status: 200,
       closed: 404,
       incomplete: [{ repository: "ada/alpha", state: "waiting", outcome: "source-incomplete", reason: "group:carrier-too-large", requests: 2, pulls: 1, dueCounted: true }],

@@ -354,7 +354,7 @@ export effect function consumeValueJob(job: ValueJob) {
 export effect function dispatchValueRequests() {
   const started = try Clock.currentTimeMillis
   let run = try startRun(idle)
-  const due = try dueRequests(runRequests + abandonsPerRun)
+  const due = try dueRequests(runRequests + abandonsPerRun, run.startedAt + runSeconds)
   const taken = new Set<string>()
   const sent: ValueJob[] = []
   let abandoned = 0
