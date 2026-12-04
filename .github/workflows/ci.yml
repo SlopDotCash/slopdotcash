@@ -64,7 +64,6 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kind: [test-receipt]
         include:
           - { package: ".", slug: root, task: "//#test" }
           - { package: apps/app, slug: app, task: "@repo/app#test" }
@@ -92,7 +91,7 @@ jobs:
         env:
           PACKAGE: ${{ matrix.package }}
           SLUG: ${{ matrix.slug }}
-          KIND: ${{ matrix.kind }}
+          KIND: ${{ github.job == 'browser' && 'browser-pass' || 'test-receipt' }}
         run: |
           set -euo pipefail
           answer=$(pnpm -s cli test-fingerprint "$PACKAGE" --json)
@@ -157,7 +156,6 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kind: [browser-pass]
         include:
           - { package: apps/app, slug: app, task: "@repo/app#test:browser" }
           - { package: packages/frontend, slug: frontend, task: "@repo/frontend#test:browser" }
@@ -172,7 +170,7 @@ jobs:
         env:
           PACKAGE: ${{ matrix.package }}
           SLUG: ${{ matrix.slug }}
-          KIND: ${{ matrix.kind }}
+          KIND: ${{ github.job == 'browser' && 'browser-pass' || 'test-receipt' }}
         run: |
           set -euo pipefail
           answer=$(pnpm -s cli test-fingerprint "$PACKAGE" --json)
