@@ -9,7 +9,7 @@ import { outboundVia } from "@repo/platform/http"
 import { type SourceDecision, type ValueCensus, ValueInputs } from "@repo/ports/points"
 import { actorProblem } from "../src/client/snapshot/checks.vibe"
 import { type HistoricalPin, decodeSnapshot, validateHistoricalSnapshot, validatePaymentSnapshot, validatePublishable, validateSnapshot } from "../src/client/snapshot/validate.vibe"
-import type { LeaderboardSnapshot } from "../src/client/snapshot/schema.vibe"
+import type { LeaderboardSnapshot, RepositoryRegistry } from "../src/client/snapshot/schema.vibe"
 import type { PullRequestRecord } from "../src/collect/merged/hydrate.vibe"
 import { type Collection, SnapshotAssembly, collectSnapshot } from "../src/collect/run/pipeline.vibe"
 import { type HistoricalEmptyLegacyClosureBinding, mergedHistoricalReplaySnapshot } from "../src/corrections/reviewed/replay/merged.vibe"
@@ -23,6 +23,8 @@ import { november2026 } from "../gen/points__periods.ts"
 import { type Journal, type Revision, journalText } from "../src/kernels/records/canonical.ts"
 import { pointKey, pointRevisionId } from "../src/kernels/records/ids.vibe"
 import { assembleSnapshot, createHistoricalSnapshot, rollingRepositories, snapshotAssembly } from "../src/score/assemble/assemble.vibe"
+import type { ValueDecision } from "../src/score/assemble/decisions.vibe"
+import { reviewedUnitsBySource } from "../src/score/assemble/membership.vibe"
 import { type Seeded, closedAt, day, repository, seeded, start } from "./support/u5/github.ts"
 import { extractCollectedData, restoreLocal } from "../src/snapshot/restoreLocal.vibe"
 import { zipOf } from "./support/u3/archive.ts"
@@ -517,5 +519,21 @@ it.live('A first late generation journals its original review share only from th
       const held = try holdProtected(fresh, unrelated, { months: [{ project: "widgets", period: november2026 }], everyMonthProjects: [] })
       try same({ held, surviving: rows(fresh) }, { held: 1, surviving: [] })
     })
+  }
+})
+
+it.effect('A reviewed record binds its source through the repository\'s registered name or one of its aliases (spec/points/workUnits.md, "A new group supersedes every current group it touches, whole")', () => effect {
+  provide webCrypto {
+    const registry = { registered: [{ id: "old/repo", owner: "old", name: "repo", displayName: "old/repo", githubUrl: "https://github.com/old/repo", description: "", integrationBranch: "main", projectId: "p", nodeId: "R_x", aliases: ["new/repo"] }] } as unknown as RepositoryRegistry
+    const units = (name: string) => effect {
+      const json = JSON.stringify({ projectId: "p", sources: [{ repository: name, repositoryNodeId: "R_x", pullRequestNodeId: "PR_a" }], claims: [{ id: "c1", carrierPullRequestIds: ["PR_a"], creditPullRequestId: "PR_a" }], units: [{ workUnitId: `wu_${"a".repeat(64)}`, claimIds: ["c1"], assessment: { status: "assessed" } }] })
+      const decision = { history: [{ record_digest: try sha256Hex(json), record_json: json }] } as unknown as ValueDecision
+      const found = try reviewedUnitsBySource(new Map([["k", decision]]), registry)
+      return [...found.keys()]
+    }
+    const viaAlias = try units("New/Repo")
+    const viaName = try units("old/repo")
+    const unknown = units("other/repo") catch (error) => message(error)
+    try same({ viaAlias, viaName, unknown }, { viaAlias: [JSON.stringify(["R_x", "PR_a"])], viaName: [JSON.stringify(["R_x", "PR_a"])], unknown: "Reviewed implementation source binding is invalid" })
   }
 })
