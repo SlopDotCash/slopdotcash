@@ -13,7 +13,25 @@
     "/referral/*",
     "/contributors/*",
     "/cycles/*",
-    "/.well-known/slop/*"
+    "/.well-known/slop/*",
+    "/how-it-works",
+    "/security",
+    "/requested",
+    "/points",
+    "/cycles",
+    "/fee/*",
+    "/record",
+    "/receipts",
+    "/deposit",
+    "/referrals",
+    "/buyback",
+    "/october-allocation",
+    "/sponsored-pools",
+    "/privacy",
+    "/login",
+    "/account",
+    "/inbox",
+    "/earnings"
   ],
   "exclude": []
 }
