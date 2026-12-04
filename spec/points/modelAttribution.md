@@ -2,7 +2,8 @@
 
 CLAUDE.md "Installer and attribution": every contribution discloses its
 exact provider, model and client, and token or usage evidence never changes
-score, rank, share or payment. The pinned sources are
+score, rank, share or payment, except the 15% trace bonus on work before
+1 December 2026 (rules below). The pinned sources are
 `src/lib/leaderboard.ts` (`assessModelAttribution`, `modelStatus` and the
 attribution marker pattern) and the frozen legacy-to-Slop identifier map of
 `scripts/protocol-identity.mjs`. The GitHub ingestion adapter supplies each

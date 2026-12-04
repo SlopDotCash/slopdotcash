@@ -1,6 +1,6 @@
 # Deferred referral program
 
-PRD section 11 preserves the referral program and its recorded reactivation approval. Launch leaves accrual off and posting disabled. Reactivation permits dry-run only until token, funding, watcher and owner posting activation are established. Source models include `referral_control_plane`, `referral_accrual`, `referral_posting`, `referral_root_history` and `referral_distribution`. These specifications retain deferred behavior without authorizing live operations.
+PRD section 11 preserves the referral program and its recorded reactivation approval. Holders funded it with 2,000,000 SLOP to the distributor `0x6A24E993E59cbA950C6F91A964BEF2A5F91227CC` on 12 November 2026; in production accrual runs in dry run and posting is disabled. Reactivation permits dry-run only until token, funding, watcher and owner posting activation are established. Source models include `referral_control_plane`, `referral_accrual`, `referral_posting`, `referral_root_history` and `referral_distribution`. These specifications retain deferred behavior without authorizing live operations.
 
 ## Story: Require every activation prerequisite
 
