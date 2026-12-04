@@ -15,7 +15,7 @@ import type { StoredFeeSetting } from "../../gen/backend__submissionFeeSettings.
 import type { Driver, Options } from "../../gen/slopbot__submissionFeeGate.conformance.ts";
 import type { Event, FeeFacts, FeeGate, GateState, PullFacts, Settlement } from "../../gen/slopbot__submissionFeeGate.ts";
 import { dispatchFeeChecks } from "../../src/fee/dispatch.vibe";
-import { gateSubmissionFee } from "../../src/fee/gate.vibe";
+import { gateSubmissionFee, storedSettingOf } from "../../src/fee/gate.vibe";
 import { reopenKeptFee } from "../../src/fee/items.vibe";
 import { refreshSubmissionFee } from "../../src/fee/refresh.vibe";
 import { SubmissionFeeMode, feeNeededLabel, handBackLease, markAsked } from "../../src/fee/store.vibe";
@@ -297,9 +297,24 @@ function verdict(accepted: boolean): "accepted" | "refused" {
   return accepted ? "accepted" : "refused";
 }
 
+function liveMode(facts: FeeFacts) {
+  return facts.mode === "FeeLive" && facts.contractPublished;
+}
+
+function settingEnabled(facts: FeeFacts) {
+  const submissionFee = settingValue(facts.feeSetting);
+  return storedSettingOf({ slopbot: submissionFee === undefined ? {} : { submissionFee } }).enabled;
+}
+
 async function dispatched(key: string, event: Event): Promise<"accepted" | "refused"> {
   const state = await stateOf(key);
   const before = await gateRow(state);
+  const item = await firstRow(ItemRow, state, "SELECT paid_at, outcome FROM submission_fee_items WHERE repository_id = ? AND pull_number = ?");
+  const present = item !== null;
+  const paid = item !== null && item.paid_at !== null;
+  const inFlight = before?.state === "asking" && Date.parse(before.updated_at) > (state.now - 600) * 1000;
+  const stands = before?.state === "asked" || (before?.state === "asking" && !inFlight);
+  const reachable = (pull: PullFacts) => pull.installationActive && pull.readable;
   switch (event.type) {
     case "elapse":
       if (event.seconds <= 0) return "refused";
@@ -310,7 +325,7 @@ async function dispatched(key: string, event: Event): Promise<"accepted" | "refu
       await gated(state, event.facts);
       return verdict((await gateRow(state))?.state === "recorded");
     case "claimAsk": {
-      if (event.facts.mode !== "FeeLive" || !event.facts.contractPublished || !event.facts.feeSetting.present || !event.facts.feeSetting.enabled || event.facts.exemption !== "NotExempt" || !event.facts.mayAsk || before?.state === "asked" || before?.state === "paid") return "refused";
+      if (!liveMode(event.facts) || !settingEnabled(event.facts) || event.facts.exemption !== "NotExempt" || !event.facts.mayAsk || before?.state === "asked" || before?.state === "paid") return "refused";
       state.failLabels = true;
       state.labelAttempted = false;
       await gated(state, event.facts);
@@ -321,7 +336,7 @@ async function dispatched(key: string, event: Event): Promise<"accepted" | "refu
       return verdict(claimed);
     }
     case "failAsk": {
-      if (before?.state !== "asking" || Date.parse(before.updated_at) <= (state.now - 600) * 1000) return "refused";
+      if (!inFlight || before === null) return "refused";
       const exit = await run(state, handBackLease(pullOf(state), before.updated_at, iso(Math.floor(Date.parse(before.updated_at) / 1000) - 600)));
       return verdict(exit._tag === "Success");
     }
@@ -334,16 +349,17 @@ async function dispatched(key: string, event: Event): Promise<"accepted" | "refu
       return verdict(exit._tag === "Success" && (await gateRow(state))?.state === "asked");
     }
     case "release":
-      if (event.commentId <= 0 || (before?.state !== "asking" && before?.state !== "asked")) return "refused";
+      if (event.commentId <= 0 || !liveMode(event.facts) || !present || paid || !stands || (settingEnabled(event.facts) && event.facts.exemption !== "Exempt")) return "refused";
       await gated(state, event.facts);
       return verdict((await gateRow(state))?.state === "released");
     case "releaseChecked":
-      if (event.commentId <= 0) return "refused";
+      if (event.commentId <= 0 || !present || paid || !reachable(event.pull) || !stands || settingEnabled(event.facts)) return "refused";
       return verdict((await refreshed(state, event.facts, event.pull)) === "submission fee released: setting off");
     case "deferCheck":
+      if (!present || !paid || !reachable(event.pull) || !inFlight) return "refused";
       return verdict((await refreshed(state, event.facts, event.pull)) === "submission fee ask in progress");
     case "refreshPaid": {
-      if (event.commentId <= 0) return "refused";
+      if (event.commentId <= 0 || !present || !paid || !reachable(event.pull) || inFlight) return "refused";
       const outcome = await refreshed(state, event.facts, event.pull);
       return verdict(outcome === "submission fee paid" || outcome.startsWith("submission fee: "));
     }
@@ -356,13 +372,15 @@ async function dispatched(key: string, event: Event): Promise<"accepted" | "refu
       return verdict(exit._tag === "Success" && exit.value === true);
     }
     case "deferUnreachable": {
+      if (reachable(event.pull)) return "refused";
       const outcome = await refreshed(state, event.facts, event.pull);
       return verdict(outcome === "installation removed or suspended" || outcome === "pull request not readable");
     }
     case "askAgain":
-      if (event.commentId <= 0) return "refused";
+      if (event.commentId <= 0 || !present || paid || !reachable(event.pull) || before?.state !== "paid") return "refused";
       return verdict((await refreshed(state, event.facts, event.pull)) === "submission fee payment withdrawn; asked again");
     case "clearCheck":
+      if (!present || paid || !reachable(event.pull) || before?.state === "paid" || (stands && !settingEnabled(event.facts))) return "refused";
       return verdict((await refreshed(state, event.facts, event.pull)) === "submission fee not paid");
     case "observePaid":
       if (event.paidAt <= 0) return "refused";

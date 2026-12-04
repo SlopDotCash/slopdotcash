@@ -40,14 +40,14 @@ function leaseOn(network: Network): Promise<string | undefined> {
   return heldLease(harness, journalOf(network), names);
 }
 
-function shellIncome(event: Extract<Event, { type: "recordIncome" }>): Event {
+function shellIncome(event: Extract<Event, { type: "recordIncome" }>): { readonly event: Event; readonly evidence: ReadonlyArray<IncomeEntry> } {
   const shellId = (kinds.indexOf(event.key.kind) + 1) * 1_000_000 + event.key.id;
   incomeIds.set(shellId, event.key.id);
   const text = `g${generation}-income-${event.key.kind}-${event.key.id}`;
   names.bind("receipt", `${event.key.kind}:${text}`, shellId);
   const entry: IncomeEntry = { kind: event.key.kind, text, amount: event.incomeAmount, chainTime: event.chainTime };
-  leg = { ...leg, evidence: [...leg.evidence, entry] };
-  return { ...event, key: { ...event.key, id: shellId } };
+  const evidence = [...leg.evidence.filter((existing) => existing.kind !== entry.kind || existing.text !== entry.text), entry];
+  return { event: { ...event, key: { ...event.key, id: shellId } }, evidence };
 }
 
 function orderText(order: number): string {
@@ -99,9 +99,10 @@ async function factsFor(event: Event): Promise<Facts> {
 }
 
 async function dispatch(event: Event, by: unknown): Promise<"accepted" | "refused"> {
-  const shell = event.type === "recordIncome" ? shellIncome(event) : event;
+  const prepared = event.type === "recordIncome" ? shellIncome(event) : { event, evidence: leg.evidence };
+  const shell = prepared.event;
   const facts = await factsFor(shell);
-  const current = { ...leg, journal: journalOf(leg.network) };
+  const current = { ...leg, evidence: prepared.evidence, journal: journalOf(leg.network) };
   const sent = send(current, shell, senderOf(by), facts).pipe(
     Effect.tap((done) => Effect.sync(() => {
       leg = done.leg;
