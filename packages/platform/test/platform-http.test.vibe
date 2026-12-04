@@ -26,7 +26,7 @@ service Http {
   ask(path: string, init?: Ask): Answer!!
 }
 
-const shownHeaders = ["cache-control", "access-control-allow-origin", "access-control-allow-methods", "access-control-allow-headers", "access-control-allow-credentials", "vary", "set-cookie"]
+const shownHeaders = ["cache-control", "access-control-allow-origin", "access-control-allow-methods", "access-control-allow-headers", "access-control-allow-credentials", "vary", "set-cookie", "www-authenticate"]
 
 const signer = {
   seed: "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
@@ -223,8 +223,8 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       },
       listed: { status: 200, headers: { "cache-control": "no-store", "access-control-allow-origin": "https://slop.cash", vary: "Origin" }, body: { saved: "claim", by: "9" } },
       foreign: refusal(403, "origin_not_allowed", "This origin may not call this route"),
-      noToken: refusal(401, "unauthorized", "Authentication failed", { "cache-control": "no-store", "access-control-allow-origin": "https://slop.cash", vary: "Origin" }),
-      wrongToken: refusal(401, "unauthorized", "Authentication failed", { "cache-control": "no-store", "access-control-allow-origin": "https://slop.cash", vary: "Origin" }),
+      noToken: refusal(401, "unauthorized", "Authentication failed", { "cache-control": "no-store", "access-control-allow-origin": "https://slop.cash", vary: "Origin", "www-authenticate": 'Bearer realm="slop.cash"' }),
+      wrongToken: refusal(401, "unauthorized", "Authentication failed", { "cache-control": "no-store", "access-control-allow-origin": "https://slop.cash", vary: "Origin", "www-authenticate": 'Bearer realm="slop.cash", error="invalid_token"' }),
       tierListed: { status: 200, headers: { "cache-control": "no-store", "access-control-allow-origin": "https://staging.slop.cash", "access-control-allow-credentials": "true", vary: "Origin" }, body: { id: "tiered", q: "" } },
       otherTier: refusal(403, "origin_not_allowed", "This origin may not call this route"),
       tierPreflight: {
