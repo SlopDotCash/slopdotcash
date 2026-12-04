@@ -613,10 +613,6 @@ export const driver: Driver<Observed> & AsyncDisposable = {
     await chain.boot(startOfWalk, merged(chain.base, initialAccounts(), tokenAccounts()));
   },
   dispatch: async (_key, event, by) => {
-    if (event.type !== "tick") {
-      const slot = (await ready().rpc("getSlot", [{ commitment: "confirmed" }])) as number;
-      if (slot >= 14) await restart(walk.now);
-    }
     try {
       return (await accepted(event, by)) ? "accepted" : "refused";
     } catch (error) {
