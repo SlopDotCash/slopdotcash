@@ -134,6 +134,31 @@ pure def lawOnlyCarriersLeftOutAsPromotions(discovery: Discovery, acceptedAt: in
 pure val foundAtValues = Set(0, 1793491200, 1793491300)
 ```
 
+### A carrier merged later and too large to read whole is left out
+
+A carrier found through an accepted commit of a source is also left out of
+the group, whatever branch it merged into, when it was accepted after that
+source and has more commits than a group reads whole, such as a release or
+wave pull request that later merges a batch of already-merged work into the
+integration branch. As with a promotion into a release branch, every claim it
+shares with that source is credited to that source or an earlier one, so it
+could earn nothing for them; without this rule its size keeps every pull
+request it carried pending for good. The rule never applies to the
+request's own pull request. A carrier accepted no later than the
+source, and a later carrier small enough to read whole, still join (operator
+decision, 4 December 2026).
+
+```quint
+pure def laterLargeCarrier(discovery: Discovery, acceptedAt: int, foundAt: int, readWhole: bool): bool =
+  discovery == ByCarrier and foundAt > 0 and acceptedAt > foundAt and not(readWhole)
+pure def lawEarlierLargeCarrierNeverLeftOut(discovery: Discovery, acceptedAt: int, foundAt: int, readWhole: bool): bool =
+  acceptedAt <= foundAt implies not(laterLargeCarrier(discovery, acceptedAt, foundAt, readWhole))
+pure def lawReadableCarrierNeverLeftOutForSize(discovery: Discovery, acceptedAt: int, foundAt: int): bool =
+  not(laterLargeCarrier(discovery, acceptedAt, foundAt, true))
+pure def lawOnlyCarriersLeftOutForSize(discovery: Discovery, acceptedAt: int, foundAt: int, readWhole: bool): bool =
+  discovery != ByCarrier implies not(laterLargeCarrier(discovery, acceptedAt, foundAt, readWhole))
+```
+
 ### An octopus merge that merged the head groups none of its parents
 
 A merge commit with more than two parents that has the pull request's own head
