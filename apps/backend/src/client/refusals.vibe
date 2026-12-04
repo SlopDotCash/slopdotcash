@@ -3,10 +3,12 @@
 const jsonNoStoreSlopProjectApiContract = { "cache-control": "no-store", "content-type": "application/json; charset=utf-8", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "x-slop-project-api-contract": "project-registry-v1" } as const
 const jsonPrivateNoStore = { "cache-control": "private, no-store", "content-type": "application/json; charset=utf-8", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" } as const
 const jsonPublicMaxAge300 = { "cache-control": "public, max-age=300", "content-type": "application/json; charset=utf-8", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" } as const
+const jsonPublicMaxAge300Allow = { "allow": "GET, HEAD", "cache-control": "public, max-age=300", "content-type": "application/json; charset=utf-8", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" } as const
 const jsonNoStore = { "cache-control": "no-store", "content-type": "application/json; charset=utf-8", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" } as const
 const jsonNoStoreV2 = { "cache-control": "no-store", "content-type": "application/json", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" } as const
 const jsonNoStoreSlopTraceApiContract = { "cache-control": "no-store", "content-type": "application/json; charset=utf-8", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "x-slop-trace-api-contract": "private-trace-v1-opaque-hmac-v1" } as const
 const textNoStorePlain = { "cache-control": "no-store", "content-type": "text/plain; charset=utf-8", "x-content-type-options": "nosniff" } as const
+const textNoStorePlainAllow = { "allow": "GET, HEAD", "cache-control": "no-store", "content-type": "text/plain; charset=utf-8", "x-content-type-options": "nosniff" } as const
 const jsonNoStoreRetryAfter = { "cache-control": "no-store", "content-type": "application/json; charset=utf-8", "referrer-policy": "no-referrer", "retry-after": "60", "x-content-type-options": "nosniff" } as const
 const htmlNoStore = { "cache-control": "no-store", "content-type": "text/html; charset=utf-8", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" } as const
 
@@ -674,7 +676,7 @@ export const getReferralsProjects = {
   notFoundPublicMaxAge300: { status: 404, error: "not_found", headers: jsonPublicMaxAge300 },
   ...withInternalErrorInternalError,
   otherMethods: {
-    methodNotAllowed: { status: 405, error: "method_not_allowed", headers: jsonPublicMaxAge300 },
+    methodNotAllowed: { status: 405, error: "method_not_allowed", headers: jsonPublicMaxAge300Allow },
   },
 } as const
 
@@ -726,7 +728,7 @@ export const getRepoRequests = {
 export const getMergeActivity = {
   internalError: { status: 500, error: "internal_error", message: "Internal error", headers: jsonPrivateNoStore },
   otherMethods: {
-    methodNotAllowed: { status: 405, error: "method_not_allowed", headers: jsonPublicMaxAge300 },
+    methodNotAllowed: { status: 405, error: "method_not_allowed", headers: jsonPublicMaxAge300Allow },
   },
 } as const
 
@@ -984,7 +986,7 @@ export const postOperatorWalletClaims = {
 export const getReferralByCode = {
   thisReferralLinkIs: { status: 503, text: "This referral link is unavailable. Retry.", headers: textNoStorePlain },
   otherMethods: {
-    methodNotAllowedNoStore: { status: 405, text: "Method not allowed", headers: textNoStorePlain },
+    methodNotAllowedNoStore: { status: 405, text: "Method not allowed", headers: textNoStorePlainAllow },
   },
 } as const
 

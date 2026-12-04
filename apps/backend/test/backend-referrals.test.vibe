@@ -74,6 +74,11 @@ effect function follow(path: string, method = "GET") {
   return [answer.status, answer.headers.location ?? answer.body, answer.headers["cache-control"] ?? null]
 }
 
+effect function refusedMethod(path: string, method: string) {
+  const answer = try (try Area).request(path, { method })
+  return [answer.status, answer.body, answer.headers["cache-control"], answer.headers.allow ?? null]
+}
+
 function retyped(type: string) {
   return (response: { json(): Promise<unknown> }) => response.json().then((user: unknown) => HttpServerResponse.toWeb(HttpServerResponse.jsonUnsafe(typeof user === "object" && user !== null ? { ...user, type } : user)))
 }
@@ -176,7 +181,7 @@ effect function sqlRefusal(text: string) {
 }
 
 layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "600 seconds" })((it) => {
-  it.effect(`A member chooses, replaces and reuses referral names, and a followed link opens the project form for the current active name (spec/backend/referralCodes.md, "Story: Choose a name for a member's referral link"; spec/backend/referralCodes.md, "Write admission binds an authenticated member and the reviewed name bytes"; spec/backend/referralCodes.md, "The reservation and change of active name commit together"; spec/backend/referralCodes.md, "Story: Follow a referral link to the project form"; spec/backend/referralCodes.md, "A current reservation resolves through current open membership"; spec/backend/referralCodes.md, "The referral path without a name opens Settings without a database read")`, () => effect {
+  it.effect(`A member chooses, replaces and reuses referral names, a followed link opens the project form for the current active name, and a wrong method is refused with the methods it serves (spec/backend/referralCodes.md, "Story: Choose a name for a member's referral link"; spec/backend/referralCodes.md, "Write admission binds an authenticated member and the reviewed name bytes"; spec/backend/referralCodes.md, "The reservation and change of active name commit together"; spec/backend/referralCodes.md, "Story: Follow a referral link to the project form"; spec/backend/referralCodes.md, "A current reservation resolves through current open membership"; spec/backend/referralCodes.md, "The referral path without a name opens Settings without a database read")`, () => effect {
     const area = try Area
     const { github, net } = try World
     const alice = try member("41")
@@ -226,10 +231,10 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       replaced: try follow("/referral/fifth"),
       unknown: try follow("/referral/nobody-here"),
       malformed: try follow("/referral/a"),
-      unsafe: try follow("/referral/own-login", "POST"),
+      unsafe: try refusedMethod("/referral/own-login", "POST"),
       bare: try follow("/referral"),
       bareSlash: try follow("/referral/"),
-      bareUnsafe: try follow("/referral/", "DELETE"),
+      bareUnsafe: try refusedMethod("/referral/", "DELETE"),
       bobBeforeClosure: try follow(`/referral/${String(bobActive)}`),
     }
     try area.sql("UPDATE points_members SET closed_at = ?, public = 0 WHERE actor_id = ?", "2026-11-03T00:00:00.000Z", "actor-42")
@@ -312,10 +317,10 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
         replaced: [302, form, "no-store"],
         unknown: [302, form, "no-store"],
         malformed: [302, form, "no-store"],
-        unsafe: [405, "Method not allowed", "no-store"],
+        unsafe: [405, "Method not allowed", "no-store", "GET, HEAD"],
         bare: [302, `${site}/account#referral`, "no-store"],
         bareSlash: [302, `${site}/account#referral`, "no-store"],
-        bareUnsafe: [405, "Method not allowed", "no-store"],
+        bareUnsafe: [405, "Method not allowed", "no-store", "GET, HEAD"],
         bobBeforeClosure: [302, `${form}?ref=bob-now`, "no-store"],
       },
       closed: [302, form, "no-store"],
@@ -389,14 +394,14 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       slash: [slash.status, slash.body],
       head: [head.status, head.body, head.headers["cache-control"]],
       child: [child.status, child.body, child.headers["cache-control"]],
-      write: [write.status, write.body, write.headers["cache-control"]],
+      write: [write.status, write.body, write.headers["cache-control"], write.headers.allow ?? null],
     }, {
       empty: [200, { schema: "slop-referred-projects-v1", projects: [] }, "public, max-age=300"],
       listed: [200, expected, "public, max-age=300"],
       slash: [200, expected],
       head: [200, "", "public, max-age=300"],
       child: [404, { error: "not_found" }, "public, max-age=300"],
-      write: [405, { error: "method_not_allowed" }, "public, max-age=300"],
+      write: [405, { error: "method_not_allowed" }, "public, max-age=300", "GET, HEAD"],
     })
   })
 
