@@ -88,7 +88,7 @@ export effect function decisionsOf(rows: ReadonlyArray<SourceDecision>, joint: b
 
 export interface AcceptedSource {
   readonly id: string
-  readonly repository: string
+  readonly repositories: ReadonlyArray<string>
   readonly acceptedAt: string
 }
 
@@ -102,7 +102,8 @@ const unassessed: Assessed = { assessment: null, reviewValues: [] }
 export effect function assessmentOf(found: ValueDecision | undefined, source: AcceptedSource, assessmentSource: AssessmentSource) {
   const record = found?.record
   if (found === undefined || record === undefined || found.latestDigest === null) return unassessed
-  if (record.repository.toLowerCase() !== source.repository.toLowerCase() || record.occurredAt !== source.acceptedAt) {
+  const named = record.repository.toLowerCase()
+  if (!source.repositories.some((name) => name.toLowerCase() === named) || record.occurredAt !== source.acceptedAt) {
     throw new AssemblyRefused({ message: decisionMismatch, pullRequestIds: [source.id] })
   }
   const reviewValues: ReadonlyArray<ReviewValue> = record.assessment.reviews.map((review) => ({ reviewId: review.sourceId, tier: review.tier, finding: review.finding, outcome: review.outcome }))
