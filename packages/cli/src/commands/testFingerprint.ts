@@ -29,6 +29,8 @@ function hashReads(rootDir: string, reads: readonly string[]): string {
   for (const read of reads) {
     const listed = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", read], { cwd: rootDir, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
     const files = [...new Set(listed.split("\0").filter(Boolean))].sort();
+    const named = read.replace(/^\.\//, "");
+    if (!files.includes(named) && fs.statSync(path.join(rootDir, named), { throwIfNoEntry: false })?.isFile()) files.push(named);
     hash.update(`${read}\0${String(files.length)}\0`);
     for (const file of files) {
       const at = path.join(rootDir, file);
