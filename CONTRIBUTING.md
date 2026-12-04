@@ -459,7 +459,9 @@ configured scopes are in `knip.config.js`, `.madgerc`, `.jscpd.json` and
 
 Each row's budget is in [Seeds and budgets](#seeds-and-budgets). A package's tests or browser tests run only when
 `pnpm cli test-fingerprint <package>`, the fingerprint of what they read (`vibestack/util.ts`, `testInputs`), has no
-passing run in the GitHub cache. A run that passes saves the receipt Vitest wrote, or for browser tests a marker, under
+passing run in the GitHub cache. The key also covers the paths a package's `package.json` lists in `testReads`: what its
+tests read that the fingerprint does not, such as a package they bundle, a contract they compile, Markdown, `spec/` or
+`.github/`; a test that starts reading such a path adds it there. A run that passes saves the receipt Vitest wrote, or for browser tests a marker, under
 that fingerprint, and hands the receipts to the check, which reuses a receipt whose fingerprint matches as a pass and
 runs any other package's tests itself. The `ci passed` job fails unless every other job passed. CI continues checks whose prerequisites pass. A failing
 run keeps `test/counterexamples/` and `test/__traces__/`, where a broken
