@@ -254,7 +254,7 @@ function Pools({ record }: { record: PublicRecord }) {
               <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">
                 {p.kind === "external-prize-share" ? (p.prize ? <ExternalLink href={p.prize}>external prize</ExternalLink> : "external prize") : p.capDisplay || ""}
               </TableCell>
-              <TableCell className="whitespace-nowrap">{p.chain ? (CHAIN_NAMES[p.chain] ?? p.chain) : p.kind === "external-prize-share" ? "prize share" : ""}</TableCell>
+              <TableCell className="whitespace-nowrap">{p.chain ? (Object.hasOwn(CHAIN_NAMES, p.chain) ? CHAIN_NAMES[p.chain] : p.chain) : p.kind === "external-prize-share" ? "prize share" : ""}</TableCell>
               <TableCell className="whitespace-nowrap">
                 {p.status}{" "}
                 <span className="text-xs text-muted-foreground">
