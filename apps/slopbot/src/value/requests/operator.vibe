@@ -6,6 +6,7 @@ import { answered, json } from "@repo/platform/http"
 import { VALUE_QUEUE_PATH, VALUE_QUEUE_SCHEMA, type ValueQueueRow } from "../../client/queue.vibe"
 
 const cacheHeaders = { "cache-control": "no-store" }
+const methodNotAllowedHeaders = { ...cacheHeaders, allow: "GET, HEAD" }
 
 export service ValueQueueAccess {
   authorized(header: string | undefined): boolean!!
@@ -43,7 +44,7 @@ export effect function readValueQueue() {
 effect function answer() {
   const request = try HttpServerRequest.HttpServerRequest
   if (!(try (try ValueQueueAccess).authorized(request.headers.authorization))) return json({ error: "not_found" }, 404)
-  if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "method_not_allowed" }, 405, cacheHeaders)
+  if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "method_not_allowed" }, 405, methodNotAllowedHeaders)
   return json({ schema: VALUE_QUEUE_SCHEMA, generatedAt: try isoNow(), rows: try readValueQueue() }, 200, cacheHeaders)
 }
 
