@@ -72,6 +72,7 @@ export interface RouteControl<E, R> {
 export interface ProviderKeys {
   readonly ORBIO_API_KEY?: string
   readonly SURPLUS_API_KEY?: string
+  readonly SLOPBOT_ORBIO_FALLBACK?: string
 }
 
 function chainFrom(first: Provider) {
@@ -110,7 +111,7 @@ const noUsage: Usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
 
 export function routeProviders(keys: ProviderKeys) {
   return providers({
-    ...(keys.ORBIO_API_KEY === undefined ? {} : { orbio: { apiKey: Redacted.make(keys.ORBIO_API_KEY) } }),
+    ...(keys.ORBIO_API_KEY === undefined || keys.SLOPBOT_ORBIO_FALLBACK === "off" ? {} : { orbio: { apiKey: Redacted.make(keys.ORBIO_API_KEY) } }),
     ...(keys.SURPLUS_API_KEY === undefined ? {} : { surplus: { apiKey: Redacted.make(keys.SURPLUS_API_KEY) } }),
     timeoutMs: 120_000,
     maxReplyBytes: 1024 * 1024,
