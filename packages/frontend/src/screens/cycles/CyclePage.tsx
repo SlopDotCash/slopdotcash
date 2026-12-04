@@ -13,7 +13,7 @@ import { NotFoundHead } from "../../app/notFoundHead.ts";
 import { formatRewardMinor } from "../../kernels/assetText.ts";
 import { networkPays as defaultNetworkPays } from "../../kernels/payingNetworks.ts";
 import { type ProjectCycleView, projectActivityCollected, projectCycleHasOpened, projectCycleView } from "../../projections/projectView.ts";
-import { cutsKey } from "../../reads/payments.vibe";
+import { cutsKey, type MonthCuts } from "../../reads/payments.vibe";
 import { findHistoricalProject, findProject, historicalProjects, type RegistryBoot } from "../../reads/registry.vibe";
 import type { Shown } from "../home/listing.ts";
 import { useShownRead } from "../projects/hooks.ts";
@@ -33,7 +33,7 @@ import { OwnerCuts } from "./OwnerCuts.tsx";
 import { reminderLeadMs } from "../../../gen/frontend__views.ts";
 import { staleFrom, useBoundaryTime } from "./boundary.ts";
 import { loadLiveCycle } from "./live.vibe";
-import { type CycleFacts, cycleTerminal, lifecycleOf, ownerCutoffMs, reminderShown, stagesOf, terminalMessage } from "./stages.ts";
+import { type CycleFacts, cycleTerminal, lifecycleOf, ownerCutoffMs, reminderShown, shownCutoffMs, stagesOf, terminalMessage } from "./stages.ts";
 
 export type CyclePageProps = PageProps & {
   /** The repository registry the public snapshot is checked against, from the project registry. */
@@ -149,9 +149,16 @@ function headline(record: CycleIndexEntry | undefined, view: ProjectCycleView | 
   return { amount: percentText(view?.kind === "external-prize-share" ? view.reward.totalSharePartsPerMillion : 0n), caption: "shares" };
 }
 
-function Cuts({ reads, project, cycleId }: { reads: ContributorSection; project: ShownProject; cycleId: string }) {
-  const cuts = useShownRead(reads.cuts, cutsKey(project.id, cycleId));
-  return <OwnerCuts cuts={cuts} asset={project.rewardAsset} />;
+type CycleViewProps = { found: Found; record: CycleIndexEntry | undefined; view: ProjectCycleView | undefined; index: CycleIndex | undefined; snapshotAt: string | undefined; freshness: ReactNode };
+
+function MonthCycle(props: CycleViewProps) {
+  const { reads, project, props: page } = props.found;
+  const month = useShownRead(reads.cuts, cutsKey(project.id, page.route.cycleId));
+  return <CycleBody {...props} month={month} />;
+}
+
+function CycleView(props: CycleViewProps) {
+  return ownerCutoffMs(props.found.period) === undefined ? <CycleBody {...props} month={undefined} /> : <MonthCycle {...props} />;
 }
 
 function OpenCycleAllocation({
@@ -175,19 +182,20 @@ function OpenCycleAllocation({
   return <CycleAllocation view={view} updatedAt={snapshotAt} project={project} funding={funding} vaults={read.vaults} networkPays={networkPays} />;
 }
 
-function CycleView({ found, record, view, index, snapshotAt, freshness }: { found: Found; record: CycleIndexEntry | undefined; view: ProjectCycleView | undefined; index: CycleIndex | undefined; snapshotAt: string | undefined; freshness: ReactNode }) {
-  const { boot, project, period, reads, props, section, sectionReads } = found;
+function CycleBody({ found, record, view, index, snapshotAt, freshness, month }: CycleViewProps & { month: Shown<MonthCuts> | undefined }) {
+  const { boot, project, period, props, section, sectionReads } = found;
   const cycleId = props.route.cycleId;
   const listed = findProject(boot, project.id) !== undefined;
   const projectHref = listed ? `/projects/${project.slug}` : `/cycles?project=${encodeURIComponent(project.id)}`;
   const from = record?.contributionWindow.from ?? view?.cycle.from;
   const to = record?.contributionWindow.to ?? view?.cycle.endsAt;
   const reviewEndsMs = record?.state === "review" && record.reviewEndsAt ? Date.parse(record.reviewEndsAt) : undefined;
-  const nowMs = useBoundaryTime(section, [reviewEndsMs, ownerCutoffMs(period), index ? staleFrom(index.generatedAt) : undefined, to ? Date.parse(to) - reminderLeadMs : undefined]);
+  const servedCutoffAt = month?.value?.cutoffAt;
+  const nowMs = useBoundaryTime(section, [reviewEndsMs, shownCutoffMs({ period, servedCutoffAt }), index ? staleFrom(index.generatedAt) : undefined, to ? Date.parse(to) - reminderLeadMs : undefined]);
   if (!from || !to) return <CycleUnavailable />;
   const openMonthlyPool = record === undefined && view !== undefined && view.kind === "monthly-pool" && view.cycle.id === formatPeriod(periodContaining(Math.floor(nowMs / 1000)));
   const networkPays = props.networkPays ?? defaultNetworkPays;
-  const facts: CycleFacts = { record, view, period, capMinor: capOf(project, period), from, to, nowMs };
+  const facts: CycleFacts = { record, view, period, capMinor: capOf(project, period), from, to, nowMs, servedCutoffAt };
   const lifecycle = lifecycleOf(facts);
   const { stages, current } = stagesOf(facts);
   const terminal = terminalMessage(record);
@@ -256,7 +264,7 @@ function CycleView({ found, record, view, index, snapshotAt, freshness }: { foun
           })}
         </ol>
       )}
-      {ownerCutoffMs(period) !== undefined ? <Cuts reads={reads} project={project} cycleId={cycleId} /> : null}
+      {month === undefined ? null : <OwnerCuts cuts={{ ...month, value: month.value?.cuts }} asset={project.rewardAsset} />}
       {record?.reward.lines ? (
         <Disclosure summary="Breakdown">
           <CycleAmountHistory amounts={record.reward} />

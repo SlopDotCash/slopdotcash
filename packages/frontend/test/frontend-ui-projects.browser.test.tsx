@@ -1,5 +1,7 @@
 // spec/frontend/projectLinks.md, "The project page names each vault network once, with its asset only when every vault on it agrees, and shows the website and X account only when present"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { formatDateTime } from "../src/app/format.ts";
+import { paidCycle } from "../src/screens/cycles/fixtures.ts";
 import { at, named, shown, signIn, signOut, site } from "./support/ui/browser.ts";
 import type { Target } from "./support/ui/protocol.ts";
 
@@ -772,12 +774,12 @@ async function fundingUnread() {
   await site.fail("GET", "/api/v1/pool-funding", 503, { error: "unavailable", message: "Pool funding is unavailable." });
 }
 
-async function proposeMonth(id: string, rows: ReadonlyArray<readonly [User, string]>) {
+async function proposeMonth(id: string, rows: ReadonlyArray<readonly [User, string]>, storedAt = new Date().toISOString()) {
   const period = awardPeriod();
   const cap = rows.reduce((sum, [, gross]) => sum + BigInt(gross), 0n).toString();
   await site.sql(
     "INSERT INTO monthly_reward_bases(project_id, period, manifest, manifest_sha256, source_snapshot_sha256, cap_base, recipient_count, created_at) SELECT id, ?, manifest, manifest_sha256, ?, ?, ?, ? FROM projects WHERE id = ?",
-    period, "f".repeat(64), cap, rows.length, new Date().toISOString(), id,
+    period, "f".repeat(64), cap, rows.length, storedAt, id,
   );
   for (const [index, [user, gross]] of rows.entries()) {
     await site.sql("INSERT INTO monthly_reward_base_rows(project_id, period, github_user_id, github_login, gross_base, source_digest) VALUES(?,?,?,?,?,?)", id, period, String(user.id), user.login, gross, String(index + 1).padStart(64, "a"));
@@ -837,6 +839,33 @@ describe("Edit the month's awards with public, noticed cuts", () => {
     await shown({ text: "View only", exact: true, within: viewed }).toMatchObject({ visible: true });
     await shown(named("button", `Save ${users.eli.login}`, { within: viewed })).toMatchObject({ count: 0 });
     expect((await writes(id)).filter((sent) => sent.actor === String(users.pia.id))).toEqual([]);
+  });
+
+  // spec/settlement/monthly.md, "A month with no complete ledger in its window is proposed late, with its cutoff 72 hours after the proposal is stored"; spec/frontend/projections.md, "The cycle page lists public cuts with distinct loading, error, empty and list states"
+  it("a month proposed late shows its own cutoff", async () => {
+    await site.allow(refusedLoads, "^404 GET /data/", "^console Failed to load resource: the server responded with a status of 404");
+    const fullName = await repository(users.tia, "late-month");
+    const id = await createProject(users.tia, fullName, "Late Month");
+    await monthlyPool(id, users.tia, { escrow: true, org: true });
+    const period = awardPeriod();
+    const following = new Date(Date.UTC(Number(period.slice(0, 4)), Number(period.slice(5)), 1)).toISOString().slice(0, 7);
+    await proposeMonth(id, [[users.pia, "3000000"], [users.eli, "2000000"]], `${following}-10T12:00:00.000Z`);
+    const record = { ...paidCycle, projectId: id, cycleId: period, state: "review", generatedAt: new Date().toISOString(), contributionWindow: { from: `${period}-01T00:00:00.000Z`, to: `${following}-01T00:00:00.000Z` }, reviewEndsAt: `${following}-15T00:00:00.000Z`, approvedAt: null, settledAt: null };
+    await site.serve("/data/cycles/index.json", 200, { schemaVersion: "1", generatedAt: record.generatedAt, cycles: [record] });
+
+    await site.open(`/cycles/${encodeURIComponent(id)}/${period}`);
+    const progress = field("Cycle progress");
+    await shown(progress).toMatchObject({ visible: true });
+    await shown(text("No cuts.", true)).toMatchObject({ visible: true });
+    const stages = (await site.read(progress)).text ?? "";
+    expect([stages.includes(formatDateTime(`${following}-13T12:00:00.000Z`)), stages.includes(formatDateTime(`${following}-04T00:00:00.000Z`))]).toEqual([true, false]);
+
+    const served = formatDateTime(`${following}-13T12:00:00.000Z`);
+    await site.clock(`${following}-13T11:59:54.000Z`);
+    await site.open(`/cycles/${encodeURIComponent(id)}/${period}`);
+    await shown({ text: `Closes ${served}`, within: progress }).toMatchObject({ visible: true });
+    await shown({ text: `Closed ${served}`, within: progress }).toMatchObject({ visible: true });
+    await site.clock(new Date().toISOString());
   });
 });
 

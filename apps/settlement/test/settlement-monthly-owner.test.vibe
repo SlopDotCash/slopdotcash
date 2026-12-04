@@ -462,6 +462,8 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "30
     const reason = "Half of the reviewed work was reverted upstream."
     const late = try ask(env, "/xray/monthly/2026-11", { as: steward })
     const prompt = try ask(env, "/yankee/monthly/2026-11", { as: steward })
+    const latePublic = try ask(env, "/xray/monthly/2026-11/cuts")
+    const promptPublic = try ask(env, "/yankee/monthly/2026-11/cuts")
     const promptChange = try ask(env, "/yankee/monthly/2026-11/allocations", { as: steward, json: { githubUserId: "102", grossBase: "400000000", expectedSequence: 0 } })
     clock.set(Date.parse("2026-12-11T12:00:00.000Z"))
     const cut = try ask(env, "/xray/monthly/2026-11/allocations", { as: steward, json: { githubUserId: "101", grossBase: "450000000", expectedSequence: 0, reason } })
@@ -477,6 +479,7 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "30
     try same({
       late: [late.status, field(late.body, "cutoffAt")],
       prompt: [prompt.status, field(prompt.body, "cutoffAt")], promptChange: errorOf(promptChange),
+      publicCutoffs: [latePublic.status, field(latePublic.body, "cutoffAt"), promptPublic.status, field(promptPublic.body, "cutoffAt")],
       cut: cut.status, noticeLocksAtLateCutoff: notice.includes("The month locks at 2026-12-13 12:00 UTC"),
       lateCut: [...errorOf(lateCut), String(field(lateCut.body, "message")).includes("2026-12-12 12:00 UTC")],
       kept: [kept.status, field(kept.body, "proposal", "allocationSequence")],
@@ -485,6 +488,7 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "30
     }, {
       late: [200, "2026-12-13T12:00:00.000Z"],
       prompt: [200, "2026-12-04T00:00:00.000Z"], promptChange: [409, "cutoff_passed"],
+      publicCutoffs: [200, "2026-12-13T12:00:00.000Z", 200, "2026-12-04T00:00:00.000Z"],
       cut: 200, noticeLocksAtLateCutoff: true,
       lateCut: [409, "cut_notice_window", true],
       kept: [200, 2],

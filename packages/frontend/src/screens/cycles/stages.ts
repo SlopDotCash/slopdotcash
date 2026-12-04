@@ -1,4 +1,4 @@
-// spec/frontend/views.md, "A cycle reminds viewers to check funding from seven days before close only for an unsettled monthly pool with a non-zero cap"; spec/settlement/monthly.md, "The owner may finalize early; the coordinator freezes at the cutoff unless the default is off"
+// spec/frontend/views.md, "A cycle reminds viewers to check funding from seven days before close only for an unsettled monthly pool with a non-zero cap"; spec/settlement/monthly.md, "The owner may finalize early; the coordinator freezes at the cutoff unless the default is off"; spec/settlement/monthly.md, "A month with no complete ledger in its window is proposed late, with its cutoff 72 hours after the proposal is stored"
 import type { CycleIndexEntry } from "@repo/settlement/client";
 import { parseBaseUnits } from "@repo/settlement/kernels/amounts";
 import { automaticCutoffAt, type Period } from "@repo/settlement/kernels/calendar";
@@ -18,6 +18,7 @@ export interface CycleFacts {
   readonly from: string;
   readonly to: string;
   readonly nowMs: number;
+  readonly servedCutoffAt?: string | null;
 }
 
 export interface Stage {
@@ -54,11 +55,18 @@ export function ownerCutoffMs(period: Period): number | undefined {
   return seconds === undefined ? undefined : seconds * 1000;
 }
 
+export function shownCutoffMs({ period, servedCutoffAt }: Pick<CycleFacts, "period" | "servedCutoffAt">): number | undefined {
+  const calendar = ownerCutoffMs(period);
+  if (calendar === undefined || servedCutoffAt === undefined || servedCutoffAt === null) return calendar;
+  const served = Date.parse(servedCutoffAt);
+  return Number.isFinite(served) ? served : calendar;
+}
+
 /** Contribution, owner changes (or review before the monthly cutoff began), approval and payment, and which of them is current. @throws {never} */
 export function stagesOf(facts: CycleFacts): { readonly stages: ReadonlyArray<Stage>; readonly current: number } {
-  const { record, from, to, period, nowMs } = facts;
+  const { record, from, to, nowMs } = facts;
   const reviewClosed = record ? awaitingApproval(record, nowMs) : false;
-  const cutoff = ownerCutoffMs(period);
+  const cutoff = shownCutoffMs(facts);
   const lifecycle = lifecycleOf(facts);
   const current = record?.state === "paid" || record?.state === "settlement-planned" ? 3 : record?.state === "payment-ready" || reviewClosed ? 2 : lifecycle === "live" ? 0 : 1;
   const second: Stage =
