@@ -7,7 +7,7 @@ import { D1, type Statement, d1, sql } from "@repo/platform/d1"
 import { rolesFrom } from "@repo/platform/roles"
 import { database, migrate, startWorker } from "@repo/platform/testing"
 import { migrationsDir } from "@repo/platform/testing/paths"
-import { area, pages } from "@repo/platform/worker"
+import { area, pages, unmatchedApi } from "@repo/platform/worker"
 import { type Notice, type NoticeKind, Notices } from "@repo/ports/operations"
 import { AuthorityUnavailable, SecurityNoticeAccess } from "@repo/ports/security"
 import { inboxApi } from "../src/client/inbox.vibe"
@@ -43,11 +43,12 @@ const providerReference = "private-provider-reference"
 const seededAt = "2030-01-01T00:00:00.000Z"
 const scamPath = "/api/v1/notifications/scam-reviews/acme/widgets/pull/7"
 const appealPath = "/api/v1/notifications/appeals/appeal-inbox-1"
+const acknowledgePath = `/api/v1/security-cases/${caseId}/acknowledge`
 const context: ExecutionContext = { waitUntil: () => undefined }
 const assets: Fetcher = { fetch: () => Promise.resolve(new WebResponse("static asset", { status: 404 }) as unknown as globalThis.Response) }
 
 const site = pages({
-  areas: [area({ name: "operations", api: inboxApi, routes: inboxRoutes, provides: Layer.empty })],
+  areas: [area({ name: "operations", api: inboxApi, routes: inboxRoutes, provides: Layer.empty }), unmatchedApi],
   services: (env: Env) => Layer.mergeAll(
     Layer.provideMerge(CallerLive, Layer.mergeAll(d1(env.SLOP_DB), webCrypto, rolesFrom({ ADMIN_GITHUB_IDS: moderator, PROJECT_MODERATOR_GITHUB_IDS: `${moderator},${listedModerator}` }))),
     Layer.succeed(SecurityNoticeAccess, {
@@ -88,16 +89,17 @@ effect function ask(path: string, options: Ask = {}) {
   const response = try promise(() => site.fetch(request as unknown as globalThis.Request, env, context))
   const text = try promise(() => response.text())
   const parsed: unknown = text === "" ? null : try orDie(Effect.try(() => JSON.parse(text) as unknown))
-  return { status: response.status, location: response.headers.get("location"), cache: response.headers.get("cache-control"), allow: response.headers.get("allow"), text, body: parsed }
+  return { status: response.status, location: response.headers.get("location"), cache: response.headers.get("cache-control"), allow: response.headers.get("allow"), robots: response.headers.get("x-robots-tag"), text, body: parsed }
 }
 
 effect function wrongMethod(path: string, method: string, options: Ask = {}) {
   const answer = try ask(path, { ...options, method, json: method === "GET" || method === "HEAD" ? undefined : {} })
-  return [answer.status, answer.cache, answer.allow, answer.location, answer.body]
+  return [answer.status, answer.cache, answer.allow, answer.robots, answer.location, answer.body]
 }
 
-const refusedRead = [405, "private, no-store", "GET, HEAD", null, { error: "method_not_allowed" }]
-const refusedWrite = [405, "private, no-store", "POST", null, { error: "method_not_allowed" }]
+const refusedRead = [405, "private, no-store", "GET, HEAD", null, null, { error: "method_not_allowed" }]
+const refusedWrite = [405, "private, no-store", "POST", null, null, { error: "method_not_allowed" }]
+const refusedAcknowledge = [405, "private, no-store", "POST", "noindex", null, { error: "method_not_allowed" }]
 
 effect function inbox(as: string, cursor?: string) {
   const answer = try ask(cursor === undefined ? "/api/v1/notifications" : `/api/v1/notifications?${new URLSearchParams({ cursor })}`, { as })
@@ -222,6 +224,10 @@ layer(Layer.mergeAll(Started, noticePorts, webCrypto), { excludeTestServices: tr
       try wrongMethod("/api/v1/notifications/read", "HEAD", { as: member }),
       try wrongMethod("/api/v1/notifications/read", "PUT", { as: member }),
       try wrongMethod("/api/v1/notifications/read", "DELETE"),
+      try wrongMethod(acknowledgePath, "GET"),
+      try wrongMethod(acknowledgePath, "PUT", { as: member }),
+      try wrongMethod(acknowledgePath, "DELETE", { as: member }),
+      try wrongMethod(acknowledgePath, "HEAD", { as: member }),
     ]
     const afterReading = (try inbox(member)).notifications.find((item) => item.eventKey === "security-case:inbox-1")
     try save([notice("project-revision:inbox:legacy-exhausted", "ProjectRevision", seededAt)], [delivered("project-revision:inbox:legacy-exhausted", "exhausted", 3, digest)])
@@ -278,7 +284,7 @@ layer(Layer.mergeAll(Started, noticePorts, webCrypto), { excludeTestServices: tr
         [401, { error: "not_signed_in" }],
         [403, { error: "actor_changed" }],
       ],
-      methods: [refusedRead, refusedRead, refusedRead, [200, "private, no-store", null, null, null], refusedWrite, [405, "private, no-store", "POST", null, null], refusedWrite, refusedWrite],
+      methods: [refusedRead, refusedRead, refusedRead, [200, "private, no-store", null, null, null, null], refusedWrite, [405, "private, no-store", "POST", null, null, null], refusedWrite, refusedWrite, refusedAcknowledge, refusedAcknowledge, refusedAcknowledge, [405, "private, no-store", "POST", "noindex", null, null]],
       readIsNotAcknowledgment: [true, null],
       besideLegacy: [200, { marked: 1 }],
     })
@@ -389,7 +395,7 @@ layer(Layer.mergeAll(Started, noticePorts, webCrypto), { excludeTestServices: tr
         [403, null, { error: "not_authorized" }],
         [403, null, { error: "not_authorized" }],
       ],
-      methods: [refusedRead, refusedRead, refusedRead, refusedRead, refusedRead, refusedRead, [302, "private, no-store", null, "https://github.com/acme/widgets/pull/7", null]],
+      methods: [refusedRead, refusedRead, refusedRead, refusedRead, refusedRead, refusedRead, [302, "private, no-store", null, null, "https://github.com/acme/widgets/pull/7", null]],
       reversed: [404, { error: "not_found" }],
       listedAfter: [[["slopbot-appeal-inbox-1", "slopbot_appeal_resolved"]], 1],
       appellantDispute: [

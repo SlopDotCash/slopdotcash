@@ -71,12 +71,13 @@ export const openAppealReview = route({ method: "GET", path: `${appealPrefix}*`,
 
 function refusedMethods(served: AnyRoute, methods: ReadonlyArray<Method>) {
   const allow = served.method === "GET" ? "GET, HEAD" : served.method
-  return methods.map((method) => route({ method, path: served.path, access: "public", limitKib: 1, request: undefined, answer: Schema.Unknown, rejected: "method_not_allowed", cache: "private", refusalHeaders: { ...privateNoStore, allow } }))
+  return methods.map((method) => route({ method, path: served.path, access: "public", limitKib: 1, request: undefined, answer: Schema.Unknown, rejected: "method_not_allowed", cache: "private", refusalHeaders: { ...served.refusalHeaders, allow } }))
 }
 
 export const otherInboxMethods = [
   ...refusedMethods(listNotices, ["POST", "PUT", "DELETE"]),
   ...refusedMethods(markNoticesRead, ["GET", "PUT", "DELETE"]),
+  ...refusedMethods(acknowledgeCaseNotice, ["GET", "PUT", "DELETE"]),
   ...refusedMethods(openScamReview, ["POST", "PUT", "DELETE"]),
   ...refusedMethods(openAppealReview, ["POST", "PUT", "DELETE"]),
 ]
