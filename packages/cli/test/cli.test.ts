@@ -47,7 +47,7 @@ describe("project CLI", () => {
     };
     expect(helpPayload.ok).toBe(true);
     expect(helpPayload.command).toBe("help");
-    expect(helpPayload.data.commands.map((cmd) => cmd.name)).toEqual(["status", "deploy", "verify-live", "emulate", "qa"]);
+    expect(helpPayload.data.commands.map((cmd) => cmd.name)).toEqual(["status", "deploy", "verify-live", "test-fingerprint", "emulate", "qa"]);
 
     const single = createRecorder();
     expect(await runCli({ argv: ["status", "--help", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: single.io })).toBe(0);
@@ -199,6 +199,36 @@ describe("project CLI", () => {
       io: jsonLiteral.io,
     })).toBe(0);
     expect(jsonLiteral.out()).toBe("--json:hello\n");
+  });
+
+  test("test-fingerprint keys a package's tests by what they read, its declared testReads included", async () => {
+    const declared = createRecorder();
+    expect(await runCli({ argv: ["test-fingerprint", "packages/cli", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: declared.io })).toBe(0);
+    const { data } = parseJson(declared.out()) as {
+      readonly data: { readonly package: string; readonly fingerprint: string; readonly reads: readonly string[]; readonly key: string; readonly receipt: string };
+    };
+    expect({ ...data, fingerprint: /^[0-9a-f]{64}$/.test(data.fingerprint), key: /^[0-9a-f]{64}$/.test(data.key) && data.key !== data.fingerprint }).toEqual({
+      package: "packages/cli",
+      fingerprint: true,
+      reads: ["apps", "packages", "spec"],
+      key: true,
+      receipt: "packages/cli/.cache/test-result-normal.json",
+    });
+
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "test-fingerprint-"));
+    try {
+      fs.mkdirSync(path.join(scratch, "pkg"));
+      fs.writeFileSync(path.join(scratch, "pkg", "package.json"), JSON.stringify({ name: "pkg", testReads: ["../outside"] }));
+      const refused = createRecorder();
+      expect(await runCli({ argv: ["test-fingerprint", "pkg", "--json"], commands, rootDir: scratch, cwd: scratch, io: refused.io })).toBe(2);
+      expect(parseJson(refused.out())).toEqual({
+        ok: false,
+        command: "test-fingerprint",
+        error: "pkg/package.json: testReads names no file or directory of the repository: ../outside.",
+      });
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
   });
 
   test("executes directly on Node 26 via src/main.ts", () => {
