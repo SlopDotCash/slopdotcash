@@ -108,6 +108,31 @@ pure val acceptedAtValues = Set(0, 1793491100, 1793491300)
 pure val valueStartValues = Set(1793491200)
 ```
 
+### A pull request found only by reference in another UTC month is left out
+
+A candidate found only by reference (a body, review or timeline mention),
+whose acceptance time falls in a different UTC month from the request's own
+pull request, is left out of the group, and its own references are not
+followed. A mention shares no accepted commit, so leaving it out loses no
+credit: each pull request is valued in its own month. Without this rule a
+link alone would form a group spanning two months, which the
+[points](../points/workUnits.md) scoring values at the minimum, so an
+ordinary follow-up, or a mention made to harm a rival, would cost both pull
+requests their value. A carrier that shares an accepted commit, and a
+retained member, still join across months (operator decision, 4 December
+2026).
+
+```quint
+pure def referenceOtherMonth(discovery: Discovery, acceptedMonth: int, requestMonth: int): bool =
+  discovery == ByReference and acceptedMonth != requestMonth
+pure def lawSameMonthReferenceNotLeftOutForMonth(discovery: Discovery, requestMonth: int): bool =
+  not(referenceOtherMonth(discovery, requestMonth, requestMonth))
+pure def lawCarrierNeverLeftOutForMonth(acceptedMonth: int, requestMonth: int): bool =
+  not(referenceOtherMonth(ByCarrier, acceptedMonth, requestMonth)) and not(referenceOtherMonth(ByMembership, acceptedMonth, requestMonth))
+pure val acceptedMonthValues = Set(24322, 24323)
+pure val requestMonthValues = Set(24322, 24323)
+```
+
 ### A carrier merged later outside the integration branch is left out
 
 A carrier found through an accepted commit of a source is left out of the

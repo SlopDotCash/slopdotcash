@@ -104,6 +104,28 @@ effect function withStalePull(world: World) {
   })
 }
 
+const laterMonthNumber = 30
+
+effect function withLaterMonthPull(world: World) {
+  try Effect.try(() => {
+    const files = { "later/thirty.ts": "export const thirty = 30;\n" }
+    const head = world.fake.world.addCommit(repository, { branch: "later-month", parents: [world.base], message: "Follow up in December", author: "grace", date: "2026-12-02T00:00:00Z", files })
+    const merge = world.fake.world.addCommit(repository, { branch: "later-month-merge", parents: [world.base, head], message: `Merge pull request #${laterMonthNumber}`, author: "grace", date: "2026-12-03T00:00:00Z", files })
+    world.fake.world.addPull({
+      repo: repository,
+      number: laterMonthNumber,
+      author: "grace",
+      title: "Follow up in December",
+      createdAt: "2026-12-02T00:00:00Z",
+      headSha: head,
+      commits: [head],
+      mergedAt: "2026-12-03T00:00:00Z",
+      mergeCommit: merge,
+      files: [{ path: "later/thirty.ts", status: "added", additions: 1, deletions: 0, patch: "@@ -0,0 +1 @@\n+export const thirty = 30;" }],
+    })
+  })
+}
+
 const octopusNumbers = [20, 21] as const
 
 interface Octopus {
@@ -133,6 +155,7 @@ const Started = Layer.unwrap(effect {
   try withHistoricalPull(world)
   try withBatchPull(world)
   try withStalePull(world)
+  try withLaterMonthPull(world)
   const octopus = try withOctopusPulls(world)
   const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOPBOT_DB: "work-unit-groups-journey" } })), (started) => promise(() => started.dispose()))
   const applied = try promise(() => migrate(mf, "SLOPBOT_DB", migrationsDir))
@@ -217,6 +240,15 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const staleEvidenceReads = world.fake.requests.filter((request) => request.url.includes(`/pulls/${staleNumber}/`)).length
 
     try same({ stale, staleEvidenceReads }, { stale: [[1, firstId], [2, secondId]], staleEvidenceReads: 0 })
+  })
+
+  it.effect('A pull request merged in another UTC month and found only by reference is left out and the group is collected (spec/slopbot/workUnits.md, "A pull request found only by reference in another UTC month is left out")', () => effect {
+    const { world } = try Journey
+    const [firstId, secondId] = world.pullIds
+    const pull = try Effect.try(() => world.fake.world.pull(repository, laterMonthNumber))
+    const later = try grouped(world, [{ id: pull.nodeId, number: laterMonthNumber, url: `https://github.com/${repository}/pull/${laterMonthNumber}`, repository }], [])
+
+    try same(later, [[1, firstId], [2, secondId]])
   })
 
   it.effect('A pull request whose head is a parent of an octopus merge is accepted as written without the merge commit\'s files being read (spec/slopbot/valueEvidence.md, "A merge with more than two parents that has the head as a parent integrates that head")', () => effect {

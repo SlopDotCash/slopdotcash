@@ -3,6 +3,7 @@ import { D1, first, sql } from "@repo/platform/d1"
 import { isoAt, isoNow } from "@repo/platform/clock"
 import { randomId, sha256Hex } from "@repo/platform/crypto"
 import { Caller, admission, handleRaw, json, jsonBody, refuse, sameOriginWrite } from "@repo/platform/http"
+import { policyClosers } from "../../gen/security__evidence.ts"
 import { allowed, downloadRefusal } from "../../gen/security__privacy.effect.vibe"
 import { closeEvidenceCase, downloadEvidence, downloadOtherMethods, evidenceOverview, evidencePolicy, finalizeEvidence, grantEvidenceDownload, grantEvidenceRead, readEvidenceBody, registerEvidence, retentionBoundary, uploadEvidence, uploadEvidenceChunk } from "../client/evidence.vibe"
 import { scannerRead } from "../privacy/reads.vibe"
@@ -258,7 +259,7 @@ const closeRoute = handleRaw(closeEvidenceCase, (input) => effect {
   const assessment = input.params.assessment ?? ""
   if (!identity.test(assessment)) throw refused(rows.routeNotFound)
   const actor = try operator()
-  if (actor.githubId !== evidencePolicy.policyAuthorityGithubId) throw refused(rows.policyOwnerOnly)
+  if (!policyClosers.includes(Number(actor.githubId))) throw refused(rows.policyOwnerOnly)
   const reason = try reasonOf(1000)
   return answer(try closeCase(assessment, actor.githubId, reason))
 })
