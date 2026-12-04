@@ -9094,7 +9094,7 @@
     },
     {
       "path": "spec/fees/composition.md",
-      "sha256": "87dbc4abc26ab642a6f969c15ce697bb1fd6e9028fdad2a21ce535c7c5bc687c",
+      "sha256": "d83f927c73d3275c69a26229967f25b9d8c01b17c41ed9732affee114f259e3f",
       "module": "fees__composition",
       "stories": [
         {
@@ -12797,7 +12797,7 @@
     },
     {
       "path": "spec/frontend/presentation.md",
-      "sha256": "1ade0e4593bbe203b22247019d1623db5842e36c7a1834a17e4e715ec4289b36",
+      "sha256": "5dd269aa59c589d2d5169ce9f2e420260cdb1311390e10488c046acdaa427d4f",
       "module": "frontend__presentation",
       "stories": [
         {
@@ -12806,35 +12806,35 @@
         },
         {
           "heading": "Story: Find account controls on their existing separate pages",
-          "line": 81
+          "line": 102
         },
         {
           "heading": "Story: Complete project setup with explicit independent readiness",
-          "line": 131
+          "line": 152
         },
         {
           "heading": "Story: Use the approved page-view beacon without exposing private navigation",
-          "line": 288
+          "line": 309
         },
         {
           "heading": "Story: Read token tickers without mistaking them for a dollar valuation",
-          "line": 334
+          "line": 355
         },
         {
           "heading": "Story: Read exact amounts in their own asset",
-          "line": 390
+          "line": 411
         },
         {
           "heading": "Story: See the site under the name it was reached by",
-          "line": 441
+          "line": 462
         },
         {
           "heading": "Story: Hand the contribution prompt to an agent",
-          "line": 465
+          "line": 486
         },
         {
           "heading": "Story: Choose the contributor or maintainer journey on Home",
-          "line": 522
+          "line": 543
         }
       ],
       "rules": [
@@ -12852,8 +12852,20 @@
           ]
         },
         {
-          "heading": "Story: Start contribution or private reporting when discovery is unavailable / The campaign keeps one stable accessible heading and respects reduced motion",
+          "heading": "Story: Start contribution or private reporting when discovery is unavailable / A dated sponsored-pools notice shows under the header until 12 December 2026 unless dismissed",
           "line": 34,
+          "definitions": [
+            "noticeEndsDay",
+            "noticeShown",
+            "lawNoticeEndsByItself",
+            "lawDismissedStaysHidden",
+            "todayValues",
+            "dismissedValues"
+          ]
+        },
+        {
+          "heading": "Story: Start contribution or private reporting when discovery is unavailable / The campaign keeps one stable accessible heading and respects reduced motion",
+          "line": 55,
           "definitions": [
             "Motion",
             "campaignAnimationEnabled",
@@ -12875,7 +12887,7 @@
         },
         {
           "heading": "Story: Find account controls on their existing separate pages / Settings keeps wallet and email controls expanded without account navigation tabs",
-          "line": 83,
+          "line": 104,
           "definitions": [
             "AccountLayout",
             "acceptedAccountLayout",
@@ -12894,7 +12906,7 @@
         },
         {
           "heading": "Story: Complete project setup with explicit independent readiness / Setup presents Project, Rewards and Review with both skill previews",
-          "line": 133,
+          "line": 154,
           "definitions": [
             "SetupPresentation",
             "honorSystemDefault",
@@ -12939,7 +12951,7 @@
         },
         {
           "heading": "Story: Complete project setup with explicit independent readiness / Setup readiness shows authority, Slopbot, security and funding separately",
-          "line": 249,
+          "line": 270,
           "definitions": [
             "SetupStatus",
             "SetupAction",
@@ -12955,7 +12967,7 @@
         },
         {
           "heading": "Story: Use the approved page-view beacon without exposing private navigation / Only production slop.cash loads the approved first-party Cloudflare beacon",
-          "line": 290,
+          "line": 311,
           "definitions": [
             "SiteEnvironment",
             "BeaconEvidence",
@@ -12966,7 +12978,7 @@
         },
         {
           "heading": "Story: Use the approved page-view beacon without exposing private navigation / A blocked or failed beacon cannot block the page or its actions",
-          "line": 316,
+          "line": 337,
           "definitions": [
             "BeaconStatus",
             "pageMayProceed",
@@ -12977,7 +12989,7 @@
         },
         {
           "heading": "Story: Read token tickers without mistaking them for a dollar valuation / Project tokens have one dollar prefix while native and approved stablecoin tickers have none",
-          "line": 336,
+          "line": 357,
           "definitions": [
             "TickerKind",
             "DecodedTicker",
@@ -12994,7 +13006,7 @@
         },
         {
           "heading": "Story: Read exact amounts in their own asset / Amounts display exactly in their asset's decimals with grouped whole digits and no trailing fraction zeros",
-          "line": 396,
+          "line": 417,
           "definitions": [
             "ShownAmount",
             "decimalPlaces",
@@ -13013,7 +13025,7 @@
         },
         {
           "heading": "Story: See the site under the name it was reached by / The wordmark and footer domain follow the serving host",
-          "line": 446,
+          "line": 467,
           "definitions": [
             "PublicDomain",
             "publicDomain",
@@ -13023,7 +13035,7 @@
         },
         {
           "heading": "Story: Hand the contribution prompt to an agent / Agent shortcuts sit beside the generic agent setup and opening one also copies the prompt",
-          "line": 470,
+          "line": 491,
           "definitions": [
             "AgentTarget",
             "AgentPayload",
@@ -13043,7 +13055,7 @@
         },
         {
           "heading": "Story: Choose the contributor or maintainer journey on Home / Home offers a Contributor / Maintainer switch whose journey sets the heading, the prompt and every agent's skill address together",
-          "line": 527,
+          "line": 548,
           "definitions": [
             "HomeAudience",
             "CopyFeedback",
@@ -13070,19 +13082,19 @@
       "references": [
         {
           "target": "./projections.md",
-          "line": 140
+          "line": 161
         },
         {
           "target": "../backend/closureConsent.md",
-          "line": 153
+          "line": 174
         },
         {
           "target": "../backend/intakeCap.md",
-          "line": 158
+          "line": 179
         },
         {
           "target": "../settlement/maintainerShare.md",
-          "line": 160
+          "line": 181
         }
       ]
     },
@@ -20801,7 +20813,7 @@
     },
     {
       "path": "spec/points/modelAttribution.md",
-      "sha256": "1d33e932377e9203c9c175d061efd451beef53d08670ed0673e80da90940f6f2",
+      "sha256": "0a7442245c17405e49b39c56d4142faf7467339cce44d9a7487bf7507332b2e9",
       "module": "points__modelAttribution",
       "stories": [
         {
@@ -20853,8 +20865,21 @@
           ]
         },
         {
-          "heading": "Story: Assess self-reported model provenance without scoring it / Attribution never changes Points, rank, share or payment",
+          "heading": "Story: Assess self-reported model provenance without scoring it / The 15% trace bonus counts only for work before 1 December 2026",
           "line": 102,
+          "definitions": [
+            "bonusRetiredMonth",
+            "legacyTraceBonus",
+            "lawNoTraceBonusFromDecember",
+            "lawUntracedEarnsNoTraceBonus",
+            "lawEarlierTracedWorkKeepsBonus",
+            "tracedValues",
+            "occurredMonthValues"
+          ]
+        },
+        {
+          "heading": "Story: Assess self-reported model provenance without scoring it / Attribution never changes Points, rank, share or payment",
+          "line": 124,
           "definitions": [
             "WorkItemView",
             "withAttribution",
@@ -20874,6 +20899,10 @@
         {
           "target": "../slopbot/closure.md",
           "line": 12
+        },
+        {
+          "target": "./journal.md",
+          "line": 109
         }
       ]
     },
@@ -23604,7 +23633,7 @@
     },
     {
       "path": "spec/security/cases.md",
-      "sha256": "dea913a0daf373b601071b0156ab7fefd92d04dbb2f3e082f7dc65d5095fa115",
+      "sha256": "e74b88a0e8c5ee7494e0a8b6586920a9a5809721b73d26c738e0b311d65cf5a5",
       "module": "security__cases",
       "stories": [
         {
@@ -23618,6 +23647,10 @@
         {
           "heading": "Story: Appeal privately with Slopbot triage and an independent moderator",
           "line": 452
+        },
+        {
+          "heading": "Story: Import reports filed straight on GitHub without a maintainer pressing import",
+          "line": 612
         }
       ],
       "rules": [
@@ -23858,6 +23891,20 @@
             "eval_witness_sometimesStandardApproved",
             "eval_witness_sometimesInformationProvided"
           ]
+        },
+        {
+          "heading": "Story: Import reports filed straight on GitHub without a maintainer pressing import / The queue job imports GitHub reports of active security programs only, five programs a run",
+          "line": 618,
+          "definitions": [
+            "ImportProject",
+            "imported",
+            "programsThisRun",
+            "lawNoProgramNoImport",
+            "lawPausedProjectNotImported",
+            "lawAtMostFivePrograms",
+            "pValues",
+            "eligibleValues"
+          ]
         }
       ],
       "imports": [
@@ -23900,6 +23947,10 @@
         {
           "target": "./terms.md",
           "line": 465
+        },
+        {
+          "target": "./screening.md",
+          "line": 620
         }
       ]
     },
@@ -25152,12 +25203,16 @@
     },
     {
       "path": "spec/security/privacy.md",
-      "sha256": "f4219a3b3f1bb74cd8e613ce228419f0672d7bf90eebd6ae144a417e88a3c1bc",
+      "sha256": "5b516c493c9a7574acd86b8ceaabb0af5ce96e2c10ad96248d06e612b3a3ac8e",
       "module": "security__privacy",
       "stories": [
         {
           "heading": "Story: Read only authorized retained evidence",
           "line": 7
+        },
+        {
+          "heading": "Story: Read my own Inbox from a script with a personal read key",
+          "line": 150
         }
       ],
       "rules": [
@@ -25233,6 +25288,22 @@
             "checkedEpochValues",
             "minutesValues",
             "snapshotValues"
+          ]
+        },
+        {
+          "heading": "Story: Read my own Inbox from a script with a personal read key / A read key reads only what its account reads, on two GET routes, and nothing else",
+          "line": 156,
+          "definitions": [
+            "KeyMethod",
+            "KeyRoute",
+            "KeyRequest",
+            "keyActsAsAccount",
+            "lawKeyNeverWrites",
+            "lawKeyOnlyOnInboxReads",
+            "lawRevokedOrClosedKeyReadsNothing",
+            "lawDeeperPathIgnoresKey",
+            "keyRequest",
+            "rValues"
           ]
         }
       ],
@@ -25674,7 +25745,7 @@
     },
     {
       "path": "spec/security/reportNotices.md",
-      "sha256": "0d6a4d03dee6b31d8dced10528a500ba5d80d960000f37e97e00912e468cd477",
+      "sha256": "31aa74f7a68ef4cf9b3f47654299fdb1cf37248273f0104b7deeef67b802b1bb",
       "module": "security__reportNotices",
       "stories": [
         {
@@ -25692,6 +25763,10 @@
         {
           "heading": "Story: Forward to GitHub and bind one verified receipt",
           "line": 235
+        },
+        {
+          "heading": "Story: Remind a program's reviewers of reports left waiting",
+          "line": 519
         }
       ],
       "rules": [
@@ -25907,6 +25982,19 @@
             "eval_witness_sometimesUnverifiableKeepsCase",
             "eval_witness_sometimesDirectReceived"
           ]
+        },
+        {
+          "heading": "Story: Remind a program's reviewers of reports left waiting / Each ISO week a project with reports undecided 7+ days sends its reviewers one Inbox notice",
+          "line": 525,
+          "definitions": [
+            "ReminderRun",
+            "remindersWritten",
+            "lawNoReminderWithoutWaitingReports",
+            "lawOneReminderPerWeek",
+            "lawEachReviewerOnce",
+            "weekValues",
+            "reviewersValues"
+          ]
         }
       ],
       "imports": [
@@ -25958,6 +26046,10 @@
         {
           "target": "./forwarding.md",
           "line": 240
+        },
+        {
+          "target": "./screening.md",
+          "line": 528
         }
       ]
     },
@@ -26412,7 +26504,7 @@
     },
     {
       "path": "spec/security/screening.md",
-      "sha256": "c8814cca5eee02346e7a70f800551cebdd14ab0a791e2251033cd48635dd755e",
+      "sha256": "8aa0b30a3db3554c3f1fec9e3b4fb2e6f1ca7e7b20f071d23653ff5921633a08",
       "module": "security__screening",
       "stories": [
         {
@@ -26443,7 +26535,7 @@
         },
         {
           "heading": "Story: Screen the exact saved version privately before owner routing / The fixed private route treats missing and partial provider evidence as unavailable",
-          "line": 71,
+          "line": 73,
           "definitions": [
             "ProviderRoute",
             "Observation",
@@ -26465,7 +26557,7 @@
         },
         {
           "heading": "Story: Screen the exact saved version privately before owner routing / A late result cannot replace human review or a newly saved version",
-          "line": 139,
+          "line": 141,
           "definitions": [
             "RevisionEvidence",
             "canReviewReport",
@@ -26480,7 +26572,7 @@
         },
         {
           "heading": "Story: Screen the exact saved version privately before owner routing / Routing writes only private references for the current qualified version",
-          "line": 180,
+          "line": 182,
           "definitions": [
             "Routing",
             "canRoute",
@@ -26493,7 +26585,7 @@
         },
         {
           "heading": "Story: Screen the exact saved version privately before owner routing / Samples exercise missing, stale, duplicate and current screening evidence",
-          "line": 208,
+          "line": 210,
           "definitions": [
             "seenRevisionValues",
             "nowMsValues",
@@ -26529,15 +26621,15 @@
         },
         {
           "target": "./reportDeposit.md",
-          "line": 34
+          "line": 36
         },
         {
           "target": "./terms.md",
-          "line": 89
+          "line": 91
         },
         {
           "target": "./journey.md",
-          "line": 142
+          "line": 144
         }
       ]
     },
