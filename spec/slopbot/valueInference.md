@@ -34,7 +34,7 @@ deadline, and any overlapping live source owner refuses the entire group.
 ```quint
 type RequestPhase = Absent | Reading | Owned | Published
 type Mode = MissingConfig | AlertsOnly | Capped
-type Provider = OrbioSonnet | SurplusSonnet | SurplusTerra
+type Provider = OrbioSonnet | SurplusSol | SurplusTerra
 type AttemptPhase = Admitted | HeldBudget | Calling | RouteDone | Completed
 type CallResult = ValidResult | FailedCall | BudgetDenial
 type ReadPhase = NoCheck | RemoteRead | FinalChecks | Observed
@@ -197,7 +197,7 @@ pure def reserve(v: ValueInference, attemptId: int, otherUsed: int, otherHeld: i
   putAttempt({ ...attempt(v, attemptId), stage: HeldBudget, month: v.month,
     limited: v.config == Capped, maximum: if (v.config == Capped) v.maximum else 0 },
     { ...v, occupied: v.occupied.union(Set(attemptId)) })
-pure def providerFor(n: int): Provider = if (n == 0) SurplusSonnet else if (n == 1) SurplusTerra else OrbioSonnet
+pure def providerFor(n: int): Provider = if (n == 0) SurplusSol else if (n == 1) SurplusTerra else OrbioSonnet
 pure def canCall(v: ValueInference, attemptId: int): bool =
   val a = attempt(v, attemptId)
   a.stage == HeldBudget and checkedCurrent(request(v, a.token), v) and v.retained == noRetained
@@ -207,7 +207,7 @@ pure def call(v: ValueInference, attemptId: int): ValueInference =
   putAttempt({ ...a, stage: Calling }, putRequest({ ...request(v, a.token), check: NoCheck }, v))
 pure def expectedModel(provider: Provider): str =
   if (provider == SurplusTerra) "gpt-6.1-terra"
-  else if (provider == OrbioSonnet) "anthropic/claude-sonnet-5.5" else "claude-sonnet-5.5"
+  else if (provider == OrbioSonnet) "anthropic/claude-sonnet-5.5" else "gpt-6.1-sol"
 pure def canRecordCall(v: ValueInference, attemptId: int, charge: Charge): bool =
   val a = attempt(v, attemptId)
   a.stage == Calling and charge.provider == providerFor(a.routeStep)
@@ -513,8 +513,8 @@ pure val resultDigestValues = Set("result")
 pure val sampleCharge: Charge = { provider: OrbioSonnet, seenModel: "anthropic/claude-sonnet-5.5", result: ValidResult,
   known: true, actual: 1, estimate: 1, output: "result", sizeBand: 2, customerCharge: 0 }
 pure val chargeValues = Set(sampleCharge, { ...sampleCharge, result: FailedCall, known: false },
-  { ...sampleCharge, provider: SurplusSonnet, seenModel: "claude-sonnet-5.5", result: BudgetDenial, actual: 0, estimate: 0 },
-  { ...sampleCharge, provider: SurplusSonnet, seenModel: "claude-sonnet-5.5" })
+  { ...sampleCharge, provider: SurplusSol, seenModel: "gpt-6.1-sol", result: BudgetDenial, actual: 0, estimate: 0 },
+  { ...sampleCharge, provider: SurplusSol, seenModel: "gpt-6.1-sol" })
 pure val weight_setSource = 2
 pure val weight_claim = 2
 pure val weight_ownGroup = 2
@@ -551,7 +551,7 @@ pure val eval_witness_sometimesOrbioAfterADenial = (
   ("admit", 1, 1),
   ("reserve", 1, 0, 0, false),
   ("call", 1),
-  ("recordCall", 1, { ...sampleCharge, provider: SurplusSonnet, seenModel: "claude-sonnet-5.5", result: BudgetDenial, actual: 0, estimate: 0 }),
+  ("recordCall", 1, { ...sampleCharge, provider: SurplusSol, seenModel: "gpt-6.1-sol", result: BudgetDenial, actual: 0, estimate: 0 }),
   ("beginCheck", 1),
   ("remoteReply", 1, "inference", completeGroup),
   ("finishCheck", 1),
@@ -567,7 +567,7 @@ pure val eval_witness_sometimesRetained = (
   ("finishCheck", 1),
   ("admit", 1, 1),
   ("reserve", 1, 0, 0, false),
-  ("skipUnavailable", 1, SurplusSonnet, true),
+  ("skipUnavailable", 1, SurplusSol, true),
   ("observe", 2, 1, reviewedAuthority),
   ("endWithoutCall", 1),
   ("claim", 2, 4, "inference"),
@@ -578,7 +578,7 @@ pure val eval_witness_sometimesRetained = (
   ("admit", 2, 2),
   ("reserve", 2, 0, 0, false),
   ("call", 2),
-  ("recordCall", 2, { ...sampleCharge, provider: SurplusSonnet, seenModel: "claude-sonnet-5.5" }),
+  ("recordCall", 2, { ...sampleCharge, provider: SurplusSol, seenModel: "gpt-6.1-sol" }),
   ("saveUsage", 2),
   ("retain", 2))
 pure val eval_witness_sometimesPublished = (
@@ -592,7 +592,7 @@ pure val eval_witness_sometimesPublished = (
   ("admit", 1, 1),
   ("reserve", 1, 0, 0, false),
   ("call", 1),
-  ("recordCall", 1, { ...sampleCharge, provider: SurplusSonnet, seenModel: "claude-sonnet-5.5" }),
+  ("recordCall", 1, { ...sampleCharge, provider: SurplusSol, seenModel: "gpt-6.1-sol" }),
   ("saveUsage", 1),
   ("retain", 1),
   ("complete", 1),

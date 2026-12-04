@@ -74,7 +74,7 @@ effect function batch(statements: ReadonlyArray<Statement>) {
   try (try D1).batch(statements)
 }
 
-const sonnet = (call: ProviderCall) => call.route === "surplus-anthropic" && call.model === "claude-sonnet-5.5"
+const sonnet = (call: ProviderCall) => call.route === "surplus-anthropic" && call.model === "gpt-6.1-sol"
 const terra = (call: ProviderCall) => call.route === "surplus-anthropic" && call.model === "gpt-6.1-terra"
 const orbio = (call: ProviderCall) => call.route === "orbio" && call.model === "anthropic/claude-sonnet-5.5"
 
@@ -140,7 +140,7 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
   it.effect(`A merged pull request is assessed once and published, then read as current (spec/slopbot/valueInference.md, "Take all source leases or none"; spec/slopbot/valueInference.md, "A remote membership lookup is followed by current local authority and lease checks"; spec/slopbot/valueInference.md, "Usage precedes retained output and explicit completion"; spec/slopbot/valueInference.md, "A proposal is retained only with an allowed band, review bands only for eligible reviews, and citations found in the collected evidence"; spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order")`, () => effect {
     const { world } = try Journey
     try batch(requested("inference-1a", 1, "2026-11-10T00:00:00.000Z"))
-    try Effect.try(() => world.providers.reply((call) => sonnet(call) && about(1)(call), { text: unresolvedVerdict(1), model: "claude-sonnet-5.5" }, { input: 120, output: 80, costMicro: 1500 }))
+    try Effect.try(() => world.providers.reply((call) => sonnet(call) && about(1)(call), { text: unresolvedVerdict(1), model: "gpt-6.1-sol" }, { input: 120, output: 80, costMicro: 1500 }))
     const first = try consumed(1)
     const published = try journalOf(1)
     const afterFirst = try ledger()
@@ -149,9 +149,9 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
     try same({ first, second, published, afterFirst, calls: try callsAbout(1), afterSecond: try ledger() }, {
       first: ["Published"],
       second: ["Current"],
-      published: [{ pull: 1, status: "unresolved", provider: "surplus", model: "claude-sonnet-5.5", supersedes: null }],
+      published: [{ pull: 1, status: "unresolved", provider: "surplus", model: "gpt-6.1-sol", supersedes: null }],
       afterFirst: [{ attempts: 1, reservations: 1, alertsOnly: 1, results: 1, completions: 1, reconciliations: 1, costs: 1, billed: 0 }],
-      calls: ["surplus-anthropic claude-sonnet-5.5 16000"],
+      calls: ["surplus-anthropic gpt-6.1-sol 16000"],
       afterSecond: [{ attempts: 1, reservations: 1, alertsOnly: 1, results: 1, completions: 1, reconciliations: 1, costs: 1, billed: 0 }],
     })
   })
@@ -191,8 +191,8 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
       served: ["Published"],
       waiting: ["BudgetWait"],
       denied: [
-        ["surplus-anthropic claude-sonnet-5.5 16000", "orbio anthropic/claude-sonnet-5.5 16000"],
-        ["surplus-anthropic claude-sonnet-5.5 16000", "orbio anthropic/claude-sonnet-5.5 16000"],
+        ["surplus-anthropic gpt-6.1-sol 16000", "orbio anthropic/claude-sonnet-5.5 16000"],
+        ["surplus-anthropic gpt-6.1-sol 16000", "orbio anthropic/claude-sonnet-5.5 16000"],
       ],
       published: [{ pull: 4, status: "unresolved", provider: "orbio", model: "anthropic/claude-sonnet-5.5", supersedes: null }],
       unpublished: [],
@@ -203,7 +203,7 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
     const { world, db } = try Journey
     const pause = try revised("paused", "AdminHold")
     try batch(requested("inference-3a", 3, "2026-11-10T00:20:00.000Z"))
-    try Effect.try(() => world.providers.reply((call) => sonnet(call) && about(3)(call), { text: unresolvedVerdict(3), model: "claude-sonnet-5.5" }, { input: 100, output: 60, costMicro: 1300 }))
+    try Effect.try(() => world.providers.reply((call) => sonnet(call) && about(3)(call), { text: unresolvedVerdict(3), model: "gpt-6.1-sol" }, { input: 100, output: 60, costMicro: 1300 }))
     world.hooks.push(runOn(db, pause))
     const paused = try consumed(3)
     const unpublished = try journalOf(3)
@@ -216,7 +216,7 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
       unpublished: [],
       resumed: ["Published"],
       published: 1,
-      calls: ["surplus-anthropic claude-sonnet-5.5 16000"],
+      calls: ["surplus-anthropic gpt-6.1-sol 16000"],
     })
   })
 
@@ -227,12 +227,12 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
     const before = world.providers.calls.filter(media).length
     const missing = try failedWith({ SURPLUS_API_KEY: "surplus-test-credential" })
     try Effect.try(() => {
-      world.providers.reply((call) => media(call) && sonnet(call), { text: "not json", model: "claude-sonnet-5.5" }, { costMicro: 900 })
+      world.providers.reply((call) => media(call) && sonnet(call), { text: "not json", model: "gpt-6.1-sol" }, { costMicro: 900 })
       world.providers.reply((call) => media(call) && terra(call), { text: "{}", model: "gpt-6.1-terra" }, { costMicro: 900 })
     })
     const malformed = try failedWith({ ORBIO_API_KEY: "orbio-test-credential", SURPLUS_API_KEY: "surplus-test-credential" })
     try Effect.try(() => {
-      world.providers.reply((call) => media(call) && sonnet(call), { text: "{", model: "claude-sonnet-5.5", truncated: true }, { costMicro: 900 })
+      world.providers.reply((call) => media(call) && sonnet(call), { text: "{", model: "gpt-6.1-sol", truncated: true }, { costMicro: 900 })
       world.providers.reply((call) => media(call) && terra(call), { text: "{", model: "gpt-6.1-terra", truncated: true }, { costMicro: 900 })
     })
     const truncated = try failedWith({ ORBIO_API_KEY: "orbio-test-credential", SURPLUS_API_KEY: "surplus-test-credential" })
