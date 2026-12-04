@@ -11,14 +11,17 @@ import { area, pages, worker } from "@repo/platform/worker"
 import { Enforcement, EnforcementRows } from "@repo/ports/security"
 import { repositoryAccessRoutes } from "../../src/access/route.vibe"
 import { assessmentApi } from "../../src/client/inbox.vibe"
+import { queueApi } from "../../src/client/queue.vibe"
 import { repositoryAccessReader } from "../../src/value/inbox/access.vibe"
 import { assessmentRoutes } from "../../src/value/inbox/routes.vibe"
+import { valueQueueAccess, valueQueueRoutes } from "../../src/value/requests/operator.vibe"
 
 export interface SiteEnv {
   readonly SLOPBOT_DB: D1Database
   readonly ASSETS: Fetcher
   readonly SLOPBOT: Fetcher
   readonly ADMIN_GITHUB_IDS: string
+  readonly OPERATOR_FEED_TOKEN?: string
 }
 
 export const idle: ExecutionContext = { waitUntil: () => undefined }
@@ -56,12 +59,13 @@ export function slopbotAccess(github: Fetcher, app: { readonly id: string; reado
 }
 
 export const inboxSite = pages({
-  areas: [area({ name: "slopbot", api: assessmentApi, routes: assessmentRoutes, provides: Layer.empty })],
+  areas: [area({ name: "slopbot", api: [...assessmentApi, ...queueApi], routes: Layer.mergeAll(assessmentRoutes, valueQueueRoutes), provides: Layer.empty })],
   services: (env: SiteEnv) => Layer.provideMerge(CallerLive, Layer.mergeAll(
     registryOver(env.SLOPBOT_DB),
     webCrypto,
     rolesFrom({ ADMIN_GITHUB_IDS: env.ADMIN_GITHUB_IDS, PROJECT_MODERATOR_GITHUB_IDS: "" }),
     repositoryAccessReader(env.SLOPBOT),
+    valueQueueAccess(env.OPERATOR_FEED_TOKEN),
   )),
   assets: "ASSETS",
 })

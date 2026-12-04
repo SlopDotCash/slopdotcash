@@ -1,4 +1,4 @@
-// spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueInference.md, "Take all source leases or none"; spec/slopbot/valueInference.md, "A remote membership lookup is followed by current local authority and lease checks"; spec/slopbot/valueInference.md, "A retained inference survives stale publication without another charge"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/jobQueue.md, "A value job runs at most once and leaves recovery to its claim's lease"
+// spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueRequests.md, "A retry or incomplete source keeps one fixed reason code"; spec/slopbot/valueRequests.md, "Every other claim of a run goes to the oldest never-started request"; spec/slopbot/valueInference.md, "Take all source leases or none"; spec/slopbot/valueInference.md, "A remote membership lookup is followed by current local authority and lease checks"; spec/slopbot/valueInference.md, "A retained inference survives stale publication without another charge"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/jobQueue.md, "A value job runs at most once and leaves recovery to its claim's lease"
 import { millisOf } from "@repo/platform/clock"
 import { failureOf } from "@repo/platform/worker"
 import { D1, first, sql } from "@repo/platform/d1"
@@ -49,6 +49,13 @@ const passing: Omit<Gathered, "registry" | "occurredAt" | "valueStart"> = {
 interface Gathering {
   readonly gathered: Gathered
   readonly sources: ReadonlyArray<{ readonly repositoryDatabaseId: number; readonly pullRequestNumber: number }>
+  readonly detail?: string
+}
+
+const failureName = /^[A-Za-z][A-Za-z0-9]{0,63}$/u
+
+function threwDetail(failure: string) {
+  return `threw:${failureName.test(failure) ? failure : "unknown"}`
 }
 
 schema PullState { state: string; merged_at: string | null; closed_at: string | null }
@@ -259,8 +266,10 @@ effect function joint(job: ValueRequest, claim: Claim, registered: Registered, s
 }
 
 effect function groupOf(claim: Claim, registered: Registered, installationId: number, seed: WorkUnitSource, startAt: number) {
-  provide groupReadsFor(claim, registered.repositories, installationId) {
-    return try collectValueGroup(seed, startAt, registered.repositories)
+  const gap = try Ref.make("")
+  provide groupReadsFor(claim, registered.repositories, installationId, (reason) => Ref.set(gap, reason)) {
+    const group = try collectValueGroup(seed, startAt, registered.repositories)
+    return { group, gap: try Ref.get(gap) }
   }
 }
 
@@ -293,14 +302,14 @@ effect function gather(request: ValueRequest, claim: Claim) {
     const evidence = try collectEvidence({ repository: repository.id, number: job.number, policy: repository, negotiatedDiff: true })
     if (evidence.limitations.length > 0 && !noChangePromotionDeferralOnly(evidence) && !nativeMergeDeferralOnly(evidence)) {
       try logSourceIncomplete(job, "evidence", evidence.limitations)
-      return { gathered: { ...occurred, evidenceComplete: false }, sources: [] } satisfies Gathering
+      return { gathered: { ...occurred, evidenceComplete: false }, sources: [], detail: "evidence" } satisfies Gathering
     }
     const policy = try loadValuePolicy(evidence.repositoryDatabaseId, evidence.pull.base.sha)
     const startAt = config.settings?.start ?? apiStart * 1000
-    const group = try groupOf(claim, registered, job.installationId, { evidence, policy }, startAt)
+    const { group, gap } = try groupOf(claim, registered, job.installationId, { evidence, policy }, startAt)
     if (group === undefined || group.length === 0) {
       try logSourceIncomplete(job, "group", [group === undefined ? "Value group collection is incomplete" : "Value group is empty"])
-      return { gathered: { ...occurred, groupComplete: false }, sources: [] } satisfies Gathering
+      return { gathered: { ...occurred, groupComplete: false }, sources: [], detail: `group:${group === undefined ? gap || "incomplete" : "empty"}` } satisfies Gathering
     }
     const scopes = scopesOf(group)
     if (!(try leaseSources(claim, scopes))) return { gathered: occurred, sources: scopes } satisfies Gathering
@@ -309,16 +318,16 @@ effect function gather(request: ValueRequest, claim: Claim) {
     const gathered = needsJoint(group, grouped) || seed === undefined
       ? try joint(job, claim, registered, group, occurred)
       : try single(job, claim, registered, repository, seed, occurred)
-    return { gathered, sources: scopes } satisfies Gathering
+    return { gathered, sources: scopes, detail: gathered.groupComplete ? "" : "work-unit" } satisfies Gathering
   }
 }
 
 effect function consumeClaimed(job: ValueRequest, claim: Claim) {
   const gathering: Gathering = gather(job, claim) catch effect (error) => {
     try Effect.logWarning(JSON.stringify({ event: "value_request_retry", delivery: job.deliveryId, kind: failureOf(error).failure, detail: failureOf(error).detail }))
-    return { gathered: { ...passing, registry: { lookup: "NoRow", registeredId: 0, observedId: 0, rowActive: false, manifestActive: false, retirement: "NotRetired", restriction: "Clear", flags: "NotFlagged" }, occurredAt: 0, valueStart: apiStart, threw: true }, sources: [] } satisfies Gathering
+    return { gathered: { ...passing, registry: { lookup: "NoRow", registeredId: 0, observedId: 0, rowActive: false, manifestActive: false, retirement: "NotRetired", restriction: "Clear", flags: "NotFlagged" }, occurredAt: 0, valueStart: apiStart, threw: true }, sources: [], detail: threwDetail(failureOf(error).failure) } satisfies Gathering
   }
-  const outcome = recordOutcome(claim, gathering.gathered, gathering.sources) catch effect (error) => match (error) {
+  const outcome = recordOutcome(claim, gathering.gathered, gathering.sources, gathering.detail ?? "") catch effect (error) => match (error) {
     when RequestRejected: "lease-lost" as const;
     default: throw error;
   }

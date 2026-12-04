@@ -7,6 +7,7 @@ import { summaryRoutes } from "./feeds/summary.vibe"
 import { importRoutes } from "./import/routes.vibe"
 import { ReportingReadinessLive } from "./readiness/port.vibe"
 import { AssessmentQueueLive, assessmentRoutes } from "./value/inbox/routes.vibe"
+import { valueQueueRoutes } from "./value/requests/operator.vibe"
 
 export { SlopbotAudienceLive } from "./audience/port.vibe"
 export { SubmissionFeeItemsLive } from "./fee/items.vibe"
@@ -14,10 +15,11 @@ export { historicalValueImport, type HistoricalValueBinding } from "./import/rou
 export { ReportingReadinessLive } from "./readiness/port.vibe"
 export { repositoryAccessReader } from "./value/inbox/access.vibe"
 export { AssessmentQueueLive, bundledAssessments } from "./value/inbox/routes.vibe"
+export { readValueQueue, valueQueueAccess } from "./value/requests/operator.vibe"
 
 export const slopbot = area({
   name: "slopbot",
   api,
-  routes: Layer.mergeAll(assessmentRoutes, summaryRoutes, importRoutes),
+  routes: Layer.mergeAll(assessmentRoutes, summaryRoutes, importRoutes, valueQueueRoutes),
   provides: Layer.mergeAll(ReportingReadinessLive, SlopbotAudienceLive, AssessmentQueueLive, SubmissionFeeItemsLive),
 })
