@@ -1,4 +1,4 @@
-// spec/frontend/presentation.md, "Home keeps distinct contribution and report entry points and generic agent setup"; spec/frontend/poolListing.md, "A monthly pool is listed only while this month's configured amount is positive"; spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order"; spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/frontend/projections.md, "Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted"
+// spec/frontend/presentation.md, "Home keeps distinct contribution and report entry points and generic agent setup"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order"; spec/frontend/views.md, "A project card shows one reward variant per registry policy, and a paid bounty-only program replaces ordinary work on cards"; spec/frontend/projections.md, "Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted"
 import { toAmount } from "@repo/settlement/kernels/amounts";
 import type { PoolFacts } from "../../../gen/frontend__projections.ts";
 import type { ListedProject, Shown } from "./listing.ts";
@@ -112,7 +112,7 @@ export const held: ListedProject = { ...pool, id: "held-pool", slug: "held-pool"
 export const longDescription: ListedProject = { ...configured, id: "long-description", slug: "long-description", name: "Long Description", description: "An agent-built toolkit for open source maintainers. ".repeat(12).trim() };
 
 export const manyCommunity: ReadonlyArray<ListedProject> = Array.from({ length: 23 }, (_, index) => ({
-  ...(index % 3 === 0 ? configured : index % 3 === 1 ? promised : tokenPool),
+  ...(index % 2 === 0 ? pool : tokenPool),
   listingTier: "community",
   id: `row-${index + 1}`,
   slug: `row-${index + 1}`,

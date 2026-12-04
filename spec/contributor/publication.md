@@ -163,16 +163,23 @@ pure def lawOneRowPerRepository(known: ArtifactFacts, projectId: str, repositori
 pure def lawPausedProjectNotDiscovered(known: ArtifactFacts): bool = not(known.active) implies not(discoverable(known))
 ```
 
-### Discovery leaves out a monthly pool configured at zero this month, a project paused at its intake cap or out of rotation, and a failed count read pauses nothing
+### Discovery leaves out a monthly pool its vaults do not fund this month, a project paused at its intake cap or out of rotation, and a failed count or funding read leaves out nothing
 
-Discovery reads no vault funding (operator decision, 18 November 2026). The
-month listing comes from the registry alone: a project is listed this month when `listedThisMonth` of the
-[monthly listing](../frontend/poolListing.md) holds for its manifest, so an
-active monthly pool with no open security program and a configured amount of
-zero for the current UTC month (the month's `cycleCaps` override, else
-`monthlyCapMinor`) is `NotListedThisMonth`, whatever any vault holds, and a
-pool with a positive configured amount is listed whether or not it is
-vaulted. Beside the project list, discovery reads the stored intake counts of
+Discovery lists a monthly pool only in a month its vaults fund (operator
+decision, 18 November 2026, restored 4 December 2026). A project is listed
+this month when `listedThisMonth` of the
+[monthly listing](../frontend/poolListing.md) holds for its manifest and this
+month's pool funding: beside the project list, discovery reads the cached
+finalized vault reads once, the same reads `GET /api/v1/pool-funding` serves,
+and judges each project's recorded paying vaults by the
+[pool funding](../frontend/projections.md) rule. So an active monthly pool
+with no open security program is `NotListedThisMonth` when its configured
+amount for the current UTC month (the month's `cycleCaps` override, else
+`monthlyCapMinor`) is zero, or when its vaults do not fund the month, whatever
+the owner promised. A funding read that fails is a read that cannot be used:
+every pool is then judged on its configured amount alone, the request logs
+`project discovery pool funding unavailable`, and the next request reads the
+funding again. Beside the project list, discovery reads the stored intake counts of
 the [merge activity](../backend/mergeActivity.md) once: a project that the
 [intake cap](../backend/intakeCap.md) has paused (its cap is set and a count
 of one of its repositories at or above it was observed no more than 72 hours
@@ -202,7 +209,7 @@ pure def intakeListingOf(countsRead: bool, cap: int, projectActive: bool, now: i
   else IntakeOpen
 pure def lawNotListedProjectNotDiscovered(known: ArtifactFacts): bool =
   known.monthListing == NotListedThisMonth implies not(discoverable(known))
-pure def lawMonthListingFollowsTheRegistry(facts: PL::ListingFacts): bool =
+pure def lawMonthListingFollowsThePoolListing(facts: PL::ListingFacts): bool =
   (monthListingOf(facts) == ListedThisMonth) iff PL::listedThisMonth(facts)
 pure def lawPausedAtCapNotDiscovered(known: ArtifactFacts): bool =
   known.intake == IntakePaused implies not(discoverable(known))

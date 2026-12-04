@@ -2290,7 +2290,7 @@
           "spec": "spec/frontend/poolListing.md",
           "rules": [
             "Story: Pick a project from the Featured and Community sections",
-            "Story: List a monthly pool only in a month it has an amount"
+            "Story: List a monthly pool only in a month its vaults fund"
           ]
         },
         {

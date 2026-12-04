@@ -131,12 +131,13 @@ function Feed({ runtime, project, reads }: Pick<Found, "runtime" | "project" | "
 function Install({ runtime, project, reads, networkPays, nowMs }: Pick<Found, "runtime" | "project" | "reads" | "networkPays"> & { nowMs: number }) {
   const discovery = useShownRead(reads.discovery, "all");
   const merge = useShownRead(reads.merge, "all");
+  const pool = useShownRead(reads.pool, "all");
   return (
     <InstallPanel
       key={project.id}
       project={project}
       clearance={clearanceOf(discovery, project.id)}
-      listing={projectListing({ project, networkPays, nowMs })}
+      listing={projectListing({ project, read: { status: pool.status, vaults: pool.value?.get(project.id) }, networkPays, nowMs })}
       held={projectHeldOrOutOfRotation(project, merge, nowMs)}
       origin={pageOrigin()}
       onCopy={(text) => runtime.runPromise(copyText(text))}
