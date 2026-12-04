@@ -9,6 +9,8 @@ export function scannerRepository(root: string, name: string, scan: string): Wor
   repository.write("package.json", `${JSON.stringify({ name: "vibestack", exports: { "./testing": "./vibestack/testing/index.ts" } })}\n`);
   repository.write("packages/platform/package.json", `${JSON.stringify({ name: "@repo/platform", exports: { "./git": "./src/git/index.ts" } })}\n`);
   repository.write("packages/platform/src/git/index.ts", "export const git = 1\n");
+  repository.write("apps/settlement/package.json", `${JSON.stringify({ name: "@repo/settlement", exports: { "./chain/*": "./src/chain/*.ts" } })}\n`);
+  repository.write("apps/settlement/src/chain/evm/abi.ts", "export const abi = 1\n");
   repository.write("spec/security/scanController.md", '# Controller\n\n```quint\nimport kernel.* from "./kernel"\n```\n');
   repository.write("spec/security/kernel.md", "# Kernel\n");
   repository.write("apps/security/src/programs/scan.vibe", scan);
