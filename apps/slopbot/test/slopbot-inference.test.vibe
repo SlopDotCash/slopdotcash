@@ -88,10 +88,6 @@ effect function consumed(number: number) {
   return try consumePendingValueRequests()
 }
 
-effect function waitedOut(prefix: string) {
-  try batch([sql`UPDATE slopbot_value_processing SET retry_at = '2026-11-10T00:00:00.000Z' WHERE state = 'waiting' AND retry_at IS NOT NULL AND delivery_id LIKE ${`${prefix}%`}`])
-}
-
 effect function journalOf(number: number) {
   return try (try D1).all(sql`SELECT json_extract(record_json, '$.pullRequestNumber') AS pull, json_extract(record_json, '$.assessment.status') AS status,
       json_extract(record_json, '$.model.provider') AS provider, json_extract(record_json, '$.model.reported') AS model, supersedes
@@ -156,11 +152,10 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
     })
   })
 
-  it.effect('Three non-free attempts without a retained result exhaust the source key, and a Surplus spending denial goes to Orbio in the same attempt, which publishes or waits as budget (spec/slopbot/valueInference.md, "Admit at most three unresolved or non-free attempts for the same key"; spec/slopbot/valueRequests.md, "Blocked and transient outcomes back off per pull request, final ones stop")', () => effect {
+  it.effect('Three non-free attempts without a retained result exhaust the source key, and a Surplus spending denial goes to Orbio in the same attempt, which publishes or waits as budget (spec/slopbot/valueInference.md, "Admit at most three unresolved or non-free attempts for the same key"; spec/slopbot/valueRequests.md, "Blocked outcomes back off, transient ones wait an hour, final ones stop")', () => effect {
     const { world } = try Journey
     const outcomes: ReadonlyArray<string>[] = []
     for (const attempt of [1, 2, 3]) {
-      try waitedOut("inference-2-")
       try batch(requested(`inference-2-${attempt}`, 2, `2026-11-10T00:1${attempt}:00.000Z`))
       try Effect.try(() => {
         world.providers.reply((call) => sonnet(call) && about(2)(call), { failure: "unavailable" })
@@ -169,7 +164,6 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
       })
       outcomes.push(try consumed(2))
     }
-    try waitedOut("inference-2-")
     try batch(requested("inference-2-4", 2, "2026-11-10T00:14:00.000Z"))
     outcomes.push(try consumed(2))
     const routes = try callsAbout(2)
@@ -208,7 +202,6 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
     const paused = try consumed(3)
     const unpublished = try journalOf(3)
     try batch(try revised("active", "Activated"))
-    try waitedOut("inference-3")
     try batch(requested("inference-3b", 3, "2026-11-10T00:21:00.000Z"))
     const resumed = try consumed(3)
     try same({ paused, unpublished, resumed, published: (try journalOf(3)).length, calls: try callsAbout(3) }, {

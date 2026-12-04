@@ -42273,7 +42273,7 @@
           "defs": [
             "settleDelivery",
             "blocked",
-            "counted"
+            "lawTransientRetryWaitsOneHour"
           ],
           "note": "Retry does not count as a blocked attempt."
         },
