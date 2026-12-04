@@ -88,8 +88,16 @@ effect function ask(path: string, options: Ask = {}) {
   const response = try promise(() => site.fetch(request as unknown as globalThis.Request, env, context))
   const text = try promise(() => response.text())
   const parsed: unknown = text === "" ? null : try orDie(Effect.try(() => JSON.parse(text) as unknown))
-  return { status: response.status, location: response.headers.get("location"), cache: response.headers.get("cache-control"), text, body: parsed }
+  return { status: response.status, location: response.headers.get("location"), cache: response.headers.get("cache-control"), allow: response.headers.get("allow"), text, body: parsed }
 }
+
+effect function wrongMethod(path: string, method: string, options: Ask = {}) {
+  const answer = try ask(path, { ...options, method, json: method === "GET" || method === "HEAD" ? undefined : {} })
+  return [answer.status, answer.cache, answer.allow, answer.location, answer.body]
+}
+
+const refusedRead = [405, "private, no-store", "GET, HEAD", null, { error: "method_not_allowed" }]
+const refusedWrite = [405, "private, no-store", "POST", null, { error: "method_not_allowed" }]
 
 effect function inbox(as: string, cursor?: string) {
   const answer = try ask(cursor === undefined ? "/api/v1/notifications" : `/api/v1/notifications?${new URLSearchParams({ cursor })}`, { as })
@@ -204,8 +212,17 @@ layer(Layer.mergeAll(Started, noticePorts, webCrypto), { excludeTestServices: tr
       try read(["wallet-claim:inbox-1"], { expected: "01" }),
       try read(["wallet-claim:inbox-1"], { as: undefined }),
       try ask("/api/v1/notifications", { as: member, expected: other }),
-      try ask("/api/v1/notifications", { as: member, method: "POST", json: {} }),
     ].map((answer) => [answer.status, answer.body])
+    const methods = [
+      try wrongMethod("/api/v1/notifications", "POST"),
+      try wrongMethod("/api/v1/notifications", "PUT", { as: member }),
+      try wrongMethod("/api/v1/notifications", "DELETE", { as: member }),
+      try wrongMethod("/api/v1/notifications", "HEAD", { as: member }),
+      try wrongMethod("/api/v1/notifications/read", "GET"),
+      try wrongMethod("/api/v1/notifications/read", "HEAD", { as: member }),
+      try wrongMethod("/api/v1/notifications/read", "PUT", { as: member }),
+      try wrongMethod("/api/v1/notifications/read", "DELETE"),
+    ]
     const afterReading = (try inbox(member)).notifications.find((item) => item.eventKey === "security-case:inbox-1")
     try save([notice("project-revision:inbox:legacy-exhausted", "ProjectRevision", seededAt)], [delivered("project-revision:inbox:legacy-exhausted", "exhausted", 3, digest)])
     const besideLegacy = try read(["project-revision:inbox:delivered"])
@@ -220,6 +237,7 @@ layer(Layer.mergeAll(Started, noticePorts, webCrypto), { excludeTestServices: tr
       marks: [firstMark.body, replayMark.body, hiddenMark.body, caseRead.body],
       readAt: [(try readAt("project-revision:inbox:sent", member)) !== null, try readAt("wallet-claim:inbox-other", other), try readAt("wallet-claim:inbox-1", other)],
       refusals,
+      methods,
       readIsNotAcknowledgment: [afterReading?.readAt !== null, afterReading?.acknowledgedAt],
       besideLegacy: [besideLegacy.status, besideLegacy.body],
     }, {
@@ -259,8 +277,8 @@ layer(Layer.mergeAll(Started, noticePorts, webCrypto), { excludeTestServices: tr
         [400, { error: "invalid_expected_actor" }],
         [401, { error: "not_signed_in" }],
         [403, { error: "actor_changed" }],
-        [405, { error: "method_not_allowed" }],
       ],
+      methods: [refusedRead, refusedRead, refusedRead, [200, "private, no-store", null, null, null], refusedWrite, [405, "private, no-store", "POST", null, null], refusedWrite, refusedWrite],
       readIsNotAcknowledgment: [true, null],
       besideLegacy: [200, { marked: 1 }],
     })
@@ -317,6 +335,15 @@ layer(Layer.mergeAll(Started, noticePorts, webCrypto), { excludeTestServices: tr
       try ask(scamPath, { as: listedModerator }),
       try ask(appealPath, { as: listedModerator }),
     ].map((answer) => [answer.status, answer.location, answer.body])
+    const methods = [
+      try wrongMethod(scamPath, "POST"),
+      try wrongMethod(scamPath, "PUT", { as: moderator }),
+      try wrongMethod(scamPath, "DELETE", { as: member }),
+      try wrongMethod(appealPath, "POST"),
+      try wrongMethod(appealPath, "PUT", { as: listedModerator }),
+      try wrongMethod(appealPath, "DELETE", { as: moderator }),
+      try wrongMethod(scamPath, "HEAD", { as: moderator }),
+    ]
     try db.batch([
       sql`UPDATE slopbot_penalties SET reversed_at = ${at(40)}, reversal = 'appeal_upheld' WHERE item_node_id = 'PR_inbox_scam'`,
       sql`UPDATE slopbot_appeals SET resolved_at = ${at(40)}, resolution = 'upheld', resolved_by = 'moderator' WHERE appeal_key = 'appeal-inbox-1'`,
@@ -342,6 +369,7 @@ layer(Layer.mergeAll(Started, noticePorts, webCrypto), { excludeTestServices: tr
       listedBefore,
       notAdministrator: [notAdministrator.notifications, notAdministrator.unread, "incompleteAssessments" in notAdministrator],
       opened,
+      methods,
       reversed: [reversed.status, reversed.body],
       listedAfter: [kinds(listedAfter.notifications), listedAfter.unread],
       appellantDispute,
@@ -361,6 +389,7 @@ layer(Layer.mergeAll(Started, noticePorts, webCrypto), { excludeTestServices: tr
         [403, null, { error: "not_authorized" }],
         [403, null, { error: "not_authorized" }],
       ],
+      methods: [refusedRead, refusedRead, refusedRead, refusedRead, refusedRead, refusedRead, [302, "private, no-store", null, "https://github.com/acme/widgets/pull/7", null]],
       reversed: [404, { error: "not_found" }],
       listedAfter: [[["slopbot-appeal-inbox-1", "slopbot_appeal_resolved"]], 1],
       appellantDispute: [

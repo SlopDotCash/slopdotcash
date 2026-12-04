@@ -69,15 +69,16 @@ export const acknowledgeCaseNotice = route({ method: "POST", path: "/api/v1/secu
 export const openScamReview = route({ method: "GET", path: `${scamReviewPrefix}*`, access: "session", limitKib: 1, request: undefined, answer: Schema.Unknown, rejected: "not_found", cache: "private", ...inboxSessionRefusals })
 export const openAppealReview = route({ method: "GET", path: `${appealPrefix}*`, access: "session", limitKib: 1, request: undefined, answer: Schema.Unknown, rejected: "not_found", cache: "private", ...inboxSessionRefusals })
 
-function refusedMethods(path: `/${string}`, methods: ReadonlyArray<Method>) {
-  return methods.map((method) => route({ method, path, access: "public", limitKib: 1, request: undefined, answer: Schema.Unknown, rejected: "method_not_allowed", cache: "private", refusalHeaders: privateNoStore }))
+function refusedMethods(served: AnyRoute, methods: ReadonlyArray<Method>) {
+  const allow = served.method === "GET" ? "GET, HEAD" : served.method
+  return methods.map((method) => route({ method, path: served.path, access: "public", limitKib: 1, request: undefined, answer: Schema.Unknown, rejected: "method_not_allowed", cache: "private", refusalHeaders: { ...privateNoStore, allow } }))
 }
 
 export const otherInboxMethods = [
-  ...refusedMethods(listNotices.path, ["POST", "PUT", "DELETE"]),
-  ...refusedMethods(markNoticesRead.path, ["GET", "PUT", "DELETE"]),
-  ...refusedMethods(openScamReview.path, ["POST", "PUT", "DELETE"]),
-  ...refusedMethods(openAppealReview.path, ["POST", "PUT", "DELETE"]),
+  ...refusedMethods(listNotices, ["POST", "PUT", "DELETE"]),
+  ...refusedMethods(markNoticesRead, ["GET", "PUT", "DELETE"]),
+  ...refusedMethods(openScamReview, ["POST", "PUT", "DELETE"]),
+  ...refusedMethods(openAppealReview, ["POST", "PUT", "DELETE"]),
 ]
 
 export const inboxApi: ReadonlyArray<AnyRoute> = [listNotices, markNoticesRead, acknowledgeCaseNotice, openScamReview, openAppealReview, ...otherInboxMethods]
