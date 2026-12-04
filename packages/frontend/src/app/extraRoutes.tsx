@@ -6,7 +6,7 @@ import { RecordTermsPage } from "../screens/public/RecordTermsPage.tsx";
 import { type ExtraRoute } from "./extraRouteHead.ts";
 import type { PageRuntime } from "./runtime.vibe";
 
-export { extraRouteHead, extraRouteOf, type ExtraHead, type ExtraRoute, type TermsPageName } from "./extraRouteHead.ts";
+export { extraRouteHead, extraRouteOf, type ExtraHead, type ExtraRoute } from "./extraRouteHead.ts";
 
 export function ExtraRoutePage({ route, runtime }: { route: ExtraRoute; runtime: PageRuntime }) {
   switch (route.kind) {
