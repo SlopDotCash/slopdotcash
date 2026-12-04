@@ -186,6 +186,25 @@ function stringFlagTokens(command: RegisteredCommand | undefined): ReadonlySet<s
   return tokens;
 }
 
+function shortFlagKinds(command: RegisteredCommand | undefined): ReadonlyMap<string, FlagKind> {
+  const kinds = new Map<string, FlagKind>([["h", "boolean"]]);
+  if (command === undefined) return kinds;
+  for (const spec of Object.values(command.flags)) {
+    if (spec.short) kinds.set(spec.short, spec.kind);
+  }
+  return kinds;
+}
+
+function clusteredHelp(token: string, kinds: ReadonlyMap<string, FlagKind>): boolean {
+  if (!/^-[A-Za-z]{2,}$/.test(token)) return false;
+  for (const short of token.slice(1)) {
+    const kind = kinds.get(short);
+    if (kind === undefined || kind === "string") return false;
+    if (short === "h") return true;
+  }
+  return false;
+}
+
 function extractGlobalFlags(
   argv: readonly string[],
   byName: ReadonlyMap<string, RegisteredCommand>,
@@ -195,6 +214,7 @@ function extractGlobalFlags(
   let passthrough = false;
   let expectFlagValue = false;
   let valueFlags: ReadonlySet<string> = new Set();
+  let shortKinds: ReadonlyMap<string, FlagKind> = shortFlagKinds(undefined);
   let sawCommand = false;
   const rest: string[] = [];
   for (const token of argv) {
@@ -220,9 +240,14 @@ function extractGlobalFlags(
       help = true;
       continue;
     }
+    if (sawCommand && clusteredHelp(token, shortKinds)) {
+      help = true;
+      continue;
+    }
     if (!sawCommand) {
       sawCommand = true;
       valueFlags = stringFlagTokens(byName.get(token));
+      shortKinds = shortFlagKinds(byName.get(token));
     } else if (valueFlags.has(token)) {
       expectFlagValue = true;
     }
