@@ -37336,7 +37336,7 @@
     },
     {
       "path": "spec/slopbot/review.md",
-      "sha256": "30eb526eb3e01d6f4d5a65044cf08c0861185069467aece80b21586475b83e16",
+      "sha256": "8e16207045d800ebede17c08d316835f61d0b6370c730bcd5cecc0f6db041c1c",
       "module": "slopbot__review",
       "stories": [
         {
@@ -37345,7 +37345,7 @@
         },
         {
           "heading": "Story: Read the whole bounded input and keep one disclosed review comment",
-          "line": 509
+          "line": 512
         }
       ],
       "rules": [
@@ -37438,7 +37438,7 @@
         },
         {
           "heading": "Story: Review registered work and preserve incomplete outcomes / A closure needs a second, agreeing review, and limited coverage stays advisory",
-          "line": 257,
+          "line": 260,
           "definitions": [
             "hasFinding",
             "agrees",
@@ -37457,7 +37457,7 @@
         },
         {
           "heading": "Story: Review registered work and preserve incomplete outcomes / Every call is free, attributed and accounted",
-          "line": 312,
+          "line": 315,
           "definitions": [
             "alwaysFreeAndAttributed",
             "alwaysOnlySurplusBlocks",
@@ -37469,7 +37469,7 @@
         },
         {
           "heading": "Story: Review registered work and preserve incomplete outcomes / A failed review restarts on a new delivery, and a blocked one only after its reset",
-          "line": 333,
+          "line": 336,
           "definitions": [
             "canRetry",
             "retry",
@@ -37488,7 +37488,7 @@
         },
         {
           "heading": "Story: Review registered work and preserve incomplete outcomes / Simulation samples exercise each call outcome, verdict and coverage",
-          "line": 369,
+          "line": 372,
           "definitions": [
             "sure",
             "okOrbio",
@@ -37524,7 +37524,7 @@
         },
         {
           "heading": "Story: Read the whole bounded input and keep one disclosed review comment / Coverage is complete only when the whole compared diff fits in 120,000 characters and under 300 files, and guidance only when every policy file found is within 64 KiB",
-          "line": 515,
+          "line": 518,
           "definitions": [
             "ComparedFile",
             "DiffTally",
@@ -37557,7 +37557,7 @@
         },
         {
           "heading": "Story: Read the whole bounded input and keep one disclosed review comment / Each item carries one Slopbot review comment, found again only through the App's own actor, and echoed text is neutralized",
-          "line": 597,
+          "line": 600,
           "definitions": [
             "IssueComment",
             "CommentHistory",
@@ -37626,15 +37626,15 @@
         },
         {
           "target": "./jobQueue.md",
-          "line": 337
+          "line": 340
         },
         {
           "target": "./budgetBlocks.md",
-          "line": 338
+          "line": 341
         },
         {
           "target": "./closure.md",
-          "line": 530
+          "line": 533
         }
       ]
     },
@@ -38630,7 +38630,7 @@
     },
     {
       "path": "spec/slopbot/valueInference.md",
-      "sha256": "294a3d4886ad9b3d7e42bdc2d44ddccb78f485b687c480f39b5ead42d1bbb94c",
+      "sha256": "d914a28579f6ca3fa09177caaeddcf0c8e730666871117f5210aa765f3676e7c",
       "module": "slopbot__valueInference",
       "stories": [
         {
@@ -38647,7 +38647,7 @@
         },
         {
           "heading": "Story: Publish under the current exact authority",
-          "line": 455
+          "line": 456
         }
       ],
       "rules": [
@@ -38811,7 +38811,7 @@
         },
         {
           "heading": "Story: Publish under the current exact authority / A retained inference survives stale publication without another charge",
-          "line": 457,
+          "line": 458,
           "definitions": [
             "canCaptureFence",
             "captureFence",
@@ -38907,11 +38907,11 @@
         },
         {
           "target": "../points/allocation.md",
-          "line": 330
+          "line": 331
         },
         {
           "target": "./workUnits.md",
-          "line": 337
+          "line": 338
         }
       ]
     },

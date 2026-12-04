@@ -372,6 +372,12 @@ export function valueOutcomeRules(evidence: PullOutcome) {
   return `\n\nRules for this pull request:\n${lines.map((line) => `- ${line}`).join("\n")}`
 }
 
+export function citationRule(urls: ReadonlyArray<string>) {
+  const allowed = [...new Set(urls)]
+  if (allowed.length === 0) return "\n\nCitations: no URL may be cited. Leave evidenceUrls, relatedPullRequests and every review's evidenceUrls empty."
+  return `\n\nCitations: evidenceUrls, relatedPullRequests and every review's evidenceUrls may contain only URLs from this list, copied exactly. Do not build a commit, file, line, diff or comment URL yourself, and do not shorten or extend a listed URL. Any other URL makes the whole answer invalid.\n${allowed.map((url) => `- ${url}`).join("\n")}`
+}
+
 function evidenceContext(evidence: Evidence): AssessmentContext {
   const reviews = evidence.reviews.map((review) => ({ id: review.node_id, url: review.html_url, submittedAt: review.submitted_at, eligible: evidence.eligibleReviewIds.includes(review.node_id) }))
   return {
@@ -489,7 +495,7 @@ export interface ValueCall<T> {
 export effect function singleValueCall(evidence: Evidence, policy: Policy) {
   const model = try valueModelSource(evidence)
   return {
-    prompt: { system: valueSystemPrompt + model.systemSuffix + valueOutcomeRules(evidence), policy: `Project policy at ${policy.sha}:\n${policy.text}`, item: model.item },
+    prompt: { system: valueSystemPrompt + model.systemSuffix + valueOutcomeRules(evidence) + citationRule(evidence.evidenceUrls), policy: `Project policy at ${policy.sha}:\n${policy.text}`, item: model.item },
     output: { name: "slop_value_assessment", schema: valueAssessmentSchema, validate: (value: unknown) => validateEvidenceAssessment(value, evidence), explain: (value: unknown) => explainEvidenceAssessment(value, evidence), sizeBand: (verdict: ValueAssessment) => sizeBandOf(verdict) },
   } satisfies ValueCall<ValueAssessment>
 }
@@ -497,7 +503,7 @@ export effect function singleValueCall(evidence: Evidence, policy: Policy) {
 export effect function jointValueCall(group: WorkUnitEvidence) {
   const model = try valueModelSource(group)
   return {
-    prompt: { system: valueSystemPrompt + model.systemSuffix + jointInstructions, policy: jointPolicy, item: model.item },
+    prompt: { system: valueSystemPrompt + model.systemSuffix + jointInstructions + citationRule(group.sources.flatMap(({ evidence: source }) => source.evidenceUrls)), policy: jointPolicy, item: model.item },
     output: { name: "slop_joint_value_assessment", schema: workUnitSchema, validate: (value: unknown) => validateWorkUnitAssessment(value, group), sizeBand: (verdict: WorkUnitAssessment) => sizeBandOf(verdict) },
   } satisfies ValueCall<WorkUnitAssessment>
 }

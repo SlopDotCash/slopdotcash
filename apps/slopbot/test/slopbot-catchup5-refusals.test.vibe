@@ -5,7 +5,7 @@ import { Area, type AreaShape, areaLayer } from "@repo/platform/testing/area"
 import { internet } from "@repo/platform/testing/internet"
 import { type ProviderCall, providerFake } from "@repo/platform/testing/providers"
 import { rejectionDetail } from "../src/route/refusal.ts"
-import { type AssessmentContext, valueAssessmentSchema, valueAssessmentProblem, valueOutcomeRules } from "../src/value/inference/assessment.vibe"
+import { type AssessmentContext, valueAssessmentSchema, valueAssessmentProblem, valueOutcomeRules, citationRule } from "../src/value/inference/assessment.vibe"
 import { journeyBuild } from "./support/journey.vibe"
 
 const providers = providerFake()
@@ -78,6 +78,19 @@ layer(Spend, { excludeTestServices: true, timeout: "480 seconds" })((it) => {
       merged: 2,
       refused: "an unmerged pull request was given a tier",
       untiered: undefined,
+    })
+  })
+
+  it.effect('A value request lists the collected URLs as the only ones it may cite (spec/slopbot/valueInference.md, "A proposal is retained only with an allowed band, review bands only for eligible reviews, and citations found in the collected evidence")', () => effect {
+    const listed = citationRule(["https://github.com/o/r/pull/1", "https://github.com/o/r/pull/1", "https://github.com/o/r/pull/1#issuecomment-2"])
+    try same({
+      urls: listed.split("\n").filter((line) => line.startsWith("- ")),
+      warns: listed.includes("Any other URL makes the whole answer invalid."),
+      none: citationRule([]).includes("no URL may be cited"),
+    }, {
+      urls: ["- https://github.com/o/r/pull/1", "- https://github.com/o/r/pull/1#issuecomment-2"],
+      warns: true,
+      none: true,
     })
   })
 })
