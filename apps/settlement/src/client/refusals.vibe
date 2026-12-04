@@ -3,7 +3,9 @@
 const jsonNoStoreSlopProjectApiContract = { "cache-control": "no-store", "content-type": "application/json; charset=utf-8", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "x-slop-project-api-contract": "project-registry-v1" } as const
 const jsonPrivateNoStore = { "cache-control": "private, no-store", "content-type": "application/json; charset=utf-8", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" } as const
 const jsonPrivateNoStorePlain = { "cache-control": "private, no-store", "content-type": "application/json; charset=utf-8", "x-content-type-options": "nosniff" } as const
+const jsonPrivateNoStorePlainAllow = { "allow": "GET", "cache-control": "private, no-store", "content-type": "application/json; charset=utf-8", "x-content-type-options": "nosniff" } as const
 const jsonPublicMaxAge300 = { "cache-control": "public, max-age=300", "content-type": "application/json; charset=utf-8", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" } as const
+const jsonPublicMaxAge300Allow = { "allow": "GET, HEAD", "cache-control": "public, max-age=300", "content-type": "application/json; charset=utf-8", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" } as const
 const jsonNoStoreSlopTraceApiContract = { "cache-control": "no-store", "content-type": "application/json; charset=utf-8", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "x-slop-trace-api-contract": "private-trace-v1-opaque-hmac-v1" } as const
 const textUncachedPlain = { "content-type": "text/plain;charset=UTF-8" } as const
 const jsonUncachedPlain = { "content-type": "application/json" } as const
@@ -204,7 +206,7 @@ const withNotFoundV2AndNotFoundEntrypoint = {
 } as const
 
 const withMethodNotAllowedPublicMaxAge300 = {
-  methodNotAllowedPublicMaxAge300: { status: 405, error: "method_not_allowed", headers: jsonPublicMaxAge300 },
+  methodNotAllowedPublicMaxAge300: { status: 405, error: "method_not_allowed", headers: jsonPublicMaxAge300Allow },
 } as const
 
 const withInvalidMonthlySetting = {
@@ -241,7 +243,7 @@ export const getReferralsMe = {
   signInRequired: { status: 401, error: "sign_in_required", headers: jsonPrivateNoStorePlain },
   internalErrorInternalError: { status: 500, error: "internal_error", message: "Internal error", headers: jsonPrivateNoStorePlain },
   otherMethods: {
-    methodNotAllowed: { status: 405, error: "method_not_allowed", headers: jsonPrivateNoStorePlain },
+    methodNotAllowed: { status: 405, error: "method_not_allowed", headers: jsonPrivateNoStorePlainAllow },
   },
 } as const
 

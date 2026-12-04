@@ -154,7 +154,7 @@ effect function ask(env: Env, path: string, options: Ask = {}) {
   const text = try promise(() => response.text())
   return {
     status: response.status,
-    headers: { "cache-control": response.headers.get("cache-control"), "content-type": response.headers.get("content-type"), "x-slop-sha256": response.headers.get("x-slop-sha256") },
+    headers: { "allow": response.headers.get("allow"), "cache-control": response.headers.get("cache-control"), "content-type": response.headers.get("content-type"), "x-slop-sha256": response.headers.get("x-slop-sha256") },
     text,
   } satisfies Answer
 }
@@ -218,8 +218,10 @@ effect function same(actual: unknown, expected: unknown) {
   try Effect.try(() => assert.deepStrictEqual(actual, expected))
 }
 
-const publicJson = { "cache-control": "public, max-age=300", "content-type": "application/json; charset=utf-8", "x-slop-sha256": null }
-const privateJson = { "cache-control": "private, no-store", "content-type": "application/json; charset=utf-8", "x-slop-sha256": null }
+const publicJson = { "allow": null, "cache-control": "public, max-age=300", "content-type": "application/json; charset=utf-8", "x-slop-sha256": null }
+const publicJsonAllow = { ...publicJson, "allow": "GET, HEAD" }
+const privateJson = { "allow": null, "cache-control": "private, no-store", "content-type": "application/json; charset=utf-8", "x-slop-sha256": null }
+const privateJsonAllow = { ...privateJson, "allow": "GET" }
 const internalError = { error: "internal_error", message: "Internal error" }
 const methodNotAllowed = "{\"error\":\"method_not_allowed\"}"
 
@@ -277,11 +279,11 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
         [404, "{\"error\":\"not_found\"}", publicJson],
         [404, "{\"error\":\"not_found\"}", publicJson],
         [404, "{\"error\":\"not_found\"}", publicJson],
-        [405, methodNotAllowed, publicJson],
-        [405, methodNotAllowed, publicJson],
-        [405, methodNotAllowed, publicJson],
-        [405, methodNotAllowed, publicJson],
-        [405, methodNotAllowed, publicJson],
+        [405, methodNotAllowed, publicJsonAllow],
+        [405, methodNotAllowed, publicJsonAllow],
+        [405, methodNotAllowed, publicJsonAllow],
+        [405, methodNotAllowed, publicJsonAllow],
+        [405, methodNotAllowed, publicJsonAllow],
       ],
     })
   })
@@ -293,7 +295,7 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
     const indexHead = try ask(failing, "/api/v1/referrals/accruals", { method: "HEAD" })
     const account = try ask(failing, "/api/v1/referrals/me", { cookie: unknownSession })
     const wrongMethod = try ask(failing, "/api/v1/referrals/accruals", { method: "PUT" })
-    const privateNoStore = { "cache-control": "private, no-store", "content-type": "application/json; charset=utf-8", "x-slop-sha256": null }
+    const privateNoStore = { "allow": null, "cache-control": "private, no-store", "content-type": "application/json; charset=utf-8", "x-slop-sha256": null }
     try same({
       read: [try parsed(index), try parsed(period), indexHead.status, try parsed(account)],
       headers: [index, period, indexHead, account].map((answer) => answer.headers),
@@ -393,7 +395,7 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
       wrongProof,
     }, {
       signedOut: [401, "{\"error\":\"sign_in_required\"}", privateJson],
-      wrongMethods: [[405, methodNotAllowed, privateJson], [405, "", privateJson], [405, methodNotAllowed, privateJson]],
+      wrongMethods: [[405, methodNotAllowed, privateJsonAllow], [405, "", privateJsonAllow], [405, methodNotAllowed, privateJsonAllow]],
       noFiling: [200, { enabled: false }],
       dryRunOnly: [200, { enabled: false }],
       noCache: [200, unknownAccount],
