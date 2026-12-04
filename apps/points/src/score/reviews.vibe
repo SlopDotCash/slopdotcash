@@ -1,8 +1,8 @@
-// spec/points/reviews.md, "Review records preserve first qualification and highest band"; spec/points/reviews.md, "Qualification excludes bots, self-review, repeated comments, empty reviews, and post-merge reviews"; spec/points/reviews.md, "Pool shares use ten-Point largest remainder and the original review order"; spec/points/reviews.md, "A review is empty unless it is an approval or a change request with twenty substantive characters or an inline comment"; spec/points/scoringPolicy.md, "A valid ratification takes precedence and a later assessment cannot replace it"; spec/points/reviews.md, "A pull request closed by its own author credits no review"
+// spec/points/reviews.md, "Review records preserve first qualification and highest band"; spec/points/reviews.md, "Qualification excludes bots, self-review, repeated comments, empty reviews, and post-merge reviews"; spec/points/reviews.md, "Pool shares use ten-Point largest remainder and the original review order"; spec/points/reviews.md, "A review is empty unless it is an approval or a change request with twenty substantive characters or an inline comment"; spec/points/scoringPolicy.md, "A valid ratification takes precedence and a later assessment cannot replace it"; spec/points/reviews.md, "A pull request closed by its own author credits no review"; spec/points/reviews.md, "A review of a merged pull request that awaits its value assessment earns provisional credit"
 import { sizePoints } from "../../gen/points__allocation.effect.vibe"
-import { type ReviewEvidence, closedReviewsCredit, enabled, poolPoints, reviewShare } from "../../gen/points__reviews.effect.vibe"
+import { type ReviewEvidence, closedReviewsCredit, enabled, poolPoints, provisionalBand, provisionalReviewSize, reviewShare } from "../../gen/points__reviews.effect.vibe"
 import { changedAcceptedOutcome, outcomeReviewWinner, reviewAwardPoints, reviewTiming, valuePolicyAt } from "../kernels/scoring/legacyV2.ts"
-import { reviewExclusionReason } from "../kernels/scoring/reviewBody.ts"
+import { reviewContent, reviewExclusionReason } from "../kernels/scoring/reviewBody.ts"
 import { reviewTierPoints, valueTierBand } from "../kernels/scoring/tiers.ts"
 import { ReviewRecords } from "./book.vibe"
 import { type Actor, type ClosedPull, FactsRefused, type MergedPull, type OmittedReviewCredit, type Review, type ReviewDecision, type ReviewExclusion, type ReviewExclusionReason, type ReviewLoad, type ReviewValue, type ScoreEvent, compareCodeUnits, isBot, legacyEvidenceBonus, millisAt, sameActor, workUnitSlug } from "./facts.vibe"
@@ -37,6 +37,8 @@ interface Valued {
   readonly digest: string
   readonly recordedAt: string
   readonly actors: ReadonlySet<string>
+  readonly band: number
+  readonly provisional: boolean
 }
 
 interface Candidate {
@@ -101,7 +103,7 @@ effect function valuedReview(pull: Source, review: Review, context: ReviewContex
     if (unit === undefined || value === undefined) throw new FactsRefused({ reason: "Joint decision omitted a collected formal review", sourceId: review.id })
     const actors = joint.unitActors.get(unit.workUnitId)
     if (actors === null || actors === undefined) return null
-    return { value, sizePoints: sizeOf(unit.tier), digest: joint.decision.digest, recordedAt: joint.decision.recordedAt, actors: new Set([...actors, ...(pull.author === null ? [] : [pull.author.id])]) } satisfies Valued
+    return { value, sizePoints: sizeOf(unit.tier), digest: joint.decision.digest, recordedAt: joint.decision.recordedAt, actors: new Set([...actors, ...(pull.author === null ? [] : [pull.author.id])]), band: reviewTierPoints(value.tier), provisional: false } satisfies Valued
   }
   const assessment = pull.assessment
   if (assessment === null) return null
@@ -109,7 +111,18 @@ effect function valuedReview(pull: Source, review: Review, context: ReviewContex
   if (!singleDecided(pull, context)) return null
   const value = pull.reviewValues.find((item) => item.reviewId === review.id)
   if (value === undefined) throw new FactsRefused({ reason: "Value decision omitted a collected formal review", sourceId: review.id })
-  return { value, sizePoints: sizeOf(assessment.tier), digest: assessment.digest, recordedAt: assessment.recordedAt, actors: new Set<string>() } satisfies Valued
+  return { value, sizePoints: sizeOf(assessment.tier), digest: assessment.digest, recordedAt: assessment.recordedAt, actors: new Set<string>(), band: reviewTierPoints(value.tier), provisional: false } satisfies Valued
+}
+
+function awaitsAssessment(pull: Source, context: ReviewContext): pull is MergedPull {
+  return "mergedAt" in pull && pull.assessment === null && pull.ratification === null && !context.merges.joint.has(pull.id) && !context.merges.implementationHeld.has(pull.id)
+}
+
+function provisionalReview(pull: MergedPull, review: Review, submitted: number, mergedAt: number) {
+  const reason = qualifies(pull, review, submitted, mergedAt)
+  if (reason !== "qualifies") return reason
+  const band = provisionalBand("AwaitsAssessment", reviewContent({ author: review.author, state: review.state, submittedAt: submitted, body: review.body, inlineCommentCount: review.inlineCommentCount }))
+  return { value: { reviewId: review.id, tier: "triage", finding: "", outcome: "" }, sizePoints: provisionalReviewSize, digest: "", recordedAt: "", actors: new Set<string>(), band, provisional: true } satisfies Valued
 }
 
 effect function valueCandidate(pull: Source, review: Review, acceptedAt: number, credited: ReadonlySet<string>, context: ReviewContext, exclude: Exclude) {
@@ -119,10 +132,11 @@ effect function valueCandidate(pull: Source, review: Review, acceptedAt: number,
   if (review.submittedAt === null) return exclude(review, "missing-submission-time")
   const submitted = try millisAt(review.submittedAt, review.id)
   if (submitted >= acceptedAt) return exclude(review, "post-merge")
-  const valued = try valuedReview(pull, review, context)
+  const valued = awaitsAssessment(pull, context) ? provisionalReview(pull, review, submitted, acceptedAt) : try valuedReview(pull, review, context)
   if (valued === null) return null
+  if (typeof valued === "string") return exclude(review, valued)
   if (submitted < valuePolicyAt) return exclude(review, "review-credit-before-policy")
-  const points = reviewTierPoints(valued.value.tier)
+  const points = valued.band
   if (points === 0) return exclude(review, "review-credit-zero-share")
   if (valued.actors.has(review.author.id) || credited.has(review.author.id) || sameActor(review.author, pull.author)) return exclude(review, "self-review")
   return { review, actor: review.author, submittedAt: review.submittedAt, at: submitted, points, valued } satisfies Candidate
@@ -186,7 +200,9 @@ effect function allocateValueReviews(pull: Source, acceptedAt: number, candidate
     }
     creditedActors.push(source.actor.id)
     for (const candidate of repeats) exclude(candidate.review, "already-awarded-reviewer")
-    const reason = `Provisional ${source.valued.value.tier} review value; reviewer ${index + 1} of ${record.reviewers.length} credited, ${shareThirds} of ${poolThirds} review-credit thirds: ${source.valued.value.finding} ${source.valued.value.outcome}`
+    const reason = source.valued.provisional
+      ? `Provisional review credit while the pull request awaits its value assessment; reviewer ${index + 1} of ${record.reviewers.length} credited, ${shareThirds} of ${poolThirds} review-credit thirds.`
+      : `Provisional ${source.valued.value.tier} review value; reviewer ${index + 1} of ${record.reviewers.length} credited, ${shareThirds} of ${poolThirds} review-credit thirds: ${source.valued.value.finding} ${source.valued.value.outcome}`
     if (source.at < context.windowFrom) {
       exclude(source.review, "review-credit-outside-window")
       if (source.actor.kind !== "User" || source.valued.recordedAt === "") continue
@@ -214,8 +230,7 @@ effect function allocateValueReviews(pull: Source, acceptedAt: number, candidate
       points: shareThirds / 3,
       scoreThirds: shareThirds,
       workUnitId: `wu_value_review_${workUnitSlug(source.review.id)}`,
-      scoreDecisionSourceId: `value:${source.valued.digest}`,
-      scoreDecisionAt: source.valued.recordedAt,
+      ...(source.valued.provisional ? {} : { scoreDecisionSourceId: `value:${source.valued.digest}`, scoreDecisionAt: source.valued.recordedAt }),
       occurredAt: source.submittedAt,
       repository: pull.repository,
       source: reviewSource(pull, source.review),
