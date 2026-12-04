@@ -252,6 +252,7 @@ layer(Layer.mergeAll(Started, webCrypto, FetchHttpClient.layer), { excludeTestSe
         try routeAnswer(world.short, "/api/v1/operator/protected-point-months", bearer("short")),
       ]
       const wrongMethod = try routeAnswer(world.open, "/api/v1/operator/protected-point-months", { method: "POST", ...bearer(secret) })
+      const wrongTracesMethod = try routeAnswer(world.open, "/api/v1/operator/finalized-trace-runs", { method: "POST", ...bearer(secret) })
       const listed = try routeAnswer(world.open, "/api/v1/operator/protected-point-months", bearer(secret))
       const slashed = try routeAnswer(world.open, "/api/v1/operator/protected-point-months/", bearer(secret))
       const read = try resolvedBy(configured, viaRoute)
@@ -264,7 +265,8 @@ layer(Layer.mergeAll(Started, webCrypto, FetchHttpClient.layer), { excludeTestSe
         published: published.revisions,
         refused,
         closed: closed.map((answered) => [answered.status, (answered.body as Readonly<Record<string, unknown>> | null)?.error ?? null]),
-        wrongMethod: [wrongMethod.status, wrongMethod.cache, wrongMethod.body],
+        wrongMethod: [wrongMethod.status, wrongMethod.cache, wrongMethod.allow, wrongMethod.body],
+        wrongTracesMethod: [wrongTracesMethod.status, wrongTracesMethod.allow, wrongTracesMethod.body],
         listed: [listed.status, listed.cache, body.schema, typeof body.generatedAt, body.months, body.everyMonthProjects, Object.keys(body).sort()],
         slashed: [slashed.status, slashed.body !== null && JSON.stringify((slashed.body as Readonly<Record<string, unknown>>).months) === JSON.stringify(body.months)],
         read,
@@ -275,7 +277,8 @@ layer(Layer.mergeAll(Started, webCrypto, FetchHttpClient.layer), { excludeTestSe
         published: 2,
         refused: "ImportFailed",
         closed: [[404, "not_found"], [404, "not_found"], [404, "not_found"], [404, "not_found"]],
-        wrongMethod: [405, "no-store", { error: "method_not_allowed" }],
+        wrongMethod: [405, "no-store", "GET, HEAD", { error: "method_not_allowed" }],
+        wrongTracesMethod: [405, "GET, HEAD", { error: "method_not_allowed" }],
         listed: [200, "no-store", "slop-protected-point-months-v1", "string", [{ projectId: "alpha", period: "2026-10" }], [], ["everyMonthProjects", "generatedAt", "months", "schema"]],
         slashed: [200, true],
         read: { protection: committedOnly, logs: 1, warnings: 0, leaked: false },

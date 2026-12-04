@@ -89,13 +89,13 @@ export const getPointsJournal = {
 export const getOperatorFinalizedTraceRuns = {
   notFoundNoStore: { status: 404, error: "not_found", headers: jsonNoStore },
   otherMethods: {
-    methodNotAllowedNoStore: { status: 405, error: "method_not_allowed", headers: jsonNoStore },
+    methodNotAllowedNoStore: { status: 405, error: "method_not_allowed", headers: { ...jsonNoStore, allow: "GET, HEAD" } },
   },
 } as const
 
 export const getOperatorProtectedPointMonths = {
   notFoundNoStore: { status: 404, error: "not_found", headers: { ...jsonNoStore, "x-slop-trace-api-contract": "private-trace-v1-opaque-hmac-v1" } },
   otherMethods: {
-    methodNotAllowedNoStore: { status: 405, error: "method_not_allowed", headers: jsonNoStore },
+    methodNotAllowedNoStore: { status: 405, error: "method_not_allowed", headers: { ...jsonNoStore, allow: "GET, HEAD" } },
   },
 } as const

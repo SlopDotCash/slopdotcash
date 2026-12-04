@@ -11,6 +11,7 @@ export interface Sent {
 export interface RouteAnswer {
   readonly status: number;
   readonly cache: string | null;
+  readonly allow: string | null;
   readonly body: unknown;
 }
 
@@ -46,7 +47,7 @@ export async function routeRequest(handler: WebHandler, url: string, init: Reque
   const response = await handler(new Request(url, init));
   const text = await response.text();
   const body: unknown = text === "" ? null : JSON.parse(text);
-  return { status: response.status, cache: response.headers.get("cache-control"), body };
+  return { status: response.status, cache: response.headers.get("cache-control"), allow: response.headers.get("allow"), body };
 }
 
 export interface ResetSite {
