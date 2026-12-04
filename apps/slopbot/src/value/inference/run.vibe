@@ -10,7 +10,7 @@ import { externalBudget } from "./budget.vibe"
 import { releaseSettings, InferenceConfig } from "./settings.vibe"
 import { type InferenceSession, InferenceRaced, attemptText, callResultOf, callsOf, inferenceState, loadInference, nameAttempt, nextAttemptNumber, noteCall, noteResult, openInference, sendInference, verdictDigest } from "./store.vibe"
 
-export const valueRoute: ReadonlyArray<Provider> = ["SurplusSonnet", "SurplusTerra", "OrbioSonnet"]
+export const valueRoute: ReadonlyArray<Provider> = ["SurplusSol", "SurplusTerra", "OrbioSonnet"]
 
 export const requestToken = 1
 

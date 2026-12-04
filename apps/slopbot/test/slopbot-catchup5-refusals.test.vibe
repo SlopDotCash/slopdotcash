@@ -20,7 +20,7 @@ const Spend = areaLayer({
   internet: internet({ providers: providers.handler }),
 })
 
-const sonnet = (call: ProviderCall) => call.route === "surplus-anthropic" && call.model === "claude-sonnet-5.5"
+const sonnet = (call: ProviderCall) => call.route === "surplus-anthropic" && call.model === "gpt-6.1-sol"
 
 const secret = "PRIVATE-REPLY-TEXT"
 
