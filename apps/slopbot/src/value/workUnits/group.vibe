@@ -1,7 +1,7 @@
-// spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"; spec/slopbot/workUnits.md, "A referenced pull request that can never join the group is left out instead of holding it"; spec/slopbot/workUnits.md, "A carrier merged later outside the integration branch is left out"; spec/slopbot/workUnits.md, "A carrier merged later and too large to read whole is left out"; spec/slopbot/valueEvidence.md, "A complete census is shared for an hour after the source it serves was accepted"; spec/slopbot/valueEvidence.md, "Accepted-commit census pages past the GraphQL limit through compare and refuses an overflow"
+// spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"; spec/slopbot/workUnits.md, "A referenced pull request that can never join the group is left out instead of holding it"; spec/slopbot/workUnits.md, "A pull request found only by reference in another UTC month is left out"; spec/slopbot/workUnits.md, "A carrier merged later outside the integration branch is left out"; spec/slopbot/workUnits.md, "A carrier merged later and too large to read whole is left out"; spec/slopbot/valueEvidence.md, "A complete census is shared for an hour after the source it serves was accepted"; spec/slopbot/valueEvidence.md, "Accepted-commit census pages past the GraphQL limit through compare and refuses an overflow"
 import { parsedJson as parsedText } from "@repo/platform/git/bytes"
 import { GitHub } from "@repo/platform/github"
-import { type Discovery, joins, laterLargeCarrier, octopusCarries, promotedCarrier, unreadUnmergedLeftOut } from "../../../gen/slopbot__workUnits.effect.vibe"
+import { type Discovery, joins, laterLargeCarrier, octopusCarries, promotedCarrier, referenceOtherMonth, unreadUnmergedLeftOut } from "../../../gen/slopbot__workUnits.effect.vibe"
 import type { AcceptanceFailure } from "../evidence/acceptance.vibe"
 import { collectEvidence } from "../evidence/collect.vibe"
 import { type ContextSelection, collectContext, validContextSelections } from "../evidence/context.vibe"
@@ -151,6 +151,12 @@ interface Visit {
   readonly selected: Candidate
   readonly repository: GroupRepository
   readonly seed: WorkUnitSource | undefined
+  readonly requestMonth: number
+}
+
+function utcMonth(at: number): number {
+  const when = new Date(at)
+  return when.getUTCFullYear() * 12 + when.getUTCMonth()
 }
 
 effect function visitSource(visit: Visit, startAt: number) {
@@ -175,6 +181,7 @@ effect function visitSource(visit: Visit, startAt: number) {
   const occurred = millis(evidence.pull.merged_at ?? evidence.indirectAcceptance?.observedOnBranchAt ?? evidence.pull.closed_at)
   const joined = joins(selected.discovery, true, Number.isFinite(occurred) ? occurred : 0, startAt)
   if (joined !== "Joins") return joined
+  if (Number.isFinite(visit.requestMonth) && referenceOtherMonth(selected.discovery, utcMonth(occurred), visit.requestMonth)) return "LeftOut"
   if (unreadUnmergedLeftOut(visit.seed !== undefined, evidence.pull.merged_at !== null, evidence.indirectAcceptance !== undefined, deferredOnly(evidence))) return "LeftOut"
   if (!deferredOnly(evidence)) return try incomplete("member-evidence-incomplete", selected, evidence.limitations)
   const previous = try currentWorkUnitRecord(evidence.repositoryNodeId, evidence.pull.node_id)
@@ -205,6 +212,7 @@ export effect function collectValueGroup(seed: WorkUnitSource, startAt: number, 
   const historicalReferences = new Set<string>()
   const commitCarrierCache = new Map<string, ReadonlyArray<Selection>>()
   const censuses = new Map<string, AcceptedCommitCensus>()
+  const requestMonth = utcMonth(millis(seed.evidence.pull.merged_at ?? seed.evidence.indirectAcceptance?.observedOnBranchAt ?? seed.evidence.pull.closed_at))
   for (let position = 0; position < queue.length; position += 1) {
     const selected = queue[position]
     if (selected === undefined) break
@@ -222,7 +230,7 @@ export effect function collectValueGroup(seed: WorkUnitSource, startAt: number, 
       if (joins(selected.discovery, false, 0, startAt) === "LeftOut") continue
       return try incomplete("repository-outside-project", selected)
     }
-    const visited = try visitSource({ selected, repository, seed: position === 0 ? seed : undefined }, startAt)
+    const visited = try visitSource({ selected, repository, seed: position === 0 ? seed : undefined, requestMonth }, startAt)
     if (visited === "LeftOut") {
       historicalReferences.add(key)
       continue

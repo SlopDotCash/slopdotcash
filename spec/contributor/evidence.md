@@ -13,10 +13,11 @@ holds no trace bytes, assertion, token or capability.
 
 Trace bodies are never readable: no transition here or in the server unit
 returns a body, and the read refusal for every role is
-`security/privacy.md` `alwaysNoTraceRead` (composition obligation). Token and
-trace evidence are diagnostic only: no rule here produces a score, rank,
-share or payment, and the points area must not read this state (composition
-obligation).
+`security/privacy.md` `alwaysNoTraceRead` (composition obligation). No rule here produces a score, rank, share or payment. Trace evidence
+reaches Points only through the points area's own rules: the 15% trace
+bonus on work before 1 December 2026 and the trace doubling from reward
+month 2026-12, each of which reads the server's finalized runs, never this
+state (composition obligation).
 
 ## Story: Submit optional private evidence without blocking a contribution
 
@@ -132,7 +133,7 @@ this run: its published completion digest and its exactly declared provider,
 model and client, on a local record that satisfies every local receipt rule.
 It names the stored trace digest or none. It is signed once and never
 rebound. That the shell supplies the actual stored local receipt is a
-composition obligation. Missing evidence earns no trace bonus: only a
+composition obligation. Missing evidence earns no trace bonus or doubling: only a
 finalized server run whose attached digest equals the receipt's trace digest
 can support one (composition obligation on the points area).
 

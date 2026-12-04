@@ -16,6 +16,7 @@ type WriterFence = Fenced | LegacyUnfenced
 type Evidence = { refs: Set[int], permanent: Set[int], expired: Set[int], closeDays: int -> int, clockDay: int, uploads: int, digest: int, present: bool, verified: bool, backupDigest: int, backupVerified: bool, cleanup: Cleanup, safeDeletion: bool, generation: int, incident: bool }
 pure val initial: Evidence = { refs: Set(), permanent: Set(), expired: Set(), closeDays: Map(), clockDay: 0, uploads: 0, digest: 1, present: false, verified: false, backupDigest: 0, backupVerified: false, cleanup: Idle, safeDeletion: true, generation: 1, incident: false }
 pure val policyOwner = 18633264
+pure val policyClosers = Set(18633264, 202660855)
 pure def activeReferences(e: Evidence): Set[int] = e.refs.exclude(e.expired)
 pure def allReferencesExpired(e: Evidence): bool = e.refs.forall(ref => e.expired.contains(ref))
 pure def canRegisterReference(e: Evidence, ref: int): bool = ref > 0 and not(e.refs.contains(ref)) and e.cleanup == Idle
@@ -34,8 +35,9 @@ A verified reference that has not expired is marked permanent on successful
 admission, while no cleanup is in progress and no incident is open, and a
 permanent reference never expires. Closing a reference starts its ninety-day
 wait, once per reference: a clean scan closes its evidence automatically
-(system actor 0); failed, incomplete and malicious cases need `lalalune`
-(the policy owner) to close them. The day clock only advances, and a closed
+(system actor 0); failed, incomplete and malicious cases need `lalalune` (the policy owner)
+or `drew-dot-com` (202660855, operator decision of 4 December 2026) to
+close them. The day clock only advances, and a closed
 reference that is not permanent expires once ninety days have passed since
 it closed.
 
@@ -43,7 +45,7 @@ it closed.
 pure def canMarkPermanent(e: Evidence, ref: int): bool = e.refs.contains(ref) and not(e.expired.contains(ref)) and e.verified and e.cleanup == Idle and not(e.incident)
 pure def markPermanent(e: Evidence, ref: int): Evidence = { ...e, permanent: e.permanent.union(Set(ref)) }
 pure def canCloseReference(e: Evidence, ref: int, by: int, result: ScanResult): bool = e.refs.contains(ref) and not(e.closeDays.keys().contains(ref))
-  and (if (result == CleanScan) by == 0 else by == policyOwner)
+  and (if (result == CleanScan) by == 0 else policyClosers.contains(by))
 pure def closeReference(e: Evidence, ref: int, by: int, result: ScanResult): Evidence = { ...e, closeDays: e.closeDays.put(ref, e.clockDay) }
 pure def canAdvanceDay(e: Evidence, day: int): bool = day >= e.clockDay
 pure def advanceDay(e: Evidence, day: int): Evidence = { ...e, clockDay: day }
@@ -105,7 +107,7 @@ value allowed by their declared types and product rules.
 ```quint
 pure val observedDigestValues = Set(0, 1, 2)
 pure val refValues = Set(0, 1, 2, 3)
-pure val byValues = Set(0, 18633264, 7)
+pure val byValues = Set(0, 18633264, 202660855, 7)
 pure val eval_witness_sometimesPermanent = (
   ("registerReference", 1, 0),
   ("startUpload", 0),

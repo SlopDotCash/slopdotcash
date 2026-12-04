@@ -12,8 +12,10 @@ after each main release. Its dispatches set `skip_proofs` and
 `skip_browser_tests`. The [release](./release.md) still checks everything
 else, and a retained-data
 release still refuses data older than the live site
-([retained freshness](../points/retainedFreshness.md)). A push release's
-collection shares the release workflow's one fresh-collection lane, so it is
+([retained freshness](../points/retainedFreshness.md)). A collection runs
+in its release workflow lane (`collect`, `collect-parallel`, or
+`collect-<runner label>` for a named self-hosted runner, usually the
+`SLOP_COLLECTOR_RUNNER` variable), and a collection in any of those lanes is
 the same `collecting` fact here. Ticks stand for days and data generation
 times are tick numbers; another release may publish newer data at any time.
 GitHub retries, polling intervals and the dispatch App token are the shell's.

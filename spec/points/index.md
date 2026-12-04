@@ -4,7 +4,8 @@ One append-only Points journal holds every award revision; monthly and
 lifetime totals are views of it. Only accepted-work Points for a project and
 month determine reward weights. Participation, payout recognition and usage
 remain separate and never change a payment share. Trace evidence changes one
-only through the trace doubling of the owner decision of 30 November 2026
+only through the 15% trace bonus on work before 1 December 2026
+([model attribution](./modelAttribution.md)) and the trace doubling of the owner decision of 30 November 2026
 (PRD sections 7 and 8), from reward month 2026-12: the journal records it as
 a separate accepted-work revision equal to the trace owner's own share of
 the work unit, once per unit.

@@ -1,7 +1,10 @@
 # Owner-signed vault transactions
 
-PRD sections 6 and 9: Slop never holds keys, signs or broadcasts payments.
-The owner's own wallet signs deposits, withdrawals, award commitments,
+PRD sections 6 and 9: the transactions in this specification are signed
+only by the owner's wallet, and Slop never signs or broadcasts them. Slop
+does hold other keys (the [attester](./signer.md), the submission-fee
+resolver and the fee wallets), so this is not a claim that Slop holds no
+keys. The owner's own wallet signs deposits, withdrawals, award commitments,
 Solana monthly commitments and the monthly payment setting that Slop
 prepares as unsigned plans. Source anchors are development `backend/payments/solana-funding.ts`
 (`handleSolanaFunding`: `review` then `check`), `contracts/solana/funding.ts`,

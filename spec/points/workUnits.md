@@ -3,7 +3,8 @@
 PRD section 7 groups split or related PRs into one work unit and prevents
 duplicate credit across commits, stacked PRs and indirect merges. Every
 accepted merge receives at least 10 Points, including a zero-size
-assessment. Commit counts never increase a unit's value. A no-change branch
+assessment, except a merge the [authorship](./authorship.md) rules hold,
+which earns no new implementation credit while held. Commit counts never increase a unit's value. A no-change branch
 promotion earns no additional Points only when complete, hash-verified trees
 prove identical base, submitted head and accepted merge content, and every
 imported commit belongs to an earlier complete accepted source; missing

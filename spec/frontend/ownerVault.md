@@ -2,7 +2,7 @@
 
 PRD sections 6, 9 and 11: the project owner creates the project's vault with
 their own wallet, Slop registers it only from a finalized matching creation,
-and the owner deposits into and withdraws from the registered vault. Slop
+and the owner deposits into and withdraws from the registered vault. On these pages Slop
 signs nothing. Sources at Slop development `87a26cc98`:
 `src/OwnerVaultSetup.tsx` (creation, registration and its automatic check),
 `src/VaultActions.tsx` (deposit and withdrawal, the automatic chain check at
