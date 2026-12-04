@@ -77,7 +77,9 @@ catalog:
   wrangler: 4.129.1
 
 overrides:
+  "@effect/platform-bun": 4.1.1
   "@effect/platform-node-shared": 4.1.1
+  "@effect/sql-d1": 4.1.1
   "@informalsystems/quint>cross-spawn": 7.1.2
   "@informalsystems/quint>tar": 8.0.5
   "@ts-morph/common@0.26.1>minimatch": 11.0.8
@@ -91,10 +93,13 @@ peerDependencyRules:
   allowedVersions:
     "madge>typescript": "6"
 
-allowBuilds:
-  esbuild: true
-  protobufjs: false
-  workerd: true
+onlyBuiltDependencies:
+  - esbuild
+  - workerd
+
+ignoredBuiltDependencies:
+  - dprint
+  - protobufjs
 
 patchedDependencies:
   picomatch@2.3.2: patches/picomatch@2.3.2.patch
