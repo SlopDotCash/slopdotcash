@@ -66,7 +66,7 @@ function failureOf(c: CallInput): CallFailure | null {
 }
 
 function callOf(c: CallInput): CallRecord {
-  const step = stepOf(c.provider === "Orbio" ? "OrbioSonnet" : "SurplusSonnet");
+  const step = stepOf(c.provider === "Orbio" ? "OrbioSonnet" : "SurplusSol");
   return {
     routeStep: 1,
     gateway: step.gateway,

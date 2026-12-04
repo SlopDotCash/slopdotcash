@@ -121,7 +121,7 @@ effect function logged<A, E, R>(program: A!E!R) {
   return { outcome, lines }
 }
 
-const sonnet = (call: ProviderCall) => call.route === "surplus-anthropic" && call.model === "claude-sonnet-5.5"
+const sonnet = (call: ProviderCall) => call.route === "surplus-anthropic" && call.model === "gpt-6.1-sol"
 const orbio = (call: ProviderCall) => call.route === "orbio" && call.model === "anthropic/claude-sonnet-5.5"
 const marked = (call: ProviderCall) => call.messages.some((message) => message.content.includes("catch-up qualification"))
 
@@ -308,7 +308,7 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
   it.effect('A renamed repository registered under its former path publishes at its current path once (spec/slopbot/repositoryScope.md, "A current path lookup must also match the permanent repository ID"; spec/slopbot/workUnits.md, "One transaction checks predecessors, legacy records, sources, claims and the publication fence")', () => effect {
     const { world } = try Journey
     try (try D1).batch(requestedAtCurrentPath("catchup-renamed-1", 1, "2026-11-10T00:00:00.000Z"))
-    try Effect.try(() => world.providers.reply((call) => sonnet(call) && call.messages.some((message) => message.content.includes("Fix 1")), { text: unresolvedVerdict(1), model: "claude-sonnet-5.5" }, { input: 120, output: 80, costMicro: 1500 }))
+    try Effect.try(() => world.providers.reply((call) => sonnet(call) && call.messages.some((message) => message.content.includes("Fix 1")), { text: unresolvedVerdict(1), model: "gpt-6.1-sol" }, { input: 120, output: 80, costMicro: 1500 }))
     try scriptedAtCurrentPath(world, 1)
     const outcome = try consumePendingValueRequests()
     const rows = try (try D1).all(sql`SELECT json_extract(record_json, '$.repositoryDatabaseId') AS repositoryId, json_extract(record_json, '$.pullRequestNumber') AS pull FROM slopbot_value_journal`)
@@ -321,7 +321,7 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
       ...requestedAtFormerPath("catchup-renamed-former-1", 2, "2026-11-10T00:00:00.000Z"),
       ...requestedAtFormerPath("catchup-renamed-other-1", 3, "2026-11-10T00:00:00.000Z", repositoryId + 1),
     ])
-    try Effect.try(() => world.providers.reply((call) => sonnet(call) && call.messages.some((message) => message.content.includes("Fix 2")), { text: unresolvedVerdict(2), model: "claude-sonnet-5.5" }, { input: 120, output: 80, costMicro: 1500 }))
+    try Effect.try(() => world.providers.reply((call) => sonnet(call) && call.messages.some((message) => message.content.includes("Fix 2")), { text: unresolvedVerdict(2), model: "gpt-6.1-sol" }, { input: 120, output: 80, costMicro: 1500 }))
     try scriptedAtCurrentPath(world, 2)
     const outcome = try consumePendingValueRequests()
     const rows = try (try D1).all(sql`SELECT json_extract(record_json, '$.repositoryDatabaseId') AS repositoryId, json_extract(record_json, '$.pullRequestNumber') AS pull FROM slopbot_value_journal WHERE json_extract(record_json, '$.pullRequestNumber') IN (2, 3)`)
@@ -346,9 +346,9 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
     const quota = { raw: { status: 402, body: { error: { type: "insufficient_quota", code: "insufficient_quota" } } } } as const
     try Effect.try(() => {
       world.providers.reply((call) => orbio(call) && marked(call), quota)
-      world.providers.reply((call) => sonnet(call) && marked(call), { text: "{}", model: "claude-sonnet-5.5" }, { costMicro: 0 })
+      world.providers.reply((call) => sonnet(call) && marked(call), { text: "{}", model: "gpt-6.1-sol" }, { costMicro: 0 })
     })
-    const fallback = try transportAfter(world, [qualificationCall("orbio", "anthropic/claude-sonnet-5.5"), qualificationCall("surplus-anthropic", "claude-sonnet-5.5")])
+    const fallback = try transportAfter(world, [qualificationCall("orbio", "anthropic/claude-sonnet-5.5"), qualificationCall("surplus-anthropic", "gpt-6.1-sol")])
     try Effect.try(() => world.providers.reply((call) => orbio(call) && marked(call), { raw: { status: 503, body: { error: { type: "insufficient_quota" } } } }))
     const unavailable = try transportAfter(world, [qualificationCall("orbio", "anthropic/claude-sonnet-5.5")])
     try Effect.try(() => world.providers.reply((call) => orbio(call) && marked(call), { raw: { status: 402, body: { error: { type: "authentication_error" } } } }))
@@ -357,9 +357,9 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
     const otherCode = try transportAfter(world, [qualificationCall("orbio", "anthropic/claude-sonnet-5.5")])
     try Effect.try(() => {
       world.providers.reply((call) => orbio(call) && marked(call), quota)
-      world.providers.reply((call) => sonnet(call) && marked(call), { text: "{}", model: "claude-sonnet-5.5" }, { costMicro: 1_000_000 })
+      world.providers.reply((call) => sonnet(call) && marked(call), { text: "{}", model: "gpt-6.1-sol" }, { costMicro: 1_000_000 })
     })
-    const expensive = try transportAfter(world, [qualificationCall("orbio", "anthropic/claude-sonnet-5.5"), qualificationCall("surplus-anthropic", "claude-sonnet-5.5")])
+    const expensive = try transportAfter(world, [qualificationCall("orbio", "anthropic/claude-sonnet-5.5"), qualificationCall("surplus-anthropic", "gpt-6.1-sol")])
     const release = { GITHUB_ACTIONS: "true", GITHUB_REF: "refs/heads/main", GITHUB_EVENT_NAME: "push" }
     const refusal = "Slopbot model qualification requires the protected main release and both provider keys."
     try same({
@@ -383,7 +383,7 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
       branch: refusal,
       routed: {
         summaries: ["single", "joint"].map((path) => [path, "orbio", "anthropic/claude-sonnet-5.5", 2, "unviewed media unresolved"]),
-        asked: [0, 1].flatMap(() => [["surplus-anthropic", "claude-sonnet-5.5"], ["orbio", "anthropic/claude-sonnet-5.5"]]),
+        asked: [0, 1].flatMap(() => [["surplus-anthropic", "gpt-6.1-sol"], ["orbio", "anthropic/claude-sonnet-5.5"]]),
       },
     })
   })

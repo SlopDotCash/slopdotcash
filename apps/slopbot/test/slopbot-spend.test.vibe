@@ -32,7 +32,7 @@ const Spend = areaLayer({
 const verdict = JSON.stringify({ category: "spam" })
 const orbioModel = "anthropic/claude-sonnet-5.5"
 const orbio = (call: ProviderCall) => call.route === "orbio"
-const sonnet = (call: ProviderCall) => call.route === "surplus-anthropic" && call.model === "claude-sonnet-5.5"
+const sonnet = (call: ProviderCall) => call.route === "surplus-anthropic" && call.model === "gpt-6.1-sol"
 const terra = (call: ProviderCall) => call.route === "surplus-anthropic" && call.model === "gpt-6.1-terra"
 
 function jobOf(number: number) {
@@ -121,7 +121,7 @@ layer(Spend, { excludeTestServices: true, timeout: "480 seconds" })((it) => {
     const unclaimed = try area.sql("SELECT count(*) AS n FROM slopbot_provider_failure_notices n JOIN slopbot_costs c ON c.id = n.call_id WHERE c.review_key LIKE 'spend-%' AND n.claimed_at IS NULL")
     const charges = try area.sql("SELECT DISTINCT billed_micro_usdc AS billed, billable_cost_micro_usd AS billable, billing_rule AS rule FROM slopbot_costs")
     const surplusFailed = (step: number, model: string) => call(step, "surplus", model, "failed", "provider returned HTTP 503", null, null, null)
-    const backstopped = (cost: number, sequence: number) => [surplusFailed(1, "claude-sonnet-5.5"), surplusFailed(2, "gpt-6.1-terra"), call(3, "orbio", orbioModel, "ok", null, orbioModel, cost, served(sequence))]
+    const backstopped = (cost: number, sequence: number) => [surplusFailed(1, "gpt-6.1-sol"), surplusFailed(2, "gpt-6.1-terra"), call(3, "orbio", orbioModel, "ok", null, orbioModel, cost, served(sequence))]
     try same({
       paid,
       crossed,
@@ -152,12 +152,12 @@ layer(Spend, { excludeTestServices: true, timeout: "480 seconds" })((it) => {
       fallback: [200, {
         outcome: "answered",
         verdict: "spam",
-        calls: [surplusFailed(1, "claude-sonnet-5.5"), call(2, "surplus", "gpt-6.1-terra", "ok", null, "gpt-6.1-terra", null, served(before + 11))],
+        calls: [surplusFailed(1, "gpt-6.1-sol"), call(2, "surplus", "gpt-6.1-terra", "ok", null, "gpt-6.1-terra", null, served(before + 11))],
         blockedUntil: null,
       }],
-      unserved: [200, { outcome: "registryChanged", verdict: null, calls: [surplusFailed(1, "claude-sonnet-5.5")], blockedUntil: null }],
+      unserved: [200, { outcome: "registryChanged", verdict: null, calls: [surplusFailed(1, "gpt-6.1-sol")], blockedUntil: null }],
       noticed: [true, true],
-      failureNotices: [["/v1/slopbot-failure", { callId: failedCall?.id, model: "claude-sonnet-5.5", kind: "request-failed", occurredAt, failure: "provider returned HTTP 503" }]],
+      failureNotices: [["/v1/slopbot-failure", { callId: failedCall?.id, model: "gpt-6.1-sol", kind: "request-failed", occurredAt, failure: "provider returned HTTP 503" }]],
       alerts: [
         { month, threshold: 500_000_000, recorded: 600_000_000, estimated: 4, outcome: "accepted" },
         { month, threshold: 1_000_000_000, recorded: 1_100_000_000, estimated: 6, outcome: "ambiguous" },
@@ -232,9 +232,9 @@ layer(Spend, { excludeTestServices: true, timeout: "480 seconds" })((it) => {
       deniedRun: [done, 3],
       laterRun: [done, 3],
       emails: [
-        ["/v1/slopbot-failure", { callId: idOf("notice-repeat-1", 1), model: "claude-sonnet-5.5", kind: "request-failed", occurredAt: try isoAt(second(200)), failure: "provider returned HTTP 503" }],
-        ["/v1/slopbot-failure", { callId: idOf("notice-other", 1), model: "claude-sonnet-5.5", kind: "request-failed", occurredAt: try isoAt(second(220)), failure: "provider returned HTTP 429" }],
-        ["/v1/slopbot-failure", { callId: idOf("notice-denied", 1), model: "claude-sonnet-5.5", kind: "budget-exhausted", occurredAt: try isoAt(second(500)), failure: "provider budget exhausted" }],
+        ["/v1/slopbot-failure", { callId: idOf("notice-repeat-1", 1), model: "gpt-6.1-sol", kind: "request-failed", occurredAt: try isoAt(second(200)), failure: "provider returned HTTP 503" }],
+        ["/v1/slopbot-failure", { callId: idOf("notice-other", 1), model: "gpt-6.1-sol", kind: "request-failed", occurredAt: try isoAt(second(220)), failure: "provider returned HTTP 429" }],
+        ["/v1/slopbot-failure", { callId: idOf("notice-denied", 1), model: "gpt-6.1-sol", kind: "budget-exhausted", occurredAt: try isoAt(second(500)), failure: "provider budget exhausted" }],
       ],
       suppressions: [
         { call_id: idOf("notice-fallback", 1), reason: "served-by-fallback" },
@@ -308,12 +308,12 @@ layer(Spend, { excludeTestServices: true, timeout: "480 seconds" })((it) => {
       unexpected: net.unexpected,
       outboundErrors: area.outboundErrors,
     }, {
-      primary: [200, { outcome: "answered", verdict: "spam", calls: [call(1, "surplus", "claude-sonnet-5.5", "ok", null, "claude-sonnet-5.5", null, served(before + 1))], blockedUntil: null }],
+      primary: [200, { outcome: "answered", verdict: "spam", calls: [call(1, "surplus", "gpt-6.1-sol", "ok", null, "gpt-6.1-sol", null, served(before + 1))], blockedUntil: null }],
       fallback: [200, {
         outcome: "answered",
         verdict: "spam",
         calls: [
-          call(1, "surplus", "claude-sonnet-5.5", "failed", "provider returned HTTP 503", null, null, null),
+          call(1, "surplus", "gpt-6.1-sol", "failed", "provider returned HTTP 503", null, null, null),
           call(2, "surplus", "gpt-6.1-terra", "ok", null, "gpt-6.1-terra", null, served(before + 3)),
         ],
         blockedUntil: null,
@@ -322,7 +322,7 @@ layer(Spend, { excludeTestServices: true, timeout: "480 seconds" })((it) => {
         outcome: "exhausted",
         verdict: null,
         calls: [
-          call(1, "surplus", "claude-sonnet-5.5", "failed", "provider call failed", null, null, null),
+          call(1, "surplus", "gpt-6.1-sol", "failed", "provider call failed", null, null, null),
           call(2, "surplus", "gpt-6.1-terra", "failed", "provider returned HTTP 429", null, null, null),
           call(3, "orbio", orbioModel, "failed", "provider returned HTTP 503", null, null, null),
         ],
@@ -333,12 +333,12 @@ layer(Spend, { excludeTestServices: true, timeout: "480 seconds" })((it) => {
         { route_step: 2, provider: "surplus", outcome: "failed", cost_micro_usd: 0, provider_cost_micro_usd: null },
         { route_step: 3, provider: "orbio", outcome: "failed", cost_micro_usd: 0, provider_cost_micro_usd: null },
       ],
-      stopped: [200, { outcome: "registryChanged", verdict: null, calls: [call(1, "surplus", "claude-sonnet-5.5", "failed", "provider returned HTTP 503", null, null, null)], blockedUntil: null }],
+      stopped: [200, { outcome: "registryChanged", verdict: null, calls: [call(1, "surplus", "gpt-6.1-sol", "failed", "provider returned HTTP 503", null, null, null)], blockedUntil: null }],
       denied: [200, {
         outcome: "budgetBlocked",
         verdict: null,
         calls: [
-          call(1, "surplus", "claude-sonnet-5.5", "failed", "provider budget exhausted", null, 0, null),
+          call(1, "surplus", "gpt-6.1-sol", "failed", "provider budget exhausted", null, 0, null),
           call(3, "orbio", orbioModel, "failed", "provider returned HTTP 503", null, null, null),
         ],
         blockedUntil: resetsAt,
@@ -351,11 +351,11 @@ layer(Spend, { excludeTestServices: true, timeout: "480 seconds" })((it) => {
       resumedOnce: [{ delivery_id: "delivery-15", number: 15 }],
       dispatches: [{ n: 1 }],
       requested: [
-        ["surplus-anthropic", "claude-sonnet-5.5", 16000],
-        ["surplus-anthropic", "claude-sonnet-5.5", 16000], ["surplus-anthropic", "gpt-6.1-terra", 16000],
-        ["surplus-anthropic", "claude-sonnet-5.5", 16000], ["surplus-anthropic", "gpt-6.1-terra", 16000], ["orbio", orbioModel, 16000],
-        ["surplus-anthropic", "claude-sonnet-5.5", 16000],
-        ["surplus-anthropic", "claude-sonnet-5.5", 16000], ["orbio", orbioModel, 16000],
+        ["surplus-anthropic", "gpt-6.1-sol", 16000],
+        ["surplus-anthropic", "gpt-6.1-sol", 16000], ["surplus-anthropic", "gpt-6.1-terra", 16000],
+        ["surplus-anthropic", "gpt-6.1-sol", 16000], ["surplus-anthropic", "gpt-6.1-terra", 16000], ["orbio", orbioModel, 16000],
+        ["surplus-anthropic", "gpt-6.1-sol", 16000],
+        ["surplus-anthropic", "gpt-6.1-sol", 16000], ["orbio", orbioModel, 16000],
       ],
       unanswered: 0,
       unexpected: [],
