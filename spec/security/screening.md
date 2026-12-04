@@ -19,7 +19,9 @@ writes or paid calls. The public screening retry on a qualified intake
 retries its routing. The hourly security queue job (`security-queue` in
 `.github/workflows/scheduled.yml`, which posts to the keyed operator route
 `/api/v1/operator/security-queue`; PRD section 8, owner decision of
-30 November 2026) also claims recoverable work as admitted: one report per
+30 November 2026), and the operator's outside scheduler, which posts to
+the same route every five minutes (operator decision of 24 November 2026),
+also claim recoverable work as admitted: one report per
 run, oldest first, only while its case is open and its review pending, at
 most four claims per report version, a queued screening 15 minutes after
 its last claim or save, a running or unavailable one 30 minutes after its last

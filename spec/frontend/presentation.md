@@ -31,6 +31,27 @@ pure def lawOffersPrecedeDiscovery(order: List[HomeSection]): bool =
     and order.length() == 4
 ```
 
+### A dated sponsored-pools notice shows under the header until 12 December 2026 unless dismissed
+
+Above Home's sections a one-line notice asks maintainers to enter an
+open-source repo for a treasury-funded pool, says entries close
+11 December and holders vote 15 December, and links to `/sponsored-pools`
+(`SponsoredPoolsNotice` in
+`packages/frontend/src/screens/home/SponsoredPoolsNotice.tsx`, operator
+decision of 23 November 2026, dates of 2 December 2026). It stops rendering
+at 2026-12-12T00:00:00Z with no release. A dismiss button hides it on that
+browser for good (local storage key `slop:notice:sponsored-pools-2026`); a
+storage failure leaves it shown. It adds no section to the Home order above.
+
+```quint
+pure val noticeEndsDay = 20261212
+pure def noticeShown(today: int, dismissed: bool): bool = today < noticeEndsDay and not(dismissed)
+pure def lawNoticeEndsByItself(today: int, dismissed: bool): bool = today >= noticeEndsDay implies not(noticeShown(today, dismissed))
+pure def lawDismissedStaysHidden(today: int): bool = not(noticeShown(today, true))
+pure val todayValues = Set(20261203, 20261211, 20261212, 20261220)
+pure val dismissedValues = Set(true, false)
+```
+
 ### The campaign keeps one stable accessible heading and respects reduced motion
 
 The visible campaign may type and delete in normal motion mode. Its accessible
