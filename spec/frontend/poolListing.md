@@ -1,9 +1,12 @@
 # Monthly listing and the home grid
 
-PRD sections 5 and 7: the registry alone decides whether a project is
-listed. A monthly pool is listed while this month's configured amount is
-positive; a vault read only labels the amount ([projections](./projections.md),
-`fundingTag`) and never adds, removes or moves a project. Sources at Slop
+PRD sections 5 and 7: a monthly pool is listed only in a month its vaults
+fund (operator decision, 18 November 2026, restored 4 December 2026). Its
+configured amount for this month must be positive and the month Funded by the
+[pool funding](./projections.md) rule (`poolDisplay`); an owner's
+honor-system promise is presentation only and never lists a project. A
+funding read that cannot be used, loading, stale or failed, lists a pool on
+its amount alone, so an outage of the read hides nothing. Sources at Slop
 development `8660a6121`: `src/lib/pool-funding.ts:420–431`
 (`listedThisMonth`), `src/lib/home-projects.ts` (`homeProjects`,
 `homeProjectDescription`, `homeProjectOrder`), `src/App.tsx:807–866,960–1035`
@@ -20,31 +23,49 @@ whatever the project's status; Home also needs an active, placed project.
 Each of them also leaves out a project paused at its intake cap or
 out of rotation under the [backlog rule](../backend/backlogRule.md).
 
-## Story: List a monthly pool only in a month it has an amount
+## Story: List a monthly pool only in a month its vaults fund
 
-> As a contributor, I want the lists to show only monthly pools with an
-> amount this month, so that I do not pick a project that has nothing to pay.
+> As a contributor, I want the lists to show only monthly pools whose money
+> is in the vault this month, so that I do not pick a project that has
+> nothing to pay.
 
-### A monthly pool is listed only while this month's configured amount is positive
+### A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount
 
 A monthly pool's amount is the registry's amount for the current UTC month,
-its month override resolved (`pool.amount`). A monthly pool whose amount is
-zero is left out of /sponsors, agent discovery and Home, whatever any vault
-holds, whether the funding read loads, is current, stale or failed, and even
-when the month is pledged. A project with an open security program and a
-project with any other reward kind stay listed. Nothing a funding read
-returns changes the listing.
+its month override resolved (`pool.amount`). A monthly pool with no open
+security program is listed on /sponsors, agent discovery and Home only when
+that amount is positive and, while the funding read is current, the month is
+Funded (`P::poolDisplay`, [projections](./projections.md)): the vaults' first
+read of the 1st held the month, or its pledges lock it. A current read that
+shows the month unfunded or withdrawn leaves the project out, whatever the
+owner promised: an honor-system promise (`P::promiseWarning`) is never
+funding. A zero amount leaves the project out whatever any vault holds. A
+funding read that is loading, stale or failed cannot say whether the month is
+funded, so the pool is listed on its positive amount alone (fail open). A
+project with an open security program and a project with any other reward
+kind stay listed whatever the read.
 
 ```quint
 import projections as P from "./projections"
 import views as V from "./views"
 import money as M from "../settlement/money"
 type ListingFacts = { securityOpen: bool, pool: P::PoolFacts }
+pure def fundingUsable(pool: P::PoolFacts): bool = pool.read == P::PoolCurrent
+pure def monthFunded(pool: P::PoolFacts): bool = not(fundingUsable(pool)) or P::poolDisplay(pool) == P::PoolFunded
 pure def listedThisMonth(listing: ListingFacts): bool =
-  not(listing.pool.monthlyPool) or listing.securityOpen or M::positiveAmount(listing.pool.amount)
-pure def lawFundingNeverChangesListing(listing: ListingFacts, other: P::PoolFacts): bool =
-  listedThisMonth(listing) == listedThisMonth({ ...listing,
-    pool: { ...other, monthlyPool: listing.pool.monthlyPool, amount: listing.pool.amount } })
+  not(listing.pool.monthlyPool) or listing.securityOpen
+    or (M::positiveAmount(listing.pool.amount) and monthFunded(listing.pool))
+pure def lawFundedPoolIsListed(listing: ListingFacts): bool =
+  (listing.pool.monthlyPool and P::poolDisplay(listing.pool) == P::PoolFunded) implies listedThisMonth(listing)
+pure def lawUnfundedCurrentReadLeaves(listing: ListingFacts): bool =
+  (listing.pool.monthlyPool and not(listing.securityOpen) and fundingUsable(listing.pool)
+    and P::poolDisplay(listing.pool) != P::PoolFunded) implies not(listedThisMonth(listing))
+pure def lawPromiseNeverLists(promise: P::PromiseFacts): bool =
+  (fundingUsable(promise.pool) and P::promiseWarning(promise) != P::NoPromise)
+    implies not(listedThisMonth({ securityOpen: false, pool: promise.pool }))
+pure def lawUnusableReadListsOnAmount(listing: ListingFacts): bool =
+  not(fundingUsable(listing.pool)) implies (listedThisMonth(listing)
+    iff (not(listing.pool.monthlyPool) or listing.securityOpen or M::positiveAmount(listing.pool.amount)))
 pure def lawZeroAmountLeaves(listing: ListingFacts): bool =
   (listing.pool.monthlyPool and not(listing.securityOpen) and not(M::positiveAmount(listing.pool.amount)))
     implies not(listedThisMonth(listing))
@@ -55,11 +76,16 @@ pure def lawOtherRewardsStayListed(listing: ListingFacts): bool =
 pure val listingValues = Set(
   { securityOpen: false, pool: P::fundedPool },
   { securityOpen: false, pool: { ...P::fundedPool, freeAtStart: List(15) } },
+  { securityOpen: false, pool: { ...P::fundedPool, freeNow: List(15), withdrawnSince: true } },
+  { securityOpen: true, pool: { ...P::fundedPool, freeAtStart: List(15) } },
   { securityOpen: false, pool: { ...P::fundedPool, amount: List(0) } },
   { securityOpen: true, pool: { ...P::fundedPool, amount: List(0) } },
-  { securityOpen: false, pool: { ...P::fundedPool, read: P::PoolFailed, amount: List(0) } },
-  { securityOpen: false, pool: { ...P::fundedPool, pledgeSupport: true, pledged: List(10), amount: List(0) } },
+  { securityOpen: false, pool: { ...P::fundedPool, read: P::PoolFailed, freeAtStart: List(15) } },
+  { securityOpen: false, pool: { ...P::fundedPool, read: P::PoolStale, freeAtStart: List(15) } },
+  { securityOpen: false, pool: { ...P::fundedPool, read: P::PoolLoading, amount: List(0) } },
+  { securityOpen: false, pool: { ...P::fundedPool, pledgeSupport: true, pledged: List(10), freeNow: List(0), monthStartRead: false, freeAtStart: List(0) } },
   { securityOpen: false, pool: { ...P::fundedPool, monthlyPool: false, amount: List(0) } })
+pure val promiseValues = P::promiseValues
 ```
 
 ### A project left out of the lists still opens by direct link and says why
@@ -121,8 +147,9 @@ out of rotation under the [backlog rule](../backend/backlogRule.md)
 (development `src/App.tsx` `HomePage` and `src/lib/home-projects.ts`
 `homeProjects` at `8660a6121`). While the pool funding read loads, the
 section shows no project and no "No projects yet."; once the read settles,
-current, stale or failed, the set no longer depends on it: funding changes the
-amount a card shows and its tag, never whether it is on Home. A project
+the monthly listing decides: a current read leaves out a monthly pool its
+vaults do not fund this month, and a stale or failed read lists it on its
+amount (`listedThisMonth`). A project
 whose card would advertise a security bounty (`V::cardNamesBounty`) is listed
 in the Security bounties section instead. The page shows a Featured section
 as a grid of cards, then a Community section as rows, ten to a page with
@@ -152,9 +179,9 @@ pure def inHomeSection(entry: HomeEntry, held: bool, tier: BP::Tier): bool = onH
 pure def showsNoProjects(fundingRead: P::PoolRead, shownCount: int): bool = fundingRead != P::PoolLoading and shownCount == 0
 pure def lawLoadingShowsNothing(entry: HomeEntry, held: bool, shownCount: int): bool =
   entry.pool.read == P::PoolLoading implies (not(onHome(entry, held)) and not(showsNoProjects(entry.pool.read, shownCount)))
-pure def lawSettledReadNeverChangesHome(entry: HomeEntry, held: bool, other: P::PoolFacts): bool =
-  (entry.pool.read != P::PoolLoading and other.read != P::PoolLoading) implies
-    onHome(entry, held) == onHome({ ...entry, pool: { ...other, monthlyPool: entry.pool.monthlyPool, amount: entry.pool.amount } }, held)
+pure def lawUnfundedPoolLeavesHome(entry: HomeEntry, held: bool): bool =
+  (entry.pool.monthlyPool and not(entry.policy.bountyOpen) and entry.pool.read == P::PoolCurrent
+    and P::poolDisplay(entry.pool) != P::PoolFunded) implies not(onHome(entry, held))
 pure def lawEachCardIsInOneSection(entry: HomeEntry, held: bool): bool =
   onHome(entry, held) implies (inHomeSection(entry, held, BP::Featured) iff not(inHomeSection(entry, held, BP::Community)))
 pure def lawBountyCardsLeaveTheGrid(entry: HomeEntry, held: bool): bool =
@@ -176,7 +203,6 @@ pure val entryValues = Set(
     tier: BP::Community, pool: P::fundedPool },
   { policy: { reward: V::ExternalPrizeShare, monthlyCapPositive: false, bounty: V::NoBounty, bountyOpen: false, active: true },
     tier: BP::Retired, pool: { ...P::fundedPool, monthlyPool: false } })
-pure val otherValues = P::poolValues
 pure val fundingReadValues = Set(P::PoolLoading, P::PoolCurrent, P::PoolFailed)
 pure val shownCountValues = Set(0, 1)
 ```

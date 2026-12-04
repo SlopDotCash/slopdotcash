@@ -111,6 +111,23 @@ async function list(project: Listed) {
   await site.sql("INSERT OR REPLACE INTO project_repositories(repository_key,project_id) VALUES(?,?)", `${steward.login}/${project.id}`.toLowerCase(), project.id);
 }
 
+async function vaulted(project: Listed) {
+  const deployed = await site.vault({ projectId: project.id });
+  const now = new Date().toISOString();
+  const period = now.slice(0, 7);
+  const free = "600000000";
+  await site.sql("UPDATE vault_snapshots SET total_deposited = ?, free_balance = ?, observed_at = ? WHERE project_id = ?", free, free, now, project.id);
+  await site.sql(
+    "INSERT OR IGNORE INTO vault_month_starts(project_id,network,vault,period,free_balance,total_gross_withdrawn,block_number,block_time,observed_at) VALUES(?,'base-mainnet',?,?,?,'0','1',?,?)",
+    project.id,
+    deployed.vault,
+    period,
+    free,
+    `${period}-01T00:10:00.000Z`,
+    now,
+  );
+}
+
 async function textOf(target: Target) {
   return (await site.read(target)).text;
 }
@@ -341,9 +358,10 @@ describe("Start contribution or private reporting when", () => {
 
 // spec/frontend/poolListing.md, "Story: Pick a project from the Featured and Community sections"
 describe("Pick a project from the Featured and Community", () => {
-  // spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order"; spec/frontend/poolListing.md, "A monthly pool is listed only while this month's configured amount is positive"; spec/frontend/projections.md, "Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted"; spec/frontend/projections.md, "An owner's honor-system promise shows this month's amount as promised, never as vault-backed"
+  // spec/frontend/poolListing.md, "Home shows the listed Featured and Community projects once the funding read settles, Featured as cards and Community ten to a page"; spec/frontend/poolListing.md, "Each home section orders stablecoin pools by shown monthly amount, then token pools, external prizes and points only, and breaks ties by Featured then registry order"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/frontend/projections.md, "Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted"; spec/frontend/projections.md, "An owner's honor-system promise shows this month's amount as promised, never as vault-backed"
   it("every listed project is one card in its own tier", async () => {
     for (const project of [...listed, unpaid]) await list(project);
+    for (const project of listed) await vaulted(project);
     expect((await site.open("/")).status).toBe(200);
     const featured = named("region", "Featured", { within: projects });
     const community = named("region", "Community", { within: projects });
@@ -354,7 +372,7 @@ describe("Pick a project from the Featured and Community", () => {
       const card = named("link", nameOf(project), { exact: false, within: project.tier === "featured" ? featured : community });
       await shown(card).toMatchObject({ count: 1, visible: true, href: `/projects/${project.id}` });
       const text = await textOf(card);
-      expect(["$50", "Configured", "Not vaulted", "Points only", "Promised"].filter((part) => text.includes(part))).toEqual(["$50", "Configured", "Not vaulted"]);
+      expect(["$50", "Vaulted", "Configured", "Not vaulted", "Points only", "Promised"].filter((part) => text.includes(part))).toEqual(["$50", "Vaulted"]);
       await shown(named("link", nameOf(project), { exact: false, within: project.tier === "featured" ? community : featured })).toMatchObject({ count: 0 });
     }
 
@@ -376,6 +394,7 @@ describe("Pick a project from the Featured and Community 2", () => {
     const first = pool("j4-a01", 1420, "100000000", "$100", { description: long });
     const many: ReadonlyArray<Listed> = [first, ...Array.from({ length: 11 }, (_, index) => pool(`j4-a${String(index + 2).padStart(2, "0")}`, 1421 + index, "100000000", "$100"))];
     for (const project of many) await list(project);
+    for (const project of many) await vaulted(project);
     expect((await site.open("/")).status).toBe(200);
     const community = named("region", "Community", { within: projects });
     const pages: Target = { label: "Community project pages", within: community };
@@ -712,25 +731,22 @@ const promisedPool = pool("j4-pool-promise", 1441, "250000000", "$250", { reward
 
 // spec/frontend/projections.md, "Story: Show a monthly amount only while the vault holds it"
 describe("Show a monthly amount only while the vault holds it", () => {
-  // spec/frontend/projections.md, "Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted"; spec/frontend/poolListing.md, "A monthly pool is listed only while this month's configured amount is positive"; spec/frontend/projections.md, "An owner's honor-system promise shows this month's amount as promised, never as vault-backed"
-  it("Home and /sponsors tag a configured pool Configured", async () => {
-    for (const project of [configuredPool, promisedPool]) await list(project);
+  // spec/frontend/projections.md, "Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/frontend/projections.md, "An owner's honor-system promise shows this month's amount as promised, never as vault-backed"
+  it("Home and /sponsors leave out a pool its vault does not fund, promised or not", async () => {
+    const control = pool("j4-pool-control", 1461, "50000000", "$50");
+    for (const project of [configuredPool, promisedPool, control]) await list(project);
+    await vaulted(control);
     expect((await site.open("/")).status).toBe(200);
-    const community = named("region", "Community", { within: projects });
-    const card = (project: Listed) => named("link", nameOf(project), { exact: false, within: community });
-    await shown(card(configuredPool)).toMatchObject({ count: 1, visible: true, href: `/projects/${configuredPool.id}` });
-    await shown(card(promisedPool)).toMatchObject({ count: 1, visible: true, href: `/projects/${promisedPool.id}` });
-    const configured = await textOf(card(configuredPool));
-    const promised = await textOf(card(promisedPool));
-    expect([configured, promised].map((text) => ["$500", "$250", "Configured", "Promised", "Not vaulted", "Points only"].filter((part) => text.includes(part)))).toEqual([
-      ["$500", "Configured", "Not vaulted"],
-      ["$250", "Promised", "Not vaulted"],
-    ]);
+    await shown(named("link", nameOf(control), { exact: false, within: projects })).toMatchObject({ count: 1, visible: true });
+    for (const project of [configuredPool, promisedPool]) await shown(named("link", nameOf(project), { exact: false, within: projects })).toMatchObject({ count: 0 });
+    await shown({ text: "Promised", within: projects }).toMatchObject({ count: 0 });
+    await shown({ text: "Configured", within: projects }).toMatchObject({ count: 0 });
 
     await opened("/sponsors", "Fund a project");
-    await shown(named("link", nameOf(configuredPool), { exact: false })).toMatchObject({ visible: true, href: `/projects/${configuredPool.id}/funding` });
-    await shown({ text: "$500 monthly · Configured · Not vaulted" }).toMatchObject({ visible: true });
-    await shown({ text: "$250 monthly · Promised · Not vaulted" }).toMatchObject({ visible: true });
+    await shown(named("link", nameOf(control), { exact: false })).toMatchObject({ visible: true });
+    for (const project of [configuredPool, promisedPool]) await shown(named("link", nameOf(project), { exact: false })).toMatchObject({ count: 0 });
+    await shown({ text: "$500 monthly · Configured · Not vaulted" }).toMatchObject({ count: 0 });
+    await shown({ text: "$250 monthly · Promised · Not vaulted" }).toMatchObject({ count: 0 });
 
     expect((await site.open(`/projects/${promisedPool.id}`)).status).toBe(200);
     await shown({ text: "/mo · Promised · Not vaulted" }).toMatchObject({ visible: true });
@@ -746,19 +762,7 @@ describe("Show a monthly amount only while the vault holds it", () => {
   it("a pool whose registered vault held this month's", async () => {
     const funded = pool("j4-pool-vaulted", 1444, "50000000", "$50", { reward: { chain: "base" } });
     await list(funded);
-    const deployed = await site.vault({ projectId: funded.id });
-    const now = new Date().toISOString();
-    const period = now.slice(0, 7);
-    const monthStart = `${period}-01T00:10:00.000Z`;
-    await site.sql("UPDATE vault_snapshots SET total_deposited = '120000000', free_balance = '120000000', observed_at = ? WHERE project_id = ?", now, funded.id);
-    await site.sql(
-      "INSERT OR IGNORE INTO vault_month_starts(project_id,network,vault,period,free_balance,total_gross_withdrawn,block_number,block_time,observed_at) VALUES(?,'base-mainnet',?,?,'120000000','0','1',?,?)",
-      funded.id,
-      deployed.vault,
-      period,
-      monthStart,
-      now,
-    );
+    await vaulted(funded);
 
     expect((await site.open("/")).status).toBe(200);
     const card = named("link", nameOf(funded), { exact: false, within: projects });
@@ -803,6 +807,7 @@ describe("Pause new contributors while the review queue is full", () => {
   // spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/frontend/views.md, "Suggested work lists the wanted issues first, unclaimed before taken, at most ten, and a failed wanted read leaves the suggestions as before"
   it("a project at its intake cap is left out of Home and", async () => {
     for (const project of [capped, belowCap]) await list(project);
+    for (const project of [capped, belowCap]) await vaulted(project);
     await observed(capped, 2, [wantedIssue]);
     await observed(belowCap, 2, null);
 
@@ -879,6 +884,7 @@ describe("Backlog rule on Home and /sponsors", () => {
   // spec/backend/backlogRule.md, "The lists leave an out-of-rotation project out and its page says why"
   it("hides an over-limit project on Home and /sponsors", async () => {
     for (const project of [backlog, activeNoCap]) await list(project);
+    for (const project of [backlog, activeNoCap]) await vaulted(project);
     await site.clock("2026-12-02T00:00:00.000Z");
     await observed(backlog, 0, null, 50, "2026-12-02T00:00:00.000Z");
     await observed(activeNoCap, 2, null, 0, "2026-12-02T00:00:00.000Z");
@@ -924,12 +930,14 @@ describe("Keep browsing on the last published registry when", () => {
   it("a failed live registry read lists the last published", async () => {
     const cached = pool("j4-cached", 1445, "75000000", "$75");
     await list(cached);
+    await vaulted(cached);
     const syncedAt = "2026-10-16T12:00:00.000Z";
     const notice = { label: "Project data status" } satisfies Target;
     const listedCard = named("link", nameOf(cached), { exact: false, within: projects });
     await site.allow("^503 GET /api/v1/projects$", "^console Failed to load resource: the server responded with a status of 503");
     await site.fail("GET", "/api/v1/projects", 503, { error: "unavailable", message: "The project registry is unavailable." });
-    await site.serve("/data/project-registry.json", 200, { schemaVersion: "1", syncedAt, projects: [manifestOf(cached)] });
+    const [stored] = (await site.sql("SELECT manifest FROM projects WHERE id = ?", cached.id)) as ReadonlyArray<{ readonly manifest: string }>;
+    await site.serve("/data/project-registry.json", 200, { schemaVersion: "1", syncedAt, projects: [JSON.parse(stored?.manifest ?? "null") as unknown] });
 
     expect((await site.open("/")).status).toBe(200);
     await shown(notice).toMatchObject({ visible: true, text: expect.stringContaining(`Projects stale · ${formatDateTime(syncedAt)}`) as unknown });

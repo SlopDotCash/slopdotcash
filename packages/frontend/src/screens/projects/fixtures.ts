@@ -104,9 +104,9 @@ export const unpromised = (funding: PoolFunding): PromiseFacts => noPromise(fund
 
 const listedAt = Date.parse("2026-11-17T12:00:00.000Z");
 
-export const listing = projectListing({ project, networkPays: payingEverywhere, nowMs: listedAt });
+export const listing = projectListing({ project, read: { status: "Current", vaults: [{ ...vault, freeBalance: 900_000_000n, totalGrossWithdrawn: 0n, monthStarts: [] }] }, networkPays: payingEverywhere, nowMs: listedAt });
 
-export const unlisted = projectListing({ project: { ...project, reward: { ...project.reward, monthlyCapMinor: 0n, monthlyCapDisplay: "$0" } }, networkPays: payingEverywhere, nowMs: listedAt });
+export const unlisted = projectListing({ project, read: unfundedRead, networkPays: payingEverywhere, nowMs: listedAt });
 
 export const heldProject: ShownProject = { ...project, record: { slopbot: { intakeCap: 5, wantedIssues: true } } };
 

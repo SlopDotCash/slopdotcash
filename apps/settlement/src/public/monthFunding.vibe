@@ -1,0 +1,93 @@
+// spec/contributor/publication.md, "Discovery leaves out a monthly pool its vaults do not fund this month, a project paused at its intake cap or out of rotation, and a failed count or funding read leaves out nothing"; spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"
+import { millisOf, nowSeconds } from "@repo/platform/clock"
+import { D1 } from "@repo/platform/d1"
+import { DeploymentTier } from "@repo/platform/config"
+import { type RegistryManifest } from "@repo/ports/backend"
+import { type PoolMonthFacts, PoolMonthFunding } from "@repo/ports/settlement"
+import type { FundedVault } from "../client/public.vibe"
+import { parseBaseUnits } from "../kernels/amounts.ts"
+import { formatPeriod, type Period, parsePeriod } from "../kernels/calendar.ts"
+import { type FactsVault, type PoolRead, networkPays, poolFacts } from "../kernels/poolFacts.ts"
+import { fundedProjects } from "./funding.vibe"
+
+schema CycleCap { readonly cycleId: string; readonly monthlyCapMinor: string }
+schema PoolReward { readonly kind: string; readonly monthlyCapMinor?: string; readonly cycleCaps?: ReadonlyArray<CycleCap> }
+schema Deployment { readonly network: string; readonly vault: string }
+schema PoolManifest { readonly reward?: PoolReward; readonly escrow?: { readonly deployments?: ReadonlyArray<Deployment> } }
+
+const poolManifest = Schema.decodeUnknownOption(Schema.fromJsonString(PoolManifest))
+const baseUnits = /^(?:0|[1-9][0-9]*)$/u
+
+function units(text: string): bigint | undefined {
+  return baseUnits.test(text) ? parseBaseUnits(text) : undefined
+}
+
+function seconds(iso: string): number | undefined {
+  const millis = millisOf(iso)
+  return Number.isFinite(millis) ? Math.floor(millis / 1000) : undefined
+}
+
+function vaultOf(vault: FundedVault): FactsVault | undefined {
+  const freeBalance = vault.freeBalance === null ? null : units(vault.freeBalance)
+  const totalGrossWithdrawn = units(vault.totalGrossWithdrawn)
+  const openPledgedGross = vault.openPledgedGross === null ? null : units(vault.openPledgedGross)
+  if (freeBalance === undefined || totalGrossWithdrawn === undefined || openPledgedGross === undefined) return undefined
+  const monthStarts = vault.monthStarts.map((start) => {
+    const period = parsePeriod(start.period)
+    const free = units(start.freeBalance)
+    const withdrawn = units(start.totalGrossWithdrawn)
+    const blockTime = seconds(start.blockTime)
+    return period === undefined || free === undefined || withdrawn === undefined || blockTime === undefined ? undefined : { period, freeBalance: free, totalGrossWithdrawn: withdrawn, blockTime }
+  })
+  const pledges = vault.pledges.map((pledge) => {
+    const period = parsePeriod(pledge.period)
+    const amount = units(pledge.amount)
+    return period === undefined || amount === undefined ? undefined : { period, amount, open: pledge.open }
+  })
+  if (monthStarts.some((start) => start === undefined) || pledges.some((pledge) => pledge === undefined)) return undefined
+  return { network: vault.network, vault: vault.vault, freeBalance, totalGrossWithdrawn, monthStarts: monthStarts.flatMap((start) => (start === undefined ? [] : [start])), openPledgedGross, pledges: pledges.flatMap((pledge) => (pledge === undefined ? [] : [pledge])) }
+}
+
+function capOf(reward: PoolReward, period: Period): bigint {
+  const month = formatPeriod(period)
+  return units(reward.cycleCaps?.find((cap) => cap.cycleId === month)?.monthlyCapMinor ?? reward.monthlyCapMinor ?? "0") ?? 0n
+}
+
+effect function factsOf(project: RegistryManifest, funded: ReadonlyArray<FundedVault>, now: number) {
+  const parsed = Option.getOrUndefined(poolManifest(project.manifest))
+  if (parsed === undefined) return undefined satisfies PoolMonthFacts | undefined
+  const reward = parsed.reward
+  const vaults = funded.map(vaultOf)
+  const read: PoolRead = vaults.every((vault) => vault !== undefined) ? "PoolCurrent" : "PoolFailed"
+  const facts: PoolMonthFacts | undefined = Effect.try(() => poolFacts({
+    pool: { monthlyPool: reward?.kind === "monthly-pool", deployments: parsed.escrow?.deployments ?? [], capFor: (period) => (reward === undefined ? 0n : capOf(reward, period)) },
+    read,
+    vaults: vaults.flatMap((vault) => (vault === undefined ? [] : [vault])),
+    pays: networkPays,
+    nowSeconds: now,
+  })) catch () => undefined
+  return facts
+}
+
+effect function monthFacts(projects: ReadonlyArray<RegistryManifest>) {
+  const now = try nowSeconds()
+  const funding = new Map((try fundedProjects(now)).map((project) => [project.projectId, project.vaults] as const))
+  const facts = new Map<string, PoolMonthFacts>()
+  for (const project of projects) {
+    const found = try factsOf(project, funding.get(project.projectId) ?? [], now)
+    if (found !== undefined) facts.set(project.projectId, found)
+  }
+  return facts
+}
+
+export const PoolMonthFundingLive = Layer.effect(PoolMonthFunding, effect {
+  const db = try D1
+  const tier = try DeploymentTier
+  return {
+    facts: (projects) => effect {
+      provide D1 = db, DeploymentTier = tier {
+        return try monthFacts(projects)
+      }
+    },
+  } satisfies PoolMonthFunding.Shape
+})
