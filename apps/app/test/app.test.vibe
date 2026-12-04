@@ -50,6 +50,7 @@ it.effect('Name each page in the served shell head (spec/frontend/routes.md, "Ea
   const points = try servedShell("/points", "local")
   const production = try servedShell("/points", "production")
   const sponsors = try servedShell("/sponsors", "local")
+  const secure = try servedShell("/secure-your-repo", "local")
   const home = try servedShell("/", "local")
   const unknown = try servedShell("/nowhere", "local")
   const source = try Effect.try(() => shellSource())
@@ -57,7 +58,8 @@ it.effect('Name each page in the served shell head (spec/frontend/routes.md, "Ea
     [count(points, 'href="https://slop.cash/"'), count(points, 'href="https://slop.cash/points"'), count(points, 'content="https://slop.cash/points"'),
       count(production, 'href="https://slop.cash/points"'), production.includes("static.cloudflareinsights.com"),
       count(sponsors, 'href="https://slop.cash/sponsors"'), sponsors.includes("<title>Fund a project · Slop</title>"),
+      count(secure, 'href="https://slop.cash/"'), count(secure, 'href="https://slop.cash/secure-your-repo"'), count(secure, 'content="https://slop.cash/secure-your-repo"'),
       home === source, unknown === source],
-    [0, 1, 1, 1, true, 1, true, true, true],
+    [0, 1, 1, 1, true, 1, true, 0, 1, 1, true, true],
   ))
 })
