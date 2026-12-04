@@ -5,6 +5,7 @@
     "/api/v1/*",
     "/oauth/bluesky/*",
     "/data/*",
+    "/secure-your-repo",
     "/sponsors",
     "/sponsors/",
     "/projects/*",
