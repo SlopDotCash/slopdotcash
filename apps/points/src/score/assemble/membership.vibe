@@ -86,7 +86,8 @@ export effect function reviewedUnitsBySource(joint: ReadonlyMap<string, ValueDec
       if (record.units.some((unit) => unit.assessment?.status !== "assessed")) continue
       const sources = new Map<string, string>()
       for (const source of record.sources) {
-        const repository = registry.registered.find((candidate) => candidate.id.toLowerCase() === source.repository.toLowerCase())
+        const named = source.repository.toLowerCase()
+        const repository = registry.registered.find((candidate) => candidate.id.toLowerCase() === named || candidate.aliases.some((alias) => alias.toLowerCase() === named))
         if (repository === undefined || repository.projectId !== record.projectId || repository.nodeId !== source.repositoryNodeId || sources.has(source.pullRequestNodeId)) throw refused(bindingInvalid)
         sources.set(source.pullRequestNodeId, source.repositoryNodeId)
       }
