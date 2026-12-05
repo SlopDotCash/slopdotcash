@@ -1,8 +1,8 @@
-// spec/frontend/views.md, "A cycle reminds viewers to check funding from seven days before close only for an unsettled monthly pool with a non-zero cap"; spec/frontend/views.md, "A cycle page publishes the month's pay day, and a month unpaid after it reads late and still owed"; spec/settlement/monthly.md, "The owner may finalize early; the coordinator freezes at the cutoff unless the default is off"
+// spec/frontend/views.md, "A cycle reminds viewers to check funding from seven days before close only for an unsettled monthly pool with a non-zero cap"; spec/frontend/views.md, "A cycle page publishes the month's pay day, and reads late only when a published record shows the month unsettled after it"; spec/settlement/monthly.md, "The owner may finalize early; the coordinator freezes at the cutoff unless the default is off"
 import type { CycleIndexEntry } from "@repo/settlement/client";
 import { parseBaseUnits } from "@repo/settlement/kernels/amounts";
 import { automaticCutoffAt, automaticPayDayAt, type Period } from "@repo/settlement/kernels/calendar";
-import { fundingReminderVisible, paymentStage, type ReminderInput, type ReminderLifecycle } from "../../../gen/frontend__views.ts";
+import { fundingReminderVisible, type PaymentSettlement, paymentStage, type ReminderInput, type ReminderLifecycle } from "../../../gen/frontend__views.ts";
 import { formatDateTime } from "../../app/format.ts";
 import type { ProjectCycleView } from "../../projections/projectView.ts";
 import { formatDate } from "../projects/index.ts";
@@ -58,13 +58,15 @@ export function payDayMs(period: Period): number | undefined {
 }
 
 function paymentDescription(facts: CycleFacts): string {
-  const { monthlyPool, settled, lifecycle, capPositive } = reminderInput(facts);
+  const { monthlyPool, lifecycle, capPositive } = reminderInput(facts);
+  const settledAt = facts.record?.settledAt ?? null;
+  const settlement: PaymentSettlement = facts.record === undefined ? "SettlementUnknown" : settledAt === null ? "SettlementOpen" : "SettlementRecorded";
   const payDay = payDayMs(facts.period);
-  const stage = paymentStage({ monthlyPool, payDayKnown: payDay !== undefined, settled, lifecycle, msSincePayDay: payDay === undefined ? 0 : facts.nowMs - payDay, capPositive });
+  const stage = paymentStage({ monthlyPool, payDayKnown: payDay !== undefined, settlement, lifecycle, msSincePayDay: payDay === undefined ? 0 : facts.nowMs - payDay, capPositive });
   const payDayText = payDay === undefined ? "" : formatDate(new Date(payDay).toISOString());
   switch (stage) {
     case "PayStagePaid":
-      return facts.record?.settledAt ? `Paid ${formatDate(facts.record.settledAt)}` : "Unverified";
+      return settledAt === null ? "Unverified" : `Paid ${formatDate(settledAt)}`;
     case "PayStageDue":
       return `Pay day ${payDayText}`;
     case "PayStageLate":

@@ -1,5 +1,5 @@
-// spec/frontend/projections.md, "Payment states keep award, funding and settlement apart"; spec/settlement/calendar.md, "A month's pay day is one fixed day of the following UTC month, after the cutoff and inside every month"
-import { payDayOfMonth } from "../../../gen/settlement__calendar.ts";
+// spec/frontend/projections.md, "Payment states keep award, funding and settlement apart"; spec/settlement/monthly.md, "A month's pay day is one fixed day of the following UTC month, after its cutoff and on a day every month has"
+import { payDayOfMonth } from "../../../gen/settlement__monthly.ts";
 
 export interface Milestone {
   readonly name: string;

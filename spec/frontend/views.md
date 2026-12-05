@@ -200,43 +200,56 @@ pure val reminderValues = Set(
 )
 ```
 
-### A cycle page publishes the month's pay day, and a month unpaid after it reads late and still owed
+### A cycle page publishes the month's pay day, and reads late only when a published record shows the month unsettled after it
 
-The Payment stage of a cycle page names the month's
-[pay day](../settlement/calendar.md) for a monthly pool with a cap above zero
-from the first automatic month on, while the month is unsettled and not closed
-without awards, an external provisional record, paid or wound up: "Pay day
-<date>" before it, and "Late, pay day was <date>, still owed" from its first
-millisecond until the settlement is recorded. A settled month reads "Paid
+The Payment stage of a cycle page names the month's pay day ([monthly
+allocations](../settlement/monthly.md) `payDayAt`) for a monthly pool with a
+cap above zero from the first automatic month on, while the month is
+unsettled and not closed without awards, an external provisional record,
+paid or wound up: "Pay day <date>" before it. From the pay day's first
+millisecond the stage reads "Late, pay day was <date>, still owed" only when
+the page is drawn from a published cycle record (`/data/cycles/index.json`)
+that records no settlement (`SettlementOpen`). A page drawn from the live
+projection has no settlement fact (`SettlementUnknown`), so it cannot tell a
+paid month from an unpaid one: after the pay day it reads "Unverified", as
+before, and never calls the month late. A recorded settlement reads "Paid
 <date>". Otherwise a planned settlement reads "Ready" and anything else
-"Unverified", as before. Passing the pay day changes only these words: it
-closes nothing and forfeits nothing.
+"Unverified". Passing the pay day changes only these words: it closes
+nothing and forfeits nothing.
 
 ```quint
 type PaymentStage = PayStagePaid | PayStageDue | PayStageLate | PayStageReady | PayStageUnverified
-type PaymentInput = { monthlyPool: bool, payDayKnown: bool, settled: bool, lifecycle: ReminderLifecycle, msSincePayDay: int, capPositive: bool }
+type PaymentSettlement = SettlementUnknown | SettlementOpen | SettlementRecorded
+type PaymentInput = { monthlyPool: bool, payDayKnown: bool, settlement: PaymentSettlement, lifecycle: ReminderLifecycle, msSincePayDay: int,
+  capPositive: bool }
 pure def payDayApplies(payment: PaymentInput): bool =
   payment.monthlyPool and payment.payDayKnown and payment.capPositive and payment.lifecycle != ClosedNoAwards
     and payment.lifecycle != ExternalProvisional and payment.lifecycle != PaidCycle and payment.lifecycle != WoundUp
 pure def paymentStage(payment: PaymentInput): PaymentStage =
-  if (payment.settled) PayStagePaid
-  else if (payDayApplies(payment)) (if (payment.msSincePayDay >= 0) PayStageLate else PayStageDue)
+  if (payment.settlement == SettlementRecorded) PayStagePaid
+  else if (payDayApplies(payment) and payment.msSincePayDay < 0) PayStageDue
+  else if (payDayApplies(payment) and payment.settlement == SettlementOpen) PayStageLate
   else if (payment.lifecycle == SettlementPlanned) PayStageReady
   else PayStageUnverified
 pure def lawSettledReadsPaid(payment: PaymentInput): bool =
-  payment.settled implies paymentStage(payment) == PayStagePaid
-pure def lawLateOnlyFromThePayDayAndUnsettled(payment: PaymentInput): bool =
-  paymentStage(payment) == PayStageLate implies payment.msSincePayDay >= 0 and not(payment.settled) and payment.payDayKnown
-pure def lawDueBecomesLateWhenThePayDayPasses(payment: PaymentInput): bool =
-  paymentStage({ ...payment, msSincePayDay: -1 }) == PayStageDue implies paymentStage({ ...payment, msSincePayDay: 0 }) == PayStageLate
+  payment.settlement == SettlementRecorded implies paymentStage(payment) == PayStagePaid
+pure def lawLateOnlyFromThePayDayWhenARecordShowsItOpen(payment: PaymentInput): bool =
+  paymentStage(payment) == PayStageLate implies payment.msSincePayDay >= 0 and payment.payDayKnown and payment.settlement == SettlementOpen
+pure def lawUnknownSettlementIsNeverLate(payment: PaymentInput): bool =
+  payment.settlement == SettlementUnknown implies paymentStage(payment) != PayStageLate
+pure def lawDueBecomesLateWhenThePayDayPassesOnAnOpenRecord(payment: PaymentInput): bool =
+  (payment.settlement == SettlementOpen and paymentStage({ ...payment, msSincePayDay: -1 }) == PayStageDue)
+    implies paymentStage({ ...payment, msSincePayDay: 0 }) == PayStageLate
 pure val paymentValues = Set(
-  { monthlyPool: true, payDayKnown: true, settled: false, lifecycle: InReview, msSincePayDay: -1, capPositive: true },
-  { monthlyPool: true, payDayKnown: true, settled: false, lifecycle: SettlementPlanned, msSincePayDay: 0, capPositive: true },
-  { monthlyPool: true, payDayKnown: true, settled: true, lifecycle: PaidCycle, msSincePayDay: 5, capPositive: true },
-  { monthlyPool: true, payDayKnown: false, settled: false, lifecycle: SettlementPlanned, msSincePayDay: 0, capPositive: true },
-  { monthlyPool: true, payDayKnown: true, settled: false, lifecycle: ClosedNoAwards, msSincePayDay: 0, capPositive: true },
-  { monthlyPool: true, payDayKnown: true, settled: false, lifecycle: InReview, msSincePayDay: 0, capPositive: false },
-  { monthlyPool: false, payDayKnown: true, settled: false, lifecycle: LiveCycle, msSincePayDay: 0, capPositive: true }
+  { monthlyPool: true, payDayKnown: true, settlement: SettlementUnknown, lifecycle: InReview, msSincePayDay: -1, capPositive: true },
+  { monthlyPool: true, payDayKnown: true, settlement: SettlementUnknown, lifecycle: InReview, msSincePayDay: 0, capPositive: true },
+  { monthlyPool: true, payDayKnown: true, settlement: SettlementOpen, lifecycle: InReview, msSincePayDay: -1, capPositive: true },
+  { monthlyPool: true, payDayKnown: true, settlement: SettlementOpen, lifecycle: SettlementPlanned, msSincePayDay: 0, capPositive: true },
+  { monthlyPool: true, payDayKnown: true, settlement: SettlementRecorded, lifecycle: PaidCycle, msSincePayDay: 5, capPositive: true },
+  { monthlyPool: true, payDayKnown: false, settlement: SettlementOpen, lifecycle: SettlementPlanned, msSincePayDay: 0, capPositive: true },
+  { monthlyPool: true, payDayKnown: true, settlement: SettlementOpen, lifecycle: ClosedNoAwards, msSincePayDay: 0, capPositive: true },
+  { monthlyPool: true, payDayKnown: true, settlement: SettlementOpen, lifecycle: InReview, msSincePayDay: 0, capPositive: false },
+  { monthlyPool: false, payDayKnown: true, settlement: SettlementOpen, lifecycle: LiveCycle, msSincePayDay: 0, capPositive: true }
 )
 ```
 
