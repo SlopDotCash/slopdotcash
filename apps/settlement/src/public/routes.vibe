@@ -1,14 +1,15 @@
-// spec/settlement/publicRecords.md, "Public vault payments are paged at most 100 per page under a frozen upper bound"; spec/settlement/publicRecords.md, "Disclosed direct transfers are paged and never counted as vault payments"; spec/settlement/publicRecords.md, "Testnet rows appear only on staging"; spec/settlement/vaultSnapshots.md, "A failed refresh keeps the last totals marked stale"; spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"; spec/settlement/vaultDeposits.md, "The funders read lists the newest 50 deposits with the full count and names a depositor only by one public, open, wallet-signed registration"
+// spec/settlement/publicRecords.md, "Public vault payments are paged at most 100 per page under a frozen upper bound"; spec/settlement/publicRecords.md, "Disclosed direct transfers are paged and never counted as vault payments"; spec/settlement/publicRecords.md, "Testnet rows appear only on staging"; spec/settlement/vaultSnapshots.md, "A failed refresh keeps the last totals marked stale"; spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"; spec/settlement/vaultDeposits.md, "The funders read lists the newest 50 deposits with the full count and names a depositor only by one public, open, wallet-signed registration"; spec/settlement/publicRecords.md, "A member is named on the earnings board only while their own saved choice is yes and their account is open and public"
 import { EdgeCache, cacheKey } from "@repo/platform/cache"
 import { isoNow } from "@repo/platform/clock"
 import { Caller, Refused, handle, handleRaw, json, methodNotAllowed, sameOriginWrite } from "@repo/platform/http"
 import { type AnyRoute, type Refusal, type Route, cacheControl } from "@repo/platform/route"
-import { actorDirectTransfers, actorVaultPayments, directHistoryHeader, paymentsMe, poolFunding as poolFundingRoute, projectDirectTransfers, projectVaultPayments, receivedTotals as receivedRoute, vaultPayments } from "../client/public.vibe"
+import { actorDirectTransfers, actorVaultPayments, directHistoryHeader, earningsBoardName, earningsBoardNameChange, earningsBoardNames, paymentsMe, poolFunding as poolFundingRoute, projectDirectTransfers, projectVaultPayments, receivedTotals as receivedRoute, vaultPayments } from "../client/public.vibe"
 import { getPaymentsActorsByGithubIdVaultPayments as actorParity, getPaymentsMe as accountParity, getPaymentsProjectsByIdVault as vaultParity } from "../client/refusals.vibe"
 import { projectDeposits, projectTotals as totalsRoute, projectVault, staleAfterMs, vaultEdgeSeconds } from "../client/vault.vibe"
 import { NETWORKS, isNetworkKey } from "../kernels/networks.ts"
 import { projectVaultSnapshots } from "../vault/totals.vibe"
 import { paymentsAccount } from "./account.vibe"
+import { earningsBoardChoice, earningsBoardLogins, saveEarningsBoardChoice } from "./earningsBoard.vibe"
 import { projectVaultDeposits } from "./deposits.vibe"
 import { poolFunding, projectTotals } from "./funding.vibe"
 import { type Scope, cursorOf, directTransferList, directTransferPage, includeTestnets, receivedTotals, vaultPaymentPage } from "./records.vibe"
@@ -119,6 +120,11 @@ export const publicRoutes = Layer.mergeAll(
     return try encoded(receivedRoute, try served(receivedTotals(try isoNow())))
   }, receivedEdgeSeconds)),
   otherMethods(receivedRoute),
+  handle(earningsBoardNames, () => served(earningsBoardLogins())),
+  otherMethods(earningsBoardNames),
+  handle(earningsBoardName, (input) => served(earningsBoardChoice(input.actor.githubId))),
+  handle(earningsBoardNameChange, (input) => served(saveEarningsBoardChoice(input.actor.githubId, input.body.shown))),
+  gatedMethods(earningsBoardName, earningsBoardNameChange),
   handle(vaultPayments, (input) => vaultPage({ kind: "all" }, input.query)),
   otherMethods(vaultPayments),
   handle(projectVaultPayments, (input) => effect {

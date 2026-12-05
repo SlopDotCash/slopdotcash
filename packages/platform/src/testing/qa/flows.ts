@@ -50,6 +50,7 @@ export const QA_PUBLIC_ROUTES: readonly QaRouteCase[] = [
 export const QA_EXTRA_ROUTES: readonly QaRouteCase[] = [
   { kind: "Record", path: "/record", auth: "public" },
   { kind: "Receipts", path: "/receipts", auth: "public" },
+  { kind: "EarningsBoard", path: "/earnings-board", auth: "public" },
   { kind: "Deposit", path: "/deposit", auth: "public" },
   { kind: "Terms:referrals", path: "/referrals", auth: "public" },
   { kind: "Terms:buyback", path: "/buyback", auth: "public" },

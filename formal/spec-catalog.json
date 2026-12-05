@@ -3,7 +3,7 @@
   "specs": [
     {
       "path": "spec/app/index.md",
-      "sha256": "32e5b9b5930db81fc73de2b88e99812adc1ca4e6c440cedc15c4fad6e74516c3",
+      "sha256": "7397b5112fb8c537d9ebf1e31bd0cb9a91220b1bccd65f4668aa5f65f8a2d2ff",
       "module": "app",
       "stories": [
         {
@@ -63,7 +63,7 @@
           ]
         },
         {
-          "heading": "Story: Open a page by its address / The record, receipts, deposit and terms addresses are unknown to the shell",
+          "heading": "Story: Open a page by its address / The record, receipts, earnings board, deposit and terms addresses are unknown to the shell",
           "line": 172,
           "definitions": [
             "frontendAddresses",
@@ -14062,18 +14062,22 @@
     },
     {
       "path": "spec/frontend/recordPages.md",
-      "sha256": "595f8bb6ee1cdcf81391c7d5b1146f1acf2f58ddbff0dd439f95215d7edabfbc",
+      "sha256": "8960191c7c7001f12d14c34f6d903f652bcf08c9055e7b45938170c8e1aea40d",
       "module": "frontend__recordPages",
       "stories": [
         {
           "heading": "Story: Read the public record and published payout receipts without mistaking failure for an empty record",
-          "line": 14
+          "line": 15
+        },
+        {
+          "heading": "Story: See what members earned each month",
+          "line": 75
         }
       ],
       "rules": [
         {
           "heading": "Story: Read the public record and published payout receipts without mistaking failure for an empty record / A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers",
-          "line": 20,
+          "line": 21,
           "definitions": [
             "RecordRead",
             "RecordShown",
@@ -14103,10 +14107,54 @@
             "eval_witness_sometimesFailedReadRecoversOnRetry",
             "eval_witness_sometimesRemountDropsStaleAnswer"
           ]
+        },
+        {
+          "heading": "Story: See what members earned each month / A month's totals are the sums of its published receipts, per asset, and its people paid count each recipient once",
+          "line": 86,
+          "definitions": [
+            "BoardRecipient",
+            "BoardReceipt",
+            "BoardAmount",
+            "addAmount",
+            "addKey",
+            "receiptTotals",
+            "recipientKeys",
+            "boardMonths"
+          ]
+        },
+        {
+          "heading": "Story: See what members earned each month / A member's row shows their name only when they chose to be named, and every other row is unnamed and still counted",
+          "line": 103,
+          "definitions": [
+            "BoardMember",
+            "memberLogin",
+            "memberAmounts",
+            "boardMember",
+            "lawUnnamedRowsCarryNoName",
+            "keyValues",
+            "namedValues",
+            "publishedValues"
+          ]
+        },
+        {
+          "heading": "Story: See what members earned each month / Each month lists every member and every project with what they were paid",
+          "line": 125,
+          "definitions": [
+            "BoardProject",
+            "BoardMonth",
+            "projectIds",
+            "boardProject",
+            "boardMonth"
+          ]
         }
       ],
       "imports": [],
-      "references": []
+      "references": [
+        {
+          "target": "../settlement/publicRecords.md#story-name-a-paid-member-on-the-earnings-board-only-with-their-consent",
+          "line": 13
+        }
+      ]
     },
     {
       "path": "spec/frontend/referralSettings.md",
@@ -32236,12 +32284,16 @@
     },
     {
       "path": "spec/settlement/publicRecords.md",
-      "sha256": "eb8973e5eff54ad8a98827ca73e7d55f4047f5aa1d6d3d5cf5e7acb1de2f34dc",
+      "sha256": "cb32fa14c324d6d8c46ac2398cca7ee925e439e1d646eb5844aaf6cf78c74136",
       "module": "settlement__publicRecords",
       "stories": [
         {
           "heading": "Story: Publish finalized payments without fabricating a total",
           "line": 14
+        },
+        {
+          "heading": "Story: Name a paid member on the earnings board only with their consent",
+          "line": 139
         }
       ],
       "rules": [
@@ -32301,6 +32353,22 @@
             "lawTestnetRowsOnlyOnStaging",
             "rValues"
           ]
+        },
+        {
+          "heading": "Story: Name a paid member on the earnings board only with their consent / A member is named on the earnings board only while their own saved choice is yes and their account is open and public",
+          "line": 149,
+          "definitions": [
+            "BoardNameChoice",
+            "BoardCandidate",
+            "BoardNames",
+            "boardNameBound",
+            "boardNameShown",
+            "boardNames",
+            "lawNoSavedChoiceNamesNobody",
+            "lawOnlyOpenPublicMembersAreNamed",
+            "mValues",
+            "choicesValues"
+          ]
         }
       ],
       "imports": [
@@ -32314,6 +32382,10 @@
         {
           "target": "../frontend/projections.md",
           "line": 11
+        },
+        {
+          "target": "../frontend/recordPages.md#story-see-what-members-earned-each-month",
+          "line": 142
         }
       ]
     },
