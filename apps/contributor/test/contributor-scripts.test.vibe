@@ -20,7 +20,7 @@ import {
   theLiveReportRunsThroughGhAndRetriesAChangedInventory,
 } from "./support/scripts/reports.ts"
 import { theOpenedCommandRecordsOneEventOnItsOwnRun } from "./support/scripts/opened.ts"
-import { theSessionCleanerKeepsInRepositoryContentUnderWindowsPathSemantics, theSessionCleanerRedactsDriveLetterPathsOutsideTheRepositoryFromAnyWorkingDirectory, theSessionCleanerRedactsHomeAgentCredentialFileValues, theSessionCleanerRedactsKeypairArraysAndBotTokens, theSessionCleanerRedactsProviderCredentials, theSessionCleanerScansALongDottedRunInBoundedTime } from "./support/scripts/cleaner.ts"
+import { theSessionCleanerKeepsInRepositoryContentUnderWindowsPathSemantics, theSessionCleanerRedactsDriveLetterPathsOutsideTheRepositoryFromAnyWorkingDirectory, theSessionCleanerRedactsHomeAgentCredentialFileValues, theSessionCleanerRedactsKeypairArraysAndBotTokens, theSessionCleanerRedactsPasswordOnlyUrlCredentials, theSessionCleanerRedactsProviderCredentials, theSessionCleanerScansALongDottedRunInBoundedTime } from "./support/scripts/cleaner.ts"
 import { theSessionCleanerRedactsIncomingWebhookUrls } from "./support/scripts/webhooks.ts"
 import { theSessionCleanerRedactsPlatformApiTokens } from "./support/scripts/platform-tokens.ts"
 import { theSessionExportReadsEveryClaudeCodeConfigurationRoot, theSessionExportReadsEveryCodexSessionRoot, theSessionExportRedactsAgentCredentialsUnderEveryConfigurationRoot } from "./support/scripts/sessionFile.ts"
@@ -79,6 +79,10 @@ it.effect('The session cleaner keeps a long dotted run and scans it in bounded t
 
 it.effect('The session cleaner redacts Shopify, Square, Replicate, Perplexity, xAI, NVIDIA, Google, Mailchimp, Notion, Linear, Docker Hub, Vault, Grafana, Airtable, Sentry and WIF credentials in assistant text, tool arguments and tool results and keeps shorter or unprefixed lookalikes (spec/contributor/sessionCleaner.md, "Story: Keep only openly licensed in-repo content and redact everything else")', () => effect {
   try Effect.tryPromise(() => theSessionCleanerRedactsProviderCredentials())
+}, slow)
+
+it.effect('The session cleaner redacts password-only URL credentials such as redis://:password@host in assistant text, tool arguments and tool results and keeps URLs without credentials (spec/contributor/sessionCleaner.md, "Story: Keep only openly licensed in-repo content and redact everything else")', () => effect {
+  try Effect.tryPromise(() => theSessionCleanerRedactsPasswordOnlyUrlCredentials())
 }, slow)
 
 it.effect('The session cleaner redacts values from home agent credential files in session output (spec/contributor/sessionCleaner.md, "Story: Keep only openly licensed in-repo content and redact everything else")', () => effect {

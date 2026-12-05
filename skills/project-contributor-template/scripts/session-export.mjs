@@ -139,11 +139,12 @@ function runDepth(gap, depth) {
   return depthAfter(gap, depth);
 }
 
-// user:password@, or a token alone of 16 or more characters (as `git remote
-// -v` prints it). The lookbehind starts a scheme only at a run's first
-// character, so long input is scanned in linear time.
+// user:password@ or :password@ (a URL's userinfo may leave the user empty, as
+// `redis://:password@host` does), or a token alone of 16 or more characters
+// (as `git remote -v` prints it). The lookbehind starts a scheme only at a
+// run's first character, so long input is scanned in linear time.
 const URL_CREDENTIALS =
-  /((?<![a-z0-9+.-])[a-z][a-z0-9+.-]{0,30}:\/\/)(?:[^\s/@:]+:[^\s/@]+|[^\s/@:]{16,})@/gi;
+  /((?<![a-z0-9+.-])[a-z][a-z0-9+.-]{0,30}:\/\/)(?:[^\s/@:]*:[^\s/@]+|[^\s/@:]{16,})@/gi;
 const RPC_URL_KEY = /\b(alchemy\.com\/v2\/)[A-Za-z0-9_-]{32}(?![A-Za-z0-9_-])/gi;
 const INCOMING_WEBHOOK_URL =
   /\b((?:hooks\.slack\.com\/(?:actions|services|triggers|workflows)|(?:discord|discordapp)\.com\/api(?:\/v\d+)?\/webhooks|hooks\.zapier\.com\/hooks\/catch)\/)[A-Za-z0-9/_-]+/gi;
