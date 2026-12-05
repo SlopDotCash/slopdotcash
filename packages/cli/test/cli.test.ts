@@ -142,6 +142,39 @@ describe("project CLI", () => {
     });
   });
 
+  test("refuses a single-value flag given more than once instead of keeping the last value", async () => {
+    const repeated = createRecorder();
+    expect(await runCli({ argv: ["status", "-p", "@repo/app", "--package", "@repo/backend", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: repeated.io })).toBe(2);
+    expect(parseJson(repeated.out())).toEqual({
+      ok: false,
+      command: "status",
+      error: "--package takes one value but was given more than once.",
+    });
+
+    const custom = defineCommand({
+      name: "echo",
+      summary: "Echo input",
+      flags: {
+        prefix: { kind: "string", description: "Prefix text" },
+        tag: { kind: "string", multiple: true, description: "Tag text" },
+        upper: { kind: "boolean", description: "Uppercase output" },
+      },
+      run: ({ flags }) => {
+        const text = `${flags.prefix ?? ""}:${flags.tag.join(",")}`;
+        return { ok: true, data: { text }, lines: [text] };
+      },
+    });
+
+    const inline = createRecorder();
+    expect(await runCli({ argv: ["echo", "--prefix=a", "--prefix", "b"], commands: [custom], rootDir: templateRoot, cwd: templateRoot, io: inline.io })).toBe(2);
+    expect(inline.out()).toBe("");
+    expect(inline.err()).toBe("error: --prefix takes one value but was given more than once.\n");
+
+    const multiple = createRecorder();
+    expect(await runCli({ argv: ["echo", "--prefix", "p", "--tag", "x", "--tag", "y", "--upper", "--upper"], commands: [custom], rootDir: templateRoot, cwd: templateRoot, io: multiple.io })).toBe(0);
+    expect(multiple.out()).toBe("p:x,y\n");
+  });
+
   test("defineCommand parses typed flags and positionals for custom levers", async () => {
     const custom = defineCommand({
       name: "echo",

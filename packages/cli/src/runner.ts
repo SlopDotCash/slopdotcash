@@ -101,6 +101,21 @@ function extractFlags<F extends FlagSpecs>(
   return parsed as FlagValues<F>;
 }
 
+function repeatedValueFlag(
+  specs: FlagSpecs,
+  tokens: readonly { readonly kind: string; readonly name?: string }[],
+): string | undefined {
+  const seen = new Set<string>();
+  for (const token of tokens) {
+    if (token.kind !== "option" || token.name === undefined) continue;
+    const spec = specs[token.name];
+    if (spec?.kind !== "string" || spec.multiple === true) continue;
+    if (seen.has(token.name)) return token.name;
+    seen.add(token.name);
+  }
+  return undefined;
+}
+
 export function defineCommand<const F extends FlagSpecs = Record<never, never>>(
   spec: CommandSpec<F>,
 ): RegisteredCommand {
@@ -119,10 +134,15 @@ export function defineCommand<const F extends FlagSpecs = Record<never, never>>(
           options: parseConfig,
           allowPositionals: true,
           strict: true,
+          tokens: true,
         });
       } catch (error: unknown) {
         const message = error instanceof Error ? error.message : String(error);
         return { ok: false, message, exitCode: 2 };
+      }
+      const repeated = repeatedValueFlag(flags, parsed.tokens ?? []);
+      if (repeated !== undefined) {
+        return { ok: false, message: `--${repeated} takes one value but was given more than once.`, exitCode: 2 };
       }
       try {
         return await spec.run(
