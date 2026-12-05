@@ -554,7 +554,8 @@ function cmakeIncludeSpecifiers(text: string): string[] {
       while (i < text.length && /[A-Za-z0-9_]/u.test(text[i] ?? "")) i += 1;
       const preceded = start > 0 && /[A-Za-z0-9_-]/u.test(text[start - 1] ?? "");
       if (!preceded && text.slice(start, i).toLowerCase() === "include") {
-        const open = skipCmakeSpaceAndComments(text, i);
+        let open = i;
+        while (open < text.length && (text[open] === " " || text[open] === "\t" || text[open] === "\r")) open += 1;
         if (text[open] === "(") {
           const argStart = skipCmakeSpaceAndComments(text, open + 1);
           if (argStart < text.length && text[argStart] !== ")") {

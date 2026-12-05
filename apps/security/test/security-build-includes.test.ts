@@ -74,7 +74,32 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
       "scripts/nl-bracket.inc",
     ]);
   });
-  it("resolves CMake include() calls with a line break before the opening paren", () => {
+  it("resolves CMake include() calls with a bare carriage return before the opening paren", () => {
+    const included = cmakeIncludedPaths([
+      {
+        path: "CMakeLists.txt",
+        bytes: bytes(
+          [
+            "include\r(scripts/cr-name.inc)",
+            "include \t\r(scripts/cr-mix-name.inc)",
+            "include (scripts/space-name.inc)",
+            "include\t(scripts/tab-name.inc)",
+          ].join("\n"),
+        ),
+      },
+      { path: "scripts/cr-name.inc", bytes: bytes("") },
+      { path: "scripts/cr-mix-name.inc", bytes: bytes("") },
+      { path: "scripts/space-name.inc", bytes: bytes("") },
+      { path: "scripts/tab-name.inc", bytes: bytes("") },
+    ]);
+    expect([...included].sort()).toEqual([
+      "scripts/cr-mix-name.inc",
+      "scripts/cr-name.inc",
+      "scripts/space-name.inc",
+      "scripts/tab-name.inc",
+    ]);
+  });
+  it("does not resolve CMake include() calls with a line break or comment before the opening paren", () => {
     const included = cmakeIncludedPaths([
       {
         path: "CMakeLists.txt",
@@ -90,10 +115,16 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
       { path: "scripts/crlf-name.inc", bytes: bytes("") },
       { path: "scripts/comment-name.inc", bytes: bytes("") },
     ]);
-    expect([...included].sort()).toEqual([
-      "scripts/comment-name.inc",
-      "scripts/crlf-name.inc",
-      "scripts/nl-name.inc",
+    expect([...included]).toEqual([]);
+  });
+  it("does not treat a bare include word inside another call as an include() call", () => {
+    const included = cmakeIncludedPaths([
+      {
+        path: "CMakeLists.txt",
+        bytes: bytes("if(DEFINED X)\n  set(dirs include\n    (other))\nendif()\n"),
+      },
+      { path: "other", bytes: bytes("") },
     ]);
+    expect([...included]).toEqual([]);
   });
 });
