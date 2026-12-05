@@ -29,7 +29,7 @@ const xHosts: ReadonlySet<string> = new Set(["x.com", "www.x.com", "twitter.com"
 
 const schemePattern = /^[a-z][a-z0-9+.-]*:/iu;
 
-const httpsAddressPattern = /^https:\/\//iu;
+const httpsAddressPattern = /^https:\/\/[^/\\]/iu;
 
 const xError = "Enter an X handle such as @slopcash, or its x.com link.";
 
