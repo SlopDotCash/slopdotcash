@@ -9908,7 +9908,7 @@
     },
     {
       "path": "spec/fees/feeReport.md",
-      "sha256": "f887c270314e364bffc34a133d8da66924215d0e719ff43723ac9a7d9f101b88",
+      "sha256": "29e4705e4ddc2add6aca21a134b53795a9f2df2fcd905411ce38ac6e05b86423",
       "module": "fees__feeReport",
       "stories": [
         {
@@ -10002,12 +10002,11 @@
             "LedgerAccess",
             "LedgerLine",
             "ledgerAccess",
-            "ledgerLineOf",
-            "lawAnyoneReadsTheLedger"
+            "ledgerLineOf"
           ]
         },
         {
-          "heading": "Story: Publish the burn ledger / The ledger lists the 100 newest sends and totals every one: SLOP bought, burned and held, and each leg",
+          "heading": "Story: Publish the burn ledger / The ledger lists the 100 newest sends and totals every one: SLOP bought and burned, and each leg",
           "line": 211,
           "definitions": [
             "BurnLedger",
@@ -10015,7 +10014,6 @@
             "ledgerLines",
             "slopBought",
             "slopBurned",
-            "slopHeld",
             "burnLedger"
           ]
         }

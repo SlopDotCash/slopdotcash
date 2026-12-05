@@ -1,4 +1,4 @@
-// spec/fees/feeReport.md, "Only an administrator reads the fee report, and it never contains a signed transaction or secret"; spec/fees/feeReport.md, "The report shows the latest 100 rows, finalized live totals per token as decimal strings, 24-hour state counts and each network's target"; spec/fees/feeReport.md, "The buyback block shows the latest orders, purchases and burns with their outcomes and live totals"; spec/fees/feeReport.md, "The claims block shows the latest 100 claim attempts, finalized live claim totals per network, fee wallet and token, and 24-hour claim state counts"; spec/fees/feeReport.md, "Anyone reads the burn ledger, and it holds only live, finalized buyback sends and no private field"; spec/fees/feeReport.md, "The ledger lists the 100 newest sends and totals every one: SLOP bought, burned and held, and each leg"
+// spec/fees/feeReport.md, "Only an administrator reads the fee report, and it never contains a signed transaction or secret"; spec/fees/feeReport.md, "The report shows the latest 100 rows, finalized live totals per token as decimal strings, 24-hour state counts and each network's target"; spec/fees/feeReport.md, "The buyback block shows the latest orders, purchases and burns with their outcomes and live totals"; spec/fees/feeReport.md, "The claims block shows the latest 100 claim attempts, finalized live claim totals per network, fee wallet and token, and 24-hour claim state counts"; spec/fees/feeReport.md, "Anyone reads the burn ledger, and it holds only live, finalized buyback sends and no private field"; spec/fees/feeReport.md, "The ledger lists the 100 newest sends and totals every one: SLOP bought and burned, and each leg"
 import { fromAmount } from "@repo/settlement/kernels/amounts"
 import { RowMismatch, rows, sql } from "@repo/platform/d1"
 import { isoAt, millisOf } from "@repo/platform/clock"
@@ -96,6 +96,7 @@ effect function recordOf(row: Row) {
     landedTxId: row.landed_tx_id ?? "",
     reason: row.reason ?? "",
     createdAt: millisOf(row.created_at),
+    finalizedAt: row.finalized_at === null ? 0 : millisOf(row.finalized_at),
     order: 0,
     outcome: row.outcome === null ? "NoOutcome" : outcomes[row.outcome],
     feeWallet: row.fee_wallet,
@@ -210,15 +211,18 @@ effect function report() {
 
 const ledgerKinds: { readonly [K in RecordKind]?: BurnLedgerLine["kind"] } = { BridgeRecord: "bridge", BuybackRecord: "buyback", BurnRecord: "burn" }
 
+const outcomeNames: { readonly [K in BridgeOutcome]: BurnLedgerLine["outcome"] } = { NoOutcome: null, ArrivedOutcome: "arrived", RefundedOutcome: "refunded" }
+
 effect function ledgerLinesOf(lines: ReadonlyArray<LedgerLine>, found: ReadonlyMap<number, Row>) {
   const rendered: BurnLedgerLine[] = []
   for (const line of lines) {
     const row = found.get(line.id)
     const kind = ledgerKinds[line.kind]
-    if (row === undefined || kind === undefined) throw new RowMismatch({ text: `burn ledger line ${line.id}`, issue: "the line is not a journal row of a buyback send" })
+    if (row === undefined || kind === undefined || line.finalizedAt === 0) throw new RowMismatch({ text: `burn ledger line ${line.id}`, issue: "the line is not a finalized journal row of a buyback send" })
     rendered.push({
-      id: row.id, kind, network: row.network, token: row.token, targetToken: row.target_token, amountIn: row.amount_in, amountOut: row.amount_out,
-      txId: row.tx_id, landedTxId: row.landed_tx_id, finalizedAt: row.finalized_at, orderId: row.order_id, outcome: row.outcome,
+      id: row.id, kind, network: networkName(line.network), token: line.token, targetToken: line.targetToken, amountIn: decimal(line.amountIn),
+      amountOut: decimal(line.amountOut), txId: line.txId === "" ? null : line.txId, landedTxId: line.landedTxId === "" ? null : line.landedTxId,
+      finalizedAt: try isoAt(line.finalizedAt), orderId: row.order_id, outcome: outcomeNames[line.outcome],
     })
   }
   return rendered
@@ -233,7 +237,6 @@ effect function ledger() {
     schemaVersion: "1",
     bought: decimal(model.bought),
     burned: decimal(model.burned),
-    held: decimal(model.held),
     legs: model.legs.map(legOf).sort(byText((total) => total.network + total.kind + total.token)),
     lines: try ledgerLinesOf(model.lines, new Map(found.map((row) => [row.seq, row] as const))),
   } as const

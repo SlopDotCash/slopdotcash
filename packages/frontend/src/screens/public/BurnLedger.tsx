@@ -1,4 +1,4 @@
-// spec/fees/feeReport.md, "Story: Publish the burn ledger"; spec/fees/feeReport.md, "The ledger lists the 100 newest sends and totals every one: SLOP bought, burned and held, and each leg"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"
+// spec/fees/feeReport.md, "Story: Publish the burn ledger"; spec/fees/feeReport.md, "The ledger lists the 100 newest sends and totals every one: SLOP bought and burned, and each leg"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"
 import { Alert, Button, ExternalLink, Metric, MetricGrid, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
 import { formatDateTime } from "../../app/format.ts";
 import { retryOnce, useOnce } from "../../app/hooks.ts";
@@ -55,8 +55,19 @@ export function BurnLedger({ runtime }: { runtime: PageRuntime }) {
       <MetricGrid>
         <Metric label="SLOP bought" value={ledger.bought} />
         <Metric label="SLOP burned" value={ledger.burned} />
-        <Metric label="SLOP held" value={ledger.held} />
       </MetricGrid>
+      {ledger.bridgeLegs.length === 0 ? null : (
+        <ul aria-label="Bridge orders not yet arrived" className="flex flex-col gap-1 text-sm text-muted-foreground">
+          {ledger.bridgeLegs.map((leg) => (
+            <li key={leg.network}>
+              From {leg.network}: {leg.unarrived}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="text-sm text-muted-foreground">
+        SLOP burned counts the buyback&apos;s burns from the fee wallet. SLOP kept from submission and report deposits goes straight to the burn address and is not counted here.
+      </p>
       {ledger.entries.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nothing has been bought or burned yet.</p>
       ) : (
@@ -73,8 +84,11 @@ export function BurnLedger({ runtime }: { runtime: PageRuntime }) {
           <TableBody>
             {ledger.entries.map((entry) => (
               <TableRow key={entry.id}>
-                <TableCell className="whitespace-nowrap">{entry.finalizedAt === null ? "" : formatDateTime(entry.finalizedAt)}</TableCell>
-                <TableCell className="whitespace-nowrap">{steps[entry.kind]} · {entry.network}</TableCell>
+                <TableCell className="whitespace-nowrap">{formatDateTime(entry.finalizedAt)}</TableCell>
+                <TableCell className="whitespace-nowrap">
+                  {steps[entry.kind]} · {entry.network}
+                  {entry.order === undefined ? null : <span className="block font-mono text-xs text-muted-foreground">Order {short(entry.order)}</span>}
+                </TableCell>
                 <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">{entry.amount}</TableCell>
                 <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">{resultText(entry.result)}</TableCell>
                 <TableCell className="whitespace-nowrap"><Transaction entry={entry} /></TableCell>
