@@ -30,11 +30,14 @@ export schema ReservedAward {
   readonly projectName: string | null
   readonly network: string
   readonly needs: ReservedAwardNeed
+  readonly remindedAt: string | null
+  readonly signedIn: boolean
 }
 
 export schema ReservedAwardsFeed {
   readonly schema: "slop-reserved-awards-v1"
   readonly generatedAt: string
+  readonly unnotified: number
   readonly awards: ReadonlyArray<ReservedAward>
 }
 
