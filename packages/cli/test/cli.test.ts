@@ -430,4 +430,35 @@ describe("project CLI", () => {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
+
+  test("deploy, verify-live and status refuse a positional argument instead of acting on their defaults", async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-positional-"));
+    try {
+      const binDir = path.join(tmpRoot, "node_modules", ".bin");
+      fs.mkdirSync(binDir, { recursive: true });
+      fs.writeFileSync(path.join(tmpRoot, "alchemy.run.ts"), "export default {};\n", "utf8");
+      const argsLog = path.join(tmpRoot, "args.json");
+      const stubScript = path.join(tmpRoot, "alchemy-stub.cjs");
+      fs.writeFileSync(stubScript, `require("node:fs").writeFileSync(${JSON.stringify(argsLog)}, JSON.stringify(process.argv.slice(2)));\n`, "utf8");
+      if (process.platform === "win32") {
+        fs.writeFileSync(path.join(binDir, "alchemy.cmd"), `@echo off\r\n"${process.execPath}" "${stubScript}" %*\r\n`, "utf8");
+      } else {
+        fs.writeFileSync(path.join(binDir, "alchemy"), `#!/bin/sh\nexec "${process.execPath}" "${stubScript}" "$@"\n`, { mode: 0o755 });
+      }
+
+      for (const [argv, error] of [
+        [["deploy", "production"], "deploy takes no positional arguments, got production. Name the stage with --stage <name>."],
+        [["deploy", "--destroy", "staging"], "deploy takes no positional arguments, got staging. Name the stage with --stage <name>."],
+        [["verify-live", "https://example.invalid"], "verify-live takes no positional arguments, got https://example.invalid. Name the origin with --url <origin>."],
+        [["status", "apps/missing"], "status takes no positional arguments, got apps/missing. Filter with --package <name|path>."],
+      ] as const) {
+        const recorder = createRecorder();
+        expect(await runCli({ argv: [...argv, "--json"], commands, rootDir: tmpRoot, cwd: tmpRoot, io: recorder.io })).toBe(2);
+        expect(parseJson(recorder.out())).toEqual({ ok: false, command: argv[0], error });
+      }
+      expect(fs.existsSync(argsLog)).toBe(false);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
 });

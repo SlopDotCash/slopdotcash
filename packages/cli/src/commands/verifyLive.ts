@@ -74,7 +74,10 @@ export const verifyLiveCommand = defineCommand({
       description: "Optional path to release-manifest.json to hash and attach to the receipt",
     },
   },
-  run: async ({ flags }, ctx) => {
+  run: async ({ flags, positionals }, ctx) => {
+    if (positionals.length > 0) {
+      return { ok: false, message: `verify-live takes no positional arguments, got ${positionals.join(" ")}. Name the origin with --url <origin>.`, exitCode: 2 };
+    }
     const { resolveStage, verifyDeploymentEndpoints } = await import("vibestack/alchemy");
     const target = resolveStage({ stage: flags.stage, cwd: ctx.rootDir });
     const defaults = defaultOriginsForStage(target.kind === "production" ? "production" : target.kind === "staging" ? "staging" : target.stage);

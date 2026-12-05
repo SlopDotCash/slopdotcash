@@ -88,7 +88,10 @@ export const statusCommand = defineCommand({
       description: "Filter to one workspace package by name or relative path",
     },
   },
-  run: ({ flags }, ctx) => {
+  run: ({ flags, positionals }, ctx) => {
+    if (positionals.length > 0) {
+      return { ok: false, message: `status takes no positional arguments, got ${positionals.join(" ")}. Filter with --package <name|path>.`, exitCode: 2 };
+    }
     const rootManifest = readJsonRecord(path.join(ctx.rootDir, "package.json"));
     const project = typeof rootManifest?.name === "string" ? rootManifest.name : path.basename(ctx.rootDir);
     const allPackages = listWorkspacePackages(ctx.rootDir);

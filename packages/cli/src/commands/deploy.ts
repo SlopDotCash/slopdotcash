@@ -74,7 +74,10 @@ export const deployCommand = defineCommand({
       description: "Explicit base URL to verify when running --verify",
     },
   },
-  run: async ({ flags }, ctx) => {
+  run: async ({ flags, positionals }, ctx) => {
+    if (positionals.length > 0) {
+      return { ok: false, message: `deploy takes no positional arguments, got ${positionals.join(" ")}. Name the stage with --stage <name>.`, exitCode: 2 };
+    }
     const { resolveStage, verifyDeploymentEndpoints } = await import("vibestack/alchemy");
     const configPath = path.join(ctx.rootDir, "alchemy.run.ts");
     const target = resolveStage({ stage: flags.stage, cwd: ctx.rootDir });
