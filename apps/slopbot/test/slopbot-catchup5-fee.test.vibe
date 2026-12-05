@@ -98,6 +98,7 @@ interface Fees extends Wire {
   readonly db: D1Database
   readonly clock: ReturnType<typeof settableClock>
   readonly sent: Job[]
+  overlap: (void!!) | undefined
   mode: "FeeOff" | "FeeDryRun" | "FeeLive"
   manifest: string
   paused: boolean
@@ -155,7 +156,14 @@ function servicesOf(fees: Fees, token: string) {
     Layer.succeed(SubmissionFeeSetting, { since: () => Effect.sync(() => fees.manifest === settingOn(true) ? since : null) }),
     Layer.succeed(IntakePause, { paused: () => Effect.sync(() => fees.paused) }),
     Layer.succeed(SubmissionFeeMode, { get mode() { return fees.mode } }),
-    Layer.succeed(JobQueue, { send: (job: Job) => Effect.sync(() => { fees.sent.push(job) }) }),
+    Layer.succeed(JobQueue, {
+      send: (job: Job) => Effect.flatMap(Effect.sync(() => {
+        fees.sent.push(job)
+        const overlap = fees.overlap
+        fees.overlap = undefined
+        return overlap
+      }), (overlap) => overlap ?? Effect.void),
+    }),
   )
   const http = Layer.provide(FetchHttpClient.layer, Layer.succeed(FetchHttpClient.Fetch, asFetch(handlerOf(() => fees))))
   const githubLayer = Layer.provide(github({ authority: fees.fake.authority, token: Redacted.make(token), userAgent: "slopbot-fee-journeys" }), http)
@@ -185,7 +193,7 @@ const World = Layer.effect(FeeWorld, effect {
     return seeded
   })
   const clock = settableClock(t0)
-  const fees: Fees = { fake, db, clock, sent: [], mode: "FeeLive", manifest: settingOn(true), paused: false, failLabels: false, unreadLink: false, reports: new Map() }
+  const fees: Fees = { fake, db, clock, sent: [], overlap: undefined, mode: "FeeLive", manifest: settingOn(true), paused: false, failLabels: false, unreadLink: false, reports: new Map() }
   const token = try Effect.try(() => fake.tokens.installation(installationId))
   return { fees, services: servicesOf(fees, token) }
 })
@@ -969,6 +977,40 @@ layer(World, { timeout: "240 seconds" })((it) => {
       cover: { state: "clear" },
       deposit: { outcome: "refund_due", outcome_reason: "withdrawn" },
       leftAlone: { n: standingCoverBatch },
+    })
+  })
+  it.effect('A run that overlaps another queues each due check once: the claim takes only the gate as the run read it, so a gate the other run claimed in between is not sent again (spec/slopbot/submissionFeeGate.md, "Due checks are claimed before they are sent, 20 every five minutes")', () => effect {
+    const { fees, services } = try FeeWorld
+    const tRun = Date.parse("2027-03-10T00:00:00.000Z")
+    const overlapRepository = repositoryId + 5
+    const gateInsert = `INSERT INTO slopbot_fee_gates (repository_id, pull_number, installation_id, owner, repo, state, reason, comment_id, updated_at, next_check_at)
+      VALUES (?, ?, ?, 'ada', 'overlap', 'asked', 'fee-needed', ?, ?, NULL)`
+    const itemInsert = `INSERT INTO submission_fee_items (repository_id, pull_number, project_id, item, stable_minor, asked_at, paid_at, paid_network, paid_deposit_id)
+      VALUES (?, ?, ?, ?, '2000000', '2027-03-01T00:00:00.000Z', '2027-03-09T00:00:00.000Z', 'base-mainnet', ?)`
+    try Effect.promise(() => fees.db.batch([
+      fees.db.prepare("DELETE FROM slopbot_fee_gates").bind(),
+      ...[1, 2].flatMap((number) => [
+        fees.db.prepare(gateInsert).bind(overlapRepository, number, installationId, 7000 + number, `2027-03-0${number}T00:00:00.000Z`),
+        fees.db.prepare(itemInsert).bind(overlapRepository, number, projectId, `0x${`${overlapRepository}${number}`.padStart(64, "0")}`, number),
+      ]),
+    ]))
+    const checksOf = (jobs: ReadonlyArray<Job>) => jobs.filter((job) => job.kind === "submission_fee" && job.repositoryId === overlapRepository).map((job) => job.number)
+    fees.sent.length = 0
+    const overlapping: Job[] = []
+    fees.overlap = Effect.orDie(effect {
+      provide services {
+        try dispatchFeeChecks()
+      }
+      overlapping.push(...fees.sent.slice(1))
+    })
+    const first = try at(tRun, dispatchFeeChecks())
+    const queued = checksOf(fees.sent)
+    const claimed = (try Effect.promise(() => fees.db.prepare("SELECT pull_number, next_check_at FROM slopbot_fee_gates WHERE repository_id = ? ORDER BY pull_number").bind(overlapRepository).all())).results
+    try same({ overlapQueued: checksOf(overlapping), queued, first, claimed }, {
+      overlapQueued: [2],
+      queued: [1, 2],
+      first: 1,
+      claimed: [1, 2].map((number) => ({ pull_number: number, next_check_at: iso(tRun + 10 * 60_000) })),
     })
   })
 })
