@@ -827,6 +827,54 @@ describe("Pause new contributors while the review queue is full", () => {
   });
 });
 
+// spec/backend/wantedItems.md, "Story: Find the wanted work of a project"; spec/frontend/routes.md, "A fragment destination opens its section and stays aligned until it settles or the reader takes over"
+it("opens a shared wanted item link even when its item is past the first ten", async () => {
+  const project: Listed = { id: "j4-wanted-link", tier: "community", repositoryId: 1453 };
+  const path = `/projects/${project.id}`;
+  const title = "Document the offline build";
+  const description = "Explain how to build the project without network access.";
+  await list(project);
+  for (let number = 1; number <= 11; number++) {
+    await site.sql(
+      "INSERT INTO wanted_items(project_id,number,repository,title,description,state,created_at,created_by) VALUES(?,?,?,?,?,'open',?,?)",
+      project.id,
+      number,
+      `${steward.login}/${project.id}`,
+      number === 1 ? title : `Improve build pipeline step ${number}`,
+      number === 1 ? description : "Update the relevant build step and its tests.",
+      new Date(Date.UTC(2026, 10, number)).toISOString(),
+      String(steward.id),
+    );
+  }
+  const target = { text: title, exact: true };
+  const details = { text: description, exact: true };
+  const showAll = named("button", "Show all 11");
+  await site.view(1280, readingHeight, false);
+  await opened(path, nameOf(project));
+  await shown(showAll).toMatchObject({ visible: true });
+  await shown(target).toMatchObject({ count: 0 });
+  await site.click(showAll);
+  await site.click(target);
+  await shown(details).toMatchObject({ visible: true });
+
+  const linked = `${path}#wanted-1`;
+  const wantedList = await site.fetch("GET", `/api/v1/projects/${project.id}/wanted`);
+  expect(wantedList.status).toBe(200);
+  const body: unknown = wantedList.body;
+  const items: readonly unknown[] =
+    typeof body === "object" && body !== null && "items" in body && Array.isArray(body.items) ? body.items : [];
+  const canonicalLink = `${new URL(await site.where()).origin}${linked}`;
+  expect(items.some((item) => typeof item === "object" && item !== null
+    && "number" in item && item.number === 1 && "link" in item && item.link === canonicalLink)).toBe(true);
+  await opened("/how-it-works", "How Slop works");
+  await opened(linked, nameOf(project));
+  await shown(details).toMatchObject({ visible: true });
+  await expect.poll(async () => {
+    const box = await site.box(details);
+    return box !== null && box.top >= headerClearance && box.bottom < readingHeight;
+  }, { timeout: journeyMs }).toBe(true);
+});
+
 const charter = pool("charter", 1451, "300000000", "$300");
 const noFeed = pool("j4-no-feed", 1452, "300000000", "$300");
 const bluesky = "public.api.bsky.app";
