@@ -36940,7 +36940,7 @@
     },
     {
       "path": "spec/slopbot/readyLabel.md",
-      "sha256": "8e674a046f93d7302d65bc98373a66966f8cf68b3e4aab1f0f614d69dc9685fe",
+      "sha256": "8c00fb16b954625809e5312462077c2908d65b77269270acf0dc11d256557b6b",
       "module": "slopbot__readyLabel",
       "stories": [
         {
@@ -37136,7 +37136,7 @@
             "autoMergeAllowed",
             "autoMergeWillWrite",
             "lawAutoMergeSwitchOffNeverWrites",
-            "lawAutoMergeNeverTargetsMainOrDefault",
+            "lawAutoMergeNeverTargetsMain",
             "lawAutoMergeRequiresSlopbotFreshLabel",
             "lawAutoMergeRequiresWriteApprovalAndNoChangeRequest",
             "lawAutoMergeRequiresCleanAndNoGithubPaths",

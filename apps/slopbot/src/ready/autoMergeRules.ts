@@ -173,12 +173,12 @@ export function parsePullPayload(data: unknown): ParseResult<ParsedPull> {
 }
 
 /** @throws {never} */
-export function mergeabilityProblem(pull: ParsedPull, defaultBranch: string): string | null {
+export function mergeabilityProblem(pull: ParsedPull): string | null {
   if (pull.state !== "open" || pull.merged) return "it is not open";
   if (pull.draft) return "it is a draft";
   if (!pull.labels.includes(readyLabelName)) return `it does not carry ${readyLabelName}`;
   if (pull.baseRepositoryId !== pilotRepositoryId) return "its base is another repository";
-  if (neverBases.includes(pull.baseRef) || pull.baseRef === defaultBranch) return `its base is ${pull.baseRef}, which this workflow never merges into`;
+  if (neverBases.includes(pull.baseRef)) return `its base is ${pull.baseRef}, which this workflow never merges into`;
   if (pull.mergeable !== true) return pull.mergeable === null ? "GitHub has not worked out whether it can merge yet" : "GitHub reports it cannot merge";
   if (pull.mergeableState !== "clean") return `GitHub reports its merge state as ${pull.mergeableState}, not clean`;
   return null;
