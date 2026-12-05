@@ -42,7 +42,8 @@ export const incompleteAssessments = route({
 })
 
 function refusedMethod(method: Method) {
-  return route({ method, path: incompleteAssessments.path, access: "public", limitKib: 1, request: undefined, answer: Schema.Unknown, rejected: refusals.otherMethods.methodNotAllowed.error, cache: "private", refusalHeaders: privateNoStore })
+  const allow = incompleteAssessments.method === "GET" ? "GET, HEAD" : incompleteAssessments.method
+  return route({ method, path: incompleteAssessments.path, access: "public", limitKib: 1, request: undefined, answer: Schema.Unknown, rejected: refusals.otherMethods.methodNotAllowed.error, cache: "private", refusalHeaders: { ...incompleteAssessments.refusalHeaders, allow } })
 }
 
 export const otherAssessmentMethods = (["POST", "PUT", "DELETE"] as const).map(refusedMethod)
