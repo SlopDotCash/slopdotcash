@@ -152,6 +152,32 @@ effect function withLaterMonthLargePull(world: World) {
   })
 }
 
+const preStartLargeNumber = 32
+
+effect function withPreStartLargePull(world: World) {
+  try Effect.try(() => {
+    const commits: string[] = []
+    let parent = world.base
+    for (let index = 0; index <= groupCarrierCommitLimit; index += 1) {
+      parent = world.fake.world.addCommit(repository, { branch: "pre-start-large", parents: [parent], message: `Pre-start large step ${index}`, author: "grace", date: "2026-11-03T00:00:00Z", files: { [`pre-start-large/${index}.ts`]: `export const step = ${index};\n` } })
+      commits.push(parent)
+    }
+    const merge = world.fake.world.addCommit(repository, { branch: "pre-start-large-merge", parents: [world.base, parent], message: `Merge pull request #${preStartLargeNumber}`, author: "grace", date: "2026-11-04T00:00:00Z", files: {} })
+    world.fake.world.addPull({
+      repo: repository,
+      number: preStartLargeNumber,
+      author: "grace",
+      title: "Pre-start large follow up",
+      createdAt: "2026-11-03T00:00:00Z",
+      headSha: parent,
+      commits,
+      mergedAt: "2026-11-04T00:00:00Z",
+      mergeCommit: merge,
+      files: [{ path: "pre-start-large/0.ts", status: "added", additions: 1, deletions: 0, patch: "@@ -0,0 +1 @@\n+export const step = 0;" }],
+    })
+  })
+}
+
 const octopusNumbers = [20, 21] as const
 
 interface Octopus {
@@ -183,6 +209,7 @@ const Started = Layer.unwrap(effect {
   try withStalePull(world)
   try withLaterMonthPull(world)
   try withLaterMonthLargePull(world)
+  try withPreStartLargePull(world)
   const octopus = try withOctopusPulls(world)
   const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOPBOT_DB: "work-unit-groups-journey" } })), (started) => promise(() => started.dispose()))
   const applied = try promise(() => migrate(mf, "SLOPBOT_DB", migrationsDir))
@@ -202,7 +229,7 @@ effect function historicalReference(world: World) {
   return reference
 }
 
-effect function grouped(world: World, related: ReadonlyArray<RelatedPullRequest>, extraCarriers: ReadonlyArray<number>) {
+effect function grouped(world: World, related: ReadonlyArray<RelatedPullRequest>, extraCarriers: ReadonlyArray<number>, start: number = startAt) {
   const [firstId, secondId] = world.pullIds
   const collected = try collectEvidence({ repository, number: 1, policy: registered(world) })
   const seed = { ...collected, relatedPullRequests: [...collected.relatedPullRequests, ...related] }
@@ -216,7 +243,7 @@ effect function grouped(world: World, related: ReadonlyArray<RelatedPullRequest>
     { id: secondId, number: 2, mergedAt: "2026-11-06T00:00:00Z", baseRefOid: world.base, headRefOid: world.second, mergeCommit: world.merged2, listed: [world.first, world.second], total: 2 },
   ]))
   provide groupReadsOver() {
-    const group = try collectValueGroup({ evidence: seed, policy: { sha: world.base, text: policyText } }, startAt, [groupRepository(world), otherProject])
+    const group = try collectValueGroup({ evidence: seed, policy: { sha: world.base, text: policyText } }, start, [groupRepository(world), otherProject])
     return group?.map(({ evidence }) => [evidence.pull.number, evidence.pull.node_id])
   }
 }
@@ -286,6 +313,16 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const evidenceReads = world.fake.requests.filter((request) => request.url.includes(`/pulls/${laterMonthLargeNumber}/`)).length
 
     try same({ later, evidenceReads }, { later: [[1, firstId], [2, secondId]], evidenceReads: 0 })
+  })
+
+  it.effect('A large pull request merged before the start in the same UTC month and found only by reference is left out without its evidence being read, and the group is collected (spec/slopbot/workUnits.md, "A referenced pull request that can never join the group is left out instead of holding it")', () => effect {
+    const { world } = try Journey
+    const [firstId, secondId] = world.pullIds
+    const pull = try Effect.try(() => world.fake.world.pull(repository, preStartLargeNumber))
+    const preStart = try grouped(world, [{ id: pull.nodeId, number: preStartLargeNumber, url: `https://github.com/${repository}/pull/${preStartLargeNumber}`, repository }], [], millisOf("2026-11-04T12:00:00Z"))
+    const evidenceReads = world.fake.requests.filter((request) => request.url.includes(`/pulls/${preStartLargeNumber}/`)).length
+
+    try same({ preStart, evidenceReads }, { preStart: [[1, firstId], [2, secondId]], evidenceReads: 0 })
   })
 
   it.effect('A pull request whose head is a parent of an octopus merge is accepted as written without the merge commit\'s files being read (spec/slopbot/valueEvidence.md, "A merge with more than two parents that has the head as a parent integrates that head")', () => effect {
