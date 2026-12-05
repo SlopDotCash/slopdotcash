@@ -226,6 +226,15 @@ describe("project CLI", () => {
         command: "test-fingerprint",
         error: "pkg/package.json: testReads names no file or directory of the repository: ../outside.",
       });
+
+      fs.writeFileSync(path.join(scratch, "pkg", "package.json"), JSON.stringify({ name: "pkg", testReads: [""] }));
+      const empty = createRecorder();
+      expect(await runCli({ argv: ["test-fingerprint", "pkg", "--json"], commands, rootDir: scratch, cwd: scratch, io: empty.io })).toBe(2);
+      expect(parseJson(empty.out())).toEqual({
+        ok: false,
+        command: "test-fingerprint",
+        error: "pkg/package.json: testReads names no file or directory of the repository: .",
+      });
     } finally {
       fs.rmSync(scratch, { recursive: true, force: true });
     }
