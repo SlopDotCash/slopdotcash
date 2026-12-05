@@ -200,10 +200,10 @@ function modelOf(names: Names, manifest: AwardManifest, identity: string): Manif
     project: manifest.projectId,
     actor: names.actors.of(numeric > 0n ? numeric.toString() : manifest.actor.id),
     actorKind: "User",
-    source: names.sources.of(`${manifest.repository}\u0000${source.id}`),
+    source: names.sources.of(external ? source.id : `${manifest.repository}\u0000${source.id}`),
     kind: sourceKinds[source.kind],
     workKey: names.work.of(external
-      ? `external\u0000${manifest.repository}\u0000${externalWork(source.url, source.platform)}`
+      ? `external\u0000${externalWork(source.url, source.platform)}`
       : `github\u0000${JSON.stringify([identity, source.number, (parsedUrl(source.url)?.hash ?? "").toLowerCase()])}`),
     contentDigest: external ? names.content.of(source.evidence.contentSha256) : 0,
     pullRequest: source.kind === "review" ? names.pulls.of(`${manifest.repository}\u0000${source.number}`) : 0,
