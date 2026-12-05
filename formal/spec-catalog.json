@@ -37994,7 +37994,7 @@
     },
     {
       "path": "spec/slopbot/spendAlerts.md",
-      "sha256": "cb34247e7940a548b78756b6bb0bdc37da8b7658c83832a55ded05ebcfe39745",
+      "sha256": "2637a12eb2d4d4b48449af2690ac16fe1ff9d10893b30876e7226cebe4c5d20d",
       "module": "slopbot__spendAlerts",
       "stories": [
         {
@@ -38082,7 +38082,7 @@
         },
         {
           "heading": "Story: Email each crossed monthly milestone once / Surplus's own balance notification is the low-balance alert",
-          "line": 175,
+          "line": 180,
           "definitions": [
             "sampleCall",
             "cValues",
