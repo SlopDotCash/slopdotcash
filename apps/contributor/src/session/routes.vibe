@@ -3,10 +3,10 @@ import type { Fetcher } from "@repo/platform/bindings"
 import { exchanged } from "@repo/platform/browser"
 import { isoAt, nowSeconds } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
-import { handleRaw, outboundVia } from "@repo/platform/http"
+import { handleRaw, methodNotAllowed, outboundVia } from "@repo/platform/http"
 import { postAuthSession } from "../client/refusals.vibe"
 import { authSession } from "../client/traces.vibe"
-import { header, offHost, refused, traceJson } from "../runs/answers.vibe"
+import { header, offHost, refused, traceJson, traceMethodRefused } from "../runs/answers.vibe"
 import { validAssertion } from "../runs/validation.ts"
 import { contributorLifetimeSeconds } from "./bearer.ts"
 import { TraceAuth, signToken, traceAudience } from "./tokens.vibe"
@@ -56,4 +56,4 @@ effect function exchange() {
   return traceJson({ token, tokenType: "Bearer", expiresAt: try isoAt(expiresAt * 1000) })
 }
 
-export const sessionRoutes = handleRaw(authSession, () => exchange())
+export const sessionRoutes = Layer.merge(handleRaw(authSession, () => exchange()), methodNotAllowed([authSession], traceMethodRefused()))

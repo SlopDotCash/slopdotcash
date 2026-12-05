@@ -1997,6 +1997,11 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
     const future = try call(events, { json: { ...opened, occurredAt: try eventAt(10) }, headers: signed(token, "opened-event-key-0000004") })
     const unknownKind = try call(events, { json: { ...opened, kind: "pull_request_merged" }, headers: signed(token, "opened-event-key-0000005") })
     const stored = try dbRows("SELECT e.kind, e.source, e.github_object_id, r.client_run_id, r.github_user_id FROM run_progress_events e JOIN trace_runs r ON r.id = e.run_id WHERE e.run_id = ?", runId)
+    const wrongMethods: unknown[] = []
+    for (const [path, method] of [["/api/v1/runs", "GET"], [events, "PUT"], [`/api/v1/runs/${runId}/finalize`, "GET"], [`/api/v1/runs/${runId}/trace-intents`, "DELETE"], ["/api/v1/trace-uploads/not-a-capability", "POST"], ["/api/v1/private-request-intake", "POST"], ["/api/v1/auth/session", "GET"]] as const) {
+      const answer = try call(path, { method, headers: signed(token) })
+      wrongMethods.push([method, path === events ? "events" : path.replace(runId, ":runId"), answer.status, answer.headers.allow ?? null, answer.headers["x-slop-trace-api-contract"] ?? null, fields(answer).error ?? null])
+    }
     try Effect.try(() => assert.deepStrictEqual({
       created: [created.status, text(created, "clientRunId"), text(created, "state")],
       othersRun: [othersRun.status, text(othersRun, "serverRunId") !== runId],
@@ -2009,6 +2014,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       unknownKind: refusalOf(unknownKind),
       contract: recorded.headers["x-slop-trace-api-contract"],
       stored,
+      wrongMethods,
     }, {
       created: [201, `pr_opened_${node}`, "awaiting_trace"],
       othersRun: [201, true],
@@ -2021,6 +2027,15 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       unknownKind: [400, "invalid_request", "Invalid event kind"],
       contract: "private-trace-v1-opaque-hmac-v1",
       stored: [{ kind: "pull_request_opened", source: "agent", github_object_id: node, client_run_id: `pr_opened_${node}`, github_user_id: author.githubId }],
+      wrongMethods: [
+        ["GET", "/api/v1/runs", 405, "POST", "private-trace-v1-opaque-hmac-v1", "method_not_allowed"],
+        ["PUT", "events", 405, "POST", "private-trace-v1-opaque-hmac-v1", "method_not_allowed"],
+        ["GET", "/api/v1/runs/:runId/finalize", 405, "POST", "private-trace-v1-opaque-hmac-v1", "method_not_allowed"],
+        ["DELETE", "/api/v1/runs/:runId/trace-intents", 405, "POST", "private-trace-v1-opaque-hmac-v1", "method_not_allowed"],
+        ["POST", "/api/v1/trace-uploads/not-a-capability", 405, "PUT", "private-trace-v1-opaque-hmac-v1", "method_not_allowed"],
+        ["POST", "/api/v1/private-request-intake", 405, "GET, HEAD", "private-trace-v1-opaque-hmac-v1", "method_not_allowed"],
+        ["GET", "/api/v1/auth/session", 405, "POST, OPTIONS", "private-trace-v1-opaque-hmac-v1", "method_not_allowed"],
+      ],
     }))
   })
 

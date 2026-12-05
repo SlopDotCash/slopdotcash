@@ -2,7 +2,7 @@
 import { millisOf } from "@repo/platform/clock"
 import { DeploymentTier } from "@repo/platform/config"
 import { sha256Hex } from "@repo/platform/crypto"
-import { type Admission, type Bearer, bytesBody, handleRaw, strictBody } from "@repo/platform/http"
+import { type Admission, type Bearer, bytesBody, handleRaw, methodNotAllowed, strictBody } from "@repo/platform/http"
 import { IntakeHealth } from "@repo/ports/operations"
 import { traceCollectionReadyAt } from "../../gen/operations__intakeHealth.effect.vibe"
 import { type Reply, beginPut as probedPut, maxTraceBytes, serverRuntime } from "../../gen/contributor__traceServer.effect.vibe"
@@ -13,7 +13,7 @@ import { type RunRow, StoredEventKind, StoredSource, TraceTermsVersion, contentT
 import { bannedOf } from "../traces/facts.vibe"
 import { qualify } from "../traces/qualification.vibe"
 import { type Settled, appendEvent, attachPut, beginPut, capability, createIntent, createRun, finalize, inspect, stampTermsVersion, writeBytes } from "../traces/store.vibe"
-import { type Row, type Stated, bare, header, offHost, refused, settledOr, traceJson } from "./answers.vibe"
+import { type Row, type Stated, bare, header, offHost, refused, settledOr, traceJson, traceMethodRefused } from "./answers.vibe"
 import { uploadCapability } from "./capability.vibe"
 import { declaredDigest, exactClient, exactClientVersion, exactModel, exactProvider, traceContentType, validCapability, validGitSha, validGithubUrl, validIdempotencyKey, validIdentifier, validIsoTimestamp, validRepository, validSha256 } from "./validation.ts"
 
@@ -295,4 +295,5 @@ export const runRoutes = Layer.mergeAll(
   handleRaw(eventRoute, (input) => appended(input)),
   handleRaw(traceUploadRoute, (input) => uploaded(input.params.capability ?? "")),
   handleRaw(privateIntakeRoute, () => observed()),
+  methodNotAllowed([createRunRoute, traceIntentRoute, finalizeRoute, eventRoute, traceUploadRoute, privateIntakeRoute], traceMethodRefused()),
 )

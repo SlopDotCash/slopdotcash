@@ -47,6 +47,12 @@ export effect function offHost() {
   return undefined
 }
 
+export effect function traceMethodRefused() {
+  const off = try offHost()
+  if (off !== undefined) return off
+  return traceJson({ error: "method_not_allowed" }, 405)
+}
+
 export effect function header(name: string) {
   return (try HttpServerRequest.HttpServerRequest).headers[name]
 }
