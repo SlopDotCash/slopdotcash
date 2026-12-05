@@ -1,6 +1,7 @@
 // spec/settlement/evmScan.md, "A run first authenticates the RPC chain, including for an empty page"; spec/settlement/solanaScan.md, "A fresh scan invocation verifies the selected endpoint's network"
 import { createHash } from "node:crypto";
 import type { ServerResponse } from "node:http";
+import { keccak256 } from "viem";
 import {
   type EmulatorContext,
   type EmulatorOptions,
@@ -204,10 +205,10 @@ function dispatchEvmCall(chain: EvmChainState, method: string, params: readonly 
       return { result: ownGet(chain.receipts, txHash) ?? null };
     }
     case "eth_sendRawTransaction": {
-      const raw = asString(params[0]) ?? "0x";
+      const raw = asString(params[0]) ?? "";
+      if (!/^0x(?:[0-9a-fA-F]{2})+$/u.test(raw)) return { error: { code: -32602, message: "invalid raw transaction" } };
       chain.sentTransactions.push(raw);
-      const txHash = `0x${createHash("sha256").update(raw).digest("hex")}`;
-      return { result: txHash };
+      return { result: keccak256(raw as `0x${string}`) };
     }
     default:
       return { error: { code: -32601, message: `Unsupported EVM method: ${method}` } };
