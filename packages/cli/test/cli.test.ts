@@ -260,6 +260,23 @@ describe("project CLI", () => {
       }),
     ).toBe(2);
 
+    for (const url of ["", "   "]) {
+      const emptyUrl = createRecorder();
+      expect(
+        await runCli({
+          argv: ["deploy", "--verify", `--url=${url}`, "--json"],
+          commands,
+          rootDir: templateRoot,
+          cwd: templateRoot,
+          io: emptyUrl.io,
+        }),
+      ).toBe(2);
+      expect(parseJson(emptyUrl.out())).toEqual({
+        ok: false,
+        command: "deploy",
+        error: "--url must not be empty.",
+      });
+    }
     const missingUrl = createRecorder();
     expect(
       await runCli({
