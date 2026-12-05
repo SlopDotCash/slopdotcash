@@ -1,6 +1,6 @@
 // spec/contributor/traceLicensing.md, "A licence that ended is never granted again"; spec/contributor/traceLicensing.md, "The clock, private-intake observation and ban state come from their owning services"
 import { createHash } from "node:crypto";
-import { mkdtempSync, readdirSync, rmSync, symlinkSync } from "node:fs";
+import { mkdtempSync, readdirSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Cause, Effect, Exit, Layer, ManagedRuntime } from "effect";
@@ -245,7 +245,10 @@ const dispatch = async (event: Event): Promise<"accepted" | "refused"> => {
     case "finalize": return finalizeSlot(event.slot as Slot);
     case "requestLicensing": return requestLicensing();
     case "close": return close();
-    default: const _exhaustive: never = event; return _exhaustive;
+    default: {
+      const _exhaustive: never = event;
+      return _exhaustive;
+    }
   }
 };
 
