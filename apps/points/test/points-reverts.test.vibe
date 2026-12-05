@@ -256,7 +256,7 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
     }))
   })
 
-  it.effect("A joint member whose sibling merge is reverted keeps its own accepted-merge credit (spec/points/reverts.md, \"A reverted merge and every revert earn no merge credit\"; spec/points/scoringPolicy.md, \"A joint member that a sibling's ratification withholds keeps the accepted-merge minimum\")", () => effect {
+  it.effect(`A joint member whose sibling merge is reverted keeps its own accepted-merge credit (spec/points/reverts.md, "A reverted merge and every revert earn no merge credit"; spec/points/scoringPolicy.md, "A joint member that a sibling's ratification withholds keeps the accepted-merge minimum")`, () => effect {
     const merges = try jointCredit()
     try Effect.try(() => assert.deepStrictEqual({
       credited: [...new Set(merges.events.filter((event) => event.category === "merged-pull-request").map((event) => event.source.id))].sort(),
@@ -269,7 +269,7 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
     }))
   })
 
-  it.effect("A reverted joint decision does not hold a member of another joint decision (spec/points/reverts.md, \"A reverted merge and every revert earn no merge credit\"; spec/points/scoringPolicy.md, \"A joint member that a sibling's ratification withholds keeps the accepted-merge minimum\")", () => effect {
+  it.effect(`A reverted joint decision does not hold a member of another joint decision (spec/points/reverts.md, "A reverted merge and every revert earn no merge credit"; spec/points/scoringPolicy.md, "A joint member that a sibling's ratification withholds keeps the accepted-merge minimum")`, () => effect {
     const merges = try leakCredit()
     try Effect.try(() => assert.deepStrictEqual({
       attributionHeld: [...merges.held].filter((entry) => entry.reason === "attribution-hold").map((entry) => entry.sourceId).sort(),
