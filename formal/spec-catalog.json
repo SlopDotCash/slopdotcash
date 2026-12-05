@@ -22849,7 +22849,7 @@
     },
     {
       "path": "spec/points/window.md",
-      "sha256": "fc27e6ff428a251af28f5f2fb9b9d593527c35d6630857fe51c73245fb6fef48",
+      "sha256": "ee8dad8689a552dd0dec17c23e91027bfc8bcca44a4b9dba09b913bf53834e48",
       "module": "points__window",
       "stories": [
         {
@@ -22947,7 +22947,7 @@
         },
         {
           "heading": "Story: Publish one complete window with exact counts / The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch",
-          "line": 186,
+          "line": 200,
           "definitions": [
             "assemblyHoldInMonth",
             "lawUnheldNeverReported",
@@ -22960,7 +22960,7 @@
         },
         {
           "heading": "Story: Publish one complete window with exact counts / Simulation samples include duplicates and every exclusion",
-          "line": 219,
+          "line": 233,
           "definitions": [
             "base",
             "eValues",
