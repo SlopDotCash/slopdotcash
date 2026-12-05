@@ -600,8 +600,7 @@ export effect function mergedCredit(input: MergeInput, actors: ActorIndex) {
   const commitOrdinal = (key: string) => {
     const known = commitOrdinals.get(key)
     if (known !== undefined) return known
-    commitOrdinals.set(key, commitOrdinals.size + 1)
-    return commitOrdinals.size
+    return commitOrdinals.set(key, commitOrdinals.size + 1).size
   }
   const joint = new Map<string, JointReview>()
   const plans: Plan[] = []
