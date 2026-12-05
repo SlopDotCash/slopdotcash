@@ -9,7 +9,7 @@ on:
     types: [checks_requested]
 
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && !(github.head_ref == github.event.repository.default_branch && github.event.pull_request.head.repo.full_name == github.repository) && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'pull_request' && format('sha-{0}', github.event.pull_request.head.sha || github.sha) || github.run_attempt == '1' && github.ref || github.run_id }}
+  group: ci-${{ github.event_name == 'pull_request' && !(github.head_ref == github.event.repository.default_branch && github.event.pull_request.head.repo.full_name == github.repository) && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'pull_request' && format('sha-{0}', github.event.pull_request.head.sha || github.sha) || format('run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' && !(github.head_ref == github.event.repository.default_branch && github.event.pull_request.head.repo.full_name == github.repository) }}
 
 env:

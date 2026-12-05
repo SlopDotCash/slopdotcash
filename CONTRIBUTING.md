@@ -509,7 +509,7 @@ test tasks use contract inputs; the TypeScript contract harness still
 depends on generated models. Settlement and fee bundles keep their workspace
 build dependencies without compiling the native contracts. Their tests
 still build the native artifacts and track the contracts workspace inputs.
-A job restores the Turborepo results a job of its name saved, else those of the default branch's `verify` job.
+Every CI job restores the Turborepo results a job of its name saved, else those of the default branch's `verify` job, on pushes as on pull requests; only the `verify` job saves them. Each push runs on its own rather than waiting for the previous push's run, so every merge gets its own verdict.
 Pushes to one branch run one at a time. A run that has started finishes and
 shares its completed tasks through the cache, and the newest pushed commit
 replaces any run still waiting. Re-run a specific commit when you need the
