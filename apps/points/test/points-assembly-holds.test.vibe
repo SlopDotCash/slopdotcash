@@ -1,9 +1,11 @@
 import { assert, it } from "@effect/vitest"
 import type { ValueInputsRead } from "@repo/ports/points"
 import { AssemblyRefused, type Collection } from "../src/collect/run/pipeline.vibe"
-import { assemblyHoldLimitation, assembleHolding, maxAssemblyHolds } from "../src/score/assemble/holds.vibe"
+import { assemblyHoldLimitation, assembleHolding, assemblyHoldsOf, maxAssemblyHolds } from "../src/score/assemble/holds.vibe"
+import type { CoverageSource } from "../src/score/assemble/inputs.vibe"
 
 const rule = 'spec/points/window.md, "A pull request that stops assembly is held for the run, at most twenty of them"'
+const listed = 'spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch"'
 const url = (number: number) => `https://github.com/SlopDotCash/slop/pull/${number}`
 const pulls = Array.from({ length: 30 }, (_, index) => ({ id: `PR_${index + 1}`, url: url(index + 1) }))
 
@@ -44,7 +46,7 @@ effect function refusalOf(refusals: ReadonlyArray<string>) {
   return Exit.isFailure(exit) ? String(exit.cause) : "assembled"
 }
 
-it.effect(`Assembly holds a named pull request and its joint partners, then finishes (${rule})`, () => effect {
+it.effect(`Assembly holds a named pull request and its joint partners, then finishes and lists each held pull request that merged or closed with its time (${rule}; ${listed})`, () => effect {
   const { seen, run } = scripted(["Reviewed implementation source binding is invalid (PR_3)", `Value decisions repeat at ${url(1)}`])
   const result = try assembleHolding(collection, run)
   const last = seen[seen.length - 1]
@@ -55,6 +57,11 @@ it.effect(`Assembly holds a named pull request and its joint partners, then fini
     decisions: last?.value.valueDecisions.map((row) => row.sourceId),
     joint: last?.value.jointValueDecisions.map((row) => row.sourceId),
     untouched: collection.value.attributionHolds.length,
+    listed: assemblyHoldsOf([...(last?.value.attributionHolds ?? []), { sourceId: "PR_2", limitations: ["evidence"] }], [
+      { id: "PR_4", repository: "SlopDotCash/slop", number: 4, url: url(4), acceptedAt: "2026-11-30T23:00:00.000Z", merged: undefined },
+      { id: "PR_1", repository: "SlopDotCash/slop", number: 1, url: url(1), acceptedAt: "2026-11-20T00:00:00.000Z", merged: undefined },
+      { id: "PR_2", repository: "SlopDotCash/slop", number: 2, url: url(2), acceptedAt: "2026-11-21T00:00:00.000Z", merged: undefined },
+    ] satisfies ReadonlyArray<CoverageSource>),
   }, {
     result: "snapshot",
     runs: 3,
@@ -62,6 +69,10 @@ it.effect(`Assembly holds a named pull request and its joint partners, then fini
     decisions: ["PR_2"],
     joint: ["PR_5"],
     untouched: 0,
+    listed: [
+      { pullRequestId: "PR_1", repository: "SlopDotCash/slop", occurredAt: "2026-11-20T00:00:00.000Z" },
+      { pullRequestId: "PR_4", repository: "SlopDotCash/slop", occurredAt: "2026-11-30T23:00:00.000Z" },
+    ],
   }))
 })
 

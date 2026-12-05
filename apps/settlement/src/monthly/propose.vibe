@@ -1,9 +1,9 @@
-// spec/settlement/monthly.md, "The trusted workflow proposes in the first three days for an active, funded project with a registered vault"; spec/settlement/maintainerShare.md, "Story: Take the maintainer share out of the monthly amount"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read"; spec/settlement/monthly.md, "A month with no complete ledger in its window is proposed late, with its cutoff 72 hours after the proposal is stored"; spec/settlement/monthly.md, "A month proposed neither in its window nor late gets no proposal"; spec/settlement/monthly.md, "The allocation is conserved within the month's pool"; spec/settlement/payoutExclusions.md, "A complete accepted-work snapshot carries every actor's categories separately"
+// spec/settlement/monthly.md, "The trusted workflow proposes in the first three days for an active, funded project with a registered vault"; spec/settlement/maintainerShare.md, "Story: Take the maintainer share out of the monthly amount"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read"; spec/settlement/monthly.md, "A month with no complete ledger in its window is proposed late, with its cutoff 72 hours after the proposal is stored"; spec/settlement/monthly.md, "A month proposed neither in its window nor late gets no proposal"; spec/settlement/monthly.md, "A month waits while the newest collection held one of its pull requests at assembly"; spec/settlement/monthly.md, "The allocation is conserved within the month's pool"; spec/settlement/payoutExclusions.md, "A complete accepted-work snapshot carries every actor's categories separately"
 import { nowSeconds } from "@repo/platform/clock"
 import { D1 } from "@repo/platform/d1"
 import { ClosedMonth, type PointWeight } from "@repo/ports/points"
 import type { WorkRow, WorkSnapshot } from "../../gen/settlement__payoutExclusions.ts"
-import { type Event, type Monthly, apply, canCloseProposalWindow, closeProposalWindow, lateProposalOpen, noShareRecord, projectMayPropose, proposalWindowOpen, rewardStartedFor } from "../../gen/settlement__monthly.effect.vibe"
+import { type Event, type Monthly, apply, canCloseProposalWindow, closeProposalWindow, lateProposalOpen, ledgerCoverage, noShareRecord, projectMayPropose, proposalWindowOpen, rewardStartedFor } from "../../gen/settlement__monthly.effect.vibe"
 import { fromAmount } from "../kernels/amounts.ts"
 import { formatPeriod } from "../kernels/calendar.ts"
 import { type ShareSplit, countedRepositoriesOf, shareBasisPointsOf, splitMonth } from "./maintainerShare.vibe"
@@ -20,6 +20,7 @@ export type Proposed =
   | { readonly kind: "Skipped"; readonly projectId: string; readonly reason: Skip }
   | { readonly kind: "Failed"; readonly projectId: string; readonly reason: Failure }
   | { readonly kind: "Unread"; readonly projectId: string; readonly reason: string }
+  | { readonly kind: "Waiting"; readonly projectId: string; readonly pullRequests: ReadonlyArray<string> }
 
 function skipped(projectId: string, reason: Skip): Proposed {
   return { kind: "Skipped", projectId, reason }
@@ -62,6 +63,8 @@ export effect function proposeProject(key: MonthKey) {
   const manifest = try manifestOf(projectId, current.manifest)
   const ledger = try (try ClosedMonth).ledger({ projectId, period: formatPeriod(key.period) })
   if (ledger === undefined) return failed(projectId, "SnapshotMissing")
+  const coverage = ledgerCoverage(opened, ledger.held.length)
+  if (coverage !== "CompleteCoverage") return { kind: "Waiting", projectId, pullRequests: ledger.held } satisfies Proposed
   const workRows: WorkRow[] = []
   const logins = new Map<number, string>()
   for (const weight of ledger.weights) {
@@ -78,7 +81,7 @@ export effect function proposeProject(key: MonthKey) {
     share = split
     for (const row of split.rows) if (!logins.has(row.actor)) logins.set(row.actor, row.login)
   }
-  const snapshot: WorkSnapshot = { project: projectId, period: key.period, digest: ledger.sha256, coverage: "CompleteCoverage", rows: workRows }
+  const snapshot: WorkSnapshot = { project: projectId, period: key.period, digest: ledger.sha256, coverage, rows: workRows }
   const event: Event = { type: "propose", snapshot, exclusions: revision.exclusions, revision, basisPoints: share?.basisPoints ?? 0, record: share?.record ?? noShareRecord }
   const next = apply(opened, event) catch () => undefined
   if (next === undefined) return failed(projectId, "Refused")
