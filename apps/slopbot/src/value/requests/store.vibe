@@ -1,7 +1,7 @@
-// spec/slopbot/valueRequests.md, "A request claimed three times without an outcome ends as exhausted attempts"; spec/slopbot/valueRequests.md, "A retry or incomplete source keeps one fixed reason code"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "Every other claim of a run goes to the oldest never-started request"; spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueRequests.md, "Blocked and transient outcomes back off per pull request, final ones stop"; spec/slopbot/valueRequests.md, "A parked request resumes when its repository is active again, checked in rotation"
+// spec/slopbot/valueRequests.md, "A request claimed three times without an outcome ends as exhausted attempts"; spec/slopbot/valueRequests.md, "A retry or incomplete source keeps one fixed reason code"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "Every other claim of a run goes to the oldest never-started request"; spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueRequests.md, "Blocked and transient outcomes back off per pull request, final ones stop"; spec/slopbot/valueRequests.md, "A parked request resumes when its repository is active again, checked in rotation"; spec/slopbot/valueRequests.md, "A run claims for an installation only within its remaining GitHub allowance"
 import { isoAt, nowSeconds } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
-import { type RowMismatch, type Statement, decoded, rows, sql } from "@repo/platform/d1"
+import { type RowMismatch, type Statement, decoded, list, rows, sql } from "@repo/platform/d1"
 import { type Aggregate, Conflict, type Decision, type Rows, load, update } from "@repo/platform/stored"
 import type { RegistryObservation } from "../../../gen/slopbot__repositoryScope.effect.vibe"
 import { active } from "../../../gen/slopbot__installation.effect.vibe"
@@ -262,15 +262,21 @@ export interface DueRequests {
 
 type DueKind = "unread" | "waiting" | "expired"
 
-function dueRead(kind: DueKind, now: string, limit: number): Statement {
+const maxPaused = 60
+
+function dueRead(kind: DueKind, now: string, limit: number, paused: ReadonlyArray<number>): Statement {
+  const [head, ...rest] = paused
+  const unpaused = head === undefined ? sql`` : sql` AND r.installation_id NOT IN ${list([head, ...rest])}`
   if (kind === "unread") {
     return sql`SELECT r.delivery_id, r.installation_id, r.repository_id, r.owner, r.repo, r.pull_request_number, r.received_at AS due_at
       FROM slopbot_value_requests r LEFT JOIN slopbot_value_processing p ON p.delivery_id = r.delivery_id
-      WHERE p.delivery_id IS NULL
+      WHERE p.delivery_id IS NULL${unpaused}
       ORDER BY r.received_at, r.delivery_id
       LIMIT ${limit}`
   }
-  const due = kind === "waiting" ? sql`p.state = 'waiting' AND p.retry_at <= ${now}` : sql`p.state = 'running' AND p.lease_until <= ${now}`
+  const due = kind === "waiting"
+    ? sql`p.state = 'waiting' AND p.retry_at <= ${now}${unpaused}`
+    : sql`p.state = 'running' AND p.lease_until <= ${now}`
   const at = kind === "waiting" ? sql`p.retry_at` : sql`p.lease_until`
   return sql`SELECT r.delivery_id, r.installation_id, r.repository_id, r.owner, r.repo, r.pull_request_number, ${at} AS due_at
     FROM slopbot_value_processing p JOIN slopbot_value_requests r ON r.delivery_id = p.delivery_id
@@ -304,12 +310,13 @@ function byDue(left: DueRow, right: DueRow) {
   return left.delivery_id < right.delivery_id ? -1 : left.delivery_id > right.delivery_id ? 1 : 0
 }
 
-export effect function dueRequests(limit: number) {
+export effect function dueRequests(limit: number, pausedInstallations: ReadonlyArray<number> = []) {
   const now = try isoAt((try nowSeconds()) * 1000)
   const read = limit * 2
-  const unread = try rows(DueRow, dueRead("unread", now, read))
-  const waiting = try rows(DueRow, dueRead("waiting", now, read))
-  const expired = try rows(DueRow, dueRead("expired", now, read))
+  const paused = pausedInstallations.slice(0, maxPaused)
+  const unread = try rows(DueRow, dueRead("unread", now, read, paused))
+  const waiting = try rows(DueRow, dueRead("waiting", now, read, paused))
+  const expired = try rows(DueRow, dueRead("expired", now, read, paused))
   const candidates = [...unread, ...waiting, ...expired]
   const pairs = [...new Map(candidates.map((row) => [pullKey(row.repository_id, row.pull_request_number), [row.repository_id, row.pull_request_number]])).values()]
   const pulls = pairs.length === 0 ? [] : try rows(PullRow, pullsRead(JSON.stringify(pairs), now))
