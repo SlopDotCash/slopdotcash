@@ -184,7 +184,7 @@ function dispatchEvmCall(chain: EvmChainState, method: string, params: readonly 
     }
     case "eth_getCode": {
       const address = (asString(params[0]) ?? "").toLowerCase();
-      return { result: ownGet(chain.codes, address) ?? "0x6000" };
+      return { result: ownGet(chain.codes, address) ?? "0x" };
     }
     case "eth_getBalance": {
       const address = (asString(params[0]) ?? "").toLowerCase();
