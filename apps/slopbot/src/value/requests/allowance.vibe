@@ -1,0 +1,80 @@
+// spec/slopbot/valueRequests.md, "A run claims for an installation only within its remaining GitHub allowance"
+import { isoAt, nowSeconds } from "@repo/platform/clock"
+import { D1, rows, sql } from "@repo/platform/d1"
+import { GitHub, RateLimited } from "@repo/platform/github"
+import { GitHubApp } from "@repo/platform/github/app"
+import { claimsAllowed, pauseUntil } from "../../../gen/slopbot__valueRequests.effect.vibe"
+
+schema Resource { limit: number; remaining: number; reset: number }
+schema Resources { core: Resource; graphql: Resource }
+schema RateLimit { resources: Resources }
+schema PausedRow { installation_id: number }
+
+const sampleDays = 14
+const unhintedPauseSeconds = 600
+
+function usable(resource: Resource) {
+  return [resource.limit, resource.remaining, resource.reset].every((value) => Number.isSafeInteger(value) && value >= 0)
+}
+
+export effect function pausedInstallations() {
+  const now = try isoAt((try nowSeconds()) * 1000)
+  const paused = try rows(PausedRow, sql`SELECT installation_id FROM slopbot_installation_allowance WHERE paused_until > ${now} ORDER BY installation_id`)
+  return paused.map((row) => row.installation_id)
+}
+
+export effect function pauseInstallation(installationId: number, resetAt: number) {
+  const now = try nowSeconds()
+  const observedAt = try isoAt(now * 1000)
+  const until = try isoAt(pauseUntil(now, resetAt) * 1000)
+  try (try D1).run(sql`INSERT INTO slopbot_installation_allowance (installation_id, observed_at, core_remaining, graphql_remaining, paused_until)
+    VALUES (${installationId}, ${observedAt}, NULL, NULL, ${until})
+    ON CONFLICT(installation_id) DO UPDATE SET observed_at = excluded.observed_at, paused_until = excluded.paused_until`)
+}
+
+export effect function pauseForRefusal(installationId: number, error: unknown) {
+  if (!(error instanceof RateLimited)) return false
+  const now = try nowSeconds()
+  const hinted = error.secondary || error.resetAt === undefined
+    ? now + (error.retryAfterSeconds ?? unhintedPauseSeconds)
+    : Math.ceil(error.resetAt / 1000)
+  try pauseInstallation(installationId, hinted)
+  return true
+}
+
+effect function rateLimitOf(installationId: number) {
+  const scoped = (try GitHubApp).asInstallation(String(installationId))
+  provide scoped {
+    return try (try GitHub).json("/rate_limit", RateLimit)
+  }
+}
+
+export effect function observeAllowance(installationId: number) {
+  const { core, graphql } = (try rateLimitOf(installationId)).resources
+  if (!usable(core) || !usable(graphql)) return undefined
+  const now = try nowSeconds()
+  const observedAt = try isoAt(now * 1000)
+  const allowed = claimsAllowed(core.remaining, graphql.remaining)
+  const exhausted = [core, graphql].filter((resource) => claimsAllowed(resource.remaining, resource.remaining) === 0)
+  const until = allowed > 0 ? null : try isoAt(pauseUntil(now, Math.max(...exhausted.map((resource) => resource.reset))) * 1000)
+  const oldest = try isoAt((now - sampleDays * 86_400) * 1000)
+  try (try D1).batch([
+    sql`INSERT INTO slopbot_installation_allowance (installation_id, observed_at, core_remaining, graphql_remaining, paused_until)
+      VALUES (${installationId}, ${observedAt}, ${core.remaining}, ${graphql.remaining}, ${until})
+      ON CONFLICT(installation_id) DO UPDATE SET observed_at = excluded.observed_at, core_remaining = excluded.core_remaining,
+        graphql_remaining = excluded.graphql_remaining, paused_until = excluded.paused_until`,
+    sql`INSERT OR REPLACE INTO slopbot_installation_allowance_samples (installation_id, observed_at, core_limit, core_remaining, core_reset_at, graphql_limit, graphql_remaining, graphql_reset_at)
+      VALUES (${installationId}, ${observedAt}, ${core.limit}, ${core.remaining}, ${try isoAt(core.reset * 1000)}, ${graphql.limit}, ${graphql.remaining}, ${try isoAt(graphql.reset * 1000)})`,
+    sql`DELETE FROM slopbot_installation_allowance_samples WHERE observed_at < ${oldest}`,
+  ])
+  return allowed
+}
+
+export effect function allowancesOf(installationIds: ReadonlyArray<number>) {
+  const allowed = new Map<number, number>()
+  for (const installationId of installationIds) {
+    const claims = observeAllowance(installationId) catch effect () => undefined
+    if (claims !== undefined) allowed.set(installationId, claims)
+  }
+  return allowed
+}
