@@ -1,6 +1,7 @@
-// spec/points/window.md, "A pull request that stops assembly is held for the run, at most twenty of them"; spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch"
+// spec/points/window.md, "A pull request that stops assembly is held for the run, at most twenty of them"; spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch"; spec/points/reviews.md, "A pull request closed by its own author credits no review"
 import { millisOf } from "@repo/platform/clock"
 import type { AttributionHold, HeldWorkUnit, SourceDecision, ValueInputsRead } from "@repo/ports/points"
+import { closedReviewsCredit } from "../../../gen/points__reviews.effect.vibe"
 import { valuePolicyAt } from "../../kernels/scoring/legacyV2.ts"
 import { reviewExclusionReason } from "../../kernels/scoring/reviewBody.ts"
 import type { Collection } from "../../collect/run/pipeline.vibe"
@@ -124,7 +125,8 @@ export function assemblyHoldsOf(holds: ReadonlyArray<AttributionHold>, sources: 
     if (!held.has(source.id)) continue
     const times = new Set([source.acceptedAt])
     const acceptedAt = millisOf(source.acceptedAt)
-    if (!source.externalPrize && Number.isFinite(acceptedAt)) {
+    const reviewMonths = source.merged !== undefined || (acceptedAt >= valuePolicyAt && closedReviewsCredit(source.author?.id ?? "", source.closedBy?.id ?? ""))
+    if (!source.externalPrize && reviewMonths && Number.isFinite(acceptedAt)) {
       for (const review of source.reviews) {
         const submitted = review.submittedAt === null ? -1 : millisOf(review.submittedAt)
         if (!Number.isFinite(submitted) || submitted < valuePolicyAt) continue

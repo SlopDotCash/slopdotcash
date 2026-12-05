@@ -2,6 +2,7 @@ import { assert, it } from "@effect/vitest"
 import type { ValueInputsRead } from "@repo/ports/points"
 import { AssemblyRefused, type Collection } from "../src/collect/run/pipeline.vibe"
 import type { ReviewRecord } from "../src/collect/merged/hydrate.vibe"
+import { importStatements } from "../src/publication/import.vibe"
 import { assemblyHeldIds, assemblyHoldLimitation, assembleHolding, assemblyHoldsOf, maxAssemblyHolds } from "../src/score/assemble/holds.vibe"
 import type { AttributionContext } from "../src/score/attribution/markers.vibe"
 import { scoreRatifications } from "../src/score/attribution/ratifications.vibe"
@@ -206,4 +207,37 @@ it.effect('A held pull request is listed with the month its qualifying review co
     { pullRequestId: "PR_7", repository: "SlopDotCash/slop", occurredAt: "2026-11-30T23:00:00.000Z" },
     { pullRequestId: "PR_7", repository: "SlopDotCash/slop", occurredAt: "2026-12-01T01:00:00.000Z" },
   ]))
+})
+
+it.effect('A held pull request closed by its own author is listed only with its close month, because its reviews credit nothing (spec/points/reviews.md, "A pull request closed by its own author credits no review")', () => effect {
+  const reviewer = { id: "U_reviewer", login: "reviewer", avatarUrl: "", url: "", kind: "User" }
+  const author = { id: "U_author", login: "author", avatarUrl: "", url: "", kind: "User" }
+  const listedHolds = assemblyHoldsOf([{ sourceId: "PR_8", limitations: [assemblyHoldLimitation] }], [
+    {
+      id: "PR_8",
+      repository: "SlopDotCash/slop",
+      number: 8,
+      url: url(8),
+      acceptedAt: "2026-12-01T01:00:00.000Z",
+      merged: undefined,
+      reviews: [{ id: "PRR_2", url: url(8), author: reviewer, state: "CHANGES_REQUESTED", submittedAt: "2026-11-30T23:00:00.000Z", body: "This change drops the retry bound the spec requires here.", inlineCommentCount: 1, commitId: null, traceUpload: false }],
+      author,
+      closedBy: author,
+      externalPrize: false,
+    } as unknown as CoverageSource,
+  ])
+  try Effect.try(() => assert.deepStrictEqual(listedHolds, [
+    { pullRequestId: "PR_8", repository: "SlopDotCash/slop", occurredAt: "2026-12-01T01:00:00.000Z" },
+  ]))
+})
+
+it.effect('The import stores held pull requests in statements within the D1 parameter cap (spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch")', () => effect {
+  const holds = Array.from({ length: 40 }, (_, index) => ({ pullRequestId: `PR_${index + 1}`, repository: "SlopDotCash/slop", occurredAt: "2026-11-30T23:00:00.000Z" }))
+  const statements = importStatements("digest", { schemaVersion: "", ruleVersion: "", generatedAt: "2026-12-05T00:00:00.000Z", coverage: [], revisions: [] }, holds)
+  const held = statements.filter((statement) => statement.text.includes("points_assembly_holds"))
+  try Effect.try(() => assert.deepStrictEqual({
+    statements: held.length,
+    withinCap: held.every((statement) => statement.params.length <= 90),
+    stored: held.flatMap((statement) => statement.params).filter((param) => typeof param === "string" && param.startsWith("PR_")).length,
+  }, { statements: 2, withinCap: true, stored: 40 }))
 })
