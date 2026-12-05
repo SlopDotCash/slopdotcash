@@ -319,6 +319,28 @@ describe("project CLI", () => {
       }),
     ).toBe(2);
 
+    for (const [flag, message] of [
+      ["--stage=", "--stage must not be empty."],
+      ["--identity-url=", "--identity-url must not be empty."],
+      ["--manifest=", "--manifest must not be empty."],
+    ] as const) {
+      const emptyFlag = createRecorder();
+      expect(
+        await runCli({
+          argv: ["verify-live", "--url", "https://example.invalid", flag, "--json"],
+          commands,
+          rootDir: templateRoot,
+          cwd: templateRoot,
+          io: emptyFlag.io,
+        }),
+      ).toBe(2);
+      expect(parseJson(emptyFlag.out())).toEqual({
+        ok: false,
+        command: "verify-live",
+        error: message,
+      });
+    }
+
     let identityAnswer: { readonly status: number; readonly body: unknown } = {
       status: 400,
       body: { error: "invalid_request", message: "Invalid authorization link" },
