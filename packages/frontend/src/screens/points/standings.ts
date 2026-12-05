@@ -159,9 +159,9 @@ export function standingHistory(journal: JournalRows, projectId?: string): Stand
     const bucket = credits.get(key) ?? { actorId: actor.id, period, earned: 0, credit: 0, requested: 0 };
     if (category === penalty) bucket.requested = exact(bucket.requested - amount);
     else if (countedAwardKeys.has(row.award.key)) bucket.earned = exact(bucket.earned + amount);
-    if (acceptedWork.has(category)) bucket.credit = exact(bucket.credit + amount);
+    if (acceptedWork.has(category) && countedAwardKeys.has(row.award.key)) bucket.credit = exact(bucket.credit + amount);
     credits.set(key, bucket);
-    if (amount !== 0) awards.set(actor.id, [...(awards.get(actor.id) ?? []), { occurredAt, amount }]);
+    if (amount !== 0 && (category === penalty || countedAwardKeys.has(row.award.key))) awards.set(actor.id, [...(awards.get(actor.id) ?? []), { occurredAt, amount }]);
   }
   const entries = new Map<string, StandingEntry>();
   for (const bucket of credits.values()) {

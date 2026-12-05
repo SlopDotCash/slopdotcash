@@ -70,4 +70,27 @@ describe("slop333 standings counted totals", () => {
     expect(monthPoints(revisions, "2026-11-15T00:00:00.000Z")).toEqual([["alice", 50]]);
     expect(monthPoints(revisions, "2026-12-15T00:00:00.000Z")).toEqual([["alice", 50]]);
   });
+  it("penalties are bounded by the counted credit, not by uncounted awards (spec/points/journal.md, \"Public totals are views of the latest revisions, with penalties bounded by the month's credit\")", () => {
+    const december = row("k-dec", "merged-pull-request", 50, { sourceId: "PR_31", workUnitId: "wu-dec", occurredAt: "2026-12-02T00:00:00.000Z" });
+    const suppressed = [
+      row("k-review", "substantive-review", 30, { sourceId: "PRR_1", sourceUrl: "https://github.com/SlopDotCash/slopdotcash/pull/1#pullrequestreview-1", workUnitId: "wu-r1", provisional: false }),
+      row("k-eval", "evaluated-contribution", 60, { sourceId: "eval-1", sourceUrl: "https://github.com/SlopDotCash/slopdotcash/pull/1#pullrequestreview-1", workUnitId: "wu-e1", provisional: false }),
+      row("k-pen", "slopbot-penalty", -80, { sourceId: "pen-1", workUnitId: "wu-p1" }),
+      december,
+    ];
+    expect(points(suppressed)).toEqual([["alice", 50]]);
+    expect(standingHistory({ generatedAt: at, revisions: suppressed } as unknown as JournalRows).members[0]?.awards.map((award) => award.amount)).toEqual([50, 60, -80]);
+    expect(points([
+      row("k-r1", "substantive-review", 30, { sourceId: "PRR_1", sourceUrl: "https://github.com/SlopDotCash/slopdotcash/pull/1#pullrequestreview-1", workUnitId: "wu-r1", provisional: false }),
+      row("k-r2", "substantive-review", 20, { sourceId: "PRR_2", sourceUrl: "https://github.com/SlopDotCash/slopdotcash/pull/1#pullrequestreview-2", workUnitId: "wu-r2", provisional: false }),
+      row("k-pen", "slopbot-penalty", -50, { sourceId: "pen-1", workUnitId: "wu-p1" }),
+      december,
+    ])).toEqual([["alice", 50]]);
+    expect(points([
+      row("k-m1", "merged-pull-request", 50, { sourceId: "PR_21", workUnitId: "wu-shared" }),
+      row("k-m2", "merged-pull-request", 50, { sourceId: "PR_22", workUnitId: "wu-shared" }),
+      row("k-pen", "slopbot-penalty", -80, { sourceId: "pen-1", workUnitId: "wu-p1" }),
+      december,
+    ])).toEqual([["alice", 50]]);
+  });
 });
