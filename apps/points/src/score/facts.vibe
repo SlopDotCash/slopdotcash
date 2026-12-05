@@ -466,7 +466,7 @@ export interface ScoredSnapshot extends Scoring {
   readonly paymentReviewBasisOmitted?: PaymentReviewBasisOmitted
 }
 
-export error FactsRefused { reason: string; sourceId: string }
+export error FactsRefused { reason: string; sourceId: string; pullRequestIds?: ReadonlyArray<string> }
 
 export interface ActorIndex {
   readonly of: (actor: Actor | null) => number

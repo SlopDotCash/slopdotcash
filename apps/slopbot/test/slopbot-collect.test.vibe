@@ -205,12 +205,12 @@ effect function digestThrough(world: Seeded, handler: Handler, negotiate: boolea
   }
 }
 
-effect function loadRetainedDecision(world: Seeded, source: NegotiatedSource, handler: Handler, digest: string) {
+effect function loadRetainedDecision(world: Seeded, source: NegotiatedSource, handler: Handler, digest: string, model = "gpt-6.1-sol") {
   const record = {
     schemaVersion: "slop-value-record:v1", projectId: "widgets", repository, repositoryNodeId: world.repositoryNodeId, repositoryDatabaseId: 7397,
     pullRequestNodeId: source.nodeId, pullRequestNumber: 5, headSha: source.head, mergeSha: source.merge, occurredAt: mergedAt, policySha: source.base,
     sourceDigest: digest, rubricVersion: valueRubricVersion, assessedAt: "2026-11-11T00:00:00Z", producerRevision: "c".repeat(40),
-    model: { provider: "surplus", requested: "gpt-6.1-sol", reported: "gpt-6.1-sol" }, supersedes: null, revisionReason: null,
+    model: { provider: "surplus", requested: model, reported: model }, supersedes: null, revisionReason: null,
     assessment: { status: "unresolved", tier: null, rationale: "No separate value evidence", dimensions: { alignment: "unknown", impact: "unknown", complexity: "unknown", verification: "unknown", maintenance: "unknown", overlap: "unknown" }, evidenceUrls: [], relatedPullRequests: [], limitations: ["Value not established"], reviews: [] },
   }
   const json = JSON.stringify(record)
@@ -225,7 +225,7 @@ effect function loadRetainedDecision(world: Seeded, source: NegotiatedSource, ha
   }
 }
 
-it.live("retained assessment reads bind the ordinary and negotiated evidence forms to their own source digests", () => effect {
+it.live('retained assessment reads bind the ordinary and negotiated evidence forms to their own source digests, and a record from an earlier route model stays readable (spec/slopbot/valueInference.md, "Admit at most three unresolved or non-free attempts for the same key")', () => effect {
   const world = try seeded()
   const source = try seededOmittedPatch(world)
   const ordinary = omittedPatchReads(world, source, false)
@@ -236,6 +236,8 @@ it.live("retained assessment reads bind the ordinary and negotiated evidence for
   try same(try loadRetainedDecision(world, source, ordinary, ordinaryDigest), "unresolved")
   try same(try loadRetainedDecision(world, source, negotiated, negotiatedDigest), "unresolved")
   try same(try loadRetainedDecision(world, source, ordinary, negotiatedDigest), "stale")
+  try same(try loadRetainedDecision(world, source, ordinary, ordinaryDigest, "claude-sonnet-5.5"), "unresolved")
+  try same(try loadRetainedDecision(world, source, ordinary, ordinaryDigest, "unknown-model"), ["ValueEvidenceRefused", "Current value record has invalid producer identity"])
 }, 90_000)
 
 const changedLineCount = 1_600

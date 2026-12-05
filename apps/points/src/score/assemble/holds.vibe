@@ -1,6 +1,8 @@
-// spec/points/window.md, "A pull request that stops assembly is held for the run, at most twenty of them"
+// spec/points/window.md, "A pull request that stops assembly is held for the run, at most twenty of them"; spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch"
 import type { AttributionHold, HeldWorkUnit, SourceDecision, ValueInputsRead } from "@repo/ports/points"
 import type { Collection } from "../../collect/run/pipeline.vibe"
+import type { AssemblyHold } from "../../client/snapshot/schema.vibe"
+import type { CoverageSource } from "./inputs.vibe"
 
 export const maxAssemblyHolds = 20
 export const assemblyHoldLimitation = "assembly-refused"
@@ -40,6 +42,7 @@ export function refusalText(error: unknown) {
     if (typeof key !== "string" || key === "stack") continue
     const value: unknown = Reflect.get(error, key)
     if (typeof value === "string" && value !== "") parts.push(value)
+    if (Array.isArray(value)) for (const item of value) if (typeof item === "string" && item !== "") parts.push(item)
   }
   const message: unknown = Reflect.get(error, "message")
   if (typeof message === "string" && message !== "" && !parts.includes(message)) parts.push(message)
@@ -56,6 +59,10 @@ export function refusalSources(error: unknown, collection: Collection) {
     if (id !== undefined) found.add(id)
   }
   return [...found].sort()
+}
+
+export function assemblyHeldIds(collection: Collection): ReadonlySet<string> {
+  return new Set(collection.value.attributionHolds.filter((hold) => hold.limitations.includes(assemblyHoldLimitation)).map((hold) => hold.sourceId))
 }
 
 function mentions(row: SourceDecision, held: ReadonlySet<string>) {
@@ -105,6 +112,14 @@ export function withAssemblyHolds(collection: Collection, refused: ReadonlySet<s
       heldWorkUnits: units,
     },
   }
+}
+
+export function assemblyHoldsOf(holds: ReadonlyArray<AttributionHold>, sources: ReadonlyArray<CoverageSource>): ReadonlyArray<AssemblyHold> {
+  const held = new Set(holds.filter((hold) => hold.limitations.includes(assemblyHoldLimitation)).map((hold) => hold.sourceId))
+  return sources
+    .filter((source) => held.has(source.id))
+    .map((source) => ({ pullRequestId: source.id, repository: source.repository, occurredAt: source.acceptedAt }))
+    .sort((left, right) => left.pullRequestId < right.pullRequestId ? -1 : left.pullRequestId > right.pullRequestId ? 1 : 0)
 }
 
 export effect function assembleHolding<A, E, R>(collection: Collection, run: (collection: Collection) => A!E!R) {

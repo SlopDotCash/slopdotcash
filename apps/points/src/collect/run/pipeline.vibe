@@ -32,7 +32,7 @@ import { type OpenRecords, openHydration, openRecords } from "./openFacts.vibe"
 
 export error CollectUsage { message: string }
 export error CollectDeferred { message: string }
-export error AssemblyRefused { message: string }
+export error AssemblyRefused { message: string; pullRequestIds?: ReadonlyArray<string> }
 
 export const collectUsage = "Usage: collect <registry.json> [--cutoff YYYY-MM-DDTHH:mm:ss.sssZ]"
 const exactInstant = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u

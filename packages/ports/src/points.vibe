@@ -11,6 +11,7 @@ export schema PointWeight {
 export schema ClosedMonthLedger {
   readonly sha256: string
   readonly weights: ReadonlyArray<PointWeight>
+  readonly held: ReadonlyArray<string>
 }
 
 export interface ProjectMonth {

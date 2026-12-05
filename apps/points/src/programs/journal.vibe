@@ -1,4 +1,4 @@
-// spec/points/payoutRecognition.md, "A finalized ordinary monthly vault payment earns recognition once per recipient, project and month"; spec/points/recovery.md, "Recovery requires both verified public copies from the requested environment"; spec/points/recovery.md, "Bootstrap starts an empty journal only when no public copy exists"; spec/points/publication.md, "A publisher stages a candidate without changing what readers see"; spec/points/publication.md, "Refusal and interruption leave the public history untouched"; spec/points/historicalImport.md, "Each import has its own hold and published rules stay prior until a release"; spec/points/publication.md, "An admissible candidate preserves every public record in exact order"; spec/points/protectedMonths.md, "A candidate holds every new revision that would change a protected project month"; spec/points/reverts.md, "A revert never rewrites a frozen month; it flags the reverted merge for its owner"
+// spec/points/payoutRecognition.md, "A finalized ordinary monthly vault payment earns recognition once per recipient, project and month"; spec/points/recovery.md, "Recovery requires both verified public copies from the requested environment"; spec/points/recovery.md, "Bootstrap starts an empty journal only when no public copy exists"; spec/points/publication.md, "A publisher stages a candidate without changing what readers see"; spec/points/publication.md, "Refusal and interruption leave the public history untouched"; spec/points/historicalImport.md, "Each import has its own hold and published rules stay prior until a release"; spec/points/publication.md, "An admissible candidate preserves every public record in exact order"; spec/points/protectedMonths.md, "A candidate holds every new revision that would change a protected project month"; spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch"; spec/points/reverts.md, "A revert never rewrites a frozen month; it flags the reverted merge for its owner"
 import { isoNow } from "@repo/platform/clock"
 import { d1Http, registryDatabases } from "@repo/platform/d1Http"
 import { journalText } from "../kernels/records/canonical.ts"
@@ -21,6 +21,7 @@ import { historicalHolds, publicationHeld } from "../historicalImport/hold.vibe"
 import { importJournal } from "../publication/import.vibe"
 import { publishable } from "../publication/publish.vibe"
 import { readSnapshotFile } from "../snapshot/files.vibe"
+import { AssemblyHold } from "../client/snapshot/schema.vibe"
 import { instantOf } from "../kernels/records/instants.ts"
 import { projectionFiles, readProjection, writeProjection } from "../publication/projections.vibe"
 import { origins, recoverPublished } from "../recovery/published.vibe"
@@ -38,6 +39,7 @@ schema CapturedRegistry { readonly schemaVersion: number; readonly projects: Rea
 
 const usage = "journal build <registry.json> <public data directory> <registry snapshot.json> [--online] [--bootstrap] [--environment production|staging] [--fresh-snapshot <sha256>] | journal import <public data directory> <registry.json> --current-origin https://slop.cash"
 const historyPath = "data/points/history.json"
+schema SnapshotHolds { readonly assemblyHolds?: ReadonlyArray<AssemblyHold> }
 const reviewHistoryPath = "data/accepted-review-history.json"
 const cyclesDirectory = "cycles"
 const buildDirectory = ".points-build"
@@ -216,7 +218,20 @@ effect function build(args: ReadonlyArray<string>) {
   try Console.log(`[points] ${projection.members.length} contributors; ${finished.journal.revisions.length} historical revisions; ${finished.held.length} held for owner review`)
 }
 
-effect function censusPhaseOf(directory: string, registryPath: string) {
+effect function heldAtAssembly(path: string, value: unknown) {
+  const listed = Schema.decodeUnknownEffect(SnapshotHolds)(value) catch effect () => {
+    throw new JournalInputInvalid({ path, message: `${path} lists assembly holds that are not readable` })
+  }
+  const holds: AssemblyHold[] = []
+  for (const hold of listed.assemblyHolds ?? []) {
+    const at = Date.parse(hold.occurredAt)
+    if (!Number.isFinite(at)) throw new JournalInputInvalid({ path, message: `${path} holds ${hold.pullRequestId} at an invalid time` })
+    holds.push({ ...hold, occurredAt: new Date(at).toISOString() })
+  }
+  return holds
+}
+
+effect function publishedSnapshot(directory: string, registryPath: string) {
   const files = try Path.Path
   const registry = try readRegistry(registryPath)
   const path = files.join(directory, "leaderboard.json")
@@ -228,7 +243,8 @@ effect function censusPhaseOf(directory: string, registryPath: string) {
     try Console.error(`[points] ${path} is not ready for publication: ${error.message}`)
     return undefined
   }
-  return (ready === undefined ? "Collecting" : "ReadyForPublication") satisfies CensusPhase
+  const censusPhase: CensusPhase = ready === undefined ? "Collecting" : "ReadyForPublication"
+  return { censusPhase, holds: try heldAtAssembly(path, value) }
 }
 
 effect function importInto(args: ReadonlyArray<string>) {
@@ -238,12 +254,14 @@ effect function importInto(args: ReadonlyArray<string>) {
   const candidate = try readProjection(directory)
   const current = try recoverPublished({ environment: "Production", bootstrap: false, wait: waitFor })
   if (current === null) throw new JournalInputInvalid({ path: origin, message: "Production Points history is unavailable" })
-  try publishable(current, candidate, { censusPhase: try censusPhaseOf(directory, registry), historicalHold: publicationHeld(try historicalHolds(current)) })
+  const snapshot = try publishedSnapshot(directory, registry)
+  try publishable(current, candidate, { censusPhase: snapshot.censusPhase, historicalHold: publicationHeld(try historicalHolds(current)) })
   const accountId = try Config.String("CLOUDFLARE_ACCOUNT_ID")
   const token = try Config.Redacted("CLOUDFLARE_API_TOKEN")
   provide d1Http({ accountId, databaseId: registryDatabases.production, token }) {
-    const imported = try importJournal(candidate, { wait: waitFor })
+    const imported = try importJournal(candidate, { wait: waitFor, holds: snapshot.holds })
     try Console.log(`[points] imported ${imported.revisions} revisions as batch ${imported.digest} on attempt ${imported.attempt}`)
+    if (snapshot.holds.length > 0) try Console.log(`[points] batch ${imported.digest} records ${snapshot.holds.length} pull request${snapshot.holds.length === 1 ? "" : "s"} held at assembly: ${snapshot.holds.map((hold) => hold.pullRequestId).join(", ")}`)
   }
 }
 

@@ -22931,7 +22931,7 @@
     },
     {
       "path": "spec/points/window.md",
-      "sha256": "cad3e22bea000aa2dc22fc0974e888657248126d68363b09fa0f414521eb969a",
+      "sha256": "ee8dad8689a552dd0dec17c23e91027bfc8bcca44a4b9dba09b913bf53834e48",
       "module": "points__window",
       "stories": [
         {
@@ -23028,8 +23028,21 @@
           ]
         },
         {
+          "heading": "Story: Publish one complete window with exact counts / The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch",
+          "line": 200,
+          "definitions": [
+            "assemblyHoldInMonth",
+            "lawUnheldNeverReported",
+            "lawHoldOutsideTheMonthNeverReported",
+            "lawHoldInsideTheMonthReported",
+            "occurredAtValues",
+            "monthFromValues",
+            "monthUntilValues"
+          ]
+        },
+        {
           "heading": "Story: Publish one complete window with exact counts / Simulation samples include duplicates and every exclusion",
-          "line": 186,
+          "line": 233,
           "definitions": [
             "base",
             "eValues",
@@ -29806,7 +29819,7 @@
     },
     {
       "path": "spec/settlement/monthly.md",
-      "sha256": "121335961b1909ffb76a476e6034e5e7c08011fa4607a24eae0f9ecce0761585",
+      "sha256": "0b5eae30053a849a6e662b10d8cd777e8fe922527022da10a8fafd5afef85ed6",
       "module": "settlement__monthly",
       "stories": [
         {
@@ -29815,19 +29828,19 @@
         },
         {
           "heading": "Story: Owners change amounts before the freeze, and cuts are public",
-          "line": 334
+          "line": 368
         },
         {
           "heading": "Story: Freeze exactly one execution snapshot",
-          "line": 455
+          "line": 489
         },
         {
           "heading": "Story: Create obligations only when the whole month is covered",
-          "line": 538
+          "line": 572
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact",
-          "line": 624
+          "line": 658
         }
       ],
       "rules": [
@@ -29922,8 +29935,21 @@
           ]
         },
         {
-          "heading": "Story: Propose one month once from accepted work / A month proposed neither in its window nor late gets no proposal",
+          "heading": "Story: Propose one month once from accepted work / A month waits while the newest collection held one of its pull requests at assembly",
           "line": 305,
+          "definitions": [
+            "holdReleaseSeconds",
+            "assemblyHoldWaits",
+            "ledgerCoverage",
+            "lawHeldLedgerNeverProposes",
+            "lawUnheldLedgerComplete",
+            "lawHoldsReleasedBeforeTheLatePathCloses",
+            "heldValues"
+          ]
+        },
+        {
+          "heading": "Story: Propose one month once from accepted work / A month proposed neither in its window nor late gets no proposal",
+          "line": 339,
           "definitions": [
             "skipReason",
             "proposalClosesAt",
@@ -29934,7 +29960,7 @@
         },
         {
           "heading": "Story: Owners change amounts before the freeze, and cuts are public / Only a current owner, steward or repository administrator changes another recipient's amount",
-          "line": 336,
+          "line": 370,
           "definitions": [
             "manages",
             "replaceShare",
@@ -29951,7 +29977,7 @@
         },
         {
           "heading": "Story: Owners change amounts before the freeze, and cuts are public / A change below the proposed amount is a public cut with a reason and one Inbox notice",
-          "line": 398,
+          "line": 432,
           "definitions": [
             "proposedFor",
             "cutWindowOpen",
@@ -29962,7 +29988,7 @@
         },
         {
           "heading": "Story: Owners change amounts before the freeze, and cuts are public / Turning the automatic default on never locks a cut with less than 24 hours of notice",
-          "line": 433,
+          "line": 467,
           "definitions": [
             "lateCutNoticeAt",
             "cutNoticeOutlastsCutoff",
@@ -29972,7 +29998,7 @@
         },
         {
           "heading": "Story: Freeze exactly one execution snapshot / The owner may finalize early; the coordinator freezes at the cutoff unless the default is off",
-          "line": 457,
+          "line": 491,
           "definitions": [
             "financialTermsSame",
             "cutNoticeElapsed",
@@ -29989,7 +30015,7 @@
         },
         {
           "heading": "Story: Freeze exactly one execution snapshot / A stored pledge in the vault that pays the month freezes it at the cutoff, never for a retired project",
-          "line": 505,
+          "line": 539,
           "definitions": [
             "canObservePledge",
             "observePledge",
@@ -30001,7 +30027,7 @@
         },
         {
           "heading": "Story: Create obligations only when the whole month is covered / Fresh finalized free funds must cover this month and every earlier unreserved obligation",
-          "line": 540,
+          "line": 574,
           "definitions": [
             "VaultObservation",
             "banFor",
@@ -30019,7 +30045,7 @@
         },
         {
           "heading": "Story: Create obligations only when the whole month is covered / A finalized award reserves an obligation and a ledger payment pays it",
-          "line": 581,
+          "line": 615,
           "definitions": [
             "AwardFact",
             "obligationFor",
@@ -30039,7 +30065,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / The allocation is conserved within the month's pool",
-          "line": 626,
+          "line": 660,
           "definitions": [
             "alwaysAllocationConserved",
             "proposedPhase",
@@ -30050,21 +30076,21 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Every cut keeps its reason bounds, its change and exactly one Inbox notice",
-          "line": 666,
+          "line": 700,
           "definitions": [
             "alwaysCutsRecorded"
           ]
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / The public cut list is exactly each contributor's latest change when that change is a cut",
-          "line": 681,
+          "line": 715,
           "definitions": [
             "alwaysPublicCutsCurrent"
           ]
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / A month with a cut freezes no earlier than 24 hours after the latest cut, unless its pledge freezes it at the cutoff",
-          "line": 691,
+          "line": 725,
           "definitions": [
             "alwaysAutomaticHonoursCutNotice",
             "alwaysFreezeAfterCutNotice",
@@ -30073,7 +30099,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Obligations follow the frozen shares exactly, excluding only banned accounts",
-          "line": 710,
+          "line": 744,
           "definitions": [
             "alwaysObligationsMatchShares",
             "alwaysEveryPayableShareAccounted",
@@ -30084,7 +30110,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Frozen amounts, recorded triggers and obligation progress never move backwards",
-          "line": 725,
+          "line": 759,
           "definitions": [
             "frozenPhase",
             "stepFrozenStable",
@@ -30099,7 +30125,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Proposals, changes, cuts, freezes, exclusions and payments are reachable",
-          "line": 762,
+          "line": 796,
           "definitions": [
             "sometimesWalletlessReserve",
             "sometimesCompleted",
@@ -30216,19 +30242,19 @@
         },
         {
           "target": "./monthlySettings.md",
-          "line": 440
+          "line": 474
         },
         {
           "target": "./monthPledges.md",
-          "line": 509
+          "line": 543
         },
         {
           "target": "./monthPledges.md",
-          "line": 548
+          "line": 582
         },
         {
           "target": "./octoberImport.md",
-          "line": 628
+          "line": 662
         }
       ]
     },
@@ -37022,7 +37048,7 @@
     },
     {
       "path": "spec/slopbot/readyLabel.md",
-      "sha256": "8e674a046f93d7302d65bc98373a66966f8cf68b3e4aab1f0f614d69dc9685fe",
+      "sha256": "8c00fb16b954625809e5312462077c2908d65b77269270acf0dc11d256557b6b",
       "module": "slopbot__readyLabel",
       "stories": [
         {
@@ -37218,7 +37244,7 @@
             "autoMergeAllowed",
             "autoMergeWillWrite",
             "lawAutoMergeSwitchOffNeverWrites",
-            "lawAutoMergeNeverTargetsMainOrDefault",
+            "lawAutoMergeNeverTargetsMain",
             "lawAutoMergeRequiresSlopbotFreshLabel",
             "lawAutoMergeRequiresWriteApprovalAndNoChangeRequest",
             "lawAutoMergeRequiresCleanAndNoGithubPaths",
@@ -38725,7 +38751,7 @@
     },
     {
       "path": "spec/slopbot/valueInference.md",
-      "sha256": "d914a28579f6ca3fa09177caaeddcf0c8e730666871117f5210aa765f3676e7c",
+      "sha256": "6874792ae89c23a69c17987d2f20408f019376823278fabfbedf2f6ea88875f2",
       "module": "slopbot__valueInference",
       "stories": [
         {
@@ -38738,11 +38764,11 @@
         },
         {
           "heading": "Story: Retain only a proposal the collected evidence supports",
-          "line": 298
+          "line": 304
         },
         {
           "heading": "Story: Publish under the current exact authority",
-          "line": 456
+          "line": 462
         }
       ],
       "rules": [
@@ -38841,7 +38867,7 @@
         },
         {
           "heading": "Story: Hold paid attempts until exact usage reconciles / Usage precedes retained output and explicit completion",
-          "line": 238,
+          "line": 244,
           "definitions": [
             "canSaveUsage",
             "saveUsage",
@@ -38859,7 +38885,7 @@
         },
         {
           "heading": "Story: Retain only a proposal the collected evidence supports / A proposal is retained only with an allowed band, review bands only for eligible reviews, and citations found in the collected evidence",
-          "line": 304,
+          "line": 310,
           "definitions": [
             "ProposalStatus",
             "ProposalTier",
@@ -38906,7 +38932,7 @@
         },
         {
           "heading": "Story: Publish under the current exact authority / A retained inference survives stale publication without another charge",
-          "line": 458,
+          "line": 464,
           "definitions": [
             "canCaptureFence",
             "captureFence",
@@ -38986,27 +39012,27 @@
         },
         {
           "target": "./spendAlerts.md",
-          "line": 151
+          "line": 157
         },
         {
           "target": "./spendAlerts.md",
-          "line": 248
+          "line": 254
         },
         {
           "target": "./assessmentInbox.md",
-          "line": 256
+          "line": 262
         },
         {
           "target": "./workUnits.md",
-          "line": 313
+          "line": 319
         },
         {
           "target": "../points/allocation.md",
-          "line": 331
+          "line": 337
         },
         {
           "target": "./workUnits.md",
-          "line": 338
+          "line": 344
         }
       ]
     },

@@ -516,7 +516,9 @@ standaloneIt.effect("Ready auto-merge obeys the switch, dry-run write guard, bas
   try same(Exit.isFailure(dryWriteExit), true)
 
   try same((try autoSkipReason((item) => { (item.pull.base as { ref: string }).ref = "main" })).includes("never merges into"), true)
-  try same((try autoSkipReason((item) => { (item.pull.base as { ref: string }).ref = "trunk" }, { defaultBranch: "trunk" })).includes("never merges into"), true)
+  const defaultIntegrationTarget = autoWorld([autoFixture()], { defaultBranch: "develop" })
+  try same((try runAuto(defaultIntegrationTarget))[0]?.action, "merged")
+  try same((try autoSkipReason((item) => { (item.pull.base as { ref: string }).ref = "main" }, { defaultBranch: "main", integrationBranch: "main" })).includes("never merges into"), true)
   try same(try autoSkipReason((item) => { (item.pull.base as { ref: string }).ref = "feature" }), "feature is not the project's registered integration branch")
   try same((try autoSkipReason(() => {}, { fail: (path) => (path.includes("/contents/") ? 404 : undefined) })).includes("could not be read (HTTP 404)"), true)
   try same(try autoSkipReason((item) => { (item.pull.base as { repo: { id: number } }).repo.id = 5 }), "its base is another repository")
