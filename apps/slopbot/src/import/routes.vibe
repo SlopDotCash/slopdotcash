@@ -68,7 +68,7 @@ function respond(status: number, body: unknown) {
 }
 
 function refused(row: RefusalRow) {
-  return respond(row.status, { error: row.error })
+  return json({ error: row.error }, row.status, row.headers)
 }
 
 interface Submission {

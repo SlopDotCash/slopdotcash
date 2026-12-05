@@ -2,6 +2,7 @@
 
 const jsonPrivateNoStore = { "cache-control": "private, no-store", "content-type": "application/json; charset=utf-8", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" } as const
 const jsonPrivateNoStorePlain = { "cache-control": "private, no-store", "content-type": "application/json" } as const
+const jsonPrivateNoStorePlainAllowPost = { "allow": "POST", "cache-control": "private, no-store", "content-type": "application/json" } as const
 const jsonNoStore = { "cache-control": "no-store", "content-type": "application/json; charset=utf-8", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" } as const
 const jsonPublicMaxAge60Allow = { "allow": "GET", "cache-control": "public, max-age=60", "content-type": "application/json; charset=utf-8", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" } as const
 const jsonUncachedPlain = { "content-type": "application/json" } as const
@@ -40,7 +41,7 @@ export const postSlopbotValueImport = {
   invalidRequest: { status: 400, error: "invalid_request", headers: jsonPrivateNoStorePlain },
   assessmentNotPublished: { status: 409, error: "assessment_not_published", headers: jsonPrivateNoStorePlain },
   otherMethods: {
-    methodNotAllowedPrivateNoStore: { status: 405, error: "method_not_allowed", headers: jsonPrivateNoStorePlain },
+    methodNotAllowedPrivateNoStore: { status: 405, error: "method_not_allowed", headers: jsonPrivateNoStorePlainAllowPost },
   },
 } as const
 
