@@ -197,6 +197,39 @@ pure val namedValues = Set(0, 1, 2, 20, 21)
 pure val heldCountValues = Set(0, 1, 19, 20)
 ```
 
+### The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch
+
+A snapshot whose assembly held pull requests lists each of them in
+`assemblyHolds`: its pull request ID, its repository and the time it counts,
+which is the time it merged or, for one closed without a merge, the time it
+closed. Every pull request with the limitation `assembly-refused` is listed,
+the joint members held with a named one included; an open pull request has
+no such time and is not listed. A snapshot with no held pull request carries
+no list. The Points import stores the list with the batch it records
+(`points_assembly_holds`, keyed by the batch digest and the pull request),
+and only when it records that batch, so a batch keeps exactly the holds of
+the collection it came from. The closed-month ledger reports the held pull
+requests of the newest batch whose repository belongs to the project and
+whose time falls in the month. Operator decision, 4 December 2026: a held
+pull request earns nothing in the collection that held it, and a stored
+monthly proposal can never be replaced, so the monthly proposal
+(spec/settlement/monthly.md) has to know which months a held pull request
+belongs to and wait for them; a hold outside the month never stops it.
+
+```quint
+pure def assemblyHoldInMonth(held: bool, occurredAt: int, monthFrom: int, monthUntil: int): bool =
+  held and monthFrom <= occurredAt and occurredAt < monthUntil
+pure def lawUnheldNeverReported(occurredAt: int, monthFrom: int, monthUntil: int): bool =
+  not(assemblyHoldInMonth(false, occurredAt, monthFrom, monthUntil))
+pure def lawHoldOutsideTheMonthNeverReported(occurredAt: int, monthFrom: int, monthUntil: int): bool =
+  (occurredAt < monthFrom or occurredAt >= monthUntil) implies not(assemblyHoldInMonth(true, occurredAt, monthFrom, monthUntil))
+pure def lawHoldInsideTheMonthReported(occurredAt: int, monthFrom: int, monthUntil: int): bool =
+  (monthFrom <= occurredAt and occurredAt < monthUntil) implies assemblyHoldInMonth(true, occurredAt, monthFrom, monthUntil)
+pure val occurredAtValues = Set(1793491199, 1793491200, 1796083199, 1796083200)
+pure val monthFromValues = Set(1793491200)
+pure val monthUntilValues = Set(1796083200)
+```
+
 ### Simulation samples include duplicates and every exclusion
 
 ```quint

@@ -1,4 +1,4 @@
-// spec/points/rewardWeights.md, "One month's weights follow the journal until settlement freezes them"; spec/points/rewardWeights.md, "A month's net weight is its accepted-work credit less its applied debits"; spec/points/rewardWeights.md, "Payout exclusions cover whole months and leave every other weight unchanged"
+// spec/points/rewardWeights.md, "One month's weights follow the journal until settlement freezes them"; spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch"; spec/points/rewardWeights.md, "A month's net weight is its accepted-work credit less its applied debits"; spec/points/rewardWeights.md, "Payout exclusions cover whole months and leave every other weight unchanged"
 import { isoNow } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { D1, RowMismatch, first, rows, sql } from "@repo/platform/d1"
@@ -14,6 +14,7 @@ import { exclusionsOf, monthWeights, periodOfCycle, projectionOf } from "./weigh
 export schema PayloadRow { readonly payload: string }
 schema CurrentBatchRow { readonly digest: string; readonly generated_at: string }
 schema CoveredRow { readonly covered: number }
+schema HeldRow { readonly pull_request_id: string }
 schema MonthlyReward { readonly rewardStartAt?: string }
 schema MonthlyRepositories { readonly reward?: MonthlyReward; readonly repositories: ReadonlyArray<RegistryRepository> }
 
@@ -35,14 +36,29 @@ export effect function currentPointsBatch() {
   return try first(CurrentBatchRow, sql`SELECT digest, generated_at FROM points_batches ORDER BY revision_count DESC, generated_at DESC, digest DESC LIMIT 1`)
 }
 
-effect function coversMonth(batch: string, repository: RegistryRepository, from: string, until: string) {
+effect function firstCountedAt(repository: RegistryRepository, from: string) {
   const countsFrom = repository.countsFrom
   if (countsFrom !== undefined && instantOf(countsFrom) === null) {
     throw new RowMismatch({ text: repository.id, issue: "the repository has an invalid counting period" })
   }
-  const firstCounted = countsFrom !== undefined && countsFrom > from ? countsFrom : from
+  return countsFrom !== undefined && countsFrom > from ? countsFrom : from
+}
+
+function identitiesOf(repository: RegistryRepository) {
+  return JSON.stringify([repository.id, ...(repository.aliases ?? [])])
+}
+
+effect function heldIn(batch: string, repository: RegistryRepository, from: string, until: string) {
+  const firstCounted = try firstCountedAt(repository, from)
+  if (firstCounted >= until) return []
+  const held = try rows(HeldRow, sql`SELECT pull_request_id FROM points_assembly_holds WHERE batch_digest = ${batch} AND lower(repository) IN (SELECT lower(value) FROM json_each(${identitiesOf(repository)})) AND occurred_at >= ${firstCounted} AND occurred_at < ${until}`)
+  return held.map((row) => row.pull_request_id)
+}
+
+effect function coversMonth(batch: string, repository: RegistryRepository, from: string, until: string) {
+  const firstCounted = try firstCountedAt(repository, from)
   if (firstCounted >= until) return true
-  const identities = JSON.stringify([repository.id, ...(repository.aliases ?? [])])
+  const identities = identitiesOf(repository)
   const coverage = try first(CoveredRow, sql`WITH RECURSIVE
     ranges(start_at, end_at) AS (
       SELECT json_extract(c.value, '$.from'), json_extract(c.value, '$.to')
@@ -86,12 +102,15 @@ export effect function closedLedger(month: ProjectMonth) {
   const revisions = []
   for (const row of stored) revisions.push(try revisionOf(row.payload))
   if ((try currentPointsBatch())?.digest !== batch.digest) return undefined
+  const held = new Set<string>()
+  for (const repository of manifest.repositories) for (const id of try heldIn(batch.digest, repository, opens, until)) held.add(id)
   const exclusions = try exclusionsOf(month.projectId, registered.manifest)
   const { ledger, logins } = try projectionOf(month.projectId, revisions, today)
   const weighted = try monthWeights(month.projectId, period, periodOf(today), exclusions, ledger)
   return {
     sha256: try sha256Hex(stored.map((row) => row.payload).join("\n")),
     weights: weighted.map((weight) => ({ githubId: String(weight.actor), login: logins.get(weight.actor) ?? "", points: weight.weight }) satisfies PointWeight),
+    held: [...held].sort(),
   }
 }
 
