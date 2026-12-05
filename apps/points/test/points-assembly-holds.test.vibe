@@ -148,6 +148,22 @@ it.effect('A ratification record that stops assembly is held instead of ending a
     }],
     reviews: [],
   } as unknown as ReviewRecord
+  const outside = {
+    id: "PR_2",
+    number: 2,
+    title: "Fixture",
+    url: "https://github.com/ada/other/pull/2",
+    body: "",
+    createdAt: "2026-12-01T00:00:00.000Z",
+    updatedAt: "2026-12-01T00:00:00.000Z",
+    lastEditedAt: null,
+    editor: null,
+    mergedAt: "2026-12-01T00:00:00.000Z",
+    headRefOid: headSha,
+    author: { id: "U_contributor", login: "contributor", kind: "User" },
+    comments: [],
+    reviews: [],
+  } as unknown as ReviewRecord
   const context = {
     registry: { byId: new Map([["ada/widgets", { id: "ada/widgets", projectId: "widgets", githubUrl: "https://github.com/ada/widgets" }]]), projectIds: ["widgets"] },
     policies: new Map(),
@@ -158,7 +174,7 @@ it.effect('A ratification record that stops assembly is held instead of ending a
     seen.push(held)
     const heldIds = assemblyHeldIds(held)
     provide webCrypto {
-      try scoreRatifications([ratified].filter((pull) => !heldIds.has(pull.id)), context, { verifyRunReceipts: true })
+      try scoreRatifications([ratified, outside].filter((pull) => !heldIds.has(pull.id)), context, { verifyRunReceipts: true })
     }
     return "snapshot"
   }
@@ -167,5 +183,5 @@ it.effect('A ratification record that stops assembly is held instead of ending a
     assembled: Exit.isSuccess(exit),
     runs: seen.length,
     holds: seen.at(-1)?.value.attributionHolds.map((hold) => hold.sourceId),
-  }, { assembled: true, runs: 2, holds: ["PR_1"] }))
+  }, { assembled: true, runs: 3, holds: ["PR_1", "PR_2"] }))
 })

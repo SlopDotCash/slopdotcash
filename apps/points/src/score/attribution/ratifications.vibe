@@ -119,7 +119,7 @@ export effect function scoreRatifications(pulls: ReadonlyArray<ReviewRecord>, co
   for (const pull of pulls) {
     const repository = repositoryIdFromUrl(context.registry, pull.url)
     const project = repository === undefined ? undefined : findRepository(context.registry, repository)?.projectId
-    if (project === undefined) throw refused("score record repository is not registered")
+    if (project === undefined) throw refused("score record repository is not registered", pull.id)
     const sources = pullRequestTextSources(pull)
     const sourceById = new Map(sources.map((source) => [source.id, source] as const))
     const associations = new Map(pull.comments.map((comment) => [comment.id, comment.authorAssociation] as const))
