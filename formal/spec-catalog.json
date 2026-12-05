@@ -33347,18 +33347,22 @@
     },
     {
       "path": "spec/settlement/reservedAwardsFeed.md",
-      "sha256": "03b093c68fdc8f2d75ad95c488b7ff9e4c7abe5513cb49bac03efa052f387a6f",
+      "sha256": "808b26a5de5e9435e635dfc5256a766e39403f337c1ad60330e984104b4b387f",
       "module": "settlement__reservedAwardsFeed",
       "stories": [
         {
           "heading": "Story: Remind contributors whose funded award is still reserved",
-          "line": 18
+          "line": 19
+        },
+        {
+          "heading": "Story: Tell each contributor once that an award waits on them",
+          "line": 117
         }
       ],
       "rules": [
         {
           "heading": "Story: Remind contributors whose funded award is still reserved / The feed opens only for the exact configured bearer secret and is otherwise not found",
-          "line": 24,
+          "line": 25,
           "definitions": [
             "FeedAnswer",
             "minimumTokenLength",
@@ -33372,7 +33376,7 @@
         },
         {
           "heading": "Story: Remind contributors whose funded award is still reserved / Each row names one account, project and network and what it still needs, and never an amount, address, award or month",
-          "line": 57,
+          "line": 58,
           "definitions": [
             "Need",
             "ReservedAward",
@@ -33392,17 +33396,49 @@
             "teamValues",
             "closedValues"
           ]
+        },
+        {
+          "heading": "Story: Tell each contributor once that an award waits on them / An award still waiting seven days after it was reserved gets one Inbox reminder, emailed only where activity consent holds",
+          "line": 124,
+          "definitions": [
+            "WaitingAward",
+            "reminderAfterDays",
+            "reminderDue",
+            "lawRemindedAwardNeverRemindedAgain",
+            "lawNoReminderInTheFirstWeek",
+            "lawStaffClosedAndBoundAwardsNeverReminded",
+            "waitingValues"
+          ]
+        },
+        {
+          "heading": "Story: Tell each contributor once that an award waits on them / The feed counts the listed awards whose contributor was never told and shows when each row was last reminded",
+          "line": 167,
+          "definitions": [
+            "untold",
+            "unnotifiedCount",
+            "lawReminderLeavesTheAwardTold",
+            "lawOnlyARecentAwardStaysUntold",
+            "waitingAwardsValues"
+          ]
         }
       ],
       "imports": [],
       "references": [
         {
           "target": "./paymentDispatch.md",
-          "line": 13
+          "line": 14
         },
         {
           "target": "./monthly.md",
-          "line": 14
+          "line": 15
+        },
+        {
+          "target": "../operations/paymentRun.md",
+          "line": 127
+        },
+        {
+          "target": "../operations/notifications.md",
+          "line": 142
         }
       ]
     },

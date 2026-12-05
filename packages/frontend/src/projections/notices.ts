@@ -40,7 +40,7 @@ const presentations: Readonly<Record<NotificationKind, (n: Notice) => NoticePres
   project_scan_failed: (n) => present(`${n.subject} scan failed`, "Open project"),
   project_installation_lost: (n) => present(`${n.subject}: reinstall Slopbot`, "Open project"),
   project_revision: projectRevision,
-  award_reserved: (n) => present(`${n.subject} award reserved`, "Open payouts"),
+  award_reserved: (n) => present(n.eventKey.startsWith("award-unclaimed:") ? `${n.subject} award waiting for you` : `${n.subject} award reserved`, "Open payouts"),
   payment_paid: (n) => present(`${n.subject} payment paid`, "Open payouts"),
   payout_held: (n) => present(`${n.subject} payout held`, "Open payouts"),
   wallet_changed: (n) => present(`${n.subject} wallet added`, "Review wallets"),
