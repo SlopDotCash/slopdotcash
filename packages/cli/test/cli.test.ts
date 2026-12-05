@@ -120,6 +120,18 @@ describe("project CLI", () => {
       ok: false,
       command: "status",
     });
+    for (const [argv, extra] of [
+      [["help", "status", "extra", "--json"], "extra"],
+      [["help", "status", "--bogus", "--json"], "--bogus"],
+    ] as const) {
+      const extraHelp = createRecorder();
+      expect(await runCli({ argv, commands, rootDir: templateRoot, cwd: templateRoot, io: extraHelp.io })).toBe(2);
+      expect(parseJson(extraHelp.out())).toEqual({
+        ok: false,
+        command: "help",
+        error: `Unexpected extra argument "${extra}". Usage: pnpm cli help [command]`,
+      });
+    }
 
     const failing = defineCommand({
       name: "boom",
