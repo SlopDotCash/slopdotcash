@@ -84,7 +84,7 @@ function ConsentControl({ runtime, account, payment, claim, onAccessLost, onRefr
     void consent.runPromiseExit(closeConsent());
     if (!claim) onRefresh();
   };
-  const sign = (offer: number) => void settle(claim ? authorize(reservedPayment(payment, claim), actor, offer) : claimAward(payment, account.wallets, actor, offer));
+  const sign = (offer: number) => void settle(claim ? authorize(reservedPayment(payment, claim), actor, offer) : claimAward(payment, actor, offer));
 
   if (notice)
     return (

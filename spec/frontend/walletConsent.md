@@ -105,9 +105,13 @@ pure def connectReply(c: Consent, request: int, walletAddress: str, by: int): Co
 When the account already has a different saved payout wallet, Account
 wallets asks whether to replace it ("Register" or "Keep saved"). Keeping the
 saved wallet ends the review with nothing changed; only an explicit
-confirmation continues. The payout consent dialog never registers or
-replaces a wallet, and its accepted post leaves the account's saved wallet as
-it was: a connected wallet, or a wallet account change, whose
+confirmation continues. The one exception is a claim ("Story: Claim a
+reserved award from one link"), which registers a wallet before it opens the
+payout consent dialog: it never replaces a confirmed address, and only an
+unconfirmed saved address of the award's family, which no vault pays, gives
+way to the claim's without that choice. The payout consent dialog never
+registers or replaces a wallet, and its accepted post leaves the account's
+saved wallet as it was: a connected wallet, or a wallet account change, whose
 address is not the claim's is refused ("Wrong address. Connect <claim>." or
 "The wallet account changed. Connect and review again.") and nothing is
 prepared, signed or posted for it (development `src/PayoutConsent.tsx`
@@ -363,12 +367,11 @@ pure def lawFirstWalletClaims(awardChain: W::WalletChain, wallets: List[Claimabl
 
 ### A claim signs the binding only for the address confirmed on the award's network
 
-Once registration answers, the claim opens the payout dialog for this award
-with the connected address as its claim only when the award's network has
-that address confirmed, and every rule of the payout dialog then holds. A
-failed or refused registration opens nothing, leaves the award reserved and
-keeps the dialog open to retry, and a retry does not register again a
-network that already confirmed the address.
+Once registration answers, the claim reads the registry again and opens the
+payout dialog for this award with the connected address as its claim only
+when the registry reports that address confirmed on the award's network, and
+every rule of the payout dialog then holds. A failed or refused registration
+opens nothing, leaves the award reserved and keeps the dialog open to retry.
 
 ```quint
 pure def claimReview(confirmedOnAward: str, walletAddress: str): str =
@@ -377,4 +380,25 @@ pure def lawClaimReviewsOnlyTheConfirmedAddress(confirmedOnAward: str, walletAdd
   claimReview(confirmedOnAward, walletAddress) != "" implies
     (claimReview(confirmedOnAward, walletAddress) == walletAddress and confirmedOnAward == walletAddress)
 pure val confirmedOnAwardValues = Set("", "w1", "w2")
+```
+
+### Each claim attempt starts from the registry, so a retry never registers a network that confirmed the address
+
+Every attempt reads the account's wallets from the registry before it
+connects a wallet, never the list Payouts showed when the dialog opened. It
+registers the connected address only on the networks of the award's family
+that do not already have that address confirmed. A retry after a step failed
+or was refused therefore asks for no possession signature on a network an
+earlier attempt confirmed, and a wallet account switched between attempts
+meets the address those attempts confirmed ("Wrong address. Connect
+<address>.").
+
+```quint
+pure def claimRegisters(awardChain: W::WalletChain, wallets: List[ClaimableWallet], walletAddress: str,
+  chain: W::WalletChain): bool =
+  sameFamily(chain, awardChain) and not(wallets.some(w => w.chain == chain and w.confirmed and w.address == walletAddress))
+pure def lawRetryRegistersNoConfirmedNetwork(awardChain: W::WalletChain, wallets: List[ClaimableWallet], walletAddress: str,
+  held: ClaimableWallet): bool =
+  (wallets.includes(held) and held.confirmed and held.address == walletAddress)
+    implies not(claimRegisters(awardChain, wallets, walletAddress, held.chain))
 ```
