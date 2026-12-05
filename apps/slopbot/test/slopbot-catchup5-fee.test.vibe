@@ -200,14 +200,14 @@ effect function wantedIssue(labelledAt: number) {
   })
 }
 
-effect function busyIssue(events: ReadonlyArray<{ readonly event: string, readonly label: string, readonly at: number }>) {
+effect function busyIssue(events: ReadonlyArray<{ readonly event: string, readonly label: string, readonly at: number }>, fullName: string = repo, requested: number | undefined = undefined) {
   const { fees } = try FeeWorld
   const world = fees.fake.world
   return try Effect.try(() => {
-    const number = world.addIssue({ repo, author: "ada", title: "Busy wanted issue" })
-    const issue = world.item(repo, number)
-    world.addLabel(repo, { name: "slop-wanted" })
-    world.addLabel(repo, { name: "triage" })
+    const number = world.addIssue({ repo: fullName, author: "ada", title: "Busy wanted issue", number: requested })
+    const issue = world.item(fullName, number)
+    world.addLabel(fullName, { name: "slop-wanted" })
+    world.addLabel(fullName, { name: "triage" })
     for (const entry of events) {
       world.record(issue, entry.event, world.account("ada"), { label: { name: entry.label } })
       const recorded = issue.timeline[issue.timeline.length - 1]
@@ -543,19 +543,28 @@ layer(World, { timeout: "240 seconds" })((it) => {
     const filler = Array.from({ length: 100 }, (_, index) => ({ event: "labeled", label: "triage", at: wantedAt - (100 - index) * 1000 }))
     const busy = try busyIssue([...filler, { event: "labeled", label: "slop-wanted", at: wantedAt }])
     const removed = try busyIssue([{ event: "labeled", label: "slop-wanted", at: wantedAt - 101 * 1000 }, ...filler, { event: "unlabeled", label: "slop-wanted", at: wantedAt }])
+    const { fees } = try FeeWorld
+    try Effect.try(() => { if (fees.fake.world.findRepo("ada/other") === undefined) fees.fake.world.addRepo({ id: 8402, owner: "ada", name: "other" }) })
+    const cross = try busyIssue([...filler, { event: "labeled", label: "slop-wanted", at: wantedAt }], "ada/other", 999)
     const invited = try opened("Wanted work on a busy issue", t0 - 1000, `Closes #${busy}`)
     const uninvited = try opened("Wanted label removed on a busy issue", t0 - 1000, `Closes #${removed}`)
-    for (const number of [invited, uninvited]) try gated(number, t0)
-    for (const number of [invited, uninvited]) try paidBy(number, t0 + 1000)
-    for (const number of [invited, uninvited]) try refreshed(number, t0 + 3000)
-    for (const number of [invited, uninvited]) try closed(number, t0 + 4000, false)
-    for (const number of [invited, uninvited]) try refreshed(number, t0 + 4000 + 7 * day)
+    const besideCross = try opened("Wanted work beside a busy issue in another repository", t0 - 1000, `Closes ada/other#${cross} Closes #${busy}`)
+    const crossOnly = try opened("Only a busy issue in another repository", t0 - 1000, `Closes ada/other#${cross}`)
+    for (const number of [invited, uninvited, besideCross, crossOnly]) try gated(number, t0)
+    for (const number of [invited, uninvited, besideCross, crossOnly]) try paidBy(number, t0 + 1000)
+    for (const number of [invited, uninvited, besideCross, crossOnly]) try refreshed(number, t0 + 3000)
+    for (const number of [invited, uninvited, besideCross, crossOnly]) try closed(number, t0 + 4000, false)
+    for (const number of [invited, uninvited, besideCross, crossOnly]) try refreshed(number, t0 + 4000 + 7 * day)
     try same({
       invited: { item: (try seen(invited)).item?.outcome ?? null, gate: (try gateOf(invited))?.reason ?? null },
       uninvited: { item: (try seen(uninvited)).item?.outcome ?? null, gate: (try gateOf(uninvited))?.reason ?? null },
+      besideCross: { item: (try seen(besideCross)).item?.outcome ?? null, gate: (try gateOf(besideCross))?.reason ?? null },
+      crossOnly: { item: (try seen(crossOnly)).item?.outcome ?? null, gate: (try gateOf(crossOnly))?.reason ?? null },
     }, {
       invited: { item: "refund_due", gate: "refund_due: wanted" },
       uninvited: { item: "kept_due", gate: "kept_due: closed" },
+      besideCross: { item: "refund_due", gate: "refund_due: wanted" },
+      crossOnly: { item: "kept_due", gate: "kept_due: closed" },
     })
   })
   it.effect('A pull request that names an open Slop wanted item of its own project and repository is invited work, and an item of another repository or project, one added after the opening, one done or withdrawn before it, or a number that names no item is not (spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row"; spec/backend/wantedItems.md, "The public list serves a project\'s open items, newest first, at most 50")', () => effect {
