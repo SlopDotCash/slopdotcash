@@ -1,7 +1,7 @@
 // spec/backend/email.md, "A verification request records the requested consent and is idempotent per request key"; spec/backend/email.md, "Consent changes are compare-and-set and enabling binds the exact destination version"; spec/backend/email.md, "Unsubscribe withdraws both categories only for the destination version its token was issued for"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
 import { type EmailView, emailConsent, emailPreference, emailVerification } from "@repo/backend/client"
 import { randomToken } from "@repo/platform/crypto"
-import { type CallFailure, call } from "../../platform/api.vibe"
+import { type CallFailure, call, retryAfterText } from "../../platform/api.vibe"
 import { BrowserSession, type Lifetime } from "../../session/browserSession.vibe"
 import { Session, actorNumber } from "../../session/session.vibe"
 
@@ -78,8 +78,7 @@ function statusOf(failure: CallFailure): number {
 function retryText(failure: CallFailure): string {
   const retryAfter = failure._tag === "Refused" ? failure.fields.retryAfter : undefined
   if (typeof retryAfter !== "number" || !Number.isFinite(retryAfter) || retryAfter <= 0) return emailMessages.rateLimited
-  const seconds = Math.ceil(retryAfter)
-  return `Try again in ${seconds < 60 ? `${seconds} seconds` : `${Math.ceil(seconds / 60)} minutes`}.`
+  return retryAfterText(retryAfter)
 }
 
 function halted(failure: CallFailure, refused: string): Halted {
