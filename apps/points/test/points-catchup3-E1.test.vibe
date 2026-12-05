@@ -21,10 +21,21 @@ effect function same(actual: unknown, expected: unknown) {
 
 const missing = { status: "missing", history: [], latestDigest: null, implementationActorNodeIds: [] }
 
+function mismatched(sourceId: string, recordedFor: string) {
+  return {
+    status: "assessed",
+    history: [],
+    latestDigest: "f".repeat(64),
+    implementationActorNodeIds: [],
+    record: { pullRequestNodeId: recordedFor, repository, headSha: "0".repeat(40), occurredAt: "2026-11-01T00:00:00.000Z", rubricVersion: "v1", model: { reported: "test" }, assessment: { tier: "small", rationale: "Recorded for another pull request.", reviews: [] } },
+  }
+}
+
 interface Attempt {
   readonly name: string
   readonly outage?: boolean
   readonly unboundHold?: boolean
+  readonly mismatchedDecisions?: boolean
   readonly deadlineMs?: number
   readonly registryPath?: string
   readonly registryOrigin?: string
@@ -44,12 +55,12 @@ function layers(world: Seeded, attempt: Attempt, asked: Asked) {
       asked.census.push(census)
       if (attempt.outage === true) throw new ValueFeedUnavailable({ message: "The hosted value feed is unavailable" })
       return {
-        valueDecisions: census.value.map((outcome) => ({ sourceId: outcome.id, decision: missing })),
+        valueDecisions: census.value.map((outcome, index) => ({ sourceId: outcome.id, decision: attempt.mismatchedDecisions === true && index < 2 ? mismatched(outcome.id, index === 0 ? `${outcome.id}_elsewhere` : outcome.id) : missing })),
         jointValueDecisions: [],
         valueActors: [],
         retainedCommitCredits: [],
         attributionHolds: [],
-        heldWorkUnits: attempt.unboundHold === true ? [{ recordDigest: "0".repeat(64), sourceNodeIds: census.value.slice(0, 1).map((outcome) => outcome.id), unavailableNodeIds: [] }] : [],
+        heldWorkUnits: attempt.unboundHold === true ? [{ recordDigest: "0".repeat(64), sourceNodeIds: ["PR_not_collected"], unavailableNodeIds: [] }] : [],
       }
     },
   })
@@ -89,7 +100,7 @@ effect function collectOnce(world: Seeded, directory: string, attempt: Attempt, 
   return { outcome: failed === undefined ? "Published" : failed.tag, message: failed?.message, written, bytes }
 }
 
-it.live('Collect merged work end to end through the ValueInputs port (spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/census.md, "Only a complete census is ready for publication"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget")', () => effect {
+it.live('Collect merged work end to end through the ValueInputs port (spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/window.md, "A pull request that stops assembly is held for the run, at most twenty of them"; spec/points/census.md, "Only a complete census is ready for publication"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget")', () => effect {
   const world = try Effect.try(() => seeded())
   provide Layer.mergeAll(NodeServices.layer, Layer.provide(systemGit, NodeServices.layer), webCrypto, scoringInputs(world)) {
   const fs = try FileSystem.FileSystem
@@ -102,13 +113,16 @@ it.live('Collect merged work end to end through the ValueInputs port (spec/point
     const outage = try collectOnce(world, directory, { name: "outage", outage: true }, asked)
     const deferred = try collectOnce(world, directory, { name: "deferred", deadlineMs: 1 }, asked)
     const refused = try collectOnce(world, directory, { name: "refused", unboundHold: true }, asked)
+    const held = try collectOnce(world, directory, { name: "held", mismatchedDecisions: true }, asked)
     const published = try collectOnce(world, directory, { name: "published" }, asked)
+    const creditedPulls = (raw: unknown) => ((raw as { readonly ledger: ReadonlyArray<{ readonly category: string; readonly source: { readonly id: string } }> } | undefined)?.ledger ?? []).filter((event) => event.category === "merged-pull-request").map((event) => event.source.id).sort()
     const collection = asked.collections.at(-1)
     const censuses = collection?.work.collections.flatMap((repository) => [repository.open.census.issues.census, repository.open.census.pullRequests.census]) ?? []
     const ids = (outcomes: ValueCensus["value"]) => outcomes.map((outcome) => outcome.id).sort()
     try same({
       outcomes: [outage, deferred, refused].map(({ outcome, written }) => ({ outcome, written })),
       refusedReason: refused.message,
+      held: { outcome: held.outcome, written: held.written, credited: creditedPulls(asked.assembled.at(-2)), published: creditedPulls(asked.assembled.at(-1)) },
       published: { outcome: published.outcome, written: published.written, bytes: `${JSON.stringify(asked.assembled.at(-1))}\n` === published.bytes },
       asked: { loads: asked.census.length, assemblies: asked.collections.length },
       value: asked.census.map((census) => ({ value: ids(census.value), attribution: ids(census.attribution) })).at(-1),
@@ -122,8 +136,9 @@ it.live('Collect merged work end to end through the ValueInputs port (spec/point
         { outcome: "AssemblyRefused", written: false },
       ],
       refusedReason: "Held source must bind its unresolved joint history decision",
+      held: { outcome: "Published", written: true, credited: [world.ids.paired, world.ids.paired], published: [world.ids.paired, world.ids.paired, world.ids.stacked, world.ids.bulk].sort() },
       published: { outcome: "Published", written: true, bytes: true },
-      asked: { loads: 4, assemblies: 2 },
+      asked: { loads: 5, assemblies: 3 },
       value: { value: [world.ids.paired, world.ids.stacked, world.ids.bulk, world.ids.closed].sort(), attribution: [world.ids.paired, world.ids.stacked, world.ids.bulk].sort() },
       censuses: [{ phase: "ReadyForPublication", totalCount: 0, items: 0 }, { phase: "ReadyForPublication", totalCount: 0, items: 0 }],
       counts: { unavailableSources: 0, unavailableMergedPullRequests: 0, heldWorkUnits: 0, mergedPullRequests: 3, detailedMergedPullRequests: 3, closedIssues: 0, detailedClosedIssues: 0, resolvedIssues: 0, openIssues: 0, openPullRequests: 0 },
