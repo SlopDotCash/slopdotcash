@@ -253,9 +253,10 @@ describe("project CLI", () => {
       };
       const first = await fingerprintOf();
       fs.writeFileSync(path.join(readsDir, "ignored.txt"), "ignored-v2\n");
-      expect(await fingerprintOf()).not.toBe(first);
+      const second = await fingerprintOf();
+      expect(second).not.toBe(first);
       fs.writeFileSync(path.join(readsDir, "visible.txt"), "visible-v2\n");
-      expect(await fingerprintOf()).not.toBe(first);
+      expect(await fingerprintOf()).not.toBe(second);
     } finally {
       fs.rmSync(named, { recursive: true, force: true });
       fs.rmSync(readsDir, { recursive: true, force: true });
