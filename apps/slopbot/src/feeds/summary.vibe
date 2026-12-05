@@ -1,7 +1,7 @@
 // spec/slopbot/publicFeeds.md, "The per-repository summary counts reviewed, blocked, labeled, closed, reopened and appealed items from D1 only"
 import { isoNow, millisOf } from "@repo/platform/clock"
 import { D1, decoded, sql } from "@repo/platform/d1"
-import { handleRaw, json } from "@repo/platform/http"
+import { answered, handleRaw, json } from "@repo/platform/http"
 import { cacheControl } from "@repo/platform/route"
 import type { ItemActivity } from "../../gen/slopbot__publicFeeds.ts"
 import { listedInSummary, summarize } from "../../gen/slopbot__publicFeeds.effect.vibe"
@@ -101,7 +101,10 @@ effect function methodRefused() {
   return json({ error: refusal.error }, refusal.status, refusalHeaders(refusal.headers))
 }
 
+const extraDisallowedSummaryMethods = ["PATCH", "OPTIONS"] as const
+
 export const summaryRoutes = Layer.mergeAll(
   handleRaw(summary, () => summaryAnswer()),
   ...otherSummaryMethods.map((descriptor) => handleRaw(descriptor, () => methodRefused())),
+  HttpRouter.addAll(extraDisallowedSummaryMethods.map((method) => HttpRouter.route(method, summary.path, answered(methodRefused())))),
 )
