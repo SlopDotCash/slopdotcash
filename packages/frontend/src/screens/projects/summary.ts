@@ -187,13 +187,20 @@ export function wantedReadOf(project: Pick<ShownProject, "id" | "status" | "reco
   return { read, issues: wantedListed(read).flatMap(({ url }) => byUrl.get(url) ?? []) };
 }
 
-/** The project as its reward summary may show it: an unfunded pool's cap reads as zero. @throws {never} */
+/** @throws {RangeError} */
+function withMonthAmount(project: ShownProject, funding: PoolFunding): ShownProject {
+  const month = fromAmount(funding.facts.amount);
+  return { ...project, reward: { ...project.reward, monthlyCapMinor: month, monthlyCapDisplay: formatRewardMinor(month, project.rewardAsset), cycleCaps: [] } };
+}
+
+/** The project as its reward summary may show it: a funded pool keeps this month's amount, an unfunded pool's cap reads as zero. @throws {RangeError} */
 function shownReward(project: ShownProject, funding: PoolFunding): ShownProject {
   const zeroed = zeroedPoolCap(
     { monthlyPool: project.reward.kind === "monthly-pool", monthlyCapMinor: project.reward.monthlyCapMinor, hasCycleCaps: project.reward.cycleCaps.length > 0, assetKind: project.rewardAsset?.kind },
     funding,
   );
-  return zeroed === undefined ? project : { ...project, reward: { ...project.reward, ...zeroed, cycleCaps: [] } };
+  if (zeroed !== undefined) return { ...project, reward: { ...project.reward, ...zeroed, cycleCaps: [] } };
+  return funding.display === "PoolFunded" && project.reward.kind === "monthly-pool" ? withMonthAmount(project, funding) : project;
 }
 
 /** The owner's honor-system facts this month, from the project's recorded paying vaults and the cached vault reads. @throws {never} */
@@ -201,11 +208,10 @@ export function projectPromiseOf({ project, funding, read, networkPays }: { proj
   return projectPromise({ pool: funding.facts, honorSystem: project.reward.honorSystem === true, deployments: project.deployments, vaults: read.vaults ?? [], networkPays });
 }
 
-/** The project as its reward line shows it: a promised month keeps this month's amount, an unfunded pool otherwise reads as zero. @throws {RangeError} */
+/** The project as its reward line shows it: a funded or promised month keeps this month's amount, an unfunded pool otherwise reads as zero. @throws {RangeError} */
 export function shownPool(project: ShownProject, funding: PoolFunding, promise: PromiseFacts): ShownProject {
   if (promiseWarning(promise) === "NoPromise") return shownReward(project, funding);
-  const month = fromAmount(funding.facts.amount);
-  return { ...project, reward: { ...project.reward, monthlyCapMinor: month, monthlyCapDisplay: formatRewardMinor(month, project.rewardAsset), cycleCaps: [] } };
+  return withMonthAmount(project, funding);
 }
 
 /** The repository the prompt names: its current path after a transfer. @throws {never} */
