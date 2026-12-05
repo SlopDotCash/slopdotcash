@@ -256,6 +256,45 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
     }))
   })
 
+  it.effect('A revert of a revert restores recorded credit that an earlier snapshot zeroed while its month is open (spec/points/reverts.md, "A merge that an effective revert reverts is reverted, and a revert of a revert restores it"; spec/points/journal.md, "A recorded award follows the latest complete snapshot score")', () => effect {
+    const history = try promise(() => historyText())
+    const file = try promise(() => snapshotFile())
+    const repositories = repositoriesOf(registry, {})
+    const snapshot = try decodeSnapshot(file.value)
+    const digest = try sha256Hex(file.text)
+    const store = try openStore(history, null, [])
+    try applySnapshots(store, repositories, [{ snapshot, digest }], recordedAt)
+    const victim = [...store.latest.values()].find((entry: Row) => entry.sourceDigest === digest && entry.award.category === "merged-pull-request" && entry.award.amount > 0 &&
+      entry.award.occurredAt >= snapshot.window.from && entry.award.occurredAt < snapshot.window.to)
+    const source = snapshot.ledger.find((event) => event.source.id === victim?.award.sourceId)
+    const baselineAmount = store.latest.get(victim?.award.key ?? "")?.award.amount
+    const reverted: LeaderboardSnapshot = {
+      ...snapshot,
+      generatedAt: "2026-10-02T00:00:00.000Z",
+      ledger: snapshot.ledger.filter((event) => pullPath(event.source.url) !== pullPath(source?.source.url ?? "")),
+      valueAssessmentCoverage: [{ pullRequestId: source?.source.id ?? "", repository: source?.repository ?? "", pullRequestNumber: source?.source.number ?? 0, status: "reverted", recordDigest: null, revertedBy: 9999 }],
+    }
+    const revertedDigest = try sha256Hex(JSON.stringify(reverted))
+    try applySnapshots(store, repositories, [{ snapshot: reverted, digest: revertedDigest }], recordedAt)
+    const zeroedAmount = store.latest.get(victim?.award.key ?? "")?.award.amount
+    const restored: LeaderboardSnapshot = { ...snapshot, generatedAt: "2026-10-03T00:00:00.000Z" }
+    const restoredDigest = try sha256Hex(JSON.stringify(restored))
+    try applySnapshots(store, repositories, [{ snapshot: restored, digest: restoredDigest }], recordedAt)
+    try Effect.try(() => assert.deepStrictEqual({
+      found: victim !== undefined && source !== undefined,
+      baselineAmount,
+      zeroedAmount,
+      restoredAmount: store.latest.get(victim?.award.key ?? "")?.award.amount,
+      heldReasons: store.held.filter((held) => held.subject === victim?.award.key || held.subject.endsWith(victim?.award.sourceId ?? "\u0000")).map((held) => `${held.subject} ${held.reason}`),
+    }, {
+      found: true,
+      baselineAmount: victim?.award.amount,
+      zeroedAmount: 0,
+      restoredAmount: victim?.award.amount,
+      heldReasons: [],
+    }))
+  })
+
   it.effect(`A joint member whose sibling merge is reverted keeps its own accepted-merge credit (spec/points/reverts.md, "A reverted merge and every revert earn no merge credit"; spec/points/scoringPolicy.md, "A joint member that a sibling's ratification withholds keeps the accepted-merge minimum")`, () => effect {
     const merges = try jointCredit()
     try Effect.try(() => assert.deepStrictEqual({

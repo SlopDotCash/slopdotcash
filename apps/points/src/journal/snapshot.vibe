@@ -536,7 +536,7 @@ effect function creditUnitGroup(store: Store, repositories: Repositories, snapsh
       if (sharesDiffer(prior.shares, members, opened.names.actorIds)) hold(store, { subject: unit, reason: "a recorded unit's shares change only through complete changed-line evidence", digest })
       return []
     }
-    if (members.some(({ award }) => award.provisional)) {
+    if (prior.amount > 0 && members.some(({ award }) => award.provisional)) {
       hold(store, { subject: unit, reason: "a unit value changes only through a scored assessment or ratification", digest })
       return []
     }
