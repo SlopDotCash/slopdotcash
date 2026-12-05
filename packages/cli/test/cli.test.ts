@@ -430,4 +430,16 @@ describe("project CLI", () => {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
+
+  test("test-fingerprint refuses an empty package directory instead of answering for the root package", async () => {
+    for (const dir of ["", " "]) {
+      const recorder = createRecorder();
+      expect(await runCli({ argv: ["test-fingerprint", dir, "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: recorder.io })).toBe(2);
+      expect(parseJson(recorder.out())).toEqual({
+        ok: false,
+        command: "test-fingerprint",
+        error: "Name one package directory, such as apps/points or .",
+      });
+    }
+  });
 });

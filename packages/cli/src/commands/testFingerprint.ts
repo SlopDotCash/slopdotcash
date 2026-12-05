@@ -46,7 +46,7 @@ export const testFingerprintCommand = defineCommand({
   usage: "pnpm cli test-fingerprint <package directory> [--json]",
   run: ({ positionals }, ctx) => {
     const [dir] = positionals;
-    if (dir === undefined || positionals.length !== 1) return { ok: false, message: "Name one package directory, such as apps/points or .", exitCode: 2 };
+    if (dir === undefined || dir.trim() === "" || positionals.length !== 1) return { ok: false, message: "Name one package directory, such as apps/points or .", exitCode: 2 };
     const root = path.resolve(ctx.rootDir, dir);
     const manifestPath = path.join(root, "package.json");
     if (!fs.existsSync(manifestPath)) return { ok: false, message: `${dir} has no package.json.`, exitCode: 2 };
