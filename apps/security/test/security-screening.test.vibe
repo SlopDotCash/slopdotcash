@@ -19,7 +19,7 @@ import { SECURITY_DEFAULT_EXCLUSIONS } from "../src/program/exclusions.ts"
 import { reportingProgramsLive } from "../src/receipt/program.vibe"
 import { screeningRoutes } from "../src/screening/routes.vibe"
 import { screeningAt } from "../src/screening/store.vibe"
-import { type World, digest, maintainer, origin, request, rows, started as startedWorld } from "./support/intake/harness.ts"
+import { type World, admissions, digest, maintainer, origin, request, rows, started as startedWorld } from "./support/intake/harness.ts"
 
 type WebHandler = (request: globalThis.Request, context: Context.Context<Execution>) => Promise<globalThis.Response>
 
@@ -27,6 +27,7 @@ interface Answer {
   readonly status: number
   readonly cache: string | null
   readonly robots: string | null
+  readonly retryAfter: string | null
   readonly body: unknown
 }
 
@@ -148,7 +149,7 @@ async function posted(screened: Screened.Shape, handler: WebHandler, path: strin
   const execution: ExecutionContext = { waitUntil: (work) => { screened.pending.push(work) } }
   const headers = { cookie, "x-slop-expected-github-id": as, "content-type": "application/json", origin }
   const response = await handler(new WorkerRequest(`${origin}${path}`, { method: "POST", headers, body: JSON.stringify(body) }) as unknown as globalThis.Request, Context.make(Execution, { context: execution }))
-  return { status: response.status, cache: response.headers.get("cache-control"), robots: response.headers.get("x-robots-tag"), body: await response.json() as unknown }
+  return { status: response.status, cache: response.headers.get("cache-control"), robots: response.headers.get("x-robots-tag"), retryAfter: response.headers.get("retry-after"), body: await response.json() as unknown }
 }
 
 async function drained(pending: Array<Promise<unknown>>): Promise<void> {
@@ -562,5 +563,28 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
 
   it.effect('Screening and the automatic assessment receive Slop\'s ten "does not qualify" lines followed by the owner\'s lines of the receipt revision, a paused program\'s lines included, and a receipt without a scope receives none (spec/security/reportNotices.md, "Story: Exclusions inform advice without deciding"; spec/security/reportNotices.md, "The receipt-time exclusion context reaches screening, assessment and appeal triage"; spec/security/terms.md, "Exclusions are frozen with the terms and stay advice"; spec/security/screening.md, "The fixed private route treats missing and partial provider evidence as unavailable"; spec/security/journey.md, "Screening, human routing review and owner notification use the live records")', () => effect {
     try exclusionsSent(try Screened)
+  })
+
+  it.effect('A screening retry beyond ten admissions in the hour is refused 429 with retry-after counted from the tenth-newest admission, before any claim or provider call (spec/security/screening.md, "Claim queued, unavailable or expired work for the current revision"; spec/security/intake.md, "A new attempt binds authenticated identity, passes admission and keeps its idempotency key")', () => effect {
+    const { world, fake, clock } = try Screened
+    const reportM = reportOf("Bridge fee bypass through a stale oracle", "A stale oracle price lets a caller bypass the bridge fee.")
+    const queued = try submit(world, "42003", "screening-case-m-0001", reportM)
+    const settled = try intakeOf(world, queued.id)
+    clock.advance(60_000)
+    try promise(() => admissions(world, "42003", 20, clock.now()))
+    fake.reply(screeningOf(reportM.summary), decided("legitimate", "The report names the bridge module and gives a safe reproduction."))
+    const callsBefore = fake.calls.length
+    const retry = try screen(try Screened, "42003", queued.id, 3)
+    try same({
+      settled,
+      retry: { status: retry.status, error: (retry.body as { readonly error?: unknown }).error, retryAfter: retry.retryAfter },
+      providerCalls: fake.calls.length - callsBefore,
+      intake: try intakeOf(world, queued.id),
+    }, {
+      settled: intake(1, "unavailable", unavailableReason, 3, { provider: null, model: null }),
+      retry: { status: 429, error: "intake_rate_limited", retryAfter: "3591" },
+      providerCalls: 0,
+      intake: intake(1, "unavailable", unavailableReason, 3, { provider: null, model: null }),
+    })
   })
 })

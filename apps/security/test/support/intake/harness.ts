@@ -136,8 +136,7 @@ export async function reportingStatus(world: World, project: string, observed: {
     .bind(project, observed.enabled ? 1 : 0, observed.verifiedAt, new Date().toISOString(), observed.failure).run();
 }
 
-export async function admissions(world: World, githubId: string, count: number): Promise<void> {
-  const now = Date.now();
+export async function admissions(world: World, githubId: string, count: number, now = Date.now()): Promise<void> {
   await world.db.batch(Array.from({ length: count }, (_, index) => world.db.prepare("INSERT INTO security_intake_rate_admissions(id,actor_github_id,admitted_at) VALUES(?,?,?)").bind(`iw_fixture_${githubId}_${index}`, githubId, now - index * 1000)));
 }
 
