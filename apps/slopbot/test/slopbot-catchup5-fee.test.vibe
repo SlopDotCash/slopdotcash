@@ -621,6 +621,23 @@ layer(World, { timeout: "240 seconds" })((it) => {
       repeated: { item: "refund_due", gate: "refund_due: wanted" },
     })
   })
+  it.effect('A pull request whose closing keyword is followed by a colon, as GitHub reads it, links its wanted issue and is invited work (spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row")', () => effect {
+    const wantedBefore = try wantedIssue(t0 - day)
+    const colon = try opened("Wanted work closed with a colon", t0 - 1000, `Fixes: #${wantedBefore}`)
+    const upper = try opened("Wanted work closed with an uppercase colon keyword", t0 - 1000, `RESOLVES: #${wantedBefore}`)
+    for (const number of [colon, upper]) try gated(number, t0)
+    for (const number of [colon, upper]) try paidBy(number, t0 + 1000)
+    for (const number of [colon, upper]) try refreshed(number, t0 + 3000)
+    for (const number of [colon, upper]) try closed(number, t0 + 4000, false)
+    for (const number of [colon, upper]) try refreshed(number, t0 + 4000 + 7 * day)
+    try same({
+      colon: { item: (try seen(colon)).item?.outcome ?? null, gate: (try gateOf(colon))?.reason ?? null },
+      upper: { item: (try seen(upper)).item?.outcome ?? null, gate: (try gateOf(upper))?.reason ?? null },
+    }, {
+      colon: { item: "refund_due", gate: "refund_due: wanted" },
+      upper: { item: "refund_due", gate: "refund_due: wanted" },
+    })
+  })
   it.effect('A pull request that names an open Slop wanted item of its own project and repository is invited work, and an item of another repository or project, one added after the opening, one done or withdrawn before it, or a number that names no item is not (spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row"; spec/backend/wantedItems.md, "The public list serves a project\'s open items, newest first, at most 50")', () => effect {
     const { fees } = try FeeWorld
     const item = (owner: string, number: number, repository: string, createdAt: number, finish: { readonly state: "done" | "withdrawn"; readonly at: number } | null) =>
