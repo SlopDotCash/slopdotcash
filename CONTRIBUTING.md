@@ -462,8 +462,9 @@ configured scopes are in `knip.config.js`, `.madgerc`, `.jscpd.json` and
 
 | When | Runs |
 |---|---|
-| Configured pull request and push triggers for `develop`, `staging` and `main` | In parallel jobs: each workspace package's tests, each package's browser tests (the frontend's four slowest files each in a job of its own, and one job for the rest), types with ESLint, Stylelint, Knip, Madge, jscpd and the formal inventory, and the offline `workerd` deploy tests; and every check, as `pnpm all check --only`, in a job that builds beside the tests, waits for them, and stops if one failed rather than run its tests again. A merge queue's `merge_group` runs the same jobs |
-| Native contract checks | Forge formatting and size checks and a separate reproducible Solana artifact build; the check's tests stage runs the Foundry tests, SMT checks and locked Cargo tests |
+| Pull requests to `develop`, `staging` and `main`, and merge-queue runs | The minimum, in parallel jobs: each workspace package's tests, skipped when their fingerprint already passed, and types with ESLint and Stylelint; `ci passed` needs only these |
+| Pushes to `develop`, `staging` and `main`, each push in a run of its own | Everything: the package tests; each package's browser tests (the frontend's four slowest files each in a job of its own, and one job for the rest); types, ESLint, Stylelint, Knip, Madge, jscpd and the formal inventory; the offline `workerd` deploy tests; and every check, as `pnpm all check --only`, in a job that builds beside the tests, waits for them, and stops if one failed rather than run its tests again. A merge that breaks one of these shows in its own push run |
+| Native contract checks | Forge formatting and size checks on pull requests and pushes; the reproducible Solana artifact build on pushes and nightly, and the Windows installer journey on pushes; the check's tests stage runs the Foundry tests, SMT checks and locked Cargo tests |
 | Nightly on the default branch | `pnpm all check --continue -- --nightly` runs every check fresh under the fixed nightly profile |
 
 Each row's budget is in [Seeds and budgets](#seeds-and-budgets). A package's tests or browser tests run only when
