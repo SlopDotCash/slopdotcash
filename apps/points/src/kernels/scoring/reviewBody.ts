@@ -57,19 +57,34 @@ export function withoutHtmlComments(body: string): string {
   while (i < body.length) {
     //@ invariant 0 <= i && i <= body.length
     //@ decreases body.length - i
-    const open = findFrom(body, i, "<!--");
-    if (open < 0) {
-      out = out + body.slice(i);
-      i = body.length;
-    } else {
-      const close = findFrom(body, open + 4, "-->");
-      if (close < 0) {
-        out = out + body.slice(i, open);
-        i = body.length;
-      } else {
-        out = out + body.slice(i, open);
-        i = close + 3;
+    if (body.slice(i, i + 1) === "`") {
+      let run = 0;
+      while (i + run < body.length && body.slice(i + run, i + run + 1) === "`") {
+        //@ invariant 0 <= run && i + run <= body.length
+        run = run + 1;
       }
+      const fence = "`".repeat(run);
+      const close = findFrom(body, i + run, fence);
+      if (close < 0 && run >= 3) {
+        out = out + body.slice(i);
+        i = body.length;
+      } else if (close < 0) {
+        out = out + fence;
+        i = i + run;
+      } else {
+        out = out + body.slice(i, close + run);
+        i = close + run;
+      }
+    } else if (body.startsWith("<!-->", i)) {
+      i = i + 5;
+    } else if (body.startsWith("<!--->", i)) {
+      i = i + 6;
+    } else if (body.startsWith("<!--", i)) {
+      const close = findFrom(body, i + 4, "-->");
+      i = close < 0 ? body.length : close + 3;
+    } else {
+      out = out + body.slice(i, i + 1);
+      i = i + 1;
     }
   }
   return out;
