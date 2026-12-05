@@ -689,7 +689,7 @@ describe("Read a contributor's profile over the published", () => {
       await shown(named("link", `GitHub · @${leader.login}`)).toMatchObject({ visible: true });
     });
 
-  // spec/frontend/views.md, "A profile login resolves through membership, current actors, directory and journal in that order, and any current source vetoes a stale login"
+  // spec/frontend/views.md, "A profile login resolves through membership, current actors, directory and journal in that order, and any current source vetoes a stale login"; spec/frontend/views.md, "A cycle page publishes the month's pay day, and a month unpaid after it reads late and still owed"
   it("a contributor renamed since an archived cycle keeps", async () => {
     const { leader, primary } = await publishPoints();
     const [paid] = paidCycle.contributors;
@@ -706,7 +706,8 @@ describe("Read a contributor's profile over the published", () => {
       settledAt: "2026-08-08T00:00:00.000Z",
       contributors: [{ ...paid, actor: { id: leader.id, login: `${leader.login}-old` }, score: 70 }],
     };
-    await site.serve("/data/cycles/index.json", 200, { schemaVersion: "1", generatedAt: archived.generatedAt, cycles: [archived] });
+    const owed = { ...archived, cycleId: "2026-11", state: "review" as const, generatedAt: "2026-12-01T00:00:00.000Z", contributionWindow: { from: "2026-11-01T00:00:00.000Z", to: "2026-12-01T00:00:00.000Z" }, reviewEndsAt: null, approvedAt: null, settledAt: null, contributors: [] };
+    await site.serve("/data/cycles/index.json", 200, { schemaVersion: "1", generatedAt: owed.generatedAt, cycles: [owed, archived] });
     const payments = named("region", "Awards and payments");
     const pastCycle = named("link", `Project ${primary.projectId} · ${formatMonth("2026-07")}`, { within: payments });
 
@@ -721,12 +722,21 @@ describe("Read a contributor's profile over the published", () => {
     await site.click(pastCycle);
     await at(`/cycles/${primary.projectId}/2026-07`);
     await shown(heading(`Project ${primary.projectId} · ${formatMonth("2026-07")}`)).toMatchObject({ visible: true });
+    await shown({ text: "Paid Aug 8, 2026" }).toMatchObject({ visible: true });
+    await shown({ text: "Pay day", exact: false }).toMatchObject({ count: 0 });
     await site.back();
     await at(`/contributors/${leader.login}`);
     await shown(pastCycle).toMatchObject({ visible: true });
     await profileOf(leader);
     await shown(pastCycle).toMatchObject({ visible: true });
     await accessible();
+
+    for (const [now, words] of [["2026-12-08T12:00:00.000Z", "Pay day Dec 10, 2026"], ["2026-12-10T00:00:00.000Z", "Late, pay day was Dec 10, 2026, still owed"]] as const) {
+      await site.clock(now);
+      await site.open(`/cycles/${primary.projectId}/2026-11`);
+      await shown(heading(`Project ${primary.projectId} · ${formatMonth("2026-11")}`)).toMatchObject({ visible: true });
+      await shown({ text: words }).toMatchObject({ visible: true });
+    }
   });
 });
 

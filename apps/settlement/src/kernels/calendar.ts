@@ -1,4 +1,5 @@
-// spec/settlement/monthly.md, "The owner may finalize early; the coordinator freezes at the cutoff unless the default is off"; spec/settlement/monthly.md, "The trusted workflow proposes in the first three days for an active, funded project with a registered vault"
+// spec/settlement/monthly.md, "The owner may finalize early; the coordinator freezes at the cutoff unless the default is off"; spec/settlement/monthly.md, "The trusted workflow proposes in the first three days for an active, funded project with a registered vault"; spec/settlement/calendar.md, "A month's pay day is one fixed day of the following UTC month, after the cutoff and inside every month"
+import { payDayOf } from "../../gen/settlement__calendar.ts";
 import { cutoffSeconds, firstAutomaticPeriod, monthEnd, monthStart, proposalWindowSeconds, validPeriod } from "../../gen/settlement__monthly.ts";
 
 export type Period = number & { readonly __brand: "Period" };
@@ -48,6 +49,13 @@ export function cutoffAt(value: Period): number {
 /** @throws {never} */
 export function automaticCutoffAt(value: Period): number | undefined {
   return value >= FIRST_PERIOD ? cutoffAt(value) : undefined;
+}
+
+/** @throws {never} */
+export function automaticPayDayAt(value: Period): number | undefined {
+  if (value < FIRST_PERIOD) return undefined;
+  const { payPeriod, day } = payDayOf(value);
+  return monthStart(payPeriod) + (day - 1) * 86_400;
 }
 
 /** @throws {never} */

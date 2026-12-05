@@ -200,6 +200,46 @@ pure val reminderValues = Set(
 )
 ```
 
+### A cycle page publishes the month's pay day, and a month unpaid after it reads late and still owed
+
+The Payment stage of a cycle page names the month's
+[pay day](../settlement/calendar.md) for a monthly pool with a cap above zero
+from the first automatic month on, while the month is unsettled and not closed
+without awards, an external provisional record, paid or wound up: "Pay day
+<date>" before it, and "Late, pay day was <date>, still owed" from its first
+millisecond until the settlement is recorded. A settled month reads "Paid
+<date>". Otherwise a planned settlement reads "Ready" and anything else
+"Unverified", as before. Passing the pay day changes only these words: it
+closes nothing and forfeits nothing.
+
+```quint
+type PaymentStage = PayStagePaid | PayStageDue | PayStageLate | PayStageReady | PayStageUnverified
+type PaymentInput = { monthlyPool: bool, payDayKnown: bool, settled: bool, lifecycle: ReminderLifecycle, msSincePayDay: int, capPositive: bool }
+pure def payDayApplies(payment: PaymentInput): bool =
+  payment.monthlyPool and payment.payDayKnown and payment.capPositive and payment.lifecycle != ClosedNoAwards
+    and payment.lifecycle != ExternalProvisional and payment.lifecycle != PaidCycle and payment.lifecycle != WoundUp
+pure def paymentStage(payment: PaymentInput): PaymentStage =
+  if (payment.settled) PayStagePaid
+  else if (payDayApplies(payment)) (if (payment.msSincePayDay >= 0) PayStageLate else PayStageDue)
+  else if (payment.lifecycle == SettlementPlanned) PayStageReady
+  else PayStageUnverified
+pure def lawSettledReadsPaid(payment: PaymentInput): bool =
+  payment.settled implies paymentStage(payment) == PayStagePaid
+pure def lawLateOnlyFromThePayDayAndUnsettled(payment: PaymentInput): bool =
+  paymentStage(payment) == PayStageLate implies payment.msSincePayDay >= 0 and not(payment.settled) and payment.payDayKnown
+pure def lawDueBecomesLateWhenThePayDayPasses(payment: PaymentInput): bool =
+  paymentStage({ ...payment, msSincePayDay: -1 }) == PayStageDue implies paymentStage({ ...payment, msSincePayDay: 0 }) == PayStageLate
+pure val paymentValues = Set(
+  { monthlyPool: true, payDayKnown: true, settled: false, lifecycle: InReview, msSincePayDay: -1, capPositive: true },
+  { monthlyPool: true, payDayKnown: true, settled: false, lifecycle: SettlementPlanned, msSincePayDay: 0, capPositive: true },
+  { monthlyPool: true, payDayKnown: true, settled: true, lifecycle: PaidCycle, msSincePayDay: 5, capPositive: true },
+  { monthlyPool: true, payDayKnown: false, settled: false, lifecycle: SettlementPlanned, msSincePayDay: 0, capPositive: true },
+  { monthlyPool: true, payDayKnown: true, settled: false, lifecycle: ClosedNoAwards, msSincePayDay: 0, capPositive: true },
+  { monthlyPool: true, payDayKnown: true, settled: false, lifecycle: InReview, msSincePayDay: 0, capPositive: false },
+  { monthlyPool: false, payDayKnown: true, settled: false, lifecycle: LiveCycle, msSincePayDay: 0, capPositive: true }
+)
+```
+
 ### Cycle archive filters keep only selections that a published cycle supports
 
 `/cycles` reads `project` (`[a-z0-9-]{1,48}`), `month` (`YYYY-MM`) and `state`

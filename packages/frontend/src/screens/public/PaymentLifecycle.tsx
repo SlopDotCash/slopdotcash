@@ -1,4 +1,6 @@
-// spec/frontend/projections.md, "Payment states keep award, funding and settlement apart"
+// spec/frontend/projections.md, "Payment states keep award, funding and settlement apart"; spec/settlement/calendar.md, "A month's pay day is one fixed day of the following UTC month, after the cutoff and inside every month"
+import { payDayOfMonth } from "../../../gen/settlement__calendar.ts";
+
 export interface Milestone {
   readonly name: string;
   readonly detail?: string;
@@ -27,11 +29,14 @@ export function Milestones({ label, milestones }: MilestonesProps) {
   );
 }
 
+const ordinalSuffixes: Readonly<Partial<Record<Intl.LDMLPluralRule, string>>> = { one: "st", two: "nd", few: "rd" };
+const payDay = `${payDayOfMonth}${ordinalSuffixes[new Intl.PluralRules("en-US", { type: "ordinal" }).select(payDayOfMonth)] ?? "th"}`;
+
 export const payoutTimeline: ReadonlyArray<Milestone> = [
   { name: "Month ends", detail: "UTC" },
   { name: "72h review", detail: "Owner adjusts" },
   { name: "Locks", detail: "Automatically" },
-  { name: "Paid", detail: "On chain · 2% fee" },
+  { name: "Pay day", detail: `${payDay} of the next month · On chain · 2% fee` },
 ];
 
 const awardMilestones: ReadonlyArray<Milestone> = [{ name: "Projected" }, { name: "Under review" }, { name: "Approved" }, { name: "Paid" }];

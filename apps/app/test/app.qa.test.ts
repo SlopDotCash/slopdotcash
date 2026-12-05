@@ -1,4 +1,4 @@
-// spec/app/index.md, "Story: Open a page by its address"; spec/frontend/navigation.md, "Story: Resume an authorized destination after signing in"; spec/frontend/recordPages.md, "Story: Read the public record and published payout receipts without mistaking failure for an empty record"; spec/frontend/referralSettings.md, "Story: Keep the referral claim surface absent while referrals are deferred"; spec/frontend/views.md, "Story: Read the sponsor statistics without mistaking them for scores"; spec/frontend/presentation.md, "Story: Read token tickers without mistaking them for a dollar valuation"; spec/frontend/presentation.md, "Story: Read exact amounts in their own asset"; spec/frontend/presentation.md, "Story: Complete project setup with explicit independent readiness"; spec/frontend/rankedSnapshot.md, "Story: Hydrate details only for real outcomes within the collected verification window"; spec/ui/controls.md, "Story: Act only when an action is available"; spec/ui/controls.md, "Story: Correct a field where it is"; spec/ui/controls.md, "Story: Sort a table by a column"; spec/ui/controls.md, "Story: Move through links, details and dialogs by keyboard"; spec/designSystem/index.md, "Story: Mean the same thing everywhere"; spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"; spec/backend/xConnection.md, "The verified X ID is reserved forever to the first GitHub identity that links it"; spec/operations/notifications.md, "Story: Deliver each attempt once and never resend an uncertain one"
+// spec/app/index.md, "Story: Open a page by its address"; spec/frontend/navigation.md, "Story: Resume an authorized destination after signing in"; spec/frontend/recordPages.md, "Story: Read the public record and published payout receipts without mistaking failure for an empty record"; spec/frontend/recordPages.md, "Story: Read a final state for every month before monthly allocations moved to D1"; spec/frontend/referralSettings.md, "Story: Keep the referral claim surface absent while referrals are deferred"; spec/frontend/views.md, "Story: Read the sponsor statistics without mistaking them for scores"; spec/frontend/presentation.md, "Story: Read token tickers without mistaking them for a dollar valuation"; spec/frontend/presentation.md, "Story: Read exact amounts in their own asset"; spec/frontend/presentation.md, "Story: Complete project setup with explicit independent readiness"; spec/frontend/rankedSnapshot.md, "Story: Hydrate details only for real outcomes within the collected verification window"; spec/ui/controls.md, "Story: Act only when an action is available"; spec/ui/controls.md, "Story: Correct a field where it is"; spec/ui/controls.md, "Story: Sort a table by a column"; spec/ui/controls.md, "Story: Move through links, details and dialogs by keyboard"; spec/designSystem/index.md, "Story: Mean the same thing everywhere"; spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"; spec/backend/xConnection.md, "The verified X ID is reserved forever to the first GitHub identity that links it"; spec/operations/notifications.md, "Story: Deliver each attempt once and never resend an uncertain one"
 import { createHash } from "node:crypto";
 import { displayTicker, showAmount } from "@repo/frontend/presentation";
 import { publishedFixture } from "@repo/points/testing";
@@ -67,6 +67,25 @@ function makePublicRecordPayload() {
     },
     months: [
       {
+        month: "2026-09",
+        counts: { merged: 2, reviews: 1, calendarMerged: 2, calendarReviews: 1 },
+        uniqueContributors: 1,
+        pools: [
+          {
+            projectId: "charter",
+            month: "2026-09",
+            files: ["proposal.json"],
+            status: "proposed",
+            generatedAt: "2026-10-01T00:00:00.000Z",
+            approvedAt: null,
+            reviewEndsAt: "2026-10-15T00:00:00.000Z",
+            capUsdc: 0,
+            contributors: 1,
+            settlement: null,
+          },
+        ],
+      },
+      {
         month: "2026-10",
         counts: { merged: 4, reviews: 3, calendarMerged: 4, calendarReviews: 3 },
         uniqueContributors: 2,
@@ -108,12 +127,14 @@ function makePublicRecordPayload() {
     ],
     proposal: {
       projectId: "charter",
-      cycleId: "2026-10",
-      status: "paid",
+      cycleId: "2026-07",
+      status: "proposed",
       allocations: 1,
       capUsdc: 10000,
-      approvedUsdc: 1250,
-      generatedAt: "2026-11-01T00:00:00.000Z",
+      approvedUsdc: 0,
+      generatedAt: "2026-08-21T00:00:00.000Z",
+      approvedAt: null,
+      reviewEndsAt: "2026-09-04T00:00:00.000Z",
     },
     receipts: {
       builtAt: "2026-12-01T12:00:00.000Z",
@@ -668,7 +689,7 @@ describe('Offline Emulated Browser QA across all routes, roles, stories, and fau
     }
   }, 180_000);
 
-  it('recovers gracefully under FaultArmory 503/429 faults on Bluesky, RPC, GitHub, and /data/record.json without uncaught errors or credential leaks (spec/frontend/recordPages.md, "Story: Read the public record and published payout receipts without mistaking failure for an empty record"; spec/app/index.md, "Story: Open a page by its address")', async () => {
+  it('recovers gracefully under FaultArmory 503/429 faults on Bluesky, RPC, GitHub, and /data/record.json without uncaught errors or credential leaks, then reads a final state for every archived month (spec/frontend/recordPages.md, "Story: Read the public record and published payout receipts without mistaking failure for an empty record"; spec/frontend/recordPages.md, "Story: Read a final state for every month before monthly allocations moved to D1"; spec/app/index.md, "Story: Open a page by its address")', async () => {
     const { context, page } = await openContext(browser, app);
     const probe = attachQaProbes(page, {
       minErrorStatus: 400,
@@ -717,6 +738,15 @@ describe('Offline Emulated Browser QA across all routes, roles, stories, and fau
       await retryButton.click();
       await waitForSettled(page);
       await expect.poll(() => page.locator("main").innerText(), { timeout: 15_000 }).toContain("Charter");
+
+      await page.goto(`${app.siteOrigin}/record`, { waitUntil: "load" });
+      await waitForSettled(page);
+      const cycles = page.getByRole("region", { name: "Monthly cycles" });
+      await expect.poll(() => cycles.innerText(), { timeout: 15_000 }).toContain("Closed unpaid, proposal never approved");
+      const cyclesText = await cycles.innerText();
+      expect(cyclesText).toContain("Closed, no funds committed, nothing owed");
+      expect(cyclesText).toContain("Paid 4 Nov, verified on chain");
+      expect(cyclesText).not.toContain("not approved");
 
       const bundle = await probe.collect({
         storyId: 'spec/frontend/recordPages.md, "Story: Read the public record and published payout receipts without mistaking failure for an empty record"',

@@ -181,3 +181,55 @@ pure def authorityLabel(row: RegistryRow): str =
   if (authorityExplained(row)) unverifiedAuthorityLabel else verifiedAuthorityLabel
 pure def authorityNoteShown(rows: List[RegistryRow]): bool = rows.some(row => authorityExplained(row))
 ```
+
+## Story: Read a final state for every month before monthly allocations moved to D1
+
+> As a contributor or sponsor, I want every past month on `/record` to say
+> how it ended, paid or closed with its reason, so no month sits in limbo.
+
+### An archived month that was never approved reads closed, with its reason
+
+The record's months before 2026-11 are the cycle files of the archived
+repository revision (`apps/operations/src/release/record/agg.ts`
+`ARCHIVE_REF`), July 2026's from its proposal (`SOURCES.proposal`). From
+2026-11 monthly allocations live in D1 ([monthly
+allocations](../settlement/monthly.md)), and the archived approval flow that
+could approve these proposals was retired with the move, so a pool that has
+no approval by now never gets one. Each pool's state comes from its files in
+this order: a recorded paid settlement, a wind-up, recorded transfers, an
+execution plan, an approval (an allocation file or an approval time), a
+review window still open. A pool with none of these is closed: "Closed
+unpaid, proposal never approved" when its cap was above zero, and "Closed,
+no funds committed, nothing owed" when its cap was zero, so the proposal owed
+nobody anything. A month whose pools share one state shows it once.
+
+```quint
+type ArchivedPool = { settled: bool, woundUp: bool, transfersRecorded: bool, scheduled: bool, approved: bool,
+  capPositive: bool, reviewOpen: bool }
+type ArchivedState = ArchivedPaid | ArchivedWoundUp | ArchivedTransfersRecorded | ArchivedScheduled | ArchivedApproved
+  | ArchivedInReview | ClosedNeverApproved | ClosedNothingOwed
+pure def archivedState(pool: ArchivedPool): ArchivedState =
+  if (pool.settled) ArchivedPaid
+  else if (pool.woundUp) ArchivedWoundUp
+  else if (pool.transfersRecorded) ArchivedTransfersRecorded
+  else if (pool.scheduled) ArchivedScheduled
+  else if (pool.approved) ArchivedApproved
+  else if (pool.reviewOpen) ArchivedInReview
+  else if (pool.capPositive) ClosedNeverApproved
+  else ClosedNothingOwed
+pure def archivedClosed(shownState: ArchivedState): bool = shownState == ClosedNeverApproved or shownState == ClosedNothingOwed
+pure def lawAnEndedReviewNeverWaits(archived: ArchivedPool): bool =
+  not(archived.reviewOpen) implies archivedState(archived) != ArchivedInReview
+pure def lawOnlyAnUnapprovedUnpaidPoolCloses(archived: ArchivedPool): bool =
+  archivedClosed(archivedState(archived)) implies
+    not(archived.settled or archived.woundUp or archived.transfersRecorded or archived.scheduled or archived.approved or archived.reviewOpen)
+pure def lawUnpaidOnlyWhenFundsWereAtStake(archived: ArchivedPool): bool =
+  archivedState(archived) == ClosedNeverApproved implies archived.capPositive
+pure val archivedValues = Set(
+  { settled: false, woundUp: false, transfersRecorded: false, scheduled: false, approved: false, capPositive: true, reviewOpen: false },
+  { settled: false, woundUp: false, transfersRecorded: false, scheduled: false, approved: false, capPositive: false, reviewOpen: false },
+  { settled: false, woundUp: false, transfersRecorded: false, scheduled: false, approved: false, capPositive: true, reviewOpen: true },
+  { settled: false, woundUp: false, transfersRecorded: false, scheduled: false, approved: true, capPositive: false, reviewOpen: false },
+  { settled: true, woundUp: false, transfersRecorded: true, scheduled: true, approved: true, capPositive: true, reviewOpen: false }
+)
+```
