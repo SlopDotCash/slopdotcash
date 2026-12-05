@@ -6,6 +6,7 @@ import { Schema } from "effect";
 import whoBuildsText from "../../../../data/who-builds/2026-09-17/snapshot.json?raw";
 import { type MergeRow, mergeLine } from "../../gen/frontend__projections.ts";
 import { declarationCounts } from "../../gen/frontend__views.ts";
+import { type ModelIdentityKey, modelIdentityKey } from "./modelIdentity.ts";
 
 export { whoBuildsText };
 
@@ -226,33 +227,6 @@ export function summarizeWhoBuilds(snapshot: Pick<LeaderboardSnapshot, "ledger" 
     }))
     .sort((left, right) => right.events - left.events || left.repositoryId.localeCompare(right.repositoryId));
   return { windowDays: snapshot.window.days, contributors: snapshot.leaders.length, scoredEvents, repositories };
-}
-
-const providerAliases: Readonly<Record<string, string>> = {
-  "openai-codex": "openai",
-  "z.ai": "zai",
-  "z-ai": "zai",
-  "moonshot-ai": "moonshotai",
-  spacexai: "xai",
-  "x-ai": "xai",
-};
-
-interface ModelIdentityKey {
-  readonly provider: string;
-  readonly model: string;
-  readonly key: string;
-}
-
-/** @throws {never} */
-export function modelIdentityKey(provider: string, model: string): ModelIdentityKey {
-  const rawProvider = provider.trim().toLowerCase();
-  const normalizedProvider = providerAliases[rawProvider] ?? rawProvider;
-  const prefixes = [normalizedProvider, ...Object.keys(providerAliases).filter((alias) => providerAliases[alias] === normalizedProvider)];
-  const lowered = model.trim().toLowerCase();
-  const prefix = prefixes.find((candidate) => lowered.startsWith(`${candidate}/`));
-  const unprefixed = prefix === undefined ? lowered : lowered.slice(prefix.length + 1);
-  const normalizedModel = unprefixed.replaceAll(/(^|[a-z]-)(\d)-(\d)(?!\d)/gu, "$1$2.$3");
-  return { provider: normalizedProvider, model: normalizedModel, key: `${normalizedProvider}/${normalizedModel}` };
 }
 
 export interface ModelOutcomeRow {
