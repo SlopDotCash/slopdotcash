@@ -33,7 +33,7 @@ export const reviewExclusionReasons = [
   "external-prize-policy", "reviewer-cycle-cap", "unchanged-outcome", "pull-request-review-awarded", "review-credit-reviewer-limit",
   "review-credit-zero-share", "review-credit-outside-window", "review-credit-before-policy", "review-credit-account-banned",
 ] as const
-export const valueCoverageStatuses = ["human-ratified", "legacy-policy", "missing", "incomplete", "stale", "unresolved", "assessed"] as const
+export const valueCoverageStatuses = ["human-ratified", "legacy-policy", "missing", "incomplete", "stale", "unresolved", "assessed", "reverted", "revert"] as const
 export const externalPlatforms = ["discord", "web", "x", "youtube"] as const
 
 export schema GitHubActor { readonly id: string; readonly login: string; readonly avatarUrl: string; readonly url: string; readonly kind: string }
@@ -371,6 +371,8 @@ export schema ValueCoverage {
   readonly reviewAssessmentDigest?: string
   readonly verifiedImplementationActorNodeIds?: ReadonlyArray<string>
   readonly implementationAllocation?: ImplementationAllocation
+  readonly revertedBy?: number
+  readonly laterFixedBy?: ReadonlyArray<number>
 }
 
 export schema ReviewedWorkUnit { readonly recordDigest: string; readonly workUnitId: string; readonly groupId: string }

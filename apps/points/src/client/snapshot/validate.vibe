@@ -1026,20 +1026,19 @@ function valueCoverageProblem(snapshot: LeaderboardSnapshot, raw: unknown, actor
   if (snapshot.valuePolicyEffectiveAt === undefined && (snapshot.reviewExclusions ?? []).some((exclusion) => exclusion.reason === "review-credit-before-policy")) return "Review policy omissions require the selected policy boundary"
   const coverage = snapshot.valueAssessmentCoverage
   if (coverage === undefined) return undefined
-  const allowedKeys = [
-    "pullRequestId,pullRequestNumber,recordDigest,repository,status",
-    "pullRequestId,pullRequestNumber,recordDigest,repository,reviewAssessmentDigest,status",
-    "pullRequestId,pullRequestNumber,recordDigest,repository,status,verifiedImplementationActorNodeIds",
-    "implementationAllocation,pullRequestId,pullRequestNumber,recordDigest,repository,status",
-    "implementationAllocation,pullRequestId,pullRequestNumber,recordDigest,repository,status,verifiedImplementationActorNodeIds",
-  ]
+  const requiredKeys = ["pullRequestId", "pullRequestNumber", "recordDigest", "repository", "status"]
+  const optionalKeys = ["implementationAllocation", "laterFixedBy", "revertedBy", "reviewAssessmentDigest", "verifiedImplementationActorNodeIds"]
+  const keysAllowed = (keys: string) => {
+    const present = keys === "" ? [] : keys.split(",")
+    return requiredKeys.every((key) => present.includes(key)) && present.every((key) => requiredKeys.includes(key) || optionalKeys.includes(key))
+  }
   const repositoryIds = snapshot.repositories.map((repository) => repository.id)
   const merged = groupedBy(snapshot.ledger.filter((event) => event.category === "merged-pull-request"), (event) => event.source.id)
   const actorIdsByLogin = new Map([...groupedBy([...actors.values()], (actor) => actor.login.toLowerCase())].map(([lower, owners]) => [lower, owners.map((actor) => actor.id)]))
   const seen = new Set<string>()
   for (let index = 0; index < coverage.length; index++) {
     const row = coverage[index]
-    if (row === undefined || !allowedKeys.includes(sortedKeys(at(raw, "valueAssessmentCoverage", index)))) return "Value coverage has unexpected fields"
+    if (row === undefined || !keysAllowed(sortedKeys(at(raw, "valueAssessmentCoverage", index)))) return "Value coverage has unexpected fields"
     const shape = nonEmpty(row.pullRequestId, "value coverage pullRequestId") ?? oneOf(row.repository, repositoryIds, "value coverage repository")
       ?? positiveInteger(row.pullRequestNumber, "value coverage pullRequestNumber") ?? oneOf(row.status, valueCoverageStatuses, "value coverage status")
     if (shape !== undefined) return shape
@@ -1047,6 +1046,10 @@ function valueCoverageProblem(snapshot: LeaderboardSnapshot, raw: unknown, actor
     seen.add(row.pullRequestId)
     if (row.recordDigest !== null && !digest.test(row.recordDigest)) return "Value coverage digest is invalid"
     if (row.status === "assessed" && row.recordDigest === null) return "Assessed coverage requires a journal digest"
+    if ((row.status === "reverted") !== (row.revertedBy !== undefined) || (row.revertedBy !== undefined && (positiveInteger(row.revertedBy, "value coverage revertedBy") !== undefined || row.revertedBy === row.pullRequestNumber))) return "Reverted coverage must name the pull request that reverted it"
+    if ((row.status === "reverted" || row.status === "revert") && (row.recordDigest !== null || (merged.get(row.pullRequestId) ?? []).length > 0)) return "Reverted coverage cannot publish merge credit"
+    const fixedBy = row.laterFixedBy
+    if (fixedBy !== undefined && (fixedBy.length === 0 || fixedBy.some((number, position) => positiveInteger(number, "value coverage laterFixedBy") !== undefined || number === row.pullRequestNumber || (position > 0 && number <= (fixedBy[position - 1] ?? 0))))) return "Later fixed coverage must list later pull request numbers once, in order"
     if (row.reviewAssessmentDigest !== undefined &&
       (row.status !== "incomplete" || row.recordDigest !== null || !digest.test(row.reviewAssessmentDigest))) return "Review assessment coverage requires a held implementation source"
     const allocation = allocationProblem(snapshot, raw, index, actors, actorIdsByLogin, merged)

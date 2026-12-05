@@ -146,6 +146,7 @@ export interface MergedPull extends AcceptanceMarkers {
   readonly project: string
   readonly url: string
   readonly title: string
+  readonly body?: string
   readonly mergedAt: string
   readonly author: Actor | null
   readonly headRefOid: string
@@ -390,7 +391,9 @@ export interface JointUnitPublication {
   readonly complete: boolean
 }
 
-export type HoldReason = "attribution-hold" | "synchronization-only" | "incomplete-lines" | "attribution-conflict" | "unbalanced-allocation" | "unverified-group"
+export type HoldReason = "attribution-hold" | "synchronization-only" | "incomplete-lines" | "attribution-conflict" | "unbalanced-allocation" | "unverified-group" | "reverted" | "revert"
+
+export type RevertMark = { readonly kind: "reverted"; readonly by: number } | { readonly kind: "revert" }
 
 export interface HeldSource {
   readonly sourceId: string
@@ -438,6 +441,8 @@ export interface Scoring {
   readonly held: ReadonlyArray<HeldSource>
   readonly implementationHeld: ReadonlySet<string>
   readonly standaloneReview: ReadonlySet<string>
+  readonly reverts: ReadonlyMap<string, RevertMark>
+  readonly laterFixedBy: ReadonlyMap<string, ReadonlyArray<number>>
   readonly penaltyThirds: ReadonlyMap<string, number>
 }
 
