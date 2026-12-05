@@ -98,8 +98,8 @@ it.live(
       try promise(() => box.controls.quotes.armFault({ path: "/swap/v1/quote", status: 429, body: { error: "rate limited" }, remaining: 1, namespace: "fees-quotes" }))
       const jup429 = quoteRead(jupiterSettings, solanaInputMint, 1_000_000n, 100) catch (error) => error._tag
 
-      try promise(() => box.controls.quotes.armFault({ path: "/swap/v1/quote", status: 401, body: { error: "unauthorized" }, remaining: 1, namespace: "fees-quotes" }))
-      const jup401 = quoteRead(jupiterSettings, solanaInputMint, 1_000_000n, 100) catch (error) => error._tag
+      try promise(() => box.controls.quotes.armFault({ path: "/swap/v1/quote", status: 403, body: { error: "forbidden" }, remaining: 1, namespace: "fees-quotes" }))
+      const jup403 = try quoteRead(jupiterSettings, solanaInputMint, 1_000_000n, 100)
 
       try promise(() => box.controls.quotes.armFault({ path: "/swap/v1/quote", status: 408, body: { error: "timeout" }, remaining: 1, namespace: "fees-quotes" }))
       const jup408 = quoteRead(jupiterSettings, solanaInputMint, 1_000_000n, 100) catch (error) => error._tag
@@ -137,7 +137,7 @@ it.live(
           kyber400: kyber400.kind,
           kyber302,
           jup429,
-          jup401,
+          jup403: jup403.kind,
           jup408,
           jup302,
           jup400: jup400.kind,
@@ -155,7 +155,7 @@ it.live(
           kyber400: "NoRoute",
           kyber302: "KyberUnavailable",
           jup429: "JupiterUnavailable",
-          jup401: "JupiterUnavailable",
+          jup403: "noRoute",
           jup408: "JupiterUnavailable",
           jup302: "JupiterUnavailable",
           jup400: "noRoute",
