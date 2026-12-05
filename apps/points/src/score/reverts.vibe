@@ -14,7 +14,7 @@ interface Timed {
 
 const reference = String.raw`(?:#(\d+)|([\w.-]+)\/([\w.-]+)#(\d+)|https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+))`
 const revertsReference = new RegExp(String.raw`\breverts:?\s+${reference}`, "giu")
-const closingReference = new RegExp(String.raw`\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+${reference}`, "giu")
+const closingList = new RegExp(String.raw`\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+${reference}(?!\w)(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*)${reference}(?!\w))*`, "giu")
 
 function namesOf(pull: MergedPull) {
   const path = URL.parse(pull.url)?.pathname.split("/") ?? []
@@ -34,6 +34,10 @@ function numbersAfter(pattern: RegExp, body: string, names: ReadonlySet<string>)
   })
 }
 
+function closingNumbers(body: string, names: ReadonlySet<string>) {
+  return [...body.matchAll(closingList)].flatMap((match) => numbersAfter(new RegExp(reference, "giu"), match[0], names))
+}
+
 function revertPull({ pull, at }: Timed): RevertPull {
   const names = namesOf(pull)
   const body = pull.body ?? ""
@@ -42,7 +46,7 @@ function revertPull({ pull, at }: Timed): RevertPull {
     mergedAt: at,
     revertTitle: pull.title.trim().toLowerCase().startsWith("revert"),
     revertsNumber: numbersAfter(revertsReference, body, names)[0] ?? 0,
-    fixesNumbers: numbersAfter(closingReference, body, names),
+    fixesNumbers: closingNumbers(body, names),
   }
 }
 
