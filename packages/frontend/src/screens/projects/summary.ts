@@ -175,13 +175,27 @@ export function projectBacklogNotice(project: Pick<ShownProject, "id" | "status"
   return overLimitHeld(reads, now) ? overLimitNotice : dormantNotice;
 }
 
-/** The project's open wanted issues as the merge activity read supplies them, read only with the current label of an active project that turned it on. @throws {never} */
-export function wantedReadOf(project: Pick<ShownProject, "id" | "status" | "record">, merge: Shown<MergeIndex>): { readonly read: WantedRead; readonly issues: ReadonlyArray<ShownWanted> } {
+/** @throws {never} */
+function namesOf(repository: ShownProject["repositories"][number]): ReadonlySet<string> {
+  const path = repository.githubUrl === undefined ? undefined : URL.parse(repository.githubUrl)?.pathname.replace(/^\/|\/$/gu, "");
+  return new Set([repository.id, ...(repository.aliases ?? []), ...(path ? [path] : [])].map((name) => name.toLowerCase()));
+}
+
+/** The project's open wanted issues as the merge activity read supplies them, read only with the current label of an active project that turned it on, each listed repository's in the project's repository order. @throws {never} */
+export function wantedReadOf(project: Pick<ShownProject, "id" | "status" | "record" | "repositories">, merge: Shown<MergeIndex>): { readonly read: WantedRead; readonly issues: ReadonlyArray<ShownWanted> } {
   const { active, wantedIssues } = slopbotSettings(project);
   if (!active || !wantedIssues) return { read: { tag: "WantedReady", issues: [] }, issues: [] };
   if (merge.status === "Loading" || merge.status === "Idle") return { read: { tag: "WantedPending" }, issues: [] };
   if (failedReads.has(merge.status)) return { read: { tag: "WantedFailed" }, issues: [] };
-  const issues = (merge.value?.get(project.id) ?? []).flatMap((row) => (row.wantedLabel === wantedLabelName && row.wantedIssues ? row.wantedIssues.map((issue) => ({ ...issue, repository: row.repository })) : []));
+  const rows = merge.value?.get(project.id) ?? [];
+  const taken = new Set<MergeRepository>();
+  const ordered = project.repositories.flatMap((repository) => {
+    const names = namesOf(repository);
+    const own = rows.filter((row) => !taken.has(row) && names.has(row.repository.toLowerCase()));
+    for (const row of own) taken.add(row);
+    return own;
+  });
+  const issues = ordered.flatMap((row) => (row.wantedLabel === wantedLabelName && row.wantedIssues ? row.wantedIssues.map((issue) => ({ ...issue, repository: row.repository })) : []));
   const byUrl = new Map(issues.map((issue) => [issue.url, issue] as const));
   const read: WantedRead = { tag: "WantedReady", issues: issues.map(({ url, openPullRequests }) => ({ url, openPulls: openPullRequests })) };
   return { read, issues: wantedListed(read).flatMap(({ url }) => byUrl.get(url) ?? []) };
