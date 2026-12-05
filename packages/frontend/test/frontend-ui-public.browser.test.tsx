@@ -46,6 +46,7 @@ interface Listed {
   readonly description?: string;
   readonly reward?: Readonly<Record<string, unknown>>;
   readonly slopbot?: Readonly<Record<string, unknown>>;
+  readonly repositories?: ReadonlyArray<string | { readonly id: string; readonly path: string }>;
 }
 
 const nameOf = (project: Listed) => `Project ${project.id}`;
@@ -91,7 +92,10 @@ function manifestOf(project: Listed) {
       assignment: null,
       externalPrize: null,
     },
-    repositories: [{ id: repository, displayName: repository, githubUrl: `https://github.com/${repository}`, description: "Build tooling.", integrationBranch: "main" }],
+    repositories: (project.repositories ?? [repository]).map((listed) => {
+      const { id, path } = typeof listed === "string" ? { id: listed, path: listed } : listed;
+      return { id, displayName: path, githubUrl: `https://github.com/${path}`, description: "Build tooling.", integrationBranch: "main" };
+    }),
     skill: { id: `contribute-to-${project.id}`, publishAtRoot: false, sourcePath: "skills/project-contributor-template", publicPath: `/projects/${project.id}/skill.md` },
     reviewSkill: { id: `review-${project.id}-contributions`, sourcePath: "skills/project-reviewer-template" },
     reward: { kind: "monthly-pool", currency: "USDC", chain: "ethereum", rewardStartAt: "2026-11-01T00:00:00.000Z", cycle: "calendar-month-utc", monthlyCapMinor: "0", monthlyCapDisplay: "$0", committedMinor: "0", paymentMode: "disabled", feeBasisPoints: 100, unusedFunds: "rollover-without-cap-increase", fundingState: "pledged", ...project.reward },
@@ -108,7 +112,7 @@ async function list(project: Listed) {
   const now = new Date().toISOString();
   await site.sql("INSERT OR REPLACE INTO project_revisions(project_id,revision,manifest,manifest_sha256,reason,actor_github_id,actor_github_login,created_at) VALUES(?,1,?,?,'Revision 1',?,?,?)", project.id, text, digest, String(steward.id), steward.login, now);
   await site.sql("INSERT OR REPLACE INTO projects(id,status,revision,manifest,manifest_sha256,created_at,updated_at) VALUES(?,'active',1,?,?,?,?)", project.id, text, digest, now, now);
-  await site.sql("INSERT OR REPLACE INTO project_repositories(repository_key,project_id) VALUES(?,?)", `${steward.login}/${project.id}`.toLowerCase(), project.id);
+  for (const listed of project.repositories ?? [`${steward.login}/${project.id}`]) await site.sql("INSERT OR REPLACE INTO project_repositories(repository_key,project_id) VALUES(?,?)", (typeof listed === "string" ? listed : listed.path).toLowerCase(), project.id);
 }
 
 async function vaulted(project: Listed) {
@@ -873,6 +877,47 @@ it("opens a shared wanted item link even when its item is past the first ten", a
     const box = await site.box(details);
     return box !== null && box.top >= headerClearance && box.bottom < readingHeight;
   }, { timeout: journeyMs }).toBe(true);
+});
+
+const zetaRepository = `${steward.login}/j4-wanted-zeta`;
+const alphaRepository = `${steward.login}/j4-wanted-alpha`;
+const goneRepository = `${steward.login}/j4-wanted-gone`;
+const movedRepository = { id: `${steward.login}/j4-wanted-old`, path: `${steward.login}/j4-wanted-moved` };
+const twoRepositories = pool("j4-wanted", 1448, "300000000", "$300", { slopbot: { wantedIssues: true }, repositories: [zetaRepository, movedRepository, alphaRepository] });
+const wantedOf = (repository: string, number: number, title: string) => ({ number, title, url: `https://github.com/${repository}/issues/${number}`, openPullRequests: 0 });
+
+async function observedRepository(project: Listed, repository: string, wanted: ReadonlyArray<typeof wantedIssue>) {
+  const now = new Date().toISOString();
+  await site.sql(
+    "INSERT OR REPLACE INTO repository_merge_activity(project_id,repository,observed_at,attempted_at,failure,last_merged_at,waiting_outside,waiting_capped,merged_outside_30d,median_merge_hours,open_outside,open_outside_capped,wanted_label,wanted_issues,wanted_label_ready) VALUES(?,?,?,?,NULL,?,0,0,1,30,0,0,?,?,?)",
+    project.id,
+    repository,
+    now,
+    now,
+    now,
+    wantedLabelName,
+    JSON.stringify(wanted),
+    wantedLabelName,
+  );
+}
+
+// spec/frontend/views.md, "Story: Read a project's rewards and activity at a glance"
+describe("List a project's wanted issues in its repository order", () => {
+  // spec/frontend/views.md, "Suggested work lists the wanted issues first, unclaimed before taken, at most ten, and a failed wanted read leaves the suggestions as before"
+  it("lists wanted issues in registry order, a moved repository's included, a removed one's left out", async () => {
+    await list(twoRepositories);
+    await observedRepository(twoRepositories, alphaRepository, [wantedOf(alphaRepository, 4, "Fix the alpha cache")]);
+    await observedRepository(twoRepositories, zetaRepository, [wantedOf(zetaRepository, 3, "Fix the zeta cache")]);
+    await observedRepository(twoRepositories, goneRepository, [wantedOf(goneRepository, 5, "Fix the removed cache")]);
+    await observedRepository(twoRepositories, movedRepository.path, [wantedOf(movedRepository.path, 6, "Fix the moved cache")]);
+
+    expect((await site.open(`/projects/${twoRepositories.id}`)).status).toBe(200);
+    const work = named("region", "Suggested work");
+    await shown(named("link", "Fix the alpha cache", { exact: false, within: work })).toMatchObject({ visible: true });
+    const text = await textOf(work);
+    const listed = ["Fix the zeta cache", "Fix the moved cache", "Fix the alpha cache", "Fix the removed cache"].filter((title) => text.includes(title)).sort((a, b) => text.indexOf(a) - text.indexOf(b));
+    expect(listed).toEqual(["Fix the zeta cache", "Fix the moved cache", "Fix the alpha cache"]);
+  });
 });
 
 const charter = pool("charter", 1451, "300000000", "$300");
