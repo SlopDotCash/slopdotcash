@@ -120,3 +120,31 @@ it.live(
     }
   },
 )
+
+it.live(
+  'Tangled completedTickets lists only the completed tickets when the emulated Tangled copy also holds open and closed ones, across pages (spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted")',
+  () => effect {
+    const box = try acquireRelease(
+      promise(() => startEmulatedBox()),
+      (started) => promise(() => started.stopAll()),
+    )
+    const namespace = "points-listed"
+    const ticket = (number: number, state: string) => ({
+      ticket: number,
+      author: `did:plc:${"t".repeat(24)}`,
+      title: `Ticket ${number}`,
+      targetBranch: "main",
+      state,
+      createdAt: "2026-12-04T00:00:00Z",
+      heads: [{ head: String(number).repeat(40).slice(0, 40), createdAt: "2026-12-04T00:05:00Z" }],
+    })
+    for (const [number, state] of [[2, "open"], [3, "closed"], [4, "completed"], [5, "open"], [6, "completed"], [7, "completed"]] as const) {
+      try Effect.try(() => box.servers.tangled.seedTicket(ticket(number, state), namespace))
+    }
+    provide Layer.mergeAll(box.nodeFetchLayer(namespace), webCrypto) {
+      const listed = try completedTickets()
+      try Effect.try(() => box.assertNoUnexpectedOutbound())
+      try same(listed.map((each) => each.ticket), [1, 4, 6, 7])
+    }
+  },
+)
