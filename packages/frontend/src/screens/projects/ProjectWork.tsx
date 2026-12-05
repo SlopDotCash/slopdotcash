@@ -1,4 +1,4 @@
-// spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"; spec/frontend/snapshotCache.md, "A cached snapshot is fresh for 60 seconds, stale 8 hours after generation, and a failed read retries once after 400 ms unless aborted"; spec/frontend/views.md, "Suggested work lists the wanted issues first, unclaimed before taken, at most ten, and a failed wanted read leaves the suggestions as before"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"; spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"
+// spec/frontend/routes.md, "A fragment destination opens its section and stays aligned until it settles or the reader takes over"; spec/frontend/rankedSnapshot.md, "A candidate check records score and payment results separately"; spec/frontend/snapshotCache.md, "A cached snapshot is fresh for 60 seconds, stale 8 hours after generation, and a failed read retries once after 400 ms unless aborted"; spec/frontend/views.md, "Suggested work lists the wanted issues first, unclaimed before taken, at most ten, and a failed wanted read leaves the suggestions as before"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"; spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"
 import { type WantedItem, wantedAnchor, wantedLinkLabel } from "@repo/backend/client";
 import type { WorkItem } from "@repo/points/client";
 import { Alert, Button, cn, DataState, ExternalLink, focusRing, sectionTitle, Skeleton } from "@repo/ui";
@@ -6,6 +6,8 @@ import { ChevronDown, CircleDot, GitPullRequest, Star } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { snapshotErrorShown, type WantedRead } from "../../../gen/frontend__views.ts";
 import { formatDateTime } from "../../app/format.ts";
+import { useAddress } from "../../app/useAddress.ts";
+import { targetIdOf } from "../../platform/hashScroll.ts";
 import { type ShownWanted, workShown } from "./summary.ts";
 
 export type WorkShown =
@@ -69,8 +71,9 @@ function SlopItem({ item }: { item: WantedItem }) {
   );
 }
 
-function Expandable<T>({ entries, render, empty }: { entries: ReadonlyArray<T>; render: (entry: T) => { readonly key: string; readonly node: ReactNode }; empty: ReactNode }) {
-  const [expanded, setExpanded] = useState(false);
+function Expandable<T>({ entries, render, empty, reveal = false }: { entries: ReadonlyArray<T>; render: (entry: T) => { readonly key: string; readonly node: ReactNode }; empty: ReactNode; reveal?: boolean }) {
+  const [opened, setOpened] = useState(false);
+  const expanded = opened || reveal;
   if (!entries.length) return empty;
   return (
     <>
@@ -85,7 +88,7 @@ function Expandable<T>({ entries, render, empty }: { entries: ReadonlyArray<T>; 
         })}
       </ul>
       {!expanded && entries.length > workShown ? (
-        <Button variant="outline" className="self-start" onClick={() => setExpanded(true)}>
+        <Button variant="outline" className="self-start" onClick={() => setOpened(true)}>
           Show all {entries.length}
         </Button>
       ) : null}
@@ -99,11 +102,13 @@ function WorkList({ rows, empty }: { rows: ReadonlyArray<Row>; empty: boolean })
 
 /** Suggested work: the wanted items posted on Slop first, then the maintainers' wanted issues, then the public snapshot's suggestions; GitHub stays the authority for taking it. */
 export function ProjectWork({ work, wanted, items, onRetry }: ProjectWorkProps) {
+  const target = targetIdOf(new URL(useAddress(), "https://slop.invalid").hash);
+  const reveal = items.slice(workShown).some((item) => wantedAnchor(item.number) === target);
   const empty = items.length === 0;
   return (
     <section aria-label="Suggested work" className="flex flex-col gap-7">
       <h2 className={sectionTitle}>Suggested work</h2>
-      <Expandable entries={items} render={(item) => ({ key: `slop:${item.number}`, node: <SlopItem item={item} /> })} empty={null} />
+      <Expandable reveal={reveal} entries={items} render={(item) => ({ key: `slop:${item.number}`, node: <SlopItem item={item} /> })} empty={null} />
       {work.status === "loading" ? (
         <Skeleton shape="list" count={5} label="Loading work" />
       ) : work.status === "failed" ? (
