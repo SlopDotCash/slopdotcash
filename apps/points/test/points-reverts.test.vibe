@@ -111,6 +111,79 @@ effect function jointCredit() {
   }
 }
 
+const leakRevertedPull = pull(slop, 10, 10, "alice", "Add widget", "Adds the widget.")
+const leakRevertPull = pull(slop, 21, 15, "dave", "Revert \"Add widget\"", "Reverts #10")
+const leakStandingPull = pull(slop, 20, 14, "carol", "Add gadget", "Adds the gadget.")
+const leakSiblingPull = pull(slop, 40, 16, "frank", "Add gizmo", "Adds the gizmo.")
+const leakRatifiedPull: MergedPull = {
+  ...pull(slop, 50, 17, "grace", "Add thing", "Adds the thing."),
+  ratification: {
+    tier: "small",
+    maintainer: actor("maintainer"),
+    authority: { maintainer: actor("maintainer"), project: "slop", permission: "WritePermission" },
+    coRatifiers: [],
+    securityRisk: false,
+    proposals: [],
+    head: "head-SlopDotCash/slop-50",
+    record: "IC_leak50",
+    sourceId: "IC_leak50",
+    url: "https://github.com/SlopDotCash/slop/pull/50#IC_leak50",
+    at: "2026-11-18T01:00:00.000Z",
+    reason: "Ratified by a maintainer.",
+    workUnitId: "wu_slop382_leak_ratified",
+  },
+}
+const leakPulls: MergedPull[] = [leakRevertedPull, leakRevertPull, leakStandingPull, leakSiblingPull, leakRatifiedPull]
+
+const revertedDecision: JointDecision = {
+  digest: "d".repeat(64),
+  source: "PaidApiReceipt",
+  rubric: "slop-value-v1",
+  model: "slopbot-model",
+  recordedAt: "2026-11-16T00:00:00.000Z",
+  hashesVerified: true,
+  members: [leakRevertedPull, leakSiblingPull].map((source) => ({ pullId: source.id, head: source.headRefOid, acceptedAt: source.mergedAt, indirect: false })),
+  units: [{
+    workUnitId: "wu_slop382_reverted",
+    tier: "small",
+    rationale: "Fixture joint implementation.",
+    sources: [leakRevertedPull.id, leakStandingPull.id],
+    carriers: [],
+    claims: [leakRevertedPull, leakStandingPull].map((source, index) => ({ id: String(index + 3).repeat(64), sourceId: source.id, commitOid: source.commits?.[0]?.oid ?? "", path: "src/work.ts", copy: null, carriers: [] })),
+    retainedOriginal: null,
+    reviewValues: [],
+  }],
+}
+
+const activeDecision: JointDecision = {
+  digest: "b".repeat(64),
+  source: "PaidApiReceipt",
+  rubric: "slop-value-v1",
+  model: "slopbot-model",
+  recordedAt: "2026-11-16T00:00:00.000Z",
+  hashesVerified: true,
+  members: [leakStandingPull, leakRatifiedPull].map((source) => ({ pullId: source.id, head: source.headRefOid, acceptedAt: source.mergedAt, indirect: false })),
+  units: [{
+    workUnitId: "wu_slop382_active",
+    tier: "small",
+    rationale: "Fixture joint implementation.",
+    sources: [leakStandingPull.id, leakRatifiedPull.id],
+    carriers: [leakRatifiedPull.id],
+    claims: [
+      { id: "1".repeat(64), sourceId: leakStandingPull.id, commitOid: leakStandingPull.commits?.[0]?.oid ?? "", path: "src/work.ts", copy: null, carriers: [] },
+      { id: "2".repeat(64), sourceId: leakRatifiedPull.id, commitOid: leakRatifiedPull.commits?.[0]?.oid ?? "", path: "src/work.ts", copy: null, carriers: [leakRatifiedPull.id] },
+    ],
+    retainedOriginal: null,
+    reviewValues: [],
+  }],
+}
+
+effect function leakCredit() {
+  provide books {
+    return try mergedCredit({ pulls: leakPulls, closed: [], contexts: [], decisions: [revertedDecision, activeDecision], attributionHolds: new Set(["PR_s20"]), windowFrom, windowTo, implementation: rolling }, actorIndex(actorsOf(leakPulls)))
+  }
+}
+
 function monthOf(projectId: string, occurredAt: string) {
   return { project: projectId, period: periodOf(instantOf(occurredAt) ?? 0) }
 }
@@ -191,6 +264,15 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
       credited: ["PR_s20"],
       held: ["PR_s10 reverted", "PR_s21 revert"],
       jointEvents: [],
+    }))
+  })
+
+  it.effect("A reverted joint decision does not hold a member of another joint decision (spec/points/reverts.md, \"A reverted merge and every revert earn no merge credit\"; spec/points/scoringPolicy.md, \"A joint member that a sibling's ratification withholds keeps the accepted-merge minimum\")", () => effect {
+    const merges = try leakCredit()
+    try Effect.try(() => assert.deepStrictEqual({
+      attributionHeld: [...merges.held].filter((entry) => entry.reason === "attribution-hold").map((entry) => entry.sourceId).sort(),
+    }, {
+      attributionHeld: ["PR_s20"],
     }))
   })
 })
