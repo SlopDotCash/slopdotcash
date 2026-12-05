@@ -2,14 +2,14 @@
 import { fromAmount } from "@repo/settlement/kernels/amounts"
 import { RowMismatch, rows, sql } from "@repo/platform/d1"
 import { isoAt, millisOf } from "@repo/platform/clock"
-import { Refused, handle, handleRaw, json } from "@repo/platform/http"
+import { Refused, handle, json, methodNotAllowed } from "@repo/platform/http"
 import { Roles } from "@repo/platform/roles"
 import { type BridgeOutcome, type ClaimTotal, type JournalRecord, type LegTotal, type RecordKind, type RecordState, Schemas, type StateCount, type TokenTotal, feeReport, recentLimit, reportAccess, reportDayMs, reportRoutes } from "../../gen/fees__feeReport.effect.vibe"
 import type { Network } from "../../gen/fees__runtime.effect.vibe"
 import { amountOf as limbsOf } from "../buyback/codec.vibe"
 import { amountOf } from "../journal/codec.vibe"
 import { definitions, networkNamed } from "../runtime/networks.vibe"
-import { type BuybackLine, type BuybackTotal, type ClaimLine, type ClaimTotal as ClaimTotalLine, type FeeConversionLine, type FeeConversionRoute, type FeeConversionStateCount, type FeeConversionTotal, feeConversions, feeConversionsRefusals, otherFeeConversionMethods } from "../client/report.vibe"
+import { type BuybackLine, type BuybackTotal, type ClaimLine, type ClaimTotal as ClaimTotalLine, type FeeConversionLine, type FeeConversionRoute, type FeeConversionStateCount, type FeeConversionTotal, feeConversions, feeConversionsRefusals } from "../client/report.vibe"
 import { getAdminFeeConversions } from "../client/refusals.vibe"
 
 schema ReportRow {
@@ -203,14 +203,13 @@ effect function administrator(githubId: string) {
   if (reportAccess("Get", viewer) !== "Granted") throw new Refused(feeConversionsRefusals.forbidden)
 }
 
-const methodNotAllowed = getAdminFeeConversions.otherMethods.methodNotAllowed
-
 export const feeReportRoutes = Layer.mergeAll(
   handle(feeConversions, (input) => effect {
     try administrator(input.actor.githubId)
     return try report()
   }),
-  ...otherFeeConversionMethods.map((descriptor) => handleRaw(descriptor, () => effect {
-    return json({ error: methodNotAllowed.error }, methodNotAllowed.status, { "cache-control": methodNotAllowed.headers["cache-control"] })
-  })),
+  methodNotAllowed([feeConversions], effect {
+    const refused = getAdminFeeConversions.otherMethods.methodNotAllowed
+    return json({ error: refused.error }, refused.status, { "cache-control": refused.headers["cache-control"] })
+  }),
 )
