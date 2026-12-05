@@ -1631,10 +1631,10 @@ effect function sessionHeader(endCommit: string | null) {
 
 const sessionWork = [{ kind: "user", text: "relay private trace" }, { kind: "assistant", text: "Fixing it." }, { kind: "tool_call", tool: "Bash", args: { command: "pnpm test" } }]
 
-effect function relayTrace(token: string, n: number, lines: ReadonlyArray<unknown>, termsVersion: string, joined = true) {
+effect function relayTrace(token: string, n: number, lines: ReadonlyArray<unknown>, termsVersion: string, pullRequest: { readonly opened: boolean } = { opened: true }) {
   const runBody = { ...runFields, projectId: "relay", repository: "relay-org/relay", clientRunId: `run_01JRELAYJOURNEY0000000000${n}` }
   const runId = text(try call("/api/v1/runs", { json: runBody, headers: signed(token, `relay-run-key-000000000${n}`) }), "serverRunId")
-  if (joined) try call(`/api/v1/runs/${runId}/events`, { json: { kind: "pull_request_opened", occurredAt: try eventAt(0), source: "agent", githubObjectId: `PR_kwDOrelayCollected${n}`, githubUrl: `https://github.com/relay-org/relay/pull/${n}` }, headers: signed(token, `relay-event-key-0000000${n}`) })
+  if (pullRequest.opened) try call(`/api/v1/runs/${runId}/events`, { json: { kind: "pull_request_opened", occurredAt: try eventAt(0), source: "agent", githubObjectId: `PR_kwDOrelayCollected${n}`, githubUrl: `https://github.com/relay-org/relay/pull/${n}` }, headers: signed(token, `relay-event-key-0000000${n}`) })
   const trace = encoder.encode(lines.map((line) => JSON.stringify(line)).join("\n") + "\n")
   const digest = try digestOf(trace)
   const intent = try call(`/api/v1/runs/${runId}/trace-intents`, { json: { sha256: digest, sizeBytes: trace.length, contentType: "application/x-ndjson", termsVersion }, headers: signed(token, `relay-intent-key-000000${n}`) })
@@ -1910,8 +1910,8 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       try relayTrace(token, 3, [try sessionHeader("b".repeat(40)), ...sessionWork], "private-trace-v3"),
       try relayTrace(token, 4, [{ role: "user", text: "not a session record" }], "private-trace-v4"),
     ]
-    const laterIds = later.map(([id]) => id)
-    const [unjoinedId, unjoinedFinalized] = try relayTrace(token, 5, [try sessionHeader("c".repeat(40)), ...sessionWork], "private-trace-v4", false)
+    const [unjoinedId, unjoinedFinalized] = try relayTrace(token, 5, [try sessionHeader("c".repeat(40)), ...sessionWork], "private-trace-v4", { opened: false })
+    const laterIds = [...later.map(([id]) => id), unjoinedId]
     const checkedIds = [runId, ...laterIds]
     const qualifiedLater = (fields(try call("/api/v1/trace-qualifications")) as { readonly qualifications?: ReadonlyArray<Body> }).qualifications?.filter((row) => laterIds.includes(String(row.runId))) ?? []
     const checked = (try dbRows("SELECT run_id, outcome, reason, validator_version FROM trace_qualifications")).filter((row) => checkedIds.includes(String(row.run_id))).sort((a, b) => checkedIds.indexOf(String(a.run_id)) - checkedIds.indexOf(String(b.run_id))).map(({ run_id: _id, ...row }) => row)
@@ -1971,9 +1971,10 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
           { outcome: "unqualified", reason: "missing_commit", validator_version: "slop-trace-structure-2" },
           { outcome: "qualified", reason: "session_export", validator_version: "slop-trace-structure-2" },
           { outcome: "unqualified", reason: "not_session_export", validator_version: "slop-trace-structure-2" },
+          { outcome: "qualified", reason: "session_export", validator_version: "slop-trace-structure-2" },
         ],
         later: [200, 200, 200],
-        doubling: ["eligible", "missing_commit", "older_terms", "not_session_export"],
+        doubling: ["eligible", "missing_commit", "older_terms", "not_session_export", "no_pull_request"],
         totals,
         retired: [
           [410, "licensing_retired", "Trace licensing has ended and no trace was sold. Uploaded traces are collected instead."],
