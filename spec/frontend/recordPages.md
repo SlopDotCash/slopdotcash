@@ -71,6 +71,7 @@ pure val eval_witness_sometimesRemountDropsStaleAnswer =
   ("remount", "staleAnswer")
 ```
 
+<<<<<<< HEAD
 ## Story: Find the pools with money this month and learn what an unverified authority asks of its owner
 
 > As a visitor, I want the record's registered projects to show the open pools
@@ -182,32 +183,36 @@ pure def authorityLabel(row: RegistryRow): str =
 pure def authorityNoteShown(rows: List[RegistryRow]): bool = rows.some(row => authorityExplained(row))
 ```
 
-## Story: Read a final state for every month before monthly allocations moved to D1
+## Story: Read how every archived month ended, or what it still awaits
 
-> As a contributor or sponsor, I want every past month on `/record` to say
-> how it ended, paid or closed with its reason, so no month sits in limbo.
+> As a contributor or sponsor, I want every archived month on `/record` to
+> say how it ended, or that it awaits the owner's close-out, so no month
+> looks settled or abandoned when nobody has decided it.
 
-### An archived month that was never approved reads closed, with its reason
+### An archived pool that was never approved awaits the owner's close-out unless it committed nothing
 
-The record's months before 2026-11 are the cycle files of the archived
+The table's months after August 2026 are the cycle files of the archived
 repository revision (`apps/operations/src/release/record/agg.ts`
-`ARCHIVE_REF`), July 2026's from its proposal (`SOURCES.proposal`). From
-2026-11 monthly allocations live in D1 ([monthly
-allocations](../settlement/monthly.md)), and the archived approval flow that
-could approve these proposals was retired with the move, so a pool that has
-no approval by now never gets one. Each pool's state comes from its files in
-this order: a recorded paid settlement, a wind-up, recorded transfers, an
-execution plan, an approval (an allocation file or an approval time), a
-review window still open. A pool with none of these is closed: "Closed
-unpaid, proposal never approved" when its cap was above zero, and "Closed,
-no funds committed, nothing owed" when its cap was zero, so the proposal owed
-nobody anything. A month whose pools share one state shows it once.
+`ARCHIVE_REF`); July 2026, the trial month, is its proposal
+(`SOURCES.proposal`), and its row keeps the trial context ("Trial · " before
+its state). Months allocated in D1 ([monthly allocations](../settlement/monthly.md))
+are read on their cycle pages, not here. Each pool's state comes from its
+files in this order: a recorded paid settlement, a wind-up, recorded
+transfers, an execution plan, an approval (an allocation file or an
+approval time), a review window still open. A pool with none of these was
+never approved, and whether it is paid or closed is the owner's decision,
+which no record holds yet: it reads "Proposal never approved, awaiting the
+owner's close-out" unless its cap is known to be zero, which reads "Closed,
+no funds committed, nothing owed" because its proposal owed nobody
+anything. A cap missing from the file is unknown, never zero. A month whose
+pools share one state shows it once.
 
 ```quint
+type ArchivedCap = CapUnknown | CapZero | CapAbove
 type ArchivedPool = { settled: bool, woundUp: bool, transfersRecorded: bool, scheduled: bool, approved: bool,
-  capPositive: bool, reviewOpen: bool }
+  cap: ArchivedCap, reviewOpen: bool }
 type ArchivedState = ArchivedPaid | ArchivedWoundUp | ArchivedTransfersRecorded | ArchivedScheduled | ArchivedApproved
-  | ArchivedInReview | ClosedNeverApproved | ClosedNothingOwed
+  | ArchivedInReview | AwaitingOwnerCloseOut | ClosedNothingOwed
 pure def archivedState(pool: ArchivedPool): ArchivedState =
   if (pool.settled) ArchivedPaid
   else if (pool.woundUp) ArchivedWoundUp
@@ -215,21 +220,21 @@ pure def archivedState(pool: ArchivedPool): ArchivedState =
   else if (pool.scheduled) ArchivedScheduled
   else if (pool.approved) ArchivedApproved
   else if (pool.reviewOpen) ArchivedInReview
-  else if (pool.capPositive) ClosedNeverApproved
-  else ClosedNothingOwed
-pure def archivedClosed(shownState: ArchivedState): bool = shownState == ClosedNeverApproved or shownState == ClosedNothingOwed
+  else if (pool.cap == CapZero) ClosedNothingOwed
+  else AwaitingOwnerCloseOut
 pure def lawAnEndedReviewNeverWaits(archived: ArchivedPool): bool =
   not(archived.reviewOpen) implies archivedState(archived) != ArchivedInReview
-pure def lawOnlyAnUnapprovedUnpaidPoolCloses(archived: ArchivedPool): bool =
-  archivedClosed(archivedState(archived)) implies
+pure def lawOnlyAnUnapprovedUnpaidPoolAwaitsTheOwner(archived: ArchivedPool): bool =
+  archivedState(archived) == AwaitingOwnerCloseOut implies
     not(archived.settled or archived.woundUp or archived.transfersRecorded or archived.scheduled or archived.approved or archived.reviewOpen)
-pure def lawUnpaidOnlyWhenFundsWereAtStake(archived: ArchivedPool): bool =
-  archivedState(archived) == ClosedNeverApproved implies archived.capPositive
+pure def lawNothingOwedOnlyWhenTheCapIsKnownZero(archived: ArchivedPool): bool =
+  archivedState(archived) == ClosedNothingOwed implies archived.cap == CapZero
 pure val archivedValues = Set(
-  { settled: false, woundUp: false, transfersRecorded: false, scheduled: false, approved: false, capPositive: true, reviewOpen: false },
-  { settled: false, woundUp: false, transfersRecorded: false, scheduled: false, approved: false, capPositive: false, reviewOpen: false },
-  { settled: false, woundUp: false, transfersRecorded: false, scheduled: false, approved: false, capPositive: true, reviewOpen: true },
-  { settled: false, woundUp: false, transfersRecorded: false, scheduled: false, approved: true, capPositive: false, reviewOpen: false },
-  { settled: true, woundUp: false, transfersRecorded: true, scheduled: true, approved: true, capPositive: true, reviewOpen: false }
+  { settled: false, woundUp: false, transfersRecorded: false, scheduled: false, approved: false, cap: CapAbove, reviewOpen: false },
+  { settled: false, woundUp: false, transfersRecorded: false, scheduled: false, approved: false, cap: CapZero, reviewOpen: false },
+  { settled: false, woundUp: false, transfersRecorded: false, scheduled: false, approved: false, cap: CapUnknown, reviewOpen: false },
+  { settled: false, woundUp: false, transfersRecorded: false, scheduled: false, approved: false, cap: CapAbove, reviewOpen: true },
+  { settled: false, woundUp: false, transfersRecorded: false, scheduled: false, approved: true, cap: CapZero, reviewOpen: false },
+  { settled: true, woundUp: false, transfersRecorded: true, scheduled: true, approved: true, cap: CapAbove, reviewOpen: false }
 )
 ```

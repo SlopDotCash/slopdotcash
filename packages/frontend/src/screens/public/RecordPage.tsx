@@ -1,4 +1,4 @@
-// spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/frontend/recordPages.md, "Story: Read the public record and published payout receipts without mistaking failure for an empty record"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"; spec/frontend/recordPages.md, "The record lists the open pools Funded this month first, then every other registered project"; spec/frontend/recordPages.md, "An unverified authority links to what it means and the step its owner takes"; spec/frontend/recordPages.md, "An archived month that was never approved reads closed, with its reason"
+// spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/frontend/recordPages.md, "Story: Read the public record and published payout receipts without mistaking failure for an empty record"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"; spec/frontend/recordPages.md, "The record lists the open pools Funded this month first, then every other registered project"; spec/frontend/recordPages.md, "An unverified authority links to what it means and the step its owner takes"; spec/frontend/recordPages.md, "An archived pool that was never approved awaits the owner's close-out unless it committed nothing"
 import { Alert, Button, ExternalLink, PageHeader, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
 import { retryOnce, useNow, useOnce } from "../../app/hooks.ts";
 import { PageShell } from "../../app/PageShell.tsx";
@@ -45,7 +45,7 @@ function poolState(c: RecordCyclePool, now: number): string {
     transfersRecorded: f.has("transactions.json"),
     scheduled: f.has("execution-plan.json"),
     approved: f.has("allocation.json") || c.approvedAt !== null,
-    capPositive: (c.capUsdc ?? 0) > 0,
+    cap: c.capUsdc === null ? "CapUnknown" : c.capUsdc > 0 ? "CapAbove" : "CapZero",
     reviewOpen: c.reviewEndsAt !== null && Date.parse(c.reviewEndsAt) > now,
   });
   switch (state) {
@@ -61,8 +61,8 @@ function poolState(c: RecordCyclePool, now: number): string {
       return `Approved${c.approvedAt ? ` ${dm(c.approvedAt)}` : ""}`;
     case "ArchivedInReview":
       return `Frozen ${dm(c.generatedAt)}, under review until ${dm(c.reviewEndsAt)}`;
-    case "ClosedNeverApproved":
-      return "Closed unpaid, proposal never approved";
+    case "AwaitingOwnerCloseOut":
+      return "Proposal never approved, awaiting the owner's close-out";
     case "ClosedNothingOwed":
       return "Closed, no funds committed, nothing owed";
     default: {
@@ -136,7 +136,7 @@ function Cycles({ months, first, now }: { months: ReadonlyArray<RecordMonth>; fi
             <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">4,766</TableCell>
             <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">14</TableCell>
             <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">25</TableCell>
-            <TableCell>{poolState(first, now)}</TableCell>
+            <TableCell>Trial · {poolState(first, now)}</TableCell>
             <TableCell className="whitespace-nowrap"><ExternalLink href={`${ARCHIVE}cycles/eliza/2026-07`}>cycles/eliza/2026-07</ExternalLink></TableCell>
           </TableRow>
           <TableRow>
@@ -172,7 +172,7 @@ function Cycles({ months, first, now }: { months: ReadonlyArray<RecordMonth>; fi
         </TableBody>
       </Table>
       <p className="text-xs text-muted-foreground">
-        Counted once per calendar month (July 1 to {lastDay(last)}), the {word(total)} cycles hold <strong className="text-foreground">{n(merged)} merged pull requests</strong> and <strong className="text-foreground">{n(reviews)} accepted reviews</strong>; the table rows overlap by a few days at each boundary because every cycle scores a 35-day window. Contributors are listed per pool: {perPool.join(", ")}.{overlaps} August asi reviews are the pool&apos;s scored events minus its scored merges. Review scoring was barely live in July, which is why that row is low. Months before November 2026 ran in the archived approval flow, which ended when monthly allocations moved to slop.cash, so a pool it never approved is closed.
+        Counted once per calendar month (July 1 to {lastDay(last)}), the {word(total)} cycles hold <strong className="text-foreground">{n(merged)} merged pull requests</strong> and <strong className="text-foreground">{n(reviews)} accepted reviews</strong>; the table rows overlap by a few days at each boundary because every cycle scores a 35-day window. Contributors are listed per pool: {perPool.join(", ")}.{overlaps} August asi reviews are the pool&apos;s scored events minus its scored merges. Review scoring was barely live in July, which is why that row is low. A pool the archived files show without an approval awaits the owner&apos;s close-out: paid, or closed with a recorded reason. Months allocated on slop.cash are read on their cycle pages.
       </p>
     </section>
   );
