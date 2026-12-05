@@ -525,6 +525,18 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
       otherPublicReadAnswers.push([answer.status, answer.allow, answer.cache, answer.body])
     }
     try same(otherPublicReadAnswers, otherPublicReadCaches.map((cache) => [405, "GET, HEAD", cache, { error: "method_not_allowed" }]))
+    const accountMethods = [
+      try site.otherMethod("PUT", "/api/v1/payments/me", { ...sameOriginJsonHeaders, "x-test-github-id": "101" }),
+      try site.otherMethod("OPTIONS", "/api/v1/payments/me", { "x-test-github-id": "101" }),
+      try site.otherMethod("PUT", "/api/v1/payments/me", sameOriginJsonHeaders),
+      try site.otherMethod("DELETE", "/api/v1/payments/me", { origin: "https://slop.test", "x-test-github-id": "101" }),
+    ]
+    try same(accountMethods.map((answer) => [answer.status, answer.allow, answer.cache, answer.body]), [
+      [405, "GET, HEAD", "private, no-store", { error: "method_not_allowed" }],
+      [405, "GET, HEAD", "private, no-store", { error: "method_not_allowed" }],
+      [401, null, "private, no-store", { error: "not_signed_in" }],
+      [403, null, "private, no-store", { error: "origin_forbidden" }],
+    ])
     const crossOriginDelete = try site.otherMethod("DELETE", "/api/v1/payments/projects/eliza/vault", { origin: "https://slop.test" })
     try same([crossOriginDelete.status, crossOriginDelete.allow, crossOriginDelete.cache, crossOriginDelete.body], [403, null, "private, no-store", { error: "origin_forbidden" }])
     const received = reads.received.body as { contributors: unknown; totals: unknown; generatedAt: string }

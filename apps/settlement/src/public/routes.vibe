@@ -1,7 +1,7 @@
 // spec/settlement/publicRecords.md, "Public vault payments are paged at most 100 per page under a frozen upper bound"; spec/settlement/publicRecords.md, "Disclosed direct transfers are paged and never counted as vault payments"; spec/settlement/publicRecords.md, "Testnet rows appear only on staging"; spec/settlement/vaultSnapshots.md, "A failed refresh keeps the last totals marked stale"; spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"; spec/settlement/vaultDeposits.md, "The funders read lists the newest 50 deposits with the full count and names a depositor only by one public, open, wallet-signed registration"
 import { EdgeCache, cacheKey } from "@repo/platform/cache"
 import { isoNow } from "@repo/platform/clock"
-import { Refused, handle, handleRaw, json, methodNotAllowed, sameOriginWrite } from "@repo/platform/http"
+import { Caller, Refused, handle, handleRaw, json, methodNotAllowed, sameOriginWrite } from "@repo/platform/http"
 import { type AnyRoute, type Refusal, type Route, cacheControl } from "@repo/platform/route"
 import { actorDirectTransfers, actorVaultPayments, directHistoryHeader, paymentsMe, poolFunding as poolFundingRoute, projectDirectTransfers, projectVaultPayments, receivedTotals as receivedRoute, vaultPayments } from "../client/public.vibe"
 import { getPaymentsActorsByGithubIdVaultPayments as actorParity, getPaymentsMe as accountParity, getPaymentsProjectsByIdVault as vaultParity } from "../client/refusals.vibe"
@@ -68,6 +68,23 @@ function otherMethods(read: AnyRoute) {
   })
 }
 
+export function gatedMethods(read: AnyRoute, ...samePath: ReadonlyArray<AnyRoute>) {
+  return methodNotAllowed([read, ...samePath], effect {
+    const request = try HttpServerRequest.HttpServerRequest
+    const write = request.method !== "GET" && request.method !== "HEAD" && request.method !== "OPTIONS"
+    const payments = read.path.startsWith("/api/v1/payments/")
+    if (write && !(try sameOriginWrite())) {
+      if (payments) return json({ error: "origin_forbidden" }, 403, { "cache-control": "private, no-store" })
+      if (read.path.startsWith("/api/v1/project-vaults/")) return json({ error: "origin_forbidden", message: "Requests must come from this site" }, 403, { "x-slop-project-api-contract": "project-registry-v1" })
+    }
+    if (payments) {
+      const signed = (try Caller).current() catch () => undefined
+      if (signed === undefined) return json({ error: "not_signed_in" }, 401, { "cache-control": "private, no-store" })
+    }
+    return json({ error: "method_not_allowed" }, 405, { ...read.refusalHeaders, "cache-control": cacheControl(read.cache) })
+  })
+}
+
 effect function edgeCached<E, R>(build: HttpServerResponse.HttpServerResponse!E!R, seconds: number) {
   const key = cacheKey((try HttpServerRequest.HttpServerRequest).originalUrl, 0)
   const cache = try EdgeCache
@@ -97,6 +114,7 @@ export const publicRoutes = Layer.mergeAll(
   handle(paymentsMe, (input) => effect {
     return try served(paymentsAccount(input.actor.githubId, try pagedDirectHistory()))
   }),
+  gatedMethods(paymentsMe),
   handleRaw(receivedRoute, () => edgeCached(effect {
     return try encoded(receivedRoute, try served(receivedTotals(try isoNow())))
   }, receivedEdgeSeconds)),
