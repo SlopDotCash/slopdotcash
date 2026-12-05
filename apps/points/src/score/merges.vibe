@@ -466,7 +466,7 @@ effect function jointCredit(plan: Plan, input: MergeInput, ratified: (id: string
       assessment: { tier: unit.tier, source: decision.source, digest: decision.digest, rubric: decision.rubric, model: decision.model, head: completion.pull.headRefOid, recordedAt: decision.recordedAt, rationale: unit.rationale },
       ratification: null,
     }, actors)
-    if (!valueAssessed(outcome.scored)) throw new FactsRefused({ reason: memberRefused, sourceId: unit.workUnitId })
+    if (!valueAssessed(outcome.scored)) throw new FactsRefused({ reason: memberRefused, sourceId: unit.workUnitId, pullRequestIds: decision.members.map((member) => member.pullId) })
     assessed.push(unit.workUnitId)
     const original = unit.retainedOriginal === null ? undefined : plan.accepted.get(unit.retainedOriginal)?.pull
     const primary = (original ?? first.pull).author

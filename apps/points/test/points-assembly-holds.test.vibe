@@ -3,6 +3,7 @@ import type { ValueInputsRead } from "@repo/ports/points"
 import { AssemblyRefused, type Collection } from "../src/collect/run/pipeline.vibe"
 import { assemblyHoldLimitation, assembleHolding, assemblyHoldsOf, maxAssemblyHolds } from "../src/score/assemble/holds.vibe"
 import type { CoverageSource } from "../src/score/assemble/inputs.vibe"
+import { FactsRefused } from "../src/score/facts.vibe"
 
 const url = (number: number) => `https://github.com/SlopDotCash/slop/pull/${number}`
 const pulls = Array.from({ length: 30 }, (_, index) => ({ id: `PR_${index + 1}`, url: url(index + 1) }))
@@ -88,4 +89,15 @@ it.effect('Assembly stops once the held total would pass the limit (spec/points/
   const { seen, run } = scripted(pulls.map((pull) => `refused ${pull.id}`))
   const exit = try Effect.exit(assembleHolding(collection, run))
   try Effect.try(() => assert.deepStrictEqual({ failed: Exit.isFailure(exit), runs: seen.length }, { failed: true, runs: maxAssemblyHolds + 1 }))
+})
+
+it.effect('A refusal that lists its pull requests outside its text holds them too (spec/points/window.md, "A pull request that stops assembly is held for the run, at most twenty of them")', () => effect {
+  const seen: Collection[] = []
+  const run = (input: Collection) => effect {
+    seen.push(input)
+    if (seen.length === 1) throw new FactsRefused({ reason: "Joint scoring requires current human decision and review sources for every member", sourceId: "wu_slop_joint", pullRequestIds: ["PR_3"] })
+    return "snapshot"
+  }
+  const result = try assembleHolding(collection, run)
+  try Effect.try(() => assert.deepStrictEqual({ result, holds: seen.at(-1)?.value.attributionHolds.map((hold) => hold.sourceId) }, { result: "snapshot", holds: ["PR_3", "PR_4"] }))
 })

@@ -97,20 +97,20 @@ effect function valuedReview(pull: Source, review: Review, context: ReviewContex
   const joint = context.merges.joint.get(pull.id)
   if (joint !== undefined) {
     if (joint.spans) return null
-    if (joint.member.head !== pull.headRefOid) throw new FactsRefused({ reason: "Joint review decision does not match the current head", sourceId: review.id })
+    if (joint.member.head !== pull.headRefOid) throw new FactsRefused({ reason: "Joint review decision does not match the current head", sourceId: review.id, pullRequestIds: [pull.id] })
     const unit = joint.decision.units.find((candidate) => candidate.reviewValues.some((value) => value.reviewId === review.id))
     const value = unit?.reviewValues.find((item) => item.reviewId === review.id)
-    if (unit === undefined || value === undefined) throw new FactsRefused({ reason: "Joint decision omitted a collected formal review", sourceId: review.id })
+    if (unit === undefined || value === undefined) throw new FactsRefused({ reason: "Joint decision omitted a collected formal review", sourceId: review.id, pullRequestIds: [pull.id] })
     const actors = joint.unitActors.get(unit.workUnitId)
     if (actors === null || actors === undefined) return null
     return { value, sizePoints: sizeOf(unit.tier), digest: joint.decision.digest, recordedAt: joint.decision.recordedAt, actors: new Set([...actors, ...(pull.author === null ? [] : [pull.author.id])]), band: reviewTierPoints(value.tier), provisional: false } satisfies Valued
   }
   const assessment = pull.assessment
   if (assessment === null) return null
-  if (assessment.head !== pull.headRefOid) throw new FactsRefused({ reason: "Value review decision does not match the current head", sourceId: review.id })
+  if (assessment.head !== pull.headRefOid) throw new FactsRefused({ reason: "Value review decision does not match the current head", sourceId: review.id, pullRequestIds: [pull.id] })
   if (!singleDecided(pull, context)) return null
   const value = pull.reviewValues.find((item) => item.reviewId === review.id)
-  if (value === undefined) throw new FactsRefused({ reason: "Value decision omitted a collected formal review", sourceId: review.id })
+  if (value === undefined) throw new FactsRefused({ reason: "Value decision omitted a collected formal review", sourceId: review.id, pullRequestIds: [pull.id] })
   return { value, sizePoints: sizeOf(assessment.tier), digest: assessment.digest, recordedAt: assessment.recordedAt, actors: new Set<string>(), band: reviewTierPoints(value.tier), provisional: false } satisfies Valued
 }
 

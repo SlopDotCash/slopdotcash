@@ -3543,7 +3543,7 @@ import { seededGithub, slopbotFake } from fakes
           valueActors: [],
           retainedCommitCredits: [],
           attributionHolds: [],
-          heldWorkUnits: attempt.unboundHold === true ? [{ recordDigest: "0".repeat(64), sourceNodeIds: census.value.slice(0, 1).map((outcome) => outcome.id), unavailableNodeIds: [] }] : [],
+          heldWorkUnits: attempt.unboundHold === true ? [{ recordDigest: "0".repeat(64), sourceNodeIds: ["PR_not_collected"], unavailableNodeIds: [] }] : [],
         }
       },
     })
