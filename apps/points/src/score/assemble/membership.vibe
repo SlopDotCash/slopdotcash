@@ -66,9 +66,9 @@ function groups() {
   return { find, join }
 }
 
-effect function parsedRecord(json: string) {
+effect function parsedRecord(json: string, named: string) {
   const parsed = Effect.try(() => JSON.parse(json) as unknown) catch () => undefined
-  const record = Schema.decodeUnknownEffect(MemberRecord)(parsed) catch effect () => { throw refused(bindingInvalid) }
+  const record = Schema.decodeUnknownEffect(MemberRecord)(parsed) catch effect () => { throw refused(`${bindingInvalid} (${named})`) }
   return record
 }
 
@@ -78,17 +78,19 @@ export effect function reviewedUnitsBySource(joint: ReadonlyMap<string, ValueDec
   const owners = new Map<string, string>()
   const group = groups()
   for (const decision of new Set(joint.values())) {
+    const named = [...joint].filter(([, value]) => value === decision).map(([sourceId]) => sourceId).sort().join(", ")
+    const refusedFor = (message: string) => refused(`${message} (${named})`)
     for (const row of decision.history) {
       if (seen.has(row.record_digest)) continue
-      if (!recordDigestPattern.test(row.record_digest) || (try sha256Hex(row.record_json)) !== row.record_digest) throw refused(digestMismatch)
+      if (!recordDigestPattern.test(row.record_digest) || (try sha256Hex(row.record_json)) !== row.record_digest) throw refusedFor(digestMismatch)
       seen.add(row.record_digest)
-      const record = try parsedRecord(row.record_json)
+      const record = try parsedRecord(row.record_json, named)
       if (record.units.some((unit) => unit.assessment?.status !== "assessed")) continue
       const sources = new Map<string, string>()
       for (const source of record.sources) {
         const named = source.repository.toLowerCase()
         const repository = registry.registered.find((candidate) => candidate.id.toLowerCase() === named || candidate.aliases.some((alias) => alias.toLowerCase() === named))
-        if (repository === undefined || repository.projectId !== record.projectId || repository.nodeId !== source.repositoryNodeId || sources.has(source.pullRequestNodeId)) throw refused(bindingInvalid)
+        if (repository === undefined || repository.projectId !== record.projectId || repository.nodeId !== source.repositoryNodeId || sources.has(source.pullRequestNodeId)) throw refusedFor(bindingInvalid)
         sources.set(source.pullRequestNodeId, source.repositoryNodeId)
       }
       const claims = new Map(record.claims.map((claim) => [claim.id, claim] as const))
@@ -96,13 +98,13 @@ export effect function reviewedUnitsBySource(joint: ReadonlyMap<string, ValueDec
       const assigned = new Set<string>()
       for (const { workUnitId, claimIds } of record.units) {
         if (claimIds.length === 0) continue
-        if (!workUnitIdPattern.test(workUnitId) || units.has(workUnitId)) throw refused(identityInvalid)
+        if (!workUnitIdPattern.test(workUnitId) || units.has(workUnitId)) throw refusedFor(identityInvalid)
         units.add(workUnitId)
         const unitKey = JSON.stringify([record.projectId, row.record_digest, workUnitId])
         const members = new Set<string>()
         for (const claimId of claimIds) {
           const claim = claims.get(claimId)
-          if (claim === undefined || assigned.has(claimId)) throw refused(claimInvalid)
+          if (claim === undefined || assigned.has(claimId)) throw refusedFor(claimInvalid)
           assigned.add(claimId)
           const claimKey = JSON.stringify([record.projectId, claimId])
           const owner = owners.get(claimKey)
@@ -115,7 +117,7 @@ export effect function reviewedUnitsBySource(joint: ReadonlyMap<string, ValueDec
         }
         for (const id of members) {
           const repositoryNodeId = sources.get(id)
-          if (repositoryNodeId === undefined) throw refused(memberInvalid)
+          if (repositoryNodeId === undefined) throw refusedFor(memberInvalid)
           const key = JSON.stringify([repositoryNodeId, id])
           const found = memberships.get(key) ?? []
           found.push({ recordDigest: row.record_digest, workUnitId, unitKey })
