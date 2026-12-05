@@ -666,6 +666,35 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
     }
   })
 
+  it.effect('A pull request missed in one maintainer decision pass and seen again unchanged earns its maintainer decision (spec/settlement/maintainerShare.md, "Only another person\'s outside pull request, merged or closed by a person, is a decision"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read")', () => effect {
+    const { env } = try Journey
+    const ana = person(31, "ana")
+    const ben = person(32, "ben")
+    const shifting = try registered(env, "shifting", "1000", {}, { authority: { repositoryId: 708, repositoryNodeId: "R_shifting" }, reward: { maintainerShare: 2000 }, repositories: [{ id: "acme/shifting" }] })
+    const ledgers = try ledgersOf({ shifting: [{ githubId: "1001", login: "first", points: 1 }] })
+    const nodes = [
+      pull(50, "2026-11-25T00:00:00.000Z", { mergedBy: ana }),
+      pull(51, "2026-11-24T00:00:00.000Z", { closer: ben }),
+      pull(52, "2026-10-20T00:00:00.000Z", { mergedBy: ana }),
+    ]
+    let served = 0
+    const shiftingAnswer: Answer = () => {
+      served += 1
+      const list = served === 2 ? nodes.filter((node) => node.number !== 51) : nodes
+      return page("R_shifting", null, list)
+    }
+    roles.ben = "write"
+    provide services(env, [shifting], ledgers, shiftingAnswer) {
+      try proposeMonth(["--cycle", "2026-11"])
+      const share = try maintainerShareOf(env, "shifting")
+      const records = try orDie(Effect.try(() => share.map((row) => JSON.parse(row.decisions) as DecisionText)))
+      try same(records.map((record) => record.decisions.map((entry) => [entry.number, entry.login])), [[
+        [50, "ana"],
+        [51, "ben"],
+      ]])
+    }
+  })
+
   it.effect(`A busy month's maintainer decision record is stored in D1-sized parts, fails whole if a part is lost, and joins in sequence order (spec/settlement/maintainerShare.md, "Story: Take the maintainer share out of the monthly amount"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read")`, () => effect {
     const { env } = try Journey
     const maintainers = [person(2001, "maintainer-0"), person(2002, "maintainer-1"), person(2003, "maintainer-2"), person(2004, "maintainer-3")]
