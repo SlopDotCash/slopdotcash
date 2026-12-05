@@ -68,6 +68,23 @@ describe("slopdotcash Alchemy catalog and stage invariants", () => {
     const routes = loadPagesRoutes(rootDir);
     expect(routes).toContain("/api/v1/*");
     expect(routes).toContain("/");
+    expect(routes).toContain("/secure-your-repo/");
+    expect(routes).toContain("/how-it-works/");
+    expect(routes).toContain("/security/");
+    expect(routes).toContain("/requested/");
+    expect(routes).toContain("/points/");
+    expect(routes).toContain("/record/");
+    expect(routes).toContain("/receipts/");
+    expect(routes).toContain("/deposit/");
+    expect(routes).toContain("/referrals/");
+    expect(routes).toContain("/buyback/");
+    expect(routes).toContain("/october-allocation/");
+    expect(routes).toContain("/sponsored-pools/");
+    expect(routes).toContain("/privacy/");
+    expect(routes).toContain("/login/");
+    expect(routes).toContain("/account/");
+    expect(routes).toContain("/inbox/");
+    expect(routes).toContain("/earnings/");
   });
 
   it("isolates remote state prefixes by GitHub environment and stage", () => {
