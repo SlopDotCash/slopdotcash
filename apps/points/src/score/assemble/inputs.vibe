@@ -463,7 +463,8 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
   const closedRecords: PullRequestRecord[] = []
   const reviewed: ReadonlyArray<ReviewRecord> = work.collections.flatMap((repository) => [...repository.detailed, ...repository.reviewed])
   const evaluated = try evaluatedContributions(collection, firstById(reviewed), mode)
-  const ratifications = try scoreRatifications(firstById([...reviewed, ...collection.valueContextPullRequests.filter((record) => record.mergedAt !== null)]), context, { verifyRunReceipts: true })
+  const assemblyHeld = assemblyHeldIds(collection)
+  const ratifications = try scoreRatifications(firstById([...reviewed, ...collection.valueContextPullRequests.filter((record) => record.mergedAt !== null)]).filter((record) => !assemblyHeld.has(record.id)), context, { verifyRunReceipts: true })
   const detailed = new Set(work.plan.detailEligibleIds)
   const bodies = new Map<string, PullTextSource>()
   const pullSources = new Map<string, ReadonlyMap<string, PullTextSource>>()
@@ -521,7 +522,6 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
     }
   }
   const contexts: Array<MergedPull | ClosedPull> = []
-  const assemblyHeld = assemblyHeldIds(collection)
   for (const record of firstById(collection.valueContextPullRequests)) {
     if (assemblyHeld.has(record.id)) continue
     const pull = jointPulls.get(record.id)
