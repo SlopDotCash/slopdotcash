@@ -302,6 +302,40 @@ pure def sometimesLateProposalFrozenAtItsCutoff(m: Monthly): bool = m.trigger ==
   and m.frozenAt >= m.lateProposedAt + cutoffSeconds
 ```
 
+### A month waits while the newest collection held one of its pull requests at assembly
+
+Operator decision, 4 December 2026. When the closed-month ledger reports a
+pull request of the project that the newest collection held at assembly
+(spec/points/window.md, "The snapshot lists every pull request held at
+assembly with the month it counts in, and the import stores the list with
+its batch") and whose time falls in the month, that ledger is not a complete
+accepted-work snapshot: the run proposes nothing for that project, logs the
+held pull requests, and leaves the month open, and every other project is
+proposed as usual. A later run whose newest collection no longer holds them
+proposes the month inside its window or late. The reason: a held pull
+request earns nothing in the collection that held it, and a stored proposal
+can never be replaced, so a proposal made from that ledger would take the
+month's share from its author for good. The wait ends three days before the
+late path closes; from then the month is proposed from the ledger as it is,
+because a hold that never clears would otherwise leave every contributor of
+the project without a proposal for the month. A hold outside the month never
+stops it.
+
+```quint
+pure val holdReleaseSeconds = 259200
+pure def assemblyHoldWaits(m: Monthly, held: int): bool =
+  held > 0 and m.now < lateProposalClosesAt(m.period) - holdReleaseSeconds
+pure def ledgerCoverage(m: Monthly, held: int): X::Coverage =
+  if (assemblyHoldWaits(m, held)) X::MissingSources else X::CompleteCoverage
+pure def lawHeldLedgerNeverProposes(m: Monthly, snapshot: X::WorkSnapshot, held: int): bool =
+  assemblyHoldWaits(m, held) implies
+    not(canPropose(m, { ...snapshot, coverage: ledgerCoverage(m, held) }, m.currentRevision.exclusions, m.currentRevision, 0, noShareRecord))
+pure def lawUnheldLedgerComplete(m: Monthly): bool = ledgerCoverage(m, 0) == X::CompleteCoverage
+pure def lawHoldsReleasedBeforeTheLatePathCloses(m: Monthly, held: int): bool =
+  m.now >= lateProposalClosesAt(m.period) - holdReleaseSeconds implies ledgerCoverage(m, held) == X::CompleteCoverage
+pure val heldValues = Set(0, 1, 3)
+```
+
 ### A month proposed neither in its window nor late gets no proposal
 
 The reason comes from the current revision and eligibility the month

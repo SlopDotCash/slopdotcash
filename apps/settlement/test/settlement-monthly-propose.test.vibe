@@ -86,11 +86,12 @@ effect function registered(env: Env, projectId: string, monthlyCapMinor: string,
 interface Ledger {
   readonly sha256: string
   readonly weights: ReadonlyArray<Contributor>
+  readonly held: ReadonlyArray<string>
 }
 
-effect function ledgersOf(contributors: Readonly<Record<string, ReadonlyArray<Contributor>>>) {
+effect function ledgersOf(contributors: Readonly<Record<string, ReadonlyArray<Contributor>>>, held: Readonly<Record<string, ReadonlyArray<string>>> = {}) {
   const ledgers: Record<string, Ledger> = {}
-  for (const [projectId, weights] of Object.entries(contributors)) ledgers[projectId] = { sha256: try sha256Hex(JSON.stringify(weights)), weights }
+  for (const [projectId, weights] of Object.entries(contributors)) ledgers[projectId] = { sha256: try sha256Hex(JSON.stringify(weights)), weights, held: held[projectId] ?? [] }
   return ledgers
 }
 
@@ -698,6 +699,35 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
         ["late-edge", "Proposed", secondsAt("2026-12-30T23:59:59.000Z"), secondsAt("2027-01-02T23:59:59.000Z")],
         ["late-missed", "Collecting", 0, secondsAt("2026-12-04T00:00:00.000Z")],
       ],
+    })
+  })
+  it.effect(`A month whose newest collection held one of its pull requests at assembly waits while every other project is proposed, a later collection without the hold proposes it late, and a hold that never clears stops waiting three days before the late path closes (spec/settlement/monthly.md, "A month waits while the newest collection held one of its pull requests at assembly"; spec/settlement/monthly.md, "A month with no complete ledger in its window is proposed late, with its cutoff 72 hours after the proposal is stored")`, () => effect {
+    const { env } = try Journey
+    const views = [try registered(env, "held-pool", "1000", {}), try registered(env, "clear-pool", "1000", {}), try registered(env, "stuck-pool", "1000", {})]
+    const journeyProjects = new Set(views.map((view) => view.projectId))
+    const weights = [{ githubId: "1001", login: "first", points: 3 }, { githubId: "1002", login: "second", points: 1 }]
+    const contributors = { "held-pool": weights, "clear-pool": weights, "stuck-pool": weights }
+    const closing = try ledgersOf(contributors, { "held-pool": ["PR_held"], "stuck-pool": ["PR_stuck"] })
+    const cleared = try ledgersOf(contributors, { "stuck-pool": ["PR_stuck"] })
+    const stored = effect {
+      return (try proposals(env)).filter((row) => journeyProjects.has(row.project_id)).map((row) => [row.project_id, row.created_at])
+    }
+    const inWindow = try runAt(env, views, closing, "2026-12-02T12:00:00.000Z")
+    const afterWindow = try stored
+    const later = try runAt(env, views, cleared, "2026-12-10T12:00:00.000Z")
+    const afterLater = try stored
+    const beforeRelease = try runAt(env, views, cleared, "2026-12-27T23:59:59.000Z")
+    const released = try runAt(env, views, cleared, "2026-12-28T00:00:00.000Z")
+    const afterRelease = try stored
+    insideWindow.set(Date.parse("2026-12-01T12:00:00.000Z"))
+    try same({ inWindow, afterWindow, later, afterLater, beforeRelease, released, afterRelease }, {
+      inWindow: { refused: undefined, reads: ["held-pool", "clear-pool", "stuck-pool"] },
+      afterWindow: [["clear-pool", "2026-12-02T12:00:00.000Z"]],
+      later: { refused: undefined, reads: ["held-pool", "stuck-pool"] },
+      afterLater: [["clear-pool", "2026-12-02T12:00:00.000Z"], ["held-pool", "2026-12-10T12:00:00.000Z"]],
+      beforeRelease: { refused: undefined, reads: ["stuck-pool"] },
+      released: { refused: undefined, reads: ["stuck-pool"] },
+      afterRelease: [["clear-pool", "2026-12-02T12:00:00.000Z"], ["held-pool", "2026-12-10T12:00:00.000Z"], ["stuck-pool", "2026-12-28T00:00:00.000Z"]],
     })
   })
 })
