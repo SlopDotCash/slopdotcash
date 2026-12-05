@@ -1,4 +1,4 @@
-// spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum"; spec/points/scoringPolicy.md, "A valid ratification takes precedence and a later assessment cannot replace it"; spec/points/authorship.md, "A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census"; spec/points/authorship.md, "Earlier accepted work owns its commits across windows, and a standalone assessment that overlaps it waits for joint review"
+// spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum"; spec/points/reverts.md, "A reverted merge and every revert earn no merge credit"; spec/points/reverts.md, "A later fix only flags the earlier merge and never changes credit"; spec/points/scoringPolicy.md, "A valid ratification takes precedence and a later assessment cannot replace it"; spec/points/authorship.md, "A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census"; spec/points/authorship.md, "Earlier accepted work owns its commits across windows, and a standalone assessment that overlaps it waits for joint review"
 import type { ValueCoverage } from "../../client/snapshot/schema.vibe"
 import { isCreditEligibleCommitAuthor } from "../../kernels/scoring/lines.ts"
 import type { ScoreEvent, ScoredSnapshot, ScoringFacts } from "../facts.vibe"
@@ -33,7 +33,10 @@ export effect function valueCoverage(inputs: AssemblyInputs, scoring: ScoredSnap
     const unavailable = inputs.unavailableHeld.has(source.id)
     const attributionHeld = inputs.attributionHeld.has(source.id)
     const implementationHeld = scoring.implementationHeld.has(source.id)
+    const revert = scoring.reverts.get(source.id)
+    const fixedBy = scoring.laterFixedBy.get(source.id)
     const status = unavailable ? "unresolved"
+      : revert !== undefined ? revert.kind
       : attributionHeld || (!legacy && implementationHeld) ? "incomplete"
       : inputs.ratified.has(source.id) ? "human-ratified"
       : legacy ? "legacy-policy"
@@ -46,10 +49,12 @@ export effect function valueCoverage(inputs: AssemblyInputs, scoring: ScoredSnap
       repository: source.repository,
       pullRequestNumber: source.number,
       status,
-      recordDigest: (attributionHeld || implementationHeld) && !unavailable ? null : latest,
+      recordDigest: (attributionHeld || implementationHeld || revert !== undefined) && !unavailable ? null : latest,
       ...(scoring.standaloneReview.has(source.id) && latest !== null ? { reviewAssessmentDigest: latest } : {}),
       ...(verified === undefined ? {} : { verifiedImplementationActorNodeIds: verified }),
       ...(implementationAllocation === undefined ? {} : { implementationAllocation }),
+      ...(revert?.kind === "reverted" ? { revertedBy: revert.by } : {}),
+      ...(fixedBy === undefined ? {} : { laterFixedBy: fixedBy }),
     } satisfies ValueCoverage
   })
 }

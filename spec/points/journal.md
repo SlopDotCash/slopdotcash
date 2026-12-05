@@ -683,7 +683,10 @@ published in this snapshot (`explicitSupersession`, carrying the successor's
 value decision, regardless of window or source coverage). A pull request's
 award is otherwise zeroed only when its value coverage is assessed,
 human-ratified or legacy-policy, or a merge now scored by its own record
-absorbs its joint unit: a missing valuation, or a pull request absent from coverage, never
+absorbs its joint unit, or its coverage is `reverted` or `revert` (a merge a
+later merge reverted, or a revert itself, as [reverts](./reverts.md)
+describes; operator decision, 4 December 2026), which zeroes its merge,
+trace doubling and review awards alike: a missing valuation, or a pull request absent from coverage, never
 zeroes it, and a held unassessed pool is skipped (the holds of the next rule,
 and a source with missing or legacy-policy coverage and a recorded merge
 pool). A review of a source whose implementation is held for joint review,
@@ -702,7 +705,10 @@ which is never earlier than September 2026 (`omissionAgrees`), or the whole
 snapshot is refused. The snapshot applier skips such a reallocation and
 refuses such a snapshot before it appends anything; the journal's
 transitions do not check either predicate (adapter obligation). The zero carries the superseding decision
-when there is one (none for a trace doubling). A frozen reward period refuses it.
+when there is one (none for a trace doubling). A frozen reward period refuses it;
+for a `reverted` or `revert` source the applier then appends nothing and
+reports the award for owner review, naming the revert, so the owner can cut
+the row before the month's cutoff.
 A joint decision whose exact completion source is now stale or incomplete
 still stands, as an assessment of one pull request does while it waits for
 the next: it keeps its credit until a newer assessment supersedes it or an
@@ -716,7 +722,7 @@ work to zero (operator decision, 3 December 2026).
 
 ```quint
 type SourceCoverage = CoverageNotApplicable | CoverageAbsent | CoverageAssessed | CoverageRatified | CoverageLegacy |
-  CoverageStale | CoverageIncomplete | CoverageMissing | CoverageReviewAssessed
+  CoverageStale | CoverageIncomplete | CoverageMissing | CoverageReviewAssessed | CoverageReverted
 type ReviewOmission = NotOmitted | OmittedBeforePolicy | OmittedOutsideWindow | AdverseExclusion
 type Supersession = { snapshotDigest: str, windowFrom: int, windowTo: int, policyFrom: int, supplied: List[AwardKey],
   projectCollected: bool, heldPool: bool, coverage: SourceCoverage, ownRecordAbsorbs: bool,
@@ -729,7 +735,7 @@ pure def inWindow(at: int, snapshot: Supersession): bool = at >= snapshot.window
 pure def coverageAllowsZero(snapshot: Supersession): bool =
   snapshot.coverage == CoverageNotApplicable or snapshot.coverage == CoverageAssessed or
   snapshot.coverage == CoverageRatified or snapshot.coverage == CoverageLegacy or
-  snapshot.ownRecordAbsorbs or snapshot.explicitSupersession
+  snapshot.coverage == CoverageReverted or snapshot.ownRecordAbsorbs or snapshot.explicitSupersession
 pure def omissionAgrees(at: int, snapshot: Supersession): bool =
   if (snapshot.review == OmittedBeforePolicy) snapshot.policyFrom >= P::september2026Start and at < snapshot.policyFrom
   else if (snapshot.review == OmittedOutsideWindow) not(inWindow(at, snapshot))
