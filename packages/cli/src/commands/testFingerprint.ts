@@ -19,7 +19,7 @@ function declaredReads(rootDir: string, packageDir: string, manifest: unknown): 
   const reads = typeof manifest === "object" && manifest !== null && "testReads" in manifest ? manifest.testReads : [];
   if (!Array.isArray(reads) || !reads.every((entry): entry is string => typeof entry === "string"))
     return { kind: "invalid", message: `${packageDir}/package.json: testReads must be a list of repository paths.` };
-  const missing = reads.filter((entry) => path.isAbsolute(entry) || entry.split("/").includes("..") || !fs.existsSync(path.join(rootDir, entry)));
+  const missing = reads.filter((entry) => entry === "" || path.isAbsolute(entry) || entry.split("/").includes("..") || !fs.existsSync(path.join(rootDir, entry)));
   if (missing.length) return { kind: "invalid", message: `${packageDir}/package.json: testReads names no file or directory of the repository: ${missing.join(", ")}.` };
   return { kind: "reads", paths: [...new Set(reads)].sort() };
 }
