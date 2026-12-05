@@ -251,11 +251,10 @@ effect function repositoryDecisions(reader: Reader, month: DecisionMonth, reposi
   const to = periodEndSeconds(month.period) * 1000
   const found = new Map<number, Found>()
   const versions = new Map<number, number>()
-  let floor = from
   for (let pass = 0; ; pass += 1) {
     if (pass > catchUpPasses) throw unread(`Repository ${repository.id} kept changing during the read`)
-    let newest: number | undefined = undefined
     let changed = false
+    const present = new Set<number>()
     let after: string | null = null
     for (let read = 0; ; read += 1) {
       if (read >= maxPages) throw unread(`Repository ${repository.id} has more closed pull requests than one read covers`)
@@ -264,12 +263,12 @@ effect function repositoryDecisions(reader: Reader, month: DecisionMonth, reposi
       let older = false
       for (const node of listed.pullRequests.nodes) {
         const updatedAt = try instant(node.updatedAt, "update time")
-        if (updatedAt < floor) {
+        if (updatedAt < from) {
           older = true
           break
         }
-        if (newest === undefined || updatedAt > newest) newest = updatedAt
         if (!Number.isSafeInteger(node.number) || node.number <= 0) throw unread("GitHub returned an invalid pull request number")
+        present.add(node.number)
         if (versions.get(node.number) === updatedAt) continue
         versions.set(node.number, updatedAt)
         found.delete(node.number)
@@ -289,8 +288,14 @@ effect function repositoryDecisions(reader: Reader, month: DecisionMonth, reposi
       if (info.endCursor === null) throw unread("GitHub returned no next page")
       after = info.endCursor
     }
+    for (const number of found.keys()) {
+      if (!present.has(number)) {
+        found.delete(number)
+        versions.delete(number)
+        changed = true
+      }
+    }
     if (pass > 0 && !changed) break
-    if (newest !== undefined && newest > floor) floor = newest
   }
   return [...found.values()]
 }

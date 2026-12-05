@@ -493,6 +493,7 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
           "https://api.github.com/graphql app:",
           "https://api.github.com/graphql app:c1",
           "https://api.github.com/graphql app:",
+          "https://api.github.com/graphql app:c1",
           "https://api.github.com/graphql lib:",
           "https://api.github.com/graphql lib:",
           "https://api.github.com/graphql flaky:",
@@ -558,6 +559,63 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
       const refused = proposeMonth(["--cycle", "2026-11"]) catch (error) => error._tag
       const share = try maintainerShareOf(env, "churning")
       try same({ refused, share }, { refused: "ProposalsFailed", share: [] })
+    }
+  })
+
+  it.effect('A pull request reopened while the maintainer decision read runs earns no maintainer decision (spec/settlement/maintainerShare.md, "Only another person\'s outside pull request, merged or closed by a person, is a decision"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read")', () => effect {
+    const { env } = try Journey
+    const ana = person(31, "ana")
+    const ben = person(32, "ben")
+    const reopening = try registered(env, "reopening", "1000", {}, { authority: { repositoryId: 703, repositoryNodeId: "R_reopening" }, reward: { maintainerShare: 2000 }, repositories: [{ id: "acme/reopening" }] })
+    const ledgers = try ledgersOf({ reopening: [{ githubId: "1001", login: "first", points: 1 }] })
+    const nodes = [
+      pull(50, "2026-11-25T00:00:00.000Z", { mergedBy: ana }),
+      pull(51, "2026-11-24T00:00:00.000Z", { closer: ben }),
+      pull(52, "2026-10-20T00:00:00.000Z", { mergedBy: ana }),
+    ]
+    let served = 0
+    const reopeningAnswer: Answer = () => {
+      served += 1
+      const list = served === 1 ? nodes : nodes.filter((node) => node.number !== 51)
+      return page("R_reopening", null, list)
+    }
+    roles.ben = "write"
+    provide services(env, [reopening], ledgers, reopeningAnswer) {
+      try proposeMonth(["--cycle", "2026-11"])
+      const share = try maintainerShareOf(env, "reopening")
+      const records = try orDie(Effect.try(() => share.map((row) => JSON.parse(row.decisions) as DecisionText)))
+      try same(records.map((record) => record.decisions.map((entry) => [entry.number, entry.login])), [[
+        [50, "ana"],
+      ]])
+    }
+  })
+
+  it.effect('A pull request missed in one maintainer decision pass and seen again unchanged earns its maintainer decision (spec/settlement/maintainerShare.md, "Only another person\'s outside pull request, merged or closed by a person, is a decision"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read")', () => effect {
+    const { env } = try Journey
+    const ana = person(31, "ana")
+    const ben = person(32, "ben")
+    const shifting = try registered(env, "shifting", "1000", {}, { authority: { repositoryId: 704, repositoryNodeId: "R_shifting" }, reward: { maintainerShare: 2000 }, repositories: [{ id: "acme/shifting" }] })
+    const ledgers = try ledgersOf({ shifting: [{ githubId: "1001", login: "first", points: 1 }] })
+    const nodes = [
+      pull(50, "2026-11-25T00:00:00.000Z", { mergedBy: ana }),
+      pull(51, "2026-11-24T00:00:00.000Z", { closer: ben }),
+      pull(52, "2026-10-20T00:00:00.000Z", { mergedBy: ana }),
+    ]
+    let served = 0
+    const shiftingAnswer: Answer = () => {
+      served += 1
+      const list = served === 2 ? nodes.filter((node) => node.number !== 51) : nodes
+      return page("R_shifting", null, list)
+    }
+    roles.ben = "write"
+    provide services(env, [shifting], ledgers, shiftingAnswer) {
+      try proposeMonth(["--cycle", "2026-11"])
+      const share = try maintainerShareOf(env, "shifting")
+      const records = try orDie(Effect.try(() => share.map((row) => JSON.parse(row.decisions) as DecisionText)))
+      try same(records.map((record) => record.decisions.map((entry) => [entry.number, entry.login])), [[
+        [50, "ana"],
+        [51, "ben"],
+      ]])
     }
   })
 
