@@ -260,7 +260,20 @@ describe("project CLI", () => {
       }),
     ).toBe(2);
 
-    const missingUrl = createRecorder();
+    for (const argv of [
+    ["deploy", "--url", "https://example.invalid", "--json"],
+    ["deploy", "--destroy", "--url", "https://example.invalid", "--json"],
+    ["deploy", "--dry-run", "--url=", "--json"],
+  ]) {
+    const recorder = createRecorder();
+    expect(await runCli({ argv, commands, rootDir: templateRoot, cwd: templateRoot, io: recorder.io })).toBe(2);
+    expect(parseJson(recorder.out())).toEqual({
+      ok: false,
+      command: "deploy",
+      error: "--url only takes effect with --verify.",
+    });
+  }
+  const missingUrl = createRecorder();
     expect(
       await runCli({
         argv: ["verify-live", "--json"],
