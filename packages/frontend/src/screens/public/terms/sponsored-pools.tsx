@@ -4,7 +4,7 @@ import type { TermsPage } from "./terms.ts";
 
 export const sponsoredPools: TermsPage = {
   title: "Sponsored pools",
-  stamp: "Terms set 18 November 2026. Status updated 2 December 2026.",
+  stamp: "Terms set 18 November 2026. Status updated 5 December 2026.",
   status: (
     <>
       <p>
@@ -147,6 +147,51 @@ export const sponsoredPools: TermsPage = {
           Withdrawing sponsored funds from the vault ends the sponsorship.
         </li>
       </ul>
+
+      <h2>Rules for treasury money</h2>
+      <p>
+        Proposed for the vote on 15 December 2026. The amounts are not final
+        until they are decided.
+      </p>
+      <ol>
+        <li>At most 10,000 USD a month for six months, 60,000 USD in all.</li>
+        <li>
+          No pool runs on treasury money alone. Each has an outside sponsor
+          matching it, the project's consent to licensing its tasks, or a
+          standing share for the treasury.
+        </li>
+        <li>
+          Treasury money for a pool stops after two months in a row without
+          outside money. A project out of rotation gets nothing that month.
+        </li>
+        <li>
+          Projects run by the Slop Cash team are labelled and take at most a
+          quarter of the budget, 15,000 USD.
+        </li>
+        <li>
+          One report a month: every pool, what the treasury paid, what
+          outsiders paid, what was awarded and what was claimed.
+        </li>
+        <li>
+          After six months the programme passes only if outsiders paid at
+          least 2 USD for each treasury dollar and at least 85% of awards were
+          claimed.
+        </li>
+        <li>
+          The programme draws on the treasury only and never changes the
+          buyback rule.
+        </li>
+      </ol>
+      <p>
+        The pools, their months, the team label and the treasury wallets are
+        listed at <a href="/treasury-pools.json">slop.cash/treasury-pools.json</a>.
+        Anyone can rebuild a month's report from public data with{" "}
+        <code>pnpm cli treasury-report --month YYYY-MM</code> in the{" "}
+        <ExternalLink href="https://github.com/SlopDotCash/slopdotcash">
+          Slop Cash repository
+        </ExternalLink>
+        .
+      </p>
 
       <h2>What to know before entering</h2>
       <ul>

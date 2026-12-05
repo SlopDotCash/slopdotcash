@@ -28633,7 +28633,7 @@
     },
     {
       "path": "spec/settlement/index.md",
-      "sha256": "8e051146d11c0f45956ea4189542d22d89eacbf01357b45f77c0cfd487583c61",
+      "sha256": "b8cd5df78799cf7f8cbce89bcfad4f917f82e66d5708dc30bf6c957dbe86ea89",
       "module": "settlement",
       "stories": [],
       "rules": [],
@@ -28764,88 +28764,92 @@
           "line": 35
         },
         {
-          "target": "./composition.md",
+          "target": "./treasuryPools.md",
           "line": 36
         },
         {
-          "target": "./directBounty.md",
+          "target": "./composition.md",
           "line": 37
         },
         {
-          "target": "./privateAward.md",
+          "target": "./directBounty.md",
           "line": 38
         },
         {
-          "target": "./recovery.md",
+          "target": "./privateAward.md",
           "line": 39
         },
         {
-          "target": "./reserveRelease.md",
+          "target": "./recovery.md",
           "line": 40
         },
         {
-          "target": "./signer.md",
+          "target": "./reserveRelease.md",
           "line": 41
         },
         {
-          "target": "./attesterActivation.md",
+          "target": "./signer.md",
           "line": 42
         },
         {
-          "target": "./feeReplacement.md",
+          "target": "./attesterActivation.md",
           "line": 43
         },
         {
-          "target": "./keeperRpc.md",
+          "target": "./feeReplacement.md",
           "line": 44
         },
         {
-          "target": "./keeperScan.md",
+          "target": "./keeperRpc.md",
           "line": 45
         },
         {
-          "target": "./keeperLifecycle.md",
+          "target": "./keeperScan.md",
           "line": 46
         },
         {
-          "target": "./keeperDiagnostics.md",
+          "target": "./keeperLifecycle.md",
           "line": 47
         },
         {
-          "target": "./contributorAllocation.md",
+          "target": "./keeperDiagnostics.md",
           "line": 48
         },
         {
-          "target": "./referrals.md",
+          "target": "./contributorAllocation.md",
           "line": 49
         },
         {
-          "target": "./referralAccrual.md",
+          "target": "./referrals.md",
           "line": 50
         },
         {
-          "target": "./referralHolds.md",
+          "target": "./referralAccrual.md",
           "line": 51
         },
         {
-          "target": "./referralFiles.md",
+          "target": "./referralHolds.md",
           "line": 52
         },
         {
-          "target": "./referralPublication.md",
+          "target": "./referralFiles.md",
           "line": 53
         },
         {
-          "target": "./referralDistributor.md",
+          "target": "./referralPublication.md",
           "line": 54
         },
         {
-          "target": "./referralWatch.md",
+          "target": "./referralDistributor.md",
           "line": 55
         },
         {
-          "target": "../fees/",
+          "target": "./referralWatch.md",
           "line": 56
+        },
+        {
+          "target": "../fees/",
+          "line": 57
         }
       ]
     },
@@ -33788,6 +33792,120 @@
         {
           "target": "./vaultDeposits.md",
           "line": 3
+        }
+      ]
+    },
+    {
+      "path": "spec/settlement/treasuryPools.md",
+      "sha256": "056e5978ba2af80540f2dc848ccea6e3c9affc7f7b7aa066ac80d2f58089099a",
+      "module": "settlement__treasuryPools",
+      "stories": [
+        {
+          "heading": "Story: Fund sponsored pools from the treasury under seven rules",
+          "line": 28
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Fund sponsored pools from the treasury under seven rules / The treasury puts at most 10,000 USD into one month of the programme, for at most six months and 60,000 USD in all",
+          "line": 34,
+          "definitions": [
+            "monthlyBudgetMicro",
+            "programmeMonths",
+            "programmeBudgetMicro",
+            "programmeMonth",
+            "inProgramme",
+            "budgetKept",
+            "monthValues",
+            "firstMonthValues"
+          ]
+        },
+        {
+          "heading": "Story: Fund sponsored pools from the treasury under seven rules / Every sponsored pool names one match basis: an outside match, the project's consent to task licensing, or a standing share for the treasury",
+          "line": 57,
+          "definitions": [
+            "MatchBasis",
+            "SponsoredPool"
+          ]
+        },
+        {
+          "heading": "Story: Fund sponsored pools from the treasury under seven rules / The treasury funds a pool only in a month of its rotation, and stops once two months in a row pass without outside money",
+          "line": 67,
+          "definitions": [
+            "followOnMonths",
+            "Deposit",
+            "fundsMonth",
+            "fromTreasury",
+            "inRotation",
+            "followOnLapsed",
+            "treasuryAllowed",
+            "lawAPoolOutOfRotationGetsNothing",
+            "sponsoredSample",
+            "poolValues",
+            "depositSample",
+            "depositsValues",
+            "treasuryValues"
+          ]
+        },
+        {
+          "heading": "Story: Fund sponsored pools from the treasury under seven rules / The team's own projects are labelled and take at most a quarter of the whole budget",
+          "line": 101,
+          "definitions": [
+            "teamBudgetMicro",
+            "teamShareKept"
+          ]
+        },
+        {
+          "heading": "Story: Fund sponsored pools from the treasury under seven rules / One report a month shows every pool, what the treasury paid, what outsiders paid and what was awarded and claimed",
+          "line": 112,
+          "definitions": [
+            "Award",
+            "Registry",
+            "PoolLine",
+            "Verdict",
+            "Report",
+            "depositMicro",
+            "registered",
+            "teamProject",
+            "poolLine",
+            "monthlyReport"
+          ]
+        },
+        {
+          "heading": "Story: Fund sponsored pools from the treasury under seven rules / After its sixth month the programme passes only with 2 USD from outsiders for each treasury dollar and 85% of its awards claimed",
+          "line": 170,
+          "definitions": [
+            "outsidePerTreasuryDollar",
+            "claimedPercent",
+            "sixMonthVerdict",
+            "lawNoVerdictBeforeTheSixthMonth"
+          ]
+        },
+        {
+          "heading": "Story: Fund sponsored pools from the treasury under seven rules / The programme draws only on the treasury reserve and never changes the buyback rule",
+          "line": 191,
+          "definitions": [
+            "FundingSource",
+            "programmeMayDrawOn",
+            "lawFeeIncomeNeverFundsAPool"
+          ]
+        }
+      ],
+      "imports": [
+        "settlement__calendar"
+      ],
+      "references": [
+        {
+          "target": "./contributorAllocation.md",
+          "line": 14
+        },
+        {
+          "target": "./vaultDeposits.md",
+          "line": 19
+        },
+        {
+          "target": "../fees/buybackPool.md",
+          "line": 194
         }
       ]
     },
