@@ -30,6 +30,7 @@ import {
 export { ASSOCIATED_TOKEN_PROGRAM, SYSTEM_PROGRAM, TOKEN_2022_PROGRAM, TOKEN_PROGRAM, type Address };
 
 export const SOLANA_VERSION = "2.1.21";
+export const EPOCH_SLOTS = 32;
 export const LOADER = "BPFLoaderUpgradeab1e11111111111111111111111" as Address;
 export const ED25519_PROGRAM = "Ed25519SigVerify111111111111111111111111111" as Address;
 export const INSTRUCTIONS_SYSVAR = "Sysvar1nstructions1111111111111111111111111" as Address;
@@ -517,7 +518,7 @@ export async function launch(): Promise<Chain> {
       "--faucet-pubkey", bootstrap.faucet.address, "--faucet-lamports", "500000000000000000",
       "--bootstrap-validator-lamports", "500000000000", "--bootstrap-validator-stake-lamports", "1000000000000000",
       "--creation-time", new Date(time * 1000).toISOString(), "--cluster-type", "development",
-      "--target-tick-duration", "2000", "--hashes-per-tick", "sleep", "--ticks-per-slot", "8", "--slots-per-epoch", "32",
+      "--target-tick-duration", "2000", "--hashes-per-tick", "sleep", "--ticks-per-slot", "8", "--slots-per-epoch", String(EPOCH_SLOTS),
       "--max-genesis-archive-unpacked-size", "1073741824", "--primordial-accounts-file", file,
     ], { timeout: 600_000, maxBuffer: 64 * 1024 * 1024 });
     await rm(file, { force: true });
