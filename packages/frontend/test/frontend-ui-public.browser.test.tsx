@@ -952,6 +952,63 @@ describe("Backlog rule on Home and /sponsors", () => {
 });
 
 
+// spec/frontend/recordPages.md, "Story: Find the pools with money this month and learn what an unverified authority asks of its owner"
+describe("Find the pools with money this month and learn what", () => {
+  // spec/frontend/recordPages.md, "The record lists the open pools Funded this month first, then every other registered project"; spec/frontend/recordPages.md, "An unverified authority links to what it means and the step its owner takes"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"
+  it("/record lists the open pools its vaults fund before a", async () => {
+    const funded = pool("j4-record-funded", 1471, "50000000", "$50");
+    const pledged = pool("j4-record-pledged", 1472, "500000000", "$500");
+    const promised = pool("j4-record-promise", 1473, "250000000", "$250", { reward: { honorSystem: true } });
+    for (const project of [funded, pledged, promised]) await list(project);
+    await vaulted(funded);
+    const recorded = (id: string, capDisplay: string, authority: string) => ({ id, name: `Record ${id}`, status: "active", kind: "monthly-pool", capDisplay, chain: "ethereum", authority, repository: `https://github.com/${steward.login}/${id}`, prize: null });
+    const projects = [
+      recorded(pledged.id, "$500", "verified"),
+      recorded(funded.id, "$50", "unverified"),
+      recorded(promised.id, "$250", "unverified"),
+      recorded("j4-record-gone", "$900", "unverified"),
+    ];
+    await site.serve("/data/record.json", 200, {
+      builtAt: "2026-12-05T09:00:00.000Z",
+      money: { transfers: 0, paidUsdc: 0, allocatedUsdc: 0, unclaimedUsdc: 0, platformFeeCollected: false, pools: [] },
+      projects,
+      proposal: { projectId: funded.id, cycleId: "2026-11", status: "proposed", allocations: 0, capUsdc: 50, approvedUsdc: 0, generatedAt: "2026-12-01T00:00:00.000Z" },
+    });
+    const first = named("region", "Funded this month");
+    const rest = named("region", "Every other registered project");
+    const unread = { text: "This month's vault funding could not be read, so no project is listed as funded." } satisfies Target;
+    const names = async (table: Target) => {
+      const text = await textOf(table);
+      return projects.map(({ name }) => name).filter((name) => text.includes(name));
+    };
+
+    await opened("/record", "Slop Cash, by the public record.");
+    await shown(first).toMatchObject({ visible: true });
+    expect(await names(first)).toEqual([`Record ${funded.id}`]);
+    expect(await names(rest)).toEqual([`Record ${pledged.id}`, `Record ${promised.id}`, "Record j4-record-gone"]);
+    expect((await site.box(first))?.top).toBeLessThan((await site.box(rest))?.top ?? Number.NEGATIVE_INFINITY);
+    await shown(unread).toMatchObject({ count: 0 });
+
+    await shown(named("link", "authority unverified", { within: rest })).toMatchObject({ count: 2, href: "#authority-unverified" });
+    await shown(named("link", "authority unverified", { within: first })).toMatchObject({ count: 1 });
+    await shown(named("link", "authority verified")).toMatchObject({ count: 0 });
+    await site.click(named("link", "authority unverified", { within: first }));
+    await at("/record#authority-unverified");
+    await shown(named("link", "open an issue")).toMatchObject({ visible: true, href: "https://github.com/SlopDotCash/slopdotcash/issues/new" });
+    await shown(named("link", "Slop's own")).toMatchObject({ visible: true, href: "https://github.com/SlopDotCash/slopdotcash/blob/02f468b9888e16903c682789d2efd5ff7627b644/.github/slop-project.json" });
+    await accessible();
+
+    await site.allow("^503 GET /api/v1/pool-funding$", "^console Failed to load resource: the server responded with a status of 503");
+    await site.fail("GET", "/api/v1/pool-funding", 503, { error: "unavailable", message: "Pool funding is unavailable." });
+    await opened("/record", "Slop Cash, by the public record.");
+    await shown(unread).toMatchObject({ visible: true });
+    await shown(first).toMatchObject({ count: 0 });
+    expect(await names(rest)).toEqual(projects.map(({ name }) => name));
+    await site.unfail("GET", "/api/v1/pool-funding");
+    await site.unserve("/data/record.json");
+  });
+});
+
 // spec/frontend/registry.md, "Story: Keep browsing on the last published registry when the live read fails"
 describe("Keep browsing on the last published registry when", () => {
   // spec/frontend/registry.md, "A failed live registry read installs the last published registry labelled stale with its sync time, and both failing shows the error"; spec/frontend/registry.md, "A page that acts on a project manifest needs a current registry and other pages show the last good registry labelled stale"; spec/frontend/requests.md, "Loading, empty, stale, denied, invalid and unavailable remain distinct"

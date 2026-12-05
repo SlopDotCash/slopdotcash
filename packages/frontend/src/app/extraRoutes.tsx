@@ -2,8 +2,8 @@
 import { SITE_ORIGIN } from "../platform/site.ts";
 import { StandingDepositPage } from "../screens/fee/StandingDepositPage.tsx";
 import { ReceiptsPage } from "../screens/public/ReceiptsPage.tsx";
-import { RecordPage } from "../screens/public/RecordPage.tsx";
 import { RecordTermsPage, type TermsPageName } from "../screens/public/RecordTermsPage.tsx";
+import { RecordRoute } from "./publicPages.tsx";
 import type { PageRuntime } from "./runtime.vibe";
 
 export type ExtraRoute =
@@ -74,7 +74,7 @@ export function ExtraRoutePage({ route, runtime }: { route: ExtraRoute; runtime:
     case "Deposit":
       return <StandingDepositPage runtime={runtime} />;
     case "Record":
-      return <RecordPage runtime={runtime} />;
+      return <RecordRoute runtime={runtime} />;
     case "Receipts":
       return <ReceiptsPage runtime={runtime} />;
     case "Terms":
