@@ -1,12 +1,15 @@
-// spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/frontend/recordPages.md, "Story: Read the public record and published payout receipts without mistaking failure for an empty record"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"
+// spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/frontend/recordPages.md, "Story: Read the public record and published payout receipts without mistaking failure for an empty record"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"; spec/frontend/recordPages.md, "The record lists the open pools with a positive monthly amount first, then every other registered project"; spec/frontend/recordPages.md, "An unverified authority links to what it means and the step its owner takes"
 import { Alert, Button, ExternalLink, PageHeader, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
 import { retryOnce, useNow, useOnce } from "../../app/hooks.ts";
 import { PageShell } from "../../app/PageShell.tsx";
 import type { PageRuntime } from "../../app/runtime.vibe";
-import { loadPublicRecord, type PublicRecord, RECORD_DATA_PATH, type RecordCyclePool, type RecordMonth } from "../../reads/record.vibe";
+import { authorityExplained, authorityLabel, authorityNoteShown, type RegistryRow, type RegistrySection, registrySection } from "../../../gen/frontend__recordPages.ts";
+import { loadPublicRecord, type PublicRecord, RECORD_DATA_PATH, type RecordCyclePool, type RecordMonth, type RecordProject } from "../../reads/record.vibe";
 
 const ARCHIVE = "https://github.com/SlopDotCash/slopdotcash/tree/109c7640298f9e0652eed9056e78705b776f79a6/";
 const ARCHIVE_BLOB = "https://github.com/SlopDotCash/slopdotcash/blob/109c7640298f9e0652eed9056e78705b776f79a6/";
+const SLOP_DECLARATION = "https://github.com/SlopDotCash/slopdotcash/blob/develop/.github/slop-project.json";
+const RECORD_REQUEST = "https://github.com/SlopDotCash/slopdotcash/issues/new";
 
 const n = (x: number, d = 0) => x.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
 const usd = (x: number) => `$${n(x, 2)}`;
@@ -229,42 +232,81 @@ function Money({ record }: { record: PublicRecord }) {
   );
 }
 
+const AUTHORITY_NOTE = "authority-unverified";
+const POOL_SECTIONS = [
+  ["OpenWithAmount", "Open, with a monthly amount"],
+  ["PausedOrNoAmount", "Paused, or no monthly amount"],
+] as const satisfies ReadonlyArray<readonly [RegistrySection, string]>;
+
+const leadingAmount = (display: string | null) => Number((/\d[\d,]*(?:\.\d+)?/u.exec(display ?? "")?.[0] ?? "0").replaceAll(",", ""));
+
+const registryRow = (p: RecordProject): RegistryRow => ({
+  active: p.status === "active",
+  monthlyPool: p.kind === "monthly-pool",
+  amountPositive: leadingAmount(p.capDisplay) > 0,
+  verified: p.authority === "verified",
+});
+
+type Listed = { readonly project: RecordProject; readonly row: RegistryRow };
+
+function PoolTable({ label, listed }: { label: string; listed: ReadonlyArray<Listed> }) {
+  return (
+    <Table label={label}>
+      <TableHeader>
+        <TableRow>
+          <TableHead className="whitespace-nowrap">Project</TableHead>
+          <TableHead className="whitespace-nowrap">Repository</TableHead>
+          <TableHead className="text-right whitespace-nowrap">Monthly cap</TableHead>
+          <TableHead className="whitespace-nowrap">Rail</TableHead>
+          <TableHead className="whitespace-nowrap">Status</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {listed.map(({ project: p, row }) => (
+          <TableRow key={p.id}>
+            <TableCell className="whitespace-nowrap"><strong className="text-foreground">{p.name}</strong></TableCell>
+            <TableCell className="whitespace-nowrap">
+              {p.repository ? <ExternalLink href={p.repository}>{p.repository.replace("https://github.com/", "")}</ExternalLink> : null}
+            </TableCell>
+            <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">
+              {p.kind === "external-prize-share" ? (p.prize ? <ExternalLink href={p.prize}>external prize</ExternalLink> : "external prize") : p.capDisplay || ""}
+            </TableCell>
+            <TableCell className="whitespace-nowrap">{p.chain ? (Object.hasOwn(CHAIN_NAMES, p.chain) ? CHAIN_NAMES[p.chain] : p.chain) : p.kind === "external-prize-share" ? "prize share" : ""}</TableCell>
+            <TableCell className="whitespace-nowrap">
+              {p.status}{" "}
+              {authorityExplained(row) ? (
+                <a href={`#${AUTHORITY_NOTE}`} className="text-xs text-primary underline underline-offset-4">{authorityLabel(row)}</a>
+              ) : (
+                <span className="text-xs text-muted-foreground">{authorityLabel(row)}</span>
+              )}
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
 function Pools({ record }: { record: PublicRecord }) {
   const pr = record.proposal;
+  const listed = record.projects.map((project) => ({ project, row: registryRow(project) }));
   return (
     <section aria-labelledby="record-pools" className="flex flex-col gap-3">
       <h2 id="record-pools" className="text-lg font-semibold text-foreground">Pools</h2>
-      <Table label="Pools">
-        <TableHeader>
-          <TableRow>
-            <TableHead className="whitespace-nowrap">Project</TableHead>
-            <TableHead className="whitespace-nowrap">Repository</TableHead>
-            <TableHead className="text-right whitespace-nowrap">Monthly cap</TableHead>
-            <TableHead className="whitespace-nowrap">Rail</TableHead>
-            <TableHead className="whitespace-nowrap">Status</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {record.projects.map((p) => (
-            <TableRow key={p.id}>
-              <TableCell className="whitespace-nowrap"><strong className="text-foreground">{p.name}</strong></TableCell>
-              <TableCell className="whitespace-nowrap">
-                {p.repository ? <ExternalLink href={p.repository}>{p.repository.replace("https://github.com/", "")}</ExternalLink> : null}
-              </TableCell>
-              <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">
-                {p.kind === "external-prize-share" ? (p.prize ? <ExternalLink href={p.prize}>external prize</ExternalLink> : "external prize") : p.capDisplay || ""}
-              </TableCell>
-              <TableCell className="whitespace-nowrap">{p.chain ? (Object.hasOwn(CHAIN_NAMES, p.chain) ? CHAIN_NAMES[p.chain] : p.chain) : p.kind === "external-prize-share" ? "prize share" : ""}</TableCell>
-              <TableCell className="whitespace-nowrap">
-                {p.status}{" "}
-                <span className="text-xs text-muted-foreground">
-                  {p.authority === "verified" ? "authority verified" : `authority ${p.authority || "unverified"}`}
-                </span>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      {POOL_SECTIONS.map(([section, label]) => {
+        const shown = listed.filter(({ row }) => registrySection(row) === section);
+        return shown.length === 0 ? null : (
+          <div key={section} className="flex flex-col gap-2">
+            <h3 className="font-semibold text-foreground">{label}</h3>
+            <PoolTable label={label} listed={shown} />
+          </div>
+        );
+      })}
+      {authorityNoteShown(listed.map(({ row }) => row)) ? (
+        <p id={AUTHORITY_NOTE} className="text-xs text-muted-foreground">
+          <strong className="text-foreground">Authority unverified</strong> means Slop has not recorded a commit in the project&apos;s repository that names the project and its steward. Merged work still counts and monthly proposals still run; until the commit is recorded, the project&apos;s signed run receipts stay pending. If the project is yours, commit <code className="font-mono text-xs">.github/slop-project.json</code> to its integration branch naming the project, its terms revision, the repository and you as steward, as <ExternalLink href={SLOP_DECLARATION}>Slop&apos;s own</ExternalLink> does, then <ExternalLink href={RECORD_REQUEST}>open an issue</ExternalLink> asking Slop to record it.
+        </p>
+      ) : null}
       <p className="text-xs text-muted-foreground">
         First frozen proposal: <strong className="text-foreground">{pr.projectId} {pr.cycleId}</strong>, {pr.allocations} proposed allocations under a {usd(pr.capUsdc)} cap, generated {day(pr.generatedAt)}. State <code className="font-mono text-xs">{pr.status}</code>, approved {usd(pr.approvedUsdc)}. Proposed is not approved, and approved is not paid. <a href="/cycles" className="text-primary underline underline-offset-4">slop.cash/cycles</a>
       </p>

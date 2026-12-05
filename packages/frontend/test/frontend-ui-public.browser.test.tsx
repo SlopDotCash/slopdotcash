@@ -952,6 +952,49 @@ describe("Backlog rule on Home and /sponsors", () => {
 });
 
 
+// spec/frontend/recordPages.md, "Story: Find the pools with money this month and learn what an unverified authority asks of its owner"
+describe("Find the pools with money this month and learn what", () => {
+  // spec/frontend/recordPages.md, "The record lists the open pools with a positive monthly amount first, then every other registered project"; spec/frontend/recordPages.md, "An unverified authority links to what it means and the step its owner takes"
+  it("/record lists open pools with an amount before the", async () => {
+    const registered = (id: string, status: string, kind: string, capDisplay: string, authority: string | null) => ({ id, name: `Record ${id}`, status, kind, capDisplay, chain: kind === "monthly-pool" ? "base" : null, authority, repository: `https://github.com/${steward.login}/${id}`, prize: null });
+    const projects = [
+      registered("zero", "active", "monthly-pool", "$0", "unverified"),
+      registered("paid", "active", "monthly-pool", "$200", "unverified"),
+      registered("held", "paused", "monthly-pool", "$1,000", "verified"),
+      registered("token", "active", "monthly-pool", "530,000 FLYAI", "verified"),
+      registered("prize", "active", "external-prize-share", "$0 platform pool", "verified"),
+    ];
+    await site.serve("/data/record.json", 200, {
+      builtAt: "2026-12-05T09:00:00.000Z",
+      money: { transfers: 0, paidUsdc: 0, allocatedUsdc: 0, unclaimedUsdc: 0, platformFeeCollected: false, pools: [] },
+      projects,
+      proposal: { projectId: "paid", cycleId: "2026-11", status: "proposed", allocations: 0, capUsdc: 200, approvedUsdc: 0, generatedAt: "2026-12-01T00:00:00.000Z" },
+    });
+    const first = named("region", "Open, with a monthly amount");
+    const rest = named("region", "Paused, or no monthly amount");
+    const names = async (table: Target) => {
+      const text = await textOf(table);
+      return projects.map(({ name }) => name).filter((name) => text.includes(name));
+    };
+
+    await opened("/record", "Slop Cash, by the public record.");
+    await shown(first).toMatchObject({ visible: true });
+    expect(await names(first)).toEqual(["Record paid", "Record token"]);
+    expect(await names(rest)).toEqual(["Record zero", "Record held", "Record prize"]);
+    expect((await site.box(first))?.top).toBeLessThan((await site.box(rest))?.top ?? Number.NEGATIVE_INFINITY);
+
+    await shown(named("link", "authority unverified", { within: rest })).toMatchObject({ count: 1, href: "#authority-unverified" });
+    await shown(named("link", "authority unverified", { within: first })).toMatchObject({ count: 1 });
+    await shown(named("link", "authority verified")).toMatchObject({ count: 0 });
+    await site.click(named("link", "authority unverified", { within: rest }));
+    await at("/record#authority-unverified");
+    await shown(named("link", "open an issue")).toMatchObject({ visible: true, href: "https://github.com/SlopDotCash/slopdotcash/issues/new" });
+    await shown(named("link", "Slop's own")).toMatchObject({ visible: true, href: "https://github.com/SlopDotCash/slopdotcash/blob/develop/.github/slop-project.json" });
+    await accessible();
+    await site.unserve("/data/record.json");
+  });
+});
+
 // spec/frontend/registry.md, "Story: Keep browsing on the last published registry when the live read fails"
 describe("Keep browsing on the last published registry when", () => {
   // spec/frontend/registry.md, "A failed live registry read installs the last published registry labelled stale with its sync time, and both failing shows the error"; spec/frontend/registry.md, "A page that acts on a project manifest needs a current registry and other pages show the last good registry labelled stale"; spec/frontend/requests.md, "Loading, empty, stale, denied, invalid and unavailable remain distinct"
