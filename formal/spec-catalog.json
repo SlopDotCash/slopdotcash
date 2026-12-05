@@ -39038,7 +39038,7 @@
     },
     {
       "path": "spec/slopbot/valueRequests.md",
-      "sha256": "6e263b4a6741fd768d576109d4b8c557cb9c90272c6880a8cb871d9ed82389aa",
+      "sha256": "dededc6e5d7c26b474b96784ea870354235c129167e304d3cce53ff481a00bde",
       "module": "slopbot__valueRequests",
       "stories": [
         {
@@ -39047,15 +39047,15 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence",
-          "line": 209
+          "line": 217
         },
         {
           "heading": "Story: Lease every source of a group or none",
-          "line": 441
+          "line": 449
         },
         {
           "heading": "Story: Show the operator what holds the queue",
-          "line": 642
+          "line": 650
         }
       ],
       "rules": [
@@ -39102,7 +39102,7 @@
         },
         {
           "heading": "Story: Claim each due request alone for its pull request / A request claimed three times without an outcome ends as exhausted attempts",
-          "line": 139,
+          "line": 147,
           "definitions": [
             "claimLimit",
             "unfinished",
@@ -39113,7 +39113,7 @@
         },
         {
           "heading": "Story: Claim each due request alone for its pull request / Every other claim of a run goes to the oldest never-started request",
-          "line": 168,
+          "line": 176,
           "definitions": [
             "Pick",
             "freshFirst",
@@ -39126,7 +39126,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / The outcome follows the consumer's checks in order",
-          "line": 211,
+          "line": 219,
           "definitions": [
             "PullRead",
             "Admission",
@@ -39146,7 +39146,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / Blocked and transient outcomes back off per pull request, final ones stop",
-          "line": 300,
+          "line": 308,
           "definitions": [
             "weekSeconds",
             "daySeconds",
@@ -39168,7 +39168,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A retry or incomplete source keeps one fixed reason code",
-          "line": 370,
+          "line": 378,
           "definitions": [
             "reasonOf",
             "lawReasonOnlyWhileRetryingOrIncomplete",
@@ -39177,7 +39177,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A parked request resumes when its repository is active again, checked in rotation",
-          "line": 403,
+          "line": 411,
           "definitions": [
             "targetOf",
             "parked",
@@ -39194,7 +39194,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Overlapping groups contend by permanent source ID",
-          "line": 443,
+          "line": 451,
           "definitions": [
             "tokenLive",
             "canClaimGroup",
@@ -39228,7 +39228,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Samples cover siblings, renamed sources, contention and every outcome",
-          "line": 524,
+          "line": 532,
           "definitions": [
             "keyA",
             "keyValues",
@@ -39263,7 +39263,7 @@
         },
         {
           "heading": "Story: Show the operator what holds the queue / The queue counts open only for the operator secret and name no pull request",
-          "line": 648,
+          "line": 656,
           "definitions": [
             "QueueAnswer",
             "valueQueueSchema",
@@ -39298,15 +39298,15 @@
         },
         {
           "target": "./historicalImport.md",
-          "line": 227
+          "line": 235
         },
         {
           "target": "./valueInference.md",
-          "line": 232
+          "line": 240
         },
         {
           "target": "./valueInference.md",
-          "line": 242
+          "line": 250
         }
       ]
     },
