@@ -83,6 +83,7 @@ const SECRET_SHAPES = [
   /(?<!\d)\d{8,10}:[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/g,
   /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
   /\bBearer\s+[A-Za-z0-9._~+/=-]{20,}/g,
+  /\bBasic\s+[A-Za-z0-9+/]{16,}={0,2}/gi,
   /\b(?:glpat-|GOCSPX-|whsec_)[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g,
   /\b(?:hf_|npm_|gsk_|dop_v1_)[A-Za-z0-9_-]{30,}(?![A-Za-z0-9_-])/g,
   /\bpul-[a-f0-9]{32,}\b/g,
@@ -147,6 +148,8 @@ const URL_CREDENTIALS =
 const RPC_URL_KEY = /\b(alchemy\.com\/v2\/)[A-Za-z0-9_-]{32}(?![A-Za-z0-9_-])/gi;
 const INCOMING_WEBHOOK_URL =
   /\b((?:hooks\.slack\.com\/(?:actions|services|triggers|workflows)|(?:discord|discordapp)\.com\/api(?:\/v\d+)?\/webhooks|hooks\.zapier\.com\/hooks\/catch)\/)[A-Za-z0-9/_-]+/gi;
+const AUTHORIZATION_HEADER =
+  /\b((?:proxy-)?authorization["'`]?\s*[:=]\s*["'`]?)(?:basic\s+)?[A-Za-z0-9+/]{4,}={0,2}(?![A-Za-z0-9+/=]|\s+[A-Za-z0-9._~+/=-])/gi;
 
 const SAFE_ABSOLUTE = new Set(["/dev/null", "/dev/stdout", "/dev/stderr"]);
 // An absolute path with at least two segments, not part of a URL or a word.
@@ -361,6 +364,10 @@ function makeStringCleaner(ctx, counts) {
         return CREDENTIAL;
       });
     }
+    s = s.replace(AUTHORIZATION_HEADER, (_m, prefix) => {
+      bump(counts, "CREDENTIAL");
+      return `${prefix}${CREDENTIAL}`;
+    });
     for (const re of KEY_BYTES) {
       let publicEnd = -1;
       let publicDepth = 0;
