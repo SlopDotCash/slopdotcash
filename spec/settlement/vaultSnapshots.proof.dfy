@@ -601,13 +601,13 @@ lemma WithMonthPledgesPreserves(observation: Observation, s: Snapshots)
     after.monthStarts == s.monthStarts
 {
   hide *;
-  reveal withMonthPledges, alwaysPledgesOfTheOrdinaryVault, stepStoredPledgesNeverDropped, settlement__monthPledges_storePledgeRead, settlement__monthPledges_refreshedPledge, settlement__monthPledges_storedTotalAfter, settlement__monthPledges_validPledges, settlement__monthPledges_samePledge, settlement__monthPledges_noStoredTotal, settlement__money_equalAmounts, registered;
+  reveal withMonthPledges, alwaysPledgesOfTheOrdinaryVault, stepStoredPledgesNeverDropped, settlement__monthPledges_storePledgeRead, settlement__monthPledges_refreshedPledge, settlement__monthPledges_storedTotalAfter, settlement__monthPledges_totalAfterRead, settlement__monthPledges_newestPledgeBlock, settlement__monthPledges_pledgeBlock, settlement__monthPledges_validPledges, settlement__monthPledges_samePledge, settlement__monthPledges_noStoredTotal, settlement__money_equalAmounts, registered;
   var after := withMonthPledges(observation, s);
   if observation.purpose.Ordinary? && observation.monthPledges.PledgesRead? {
     var pledges := observation.monthPledges.pledges;
     var net := observation.identity.network;
     var vlt := observation.identity.vault;
-    var blk := observation.block;
+    var blk := observation.monthPledges.block;
     StorePledgesBridge(s.pledges, net, vlt, blk, pledges);
     var pred := (p: settlement__monthPledges_ChainPledge) => !((exists row :: row in s.pledges && settlement__monthPledges_samePledge(row, net, vlt, p.period)));
     var filtered := ProofLib.Filter(pred, pledges);
