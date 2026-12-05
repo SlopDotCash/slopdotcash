@@ -232,6 +232,7 @@ function legacyMatches(legacy: LegacyAuthorization, plan: Plan, context: SendCon
   const old = legacy.plan
   return old.evmReservation === undefined && old.family === "evm" && old.request.projectId === plan.request.projectId && old.request.period === plan.request.period
     && old.request.network === plan.request.network && old.request.snapshotSha256 === plan.request.snapshotSha256
+    && old.totalGrossBase === plan.totalGrossBase
     && same(old.deployment.vault, context.deployment.vault) && same(old.deployment.asset, context.deployment.asset)
     && plan.entries.every((entry) => old.entries.some((kept) => same(kept.sourceDigest, entry.sourceDigest) && kept.githubUserId === entry.githubUserId && kept.grossMicro === entry.grossMicro))
 }
