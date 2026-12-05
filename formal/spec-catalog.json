@@ -25333,7 +25333,7 @@
     },
     {
       "path": "spec/security/privacy.md",
-      "sha256": "5b516c493c9a7574acd86b8ceaabb0af5ce96e2c10ad96248d06e612b3a3ac8e",
+      "sha256": "e74c1f40cb23be25557ca24334d5ff9a95946b59af6aec204373a06c6661d5a3",
       "module": "security__privacy",
       "stories": [
         {
