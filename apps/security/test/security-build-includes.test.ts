@@ -74,4 +74,26 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
       "scripts/nl-bracket.inc",
     ]);
   });
+  it("resolves CMake include() calls with a line break before the opening paren", () => {
+    const included = cmakeIncludedPaths([
+      {
+        path: "CMakeLists.txt",
+        bytes: bytes(
+          [
+            "include\n(scripts/nl-name.inc)",
+            "include\r\n(scripts/crlf-name.inc)",
+            "include # load helper\n(scripts/comment-name.inc)",
+          ].join("\n"),
+        ),
+      },
+      { path: "scripts/nl-name.inc", bytes: bytes("") },
+      { path: "scripts/crlf-name.inc", bytes: bytes("") },
+      { path: "scripts/comment-name.inc", bytes: bytes("") },
+    ]);
+    expect([...included].sort()).toEqual([
+      "scripts/comment-name.inc",
+      "scripts/crlf-name.inc",
+      "scripts/nl-name.inc",
+    ]);
+  });
 });
