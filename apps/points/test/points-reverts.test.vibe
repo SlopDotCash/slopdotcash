@@ -9,8 +9,12 @@ import { openStore } from "../src/journal/ledger.vibe"
 import { holdProtected } from "../src/journal/hold.vibe"
 import { applySnapshots, revertFlags } from "../src/journal/snapshot.vibe"
 import { books } from "../src/score/book.vibe"
-import { type Actor, type Commit, type ImplementationHistory, type JointDecision, type MergedPull, actorIndex, actorsOf } from "../src/score/facts.vibe"
+import { type Actor, type Commit, type ImplementationHistory, type JointDecision, type MergedPull, type ScoringFacts, actorIndex, actorsOf } from "../src/score/facts.vibe"
 import { mergedCredit } from "../src/score/merges.vibe"
+import { scoreSnapshot } from "../src/score/snapshot.vibe"
+import { valueCoverage } from "../src/score/assemble/coverage.vibe"
+import type { AssemblyInputs } from "../src/score/assemble/inputs.vibe"
+import type { ValueDecision } from "../src/score/assemble/decisions.vibe"
 import { periodOf } from "../gen/points__periods.ts"
 import { historyText, registry, snapshotFile } from "./support/u9/fixtures.ts"
 
@@ -275,6 +279,80 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
       attributionHeld: [...merges.held].filter((entry) => entry.reason === "attribution-hold").map((entry) => entry.sourceId).sort(),
     }, {
       attributionHeld: ["PR_s20"],
+    }))
+  })
+
+  it.effect('A reverted merge held in an unavailable joint unit publishes reverted coverage and loses its recorded credit (spec/points/reverts.md, "A reverted merge and every revert earn no merge credit"; spec/points/journal.md, "A complete newer snapshot zeroes superseded credit inside its window")', () => effect {
+    const heldPulls = [
+      pull(slop, 10, 10, "alice", "Add widget", "Adds the widget."),
+      pull(slop, 20, 14, "carol", "Add gadget", "Adds the gadget."),
+      pull(slop, 11, 15, "dave", "Revert \"Add widget\"", "Reverts #10"),
+    ]
+    const facts: ScoringFacts = {
+      windowFrom: "2026-11-01T00:00:00.000Z",
+      windowTo: "2026-12-03T00:00:00.000Z",
+      merged: heldPulls,
+      closedUnmerged: [],
+      contexts: [],
+      joint: [],
+      attributionHolds: new Set(),
+      heldUnits: [],
+      openReviewedAt: [],
+      penalties: [],
+      projects: new Map([[slop, "slop"]]),
+      bans: new Map(),
+      activity: new Map(),
+      ...rolling,
+    }
+    const scoring = try scoreSnapshot(facts)
+    const unitDigest = "d".repeat(64)
+    const unresolved: ValueDecision = { status: "unresolved", history: [], latestDigest: unitDigest, sourceUnavailable: true, implementationActorNodeIds: [], record: undefined }
+    const inputs = {
+      facts,
+      sources: heldPulls.map((entry) => ({ id: entry.id, repository: entry.repository, number: entry.number, url: entry.url, acceptedAt: entry.mergedAt, merged: entry })),
+      closedCount: 0,
+      decisions: new Map(),
+      joint: new Map([["PR_s10", unresolved], ["PR_s20", unresolved]]),
+      jointReads: [],
+      attributionHeld: new Set(),
+      unavailableHeld: new Set(["PR_s10", "PR_s20"]),
+      penalties: [],
+      sourceUpdatedAt: recordedAt,
+      attribution: { context: { registry: { registered: [], targets: [], projects: [] }, policies: new Map(), finalizedTraces: new Map() }, bodies: new Map(), pullSources: new Map(), evaluated: new Map() },
+      ratified: new Set(),
+    } as unknown as AssemblyInputs
+    const rows = try valueCoverage(inputs, scoring)
+    const victimRow = rows.find((row) => row.pullRequestId === "PR_s10")
+    const history = try promise(() => historyText())
+    const file = try promise(() => snapshotFile())
+    const repositories = repositoriesOf(registry, {})
+    const snapshot = try decodeSnapshot(file.value)
+    const digest = try sha256Hex(file.text)
+    const store = try openStore(history, null, [])
+    try applySnapshots(store, repositories, [{ snapshot, digest }], recordedAt)
+    const victim = [...store.latest.values()].find((entry: Row) => entry.sourceDigest === digest && entry.award.category === "merged-pull-request" && entry.award.amount > 0 &&
+      entry.award.occurredAt >= snapshot.window.from && entry.award.occurredAt < snapshot.window.to)
+    const source = snapshot.ledger.find((event) => event.source.id === victim?.award.sourceId)
+    const reverted: LeaderboardSnapshot = {
+      ...snapshot,
+      generatedAt: "2026-10-02T00:00:00.000Z",
+      ledger: snapshot.ledger.filter((event) => pullPath(event.source.url) !== pullPath(source?.source.url ?? "")),
+      valueAssessmentCoverage: [{ pullRequestId: source?.source.id ?? "", repository: source?.repository ?? "", pullRequestNumber: source?.source.number ?? 0, status: victimRow?.status ?? "missing", recordDigest: victimRow?.recordDigest ?? null, ...(victimRow?.revertedBy === undefined ? {} : { revertedBy: victimRow.revertedBy }) }],
+    }
+    const revertedDigest = try sha256Hex(JSON.stringify(reverted))
+    try applySnapshots(store, repositories, [{ snapshot: reverted, digest: revertedDigest }], recordedAt)
+    const frozen = try openStore(history, null, frozenAt(victim?.award.projectId ?? "", victim?.award.occurredAt ?? ""))
+    try applySnapshots(frozen, repositories, [{ snapshot, digest }, { snapshot: reverted, digest: revertedDigest }], recordedAt)
+    try Effect.try(() => assert.deepStrictEqual({
+      coverage: rows.map((row) => `${row.pullRequestId} ${row.status} ${row.recordDigest} ${row.revertedBy ?? ""}`).sort(),
+      openAmount: store.latest.get(victim?.award.key ?? "")?.award.amount,
+      frozenAmount: frozen.latest.get(victim?.award.key ?? "")?.award.amount,
+      flagged: frozen.held.filter((held) => held.subject === victim?.award.key).map((held) => held.reason),
+    }, {
+      coverage: [`PR_s10 reverted null 11`, `PR_s11 revert null `, `PR_s20 unresolved ${unitDigest} `],
+      openAmount: 0,
+      frozenAmount: victim?.award.amount,
+      flagged: ["reverted by pull request #11 after its month froze; the owner can cut this row"],
     }))
   })
 })
