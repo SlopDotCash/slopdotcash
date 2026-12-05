@@ -169,15 +169,15 @@ pure def stepOpensOnePage(before: Shell, after: Shell): bool = after.opened == b
 pure def alwaysOpenedIsNonnegative(s: Shell): bool = s.opened >= 0
 ```
 
-### The record, receipts, deposit and terms addresses are unknown to the shell
+### The record, receipts, earnings board, deposit and terms addresses are unknown to the shell
 
-`/record`, `/receipts`, `/deposit` and the terms pages `/referrals`,
+`/record`, `/receipts`, `/earnings-board`, `/deposit` and the terms pages `/referrals`,
 `/buyback`, `/october-allocation`, `/sponsored-pools`, `/privacy` and
 `/secure-your-repo` name no route kind. The shell opens the unknown route for each, and the frontend shows
 the page the address names instead of the not-found page.
 
 ```quint
-pure val frontendAddresses = Set("record", "receipts", "deposit", "referrals", "buyback", "october-allocation",
+pure val frontendAddresses = Set("record", "receipts", "earnings-board", "deposit", "referrals", "buyback", "october-allocation",
   "sponsored-pools", "privacy", "secure-your-repo")
 pure def lawFrontendAddressesAreUnknownToTheShell(segment: str, withX: bool, securitySettings: bool): bool =
   frontendAddresses.contains(segment) implies parse(List(segment), withX, securitySettings).kind == Unknown
