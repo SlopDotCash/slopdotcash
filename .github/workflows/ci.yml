@@ -296,11 +296,20 @@ jobs:
         run: |
           set -euo pipefail
           while :; do
-            states=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
-              --jq '.jobs[] | select(.name | startswith("tests ")) | "\(.status) \(.conclusion // "")"')
+            if ! states=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+              --jq '.jobs[] | select(.name | startswith("tests ")) | "\(.status) \(.conclusion // "")"' 2>"$RUNNER_TEMP/jobs-error"); then
+              grep -qiE 'rate limit|HTTP (403|429|5[0-9][0-9])' "$RUNNER_TEMP/jobs-error" || { cat "$RUNNER_TEMP/jobs-error" >&2; exit 1; }
+              reset=$(gh api rate_limit --jq '.resources.core.reset' 2>/dev/null || echo 0)
+              pause=$((reset - $(date +%s) + 5))
+              if ((pause < 60)); then pause=60; fi
+              if ((pause > 900)); then pause=900; fi
+              echo "::warning::The run's jobs could not be read ($(head -c 200 "$RUNNER_TEMP/jobs-error")); reading them again in ${pause} s."
+              sleep "$pause"
+              continue
+            fi
             [[ -n $states ]] || { echo "::error::This run lists no test jobs."; exit 1; }
             if ! grep -qv '^completed ' <<< "$states"; then break; fi
-            sleep 20
+            sleep 60
           done
           if grep -qvE '^completed (success|skipped)$' <<< "$states"; then
             echo "::error::A test job did not pass; the check would only run its tests again."
