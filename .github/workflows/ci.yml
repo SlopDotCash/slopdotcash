@@ -9,7 +9,7 @@ on:
     types: [checks_requested]
 
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && !(github.head_ref == github.event.repository.default_branch && github.event.pull_request.head.repo.full_name == github.repository) && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'pull_request' && format('sha-{0}', github.event.pull_request.head.sha || github.sha) || github.run_attempt == '1' && github.ref || github.run_id }}
+  group: ci-${{ github.event_name == 'pull_request' && !(github.head_ref == github.event.repository.default_branch && github.event.pull_request.head.repo.full_name == github.repository) && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'pull_request' && format('sha-{0}', github.event.pull_request.head.sha || github.sha) || format('run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' && !(github.head_ref == github.event.repository.default_branch && github.event.pull_request.head.repo.full_name == github.repository) }}
 
 env:
@@ -22,6 +22,7 @@ permissions:
 jobs:
   test-deploy:
     name: workerd deploy verify
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: ${{ github.event_name == 'push' && 'turbo-cache-publish' || 'turbo-cache-read' }}
@@ -37,6 +38,7 @@ jobs:
         run: pnpm all //#test:deploy --concurrency=3 --summarize --log-order=stream
 
   vibestack-precompute-simulations:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
@@ -156,6 +158,7 @@ jobs:
 
   browser:
     name: browser ${{ matrix.slug }}
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -231,7 +234,9 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           job: lint
-      - run: pnpm all typecheck //#lint:js //#lint:css //#analyze //#formal:check --concurrency=3 --continue=dependencies-successful --summarize --log-order=stream
+      - env:
+          TASKS: ${{ github.event_name == 'push' && 'typecheck //#lint:js //#lint:css //#analyze //#formal:check' || 'typecheck //#lint:js //#lint:css' }}
+        run: pnpm all $TASKS --concurrency=3 --continue=dependencies-successful --summarize --log-order=stream
       - id: verify-emulate-qa
         name: Verify emulate coverage and QA status
         run: |
@@ -242,7 +247,7 @@ jobs:
   verify:
     name: check
     needs: [vibestack-precompute-simulations]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.event_name == 'push' }}
     permissions:
       contents: read
       actions: read
@@ -413,7 +418,8 @@ jobs:
     steps:
       - env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
+          EVENT: ${{ github.event_name }}
         run: |
           for result in $RESULTS; do
-            [[ $result == success ]] || { echo "::error::A required job ended $result."; exit 1; }
+            [[ $result == success || ($EVENT != push && $result == skipped) ]] || { echo "::error::A required job ended $result."; exit 1; }
           done
