@@ -214,6 +214,7 @@ interface PullShape {
   readonly fork?: string | null
   readonly updated?: string
   readonly deletions?: ReadonlyArray<{ readonly login: string; readonly at: string }>
+  readonly deletionTotal?: number
 }
 
 function person(id: number, login: string): Person {
@@ -233,7 +234,7 @@ function pull(number: number, at: string, shape: PullShape) {
     headRepository: shape.fork === null ? null : { id: "R_head" },
     headRepositoryOwner: shape.fork === undefined || shape.fork === null ? null : { login: shape.fork },
     timelineItems: { nodes: shape.closer === undefined ? [] : [{ createdAt: at, actor: shape.closer }] },
-    refDeletions: { nodes: (shape.deletions ?? []).map((entry) => ({ createdAt: entry.at, actor: { login: entry.login } })) },
+    refDeletions: { totalCount: shape.deletionTotal ?? (shape.deletions ?? []).length, nodes: (shape.deletions ?? []).map((entry) => ({ createdAt: entry.at, actor: { login: entry.login } })) },
   }
 }
 
@@ -557,6 +558,24 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
     provide services(env, [churning], ledgers, churningAnswer) {
       const refused = proposeMonth(["--cycle", "2026-11"]) catch (error) => error._tag
       const share = try maintainerShareOf(env, "churning")
+      try same({ refused, share }, { refused: "ProposalsFailed", share: [] })
+    }
+  })
+
+  it.effect('A maintainer decision read with a truncated head branch deletion list is refused (spec/settlement/maintainerShare.md, "Only another person\'s outside pull request, merged or closed by a person, is a decision"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read")', () => effect {
+    const { env } = try Journey
+    const ben = person(31, "ben")
+    const truncated = try registered(env, "truncated", "1000", {}, { authority: { repositoryId: 703, repositoryNodeId: "R_truncated" }, reward: { maintainerShare: 2000 }, repositories: [{ id: "acme/truncated" }] })
+    const ledgers = try ledgersOf({
+      truncated: [{ githubId: "1001", login: "first", points: 1 }],
+    })
+    const laterDeletions = Array.from({ length: 10 }, (_, index) => ({ login: "outsider", at: `2026-11-06T11:${String(index).padStart(2, "0")}:00.000Z` }))
+    const answer: Answer = () => page("R_truncated", null, [pull(60, "2026-11-06T10:00:00.000Z", { closer: ben, deletions: laterDeletions, deletionTotal: 11 })])
+    appKey = (try Effect.try(() => githubFake())).app.privateKeyPem
+    roles.ben = "write"
+    provide services(env, [truncated], ledgers, answer) {
+      const refused = proposeMonth(["--cycle", "2026-11"]) catch (error) => error._tag
+      const share = try maintainerShareOf(env, "truncated")
       try same({ refused, share }, { refused: "ProposalsFailed", share: [] })
     }
   })
