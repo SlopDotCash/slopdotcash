@@ -4,7 +4,7 @@ import type { TermsPage } from "./terms.ts";
 
 export const buyback: TermsPage = {
   title: "SLOP buyback",
-  stamp: "Terms set 12 November 2026. Status updated 21 November 2026",
+  stamp: "Terms set 12 November 2026. Purchase minimum updated 5 December 2026",
   status: (
     <p>
       <strong>

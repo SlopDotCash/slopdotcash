@@ -217,21 +217,20 @@ pure def sometimesOtherAssetPurchased(p: Pool): bool = B::openSend(p.purchase) a
 
 ### An order at the bridge minimum clears the purchase minimum after the largest allowed bridge cost
 
-A bridge order is at least the bridge minimum of 25 USDC, and its total
-cost, which counts the spread between its amount and its take amount, is at
-most 10% of the order. Its arrival is therefore at least 22.5 USDG, and the
-purchase minimum is no more than that, so one order at the bridge minimum
-can be bought on its own instead of waiting for later arrivals. The route
-review of 17 November 2026 quoted a 25 USDC order arriving as 24.276237
-USDG, below the earlier 25 USDG purchase minimum, so the first buyback could
-not run from a minimum order. The 22.5 USDG purchase minimum is proposed in
-#4067 and awaits the owner's decision; raising the bridge minimum to
-27.777778 USDC instead also meets this rule.
+The bridge model admits an order only at or above the bridge minimum of
+25 USDC and with a take amount no more than 10% below its amount, and it
+retains an arrival only for exactly that take amount
+([bridge](./buyback.md), "An EVM order first approves exactly its amount to
+the pinned bridge" and "An unfilled order stays in transit until fulfillment
+or refund is proven"). Every arrival from such an order is therefore at
+least 22.5 USDG, and the purchase minimum is no more than that, so one order
+at the bridge minimum can be bought on its own instead of waiting for later
+arrivals. The route review of 17 November 2026 quoted a 25 USDC order
+arriving as 24.276237 USDG, below a 25 USDG purchase minimum.
 
 ```quint
 pure def lawMinimumBridgeOrderClearsPurchaseMinimum(amount: int, takeAmount: int): bool =
-  (amount >= B::minimumBridge and (amount - takeAmount) * 10000 <= amount * B::maximumBridgeCostBps)
-    implies takeAmount >= minimumPurchase
+  (amount >= B::minimumBridge and B::withinBridgeCost(amount, takeAmount)) implies takeAmount >= minimumPurchase
 pure val takeAmountValues = Set(22499999, 22500000, 24276237, 25000000)
 ```
 

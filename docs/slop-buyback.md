@@ -273,8 +273,9 @@ allow at most 10% total bridge cost. This replaces the original 500 USDC and
 1.5% values. Available funds retain the existing 50% fee allocation, prior
 commitments, wallet-balance and value-cap checks. The cost cap includes
 spread, fixed fees, rent and network fees; all costs must be priced before a
-send. Purchase slippage, native ceilings, the 25 USDG purchase minimum and
-the 5 USDG minimum burn value retain their existing limits. Reconcile old
+send. Purchase slippage, native ceilings, the purchase minimum (then
+25 USDG, now 22.5 USDG under decision 3 below) and the 5 USDG minimum burn
+value retain their existing limits. Reconcile old
 orders, refunds, arrivals and owed burns independently of the new-order
 threshold.
 
@@ -289,9 +290,10 @@ Still open:
    not, today.
 3. The purchase minimum. A 25 USDC order may arrive as 22.5 USDG after the
    10% bridge cost cap, and the route review of 17 November quoted 24.276237
-   USDG, both below the 25 USDG purchase minimum, so an order at the bridge
-   minimum cannot be bought on its own. #4067 proposes a 22.5 USDG purchase
-   minimum (`minimumPurchase` in `spec/fees/buybackPool.md`); raising the
+   USDG, both below the earlier 25 USDG purchase minimum, so an order at the
+   bridge minimum could not be bought on its own. #4067 lowers the purchase
+   minimum to 22.5 USDG (`minimumPurchase` in `spec/fees/buybackPool.md`, the
+   only setting that decides it), pending the owner's decision; raising the
    bridge minimum to 27.777778 USDC is the alternative.
 
 ## Accepted risks
