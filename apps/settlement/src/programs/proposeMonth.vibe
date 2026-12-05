@@ -1,4 +1,4 @@
-// spec/settlement/monthly.md, "The trusted workflow proposes in the first three days for an active, funded project with a registered vault"; spec/settlement/monthly.md, "A month with no complete ledger in its window is proposed late, with its cutoff 72 hours after the proposal is stored"; spec/settlement/monthly.md, "A month proposed neither in its window nor late gets no proposal"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read"
+// spec/settlement/monthly.md, "The trusted workflow proposes in the first three days for an active, funded project with a registered vault"; spec/settlement/monthly.md, "A month with no complete ledger in its window is proposed late, with its cutoff 72 hours after the proposal is stored"; spec/settlement/monthly.md, "A month proposed neither in its window nor late gets no proposal"; spec/settlement/monthly.md, "A month waits while the newest collection held one of its pull requests at assembly"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read"
 import { nowSeconds } from "@repo/platform/clock"
 import { github } from "@repo/platform/github"
 import { githubApp, unconfiguredGitHubApp } from "@repo/platform/github/app"
@@ -39,6 +39,7 @@ function line(period: Period, outcome: Proposed) {
   const month = formatPeriod(period)
   if (outcome.kind === "Unread") return `::error::[Slop] ${month} allocation of ${outcome.projectId} was not proposed: its maintainer decisions could not be read (${outcome.reason})`
   if (outcome.kind === "Proposed") return `[Slop] proposed ${month} allocation of ${outcome.projectId}: ${outcome.recipients} recipients from snapshot ${outcome.snapshotSha256}`
+  if (outcome.kind === "Waiting") return `[Slop] ${month} allocation of ${outcome.projectId} waits: the newest collection held ${outcome.pullRequests.join(", ")} at assembly, so a later collection that no longer holds them proposes it`
   if (outcome.kind === "AlreadyProposed") return `[Slop] ${month} allocation of ${outcome.projectId} was already proposed`
   if (outcome.kind === "Incomplete") return `[Slop] ${month} allocation of ${outcome.projectId} is incomplete and differs from the closed ledger`
   if (outcome.kind === "Failed") return `[Slop] failed ${month} allocation of ${outcome.projectId}: ${outcome.reason}`

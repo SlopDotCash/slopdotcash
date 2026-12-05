@@ -1,14 +1,16 @@
-// spec/points/publication.md, "An admissible candidate preserves every public record in exact order"; spec/points/corrections.md, "The atomic import rechecks current protection, bans and the captured predecessor"; spec/points/publication.md, "Refusal and interruption leave the public history untouched"; spec/points/periods.md, "Direct transfers, owner allocation changes and unmapped legacy obligations also freeze their project-months"
+// spec/points/publication.md, "An admissible candidate preserves every public record in exact order"; spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch"; spec/points/corrections.md, "The atomic import rechecks current protection, bans and the captured predecessor"; spec/points/publication.md, "Refusal and interruption leave the public history untouched"; spec/points/periods.md, "Direct transfers, owner allocation changes and unmapped legacy obligations also freeze their project-months"
 import { D1, type NonEmpty, type Statement, rows, sql } from "@repo/platform/d1"
 import { type Journal, coverageText, revisionText } from "../kernels/records/canonical.ts"
 import { batchDigest } from "../kernels/records/ids.vibe"
 import { octoberOriginalContributorReason, octoberReviewedAcceptedLinesReason, verifiedAllocationReason } from "../../gen/points__journal.effect.vibe"
 import { protectedAward } from "./protection.vibe"
+import type { AssemblyHold } from "../client/snapshot/schema.vibe"
 
 export error ImportFailed { attempts: number; message: string }
 
 export interface ImportOptions {
   readonly wait: (millis: number) => void!!
+  readonly holds?: ReadonlyArray<AssemblyHold>
 }
 
 export interface Imported {
@@ -68,12 +70,19 @@ function changesProtectedAwards(digest: string) {
   return sql`EXISTS (SELECT 1 FROM points_staging s LEFT JOIN points_revisions prior ON prior.id=json_extract(s.payload,'$.previous') WHERE s.batch_id=${digest} AND NOT EXISTS (SELECT 1 FROM points_revisions known WHERE known.id=json_extract(s.payload,'$.id')) AND json_extract(s.payload,'$.award.category')!='payout-received' AND (prior.id IS NULL OR ${economicAward(prior)} IS NOT ${economicAward(staged)} OR (${historicalDecision})) AND (${protectedAward(staged)} OR ${protectedAward(prior)}))`
 }
 
-export function importStatements(digest: string, journal: Journal) {
+function heldStatements(digest: string, holds: ReadonlyArray<AssemblyHold>) {
+  const [head, ...rest] = holds.map((hold) => sql`(${hold.pullRequestId}, ${hold.repository}, ${hold.occurredAt})`)
+  if (head === undefined) return []
+  return [sql`INSERT INTO points_assembly_holds(batch_digest, pull_request_id, repository, occurred_at) SELECT ${digest}, column1, column2, column3 FROM (VALUES ${joined([head, ...rest])}) WHERE NOT EXISTS (SELECT 1 FROM points_batches WHERE digest=${digest}) ON CONFLICT(batch_digest, pull_request_id) DO NOTHING`]
+}
+
+export function importStatements(digest: string, journal: Journal, holds: ReadonlyArray<AssemblyHold> = []) {
   const revisions = stagedRows(digest, journal.revisions.map(revisionText), (values) => sql`INSERT INTO points_staging(batch_id, sequence, payload) VALUES ${values} ON CONFLICT(batch_id, sequence) DO NOTHING`)
   const coverage = stagedRows(digest, journal.coverage.map(coverageText), (values) => sql`INSERT INTO points_coverage_staging(batch_id, sequence, entry) VALUES ${values} ON CONFLICT(batch_id, sequence) DO NOTHING`)
   return [
     ...revisions,
     ...coverage,
+    ...heldStatements(digest, holds),
     sql`INSERT INTO points_batches(digest, generated_at, coverage, revision_count) SELECT ${digest}, ${journal.generatedAt}, (SELECT CASE WHEN COUNT(*)=${journal.coverage.length} AND NOT ${changesProtectedAwards(digest)} THEN json_group_array(json(entry)) END FROM (SELECT entry FROM points_coverage_staging WHERE batch_id=${digest} ORDER BY sequence)), ${journal.revisions.length} WHERE NOT EXISTS (SELECT 1 FROM points_batches WHERE digest=${digest})`,
     sql`DELETE FROM points_staging WHERE batch_id=${digest} AND EXISTS (SELECT 1 FROM points_batches WHERE digest=${digest})`,
     sql`DELETE FROM points_coverage_staging WHERE batch_id=${digest} AND EXISTS (SELECT 1 FROM points_batches WHERE digest=${digest})`,
@@ -94,7 +103,7 @@ effect function recorded(digest: string, revisions: number) {
 
 export effect function importJournal(journal: Journal, options: ImportOptions) {
   const digest = try batchDigest(journal)
-  const statements = importStatements(digest, journal)
+  const statements = importStatements(digest, journal, options.holds)
   const revisions = journal.revisions.length
   for (let attempt = 1; attempt <= importAttempts; attempt++) {
     const done = applied(statements) catch () => false
