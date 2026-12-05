@@ -107,6 +107,12 @@ describe("project CLI", () => {
     expect(missingParsed.ok).toBe(false);
     expect(missingParsed.command).toBe("status");
     expect(missingParsed.error).toContain("@repo/missing");
+
+    for (const argv of [["status", "--package=", "--json"], ["status", "-p", "", "--json"], ["status", "--package", "  ", "--json"]]) {
+      const empty = createRecorder();
+      expect(await runCli({ argv, commands, rootDir: templateRoot, cwd: templateRoot, io: empty.io })).toBe(2);
+      expect(parseJson(empty.out())).toEqual({ ok: false, command: "status", error: "--package must not be empty." });
+    }
   });
 
   test("returns exit code 2 on unknown commands and unknown flags", async () => {
