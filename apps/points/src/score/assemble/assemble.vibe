@@ -27,7 +27,7 @@ import type { JointRead, ValueDecision } from "./decisions.vibe"
 import { type AttributionSources, assemblyInputs, verifiedEverySource } from "./inputs.vibe"
 import type { JointEvidence } from "./lines.vibe"
 import { reviewedImplementationUnits, reviewedUnitsBySource } from "./membership.vibe"
-import { assembleHolding } from "./holds.vibe"
+import { assembleHolding, assemblyHoldsOf } from "./holds.vibe"
 import { workQueue } from "./queue.vibe"
 
 export interface AssemblyScope {
@@ -516,6 +516,7 @@ export effect function assembleSnapshot(collection: Collection, scope: AssemblyS
   const inputs = try assemblyInputs(collection, scope.mode, scope.history ?? {})
   const scored = try scoreSnapshot(inputs.facts)
   const coverage = try valueCoverage(inputs, scored)
+  const assemblyHolds = assemblyHoldsOf(collection.value.attributionHolds, inputs.sources)
   const reviewed = reviewedImplementationUnits(coverage, collection.source.repositories, try reviewedUnitsBySource(inputs.joint, collection.registry))
   const queue = try workQueue(collection, inputs.attribution.context)
   const opportunities = try openPullRequestOpportunities(registryOf(collection.registry), collection.openPullRequests, collection.evidence.artifacts)
@@ -545,6 +546,7 @@ export effect function assembleSnapshot(collection: Collection, scope: AssemblyS
     leaders: current.leaders,
     valuePolicyEffectiveAt: collection.valuePolicyEffectiveAt,
     valueAssessmentCoverage: coverage,
+    ...(assemblyHolds.length === 0 ? {} : { assemblyHolds }),
     ...(supersessions.length === 0 ? {} : { valueAssessmentSupersessions: supersessions }),
     ledger: current.ledger,
     reviewExclusions: scored.reviewExclusions,
