@@ -292,6 +292,22 @@ describe("project CLI", () => {
       }),
     ).toBe(2);
 
+    for (const argv of [
+      ["deploy", "--verify", "--destroy", "--json"],
+      ["deploy", "--verify", "--url", "https://example.invalid", "--destroy", "--json"],
+      ["deploy", "--verify", "--dry-run", "--json"],
+    ]) {
+      const recorder = createRecorder();
+      expect(
+        await runCli({ argv, commands, rootDir: templateRoot, cwd: templateRoot, io: recorder.io }),
+      ).toBe(2);
+      expect(parseJson(recorder.out())).toMatchObject({
+        ok: false,
+        command: "deploy",
+        error: "Cannot combine --verify with --dry-run or --destroy.",
+      });
+    }
+
     const missingUrl = createRecorder();
     expect(
       await runCli({
