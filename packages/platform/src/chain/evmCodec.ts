@@ -30,8 +30,9 @@ export function quantity(value: unknown): bigint | undefined {
   return typeof value === "string" && QUANTITY.test(value) ? BigInt(value) : undefined;
 }
 
-/** @throws {never} */
+/** @throws {RangeError} */
 export function toQuantity(value: bigint): Hex {
+  if (value < 0n) throw new RangeError("EVM quantity cannot be negative");
   return `0x${value.toString(16)}`;
 }
 
