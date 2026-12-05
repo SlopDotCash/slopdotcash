@@ -457,14 +457,25 @@ export function gypIncludedPaths(files: ReadonlyArray<ScanInputFile>): { include
 }
 
 /** @throws {never} */
-function cmakeBracketEnd(text: string, start: number): number {
-  if (text[start] !== "[") return -1;
+function readCmakeBracket(text: string, start: number): { readonly value: string; readonly next: number } | null {
+  if (text[start] !== "[") return null;
   let equals = 0;
   while (text[start + 1 + equals] === "=") equals += 1;
-  if (text[start + 1 + equals] !== "[") return -1;
+  if (text[start + 1 + equals] !== "[") return null;
+  const openLen = 2 + equals;
   const close = `]${"=".repeat(equals)}]`;
-  const end = text.indexOf(close, start + 2 + equals);
-  return end < 0 ? text.length : end + close.length;
+  const end = text.indexOf(close, start + openLen);
+  if (end < 0) return { value: "", next: text.length };
+  let innerStart = start + openLen;
+  if (text[innerStart] === "\r" && text[innerStart + 1] === "\n") innerStart += 2;
+  else if (text[innerStart] === "\n") innerStart += 1;
+  return { value: text.slice(innerStart, end), next: end + close.length };
+}
+
+/** @throws {never} */
+function cmakeBracketEnd(text: string, start: number): number {
+  const bracket = readCmakeBracket(text, start);
+  return bracket === null ? -1 : bracket.next;
 }
 
 /** @throws {never} */
@@ -553,6 +564,14 @@ function cmakeIncludeSpecifiers(text: string): string[] {
               if (quoted.value !== "") specifiers.push(quoted.value);
               i = quoted.next;
               continue;
+            }
+            if (text[argStart] === "[") {
+              const bracket = readCmakeBracket(text, argStart);
+              if (bracket !== null) {
+                if (bracket.value !== "") specifiers.push(bracket.value);
+                i = bracket.next;
+                continue;
+              }
             }
             let argEnd = argStart;
             let value = "";

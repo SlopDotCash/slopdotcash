@@ -51,4 +51,27 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
     ]);
     expect([...included].sort()).toEqual(["after-bracket.inc", "dir#1/hash.inc"]);
   });
+
+  it("resolves CMake bracket-argument include() paths including [=[...]=] and leading newline", () => {
+    const included = cmakeIncludedPaths([
+      {
+        path: "CMakeLists.txt",
+        bytes: bytes(
+          [
+            "include([[scripts/bracket.inc]])",
+            "include([=[scripts/eq-bracket.inc]=])",
+            "include([[\nscripts/nl-bracket.inc]])",
+          ].join("\n"),
+        ),
+      },
+      { path: "scripts/bracket.inc", bytes: bytes("") },
+      { path: "scripts/eq-bracket.inc", bytes: bytes("") },
+      { path: "scripts/nl-bracket.inc", bytes: bytes("") },
+    ]);
+    expect([...included].sort()).toEqual([
+      "scripts/bracket.inc",
+      "scripts/eq-bracket.inc",
+      "scripts/nl-bracket.inc",
+    ]);
+  });
 });
