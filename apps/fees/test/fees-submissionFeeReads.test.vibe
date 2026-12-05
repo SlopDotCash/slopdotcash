@@ -292,15 +292,27 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "180 seconds" })((it) =
         check: [200, { status: "finalized" }],
       },
     )
-    const limited: Array<{ readonly status: number; readonly retryAfter: string | null; readonly error: string | null }> = []
-    for (const attempt of Array.from({ length: 22 }, (_, index) => index)) {
-      const answer = try postSolana({ step: "review", repositoryId: 5150, pullNumber: 7, wallet: payer, nonce: String(attempt) }, { RPC_URL_SUBMISSION_FEE_SOLANA: server.url }, undefined, { "cf-connecting-ip": "203.0.113.7" })
-      limited.push({ status: answer.status, retryAfter: answer.retryAfter, error: (answer.body as { readonly error?: string }).error ?? null })
+    interface Refusal {
+      readonly status: number
+      readonly retryAfter: string | null
+      readonly error: string | null
     }
+    const refused = (attempt: number) => postSolana({ step: "review", repositoryId: 5150, pullNumber: 7, wallet: payer, nonce: String(attempt) }, { RPC_URL_SUBMISSION_FEE_SOLANA: server.url }, undefined, { "cf-connecting-ip": "203.0.113.7" })
+    const entry = (answer: { readonly status: number; readonly retryAfter: string | null; readonly body: unknown }): Refusal => ({ status: answer.status, retryAfter: answer.retryAfter, error: (answer.body as { readonly error?: string }).error ?? null })
+    const limited: Array<Refusal> = []
+    for (const attempt of Array.from({ length: 22 }, (_, index) => index)) limited.push(entry(try refused(attempt)))
+    world.clock.advance(500)
+    const halfSecondIn = entry(try refused(22))
+    world.clock.advance(59_000)
+    const lastHalfSecond = entry(try refused(23))
+    world.clock.advance(500)
+    const windowOver = entry(try refused(24))
     try same(
       {
         beforeLimit: limited.slice(0, 20).every((entry) => entry.status === 404 && entry.retryAfter === null),
         limited: limited.slice(20),
+        insideWindow: [halfSecondIn, lastHalfSecond],
+        windowOver,
       },
       {
         beforeLimit: true,
@@ -308,6 +320,11 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "180 seconds" })((it) =
           { status: 429, retryAfter: "60", error: "rate_limited" },
           { status: 429, retryAfter: "60", error: "rate_limited" },
         ],
+        insideWindow: [
+          { status: 429, retryAfter: "60", error: "rate_limited" },
+          { status: 429, retryAfter: "1", error: "rate_limited" },
+        ],
+        windowOver: { status: 404, retryAfter: null, error: "not_found" },
       },
     )
   }))

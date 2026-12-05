@@ -1,5 +1,4 @@
 // spec/frontend/feePages.md, "Story: Pay a refundable deposit for a pull request or a private report from any wallet"
-import { retryAfterText } from "../../platform/api.vibe"
 import { boundedJson } from "../../platform/bounded.vibe"
 import { type SolanaConnection, solanaSignAndSend } from "../core/solana.vibe"
 import type { SolanaFeeWay } from "./feeCalls.ts"
@@ -95,12 +94,6 @@ effect function postSolanaFee(body: Readonly<Record<string, unknown>>) {
     return { nonceUsed: true as const, value }
   }
   if (response.status < 200 || response.status >= 300) {
-    if (response.status === 429) {
-      const header = response.headers["retry-after"]
-      const seconds = header !== undefined && /^\d{1,9}$/u.test(header) ? Number(header) : 0
-      const fallback = "message" in value && typeof value.message === "string" ? value.message : "Too many Solana payment requests. Try again shortly."
-      throw new SolanaFeeError({ message: seconds > 0 ? `Too many Solana payment requests. ${retryAfterText(seconds)}` : fallback })
-    }
     if (response.status === 422 && "message" in value && typeof value.message === "string") {
       throw new SolanaFeeError({ message: value.message })
     }

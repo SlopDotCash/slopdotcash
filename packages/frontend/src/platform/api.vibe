@@ -19,13 +19,6 @@ export error ActorChanged { expected: string; message: string }
 
 export type CallFailure = Refused | NetworkError | InvalidResponse | ActorChanged
 
-export function retryAfterText(seconds: number): string {
-  const rounded = Math.ceil(seconds)
-  if (rounded < 60) return `Try again in ${rounded} second${rounded === 1 ? "" : "s"}.`
-  const minutes = Math.ceil(rounded / 60)
-  return `Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.`
-}
-
 export interface CallInput<B> {
   readonly body?: B
   readonly params?: Readonly<Record<string, string>>
