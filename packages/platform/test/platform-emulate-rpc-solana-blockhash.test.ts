@@ -22,18 +22,21 @@ describe("RPC emulator Solana blockhash validity", () => {
       const rpc = yield* SolanaRpc;
       const latest = yield* rpc.blockhash("finalized");
       const fresh = { valid: yield* rpc.blockhashValid(latest.blockhash, "finalized"), firstAvailableBlock: yield* rpc.firstAvailableBlock(), blockHeight: yield* rpc.blockHeight("finalized") };
-      cluster.slot = 100_151;
+      cluster.slot = 100_010;
       cluster.blockhash = "J3MqxoDSh3jxz2JahFKJbexXB6NDqj1gUVuU2EM58jSr";
+      const rotated = { valid: yield* rpc.blockhashValid(latest.blockhash, "finalized", 100_000), latest: yield* rpc.blockhash("finalized"), blockHeight: yield* rpc.blockHeight("finalized") };
+      cluster.slot = 100_151;
       cluster.firstAvailableBlock = 90_000;
-      const stale = { valid: yield* rpc.blockhashValid(latest.blockhash, "finalized", 100_000), firstAvailableBlock: yield* rpc.firstAvailableBlock(), blockHeight: yield* rpc.blockHeight("finalized") };
-      return { fresh, stale, slot: yield* rpc.slot("finalized") };
+      const stale = { valid: yield* rpc.blockhashValid(latest.blockhash, "finalized", 100_000), current: yield* rpc.blockhashValid(rotated.latest.blockhash, "finalized", 100_000), firstAvailableBlock: yield* rpc.firstAvailableBlock(), blockHeight: yield* rpc.blockHeight("finalized") };
+      return { fresh, rotated, stale, slot: yield* rpc.slot("finalized") };
     }), layer)));
 
     expect(read).toMatchObject({
       _tag: "Success",
       success: {
         fresh: { valid: { slot: 100_000, value: true }, firstAvailableBlock: 0, blockHeight: 100_000 },
-        stale: { valid: { slot: 100_151, value: false }, firstAvailableBlock: 90_000, blockHeight: 100_151 },
+        rotated: { valid: { slot: 100_010, value: true }, latest: { blockhash: "J3MqxoDSh3jxz2JahFKJbexXB6NDqj1gUVuU2EM58jSr", lastValidBlockHeight: 100_160 }, blockHeight: 100_010 },
+        stale: { valid: { slot: 100_151, value: false }, current: { slot: 100_151, value: true }, firstAvailableBlock: 90_000, blockHeight: 100_151 },
         slot: 100_151,
       },
     });
