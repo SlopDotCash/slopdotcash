@@ -601,7 +601,7 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     try same([empty.status, empty.body], [200, { projectId: "nobody", deposits: [], total: 0, servedAt: "2026-11-17T12:00:00.000Z" }])
   })
 
-  it.effect('Remind contributors whose funded award is still reserved: an authenticated operator reads only actionable reserved awards and every other caller sees the ordinary unknown API path; each award waiting a week is reminded once, by email only with consent, and the feed then counts only the recent untold award (spec/settlement/reservedAwardsFeed.md, "Story: Remind contributors whose funded award is still reserved"; spec/settlement/reservedAwardsFeed.md, "Story: Tell each contributor once that an award waits on them"; spec/settlement/reservedAwardsFeed.md, "An award still waiting seven days after it was reserved gets one Inbox reminder, emailed only where activity consent holds"; spec/settlement/reservedAwardsFeed.md, "The feed counts the listed awards whose contributor was never told and shows when each row was last reminded";spec/settlement/reservedAwardsFeed.md, "The feed opens only for the exact configured bearer secret and is otherwise not found"; spec/settlement/reservedAwardsFeed.md, "Each row names one account, project and network and what it still needs, and never an amount, address, award or month"; spec/settlement/publicRecords.md, "Testnet rows appear only on staging")', () => effect {
+  it.effect('Remind contributors whose funded award is still reserved: an authenticated operator reads only actionable reserved awards and every other caller sees the ordinary unknown API path; each award waiting a week is reminded once, by email only with consent, and the feed counts every award whose contributor has not been reached, the reserved notice alone and a reminder to an account that never signed in included, until that account signs in (spec/settlement/reservedAwardsFeed.md, "Story: Remind contributors whose funded award is still reserved"; spec/settlement/reservedAwardsFeed.md, "Story: Tell each contributor once that an award waits on them"; spec/settlement/reservedAwardsFeed.md, "An award still waiting seven days after it was reserved gets one Inbox reminder, emailed only where activity consent holds"; spec/settlement/reservedAwardsFeed.md, "The feed counts the listed awards whose contributor has not been reached and shows when each row was last reminded"; spec/settlement/reservedAwardsFeed.md, "The feed opens only for the exact configured bearer secret and is otherwise not found"; spec/settlement/reservedAwardsFeed.md, "Each row names one account, project and network and what it still needs, and never an amount, address, award or month"; spec/settlement/publicRecords.md, "Testnet rows appear only on staging")', () => effect {
     const site = try Public
     const path = "/api/v1/operator/reserved-awards"
     const bearer = `Bearer ${feedToken}`
@@ -673,14 +673,14 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     }
     const options = { token: feedToken, authorization: bearer, administrators: "107", moderators: "107" } as const
     const production = try operatorAsk(site.imports, path, options)
-    const expectedAwards = (remindedAt: string | null) => [
+    const expectedAwards = (remindedAt: string | null, quietSignedIn = false) => [
       { githubId: 101, login: "alice", projectId: "feed", projectName: "Feed", network: "base-mainnet", needs: "wallet", remindedAt, signedIn: true },
-      { githubId: 102, login: "login-102", projectId: "feed", projectName: "Feed", network: "base-mainnet", needs: "wallet", remindedAt, signedIn: false },
+      { githubId: 102, login: "login-102", projectId: "feed", projectName: "Feed", network: "base-mainnet", needs: "wallet", remindedAt, signedIn: quietSignedIn },
       { githubId: 103, login: "login-103", projectId: "feed", projectName: "Feed", network: "base-mainnet", needs: "authorize", remindedAt, signedIn: false },
     ]
     type Listing = { schema: string; generatedAt: string; unnotified: number; awards: ReadonlyArray<{ githubId: number; needs: string; remindedAt: string | null; signedIn: boolean }> }
     const listed = production.body as Listing
-    try same({ ...listed, awards: listed.awards.filter((award) => award.githubId !== 109) }, { schema: "slop-reserved-awards-v1", generatedAt: "2026-11-17T12:00:00.000Z", unnotified: 7, awards: expectedAwards(null) })
+    try same({ ...listed, awards: listed.awards.filter((award) => award.githubId !== 109) }, { schema: "slop-reserved-awards-v1", generatedAt: "2026-11-17T12:00:00.000Z", unnotified: 8, awards: expectedAwards(null) })
     try same(listed.awards.filter((award) => award.githubId === 109).map((award) => [award.needs, award.remindedAt, award.signedIn]), [["wallet", null, false]])
     const protectedValues = [
       "777777771", "1234561", `0x${"c".repeat(40)}`, `0x${"f".repeat(40)}`,
@@ -697,8 +697,8 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     try same([post.status, post.body, post.headers.find(([name]) => name === "allow")?.[1] ?? null], [405, { error: "method_not_allowed" }, "GET, HEAD"])
     const reminders = Layer.mergeAll(d1(site.imports), rolesFrom({ ADMIN_GITHUB_IDS: "107", PROJECT_MODERATOR_GITHUB_IDS: "107" }), deploymentTier("production"), settableClock(now).layer, noticePorts)
     const waitingFor = (key: string, recipient: string, detail: string) => ({ event_key: `award-unclaimed:${key}`, recipient_github_id: recipient, kind: "award_reserved", subject: key.startsWith("feed-obligation-j") || key.startsWith("feed-obligation-k") ? "solana-feed" : "feed", detail, action_path: "/earnings", created_at: "2026-11-17T12:00:00.000Z" })
-    const baseWallet = "Your award is still waiting for a Base payout wallet. Add one to be paid."
-    const solanaWallet = "Your award is still waiting for a Solana payout wallet. Add one to be paid."
+    const baseWallet = "Your award is waiting for a Base payout wallet. Claim it on your payouts page."
+    const solanaWallet = "Your award is waiting for a Solana payout wallet. Claim it on your payouts page."
     provide reminders {
       try same([try remindReservedAwards(), try remindReservedAwards()], [{ due: 6 }, { due: 0 }])
       const db = try D1
@@ -710,7 +710,7 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
           waitingFor("feed-obligation-a", "101", baseWallet),
           waitingFor("feed-obligation-b", "101", baseWallet),
           waitingFor("feed-obligation-c", "102", baseWallet),
-          waitingFor("feed-obligation-d", "103", "Your award is still waiting for you to authorize payouts to your Base wallet."),
+          waitingFor("feed-obligation-d", "103", "Your award is waiting for you to authorize payouts to your Base wallet. Claim it on your payouts page."),
           waitingFor("feed-obligation-j", "109", solanaWallet),
           waitingFor("feed-obligation-k", "109", solanaWallet),
         ],
@@ -720,8 +720,15 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
         ],
       })
     }
+    const reminded = "2026-11-17T12:00:00.000Z"
     const after = (try operatorAsk(site.imports, path, options)).body as Listing
-    try same({ ...after, awards: after.awards.filter((award) => award.githubId !== 109) }, { schema: "slop-reserved-awards-v1", generatedAt: "2026-11-17T12:00:00.000Z", unnotified: 1, awards: expectedAwards("2026-11-17T12:00:00.000Z") })
+    try same({ ...after, awards: after.awards.filter((award) => award.githubId !== 109) }, { schema: "slop-reserved-awards-v1", generatedAt: reminded, unnotified: 6, awards: expectedAwards(reminded) })
+    provide d1(site.imports) {
+      try (try D1).run(sql`INSERT INTO points_members (actor_id, github_id, login, joined_at, public, welcome)
+        VALUES ('feed-actor-102', '102', 'login-102', '2026-11-17T12:00:00.000Z', 0, 5)`)
+    }
+    const signedIn = (try operatorAsk(site.imports, path, options)).body as Listing
+    try same({ ...signedIn, awards: signedIn.awards.filter((award) => award.githubId !== 109) }, { schema: "slop-reserved-awards-v1", generatedAt: reminded, unnotified: 5, awards: expectedAwards(reminded, true) })
   })
 
   it.effect('A disclosure import is idempotent, and a contradicting disclosure or a README wallet observation it cannot write fails the whole import and writes nothing (spec/settlement/directTransfers.md, "An identical import is a no-op and a contradicting one fails the whole import")', () => effect {
