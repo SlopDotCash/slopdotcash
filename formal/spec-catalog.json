@@ -38669,7 +38669,7 @@
     },
     {
       "path": "spec/slopbot/valueInference.md",
-      "sha256": "d914a28579f6ca3fa09177caaeddcf0c8e730666871117f5210aa765f3676e7c",
+      "sha256": "6874792ae89c23a69c17987d2f20408f019376823278fabfbedf2f6ea88875f2",
       "module": "slopbot__valueInference",
       "stories": [
         {
@@ -38682,11 +38682,11 @@
         },
         {
           "heading": "Story: Retain only a proposal the collected evidence supports",
-          "line": 298
+          "line": 304
         },
         {
           "heading": "Story: Publish under the current exact authority",
-          "line": 456
+          "line": 462
         }
       ],
       "rules": [
@@ -38785,7 +38785,7 @@
         },
         {
           "heading": "Story: Hold paid attempts until exact usage reconciles / Usage precedes retained output and explicit completion",
-          "line": 238,
+          "line": 244,
           "definitions": [
             "canSaveUsage",
             "saveUsage",
@@ -38803,7 +38803,7 @@
         },
         {
           "heading": "Story: Retain only a proposal the collected evidence supports / A proposal is retained only with an allowed band, review bands only for eligible reviews, and citations found in the collected evidence",
-          "line": 304,
+          "line": 310,
           "definitions": [
             "ProposalStatus",
             "ProposalTier",
@@ -38850,7 +38850,7 @@
         },
         {
           "heading": "Story: Publish under the current exact authority / A retained inference survives stale publication without another charge",
-          "line": 458,
+          "line": 464,
           "definitions": [
             "canCaptureFence",
             "captureFence",
@@ -38930,27 +38930,27 @@
         },
         {
           "target": "./spendAlerts.md",
-          "line": 151
+          "line": 157
         },
         {
           "target": "./spendAlerts.md",
-          "line": 248
+          "line": 254
         },
         {
           "target": "./assessmentInbox.md",
-          "line": 256
+          "line": 262
         },
         {
           "target": "./workUnits.md",
-          "line": 313
+          "line": 319
         },
         {
           "target": "../points/allocation.md",
-          "line": 331
+          "line": 337
         },
         {
           "target": "./workUnits.md",
-          "line": 338
+          "line": 344
         }
       ]
     },
