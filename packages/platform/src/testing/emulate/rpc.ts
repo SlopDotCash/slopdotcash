@@ -14,6 +14,7 @@ import {
   sendBytes,
   sendJson,
 } from "vibestack/emulate";
+import { base58Decode, base64Decode, firstSignature } from "../../chain/solanaWire.ts";
 
 export type EvmChainKey = "base" | "ethereum" | "robinhood" | "base-sepolia" | "robinhood-testnet";
 export type SolanaClusterKey = "mainnet-beta" | "devnet" | "testnet" | "recovery" | "local";
@@ -231,9 +232,15 @@ function dispatchSolanaCall(cluster: SolanaClusterState, method: string, params:
     }
     case "sendTransaction": {
       const payload = asString(params[0]) ?? "";
+      const config = asRecord(params[1] ?? {});
+      const encoding = config?.encoding ?? "base58";
+      if (config === undefined || (encoding !== "base58" && encoding !== "base64"))
+        return { error: { code: -32602, message: "unsupported encoding. Supported encodings: base58, base64" } };
+      const wire = encoding === "base64" ? base64Decode(payload) : base58Decode(payload);
+      const signature = wire === undefined ? undefined : firstSignature(wire);
+      if (signature === undefined) return { error: { code: -32602, message: "failed to deserialize transaction" } };
       cluster.sentTransactions.push(payload);
-      const sig = createHash("sha256").update(payload).digest("hex");
-      return { result: sig };
+      return { result: signature };
     }
     default:
       return { error: { code: -32601, message: `Unsupported Solana method: ${method}` } };
