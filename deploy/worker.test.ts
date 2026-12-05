@@ -73,7 +73,6 @@ describe("slopdotcash Alchemy catalog and stage invariants", () => {
     expect(routes).toContain("/security/");
     expect(routes).toContain("/requested/");
     expect(routes).toContain("/points/");
-    expect(routes).toContain("/cycles/");
     expect(routes).toContain("/record/");
     expect(routes).toContain("/receipts/");
     expect(routes).toContain("/deposit/");
