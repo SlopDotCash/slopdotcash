@@ -1,6 +1,7 @@
 import { assert, it } from "@effect/vitest"
 import type { ValueInputsRead } from "@repo/ports/points"
 import { AssemblyRefused, type Collection } from "../src/collect/run/pipeline.vibe"
+import { decisionsOf } from "../src/score/assemble/decisions.vibe"
 import { assemblyHoldLimitation, assembleHolding, assemblyHoldsOf, maxAssemblyHolds } from "../src/score/assemble/holds.vibe"
 import type { CoverageSource } from "../src/score/assemble/inputs.vibe"
 
@@ -90,4 +91,28 @@ it.effect(`Assembly stops once the held total would pass the limit (${rule})`, (
   const { seen, run } = scripted(pulls.map((pull) => `refused ${pull.id}`))
   const exit = try Effect.exit(assembleHolding(collection, run))
   try Effect.try(() => assert.deepStrictEqual({ failed: Exit.isFailure(exit), runs: seen.length }, { failed: true, runs: maxAssemblyHolds + 1 }))
+})
+
+it.effect(`A value decision whose record names another pull request is held instead of ending assembly (${rule})`, () => effect {
+  const record = (pullRequestNodeId: string) => ({ pullRequestNodeId, repository: "ada/widgets", headSha: "head", occurredAt: "2026-12-01T00:00:00Z", rubricVersion: "fixture", model: { reported: "fixture" }, assessment: { tier: "small", rationale: "Fixture.", reviews: [] } })
+  const mismatched: ValueInputsRead = { ...value, valueDecisions: [
+    { sourceId: "PR_1", decision: { status: "assessed", history: [], latestDigest: "digest-1", record: record("PR_2") } },
+    { sourceId: "PR_2", decision: { status: "missing", history: [], latestDigest: null } },
+  ], jointValueDecisions: [] }
+  const input = { ...collection, value: mismatched } as unknown as Collection
+  const seen: Collection[] = []
+  const run = (held: Collection) => effect { seen.push(held); try decisionsOf(held.value.valueDecisions, false); return "snapshot" }
+  const result = try assembleHolding(input, run)
+  const last = seen[seen.length - 1]
+  try Effect.try(() => assert.deepStrictEqual({
+    result,
+    runs: seen.length,
+    holds: last?.value.attributionHolds,
+    decisions: last?.value.valueDecisions.map((row) => row.sourceId),
+  }, {
+    result: "snapshot",
+    runs: 2,
+    holds: [{ sourceId: "PR_1", limitations: [assemblyHoldLimitation] }],
+    decisions: ["PR_2"],
+  }))
 })
