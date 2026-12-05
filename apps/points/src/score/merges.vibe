@@ -586,7 +586,7 @@ export effect function mergedCredit(input: MergeInput, actors: ActorIndex) {
   const membership = (id: string): JointMembership => ({ inWithheldUnit: withheldMembers.has(id), ownRatification: ratified(id), inScoredUnit: scoredMembers.has(id) })
   const reverted = revertsOf(timed)
   const attributionHeld = new Set([...input.attributionHolds, ...reverted.marks.keys()])
-  const heldDecisions = new Set(input.decisions.filter((decision) => decision.members.some((member) => holdsJointDecision(attributionHeld.has(member.pullId), membership(member.pullId)))))
+  const heldDecisions = new Set(input.decisions.filter((decision) => !decision.members.some((member) => reverted.marks.has(member.pullId)) && decision.members.some((member) => holdsJointDecision(attributionHeld.has(member.pullId), membership(member.pullId)))))
   for (const decision of heldDecisions) for (const member of decision.members) attributionHeld.add(member.pullId)
   const held: HeldSource[] = [...reverted.marks].map(([sourceId, mark]) => ({ sourceId, reason: mark.kind }))
   for (const sourceId of attributionHeld) if (!reverted.marks.has(sourceId)) held.push({ sourceId, reason: "attribution-hold" })
@@ -605,7 +605,7 @@ export effect function mergedCredit(input: MergeInput, actors: ActorIndex) {
   const joint = new Map<string, JointReview>()
   const plans: Plan[] = []
   let units: Units = unitsInitial
-  for (const decision of input.decisions) {
+  for (const decision of input.decisions.filter((decision) => !decision.members.some((member) => reverted.marks.has(member.pullId)))) {
     const spans = (try spansPolicyStart(decision)) || jointSpansMonths(decision)
     if (spans) {
       for (const member of decision.members) joint.set(member.pullId, { decision, member, spans, unitActors: new Map() })

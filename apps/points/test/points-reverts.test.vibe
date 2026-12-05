@@ -9,7 +9,7 @@ import { openStore } from "../src/journal/ledger.vibe"
 import { holdProtected } from "../src/journal/hold.vibe"
 import { applySnapshots, revertFlags } from "../src/journal/snapshot.vibe"
 import { books } from "../src/score/book.vibe"
-import { type Actor, type Commit, type ImplementationHistory, type MergedPull, actorIndex, actorsOf } from "../src/score/facts.vibe"
+import { type Actor, type Commit, type ImplementationHistory, type JointDecision, type MergedPull, actorIndex, actorsOf } from "../src/score/facts.vibe"
 import { mergedCredit } from "../src/score/merges.vibe"
 import { periodOf } from "../gen/points__periods.ts"
 import { historyText, registry, snapshotFile } from "./support/u9/fixtures.ts"
@@ -76,6 +76,38 @@ const pulls = [
 effect function credit() {
   provide books {
     return try mergedCredit({ pulls, closed: [], contexts: [], decisions: [], attributionHolds: new Set(), windowFrom, windowTo, implementation: rolling }, actorIndex(actorsOf(pulls)))
+  }
+}
+
+const jointPulls = [
+  pull(slop, 10, 10, "alice", "Add widget", "Adds the widget."),
+  pull(slop, 20, 14, "carol", "Add gadget", "Adds the gadget."),
+  pull(slop, 21, 15, "dave", "Revert \"Add widget\"", "Reverts #10"),
+]
+
+const jointDecision: JointDecision = {
+  digest: "e".repeat(64),
+  source: "PaidApiReceipt",
+  rubric: "slop-value-v1",
+  model: "slopbot-model",
+  recordedAt: "2026-11-16T00:00:00.000Z",
+  hashesVerified: true,
+  members: jointPulls.slice(0, 2).map((source) => ({ pullId: source.id, head: source.headRefOid, acceptedAt: source.mergedAt, indirect: false })),
+  units: [{
+    workUnitId: "wu_slop382_joint",
+    tier: "small",
+    rationale: "Fixture joint implementation.",
+    sources: jointPulls.slice(0, 2).map((source) => source.id),
+    carriers: [],
+    claims: jointPulls.slice(0, 2).map((source) => ({ id: "f".repeat(64), sourceId: source.id, commitOid: source.commits?.[0]?.oid ?? "", path: "src/work.ts", copy: null, carriers: [] })),
+    retainedOriginal: null,
+    reviewValues: [],
+  }],
+}
+
+effect function jointCredit() {
+  provide books {
+    return try mergedCredit({ pulls: jointPulls, closed: [], contexts: [], decisions: [jointDecision], attributionHolds: new Set(), windowFrom, windowTo, implementation: rolling }, actorIndex(actorsOf(jointPulls)))
   }
 }
 
@@ -146,6 +178,19 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
       openAmount: 0,
       frozenAmount: victim?.award.amount,
       flagged: ["reverted by pull request #9999 after its month froze; the owner can cut this row"],
+    }))
+  })
+
+  it.effect("A joint member whose sibling merge is reverted keeps its own accepted-merge credit (spec/points/reverts.md, \"A reverted merge and every revert earn no merge credit\"; spec/points/scoringPolicy.md, \"A joint member that a sibling's ratification withholds keeps the accepted-merge minimum\")", () => effect {
+    const merges = try jointCredit()
+    try Effect.try(() => assert.deepStrictEqual({
+      credited: [...new Set(merges.events.filter((event) => event.category === "merged-pull-request").map((event) => event.source.id))].sort(),
+      held: [...merges.held].map((entry) => `${entry.sourceId} ${entry.reason}`).sort(),
+      jointEvents: merges.events.filter((event) => event.workUnitId === "wu_slop382_joint").map((event) => event.source.id),
+    }, {
+      credited: ["PR_s20"],
+      held: ["PR_s10 reverted", "PR_s21 revert"],
+      jointEvents: [],
     }))
   })
 })
