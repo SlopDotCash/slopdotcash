@@ -27,6 +27,7 @@ import { profile } from "./testing/profile.ts";
 import { generateTests } from "./testing/generate.ts";
 import { installChromium } from "./chromium.ts";
 import { hostedCachedFixture, isolatedInstalls } from "./selftests/install.ts";
+import { verifyEmulateAndQaCli } from "./selftests/emulate-qa.ts";
 import { PACKED, toolShards } from "./selftests/tools.ts";
 import { bigNumberInteger } from "./gen/types.ts";
 import { canonical, check as conformanceCheck, ConformanceError, departure, planModel, replay as replayTrace } from "./conformance.ts";
@@ -7146,6 +7147,8 @@ assert.equal((await other).status, 0);
     assert.equal(alchemyOffline?.name, "alchemy");
     assert.equal(alchemyOffline?.status, "warn");
   });
+
+  test("vibestack emulate and qa CLI commands audit, capture, verify, plan, record, and invalidate cache", verifyEmulateAndQaCli);
 }
 
 const LANES = Math.min(4, os.availableParallelism());

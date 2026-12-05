@@ -51,6 +51,24 @@ if (command === "stories" || command === "tokens") {
   }
 } else if (command === "remote") {
   process.exitCode = await (await import("./remote/cli.ts")).main(rest, process.cwd());
+} else if (command === "emulate") {
+  if (!needsNode26()) {
+    try {
+      process.exitCode = await (await import("./emulate/cli.ts")).runEmulateCommand(rest, process.cwd());
+    } catch (e) {
+      console.error((e as Error).message);
+      process.exitCode = 1;
+    }
+  }
+} else if (command === "qa") {
+  if (!needsNode26()) {
+    try {
+      process.exitCode = await (await import("./qa/cli.ts")).runQaCommand(rest, process.cwd());
+    } catch (e) {
+      console.error((e as Error).message);
+      process.exitCode = 1;
+    }
+  }
 } else if (command === "worktrees" || command === "clean") {
   if (!needsNode26()) {
     try {
@@ -66,9 +84,9 @@ if (command === "stories" || command === "tokens") {
 } else if (command === "link" && rest.length <= 1 && !rest[0]?.startsWith("-")) {
   if (!needsNode26()) {
     try {
-      const { linkProjectAgents } = await import("./skill-links.ts");
+      const { linkAgents } = await import("./upgrade.ts");
       const target = rest[0] ? (await import("./util.ts")).projectRoot(rest[0]) : process.cwd();
-      const linked = linkProjectAgents(target, (message) => console.warn(`note: ${message}`));
+      const linked = linkAgents(target, (message) => console.warn(`note: ${message}`));
       console.log(linked.length ? `linked: ${linked.join(", ")}` : "links are already up to date");
     } catch (e) {
       console.error((e as Error).message);

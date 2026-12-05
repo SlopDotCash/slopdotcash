@@ -74,6 +74,16 @@ if (import.meta.main) describe("the standalone examples", { concurrency: Math.mi
       assert.equal(installed.status, 0, installed.stdout + installed.stderr);
       const checked = await exec(pnpm, ["check", "--frozen"], example);
       assert.equal(checked.status, 0, `${checked.stdout}${checked.stderr}`.trim().split("\n").slice(-80).join("\n"));
+      if (fs.existsSync(path.join(example, "emulators/manifest.json"))) {
+        const emuStatus = await exec(pnpm, ["exec", "vibestack", "emulate", "status", "--json"], example);
+        assert.equal(emuStatus.status, 0, `${emuStatus.stdout}${emuStatus.stderr}`);
+        const parsed = JSON.parse(emuStatus.stdout) as { ok?: boolean; summary?: { stale?: number } };
+        assert.equal(parsed.ok, true, `${name} emulate status: ${emuStatus.stdout}`);
+        assert.equal(parsed.summary?.stale, 0, `${name} has stale emulators: ${emuStatus.stdout}`);
+        const emuAudit = await exec(pnpm, ["exec", "vibestack", "emulate", "audit", "--json"], example);
+        assert.equal(emuAudit.status, 0, `${emuAudit.stdout}${emuAudit.stderr}`);
+        assert.equal((JSON.parse(emuAudit.stdout) as { ok?: boolean }).ok, true, `${name} emulate audit: ${emuAudit.stdout}`);
+      }
       if (receipt && key) completed.push({ name, key, memory, receipt });
     });
 });

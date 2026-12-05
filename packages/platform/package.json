@@ -136,6 +136,8 @@
     "./testing/providers": "./src/testing/providers.ts",
     "./testing/quotes": "./src/testing/quotes.ts",
     "./testing/chains": "./src/testing/chains.ts",
+    "./testing/emulate": "./src/testing/emulate/index.ts",
+    "./testing/qa": "./src/testing/qa/index.ts",
     "./digest": "./src/digest.ts"
   },
   "scripts": {

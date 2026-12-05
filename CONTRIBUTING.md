@@ -109,12 +109,14 @@ new reads outside those inputs to `@repo/app#build` in `turbo.json`.
 |---|---|
 | `vibestack/spec.ts`, `vibestack/pipeline.ts` | the `spec` command, and the pipeline it runs |
 | `vibestack/config.ts` | `vibestack.json` and `package.json#vibestack` configuration (`mode`, `spec.exclude`, `spec.owners`, `cacheDir`, `stages`, `signOff`) |
-| `vibestack/commands.ts`, `vibestack/tasks.ts`, `vibestack/toolchain.ts` | CLI dispatch (`studio`, `ci`, `doctor`, `upgrade`), Turborepo task runner, and toolchain resolution |
-| `vibestack/doctor.ts`, `vibestack/upgrade.ts`, `vibestack/worktrees.ts` | `vibestack doctor`, `vibestack init`, `vibestack link`, `vibestack upgrade`, `vibestack worktrees`, and `vibestack clean` |
+| `vibestack/commands.ts`, `vibestack/tasks.ts`, `vibestack/toolchain.ts` | CLI dispatch (`studio`, `ci`, `doctor`, `upgrade`, `emulate`, `qa`), Turborepo task runner, and toolchain resolution |
+| `vibestack/doctor.ts`, `vibestack/upgrade.ts`, `vibestack/worktrees.ts` | `vibestack doctor [--install-dafny \| --install]`, `vibestack init`, `vibestack link`, `vibestack upgrade`, `vibestack worktrees`, and `vibestack clean` |
 | `vibestack/remote/` | optional remote-box runner (`vibestack remote`) |
+| `vibestack/emulate/`, `vibestack/qa/`, `vibestack/redact.ts` | stateful external-service emulation (`vibestack/emulate`), cached story-driven QA (`vibestack/qa`), and shared redaction |
 | `vibestack/vite.ts` | `vibestack/vite`: composable Vite dev plugins (`vibestackVite`, `vibelangHmrGuard`, `designTokens`, `mobileHmr`) |
-| `vibestack/machine.ts` | `gen/_machine.ts`, a copy in each package's `gen/`: what its generated machines share when the program runs, the proof of an accepted event (`Accepted`, made by `prove`), receipts (`fileReceipt`, `fileDebt`) and senders (`Sender`, made by `authenticated`) |
+| `vibestack/machine.ts` | `gen/_machine.ts`, a copy in each package's `gen/`: what its generated machines share when the program runs, the proof of an accepted event (`Accepted`, made by `prove`), receipts (`fileReceipt`, `fileDebt`), an instance of a kind with its package's filers (`Bound`), senders (`Sender`, made by `authenticated`), the brand of a secret (`Secret`, made and read by generated code alone) and that of a checked value (`Checked`, given by a spec predicate `valid…`) |
 | `vibestack/alchemy.ts` | `vibestack/alchemy`: zero-dep Node 26 helpers for Alchemy v2 |
+| `vibestack/formal.ts` | `vibestack/formal`: `check`, `conformance`, `explore`, `precomputeSimulations`, `prepareSimulationReceipts`, `readSpecs`, `withFormalCache`, `show` |
 | `vibestack/parse.ts`, `vibestack/review.ts` | literate specs and the review ledger |
 | `vibestack/cache.ts`, `vibestack/run.ts` | stage caches and bounded tool execution |
 | `vibestack/units.ts`, `vibestack/simulate.ts` | generation, proof units, simulation and replay |
@@ -127,9 +129,9 @@ new reads outside those inputs to `@repo/app#build` in `turbo.json`.
 | `vibestack/prove.ts` | proves one unit: checks and splices the proof file, runs LemmaScript and `dafny audit`, verifies again with every assertion isolated each definition that fails, and alone every postcondition a failing one could hide |
 | `vibestack/proof/lib.dfy` | the library proof files call |
 | `vibestack/std/` | specs that ship with the tools, which any spec may import, each with its proof file |
-| `vibestack/conform.ts` | the `traces` stage: drivers, each in a Node of its own, `driver:` programs and recorded traces; saved counterexamples; the driver stub |
-| `vibestack/explore.ts` | the `explore` stage: serves a package's page with its app script, runs Bombadil on it, and replays and removes a saved run |
-| `vibestack/conformance.ts` | the comparing: journeys, deterministic model-based path planning (`planModel`), malformed-input probes, walks, shrinking and replay; copied into `gen/` for a driver's types |
+| `vibestack/conform.ts` | the `traces` stage and `spec conformance`: drivers, each in a Node of its own, `driver:` programs and recorded traces; saved counterexamples; the driver stub |
+| `vibestack/explore.ts` | the `explore` stage and `spec explore`: serves a package's page with its app script, runs Bombadil on it, and replays and removes a saved run |
+| `vibestack/conformance.ts` | the comparing: journeys, deterministic model-based path planning (`planModel`), malformed-input probes, walks, receipts against the events the spec accepted (`receiptProblem`), shrinking and replay; copied into `gen/` for a driver's types |
 | `vibestack/testing/` | what packages import: `project()` (the Vitest configuration), the property-test generator, `effectDriver`, `planModel`, `runModel` |
 | `vibestack/stories/`, `vibestack/design/` | generated stories and their tests; design tokens and their lint rules. The design project module in [`vibestack/design/project.ts`](vibestack/design/project.ts) builds or checks several token directories in one process. |
 | `vibestack/eslint.ts` | `withWorkspaceBarrels` and `vibestackConfig`: ESLint rules enforcing barrel-only workspace `exports` and imports, with stale-ratchet enforcement |
@@ -137,12 +139,12 @@ new reads outside those inputs to `@repo/app#build` in `turbo.json`.
 | `vibestack/gen/types.ts` | everything decided by a type |
 | `vibestack/gen/print.ts` | expressions |
 | `vibestack/gen/classify.ts` | which definition is a transition, a guard or a rule |
-| `vibestack/gen/admits.ts` | who each transition's guard can admit, read off its conditions on the sender; the subsets a predicate on a sum names |
+| `vibestack/gen/admits.ts` | who each transition's guard can admit, read off its conditions on the sender; the subsets a predicate on a sum names, and the checks a predicate `valid…` names |
 | `vibestack/gen/kinds.ts`, `vibestack/kinds.ts` | kinds and instances: what a kind declares, the Quint that asks its rules of a spec's instances beside `reflected`, and running it (SPEC.md, "Kinds and instances") |
-| `vibestack/gen/secrecy.ts` | where a secret may go |
+| `vibestack/gen/secrecy.ts` | where a secret may go, and where `gen/<name>.ts`, in which a secret is a brand, reveals or conceals one |
 | `vibestack/gen/typescript.ts`, `vibestack/gen/harness.ts` | `gen/<name>.ts`, and the Quint module `gen/<name>.run.qnt` that simulation runs |
 | `vibestack/selftest.ts`, `vibestack/fixtures/` | the tool selftest and the specs it uses besides the order example |
-| `vibestack/selftests/` | the docs and standalone example selftests, and helpers used by the selftests |
+| `vibestack/selftests/` | the docs, emulate/QA, and standalone example selftests, and helpers used by the selftests |
 
 Node runs all of it directly; `pnpm build` compiles it for the packaged `spec` command.
 
@@ -241,7 +243,14 @@ for each key, so a process that outlives a reinstall, as `watch` does, runs and
 remembers under the programs installed now. Each tool runs in a process group
 of its own, and a check that is interrupted, or that exits, ends each group
 still running and the group of each process a tool started outside its own, as
-a browser is: no verifier, simulation or browser outlives it. A tool stopped
+a browser is: no verifier, simulation or browser outlives it. A worker of the
+simulator also ends when the process that started it is killed, once the job it
+is in ends; one that ends in a job leaves that job unremembered and is replaced
+for the next. Once the jobs stop coming, as while a check's later stages run,
+the two workers used last wait for the next and any other ends after ten
+seconds. None outlives the process of its check: `watch` and Studio run each
+round's check in a process of its own, so each round starts its workers again,
+at some 0.3 s of CPU each. A tool stopped
 for its time or its output is ended the same way. An unreached simulation goal
 or an event its guard never allows cancels the queued proofs started alongside
 the simulations. On systems with process groups, it also stops their running

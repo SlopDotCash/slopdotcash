@@ -69,7 +69,22 @@ The spec format, naming rules and everything the tools accept are in
   to build and maintain an interactive HTML prototype in `prototype/` in sync
   with stories and specs, apply any feedback in `prototype/.notes.json` to both
   the prototype and specs (clearing addressed entries), and show it to the user
-  in Vibe Studio.
+  in Vibestack Studio.
+- **External services** → whenever a new external service is added, an
+  integration changes, or an outbound API lacks an emulator, follow the
+  [`external-service-testing` skill](.agents/skills/external-service-testing/SKILL.md)
+  to audit outbound calls (`pnpm exec vibestack emulate audit --json`), build a
+  stateful network-boundary emulator (`vibestack/emulate` or
+  `vercel-labs/emulate`) registered in `emulators/manifest.json`, and verify it
+  against the real API locally when credentials exist (explicitly reporting any
+  `unverified` or `stale` emulators).
+- **Story-driven QA** → whenever a feature or change is added, follow the
+  [`qa-testing` skill](.agents/skills/qa-testing/SKILL.md) to run
+  change-scoped cached QA over affected `spec/**/*.md` stories
+  (`pnpm exec vibestack qa plan --changed --json` and
+  `pnpm exec vibestack qa run --changed --json`), thoroughly test changed
+  user-facing flows end-to-end for bugs, UX gaps, and inconsistencies,
+  crystallize checks into deterministic tests, and stamp cached receipts.
 - **Just do it.** Use any available MCP tool within its permissions. Reversible
   work and authorized external actions (team chat, ticket updates, kicking off
   evals) proceed without asking for confirmation.
@@ -88,7 +103,7 @@ The spec format, naming rules and everything the tools accept are in
   merge and at the end of a session run `pnpm exec vibestack clean` and
   report what it can reclaim
   ([`worktrees` skill](.agents/skills/worktrees/SKILL.md)).
-- **Vibe Studio and review links** → during development in a project with a
+- **Vibestack Studio and review links** → during development in a project with a
   `spec/` tree, check `.studio/serving.json` (`curl -sf <url>`). At the start
   of a chat (skip for pure read-only questions or headless/remote environments
   without a browser) and after finishing a request, if Studio is not answering,
@@ -110,13 +125,19 @@ The spec format, naming rules and everything the tools accept are in
   phone: there a saved `.tsx` edit or design token reaches the page as a hot
   update that keeps what was typed. A saved `.vibe` edit reaches it as a hot
   update that `src/main.tsx` takes without running again, so the page
-  neither reloads nor loses what was typed; that was checked in desktop
-  Chromium, not yet in a simulator or emulator. Studio's App drawer shows
-  the same: while the app answers on the network, its address, QR code, and
-  the simulator and emulator commands that reuse that server; otherwise these
-  `pnpm cli device` commands. `pnpm dev` keeps the app on `localhost`. The drawer
-  was seen only in desktop Chromium: no device has opened the app from its
-  QR code or its commands.
+  neither reloads nor loses what was typed or where focus was, in Safari in
+  an iOS 18 Simulator, in Chrome in an API 35 emulator and in desktop
+  Chromium; the machine's state is the new layer's, kept only as far as the
+  layer stores it. Studio's App drawer shows the same: while the app answers
+  on the network, its address, QR code, and the simulator and emulator
+  commands that reuse that server; otherwise these `pnpm cli device`
+  commands. `pnpm dev` keeps the app on `localhost`. With the app on
+  `localhost`, the drawer's iOS command opened it in the Simulator on a
+  server of its own; its Android command asked for `--target`, since several
+  Android devices were attached, and opened it on the emulator once
+  `--target` was given. The commands a running `pnpm cli device --port <n>`
+  prints reused that server on both. The drawer itself was not clicked, and
+  no phone has opened the app from its QR code.
 - **Session overrides:** "Don't stop" / "going to bed" / "run until done" /
   "be fully autonomous" → keep going.
 - **No is an acceptable answer.** Asked whether to do something, invited to add
@@ -135,7 +156,11 @@ debugging one.
 - **Setup** is the user's to run; propose it, since `add boat` opens a browser login.
   Once per machine: `pnpm exec vibestack remote setup` installs `vibestack-remote` and
   the `pnpm`, `npx`, `pnpx` and `vsr` shims in `~/.local/bin`, which must come first on
-  PATH; then `vibestack-remote add boat` or `vibestack-remote add ssh <host>`. Once per
+  PATH, writes a marked block into `~/.zshenv` and `~/.bash_profile` (or `~/.profile`)
+  that keeps them ahead of nvm, and tells Claude Code, Codex and Gemini/Antigravity how
+  to use the boxes in their global instructions (`~/.claude/CLAUDE.md`,
+  `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`); then `vibestack-remote add boat` or
+  `vibestack-remote add ssh <host>`. Once per
   repository: `vibestack-remote enable` covers every worktree and branch of it;
   `vibestack-remote doctor` checks it end to end and `disable` undoes it.
 - **What the project needs** goes in `vibestack.json` `remote`, never where it runs:
@@ -146,12 +171,18 @@ debugging one.
   Unknown keys are ignored when commands run, so run `vibestack-remote doctor` after
   editing the block; it checks it only in an enabled repository.
 - **An agent that itself runs in a cloud container** (Codex cloud, Claude Code on the
-  web, a devcontainer) has no shims, and a fresh container lacks what `pnpm check`
-  needs. Install Node 26 and pnpm 10, run `pnpm install`, then
-  `pnpm exec vibestack doctor --install-dafny` (Dafny and Z3, x86_64 only),
-  `pnpm exec playwright install --with-deps chromium` when the lockfile has
-  Playwright, and a Java runtime for `quint verify`; `pnpm exec vibestack doctor`
-  confirms the rest (the [`remote` skill](.agents/skills/remote/SKILL.md#agents-running-in-a-cloud-container)).
+  web, a devcontainer) has no shims: the container is its box. Its setup belongs in the
+  environment's setup script, which has network access, before the agent starts:
+  Node 26 and pnpm 10, `pnpm install` (which links `CLAUDE.md`, the skills and the
+  hooks), `pnpm exec vibestack doctor --install` (Dafny and Z3 on x86_64, Quint's
+  evaluator, Chromium and its libraries, as root or with sudo, or the `sudo` command
+  doctor names when sudo asks for a password with no terminal), and what the project's `remote.setup`,
+  `provision`, `start` and `env` give a box; vibestack's README
+  (`node_modules/vibestack/README.md` in a project that installed it), "Agents in a
+  cloud container", has the script and the hosts it reaches. There, run `pnpm exec vibestack doctor`
+  (a `!` on `quint` or `chromium` is a missing tool), then `pnpm check`, cold the first
+  time; offer no Studio link, and deliver a pushed branch or pull request
+  ([`remote` skill](.agents/skills/remote/SKILL.md#agents-running-in-a-cloud-container)).
 
 In an enabled repository, use `pnpm`, `npx` and `pnpx` exactly as usual:
 
@@ -162,8 +193,9 @@ In an enabled repository, use `pnpm`, `npx` and `pnpx` exactly as usual:
   read (globs relative to the current directory), `vsr pull` all of them.
 - There may be no local `node_modules`: run tools through pnpm (`pnpm exec vitest`), and
   prefix any other heavy command with `vsr` (`vsr node <script>`).
-- `pnpm exec vibestack worktrees`, `clean` and `remote` manage this machine and run
-  here, from a local install: `VIBESTACK_REMOTE=off pnpm install` makes one.
+- `pnpm exec vibestack worktrees`, `clean` and `remote`, which manage this machine, and
+  `pnpm cli device`, which serves to its simulators and phones, run here, from a local
+  install: `VIBESTACK_REMOTE=off pnpm install` makes one.
 - A dev server prints `[remote] http://localhost:PORT`; open that URL. Every command's
   listening ports are forwarded while it runs (non-watched commands after their first 3
   seconds), while only a watched command (a script named `dev`, `start`, `serve`,
@@ -190,12 +222,12 @@ In an enabled repository, use `pnpm`, `npx` and `pnpx` exactly as usual:
     back. `vsr attach` follows the run whatever the files are now and prints all
     its output (`vsr attach --tail 200`: its last 200 lines).
     `vsr runs` lists the worktree's runs and `vsr cancel` stops one; neither starts or
-    resumes a sandbox.
+    resumes a sandbox, nor does `vsr status`.
   - **The command did not run, or its run is gone** (`no box available: ...`,
     `could not send this worktree's files`, `the box no longer has this run`): wait a
     minute and run it once more; if it exits 75 again, report it with its `[remote]`
-    lines (`vibestack-remote doctor` says what is wrong). `[remote] not uploading ... of
-    this repository's history` is the user's to decide: report it without retrying.
+    lines (`vibestack-remote doctor` says what is wrong). `[remote] not uploading ... to the
+    box` (untracked files or history over 50 MB) is the user's to decide: report it without retrying.
   A dropped connection never loses a check: the runner reconnects, and after 30 minutes
   awake without the box (a sleep of this machine does not count) it detaches as above,
   the check still running. Never
@@ -206,6 +238,8 @@ In an enabled repository, use `pnpm`, `npx` and `pnpx` exactly as usual:
 - `[remote] setup failed`, `provision failed` or `start failed` means a command of
   `remote.setup`, `provision` or `start` in `vibestack.json` failed: the `[remote]
   setup:`, `provision:` or `start:` line before its output names the command to fix.
+  `[remote] setup ran out of memory` means raise `remote.memoryGb` (setup, provision and
+  start run under the project's largest command's limit).
 - `[remote] out of memory` means raise `remote.commands.<script>.memoryGb` in
   `vibestack.json` (`vibestack-remote stats` suggests values). When it also says the box
   is too small, the boat plan or the command's limit must change: report it.
@@ -220,9 +254,10 @@ In an enabled repository, use `pnpm`, `npx` and `pnpx` exactly as usual:
 ## Loading skills
 
 The canonical skill files are committed in `.agents/skills/`, including
-`sync`, `shell`, `prove`, `design`, `make-a-prototype`, `alchemy`, `architect`,
-`bug-review`, `make-it-secure`, `make-it-faster`, `make-it-better`,
-`make-it-complete`, `worktrees`, `remote` and the [principles](#principles).
+`sync`, `shell`, `prove`, `design`, `make-a-prototype`, `alchemy`,
+`external-service-testing`, `qa-testing`, `architect`, `bug-review`,
+`make-it-secure`, `make-it-faster`, `make-it-better`, `make-it-complete`,
+`worktrees`, `remote` and the [principles](#principles).
 Edit them there. `pnpm install` (via `vibestack link`) and `vibestack init`
 create project-relative skill links for Claude, Cursor, Muse, Grokbot and the
 other supported agents, and `CLAUDE.md` links to `AGENTS.md`. Use
@@ -302,6 +337,8 @@ installed the tools has `README.md` in `node_modules/vibestack/`.
 | [`design` skill](.agents/skills/design/SKILL.md) | anything a person looks at: layout, components, stories and tokens |
 | [`make-a-prototype` skill](.agents/skills/make-a-prototype/SKILL.md) | frontends and terminal UIs (TUIs): interactive HTML prototypes in `prototype/`, synced with specs and `prototype/.notes.json` feedback |
 | [`alchemy` skill](.agents/skills/alchemy/SKILL.md) | configuring `alchemy.run.ts`, running local `workerd` dev/tests (`pnpm dev:cf`, `pnpm test:deploy`), deploying to Cloudflare, or writing deployment CI workflows |
+| [`external-service-testing` skill](.agents/skills/external-service-testing/SKILL.md) | adding or changing an external service integration: auditing outbound calls, building stateful network-boundary emulators (`vibestack/emulate`), and verifying against real APIs with secret redaction |
+| [`qa-testing` skill](.agents/skills/qa-testing/SKILL.md) | adding or changing code or features: change-scoped cached QA over `spec/**/*.md` stories (`pnpm exec vibestack qa`), exploratory UX verification, and crystallizing deterministic regression tests |
 | [`worktrees` skill](.agents/skills/worktrees/SKILL.md) | creating a worktree for parallel work, after a pull request merges, at the end of a session, and when the disk fills up |
 | [`remote` skill](.agents/skills/remote/SKILL.md) | setting up, configuring or debugging remote boxes: `vibestack-remote`, `vibestack.json` `remote`, `[remote]` lines and exit code 75, or an agent running in a cloud container |
 | [`bug-review` skill](.agents/skills/bug-review/SKILL.md) | finishing an app, feature or PR: parallel review for bugs, leaks, state/rendering issues, inefficiencies and smells past `pnpm check` |
@@ -518,7 +555,10 @@ and nothing else would catch it.
   database such as PGlite, a container, a local emulator, a provider's test
   mode. Fake only a service that costs money, cannot
   be undone, or cannot be run and reset locally; fake it once, at its network
-  boundary, shared by every test. No mocks of your own code.
+  boundary, shared by every test (`vibestack/emulate` or `vercel-labs/emulate`,
+  tracked in `emulators/manifest.json` per the
+  [`external-service-testing` skill](.agents/skills/external-service-testing/SKILL.md)).
+  No mocks of your own code.
 - **Search, then extend before adding.** Search the tests for the citation of
   the story or rule first, and extend the journey that has it: a step or
   assertion in an existing journey before a new test; a new test before a new
@@ -589,6 +629,12 @@ How `pnpm check` runs them, in its `tests` stage:
   `pnpm test:deploy` (`@alchemy.run/test/Vitest` with `dev: true`), keeping
   `pnpm check` offline and fast while catching edge runtime errors before
   deploying ([`alchemy` skill](.agents/skills/alchemy/SKILL.md)).
+- **Story-driven QA is cached.** `pnpm exec vibestack qa plan --changed --json`
+  and `pnpm exec vibestack qa run --changed --json` index `spec/**/*.md`
+  `Story:` headings, fingerprint each story's prose, rules, citing files, and
+  emulator contracts into `.cache/qa/receipts.json`, skip untouched passing
+  stories, and write structured failure evidence under `.cache/qa/evidence/`
+  ([`qa-testing` skill](.agents/skills/qa-testing/SKILL.md)).
 - **Notes**, never failures: two test files for one runner and language, a
   test file of 15,000 lines, and a spec of the package that no test cites and
   no driver, trace or `driver:` script checks.
@@ -620,20 +666,30 @@ How `pnpm check` runs them, in its `tests` stage:
 - Before declaring an application, feature or non-trivial change done, after
   normal development reaches a green `pnpm check`, run the post-development
   quality passes in order:
-  1. [`bug-review`](.agents/skills/bug-review/SKILL.md) — catch and resolve
+  1. [`external-service-testing`](.agents/skills/external-service-testing/SKILL.md) —
+     when external services were added or changed, confirm every outbound
+     service has a stateful network-boundary emulator in
+     `emulators/manifest.json`, passes offline tests, and reports any
+     `unverified` or `stale` status.
+  2. [`bug-review`](.agents/skills/bug-review/SKILL.md) — catch and resolve
      all `P0`/`P1` defects (and any `P2`s worth fixing), leaks, and
      state/rendering issues (full pass when finishing an app, diff-scoped
      pass for incremental changes).
-  2. [`make-it-secure`](.agents/skills/make-it-secure/SKILL.md) — audit
+  3. [`make-it-secure`](.agents/skills/make-it-secure/SKILL.md) — audit
      models, shells, UI, and deployments for security flaws, attack vectors,
      and abuse (Phase B; Phase A runs before building).
-  3. [`make-it-faster`](.agents/skills/make-it-faster/SKILL.md) — after major
+  4. [`make-it-faster`](.agents/skills/make-it-faster/SKILL.md) — after major
      feature adds or milestones, measure and land high-impact runtime,
      rendering, bundle, and build/check/test speedups.
-  4. [`make-it-better`](.agents/skills/make-it-better/SKILL.md) — unify into
+  5. [`make-it-better`](.agents/skills/make-it-better/SKILL.md) — unify into
      canonical codebase patterns, de-slop UI and match visual prototypes,
      consolidate duplicates, and delete legacy or patched-over paths.
-  5. [`make-it-complete`](.agents/skills/make-it-complete/SKILL.md) — audit
+  6. [`qa-testing`](.agents/skills/qa-testing/SKILL.md) — run change-scoped
+     cached QA over affected `spec/**/*.md` stories
+     (`pnpm exec vibestack qa run --changed --json`), thoroughly exercise
+     changed user flows end-to-end for bugs, UX gaps, and inconsistencies,
+     crystallize regression tests, and stamp passing receipts.
+  7. [`make-it-complete`](.agents/skills/make-it-complete/SKILL.md) — audit
      100% of user requirements, Vibestack-compliant tests, existing docs
      (without adding new ones), missing production env vars, and deployment
      readiness until merge-to-main ready.
@@ -644,3 +700,9 @@ How `pnpm check` runs them, in its `tests` stage:
   and each new kind of `✗` has its row in the sync skill.
 - For spec or source changes, use the sync skill's stop conditions and report
   any required owner review.
+- Any open feedback in `prototype/.notes.json` has been applied to the
+  prototype and matching `spec/**/*.md` rules (with addressed entries cleared),
+  and your final reply includes Vibestack Studio's review link
+  (`<studioUrl>&view=prototypes` when prototypes exist or changed).
+- What you wrote has had its passes under "Writing code".
+- Your summary follows "When you stop" in the sync skill.

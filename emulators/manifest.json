@@ -1,0 +1,350 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "service": "archive",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "WAYBACK_BASE_URL",
+      "docsUrl": "https://archive.org/help/wayback_api.php",
+      "files": [
+        "packages/platform/src/testing/emulate/tangled.ts",
+        "packages/platform/src/testing/emulate/index.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "9e897b67ed6a0ff235fc9d376221c98067c9dd2f7279cfe6e4dc3883c219b3bd",
+      "notes": "Stateful Wayback Machine (web.archive.org) save and replay capture proof emulator for Tangled awards."
+    },
+    {
+      "service": "base",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "RPC_URL_BASE",
+      "docsUrl": "https://docs.base.org",
+      "files": [
+        "packages/platform/src/testing/emulate/rpc.ts",
+        "packages/platform/src/testing/chains/anvil.ts",
+        "packages/platform/src/testing/chains/faults.ts",
+        "packages/platform/src/testing/emulate/index.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "7b35e0e7e02bd2c18559c6e7d847b2c26bd1096f6657eba434f6b8d4bbb4ab2b",
+      "notes": "Loopback EVM JSON-RPC emulator and Anvil fault proxy for Base mainnet and Base Sepolia."
+    },
+    {
+      "service": "bsky",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "BLUESKY_API_BASE_URL",
+      "docsUrl": "https://docs.bsky.app/docs/api/",
+      "files": [
+        "packages/platform/src/testing/emulate/atproto.ts",
+        "packages/platform/src/testing/emulate/index.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "3ef0dd3e76e0878c705846e1c6715c7bbafadd112520d6478962efeb15c07d7a",
+      "notes": "Stateful Bluesky public AppView feed and ATProto PDS/OAuth PAR/DPoP/token/createRecord emulator."
+    },
+    {
+      "service": "cloudflare",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "CLOUDFLARE_API_BASE_URL",
+      "docsUrl": "https://developers.cloudflare.com/api/",
+      "files": [
+        "packages/platform/src/testing/cloudflare.ts",
+        "packages/platform/src/testing/emulate/index.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "51a1d343d90cf08267929f886bb1e12f3005f479ad9f3cb972b6d6144056cfd5",
+      "notes": "Stateful Cloudflare REST API v4 emulator (Workers, Pages, D1 HTTP, secrets, schedules, lost-response faults)."
+    },
+    {
+      "service": "cloudflare-dns",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "CLOUDFLARE_DNS_BASE_URL",
+      "docsUrl": "https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-https/make-api-requests/dns-json/",
+      "files": [
+        "packages/platform/src/testing/emulate/atproto.ts",
+        "packages/platform/src/testing/emulate/index.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "3ef0dd3e76e0878c705846e1c6715c7bbafadd112520d6478962efeb15c07d7a",
+      "notes": "Stateful DNS-over-HTTPS (cloudflare-dns.com) TXT record lookup emulator for ATProto handle verification."
+    },
+    {
+      "service": "debridge",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "DLN_BASE_URL",
+      "docsUrl": "https://docs.debridge.finance/dln-details/dln-api",
+      "files": [
+        "packages/platform/src/testing/quotes.ts",
+        "packages/platform/src/testing/quotes/dln.ts",
+        "packages/platform/src/testing/emulate/index.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "6ca37fbd2547b5bf8b9816d454244099e001c271fbe1b54c5b99a4e9971b00a4",
+      "notes": "Stateful deBridge DLN cross-chain order creation and status emulator."
+    },
+    {
+      "service": "github",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "GITHUB_API_BASE_URL",
+      "docsUrl": "https://docs.github.com/rest",
+      "files": [
+        "packages/platform/src/testing/github.ts",
+        "packages/platform/src/testing/github/world.ts",
+        "packages/platform/src/testing/github/rest.ts",
+        "packages/platform/src/testing/github/graphql.ts",
+        "packages/platform/src/testing/github/oauth.ts",
+        "packages/platform/src/testing/github/webhooks.ts",
+        "packages/platform/src/testing/github/conditional.ts",
+        "packages/platform/src/testing/emulate/gitHttp.ts",
+        "packages/platform/src/testing/emulate/index.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "8e3139806395542541611099e6577d304edc202cce3589ee709f1614728e369d",
+      "notes": "Stateful GitHub REST, GraphQL, OAuth, App installation, conditional ETag, webhook, and git smart-HTTP emulator wrapped via vibestack/emulate."
+    },
+    {
+      "service": "githubusercontent",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "GITHUB_RAW_BASE_URL",
+      "docsUrl": "https://docs.github.com/rest/repos/contents",
+      "files": [
+        "packages/platform/src/testing/github/rest.ts",
+        "packages/platform/src/testing/emulate/index.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "83e9ed8d4db4160b705bae3bdba5ce98b8114e817b1e97ad59306341750ea443",
+      "notes": "Raw file content host (raw.githubusercontent.com) served by the stateful GitHubWorld emulator."
+    },
+    {
+      "service": "jup",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "JUPITER_API_URL",
+      "docsUrl": "https://dev.jup.ag/docs/swap-api",
+      "files": [
+        "packages/platform/src/testing/quotes.ts",
+        "packages/platform/src/testing/quotes/jupiter.ts",
+        "packages/platform/src/testing/emulate/index.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "b7dd69cd42aed3bc3621cc84bcc383c32ea6bb5f98fa51e49cb471a190840820",
+      "notes": "Stateful Jupiter Swap v1 quote and swap emulator covering api.jup.ag, JUPITER_API_URL, and JUPITER_API_KEY."
+    },
+    {
+      "service": "kyberswap",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "KYBERSWAP_BASE_URL",
+      "docsUrl": "https://docs.kyberswap.com/kyberswap-solutions/kyberswap-aggregator/aggregator-api-specification",
+      "files": [
+        "packages/platform/src/testing/quotes.ts",
+        "packages/platform/src/testing/quotes/kyberswap.ts",
+        "packages/platform/src/testing/emulate/index.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "a1818c35ff27690a44502e3aa1fb35e0c8faccb0e7ec55ff04e2c9f3b1c958f4",
+      "notes": "Stateful KyberSwap Aggregator route and build emulator with scripted quotes and fault modes."
+    },
+    {
+      "service": "orbio",
+      "kind": "llm",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "ORBIO_BASE_URL",
+      "docsUrl": "https://api.orbio.so",
+      "files": [
+        "packages/platform/src/testing/providers.ts",
+        "packages/platform/src/testing/emulate/index.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "95e7065aeff96de8cc752936531244efd3297da15a601014175978ef0ab3a979",
+      "notes": "Stateful Orbio LLM gateway emulator (Anthropic-compatible Messages API, cost headers, and fault injection)."
+    },
+    {
+      "service": "plc",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "PLC_DIRECTORY_BASE_URL",
+      "docsUrl": "https://web.plc.directory/spec/v0.1/did-plc",
+      "files": [
+        "packages/platform/src/testing/emulate/atproto.ts",
+        "packages/platform/src/testing/emulate/index.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "3ef0dd3e76e0878c705846e1c6715c7bbafadd112520d6478962efeb15c07d7a",
+      "notes": "Stateful did:plc directory emulator serving DID documents and handle verification records."
+    },
+    {
+      "service": "publicnode",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "RPC_URL_ETHEREUM",
+      "docsUrl": "https://www.publicnode.com",
+      "files": [
+        "packages/platform/src/testing/emulate/rpc.ts",
+        "packages/platform/src/testing/chains/anvil.ts",
+        "packages/platform/src/testing/chains/faults.ts",
+        "packages/platform/src/testing/emulate/index.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "7b35e0e7e02bd2c18559c6e7d847b2c26bd1096f6657eba434f6b8d4bbb4ab2b",
+      "notes": "Loopback EVM and Solana JSON-RPC emulator and fault proxy for PublicNode RPC endpoints."
+    },
+    {
+      "service": "robinhood",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "RPC_URL_ROBINHOOD",
+      "docsUrl": "https://docs.robinhood.com/chain/contracts",
+      "files": [
+        "packages/platform/src/testing/emulate/rpc.ts",
+        "packages/platform/src/testing/chains/anvil.ts",
+        "packages/platform/src/testing/chains/faults.ts",
+        "packages/platform/src/testing/emulate/index.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "7b35e0e7e02bd2c18559c6e7d847b2c26bd1096f6657eba434f6b8d4bbb4ab2b",
+      "notes": "Loopback EVM JSON-RPC emulator and Anvil fault proxy for Robinhood Chain mainnet and testnet."
+    },
+    {
+      "service": "slopbot",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "SLOPBOT_WEBHOOK_SECRET",
+      "docsUrl": "https://docs.github.com/webhooks",
+      "files": [
+        "packages/platform/src/testing/github/webhooks.ts",
+        "packages/platform/src/testing/emulate/index.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "89b77777ef1bf7cc727a14964a061032e30895816ae20c422303b22ae43b7d14",
+      "notes": "Signed GitHub App webhook delivery into Slopbot ingress (HMAC-SHA256 signedDelivery and signature256)."
+    },
+    {
+      "service": "solana",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "RPC_URL_SOLANA",
+      "docsUrl": "https://solana.com/docs/rpc",
+      "files": [
+        "packages/platform/src/testing/emulate/rpc.ts",
+        "packages/platform/src/testing/quotes/solanaHistory.ts",
+        "packages/platform/src/testing/chains/validator.ts",
+        "packages/platform/src/testing/chains/faults.ts",
+        "packages/platform/src/testing/emulate/index.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "0723b046e408be6f6cf7795abd89c3e7fd9b82e8736e5e15f6fca0071861bc2e",
+      "notes": "Loopback Solana JSON-RPC emulator, signature history fake, and solana-test-validator fault proxy."
+    },
+    {
+      "service": "solanavibestation",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "SOLANA_RECOVERY_RPC_URL",
+      "docsUrl": "https://solana.com/docs/rpc",
+      "files": [
+        "packages/platform/src/testing/emulate/rpc.ts",
+        "packages/platform/src/testing/chains/faults.ts",
+        "packages/platform/src/testing/emulate/index.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "92c5cb3ed9a606f7c3ea707a2614da95678fd5fb89eb3e7d4d4b1b7331d30d6e",
+      "notes": "Loopback Solana recovery RPC emulator and fault proxy."
+    },
+    {
+      "service": "surplusintelligence",
+      "kind": "llm",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "SURPLUS_BASE_URL",
+      "docsUrl": "https://api.surplusintelligence.ai",
+      "files": [
+        "packages/platform/src/testing/providers.ts",
+        "packages/platform/src/testing/emulate/index.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "95e7065aeff96de8cc752936531244efd3297da15a601014175978ef0ab3a979",
+      "notes": "Stateful Surplus LLM gateway emulator (Anthropic Messages, OpenAI Responses, and spend-denial/429/timeout/malformed faults) covering surplusintelligence host and SURPLUS_API_KEY."
+    },
+    {
+      "service": "tangled",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "TANGLED_API_BASE_URL",
+      "docsUrl": "https://tangled.org",
+      "files": [
+        "packages/platform/src/testing/emulate/tangled.ts",
+        "packages/platform/src/testing/emulate/index.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "9e897b67ed6a0ff235fc9d376221c98067c9dd2f7279cfe6e4dc3883c219b3bd",
+      "notes": "Stateful Tangled XRPC ticket, pull, patch, and HTML repository emulator."
+    },
+    {
+      "service": "x",
+      "kind": "http",
+      "provider": "vibestack-custom",
+      "baseUrlEnv": "X_API_BASE_URL",
+      "docsUrl": "https://docs.x.com/x-api/introduction",
+      "files": [
+        "packages/platform/src/testing/emulate/xOAuth.ts",
+        "packages/platform/src/testing/emulate/index.ts"
+      ],
+      "status": "unverified",
+      "contractHash": "1b1cf38f3caa12dfb0223bbb7e502c7ff7884c285e22a57b3fc90eab8e7e7869",
+      "notes": "Stateful X OAuth 2.0 PKCE S256 authorize/token/revoke and /2/users/me emulator."
+    }
+  ],
+  "ignoreHosts": [
+    "*.basescan.org",
+    "*.etherscan.io",
+    "*.internal",
+    "*.slop.cash",
+    "*.slop.tech",
+    "agent.meta.ai",
+    "api.open-meteo.com",
+    "app.umia.finance",
+    "avatars.githubusercontent.com",
+    "basescan.org",
+    "developers.circle.com",
+    "docs.paxos.com",
+    "docs.robinhood.com",
+    "eliza.army",
+    "etherscan.io",
+    "explorer.solana.com",
+    "explorer.testnet.chain.robinhood.com",
+    "gitlab.com",
+    "metamask.io",
+    "notify.internalplaceholder",
+    "ntwrk.party",
+    "phantom.com",
+    "pump.fun",
+    "rabby.io",
+    "robinhoodchain.blockscout.com",
+    "schemas.agentskills.io",
+    "slop-staging.pages.dev",
+    "slop.cash",
+    "slop.cashplaceholder",
+    "slop.tech",
+    "solflare.com",
+    "solscan.io",
+    "static.cloudflareinsights.com",
+    "support.github.com",
+    "twitter.com",
+    "vibestack.fun",
+    "webhook.site",
+    "www.coinbase.com",
+    "www.kernel.org",
+    "www.linkedin.com"
+  ],
+  "ignoreDirs": [
+    "packages/platform/src/testing"
+  ]
+}

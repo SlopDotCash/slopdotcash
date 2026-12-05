@@ -222,6 +222,12 @@ jobs:
         with:
           job: lint
       - run: pnpm all typecheck //#lint:js //#lint:css //#analyze //#formal:check --concurrency=3 --continue=dependencies-successful --summarize --log-order=stream
+      - id: verify-emulate-qa
+        name: Verify emulate coverage and QA status
+        run: |
+          node vibestack/spec.ts emulate status
+          node vibestack/spec.ts emulate audit
+          node vibestack/spec.ts qa status --summary
 
   verify:
     name: check

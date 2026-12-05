@@ -1,4 +1,4 @@
-// spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
+// spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/frontend/recordPages.md, "Story: Read the public record and published payout receipts without mistaking failure for an empty record"
 import { downloadBounded } from "../platform/bounded.vibe"
 import { Unreadable } from "./resource.vibe"
 
