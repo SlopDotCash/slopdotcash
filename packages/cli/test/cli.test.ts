@@ -462,4 +462,38 @@ describe("project CLI", () => {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
+
+  test("deploy refuses an empty --stage instead of running alchemy on the worktree dev stage", async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-empty-stage-"));
+    try {
+      const binDir = path.join(tmpRoot, "node_modules", ".bin");
+      fs.mkdirSync(binDir, { recursive: true });
+      fs.writeFileSync(path.join(tmpRoot, "alchemy.run.ts"), "export default {};\n", "utf8");
+      const argsLog = path.join(tmpRoot, "args.json");
+      const stubScript = path.join(tmpRoot, "alchemy-stub.cjs");
+      fs.writeFileSync(stubScript, `require("node:fs").writeFileSync(${JSON.stringify(argsLog)}, JSON.stringify(process.argv.slice(2)));\n`, "utf8");
+      if (process.platform === "win32") {
+        fs.writeFileSync(path.join(binDir, "alchemy.cmd"), `@echo off\r\n"${process.execPath}" "${stubScript}" %*\r\n`, "utf8");
+      } else {
+        fs.writeFileSync(path.join(binDir, "alchemy"), `#!/bin/sh\nexec "${process.execPath}" "${stubScript}" "$@"\n`, { mode: 0o755 });
+      }
+
+      for (const argv of [
+        ["deploy", "--stage=", "--destroy"],
+        ["deploy", "--stage", "", "--dry-run"],
+        ["deploy", "-s", "   "],
+      ]) {
+        const recorder = createRecorder();
+        expect(await runCli({ argv: [...argv, "--json"], commands, rootDir: tmpRoot, cwd: tmpRoot, io: recorder.io })).toBe(2);
+        expect(parseJson(recorder.out())).toEqual({ ok: false, command: "deploy", error: "--stage must not be empty." });
+      }
+      expect(fs.existsSync(argsLog)).toBe(false);
+
+      const named = createRecorder();
+      expect(await runCli({ argv: ["deploy", "--stage", "pr-42", "--dry-run", "--json"], commands, rootDir: tmpRoot, cwd: tmpRoot, io: named.io })).toBe(0);
+      expect(JSON.parse(fs.readFileSync(argsLog, "utf8")) as string[]).toContain("pr-42");
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
 });
