@@ -295,10 +295,114 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          base_url="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100"
+          headers="$(mktemp)"
+          body="$(mktemp)"
+          trap 'rm -f "$headers" "$body"' EXIT
+          etag=""
+          wait_budget=3600
+          transient_failures=0
           while :; do
-            states=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
-              --jq '.jobs[] | select(.name | startswith("tests ")) | "\(.status) \(.conclusion // "")"')
+            url="$base_url"
+            states=""
+            not_modified=false
+            first_page=true
+            next_etag=""
+            retry_wait=0
+            while [[ -n $url ]]; do
+              : > "$headers"
+              : > "$body"
+              curl_args=(
+                --silent --show-error --max-time 30
+                -D "$headers" -o "$body" -w '%{http_code}'
+                -H "Authorization: Bearer $GH_TOKEN"
+                -H "Accept: application/vnd.github+json"
+                -H "X-GitHub-Api-Version: 2022-11-28"
+              )
+              if [[ $first_page == true && -n $etag ]]; then
+                curl_args+=(-H "If-None-Match: $etag")
+              fi
+              code=""
+              if ! code="$(curl "${curl_args[@]}" "$url")"; then
+                code="000"
+              fi
+              if [[ $code == 304 && $first_page == true ]]; then
+                not_modified=true
+                transient_failures=0
+                break
+              fi
+              if [[ $code == 200 ]]; then
+                transient_failures=0
+                page_states="$(jq -r '.jobs[] | select(.name | startswith("tests ")) | "\(.status) \(.conclusion // "")"' "$body")"
+                if [[ -n $page_states ]]; then
+                  states="${states:+$states$'\n'}$page_states"
+                fi
+                next_url="$(awk 'tolower($0) ~ /^link:/ { if (match($0, /<[^>]+>;[[:space:]]*rel="next"/)) { s = substr($0, RSTART, RLENGTH); sub(/^</, "", s); sub(/>;[[:space:]]*rel="next"$/, "", s); print s; exit } }' "$headers" | tr -d '\r')"
+                if [[ $first_page == true && -z $next_url ]]; then
+                  next_etag="$(awk 'tolower($0) ~ /^etag:/ { sub(/^[^:]+:[[:space:]]*/, ""); gsub(/\r$/, ""); print; exit }' "$headers")"
+                fi
+                first_page=false
+                url="$next_url"
+                continue
+              fi
+              remaining="$(awk 'tolower($0) ~ /^x-ratelimit-remaining:/ { sub(/^[^:]+:[[:space:]]*/, ""); gsub(/\r$/, ""); print; exit }' "$headers")"
+              is_rate_limit=false
+              if [[ $code == 429 ]]; then
+                is_rate_limit=true
+              elif [[ $code == 403 ]] && { [[ $remaining == 0 ]] || grep -qi 'rate limit' "$body"; }; then
+                is_rate_limit=true
+              fi
+              if [[ $is_rate_limit == true ]]; then
+                retry_after="$(awk 'tolower($0) ~ /^retry-after:/ { sub(/^[^:]+:[[:space:]]*/, ""); gsub(/\r$/, ""); print; exit }' "$headers")"
+                reset="$(awk 'tolower($0) ~ /^x-ratelimit-reset:/ { sub(/^[^:]+:[[:space:]]*/, ""); gsub(/\r$/, ""); print; exit }' "$headers")"
+                if [[ $retry_after =~ ^[0-9]+$ ]]; then
+                  retry_wait=$retry_after
+                elif [[ $reset =~ ^[0-9]+$ ]]; then
+                  retry_wait=$((reset - $(date +%s) + 5))
+                else
+                  retry_wait=60
+                fi
+                if (( retry_wait < 30 )); then retry_wait=30; fi
+                if (( retry_wait > 1800 )); then retry_wait=1800; fi
+                if (( retry_wait > wait_budget )); then
+                  echo "::error::GitHub API rate limit wait (${retry_wait}s) exceeded remaining budget (${wait_budget}s)."
+                  cat "$body" >&2
+                  exit 1
+                fi
+                wait_budget=$((wait_budget - retry_wait))
+                echo "::warning::GitHub API rate limit hit (HTTP $code); waiting ${retry_wait}s before retrying."
+                break
+              fi
+              if [[ $code == 000 || $code == 5* ]]; then
+                transient_failures=$((transient_failures + 1))
+                if (( transient_failures > 8 )); then
+                  echo "::error::GitHub API failed after $transient_failures transient attempts (HTTP $code)."
+                  cat "$body" >&2
+                  exit 1
+                fi
+                retry_wait=$((15 * transient_failures))
+                if (( retry_wait > 120 )); then retry_wait=120; fi
+                echo "::warning::Transient GitHub API error (HTTP $code); retrying in ${retry_wait}s (attempt $transient_failures/8)."
+                break
+              fi
+              echo "::error::GitHub API request failed with HTTP $code."
+              cat "$body" >&2
+              exit 1
+            done
+            if (( retry_wait > 0 )); then
+              sleep "$retry_wait"
+              continue
+            fi
+            if [[ $not_modified == true ]]; then
+              sleep 20
+              continue
+            fi
+            etag="$next_etag"
             [[ -n $states ]] || { echo "::error::This run lists no test jobs."; exit 1; }
+            if grep -qE '^completed (failure|cancelled|timed_out|action_required|startup_failure)$' <<< "$states"; then
+              echo "::error::A test job did not pass; the check would only run its tests again."
+              exit 1
+            fi
             if ! grep -qv '^completed ' <<< "$states"; then break; fi
             sleep 20
           done

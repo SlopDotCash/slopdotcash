@@ -592,6 +592,48 @@ pure def finish(entry: Entry): Entry = match entry {
     }
   });
 
+  test("the explore stage warms the served page and same-origin scripts before starting Bombadil", { skip: !["linux-x64", "linux-arm64", "darwin-arm64"].includes(`${process.platform}-${process.arch}`) }, async () => {
+    const manifest = JSON.stringify({ name: "warm-page", private: true, type: "module", packageManager: "pnpm@10.24.0", scripts: { start: "node server.js" } });
+    const html = '<!doctype html><html><head><title>Warm</title></head><body><script type="module" src="/entry.js"></script><script src="https://example.invalid/external.js"></script></body></html>';
+    const server = [
+      'import http from "node:http";',
+      'import fs from "node:fs";',
+      'import { scheduler } from "node:timers/promises";',
+      'const app = http.createServer(async (req, res) => {',
+      '  if (req.url === "/entry.js") {',
+      '    await scheduler.wait(250);',
+      '    fs.appendFileSync("events.log", "entry\\n");',
+      '    res.writeHead(200, { "content-type": "text/javascript" });',
+      '    res.end("export const ready = true;");',
+      '    return;',
+      '  }',
+      '  fs.appendFileSync("events.log", "index\\n");',
+      '  res.writeHead(200, { "content-type": "text/html" });',
+      '  res.end(fs.readFileSync("index.html"));',
+      '});',
+      'app.listen(0, "127.0.0.1", () => console.log(`Local: http://localhost:${app.address().port}/`));',
+    ].join("\n");
+    const root = scratch({ "package.json": manifest, "server.js": server, "index.html": html });
+    toolchain(root);
+    const fakeBombadil = path.join(root, "node_modules/.bin/bombadil");
+    fs.writeFileSync(fakeBombadil, [
+      "#!/usr/bin/env node",
+      'const fs = require("node:fs");',
+      'fs.appendFileSync("events.log", "bombadil\\n");',
+      'process.stdout.write("00:00.010 Clicking <button> (x: 10.0, y: 20.0)\\n");',
+    ].join("\n"));
+    fs.chmodSync(fakeBombadil, 0o755);
+    const result = await exec(process.execPath, [
+      "--input-type=module",
+      "-e",
+      `import { explore } from ${JSON.stringify(pathToFileURL(path.join(root, "vibestack/explore.ts")).href)}; process.stdout.write(JSON.stringify(await explore(process.cwd(), (_key, run) => run())));`,
+    ], root, { ...process.env, CHROME: process.execPath });
+    assert.equal(result.status, 0, result.stderr);
+    const rows = JSON.parse(result.stdout) as [boolean, string, string][];
+    assert.equal(rows[0]?.[0], true, result.stdout);
+    assert.deepEqual(fs.readFileSync(path.join(root, "events.log"), "utf8").trim().split("\n"), ["index", "entry", "bombadil"]);
+  });
+
   test("transitions return effects and step rules inspect their order", async () => {
     const lists = oneRule("lists", "State and effects share a type", `type State = List[int]
 type Did = { state: State, out: List[int] }
