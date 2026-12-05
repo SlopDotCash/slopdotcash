@@ -1,9 +1,9 @@
-// spec/points/protectedMonths.md, "A candidate holds every new revision that would change a protected project month"
+// spec/points/protectedMonths.md, "A candidate holds every new revision that would change a protected project month"; spec/points/reverts.md, "A revert never rewrites a frozen month; it flags the reverted merge for its owner"
 import type { LeaderboardSnapshot } from "../client/snapshot/schema.vibe"
 import type { Award, Revision as Row } from "../kernels/records/canonical.ts"
 import { pointKey } from "../kernels/records/ids.vibe"
 import { type CandidateRevision, type PoolKey, type Protection, type ReviewedMembership, heldRevisions, mergePoolKeys } from "../../gen/points__protectedMonths.effect.vibe"
-import { type Repositories, type Store, index, instant, projectOf } from "./ledger.vibe"
+import { type Repositories, type Store, hold, index, instant, projectOf } from "./ledger.vibe"
 
 export type ReviewedMergeGroups = ReadonlyMap<string, ReadonlyArray<ReviewedMembership>>
 
@@ -52,7 +52,7 @@ effect function poolsOf(row: Row | undefined, snapshot: string, groups: Reviewed
   })
 }
 
-export effect function holdProtected(store: Store, known: ReadonlySet<string>, protection: Protection, groups: ReviewedMergeGroups = new Map()) {
+export effect function holdProtected(store: Store, known: ReadonlySet<string>, protection: Protection, groups: ReviewedMergeGroups = new Map(), revertFlags: ReadonlyMap<string, string> = new Map()) {
   const unseen = store.revisions.filter((row) => !known.has(row.id))
   if (unseen.length === 0) return 0
   const predecessors = new Set(unseen.map((row) => row.previous))
@@ -78,6 +78,10 @@ export effect function holdProtected(store: Store, known: ReadonlySet<string>, p
   }
   const held = new Set(heldRevisions(published, protection, candidates))
   if (held.size === 0) return 0
+  for (const row of store.revisions) {
+    const flag = revertFlags.get(row.award.sourceId)
+    if (flag !== undefined && row.award.category === "merged-pull-request" && row.award.amount === 0 && held.has(numbers.get(row.id) ?? 0)) hold(store, { subject: row.award.key, reason: flag, digest: row.sourceDigest })
+  }
   const kept = store.revisions.filter((row) => !held.has(numbers.get(row.id) ?? 0))
   store.revisions.splice(0, store.revisions.length, ...kept)
   store.latest.clear()

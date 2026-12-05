@@ -23,6 +23,7 @@ import { assertReviewRecordReceiptJoin, parseReviewRecordBlock } from "../attrib
 import type { Activity, Actor, AutomatedReview, ClosedPull, Commit, ImplementationHistory, JointDecision, MergedPull, Penalty, Review, ScoreEvent, ScoringFacts, ScoringMode, TraceBinding } from "../facts.vibe"
 import { isBot, jointSpansMonths, traceDoublingFromMs } from "../facts.vibe"
 import { type EvidenceActor, type JointCommit, type JointRead, type ValueDecision, assessmentOf, decisionMismatch, decisionsOf, jointOf } from "./decisions.vibe"
+import { assemblyHeldIds } from "./holds.vibe"
 
 module verified {
   import { githubUserIdFromNodeId as decoded } from "@repo/backend/nodeId"
@@ -205,7 +206,7 @@ effect function jointReads(joint: ReadonlyMap<string, ValueDecision>, rows: Coll
     const digest = joint.get(row.sourceId)?.latestDigest
     if (joint.get(row.sourceId)?.status !== "assessed" || digest === null || digest === undefined) continue
     const read = reads.get(digest) ?? (try jointOf(row, assessmentSourceAt))
-    if (!read.indexed.includes(row.sourceId)) throw new AssemblyRefused({ message: "Joint decision index does not match its source members" })
+    if (!read.indexed.includes(row.sourceId)) throw new AssemblyRefused({ message: "Joint decision index does not match its source members", pullRequestIds: [...new Set([row.sourceId, ...read.indexed])] })
     reads.set(digest, read)
   }
   return [...reads.values()]
@@ -216,20 +217,21 @@ function spansPolicyStart(decision: JointDecision) {
 }
 
 effect function currentMembers(read: JointRead, joint: ReadonlyMap<string, ValueDecision>, hydrated: ReadonlyMap<string, ReviewRecord>) {
+  const pullRequestIds = [...new Set([...read.indexed, ...read.sources.map((source) => source.pull.node_id)])]
   for (const source of read.sources) {
     const { pull } = source
     const found = hydrated.get(pull.node_id)
-    if (found === undefined || found.headRefOid !== pull.head.sha || found.updatedAt !== pull.updated_at || found.mergedAt !== pull.merged_at) throw new AssemblyRefused({ message: memberRefused })
+    if (found === undefined || found.headRefOid !== pull.head.sha || found.updatedAt !== pull.updated_at || found.mergedAt !== pull.merged_at) throw new AssemblyRefused({ message: memberRefused, pullRequestIds })
     const indexed = joint.get(pull.node_id)
-    if (indexed?.status !== "assessed" || indexed.latestDigest !== read.decision.digest) throw new AssemblyRefused({ message: "Joint source members disagree about their current decision" })
+    if (indexed?.status !== "assessed" || indexed.latestDigest !== read.decision.digest) throw new AssemblyRefused({ message: "Joint source members disagree about their current decision", pullRequestIds })
     for (const comment of source.comments) {
       const existing = found.comments.find((candidate) => candidate.id === comment.node_id)
       if (existing === undefined || existing.body !== comment.body || existing.author?.id !== comment.user?.node_id || existing.createdAt !== comment.created_at || existing.updatedAt !== comment.updated_at) {
-        throw new AssemblyRefused({ message: "Joint human decision sources changed during collection" })
+        throw new AssemblyRefused({ message: "Joint human decision sources changed during collection", pullRequestIds })
       }
     }
     if (found.reviews.length !== source.reviews.length || source.reviews.some((review) => !found.reviews.some((candidate) => candidate.id === review.node_id && candidate.body === review.body && candidate.author?.id === review.user?.node_id && candidate.submittedAt === review.submitted_at))) {
-      throw new AssemblyRefused({ message: "Joint review sources changed during collection" })
+      throw new AssemblyRefused({ message: "Joint review sources changed during collection", pullRequestIds })
     }
   }
 }
@@ -441,7 +443,7 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
   for (const unit of value.heldWorkUnits) {
     for (const id of unit.sourceNodeIds) {
       const held = joint.get(id)
-      if (held === undefined || held.status !== "unresolved" || !held.sourceUnavailable || held.latestDigest !== unit.recordDigest) throw new AssemblyRefused({ message: heldBinding })
+      if (held === undefined || held.status !== "unresolved" || !held.sourceUnavailable || held.latestDigest !== unit.recordDigest) throw new AssemblyRefused({ message: heldBinding, pullRequestIds: unit.sourceNodeIds })
     }
   }
   const attributionHeld = new Set(value.attributionHolds.map((hold) => hold.sourceId))
@@ -473,7 +475,7 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
       repositoryOf.set(outcome.id, repository.target.id)
       const found = underValuePolicy(outcome.mergedAt) ? decisions.get(outcome.id) : undefined
       const { assessment, reviewValues } = try assessmentOf(found, { id: outcome.id, repository: repository.target.id, acceptedAt: outcome.mergedAt }, assessmentSourceAt(outcome.mergedAt))
-      if (assessment?.tier === null) throw new AssemblyRefused({ message: decisionMismatch })
+      if (assessment?.tier === null) throw new AssemblyRefused({ message: decisionMismatch, pullRequestIds: [outcome.id] })
       const evidence = jointCommits.get(outcome.id)
       const record = records.get(outcome.id)
       const textSources = record === undefined ? [] : pullRequestTextSources(record)
@@ -489,6 +491,7 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
         project: repository.target.projectId,
         url: outcome.url,
         title: outcome.title,
+        body: outcome.body,
         mergedAt: outcome.mergedAt,
         author: outcome.author,
         headRefOid: outcome.headRefOid,
@@ -518,12 +521,14 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
     }
   }
   const contexts: Array<MergedPull | ClosedPull> = []
+  const assemblyHeld = assemblyHeldIds(collection)
   for (const record of firstById(collection.valueContextPullRequests)) {
+    if (assemblyHeld.has(record.id)) continue
     const pull = jointPulls.get(record.id)
-    if (repositoryOf.has(record.id) || joint.get(record.id)?.status !== "assessed" || pull === undefined) throw new AssemblyRefused({ message: contextRefused })
+    if (repositoryOf.has(record.id) || joint.get(record.id)?.status !== "assessed" || pull === undefined) throw new AssemblyRefused({ message: contextRefused, pullRequestIds: [record.id] })
     const repository = repositoryIdFromUrl(registry, record.url)
     const project = repository === undefined ? undefined : projects.get(repository)
-    if (repository === undefined || project === undefined) throw new AssemblyRefused({ message: `Cannot derive a target repository from URL: ${record.url}` })
+    if (repository === undefined || project === undefined) throw new AssemblyRefused({ message: `Cannot derive a target repository from URL: ${record.url}`, pullRequestIds: [record.id] })
     if (mode === "historical" && !work.collections.some((collected) => collected.target.id === repository)) throw new AssemblyRefused({ message: historicalOutside })
     const common = { id: record.id, number: record.number, repository, project, url: record.url, title: record.title, author: record.author, headRefOid: record.headRefOid, commits: evidenceCommits(jointCommits.get(record.id), valueActors), reviews: reviewsOf(record.reviews, untraced), assessment: null, reviewValues: [], externalPrize: prizes.has(project) }
     if (record.mergedAt !== null) {
@@ -531,7 +536,7 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
       contexts.push({ ...common, mergedAt: record.mergedAt, ratification: ratifications.get(record.id) ?? null, traceUpload: false, ...(binding === undefined ? {} : { traceQualification: binding }), automatedReviews: [] })
     }
     else if (pull.closed_at !== null) contexts.push({ ...common, closedAt: pull.closed_at })
-    else throw new AssemblyRefused({ message: memberRefused })
+    else throw new AssemblyRefused({ message: memberRefused, pullRequestIds: [record.id] })
   }
   const hydrated = new Map<string, ReviewRecord>([...firstById(reviewed), ...closedRecords, ...collection.valueContextPullRequests].map((record) => [record.id, record] as const))
   for (const read of reads) if (!spansPolicyStart(read.decision) && !jointSpansMonths(read.decision)) try currentMembers(read, joint, hydrated)

@@ -1,0 +1,151 @@
+import { assert, layer } from "@effect/vitest"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import type { LeaderboardSnapshot } from "../src/client/snapshot/schema.vibe"
+import { decodeSnapshot } from "../src/client/snapshot/validate.vibe"
+import type { Revision as Row } from "../src/kernels/records/canonical.ts"
+import { instantOf } from "../src/kernels/records/instants.ts"
+import { repositoriesOf } from "../src/journal/build.vibe"
+import { openStore } from "../src/journal/ledger.vibe"
+import { holdProtected } from "../src/journal/hold.vibe"
+import { applySnapshots, revertFlags } from "../src/journal/snapshot.vibe"
+import { books } from "../src/score/book.vibe"
+import { type Actor, type Commit, type ImplementationHistory, type MergedPull, actorIndex, actorsOf } from "../src/score/facts.vibe"
+import { mergedCredit } from "../src/score/merges.vibe"
+import { periodOf } from "../gen/points__periods.ts"
+import { historyText, registry, snapshotFile } from "./support/u9/fixtures.ts"
+
+const slop = "SlopDotCash/slop"
+const other = "SlopDotCash/other"
+const windowFrom = Date.parse("2026-11-01T00:00:00.000Z")
+const windowTo = Date.parse("2026-12-03T00:00:00.000Z")
+const recordedAt = "2026-11-17T06:00:00.000Z"
+
+function actor(login: string): Actor {
+  return { id: `U_${login}`, login, avatarUrl: `https://avatars.githubusercontent.com/${login}`, url: `https://github.com/${login}`, kind: "User" }
+}
+
+function commit(oid: string, by: Actor): Commit {
+  return { oid, parentCount: 1, author: by, retained: null, additions: 4, deletions: 0, attributions: [{ limited: false, files: [{ filename: "src/work.ts", previousFilename: null, additions: 4, deletions: 0 }] }], resolutions: [] }
+}
+
+function pull(repository: string, number: number, day: number, login: string, title: string, body: string): MergedPull {
+  const author = actor(login)
+  return {
+    id: `PR_${repository.endsWith("other") ? "o" : "s"}${number}`,
+    number,
+    repository,
+    project: "slop",
+    url: `https://github.com/${repository}/pull/${number}`,
+    title,
+    body,
+    mergedAt: `2026-11-${String(day).padStart(2, "0")}T10:00:00.000Z`,
+    author,
+    headRefOid: `head-${repository}-${number}`,
+    commits: [commit(`${repository.length}${number}`.padEnd(40, "0"), author)],
+    reviews: [],
+    assessment: null,
+    ratification: null,
+    reviewValues: [],
+    externalPrize: false,
+    traceUpload: false,
+    automatedReviews: [],
+  }
+}
+
+const rolling: ImplementationHistory = {
+  mode: "rolling",
+  valueInput: true,
+  acceptedImplementationDigests: new Map(),
+  previousImplementationDigests: new Set(),
+  previousAcceptedOrdinaryOwners: new Map(),
+  unresolvedImplementationSources: new Set(),
+}
+
+const pulls = [
+  pull(slop, 10, 10, "alice", "Add widget", "Adds the widget."),
+  pull(slop, 11, 11, "bob", "Revert \"Add widget\"", "Reverts SlopDotCash/slop#10\n\nIt broke the build."),
+  pull(slop, 12, 12, "grace", "Docs", "Fixes #99, an issue."),
+  pull(slop, 13, 13, "heidi", "Revert docs wording", "Reverts SlopDotCash/other#12"),
+  pull(slop, 20, 14, "carol", "Add gadget", "Adds the gadget."),
+  pull(slop, 21, 15, "dave", "Revert \"Add gadget\"", "Reverts #20"),
+  pull(slop, 22, 16, "erin", "Revert \"Revert \"Add gadget\"\"", "Reverts https://github.com/SlopDotCash/slop/pull/21"),
+  pull(slop, 30, 17, "frank", "Fix gadget edge", "Fixes: #20\nCloses #99"),
+  pull(other, 41, 18, "ivan", "Revert \"Docs\"", "Reverts SlopDotCash/slop#12"),
+]
+
+effect function credit() {
+  provide books {
+    return try mergedCredit({ pulls, closed: [], contexts: [], decisions: [], attributionHolds: new Set(), windowFrom, windowTo, implementation: rolling }, actorIndex(actorsOf(pulls)))
+  }
+}
+
+function monthOf(projectId: string, occurredAt: string) {
+  return { project: projectId, period: periodOf(instantOf(occurredAt) ?? 0) }
+}
+
+function frozenAt(projectId: string, occurredAt: string) {
+  return [{ ...monthOf(projectId, occurredAt), phase: "Frozen" as const, obligationExists: false }]
+}
+
+const pullPath = (url: string) => url.split("#")[0] ?? ""
+
+layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => {
+  it.effect('A reverted merge and every revert earn no merge credit, a revert of a revert restores the original, and a later fix only flags it (spec/points/reverts.md, "Story: Take back credit for a merge that a later merge reverts")', () => effect {
+    const merges = try credit()
+    const credited = [...new Set(merges.events.filter((event) => event.category === "merged-pull-request").map((event) => event.source.id))].sort()
+    try Effect.try(() => assert.deepStrictEqual({
+      credited,
+      held: [...merges.held].map((entry) => `${entry.sourceId} ${entry.reason}`).sort(),
+      reverts: [...merges.reverts].map(([id, mark]) => `${id} ${mark.kind === "reverted" ? `reverted by #${mark.by}` : "revert"}`).sort(),
+      laterFixedBy: [...merges.laterFixedBy].map(([id, numbers]) => `${id} ${numbers.join(",")}`),
+    }, {
+      credited: ["PR_o41", "PR_s12", "PR_s13", "PR_s20", "PR_s30"],
+      held: ["PR_s10 reverted", "PR_s11 revert", "PR_s21 revert", "PR_s22 revert"],
+      reverts: ["PR_s10 reverted by #11", "PR_s11 revert", "PR_s21 revert", "PR_s22 revert"],
+      laterFixedBy: ["PR_s20 30"],
+    }))
+  })
+
+  it.effect('A complete newer snapshot zeroes the recorded credit of a reverted merge while its month is open and flags it for owner review once the month froze or was paid (spec/points/journal.md, "A complete newer snapshot zeroes superseded credit inside its window"; spec/points/protectedMonths.md, "A candidate holds every new revision that would change a protected project month"; spec/points/reverts.md, "A revert never rewrites a frozen month; it flags the reverted merge for its owner")', () => effect {
+    const history = try promise(() => historyText())
+    const file = try promise(() => snapshotFile())
+    const repositories = repositoriesOf(registry, {})
+    const snapshot = try decodeSnapshot(file.value)
+    const digest = try sha256Hex(file.text)
+    const store = try openStore(history, null, [])
+    try applySnapshots(store, repositories, [{ snapshot, digest }], recordedAt)
+    const victim = [...store.latest.values()].find((entry: Row) => entry.sourceDigest === digest && entry.award.category === "merged-pull-request" && entry.award.amount > 0 &&
+      entry.award.occurredAt >= snapshot.window.from && entry.award.occurredAt < snapshot.window.to)
+    const source = snapshot.ledger.find((event) => event.source.id === victim?.award.sourceId)
+    const reverted: LeaderboardSnapshot = {
+      ...snapshot,
+      generatedAt: "2026-10-02T00:00:00.000Z",
+      ledger: snapshot.ledger.filter((event) => pullPath(event.source.url) !== pullPath(source?.source.url ?? "")),
+      valueAssessmentCoverage: [{ pullRequestId: source?.source.id ?? "", repository: source?.repository ?? "", pullRequestNumber: source?.source.number ?? 0, status: "reverted", recordDigest: null, revertedBy: 9999 }],
+    }
+    const revertedDigest = try sha256Hex(JSON.stringify(reverted))
+    try applySnapshots(store, repositories, [{ snapshot: reverted, digest: revertedDigest }], recordedAt)
+    const frozen = try openStore(history, null, frozenAt(victim?.award.projectId ?? "", victim?.award.occurredAt ?? ""))
+    try applySnapshots(frozen, repositories, [{ snapshot, digest }, { snapshot: reverted, digest: revertedDigest }], recordedAt)
+    const paid = try openStore(history, null, [])
+    try applySnapshots(paid, repositories, [{ snapshot, digest }], recordedAt)
+    const known = new Set(paid.revisions.map((row) => row.id))
+    try applySnapshots(paid, repositories, [{ snapshot: reverted, digest: revertedDigest }], recordedAt)
+    try holdProtected(paid, known, { months: [monthOf(victim?.award.projectId ?? "", victim?.award.occurredAt ?? "")], everyMonthProjects: [] }, new Map(), revertFlags([{ snapshot: reverted }]))
+    try Effect.try(() => assert.deepStrictEqual({
+      found: victim !== undefined && source !== undefined,
+      paidAmount: paid.latest.get(victim?.award.key ?? "")?.award.amount,
+      paidFlagged: paid.held.filter((held) => held.subject === victim?.award.key).map((held) => held.reason),
+      openAmount: store.latest.get(victim?.award.key ?? "")?.award.amount,
+      frozenAmount: frozen.latest.get(victim?.award.key ?? "")?.award.amount,
+      flagged: frozen.held.filter((held) => held.subject === victim?.award.key).map((held) => held.reason),
+    }, {
+      found: true,
+      paidAmount: victim?.award.amount,
+      paidFlagged: ["reverted by pull request #9999 after its month froze; the owner can cut this row"],
+      openAmount: 0,
+      frozenAmount: victim?.award.amount,
+      flagged: ["reverted by pull request #9999 after its month froze; the owner can cut this row"],
+    }))
+  })
+})
