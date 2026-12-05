@@ -1,0 +1,27 @@
+{
+  "origin": "journey \"Story: Retire paid trace licensing without rewriting its history\" / \"After retirement nothing grants a licence or turns the setting on\"",
+  "seed": 1,
+  "trace": [
+    [
+      "7000001",
+      {
+        "type": "recordEarlierSetting",
+        "turnedOn": true
+      }
+    ],
+    [
+      "7000001",
+      {
+        "type": "finalize",
+        "slot": 2
+      }
+    ],
+    [
+      "7000001",
+      {
+        "type": "recordEarlierSetting",
+        "turnedOn": true
+      }
+    ]
+  ]
+}

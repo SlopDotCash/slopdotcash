@@ -1,0 +1,12 @@
+{
+  "origin": "model path \"recordEarlierGrant (refused) -> close (refused) -> requestLicensing (refused) -> recordEarlierSetting\"",
+  "seed": 1,
+  "trace": [
+    [
+      "7000001",
+      {
+        "type": "requestLicensing"
+      }
+    ]
+  ]
+}

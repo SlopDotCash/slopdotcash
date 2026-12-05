@@ -1,0 +1,13 @@
+{
+  "origin": "journey \"Story: Retire paid trace licensing without rewriting its history\" / \"Before retirement the earlier contracts could turn the setting on and license a finalized trace\"",
+  "seed": 1,
+  "trace": [
+    [
+      "7000001",
+      {
+        "type": "finalize",
+        "slot": 2
+      }
+    ]
+  ]
+}

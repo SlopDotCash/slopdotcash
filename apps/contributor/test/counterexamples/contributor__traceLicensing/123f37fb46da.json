@@ -1,0 +1,27 @@
+{
+  "origin": "journey \"Story: Retire paid trace licensing without rewriting its history\" / \"Retirement withdraws every active licence and setting once with a program_retired record\"",
+  "seed": 1,
+  "trace": [
+    [
+      "7000001",
+      {
+        "type": "recordEarlierSetting",
+        "turnedOn": true
+      }
+    ],
+    [
+      "7000001",
+      {
+        "type": "finalize",
+        "slot": 1
+      }
+    ],
+    [
+      "7000001",
+      {
+        "type": "recordEarlierGrant",
+        "slot": 1
+      }
+    ]
+  ]
+}
