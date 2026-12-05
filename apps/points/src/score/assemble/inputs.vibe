@@ -473,7 +473,7 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
       repositoryOf.set(outcome.id, repository.target.id)
       const found = underValuePolicy(outcome.mergedAt) ? decisions.get(outcome.id) : undefined
       const { assessment, reviewValues } = try assessmentOf(found, { id: outcome.id, repository: repository.target.id, acceptedAt: outcome.mergedAt }, assessmentSourceAt(outcome.mergedAt))
-      if (assessment?.tier === null) throw new AssemblyRefused({ message: decisionMismatch })
+      if (assessment?.tier === null) throw new AssemblyRefused({ message: `${decisionMismatch} (${outcome.id})` })
       const evidence = jointCommits.get(outcome.id)
       const record = records.get(outcome.id)
       const textSources = record === undefined ? [] : pullRequestTextSources(record)
