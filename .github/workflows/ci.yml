@@ -5,6 +5,8 @@ on:
     branches: [develop, staging, main]
   push:
     branches: [develop, staging, main]
+  merge_group:
+    types: [checks_requested]
 
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && !(github.head_ref == github.event.repository.default_branch && github.event.pull_request.head.repo.full_name == github.repository) && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'pull_request' && format('sha-{0}', github.event.pull_request.head.sha || github.sha) || github.run_attempt == '1' && github.ref || github.run_id }}
@@ -77,7 +79,7 @@ jobs:
           - { package: packages/cli, slug: cli, task: "@repo/cli#test" }
           - { package: packages/frontend, slug: frontend, task: "@repo/frontend#test" }
           - { package: packages/platform, slug: platform, task: "@repo/platform#test", solana: "true" }
-          - { package: packages/ui, slug: ui, task: "@repo/ui#test" }
+          - { package: packages/ui, slug: ui, task: "@repo/ui#test", gen: "@repo/ui#gen" }
           - { package: vibestack/studio, slug: studio, task: "vibestack-studio#test" }
     steps:
       - uses: actions/checkout@v7
@@ -85,6 +87,10 @@ jobs:
         with:
           job: tests
           solana: ${{ matrix.solana || 'false' }}
+      - if: matrix.gen
+        env:
+          GEN: ${{ matrix.gen }}
+        run: pnpm all "$GEN" --summarize --log-order=stream
       - id: fingerprint
         env:
           PACKAGE: ${{ matrix.package }}
@@ -162,12 +168,16 @@ jobs:
           - { package: packages/frontend, slug: frontend-security, task: "@repo/frontend#test:browser", files: "test/frontend-ui-security.browser.test.tsx" }
           - { package: packages/frontend, slug: frontend-accounts, task: "@repo/frontend#test:browser", files: "test/frontend-ui-accounts.browser.test.tsx" }
           - { package: packages/frontend, slug: frontend-rest, task: "@repo/frontend#test:browser", files: "--exclude test/frontend-ui-projects.browser.test.tsx --exclude test/frontend-ui-public.browser.test.tsx --exclude test/frontend-ui-security.browser.test.tsx --exclude test/frontend-ui-accounts.browser.test.tsx" }
-          - { package: packages/ui, slug: ui, task: "@repo/ui#test:browser" }
+          - { package: packages/ui, slug: ui, task: "@repo/ui#test:browser", gen: "@repo/ui#gen" }
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         with:
           job: browser
+      - if: matrix.gen
+        env:
+          GEN: ${{ matrix.gen }}
+        run: pnpm all "$GEN" --summarize --log-order=stream
       - id: fingerprint
         env:
           PACKAGE: ${{ matrix.package }}
@@ -231,8 +241,11 @@ jobs:
 
   verify:
     name: check
-    needs: [vibestack-precompute-simulations, tests]
+    needs: [vibestack-precompute-simulations]
     if: ${{ !cancelled() }}
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-latest
     timeout-minutes: 120
     environment: ${{ github.event_name == 'push' && 'turbo-cache-publish' || 'turbo-cache-read' }}
@@ -264,6 +277,23 @@ jobs:
             done < <(find "$RUNNER_TEMP/simulation-receipts" -maxdepth 2 -type f \( -name 'action-*.json.zst' -o -name 'simulate-*.json.zst' -o -name 'action-*.json.gz' -o -name 'simulate-*.json.gz' \) -print0)
           fi
           echo "Seeded $seeded precomputed simulation receipts into .spec-cache."
+      - run: pnpm all build --concurrency=3 --continue=dependencies-successful --summarize --log-order=stream
+      - name: Wait for the test jobs, and stop if one failed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          while :; do
+            states=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+              --jq '.jobs[] | select(.name | startswith("tests ")) | "\(.status) \(.conclusion // "")"')
+            [[ -n $states ]] || { echo "::error::This run lists no test jobs."; exit 1; }
+            if ! grep -qv '^completed ' <<< "$states"; then break; fi
+            sleep 20
+          done
+          if grep -qvE '^completed (success|skipped)$' <<< "$states"; then
+            echo "::error::A test job did not pass; the check would only run its tests again."
+            exit 1
+          fi
       - name: Download the receipts of the test jobs
         continue-on-error: true
         uses: actions/download-artifact@v7
@@ -271,7 +301,6 @@ jobs:
           pattern: test-receipt-*
           merge-multiple: true
           path: .
-      - run: pnpm all build --concurrency=3 --continue=dependencies-successful --summarize --log-order=stream
       - id: verify-tasks
         env:
           VITEST_MAX_WORKERS: "3"
