@@ -19,6 +19,14 @@ in its release workflow lane (`collect`, `collect-parallel`, or
 the same `collecting` fact here. Ticks stand for days and data generation
 times are tick numbers; another release may publish newer data at any time.
 GitHub retries, polling intervals and the dispatch App token are the shell's.
+Operator decision, 4 December 2026: the daily data source is the
+slop-data-runner pipeline on the slop-us-2 server, outside this repository,
+which collects from `main`'s head every day from 06:00 UTC and publishes
+through the operator data routes without a code release. The outside
+scheduler no longer starts this workflow on time; GitHub's own late schedule
+stays as a second daily refresh, and slop-oncall starts a collection here
+when the site's data is over 30 hours old. Do not restore an on-time start:
+two daily collections at once share one GitHub allowance and slow both.
 
 ## Story: Keep published contribution data fresh without a person watching it
 

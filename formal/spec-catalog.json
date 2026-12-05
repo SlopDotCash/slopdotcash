@@ -15792,18 +15792,18 @@
     },
     {
       "path": "spec/operations/dailyCollection.md",
-      "sha256": "cebf0e1d4eabae790b31c1c05095f95ab018d2f59f082af750c8729c87281534",
+      "sha256": "dd8b55611f6488128ec5bf83ff73f945d224eba4baefa7ad47812178fcefb80d",
       "module": "operations__dailyCollection",
       "stories": [
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it",
-          "line": 23
+          "line": 31
         }
       ],
       "rules": [
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A daily tick starts one fresh collection only when none runs",
-          "line": 29,
+          "line": 37,
           "definitions": [
             "DailyCollection",
             "initial",
@@ -15819,7 +15819,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A superseded collection is published by a retained-data release at most three times and never replaces newer data",
-          "line": 75,
+          "line": 83,
           "definitions": [
             "maxPublishAttempts",
             "failedJobReruns",
@@ -15840,7 +15840,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A failed collection with a checkpoint is resumed once, never a resume of a resume",
-          "line": 128,
+          "line": 136,
           "definitions": [
             "resumeQuietMinutes",
             "resumePollMinutes",
@@ -15854,7 +15854,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A failed collection that cannot be resumed starts afresh, at most twice a UTC day",
-          "line": 154,
+          "line": 162,
           "definitions": [
             "maxFreshStartsPerDay",
             "freshStartAllowed",
@@ -15868,7 +15868,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A follow-up acts only on a completed trusted main release, and publishes before it resumes or starts afresh",
-          "line": 190,
+          "line": 198,
           "definitions": [
             "FollowedRun",
             "ReleaseRead",
@@ -15883,7 +15883,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A dispatched collection defers the retained-copy check only once the month's closing data is imported",
-          "line": 229,
+          "line": 237,
           "definitions": [
             "monthEndGuardMillis",
             "catchUpWeekday",
@@ -15897,7 +15897,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / Live data older than 48 hours fails the daily run",
-          "line": 267,
+          "line": 275,
           "definitions": [
             "staleLiveMillis",
             "liveDataStale",
@@ -15907,7 +15907,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / Simulation samples cover trusted and untrusted runs and the stale boundary",
-          "line": 282,
+          "line": 290,
           "definitions": [
             "trustedRun",
             "followedValues",
@@ -15936,7 +15936,7 @@
         },
         {
           "target": "../points/retainedFreshness.md",
-          "line": 82
+          "line": 90
         }
       ]
     },
@@ -22849,7 +22849,7 @@
     },
     {
       "path": "spec/points/window.md",
-      "sha256": "342af19615f60c419fdc5d648eba673767a82266cebee802e345090eca35f55f",
+      "sha256": "ee8dad8689a552dd0dec17c23e91027bfc8bcca44a4b9dba09b913bf53834e48",
       "module": "points__window",
       "stories": [
         {
@@ -22933,8 +22933,34 @@
           ]
         },
         {
-          "heading": "Story: Publish one complete window with exact counts / Simulation samples include duplicates and every exclusion",
+          "heading": "Story: Publish one complete window with exact counts / A pull request that stops assembly is held for the run, at most twenty of them",
           "line": 153,
+          "definitions": [
+            "maxAssemblyHolds",
+            "assemblyRetried",
+            "lawUnnamedRefusalStopsTheRun",
+            "lawAssemblyHoldsBounded",
+            "lawNamedRefusalIsHeld",
+            "namedValues",
+            "heldCountValues"
+          ]
+        },
+        {
+          "heading": "Story: Publish one complete window with exact counts / The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch",
+          "line": 200,
+          "definitions": [
+            "assemblyHoldInMonth",
+            "lawUnheldNeverReported",
+            "lawHoldOutsideTheMonthNeverReported",
+            "lawHoldInsideTheMonthReported",
+            "occurredAtValues",
+            "monthFromValues",
+            "monthUntilValues"
+          ]
+        },
+        {
+          "heading": "Story: Publish one complete window with exact counts / Simulation samples include duplicates and every exclusion",
+          "line": 233,
           "definitions": [
             "base",
             "eValues",
@@ -29711,7 +29737,7 @@
     },
     {
       "path": "spec/settlement/monthly.md",
-      "sha256": "121335961b1909ffb76a476e6034e5e7c08011fa4607a24eae0f9ecce0761585",
+      "sha256": "0b5eae30053a849a6e662b10d8cd777e8fe922527022da10a8fafd5afef85ed6",
       "module": "settlement__monthly",
       "stories": [
         {
@@ -29720,19 +29746,19 @@
         },
         {
           "heading": "Story: Owners change amounts before the freeze, and cuts are public",
-          "line": 334
+          "line": 368
         },
         {
           "heading": "Story: Freeze exactly one execution snapshot",
-          "line": 455
+          "line": 489
         },
         {
           "heading": "Story: Create obligations only when the whole month is covered",
-          "line": 538
+          "line": 572
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact",
-          "line": 624
+          "line": 658
         }
       ],
       "rules": [
@@ -29827,8 +29853,21 @@
           ]
         },
         {
-          "heading": "Story: Propose one month once from accepted work / A month proposed neither in its window nor late gets no proposal",
+          "heading": "Story: Propose one month once from accepted work / A month waits while the newest collection held one of its pull requests at assembly",
           "line": 305,
+          "definitions": [
+            "holdReleaseSeconds",
+            "assemblyHoldWaits",
+            "ledgerCoverage",
+            "lawHeldLedgerNeverProposes",
+            "lawUnheldLedgerComplete",
+            "lawHoldsReleasedBeforeTheLatePathCloses",
+            "heldValues"
+          ]
+        },
+        {
+          "heading": "Story: Propose one month once from accepted work / A month proposed neither in its window nor late gets no proposal",
+          "line": 339,
           "definitions": [
             "skipReason",
             "proposalClosesAt",
@@ -29839,7 +29878,7 @@
         },
         {
           "heading": "Story: Owners change amounts before the freeze, and cuts are public / Only a current owner, steward or repository administrator changes another recipient's amount",
-          "line": 336,
+          "line": 370,
           "definitions": [
             "manages",
             "replaceShare",
@@ -29856,7 +29895,7 @@
         },
         {
           "heading": "Story: Owners change amounts before the freeze, and cuts are public / A change below the proposed amount is a public cut with a reason and one Inbox notice",
-          "line": 398,
+          "line": 432,
           "definitions": [
             "proposedFor",
             "cutWindowOpen",
@@ -29867,7 +29906,7 @@
         },
         {
           "heading": "Story: Owners change amounts before the freeze, and cuts are public / Turning the automatic default on never locks a cut with less than 24 hours of notice",
-          "line": 433,
+          "line": 467,
           "definitions": [
             "lateCutNoticeAt",
             "cutNoticeOutlastsCutoff",
@@ -29877,7 +29916,7 @@
         },
         {
           "heading": "Story: Freeze exactly one execution snapshot / The owner may finalize early; the coordinator freezes at the cutoff unless the default is off",
-          "line": 457,
+          "line": 491,
           "definitions": [
             "financialTermsSame",
             "cutNoticeElapsed",
@@ -29894,7 +29933,7 @@
         },
         {
           "heading": "Story: Freeze exactly one execution snapshot / A stored pledge in the vault that pays the month freezes it at the cutoff, never for a retired project",
-          "line": 505,
+          "line": 539,
           "definitions": [
             "canObservePledge",
             "observePledge",
@@ -29906,7 +29945,7 @@
         },
         {
           "heading": "Story: Create obligations only when the whole month is covered / Fresh finalized free funds must cover this month and every earlier unreserved obligation",
-          "line": 540,
+          "line": 574,
           "definitions": [
             "VaultObservation",
             "banFor",
@@ -29924,7 +29963,7 @@
         },
         {
           "heading": "Story: Create obligations only when the whole month is covered / A finalized award reserves an obligation and a ledger payment pays it",
-          "line": 581,
+          "line": 615,
           "definitions": [
             "AwardFact",
             "obligationFor",
@@ -29944,7 +29983,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / The allocation is conserved within the month's pool",
-          "line": 626,
+          "line": 660,
           "definitions": [
             "alwaysAllocationConserved",
             "proposedPhase",
@@ -29955,21 +29994,21 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Every cut keeps its reason bounds, its change and exactly one Inbox notice",
-          "line": 666,
+          "line": 700,
           "definitions": [
             "alwaysCutsRecorded"
           ]
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / The public cut list is exactly each contributor's latest change when that change is a cut",
-          "line": 681,
+          "line": 715,
           "definitions": [
             "alwaysPublicCutsCurrent"
           ]
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / A month with a cut freezes no earlier than 24 hours after the latest cut, unless its pledge freezes it at the cutoff",
-          "line": 691,
+          "line": 725,
           "definitions": [
             "alwaysAutomaticHonoursCutNotice",
             "alwaysFreezeAfterCutNotice",
@@ -29978,7 +30017,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Obligations follow the frozen shares exactly, excluding only banned accounts",
-          "line": 710,
+          "line": 744,
           "definitions": [
             "alwaysObligationsMatchShares",
             "alwaysEveryPayableShareAccounted",
@@ -29989,7 +30028,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Frozen amounts, recorded triggers and obligation progress never move backwards",
-          "line": 725,
+          "line": 759,
           "definitions": [
             "frozenPhase",
             "stepFrozenStable",
@@ -30004,7 +30043,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Proposals, changes, cuts, freezes, exclusions and payments are reachable",
-          "line": 762,
+          "line": 796,
           "definitions": [
             "sometimesWalletlessReserve",
             "sometimesCompleted",
@@ -30121,19 +30160,19 @@
         },
         {
           "target": "./monthlySettings.md",
-          "line": 440
+          "line": 474
         },
         {
           "target": "./monthPledges.md",
-          "line": 509
+          "line": 543
         },
         {
           "target": "./monthPledges.md",
-          "line": 548
+          "line": 582
         },
         {
           "target": "./octoberImport.md",
-          "line": 628
+          "line": 662
         }
       ]
     },
@@ -36927,7 +36966,7 @@
     },
     {
       "path": "spec/slopbot/readyLabel.md",
-      "sha256": "8e674a046f93d7302d65bc98373a66966f8cf68b3e4aab1f0f614d69dc9685fe",
+      "sha256": "8c00fb16b954625809e5312462077c2908d65b77269270acf0dc11d256557b6b",
       "module": "slopbot__readyLabel",
       "stories": [
         {
@@ -37123,7 +37162,7 @@
             "autoMergeAllowed",
             "autoMergeWillWrite",
             "lawAutoMergeSwitchOffNeverWrites",
-            "lawAutoMergeNeverTargetsMainOrDefault",
+            "lawAutoMergeNeverTargetsMain",
             "lawAutoMergeRequiresSlopbotFreshLabel",
             "lawAutoMergeRequiresWriteApprovalAndNoChangeRequest",
             "lawAutoMergeRequiresCleanAndNoGithubPaths",
