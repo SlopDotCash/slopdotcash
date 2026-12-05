@@ -230,8 +230,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
+      - run: touch "$RUNNER_TEMP/job-start"
       - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup
+      - id: setup
+        uses: ./.github/actions/setup
         with:
           job: lint
       - env:
@@ -243,6 +245,13 @@ jobs:
           node vibestack/spec.ts emulate status
           node vibestack/spec.ts emulate audit
           node vibestack/spec.ts qa status --summary
+      - if: >-
+          always() && steps.setup.outputs.turbo-cache-key != '' &&
+          github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        uses: ./.github/actions/turbo-cache-save
+        with:
+          key: ${{ steps.setup.outputs.turbo-cache-key }}
+          since: ${{ runner.temp }}/job-start
 
   verify:
     name: check
@@ -353,34 +362,13 @@ jobs:
         with:
           path: ${{ steps.setup.outputs.spec-cache-path }}
           key: ${{ steps.setup.outputs.spec-cache-key }}
-      - id: prune-turbo-cache
-        if: >-
+      - if: >-
           always() && steps.setup.outputs.turbo-cache-key != '' &&
           github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-        run: |
-          [[ -d .turbo/cache ]] || exit 0
-          shopt -s nullglob
-          summaries=(.turbo/runs/*.json)
-          if (( ${#summaries[@]} )); then
-            jq -r '
-              .tasks[] | select(.cache.status == "HIT")
-              | .hash | select(type == "string" and test("^[a-f0-9]{16}$"))
-              | ".turbo/cache/\(.)" as $entry
-              | $entry + (".tar.zst", "-meta.json", "-manifest.json")
-            ' "${summaries[@]}" | xargs -r touch -c --
-          fi
-          find .turbo/cache -type f ! -newer "$RUNNER_TEMP/job-start" -delete
-          for archive in .turbo/cache/*.tar.zst; do
-            metadata="${archive%.tar.zst}-meta.json"
-            [[ -f "$archive" && -s "$archive" && -f "$metadata" && -s "$metadata" ]] || continue
-            echo "populated=true" >> "$GITHUB_OUTPUT"
-            break
-          done
-      - if: always() && steps.prune-turbo-cache.outputs.populated == 'true'
-        uses: actions/cache/save@v6
+        uses: ./.github/actions/turbo-cache-save
         with:
-          path: .turbo/cache
           key: ${{ steps.setup.outputs.turbo-cache-key }}
+          since: ${{ runner.temp }}/job-start
       - if: always()
         uses: actions/upload-artifact@v7
         with:
