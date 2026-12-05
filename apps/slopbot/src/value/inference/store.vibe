@@ -77,8 +77,12 @@ export interface Loaded {
 
 const providers: ReadonlyArray<Provider> = ["SurplusSol", "SurplusTerra", "OrbioSonnet"]
 
+export function formerFirstStep(gateway: string, requestedModel: string) {
+  return gateway === "surplus" && requestedModel === "claude-sonnet-5.5"
+}
+
 export function providerOfCall(gateway: string, requestedModel: string): Provider {
-  if (gateway === "surplus" && requestedModel === "claude-sonnet-5.5") return "SurplusSol"
+  if (formerFirstStep(gateway, requestedModel)) return "SurplusSol"
   return providers.find((provider) => stepOf(provider).gateway === gateway && stepOf(provider).model === requestedModel) ?? "OrbioSonnet"
 }
 
