@@ -15,6 +15,7 @@ const otherId = 9003
 const fundedId = 9004
 const renamedId = 9005
 const mintedId = 9006
+const websiteId = 9007
 const rpcUrl = "https://rpc.base.test"
 const solanaUrl = "https://rpc.solana.test"
 const token = "0x1111111111111111111111111111111111111111"
@@ -109,6 +110,7 @@ const Built = Layer.effect(World, effect {
     github.world.addRepo({ id: otherId, nodeId: `R_${otherId}`, owner: `member-${stewardId}`, name: "other", defaultBranch: "main", license: { spdx: "MIT" } })
     github.world.addRepo({ id: fundedId, nodeId: `R_${fundedId}`, owner: `member-${stewardId}`, name: "funded", defaultBranch: "main", license: { spdx: "MIT" } })
     github.world.addRepo({ id: mintedId, nodeId: `R_${mintedId}`, owner: `member-${stewardId}`, name: "minted", defaultBranch: "main", license: { spdx: "MIT" } })
+    github.world.addRepo({ id: websiteId, nodeId: `R_${websiteId}`, owner: `member-${stewardId}`, name: "site", defaultBranch: "main", license: { spdx: "MIT" } })
   }))
   const access: AccessScript = { permission: "admin", missing: [] }
   const slopbot = (request: Request) => new Response(JSON.stringify(repositoryAnswer(new URL(request.url), access)), { headers: { "content-type": "application/json" } })
@@ -454,6 +456,33 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       refused: refusedMints.map(() => [422, "reward_asset_unverified"]),
       metadataOnly: 200,
       asset: [{ revision: 2, address: base58Encode(mintKey(27)), decimals: 6 }],
+    })
+  })
+
+  it.effect('A project link is refused unless `https://` is followed at once by its host, since otherwise the stored text is not the address the page links to (spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/frontend/projectLinks.md, "The project page names each vault network once, with its asset only when every vault on it agrees, and shows the website and X account only when present")', () => effect {
+    const area = try Area
+    const steward = try member(stewardId)
+    const project = try listed("setup-website", "site", websiteId)
+    const base = manifest(project)
+    const withWebsite = (website: string) => ({ ...base, links: { ...base.links, website } })
+    const malformed = ["https:example.org", "https:/example.org", "https:///example.org", "https://\\example.org", "https:/\\example.org", "https:////github.com/org/repo"]
+    const refusals: unknown[] = []
+    for (const website of malformed) refusals.push([website, ...refused(try area.request("/api/v1/projects", { json: { manifest: withWebsite(website) }, as: steward }))])
+    const storedAfterRefusals = try area.sql("SELECT id FROM projects WHERE id = ?", project.id)
+    const created = try area.request("/api/v1/projects", { json: { manifest: withWebsite("https://example.org") }, as: steward })
+    const accepted: unknown[] = [["https://example.org", created.status]]
+    let revision = 1
+    for (const website of ["https://example.org/", "https://EXAMPLE.org/path?q=1", "HTTPS://example.org"]) {
+      const answer = try revise(steward, project.id, { manifest: withWebsite(website), expectedRevision: revision })
+      accepted.push([website, answer.status])
+      revision += 1
+    }
+    const kept = (try stored(project.id)).manifest.links
+    try same({ refusals, storedAfterRefusals, accepted, kept }, {
+      refusals: malformed.map((website) => [website, 422, "invalid_manifest", "project.links.website is not an allowed HTTPS URL"]),
+      storedAfterRefusals: [],
+      accepted: [["https://example.org", 201], ["https://example.org/", 200], ["https://EXAMPLE.org/path?q=1", 200], ["HTTPS://example.org", 200]],
+      kept: { ...base.links, website: "HTTPS://example.org" },
     })
   })
 

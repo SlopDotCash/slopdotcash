@@ -558,9 +558,35 @@ function sessionRoots(homeDir, env) {
   return [...roots];
 }
 
-// Only Claude Code session files are read. Codex clients write the log
-// themselves and pass --log; readCodex stays for when one real Codex rollout
-// has been checked against it. A run made by a subagent lives in
+function codexSessionRoots(homeDir, env) {
+  const base = env?.CODEX_HOME
+    ? resolve(env.CODEX_HOME)
+    : join(homeDir, ".codex");
+  return [join(base, "sessions")];
+}
+
+// openai/codex stores one rollout per session at
+// sessions/<year>/<month>/<day>/rollout-<timestamp>-<id>.jsonl. The walk is
+// depth-bounded so a stray directory tree cannot make it recurse far.
+function rolloutFiles(dir, depth) {
+  const out = [];
+  if (depth === 0) return out;
+  for (const e of listDir(dir)) {
+    if (e.isDirectory())
+      out.push(...rolloutFiles(join(dir, e.name), depth - 1));
+    else if (
+      e.isFile() &&
+      e.name.startsWith("rollout-") &&
+      e.name.endsWith(".jsonl")
+    )
+      out.push(join(dir, e.name));
+  }
+  return out;
+}
+
+// Claude Code and Codex session files are read, each through its own reader;
+// every other client writes a log itself and passes --log. A run made by a
+// subagent lives in
 // <project>/<session>/subagents/*.jsonl, where every record is a sidechain.
 function candidateFiles(homeDir, env) {
   const found = [];
@@ -585,6 +611,9 @@ function candidateFiles(homeDir, env) {
       }
     }
   }
+  for (const sessions of codexSessionRoots(homeDir, env))
+    for (const path of rolloutFiles(sessions, 4))
+      found.push({ path, client: "codex", sidechain: false });
   return found;
 }
 
@@ -638,7 +667,7 @@ export function findSessionFile(marker, opts) {
       const lines = readFileSync(f.path, "utf8")
         .split("\n")
         .filter((l) => l.trim() !== "");
-      if (readClaudeCode(lines, marker, { sidechain: f.sidechain }).length > 0)
+      if (readSessionFile(lines, marker, f).length > 0)
         return { path: f.path, client: f.client, sidechain: f.sidechain };
     } catch {}
   }
@@ -870,6 +899,12 @@ export function readCodex(lines, marker) {
     }
   }
   return windowItems(items, marker);
+}
+
+function readSessionFile(lines, marker, { client, sidechain }) {
+  return client === "codex"
+    ? readCodex(lines, marker)
+    : readClaudeCode(lines, marker, { sidechain });
 }
 
 export async function repoLicence(repo, fetchImpl) {
@@ -1972,9 +2007,7 @@ export async function exportSession(opts) {
   } catch {
     return fallback;
   }
-  const raw = readClaudeCode(lines, opts.marker, {
-    sidechain: found.sidechain === true,
-  });
+  const raw = readSessionFile(lines, opts.marker, found);
   if (raw.length === 0) return fallback;
   return (
     (await writeCleanedSession(raw, "client-file", opts, {

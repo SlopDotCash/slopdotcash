@@ -202,25 +202,32 @@ describe("project CLI", () => {
   });
 
   test("test-fingerprint keys a package's tests by what they read, its declared testReads included", async () => {
-    const declared = createRecorder();
-    expect(await runCli({ argv: ["test-fingerprint", "packages/cli", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: declared.io })).toBe(0);
-    const { data } = parseJson(declared.out()) as {
-      readonly data: { readonly package: string; readonly fingerprint: string; readonly reads: readonly string[]; readonly key: string; readonly receipt: string };
+    const fingerprint = async () => {
+      const declared = createRecorder();
+      expect(await runCli({ argv: ["test-fingerprint", "packages/cli", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: declared.io })).toBe(0);
+      return (parseJson(declared.out()) as { readonly data: { readonly package: string; readonly fingerprint: string; readonly receipt: string } }).data;
     };
-    expect({ ...data, fingerprint: /^[0-9a-f]{64}$/.test(data.fingerprint), key: /^[0-9a-f]{64}$/.test(data.key) && data.key !== data.fingerprint }).toEqual({
+    const before = await fingerprint();
+    expect({ ...before, fingerprint: /^[0-9a-f]{64}$/.test(before.fingerprint) }).toEqual({
       package: "packages/cli",
       fingerprint: true,
-      reads: ["apps", "packages", "spec"],
-      key: true,
       receipt: "packages/cli/.cache/test-result-normal.json",
     });
+    const read = path.join(templateRoot, "spec", "test-fingerprint-probe.qnt");
+    fs.writeFileSync(read, "module probe {}\n");
+    try {
+      expect((await fingerprint()).fingerprint).not.toBe(before.fingerprint);
+    } finally {
+      fs.rmSync(read);
+    }
 
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "test-fingerprint-"));
     try {
+      execFileSync("git", ["init", "-q"], { cwd: scratch });
       fs.mkdirSync(path.join(scratch, "pkg"));
       fs.writeFileSync(path.join(scratch, "pkg", "package.json"), JSON.stringify({ name: "pkg", testReads: ["../outside"] }));
       const refused = createRecorder();
-      expect(await runCli({ argv: ["test-fingerprint", "pkg", "--json"], commands, rootDir: scratch, cwd: scratch, io: refused.io })).toBe(2);
+      expect(await runCli({ argv: ["test-fingerprint", "pkg", "--json"], commands, rootDir: scratch, cwd: scratch, io: refused.io })).toBe(1);
       expect(parseJson(refused.out())).toEqual({
         ok: false,
         command: "test-fingerprint",
@@ -228,6 +235,31 @@ describe("project CLI", () => {
       });
     } finally {
       fs.rmSync(scratch, { recursive: true, force: true });
+    }
+
+    const named = fs.mkdtempSync(path.join(templateRoot, ".tmp-test-fingerprint-"));
+    const readsDir = fs.mkdtempSync(path.join(templateRoot, ".tmp-test-fingerprint-data-"));
+    try {
+      const pkg = path.relative(templateRoot, named);
+      const readsRel = path.relative(templateRoot, readsDir);
+      fs.writeFileSync(path.join(named, "package.json"), JSON.stringify({ name: "probe-pkg", testReads: [`${readsRel}/ignored.txt`, `${readsRel}/visible.txt`] }));
+      fs.writeFileSync(path.join(readsDir, ".gitignore"), "ignored.txt\n");
+      fs.writeFileSync(path.join(readsDir, "ignored.txt"), "ignored-v1\n");
+      fs.writeFileSync(path.join(readsDir, "visible.txt"), "visible-v1\n");
+      const fingerprintOf = async () => {
+        const recorder = createRecorder();
+        expect(await runCli({ argv: ["test-fingerprint", pkg, "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: recorder.io })).toBe(0);
+        return (parseJson(recorder.out()) as { readonly data: { readonly fingerprint: string } }).data.fingerprint;
+      };
+      const first = await fingerprintOf();
+      fs.writeFileSync(path.join(readsDir, "ignored.txt"), "ignored-v2\n");
+      const second = await fingerprintOf();
+      expect(second).not.toBe(first);
+      fs.writeFileSync(path.join(readsDir, "visible.txt"), "visible-v2\n");
+      expect(await fingerprintOf()).not.toBe(second);
+    } finally {
+      fs.rmSync(named, { recursive: true, force: true });
+      fs.rmSync(readsDir, { recursive: true, force: true });
     }
   });
 
@@ -426,6 +458,40 @@ describe("project CLI", () => {
         const invokedArgs = JSON.parse(fs.readFileSync(argsLog, "utf8")) as string[];
         expect(invokedArgs.includes("--adopt")).toBe(expectedAdopt);
       }
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  test("deploy refuses an empty --stage instead of running alchemy on the worktree dev stage", async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-empty-stage-"));
+    try {
+      const binDir = path.join(tmpRoot, "node_modules", ".bin");
+      fs.mkdirSync(binDir, { recursive: true });
+      fs.writeFileSync(path.join(tmpRoot, "alchemy.run.ts"), "export default {};\n", "utf8");
+      const argsLog = path.join(tmpRoot, "args.json");
+      const stubScript = path.join(tmpRoot, "alchemy-stub.cjs");
+      fs.writeFileSync(stubScript, `require("node:fs").writeFileSync(${JSON.stringify(argsLog)}, JSON.stringify(process.argv.slice(2)));\n`, "utf8");
+      if (process.platform === "win32") {
+        fs.writeFileSync(path.join(binDir, "alchemy.cmd"), `@echo off\r\n"${process.execPath}" "${stubScript}" %*\r\n`, "utf8");
+      } else {
+        fs.writeFileSync(path.join(binDir, "alchemy"), `#!/bin/sh\nexec "${process.execPath}" "${stubScript}" "$@"\n`, { mode: 0o755 });
+      }
+
+      for (const argv of [
+        ["deploy", "--stage=", "--destroy"],
+        ["deploy", "--stage", "", "--dry-run"],
+        ["deploy", "-s", "   "],
+      ]) {
+        const recorder = createRecorder();
+        expect(await runCli({ argv: [...argv, "--json"], commands, rootDir: tmpRoot, cwd: tmpRoot, io: recorder.io })).toBe(2);
+        expect(parseJson(recorder.out())).toEqual({ ok: false, command: "deploy", error: "--stage must not be empty." });
+      }
+      expect(fs.existsSync(argsLog)).toBe(false);
+
+      const named = createRecorder();
+      expect(await runCli({ argv: ["deploy", "--stage", "pr-42", "--dry-run", "--json"], commands, rootDir: tmpRoot, cwd: tmpRoot, io: named.io })).toBe(0);
+      expect(JSON.parse(fs.readFileSync(argsLog, "utf8")) as string[]).toContain("pr-42");
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }

@@ -321,6 +321,18 @@ it.effect(
         body: JSON.stringify({ repo: atprotoDefaults.aliceDid, collection: "app.bsky.feed.post", record: { text: "hi" } }),
       }),
     )
+    const pdsOtherRepo = try promise(() =>
+      fetchA(`https://${atprotoDefaults.alicePdsHost}/xrpc/com.atproto.repo.createRecord`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `DPoP ${tokenBody.access_token}`,
+          dpop: makeDpopJwt(dataNonce),
+        },
+        body: JSON.stringify({ repo: atprotoDefaults.bobDid, collection: "app.bsky.feed.post", record: { text: "hi" } }),
+      }),
+    )
+    const pdsOtherRepoBody = (try promise(() => jsonOf(pdsOtherRepo))) as { readonly error: string }
 
     const ticketUri = `at://${tangledDefaults.repoDid}/org.tangled.track.ticket/1`
     const tangledTicket = try promise(() =>
@@ -437,7 +449,7 @@ it.effect(
 
     try same(
       {
-        atproto: [dohRes.status, plcRes.status, feedRes.status, parChallenge.status, parOk.status, tokenRes.status, tokenReplay.status, bobRefreshedRes.status, bobRefreshedBody.sub, pdsNeedNonce.status, pdsCreated.status],
+        atproto: [dohRes.status, plcRes.status, feedRes.status, parChallenge.status, parOk.status, tokenRes.status, tokenReplay.status, bobRefreshedRes.status, bobRefreshedBody.sub, pdsNeedNonce.status, pdsCreated.status, pdsOtherRepo.status, pdsOtherRepoBody.error],
         tangled: [tangledTicket.status, waybackSave.status, waybackReplay.status, waybackHtml.includes("org.tangled.track.getTicket")],
         xOAuth: [xAuth.status, xTokenRes.status, xReplay.status, xMeRes.status, xMeBody.data.id, xMeBody.data.username],
         rpc: [baseRpcBody[0]?.result, baseRpcBody[1]?.result.endsWith("06"), robinhoodBody.result, solanaBody.result],
@@ -446,7 +458,7 @@ it.effect(
         worker: [viaWorkerBody.status, viaWorkerParsed.result, worker.outboundErrors],
       },
       {
-        atproto: [200, 200, 200, 400, 201, 200, 400, 200, atprotoDefaults.bobDid, 401, 200],
+        atproto: [200, 200, 200, 400, 201, 200, 400, 200, atprotoDefaults.bobDid, 401, 200, 401, "AuthenticationRequired"],
         tangled: [200, 302, 200, true],
         xOAuth: [302, 200, 400, 200, "4200001", "slop_builder"],
         rpc: ["0x2105", true, "0x1237", "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d"],

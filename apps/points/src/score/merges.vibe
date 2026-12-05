@@ -13,8 +13,9 @@ import { commitActorKind, isCreditEligibleCommitAuthor } from "../kernels/scorin
 import { valueTierBand } from "../kernels/scoring/tiers.ts"
 import { millisOf } from "@repo/platform/clock"
 import { Commits, Sources } from "./book.vibe"
-import { type AcceptedTextAttribution, type Actor, type ActorIndex, type ChangedFile, type ClosedPull, type Commit, FactsRefused, type HeldSource, type HoldReason, type ImplementationHistory, type JointClaim, type JointDecision, type JointMember, type JointUnit, type MergedPull, type ScoreEvent, type TraceBinding, compareCodeUnits, instantAtIso, jointSpansMonths, legacyEvidenceBonus, millisAt, sameActor, traceDoublingFromMs, workUnitSlug } from "./facts.vibe"
+import { type AcceptedTextAttribution, type Actor, type ActorIndex, type ChangedFile, type ClosedPull, type Commit, FactsRefused, type HeldSource, type HoldReason, type ImplementationHistory, type JointClaim, type JointDecision, type JointMember, type JointUnit, type MergedPull, type RevertMark, type ScoreEvent, type TraceBinding, compareCodeUnits, instantAtIso, jointSpansMonths, legacyEvidenceBonus, millisAt, sameActor, traceDoublingFromMs, workUnitSlug } from "./facts.vibe"
 import { scoredSource, valueAssessed } from "./policy.vibe"
+import { revertsOf } from "./reverts.vibe"
 
 export interface JointReview {
   readonly decision: JointDecision
@@ -40,6 +41,8 @@ export interface Merges {
   readonly implementationAllocations: ReadonlyMap<string, ImplementationAllocation>
   readonly implementationHeld: ReadonlySet<string>
   readonly standaloneReview: ReadonlySet<string>
+  readonly reverts: ReadonlyMap<string, RevertMark>
+  readonly laterFixedBy: ReadonlyMap<string, ReadonlyArray<number>>
 }
 
 export interface MergeInput {
@@ -570,9 +573,11 @@ export effect function mergedCredit(input: MergeInput, actors: ActorIndex) {
     if (jointOf.has(member.pullId) && jointOf.get(member.pullId) !== decision) throw new FactsRefused({ reason: "Joint source members disagree about their current decision", sourceId: member.pullId })
     jointOf.set(member.pullId, decision)
   }
+  const reverted = revertsOf(timed)
+  const activeDecisions = input.decisions.filter((decision) => !decision.members.some((member) => reverted.marks.has(member.pullId)))
   const withheldMembers = new Set<string>()
   const scoredMembers = new Set<string>()
-  for (const decision of input.decisions) for (const unit of decision.units) {
+  for (const decision of activeDecisions) for (const unit of decision.units) {
     const covered = unit.claims.map((claim) => claim.carriers.some(ratified))
     const withheld = covered.includes(true)
     for (const [index, claim] of unit.claims.entries()) {
@@ -581,10 +586,11 @@ export effect function mergedCredit(input: MergeInput, actors: ActorIndex) {
     }
   }
   const membership = (id: string): JointMembership => ({ inWithheldUnit: withheldMembers.has(id), ownRatification: ratified(id), inScoredUnit: scoredMembers.has(id) })
-  const attributionHeld = new Set(input.attributionHolds)
-  const heldDecisions = new Set(input.decisions.filter((decision) => decision.members.some((member) => holdsJointDecision(input.attributionHolds.has(member.pullId), membership(member.pullId)))))
+  const attributionHeld = new Set([...input.attributionHolds, ...reverted.marks.keys()])
+  const heldDecisions = new Set(activeDecisions.filter((decision) => decision.members.some((member) => holdsJointDecision(attributionHeld.has(member.pullId), membership(member.pullId)))))
   for (const decision of heldDecisions) for (const member of decision.members) attributionHeld.add(member.pullId)
-  const held: HeldSource[] = [...attributionHeld].map((sourceId) => ({ sourceId, reason: "attribution-hold" as const }))
+  const held: HeldSource[] = [...reverted.marks].map(([sourceId, mark]) => ({ sourceId, reason: mark.kind }))
+  for (const sourceId of attributionHeld) if (!reverted.marks.has(sourceId)) held.push({ sourceId, reason: "attribution-hold" })
   const hold = (sourceIds: ReadonlyArray<string>, reason: HoldReason) => {
     for (const sourceId of sourceIds) if (!held.some((entry) => entry.sourceId === sourceId)) held.push({ sourceId, reason })
   }
@@ -594,13 +600,12 @@ export effect function mergedCredit(input: MergeInput, actors: ActorIndex) {
   const commitOrdinal = (key: string) => {
     const known = commitOrdinals.get(key)
     if (known !== undefined) return known
-    commitOrdinals.set(key, commitOrdinals.size + 1)
-    return commitOrdinals.size
+    return commitOrdinals.set(key, commitOrdinals.size + 1).size
   }
   const joint = new Map<string, JointReview>()
   const plans: Plan[] = []
   let units: Units = unitsInitial
-  for (const decision of input.decisions) {
+  for (const decision of activeDecisions) {
     const spans = (try spansPolicyStart(decision)) || jointSpansMonths(decision)
     if (spans) {
       for (const member of decision.members) joint.set(member.pullId, { decision, member, spans, unitActors: new Map() })
@@ -770,7 +775,6 @@ export effect function mergedCredit(input: MergeInput, actors: ActorIndex) {
     }
     scoredDigests = scoredDigestsAfter(scoredDigests, acceptanceKey, scoredShare)
   }
-
   const jointUnitCredits: JointUnitCredit[] = []
   for (const plan of live) {
     if (heldDecisions.has(plan.decision)) continue
@@ -790,5 +794,5 @@ export effect function mergedCredit(input: MergeInput, actors: ActorIndex) {
     jointUnitCredits.push(...outcome.unitCredits)
     for (const key of outcome.assessed) assessed.add(key)
   }
-  return { events, held, creditActors, assessed, joint, jointUnitCredits, implementationAllocations, implementationHeld, standaloneReview } satisfies Merges
+  return { events, held, creditActors, assessed, joint, jointUnitCredits, implementationAllocations, implementationHeld, standaloneReview, reverts: reverted.marks, laterFixedBy: reverted.laterFixedBy } satisfies Merges
 }

@@ -101,7 +101,7 @@ module node {
 }
 import { type Run, base64, python, removeDirectory, repositoryBytes, runNode, siteDirectory, skillAuthorityPython, treeFiles, urlPath } from node
 
-const frozenTemplateSha256 = "b536288f5a6680e7a2030f4c67c36ad8f8dbd56e002be9808dd0341e33b203a2"
+const frozenTemplateSha256 = "5b94d17daaac74448aa775ce206d43a4c16ebeaebd1a2ba05046f0dcda8ed1dc"
 const pinnedCommit = "8660a61214a6427a4e66c540c7dc73d50cc7790b"
 const roles: ReadonlyArray<Role> = ["contributor", "reviewer"]
 const encoder = new TextEncoder()
@@ -961,10 +961,10 @@ const carriedOutputs: Readonly<Record<string, string>> = {
   "protocol/scoring-v2.md": sha256Hex(utf8Bytes(pointsDocument("scoring-v2.md"))),
   "skill-templates/skills/project-contributor-template/SKILL.md": "13f86049ca6614664857619b800671c634b3c80ba073e062aaec51d4a87b8379",
   "skill-templates/skills/project-contributor-template/references/security-report.md": "aac70d663bfe0ff16a124d086588ceb164e466084810306ac607a45826dfea81",
-  "skill-templates/skills/project-contributor-template/references/session-log.md": "0da3dd3a52e050df6d0399be72456c34a48980ec9ce954da6e02148a55d2bb00",
+  "skill-templates/skills/project-contributor-template/references/session-log.md": "22b70a50a138cf2a4c846932f5eb9576f6f837cc931d9d06f0d613d591aa04e8",
   "skill-templates/skills/project-contributor-template/scripts/live-report.mjs": "d3cb489d78632699d123ffd730c207a97f602868c56e084d33cc3dc8b9f7895a",
   "skill-templates/skills/project-contributor-template/scripts/run-receipt.mjs": "2e0c641ebc082c6b9b9c7fa61bd98ed982f2dcc711796d8e2be22e0e3d7c9227",
-  "skill-templates/skills/project-contributor-template/scripts/session-export.mjs": "bbad97625dd775a0728edf6811c6dce309ff33aa3a7a81491895d02a84a4f39d",
+  "skill-templates/skills/project-contributor-template/scripts/session-export.mjs": "d6063f0b39136090705037f30f72d571f4c24eace9ada67ea5a61397769cee90",
   "skill-templates/skills/project-contributor-template/scripts/skill-authority.d.mts": "cbb5b0466305c37007951b25c7d1fcdc0557de690ff93e2d8db59ed4e1b0d8f0",
   "skill-templates/skills/project-contributor-template/scripts/skill-authority.mjs": "ae3fb3861657a4df365e6c12b6acb1607403bac4f3eedc0148f7b51840a64040",
   "skill-templates/skills/project-contributor-template/scripts/terms-preflight.mjs": "a87d8132d50324e0dc4ceedffc2d677980243065ec82def4847029d937acd8e5",
@@ -2021,6 +2021,32 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       unknownKind: [400, "invalid_request", "Invalid event kind"],
       contract: "private-trace-v1-opaque-hmac-v1",
       stored: [{ kind: "pull_request_opened", source: "agent", github_object_id: node, client_run_id: `pr_opened_${node}`, github_user_id: author.githubId }],
+    }))
+  })
+
+  it.effect(`An opened pull request event is refused unless its githubUrl starts with https:// followed at once by the host, so the stored link is the pull request the client named (spec/contributor/openedRun.md, "One invocation validates the PR, reuses its own run and records one exact event"; spec/contributor/traceServer.md, "Progress events are the owner's agent-source records, idempotent by key and refused once finalized")`, () => effect {
+    const token = try session(author.login)
+    const node = "PR_kwDOtraceAddress9"
+    const created = try call("/api/v1/runs", { json: { ...runFields, clientRunId: `pr_opened_${node}` }, headers: signed(token, "address-run-key-00000001") })
+    const runId = text(created, "serverRunId")
+    const events = `/api/v1/runs/${runId}/events`
+    const opened = { kind: "pull_request_opened", occurredAt: try eventAt(0), source: "agent", githubObjectId: node }
+    const pull = "github.com/slop-test/widget/pull/9"
+    const malformed = [`https:${pull}`, `https:/${pull}`, `https:///${pull}`, `https:\\\\${pull}`, `https:/\\${pull}`, ` https://${pull}`, `https://\\${pull}`]
+    const refusals: unknown[] = []
+    let n = 0
+    for (const githubUrl of malformed) {
+      n += 1
+      refusals.push([githubUrl, ...refusalOf(try call(events, { json: { ...opened, githubUrl }, headers: signed(token, `address-event-key-0000${n}`) }))])
+    }
+    const storedAfterRefusals = try dbRows("SELECT github_url FROM run_progress_events WHERE run_id = ?", runId)
+    const accepted = try call(events, { json: { ...opened, githubUrl: `HTTPS://${pull}` }, headers: signed(token, "address-event-key-00099") })
+    const stored = try dbRows("SELECT github_url FROM run_progress_events WHERE run_id = ?", runId)
+    try Effect.try(() => assert.deepStrictEqual({ refusals, storedAfterRefusals, accepted: accepted.status, stored }, {
+      refusals: malformed.map((githubUrl) => [githubUrl, 400, "invalid_request", "Invalid githubUrl"]),
+      storedAfterRefusals: [],
+      accepted: 201,
+      stored: [{ github_url: `HTTPS://${pull}` }],
     }))
   })
 

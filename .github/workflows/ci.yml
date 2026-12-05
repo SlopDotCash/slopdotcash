@@ -9,7 +9,7 @@ on:
     types: [checks_requested]
 
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && !(github.head_ref == github.event.repository.default_branch && github.event.pull_request.head.repo.full_name == github.repository) && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'pull_request' && format('sha-{0}', github.event.pull_request.head.sha || github.sha) || github.run_attempt == '1' && github.ref || github.run_id }}
+  group: ci-${{ github.event_name == 'pull_request' && !(github.head_ref == github.event.repository.default_branch && github.event.pull_request.head.repo.full_name == github.repository) && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'pull_request' && format('sha-{0}', github.event.pull_request.head.sha || github.sha) || format('run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' && !(github.head_ref == github.event.repository.default_branch && github.event.pull_request.head.repo.full_name == github.repository) }}
 
 env:
@@ -22,6 +22,7 @@ permissions:
 jobs:
   test-deploy:
     name: workerd deploy verify
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: ${{ github.event_name == 'push' && 'turbo-cache-publish' || 'turbo-cache-read' }}
@@ -37,6 +38,7 @@ jobs:
         run: pnpm all //#test:deploy --concurrency=3 --summarize --log-order=stream
 
   vibestack-precompute-simulations:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
@@ -100,9 +102,8 @@ jobs:
           set -euo pipefail
           answer=$(pnpm -s cli test-fingerprint "$PACKAGE" --json)
           fingerprint=$(jq -er '.data.fingerprint | select(test("^[0-9a-f]{64}$"))' <<< "$answer")
-          inputs=$(jq -er '.data.key | select(test("^[0-9a-f]{64}$"))' <<< "$answer")
           receipt=$(jq -er '.data.receipt' <<< "$answer")
-          printf 'fingerprint=%s\nreceipt=%s\nkey=%s-v1-%s-%s-%s\n' "$fingerprint" "$receipt" "$KIND" "$RUNNER_OS" "$SLUG" "$inputs" >> "$GITHUB_OUTPUT"
+          printf 'fingerprint=%s\nreceipt=%s\nkey=%s-v2-%s-%s-%s\n' "$fingerprint" "$receipt" "$KIND" "$RUNNER_OS" "$SLUG" "$fingerprint" >> "$GITHUB_OUTPUT"
       - id: restored
         uses: actions/cache/restore@v6
         with:
@@ -156,6 +157,7 @@ jobs:
 
   browser:
     name: browser ${{ matrix.slug }}
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -187,9 +189,8 @@ jobs:
           set -euo pipefail
           answer=$(pnpm -s cli test-fingerprint "$PACKAGE" --json)
           fingerprint=$(jq -er '.data.fingerprint | select(test("^[0-9a-f]{64}$"))' <<< "$answer")
-          inputs=$(jq -er '.data.key | select(test("^[0-9a-f]{64}$"))' <<< "$answer")
           receipt=$(jq -er '.data.receipt' <<< "$answer")
-          printf 'fingerprint=%s\nreceipt=%s\nkey=%s-v1-%s-%s-%s\n' "$fingerprint" "$receipt" "$KIND" "$RUNNER_OS" "$SLUG" "$inputs" >> "$GITHUB_OUTPUT"
+          printf 'fingerprint=%s\nreceipt=%s\nkey=%s-v2-%s-%s-%s\n' "$fingerprint" "$receipt" "$KIND" "$RUNNER_OS" "$SLUG" "$fingerprint" >> "$GITHUB_OUTPUT"
       - id: restored
         uses: actions/cache/restore@v6
         with:
@@ -227,22 +228,33 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
+      - run: touch "$RUNNER_TEMP/job-start"
       - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup
+      - id: setup
+        uses: ./.github/actions/setup
         with:
           job: lint
-      - run: pnpm all typecheck //#lint:js //#lint:css //#analyze //#formal:check --concurrency=3 --continue=dependencies-successful --summarize --log-order=stream
+      - env:
+          TASKS: ${{ github.event_name == 'push' && 'typecheck //#lint:js //#lint:css //#analyze //#formal:check' || 'typecheck //#lint:js //#lint:css' }}
+        run: pnpm all $TASKS --concurrency=3 --continue=dependencies-successful --summarize --log-order=stream
       - id: verify-emulate-qa
         name: Verify emulate coverage and QA status
         run: |
           node vibestack/spec.ts emulate status
           node vibestack/spec.ts emulate audit
           node vibestack/spec.ts qa status --summary
+      - if: >-
+          always() && steps.setup.outputs.turbo-cache-key != '' &&
+          github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        uses: ./.github/actions/turbo-cache-save
+        with:
+          key: ${{ steps.setup.outputs.turbo-cache-key }}
+          since: ${{ runner.temp }}/job-start
 
   verify:
     name: check
     needs: [vibestack-precompute-simulations]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.event_name == 'push' }}
     permissions:
       contents: read
       actions: read
@@ -348,34 +360,13 @@ jobs:
         with:
           path: ${{ steps.setup.outputs.spec-cache-path }}
           key: ${{ steps.setup.outputs.spec-cache-key }}
-      - id: prune-turbo-cache
-        if: >-
+      - if: >-
           always() && steps.setup.outputs.turbo-cache-key != '' &&
           github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-        run: |
-          [[ -d .turbo/cache ]] || exit 0
-          shopt -s nullglob
-          summaries=(.turbo/runs/*.json)
-          if (( ${#summaries[@]} )); then
-            jq -r '
-              .tasks[] | select(.cache.status == "HIT")
-              | .hash | select(type == "string" and test("^[a-f0-9]{16}$"))
-              | ".turbo/cache/\(.)" as $entry
-              | $entry + (".tar.zst", "-meta.json", "-manifest.json")
-            ' "${summaries[@]}" | xargs -r touch -c --
-          fi
-          find .turbo/cache -type f ! -newer "$RUNNER_TEMP/job-start" -delete
-          for archive in .turbo/cache/*.tar.zst; do
-            metadata="${archive%.tar.zst}-meta.json"
-            [[ -f "$archive" && -s "$archive" && -f "$metadata" && -s "$metadata" ]] || continue
-            echo "populated=true" >> "$GITHUB_OUTPUT"
-            break
-          done
-      - if: always() && steps.prune-turbo-cache.outputs.populated == 'true'
-        uses: actions/cache/save@v6
+        uses: ./.github/actions/turbo-cache-save
         with:
-          path: .turbo/cache
           key: ${{ steps.setup.outputs.turbo-cache-key }}
+          since: ${{ runner.temp }}/job-start
       - if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -413,7 +404,8 @@ jobs:
     steps:
       - env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
+          EVENT: ${{ github.event_name }}
         run: |
           for result in $RESULTS; do
-            [[ $result == success ]] || { echo "::error::A required job ended $result."; exit 1; }
+            [[ $result == success || ($EVENT != push && $result == skipped) ]] || { echo "::error::A required job ended $result."; exit 1; }
           done

@@ -68,13 +68,37 @@ module host {
       return new globalThis.Response(JSON.stringify({ name: label.name, color: label.color }), { status: 201, headers: { "content-type": "application/json" } })
     })
   }
+  interface IssueTimelineAnswer { readonly data?: { readonly repository?: { readonly issue?: { readonly timelineItems?: { readonly pageInfo?: { readonly hasNextPage?: boolean; readonly endCursor?: string | null }; readonly nodes?: ReadonlyArray<unknown> } } } } }
+  export function emptyIssueTimelinePageOnce(fake: GitHubFake): void {
+    fake.alterNext(/^POST \/graphql$/u, async (response) => {
+      const body = await response.clone().json() as IssueTimelineAnswer
+      if (body.data?.repository?.issue?.timelineItems === undefined) { emptyIssueTimelinePageOnce(fake); return response }
+      return new globalThis.Response(JSON.stringify({ data: { repository: { issue: { timelineItems: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } } } }), { status: 200, headers: { "content-type": "application/json" } })
+    })
+  }
+  export function sameCursorIssueTimelinePageOnce(fake: GitHubFake): void {
+    fake.alterNext(/^POST \/graphql$/u, async (response) => {
+      const body = await response.clone().json() as IssueTimelineAnswer
+      const timeline = body.data?.repository?.issue?.timelineItems
+      if (timeline === undefined) { sameCursorIssueTimelinePageOnce(fake); return response }
+      const endCursor = timeline.pageInfo?.endCursor
+      const nodes = timeline.nodes ?? []
+      if (typeof endCursor !== "string") return response
+      const decoded = Buffer.from(endCursor, "base64").toString("utf8")
+      const index = Number(decoded.replace("cursor:", ""))
+      if (!Number.isInteger(index)) return response
+      const sameCursor = Buffer.from(`cursor:${index - nodes.length}`).toString("base64")
+      return new globalThis.Response(JSON.stringify({ data: { repository: { issue: { timelineItems: { pageInfo: { hasNextPage: false, endCursor: sameCursor }, nodes } } } } }), { status: 200, headers: { "content-type": "application/json" } })
+    })
+  }
 }
-import { type Wire, handlerOf, keepLabelCreatedOnce } from host
+import { type Wire, handlerOf, keepLabelCreatedOnce, emptyIssueTimelinePageOnce, sameCursorIssueTimelinePageOnce } from host
 
 interface Fees extends Wire {
   readonly db: D1Database
   readonly clock: ReturnType<typeof settableClock>
   readonly sent: Job[]
+  overlap: (void!!) | undefined
   mode: "FeeOff" | "FeeDryRun" | "FeeLive"
   manifest: string
   paused: boolean
@@ -132,7 +156,14 @@ function servicesOf(fees: Fees, token: string) {
     Layer.succeed(SubmissionFeeSetting, { since: () => Effect.sync(() => fees.manifest === settingOn(true) ? since : null) }),
     Layer.succeed(IntakePause, { paused: () => Effect.sync(() => fees.paused) }),
     Layer.succeed(SubmissionFeeMode, { get mode() { return fees.mode } }),
-    Layer.succeed(JobQueue, { send: (job: Job) => Effect.sync(() => { fees.sent.push(job) }) }),
+    Layer.succeed(JobQueue, {
+      send: (job: Job) => Effect.flatMap(Effect.sync(() => {
+        fees.sent.push(job)
+        const overlap = fees.overlap
+        fees.overlap = undefined
+        return overlap
+      }), (overlap) => overlap ?? Effect.void),
+    }),
   )
   const http = Layer.provide(FetchHttpClient.layer, Layer.succeed(FetchHttpClient.Fetch, asFetch(handlerOf(() => fees))))
   const githubLayer = Layer.provide(github({ authority: fees.fake.authority, token: Redacted.make(token), userAgent: "slopbot-fee-journeys" }), http)
@@ -162,7 +193,7 @@ const World = Layer.effect(FeeWorld, effect {
     return seeded
   })
   const clock = settableClock(t0)
-  const fees: Fees = { fake, db, clock, sent: [], mode: "FeeLive", manifest: settingOn(true), paused: false, failLabels: false, unreadLink: false, reports: new Map() }
+  const fees: Fees = { fake, db, clock, sent: [], overlap: undefined, mode: "FeeLive", manifest: settingOn(true), paused: false, failLabels: false, unreadLink: false, reports: new Map() }
   const token = try Effect.try(() => fake.tokens.installation(installationId))
   return { fees, services: servicesOf(fees, token) }
 })
@@ -196,6 +227,23 @@ effect function wantedIssue(labelledAt: number) {
     world.record(issue, "labeled", world.account("ada"), { label: { name: "slop-wanted" } })
     const event = issue.timeline[issue.timeline.length - 1]
     issue.timeline[issue.timeline.length - 1] = { ...event, createdAt: iso(labelledAt) }
+    return number
+  })
+}
+
+effect function busyIssue(events: ReadonlyArray<{ readonly event: string, readonly label: string, readonly at: number }>, fullName: string = repo, requested: number | undefined = undefined) {
+  const { fees } = try FeeWorld
+  const world = fees.fake.world
+  return try Effect.try(() => {
+    const number = world.addIssue({ repo: fullName, author: "ada", title: "Busy wanted issue", number: requested })
+    const issue = world.item(fullName, number)
+    world.addLabel(fullName, { name: "slop-wanted" })
+    world.addLabel(fullName, { name: "triage" })
+    for (const entry of events) {
+      world.record(issue, entry.event, world.account("ada"), { label: { name: entry.label } })
+      const recorded = issue.timeline[issue.timeline.length - 1]
+      if (recorded !== undefined) issue.timeline[issue.timeline.length - 1] = { ...recorded, createdAt: iso(entry.at) }
+    }
     return number
   })
 }
@@ -521,6 +569,58 @@ layer(World, { timeout: "240 seconds" })((it) => {
     })
   })
 
+  it.effect('Wanted work on an issue with more than a hundred label events before the opening is still invited work, and a wanted label removed past the hundredth event no longer invites (spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row")', () => effect {
+    const wantedAt = t0 - day
+    const filler = Array.from({ length: 100 }, (_, index) => ({ event: "labeled", label: "triage", at: wantedAt - (100 - index) * 1000 }))
+    const busy = try busyIssue([...filler, { event: "labeled", label: "slop-wanted", at: wantedAt }])
+    const removed = try busyIssue([{ event: "labeled", label: "slop-wanted", at: wantedAt - 101 * 1000 }, ...filler, { event: "unlabeled", label: "slop-wanted", at: wantedAt }])
+    const { fees } = try FeeWorld
+    try Effect.try(() => { if (fees.fake.world.findRepo("ada/other") === undefined) fees.fake.world.addRepo({ id: 8402, owner: "ada", name: "other" }) })
+    const cross = try busyIssue([...filler, { event: "labeled", label: "slop-wanted", at: wantedAt }], "ada/other", 999)
+    const invited = try opened("Wanted work on a busy issue", t0 - 1000, `Closes #${busy}`)
+    const uninvited = try opened("Wanted label removed on a busy issue", t0 - 1000, `Closes #${removed}`)
+    const besideCross = try opened("Wanted work beside a busy issue in another repository", t0 - 1000, `Closes ada/other#${cross} Closes #${busy}`)
+    const crossOnly = try opened("Only a busy issue in another repository", t0 - 1000, `Closes ada/other#${cross}`)
+    for (const number of [invited, uninvited, besideCross, crossOnly]) try gated(number, t0)
+    for (const number of [invited, uninvited, besideCross, crossOnly]) try paidBy(number, t0 + 1000)
+    for (const number of [invited, uninvited, besideCross, crossOnly]) try refreshed(number, t0 + 3000)
+    for (const number of [invited, uninvited, besideCross, crossOnly]) try closed(number, t0 + 4000, false)
+    for (const number of [invited, uninvited, besideCross, crossOnly]) try refreshed(number, t0 + 4000 + 7 * day)
+    try same({
+      invited: { item: (try seen(invited)).item?.outcome ?? null, gate: (try gateOf(invited))?.reason ?? null },
+      uninvited: { item: (try seen(uninvited)).item?.outcome ?? null, gate: (try gateOf(uninvited))?.reason ?? null },
+      besideCross: { item: (try seen(besideCross)).item?.outcome ?? null, gate: (try gateOf(besideCross))?.reason ?? null },
+      crossOnly: { item: (try seen(crossOnly)).item?.outcome ?? null, gate: (try gateOf(crossOnly))?.reason ?? null },
+    }, {
+      invited: { item: "refund_due", gate: "refund_due: wanted" },
+      uninvited: { item: "kept_due", gate: "kept_due: closed" },
+      besideCross: { item: "refund_due", gate: "refund_due: wanted" },
+      crossOnly: { item: "kept_due", gate: "kept_due: closed" },
+    })
+  })
+  it.effect('An empty trailing label-event page and a final page repeating the cursor still decide the wanted link from the events read (spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row")', () => effect {
+    const wantedAt = t0 - day
+    const filler = Array.from({ length: 100 }, (_, index) => ({ event: "labeled", label: "triage", at: wantedAt - (100 - index) * 1000 }))
+    const busy = try busyIssue([...filler, { event: "labeled", label: "slop-wanted", at: wantedAt }])
+    const empty = try opened("Wanted link with an empty trailing label page", t0 - 1000, `Closes #${busy}`)
+    const repeated = try opened("Wanted link with a final label page repeating the cursor", t0 - 1000, `Closes #${busy}`)
+    for (const number of [empty, repeated]) try gated(number, t0)
+    for (const number of [empty, repeated]) try paidBy(number, t0 + 1000)
+    for (const number of [empty, repeated]) try refreshed(number, t0 + 3000)
+    for (const number of [empty, repeated]) try closed(number, t0 + 4000, false)
+    const { fees } = try FeeWorld
+    try Effect.try(() => emptyIssueTimelinePageOnce(fees.fake))
+    try refreshed(empty, t0 + 4000 + 7 * day)
+    try Effect.try(() => sameCursorIssueTimelinePageOnce(fees.fake))
+    try refreshed(repeated, t0 + 4000 + 7 * day)
+    try same({
+      empty: { item: (try seen(empty)).item?.outcome ?? null, gate: (try gateOf(empty))?.reason ?? null },
+      repeated: { item: (try seen(repeated)).item?.outcome ?? null, gate: (try gateOf(repeated))?.reason ?? null },
+    }, {
+      empty: { item: "kept_due", gate: "kept_due: closed" },
+      repeated: { item: "refund_due", gate: "refund_due: wanted" },
+    })
+  })
   it.effect('A pull request that names an open Slop wanted item of its own project and repository is invited work, and an item of another repository or project, one added after the opening, one done or withdrawn before it, or a number that names no item is not (spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row"; spec/backend/wantedItems.md, "The public list serves a project\'s open items, newest first, at most 50")', () => effect {
     const { fees } = try FeeWorld
     const item = (owner: string, number: number, repository: string, createdAt: number, finish: { readonly state: "done" | "withdrawn"; readonly at: number } | null) =>
@@ -877,6 +977,40 @@ layer(World, { timeout: "240 seconds" })((it) => {
       cover: { state: "clear" },
       deposit: { outcome: "refund_due", outcome_reason: "withdrawn" },
       leftAlone: { n: standingCoverBatch },
+    })
+  })
+  it.effect('A run that overlaps another queues each due check once: the claim takes only the gate as the run read it, so a gate the other run claimed in between is not sent again (spec/slopbot/submissionFeeGate.md, "Due checks are claimed before they are sent, 20 every five minutes")', () => effect {
+    const { fees, services } = try FeeWorld
+    const tRun = Date.parse("2027-03-10T00:00:00.000Z")
+    const overlapRepository = repositoryId + 5
+    const gateInsert = `INSERT INTO slopbot_fee_gates (repository_id, pull_number, installation_id, owner, repo, state, reason, comment_id, updated_at, next_check_at)
+      VALUES (?, ?, ?, 'ada', 'overlap', 'asked', 'fee-needed', ?, ?, NULL)`
+    const itemInsert = `INSERT INTO submission_fee_items (repository_id, pull_number, project_id, item, stable_minor, asked_at, paid_at, paid_network, paid_deposit_id)
+      VALUES (?, ?, ?, ?, '2000000', '2027-03-01T00:00:00.000Z', '2027-03-09T00:00:00.000Z', 'base-mainnet', ?)`
+    try Effect.promise(() => fees.db.batch([
+      fees.db.prepare("DELETE FROM slopbot_fee_gates").bind(),
+      ...[1, 2].flatMap((number) => [
+        fees.db.prepare(gateInsert).bind(overlapRepository, number, installationId, 7000 + number, `2027-03-0${number}T00:00:00.000Z`),
+        fees.db.prepare(itemInsert).bind(overlapRepository, number, projectId, `0x${`${overlapRepository}${number}`.padStart(64, "0")}`, number),
+      ]),
+    ]))
+    const checksOf = (jobs: ReadonlyArray<Job>) => jobs.filter((job) => job.kind === "submission_fee" && job.repositoryId === overlapRepository).map((job) => job.number)
+    fees.sent.length = 0
+    const overlapping: Job[] = []
+    fees.overlap = Effect.orDie(effect {
+      provide services {
+        try dispatchFeeChecks()
+      }
+      overlapping.push(...fees.sent.slice(1))
+    })
+    const first = try at(tRun, dispatchFeeChecks())
+    const queued = checksOf(fees.sent)
+    const claimed = (try Effect.promise(() => fees.db.prepare("SELECT pull_number, next_check_at FROM slopbot_fee_gates WHERE repository_id = ? ORDER BY pull_number").bind(overlapRepository).all())).results
+    try same({ overlapQueued: checksOf(overlapping), queued, first, claimed }, {
+      overlapQueued: [2],
+      queued: [1, 2],
+      first: 1,
+      claimed: [1, 2].map((number) => ({ pull_number: number, next_check_at: iso(tRun + 10 * 60_000) })),
     })
   })
 })

@@ -20175,7 +20175,7 @@
     },
     {
       "path": "spec/points/journal.md",
-      "sha256": "fd06cce274a26b3cca96c0e90d45229331ba8384a25d6a71c4dd7642227b4822",
+      "sha256": "392152d350d238f606669fcac923989fd61b51f0483bcfecc7493b80cdc0af28",
       "module": "points__journal",
       "stories": [
         {
@@ -20420,7 +20420,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A later assessment that reaches an October-protected source holds the overlapping work and records each hold",
-          "line": 798,
+          "line": 804,
           "definitions": [
             "octoberOriginalContributorReason",
             "octoberReviewedAcceptedLinesReason",
@@ -20453,7 +20453,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / An owner-reviewed duplicate retirement zeroes the October pool it covers",
-          "line": 887,
+          "line": 893,
           "definitions": [
             "canRetireDuplicate",
             "retireDuplicate",
@@ -20462,7 +20462,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / An owner-reviewed recipient correction redivides the October pool it covers",
-          "line": 917,
+          "line": 923,
           "definitions": [
             "canCorrectRecipients",
             "correctRecipients",
@@ -20471,7 +20471,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Payout recognition is appended once per recipient, project and cycle",
-          "line": 949,
+          "line": 955,
           "definitions": [
             "recognitionKey",
             "recognizedIn",
@@ -20485,7 +20485,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / A frozen reward period, a removed PR and a ban never rewrite recorded Points",
-          "line": 986,
+          "line": 992,
           "definitions": [
             "canFreeze",
             "freeze",
@@ -20501,7 +20501,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / History is append-only, chained and never moves an occurrence time",
-          "line": 1014,
+          "line": 1020,
           "definitions": [
             "stepAppendOnly",
             "chainsTo",
@@ -20514,7 +20514,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Public totals are views of the latest revisions, with penalties bounded by the month's credit",
-          "line": 1048,
+          "line": 1054,
           "definitions": [
             "isLatest",
             "shareOf",
@@ -20542,7 +20542,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Credited, corrected, penalized, recognized and frozen states are reachable",
-          "line": 1114,
+          "line": 1120,
           "definitions": [
             "sometimesUnitCredited",
             "sometimesRescored",
@@ -20566,7 +20566,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Simulation samples bind matching and mismatched evidence",
-          "line": 1140,
+          "line": 1146,
           "definitions": [
             "gValues",
             "unitValues",
@@ -20692,20 +20692,24 @@
           "line": 447
         },
         {
-          "target": "./reviewedHistory.md",
-          "line": 889
+          "target": "./reverts.md",
+          "line": 687
         },
         {
           "target": "./reviewedHistory.md",
-          "line": 919
+          "line": 895
+        },
+        {
+          "target": "./reviewedHistory.md",
+          "line": 925
         },
         {
           "target": "./payoutRecognition.md",
-          "line": 951
+          "line": 957
         },
         {
           "target": "./allocation.md",
-          "line": 957
+          "line": 963
         }
       ]
     },
@@ -22134,6 +22138,80 @@
       ]
     },
     {
+      "path": "spec/points/reverts.md",
+      "sha256": "2bf449e2629703255a72e9abef399e531f8d70630482254ddca97bdebfcab322",
+      "module": "points__reverts",
+      "stories": [
+        {
+          "heading": "Story: Take back credit for a merge that a later merge reverts",
+          "line": 36
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Take back credit for a merge that a later merge reverts / A revert names an earlier merged pull request of its own repository by its title and a Reverts reference",
+          "line": 43,
+          "definitions": [
+            "RevertPull",
+            "noFixes",
+            "isRevert",
+            "reverts",
+            "lawRevertNeedsTitle",
+            "lawRevertOnlyEarlier",
+            "rValues",
+            "tValues"
+          ]
+        },
+        {
+          "heading": "Story: Take back credit for a merge that a later merge reverts / A merge that an effective revert reverts is reverted, and a revert of a revert restores it",
+          "line": 66,
+          "definitions": [
+            "revertedNumbers",
+            "noPulls",
+            "revertOf",
+            "lawRevertedByALaterRevert",
+            "lawRevertOfRevertRestores",
+            "lawEarlierMergeRevertsNothingLater",
+            "latestFirstValues"
+          ]
+        },
+        {
+          "heading": "Story: Take back credit for a merge that a later merge reverts / A reverted merge and every revert earn no merge credit",
+          "line": 95,
+          "definitions": [
+            "mergeCredited",
+            "lawRevertNeverCredited",
+            "lawRevertedNeverCredited",
+            "pValues"
+          ]
+        },
+        {
+          "heading": "Story: Take back credit for a merge that a later merge reverts / A revert never rewrites a frozen month; it flags the reverted merge for its owner",
+          "line": 107,
+          "definitions": [
+            "RevertEffect",
+            "revertEffect",
+            "lawFrozenNeverZeroed",
+            "lawOpenRevertZeroes"
+          ]
+        },
+        {
+          "heading": "Story: Take back credit for a merge that a later merge reverts / A later fix only flags the earlier merge and never changes credit",
+          "line": 121,
+          "definitions": [
+            "fixes",
+            "laterFixedBy",
+            "lawFixNeverChangesCredit",
+            "lawFixOnlyEarlier",
+            "fValues",
+            "pullsValues"
+          ]
+        }
+      ],
+      "imports": [],
+      "references": []
+    },
+    {
       "path": "spec/points/reviewedHistory.md",
       "sha256": "23ec0a3d39fc57b093de66617c3cbb55f6dca14419ebf7dc7bcfbbb9765ac0c8",
       "module": "points__reviewedHistory",
@@ -22634,18 +22712,18 @@
     },
     {
       "path": "spec/points/scoringPolicy.md",
-      "sha256": "3d8a0aab17f19775acf8e4d853dc307871b71e38a627bd56a8e98a92df22a320",
+      "sha256": "ba2849b124f2858f79c6d9b1f1c30c2c7fac18fa65fa60baaa602e76c556c6df",
       "module": "points__scoringPolicy",
       "stories": [
         {
           "heading": "Story: Score each accepted source under the policy of its acceptance time",
-          "line": 28
+          "line": 30
         }
       ],
       "rules": [
         {
           "heading": "Story: Score each accepted source under the policy of its acceptance time / The acceptance instant selects the policy",
-          "line": 30,
+          "line": 32,
           "definitions": [
             "Policy",
             "policyFor",
@@ -22655,7 +22733,7 @@
         },
         {
           "heading": "Story: Score each accepted source under the policy of its acceptance time / A scored source records its provenance and keeps the 10-Point minimum",
-          "line": 47,
+          "line": 49,
           "definitions": [
             "Provenance",
             "AssessmentSource",
@@ -22677,7 +22755,7 @@
         },
         {
           "heading": "Story: Score each accepted source under the policy of its acceptance time / A November assessment needs a paid API receipt; a historical one needs a subscription declaration",
-          "line": 81,
+          "line": 83,
           "definitions": [
             "validAssessment",
             "canAssess",
@@ -22686,7 +22764,7 @@
         },
         {
           "heading": "Story: Score each accepted source under the policy of its acceptance time / A released historical import applies the current band to eligible unpaid work",
-          "line": 103,
+          "line": 105,
           "definitions": [
             "Release",
             "canApplyHistorical",
@@ -22696,7 +22774,7 @@
         },
         {
           "heading": "Story: Score each accepted source under the policy of its acceptance time / A valid ratification takes precedence and a later assessment cannot replace it",
-          "line": 119,
+          "line": 121,
           "definitions": [
             "currentAuthority",
             "canRatify",
@@ -22722,7 +22800,7 @@
         },
         {
           "heading": "Story: Score each accepted source under the policy of its acceptance time / A joint member that a sibling's ratification withholds keeps the accepted-merge minimum",
-          "line": 163,
+          "line": 165,
           "definitions": [
             "JointMembership",
             "withheldMember",
@@ -22739,7 +22817,7 @@
         },
         {
           "heading": "Story: Score each accepted source under the policy of its acceptance time / Simulation samples include receipts, declarations, stale heads and held imports",
-          "line": 205,
+          "line": 207,
           "definitions": [
             "legacyPointsValues",
             "srcValues",
@@ -22758,20 +22836,24 @@
       ],
       "references": [
         {
-          "target": "../slopbot/valueInference.md",
-          "line": 18
+          "target": "./reverts.md",
+          "line": 13
         },
         {
-          "target": "../backend/projects.md",
+          "target": "../slopbot/valueInference.md",
           "line": 20
         },
         {
+          "target": "../backend/projects.md",
+          "line": 22
+        },
+        {
           "target": "./periods.md",
-          "line": 24
+          "line": 26
         },
         {
           "target": "./journal.md",
-          "line": 24
+          "line": 26
         }
       ]
     },
@@ -38027,7 +38109,7 @@
     },
     {
       "path": "spec/slopbot/submissionFeeGate.md",
-      "sha256": "a6326403534d38e983d1116da1ccd8d190aa2ddb6207c28b20e4b90fce71b7b5",
+      "sha256": "4ef2a43f15b639dfea121bf833b6b6a705139b72e36b863c16eb30a9c65a299d",
       "module": "slopbot__submissionFeeGate",
       "stories": [
         {
@@ -38669,7 +38751,7 @@
     },
     {
       "path": "spec/slopbot/valueInference.md",
-      "sha256": "d914a28579f6ca3fa09177caaeddcf0c8e730666871117f5210aa765f3676e7c",
+      "sha256": "880bb9de305ed26e3ec8bbc18afac08fe8bb4f028601007ec29921853b5dfc62",
       "module": "slopbot__valueInference",
       "stories": [
         {
@@ -38682,11 +38764,11 @@
         },
         {
           "heading": "Story: Retain only a proposal the collected evidence supports",
-          "line": 298
+          "line": 308
         },
         {
           "heading": "Story: Publish under the current exact authority",
-          "line": 456
+          "line": 466
         }
       ],
       "rules": [
@@ -38785,7 +38867,7 @@
         },
         {
           "heading": "Story: Hold paid attempts until exact usage reconciles / Usage precedes retained output and explicit completion",
-          "line": 238,
+          "line": 248,
           "definitions": [
             "canSaveUsage",
             "saveUsage",
@@ -38803,7 +38885,7 @@
         },
         {
           "heading": "Story: Retain only a proposal the collected evidence supports / A proposal is retained only with an allowed band, review bands only for eligible reviews, and citations found in the collected evidence",
-          "line": 304,
+          "line": 314,
           "definitions": [
             "ProposalStatus",
             "ProposalTier",
@@ -38850,7 +38932,7 @@
         },
         {
           "heading": "Story: Publish under the current exact authority / A retained inference survives stale publication without another charge",
-          "line": 458,
+          "line": 468,
           "definitions": [
             "canCaptureFence",
             "captureFence",
@@ -38930,27 +39012,27 @@
         },
         {
           "target": "./spendAlerts.md",
-          "line": 151
+          "line": 161
         },
         {
           "target": "./spendAlerts.md",
-          "line": 248
+          "line": 258
         },
         {
           "target": "./assessmentInbox.md",
-          "line": 256
+          "line": 266
         },
         {
           "target": "./workUnits.md",
-          "line": 313
+          "line": 323
         },
         {
           "target": "../points/allocation.md",
-          "line": 331
+          "line": 341
         },
         {
           "target": "./workUnits.md",
-          "line": 338
+          "line": 348
         }
       ]
     },

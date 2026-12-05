@@ -1,4 +1,4 @@
-// spec/points/payoutRecognition.md, "A finalized ordinary monthly vault payment earns recognition once per recipient, project and month"; spec/points/recovery.md, "Recovery requires both verified public copies from the requested environment"; spec/points/recovery.md, "Bootstrap starts an empty journal only when no public copy exists"; spec/points/publication.md, "A publisher stages a candidate without changing what readers see"; spec/points/publication.md, "Refusal and interruption leave the public history untouched"; spec/points/historicalImport.md, "Each import has its own hold and published rules stay prior until a release"; spec/points/publication.md, "An admissible candidate preserves every public record in exact order"; spec/points/protectedMonths.md, "A candidate holds every new revision that would change a protected project month"; spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch"
+// spec/points/payoutRecognition.md, "A finalized ordinary monthly vault payment earns recognition once per recipient, project and month"; spec/points/recovery.md, "Recovery requires both verified public copies from the requested environment"; spec/points/recovery.md, "Bootstrap starts an empty journal only when no public copy exists"; spec/points/publication.md, "A publisher stages a candidate without changing what readers see"; spec/points/publication.md, "Refusal and interruption leave the public history untouched"; spec/points/historicalImport.md, "Each import has its own hold and published rules stay prior until a release"; spec/points/publication.md, "An admissible candidate preserves every public record in exact order"; spec/points/protectedMonths.md, "A candidate holds every new revision that would change a protected project month"; spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch"; spec/points/reverts.md, "A revert never rewrites a frozen month; it flags the reverted merge for its owner"
 import { isoNow } from "@repo/platform/clock"
 import { d1Http, registryDatabases } from "@repo/platform/d1Http"
 import { journalText } from "../kernels/records/canonical.ts"
@@ -7,7 +7,7 @@ import { type Store, finish, openStore } from "../journal/ledger.vibe"
 import { repositoriesOf, readSnapshots } from "../journal/build.vibe"
 import { reconcilePenalties } from "../journal/penalties.vibe"
 import { applyRetainedReviews } from "../journal/retained.vibe"
-import { applySnapshots } from "../journal/snapshot.vibe"
+import { applySnapshots, revertFlags } from "../journal/snapshot.vibe"
 import { recognizePayouts } from "../payoutRecognition/awards.vibe"
 import { loadVaultPayouts } from "../payoutRecognition/vault.vibe"
 import { evaluationInputs } from "../evaluations/check.vibe"
@@ -174,11 +174,12 @@ interface Holding {
   readonly known: ReadonlySet<string>
   readonly protection: Protection
   readonly groups: ReviewedMergeGroups
+  readonly revertFlags: ReadonlyMap<string, string>
 }
 
 effect function heldIn(store: Store, holding: Holding | null) {
   if (holding === null) return 0
-  return try holdProtected(store, holding.known, holding.protection, holding.groups)
+  return try holdProtected(store, holding.known, holding.protection, holding.groups, holding.revertFlags)
 }
 
 effect function build(args: ReadonlyArray<string>) {
@@ -194,7 +195,7 @@ effect function build(args: ReadonlyArray<string>) {
   const snapshots = try readSnapshots(try snapshotTexts(parsed.directory), registry, parsed.freshSnapshot)
   let holding: Holding | null = null
   if (published !== null || parsed.freshSnapshot !== undefined) {
-    holding = { known: new Set(store.revisions.map((revision) => revision.id)), protection: try resolveProtection(try committedMonths(), try protectionEnvironment(), origin), groups: reviewedMergeGroups(snapshots, repositories) }
+    holding = { known: new Set(store.revisions.map((revision) => revision.id)), protection: try resolveProtection(try committedMonths(), try protectionEnvironment(), origin), groups: reviewedMergeGroups(snapshots, repositories), revertFlags: revertFlags(snapshots) }
   }
   try applySnapshots(store, repositories, snapshots, recordedAt, parsed.freshSnapshot)
   const heldAfterSnapshots = try heldIn(store, holding)

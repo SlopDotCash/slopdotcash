@@ -178,7 +178,7 @@ effect function ask(path: string, options: { readonly method?: string; readonly 
   const response = try promise(() => site.fetch(request as unknown as globalThis.Request, { SLOP_DB: db, ASSETS: assets }, context))
   const text = try promise(() => response.text())
   const body: unknown = text === "" ? null : try orDie(Effect.try(() => JSON.parse(text) as unknown))
-  return { status: response.status, cache: response.headers.get("cache-control"), text, body }
+  return { status: response.status, allow: response.headers.get("allow"), cache: response.headers.get("cache-control"), text, body }
 }
 
 interface Binding { readonly name: string; readonly type: string; readonly text?: string; readonly id?: string }
@@ -429,6 +429,8 @@ layer(Layer.merge(Started, NodeServices.layer), { excludeTestServices: true, tim
     try (try D1).batch(rows.map(seeded))
     try signedUp([admin, member], { joinedAt: "2026-11-01T00:00:00.000Z", tokenOf })
     const posted = try ask(feeConversionsPath, { method: "POST", as: admin })
+    const patched = try ask(feeConversionsPath, { method: "PATCH", as: admin })
+    const options = try ask(feeConversionsPath, { method: "OPTIONS", as: admin })
     const anonymous = try ask(feeConversionsPath)
     const forbidden = try ask(feeConversionsPath, { as: member })
     const report = try ask(feeConversionsPath, { as: admin })
@@ -450,14 +452,18 @@ layer(Layer.merge(Started, NodeServices.layer), { excludeTestServices: true, tim
     const [old, , fresh, bridge, buyback, dry, claimLive, claimSent, claimDry] = rows
     if (old === undefined || fresh === undefined || bridge === undefined || buyback === undefined || dry === undefined || claimLive === undefined || claimSent === undefined || claimDry === undefined) return try die(new Error("seed rows missing"))
     try same({
-      posted: [posted.status, posted.body, posted.cache],
+      posted: [posted.status, posted.allow, posted.body, posted.cache],
+      patched: [patched.status, patched.allow, patched.body, patched.cache],
+      options: [options.status, options.allow, options.body, options.cache],
       anonymous: [anonymous.status, anonymous.body, anonymous.cache],
       forbidden: [forbidden.status, forbidden.body, forbidden.cache],
       report: [report.status, report.cache, report.body],
       secret: report.text.includes("SIGNED-SECRET"),
       quote: report.text.includes("PRIVATE-QUOTE"),
     }, {
-      posted: [405, { error: "method_not_allowed" }, "private, no-store"],
+      posted: [405, "GET, HEAD", { error: "method_not_allowed" }, "private, no-store"],
+      patched: [405, "GET, HEAD", { error: "method_not_allowed" }, "private, no-store"],
+      options: [405, "GET, HEAD", { error: "method_not_allowed" }, "private, no-store"],
       anonymous: [401, { error: "unauthorized", message: "Sign in with GitHub" }, "private, no-store"],
       forbidden: [403, { error: "forbidden", message: "Admin access is required" }, "private, no-store"],
       report: [200, "private, no-store", {

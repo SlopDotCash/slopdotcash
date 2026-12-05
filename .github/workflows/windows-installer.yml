@@ -1,7 +1,7 @@
 name: Windows installer contract
 
 on:
-  pull_request:
+  push:
     branches: [develop, staging, main]
     paths:
       - ".github/workflows/windows-installer.yml"
@@ -18,8 +18,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-installer-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: windows-installer-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   CI: "true"

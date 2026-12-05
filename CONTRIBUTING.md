@@ -462,15 +462,18 @@ configured scopes are in `knip.config.js`, `.madgerc`, `.jscpd.json` and
 
 | When | Runs |
 |---|---|
-| Configured pull request and push triggers for `develop`, `staging` and `main` | In parallel jobs: each workspace package's tests, each package's browser tests (the frontend's four slowest files each in a job of its own, and one job for the rest), types with ESLint, Stylelint, Knip, Madge, jscpd and the formal inventory, and the offline `workerd` deploy tests; and every check, as `pnpm all check --only`, in a job that builds beside the tests, waits for them, and stops if one failed rather than run its tests again. A merge queue's `merge_group` runs the same jobs |
-| Native contract checks | Forge formatting and size checks and a separate reproducible Solana artifact build; the check's tests stage runs the Foundry tests, SMT checks and locked Cargo tests |
+| Pull requests to `develop`, `staging` and `main`, and merge-queue runs | The minimum, in parallel jobs: each workspace package's tests, skipped when their fingerprint already passed, and types with ESLint and Stylelint; `ci passed` needs only these |
+| Pushes to `develop`, `staging` and `main`, each push in a run of its own | Everything: the package tests; each package's browser tests (the frontend's four slowest files each in a job of its own, and one job for the rest); types, ESLint, Stylelint, Knip, Madge, jscpd and the formal inventory; the offline `workerd` deploy tests; and every check, as `pnpm all check --only`, in a job that builds beside the tests, waits for them, and stops if one failed rather than run its tests again. A merge that breaks one of these shows in its own push run |
+| Native contract checks | Forge formatting and size checks on pull requests and pushes; the reproducible Solana artifact build on pushes and nightly, and the Windows installer journey on pushes; the check's tests stage runs the Foundry tests, SMT checks and locked Cargo tests |
 | Nightly on the default branch | `pnpm all check --continue -- --nightly` runs every check fresh under the fixed nightly profile |
 
 Each row's budget is in [Seeds and budgets](#seeds-and-budgets). A package's tests or browser tests run only when
 `pnpm cli test-fingerprint <package>`, the fingerprint of what they read (`vibestack/util.ts`, `testInputs`), has no
-passing run in the GitHub cache. The key also covers the paths a package's `package.json` lists in `testReads`: what its
-tests read that the fingerprint does not, such as a package they bundle, a contract they compile, Markdown, `spec/` or
-`.github/`; a test that starts reading such a path adds it there. A run that passes saves the receipt Vitest wrote, or for browser tests a marker, under
+passing run in the GitHub cache. Of a workspace package it depends on, the fingerprint covers what that package's
+`exports` reach: its top-level files and the directories the exports point into, so a change to the root's `formal/`,
+`migrations/` or `reference/` reruns no package's tests or drivers. It also covers the paths a package's `package.json`
+lists in `testReads`: what its tests read beyond that, such as a package they bundle, a contract they compile, Markdown,
+`spec/` or `.github/`; a test that starts reading such a path adds it there, and the check's own memo reruns it too. A run that passes saves the receipt Vitest wrote, or for browser tests a marker, under
 that fingerprint, and hands the receipts to the check, which reuses a receipt whose fingerprint matches as a pass and
 runs any other package's tests itself. The `ci passed` job fails unless every other job passed. CI continues checks whose prerequisites pass. A failing
 run keeps `test/counterexamples/` and `test/__traces__/`, where a broken
@@ -509,7 +512,7 @@ test tasks use contract inputs; the TypeScript contract harness still
 depends on generated models. Settlement and fee bundles keep their workspace
 build dependencies without compiling the native contracts. Their tests
 still build the native artifacts and track the contracts workspace inputs.
-A job restores the Turborepo results a job of its name saved, else those of the default branch's `verify` job.
+Every CI job restores the Turborepo results a job of its name saved, else those of the default branch's `verify` job, on pushes as on pull requests. The `verify` and `lint` jobs save their own on default-branch pushes, since the generation config Vibestack gives only the `verify` job makes its task hashes differ from every other job's. Each push runs on its own rather than waiting for the previous push's run, so every merge gets its own verdict.
 Pushes to one branch run one at a time. A run that has started finishes and
 shares its completed tasks through the cache, and the newest pushed commit
 replaces any run still waiting. Re-run a specific commit when you need the

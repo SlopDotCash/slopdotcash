@@ -61,6 +61,7 @@ export interface AtprotoState {
   readonly codes: Record<string, string>;
   readonly usedCodes: string[];
   readonly refreshTokens: Record<string, string>;
+  readonly accessTokens: Record<string, string>;
   readonly refusedTokens: string[];
   readonly createdRecords: AtprotoCreatedRecord[];
   issued: number;
@@ -220,6 +221,7 @@ function createInitialState(): AtprotoState {
     },
     usedCodes: [],
     refreshTokens: {},
+    accessTokens: {},
     refusedTokens: [],
     createdRecords: [],
     issued: 0,
@@ -330,13 +332,15 @@ function handlePublicApi(state: AtprotoState, req: ParsedRequest, res: ServerRes
 
 function issueToken(state: AtprotoState, sub: string, res: ServerResponse): void {
   state.issued += 1;
+  const accessToken = `access-${state.issued}`;
   const refreshToken = `refresh-${state.issued}`;
+  state.accessTokens[accessToken] = sub;
   state.refreshTokens[refreshToken] = sub;
   sendJson(
     res,
     200,
     {
-      access_token: `access-${state.issued}`,
+      access_token: accessToken,
       token_type: "DPoP",
       refresh_token: refreshToken,
       expires_in: state.lifetime,
@@ -378,7 +382,7 @@ function handleAuthServer(state: AtprotoState, req: ParsedRequest, res: ServerRe
     if (grantType === "refresh_token") {
       const refresh = asString(ownGet(req.params, "refresh_token"));
       const sub = ownGet(state.refreshTokens, refresh);
-      if (refresh && sub && refresh === `refresh-${state.issued}`) {
+      if (refresh && sub) {
         delete state.refreshTokens[refresh];
         issueToken(state, sub, res);
         return;
@@ -422,14 +426,18 @@ function handleDataServer(state: AtprotoState, req: ParsedRequest, res: ServerRe
       return;
     }
     const authorization = ownGet(req.headers, "authorization") ?? "";
-    const expected = `DPoP access-${state.issued}`;
     const token = authorization.startsWith("DPoP ") ? authorization.slice("DPoP ".length) : "";
-    if (state.issued === 0 || authorization !== expected || state.refusedTokens.includes(token)) {
+    const account = ownGet(state.accessTokens, token);
+    if (!account || state.refusedTokens.includes(token)) {
       sendJson(res, 401, { error: "InvalidToken" });
       return;
     }
     const body = asRecord(req.body);
-    const repo = asString(body?.repo) ?? atprotoDefaults.aliceDid;
+    const repo = asString(body?.repo) ?? account;
+    if (repo !== account) {
+      sendJson(res, 401, { error: "AuthenticationRequired", message: "Authentication Required" });
+      return;
+    }
     const collection = asString(body?.collection) ?? "app.bsky.feed.post";
     const uri = `at://${repo}/${collection}/3kreply${state.createdRecords.length + 1}`;
     const cid = `bafyreireply${state.createdRecords.length + 1}`;

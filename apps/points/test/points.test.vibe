@@ -6789,6 +6789,8 @@ import { seededGithub, slopbotFake } from fakes
       const unlisted = try served(binding, "/data/cycles/index.json")
       const headed = try liveDataResponse(binding, webRequest(`${origin}/data/points/0.json`, { method: "HEAD" }))
       const head = headed === undefined ? "release" : `${headed.status} ${headed.headers.get("content-length") ?? ""} ${(try promise(() => headed.text())).length}`
+      const refused = try liveDataResponse(binding, webRequest(`${origin}/data/points/0.json`, { method: "POST" }))
+      const refusedMethod = refused === undefined ? "release" : `${refused.status} ${refused.headers.get("allow") ?? ""} ${try promise(() => refused.text())}`
       const partBytes = "p".repeat(64)
       const partSha = try sha256Hex(partBytes)
       try fs.writeFileString(`${root}/part.txt`, partBytes)
@@ -6811,7 +6813,7 @@ import { seededGithub, slopbotFake } from fakes
       const concurrent = try staged(open, try written(`${root}/concurrent`, latest, "concurrent"), latest)
       const racedRun = try published(open, binding, try written(`${root}/raced`, "2026-11-29T11:00:00.000Z", "raced"), secret, concurrent)
       const raced = try served(binding, "/data/points/0.json")
-      try Effect.try(() => assert.deepStrictEqual({ before, wrongKey, noSecret, firstRun, bigSize, live, atDeployment, unchanged, weaklyUnchanged, changedTag, unlisted, head, keptPart, olderRun, afterOlder, incomplete, newerRun, newer, damaged, racedRun, raced }, {
+      try Effect.try(() => assert.deepStrictEqual({ before, wrongKey, noSecret, firstRun, bigSize, live, atDeployment, unchanged, weaklyUnchanged, changedTag, unlisted, head, refusedMethod, keptPart, olderRun, afterOlder, incomplete, newerRun, newer, damaged, racedRun, raced }, {
         before: "release",
         wrongKey: "Storing /data/leaderboard.json answered HTTP 404",
         noSecret: 404,
@@ -6824,6 +6826,7 @@ import { seededGithub, slopbotFake } from fakes
         changedTag: '200 application/json; charset=utf-8 {"marker":"first"}',
         unlisted: "release",
         head: "200 19 0",
+        refusedMethod: '405 GET, HEAD {"error":"method_not_allowed"}',
         keptPart: `200 text/plain; charset=utf-8 ${"p".repeat(64)}`,
         olderRun: "newer",
         afterOlder: '200 application/json; charset=utf-8 {"marker":"first"}',

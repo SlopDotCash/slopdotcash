@@ -339,10 +339,14 @@ function itemObj(item: Item): Obj {
   return new Obj(item.kind === "pull" ? "PullRequest" : "Issue", item);
 }
 
-const closing = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)\b/giu;
+const closing = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+(?:([\w.-]+\/[\w.-]+)#|#)(\d+)\b/giu;
+
+function closedRefs(pull: Pull): Array<{ readonly repo: string | null; readonly number: number }> {
+  return [...pull.body.matchAll(closing)].map((found) => ({ repo: found[1] ?? null, number: Number(found[2]) }));
+}
 
 function closedNumbers(pull: Pull): number[] {
-  return [...pull.body.matchAll(closing)].map((found) => Number(found[1]));
+  return closedRefs(pull).filter((ref) => ref.repo === null || ref.repo.toLowerCase() === fullName(pull.repository).toLowerCase()).map((ref) => ref.number);
 }
 
 function eventType(event: string): string {
@@ -735,8 +739,9 @@ const types: Record<string, ObjectType> = {
         reviewThreads: { type: "PullRequestReviewThreadConnection", resolve: (pull, args) => connection("PullRequestReviewThread", pull.reviewComments.map((comment) => new Obj("PullRequestReviewThread", { comment, pull })), args) },
         closingIssuesReferences: {
           type: "IssueConnection",
-          resolve: (pull, args) => connection("Issue", closedNumbers(pull).flatMap((number) => {
-            const issue = pull.repository.items.get(number);
+          resolve: (pull, args, ctx) => connection("Issue", closedRefs(pull).flatMap((ref) => {
+            const repo = ref.repo === null ? pull.repository : ctx.world.findRepo(ref.repo);
+            const issue = repo?.items.get(ref.number);
             return issue?.kind === "issue" ? [itemObj(issue)] : [];
           }), args),
         },

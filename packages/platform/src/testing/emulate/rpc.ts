@@ -1,6 +1,7 @@
 // spec/settlement/evmScan.md, "A run first authenticates the RPC chain, including for an empty page"; spec/settlement/solanaScan.md, "A fresh scan invocation verifies the selected endpoint's network"
 import { createHash } from "node:crypto";
 import type { ServerResponse } from "node:http";
+import { keccak256 } from "viem";
 import {
   type EmulatorContext,
   type EmulatorOptions,
@@ -14,6 +15,7 @@ import {
   sendBytes,
   sendJson,
 } from "vibestack/emulate";
+import { base58Decode, base64Decode, firstSignature } from "../../chain/solanaWire.ts";
 
 export type EvmChainKey = "base" | "ethereum" | "robinhood" | "base-sepolia" | "robinhood-testnet";
 export type SolanaClusterKey = "mainnet-beta" | "devnet" | "testnet" | "recovery" | "local";
@@ -148,6 +150,13 @@ function defaultEvmCallResult(data: string): string {
   return encodeAbiUint256(0n);
 }
 
+const evmQuantity = /^0x(?:0|[1-9a-fA-F][0-9a-fA-F]*)$/u;
+const evmHeadTags: ReadonlyArray<string> = ["latest", "safe", "finalized", "pending"];
+
+function evmBlockHash(chain: EvmChainState, number: bigint): string {
+  return `0x${createHash("sha256").update(`${chain.chainIdHex}:${number.toString(16)}`).digest("hex")}`;
+}
+
 function dispatchEvmCall(chain: EvmChainState, method: string, params: readonly unknown[]): { readonly result?: unknown; readonly error?: { readonly code: number; readonly message: string } } {
   switch (method) {
     case "eth_chainId":
@@ -158,19 +167,26 @@ function dispatchEvmCall(chain: EvmChainState, method: string, params: readonly 
       return { result: chain.clientVersion };
     case "eth_blockNumber":
       return { result: chain.blockNumberHex };
-    case "eth_getBlockByNumber":
+    case "eth_getBlockByNumber": {
+      const head = BigInt(chain.blockNumberHex);
+      const tag = asString(params[0]) ?? "";
+      const number = tag === "earliest" ? 0n : evmQuantity.test(tag) ? BigInt(tag) : evmHeadTags.includes(tag) ? head : undefined;
+      if (number === undefined) return { error: { code: -32602, message: `invalid block number or tag: ${tag}` } };
+      if (typeof params[1] !== "boolean") return { error: { code: -32602, message: "invalid hydrated transactions flag: expected a boolean" } };
+      if (number > head) return { result: null };
       return {
         result: {
-          number: chain.blockNumberHex,
-          hash: `0x${"1".repeat(64)}`,
-          parentHash: `0x${"0".repeat(64)}`,
+          number: `0x${number.toString(16)}`,
+          hash: evmBlockHash(chain, number),
+          parentHash: number === 0n ? `0x${"0".repeat(64)}` : evmBlockHash(chain, number - 1n),
           timestamp: "0x69310000",
           transactions: [],
         },
       };
+    }
     case "eth_getCode": {
       const address = (asString(params[0]) ?? "").toLowerCase();
-      return { result: ownGet(chain.codes, address) ?? "0x6000" };
+      return { result: ownGet(chain.codes, address) ?? "0x" };
     }
     case "eth_getBalance": {
       const address = (asString(params[0]) ?? "").toLowerCase();
@@ -190,14 +206,29 @@ function dispatchEvmCall(chain: EvmChainState, method: string, params: readonly 
       return { result: ownGet(chain.receipts, txHash) ?? null };
     }
     case "eth_sendRawTransaction": {
-      const raw = asString(params[0]) ?? "0x";
+      const raw = asString(params[0]) ?? "";
+      if (!/^0x(?:[0-9a-fA-F]{2})+$/u.test(raw)) return { error: { code: -32602, message: "invalid raw transaction" } };
       chain.sentTransactions.push(raw);
-      const txHash = `0x${createHash("sha256").update(raw).digest("hex")}`;
-      return { result: txHash };
+      return { result: keccak256(raw as `0x${string}`) };
     }
     default:
       return { error: { code: -32601, message: `Unsupported EVM method: ${method}` } };
   }
+}
+
+function signaturesPage(newestFirst: readonly unknown[], config: Record<string, unknown> | undefined): { readonly result?: unknown; readonly error?: { readonly code: number; readonly message: string } } {
+  const limit = config?.limit === undefined ? 1000 : asNumber(config.limit);
+  if (limit === undefined || !Number.isInteger(limit) || limit < 1 || limit > 1000) {
+    return { error: { code: -32602, message: "Invalid limit; max 1000" } };
+  }
+  const signatureOf = (entry: unknown) => asString(asRecord(entry)?.signature);
+  const before = asString(config?.before);
+  const until = asString(config?.until);
+  const start = before === undefined ? 0 : newestFirst.findIndex((entry) => signatureOf(entry) === before) + 1;
+  if (start === 0 && before !== undefined) return { result: [] };
+  const stop = until === undefined ? -1 : newestFirst.findIndex((entry) => signatureOf(entry) === until);
+  const end = stop === -1 ? newestFirst.length : stop;
+  return { result: newestFirst.slice(start, end).slice(0, limit) };
 }
 
 function dispatchSolanaCall(cluster: SolanaClusterState, method: string, params: readonly unknown[]): { readonly result?: unknown; readonly error?: { readonly code: number; readonly message: string } } {
@@ -221,19 +252,23 @@ function dispatchSolanaCall(cluster: SolanaClusterState, method: string, params:
       const owner = asString(params[0]) ?? "";
       return { result: { context, value: ownGet(cluster.tokenAccounts, owner) ?? [] } };
     }
-    case "getSignaturesForAddress": {
-      const address = asString(params[0]) ?? "";
-      return { result: ownGet(cluster.signatures, address) ?? [] };
-    }
+    case "getSignaturesForAddress":
+      return signaturesPage(ownGet(cluster.signatures, asString(params[0]) ?? "") ?? [], asRecord(params[1]));
     case "getTransaction": {
       const signature = asString(params[0]) ?? "";
       return { result: ownGet(cluster.transactions, signature) ?? null };
     }
     case "sendTransaction": {
       const payload = asString(params[0]) ?? "";
+      const config = asRecord(params[1] ?? {});
+      const encoding = config?.encoding ?? "base58";
+      if (config === undefined || (encoding !== "base58" && encoding !== "base64"))
+        return { error: { code: -32602, message: "unsupported encoding. Supported encodings: base58, base64" } };
+      const wire = encoding === "base64" ? base64Decode(payload) : base58Decode(payload);
+      const signature = wire === undefined ? undefined : firstSignature(wire);
+      if (signature === undefined) return { error: { code: -32602, message: "failed to deserialize transaction" } };
       cluster.sentTransactions.push(payload);
-      const sig = createHash("sha256").update(payload).digest("hex");
-      return { result: sig };
+      return { result: signature };
     }
     default:
       return { error: { code: -32601, message: `Unsupported Solana method: ${method}` } };

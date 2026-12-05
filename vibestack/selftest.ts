@@ -1409,6 +1409,44 @@ pure def alwaysValid(n: int): bool = n <= 2`);
     assert.deepEqual(changed("kit/captures/shot.json"), [true, true, false], "outside a repository nothing is ignored");
   });
 
+  test("a fingerprint reads of a workspace package that lists files only what it ships, whatever its code names, and a package's tests also read the repository paths its testReads lists", () => {
+    const workspace = scratch({
+      "package.json": "{}", "app/tsconfig.json": "{}", "app/src/main.ts": 'import "kit";\n',
+      "app/package.json": JSON.stringify({ dependencies: { kit: "workspace:*" }, testReads: ["kit/formal"] }),
+      "kit/package.json": JSON.stringify({ files: ["lib"], exports: { ".": "./src/index.ts" } }),
+      "kit/src/index.ts": 'export const read = ["formal/catalog.json", "migrations/a.json"];\n', "kit/lib/index.js": "{}", "kit/tsconfig.base.json": "{}",
+      "kit/formal/catalog.json": "{}", "kit/migrations/a.json": "{}",
+    });
+    assert.equal(spawnSync("git", ["init", "-q"], { cwd: workspace }).status, 0);
+    fs.mkdirSync(path.join(workspace, "app/node_modules"));
+    fs.symlinkSync("../../kit", path.join(workspace, "app/node_modules/kit"), "dir");
+    const app = path.join(workspace, "app");
+    const changed = changedBy(workspace, () => [testInputs(app, "normal", "tests"), testInputs(app, "normal", "driver")]);
+    const files = ["kit/src/index.ts", "kit/lib/index.js", "kit/tsconfig.base.json", "kit/formal/catalog.json", "kit/migrations/a.json"];
+    assert.deepEqual(Object.fromEntries(files.map((f) => [f, changed(f)])), {
+      "kit/src/index.ts": [true, true], "kit/lib/index.js": [true, true], "kit/tsconfig.base.json": [true, true], "kit/formal/catalog.json": [true, false], "kit/migrations/a.json": [false, false],
+    }, "a dependency that lists files ships those, its top-level files and what its exports point into, so a change elsewhere in it reruns no dependent's tests or drivers unless the tests declare they read it");
+    fs.writeFileSync(path.join(app, "package.json"), JSON.stringify({ dependencies: { kit: "workspace:*" }, testReads: ["../kit"] }));
+    assert.throws(() => testInputs(app, "normal", "tests"), /app\/package\.json: testReads names no file or directory of the repository: \.\.\/kit\./);
+  });
+
+  test("a fingerprint reads the nested files a workspace package ships when its files entry is a leading glob", () => {
+    const workspace = scratch({
+      "package.json": "{}", "app/tsconfig.json": "{}", "app/src/main.ts": 'import "kit";\n',
+      "app/package.json": JSON.stringify({ dependencies: { kit: "workspace:*" } }),
+      "kit/package.json": JSON.stringify({ files: ["*"], exports: { ".": "./index.js" } }),
+      "kit/index.js": 'import "./lib/util.js";\n', "kit/lib/util.js": "export const u = 1;\n",
+    });
+    assert.equal(spawnSync("git", ["init", "-q"], { cwd: workspace }).status, 0);
+    fs.mkdirSync(path.join(workspace, "app/node_modules"));
+    fs.symlinkSync("../../kit", path.join(workspace, "app/node_modules/kit"), "dir");
+    const app = path.join(workspace, "app");
+    const changed = changedBy(workspace, () => [testInputs(app, "normal", "tests"), testInputs(app, "normal", "driver")]);
+    assert.deepEqual(Object.fromEntries(["kit/index.js", "kit/lib/util.js"].map((f) => [f, changed(f)])), {
+      "kit/index.js": [true, true], "kit/lib/util.js": [true, true],
+    }, "a leading glob in files matches the directories at the package root, so a change to a nested file it ships reruns the dependent's tests and drivers");
+  });
+
   test("an exploration is remembered under what its page reads: its code and what that names, what a workspace package it imports or runs offers, the generated modules it imports, and no test, contract, proof, spec or tool it does not run", () => {
     const workspace = scratch({
       "app/package.json": JSON.stringify({ scripts: { dev: "vite", serve: "served-cli", copy: "cp ../shared/copied.txt ." }, dependencies: { kit: "workspace:*", served: "workspace:*" }, devDependencies: { unused: "workspace:*" } }),
