@@ -141,7 +141,7 @@ change made every Sonnet 5.5 record unreadable and stopped the collection).
 A call that asked Surplus for Claude Sonnet 5.5 still reads as the first
 step, and a result it served keeps a recognized producer, so its retained
 result is published without another charge. A missing credential
-skips its route step. A failed provider advances to its successor. A
+skips its route step, and the attempt goes on to the next one. A failed provider advances to its successor. A
 recognized Surplus spending denial skips the remaining Surplus step, which
 shares the denied budget, and asks Orbio in the same attempt; the request
 waits as a provider budget block only when Orbio has no key or serves no
