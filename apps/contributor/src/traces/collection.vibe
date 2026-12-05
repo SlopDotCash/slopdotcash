@@ -3,7 +3,7 @@ import { databaseTemporarilyUnavailable, first, rows, sql } from "@repo/platform
 import { handleRaw, json, methodNotAllowed, refuse } from "@repo/platform/http"
 import { traceLicencesRoute, traceLicensingRoute, traceQualificationsRoute, tracesMeRoute } from "../client/traces.vibe"
 import { TraceDoubling, TraceTermsVersion } from "./codec.vibe"
-import { shownOutcomes } from "./outcomes.vibe"
+import { lastOpenedJoin, shownOutcomes } from "./outcomes.vibe"
 import { checkedJoin, doublingSql } from "./qualification.vibe"
 
 const pageSize = 100
@@ -85,14 +85,11 @@ effect function listTraces(query: URLSearchParams, githubId: string) {
   const found = try rows(TraceListRow, sql`SELECT run.id, run.finalized_at, run.project_id, run.repository, run.provider, run.model, run.client,
       COALESCE(run.terms_version, 'private-trace-v1') AS terms_version,
       ${doublingSql} AS doubling,
-      (SELECT event.github_url FROM run_progress_events event
-        WHERE event.run_id = run.id AND event.kind = 'pull_request_opened' AND event.github_url IS NOT NULL
-        ORDER BY event.occurred_at DESC, event.id DESC LIMIT 1) AS pull_request_url,
-      (SELECT event.github_object_id FROM run_progress_events event
-        WHERE event.run_id = run.id AND event.kind = 'pull_request_opened' AND event.source = 'agent' AND event.github_object_id IS NOT NULL
-        ORDER BY event.occurred_at DESC, event.id DESC LIMIT 1) AS pull_request_node_id
+      last_opened.github_url AS pull_request_url,
+      last_opened.github_object_id AS pull_request_node_id
     FROM trace_runs run
     ${checkedJoin}
+    ${lastOpenedJoin}
     WHERE run.github_user_id = ${githubId} AND run.state = 'finalized'
       AND (${cursorAt} IS NULL OR run.finalized_at < ${cursorAt} OR (run.finalized_at = ${cursorAt} AND run.id < ${cursorRunId}))
     ORDER BY run.finalized_at DESC, run.id DESC

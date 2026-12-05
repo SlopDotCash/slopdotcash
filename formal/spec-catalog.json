@@ -7890,7 +7890,7 @@
     },
     {
       "path": "spec/contributor/traceServer.md",
-      "sha256": "2ca213221e3d90bfb69f917b8261eb147fda41ffb69f15dcecee4ff958a76db0",
+      "sha256": "b2cda0a26c8f530a1f07594aa6d9d709240c2baab6bbb93f7ad96b9f9ca19f89",
       "module": "contributor__traceServer",
       "stories": [
         {
@@ -8029,7 +8029,7 @@
         },
         {
           "heading": "Story: Keep one permanent exact trace for a run without letting a ban or race attach new bytes / A banned owner starts nothing new and a different actor changes nothing",
-          "line": 327,
+          "line": 328,
           "definitions": [
             "stepBannedAddsNothing",
             "lawOtherActorAddsNoIntent",
@@ -8039,7 +8039,7 @@
         },
         {
           "heading": "Story: Keep one permanent exact trace for a run without letting a ban or race attach new bytes / The author's own pull_request_opened event is the only closure run evidence",
-          "line": 341,
+          "line": 342,
           "definitions": [
             "recordedSkillRun",
             "consistentRun",
@@ -8061,7 +8061,7 @@
         },
         {
           "heading": "Story: Keep one permanent exact trace for a run without letting a ban or race attach new bytes / A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check",
-          "line": 374,
+          "line": 375,
           "definitions": [
             "openedNodes",
             "qualifyingTrace",
@@ -8069,8 +8069,26 @@
           ]
         },
         {
+          "heading": "Story: Keep one permanent exact trace for a run without letting a ban or race attach new bytes / A pull request's merge or close reaches the runs that opened it from GitHub, never from the agent",
+          "line": 420,
+          "definitions": [
+            "OutcomeKind",
+            "PullOutcome",
+            "noOutcome",
+            "wellFormedOutcome",
+            "outcomeRecordable",
+            "nextShown",
+            "shownOutcome",
+            "lawOnlyRuntimeRecordsOutcome",
+            "lawOtherAuthorRecordsNoOutcome",
+            "lawUnopenedNodeRecordsNoOutcome",
+            "lawMergeStaysShown",
+            "lawMergeIsShown"
+          ]
+        },
+        {
           "heading": "Story: Keep one permanent exact trace for a run without letting a ban or race attach new bytes / Simulation samples cover both actors, both keys, both digests and the boundaries",
-          "line": 419,
+          "line": 471,
           "definitions": [
             "byValues",
             "actorValues",
@@ -8091,6 +8109,8 @@
             "repositoryValues",
             "prNodeValues",
             "blobValues",
+            "oValues",
+            "shownValues",
             "weight_createRun",
             "weight_createIntent",
             "weight_beginPut",
@@ -8120,7 +8140,7 @@
         },
         {
           "target": "../points/journal.md",
-          "line": 380
+          "line": 381
         }
       ]
     },
@@ -20834,7 +20854,7 @@
     },
     {
       "path": "spec/points/modelAttribution.md",
-      "sha256": "c41bb0bec3a1f31131560513661e464b7c66ced65d4aa8babf389d49379ad766",
+      "sha256": "6390ec68e86d219df6b3910950eeb92def38405eed349b9ee1201c455d7b8e30",
       "module": "points__modelAttribution",
       "stories": [
         {
@@ -20887,7 +20907,7 @@
         },
         {
           "heading": "Story: Assess self-reported model provenance without scoring it / The 15% trace bonus counts only for work before 1 December 2026",
-          "line": 103,
+          "line": 106,
           "definitions": [
             "bonusRetiredMonth",
             "legacyTraceBonus",
@@ -20900,7 +20920,7 @@
         },
         {
           "heading": "Story: Assess self-reported model provenance without scoring it / Attribution never changes Points, rank, share or payment",
-          "line": 125,
+          "line": 128,
           "definitions": [
             "WorkItemView",
             "withAttribution",
@@ -20922,8 +20942,12 @@
           "line": 13
         },
         {
+          "target": "../contributor/traceServer.md",
+          "line": 91
+        },
+        {
           "target": "./journal.md",
-          "line": 110
+          "line": 113
         }
       ]
     },
@@ -39329,7 +39353,7 @@
     },
     {
       "path": "spec/slopbot/webhookDelivery.md",
-      "sha256": "8d5fc995cb92ab7a0c30c6e91a7afe45dd3f831ab1c145310b8ed11740faaa07",
+      "sha256": "fc366f8d0685a36a27ec5c1b9f23817fdd683461029b9977dfcf56ceb254fe02",
       "module": "slopbot__webhookDelivery",
       "stories": [
         {
@@ -39342,7 +39366,7 @@
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority",
-          "line": 232
+          "line": 239
         }
       ],
       "rules": [
@@ -39387,7 +39411,7 @@
         },
         {
           "heading": "Story: Record the delivery and make independent routing decisions / An ordinary pending receipt does not claim exclusive execution",
-          "line": 106,
+          "line": 113,
           "definitions": [
             "canClaim",
             "claim",
@@ -39398,7 +39422,7 @@
         },
         {
           "heading": "Story: Record the delivery and make independent routing decisions / Current registration determines valuation and queue scope",
-          "line": 154,
+          "line": 161,
           "definitions": [
             "validValue",
             "canInspectValue",
@@ -39411,7 +39435,7 @@
         },
         {
           "heading": "Story: Record the delivery and make independent routing decisions / An opened pull request carrying the participation footer waits 60 seconds for its receipt while the evidence switch is on",
-          "line": 205,
+          "line": 212,
           "definitions": [
             "receiptDelaySeconds",
             "queueDelaySeconds",
@@ -39421,7 +39445,7 @@
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority / An accepted reopen pins exact source before sending",
-          "line": 234,
+          "line": 241,
           "definitions": [
             "validReopen",
             "canBindReopen",
@@ -39437,7 +39461,7 @@
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority / A downstream reopen decision rechecks the exact retained source",
-          "line": 284,
+          "line": 291,
           "definitions": [
             "reopenDecision",
             "canConfirmReopen",
@@ -39492,12 +39516,16 @@
       ],
       "references": [
         {
+          "target": "../contributor/traceServer.md#a-pull-requests-merge-or-close-reaches-the-runs-that-opened-it-from-github-never-from-the-agent",
+          "line": 109
+        },
+        {
           "target": "./installation.md",
-          "line": 114
+          "line": 121
         },
         {
           "target": "./jobQueue.md",
-          "line": 395
+          "line": 402
         }
       ]
     },
