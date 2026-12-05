@@ -91,7 +91,7 @@ it.effect('Assembly stops once the held total would pass the limit (spec/points/
   try Effect.try(() => assert.deepStrictEqual({ failed: Exit.isFailure(exit), runs: seen.length }, { failed: true, runs: maxAssemblyHolds + 1 }))
 })
 
-it.effect(`A refusal that lists its pull requests outside its text holds them too (${rule})`, () => effect {
+it.effect('A refusal that lists its pull requests outside its text holds them too (spec/points/window.md, "A pull request that stops assembly is held for the run, at most twenty of them")', () => effect {
   const seen: Collection[] = []
   const run = (input: Collection) => effect {
     seen.push(input)
