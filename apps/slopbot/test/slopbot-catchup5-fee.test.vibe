@@ -857,6 +857,50 @@ layer(World, { timeout: "240 seconds" })((it) => {
     })
   })
 
+  it.effect('A pending standing cover whose keep-fee label was removed and re-added after the window does not strike, and a label re-added inside the window starts a new grace (spec/fees/submissionFeeStandingDeposits.md, "Coverage respects the cap, prior merge, withdrawal wait, and irreversible strikes")', () => effect {
+    const { fees } = try FeeWorld
+    const tCheck = Date.parse("2026-11-26T00:00:00.000Z")
+    const closedAt = Date.parse("2026-11-10T00:00:00.000Z")
+    const lateRemark = try opened("Pending, remarked after its window", Date.parse("2026-11-02T00:00:00.000Z"))
+    const restarted = try opened("Pending, remarked inside its window", Date.parse("2026-11-02T00:00:00.000Z"))
+    const remark = (number: number, events: ReadonlyArray<readonly [string, number]>) => Effect.try(() => {
+      const world = fees.fake.world
+      const pull = world.pull(repo, number)
+      pull.labels = [world.addLabel(repo, { name: "slop-keep-fee" })]
+      for (const [event, at] of events) {
+        world.record(pull, event, world.account("ada"), { label: { name: "slop-keep-fee" } })
+        const recorded = pull.timeline[pull.timeline.length - 1]
+        if (recorded !== undefined) pull.timeline[pull.timeline.length - 1] = { ...recorded, createdAt: iso(at) }
+      }
+    })
+    for (const number of [lateRemark, restarted]) {
+      try Effect.try(() => { fees.fake.world.pull(repo, number).state = "closed" })
+      fees.reports.set(number, { state: "closed", merged: false, closed_at: iso(closedAt) })
+    }
+    try remark(lateRemark, [["labeled", Date.parse("2026-11-20T00:00:00.000Z")], ["unlabeled", Date.parse("2026-11-24T00:00:00.000Z")], ["labeled", Date.parse("2026-11-25T00:00:00.000Z")]])
+    try remark(restarted, [["labeled", Date.parse("2026-11-20T00:00:00.000Z")], ["unlabeled", Date.parse("2026-11-21T00:00:00.000Z")], ["labeled", Date.parse("2026-11-22T00:00:00.000Z")]])
+    const depositInsert = `INSERT INTO standing_deposits (id, github_id, round, item, slop_amount, slop_per_usd, asked_at, paid_at, paid_network, paid_deposit_id, withdraw_requested_at)
+      VALUES (?, ?, 1, ?, '755000000000000000000', '75.4717', '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z', 'robinhood-standing', ?, '2026-11-03T00:00:00.000Z')`
+    const coverInsert = `INSERT INTO standing_deposit_covers (repository_id, pull_number, deposit_id, github_id, project_id, installation_id, owner, repo, opened_at, window_start, covered_at, state, pr_open, strike_seen_at, next_check_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, 'ada', 'widgets', '2026-11-02T00:00:00.000Z', '2026-11-02T00:00:00.000Z', '2026-11-02T00:00:00.000Z', 'pending', 0, '2026-11-20T00:00:00.000Z', ?, '2026-11-20T00:00:00.000Z')`
+    try Effect.promise(() => fees.db.batch([
+      fees.db.prepare(depositInsert).bind("sd_late_remark", 9501, `0x${"9501".padStart(64, "0")}`, 9501),
+      fees.db.prepare(depositInsert).bind("sd_restarted_mark", 9502, `0x${"9502".padStart(64, "0")}`, 9502),
+      fees.db.prepare(coverInsert).bind(repositoryId, lateRemark, "sd_late_remark", 9501, projectId, installationId, iso(tCheck)),
+      fees.db.prepare(coverInsert).bind(repositoryId, restarted, "sd_restarted_mark", 9502, projectId, installationId, iso(tCheck)),
+    ]))
+    try at(tCheck, checkStandingDeposits())
+    const covers = (try Effect.promise(() => fees.db.prepare("SELECT deposit_id, state, strike_seen_at, next_check_at FROM standing_deposit_covers WHERE deposit_id IN ('sd_late_remark', 'sd_restarted_mark') ORDER BY deposit_id").all())).results
+    const deposits = (try Effect.promise(() => fees.db.prepare("SELECT id, outcome, outcome_reason FROM standing_deposits WHERE id IN ('sd_late_remark', 'sd_restarted_mark') ORDER BY id").all())).results
+    try same({ covers, deposits }, {
+      covers: [
+        { deposit_id: "sd_late_remark", state: "clear", strike_seen_at: null, next_check_at: null },
+        { deposit_id: "sd_restarted_mark", state: "pending", strike_seen_at: iso(tCheck), next_check_at: iso(tCheck + 48 * hour) },
+      ],
+      deposits: [{ id: "sd_late_remark", outcome: "refund_due", outcome_reason: "withdrawn" }, { id: "sd_restarted_mark", outcome: null, outcome_reason: null }],
+    })
+  })
+
   it.effect('One batch of covers whose pull requests cannot be read does not hold back the reading of the other covers or the refund that waits on them (spec/fees/submissionFeeStandingDeposits.md, "Coverage respects the cap, prior merge, withdrawal wait, and irreversible strikes")', () => effect {
     const { fees } = try FeeWorld
     const tRun = Date.parse("2026-12-10T00:00:00.000Z")
