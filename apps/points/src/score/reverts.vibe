@@ -13,7 +13,7 @@ interface Timed {
 }
 
 const reference = String.raw`(?:#(\d+)|([\w.-]+)\/([\w.-]+)#(\d+)|https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+))`
-const revertsReference = new RegExp(String.raw`\breverts\s+${reference}`, "giu")
+const revertsReference = new RegExp(String.raw`\breverts:?\s+${reference}`, "giu")
 const closingReference = new RegExp(String.raw`\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+${reference}`, "giu")
 
 function namesOf(pull: MergedPull) {

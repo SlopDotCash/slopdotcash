@@ -71,6 +71,8 @@ const pulls = [
   pull(slop, 22, 16, "erin", "Revert \"Revert \"Add gadget\"\"", "Reverts https://github.com/SlopDotCash/slop/pull/21"),
   pull(slop, 30, 17, "frank", "Fix gadget edge", "Fixes: #20\nCloses #99"),
   pull(other, 41, 18, "ivan", "Revert \"Docs\"", "Reverts SlopDotCash/slop#12"),
+  pull(slop, 50, 19, "judy", "Add sprocket", "Adds the sprocket."),
+  pull(slop, 51, 20, "kyle", "Revert \"Add sprocket\"", "Reverts: #50\n\nIt broke the build."),
 ]
 
 effect function credit() {
@@ -100,8 +102,8 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
       laterFixedBy: [...merges.laterFixedBy].map(([id, numbers]) => `${id} ${numbers.join(",")}`),
     }, {
       credited: ["PR_o41", "PR_s12", "PR_s13", "PR_s20", "PR_s30"],
-      held: ["PR_s10 reverted", "PR_s11 revert", "PR_s21 revert", "PR_s22 revert"],
-      reverts: ["PR_s10 reverted by #11", "PR_s11 revert", "PR_s21 revert", "PR_s22 revert"],
+      held: ["PR_s10 reverted", "PR_s11 revert", "PR_s21 revert", "PR_s22 revert", "PR_s50 reverted", "PR_s51 revert"],
+      reverts: ["PR_s10 reverted by #11", "PR_s11 revert", "PR_s21 revert", "PR_s22 revert", "PR_s50 reverted by #51", "PR_s51 revert"],
       laterFixedBy: ["PR_s20 30"],
     }))
   })
