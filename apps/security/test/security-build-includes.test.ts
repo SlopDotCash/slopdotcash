@@ -1,0 +1,54 @@
+// spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
+import { describe, expect, it } from "vitest";
+import { cmakeIncludedPaths, gypIncludedPaths } from "../src/scanner/inspect/includes.ts";
+
+const bytes = (text: string) => new TextEncoder().encode(text);
+
+describe('build include scanners (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries")', () => {
+  it("resolves GYP includes keys formed with prefixed implicit string concatenation", () => {
+    const result = gypIncludedPaths([
+      {
+        path: "binding.gyp",
+        bytes: bytes(`{\n  "inc" r"ludes": ["hidden.inc"],\n  'in' u'cludes': ['second.txt']\n}\n`),
+      },
+      { path: "hidden.inc", bytes: bytes("{}\n") },
+      { path: "second.txt", bytes: bytes("{}\n") },
+    ]);
+    expect([...result.included].sort()).toEqual(["hidden.inc", "second.txt"]);
+    expect(result.unacquired).toEqual([]);
+  });
+
+  it("resolves multi-line CMake include() calls with intervening comments", () => {
+    const included = cmakeIncludedPaths([
+      {
+        path: "CMakeLists.txt",
+        bytes: bytes("include(\n  # load helper\n  scripts/helper.inc\n)\n"),
+      },
+      { path: "scripts/helper.inc", bytes: bytes("message(STATUS ok)\n") },
+    ]);
+    expect([...included]).toEqual(["scripts/helper.inc"]);
+  });
+
+  it("preserves # inside quoted CMake include() paths and respects bracket comments", () => {
+    const included = cmakeIncludedPaths([
+      {
+        path: "CMakeLists.txt",
+        bytes: bytes(
+          [
+            "#[[ multi-line bracket comment",
+            "include(ignored.inc)",
+            "]]",
+            "#[[ inline comment ]] include(after-bracket.inc)",
+            'include("dir#1/hash.inc")',
+            'message("include(inside-string.inc)")',
+          ].join("\n"),
+        ),
+      },
+      { path: "ignored.inc", bytes: bytes("") },
+      { path: "after-bracket.inc", bytes: bytes("") },
+      { path: "dir#1/hash.inc", bytes: bytes("") },
+      { path: "inside-string.inc", bytes: bytes("") },
+    ]);
+    expect([...included].sort()).toEqual(["after-bracket.inc", "dir#1/hash.inc"]);
+  });
+});
