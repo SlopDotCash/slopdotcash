@@ -776,7 +776,6 @@ export effect function mergedCredit(input: MergeInput, actors: ActorIndex) {
     }
     scoredDigests = scoredDigestsAfter(scoredDigests, acceptanceKey, scoredShare)
   }
-
   const jointUnitCredits: JointUnitCredit[] = []
   for (const plan of live) {
     if (heldDecisions.has(plan.decision)) continue
