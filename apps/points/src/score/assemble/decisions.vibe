@@ -73,7 +73,7 @@ effect function decision(row: SourceDecision, joint: boolean) {
     return { ...common, sourceUnavailable: false, record: undefined } satisfies ValueDecision
   }
   const record = Schema.decodeUnknownEffect(RecordWire)(wire.record) catch effect () => { throw refused }
-  if (wire.latestDigest === null || record.pullRequestNodeId !== row.sourceId) throw new AssemblyRefused({ message: decisionMismatch })
+  if (wire.latestDigest === null || record.pullRequestNodeId !== row.sourceId) throw new AssemblyRefused({ message: `${decisionMismatch} (${row.sourceId})` })
   return { ...common, sourceUnavailable: false, record } satisfies ValueDecision
 }
 
@@ -103,7 +103,7 @@ export effect function assessmentOf(found: ValueDecision | undefined, source: Ac
   const record = found?.record
   if (found === undefined || record === undefined || found.latestDigest === null) return unassessed
   if (record.repository.toLowerCase() !== source.repository.toLowerCase() || record.occurredAt !== source.acceptedAt) {
-    throw new AssemblyRefused({ message: decisionMismatch })
+    throw new AssemblyRefused({ message: `${decisionMismatch} (${source.id})` })
   }
   const reviewValues: ReadonlyArray<ReviewValue> = record.assessment.reviews.map((review) => ({ reviewId: review.sourceId, tier: review.tier, finding: review.finding, outcome: review.outcome }))
   const assessment: ClosedAssessment = {
