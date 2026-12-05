@@ -75,7 +75,7 @@ const pulls = [
   pull(slop, 51, 20, "kyle", "Revert \"Add sprocket\"", "Reverts: #50\n\nIt broke the build."),
   pull(slop, 60, 19, "liam", "Add cog", "Adds the cog."),
   pull(slop, 61, 20, "mia", "Add cog guard", "Adds the guard."),
-  pull(slop, 62, 21, "noah", "Fix cog pair", "Fixes #60, #61"),
+  pull(slop, 62, 21, "noah", "Fix cog pair", "Fixes #60, #61 and the docs"),
 ]
 
 effect function credit() {
