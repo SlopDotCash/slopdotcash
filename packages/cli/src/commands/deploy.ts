@@ -83,6 +83,9 @@ export const deployCommand = defineCommand({
       return { ok: false, message: "Cannot combine --dry-run and --destroy.", exitCode: 2 };
     }
 
+    if (flags.verify && flags.url !== undefined && flags.url.trim() === "") {
+      return { ok: false, message: "--url must not be empty.", exitCode: 2 };
+    }
     if (flags.verify && flags.url && !flags.destroy && !flags["dry-run"]) {
       const receipt = await verifyDeploymentEndpoints(
         flags.url,
