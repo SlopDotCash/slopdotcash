@@ -324,7 +324,7 @@ export effect function singleDecision(evidence: Evidence, policy: Policy, reposi
   return { status: assessment.status, latestDigest: head } satisfies SingleDecision
 }
 
-const historicalModels = ["claude-opus-5.5", "gpt-6.1-sol"]
+const historicalModels = ["claude-opus-5.5", "claude-sonnet-5.5", "gpt-6.1-sol", "gpt-6.1-terra"]
 
 export function producerRecognized(model: ProducerIdentity) {
   if (model.requested !== model.reported) return false
