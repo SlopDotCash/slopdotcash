@@ -1,0 +1,13 @@
+// spec/frontend/feePages.md, "Story: Pay a refundable deposit for a pull request or a private report from any wallet"
+import { vectors } from "../../kernels/vectors.ts";
+import { encodeBase58Bytes } from "./solanaFeeHelpers.ts";
+
+export const base58KeepsOneLeadingOnePerZeroByte = vectors<readonly number[], string>([
+  [[], ""],
+  [[0], "1"],
+  [[0, 0], "11"],
+  [[0, 0, 1], "112"],
+  [[1], "2"],
+  [[58], "21"],
+  [[255], "5Q"],
+], (bytes) => encodeBase58Bytes(Uint8Array.from(bytes)));
