@@ -81,7 +81,7 @@ it.effect('The session cleaner redacts Shopify, Square, Replicate, Perplexity, x
   try Effect.tryPromise(() => theSessionCleanerRedactsProviderCredentials())
 }, slow)
 
-it.effect('The session cleaner redacts HTTP Basic authorization values in Authorization, Proxy-Authorization and http.extraheader headers regardless of case, and keeps prose about basic authentication (spec/contributor/sessionCleaner.md, "Story: Keep only openly licensed in-repo content and redact everything else")', () => effect {
+it.effect('The session cleaner redacts HTTP Basic authorization values of any length in Authorization, Proxy-Authorization and http.extraheader headers regardless of case, keeps prose about basic authentication and keeps a short bare Basic value (spec/contributor/sessionCleaner.md, "Story: Keep only openly licensed in-repo content and redact everything else")', () => effect {
   try Effect.tryPromise(() => theSessionCleanerRedactsBasicAuthorizationHeaders())
 }, slow)
 

@@ -283,15 +283,19 @@ export async function theSessionCleanerRedactsBasicAuthorizationHeaders(): Promi
   const { cleaner, context } = await sessionCleaner();
   const basic = Buffer.from("username:password123").toString("base64");
   const proxy = Buffer.from("deploy:hunter2-secret").toString("base64");
+  const admin = Buffer.from("admin:admin").toString("base64");
+  const user = Buffer.from("user:pass").toString("base64");
   const { events, counts } = cleaner.cleanEvents([
     { kind: "tool_result", tool: "shell", text: `curl -H 'Authorization: Basic ${basic}' https://api.example.com/v1` },
     { kind: "assistant", text: `authorization: basic ${basic}\nProxy-Authorization: Basic ${proxy}\nhttp.extraheader=AUTHORIZATION: basic ${basic}` },
-    { kind: "tool_result", tool: "shell", text: "Basic authentication and basic authorization are documented" },
+    { kind: "tool_result", tool: "shell", text: `curl -H "Authorization: Basic ${admin}" https://api.example.com/v1\n{"Authorization": "Basic ${user}"}\nProxy-Authorization=Basic ${user}` },
+    { kind: "assistant", text: `Basic ${user} is the documented example\nBasic authentication and basic authorization are documented` },
   ], context);
   expect(events).toEqual([
     { kind: "tool_result", tool: "shell", text: "curl -H 'Authorization: [REDACTED:CREDENTIAL]' https://api.example.com/v1" },
     { kind: "assistant", text: "authorization: [REDACTED:CREDENTIAL]\nProxy-Authorization: [REDACTED:CREDENTIAL]\nhttp.extraheader=AUTHORIZATION: [REDACTED:CREDENTIAL]" },
-    { kind: "tool_result", tool: "shell", text: "Basic authentication and basic authorization are documented" },
+    { kind: "tool_result", tool: "shell", text: "curl -H \"Authorization: [REDACTED:CREDENTIAL]\" https://api.example.com/v1\n{\"Authorization\": \"[REDACTED:CREDENTIAL]\"}\nProxy-Authorization=[REDACTED:CREDENTIAL]" },
+    { kind: "assistant", text: `Basic ${user} is the documented example\nBasic authentication and basic authorization are documented` },
   ]);
-  expect(counts).toEqual({ CREDENTIAL: 4 });
+  expect(counts).toEqual({ CREDENTIAL: 7 });
 }
