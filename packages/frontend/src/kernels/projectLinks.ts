@@ -29,6 +29,8 @@ const xHosts: ReadonlySet<string> = new Set(["x.com", "www.x.com", "twitter.com"
 
 const schemePattern = /^[a-z][a-z0-9+.-]*:/iu;
 
+const httpsAddressPattern = /^https:\/\/[^/\\]/iu;
+
 const xError = "Enter an X handle such as @slopcash, or its x.com link.";
 
 const withScheme = (text: string) => (schemePattern.test(text) ? text : `https://${text}`);
@@ -54,7 +56,7 @@ export function normalizeXInput(input: string): LinkInput {
   return profile ? { ok: true, value: `https://x.com/${name}` } : { ok: false, error: xError };
 }
 
-/** A website as an owner types it: a bare domain gains `https://`; another scheme, credentials or a `#section` are refused; empty is none. @throws {never} */
+/** A website as an owner types it: a bare domain gains `https://`; another scheme, an https address without `//`, credentials or a `#section` are refused; empty is none. @throws {never} */
 export function normalizeWebsiteInput(input: string): LinkInput {
   const text = input.trim();
   if (text === "") return { ok: true, value: null };
@@ -62,7 +64,7 @@ export function normalizeWebsiteInput(input: string): LinkInput {
   const parsed = URL.parse(value);
   if (parsed === null) return { ok: false, error: "Enter a website address." };
   if (parsed.protocol !== "https:") return { ok: false, error: "Use an https:// address." };
-  const refused = value.length > maxLinkLength || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || !parsed.hostname.includes(".") || /\s/u.test(value);
+  const refused = !httpsAddressPattern.test(value) || value.length > maxLinkLength || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || !parsed.hostname.includes(".") || /\s/u.test(value);
   return refused ? { ok: false, error: `Enter an https:// address of at most ${maxLinkLength} characters, without a #section.` } : { ok: true, value };
 }
 
