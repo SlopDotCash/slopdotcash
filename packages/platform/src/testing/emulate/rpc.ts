@@ -148,6 +148,13 @@ function defaultEvmCallResult(data: string): string {
   return encodeAbiUint256(0n);
 }
 
+const evmQuantity = /^0x(?:0|[1-9a-fA-F][0-9a-fA-F]*)$/u;
+const evmHeadTags: ReadonlyArray<string> = ["latest", "safe", "finalized", "pending"];
+
+function evmBlockHash(chain: EvmChainState, number: bigint): string {
+  return `0x${createHash("sha256").update(`${chain.chainIdHex}:${number.toString(16)}`).digest("hex")}`;
+}
+
 function dispatchEvmCall(chain: EvmChainState, method: string, params: readonly unknown[]): { readonly result?: unknown; readonly error?: { readonly code: number; readonly message: string } } {
   switch (method) {
     case "eth_chainId":
@@ -158,16 +165,23 @@ function dispatchEvmCall(chain: EvmChainState, method: string, params: readonly 
       return { result: chain.clientVersion };
     case "eth_blockNumber":
       return { result: chain.blockNumberHex };
-    case "eth_getBlockByNumber":
+    case "eth_getBlockByNumber": {
+      const head = BigInt(chain.blockNumberHex);
+      const tag = asString(params[0]) ?? "";
+      const number = tag === "earliest" ? 0n : evmQuantity.test(tag) ? BigInt(tag) : evmHeadTags.includes(tag) ? head : undefined;
+      if (number === undefined) return { error: { code: -32602, message: `invalid block number or tag: ${tag}` } };
+      if (typeof params[1] !== "boolean") return { error: { code: -32602, message: "invalid hydrated transactions flag: expected a boolean" } };
+      if (number > head) return { result: null };
       return {
         result: {
-          number: chain.blockNumberHex,
-          hash: `0x${"1".repeat(64)}`,
-          parentHash: `0x${"0".repeat(64)}`,
+          number: `0x${number.toString(16)}`,
+          hash: evmBlockHash(chain, number),
+          parentHash: number === 0n ? `0x${"0".repeat(64)}` : evmBlockHash(chain, number - 1n),
           timestamp: "0x69310000",
           transactions: [],
         },
       };
+    }
     case "eth_getCode": {
       const address = (asString(params[0]) ?? "").toLowerCase();
       return { result: ownGet(chain.codes, address) ?? "0x6000" };
