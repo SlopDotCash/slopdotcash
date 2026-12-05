@@ -35,7 +35,9 @@
     "/admin",
     "/admin/*",
     "/vetting-evidence",
-    "/wallet"
+    "/vetting-evidence/",
+    "/wallet",
+    "/wallet/"
   ],
   "exclude": []
 }
