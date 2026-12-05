@@ -212,15 +212,16 @@ describe("project CLI", () => {
       expect(clustered.out()).toContain("Usage: pnpm cli echo [options]");
     }
 
-    const clusteredString = createRecorder();
-    expect(await runCli({
-      argv: ["status", "-hp", "@repo/app"],
-      commands,
-      rootDir: templateRoot,
-      cwd: templateRoot,
-      io: clusteredString.io,
-    })).toBe(0);
-    expect(clusteredString.out()).toContain("Usage: pnpm cli status [--package <name|path>] [--json]");
+    for (const cluster of ["-hz", "-hp"]) {
+      const clusteredString = createRecorder();
+        expect(await runCli({
+          argv: ["status", cluster, "@repo/app"],
+          commands,
+          rootDir: templateRoot,
+          cwd: templateRoot,
+          io: clusteredString.io,
+        })).toBe(2);
+    }
   });
 
   test("executes directly on Node 26 via src/main.ts", () => {
