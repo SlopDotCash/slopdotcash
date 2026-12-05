@@ -302,7 +302,7 @@ it.live('The snapshot publishes exact unit memberships from hash-pinned stale hi
     const original: object = try Effect.try(() => JSON.parse(history.row.record_json) as object)
     const forged = { ...history.decision, history: [{ ...history.row, record_json: JSON.stringify({ ...original, projectId: "other" }) }, ...history.decision.history.slice(1)] }
     const mismatched = assembleSnapshot(withJoint(collection, history.rows.map((row) => ({ ...row, decision: forged }))), scope) catch (error) => message(error)
-    try same({ inconsistent, mismatched }, { inconsistent: "Reviewed implementation units must be unique and consistent", mismatched: "Reviewed implementation record digest does not match" })
+    try same({ inconsistent, mismatched }, { inconsistent: "Reviewed implementation units must be unique and consistent", mismatched: "Reviewed implementation record digest does not match (PR_kwDOlfor)" })
   })
   }
 })
@@ -534,6 +534,6 @@ it.effect('A reviewed record binds its source through the repository\'s register
     const viaAlias = try units("New/Repo")
     const viaName = try units("old/repo")
     const unknown = units("other/repo") catch (error) => message(error)
-    try same({ viaAlias, viaName, unknown }, { viaAlias: [JSON.stringify(["R_x", "PR_a"])], viaName: [JSON.stringify(["R_x", "PR_a"])], unknown: "Reviewed implementation source binding is invalid" })
+    try same({ viaAlias, viaName, unknown }, { viaAlias: [JSON.stringify(["R_x", "PR_a"])], viaName: [JSON.stringify(["R_x", "PR_a"])], unknown: "Reviewed implementation source binding is invalid (k)" })
   }
 })
