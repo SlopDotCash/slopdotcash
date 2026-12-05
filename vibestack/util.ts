@@ -839,7 +839,9 @@ export function workspacePackages(root: string, observe?: (directory: string) =>
  * the top of its gen/ (an owner's is mirrored from the root's), the fixtures nested under its test/, the workspace packages it depends on, the lock file
  * and the fuzzing budget. Of a workspace package depended on, only what a dependent can load: not its spec/, Markdown
  * outside fixtures/, tests, drivers, traces or counterexamples, nor the packages nested in it, nor its gen/ unless its
- * scripts or its manifest reach into it, nor what git ignores unless it names it (`dependencyFiles`).
+ * scripts or its manifest reach into it, nor what git ignores unless it names it (`dependencyFiles`), nor, where its
+ * manifest lists `files`, what it does not ship (`shippedFiles`). A package's tests also read the repository paths its
+ * manifest lists in `testReads`.
  */
 export function testInputs(root: string, mode: TestProfile = "normal", read: Inputs = "tests", options?: { fresh?: boolean }): string | undefined {
   const memo = currentCheckMemo();
@@ -875,8 +877,9 @@ export function testInputs(root: string, mode: TestProfile = "normal", read: Inp
       driver: (file) => !prose.test(file) && file !== lockPath && !isTestFile(file) && file !== "test/bombadil.ts"
         && ![TRACES, COUNTEREXAMPLES, SIMULATIONS].some((dir) => file.startsWith(`${dir}/`)),
     };
-    const keep = (file: string) => reads[read](file) && (own || (served(file) && !file.startsWith(`${specDir}/`) && !file.startsWith("gen/") && (!file.endsWith(".md") || /(?:^|\/)fixtures\//.test(file))));
     const pkg = manifest(from);
+    const shipped = own ? undefined : shippedFiles(pkg);
+    const keep = (file: string) => reads[read](file) && (own || ((shipped?.(file) ?? true) && served(file) && !file.startsWith(`${specDir}/`) && !file.startsWith("gen/") && (!file.endsWith(".md") || /(?:^|\/)fixtures\//.test(file))));
     if ([pkg.dependencies, pkg.devDependencies, pkg.optionalDependencies, pkg.peerDependencies].some((deps) =>
       Object.values(deps ?? {}).some((version) => typeof version === "string" && version.startsWith("link:")))) {
       if (memoKey) memo!.testInputs.set(memoKey, undefined);
@@ -890,11 +893,50 @@ export function testInputs(root: string, mode: TestProfile = "normal", read: Inp
     const top = gen && fs.existsSync(path.join(from, "gen")) ? fs.readdirSync(path.join(from, "gen"), { withFileTypes: true }).filter((e) => e.isFile()).map((e) => `gen/${e.name}`).sort() : [];
     for (const file of top.filter(reads[read])) update(from, file, false);
   }
+  if (read === "tests") {
+    const declared = testReads(root);
+    hash.update(JSON.stringify(["testReads", declared.paths]));
+    for (const file of declared.files) update(declared.top, file, false);
+  }
   const { lock } = packageManager(root);
   if (lock) hash.update(lockSliceDigest(lock, workspaces.map((w) => w.directory)));
   const result = hash.digest("hex");
   if (memoKey) memo!.testInputs.set(memoKey, result);
   return result;
+}
+
+/** What a package whose manifest lists `files` ships to a dependent: those, its top-level files, and the directories its `exports` point into. */
+function shippedFiles(pkg: Record<string, unknown>): ((file: string) => boolean) | undefined {
+  if (!Array.isArray(pkg.files)) return undefined;
+  const prefixes = new Set<string>();
+  for (const entry of pkg.files) if (typeof entry === "string") {
+    const literal = path.posix.normalize(entry.split(/[*?[{]/)[0]);
+    prefixes.add(literal === entry ? `${literal.replace(/\/+$/, "")}/` : literal);
+  }
+  const collect = (target: unknown): void => {
+    if (typeof target === "string") prefixes.add(`${path.posix.dirname(path.posix.normalize(target))}/`);
+    else if (target && typeof target === "object") Object.values(target).forEach(collect);
+  };
+  collect(pkg.exports);
+  prefixes.delete("./");
+  return (file) => !file.includes("/") || [...prefixes].some((prefix) => file.startsWith(prefix) || `${file}/` === prefix);
+}
+
+/** The repository paths a package's manifest lists in `testReads`, and the tracked or unignored files under them. */
+function testReads(root: string): { top: string; paths: string[]; files: string[] } {
+  const declared: unknown = manifest(root).testReads ?? [];
+  const top = findGitTopLevel(root) ?? root;
+  const where = `${path.relative(top, fs.realpathSync(root)) || "."}/package.json`;
+  if (!Array.isArray(declared) || !declared.every((entry): entry is string => typeof entry === "string"))
+    throw new Error(`${where}: testReads must be a list of repository paths.`);
+  const missing = declared.filter((entry) => path.isAbsolute(entry) || entry.split("/").includes("..") || !fs.existsSync(path.join(top, entry)));
+  if (missing.length) throw new Error(`${where}: testReads names no file or directory of the repository: ${missing.join(", ")}.`);
+  const paths = [...new Set(declared)].sort();
+  if (!paths.length) return { top, paths, files: [] };
+  const listed = spawnSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...paths], { cwd: top, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  if (listed.status !== 0) throw new Error(`${where}: git could not list testReads: ${listed.stderr.trim()}`);
+  const files = [...new Set(listed.stdout.split("\0").filter(Boolean))].filter((file) => fs.statSync(path.join(top, file), { throwIfNoEntry: false })?.isFile()).sort();
+  return { top, paths, files };
 }
 
 /** A successful complete Node test run, also restored by the Turbo test task. */

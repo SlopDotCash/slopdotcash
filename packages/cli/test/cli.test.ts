@@ -202,25 +202,32 @@ describe("project CLI", () => {
   });
 
   test("test-fingerprint keys a package's tests by what they read, its declared testReads included", async () => {
-    const declared = createRecorder();
-    expect(await runCli({ argv: ["test-fingerprint", "packages/cli", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: declared.io })).toBe(0);
-    const { data } = parseJson(declared.out()) as {
-      readonly data: { readonly package: string; readonly fingerprint: string; readonly reads: readonly string[]; readonly key: string; readonly receipt: string };
+    const fingerprint = async () => {
+      const declared = createRecorder();
+      expect(await runCli({ argv: ["test-fingerprint", "packages/cli", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: declared.io })).toBe(0);
+      return (parseJson(declared.out()) as { readonly data: { readonly package: string; readonly fingerprint: string; readonly receipt: string } }).data;
     };
-    expect({ ...data, fingerprint: /^[0-9a-f]{64}$/.test(data.fingerprint), key: /^[0-9a-f]{64}$/.test(data.key) && data.key !== data.fingerprint }).toEqual({
+    const before = await fingerprint();
+    expect({ ...before, fingerprint: /^[0-9a-f]{64}$/.test(before.fingerprint) }).toEqual({
       package: "packages/cli",
       fingerprint: true,
-      reads: ["apps", "packages", "spec"],
-      key: true,
       receipt: "packages/cli/.cache/test-result-normal.json",
     });
+    const read = path.join(templateRoot, "spec", "test-fingerprint-probe.qnt");
+    fs.writeFileSync(read, "module probe {}\n");
+    try {
+      expect((await fingerprint()).fingerprint).not.toBe(before.fingerprint);
+    } finally {
+      fs.rmSync(read);
+    }
 
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "test-fingerprint-"));
     try {
+      execFileSync("git", ["init", "-q"], { cwd: scratch });
       fs.mkdirSync(path.join(scratch, "pkg"));
       fs.writeFileSync(path.join(scratch, "pkg", "package.json"), JSON.stringify({ name: "pkg", testReads: ["../outside"] }));
       const refused = createRecorder();
-      expect(await runCli({ argv: ["test-fingerprint", "pkg", "--json"], commands, rootDir: scratch, cwd: scratch, io: refused.io })).toBe(2);
+      expect(await runCli({ argv: ["test-fingerprint", "pkg", "--json"], commands, rootDir: scratch, cwd: scratch, io: refused.io })).toBe(1);
       expect(parseJson(refused.out())).toEqual({
         ok: false,
         command: "test-fingerprint",
