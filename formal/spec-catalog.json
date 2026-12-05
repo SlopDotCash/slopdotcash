@@ -15792,18 +15792,18 @@
     },
     {
       "path": "spec/operations/dailyCollection.md",
-      "sha256": "cebf0e1d4eabae790b31c1c05095f95ab018d2f59f082af750c8729c87281534",
+      "sha256": "dd8b55611f6488128ec5bf83ff73f945d224eba4baefa7ad47812178fcefb80d",
       "module": "operations__dailyCollection",
       "stories": [
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it",
-          "line": 23
+          "line": 31
         }
       ],
       "rules": [
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A daily tick starts one fresh collection only when none runs",
-          "line": 29,
+          "line": 37,
           "definitions": [
             "DailyCollection",
             "initial",
@@ -15819,7 +15819,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A superseded collection is published by a retained-data release at most three times and never replaces newer data",
-          "line": 75,
+          "line": 83,
           "definitions": [
             "maxPublishAttempts",
             "failedJobReruns",
@@ -15840,7 +15840,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A failed collection with a checkpoint is resumed once, never a resume of a resume",
-          "line": 128,
+          "line": 136,
           "definitions": [
             "resumeQuietMinutes",
             "resumePollMinutes",
@@ -15854,7 +15854,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A failed collection that cannot be resumed starts afresh, at most twice a UTC day",
-          "line": 154,
+          "line": 162,
           "definitions": [
             "maxFreshStartsPerDay",
             "freshStartAllowed",
@@ -15868,7 +15868,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A follow-up acts only on a completed trusted main release, and publishes before it resumes or starts afresh",
-          "line": 190,
+          "line": 198,
           "definitions": [
             "FollowedRun",
             "ReleaseRead",
@@ -15883,7 +15883,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A dispatched collection defers the retained-copy check only once the month's closing data is imported",
-          "line": 229,
+          "line": 237,
           "definitions": [
             "monthEndGuardMillis",
             "catchUpWeekday",
@@ -15897,7 +15897,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / Live data older than 48 hours fails the daily run",
-          "line": 267,
+          "line": 275,
           "definitions": [
             "staleLiveMillis",
             "liveDataStale",
@@ -15907,7 +15907,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / Simulation samples cover trusted and untrusted runs and the stale boundary",
-          "line": 282,
+          "line": 290,
           "definitions": [
             "trustedRun",
             "followedValues",
@@ -15936,7 +15936,7 @@
         },
         {
           "target": "../points/retainedFreshness.md",
-          "line": 82
+          "line": 90
         }
       ]
     },
@@ -22849,7 +22849,7 @@
     },
     {
       "path": "spec/points/window.md",
-      "sha256": "342af19615f60c419fdc5d648eba673767a82266cebee802e345090eca35f55f",
+      "sha256": "cad3e22bea000aa2dc22fc0974e888657248126d68363b09fa0f414521eb969a",
       "module": "points__window",
       "stories": [
         {
@@ -22933,8 +22933,21 @@
           ]
         },
         {
-          "heading": "Story: Publish one complete window with exact counts / Simulation samples include duplicates and every exclusion",
+          "heading": "Story: Publish one complete window with exact counts / A pull request that stops assembly is held for the run, at most twenty of them",
           "line": 153,
+          "definitions": [
+            "maxAssemblyHolds",
+            "assemblyRetried",
+            "lawUnnamedRefusalStopsTheRun",
+            "lawAssemblyHoldsBounded",
+            "lawNamedRefusalIsHeld",
+            "namedValues",
+            "heldCountValues"
+          ]
+        },
+        {
+          "heading": "Story: Publish one complete window with exact counts / Simulation samples include duplicates and every exclusion",
+          "line": 186,
           "definitions": [
             "base",
             "eValues",

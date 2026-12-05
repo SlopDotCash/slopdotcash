@@ -27,6 +27,7 @@ import type { JointRead, ValueDecision } from "./decisions.vibe"
 import { type AttributionSources, assemblyInputs, verifiedEverySource } from "./inputs.vibe"
 import type { JointEvidence } from "./lines.vibe"
 import { reviewedImplementationUnits, reviewedUnitsBySource } from "./membership.vibe"
+import { assembleHolding } from "./holds.vibe"
 import { workQueue } from "./queue.vibe"
 
 export interface AssemblyScope {
@@ -630,7 +631,7 @@ export const snapshotAssembly = Layer.effect(SnapshotAssembly, effect {
   return {
     assemble: (collection: Collection) => effect {
       provide context {
-        return try refusedAs(assembleSnapshot(collection, { mode: "rolling", repositories: rollingRepositories(collection), ...(collection.implementation === undefined ? {} : { history: collection.implementation.history }) }))
+        return try refusedAs(assembleHolding(collection, (held) => assembleSnapshot(held, { mode: "rolling", repositories: rollingRepositories(held), ...(held.implementation === undefined ? {} : { history: held.implementation.history }) })))
       }
     },
   }
