@@ -14,7 +14,7 @@ interface Timed {
 
 const reference = String.raw`(?:#(\d+)|([\w.-]+)\/([\w.-]+)#(\d+)|https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+))`
 const revertsReference = new RegExp(String.raw`\breverts:?\s+${reference}`, "giu")
-const closingList = new RegExp(String.raw`\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+${reference}(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*)${reference}(?!\w))*`, "giu")
+const closingList = new RegExp(String.raw`\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+${reference}(?!\w)(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*)${reference}(?!\w))*`, "giu")
 
 function namesOf(pull: MergedPull) {
   const path = URL.parse(pull.url)?.pathname.split("/") ?? []
