@@ -4,6 +4,8 @@ import { Request as WebRequest, Response as WebResponse } from "miniflare"
 import { CallerLive } from "@repo/backend/caller"
 import type { D1Database, ExecutionContext, Fetcher } from "@repo/platform/bindings"
 import { evmRpc } from "@repo/platform/chain/evm"
+import { RpcMalformed } from "@repo/platform/chain/rpc"
+import { type SignatureStatus, SolanaRpc, base58Encode } from "@repo/platform/chain/solana"
 import { isoAt } from "@repo/platform/clock"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { D1, type Statement, d1, sql } from "@repo/platform/d1"
@@ -14,7 +16,7 @@ import { type Handler, internet } from "@repo/platform/testing/internet"
 import { asFetch } from "@repo/platform/testing/quotes"
 import { area, pages } from "@repo/platform/worker"
 import { Socket } from "effect/socket"
-import { feeOnly, separatePaid } from "../gen/fees__directBountyIncome.ts"
+import { bundledPaid, feeOnly, separatePaid } from "../gen/fees__directBountyIncome.ts"
 import type { Transfer } from "../gen/settlement__directBounty.ts"
 import { feeConversionsPath, reportApi } from "../src/client/report.vibe"
 import { type DirectAward, bookedDirectFees, receivedDirectFees, recognized } from "../src/directIncome/store.vibe"
@@ -97,6 +99,31 @@ function award(caseId: number, fee: Paid, researcher: Paid | undefined, prepared
     aggregateVerifiedAt: preparedAt + 60_000,
   }
 }
+
+const bundleSlot = 4242
+const bundleSignature = base58Encode(new Uint8Array(64).fill(7))
+const bundleStatus: SignatureStatus = { slot: bundleSlot, confirmations: undefined, err: false, confirmationStatus: "finalized" }
+
+const solanaTimes = Layer.succeed(SolanaRpc, {
+  genesisHash: () => effect { return "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d" },
+  slot: () => effect { return bundleSlot },
+  blockHeight: () => effect { return bundleSlot },
+  blockhash: () => effect { throw new RpcMalformed({ method: "getLatestBlockhash", issue: "this journey reads no blockhash" }) },
+  blockhashValid: () => effect { return { slot: bundleSlot, value: true } },
+  firstAvailableBlock: () => effect { return 0 },
+  block: () => effect { return undefined },
+  blockTime: (slot) => effect { return slot === bundleSlot ? cutover + 20 : undefined },
+  account: () => effect { return undefined },
+  accounts: () => effect { return { slot: bundleSlot, value: [] } },
+  programAccounts: () => effect { return [] },
+  rentExemption: () => effect { return 0n },
+  signatures: () => effect { return [] },
+  transaction: () => effect { return undefined },
+  signatureStatuses: (signatures) => effect { return signatures.map((signature) => signature === bundleSignature ? bundleStatus : undefined) },
+  feeForMessage: () => effect { return undefined },
+  simulate: () => effect { throw new RpcMalformed({ method: "simulateTransaction", issue: "this journey simulates nothing" }) },
+  sendRaw: () => effect { throw new RpcMalformed({ method: "sendTransaction", issue: "this journey sends nothing" }) },
+})
 
 effect function incomeOf(awards: ReadonlyArray<DirectAward>) {
   const { base } = try Fixture
@@ -352,6 +379,21 @@ layer(Layer.merge(Started, NodeServices.layer), { excludeTestServices: true, tim
       usdc: [{ receipt: lateFee.transaction, amount: 25n, chainTime: (cutover + 20) * 1000 }],
       cash: [[earlyFee.transaction, "asset", 25n], [lateFee.transaction, "asset", 25n], [onlyFee.transaction, "asset", 25n]],
       elsewhere: [],
+    })
+  })
+
+  it.effect('Book a completed Solana direct award fee once its bundle is finalized after activation (spec/fees/directBountyIncome.md, "Booking uses the exact completed journal and both canonical timestamps"; spec/fees/composition.md, "Buyback income is a finalized USDC claim, a finalized conversion output, a booked direct-award fee or a kept submission fee")', () => effect {
+    const { base } = try Fixture
+    const bundle = { ...bundledPaid.feeReceipt, transaction: bundleSignature, height: bundleSlot }
+    const awards: ReadonlyArray<DirectAward> = [{ bounty: { ...bundledPaid, terms: { ...bundledPaid.terms, caseId: 21 }, feeReceipt: bundle, researcherReceipt: bundle }, originalPreparedAt: (cutover - 600) * 1000, aggregateVerifiedAt: (cutover - 540) * 1000 }]
+    const chain = Layer.merge(Layer.provide(evmRpc({ urls: Redacted.make([base.url] as ReadonlyArray<string>), chainId: 8453n }), outbound), solanaTimes)
+    const income = try Effect.provide(recognized("Solana", awards, evmReceiptTime), chain)
+    try same({
+      booked: bookedDirectFees(income.journal, "Solana", "asset", "fees"),
+      cash: receivedDirectFees(income.journal, "Solana", "fees").map((transfer) => [transfer.receipt, transfer.amount]),
+    }, {
+      booked: [{ receipt: bundleSignature, amount: 25n, chainTime: (cutover + 20) * 1000 }],
+      cash: [[bundleSignature, 25n]],
     })
   })
 

@@ -29,7 +29,7 @@ import { type Session, released, step } from "../conversion/session.vibe"
 import { triggerAt } from "../conversion/trigger.vibe"
 import { directAwards } from "../directIncome/reads.vibe"
 import { type DirectAward, bookedDirectFees, canonical, receivedDirectFees, recognized } from "../directIncome/store.vibe"
-import { evmReceiptTime, unauthenticated } from "../directIncome/times.vibe"
+import { receiptTime, unauthenticated } from "../directIncome/times.vibe"
 import { exactNumber } from "../evm/abi.ts"
 import { feeChain } from "../evm/client.vibe"
 import { ExpiryOperators, expiryOperators } from "../expiry/operators.vibe"
@@ -253,7 +253,7 @@ effect function buybackStep(run: Run, network: EnabledNetwork, facts: ReviewedFa
   const names = ledger()
   const target = network.definition.target
   if (target.kind !== "usdc" && network.network !== "Robinhood") return
-  const direct = (try recognized(network.network, awards, evmReceiptTime)).journal
+  const direct = (try recognized(network.network, awards, receiptTime)).journal
   if (target.kind === "usdc") return try leased(base, names, (instance, runId) => bridged(run, network, target.address, limits, receiver, names, instance, runId, bookedDirectFees(direct, network.network, target.address, network.feeWallet)))
   try leased(base, names, (instance, runId) => pooled(run, network, facts, limits, names, instance, runId, direct))
 }
@@ -276,25 +276,26 @@ effect function evmRun(run: Run, network: EnabledNetwork, name: EvmNetwork, fact
   return try Effect.provide(evmClaimed(run, network, facts, input, awards), Layer.mergeAll(conversion, Layer.succeed(ExpiryOperators, noExpiry)))
 }
 
-effect function solanaBuybackStep(run: Run, network: EnabledNetwork, base: Instance) {
+effect function solanaBuybackStep(run: Run, network: EnabledNetwork, base: Instance, awards: ReadonlyArray<DirectAward>) {
   const { buyback: limits, receiver } = run
   if (run.trigger !== "Recovery" || limits === undefined || receiver === undefined) return
   const target = network.definition.target
   if (target.kind !== "usdc") return
   const names = ledger()
-  try leased(base, names, (instance, runId) => bridgedSolana(run, network, target.address, limits, receiver, names, instance, runId, []))
+  const direct = (try recognized(network.network, awards, receiptTime)).journal
+  try leased(base, names, (instance, runId) => bridgedSolana(run, network, target.address, limits, receiver, names, instance, runId, bookedDirectFees(direct, network.network, target.address, network.feeWallet)))
 }
 
-effect function solanaClaimed(run: Run, network: EnabledNetwork, facts: ReviewedFacts, input: NetworkRun) {
+effect function solanaClaimed(run: Run, network: EnabledNetwork, facts: ReviewedFacts, input: NetworkRun, awards: ReadonlyArray<DirectAward>) {
   const claims = try claimsIn(solanaVaultClaims({ vaults: facts.vaults, jupiter: run.jupiter }))
   const result = try runNetwork(input, claims)
-  solanaBuybackStep(run, network, input.base) catch effect (error) => {
+  solanaBuybackStep(run, network, input.base, awards) catch effect (error) => {
     try Effect.logWarning("fee_buyback_error", { network: network.definition.name, leg: "run", error: reasonOf(error) })
   }
   return result
 }
 
-effect function solanaRun(run: Run, network: EnabledNetwork, facts: ReviewedFacts, input: NetworkRun) {
+effect function solanaRun(run: Run, network: EnabledNetwork, facts: ReviewedFacts, input: NetworkRun, awards: ReadonlyArray<DirectAward>) {
   const key = try signingKey(run, network)
   const url = try rpcOf(run, network)
   const limits = network.nativeLimits ?? noBudget
@@ -303,7 +304,7 @@ effect function solanaRun(run: Run, network: EnabledNetwork, facts: ReviewedFact
   const deployments = Layer.provideMerge(solanaVaultDeployments, wallet)
   const conversion = Layer.provideMerge(solanaConversionChain({ jupiter: run.jupiter, maxSlippageBps: run.converter.maxSlippageBps, limits }), deployments)
   const expiry = expiryOperators({ primary: url, recovery: run.endpoints.solanaRecovery, genesis: solanaGenesis })
-  return try Effect.provide(solanaClaimed(run, network, facts, input), Layer.mergeAll(conversion, expiry))
+  return try Effect.provide(solanaClaimed(run, network, facts, input, awards), Layer.mergeAll(conversion, expiry))
 }
 
 function unreachable(operation: string) {
@@ -345,7 +346,7 @@ effect function networkRun(run: Run, network: EnabledNetwork) {
   const input: NetworkRun = { network, base, trigger: run.trigger, tokens, income }
   if (try chainless(run, network, base)) return reported(try Effect.provide(runNetwork(input), idleChain))
   const name = network.network
-  if (name === "Solana") return reported(try solanaRun(run, network, facts, input))
+  if (name === "Solana") return reported(try solanaRun(run, network, facts, input, awards))
   return reported(try evmRun(run, network, name, facts, input, awards))
 }
 
