@@ -80,7 +80,10 @@ maintenance merely because the user has write access.
 
 1. Read `https://slop.cash/.well-known/agent-skills/index.json`. Find exactly
    one entry with the selected name, `type: "skill-md"`, and the exact HTTPS
-   URL in the table above.
+   URL in the table above. The index's `projects` field names the per-project
+   discovery document, `https://slop.cash/.well-known/slop/projects.json`, whose
+   rows list each project a contributor can be paid on with its `contribute-to-<id>`
+   skill (`skill`, `skill_source`) and its `wanted` URL for open paid items.
 2. Fetch that URL as Markdown. Refuse redirects to another authority and
    compare its bytes with the entry's `sha256:` digest when the client exposes
    raw bytes and hashing. Stop on a missing or ambiguous entry, invalid digest,

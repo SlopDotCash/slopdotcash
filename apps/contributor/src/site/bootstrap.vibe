@@ -89,6 +89,7 @@ export effect function bootstrapFiles(root: string, commit: string) {
     ...copies,
     textFile(".well-known/agent-skills/index.json", jsonText({
       $schema: discoverySchema,
+      projects: `${publicSiteOrigin}/.well-known/slop/projects.json`,
       skills: outputs.map((output) => ({ name: roleName(output.role), type: "skill-md", description: descriptions.get(output.role) ?? "", url: `${publicSiteOrigin}/${rolePath(output.role)}`, digest: `sha256:${output.indexDigest}` })),
     })),
     textFile("llms.txt", llmsText(outputs, descriptions)),

@@ -399,7 +399,9 @@ source unchanged to its path and then to
 `https://schemas.agentskills.io/discovery/0.2.0/schema.json`) listing the
 three in order, each with its name, type `skill-md`, description, URL
 `https://slop.cash/<path>` and digest `sha256:<SHA-256 of the source
-bytes>`; then `llms.txt`, which lists each with its label, URL, description
+bytes>`, and a `projects` field naming `https://slop.cash/.well-known/slop/projects.json`,
+the discovery document that lists every project a contributor can be paid on with
+its `wanted` URL for open paid items; then `llms.txt`, which lists each with its label, URL, description
 and the same SHA-256; and last `skill-manifest.json`. A write that fails
 before the index leaves neither a new index nor a new manifest, and one that
 fails after it leaves no new manifest.
