@@ -22,6 +22,9 @@
   ],
   "tasks": {
     "gen": {
+      "dependsOn": [
+        "//#gen"
+      ],
       "outputs": [
         "gen/**",
         "generated/**"
@@ -31,6 +34,18 @@
       "dependsOn": [
         "//#gen"
       ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        {
+          "mode": "dependencyOutputs",
+          "globs": [
+            "packages/ui/gen/**"
+          ],
+          "from": [
+            "//#gen"
+          ]
+        }
+      ],
       "outputs": [
         "generated/**"
       ]
@@ -38,8 +53,19 @@
     "build": {
       "dependsOn": [
         "gen",
-        "//#gen",
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        {
+          "mode": "dependencyOutputs",
+          "globs": [
+            "gen/**"
+          ],
+          "from": [
+            "gen"
+          ]
+        }
       ],
       "outputs": [
         "dist/**",
@@ -50,8 +76,20 @@
     "typecheck": {
       "dependsOn": [
         "gen",
-        "//#gen",
-        "^build"
+        "^build",
+        "build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        {
+          "mode": "dependencyOutputs",
+          "globs": [
+            "gen/**"
+          ],
+          "from": [
+            "gen"
+          ]
+        }
       ],
       "outputs": [
         ".vibe/declarations/**"
@@ -472,6 +510,18 @@
         "^build",
         "//#gen"
       ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        {
+          "mode": "dependencyOutputs",
+          "globs": [
+            "packages/ui/gen/**"
+          ],
+          "from": [
+            "//#gen"
+          ]
+        }
+      ],
       "outputs": [
         "dist/**"
       ]
@@ -481,6 +531,18 @@
         "gen",
         "^build",
         "//#gen"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        {
+          "mode": "dependencyOutputs",
+          "globs": [
+            "packages/ui/gen/**"
+          ],
+          "from": [
+            "//#gen"
+          ]
+        }
       ],
       "outputs": [
         ".vibe/declarations/**"
@@ -517,6 +579,51 @@
         "VIBESTACK_QUINT_EVALUATOR"
       ]
     },
+    "@repo/app#build": {
+      "dependsOn": [
+        "gen",
+        "^build",
+        "typecheck"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        {
+          "mode": "dependencyOutputs",
+          "globs": [
+            "gen/**"
+          ],
+          "from": [
+            "gen"
+          ]
+        }
+      ],
+      "outputs": [
+        "dist/**",
+        "generated/**",
+        "storybook-static/**"
+      ]
+    },
+    "@repo/app#typecheck": {
+      "dependsOn": [
+        "gen",
+        "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        {
+          "mode": "dependencyOutputs",
+          "globs": [
+            "gen/**"
+          ],
+          "from": [
+            "gen"
+          ]
+        }
+      ],
+      "outputs": [
+        ".vibe/declarations/**"
+      ]
+    },
     "@repo/ui#build": {
       "dependsOn": [
         "^build"
@@ -533,6 +640,18 @@
       "dependsOn": [
         "^build",
         "//#gen"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        {
+          "mode": "dependencyOutputs",
+          "globs": [
+            "packages/ui/gen/**"
+          ],
+          "from": [
+            "//#gen"
+          ]
+        }
       ],
       "outputs": []
     },
@@ -555,6 +674,18 @@
     "@repo/contracts#typecheck": {
       "dependsOn": [
         "//#gen"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        {
+          "mode": "dependencyOutputs",
+          "globs": [
+            "packages/contracts/gen/**"
+          ],
+          "from": [
+            "//#gen"
+          ]
+        }
       ],
       "outputs": []
     },
@@ -646,8 +777,19 @@
     "@repo/security#build": {
       "dependsOn": [
         "gen",
-        "//#gen",
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        {
+          "mode": "dependencyOutputs",
+          "globs": [
+            "gen/**"
+          ],
+          "from": [
+            "gen"
+          ]
+        }
       ],
       "outputs": [
         "dist/**",
@@ -716,12 +858,20 @@
     "@repo/slopbot#build": {
       "dependsOn": [
         "gen",
-        "//#gen",
         "^build"
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/migrations/**"
+        "$TURBO_ROOT$/migrations/**",
+        {
+          "mode": "dependencyOutputs",
+          "globs": [
+            "gen/**"
+          ],
+          "from": [
+            "gen"
+          ]
+        }
       ],
       "outputs": [
         "dist/**",
@@ -750,13 +900,24 @@
     "@repo/settlement#build": {
       "dependsOn": [
         "gen",
-        "//#gen",
         "@repo/backend#build",
         "@repo/operations#build",
         "@repo/platform#build",
         "@repo/points#build",
         "@repo/ports#build",
         "@repo/security#build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        {
+          "mode": "dependencyOutputs",
+          "globs": [
+            "gen/**"
+          ],
+          "from": [
+            "gen"
+          ]
+        }
       ],
       "outputs": [
         "dist/**",
@@ -792,12 +953,27 @@
     "@repo/fees#build": {
       "dependsOn": [
         "gen",
-        "//#gen",
+        "@repo/security#gen",
+        "@repo/slopbot#gen",
         "@repo/backend#build",
         "@repo/operations#build",
         "@repo/platform#build",
         "@repo/ports#build",
         "@repo/settlement#build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        {
+          "mode": "dependencyOutputs",
+          "globs": [
+            "gen/**"
+          ],
+          "from": [
+            "gen",
+            "@repo/security#gen",
+            "@repo/slopbot#gen"
+          ]
+        }
       ],
       "outputs": [
         "dist/**",
@@ -822,6 +998,30 @@
       ],
       "env": [
         "VIBESTACK_QUINT_EVALUATOR"
+      ]
+    },
+    "@repo/frontend#build": {
+      "dependsOn": [
+        "gen",
+        "^build",
+        "@repo/ui#typecheck"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        {
+          "mode": "dependencyOutputs",
+          "globs": [
+            "gen/**"
+          ],
+          "from": [
+            "gen"
+          ]
+        }
+      ],
+      "outputs": [
+        "dist/**",
+        "generated/**",
+        "storybook-static/**"
       ]
     },
     "@repo/frontend#test": {
