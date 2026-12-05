@@ -39,6 +39,10 @@ export interface CoverageSource {
   readonly url: string
   readonly acceptedAt: string
   readonly merged: MergedPull | undefined
+  readonly author: Actor | null
+  readonly closedBy?: Actor | null
+  readonly reviews: ReadonlyArray<Review>
+  readonly externalPrize: boolean
 }
 
 export interface AttributionSources {
@@ -542,8 +546,8 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
   const penalties = try publishedPenalties(collection, closedRecords, repositoryOf)
   const ordered = [...merged].sort((left, right) => millisOf(right.mergedAt) - millisOf(left.mergedAt) || right.number - left.number || left.id.localeCompare(right.id))
   const sources: CoverageSource[] = [
-    ...ordered.map((pull) => ({ id: pull.id, repository: pull.repository, number: pull.number, url: pull.url, acceptedAt: pull.mergedAt, merged: pull })),
-    ...closed.map((pull) => ({ id: pull.id, repository: pull.repository, number: pull.number, url: pull.url, acceptedAt: pull.closedAt, merged: undefined })),
+    ...ordered.map((pull) => ({ id: pull.id, repository: pull.repository, number: pull.number, url: pull.url, acceptedAt: pull.mergedAt, merged: pull, author: pull.author, closedBy: null, reviews: pull.reviews, externalPrize: pull.externalPrize })),
+    ...closed.map((pull) => ({ id: pull.id, repository: pull.repository, number: pull.number, url: pull.url, acceptedAt: pull.closedAt, merged: undefined, author: pull.author, closedBy: pull.closedBy ?? null, reviews: pull.reviews, externalPrize: pull.externalPrize })),
   ]
   const facts: ScoringFacts = {
     ...history,
