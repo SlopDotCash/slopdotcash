@@ -73,7 +73,7 @@ function changesProtectedAwards(digest: string) {
 function heldStatements(digest: string, holds: ReadonlyArray<AssemblyHold>) {
   const [head, ...rest] = holds.map((hold) => sql`(${hold.pullRequestId}, ${hold.repository}, ${hold.occurredAt})`)
   if (head === undefined) return []
-  return [sql`INSERT INTO points_assembly_holds(batch_digest, pull_request_id, repository, occurred_at) SELECT ${digest}, column1, column2, column3 FROM (VALUES ${joined([head, ...rest])}) WHERE NOT EXISTS (SELECT 1 FROM points_batches WHERE digest=${digest}) ON CONFLICT(batch_digest, pull_request_id) DO NOTHING`]
+  return [sql`INSERT INTO points_assembly_holds(batch_digest, pull_request_id, repository, occurred_at) SELECT ${digest}, column1, column2, column3 FROM (VALUES ${joined([head, ...rest])}) WHERE NOT EXISTS (SELECT 1 FROM points_batches WHERE digest=${digest}) ON CONFLICT(batch_digest, pull_request_id, occurred_at) DO NOTHING`]
 }
 
 export function importStatements(digest: string, journal: Journal, holds: ReadonlyArray<AssemblyHold> = []) {
