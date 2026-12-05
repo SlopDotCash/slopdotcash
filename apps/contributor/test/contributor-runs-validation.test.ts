@@ -26,4 +26,11 @@ describe("runs validation repository and githubUrl guards", () => {
     expect(validGithubUrl("https://github.com:443/SlopDotCash/slopdotcash/pull/1")).toBe(true);
     expect(validGithubUrl("https://github.com/SlopDotCash/slopdotcash/blob/develop/@scope/file.ts")).toBe(true);
   });
+
+  it("rejects githubUrl text whose https:// is not followed at once by the host", () => {
+    for (const value of ["https:github.com/o/r/pull/1", "https:/github.com/o/r/pull/1", "https:///github.com/o/r/pull/1", "https:\\\\github.com/o/r/pull/1", "https://\\github.com/o/r/pull/1", " https://github.com/o/r/pull/1"]) {
+      expect(validGithubUrl(value)).toBe(false);
+    }
+    expect(validGithubUrl("HTTPS://github.com/o/r/pull/1")).toBe(true);
+  });
 });

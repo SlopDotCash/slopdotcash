@@ -2024,6 +2024,32 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
     }))
   })
 
+  it.effect(`An opened pull request event is refused unless its githubUrl starts with https:// followed at once by the host, so the stored link is the pull request the client named (spec/contributor/openedRun.md, "One invocation validates the PR, reuses its own run and records one exact event"; spec/contributor/traceServer.md, "Progress events are the owner's agent-source records, idempotent by key and refused once finalized")`, () => effect {
+    const token = try session(author.login)
+    const node = "PR_kwDOtraceAddress9"
+    const created = try call("/api/v1/runs", { json: { ...runFields, clientRunId: `pr_opened_${node}` }, headers: signed(token, "address-run-key-00000001") })
+    const runId = text(created, "serverRunId")
+    const events = `/api/v1/runs/${runId}/events`
+    const opened = { kind: "pull_request_opened", occurredAt: try eventAt(0), source: "agent", githubObjectId: node }
+    const pull = "github.com/slop-test/widget/pull/9"
+    const malformed = [`https:${pull}`, `https:/${pull}`, `https:///${pull}`, `https:\\\\${pull}`, `https:/\\${pull}`, ` https://${pull}`, `https://\\${pull}`]
+    const refusals: unknown[] = []
+    let n = 0
+    for (const githubUrl of malformed) {
+      n += 1
+      refusals.push([githubUrl, ...refusalOf(try call(events, { json: { ...opened, githubUrl }, headers: signed(token, `address-event-key-0000${n}`) }))])
+    }
+    const storedAfterRefusals = try dbRows("SELECT github_url FROM run_progress_events WHERE run_id = ?", runId)
+    const accepted = try call(events, { json: { ...opened, githubUrl: `HTTPS://${pull}` }, headers: signed(token, "address-event-key-00099") })
+    const stored = try dbRows("SELECT github_url FROM run_progress_events WHERE run_id = ?", runId)
+    try Effect.try(() => assert.deepStrictEqual({ refusals, storedAfterRefusals, accepted: accepted.status, stored }, {
+      refusals: malformed.map((githubUrl) => [githubUrl, 400, "invalid_request", "Invalid githubUrl"]),
+      storedAfterRefusals: [],
+      accepted: 201,
+      stored: [{ github_url: `HTTPS://${pull}` }],
+    }))
+  })
+
   it.effect(`Upload an optional private trace through lost replies, a stale intake, a conflicting stored object, a ban and a revoked secret (spec/contributor/traceServer.md, "Run creation is keyed by the authenticated actor and idempotency key"; spec/contributor/sessionExchange.md, "Assertion consumption survives signing errors and a lost session reply"; spec/contributor/sessionExchange.md, "A lost response preserves server registration without claiming local receipt"; spec/contributor/runEvidence.md, "The same local run resumes its own server record and bounded exact upload"; spec/contributor/runEvidence.md, "A retained digest can be finalized again while changed local bytes fail"; spec/contributor/evidence.md, "The server's retained digest is learned once and never replaced"; spec/contributor/traceServer.md, "A capability upload reserves one permanent object before writing and attaches only while still allowed"; spec/contributor/traceServer.md, "Finalization needs an attached trace and freezes the run"; spec/contributor/traceServer.md, "A banned owner starts nothing new and a different actor changes nothing"; spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")`, () => effect {
     const { site } = try World
     try observeIntake(1)
