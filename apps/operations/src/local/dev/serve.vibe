@@ -176,7 +176,7 @@ export effect function answer(local: Local) {
   if (url === undefined || url.origin !== local.origin) return HttpServerResponse.text(`This backend serves ${local.origin}. Open that address.`, { status: 421 })
   if (url.pathname === "/__dev/health") return json({ origin: local.origin, privateIntake: true, email: "local-capture" })
   if (url.pathname === "/__dev/mail") {
-    if (request.method !== "GET") return HttpServerResponse.empty({ status: 405 })
+    if (request.method !== "GET") return HttpServerResponse.empty({ status: 405, headers: { allow: "GET", "cache-control": "private, no-store" } })
     const actor = try signedIn()
     if (actor === undefined) return HttpServerResponse.text("Sign in to view local mail.", { status: 401 })
     return try mailPage(local.mail, local.origin, actor.githubId)
