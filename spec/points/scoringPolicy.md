@@ -9,7 +9,9 @@ Slopbot's source-bound value assessment. A valid maintainer ratification is
 the exception that takes precedence. Approved, funded, scheduled and paid
 awards keep their original Points. Held or unassessed pre-November sources
 keep their earlier Points. Every accepted merge keeps at least 10 Points, except one the authorship
-rules hold, which earns no new implementation credit while held.
+rules hold, which earns no new implementation credit while held, and one the
+[revert rules](./reverts.md) hold: a merge a later merge reverted, and every
+revert, earn no merge credit (operator decision, 4 December 2026).
 
 Paid API assessment begins on 1 November 2026. September and October
 assessments come from subscription subagents, and a subscription declaration

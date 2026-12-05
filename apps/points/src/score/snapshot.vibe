@@ -263,6 +263,8 @@ effect function scoreWith(facts: ScoringFacts, reviewCutoff: number) {
     held: merges.held,
     implementationHeld: merges.implementationHeld,
     standaloneReview: merges.standaloneReview,
+    reverts: merges.reverts,
+    laterFixedBy: merges.laterFixedBy,
     penaltyThirds: deducted.byPenalty,
   } satisfies Scoring
 }
