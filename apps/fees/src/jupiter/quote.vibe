@@ -68,7 +68,7 @@ effect function jupiter(settings: JupiterSettings, path: string, body?: unknown)
     const detail = Schema.decodeUnknownEffect(Refusal)(parsed) catch () => undefined
     const reason = detail?.errorCode ?? detail?.error ?? response.status
     const message = errorText(`Jupiter ${label}: ${String(reason).slice(0, 200)}`)
-    if (response.status === 401 || response.status === 403 || response.status === 408 || response.status === 429)
+    if (response.status === 408 || response.status === 429)
       throw noteProviderFailure(new JupiterUnavailable({ path: label, detail: message }), { provider: "jupiter", stage: "response-json", method: label, httpStatus: response.status })
     if (response.status >= 400 && response.status < 500) throw new JupiterRefused({ path: label, status: response.status, message })
     throw new JupiterUnavailable({ path: label, detail: message })
