@@ -87,34 +87,50 @@ export const accruedFeesCalldata: Hex = encodeFunctionData({ abi: vaultFeeAbi, f
 export const pausedCalldata: Hex = encodeFunctionData({ abi: pausedAbi, functionName: "paused" });
 export const fixedNativeFeeCalldata: Hex = encodeFunctionData({ abi: dlnSourceAbi, functionName: "globalFixedNativeFee" });
 
+const maxUint256 = (1n << 256n) - 1n;
+
 /** @throws {never} */
 export function dlnOrderCalldata(order: DlnOrderCall): Hex | undefined {
-  if (order.salt <= 0n || order.salt >= 2n ** 64n || order.takeAmount <= 0n || order.giveAmount <= 0n) return undefined;
-  if (!isHex(order.metadata) || order.metadata.length > 2 + 2 * 512) return undefined;
-  return encodeFunctionData({
-    abi: dlnSourceAbi,
-    functionName: "createSaltedOrder",
-    args: [
-      {
-        giveTokenAddress: order.giveToken,
-        giveAmount: order.giveAmount,
-        takeTokenAddress: order.takeToken,
-        takeAmount: order.takeAmount,
-        takeChainId: order.takeChainId,
-        receiverDst: order.receiver,
-        givePatchAuthoritySrc: order.sourceWallet,
-        orderAuthorityAddressDst: order.receiver,
-        allowedTakerDst: order.allowedTaker ?? "0x",
-        externalCall: "0x",
-        allowedCancelBeneficiarySrc: order.sourceWallet,
-      },
-      order.salt,
-      "0x",
-      0,
-      "0x",
-      order.metadata,
-    ],
-  });
+  if (
+    order.salt <= 0n ||
+    order.salt >= 2n ** 64n ||
+    order.takeAmount <= 0n ||
+    order.takeAmount > maxUint256 ||
+    order.giveAmount <= 0n ||
+    order.giveAmount > maxUint256 ||
+    order.takeChainId < 0n ||
+    order.takeChainId > maxUint256
+  )
+    return undefined;
+  if (!isHex(order.metadata) || order.metadata.length % 2 !== 0 || order.metadata.length > 2 + 2 * 512) return undefined;
+  try {
+    return encodeFunctionData({
+      abi: dlnSourceAbi,
+      functionName: "createSaltedOrder",
+      args: [
+        {
+          giveTokenAddress: order.giveToken,
+          giveAmount: order.giveAmount,
+          takeTokenAddress: order.takeToken,
+          takeAmount: order.takeAmount,
+          takeChainId: order.takeChainId,
+          receiverDst: order.receiver,
+          givePatchAuthoritySrc: order.sourceWallet,
+          orderAuthorityAddressDst: order.receiver,
+          allowedTakerDst: order.allowedTaker ?? "0x",
+          externalCall: "0x",
+          allowedCancelBeneficiarySrc: order.sourceWallet,
+        },
+        order.salt,
+        "0x",
+        0,
+        "0x",
+        order.metadata,
+      ],
+    });
+  } catch {
+    return undefined;
+  }
 }
 
 /** @throws {never} */
