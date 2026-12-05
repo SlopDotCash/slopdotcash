@@ -129,9 +129,9 @@ pure def alwaysRuntimeSound(p: Pool): bool = R::alwaysPublishedPassedPreflight(p
 A Robinhood Chain run starts with an empty run total and evaluates each
 asset with a credit in turn, under the one run cap and rolling cap. Its
 purchase evaluation of one asset checks, in order: run cap or rolling daily cap reached (skipped);
-a remaining value cap below 25 USDG (pending); a USDG input below 25 USDG
+a remaining value cap below 22.5 USDG (pending); a USDG input below 22.5 USDG
 (pending); for an input other than USDG, a valuation that is unavailable
-(no route), then an input valued below 25 USDG (pending); no SLOP route; a quote above the remaining cap or beyond safe
+(no route), then an input valued below 22.5 USDG (pending); no SLOP route; a quote above the remaining cap or beyond safe
 integer accounting (skipped); below ten times the gas cost (pending, waits
 in the pool); unknown price impact or impact above 3% (skipped); a minimum
 output outside 1% slippage (skipped); a dry run with acceptable terms is
@@ -148,7 +148,7 @@ lesser of its credit and balance, valued by a quote into USDG,
 taken before any SLOP route is requested, so a small fee is never routed
 for its many base units. `ValueUnavailable` is a valuation that failed: no
 SLOP route is requested. A requote while fitting the input inside the caps
-is valued again and waits as pending below 25 USDG. Nothing below the
+is valued again and waits as pending below 22.5 USDG. Nothing below the
 minimum requests a route; reconciliation of sends, arrivals and owed burns
 never waits on it.
 
@@ -157,7 +157,7 @@ type RouteResult = RouteFound | NoRouteResult | ValueUnavailable
 type PurchaseQuote = { route: RouteResult, tx: int, asset: int, amountIn: int, spent: int, minimum: M::Amount, gasValue: int,
   slippageBps: int, impactBps: int, receiver: str, tokenPaused: bool, balance: int }
 pure val maximumSafeValue = 9007199254740991
-pure val minimumPurchase = 25000000
+pure val minimumPurchase = 22500000
 pure def remaining(p: Pool): int =
   val runLeft = runCap - p.runSpent
   val dayLeft = dayCap - B::spentInWindow(p.purchaseSpends, p.clock)
@@ -213,6 +213,26 @@ pure def sometimesPurchasePending(p: Pool): bool = p.decisions.some(d => d.leg =
 pure def sometimesPurchaseDryQuoted(p: Pool): bool = p.decisions.some(d => d.leg == PurchaseLeg and d.state == Quoted)
 pure def sometimesPurchaseCapSkipped(p: Pool): bool = p.decisions.some(d => d.leg == PurchaseLeg and d.state == Skipped)
 pure def sometimesOtherAssetPurchased(p: Pool): bool = B::openSend(p.purchase) and p.purchaseAsset != usdg
+```
+
+### An order at the bridge minimum clears the purchase minimum after the largest allowed bridge cost
+
+A bridge order is at least the bridge minimum of 25 USDC, and its total
+cost, which counts the spread between its amount and its take amount, is at
+most 10% of the order. Its arrival is therefore at least 22.5 USDG, and the
+purchase minimum is no more than that, so one order at the bridge minimum
+can be bought on its own instead of waiting for later arrivals. The route
+review of 17 November 2026 quoted a 25 USDC order arriving as 24.276237
+USDG, below the earlier 25 USDG purchase minimum, so the first buyback could
+not run from a minimum order. The 22.5 USDG purchase minimum is proposed in
+#4067 and awaits the owner's decision; raising the bridge minimum to
+27.777778 USDC instead also meets this rule.
+
+```quint
+pure def lawMinimumBridgeOrderClearsPurchaseMinimum(amount: int, takeAmount: int): bool =
+  (amount >= B::minimumBridge and (amount - takeAmount) * 10000 <= amount * B::maximumBridgeCostBps)
+    implies takeAmount >= minimumPurchase
+pure val takeAmountValues = Set(22499999, 22500000, 24276237, 25000000)
 ```
 
 ### A purchase never spends more than the Robinhood fee wallet's finalized USDG balance

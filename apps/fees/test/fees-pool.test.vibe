@@ -56,7 +56,7 @@ const transferTopic = keccak256(toHex("Transfer(address,address,uint256)")).slic
 const tokenAbi = parseAbi(["function mint(address to, uint256 amount)"])
 const robinhoodLimits: NativeLimits = { perTransaction: 200_000_000_000_000n, perDay: 2_000_000_000_000_000n, additionalFeeReserve: 0n }
 const limits: BuybackLimits = {
-  startAt: start, shareBps: 5_000n, burnBps: 5_000n, minBridgeMicro: 25_000_000n, maxBridgeCostBps: 1_000n, maxBridgeNativeFee: [], minBuyMicro: 25_000_000n,
+  startAt: start, shareBps: 5_000n, burnBps: 5_000n, minBridgeMicro: 25_000_000n, maxBridgeCostBps: 1_000n, maxBridgeNativeFee: [], minBuyMicro: 22_500_000n,
   minBurnMicro: 5_000_000n, maxSlippageBps: 100, maxPriceImpactBps: 300, runCapMicro: 1_000_000_000n, dailyCapMicro: 5_000_000_000n, unfilledAlertSeconds: 3_600n, solanaBridgeNative: undefined,
 }
 const dryRun = { source: 1, converterMode: "Live", buybackMode: "DryRun", networks: ["Robinhood"], keys: ["Robinhood"], nativeLimits: ["Robinhood"], evmWallet: 1, solanaWallet: 2 } satisfies WorkerConfig
@@ -426,7 +426,7 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     })
   })
 
-  it.effect(`A purchase input below the minimum waits once before any SLOP route, and a larger pool is quoted once for the input bounded by the remaining cap (spec/fees/buybackPool.md, "Each purchase evaluation records why it waits, in the pinned order"; spec/fees/buybackPool.md, "A purchase never spends more than the Robinhood fee wallet's finalized USDG balance")`, () => effect {
+  it.effect(`A purchase input below the minimum waits once before any SLOP route, a pool of 22.5 USDG, the least a 25 USDC bridge order delivers within the 10 percent cost cap, is quoted, and a larger pool is quoted once for the input bounded by the remaining cap (spec/fees/buybackPool.md, "Each purchase evaluation records why it waits, in the pinned order"; spec/fees/buybackPool.md, "An order at the bridge minimum clears the purchase minimum after the largest allowed bridge cost"; spec/fees/buybackPool.md, "A purchase never spends more than the Robinhood fee wallet's finalized USDG balance")`, () => effect {
     const { db, quotes } = try Fixture
     const world = try opened(thresholdGeneration)
     try step(world, { type: "setReleaseVariable", variable: true }, "Owner")
@@ -438,6 +438,9 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const before = purchaseQuotes(quotes).length
     const waiting = [recorded(try ran(world, runId)), recorded(try ran(world, runId))]
     const unquoted = purchaseQuotes(quotes).slice(before)
+    try arrival(world, 14, 2_500_000n, runId)
+    try instanceOf(world, [], [])
+    const minimumOrder = try ran(world, runId)
     try arrival(world, 12, 600_000_000n, runId)
     try arrival(world, 13, 600_000_000n, runId)
     try instanceOf(world, [], [])
@@ -448,22 +451,25 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     try same({
       waiting,
       unquoted,
+      minimumOrder: [recorded(minimumOrder), creditOf(minimumOrder.state, usdgAsset).credit],
       quoting: [recorded(quoting), creditOf(quoting.state, usdgAsset).credit],
       quoted,
       decisions: decisions.map((row) => [row.state, row.mode, row.reason, row.amount_in, row.quote_value_micro]),
     }, {
       waiting: [["beginRun", "decidePurchase"], ["beginRun", "decidePurchase"]],
       unquoted: [],
-      quoting: [["beginRun", "decidePurchase"], 1_220_000_000],
-      quoted: ["1000000000"],
+      minimumOrder: [["beginRun", "decidePurchase"], 22_500_000],
+      quoting: [["beginRun", "decidePurchase"], 1_222_500_000],
+      quoted: ["22500000", "1000000000"],
       decisions: [
         ["pending", "dry_run", "below the minimum purchase value", "20000000", 20_000_000],
+        ["quoted", "dry_run", null, "22500000", 22_500_000],
         ["quoted", "dry_run", null, "1000000000", 1_000_000_000],
       ],
     })
   })
 
-  it.effect('A Robinhood fee asset other than USDG is valued in USDG before any SLOP route: valued below 25 USDG it waits, valued above it is quoted and then bought after the valuation with its own input and its USDG value, and a failed valuation is no route (spec/fees/buybackPool.md, "The pool combines proven arrivals and the Robinhood fee share"; spec/fees/buybackPool.md, "Each purchase evaluation records why it waits, in the pinned order"; spec/fees/buybackPool.md, "One run cap, one rolling cap and one burn share bound the whole pool")', () => effect {
+  it.effect('A Robinhood fee asset other than USDG is valued in USDG before any SLOP route: valued below 22.5 USDG it waits, valued above it is quoted and then bought after the valuation with its own input and its USDG value, and a failed valuation is no route (spec/fees/buybackPool.md, "The pool combines proven arrivals and the Robinhood fee share"; spec/fees/buybackPool.md, "Each purchase evaluation records why it waits, in the pinned order"; spec/fees/buybackPool.md, "One run cap, one rolling cap and one burn share bound the whole pool")', () => effect {
     const { db, robinhood, quotes } = try Fixture
     const world = try opened(assetGeneration)
     try step(world, { type: "setReleaseVariable", variable: true }, "Owner")

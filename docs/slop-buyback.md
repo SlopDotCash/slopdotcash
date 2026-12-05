@@ -287,6 +287,12 @@ Still open:
 
 2. Whether the Worker should later be allowed to cancel unfilled orders. It is
    not, today.
+3. The purchase minimum. A 25 USDC order may arrive as 22.5 USDG after the
+   10% bridge cost cap, and the route review of 17 November quoted 24.276237
+   USDG, both below the 25 USDG purchase minimum, so an order at the bridge
+   minimum cannot be bought on its own. #4067 proposes a 22.5 USDG purchase
+   minimum (`minimumPurchase` in `spec/fees/buybackPool.md`); raising the
+   bridge minimum to 27.777778 USDC is the alternative.
 
 ## Accepted risks
 

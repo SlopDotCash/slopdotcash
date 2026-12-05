@@ -145,7 +145,7 @@ layer(ExperimentalNodeFileSystem.layer)((it) => {
           burnBps: 5_000n,
           minBridgeMicro: 25_000_000n,
           maxBridgeCostBps: 1_000n,
-          minBuyMicro: 25_000_000n,
+          minBuyMicro: 22_500_000n,
           minBurnMicro: 5_000_000n,
           maxSlippageBps: 100,
           maxPriceImpactBps: 300,

@@ -70,7 +70,8 @@ export const buyback: TermsPage = {
       <ul>
         <li>
           A transfer to Robinhood Chain starts at 25 USDC. A purchase starts at
-          25 USDG. A burn starts at 5 USDG worth of SLOP.
+          22.5 USDG, so one minimum transfer is enough even after its bridge
+          cost. A burn starts at 5 USDG worth of SLOP.
         </li>
         <li>At most 1,000 USDG of purchases per run and 5,000 per day.</li>
         <li>
