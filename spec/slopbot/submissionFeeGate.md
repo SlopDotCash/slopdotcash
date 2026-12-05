@@ -260,7 +260,7 @@ when an issue it closes, in its own repository, carried the wanted label
 added and removed events of the label with a time at or before the
 opening, the latest says. A label added later does not count, and the
 project's wanted-issues setting is not consulted. The link is read (up to
-ten closing issues, a hundred label events each) only for a closed,
+ten closing issues, their label events read a hundred at a time up to the opening) only for a closed,
 unmerged pull request whose paid row has no outcome; the shell passes
 `NotInvited` for any other.
 
