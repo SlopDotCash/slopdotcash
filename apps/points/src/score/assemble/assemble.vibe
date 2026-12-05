@@ -27,7 +27,7 @@ import type { JointRead, ValueDecision } from "./decisions.vibe"
 import { type AttributionSources, assemblyInputs, verifiedEverySource } from "./inputs.vibe"
 import type { JointEvidence } from "./lines.vibe"
 import { reviewedImplementationUnits, reviewedUnitsBySource } from "./membership.vibe"
-import { assembleHolding } from "./holds.vibe"
+import { assembleHolding, assemblyHeldIds, assemblyHoldsOf } from "./holds.vibe"
 import { workQueue } from "./queue.vibe"
 
 export interface AssemblyScope {
@@ -131,11 +131,11 @@ function hasOpportunitySignal(pullRequest: PullRequestRecord, files: ReadonlyArr
   return pullRequest.commitCount >= 1 && pullRequest.changedFiles >= 1 && pullRequest.additions + pullRequest.deletions >= 20
 }
 
-effect function openPullRequestOpportunities(registry: Registry, openPullRequests: ReadonlyArray<PullRequestRecord>, verified: ReadonlyArray<VerifiedEvidence>) {
+effect function openPullRequestOpportunities(registry: Registry, openPullRequests: ReadonlyArray<PullRequestRecord>, verified: ReadonlyArray<VerifiedEvidence>, held: ReadonlySet<string>) {
   const opportunities: ScoreOpportunity[] = []
   for (const pullRequest of openPullRequests) {
     const files = pullRequest.files
-    if (pullRequest.mergedAt !== null) continue
+    if (pullRequest.mergedAt !== null || held.has(pullRequest.id)) continue
     const repository = repositoryIdFromUrl(registry, pullRequest.url)
     if (repository === undefined) throw new AssemblyRefused({ message: `Cannot derive a target repository from URL: ${pullRequest.url}` })
     const title = boundedSourceTitle(pullRequest.title)
@@ -182,7 +182,7 @@ effect function openPullRequestOpportunities(registry: Registry, openPullRequest
       if (reviewer === null || seen.has(reviewer.id) || qualified.has(reviewer.id) || !isReviewState(review.state) || !isExpandableReviewOpportunity(reviewFacts(review, review.state), pull)) continue
       seen.add(reviewer.id)
       const submittedAt = review.submittedAt
-      if (submittedAt === null) throw new AssemblyRefused({ message: "expandable review lost its submission timestamp" })
+      if (submittedAt === null) throw new AssemblyRefused({ message: "expandable review lost its submission timestamp", pullRequestIds: [pullRequest.id] })
       opportunities.push({
         id: `${pullRequest.id}:opportunity:expand-review:${reviewer.id}`,
         actor: reviewer,
@@ -416,6 +416,7 @@ effect function valueAssessmentSupersessionsOf(
     ),
   )
   const supersessionRows = new Map<string, string>()
+  const successorMembers = new Map<string, ReadonlyArray<string>>()
   for (const read of reads) {
     const successor = read.decision.digest
     if (!publishedDecisionDigests.has(successor)) continue
@@ -484,8 +485,11 @@ effect function valueAssessmentSupersessionsOf(
     const addProvenRow = effect (predecessorDigest: string) => {
       if (predecessorDigest === successor || !publishes(resolveMembers(predecessorDigest))) return
       const existing = supersessionRows.get(predecessorDigest)
-      if (existing !== undefined && existing !== successor) throw new AssemblyRefused({ message: "Joint assessments disagree about a predecessor's successor" })
+      if (existing !== undefined && existing !== successor) {
+        throw new AssemblyRefused({ message: "Joint assessments disagree about a predecessor's successor", pullRequestIds: [...new Set([...(successorMembers.get(existing) ?? []), ...read.indexed])] })
+      }
       supersessionRows.set(predecessorDigest, successor)
+      successorMembers.set(successor, read.indexed)
     }
     for (const predecessorDigest of [...read.legacyPredecessors, ...read.supersedes]) try addProvenRow(predecessorDigest)
     for (const digest of ancestorDigests) try addProvenRow(digest)
@@ -516,9 +520,10 @@ export effect function assembleSnapshot(collection: Collection, scope: AssemblyS
   const inputs = try assemblyInputs(collection, scope.mode, scope.history ?? {})
   const scored = try scoreSnapshot(inputs.facts)
   const coverage = try valueCoverage(inputs, scored)
+  const assemblyHolds = assemblyHoldsOf(collection.value.attributionHolds, inputs.sources)
   const reviewed = reviewedImplementationUnits(coverage, collection.source.repositories, try reviewedUnitsBySource(inputs.joint, collection.registry))
   const queue = try workQueue(collection, inputs.attribution.context)
-  const opportunities = try openPullRequestOpportunities(registryOf(collection.registry), collection.openPullRequests, collection.evidence.artifacts)
+  const opportunities = try openPullRequestOpportunities(registryOf(collection.registry), collection.openPullRequests, collection.evidence.artifacts, assemblyHeldIds(collection))
   const retained: RetainedAttributions = { events: new Set((inputs.facts.retainedReviews ?? []).map((event) => event.id)), attributions: collection.acceptedReviewHistory.value.attributions }
   const order = scoringOrder(inputs.facts)
   const current = try attributed(scored.ledger, scored.leaders, inputs.attribution, order, retained)
@@ -545,6 +550,7 @@ export effect function assembleSnapshot(collection: Collection, scope: AssemblyS
     leaders: current.leaders,
     valuePolicyEffectiveAt: collection.valuePolicyEffectiveAt,
     valueAssessmentCoverage: coverage,
+    ...(assemblyHolds.length === 0 ? {} : { assemblyHolds }),
     ...(supersessions.length === 0 ? {} : { valueAssessmentSupersessions: supersessions }),
     ledger: current.ledger,
     reviewExclusions: scored.reviewExclusions,

@@ -82,7 +82,7 @@ overrides:
   "@effect/sql-d1": 4.1.1
   "@informalsystems/quint>cross-spawn": 7.1.2
   "@informalsystems/quint>tar": 8.0.5
-  "@ts-morph/common@0.26.1>minimatch": 11.0.8
+  "@ts-morph/common@0.26.1>minimatch": 11.0.10
   unenv: 2.0.0-rc.24
   "ws@>=8.0.0 <8.23.0": 8.23.0
   "miniflare@5.20260907.0-alpha>sharp": 0.35.5

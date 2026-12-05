@@ -11,6 +11,7 @@ import { ClosedMonth } from "@repo/ports/points"
 import { type Journal, type RevisionBody, revisionText } from "../src/kernels/records/canonical.ts"
 import { batchDigest, pointKey, pointRevisionId } from "../src/kernels/records/ids.vibe"
 import { ClosedMonthLive } from "../src/rewardWeights/live.vibe"
+import { importJournal } from "../src/publication/import.vibe"
 import { userNodeId } from "./support/u10/actors.ts"
 
 service Bench { readonly db: D1Database }
@@ -51,7 +52,7 @@ effect function ledger() {
 }
 
 layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
-  it.effect(`Retained publication timestamps must not stand in for complete November source coverage (spec/settlement/monthly.md, "The trusted workflow proposes in the first three days for an active, funded project with a registered vault"; spec/points/rewardWeights.md, "One month's weights follow the journal until settlement freezes them")`, () => effect {
+  it.effect(`Retained publication timestamps must not stand in for complete November source coverage, and the closed ledger reports only the newest batch's assembly holds that fall in the project's month (spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch"; spec/settlement/monthly.md, "The trusted workflow proposes in the first three days for an active, funded project with a registered vault"; spec/points/rewardWeights.md, "One month's weights follow the journal until settlement freezes them")`, () => effect {
     const { db } = try Bench
     const repo = { id: repository, githubUrl: "https://github.com/acme/widgets", displayName: "Widgets", description: "", integrationBranch: "main", aliases: ["acme/legacy-widgets"] }
     const future = { ...repo, id: "acme/future-widgets", githubUrl: "https://github.com/acme/future-widgets", aliases: [], countsFrom: until }
@@ -110,5 +111,23 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
     assert.equal(try ledger(), undefined)
     try importBatch({ ...journal, generatedAt: "2026-12-01T00:11:35.000Z", coverage: [{ ...late[0], from: "2026-11-20T00:00:00.000Z" }], revisions: counted })
     assert.deepStrictEqual((try ledger())?.weights, [{ githubId: "1102", login: "grace", points: 30 }])
+    assert.deepStrictEqual((try ledger())?.held, [])
+    const closing = { ...journal, generatedAt: "2026-12-01T00:11:40.000Z", coverage: [{ ...late[0], from: "2026-11-20T00:00:00.000Z" }], revisions: counted }
+    const holds = [
+      { pullRequestId: "PR_alias", repository: "acme/legacy-widgets", occurredAt: "2026-11-25T00:00:00.000Z" },
+      { pullRequestId: "PR_before_start", repository, occurredAt: "2026-11-21T00:00:00.000Z" },
+      { pullRequestId: "PR_after_month", repository, occurredAt: until },
+      { pullRequestId: "PR_not_counted_yet", repository: "acme/future-widgets", occurredAt: "2026-11-25T00:00:00.000Z" },
+      { pullRequestId: "PR_other_project", repository: "acme/unrelated", occurredAt: "2026-11-25T00:00:00.000Z" },
+    ]
+    provide d1(db) {
+      try importJournal(closing, { wait: () => Effect.void, holds })
+    }
+    const reported = try ledger()
+    assert.deepStrictEqual([reported?.weights, reported?.held], [[{ githubId: "1102", login: "grace", points: 30 }], ["PR_alias"]])
+    provide d1(db) {
+      try importJournal({ ...closing, generatedAt: "2026-12-01T00:11:45.000Z" }, { wait: () => Effect.void })
+    }
+    assert.deepStrictEqual((try ledger())?.held, [])
   })
 })

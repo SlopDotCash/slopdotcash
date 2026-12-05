@@ -81,8 +81,8 @@ effect function readPages(api: AutoMergeApi, path: string, what: string, maxPage
   }
 }
 
-effect function requireMergeable(pull: ParsedPull, defaultBranch: string) {
-  const problem = mergeabilityProblem(pull, defaultBranch)
+effect function requireMergeable(pull: ParsedPull) {
+  const problem = mergeabilityProblem(pull)
   if (problem !== null) throw new AutoMergeSkip({ reason: problem })
 }
 
@@ -124,7 +124,6 @@ effect function requireNoWorkflowPaths(api: AutoMergeApi, repository: string, pu
 effect function consider(
   api: AutoMergeApi,
   repository: string,
-  defaultBranch: string,
   number: number,
   enabled: string | undefined,
   dryRun: boolean,
@@ -134,7 +133,7 @@ effect function consider(
   const path = `/repos/${repository}/pulls/${number}`
   const pull = try unwrap(parsePullPayload(try readJson(api, path, "the pull request")))
   if (pull.number !== number) throw new AutoMergeSkip({ reason: "the pull request is unreadable" })
-  try requireMergeable(pull, defaultBranch)
+  try requireMergeable(pull)
   try requireIntegrationBranch(api, repository, pull.baseRef, branches)
   const events = try readPages(api, `/repos/${repository}/issues/${number}/events`, "the event history", autoMergeEventPageLimit)
   const label = try unwrap(parseLabelEventTime(events))
@@ -142,7 +141,7 @@ effect function consider(
   try requireNoWorkflowPaths(api, repository, pull)
   const again = try unwrap(parsePullPayload(try readJson(api, path, "the pull request")))
   if (again.headSha !== pull.headSha || again.baseRef !== pull.baseRef) throw new AutoMergeSkip({ reason: "its head or base changed during the checks" })
-  try requireMergeable(again, defaultBranch)
+  try requireMergeable(again)
   const candidate: AutoMergeCandidate = {
     switchOn: enabled === "on",
     dryRun,
@@ -152,7 +151,6 @@ effect function consider(
     prLabelled: pull.labels.includes(readyLabelName),
     sameRepo: pull.baseRepositoryId === pilotRepositoryId,
     baseRef: pull.baseRef,
-    defaultBranch,
     registeredIntegrationBranch: branches.get(pull.baseRef) === true,
     prMergeable: pull.mergeable === true,
     prClean: pull.mergeableState === "clean",
@@ -186,7 +184,7 @@ effect function consider(
 }
 
 effect function startInputs(api: AutoMergeApi, repository: string) {
-  const repo = try unwrap(parseRepositoryMeta(try readJson(api, `/repos/${repository}`, "the repository"), repository))
+  try unwrap(parseRepositoryMeta(try readJson(api, `/repos/${repository}`, "the repository"), repository))
   const issues = try readPages(
     api,
     `/repos/${repository}/issues?state=open&labels=${encodeURIComponent(readyLabelName)}&sort=created&direction=asc`,
@@ -194,7 +192,7 @@ effect function startInputs(api: AutoMergeApi, repository: string) {
     autoMergeListPageLimit,
   )
   const numbers = try unwrap(parseLabelledPullNumbers(issues))
-  return { defaultBranch: repo.defaultBranch, numbers }
+  return numbers
 }
 
 export effect function runReadyAutoMerge(options: RunOptions) {
@@ -212,12 +210,12 @@ export effect function runReadyAutoMerge(options: RunOptions) {
   const outcomes: AutoMergeOutcome[] = []
   const branches = new Map<string, boolean>()
   let merges = 0
-  for (const number of started.numbers) {
+  for (const number of started) {
     let outcome: AutoMergeOutcome
     if (merges >= maxAutoMergesPerRun) {
       outcome = { number, action: "skipped", detail: `this run already reached its limit of ${maxAutoMergesPerRun}` }
     } else {
-      const considered = consider(api, repository, started.defaultBranch, number, enabled, dryRun, merges, branches) catch (error) => ({
+      const considered = consider(api, repository, number, enabled, dryRun, merges, branches) catch (error) => ({
         number,
         action: "skipped" as const,
         detail: error._tag === "AutoMergeSkip" ? error.reason : `a read failed (${error._tag})`,
@@ -229,7 +227,7 @@ export effect function runReadyAutoMerge(options: RunOptions) {
     try log(`#${outcome.number} ${outcome.action}: ${outcome.detail}`)
   }
   const mergedCount = outcomes.filter((outcome) => outcome.action === "merged").length
-  try log(`${started.numbers.length} labelled pull request(s); ${mergedCount} merged${dryRun ? " (dry run, nothing written)" : ""}.`)
+  try log(`${started.length} labelled pull request(s); ${mergedCount} merged${dryRun ? " (dry run, nothing written)" : ""}.`)
   return outcomes as ReadonlyArray<AutoMergeOutcome>
 }
 
