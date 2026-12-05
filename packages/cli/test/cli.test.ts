@@ -47,7 +47,7 @@ describe("project CLI", () => {
     };
     expect(helpPayload.ok).toBe(true);
     expect(helpPayload.command).toBe("help");
-    expect(helpPayload.data.commands.map((cmd) => cmd.name)).toEqual(["status", "deploy", "verify-live", "test-fingerprint", "emulate", "qa"]);
+    expect(helpPayload.data.commands.map((cmd) => cmd.name)).toEqual(["status", "deploy", "verify-live", "test-fingerprint", "treasury-report", "emulate", "qa"]);
 
     const single = createRecorder();
     expect(await runCli({ argv: ["status", "--help", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: single.io })).toBe(0);
@@ -418,6 +418,151 @@ describe("project CLI", () => {
       expect(unrouted.parsed.data.identityReceipt.ok).toBe(false);
       expect(unrouted.parsed.data.identityReceipt.probes[0]?.error).toContain("expected HTTP 400, got 404");
     } finally {
+      await new Promise<void>((resolve) => {
+        server.close(() => resolve());
+      });
+    }
+  });
+
+  test('treasury-report rebuilds a month from the public record (spec/settlement/treasuryPools.md, "Story: Fund sponsored pools from the treasury under seven rules"; spec/settlement/vaultDeposits.md, "A funders read that names a listed deposit continues the list after it")', async () => {
+    const treasury = "0x96028De971a9D37404F5030F6284b40640E2D1a2";
+    const outsider = "0x1111111111111111111111111111111111111111";
+    const maintainer = "0x2222222222222222222222222222222222222222";
+    const teamWallet = "0x3333333333333333333333333333333333333333";
+    const usdg = "0x5fc5360d0400a0fd4f2af552add042d716f1d168";
+    const otherToken = "0x0088ce7905025c4b5ea1d49ab6179b6aaadb3b9c";
+    let transactions = 0;
+    const deposit = (depositor: string, usd: number, depositedAt: string, asset = usdg) => {
+      transactions += 1;
+      const transactionId = `0x${transactions.toString(16).padStart(64, "0")}`;
+      return { id: `robinhood-mainnet:${transactionId}:0`, network: "robinhood-mainnet", depositor, amountBase: String(usd * 1_000_000), assetAddress: asset, assetDecimals: 6, depositedAt };
+    };
+    const smallOutsiders = Array.from({ length: 60 }, (_, index) => deposit(outsider, 1, new Date(Date.parse("2027-01-12T00:00:00.000Z") + index * 60_000).toISOString()));
+    const depositsOf: Readonly<Record<string, ReadonlyArray<ReturnType<typeof deposit>>>> = {
+      alpha: [
+        deposit(treasury, 3, "2027-06-10T12:00:00.000Z", otherToken),
+        deposit(treasury.toLowerCase(), 10_000, "2027-01-25T12:00:00.000Z"),
+        ...smallOutsiders,
+        deposit(outsider, 9_940, "2027-01-10T12:00:00.000Z"),
+        deposit(maintainer, 5_000, "2027-01-08T12:00:00.000Z"),
+        deposit(treasury, 10_000, "2026-12-20T12:00:00.000Z"),
+      ],
+      beta: [deposit(treasury, 5_000, "2027-01-03T12:00:00.000Z"), deposit(outsider, 7, "2027-01-02T12:00:00.000Z", otherToken)],
+      gamma: [deposit(treasury, 100, "2027-01-05T12:00:00.000Z")],
+      delta: [
+        deposit(treasury, 1_000, "2027-05-10T12:00:00.000Z"),
+        deposit(teamWallet, 5_000, "2027-04-10T12:00:00.000Z"),
+        deposit(outsider, 400, "2027-03-10T12:00:00.000Z"),
+        deposit(outsider, 100, "2027-01-20T12:00:00.000Z"),
+        deposit(treasury, 1_000, "2027-01-15T12:00:00.000Z"),
+        deposit(treasury, 1_000, "2026-12-15T12:00:00.000Z"),
+      ],
+    };
+    const record: Readonly<Record<string, unknown>> = {
+      "/treasury-pools.json": {
+        schemaVersion: "1",
+        firstMonth: "2027-01",
+        treasury: [treasury],
+        teamWallets: [teamWallet],
+        pools: [
+          { projectId: "alpha", team: false, basis: "outside-match", fromMonth: "2027-01", throughMonth: null, insiders: [maintainer] },
+          { projectId: "beta", team: true, basis: "task-licensing-consent", fromMonth: "2027-01", throughMonth: "2027-01", insiders: [] },
+          { projectId: "delta", team: false, basis: "treasury-share", fromMonth: "2027-01", throughMonth: null, insiders: [] },
+        ],
+      },
+      "/api/v1/pool-funding": { schema: "slop-pool-funding-v1", projects: [{ projectId: "alpha" }, { projectId: "gamma" }] },
+      "/data/cycles/index.json": {
+        schemaVersion: "1",
+        generatedAt: "2027-02-10T00:00:00.000Z",
+        cycles: [
+          { projectId: "alpha", cycleId: "2027-01", kind: "monthly-pool", approvedAt: "2027-02-03T00:00:00.000Z", reward: { approvedMinor: "9800000000", paidMinor: "8330000000" } },
+          { projectId: "alpha", cycleId: "2027-02", kind: "monthly-pool", approvedAt: null, reward: { approvedMinor: "0", paidMinor: "0" } },
+        ],
+      },
+    };
+    const depositReads: string[] = [];
+    const server = createServer((req, res) => {
+      const url = new URL(req.url ?? "/", "http://127.0.0.1");
+      const project = /^\/api\/v1\/payments\/projects\/([a-z]+)\/deposits$/u.exec(url.pathname)?.[1];
+      const listed = project === undefined ? undefined : depositsOf[project] ?? [];
+      const before = url.searchParams.get("before");
+      const start = listed === undefined || before === null ? 0 : listed.findIndex((row) => row.id === before) + 1;
+      if (project !== undefined) depositReads.push(`${project}${before === null ? "" : "+"}`);
+      const body = listed === undefined ? record[req.url ?? ""] : { projectId: project, deposits: listed.slice(start, start + 50), total: listed.length };
+      res.writeHead(body === undefined ? 404 : 200, { "content-type": "application/json" });
+      res.end(JSON.stringify(body ?? { error: "not_found" }));
+    });
+    await new Promise<void>((resolve) => {
+      server.listen(0, "127.0.0.1", () => resolve());
+    });
+    const baseUrl = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-treasury-"));
+    const reportFor = async (month: string) => {
+      const report = createRecorder();
+      const code = await runCli({ argv: ["treasury-report", "--month", month, "--url", baseUrl, "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: report.io });
+      return { code, payload: parseJson(report.out()) as { readonly data: Record<string, unknown> } };
+    };
+    try {
+      const february = await reportFor("2027-02");
+      expect(february.code).toBe(0);
+      expect(february.payload).toEqual({
+        ok: true,
+        command: "treasury-report",
+        data: {
+          month: "2027-02",
+          firstMonth: "2027-01",
+          programmeMonth: 2,
+          complete: true,
+          unpricedTreasury: 0,
+          pools: [
+            { project: "alpha", team: false, basis: "OutsideMatch", inRotation: true, treasuryMicro: 10_000_000_000, outsideMicro: 10_000_000_000, insiderMicro: 5_000_000_000, unpriced: 0, awardedMicro: 0, claimedMicro: 0, rotationKept: true, matchKept: true },
+            { project: "beta", team: true, basis: "TaskLicensingConsent", inRotation: false, treasuryMicro: 5_000_000_000, outsideMicro: 0, insiderMicro: 0, unpriced: 1, awardedMicro: 0, claimedMicro: 0, rotationKept: false, matchKept: true },
+            { project: "delta", team: false, basis: "TreasuryShare", inRotation: true, treasuryMicro: 1_000_000_000, outsideMicro: 100_000_000, insiderMicro: 0, unpriced: 0, awardedMicro: 0, claimedMicro: 0, rotationKept: true, matchKept: true },
+          ],
+          treasuryMicro: 16_100_000_000,
+          outsideMicro: 10_100_000_000,
+          awardedMicro: 0,
+          claimedMicro: 0,
+          strayMicro: 100_000_000,
+          treasuryToDateMicro: 27_100_000_000,
+          outsideToDateMicro: 10_100_000_000,
+          awardedToDateMicro: 9_800_000_000,
+          claimedToDateMicro: 8_330_000_000,
+          teamToDateMicro: 5_000_000_000,
+          budget: "Broken",
+          teamShare: "Kept",
+          rules: "Broken",
+          verdict: "Pending",
+          cyclesGeneratedAt: "2027-02-10T00:00:00.000Z",
+        },
+      });
+      expect(depositReads.toSorted()).toEqual(["alpha", "alpha+", "beta", "delta", "gamma"]);
+
+      const june = await reportFor("2027-06");
+      expect(june.code).toBe(0);
+      expect(june.payload.data).toMatchObject({
+        programmeMonth: 6,
+        complete: true,
+        treasuryMicro: 1_000_000_000,
+        treasuryToDateMicro: 28_100_000_000,
+        outsideToDateMicro: 10_500_000_000,
+        budget: "Kept",
+        teamShare: "Kept",
+        rules: "Broken",
+        verdict: "Failed",
+      });
+      expect(june.payload.data.pools).toContainEqual({ project: "delta", team: false, basis: "TreasuryShare", inRotation: true, treasuryMicro: 1_000_000_000, outsideMicro: 0, insiderMicro: 0, unpriced: 0, awardedMicro: 0, claimedMicro: 0, rotationKept: false, matchKept: true });
+
+      const july = await reportFor("2027-07");
+      expect(july.code).toBe(0);
+      expect(july.payload.data).toMatchObject({ programmeMonth: 7, complete: false, unpricedTreasury: 1, treasuryMicro: 0, budget: "Unknown", teamShare: "Unknown", verdict: "Pending" });
+
+      const refused = createRecorder();
+      const badRegistry = path.join(scratch, "treasury-pools.json");
+      fs.writeFileSync(badRegistry, JSON.stringify({ schemaVersion: "1", firstMonth: null, treasury: [treasury], teamWallets: [], pools: [{ projectId: "alpha", team: false, basis: "none", fromMonth: "2027-01", throughMonth: null, insiders: [] }] }));
+      expect(await runCli({ argv: ["treasury-report", "--month", "2027-02", "--url", baseUrl, "--registry", badRegistry, "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: refused.io })).toBe(1);
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
       await new Promise<void>((resolve) => {
         server.close(() => resolve());
       });

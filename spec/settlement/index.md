@@ -33,6 +33,7 @@ PRD sections 2, 3, 6, 7, 8, 10, 11 and 12 govern these financial state machines.
 - [Solana signature discovery and checkpoints](./solanaScan.md)
 - [Disclosed direct transfers](./directTransfers.md)
 - [Public payment records](./publicRecords.md)
+- [Treasury-funded pools: seven rules and the monthly report](./treasuryPools.md)
 - [Atomic obligation settlement](./composition.md)
 - [Direct standard private-award journal](./directBounty.md)
 - [Private award settlement and notices](./privateAward.md)
