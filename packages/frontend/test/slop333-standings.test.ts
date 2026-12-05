@@ -11,6 +11,8 @@ const row = (key: string, category: string, amount: number, extra: Record<string
 });
 const points = (revisions: unknown[]) =>
   standingRows(standingHistory({ generatedAt: at, revisions } as unknown as JournalRows), "lifetime", Date.parse(at)).map((r) => [r.actor.login, r.points]);
+const monthPoints = (revisions: unknown[], now: string) =>
+  standingRows(standingHistory({ generatedAt: at, revisions } as unknown as JournalRows), "month", Date.parse(now)).map((r) => [r.actor.login, r.points]);
 
 describe("slop333 standings counted totals", () => {
   it("a review with a positive evaluated award for the same pull request counts once (spec/points/journal.md, \"Public totals are views of the latest revisions, with penalties bounded by the month's credit\")", () => {
@@ -45,5 +47,27 @@ describe("slop333 standings counted totals", () => {
       row("k-6", "merged-pull-request", 70, { sourceId: "PR_6", sourceUrl: "https://github.com/SlopDotCash/slopdotcash/pull/16", workUnitId: "wu-6", provisional: false }, bob),
       row("k-7", "evaluated-contribution", 0, { sourceId: "eval-0", sourceUrl: "https://github.com/SlopDotCash/slopdotcash/pull/9#pullrequestreview-9", workUnitId: "wu-e0", provisional: false }),
     ])).toEqual([["alice", 160], ["bob", 70]]);
+  });
+
+  it("equal amounts in one group count in the earlier month (spec/points/journal.md, \"Public totals are views of the latest revisions, with penalties bounded by the month's credit\")", () => {
+    const revisions = [
+      row("k-nov", "merged-pull-request", 50, { sourceId: "PR_21", workUnitId: "wu-shared", occurredAt: "2026-11-10T00:00:00.000Z" }),
+      row("k-dec", "merged-pull-request", 50, { sourceId: "PR_22", workUnitId: "wu-shared", occurredAt: "2026-12-02T00:00:00.000Z" }),
+    ];
+    expect(points(revisions)).toEqual([["alice", 50]]);
+    expect(monthPoints(revisions, "2026-11-15T00:00:00.000Z")).toEqual([["alice", 50]]);
+    expect(monthPoints(revisions, "2026-12-15T00:00:00.000Z")).toEqual([]);
+  });
+
+  it("value-decided awards in one group count once per value month (spec/points/journal.md, \"Public totals are views of the latest revisions, with penalties bounded by the month's credit\")", () => {
+    const decided = (key: string, occurredAt: string) => ({
+      recordedAt: at,
+      award: { key, actor: alice, projectId: "slop", category: "merged-pull-request", amount: 50, occurredAt, sourceId: key, workUnitId: "wu-value" },
+      decision: { sourceId: `value:${occurredAt.slice(0, 7)}` },
+    });
+    const revisions = [decided("k-vnov", "2026-11-10T00:00:00.000Z"), decided("k-vdec", "2026-12-02T00:00:00.000Z")];
+    expect(points(revisions)).toEqual([["alice", 100]]);
+    expect(monthPoints(revisions, "2026-11-15T00:00:00.000Z")).toEqual([["alice", 50]]);
+    expect(monthPoints(revisions, "2026-12-15T00:00:00.000Z")).toEqual([["alice", 50]]);
   });
 });
