@@ -216,6 +216,21 @@ function dispatchEvmCall(chain: EvmChainState, method: string, params: readonly 
   }
 }
 
+function signaturesPage(newestFirst: readonly unknown[], config: Record<string, unknown> | undefined): { readonly result?: unknown; readonly error?: { readonly code: number; readonly message: string } } {
+  const limit = config?.limit === undefined ? 1000 : asNumber(config.limit);
+  if (limit === undefined || !Number.isInteger(limit) || limit < 1 || limit > 1000) {
+    return { error: { code: -32602, message: "Invalid limit; max 1000" } };
+  }
+  const signatureOf = (entry: unknown) => asString(asRecord(entry)?.signature);
+  const before = asString(config?.before);
+  const until = asString(config?.until);
+  const start = before === undefined ? 0 : newestFirst.findIndex((entry) => signatureOf(entry) === before) + 1;
+  if (start === 0 && before !== undefined) return { result: [] };
+  const stop = until === undefined ? -1 : newestFirst.findIndex((entry) => signatureOf(entry) === until);
+  const end = stop === -1 ? newestFirst.length : stop;
+  return { result: newestFirst.slice(start, end).slice(0, limit) };
+}
+
 function dispatchSolanaCall(cluster: SolanaClusterState, method: string, params: readonly unknown[]): { readonly result?: unknown; readonly error?: { readonly code: number; readonly message: string } } {
   const context = { slot: cluster.slot };
   switch (method) {
@@ -237,10 +252,8 @@ function dispatchSolanaCall(cluster: SolanaClusterState, method: string, params:
       const owner = asString(params[0]) ?? "";
       return { result: { context, value: ownGet(cluster.tokenAccounts, owner) ?? [] } };
     }
-    case "getSignaturesForAddress": {
-      const address = asString(params[0]) ?? "";
-      return { result: ownGet(cluster.signatures, address) ?? [] };
-    }
+    case "getSignaturesForAddress":
+      return signaturesPage(ownGet(cluster.signatures, asString(params[0]) ?? "") ?? [], asRecord(params[1]));
     case "getTransaction": {
       const signature = asString(params[0]) ?? "";
       return { result: ownGet(cluster.transactions, signature) ?? null };
