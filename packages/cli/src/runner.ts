@@ -197,12 +197,13 @@ function shortFlagKinds(command: RegisteredCommand | undefined): ReadonlyMap<str
 
 function clusteredHelp(token: string, kinds: ReadonlyMap<string, FlagKind>): boolean {
   if (!/^-[A-Za-z]{2,}$/.test(token)) return false;
+  let hasHelp = false;
   for (const short of token.slice(1)) {
     const kind = kinds.get(short);
     if (kind === undefined || kind === "string") return false;
-    if (short === "h") return true;
+    if (short === "h") hasHelp = true;
   }
-  return false;
+  return hasHelp;
 }
 
 function extractGlobalFlags(
