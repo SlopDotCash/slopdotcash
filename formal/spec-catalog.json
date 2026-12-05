@@ -37457,7 +37457,7 @@
     },
     {
       "path": "spec/slopbot/review.md",
-      "sha256": "8e16207045d800ebede17c08d316835f61d0b6370c730bcd5cecc0f6db041c1c",
+      "sha256": "b44938a7ceb98e19de2134fbcfa69e7ae989a055d3cfe13c275f3aec6a47d63e",
       "module": "slopbot__review",
       "stories": [
         {
@@ -37466,7 +37466,7 @@
         },
         {
           "heading": "Story: Read the whole bounded input and keep one disclosed review comment",
-          "line": 512
+          "line": 513
         }
       ],
       "rules": [
@@ -37609,7 +37609,7 @@
         },
         {
           "heading": "Story: Review registered work and preserve incomplete outcomes / Simulation samples exercise each call outcome, verdict and coverage",
-          "line": 372,
+          "line": 373,
           "definitions": [
             "sure",
             "okOrbio",
@@ -37645,7 +37645,7 @@
         },
         {
           "heading": "Story: Read the whole bounded input and keep one disclosed review comment / Coverage is complete only when the whole compared diff fits in 120,000 characters and under 300 files, and guidance only when every policy file found is within 64 KiB",
-          "line": 518,
+          "line": 519,
           "definitions": [
             "ComparedFile",
             "DiffTally",
@@ -37678,7 +37678,7 @@
         },
         {
           "heading": "Story: Read the whole bounded input and keep one disclosed review comment / Each item carries one Slopbot review comment, found again only through the App's own actor, and echoed text is neutralized",
-          "line": 600,
+          "line": 601,
           "definitions": [
             "IssueComment",
             "CommentHistory",
@@ -37755,7 +37755,7 @@
         },
         {
           "target": "./closure.md",
-          "line": 533
+          "line": 534
         }
       ]
     },
