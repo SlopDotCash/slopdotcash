@@ -15,6 +15,14 @@ export schema StoredEventKind = "run_started" | "task_selected" | "work_started"
 
 export schema StoredSource = "agent" | "github"
 
+export schema StoredPullOutcome = "merged" | "closed" | "reopened"
+
+export schema PullRequestOutcomeShown {
+  readonly outcome: "merged" | "closed"
+  readonly at: string
+  readonly mergeCommitSha: string | null
+}
+
 export schema RunRow {
   readonly id: string
   readonly client_run_id: string
