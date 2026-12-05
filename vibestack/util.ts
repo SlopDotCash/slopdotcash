@@ -911,7 +911,8 @@ function shippedFiles(pkg: Record<string, unknown>): ((file: string) => boolean)
   const prefixes = new Set<string>();
   for (const entry of pkg.files) if (typeof entry === "string") {
     const literal = path.posix.normalize(entry.split(/[*?[{]/)[0]);
-    prefixes.add(literal === entry ? `${literal.replace(/\/+$/, "")}/` : literal);
+    if ((literal === "." || literal === "./") && entry !== ".") prefixes.add("");
+    else prefixes.add(literal === entry ? `${literal.replace(/\/+$/, "")}/` : literal);
   }
   const collect = (target: unknown): void => {
     if (typeof target === "string") prefixes.add(`${path.posix.dirname(path.posix.normalize(target))}/`);
