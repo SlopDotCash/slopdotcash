@@ -1,7 +1,11 @@
 import { assert, it } from "@effect/vitest"
 import type { ValueInputsRead } from "@repo/ports/points"
 import { AssemblyRefused, type Collection } from "../src/collect/run/pipeline.vibe"
-import { assemblyHoldLimitation, assembleHolding, assemblyHoldsOf, maxAssemblyHolds } from "../src/score/assemble/holds.vibe"
+import type { ReviewRecord } from "../src/collect/merged/hydrate.vibe"
+import { assemblyHeldIds, assemblyHoldLimitation, assembleHolding, assemblyHoldsOf, maxAssemblyHolds } from "../src/score/assemble/holds.vibe"
+import type { AttributionContext } from "../src/score/attribution/markers.vibe"
+import { scoreRatifications } from "../src/score/attribution/ratifications.vibe"
+import { webCrypto } from "@repo/platform/crypto"
 import type { CoverageSource } from "../src/score/assemble/inputs.vibe"
 import { FactsRefused } from "../src/score/facts.vibe"
 
@@ -100,4 +104,68 @@ it.effect('A refusal that lists its pull requests outside its text holds them to
   }
   const result = try assembleHolding(collection, run)
   try Effect.try(() => assert.deepStrictEqual({ result, holds: seen.at(-1)?.value.attributionHolds.map((hold) => hold.sourceId) }, { result: "snapshot", holds: ["PR_3", "PR_4"] }))
+})
+
+it.effect('A ratification record that stops assembly is held instead of ending assembly (spec/points/window.md, "A pull request that stops assembly is held for the run, at most twenty of them")', () => effect {
+  const headSha = "a".repeat(40)
+  const record = JSON.stringify({
+    schemaVersion: "1",
+    ruleVersion: "slop-score-v2",
+    projectId: "widgets",
+    pullRequestNodeId: "PR_1",
+    headSha,
+    workUnitId: "wu_fixture",
+    tier: "micro",
+    scoreThirds: 2,
+    proposalReviewNodeIds: [],
+    coRatifierNodeIds: [],
+    reason: "Fixture ratification.",
+    supersedes: null,
+  })
+  const ratified = {
+    id: "PR_1",
+    number: 1,
+    title: "Fixture",
+    url: "https://github.com/ada/widgets/pull/1",
+    body: "",
+    createdAt: "2026-12-01T00:00:00.000Z",
+    updatedAt: "2026-12-01T00:00:00.000Z",
+    lastEditedAt: null,
+    editor: null,
+    mergedAt: "2026-12-01T00:00:00.000Z",
+    headRefOid: headSha,
+    author: { id: "U_contributor", login: "contributor", kind: "User" },
+    comments: [{
+      id: "IC_1",
+      artifactId: "PR_1",
+      kind: "comment",
+      body: "```slop-score\n" + record + "\n```",
+      url: "https://github.com/ada/widgets/pull/1#issuecomment-1",
+      createdAt: "2026-12-01T00:00:00.000Z",
+      updatedAt: "2026-12-01T00:00:00.000Z",
+      author: { id: "U_maintainer", login: "maintainer", kind: "User" },
+      authorAssociation: "MEMBER",
+    }],
+    reviews: [],
+  } as unknown as ReviewRecord
+  const context = {
+    registry: { byId: new Map([["ada/widgets", { id: "ada/widgets", projectId: "widgets", githubUrl: "https://github.com/ada/widgets" }]]), projectIds: ["widgets"] },
+    policies: new Map(),
+    finalizedTraces: {},
+  } as unknown as AttributionContext
+  const seen: Collection[] = []
+  const run = (held: Collection) => effect {
+    seen.push(held)
+    const heldIds = assemblyHeldIds(held)
+    provide webCrypto {
+      try scoreRatifications([ratified].filter((pull) => !heldIds.has(pull.id)), context, { verifyRunReceipts: true })
+    }
+    return "snapshot"
+  }
+  const exit = try Effect.exit(assembleHolding(collection, run))
+  try Effect.try(() => assert.deepStrictEqual({
+    assembled: Exit.isSuccess(exit),
+    runs: seen.length,
+    holds: seen.at(-1)?.value.attributionHolds.map((hold) => hold.sourceId),
+  }, { assembled: true, runs: 2, holds: ["PR_1"] }))
 })

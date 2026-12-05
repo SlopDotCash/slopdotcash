@@ -51,8 +51,8 @@ const approvalRefusals: Readonly<Record<Exclude<ApprovalCheck, "valid">, string>
   "invalid-reason": "score approval reason is invalid",
 }
 
-function refused(message: string) {
-  return new AssemblyRefused({ message })
+function refused(message: string, pullRequestId?: string) {
+  return new AssemblyRefused(pullRequestId === undefined ? { message } : { message, pullRequestIds: [pullRequestId] })
 }
 
 function text(value: unknown): string {
@@ -67,14 +67,14 @@ function sameKeys(value: Readonly<Record<string, unknown>>, keys: ReadonlyArray<
   return Object.keys(value).sort().join("\u0000") === keys.join("\u0000")
 }
 
-effect function recorded<A>(parsed: Parsed<A>) {
-  if (parsed.kind === "invalid") throw refused(parsed.reason)
+effect function recorded<A>(parsed: Parsed<A>, pullRequestId?: string) {
+  if (parsed.kind === "invalid") throw refused(parsed.reason, pullRequestId)
   return parsed.value
 }
 
 effect function ratificationRecord(value: unknown, context: AttributionContext, placed: RatificationContext) {
-  if (!isRecord(value)) throw refused("score record must be an object")
-  if (!sameKeys(value, scoreKeys)) throw refused("score record has unexpected or missing fields")
+  if (!isRecord(value)) throw refused("score record must be an object", placed.pullRequestNodeId)
+  if (!sameKeys(value, scoreKeys)) throw refused("score record has unexpected or missing fields", placed.pullRequestNodeId)
   const supersedes = value.supersedes
   const record: RatificationRecord = {
     schemaVersion: text(value.schemaVersion),
@@ -91,15 +91,15 @@ effect function ratificationRecord(value: unknown, context: AttributionContext, 
     supersedes: supersedes === null ? null : text(supersedes),
   }
   const checked = checkRatificationRecord(record, registeredProject(context.registry, value.projectId) !== undefined)
-  if (checked !== "valid") throw refused(recordRefusals[checked])
+  if (checked !== "valid") throw refused(recordRefusals[checked], placed.pullRequestNodeId)
   const bound = checkRatificationContext(record, placed)
-  if (bound !== "valid") throw refused(contextRefusals[bound])
+  if (bound !== "valid") throw refused(contextRefusals[bound], placed.pullRequestNodeId)
   return record
 }
 
 effect function approved(value: unknown, expected: RatificationRecord) {
-  if (!isRecord(value)) throw refused("score record must be an object")
-  if (!sameKeys(value, approvalKeys)) throw refused("score approval has unexpected or missing fields")
+  if (!isRecord(value)) throw refused("score record must be an object", expected.pullRequestNodeId)
+  if (!sameKeys(value, approvalKeys)) throw refused("score approval has unexpected or missing fields", expected.pullRequestNodeId)
   const checked = checkApproval({
     schemaVersion: text(value.schemaVersion),
     ruleVersion: text(value.ruleVersion),
@@ -111,7 +111,7 @@ effect function approved(value: unknown, expected: RatificationRecord) {
     decision: text(value.decision),
     reason: text(value.reason),
   }, expected)
-  if (checked !== "valid") throw refused(approvalRefusals[checked])
+  if (checked !== "valid") throw refused(approvalRefusals[checked], expected.pullRequestNodeId)
 }
 
 export effect function scoreRatifications(pulls: ReadonlyArray<ReviewRecord>, context: AttributionContext, options: RatificationOptions) {
@@ -131,7 +131,7 @@ export effect function scoreRatifications(pulls: ReadonlyArray<ReviewRecord>, co
     for (const source of comments) {
       const association = associations.get(source.id) ?? ""
       if (!isMaintainerAssociation(association)) continue
-      const raw = try recorded(parseFencedRecord(source.body, "slop-score"))
+      const raw = try recorded(parseFencedRecord(source.body, "slop-score"), pull.id)
       if (raw === null) continue
       const record = try ratificationRecord(raw, context, {
         projectId: project,
@@ -143,23 +143,23 @@ export effect function scoreRatifications(pulls: ReadonlyArray<ReviewRecord>, co
         updatedAt: source.updatedAt,
       })
       const maintainer = source.author
-      if (maintainer === null) throw refused("slop-score author is not a maintainer")
-      if (current === null && record.supersedes !== null) throw refused("first slop-score record cannot supersede another record")
-      if (current !== null && record.supersedes !== current.sourceId) throw refused("slop-score correction must supersede the current record")
-      if (sharesOutcome(maintainer) && record.coRatifierNodeIds.length === 0) throw refused("self slop-score requires a second maintainer co-ratifier")
+      if (maintainer === null) throw refused("slop-score author is not a maintainer", pull.id)
+      if (current === null && record.supersedes !== null) throw refused("first slop-score record cannot supersede another record", pull.id)
+      if (current !== null && record.supersedes !== current.sourceId) throw refused("slop-score correction must supersede the current record", pull.id)
+      if (sharesOutcome(maintainer) && record.coRatifierNodeIds.length === 0) throw refused("self slop-score requires a second maintainer co-ratifier", pull.id)
       let securityRisk = false
       for (const reviewNodeId of record.proposalReviewNodeIds) {
         const reviewSource = sourceById.get(reviewNodeId)
-        if (reviewSource === undefined) throw refused(unreferencedProposal)
-        const proposal = try recorded(parseReviewRecordBlock(reviewSource.body))
-        if (proposal === null) throw refused(unreferencedProposal)
-        if (!isRecord(proposal) || proposal.schemaVersion !== "2") throw refused("non-micro slop-score requires a v2 Claude review proposal")
-        const proposed = try recorded(assertReviewRecord(proposal, context.registry))
+        if (reviewSource === undefined) throw refused(unreferencedProposal, pull.id)
+        const proposal = try recorded(parseReviewRecordBlock(reviewSource.body), pull.id)
+        if (proposal === null) throw refused(unreferencedProposal, pull.id)
+        if (!isRecord(proposal) || proposal.schemaVersion !== "2") throw refused("non-micro slop-score requires a v2 Claude review proposal", pull.id)
+        const proposed = try recorded(assertReviewRecord(proposal, context.registry), pull.id)
         const assessment = try assessModelAttribution([reviewSource], context, { requireEverySource: true, verifyRunReceipts: options.verifyRunReceipts })
         const receipt = options.verifyRunReceipts ? (assessment.declarations[0]?.run ?? null) : null
-        try recorded(assertReviewRecordReceiptJoin(proposed, receipt, { artifactUrl: pull.url, headSha: pull.headRefOid }, context.registry))
+        try recorded(assertReviewRecordReceiptJoin(proposed, receipt, { artifactUrl: pull.url, headSha: pull.headRefOid }, context.registry), pull.id)
         if (proposed.securityRisk !== "none") {
-          if (record.coRatifierNodeIds.length === 0) throw refused("security-sensitive slop-score requires a co-ratifier")
+          if (record.coRatifierNodeIds.length === 0) throw refused("security-sensitive slop-score requires a co-ratifier", pull.id)
           securityRisk = true
         }
       }
@@ -168,12 +168,12 @@ export effect function scoreRatifications(pulls: ReadonlyArray<ReviewRecord>, co
         const ratifier = sourceById.get(ratifierNodeId)
         const ratifierAuthor = ratifier?.author ?? null
         if (ratifier === undefined || ratifierAuthor === null || !isMaintainerAssociation(associations.get(ratifier.id) ?? "") || ratifier.createdAt !== ratifier.updatedAt) {
-          throw refused("slop-score co-ratifier is not an immutable maintainer comment")
+          throw refused("slop-score co-ratifier is not an immutable maintainer comment", pull.id)
         }
-        if (sameActor(ratifierAuthor, maintainer)) throw refused("slop-score co-ratifier must be a second maintainer")
-        if (sharesOutcome(ratifierAuthor)) throw refused("slop-score co-ratifier must not share the scored outcome")
-        const approval = try recorded(parseFencedRecord(ratifier.body, "slop-score-approval", "slop-score-approval JSON is malformed"))
-        if (approval === null) throw refused("slop-score co-ratifier lacks a score approval record")
+        if (sameActor(ratifierAuthor, maintainer)) throw refused("slop-score co-ratifier must be a second maintainer", pull.id)
+        if (sharesOutcome(ratifierAuthor)) throw refused("slop-score co-ratifier must not share the scored outcome", pull.id)
+        const approval = try recorded(parseFencedRecord(ratifier.body, "slop-score-approval", "slop-score-approval JSON is malformed"), pull.id)
+        if (approval === null) throw refused("slop-score co-ratifier lacks a score approval record", pull.id)
         try approved(approval, record)
         coRatifiers.push(ratifierAuthor)
       }
