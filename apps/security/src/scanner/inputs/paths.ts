@@ -106,8 +106,7 @@ function exportTarget(value: unknown): string | undefined {
 }
 
 function exported(exports: Readonly<Record<string, unknown>>, subpath: string): string | undefined {
-  const exact = exportTarget(exports[subpath]);
-  if (exact !== undefined) return exact;
+  if (Object.hasOwn(exports, subpath)) return exportTarget(exports[subpath]);
   const patterns = Object.entries(exports)
     .filter(([key]) => key.includes("*"))
     .sort(([left], [right]) => right.indexOf("*") - left.indexOf("*") || right.length - left.length);
@@ -120,7 +119,7 @@ function exported(exports: Readonly<Record<string, unknown>>, subpath: string): 
       if (target === undefined) return undefined;
       const middle = subpath.slice(prefix.length, subpath.length - suffix.length);
       if (middle.split("/").some((part) => part === "" || part === "." || part === "..")) return undefined;
-      return target.replace("*", () => middle);
+      return target.replaceAll("*", () => middle);
     }
   }
   return undefined;
