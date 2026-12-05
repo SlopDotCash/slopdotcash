@@ -248,7 +248,7 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "180 seconds" })((it) =
       sql`INSERT INTO submission_fee_items (repository_id, pull_number, project_id, item, stable_minor, asked_at) VALUES (5150, 1, 'acme', ${pullItem}, '2000000', '2026-12-05T10:00:00.000Z')`,
       sql`INSERT INTO submission_fee_items (repository_id, pull_number, project_id, item, stable_minor, asked_at, paid_at, paid_network, paid_deposit_id) VALUES (5150, 2, 'acme', ${paidItem}, '2000000', '2026-12-05T10:00:00.000Z', '2026-12-05T10:05:00.000Z', 'base-mainnet', 1)`,
     ])
-    effect function postSolana(body: unknown, payEnv?: SolanaPayEnv, overrides?: SolanaPayOverrides) {
+    effect function postSolana(body: unknown, payEnv?: SolanaPayEnv, overrides?: SolanaPayOverrides, clientHeaders: Readonly<Record<string, string>> = {}) {
       const site = pages({
         areas: [area({ name: "fees", api: submissionFeeApi, routes: SubmissionFeeRoutes, provides: Layer.empty })],
         services: (env: Env) => Layer.mergeAll(
@@ -260,11 +260,11 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "180 seconds" })((it) =
         ),
         assets: "ASSETS",
       })
-      const request = try orDie(Effect.try(() => new WebRequest(`${origin}/api/v1/submission-fee/solana`, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } })))
+      const request = try orDie(Effect.try(() => new WebRequest(`${origin}/api/v1/submission-fee/solana`, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json", ...clientHeaders } })))
       const response = try promise(() => site.fetch(request as unknown as globalThis.Request, { SLOP_DB: world.db, ASSETS: assets }, context))
       const bodyText = try promise(() => response.text())
       const parsed: unknown = try orDie(Effect.try(() => JSON.parse(bodyText) as unknown))
-      return { status: response.status, body: parsed }
+      return { status: response.status, body: parsed, retryAfter: response.headers.get("retry-after") }
     }
     const offDefault = try postSolana({ step: "review", repositoryId: 5150, pullNumber: 1, wallet: payer, nonce: "1" })
     const offOverride = try postSolana({ step: "review", repositoryId: 5150, pullNumber: 1, wallet: payer, nonce: "1" }, { RPC_URL_SUBMISSION_FEE_SOLANA: server.url }, { switchedOn: false })
@@ -290,6 +290,41 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "180 seconds" })((it) =
         alreadyPaid: [422, "fee_already_paid"],
         review: [200, "2000000", payer, "1"],
         check: [200, { status: "finalized" }],
+      },
+    )
+    interface Refusal {
+      readonly status: number
+      readonly retryAfter: string | null
+      readonly error: string | null
+    }
+    const refused = (attempt: number) => postSolana({ step: "review", repositoryId: 5150, pullNumber: 7, wallet: payer, nonce: String(attempt) }, { RPC_URL_SUBMISSION_FEE_SOLANA: server.url }, undefined, { "cf-connecting-ip": "203.0.113.7" })
+    const entry = (answer: { readonly status: number; readonly retryAfter: string | null; readonly body: unknown }): Refusal => ({ status: answer.status, retryAfter: answer.retryAfter, error: (answer.body as { readonly error?: string }).error ?? null })
+    const limited: Array<Refusal> = []
+    for (const attempt of Array.from({ length: 22 }, (_, index) => index)) limited.push(entry(try refused(attempt)))
+    world.clock.advance(500)
+    const halfSecondIn = entry(try refused(22))
+    world.clock.advance(59_000)
+    const lastHalfSecond = entry(try refused(23))
+    world.clock.advance(500)
+    const windowOver = entry(try refused(24))
+    try same(
+      {
+        beforeLimit: limited.slice(0, 20).every((entry) => entry.status === 404 && entry.retryAfter === null),
+        limited: limited.slice(20),
+        insideWindow: [halfSecondIn, lastHalfSecond],
+        windowOver,
+      },
+      {
+        beforeLimit: true,
+        limited: [
+          { status: 429, retryAfter: "60", error: "rate_limited" },
+          { status: 429, retryAfter: "60", error: "rate_limited" },
+        ],
+        insideWindow: [
+          { status: 429, retryAfter: "60", error: "rate_limited" },
+          { status: 429, retryAfter: "1", error: "rate_limited" },
+        ],
+        windowOver: { status: 404, retryAfter: null, error: "not_found" },
       },
     )
   }))
