@@ -2,8 +2,9 @@ import { assert, it } from "@effect/vitest"
 import { webCrypto } from "@repo/platform/crypto"
 import { atprotoDefaults, startEmulatedBox } from "@repo/platform/testing/emulate"
 import { generatedPrivateJwk, publicJwkOf, thumbprintOf } from "../src/bluesky/es256.ts"
-import { accountOf, identityOf, pushedRequest, redeemedCode, replyCreated } from "../src/bluesky/oauth.vibe"
+import { accountOf, identityOf, pushedRequest, redeemedCode, refreshedTokens, replyCreated } from "../src/bluesky/oauth.vibe"
 import { callbackUrl, resolveIdentity } from "../src/identity/github.vibe"
+import { blueskyScope } from "../gen/backend__blueskyReply.effect.vibe"
 import { identitySettings } from "../src/identity/config.vibe"
 import { challengeOf } from "../src/identity/pkce.vibe"
 import { recentPosts } from "../src/projects/feed/bluesky.vibe"
@@ -382,6 +383,125 @@ it.effect(
           token429: ["token_exchange", 429],
           user503: ["identity_request", 503],
           afterRevoke: ["identity_request", 401],
+        },
+      )
+    }
+  },
+)
+
+it.effect(
+  'An emulated ATProto session keeps its own access and refresh tokens after another account signs in (spec/backend/blueskyReply.md, "A session lives at most fourteen days and ends at sign-out or a refused refresh"; spec/backend/blueskyReply.md, "An expired access token is refreshed by the one request that wins a conditional write")',
+  () => effect {
+    const box = try acquireRelease(
+      promise(() => startEmulatedBox()),
+      (started) => promise(() => started.stopAll()),
+    )
+    const namespace = "atproto-sessions"
+    const clientPrivate = try promise(() => generatedPrivateJwk())
+    const clientPublic = publicJwkOf(clientPrivate)
+    const client = {
+      id: "https://slop.cash/oauth/bluesky/client-metadata.json",
+      reply: { key: Redacted.make(clientPrivate), publicKey: clientPublic, keyId: try promise(() => thumbprintOf(clientPublic)), storeKey: Redacted.make("store"), rateKey: Redacted.make("rate") },
+    }
+    const aliceKey = try promise(() => generatedPrivateJwk())
+    const otherKey = try promise(() => generatedPrivateJwk())
+    const redirectUri = "https://slop.cash/api/v1/bluesky/callback"
+    const scope = blueskyScope
+    try Effect.try(() => {
+      box.servers.atproto.getState(namespace).scope = scope
+      box.servers.atproto.seedCode("code-second-member", atprotoDefaults.bobDid, namespace)
+    })
+
+    provide Layer.merge(box.nodeFetchLayer(namespace), webCrypto) {
+      const found = try accountOf("alice.bsky.social")
+      if (found.kind !== "account") throw new TestAssertion({ message: `expected account, got ${found.kind}` })
+      const { issuer, token } = found.endpoints
+      const alice = try redeemedCode(client, issuer, token, aliceKey, undefined, { code: "code-alice", redirectUri, verifier: "verifier-alice", scope })
+      if (alice.kind !== "tokens") throw new TestAssertion({ message: `expected tokens, got ${alice.kind}` })
+      const other = try redeemedCode(client, issuer, token, otherKey, alice.nonce, { code: "code-second-member", redirectUri, verifier: "verifier-other", scope })
+      if (other.kind !== "tokens") throw new TestAssertion({ message: `expected tokens, got ${other.kind}` })
+
+      const reply = try replyCreated(
+        { dataServer: found.dataServer, did: alice.did, key: aliceKey, nonce: undefined, accessToken: alice.accessToken },
+        { uri: `at://${atprotoDefaults.charterDid}/app.bsky.feed.post/3kpost1`, cid: "bafyreicharterpost" },
+        "a reply after another member signed in",
+        "2026-12-04T00:00:00.000Z",
+      )
+      const refreshed = try refreshedTokens(client, issuer, token, aliceKey, alice.nonce, alice.refreshToken)
+      try Effect.try(() => box.assertNoUnexpectedOutbound())
+
+      try same(
+        {
+          other: other.did,
+          reply: reply.kind === "created" ? reply.kind : [reply.stage, reply.status],
+          refreshed: refreshed.kind === "tokens" ? refreshed.did : [refreshed.stage, refreshed.status],
+        },
+        { other: atprotoDefaults.bobDid, reply: "created", refreshed: atprotoDefaults.aliceDid },
+      )
+    }
+  },
+)
+
+it.effect(
+  'An emulated ATProto access token writes only to the repo of the account it was issued to (spec/backend/blueskyReply.md, "A session lives at most fourteen days and ends at sign-out or a refused refresh")',
+  () => effect {
+    const box = try acquireRelease(
+      promise(() => startEmulatedBox()),
+      (started) => promise(() => started.stopAll()),
+    )
+    const namespace = "atproto-own-repo"
+    const clientPrivate = try promise(() => generatedPrivateJwk())
+    const clientPublic = publicJwkOf(clientPrivate)
+    const client = {
+      id: "https://slop.cash/oauth/bluesky/client-metadata.json",
+      reply: { key: Redacted.make(clientPrivate), publicKey: clientPublic, keyId: try promise(() => thumbprintOf(clientPublic)), storeKey: Redacted.make("store"), rateKey: Redacted.make("rate") },
+    }
+    const aliceKey = try promise(() => generatedPrivateJwk())
+    const bobKey = try promise(() => generatedPrivateJwk())
+    const redirectUri = "https://slop.cash/api/v1/bluesky/callback"
+    const scope = blueskyScope
+    const target = { uri: `at://${atprotoDefaults.charterDid}/app.bsky.feed.post/3kpost1`, cid: "bafyreicharterpost" }
+    try Effect.try(() => {
+      box.servers.atproto.getState(namespace).scope = scope
+    })
+
+    provide Layer.merge(box.nodeFetchLayer(namespace), webCrypto) {
+      const found = try accountOf("alice.bsky.social")
+      if (found.kind !== "account") throw new TestAssertion({ message: `expected account, got ${found.kind}` })
+      const { issuer, token } = found.endpoints
+      const alice = try redeemedCode(client, issuer, token, aliceKey, undefined, { code: "code-alice", redirectUri, verifier: "verifier-alice", scope })
+      if (alice.kind !== "tokens") throw new TestAssertion({ message: `expected tokens, got ${alice.kind}` })
+      const bob = try redeemedCode(client, issuer, token, bobKey, alice.nonce, { code: "code-bob", redirectUri, verifier: "verifier-bob", scope })
+      if (bob.kind !== "tokens") throw new TestAssertion({ message: `expected tokens, got ${bob.kind}` })
+
+      const crossed = try replyCreated(
+        { dataServer: found.dataServer, did: bob.did, key: aliceKey, nonce: undefined, accessToken: alice.accessToken },
+        target,
+        "alice's token naming bob's repo",
+        "2026-12-04T00:00:00.000Z",
+      )
+      const recordedAfterCrossed = try Effect.try(() => box.servers.atproto.getState(namespace).createdRecords.length)
+      const own = try replyCreated(
+        { dataServer: `https://${atprotoDefaults.bobPdsHost}`, did: bob.did, key: bobKey, nonce: undefined, accessToken: bob.accessToken },
+        target,
+        "bob's token naming bob's repo",
+        "2026-12-04T00:00:00.000Z",
+      )
+      const recorded = try Effect.try(() => box.servers.atproto.getState(namespace).createdRecords.map((record) => [record.repo, record.uri.startsWith(`at://${record.repo}/`)]))
+      try Effect.try(() => box.assertNoUnexpectedOutbound())
+
+      try same(
+        {
+          crossed: crossed.kind === "failed" ? [crossed.stage, crossed.status, crossed.tokenRefused] : crossed.kind,
+          recordedAfterCrossed,
+          own: own.kind,
+          recorded,
+        },
+        {
+          crossed: ["create_record", 401, true],
+          recordedAfterCrossed: 0,
+          own: "created",
+          recorded: [[atprotoDefaults.bobDid, true]],
         },
       )
     }
