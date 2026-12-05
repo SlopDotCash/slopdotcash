@@ -1073,7 +1073,7 @@ const SECRET_SPLIT = /[\s"'`,;{}()[\]=:#@/]+/;
 // run of letters, digits and dots (minified code) is scanned once, not once
 // per position.
 const URL_USERINFO =
-  /(?<![A-Za-z0-9+.-])[A-Za-z][A-Za-z0-9+.-]*:\/\/([^\s/@:]+)(?::([^\s/@]*))?@/g;
+  /(?<![A-Za-z0-9+.-])[A-Za-z][A-Za-z0-9+.-]*:\/\/(?!@)([^\s/@:]*)(?::([^\s/@]*))?@/g;
 
 // A bare host name (github.com, api.example.co.uk) is never stored: it would
 // damage every URL that names it.
