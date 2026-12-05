@@ -453,7 +453,7 @@ layer(Layer.merge(Started, NodeServices.layer), { excludeTestServices: true, tim
     })
   }))
 
-  it.effect(`Only an administrator reads the fee report over HTTP, with exact totals, the claims block and no signed bytes or quote, and anyone reads the burn ledger of live, finalized sends (spec/fees/feeReport.md, "Story: Show administrators what the fee wallets did"; spec/fees/feeReport.md, "Story: Publish the burn ledger"; spec/fees/feeReport.md, "Anyone reads the burn ledger, and it holds only live, finalized buyback sends and no private field"; spec/fees/feeReport.md, "The ledger lists the 100 newest sends and totals every one: SLOP bought, burned and held, and each leg"; spec/fees/feeReport.md, "Only an administrator reads the fee report, and it never contains a signed transaction or secret"; spec/fees/feeReport.md, "The report shows the latest 100 rows, finalized live totals per token as decimal strings, 24-hour state counts and each network's target"; spec/fees/feeReport.md, "The buyback block shows the latest orders, purchases and burns with their outcomes and live totals"; spec/fees/feeReport.md, "The claims block shows the latest 100 claim attempts, finalized live claim totals per network, fee wallet and token, and 24-hour claim state counts")`, () => effect {
+  it.effect(`Only an administrator reads the fee report over HTTP, with exact totals, the claims block and no signed bytes or quote, and anyone reads the burn ledger of live, finalized sends (spec/fees/feeReport.md, "Story: Show administrators what the fee wallets did"; spec/fees/feeReport.md, "Story: Publish the burn ledger"; spec/fees/feeReport.md, "Anyone reads the burn ledger, and it holds only live, finalized buyback sends and no private field"; spec/fees/feeReport.md, "The ledger lists the 100 newest sends and totals every one: SLOP bought and burned, and each leg"; spec/fees/feeReport.md, "Only an administrator reads the fee report, and it never contains a signed transaction or secret"; spec/fees/feeReport.md, "The report shows the latest 100 rows, finalized live totals per token as decimal strings, 24-hour state counts and each network's target"; spec/fees/feeReport.md, "The buyback block shows the latest orders, purchases and burns with their outcomes and live totals"; spec/fees/feeReport.md, "The claims block shows the latest 100 claim attempts, finalized live claim totals per network, fee wallet and token, and 24-hour claim state counts")`, () => effect {
     const now = try Clock.currentTimeMillis
     const at = (hours: number) => isoAt(now - hours * 3_600_000)
     const usdc = circleUsdc.base
@@ -559,12 +559,11 @@ layer(Layer.merge(Started, NodeServices.layer), { excludeTestServices: true, tim
       secret: ledger.text.includes("SIGNED-SECRET"),
       wallet: ledger.text.includes(wallet),
     }, {
-      unburned: [200, "public, max-age=60, s-maxage=60", { schemaVersion: "1", bought: "1000", burned: "0", held: "1000", legs: [bridgeLeg, buybackLeg], lines: [sent(buyback, null), sent(bridge, orderId)] }],
+      unburned: [200, "public, max-age=60, s-maxage=60", { schemaVersion: "1", bought: "1000", burned: "0", legs: [bridgeLeg, buybackLeg], lines: [sent(buyback, null), sent(bridge, orderId)] }],
       ledger: [200, "public, max-age=60, s-maxage=60", {
         schemaVersion: "1",
         bought: "1000",
         burned: "400",
-        held: "600",
         legs: [bridgeLeg, { network: "robinhood", kind: "burn", token: slop, sends: 1, amountIn: "400", amountOut: "400", inTransit: "0", refunded: "0" }, buybackLeg],
         lines: [sent(burn, null), sent(buyback, null), sent(bridge, orderId)],
       }],

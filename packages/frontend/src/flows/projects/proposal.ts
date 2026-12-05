@@ -1,6 +1,7 @@
 // spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
-import { type Chain, type NetworkKey, EVM_NATIVE_ASSET, NETWORKS, PAYOUT_FEE_BASIS_POINTS, SOLANA_NATIVE_ASSET, WITHDRAWAL_FEE_BASIS_POINTS } from "@repo/settlement/kernels/networks";
+import { type Chain, EVM_NATIVE_ASSET, NETWORKS, PAYOUT_FEE_BASIS_POINTS, SOLANA_NATIVE_ASSET, WITHDRAWAL_FEE_BASIS_POINTS } from "@repo/settlement/kernels/networks";
+import { MAINNETS } from "../../kernels/assetText.ts";
 
 export const maxProjectIdLength = 43;
 export const maxProjectImageLength = 16_384;
@@ -229,8 +230,6 @@ export type RewardFields =
 
 const unvaultedPoolFeeBasisPoints = 100;
 
-const mainnets = { base: "base-mainnet", ethereum: "ethereum", robinhood: "robinhood-mainnet", solana: "solana-mainnet" } as const satisfies Record<Chain, NetworkKey>;
-
 function monthlyPool(chain: Chain, currency: string, rewardStartAt: string, amount: { readonly minor: string; readonly display: string }, feeBasisPoints: number): MonthlyPoolReward {
   return {
     kind: "monthly-pool",
@@ -249,7 +248,7 @@ function monthlyPool(chain: Chain, currency: string, rewardStartAt: string, amou
 }
 
 function fundedAsset(choice: FundingChoice): { readonly asset: RewardAssetChoice; readonly amount: { readonly minor: string; readonly display: string } } {
-  const network = NETWORKS[mainnets[choice.network]];
+  const network = NETWORKS[MAINNETS[choice.network]];
   if (choice.assetKind === "token") {
     const symbol = choice.tokenSymbol.trim();
     return { asset: { network: choice.network, kind: "token", address: choice.tokenAddress.trim(), symbol }, amount: { minor: "0", display: `0 ${symbol}` } };
