@@ -22849,7 +22849,7 @@
     },
     {
       "path": "spec/points/window.md",
-      "sha256": "cad3e22bea000aa2dc22fc0974e888657248126d68363b09fa0f414521eb969a",
+      "sha256": "e4eeb0ef4f1af4caf2f175e28a85301e948e30d6d28b17248fdcebe3ea3068db",
       "module": "points__window",
       "stories": [
         {
@@ -22947,7 +22947,7 @@
         },
         {
           "heading": "Story: Publish one complete window with exact counts / Simulation samples include duplicates and every exclusion",
-          "line": 186,
+          "line": 200,
           "definitions": [
             "base",
             "eValues",

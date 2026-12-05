@@ -171,6 +171,20 @@ everyone else's data current while the cause is fixed. A refusal that names
 no pull request (a policy, window or feed problem) still stops publication,
 because it is not about one contributor's work.
 
+Every refusal about one pull request or one joint value record names the pull
+requests involved, in its text or in a list of pull request IDs beside it:
+a value or joint decision that does not match the collected accepted outcome,
+a joint record whose index, members, units, human or review sources, held
+binding or successor disagree, a joint unit that is not value-assessed, a
+review decision that no longer matches its pull request's head, and a review
+on an open pull request that lost its submission time. A held open pull
+request offers no opportunity hints this run, and a held value-context pull
+request is left out of the joint context, so the rerun does not meet the
+same record again. Refusals about the run itself stop it:
+the policy period, the window bounds and generation time, the registry and
+reward policies, the evaluated-award, penalty, retained-review and trace
+qualification feeds, and the census. Operator decision, 4 December 2026.
+
 ```quint
 pure val maxAssemblyHolds = 20
 pure def assemblyRetried(named: int, heldCount: int): bool = named >= 1 and heldCount + named <= maxAssemblyHolds
