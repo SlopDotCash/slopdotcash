@@ -1,0 +1,22 @@
+// spec/slopbot/spendAlerts.md, "A failed call notice is claimed before it is sent"
+import { assert, describe, it } from "@effect/vitest"
+import { Schema } from "effect"
+import { ProviderFailure } from "../src/notifications/contracts.schema.vibe"
+
+const slopbotFailures = [
+  "provider did not report the requested model",
+  "schema-invalid verdict",
+  "provider budget exhausted",
+  "provider deadline truncated the response",
+  "refusal",
+  "max_tokens",
+  "provider call failed",
+  "provider returned HTTP 400",
+  "provider returned HTTP 503",
+]
+
+describe("slopbot failure notices", () => {
+  it("The notify Worker accepts every failure text Slopbot sends, so no failure notice is refused (spec/slopbot/spendAlerts.md, \"A failed call notice is claimed before it is sent\")", () => {
+    assert.deepStrictEqual(slopbotFailures.filter((text) => !Schema.is(ProviderFailure)(text)), [])
+  })
+})
