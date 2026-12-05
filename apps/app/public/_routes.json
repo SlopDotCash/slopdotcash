@@ -31,7 +31,11 @@
     "/login",
     "/account",
     "/inbox",
-    "/earnings"
+    "/earnings",
+    "/admin",
+    "/admin/*",
+    "/vetting-evidence",
+    "/wallet"
   ],
   "exclude": []
 }
