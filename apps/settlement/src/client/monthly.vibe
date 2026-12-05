@@ -158,6 +158,7 @@ export schema MonthlyCut {
 export schema MonthlyCuts {
   readonly projectId: string
   readonly period: string
+  readonly cutoffAt: string | null
   readonly cuts: ReadonlyArray<MonthlyCut>
 }
 
