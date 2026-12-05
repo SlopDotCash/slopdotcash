@@ -68,3 +68,76 @@ pure val eval_witness_sometimesFailedReadRecoversOnRetry =
 pure val eval_witness_sometimesRemountDropsStaleAnswer =
   ("remount", "staleAnswer")
 ```
+
+## Story: Find the pools with money this month and learn what an unverified authority asks of its owner
+
+> As a visitor, I want the record's registered projects to show the open pools
+> with a monthly amount first, so that I do not mistake the registry for an
+> empty market. As the owner of a project marked "authority unverified", I
+> want to read what it means and the step that resolves it.
+
+### The record lists the open pools with a positive monthly amount first, then every other registered project
+
+`/record` shows the record's registered projects in two tables, each in the
+record's order: first "Open, with a monthly amount", the active monthly
+pools whose shown monthly amount is positive; then "Paused, or no monthly
+amount", every other project: a paused project whatever its amount, a monthly
+pool whose amount is zero, and any other reward kind, an external prize share
+included. The amount is the record's `capDisplay`, the one the Monthly cap
+column shows, and it is positive when its leading number is above zero. Every
+registered project is in exactly one table, an empty table is not shown, and
+the repository authority never moves a project between them.
+
+```quint
+type RegistryRow = { active: bool, monthlyPool: bool, amountPositive: bool, verified: bool }
+type RegistrySection = OpenWithAmount | PausedOrNoAmount
+pure def registrySection(row: RegistryRow): RegistrySection =
+  if (row.active and row.monthlyPool and row.amountPositive) OpenWithAmount else PausedOrNoAmount
+pure def lawOpenPoolWithAmountComesFirst(row: RegistryRow): bool =
+  (row.active and row.monthlyPool and row.amountPositive) implies registrySection(row) == OpenWithAmount
+pure def lawPausedProjectComesAfter(row: RegistryRow): bool =
+  not(row.active) implies registrySection(row) == PausedOrNoAmount
+pure def lawZeroAmountComesAfter(row: RegistryRow): bool =
+  not(row.amountPositive) implies registrySection(row) == PausedOrNoAmount
+pure def lawOtherRewardComesAfter(row: RegistryRow): bool =
+  not(row.monthlyPool) implies registrySection(row) == PausedOrNoAmount
+pure def lawAuthorityNeverMovesAProject(row: RegistryRow): bool =
+  registrySection(row) == registrySection({ ...row, verified: not(row.verified) })
+pure val rowValues = Set(
+  { active: true, monthlyPool: true, amountPositive: true, verified: false },
+  { active: true, monthlyPool: true, amountPositive: true, verified: true },
+  { active: true, monthlyPool: true, amountPositive: false, verified: true },
+  { active: false, monthlyPool: true, amountPositive: true, verified: false },
+  { active: true, monthlyPool: false, amountPositive: false, verified: true })
+```
+
+### An unverified authority links to what it means and the step its owner takes
+
+A project whose recorded repository authority is anything but verified shows
+"authority unverified" as a link to one note under the tables; a verified one
+shows "authority verified" and no link. The note is shown only when some
+project links to it. It says that Slop has not recorded a commit in the
+project's repository that names the project and its steward, that merged work
+still counts and monthly proposals still run without it (operator decision,
+29 November 2026, [monthly settlement](../settlement/monthly.md)), and that
+until it is recorded the project's signed run receipts stay pending. It asks
+the project's owner to commit `.github/slop-project.json` to the integration
+branch, naming the project, its terms revision, the repository and the
+steward, with Slop's own file as the example, and then to ask Slop in a
+GitHub issue to record it: the authority is a field only an administrator
+revision changes ([projects](../backend/projects.md)).
+
+```quint
+pure val verifiedAuthorityLabel = "authority verified"
+pure val unverifiedAuthorityLabel = "authority unverified"
+pure def authorityExplained(row: RegistryRow): bool = not(row.verified)
+pure def authorityLabel(row: RegistryRow): str =
+  if (authorityExplained(row)) unverifiedAuthorityLabel else verifiedAuthorityLabel
+pure def authorityNoteShown(rows: List[RegistryRow]): bool = rows.some(row => authorityExplained(row))
+pure def lawOnlyAnUnverifiedAuthorityLinksToTheNote(row: RegistryRow): bool =
+  authorityExplained(row) iff authorityLabel(row) == unverifiedAuthorityLabel
+pure def lawTheNoteIsShownOnlyForAnUnverifiedProject(rows: List[RegistryRow]): bool =
+  authorityNoteShown(rows) iff rows.some(row => not(row.verified))
+pure val rowsValues = Set(List(), List({ active: true, monthlyPool: true, amountPositive: true, verified: true }),
+  List({ active: true, monthlyPool: true, amountPositive: true, verified: true }, { active: false, monthlyPool: true, amountPositive: false, verified: false }))
+```
