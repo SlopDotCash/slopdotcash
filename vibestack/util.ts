@@ -936,8 +936,12 @@ function testReads(root: string): { top: string; paths: string[]; files: string[
   if (!paths.length) return { top, paths, files: [] };
   const listed = spawnSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...paths], { cwd: top, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
   if (listed.status !== 0) throw new Error(`${where}: git could not list testReads: ${listed.stderr.trim()}`);
-  const files = [...new Set(listed.stdout.split("\0").filter(Boolean))].filter((file) => fs.statSync(path.join(top, file), { throwIfNoEntry: false })?.isFile()).sort();
-  return { top, paths, files };
+  const files = [...new Set(listed.stdout.split("\0").filter(Boolean))].filter((file) => fs.statSync(path.join(top, file), { throwIfNoEntry: false })?.isFile());
+  for (const entry of paths) {
+    const named = path.posix.normalize(entry);
+    if (!files.includes(named) && fs.statSync(path.join(top, named), { throwIfNoEntry: false })?.isFile()) files.push(named);
+  }
+  return { top, paths, files: files.sort() };
 }
 
 /** A successful complete Node test run, also restored by the Turbo test task. */
