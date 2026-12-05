@@ -43,3 +43,39 @@ pure def addPeriods(period: int, count: int): int =
   val ordinal = ordinalPeriod(period) + count
   if (ordinal < 0) 0 else (ordinal / 12) * 100 + ordinal % 12 + 1
 ```
+
+## Story: Know when a month is paid
+
+> As a contributor, I want one published pay day for every month, so I know
+> when a funded month's award reaches me and when it is late.
+
+### A month's pay day is one fixed day of the following UTC month, after the cutoff and inside every month
+
+Every project's month has the same pay day: day `payDayOfMonth` of the
+following UTC month, at its first second. This constant is the only place
+the day is set. The month's cutoff is 72 hours after the month ends, the
+start of the fourth day of the following month ([monthly
+allocations](./monthly.md) `cutoff`), and the vault contract admits the
+month's allocation from then until 72 hours after the following month ends
+([monthly commitment](./monthlyCommitment.md) `windowOpensAt` and
+`windowClosesAt`). The pay day falls after the cutoff day, so a month frozen
+at its cutoff is frozen before it, and on or before the 28th, so every month
+has it and the commitment window is still open on it. Passing the pay day
+closes and forfeits nothing: a month not yet funded stays owed and its
+obligations are created once its vault covers it (monthly allocations, "Fresh
+finalized free funds must cover this month and every earlier unreserved
+obligation"), and a month whose commitment window closes unadmitted stays
+payable one award at a time (monthly commitment, "An unadmitted month whose
+window closes is refused and funds stay free").
+
+```quint
+type PayDay = { payPeriod: int, day: int }
+pure val payDayOfMonth = 10
+pure val cutoffDayOfMonth = 4
+pure val shortestMonthDays = 28
+pure def payDayOf(period: int): PayDay = { payPeriod: addPeriods(period, 1), day: payDayOfMonth }
+pure def lawPayDayFollowsTheCutoffInsideTheNextMonth(period: int): bool =
+  val payDay = payDayOf(period)
+  payDay.payPeriod == addPeriods(period, 1) and payDay.day > cutoffDayOfMonth and payDay.day <= shortestMonthDays
+pure val periodValues = Set(202611, 202612, 202701)
+```

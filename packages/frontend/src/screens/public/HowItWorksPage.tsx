@@ -244,6 +244,7 @@ export function HowItWorksPage() {
             </Answer>
             <Answer question="When are payouts sent?">
               <Milestones label="Monthly payout timeline" milestones={payoutTimeline} />
+              <p>A month whose pool is not funded by its pay day stays owed. It is paid once the project&apos;s vault covers it, and nothing is forfeited.</p>
             </Answer>
             <Answer question="Can maintainers be paid?">
               <p>
