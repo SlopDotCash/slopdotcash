@@ -236,6 +236,30 @@ describe("project CLI", () => {
     } finally {
       fs.rmSync(scratch, { recursive: true, force: true });
     }
+
+    const named = fs.mkdtempSync(path.join(templateRoot, ".tmp-test-fingerprint-"));
+    const readsDir = fs.mkdtempSync(path.join(templateRoot, ".tmp-test-fingerprint-data-"));
+    try {
+      const pkg = path.relative(templateRoot, named);
+      const readsRel = path.relative(templateRoot, readsDir);
+      fs.writeFileSync(path.join(named, "package.json"), JSON.stringify({ name: "probe-pkg", testReads: [`${readsRel}/ignored.txt`, `${readsRel}/visible.txt`] }));
+      fs.writeFileSync(path.join(readsDir, ".gitignore"), "ignored.txt\n");
+      fs.writeFileSync(path.join(readsDir, "ignored.txt"), "ignored-v1\n");
+      fs.writeFileSync(path.join(readsDir, "visible.txt"), "visible-v1\n");
+      const fingerprintOf = async () => {
+        const recorder = createRecorder();
+        expect(await runCli({ argv: ["test-fingerprint", pkg, "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: recorder.io })).toBe(0);
+        return (parseJson(recorder.out()) as { readonly data: { readonly fingerprint: string } }).data.fingerprint;
+      };
+      const first = await fingerprintOf();
+      fs.writeFileSync(path.join(readsDir, "ignored.txt"), "ignored-v2\n");
+      expect(await fingerprintOf()).not.toBe(first);
+      fs.writeFileSync(path.join(readsDir, "visible.txt"), "visible-v2\n");
+      expect(await fingerprintOf()).not.toBe(first);
+    } finally {
+      fs.rmSync(named, { recursive: true, force: true });
+      fs.rmSync(readsDir, { recursive: true, force: true });
+    }
   });
 
   test("executes directly on Node 26 via src/main.ts", () => {
