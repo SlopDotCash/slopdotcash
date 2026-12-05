@@ -411,6 +411,37 @@ function directViteCommand(root: string, script: string): string | undefined {
   return match[1] ? `${quotedBin} ${match[1]}` : quotedBin;
 }
 
+const SAME_ORIGIN_SCRIPT = /<script\b[^>]*\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'=<>`]+))/gi;
+
+async function warmServedPage(origin: string, closed: Promise<unknown>, budgetMs: number): Promise<void> {
+  if (budgetMs <= 0) return;
+  const controller = new AbortController();
+  const signal = AbortSignal.any([AbortSignal.timeout(budgetMs), controller.signal]);
+  void closed.then(() => controller.abort());
+  try {
+    const response = await fetch(origin, { signal });
+    const html = await response.text();
+    const base = new URL(origin);
+    const scripts = new Set<string>();
+    for (const match of html.matchAll(SAME_ORIGIN_SCRIPT)) {
+      const src = match[1] ?? match[2] ?? match[3];
+      if (!src) continue;
+      try {
+        const target = new URL(src, base);
+        if (target.origin === base.origin) scripts.add(target.href);
+      } catch {
+        continue;
+      }
+    }
+    for (const href of scripts) {
+      const scriptResponse = await fetch(href, { signal });
+      await scriptResponse.arrayBuffer();
+    }
+  } catch {
+    return;
+  }
+}
+
 /** Run the package's app script until it prints its address, explore what it serves there, and stop it. */
 async function served<T>(root: string, script: string, checking: string, explore: (origin: string) => Promise<T>, onFailed: (failed: Extract<Explored, { kind: "failed" }>) => T): Promise<T> {
   const command = `${packageManager(root).name} run ${script}`;
@@ -422,6 +453,7 @@ async function served<T>(root: string, script: string, checking: string, explore
   let error: Error | undefined;
   const readers: readline.Interface[] = [];
   try {
+    const startedAt = Date.now();
     const origin = await new Promise<string | undefined>((resolve) => {
       const timer = setTimeout(() => resolve(undefined), SAYS_WHERE_WITHIN);
       app.child.on("error", (e) => { error = e; });
@@ -437,6 +469,8 @@ async function served<T>(root: string, script: string, checking: string, explore
       void app.closed.then(() => { clearTimeout(timer); resolve(undefined); });
     });
     if (!origin) return onFailed({ kind: "failed", why: `\`${command}\` printed no http://localhost address ${error ? `(${error.message})` : app.child.exitCode === null ? `within ${SAYS_WHERE_WITHIN / 1000} s` : "before it ended"}`, output: said.join("\n") });
+    await warmServedPage(origin, app.closed, Math.max(0, SAYS_WHERE_WITHIN - (Date.now() - startedAt)));
+    if (app.child.exitCode !== null) return onFailed({ kind: "failed", why: `\`${command}\` exited before the page became ready`, output: said.join("\n") });
     return await explore(origin);
   } finally {
     for (const reader of readers) reader.close();
