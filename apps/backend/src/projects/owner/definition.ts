@@ -87,11 +87,13 @@ function text(value: unknown, field: string, { min = 1, max = 500, pattern }: Bo
   return value;
 }
 
+const httpsAddress = /^https:\/\/[^/\\\s]/iu;
+
 function url(value: unknown, field: string, expectedOrigin?: string): string {
   const result = text(value, field, { max: 500 });
   const parsed = URL.parse(result);
   if (parsed === null) fail(`${field} is not a URL`);
-  if (parsed.protocol !== "https:" || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || (expectedOrigin !== undefined && parsed.origin !== expectedOrigin)) fail(`${field} is not an allowed HTTPS URL`);
+  if (!httpsAddress.test(result) || parsed.protocol !== "https:" || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || (expectedOrigin !== undefined && parsed.origin !== expectedOrigin)) fail(`${field} is not an allowed HTTPS URL`);
   return result;
 }
 
