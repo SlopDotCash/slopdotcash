@@ -121,6 +121,11 @@ A direct Uniswap v4 call would pin one pool of a token that was hours old.
 
 **Burn: transfer to `0x…dEaD`.** The token offers its holders no burn. The
 burn address balance is the public record; `totalSupply` does not fall.
+Since the owner's 4 December 2026 decision, `/buyback` also publishes the
+burn ledger (`GET /api/v1/buyback/ledger`): every live, finalized bridge
+order, purchase and burn with its transaction, and the SLOP bought, burned
+and held ([spec/fees/feeReport.md](../spec/fees/feeReport.md), "Story:
+Publish the burn ledger").
 
 ## Flow
 

@@ -13,18 +13,26 @@ ready `/receipts` page shows its published receipts, or the one empty sentence
 when there are none. Leaving the page drops any pending answer (`life` counts
 mounts).
 
+`/buyback` reads the public [burn ledger](../fees/feeReport.md) the same way,
+from `GET /api/v1/buyback/ledger` instead of the record file: a failed read
+shows the ledger as not available with Try again, never as zero bought or
+burned; a ready ledger shows its totals and its sends with their transactions,
+or the one empty sentence that nothing has been bought or burned yet. The
+buyback terms below it do not wait on the read.
+
 ## Story: Read the public record and published payout receipts without mistaking failure for an empty record
 
 > As a visitor, I want `/record` and `/receipts` to load `/data/record.json`,
-> offer Try again when the read fails instead of showing zero amounts or an
-> empty record, and drop any in-flight answer when I leave the page.
+> and `/buyback` to load the burn ledger, offer Try again when the read fails
+> instead of showing zero amounts or an empty record, and drop any in-flight
+> answer when I leave the page.
 
 ### A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers
 
 Each mount starts a new lifetime (`life`) with a loading read (`pending` true,
 `read` `RecordLoading`). A valid answer settles `read` to `RecordReady` with
-its non-negative receipt count (`0` shows `ShownEmpty`, positive shows
-`ShownReceipts`); an invalid or failed answer settles `read` to `RecordFailed`
+its non-negative count of receipts, or of ledger sends on `/buyback` (`0`
+shows `ShownEmpty`, positive shows `ShownReceipts`); an invalid or failed answer settles `read` to `RecordFailed`
 with `receipts` `0` (`ShownUnavailable`) and enables `retry` up to three total
 loads. A ready page never retries. Remounting increments `life` (up to three
 lifetimes in this bounded model), resets the
