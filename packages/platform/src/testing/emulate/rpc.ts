@@ -37,6 +37,7 @@ export interface SolanaClusterState {
   genesisHash: string;
   slot: number;
   blockhash: string;
+  firstAvailableBlock: number;
   readonly balances: Record<string, number>;
   readonly accounts: Record<string, unknown>;
   readonly tokenAccounts: Record<string, unknown[]>;
@@ -100,7 +101,8 @@ function makeSolanaCluster(genesisHash: string): SolanaClusterState {
   return {
     genesisHash,
     slot: 100_000,
-    blockhash: "EmulateBlockhash1111111111111111111111111111",
+    blockhash: "GSwGNGyYJZGEcQpbgwJ7yBKAcJfhkdh1UZ3oczWCQBHq",
+    firstAvailableBlock: 0,
     balances: {},
     accounts: {},
     tokenAccounts: {},
@@ -240,6 +242,12 @@ function dispatchSolanaCall(cluster: SolanaClusterState, method: string, params:
       return { result: cluster.slot };
     case "getLatestBlockhash":
       return { result: { context, value: { blockhash: cluster.blockhash, lastValidBlockHeight: cluster.slot + 150 } } };
+    case "getBlockHeight":
+      return { result: cluster.slot };
+    case "getFirstAvailableBlock":
+      return { result: cluster.firstAvailableBlock };
+    case "isBlockhashValid":
+      return { result: { context, value: asString(params[0]) === cluster.blockhash } };
     case "getBalance": {
       const pubkey = asString(params[0]) ?? "";
       return { result: { context, value: ownGet(cluster.balances, pubkey) ?? 0 } };
@@ -356,6 +364,8 @@ function applySolanaSeed(cluster: SolanaClusterState, raw: Record<string, unknow
   if (slot !== undefined) cluster.slot = slot;
   const blockhash = asString(raw.blockhash);
   if (blockhash) cluster.blockhash = blockhash;
+  const firstAvailableBlock = asNumber(raw.firstAvailableBlock);
+  if (firstAvailableBlock !== undefined) cluster.firstAvailableBlock = firstAvailableBlock;
   const proxyTo = asString(raw.proxyTo);
   if (proxyTo !== undefined) cluster.proxyTo = proxyTo || undefined;
   const balances = asRecord(raw.balances);
