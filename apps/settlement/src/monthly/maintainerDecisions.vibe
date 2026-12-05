@@ -291,6 +291,7 @@ effect function repositoryDecisions(reader: Reader, month: DecisionMonth, reposi
     for (const number of found.keys()) {
       if (!present.has(number)) {
         found.delete(number)
+        versions.delete(number)
         changed = true
       }
     }
