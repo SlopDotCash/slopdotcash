@@ -1,8 +1,9 @@
-// spec/slopbot/webhookDelivery.md, "Bounded bytes and strict object decoding are required"; spec/slopbot/eventLog.md, "A verified delivery for a public repository is recorded once, whatever its registration, and a failed record never changes the webhook's answer"; spec/slopbot/webhookDelivery.md, "Current registration determines valuation and queue scope"; spec/slopbot/webhookDelivery.md, "An opened pull request carrying the participation footer waits 60 seconds for its receipt while the evidence switch is on"; spec/slopbot/webhookDelivery.md, "An accepted reopen pins exact source before sending"; spec/slopbot/readyLabel.md, "A push, a review decision or a finished review queues a check, and the pull request's own events are GitHub's"; spec/slopbot/closureActivation.md, "The missing-evidence closure has its own reviewed switch, which needs no model qualification"; spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row"
+// spec/slopbot/webhookDelivery.md, "Bounded bytes and strict object decoding are required"; spec/contributor/traceServer.md, "A pull request's merge or close reaches the runs that opened it from GitHub, never from the agent"; spec/slopbot/eventLog.md, "A verified delivery for a public repository is recorded once, whatever its registration, and a failed record never changes the webhook's answer"; spec/slopbot/webhookDelivery.md, "Current registration determines valuation and queue scope"; spec/slopbot/webhookDelivery.md, "An opened pull request carrying the participation footer waits 60 seconds for its receipt while the evidence switch is on"; spec/slopbot/webhookDelivery.md, "An accepted reopen pins exact source before sending"; spec/slopbot/readyLabel.md, "A push, a review decision or a finished review queues a check, and the pull request's own events are GitHub's"; spec/slopbot/closureActivation.md, "The missing-evidence closure has its own reviewed switch, which needs no model qualification"; spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row"
 import { idList, secret } from "@repo/platform/config"
 import { sha256Hex } from "@repo/platform/crypto"
 import { verifyWebhook } from "@repo/platform/github/webhook"
 import { bytesBody } from "@repo/platform/http"
+import { type PullRequestOutcome, RunEvidence } from "@repo/ports/contributor"
 import { type Bytes, type Event, type Outcome, type Webhook, apply, initial, noBody, qualifiedJob, queueDelaySeconds, request } from "../../gen/slopbot__webhookDelivery.effect.vibe"
 import { queuesReadyCheck } from "../../gen/slopbot__readyLabel.effect.vibe"
 import { type RegistryObservation, slopbotScope } from "../../gen/slopbot__repositoryScope.effect.vibe"
@@ -14,7 +15,7 @@ import { eventRecord, recordEvent } from "../events/log.vibe"
 import { send } from "../jobs/job.vibe"
 import { readyLabelWanted } from "../ready/store.vibe"
 import { type RepositoryRef, observe, unregistered } from "../scope/facts.vibe"
-import { type Parsed, parse } from "./payload.vibe"
+import { type Parsed, parse, pullRequestOutcomeOf } from "./payload.vibe"
 import { type Context, advance } from "./store.vibe"
 
 module verified {
@@ -115,6 +116,10 @@ effect function looked(ref: RepositoryRef) {
   return { registration: observed?.observation ?? unregistered, lookupOk: observed !== undefined } satisfies Lookup
 }
 
+effect function recordedOutcome(outcome: PullRequestOutcome) {
+  try (try RunEvidence).recordOutcome(outcome)
+}
+
 effect function durable(context: Context, state: Webhook, event: Event) {
   return try advance(context, state.requests, event)
 }
@@ -213,6 +218,10 @@ export effect function webhook() {
   const logged = decoded.payload === undefined ? undefined : eventRecord(eventName, deliveryId, decoded.payload, verified)
   if (logged !== undefined) recordEvent(logged) catch effect (error) => {
     try Effect.logError("slopbot event log write failed", { delivery: deliveryId, failure: error._tag })
+  }
+  const outcome = decoded.payload === undefined ? undefined : pullRequestOutcomeOf(eventName, deliveryId, decoded.payload)
+  if (outcome !== undefined) recordedOutcome(outcome) catch effect (error) => {
+    try Effect.logError("slopbot pull request outcome write failed", { delivery: deliveryId, failure: error._tag })
   }
   const parsed = decoded.payload === undefined ? undefined : try parse(eventName, deliveryId, decoded.payload, settings.appUserId)
   const claimable = try stepped(authenticated, { type: "decode", requestId, decodedBytes: bytes, strictUtf8: decoded.strictUtf8, jsonObject: decoded.jsonObject, body: parsed?.body ?? { ...noBody, deliveryId } })

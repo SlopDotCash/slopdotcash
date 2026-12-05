@@ -4,7 +4,7 @@ import { Cause, Exit } from "effect";
 import { useState } from "react";
 import { retryOnce, useOnce } from "../../app/hooks.ts";
 import type { PageRuntime } from "../../app/runtime.vibe";
-import { loadTraceListing, type TraceDoubling, type TraceListing, type TraceTermsVersion } from "../../flows/account/traceCollection.vibe";
+import { loadTraceListing, type TraceDoubling, type TraceListing, type TraceRow, type TraceTermsVersion } from "../../flows/account/traceCollection.vibe";
 import { formatDate } from "../projects/summary.ts";
 
 const countFormat = new Intl.NumberFormat("en-US");
@@ -32,6 +32,18 @@ const doublingLabels: Readonly<Record<TraceDoubling, string>> = {
   too_few_events: "Not eligible: no agent work recorded",
 };
 
+const outcomeLabels = { merged: "Merged", closed: "Closed" } as const;
+
+function PullRequestOutcome({ trace }: { trace: TraceRow }) {
+  const label = trace.pullRequest === null ? "No outcome yet" : `${outcomeLabels[trace.pullRequest.outcome]} ${formatDate(trace.pullRequest.at)}`;
+  if (trace.pullRequestUrl === null) return <>{label}</>;
+  return (
+    <a href={trace.pullRequestUrl} className="text-primary underline underline-offset-4 hover:decoration-2">
+      {label}
+    </a>
+  );
+}
+
 function failureMessage(cause: Cause.Cause<unknown>): string {
   const failure = Cause.squash(cause);
   if (typeof failure === "object" && failure !== null && "message" in failure && typeof failure.message === "string") return failure.message;
@@ -54,6 +66,7 @@ function TracesList({ listing, busy, onMore }: { listing: TraceListing; busy: bo
               <TableHead>Model</TableHead>
               <TableHead>Terms</TableHead>
               <TableHead>Finalized</TableHead>
+              <TableHead>Pull request</TableHead>
               <TableHead>Status</TableHead>
             </TableRow>
           </TableHeader>
@@ -64,6 +77,9 @@ function TracesList({ listing, busy, onMore }: { listing: TraceListing; busy: bo
                 <TableCell className="font-mono text-xs">{trace.provider}/{trace.model}</TableCell>
                 <TableCell className="text-xs text-muted-foreground">{termsLabels[trace.termsVersion]}</TableCell>
                 <TableCell className="text-xs text-muted-foreground">{formatDate(trace.finalizedAt)}</TableCell>
+                <TableCell className="text-xs">
+                  <PullRequestOutcome trace={trace} />
+                </TableCell>
                 <TableCell className="text-xs">{doublingLabels[trace.doubling]}</TableCell>
               </TableRow>
             ))}
