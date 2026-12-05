@@ -187,7 +187,6 @@ effect function headDeletion(node: PullNode, login: string, closedAt: number) {
   const headForkOwnedByDecider = node.isCrossRepository && !headForkMissing && (owner === undefined || sameLogin(owner, login))
   let deciderDeletedHeadWithinWindow = false
   if (!headForkMissing && !headForkOwnedByDecider) {
-    if (node.refDeletions.totalCount > node.refDeletions.nodes.length) throw unread(`GitHub returned an incomplete head branch deletion read for pull request ${node.number}`)
     for (const entry of node.refDeletions.nodes) {
       const deleter = entry.actor?.login
       if (deleter === undefined || !sameLogin(deleter, login)) continue
@@ -196,6 +195,14 @@ effect function headDeletion(node: PullNode, login: string, closedAt: number) {
         deciderDeletedHeadWithinWindow = true
         break
       }
+    }
+    if (!deciderDeletedHeadWithinWindow && node.refDeletions.totalCount > node.refDeletions.nodes.length) {
+      let earliest: number | undefined = undefined
+      for (const entry of node.refDeletions.nodes) {
+        const at = try instant(entry.createdAt, "branch deletion time")
+        if (earliest === undefined || at < earliest) earliest = at
+      }
+      if (node.refDeletions.nodes.length !== 10 || earliest === undefined || earliest >= closedAt - deletionWindowMs) throw unread(`GitHub returned an incomplete head branch deletion read for pull request ${node.number}`)
     }
   }
   return { headForkOwnedByDecider, headForkMissing, deciderDeletedHeadWithinWindow }
@@ -220,6 +227,7 @@ effect function judged(reader: Reader, node: PullNode, merged: boolean, reposito
   if (!authorOutside) return { decision: unjudged, account: undefined }
   const { actor, closedAt } = try closer(node, merged)
   if (actor === null || actor.__typename !== "User") return { decision: unjudged, account: undefined }
+  if (!merged && actor.login !== undefined && sameLogin(node.author?.login ?? "ghost", actor.login)) return { decision: unjudged, account: undefined }
   const head = merged || actor.login === undefined ? {} : try headDeletion(node, actor.login, closedAt)
   const byPerson: Decision = { ...unjudged, deciderBot: false, ...head }
   if (closedByHeadDeletion(byPerson)) return { decision: byPerson, account: undefined }
