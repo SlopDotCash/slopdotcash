@@ -199,6 +199,15 @@ layer(Layer.merge(Disputes, webCrypto), { excludeTestServices: true, timeout: "3
     const notices = try area.sql("SELECT event_key, recipient_github_id, kind, subject FROM notifications WHERE event_key LIKE 'slopbot-points-dispute:%' ORDER BY event_key, recipient_github_id")
     const revisions = try area.sql("SELECT COUNT(*) AS n FROM points_revisions")
     const listedAfter = fields(try get("/api/v1/points/disputes", recipient))
+    const wrongMethods: unknown[] = []
+    for (const [target, method] of [["/api/v1/points/disputes", "PUT"], ["/api/v1/points/disputes", "DELETE"], [path, "PUT"], [path, "PATCH"]] as const) {
+      const answer = try (try Area).request(target, { method, as: recipient, headers: { "content-type": "application/json" } })
+      wrongMethods.push([method, target === path ? "/api/v1/points/disputes/:key" : target, answer.status, answer.headers.allow ?? null, answer.headers["cache-control"] ?? null, fields(answer).error ?? null])
+    }
+    for (const [target, ask] of [["/api/v1/points/disputes", { method: "DELETE", as: recipient }], [path, { method: "PUT", headers: { "content-type": "application/json" } }]] as const) {
+      const answer = try (try Area).request(target, ask)
+      wrongMethods.push([ask.method, target === path ? "/api/v1/points/disputes/:key" : target, answer.status, answer.headers.allow ?? null, answer.headers["cache-control"] ?? null, fields(answer).error ?? null])
+    }
     try same({
       listedBefore,
       refusals: { signedOut, changed, badCursor, blank, extra, foreign, missing, superseded, another },
@@ -217,6 +226,7 @@ layer(Layer.merge(Disputes, webCrypto), { excludeTestServices: true, timeout: "3
       notices,
       revisions,
       listedAfter: (listedAfter.awards as ReadonlyArray<Body> | undefined)?.map((entry) => [entry.revisionId, entry.disputeId]),
+      wrongMethods,
     }, {
       listedBefore: { awards: [{ revisionId: successor, disputeId: null, award: award(recipientNode, "manual-award-2", 30) }, { revisionId: current, disputeId: null, award: award(recipientNode, "manual-award-1", 90) }], next: null },
       refusals: {
@@ -261,6 +271,14 @@ layer(Layer.merge(Disputes, webCrypto), { excludeTestServices: true, timeout: "3
       ].sort((left, right) => left.event_key === right.event_key ? left.recipient_github_id.localeCompare(right.recipient_github_id) : left.event_key < right.event_key ? -1 : 1),
       revisions: [{ n: 4 }],
       listedAfter: [[successor, null], [current, key]],
+      wrongMethods: [
+        ["PUT", "/api/v1/points/disputes", 405, "GET, POST, HEAD", "private, no-store", "method_not_allowed"],
+        ["DELETE", "/api/v1/points/disputes", 405, "GET, POST, HEAD", "private, no-store", "method_not_allowed"],
+        ["PUT", "/api/v1/points/disputes/:key", 405, "GET, POST, HEAD", "private, no-store", "method_not_allowed"],
+        ["PATCH", "/api/v1/points/disputes/:key", 405, "GET, POST, HEAD", "private, no-store", "method_not_allowed"],
+        ["DELETE", "/api/v1/points/disputes", 403, null, "no-store", "origin_forbidden"],
+        ["PUT", "/api/v1/points/disputes/:key", 401, null, "no-store", "not_signed_in"],
+      ],
     })
   })
 })
