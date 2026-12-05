@@ -273,6 +273,23 @@ describe("project CLI", () => {
       error: "--url only takes effect with --verify.",
     });
   }
+  for (const [argv, message] of [
+    [["deploy", "--verify", "--url=", "--json"], "--url must not be empty."],
+    [["deploy", "--verify", "--url", "   ", "--json"], "--url must not be empty."],
+    [["deploy", "--verify", "--destroy", "--url", "https://example.invalid", "--json"], "--url cannot be combined with --destroy or --dry-run."],
+    [["deploy", "--verify", "--dry-run", "--url", "https://example.invalid", "--json"], "--url cannot be combined with --destroy or --dry-run."],
+  ] as const) {
+    const recorder = createRecorder();
+    expect(
+      await runCli({ argv: [...argv], commands, rootDir: templateRoot, cwd: templateRoot, io: recorder.io }),
+    ).toBe(2);
+    expect(parseJson(recorder.out())).toMatchObject({
+      ok: false,
+      command: "deploy",
+      error: message,
+    });
+  }
+
   const missingUrl = createRecorder();
     expect(
       await runCli({
