@@ -1,0 +1,88 @@
+// spec/fees/feeReport.md, "Story: Publish the burn ledger"; spec/fees/feeReport.md, "The ledger lists the 100 newest sends and totals every one: SLOP bought, burned and held, and each leg"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"
+import { Alert, Button, ExternalLink, Metric, MetricGrid, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
+import { formatDateTime } from "../../app/format.ts";
+import { retryOnce, useOnce } from "../../app/hooks.ts";
+import type { PageRuntime } from "../../app/runtime.vibe";
+import type { LedgerEntry, LedgerResult } from "../../kernels/burnLedger.ts";
+import { loadBurnLedger } from "../../reads/buyback.vibe";
+
+const steps: Readonly<Record<LedgerEntry["kind"], string>> = { bridge: "Sent to Robinhood Chain", buyback: "Bought SLOP", burn: "Burned" };
+
+const short = (id: string) => (id.length > 20 ? `${id.slice(0, 10)}…${id.slice(-8)}` : id);
+
+function resultText(result: LedgerResult): string {
+  switch (result.kind) {
+    case "Received":
+      return result.amount;
+    case "InTransit":
+      return "In transit";
+    case "Refunded":
+      return "Refunded";
+    case "None":
+      return "";
+    default: {
+      const _exhaustive: never = result;
+      return _exhaustive;
+    }
+  }
+}
+
+function Transaction({ entry }: { entry: LedgerEntry }) {
+  if (entry.transaction === undefined) return null;
+  const { id, url } = entry.transaction;
+  return url === undefined ? (
+    <span className="font-mono text-xs">{short(id)}</span>
+  ) : (
+    <ExternalLink href={url} className="font-mono text-xs whitespace-nowrap">
+      {short(id)}
+    </ExternalLink>
+  );
+}
+
+export function BurnLedger({ runtime }: { runtime: PageRuntime }) {
+  const state = useOnce(runtime, "burn-ledger", () => loadBurnLedger());
+  if (state.status === "running") return <Skeleton shape="table" label="Loading the burn ledger" />;
+  if (state.status === "failed") {
+    return (
+      <Alert variant="destructive" action={<Button variant="outline" size="sm" onClick={() => retryOnce(runtime, "burn-ledger")}>Try again</Button>}>
+        The burn ledger is not available right now.
+      </Alert>
+    );
+  }
+  const ledger = state.value;
+  return (
+    <section aria-label="Burn ledger" className="flex flex-col gap-4">
+      <MetricGrid>
+        <Metric label="SLOP bought" value={ledger.bought} />
+        <Metric label="SLOP burned" value={ledger.burned} />
+        <Metric label="SLOP held" value={ledger.held} />
+      </MetricGrid>
+      {ledger.entries.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nothing has been bought or burned yet.</p>
+      ) : (
+        <Table label="Orders, purchases and burns">
+          <TableHeader>
+            <TableRow>
+              <TableHead className="whitespace-nowrap">Final</TableHead>
+              <TableHead className="whitespace-nowrap">Step</TableHead>
+              <TableHead className="text-right whitespace-nowrap">Amount</TableHead>
+              <TableHead className="text-right whitespace-nowrap">Result</TableHead>
+              <TableHead className="whitespace-nowrap">Transaction</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {ledger.entries.map((entry) => (
+              <TableRow key={entry.id}>
+                <TableCell className="whitespace-nowrap">{entry.finalizedAt === null ? "" : formatDateTime(entry.finalizedAt)}</TableCell>
+                <TableCell className="whitespace-nowrap">{steps[entry.kind]} · {entry.network}</TableCell>
+                <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">{entry.amount}</TableCell>
+                <TableCell className="text-right font-mono text-xs whitespace-nowrap tabular-nums">{resultText(entry.result)}</TableCell>
+                <TableCell className="whitespace-nowrap"><Transaction entry={entry} /></TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </section>
+  );
+}

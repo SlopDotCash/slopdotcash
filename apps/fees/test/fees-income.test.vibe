@@ -16,7 +16,7 @@ import { area, pages } from "@repo/platform/worker"
 import { Socket } from "effect/socket"
 import { feeOnly, separatePaid } from "../gen/fees__directBountyIncome.ts"
 import type { Transfer } from "../gen/settlement__directBounty.ts"
-import { feeConversionsPath, reportApi } from "../src/client/report.vibe"
+import { burnLedgerPath, feeConversionsPath, reportApi } from "../src/client/report.vibe"
 import { type DirectAward, bookedDirectFees, receivedDirectFees, recognized } from "../src/directIncome/store.vibe"
 import { evmReceiptTime } from "../src/directIncome/times.vibe"
 import { FeeOperationsUnavailable, inspectFeeOperations } from "../src/programs/feeOperations.vibe"
@@ -411,7 +411,7 @@ layer(Layer.merge(Started, NodeServices.layer), { excludeTestServices: true, tim
     })
   }))
 
-  it.effect(`Only an administrator reads the fee report over HTTP, with exact totals, the claims block and no signed bytes or quote (spec/fees/feeReport.md, "Story: Show administrators what the fee wallets did"; spec/fees/feeReport.md, "Only an administrator reads the fee report, and it never contains a signed transaction or secret"; spec/fees/feeReport.md, "The report shows the latest 100 rows, finalized live totals per token as decimal strings, 24-hour state counts and each network's target"; spec/fees/feeReport.md, "The buyback block shows the latest orders, purchases and burns with their outcomes and live totals"; spec/fees/feeReport.md, "The claims block shows the latest 100 claim attempts, finalized live claim totals per network, fee wallet and token, and 24-hour claim state counts")`, () => effect {
+  it.effect(`Only an administrator reads the fee report over HTTP, with exact totals, the claims block and no signed bytes or quote, and anyone reads the burn ledger of live, finalized sends (spec/fees/feeReport.md, "Story: Show administrators what the fee wallets did"; spec/fees/feeReport.md, "Story: Publish the burn ledger"; spec/fees/feeReport.md, "Anyone reads the burn ledger, and it holds only live, finalized buyback sends and no private field"; spec/fees/feeReport.md, "The ledger lists the 100 newest sends and totals every one: SLOP bought, burned and held, and each leg"; spec/fees/feeReport.md, "Only an administrator reads the fee report, and it never contains a signed transaction or secret"; spec/fees/feeReport.md, "The report shows the latest 100 rows, finalized live totals per token as decimal strings, 24-hour state counts and each network's target"; spec/fees/feeReport.md, "The buyback block shows the latest orders, purchases and burns with their outcomes and live totals"; spec/fees/feeReport.md, "The claims block shows the latest 100 claim attempts, finalized live claim totals per network, fee wallet and token, and 24-hour claim state counts")`, () => effect {
     const now = try Clock.currentTimeMillis
     const at = (hours: number) => isoAt(now - hours * 3_600_000)
     const usdc = circleUsdc.base
@@ -492,6 +492,43 @@ layer(Layer.merge(Started, NodeServices.layer), { excludeTestServices: true, tim
       }],
       secret: false,
       quote: false,
+    })
+    const burned: ReadonlyArray<Seeded> = [
+      { kind: "buyback", id: "buyback-sent-0002", network: "robinhood", mode: "live", token: robinhoodUsdg, target: slop, amountIn: "300000000", route: "kyberswap", minimum: "100", quote: "{}", tx: `0x${"d2".repeat(32)}`, raw: "SIGNED-SECRET-EIGHT", expires: 1, amountOut: null, state: "submitted", at: try at(0.2) },
+      { kind: "burn", id: "burn-dry-0002", network: "robinhood", mode: "dry_run", token: slop, target: slop, amountIn: "100", route: null, minimum: null, quote: "{}", tx: null, raw: null, expires: null, amountOut: null, state: "quoted", at: try at(0.15) },
+      { kind: "burn", id: "burn-live-0001", network: "robinhood", mode: "live", token: slop, target: slop, amountIn: "400", route: null, minimum: null, quote: "{}", tx: `0x${"f1".repeat(32)}`, raw: "SIGNED-SECRET-NINE", expires: null, amountOut: "400", state: "finalized", at: try at(0.1) },
+    ]
+    const unburned = try ask(burnLedgerPath)
+    try (try D1).batch(burned.map(seeded))
+    const ledger = try ask(burnLedgerPath)
+    const postedLedger = try ask(burnLedgerPath, { method: "POST" })
+    const [, , burn] = burned
+    if (burn === undefined) return try die(new Error("burn row missing"))
+    const sent = (row: Seeded, order: string | null) => ({
+      id: row.id, kind: row.kind, network: row.network, token: row.token, targetToken: row.target, amountIn: row.amountIn, amountOut: row.amountOut,
+      txId: row.tx, landedTxId: null, finalizedAt: row.at, orderId: order, outcome: null,
+    })
+    const bridgeLeg = { network: "base", kind: "bridge", token: usdc, sends: 1, amountIn: "500000000", amountOut: "500000000", inTransit: "500000000", refunded: "0" }
+    const buybackLeg = { network: "robinhood", kind: "buyback", token: robinhoodUsdg, sends: 1, amountIn: "250000000", amountOut: "1000", inTransit: "0", refunded: "0" }
+    try same({
+      unburned: [unburned.status, unburned.cache, unburned.body],
+      ledger: [ledger.status, ledger.cache, ledger.body],
+      posted: [postedLedger.status, postedLedger.allow],
+      secret: ledger.text.includes("SIGNED-SECRET"),
+      wallet: ledger.text.includes(wallet),
+    }, {
+      unburned: [200, "public, max-age=60, s-maxage=60", { schemaVersion: "1", bought: "1000", burned: "0", held: "1000", legs: [bridgeLeg, buybackLeg], lines: [sent(buyback, null), sent(bridge, orderId)] }],
+      ledger: [200, "public, max-age=60, s-maxage=60", {
+        schemaVersion: "1",
+        bought: "1000",
+        burned: "400",
+        held: "600",
+        legs: [bridgeLeg, { network: "robinhood", kind: "burn", token: slop, sends: 1, amountIn: "400", amountOut: "400", inTransit: "0", refunded: "0" }, buybackLeg],
+        lines: [sent(burn, null), sent(buyback, null), sent(bridge, orderId)],
+      }],
+      posted: [405, "GET, HEAD"],
+      secret: false,
+      wallet: false,
     })
   })
 

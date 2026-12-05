@@ -1,7 +1,8 @@
 # Administrator fee report
 
-PRD MVP-07c gives administrators a private read of the fee-wallet journals;
-there is no public page or route. The pinned source is
+PRD MVP-07c gives administrators a private read of the fee-wallet journals.
+The only public read of them is the burn ledger below, which the owner
+approved on 4 December 2026 beside BUY-06's private report. The pinned source is
 `backend/fee-conversions/handler.ts` (`GET /api/v1/admin/fee-conversions`)
 with its tests and `tests/e2e/admin-fee-conversions.spec.ts`; the owner
 console shows it. The report reads the [conversion journal](./conversion.md)
@@ -176,4 +177,64 @@ pure def claimStateCounts(records: List[JournalRecord], now: int): List[StateCou
     else acc)
 pure def claimBlock(records: List[JournalRecord], now: int): ClaimBlock =
   { recent: latestClaimLines(records), totals: claimTotals(records), last24Hours: claimStateCounts(records, now) }
+```
+
+## Story: Publish the burn ledger
+
+> As a SLOP holder, I want to see every bridge order, purchase and burn the
+> buyback made, with its transaction and the totals bought, burned and held,
+> so that I can check the buyback on chain instead of taking its description
+> on trust.
+
+### Anyone reads the burn ledger, and it holds only live, finalized buyback sends and no private field
+
+`GET /api/v1/buyback/ledger` needs no session; any other method is refused.
+The ledger holds only live, finalized bridge orders, purchases and burns: a
+dry run, a send still in flight, a failed send, a conversion, an approval and
+a claim never appear. A ledger line carries the send's kind, network, input
+and output tokens and amounts, transactions, time, bridge order and proven
+outcome; it never holds the reason, the fee wallet, a project or vault, the
+quote or the signed transaction.
+
+```quint
+type LedgerAccess = LedgerGranted | LedgerMethodNotAllowed
+type LedgerLine = { id: int, kind: RecordKind, network: R::Network, token: str, targetToken: str, amountIn: M::Amount,
+  amountOut: M::Amount, txId: str, landedTxId: str, createdAt: int, order: int, outcome: BridgeOutcome }
+pure def ledgerAccess(method: Method): LedgerAccess = if (method == Get) LedgerGranted else LedgerMethodNotAllowed
+pure def ledgerLineOf(r: JournalRecord): LedgerLine = { id: r.id, kind: r.kind, network: r.network, token: r.token,
+  targetToken: r.targetToken, amountIn: r.amountIn, amountOut: r.amountOut, txId: r.txId, landedTxId: r.landedTxId,
+  createdAt: r.createdAt, order: r.order, outcome: r.outcome }
+pure def lawAnyoneReadsTheLedger(method: Method, viewer: Viewer): bool =
+  (ledgerAccess(method) == LedgerGranted) iff (method == Get)
+```
+
+### The ledger lists the 100 newest sends and totals every one: SLOP bought, burned and held, and each leg
+
+The lines are the 100 newest live, finalized sends, newest first. The leg
+totals are the buyback block's: per network, leg and token, the count, exact
+input and output, the input in transit and the input refunded. SLOP bought
+is the sum of the purchases' outputs and SLOP burned the sum of the burns'
+inputs. SLOP held is what the purchases added to the fee wallet that the
+burns did not take: bought less burned. A burn also takes the buyback share
+of SLOP received as a fee, which is not a purchase and not a line here, so
+when the burns exceed the purchases held is none rather than below zero.
+With no send yet, every total is zero and the list is empty.
+
+```quint
+type BurnLedger = { lines: List[LedgerLine], legs: List[LegTotal], bought: M::Amount, burned: M::Amount, held: M::Amount }
+pure def newerSettled(records: List[JournalRecord], r: JournalRecord): int =
+  records.foldl(0, (t, o) => if (settledLeg(o) and o.id > r.id) t + 1 else t)
+pure def ledgerLines(records: List[JournalRecord]): List[LedgerLine] =
+  records.foldl(List(), (acc, r) =>
+    if (settledLeg(r) and newerSettled(records, r) < recentLimit) List(ledgerLineOf(r)).concat(acc) else acc)
+pure def slopBought(records: List[JournalRecord]): M::Amount =
+  records.foldl(M::zero, (t, r) => if (settledLeg(r) and r.kind == BuybackRecord) M::addAmounts(t, r.amountOut) else t)
+pure def slopBurned(records: List[JournalRecord]): M::Amount =
+  records.foldl(M::zero, (t, r) => if (settledLeg(r) and r.kind == BurnRecord) M::addAmounts(t, r.amountIn) else t)
+pure def slopHeld(bought: M::Amount, burned: M::Amount): M::Amount =
+  if (M::compareAmounts(bought, burned) >= 0) M::subtractAmounts(bought, burned) else M::zero
+pure def burnLedger(records: List[JournalRecord]): BurnLedger =
+  val bought = slopBought(records)
+  val burned = slopBurned(records)
+  { lines: ledgerLines(records), legs: legTotals(records), bought: bought, burned: burned, held: slopHeld(bought, burned) }
 ```

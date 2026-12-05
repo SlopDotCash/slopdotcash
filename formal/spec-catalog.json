@@ -9908,18 +9908,22 @@
     },
     {
       "path": "spec/fees/feeReport.md",
-      "sha256": "1a6f20780486fee34d728c96b0a9a43a89e42e0d4ae36877b92a14cf4e20f8ee",
+      "sha256": "f887c270314e364bffc34a133d8da66924215d0e719ff43723ac9a7d9f101b88",
       "module": "fees__feeReport",
       "stories": [
         {
           "heading": "Story: Show administrators what the fee wallets did",
-          "line": 18
+          "line": 19
+        },
+        {
+          "heading": "Story: Publish the burn ledger",
+          "line": 182
         }
       ],
       "rules": [
         {
           "heading": "Story: Show administrators what the fee wallets did / Only an administrator reads the fee report, and it never contains a signed transaction or secret",
-          "line": 20,
+          "line": 21,
           "definitions": [
             "Method",
             "Viewer",
@@ -9937,7 +9941,7 @@
         },
         {
           "heading": "Story: Show administrators what the fee wallets did / The report shows the latest 100 rows, finalized live totals per token as decimal strings, 24-hour state counts and each network's target",
-          "line": 57,
+          "line": 58,
           "definitions": [
             "recentLimit",
             "reportDayMs",
@@ -9959,7 +9963,7 @@
         },
         {
           "heading": "Story: Show administrators what the fee wallets did / The buyback block shows the latest orders, purchases and burns with their outcomes and live totals",
-          "line": 101,
+          "line": 102,
           "definitions": [
             "LegTotal",
             "BuybackBlock",
@@ -9974,7 +9978,7 @@
         },
         {
           "heading": "Story: Show administrators what the fee wallets did / The claims block shows the latest 100 claim attempts, finalized live claim totals per network, fee wallet and token, and 24-hour claim state counts",
-          "line": 136,
+          "line": 137,
           "definitions": [
             "ClaimLine",
             "ClaimTotal",
@@ -9990,6 +9994,30 @@
             "claimStateCounts",
             "claimBlock"
           ]
+        },
+        {
+          "heading": "Story: Publish the burn ledger / Anyone reads the burn ledger, and it holds only live, finalized buyback sends and no private field",
+          "line": 189,
+          "definitions": [
+            "LedgerAccess",
+            "LedgerLine",
+            "ledgerAccess",
+            "ledgerLineOf",
+            "lawAnyoneReadsTheLedger"
+          ]
+        },
+        {
+          "heading": "Story: Publish the burn ledger / The ledger lists the 100 newest sends and totals every one: SLOP bought, burned and held, and each leg",
+          "line": 211,
+          "definitions": [
+            "BurnLedger",
+            "newerSettled",
+            "ledgerLines",
+            "slopBought",
+            "slopBurned",
+            "slopHeld",
+            "burnLedger"
+          ]
         }
       ],
       "imports": [
@@ -9999,19 +10027,19 @@
       "references": [
         {
           "target": "./conversion.md",
-          "line": 7
+          "line": 8
         },
         {
           "target": "./buyback.md",
-          "line": 8
+          "line": 9
         },
         {
           "target": "./buybackPool.md",
-          "line": 8
+          "line": 9
         },
         {
           "target": "./runtime.md",
-          "line": 10
+          "line": 11
         }
       ]
     },
@@ -14062,18 +14090,18 @@
     },
     {
       "path": "spec/frontend/recordPages.md",
-      "sha256": "595f8bb6ee1cdcf81391c7d5b1146f1acf2f58ddbff0dd439f95215d7edabfbc",
+      "sha256": "dc38ad086feac3b125779c2905d092f6feff7a3455d32b03cbef5971c386182f",
       "module": "frontend__recordPages",
       "stories": [
         {
           "heading": "Story: Read the public record and published payout receipts without mistaking failure for an empty record",
-          "line": 14
+          "line": 21
         }
       ],
       "rules": [
         {
           "heading": "Story: Read the public record and published payout receipts without mistaking failure for an empty record / A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers",
-          "line": 20,
+          "line": 28,
           "definitions": [
             "RecordRead",
             "RecordShown",
@@ -14106,7 +14134,12 @@
         }
       ],
       "imports": [],
-      "references": []
+      "references": [
+        {
+          "target": "../fees/feeReport.md",
+          "line": 14
+        }
+      ]
     },
     {
       "path": "spec/frontend/referralSettings.md",

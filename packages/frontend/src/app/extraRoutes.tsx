@@ -1,6 +1,7 @@
-// spec/app/index.md, "Story: Open a page by its address"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
+// spec/app/index.md, "Story: Open a page by its address"; spec/fees/feeReport.md, "Story: Publish the burn ledger"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
 import { SITE_ORIGIN } from "../platform/site.ts";
 import { StandingDepositPage } from "../screens/fee/StandingDepositPage.tsx";
+import { BurnLedger } from "../screens/public/BurnLedger.tsx";
 import { ReceiptsPage } from "../screens/public/ReceiptsPage.tsx";
 import { RecordPage } from "../screens/public/RecordPage.tsx";
 import { RecordTermsPage, type TermsPageName } from "../screens/public/RecordTermsPage.tsx";
@@ -78,7 +79,7 @@ export function ExtraRoutePage({ route, runtime }: { route: ExtraRoute; runtime:
     case "Receipts":
       return <ReceiptsPage runtime={runtime} />;
     case "Terms":
-      return <RecordTermsPage name={route.name} />;
+      return <RecordTermsPage name={route.name} live={route.name === "buyback" ? <BurnLedger runtime={runtime} /> : undefined} />;
     default: {
       const _exhaustive: never = route;
       return _exhaustive;

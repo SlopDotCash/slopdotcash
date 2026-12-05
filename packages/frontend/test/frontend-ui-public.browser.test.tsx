@@ -1050,6 +1050,37 @@ describe("Every part reads the same published fee terms", () => {
   });
 });
 
+const ledger = named("region", "Burn ledger");
+const purchaseTx = `0x${"d1".repeat(32)}`;
+const burnTx = `0x${"f1".repeat(32)}`;
+const slopToken = "0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae";
+const usdgToken = "0x5fc5360d0400a0fd4f2af552add042d716f1d168";
+
+async function journaled(kind: "buyback" | "burn", id: string, token: string, amountIn: string, amountOut: string, tx: string) {
+  const now = new Date().toISOString();
+  await site.sql(
+    "INSERT INTO fee_conversions(kind,id,run_id,network,mode,fee_wallet,token,target_token,amount_in,route,min_amount_out,quote,tx_id,raw_tx,expires_at,amount_out,state,created_at,updated_at,submitted_at,finalized_at) VALUES(?,?,'ledger-run-1','robinhood','live',?,?,?,?,NULL,?,'{}',?,'SIGNED-LEDGER-SECRET',1,?,'finalized',?,?,?,?)",
+    kind, id, `0x${"a".repeat(40)}`, token, slopToken, amountIn, amountOut, tx, amountOut, now, now, now, now,
+  );
+}
+
+// spec/fees/feeReport.md, "Story: Publish the burn ledger"; spec/frontend/recordPages.md, "Story: Read the public record and published payout receipts without mistaking failure for an empty record"
+describe("Publish the burn ledger", () => {
+  // spec/fees/feeReport.md, "The ledger lists the 100 newest sends and totals every one: SLOP bought, burned and held, and each leg"; spec/fees/feeReport.md, "Anyone reads the burn ledger, and it holds only live, finalized buyback sends and no private field"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"
+  it("/buyback lists each purchase and burn once final", async () => {
+    await opened("/buyback", "SLOP buyback");
+    await shown({ text: "Nothing has been bought or burned yet.", within: ledger }).toMatchObject({ visible: true });
+    await journaled("buyback", "ledger-buyback-1", usdgToken, "250000000", "5000000000000000000000", purchaseTx);
+    await journaled("burn", "ledger-burn-1", slopToken, "2500000000000000000000", "2500000000000000000000", burnTx);
+    await opened("/buyback", "SLOP buyback");
+    for (const amount of ["5,000 SLOP", "2,500 SLOP", "250 USDG"]) await shown({ text: amount, within: ledger }).toMatchObject({ visible: true });
+    for (const tx of [purchaseTx, burnTx])
+      await shown(named("link", `${tx.slice(0, 10)}…${tx.slice(-8)}`, { within: ledger })).toMatchObject({ visible: true, href: `https://robinhoodchain.blockscout.com/tx/${tx}` });
+    expect(await textOf(ledger)).not.toContain("SIGNED-LEDGER-SECRET");
+    await accessible();
+  });
+});
+
 const recipient = { id: 2183, login: "octo-alloc" } as const;
 const allocation = named("region", "Contributor allocation");
 const allocationPath = "/contributor-allocation.json";
