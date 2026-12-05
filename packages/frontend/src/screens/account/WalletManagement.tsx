@@ -190,7 +190,7 @@ function FamilyCard({ account, family, panel, onPick, onConfirmChange, onKeepSav
   );
 }
 
-function Downloads({ family }: { family: Family }) {
+export function Downloads({ family }: { family: Family }) {
   return (
     <div className="flex flex-col gap-2">
       <p>No wallet found</p>

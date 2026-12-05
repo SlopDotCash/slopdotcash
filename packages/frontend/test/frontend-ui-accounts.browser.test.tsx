@@ -328,7 +328,7 @@ describe("Sign in with a payout wallet", () => {
   });
 });
 
-// spec/backend/bindingConsent.md, "Story: Consent to bind the authorized payout wallet to a project vault"; spec/settlement/bindingAuthority.md, "Payouts reopens with the current wallet authorization or finalized binding"
+// spec/backend/bindingConsent.md, "Story: Consent to bind the authorized payout wallet to a project vault"; spec/settlement/bindingAuthority.md, "Payouts reopens with the current wallet authorization or finalized binding"; spec/frontend/walletConsent.md, "Story: Claim a reserved award from one link"
 describe("Payout authorization", () => {
   // spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"
   it("restores on reload", { timeout: 150_000 }, async () => {
@@ -339,10 +339,6 @@ describe("Payout authorization", () => {
     );
     await site.wallets({ evm: { name: "Anvil Wallet" } });
     await site.backendRpc();
-    await signIn(users.kai.login, "/account#wallets");
-    await site.click(named("button", "Connect EVM wallet"));
-    await site.click(named("button", "Connect Anvil Wallet", { within: named("dialog", "Connect an EVM wallet") }));
-    await shown(named("img", "Confirmed", { within: evmCard })).toMatchObject({ visible: true });
 
     const project = "payout-consent";
     const actor = String(users.kai.id);
@@ -358,16 +354,19 @@ describe("Payout authorization", () => {
     await site.sql("INSERT INTO monthly_payment_runs(project_id,period,trigger,actor_id,allocation_sequence,snapshot,snapshot_sha256,network,vault,total_gross_base,frozen_at,obligations_created_at) VALUES(?,'2026-10','automatic',NULL,0,'{}',?,'base-mainnet',?,'1000000',?,?)", project, "c".repeat(64), vault, now, now);
     await site.sql("INSERT INTO monthly_payment_obligations(project_id,period,github_user_id,github_login,gross_base,fee_base,source_digest,network,vault,created_at) VALUES(?,'2026-10',?,?,'1000000','20000',?,'base-mainnet',?,?)", project, actor, users.kai.login, "b".repeat(64), vault, now);
 
-    await site.open("/earnings");
+    await signIn(users.kai.login, "/earnings");
     await shown(named("region", "Awards and payments")).toMatchObject({ visible: true, text: expect.stringContaining("October 2026") as unknown });
+    const claim = named("button", "Claim award");
     const authorize = named("button", "Authorize payout wallet");
     const pending = { text: "Authorized · pending", exact: true };
     const finalized = { text: "Wallet bound", exact: true };
-    await site.click(authorize);
+    await shown(authorize).toMatchObject({ count: 0 });
+    await site.click(claim);
     await site.allow("^console Failed to load resource: the server responded with a status of 503", "^503 GET /api/v1/payments/me$");
     await site.fail("GET", "/api/v1/payments/me", 503, { error: "payments_unavailable" });
-    await site.click(named("button", "Sign with Anvil Wallet", { within: named("dialog", "Authorize payout wallet") }));
+    await site.click(named("button", "Sign with Anvil Wallet", { within: named("dialog", "Claim award") }));
     await shown(named("button", "Retry")).toMatchObject({ visible: true });
+    await shown(claim).toMatchObject({ count: 0 });
     await shown(authorize).toMatchObject({ count: 0 });
     await site.unfail("GET", "/api/v1/payments/me");
     await site.click(named("button", "Retry"));
