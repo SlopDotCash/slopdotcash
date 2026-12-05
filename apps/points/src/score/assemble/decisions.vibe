@@ -73,7 +73,7 @@ effect function decision(row: SourceDecision, joint: boolean) {
     return { ...common, sourceUnavailable: false, record: undefined } satisfies ValueDecision
   }
   const record = Schema.decodeUnknownEffect(RecordWire)(wire.record) catch effect () => { throw refused }
-  if (wire.latestDigest === null || record.pullRequestNodeId !== row.sourceId) throw new AssemblyRefused({ message: decisionMismatch })
+  if (wire.latestDigest === null || record.pullRequestNodeId !== row.sourceId) throw new AssemblyRefused({ message: decisionMismatch, pullRequestIds: [row.sourceId] })
   return { ...common, sourceUnavailable: false, record } satisfies ValueDecision
 }
 
@@ -103,7 +103,7 @@ export effect function assessmentOf(found: ValueDecision | undefined, source: Ac
   const record = found?.record
   if (found === undefined || record === undefined || found.latestDigest === null) return unassessed
   if (record.repository.toLowerCase() !== source.repository.toLowerCase() || record.occurredAt !== source.acceptedAt) {
-    throw new AssemblyRefused({ message: decisionMismatch })
+    throw new AssemblyRefused({ message: decisionMismatch, pullRequestIds: [source.id] })
   }
   const reviewValues: ReadonlyArray<ReviewValue> = record.assessment.reviews.map((review) => ({ reviewId: review.sourceId, tier: review.tier, finding: review.finding, outcome: review.outcome }))
   const assessment: ClosedAssessment = {
@@ -310,11 +310,11 @@ effect function repairVerified(claim: JointClaimWire, retained: ReadonlyMap<stri
   return repaired !== undefined && JSON.stringify(repaired) === JSON.stringify(copy.repair)
 }
 
-effect function unitOf(unit: JointUnitWire, claims: ReadonlyMap<string, JointClaimWire>, retained: ReadonlyMap<string, unknown>, values: JointEvidence.Shape) {
+effect function unitOf(unit: JointUnitWire, claims: ReadonlyMap<string, JointClaimWire>, retained: ReadonlyMap<string, unknown>, values: JointEvidence.Shape, members: ReadonlyArray<string>) {
   const scoped: JointClaimWire[] = []
   for (const id of unit.claimIds) {
     const claim = claims.get(id)
-    if (claim === undefined) throw new AssemblyRefused({ message: "Joint unit lost a verified implementation claim" })
+    if (claim === undefined) throw new AssemblyRefused({ message: "Joint unit lost a verified implementation claim", pullRequestIds: members })
     scoped.push(claim)
   }
   const claimed: JointClaim[] = []
@@ -362,8 +362,9 @@ export effect function jointOf(row: SourceDecision, sourceAt: (acceptedAt: strin
   }))
   const indirect = new Set(wire.evidence.sources.flatMap(({ evidence }) => evidence.indirectAcceptance === undefined ? [] : [evidence.pull.node_id]))
   const claims = new Map(wire.evidence.claims.map((claim) => [claim.id, claim] as const))
+  const members = [...new Set([row.sourceId, ...wire.record.sources.map((source) => source.pullRequestNodeId)])]
   const units: JointUnit[] = []
-  for (const unit of wire.record.units) units.push(try unitOf(unit, claims, retained, values))
+  for (const unit of wire.record.units) units.push(try unitOf(unit, claims, retained, values, members))
   const completedAt = sources.flatMap((source) => source.acceptedAt === null ? [] : [source.acceptedAt]).sort((left, right) => millisOf(left) - millisOf(right)).at(-1) ?? latest.recorded_at
   const decision: JointDecision = {
     digest: wire.latestDigest,

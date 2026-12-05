@@ -40,6 +40,7 @@ export function refusalText(error: unknown) {
     if (typeof key !== "string" || key === "stack") continue
     const value: unknown = Reflect.get(error, key)
     if (typeof value === "string" && value !== "") parts.push(value)
+    if (Array.isArray(value)) for (const item of value) if (typeof item === "string" && item !== "") parts.push(item)
   }
   const message: unknown = Reflect.get(error, "message")
   if (typeof message === "string" && message !== "" && !parts.includes(message)) parts.push(message)
@@ -56,6 +57,10 @@ export function refusalSources(error: unknown, collection: Collection) {
     if (id !== undefined) found.add(id)
   }
   return [...found].sort()
+}
+
+export function assemblyHeldIds(collection: Collection): ReadonlySet<string> {
+  return new Set(collection.value.attributionHolds.filter((hold) => hold.limitations.includes(assemblyHoldLimitation)).map((hold) => hold.sourceId))
 }
 
 function mentions(row: SourceDecision, held: ReadonlySet<string>) {
