@@ -150,6 +150,39 @@ pure val delaysValues = Set(List(), List(2000, 10000, 30000, 60000), List(0), Li
 pure val feedAttemptValues = Set(0, 1, 4, 5, 11)
 ```
 
+### A pull request that stops assembly is held for the run, at most twenty of them
+
+Assembly turns a finished collection into the window's snapshot. When it
+refuses and the refusal names one or more collected pull requests (a `PR_`
+node ID or a pull request URL in any text field of the error) that were not
+already held, those pull requests are held for this run and assembly runs
+again from the same collection. A held pull request is an attribution hold
+with the limitation `assembly-refused`: its value decision is set aside, every
+joint value record that names it and every pull request in that record is
+held with it, and none of them earns Points this run. The next collection
+reads them afresh. Assembly stops the run, as before, when a refusal names no
+collected pull request, names only ones already held, or would bring the
+held total past 20. Each hold is logged with the refusal's text, and the
+finished assembly logs every pull request it held. Operator decision,
+4 December 2026: one malformed record had ended three collections of four
+to five hours in one week (30 November, 3 and 4 December), each time leaving
+the site's data a day or more old; holding the one pull request keeps
+everyone else's data current while the cause is fixed. A refusal that names
+no pull request (a policy, window or feed problem) still stops publication,
+because it is not about one contributor's work.
+
+```quint
+pure val maxAssemblyHolds = 20
+pure def assemblyRetried(named: int, heldCount: int): bool = named >= 1 and heldCount + named <= maxAssemblyHolds
+pure def lawUnnamedRefusalStopsTheRun(heldCount: int): bool = not(assemblyRetried(0, heldCount))
+pure def lawAssemblyHoldsBounded(named: int, heldCount: int): bool =
+  assemblyRetried(named, heldCount) implies heldCount + named <= maxAssemblyHolds
+pure def lawNamedRefusalIsHeld(named: int, heldCount: int): bool =
+  (named >= 1 and heldCount + named <= maxAssemblyHolds) implies assemblyRetried(named, heldCount)
+pure val namedValues = Set(0, 1, 2, 20, 21)
+pure val heldCountValues = Set(0, 1, 19, 20)
+```
+
 ### Simulation samples include duplicates and every exclusion
 
 ```quint

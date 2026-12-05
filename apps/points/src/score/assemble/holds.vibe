@@ -1,0 +1,124 @@
+// spec/points/window.md, "A pull request that stops assembly is held for the run, at most twenty of them"
+import type { AttributionHold, HeldWorkUnit, SourceDecision, ValueInputsRead } from "@repo/ports/points"
+import type { Collection } from "../../collect/run/pipeline.vibe"
+
+export const maxAssemblyHolds = 20
+export const assemblyHoldLimitation = "assembly-refused"
+
+const pullNodeIds = /\bPR_[A-Za-z0-9_-]+/gu
+const pullUrls = /https:\/\/github\.com\/[^/\s"'()]+\/[^/\s"'()]+\/pull\/\d+/gu
+
+interface Identified {
+  readonly id: string
+  readonly url?: string
+}
+
+function knownPulls(collection: Collection) {
+  const ids = new Set<string>()
+  const byUrl = new Map<string, string>()
+  const { work, value } = collection
+  const records: ReadonlyArray<Identified> = [
+    ...work.outcomes,
+    ...work.mergedPullRequests,
+    ...work.reviewedMergedPullRequests,
+    ...work.closedUnmergedPullRequests,
+    ...collection.valueContextPullRequests,
+    ...collection.openPullRequests,
+  ]
+  for (const record of records) {
+    ids.add(record.id)
+    if (typeof record.url === "string") byUrl.set(record.url.toLowerCase(), record.id)
+  }
+  for (const row of [...value.valueDecisions, ...value.jointValueDecisions]) if (row.sourceId.startsWith("PR_")) ids.add(row.sourceId)
+  return { ids, byUrl }
+}
+
+export function refusalText(error: unknown) {
+  if (typeof error !== "object" || error === null) return String(error)
+  const parts: string[] = []
+  for (const key of Reflect.ownKeys(error)) {
+    if (typeof key !== "string" || key === "stack") continue
+    const value: unknown = Reflect.get(error, key)
+    if (typeof value === "string" && value !== "") parts.push(value)
+  }
+  const message: unknown = Reflect.get(error, "message")
+  if (typeof message === "string" && message !== "" && !parts.includes(message)) parts.push(message)
+  return parts.join(" ")
+}
+
+export function refusalSources(error: unknown, collection: Collection) {
+  const text = refusalText(error)
+  const { ids, byUrl } = knownPulls(collection)
+  const found = new Set<string>()
+  for (const match of text.matchAll(pullNodeIds)) if (ids.has(match[0])) found.add(match[0])
+  for (const match of text.matchAll(pullUrls)) {
+    const id = byUrl.get(match[0].toLowerCase())
+    if (id !== undefined) found.add(id)
+  }
+  return [...found].sort()
+}
+
+function mentions(row: SourceDecision, held: ReadonlySet<string>) {
+  if (held.has(row.sourceId)) return true
+  const text = JSON.stringify(row.decision) ?? ""
+  for (const id of held) if (text.includes(id)) return true
+  return false
+}
+
+export function heldClosure(value: ValueInputsRead, refused: ReadonlySet<string>) {
+  const held = new Set(refused)
+  for (let grew = true; grew;) {
+    grew = false
+    for (const row of value.jointValueDecisions) {
+      if (!held.has(row.sourceId) && mentions(row, held)) {
+        held.add(row.sourceId)
+        grew = true
+      }
+    }
+    for (const unit of value.heldWorkUnits) {
+      if (!unit.sourceNodeIds.some((id) => held.has(id))) continue
+      for (const id of unit.sourceNodeIds) {
+        if (!held.has(id)) {
+          held.add(id)
+          grew = true
+        }
+      }
+    }
+  }
+  return held
+}
+
+export function withAssemblyHolds(collection: Collection, refused: ReadonlySet<string>): Collection {
+  if (refused.size === 0) return collection
+  const { value } = collection
+  const held = heldClosure(value, refused)
+  const kept: AttributionHold[] = value.attributionHolds.filter((hold) => !held.has(hold.sourceId))
+  const added: AttributionHold[] = [...held].sort().map((sourceId) => ({ sourceId, limitations: [assemblyHoldLimitation] }))
+  const units: HeldWorkUnit[] = value.heldWorkUnits.filter((unit) => !unit.sourceNodeIds.some((id) => held.has(id)))
+  return {
+    ...collection,
+    value: {
+      ...value,
+      valueDecisions: value.valueDecisions.filter((row) => !held.has(row.sourceId)),
+      jointValueDecisions: value.jointValueDecisions.filter((row) => !mentions(row, held)),
+      attributionHolds: [...kept, ...added],
+      heldWorkUnits: units,
+    },
+  }
+}
+
+export effect function assembleHolding<A, E, R>(collection: Collection, run: (collection: Collection) => A!E!R) {
+  const refused = new Set<string>()
+  for (;;) {
+    const attempt = Effect.map(run(withAssemblyHolds(collection, refused)), (value) => ({ kind: "assembled" as const, value }))
+    const outcome = attempt catch effect (error) => { return { kind: "refused" as const, error } }
+    if (outcome.kind === "assembled") {
+      if (refused.size > 0) try Console.error(`[slop.cash] assembly finished with ${refused.size} pull request${refused.size === 1 ? "" : "s"} held for this run: ${[...refused].sort().join(", ")}`)
+      return outcome.value
+    }
+    const fresh = refusalSources(outcome.error, collection).filter((id) => !refused.has(id))
+    if (fresh.length === 0 || refused.size + fresh.length > maxAssemblyHolds) throw outcome.error
+    for (const id of fresh) refused.add(id)
+    try Console.error(`[slop.cash] assembly held ${fresh.join(", ")} for this run: ${refusalText(outcome.error).slice(0, 500)}`)
+  }
+}
