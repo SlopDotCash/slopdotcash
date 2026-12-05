@@ -86,8 +86,11 @@ attributes the model, but carries no trace upload and earns no bonus. The
 collector reads the finalized runs once per collection from this site's
 own `/api/v1/operator/finalized-trace-runs` route, which answers only the
 operator secret that guards `/api/v1/operator/protected-point-months` and
-names nothing beyond those four fields. A collection that cannot read it
-grants no trace bonus.
+names nothing beyond those four fields and, once GitHub has reported it, the
+merge or close of the pull request the run last opened (its node, outcome,
+time and merge commit; [trace server](../contributor/traceServer.md)). That
+outcome is optional and grants nothing: the claim is matched on the four
+fields alone. A collection that cannot read it grants no trace bonus.
 
 ```quint
 type TraceClaim = { serverRun: str, clientRun: str, login: str, digest: str }

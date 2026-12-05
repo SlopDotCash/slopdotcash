@@ -1269,7 +1269,7 @@
                   return (
                     "<tr><td>" + esc(t.projectId) + '</td><td class="mono" style="font-size:12px">' + esc(t.provider + "/" + t.model) + '</td><td class="muted-text">' + esc(t.termsVersion) + '</td><td class="muted-text">' + esc(t.finalizedAt) + "</td>" +
                     '<td><a href="#" class="text-link">' + esc(t.pullRequest) + "</a></td>" +
-                    '<td><span class="chip' + (t.doubling === "eligible" ? "chip-ok" : "") + '">' + esc(t.label) + "</span></td></tr>"
+                    '<td><span class="chip ' + (t.doubling === "eligible" ? "chip-ok" : "") + '">' + esc(t.label) + "</span></td></tr>"
                   );
                 })
                 .join("") +

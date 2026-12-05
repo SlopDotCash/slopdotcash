@@ -433,8 +433,14 @@ itself. A delivery whose record fails to write keeps its webhook answer. The
 contributor route writes none. A merged pull request cannot reopen, so once a
 merge is recorded the run shows it; otherwise the run shows the latest close
 or reopen by GitHub's time, and a reopened pull request shows no outcome. The
-contributor's own trace listing (`GET /api/v1/traces/me`) shows the outcome,
-its time and the merge commit for the pull request the run last opened.
+pull request a run shows is the one named by its latest agent
+`pull_request_opened` event, so its link and its outcome are the same pull
+request. The contributor's own trace listing (`GET /api/v1/traces/me`) shows
+the outcome, its time and the merge commit, and the operator inventory of
+finalized runs carries the same with the pull request's node. Only
+deliveries received after the record began write one, so a run whose pull
+request concluded earlier shows that no outcome is recorded, never that none
+happened.
 
 ```quint
 type OutcomeKind = OutcomeMerged | OutcomeClosed | OutcomeReopened

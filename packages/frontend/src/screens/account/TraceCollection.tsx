@@ -35,7 +35,7 @@ const doublingLabels: Readonly<Record<TraceDoubling, string>> = {
 const outcomeLabels = { merged: "Merged", closed: "Closed" } as const;
 
 function PullRequestOutcome({ trace }: { trace: TraceRow }) {
-  const label = trace.pullRequest === null ? "No outcome yet" : `${outcomeLabels[trace.pullRequest.outcome]} ${formatDate(trace.pullRequest.at)}`;
+  const label = trace.pullRequest === null ? "Not recorded" : `${outcomeLabels[trace.pullRequest.outcome]} ${formatDate(trace.pullRequest.at)}`;
   if (trace.pullRequestUrl === null) return <>{label}</>;
   return (
     <a href={trace.pullRequestUrl} className="text-primary underline underline-offset-4 hover:decoration-2">

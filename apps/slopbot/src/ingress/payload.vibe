@@ -294,8 +294,9 @@ function installationOf(payload: Readonly<Record<string, unknown>>, action: stri
 export function pullRequestOutcomeOf(event: string, deliveryId: string, payload: Readonly<Record<string, unknown>>): PullRequestOutcome | undefined {
   const action = payload.action
   const pull = part(OutcomePart, payload.pull_request)
-  if (event !== "pull_request" || (action !== "closed" && action !== "reopened") || pull === undefined) return undefined
-  const common = { deliveryId, pullRequestNodeId: pull.node_id, authorGithubId: String(positive(pull.user.id)) }
+  const author = positive(pull?.user.id)
+  if (event !== "pull_request" || (action !== "closed" && action !== "reopened") || pull === undefined || author === 0) return undefined
+  const common = { deliveryId, pullRequestNodeId: pull.node_id, authorGithubId: String(author) }
   if (action === "reopened") return { ...common, outcome: "reopened", occurredAt: pull.updated_at, mergeCommitSha: null }
   if (pull.merged_at !== null) return pull.merge_commit_sha === null ? undefined : { ...common, outcome: "merged", occurredAt: pull.merged_at, mergeCommitSha: pull.merge_commit_sha }
   return pull.closed_at === null ? undefined : { ...common, outcome: "closed", occurredAt: pull.closed_at, mergeCommitSha: null }
