@@ -227,7 +227,7 @@ layer(Layer.mergeAll(NodeServices.layer, Layer.provide(pinnedGit, Layer.merge(No
         wrongSidePlus: counted(sideSwapped(resolution?.patch ?? "", "+++")),
         overlappingHunk: counted(patch + hunk),
       },
-      { tabRemovedMinus: null, tabRemovedPlus: null, tabRemovedBoth: null, wrongSideMinus: null, wrongSidePlus: null },
+      { tabRemovedMinus: null, tabRemovedPlus: null, tabRemovedBoth: null, wrongSideMinus: null, wrongSidePlus: null, overlappingHunk: null },
     )
   }))
 
