@@ -24,12 +24,12 @@ function declaredReads(rootDir: string, packageDir: string, manifest: unknown): 
   return { kind: "reads", paths: [...new Set(reads)].sort() };
 }
 
-function hashReads(rootDir: string, reads: readonly string[]): string {
+export function hashReads(rootDir: string, reads: readonly string[]): string {
   const hash = createHash("sha256");
   for (const read of reads) {
     const listed = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", read], { cwd: rootDir, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
     const files = [...new Set(listed.split("\0").filter(Boolean))].sort();
-    const named = read.replace(/^\.\//, "");
+    const named = path.posix.normalize(read);
     if (!files.includes(named) && fs.statSync(path.join(rootDir, named), { throwIfNoEntry: false })?.isFile()) files.push(named);
     hash.update(`${read}\0${String(files.length)}\0`);
     for (const file of files) {

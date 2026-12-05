@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -6,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { commands, defineCommand, runCli, type CliIo } from "../src/index.ts";
+import { hashReads } from "../src/commands/testFingerprint.ts";
 
 const templateRoot = path.resolve(import.meta.dirname, "../../..");
 const mainPath = path.resolve(import.meta.dirname, "../src/main.ts");
@@ -252,6 +254,26 @@ describe("project CLI", () => {
     } finally {
       fs.rmSync(named, { recursive: true, force: true });
       fs.rmSync(readsDir, { recursive: true, force: true });
+    }
+  });
+
+  test("test-fingerprint hashes a non-canonically spelled read exactly once", () => {
+    const dir = fs.mkdtempSync(path.join(templateRoot, ".tmp-test-fingerprint-norm-"));
+    try {
+      fs.writeFileSync(path.join(dir, "a.txt"), "a-v1\n");
+      const rel = path.relative(templateRoot, dir);
+      const bytes = fs.readFileSync(path.join(dir, "a.txt"));
+      const canonical = (read: string) =>
+        createHash("sha256")
+          .update(`${read}\0${"1"}\0`)
+          .update(`${rel}/a.txt\0${String(bytes.length)}\0`)
+          .update(bytes)
+          .digest("hex");
+      expect(hashReads(templateRoot, [`././${rel}/a.txt`])).toBe(canonical(`././${rel}/a.txt`));
+      expect(hashReads(templateRoot, [`${rel}//a.txt`])).toBe(canonical(`${rel}//a.txt`));
+      expect(hashReads(templateRoot, [`${rel}/./a.txt`])).toBe(canonical(`${rel}/./a.txt`));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 
