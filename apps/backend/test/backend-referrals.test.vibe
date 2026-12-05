@@ -191,6 +191,10 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const admission = {
       crossSite: outcome(try area.request(codePath, { json: { code: "valid-name" }, as: alice, origin: "https://elsewhere.test" })),
       wrongMethod: outcome(try area.request(codePath, { method: "GET", as: alice })),
+      headMethod: outcome(try area.request(codePath, { method: "HEAD", as: alice })),
+      putMethod: outcome(try area.request(codePath, { method: "PUT", as: alice })),
+      optionsMethod: outcome(try area.request(codePath, { method: "OPTIONS" })),
+      headRaw: (({ status, headers, body }) => [status, headers["allow"] ?? null, headers["content-type"] ?? null, body])(try area.request(codePath, { method: "HEAD", as: alice })),
       anonymous: outcome(try area.request(codePath, { json: { code: "valid-name" } })),
       expectedMalformed: try choose("valid-name", alice, { "x-slop-expected-github-id": "041" }),
       expectedOther: try choose("valid-name", alice, { "x-slop-expected-github-id": "42" }),
@@ -283,6 +287,10 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
       admission: {
         crossSite: [403, "origin_forbidden"],
         wrongMethod: [403, "origin_forbidden"],
+        headMethod: [403, null],
+        putMethod: [403, "origin_forbidden"],
+        optionsMethod: [403, "origin_forbidden"],
+        headRaw: [403, null, "application/json; charset=utf-8", ""],
         anonymous: [401, "unauthorized"],
         expectedMalformed: [400, "invalid_expected_actor"],
         expectedOther: [403, "actor_changed"],

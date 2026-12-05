@@ -142,7 +142,7 @@ effect function followLink() {
   return linkAnswer(linkRoute(link.state, path, safeMethod, key, syntaxValid, link.membership), url.origin)
 }
 
-const otherCodeMethods = ["GET", "PUT", "PATCH", "DELETE", "OPTIONS"] as const
+const otherCodeMethods = ["GET", "HEAD", "PUT", "PATCH", "DELETE", "OPTIONS"] as const
 
 export const ReferralCodeRoutes = Layer.mergeAll(
   handle({ ...chooseCode, request: undefined }, (input) => chooseName(input.actor.githubId)),
