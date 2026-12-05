@@ -1,4 +1,5 @@
 // spec/app/index.md, "Story: Open a page by its address"; spec/frontend/navigation.md, "Story: Resume an authorized destination after signing in"; spec/operations/notifications.md, "Story: Deliver each attempt once and never resend an uncertain one"
+import { execFileSync } from "node:child_process";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { existsSync } from "node:fs";
 import { type IncomingMessage, type Server, type ServerResponse, createServer } from "node:http";
@@ -195,6 +196,7 @@ async function resolveArtifacts(): Promise<BuiltArtifacts> {
 
   const prebuiltReady =
     existsSync(join(distAssets, "index.html")) &&
+    existsSync(join(distAssets, "SKILL.md")) &&
     existsSync(distSite) &&
     existsSync(distNotify) &&
     existsSync(distIdentity) &&
@@ -230,11 +232,17 @@ async function resolveArtifacts(): Promise<BuiltArtifacts> {
     else process.env.NODE_ENV = prior;
   }
 
+  execFileSync(
+    process.execPath,
+    [join(repoRoot, "apps/contributor/dist/programs/main.js"), "site", "--out", outDir],
+    { cwd: appRoot, stdio: "inherit" },
+  );
+
   const [siteScript, notifyScript, identityScript, slopbotScript] = await Promise.all([
-    bundle(appRoot, { entry: "_worker" }),
-    bundle(appRoot, { entry: "notify" }),
-    bundle(backendRoot, { entry: "identity" }),
-    bundle(slopbotRoot, { entry: "repositoryAccess" }),
+    existsSync(distSite) ? Promise.resolve(distSite) : bundle(appRoot, { entry: "_worker" }),
+    existsSync(distNotify) ? Promise.resolve(distNotify) : bundle(appRoot, { entry: "notify" }),
+    existsSync(distIdentity) ? Promise.resolve(distIdentity) : bundle(backendRoot, { entry: "identity" }),
+    existsSync(distSlopbot) ? Promise.resolve(distSlopbot) : bundle(slopbotRoot, { entry: "repositoryAccess" }),
   ]);
 
   return { assets: outDir, siteScript, notifyScript, identityScript, slopbotScript };
@@ -884,6 +892,7 @@ export async function bootEmulatedApp(options: BootEmulatedAppOptions = {}): Pro
       await Promise.allSettled([
         bridgeServer
           ? new Promise<void>((resolve) => {
+              bridgeServer?.closeAllConnections();
               bridgeServer?.close(() => resolve());
             })
           : Promise.resolve(),
@@ -926,6 +935,7 @@ export async function bootEmulatedApp(options: BootEmulatedAppOptions = {}): Pro
   } catch (error) {
     if (bridgeServer) {
       await new Promise<void>((resolve) => {
+        bridgeServer?.closeAllConnections();
         bridgeServer?.close(() => resolve());
       });
     }
