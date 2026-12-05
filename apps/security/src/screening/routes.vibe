@@ -98,7 +98,7 @@ effect function retry(actor: Actor, id: string) {
   const admitted = !ready && recoverable(screening, { tag: "ExactClock", nowMs })
   if (admitted) {
     admit(actor.githubId, `iw_${(try randomId()).replaceAll("-", "")}`, nowMs) catch effect (error) => match (error) {
-      when RateLimited: throw refused(screenRows.intakeRateLimited);
+      when RateLimited: throw refused({ ...screenRows.intakeRateLimited, headers: { ...screenRows.intakeRateLimited.headers, ...error.retryAfter } });
       default: throw error;
     }
   }

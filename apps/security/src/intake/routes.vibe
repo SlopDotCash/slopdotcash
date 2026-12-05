@@ -2,7 +2,7 @@
 import { isoNow, millisOf } from "@repo/platform/clock"
 import { randomId, randomToken, sha256Hex } from "@repo/platform/crypto"
 import { ConstraintViolation } from "@repo/platform/d1"
-import { type Actor, Caller, handleRaw, json, jsonBody, refuse, sameOriginWrite } from "@repo/platform/http"
+import { type Actor, Caller, Refused, handleRaw, json, jsonBody, refuse, sameOriginWrite } from "@repo/platform/http"
 import { Registry, Restrictions } from "@repo/ports/backend"
 import { Rejected as CaseRejected, mayReadBody } from "../../gen/security__cases.effect.vibe"
 import type { Intake } from "../../gen/security__intake.ts"
@@ -19,7 +19,7 @@ import { slopReceipt } from "../receipt/statements.vibe"
 import { depositAsk } from "../deposit/ask.vibe"
 import { depositView } from "../deposit/view.vibe"
 import { withDeposit } from "./list.vibe"
-import { RateLimited, admit, admitted, committed, objectKey, opened, putReport, upload } from "./attempt.vibe"
+import { RateLimited, admit, admitted, committed, objectKey, opened, putReport, retryAfter, upload } from "./attempt.vibe"
 import { IntakeSettings, cachedReadiness, projectId as projectIdPattern } from "./availability.vibe"
 import { type ParsedReport, type ReportRefusal, normalisedBytes, parseReport } from "./report.vibe"
 import { scheduleScreening } from "../screening/run.vibe"
@@ -33,8 +33,8 @@ interface Row {
   readonly message: string
 }
 
-function refused(row: Row) {
-  return refuse(row.status, row.error, row.message)
+function refused(row: Row, headers?: Readonly<Record<string, string>>) {
+  return new Refused({ status: row.status, code: row.error, message: row.message, headers })
 }
 
 const idempotencyKey = /^[A-Za-z0-9_-]{16,80}$/u
@@ -80,6 +80,11 @@ function beginRefusal(state: Intake): Row {
   if (state.availability !== "Enabled") return createRows.intakeUnavailable
   if (state.banned) return createRows.participationBannedThisAccountCannotSubmit
   return createRows.intakeRateLimited
+}
+
+function beginRefused(state: Intake, nowMs: number) {
+  const row = beginRefusal(state)
+  return refused(row, row === createRows.intakeRateLimited ? retryAfter(state.admissions, nowMs) : undefined)
 }
 
 effect function replayed(prior: SubmissionRow, projectId: string, digest: string) {
@@ -139,9 +144,10 @@ effect function create() {
     banned: standing.banned,
   })
   if (attempt.state.availability !== "Enabled" || attempt.state.banned) throw refused(beginRefusal(attempt.state))
-  const started = admitted(attempt, try Clock.currentTimeMillis) catch effect (error) => match (error) {
-    when Rejected: throw refused(beginRefusal(error.state));
-    when RateLimited: throw refused(createRows.intakeRateLimited);
+  const nowMs = try Clock.currentTimeMillis
+  const started = admitted(attempt, nowMs) catch effect (error) => match (error) {
+    when Rejected: throw beginRefused(error.state, nowMs);
+    when RateLimited: throw refused(createRows.intakeRateLimited, error.retryAfter);
     default: throw error;
   }
   if (!reportBytesAccepted(bytes.length)) throw refused(createRows.reportTooLarge)
@@ -229,7 +235,7 @@ effect function revise(actor: Actor, id: string) {
   if (digest === screening.digest) throw refused(reviseRows.reportUnchanged)
   const nowMs = try Clock.currentTimeMillis
   admit(actor.githubId, `iw_${(try randomId()).replaceAll("-", "")}`, nowMs) catch effect (error) => match (error) {
-    when RateLimited: throw refused(reviseRows.intakeRateLimited);
+    when RateLimited: throw refused(reviseRows.intakeRateLimited, error.retryAfter);
     default: throw error;
   }
   if (!reportBytesAccepted(bytes.length)) throw refused(reviseRows.reportTooLarge)

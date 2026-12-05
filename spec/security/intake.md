@@ -29,7 +29,9 @@ this event. `reporter` is the authenticated identity, and the repository and
 project revision come from the approved D1 revision. A participation ban
 (from the access service) refuses a new report before any write. Each actor
 may start at most ten public report, revision or rescreen requests per
-rolling hour, admitted before any R2 write or paid call. A replay of the same
+rolling hour, admitted before any R2 write or paid call. A refused attempt
+says how many seconds remain until the hour's oldest admission leaves the
+window. A replay of the same
 key with the same digest returns the recorded receipt; the same key with
 different bytes is an idempotency conflict and changes nothing.
 
