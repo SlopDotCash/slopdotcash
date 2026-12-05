@@ -547,9 +547,19 @@ function listDir(dir) {
   }
 }
 
+// The XDG configuration roots: ~/.config, and XDG_CONFIG_HOME when it is an
+// absolute path, the same rule run-receipt.mjs applies (a relative value is
+// ignored, as the XDG Base Directory specification requires).
+function configRoots(homeDir, env) {
+  const roots = new Set([join(homeDir, ".config")]);
+  const configured = env?.XDG_CONFIG_HOME;
+  if (configured && resolve(configured) === configured) roots.add(configured);
+  return [...roots];
+}
+
 function sessionRoots(homeDir, env) {
   const roots = new Set([
-    join(homeDir, ".config", "claude", "projects"),
+    ...configRoots(homeDir, env).map((root) => join(root, "claude", "projects")),
     join(homeDir, ".claude", "projects"),
   ]);
   if (env?.CLAUDE_CONFIG_DIR)
@@ -1198,11 +1208,41 @@ function readSmallText(path, budget) {
   }
 }
 
+// The credential files under the configuration roots the session search and
+// the usage reader also honour: the XDG roots (Claude Code, gh and git),
+// CLAUDE_CONFIG_DIR and CODEX_HOME. Each is read as the home file it stands
+// for, so its values are parsed the same way.
+function relocatedSecretFiles(homeDir, env) {
+  const files = [];
+  if (homeDir)
+    for (const root of configRoots(homeDir, env)) {
+      files.push([
+        ".claude/.credentials.json",
+        join(root, "claude", ".credentials.json"),
+      ]);
+      if (root !== join(homeDir, ".config"))
+        for (const f of [".config/gh/hosts.yml", ".config/git/credentials"])
+          files.push([f, join(root, f.slice(".config/".length))]);
+    }
+  if (env?.CLAUDE_CONFIG_DIR)
+    files.push([
+      ".claude/.credentials.json",
+      join(resolve(env.CLAUDE_CONFIG_DIR), ".credentials.json"),
+    ]);
+  if (env?.CODEX_HOME)
+    files.push([
+      ".codex/auth.json",
+      join(resolve(env.CODEX_HOME), "auth.json"),
+    ]);
+  return files;
+}
+
 export function collectKnownSecrets(
   index,
   homeDir,
   skip = new Set(),
   runGit = git,
+  env = {},
 ) {
   const strings = new Set();
   let capped = false;
@@ -1210,6 +1250,10 @@ export function collectKnownSecrets(
   for (const f of HOME_SECRET_FILES) {
     if (!homeDir) break;
     const text = readSmallText(join(homeDir, f));
+    if (text !== null) addCredentialValues(f, text, strings);
+  }
+  for (const [f, path] of relocatedSecretFiles(homeDir, env)) {
+    const text = readSmallText(path);
     if (text !== null) addCredentialValues(f, text, strings);
   }
   const listed = runGit(index.root, ["ls-files", "-z", "-o"]);
@@ -1919,7 +1963,7 @@ export async function writeCleanedSession(
   const userName =
     opts.env?.USER || opts.env?.LOGNAME || basename(opts.homeDir || "");
   const index = makeRepoIndex(raw, opts.repoRoot, opts.homeDir);
-  const known = collectKnownSecrets(index, opts.homeDir, skip);
+  const known = collectKnownSecrets(index, opts.homeDir, skip, git, opts.env);
   const isRepoFile = keepRepoFiles ? index.isRepoFile : () => false;
   const repoRoot = index.root;
   const guarded = guardEvents(dropInjected(raw), {
