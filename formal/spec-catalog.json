@@ -33797,18 +33797,18 @@
     },
     {
       "path": "spec/settlement/treasuryPools.md",
-      "sha256": "056e5978ba2af80540f2dc848ccea6e3c9affc7f7b7aa066ac80d2f58089099a",
+      "sha256": "e7001066afe7affa963d06c406fc4c66248bbf4d74b10626cd9f0bdb95e499c4",
       "module": "settlement__treasuryPools",
       "stories": [
         {
           "heading": "Story: Fund sponsored pools from the treasury under seven rules",
-          "line": 28
+          "line": 41
         }
       ],
       "rules": [
         {
           "heading": "Story: Fund sponsored pools from the treasury under seven rules / The treasury puts at most 10,000 USD into one month of the programme, for at most six months and 60,000 USD in all",
-          "line": 34,
+          "line": 47,
           "definitions": [
             "monthlyBudgetMicro",
             "programmeMonths",
@@ -33822,34 +33822,36 @@
         },
         {
           "heading": "Story: Fund sponsored pools from the treasury under seven rules / Every sponsored pool names one match basis: an outside match, the project's consent to task licensing, or a standing share for the treasury",
-          "line": 57,
+          "line": 70,
           "definitions": [
             "MatchBasis",
-            "SponsoredPool"
+            "SponsoredPool",
+            "matchKept"
           ]
         },
         {
           "heading": "Story: Fund sponsored pools from the treasury under seven rules / The treasury funds a pool only in a month of its rotation, and stops once two months in a row pass without outside money",
-          "line": 67,
+          "line": 85,
           "definitions": [
             "followOnMonths",
+            "followOnMinimumMicro",
             "Deposit",
             "fundsMonth",
             "fromTreasury",
+            "fromInsider",
+            "outsideMoney",
             "inRotation",
             "followOnLapsed",
             "treasuryAllowed",
-            "lawAPoolOutOfRotationGetsNothing",
             "sponsoredSample",
             "poolValues",
             "depositSample",
-            "depositsValues",
-            "treasuryValues"
+            "depositsValues"
           ]
         },
         {
           "heading": "Story: Fund sponsored pools from the treasury under seven rules / The team's own projects are labelled and take at most a quarter of the whole budget",
-          "line": 101,
+          "line": 125,
           "definitions": [
             "teamBudgetMicro",
             "teamShareKept"
@@ -33857,37 +33859,34 @@
         },
         {
           "heading": "Story: Fund sponsored pools from the treasury under seven rules / One report a month shows every pool, what the treasury paid, what outsiders paid and what was awarded and claimed",
-          "line": 112,
+          "line": 136,
           "definitions": [
             "Award",
             "Registry",
+            "Check",
             "PoolLine",
             "Verdict",
             "Report",
             "depositMicro",
             "registered",
             "teamProject",
+            "treasuryPaid",
+            "checked",
             "poolLine",
-            "monthlyReport"
+            "monthlyReport",
+            "lawALapsedPoolWithTreasuryMoneyBreaksRotation",
+            "rValues",
+            "awardsValues"
           ]
         },
         {
           "heading": "Story: Fund sponsored pools from the treasury under seven rules / After its sixth month the programme passes only with 2 USD from outsiders for each treasury dollar and 85% of its awards claimed",
-          "line": 170,
+          "line": 224,
           "definitions": [
             "outsidePerTreasuryDollar",
             "claimedPercent",
             "sixMonthVerdict",
             "lawNoVerdictBeforeTheSixthMonth"
-          ]
-        },
-        {
-          "heading": "Story: Fund sponsored pools from the treasury under seven rules / The programme draws only on the treasury reserve and never changes the buyback rule",
-          "line": 191,
-          "definitions": [
-            "FundingSource",
-            "programmeMayDrawOn",
-            "lawFeeIncomeNeverFundsAPool"
           ]
         }
       ],
@@ -33896,16 +33895,16 @@
       ],
       "references": [
         {
+          "target": "../fees/buybackPool.md",
+          "line": 13
+        },
+        {
           "target": "./contributorAllocation.md",
-          "line": 14
+          "line": 21
         },
         {
           "target": "./vaultDeposits.md",
-          "line": 19
-        },
-        {
-          "target": "../fees/buybackPool.md",
-          "line": 194
+          "line": 27
         }
       ]
     },
@@ -34096,7 +34095,7 @@
     },
     {
       "path": "spec/settlement/vaultDeposits.md",
-      "sha256": "a45583eca5219f86302f690e8f359f1c7d2c221f144e0db3c997062f735afccd",
+      "sha256": "1dfaa2c32665f880055e01dd4bebc641d61b01267a782265a4b8ebc2a8dd1e62",
       "module": "settlement__vaultDeposits",
       "stories": [
         {
@@ -34191,6 +34190,15 @@
             "regValues",
             "otherValues",
             "totalValues"
+          ]
+        },
+        {
+          "heading": "Story: List who funded a project / A funders read that names a listed deposit continues the list after it",
+          "line": 192,
+          "definitions": [
+            "FundersWalk",
+            "validFundersCursor",
+            "fundersAfter"
           ]
         }
       ],

@@ -586,7 +586,7 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     })
   })
 
-  it.effect('Funded by: the funders read lists the newest 50 deposits with the full count and names a depositor only through one public, open, wallet-signed registration (spec/settlement/vaultDeposits.md, "Story: List who funded a project"; spec/settlement/vaultDeposits.md, "The funders read lists the newest 50 deposits with the full count and names a depositor only by one public, open, wallet-signed registration"; spec/settlement/publicRecords.md, "Testnet rows appear only on staging"; spec/settlement/vaultSnapshots.md, "A failed refresh keeps the last totals marked stale")', () => effect {
+  it.effect('Funded by: the funders read lists the newest 50 deposits with the full count, continues after a named deposit, and names a depositor only through one public, open, wallet-signed registration (spec/settlement/vaultDeposits.md, "Story: List who funded a project"; spec/settlement/vaultDeposits.md, "The funders read lists the newest 50 deposits with the full count and names a depositor only by one public, open, wallet-signed registration"; spec/settlement/vaultDeposits.md, "A funders read that names a listed deposit continues the list after it"; spec/settlement/publicRecords.md, "Testnet rows appear only on staging"; spec/settlement/vaultSnapshots.md, "A failed refresh keeps the last totals marked stale")', () => effect {
     const site = try Public
     const path = "/api/v1/payments/projects/funded/deposits"
     const summary = (answer: Funders) => {
@@ -605,6 +605,24 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     ])
     const empty = try site.readDeposits("local", "/api/v1/payments/projects/nobody/deposits")
     try same([empty.status, empty.body], [200, { projectId: "nobody", deposits: [], total: 0, servedAt: "2026-11-17T12:00:00.000Z" }])
+    const ids = (answer: Funders) => (answer.body as { deposits: ReadonlyArray<{ id: string }> }).deposits.map((deposit) => deposit.id)
+    const rest = try site.readDeposits("production", `${path}?before=${encodeURIComponent(`base-mainnet:${fundedTransaction(2)}:0`)}`)
+    const refused = [
+      `${path}?before=${encodeURIComponent(`base-mainnet:${fundedTransaction(99)}:0`)}`,
+      `${path}?before=${encodeURIComponent(`base-sepolia:${fundedTransaction(60)}:0`)}`,
+      `${path}?before=base-mainnet`,
+      `${path}?after=1`,
+    ]
+    const refusals = []
+    for (const refusedPath of refused) refusals.push((try site.readDeposits("production", refusedPath)).status)
+    try same({ status: rest.status, total: (rest.body as { total: number }).total, ids: ids(rest), refusals }, {
+      status: 200,
+      total: 52,
+      ids: [`base-mainnet:${fundedTransaction(1)}:0`, `base-mainnet:${fundedTransaction(0)}:0`],
+      refusals: [400, 400, 400, 400],
+    })
+    const stagingRest = try site.readDeposits("staging", `${path}?before=${encodeURIComponent(`base-sepolia:${fundedTransaction(60)}:0`)}`)
+    try same(ids(stagingRest).length, 50)
   })
 
   it.effect('Remind contributors whose funded award is still reserved: an authenticated operator reads only actionable reserved awards and every other caller sees the ordinary unknown API path (spec/settlement/reservedAwardsFeed.md, "Story: Remind contributors whose funded award is still reserved"; spec/settlement/reservedAwardsFeed.md, "The feed opens only for the exact configured bearer secret and is otherwise not found"; spec/settlement/reservedAwardsFeed.md, "Each row names one account, project and network and what it still needs, and never an amount, address, award or month"; spec/settlement/publicRecords.md, "Testnet rows appear only on staging")', () => effect {

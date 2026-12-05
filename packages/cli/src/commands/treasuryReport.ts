@@ -30,6 +30,10 @@ function yesNo(kept: boolean): string {
   return kept ? "kept" : "BROKEN";
 }
 
+function checkText(check: "Kept" | "Broken" | "Unknown"): string {
+  return check === "Broken" ? "BROKEN" : check.toLowerCase();
+}
+
 export const treasuryReportCommand = defineCommand({
   name: "treasury-report",
   summary: "Rebuild the monthly report of treasury-funded pools from slop.cash's public record",
@@ -63,19 +67,15 @@ export const treasuryReportCommand = defineCommand({
           : (JSON.parse(fs.readFileSync(path.resolve(ctx.cwd, flags.registry), "utf8")) as unknown),
       );
       const projects = kernel.reportProjects(registry, await readJson(origin, kernel.poolFundingPath));
-      const deposits = await inBatches(projects, async (projectId) => ({
-        projectId,
-        page: await readJson(origin, `/api/v1/payments/projects/${encodeURIComponent(projectId)}/deposits`),
-      }));
+      const deposits = await inBatches(projects, (projectId) => kernel.walkDeposits({ registry, month, projectId, read: (pathname) => readJson(origin, pathname) }));
       const report = kernel.treasuryReport({ registry, month, deposits, cycleIndex: await readJson(origin, kernel.cycleIndexPath) });
       const lines = [
-        `Treasury-funded pools, ${report.month}: programme ${report.firstMonth === null ? "not started" : `month ${String(report.programmeMonth)} from ${report.firstMonth}`}${report.complete ? "" : ", INCOMPLETE: a deposit list was cut short"}`,
+        `Treasury-funded pools, ${report.month}: programme ${report.firstMonth === null ? "not started" : `month ${String(report.programmeMonth)} from ${report.firstMonth}`}${report.complete ? "" : `, INCOMPLETE: ${String(report.unpricedTreasury)} treasury deposits in unpriced assets`}`,
         ...report.pools.map((pool) =>
-          `  ${pool.project}${pool.team ? " [team]" : ""} ${pool.basis}${pool.inRotation ? "" : " out of rotation"}: treasury ${usd(pool.treasuryMicro)}, outside ${usd(pool.outsideMicro)}, awarded ${usd(pool.awardedMicro)}, claimed ${usd(pool.claimedMicro)}, rotation ${yesNo(pool.rotationKept)}`),
+          `  ${pool.project}${pool.team ? " [team]" : ""} ${pool.basis}${pool.inRotation ? "" : " out of rotation"}: treasury ${usd(pool.treasuryMicro)}, outside ${usd(pool.outsideMicro)}, insiders ${usd(pool.insiderMicro)}, awarded ${usd(pool.awardedMicro)}, claimed ${usd(pool.claimedMicro)}, rotation ${yesNo(pool.rotationKept)}, match ${yesNo(pool.matchKept)}${pool.unpriced > 0 ? `, ${String(pool.unpriced)} unpriced deposits not counted` : ""}`),
         `  month: treasury ${usd(report.treasuryMicro)}, outside ${usd(report.outsideMicro)}, awarded ${usd(report.awardedMicro)}, claimed ${usd(report.claimedMicro)} USD`,
         `  to date: treasury ${usd(report.treasuryToDateMicro)}, team ${usd(report.teamToDateMicro)}, outside ${usd(report.outsideToDateMicro)}, awarded ${usd(report.awardedToDateMicro)}, claimed ${usd(report.claimedToDateMicro)} USD`,
-        `  budget ${yesNo(report.budgetKept)}, team share ${yesNo(report.teamShareKept)}, treasury outside the registry ${usd(report.strayMicro)} USD, six-month test ${report.verdict.toLowerCase()}`,
-        ...(report.unpricedDeposits > 0 ? [`  ${String(report.unpricedDeposits)} deposits in other assets are not counted`] : []),
+        `  budget ${checkText(report.budget)}, team share ${checkText(report.teamShare)}, treasury outside the registry ${usd(report.strayMicro)} USD, rules ${checkText(report.rules)}, six-month test ${report.verdict.toLowerCase()}`,
       ];
       return { ok: true, data: report, lines };
     } catch (error) {
