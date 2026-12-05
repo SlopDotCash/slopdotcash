@@ -4,17 +4,7 @@ import type { TermsPage } from "./terms.ts";
 
 export const buyback: TermsPage = {
   title: "SLOP buyback",
-  stamp: "Terms set 12 November 2026. Status updated 21 November 2026",
-  status: (
-    <p>
-      <strong>
-        Status: live since 12 November 2026. Nothing bought or burned yet.
-      </strong>{" "}
-      The first fees have come in from project payouts, but they are still below
-      the minimum purchase size. The first purchase and burn will be listed on
-      this page with their transactions once they are confirmed on chain.
-    </p>
-  ),
+  stamp: "Terms set 12 November 2026. Live since 12 November 2026",
   body: (
     <>
       <h2>What it is</h2>

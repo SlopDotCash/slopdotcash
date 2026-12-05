@@ -1,7 +1,8 @@
 # Administrator fee report
 
-PRD MVP-07c gives administrators a private read of the fee-wallet journals;
-there is no public page or route. The pinned source is
+PRD MVP-07c gives administrators a private read of the fee-wallet journals.
+The only public read of them is the burn ledger below, which the owner
+approved on 4 December 2026 beside BUY-06's private report. The pinned source is
 `backend/fee-conversions/handler.ts` (`GET /api/v1/admin/fee-conversions`)
 with its tests and `tests/e2e/admin-fee-conversions.spec.ts`; the owner
 console shows it. The report reads the [conversion journal](./conversion.md)
@@ -40,7 +41,7 @@ type RecordState = QuotedRecord | DustPendingRecord | SkippedRecord | NoRouteRec
 type BridgeOutcome = NoOutcome | ArrivedOutcome | RefundedOutcome
 type JournalRecord = { id: int, kind: RecordKind, network: R::Network, live: bool, state: RecordState, token: str,
   targetToken: str, amountIn: M::Amount, amountOut: M::Amount, txId: str, landedTxId: str, reason: str, createdAt: int,
-  order: int, outcome: BridgeOutcome, feeWallet: str, projectId: str, vault: str, signedBytes: SecretSignedBytes }
+  finalizedAt: int, order: int, outcome: BridgeOutcome, feeWallet: str, projectId: str, vault: str, signedBytes: SecretSignedBytes }
 type ReportLine = { id: int, kind: RecordKind, network: R::Network, live: bool, state: RecordState, token: str,
   targetToken: str, amountIn: M::Amount, amountOut: M::Amount, txId: str, landedTxId: str, reason: str, createdAt: int,
   order: int, outcome: BridgeOutcome }
@@ -176,4 +177,67 @@ pure def claimStateCounts(records: List[JournalRecord], now: int): List[StateCou
     else acc)
 pure def claimBlock(records: List[JournalRecord], now: int): ClaimBlock =
   { recent: latestClaimLines(records), totals: claimTotals(records), last24Hours: claimStateCounts(records, now) }
+```
+
+## Story: Publish the burn ledger
+
+> As a SLOP holder, I want to see every bridge order, purchase and burn the
+> buyback made, with its transaction and the totals bought and burned, so
+> that I can check the buyback on chain instead of taking its description on
+> trust.
+
+### Anyone reads the burn ledger, and it holds only live, finalized buyback sends and no private field
+
+`GET /api/v1/buyback/ledger` needs no session; any other method is refused.
+The ledger holds only live, finalized bridge orders, purchases and burns: a
+dry run, a send still in flight, a failed send, a conversion, an approval and
+a claim never appear. A ledger line is the projection below of one journal
+record: the send's kind, network, input and output tokens and amounts,
+transactions, the time it became final, bridge order and proven outcome. It
+has no place for the reason, the fee wallet, a project or vault, the quote or
+the signed transaction, and the shell renders each line from it, adding only
+the journal identifiers of the row and its bridge order.
+
+```quint
+type LedgerAccess = LedgerGranted | LedgerMethodNotAllowed
+type LedgerLine = { id: int, kind: RecordKind, network: R::Network, token: str, targetToken: str, amountIn: M::Amount,
+  amountOut: M::Amount, txId: str, landedTxId: str, finalizedAt: int, order: int, outcome: BridgeOutcome }
+pure def ledgerAccess(method: Method): LedgerAccess = if (method == Get) LedgerGranted else LedgerMethodNotAllowed
+pure def ledgerLineOf(r: JournalRecord): LedgerLine = { id: r.id, kind: r.kind, network: r.network, token: r.token,
+  targetToken: r.targetToken, amountIn: r.amountIn, amountOut: r.amountOut, txId: r.txId, landedTxId: r.landedTxId,
+  finalizedAt: r.finalizedAt, order: r.order, outcome: r.outcome }
+```
+
+### The ledger lists the 100 newest sends and totals every one: SLOP bought and burned, and each leg
+
+The lines are the 100 newest live, finalized sends, newest first by when the
+send was made. The leg totals are the buyback block's: per network, leg and
+token, the count, exact input and output, the input in transit and the input
+refunded. SLOP bought is the sum of the purchases' outputs, the SLOP each swap
+receipt credited to the Robinhood Chain fee wallet. SLOP burned is the sum of
+the burns' inputs, each a finalized transfer of exactly that quantity from the
+fee wallet to the burn address. With no send yet, every total is zero and the
+list is empty.
+
+The ledger publishes no SLOP held. The fee wallet also receives SLOP as fees,
+whose buyback share the burns take as well, and not every such fee is a
+journal row (a direct-award fee is booked from its receipt), so no sum of
+these lines is the fee wallet's balance. Kept SLOP from submission and
+security-report deposits goes from the deposit contract straight to the burn
+address; those burns are not buyback sends and are not in these totals, so
+the burn address holds more than SLOP burned.
+
+```quint
+type BurnLedger = { lines: List[LedgerLine], legs: List[LegTotal], bought: M::Amount, burned: M::Amount }
+pure def newerSettled(records: List[JournalRecord], r: JournalRecord): int =
+  records.foldl(0, (t, o) => if (settledLeg(o) and o.id > r.id) t + 1 else t)
+pure def ledgerLines(records: List[JournalRecord]): List[LedgerLine] =
+  records.foldl(List(), (acc, r) =>
+    if (settledLeg(r) and newerSettled(records, r) < recentLimit) List(ledgerLineOf(r)).concat(acc) else acc)
+pure def slopBought(records: List[JournalRecord]): M::Amount =
+  records.foldl(M::zero, (t, r) => if (settledLeg(r) and r.kind == BuybackRecord) M::addAmounts(t, r.amountOut) else t)
+pure def slopBurned(records: List[JournalRecord]): M::Amount =
+  records.foldl(M::zero, (t, r) => if (settledLeg(r) and r.kind == BurnRecord) M::addAmounts(t, r.amountIn) else t)
+pure def burnLedger(records: List[JournalRecord]): BurnLedger =
+  { lines: ledgerLines(records), legs: legTotals(records), bought: slopBought(records), burned: slopBurned(records) }
 ```
