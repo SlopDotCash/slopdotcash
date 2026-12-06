@@ -48,10 +48,9 @@ function gifFrame(payloadBytes: number, width = 640, height = 360): Uint8Array {
 }
 
 describe("animated GIF ranged prefix and multi-frame media kind", () => {
-  it("accumulates LZW payload across frames and accepts ranged cutoffs inside later extensions or descriptors", () => {
+  it("accumulates LZW payload across frames and accepts ranged cutoffs inside later extensions or valid descriptors", () => {
     const trailer = Uint8Array.of(0x3b);
 
-    // Complete animated GIF where 4 frames carry 100 B each (400 B total >= 256 B).
     const multiSmallFrames = concatBytes([
       gifHeader(),
       graphicControlExtension(),
@@ -66,7 +65,6 @@ describe("animated GIF ranged prefix and multi-frame media kind", () => {
     ]);
     expect(mediaKind(multiSmallFrames, true)).toBe("image");
 
-    // Ranged prefix whose cutoff lands inside a subsequent frame's Graphic Control Extension or Image Descriptor.
     const frame1 = gifFrame(1024);
     const animated = concatBytes([
       gifHeader(),
@@ -82,13 +80,12 @@ describe("animated GIF ranged prefix and multi-frame media kind", () => {
     expect(mediaKind(cutoffInDescriptor, false)).toBe("image");
     expect(mediaKind(cutoffInGce, true)).toBeNull();
 
-    // Ranged prefix splitting >= 256 B across frame 1 (140 B) and a truncated frame 2 (150 B).
     const frameSmall = gifFrame(140);
     const splitFrames = concatBytes([gifHeader(), frameSmall, gifFrame(300), trailer]);
     expect(mediaKind(splitFrames.subarray(0, 13 + frameSmall.length + 10 + 1 + 1 + 150), false)).toBe("image");
   });
 
-  it("still rejects insufficient total payload, unknown markers, and invalid LZW code sizes", () => {
+  it("still rejects insufficient total payload, unknown markers, invalid truncated descriptors, and bad LZW code sizes", () => {
     const trailer = Uint8Array.of(0x3b);
 
     const tooSmall = concatBytes([gifHeader(), gifFrame(80), gifFrame(80), trailer]);
@@ -96,6 +93,13 @@ describe("animated GIF ranged prefix and multi-frame media kind", () => {
 
     const corruptMarker = concatBytes([gifHeader(), gifFrame(512), Uint8Array.from([0xff, 0x00, 0x01])]);
     expect(mediaKind(corruptMarker, false)).toBeNull();
+
+    const invalidTruncatedDescriptor = concatBytes([
+      gifHeader(),
+      gifFrame(512),
+      Uint8Array.from([0x2c, 0, 0, 0, 0, 0xff, 0xff]),
+    ]);
+    expect(mediaKind(invalidTruncatedDescriptor, false)).toBeNull();
 
     const badCodeSize = concatBytes([
       gifHeader(),

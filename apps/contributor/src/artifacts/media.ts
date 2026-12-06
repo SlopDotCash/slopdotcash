@@ -205,7 +205,19 @@ function gifMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
       continue;
     }
     if (marker !== 0x2c) return null;
-    if (offset + 10 > bytes.length) return partialAccepted();
+    if (offset + 10 > bytes.length) {
+      if (offset + 3 <= bytes.length && little16(bytes, offset + 1) >= canvasWidth) return null;
+      if (offset + 5 <= bytes.length && little16(bytes, offset + 3) >= canvasHeight) return null;
+      if (offset + 7 <= bytes.length) {
+        const partialWidth = little16(bytes, offset + 5);
+        if (partialWidth === 0 || little16(bytes, offset + 1) + partialWidth > canvasWidth) return null;
+      }
+      if (offset + 9 <= bytes.length) {
+        const partialHeight = little16(bytes, offset + 7);
+        if (partialHeight === 0 || little16(bytes, offset + 3) + partialHeight > canvasHeight) return null;
+      }
+      return partialAccepted();
+    }
     const left = little16(bytes, offset + 1);
     const top = little16(bytes, offset + 3);
     const width = little16(bytes, offset + 5);
