@@ -299,6 +299,14 @@ runs:
         path: ${{ steps.spec-cache.outputs.path }}
         key: ${{ steps.spec-cache.outputs.key }}
         restore-keys: ${{ steps.spec-cache.outputs.restore }}
+    - id: restore-gen-memo
+      if: steps.spec-cache.outputs.key != '' && !startsWith(inputs.job, 'selftest-')
+      continue-on-error: true
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: .git/vibestack-spec-cache
+        key: spec-gen-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'pnpm-lock.yaml') }}-${{ github.sha }}
+        restore-keys: spec-gen-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc', 'pnpm-lock.yaml') }}-
     - id: turbo-cache
       if: inputs.publication != 'true' && inputs.job != 'contracts' && !startsWith(inputs.job, 'simulate-') && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref_type == 'branch' && (!env.TURBO_CACHE || env.TURBO_CACHE == 'local:rw')))
       shell: bash

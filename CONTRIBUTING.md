@@ -491,6 +491,10 @@ and restores pnpm's store, Quint's evaluator, and what the job adds to: a `selft
 tool runs, any other the spec cache of the root, each workspace package and each example; the `tests`, `browser`, `lint` and `test-deploy` jobs read the `verify` job's, whose `~/.quint` evaluator keeps their install-time generation from taking minutes. The key is of the job, the
 lockfile and the commit. A job tries both key layouts for its own name and current lockfile, then tries the current
 layout for another lockfile. Selftest jobs on pull requests first try an archive for that pull request and lockfile.
+The `verify` job saves the spec cache only when it ends, often many merges behind the branch a job checks out, so every
+push to `develop` also runs `gen memo`: it generates once over the newest spec cache and saves, as `spec-gen-*`, only the
+entries that generation added or read from the previous overlay. Every other job restores that overlay into
+`.git/vibestack-spec-cache`, which generation reads on a miss, so a job pays only for its own spec changes.
 A successful replay of the entire fixture task can reuse that archive when setup leaves the cached evaluator intact.
 Each entry is named by the tools and inputs that produced it, so a job reads only the entries that still apply.
 Nightly jobs restore the pinned Quint evaluator and run with fresh verification
