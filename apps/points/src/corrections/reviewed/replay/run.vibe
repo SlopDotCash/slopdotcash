@@ -4,7 +4,7 @@ import type { RepositoryRegistry } from "../../../client/snapshot/schema.vibe"
 import type { HistoricalPin, HistoricalProject } from "../../../client/snapshot/validate.vibe"
 import { parsedJson } from "@repo/platform/git/bytes"
 import { nativeProofReader } from "../../../collect/implementation/native.vibe"
-import { type HistoricalRequest, collectHistorical } from "../../../collect/run/historical.vibe"
+import { type HistoricalCollectionPhase, type HistoricalRequest, collectHistorical } from "../../../collect/run/historical.vibe"
 import { actionsToken } from "../../../ingestion/token.vibe"
 import { repositoriesOf } from "../../../journal/build.vibe"
 import { PointsJournal } from "../../../kernels/records/records.schema.ts"
@@ -27,6 +27,7 @@ import { phased, reviewedServices } from "./services.vibe"
 import { type ReplayContext, projectHistoricalValueChanges, verifyHistoricalClosedReviews, verifyHistoricalValueReplay } from "./value.vibe"
 
 export type ReplayPhase = "trusted invocation" | AuditPhase | "historical replay input verification" | "historical value collection"
+  | HistoricalCollectionPhase
   | "historical snapshot reconstruction" | "historical closed-review verification" | "historical value projection"
   | "historical replay qualification" | "ordinary archive proof" | "private replay review staging"
 
@@ -76,9 +77,9 @@ function packetOf(audited: AuditedScope, valueSnapshot: unknown, valueKeys: Read
   }
 }
 
-effect function historicalCollection<E, R>(inputs: Layer.Layer<ValueInputs, E, R>, request: HistoricalRequest) {
+effect function historicalCollection<E, R>(inputs: Layer.Layer<ValueInputs, E, R>, request: HistoricalRequest, setPhase: (phase: HistoricalCollectionPhase) => void) {
   provide inputs {
-    return try collectHistorical(request)
+    return try collectHistorical(request, setPhase)
   }
 }
 
@@ -110,7 +111,7 @@ effect function replayed<E, R>(audited: AuditedScope, registryPath: string, valu
     closedContexts: approved,
     implementation: { proofs, memo: undefined },
     evidenceToken: try actionsToken(),
-  })
+  }, setPhase)
   setPhase("historical snapshot reconstruction")
   const snapshot = try mergedHistoricalReplaySnapshot({
     collection: collected.collection,
