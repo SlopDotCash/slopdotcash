@@ -56,7 +56,7 @@ const transferTopic = keccak256(toHex("Transfer(address,address,uint256)")).slic
 const tokenAbi = parseAbi(["function mint(address to, uint256 amount)"])
 const robinhoodLimits: NativeLimits = { perTransaction: 200_000_000_000_000n, perDay: 2_000_000_000_000_000n, additionalFeeReserve: 0n }
 const limits: BuybackLimits = {
-  startAt: start, shareBps: 5_000n, burnBps: 5_000n, minBridgeMicro: 25_000_000n, maxBridgeCostBps: 1_000n, maxBridgeNativeFee: [], minBuyMicro: 25_000_000n,
+  startAt: start, shareBps: 5_000n, minBridgeMicro: 25_000_000n, maxBridgeCostBps: 1_000n, maxBridgeNativeFee: [], minBuyMicro: 25_000_000n,
   minBurnMicro: 5_000_000n, maxSlippageBps: 100, maxPriceImpactBps: 300, runCapMicro: 1_000_000_000n, dailyCapMicro: 5_000_000_000n, unfilledAlertSeconds: 3_600n, solanaBridgeNative: undefined,
 }
 const dryRun = { source: 1, converterMode: "Live", buybackMode: "DryRun", networks: ["Robinhood"], keys: ["Robinhood"], nativeLimits: ["Robinhood"], evmWallet: 1, solanaWallet: 2 } satisfies WorkerConfig
