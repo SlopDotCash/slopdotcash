@@ -26,7 +26,7 @@ payload. An existing edit reflects the approved registry revision. Proceeding
 through setup or installing the App supplies no consent on its own. A saved
 `slopbot` settings object may omit `automaticClosure` while it carries any of
 the other Slopbot settings (ready label, intake cap, submission fee, wanted
-issues); the omitted field is the absent consent, never a given one, so a
+issues, [season opt-in](../points/seasons.md)); the omitted field is the absent consent, never a given one, so a
 project without consent can still save every other Slopbot setting.
 
 ```quint
