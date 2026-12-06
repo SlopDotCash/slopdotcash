@@ -8,7 +8,6 @@ import { adminReadMessages, vettingRead } from "./actions.vibe";
 import { Chip } from "./parts.tsx";
 import { activationClearance, type Clearance, clearanceLabel, clearanceTone } from "./vetting.ts";
 
-/** A clearance as one badge: what cleared it, or the state short of cleared. */
 export function ClearanceBadge({ clearance }: { clearance: Clearance | null }) {
   return (
     <Chip tone={clearanceTone(clearance)} icon={clearance?.state === "cleared" ? <ShieldCheck aria-hidden /> : <CircleAlert aria-hidden />}>
@@ -25,7 +24,6 @@ export type ActivationClearanceProps = {
   onAccessLost: () => void;
 };
 
-/** The current revision's clearance, read again on request, so an administrator activates only what cleared. */
 export function ActivationClearance({ runtime, actorId, projectId, revision, onAccessLost }: ActivationClearanceProps) {
   const [attempt, setAttempt] = useState(0);
   const read = useRun(runtime, `activation:${actorId}:${projectId}:${revision}:${attempt}`, () => vettingRead(actorId), adminReadMessages.vetting, {

@@ -187,7 +187,6 @@ export type VettingSectionProps = {
   onAccessLost: () => void;
 };
 
-/** One project's security vetting: its clearance and what decided it, active flags, a scan an administrator queues, owner-approved exemptions and the scan history. */
 export function VettingSection({ runtime, actorId, projectId, onAccessLost }: VettingSectionProps) {
   const [attempt, setAttempt] = useState(0);
   const [note, setNote] = useState<string | null>(null);

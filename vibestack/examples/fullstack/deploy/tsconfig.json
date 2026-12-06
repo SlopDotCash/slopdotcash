@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "target": "es2023",
+    "module": "nodenext",
+    "strict": true,
+    "noEmit": true,
+    "incremental": true,
+    "tsBuildInfoFile": "../.cache/tsbuildinfo/deploy.tsbuildinfo",
+    "allowImportingTsExtensions": true,
+    "skipLibCheck": true,
+    "lib": ["es2024", "dom"],
+    "types": ["node", "@cloudflare/workers-types"]
+  },
+  "include": ["./**/*.ts", "../alchemy.run.ts"]
+}

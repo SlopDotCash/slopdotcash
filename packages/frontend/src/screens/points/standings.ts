@@ -132,7 +132,7 @@ function boundedDebit(credit: number, requested: number): number {
   return credit <= 0 ? 0 : requested < credit ? requested : credit;
 }
 
-/** The latest revision of every award, summed per member and UTC month with each project's penalties bounded by that month's accepted-work credit; only `projectId`'s awards when one is given. @throws {RangeError} */
+/** @throws {RangeError} */
 export function standingHistory(journal: JournalRows, projectId?: string): StandingHistory {
   const latest = new Map<string, JournalRow>();
   for (const row of journal.revisions) latest.set(row.award.key, row);
@@ -178,12 +178,12 @@ export function standingHistory(journal: JournalRows, projectId?: string): Stand
   return { members, entries: [...entries.values()] };
 }
 
-/** The UTC contribution period of `nowMs`. @throws {RangeError} */
+/** @throws {RangeError} */
 export function currentPeriod(nowMs: number): number {
   return periodOf(new Date(nowMs).toISOString());
 }
 
-/** Members with points in the period, equal totals sharing a rank; ties ordered by actor id. @throws {RangeError} */
+/** @throws {RangeError} */
 export function standingRows(history: StandingHistory, period: Period, nowMs: number): ReadonlyArray<StandingRow> {
   return standingsFor(history.entries, period === "lifetime" ? 0 : currentPeriod(nowMs))
     .flatMap((standing) => {
@@ -193,7 +193,7 @@ export function standingRows(history: StandingHistory, period: Period, nowMs: nu
     .sort((left, right) => right.points - left.points || left.actor.id.localeCompare(right.actor.id));
 }
 
-/** Rows whose login contains the query, ignoring case. @throws {never} */
+/** @throws {never} */
 export function matching<T>(rows: ReadonlyArray<T>, query: string, loginOf: (row: T) => string): ReadonlyArray<T> {
   const wanted = query.toLowerCase();
   return rows.filter((row) => loginOf(row).toLowerCase().includes(wanted));

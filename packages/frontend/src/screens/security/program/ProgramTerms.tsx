@@ -29,7 +29,6 @@ function critical(terms: ProgramTerms): boolean {
   return terms.eligibility === "critical-loss-of-funds";
 }
 
-/** A closed section a person opens by click, keyboard or a link to its summary's fragment. */
 function TermsDetails({ id, summary, children }: { id: string; summary: string; children: ReactNode }) {
   const [open, setOpen] = useState(() => location.hash === `#${id}`);
   return (
@@ -45,7 +44,6 @@ function TermsDetails({ id, summary, children }: { id: string; summary: string; 
   );
 }
 
-/** `#security-terms`: the published award, its split and the facts it is paid under. */
 export function AwardTerms({ terms }: { terms: ProgramTerms }) {
   const shares = programShares(terms);
   const labels = splitLabels(terms.split);
@@ -94,7 +92,6 @@ export function AwardTerms({ terms }: { terms: ProgramTerms }) {
   );
 }
 
-/** What a report may cover, what never qualifies, and how it may be shown safely. */
 export function ScopeTerms({ terms, onCopy }: { terms: ProgramTerms; onCopy?: (text: string) => Promise<void> }) {
   const { scope } = terms;
   return (
@@ -145,7 +142,6 @@ export function ScopeTerms({ terms, onCopy }: { terms: ProgramTerms; onCopy?: (t
   );
 }
 
-/** `#security-trust`: who decides findings, payments and disputes, the response targets and how disclosure works. */
 export function TrustTerms({ terms }: { terms: ProgramTerms }) {
   const targets = terms.responseTargets;
   return (

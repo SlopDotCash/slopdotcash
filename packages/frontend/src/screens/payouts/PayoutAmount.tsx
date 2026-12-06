@@ -5,17 +5,11 @@ import type { ReactNode } from "react";
 import { formatAssetAmount, knownAssetSymbol, type PaymentAsset } from "../../kernels/assetText.ts";
 
 export type PayoutAmountProps = {
-  /** The amount in base units, as the record holds it. */
   amount: string;
-  /** The asset's decimals. */
   decimals: number;
-  /** The asset's symbol, for a reviewed asset. */
   symbol?: string;
-  /** The asset's token address, for an asset with no reviewed symbol. */
   token?: string;
-  /** The amount before the fee, already formatted with its asset. */
   gross?: string;
-  /** The fee taken from `gross`, already formatted with its asset. */
   fee?: string;
 };
 
@@ -34,7 +28,6 @@ function Part({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** An exact amount of one asset: a symbol for a reviewed asset, a coin mark and the token address for any other. */
 export function PayoutAmount({ amount, decimals, symbol, token, gross, fee }: PayoutAmountProps) {
   return (
     <span className="flex min-w-0 flex-col items-end gap-1">
@@ -68,7 +61,6 @@ export function PayoutAmount({ amount, decimals, symbol, token, gross, fee }: Pa
 
 export type NetPayout = PaymentAsset & { readonly grossBase: string; readonly feeBase: string; readonly netBase: string };
 
-/** The net amount of a payout with its gross award and fee, every one exact. */
 export function netAmountProps(payout: NetPayout): PayoutAmountProps {
   return {
     amount: payout.netBase,

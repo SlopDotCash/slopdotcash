@@ -78,6 +78,7 @@ catalog:
 
 overrides:
   "@effect/platform-bun": 4.1.1
+  "@effect/platform-node": 4.1.1
   "@effect/platform-node-shared": 4.1.1
   "@effect/sql-d1": 4.1.1
   "@informalsystems/quint>cross-spawn": 7.1.2

@@ -20,29 +20,17 @@ export type AllocationChangeRequest = {
 };
 
 export type MonthPanelProps = {
-  /** The month as the server returned it to this viewer. */
   view: MonthlyOwnerView;
-  /** The owner page's state: who may edit, the clock and the month's windows. */
   state: OwnerMonthly;
-  /** An owner request is running. */
   busy?: boolean;
-  /** The project's page where the vault's own monthly authorization is reviewed, when the month's vault is registered. */
   manageHref?: string;
-  /** No vault of the project pays on its network. */
   paymentsDisabled?: boolean;
-  /** The recipient whose allocation the last owner action saved. */
   savedActor?: string;
-  /** Saves one recipient's gross; resolves true once the server accepted it. */
   onSave: (change: AllocationChangeRequest) => Promise<boolean>;
-  /** Freezes the month's saved allocations. */
   onFinalize: () => void;
-  /** Turns the project's automatic finalization default on or off. */
   onAutomaticChange: (automatic: boolean) => void;
-  /** Opens the commitment review for one approved award. */
   onReserve: (githubUserId: string) => void;
-  /** The commitment in progress, shown under the final awards. */
   commitment?: ReactNode;
-  /** The wrong-total reserve repair of the month's vault, shown last. */
   release?: ReactNode;
 };
 
@@ -266,7 +254,6 @@ function FinalAwards({ view, run, state, busy = false, onReserve, commitment }: 
   );
 }
 
-/** One month of a project's awards for its owner: the finalization default, the editable allocations before the freeze, and the frozen awards with their reservation. */
 export function MonthPanel({ view, state, busy = false, manageHref, paymentsDisabled = false, savedActor, onSave, onFinalize, onAutomaticChange, onReserve, commitment, release }: MonthPanelProps) {
   return (
     <div className="flex flex-col gap-4">

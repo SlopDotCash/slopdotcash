@@ -9,12 +9,10 @@ import { ContributionSettings } from "./ContributionSettings.tsx";
 
 export type ProjectStepProps = {
   proposal: Proposal;
-  /** The repository control, shown first. */
   picker: ReactNode;
   branches: ReadonlyArray<string>;
   branchesLoading: boolean;
   extraRuleFields: ReadonlyArray<SkillRuleField>;
-  /** Changes when the draft is cleared, so the image control forgets its last refusal. */
   imageKey: number;
   shown: (field: ProposalField) => string | undefined;
   onChange: (field: Exclude<ProposalField, "repository">, value: string) => void;
@@ -54,7 +52,6 @@ const assignmentTerms: ReadonlyArray<TextOf> = [
   { field: "assignmentSignedAt", label: "Signed at", type: "datetime-local" },
 ];
 
-/** The Project step: repository and branch, the public listing and its links, the skill rules, closure consent, the fee, wanted issues and report deposit, and saved legal terms. */
 export function ProjectStep({ proposal: p, picker, branches, branchesLoading, extraRuleFields, imageKey, shown, onChange }: ProjectStepProps) {
   const text = ({ field, label, type }: TextOf) => <TextField key={field} label={label} name={field} type={type} value={p[field]} error={shown(field)} onChange={(value) => onChange(field, value)} />;
   const branchOptions =

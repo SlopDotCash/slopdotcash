@@ -11,13 +11,9 @@ import type { ShownProject } from "./project.schema.ts";
 import { formatMonth, shownPool } from "./summary.ts";
 
 export type RewardSummaryProps = {
-  /** The project as the registry lists it. */
   project: ShownProject;
-  /** This month's pool funding; an amount shows only while the vaults hold it or the owner promises it. */
   funding: PoolFunding;
-  /** The owner's honor-system facts this month. */
   promise: PromiseFacts;
-  /** The sentence for the maintainer share the registry publishes this month, or null when there is none. */
   shareNotice: string | null;
 };
 
@@ -25,7 +21,7 @@ const linkClass = "text-primary underline underline-offset-4 hover:decoration-2"
 
 const lineClass = "text-gold";
 
-/** A promised token pool's amount reads exactly; a stablecoin's already does. @throws {RangeError} */
+/** @throws {RangeError} */
 function poolAmount(summary: string, project: ShownProject, promised: string): string {
   const asset = project.rewardAsset;
   return promised && asset && asset.kind !== "stablecoin" ? formatBaseUnits({ value: project.reward.monthlyCapMinor, decimals: asset.decimals }) : summary;
@@ -66,7 +62,6 @@ function lineOf(summary: Summary, project: ShownProject, promised: string): Reac
   }
 }
 
-/** What the project rewards, in the words every registry reward model shares; an owner's promise reads as a promise. */
 export function RewardSummary({ project, funding, promise, shareNotice }: RewardSummaryProps) {
   const warning = promiseWarning(promise);
   const promised = warning !== "NoPromise";

@@ -39,7 +39,6 @@ export type EvidenceRunCardProps = {
   item: (object: EvidenceObjectView) => ReactNode;
 };
 
-/** One run's inventory: its identity and retention, how its assembly was kept, and each retained object to choose. */
 export function EvidenceRunCard({ run, retentionBoundary, policyVersion, selected, onSelect, item }: EvidenceRunCardProps) {
   return (
     <section className="flex flex-col gap-4 rounded-md border border-border p-4">

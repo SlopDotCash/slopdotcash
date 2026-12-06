@@ -23,13 +23,9 @@ export interface HomeReads {
 }
 
 export type HomeViewProps = HomeReads & {
-  /** The origin the page was reached at. */
   origin: string;
-  /** The journey the address names. */
   journey: HomeAudience;
-  /** Chooses a journey. */
   onJourney: (journey: HomeAudience) => void;
-  /** Writes text to the clipboard. */
   onCopy: (text: string) => Promise<void>;
 };
 

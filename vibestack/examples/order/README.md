@@ -3,7 +3,7 @@
 Draft, instalments, take-back, hold, cancel and reopen.
 
 ```sh
-pnpm install --ignore-workspace   # here, after `pnpm install` at the repository root for the tools
+pnpm install --ignore-workspace
 pnpm check
 pnpm demo
 ```

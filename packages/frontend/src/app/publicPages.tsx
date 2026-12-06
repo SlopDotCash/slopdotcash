@@ -130,7 +130,6 @@ function useListing(runtime: PageRuntime): Listing {
   return { projects: boot.status === "failed" ? retryRegistry(section) : unread, funding: "PoolLoading" };
 }
 
-/** `/`: the home page over the project registry, this month's pool funding and owner promises, and the merge activity once some project has an intake cap or is out of rotation. */
 export function HomeRoute({ runtime }: PageProps) {
   const { projects, funding } = useListing(runtime);
   return <HomePage runtime={runtime} projects={projects} funding={funding} />;

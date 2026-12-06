@@ -103,7 +103,7 @@ function minors(values: ReadonlyArray<Minor>): ReadonlyArray<bigint> | undefined
   return parsed.every((value): value is bigint => value !== undefined) ? parsed : undefined;
 }
 
-/** The registry record as the project page shows it, with every amount as exact base units, or undefined when it is not one. @throws {never} */
+/** @throws {never} */
 export function projectOf(record: unknown): ShownProject | undefined {
   const decoded = decodeProject(record);
   if (!Result.isSuccess(decoded)) return undefined;

@@ -25,7 +25,7 @@ interface Opening {
 
 const openings = new Map<string, Opening>();
 
-/** The project's edit, restored from its saved draft and saved again on each change. @throws {never} */
+/** @throws {never} */
 export function editStore(initial: string | null, saver: DraftSaver): EditStore {
   let view: EditView = { edit: restoredEdit(initial), saving: false, saveFailed: false };
   let saved = editPayload(view.edit);
@@ -80,7 +80,6 @@ function openingOf(runtime: PageRuntime, projectId: string): Opening {
   return opening;
 }
 
-/** The edit store of the project's update draft, opened once per document; undefined until its slot is open. */
 export function useEditStore(runtime: PageRuntime, projectId: string): EditStore | undefined {
   const opening = openingOf(runtime, projectId);
   return useSyncExternalStore(opening.subscribe, opening.get, opening.get);

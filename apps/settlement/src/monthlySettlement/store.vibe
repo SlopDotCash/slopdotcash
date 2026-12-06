@@ -2,7 +2,7 @@
 import { millisOf } from "@repo/platform/clock"
 import { RowMismatch, first, rows, sql } from "@repo/platform/d1"
 import type { Award, Escrow, Network, Pledge } from "../../gen/settlement__escrow.ts"
-import { initial as unopenedVault, otherOpenPledged } from "../../gen/settlement__escrow.effect.vibe"
+import { initial as unopenedVault, machineOver as escrowMachineOver, otherOpenPledged } from "../../gen/settlement__escrow.effect.vibe"
 import type { BanExclusion } from "../../gen/settlement__monthly.ts"
 import type { Amount } from "../../gen/settlement__money.ts"
 import { otherOpenPledges } from "../../gen/settlement__monthPledges.effect.vibe"
@@ -264,4 +264,9 @@ export effect function observeChain(key: MonthKey | undefined, event: Event, by:
     ? try decodeState({ month: initial.month, escrow: chain?.escrow ?? unopenedVault, headTime: chain?.headTime ?? 0, cursor: chain?.cursor ?? noCursor, leaves: [...(chain?.leaves ?? initial.leaves)] })
     : (try loadSettlement(key, chain)).state
   return try apply(state, event, signedIn(by))
+}
+
+export effect function escrowSession(start: Escrow = unopenedVault) {
+  const held = try Ref.make<Escrow>(start)
+  return try escrowMachineOver(() => Ref.get(held), (next) => Ref.set(held, next))
 }

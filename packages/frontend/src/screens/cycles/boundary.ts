@@ -7,13 +7,13 @@ import { useOnce } from "../security/program/hooks.ts";
 
 const dayMillis = 86_400_000;
 
-/** The soonest instant after `nowMs` among `candidates`, or the next UTC midnight when it is sooner. @throws {never} */
+/** @throws {never} */
 export function nextBoundary(nowMs: number, candidates: ReadonlyArray<number | undefined>): number {
   const midnight = (Math.floor(nowMs / dayMillis) + 1) * dayMillis;
   return candidates.reduce<number>((soonest, at) => (at !== undefined && at > nowMs && at < soonest ? at : soonest), midnight);
 }
 
-/** The first instant at which a record generated at `generatedAt` reads as stale. @throws {never} */
+/** @throws {never} */
 export function staleFrom(generatedAt: string): number {
   return Date.parse(generatedAt) + snapshotStaleAfterMs + 1;
 }

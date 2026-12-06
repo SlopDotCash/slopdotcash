@@ -26,21 +26,13 @@ import {
 import { useAwardAction, useAwardOffers } from "./hooks.ts";
 
 export type OwnerCommitmentProps = {
-  /** The month's owner runtime. */
   runtime: AwardsRuntime;
-  /** The signed-in account's GitHub id as a number. */
   account: number;
-  /** The network of the month's vault, which decides the wallet family. */
   network: string;
-  /** The month's vault address. */
   vault: string;
-  /** Which family of wallet signs on that network. */
   family: "evm" | "solana";
-  /** The approved award chosen for reservation; absent while only a saved request is recovered. */
   githubUserId?: string;
-  /** The chosen award's login. */
   login?: string;
-  /** Called once the reservation is verified on the finalized chain, with that check. */
   onFinalized: (checked: Checked) => void;
 };
 
@@ -69,7 +61,6 @@ function Identifier({ preview, label, value }: { preview: string; label: string;
   );
 }
 
-/** A commitment check's outcome: still finalizing, failed, or reserved with its transaction. */
 export function CommitmentResult({ network, checked }: { network: string; checked: Checked }) {
   if (checked.status === "pending") return <Status presentation={{ tone: "Neutral", icon: "Spinner", label: "Finalizing" }} />;
   if (checked.status === "failed") return <Status presentation={{ tone: "Negative", icon: "Alert", label: "Transaction failed. Not reserved." }} />;
@@ -88,7 +79,6 @@ export function CommitmentResult({ network, checked }: { network: string; checke
   );
 }
 
-/** The owner's wallet reserves one finalized award in the vault, from a request saved before the wallet is asked. */
 export function OwnerCommitment({ runtime, account, network, vault, family, githubUserId, login, onFinalized }: OwnerCommitmentProps) {
   const monthly = useMonthly(runtime);
   const offers = useAwardOffers(runtime);

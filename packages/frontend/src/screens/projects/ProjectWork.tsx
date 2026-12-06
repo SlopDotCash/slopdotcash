@@ -16,12 +16,9 @@ export type WorkShown =
   | { readonly status: "ready"; readonly items: ReadonlyArray<WorkItem>; readonly generatedAt: string; readonly stale: boolean; readonly refreshFailed: boolean };
 
 export type ProjectWorkProps = {
-  /** The suggested work from the public snapshot, without the wanted issues listed above it. */
   work: WorkShown;
-  /** The project's wanted issues from the merge activity read, in the order they are listed. */
   wanted: { readonly read: WantedRead; readonly issues: ReadonlyArray<ShownWanted> };
   items: ReadonlyArray<WantedItem>;
-  /** Reads the snapshot again. */
   onRetry: () => void;
 };
 
@@ -100,7 +97,6 @@ function WorkList({ rows, empty }: { rows: ReadonlyArray<Row>; empty: boolean })
   return <Expandable entries={rows} render={(row) => ({ key: row.id, node: <WorkLink row={row} /> })} empty={empty ? <p className="text-muted-foreground">Nothing open</p> : null} />;
 }
 
-/** Suggested work: the wanted items posted on Slop first, then the maintainers' wanted issues, then the public snapshot's suggestions; GitHub stays the authority for taking it. */
 export function ProjectWork({ work, wanted, items, onRetry }: ProjectWorkProps) {
   const target = targetIdOf(new URL(useAddress(), "https://slop.invalid").hash);
   const reveal = items.slice(workShown).some((item) => wantedAnchor(item.number) === target);

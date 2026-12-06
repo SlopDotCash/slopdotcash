@@ -1,0 +1,16 @@
+// spec/security/continuity.md, "Story: Keep every private case and obligation through account and role changes"
+import { type Continuity, type Event, Machine, initial, machineOver } from "../../gen/security__continuity.effect.vibe"
+import { signedIn } from "../sender.auth.vibe"
+
+export effect function continuityRun(start: Continuity = initial) {
+  const held = try Ref.make(start)
+  return try machineOver(() => Ref.get(held), (next) => Ref.set(held, next))
+}
+
+export effect function continuitySend(run: Machine.Shape, event: Event, by: number) {
+  return try run.send(event, signedIn(by))
+}
+
+export effect function continuityReceive(run: Machine.Shape, input: unknown, by: number) {
+  return try run.receive(input, signedIn(by))
+}

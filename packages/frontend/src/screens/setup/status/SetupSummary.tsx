@@ -12,7 +12,6 @@ import { type SetupFunding, setupFundingOf } from "./funding.schema.ts";
 export type SetupSummaryProps = {
   projectId: string;
   view: SetupView;
-  /** Checks again; `requestScan` also asks for a new security scan. */
   onCheck: (requestScan: boolean) => void;
   showProjectLink?: boolean;
 };
@@ -41,7 +40,6 @@ function FundingValue({ funding, slug }: { funding: SetupFunding | undefined; sl
   );
 }
 
-/** One project's setup result: its state, the next action, each check on its own, and funding apart from activation. */
 export function SetupSummary({ projectId, view: { setup, busy, error }, onCheck, showProjectLink = true }: SetupSummaryProps) {
   const headingId = `setup-${projectId}`;
   const checkLabel = busy ? "Checking…" : "Check again";

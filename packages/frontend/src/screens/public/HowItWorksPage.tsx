@@ -132,7 +132,6 @@ const depositAsked = REPORT_DEPOSIT_SWITCHED_ON
 
 const formula = ["Your points", "÷", "Project points", "×", "Funded pool", "=", "Your share"];
 
-/** How Slop works: the contributor and maintainer paths, Points, penalties, payment stages and questions. */
 export function HowItWorksPage() {
   return (
     <main className={cn(shell, "flex-1 pt-12 pb-16 max-md:pt-8 max-md:pb-12")}>

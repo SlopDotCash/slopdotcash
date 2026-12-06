@@ -6,17 +6,11 @@ import { canSubmit, type Settings } from "../../gen/frontend__referralSettings.t
 import { referralLink, validReferralCode } from "../flows/account/referral.vibe";
 
 export type ReferralSettingsProps = {
-  /** The referral form's state for the signed-in account. */
   settings: Settings;
-  /** The origin the referral link is built on. */
   origin: string;
-  /** Why the last save failed: the name rule, the server's refusal or the retry text. */
   problem?: string;
-  /** Records each change of the name in the text box. */
   onEdit: (text: string) => void;
-  /** Saves the name in the text box. */
   onSave: (text: string) => void;
-  /** Writes the link to the clipboard. */
   onCopy?: (text: string) => Promise<void>;
 };
 
@@ -61,10 +55,7 @@ function NameForm({ settings, problem, onEdit, onSave }: NameFormProps) {
   );
 }
 
-/**
- * The Settings section where a member names their referral link and copies it.
- * @model spec/frontend/referralSettings.md
- */
+/** @model spec/frontend/referralSettings.md */
 export function ReferralSettings({ settings, origin, problem, onEdit, onSave, onCopy }: ReferralSettingsProps) {
   if (settings.actor === "") return null;
   return (

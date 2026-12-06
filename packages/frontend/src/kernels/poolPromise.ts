@@ -3,7 +3,7 @@
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- referenced in Dafny //@ ensures contract
 import { type PoolFacts, type PromiseFacts, poolDisplay, promiseWarning } from "../../gen/frontend__projections.ts";
 
-/** Whether some recorded paying vault has neither a read free balance nor pledge support: every one while the read is not current, none when the project records none. @throws {never} */
+/** @throws {never} */
 export function vaultUnread(current: boolean, recordedRead: boolean[]): boolean {
   //@ ensures !current ==> (\result <==> recordedRead.length > 0)
   //@ ensures current ==> (\result <==> exists(i, 0 <= i && i < recordedRead.length && !recordedRead[i]))
@@ -19,7 +19,7 @@ export function vaultUnread(current: boolean, recordedRead: boolean[]): boolean 
   return false;
 }
 
-/** The honor-system facts of a pool: the owner's opt-in and whether a recorded paying vault is unread. @throws {never} */
+/** @throws {never} */
 export function promiseFacts(pool: PoolFacts, honorSystem: boolean, recordedRead: boolean[]): PromiseFacts {
   //@ ensures !honorSystem ==> promiseWarning(\result) === "NoPromise"
   //@ ensures promiseWarning(\result) !== "NoPromise" ==> poolDisplay(pool) !== "PoolFunded"

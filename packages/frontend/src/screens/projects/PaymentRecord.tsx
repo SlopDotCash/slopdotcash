@@ -12,17 +12,12 @@ import { PayoutAmount } from "../payouts/PayoutAmount.tsx";
 import { formatMonth } from "./summary.ts";
 
 export type PaymentRecordProps = {
-  /** Who or what the record is about. */
   name: ReactNode;
-  /** One line of facts under the name. */
   detail: ReactNode;
-  /** The record's amount, with the caller's own state. */
   amount: ReactNode;
-  /** The record's one link or action. */
   action?: ReactNode;
 };
 
-/** One public payment record in a list: a common layout only; the caller keeps its record's amount and state. */
 export function PaymentRecord({ name, detail, amount, action }: PaymentRecordProps) {
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_minmax(8rem,auto)_auto] items-center gap-x-6 gap-y-3 border-b border-border py-4 last:border-b-0 max-md:grid-cols-1">
@@ -37,9 +32,7 @@ export function PaymentRecord({ name, detail, amount, action }: PaymentRecordPro
 }
 
 export type VaultPaymentRecordProps = {
-  /** A finalized ordinary payment from a project vault. */
   payment: PublicVaultPayment;
-  /** The listed name of the paying project, when the registry lists it. */
   projectName?: string;
 };
 
@@ -52,7 +45,6 @@ function Chip({ label }: { label: string }) {
   return <Status badge presentation={{ tone: "Neutral", icon: "Dot", label }} />;
 }
 
-/** A finalized vault payment: the project, the network, the work month as recorded, and the exact net amount in the vault's asset. */
 export function VaultPaymentRecord({ payment, projectName }: VaultPaymentRecordProps) {
   const href = transactionUrl(payment.network, payment.transactionId);
   return (
@@ -89,9 +81,7 @@ export function VaultPaymentRecord({ payment, projectName }: VaultPaymentRecordP
 }
 
 export type VaultPaymentHistoryProps = {
-  /** The finalized ordinary vault payments of the scope, newest first. */
   payments: Shown<ReadonlyArray<PublicVaultPayment>>;
-  /** The listed name of a project, when the registry lists it. */
   nameOf: (projectId: string) => string | undefined;
   className?: string;
 };
@@ -102,7 +92,6 @@ const pending: ReadonlySet<ReadStatus> = new Set(["Idle", "Loading"]);
 
 const settled: ReadonlySet<ReadStatus> = new Set(["Current", "Empty", "Stale"]);
 
-/** Finalized ordinary vault payments only, each in its own asset's base units: the recent five, or all of them. */
 export function VaultPaymentHistory({ payments, nameOf, className }: VaultPaymentHistoryProps) {
   const [showAll, setShowAll] = useState(false);
   const rows = payments.value ?? [];

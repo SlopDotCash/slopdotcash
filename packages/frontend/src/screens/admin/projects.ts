@@ -58,7 +58,7 @@ export function isRecord(value: unknown): value is JsonRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Each listed project with its manifest read for this page, or nothing when one manifest is not a project manifest. @throws {never} */
+/** @throws {never} */
 export function adminProjectsOf(listed: ReadonlyArray<ListedProject>): ReadonlyArray<AdminProject> | undefined {
   const projects: AdminProject[] = [];
   for (const project of listed) {
@@ -73,7 +73,7 @@ const sectionParams: Readonly<Record<string, AdminSectionParam>> = { security: "
 
 const projectSections: Readonly<Record<AdminView, ProjectSection>> = { AdminOverview: "overview", AdminSecurity: "security", AdminSettings: "settings", AdminSkills: "skills", AdminFees: "overview" };
 
-/** The project and view an Administration address asks for. @throws {never} */
+/** @throws {never} */
 export function adminAddressOf(address: string): AdminAddress {
   const url = new URL(address, "https://slop.invalid");
   const project = url.searchParams.get("project") || null;
@@ -105,7 +105,7 @@ export function projectPresentation(project: AdminProject): Presentation {
   return { tone, icon, label };
 }
 
-/** Projects that need a decision first, then the rest as listed; the selected project only, or those matching the search. @throws {never} */
+/** @throws {never} */
 export function shownProjects(projects: ReadonlyArray<AdminProject>, selected: string | null, query: string): ReadonlyArray<AdminProject> {
   const needle = query.trim().toLowerCase();
   return [...projects]

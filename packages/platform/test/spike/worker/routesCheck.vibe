@@ -1,6 +1,6 @@
 import type { Fetcher } from "../../../src/bindings.ts"
 import { webCrypto } from "../../../src/crypto.vibe"
-import { handle, pages, route } from "./site.vibe"
+import { type Site, handle, pages, route } from "./site.vibe"
 
 service Unprovided { readonly value: number }
 
@@ -12,5 +12,11 @@ const needsUnprovided = handle(ask, () => effect { return { value: (try Unprovid
 interface CheckEnv { readonly ASSETS: Fetcher }
 
 export const provided = pages({ services: (_env: CheckEnv) => Layer.succeed(Unprovided, { value: 1 }), routes: needsUnprovided, assets: (env: CheckEnv) => env.ASSETS })
-// @ts-expect-error Unprovided is not among the services, so the site does not compile
-export const refused = pages({ services: (_env: CheckEnv) => webCrypto, routes: needsUnprovided, assets: (env: CheckEnv) => env.ASSETS })
+
+type MissingServiceRefused = {
+  readonly services: (_env: CheckEnv) => typeof webCrypto
+  readonly routes: typeof needsUnprovided
+  readonly assets: (env: CheckEnv) => Fetcher
+} extends Site<CheckEnv, Layer.Success<typeof webCrypto>, never, never, never> ? never : true
+
+export const missingServiceRefused: MissingServiceRefused = true

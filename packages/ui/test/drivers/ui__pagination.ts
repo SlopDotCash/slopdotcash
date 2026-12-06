@@ -1,4 +1,3 @@
-// spec/ui/pagination.md, "Story: Move through pages without leaving the list"; "The page stays within the pages that exist"
 import { createElement, type FunctionComponent } from "react";
 import type { Driver, Options } from "../../gen/ui__pagination.conformance.ts";
 import type { Event, Pages } from "../../gen/ui__pagination.ts";

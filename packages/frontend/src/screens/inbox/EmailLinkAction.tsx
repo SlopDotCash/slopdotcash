@@ -1,5 +1,5 @@
 // spec/frontend/emailAction.md, "An email verify or unsubscribe token survives sign-in and is applied once to the signed-in account"; spec/backend/email.md, "Verification is account-bound, single-use, unexpired and applies the consent requested with it"
-import { Alert, Button, Spinner, Status } from "@repo/ui";
+import { Alert, Button, Skeleton, Status } from "@repo/ui";
 import { X } from "lucide-react";
 import { Cause } from "effect";
 import { useState } from "react";
@@ -15,9 +15,7 @@ export type EmailLinkStep = "invalid" | "checking" | "recheck" | "signIn" | "rea
 export type EmailLinkActionProps = {
   link: "verify" | "unsubscribe";
   step: EmailLinkStep;
-  /** Why the last check or request did not finish. */
   error?: string;
-  /** While the request is in flight. */
   busy?: boolean;
   signInHref: string;
   onConfirm: () => void;
@@ -25,7 +23,6 @@ export type EmailLinkActionProps = {
   onRetryCheck: () => void;
 };
 
-/** A verify or unsubscribe link opened from an email: nothing is sent until the person confirms it. */
 export function EmailLinkAction({ link, step, error, busy = false, signInHref, onConfirm, onDismiss, onRetryCheck }: EmailLinkActionProps) {
   const verb = link === "verify" ? "Verify email" : "Unsubscribe";
   return (
@@ -38,7 +35,7 @@ export function EmailLinkAction({ link, step, error, busy = false, signInHref, o
             <Status presentation={{ tone: "Positive", icon: "Check", label: link === "verify" ? "Verified" : "Unsubscribed" }} />
           </p>
         ) : step === "checking" ? (
-          <Spinner label="Checking account" />
+          <Skeleton shape="lines" count={1} label="Checking account" />
         ) : step === "recheck" ? (
           <Button variant="outline" onClick={onRetryCheck}>
             Retry
@@ -101,7 +98,6 @@ function LinkBody({ section, state, signInHref, onRetryCheck }: BodyProps) {
   );
 }
 
-/** The pending email link of this tab, kept across sign-in and applied once; shown signed in or out. */
 export function InboxEmailLink({ runtime }: { runtime: PageRuntime }) {
   const section = inboxRuntime(runtime);
   const { state, cause } = useMachine(section);

@@ -4,10 +4,8 @@ import { type AccountMenuProps, AccountMenuItem } from "./AccountMenu.tsx";
 
 const onSignOut = fn();
 
-/** Waits until the menu has closed. */
 const closed = () => waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
 
-/** Opens the menu from its trigger with the keyboard and returns the trigger. */
 const open = async () => {
   const trigger = screen.getByRole("button", { name: /octocat/ });
   trigger.focus();

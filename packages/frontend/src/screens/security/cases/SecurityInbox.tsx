@@ -26,9 +26,7 @@ export type CasesViewProps = {
   note: string | null;
   refreshError: string | null;
   onReload: () => void;
-  /** The selected case. */
   detail: ReactNode;
-  /** The viewer's reports, given the case rows, the filter and the opened case to list beside them. */
   reports?: (slot: CaseRowsSlot) => ReactNode;
 };
 
@@ -74,7 +72,6 @@ function CaseRow({ record, selected, onOpen, opened }: { record: SecurityCase; s
   );
 }
 
-/** The viewer's private cases in one list with their reports: a filter for maintainers and the selected case below its row. */
 export function CasesView({ list, filter, onFilter, selected, onOpen, note, refreshError, onReload, detail, reports }: CasesViewProps) {
   const maintains = list.programs.some((entry) => entry.roles.includes("security-maintainer"));
   const controls = maintains ? (
@@ -234,13 +231,10 @@ function InboxContent({ runtime, section, owner, embedded, payment }: ContentPro
 
 export type SecurityInboxProps = {
   runtime: PageRuntime;
-  /** Shown inside the Inbox instead of on `/security`. */
   embedded?: boolean;
-  /** The payment controls of a case, from the bounty payment screens. */
   payment?: PaymentSlot;
 };
 
-/** The signed-in viewer's private security cases, read again whenever the account or its lifetime changes. */
 export function SecurityInbox({ runtime, embedded = false, payment }: SecurityInboxProps) {
   const shown = useSession(runtime);
   const section = casesRuntime(runtime);

@@ -16,7 +16,6 @@ export type AddressProps = Omit<ComponentProps<"div">, "onCopy" | "children"> & 
 
 /** A wallet, contract or token address in full, never shortened, with a `CopyButton` for it. */
 export function Address({ value, label = "Address", copyLabel = "Copy address", onCopy, className, ...props }: AddressProps) {
-  // spec/ui/copy.md: the value always stays visible and selectable, so a refused copy leaves a manual path.
   return (
     <div className={cn("flex min-w-0 items-center gap-1", className)} {...props}>
       <div role="group" aria-label={label} tabIndex={0} className={cn(exactValue, "text-sm text-foreground")}>

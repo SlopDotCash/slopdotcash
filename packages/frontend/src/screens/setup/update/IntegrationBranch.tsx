@@ -21,7 +21,6 @@ export interface IntegrationBranchControl {
   readonly clear: () => void;
 }
 
-/** The owner's pending integration branch change: the live branch heads of the stored repository and the one chosen. */
 export function useIntegrationBranch(runtime: PageRuntime): IntegrationBranchControl {
   const [choices, setChoices] = useState<BranchChoices>({ state: "idle" });
   const [name, setName] = useState("");
@@ -50,18 +49,15 @@ export function useIntegrationBranch(runtime: PageRuntime): IntegrationBranchCon
 }
 
 export type IntegrationBranchProps = {
-  /** The primary repository as stored, or undefined while it cannot be verified. */
   stored: StoredRepository | undefined;
   choices: BranchChoices;
   name: string;
-  /** Why the chosen branch cannot be published with the other pending changes. */
   error: string | undefined;
   disabled: boolean;
   onLoad: (stored: StoredRepository) => void;
   onChoose: (name: string) => void;
 };
 
-/** Change the primary repository's integration branch to another live branch head, verified against the stored repository ids. */
 export function IntegrationBranch({ stored, choices, name, error, disabled, onLoad, onChoose }: IntegrationBranchProps) {
   const current = stored?.integrationBranch ?? "";
   return (

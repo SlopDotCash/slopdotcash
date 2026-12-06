@@ -38,3 +38,20 @@ export effect function watchSession(show: (shown: SessionShown) => void!!) {
 export effect function signOut() {
   try (try BrowserSession).signOut()
 }
+
+export effect function watchAccountEviction(onEvict: () => void) {
+  const maybe = try Effect.serviceOption(BrowserSession)
+  if (Option.isNone(maybe)) return
+  const browser = maybe.value
+  try scoped(effect {
+    let lastActor = (try browser.lifetime()).actorId
+    try browser.onAccountChange((actorId) =>
+      sync(() => {
+        const previous = lastActor
+        lastActor = actorId
+        if (previous !== actorId) onEvict()
+      }),
+    )
+    try Effect.never
+  })
+}

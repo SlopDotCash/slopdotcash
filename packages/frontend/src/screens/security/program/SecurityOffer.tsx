@@ -5,11 +5,8 @@ import { programShares, type SharePreview } from "./amounts.ts";
 import type { ProgramTerms } from "./terms.schema.ts";
 
 export type SecurityOfferProps = {
-  /** The project's published terms; none, or terms that are not open, promise no award. */
   terms: ProgramTerms | undefined;
-  /** A tighter offer, for a summary beside a report under review. */
   compact?: boolean;
-  /** The amounts to show instead of the published ones, for an owner previewing an edit. */
   amountPreview?: SharePreview;
 };
 
@@ -20,7 +17,6 @@ function offerLine(terms: ProgramTerms, shares: SharePreview): string {
   return `75% researcher | 25% Slop (${shares.slop}) of ${shares.gross}`;
 }
 
-/** The paid offer a report is received under: the researcher's share, the split of the gross, and the funding. */
 export function SecurityOffer({ terms, compact = false, amountPreview }: SecurityOfferProps) {
   const shares = amountPreview ?? (terms === undefined ? undefined : programShares(terms));
   if (terms === undefined || terms.status !== "open" || shares === undefined)

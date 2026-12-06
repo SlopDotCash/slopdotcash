@@ -4,17 +4,12 @@ import { Eye, LogIn } from "lucide-react";
 import type { SignInState } from "./signIn.vibe";
 
 export type JoinPointsProps = {
-  /** Whether the session check is still running, failed, or settled signed out. */
   session: "checking" | "failed" | "signedOut";
-  /** The sign-in attempt: waiting for GitHub, its last message, and whether the account was closed. */
   attempt: SignInState;
-  /** The product site's login page, when this origin cannot sign in itself. */
   elsewhere?: { readonly href: string; readonly host: string };
-  /** Starts the GitHub sign-in; `reopen` reopens a closed account. */
   onStart: (reopen: boolean) => void;
 };
 
-/** GitHub sign-in to a public Slop membership, with the disclosure that it is public. */
 export function JoinPoints({ session, attempt, elsewhere, onStart }: JoinPointsProps) {
   if (elsewhere) {
     return (

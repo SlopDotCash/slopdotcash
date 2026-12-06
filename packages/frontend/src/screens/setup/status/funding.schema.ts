@@ -26,7 +26,7 @@ export type SetupFunding = typeof SetupFunding.Type;
 
 const decodeFunding = Schema.decodeUnknownResult(SetupFunding);
 
-/** The funding a setup status reports, or undefined when it is not one of the three shapes. @throws {never} */
+/** @throws {never} */
 export function setupFundingOf(funding: unknown): SetupFunding | undefined {
   const decoded = decodeFunding(funding);
   return Result.isSuccess(decoded) ? decoded.success : undefined;

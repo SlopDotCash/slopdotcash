@@ -207,6 +207,7 @@ catalogs:
 
 overrides:
   '@effect/platform-bun': 4.1.1
+  '@effect/platform-node': 4.1.1
   '@effect/platform-node-shared': 4.1.1
   '@effect/sql-d1': 4.1.1
   '@informalsystems/quint>cross-spawn': 7.1.2
@@ -1352,7 +1353,7 @@ packages:
     peerDependencies:
       '@distilled.cloud/cloudflare': 1.0.0-rc.18
       '@effect/platform-bun': 4.1.1
-      '@effect/platform-node': ^4.1.0
+      '@effect/platform-node': 4.1.1
       effect: ^4.1.0
       rolldown: 1.2.13
       vite: ^7.0.0 || ^8.0.0
@@ -1372,7 +1373,7 @@ packages:
       '@alchemy.run/domain': 2.0.0-beta.85
       '@alchemy.run/frontend-frameworks': 2.0.0-beta.85
       '@effect/platform-bun': 4.1.1
-      '@effect/platform-node': ^4.1.0
+      '@effect/platform-node': 4.1.1
       alchemy: 2.0.0-beta.85
       effect: ^4.1.0
       vite: ^7.0.0 || ^8.0.0
@@ -4616,7 +4617,7 @@ packages:
     peerDependencies:
       '@alchemy.run/frontend-frameworks': 2.0.0-beta.85
       '@effect/platform-bun': 4.1.1
-      '@effect/platform-node': ^4.1.0
+      '@effect/platform-node': 4.1.1
       effect: ^4.1.0
       vite: ^7.0.0 || ^8.0.0
       ws: 8.23.0

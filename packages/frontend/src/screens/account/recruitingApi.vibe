@@ -1,9 +1,7 @@
 // spec/backend/recruitingOptIn.md, "Story: Manage recruiting opt-in on account settings"; spec/backend/recruitingOptIn.md, "Story: Request an employer introduction strictly via Slop Inbox"
 import {
-  type RecruitingIntroAnswer,
   type RecruitingIntroBody,
   type RecruitingOptInState,
-  type RecruitingProfileStatus,
   type UpdateRecruitingOptInBody,
   getRecruitingOptIn,
   getRecruitingProfile,
@@ -12,7 +10,7 @@ import {
 } from "@repo/backend/client"
 import { call } from "../../platform/api.vibe"
 
-export type { RecruitingIntroAnswer, RecruitingIntroBody, RecruitingOptInState, RecruitingProfileStatus, UpdateRecruitingOptInBody }
+export type { RecruitingIntroBody, RecruitingOptInState, UpdateRecruitingOptInBody }
 
 const limitBytes = 8192
 

@@ -22,12 +22,6 @@ const sender = (by: unknown): Address => {
   return ready().accounts[by].address;
 };
 
-// The spec's transitions for these events take no sender, and the contracts let anyone call them: ProjectEscrow's deposit,
-// expirePledge, commitMonthly, reserveMonthly, commitMonthlyLeaf, pay and claimFees, EscrowFactory's
-// executeIdentityAuthorityRotation, a plain transfer for transferIn, and the factory proxy's deployment with its initializer
-// for initializeFactory (tick sends nothing). The simulator still names a sender for them (vibestack/SPEC.md: once any
-// transition takes `by`, every event has one), but it means nothing here, so they go from the deployer: an account the spec
-// never names as a party, funded in ETH and minted test dollars like every fixture account.
 const anyone = new Set<Event["type"]>([
   "tick", "initializeFactory", "deposit", "transferIn", "commitMonthly", "reserveMonthly", "commitMonthlyLeaf", "pay",
   "executeIdentityAuthorityRotation", "expirePledge", "claimFees",
@@ -55,7 +49,6 @@ const keyOtherThan = (address: Address): Hex => {
   return ready().accounts[role ?? "deployer"].privateKey;
 };
 
-// The signer names a fixture account; "" signs nothing, so the vault receives an empty attestation and refuses it as not 65 bytes.
 const signerKey = (signer: string): Hex | undefined => {
   if (signer === "") return undefined;
   if (!isRole(signer)) throw new Error(`no fixture account signs as ${JSON.stringify(signer)}`);

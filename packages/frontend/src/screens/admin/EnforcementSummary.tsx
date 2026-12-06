@@ -59,7 +59,6 @@ function RecordEntry({ record }: { record: EnforcementRecord }) {
   );
 }
 
-/** A project's restriction, appeals, banned maintainers and the records that made them. */
 export function EnforcementSummary({ enforcement, revision, status, listingTier }: EnforcementSummaryProps) {
   return (
     <>
@@ -125,7 +124,6 @@ export function EnforcementSummary({ enforcement, revision, status, listingTier 
   );
 }
 
-/** The server's exact project, record and revision outcome of one previewed action. */
 export function EnforcementPreviewFacts({ preview }: { preview: EnforcementPreview }) {
   return (
     <>
