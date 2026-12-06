@@ -262,6 +262,37 @@ layer(ReadyArea, { excludeTestServices: true, timeout: "240 seconds" })((it) => 
     try same((try stateOf(area, guarded.number)).line, notLabelled(guarded.head, "it touches a dependency manifest or lockfile (package.json)"))
   })
 
+  it.effect(`Vibestack specification, proof, config, and generated paths block slopbot:ready by default (spec/slopbot/readyLabel.md, "A changed file is protected when it is deleted, on a default or owner path, or has no text diff")`, () => effect {
+    const area = try Area
+    try prepared(area)
+    try configured(area, onSettings)
+    const specPr = try pulled(area, "Vibestack spec edit", { files: [{ path: "spec/slopbot/readyLabel.md", additions: 2, deletions: 1, status: "modified", patch: "@@ -1 +1,2 @@\n+rule" }] })
+    const genPr = try pulled(area, "Vibestack generated edit", { files: [{ path: "apps/slopbot/gen/slopbot__readyLabel.ts", additions: 1, deletions: 1, status: "modified", patch: "@@ -1 +1 @@\n+export const x = 1" }] })
+    const proofPr = try pulled(area, "Vibestack proof edit", { files: [{ path: "spec/slopbot/closure.proof.dfy", additions: 1, deletions: 0, status: "modified", patch: "@@ -1 +1 @@\n+// proof" }] })
+    const cfgPr = try pulled(area, "Vibestack config edit", { files: [{ path: "vibestack.json", additions: 1, deletions: 0, status: "modified", patch: "@@ -1 +1 @@\n+{}" }] })
+    const outcomes = [
+      try refreshed(area, specPr.number, t0 + 4000),
+      try refreshed(area, genPr.number, t0 + 4000),
+      try refreshed(area, proofPr.number, t0 + 4000),
+      try refreshed(area, cfgPr.number, t0 + 4000),
+    ]
+    const labels = [
+      (try stateOf(area, specPr.number)).labels,
+      (try stateOf(area, genPr.number)).labels,
+      (try stateOf(area, proofPr.number)).labels,
+      (try stateOf(area, cfgPr.number)).labels,
+    ]
+    try same({ outcomes, labels }, {
+      outcomes: [
+        "not ready: it touches a Vibestack specification, proof or generated file (spec/slopbot/readyLabel.md)",
+        "not ready: it touches a Vibestack specification, proof or generated file (apps/slopbot/gen/slopbot__readyLabel.ts)",
+        "not ready: it touches a Vibestack specification, proof or generated file (spec/slopbot/closure.proof.dfy)",
+        "not ready: it touches a Vibestack specification, proof or generated file (vibestack.json)",
+      ],
+      labels: [[], [], [], []],
+    })
+  })
+
   it.effect(`A push removes the label and replaces the line, a push during the check adds nothing, and pending mergeability is rechecked by the cron, claimed before sending (spec/slopbot/readyLabel.md, "A push, a review decision or a finished review queues a check, and the pull request's own events are GitHub's"; spec/slopbot/readyLabel.md, "A refresh rewrites the row from facts read at the head, and writes only while the head is unmoved"; spec/slopbot/readyLabel.md, "A due row is claimed before its check is sent, every 10 minutes while pending for 14 days a head and every hour while ready")`, () => effect {
     const area = try Area
     const { fake, flips } = try World

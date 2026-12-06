@@ -4,7 +4,7 @@ import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { existsSync } from "node:fs";
 import { type IncomingMessage, type Server, type ServerResponse, createServer } from "node:http";
 import { join } from "node:path";
-import { Request as WorkerRequest, Response as WorkerResponse } from "miniflare";
+import { Request as WorkerRequest, type Response as WorkerResponse } from "miniflare";
 import { createBuilder } from "vite";
 import {
   type QaEvidenceBundle,
@@ -19,7 +19,7 @@ import {
   writeEvidenceBundle,
 } from "vibestack/qa";
 import { type WorkerOptions, bundle, migrate, startWorker } from "../../testing.ts";
-import { type CredentialBoundaryRule, type EmulatedBox, type EmulatedBoxOptions, startEmulatedBox } from "../emulate/index.ts";
+import { type CredentialBoundaryRule, type EmulatedBox, type EmulatedBoxOptions, type LocalMergeVerifier, createLocalMergeVerifier, startEmulatedBox } from "../emulate/index.ts";
 import { type MailCapture, mailCapture } from "../mail.ts";
 import { migrationsDir, repoRoot } from "../paths.ts";
 
@@ -104,6 +104,7 @@ export interface EmulatedApp extends AsyncDisposable {
   readonly slopbotOrigin: string;
   readonly box: EmulatedBox;
   readonly mail: MailCapture;
+  readonly mergeVerifier: LocalMergeVerifier;
   readonly roles: Readonly<Record<QaRoleName, QaAccount>> & { readonly reader: QaAccount };
   readonly credentials: readonly CredentialBoundaryRule[];
   readonly browserUnexpectedRequests: readonly string[];
@@ -631,12 +632,13 @@ function buildQaWorkerConfig(params: {
   readonly artifacts: BuiltArtifacts;
   readonly box: EmulatedBox;
   readonly mail: MailCapture;
+  readonly mergeVerifier: LocalMergeVerifier;
   readonly readToken: string;
   readonly scannerConfigured: string;
   readonly blueskyClientKey: string;
   readonly extraVars?: Readonly<Record<string, string>>;
 }): WorkerOptions {
-  const { artifacts, box, mail, readToken, scannerConfigured, blueskyClientKey, extraVars } = params;
+  const { artifacts, box, mail, mergeVerifier, readToken, scannerConfigured, blueskyClientKey, extraVars } = params;
   return {
     script: artifacts.siteScript,
     assets: artifacts.assets,
@@ -682,7 +684,7 @@ function buildQaWorkerConfig(params: {
         },
         services: {
           SLOP_NOTIFY: { worker: "notify", entrypoint: "default" },
-          VALUE_MERGE_VERIFIER: () => new WorkerResponse(null, { status: 404 }),
+          VALUE_MERGE_VERIFIER: mergeVerifier.serviceBinding,
         },
         vars: {
           SLOPBOT_APP_ID: box.fakes.github.app.id,
@@ -735,6 +737,7 @@ function buildQaWorkerConfig(params: {
           NOTIFY_UNSUBSCRIBE_KEY,
         },
       },
+      MERGE_VERIFIER_SERVICE: mergeVerifier.worker,
     },
   };
 }
@@ -742,6 +745,7 @@ function buildQaWorkerConfig(params: {
 export async function bootEmulatedApp(options: BootEmulatedAppOptions = {}): Promise<EmulatedApp> {
   const box = await startEmulatedBox(options.box);
   const mail = mailCapture();
+  const mergeVerifier = createLocalMergeVerifier(() => box.fakes.github.world);
   const scanner = makeScannerKey();
   const blueskyClientKey = await makeBlueskyClientKey();
   seedEmulators(box);
@@ -752,6 +756,7 @@ export async function bootEmulatedApp(options: BootEmulatedAppOptions = {}): Pro
     artifacts,
     box,
     mail,
+    mergeVerifier,
     readToken,
     scannerConfigured: scanner.configured,
     blueskyClientKey,
@@ -950,6 +955,7 @@ export async function bootEmulatedApp(options: BootEmulatedAppOptions = {}): Pro
       slopbotOrigin: SLOPBOT_ORIGIN,
       box,
       mail,
+      mergeVerifier,
       roles: defaultRoles,
       credentials,
       browserUnexpectedRequests,
