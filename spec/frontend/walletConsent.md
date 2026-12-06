@@ -347,16 +347,16 @@ pure val walletsValues = Set(List(), List({ chain: W::Base, address: "w1", confi
 ### A claim connects one wallet of the award's family and never replaces a confirmed address
 
 The dialog offers only wallets of the award's family: EVM for Base,
-Ethereum and Robinhood Chain, Solana for Solana. It accepts the connected
-address when every confirmed wallet of that family already has the same
-address; otherwise it says "Wrong address. Connect <address>." and nothing
-is registered or signed, so a claim never moves a confirmed destination,
-which stays the explicit choice of Account wallets. An unconfirmed saved
-address of the family, which no vault pays, is replaced by the claim's.
+Ethereum and Robinhood Chain, Solana for Solana. After connection it reads
+the registry again and accepts the connected address when every confirmed
+wallet of that family already has the same address. A mismatch refuses before
+registration or signing. Claim-only registration atomically rechecks the family
+so a payout claim never moves a confirmed destination. Account wallets keeps
+the explicit replacement flow, and a claim can replace an unconfirmed address.
 
 ```quint
 pure def claimAccepts(awardChain: W::WalletChain, wallets: List[ClaimableWallet], walletAddress: str): bool =
-  walletAddress != "" and wallets.every(w => not(w.confirmed and sameFamily(w.chain, awardChain)) or w.address == walletAddress)
+  W::claimRegistrationAllows(walletAddress, wallets.select(w => w.confirmed and sameFamily(w.chain, awardChain)).listMap(w => w.address))
 pure def lawClaimKeepsConfirmedAddress(awardChain: W::WalletChain, wallets: List[ClaimableWallet], walletAddress: str,
   held: ClaimableWallet): bool =
   (claimAccepts(awardChain, wallets, walletAddress) and wallets.includes(held) and held.confirmed
@@ -369,9 +369,10 @@ pure def lawFirstWalletClaims(awardChain: W::WalletChain, wallets: List[Claimabl
 
 Once registration answers, the claim reads the registry again and opens the
 payout dialog for this award with the connected address as its claim only
-when the registry reports that address confirmed on the award's network, and
-every rule of the payout dialog then holds. A failed or refused registration
-opens nothing, leaves the award reserved and keeps the dialog open to retry.
+when the registry reports that address confirmed on the award's network and
+the authorization read still agrees across the family. Every rule of the
+payout dialog then holds. A failed or refused registration opens nothing,
+leaves the award reserved and keeps the dialog open to retry.
 
 ```quint
 pure def claimReview(confirmedOnAward: str, walletAddress: str): str =

@@ -3944,7 +3944,7 @@
     },
     {
       "path": "spec/backend/wallets.md",
-      "sha256": "6a3747c2dbcfb41a2b06c3954bec486e26cc019172d88fdf5ce08ead9ee86264",
+      "sha256": "68891489f1e621ae954bba10da47f33d251ac83c649d152de0f6970b7546d553",
       "module": "backend__wallets",
       "stories": [
         {
@@ -3953,7 +3953,7 @@
         },
         {
           "heading": "Story: Recover a wallet through the operator without giving the operator authority",
-          "line": 294
+          "line": 314
         }
       ],
       "rules": [
@@ -3994,8 +3994,18 @@
           ]
         },
         {
-          "heading": "Story: Replace a payout wallet without losing the current destination / The trace API's bearer claim registers through the same partition line, and current-claim reads change nothing",
+          "heading": "Story: Replace a payout wallet without losing the current destination / A payout claim can only register an address already consistent with its family's confirmed wallets",
           "line": 90,
+          "definitions": [
+            "claimRegistrationAllows",
+            "lawClaimRegistrationKeepsConfirmed",
+            "confirmedFamilyValues",
+            "confirmedValues"
+          ]
+        },
+        {
+          "heading": "Story: Replace a payout wallet without losing the current destination / The trace API's bearer claim registers through the same partition line, and current-claim reads change nothing",
+          "line": 110,
           "definitions": [
             "canRegisterByBearer",
             "registerByBearer",
@@ -4008,7 +4018,7 @@
         },
         {
           "heading": "Story: Replace a payout wallet without losing the current destination / The server issues an expiring challenge for the exact current registry claim",
-          "line": 130,
+          "line": 150,
           "definitions": [
             "challengeLifetime",
             "challengeFor",
@@ -4024,7 +4034,7 @@
         },
         {
           "heading": "Story: Replace a payout wallet without losing the current destination / A single consumption wins and authorization rechecks the current claim",
-          "line": 171,
+          "line": 191,
           "definitions": [
             "canConsume",
             "consume",
@@ -4041,7 +4051,7 @@
         },
         {
           "heading": "Story: Replace a payout wallet without losing the current destination / Claim and proof history remains bound to one partition",
-          "line": 224,
+          "line": 244,
           "definitions": [
             "alwaysPartitionValid",
             "alwaysPredecessors",
@@ -4061,7 +4071,7 @@
         },
         {
           "heading": "Story: Replace a payout wallet without losing the current destination / Simulation covers matching messages, stale claims, exact expiry and replay",
-          "line": 263,
+          "line": 283,
           "definitions": [
             "byValues",
             "timestampValues",
@@ -4081,7 +4091,7 @@
         },
         {
           "heading": "Story: Recover a wallet through the operator without giving the operator authority / An operator claim is digest-idempotent, keeps the claim line and authorizes nothing",
-          "line": 300,
+          "line": 320,
           "definitions": [
             "OperatorClaim",
             "OperatorOutcome",
@@ -4100,7 +4110,7 @@
         },
         {
           "heading": "Story: Recover a wallet through the operator without giving the operator authority / The legacy possession verifier issues single-use challenges and keeps one attestation per claim",
-          "line": 366,
+          "line": 386,
           "definitions": [
             "possessionLifetime",
             "attestationFor",
@@ -4124,7 +4134,7 @@
         },
         {
           "heading": "Story: Recover a wallet through the operator without giving the operator authority / The effective claim and held deliveries follow the authorized claim",
-          "line": 442,
+          "line": 462,
           "definitions": [
             "AttemptEvidence",
             "effectiveClaim",
@@ -4154,11 +4164,11 @@
         },
         {
           "target": "../settlement/recovery.md",
-          "line": 230
+          "line": 250
         },
         {
           "target": "../settlement/payment.md",
-          "line": 450
+          "line": 470
         }
       ]
     },
@@ -15282,7 +15292,7 @@
     },
     {
       "path": "spec/frontend/walletConsent.md",
-      "sha256": "1991639a5d8bbf847a57fff3a224eda21c77de1f2963b206c3534cccf1a34bca",
+      "sha256": "ba2a1620d5fc26276e50234c05fbf11ace6e407739aba7a7f36978cd2405167d",
       "module": "frontend__walletConsent",
       "stories": [
         {
@@ -15450,7 +15460,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / Each claim attempt starts from the registry, so a retry never registers a network that confirmed the address",
-          "line": 385,
+          "line": 386,
           "definitions": [
             "claimRegisters",
             "lawRetryRegistersNoConfirmedNetwork"

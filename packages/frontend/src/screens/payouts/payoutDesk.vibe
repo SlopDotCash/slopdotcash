@@ -205,17 +205,21 @@ export effect function claimAward(payment: AccountPayment, actorId: string, offe
   const chains = familyChains(family)
   const registered = effect {
     try checkActor(actorId)
+    const beforeConnect = try registryWallets(actorId)
+    const hasSaved = beforeConnect.some((wallet) => chains.includes(wallet.chain) && wallet.authorized)
+    const chosen = family === "evm" ? evmSigner(try connectEvm(offer, hasSaved)) : solanaSigner(try connectSolana(offer))
+    const address = comparable(chosen.address, family)
     const wallets = try registryWallets(actorId)
     const saved = wallets.filter((wallet) => chains.includes(wallet.chain))
-    const chosen = family === "evm" ? evmSigner(try connectEvm(offer, saved.some((wallet) => wallet.authorized))) : solanaSigner(try connectSolana(offer))
-    const address = comparable(chosen.address, family)
     const held = claimable(wallets, family)
     if (!claimAccepts(awardChain, held, address)) throw new RegistrationFailed({ message: `Wrong address. Connect ${shortAddress(claimTarget(payment, wallets) ?? "")}.` })
     for (const chain of chains) {
-      if (claimRegisters(awardChain, held, address, walletChains[chain])) try registerChain(chain, chosen, actorId, saved)
+      if (claimRegisters(awardChain, held, address, walletChains[chain])) try registerChain(chain, chosen, actorId, saved, true)
     }
-    const confirmed = (try registryWallets(actorId)).find((wallet) => wallet.chain === payment.chain && wallet.authorized)
-    return { claimId: confirmed?.claimId ?? "", address: claimReview(comparable(confirmed?.address ?? "", family), address) }
+    const refreshed = try registryWallets(actorId)
+    const confirmed = refreshed.find((wallet) => wallet.chain === payment.chain && wallet.authorized)
+    const confirmedAddress = claimAccepts(awardChain, claimable(refreshed, family), address) ? comparable(confirmed?.address ?? "", family) : ""
+    return { claimId: confirmed?.claimId ?? "", address: claimReview(confirmedAddress, address) }
   } catch (error) => ({ error })
   const shown = try binding.view()
   if ("error" in registered) {

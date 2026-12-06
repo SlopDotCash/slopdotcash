@@ -64,6 +64,7 @@ const AnyField = Schema.Unknown
 export schema RegisterFields {
   readonly chain?: AnyField
   readonly address?: AnyField
+  readonly claimOnly?: boolean
 }
 export schema ChallengeFields {
   readonly claimId?: AnyField
@@ -72,6 +73,7 @@ export schema AuthorizeFields {
   readonly claimId?: AnyField
   readonly challengeId?: AnyField
   readonly signature?: AnyField
+  readonly claimOnly?: boolean
 }
 export schema BearerClaimFields {
   readonly chain?: AnyField
