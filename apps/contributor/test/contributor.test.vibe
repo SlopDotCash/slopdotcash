@@ -2856,7 +2856,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
     const token = text(forgedSession, "token")
     const rawPayload = fromBase64url(token.split(".")[1] ?? "")
     const decodedPayload = try orDie(Effect.try(() => JSON.parse(decoder.decode(rawPayload ?? new Uint8Array())) as { readonly githubId: string; readonly githubLogin: string; readonly roles: ReadonlyArray<string> }))
-    const tamperedSig = `${token.slice(0, -1)}${token.endsWith("A") ? "B" : "A"}`
+    const tamperedSig = `${token.slice(0, -2)}${token.at(-2) === "A" ? "B" : "A"}${token.at(-1) ?? ""}`
     const forgedOperatorPayload = base64url(encoder.encode(JSON.stringify({ ...decodedPayload, roles: ["operator"] })))
     const forgedOperatorToken = `v1.${forgedOperatorPayload}.${token.split(".")[2] ?? ""}`
     const runBody = { ...runFields, projectId: "relay", repository: "relay-org/relay", clientRunId: "run_01JSECURITYRACE0000000001" }
