@@ -33,6 +33,8 @@ PRD sections 2, 3, 6, 7, 8, 10, 11 and 12 govern these financial state machines.
 - [EVM finalized payment scanner](./evmScan.md)
 - [Solana signature discovery and checkpoints](./solanaScan.md)
 - [Disclosed direct transfers](./directTransfers.md)
+- [USD invoice ledger and funded-by attribution](./usdInvoices.md)
+- [Payout identity check and tax-form hold gate](./payoutIdentityHold.md)
 - [Public payment records](./publicRecords.md)
 - [Treasury-funded pools: seven rules and the monthly report](./treasuryPools.md)
 - [Atomic obligation settlement](./composition.md)

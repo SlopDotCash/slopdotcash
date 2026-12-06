@@ -1,0 +1,305 @@
+// spec/settlement/payoutIdentityHold.md, "Story: Configure thresholds, payer entities and private verification status"; spec/settlement/payoutIdentityHold.md, "Story: Gate payouts above an active threshold until verified"
+import { assert, layer } from "@effect/vitest"
+import type { D1Database, ExecutionContext } from "@repo/platform/bindings"
+import { webCrypto } from "@repo/platform/crypto"
+import { D1, d1, rows, sql } from "@repo/platform/d1"
+import { Caller, Unauthenticated } from "@repo/platform/http"
+import { rolesFrom } from "@repo/platform/roles"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { settableClock } from "@repo/platform/testing/clock"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { worker } from "@repo/platform/worker"
+import { Request as WebRequest } from "miniflare"
+import { identityHoldRoutes } from "../src/identityHold/routes.vibe"
+import {
+  cancelPayoutHold,
+  evaluatePayoutHold,
+  operatorHeldPayouts,
+  operatorProgrammeConfig,
+  operatorVerificationStatus,
+  publicPayoutProjection,
+  recordIdentityVerification,
+  releasePayoutHold,
+  revokeIdentityVerification,
+  setProgrammePayerEntity,
+  setProgrammeThreshold,
+} from "../src/identityHold/store.vibe"
+
+const context: ExecutionContext = { waitUntil: () => undefined }
+const OPERATOR_ID = "9001"
+const MEMBER_ID = "9002"
+const PAYEE_ID = "4242"
+
+interface HttpAnswer {
+  readonly status: number
+  readonly body: unknown
+  readonly cache: string | null
+}
+
+service HoldWorld {
+  readonly db: D1Database
+  readonly base: Layer.Layer<D1 | Experimental.Crypto.Crypto>
+  setTime(iso: string): void!!
+  call(method: "GET" | "POST", path: string, body?: unknown, headers?: Readonly<Record<string, string>>): HttpAnswer!!
+}
+
+schema RawVerificationRow {
+  readonly github_user_id: string
+  readonly status: string
+  readonly tax_form_kind: string
+  readonly evidence_ref_sha256: string
+}
+
+const Started = Layer.effect(HoldWorld, effect {
+  const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOP_DB: "settlement-identity-hold-test" } })), (started) => promise(() => started.dispose()))
+  const failed = (try promise(() => migrate(mf, "SLOP_DB", migrationsDir))).find((applied) => applied.error !== undefined)
+  if (failed !== undefined) return try die(new Error(`migration ${failed.file} failed: ${failed.error}`))
+  const db = try promise(() => database(mf, "SLOP_DB"))
+  const clock = settableClock(Date.parse("2026-12-06T00:00:00.000Z"))
+  const served = worker({
+    services: (_env: object) => Layer.mergeAll(
+      d1(db),
+      webCrypto,
+      clock.layer,
+      rolesFrom({ ADMIN_GITHUB_IDS: MEMBER_ID, PROJECT_MODERATOR_GITHUB_IDS: "", OPERATOR_GITHUB_IDS: OPERATOR_ID }),
+      Layer.succeed(Caller, {
+        current: () => effect {
+          const request = try HttpServerRequest.HttpServerRequest
+          const githubId = request.headers["x-test-github-id"]
+          if (githubId === undefined) throw new Unauthenticated()
+          return { githubId, login: `user-${githubId}`, actorId: `actor-${githubId}` }
+        },
+      }),
+    ),
+    routes: identityHoldRoutes,
+  })
+  return {
+    db,
+    base: Layer.mergeAll(d1(db), webCrypto),
+    setTime: (iso) => sync(() => { clock.set(Date.parse(iso)) }),
+    call: (method, path, body, headers = {}) => effect {
+      const requestHeaders: Record<string, string> = { ...headers }
+      if (body !== undefined && requestHeaders["content-type"] === undefined) requestHeaders["content-type"] = "application/json"
+      const request = try orDie(Effect.try(() => new WebRequest(`https://slop.test${path}`, {
+        method,
+        headers: requestHeaders,
+        body: body === undefined ? undefined : JSON.stringify(body),
+      })))
+      const response = try promise(() => served.fetch(request as unknown as globalThis.Request, {}, context))
+      const text = try promise(() => response.text())
+      const parsed: unknown = try orDie(Effect.try(() => text === "" ? null : JSON.parse(text) as unknown))
+      return { status: response.status, body: parsed, cache: response.headers.get("cache-control") }
+    },
+  }
+})
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+layer(Started)("settlement payout identity hold gate", (it) => {
+  it.effect("defaults threshold to null/disabled, holds payouts above active threshold until payer and tax form are recorded, and enforces zero PII in public projections", () => effect {
+    const world = try HoldWorld
+    provide world.base {
+      const initialConfig = try operatorProgrammeConfig("prize-programme")
+      try same(initialConfig.thresholdMicro, null)
+      try same(initialConfig.payerEntity, null)
+
+      const clearedDisabled = try evaluatePayoutHold({
+        obligationId: 101,
+        githubUserId: PAYEE_ID,
+        programme: "prize-programme",
+        amountMicro: 900_000_000,
+        nowIso: "2026-12-06T00:00:01.000Z",
+        caller: "settlement",
+      })
+      try same(clearedDisabled.status, "Cleared")
+      try same(clearedDisabled.held, false)
+
+      try setProgrammeThreshold({
+        programme: "prize-programme",
+        thresholdMicro: 600_000_000,
+        reason: "Counsel staging test threshold",
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:01:00.000Z",
+      })
+
+      const clearedBelow = try evaluatePayoutHold({
+        obligationId: 102,
+        githubUserId: PAYEE_ID,
+        programme: "prize-programme",
+        amountMicro: 599_999_999,
+        nowIso: "2026-12-06T00:01:05.000Z",
+        caller: "settlement",
+      })
+      try same(clearedBelow.status, "Cleared")
+
+      const heldAbove = try evaluatePayoutHold({
+        obligationId: 103,
+        githubUserId: PAYEE_ID,
+        programme: "prize-programme",
+        amountMicro: 600_000_000,
+        nowIso: "2026-12-06T00:01:10.000Z",
+        caller: "settlement",
+      })
+      try same(heldAbove.status, "Held")
+      try same(heldAbove.held, true)
+
+      const prematureRelease = try exit(releasePayoutHold({
+        obligationId: 103,
+        resolvedByGithubId: null,
+        nowIso: "2026-12-06T00:01:15.000Z",
+        caller: "settlement",
+      }))
+      try same(prematureRelease._tag, "Failure")
+
+      try setProgrammePayerEntity({
+        programme: "prize-programme",
+        payer: "partner-entity",
+        reason: "Hackathon partner acts as payer",
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:02:00.000Z",
+      })
+
+      const stillUnverified = try exit(releasePayoutHold({
+        obligationId: 103,
+        resolvedByGithubId: null,
+        nowIso: "2026-12-06T00:02:05.000Z",
+        caller: "settlement",
+      }))
+      try same(stillUnverified._tag, "Failure")
+
+      const rawSecret = "vendor-kyc-w9-ssn-never-store-raw-999"
+      const verified = try recordIdentityVerification({
+        githubUserId: PAYEE_ID,
+        formKind: "W9",
+        evidenceRef: rawSecret,
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:03:00.000Z",
+      })
+      try same(verified.status, "verified")
+      try same(verified.evidenceRefSha256.length, 64)
+      try same(verified.evidenceRefSha256.includes(rawSecret), false)
+
+      const rawStored = try rows(RawVerificationRow, sql`SELECT github_user_id, status, tax_form_kind, evidence_ref_sha256 FROM payout_identity_verifications WHERE github_user_id = ${PAYEE_ID}`)
+      try same(rawStored.length, 1)
+      try same(rawStored[0]?.evidence_ref_sha256, verified.evidenceRefSha256)
+
+      const released = try releasePayoutHold({
+        obligationId: 103,
+        resolvedByGithubId: null,
+        nowIso: "2026-12-06T00:03:05.000Z",
+        caller: "settlement",
+      })
+      try same(released.status, "Released")
+
+      const doubleRelease = try exit(releasePayoutHold({
+        obligationId: 103,
+        resolvedByGithubId: null,
+        nowIso: "2026-12-06T00:03:10.000Z",
+        caller: "settlement",
+      }))
+      try same(doubleRelease._tag, "Failure")
+
+      const publicSummary = try publicPayoutProjection("2026-12-06T00:03:15.000Z")
+      try same(publicSummary.length, 3)
+      const serializedPublic = JSON.stringify(publicSummary)
+      try same(serializedPublic.includes("W9"), false)
+      try same(serializedPublic.includes("Held"), false)
+      try same(serializedPublic.includes("Released"), false)
+      try same(serializedPublic.includes(rawSecret), false)
+      try same(serializedPublic.includes(verified.evidenceRefSha256), false)
+
+      try revokeIdentityVerification({
+        githubUserId: PAYEE_ID,
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:04:00.000Z",
+      })
+      const afterRevoke = try operatorVerificationStatus(PAYEE_ID)
+      try same(afterRevoke.status, "revoked")
+
+      const heldAfterRevoke = try evaluatePayoutHold({
+        obligationId: 104,
+        githubUserId: PAYEE_ID,
+        programme: "prize-programme",
+        amountMicro: 700_000_000,
+        nowIso: "2026-12-06T00:04:05.000Z",
+        caller: "settlement",
+      })
+      try same(heldAfterRevoke.status, "Held")
+
+      const heldList = try operatorHeldPayouts()
+      try same(heldList.map((row) => row.obligationId), [104])
+
+      const cancelled = try cancelPayoutHold({
+        obligationId: 104,
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:04:10.000Z",
+      })
+      try same(cancelled.status, "Cancelled")
+
+      const tamperTrigger = try exit((try D1).run(sql`UPDATE payout_identity_holds SET status = 'held', resolved_at = NULL WHERE obligation_id = 103`))
+      try same(tamperTrigger._tag, "Failure")
+
+      const deleteTrigger = try exit((try D1).run(sql`DELETE FROM payout_identity_verifications WHERE github_user_id = ${PAYEE_ID}`))
+      try same(deleteTrigger._tag, "Failure")
+    }
+  })
+
+  it.effect("refuses unauthenticated, non-operator, bearer-header, and cross-origin callers on private identity-hold routes", () => effect {
+    const world = try HoldWorld
+    try world.setTime("2026-12-06T01:00:00.000Z")
+
+    const anonRead = try world.call("GET", `/api/v1/operator/identity-holds/verifications/${PAYEE_ID}`)
+    try same(anonRead.status, 401)
+    try same(anonRead.cache, "private, no-store")
+
+    const memberRead = try world.call("GET", `/api/v1/operator/identity-holds/verifications/${PAYEE_ID}`, undefined, { "x-test-github-id": MEMBER_ID })
+    try same(memberRead.status, 403)
+    try same(memberRead.cache, "private, no-store")
+
+    const bearerAttempt = try world.call("GET", `/api/v1/operator/identity-holds/verifications/${PAYEE_ID}`, undefined, {
+      "x-test-github-id": OPERATOR_ID,
+      authorization: "Bearer forged-token",
+    })
+    try same(bearerAttempt.status, 403)
+
+    const crossOriginWrite = try world.call(
+      "POST",
+      "/api/v1/operator/identity-holds/thresholds",
+      { programme: "ordinary-monthly", thresholdMicro: null, reason: "Disable threshold" },
+      { "x-test-github-id": OPERATOR_ID, origin: "https://evil.example" },
+    )
+    try same(crossOriginWrite.status, 403)
+
+    const missingOriginWrite = try world.call(
+      "POST",
+      "/api/v1/operator/identity-holds/thresholds",
+      { programme: "ordinary-monthly", thresholdMicro: null, reason: "Missing origin" },
+      { "x-test-github-id": OPERATOR_ID },
+    )
+    try same(missingOriginWrite.status, 403)
+
+    const nonJsonWrite = try world.call(
+      "POST",
+      "/api/v1/operator/identity-holds/thresholds",
+      { programme: "ordinary-monthly", thresholdMicro: null, reason: "Non-JSON content-type" },
+      { "x-test-github-id": OPERATOR_ID, origin: "https://slop.test", "content-type": "text/plain" },
+    )
+    try same(nonJsonWrite.status, 403)
+
+    const operatorRead = try world.call("GET", `/api/v1/operator/identity-holds/verifications/${PAYEE_ID}`, undefined, { "x-test-github-id": OPERATOR_ID })
+    try same(operatorRead.status, 200)
+    try same(operatorRead.cache, "private, no-store")
+
+    const operatorDisable = try world.call(
+      "POST",
+      "/api/v1/operator/identity-holds/thresholds",
+      { programme: "ordinary-monthly", thresholdMicro: null, reason: "Keep disabled pending counsel" },
+      { "x-test-github-id": OPERATOR_ID, origin: "https://slop.test" },
+    )
+    try same(operatorDisable.status, 200)
+    try same(operatorDisable.cache, "private, no-store")
+    try same((operatorDisable.body as { readonly thresholdMicro: number | null }).thresholdMicro, null)
+  })
+})
