@@ -1,5 +1,5 @@
 // spec/slopbot/reportingReadiness.md, "The repository-access route answers installation presence and a login's base permission and never returns a token"; spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"
-import { GitHub, NotFound, github } from "@repo/platform/github"
+import { GitHub, NotFound, defaultReadRetry, github } from "@repo/platform/github"
 import { GitHubApp } from "@repo/platform/github/app"
 import type { AccessFacts, GrantedPermission } from "../../gen/slopbot__reportingReadiness.ts"
 
@@ -97,7 +97,7 @@ effect function identityOf(facts: unknown) {
 effect function installationOf(request: AccessRequest) {
   const githubApp = try GitHubApp
   const jwt = Redacted.make(try githubApp.appJwt())
-  provide github({ token: jwt, userAgent }) {
+  provide github({ token: jwt, userAgent, retry: defaultReadRetry }) {
     const app = try GitHub
     const found = app.json(`/repos/${request.owner}/${request.repo}/installation`, Fields, { followRenamed: false }) catch effect (error) => match (error) {
       when NotFound: undefined;
@@ -134,7 +134,7 @@ effect function installationOf(request: AccessRequest) {
 }
 
 effect function installedFacts(request: AccessRequest, installationId: number, token: Redacted.Redacted<string>) {
-  provide github({ token, userAgent }) {
+  provide github({ token, userAgent, retry: defaultReadRetry }) {
     const reads = try GitHub
     const facts = try reads.json(`/repos/${request.owner}/${request.repo}`, Schema.Unknown)
     const fullName = fieldOf(facts, "full_name")

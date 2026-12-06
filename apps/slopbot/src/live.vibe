@@ -5,6 +5,7 @@ import { api } from "./client/index.vibe"
 import { SubmissionFeeItemsLive } from "./fee/items.vibe"
 import { summaryRoutes } from "./feeds/summary.vibe"
 import { importRoutes } from "./import/routes.vibe"
+import { dlqRoutes } from "./jobs/dlq.vibe"
 import { ReportingReadinessLive } from "./readiness/port.vibe"
 import { assessmentRoutes } from "./value/inbox/routes.vibe"
 import { valueQueueRoutes } from "./value/requests/operator.vibe"
@@ -12,6 +13,7 @@ import { valueQueueRoutes } from "./value/requests/operator.vibe"
 export { SlopbotAudienceLive } from "./audience/port.vibe"
 export { SubmissionFeeItemsLive } from "./fee/items.vibe"
 export { historicalValueImport, type HistoricalValueBinding } from "./import/routes.vibe"
+export { listDeadLetters, recordDeadLetter, replayDeadLetter } from "./jobs/dlq.vibe"
 export { ReportingReadinessLive } from "./readiness/port.vibe"
 export { repositoryAccessReader } from "./value/inbox/access.vibe"
 export { readValueQueue, valueQueueAccess } from "./value/requests/operator.vibe"
@@ -19,6 +21,6 @@ export { readValueQueue, valueQueueAccess } from "./value/requests/operator.vibe
 export const slopbot = area({
   name: "slopbot",
   api,
-  routes: Layer.mergeAll(assessmentRoutes, summaryRoutes, importRoutes, valueQueueRoutes),
+  routes: Layer.mergeAll(assessmentRoutes, summaryRoutes, importRoutes, valueQueueRoutes, dlqRoutes),
   provides: Layer.mergeAll(ReportingReadinessLive, SlopbotAudienceLive, SubmissionFeeItemsLive),
 })

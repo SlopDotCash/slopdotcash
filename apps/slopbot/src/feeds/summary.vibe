@@ -23,84 +23,84 @@ schema SummaryRow {
 
 const InstallationIds = Schema.Array(Schema.Number)
 
-const repositorySummary = sql`WITH review_agg AS (
+const repositorySummary = sql`WITH review_ranked AS MATERIALIZED (
+    SELECT repository_id, item_node_id, installation_id, status, review_key, claim_token,
+      COALESCE(completed_at, created_at) AS activity_at,
+      ROW_NUMBER() OVER (PARTITION BY repository_id, item_node_id ORDER BY rowid DESC) AS rn
+    FROM slopbot_reviews
+  ),
+  review_items AS (
     SELECT repository_id, item_node_id,
       MAX(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) AS completed,
       MAX(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed,
-      MAX(rowid) AS latest_rowid
-    FROM slopbot_reviews
+      MAX(CASE WHEN rn = 1 AND status = 'failed' AND EXISTS (
+        SELECT 1 FROM slopbot_budget_blocks b WHERE b.review_key = review_ranked.review_key AND b.claim_token = review_ranked.claim_token
+      ) THEN 1 ELSE 0 END) AS blocked,
+      MAX(CASE WHEN status IN ('completed', 'failed') THEN activity_at END) AS last_review_at
+    FROM review_ranked
     GROUP BY repository_id, item_node_id
   ),
-  listed AS (
-    SELECT DISTINCT repository_id FROM review_agg WHERE completed = 1 OR failed = 1
-  ),
   review_by_repo AS (
-    SELECT r.repository_id,
-      SUM(r.completed) AS items_reviewed,
-      SUM(CASE WHEN r.failed = 1 AND v.status = 'failed' AND EXISTS (
-        SELECT 1 FROM slopbot_budget_blocks b WHERE b.review_key = v.review_key AND b.claim_token = v.claim_token
-      ) THEN 1 ELSE 0 END) AS items_blocked
-    FROM review_agg r
-    JOIN listed l ON l.repository_id = r.repository_id
-    JOIN slopbot_reviews v ON v.rowid = r.latest_rowid
-    GROUP BY r.repository_id
+    SELECT repository_id,
+      SUM(completed) AS items_reviewed,
+      SUM(CASE WHEN failed = 1 AND blocked = 1 THEN 1 ELSE 0 END) AS items_blocked,
+      MAX(last_review_at) AS last_review_at
+    FROM review_items
+    GROUP BY repository_id
+    HAVING SUM(completed) > 0 OR SUM(failed) > 0
+  ),
+  installs AS (
+    SELECT repository_id, json_group_array(installation_id) AS installation_ids
+    FROM (
+      SELECT DISTINCT repository_id, installation_id
+      FROM review_ranked
+      WHERE status IN ('completed', 'failed')
+      ORDER BY repository_id, installation_id
+    )
+    GROUP BY repository_id
   ),
   action_agg AS (
     SELECT a.repository_id, a.item_node_id,
       MAX(CASE WHEN a.action = 'label' THEN 1 ELSE 0 END) AS labeled,
-      MIN(CASE WHEN a.action = 'close' THEN a.created_at END) AS first_close,
-      MAX(CASE WHEN a.action = 'human_reopen' THEN a.created_at END) AS latest_reopen,
-      MAX(CASE WHEN a.action = 'appeal' THEN a.created_at END) AS latest_appeal
+      MIN(CASE WHEN a.action = 'close' THEN julianday(a.created_at) END) AS first_close_jd,
+      MAX(CASE WHEN a.action = 'human_reopen' THEN julianday(a.created_at) END) AS latest_reopen_jd,
+      MAX(CASE WHEN a.action = 'appeal' THEN julianday(a.created_at) END) AS latest_appeal_jd,
+      MAX(CASE WHEN a.action IN ('close', 'human_reopen', 'appeal') AND julianday(a.created_at) IS NULL THEN 1 ELSE 0 END) AS bad_time,
+      MAX(a.created_at) AS last_action_at
     FROM slopbot_actions a
-    JOIN listed l ON l.repository_id = a.repository_id
+    JOIN review_by_repo l ON l.repository_id = a.repository_id
     GROUP BY a.repository_id, a.item_node_id
   ),
   action_by_repo AS (
     SELECT repository_id,
       SUM(labeled) AS items_labeled,
-      SUM(CASE WHEN first_close IS NOT NULL THEN 1 ELSE 0 END) AS items_closed,
-      SUM(CASE WHEN first_close IS NOT NULL AND latest_reopen IS NOT NULL AND julianday(latest_reopen) >= julianday(first_close) THEN 1 ELSE 0 END) AS closures_reopened,
-      SUM(CASE WHEN first_close IS NOT NULL AND latest_appeal IS NOT NULL AND julianday(latest_appeal) >= julianday(first_close) THEN 1 ELSE 0 END) AS closures_appealed,
-      MAX(CASE WHEN (first_close IS NOT NULL AND julianday(first_close) IS NULL)
-        OR (latest_reopen IS NOT NULL AND julianday(latest_reopen) IS NULL)
-        OR (latest_appeal IS NOT NULL AND julianday(latest_appeal) IS NULL) THEN 1 ELSE 0 END) AS bad_time
+      SUM(CASE WHEN first_close_jd IS NOT NULL THEN 1 ELSE 0 END) AS items_closed,
+      SUM(CASE WHEN first_close_jd IS NOT NULL AND latest_reopen_jd IS NOT NULL AND latest_reopen_jd >= first_close_jd THEN 1 ELSE 0 END) AS closures_reopened,
+      SUM(CASE WHEN first_close_jd IS NOT NULL AND latest_appeal_jd IS NOT NULL AND latest_appeal_jd >= first_close_jd THEN 1 ELSE 0 END) AS closures_appealed,
+      MAX(bad_time) AS bad_time,
+      MAX(last_action_at) AS last_action_at
     FROM action_agg
     GROUP BY repository_id
-  ),
-  base AS (
-    SELECT installation_id, repository_id, COALESCE(completed_at, created_at) AS at
-    FROM slopbot_reviews WHERE status IN ('completed', 'failed')
-  ),
-  installs AS (
-    SELECT repository_id, json_group_array(installation_id) AS installation_ids
-    FROM (SELECT DISTINCT repository_id, installation_id FROM base ORDER BY repository_id, installation_id)
-    GROUP BY repository_id
-  ),
-  last_action AS (
-    SELECT a.repository_id, MAX(a.created_at) AS at
-    FROM slopbot_actions a
-    JOIN listed l ON l.repository_id = a.repository_id
-    GROUP BY a.repository_id
-  ),
-  last_review AS (
-    SELECT repository_id, MAX(at) AS at FROM base GROUP BY repository_id
   )
-  SELECT r.repository_id,
+  SELECT rv.repository_id,
     i.installation_ids,
-    COALESCE(rv.items_reviewed, 0) AS items_reviewed,
-    COALESCE(rv.items_blocked, 0) AS items_blocked,
+    rv.items_reviewed,
+    rv.items_blocked,
     COALESCE(ac.items_labeled, 0) AS items_labeled,
     COALESCE(ac.items_closed, 0) AS items_closed,
     COALESCE(ac.closures_reopened, 0) AS closures_reopened,
     COALESCE(ac.closures_appealed, 0) AS closures_appealed,
     COALESCE(ac.bad_time, 0) AS bad_time,
-    MAX(r.at, COALESCE(la.at, '')) AS last_activity_at
-  FROM last_review r
-  JOIN installs i ON i.repository_id = r.repository_id
-  LEFT JOIN review_by_repo rv ON rv.repository_id = r.repository_id
-  LEFT JOIN action_by_repo ac ON ac.repository_id = r.repository_id
-  LEFT JOIN last_action la ON la.repository_id = r.repository_id
-  ORDER BY r.repository_id`
+    CASE
+      WHEN ac.last_action_at IS NULL THEN rv.last_review_at
+      WHEN rv.last_review_at IS NULL THEN ac.last_action_at
+      WHEN julianday(ac.last_action_at) > julianday(rv.last_review_at) THEN ac.last_action_at
+      ELSE rv.last_review_at
+    END AS last_activity_at
+  FROM review_by_repo rv
+  JOIN installs i ON i.repository_id = rv.repository_id
+  LEFT JOIN action_by_repo ac ON ac.repository_id = rv.repository_id
+  ORDER BY rv.repository_id`
 
 effect function repositories() {
   const listed = try rows(SummaryRow, repositorySummary)

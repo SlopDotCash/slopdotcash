@@ -1,6 +1,6 @@
 // spec/slopbot/installation.md, "Every Slopbot effect requires an active installation"; spec/slopbot/reportingReadiness.md, "The repository-access route answers installation presence and a login's base permission and never returns a token"
 import { base64url, rs256Sign, utf8 } from "../crypto.vibe"
-import { type Exchange, type GitHub, decoded, defaultTimeoutMs, exchanged, githubApi, githubJson, githubWith, manualRedirects, parsed } from "./client.vibe"
+import { type Exchange, type GitHub, type RetryOptions, decoded, defaultReadRetry, defaultTimeoutMs, exchanged, githubApi, githubJson, githubWith, manualRedirects, parsed } from "./client.vibe"
 import { type GitHubFailure, GitHubMalformed, GitHubUnavailable } from "./errors.vibe"
 
 const jwtBackdateSeconds = 60
@@ -27,6 +27,7 @@ export interface AppOptions {
   readonly userAgent?: string
   readonly timeoutMs?: number
   readonly refreshBeforeMillis?: number
+  readonly retry?: RetryOptions
 }
 
 export service GitHubApp {
@@ -70,8 +71,9 @@ export function githubApp(options: AppOptions): Layer.Layer<GitHubApp, never, Ht
     const userAgent = options.userAgent ?? "slop.cash"
     const timeoutMs = options.timeoutMs ?? defaultTimeoutMs
     const refreshBeforeMillis = options.refreshBeforeMillis ?? defaultRefreshBeforeMillis
+    const retry = options.retry ?? defaultReadRetry
     const client = try HttpClient.HttpClient
-    const exchange: Exchange = { client: manualRedirects(client), authority, userAgent, timeoutMs }
+    const exchange: Exchange = { client: manualRedirects(client), authority, userAgent, timeoutMs, retry }
     const cache = new Map<string, Cached>()
 
     effect function appJwt() {
@@ -122,6 +124,7 @@ export function githubApp(options: AppOptions): Layer.Layer<GitHubApp, never, Ht
         credential: installationToken(installationId, scope),
         userAgent,
         timeoutMs,
+        retry,
       }),
     }
   })

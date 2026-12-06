@@ -1,7 +1,7 @@
 // spec/slopbot/submissionFeeGate.md, "Only a live fee with a published contract asks, and only a new outside pull request of a project with the setting on"; spec/slopbot/submissionFeeGate.md, "An ask that stops applying is taken back and its unpaid item removed"
 import { keepFeeLabel } from "@repo/backend/client"
 import { isoAt, millisOf } from "@repo/platform/clock"
-import { D1, allChunked, first, list, rows, sql } from "@repo/platform/d1"
+import { D1, type Statement, allChunked, first, list, rows, sql } from "@repo/platform/d1"
 import { GitHub } from "@repo/platform/github"
 import { GitHubApp } from "@repo/platform/github/app"
 import { RegistryManifests } from "@repo/ports/backend"
@@ -214,28 +214,37 @@ effect function readCovers(nowMillis: number, at: string) {
     JOIN standing_deposits d ON d.id = c.deposit_id
     WHERE d.outcome IS NULL AND c.state IN ('watch', 'pending', 'clear') AND c.next_check_at IS NOT NULL AND c.next_check_at <= ${at}
     ORDER BY c.updated_at, c.next_check_at LIMIT ${standingCoverBatch}`)
-  let read = 0
-  for (const cover of due) {
-    const found = try readCoverPull(cover, nowMillis)
-    if (found === undefined) {
-      try (try D1).run(sql`UPDATE standing_deposit_covers SET updated_at = ${at} WHERE repository_id = ${cover.repository_id} AND pull_number = ${cover.pull_number}`)
-      continue
-    }
-    const reading = coverReading(cover, found.pull, nowMillis, found.keepMarkedAt)
-    if (reading.unreadableTime !== null) {
-      try Effect.logWarning("slopbot standing cover unreadable time", {
-        depositId: cover.deposit_id,
-        repositoryId: cover.repository_id,
-        pullNumber: cover.pull_number,
-        field: reading.unreadableTime,
-      })
-    }
-    try (try D1).run(sql`UPDATE standing_deposit_covers
-      SET state = ${reading.state}, pr_open = ${reading.prOpen}, strike_seen_at = ${reading.strikeSeenAt}, next_check_at = ${reading.nextCheckAt}, updated_at = ${at}
-      WHERE repository_id = ${cover.repository_id} AND pull_number = ${cover.pull_number} AND state = ${cover.state}`)
-    read += 1
-  }
-  return read
+  if (due.length === 0) return 0
+  const checked = try Effect.forEach(
+    due,
+    (cover) => effect {
+      const found = try readCoverPull(cover, nowMillis)
+      if (found === undefined) {
+        return {
+          read: 0,
+          statement: sql`UPDATE standing_deposit_covers SET updated_at = ${at} WHERE repository_id = ${cover.repository_id} AND pull_number = ${cover.pull_number}`,
+        }
+      }
+      const reading = coverReading(cover, found.pull, nowMillis, found.keepMarkedAt)
+      if (reading.unreadableTime !== null) {
+        try Effect.logWarning("slopbot standing cover unreadable time", {
+          depositId: cover.deposit_id,
+          repositoryId: cover.repository_id,
+          pullNumber: cover.pull_number,
+          field: reading.unreadableTime,
+        })
+      }
+      return {
+        read: 1,
+        statement: sql`UPDATE standing_deposit_covers
+          SET state = ${reading.state}, pr_open = ${reading.prOpen}, strike_seen_at = ${reading.strikeSeenAt}, next_check_at = ${reading.nextCheckAt}, updated_at = ${at}
+          WHERE repository_id = ${cover.repository_id} AND pull_number = ${cover.pull_number} AND state = ${cover.state}`,
+      }
+    },
+    { concurrency: 4 },
+  )
+  try (try D1).batch(checked.map((entry) => entry.statement))
+  return checked.reduce((total, entry) => total + entry.read, 0)
 }
 
 effect function decideDeposits(nowMillis: number, at: string) {
@@ -274,7 +283,7 @@ effect function decideDeposits(nowMillis: number, at: string) {
     if (group === undefined) coversByDeposit.set(cover.deposit_id, [cover])
     else group.push(cover)
   }
-  let decided = 0
+  const updates: Statement[] = []
   for (const deposit of deposits) {
     const covers = coversByDeposit.get(deposit.id) ?? []
     const due = standingDepositDue(
@@ -286,12 +295,13 @@ effect function decideDeposits(nowMillis: number, at: string) {
     const strike = due === "kept_due" ? covers.find((cover) => cover.state === "strike") : undefined
     if (due === "kept_due" && strike === undefined) continue
     const reason = due === "kept_due" ? "strike" : standingRefundReason(deposit.paid_at, deposit.withdraw_requested_at)
-    const changes = try (try D1).run(sql`UPDATE standing_deposits
+    updates.push(sql`UPDATE standing_deposits
       SET outcome = ${due}, outcome_reason = ${reason}, outcome_at = ${at}, strike_repository_id = ${strike?.repository_id ?? null}, strike_pull_number = ${strike?.pull_number ?? null}
       WHERE id = ${deposit.id} AND paid_at IS NOT NULL AND outcome IS NULL AND cancelled_at IS NULL`)
-    if (changes === 1) decided += 1
   }
-  return decided
+  if (updates.length === 0) return 0
+  const outcomes = try (try D1).batch(updates)
+  return outcomes.filter((outcome) => outcome.changes === 1).length
 }
 
 export effect function checkStandingDeposits() {
