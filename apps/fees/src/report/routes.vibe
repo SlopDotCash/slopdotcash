@@ -292,8 +292,17 @@ effect function ledger(query: URLSearchParams) {
 
 effect function ledgerHistory(query: URLSearchParams) {
   const window = try ledgerWindow(query)
-  const found = try ledgerRows(try isoAt(window.through), window)
-  return try ledgerPage(found, try ledgerRecords(found), window)
+  const through = try isoAt(window.through)
+  const found = try ledgerRows(through, window)
+  const model = ledgerOf(try ledgerRecords(try ledgerRows(through)), window.through)
+  return {
+    schemaVersion: "1",
+    bought: decimal(model.bought),
+    burned: decimal(model.burned),
+    legs: model.legs.map(legOf).sort(byText((total) => total.network + total.kind + total.token)),
+    ...(try ledgerPage(found, try ledgerRecords(found), window)),
+    balance: try finalizedFeeWalletBalance(),
+  } as const
 }
 
 effect function administrator(githubId: string) {
