@@ -779,6 +779,7 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     try promise(() => robinhood.rpc("anvil_setBalance", [wallet, word(10n ** 19n)]))
     const fee = 100n * 10n ** 18n
     const halfOfFee = 50n * 10n ** 18n
+    const deadBefore = try slopOf(robinhood, burnAddress as Address)
     try stored(robinhood, slop, slotOf(wallet), fee)
     try instanceOf(world, [], [{ receipt: `g${excessBurnGeneration}-slop-1`, amount: fee, chainTime: start + hour }])
     try journaledBurn(world, runId, halfOfFee, 1)
@@ -789,7 +790,7 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     try same({
       landed: [recorded(landed), whole(landed.state.burned), whole(landed.state.burnCommitted), whole(contributorShare(landed.state)), whole(treasuryHeld(landed.state)), landed.state.burn.phase, landed.state.burnsEnded],
       loaded: [whole(loaded.state.burnCommitted), whole(contributorShare(loaded.state)), whole(treasuryHeld(loaded.state))],
-      dead: (try slopOf(robinhood, burnAddress as Address)).toString(),
+      dead: ((try slopOf(robinhood, burnAddress as Address)) - deadBefore).toString(),
     }, {
       landed: [["beginRun", "settleBurn"], halfOfFee.toString(), halfOfFee.toString(), "0", (75n * 10n ** 18n).toString(), "Finalized", true],
       loaded: [halfOfFee.toString(), "0", (75n * 10n ** 18n).toString()],
