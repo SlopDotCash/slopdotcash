@@ -1787,7 +1787,7 @@
     },
     {
       "path": "spec/backend/index.md",
-      "sha256": "5086e9d086cbb660a3e895820e76519799fd29c7e4b33ce6a39a6592e633c376",
+      "sha256": "2238e8fb1d73c0dbdebc78e3ec931884c068f16ef298c003035781349574961d",
       "module": "backend",
       "stories": [],
       "rules": [],
@@ -1916,6 +1916,14 @@
         {
           "target": "./walletSignIn.md",
           "line": 37
+        },
+        {
+          "target": "./sponsorProgrammes.md",
+          "line": 38
+        },
+        {
+          "target": "./recruitingOptIn.md",
+          "line": 39
         }
       ]
     },
@@ -3364,6 +3372,82 @@
       ]
     },
     {
+      "path": "spec/backend/recruitingOptIn.md",
+      "sha256": "852d429ddd06b0f3aa9b9541e7d0ea02d8b21b97dee4e7bd39dea4db466ef366",
+      "module": "backend__recruitingOptIn",
+      "stories": [
+        {
+          "heading": "Story: Manage recruiting opt-in on account settings",
+          "line": 9
+        },
+        {
+          "heading": "Story: Request an employer introduction strictly via Slop Inbox",
+          "line": 102
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Manage recruiting opt-in on account settings / Recruiting opt-in starts off by default and never exposes a member's email",
+          "line": 15,
+          "definitions": [
+            "SecretEmail",
+            "RecruitingActor",
+            "RecruitingProfile",
+            "recruitingDisclosure",
+            "maxLanguages",
+            "maxProjects",
+            "minMessageLength",
+            "maxMessageLength",
+            "initial",
+            "listedInDirectory",
+            "matchesDirectoryFilter",
+            "canEnableOptIn",
+            "enableOptIn",
+            "canDisableOptIn",
+            "disableOptIn",
+            "canCloseAccount",
+            "closeAccount",
+            "canRecordMemberEmail",
+            "recordMemberEmail",
+            "alwaysZeroEmailsAndBoundedMetadata",
+            "alwaysClosedNeverOptedInOrListed",
+            "alwaysOptedOutNeverListed",
+            "stepAuditMonotonic",
+            "lawInitialIsOff",
+            "lawFilterRequiresListed",
+            "lawEmployerCannotToggleOptIn",
+            "sometimesOptedInAndListed",
+            "sometimesTurnedOffAfterOptIn"
+          ]
+        },
+        {
+          "heading": "Story: Request an employer introduction strictly via Slop Inbox / Introductions reach only opted-in open contributors through Slop Inbox with zero emails",
+          "line": 108,
+          "definitions": [
+            "mayReceiveIntro",
+            "canRequestIntroduction",
+            "requestIntroduction",
+            "stepIntroOnlyWhenOptedIn",
+            "lawSelfIntroRefused",
+            "lawOptedOutRefusesIntro",
+            "sometimesIntroDeliveredViaInbox",
+            "languagesValues",
+            "projectsValues",
+            "languageValues",
+            "projectValues",
+            "requesterIdValues",
+            "emailValues",
+            "byValues",
+            "eval_witness_sometimesOptedInAndListed",
+            "eval_witness_sometimesIntroDeliveredViaInbox",
+            "eval_witness_sometimesTurnedOffAfterOptIn"
+          ]
+        }
+      ],
+      "imports": [],
+      "references": []
+    },
+    {
       "path": "spec/backend/referralCodes.md",
       "sha256": "36d8d8fbe96a01e73c8c9478b332da8452d0c8e4e5a7f0fa7da4b8fcb9ec5098",
       "module": "backend__referralCodes",
@@ -3709,6 +3793,92 @@
         {
           "target": "./projects.md",
           "line": 4
+        }
+      ]
+    },
+    {
+      "path": "spec/backend/sponsorProgrammes.md",
+      "sha256": "b386d497bd1a30c685beb606e70c1389afe03aaa76bac226a9df4b37797b8c2b",
+      "module": "backend__sponsorProgrammes",
+      "stories": [
+        {
+          "heading": "Story: Set up and fund a sponsor programme under recorded rules",
+          "line": 12
+        },
+        {
+          "heading": "Story: Reallocate or refund unspent funds when a project falls out of rotation",
+          "line": 177
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Set up and fund a sponsor programme under recorded rules / A programme binds its sponsor, project, months, fee rate, rules digest, and signed terms",
+          "line": 19,
+          "definitions": [
+            "SponsorActor",
+            "IntentKind",
+            "ProgrammeStatus",
+            "SponsorProgramme",
+            "sponsorFeeBasisPoints",
+            "minProgrammeMonths",
+            "maxProgrammeMonths",
+            "initial",
+            "availableBalance",
+            "unreservedBalance",
+            "programmeStatus",
+            "monthsValid",
+            "canDeposit",
+            "deposit",
+            "canRecordMonthlyPayout",
+            "recordMonthlyPayout",
+            "alwaysTermsAndRulesImmutable",
+            "alwaysNonNegativeCounters",
+            "alwaysBalanceConserved",
+            "stepReceiptsMonotonic",
+            "sometimesPayoutRecorded"
+          ]
+        },
+        {
+          "heading": "Story: Set up and fund a sponsor programme under recorded rules / The project owner can never withdraw or redirect a sponsor's balance",
+          "line": 106,
+          "definitions": [
+            "canObserveRotation",
+            "observeRotation",
+            "canRequestReallocate",
+            "requestReallocate",
+            "canRequestRefund",
+            "requestRefund",
+            "canCancelIntent",
+            "cancelIntent",
+            "canExecuteIntent",
+            "executeIntent",
+            "lawOwnerNeverWithdraws"
+          ]
+        },
+        {
+          "heading": "Story: Reallocate or refund unspent funds when a project falls out of rotation / Only an out-of-rotation project unlocks a sponsor reallocation or refund intent",
+          "line": 183,
+          "definitions": [
+            "alwaysPendingIntentWellFormed",
+            "stepIntentRequiresOutOfRotation",
+            "sometimesReallocatedOutOfRotation",
+            "sometimesRefundedOutOfRotation",
+            "sometimesIntentCancelled",
+            "amountValues",
+            "targetProjectValues",
+            "byValues",
+            "eval_witness_sometimesPayoutRecorded",
+            "eval_witness_sometimesReallocatedOutOfRotation",
+            "eval_witness_sometimesRefundedOutOfRotation",
+            "eval_witness_sometimesIntentCancelled"
+          ]
+        }
+      ],
+      "imports": [],
+      "references": [
+        {
+          "target": "./backlogRule.md",
+          "line": 9
         }
       ]
     },
