@@ -1769,7 +1769,7 @@
           "spec": "spec/fees/buybackPool.md",
           "rules": [
             "Story: Buy SLOP only within one set of caps and only from receipts",
-            "Story: Burn half of everything acquired, once",
+            "Story: Burn a quarter of everything acquired, once",
             "Story: Credit each proven arrival and each Robinhood share once"
           ]
         },

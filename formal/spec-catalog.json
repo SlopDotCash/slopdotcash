@@ -8531,7 +8531,7 @@
     },
     {
       "path": "spec/fees/buyback.md",
-      "sha256": "6b115bb9ab55287a088308ec964959efe1aab2dba3b17c1d7260cfad32a27cdf",
+      "sha256": "c3fdfdbfb42d738e6120272f10398f94961163ca648613c06b20b5a56491b89d",
       "module": "fees__buyback",
       "stories": [
         {
@@ -8540,7 +8540,7 @@
         },
         {
           "heading": "Story: Bridge the available share through one exact order at a time",
-          "line": 171
+          "line": 170
         },
         {
           "heading": "Story: Continue without counting income, shares or orders twice",
@@ -8584,7 +8584,7 @@
         },
         {
           "heading": "Story: Commit each share of fee income once / The Worker configuration is a published component",
-          "line": 95,
+          "line": 94,
           "definitions": [
             "canPublishWorker",
             "publishWorker",
@@ -8598,7 +8598,7 @@
         },
         {
           "heading": "Story: Commit each share of fee income once / Each evaluation that signs nothing records one outcome, once",
-          "line": 110,
+          "line": 109,
           "definitions": [
             "BridgeRoute",
             "BridgeQuote",
@@ -8619,7 +8619,7 @@
         },
         {
           "heading": "Story: Bridge the available share through one exact order at a time / An EVM order first approves exactly its amount to the pinned bridge",
-          "line": 173,
+          "line": 172,
           "definitions": [
             "BridgeOrder",
             "unreleased",
@@ -8732,7 +8732,6 @@
       ],
       "imports": [
         "settlement__money",
-        "settlement__half",
         "fees__runtime"
       ],
       "references": [
@@ -8750,7 +8749,7 @@
         },
         {
           "target": "./conversion.md",
-          "line": 130
+          "line": 129
         }
       ]
     },
@@ -8827,7 +8826,7 @@
     },
     {
       "path": "spec/fees/buybackPool.md",
-      "sha256": "dd3ff8e5f130a49fba3110cb1177748c5d0976f7fd4017127292922b426a09f1",
+      "sha256": "b096c6b0ebb0110b418e08874605dcd6df383d3ad164d9a26536e20072c9520e",
       "module": "fees__buybackPool",
       "stories": [
         {
@@ -8839,12 +8838,12 @@
           "line": 125
         },
         {
-          "heading": "Story: Burn half of everything acquired, once",
+          "heading": "Story: Burn a quarter of everything acquired, once",
           "line": 258
         },
         {
           "heading": "Story: Keep the pool's totals within their shares",
-          "line": 313
+          "line": 319
         }
       ],
       "rules": [
@@ -8949,12 +8948,14 @@
           ]
         },
         {
-          "heading": "Story: Burn half of everything acquired, once / Half of all acquired SLOP is burned, and a failed burn retries the same share",
+          "heading": "Story: Burn a quarter of everything acquired, once / A quarter of all acquired SLOP is burned, the treasury holds the rest as SLOP, and a failed burn retries the same share",
           "line": 260,
           "definitions": [
             "BurnRequest",
             "canReceiveSlopFee",
             "receiveSlopFee",
+            "quarter",
+            "treasuryHeld",
             "burnDue",
             "burnDecision",
             "canDecideBurn",
@@ -8970,7 +8971,7 @@
         },
         {
           "heading": "Story: Keep the pool's totals within their shares / One run cap, one rolling cap and one burn share bound the whole pool",
-          "line": 315,
+          "line": 321,
           "definitions": [
             "alwaysPoolBounded",
             "alwaysBurnBounded",
@@ -8982,7 +8983,7 @@
         },
         {
           "heading": "Story: Keep the pool's totals within their shares / Simulation samples exercise matching, refused and failed evidence",
-          "line": 345,
+          "line": 356,
           "definitions": [
             "nowValues",
             "arrivalValues",
@@ -28727,7 +28728,7 @@
     },
     {
       "path": "spec/settlement/half.md",
-      "sha256": "295d7fe379d149205880a3f738a5c8628ba17fadb0f90fb791bdd943256ed521",
+      "sha256": "2b731208a03b6c620ec432667259310630aa340d9765c1a18bc557abf31c2111",
       "module": "settlement__half",
       "stories": [
         {
@@ -28745,6 +28746,7 @@
             "half",
             "lawHalfValid",
             "lawHalfOrder",
+            "lawHalfAtMost",
             "largerValues",
             "amountValues"
           ]

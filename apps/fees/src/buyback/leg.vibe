@@ -43,7 +43,7 @@ import { boundedSend, entitlement, fromAmount, remainingBudget, roundedDivision 
 
 const orderCeilingMicro = 1_000_000_000n
 const windowCeilingMicro = 5_000_000_000n
-const shareCeilingBps = 5_000n
+const shareCeilingBps = 10_000n
 
 export interface LegSettings {
   readonly runId: string
