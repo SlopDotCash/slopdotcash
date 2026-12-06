@@ -206,7 +206,7 @@ function continuationPage(entries: ReadonlyArray<Listed>, cursor: Cursor | null)
 }
 
 effect function storageUnreadable(error: unknown) {
-  try Effect.logError(JSON.stringify({ event: "assessment_queue_storage_failed", ...failureOf(error) }))
+  try Effect.logError(JSON.stringify({ event: "assessment_queue_storage_failed", failure: failureOf(error).failure }))
   return undefined
 }
 
