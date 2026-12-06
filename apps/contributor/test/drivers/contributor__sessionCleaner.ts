@@ -37,7 +37,7 @@ for (const args of [["init", "-q"], ["add", "src/app.js"]]) {
   if (ran.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${ran.stderr.toString("utf8")}`);
 }
 
-const licence = (licensed: boolean) => async () => Response.json({ license: { spdx_id: licensed ? "MIT" : "NOASSERTION" } });
+const licence = (licensed: boolean) => () => Promise.resolve(Response.json({ license: { spdx_id: licensed ? "MIT" : "NOASSERTION" } }));
 
 const recorded = (event: Classify): ReaderEvent => {
   const named = event.outside ? `\n${outside}` : "";
@@ -93,8 +93,9 @@ export const driver: Driver & AsyncDisposable = {
     return "accepted";
   },
   observe: () => state ?? { licensed: false, tracked: false, nameOnly: false, inside: false, outside: false, outcome: "CleanPending" },
-  [Symbol.asyncDispose]: async () => {
+  [Symbol.asyncDispose]: () => {
     rmSync(root, { recursive: true, force: true });
+    return Promise.resolve();
   },
 };
 
