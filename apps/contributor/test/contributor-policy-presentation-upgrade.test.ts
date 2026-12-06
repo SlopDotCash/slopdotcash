@@ -52,4 +52,32 @@ describe("trustedArtifacts presentation upgrade", () => {
       { url: videoUrl, presentation: "video", expectedKind: "video" },
     ]);
   });
+
+  it("classifies reference-style embedded images in domain-artifacts by media presentation", () => {
+    const body = [
+      "<!-- evidence-row:domain-artifacts -->",
+      "OCR review screenshot:",
+      "![OCR screenshot][shot]",
+      "[raw log][log]",
+      "",
+      `[shot]: ${imageUrl}`,
+      `[log]: ${videoUrl}`,
+    ].join("\n");
+
+    const planned = planArtifacts({
+      body,
+      rows: [{ id: "domain-artifacts", label: "Domain artifacts" }],
+      uploadsOnly: false,
+      repositories: ["SlopDotCash/slopdotcash"],
+    });
+
+    expect(planned.references.map((reference) => ({ url: reference.url, presentation: reference.presentation, expectedKind: reference.expectedKind }))).toEqual([
+      { url: imageUrl, presentation: "image", expectedKind: "image" },
+      { url: videoUrl, presentation: "link", expectedKind: "document" },
+    ]);
+  });
+
+  it("ignores reference-style images without a definition", () => {
+    expect(trustedArtifacts("![OCR screenshot][missing]", [])).toEqual([]);
+  });
 });
