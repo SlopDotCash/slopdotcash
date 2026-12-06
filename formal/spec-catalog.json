@@ -7890,7 +7890,7 @@
     },
     {
       "path": "spec/contributor/traceServer.md",
-      "sha256": "b2cda0a26c8f530a1f07594aa6d9d709240c2baab6bbb93f7ad96b9f9ca19f89",
+      "sha256": "53555060847a2f3a97cc9be7ca60c1125ea9da0c2b564b7a35a9025c5d678914",
       "module": "contributor__traceServer",
       "stories": [
         {

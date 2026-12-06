@@ -423,7 +423,7 @@ Slopbot's verified GitHub webhook delivery of a `pull_request` `closed` or
 `reopened` action is the only writer, through the server runtime. It records
 what GitHub says: merged, with the merge time and merge commit; closed
 without merge, with the close time; or reopened, with the update time. The
-record goes to `trace_pull_request_outcomes` (migration `0226`) on every run
+record goes to `trace_pull_request_outcomes` (migration `0228`) on every run
 of the pull request's author whose agent `pull_request_opened` event names
 that exact pull request node, append-only and idempotent per run, node,
 outcome and time. It is not a progress event: it usually arrives after
