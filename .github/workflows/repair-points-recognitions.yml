@@ -1,0 +1,105 @@
+name: Repair the production Points recognition checkpoint
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Preview the exact repair or apply it to the production checkpoint
+        type: choice
+        options: [preview, apply]
+        default: preview
+        required: true
+      checkpoint_sha256:
+        description: Exact canonical journal digest of the expected D1 checkpoint
+        type: string
+        required: true
+      projection_sha256:
+        description: Exact canonical journal digest of the published Points projection
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: >-
+    ${{ github.repository == 'SlopDotCash/slopdotcash' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor_id == '18633264' &&
+      github.triggering_actor == 'lalalune' &&
+      'slop-production-data' || format('slop-points-repair-rejected-{0}', github.run_id) }}
+  cancel-in-progress: false
+
+env:
+  CI: "true"
+  TURBO_TELEMETRY_DISABLED: "1"
+  TURBO_CACHE: "local:rw"
+
+jobs:
+  repair:
+    name: Verify the live projection and repair the checkpoint
+    if: >-
+      github.repository == 'SlopDotCash/slopdotcash' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor_id == '18633264' &&
+      github.triggering_actor == 'lalalune'
+    environment: slop-production
+    concurrency:
+      group: slop-production
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Validate the repair request
+        env:
+          MODE: ${{ inputs.mode }}
+          CHECKPOINT_SHA256: ${{ inputs.checkpoint_sha256 }}
+          PROJECTION_SHA256: ${{ inputs.projection_sha256 }}
+        run: |
+          set -euo pipefail
+          case "$MODE" in
+            preview|apply) ;;
+            *) echo '::error::Select preview or apply.'; exit 1 ;;
+          esac
+          if ! [[ "$CHECKPOINT_SHA256" =~ ^[a-f0-9]{64}$ && "$PROJECTION_SHA256" =~ ^[a-f0-9]{64}$ ]]; then
+            echo '::error::Both journal digests must be lowercase SHA-256 values.'
+            exit 1
+          fi
+      - name: Checkout the dispatched main commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          job: repair-points-recognitions
+          verification: "false"
+          publication: "true"
+      - name: Reject known production dependency vulnerabilities
+        run: pnpm audit --prod
+      - name: Build the pinned Points application
+        run: pnpm all build --filter=@repo/points
+      - name: Verify that the checkout is still current main
+        run: |
+          set -euo pipefail
+          checked_out_sha="$(git rev-parse HEAD)"
+          live_main="$(git ls-remote --exit-code --refs https://github.com/SlopDotCash/slopdotcash.git refs/heads/main)"
+          expected_main="$(printf '%s\trefs/heads/main' "$GITHUB_SHA")"
+          if [[ "$checked_out_sha" != "$GITHUB_SHA" || "$live_main" != "$expected_main" ]]; then
+            echo '::error::The dispatched commit no longer matches the current main checkout.'
+            exit 1
+          fi
+      - name: Run the exact checkpoint repair
+        env:
+          MODE: ${{ inputs.mode }}
+          CHECKPOINT_SHA256: ${{ inputs.checkpoint_sha256 }}
+          PROJECTION_SHA256: ${{ inputs.projection_sha256 }}
+          PUBLIC_DATA_TOKEN: ${{ secrets.PUBLIC_DATA_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ inputs.mode == 'apply' && secrets.CLOUDFLARE_ACCOUNT_ID || '' }}
+          CLOUDFLARE_API_TOKEN: ${{ inputs.mode == 'apply' && secrets.CLOUDFLARE_API_TOKEN || '' }}
+        run: |
+          set -euo pipefail
+          node apps/points/dist/programs/main.js journal repair-recognitions \
+            "$MODE" "$CHECKPOINT_SHA256" "$PROJECTION_SHA256"
