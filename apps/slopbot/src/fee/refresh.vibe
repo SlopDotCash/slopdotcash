@@ -10,7 +10,7 @@ import { scopeAllows } from "../publish/scope.vibe"
 import { observe } from "../scope/facts.vibe"
 import { type CommentFacts, type FeeOutcomeNote, feeNeededComment, feePaidComment } from "./comments.ts"
 import { type FeePullRead, type FeeTarget, feePullOf, publishedWays, readFeePull, releaseFee, scopedOf, stepped, storedFeeSetting, waysAt, writeFeeComment } from "./gate.vibe"
-import { itemByPull, setDueOutcome, slopbotCloseAppeal } from "./items.vibe"
+import { itemByPull, reopenKeptOnMerge, setDueOutcome, slopbotCloseAppeal } from "./items.vibe"
 import { type GateRow, SubmissionFeeMode, askLeaseMillis, claimCheck, feeNeededLabel, feeNeededReason, feePaidLabel, gateModel, gateRow, keepGate, secondsOf } from "./store.vibe"
 import { ensureKeepLabel, wantedLink } from "./wanted.vibe"
 
@@ -115,7 +115,10 @@ effect function paid(checked: Checked) {
   }
   let reason: string = item.outcome ?? "fee-paid"
   let nextCheckAt: string | null = null
-  if (item.outcome === null) {
+  let outcome = item.outcome
+  if (outcome === "kept_due" && pull.merged && (try reopenKeptOnMerge(feePullOf(target.pull), at))) outcome = null
+  if (outcome === "kept_due") nextCheckAt = try isoAt(checked.nowMillis + recheckSeconds * 1000)
+  if (outcome === null) {
     pull = try linkedPull(checked)
     const decided = settlementFor(model.feeItem.paidAt, pull, model.now)
     const note = outcomeNoteOf(decided.settlement, model.feeItem.paidAt, pull)

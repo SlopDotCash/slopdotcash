@@ -243,10 +243,14 @@ looks again in a day; closed without a close time, or no payment time,
 look again in a day; open, refund due fourteen days after the payment,
 else look again at the earlier of that time and a day later, so a merge or
 close whose webhook was lost is still seen. When an appeal of Slopbot's
-close is opened or upheld after `kept_due` was written and before any
+close is opened or upheld, or the pull request is merged, after `kept_due` was written and before any
 resolver send is recorded, Slopbot clears `kept_due` back to undecided and
-schedules an immediate recheck (#3193, #3368). The outcome is written only on
-a paid row whose outcome is still empty. A paid item checked while an ask is
+schedules an immediate recheck (#3193, #3368); the recheck decides refund
+due for a merged pull request. A kept fee whose pull request is not merged
+is looked at again a day later, so a merge whose webhook was lost is still
+seen. The outcome is written only on
+a paid row whose outcome is still empty, except that a merged pull request
+turns a kept fee due into refund due before any resolver send is recorded. A paid item checked while an ask is
 in flight looks again after the lease. Only a paid fee, or an ask the fee
 check took back, queues the held review. Refunded and kept are the
 submission-fee Worker's records. The days are the published terms'
@@ -310,13 +314,14 @@ pure def refreshPaid(g: FeeGate, facts: FeeFacts, pull: PullFacts, commentId: in
   val first = g.gate != Paid
   val swap = first and pull.contributorScope
   val decided = if (g.feeItem.settlement == NoSettlement) settlementFor(g.feeItem.paidAt, pull, g.now)
-    else { settlement: g.feeItem.settlement, nextCheckAt: 0 }
+    else if (g.feeItem.settlement == KeptDue and pull.merged) { settlement: RefundDue, nextCheckAt: 0 }
+    else { settlement: g.feeItem.settlement, nextCheckAt: if (g.feeItem.settlement == KeptDue) g.now + recheckSeconds else 0 }
   { ...g, gate: Paid, commentId: commentId, updatedAt: g.now, nextCheckAt: decided.nextCheckAt,
     labelNeeded: if (swap) false else g.labelNeeded, labelPaid: if (swap) true else g.labelPaid,
     reviewsQueued: g.reviewsQueued + (if (first and pull.open and not(pull.draft)) 1 else 0),
     feeItem: { ...g.feeItem, settlement: decided.settlement } }
 pure def canReopenKept(g: FeeGate, pull: PullFacts, sendRecorded: bool): bool =
-  g.gate == Paid and g.feeItem.paid and g.feeItem.settlement == KeptDue and (pull.appealOpen or pull.appealUpheldAt > 0)
+  g.gate == Paid and g.feeItem.paid and g.feeItem.settlement == KeptDue and (pull.appealOpen or pull.appealUpheldAt > 0 or pull.merged)
     and not(sendRecorded)
 pure def reopenKept(g: FeeGate, pull: PullFacts, sendRecorded: bool): FeeGate =
   { ...g, nextCheckAt: g.now, feeItem: { ...g.feeItem, settlement: NoSettlement } }
@@ -337,8 +342,10 @@ pure def stepSlopbotSetsOnlyDueOutcomes(before: FeeGate, via: str, after: FeeGat
   after.feeItem.settlement != before.feeItem.settlement implies
     (via == "observeSettled" or
       (via == "reopenKept" and before.feeItem.paid and before.feeItem.settlement == KeptDue and after.feeItem.settlement == NoSettlement) or
-      (via == "refreshPaid" and before.feeItem.paid and before.feeItem.settlement == NoSettlement and
-        (after.feeItem.settlement == RefundDue or after.feeItem.settlement == KeptDue)))
+      (via == "refreshPaid" and before.feeItem.paid and
+        ((before.feeItem.settlement == NoSettlement and
+          (after.feeItem.settlement == RefundDue or after.feeItem.settlement == KeptDue)) or
+         (before.feeItem.settlement == KeptDue and after.feeItem.settlement == RefundDue))))
 pure def stepOnlyAPaidFeeQueuesTheReview(before: FeeGate, after: FeeGate): bool =
   after.reviewsQueued > before.reviewsQueued implies
     ((after.feeItem.paid and after.gate == Paid) or (after.gate == Released and not(after.feeItem.present)))
@@ -449,7 +456,7 @@ pull request, decides nothing and sets that time a day ahead
 (`recheckSeconds`), so gates that cannot be checked do not take every run
 from the checks that can; a paid gate whose payment was withdrawn keeps the
 claim's time, because its clause above passes over any later one.
-A webhook for a paid pull request with no outcome queues the same check.
+A webhook for a paid pull request with no outcome, or with a kept fee due, queues the same check.
 An unpaid fee never closes a pull request, and a failure of a fee step is
 not a review attempt.
 

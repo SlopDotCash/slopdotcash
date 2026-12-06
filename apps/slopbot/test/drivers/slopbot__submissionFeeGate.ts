@@ -16,7 +16,7 @@ import type { Driver, Options } from "../../gen/slopbot__submissionFeeGate.confo
 import type { Event, FeeFacts, FeeGate, GateState, PullFacts, Settlement } from "../../gen/slopbot__submissionFeeGate.ts";
 import { dispatchFeeChecks } from "../../src/fee/dispatch.vibe";
 import { gateSubmissionFee, storedSettingOf } from "../../src/fee/gate.vibe";
-import { reopenKeptFee } from "../../src/fee/items.vibe";
+import { reopenKeptFee, reopenKeptOnMerge } from "../../src/fee/items.vibe";
 import { refreshSubmissionFee } from "../../src/fee/refresh.vibe";
 import { SubmissionFeeMode, feeNeededLabel, handBackLease, markAsked } from "../../src/fee/store.vibe";
 import { addLabels } from "../../src/publish/labels.vibe";
@@ -367,7 +367,9 @@ async function dispatched(key: string, event: Event): Promise<"accepted" | "refu
       const nodeId = typeof state.report.node_id === "string" ? state.report.node_id : state.fake.world.pull(repo, state.number).nodeId;
       const appealKey = await closeAppeal(state, nodeId, event.pull);
       const send = event.sendRecorded ? await resolverSend(state, state.appealSeq) : undefined;
-      const exit = await run(state, reopenKeptFee(appealKey, iso(state.now)));
+      const exit = event.pull.merged && !event.pull.appealOpen && event.pull.appealUpheldAt <= 0
+        ? await run(state, reopenKeptOnMerge({ repositoryId, pullNumber: state.number }, iso(state.now)))
+        : await run(state, reopenKeptFee(appealKey, iso(state.now)));
       if (send !== undefined) await state.db.prepare("UPDATE submission_fee_sends SET state = 'failed', reason = 'conformance', updated_at = ? WHERE id = ?").bind(iso(state.now), send).run();
       return verdict(exit._tag === "Success" && exit.value === true);
     }
