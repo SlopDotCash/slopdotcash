@@ -244,9 +244,12 @@ function webpMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
   let offset = 12;
   let width = 0;
   let height = 0;
-  let hasImagePayload = false;
+  let hasStillPayload = false;
+  let anmfPayloadBytes = 0;
+  const hasImagePayload = (): boolean => hasStillPayload || anmfPayloadBytes >= 256;
   while (offset + 8 <= bytes.length) {
     const type = ascii(bytes, offset, offset + 4);
+    if (!/^[ -~]{4}$/.test(type)) return null;
     const size = view.getUint32(offset + 4, true);
     const dataStart = offset + 8;
     const dataEnd = dataStart + size;
@@ -260,18 +263,24 @@ function webpMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
       const bits = view.getUint32(dataStart + 1, true);
       width = (bits & 0x3fff) + 1;
       height = ((bits >>> 14) & 0x3fff) + 1;
-      hasImagePayload = available >= 256;
+      hasStillPayload ||= available >= 256;
     } else if (type === "VP8 " && available >= 10 && at(3) === 0x9d && at(4) === 0x01 && at(5) === 0x2a) {
       width = (at(6) | (at(7) << 8)) & 0x3fff;
       height = (at(8) | (at(9) << 8)) & 0x3fff;
-      hasImagePayload = available >= 256;
-    } else if (type === "ANMF" && available >= 256) {
-      hasImagePayload = true;
+      hasStillPayload ||= available >= 256;
+    } else if (type === "ANMF" && available >= 16) {
+      anmfPayloadBytes += available;
     }
-    if (paddedEnd > bytes.length) return !complete && hasImagePayload && usefulImageDimensions(width, height) ? image : null;
+    if (paddedEnd > bytes.length) {
+      return !complete && hasImagePayload() && usefulImageDimensions(width, height) ? image : null;
+    }
     offset = paddedEnd;
   }
-  return offset === bytes.length && hasImagePayload && usefulImageDimensions(width, height) ? image : null;
+  if (offset < bytes.length) {
+    if (complete) return null;
+    if (!/^[ -~]+$/.test(ascii(bytes, offset, Math.min(offset + 4, bytes.length)))) return null;
+  }
+  return hasImagePayload() && usefulImageDimensions(width, height) ? image : null;
 }
 
 interface IsoBox {
