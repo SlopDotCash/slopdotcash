@@ -12,7 +12,7 @@ import { periodOf } from "../../gen/points__periods.effect.vibe"
 import { exclusionsOf, monthWeights, periodOfCycle, projectionOf } from "./weights.vibe"
 
 export schema PayloadRow { readonly payload: string }
-schema CurrentBatchRow { readonly digest: string; readonly generated_at: string }
+schema CurrentBatchRow { readonly digest: string; readonly generated_at: string; readonly revision_count: number }
 schema CoveredRow { readonly covered: number }
 schema HeldRow { readonly pull_request_id: string }
 schema MonthlyReward { readonly rewardStartAt?: string }
@@ -33,7 +33,7 @@ export effect function revisionOf(payload: string) {
 }
 
 export effect function currentPointsBatch() {
-  return try first(CurrentBatchRow, sql`SELECT digest, generated_at FROM points_batches ORDER BY revision_count DESC, generated_at DESC, digest DESC LIMIT 1`)
+  return try first(CurrentBatchRow, sql`SELECT digest, generated_at, revision_count FROM points_batches ORDER BY revision_count DESC, generated_at DESC, digest DESC LIMIT 1`)
 }
 
 effect function firstCountedAt(repository: RegistryRepository, from: string) {
