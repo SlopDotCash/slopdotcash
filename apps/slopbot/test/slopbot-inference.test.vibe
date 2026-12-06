@@ -380,4 +380,30 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
       samples: true,
     })
   })
+
+  it.effect('A paused installation\'s expired claim is skipped inside the run and its pause survives an allowance read with room (spec/slopbot/valueRequests.md, "A run claims for an installation only within its remaining GitHub allowance")', () => effect {
+    const { world, db } = try Journey
+    const ids = ["pause-97", "pause-98"]
+    try batch([sql`DELETE FROM slopbot_installation_allowance WHERE installation_id = 501`, ...ids.flatMap((id, index) => requested(id, 97 + index, `2026-11-12T01:0${index}:00.000Z`))])
+    const mine = (jobs: ReadonlyArray<ValueJob>) => jobs.filter((job) => ids.includes(job.deliveryId))
+    const now = try Clock.currentTimeMillis
+    const reset = Math.floor(now / 1000) + 1800
+    const left = (core: number) => orDie(Effect.try(() => world.github.alterNext("GET /rate_limit", () => reply(200, { resources: { core: { limit: 5000, remaining: core, reset }, graphql: { limit: 5000, remaining: 5000, reset } } }))))
+    try left(5000)
+    const first = mine(try dispatchedValueJobs())
+    try promise(() => db.prepare("UPDATE slopbot_value_processing SET lease_until = '2000-01-01T00:00:00.000Z' WHERE delivery_id = 'pause-98'").run())
+    try batch([sql`INSERT INTO slopbot_installation_allowance (installation_id, observed_at, core_remaining, graphql_remaining, paused_until) VALUES (501, '2026-11-12T01:00:00.000Z', NULL, NULL, '2999-01-01T00:00:00.000Z') ON CONFLICT(installation_id) DO UPDATE SET paused_until = excluded.paused_until`])
+    try left(5000)
+    const whilePaused = mine(try dispatchedValueJobs())
+    const allowance = try (try D1).all(sql`SELECT paused_until FROM slopbot_installation_allowance WHERE installation_id = 501`)
+    try same({
+      first: first.map((job) => job.deliveryId),
+      whilePaused: whilePaused.map((job) => job.deliveryId),
+      paused: allowance[0]?.paused_until === "2999-01-01T00:00:00.000Z",
+    }, {
+      first: ids,
+      whilePaused: [],
+      paused: true,
+    })
+  })
 })
