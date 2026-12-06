@@ -54,6 +54,12 @@ observation. This rejects stale preflight even after reselecting the same URL.
 The keeper still needs reviewed deployment, gas, signer and payment authority
 checks after preflight.
 
+The scheduled Solana keeper may repeat one read on the same endpoint per tick
+after an HTTP 429 with a usable Retry-After delay that fits the remaining time.
+It waits at least the stated delay. A 429 that cannot be retried suspends
+further reads on that endpoint for the tick. Transaction dispatch follows the
+existing signed-attempt rules.
+
 ```quint
 pure def canPreflight(k: KeeperRpc, endpointId: int, selectionId: int): bool =
   k.phase == EndpointResolved and k.endpoint > 0 and endpointId == k.endpoint and selectionId == k.selection

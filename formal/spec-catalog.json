@@ -30545,7 +30545,7 @@
     },
     {
       "path": "spec/settlement/keeperRpc.md",
-      "sha256": "163e49a1435ddd2e3446a020d1a339101ae6ade76a47c526e2ba5a02f01c8393",
+      "sha256": "886fb2a928dd57e8bf679c152f789efcafc02c34c77d972fa8842c2966cff2fc",
       "module": "settlement__keeperRpc",
       "stories": [
         {
@@ -30606,7 +30606,7 @@
     },
     {
       "path": "spec/settlement/keeperScan.md",
-      "sha256": "abb9e02a84d556af4e3083d4df30c1b436fd24d9eb950958043d19c21bbbed49",
+      "sha256": "c0c966fcf327dfc6a36c15ed6fe3a3dfcb7805fd118ca12faab494e257ae5586",
       "module": "settlement__keeperScan",
       "stories": [
         {
@@ -30634,7 +30634,7 @@
         },
         {
           "heading": "Story: Preserve the operation that failed during a keeper run / Returning to scanning requires successful receipt verification and indexing",
-          "line": 65,
+          "line": 68,
           "definitions": [
             "canBeginReceipt",
             "beginReceipt",
@@ -30674,11 +30674,11 @@
       "references": [
         {
           "target": "./keeperRpc.md",
-          "line": 17
+          "line": 20
         },
         {
           "target": "./keeperDiagnostics.md",
-          "line": 71
+          "line": 74
         }
       ]
     },
