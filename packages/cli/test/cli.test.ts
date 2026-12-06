@@ -296,6 +296,7 @@ describe("project CLI", () => {
       ["deploy", "--verify", "--destroy", "--json"],
       ["deploy", "--verify", "--url", "https://example.invalid", "--destroy", "--json"],
       ["deploy", "--verify", "--dry-run", "--json"],
+      ["deploy", "--verify", "--dry-run", "--url", "https://example.invalid", "--json"],
     ]) {
       const recorder = createRecorder();
       expect(
@@ -305,6 +306,25 @@ describe("project CLI", () => {
         ok: false,
         command: "deploy",
         error: "Cannot combine --verify with --dry-run or --destroy.",
+      });
+    }
+
+    for (const [argv, message] of [
+      [["deploy", "--url", "https://example.invalid", "--json"], "--url only takes effect with --verify."],
+      [["deploy", "--destroy", "--url", "https://example.invalid", "--json"], "--url cannot be combined with --destroy or --dry-run."],
+      [["deploy", "--dry-run", "--url", "https://example.invalid", "--json"], "--url cannot be combined with --destroy or --dry-run."],
+      [["deploy", "--dry-run", "--url=", "--json"], "--url must not be empty."],
+      [["deploy", "--verify", "--url=", "--json"], "--url must not be empty."],
+      [["deploy", "--verify", "--url", "   ", "--json"], "--url must not be empty."],
+    ] as const) {
+      const recorder = createRecorder();
+      expect(
+        await runCli({ argv: [...argv], commands, rootDir: templateRoot, cwd: templateRoot, io: recorder.io }),
+      ).toBe(2);
+      expect(parseJson(recorder.out())).toEqual({
+        ok: false,
+        command: "deploy",
+        error: message,
       });
     }
 
