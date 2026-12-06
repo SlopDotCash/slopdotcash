@@ -140,7 +140,10 @@ The current proof inventory binds all 4,945 Slop obligations in 94
 proof-bearing specifications to completed verifier results. The template
 greeting adds one proved obligation. Each receipt is tied to the current
 transitive generated meaning and proof or to the exact complete source
-dependencies. The whole-tree check and legacy-equivalence review remain open.
+dependencies. The unmodified whole-tree `pnpm check` then passed at develop
+`886ed0a8f` in CI run 47605505065: 292 documents, and 29,751 obligations in 370
+units all proved, with no simulated-only exception. The legacy-equivalence review
+remains open.
 [Current proof coverage](validation/full-tree/current-proof-coverage.json) · [Current generation and types](validation/full-tree/current-generation.json)
 
 The registry composition and project closure-consent receipts contain 14
@@ -395,7 +398,7 @@ reporting requirement.
 The structural inventory accounts for all 473 retained models, 5,800 legacy
 actions and 4,962 legacy scenarios. The detailed crosswalks map the reviewed
 subset to exact successor rules and record partial or missing semantics.
-The coverage audit and a newer whole-tree verification are still open.
+The coverage audit is still open; the whole-tree check at `886ed0a8f` is recorded above.
 [Structural inventory](validation/source-coverage/structural-inventory.json) · [Focused crosswalk](validation/source-coverage/focused-crosswalk.json) · [Settlement crosswalk](validation/source-coverage/settlement-crosswalk.json)
 
 ## Additional source refinements
