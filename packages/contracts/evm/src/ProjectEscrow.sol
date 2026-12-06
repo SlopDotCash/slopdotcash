@@ -20,10 +20,12 @@ uint64 constant MIN_BINDING_DELAY = 0;
 uint64 constant MAX_BINDING_DELAY = 30 days;
 
 /// @notice What a vault holds funds for. One owner can hold one vault per project, token and purpose, so
-/// ordinary awards and private bounties never share a balance (owner decision D13).
+/// ordinary awards and private bounties never share a balance (owner decision D13). A SponsoredBounty vault holds
+/// the bounties of a programme that charges its sponsor the security fee on top of each award.
 enum Purpose {
     Ordinary,
-    Bounty
+    Bounty,
+    SponsoredBounty
 }
 
 /// @notice Upgradeable single-project, single-asset, single-purpose escrow for native ETH or a standard ERC-20. Its
@@ -227,9 +229,14 @@ contract ProjectEscrow is Initializable, UUPSUpgradeable {
     event PledgeClosed(uint32 indexed period, uint128 amount, bool reserved);
 
     modifier onlyOwner() {
-        if (msg.sender != owner) revert Unauthorized();
+        requireOwner();
         _;
     }
+
+    function requireOwner() private view {
+        if (msg.sender != owner) revert Unauthorized();
+    }
+
     modifier nonReentrant() {
         if (entered) revert ReentrantCall();
         entered = true;
@@ -522,6 +529,18 @@ contract ProjectEscrow is Initializable, UUPSUpgradeable {
         if (purpose != Purpose.Bounty) revert WrongPurpose();
         if (gross % 4 != 0) revert InvalidInput();
         commit(id, actorId, gross, sourceDigest, EscrowMath.bountyFee(gross));
+    }
+
+    /// @notice Owner-approved private bounty of a sponsored bounty vault: the researcher's principal is the whole
+    /// award, and the vault reserves the award plus sponsoredBountyFee(award) for Slop. Only a sponsored bounty vault
+    /// takes it. The source must be a random opaque commitment, never a digest of a private report.
+    function commitSponsoredBountyAward(bytes32 id, uint64 actorId, uint128 award, bytes32 sourceDigest)
+        external
+        onlyOwner
+    {
+        if (purpose != Purpose.SponsoredBounty) revert WrongPurpose();
+        uint128 fee = EscrowMath.sponsoredBountyFee(award);
+        commit(id, actorId, award + fee, sourceDigest, fee);
     }
 
     /// @notice The owner sets the monthly cap and turns monthly commitments on or off. While they are off,

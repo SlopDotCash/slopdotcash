@@ -49,11 +49,11 @@ const noFactory: Observed = {
   vaultKeys: [], created: false, vault: emptyVault,
 };
 
-const purposes: readonly Purpose[] = ["Ordinary", "Bounty"];
+const purposes: readonly Purpose[] = ["Ordinary", "Bounty", "SponsoredBounty"];
 
 const purposeOf = (code: number): Purpose => {
   const purpose = purposes[code];
-  if (purpose === undefined) throw new Error(`the chain holds purpose ${code}, which is neither Ordinary nor Bounty`);
+  if (purpose === undefined) throw new Error(`the chain holds purpose ${code}, which is not Ordinary, Bounty or SponsoredBounty`);
   return purpose;
 };
 
