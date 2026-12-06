@@ -65,7 +65,7 @@ export async function started(mode = "on", workerScript?: string): Promise<World
   const mf = startWorker({
     script,
     d1: { SLOP_DB: "slop-private" },
-    r2: ["PRIVATE_TRACES"],
+    r2: ["SECURITY_REPORTS"],
     vars: { ADMIN_GITHUB_IDS: "801", PROJECT_MODERATOR_GITHUB_IDS: "801", SLOP_PRIVATE_INTAKE_MODE: mode, BANNED_GITHUB_IDS: banned },
   });
   const failed = (await migrate(mf, "SLOP_DB", migrationsDir)).find((applied) => applied.error !== undefined);
@@ -79,7 +79,7 @@ export async function started(mode = "on", workerScript?: string): Promise<World
   ]);
   const published = db.prepare("INSERT INTO project_revisions(project_id,revision,manifest,manifest_sha256,reason,created_at) VALUES(?,?,?,?,?,?)").bind("intake-fixture", 2, manifest("intake-fixture", bounty({ amount: { ...usdc, grossMinor: "2000000" } })), "b".repeat(64), "Published after the receipts", later);
   await db.batch([...seeded, published]);
-  return { db, reports: await storage(mf, "PRIVATE_TRACES"), mf, workerScript: script };
+  return { db, reports: await storage(mf, "SECURITY_REPORTS"), mf, workerScript: script };
 }
 
 const sessions = new WeakMap<World, Map<string, string>>();

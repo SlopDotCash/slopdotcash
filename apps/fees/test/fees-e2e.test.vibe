@@ -561,7 +561,7 @@ const SiteLive = Layer.unwrap(effect {
     script,
     origin: "https://slop.test",
     d1: { SLOP_DB: "slop-private" },
-    r2: ["PRIVATE_TRACES", "VETTING_EVIDENCE"],
+    r2: ["PRIVATE_TRACES", "SECURITY_REPORTS", "VETTING_EVIDENCE"],
     vars: { ADMIN_GITHUB_IDS: administrator, PROJECT_MODERATOR_GITHUB_IDS: "", SLOP_ENVIRONMENT: "staging", PUBLIC_SITE_URL: "https://slop.cash", PAYMENT_NETWORKS: "[]" },
     services: Object.fromEntries(["ASSETS", "SLOP_IDENTITY", "SLOP_NOTIFY", "SLOPBOT", "VETTING_SANDBOX"].map((binding) => [binding, () => new Response(null, { status: 404 })])),
   })

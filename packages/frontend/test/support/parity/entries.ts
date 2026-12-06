@@ -54,7 +54,7 @@ export const successors: Readonly<Record<OldEntry, Successor>> = {
     origin: "https://slop.cash",
     bindings: {
       d1: { SLOP_DB: "slop-private" },
-      r2: ["PRIVATE_TRACES", "VETTING_EVIDENCE"],
+      r2: ["PRIVATE_TRACES", "SECURITY_REPORTS", "VETTING_EVIDENCE"],
       vars: { ...roles, SLOP_ENVIRONMENT: "production", PUBLIC_SITE_URL: "https://slop.cash", PAYMENT_NETWORKS: "[]", TRACE_AUTH_SECRET: "parity-trace-secret-of-at-least-forty-characters", POINTS_PROTECTION_TOKEN: parityPointsProtectionToken },
     },
     services: ["SLOP_IDENTITY", "SLOP_NOTIFY", "SLOPBOT", "VETTING_SANDBOX"],
