@@ -61,6 +61,11 @@ schema DailyCount {
   n: number
 }
 
+schema TotalsRow {
+  received: number
+  projects: number
+}
+
 schema RoutingCursor {
   start: number
 }
@@ -164,6 +169,14 @@ export effect function readSecurityQueue() {
   return [...projects.values()].sort((left, right) => (left.projectId < right.projectId ? -1 : left.projectId > right.projectId ? 1 : 0))
 }
 
+// Every verified report ever received, and the projects they reached: totals the operator's
+// social agent may quote (operator decision, 6 December 2026). Never a decided or open count.
+effect function receivedTotals() {
+  const row = try first(TotalsRow, sql`SELECT COUNT(*) AS received, COUNT(DISTINCT project_id) AS projects
+    FROM security_cases WHERE submission_state = 'verified'`)
+  return { received: row?.received ?? 0, projects: row?.projects ?? 0 }
+}
+
 effect function utcDayStart(nowMs: number) {
   return `${(try isoAt(nowMs)).slice(0, 10)}T00:00:00.000Z`
 }
@@ -258,7 +271,8 @@ effect function answer() {
   if (!(try (try SecurityQueueAccess).authorized(request.headers.authorization))) return json({ error: "not_found" }, 404)
   if (request.method === "GET" || request.method === "HEAD") {
     const projects = try readSecurityQueue()
-    return json({ schema: SECURITY_QUEUE_SCHEMA, generatedAt: try isoNow(), projects }, 200, cacheHeaders)
+    const totals = try receivedTotals()
+    return json({ schema: SECURITY_QUEUE_SCHEMA, generatedAt: try isoNow(), projects, totals }, 200, cacheHeaders)
   }
   if (request.method === "POST") {
     importGithubReports() catch effect (error) => {

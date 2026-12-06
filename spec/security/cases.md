@@ -615,6 +615,12 @@ pure val eval_witness_sometimesInformationProvided = (
 > report to reach the owner's Inbox, analysis and reminders, so that filing
 > on GitHub instead of slop.cash does not leave it unseen.
 
+The keyed queue read also answers `totals`: how many verified reports were
+ever received and how many projects they reached (`receivedTotals` in
+`apps/security/src/operator/queue.vibe`, operator decision of 6 December
+2026), so the operator's social agent can quote them. It never reports a
+decided or open count there.
+
 ### The queue job imports GitHub reports of active security programs only, five programs a run
 
 Each run of the keyed security queue job ([screening](./screening.md),

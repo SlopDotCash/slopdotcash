@@ -248,7 +248,7 @@ layer(Started, { excludeTestServices: true, timeout: "120 seconds" })("security 
     const createdAt = new Date(parity.clock.now()).toISOString()
     parity.clock.set(parity.clock.now() + 8 * day)
     const queue = try call(parity, "GET", "/api/v1/operator/security-queue", { bearer: operatorToken })
-    const queueBody = queue.body as { readonly schema: string; readonly projects: ReadonlyArray<{ readonly projectId: string; readonly open: number; readonly analysisFailed: number; readonly undecidedOver7Days: number }> }
+    const queueBody = queue.body as { readonly schema: string; readonly projects: ReadonlyArray<{ readonly projectId: string; readonly open: number; readonly analysisFailed: number; readonly undecidedOver7Days: number }>; readonly totals?: { readonly received: number; readonly projects: number } }
     const retryPost = try call(parity, "POST", "/api/v1/operator/security-queue", { bearer: operatorToken })
     const retryBody = retryPost.body as { readonly ran: boolean; readonly work?: string; readonly state?: string; readonly remainingEligible?: number }
     const repeatPost = try call(parity, "POST", "/api/v1/operator/security-queue", { bearer: operatorToken })
@@ -270,6 +270,7 @@ layer(Started, { excludeTestServices: true, timeout: "120 seconds" })("security 
         firstPost: post.status,
         queueSchema: queueBody.schema,
         queueEntry: queueBody.projects.find((entry) => entry.projectId === project),
+        queueTotals: queueBody.totals,
         retry: [retryPost.status, retryBody.ran, retryBody.work, retryBody.state, retryBody.remainingEligible],
         repeat: [repeatPost.status, repeatBody.ran, repeatBody.reason],
         githubState: importedCase?.advisory?.githubState,
@@ -282,6 +283,7 @@ layer(Started, { excludeTestServices: true, timeout: "120 seconds" })("security 
         firstPost: 200,
         queueSchema: "slop-security-queue-v1",
         queueEntry: { projectId: project, open: 1, withoutAnalysis: 0, analysisFailed: 1, undecidedOver7Days: 1, oldestOpenAt: createdAt },
+        queueTotals: { received: 1, projects: 1 },
         retry: [200, true, "analysis", "complete", 0],
         repeat: [200, false, "none-eligible"],
         githubState: "triage",
