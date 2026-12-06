@@ -207,9 +207,13 @@ export const prGateCommand = defineCommand({
     base: { kind: "string", description: "Commit to compare with; defaults to the merge-base with origin/develop" },
   },
   run: ({ flags }, ctx) => {
+    if (flags.base !== undefined && flags.base.trim() === "") {
+      return { ok: false, exitCode: 2, message: "--base must not be empty. Pass a commit, tag or branch, or omit it to compare with the merge-base with origin/develop." };
+    }
+    const requested = flags.base?.trim();
     let base: string;
     try {
-      base = git(ctx.rootDir, ["rev-parse", "--verify", `${flags.base ?? git(ctx.rootDir, ["merge-base", "HEAD", "origin/develop"]).trim()}^{commit}`]).trim();
+      base = git(ctx.rootDir, ["rev-parse", "--verify", `${requested ?? git(ctx.rootDir, ["merge-base", "HEAD", "origin/develop"]).trim()}^{commit}`]).trim();
     } catch (error: unknown) {
       return { ok: false, exitCode: 2, message: `cannot resolve the base: ${error instanceof Error ? error.message : String(error)}` };
     }
