@@ -1,0 +1,28 @@
+{
+  "origin": "journey \"Story: Gate payouts above an active threshold until verified\" / \"Invariants and reachability\"",
+  "seed": 1,
+  "trace": [
+    [
+      "identityHold",
+      {
+        "type": "evaluatePayout",
+        "obligation": 11,
+        "actor": 2,
+        "programme": "PrizeProgramme",
+        "amountMicro": 1000,
+        "by": "OperatorSender"
+      }
+    ],
+    [
+      "identityHold",
+      {
+        "type": "evaluatePayout",
+        "obligation": 10,
+        "actor": 2,
+        "programme": "OrdinaryMonthly",
+        "amountMicro": 1000,
+        "by": "OperatorSender"
+      }
+    ]
+  ]
+}
