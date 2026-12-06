@@ -294,7 +294,7 @@ effect function currentMembers(read: JointRead, joint: ReadonlyMap<string, Value
   }
 }
 
-effect function prizeProjects() {
+export effect function prizeProjects() {
   const projects = new Set<string>()
   for (const registered of try (try RegistryManifests).current()) {
     const policy = decodePrize(registered.manifest) catch effect () => { throw new AssemblyRefused({ message: `project ${registered.projectId} has no readable reward policy` }) }
