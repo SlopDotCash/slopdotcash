@@ -90,6 +90,8 @@ lemma HalvesReconstructFold(xs: seq<int>, current: Half, original: int)
     Std.Collections.Seq.FoldLeft((acc: Half, limb: int) => halfStep(acc, limb), current, xs).remainder
   decreases |xs|
 {
+  hide *;
+  reveal Std.Collections.Seq.FoldLeft, halfStep, quotient_settlement__half, remainder_settlement__half;
   if |xs| > 0 {
     var limb := xs[0];
     assert limb in xs;

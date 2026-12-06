@@ -93,4 +93,13 @@ describe("slop333 standings counted totals", () => {
       december,
     ])).toEqual([["alice", 50]]);
   });
+  it("evidence and payout recognition do not add to monthly standings (spec/frontend/projections.md, \"Monthly and lifetime standings sum the same accepted-work history\")", () => {
+    const merged = row("k-m10", "merged-pull-request", 10, { sourceId: "PR_41", workUnitId: "wu-m10" });
+    expect(monthPoints([merged], at)).toEqual([["alice", 10]]);
+    expect(monthPoints([
+      merged,
+      row("k-ev", "evidence", 30, { sourceId: "ev-1", workUnitId: "wu-ev" }),
+      row("k-pay", "payout-received", 25, { sourceId: "payout-1", workUnitId: "wu-pay" }),
+    ], at)).toEqual([["alice", 10]]);
+  });
 });

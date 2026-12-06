@@ -9,6 +9,15 @@ import { cachedDafnyDir, exec, findBin, findDafny, onPath } from "./run.ts";
 import { GENERATED_AGENT_DIRECTORIES, vibestackCommand, worktreeHookStatus } from "./skill-links.ts";
 import { readDafnyVersionFast, resolveSolver } from "./toolchain.ts";
 import { fileDigest } from "./util.ts";
+import {
+  classifyVersionDrift,
+  defaultVersionCachePath,
+  detectProjectVibestack,
+  formatVersionDiagnostic,
+  parseSemver,
+  refreshVersionCache,
+  shouldSkipVersionCheck,
+} from "./version-check.ts";
 import { formatBytes, staleWorktrees } from "./worktrees.ts";
 
 export interface DoctorCheck {
@@ -30,6 +39,7 @@ export interface TargetToolchainCheckOptions {
   runInstall?: (cmd: string, args: readonly string[], cwd: string) => Promise<{ ok: boolean; output: string }>;
   install?: boolean;
   ci?: boolean;
+  includeOptionalNextest?: boolean;
 }
 
 const cmdHint = (hasNode: boolean, args: string): string => (hasNode ? vibestackCommand(args) : `vibestack ${args}`);
@@ -498,7 +508,9 @@ function checkManifest(root: string, hasNode: boolean): DoctorCheck {
 }
 
 function hasAlchemyProject(root: string): boolean {
-  if (fs.existsSync(path.join(root, "alchemy.run.ts"))) return true;
+  const dirs = [root, ...workspaceMemberDirs(root).map((rel) => path.join(root, rel))];
+  if (dirs.some((dir) => fs.existsSync(path.join(dir, "alchemy.run.ts")))) return true;
+  if (fs.globSync("apps/*/alchemy.run.ts", { cwd: root }).length > 0) return true;
   const pkgPath = path.join(root, "package.json");
   if (!fs.existsSync(pkgPath)) return false;
   try {
@@ -576,6 +588,72 @@ interface ActiveTargetContext {
 }
 
 const WEB_LANGS = new Set<TargetLang>(["vibelang", "ts"]);
+const WEB_DEPS = ["react", "react-dom", "@antithesishq/bombadil", "playwright", "@playwright/test", "@vitest/browser-playwright"] as const;
+const WEB_FILES = ["index.html", "public/index.html", "src/web", "test/bombadil.ts", "tests/bombadil.ts", "vite.config.ts", "vite.config.mts", "vite.config.js", "vite.config.mjs"] as const;
+
+function dirHasWebOrExploreEvidence(dir: string): boolean {
+  if (WEB_FILES.some((rel) => fs.existsSync(path.join(dir, rel)))) return true;
+  const pkgFile = path.join(dir, "package.json");
+  if (!fs.existsSync(pkgFile)) return false;
+  try {
+    const pkg = JSON.parse(fs.readFileSync(pkgFile, "utf8")) as {
+      dependencies?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+    };
+    const deps = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) };
+    return WEB_DEPS.some((name) => name in deps);
+  } catch {
+    return false;
+  }
+}
+
+function projectHasWebOrExploreEvidence(root: string, candidateDirs: readonly string[]): boolean {
+  const dirs = new Set<string>([
+    ...candidateDirs,
+    root,
+    ...workspaceMemberDirs(root).map((rel) => path.join(root, rel)),
+  ]);
+  for (const dir of dirs) {
+    if (dirHasWebOrExploreEvidence(dir)) return true;
+  }
+  return false;
+}
+
+function projectHasFileInDirs(root: string, dirs: readonly string[], rel: string): boolean {
+  for (const dir of new Set<string>([root, ...dirs])) {
+    if (fs.existsSync(path.join(dir, rel))) return true;
+  }
+  return false;
+}
+
+function projectUsesAnchor(root: string, solanaDirs: readonly string[]): boolean {
+  const dirs = [...new Set<string>([root, ...solanaDirs])];
+  if (!dirs.some((dir) => fs.existsSync(path.join(dir, "Anchor.toml")))) return false;
+  const cargoFiles: string[] = [];
+  for (const dir of dirs) {
+    const direct = path.join(dir, "Cargo.toml");
+    if (fs.existsSync(direct)) cargoFiles.push(direct);
+    const programsDir = path.join(dir, "programs");
+    if (fs.existsSync(programsDir)) {
+      try {
+        for (const entry of fs.readdirSync(programsDir, { withFileTypes: true })) {
+          if (!entry.isDirectory()) continue;
+          const nested = path.join(programsDir, entry.name, "Cargo.toml");
+          if (fs.existsSync(nested)) cargoFiles.push(nested);
+        }
+      } catch {
+        continue;
+      }
+    }
+  }
+  return cargoFiles.some((file) => {
+    try {
+      return /\banchor-lang\b/.test(fs.readFileSync(file, "utf8"));
+    } catch {
+      return false;
+    }
+  });
+}
 
 function readRawDefaultLang(root: string): TargetLang | undefined {
   const configFile = path.join(root, "vibestack.json");
@@ -586,6 +664,31 @@ function readRawDefaultLang(root: string): TargetLang | undefined {
   } catch {
     return undefined;
   }
+}
+
+function readRawVerifyModes(root: string): ReadonlySet<string> {
+  const modes = new Set<string>();
+  const configFile = path.join(root, "vibestack.json");
+  if (!fs.existsSync(configFile)) return modes;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(configFile, "utf8")) as {
+      stages?: { verify?: string };
+      defaults?: { stages?: { verify?: string } };
+      spec?: { owners?: Record<string, string | { verify?: string; stages?: { verify?: string } }> };
+    };
+    const add = (mode: unknown) => { if (typeof mode === "string" && mode && mode !== "none") modes.add(mode); };
+    add(parsed?.stages?.verify);
+    add(parsed?.defaults?.stages?.verify);
+    for (const owner of Object.values(parsed?.spec?.owners ?? {})) {
+      if (owner && typeof owner === "object") {
+        add(owner.verify);
+        add(owner.stages?.verify);
+      }
+    }
+  } catch {
+    return modes;
+  }
+  return modes;
 }
 
 function resolveActiveTargetContext(root: string): ActiveTargetContext {
@@ -640,12 +743,14 @@ function resolveActiveTargetContext(root: string): ActiveTargetContext {
     if (config?.rootOwner.targets.includes("python")) recordPythonOwner(config.rootOwner.stages.types, config.rootOwner.stages.tests);
     const rootExploreActive = Boolean(config?.explore?.command || config?.explore?.url)
       && config?.rootOwner.stages.explore !== "skip";
-    hasWebOwner = rootExploreActive || ownerConfigs.some((owner) =>
-      owner.stages.explore !== "skip"
-      && (WEB_LANGS.has(owner.lang)
-        || owner.targets.some((lang) => WEB_LANGS.has(lang))
-        || Boolean(owner.explore?.command || owner.explore?.url)
-        || owner.stages.explore === "auto"));
+    hasWebOwner = rootExploreActive || ownerConfigs.some((owner) => {
+      if (owner.stages.explore === "skip") return false;
+      if (owner.explore?.command || owner.explore?.url) return true;
+      const isWeb = WEB_LANGS.has(owner.lang) || owner.targets.some((lang) => WEB_LANGS.has(lang));
+      if (!isWeb) return false;
+      const absDir = owner.dir ? path.join(resolvedRoot, owner.dir) : resolvedRoot;
+      return projectHasWebOrExploreEvidence(resolvedRoot, [absDir]);
+    });
   } else {
     let rootLang: TargetLang;
     if (rawDefaultLang) {
@@ -665,9 +770,9 @@ function resolveActiveTargetContext(root: string): ActiveTargetContext {
       || config?.rootOwner.explore?.command
       || config?.rootOwner.explore?.url,
     );
-    hasWebOwner = WEB_LANGS.has(rootLang)
-      ? config?.rootOwner.stages.explore !== "skip"
-      : (hasConfiguredExplore || config?.defaults.lang === rootLang) && config?.rootOwner.stages.explore !== "skip";
+    const exploreSkipped = config?.rootOwner.stages.explore === "skip";
+    hasWebOwner = !exploreSkipped
+      && (hasConfiguredExplore || (WEB_LANGS.has(rootLang) && projectHasWebOrExploreEvidence(resolvedRoot, [resolvedRoot])));
   }
 
   const targets = [...targetsSet];
@@ -767,17 +872,19 @@ function buildTargetProbes(
       add({ name: "uv", bin: "uv", versionArgs: ["--version"], extraDirs: pythonDirs, missingStatus: "warn", missingDetail: "uv not found (install from https://docs.astral.sh/uv/)" });
       add({ name: "python3", bin: "python3", versionArgs: ["--version"], extraDirs: pythonDirs, missingStatus: hasUv ? "warn" : "fail", missingDetail: "python3 not found on PATH (install Python 3.12+ or manage via uv)" });
       add({ name: "ruff", bin: "ruff", versionArgs: ["--version"], extraDirs: pythonDirs, missingStatus: "fail", missingDetail: "ruff not found (required for Python lint & format; install via `uv tool install ruff`)" });
-      add({ name: "pyright", bin: "pyright", versionArgs: ["--version"], extraDirs: pythonDirs, missingStatus: requirePyright ? "fail" : "warn", missingDetail: "pyright not found (install via `uv tool install pyright`)" });
+      if (requirePyright) {
+        add({ name: "pyright", bin: "pyright", versionArgs: ["--version"], extraDirs: pythonDirs, missingStatus: "fail", missingDetail: "pyright not found (install via `uv tool install pyright`)" });
+      }
       add({ name: "pytest", bin: "pytest", versionArgs: ["--version"], extraDirs: pythonDirs, missingStatus: ctx.pythonNeedsTests ? "fail" : "warn", missingDetail: "pytest not found (install via `uv add --dev pytest` or `uv sync`)" });
       if (ctx.verifyModesByTarget.get("python")?.has("crosshair")) {
         add({ name: "crosshair", bin: "crosshair", versionArgs: ["--version"], extraDirs: pythonDirs, missingStatus: "fail", missingDetail: 'crosshair not found (required when verify is "crosshair"; install via `uv add --dev crosshair-tool`)' });
       }
     } else if (target === "solidity") {
       const verifyModes = ctx.verifyModesByTarget.get("solidity");
-      const requireHalmos = Boolean(ci && verifyModes?.has("halmos"));
       add({ name: "forge", bin: "forge", versionArgs: ["--version"], extraDirs: foundryDirs, missingStatus: "fail", missingDetail: "forge not found (install Foundry from https://book.getfoundry.sh)" });
-      add({ name: "solc", bin: "solc", versionArgs: ["--version"], extraDirs: foundryDirs, missingStatus: "warn", missingDetail: "solc not found (optional standalone Solidity compiler; forge bundles solc)" });
-      add({ name: "halmos", bin: "halmos", versionArgs: ["--version"], extraDirs: foundryDirs, missingStatus: requireHalmos ? "fail" : "warn", missingDetail: "halmos not found (optional unless verify is \"halmos\"; install via `uv tool install halmos`)" });
+      if (verifyModes?.has("halmos")) {
+        add({ name: "halmos", bin: "halmos", versionArgs: ["--version"], extraDirs: foundryDirs, missingStatus: ci ? "fail" : "warn", missingDetail: 'halmos not found (required when verify is "halmos"; install via `uv tool install halmos`)' });
+      }
       if (verifyModes?.has("kontrol")) {
         add({ name: "kontrol", bin: "kontrol", versionArgs: ["--version"], extraDirs: foundryDirs, missingStatus: ci ? "fail" : "warn", missingDetail: 'kontrol not found (required when verify is "kontrol"; install via `kup install kontrol`)' });
       }
@@ -785,7 +892,9 @@ function buildTargetProbes(
       add({ name: "cargo", bin: "cargo", versionArgs: ["--version"], extraDirs: cargoDirs, missingStatus: "fail", missingDetail: "cargo not found on PATH (install Rust via https://rustup.rs)" });
       add({ name: "solana", bin: "solana", versionArgs: ["--version"], extraDirs: cargoDirs, missingStatus: "warn", missingDetail: "solana CLI not found (install Agave CLI from https://docs.anza.xyz/cli/install)" });
       add({ name: "cargo-build-sbf", bin: "cargo-build-sbf", versionArgs: ["--version"], extraDirs: cargoDirs, missingStatus: "warn", missingDetail: "cargo-build-sbf not found (installed with Solana/Agave CLI for BPF/SBF program builds)" });
-      add({ name: "anchor", bin: "anchor", versionArgs: ["--version"], extraDirs: cargoDirs, missingStatus: "warn", missingDetail: "anchor not found (optional for Pinocchio programs; install via `avm install latest`)" });
+      if (projectUsesAnchor(root, ctx.dirsByTarget.get("solana") ?? [])) {
+        add({ name: "anchor", bin: "anchor", versionArgs: ["--version"], extraDirs: cargoDirs, missingStatus: "warn", missingDetail: "anchor not found (install via `avm install latest`)" });
+      }
       addRustVerifiers(ctx.verifyModesByTarget.get("solana"));
     } else if (target === "swift") {
       add({ name: "swift", bin: "swift", versionArgs: ["--version"], extraDirs: [], missingStatus: "fail", missingDetail: "swift not found on PATH (install Xcode or Swift toolchain)" });
@@ -960,6 +1069,7 @@ export async function checkPolyglotToolchainExtras(root: string, options: Target
     }
   };
 
+  const rawVerifyModes = readRawVerifyModes(resolvedRoot);
   if (ctx.targets.includes("rust") || ctx.targets.includes("solana")) {
     const isRust = ctx.targets.includes("rust");
     const cargoBin = findBinary("cargo", cargoDirs);
@@ -983,28 +1093,51 @@ export async function checkPolyglotToolchainExtras(root: string, options: Target
       ? { name: "rustfmt", status: "ok", detail: `${rustfmtVersion} (${rustfmtBin ?? cargoBin})` }
       : { name: "rustfmt", status: "warn", detail: "rustfmt not found (optional formatter check; install via `rustup component add rustfmt`)" });
 
-    await probeOptional("cargo-nextest", "cargo-nextest", cargoDirs, "cargo-nextest not found (optional faster Rust test runner; install via `cargo install cargo-nextest`)");
-    await probeOptional("cargo-audit", "cargo-audit", cargoDirs, "cargo-audit not found (optional crate vulnerability audit; install via `cargo install cargo-audit`)");
-    await probeOptional("cargo-deny", "cargo-deny", cargoDirs, "cargo-deny not found (optional license & advisory policy check; install via `cargo install cargo-deny`)");
+    const rustDirs = [...(ctx.dirsByTarget.get("rust") ?? []), ...(ctx.dirsByTarget.get("solana") ?? [])];
+    const hasAuditVerify = Boolean(
+      ctx.verifyModesByTarget.get("rust")?.has("audit")
+      || ctx.verifyModesByTarget.get("solana")?.has("audit")
+      || rawVerifyModes.has("audit"),
+    );
+    const hasNextestConfig = projectHasFileInDirs(resolvedRoot, rustDirs, ".config/nextest.toml");
+    if (options.includeOptionalNextest !== false || hasNextestConfig) {
+      await probeOptional("cargo-nextest", "cargo-nextest", cargoDirs, "cargo-nextest not found (optional faster Rust test runner; install via `cargo install cargo-nextest`)");
+    }
+    if (hasAuditVerify) {
+      await probeOptional("cargo-audit", "cargo-audit", cargoDirs, "cargo-audit not found (required when verify is \"audit\"; install via `cargo install cargo-audit`)");
+    }
+    if (hasAuditVerify || projectHasFileInDirs(resolvedRoot, rustDirs, "deny.toml")) {
+      await probeOptional("cargo-deny", "cargo-deny", cargoDirs, "cargo-deny not found (install via `cargo install cargo-deny`)");
+    }
   }
 
   if (ctx.targets.includes("solidity")) {
-    await probeOptional("slither", "slither", foundryDirs, "slither not found (optional static analyzer; install via `uv tool install slither-analyzer`)");
-    await probeOptional("aderyn", "aderyn", foundryDirs, "aderyn not found (optional Rust Solidity analyzer; install via `cargo install aderyn`)");
+    const solVerify = ctx.verifyModesByTarget.get("solidity");
+    if (solVerify?.has("slither") || rawVerifyModes.has("slither")) {
+      await probeOptional("slither", "slither", foundryDirs, 'slither not found (required when verify is "slither"; install via `uv tool install slither-analyzer`)');
+    }
+    if (solVerify?.has("aderyn") || rawVerifyModes.has("aderyn")) {
+      await probeOptional("aderyn", "aderyn", foundryDirs, 'aderyn not found (required when verify is "aderyn"; install via `cargo install aderyn`)');
+    }
   }
 
   if (ctx.targets.includes("solana")) {
-    await probeOptional("trident", "trident", cargoDirs, "trident not found (optional Solana fuzzing framework; install via `cargo install trident-cli`)");
+    const solanaDirs = ctx.dirsByTarget.get("solana") ?? [];
+    if (rawVerifyModes.has("trident") || projectHasFileInDirs(resolvedRoot, solanaDirs, "trident-tests")) {
+      await probeOptional("trident", "trident", cargoDirs, 'trident not found (install via `cargo install trident-cli`)');
+    }
   }
 
   if (ctx.targets.includes("python")) {
-    await probeOptional(
-      "ty",
-      "ty",
-      pythonDirs,
-      'ty not found (optional fast Rust typechecker for stages.types="ty"; install via `uv tool install ty`)',
-      ctx.pythonUsesTy ? "fail" : "warn",
-    );
+    if (ctx.pythonUsesTy) {
+      await probeOptional(
+        "ty",
+        "ty",
+        pythonDirs,
+        'ty not found (required when stages.types="ty"; install via `uv tool install ty`)',
+        "fail",
+      );
+    }
 
     const pyDirs = new Set<string>([...(ctx.dirsByTarget.get("python") ?? []), resolvedRoot]);
     for (const dir of [...pyDirs].sort()) {
@@ -1027,6 +1160,33 @@ export async function checkPolyglotToolchainExtras(root: string, options: Target
   return checks;
 }
 
+export async function checkVibestackVersion(
+  root: string,
+  options: { cacheFile?: string; env?: Readonly<Record<string, string | undefined>> } = {},
+): Promise<DoctorCheck | undefined> {
+  const env = options.env ?? process.env;
+  const info = detectProjectVibestack(root);
+  if (info.mode === "authoring" || info.mode === "none" || !info.version) return undefined;
+  if (info.isLocalLink && env.VIBESTACK_CHECK_VERSION !== "1" && !env.VIBESTACK_LATEST_VERSION) return undefined;
+  if (shouldSkipVersionCheck(env)) {
+    return { name: "version", status: "ok", detail: `v${info.version} (freshness check skipped)` };
+  }
+  const latest = env.VIBESTACK_LATEST_VERSION
+    ? parseSemver(env.VIBESTACK_LATEST_VERSION)?.raw
+    : await refreshVersionCache(options.cacheFile ?? defaultVersionCachePath(env), 3000);
+  if (!latest) {
+    return { name: "version", status: "ok", detail: `v${info.version} (offline; could not reach GitHub Releases)` };
+  }
+  const drift = classifyVersionDrift(info.version, latest, { movingLatestUrl: info.movingLatestUrl });
+  if (drift === "ok") {
+    return { name: "version", status: "ok", detail: `v${info.version} (latest)` };
+  }
+  if (drift === "major") {
+    return { name: "version", status: "warn", detail: formatVersionDiagnostic(drift, info, latest) };
+  }
+  return { name: "version", status: "warn", detail: formatVersionDiagnostic(drift, info, latest) };
+}
+
 export async function doctor(root: string, options: DoctorOptions = {}): Promise<DoctorReport> {
   const nodeMajor = Number(process.versions.node.split(".")[0]);
   const nodeCheck: DoctorCheck = nodeMajor >= MIN_NODE
@@ -1041,15 +1201,16 @@ export async function doctor(root: string, options: DoctorOptions = {}): Promise
   if (installAll) {
     await installPolyglotToolchains(root);
   }
-  const [pnpmCheck, dafnyCheck, quintCheck, chromiumCheck, targetChecks, polyglotExtras, worktreesCheck, initialSolverCheck] = await Promise.all([
-    checkPnpm(root, hasNode),
+  const [pnpmCheck, dafnyCheck, quintCheck, chromiumCheck, targetChecks, polyglotExtras, worktreesCheck, initialSolverCheck, versionCheck] = await Promise.all([
+    hasNode ? checkPnpm(root, true) : Promise.resolve(undefined),
     checkDafny(installDafny, hasNode),
     checkQuint(root, installAll, hasNode),
     targetCtx.hasWebOwner ? checkChromium(root, installAll, hasNode) : Promise.resolve(undefined),
     checkTargetToolchains(root),
-    checkPolyglotToolchainExtras(root),
+    checkPolyglotToolchainExtras(root, { includeOptionalNextest: false }),
     checkWorktrees(root, hasNode),
     installDafny ? Promise.resolve(undefined) : checkSolver(hasNode),
+    checkVibestackVersion(root),
   ]);
   const solverCheck = initialSolverCheck ?? await checkSolver(hasNode);
 
@@ -1057,14 +1218,15 @@ export async function doctor(root: string, options: DoctorOptions = {}): Promise
   const hookCheck = checkWorktreeHook(root);
   const checks: DoctorCheck[] = [
     nodeCheck,
-    pnpmCheck,
+    ...(versionCheck ? [versionCheck] : []),
+    ...(pnpmCheck ? [pnpmCheck] : []),
     dafnyCheck,
     solverCheck,
     quintCheck,
     ...(chromiumCheck ? [chromiumCheck] : []),
     ...targetChecks,
     ...polyglotExtras,
-    checkStack(root),
+    ...(hasNode ? [checkStack(root)] : []),
     checkSkillLinks(root, hasNode),
     checkManifest(root, hasNode),
     ...(alchemyCheck ? [alchemyCheck] : []),

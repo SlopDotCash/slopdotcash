@@ -37,7 +37,7 @@ const logicAt = (pair: readonly [Address, Address], logic: number): Address => {
   return address;
 };
 
-const purposeCode = { Ordinary: 0, Bounty: 1 } as const;
+const purposeCode = { Ordinary: 0, Bounty: 1, SponsoredBounty: 2 } as const;
 
 const keyOf = (address: Address): Hex | undefined => {
   const role = roles.find((candidate) => isAddressEqual(ready().accounts[candidate].address, address));
@@ -129,9 +129,9 @@ async function transferIn(event: Extract<Event, { type: "transferIn" }>, from: A
   return send(f, from, { to: token, data: encodeFunctionData({ abi: tokenAbi, functionName: "transfer", args: [vault, amount] }) }, walk.now);
 }
 
-const commit = (functionName: "commitAward" | "commitBountyAward", source: number, actor: number, gross: number) => (vault: Address) => {
+const commit = (functionName: "commitAward" | "commitBountyAward" | "commitSponsoredBountyAward", source: number, actor: number, amount: number) => (vault: Address) => {
   const sourceDigest = digestOf(source);
-  return encodeFunctionData({ abi: vaultAbi, functionName, args: [awardId(vault, sourceDigest), uint(actor, 64), uint(gross, 128), sourceDigest] });
+  return encodeFunctionData({ abi: vaultAbi, functionName, args: [awardId(vault, sourceDigest), uint(actor, 64), uint(amount, 128), sourceDigest] });
 };
 
 async function commitMonthly(event: Extract<Event, { type: "commitMonthly" }>, from: Address): Promise<boolean> {
@@ -269,6 +269,8 @@ async function accepted(event: Event, from: Address): Promise<boolean> {
       return toVault(from, commit("commitAward", event.source, event.actor, event.gross));
     case "commitBountyAward":
       return toVault(from, commit("commitBountyAward", event.source, event.actor, event.gross));
+    case "commitSponsoredBountyAward":
+      return toVault(from, commit("commitSponsoredBountyAward", event.source, event.actor, event.award));
     case "setMonthlyCommitment":
       return toVault(from, () => encodeFunctionData({ abi: vaultAbi, functionName: "setMonthlyCommitment", args: [uint(event.cap, 128), event.on] }));
     case "commitMonthly":

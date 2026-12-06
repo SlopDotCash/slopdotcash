@@ -1,0 +1,152 @@
+// spec/frontend/ownerMonthly.md, "An October award batch preserves every reviewed source and requires an exact finalized receipt"; spec/settlement/ownerTransactions.md, "Only the current Slop owner receives the complete funded October Base group"
+import { awardCall, bytes32, evmAddress } from "@repo/settlement/chain/evm/abi"
+import type { CommitmentPlan, MonthlyOwnerView } from "@repo/settlement/client"
+import { type AwardReservationPlan, ownerAwardBatchFinalized, ownerAwardBatchMatches, reviewedAwardCalls } from "../../../gen/frontend__ownerMonthly.ts"
+import { type EvmConnection, evmRequest } from "../core/evm.vibe"
+import { awardReservationsInReceipt, prepareOwnerAwardReservationBatch } from "./awardReservationEvidence.ts"
+import { awardCommitted } from "./commitmentCalls.ts"
+import { type Call, hexQuantity } from "./evmCalls.ts"
+import { atomicAwardBatchReport, atomicSupported, blockNumberOf, isTransactionHash } from "./evmEvidence.ts"
+import { type EvmVault, VaultActionRefused, enterVaultWallet, readVault, receiptState, requestAtomicVaultCalls, requireVaultWallet } from "./evmVault.vibe"
+import { type EvmAwardBatchPlan, maxAwardBatchSize } from "./ownerPlans.schema.ts"
+
+export const batchAwardMessages = {
+  unavailable: "The funded October Base awards could not be verified. Refresh the awards.",
+  owner: "Connect the vault owner's Base wallet.",
+  capacity: "Choose a smaller group or reserve one award at a time.",
+  atomic: "Your wallet does not support atomic calls on Base. Use the individual reserve action.",
+  changed: "The prepared group changed. Review it again.",
+  lowFunds: "The vault's free funds do not cover this group.",
+  pendingMonthly: "An existing monthly reserve is pending. Refresh awards before reserving this group.",
+  alreadyCommitted: "An award in this group may already be reserved. Refresh the awards.",
+  clarity: "The wallet status could not be matched to this group. Check the saved batch before sending again.",
+} as const
+
+type Scope = EvmAwardBatchPlan["scope"]
+
+export interface ReviewedAwardBatch {
+  readonly scope: Scope
+  readonly plan: AwardReservationPlan
+  readonly calls: ReadonlyArray<Call>
+  readonly limit: number
+  readonly logins: ReadonlyArray<string>
+  readonly gross: string
+  readonly fee: string
+  readonly net: string
+  readonly decimals: number
+  readonly free: string
+}
+
+export interface CheckedAwardBatch {
+  readonly status: "pending" | "failed" | "finalized"
+  readonly hash: string
+}
+
+function refused(message: string) {
+  return new VaultActionRefused({ message })
+}
+
+function scopeOf(view: MonthlyOwnerView, vault: EvmVault) {
+  if (!view.canManage || view.projectId !== "slopdotcash" || view.period !== "2026-10" || view.run?.funded !== true
+    || view.run.network !== "base-mainnet" || vault.network !== "base-mainnet" || vault.chainId !== 8453n
+    || view.run.vault.toLowerCase() !== vault.vault.toLowerCase() || view.awardReservationBatch === undefined) return undefined
+  return { project: "slopdotcash", cycle: "2026-10", network: "base-mainnet", chainId: 8453,
+    owner: vault.owner.toLowerCase(), vault: vault.vault.toLowerCase(), asset: vault.asset.toLowerCase(),
+    revision: view.awardReservationBatch.revision, manifest: view.manifestSha256, snapshot: view.run.snapshotSha256 } satisfies Scope
+}
+
+effect function awardGroup(view: MonthlyOwnerView, vault: EvmVault, limit: number) {
+  const scope = scopeOf(view, vault)
+  const frozen = view.run?.awards.filter((entry) => entry.state === "awaiting-reservation")
+  const capture = view.awardReservationBatch?.awards
+  if (scope === undefined || frozen === undefined || capture === undefined || capture.length !== frozen.length || frozen.length === 0) return undefined
+  if (frozen.some((row, index) => {
+    const award = capture[index]
+    return award === undefined || award.githubUserId !== row.githubUserId || award.login !== row.login
+      || award.gross !== row.grossBase || award.fee !== row.feeBase || award.net !== row.netBase
+  })) return undefined
+  const selected = capture.slice(0, limit)
+  const plans: CommitmentPlan[] = selected.map((award) => ({ schemaVersion: "2", projectId: scope.project, cycleId: scope.cycle,
+    manifestSha256: scope.manifest, snapshotSha256: scope.snapshot, deployment: view.deployment, award }))
+  const prepared = try Effect.try({ try: () => prepareOwnerAwardReservationBatch(scope, frozen.slice(0, limit).map((award) => award.githubUserId), plans), catch: () => refused(batchAwardMessages.unavailable) })
+  return prepared === undefined ? undefined : { scope, ...prepared, logins: selected.map((award) => award.login) }
+}
+
+effect function permitOwner(connection: EvmConnection, vault: EvmVault) {
+  try enterVaultWallet(connection, vault)
+  if (connection.address !== vault.owner.toLowerCase()) throw refused(batchAwardMessages.owner)
+}
+
+effect function capability(connection: EvmConnection, vault: EvmVault) {
+  const reply = evmRequest(connection, "wallet_getCapabilities", [connection.address, [hexQuantity(vault.chainId)]]) catch () => undefined
+  if (!atomicSupported(reply, vault.chainId)) throw refused(batchAwardMessages.atomic)
+}
+
+export effect function reviewEvmAwardBatch(connection: EvmConnection, vault: EvmVault, view: MonthlyOwnerView, limit: number) {
+  if (!Number.isSafeInteger(limit) || limit <= 0 || limit > maxAwardBatchSize) throw refused(batchAwardMessages.capacity)
+  const group = try awardGroup(view, vault, limit)
+  if (group === undefined) throw refused(batchAwardMessages.unavailable)
+  try permitOwner(connection, vault)
+  try capability(connection, vault)
+  const totals = try readVault(connection, vault, "finalized")
+  if (totals.pendingMonthly !== 0n) throw refused(batchAwardMessages.pendingMonthly)
+  const { gross, fee } = try Effect.try({ try: () => ({
+    gross: group.plan.awards.reduce((sum, row) => sum + BigInt(row.gross), 0n),
+    fee: group.plan.awards.reduce((sum, row) => sum + BigInt(row.fee), 0n),
+  }), catch: () => refused(batchAwardMessages.unavailable) })
+  if (totals.counters.free < gross) throw refused(batchAwardMessages.lowFunds)
+  return { ...group, limit, gross: gross.toString(), fee: fee.toString(), net: (gross - fee).toString(), decimals: totals.decimals, free: totals.counters.free.toString() } satisfies ReviewedAwardBatch
+}
+
+export effect function sendEvmAwardBatch<E>(connection: EvmConnection, vault: EvmVault, fresh: ReviewedAwardBatch, beforePrompt: (plan: EvmAwardBatchPlan) => void!E) {
+  try permitOwner(connection, vault)
+  try capability(connection, vault)
+  const terms = { scope: fresh.scope, awards: fresh.plan.awards, calls: fresh.calls }
+  if (!(try savedMatches(vault, terms))) throw refused(batchAwardMessages.changed)
+  for (const award of fresh.plan.awards) {
+    const id = bytes32(award.id)
+    if (id === undefined) throw refused(batchAwardMessages.unavailable)
+    const answer = try evmRequest(connection, "eth_call", [{ to: vault.vault, data: awardCall(id) }, "latest"])
+    if (typeof answer !== "string" || awardCommitted(answer) !== false) throw refused(batchAwardMessages.alreadyCommitted)
+  }
+  const first = fresh.calls[0]
+  if (first === undefined) throw refused(batchAwardMessages.unavailable)
+  try evmRequest(connection, "eth_estimateGas", [{ from: connection.address, ...first }])
+  const block = blockNumberOf(try evmRequest(connection, "eth_getBlockByNumber", ["latest", false]))
+  if (block === undefined || block === 0n) throw refused(batchAwardMessages.unavailable)
+  try requireVaultWallet(connection, vault)
+  try beforePrompt({ kind: "evmAwardBatch", ...terms, prePromptBlock: block.toString() })
+  return try requestAtomicVaultCalls(connection, vault, fresh.calls, batchAwardMessages.capacity)
+}
+
+effect function savedMatches(vault: EvmVault, plan: Pick<EvmAwardBatchPlan, "scope" | "awards" | "calls">) {
+  const { scope } = plan
+  if (evmAddress(vault.vault) !== scope.vault || evmAddress(vault.owner) !== scope.owner || evmAddress(vault.asset) !== scope.asset
+    || vault.network !== scope.network || vault.chainId !== 8453n) return false
+  const funded = try Effect.try({ try: () => plan.awards.map((award) => ({
+    schemaVersion: "2", projectId: scope.project, cycleId: scope.cycle, manifestSha256: scope.manifest, snapshotSha256: scope.snapshot, deployment: scope,
+    award: { githubUserId: award.actor, login: "", sourceDigest: award.source.slice(2), gross: award.gross, fee: award.fee, net: (BigInt(award.gross) - BigInt(award.fee)).toString() } } satisfies CommitmentPlan)), catch: () => refused(batchAwardMessages.clarity) })
+  const check = try Effect.try({ try: () => prepareOwnerAwardReservationBatch(scope, plan.awards.map((award) => award.actor), funded), catch: () => refused(batchAwardMessages.clarity) })
+  return check !== undefined
+    && ownerAwardBatchMatches(check.plan, scope, reviewedAwardCalls({ scope, awards: [...plan.awards] }), true, true)
+    && JSON.stringify(check.calls) === JSON.stringify(plan.calls)
+}
+
+export effect function checkEvmAwardBatch(connection: EvmConnection, vault: EvmVault, plan: EvmAwardBatchPlan, reference: string) {
+  try permitOwner(connection, vault)
+  if (reference === "" || reference.length > 4096 || !(try savedMatches(vault, plan))) throw refused(batchAwardMessages.clarity)
+  const reply = try evmRequest(connection, "wallet_getCallsStatus", [reference])
+  const report = atomicAwardBatchReport(reply, reference, vault.chainId)
+  if (report.kind === "notSent") return { status: "failed", hash: "" } satisfies CheckedAwardBatch
+  if (report.kind !== "landed" || report.hash === undefined || report.confirmed === undefined || !isTransactionHash(report.hash))
+    return { status: "pending", hash: "" } satisfies CheckedAwardBatch
+  const found = try receiptState(connection, vault, report.hash, undefined, "transactionIndex")
+  const prePromptBlock = try Effect.try({ try: () => BigInt(plan.prePromptBlock), catch: () => refused(batchAwardMessages.clarity) })
+  if (found === undefined || !found.canonical || !found.final || found.receipt.blockNumber <= prePromptBlock || found.success !== report.confirmed)
+    return { status: "pending", hash: "" } satisfies CheckedAwardBatch
+  if (!found.success) return { status: found.receipt.status === "0x0" ? "failed" : "pending", hash: report.hash } satisfies CheckedAwardBatch
+  const awards = awardReservationsInReceipt(vault.vault, found.receipt)
+  const matched = awards !== undefined && ownerAwardBatchFinalized({ scope: plan.scope, awards: [...plan.awards] }, {
+    scope: plan.scope, requestMatches: true, canonical: found.canonical, atomic: report.confirmed, finalized: found.final, succeeded: found.success, awards })
+  return { status: matched ? "finalized" : "pending", hash: report.hash } satisfies CheckedAwardBatch
+}

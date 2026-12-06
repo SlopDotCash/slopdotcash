@@ -557,6 +557,7 @@ export const postSecurityCasesByIdActions = {
   actionNotAllowedTheCaseHasNo: { status: 409, error: "action_not_allowed", message: "The case has no paid terms to reserve", headers: jsonPrivateNoStoreRobotsTag },
   fundsUnavailable: { status: 409, error: "funds_unavailable", message: "The program's bounty vault has no current finalized balance in this award's asset", headers: jsonPrivateNoStoreRobotsTag },
   insufficientFunds: { status: 409, error: "insufficient_funds", message: "The bounty vault's unreserved finalized balance does not cover this award", headers: jsonPrivateNoStoreRobotsTag },
+  paymentRailUnavailable: { status: 409, error: "payment_rail_unavailable", message: "This bounty charges its sponsor the security fee on top of each award. Its sponsored bounty vault cannot be set up yet, so the award stays pending until that payment rail is released.", headers: jsonPrivateNoStoreRobotsTag },
   forbiddenTheProjectOwnerDecides: { status: 403, error: "forbidden", message: "The project owner decides", headers: jsonPrivateNoStoreRobotsTag },
   invalidRequestInvalidRemediationState: { status: 400, error: "invalid_request", message: "Invalid remediationState", headers: jsonPrivateNoStoreRobotsTag },
   evidenceRequired: { status: 400, error: "evidence_required", message: "Record the private exact-head test or deployment evidence", headers: jsonPrivateNoStoreRobotsTag },

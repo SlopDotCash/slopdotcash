@@ -1193,7 +1193,7 @@ lemma initialHolds_ensures()
   hide *;
   reveal inv, initialHolds, initial, legacyMember, launchClock, participationPointsEnd, launchIdentity,
     launchGithubOld, launchGithubNew, backend__identity_flowLifetime, backend__identity_assertionLifetime,
-    backend__email_noDestination, backend__email_noPreference, operations__notifications_initial, typed0_backend__accounts;
+    backend__email_noDestination, backend__email_noPreference, operations__notifications_initial;
   var s := initial;
   assert alwaysMembersIdentified(s) by {
     reveal alwaysMembersIdentified, backend__email_newEnrollment, ProofLib.Filter;

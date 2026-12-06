@@ -257,6 +257,18 @@ export const theSettingsReadAsPublishedAndAnInvalidEntryKeepsThePublishedValue =
   },
 );
 
+export const aSavedFractionalShareKeepsAnUnrelatedEditPublishable = vectors<readonly [number, string], readonly [unknown, ReadonlyArray<string>, unknown]>(
+  [
+    [[1000, "A faster engine for building open things."], [1000, [], "A faster engine for building open things."]],
+    [[1250, "A faster engine for building open things."], [1250, [], "A faster engine for building open things."]],
+  ],
+  ([share, headline]) => {
+    const base = { ...configured, reward: { ...configured.reward, maintainerShare: share } };
+    const review = edited({ headline }, base);
+    return [(review?.next.reward as { maintainerShare?: unknown } | undefined)?.maintainerShare, Object.keys(review?.errors ?? {}), review?.next.headline] as const;
+  },
+);
+
 export const theNewSettingsHaveTheirOwnRows = vectors<Partial<Record<UpdateField, string>>, unknown>(
   [[{ intakeCap: "40", submissionFee: "true", submissionFeeAmount: "2.5", wantedIssues: "true", reportDeposit: "false", maintainerShare: "10" }, settingsRows]],
   (fields) => edited(fields)?.rows.filter((row) => settingsRows.some(({ field }) => field === row.field)),

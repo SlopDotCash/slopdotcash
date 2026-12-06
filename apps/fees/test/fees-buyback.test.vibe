@@ -626,7 +626,7 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     })
   })
 
-  it.effect('A buyback bridge leg refuses before signing when the daily native gas budget is exhausted (spec/fees/buybackBinding.md, "Every buyback send is a row of its network\'s fee journal and shares its lease, nonce floor and native reservation")', () => effect {
+  it.effect(`A buyback bridge leg refuses before signing when the daily native gas budget is exhausted (spec/fees/buybackBinding.md, "Every buyback send is a row of its network's fee journal and shares its lease, nonce floor and native reservation")`, () => effect {
     const { ethereum } = try Fixture
     const income: IncomeEntry = { kind: "ConversionOutput", text: "g10-output", amount: [0, 0, 0, 1], chainTime: start + hour }
     const world = try opened(10, "Ethereum", [income])

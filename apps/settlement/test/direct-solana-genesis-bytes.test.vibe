@@ -1,0 +1,34 @@
+// spec/settlement/directBounty.md, "A standard award freezes its network, asset and two split amounts"
+import { assert, describe, it } from "@effect/vitest"
+import { ConfigInvalid } from "@repo/platform/config"
+import { SolanaDirectRails, solanaDirectRails } from "../src/direct/solana.vibe"
+
+const citation = 'spec/settlement/directBounty.md, "A standard award freezes its network, asset and two split amounts"'
+const loopbackUrls = JSON.stringify({ "solana-mainnet": "http://127.0.0.1:8899" })
+
+describe("Direct Solana rail local genesis hash byte-length validation", () => {
+  it.effect(`rejects non-32-byte base58 localSolanaGenesis values (${citation})`, () => effect {
+    for (const badGenesis of ["2".repeat(32), "1".repeat(33), "z".repeat(44), `1${"z".repeat(43)}`]) {
+      provide solanaDirectRails({ paymentRpcUrls: loopbackUrls, localSolanaGenesis: badGenesis, recoveryRpcUrl: undefined }) {
+        const outcome = try exit((try SolanaDirectRails).rail("solana-mainnet"))
+        assert.isTrue(Exit.isFailure(outcome))
+        const error = Exit.isFailure(outcome) ? Cause.squash(outcome.cause) : undefined
+        assert.instanceOf(error, ConfigInvalid)
+        if (error instanceof ConfigInvalid) {
+          assert.strictEqual(error.name, "SLOP_LOCAL_SOLANA_GENESIS")
+          assert.strictEqual(error.issue, "is not a base58 genesis hash")
+        }
+      }
+    }
+  })
+
+  it.effect(`accepts exact 32-byte base58 localSolanaGenesis values (${citation})`, () => effect {
+    for (const validGenesis of ["1".repeat(32), "z".repeat(43), "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d"]) {
+      provide solanaDirectRails({ paymentRpcUrls: loopbackUrls, localSolanaGenesis: validGenesis, recoveryRpcUrl: undefined }) {
+        const rail = try (try SolanaDirectRails).rail("solana-mainnet")
+        assert.isDefined(rail)
+        assert.strictEqual(rail?.genesis, validGenesis)
+      }
+    }
+  })
+})

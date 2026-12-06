@@ -1,6 +1,6 @@
 // spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"; spec/security/terms.md, "Exclusions are frozen with the terms and stay advice"; spec/security/routineDecisions.md, "Story: Decide routine reports with an audit record and leave the rest to the owner"; spec/security/program.md, "Receipt terms come only from the open published revision"
 import { CopyButton, cn, ExternalLink, focusRing, Status, target } from "@repo/ui";
-import { SECURITY_ROUTINE_DECISION_NOTICE, isFullAwardSplit } from "@repo/security/client";
+import { SECURITY_ROUTINE_DECISION_NOTICE, splitLabels } from "@repo/security/client";
 import { ChevronDown } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { NetworkName } from "../../funding/vault/index.ts";
@@ -46,18 +46,18 @@ function TermsDetails({ id, summary, children }: { id: string; summary: string; 
 
 export function AwardTerms({ terms }: { terms: ProgramTerms }) {
   const shares = programShares(terms);
-  const full = isFullAwardSplit(terms.split);
+  const labels = splitLabels(terms.split);
   return (
     <TermsDetails id="security-terms" summary="Terms">
       <SecurityOffer terms={terms} />
       {shares ? (
         <dl aria-label="Award split" className="grid grid-cols-2 gap-4">
           <div className="flex flex-col gap-1 rounded-md border border-border p-4">
-            <dt className="text-sm text-muted-foreground">Researcher · {full ? "100%" : "75%"}</dt>
+            <dt className="text-sm text-muted-foreground">Researcher · {labels.researcher}</dt>
             <dd className="text-lg font-semibold tabular-nums">{shares.researcher}</dd>
           </div>
           <div className="flex flex-col gap-1 rounded-md border border-border p-4">
-            <dt className="text-sm text-muted-foreground">Slop · {full ? "0%" : "25%"}</dt>
+            <dt className="text-sm text-muted-foreground">Slop · {labels.slop}</dt>
             <dd className="text-lg font-semibold tabular-nums">{shares.slop}</dd>
           </div>
         </dl>

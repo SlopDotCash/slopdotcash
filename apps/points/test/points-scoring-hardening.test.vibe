@@ -393,11 +393,11 @@ layer(runtime, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
     const aliceActor: Actor = { id: aliceNode.id, login: "alice", avatarUrl: aliceNode.avatarUrl, url: aliceNode.url, kind: "User" }
     const bobActor: Actor = { id: bobNode.id, login: "bob", avatarUrl: bobNode.avatarUrl, url: bobNode.url, kind: "User" }
     const byPull = new Map([["PR_pair", [
-      { runId: "run-101", githubUserId: "101", projectId: "slop", repository: repo, pullRequestNodeId: "PR_pair", traceSha256: "1".repeat(64), termsVersion: "private-trace-v4" as const, doubling: "eligible" as const, finalizedAt: "2026-12-04T00:00:00.000Z" },
-      { runId: "run-102", githubUserId: "102", projectId: "slop", repository: repo, pullRequestNodeId: "PR_pair", traceSha256: "2".repeat(64), termsVersion: "private-trace-v4" as const, doubling: "eligible" as const, finalizedAt: "2026-12-04T01:00:00.000Z" },
+      { runId: "run-101", githubUserId: "101", projectId: "slop", repository: repo, pullRequestNodeId: "PR_pair", traceSha256: "1".repeat(64), termsVersion: "private-trace-v4" as const, doubling: "eligible" as const, finalizedAt: "2026-12-04T00:00:00.000Z", endCommit: null, sessionStartedAt: null, sessionEndedAt: null, runCreatedAt: "2026-12-03T00:00:00.000Z" },
+      { runId: "run-102", githubUserId: "102", projectId: "slop", repository: repo, pullRequestNodeId: "PR_pair", traceSha256: "2".repeat(64), termsVersion: "private-trace-v4" as const, doubling: "eligible" as const, finalizedAt: "2026-12-04T01:00:00.000Z", endCommit: null, sessionStartedAt: null, sessionEndedAt: null, runCreatedAt: "2026-12-03T00:00:00.000Z" },
     ]]])
     const bindings = traceBindingsByActor(
-      { id: "PR_pair", mergedAt: "2026-12-05T10:00:00.000Z", repository: repo, project: "slop" },
+      { id: "PR_pair", mergedAt: "2026-12-05T10:00:00.000Z", repository: repo, project: "slop", headSha: "a".repeat(40) },
       [aliceActor, bobActor],
       byPull,
       reg,
@@ -591,8 +591,8 @@ layer(runtime, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
       bans: new Map(),
       acceptedReviewHistory: { value: { events: [] }, source: "empty" },
       traceQualifications: [
-        { runId: "run-direct-alice", githubUserId: "101", projectId: "slop", repository: repo, pullRequestNodeId: `direct-push:${directSha}`, traceSha256: "a".repeat(64), termsVersion: "private-trace-v4", doubling: "eligible", finalizedAt: "2026-12-06T09:00:00.000Z" },
-        { runId: "run-trailer-bob", githubUserId: "102", projectId: "slop", repository: repo, pullRequestNodeId: "PR_trailer_1", traceSha256: "b".repeat(64), termsVersion: "private-trace-v4", doubling: "eligible", finalizedAt: "2026-12-05T09:00:00.000Z" },
+        { runId: "run-direct-alice", githubUserId: "101", projectId: "slop", repository: repo, pullRequestNodeId: `direct-push:${directSha}`, traceSha256: "a".repeat(64), termsVersion: "private-trace-v4", doubling: "eligible", finalizedAt: "2026-12-06T09:00:00.000Z", endCommit: null, sessionStartedAt: null, sessionEndedAt: null, runCreatedAt: "2026-12-06T08:00:00.000Z" },
+        { runId: "run-trailer-bob", githubUserId: "102", projectId: "slop", repository: repo, pullRequestNodeId: "PR_trailer_1", traceSha256: "b".repeat(64), termsVersion: "private-trace-v4", doubling: "eligible", finalizedAt: "2026-12-05T09:00:00.000Z", endCommit: null, sessionStartedAt: null, sessionEndedAt: null, runCreatedAt: "2026-12-05T08:00:00.000Z" },
       ],
       evaluationPulls: [],
       directCommitRecords: [{ sequence: 1, record_digest: "9".repeat(64), assessment_key: "k1", record_json: recordJson, recorded_at: "2026-12-06T10:05:00.000Z" }],

@@ -207,7 +207,7 @@ export effect function vaultRecognitions(vaults: ReadonlyArray<ActorVaultPayment
   return found
 }
 
-function scopeOf(award: Award) {
+export function recognitionScope(award: Award) {
   return `${award.projectId}\u0000${award.sourceId.split(":")[1] ?? ""}\u0000${numericGithubId(award.actor.id) ?? award.actor.id}`
 }
 
@@ -240,10 +240,10 @@ export effect function recognizePayouts(store: Store, indexText: string, recorde
   const { index, raw } = try decodeCycleIndex(indexText)
   const digest = try sha256Hex(JSON.stringify({ cycles: raw, vaults }))
   try advanceTo(store, recordedAt)
-  const seen = new Set(store.revisions.filter((row) => row.award.category === "payout-received").map((row) => scopeOf(row.award)))
+  const seen = new Set(store.revisions.filter((row) => row.award.category === "payout-received").map((row) => recognitionScope(row.award)))
   const buffer: Row[] = []
   for (const item of [...(try recognitions(index)), ...(try vaultRecognitions(vaults, digest))]) {
-    const scope = scopeOf(item.award)
+    const scope = recognitionScope(item.award)
     if (seen.has(scope)) continue
     seen.add(scope)
     try commit(store, buffer, try recognized(store, item, digest, recordedAt))

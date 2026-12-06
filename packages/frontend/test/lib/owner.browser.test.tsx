@@ -8,6 +8,8 @@ import { pledgeMonthInstructions } from "@repo/settlement/chain/solana/instructi
 import { compileLegacy } from "@repo/settlement/chain/solana/transactions";
 import { fromAmount, toAmount } from "@repo/settlement/kernels/amounts";
 import { type Period, isPeriod, periodContaining } from "@repo/settlement/kernels/calendar";
+import { ordinaryFeeBase } from "@repo/settlement/kernels/fees";
+import type { MonthlyOwnerView } from "@repo/settlement/client";
 import { getWallets } from "@wallet-standard/app";
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
 import { Effect, Exit, Fiber, Layer, ManagedRuntime, Option, Stream } from "effect";
@@ -26,8 +28,9 @@ import { Machine as MonthlyMachine } from "../../gen/frontend__ownerMonthly.effe
 import { Machine as ReadMachine } from "../../gen/frontend__requests.effect.vibe";
 import { lockedFundsText } from "../../gen/frontend__vaultLocks.ts";
 import { type FundingVault, unreadLocks } from "../../src/kernels/poolFunding.ts";
-import { monthBounds } from "../../src/screens/funding/awards/month.ts";
+import { commitmentKey, monthBounds } from "../../src/screens/funding/awards/month.ts";
 import { OwnerAwards } from "../../src/screens/funding/awards/OwnerAwards.tsx";
+import { OwnerCommitment } from "../../src/screens/funding/awards/OwnerCommitment.tsx";
 import { type PageRuntime, pageRuntime } from "../../src/app/runtime.vibe";
 import { EscrowFunding, publicCoverage } from "../../src/screens/funding/vault/EscrowFunding.tsx";
 import { lockProject, usdcSnapshot } from "../../src/screens/funding/vault/fixtures.ts";
@@ -41,6 +44,7 @@ import { connectEvm } from "../../src/wallets/core/evm.vibe";
 import { connectSolana } from "../../src/wallets/core/solana.vibe";
 import { sessionSlots } from "../../src/wallets/core/slots.ts";
 import { batchFlow } from "../../src/wallets/owner/batchedDeposit.vibe";
+import { batchAwardMessages, reviewEvmAwardBatch, sendEvmAwardBatch } from "../../src/wallets/owner/awardReservationBatch.vibe";
 import { deploymentOf, vaultMonthlyCap } from "../../src/wallets/owner/commitmentCalls.ts";
 import { type EvmVault, type VaultReview, checkTransfer, reviewTransfer, sendTransfer } from "../../src/wallets/owner/evmVault.vibe";
 import { ownerMonthlyPage } from "../../src/wallets/owner/ownerMonthly.vibe";
@@ -51,7 +55,7 @@ import { createVaultCalldata } from "@repo/settlement/chain/evm/factories";
 import { registryProjectDigest } from "@repo/settlement/owner/ownerInstructions";
 import { releaseMonthlyReserveCalldata } from "@repo/settlement/chain/evm/monthlyRoot";
 import { parsePeriod } from "@repo/settlement/kernels/calendar";
-import { AwardsDesk, awardsServices, checkSavedRelease, connectReleaseOwner, followAwards, reviewRelease, sendRelease } from "../../src/screens/funding/awards/awards.vibe";
+import { AwardsDesk, awardsServices, checkCommitment, checkSavedRelease, connectOwner, connectReleaseOwner, followAwards, reviewRelease, sendRelease } from "../../src/screens/funding/awards/awards.vibe";
 import { frozenMonth } from "../../src/screens/funding/awards/fixtures.ts";
 import { OwnerVaultSetup } from "../../src/screens/funding/vault/VaultSetup.tsx";
 import { SetupDesk, bountyFundsServices, checkRegistration, connectSetupWallet, createVault, readBountyFunds, reviewCreation, savedCreation, setupKey, setupServices } from "../../src/wallets/owner/vaultSetup.vibe";
@@ -161,8 +165,11 @@ function fakeChain(options: {
   readonly batchRefusal?: () => Error;
   readonly walletOn?: number;
   readonly edit?: (call: { to: string; data: string }) => { to: string; data: string };
+  readonly awardBatch?: "complete" | "partial" | "malformed-status";
+  readonly awardProxy?: boolean;
+  readonly free?: bigint;
 }) {
-  const free = 10n ** 19n;
+  const free = options.free ?? 10n ** 19n;
   const mined: Mined[] = [];
   const seen: string[] = [];
   let walletOn = options.walletOn ?? chainId;
@@ -195,6 +202,7 @@ function fakeChain(options: {
     if (name.name === "bindingDelay") return encodeFunctionResult({ abi: escrowAbi, functionName: "bindingDelay", result: 0n });
     if (name.name === "purpose") return encodeFunctionResult({ abi: escrowAbi, functionName: "purpose", result: 0 });
     if (name.name === "projectId") return encodeFunctionResult({ abi: escrowAbi, functionName: "projectId", result: projectWord });
+    if (name.name === "awards") return encodeFunctionResult({ abi: escrowAbi, functionName: "awards", result: [0n, 0n, 0n, hash("0") as Hex, 0n, false] });
     const pledges = options.pledges;
     if (pledges !== undefined && name.name === "currentPeriod") return encodeFunctionResult({ abi: escrowAbi, functionName: "currentPeriod", result: options.current ?? 0 });
     if (pledges !== undefined && name.name === "openPledgedGross") return encodeFunctionResult({ abi: escrowAbi, functionName: "openPledgedGross", result: [...pledges.values()].reduce((sum, pledge) => (pledge.open ? sum + pledge.amount : sum), 0n) });
@@ -216,7 +224,9 @@ function fakeChain(options: {
     const vault = vaultOf(transaction.to);
     const amount = transaction.data.startsWith(selector("deposit")) ? BigInt(`0x${transaction.data.slice(10)}`) : 0n;
     const setting = transaction.data.startsWith(selector("setMonthlyCommitment")) ? (decodeFunctionData({ abi: escrowAbi, data: transaction.data as Hex }).args as unknown as readonly [bigint, boolean]) : undefined;
+    const award = transaction.data.startsWith(selector("commitAward")) ? (decodeFunctionData({ abi: escrowAbi, data: transaction.data as Hex }).args as unknown as readonly [Hex, bigint, bigint, Hex]) : undefined;
     const logs = vault === undefined ? []
+      : award !== undefined ? [{ address: vault.vault, topics: [EVENT_TOPICS.AwardCommitted, award[0], pad(quantity(award[1]) as Hex)], data: encodeAbiParameters([{ type: "uint128" }, { type: "uint128" }, { type: "bytes32" }], [award[2], ordinaryFeeBase(award[2]), award[3]]) }]
       : setting !== undefined ? [{ address: vault.vault, topics: [EVENT_TOPICS.MonthlyCommitmentSet], data: encodeAbiParameters([{ type: "uint128" }, { type: "bool" }], [setting[0], setting[1]]) }]
       : amount === 0n ? [] : [{ address: vault.vault, topics: [EVENT_TOPICS.Deposited, pad(owner as Hex)], data: encodeAbiParameters([{ type: "uint128" }], [amount]) }];
     const entry = { hash: hash((mined.length + 1).toString(16)), from: (transaction.from ?? options.wallet ?? owner).toLowerCase(), to: transaction.to, input: transaction.data, value: transaction.value ?? "0x0", block, transactionIndex, logs };
@@ -228,7 +238,7 @@ function fakeChain(options: {
     mine({ to: tokenVault.vault, data: pledgeMonthsCalldata(options.current ?? 0, 1, 2_000_000n) }),
   ] : undefined;
   const receipt = (entry: Mined) => ({
-    status: options.failReceipts === true ? "0x0" : "0x1",
+    status: options.awardBatch === "malformed-status" ? "0x2" : options.failReceipts === true ? "0x0" : "0x1",
     transactionHash: entry.hash,
     blockNumber: quantity(entry.block),
     blockHash: blockHash(entry.block),
@@ -266,6 +276,18 @@ function fakeChain(options: {
       if (method === "wallet_sendCalls") {
         if (options.batchRefusal !== undefined) return Promise.reject(options.batchRefusal());
         const calls = (first as unknown as { calls: ReadonlyArray<{ to: string; data: string; value?: string }> }).calls;
+        if (options.awardBatch !== undefined) {
+          if ((first as unknown as { atomicRequired: boolean }).atomicRequired !== true || calls.some((call) => call.value !== "0x0"))
+            return Promise.reject(new Error("The award request must be atomic and attach no value"));
+          const entries = calls.map((call) => mine(call));
+          const last = entries.at(-1);
+          if (last === undefined) return Promise.reject(new Error("No requested award calls"));
+          const allLogs = entries.flatMap((entry) => entry.logs);
+          const single = { ...last, logs: options.awardBatch === "partial" ? allLogs.slice(0, -1) : allLogs };
+          mined.splice(mined.length - entries.length, entries.length, single);
+          lockBatch = { id: `0x${"a".repeat(128)}`, entries: [single] };
+          return Promise.resolve({ id: lockBatch.id });
+        }
         const sharedBlock = options.lockBatch === "sameBlock" || options.lockBatch === "reversedIndex" ? BigInt(mined.length + 10) : undefined;
         const entries = previousLock ?? calls.map((call, index) => {
           const submitted = options.lockBatch === "wrongPledge" && call.data.startsWith(selector("pledgeMonths"))
@@ -312,7 +334,7 @@ function fakeChain(options: {
           version: "2.0.0",
           id: options.lockBatch === "wrongReference" ? `0x${"f".repeat(128)}` : lockBatch.id,
           chainId: options.lockBatch === "wrongChain" || options.lockBatch === "wrongSingletonChain" ? "0x1" : reportChain,
-          status: notSentWithReceipt ? 400 : options.failReceipts === true ? 500 : 200,
+          status: notSentWithReceipt ? 400 : options.failReceipts === true || options.awardBatch === "malformed-status" ? 500 : 200,
           atomic: options.lockBatch !== "nonAtomicSingleton",
           receipts: options.lockBatch === "notSentWithMalformedReceipt" ? receipts[0] : receipts,
         });
@@ -350,7 +372,7 @@ function fakeChain(options: {
       }
       if (method === "eth_getStorageAt") {
         const implementation = encodeAbiParameters([{ type: "address" }], [factoryImplementation]);
-        return Promise.resolve(params[0] === factory ? options.factoryObservation?.slot ?? implementation : `0x${"0".repeat(64)}`);
+        return Promise.resolve(params[0] === factory ? options.factoryObservation?.slot ?? implementation : options.awardProxy && params[0] === tokenVault.vault ? implementation : `0x${"0".repeat(64)}`);
       }
       return Promise.reject(Object.assign(new Error(`unsupported ${method}`), { code: 4200 }));
     },
@@ -1706,6 +1728,140 @@ describe("Owner monthly transactions", () => {
       prompts: 0,
       pinnedCaps: [{ kind: "cap", cap: 500_000_000n }, { kind: "cap", cap: 400_000_000n }, { kind: "cap", cap: 400_000_000n }, { kind: "cap", cap: 0n }],
     });
+  });
+});
+
+// spec/frontend/ownerMonthly.md, "An October award batch preserves every reviewed source and requires an exact finalized receipt"
+describe("Slop October Base owner batch", () => {
+  const awards = [
+    { githubUserId: "101", login: "one", sourceDigest: "a".repeat(64), gross: "333333", fee: "6667", net: "326666" },
+    { githubUserId: "102", login: "two", sourceDigest: "b".repeat(64), gross: "250001", fee: "5001", net: "245000" },
+  ];
+  const month: MonthlyOwnerView = {
+    projectId: "slopdotcash", period: "2026-10", manifestSha256: "c".repeat(64), automatic: false,
+    canManage: true, cutoffAt: null, deployment: { network: "base-mainnet", vault: tokenVault.vault, asset: tokenVault.asset, owner },
+    asset: null, proposal: null, awardReservationBatch: { revision: 14, awards },
+    run: { trigger: "owner", frozenAt: "2026-12-01T00:00:00.000Z", snapshotSha256: "d".repeat(64), totalGrossBase: "583334",
+      network: "base-mainnet", vault: tokenVault.vault, funded: true, awards: awards.map((award) => ({ githubUserId: award.githubUserId, login: award.login,
+        grossBase: award.gross, feeBase: award.fee, netBase: award.net, state: "awaiting-reservation" })) },
+  };
+  const project: FundingProject = { ...lockProject, id: month.projectId, slug: month.projectId };
+  const slotKeys = { commitment: commitmentKey(month.projectId, month.period), setting: "october-batch-setting", release: "october-batch-release" };
+
+  it("shows the exact Base USDC totals and both reviewed contributors before opening the wallet", async () => {
+    const chain = fakeChain({ atomic: true, send: "mine", awardProxy: true });
+    const deployment = { network: tokenVault.network, vault: tokenVault.vault, asset: tokenVault.asset, owner,
+      codeSha256, factory, factoryCodeSha256: codeSha256, registrar, feeRecipient, bindingDelaySeconds: "0",
+      evmUpgrade: { vaultImplementation: factoryImplementation, vaultImplementationCodeSha256: codeSha256,
+        factoryImplementation, factoryImplementationCodeSha256: codeSha256 } };
+    const { fetch } = replying([{ body: { ...month, deployment } }, { body: { ...month, deployment } }]);
+    const runtime = ManagedRuntime.make(Layer.provide(awardsServices(project, month.period), fetch));
+    await runtime.runPromise(followAwards(actor, String(actor)));
+    const container = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(container);
+    cleanups.push(() => { void act(() => root.unmount()); void runtime.dispose(); });
+    const button = (label: string) => [...container.querySelectorAll("button")].find((entry) => entry.textContent?.trim() === label);
+    await act(() => Promise.resolve(root.render(<OwnerCommitment runtime={runtime} account={actor} network={tokenVault.network}
+      vault={tokenVault.vault} family="evm" githubUserId="101" login="one" batchCount={2} onFinalized={() => undefined} />)));
+    await act(() => Promise.resolve(announce("ad15b574-1e2f-4a3b-8405-6d7e8f9a0b1c", chain.provider)));
+    await expect.poll(() => button("Connect Owner wallet") !== undefined).toBe(true);
+    await act(() => Promise.resolve(button("Connect Owner wallet")?.click()));
+    await expect.poll(() => button("Review October award group") !== undefined).toBe(true);
+    await act(() => Promise.resolve(button("Review October award group")?.click()));
+    await expect.poll(() => container.textContent ?? "").toContain("0.583334 gross · 0.011668 fee · 0.571666 net");
+    expect(container.textContent).toContain("USDC");
+    await act(() => Promise.resolve(button("Reviewed recipients")?.click()));
+    await expect.poll(() => container.textContent ?? "").toContain("one · 0.333333 gross · 0.006667 fee");
+    expect(container.textContent).toContain("two · 0.250001 gross · 0.005001 fee");
+    expect(button("Review")).toBeDefined();
+    expect(button("Reserve group in wallet")).toBeDefined();
+    expect(chain.seen).not.toContain("wallet_sendCalls");
+  });
+
+  it.each(["complete", "partial", "malformed-status"] as const)("recovers one submitted %s atomic batch after reload", async (awardBatch) => {
+    const chain = fakeChain({ atomic: true, send: "mine", awardBatch });
+    const runtime = started();
+    const sent = await runtime.runPromise(Effect.gen(function* () {
+      announce("5a6b7c8d-9e0f-4a1b-8203-4d5e6f7a8b9c", chain.provider);
+      const connection = yield* connected;
+      const page = yield* ownerMonthlyPage(sessionSlots(), slotKeys, month.projectId, month.period);
+      yield* page.follow(actor, String(actor), true);
+      yield* page.review("Commitment");
+      const review = yield* reviewEvmAwardBatch(connection, tokenVault, month, 2);
+      const reference = yield* page.submit("Commitment", (before) => sendEvmAwardBatch(connection, tokenVault, review, before));
+      return { reference, gross: review.gross, fee: review.fee, net: review.net };
+    }));
+    const { asked, fetch } = replying([{ body: { ...month, awardReservationBatch: undefined, run: { ...month.run, awards: month.run?.awards.map((row) => ({ ...row, state: "reserved" })) } } }]);
+    const reopened = ManagedRuntime.make(Layer.provide(awardsServices(project, month.period), fetch));
+    cleanups.push(() => void reopened.dispose());
+    const result = await reopened.runPromise(Effect.gen(function* () {
+      announce("5a6b7c8d-9e0f-4a1b-8203-4d5e6f7a8b9c", chain.provider);
+      const { monthly } = yield* AwardsDesk;
+      yield* followAwards(actor, String(actor));
+      const saved = yield* monthly.saved("Commitment");
+      const connection = yield* connectOwner(yield* ownerWalletId);
+      const before = yield* checkCommitment(connection);
+      chain.finalize();
+      const after = yield* checkCommitment(connection);
+      return { before: before.status, after: after.status, kept: saved.plan?.kind === "evmAwardBatch" && saved.attempt.hash === sent.reference,
+        phase: (yield* monthly.machine.get()).commitment.phase };
+    }));
+    expect({ ...result, gross: sent.gross, fee: sent.fee, net: sent.net }).toEqual({ gross: "583334", fee: "11668", net: "571666", before: "pending",
+      after: awardBatch === "complete" ? "finalized" : "pending", kept: true, phase: awardBatch === "complete" ? "Done" : "Sent" });
+    expect(asked.map((entry) => [entry.method, entry.path])).toEqual([["GET", `/api/v1/payments/projects/${project.id}/monthly/${month.period}`]]);
+    expect(chain.seen.filter((method) => method === "wallet_sendCalls")).toHaveLength(1);
+    expect(chain.seen).not.toContain("eth_sendTransaction");
+  });
+
+  it("rejects substituted calldata before saving or requesting an atomic batch", async () => {
+    const chain = fakeChain({ atomic: true, send: "mine" });
+    const runtime = started();
+    const status = await runtime.runPromise(Effect.gen(function* () {
+      announce("a88b9c0d-1e2f-4a3b-8405-6d7e8f9a0b1c", chain.provider);
+      const connection = yield* connected;
+      const shown = yield* reviewEvmAwardBatch(connection, tokenVault, month, 2);
+      const swapped = { ...shown, calls: [...shown.calls].reverse() };
+      return yield* Effect.match(sendEvmAwardBatch(connection, tokenVault, swapped, () => Effect.die(new Error("the altered request reached the wallet"))), {
+        onFailure: (failure) => failure.message,
+        onSuccess: (reference) => reference,
+      });
+    }));
+    expect(status).toBe(batchAwardMessages.changed);
+    expect(chain.seen).not.toContain("wallet_sendCalls");
+  });
+
+  it.each([{ atomic: true, free: 300_000n }, { atomic: false, free: 3_000_000n }])("keeps the wallet untouched when the exact group is unavailable (%o)", async ({ atomic, free }) => {
+    const chain = fakeChain({ atomic, send: "mine", free });
+    const runtime = started();
+    const result = await runtime.runPromise(Effect.gen(function* () {
+      announce("6a7b8c9d-0e1f-4a2b-8304-5d6e7f8a9b0c", chain.provider);
+      const connection = yield* connected;
+      const group = yield* Effect.exit(reviewEvmAwardBatch(connection, tokenVault, month, 2));
+      const size = yield* Effect.exit(reviewEvmAwardBatch(connection, tokenVault, month, 76));
+      return { group: Exit.isFailure(group), size: Exit.isFailure(size) };
+    }));
+    expect(result).toEqual({ group: true, size: true });
+    expect(chain.seen).not.toContain("wallet_sendCalls");
+    expect(chain.seen).not.toContain("eth_sendTransaction");
+  });
+
+  it("clears only the unsent attempt when the wallet rejects the batch capacity", async () => {
+    const chain = fakeChain({ atomic: true, send: "mine", batchRefusal: () => Object.assign(new Error("Bundle too large"), { code: 5740 }) });
+    const runtime = started();
+    const result = await runtime.runPromise(Effect.gen(function* () {
+      announce("7a8b9c0d-1e2f-4a3b-8405-6d7e8f9a0b1c", chain.provider);
+      const connection = yield* connected;
+      const page = yield* ownerMonthlyPage(sessionSlots(), slotKeys, month.projectId, month.period);
+      yield* page.follow(actor, String(actor), true);
+      yield* page.review("Commitment");
+      const review = yield* reviewEvmAwardBatch(connection, tokenVault, month, 2);
+      const outcome = yield* Effect.exit(page.submit("Commitment", (before) => sendEvmAwardBatch(connection, tokenVault, review, before)));
+      const saved = yield* page.saved("Commitment");
+      return { failure: Exit.isFailure(outcome), phase: (yield* page.machine.get()).commitment.phase, pending: saved.attempt.identity };
+    }));
+    expect(result).toEqual({ failure: true, phase: "Reviewed", pending: "" });
+    expect(chain.seen.filter((method) => method === "wallet_sendCalls")).toHaveLength(1);
+    expect(chain.seen).not.toContain("eth_sendTransaction");
   });
 });
 

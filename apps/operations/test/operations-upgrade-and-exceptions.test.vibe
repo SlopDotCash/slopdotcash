@@ -203,7 +203,7 @@ layer(Services, { excludeTestServices: true })((it) => {
     const shippedDuplicateRejected = try exit(migrationLedger(tempRoot))
     try fs.remove(files.join(tempMigrations, `${dupShippedPrefix}_duplicate_shipped.sql`))
 
-    const nextPrefix = "0226"
+    const nextPrefix = String(Number(live.at(-1)?.slice(0, 4)) + 1).padStart(4, "0")
     try fs.writeFileString(files.join(tempMigrations, `${nextPrefix}_unique_append.sql`), "SELECT 1;\n")
     const withOneAppend = try migrationLedger(tempRoot)
     try fs.writeFileString(files.join(tempMigrations, `${nextPrefix}_duplicate_append.sql`), "SELECT 2;\n")

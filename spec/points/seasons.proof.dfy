@@ -319,9 +319,6 @@ lemma QuotientNonNeg(a: int, b: int)
     assert q * b + r < 0;
   }
   assert q >= 0;
-  assert MathAbs(a) == a;
-  assert MathAbs(b) == b;
-  assert JSFloorDiv(a, b) == q;
   assert quotient_points__seasons(a, b) == q;
   assert (q + 1) * b == q * b + b;
 }

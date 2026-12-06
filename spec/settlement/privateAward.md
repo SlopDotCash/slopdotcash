@@ -300,7 +300,9 @@ pure def recordPair(s: PrivateAward, pair: DB::ReceiptPair, observedRevision: in
 The deciding maintainer, the reviewing moderator or the paying financial
 approver first sees the exact gross amount, the researcher's amount and
 Slop's amount for the current case revision. A standard award splits 75/25
-exactly; a full award goes wholly to the researcher. An award decision, a
+exactly; a full award goes wholly to the researcher. A fee-on-top award has
+no rail here yet ([bounty](../security/bounty.md)), so no amount is shown
+for it. An award decision, a
 direct payment request and its successor request each need the matching
 display by the same person: a recovery presents a new send for the payer to
 authorize, so it needs the display as the first request does (PRD section 8,
@@ -319,7 +321,8 @@ pure def amountsShownFor(s: PrivateAward, by: int, id: int, gross: M::Amount): b
   B::known(id) and s.shown == amountsFor(by, id, caseOf(s, id), gross)
 pure def canShowAmounts(s: PrivateAward, id: int, by: int, checkedEpoch: int, gross: M::Amount): bool =
   val c = caseOf(s, id)
-  B::known(id) and (C::technicalNow(c, by, checkedEpoch) or C::moderatorNow(c, by, checkedEpoch) or financialNow(c, by, checkedEpoch))
+  B::known(id) and c.terms.split != T::FeeOnTop
+    and (C::technicalNow(c, by, checkedEpoch) or C::moderatorNow(c, by, checkedEpoch) or financialNow(c, by, checkedEpoch))
     and (T::amountAllowed(c.terms, gross) or (C::committed(c) and c.grossChosen == gross))
 pure def showAmounts(s: PrivateAward, id: int, by: int, checkedEpoch: int, gross: M::Amount): PrivateAward =
   { ...s, shown: amountsFor(by, id, caseOf(s, id), gross) }

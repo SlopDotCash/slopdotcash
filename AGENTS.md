@@ -125,7 +125,9 @@ configuration and the reference projects under
 - No comments but spec citations and tool directives.
 - No effect hooks, timers or `console`: shared state lives in the spec-backed
   Machine. An `eslint-disable` names its rules and says why after `--`, never
-  for `code/*`, `barrel/*`, `machine/*` or `no-console`.
+  for `code/*`, `barrel/*`, `machine/*`, `vibestack/*` or `no-console`.
+- When `vibestack/version` reports that the project is behind on a Vibestack
+  minor or point release, run `pnpm exec vibestack upgrade` before continuing.
 
 ## Tests
 

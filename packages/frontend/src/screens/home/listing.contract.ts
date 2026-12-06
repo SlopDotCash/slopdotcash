@@ -4,7 +4,7 @@ import type { SecurityProgramStatus } from "../../kernels/rewardSummary.ts";
 import { bounty, community, configured, funded, held, pointsOnly, pool, prize, promised, reviewed, tokenPool, unread, unverified, withdrawn } from "./fixtures.ts";
 
 const unreadable = (project: ListedProject, read: "PoolFailed" | "PoolStale" | "PoolLoading"): ListedProject => ({ ...project, funding: { ...project.funding, read } });
-import { type CardReward, cardLines, cardReward, homeDescription, homeProjectOrder, homeProjects, homeSections, listedThisMonth, type ListedProject, onSponsors, sponsorPoolLine } from "./listing.ts";
+import { type CardReward, cardLines, cardReward, compactPrizeLabel, homeDescription, homeProjectOrder, homeProjects, homeSections, listedThisMonth, type ListedProject, onSponsors, sponsorPoolLine } from "./listing.ts";
 
 const separateBounty = (status: SecurityProgramStatus): ListedProject => ({
   ...community[0],
@@ -110,6 +110,14 @@ export const homeSplitsTheOneOrderIntoFeaturedCardsAndCommunityRows = vectors<Re
   const { featured, community: rows } = homeSections(projects);
   return [ids(featured), ids(rows)];
 });
+
+export const prizeLabelsCompactOnlyWellFormedAmounts = vectors<string, string>([
+  ["$25,000 prize", "$25k prize"],
+  ["$1000 prize", "$1k prize"],
+  ["$,, prize", "$,, prize"],
+  ["$1,00 prize", "$1,00 prize"],
+  ["$1,000.50 prize", "$1,000.50 prize"],
+], compactPrizeLabel);
 
 export const homeCutsADescriptionAtFiveHundredCodePoints = vectors<string, string>([
   ["Short.", "Short."],

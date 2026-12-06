@@ -122,6 +122,7 @@ export interface TracedPull {
   readonly author: Actor | null
   readonly repository: string
   readonly project: string
+  readonly headSha: string
 }
 
 const doublingFeedMissing = "Merged work from December 2026 needs the complete trace qualification feed"
@@ -183,6 +184,14 @@ export function evaluationOf(pull: EvaluationSource, evidence: ReadonlyMap<strin
   return matches.some((row) => evaluationTiming(millisOf(row.markRecordedAt), millisOf(row.openedRecordedAt), created, ended))
 }
 
+function traceBound(row: Qualification, pull: TracedPull, merged: number): boolean {
+  if (row.endCommit === null) return true
+  if (row.endCommit.toLowerCase() !== pull.headSha.toLowerCase()) return false
+  const started = row.sessionStartedAt === null ? Number.NaN : millisOf(row.sessionStartedAt)
+  const ended = row.sessionEndedAt === null ? Number.NaN : millisOf(row.sessionEndedAt)
+  return Number.isSafeInteger(started) && Number.isSafeInteger(ended) && started >= millisOf(row.runCreatedAt) && ended <= merged
+}
+
 export function traceBinding(pull: TracedPull, byPull: ReadonlyMap<string, ReadonlyArray<Qualification>>, registry: Registry): TraceBinding | undefined {
   const merged = millisOf(pull.mergedAt)
   const author = pull.author
@@ -191,7 +200,7 @@ export function traceBinding(pull: TracedPull, byPull: ReadonlyMap<string, Reado
   if (authorId === 0n) return undefined
   const [found] = (byPull.get(pull.id) ?? [])
     .filter((row) => row.githubUserId === String(authorId) && row.projectId === pull.project && findRepository(registry, row.repository)?.id === pull.repository &&
-      row.termsVersion === "private-trace-v4" && row.doubling === "eligible" && millisOf(row.finalizedAt) <= merged)
+      row.termsVersion === "private-trace-v4" && row.doubling === "eligible" && millisOf(row.finalizedAt) <= merged && traceBound(row, pull, merged))
     .sort((left, right) => millisOf(left.finalizedAt) - millisOf(right.finalizedAt) || (left.runId < right.runId ? -1 : left.runId > right.runId ? 1 : 0))
   return found === undefined ? undefined : { runId: found.runId, finalizedAt: found.finalizedAt }
 }
@@ -308,7 +317,7 @@ effect function currentMembers(read: JointRead, joint: ReadonlyMap<string, Value
   }
 }
 
-effect function prizeProjects() {
+export effect function prizeProjects() {
   const projects = new Set<string>()
   for (const registered of try (try RegistryManifests).current()) {
     const policy = decodePrize(registered.manifest) catch effect () => { throw new AssemblyRefused({ message: `project ${registered.projectId} has no readable reward policy` }) }
@@ -578,8 +587,8 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
         outcome.author,
         ...(commits ?? []).flatMap((commit) => [commit.author, commit.retained?.actor ?? null, ...(commit.coAuthors ?? []), ...verifiedCoAuthors(commit, commit.author, knownActors)]),
       ]
-      const binding = traceBinding({ id: outcome.id, mergedAt: outcome.mergedAt, author: outcome.author, repository: repository.target.id, project: repository.target.projectId }, qualified, registry)
-      const bindingsByActor = traceBindingsByActor({ id: outcome.id, mergedAt: outcome.mergedAt, repository: repository.target.id, project: repository.target.projectId }, pullActors, qualified, registry)
+      const binding = traceBinding({ id: outcome.id, mergedAt: outcome.mergedAt, author: outcome.author, repository: repository.target.id, project: repository.target.projectId, headSha: outcome.headRefOid }, qualified, registry)
+      const bindingsByActor = traceBindingsByActor({ id: outcome.id, mergedAt: outcome.mergedAt, repository: repository.target.id, project: repository.target.projectId, headSha: outcome.headRefOid }, pullActors, qualified, registry)
       merged.push({
         id: outcome.id,
         number: outcome.number,
@@ -635,8 +644,8 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
         record.author,
         ...(common.commits ?? []).flatMap((commit) => [commit.author, commit.retained?.actor ?? null, ...(commit.coAuthors ?? []), ...verifiedCoAuthors(commit, commit.author, knownActors)]),
       ]
-      const binding = traceBinding({ id: record.id, mergedAt: record.mergedAt, author: record.author, repository, project }, qualified, registry)
-      const bindingsByActor = traceBindingsByActor({ id: record.id, mergedAt: record.mergedAt, repository, project }, contextActors, qualified, registry)
+      const binding = traceBinding({ id: record.id, mergedAt: record.mergedAt, author: record.author, repository, project, headSha: record.headRefOid }, qualified, registry)
+      const bindingsByActor = traceBindingsByActor({ id: record.id, mergedAt: record.mergedAt, repository, project, headSha: record.headRefOid }, contextActors, qualified, registry)
       contexts.push({ ...common, mergedAt: record.mergedAt, ratification: ratifications.get(record.id) ?? null, traceUpload: false, ...(binding === undefined ? {} : { traceQualification: binding }), ...(bindingsByActor === undefined ? {} : { traceQualificationsByActor: bindingsByActor }), automatedReviews: [] })
     }
     else if (pull.closed_at !== null) contexts.push({ ...common, closedAt: pull.closed_at })
@@ -668,7 +677,7 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
         }
       }
       const bindingsByActor = traceBindingsByActor(
-        { id: unit.id, mergedAt: unit.occurredAt, repository: targetRepo.id, project: unit.project },
+        { id: unit.id, mergedAt: unit.occurredAt, repository: targetRepo.id, project: unit.project, headSha: unit.headSha },
         unitActors,
         qualified,
         registry,

@@ -3,7 +3,7 @@ import { EvmRpc, type Hex } from "@repo/platform/chain/evm"
 import { isoAt } from "@repo/platform/clock"
 import { type Bytes32, awardCall, awardId, bindingCall, bytes32, decodeAddress, decodeAward, decodeBinding, escrowGetter, evmAddress } from "../chain/evm/abi.ts"
 import { payCalldata } from "../chain/evm/actions.ts"
-import { payoutFeeAccepted } from "../kernels/fees.ts"
+import { awardFeeAccepted } from "../vault/policy.vibe"
 import { type Attempt, AttemptRefused, type NewAttempt, type SendContext, fingerprintOf, readAttempt, retireReverted, signNewAttempt, signedAttempts } from "./attempts.vibe"
 import { type Sent, replaceOrRebroadcast } from "./replacement.vibe"
 import { inTransaction } from "./store.vibe"
@@ -37,9 +37,8 @@ export effect function readPermissionlessPayment(context: SendContext, obligatio
   const vault = evmAddress(context.deployment.vault)
   const award = decodeAward(try vaultCall(context, awardCall(id)))
   if (award === undefined || vault === undefined) throw new AttemptRefused({ reason: "Malformed contract state" })
-  const bounty = context.deployment.scope === "security-bounty"
   const recomputed = Effect.try(() => awardId(context.deployment.chainId, vault, award.sourceDigest)) catch () => undefined
-  if (award.actor === 0n || award.gross === 0n || !payoutFeeAccepted(award.gross, award.fee, bounty) || recomputed !== id)
+  if (award.actor === 0n || award.gross === 0n || !awardFeeAccepted(context.deployment, award.gross, award.fee) || recomputed !== id)
     throw new AttemptRefused({ reason: "Finalized funded award is invalid" })
   if (award.paid) return { state: "paid" } satisfies PayOutcome
   const binding = decodeBinding(try vaultCall(context, bindingCall(award.actor)))

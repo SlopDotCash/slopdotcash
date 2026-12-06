@@ -2,7 +2,7 @@ import { assert, layer } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import type { D1Database } from "@repo/platform/bindings"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
-import { D1, d1, sql } from "@repo/platform/d1"
+import { D1, DatabaseFailure, d1, sql } from "@repo/platform/d1"
 import { database, migrate, startWorker } from "@repo/platform/testing"
 import { settableClock } from "@repo/platform/testing/clock"
 import { migrationsDir } from "@repo/platform/testing/paths"
@@ -11,8 +11,10 @@ import { ClosedMonth } from "@repo/ports/points"
 import { type Journal, type RevisionBody, revisionText } from "../src/kernels/records/canonical.ts"
 import { batchDigest, pointKey, pointRevisionId } from "../src/kernels/records/ids.vibe"
 import { ClosedMonthLive } from "../src/rewardWeights/live.vibe"
-import { importJournal } from "../src/publication/import.vibe"
+import { importJournal, recognitionHoldsMatch, repairRecognitionBatch } from "../src/publication/import.vibe"
 import { userNodeId } from "./support/u10/actors.ts"
+
+error TestProjectionChanged { message: string }
 
 service Bench { readonly db: D1Database }
 const Started = Layer.effect(Bench, effect {
@@ -52,7 +54,7 @@ effect function ledger() {
 }
 
 layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
-  it.effect(`Retained publication timestamps must not stand in for complete November source coverage, and the closed ledger reports only the newest batch's assembly holds that fall in the project's month (spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch"; spec/settlement/monthly.md, "The trusted workflow proposes in the first three days for an active, funded project with a registered vault"; spec/points/rewardWeights.md, "One month's weights follow the journal until settlement freezes them")`, () => effect {
+  it.effect(`Retained publication timestamps must not stand in for complete November source coverage, and the closed ledger reports only the newest batch's assembly holds that fall in the project's month (spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch"; spec/settlement/monthly.md, "The trusted workflow proposes in the first three days for an active, funded project with a registered vault"; spec/points/rewardWeights.md, "One month's weights follow the journal until settlement freezes them"; spec/points/recovery.md, "Recover an already published payout-recognition suffix")`, () => effect {
     const { db } = try Bench
     const repo = { id: repository, githubUrl: "https://github.com/acme/widgets", displayName: "Widgets", description: "", integrationBranch: "main", aliases: ["acme/legacy-widgets"] }
     const future = { ...repo, id: "acme/future-widgets", githubUrl: "https://github.com/acme/future-widgets", aliases: [], countsFrom: until }
@@ -129,5 +131,107 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
       try importJournal({ ...closing, generatedAt: "2026-12-01T00:11:45.000Z" }, { wait: () => Effect.void })
     }
     assert.deepStrictEqual((try ledger())?.held, [])
+
+    const repairBaseline = { ...closing, generatedAt: "2026-12-01T00:11:50.000Z" }
+    const otherMonth = { pullRequestId: "PR_alias", repository, occurredAt: "2026-12-02T00:00:00.000Z" }
+    const categoryOfRecognition = "payout-received"
+    const sourceId = `payout:2026-10:${graceId}`
+    const payout = {
+      previous: null, recordedAt: "2026-12-01T00:11:55.000Z", sourceDigest: "7".repeat(64), sourceRule: "verified-payout-v1",
+      award: { key: try pointKey({ projectId, actorId: graceId, category: categoryOfRecognition, sourceId }), actor: { id: graceId, login: "grace" },
+        projectId, category: categoryOfRecognition, amount: 25, occurredAt: "2026-11-30T23:59:00.000Z", sourceId,
+        sourceUrl: "https://slop.cash/cycles/widgets/2026-10", workUnitId: sourceId, provisional: false },
+    } satisfies RevisionBody
+    const recognition = { id: try pointRevisionId(payout), ...payout }
+    const repairCandidate = { ...repairBaseline, generatedAt: payout.recordedAt, revisions: [...counted, recognition] }
+    const candidateDigest = try batchDigest(repairCandidate)
+    const corruptCoverage = { ...repairCandidate, generatedAt: "2026-12-01T00:11:56.000Z" }
+    const corruptSuffix = { ...repairCandidate, generatedAt: "2026-12-01T00:11:57.000Z" }
+    const orphanHold = { ...repairCandidate, generatedAt: "2026-12-01T00:11:58.000Z" }
+    const corruptCoverageDigest = try batchDigest(corruptCoverage)
+    const corruptSuffixDigest = try batchDigest(corruptSuffix)
+    const orphanDigest = try batchDigest(orphanHold)
+
+    provide d1(db) {
+      const base = try importJournal(repairBaseline, { wait: () => Effect.void, holds: [...holds, otherMonth] })
+      const fresh = () => Effect.void
+      assert.equal(try recognitionHoldsMatch(base.digest, candidateDigest), false)
+      const store = try D1
+      const coverageRow = JSON.stringify({ ...coverage[0], digest: "a".repeat(64) })
+      try store.run(sql`INSERT INTO points_coverage_staging(batch_id,sequence,entry) VALUES (${corruptCoverageDigest},0,${coverageRow})`)
+      try store.run(sql`INSERT INTO points_staging(batch_id,sequence,payload) VALUES (${corruptSuffixDigest},${counted.length},${JSON.stringify({ ...recognition, award: { ...payout.award, amount: 99 } })})`)
+      try store.run(sql`INSERT INTO points_assembly_holds(batch_digest,pull_request_id,repository,occurred_at) VALUES (${orphanDigest},'PR_orphan',${repository},${starts})`)
+      const refused = try Effect.forEach([corruptCoverage, corruptSuffix, orphanHold], (candidate) => effect {
+        const result = Effect.as(repairRecognitionBatch(repairBaseline, candidate, fresh), "activated") catch (failure) => failure._tag
+        return result
+      })
+      assert.deepStrictEqual(refused, ["ImportFailed", "ImportFailed", "ImportFailed"])
+      assert.deepStrictEqual(try store.all(sql`SELECT digest FROM points_batches WHERE digest IN (${corruptCoverageDigest},${corruptSuffixDigest},${orphanDigest})`), [])
+      try store.run(sql`INSERT INTO points_assembly_holds(batch_digest,pull_request_id,repository,occurred_at) VALUES (${candidateDigest},'PR_alias','acme/legacy-widgets','2026-11-25T00:00:00.000Z')`)
+      try store.run(sql`INSERT INTO points_staging(batch_id,sequence,payload) VALUES (${candidateDigest},${counted.length},${revisionText(recognition)})`)
+      assert.deepStrictEqual((try ledger())?.held, ["PR_alias"])
+      const refusedByFreshness = Effect.as(repairRecognitionBatch(repairBaseline, repairCandidate, () => effect {
+        const staged = try store.all(sql`SELECT
+          (SELECT COUNT(*) FROM points_staging WHERE batch_id=${candidateDigest}) AS revisions,
+          (SELECT COUNT(*) FROM points_coverage_staging WHERE batch_id=${candidateDigest}) AS coverage,
+          (SELECT COUNT(*) FROM points_assembly_holds WHERE batch_digest=${candidateDigest}) AS holds`)
+        assert.deepStrictEqual(staged, [{ revisions: counted.length + 1, coverage: repairCandidate.coverage.length, holds: holds.length + 1 }])
+        throw new TestProjectionChanged({ message: "Authenticated projection changed after staging" })
+      }), "activated") catch (failure) => failure._tag
+      assert.equal(refusedByFreshness, "TestProjectionChanged")
+      assert.deepStrictEqual(try store.all(sql`SELECT digest FROM points_batches WHERE digest=${candidateDigest}`), [])
+      assert.deepStrictEqual((try ledger())?.held, ["PR_alias"])
+      provide Layer.succeed(D1, {
+        ...store,
+        run: (statement) => effect {
+          const changed = try store.run(statement)
+          if (statement.text.startsWith("INSERT INTO points_batches")) {
+            throw new DatabaseFailure({ operation: "test response", message: "Database response interrupted after activation" })
+          }
+          return changed
+        },
+      }) {
+        const recovered = try repairRecognitionBatch(repairBaseline, repairCandidate, fresh)
+        assert.deepStrictEqual(recovered, { digest: candidateDigest, revisions: counted.length + 1, attempt: 1, recordedAfterError: true })
+      }
+      const noOp = try repairRecognitionBatch(repairBaseline, repairCandidate, () => effect {
+        throw new DatabaseFailure({ operation: "test freshness", message: "An already-published repair must not invoke its check" })
+      })
+      assert.deepStrictEqual(noOp, { digest: candidateDigest, revisions: counted.length + 1, attempt: 0, recordedAfterError: false })
+      assert.equal(try recognitionHoldsMatch(base.digest, candidateDigest), true)
+      const currentHolds = try store.all(sql`SELECT pull_request_id, occurred_at FROM points_assembly_holds WHERE batch_digest=${candidateDigest} AND pull_request_id='PR_alias' ORDER BY occurred_at`)
+      assert.deepStrictEqual(currentHolds.map((row) => row.occurred_at), ["2026-11-25T00:00:00.000Z", "2026-12-02T00:00:00.000Z"])
+      const stale = Effect.as(repairRecognitionBatch(repairBaseline, corruptCoverage, fresh), "activated") catch (failure) => failure._tag
+      assert.equal(stale, "ImportFailed")
+
+      const moved = { ...repairCandidate, generatedAt: "2026-12-01T00:11:59.000Z" }
+      const movedDigest = try batchDigest(moved)
+      const nextSource = `payout:2026-11:${graceId}`
+      const nextPayout = {
+        ...payout, recordedAt: "2026-12-01T00:12:00.000Z",
+        award: { ...payout.award, key: try pointKey({ projectId, actorId: graceId, category: categoryOfRecognition, sourceId: nextSource }),
+          sourceId: nextSource, workUnitId: nextSource, sourceUrl: "https://slop.cash/cycles/widgets/2026-11" },
+      }
+      const next = { ...repairCandidate, generatedAt: nextPayout.recordedAt, revisions: [...repairCandidate.revisions, { id: try pointRevisionId(nextPayout), ...nextPayout }] }
+      const nextDigest = try batchDigest(next)
+      provide Layer.succeed(D1, {
+        ...store,
+        run: (statement) => effect {
+          if (statement.text.startsWith("INSERT INTO points_batches")) {
+            provide Layer.succeed(D1, store) {
+              try Effect.mapError(importJournal(moved, { wait: () => Effect.void, holds: [...holds, otherMonth] }),
+                (error) => new DatabaseFailure({ operation: "test concurrent publication", message: error.message }))
+            }
+          }
+          return try store.run(statement)
+        },
+      }) {
+        const raced = Effect.as(repairRecognitionBatch(repairCandidate, next, fresh), "activated") catch (failure) => failure._tag
+        assert.equal(raced, "ImportFailed")
+      }
+      assert.deepStrictEqual(try store.all(sql`SELECT digest FROM points_batches WHERE digest IN (${movedDigest}, ${nextDigest})`), [{ digest: movedDigest }])
+    }
+    const repaired = try ledger()
+    assert.deepStrictEqual([repaired?.weights, repaired?.held], [reported?.weights, reported?.held])
   })
 })

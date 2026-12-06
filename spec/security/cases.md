@@ -373,7 +373,9 @@ commits nothing until an independent moderator approves it. Only the
 own record of every case, hold and funds snapshot of the project, bound to
 this case revision. A banned reporter or decider, or a quarantined, banned or
 retired program, starts no new commitment. A standard award commits to a
-reviewed bounty-vault reservation or to a direct standard award. A full
+reviewed bounty-vault reservation or to a direct standard award. A
+fee-on-top award commits only to a reservation of its sponsor's bounty vault,
+which holds the award and the fee on top; it has no direct route. A full
 award never uses either: it stays approved with no payment rail until a
 full-award payment path is approved and released.
 A migrated case's imported bounty-vault reservation is already a commitment,
@@ -393,7 +395,8 @@ type ProjectClearance = { caseRevision: int, firstQualifying: bool, rootCauseFre
 pure def mayStartCommitment(c: PrivateCase, by: int, clearance: ProjectClearance): bool = clearance.caseRevision == c.revision
   and clearance.firstQualifying and clearance.rootCauseFree and not(c.authority.programRestricted)
   and not(c.authority.banned.includes(c.reporter)) and not(c.authority.banned.includes(by))
-  and (c.terms.split == T::FullAward or clearance.rail != NoRail)
+  and (c.terms.split == T::FullAward or clearance.rail == VaultRail
+    or (c.terms.split == T::StandardSplit and clearance.rail == DirectRail))
 pure def committedWith(amount: M::Amount, rail: Rail, c: PrivateCase): PrivateCase =
   { ...c, award: Approved, grossChosen: amount,
     commitment: if (c.terms.split == T::FullAward) FullAwardHeld else if (rail == VaultRail) VaultReservation else DirectAward,
@@ -431,6 +434,8 @@ pure def alwaysFullAwardHeld(c: PrivateCase): bool = (c.terms.split == T::FullAw
   c.commitment == FullAwardHeld and c.payment == RailUnavailable
 pure def alwaysStandardAwardRail(c: PrivateCase): bool = (c.terms.split == T::StandardSplit and committed(c)) implies
   (c.commitment == VaultReservation or c.commitment == DirectAward) and c.payment == PaymentNotApplicable
+pure def alwaysOnTopAwardReserved(c: PrivateCase): bool = (c.terms.split == T::FeeOnTop and committed(c)) implies
+  c.commitment == VaultReservation and c.payment == PaymentNotApplicable
 pure def alwaysRelatedApproval(c: PrivateCase): bool = (c.related == RelatedParty and c.award == Approved) implies
   c.relatedReview == ReviewApproved
 pure def alwaysCommittedFindingStands(c: PrivateCase): bool = committed(c) implies
@@ -443,6 +448,7 @@ pure def stepCommittedAwardPermanent(before: PrivateCase, after: PrivateCase): b
 pure def sometimesStandardApproved(c: PrivateCase): bool = c.award == Approved and c.commitment == DirectAward
 pure def sometimesVaultReserved(c: PrivateCase): bool = c.award == Approved and c.commitment == VaultReservation
 pure def sometimesFullAwardHeld(c: PrivateCase): bool = c.commitment == FullAwardHeld
+pure def sometimesOnTopReserved(c: PrivateCase): bool = c.terms.split == T::FeeOnTop and c.commitment == VaultReservation
 pure def sometimesRelatedPending(c: PrivateCase): bool = c.relatedReview == ReviewPending
 pure def sometimesRelatedApproved(c: PrivateCase): bool = c.relatedReview == ReviewApproved and c.award == Approved
 pure def sometimesDeclined(c: PrivateCase): bool = c.award == Ineligible
@@ -555,7 +561,8 @@ pure val waitingCaseValues = Set(Received, NeedsInformation).map(receipt =>
   .union(Set(true, false).map(held => { ...receive(initial, SlopReceived, T::standardTerms, NewReceipt, M::zero, 1), authority: staff,
     depositHeld: held, triagers: List(6), triagerEpoch: 1 }))
 pure val sourceValues = Set(SlopReceived, GithubVerified)
-pure val termsValues = Set(T::standardTerms, T::fullTerms, T::historicalTerms, T::unpaidTerms(1, 2), T::unpaidTerms(0, 2), T::pausedTerms)
+pure val termsValues = Set(T::standardTerms, T::fullTerms, T::historicalTerms, T::unpaidTerms(1, 2), T::unpaidTerms(0, 2), T::pausedTerms,
+  T::onTopTerms)
 pure val grossValues = Set(List(4), List(0))
 pure val historyValues = Set(NewReceipt, ImportedReservation, ImportedCapacityWait)
 pure val reportVersionValues = Set(1)
@@ -588,6 +595,11 @@ pure val eval_witness_sometimesRelatedApproved = (
   ("decide", 2, 1, 1, { finding: Confirmed, severity: T::Critical, loss: T::VerifiedPotential, inScope: true, rootCause: 1, duplicateOf: 0, declareRelated: true, spam: false }),
   ("decideAward", 2, 1, List(100), { caseRevision: 2, firstQualifying: true, rootCauseFree: true, rail: DirectRail }),
   ("reviewRelated", 4, 1, true, { caseRevision: 3, firstQualifying: true, rootCauseFree: true, rail: DirectRail }))
+pure val eval_witness_sometimesOnTopReserved = (
+  ("observeAuthority", staff, 1),
+  ("receive", SlopReceived, T::onTopTerms, NewReceipt, M::zero, 1, 1),
+  ("decide", 2, 1, 1, { finding: Confirmed, severity: T::Critical, loss: T::VerifiedPotential, inScope: true, rootCause: 1, duplicateOf: 0, declareRelated: false, spam: false }),
+  ("decideAward", 2, 1, List(101), { caseRevision: 2, firstQualifying: true, rootCauseFree: true, rail: VaultRail }))
 pure val eval_witness_sometimesFullAwardHeld = (
   ("observeAuthority", staff, 1),
   ("receive", SlopReceived, T::fullTerms, NewReceipt, M::zero, 1, 1),
@@ -614,6 +626,12 @@ pure val eval_witness_sometimesInformationProvided = (
 > As a reporter who filed on the project's GitHub advisory page, I want my
 > report to reach the owner's Inbox, analysis and reminders, so that filing
 > on GitHub instead of slop.cash does not leave it unseen.
+
+The keyed queue read also answers `totals`: how many verified reports were
+ever received and how many projects they reached (`receivedTotals` in
+`apps/security/src/operator/queue.vibe`, operator decision of 6 December
+2026), so the operator's social agent can quote them. It never reports a
+decided or open count there.
 
 ### The queue job imports GitHub reports of active security programs only, five programs a run
 

@@ -7,7 +7,8 @@ import { conformance, resolveExternalDrivers, shelled, type Machine } from "../.
 import { generate } from "../../gen.ts";
 import { parseIrJson } from "../../gen/types.ts";
 import { publishGen } from "../../units.ts";
-import { getTarget, tsTarget, vibelangTarget } from "../index.ts";
+import { ensureTargetsLoaded, getTarget } from "../index.ts";
+import { tsTarget, vibelangTarget } from "../ts.ts";
 import type { Model } from "../../gen.ts";
 import type { Spec } from "../../parse.ts";
 
@@ -391,20 +392,26 @@ export function parseEvent(event) {
 });
 
 describe("Ephemeral .spec-cache/oracle/", () => {
-  it("publishes the oracle core and removes stale modules", () => {
-    const root = makeTempDir("vibestack-oracle-studio-");
-    writeTree(root, {
-      "package.json": JSON.stringify({ name: "oracle-test", type: "module" }),
-      "vibestack.json": JSON.stringify({
-        cacheDir: ".custom-cache",
-        }),
-    });
-
-    const staged = new Map<string, string>([
+  const makeOracleStaged = (root: string, entries: readonly [string, string][]) =>
+    new Map<string, string>([
       [path.join(root, "gen/package.json"), '{"type":"module"}\n'],
       [path.join(root, "gen/_machine.ts"), "export const machine = true;\n"],
-      [path.join(root, "gen/vault.ts"), "export const initial = { balance: 1n };\n"],
-      [path.join(root, "gen/vault.effect.ts"), "// face should not go to oracle\n"],
+      ...entries.map(([rel, text]): [string, string] => [path.join(root, rel), text]),
+    ]);
+
+  it("publishes the oracle core for non-TS projects and removes stale modules", () => {
+    const root = makeTempDir("vibestack-oracle-studio-");
+    writeTree(root, {
+      "Cargo.toml": '[package]\nname = "oracle-test"\nversion = "0.1.0"\n',
+      "vibestack.json": JSON.stringify({
+        defaults: { lang: "rust" },
+        cacheDir: ".custom-cache",
+      }),
+    });
+
+    const staged = makeOracleStaged(root, [
+      ["gen/vault.ts", "export const initial = { balance: 1n };\n"],
+      ["gen/vault.effect.ts", "// face should not go to oracle\n"],
     ]);
     publishGen(root, staged, false);
 
@@ -415,19 +422,28 @@ describe("Ephemeral .spec-cache/oracle/", () => {
     expect(fs.existsSync(path.join(oracleDir, "vault.effect.ts"))).toBe(false);
 
     // Stale oracle files are swept when a module is removed.
-    const stagedNext = new Map<string, string>([
-      [path.join(root, "gen/package.json"), '{"type":"module"}\n'],
-      [path.join(root, "gen/_machine.ts"), "export const machine = true;\n"],
-      [path.join(root, "gen/fresh.ts"), "export const x = 1;\n"],
-    ]);
+    const stagedNext = makeOracleStaged(root, [["gen/fresh.ts", "export const x = 1;\n"]]);
     publishGen(root, stagedNext, false);
     expect(fs.existsSync(path.join(oracleDir, "fresh.ts"))).toBe(true);
     expect(fs.existsSync(path.join(oracleDir, "vault.ts"))).toBe(false);
   });
+
+  it("does not duplicate gen/*.ts into .spec-cache/oracle/ for pure TS/VibeLang projects", () => {
+    const root = makeTempDir("vibestack-oracle-ts-");
+    writeTree(root, {
+      "package.json": JSON.stringify({ name: "pure-ts", type: "module" }),
+      "vibestack.json": JSON.stringify({ cacheDir: ".custom-cache" }),
+    });
+    publishGen(root, makeOracleStaged(root, [["gen/vault.ts", "export const initial = { balance: 1n };\n"]]), false);
+
+    expect(fs.existsSync(path.join(root, "gen/vault.ts"))).toBe(true);
+    expect(fs.existsSync(path.join(root, ".custom-cache", "oracle"))).toBe(false);
+  });
 });
 
 describe("TargetBackend registry (vibelang, ts) and Model.ir", () => {
-  it("registers vibelang and ts backends and emits Option B faces without TS5056 collisions", () => {
+  it("registers vibelang and ts backends and emits Option B faces without TS5056 collisions", async () => {
+    await ensureTargetsLoaded(["vibelang", "ts"]);
     expect(getTarget("vibelang")).toBe(vibelangTarget);
     expect(getTarget("ts")).toBe(tsTarget);
 

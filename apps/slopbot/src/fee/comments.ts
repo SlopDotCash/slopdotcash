@@ -113,7 +113,7 @@ function outcomeRules(ways: ReadonlyArray<FeeWay>): string[] {
   return [
     "- This pull request is merged: the deposit goes back to the wallet that paid it.",
     `- No maintainer merges or closes it within ${refundUndecidedDays} days of the deposit: the deposit goes back.`,
-    `- It closes an issue labelled \`${wantedLabelName}\` (labelled before this pull request was opened) and is closed without a merge: the deposit goes back, unless a maintainer adds the label \`${keepFeeLabel}\` within ${keptAfterClosedDays} days of the close.`,
+    `- It closes an issue labelled \`${wantedLabelName}\` (labelled before this pull request was opened), or its description names an open Slop wanted item of its project and repository (open when this pull request was opened), and is closed without a merge: the deposit goes back, unless a maintainer adds the label \`${keepFeeLabel}\` within ${keptAfterClosedDays} days of the close.`,
     `- Any other pull request closed without a merge and still closed ${keptAfterClosedDays} days later: a ${stableNames(ways)} deposit is kept by Slop${hasSlop(ways) ? ", and a SLOP deposit is burned" : ""}.`,
   ];
 }
@@ -153,7 +153,7 @@ function keptBecause(why: FeeOutcomeWhy): string {
 }
 
 function refundText(why: FeeOutcomeWhy): string {
-  if (why === "wanted") return `**Refund due.** This pull request closed a \`${wantedLabelName}\` issue and was not merged, and no maintainer added \`${keepFeeLabel}\`, so the deposit is due back to the wallet that paid it.`;
+  if (why === "wanted") return `**Refund due.** This pull request closed a \`${wantedLabelName}\` issue or named an open Slop wanted item of its project and repository, and was not merged, and no maintainer added \`${keepFeeLabel}\`, so the deposit is due back to the wallet that paid it.`;
   return why === "merged"
     ? "**Refund due.** This pull request was merged, so the deposit is due back to the wallet that paid it."
     : `**Refund due.** No maintainer merged or closed this pull request within ${refundUndecidedDays} days of the deposit, so it is due back to the wallet that paid it.`;

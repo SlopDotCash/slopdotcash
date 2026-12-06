@@ -1,6 +1,7 @@
 // spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/projects.md, "The maintainer share is an owner setting whose history only the server writes"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/projects.md, "An honor-system promise is the owner's opt-in on a positive monthly pool and changes no amount or payment"; spec/backend/projects.md, "An external prize opens through self-service with its rules, its event window and its founder's pledge, before the event starts"; spec/backend/projects.md, "An external prize keeps its event window and founder, and its pledge only rises once the event starts"
 import { Refused } from "@repo/platform/http"
 import { type Event as ProjectEvent, type Project, initial as initialProject, machineOver as projectMachineOver, ownerPledgeChange, prizeOpens, prospectiveShare } from "../../../gen/backend__projects.effect.vibe"
+import { securityFeeOnTopBasisPoints } from "../../../gen/settlement__money.ts"
 import { postProjects, putProjectsById } from "../../client/refusals.vibe"
 import { signedIn } from "../../sender.auth.vibe"
 import { fieldsCompleteOf, monthOf, shareHistoryOf, shareOfReward } from "../store/codec.vibe"
@@ -99,7 +100,7 @@ export effect function newProjectRefusal(manifest: Json, actor: Creator, storedA
   if (broken !== undefined) return broken[1] === "Root skill publication is retired; project skills are served at /projects/<id>/SKILL.md" ? refusal(putProjectsById.invalidManifestRootSkillPublicationIs) : broken[1] === "A new project is not catching up on reviews; start it from the project's settings once it is listed" ? refusal(postProjects.catchUpRefusedANewProjectIs) : invalidManifest(broken[1])
   if (program === undefined) return undefined
   const split = objectOf(program.split)
-  if (split?.researcherBasisPoints === 10000 && split.slopBasisPoints === 0) return refusal(postProjects.securitySplitRestricted)
+  if (split?.researcherBasisPoints !== 10000 || split.slopBasisPoints !== securityFeeOnTopBasisPoints) return refusal(postProjects.securitySplitRestricted, `A new bounty pays the researcher the whole award and charges its sponsor Slop's ${securityFeeOnTopBasisPoints / 100}% security fee on top`)
   const approvers = objectOf(program.approvers)
   const people = [...list(approvers?.technical), ...list(approvers?.financial), ...list(approvers?.dispute)].map((person) => objectOf(person) ?? {})
   const sponsor = objectOf(program.sponsor)

@@ -1,6 +1,6 @@
 // spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum"
 import { describe, expect, it } from "vitest";
-import { artifactCanBeEvidenceFile, trustedArtifacts } from "../src/collect/evidence/policy.vibe";
+import { artifactCanBeEvidenceFile, extractEvidenceRows, trustedArtifacts } from "../src/collect/evidence/policy.vibe";
 
 const assetUrl = "https://github.com/user-attachments/assets/11111111-1111-1111-1111-111111111111";
 
@@ -38,5 +38,25 @@ describe("points evidence trustedArtifacts presentation upgrade", () => {
     const [artifact] = trustedArtifacts(body, ["SlopDotCash/slopdotcash"]);
     expect(artifact?.presentation).toBe("link");
     expect(artifact !== undefined ? artifactCanBeEvidenceFile(artifact) : undefined).toBe(true);
+  });
+
+  it("recognizes a reference-style image whose definition sits outside the evidence row (spec/points/scoringPolicy.md, \"A scored source records its provenance and keeps the 10-Point minimum\")", () => {
+    const body = [
+      "<!-- evidence-row:domain-artifacts -->",
+      "OCR review screenshot:",
+      "![OCR screenshot][shot]",
+      "",
+      `[shot]: ${assetUrl}`,
+    ].join("\n");
+    const rowText = extractEvidenceRows(body).get("domain-artifacts") ?? "";
+    const [artifact] = trustedArtifacts(rowText, ["SlopDotCash/slopdotcash"]);
+    expect(artifact?.presentation).toBe("image");
+    expect(artifact !== undefined ? artifactCanBeEvidenceFile(artifact) : undefined).toBe(false);
+  });
+
+  it("keeps reference-style links as links and ignores undefined references (spec/points/scoringPolicy.md, \"A scored source records its provenance and keeps the 10-Point minimum\")", () => {
+    const linked = trustedArtifacts(`[Notes][notes]\n\n[notes]: ${assetUrl}`, ["SlopDotCash/slopdotcash"]);
+    expect(linked.map((artifact) => artifact.presentation)).toEqual(["link"]);
+    expect(trustedArtifacts("![OCR screenshot][missing]", ["SlopDotCash/slopdotcash"])).toEqual([]);
   });
 });

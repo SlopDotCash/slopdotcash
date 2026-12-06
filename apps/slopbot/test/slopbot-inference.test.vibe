@@ -268,7 +268,7 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
     })
   }, { timeout: 300_000 })
 
-  it.effect('One run sends every due request as its own value job, and a job cut off holds only its own claim until its lease ends (spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/jobQueue.md, "A value job runs at most once and leaves recovery to its claim\'s lease")', () => effect {
+  it.effect(`One run sends every due request as its own value job, and a job cut off holds only its own claim until its lease ends (spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/jobQueue.md, "A value job runs at most once and leaves recovery to its claim's lease")`, () => effect {
     const { db } = try Journey
     const ids = ["queued-91", "queued-92", "queued-93"]
     try batch(ids.flatMap((id, index) => requested(id, 91 + index, `2026-11-11T00:0${index}:00.000Z`)))

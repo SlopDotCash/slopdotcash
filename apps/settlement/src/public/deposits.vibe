@@ -1,5 +1,6 @@
 // spec/settlement/vaultDeposits.md, "The funders read lists the newest 50 deposits with the full count and names a depositor only by one public, open, wallet-signed registration"; spec/settlement/vaultDeposits.md, "A funders read that names a listed deposit continues the list after it"; spec/settlement/publicRecords.md, "Testnet rows appear only on staging"
 import { RowMismatch, type Statement, first, rows, sql } from "@repo/platform/d1"
+import { isSignature } from "@repo/platform/chain/solana"
 import { type Registrant, depositorLogin, fundersPage } from "../../gen/settlement__vaultDeposits.effect.vibe"
 import type { VaultDeposit } from "../client/vault.vibe"
 import { parseBaseUnits } from "../kernels/amounts.ts"
@@ -44,7 +45,6 @@ export interface DepositCursor {
 }
 
 const evmTransaction = /^0x[0-9a-fA-F]{64}$/u
-const solanaTransaction = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/u
 const eventIndexText = /^(?:0|[1-9][0-9]{0,8})$/u
 
 function registrantOf(row: StoredRegistrant): Registrant {
@@ -59,13 +59,13 @@ function registrantOf(row: StoredRegistrant): Registrant {
   }
 }
 
-effect function listed(projectId: string, row: StoredDeposit, registrants: Registrant[]) {
+export effect function listed(projectId: string, row: StoredDeposit, registrants: Registrant[]) {
   const chain = row.chain
   if (!isChain(chain)
     || !isNetworkKey(row.network)
     || parseBaseUnits(row.amount) === undefined
     || !Number.isSafeInteger(row.asset_decimals) || row.asset_decimals < 0 || row.asset_decimals > 36
-    || !(chainFamily(chain) === "evm" ? evmTransaction : solanaTransaction).test(row.transaction_id)
+    || !(chainFamily(chain) === "evm" ? evmTransaction.test(row.transaction_id) : isSignature(row.transaction_id))
     || !Number.isFinite(Date.parse(row.block_time))) throw new RowMismatch({ text: "vault deposit", issue: "Invalid stored vault deposit" })
   const login = depositorLogin(chain === "solana", row.depositor, registrants)
   return {
@@ -90,7 +90,7 @@ export function depositCursorOf(query: URLSearchParams): DepositCursor | null | 
   if (before === null) return null
   const [network, transaction, eventIndex, ...rest] = before.split(":")
   if (rest.length > 0 || network === undefined || transaction === undefined || eventIndex === undefined || !isNetworkKey(network)
-    || !(evmTransaction.test(transaction) || solanaTransaction.test(transaction)) || !eventIndexText.test(eventIndex)) return undefined
+    || !(evmTransaction.test(transaction) || isSignature(transaction)) || !eventIndexText.test(eventIndex)) return undefined
   return { network, transaction, eventIndex: Number(eventIndex) }
 }
 

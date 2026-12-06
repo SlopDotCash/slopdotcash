@@ -3,8 +3,9 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { deviceView, parseAppDirResponse } from "../src/device.ts";
+import { candidatePortsFor, deviceView, parseAppDirResponse } from "../src/device.ts";
 import { closeSimWorker, locateGenModule, simulateModule } from "../src/graph.ts";
+import { formatAppCommand, markComponentsUnavailable, shouldFetchComponents } from "../src/page/projectView.ts";
 import { ensurePreview } from "../src/preview.ts";
 import {
   appScript,
@@ -17,6 +18,7 @@ import {
   parseCommandString,
   projectName,
   specCommand,
+  type Snapshot,
 } from "../src/project.ts";
 
 const tmpDirs: string[] = [];
@@ -295,6 +297,62 @@ describe('polyglot Studio deviceView (spec/index.md, "Story: Preview the app")',
     const emptyRoot = makeTempDir("studio-empty-nocli-");
     const emptyView = await deviceView(emptyRoot, undefined, { platform: "darwin" });
     expect(emptyView.commands).toEqual([]);
+  });
+
+  it("scopes candidatePortsFor by ecosystem, skips /api/components on non-React repos, and formats non-Node app commands without pnpm", () => {
+    const pyDir = makeTempDir("studio-ports-py-");
+    writeFiles(pyDir, { "pyproject.toml": '[project]\nname = "demo"\n' });
+    expect(candidatePortsFor(pyDir)).toEqual([8000]);
+
+    const rustDir = makeTempDir("studio-ports-rust-");
+    writeFiles(rustDir, { "Cargo.toml": '[package]\nname = "demo"\n' });
+    expect(candidatePortsFor(rustDir)).toEqual([3000, 8080]);
+
+    const viteDir = makeTempDir("studio-ports-vite-");
+    writeFiles(viteDir, {
+      "package.json": JSON.stringify({ name: "web", devDependencies: { vite: "8.3.5" } }),
+      "vite.config.ts": "export default {};\n",
+    });
+    expect(candidatePortsFor(viteDir)).toEqual([5173, 5174, 5175, 5176, 5177, 5178, 5179, 5180]);
+
+    const configuredDir = makeTempDir("studio-ports-cfg-");
+    writeFiles(configuredDir, {
+      "Cargo.toml": '[package]\nname = "game"\n',
+      "vibestack.json": JSON.stringify({ studio: { dev: "cargo run -p game -- serve --port 4123" } }),
+    });
+    expect(candidatePortsFor(configuredDir)).toEqual([4123]);
+
+    const solDir = makeTempDir("studio-ports-sol-");
+    writeFiles(solDir, { "foundry.toml": "[profile.default]\n" });
+    expect(candidatePortsFor(solDir)).toEqual([]);
+
+    const makeSnap = (overrides: Partial<Snapshot>): Snapshot => ({
+      project: { id: "p", name: "p", root: "/tmp/p" },
+      specDir: "spec",
+      session: { unpublished: false, waiting: 0, job: "Idle", verdict: "Unknown", previewing: false },
+      heard: true,
+      specs: [],
+      graphs: {},
+      review: [],
+      signOff: false,
+      prompt: "Run `pnpm check`",
+      jobs: {},
+      agents: [],
+      app: { log: [], buildable: false },
+      ...overrides,
+    });
+    expect(shouldFetchComponents(makeSnap({ project: { id: "rust", name: "rust", root: "/tmp/r" }, prompt: "Run `vibestack check`", app: { script: "cargo run -p game -- serve --port 5173", log: [], buildable: true } }))).toBe(false);
+    expect(shouldFetchComponents(makeSnap({ project: { id: "py", name: "py", root: "/tmp/py" }, prompt: "Run `vibestack check`", app: { script: "PYTHONPATH=.:src uv run uvicorn app:app --port 8000", log: [], buildable: true } }))).toBe(false);
+    expect(shouldFetchComponents(makeSnap({ project: { id: "react", name: "react", root: "/tmp/web" }, prompt: "Run `pnpm check`", app: { script: "dev", log: [], buildable: true } }))).toBe(true);
+    const headlessSnap = makeSnap({ project: { id: "headless", name: "headless", root: "/tmp/h" } });
+    expect(shouldFetchComponents(headlessSnap)).toBe(true);
+    markComponentsUnavailable("headless");
+    expect(shouldFetchComponents(headlessSnap)).toBe(false);
+
+    expect(formatAppCommand("dev")).toBe("pnpm dev");
+    expect(formatAppCommand("start")).toBe("pnpm start");
+    expect(formatAppCommand("cargo run -p vaultbound --bin vaultbound -- serve --port 5173")).toBe("cargo run -p vaultbound --bin vaultbound -- serve --port 5173");
+    expect(formatAppCommand("PYTHONPATH=.:src uv run --no-sync python -m mini_llm.server --port 8000")).toBe("PYTHONPATH=.:src uv run --no-sync python -m mini_llm.server --port 8000");
   });
 });
 

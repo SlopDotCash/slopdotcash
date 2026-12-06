@@ -3,7 +3,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { entry, recall, store } from "../cache.ts";
 import { cacheDirectory, type TargetLang } from "../config.ts";
-import { sameEntries } from "../gen-fast.ts";
+import { sameEntries } from "./stamps.ts";
 import { effectAdapterTs, everyKindsTs } from "../gen/effect-ts.ts";
 import { reactHook } from "../gen/react.ts";
 import { plainStoreTs } from "../gen/store-ts.ts";

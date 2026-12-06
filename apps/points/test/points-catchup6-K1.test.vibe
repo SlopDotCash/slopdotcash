@@ -86,7 +86,7 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
     })
   })
 
-  it.effect('A trace doubling is journaled once beside its December merged credit, never for November or for more than its author\'s share (spec/points/journal.md, "A qualifying trace doubles its author\'s own share of a credited unit once, from December 2026"; spec/points/journal.md, "One current accepted unit is credited once with its whole value")', () => effect {
+  it.effect(`A trace doubling is journaled once beside its December merged credit, never for November or for more than its author's share (spec/points/journal.md, "A qualifying trace doubles its author's own share of a credited unit once, from December 2026"; spec/points/journal.md, "One current accepted unit is credited once with its whole value")`, () => effect {
     const base = try decodeSnapshot((try promise(() => snapshotFile())).value)
     const credit = (number: number, at: string) => ({
       id: `PR_kwDOtraced${number}:merged`, actor: carrier, category: "merged-pull-request", points: 1 / 3, scoreThirds: 1, workUnitId: `wu_eliza_traced_${number}`,
@@ -121,7 +121,7 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
     })
   })
 
-  it.effect('A joint doubling stands with its stale joint unit, and neither the ordinary minimum nor its doubling is credited (spec/points/journal.md, "A doubling that no longer equals its author\'s unit share is zeroed in the same batch"; spec/points/journal.md, "A complete newer snapshot zeroes superseded credit inside its window")', () => effect {
+  it.effect(`A joint doubling stands with its stale joint unit, and neither the ordinary minimum nor its doubling is credited (spec/points/journal.md, "A doubling that no longer equals its author's unit share is zeroed in the same batch"; spec/points/journal.md, "A complete newer snapshot zeroes superseded credit inside its window")`, () => effect {
     const base = try decodeSnapshot((try promise(() => snapshotFile())).value)
     const completion = "PR_kwDOdoubled"
     const workUnitId = `wu_${"e".repeat(64)}`

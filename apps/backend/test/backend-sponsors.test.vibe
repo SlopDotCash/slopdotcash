@@ -7,7 +7,7 @@ import { Response } from "miniflare"
 const origin = "http://localhost:8787"
 const storySetup = 'spec/backend/sponsorProgrammes.md, "Story: Set up and fund a sponsor programme under recorded rules"'
 const storyOut = 'spec/backend/sponsorProgrammes.md, "Story: Reallocate or refund unspent funds when a project falls out of rotation"'
-const ruleOwner = 'spec/backend/sponsorProgrammes.md, "The project owner can never withdraw or redirect a sponsor\'s balance"'
+const ruleOwner = `spec/backend/sponsorProgrammes.md, "The project owner can never withdraw or redirect a sponsor's balance"`
 
 const Backend = areaLayer({
   root: new URL("../../points", import.meta.url).pathname,

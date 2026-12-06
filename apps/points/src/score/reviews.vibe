@@ -243,7 +243,7 @@ effect function allocateValueReviews(pull: Source, acceptedAt: number, candidate
 function qualifies(pull: MergedPull, review: Review, submitted: number, mergedAt: number) {
   return reviewExclusionReason(
     { author: review.author, state: review.state, submittedAt: submitted, body: review.body, inlineCommentCount: review.inlineCommentCount },
-    { author: pull.author, mergedAt },
+    { author: pull.author, mergedAt, externalPrize: pull.externalPrize },
   )
 }
 

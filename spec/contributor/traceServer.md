@@ -382,7 +382,12 @@ the qualification; the Points collection reads the whole feed and the
 accepted-work revision. Scoring binds a qualification to a merged pull
 request only through the run's own `pull_request_opened` record for that
 exact node and the pull request author's immutable GitHub user ID, so a
-session record alone, however it was written, doubles nothing. Right
+session record alone, however it was written, doubles nothing. Scoring also
+binds the session's recorded end commit to that pull request's head commit
+and the session's start and end to the run's creation and the merge, so a
+session written for other work, or outside the run's lifetime, doubles
+nothing either; a qualification recorded before the end commit and session
+times were kept binds under the earlier conditions alone. Right
 after a finalization succeeds, and on a finalize retry while none is
 recorded, the service reads the attached object inside the Worker once and
 checks its structure: a `slop-session-v1` session record of a published
@@ -390,8 +395,9 @@ checks its structure: a `slop-session-v1` session record of a published
 repository, with start and end times in order and the end no later than five
 minutes after finalization, a 40- or 64-character end commit, and at least
 one assistant event and one tool call. It appends the outcome, the validator
-version, a reason code and the time of the check to `trace_qualifications`
-(migration `0213`), bound to the finalized run and digest. A failed read
+version, a reason code, the time of the check and the session's end commit
+and start and end times to `trace_qualifications`
+(migrations `0213` and `0238`), bound to the finalized run and digest. A failed read
 records nothing. The body never leaves the Worker; `security/privacy.md`
 `alwaysNoTraceRead` still holds. The record is prepared on the contributor's
 machine, so the check is structural only. A trace qualifies the merged pull
@@ -403,7 +409,8 @@ one pull request, the structural check passed and no earlier finalized run
 holds the same digest (a cross-run fact the shell reads). The public
 qualification feed (`GET /api/v1/trace-qualifications`) lists only qualifying
 runs of open, unbanned accounts, with run, author, project, repository, pull
-request node, digest, finalization time, terms version and doubling status,
+request node, digest, finalization time, terms version, doubling status, the
+session's end commit and start and end times and the run's creation time,
 in the order the checks were
 recorded, so a reader that keeps its cursor misses no later check.
 

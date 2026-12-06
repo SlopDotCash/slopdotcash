@@ -284,8 +284,13 @@ export effect function sendBatch<E, R>(connection: EvmConnection, vault: EvmVaul
   if (first !== undefined) try evmRequest(connection, "eth_estimateGas", [{ from: connection.address, ...first }])
   try requireVaultWallet(connection, vault)
   try beforePrompt(batchPlan(connection.address, vault.chainId, calls))
+  return try requestAtomicVaultCalls(connection, vault, calls, evmVaultMessages.batchRefused)
+}
+
+// spec/frontend/ownerMonthly.md, "An October award batch preserves every reviewed source and requires an exact finalized receipt"
+export effect function requestAtomicVaultCalls(connection: EvmConnection, vault: EvmVault, calls: ReadonlyArray<Call>, refusal: string) {
   const result = try evmRequest(connection, "wallet_sendCalls", [{ version: "2.0.0", from: connection.address, chainId: hexQuantity(vault.chainId), atomicRequired: true, calls }],
-    (caught) => batchRefusedCode(failureOf(caught).code) ? new VaultBatchUnavailable({ message: evmVaultMessages.batchRefused }) : undefined)
+    (caught) => batchRefusedCode(failureOf(caught).code) ? new VaultBatchUnavailable({ message: refusal }) : undefined)
   const reference = batchReferenceOf(result)
   if (reference === undefined) throw new WalletFailed({ message: evmVaultMessages.batchNoReference })
   return reference

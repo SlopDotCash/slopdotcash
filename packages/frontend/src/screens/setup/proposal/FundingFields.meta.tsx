@@ -23,7 +23,7 @@ export const meta: ComponentMeta<FundingFieldsProps> = {
     // spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"
     Compact: async () => {
       onBounty.mockClear();
-      await expect(screen.getAllByRole("radio").map((radio) => radio.parentElement?.textContent)).toEqual(["Points only", "Monthly rewards", "Private bounty", "Base", "Ethereum", "Robinhood Chain", "Solana", "USDC", "ETH", "Another token"]);
+      await expect(screen.getAllByRole("radio").map((radio) => radio.parentElement?.textContent)).toEqual(["Points only", "Monthly rewards", "Private bounty", "External prize", "Base", "Ethereum", "Robinhood Chain", "Solana", "USDC", "ETH", "Another token"]);
       await userEvent.click(screen.getByRole("radio", { name: "Private bounty" }));
       await expect(onBounty).toHaveBeenCalledOnce();
     },

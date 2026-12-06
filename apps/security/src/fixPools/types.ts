@@ -172,6 +172,6 @@ export function limbsToMinor(limbs: ReadonlyArray<number>): string {
 
 /** @throws {never} */
 export function standardFixAwardShares(minor: string): AwardShares | undefined {
-  const split = awardSplit(minor, false);
+  const split = awardSplit(minor, "StandardSplit");
   return split.kind === "split" ? split.shares : undefined;
 }

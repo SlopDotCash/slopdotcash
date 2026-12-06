@@ -1,5 +1,5 @@
 // spec/security/cases.md, "Current technical approvers and triagers request information on the current report version"; spec/security/cases.md, "An award commits only under paid terms, eligibility and project clearance"; spec/security/cases.md, "An independent moderator upholds or returns the appeal"
-import { formatSecurityAmount } from "@repo/security/client";
+import { formatSecurityAmount, splitKindOf } from "@repo/security/client";
 import type { StatusProps } from "@repo/ui";
 import type { CaseTerms, SecurityCase } from "./case.schema.ts";
 
@@ -175,6 +175,7 @@ export function severityPresentation(severity: string): Presentation {
 /** @throws {never} */
 export function awardAmounts(record: SecurityCase): string | null {
   if (record.award === null || record.terms === null) return null;
+  if (splitKindOf(record.terms.split) === "FeeOnTop") return `${money(record.award.researcherMinor, record.terms)} + ${money(record.award.slopMinor, record.terms)} Slop fee on top`;
   return `${money(record.award.grossMinor, record.terms)} (${money(record.award.researcherMinor, record.terms)} + ${money(record.award.slopMinor, record.terms)} Slop)`;
 }
 

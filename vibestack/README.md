@@ -241,12 +241,14 @@ pnpm exec spec new
 pnpm check
 ```
 
-Upgrade an existing project to the latest release without clobbering custom edits:
+Upgrade an existing project to the latest release in one command without clobbering custom edits (`upgrade` installs the new release and re-execs it with `--finish` so new migrations, skills, hooks, and aligned toolchain pins apply immediately):
 
 ```bash
-pnpm vibestack upgrade                     # upgrade to latest release
+pnpm exec vibestack upgrade                # upgrade to latest release
 pnpm exec vibestack upgrade --dry-run      # preview managed file updates first
 ```
+
+`vibestackConfig` (`vibestack/eslint`) also runs `vibestack/version` on `eslint.config.*` (cached for 1h in `~/.cache/vibestack/latest-release.json`, fail-open offline, skipped in CI unless `VIBESTACK_CHECK_VERSION=1`), failing lint when behind on a minor/point release or pinned to the moving `/releases/latest/download/vibestack.tgz` URL and warning when behind on a major release. `pnpm exec vibestack doctor` surfaces the same version status.
 
 ## Configuration
 
@@ -422,12 +424,16 @@ pnpm dev                                  # runs on the box; prints [remote] htt
   `~/.config/vibestack/remote.json` makes boxes only import spec results, and
   `"off"` stops the sharing.
 - **Memory.** A command's `memoryGb` is what it reserves to start, not a cap: a box admits
-  a command once the reservations of what already runs leave that much, and its own cgroup
-  may then grow into whatever the others have not reserved (at most 90% of the box), so a
-  run alone uses the whole box and a bigger box gives it more. Inside a run, `vibestack
+  a command once what already runs takes (each run its reservation or what it holds,
+  whichever is more) leaves that much, and its own cgroup may then grow into whatever the
+  others have not taken (at most 90% of the box), rising again as they end, so a run alone
+  uses the whole box and a bigger box gives it more. Inside a run, `vibestack
   check`'s programs and turbo's tasks start only when the memory left covers each one's
   peak, learned from earlier runs, so a run holds as many at once as fit, with no
-  concurrency to set. The box is sized for the largest reservation. `vibestack-remote stats`
+  concurrency to set. On supported boxes, zswap can compress memory overflow in RAM.
+  Bootstrap enables swap for the system-wide `user.slice`. Scoped Vibestack runs block
+  swap writes to disk while zswap stays enabled. Other processes follow the box's swap
+  policy. The box is sized for the largest reservation. `vibestack-remote stats`
   reports peak memory per command and `--write` records suggested limits in
   `vibestack.json`, never more than the largest box your plan offers.
 

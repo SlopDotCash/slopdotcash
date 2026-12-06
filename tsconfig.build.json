@@ -44,6 +44,7 @@
     "vibestack/design/project.ts",
     "vibestack/design/cli.ts",
     "vibestack/redact.ts",
+    "vibestack/remote-cache.ts",
     "vibestack/emulate/index.ts",
     "vibestack/emulate/cli.ts",
     "vibestack/qa/index.ts",

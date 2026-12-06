@@ -2,9 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import type { ResolvedOwnerConfig } from "../../config.ts";
-import { getTarget, kotlinTarget, swiftTarget } from "../index.ts";
-import { emitKotlinModule } from "../kotlin.ts";
-import { emitSwiftModule } from "../swift.ts";
+import { ensureTargetsLoaded, getTarget } from "../index.ts";
+import { emitKotlinModule, kotlinTarget } from "../kotlin.ts";
+import { emitSwiftModule, swiftTarget } from "../swift.ts";
 import {
   compileSpecMarkdown,
   createTempTracker,
@@ -103,7 +103,8 @@ async function expectCustomTestPass(
 }
 
 describe("Swift and Kotlin TargetBackends", () => {
-  it("registers swiftTarget and kotlinTarget in the target registry", () => {
+  it("registers swiftTarget and kotlinTarget in the target registry", async () => {
+    await ensureTargetsLoaded(["swift", "kotlin"]);
     expect(getTarget("swift")).toBe(swiftTarget);
     expect(getTarget("kotlin")).toBe(kotlinTarget);
     expect(swiftTarget.isTestFile?.("Tests/CounterTests.swift")).toBe(true);

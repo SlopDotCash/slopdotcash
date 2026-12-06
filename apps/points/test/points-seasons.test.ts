@@ -2,7 +2,7 @@
 import { describe, expect, test } from "vitest";
 import { cappedSeasonShares, defaultSeasonCapBasisPoints } from "../src/kernels/seasons.ts";
 
-describe('cappedSeasonShares (spec/points/seasons.md, "Each project\'s share is capped in basis points and excess redistributes to uncapped projects by Points")', () => {
+describe(`cappedSeasonShares (spec/points/seasons.md, "Each project's share is capped in basis points and excess redistributes to uncapped projects by Points")`, () => {
   test("redistributes excess across multiple passes without any project exceeding the cap", () => {
     const result = cappedSeasonShares({
       pool: 1_000,

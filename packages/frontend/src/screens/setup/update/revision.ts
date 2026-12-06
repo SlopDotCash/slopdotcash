@@ -107,6 +107,7 @@ const decodePending = Schema.decodeUnknownResult(Schema.Array(PendingRepository)
 const feeAmountPattern = /^(\d{1,4})(?:\.(\d{1,2}))?$/u;
 const capDigits = /^\d{1,6}$/u;
 const shareDigits = /^\d{1,2}$/u;
+const shareBasisPointsPattern = /^(\d{1,2})(?:\.(\d{1,2}))?$/u;
 const stableUnit = 10n ** BigInt(stableDecimals);
 
 function isJson(value: unknown): value is Json {
@@ -285,6 +286,11 @@ function entryOf(typed: string, digits: RegExp): SettingEntry {
   return digits.test(typed) ? { tag: "EntryWhole", whole: Number(typed) } : { tag: "EntryInvalid" };
 }
 
+function shareBasisPointsOf(typed: string): number | undefined {
+  const match = shareBasisPointsPattern.exec(typed);
+  return match ? Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0")) : undefined;
+}
+
 interface Entries {
   readonly cap: number;
   readonly capError: string | undefined;
@@ -340,15 +346,18 @@ function nextFee(current: Json | undefined, on: boolean, amount: FeeAmount, stan
 function entriesOf(manifest: ManagedManifest, value: UpdateDraft): Entries {
   const cap = entryOf(value.intakeCap.trim(), capDigits);
   const capValid = intakeCapEntryValid(cap);
-  const share = entryOf(value.maintainerShare.trim().replace(/%$/u, "").trim(), shareDigits);
-  const shareValid = shareEntryValid(share);
+  const shareText = value.maintainerShare.trim().replace(/%$/u, "").trim();
+  const share = entryOf(shareText, shareDigits);
+  const publishedShare = manifest.reward.maintainerShare ?? 0;
+  const unchangedShare = shareBasisPointsOf(shareText) === publishedShare && publishedShare % 100 !== 0;
+  const shareValid = unchangedShare || shareEntryValid(share);
   const amount = feeAmountOf(value.submissionFeeAmount);
   const feeOn = value.submissionFee === "true";
   const standingAccepted = value.standingDeposits !== "false";
   return {
     cap: entryOrPublished(capValid, entryNumber(cap), manifest.slopbot?.intakeCap ?? 0),
     capError: capValid ? undefined : `Enter a whole number from ${minCap} to ${maxCap}, or leave it empty.`,
-    share: entryOrPublished(shareValid, entryNumber(share) * 100, manifest.reward.maintainerShare ?? 0),
+    share: unchangedShare ? publishedShare : entryOrPublished(shareValid, entryNumber(share) * 100, publishedShare),
     shareError: shareValid ? undefined : `Enter a whole number from 0 to ${maxShareBasisPoints / 100}, or leave it empty.`,
     fee: nextFee(feeRecord(manifest.slopbot), feeOn, amount, standingAccepted),
     feeError: feeOn && amount.kind === "invalid" ? amount.error : undefined,

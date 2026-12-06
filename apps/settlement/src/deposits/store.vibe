@@ -1,5 +1,6 @@
 // spec/settlement/vaultDeposits.md, "A record row is a positive amount of one finalized deposit event"; spec/settlement/vaultDeposits.md, "A run reads pages up to the finalized block and stores each page with its cursor"; spec/settlement/vaultDeposits.md, "Rules"; spec/settlement/solanaVaultDeposits.md, "A run reads newest first below the interval it resumes and above the covered position"; spec/settlement/solanaVaultDeposits.md, "Rules"
 import { isoNow } from "@repo/platform/clock"
+import { isAddress, isSignature } from "@repo/platform/chain/solana"
 import { D1, type D1Error, RowMismatch, type Statement, first, rows, sql } from "@repo/platform/d1"
 import { type SolanaDeposits, type SolanaRun, Rejected as SolanaRejected, apply as applySolana, idleRun as idleSolanaRun, initial as solanaStart } from "../../gen/settlement__solanaVaultDeposits.effect.vibe"
 import { type Event as EvmEvent, type EvmDeposits, type Run, type VaultPurpose, type Rejected as EvmRejected, apply as applyEvm, initial as evmStart, runOf, validDepositRow, withRun } from "../../gen/settlement__vaultDeposits.effect.vibe"
@@ -59,21 +60,19 @@ schema SyncedRow {
 
 const PROJECT = /^[a-z0-9][a-z0-9-]*$/u
 const EVM_TRANSACTION = /^0x[0-9a-f]{64}$/u
-const SOLANA_TRANSACTION = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/u
 const EVM_DEPOSITOR = /^0x[0-9a-f]{40}$/u
-const SOLANA_DEPOSITOR = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/u
 const BLOCK = /^(0|[1-9][0-9]{0,19})$/u
 
 function where(key: DepositKey): Statement {
   return sql`project_id = ${key.projectId} AND network = ${key.network} AND vault = ${key.vault}`
 }
 
-effect function wellFormed(key: DepositKey, record: VaultDepositRecord) {
+export effect function wellFormed(key: DepositKey, record: VaultDepositRecord) {
   const amount = try orDie(Effect.try(() => toAmount(record.amount > 0n ? record.amount : 0n)))
   const evm = chainFamily(key.chain) === "evm"
   return PROJECT.test(key.projectId)
-    && (evm ? EVM_TRANSACTION.test(record.transactionId) : SOLANA_TRANSACTION.test(record.transactionId))
-    && (evm ? EVM_DEPOSITOR.test(record.depositor) : SOLANA_DEPOSITOR.test(record.depositor))
+    && (evm ? EVM_TRANSACTION.test(record.transactionId) : isSignature(record.transactionId))
+    && (evm ? EVM_DEPOSITOR.test(record.depositor) : isAddress(record.depositor))
     && Number.isSafeInteger(record.eventIndex)
     && record.amount <= maxBaseUnitsForChain(key.chain)
     && BLOCK.test(record.blockNumber.toString())

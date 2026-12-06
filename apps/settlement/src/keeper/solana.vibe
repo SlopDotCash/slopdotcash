@@ -13,11 +13,10 @@ import { digest, u64 } from "../chain/solana/bytes.ts"
 import { payAward } from "../chain/solana/instructions.ts"
 import { awardAddress, awardId, bindingAddress, vetoAddress } from "../chain/solana/pda.ts"
 import { type Instruction, compileLegacy, transactionId, unsignedTransaction, withSignature } from "../chain/solana/transactions.ts"
-import { payoutFeeAccepted } from "../kernels/fees.ts"
 import { networkPays } from "../kernels/poolFacts.ts"
 import { DeploymentUnverified, type VerifiedDeployment, verifiedDeployment } from "../owner/solanaDeployment.vibe"
 import { broadcastSolana, finalizedAccount, finalizedProject, statusOf } from "../chain/solana/reads.vibe"
-import type { SolanaDeployment } from "../vault/policy.vibe"
+import { type SolanaDeployment, awardFeeAccepted } from "../vault/policy.vibe"
 import { AttemptRefused } from "./attempts.vibe"
 import { reserveSolanaSend, solanaMaximum, solanaReservationId } from "./budget.vibe"
 import { type SolanaKeeperConfig, chainOfGenesis } from "./config.vibe"
@@ -224,7 +223,7 @@ effect function readSolanaAward(context: SolanaContext, obligationId: string, gi
   const read = decodeAward(try finalizedAccount(awardAddress(verified.program, verified.project, id)), verified.program)
   const award = read.kind === "decoded" ? read.value : undefined
   if (award === undefined || award.gross === 0n || awardId(verified.project, award.source) !== id || award.project !== verified.project || award.actor !== actor
-    || !payoutFeeAccepted(award.gross, award.fee, deployment.scope === "security-bounty") || award.principal + award.fee !== award.gross)
+    || !awardFeeAccepted(deployment, award.gross, award.fee) || award.principal + award.fee !== award.gross)
     throw refused("Finalized award mismatch")
   const bound = try finalizedAccount(bindingAddress(verified.program, verified.project, actor))
   const binding = bound === undefined ? undefined : decodeBinding(bound, verified.program)
@@ -239,11 +238,20 @@ export effect function readSolanaPayment(context: SolanaContext, obligationId: s
   return { state: "ready", destination: read.binding.destination, version: read.binding.version.toString() } satisfies SolanaPayOutcome
 }
 
+const SOLANA_BLOCK_NOT_AVAILABLE = -32004
+
 effect function confirmedChainTime() {
   const rpc = try SolanaRpc
-  const time = try rpc.blockTime(try rpc.slot("confirmed"))
-  if (time === undefined || !Number.isSafeInteger(time)) throw refused("Confirmed block time unavailable")
-  return widen(time)
+  const slot = try rpc.slot("confirmed")
+  const time = rpc.blockTime(slot) catch effect (error) => {
+    if (error._tag !== "RpcRefused" || error.code !== SOLANA_BLOCK_NOT_AVAILABLE) throw error
+    return undefined
+  }
+  if (time !== undefined) return widen(time)
+  try sleep("500 millis")
+  const retried = try rpc.blockTime(slot)
+  if (retried === undefined) throw refused("Confirmed block time unavailable")
+  return widen(retried)
 }
 
 export effect function submitSolanaPayment(context: SolanaContext, obligationId: string, githubUserId: string) {

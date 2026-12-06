@@ -1,5 +1,5 @@
-// spec/security/cases.md, "Current technical approvers and triagers request information on the current report version"; spec/security/cases.md, "A technical decision records the finding, duplicate identity and relatedness"; spec/security/cases.md, "An award commits only under paid terms, eligibility and project clearance"; spec/security/cases.md, "An independent moderator upholds or returns the appeal"
-import { SECURITY_FULL_AWARD_SPLIT, SECURITY_SPLIT, bountyShares, isFullAwardSplit } from "@repo/security/client";
+// spec/security/cases.md, "Current technical approvers and triagers request information on the current report version"; spec/security/cases.md, "A technical decision records the finding, duplicate identity and relatedness"; spec/security/cases.md, "An award commits only under paid terms, eligibility and project clearance"; spec/security/cases.md, "An independent moderator upholds or returns the appeal"; spec/settlement/privateAward.md, "Exact amounts are shown before authorization"
+import { SECURITY_SPLIT, bountyShares, splitKindOf, splitLabels } from "@repo/security/client";
 import { Alert, Button, Checkbox, Field, Input, Label, Select, Status, Textarea } from "@repo/ui";
 import { Eye, LockKeyhole } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
@@ -20,14 +20,17 @@ function SharePreview({ record, value, decimals }: { record: SecurityCase; value
   const minor = decimalToMinor(value, decimals);
   if (minor === undefined || record.terms === null) return null;
   const terms = record.terms;
-  const full = isFullAwardSplit(terms.split);
-  const split = bountyShares(minor, full ? SECURITY_FULL_AWARD_SPLIT : SECURITY_SPLIT);
+  const policy = terms.split ?? SECURITY_SPLIT;
+  const kind = splitKindOf(policy);
+  if (kind === "FeeOnTop") return null;
+  const labels = splitLabels(policy);
+  const split = bountyShares(minor, policy);
   return (
     <p role="status" className="text-sm text-muted-foreground">
       {split.kind === "split"
-        ? full
+        ? kind === "FullAward"
           ? `100% researcher ${money(split.shares.researcherMinor, terms)}`
-          : `75% researcher ${money(split.shares.researcherMinor, terms)} | 25% Slop ${money(split.shares.slopMinor, terms)}`
+          : `${labels.researcher} researcher ${money(split.shares.researcherMinor, terms)} | ${labels.slop} Slop ${money(split.shares.slopMinor, terms)}`
         : "Not divisible 75/25"}
     </p>
   );

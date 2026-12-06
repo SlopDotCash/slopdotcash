@@ -46,6 +46,10 @@ schema QualifiedRow {
   readonly qualified_at: string
   readonly terms_version: string
   readonly doubling: string
+  readonly end_commit: string | null
+  readonly session_started_at: string | null
+  readonly session_ended_at: string | null
+  readonly run_created_at: string
 }
 
 schema EvaluationRow {
@@ -136,6 +140,7 @@ effect function qualifiedTraces(query: URLSearchParams) {
   const cursorAt = cursor?.at ?? null
   const cursorRunId = cursor?.runId ?? null
   const found = try rows(QualifiedRow, sql`SELECT run.id, run.github_user_id, run.project_id, run.repository, run.trace_sha256, run.finalized_at, check_row.at AS qualified_at,
+      check_row.end_commit, check_row.session_started_at, check_row.session_ended_at, run.created_at AS run_created_at,
       COALESCE(run.terms_version, 'private-trace-v1') AS terms_version, ${doublingSql} AS doubling,
       (SELECT opened.github_object_id FROM run_progress_events opened
         WHERE opened.run_id = run.id AND opened.kind = 'pull_request_opened' AND opened.source = 'agent' AND opened.github_object_id IS NOT NULL
@@ -162,6 +167,10 @@ effect function qualifiedTraces(query: URLSearchParams) {
       finalizedAt: row.finalized_at,
       termsVersion: isTraceTermsVersion(row.terms_version) ? row.terms_version : "private-trace-v1",
       doubling: isTraceDoubling(row.doubling) ? row.doubling : "not_checked",
+      endCommit: row.end_commit,
+      sessionStartedAt: row.session_started_at,
+      sessionEndedAt: row.session_ended_at,
+      runCreatedAt: row.run_created_at,
     })),
     nextCursor: found.length > feedPageSize && last !== undefined ? `${last.qualified_at}|${last.id}` : null,
   }

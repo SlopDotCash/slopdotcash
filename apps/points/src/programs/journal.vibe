@@ -20,6 +20,7 @@ import { validatePublishable } from "../client/snapshot/validate.vibe"
 import type { CensusPhase } from "../../gen/points__census.ts"
 import { historicalHolds, publicationHeld } from "../historicalImport/hold.vibe"
 import { importJournal } from "../publication/import.vibe"
+import { repairRecognitions } from "./recognitionRepair.vibe"
 import { publishable } from "../publication/publish.vibe"
 import { readSnapshotFile } from "../snapshot/files.vibe"
 import { AssemblyHold } from "../client/snapshot/schema.vibe"
@@ -38,7 +39,7 @@ schema CapturedRepository { readonly id: string; readonly countsFrom?: string }
 schema CapturedProject { readonly repositories: ReadonlyArray<CapturedRepository> }
 schema CapturedRegistry { readonly schemaVersion: number; readonly projects: ReadonlyArray<CapturedProject> }
 
-const usage = "journal build <registry.json> <public data directory> <registry snapshot.json> [--online] [--bootstrap] [--environment production|staging] [--fresh-snapshot <sha256>] | journal retain <registry.json> <public data directory> | journal verify-retained <public data directory> | journal import <public data directory> <registry.json> --current-origin https://slop.cash"
+const usage = "journal build <registry.json> <public data directory> <registry snapshot.json> [--online] [--bootstrap] [--environment production|staging] [--fresh-snapshot <sha256>] | journal retain <registry.json> <public data directory> | journal verify-retained <public data directory> | journal import <public data directory> <registry.json> --current-origin https://slop.cash | journal repair-recognitions <preview|apply> <checkpoint sha256> <projection sha256>"
 const historyPath = "data/points/history.json"
 schema SnapshotHolds { readonly assemblyHolds?: ReadonlyArray<AssemblyHold> }
 const reviewHistoryPath = "data/accepted-review-history.json"
@@ -270,6 +271,7 @@ export effect function journal(args: ReadonlyArray<string>) {
   const [subcommand, ...rest] = args
   if (subcommand === "build") return try build(rest)
   if (subcommand === "import") return try importInto(rest)
+  if (subcommand === "repair-recognitions") return try repairRecognitions(rest)
   // spec/points/recovery.md, "A retained production release without a journal import carries only committed Points"
   if (subcommand === "retain" && rest.length === 2 && rest[0] !== undefined && rest[1] !== undefined) {
     const registry = registryOf(try readRegistry(rest[0]))

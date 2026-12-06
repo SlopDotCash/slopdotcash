@@ -242,7 +242,6 @@ export effect function collectValueGroup(seed: WorkUnitSource, startAt: number, 
       continue
     }
     if (selected.discovery === "ByReference" && historicalReferences.has(key)) continue
-    if (sources.size >= groupSourceLimit) return try incomplete("group-too-large", selected, [`sources ${sources.size}`])
     const named = findRepository(repositories.filter((repository) => repository.projectId === root.projectId), selected.repository)
     const repository = repositories.find((entry) => entry === named)
     if (repository === undefined) {
@@ -256,6 +255,7 @@ export effect function collectValueGroup(seed: WorkUnitSource, startAt: number, 
     }
     if (visited === "JoinPending") return try incomplete("join-pending", selected, [selected.discovery])
     if (visited === undefined) return undefined
+    if (sources.size >= groupSourceLimit) return try incomplete("group-too-large", selected, [`sources ${sources.size}`])
     const { evidence } = visited.source
     sources.set(key, visited.source)
     const acceptedAt = millis(evidence.pull.merged_at ?? evidence.indirectAcceptance?.observedOnBranchAt ?? evidence.pull.closed_at)

@@ -139,7 +139,7 @@ function bounty(status: string, person: { readonly githubId: string; readonly gi
   return {
     version: "1", status, rewardMode: "bounty-only", eligibility: "in-scope-security",
     amount: { currency: "USDC", decimals: 6, grossMinor: "0", network: "base" },
-    split: { researcherBasisPoints: 7500, slopBasisPoints: 2500 },
+    split: { researcherBasisPoints: 10000, slopBasisPoints: 1500 },
     sponsor: { name: "Slop", githubId: null },
     funding: { state: "verified-available", evidence: "Claimed by the owner", verifiedAt: "2026-11-01T00:00:00.000Z" },
     capacity: { awards: 3, closesAt: null, exhaustionRule: "Each qualifying finding is decided on its own." },
@@ -205,7 +205,7 @@ layer(Layer.merge(Composed, webCrypto), { excludeTestServices: true, timeout: "1
       opening: [422, "security_funding_unavailable"],
       contacts: [422, "security_contacts_restricted"],
       deleted: [422, "security_program_required"],
-      after: [2, { researcherBasisPoints: 7500, slopBasisPoints: 2500 }],
+      after: [2, { researcherBasisPoints: 10000, slopBasisPoints: 1500 }],
       unexpected: [],
       outboundErrors: [],
     })

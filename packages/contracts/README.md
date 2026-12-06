@@ -38,7 +38,8 @@ or checked after every call of Foundry's invariant campaigns.
 |---|---|---|
 | The 2% fee is `ceil(gross / 50)`: `50 * fee >= gross` and `50 * fee < gross + 50` | `EscrowLemmas.feeIsTheCeiling` | proved (CHC) |
 | A bounty fee is exactly 25%, the researcher's principal exactly 75% | `EscrowLemmas.bountySplitsExactly` | proved (CHC) |
-| No division by zero, overflow or underflow in either fee | `EscrowMath` | proved (BMC) |
+| A sponsored bounty fee is `ceil(award * 15 / 100)` and at most the award, so the researcher's principal is the whole award | `EscrowLemmas.sponsoredFeeIsTheCeiling` | proved (CHC) |
+| No division by zero, overflow or underflow in the 2% or bounty fee | `EscrowMath` | proved (BMC) |
 | Neither fee exceeds its gross, so `gross - fee` in `recordAward`, `pay` and `withdrawUnused` never underflows | `EscrowLemmas.feeNeverExceedsGross` | proved (CHC) |
 | The fee is the floor fee `gross / 50` or one more, so an award reserved before fees rounded up differs from the current fee by at most one unit; `commitMonthly` accepts either | `EscrowLemmas.feeIsFloorFeeOrOneMore` | proved (CHC) |
 | Splitting an amount in two never lowers the total fee | `EscrowLemmas.splittingNeverLowersTheFee` | proved (CHC) |

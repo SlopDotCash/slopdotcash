@@ -162,6 +162,7 @@ export interface ResolvedVibestackConfig {
 }
 
 export const OWNER_MANIFEST_FILES = [
+  "package.json",
   "Anchor.toml",
   "foundry.toml",
   "Cargo.toml",
@@ -169,7 +170,6 @@ export const OWNER_MANIFEST_FILES = [
   "Package.swift",
   "build.gradle.kts",
   "build.gradle",
-  "package.json",
 ] as const;
 
 const MODES = new Set<string>(["vibelang", "typescript", "specs-only"]);

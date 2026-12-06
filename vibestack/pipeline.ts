@@ -13,11 +13,11 @@ import { conformance, resolveExternalDrivers, type Machine } from "./conform.ts"
 import { explore } from "./explore.ts";
 import { abandonedProof, createBatchAuditor, ensuresOf, LIB_FILE, libraryFor, proofPaths, prove, referencedImports, type Offered, type Proof } from "./prove.ts";
 import { activePeerCount, exec, formatStamp, registerActivePeer, startAttached, tryLock } from "./run.ts";
-import { cacheDirectory, cargoWorkspaceMemberDirs, loadConfig, OWNER_MANIFEST_FILES, ownerConfigFor, type ResolvedOwnerConfig, type ResolvedVibestackConfig, type TargetLang, type VibestackMode } from "./config.ts";
+import { cacheDirectory, cargoWorkspaceMemberDirs, loadConfig, OWNER_MANIFEST_FILES, ownerConfigFor, type ResolvedOwnerConfig, type ResolvedVibestackConfig, type TargetLang } from "./config.ts";
 import { GEN_MANIFEST_VERSION, genManifestInputs, sameEntries, sameManifestOutputs, showFast, snapshotGenDir, tryFastCheck, writeCheckManifest, writeGenManifest, type Result } from "./gen-fast.ts";
 import { doctor, formatDoctorReport } from "./doctor.ts";
 import { cleanCommand, worktreesCommand } from "./worktrees.ts";
-import { launchCreate, launchStudio, runCiCommand, runConformanceCommand, runExploreCommand, startPhaseTimings } from "./commands.ts";
+import { createNewSpec, launchCreate, launchStudio, parseInitArgs, parseUpgradeArgs, runCiCommand, runConformanceCommand, runExploreCommand, showMisses, startPhaseTimings, USAGE } from "./commands.ts";
 import { formatUpgradeResult, initProject, linkAgents, upgradeProject, type InitOptions } from "./upgrade.ts";
 import { readSpecs, badSpecName, specFiles, specName, isKind, isStd, located, type Spec } from "./parse.ts";
 import { holding, holdingAll, type Held } from "./kinds.ts";
@@ -26,7 +26,7 @@ import { dafnyVersion, entry, installedProgram, isUnsure, otherToolBuild, rememb
 import { emitTargetOwners, generated, instantiated, keepLast, mirrorGen, publishGen, typecheckAll, unstaged, proofUnits, proofFiles, strayProofFiles } from "./units.ts";
 import { simulation, type Simulation, type Step } from "./simulate.ts";
 import { vibestackCommand } from "./skill-links.ts";
-import { getTarget } from "./targets/index.ts";
+import { ensureTargetsLoaded, getTarget, loadTarget, TARGET_LABELS, type BuiltinTargetLang } from "./targets/index.ts";
 import type { StageOutcome, TargetBackend, VerifyRequest } from "./targets/types.ts";
 import { runTasks } from "./tasks.ts";
 import { checkPolyglotTestFiles, tests } from "./testing/check.ts";
@@ -53,8 +53,7 @@ export interface CheckOptions {
   readonly skipTests?: boolean;
 }
 
-const INIT_LANGS = new Set<string>(["vibelang", "ts", "rust", "python", "solidity", "solana", "swift", "kotlin", "specs-only"]);
-const NON_JS_INIT_LANGS = new Set<string>(["rust", "python", "solidity", "solana", "swift", "kotlin"]);
+export { parseInitArgs };
 
 class CliUsageError extends Error {}
 
@@ -129,8 +128,24 @@ function nextStepLabelsFor(root: string, config?: ResolvedVibestackConfig): { ch
   const primaryLang = config?.rootOwner.lang ?? config?.defaults.lang;
   const isNonNode = !hasPkgJson && primaryLang !== undefined && primaryLang !== "vibelang" && primaryLang !== "ts";
   if (!isNonNode) return { checkCmd: "pnpm check", acceptCmd: "pnpm accept", targetLabel: "generated TypeScript" };
-  const label = getTarget(primaryLang)?.label ?? primaryLang;
+  const label = targetLabelOf(primaryLang, primaryLang);
   return { checkCmd: "vibestack check", acceptCmd: "vibestack accept", targetLabel: `generated ${label} code` };
+}
+
+function targetLabelOf(lang: TargetLang, fallback: string): string {
+  return getTarget(lang)?.label ?? (Object.hasOwn(TARGET_LABELS, lang) ? TARGET_LABELS[lang as BuiltinTargetLang] : fallback);
+}
+
+function activeTargetLangs(ownerConfigs: Iterable<ResolvedOwnerConfig>): TargetLang[] {
+  const langs = new Set<TargetLang>();
+  for (const ownerCfg of ownerConfigs) {
+    for (const lang of ownerCfg.targets) {
+      if (lang !== "specs-only") langs.add(lang);
+    }
+    if (ownerCfg.stages.types === "tsc") langs.add("ts");
+    else if (ownerCfg.stages.types === "vibelang") langs.add("vibelang");
+  }
+  return [...langs];
 }
 
 /** Take the project's lock for one check, accept or gen at a time; returns what releases it. A lock left by a process that has ended is taken over. */
@@ -935,9 +950,9 @@ function startTypesAndProof(
       const targetLangs = ownerCfg.targets.filter((lang) => lang !== "specs-only");
       const entries = await Promise.all(targetLangs.map(async (targetLang): Promise<TargetTypecheckEntry | undefined> => {
         const primary = targetLang === ownerCfg.lang;
-        const backend = getTarget(targetLang)
-          ?? (primary && ownerCfg.stages.types === "tsc" ? getTarget("ts")
-            : primary && ownerCfg.stages.types === "vibelang" ? getTarget("vibelang")
+        const backend = (await loadTarget(targetLang))
+          ?? (primary && ownerCfg.stages.types === "tsc" ? await loadTarget("ts")
+            : primary && ownerCfg.stages.types === "vibelang" ? await loadTarget("vibelang")
             : undefined);
         const label = backend?.label ?? (primary ? ownerCfg.stages.types : targetLang);
         if (!backend) {
@@ -990,7 +1005,7 @@ async function replayTargetOwner(
   const replayTargets: { lang: TargetLang; replay: NonNullable<TargetBackend["replay"]> }[] = [];
   for (const lang of ownerCfg.targets) {
     if (lang === "vibelang" || lang === "ts" || lang === "specs-only") continue;
-    const backend = getTarget(lang);
+    const backend = await loadTarget(lang);
     if (backend?.replay) replayTargets.push({ lang, replay: backend.replay });
   }
   if (!replayTargets.length) return [];
@@ -1132,7 +1147,7 @@ export async function runOwnerVerifyStages(
     }
     let handledByBackend = false;
     for (const targetLang of ownerCfg.targets) {
-      const backend = getTarget(targetLang);
+      const backend = await loadTarget(targetLang);
       if (!backend?.verify) continue;
       handledByBackend = true;
       const verifyReq: VerifyRequest & { readonly mode: TestProfile } = {
@@ -1221,7 +1236,7 @@ export async function runOwnerTestsStages(ctx: {
         }
       } else {
         for (const targetLang of nonTsTargets) {
-          const backend = getTarget(targetLang);
+          const backend = await loadTarget(targetLang);
           if (skipTests || !backend?.runTests) continue;
           const outcome = await backend.runTests({
             root,
@@ -1290,7 +1305,7 @@ async function reportTypecheckResults(
     const types = (ok: boolean, summary: string, detail = "", where = "src/ and test/") => report(within(dir, { ok, stage: "types", summary, detail: ok ? "" : detail, where }));
     if (res.status === "rejected") {
       if (res.reason instanceof InstallationChanged) throw res.reason;
-      const compilerLabel = getTarget(ownerCfg.lang)?.label ?? ownerCfg.stages.types;
+      const compilerLabel = targetLabelOf(ownerCfg.lang, ownerCfg.stages.types);
       types(false, `the ${compilerLabel} compiler could not run`, indent(String(res.reason)));
     } else if (!res.value.skipped) {
       for (const entryItem of res.value.entries) {
@@ -1476,9 +1491,9 @@ async function runTracesStage(ctx: {
   try {
     await (domainsLoaded ?? loadConformanceDomains(root, dirs, scripts, ownerConfigs, machines, loadDomain));
     const tracesRemembered = new Map<string, number>();
-    const allTraceRows = await allDone(dirs.map((dir) => {
+    const allTraceRows = await allDone(dirs.map(async (dir) => {
       const ownerCfg = ownerConfigs.get(dir)!;
-      const backend = getTarget(ownerCfg.lang);
+      const backend = await loadTarget(ownerCfg.lang);
       const ownerDir = path.join(root, dir);
       return conformance(ownerDir, machines, scripts.get(dir)!, (key, ran, keep) => {
         tracesRemembered.set(dir, (tracesRemembered.get(dir) ?? 0) + 1);
@@ -1657,6 +1672,7 @@ async function checkLocked(
   const { needReplay, needTraces, needSim, needTypes, needProof, needVerify, needTests, needExplore, needReview } = stageNeedsFor(selectedStages);
 
   const ownerConfigs = new Map(dirs.map((dir) => [dir, ownerConfigFor(root, dir)]));
+  await ensureTargetsLoaded(activeTargetLangs(ownerConfigs.values()));
   const valid: Spec[] = [];
   const models: Model[] = [];
   const machines = new Map<string, Machine>();
@@ -2015,111 +2031,12 @@ export function init(root: string, optionsOrWarn?: InitOptions | ((message: stri
 
 // --- new -----------------------------------------------------------------------------
 
-/** A spec that passes every check as it is: one story, the state, one guarded transition, an `always` and a `sometimes` rule. */
-const starter = (name: string, fence = "`".repeat(3)) => `# ${name}
-
-What the application is for, in a sentence or two. Replace the story and its
-rules with your own; SPEC.md says how to write them.
-
-## Story: Keep a tally
-
-> As a user, I want to add to a tally, never past its limit, so that I can
-> count things up to a known number.
-
-### A new tally is empty
-
-${fence}quint
-type Tally = { count: int }
-pure val initial: Tally = { count: 0 }
-${fence}
-
-### Only a positive amount that keeps the tally within its limit can be added
-
-The limit is ten, and the tally never passes it.
-
-${fence}quint
-pure val limit = 10
-pure def canAdd(t: Tally, n: int): bool = n > 0 and t.count + n <= limit
-pure def add(t: Tally, n: int): Tally = { count: t.count + n }
-pure def alwaysWithinLimit(t: Tally): bool = 0 <= t.count and t.count <= limit
-${fence}
-
-### A tally can reach its limit
-
-${fence}quint
-pure def sometimesFull(t: Tally): bool = t.count == limit
-${fence}
-`;
-
 /** Write a directory's index without replacing an existing specification. */
 export function newSpec(root: string, name = ""): string {
-  const parts = name === "index" || !name ? [] : name.split("/");
-  for (const part of parts) {
-    const bad = badSpecName(part);
-    if (bad) throw new Error(`spec new ${name}: ${bad}`);
-  }
-  const specDir = loadConfig(root).spec.dir;
-  const file = [specDir, ...parts, "index.md"].join("/");
-  const collision = specFiles(root).find((existing) => existing !== file && specName(existing, specDir) === specName(file, specDir));
-  if (collision) throw new Error(`${file} and ${collision} would have the same module name; nothing was written`);
-  let directory = root;
-  for (const part of [...specDir.split("/"), ...parts]) {
-    directory = path.join(directory, part);
-    if (fs.existsSync(directory) && fs.lstatSync(directory).isSymbolicLink()) throw new Error(`${file}: spec directories may not be symlinks`);
-    fs.mkdirSync(directory, { recursive: true });
-  }
-  const target = path.join(root, file);
-  if (fs.existsSync(target)) {
-    if (fs.lstatSync(target).isSymbolicLink() || parts.length || fs.readFileSync(target, "utf8") !== "")
-      throw new Error(`${file} already exists; nothing was written`);
-    fs.writeFileSync(target, starter("Application"));
-  } else fs.writeFileSync(target, starter(parts.at(-1) ?? "Application"), { flag: "wx" });
-  return file;
+  return createNewSpec(root, name, { badSpecName, specFiles, specName });
 }
 
 // --- CLI -----------------------------------------------------------------------------
-
-/** Each part that changed, how often, and its latest change: what was, and what is. */
-function showMisses({ entries, misses, parts }: ReturnType<typeof explainMisses>) {
-  const latest = new Map(misses.flatMap(({ changed }) => changed.map((c) => [c.part, c] as const)));
-  const short = (value?: string) => value === undefined ? "(none)" : value.length > 72 ? `${value.slice(0, 69)}...` : value;
-  const rows = Object.entries(parts).sort(([a, x], [b, y]) => y - x || a.localeCompare(b))
-    .map(([part, count]) => `${String(count).padStart(6)}  ${part}\n        ${short(latest.get(part)?.before)} -> ${short(latest.get(part)?.after)}`);
-  return [`${misses.length} of ${entries} entries were produced again for a changed key`, ...rows].join("\n");
-}
-
-/** Every command: what follows its name, and what it does. */
-const COMMANDS = [
-  ["check", "[<directory>] [--only <stage|owner>[,...]] [--json] [--nightly] [--frozen] [--timings] [--skip-tests]", "run every stage (or selected stages/owners with --only); --json prints JSON lines; --nightly uses nightly profile; --frozen records nothing and fails where the check would change spec/lock.json, as CI runs it; --timings prints phase durations; --skip-tests skips executing test scripts (static citation/rule checks still run)"],
-  ["watch", "[<directory>]", "write gen/ whenever spec/ changes, and check again whenever spec/, polyglot sources, tests, or project manifests change"],
-  ["gen", "[<directory>] [--if-valid] or --owner <name> [<directory>] or --install [--skip-gen-on-pack] [//#task…]", "write gen/ from the spec; --install prepares a checkout"],
-  ["accept", "[<directory>] [unproved] [--timings]", "sign off what was reviewed (with \"signOff\": true), or record the obligations that are simulated only; reruns only what changed since the last check; --timings prints phase durations"],
-  ["new", "[<path>]", "fill an empty spec/index.md, or write a starter spec/<path>/index.md"],
-  ["init", "[<directory>] [--lang vibelang|ts|rust|python|solidity|solana|swift|kotlin|specs-only] [--mode vibelang|typescript|specs-only] [--exclude <dirs>] [--yes]", "set up Vibestack in a project"],
-  ["link", "[<directory>]", "create or refresh gitignored agent skill symlinks and the git hook that registers worktrees (postinstall-safe); a workspace root a release before 0.3.3 made gains the template's overrides it lacks, then one pnpm install"],
-  ["upgrade", "[version] [--dry-run] [--from <path>] [--force]", "upgrade Vibestack, managed assets, and aligned toolchain pins"],
-  ["doctor", "[<directory>] [--install-dafny | --install]", "check Node, pnpm, Dafny 4.11 and its Z3, Quint, Chromium, target toolchains, skills, and manifest; install Dafny, or every tool check runs"],
-  ["package", "[<directory>] [--owner <name>] [--target <lang>] [--dry-run] [--json]", "build and verify production packages/artifacts for every active target owner"],
-  ["cache why", "[<directory>] [--json]", "say which part of each key changed where a result was produced again"],
-  ["conformance", "[<module>] [--nightly]", "run conformance drivers and traces for one or all modules"],
-  ["explore", "[<directory>] [--nightly]", "run Bombadil page exploration"],
-  ["compare", "[<spec>…] [--json]", "compare direct Dafny proofs across specs or variants"],
-  ["mutate", "<spec> [--json]", "run spec mutation analysis against proofs and simulations"],
-  ["device", "[<dir>] [--capacitor|--tauri|--uniffi] [--ios|--android] [--scheme <s>] [--bundle-id <id>] [--simulator <id>] [--json]", "run or preview a native app on a simulator, emulator, or device"],
-  ["studio", "[<directory>] [--port <n>] [--open]", "open standalone Vibestack Studio; --open opens the browser where output is not a terminal"],
-  ["create", "[<args>…]", "scaffold a new Vibestack project via create-vibestack"],
-  ["ci", "precompute-simulations|precompute-proofs|cache|typecheck-receipt|chromium [options]", "run CI helper commands"],
-  ["tests", "[<directory>]", "generate tests from a package's declared contracts"],
-  ["stories", "gen [--watch] [--check]", "generate component stories"],
-  ["tokens", "build|check|apply", "build, check or change design tokens"],
-  ["emulate", "audit|status|capture|verify [options]", "audit external services, inspect emulator verification status, capture real API shapes, or verify emulator parity"],
-  ["qa", "plan|run|record|status|clean [options]", "plan and run cached, change-scoped story-driven QA over spec/**/*.md stories"],
-  ["tasks", "[<task>…]", "run the workspace's tasks through Turborepo and its cache"],
-  ["worktrees", "[--json] | add <name> --purpose <text> [--base <ref>] | note <path> <purpose> | hook uninstall", "list this repository's worktrees with their class, size and purpose, add one, record why it exists, or remove the hooks that register them and guard agents' tool calls"],
-  ["clean", "[--json] [--apply] [--idle] [--orphans] [--machine] [--days <n>]", "show what stale worktrees and agent leftovers take; --apply removes them"],
-  ["remote", "<command>", "run this repository's builds, tests, checks and dev servers on remote boxes; `remote help` lists its commands"],
-];
-const USAGE = `usage: spec <command>\n\n${COMMANDS.map(([name, args, does]) => `  ${`${name} ${args}`.padEnd(40)}  ${does}`).join("\n")}`;
 
 /** How a check in a process of its own ended: stopped by a newer change, with its answer, or without one, as its errors say. */
 type CheckRound = { kind: "stopped" } | { kind: "answered"; next: string; wrote: Map<string, string> } | { kind: "unanswered" };
@@ -2497,74 +2414,6 @@ export function parseCheckArgs(args: readonly string[]): ParsedCheckArgs {
   return { dir, json, nightly, frozen, timings, skipTests, only };
 }
 
-export function parseInitArgs(args: string[]): { dir?: string; options: InitOptions } {
-  const options: InitOptions = {};
-  const exclude: string[] = [];
-  let dir: string | undefined;
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i];
-    if (arg === "--yes" || arg === "-y") options.yes = true;
-    else if (arg === "--lang" || arg.startsWith("--lang=")) {
-      const value = arg === "--lang" ? args[++i] : arg.slice("--lang=".length);
-      if (!value || !INIT_LANGS.has(value)) {
-        throw new Error(`init: --lang must be one of ${[...INIT_LANGS].join(", ")} (got ${value ?? "nothing"})`);
-      }
-      options.lang = value as TargetLang;
-    } else if (arg === "--mode" || arg.startsWith("--mode=")) {
-      const value = arg === "--mode" ? args[++i] : arg.slice("--mode=".length);
-      if (value !== "vibelang" && value !== "typescript" && value !== "specs-only") {
-        throw new Error(`init: --mode must be vibelang, typescript, or specs-only (got ${value ?? "nothing"})`);
-      }
-      options.mode = value as VibestackMode;
-    } else if (arg === "--exclude" || arg.startsWith("--exclude=")) {
-      const value = arg === "--exclude" ? args[++i] : arg.slice("--exclude=".length);
-      if (!value) throw new Error("init: --exclude requires one or more comma-separated directory names");
-      exclude.push(...value.split(",").map((part) => part.trim()).filter(Boolean));
-    } else if (!arg.startsWith("-") && !dir) {
-      dir = arg;
-    } else {
-      throw new Error(`init: unexpected argument ${arg}`);
-    }
-  }
-  if (options.lang && options.mode) {
-    if (NON_JS_INIT_LANGS.has(options.lang) && (options.mode === "vibelang" || options.mode === "typescript")) {
-      throw new Error(`init: --lang ${options.lang} cannot be combined with --mode ${options.mode}`);
-    }
-    if (options.lang === "vibelang" && options.mode !== "vibelang") {
-      throw new Error(`init: --lang vibelang cannot be combined with --mode ${options.mode}`);
-    }
-    if (options.lang === "ts" && options.mode !== "typescript") {
-      throw new Error(`init: --lang ts cannot be combined with --mode ${options.mode}`);
-    }
-    if (options.lang === "specs-only" && options.mode !== "specs-only") {
-      throw new Error(`init: --lang specs-only cannot be combined with --mode ${options.mode}`);
-    }
-  }
-  if (exclude.length) options.exclude = exclude;
-  return { dir, options };
-}
-
-function parseUpgradeArgs(args: string[]): { version?: string; dryRun: boolean; from?: string; force: boolean } {
-  let version: string | undefined;
-  let dryRun = false;
-  let from: string | undefined;
-  let force = false;
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i];
-    if (arg === "--dry-run") dryRun = true;
-    else if (arg === "--force") force = true;
-    else if (arg === "--from" || arg.startsWith("--from=")) {
-      from = arg === "--from" ? args[++i] : arg.slice("--from=".length);
-      if (!from) throw new Error("upgrade: --from requires a path");
-    } else if (!arg.startsWith("-") && !version) {
-      version = arg;
-    } else {
-      throw new Error(`upgrade: unexpected argument ${arg}`);
-    }
-  }
-  return { version, dryRun, from, force };
-}
-
 /** The `spec` command, on `process.argv`. */
 export async function main(argv = process.argv.slice(2)) {
   let root = process.cwd();
@@ -2585,10 +2434,11 @@ export async function main(argv = process.argv.slice(2)) {
       const job = hosted ? process.env.GITHUB_JOB : undefined;
       const fixture = job === "vibestack-fixture-selftests";
       const preparing = process.env.npm_lifecycle_event === "prepare";
+      const skipPrepare = preparing && hosted && process.env.VIBESTACK_SKIP_PREPARE === "1";
       const precomputeInstall = preparing && job === "vibestack-precompute-simulations" && process.env.npm_command === "install"
         && process.env.GITHUB_WORKSPACE === root
         && process.env.GITHUB_WORKFLOW_REF?.startsWith(`${process.env.GITHUB_REPOSITORY}/.github/workflows/ci.yml@`);
-      const prerequisites = precomputeInstall ? [] : installTasks.filter((task) => !fixture || task.endsWith("#build"));
+      const prerequisites = precomputeInstall || skipPrepare ? [] : installTasks.filter((task) => !fixture || task.endsWith("#build"));
       if (prerequisites.length) {
         const code = await runTasks(root, prerequisites);
         if (code !== 0) { process.exitCode = code ?? 1; return; }
@@ -2597,7 +2447,7 @@ export async function main(argv = process.argv.slice(2)) {
       const nightlyCheck = preparing && hosted && process.env.npm_command === "install"
         && process.env.GITHUB_JOB === "vibestack-nightly-check" && process.env.GITHUB_WORKSPACE === root
         && process.env.GITHUB_WORKFLOW_REF?.startsWith(`${process.env.GITHUB_REPOSITORY}/.github/workflows/fuzz.yml@`);
-      if (fixture || precomputeInstall || packingTools || nightlyCheck) return;
+      if (fixture || precomputeInstall || skipPrepare || packingTools || nightlyCheck) return;
       const genTarget = !fs.existsSync(path.join(root, "spec")) && fs.existsSync(path.join(root, "template", "spec")) ? ["template"] : [];
       [command, ...args] = hosted ? ["tasks", "//#gen"] : ["gen", "--if-valid", ...genTarget];
     }
@@ -2610,7 +2460,7 @@ export async function main(argv = process.argv.slice(2)) {
       accept: ["unproved", "--timings"],
       watch: [],
       link: [],
-      doctor: ["--install-dafny", "--install"],
+      doctor: ["--install-dafny", "--install", "--json"],
       cache: ["why", "--json"],
       explore: ["--nightly"],
     };
@@ -2679,11 +2529,11 @@ export async function main(argv = process.argv.slice(2)) {
     } else if (command === "upgrade") {
       const upgradeOpts = parseUpgradeArgs(args);
       const summary = await upgradeProject(root, upgradeOpts);
-      console.log(formatUpgradeResult(summary));
+      if (!summary.handedOff) console.log(formatUpgradeResult(summary));
       if (summary.doctor && !summary.doctor.ok) process.exitCode = 1;
-    } else if (command === "doctor" && takes([], ["--install-dafny"], ["--install"])) {
+    } else if (command === "doctor" && args.every((arg) => arg === "--install-dafny" || arg === "--install" || arg === "--json") && !(args.includes("--install") && args.includes("--install-dafny"))) {
       const report = await doctor(root, { install: args.includes("--install") ? "all" : args.includes("--install-dafny") ? "dafny" : "none" });
-      console.log(formatDoctorReport(report));
+      console.log(args.includes("--json") ? JSON.stringify(report) : formatDoctorReport(report));
       process.exitCode = report.ok ? 0 : 1;
     } else if (command === "cache" && args[0] === "why" && args.slice(1).every((arg) => arg === "--json")) {
       const explained = explainMisses(root);

@@ -38,7 +38,7 @@ describe("the documents name what exists", () => {
     // What pnpm itself provides, and what a document proposes rather than names.
     const scripts = new Set(["install", "exec", "add", "pack", ...["", "vibestack/studio", ...workspace, ...within("vibestack/examples")].flatMap((dir) => Object.keys(manifest(dir).scripts ?? {}))]);
     const exports = new Set(Object.keys(manifest("").exports ?? {}).filter((k) => k.startsWith("./")).map((k) => `vibestack/${k.slice(2)}`));
-    const proposed = ["apps/billing", "packages/billing", "vibestack/README.md", "vibestack/LICENSE"];
+    const proposed = ["apps/billing", "packages/billing", "vibestack/README.md", "vibestack/LICENSE", "vibestack/version", "vibestack/major-version"];
     // A heading as GitHub links to it.
     const anchors = (file: string) => read(file).split("\n").flatMap((line) => /^#{1,6} /.test(line) ? [line.replace(/^#+ /, "").toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").trim().replace(/\s/g, "-")] : []);
     const lost = DOCS.flatMap((doc) => {

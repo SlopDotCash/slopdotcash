@@ -6,6 +6,7 @@ import { headingsAreSound } from "../../gen/outline.ts";
 import { SIGN, edits, nodesOfOutline } from "../markdown.ts";
 import type { DeviceCommand, DeviceView, QrCode as QrModules } from "../device.ts";
 import type { JobView } from "../project.ts";
+import { formatAppCommand } from "./projectView.ts";
 import {
   S, can, dirtySpecs, discard, failing, findDevice, graphOf, locate, openComponent, openPrototype, openStateFocus, pipelineSteps, publish,
   publishedText, redraw, reveal, select, setCmdOpen, setDrawer, setReviewOpen, specLabel, stagesOf, start, studioVersion, toast,
@@ -240,7 +241,7 @@ export function BuildDrawer() {
         <div className="flex flex-col gap-2 border-t border-border pt-4">
           <div className="flex items-center gap-1.5">
             <Dot mark={snap.session.previewing || elsewhere ? "ok" : ""} label={snap.session.previewing ? "running" : elsewhere ? "running outside Studio" : "stopped"} />
-            <span className="flex-1 truncate text-sm font-semibold">App {snap.app.script && <span className="font-mono text-xs font-medium text-muted-foreground">pnpm {snap.app.script}</span>}</span>
+            <span className="flex-1 truncate text-sm font-semibold">App {snap.app.script && <span className="font-mono text-xs font-medium text-muted-foreground">{formatAppCommand(snap.app.script)}</span>}</span>
             {appUrl && (
               <Tooltip label="Open app in browser" align="right">
                 <Button variant="ghost" size="icon" className="size-7 text-muted-foreground hover:text-foreground" asChild>

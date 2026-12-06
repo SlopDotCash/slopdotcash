@@ -9,6 +9,7 @@ import { readReviewLock } from "./review.ts";
 import { exec, writeWhole } from "./run.ts";
 import { GENERATED_AGENT_IGNORES, linkAgentHooks, linkProjectAgents, projectClaudeSettings, REGISTRY, resolvePackageAssets, setupProjectAgents, SKILL_ROOT, TOOL_IGNORE_DIRS, vibestackCommand, WORKTREE_DIR, type PackageAssets } from "./skill-links.ts";
 import { VITEST_CONFIG } from "./testing/check.ts";
+import { compareSemver, defaultVersionCachePath, detectProjectVibestack, parseSemver, readVersionCache, writeVersionCache } from "./version-check.ts";
 
 export const MANIFEST_PATH = ".agents/.vibestack-manifest.json";
 export const GITHUB_RELEASES_BASE = "https://github.com/lalalune/vibestack/releases";
@@ -49,7 +50,7 @@ export async function resolveReleaseSpec(version?: string): Promise<string> {
 
 const VIBELANG_DEPS = ["effect", "@effect/platform-node", "vibelang-runtime"] as const;
 const VIBELANG_DEV_DEPS = ["vibelang", "vibelang-vite", "vite", "vitest", "@effect/vitest", "@types/node", "@antithesishq/bombadil"] as const;
-const ALIGNED_PINS = ["effect", "@effect/platform-node", "@effect/vitest", "@antithesishq/bombadil", "vibelang", "vibelang-runtime", "vibelang-vite", "vite", "vitest"] as const;
+const ALIGNED_PINS = ["effect", "@effect/platform-node", "@effect/vitest", "@antithesishq/bombadil", "@vitest/browser-playwright", "playwright", "typescript", "vibelang", "vibelang-runtime", "vibelang-vite", "vite", "vitest"] as const;
 
 export const GITIGNORE_ENTRIES = [
   "node_modules/",
@@ -80,6 +81,8 @@ export interface UpgradeOptions {
   dryRun?: boolean;
   from?: string;
   force?: boolean;
+  finish?: boolean;
+  fromVersion?: string;
   warn?: (message: string) => void;
 }
 
@@ -87,6 +90,7 @@ export interface UpgradeResult {
   fromVersion?: string;
   toVersion: string;
   dryRun: boolean;
+  handedOff?: boolean;
   bumped: string[];
   added: string[];
   updated: string[];
@@ -116,7 +120,154 @@ function writeManifest(root: string, manifest: ManagedManifest) {
   writeWhole(path.join(root, MANIFEST_PATH), JSON.stringify({ version: manifest.version, files: sorted }, null, 2) + "\n");
 }
 
-function collectManagedAssets(assets: PackageAssets): Map<string, Buffer> {
+function readRootPackageDeps(root: string): Record<string, string> {
+  const pkgFile = path.join(root, "package.json");
+  if (!fs.existsSync(pkgFile)) return {};
+  try {
+    const pkg = JSON.parse(fs.readFileSync(pkgFile, "utf8")) as {
+      dependencies?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+    };
+    return { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) };
+  } catch {
+    return {};
+  }
+}
+
+function projectUsesAlchemy(root: string): boolean {
+  const dirs = [root, ...workspaceMemberDirs(root).map((rel) => path.join(root, rel))];
+  if (dirs.some((dir) => fs.existsSync(path.join(dir, "alchemy.run.ts")))) return true;
+  const deps = readRootPackageDeps(root);
+  if ("alchemy" in deps || "@alchemy.run/cloudflare" in deps) return true;
+  const wsFile = path.join(root, "pnpm-workspace.yaml");
+  if (fs.existsSync(wsFile)) {
+    try {
+      if (/\balchemy\b/.test(fs.readFileSync(wsFile, "utf8"))) return true;
+    } catch { /* ignore unreadable workspace file */ }
+  }
+  return false;
+}
+
+function projectUsesVibelang(root: string): boolean {
+  const deps = readRootPackageDeps(root);
+  if ("vibelang" in deps || "vibelang-runtime" in deps) return true;
+  const wsFile = path.join(root, "pnpm-workspace.yaml");
+  if (fs.existsSync(wsFile)) {
+    try {
+      if (/\bvibelang\b/.test(fs.readFileSync(wsFile, "utf8"))) return true;
+    } catch { /* ignore */ }
+  }
+  return false;
+}
+
+function projectUsesWrangler(root: string): boolean {
+  if (["wrangler.toml", "wrangler.json", "wrangler.jsonc"].some((f) => fs.existsSync(path.join(root, f)))) return true;
+  return "wrangler" in readRootPackageDeps(root);
+}
+
+function projectHasJsTests(root: string): boolean {
+  if (["test", "vitest.config.ts", "vitest.config.mts", "vitest.config.js"].some((f) => fs.existsSync(path.join(root, f)))) return true;
+  const deps = readRootPackageDeps(root);
+  return "vitest" in deps || "@antithesishq/bombadil" in deps;
+}
+
+type SkillFilter = (relUnderSkills: string) => boolean;
+
+function makeSkillFilter(root: string, isNonJs: boolean, mode: VibestackMode): SkillFilter {
+  if (!isNonJs && mode === "vibelang") return () => true;
+  const hasAlchemy = !isNonJs && projectUsesAlchemy(root);
+  return (rel: string) => {
+    const top = rel.split("/")[0];
+    if (top === "benchmark-checklist" || top === "LICENSE.pstack") return false;
+    if (top === "alchemy") return hasAlchemy;
+    return true;
+  };
+}
+
+function existingSkillFiles(root: string): Set<string> {
+  const found = new Set<string>();
+  const base = path.join(root, SKILL_ROOT);
+  const walk = (rel = "") => {
+    const dir = rel ? path.join(base, rel) : base;
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const nextRel = rel ? `${rel}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) walk(nextRel);
+      else if (entry.isFile()) found.add(`${SKILL_ROOT}/${nextRel}`);
+    }
+  };
+  walk();
+  return found;
+}
+
+const NON_JS_TOOLCHAIN_DESC: Readonly<Record<Exclude<TargetLang, "vibelang" | "ts">, string>> = {
+  rust: "Cargo (`cargo test`), strict Clippy (`cargo clippy --all-targets -- -D warnings`), and `cargo fmt --check`",
+  python: "`uv`, Pyright (`pyright`/`basedpyright`/`ty`/`mypy`), Ruff lint/format, and `pytest`",
+  solidity: "Foundry (`forge build`, `forge test`) and conformance verification",
+  solana: "Cargo, Solana SBF (`cargo build-sbf`), and Anchor/native program tests",
+  swift: "SwiftPM (`swift build`, `swift test`)",
+  kotlin: "Gradle (`./gradlew test`)",
+  "specs-only": "Quint model checking and Dafny proofs",
+};
+
+function buildNonJsAgentsMd(lang: Exclude<TargetLang, "vibelang" | "ts">): string {
+  return [
+    "# Operating procedure for agents",
+    "",
+    "Each application starts at `spec/index.md`: its stories, the rules each story",
+    "needs, and their Quint model. `gen/` is derived from it. `vibestack check`",
+    "detects; you translate: story -> rule, rule -> Quint, changed Quint -> prose,",
+    "counterexample -> rule. After any change to `spec/` or `src/`, run",
+    "`vibestack check` and fix the first `✗` it names until it says `next: all green`,",
+    "or until all that is left is the user's review items or unproved obligations.",
+    "",
+    "## Working on a task",
+    "",
+    "- Open with the user's goal and the smallest change that meets it, and go on",
+    "  without waiting. If the evidence rules the change out, show it and stop.",
+    "- Proceed on reversible work. Give your real judgment; \"no\" is an answer.",
+    "",
+    "## Hard rules",
+    "",
+    "- Never weaken, delete or rename a rule (`always`, `step`, `sometimes`,",
+    "  `leadsTo`, `law`) or a test just to make a check pass. When the user's",
+    "  request contradicts a rule, change the rule's prose and its Quint together",
+    "  and tell the user which rule changed and why.",
+    "- Logic belongs in the spec as a `pure def`. Hand-write source code only for",
+    "  what touches the outside world or what Quint cannot express.",
+    "- Run `vibestack accept` only when the user asks.",
+    "- Never edit `gen/`, `.spec-cache/`, `.studio/` or `spec/lock.json`, and add no",
+    "  extra Markdown documents: put what you learn in the spec or a test.",
+    "- Fix the root cause, not the symptom.",
+    "",
+    "## The stack",
+    "",
+    `This repository targets \`${lang}\` using ${NON_JS_TOOLCHAIN_DESC[lang]}.`,
+    "See `SPEC.md` for specification and configuration details.",
+    "",
+    "## Tests",
+    "",
+    "- Cite the story heading each test verifies (e.g. `spec/index.md, \"Story: ...\"`).",
+    "- Prefer real local execution; fake only external services that cost money or",
+    "  cannot be reset locally, at the boundary.",
+    "",
+    "## Definition of done",
+    "",
+    "`vibestack check` is green, and your summary names every rule you changed or",
+    "removed. Skills in `.agents/skills/` (`prove`, `remote`, `worktrees`) load when",
+    "their work comes up.",
+    "",
+  ].join("\n");
+}
+
+function agentsProcedureFor(assets: PackageAssets, nonJsLang: TargetLang | undefined): string | undefined {
+  if (nonJsLang !== undefined && NON_JS_TARGETS.has(nonJsLang)) {
+    return buildNonJsAgentsMd(nonJsLang as Exclude<TargetLang, "vibelang" | "ts">);
+  }
+  return fs.existsSync(assets.agentsMd) ? fs.readFileSync(assets.agentsMd, "utf8") : undefined;
+}
+
+function collectManagedAssets(assets: PackageAssets, skillFilter?: SkillFilter): Map<string, Buffer> {
   const managed = new Map<string, Buffer>();
   const walkSkills = (baseDir: string, rel = "") => {
     const dir = rel ? path.join(baseDir, rel) : baseDir;
@@ -126,6 +277,7 @@ function collectManagedAssets(assets: PackageAssets): Map<string, Buffer> {
       const nextRel = rel ? `${rel}/${entry.name}` : entry.name;
       if (entry.isDirectory()) walkSkills(baseDir, nextRel);
       else if (entry.isFile()) {
+        if (skillFilter && !skillFilter(nextRel)) continue;
         managed.set(`${SKILL_ROOT}/${nextRel}`, fs.readFileSync(path.join(dir, entry.name)));
       }
     }
@@ -192,7 +344,7 @@ const UNIVERSAL_GITIGNORE_ENTRIES = [
   `/${REGISTRY}*`,
 ] as const;
 
-export function gitignoreEntriesFor(root: string, explicitLang?: TargetLang): string[] {
+export function gitignoreEntriesFor(root: string, explicitLang?: TargetLang, explicitMode?: VibestackMode): string[] {
   const langs = new Set<TargetLang>();
   if (explicitLang) langs.add(explicitLang);
   if (fs.existsSync(path.join(root, "vibestack.json"))) {
@@ -213,9 +365,14 @@ export function gitignoreEntriesFor(root: string, explicitLang?: TargetLang): st
   if (fs.existsSync(path.join(root, "build.gradle.kts")) || fs.existsSync(path.join(root, "build.gradle"))) langs.add("kotlin");
 
   const isExplicitNonJs = explicitLang !== undefined && NON_JS_TARGETS.has(explicitLang);
+  const isNonJsOnly = isExplicitNonJs || (langs.size > 0 && [...langs].every((lang) => NON_JS_TARGETS.has(lang)));
+  const isSpecsOnly = explicitLang === "specs-only" || (langs.has("specs-only") && !langs.has("vibelang") && !langs.has("ts"));
+  const isVibelangMode = explicitMode === undefined
+    ? explicitLang === "vibelang" || (explicitLang === undefined && (langs.has("vibelang") || (langs.size === 0 && detectMode(root) === "vibelang")))
+    : explicitMode === "vibelang";
   const includeJs = langs.has("vibelang")
     || langs.has("ts")
-    || (hasNodeManifest(root) && !isExplicitNonJs)
+    || (hasNodeManifest(root) && !isNonJsOnly)
     || langs.size === 0;
 
   const entries: string[] = [];
@@ -228,7 +385,19 @@ export function gitignoreEntriesFor(root: string, explicitLang?: TargetLang): st
       }
     }
   };
-  if (includeJs) add(JS_GITIGNORE_ENTRIES);
+  if (includeJs) {
+    if (isVibelangMode) {
+      add(JS_GITIGNORE_ENTRIES);
+    } else {
+      add(["node_modules/", "dist/"]);
+      if (projectUsesVibelang(root)) add([".vibe/"]);
+      if (fs.existsSync(path.join(root, "turbo.json"))) add([".turbo/"]);
+      if (projectUsesAlchemy(root) || projectUsesWrangler(root)) add([".alchemy/", ".wrangler/"]);
+      if (projectHasJsTests(root)) add(["test/__traces__/"]);
+    }
+  } else if (isSpecsOnly && fs.existsSync(path.join(root, "package.json"))) {
+    add(["node_modules/"]);
+  }
   for (const lang of ["rust", "python", "solidity", "solana", "swift", "kotlin", "specs-only"] as const) {
     if (langs.has(lang)) add(TARGET_GITIGNORE_ENTRIES[lang]);
   }
@@ -236,9 +405,9 @@ export function gitignoreEntriesFor(root: string, explicitLang?: TargetLang): st
   return entries;
 }
 
-function updateGitignore(root: string, dryRun = false, explicitLang?: TargetLang): boolean {
+function updateGitignore(root: string, dryRun = false, explicitLang?: TargetLang, explicitMode?: VibestackMode): boolean {
   const file = path.join(root, ".gitignore");
-  const entries = gitignoreEntriesFor(root, explicitLang);
+  const entries = gitignoreEntriesFor(root, explicitLang, explicitMode);
   const previous = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
   const existingLines = new Set(previous.split(/\r?\n/));
   if (!previous.includes("# vibestack:start") && entries.every((entry) => existingLines.has(entry))) {
@@ -402,18 +571,34 @@ export function initProject(root: string, options: InitOptions = {}): string[] {
     }
   }
 
-  if (fs.existsSync(assets.agentsMd)) {
-    const procedure = fs.readFileSync(assets.agentsMd, "utf8");
+  const procedure = agentsProcedureFor(assets, nonJsLang);
+  if (procedure !== undefined) {
     if (updateMarkedBlock(path.join(root, "AGENTS.md"), "<!-- vibestack:start -->", "<!-- vibestack:end -->", procedure)) {
       done.push("AGENTS.md (Vibestack instructions)");
     }
   }
-  if (updateGitignore(root, false, explicitLang)) done.push(".gitignore");
+  if (updateGitignore(root, false, explicitLang, options.mode)) done.push(".gitignore");
 
-  const agentAdded = setupProjectAgents(root, warn);
+  const skillFilter = makeSkillFilter(root, isNonJs, mode);
+  const preExistingSkills = existingSkillFiles(root);
+  const rawAgentAdded = setupProjectAgents(root, warn);
+  const agentAdded: string[] = [];
+  const skillPrefix = `${SKILL_ROOT}/`;
+  for (const item of rawAgentAdded) {
+    if (item.startsWith(skillPrefix)) {
+      const rel = item.slice(skillPrefix.length);
+      if (!skillFilter(rel) && !preExistingSkills.has(item)) {
+        const target = path.join(root, item);
+        fs.rmSync(target, { force: true });
+        pruneEmptyDirs(root, path.dirname(target));
+        continue;
+      }
+    }
+    agentAdded.push(item);
+  }
   if (agentAdded.length) done.push(...agentAdded);
 
-  const managed = collectManagedAssets(assets);
+  const managed = collectManagedAssets(assets, skillFilter);
   const specTarget = path.join(root, "SPEC.md");
   if (!fs.lstatSync(specTarget, { throwIfNoEntry: false }) && managed.has("SPEC.md")) {
     writeWhole(specTarget, managed.get("SPEC.md")!);
@@ -668,6 +853,47 @@ function bumpVibestackSpec(root: string, targetSpec: string, dryRun: boolean, ad
 /** An override released with Effect at its version, which an upgrade keeps at the Effect it pins; the others are the project's to move. */
 const followsEffect = (pkg: string) => pkg.startsWith("@effect/");
 
+function bumpStudioSpecIfDeclared(root: string, targetVersion: string, dryRun: boolean, bumped: string[]) {
+  const bare = targetVersion.startsWith("v") ? targetVersion.slice(1) : targetVersion;
+  if (!RELEASE_VERSION.test(bare)) return;
+  const studioSpec = versionedReleaseTarballUrl("vibestack-studio", bare);
+  const manifests = [path.join(root, "package.json"), ...memberDirectories(root).map((member) => path.join(root, member, "package.json"))];
+  for (const pkgFile of manifests) {
+    if (!fs.existsSync(pkgFile)) continue;
+    const json = JSON.parse(fs.readFileSync(pkgFile, "utf8")) as Record<string, Record<string, string> | undefined>;
+    let changed = false;
+    for (const field of ["devDependencies", "dependencies"] as const) {
+      if (json[field] && "vibestack-studio" in json[field] && json[field]["vibestack-studio"] !== studioSpec) {
+        json[field]["vibestack-studio"] = studioSpec;
+        changed = true;
+        const rel = path.relative(root, pkgFile).split(path.sep).join("/");
+        bumped.push(`${rel} ${field}.vibestack-studio -> ${studioSpec}`);
+      }
+    }
+    if (changed && !dryRun) writeWhole(pkgFile, JSON.stringify(json, null, 2) + "\n");
+  }
+}
+
+function alignPackageJsonPins(root: string, pkgFile: string, pins: Record<string, string>, dryRun: boolean, pinned: string[]) {
+  if (!fs.existsSync(pkgFile)) return;
+  const json = JSON.parse(fs.readFileSync(pkgFile, "utf8")) as Record<string, any>;
+  const rel = path.relative(root, pkgFile).split(path.sep).join("/");
+  const prefix = rel === "package.json" ? "" : `${rel} `;
+  let modified = false;
+  for (const field of ["dependencies", "devDependencies"] as const) {
+    if (!json[field]) continue;
+    for (const pkg of ALIGNED_PINS) {
+      const cur = json[field][pkg];
+      if (cur && cur !== "catalog:" && pins[pkg] && cur !== pins[pkg]) {
+        json[field][pkg] = pins[pkg];
+        modified = true;
+        pinned.push(`${prefix}${field}.${pkg} -> ${pins[pkg]}`);
+      }
+    }
+  }
+  if (modified && !dryRun) writeWhole(pkgFile, JSON.stringify(json, null, 2) + "\n");
+}
+
 function alignToolchainPins(root: string, assets: PackageAssets, dryRun: boolean): string[] {
   const pins = toolchainPins(assets);
   const pinned: string[] = [];
@@ -694,22 +920,11 @@ function alignToolchainPins(root: string, assets: PackageAssets, dryRun: boolean
     }
     if (modified && !dryRun) writeWhole(wsFile, raw);
   }
-  const pkgFile = path.join(root, "package.json");
-  if (fs.existsSync(pkgFile)) {
-    const json = JSON.parse(fs.readFileSync(pkgFile, "utf8")) as Record<string, any>;
-    let modified = false;
-    for (const field of ["dependencies", "devDependencies"] as const) {
-      if (!json[field]) continue;
-      for (const pkg of ALIGNED_PINS) {
-        const cur = json[field][pkg];
-        if (cur && cur !== "catalog:" && pins[pkg] && cur !== pins[pkg]) {
-          json[field][pkg] = pins[pkg];
-          modified = true;
-          pinned.push(`${field}.${pkg} -> ${pins[pkg]}`);
-        }
-      }
+  alignPackageJsonPins(root, path.join(root, "package.json"), pins, dryRun, pinned);
+  if (fs.existsSync(wsFile)) {
+    for (const member of memberDirectories(root)) {
+      alignPackageJsonPins(root, path.join(root, member, "package.json"), pins, dryRun, pinned);
     }
-    if (modified && !dryRun) writeWhole(pkgFile, JSON.stringify(json, null, 2) + "\n");
   }
   return pinned;
 }
@@ -903,35 +1118,83 @@ async function fetchAndExtractReleasePackage(root: string, version: string): Pro
   }
 }
 
+function readHandedOffList(envVar: string): string[] {
+  const raw = process.env[envVar];
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function resolveInstalledEntry(installedPkgDir: string): string | undefined {
+  for (const rel of ["dist/spec.js", "bin/spec.js", "src/spec.ts"]) {
+    const candidate = path.join(installedPkgDir, rel);
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return undefined;
+}
+
+function updateCachedLatestAfterUpgrade(version: string, upgradedToLatest: boolean) {
+  const parsed = parseSemver(version);
+  if (!parsed) return;
+  const cacheFile = defaultVersionCachePath();
+  const existing = readVersionCache(cacheFile);
+  const existingParsed = existing?.latest ? parseSemver(existing.latest) : undefined;
+  if (upgradedToLatest || !existingParsed || compareSemver(parsed, existingParsed) >= 0) {
+    writeVersionCache(cacheFile, { latest: parsed.raw, checkedAt: Date.now() });
+  }
+}
+
 export async function upgradeProject(root: string, options: UpgradeOptions = {}): Promise<UpgradeResult> {
   const dryRun = Boolean(options.dryRun);
   const force = Boolean(options.force);
+  const finish = Boolean(options.finish);
   const warn = options.warn ?? ((message: string) => console.warn(`note: ${message}`));
+  const detected = detectProjectVibestack(root);
+  if (detected.mode === "authoring") {
+    throw new Error("cannot run `vibestack upgrade` inside the Vibestack authoring repository itself");
+  }
+  if (detected.mode === "vendored") {
+    throw new Error("this repository vendors Vibestack under vibestack/ instead of installing the vibestack package; remove vibestack/, install the released vibestack tarball in package.json, and then run `pnpm exec vibestack upgrade`");
+  }
+
   const prevManifest = readManifest(root);
-  const bumped: string[] = [];
-  const isNonJs = detectNonJsTarget(root) !== undefined;
+  const fromVersion = options.fromVersion ?? prevManifest?.version;
+  const bumped: string[] = finish ? readHandedOffList("VIBESTACK_UPGRADE_BUMPED") : [];
+  const handedOffPreRepaired: string[] = finish ? readHandedOffList("VIBESTACK_UPGRADE_PRE_REPAIRED") : [];
+  const nonJsLang = detectNonJsTarget(root);
+  const isNonJs = nonJsLang !== undefined;
   const hasNode = hasNodeManifest(root);
+  const upgradedToLatest = !options.from && (!options.version || options.version === "latest");
 
   let localSourceDir: string | undefined;
   let tempExtractDir: string | undefined;
   try {
-    if (options.from) {
-      const local = resolveLocalPackage(root, options.from);
-      localSourceDir = local.dir;
-      if (hasNode) bumped.push(...bumpVibestackSpec(root, local.spec, dryRun, !isNonJs));
-    } else if (hasNode) {
-      bumped.push(...bumpVibestackSpec(root, await resolveReleaseSpec(options.version), dryRun, !isNonJs));
-    } else if (options.version) {
-      const fetched = await fetchAndExtractReleasePackage(root, options.version);
-      localSourceDir = fetched.dir;
-      tempExtractDir = fetched.tempDir;
+    if (!finish) {
+      if (options.from) {
+        const local = resolveLocalPackage(root, options.from);
+        localSourceDir = local.dir;
+        if (hasNode) bumped.push(...bumpVibestackSpec(root, local.spec, dryRun, !isNonJs));
+      } else if (hasNode) {
+        const spec = await resolveReleaseSpec(options.version);
+        bumped.push(...bumpVibestackSpec(root, spec, dryRun, !isNonJs));
+        const versionFromSpec = /\/vibestack-([^/]+)\.tgz$/.exec(spec)?.[1];
+        if (versionFromSpec) bumpStudioSpecIfDeclared(root, versionFromSpec, dryRun, bumped);
+      } else if (options.version) {
+        const fetched = await fetchAndExtractReleasePackage(root, options.version);
+        localSourceDir = fetched.dir;
+        tempExtractDir = fetched.tempDir;
+      }
     }
     const config = loadConfig(root);
-    const needsRepair = !isNonJs && hasNode && (!prevManifest || atMost(prevManifest.version, UNREPAIRED_THROUGH));
+    const needsRepair = !isNonJs && hasNode && (!fromVersion || atMost(fromVersion, UNREPAIRED_THROUGH));
     const preAssets = resolvePackageAssets(localSourceDir);
-    const preRepaired = needsRepair ? repairWorkspaceRoot(root, preAssets, config.mode, dryRun, warn) : [];
+    const preRepaired = finish ? handedOffPreRepaired : (needsRepair ? repairWorkspaceRoot(root, preAssets, config.mode, dryRun, warn) : []);
 
-    if (!dryRun && (bumped.length > 0 || preRepaired.length > 0)) {
+    if (!finish && !dryRun && (bumped.length > 0 || preRepaired.length > 0)) {
       const installed = await exec("pnpm", ["install"], root);
       if (installed.status !== 0 || installed.stopped) {
         throw new Error(`pnpm install failed: ${installed.stderr || installed.stdout || installed.stopped}`);
@@ -939,6 +1202,47 @@ export async function upgradeProject(root: string, options: UpgradeOptions = {})
     }
 
     const installedPkgDir = path.join(root, "node_modules", "vibestack");
+    if (!finish && !dryRun && bumped.length > 0 && fs.existsSync(path.join(installedPkgDir, "package.json"))) {
+      const currentPkgDir = path.resolve(import.meta.dirname, "..");
+      const installedReal = fs.realpathSync(installedPkgDir);
+      const currentReal = fs.existsSync(currentPkgDir) ? fs.realpathSync(currentPkgDir) : currentPkgDir;
+      const installedEntry = installedReal !== currentReal ? resolveInstalledEntry(installedPkgDir) : undefined;
+      if (installedEntry) {
+        const finishArgs = [
+          installedEntry,
+          "upgrade",
+          "--finish",
+          ...(force ? ["--force"] : []),
+          ...(fromVersion ? ["--from-version", fromVersion] : []),
+        ];
+        const handoff = spawnSync(process.execPath, finishArgs, {
+          cwd: root,
+          stdio: "inherit",
+          env: {
+            ...process.env,
+            VIBESTACK_UPGRADE_BUMPED: JSON.stringify(bumped),
+            VIBESTACK_UPGRADE_PRE_REPAIRED: JSON.stringify(preRepaired),
+          },
+        });
+        if (handoff.error) throw handoff.error;
+        const installedPkg = JSON.parse(fs.readFileSync(path.join(installedPkgDir, "package.json"), "utf8")) as { version?: string };
+        return {
+          fromVersion,
+          toVersion: installedPkg.version ?? preAssets.version,
+          dryRun: false,
+          handedOff: true,
+          bumped,
+          added: [],
+          updated: [],
+          removed: [],
+          conflicts: [],
+          pinned: preRepaired,
+          linked: [],
+          doctor: (handoff.status ?? 1) === 0 ? undefined : { ok: false, checks: [] },
+        };
+      }
+    }
+
     const assetBase = localSourceDir ?? (fs.existsSync(path.join(installedPkgDir, "package.json")) ? installedPkgDir : undefined);
     const assets = resolvePackageAssets(assetBase);
     if (!hasNode && options.version && prevManifest?.version !== assets.version) {
@@ -946,7 +1250,8 @@ export async function upgradeProject(root: string, options: UpgradeOptions = {})
     }
     const postRepaired = !dryRun && needsRepair ? repairWorkspaceRoot(root, assets, config.mode, false, warn) : [];
     const repaired = [...new Set([...preRepaired, ...postRepaired])];
-    const managed = collectManagedAssets(assets);
+    const skillFilter = makeSkillFilter(root, isNonJs, config.mode);
+    const managed = collectManagedAssets(assets, skillFilter);
     const prevFiles = prevManifest?.files ?? {};
     const nextFiles: Record<string, string> = {};
 
@@ -1019,8 +1324,8 @@ export async function upgradeProject(root: string, options: UpgradeOptions = {})
       }
     }
 
-    if (fs.existsSync(assets.agentsMd)) {
-      const procedure = fs.readFileSync(assets.agentsMd, "utf8");
+    const procedure = agentsProcedureFor(assets, nonJsLang);
+    if (procedure !== undefined) {
       if (updateMarkedBlock(path.join(root, "AGENTS.md"), "<!-- vibestack:start -->", "<!-- vibestack:end -->", procedure, dryRun)) {
         updated.push("AGENTS.md (Vibestack instructions)");
       }
@@ -1038,14 +1343,16 @@ export async function upgradeProject(root: string, options: UpgradeOptions = {})
       }
     }
 
-    const unchosen = !prevManifest || atMost(prevManifest.version, SIGN_OFF_NOTICE_THROUGH) ? recordsReviewsUnchosen(root) : [];
+    const unchosen = !fromVersion || atMost(fromVersion, SIGN_OFF_NOTICE_THROUGH) ? recordsReviewsUnchosen(root) : [];
     if (unchosen.length) warn(signOffNotice(unchosen));
+
+    if (!dryRun) updateCachedLatestAfterUpgrade(assets.version, upgradedToLatest);
 
     const linked = dryRun ? [] : linkProjectAgents(root, warn);
     const doctorReport = dryRun ? undefined : await doctor(root);
 
     return {
-      fromVersion: prevManifest?.version,
+      fromVersion,
       toVersion: assets.version,
       dryRun,
       bumped,

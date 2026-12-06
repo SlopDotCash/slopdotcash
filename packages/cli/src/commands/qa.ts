@@ -18,6 +18,18 @@ export async function runQa(
   { flags, positionals }: { readonly flags: QaFlags; readonly positionals: readonly string[] },
   ctx: CliContext,
 ): Promise<CommandResult> {
+  for (const [name, value] of [
+    ["--base", flags.base],
+    ["--story", flags.story],
+    ["--status", flags.status],
+    ["--evidence", flags.evidence],
+    ["--note", flags.note],
+    ["--branch", flags.branch],
+  ] as const) {
+    if (value !== undefined && value.trim() === "") {
+      return { ok: false, message: `${name} must not be empty.`, exitCode: 2 };
+    }
+  }
   const { runQaCommand } = await import("vibestack/qa");
   const args = buildDelegatedArgs({
     positionals,

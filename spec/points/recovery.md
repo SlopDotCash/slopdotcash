@@ -154,6 +154,38 @@ pure def lawRetainableCheckpointCanBePublished(evidence: RecoveryEvidence): bool
     retainedCandidateMatches(evidence, { ...evidence.checkpoint.history, generatedAt: retainedGenerationTime(evidence) })
 ```
 
+### Recover an already published payout-recognition suffix
+
+The production owner can preview or apply a D1-only repair when the public
+projection already contains an exact extension of the reviewed checkpoint.
+The command binds both reviewed canonical journal digests and the index
+published in the authenticated data generation. It restores every verified
+shard and admits only new payout-recognition roots backed by the first
+eligible finalized vault payment for that project, contribution month and
+GitHub actor. Existing revisions and ordered coverage stay exact. The target
+and the base generation cannot change during review.
+
+After staging, the command rechecks current main and the authenticated
+projection immediately before activation. The commit checks the latest
+checkpoint, staged coverage and exact recognition suffix in the database. It also requires the target's immutable
+assembly holds to match every predecessor hold, including separate months
+for the same pull request. No publishing pointer, release, or payment moves.
+If a retry finds the target already committed, it checks the predecessor
+holds before reporting success. Any failed comparison leaves the current
+checkpoint unchanged.
+
+```quint
+pure def recognitionRepairExtends(evidence: RecoveryEvidence): bool =
+  evidence.requested == Production and admissibleRecovery(evidence)
+    and evidence.checkpoint.history.coverage == evidence.pages.history.coverage
+    and evidence.checkpoint.history.revisions.length() < evidence.pages.history.revisions.length()
+    and evidence.pages.history.generatedAt >= evidence.checkpoint.history.generatedAt
+pure def lawRecognitionRepairOnlyExtends(evidence: RecoveryEvidence): bool =
+  recognitionRepairExtends(evidence) implies P::exactPrefix(evidence.checkpoint.history.revisions, evidence.pages.history.revisions)
+pure def lawRecognitionRepairPreservesCoverage(evidence: RecoveryEvidence): bool =
+  recognitionRepairExtends(evidence) implies evidence.checkpoint.history.coverage == evidence.pages.history.coverage
+```
+
 ### Coverage-only recovery and all refusal reasons can occur
 
 The witnesses exercise refreshes in either copy, divergent public branches,

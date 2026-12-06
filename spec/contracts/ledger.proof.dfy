@@ -139,7 +139,7 @@ lemma PeriodNonnegative(period: int)
   ensures period >= 0
 {
   if period < 0 {
-    assert MathAbs(period) == -period;
+    assert (-period) / 100 >= 0;
   }
 }
 
@@ -222,4 +222,28 @@ lemma lawWindowNonEmpty_ensures(period: int)
 lemma lawNextWindowFollows_ensures(period: int)
   ensures (lawNextWindowFollows(period) == true)
 {
+}
+
+lemma lawSponsoredBountyPaysTheAward_ensures(award: int)
+  ensures (lawSponsoredBountyPaysTheAward(award) == true)
+{
+  if award > 0 {
+    settlement__money_lawSecurityFeeOnTopWithinAward_ensures(award);
+  }
+}
+
+lemma lawMatchedFeeWithinGross_ensures(purpose: Purpose, gross: int, fee: int)
+  ensures (lawMatchedFeeWithinGross(purpose, gross, fee) == true)
+{
+  if awardGrossAdmissible(purpose, gross) && awardFeeMatches(purpose, gross, fee) {
+    if purpose.SponsoredBounty? {
+      settlement__money_lawSecurityFeeOnTopWithinAward_ensures(gross - fee);
+    } else if purpose.Ordinary? {
+      QuotientNonnegative(gross, 50);
+      assert settlement__money_quotient_settlement__money(gross, 50) == gross / 50;
+      assert settlement__money_remainder_settlement__money(gross, 50) == gross % 50;
+    } else {
+      assert settlement__money_quotient_settlement__money(gross, 4) == gross / 4;
+    }
+  }
 }

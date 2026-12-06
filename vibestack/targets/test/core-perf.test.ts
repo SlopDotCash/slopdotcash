@@ -1,10 +1,10 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "@effect/vitest";
 import { copyLocalImports } from "../../compare.ts";
-import { loadConfig, ownerConfigFor, validateOwnerDir } from "../../config.ts";
+import { loadConfig, OWNER_MANIFEST_FILES, ownerConfigFor, validateOwnerDir } from "../../config.ts";
 import { isExploreExcludedPath, nonTsExploreInputs, resolveExplorePlan } from "../../explore.ts";
 import { CHECK_MANIFEST_VERSION, GEN_MANIFEST_VERSION, genManifestInputs, writeCheckManifest, writeGenManifest } from "../../gen-fast.ts";
 import type { Model } from "../../gen.ts";
@@ -14,7 +14,7 @@ import type { Spec } from "../../parse.ts";
 import { check, nextStep, parseCheckArgs, runOwnerTestsStages, runOwnerVerifyStages } from "../../pipeline.ts";
 import { emitTargetOwners, mirrorGen, publishGen } from "../../units.ts";
 import { codeDirs, owner, packageCode, servedAt } from "../../util.ts";
-import { getTarget, registerTarget, type EmitContext, type TargetBackend, type VerifyRequest } from "../index.ts";
+import { getTarget, loadTarget, registerTarget, unregisterTarget, type EmitContext, type TargetBackend, type VerifyRequest } from "../index.ts";
 import {
   clearToolVersionCache,
   computeOwnerFingerprint,
@@ -245,6 +245,7 @@ describe("single emitOwner pass, clean non-TS root gen/, held plumbing, ownerRoo
       await expect(emitTargetOwners(root, [spec], models)).rejects.toThrow(/unsafe path/);
     } finally {
       if (priorSwift) registerTarget(priorSwift);
+      else unregisterTarget("swift");
     }
   });
 });
@@ -395,7 +396,7 @@ describe("non-Node explore config and launch plan + parameterized nextStep", () 
 
 describe("mirrorGen preservation, Cargo workspace packageCode, explore exclusions, and direct cargo resolution", () => {
   it("preserves unchanged non-TS root gen/ files across mirrorGen + emitTargetOwners and writes stable check manifests", async () => {
-    const priorRust = getTarget("rust");
+    const priorRust = (await loadTarget("rust"))!;
     let emitVersion = 1;
     const mockRust: TargetBackend = {
       ...(priorRust!),
@@ -466,6 +467,9 @@ describe("mirrorGen preservation, Cargo workspace packageCode, explore exclusion
       expect(saved.toolStamps.some(([k]) => k === "dir:qa")).toBe(true);
       expect(saved.toolStamps.some(([k]) => k === "dir:emulate")).toBe(true);
       expect(saved.toolStamps.some(([k]) => k === "dir:proof")).toBe(true);
+      expect(saved.toolStamps.some(([k]) => k.startsWith("targets/rust."))).toBe(true);
+      expect(saved.toolStamps.some(([k]) => k.startsWith("targets/python."))).toBe(false);
+      expect(saved.toolStamps.some(([k]) => k.startsWith("targets/solidity."))).toBe(false);
 
       emitVersion = 2;
       publishGen(root, staged, false);
@@ -675,6 +679,7 @@ console.log("pyright 1.1.400");
       expect(process.env.VIBESTACK_NIGHTLY).toBeUndefined();
     } finally {
       if (priorSwift) registerTarget(priorSwift);
+      else unregisterTarget("swift");
     }
   });
 
@@ -818,6 +823,7 @@ console.log("pyright 1.1.400");
       expect(fs.existsSync(path.join(root, "spec/lock.json"))).toBe(false);
     } finally {
       if (priorSwift) registerTarget(priorSwift);
+      else unregisterTarget("swift");
     }
   });
 
@@ -870,5 +876,122 @@ console.log("pyright 1.1.400");
     expect(mutated.total).toBe(2);
     expect(mutated.killed).toBe(2);
     expect(mutated.survived).toBe(0);
+  });
+});
+
+describe("runtime lazy-loading, manifest scoping, and zero-oracle TS debloat", () => {
+  function traceLoadedModules(entryPath: string): string[] {
+    const script = [
+      'import module from "node:module";',
+      "const urls = [];",
+      "module.registerHooks({ resolve(specifier, ctx, next) { const r = next(specifier, ctx); urls.push(r.url); return r; } });",
+      `await import(${JSON.stringify(pathToFileURL(entryPath).href)});`,
+      "console.log(JSON.stringify(urls));",
+    ].join(" ");
+    const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], {
+      encoding: "utf8",
+      env: { ...process.env, NODE_COMPILE_CACHE: "" },
+    }).trim();
+    return JSON.parse(out.split("\n").at(-1)!) as string[];
+  }
+
+  const pkgDir = path.resolve(import.meta.dirname, "../../..");
+  const entryFor = (relBase: string) => {
+    const distPath = path.join(pkgDir, "dist", `${relBase}.js`);
+    return fs.existsSync(distPath) ? distPath : path.join(pkgDir, "src", `${relBase}.ts`);
+  };
+
+  it("imports gen-fast without loading polyglot target backends, emitters, or typescript", () => {
+    const loaded = traceLoadedModules(entryFor("gen-fast"));
+    for (const forbidden of [
+      "/targets/rust.", "/targets/python.", "/targets/solidity.", "/targets/solana.",
+      "/targets/swift.", "/targets/kotlin.", "/gen/rust.", "/gen/python.",
+      "/gen/solidity.", "/gen/solana.", "/lint-polyglot.", "/typescript/",
+    ]) {
+      expect(loaded.some((u) => u.includes(forbidden)), `unexpectedly loaded ${forbidden}`).toBe(false);
+    }
+  });
+
+  it("imports targets/index without loading any target backend or emitter", () => {
+    const loaded = traceLoadedModules(entryFor("targets/index"));
+    for (const forbidden of [
+      "/targets/ts.", "/targets/rust.", "/targets/python.", "/targets/solidity.",
+      "/targets/solana.", "/targets/swift.", "/targets/kotlin.", "/gen/",
+      "/lint-polyglot.", "/typescript/",
+    ]) {
+      expect(loaded.some((u) => u.includes(forbidden)), `unexpectedly loaded ${forbidden}`).toBe(false);
+    }
+  });
+
+  it("keeps package.json first in OWNER_MANIFEST_FILES and skips .spec-cache/oracle/ on pure TS projects", () => {
+    expect(OWNER_MANIFEST_FILES[0]).toBe("package.json");
+
+    const root = makeProject({
+      "package.json": JSON.stringify({ name: "pure-ts-app", type: "module" }),
+      "vibestack.json": JSON.stringify({ mode: "typescript" }),
+    });
+    const staleOracle = path.join(root, ".spec-cache", "oracle");
+    fs.mkdirSync(staleOracle, { recursive: true });
+    fs.writeFileSync(path.join(staleOracle, "stale.ts"), "export const old = 1;\n");
+
+    const staged = stagedCounterGen(root);
+    publishGen(root, staged, false);
+
+    expect(fs.existsSync(path.join(root, "gen/counter.ts"))).toBe(true);
+    expect(fs.existsSync(staleOracle)).toBe(false);
+  });
+
+  it("scopes pure-TS check manifests away from polyglot tools and Chromium/Bombadil on backend-only projects", () => {
+    const root = makeProject({
+      "package.json": JSON.stringify({ name: "backend-only-ts", type: "module" }),
+      "vibestack.json": JSON.stringify({ mode: "typescript" }),
+      "spec/index.md": "# Backend\n",
+      "src/server.ts": "export const ok = true;\n",
+    });
+    const cfg = loadConfig(root);
+    const pastMs = Date.now() + 60_000;
+    writeCheckManifest(root, [""], cfg.spec, [], [{ ok: true, stage: "model", summary: "ok", detail: "" }], "all green", pastMs, [], true);
+    const saved = JSON.parse(fs.readFileSync(path.join(root, ".spec-cache/check-manifest.json"), "utf8")) as {
+      toolStamps: [string, string][];
+      toolchainStamps: [string, string][];
+    };
+    expect(saved.toolStamps.some(([k]) => k.startsWith("targets/rust."))).toBe(false);
+    expect(saved.toolStamps.some(([k]) => k.startsWith("targets/python."))).toBe(false);
+    expect(saved.toolStamps.some(([k]) => k.startsWith("gen/rust."))).toBe(false);
+    expect(saved.toolStamps.some(([k]) => k.startsWith("lint-polyglot."))).toBe(false);
+    expect(saved.toolchainStamps.some(([k]) => k === "bin:bombadil" || k.startsWith("pw:"))).toBe(false);
+  });
+
+  it("fast-dispatches --help and doctor --json without loading pipeline.js", () => {
+    const specEntry = entryFor("spec");
+    const helpScript = [
+      'import module from "node:module";',
+      "const urls = [];",
+      "module.registerHooks({ resolve(specifier, ctx, next) { const r = next(specifier, ctx); urls.push(r.url); return r; } });",
+      'process.argv = [process.execPath, "spec", "--help"];',
+      `await import(${JSON.stringify(pathToFileURL(specEntry).href)});`,
+      'process.stderr.write(JSON.stringify(urls) + "\\n");',
+    ].join(" ");
+    const helpRes = spawnSync(process.execPath, ["--input-type=module", "-e", helpScript], {
+      encoding: "utf8",
+      env: { ...process.env, NODE_COMPILE_CACHE: "" },
+    });
+    expect(helpRes.status).toBe(0);
+    expect(helpRes.stdout).toContain("usage: spec <command>");
+    const helpUrls = JSON.parse(helpRes.stderr.trim().split("\n").at(-1)!) as string[];
+    expect(helpUrls.some((u) => u.includes("/pipeline."))).toBe(false);
+    expect(helpUrls.some((u) => u.includes("/typescript/"))).toBe(false);
+
+    const root = makeProject({
+      "package.json": JSON.stringify({ name: "doc-json-test", type: "module" }),
+      "vibestack.json": JSON.stringify({ mode: "specs-only" }),
+    });
+    const doctorRes = spawnSync(process.execPath, [specEntry, "doctor", root, "--json"], {
+      encoding: "utf8",
+      env: { ...process.env, NODE_COMPILE_CACHE: "" },
+    });
+    const parsed = JSON.parse(doctorRes.stdout) as { ok: boolean; checks: unknown[] };
+    expect(typeof parsed.ok).toBe("boolean");
+    expect(Array.isArray(parsed.checks)).toBe(true);
   });
 });

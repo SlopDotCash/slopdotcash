@@ -69,7 +69,14 @@ const Receipt = Schema.Struct({
   manifestText: Schema.String,
 });
 
-const OptInManifest = Schema.Struct({ slopbot: Schema.optional(Schema.Struct({ seasons: Schema.optional(Schema.Boolean) })) });
+const AdmissionManifest = Schema.Struct({
+  slopbot: Schema.optional(Schema.Struct({ seasons: Schema.optional(Schema.Boolean) })),
+  repositories: Schema.optional(Schema.Array(Schema.Struct({ id: Schema.String, aliases: Schema.optional(Schema.Array(Schema.String)) }))),
+});
+
+export type SeasonAdmission = Admission & {
+  readonly repositories: ReadonlyArray<{ readonly id: string; readonly aliases: ReadonlyArray<string> }>;
+};
 
 const JournalIndex = Schema.Struct({
   schemaVersion: Schema.Literal("1"),
@@ -221,14 +228,21 @@ export function revisionReceiptPath(row: PublishedRevision): string {
 }
 
 /** @throws {Error} */
-export async function admissionOf(row: PublishedRevision, raw: unknown): Promise<Admission> {
+export async function admissionOf(row: PublishedRevision, raw: unknown): Promise<SeasonAdmission> {
   const receipt = Schema.decodeUnknownSync(Receipt)(raw);
   const label = `${row.projectId} revision ${String(row.revision)}`;
   if (receipt.projectId !== row.projectId || receipt.revision !== row.revision) throw new RangeError(`the receipt for ${label} names ${receipt.projectId} revision ${String(receipt.revision)}`);
   if (!digest.test(receipt.manifestSha256) || receipt.manifestSha256 !== row.manifestSha256 || (await sha256Hex(receipt.manifestText)) !== receipt.manifestSha256) throw new RangeError(`the receipt for ${label} does not match its digest`);
-  const saved = Schema.decodeUnknownSync(OptInManifest)(JSON.parse(receipt.manifestText) as unknown).slopbot?.seasons;
+  const manifest = Schema.decodeUnknownSync(AdmissionManifest)(JSON.parse(receipt.manifestText) as unknown);
+  const saved = manifest.slopbot?.seasons;
   const setting: SavedSeasons = saved === undefined ? "SeasonsAbsent" : saved ? "SeasonsYes" : "SeasonsNo";
-  return { project: row.projectId, revision: row.revision, recordedMonth: monthOfInstant(row.createdAt), optedIn: seasonsOptedIn(setting) };
+  return {
+    project: row.projectId,
+    revision: row.revision,
+    recordedMonth: monthOfInstant(row.createdAt),
+    optedIn: seasonsOptedIn(setting),
+    repositories: (manifest.repositories ?? []).map((repository) => ({ id: repository.id, aliases: repository.aliases ?? [] })),
+  };
 }
 
 /** @throws {Error} */
@@ -301,13 +315,23 @@ function toolRows(season: Season, admissions: Admission[], pulls: SeasonPull[]):
 }
 
 /** @throws {RangeError} */
-export function seasonTable(input: { readonly season: Season; readonly admissions: ReadonlyArray<Admission>; readonly index: JournalIndex; readonly revisions: ReadonlyArray<PointRevision>; readonly outcomes: SeasonOutcomes }): SeasonTable {
+export function seasonTable(input: { readonly season: Season; readonly admissions: ReadonlyArray<SeasonAdmission>; readonly index: JournalIndex; readonly revisions: ReadonlyArray<PointRevision>; readonly outcomes: SeasonOutcomes }): SeasonTable {
   const { season, index, revisions, outcomes } = input;
   const admissions = [...input.admissions];
+  const repositoryIds = new Map<string, string>();
+  for (const admission of admissions) {
+    for (const repository of admission.repositories) {
+      const canonical = repository.id.toLowerCase();
+      for (const path of [repository.id, ...repository.aliases]) {
+        const key = path.toLowerCase();
+        if (!repositoryIds.has(key)) repositoryIds.set(key, canonical);
+      }
+    }
+  }
   const logins = new Map<string, string>();
   for (const revision of revisions) logins.set(revision.award.actor.id, revision.award.actor.login);
   const latest = latestRevisions(revisions);
-  const winners = countedAwards(latest, (url) => reviewIdentityOf(url, () => undefined));
+  const winners = countedAwards(latest, (url) => reviewIdentityOf(url, (ownerRepo) => repositoryIds.get(ownerRepo.toLowerCase())));
   const totals = [...bucketsOf(winners, latest).entries()]
     .map(([member, buckets]) => ({ member, points: seasonPoints(season, admissions, buckets, member) }))
     .filter((entry) => listed(entry.points));

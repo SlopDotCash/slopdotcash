@@ -25,9 +25,13 @@ purpose. The asset can be native ETH or any standard ERC-20 with any decimals: C
 Paxos USDG or a project token. Anyone can call the factory to create a vault
 for itself. The caller is the owner, and the factory keeps one vault for each
 (owner, project ID, token, purpose). The purpose is `Ordinary` (0) for ordinary
-awards or `Bounty` (1) for private bounties, so one project can hold separate
-ordinary and bounty vaults for the same token (owner decision D13, 24 October
-2026). Vault logic has no owner change, token approval, arbitrary call, rescue,
+awards, `Bounty` (1) for private bounties that deduct Slop's 25% from the gross,
+or `SponsoredBounty` (2) for private bounties of a programme that charges its
+sponsor the 15% security fee on top, so one project can hold separate ordinary
+and bounty vaults for the same token (owner decision D13, 24 October 2026;
+owner decision of 4 December 2026). `commitSponsoredBountyAward(id, actorId,
+award, sourceDigest)` takes the accepted award, reserves it plus
+`ceil(award * 15 / 100)` and pays the researcher the whole award. Vault logic has no owner change, token approval, arbitrary call, rescue,
 claim expiry, or award cancellation entry point. An approved award remains
 reserved until it is paid. The owner can cancel only an unpaid wallet binding
 inside a bounded window. The registrar can rotate the identity authority. The
@@ -358,7 +362,7 @@ could withdraw at any time. A month pledge (operator decision, 15 November
   before that it reverts `PledgeNotLapsed`, and on a period with no open pledge
   `InvalidInput`. `monthPledges(period)` keeps the amount after it closes, with
   `open` false, and a closed period can never be pledged again.
-- Bounty vaults refuse both calls with `WrongPurpose`.
+- Bounty and sponsored bounty vaults refuse both calls with `WrongPurpose`.
 
 A release (["Monthly reserve release"](../README.md#monthly-reserve-release))
 returns the whole untouched reserve of its period to free funds and leaves
@@ -502,6 +506,7 @@ ProjectEscrow
   MonthPledged(uint32 indexed period, uint128 amount)
   PledgeClosed(uint32 indexed period, uint128 amount, bool reserved)
   deposit(uint128) commitAward(bytes32,uint64,uint128,bytes32) commitBountyAward(bytes32,uint64,uint128,bytes32)
+  commitSponsoredBountyAward(bytes32,uint64,uint128,bytes32)
   withdrawUnused(uint128) pay(bytes32,uint64) claimFees() totals() decimals() purpose()
   setMonthlyCommitment(uint128,bool) commitMonthly(uint32,(uint64,uint128,bytes32)[],bytes)
   monthlyCap() monthlyEnabled() monthlyRoots(uint32) monthlyWindow(uint32)

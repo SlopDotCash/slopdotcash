@@ -5,6 +5,13 @@ import { loadConfig, workspaceGlobs, workspaceMemberDirs } from "./config.ts"
 import { designSystem } from "./design/eslint.ts"
 import { parseTokens } from "./design/tokens.ts"
 import { IN_REPO_WORKTREES, TOOL_IGNORE_DIRS } from "./skill-links.ts"
+import {
+  classifyVersionDrift,
+  detectProjectVibestack,
+  formatVersionDiagnostic,
+  resolveLatestVersionSync,
+  type ProjectVibestackInfo,
+} from "./version-check.ts"
 
 interface SourcePos {
   readonly line: number
@@ -1022,6 +1029,14 @@ export interface VibestackEslintPlugins {
   tailwind?: unknown
 }
 
+export interface VibestackVersionCheckOptions {
+  readonly major?: "notice" | "warn" | "off"
+  readonly zeroVerMajor?: boolean
+  readonly allowMajor?: number
+  readonly cacheFile?: string
+  readonly env?: Readonly<Record<string, string | undefined>>
+}
+
 export interface VibestackConfigOptions {
   root: string
   plugins: VibestackEslintPlugins
@@ -1035,6 +1050,7 @@ export interface VibestackConfigOptions {
   scheduled?: Record<string, number>
   allowExports?: Record<string, readonly string[]>
   allowImports?: Record<string, readonly string[]>
+  versionCheck?: boolean | VibestackVersionCheckOptions
   extra?: readonly FlatConfig[]
 }
 
@@ -1066,7 +1082,7 @@ const citedReFor = (specDir: string) => {
   const citation = `${escapeRegex(specDir)}\\/\\S+\\.md, "(?:[^"]|"(?=[^\\s"';),\`])[^"]*")+"`
   return new RegExp(String.raw`^\s*${citation}(?:; ${citation})*\s*$`)
 }
-const SUPPRESSIBLE_RE = String.raw`(?!code\/|barrel\/|machine\/|no-console\b)[\w@/-]+`
+const SUPPRESSIBLE_RE = String.raw`(?!code\/|barrel\/|machine\/|vibestack\/|no-console\b)[\w@/-]+`
 const SUPPRESSION_RE = new RegExp(String.raw`^ eslint-disable(?:-next-line|-line)? ${SUPPRESSIBLE_RE}(?:, ${SUPPRESSIBLE_RE})* -- \S`)
 const ALLOWED_INLINE_CONFIGS = [SUPPRESSION_RE, /^ eslint-enable\b/]
 const THROWS_TYPE_RE = String.raw`[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*`
@@ -1090,7 +1106,7 @@ function createGuardedParser(parser: EslintParser): EslintParser {
         ANY_INLINE_CONFIG_RE.test(comment.value) && !ALLOWED_INLINE_CONFIGS.some((form) => form.test(comment.value)))
       if (loose) {
         throw Object.assign(
-          new SyntaxError(`Inline config here is only "eslint-disable[-next-line|-line] <rule>, … -- <reason>", never for code/*, barrel/*, machine/* or no-console, and "eslint-enable" (${WRITING_REF}).`),
+          new SyntaxError(`Inline config here is only "eslint-disable[-next-line|-line] <rule>, … -- <reason>", never for code/*, barrel/*, machine/*, vibestack/* or no-console, and "eslint-enable" (${WRITING_REF}).`),
           { lineNumber: loose.loc.start.line, column: loose.loc.start.column + 1 },
         )
       }
@@ -1875,6 +1891,132 @@ function createReactEntries(react: any, reactHooks: any, ignores: string[] = [])
   return scopeEntries(combined, ["**/*.tsx"], { ...(ignores.length ? { ignores } : {}), rules: deduped })
 }
 
+const ESLINT_CONFIG_FILES = ["eslint.config.{js,mjs,cjs,ts,mts,cts}"]
+const emittedMajorNotices = new Set<string>()
+
+const VERSION_RULE_SCHEMA = [{
+  type: "object",
+  properties: {
+    current: { type: "string" },
+    latest: { type: "string" },
+    mode: { type: "string" },
+    movingLatestUrl: { type: "boolean" },
+    zeroVerMajor: { type: "boolean" },
+    allowMajor: { type: "integer", minimum: 0 },
+    major: { type: "string", enum: ["notice", "warn", "off"] },
+  },
+  additionalProperties: false,
+}]
+
+function createVibestackVersionPlugin() {
+  const evaluate = (context: any) => {
+    const raw = (context.options?.[0] ?? {}) as {
+      current?: string
+      latest?: string
+      mode?: ProjectVibestackInfo["mode"]
+      movingLatestUrl?: boolean
+      zeroVerMajor?: boolean
+      allowMajor?: number
+      major?: "notice" | "warn" | "off"
+    }
+    if (!raw.current || !raw.latest) return undefined
+    const info: ProjectVibestackInfo = {
+      mode: raw.mode ?? "installed",
+      version: raw.current,
+      isLocalLink: false,
+      movingLatestUrl: Boolean(raw.movingLatestUrl),
+    }
+    const drift = classifyVersionDrift(raw.current, raw.latest, {
+      movingLatestUrl: raw.movingLatestUrl,
+      zeroVerMajor: raw.zeroVerMajor,
+      allowMajor: raw.allowMajor,
+    })
+    return { raw, info, drift, latest: raw.latest }
+  }
+  const reportAtTop = (context: any, node: AstNode, message: string) => {
+    context.report({ node, loc: { start: { line: 1, column: 0 }, end: { line: 1, column: 0 } }, message })
+  }
+  const versionRule = {
+    meta: { type: "problem" as const, schema: VERSION_RULE_SCHEMA },
+    create(context: any) {
+      return {
+        Program(node: AstNode) {
+          const checked = evaluate(context)
+          if (!checked) return
+          if (checked.drift === "minor-or-patch" || checked.drift === "moving-latest-url") {
+            reportAtTop(context, node, formatVersionDiagnostic(checked.drift, checked.info, checked.latest))
+            return
+          }
+          if (checked.drift === "major" && (checked.raw.major ?? "notice") === "notice") {
+            const key = `${checked.raw.current}->${checked.latest}`
+            if (!emittedMajorNotices.has(key)) {
+              emittedMajorNotices.add(key)
+              process.stderr.write(`warning [vibestack/version]: ${formatVersionDiagnostic("major", checked.info, checked.latest)}\n`)
+            }
+          }
+        },
+      }
+    },
+  }
+  const majorVersionRule = {
+    meta: { type: "suggestion" as const, schema: VERSION_RULE_SCHEMA },
+    create(context: any) {
+      return {
+        Program(node: AstNode) {
+          const checked = evaluate(context)
+          if (checked?.drift === "major") {
+            reportAtTop(context, node, formatVersionDiagnostic("major", checked.info, checked.latest))
+          }
+        },
+      }
+    },
+  }
+  return { rules: { version: versionRule, "major-version": majorVersionRule } }
+}
+
+function createVersionEntries(
+  root: string,
+  versionCheck: boolean | VibestackVersionCheckOptions | undefined,
+  tsPlugin: any,
+): FlatConfig[] {
+  if (versionCheck === false) return []
+  const info = detectProjectVibestack(root)
+  if (info.mode === "authoring" || info.mode === "none" || !info.version) return []
+  const opts: VibestackVersionCheckOptions = typeof versionCheck === "object" ? versionCheck : {}
+  const env = opts.env ?? process.env
+  if (info.isLocalLink && env.VIBESTACK_CHECK_VERSION !== "1" && !env.VIBESTACK_LATEST_VERSION) {
+    return []
+  }
+  const majorMode = opts.major ?? "notice"
+  const latest = resolveLatestVersionSync({ ...(opts.cacheFile ? { cacheFile: opts.cacheFile } : {}), env })
+  const ruleOptions: Record<string, unknown> = {
+    current: info.version,
+    latest: latest ?? "",
+    mode: info.mode,
+    movingLatestUrl: info.movingLatestUrl,
+    zeroVerMajor: Boolean(opts.zeroVerMajor),
+    major: majorMode,
+    ...(opts.allowMajor !== undefined ? { allowMajor: opts.allowMajor } : {}),
+  }
+  const rules: Record<string, unknown> = {
+    "vibestack/version": ["error", ruleOptions],
+    ...(majorMode === "warn" ? { "vibestack/major-version": ["warn", ruleOptions] } : {}),
+  }
+  const entry: FlatConfig = {
+    name: "vibestack/version",
+    files: ESLINT_CONFIG_FILES,
+    plugins: { vibestack: createVibestackVersionPlugin() },
+    rules,
+  }
+  if (tsPlugin?.parser && isEslintParser(tsPlugin.parser)) {
+    entry.languageOptions = {
+      parser: createGuardedParser(tsPlugin.parser),
+      parserOptions: { projectService: false, project: false, program: null, tsconfigRootDir: root },
+    }
+  }
+  return [entry]
+}
+
 const CODE_FILES = ["**/*.{js,mjs,cjs,jsx,ts,mts,cts,tsx,vibe,vibex}"]
 const TS_FILES = ["**/*.{ts,tsx,mts,cts}"]
 const TAILWIND_IGNORES = ["**/test/**", "**/deploy/**", "**/*.config.ts", "**/alchemy.run.ts"]
@@ -2052,6 +2194,7 @@ export function vibestackConfig(options: VibestackConfigOptions): FlatConfig[] {
     }
   }
 
+  entries.push(...createVersionEntries(root, options.versionCheck, tsPlugin))
   entries.push(...extra)
   return withWorkspaceBarrels(entries, { root, allowExports: options.allowExports, allowImports: options.allowImports })
 }

@@ -85,7 +85,7 @@ export function bountyFundingLabel(bounty: NonNullable<ListedProject["securityBo
 
 /** @throws {never} */
 export function compactPrizeLabel(label: string): string {
-  return label.replace(/\$([\d,]+)(?![\d,.])/gu, (_amount, digits: string) => prizeCompact.format(BigInt(digits.replaceAll(",", ""))).toLowerCase());
+  return label.replace(/\$(\d{1,3}(?:,\d{3})+|\d+)(?![\d,.])/gu, (_amount, digits: string) => prizeCompact.format(BigInt(digits.replaceAll(",", ""))).toLowerCase());
 }
 
 /** @throws {never} */

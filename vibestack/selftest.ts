@@ -24,7 +24,7 @@ import { createBatchAuditor, LIB_FILE, isolatedCopies, parseProofFile, readVerdi
 import { heading, isStd } from "./parse.ts";
 import { precomputeSimulations, prepareSimulationReceipts } from "./formal.ts";
 import { exec, run as tool, toolCpuSeconds } from "./run.ts";
-import { admits, descendsFrom, estimateFor, learnedAfter, limitedLevels, PRIOR_BYTES, taskKey, treeRss, withPreload, workingSet } from "./memory.ts";
+import { admitsNow, estimateFor, learnedAfter, limitedLevels, marginAt, PRIOR_BYTES, taskKey, treeMemory, withoutPreload, withPreload, workingSet } from "./memory.ts";
 import { pendingSpecs, showPending, writeLedger } from "./review.ts";
 import { fileCitations, filesUnder, indent, missingCitations, packageScripts, testInputs, testReceipt, watchStamp, writeWhole } from "./util.ts";
 import { staticTestFindings } from "./testing/check.ts";
@@ -1005,6 +1005,7 @@ pure def sometimesMarked(n: int): bool = n == -1`);
         .replace(/^const WATCH = .*;$/m, "const WATCH = 100;")
         .replace(/^const SLOTS = .*;$/m, "const SLOTS = 2;"),
       "memory.ts": read("packages/vibestack/src/memory.ts"),
+      "remote/project.ts": read("packages/vibestack/src/remote/project.ts"),
       "inherited-output.mjs": `import { spawn } from "node:child_process";
 const mode = process.argv[2];
 const helper = spawn(process.execPath, ["hold-output.mjs", mode, String(process.pid)], {
@@ -1369,7 +1370,7 @@ pure def sometimesSubmitted(j: Job): bool = j.stage == Pending`);
   });
 
   test("a run of a tool is remembered under the version of what it holds, recorded with the digest of the code that decides it", () => {
-    assert.deepEqual({ ANSWERS, code: answeringCode() }, { ANSWERS: 2, code: "ca661a3302cc4046fd723d50feed9c471cc4a7e48ee373d13d1363458df89db1" },
+    assert.deepEqual({ ANSWERS, code: answeringCode() }, { ANSWERS: 2, code: "5edd3ecfd782d094e39fbfbe371da1cc41da7fdccec3758d8b9104816f3c4edb" },
       "the code that decides what a kept run of a tool holds changed (cache.ts, `answeringCode`): raise ANSWERS in action.ts if what a kept run holds changed, and either way record its digest here");
   });
 }
@@ -2539,11 +2540,14 @@ pure def selected(which: bool): Set[Field] = {
     assert.deepEqual([limitedLevels("12:memory:/x\n", (file) => files[file], "/cg"), workingSet(6 * GB, `anon ${3 * GB}\nfile ${2 * GB}\nshmem ${GB / 2}\n`)], [[], 4.5 * GB]);
     assert.deepEqual([estimateFor(undefined, 14 * GB), estimateFor(GB, 14 * GB), estimateFor(20 * GB, 14 * GB)], [PRIOR_BYTES, 1.2 * GB, 14 * GB]);
     assert.deepEqual([learnedAfter(undefined, 3 * GB), learnedAfter(4 * GB, GB), learnedAfter(GB, 2 * GB)], [3 * GB, Math.round(3.4 * GB), 2 * GB]);
-    assert.deepEqual([admits(3 * GB, 2 * GB, 0, GB / 2, false), admits(3 * GB, 8 * GB, 2 * GB, GB / 2, true), admits(3 * GB, 5 * GB, 2 * GB, GB / 2, true)], [true, true, false]);
-    const table = new Map([[1, { ppid: 0, rss: 1 }], [10, { ppid: 1, rss: 100 }], [11, { ppid: 10, rss: 20 }], [12, { ppid: 11, rss: 3 }], [20, { ppid: 1, rss: 7 }]]);
-    assert.deepEqual([treeRss(10, table), descendsFrom(12, 10, table), descendsFrom(20, 10, table)], [123, true, false]);
-    const manifest = (file: string) => { if (file === "/w/packages/core/package.json") return JSON.stringify({ name: "@x/core" }); throw new Error("none"); };
-    assert.deepEqual([taskKey("/w/packages/core", ["node", "pnpm", "run", "test"], manifest), taskKey("/w", ["node", "pnpm", "run", "--silent", "lint:js"], manifest)], ["@x/core#test", "w#lint:js"]);
+    const level = (room: number) => [{ dir: "/cg/vs.slice/run.scope", limit: 10 * GB, room }];
+    const me = { estimate: 3 * GB, chain: [9, 1], since: 1, file: "me" };
+    const running = [{ owner: 5, started: "1", boot: "b", key: "k", estimate: 4 * GB, cgroup: "/cg/vs.slice/run.scope", chain: [5, 1], since: 0, pid: 6, rss: 2 * GB, file: "a" }];
+    assert.deepEqual([admitsNow(me, [], level(GB), 1), admitsNow(me, running, level(5 * GB + marginAt(10 * GB)), 1), admitsNow(me, running, level(5 * GB), 1)], [true, true, false]);
+    const table = new Map([[1, { ppid: 0, rss: 1, swap: 0 }], [10, { ppid: 1, rss: 100, swap: 5 }], [11, { ppid: 10, rss: 20, swap: 0 }], [12, { ppid: 11, rss: 3, swap: 0 }], [20, { ppid: 1, rss: 7, swap: 0 }]]);
+    assert.deepEqual(treeMemory(10, table, new Set([11])), { resident: 123, own: 105 });
+    assert.deepEqual([taskKey({ repo: "/w", within: "packages/core" }, ["node", "pnpm", "run", "test"]), taskKey({ repo: "/w", within: "." }, ["node", "pnpm", "run", "--silent", "lint:js"])], ["/w:packages/core#test", "/w:.#lint:js"]);
+    assert.deepEqual([withoutPreload("--max-old-space-size=8192 --import=file:///p.ts?dir=%2Fc", "file:///p.ts?dir=%2Fc"), withoutPreload("--import=file:///p.ts", "file:///p.ts")], ["--max-old-space-size=8192", undefined]);
     assert.deepEqual([withPreload({}, "file:///p.ts").NODE_OPTIONS, withPreload({ NODE_OPTIONS: "--max-old-space-size=8192" }, "file:///p.ts").NODE_OPTIONS], ["--import=file:///p.ts", "--max-old-space-size=8192 --import=file:///p.ts"]);
   });
 
@@ -5285,6 +5289,7 @@ const writer = spawn(process.execPath, ["inherited.mjs"], { stdio: ["ignore", pr
 writer.once("spawn", () => { fs.writeFileSync("writer.pid", String(writer.pid)); process.exit(0); });`,
       "accounting-run.ts": read("packages/vibestack/src/run.ts"),
       "memory.ts": read("packages/vibestack/src/memory.ts"),
+      "remote/project.ts": read("packages/vibestack/src/remote/project.ts"),
       "accounting-hold.mjs": 'process.send("ready");\nsetInterval(() => {}, 60_000);\n',
       "ps": `#!${process.execPath}
 import fs from "node:fs";
@@ -8222,6 +8227,32 @@ await win.close();
         'code/effects: Stale scheduled ratchet (2) for "apps/app/src/ratchet.vibe": 1 remain; lower it to 1 so the ratchet tightens.',
       ],
     );
+
+    const versionRoot = scratch({
+      "package.json": JSON.stringify({
+        name: "outdated-consumer",
+        type: "module",
+        devDependencies: { vibestack: "https://github.com/lalalune/vibestack/releases/download/v0.3.5/vibestack-0.3.5.tgz" },
+      }),
+      "node_modules/vibestack/package.json": JSON.stringify({ name: "vibestack", version: "0.3.5" }),
+      "eslint.config.js": "export default [];\n",
+    });
+    const versionCacheFile = path.join(versionRoot, ".latest.json");
+    fs.writeFileSync(versionCacheFile, JSON.stringify({ latest: "0.3.8", checkedAt: Date.now() }));
+    const versionLint = new ESLint({
+      cwd: versionRoot,
+      overrideConfigFile: true,
+      overrideConfig: vibestackConfig({
+        root: versionRoot,
+        plugins: { js, tseslint, vibelang },
+        versionCheck: { cacheFile: versionCacheFile, env: {} },
+      }) as never,
+    });
+    const [staleRes] = await versionLint.lintText("export default [];\n", { filePath: path.join(versionRoot, "eslint.config.js") });
+    const staleMsg = staleRes!.messages.find((m) => m.ruleId === "vibestack/version");
+    assert.ok(staleMsg && staleMsg.severity === 2 && /pnpm exec vibestack upgrade/.test(staleMsg.message), `vibestack/version errors when behind on minor/point release: got ${JSON.stringify(staleRes)}`);
+    const [disableRes] = await versionLint.lintText("/* eslint-disable vibestack/version -- ignore */\nexport default [];\n", { filePath: path.join(versionRoot, "eslint.config.js") });
+    assert.ok(disableRes!.messages.some((m) => m.fatal && /vibestack\/\*/.test(m.message)), "vibestack/version cannot be suppressed by eslint-disable");
     assert.deepEqual(
       (await presetHits(["export const ok = 1;"])).sort(),
       [
@@ -8737,6 +8768,11 @@ await win.close();
     assert.deepEqual([offline.status, timedOut.status], [1, 1]);
     assert.match(offline.stderr, /releases\/latest could not be reached \(fetch failed: getaddrinfo ENOTFOUND github\.com\); name the release: pnpm exec vibestack upgrade <version>/, offline.stderr);
     assert.match(timedOut.stderr, /releases\/latest could not be reached \(The operation was aborted due to timeout\); name the release: pnpm exec vibestack upgrade <version>/, timedOut.stderr);
+
+    const vendored = scratch({ "package.json": JSON.stringify({ name: "vibestack", version: "0.1.0" }), "vibestack/spec.ts": "export {};\n" });
+    const vendoredUpgrade = await runCli(cli, vendored, "upgrade", "0.3.8", "--dry-run");
+    assert.equal(vendoredUpgrade.status, 1, vendoredUpgrade.stdout + vendoredUpgrade.stderr);
+    assert.match(vendoredUpgrade.stderr, /vendors Vibestack under vibestack\//, vendoredUpgrade.stderr);
 
     const doctorRes = await runCli(cli, brownfield, "doctor");
     assert.equal(doctorRes.status, 0, doctorRes.stdout + doctorRes.stderr);

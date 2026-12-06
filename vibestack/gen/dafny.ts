@@ -196,10 +196,10 @@ function buildEmitContext(ir: ModuleIR, options: DafnyEmitOptions): EmitCtx {
   const dafnyType = (t: Json): string => {
     const r = resolve(t);
     if (PRIMITIVE[r.kind]) return PRIMITIVE[r.kind];
+    if (r.kind === "list") return `seq<${dafnyType(r.elem)}>`;
+    if (r.kind === "set") return `seq<${dafnyType(setElem(r))}>`;
+    if (r.kind === "fun") return `map<${dafnyType(keyOf(r))}, ${dafnyType(r.res)}>`;
     if (t.kind === "const") return dafnyTypeName(typedef(t.name));
-    if (t.kind === "list") return `seq<${dafnyType(t.elem)}>`;
-    if (t.kind === "set") return `seq<${dafnyType(setElem(t))}>`;
-    if (t.kind === "fun") return `map<${dafnyType(keyOf(t))}, ${dafnyType(t.res)}>`;
     const d = named(t);
     return d ? dafnyTypeName(d) : fail(`unsupported Dafny type kind ${t.kind}`);
   };
@@ -442,7 +442,10 @@ function emitVariantExpr(ctx: EmitCtx, st: ExprState, emitExpr: (e: Json) => str
 function emitMatchVariantExpr(ctx: EmitCtx, st: ExprState, emitExpr: (e: Json) => string, a: Json[]): string {
   if (a[0].kind !== "name") fail("`match` must be on a name; bind the value with `val` first");
   const subject = emitExpr(a[0]);
-  const sumDecl = ctx.ir.types.named(ctx.ir.typeOf(a[0].id), "sum");
+  const subjType = ctx.ir.typeOf(a[0].id);
+  const sumDecl = ctx.ir.types.tagged(ctx.ir.types.resolve(subjType))
+    ? (subjType.kind === "const" ? ctx.ir.types.typedef(subjType.name) : ctx.ir.types.named(subjType, "sum"))
+    : undefined;
   const ownerName = sumDecl ? ctx.dafnyTypeName(sumDecl) : "";
   const arms: { test?: string; body: string }[] = [];
   for (let i = 1; i < a.length; i += 2) {
@@ -700,10 +703,25 @@ function emitDatatypes(ctx: EmitCtx): string[] {
   }
 
   if (stateType) {
+    const typesByParam = new Map<string, Set<string>>();
+    for (const t of transitions) {
+      for (const p of t.params) {
+        if (p.name === SENDER) continue;
+        let s = typesByParam.get(p.name);
+        if (!s) typesByParam.set(p.name, s = new Set());
+        s.add(dafnyType(p.type));
+      }
+    }
+    const collides = new Set([...typesByParam].filter(([, s]) => s.size > 1).map(([n]) => n));
     const ctors = transitions.map((t) => {
       const ps = t.params.filter((p) => p.name !== SENDER);
       const c = dafnyCtorName(t.name);
-      return ps.length ? `${c}(${ps.map((p) => `${escapeDafny(p.name)}: ${dafnyType(p.type)}`).join(", ")})` : c;
+      return ps.length
+        ? `${c}(${ps.map((p) => {
+          const fieldName = collides.has(p.name) ? `${p.name}_${t.name.replace(/[^A-Za-z0-9_'?]/g, "_")}` : p.name;
+          return `${escapeDafny(fieldName)}: ${dafnyType(p.type)}`;
+        }).join(", ")})`
+        : c;
     }).join(" | ");
     datatypes.push(`datatype ${local("Event")} = ${ctors}`);
   }

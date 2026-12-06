@@ -28,6 +28,7 @@ import { claimed, performed, recorded } from "../../src/cases/routes.vibe";
 import { reportBucket } from "../../src/privacy/reads.vibe";
 import { ReportingPrograms } from "../../src/receipt/program.vibe";
 import { slopReceipt } from "../../src/receipt/statements.vibe";
+import { feeOnTop } from "../../src/terms/kernel.ts";
 import { receiptNotices } from "../support/intake/notices.vibe";
 
 type Outcome = "accepted" | "refused";
@@ -147,10 +148,11 @@ function frozenOf(terms: ReceiptTerms) {
   if (!terms.paidTerms) return undefined;
   const gross = minor(terms.offeredGross);
   const full = terms.split === "FullAward";
+  const onTop = terms.split === "FeeOnTop";
   const value = BigInt(gross);
   return {
-    grossMinor: gross, researcherMinor: full ? gross : ((value / 4n) * 3n).toString(), slopMinor: full ? "0" : (value / 4n).toString(),
-    ...(full ? { split: { researcherBasisPoints: 10000, slopBasisPoints: 0 } } : {}),
+    grossMinor: gross, researcherMinor: full || onTop ? gross : ((value / 4n) * 3n).toString(), slopMinor: full ? "0" : onTop ? feeOnTop(value).toString() : (value / 4n).toString(),
+    ...(full ? { split: { researcherBasisPoints: 10000, slopBasisPoints: 0 } } : onTop ? { split: { researcherBasisPoints: 10000, slopBasisPoints: 1500 } } : {}),
     currency: "USDC", decimals: 6, network: "base", capacityAwards: 3,
     ...(terms.eligibility === "InScopeSecurity" ? { eligibility: "in-scope-security" } : {}),
     ...(terms.fundingPolicy === "AfterApproval" ? { fundingPolicy: "after-approval" } : {}),

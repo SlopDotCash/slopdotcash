@@ -80,3 +80,18 @@ it('rejects all_prs closureScope when automaticClosure is not true (spec/backend
   expect(definitionProblem({ ...projectWithAlias(undefined), slopbot: { automaticClosure: true, closureScope: "all_prs" } }, {})).toBeUndefined();
   expect(definitionProblem({ ...projectWithAlias(undefined), slopbot: { automaticClosure: false, closureScope: "slop_only" } }, {})).toBeUndefined();
 });
+
+it('rejects an empty-string field in project.security (spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1")', () => {
+  expect(definitionProblem({ ...projectWithAlias(undefined), security: { "": true } }, {})).toMatch(/project\.security has unexpected or missing fields/);
+});
+
+it('rejects NUL-joined field names in project.rewardAsset and project.repositories (spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1")', () => {
+  expect(definitionProblem({
+    ...projectWithAlias(undefined),
+    rewardAsset: { "address\0chainId\0cluster\0decimals\0kind\0network\0symbol\0verifiedAt": "x" },
+  }, {})).toMatch(/project\.rewardAsset has unexpected or missing fields/);
+  expect(definitionProblem({
+    ...projectWithAlias(undefined),
+    repositories: [{ "description\0displayName\0githubUrl\0id\0integrationBranch": "x" }],
+  }, {})).toMatch(/project\.repositories\[0\] has unexpected or missing fields/);
+});

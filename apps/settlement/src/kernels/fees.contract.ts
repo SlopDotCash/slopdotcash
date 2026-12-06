@@ -1,9 +1,9 @@
-// spec/settlement/money.md, "Each fee rate is named once"; spec/settlement/money.md, "Full-width ordinary and private fee calculations conserve every base unit"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division"
+// spec/settlement/money.md, "Each fee rate is named once"; spec/settlement/money.md, "Full-width ordinary and private fee calculations conserve every base unit"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division"; spec/settlement/money.md, "A security fee charged on top rounds up and leaves the whole award to the researcher"; spec/settlement/escrow.md, "A sponsored bounty award reserves the accepted award plus the security fee on top"
 import { Arbitrary, Schema } from "effect";
 import { contract } from "vibestack/testing";
-import { ordinaryFeeAmount, ordinaryNetAmount, privateFeeAmount, privateResearcherAmount } from "../../gen/settlement__money.ts";
+import { ordinaryFeeAmount, ordinaryNetAmount, privateFeeAmount, privateResearcherAmount, securityFeeOnTopAmount, sponsoredReservedAmount } from "../../gen/settlement__money.ts";
 import { fromAmount, MAX_BASE_UNITS, toAmount } from "./amounts.ts";
-import { bountyFeeBase, bountyResearcherBase, ordinaryFeeBase, ordinaryNetBase, payoutAmountsAccepted } from "./fees.ts";
+import { bountyFeeBase, bountyResearcherBase, modeFeeAccepted, onTopFeeAccepted, ordinaryFeeBase, ordinaryNetBase, payoutAmountsAccepted, securityFeeOnTopBase, sponsoredReservedBase } from "./fees.ts";
 
 const gross = Schema.BigInt.check(Schema.isBetweenBigInt({ minimum: 0n, maximum: MAX_BASE_UNITS }));
 
@@ -41,6 +41,48 @@ export const bountySplitMatchesTheFullWidthRule = contract({
     && fee === fromAmount(privateFeeAmount(toAmount(value)))
     && researcher === fromAmount(privateResearcherAmount(toAmount(value)))
     && payoutAmountsAccepted(value, fee, researcher, true, MAX_BASE_UNITS),
+});
+
+const award = Schema.BigInt.check(Schema.isBetweenBigInt({ minimum: 1n, maximum: MAX_BASE_UNITS }));
+
+const onTop = (value: bigint) => ({ fee: securityFeeOnTopBase(value), reserved: sponsoredReservedBase(value) });
+
+export const onTopFeeMatchesTheFullWidthRule = contract({
+  input: award,
+  run: onTop,
+  invariant: (value, { fee, reserved }) =>
+    reserved - fee === value
+    && fee === fromAmount(securityFeeOnTopAmount(toAmount(value)))
+    && reserved === fromAmount(sponsoredReservedAmount(toAmount(value)))
+    && onTopFeeAccepted(reserved, fee),
+});
+
+const deployedSponsoredFee = (value: bigint) => (value / 20n) * 3n + ((value % 20n) * 3n + 19n) / 20n;
+
+export const onTopFeeMatchesTheDeployedEscrow = contract({
+  input: award,
+  run: securityFeeOnTopBase,
+  invariant: (value, fee) => fee === deployedSponsoredFee(value),
+});
+
+const realisticAward = Schema.BigInt.check(Schema.isBetweenBigInt({ minimum: 100n, maximum: MAX_BASE_UNITS / 8n }));
+
+const bothModes = (value: bigint) => {
+  const sponsored = { gross: sponsoredReservedBase(value), fee: securityFeeOnTopBase(value) };
+  const quarter = { gross: value * 4n, fee: bountyFeeBase(value * 4n) };
+  return {
+    onTopAccepted: modeFeeAccepted(true, true, sponsored.gross, sponsored.fee),
+    onTopAsQuarter: modeFeeAccepted(false, true, sponsored.gross, sponsored.fee),
+    quarterAccepted: modeFeeAccepted(false, true, quarter.gross, quarter.fee),
+    quarterAsOnTop: modeFeeAccepted(true, true, quarter.gross, quarter.fee),
+  };
+};
+
+export const eachFeeModeRefusesTheOther = contract({
+  input: realisticAward,
+  run: bothModes,
+  invariant: (_value, { onTopAccepted, onTopAsQuarter, quarterAccepted, quarterAsOnTop }) =>
+    onTopAccepted && !onTopAsQuarter && quarterAccepted && !quarterAsOnTop,
 });
 
 export const baseUnitsSurviveLimbs = contract({ input: gross, run: toAmount, inverse: fromAmount });

@@ -139,19 +139,34 @@ lemma lawNoSelectionShowsEveryCycle_ensures(cycles: seq<CycleRecord>)
 lemma lawRateIsBounded_ensures(tallies: PullOutcome)
   ensures (lawRateIsBounded(tallies) == true)
 {
+  hide *;
+  reveal lawRateIsBounded, mergeRateBps, decidedPulls, quotient_frontend__views;
   var decided := decidedPulls(tallies);
   if tallies.merged >= 0 && tallies.closed >= 0 && decided > 0 {
     var num := tallies.merged * 10000;
     var q := num / decided;
-    assert num == q * decided + num % decided;
-    assert 0 <= num % decided < decided;
+    var r := num % decided;
+    assert num == q * decided + r;
+    assert 0 <= r < decided;
+    if q < 0 {
+      assert q <= -1;
+      assert (-1 - q) * decided >= 0;
+      assert q * decided == -decided - (-1 - q) * decided;
+      assert q * decided <= -decided;
+      assert q * decided + r < 0;
+    }
     assert q >= 0;
     assert num <= 10000 * decided;
     if q > 10000 {
+      assert q >= 10001;
       assert (q - 10001) * decided >= 0;
+      assert q * decided == (q - 10001) * decided + 10001 * decided;
       assert q * decided >= 10001 * decided;
+      assert 10001 * decided == 10000 * decided + decided;
+      assert q * decided + r > 10000 * decided;
     }
     assert q <= 10000;
+    assert quotient_frontend__views(num, decided) == q;
     assert mergeRateBps(tallies) == q;
   }
 }

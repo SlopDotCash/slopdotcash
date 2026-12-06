@@ -1,7 +1,7 @@
 // spec/security/bounty.md, "One root cause holds at most one proposal or award obligation"; spec/security/cases.md, "An award commits only under paid terms, eligibility and project clearance"; spec/settlement/directBounty.md, "A standard award freezes its network, asset and two split amounts"
 import { D1, RowMismatch, first, sql } from "@repo/platform/d1"
 import { type ApprovedAward, ApprovedAwards } from "@repo/ports/security"
-import { frozenAsset, isFullAwardSplit, networkOf } from "../program/manifest.ts"
+import { frozenAsset, networkOf, splitKindOf } from "../program/manifest.ts"
 
 schema Approved {
   id: string
@@ -30,14 +30,15 @@ export effect function approvedAward(caseId: string) {
   const terms = try Effect.try({ try: () => JSON.parse(text) as unknown, catch: () => new RowMismatch({ text: "approved case terms", issue: "not JSON" }) })
   const asset = frozenAsset(terms)
   if (asset === undefined) return undefined
-  const split = typeof terms === "object" && terms !== null ? Object.getOwnPropertyDescriptor(terms, "split")?.value : undefined
+  const split = splitKindOf(typeof terms === "object" && terms !== null ? Object.getOwnPropertyDescriptor(terms, "split")?.value : undefined)
+  if (split === "FeeOnTop") throw new RowMismatch({ text: "approved case terms", issue: "a fee-on-top award has no settlement rail" })
   return {
     caseId: found.id,
     projectId: found.project_id,
     caseRevision: found.approved_revision,
     termsRevision: found.policy_revision,
     direct: found.direct === 1,
-    split: isFullAwardSplit(split) ? "FullAward" : "StandardSplit",
+    split,
     grossBaseUnits: found.gross,
     asset: asset.address,
     rootCauseKey: found.root_cause_key ?? "",

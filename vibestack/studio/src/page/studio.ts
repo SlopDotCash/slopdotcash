@@ -10,6 +10,7 @@ import type { DeviceView } from "../device.ts";
 import type { Snapshot, SpecView } from "../project.ts";
 import type { SimResult, SpecModelGraph } from "../graph.ts";
 import type { ComponentIndex } from "../../../stories/emit.ts";
+import { markComponentsUnavailable, shouldFetchComponents } from "./projectView.ts";
 import type {
   ParentToProtoMessage,
   PctPoint,
@@ -39,7 +40,7 @@ export interface ProtoPickDraft {
   readonly vp?: PrototypeViewport;
 }
 
-const startupParams = new URLSearchParams(location.search);
+const startupParams = new URLSearchParams(typeof location === "undefined" ? "" : location.search);
 const startupProto = startupParams.get("proto") || undefined;
 const startupView = (): StudioView => {
   const raw = startupParams.get("view");
@@ -733,7 +734,13 @@ export function postGraph(file: string, text: string): Promise<SpecModelGraph> {
 
 export async function refresh(published?: { specs: Map<string, { text: string | null; outline: Outline }>; history: number }) {
   if (S.publishing && !published) return;
-  const [snap, components]: [Snapshot, ComponentIndex | undefined] = await Promise.all([api("project"), api("components").catch(() => undefined)]);
+  const snap: Snapshot = await api("project");
+  const components: ComponentIndex | undefined = shouldFetchComponents(snap)
+    ? await api("components").catch((err: { status?: number }) => {
+      if (err?.status === 404) markComponentsUnavailable(snap.project.id);
+      return undefined;
+    })
+    : undefined;
   if (S.publishing && !published) return;
   const acknowledge = (specs: Working[]) => specs.filter((spec) => {
     const sent = published?.specs.get(spec.file);

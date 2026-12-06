@@ -224,6 +224,7 @@ export effect function ownerMonthlyPage(storage: SlotStorage | undefined, keys: 
   effect function submit<E extends { readonly _tag: string }, R>(target: Target, prompt: (beforePrompt: (plan: OwnerPlan) => void!MonthlyRefused) => string!E!R) {
     const identity = try orDie(crypto.randomUUIDv4())
     let asked = false
+    let awardBatch = false
     const beforePrompt = effect (plan: OwnerPlan) => {
       const state = try machine.get()
       if (!canSend(state, target, identity, true, state.owner)) try refuse(state, slotChangedMessage)
@@ -237,12 +238,17 @@ export effect function ownerMonthlyPage(storage: SlotStorage | undefined, keys: 
       const after = try machine.get()
       if (flowOf(after, target).awaiting !== identity) throw new MonthlyRefused({ notice: after.notice, message: noticeMessages[after.notice] })
       asked = true
+      awardBatch = plan.kind === "evmAwardBatch"
     }
     const hash: string = prompt(beforePrompt) catch effect (error) => {
       if (!asked) throw error
       if (error._tag === "WalletDeclined") {
         try reply(target, identity, "Declined", "")
         throw new WalletDeclined({ message: monthlyMessages.declined })
+      }
+      if (awardBatch && error._tag === "VaultBatchUnavailable") {
+        try reply(target, identity, "Declined", "")
+        throw error
       }
       try reply(target, identity, "Uncertain", "")
       throw new MonthlyUncertain({ message: monthlyMessages.unclear })

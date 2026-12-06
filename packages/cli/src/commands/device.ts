@@ -321,20 +321,23 @@ function validateTarget(raw: string, flags: DeviceFlags): string | undefined {
   return undefined;
 }
 
-function resolveAppDir(rootDir: string, requested: string | undefined): { readonly ok: true; readonly rel: string; readonly abs: string } | { readonly ok: false; readonly message: string } {
+function resolveAppDir(rootDir: string, requested: string | undefined): { readonly ok: true; readonly rel: string; readonly abs: string } | { readonly ok: false; readonly message: string; readonly exitCode: 1 | 2 } {
+  if (requested !== undefined && requested.trim() === "") {
+    return { ok: false, message: "--app must not be empty.", exitCode: 2 };
+  }
   const rel = requested ?? DEFAULT_APP;
   const abs = path.resolve(rootDir, rel);
   if (!fs.existsSync(abs)) {
-    return { ok: false, message: `App path "${rel}" does not exist.` };
+    return { ok: false, message: `App path "${rel}" does not exist.`, exitCode: 1 };
   }
   const realRoot = fs.realpathSync(rootDir);
   const realAbs = fs.realpathSync(abs);
   const relative = path.relative(realRoot, realAbs);
   if (relative.startsWith("..") || path.isAbsolute(relative)) {
-    return { ok: false, message: `App path "${rel}" must stay inside the workspace root.` };
+    return { ok: false, message: `App path "${rel}" must stay inside the workspace root.`, exitCode: 1 };
   }
   if (!fs.existsSync(path.join(realAbs, "package.json"))) {
-    return { ok: false, message: `No package.json found at "${rel}".` };
+    return { ok: false, message: `No package.json found at "${rel}".`, exitCode: 1 };
   }
   return { ok: true, rel: relative.split(path.sep).join("/") || ".", abs: realAbs };
 }
@@ -398,7 +401,7 @@ export async function runDeviceWith(
   }
   const app = resolveAppDir(ctx.rootDir, flags.app);
   if (!app.ok) {
-    return { ok: false, message: app.message, exitCode: 1 };
+    return { ok: false, message: app.message, exitCode: app.exitCode };
   }
 
   const protocol: "http" | "https" = flags.https ? "https" : "http";

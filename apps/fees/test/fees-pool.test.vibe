@@ -560,7 +560,7 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     })
   })
 
-  it.effect('A Robinhood pool refuses before signing when the daily native gas budget is exhausted (spec/fees/buybackBinding.md, "Every buyback send is a row of its network\'s fee journal and shares its lease, nonce floor and native reservation")', () => effect {
+  it.effect(`A Robinhood pool refuses before signing when the daily native gas budget is exhausted (spec/fees/buybackBinding.md, "Every buyback send is a row of its network's fee journal and shares its lease, nonce floor and native reservation")`, () => effect {
     const { db, robinhood } = try Fixture
     const world = try opened(dailyBudgetGeneration)
     try step(world, { type: "setReleaseVariable", variable: true }, "Owner")
@@ -610,7 +610,7 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     )
   })
 
-  it.effect('An unsettled nonce-0 reservation sums with a distinct-nonce pool send against the daily native gas cap instead of colliding in bucket 0 (spec/fees/buybackBinding.md, "Every buyback send is a row of its network\'s fee journal and shares its lease, nonce floor and native reservation")', () => effect {
+  it.effect(`An unsettled nonce-0 reservation sums with a distinct-nonce pool send against the daily native gas cap instead of colliding in bucket 0 (spec/fees/buybackBinding.md, "Every buyback send is a row of its network's fee journal and shares its lease, nonce floor and native reservation")`, () => effect {
     const { db, robinhood } = try Fixture
     const world = try opened(unsettledHoldGeneration)
     try step(world, { type: "setReleaseVariable", variable: true }, "Owner")

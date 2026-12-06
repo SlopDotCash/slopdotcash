@@ -2,7 +2,7 @@
 import { nowSeconds } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { D1, type Statement, maxParameters, rows, sql } from "@repo/platform/d1"
-import { GitHub } from "@repo/platform/github"
+import { GitHub, type GitHubFailure, githubFailureStatus } from "@repo/platform/github"
 import { GitHubApp } from "@repo/platform/github/app"
 import { type LeaderboardSnapshot } from "@repo/points/client"
 import { closeoutLedger, currentPointsBatch, protectedScope } from "@repo/points/live"
@@ -70,6 +70,10 @@ const maxQueryBytes = 95_000
 const coverageRefused = "ASI's November closeout requires complete verified coverage through the approved cutoff."
 const ownerUnavailable = "Current owner permission unavailable"
 const encoder = new TextEncoder()
+
+type OwnerAuthorityCheck = "user identity" | "manifest binding" | "installation lookup" | "scoped credential or repository metadata" | "collaborator permission" | "identity match"
+
+export error OwnerAuthorityRefused { check: OwnerAuthorityCheck; message: string; status?: number }
 
 export function coverageComplete(snapshot: LeaderboardSnapshot, asOf: string) {
   const source = snapshot.source
@@ -218,39 +222,46 @@ export effect function executeCloseout<E, R>(plan: Plan, write: boolean, beforeW
   throw refusal(written ? "The import readback differs from the approved preview." : "The import was not confirmed.")
 }
 
-effect function require(condition: boolean, message: string) {
-  if (!condition) throw refusal(message)
+effect function requireOwner(condition: boolean, check: OwnerAuthorityCheck, message = ownerUnavailable) {
+  if (!condition) throw new OwnerAuthorityRefused({ check, message })
+}
+
+effect function ownerRead<A>(check: OwnerAuthorityCheck, read: A!GitHubFailure, message = ownerUnavailable): A!OwnerAuthorityRefused {
+  return read catch effect (error) => {
+    const status = githubFailureStatus(error)
+    throw new OwnerAuthorityRefused({ check, message, ...(status === undefined ? {} : { status }) })
+  }
+}
+
+export effect function checkCurrentOwner(manifestText: string, reviewerGithubId: string) {
+  try requireOwner(/^[1-9][0-9]{0,19}$/u.test(reviewerGithubId), "user identity", "Invalid owner identity")
+  const user = try ownerRead("user identity", (try GitHub).json(`/user/${reviewerGithubId}`, GitHubUser), "Current owner identity unavailable")
+  try requireOwner(String(user.id) === reviewerGithubId, "user identity", "Current owner identity differs")
+  const parsed = Effect.try(() => JSON.parse(manifestText) as unknown) catch () => undefined
+  const policy = Schema.decodeUnknownEffect(OwnerPolicy)(parsed) catch effect () => {
+    throw new OwnerAuthorityRefused({ check: "manifest binding", message: ownerUnavailable })
+  }
+  const steward = policy.steward.github
+  try requireOwner(steward.type !== "User" || steward.actorId === reviewerGithubId, "manifest binding")
+  const path = (URL.parse(policy.repositories[0]?.githubUrl ?? "")?.pathname ?? "").replace(/^\/|\/$/gu, "")
+  const [owner = "", name = ""] = path.split("/")
+  const app = try GitHubApp
+  const installation = try ownerRead("installation lookup", app.installationFor(owner, name))
+  provide app.asInstallation(installation, { repositories: [name], permissions: { metadata: "read" } }) {
+    const installed = try GitHub
+    const facts = try ownerRead("scoped credential or repository metadata", installed.json(`/repos/${owner}/${name}`, RepositoryFacts))
+    const access = try ownerRead("collaborator permission", installed.json(`/repos/${owner}/${name}/collaborators/${encodeURIComponent(user.login)}/permission`, PermissionAnswer))
+    try requireOwner(String(facts.id) === String(policy.authority.repositoryId) && facts.node_id === policy.authority.repositoryNodeId && String(facts.owner.id) === steward.actorId &&
+      facts.owner.node_id === steward.nodeId && facts.owner.type === steward.type && facts.owner.login.toLowerCase() === steward.login.toLowerCase() &&
+      facts.full_name.toLowerCase() === path.toLowerCase() && !facts.private && String(access.user.id) === reviewerGithubId, "identity match")
+    try requireOwner((access.permission === "admin" || access.permission === "write") && (steward.actorId === reviewerGithubId || access.permission === "admin"), "collaborator permission")
+  }
 }
 
 export effect function verifyCurrentOwner(manifestText: string, reviewerGithubId: string) {
-  try require(/^[1-9][0-9]{0,19}$/u.test(reviewerGithubId), "Invalid owner identity")
-  const user = (try GitHub).json(`/user/${reviewerGithubId}`, GitHubUser) catch effect () => {
-    throw refusal("Current owner identity unavailable")
+  checkCurrentOwner(manifestText, reviewerGithubId) catch effect (error) => {
+    throw refusal(error.message)
   }
-  try require(String(user.id) === reviewerGithubId, "Current owner identity differs")
-  const parsed = Effect.try(() => JSON.parse(manifestText) as unknown) catch () => undefined
-  const policy = Schema.decodeUnknownEffect(OwnerPolicy)(parsed) catch effect () => {
-    throw refusal(ownerUnavailable)
-  }
-  const steward = policy.steward.github
-  try require(steward.type !== "User" || steward.actorId === reviewerGithubId, ownerUnavailable)
-  const path = (URL.parse(policy.repositories[0]?.githubUrl ?? "")?.pathname ?? "").replace(/^\/|\/$/gu, "")
-  const [owner = "", name = ""] = path.split("/")
-  const checked = effect {
-    const app = try GitHubApp
-    const installation = try app.installationFor(owner, name)
-    provide app.asInstallation(installation, { repositories: [name], permissions: { metadata: "read" } }) {
-      const installed = try GitHub
-      const facts = try installed.json(`/repos/${owner}/${name}`, RepositoryFacts)
-      const access = try installed.json(`/repos/${owner}/${name}/collaborators/${encodeURIComponent(user.login)}/permission`, PermissionAnswer)
-      return String(facts.id) === String(policy.authority.repositoryId) && facts.node_id === policy.authority.repositoryNodeId && String(facts.owner.id) === steward.actorId &&
-        facts.owner.node_id === steward.nodeId && facts.owner.type === steward.type && facts.owner.login.toLowerCase() === steward.login.toLowerCase() &&
-        facts.full_name.toLowerCase() === path.toLowerCase() && !facts.private && String(access.user.id) === reviewerGithubId &&
-        (access.permission === "admin" || access.permission === "write") && (steward.actorId === reviewerGithubId || access.permission === "admin")
-    }
-  }
-  const verified = checked catch () => false
-  try require(verified, ownerUnavailable)
 }
 
 export effect function closeoutSession(start: Closeout = closeoutInitial) {

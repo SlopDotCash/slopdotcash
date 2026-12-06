@@ -1,4 +1,4 @@
-// spec/settlement/usdInvoices.md, "Story: Record off-chain USD invoices, funding gaps, vault links and refunds"; spec/settlement/usdInvoices.md, "Story: Expose only vault-funded invoices in public \"Funded by\" receipts"
+// spec/settlement/usdInvoices.md, "Story: Record off-chain USD invoices, funding gaps, vault links and refunds"; spec/settlement/usdInvoices.md, "Story: Expose only vault-funded invoices in public "Funded by" receipts"
 import { assert, layer } from "@effect/vitest"
 import type { D1Database, ExecutionContext } from "@repo/platform/bindings"
 import { webCrypto } from "@repo/platform/crypto"

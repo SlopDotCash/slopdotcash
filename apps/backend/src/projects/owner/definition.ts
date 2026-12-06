@@ -40,7 +40,9 @@ function record(value: unknown, field: string): Json {
 }
 
 function exactKeys(value: Json, keys: ReadonlyArray<string>, field: string): void {
-  if (Object.keys(value).sort().join("\0") !== [...keys].sort().join("\0")) fail(`${field} has unexpected or missing fields`);
+  const actual = Object.keys(value).sort();
+  const expected = [...keys].sort();
+  if (actual.length !== expected.length || actual.some((key, index) => key !== expected[index])) fail(`${field} has unexpected or missing fields`);
 }
 
 function list(value: unknown): ReadonlyArray<unknown> {
@@ -311,7 +313,7 @@ function canonicalRewardAssetAddress(network: string, value: unknown): string | 
 
 function assertRewardAsset(value: unknown, field = "project.rewardAsset"): Json {
   if (!isRecord(value)) fail(`${field} must be an object`);
-  if (Object.keys(value).sort().join("\0") !== ["address", "chainId", "cluster", "decimals", "kind", "network", "symbol", "verifiedAt"].join("\0")) fail(`${field} has unexpected or missing fields`);
+  exactKeys(value, ["address", "chainId", "cluster", "decimals", "kind", "network", "symbol", "verifiedAt"], field);
   const network = String(value.network);
   const definition = Object.hasOwn(rewardNetworks, network) ? rewardNetworks[network] : undefined;
   if (definition === undefined) fail(`${field}.network is unsupported`);
@@ -563,8 +565,9 @@ function validateRepository(value: unknown, index: number): Json {
   const presentIdentityKeys = identityKeys.filter((key) => Object.hasOwn(repository, key));
   if (index === 0 && presentIdentityKeys.length > 0) fail(`${field} is the primary repository; its identity comes from project.authority`);
   if (presentIdentityKeys.length !== 0 && presentIdentityKeys.length !== 3) fail(`${field} must carry githubId, nodeId and countsFrom together`);
-  const baseKeys = Object.keys(repository).filter((key) => !identityKeys.includes(key)).sort().join("\0");
-  if (baseKeys !== [...requiredKeys].sort().join("\0") && baseKeys !== [...requiredKeys, "aliases"].sort().join("\0")) fail(`${field} has unexpected or missing fields`);
+  const baseKeys = Object.keys(repository).filter((key) => !identityKeys.includes(key)).sort();
+  const sameKeys = (expected: ReadonlyArray<string>) => baseKeys.length === expected.length && baseKeys.every((key, i) => key === expected[i]);
+  if (!sameKeys([...requiredKeys].sort()) && !sameKeys([...requiredKeys, "aliases"].sort())) fail(`${field} has unexpected or missing fields`);
   if (presentIdentityKeys.length === 3) {
     text(repository.githubId, `${field}.githubId`, { max: 20, pattern: /^[1-9][0-9]*$/u });
     text(repository.nodeId, `${field}.nodeId`, { max: 100 });

@@ -506,7 +506,7 @@ layer(Layer.mergeAll(Layer.provideMerge(Started, Layer.merge(webCrypto, NodeServ
     try same((try gasRows()).slice(initialGas).map(({ transaction_id, actual }) => [transaction_id, actual !== null]), [[healthySend?.transactionId, true], [retrySend?.transactionId, true]])
   })
 
-  it.effect('The keeper CLI can settle one exact funded award while leaving other executable awards alone (spec/settlement/keeperScan.md, "A deployment progresses through preflight, authority, gas, scanning and local state checks"; spec/settlement/keeperScan.md, "Returning to scanning requires successful receipt verification and indexing")', () => effect {
+  it.effect('The keeper CLI can settle one exact funded award while leaving other executable awards alone (spec/settlement/keeperScan.md, "A deployment progresses through preflight, authority, gas, scanning and local state checks"; spec/settlement/keeperScan.md, "Returning to scanning requires successful receipt verification and indexing"; spec/settlement/keeperDiagnostics.md, "A failed EVM receipt read emits only an allowed method and status")', () => effect {
     const { escrow, program, vault, registry, operator } = try Bench
     const { id: selected, receipt } = try awardReservation(190n, 0xa190n, 7_000n)
     const other = try award(191n, 0xa191n, 8_000n)
@@ -518,6 +518,32 @@ layer(Layer.mergeAll(Layer.provideMerge(Started, Layer.merge(webCrypto, NodeServ
     const legacyIdentity = JSON.stringify([registry, "base-mainnet", `0x${operator.address.slice(2).toUpperCase()}`])
     try journal(openKeeperStore())
     try journal(inTransaction((tx) => keep(tx, IDENTITY_KEY, legacyIdentity)))
+    const providerText = "private fixture text excluded from operator diagnostics"
+    const chain = try Effect.try(() => forward(escrow.chain.url))
+    const proxy = try acquireRelease(promise(() => serve(async (request) => {
+      const call: unknown = await request.clone().json()
+      if (typeof call === "object" && call !== null && "method" in call && call.method === "eth_getTransactionReceipt" &&
+        "params" in call && Array.isArray(call.params) && call.params[0] === receipt.transactionHash) return new Response(providerText, { status: 429 })
+      return chain(request)
+    })), (server) => promise(() => server.close()))
+    const refusedConfig = try writtenConfig("receipt-unavailable.json", try operatorConfig(proxy.url))
+    const refused = try scoped(effect {
+      const handle = try spawnKeeper(program, refusedConfig, [])
+      const [stdout, stderr, code] = try.all [
+        Stream.mkString(Stream.decodeText(handle.stdout)), Stream.mkString(Stream.decodeText(handle.stderr)), handle.exitCode,
+      ]
+      const result = try Effect.try(() => JSON.parse(stdout) as KeeperRun)
+      const diagnosticOffset = stderr.indexOf("operator_keeper_payment_evidence_rpc_unavailable")
+      const diagnostic = diagnosticOffset < 0 ? "" : stderr.slice(diagnosticOffset)
+      return {
+        code: Number(code), mode: result.mode,
+        results: result.results.map(({ operation, state, failureStage }) => [operation, state, failureStage]),
+        reported: diagnostic.includes("eth_getTransactionReceipt") && diagnostic.includes("429"),
+        exposed: stderr.includes(providerText) || stderr.includes(receipt.transactionHash) || stderr.includes(proxy.url),
+      }
+    })
+    try same(refused, { code: 1, mode: "dry-run", results: [["deployment", "unavailable", "payment-evidence"]], reported: true, exposed: false })
+    try same(try operatorNonce(), before)
     const run = (id: string, execute: boolean, reservation?: string) => scoped(effect {
       const args = ["--award-id", id, ...reservation === undefined ? [] : ["--reservation", reservation], ...execute ? ["--execute"] : []]
       const handle = try spawnKeeper(program, config, args)
@@ -918,6 +944,7 @@ interface SolanaChain {
   readonly sent: Map<string, string>
   readonly broadcastBytes: string[]
   readonly asked: string[]
+  readonly blockTimeFaults: ("missing-block" | "null")[]
   dropNextSendReply: boolean
   listedPayment: string | undefined
   genesis: string
@@ -1092,11 +1119,19 @@ function solanaPolicy() {
 }
 
 const SolanaStarted = Layer.effect(SolanaBench, effect {
-  const chain: SolanaChain = { accounts: fixtureAccounts(try monthTree()), statuses: new Map(), landed: new Map(), sent: new Map(), broadcastBytes: [], asked: [], dropNextSendReply: false, listedPayment: undefined, genesis: solanaGenesis, chainTime: CHAIN_START, blockhashes: 0, seedReads: 0 }
+  const chain: SolanaChain = { accounts: fixtureAccounts(try monthTree()), statuses: new Map(), landed: new Map(), sent: new Map(), broadcastBytes: [], asked: [], blockTimeFaults: [], dropNextSendReply: false, listedPayment: undefined, genesis: solanaGenesis, chainTime: CHAIN_START, blockhashes: 0, seedReads: 0 }
   const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } })
   const rpc = try acquireRelease(promise(() => serve(async (request) => {
     const call = await request.json() as RpcCall
-    chain.asked.push(call.method === "getAccountInfo" ? `getAccountInfo:${String(call.params[0])}` : call.method)
+    const [first] = call.params
+    if (call.method === "getSlot") chain.asked.push(`getSlot:${JSON.stringify(first)}`)
+    else if (call.method === "getAccountInfo" || call.method === "getBlockTime") chain.asked.push(`${call.method}:${String(first)}`)
+    else chain.asked.push(call.method)
+    if (call.method === "getBlockTime") {
+      const fault = chain.blockTimeFaults.shift()
+      if (fault === "missing-block") return json({ jsonrpc: "2.0", id: call.id, error: { code: -32004, message: `Block not available for slot ${String(first)}` } })
+      if (fault === "null") return json({ jsonrpc: "2.0", id: call.id, result: null })
+    }
     const result = chainAnswer(chain, call)
     if (call.method === "sendTransaction" && chain.dropNextSendReply) {
       chain.dropNextSendReply = false
@@ -1196,11 +1231,25 @@ layer(Layer.mergeAll(Layer.provideMerge(SolanaStarted, Layer.merge(webCrypto, No
     const early = try solanaRun(10)
     const beforeMaturity = { award: outcomeOf(early, payAward)?.state, sent: chain.sent.size, seedReads: chain.seedReads }
     chain.chainTime = CHAIN_START + Number(BINDING_DELAY)
+    const confirmedSlotRead = 'getSlot:{"commitment":"confirmed"}'
+    const confirmedTimeReads = () => chain.asked.filter((call) => call === confirmedSlotRead || call.startsWith("getBlockTime:"))
+    const sameSlotRetry = [confirmedSlotRead, "getBlockTime:10", "getBlockTime:10"]
+    chain.blockTimeFaults.push("missing-block", "null")
+    const unavailableTime = try solanaRun(10)
+    try same({
+      award: outcomeOf(unavailableTime, payAward)?.state,
+      sent: chain.sent.size,
+      seedReads: chain.seedReads,
+      gas: try solanaGas(),
+      timeReads: confirmedTimeReads(),
+    }, { award: "waiting", sent: 0, seedReads: 0, gas: [], timeReads: sameSlotRetry })
+    chain.blockTimeFaults.push("missing-block")
     chain.dropNextSendReply = true
     const interrupted = try solanaRun(10)
     const [first] = [...chain.sent.keys()]
     const [firstWire] = chain.broadcastBytes
     if (first === undefined || firstWire === undefined) return try die(new Error("No initial signed Solana attempt"))
+    try same(confirmedTimeReads(), sameSlotRetry)
     const durable = try solanaGas()
     const attemptKey = `solana:keeper:${solanaNetwork}:${try sha256Hex(JSON.stringify([solanaNetwork, solanaVault, payAward]))}`
     const stored = try Schema.decodeUnknownEffect(SolanaAttempt)(try solanaJournal(recordOf(attemptKey)))
@@ -1208,7 +1257,9 @@ layer(Layer.mergeAll(Layer.provideMerge(SolanaStarted, Layer.merge(webCrypto, No
     try same(outcomeOf(interrupted, payAward)?.state, "waiting")
     try same(try solanaPaymentEvidence(), [])
     const originalWork = [chain.seedReads, chain.blockhashes]
+    chain.blockTimeFaults.push("null")
     const matured = try solanaRun(10)
+    try same(confirmedTimeReads(), sameSlotRetry)
     try same(chain.broadcastBytes, [firstWire, firstWire])
     try same([chain.seedReads, chain.blockhashes], originalWork)
     try same(try solanaGas(), durable)
@@ -1232,6 +1283,7 @@ layer(Layer.mergeAll(Layer.provideMerge(SolanaStarted, Layer.merge(webCrypto, No
     const settledRows = (try solanaGas()).map((row) => [row.maximum, row.actual])
     try same(try solanaPaymentEvidence(), [])
     chain.listedPayment = second
+    try solanaRun(10)
     try solanaRun(10)
     try solanaRun(10)
     try same(try solanaPaymentEvidence(), [{ signature: second, destination: payee.address, source: paySource, gross: payGross.toString(), fee: ordinaryFeeBase(payGross).toString() }])
