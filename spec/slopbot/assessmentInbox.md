@@ -80,10 +80,10 @@ one. An item of another project than the one named is never published.
 The server captures the project and its exact manifest before checking
 repository access. The numeric manifest identity stands for byte equality
 of the manifest, including a changed or removed binding. The repository
-path is the current canonical GitHub path. Cursor parsing and the ordered
-page of up to 25 results lie outside this single-pull-request projection.
-A valid query and a current registry match are required before an item is
-published. The first context read projects the value request rows
+path is the current canonical GitHub path. Cursor parsing lies outside
+this single-pull-request projection; the ordered page of up to 25 results
+follows the continuation rule below. A valid query and a current registry
+match are required before an item is published. The first context read projects the value request rows
 themselves; when it finds no open gap for this pull request, the read
 returns empty without consulting GitHub.
 
@@ -205,6 +205,69 @@ pure def sometimesExhaustedGapVisible(q: QueueRead): bool =
   present(q.item) and q.seenOutcomes.length() > 0 and q.seenOutcomes.every(c => c == VR::AttemptsExhausted)
 ```
 
+### A storage read failure is a server error and never an empty queue
+
+The queue reads value request rows from D1 and the project and its
+manifest from the registry. When any of those reads fails or returns a row
+that does not match its shape, the read becomes unavailable with HTTP 500,
+a transient database outage included, and the server logs the failure's
+kind. It publishes no item, and the page shows retry feedback rather than an
+empty queue, because an empty queue would claim that nothing is unresolved.
+
+```quint
+pure def canFailStorage(q: QueueRead, request: QueueRequest, by: int): bool =
+  by >= 0 and request.actor == by and request.requestId > q.request.requestId and request.lifetime > 0
+    and authenticated(request) and request.validCursor
+pure def failStorage(q: QueueRead, request: QueueRequest, by: int): QueueRead =
+  { phase: Unavailable, request: request, contextGap: false, item: NoAssessment, status: 500, seenOutcomes: List() }
+pure def stepStorageFailureIsServerError(before: QueueRead, via: str, after: QueueRead): bool =
+  via == "failStorage" implies (after.phase == Unavailable and after.status == 500 and not(present(after.item)))
+pure def shownReady(b: BrowserQueue): bool =
+  match b { | QueueReady(x) => true | Suppressed => false | QueueRetry => false | RefreshAccess => false }
+pure def lawStorageFailureNeverShowsAQueue(q: QueueRead, request: QueueRequest, by: int, browser: BrowserRead): bool =
+  not(shownReady(browserQueue(failStorage(q, request, by), browser)))
+pure def sometimesStorageUnavailable(q: QueueRead): bool = q.phase == Unavailable and q.status == 500
+```
+
+### A continuation cursor visits each remaining pull request exactly once
+
+The queue lists unresolved pull requests in ascending order of project,
+repository ID and pull request number, at most 25 to a page. A project is
+ordered by its identifier and stands here as its rank. The server sorts the
+listing in that order before paging it. A cursor names the
+last key of the page before; only keys after it remain. When more keys
+remain than the page holds, the next cursor is the last key on this page;
+otherwise there is none. Each remaining key is either on this page or after
+the next cursor, never both and never neither, so following the cursors
+visits every remaining pull request once.
+
+```quint
+type PageKey = { project: int, repository: int, pullRequest: int }
+type Continuation = NoCursor | After(PageKey)
+pure def beyond(k: PageKey, cursor: Continuation): bool = match cursor {
+  | NoCursor => true
+  | After(c) => k.project > c.project or (k.project == c.project
+      and (k.repository > c.repository or (k.repository == c.repository and k.pullRequest > c.pullRequest)))
+}
+pure def cursorAt(k: PageKey): Continuation = After({ project: k.project, repository: k.repository, pullRequest: k.pullRequest })
+pure def remainingAfter(listed: List[PageKey], cursor: Continuation): List[PageKey] = listed.select(k => beyond(k, cursor))
+pure def nextOf(listed: List[PageKey], cursor: Continuation, perPage: int): Continuation =
+  val remaining = remainingAfter(listed, cursor)
+  if (perPage > 0 and remaining.length() > perPage) cursorAt(remaining.nth(perPage - 1)) else NoCursor
+pure def onPage(k: PageKey, following: Continuation): bool = match following { | NoCursor => true | After(c) => not(beyond(k, following)) }
+pure def pageOf(listed: List[PageKey], cursor: Continuation, perPage: int): List[PageKey] =
+  val following = nextOf(listed, cursor, perPage)
+  remainingAfter(listed, cursor).select(k => onPage(k, following))
+pure def lawContinuationVisitsEachRemainingOnce(listed: List[PageKey], cursor: Continuation, perPage: int): bool =
+  val following = nextOf(listed, cursor, perPage)
+  val page = pageOf(listed, cursor, perPage)
+  remainingAfter(listed, cursor).every(k => page.includes(k) != (following != NoCursor and beyond(k, following)))
+pure def lawPageHoldsOnlyRemainingKeys(listed: List[PageKey], cursor: Continuation, perPage: int): bool =
+  pageOf(listed, cursor, perPage).every(k => beyond(k, cursor))
+pure def lawShortRemainderEndsTheContinuation(listed: List[PageKey], cursor: Continuation, perPage: int): bool =
+  remainingAfter(listed, cursor).length() <= perPage implies nextOf(listed, cursor, perPage) == NoCursor
+```
+
 ### Simulation exercises coincident and conflicting observations
 
 These values bound simulation and do not limit accepted IDs or times.
@@ -245,6 +308,15 @@ pure val browserValues = Set({ actor: 1, requestId: 1, lifetime: 1, sessionAvail
   { actor: 1, requestId: 1, lifetime: 1, sessionAvailable: true, currentActor: 2, recipient: 1 })
 pure val byValues = Set(0, 1, 2)
 pure val requestIdValues = Set(1, 2, 3, 4, 5, 6)
+pure val pageKeyA: PageKey = { project: 1, repository: 1, pullRequest: 1 }
+pure val pageKeyB: PageKey = { project: 1, repository: 1, pullRequest: 2 }
+pure val pageKeyC: PageKey = { project: 1, repository: 2, pullRequest: 1 }
+pure val pageKeyD: PageKey = { project: 2, repository: 1, pullRequest: 1 }
+pure val listedValues = Set(List(), List(pageKeyA), List(pageKeyA, pageKeyB, pageKeyC), List(pageKeyA, pageKeyB, pageKeyC, pageKeyD))
+pure val cursorValues = Set(NoCursor, After({ project: 1, repository: 1, pullRequest: 1 }), After({ project: 1, repository: 1, pullRequest: 2 }),
+  After({ project: 1, repository: 1, pullRequest: 9 }))
+pure val perPageValues = Set(1, 2, 25)
 pure val weight_read = 4
 pure val weight_complete = 10
+pure val weight_failStorage = 2
 ```

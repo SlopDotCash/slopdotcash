@@ -35312,7 +35312,7 @@
     },
     {
       "path": "spec/slopbot/assessmentInbox.md",
-      "sha256": "5699795635597e96214cebd90d6c84a9c69b3bf37bd9b9a9507cac22aee13e0e",
+      "sha256": "08347a8d6e421b19d205ba03ceef0d7f9f28a6f1a7696632dd769d562289ad8a",
       "module": "slopbot__assessmentInbox",
       "stories": [
         {
@@ -35403,8 +35403,37 @@
           ]
         },
         {
-          "heading": "Story: Keep a private assessment read bound to the current authority / Simulation exercises coincident and conflicting observations",
+          "heading": "Story: Keep a private assessment read bound to the current authority / A storage read failure is a server error and never an empty queue",
           "line": 208,
+          "definitions": [
+            "canFailStorage",
+            "failStorage",
+            "stepStorageFailureIsServerError",
+            "shownReady",
+            "lawStorageFailureNeverShowsAQueue",
+            "sometimesStorageUnavailable"
+          ]
+        },
+        {
+          "heading": "Story: Keep a private assessment read bound to the current authority / A continuation cursor visits each remaining pull request exactly once",
+          "line": 232,
+          "definitions": [
+            "PageKey",
+            "Continuation",
+            "beyond",
+            "cursorAt",
+            "remainingAfter",
+            "nextOf",
+            "onPage",
+            "pageOf",
+            "lawContinuationVisitsEachRemainingOnce",
+            "lawPageHoldsOnlyRemainingKeys",
+            "lawShortRemainderEndsTheContinuation"
+          ]
+        },
+        {
+          "heading": "Story: Keep a private assessment read bound to the current authority / Simulation exercises coincident and conflicting observations",
+          "line": 271,
           "definitions": [
             "sampleBinding",
             "sampleKey",
@@ -35428,8 +35457,16 @@
             "browserValues",
             "byValues",
             "requestIdValues",
+            "pageKeyA",
+            "pageKeyB",
+            "pageKeyC",
+            "pageKeyD",
+            "listedValues",
+            "cursorValues",
+            "perPageValues",
             "weight_read",
-            "weight_complete"
+            "weight_complete",
+            "weight_failStorage"
           ]
         }
       ],
@@ -39333,7 +39370,7 @@
     },
     {
       "path": "spec/slopbot/valueHistory.md",
-      "sha256": "5503041e9ca5724795e05d6c0d96b4828ec94683811d0ce3c45296653ec4886d",
+      "sha256": "03df92e526db00deba19ac3511cd8d2b660b242b549026cc270625a3aa141b17",
       "module": "slopbot__valueHistory",
       "stories": [
         {
@@ -39403,6 +39440,7 @@
           "line": 157,
           "definitions": [
             "Observation",
+            "admittedProducer",
             "exactIds",
             "decision",
             "canConsume",
@@ -39422,8 +39460,16 @@
           ]
         },
         {
+          "heading": "Story: Reuse the exact current assessment before spending again / A record from a retired producer stays readable and is reused without a new call",
+          "line": 217,
+          "definitions": [
+            "lawRetiredProducerReadsAsCurrent",
+            "lawUnadmittedProducerIsNeverReused"
+          ]
+        },
+        {
           "heading": "Story: Reuse the exact current assessment before spending again / Simulation includes pinned pages, sibling roots and alternate evidence",
-          "line": 215,
+          "line": 237,
           "definitions": [
             "rootRecord",
             "siblingRecord",
@@ -39740,7 +39786,7 @@
     },
     {
       "path": "spec/slopbot/valueRequests.md",
-      "sha256": "c342e988046a0e4825af6352047ad0838fb27eff3ff1c844e860d6ba3edb6239",
+      "sha256": "4eb07c7f95d362996a72a2856adf14018c7dc73619c8021de8d50307fce3d9ea",
       "module": "slopbot__valueRequests",
       "stories": [
         {
@@ -39753,11 +39799,11 @@
         },
         {
           "heading": "Story: Lease every source of a group or none",
-          "line": 500
+          "line": 506
         },
         {
           "heading": "Story: Show the operator what holds the queue",
-          "line": 701
+          "line": 707
         }
       ],
       "rules": [
@@ -39882,12 +39928,13 @@
             "lawBackoffIsBounded",
             "lawRetryBackoffIsBounded",
             "lawFirstRetryWaitsOneHour",
+            "lawFinishAtOrAfterExpiryRefused",
             "lawOtherOutcomesClearRetries"
           ]
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A retry or incomplete source keeps one fixed reason code",
-          "line": 429,
+          "line": 435,
           "definitions": [
             "reasonOf",
             "lawReasonOnlyWhileRetryingOrIncomplete",
@@ -39896,7 +39943,7 @@
         },
         {
           "heading": "Story: Decide one fixed outcome from current evidence / A parked request resumes when its repository is active again, checked in rotation",
-          "line": 462,
+          "line": 468,
           "definitions": [
             "targetOf",
             "parked",
@@ -39913,7 +39960,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Overlapping groups contend by permanent source ID",
-          "line": 502,
+          "line": 508,
           "definitions": [
             "tokenLive",
             "canClaimGroup",
@@ -39947,7 +39994,7 @@
         },
         {
           "heading": "Story: Lease every source of a group or none / Samples cover siblings, renamed sources, contention and every outcome",
-          "line": 583,
+          "line": 589,
           "definitions": [
             "keyA",
             "keyValues",
@@ -39982,7 +40029,7 @@
         },
         {
           "heading": "Story: Show the operator what holds the queue / The queue counts open only for the operator secret and name no pull request",
-          "line": 707,
+          "line": 713,
           "definitions": [
             "QueueAnswer",
             "valueQueueSchema",

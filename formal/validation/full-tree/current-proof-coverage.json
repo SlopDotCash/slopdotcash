@@ -1,12 +1,15 @@
 {
   "baselineCommit": "9fe3682f10f7ca738b13748eb254886e7e9ba09e",
-  "qualification": "Unit-level receipts below record the verified 14 November 2026 baseline (baselineCommit 9fe3682f: 104 specs, 94 Slop proof-bearing units + 1 scaffold unit, 4,946 proved obligations). Each recorded receipt completed its obligation count without errors, resource exhaustion, unresolved premises, or unproved obligations, bound by transitive generated meaning and proof digests. The active spec tree has since expanded (see currentTree below); full-tree proof refresh for the expanded tree is pending a complete `pnpm check` run.",
+  "qualification": "Unit-level receipts below record the verified 14 November 2026 baseline (baselineCommit 9fe3682f: 104 specs, 94 Slop proof-bearing units + 1 scaffold unit, 4,946 proved obligations). Each recorded receipt completed its obligation count without errors, resource exhaustion, unresolved premises, or unproved obligations, bound by transitive generated meaning and proof digests. The expanded tree was then checked whole: the unmodified root `pnpm check` passed in GitHub Actions run 47605505065 at develop commit 886ed0a8f (see wholeTreeCheck). Its counts come from that run's check log and proof artifact; the per-unit digests below remain the baseline's and were not recomputed for the expanded tree.",
   "currentTree": {
+    "commit": "886ed0a8f82d1a7083f3fc981059bbe76564ba31",
     "sourceManifestMain": "bd8ab0f67fa344e04e06910ad15257184c6e41a2",
-    "documents": 281,
-    "stories": 446,
-    "formalRules": 1444,
-    "proofBearingSpecs": 269,
+    "specCatalogSha256": "35e1015ca2f6b726628f090fe6e1aef7162003cb625d71c8d342aa6ba8626e42",
+    "specLockSha256": "0acab0467674cf10610b7b815a3394a8543927078aeaa9bab8463b4a38698431",
+    "documents": 292,
+    "stories": 466,
+    "formalRules": 1538,
+    "proofBearingSpecs": 280,
     "navigationOnlySpecs": [
       "spec/backend/index.md",
       "spec/contracts/index.md",
@@ -21,9 +24,60 @@
       "spec/settlement/recovery.md",
       "spec/slopbot/index.md"
     ],
-    "proofLibrarySha256": "87ffbd1ba01287c80ae55008a19318d091c382f4f38af3077d7e3763bb56a2d5",
-    "status": "full-tree-proof-refresh-pending",
+    "proofLibrarySha256": "b669d1ffeb25c38d08836e777199807a92a850983eb27d369378a8ad2929e8d9",
+    "status": "whole-tree-check-passed",
     "refreshCommand": "pnpm check"
+  },
+  "wholeTreeCheck": {
+    "run": "https://github.com/SlopDotCash/slopdotcash/actions/runs/47605505065",
+    "runId": 47605505065,
+    "workflow": "ci",
+    "event": "push",
+    "branch": "develop",
+    "commit": "886ed0a8f82d1a7083f3fc981059bbe76564ba31",
+    "conclusion": "success",
+    "checkJob": {
+      "id": 145943329118,
+      "startedAt": "2026-12-06T03:54:45Z",
+      "completedAt": "2026-12-06T04:37:58Z",
+      "commands": [
+        "pnpm all build --concurrency=3 --continue=dependencies-successful --summarize --log-order=stream",
+        "pnpm all check --only --concurrency=1 --continue --summarize --log-order=stream"
+      ],
+      "rootCheckCommand": "node vibestack/spec.ts check",
+      "lastLine": "next: all green",
+      "turboTasks": "3 successful, 3 total"
+    },
+    "rootStages": {
+      "model": "292 documents passed, 13 of them definitions only",
+      "always": "280 lines passed, no rule broken",
+      "sometimes": "1594 goals reached, every guard seen to allow and refuse its event",
+      "replay": "280 lines passed, generated TypeScript agrees with Quint",
+      "types": "root and 12 packages typecheck against the generated contract",
+      "proof": "370 units, 29751 obligations, all proved for all states and inputs: 280 spec units with 28760 obligations and 90 //@ source units with 991 obligations; spec/lock.json records no simulated-only obligation",
+      "tests": "root and 12 packages passed; the package test jobs of the same run supplied the test receipts",
+      "traces": "148 drivers and 1 recorded trace agree with the spec",
+      "explore": "apps/app: 8 actions in 60 s broke no property of test/bombadil.ts",
+      "review": "301 lines passed; 12 items were recorded as reconciled in the runner workspace because the committed spec/lock.json did not hold them"
+    },
+    "vibestackStudio": "3 proof units, 198 obligations, all proved; the tools project is not part of the Slop counts above",
+    "proofArtifact": {
+      "name": "proof",
+      "artifactId": 15970397752,
+      "zipDigest": "sha256:ae4992b4a01dae46ec60b11face7e692e2a7fc24038c36b13693e3d84eea74ad",
+      "sizeBytes": 4775694,
+      "expiresAt": "2027-03-06T03:53:34Z",
+      "contents": "gen/proof/<unit>.log for each of the 370 root units and vibestack/studio/gen/proof/<unit>.log for its 3 units; each log's last verifier pass ends with 0 errors",
+      "auditFindings": "27 root logs report 333 Dafny audit findings, all explicit {:axiom} declarations: obligations of imported units, which their own units prove, and the opaque functions digestOf and sha256 with the laws lawAppendFollowsTheRegistryRevision and lawDigestNamesStoredBytes that their specs assume; the other logs report none",
+      "isolatedReruns": {
+        "contracts__evmEscrow": "first pass 1 out of resource (releaseMonthlyReserve_ensures); isolated pass 116 verified, 0 errors",
+        "frontend__ownerMonthly": "first pass 1 out of resource (send_ensures); isolated pass 27 verified, 0 errors",
+        "settlement__referralPublication": "first pass 1 out of resource (prepare_ensures); isolated pass 37 verified, 0 errors",
+        "apps-points-src-corrections-collect-months": "first pass 2 termination errors; isolated pass 40 verified, 0 errors"
+      }
+    },
+    "caches": "The job restored the spec cache spec-Linux-X64-verify-a7c9a19e18aa64ecab7d58b2190872ab64c6b86a9427043374c8a59e5528b841-f242eab65f4624b8789a732b0aa31acf60f839c9-1 and seeded 961 simulation receipts from the vibestack-precompute-simulations jobs. A unit whose fingerprint matched a cached pass reused it, so the log does not say which units Dafny reran in this job.",
+    "notProven": "The counts are the check log. The artifact holds Dafny verifier logs, which count verifier tasks rather than vibestack obligations. The run proves the specification and its //@ contracts at that commit only; it is not owner review, pnpm accept, legacy behavioral equivalence, deployment or live acceptance evidence, and later commits need their own run."
   },
   "specCatalog": {
     "path": "formal/spec-catalog.json",
