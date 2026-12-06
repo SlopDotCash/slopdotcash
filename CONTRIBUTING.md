@@ -22,7 +22,7 @@ acceptance obligations in full.
 
 
 Every contributor, person or agent, reads [AGENTS.md](AGENTS.md) in full before any work, and the skill or file its ["Where the rest is"](AGENTS.md#where-the-rest-is) names for the work at hand.
-Starting a project from the template is [the Vibestack guide, "Set up a new project"](vibestack/README.md#set-up-a-new-project).
+Starting a project from the template is [the Vibestack guide](vibestack/README.md).
 Everything is built on [the stack](AGENTS.md#the-stack): Node 26, pnpm, VibeLang on Effect for the shell, React for every interface.
 
 ## Pull requests
@@ -116,8 +116,11 @@ new read outside those inputs to the package's task in `turbo.json`, as `@repo/s
 |---|---|
 | `vibestack/spec.ts`, `vibestack/pipeline.ts` | the `spec` command, and the pipeline it runs |
 | `vibestack/config.ts` | `vibestack.json` and `package.json#vibestack` configuration (`mode`, `spec.exclude`, `spec.owners`, `cacheDir`, `stages`, `signOff`) |
-| `vibestack/commands.ts`, `vibestack/tasks.ts`, `vibestack/toolchain.ts` | CLI dispatch (`studio`, `ci`, `doctor`, `upgrade`, `emulate`, `qa`), Turborepo task runner, and toolchain resolution |
-| `vibestack/doctor.ts`, `vibestack/upgrade.ts`, `vibestack/worktrees.ts` | `vibestack doctor [--install-dafny \| --install]`, `vibestack init`, `vibestack link`, `vibestack upgrade`, `vibestack worktrees`, and `vibestack clean` |
+| `vibestack/commands.ts`, `vibestack/tasks.ts`, `vibestack/toolchain.ts` | CLI dispatch (`studio`, `ci`, `doctor`, `upgrade`, `emulate`, `qa`, `device`, `mutate`, `package`), Turborepo task runner, and toolchain resolution |
+| `vibestack/doctor.ts`, `vibestack/upgrade.ts`, `vibestack/worktrees.ts`, `vibestack/guard.ts` | `vibestack doctor [--install-dafny \| --install]`, `vibestack init`, `vibestack link`, `vibestack upgrade`, `vibestack worktrees`, `vibestack clean`, and agent pre-tool hooks |
+| `vibestack/memory.ts`, `vibestack/memory-preload.ts` | cgroup/memory-limit awareness for bounding concurrent child processes |
+| `vibestack/targets/`, `vibestack/lint-polyglot.ts`, `vibestack/mutate.ts`, `vibestack/package.ts` | polyglot target backends (TypeScript, Rust, Python, Solidity, Solana, Swift, Kotlin), polyglot linting, mutation checking, and packaging |
+| `vibestack/device.ts`, `vibestack/device-web.ts`, `vibestack/device-native.ts` | LAN/simulator/emulator device serving and Capacitor/Tauri/UniFFI runners |
 | `vibestack/remote/` | optional remote-box runner (`vibestack remote`) |
 | `vibestack/emulate/`, `vibestack/qa/`, `vibestack/redact.ts` | stateful external-service emulation (`vibestack/emulate`), cached story-driven QA (`vibestack/qa`), and shared redaction |
 | `vibestack/vite.ts` | `vibestack/vite`: composable Vite dev plugins (`vibestackVite`, `vibelangHmrGuard`, `designTokens`, `mobileHmr`) |

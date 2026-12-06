@@ -1,4 +1,4 @@
-import type { ComponentMeta } from "../../../../../stories/meta.ts";
+import type { ComponentMeta } from "vibestack/stories";
 import type { SyncStatusProps } from "./SyncStatus.tsx";
 import { offline } from "./clients.ts";
 

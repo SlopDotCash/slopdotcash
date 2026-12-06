@@ -26,9 +26,9 @@ this prose into tokens. To change the design, describe it, and have the change w
 [{ "path": "color.light.primary", "value": "oklch(0.5 0.19 38)", "reason": "deeper accent" }]
 ```
 
-- `node ../../spec.ts tokens apply changes.json` refuses an unknown path, an invalid value or a pair
+- `pnpm exec spec tokens apply changes.json` refuses an unknown path, an invalid value or a pair
   below AA, and prints each token before and after; with `--write` it updates `tokens.json`, the CSS and the table.
-- `pnpm tokens` regenerates; `node ../../spec.ts tokens check` fails on invalid tokens, low contrast or a stale table.
+- `pnpm tokens` regenerates; `pnpm exec spec tokens check` fails on invalid tokens, low contrast or a stale table.
 
 <!-- tokens:start -->
 | Color | Light | Dark |

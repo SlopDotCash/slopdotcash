@@ -1,4 +1,4 @@
-import type { ComponentMeta } from "../../../../../stories/meta.ts";
+import type { ComponentMeta } from "vibestack/stories";
 import type { InputProps } from "./Input.tsx";
 
 export const meta: ComponentMeta<InputProps> = {

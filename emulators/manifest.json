@@ -360,6 +360,7 @@
     "explorer.solana.com",
     "explorer.testnet.chain.robinhood.com",
     "gitlab.com",
+    "mail.capture",
     "metamask.io",
     "notify.internalplaceholder",
     "ntwrk.party",
@@ -381,7 +382,8 @@
     "webhook.site",
     "www.coinbase.com",
     "www.kernel.org",
-    "www.linkedin.com"
+    "www.linkedin.com",
+    "www.sitemaps.org"
   ],
   "ignoreDirs": [
     "packages/platform/src/testing"
