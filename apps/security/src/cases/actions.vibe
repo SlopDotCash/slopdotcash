@@ -13,7 +13,7 @@ import { githubAccountIdentity } from "../receipt/github.vibe"
 import { termsAtReceipt } from "../receipt/program.vibe"
 import type { CaseRole } from "../receipt/statements.vibe"
 import { awardSplit } from "../terms/asset.ts"
-import { allowedAmount, amountOf, eligibleUnder, fixedOffer, fullAward, losses, offeredMinor, severities } from "../terms/receipt.vibe"
+import { allowedAmount, amountOf, eligibleUnder, fixedOffer, frozenSplit, losses, offeredMinor, severities } from "../terms/receipt.vibe"
 import { AwardClearances } from "./clearance.vibe"
 import { caseId as casePattern } from "./rows.vibe"
 import { type Assignments, type Change, type Observed, type Refusal, modelColumns, notAllowed, refused } from "./store.vibe"
@@ -323,7 +323,7 @@ effect function planAward(plan: Plan, model: PrivateCase, body: Body, rootCauseK
   if (fixedOffer(frozen)) try eligibility(plan, model)
   const grossMinor = try stringField(body, "grossMinor", grossPattern, rows.invalidRequestInvalidGrossMinor)
   if (fixedOffer(frozen) && grossMinor !== offeredMinor(frozen)) throw refused(rows.awardAmountMismatch)
-  const split = awardSplit(grossMinor, fullAward(frozen))
+  const split = awardSplit(grossMinor, frozenSplit(frozen))
   if (split.kind === "indivisible") throw refuse(rows.invalidAmount.status, rows.invalidAmount.error, split.message)
   const paymentDeadline = try timeField(body, "paymentDeadline", nowMs, false, rows.invalidRequestInvalidPaymentDeadline)
   if (body.confirmation !== true) throw refused(rows.confirmationRequiredConfirmTheAwardGross)

@@ -84,7 +84,7 @@ function frozen(terms: ReceiptTerms) {
   return {
     grossMinor: limbsText(terms.offeredGross),
     currency: terms.asset,
-    ...(terms.split === "FullAward" ? { split: { researcherBasisPoints: 10000, slopBasisPoints: 0 } } : {}),
+    ...(terms.split === "FullAward" ? { split: { researcherBasisPoints: 10000, slopBasisPoints: 0 } } : terms.split === "FeeOnTop" ? { split: { researcherBasisPoints: 10000, slopBasisPoints: 1500 } } : {}),
     ...(terms.eligibility === "InScopeSecurity" ? { eligibility: "in-scope-security" } : {}),
     ...(terms.fundingPolicy === "AfterApproval" ? { fundingPolicy: "after-approval" } : {}),
   };

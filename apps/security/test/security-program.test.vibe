@@ -237,17 +237,17 @@ function funding(answer: Published) {
   return (answer.securityBounty as { readonly funding: unknown }).funding
 }
 
-function standardTerms(status: string) {
+function onTopTerms(status: string) {
   const { fundingPolicy: _afterApproval, ...terms } = fullTerms()
   return {
-    ...terms, status, split: { researcherBasisPoints: 7500, slopBasisPoints: 2500 }, amount: { currency: "USDC", decimals: 6, grossMinor: "1000000", network: "base" },
+    ...terms, status, split: { researcherBasisPoints: 10000, slopBasisPoints: 1500 }, amount: { currency: "USDC", decimals: 6, grossMinor: "1000000", network: "base" },
     capacity: { awards: 3, closesAt: null, exhaustionRule: "Each qualifying finding is decided on its own." }, settlement: draftVault,
   }
 }
 
 effect function programChanges(program: Program.Shape) {
-  const draft = standardTerms("draft")
-  const opened = standardTerms("open")
+  const draft = onTopTerms("draft")
+  const opened = onTopTerms("open")
   program.funds.current = undefined
   const unfunded = try published(change(steward, "program-draft", draft, opened))
   program.funds.current = vault("1500000")
@@ -258,6 +258,7 @@ effect function programChanges(program: Program.Shape) {
   const unchanged = try published(change(steward, "program-draft", opened, opened))
   const approvedByConfigured = try published(change(configured, "slopdotcash", undefined, fullTerms()))
   const newFullAward = try published(change(steward, "program-new", undefined, fullTerms(), true))
+  const newStandard = try published(change(steward, "program-new", undefined, { ...fullTerms(), split: { researcherBasisPoints: 7500, slopBasisPoints: 2500 }, amount: { currency: "USDC", decimals: 6, grossMinor: "1000000", network: "base" } }, true))
   try same({
     unfunded,
     prefunded: typeof prefunded === "string" ? prefunded : { status: (prefunded.securityBounty as { readonly status: unknown }).status, funding: (funding(prefunded) as { readonly state: unknown }).state },
@@ -265,6 +266,7 @@ effect function programChanges(program: Program.Shape) {
     unchanged: typeof unchanged === "string" ? unchanged : (unchanged.securityBounty as { readonly status: unknown }).status,
     approvedByConfigured: typeof approvedByConfigured === "string" ? approvedByConfigured : funding(approvedByConfigured),
     newFullAward,
+    newStandard,
   }, {
     unfunded: "FundingUnavailable",
     prefunded: { status: "open", funding: "verified-available" },
@@ -273,6 +275,7 @@ effect function programChanges(program: Program.Shape) {
     unchanged: "open",
     approvedByConfigured: { state: "pledged" },
     newFullAward: "NewSplitRestricted",
+    newStandard: "NewSplitRestricted",
   })
 }
 

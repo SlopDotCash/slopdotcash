@@ -124,7 +124,7 @@ function termsOf(offer: Offer, by: number, seq: number) {
     eligibility: offer.eligibility === "InScopeSecurity" ? "in-scope-security" : "critical-loss-of-funds",
     ...(offer.policy === "AfterApproval" ? { fundingPolicy: "after-approval" } : {}),
     amount: amountOf(offer),
-    split: offer.split === "FullAward" ? { researcherBasisPoints: 10000, slopBasisPoints: 0 } : { researcherBasisPoints: 7500, slopBasisPoints: 2500 },
+    split: offer.split === "FullAward" ? { researcherBasisPoints: 10000, slopBasisPoints: 0 } : offer.split === "FeeOnTop" ? { researcherBasisPoints: 10000, slopBasisPoints: 1500 } : { researcherBasisPoints: 7500, slopBasisPoints: 2500 },
     sponsor: { name: "Slop", githubId: null },
     funding: { state: "pledged" },
     capacity: { awards: offer.policy === "AfterApproval" ? null : 3, closesAt: null, exhaustionRule: "Each qualifying finding is decided on its own." },

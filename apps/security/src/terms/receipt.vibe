@@ -1,10 +1,11 @@
 // spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"; spec/security/terms.md, "A finding qualifies only under its frozen eligibility class"; spec/security/terms.md, "A fixed offer permits its receipt-time gross amount or no award"
 import { millisOf } from "@repo/platform/clock"
 import { RowMismatch } from "@repo/platform/d1"
-import type { LossFinding, ReceiptTerms, Severity } from "../../gen/security__terms.ts"
+import type { AwardSplit, LossFinding, ReceiptTerms, Severity } from "../../gen/security__terms.ts"
 import { amountAllowed, eligibleFinding, unpaidTerms } from "../../gen/security__terms.effect.vibe"
 import { type FrozenTerms, receiptTermsOf } from "../receipt/program.vibe"
 import { type AwardShares, type SplitOutcome, awardSplit, limbsOf } from "./asset.ts"
+import { splitKindOf } from "../program/manifest.ts"
 
 export interface StoredReceipt {
   readonly terms: string | null
@@ -41,8 +42,12 @@ function text(terms: FrozenTerms | undefined, key: string) {
   return typeof value === "string" ? value : undefined
 }
 
+export function frozenSplit(terms: FrozenTerms | undefined): AwardSplit {
+  return terms?.split === undefined || terms.split === null ? "StandardSplit" : splitKindOf(terms.split)
+}
+
 export function fullAward(terms: FrozenTerms | undefined) {
-  return terms?.split !== undefined && terms.split !== null
+  return frozenSplit(terms) === "FullAward"
 }
 
 export function offeredMinor(terms: FrozenTerms | undefined) {
@@ -55,7 +60,7 @@ export function fixedOffer(terms: FrozenTerms | undefined) {
 
 export function sharesOf(terms: FrozenTerms | undefined, grossMinor: string | null): AwardShares | null {
   if (grossMinor === null) return null
-  const split: SplitOutcome = awardSplit(grossMinor, fullAward(terms))
+  const split: SplitOutcome = awardSplit(grossMinor, frozenSplit(terms))
   return split.kind === "split" ? split.shares : null
 }
 
