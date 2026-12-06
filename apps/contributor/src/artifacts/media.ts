@@ -45,6 +45,7 @@ const isoBmffVideoBrands: ReadonlySet<string> = new Set([
   "iso2", "iso3", "iso4", "iso5", "iso6", "isom", "mp41", "mp42", "qt  ",
 ]);
 const isoVideoCodecs: ReadonlySet<string> = new Set(["av01", "avc1", "avc3", "hev1", "hvc1", "vp09"]);
+const isoBmffVideoOnlyBrands: ReadonlySet<string> = new Set(["M4V ", "M4VH", "M4VP"]);
 const jpegFrameMarkers: ReadonlySet<number> = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf]);
 const pngDepths: ReadonlyMap<number, ReadonlySet<number>> = new Map([
   [0, new Set([1, 2, 4, 8, 16])],
@@ -327,6 +328,19 @@ function isoChild(boxes: ReadonlyArray<IsoBox> | null, type: string): IsoBox | n
   return boxes?.find((box) => box.type === type) ?? null;
 }
 
+function isoAvailableChildren(bytes: Uint8Array, start: number, end: number): ReadonlyArray<IsoBox> | null {
+  const boxes: IsoBox[] = [];
+  let offset = start;
+  while (offset + 8 <= end) {
+    const box = isoBox(bytes, offset, end, false);
+    if (box === null) return null;
+    if (box.truncated) break;
+    boxes.push(box);
+    offset = box.end;
+  }
+  return boxes;
+}
+
 function isoTrackIsVideo(bytes: Uint8Array, trak: IsoBox): boolean {
   const mdia = isoChild(isoChildren(bytes, trak.payloadStart, trak.end), "mdia");
   if (mdia === null) return false;
@@ -354,7 +368,8 @@ function isoBmffVideoMetadata(bytes: Uint8Array, complete: boolean): Dimensions 
   if (first?.type !== "ftyp" || first.truncated || first.end - first.payloadStart < 8 || (first.end - first.payloadStart) % 4 !== 0) return null;
   const brands = [ascii(bytes, first.payloadStart, first.payloadStart + 4)];
   for (let offset = first.payloadStart + 8; offset + 4 <= first.end; offset += 4) brands.push(ascii(bytes, offset, offset + 4));
-  if (!brands.some((brand) => isoBmffVideoBrands.has(brand))) return null;
+  if (!brands.some((brand) => isoBmffVideoBrands.has(brand) || isoBmffVideoOnlyBrands.has(brand))) return null;
+  const hasVideoBrandClaim = brands.some((brand) => isoVideoCodecs.has(brand) || isoBmffVideoOnlyBrands.has(brand));
   const view = viewOf(bytes);
   let offset = first.end;
   let moov: IsoBox | null = null;
@@ -374,23 +389,30 @@ function isoBmffVideoMetadata(bytes: Uint8Array, complete: boolean): Dimensions 
       }
       return null;
     }
-    if (box.type === "moov") {
-      if (box.truncated) return null;
-      moov = box;
-    }
+    if (box.type === "moov") moov = box;
     if (box.type === "mdat") mediaPayloadBytes += Math.max(0, box.availableEnd - box.payloadStart);
     if (box.truncated) {
       if (complete) return null;
-      if (box.type === "mdat") break;
+      if (box.type === "mdat" || box.type === "moov") break;
       if (moov !== null && mediaPayloadBytes >= 1024 && /^[ -~]{4}$/.test(box.type)) break;
       return null;
     }
     offset = box.end;
   }
   if (complete && offset !== bytes.length) return null;
-  if (moov === null || mediaPayloadBytes < 1024) return null;
-  const tracks = isoChildren(bytes, moov.payloadStart, moov.end)?.filter((box) => box.type === "trak") ?? [];
-  return tracks.some((trak) => isoTrackIsVideo(bytes, trak)) ? video : null;
+  if (mediaPayloadBytes < 1024) return null;
+  if (moov !== null && !moov.truncated) {
+    const tracks = isoChildren(bytes, moov.payloadStart, moov.end)?.filter((box) => box.type === "trak") ?? [];
+    return tracks.some((trak) => isoTrackIsVideo(bytes, trak)) ? video : null;
+  }
+  if (complete) return null;
+  if (moov !== null) {
+    const children = isoAvailableChildren(bytes, moov.payloadStart, moov.availableEnd);
+    if (children === null) return null;
+    const tracks = children.filter((box) => box.type === "trak");
+    if (tracks.some((trak) => isoTrackIsVideo(bytes, trak))) return video;
+  }
+  return hasVideoBrandClaim ? video : null;
 }
 
 interface Vint {
