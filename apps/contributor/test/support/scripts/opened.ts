@@ -43,7 +43,7 @@ function git(root: string, ...args: ReadonlyArray<string>): void {
 }
 
 /** @throws {Error} */
-function committedSkill(root: string): string {
+export function committedSkill(root: string): string {
   const skill = join(root, skillSourcePath);
   mkdirSync(join(skill, "scripts"), { recursive: true });
   writeFileSync(join(skill, "SKILL.md"), "# Contribute to slop-test\n");

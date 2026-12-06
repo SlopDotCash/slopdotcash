@@ -1,4 +1,4 @@
-// spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/backend/projects.md, "Automatic-closure consent changes only by an owner revision or an administrator exception"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/backend/readyLabelSettings.md, "Ready-label settings are bounded, off when absent or disabled, and only add protected paths"; spec/frontend/readyLabelForm.md, "The control starts off with the defaults when nothing is saved, saves only bounded settings while on, and keeps the owner's numbers when turned off"; spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"; spec/backend/projects.md, "The maintainer share is an owner setting whose history only the server writes"; spec/backend/projects.md, "A current repository administrator moves the integration branch with a committed declaration"
+// spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/backend/projects.md, "Automatic-closure consent changes only by an owner revision or an administrator exception"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/backend/readyLabelSettings.md, "Ready-label settings are bounded, off when absent or disabled, and only add protected paths"; spec/frontend/readyLabelForm.md, "The control starts off with the defaults when nothing is saved, saves only bounded settings while on, and keeps the owner's numbers when turned off"; spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"; spec/backend/projects.md, "The maintainer share is an owner setting whose history only the server writes"; spec/backend/projects.md, "A current repository administrator moves the integration branch with a committed declaration"; spec/points/seasons.md, "A project takes part in seasons only when its saved setting is exactly yes"
 import { Button, Checkbox, Disclosure, Label } from "@repo/ui";
 import { X } from "lucide-react";
 import { useNow } from "../../../app/hooks.ts";
@@ -9,6 +9,7 @@ import { fieldId, TextField } from "../fields/ProjectFields.tsx";
 import { maxShareBasisPoints } from "../../../../gen/settlement__maintainerShare.ts";
 import { ClosureConsent } from "../proposal/ClosureConsent.tsx";
 import { ContributionSettings } from "../proposal/ContributionSettings.tsx";
+import { EvaluationRuns } from "./EvaluationRuns.tsx";
 import { type FundingField, FundingFields } from "../proposal/FundingFields.tsx";
 import type { ManagedManifest, PendingRepository } from "./manifest.schema.ts";
 import { IntegrationBranch, type IntegrationBranchControl } from "./IntegrationBranch.tsx";
@@ -83,6 +84,13 @@ export function UpdateForm({ review, manifest, shown, open, onOpen, onChange, on
         </div>
       </Disclosure>
       <ClosureConsent value={value.automaticClosure} onChange={(entry) => onChange("automaticClosure", entry)} />
+      <EvaluationRuns value={value.evaluationRuns} onChange={(entry) => onChange("evaluationRuns", entry)} />
+      <div className="flex min-h-11 items-center gap-2.5">
+        <Checkbox id={fieldId("seasons")} name="seasons" checked={value.seasons === "true"} onCheckedChange={(checked) => onChange("seasons", String(checked === true))} />
+        <Label htmlFor={fieldId("seasons")} className="text-copy leading-page font-bold">
+          Take part in seasons
+        </Label>
+      </div>
       <ContributionSettings
         bountyOnly={review.bountyOnly}
         value={value}

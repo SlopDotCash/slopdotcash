@@ -126,6 +126,7 @@ const mergedPullRequestReviewFragment = `
     lastEditedAt
     editor { ...LeaderboardActor }
     mergedAt
+    closedAt
     headRefOid
     author { ...LeaderboardActor }
     comments(first: 100) { ${commentFields} }

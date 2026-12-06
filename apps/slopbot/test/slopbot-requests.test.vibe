@@ -8,7 +8,7 @@ import { settableClock } from "@repo/platform/testing/clock"
 import { type GitHubFake, githubFake } from "@repo/platform/testing/github"
 import { migrationsDir } from "@repo/platform/testing/paths"
 import type { RegistryObservation } from "../gen/slopbot__repositoryScope.ts"
-import { apiStart } from "../gen/slopbot__valueRequests.effect.vibe"
+import { Rejected as RequestRejected, apiStart } from "../gen/slopbot__valueRequests.effect.vibe"
 import { consumeValueRequest } from "../src/value/inference/consumer.vibe"
 import { leaseSources } from "../src/value/requests/leases.vibe"
 import { type Gathered, type Run, abandonUnfinished, claimRequest, dueRequests, pickDue, recordOutcome, resumeParked, startRun } from "../src/value/requests/store.vibe"
@@ -226,6 +226,12 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const first = pickDue(try dueRequests(1), { startedAt: 0, claims: 0 }, new Set())?.deliveryId
     const a1 = try claimed(try startRun(), "vr-a1")
     const busy = try claimRequest(a1.run, "vr-a2")
+    clock.set(t0 + 610_000)
+    const expired = recordOutcome(a1.claim, publishable, []) catch effect (error) => match (error) {
+      when RequestRejected: "refused" as const;
+      default: throw error;
+    }
+    clock.set(t0 + 10_000)
     const incomplete = try recordOutcome(a1.claim, { ...publishable, evidenceComplete: false }, [])
     const afterGap = try processing("vr-a")
 
@@ -259,9 +265,10 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const freshSlot = pickDue(try dueRequests(1), { startedAt: 0, claims: 0 }, new Set())?.deliveryId
     const otherSlot = pickDue(try dueRequests(1), { startedAt: 0, claims: 1 }, new Set())?.deliveryId
 
-    try same({ first, busy, outcomes: [incomplete, budget, transient, published, parked], leases: [leased, overlapping, disjoint], resumes: [stillPaused, resumed], due, slots: [freshSlot, otherSlot], checked }, {
+    try same({ first, busy, expired, outcomes: [incomplete, budget, transient, published, parked], leases: [leased, overlapping, disjoint], resumes: [stillPaused, resumed], due, slots: [freshSlot, otherSlot], checked }, {
       first: "vr-a1",
       busy: undefined,
+      expired: "refused",
       outcomes: ["SourceIncomplete", "BudgetWait", "Retry", "Published", "Parked"],
       leases: [true, false, true],
       resumes: [0, 1],
@@ -315,7 +322,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     try recordOutcome(settled.claim, { ...publishable, pull: "PullMissing" }, [])
   })
 
-  it.effect('A current maintainer sees an incomplete assessment until it completes, a denial clears it and uncertain authority is retryable (spec/slopbot/assessmentInbox.md, "Story: Show one unresolved assessment and its retry status"; spec/slopbot/assessmentInbox.md, "Only a matching accepted final outcome at or after the gap resolves it"; spec/slopbot/assessmentInbox.md, "A read captures its actor, project scope and exact registry binding"; spec/slopbot/assessmentInbox.md, "Denial clears the item and uncertain authority is retryable"; spec/slopbot/assessmentInbox.md, "A departed page or changed actor cannot display a late queue response")', () => effect {
+  it.effect('A current maintainer sees an incomplete assessment until it completes, a denial clears it and uncertain authority is retryable (spec/slopbot/assessmentInbox.md, "Story: Show one unresolved assessment and its retry status"; spec/slopbot/assessmentInbox.md, "Only a matching accepted final outcome at or after the gap resolves it"; spec/slopbot/assessmentInbox.md, "A read captures its actor, project scope and exact registry binding"; spec/slopbot/assessmentInbox.md, "Denial clears the item and uncertain authority is retryable"; spec/slopbot/assessmentInbox.md, "A departed page or changed actor cannot display a late queue response"; spec/slopbot/assessmentInbox.md, "A storage read failure is a server error and never an empty queue"; spec/slopbot/assessmentInbox.md, "A continuation cursor visits each remaining pull request exactly once")', () => effect {
     const { github } = try Journey
     try signedUp([maintainer, reader, administrator])
     const other = try otherCreated()
@@ -343,6 +350,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const denied = try inbox({ as: reader.githubId, query: scoped })
     const lookups = github.requests.length
     const configured = try inbox({ as: administrator.githubId })
+    const continued = try inbox({ as: administrator.githubId, query: `?after=${encodeURIComponent(JSON.stringify(["alpha", 7001, 15]))}` })
     const unscoped = try inbox({ as: maintainer.githubId })
     const unregistered = try inbox({ as: maintainer.githubId, query: "?project=gamma" })
     const uncheckedLookups = github.requests.length - lookups
@@ -373,12 +381,21 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     try leaseSources(last.claim, [{ repositoryDatabaseId: 7001, pullRequestNumber: 17 }])
     const exhausted = try recordOutcome(last.claim, { ...publishable, admission: "AdmitExhausted" }, [{ repositoryDatabaseId: 7001, pullRequestNumber: 17 }])
     const exhaustedShown = try inbox({ as: maintainer.githubId, query: scoped })
+    try batch([
+      ...requested("ia-6", 18, "2026-11-03T04:00:00.000Z"),
+      sql`INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, outcome, retry_at, updated_at, attempts, incomplete_since)
+        VALUES ('ia-6', 'token-ia-6', '', 'waiting', 'source-incomplete', ${gapRetry}, 'not-an-instant', 1, ${gapSince})`,
+    ])
+    const storageFailed = try inbox({ as: administrator.githubId })
+    try batch([sql`UPDATE slopbot_value_processing SET state = 'completed', outcome = 'published', retry_at = NULL, updated_at = ${gapSince}, incomplete_since = NULL
+      WHERE delivery_id = 'ia-6'`])
 
-    try same({ signedOut, shown, denied, configured, unscoped, unregistered, uncheckedLookups, otherProject, otherLookups, uncertain, changedProject, changedActor, badCursor, badProject, otherMethod, completed, exhausted, exhaustedShown }, {
+    try same({ signedOut, shown, denied, configured, continued, unscoped, unregistered, uncheckedLookups, otherProject, otherLookups, uncertain, changedProject, changedActor, badCursor, badProject, otherMethod, completed, exhausted, exhaustedShown, storageFailed }, {
       signedOut: { status: 401, cache: "private, no-store", body: { error: "not_signed_in" } },
       shown: { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [item], next: null } },
       denied: { status: 200, cache: "private, no-store", body: { recipientGithubId: reader.githubId, items: [], next: null } },
       configured: { status: 200, cache: "private, no-store", body: { recipientGithubId: administrator.githubId, items: [item, { ...item, projectId: "beta", projectName: "Beta", repository: "ada/beta", pullRequest: 21 }], next: null } },
+      continued: { status: 200, cache: "private, no-store", body: { recipientGithubId: administrator.githubId, items: [{ ...item, projectId: "beta", projectName: "Beta", repository: "ada/beta", pullRequest: 21 }], next: null } },
       unscoped: { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [], next: null } },
       unregistered: { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [], next: null } },
       uncheckedLookups: 0,
@@ -393,6 +410,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       completed: { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [], next: null } },
       exhausted: "AttemptsExhausted",
       exhaustedShown: { status: 200, cache: "private, no-store", body: { recipientGithubId: maintainer.githubId, items: [{ ...item, pullRequest: 17, since: "2026-11-03T03:00:10.000Z", retryAt: null }], next: null } },
+      storageFailed: { status: 500, cache: "private, no-store", body: { error: "internal_error" } },
     })
   })
 

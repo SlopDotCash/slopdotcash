@@ -47,7 +47,7 @@ export interface PullRequestRecord {
   readonly commitCount: number
 }
 
-export type ReviewRecord = Pick<PullRequestRecord, "id" | "number" | "title" | "url" | "body" | "createdAt" | "updatedAt" | "lastEditedAt" | "editor" | "mergedAt" | "headRefOid" | "author" | "comments" | "reviews">
+export type ReviewRecord = Pick<PullRequestRecord, "id" | "number" | "title" | "url" | "body" | "createdAt" | "updatedAt" | "lastEditedAt" | "editor" | "mergedAt" | "headRefOid" | "author" | "comments" | "reviews"> & { readonly closedAt?: string | null }
 
 export interface ClosingPullRequest {
   readonly id: string
@@ -142,6 +142,7 @@ schema ReviewedPullNode {
   readonly lastEditedAt: string | null
   readonly editor: ActorNode | null
   readonly mergedAt: string | null
+  readonly closedAt?: string | null
   readonly headRefOid: string
   readonly author: ActorNode | null
   readonly comments: CommentConnection
@@ -425,7 +426,7 @@ export effect function hydrateReviewedPullRequests(references: ReadonlyArray<Nod
       const reviews = try reviewsOf(node.reviews, `${path}.reviews`)
       const headRefOid = try commitSha(node.headRefOid, `${path}.headRefOid`)
       const author = try actorOf(node.author, `${path}.author`)
-      const record = { id: node.id, number: node.number, title: node.title, url: node.url, body: node.body, createdAt: node.createdAt, updatedAt: node.updatedAt, lastEditedAt: node.lastEditedAt, editor: try actorOf(node.editor, `${path}.editor`), mergedAt: node.mergedAt, headRefOid, author }
+      const record = { id: node.id, number: node.number, title: node.title, url: node.url, body: node.body, createdAt: node.createdAt, updatedAt: node.updatedAt, lastEditedAt: node.lastEditedAt, editor: try actorOf(node.editor, `${path}.editor`), mergedAt: node.mergedAt, ...(node.closedAt === undefined ? {} : { closedAt: node.closedAt }), headRefOid, author }
       pending.push(try completeText({ id: node.id, number: node.number, headRefOid, author, comments: [...comments.nodes], reviews: [...reviews.nodes], record }, pageState(comments), pageState(reviews), allReviews ? moreReviewsQuery : moreFormalReviewsQuery))
     }
   }

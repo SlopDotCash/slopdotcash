@@ -99,6 +99,7 @@ const SESSION_SETTINGS_FILE = "session-upload.json";
 const DOUBLING_LINE =
   "From the 2026-12 reward month, a qualifying session doubles your own accepted-work Points for this pull request when it is merged: https://slop.cash/protocol/private-trace-v4.md";
 const PRIVATE_REQUEST_INTAKE_STATUS = `${TRACE_AUTHORITY}/api/v1/private-request-intake`;
+const EVALUATION_RUN_PATTERN = /^evaluation_[0-9a-f]{24}$/u;
 // The Slop repository is the one trust root for the generic skill template
 // (PRD section 4, SKL-04). elizaOS/army and elizaOS/slopdotcash are earlier
 // names of the same repository (scripts/protocol-identity.mjs sourceRepository),
@@ -154,6 +155,9 @@ Commands:
   authorize Show local installed source without a live authorization check
   start    Capture an optional usage baseline from the installed skill
   trace    Permanently upload this run's private trace and finalize it
+  evaluation Before branching for an evaluation run, sign in with GitHub and
+           have Slop accept the marked run; it refuses a project that has not
+           opted in
   opened   After the pull request exists, sign in with GitHub and record its
            pull_request_opened event; uploads no trace, usage, or source
   session  After the pull request exists, clean this run's agent session on
@@ -175,7 +179,12 @@ Common options:
 
 Opened requires --pull-request <url>, --pull-request-node-id <id> (from
 gh pr view <url> --json id --jq .id), --client-version, and the same
---provider, --model, and --client as the footer.
+--provider, --model, and --client as the footer. For an evaluation run add
+--evaluation-run <id> with the id evaluation returned, and the same
+--provider, --model, --client and --client-version; Slopbot labels the pull
+request slopbot:evaluation.
+
+Evaluation requires --provider, --model, --client and --client-version.
 
 Session requires --run, --pull-request, --pull-request-node-id,
 --client-version, --provider, --model and --client. --log <path> names a log
@@ -1721,6 +1730,7 @@ async function authenticatedServerRun(
     model: state.model,
     client: state.client,
     clientVersion,
+    ...(state.evaluation === true ? { evaluation: true } : {}),
   };
   const created = await jsonRequest(
     fetchImpl,
@@ -2015,7 +2025,15 @@ function projectPullRequestUrl(value) {
  * cannot create this record for another person.
  */
 export async function recordPullRequestOpened(
-  { pullRequest, pullRequestNodeId, provider, model, client, clientVersion },
+  {
+    pullRequest,
+    pullRequestNodeId,
+    provider,
+    model,
+    client,
+    clientVersion,
+    evaluationRun = null,
+  },
   {
     fetchImpl = globalThis.fetch,
     assertionProvider = slopIdentityAssertion,
@@ -2027,15 +2045,19 @@ export async function recordPullRequestOpened(
     fail("Slop run event transport is unavailable");
   projectPullRequestUrl(pullRequest);
   pullRequestNodeIdOf(pullRequestNodeId);
+  if (evaluationRun !== null && !EVALUATION_RUN_PATTERN.test(evaluationRun)) {
+    fail("--evaluation-run must be the id evaluation returned");
+  }
   const state = {
     // One deterministic server run per pull request keeps a retry idempotent.
-    runId: `pr_opened_${pullRequestNodeId}`,
+    runId: evaluationRun ?? `pr_opened_${pullRequestNodeId}`,
     projectId: PROJECT.projectId,
     repositoryId: PROJECT.repositoryId,
     revision: provenance.revision,
     provider,
     model,
     client,
+    evaluation: evaluationRun !== null,
   };
   const { created, token } = await authenticatedServerRun(
     state,
@@ -2051,6 +2073,45 @@ export async function recordPullRequestOpened(
     { pullRequest, pullRequestNodeId, provider, model, client, clientVersion },
     { fetchImpl, provenance, now },
   );
+}
+
+/**
+ * Has Slop accept an evaluation run before any branch or pull request exists.
+ * The server reads the project's current revision and refuses a project that
+ * has not opted in; opened --evaluation-run later repeats this exact creation
+ * request, which returns the accepted run.
+ */
+export async function startEvaluationRun(
+  { provider, model, client, clientVersion },
+  {
+    fetchImpl = globalThis.fetch,
+    assertionProvider = slopIdentityAssertion,
+    provenance = resolveSkillProvenance(),
+    entropy = randomBytes(12),
+  } = {},
+) {
+  if (typeof fetchImpl !== "function")
+    fail("Slop run transport is unavailable");
+  const evaluationRun = `evaluation_${Buffer.from(entropy).toString("hex")}`;
+  const state = {
+    runId: evaluationRun,
+    projectId: PROJECT.projectId,
+    repositoryId: PROJECT.repositoryId,
+    revision: provenance.revision,
+    provider,
+    model,
+    client,
+    evaluation: true,
+  };
+  const { created } = await authenticatedServerRun(state, clientVersion, {
+    fetchImpl,
+    assertionProvider,
+  });
+  return {
+    projectId: PROJECT.projectId,
+    evaluationRun,
+    serverRunId: created.serverRunId,
+  };
 }
 
 function pullRequestNodeIdOf(value) {
@@ -2491,6 +2552,7 @@ function parseArguments(args) {
     allowPackageExecution: false,
     client: null,
     clientVersion: null,
+    evaluationRun: null,
     json: false,
     lane: null,
     log: null,
@@ -2524,6 +2586,7 @@ function parseArguments(args) {
       [
         "--client",
         "--client-version",
+        "--evaluation-run",
         "--lane",
         "--log",
         "--model",
@@ -2542,6 +2605,7 @@ function parseArguments(args) {
       index += 1;
       if (argument === "--client") options.client = value;
       if (argument === "--client-version") options.clientVersion = value;
+      if (argument === "--evaluation-run") options.evaluationRun = value;
       if (argument === "--lane") options.lane = value;
       if (argument === "--log") options.log = value;
       if (argument === "--model") options.model = value;
@@ -2561,6 +2625,7 @@ function parseArguments(args) {
       "authorize",
       "disclose",
       "doctor",
+      "evaluation",
       "finish",
       "help",
       "opened",
@@ -2574,7 +2639,7 @@ function parseArguments(args) {
     ].includes(options.action)
   ) {
     fail(
-      "command must be authorize, disclose, opened, preview, doctor, status, start, trace, session, trace-off, trace-on, or finish",
+      "command must be authorize, disclose, evaluation, opened, preview, doctor, status, start, trace, session, trace-off, trace-on, or finish",
     );
   }
   const allowedArguments = {
@@ -2609,10 +2674,18 @@ function parseArguments(args) {
       "--trajectory",
       "--usage-unavailable",
     ]),
+    evaluation: new Set([
+      "--client",
+      "--client-version",
+      "--json",
+      "--model",
+      "--provider",
+    ]),
     help: new Set(),
     opened: new Set([
       "--client",
       "--client-version",
+      "--evaluation-run",
       "--json",
       "--model",
       "--provider",
@@ -2665,6 +2738,7 @@ function parseArguments(args) {
   const needsClient = [
     "disclose",
     "doctor",
+    "evaluation",
     "finish",
     "opened",
     "preview",
@@ -2675,9 +2749,15 @@ function parseArguments(args) {
     declaredIdentity(options.client, "--client", "client", 64);
   }
   if (
-    ["disclose", "doctor", "finish", "opened", "session", "start"].includes(
-      options.action,
-    )
+    [
+      "disclose",
+      "doctor",
+      "evaluation",
+      "finish",
+      "opened",
+      "session",
+      "start",
+    ].includes(options.action)
   ) {
     declaredIdentity(options.provider, "--provider", "provider", 64);
     if (options.action === "disclose") {
@@ -2706,7 +2786,7 @@ function parseArguments(args) {
   ) {
     fail("trace requires --run and --trajectory");
   }
-  if (["opened", "session", "trace"].includes(options.action)) {
+  if (["evaluation", "opened", "session", "trace"].includes(options.action)) {
     declaredIdentity(options.clientVersion, "--client-version", "version", 128);
   }
   if (
@@ -3603,7 +3683,16 @@ export async function main(args = process.argv.slice(2), testOptions) {
   else if (options.action === "session") await sessionRun(options, testOptions);
   else if (options.action === "trace-off") sessionSetting(options, false);
   else if (options.action === "trace-on") sessionSetting(options, true);
-  else if (options.action === "opened") {
+  else if (options.action === "evaluation") {
+    const result = await startEvaluationRun(options);
+    renderResult(
+      {
+        ...result,
+        message: `Slop accepted evaluation run ${result.evaluationRun} for project ${result.projectId}. After the pull request exists, run opened with --evaluation-run ${result.evaluationRun}.`,
+      },
+      options.json,
+    );
+  } else if (options.action === "opened") {
     const result = await recordPullRequestOpened(options);
     renderResult(
       {

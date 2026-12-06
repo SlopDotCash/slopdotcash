@@ -1,4 +1,4 @@
-// spec/contributor/traceServer.md, "Run creation is keyed by the authenticated actor and idempotency key"; spec/contributor/traceServer.md, "An upload intent is a five-minute one-time capability that only its exact retry renews"; spec/contributor/traceServer.md, "A capability upload reserves one permanent object before writing and attaches only while still allowed"; spec/contributor/traceServer.md, "Finalization needs an attached trace and freezes the run"; spec/contributor/traceServer.md, "Progress events are the owner's agent-source records, idempotent by key and refused once finalized"; spec/contributor/traceServer.md, "A banned owner starts nothing new and a different actor changes nothing"; spec/contributor/traceServer.md, "The clock, private-intake observation and ban state come from their owning services"
+// spec/contributor/traceServer.md, "Run creation is keyed by the authenticated actor and idempotency key"; spec/contributor/evaluationRun.md, "A run records its evaluation mark once, with the revision that accepted it"; spec/contributor/traceServer.md, "An upload intent is a five-minute one-time capability that only its exact retry renews"; spec/contributor/traceServer.md, "A capability upload reserves one permanent object before writing and attaches only while still allowed"; spec/contributor/traceServer.md, "Finalization needs an attached trace and freezes the run"; spec/contributor/traceServer.md, "Progress events are the owner's agent-source records, idempotent by key and refused once finalized"; spec/contributor/traceServer.md, "A banned owner starts nothing new and a different actor changes nothing"; spec/contributor/traceServer.md, "The clock, private-intake observation and ban state come from their owning services"
 import { isoAt, nowSeconds } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
 import { D1, type NonEmpty, type RowMismatch, type Statement, decoded, first, list, sql } from "@repo/platform/d1"
@@ -54,6 +54,7 @@ export interface CreateRun {
   readonly login: string
   readonly key: string
   readonly request: RunRequest
+  readonly evaluation?: { readonly revision: number }
 }
 
 export interface CreateIntent {
@@ -271,7 +272,10 @@ export effect function createRun(input: CreateRun) {
     }
     return {
       value: { state: next, run },
-      writes: [sql`INSERT INTO trace_runs (id, client_run_id, github_user_id, github_login, project_id, repository, project_policy_revision, provider, model, client, client_version, state, trace_sha256, created_at, finalized_at, create_idempotency_key) VALUES (${run.id}, ${run.client_run_id}, ${run.github_user_id}, ${run.github_login}, ${run.project_id}, ${run.repository}, ${run.project_policy_revision}, ${run.provider}, ${run.model}, ${run.client}, ${run.client_version}, 'awaiting_trace', NULL, ${run.created_at}, NULL, ${run.create_idempotency_key})`],
+      writes: [
+        sql`INSERT INTO trace_runs (id, client_run_id, github_user_id, github_login, project_id, repository, project_policy_revision, provider, model, client, client_version, state, trace_sha256, created_at, finalized_at, create_idempotency_key) VALUES (${run.id}, ${run.client_run_id}, ${run.github_user_id}, ${run.github_login}, ${run.project_id}, ${run.repository}, ${run.project_policy_revision}, ${run.provider}, ${run.model}, ${run.client}, ${run.client_version}, 'awaiting_trace', NULL, ${run.created_at}, NULL, ${run.create_idempotency_key})`,
+        ...(input.evaluation === undefined ? [] : [sql`INSERT INTO evaluation_runs (run_id, github_user_id, project_id, project_revision, created_at) VALUES (${run.id}, ${run.github_user_id}, ${run.project_id}, ${input.evaluation.revision}, ${run.created_at})`]),
+      ],
     } satisfies Decision<Settled>
   })
 }

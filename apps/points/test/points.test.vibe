@@ -41,7 +41,8 @@ import { keepPreviousWindow } from "../src/collect/feeds/authoritative.vibe"
 import { accountBanFeedUrl, participationBans } from "../src/collect/feeds/bans.vibe"
 import { acceptedReviewHistory, acceptedReviewHistoryPath, evaluatedContributions, evaluatedContributionsPath } from "../src/collect/feeds/history.vibe"
 import { type Qualification, doublingQualifications, traceQualificationFeedUrl, traceQualifications } from "../src/collect/feeds/traces.vibe"
-import { traceBinding } from "../src/score/assemble/inputs.vibe"
+import { evaluationEvidenceOf, evaluationOf, traceBinding } from "../src/score/assemble/inputs.vibe"
+import { type EvaluationPull, evaluationExclusions, evaluationFeedUrl, evaluationPulls } from "../src/collect/feeds/evaluationRuns.vibe"
 import { registryOf } from "../src/client/snapshot/checks.vibe"
 import { penaltyState, projectPenaltyHistory, projectPenaltyState } from "../src/collect/feeds/penalties.vibe"
 import { valueHistoryPage, valueHistoryRecords, workUnitHistory, workUnitHistoryPage } from "../src/collect/feeds/value.vibe"
@@ -1487,6 +1488,106 @@ import { seededGithub, slopbotFake } from fakes
       doubled: [["wu_slop_first", "frank", 3, "run_once"]],
       standings: [["frank", 7.5], ["gina", 1.5]],
     }))
+  })
+
+  it.live('A missing evaluation feed is empty only before any project has opted in (spec/points/workUnits.md, "An evaluation pull request earns no accepted-work credit")', () => effect {
+    const origin = "https://staging.slop.cash"
+    const url = `${origin}/api/v1/evaluation-pull-requests`
+    const list = /^https:\/\/staging\.slop\.cash\/api\/v1\/projects\?snapshot=/u
+    const revisions = /^https:\/\/staging\.slop\.cash\/api\/v1\/project-revisions\?snapshot=/u
+    const net = scripted()
+    const current = { id: "slop", slopbot: { evaluationRuns: false } }
+    const wasOptedIn = { id: "slop", slopbot: { evaluationRuns: true } }
+    provide outboundVia(net.fetcher), webCrypto {
+      const digest = try sha256Hex(JSON.stringify(current))
+      const optedInDigest = try sha256Hex(JSON.stringify(wasOptedIn))
+      const recorded = { reason: "Owner decision", createdAt: "2026-12-02T00:00:00.000Z", projectId: "slop" }
+      const first = { ...recorded, revision: 1, manifest: current, manifestSha256: digest }
+      net.reply(url, { status: 404 }, { status: 404 }, { json: { evaluations: [], nextCursor: null } }, { status: 404 })
+      net.reply(list, { json: { schemaVersion: "1", projects: [current], restrictions: [] } }, { json: { schemaVersion: "1", projects: [current], restrictions: [] } }, { status: 503 })
+      net.reply(revisions,
+        { json: { schemaVersion: "1", revisions: [first] } },
+        { json: { schemaVersion: "1", revisions: [{ ...first, manifest: wasOptedIn, manifestSha256: optedInDigest }, { ...first, revision: 2 }] } })
+      const beforeOptIn = try evaluationPulls(undefined, origin)
+      const afterOptOut = try Effect.flip(evaluationPulls(undefined, origin))
+      const empty = { outcomes: [], closedUnmergedPullRequests: [] }
+      const closedContext = { mergedAt: null, closedAt: "2026-12-02T01:00:00Z", updatedAt: "2026-12-03T01:00:00Z" }
+      const historical = try evaluationExclusions(empty, [{ ...closedContext, closedAt: "2026-11-30T23:00:00Z" }], origin)
+      const closedOnly = try evaluationExclusions(empty, [closedContext], origin)
+      const registryUnavailable = try Effect.flip(evaluationPulls(undefined, origin))
+      try Effect.try(() => {
+        assert.deepEqual(beforeOptIn, [])
+        assert.equal(afterOptOut._tag, "ValueFeedUnavailable")
+        assert.equal(historical, undefined)
+        assert.deepEqual(closedOnly, [])
+        assert.equal(registryUnavailable._tag === "ValueFeedUnavailable" ? registryUnavailable.status : undefined, 404)
+        assert.deepEqual(net.unexpected, [])
+      })
+    }
+  })
+
+  it.live('An evaluation pull request listed for its own author and project earns no accepted-work credit, alone or in a joint unit, while other pull requests keep theirs (spec/points/workUnits.md, "An evaluation pull request earns no accepted-work credit"; spec/contributor/evaluationRun.md, "The public evaluation feed lists every author-opened pull request on a marked run"; spec/points/window.md, "A hosted feed outage is read again on the configured delays; any other failure stops at once")', () => effect {
+    const createdAt = "2026-12-02T08:59:50Z"
+    const endedAt = "2026-12-02T10:00:00Z"
+    const row = (runId: string, extra: Partial<EvaluationPull> = {}): EvaluationPull => ({
+      runId, githubUserId: "101", projectId: "slop", repository, pullRequestNodeId: "PR_921",
+      markRecordedAt: "2026-12-02T08:59:49.000Z", openedRecordedAt: "2026-12-02T09:00:00.000Z", ...extra,
+    })
+    const cursor = "2026-12-02T09:00:00.000Z|evt_a"
+    const net = scripted()
+    net.reply(evaluationFeedUrl,
+      { json: { evaluations: [row("run_a")], nextCursor: cursor } },
+      { json: { evaluations: [], nextCursor: cursor } })
+    net.reply(`${evaluationFeedUrl}?cursor=${encodeURIComponent(cursor)}`,
+      { json: { evaluations: [
+        row("run_b", { pullRequestNodeId: "PR_923" }),
+        row("late_mark", { pullRequestNodeId: "PR_925", markRecordedAt: "2026-12-02T09:00:00.000Z" }),
+        row("late_open", { pullRequestNodeId: "PR_926", openedRecordedAt: "2026-12-02T10:00:00.000Z" }),
+      ], nextCursor: null } },
+      { json: { evaluations: [], nextCursor: cursor } })
+    const ada = { ...actor("ada"), id: "MDQ6VXNlcjEwMQ==" }
+    const frank = actor("frank")
+    const gina = actor("gina")
+    const live = Layer.mergeAll(outboundVia(net.fetcher), webCrypto)
+    provide live {
+      const listed = try evaluationPulls()
+      const paged = listed.map((entry) => entry.pullRequestNodeId)
+      const evidence = evaluationEvidenceOf(listed)
+      const source = { id: "PR_921", author: ada, project: "slop", createdAt, endedAt }
+      const isEvaluation = (id: string) => evaluationOf({ ...source, id }, evidence)
+      const evaluated = pull(921, endedAt, frank, [commit("e1", frank, 10, 0)], { evaluationRun: isEvaluation("PR_921"), traceQualification: { runId: "run_evaluated", finalizedAt: "2026-12-02T09:00:00.000Z" } })
+      const ordinary = pull(922, "2026-12-03T10:00:00Z", gina, [commit("o1", gina, 10, 0)])
+      const jointEvaluated = pull(923, "2026-12-04T10:00:00Z", frank, [commit("j1", frank, 10, 0)], { evaluationRun: isEvaluation("PR_923") })
+      const jointOrdinary = pull(924, "2026-12-05T10:00:00Z", gina, [commit("j2", gina, 10, 0)])
+      const lateMark = pull(925, endedAt, frank, [commit("l1", frank, 10, 0)], { evaluationRun: isEvaluation("PR_925") })
+      const lateOpened = pull(926, endedAt, gina, [commit("l2", gina, 10, 0)], { evaluationRun: isEvaluation("PR_926") })
+      const repeated = try Effect.flip(evaluationPulls())
+      const beforeDecember = try evaluationExclusions({ outcomes: [{ mergedAt: "2026-11-30T23:59:59Z" }], closedUnmergedPullRequests: [] }, [])
+      const scoring = try scoreSnapshot(facts([evaluated, ordinary, jointEvaluated, jointOrdinary, lateMark, lateOpened], {
+        windowFrom: "2026-11-15T00:00:00.000Z",
+        windowTo: "2026-12-20T00:00:00.000Z",
+        joint: [decision("e", [jointEvaluated, jointOrdinary], [unit("wu_slop_evaluation", "small", [jointEvaluated, jointOrdinary], ["j1", "j2"], "Both.")], { recordedAt: "2026-12-06T00:00:00.000Z" })],
+      }))
+      try Effect.try(() => assert.deepStrictEqual(plain({
+        feed: { paged, repeated: `${repeated._tag}: ${repeated.reason}`, beforeDecember: beforeDecember === undefined },
+        listed: {
+          ownAuthor: isEvaluation("PR_921"),
+          otherAuthor: evaluationOf({ ...source, author: { ...actor("bob"), id: "MDQ6VXNlcjEwMg==" } }, evidence),
+          otherProject: evaluationOf({ ...source, project: "other" }, evidence),
+          otherPull: isEvaluation("PR_999"),
+          noAuthor: evaluationOf({ ...source, author: null }, evidence),
+          lateMark: isEvaluation("PR_925"),
+          lateOpened: isEvaluation("PR_926"),
+        },
+        credited: scoring.ledger.map((event) => [event.id, event.actor.login, event.category]).sort(),
+        unexpected: net.unexpected,
+      }), {
+        feed: { paged: ["PR_921", "PR_923", "PR_925", "PR_926"], repeated: "FeedRefused: The evaluation pull request feed repeats its cursor", beforeDecember: true },
+        listed: { ownAuthor: true, otherAuthor: false, otherProject: false, otherPull: false, noAuthor: false, lateMark: false, lateOpened: false },
+        credited: [["PR_922:merged", "gina", "merged-pull-request"], ["PR_925:merged", "frank", "merged-pull-request"], ["PR_926:merged", "gina", "merged-pull-request"]],
+        unexpected: [],
+      }))
+    }
   })
 
   it.effect('A trace on a joint member merged before the snapshot window doubles nothing (spec/points/journal.md, "A qualifying trace doubles its author\'s own share of a credited unit once, from December 2026"; spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check")', () => effect {

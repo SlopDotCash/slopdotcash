@@ -175,6 +175,7 @@ const rpcUrl = "https://rpc.base.test"
 interface AccessScript {
   permission: string
   missing: ReadonlyArray<number>
+  maintainers: ReadonlyArray<string>
 }
 
 service World {
@@ -192,7 +193,7 @@ function repositoryAnswer(url: URL, access: AccessScript) {
   const id = Number(url.searchParams.get("repositoryId"))
   if (access.missing.includes(id)) return { installation: "missing" }
   const path = url.searchParams.get("repository") ?? ""
-  return { installation: "installed", installationId: 77, permission: url.searchParams.get("login") === `member-${stewardId}` ? access.permission : "read", roleName: null, repository: { id, node_id: `R_${id}`, full_name: path, private: false, owner: owner() } }
+  return { installation: "installed", installationId: 77, permission: access.maintainers.includes(url.searchParams.get("login") ?? "") ? access.permission : "read", roleName: null, repository: { id, node_id: `R_${id}`, full_name: path, private: false, owner: owner() } }
 }
 
 function rpcAnswer(body: { readonly id: number; readonly method: string; readonly params: ReadonlyArray<{ readonly data?: string }> }) {
@@ -210,7 +211,7 @@ const Built = Layer.effect(World, effect {
     github.world.addRepo({ id: appendedId, nodeId: `R_${appendedId}`, owner: `member-${stewardId}`, name: "extra", defaultBranch: "main", license: { spdx: "MIT" } })
     github.world.addRepo({ id: otherId, nodeId: `R_${otherId}`, owner: `member-${stewardId}`, name: "other", defaultBranch: "main", license: { spdx: "MIT" } })
   }))
-  const access: AccessScript = { permission: "admin", missing: [] }
+  const access: AccessScript = { permission: "admin", missing: [], maintainers: [`member-${stewardId}`] }
   const slopbot = (request: Request) => new Response(JSON.stringify(repositoryAnswer(new URL(request.url), access)), { headers: { "content-type": "application/json" } })
   const net = internet({ github: github.handler, rpc: { [rpcUrl]: async (request) => rpcAnswer(await request.json() as never) } })
   return { github, net, access, slopbot }
@@ -394,6 +395,20 @@ function withPledge(manifest: Record<string, unknown>, basisPoints: number) {
   return withOpportunity(manifest, { founderPledge: { ...pledge, basisPoints } })
 }
 
+effect function startedEvent(id: string, now: number) {
+  const area = try Area
+  const current = try stored(id)
+  const next = current.revision + 1
+  const started = withOpportunity({ ...current.manifest, reward: { ...rewardOf(current.manifest), rewardStartAt: new Date(now - dayMs).toISOString() } }, { deadlineAt: new Date(now + dayMs).toISOString() })
+  const text = JSON.stringify(started)
+  const digest = try sha256Hex(text)
+  const at = new Date(now).toISOString()
+  try area.sql("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, actor_github_id, actor_github_login, created_at) VALUES (?, ?, ?, ?, 'The event started.', NULL, NULL, ?)", id, next, text, digest, at)
+  try area.sql("INSERT INTO project_revision_kinds (project_id, revision, kind) VALUES (?, ?, 'AdminException')", id, next)
+  try area.sql("UPDATE projects SET revision = ?, manifest = ?, manifest_sha256 = ?, updated_at = ? WHERE id = ?", next, text, digest, at, id)
+  return try stored(id)
+}
+
 layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
   it.effect('An owner turns the report deposit off and on, published at once as presentation (spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => effect {
     const area = try Area
@@ -513,19 +528,24 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
     const pledged = try stored(id)
     const later = withOpportunity(pledged.manifest, { deadlineAt: new Date(event.startsAt + 3 * dayMs).toISOString() })
     const moved = try revise(steward, id, { manifest: later, expectedRevision: 2 })
-    const started = new Date(event.startsAt + dayMs).toISOString()
+    const running = try startedEvent(id, now)
+    world.access.maintainers = [`member-${stewardId}`, "member-42"]
+    const byMaintainer = try revise(try member(42), id, { manifest: withPledge(running.manifest, 6000), expectedRevision: running.revision })
+    world.access.maintainers = [`member-${stewardId}`]
+    const lowerAfterStart = try revise(steward, id, { manifest: withPledge(running.manifest, 2000), expectedRevision: running.revision })
+    const raised = try revise(steward, id, { manifest: withPledge(running.manifest, 6000), expectedRevision: running.revision })
+    const final = try stored(id)
+    const reasons = try area.sql("SELECT reason FROM project_revisions WHERE project_id = ? AND revision = ?", id, final.revision)
     const pledgeOf = (manifest: Record<string, unknown>) => field(field(rewardOf(manifest), "externalOpportunity"), "founderPledge")
     try same({
       refused,
       created: [created.status, fresh.revision, fresh.status, pledgeOf(fresh.manifest), rewardOf(fresh.manifest).paymentMode],
       lowered: [lowered.status, field(lowered.body, "changes"), pledged.revision, pledgeOf(pledged.manifest)],
       moved: [...outcome(moved), message(moved)],
-      afterStart: [
-        transitionProblem(pledged.manifest, withPledge(pledged.manifest, 2000), started),
-        transitionProblem(pledged.manifest, withPledge(pledged.manifest, 6000), started),
-        transitionProblem(pledged.manifest, withPledge(pledged.manifest, 2000), new Date(now).toISOString()),
-        transitionProblem(pledged.manifest, later, started),
-      ],
+      byMaintainer: [...outcome(byMaintainer), message(byMaintainer)],
+      lowerAfterStart: [...outcome(lowerAfterStart), message(lowerAfterStart)],
+      raised: [raised.status, final.revision, pledgeOf(final.manifest), reasons.map((row) => row.reason)],
+      administratorMove: transitionProblem(running.manifest, withOpportunity(running.manifest, { deadlineAt: new Date(now + 2 * dayMs).toISOString() }), new Date(now).toISOString()),
       unexpected: world.net.unexpected,
       outboundErrors: area.outboundErrors,
     }, {
@@ -533,12 +553,44 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "18
       created: [201, 1, "paused", { githubId: String(stewardId), basisPoints: 5000 }, "disabled"],
       lowered: [200, { presentation: [], executable: [], financial: ["reward"] }, 2, { githubId: String(stewardId), basisPoints: 3000 }],
       moved: [422, "financial_change_restricted", "Only the founder's pledge of an external prize changes through owner self-service"],
-      afterStart: [
-        "The founder's pledge cannot be lowered once the event has started",
-        undefined,
-        undefined,
-        "An external prize keeps its event start, deadline, founder and the founder's pledge",
-      ],
+      byMaintainer: [422, "financial_change_restricted", "Only the founder changes the founder's pledge"],
+      lowerAfterStart: [422, "financial_change_restricted", "The founder's pledge cannot be lowered once the event has started"],
+      raised: [200, 4, { githubId: String(stewardId), basisPoints: 6000 }, ["Owner update by @member-41: founder's pledge published; applies at once."]],
+      administratorMove: "An external prize keeps its event start, deadline, founder and the founder's pledge",
+      unexpected: [],
+      outboundErrors: [],
+    })
+  })
+})
+
+layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect('An owner opts in to evaluation runs and out again, each a boolean published at once as presentation, and a project created with the setting starts without it (spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => effect {
+    const area = try Area
+    const world = try World
+    const steward = try member(stewardId)
+    const tool = try listed("evaluation-tool", "tool", primaryId)
+    const id = tool.id
+    const created = try area.request("/api/v1/projects", { json: { manifest: withSlopbot(manifest(tool), { evaluationRuns: true }) }, as: steward })
+    const fresh = try stored(id)
+    const refused: Array<ReadonlyArray<unknown>> = []
+    for (const evaluationRuns of ["true", 1, null, {}]) refused.push(refusedNaming(try revise(steward, id, { manifest: withSlopbot(fresh.manifest, { evaluationRuns }), expectedRevision: 1 }), "evaluationRuns"))
+    const on = try revise(steward, id, { manifest: withSlopbot(fresh.manifest, { evaluationRuns: true }), expectedRevision: 1 })
+    const afterOn = try stored(id)
+    const off = try revise(steward, id, { manifest: withSlopbot(afterOn.manifest, { evaluationRuns: false }), expectedRevision: 2 })
+    const afterOff = try stored(id)
+    const changes = { presentation: ["slopbot"], executable: [], financial: [] }
+    try same({
+      created: [created.status, fresh.revision, field(fresh.manifest, "slopbot")],
+      refused,
+      on: [on.status, field(on.body, "changes"), afterOn.revision, field(afterOn.manifest, "slopbot")],
+      off: [off.status, field(off.body, "changes"), afterOff.revision, field(afterOff.manifest, "slopbot")],
+      unexpected: world.net.unexpected,
+      outboundErrors: area.outboundErrors,
+    }, {
+      created: [201, 1, undefined],
+      refused: Array.from({ length: 4 }, () => [422, "invalid_manifest", true]),
+      on: [200, changes, 2, { evaluationRuns: true }],
+      off: [200, changes, 3, { evaluationRuns: false }],
       unexpected: [],
       outboundErrors: [],
     })

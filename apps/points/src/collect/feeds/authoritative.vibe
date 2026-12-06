@@ -6,7 +6,7 @@ export const feedTimeoutMs = 30_000
 export const feedLimitBytes = 8 * 1024 * 1024
 const feedRetryDelaysVariable = "SLOP_VALUE_FEED_RETRY_DELAYS_MS"
 
-export error ValueFeedUnavailable { feed: string; reason: string }
+export error ValueFeedUnavailable { feed: string; reason: string; status?: number }
 export error FeedRefused { feed: string; reason: string }
 
 export interface FeedRead {
@@ -37,7 +37,7 @@ effect function answered(read: FeedRead) {
   const response = provideService(client.execute(request), FetchHttpClient.RequestInit, { redirect: "manual", cache: "no-store" }) catch effect () => {
     throw new ValueFeedUnavailable({ feed: read.feed, reason: "the feed could not be reached" })
   }
-  if (outage(response.status, read.notFoundIsOutage)) throw new ValueFeedUnavailable({ feed: read.feed, reason: `HTTP ${response.status}` })
+  if (outage(response.status, read.notFoundIsOutage)) throw new ValueFeedUnavailable({ feed: read.feed, reason: `HTTP ${response.status}`, status: response.status })
   if (response.status !== 200) throw new FeedRefused({ feed: read.feed, reason: read.unavailable })
   const bytes = boundedBytes(response, feedLimitBytes, read.feed) catch effect (error) => {
     if (error._tag === "BodyTooLarge") throw new FeedRefused({ feed: read.feed, reason: read.oversized })

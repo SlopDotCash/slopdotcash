@@ -26,6 +26,8 @@ const settings = named("heading", "Settings", { level: 1 });
 const publish = named("button", "Publish changes");
 const closure = named("checkbox", "Slopbot may close Slop-skill PRs · authors can appeal");
 const readyLabel = named("checkbox", "Label pull requests that are ready to merge");
+const evaluationRuns = named("checkbox", "Accept evaluation runs · Slopbot labels them slopbot:evaluation");
+const seasons = named("checkbox", "Take part in seasons");
 const field = (label: string): Target => ({ label });
 const text = (value: string, exact = false): Target => ({ text: value, exact });
 const within = (outer: Target, inner: Target): Target => ({ ...inner, within: outer });
@@ -323,6 +325,23 @@ describe("Maintain a live project with current GitHub authority", () => {
     expect(parsed((await lastRevision(id))?.slopbot)).toMatchObject({ readyLabel: { enabled: false, approvals: 2, maxChangedLines: 400, maxChangedFiles: 20 } });
   });
 
+  // spec/points/seasons.md, "A project takes part in seasons only when its saved setting is exactly yes"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"
+  it("the seasons opt-in starts off and only the owner's yes is published", async () => {
+    await site.allow(refusedLoads);
+    const fullName = await repository(users.sam, "seasons");
+    const id = await createProject(users.sam, fullName, "Seasons");
+    await shown(seasons).toMatchObject({ checked: false });
+    await site.click(seasons);
+    await publishRevision(id, 2);
+    expect(parsed((await lastRevision(id))?.slopbot)).toMatchObject({ seasons: true });
+
+    await manage(id);
+    await shown(seasons).toMatchObject({ checked: true });
+    await site.click(seasons);
+    await publishRevision(id, 3);
+    expect((parsed((await lastRevision(id))?.slopbot) as { readonly seasons?: boolean } | null)?.seasons).toBeUndefined();
+  });
+
   // spec/backend/projects.md, "Automatic-closure consent changes only by an owner revision or an administrator exception"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"
   it("one Publish carries consent and headline as revision", async () => {
     await site.allow(refusedLoads);
@@ -361,6 +380,27 @@ describe("Maintain a live project with current GitHub authority", () => {
     await shown(publish).toMatchObject({ disabled: false });
     await publishRevision(id, 5);
     expect(await lastRevision(id)).toMatchObject({ headline: "A draft from the older revision." });
+  });
+
+  // spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"; spec/backend/evaluationOptIn.md, "The settings control shows only the saved Yes and saves the owner's choice"
+  it("the owner opts in to evaluation runs and out again,", async () => {
+    await site.allow(refusedLoads);
+    const fullName = await repository(users.sam, "evaluated");
+    const id = await createProject(users.sam, fullName, "Evaluated");
+    const accepts = async () => (parsed((await site.fetch("GET", `/api/v1/projects/${encodeURIComponent(id)}`)).body) as { readonly project: { readonly slopbot?: { readonly evaluationRuns?: boolean } } }).project.slopbot?.evaluationRuns;
+    await shown(evaluationRuns).toMatchObject({ checked: false });
+    expect(await accepts()).toBeUndefined();
+    await site.click(evaluationRuns);
+    await publishRevision(id, 2);
+    expect(parsed((await lastRevision(id))?.slopbot)).toMatchObject({ evaluationRuns: true });
+    expect(await accepts()).toBe(true);
+
+    await manage(id);
+    await shown(evaluationRuns).toMatchObject({ checked: true });
+    await site.click(evaluationRuns);
+    await publishRevision(id, 3);
+    expect(parsed((await lastRevision(id))?.slopbot)).toMatchObject({ evaluationRuns: false });
+    expect(await accepts()).toBe(false);
   });
 
   // spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/projects.md, "A current repository administrator moves the integration branch with a committed declaration"

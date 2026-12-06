@@ -1,4 +1,4 @@
-// spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/backend/projects.md, "An honor-system promise is the owner's opt-in on a positive monthly pool and changes no amount or payment"; spec/backend/projects.md, "Automatic-closure consent changes only by an owner revision or an administrator exception"; spec/frontend/readyLabelForm.md, "The control starts off with the defaults when nothing is saved, saves only bounded settings while on, and keeps the owner's numbers when turned off"; spec/backend/readyLabelSettings.md, "Ready-label settings are bounded, off when absent or disabled, and only add protected paths"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/closureConsent.md, "A saved edit records an explicit No only after an explicit Yes"; spec/frontend/projectDrafts.md, "Each saved setup draft has a strictly greater revision than the record it replaces"; spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"; spec/backend/projects.md, "The maintainer share is an owner setting whose history only the server writes"; spec/backend/projects.md, "A current repository administrator moves the integration branch with a committed declaration"; spec/backend/submissionFeeSettings.md, "Submission fee settings are exact, bounded and off unless enabled with a valid amount"
+// spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/backend/evaluationOptIn.md, "The settings control shows only the saved Yes and saves the owner's choice"; spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/backend/projects.md, "An honor-system promise is the owner's opt-in on a positive monthly pool and changes no amount or payment"; spec/backend/projects.md, "Automatic-closure consent changes only by an owner revision or an administrator exception"; spec/frontend/readyLabelForm.md, "The control starts off with the defaults when nothing is saved, saves only bounded settings while on, and keeps the owner's numbers when turned off"; spec/backend/readyLabelSettings.md, "Ready-label settings are bounded, off when absent or disabled, and only add protected paths"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/closureConsent.md, "A saved edit records an explicit No only after an explicit Yes"; spec/frontend/projectDrafts.md, "Each saved setup draft has a strictly greater revision than the record it replaces"; spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"; spec/backend/projects.md, "The maintainer share is an owner setting whose history only the server writes"; spec/backend/projects.md, "A current repository administrator moves the integration branch with a committed declaration"; spec/backend/submissionFeeSettings.md, "Submission fee settings are exact, bounded and off unless enabled with a valid amount"
 import { classified, type RevisionChanges } from "@repo/backend/revisionChanges";
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
 import { isChain } from "@repo/settlement/kernels/networks";
@@ -21,11 +21,11 @@ import { initialReadyDraft, nextReadyLabel, type ReadyField, readyErrors, readyF
 
 export type Json = Readonly<Record<string, unknown>>;
 
-export type UpdateField = "image" | "automaticClosure" | ReadyField | "submissionFee" | "submissionFeeAmount" | "standingDeposits" | "wantedIssues" | "reportDeposit" | "intakeCap" | "catchingUp" | "headline" | "goal" | "website" | "x" | "criteria" | SkillRuleField | "fundingMode" | "network" | "assetKind" | "tokenAddress" | "tokenSymbol" | "monthlyAmount" | "honorSystem" | "maintainerShare" | "repositories";
+export type UpdateField = "image" | "automaticClosure" | "evaluationRuns" | ReadyField | "submissionFee" | "submissionFeeAmount" | "standingDeposits" | "wantedIssues" | "seasons" | "reportDeposit" | "intakeCap" | "catchingUp" | "headline" | "goal" | "website" | "x" | "criteria" | SkillRuleField | "fundingMode" | "network" | "assetKind" | "tokenAddress" | "tokenSymbol" | "monthlyAmount" | "honorSystem" | "maintainerShare" | "repositories";
 
 export type UpdateDraft = Readonly<Record<UpdateField, string>>;
 
-export const updateFields: ReadonlyArray<UpdateField> = ["image", "automaticClosure", ...readyFields, "submissionFee", "submissionFeeAmount", "standingDeposits", "wantedIssues", "reportDeposit", "intakeCap", "catchingUp", "headline", "goal", "website", "x", "criteria", ...skillRuleFields, "fundingMode", "network", "assetKind", "tokenAddress", "tokenSymbol", "monthlyAmount", "honorSystem", "maintainerShare", "repositories"];
+export const updateFields: ReadonlyArray<UpdateField> = ["image", "automaticClosure", "evaluationRuns", ...readyFields, "submissionFee", "submissionFeeAmount", "standingDeposits", "wantedIssues", "seasons", "reportDeposit", "intakeCap", "catchingUp", "headline", "goal", "website", "x", "criteria", ...skillRuleFields, "fundingMode", "network", "assetKind", "tokenAddress", "tokenSymbol", "monthlyAmount", "honorSystem", "maintainerShare", "repositories"];
 
 export interface Edit {
   readonly fields: Partial<UpdateDraft> | null;
@@ -38,7 +38,7 @@ export interface Managed {
   readonly manifest: ManagedManifest;
 }
 
-export type ChangeField = "vault" | "slopbot" | "readyLabel" | "intakeCap" | "catchUp" | "submissionFee" | "standingDeposits" | "wantedIssues" | "reportDeposit" | "image" | "integrationBranch" | "repositories" | "headline" | "description" | "website" | "x" | "approvedScope" | SkillRuleField | "monthly" | "honorSystem" | "maintainerShare";
+export type ChangeField = "vault" | "slopbot" | "evaluationRuns" | "readyLabel" | "intakeCap" | "catchUp" | "submissionFee" | "standingDeposits" | "wantedIssues" | "seasons" | "reportDeposit" | "image" | "integrationBranch" | "repositories" | "headline" | "description" | "website" | "x" | "approvedScope" | SkillRuleField | "monthly" | "honorSystem" | "maintainerShare";
 
 export interface BranchRequest {
   readonly integrationBranch: IntegrationBranchChoice;
@@ -224,9 +224,16 @@ export function isAssetFixed(manifest: ManagedManifest): boolean {
   return reward.kind === "monthly-pool" && (reward.fundingState === "committed" || reward.paymentMode === "enabled" || positive(reward.committedMinor) || (manifest.escrow?.deployments.length ?? 0) > 0);
 }
 
-function priorConsent(slopbot: unknown): SavedConsent {
-  const saved = recordOf(slopbot).automaticClosure;
+function savedChoice(saved: unknown): SavedConsent {
   return saved === undefined ? "Absent" : saved === true ? "Enabled" : "Disabled";
+}
+
+function priorConsent(slopbot: unknown): SavedConsent {
+  return savedChoice(recordOf(slopbot).automaticClosure);
+}
+
+function priorEvaluation(slopbot: unknown): SavedConsent {
+  return savedChoice(recordOf(slopbot).evaluationRuns);
 }
 
 function assetKindOf(kind: string | undefined): RewardAssetKind {
@@ -353,11 +360,13 @@ export function initialDraft(manifest: ManagedManifest, now: Date = new Date()):
     ...rules,
     image: manifest.image ?? "",
     automaticClosure: String(checkedOnLoad(priorConsent(manifest.slopbot))),
+    evaluationRuns: String(checkedOnLoad(priorEvaluation(manifest.slopbot))),
     ...initialReadyDraft(savedReadySettings(manifest)),
     submissionFee: String(fee?.enabled === true),
     submissionFeeAmount: feeText(typeof fee?.amountMinor === "string" ? fee.amountMinor : String(defaultMinor)),
     standingDeposits: String(fee?.standingDeposits !== false),
     wantedIssues: String(manifest.slopbot?.wantedIssues === true),
+    seasons: String(manifest.slopbot?.seasons === true),
     reportDeposit: String(reportDepositOn(manifest)),
     intakeCap: manifest.slopbot?.intakeCap === undefined ? "" : String(manifest.slopbot.intakeCap),
     catchingUp: String(catchUpEnd(manifest, now) !== null),
@@ -475,6 +484,7 @@ function fundingFields({ managed: { raw, manifest }, value, funding: { choice, a
 
 function slopbotOf(raw: Json, manifest: ManagedManifest, value: UpdateDraft, entries: Entries, now: Date): Json {
   const saved = savedEdit(priorConsent(raw.slopbot), value.automaticClosure === "true");
+  const evaluation = savedEdit(priorEvaluation(raw.slopbot), value.evaluationRuns === "true");
   const readyLabel = nextReadyLabel(value, savedReadySettings(manifest));
   const runningCatchUp = catchUpEnd(manifest, now);
   const nextCatchUpUntil =
@@ -486,12 +496,14 @@ function slopbotOf(raw: Json, manifest: ManagedManifest, value: UpdateDraft, ent
   const rawSlopbot = recordOf(raw.slopbot);
   const slopbot = {
     ...(saved === "Absent" ? {} : { automaticClosure: consents(saved) }),
+    ...(evaluation === "Absent" ? {} : { evaluationRuns: consents(evaluation) }),
     ...(readyLabel ? { readyLabel } : {}),
     ...(entries.cap > 0 ? { intakeCap: entries.cap } : {}),
     ...(nextCatchUpUntil !== undefined ? { catchUpUntil: nextCatchUpUntil } : {}),
     ...(rawSlopbot.catchUpHistory !== undefined ? { catchUpHistory: rawSlopbot.catchUpHistory } : {}),
     ...(entries.fee ? { submissionFee: entries.fee } : {}),
     ...(value.wantedIssues === "true" ? { wantedIssues: true } : {}),
+    ...(value.seasons === "true" ? { seasons: true } : {}),
   };
   return { slopbot: Object.keys(slopbot).length === 0 ? undefined : slopbot };
 }
@@ -526,12 +538,14 @@ const settingFields: Readonly<Partial<Record<ChangeField, SettingField>>> = {
   monthly: "MonthlyField",
   maintainerShare: "MaintainerShareField",
   slopbot: "SlopbotField",
+  evaluationRuns: "SlopbotField",
   readyLabel: "SlopbotField",
   intakeCap: "SlopbotField",
   catchUp: "SlopbotField",
   submissionFee: "SlopbotField",
   standingDeposits: "SlopbotField",
   wantedIssues: "SlopbotField",
+  seasons: "SlopbotField",
   reportDeposit: "ReportDepositField",
   image: "ImageField",
   headline: "HeadlineField",
@@ -579,7 +593,9 @@ function rowsOf({ managed: { raw, manifest }, funding: { choice, amount }, bount
   const enabled = (vault: unknown) => (vault ? "Enabled" : "Not enabled");
   const promised = (reward: unknown) => (recordOf(reward).honorSystem === true ? "On" : "Off");
   const allowed = (slopbot: unknown) => (recordOf(slopbot).automaticClosure === true ? "Allowed" : "Not allowed");
+  const evaluated = (slopbot: unknown) => (recordOf(slopbot).evaluationRuns === true ? "Accepted" : "Not accepted");
   const wanted = (slopbot: unknown) => (recordOf(slopbot).wantedIssues === true ? `On: ${wantedLabelName}` : "Off");
+  const seasons = (slopbot: unknown) => (recordOf(slopbot).seasons === true ? "Taking part" : "Not taking part");
   const standing = (slopbot: unknown) => (standingDepositsAccepted(slopbot) ? "Accepted" : "Refused");
   const deposit = (project: unknown) => (reportDepositOn(project) ? "On" : "Off");
   const integrationBranch = primary?.integrationBranch ?? "";
@@ -607,12 +623,14 @@ function rowsOf({ managed: { raw, manifest }, funding: { choice, amount }, bount
   const rows: ReadonlyArray<ChangeRow> = [
     { field: "vault", label: "Vault setup", current: enabled(raw.escrow), proposed: enabled(next.escrow) },
     { field: "slopbot", label: "Auto-close", current: allowed(raw.slopbot), proposed: allowed(next.slopbot) },
+    { field: "evaluationRuns", label: "Evaluation runs", current: evaluated(raw.slopbot), proposed: evaluated(next.slopbot) },
     { field: "readyLabel", label: "Slopbot ready label", current: readySummary(raw), proposed: readySummary(next) },
     { field: "intakeCap", label: "Pause new contributors", current: capSummary(raw.slopbot), proposed: capSummary(next.slopbot) },
     { field: "catchUp", label: "Catching up on reviews", current: catchUpSummary(raw.slopbot, nowMs), proposed: catchUpSummary(next.slopbot, nowMs) },
     { field: "submissionFee", label: "Submission fee", current: feeSummary(raw.slopbot), proposed: feeSummary(next.slopbot) },
     { field: "standingDeposits", label: "Standing deposits", current: standing(raw.slopbot), proposed: standing(next.slopbot) },
     { field: "wantedIssues", label: "Wanted issues", current: wanted(raw.slopbot), proposed: wanted(next.slopbot) },
+    { field: "seasons", label: "Seasons", current: seasons(raw.slopbot), proposed: seasons(next.slopbot) },
     { field: "reportDeposit", label: "Report deposit", current: deposit(raw), proposed: deposit(next) },
     { field: "image", label: "Project image", current: text(raw.image), proposed: text(next.image) },
     { field: "integrationBranch", label: "Integration branch", current: integrationBranch, proposed: branch?.name ?? integrationBranch },

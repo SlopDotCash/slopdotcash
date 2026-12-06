@@ -14,6 +14,7 @@ Slopbot review remains free.
 - [Review and provider recovery](./review.md)
 - [Submission fee gate](./submissionFeeGate.md)
 - [The slopbot:ready label](./readyLabel.md)
+- [The slopbot:evaluation label](./evaluationLabel.md)
 - [Review claims and late-worker fencing](./reviewLease.md)
 - [Provider budget blocks](./budgetBlocks.md)
 - [Spending milestones and provider notices](./spendAlerts.md)
