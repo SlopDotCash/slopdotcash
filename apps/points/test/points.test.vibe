@@ -1503,8 +1503,8 @@ import { seededGithub, slopbotFake } from fakes
       const optedInDigest = try sha256Hex(JSON.stringify(wasOptedIn))
       const recorded = { reason: "Owner decision", createdAt: "2026-12-02T00:00:00.000Z", projectId: "slop" }
       const first = { ...recorded, revision: 1, manifest: current, manifestSha256: digest }
-      net.reply(url, { status: 404 }, { status: 404 }, { json: { evaluations: [], nextCursor: null } })
-      net.reply(list, { json: { schemaVersion: "1", projects: [current], restrictions: [] } }, { json: { schemaVersion: "1", projects: [current], restrictions: [] } })
+      net.reply(url, { status: 404 }, { status: 404 }, { json: { evaluations: [], nextCursor: null } }, { status: 404 })
+      net.reply(list, { json: { schemaVersion: "1", projects: [current], restrictions: [] } }, { json: { schemaVersion: "1", projects: [current], restrictions: [] } }, { status: 503 })
       net.reply(revisions,
         { json: { schemaVersion: "1", revisions: [first] } },
         { json: { schemaVersion: "1", revisions: [{ ...first, manifest: wasOptedIn, manifestSha256: optedInDigest }, { ...first, revision: 2 }] } })
@@ -1514,11 +1514,13 @@ import { seededGithub, slopbotFake } from fakes
       const closedContext = { mergedAt: null, closedAt: "2026-12-02T01:00:00Z", updatedAt: "2026-12-03T01:00:00Z" }
       const historical = try evaluationExclusions(empty, [{ ...closedContext, closedAt: "2026-11-30T23:00:00Z" }], origin)
       const closedOnly = try evaluationExclusions(empty, [closedContext], origin)
+      const registryUnavailable = try Effect.flip(evaluationPulls(undefined, origin))
       try Effect.try(() => {
         assert.deepEqual(beforeOptIn, [])
         assert.equal(afterOptOut._tag, "ValueFeedUnavailable")
         assert.equal(historical, undefined)
         assert.deepEqual(closedOnly, [])
+        assert.equal(registryUnavailable._tag === "ValueFeedUnavailable" ? registryUnavailable.status : undefined, 404)
         assert.deepEqual(net.unexpected, [])
       })
     }

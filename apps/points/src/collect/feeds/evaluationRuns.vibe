@@ -20,7 +20,9 @@ export effect function evaluationPulls(timeoutMs = feedTimeoutMs, origin = defau
     if (cursor !== null) url.search = `?cursor=${encodeURIComponent(cursor)}`
     const body = feedJson({ feed: evaluationFeed, url: url.href, unavailable: "The evaluation pull request feed is unavailable", oversized: "The evaluation pull request feed exceeds its bound", notFoundIsOutage: true, timeoutMs }) catch effect (error) => {
       if (page !== 0 || !(error instanceof ValueFeedUnavailable) || error.status !== 404) throw error
-      const history = try consistentRegistry(origin, { fresh: true })
+      const history = consistentRegistry(origin, { fresh: true }) catch effect () => {
+        throw error
+      }
       if (history.revisions.some(({ manifest }) => optedIn(manifest.slopbot))) throw error
       return { evaluations: [], nextCursor: null }
     }
