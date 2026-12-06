@@ -33,7 +33,12 @@ export function withoutWhitespace(text: string): string {
 
 /** @throws {never} */
 export function isGitLfsPointer(bytes: Uint8Array): boolean {
-  return new TextDecoder().decode(bytes.subarray(0, 80)).startsWith("version https://git-lfs.github.com/spec/");
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return !text.includes("\0") && /^version https:\/\/git-lfs\.github\.com\/spec\/v1\r?\n/u.test(text);
+  } catch {
+    return false;
+  }
 }
 
 function canonicalJson(value: unknown): string {
