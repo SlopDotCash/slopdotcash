@@ -164,9 +164,9 @@ export function publishedSolanaWay(terms: FeeTerms, stableMinor: string): Solana
     solana === undefined
     || !solana.switchedOn
     || solana.programId === null
-    || !solanaAddressPattern.test(solana.programId)
-    || !solanaAddressPattern.test(solana.token)
-    || !solanaAddressPattern.test(solana.keptTo)
+    || !isAddress(solana.programId)
+    || !isAddress(solana.token)
+    || !isAddress(solana.keptTo)
     || !validStableFee(stableMinor)
   ) return null;
   return {
