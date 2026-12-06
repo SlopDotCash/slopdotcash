@@ -76,7 +76,7 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
   const view = viewOf(bytes);
   let offset = 8;
   let width = 0;
-  let hasIdat = false;
+  let idatBytes = 0;
   while (offset + 8 <= bytes.length) {
     const length = view.getUint32(offset);
     const type = ascii(bytes, offset + 4, offset + 8);
@@ -84,7 +84,18 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
     const dataEnd = dataStart + length;
     const chunkEnd = dataEnd + 4;
     if (!Number.isSafeInteger(chunkEnd) || chunkEnd > bytes.length) {
-      return !complete && type === "IDAT" && width > 0 && bytes.length - dataStart >= 256 ? image : null;
+      if (
+        complete ||
+        width === 0 ||
+        length > 0x7fffffff ||
+        type === "IHDR" ||
+        (type === "IEND" && length !== 0) ||
+        !/^[A-Za-z]{4}$/.test(type)
+      ) {
+        return null;
+      }
+      const availableIdat = type === "IDAT" ? Math.min(length, bytes.length - dataStart) : 0;
+      return idatBytes + availableIdat >= 256 ? image : null;
     }
     if (view.getUint32(dataEnd) !== crc32(bytes.subarray(offset + 4, dataEnd))) return null;
     if (offset === 8) {
@@ -103,13 +114,13 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
     } else if (type === "IHDR") {
       return null;
     } else if (type === "IDAT") {
-      if (length > 0) hasIdat = true;
+      if (length > 0) idatBytes += length;
     } else if (type === "IEND") {
-      return length === 0 && hasIdat && chunkEnd === bytes.length ? image : null;
+      return length === 0 && idatBytes > 0 && chunkEnd === bytes.length ? image : null;
     }
     offset = chunkEnd;
   }
-  return !complete && hasIdat ? image : null;
+  return !complete && idatBytes >= 256 ? image : null;
 }
 
 function jpegMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
