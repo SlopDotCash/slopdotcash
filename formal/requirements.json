@@ -1274,6 +1274,12 @@
           "rules": [
             "Story: Record every finalized deposit of an ordinary Solana vault once"
           ]
+        },
+        {
+          "spec": "spec/settlement/treasuryPools.md",
+          "rules": [
+            "Story: Fund sponsored pools from the treasury under seven rules"
+          ]
         }
       ],
       "status": "source-preserved-domain-mapped",
@@ -2352,6 +2358,12 @@
           "spec": "spec/backend/tangledLink.md",
           "rules": [
             "Story: Link a Tangled account to a member"
+          ]
+        },
+        {
+          "spec": "spec/settlement/treasuryPools.md",
+          "rules": [
+            "Story: Fund sponsored pools from the treasury under seven rules"
           ]
         }
       ],
