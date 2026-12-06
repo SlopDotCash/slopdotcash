@@ -18,9 +18,10 @@ import { reservedAwardsRoute } from "../src/client/operator.vibe"
 import { DisclosuresRefused } from "../src/directTransfers/disclosures.vibe"
 import { ReservedAwardFeedRoutes, type ReservedAwardFeedVars, remindReservedAwards, reservedAwardFeedAccess } from "../src/operator/reservedAwards.vibe"
 import { disclosures } from "../src/programs/disclosures.vibe"
+import { ContributorEarningsLive } from "../src/public/account.vibe"
 import { PoolMonthFundingLive } from "../src/public/monthFunding.vibe"
 import { publicRoutes } from "../src/public/routes.vibe"
-import { PoolMonthFunding } from "@repo/ports/settlement"
+import { ContributorEarnings, PoolMonthFunding } from "@repo/ports/settlement"
 
 const now = Date.parse("2026-11-17T12:00:00.000Z")
 const vault = `0x${"a".repeat(40)}`
@@ -502,6 +503,23 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
       ["eliza", { ...month, freeNow: [0, 0, 7], monthStartRead: true, freeAtStart: [0, 0, 7] }],
       ["unvaulted", { ...month, freeNow: zero, monthStartRead: false, freeAtStart: zero }],
     ])
+    const portEarnings = effect {
+      provide Layer.provide(ContributorEarningsLive, Layer.mergeAll(d1(site.reads), FetchHttpClient.layer, webCrypto)) {
+        return try (try ContributorEarnings).of("101")
+      }
+    }
+    const earningsAccount = try portEarnings
+    try same(
+      [earningsAccount.githubUserId, [...earningsAccount.payments].sort((left, right) => left.id.localeCompare(right.id)).map((payment) => [payment.id, payment.state, payment.deliveryState, payment.netBase]), earningsAccount.balances],
+      [
+        "101",
+        [["o1", "paid", "paid", "980000"], ["o3", "reserved", "needs_wallet", "490000"], ["o4", "paid", "paid", "980000"]],
+        [
+          { chain: "base", network: "base-mainnet", assetAddress: usdc, assetDecimals: 6, netBase: "490000" },
+          { chain: "base", network: "base-sepolia", assetAddress: sepoliaUsdc, assetDecimals: 6, netBase: "0" },
+        ],
+      ],
+    )
     const otherPublicReads = [
       ["PUT", "/api/v1/payments/received"],
       ["POST", "/api/v1/payments/vault-payments"],

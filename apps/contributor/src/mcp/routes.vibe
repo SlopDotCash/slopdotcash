@@ -1,0 +1,239 @@
+// spec/contributor/mcpServer.md, "Only POST JSON requests reach the MCP server and every response is uncached"; spec/contributor/mcpServer.md, "Public tools read only public data and check_earnings requires an authenticated contributor"; spec/contributor/mcpServer.md, "Project skill and discovery reads through MCP obey the exact publication gate"
+import { DeploymentTier, deploymentOrigins, localDevelopmentOrigin } from "@repo/platform/config"
+import { Bearers, Caller, answered, json, requestBytes } from "@repo/platform/http"
+import { ContributorEarnings } from "@repo/ports/settlement"
+import { type McpAuthHeader, type McpCachePolicy, type McpCallerAuth, type McpHttpMethod, type McpMediaType, mcpCachePolicy, mcpTransport, mcpTransportStatus, resolveCallerAuth, toolDecision } from "../../gen/contributor__mcpServer.effect.vibe"
+import { discoveryData, projectSkillRead } from "../publication/routes.vibe"
+import { EmptyToolArgs, GetProjectSkillArgs, InitializeParams, type JsonRpcId, JsonRpcRequest, ToolsCallParams, formatEarningsReport, isProjectSlug, jsonRpcErrors, mcpBodyLimitBytes, mcpInstructions, mcpPath, mcpServerInfo, mcpTools, negotiateProtocolVersion, parseToolName } from "./protocol.ts"
+
+const bearerPattern = /^bearer (\S+)$/iu
+const bearerChallenge = 'Bearer realm="slop.cash"'
+const invalidTokenChallenge = 'Bearer realm="slop.cash", error="invalid_token"'
+const mcpBaseHeaders = {
+  "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+  "referrer-policy": "no-referrer",
+  "strict-transport-security": "max-age=31536000; includeSubDomains",
+  "x-content-type-options": "nosniff",
+} as const
+
+type ResolvedCaller =
+  | { readonly auth: "AuthBearer" | "AuthSession"; readonly githubId: string; readonly login: string }
+  | { readonly auth: "AuthNone" | "AuthInvalidBearer" }
+
+function cacheHeaderOf(policy: McpCachePolicy): string {
+  return policy === "McpPrivateNoStore" ? "private, no-store" : "no-store"
+}
+
+function mcpHeaders(policy: McpCachePolicy, extra: Readonly<Record<string, string>> = {}): Readonly<Record<string, string>> {
+  return { ...mcpBaseHeaders, "cache-control": cacheHeaderOf(policy), ...extra }
+}
+
+function rpcResult(id: JsonRpcId | null, result: unknown, policy: McpCachePolicy) {
+  return json({ jsonrpc: "2.0", id, result }, 200, mcpHeaders(policy))
+}
+
+function rpcError(id: JsonRpcId | null, code: number, message: string, status: number, policy: McpCachePolicy, extra: Readonly<Record<string, string>> = {}) {
+  return json({ jsonrpc: "2.0", id, error: { code, message } }, status, mcpHeaders(policy, extra))
+}
+
+function mediaOf(request: HttpServerRequest.HttpServerRequest): McpMediaType {
+  const raw = (request.headers["content-type"] ?? "").split(";")[0]?.trim().toLowerCase() ?? ""
+  return raw === "application/json" ? "McpJson" : "McpOtherMedia"
+}
+
+function methodOf(method: string): McpHttpMethod {
+  return method === "POST" ? "McpPost" : "McpOtherMethod"
+}
+
+function isJsonObject(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+effect function resolveMcpCaller(request: HttpServerRequest.HttpServerRequest) {
+  const authorization = request.headers.authorization
+  if (authorization !== undefined) {
+    const token = bearerPattern.exec(authorization)?.[1]
+    if (token === undefined) {
+      const auth = resolveCallerAuth("InvalidBearer", "NoCookieSession")
+      return { auth: auth === "AuthInvalidBearer" ? "AuthInvalidBearer" : "AuthNone" } satisfies ResolvedCaller
+    }
+    const bearers = try Effect.serviceOption(Bearers)
+    if (Option.isNone(bearers)) return { auth: "AuthInvalidBearer" } satisfies ResolvedCaller
+    const verified = bearers.value.verify(Redacted.make(token)) catch () => undefined
+    if (verified === undefined) {
+      const auth = resolveCallerAuth("InvalidBearer", "NoCookieSession")
+      return { auth: auth === "AuthInvalidBearer" ? "AuthInvalidBearer" : "AuthNone" } satisfies ResolvedCaller
+    }
+    const auth: McpAuthHeader = "ValidBearer"
+    const resolved = resolveCallerAuth(auth, "NoCookieSession")
+    if (resolved === "AuthBearer") return { auth: "AuthBearer", githubId: verified.githubId, login: verified.login } satisfies ResolvedCaller
+    return { auth: "AuthInvalidBearer" } satisfies ResolvedCaller
+  }
+  const actor = (try Caller).current({ walletSignIn: true }) catch () => undefined
+  if (actor === undefined) return { auth: "AuthNone" } satisfies ResolvedCaller
+  const resolved = resolveCallerAuth("NoAuthHeader", "ValidCookieSession")
+  if (resolved === "AuthSession") return { auth: "AuthSession", githubId: actor.githubId, login: actor.login } satisfies ResolvedCaller
+  return { auth: "AuthNone" } satisfies ResolvedCaller
+}
+
+effect function runFindFundedWork(id: JsonRpcId | null, args: unknown, origin: string, policy: McpCachePolicy) {
+  const valid = Schema.decodeUnknownEffect(EmptyToolArgs)(args, { onExcessProperty: "error" }) catch () => undefined
+  if (valid === undefined) return rpcError(id, jsonRpcErrors.invalidParams, "find_funded_work takes no arguments", 200, policy)
+  const listed = discoveryData(origin) catch effect () => {
+    try Effect.logError("mcp_find_funded_work_unavailable")
+    return undefined
+  }
+  if (listed === undefined) {
+    return rpcResult(id, { isError: true, content: [{ type: "text", text: "Funded project discovery is temporarily unavailable. Try again." }] }, policy)
+  }
+  return rpcResult(id, {
+    content: [{ type: "text", text: JSON.stringify(listed, null, 2) }],
+    structuredContent: listed,
+  }, policy)
+}
+
+effect function runGetProjectSkill(id: JsonRpcId | null, args: unknown, origin: string, policy: McpCachePolicy) {
+  const decoded = Schema.decodeUnknownEffect(GetProjectSkillArgs)(args, { onExcessProperty: "error" }) catch () => undefined
+  if (decoded === undefined || !isProjectSlug(decoded.projectId)) {
+    return rpcError(id, jsonRpcErrors.invalidParams, "get_project_skill requires a valid projectId slug and optional role/client", 200, policy)
+  }
+  const role = decoded.role ?? "contributor"
+  const client = decoded.client ?? "manual"
+  const result = projectSkillRead(decoded.projectId, role, client, origin) catch effect () => {
+    try Effect.logError("mcp_get_project_skill_unavailable", { projectId: decoded.projectId })
+    return undefined
+  }
+  if (result === undefined) {
+    return rpcResult(id, { isError: true, content: [{ type: "text", text: "Project artifacts are unavailable. Try again." }] }, policy)
+  }
+  if (result.kind === "refused") {
+    return rpcResult(id, { isError: true, content: [{ type: "text", text: result.message }] }, policy)
+  }
+  const structured = {
+    projectId: result.projectId,
+    role: result.role,
+    skillUrl: result.skillUrl,
+    installClient: result.installClient,
+    installGuideUrl: result.installGuideUrl,
+    skillMarkdown: result.skillMarkdown,
+    installGuide: result.installGuide,
+  }
+  const combined = `${result.skillMarkdown.trimEnd()}\n\n---\n\n${result.installGuide.trimEnd()}\n`
+  return rpcResult(id, {
+    content: [{ type: "text", text: combined }],
+    structuredContent: structured,
+  }, policy)
+}
+
+effect function runCheckEarnings(id: JsonRpcId | null, args: unknown, githubId: string, policy: McpCachePolicy) {
+  const valid = Schema.decodeUnknownEffect(EmptyToolArgs)(args, { onExcessProperty: "error" }) catch () => undefined
+  if (valid === undefined) return rpcError(id, jsonRpcErrors.invalidParams, "check_earnings takes no arguments", 200, policy)
+  const account = (try ContributorEarnings).of(githubId) catch effect () => {
+    try Effect.logError("mcp_check_earnings_unavailable")
+    return undefined
+  }
+  if (account === undefined) {
+    return rpcResult(id, { isError: true, content: [{ type: "text", text: "Earnings data is temporarily unavailable. Try again." }] }, policy)
+  }
+  const report = formatEarningsReport(account)
+  return rpcResult(id, {
+    content: [{ type: "text", text: JSON.stringify(report, null, 2) }],
+    structuredContent: report,
+  }, policy)
+}
+
+effect function handleToolsCall(id: JsonRpcId | null, params: unknown, request: HttpServerRequest.HttpServerRequest, origin: string) {
+  const parsed = Schema.decodeUnknownEffect(ToolsCallParams)(params, { onExcessProperty: "error" }) catch () => undefined
+  if (parsed === undefined) return rpcError(id, jsonRpcErrors.invalidParams, "Invalid tools/call params", 200, "McpNoStore")
+  const tool = parseToolName(parsed.name)
+  const args = parsed.arguments ?? {}
+  const caller: ResolvedCaller = tool === "CheckEarnings" ? try resolveMcpCaller(request) : { auth: "AuthNone" }
+  const auth: McpCallerAuth = caller.auth
+  const decision = toolDecision(tool, auth)
+  const policy = mcpCachePolicy(decision)
+  switch (decision) {
+    case "RefuseInvalidTool":
+      return rpcError(id, jsonRpcErrors.invalidParams, `Unknown tool: ${parsed.name}`, 200, policy)
+    case "RefuseUnauthenticated": {
+      const challenge = caller.auth === "AuthInvalidBearer" ? invalidTokenChallenge : bearerChallenge
+      return rpcError(id, jsonRpcErrors.unauthenticated, "Authentication required: provide a contributor session cookie or Bearer token to check earnings", 401, policy, { "www-authenticate": challenge })
+    }
+    case "AllowPublic": {
+      if (tool === "FindFundedWork") return try runFindFundedWork(id, args, origin, policy)
+      if (tool === "GetProjectSkill") return try runGetProjectSkill(id, args, origin, policy)
+      return rpcError(id, jsonRpcErrors.invalidParams, `Unknown tool: ${parsed.name}`, 200, policy)
+    }
+    case "AllowAuthenticated": {
+      if (caller.auth === "AuthBearer" || caller.auth === "AuthSession") {
+        return try runCheckEarnings(id, args, caller.githubId, policy)
+      }
+      return rpcError(id, jsonRpcErrors.unauthenticated, "Authentication required", 401, "McpPrivateNoStore", { "www-authenticate": bearerChallenge })
+    }
+    default: {
+      const _exhaustive: never = decision
+      return _exhaustive
+    }
+  }
+}
+
+effect function handleMcp() {
+  const request = try HttpServerRequest.HttpServerRequest
+  const origin = new URL(request.originalUrl).origin
+  const headerOrigin = request.headers.origin
+  const { tier } = try DeploymentTier
+  const trusted = tier === "local" ? localDevelopmentOrigin(origin) : deploymentOrigins(tier).browserOrigins.has(origin)
+  const originAllowed = headerOrigin === undefined || (headerOrigin === origin && trusted)
+  const transport = mcpTransport(methodOf(request.method), mediaOf(request), originAllowed)
+  const status = mcpTransportStatus(transport)
+  switch (transport) {
+    case "McpOriginForbidden":
+      return json({ error: "origin_forbidden" }, status, mcpHeaders("McpNoStore"))
+    case "McpMethodNotAllowed":
+      return json({ error: "method_not_allowed" }, status, mcpHeaders("McpNoStore", { allow: "POST" }))
+    case "McpUnsupportedMediaType":
+      return json({ error: "unsupported_media_type", message: "Content-Type must be application/json" }, status, mcpHeaders("McpNoStore"))
+    case "McpProceed":
+      break
+  }
+  const raw = try requestBytes(mcpBodyLimitBytes)
+  const decoded: unknown = Effect.try(() => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw)) as unknown) catch () => undefined
+  if (decoded === undefined) {
+    return rpcError(null, jsonRpcErrors.parseError, "Parse error", 400, "McpNoStore")
+  }
+  if (!isJsonObject(decoded)) {
+    return rpcError(null, jsonRpcErrors.invalidRequest, "Invalid Request", 400, "McpNoStore")
+  }
+  const envelope = Schema.decodeUnknownEffect(JsonRpcRequest)(decoded, { onExcessProperty: "error" }) catch () => undefined
+  if (envelope === undefined) {
+    return rpcError(null, jsonRpcErrors.invalidRequest, "Invalid Request", 400, "McpNoStore")
+  }
+  if (envelope.id === undefined) {
+    return HttpServerResponse.empty({ status: 202, headers: mcpHeaders("McpNoStore") })
+  }
+  const id = envelope.id ?? null
+  switch (envelope.method) {
+    case "initialize": {
+      const initParams = envelope.params === undefined
+        ? {}
+        : Schema.decodeUnknownEffect(InitializeParams)(envelope.params) catch () => undefined
+      if (initParams === undefined) return rpcError(id, jsonRpcErrors.invalidParams, "Invalid initialize params", 200, "McpNoStore")
+      const protocolVersion = negotiateProtocolVersion(initParams.protocolVersion)
+      return rpcResult(id, {
+        protocolVersion,
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: mcpServerInfo,
+        instructions: mcpInstructions,
+      }, "McpNoStore")
+    }
+    case "ping":
+      return rpcResult(id, {}, "McpNoStore")
+    case "tools/list":
+      return rpcResult(id, { tools: mcpTools }, "McpNoStore")
+    case "tools/call":
+      return try handleToolsCall(id, envelope.params, request, origin)
+    default:
+      return rpcError(id, jsonRpcErrors.methodNotFound, `Method not found: ${envelope.method}`, 200, "McpNoStore")
+  }
+}
+
+export const mcpRoutes = HttpRouter.addAll([HttpRouter.route("*", mcpPath, answered(handleMcp()))])
