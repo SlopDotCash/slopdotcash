@@ -11,7 +11,7 @@ import type { RegistryObservation } from "../gen/slopbot__repositoryScope.ts"
 import { Rejected as RequestRejected, apiStart } from "../gen/slopbot__valueRequests.effect.vibe"
 import { consumeValueRequest } from "../src/value/inference/consumer.vibe"
 import { leaseSources } from "../src/value/requests/leases.vibe"
-import { type Gathered, type Run, abandonUnfinished, claimRequest, dueRequests, pickDue, recordOutcome, resumeParked, startRequest, startRun } from "../src/value/requests/store.vibe"
+import { type Gathered, type Run, abandonUnfinished, claimRequest, dueRequests, pickDue, recordOutcome, releaseUnqueuedClaim, resumeParked, startRequest, startRun } from "../src/value/requests/store.vibe"
 import { Retention } from "../src/value/workUnits/types.vibe"
 import { fileOf, patchOf, scripted as scriptInference, seeded as seededInference, services as inferenceServices } from "./support/inferenceWorker.vibe"
 import { rewriteNext } from "./support/proofsWorker.vibe"
@@ -686,6 +686,34 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       status: 200,
       closed: 404,
       incomplete: [{ repository: "ada/alpha", state: "waiting", outcome: "source-incomplete", reason: "group:carrier-too-large", requests: 2, pulls: 1, dueCounted: true }],
+    })
+  })
+
+  it.effect(`Releasing an unqueued claim after prior expired leases clears unfinished_claims so the pull request remains claimable without NotAState (spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request")`, () => effect {
+    const base = t0 + 600 * 24 * 3600 * 1000
+    clock.set(base)
+    try batch([
+      sql`INSERT OR IGNORE INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at) VALUES (501, 101, 'ada', 'User', ${seededAt}, 1)`,
+      ...requested("release-1", 77, new Date(base - 60_000).toISOString()),
+    ])
+    const first = try claimed(try startRun(), "release-1")
+    clock.set(base + 900_000)
+    const second = try claimed(try startRun(first.run), "release-1")
+    const beforeRelease = try (try D1).all(sql`SELECT state, unfinished_claims FROM slopbot_value_processing WHERE delivery_id = 'release-1'`)
+    const released = try releaseUnqueuedClaim(second.claim)
+    const afterRelease = try (try D1).all(sql`SELECT state, outcome, unfinished_claims, reason FROM slopbot_value_processing WHERE delivery_id = 'release-1'`)
+    clock.set(base + 1_200_000)
+    const reclaimed = try startRequest(try startRun(second.run), "release-1")
+    try same({
+      beforeRelease,
+      released,
+      afterRelease,
+      reclaimedKind: reclaimed.kind,
+    }, {
+      beforeRelease: [{ state: "running", unfinished_claims: 2 }],
+      released: 1,
+      afterRelease: [{ state: "waiting", outcome: "retry", unfinished_claims: 0, reason: "queue-send-failed" }],
+      reclaimedKind: "claimed",
     })
   })
 })

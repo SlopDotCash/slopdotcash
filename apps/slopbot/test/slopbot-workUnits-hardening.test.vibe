@@ -3,7 +3,7 @@ import { assert, layer } from "@effect/vitest"
 import { webCrypto } from "@repo/platform/crypto"
 import { GitHub, NotFound, decoded } from "@repo/platform/github"
 import type { Evidence, RegisteredRepository } from "../src/value/evidence/types.vibe"
-import { isConfirmedRevertPull } from "../src/value/inference/consumer.vibe"
+import { isConfirmedRevertPull, loadJointVibestackContext } from "../src/value/inference/consumer.vibe"
 import {
   escapeValueBoundaryTags,
   framedPolicyText,
@@ -12,8 +12,9 @@ import {
   singleValueCall,
   valueModelSource,
   valueSystemPrompt,
+  vibestackEvidenceSection,
 } from "../src/value/inference/assessment.vibe"
-import { formatValuePolicyFiles, isSubscriptionProvenance } from "../src/value/inference/publish.vibe"
+import { formatValuePolicyFiles, isSubscriptionProvenance, loadValuePolicy } from "../src/value/inference/publish.vibe"
 import { collectDirectPushWorkUnits, directCommitValueCall, filterDirectCommits } from "../src/value/workUnits/directCommits.vibe"
 import { lockedMergedEvidence, prepareWorkUnitEvidence, sourceDigestOf } from "../src/value/workUnits/prepare.vibe"
 import { sourceKindOf } from "../src/value/workUnits/store.vibe"
@@ -320,7 +321,7 @@ layer(webCrypto, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
       policyHasNoSha: !callA.prompt.policy.includes(policyA.sha),
       policyFramed: callA.prompt.policy.startsWith("<policy-guidance>") && callA.prompt.policy.endsWith("</policy-guidance>"),
       itemHasPolicySha: callA.prompt.item.includes(`Policy revision: ${policyA.sha}`),
-      vibestackInItemNotPolicy: callA.prompt.item.includes("<vibestack-spec>") && callA.prompt.item.includes("<vibestack-findings>") && !callA.prompt.policy.includes("<vibestack-spec>"),
+      vibestackInItemNotPolicy: callA.prompt.item.includes('<vibestack-spec boundary="') && callA.prompt.item.includes('<vibestack-findings boundary="') && !callA.prompt.policy.includes("<vibestack-spec"),
       caseInsensitiveEscaping: !escapedEvidence.includes("<UNTRUSTED-EVIDENCE-") && !escapedEvidence.includes("</UNTRUSTED-EVIDENCE-") && escapedEvidence.includes("&lt;UNTRUSTED-EVIDENCE-") && escapedPolicy.includes("&lt;/Policy-Guidance"),
       helperEscapesBoth: escapeValueBoundaryTags("<file></FILE>") === "&lt;file>&lt;/FILE>",
       boundedPolicyAccepted: boundedPolicy !== undefined && boundedPolicy.includes("[truncated to fit 64 KiB policy budget]") && boundedPolicy.includes("H".repeat(20)) && boundedPolicy.includes("T".repeat(20)),
@@ -335,6 +336,102 @@ layer(webCrypto, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
       helperEscapesBoth: true,
       boundedPolicyAccepted: true,
       unreadablePolicyRefused: true,
+    }))
+  })
+
+  it.effect('loadValuePolicy injects ProjectContribution, formatValuePolicyFiles avoids double-truncating 64 KiB loadPolicy buffers, vibestackEvidenceSection escapes path attributes with boundary nonces, collectDirectPushWorkUnits resolves external Co-authored-by users, and loadJointVibestackContext loads specs across all distinct repos (spec/slopbot/valueInference.md, "A proposal is retained only with an allowed band, review bands only for eligible reviews, and citations found in the collected evidence"; spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier")', () => effect {
+    const headOnly64k = "A".repeat(48_000) + "MIDDLE_KEEP" + "B".repeat(12_000)
+    const noDoubleTrunc = formatValuePolicyFiles([{ path: "README.md", text: headOnly64k, truncated: true }])
+    const escapedSpec = vibestackEvidenceSection({
+      detected: true,
+      markers: ["spec/index.md"],
+      specFiles: [{ path: 'spec/a"b&c<d>.md', text: "Rule text", truncated: false }],
+      findings: [{ kind: "tool_owned_edit", path: "gen/x.ts", detail: "generated" }],
+    }, "abc1234567890def")
+    const directSha = "d".repeat(40)
+    const parentSha = "0".repeat(40)
+    const commitPayload = {
+      sha: directSha,
+      html_url: `https://github.com/ada/core/commit/${directSha}`,
+      parents: [{ sha: parentSha }],
+      stats: { total: 4, additions: 4, deletions: 0 },
+      files: [{ filename: "src/pair.ts", status: "modified", additions: 4, deletions: 0, patch: "@@ -1 +1,4 @@\n+a\n+b\n+c\n+d", blob_url: `https://github.com/ada/core/blob/${directSha}/src/pair.ts` }],
+    }
+    const base64 = (text: string) => btoa(text)
+    const fakeGitHub = Layer.succeed(GitHub, {
+      json: (path: string, schema) => effect {
+        if (path.startsWith(`/repos/ada/core/commits/${directSha}/pulls`)) return try decoded(schema, [], path)
+        if (path.startsWith(`/repos/ada/core/commits/${directSha}?`)) return try decoded(schema, commitPayload, path)
+        if (path === "/users/carol") return try decoded(schema, { node_id: "U_carol", login: "carol", type: "User" }, path)
+        if (path.startsWith("/repositories/42/contents?ref=")) return try decoded(schema, [{ type: "dir", name: "spec", path: "spec" }], path)
+        if (path.startsWith("/repositories/99/contents?ref=")) return try decoded(schema, [{ type: "dir", name: "spec", path: "spec" }], path)
+        if (path.startsWith("/repositories/42/contents/spec?ref=")) return try decoded(schema, [{ type: "file", name: "index.md", path: "spec/index.md" }], path)
+        if (path.startsWith("/repositories/99/contents/spec?ref=")) return try decoded(schema, [{ type: "file", name: "index.md", path: "spec/index.md" }], path)
+        if (path.startsWith("/repositories/42/contents/AGENTS.md")) return try decoded(schema, { type: "file", content: base64("Repo rules."), encoding: "base64", size: 11 }, path)
+        if (path.startsWith("/repositories/42/contents/spec/index.md")) return try decoded(schema, { type: "file", content: base64("# Core Spec"), encoding: "base64", size: 11 }, path)
+        if (path.startsWith("/repositories/99/contents/spec/index.md")) return try decoded(schema, { type: "file", content: base64("# Aux Spec"), encoding: "base64", size: 10 }, path)
+        throw new NotFound({ path })
+      },
+      pages: (path) => Effect.fail(new NotFound({ path })),
+      graphql: () => Effect.fail(new NotFound({ path: "/graphql" })),
+      bytes: (path: string) => effect {
+        if (path.startsWith(`/repos/ada/core/commits/${directSha}/pulls`)) return new TextEncoder().encode(JSON.stringify([]))
+        if (path.startsWith(`/repos/ada/core/commits/${directSha}?`)) return new TextEncoder().encode(JSON.stringify(commitPayload))
+        if (path === "/users/carol") return new TextEncoder().encode(JSON.stringify({ node_id: "U_carol", login: "carol", type: "User" }))
+        throw new NotFound({ path })
+      },
+      send: (_method, path) => Effect.fail(new NotFound({ path })),
+      status: () => Effect.succeed(200),
+    })
+    const loadedPolicy = try (effect {
+      provide fakeGitHub {
+        return try loadValuePolicy(42, "1".repeat(40), { approvedScope: "Only core fixes.", requiredTests: "Run vitest." })
+      }
+    })
+    const directUnit = try (effect {
+      provide fakeGitHub {
+        return try collectDirectPushWorkUnits({
+          repository: "ada/core",
+          repositoryNodeId: "R_core",
+          repositoryDatabaseId: 42,
+          ref: "refs/heads/develop",
+          beforeSha: parentSha,
+          afterSha: directSha,
+          commits: [{
+            sha: directSha,
+            parentShas: [parentSha],
+            message: "Paired direct fix\n\nCo-authored-by: Carol <99+carol@users.noreply.github.com>",
+            htmlUrl: `https://github.com/ada/core/commit/${directSha}`,
+            author: { node_id: "U_alice", login: "alice", type: "User" },
+            committedAt: "2026-12-05T10:00:00.000Z",
+          }],
+        }, repo, policy)
+      }
+    })
+    const secondEvidence: Evidence = {
+      ...baseEvidence(),
+      repository: "ada/aux",
+      repositoryNodeId: "R_aux",
+      repositoryDatabaseId: 99,
+      pull: { ...baseEvidence().pull, node_id: "PR_99", number: 99, base: { sha: "9".repeat(40), ref: "develop" } },
+    }
+    const multiVibe = try (effect {
+      provide fakeGitHub {
+        return try loadJointVibestackContext([{ evidence: baseEvidence(), policy }, { evidence: secondEvidence, policy }])
+      }
+    })
+    try Effect.try(() => assert.deepStrictEqual({
+      middleKept: noDoubleTrunc !== undefined && noDoubleTrunc.includes("MIDDLE_KEEP") && noDoubleTrunc.includes("[truncated to fit 64 KiB policy budget]"),
+      attrEscapedAndBound: escapedSpec.includes('name="spec/a&quot;b&amp;c&lt;d&gt;.md"') && escapedSpec.includes('<vibestack-spec boundary="abc1234567890def">') && escapedSpec.includes('<vibestack-findings boundary="abc1234567890def">'),
+      projectPolicyInjected: loadedPolicy.text.includes("slop.cash/project-policy") && loadedPolicy.text.includes("Only core fixes."),
+      coAuthorResolved: directUnit?.actorNodeIds,
+      multiRepoSpecs: multiVibe?.specFiles.map((file) => file.path).sort(),
+    }, {
+      middleKept: true,
+      attrEscapedAndBound: true,
+      projectPolicyInjected: true,
+      coAuthorResolved: ["U_alice", "U_carol"],
+      multiRepoSpecs: ["ada/aux:spec/index.md", "ada/core:spec/index.md"],
     }))
   })
 })

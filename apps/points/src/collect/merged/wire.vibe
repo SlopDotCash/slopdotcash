@@ -74,7 +74,7 @@ const fileFields = `
   }
 `
 
-const outcomeCommitNodes = `nodes { commit { id oid message parents { totalCount } author { user { ...LeaderboardActor } } } }`
+const outcomeCommitNodes = `nodes { commit { id oid message parents { totalCount } author { user { ...LeaderboardActor } } authors(first: 20) { nodes { user { ...LeaderboardActor } } } } }`
 
 const pullRequestFragment = `
   fragment LeaderboardPullRequest on PullRequest {

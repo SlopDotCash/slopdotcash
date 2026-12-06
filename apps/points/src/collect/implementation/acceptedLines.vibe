@@ -11,6 +11,7 @@ export interface AcceptedLineRange {
   readonly rebasedBaseTree?: string
   readonly acceptedTree: string
   readonly submitted: ReadonlyArray<{ readonly commit: string; readonly tree: string }>
+  readonly filterNoise?: boolean
 }
 
 type FetchBlobs<R> = (oids: ReadonlyArray<string>) => boolean!ImplementationEvidenceUnavailable!R
@@ -283,18 +284,21 @@ effect function verifiedLineRange<R>(directory: string, range: AcceptedLineRange
   if (paths === undefined) return undefined
   const renamed = zeroRenames(paths)
   if (renamed === undefined) return undefined
+  const filterNoise = range.filterNoise !== false
   const moved = renamedPaths(renamed)
-  const counted = new Set([...paths.keys()].filter((path) => !moved.has(path) && !isExcludedLineWeightPath(path)))
+  const counted = new Set([...paths.keys()].filter((path) => !moved.has(path) && (!filterNoise || !isExcludedLineWeightPath(path))))
   const accepted: TreeChange = { before: effectiveAcceptedBaseTree, after: range.acceptedTree, paths, renames: renamed }
   const changes = try edgeChanges(directory, range, counted)
   if (changes === undefined || !eachRenameObserved(accepted, changes)) return undefined
   const hashes = neededBlobs(counted, [...changes, accepted])
   if (hashes === undefined || !(try verifiedTextBlobs(directory, hashes, fetchBlobs))) return undefined
-  const [acceptedNetMap, acceptedNonWsMap, edgeNonWsMaps] = try.all [
-    numstatMap(directory, accepted, false),
-    numstatMap(directory, accepted, true),
-    Effect.forEach(changes, (edge) => numstatMap(directory, edge, true), { concurrency: diffConcurrency }),
-  ]
+  const [acceptedNetMap, acceptedNonWsMap, edgeNonWsMaps] = filterNoise
+    ? try.all [
+        numstatMap(directory, accepted, false),
+        numstatMap(directory, accepted, true),
+        Effect.forEach(changes, (edge) => numstatMap(directory, edge, true), { concurrency: diffConcurrency }),
+      ]
+    : [try numstatMap(directory, accepted, false), undefined, [] as ReadonlyArray<ReadonlyMap<string, TextLineWeights> | undefined>] as const
   const countedList = [...counted]
   const pathResults = try Effect.forEach(
     countedList,

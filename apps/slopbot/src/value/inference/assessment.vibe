@@ -3,6 +3,7 @@ import { millisOf } from "@repo/platform/clock"
 import { sha256Of } from "@repo/platform/git/bytes"
 import { isCreditEligibleCommitAuthor } from "@repo/points/client"
 import type { VibestackContext } from "../../context/vibestack.vibe"
+import { escapeAttr } from "../../review/prompt.vibe"
 import type { Evidence } from "../evidence/types.vibe"
 import { valueAdditionCount, valueDeletionCount } from "../proofs/changes.vibe"
 import { lockedMergedEvidence, validateWorkUnitPartition } from "../workUnits/prepare.vibe"
@@ -177,17 +178,18 @@ export function framedPolicyText(policyText: string): string {
   return `<policy-guidance>\n${escapeValueBoundaryTags(policyText)}\n</policy-guidance>`
 }
 
-export function vibestackEvidenceSection(vibestack: VibestackContext | undefined): string {
+export function vibestackEvidenceSection(vibestack: VibestackContext | undefined, nonce?: string): string {
   if (vibestack === undefined || !vibestack.detected) return ""
+  const boundary = nonce === undefined || nonce === "" ? "" : ` boundary="${escapeAttr(nonce)}"`
   const parts: string[] = []
   if (vibestack.specFiles.length > 0) {
     const files = vibestack.specFiles
-      .map((file) => `<file name="${escapeValueBoundaryTags(file.path).replaceAll('"', "&quot;")}">\n${escapeValueBoundaryTags(file.text)}\n</file>`)
+      .map((file) => `<file name="${escapeAttr(escapeValueBoundaryTags(file.path))}">\n${escapeValueBoundaryTags(file.text)}\n</file>`)
       .join("\n")
-    parts.push(`<vibestack-spec>\n${files}\n</vibestack-spec>`)
+    parts.push(`<vibestack-spec${boundary}>\n${files}\n</vibestack-spec>`)
   }
   if (vibestack.findings.length > 0) {
-    parts.push(`<vibestack-findings>${escapeValueBoundaryTags(JSON.stringify(vibestack.findings))}</vibestack-findings>`)
+    parts.push(`<vibestack-findings${boundary}>${escapeValueBoundaryTags(JSON.stringify(vibestack.findings))}</vibestack-findings>`)
   }
   return parts.join("\n")
 }
@@ -626,7 +628,8 @@ function jointPolicyBlock(group: WorkUnitEvidence): string {
 export effect function singleValueCall(evidence: Evidence, policy: Policy, vibestack?: VibestackContext) {
   const locked = lockedMergedEvidence(evidence)
   const model = try valueModelSource(locked)
-  const specSection = vibestackEvidenceSection(vibestack)
+  const nonce = sha256Of(model.item).slice(0, 16)
+  const specSection = vibestackEvidenceSection(vibestack, nonce)
   const itemParts = [
     `Policy revision: ${policy.sha}`,
     valueOutcomeRules(locked).trim(),
@@ -643,7 +646,8 @@ export effect function singleValueCall(evidence: Evidence, policy: Policy, vibes
 export effect function jointValueCall(group: WorkUnitEvidence, vibestack?: VibestackContext) {
   const model = try valueModelSource(group)
   const urls = group.sources.flatMap(({ evidence: source }) => lockedMergedEvidence(source).evidenceUrls)
-  const specSection = vibestackEvidenceSection(vibestack)
+  const nonce = sha256Of(model.item).slice(0, 16)
+  const specSection = vibestackEvidenceSection(vibestack, nonce)
   const itemParts = [
     citationRule(urls).trim(),
     ...(specSection === "" ? [] : [specSection]),

@@ -238,14 +238,31 @@ function churnHardenedPull(pull: MergedPull, owners: ReadonlyMap<string, string>
     } else {
       surviving = survivingCommitLines(memberCommits.map((entry) => ({ additions: entry.additions, deletions: entry.deletions })))
     }
-    const [firstIndex, ...restIndices] = indices
-    if (firstIndex !== undefined) {
-      const firstCommit = adjusted[firstIndex]
-      if (firstCommit !== undefined) adjusted[firstIndex] = { ...firstCommit, additions: surviving, deletions: 0, attributions: [] }
+    const rawWeights = indices.map((index) => {
+      const entry = commits[index]
+      if (entry === undefined) return 0
+      const lines = commitLines(entry, true)
+      return Math.max(0, lines.additions) + Math.max(0, lines.deletions)
+    })
+    const totalRaw = rawWeights.reduce((sum, weight) => sum + weight, 0)
+    const denominator = totalRaw > 0 ? totalRaw : indices.length
+    const distributed = indices.map((_, pos) => {
+      const weight = totalRaw > 0 ? (rawWeights[pos] ?? 0) : 1
+      const numerator = surviving * weight
+      return { pos, base: Math.floor(numerator / denominator), remainder: numerator % denominator }
+    })
+    const leftover = surviving - distributed.reduce((sum, item) => sum + item.base, 0)
+    const byRemainder = [...distributed].sort((left, right) => right.remainder - left.remainder || left.pos - right.pos)
+    for (let idx = 0; idx < leftover && idx < byRemainder.length; idx += 1) {
+      const target = byRemainder[idx]
+      if (target !== undefined) target.base += 1
     }
-    for (const index of restIndices) {
-      const restCommit = adjusted[index]
-      if (restCommit !== undefined) adjusted[index] = { ...restCommit, additions: 0, deletions: 0, attributions: [] }
+    for (const item of distributed) {
+      const index = indices[item.pos]
+      const commit = index === undefined ? undefined : adjusted[index]
+      if (index !== undefined && commit !== undefined) {
+        adjusted[index] = { ...commit, additions: item.base, deletions: 0, attributions: [] }
+      }
     }
   }
   return { ...pull, commits: adjusted }
@@ -882,6 +899,7 @@ function knownActorsOf(byId: ReadonlyMap<string, Source>, valueActors?: Readonly
     if (source.author !== null && !knownActors.has(source.author.id)) knownActors.set(source.author.id, source.author)
     for (const commit of source.commits ?? []) {
       if (commit.author !== null && !knownActors.has(commit.author.id)) knownActors.set(commit.author.id, commit.author)
+      for (const coAuthor of commit.coAuthors ?? []) if (!knownActors.has(coAuthor.id)) knownActors.set(coAuthor.id, coAuthor)
     }
   }
   return knownActors

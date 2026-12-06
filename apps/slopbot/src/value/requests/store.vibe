@@ -466,7 +466,7 @@ export effect function releaseUnqueuedClaim(claim: Claim) {
   const now = try isoAt((try nowSeconds()) * 1000)
   return try (try D1).run(sql`UPDATE slopbot_value_processing
     SET state = 'waiting', outcome = 'retry', claim_token = '', retry_at = ${now}, lease_until = ${now}, updated_at = ${now},
-      unfinished_claims = CASE WHEN unfinished_claims > 0 THEN unfinished_claims - 1 ELSE 0 END,
+      unfinished_claims = 0,
       reason = 'queue-send-failed'
     WHERE delivery_id = ${claim.deliveryId} AND claim_token = ${claim.token} AND state = 'running'`)
 }

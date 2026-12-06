@@ -1,6 +1,6 @@
 // spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"
 import { isoNow, nowSeconds } from "@repo/platform/clock"
-import { D1 } from "@repo/platform/d1"
+import { D1, rows as queryRows, sql } from "@repo/platform/d1"
 import { sha256Of } from "@repo/platform/git/bytes"
 import { GitHub } from "@repo/platform/github"
 import { Provider as Gateways } from "@repo/platform/providers"
@@ -11,6 +11,7 @@ import { absentOn404 } from "../../context/load.vibe"
 import { type VibestackChangedFile, type VibestackContext, loadVibestackContext } from "../../context/vibestack.vibe"
 import { activeInstallation } from "../../installation/store.vibe"
 import type { DirectPushJob } from "../../jobs/job.vibe"
+import { ReviewBusy } from "../../jobs/retry.vibe"
 import { atCurrentPath, observe } from "../../scope/facts.vibe"
 import { mayAssessValue, slopbotScope } from "../../../gen/slopbot__repositoryScope.effect.vibe"
 import type { Source } from "../../../gen/slopbot__valueInference.effect.vibe"
@@ -41,6 +42,11 @@ import type { GroupFacts, Policy, WorkUnitClaim } from "./types.vibe"
 
 export const directCommitWorkUnitVersion = "slop-direct-commit-work-unit:v1"
 export const directPushCommitLimit = 64
+const directPushBudgetBackoffSeconds = 300
+const zeroSha = "0".repeat(40)
+const maxCoAuthorLookups = 32
+
+export error DirectPushRetryable { reason: string }
 
 export interface DirectPushCommit {
   readonly sha: string
@@ -95,6 +101,8 @@ export interface DirectCommitValueCall {
 }
 
 schema AssociatedPull { readonly number: number; readonly merged_at: string | null; readonly merge_commit_sha: string | null }
+schema UserIdentity { readonly node_id: string; readonly login: string; readonly type: string }
+schema ClaimedRow { readonly claim_id: string }
 
 const coAuthorPattern = /^co-authored-by:\s*[^<\r\n]*<([^>\r\n]+)>/gimu
 const githubNoreply = /^(?:\d+\+)?([a-z0-9-]+)@users\.noreply\.github\.com$/iu
@@ -148,6 +156,31 @@ export effect function collectDirectPushWorkUnits(push: DirectPushEvent, registe
   for (const commit of candidates) {
     if (commit.author !== null && isCreditEligibleCommitAuthor({ id: commit.author.node_id, kind: commit.author.type })) {
       knownByLogin.set(commit.author.login.toLowerCase(), commit.author.node_id)
+    }
+  }
+  const missingCoAuthorLogins: string[] = []
+  const seenLogins = new Set<string>(knownByLogin.keys())
+  for (const commit of candidates) {
+    for (const match of commit.message.matchAll(coAuthorPattern)) {
+      const email = (match[1] ?? "").trim()
+      const login = githubNoreply.exec(email)?.[1]?.toLowerCase()
+      if (login === undefined || seenLogins.has(login)) continue
+      seenLogins.add(login)
+      missingCoAuthorLogins.push(login)
+      if (missingCoAuthorLogins.length >= maxCoAuthorLookups) break
+    }
+    if (missingCoAuthorLogins.length >= maxCoAuthorLookups) break
+  }
+  if (missingCoAuthorLogins.length > 0) {
+    const resolved = try Effect.forEach(missingCoAuthorLogins, (login) => effect {
+      const user = try answer(`/users/${encodeURIComponent(login)}`, UserIdentity)
+      return { login, user }
+    }, { concurrency: 4 })
+    for (const { login, user } of resolved) {
+      if (user !== undefined && isCreditEligibleCommitAuthor({ id: user.node_id, kind: user.type })) {
+        knownByLogin.set(login, user.node_id)
+        knownByLogin.set(user.login.toLowerCase(), user.node_id)
+      }
     }
   }
   const checked = try Effect.forEach(candidates, (commit) => effect {
@@ -231,7 +264,8 @@ export effect function directCommitValueCall(unit: DirectCommitWorkUnit, policy:
     "- Assess the retained commit group as one logical outcome; do not inflate value by commit count.",
     "- Leave reviews empty; if status is unresolved, set tier to null.",
   ].join("\n")
-  const specSection = vibestackEvidenceSection(vibestack)
+  const nonce = sha256Of(payload).slice(0, 16)
+  const specSection = vibestackEvidenceSection(vibestack, nonce)
   const itemParts = [
     `Policy revision: ${policy.sha}`,
     rules,
@@ -324,6 +358,51 @@ function vibestackFilesOf(unit: DirectCommitWorkUnit): ReadonlyArray<VibestackCh
   return [...seen.values()]
 }
 
+effect function activeClaimedIds(claimIds: ReadonlyArray<string>) {
+  if (claimIds.length === 0) return new Set<string>()
+  const found = try queryRows(ClaimedRow, sql`SELECT c.claim_id
+    FROM slopbot_work_unit_claims c
+    WHERE c.claim_id IN (SELECT value FROM json_each(${JSON.stringify(claimIds)}))
+      AND NOT EXISTS (SELECT 1 FROM slopbot_work_unit_predecessors p WHERE p.predecessor_digest = c.record_digest)`)
+  return new Set(found.map((row) => row.claim_id))
+}
+
+effect function withoutClaimed(unit: DirectCommitWorkUnit, policy: Policy, claimed: ReadonlySet<string>) {
+  if (claimed.size === 0) return unit
+  const remainingClaims = unit.claims.filter((claim) => !claimed.has(claim.id))
+  if (remainingClaims.length === 0) return undefined
+  const activeShas = new Set(remainingClaims.map((claim) => claim.commitSha))
+  const remainingCommits = unit.commits.filter((commit) => activeShas.has(commit.sha))
+  const actorIds = new Set<string>()
+  for (const claim of remainingClaims) for (const id of claim.actorNodeIds) actorIds.add(id)
+  const urls = new Set<string>()
+  for (const commit of remainingCommits) {
+    urls.add(commit.html_url)
+    for (const file of commit.files) {
+      if (file.blob_url !== null && remainingClaims.some((claim) => claim.commitSha === commit.sha && claim.path === file.filename)) {
+        urls.add(file.blob_url)
+      }
+    }
+  }
+  const sourceDigest = try orDie(Effect.try(() => jsonDigest({
+    schemaVersion: directCommitWorkUnitVersion,
+    policy: { sha: policy.sha, text: policy.text },
+    repositoryNodeId: unit.repositoryNodeId,
+    baseSha: unit.baseSha,
+    headSha: unit.headSha,
+    commits: remainingCommits,
+    claims: remainingClaims,
+  })))
+  return {
+    ...unit,
+    commits: remainingCommits,
+    claims: remainingClaims,
+    actorNodeIds: [...actorIds].sort(),
+    evidenceUrls: [...urls].sort(),
+    sourceDigest,
+  } satisfies DirectCommitWorkUnit
+}
+
 export effect function runDirectPushAssessment(job: DirectPushJob) {
   const current = try atCurrentPath({ owner: job.owner, repo: job.repo, repositoryId: job.repositoryId })
   const observed = try observe(current)
@@ -345,8 +424,8 @@ export effect function runDirectPushAssessment(job: DirectPushJob) {
   const nowIso = try isoNow()
   const pushCommits = try fetchDirectPushCommits(repository.id, job.commits, nowIso)
   if (pushCommits.length === 0) return "direct push ignored (no readable commits)"
-  const policy = try loadValuePolicy(identity.id, job.afterSha)
-  const unit = try collectDirectPushWorkUnits({
+  const policy = try loadValuePolicy(identity.id, job.afterSha, registered.view.contribution)
+  const rawUnit = try collectDirectPushWorkUnits({
     repository: repository.id,
     repositoryNodeId: identity.node_id,
     repositoryDatabaseId: identity.id,
@@ -355,12 +434,18 @@ export effect function runDirectPushAssessment(job: DirectPushJob) {
     afterSha: job.afterSha,
     commits: pushCommits,
   }, targetRepository, policy)
-  if (unit === undefined || unit.commits.length === 0 || unit.claims.length === 0) return "direct push ignored (no direct commits)"
-  if (unit.limitations.length > 0) return "direct push incomplete"
-  const sourceNodeId = directPushSourceNodeId(unit.headSha)
-  const predecessors = try expectedPredecessors([[unit.repositoryNodeId, sourceNodeId]])
+  if (rawUnit === undefined) return "direct push ignored (no direct commits)"
+  if (rawUnit.limitations.length > 0) throw new DirectPushRetryable({ reason: rawUnit.limitations[0] ?? "direct push evidence incomplete" })
+  if (rawUnit.commits.length === 0 || rawUnit.claims.length === 0) return "direct push ignored (no direct commits)"
+  const sourceNodeId = directPushSourceNodeId(rawUnit.headSha)
+  const predecessors = try expectedPredecessors([[rawUnit.repositoryNodeId, sourceNodeId]])
   if (predecessors.supersedes.length > 0) return "direct push already assessed"
-  const vibestack = try loadVibestackContext(identity.id, unit.headSha, vibestackFilesOf(unit))
+  const alreadyClaimed = try activeClaimedIds(rawUnit.claims.map((claim) => claim.id))
+  const unit = try withoutClaimed(rawUnit, policy, alreadyClaimed)
+  if (unit === undefined || unit.commits.length === 0 || unit.claims.length === 0) return "direct push already assessed"
+  const vibestack = isOid(unit.baseSha) && unit.baseSha !== zeroSha
+    ? try loadVibestackContext(identity.id, unit.baseSha, vibestackFilesOf(unit))
+    : undefined
   const call = try directCommitValueCall(unit, policy, vibestack)
   const deadline = (try nowSeconds()) + 600
   const checks: InferenceChecks<unknown, D1 | Registry | Enforcement | GitHub | Experimental.Crypto.Crypto> = {
@@ -377,6 +462,8 @@ export effect function runDirectPushAssessment(job: DirectPushJob) {
     { installationId: job.installationId, group: [{ repository: identity.id, pull: directPushSourceId(unit.headSha), digest: unit.sourceDigest }], deadline },
     checks,
   )
+  if (outcome.kind === "budget") throw new ReviewBusy({ remainingSeconds: directPushBudgetBackoffSeconds })
+  if (outcome.kind === "pending" || outcome.kind === "failed") throw new DirectPushRetryable({ reason: `direct push inference ${outcome.kind}` })
   if (outcome.kind !== "answered") return `direct push inference ${outcome.kind}`
   const modelIdentity = producerIdentity(outcome.servedBy, outcome.inferredAt)
   if (modelIdentity === undefined) return "direct push refused (unvalidated model)"
