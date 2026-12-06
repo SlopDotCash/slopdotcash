@@ -128,8 +128,8 @@ export const buyback: TermsPage = {
           burns until it ends.
         </li>
         <li>
-          The half of the bought SLOP that is not burned stays in Slop's fee
-          wallet. If that changes, this page says so first.
+          The three quarters of acquired SLOP reserved for the treasury stay
+          in Slop's fee wallet. If that changes, this page says so first.
         </li>
       </ul>
 
