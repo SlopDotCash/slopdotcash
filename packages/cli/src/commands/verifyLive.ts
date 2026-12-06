@@ -23,7 +23,7 @@ function defaultOriginsForStage(stage: string): { readonly siteUrl?: string; rea
   return {};
 }
 
-function normalizeOrigin(raw: string): string | undefined {
+export function normalizeOrigin(raw: string): string | undefined {
   try {
     const parsed = new URL(raw);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined;
