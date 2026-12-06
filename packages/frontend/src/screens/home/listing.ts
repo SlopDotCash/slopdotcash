@@ -168,7 +168,7 @@ export function sponsorPoolLine(project: ListedProject): string {
 
 /** @throws {never} */
 export function openOffers(projects: ReadonlyArray<ListedProject>): ListedProject[] {
-  return projects.filter((project) => project.status === "active" && project.securityBounty !== undefined && securityBountyStatusAt(project.securityBounty) === "open");
+  return projects.filter((project) => project.status === "active" && project.held !== true && project.outOfRotation !== true && project.securityBounty !== undefined && securityBountyStatusAt(project.securityBounty) === "open");
 }
 
 /** @throws {never} */
