@@ -3,6 +3,7 @@
   "include": [
     "/",
     "/api/v1/*",
+    "/mcp",
     "/oauth/bluesky/*",
     "/data/*",
     "/secure-your-repo",
