@@ -8531,7 +8531,7 @@
     },
     {
       "path": "spec/fees/buyback.md",
-      "sha256": "c3fdfdbfb42d738e6120272f10398f94961163ca648613c06b20b5a56491b89d",
+      "sha256": "4b06fa8114bd4592c1b96e810c8662c96b0c2e72b7354c7026000839eb30f249",
       "module": "fees__buyback",
       "stories": [
         {
@@ -8540,11 +8540,11 @@
         },
         {
           "heading": "Story: Bridge the available share through one exact order at a time",
-          "line": 170
+          "line": 175
         },
         {
           "heading": "Story: Continue without counting income, shares or orders twice",
-          "line": 318
+          "line": 325
         }
       ],
       "rules": [
@@ -8605,6 +8605,7 @@
             "minimumBridge",
             "maximumBridgeCostBps",
             "maximumSafeValue",
+            "withinBridgeCost",
             "nativeFeeCeiling",
             "bridgeDecision",
             "decisionOf",
@@ -8619,7 +8620,7 @@
         },
         {
           "heading": "Story: Bridge the available share through one exact order at a time / An EVM order first approves exactly its amount to the pinned bridge",
-          "line": 172,
+          "line": 177,
           "definitions": [
             "BridgeOrder",
             "unreleased",
@@ -8639,7 +8640,7 @@
         },
         {
           "heading": "Story: Bridge the available share through one exact order at a time / A deposit is in transit only from its finalized order receipt; a failed order releases its share",
-          "line": 238,
+          "line": 244,
           "definitions": [
             "BridgeReceipt",
             "canLoseSend",
@@ -8653,7 +8654,7 @@
         },
         {
           "heading": "Story: Bridge the available share through one exact order at a time / An unfilled order stays in transit until fulfillment or refund is proven",
-          "line": 263,
+          "line": 269,
           "definitions": [
             "ArrivalEvidence",
             "RefundEvidence",
@@ -8680,7 +8681,7 @@
         },
         {
           "heading": "Story: Continue without counting income, shares or orders twice / Cumulative accounting stays within its shares and every journal entry is past and positive",
-          "line": 320,
+          "line": 327,
           "definitions": [
             "openSend",
             "alwaysShareBounded",
@@ -8749,7 +8750,7 @@
         },
         {
           "target": "./conversion.md",
-          "line": 129
+          "line": 132
         }
       ]
     },
@@ -8826,7 +8827,7 @@
     },
     {
       "path": "spec/fees/buybackPool.md",
-      "sha256": "b096c6b0ebb0110b418e08874605dcd6df383d3ad164d9a26536e20072c9520e",
+      "sha256": "0eb1cddf533df3c216f8c15b201ec9283246fbe823fbe8d33bafa344c3e1eaae",
       "module": "fees__buybackPool",
       "stories": [
         {
@@ -8839,11 +8840,11 @@
         },
         {
           "heading": "Story: Burn a quarter of everything acquired, once",
-          "line": 258
+          "line": 277
         },
         {
           "heading": "Story: Keep the pool's totals within their shares",
-          "line": 319
+          "line": 338
         }
       ],
       "rules": [
@@ -8926,8 +8927,16 @@
           ]
         },
         {
-          "heading": "Story: Buy SLOP only within one set of caps and only from receipts / A purchase never spends more than the Robinhood fee wallet's finalized USDG balance",
+          "heading": "Story: Buy SLOP only within one set of caps and only from receipts / An order at the bridge minimum clears the purchase minimum after the largest allowed bridge cost",
           "line": 218,
+          "definitions": [
+            "lawMinimumBridgeOrderClearsPurchaseMinimum",
+            "takeAmountValues"
+          ]
+        },
+        {
+          "heading": "Story: Buy SLOP only within one set of caps and only from receipts / A purchase never spends more than the Robinhood fee wallet's finalized USDG balance",
+          "line": 237,
           "definitions": [
             "withinUsdgBalance",
             "sometimesPurchaseBelowCredit"
@@ -8935,7 +8944,7 @@
         },
         {
           "heading": "Story: Buy SLOP only within one set of caps and only from receipts / Acquired SLOP is credited only from the finalized swap receipt",
-          "line": 233,
+          "line": 252,
           "definitions": [
             "SwapReceipt",
             "SendReceipt",
@@ -8949,7 +8958,7 @@
         },
         {
           "heading": "Story: Burn a quarter of everything acquired, once / A quarter of all acquired SLOP is burned, the treasury holds the rest as SLOP, and a failed burn retries the same share",
-          "line": 260,
+          "line": 279,
           "definitions": [
             "BurnRequest",
             "canReceiveSlopFee",
@@ -8971,7 +8980,7 @@
         },
         {
           "heading": "Story: Keep the pool's totals within their shares / One run cap, one rolling cap and one burn share bound the whole pool",
-          "line": 321,
+          "line": 340,
           "definitions": [
             "alwaysPoolBounded",
             "alwaysBurnBounded",
@@ -8983,7 +8992,7 @@
         },
         {
           "heading": "Story: Keep the pool's totals within their shares / Simulation samples exercise matching, refused and failed evidence",
-          "line": 356,
+          "line": 375,
           "definitions": [
             "nowValues",
             "arrivalValues",
@@ -9031,6 +9040,10 @@
         {
           "target": "./buybackBinding.md",
           "line": 23
+        },
+        {
+          "target": "./buyback.md",
+          "line": 223
         }
       ]
     },
@@ -28847,7 +28860,7 @@
     },
     {
       "path": "spec/settlement/index.md",
-      "sha256": "8e051146d11c0f45956ea4189542d22d89eacbf01357b45f77c0cfd487583c61",
+      "sha256": "b8cd5df78799cf7f8cbce89bcfad4f917f82e66d5708dc30bf6c957dbe86ea89",
       "module": "settlement",
       "stories": [],
       "rules": [],
@@ -28978,88 +28991,92 @@
           "line": 35
         },
         {
-          "target": "./composition.md",
+          "target": "./treasuryPools.md",
           "line": 36
         },
         {
-          "target": "./directBounty.md",
+          "target": "./composition.md",
           "line": 37
         },
         {
-          "target": "./privateAward.md",
+          "target": "./directBounty.md",
           "line": 38
         },
         {
-          "target": "./recovery.md",
+          "target": "./privateAward.md",
           "line": 39
         },
         {
-          "target": "./reserveRelease.md",
+          "target": "./recovery.md",
           "line": 40
         },
         {
-          "target": "./signer.md",
+          "target": "./reserveRelease.md",
           "line": 41
         },
         {
-          "target": "./attesterActivation.md",
+          "target": "./signer.md",
           "line": 42
         },
         {
-          "target": "./feeReplacement.md",
+          "target": "./attesterActivation.md",
           "line": 43
         },
         {
-          "target": "./keeperRpc.md",
+          "target": "./feeReplacement.md",
           "line": 44
         },
         {
-          "target": "./keeperScan.md",
+          "target": "./keeperRpc.md",
           "line": 45
         },
         {
-          "target": "./keeperLifecycle.md",
+          "target": "./keeperScan.md",
           "line": 46
         },
         {
-          "target": "./keeperDiagnostics.md",
+          "target": "./keeperLifecycle.md",
           "line": 47
         },
         {
-          "target": "./contributorAllocation.md",
+          "target": "./keeperDiagnostics.md",
           "line": 48
         },
         {
-          "target": "./referrals.md",
+          "target": "./contributorAllocation.md",
           "line": 49
         },
         {
-          "target": "./referralAccrual.md",
+          "target": "./referrals.md",
           "line": 50
         },
         {
-          "target": "./referralHolds.md",
+          "target": "./referralAccrual.md",
           "line": 51
         },
         {
-          "target": "./referralFiles.md",
+          "target": "./referralHolds.md",
           "line": 52
         },
         {
-          "target": "./referralPublication.md",
+          "target": "./referralFiles.md",
           "line": 53
         },
         {
-          "target": "./referralDistributor.md",
+          "target": "./referralPublication.md",
           "line": 54
         },
         {
-          "target": "./referralWatch.md",
+          "target": "./referralDistributor.md",
           "line": 55
         },
         {
-          "target": "../fees/",
+          "target": "./referralWatch.md",
           "line": 56
+        },
+        {
+          "target": "../fees/",
+          "line": 57
         }
       ]
     },
@@ -34065,6 +34082,119 @@
       ]
     },
     {
+      "path": "spec/settlement/treasuryPools.md",
+      "sha256": "4a7e7f03297da159f5a6fbcb8896a874519d7d9f6ad40ed9c1d44756f985f375",
+      "module": "settlement__treasuryPools",
+      "stories": [
+        {
+          "heading": "Story: Fund sponsored pools from the treasury under seven rules",
+          "line": 43
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Fund sponsored pools from the treasury under seven rules / The treasury puts at most 10,000 USD into one month of the programme, for at most six months and 60,000 USD in all",
+          "line": 49,
+          "definitions": [
+            "monthlyBudgetMicro",
+            "programmeMonths",
+            "programmeBudgetMicro",
+            "programmeMonth",
+            "inProgramme",
+            "budgetKept",
+            "monthValues",
+            "firstMonthValues"
+          ]
+        },
+        {
+          "heading": "Story: Fund sponsored pools from the treasury under seven rules / Every sponsored pool names one match basis: an outside match, the project's consent to task licensing, or a standing share for the treasury",
+          "line": 72,
+          "definitions": [
+            "MatchBasis",
+            "SponsoredPool",
+            "matchKept"
+          ]
+        },
+        {
+          "heading": "Story: Fund sponsored pools from the treasury under seven rules / The treasury funds a pool only in a month of its rotation, and stops once two months in a row pass without outside money",
+          "line": 87,
+          "definitions": [
+            "followOnMonths",
+            "followOnMinimumMicro",
+            "Deposit",
+            "fundsMonth",
+            "fromTreasury",
+            "fromInsider",
+            "outsideMoney",
+            "inRotation",
+            "followOnLapsed",
+            "treasuryAllowed",
+            "sponsoredSample",
+            "poolValues",
+            "depositSample",
+            "depositsValues"
+          ]
+        },
+        {
+          "heading": "Story: Fund sponsored pools from the treasury under seven rules / The team's own projects are labelled and take at most a quarter of the whole budget",
+          "line": 127,
+          "definitions": [
+            "teamBudgetMicro",
+            "teamShareKept"
+          ]
+        },
+        {
+          "heading": "Story: Fund sponsored pools from the treasury under seven rules / One report a month shows every pool, what the treasury paid, what outsiders paid and what was awarded and claimed",
+          "line": 138,
+          "definitions": [
+            "Award",
+            "Registry",
+            "Check",
+            "PoolLine",
+            "Verdict",
+            "Report",
+            "depositMicro",
+            "registered",
+            "teamProject",
+            "treasuryPaid",
+            "checked",
+            "poolLine",
+            "monthlyReport",
+            "lawALapsedPoolWithTreasuryMoneyBreaksRotation",
+            "rValues",
+            "awardsValues"
+          ]
+        },
+        {
+          "heading": "Story: Fund sponsored pools from the treasury under seven rules / After its sixth month the programme passes only with 2 USD from outsiders for each treasury dollar and 85% of its awards claimed",
+          "line": 226,
+          "definitions": [
+            "outsidePerTreasuryDollar",
+            "claimedPercent",
+            "sixMonthVerdict",
+            "lawNoVerdictBeforeTheSixthMonth"
+          ]
+        }
+      ],
+      "imports": [
+        "settlement__calendar"
+      ],
+      "references": [
+        {
+          "target": "../fees/buybackPool.md",
+          "line": 15
+        },
+        {
+          "target": "./contributorAllocation.md",
+          "line": 23
+        },
+        {
+          "target": "./vaultDeposits.md",
+          "line": 29
+        }
+      ]
+    },
+    {
       "path": "spec/settlement/unsafeDestinations.md",
       "sha256": "e9cda2396bf4af6a8c6b657f181e89d90785f93dd491249d7db08e33e7a9269c",
       "module": "settlement__unsafeDestinations",
@@ -34251,7 +34381,7 @@
     },
     {
       "path": "spec/settlement/vaultDeposits.md",
-      "sha256": "a45583eca5219f86302f690e8f359f1c7d2c221f144e0db3c997062f735afccd",
+      "sha256": "1dfaa2c32665f880055e01dd4bebc641d61b01267a782265a4b8ebc2a8dd1e62",
       "module": "settlement__vaultDeposits",
       "stories": [
         {
@@ -34346,6 +34476,15 @@
             "regValues",
             "otherValues",
             "totalValues"
+          ]
+        },
+        {
+          "heading": "Story: List who funded a project / A funders read that names a listed deposit continues the list after it",
+          "line": 192,
+          "definitions": [
+            "FundersWalk",
+            "validFundersCursor",
+            "fundersAfter"
           ]
         }
       ],

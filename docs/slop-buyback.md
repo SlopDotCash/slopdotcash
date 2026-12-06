@@ -288,6 +288,13 @@ the 5 USDG minimum burn value retain their existing limits. Reconcile old
 orders, refunds, arrivals and owed burns independently of the new-order
 threshold.
 
+On 6 December 2026, the owner approved lowering the purchase minimum from
+25 USDG to 22.5 USDG. A 25 USDC order can arrive as 22.5 USDG at the 10%
+bridge cost cap, so a single minimum order can clear the purchase threshold.
+The route review of 17 November quoted 24.276237 USDG, which also clears the
+new minimum. The purchase uses `minimumPurchase` in `spec/fees/buybackPool.md`.
+[#4067](https://github.com/SlopDotCash/slopdotcash/issues/4067)
+
 Set at activation (operator decision, 12 November 2026):
 
 1. The activation instant is `2026-11-12T00:00:00.000Z`. Fees finalized before

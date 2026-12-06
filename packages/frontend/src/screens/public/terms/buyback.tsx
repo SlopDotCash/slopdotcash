@@ -4,7 +4,7 @@ import type { TermsPage } from "./terms.ts";
 
 export const buyback: TermsPage = {
   title: "SLOP buyback",
-  stamp: "Terms set 12 November 2026. Live since 12 November 2026",
+  stamp: "Live since 12 November 2026. Purchase minimum approved 6 December 2026",
   body: (
     <>
       <h2>What it is</h2>
@@ -60,7 +60,7 @@ export const buyback: TermsPage = {
       <ul>
         <li>
           A transfer to Robinhood Chain starts at 25 USDC. A purchase starts at
-          25 USDG. A burn starts at 5 USDG worth of SLOP.
+          22.5 USDG. A burn starts at 5 USDG worth of SLOP.
         </li>
         <li>At most 1,000 USDG of purchases per run and 5,000 per day.</li>
         <li>
