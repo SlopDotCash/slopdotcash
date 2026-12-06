@@ -37,12 +37,12 @@ export const treasuryReportCommand = defineCommand({
     },
   },
   run: async ({ flags }, ctx) => {
-    const kernel = await import("@repo/settlement/kernels/treasuryReport");
-    const calendar = await import("@repo/settlement/kernels/calendar");
+    if (flags.registry !== undefined && flags.registry.trim() === "") return { ok: false, message: "--registry must not be empty.", exitCode: 2 };
     const origin = normalizeOrigin(flags.url ?? "https://slop.cash");
     if (origin === undefined) return { ok: false, message: `Invalid origin "${flags.url ?? ""}".`, exitCode: 2 };
+    const kernel = await import("@repo/settlement/kernels/treasuryReport");
+    const calendar = await import("@repo/settlement/kernels/calendar");
     if (flags.month === undefined || calendar.parsePeriod(flags.month) === undefined) return { ok: false, message: "Pass --month as a month written YYYY-MM.", exitCode: 2 };
-    if (flags.registry === "") return { ok: false, message: "--registry must not be empty.", exitCode: 2 };
     try {
       const month = kernel.reportMonth(flags.month);
       const registry = kernel.parseTreasuryRegistry(
