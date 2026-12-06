@@ -739,12 +739,13 @@ describe("project CLI", () => {
       });
     };
     const review = (pull: number, id: number) => ({ sourceUrl: `https://github.com/o/alpha/pull/${String(pull)}#pullrequestreview-${String(id)}` });
+    const transferredReview = (pull: number, id: number) => ({ sourceUrl: `https://github.com/new/alpha/pull/${String(pull)}#pullrequestreview-${String(id)}` });
     award("ada", "alpha", "merged-pull-request", 30, "2027-01-10T00:00:00.000Z", "PR_a1");
     award("ada", "alpha", "merged-pull-request", 40, "2027-01-10T00:00:00.000Z", "PR_a1");
-    award("ada", "alpha", "substantive-review", 20, "2027-02-05T00:00:00.000Z", "PRR_a9", review(9, 1));
+    award("ada", "alpha", "substantive-review", 20, "2027-02-05T00:00:00.000Z", "PRR_a9", transferredReview(9, 1));
     award("ada", "alpha", "evaluated-contribution", 30, "2027-02-05T00:00:00.000Z", "EVAL_a9", review(9, 1));
     award("ada", "alpha", "substantive-review", 10, "2027-02-06T00:00:00.000Z", "PRR_b1", review(11, 5));
-    award("ada", "alpha", "substantive-review", 15, "2027-02-07T00:00:00.000Z", "PRR_b2", review(11, 6));
+    award("ada", "alpha", "substantive-review", 15, "2027-02-07T00:00:00.000Z", "PRR_b2", transferredReview(11, 6));
     award("ada", "alpha", "slopbot-penalty", -20, "2027-02-08T00:00:00.000Z", "PEN_a1", { debit: 20 });
     award("ada", "alpha", "payout-received", 25, "2027-01-20T00:00:00.000Z", "PAY_a1");
     award("bob", "alpha", "merged-pull-request", 50, "2027-01-12T00:00:00.000Z", "PR_a2");
@@ -759,10 +760,10 @@ describe("project CLI", () => {
     award("dee", "delta", "merged-pull-request", 999, "2027-01-03T00:00:00.000Z", "PR_d1");
     award("dee", "delta", "merged-pull-request", 500, "2027-02-15T00:00:00.000Z", "PR_d2");
     const shards = Array.from({ length: 16 }, (_, position) => JSON.stringify(revisions.filter((row) => row.sequence % 16 === position)));
-    const manifest = (seasons?: boolean) => JSON.stringify({ id: "x", slopbot: seasons === undefined ? { automaticClosure: false } : { automaticClosure: false, seasons } });
+    const manifest = (seasons?: boolean, repositories?: ReadonlyArray<{ readonly id: string; readonly aliases?: ReadonlyArray<string> }>) => JSON.stringify({ id: "x", ...(repositories === undefined ? {} : { repositories }), slopbot: seasons === undefined ? { automaticClosure: false } : { automaticClosure: false, seasons } });
     const published = [
       { projectId: "alpha", revision: 1, text: manifest(), createdAt: "2026-11-01T00:00:00.000Z" },
-      { projectId: "alpha", revision: 2, text: manifest(true), createdAt: "2026-12-01T00:00:00.000Z" },
+      { projectId: "alpha", revision: 2, text: manifest(true, [{ id: "o/alpha", aliases: ["new/alpha"] }]), createdAt: "2026-12-01T00:00:00.000Z" },
       { projectId: "beta", revision: 1, text: manifest(), createdAt: "2026-12-01T00:00:00.000Z" },
       { projectId: "gamma", revision: 3, text: manifest(true), createdAt: "2027-02-01T00:00:00.000Z" },
       { projectId: "delta", revision: 1, text: manifest(true), createdAt: "2026-12-01T00:00:00.000Z" },
