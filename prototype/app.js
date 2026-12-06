@@ -1326,7 +1326,7 @@
                 '<td><span class="chip chip-' + pay.tone + '">' + esc(pay.status) + "</span></td>" +
                 "<td>" +
                 (pay.deliveryState === "needs_wallet"
-                  ? '<a href="#account/wallets" class="text-link">Add ' + esc(pay.chain) + " wallet</a>"
+                  ? '<button type="button" class="btn btn-xs" data-action="claim-award" data-id="' + esc(pay.id) + '" data-proto-id="claim-award-btn">Claim</button>'
                   : '<span class="mono muted-text" style="font-size:12px">' + esc(pay.tx) + "</span>") +
                 "</td></tr>"
               );
@@ -1907,6 +1907,18 @@
         if (a.id === aid) a.consented = true;
       });
       showToast("Payout authorized");
+      render();
+    } else if (action === "claim-award") {
+      var pid = el.getAttribute("data-id");
+      DATA.payouts.payments.forEach(function (pay) {
+        if (pay.id === pid) {
+          pay.deliveryState = "ready";
+          pay.status = "Authorized · pending";
+          pay.tone = "info";
+          pay.tx = "—";
+        }
+      });
+      showToast("Wallet confirmed and payout authorized");
       render();
     } else if (action === "claim-referral") {
       var code = el.getAttribute("data-code");
