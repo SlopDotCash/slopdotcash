@@ -26,6 +26,7 @@ interface View {
 
 const administrator = 18633264;
 const fundingObserver = -1;
+const earlierRecord = -2;
 const snapshotMaxAgeMs = 1_800_000;
 const epoch = Date.UTC(2031, 0, 1);
 const repository = "slop-test/program";
@@ -222,6 +223,14 @@ async function dispatched(event: Event, by: number): Promise<Outcome> {
     };
     return "accepted";
   }
+  if (event.type === "recordEarlierProgram") {
+    const loaded = await currentProgram();
+    if (loaded === undefined || by !== earlierRecord || world.previousTerms !== undefined || loaded.revision !== 0) return "refused";
+    const draft = termsOf({ status: "Unpublished", policy: "AfterApproval", eligibility: "InScopeSecurity", gross: [100], split: "StandardSplit", asset: "usdc", excludedFindings: [] }, administrator, ++world.publishSeq);
+    world.previousTerms = draft;
+    await storeRevision(world.project, draft, null, new Date(epoch).toISOString());
+    return "accepted";
+  }
   if (event.type === "approveFullSplit") {
     const loaded = await currentProgram();
     if (loaded === undefined || world.project !== platformProject || !loaded.administrators.includes(by)) return "refused";
@@ -265,7 +274,7 @@ async function observed(): Promise<View> {
     return {
       project: "",
       projectRevision: world.projectRevision,
-      offer: { status: "Unpublished", policy: "AfterApproval", eligibility: "InScopeSecurity", gross: [0], split: "StandardSplit", asset: "", excludedFindings: [] },
+      offer: { status: "Unpublished", policy: "AfterApproval", eligibility: "InScopeSecurity", gross: [0], split: "FeeOnTop", asset: "", excludedFindings: [] },
       revision: 0,
       publishedAt: 0,
       revisions: [],

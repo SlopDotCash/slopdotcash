@@ -279,6 +279,29 @@ effect function programChanges(program: Program.Shape) {
   })
 }
 
+function standardTerms(status: string) {
+  return { ...onTopTerms(status), split: { researcherBasisPoints: 7500, slopBasisPoints: 2500 } }
+}
+
+effect function earlierProgram(program: Program.Shape) {
+  program.funds.current = undefined
+  const paused = standardTerms("paused")
+  const revised = try published(change(steward, "intake-unpaid", paused, { ...paused, capacity: { ...paused.capacity, awards: 4 } }))
+  const switchedByOwner = try published(change(steward, "intake-unpaid", paused, onTopTerms("paused")))
+  const switchedByAdministrator = try published(change(administrator, "intake-unpaid", paused, onTopTerms("paused")))
+  const history = try programOf("intake-unpaid")
+  try same({
+    revised: typeof revised === "string" ? revised : (revised.securityBounty as { readonly split: unknown }).split,
+    switchedByOwner, switchedByAdministrator,
+    recorded: { split: history.program.offer.split, published: history.program.revision > 0 },
+  }, {
+    revised: { researcherBasisPoints: 7500, slopBasisPoints: 2500 },
+    switchedByOwner: "SplitRestricted",
+    switchedByAdministrator: "SplitRestricted",
+    recorded: { split: "StandardSplit", published: true },
+  })
+}
+
 effect function fullAward(program: Program.Shape) {
   const { world } = program
   program.funds.current = undefined
@@ -462,6 +485,13 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const program = try Program
     provide shellOf(program) {
       try programChanges(program)
+    }
+  })
+
+  it.effect('A program recorded before the fee-on-top decision keeps its 75/25 split through revisions and nobody switches it (spec/security/program.md, "A program revision needs current owner authority and exact split rules")', () => effect {
+    const program = try Program
+    provide shellOf(program) {
+      try earlierProgram(program)
     }
   })
 

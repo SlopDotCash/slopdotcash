@@ -30,22 +30,26 @@ authority service (`backend/projects/`, checked through Slopbot) as a
 project identity is bound once from the D1 registry row. Only the
 platform project `slopdotcash` may publish the full-award split, and only
 with an audited administrator split approval recorded for that exact program
-revision. A standard split divides exactly by four. The owner's exclusion
+revision. A standard split divides exactly by four. An offer's gross stays
+within its network's asset range, and a fee-on-top offer keeps its award
+plus the fee on top within that range, so its vault can reserve both. The owner's exclusion
 lines are part of the revision ([terms](./terms.md)), so a change applies
 only to later reports. A full award is an
 after-approval pledge: it binds no 75/25 bounty vault. Under the owner
 decision of 4 December 2026 a program created after it charges its sponsor
 the security fee on top of each award. Whether a program charges the fee on
-top is fixed when the program is created: a new program starts with the fee
-on top and none of its revisions, published or not, can choose another
-split. A program the registry recorded before the decision, published or
-still a draft, keeps the 75/25 split it was recorded with, or the full award
-approved for it, and no revision switches it to the fee on top; its received
-reports and committed awards keep the terms they were made under. Only the
-registry's history (sender -2) records such a program, once, before its
-first publication: the creation path refuses any new program that does not
-charge the fee on top, so no program created after the decision can be
-recorded this way.
+top is fixed when the program is created. A new program starts with the fee
+on top, and its first publication takes either the fee on top or, on the
+platform project, the administrators' full-award exception, which charges no
+fee and is not a fee mode; it never takes the standard split, and a program
+that charges the fee on top never switches. A program the registry recorded
+before the decision, published or still a draft, keeps the 75/25 split it
+was recorded with, or the full award approved for it, and no revision
+switches it to the fee on top; its received reports and committed awards
+keep the terms they were made under. Only the registry's history (sender -2)
+records such a program, once, before its first publication: the creation
+path refuses any new program that does not charge the fee on top, so no
+program created after the decision can be recorded this way.
 
 ```quint
 import money as M from "../settlement/money"
@@ -75,6 +79,7 @@ pure def offerShapeValid(p: Program, offer: Offer, revision: int): bool = offer.
     else if (offer.split == T::FeeOnTop) true
     else p.project == platformProject and offer.policy == T::AfterApproval and p.splitApprovals.includes(revision))
 pure def feeModeKept(p: Program, offer: Offer): bool = (offer.split == T::FeeOnTop) == (p.offer.split == T::FeeOnTop)
+  or (p.revision == 0 and offer.split == T::FullAward)
 pure val earlierRecord = -2
 pure def canRecordEarlierProgram(p: Program, by: int): bool = by == earlierRecord and p.project != "" and p.revision == 0
   and p.offer == noOffer
@@ -170,6 +175,7 @@ pure def stepNoRemoval(before: Program, after: Program): bool = before.offer.sta
 pure def stepFeeModeFixed(before: Program, after: Program): bool =
   ((after.offer.split == T::FeeOnTop) == (before.offer.split == T::FeeOnTop))
     or (before.revision == 0 and before.offer == noOffer and after.revision == 0)
+    or (before.revision == 0 and after.offer.split == T::FullAward)
 pure def sometimesOnTopOpen(p: Program): bool = p.offer.status == Open and p.offer.split == T::FeeOnTop
 pure def sometimesStandardRevised(p: Program): bool = p.offer.status != Unpublished and p.offer.split == T::StandardSplit
   and p.revisions.length() > 1

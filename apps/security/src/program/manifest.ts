@@ -4,6 +4,7 @@ import type { Offer, ProgramStatus } from "../../gen/security__program.ts";
 import type { AwardSplit, Eligibility, FundingPolicy } from "../../gen/security__terms.ts";
 import { securityFeeOnTopBasisPoints } from "../../gen/settlement__money.ts";
 import { limbsOf } from "../terms/asset.ts";
+import { feeOnTop } from "../terms/kernel.ts";
 import { type ExclusionScope, SECURITY_EXCLUSION_LIMITS, exclusionLengths } from "./exclusions.ts";
 import type { OwnerChange } from "./kernel.ts";
 
@@ -222,7 +223,7 @@ function validateApprovers(value: unknown): void {
 }
 
 /** @throws {ManifestProblem} */
-function validateAmount(terms: Fields, standard: boolean): void {
+function validateAmount(terms: Fields, kind: AwardSplit): void {
   const amount = record(terms.amount, "amount");
   exactKeys(amount, ["currency", "decimals", "grossMinor", "network", ...(amount.asset === undefined ? [] : ["asset"])], "amount");
   if (amount.asset !== undefined) {
@@ -238,10 +239,11 @@ function validateAmount(terms: Fields, standard: boolean): void {
   }
   const gross = amount.grossMinor;
   if (typeof gross !== "string" || !baseUnits.test(gross) || gross === "0") fail("amount.grossMinor", "is invalid: gross amount must be positive integer minor units");
-  if (standard && BigInt(gross) % 4n !== 0n) fail("amount.grossMinor", "is invalid: gross amount must be divisible by four minor units so the 75/25 split is exact");
+  if (kind === "StandardSplit" && BigInt(gross) % 4n !== 0n) fail("amount.grossMinor", "is invalid: gross amount must be divisible by four minor units so the 75/25 split is exact");
   const network = member(amount.asset, "network");
   if (amount.asset === undefined && BigInt(gross) > maxLegacyGrossMinor) fail("amount.grossMinor", "is invalid: gross amount exceeds the legacy maximum");
   if (isChain(network) && BigInt(gross) > chains[network].maxBaseUnits) fail("amount.grossMinor", "is invalid: gross amount exceeds the network asset limit");
+  if (isChain(network) && kind === "FeeOnTop" && BigInt(gross) + feeOnTop(BigInt(gross)) > chains[network].maxBaseUnits) fail("amount.grossMinor", "is invalid: the award plus the security fee on top exceeds the network asset limit");
 }
 
 /** @throws {ManifestProblem} */
@@ -355,7 +357,7 @@ function assertSecurityBountyTerms(value: unknown, context: ManifestContext): Fi
   if (fullAward && terms.fundingPolicy !== "after-approval") fail("fundingPolicy", "must be after-approval for a full-award program");
   if (fullAward && terms.settlement !== undefined) fail("settlement", "cannot bind the 25% bounty vault to a full-award program");
   if (terms.settlement !== undefined && canonical(terms.settlement) !== canonical(context.trustedSettlement)) fail("settlement", "changes only through vault setup, which records verified deployments");
-  validateAmount(terms, kind === "StandardSplit");
+  validateAmount(terms, kind);
   const funding = validateFundingAndCapacity(terms);
   const repositoryIds = context.repositories.map((entry) => entry.id.toLowerCase());
   validateScope(terms, repositoryIds);
