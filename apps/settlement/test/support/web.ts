@@ -1,7 +1,7 @@
 // spec/settlement/asiNovemberCloseout.md, "Story: Close ASI's November pool early from one reviewed import"; spec/settlement/unsafeDestinations.md, "Story: Keep accepted cycle files and unsafe-destination evidence on a trusted base"
 import type { GitHubFake } from "@repo/platform/testing/github";
 import { sha256Of } from "@repo/platform/git/bytes";
-import { journalText, type Journal } from "@repo/points/kernels/records/canonical";
+import { journalText, type Journal } from "@repo/points/testing";
 
 export interface Reachable {
   readonly hub: GitHubFake;
