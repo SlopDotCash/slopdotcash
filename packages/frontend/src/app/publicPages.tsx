@@ -4,7 +4,7 @@ import type { PoolRead } from "../../gen/frontend__projections.ts";
 import type { ReadStatus } from "../../gen/frontend__requests.ts";
 import { networkPays } from "../kernels/payingNetworks.ts";
 import { maintainerShareLines } from "../projections/maintainerShare.ts";
-import { mergeActivityCardLine, summarizeModelOutcomes, summarizeWhoBuilds } from "../projections/statistics.ts";
+import { mergeActivityCardLine, summarizeModelOutcomes, summarizeMonthlyOutcomeRates, summarizeWhoBuilds } from "../projections/statistics.ts";
 import { type PoolFundingIndex, whoBuildsFigures } from "../reads/funding.vibe";
 import { listedProjects, loadRegistry, type RegistryBoot } from "../reads/registry.vibe";
 import { repositoryRegistryOf } from "../reads/registryTerms.ts";
@@ -145,10 +145,20 @@ function liveOf(work: Settled<Effect.Success<ReturnType<typeof loadWork>>>): Sho
   if (work.status !== "done") return { status: settledStatus(work), value: undefined };
   const { snapshot } = work.value.board;
   const footprint = summarizeWhoBuilds(snapshot, () => undefined);
-  const { mergedPullRequests, mergedPullRequestsWithModel } = summarizeModelOutcomes(snapshot).totals;
+  const outcomes = summarizeModelOutcomes(snapshot);
+  const months = summarizeMonthlyOutcomeRates(snapshot);
   return {
     status: work.value.stale ? "Stale" : "Current",
-    value: { generatedAt: snapshot.generatedAt, contributors: footprint.contributors, windowDays: footprint.windowDays, scoredEvents: footprint.scoredEvents, mergedPullRequests, mergedPullRequestsWithModel },
+    value: {
+      generatedAt: snapshot.generatedAt,
+      contributors: footprint.contributors,
+      windowDays: footprint.windowDays,
+      scoredEvents: footprint.scoredEvents,
+      mergedPullRequests: outcomes.totals.mergedPullRequests,
+      mergedPullRequestsWithModel: outcomes.totals.mergedPullRequestsWithModel,
+      minimumSample: outcomes.minimumSample,
+      months,
+    },
   };
 }
 

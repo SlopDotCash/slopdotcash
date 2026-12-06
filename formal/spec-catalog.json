@@ -14916,7 +14916,7 @@
     },
     {
       "path": "spec/frontend/views.md",
-      "sha256": "b88001c454edbc3b91c50e9c63d5258bcfc46073e57fa5ffbb57923b3f6a8914",
+      "sha256": "ba25292c01eecf6b85b28fad3f921d9742686a3134a26f6b9cf874b8d31c8d50",
       "module": "frontend__views",
       "stories": [
         {
@@ -15067,13 +15067,37 @@
         },
         {
           "heading": "Story: Read the sponsor statistics without mistaking them for scores / Model outcome statistics aggregate self-reported identities against accepted outcomes and never change a score",
-          "line": 344,
+          "line": 345,
           "definitions": [
             "ModelDeclaration",
             "declarationCounts",
             "lawOthersNeverCount",
             "lawUnnamedModelNeverCounts",
             "declarationValues"
+          ]
+        },
+        {
+          "heading": "Story: Read the sponsor statistics without mistaking them for scores / Merge rate tables count opened, merged and closed pull requests per model and per client for a chosen month and hide rows below the sample minimum",
+          "line": 374,
+          "definitions": [
+            "PullOutcome",
+            "minOutcomeSample",
+            "decidedPulls",
+            "outcomeRowShown",
+            "mergeRateBps",
+            "selectedOutcomeMonth",
+            "lawBelowMinimumIsHidden",
+            "lawRateNeedsDecidedPulls",
+            "lawRateIsBounded",
+            "lawAllMergedIsFullRate",
+            "lawNoneMergedIsZeroRate",
+            "lawSelectedMonthIsAvailable",
+            "lawEmptyMonthsSelectsNone",
+            "talliesValues",
+            "mergedCountValues",
+            "closedCountValues",
+            "monthsValues",
+            "requestedMonthValues"
           ]
         }
       ],
@@ -15104,7 +15128,7 @@
         },
         {
           "target": "../points/modelAttribution.md",
-          "line": 354
+          "line": 357
         }
       ]
     },
