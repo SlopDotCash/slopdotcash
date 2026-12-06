@@ -150,35 +150,37 @@ pure def lawSubtractionAtMost(a: Amount, b: Amount): bool =
     compareAmounts(subtractAmounts(a, b), a) <= 0
 ```
 
-### Each fee rate is one named number of basis points
+### Each fee rate is named once
 
-Slop's fee on a new ordinary award from a project pool is
-`payoutFeeBasisPoints`, 200 basis points of the gross. The ordinary fee
-divides the gross by `ordinaryFeeDivisor`, 10,000 basis points over the
-payout rate, rounded up, so it is the smallest whole base unit at or above
-the gross times the rate. The owner's withdrawal of unused free funds is
-charged `withdrawalFeeBasisPoints`, a rate of its own, also 200. A withdrawal
-computes the ordinary fee, so `lawWithdrawalsChargeTheWithdrawalRate` holds
-only while the two rates are equal: a change to one rate cannot decide the
-other. A monthly pool without a vault records `unvaultedPoolFeeBasisPoints`,
-100, and an external-prize share `externalPrizeFeeBasisPoints`, 1,000. The
-settlement kernels, the backend's registry checks and the frontend's
-proposal, projections and fee previews read these names and cite this rule.
-`historicalFeeBasisPoints`, 200, is the rate that every award, withdrawal and
-published payment recorded so far was charged and that the deployed escrow
-contracts compute; its divisor is `historicalFeeDivisor`, 50. The legacy
-floor fee, the October 2026 import and the published receipt record read it,
-never the payout rate, so a change to the payout rate does not restate them.
+Slop's fee on a new ordinary award from a project pool is named by
+`ordinaryFeeDivisor`, 50: the ordinary fee divides the gross by it, rounded
+up, so it is the smallest whole base unit at or above the gross times
+`payoutFeeBasisPoints`, 10,000 basis points over the divisor, 200. A rate
+whose divisor does not divide 10,000 exactly breaks
+`lawOrdinaryFeeIsThePayoutRate`. The owner's withdrawal of unused free funds
+is charged `withdrawalFeeBasisPoints`, a rate of its own, also 200. A
+withdrawal computes the ordinary fee, so
+`lawWithdrawalsChargeTheWithdrawalRate` holds only while the two rates are
+equal: a change to one rate cannot decide the other. A monthly pool without a
+vault records `unvaultedPoolFeeBasisPoints`, 100, and an external-prize share
+`externalPrizeFeeBasisPoints`, 1,000. The settlement kernels, the backend's
+registry checks and the frontend's proposal, projections and fee previews
+read these names and cite this rule. `historicalFeeDivisor`, 50, and its rate
+`historicalFeeBasisPoints`, 200, are the terms that every award, withdrawal
+and published payment recorded so far was charged and that the deployed
+escrow contracts compute. The legacy floor fee, the October 2026 import and
+the published receipt record read them, never the payout rate, so a change to
+the payout rate does not restate them.
 
 ```quint
 pure val basisPointsScale = 10000
-pure val payoutFeeBasisPoints = 200
+pure val ordinaryFeeDivisor = 50
+pure val payoutFeeBasisPoints = basisPointsScale / ordinaryFeeDivisor
 pure val withdrawalFeeBasisPoints = 200
 pure val unvaultedPoolFeeBasisPoints = 100
 pure val externalPrizeFeeBasisPoints = 1000
-pure val historicalFeeBasisPoints = 200
-pure val ordinaryFeeDivisor = basisPointsScale / payoutFeeBasisPoints
-pure val historicalFeeDivisor = basisPointsScale / historicalFeeBasisPoints
+pure val historicalFeeDivisor = 50
+pure val historicalFeeBasisPoints = basisPointsScale / historicalFeeDivisor
 pure def lawOrdinaryFeeIsThePayoutRate(scalarGross: int): bool = scalarGross > 0 implies
   (ordinaryFee(scalarGross) - 1) * basisPointsScale < scalarGross * payoutFeeBasisPoints
     and scalarGross * payoutFeeBasisPoints <= ordinaryFee(scalarGross) * basisPointsScale

@@ -1,4 +1,4 @@
-// spec/settlement/octoberImport.md, "Planning computes the packet and writes nothing"; spec/settlement/octoberImport.md, "An apply run writes only under the reviewed digest, current main and the production lock"; spec/settlement/money.md, "Each fee rate is one named number of basis points"
+// spec/settlement/octoberImport.md, "Planning computes the packet and writes nothing"; spec/settlement/octoberImport.md, "An apply run writes only under the reviewed digest, current main and the production lock"; spec/settlement/money.md, "Each fee rate is named once"
 import { createHash } from "node:crypto";
 import { allocate } from "../kernels/allocate.ts";
 import { historicalFeeBasisPoints } from "../../gen/settlement__money.ts";

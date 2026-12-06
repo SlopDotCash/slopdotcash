@@ -1,4 +1,4 @@
-// spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/frontend/presentation.md, "Amounts display exactly in their asset's decimals with grouped whole digits and no trailing fraction zeros"; spec/backend/referralCodes.md, "A current reservation resolves through current open membership"; spec/settlement/money.md, "Each fee rate is one named number of basis points"
+// spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/frontend/presentation.md, "Amounts display exactly in their asset's decimals with grouped whole digits and no trailing fraction zeros"; spec/backend/referralCodes.md, "A current reservation resolves through current open membership"; spec/settlement/money.md, "Each fee rate is named once"
 import { Avatar, Button, Card, NetworkMark, Skeleton } from "@repo/ui";
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
 import { ArrowRight, BookMarked, Bot, Check, GitBranch, Lock, Minus, Scale, UserPlus, X } from "lucide-react";

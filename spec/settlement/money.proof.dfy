@@ -733,8 +733,9 @@ lemma lawOrdinaryAmountsValid_ensures(a: seq<int>)
   ensures (lawOrdinaryAmountsValid(a) == true)
 {
   if validAmount(a) {
-    lawDivisionValid_ensures(a, [ordinaryFeeDivisor]);
-    lawAdditionValid_ensures(divideAmounts(a, [ordinaryFeeDivisor]).quotient, [1]);
+    FeeDivisorValues();
+    lawDivisionValid_ensures(a, [50]);
+    lawAdditionValid_ensures(divideAmounts(a, [50]).quotient, [1]);
     lawSubtractionValid_ensures(a, ordinaryFeeAmount(a));
   }
 }
@@ -1865,12 +1866,24 @@ lemma lawFullPrivateConservation_ensures(a: seq<int>)
 }
 
 lemma FeeDivisorValues()
-  ensures ordinaryFeeDivisor == basisPointsScale / payoutFeeBasisPoints
-  ensures historicalFeeDivisor == basisPointsScale / historicalFeeBasisPoints
-  ensures 0 < ordinaryFeeDivisor < 1000 && 0 < historicalFeeDivisor < 1000
+  ensures ordinaryFeeDivisor == 50 && historicalFeeDivisor == 50
+  ensures payoutFeeBasisPoints == basisPointsScale / ordinaryFeeDivisor
+  ensures historicalFeeBasisPoints == basisPointsScale / historicalFeeDivisor
 {
-  assert quotient_settlement__money(basisPointsScale, payoutFeeBasisPoints) == basisPointsScale / payoutFeeBasisPoints;
-  assert quotient_settlement__money(basisPointsScale, historicalFeeBasisPoints) == basisPointsScale / historicalFeeBasisPoints;
+  assert quotient_settlement__money(basisPointsScale, ordinaryFeeDivisor) == basisPointsScale / ordinaryFeeDivisor;
+  assert quotient_settlement__money(basisPointsScale, historicalFeeDivisor) == basisPointsScale / historicalFeeDivisor;
+}
+
+lemma lawOrdinaryFeeIsThePayoutRate_ensures(scalarGross: int)
+  ensures (lawOrdinaryFeeIsThePayoutRate(scalarGross) == true)
+{
+  FeeDivisorValues();
+}
+
+lemma lawWithdrawalsChargeTheWithdrawalRate_ensures(scalarGross: int)
+  ensures (lawWithdrawalsChargeTheWithdrawalRate(scalarGross) == true)
+{
+  FeeDivisorValues();
 }
 
 lemma lawFullOrdinaryConservation_ensures(a: seq<int>)
@@ -1878,11 +1891,11 @@ lemma lawFullOrdinaryConservation_ensures(a: seq<int>)
 {
   FeeDivisorValues();
   if validAmount(a) {
-    var b := [ordinaryFeeDivisor];
+    var b := [50];
     var h := (n: int, d: int) => 1000*n+d;
     var result := divideAmounts(a,b);
     assert validAmount(b);
-    AmountValueCons(ordinaryFeeDivisor,[]);
+    AmountValueCons(50,[]);
     AmountValueCons(1,[]);
     PaddedValueZero(zero);
     AmountValueOrder(b,zero);
@@ -1909,7 +1922,7 @@ lemma lawFullOrdinaryConservation_ensures(a: seq<int>)
       assert fee == result.quotient;
       assert charged == q;
     }
-    assert amount == ordinaryFeeDivisor*q+rem && charged <= amount;
+    assert amount == 50*q+rem && charged <= amount;
     AmountValueOrder(a,fee);
     assert compareAmounts(a,fee) >= 0;
     lawSubtractionReconstructs_ensures(a,fee);
