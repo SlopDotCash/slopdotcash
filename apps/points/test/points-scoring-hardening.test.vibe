@@ -3,14 +3,19 @@ import { assert, layer } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { webCrypto } from "@repo/platform/crypto"
 import { gitAt, gitBytes } from "@repo/platform/git"
+import { RegistryManifests } from "@repo/ports/backend"
 import { isExcludedLineWeightPath, survivingCommitLines } from "../src/kernels/scoring/lines.ts"
 import { readAcceptedLineRange } from "../src/collect/implementation/acceptedLines.vibe"
 import { currentAcceptance, implementationDigestCandidates } from "../src/collect/implementation/sources.vibe"
-import { outcomeCommitsOf } from "../src/collect/merged/wire.vibe"
+import { moreOutcomeCommitsQuery, outcomeCommitsOf, searchReferencesQuery } from "../src/collect/merged/wire.vibe"
+import type { Collection } from "../src/collect/run/pipeline.vibe"
 import { books } from "../src/score/book.vibe"
 import { type Actor, type Commit, type ImplementationHistory, type MergedPull, actorIndex, actorsOf } from "../src/score/facts.vibe"
 import { mergedCredit, parseDirectCommitWorkUnitRecord } from "../src/score/merges.vibe"
-import { traceBindingsByActor } from "../src/score/assemble/inputs.vibe"
+import { revertsOf } from "../src/score/reverts.vibe"
+import { scoreSnapshot } from "../src/score/snapshot.vibe"
+import { assemblyInputs, traceBindingsByActor } from "../src/score/assemble/inputs.vibe"
+import { JointEvidence } from "../src/score/assemble/lines.vibe"
 import { registryOf } from "../src/client/snapshot/checks.vibe"
 
 const repo = "SlopDotCash/slop"
@@ -489,4 +494,200 @@ layer(runtime, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
       novemberDirectEvents: 0,
     }))
   })
+
+  it.effect(`assemblyInputs wires direct-push journal records and verified message-trailer co-author trace doubling into scoreSnapshot for 2026-12+ while keeping 2026-11 direct commits at zero (spec/points/workUnits.md, "A new group supersedes every current group it touches, whole"; spec/points/journal.md, "A qualifying trace doubles its author's own share of a credited unit once, from December 2026")`, () => effect {
+    const alice: Actor = { id: "MDQ6VXNlcjEwMQ==", login: "alice", avatarUrl: "https://avatars.githubusercontent.com/u/101?v=4", url: "https://github.com/alice", kind: "User" }
+    const bob: Actor = { id: "MDQ6VXNlcjEwMg==", login: "bob", avatarUrl: "https://avatars.githubusercontent.com/u/102?v=4", url: "https://github.com/bob", kind: "User" }
+    const directSha = "e".repeat(40)
+    const prSha = "f".repeat(40)
+    const directRecordJson = JSON.stringify({
+      schemaVersion: "slop-work-unit-record:v1",
+      projectId: "slop",
+      sources: [{
+        repository: repo,
+        pullRequestNodeId: `direct-push:${directSha}`,
+        pullRequestNumber: 0,
+        headSha: directSha,
+        occurredAt: "2026-12-06T10:00:00.000Z",
+        directCommitPush: { integrationBranch: "develop", baseSha: "0".repeat(40), headSha: directSha, commitShas: [directSha] },
+      }],
+      claims: [{ id: "1".repeat(64), commitSha: directSha, path: "src/direct.ts", implementationActorNodeIds: [alice.id], additions: 25, deletions: 0 }],
+      units: [{ workUnitId: "wu_direct_asm_1", claimIds: ["1".repeat(64)], assessment: { status: "assessed", tier: "small", rationale: "Direct fix." } }],
+      rubricVersion: "slop-value-2026-10-09",
+      assessedAt: "2026-12-06T10:05:00.000Z",
+      model: { reported: "gpt-6.1-sol" },
+    })
+    const novRecordJson = directRecordJson.replace("2026-12-06T10:00:00.000Z", "2026-11-20T10:00:00.000Z")
+    const makeCollection = (from: string, to: string, recordJson: string, withPull: boolean): Collection => ({
+      bounds: { from, to, fromMs: Date.parse(from), toMs: Date.parse(to) },
+      generatedAt: to,
+      verificationWindowFrom: from,
+      valuePolicyEffectiveAt: "2026-10-09T00:00:00.000Z",
+      latestPreflightUpdate: from,
+      registry: {
+        registered: [{
+          id: repo,
+          owner: "SlopDotCash",
+          name: "slop",
+          displayName: "Slop",
+          githubUrl: `https://github.com/${repo}`,
+          description: "Slop",
+          integrationBranch: "develop",
+          projectId: "slop",
+          nodeId: "R_slop",
+          aliases: [],
+        }],
+        targets: [{ id: repo, owner: "SlopDotCash", name: "slop", displayName: "Slop", githubUrl: `https://github.com/${repo}`, description: "Slop", integrationBranch: "develop", projectId: "slop", nodeId: "R_slop", aliases: [] }],
+        projects: [],
+      },
+      work: {
+        collections: [{
+          target: { id: repo, owner: "SlopDotCash", name: "slop", displayName: "Slop", githubUrl: `https://github.com/${repo}`, description: "Slop", integrationBranch: "develop", projectId: "slop", nodeId: "R_slop", aliases: [] },
+          preflight: { id: "R_slop", pushedAt: to, updatedAt: to, defaultBranchRef: { name: "develop" } },
+          outcomes: withPull
+            ? [{
+                id: "PR_trailer_1",
+                number: 51,
+                url: `https://github.com/${repo}/pull/51`,
+                title: "Trailer pair",
+                body: "Paired work",
+                author: alice,
+                createdAt: "2026-12-04T10:00:00.000Z",
+                updatedAt: "2026-12-05T10:00:00.000Z",
+                mergedAt: "2026-12-05T10:00:00.000Z",
+                baseRefName: "develop",
+                headRefOid: prSha,
+                additions: 40,
+                deletions: 0,
+                commits: [{ oid: prSha, parentCount: 1, author: alice, additions: 40, deletions: 0, message: "Pair\n\nCo-authored-by: Bob <102+bob@users.noreply.github.com>" }],
+                reviews: [],
+                comments: [],
+              }]
+            : [],
+          detailed: [],
+          reviewed: [],
+          closedUnmerged: [],
+          closedIssues: [],
+        }],
+        outcomes: [],
+        mergedPullRequests: [],
+        reviewedMergedPullRequests: [],
+        closedUnmergedPullRequests: [],
+        closedIssues: [],
+        plan: { detailEligibleIds: [], reviewedEligibleIds: [] },
+      },
+      value: {
+        valueDecisions: [],
+        jointValueDecisions: [],
+        valueActors: [alice, bob],
+        retainedCommitCredits: [],
+        attributionHolds: [],
+        heldWorkUnits: [],
+      },
+      valueContextPullRequests: [],
+      openPullRequests: [],
+      openIssues: [],
+      penalties: [],
+      bans: new Map(),
+      acceptedReviewHistory: { value: { events: [] }, source: "empty" },
+      traceQualifications: [
+        { runId: "run-direct-alice", githubUserId: "101", projectId: "slop", repository: repo, pullRequestNodeId: `direct-push:${directSha}`, traceSha256: "a".repeat(64), termsVersion: "private-trace-v4", doubling: "eligible", finalizedAt: "2026-12-06T09:00:00.000Z" },
+        { runId: "run-trailer-bob", githubUserId: "102", projectId: "slop", repository: repo, pullRequestNodeId: "PR_trailer_1", traceSha256: "b".repeat(64), termsVersion: "private-trace-v4", doubling: "eligible", finalizedAt: "2026-12-05T09:00:00.000Z" },
+      ],
+      evaluationPulls: [],
+      directCommitRecords: [{ sequence: 1, record_digest: "9".repeat(64), assessment_key: "k1", record_json: recordJson, recorded_at: "2026-12-06T10:05:00.000Z" }],
+      directCommitActors: [alice],
+    } as unknown as Collection)
+    const manifests = Layer.mergeAll(
+      Layer.succeed(RegistryManifests, { current: () => Effect.succeed([]), project: () => Effect.succeed(undefined) }),
+      Layer.succeed(JointEvidence, { lines: () => undefined, repair: () => Effect.succeed(undefined) }),
+    )
+    const decInputs = try (effect {
+      provide manifests {
+        return try assemblyInputs(makeCollection("2026-12-01T00:00:00.000Z", "2026-12-06T12:00:00.000Z", directRecordJson, true), "rolling", {})
+      }
+    })
+    const novInputs = try (effect {
+      provide manifests {
+        return try assemblyInputs(makeCollection("2026-11-01T00:00:00.000Z", "2026-12-01T00:00:00.000Z", novRecordJson, false), "rolling", {})
+      }
+    })
+    const decSnap = try scoreSnapshot(decInputs.facts)
+    const directLedger = decSnap.ledger.filter((event) => event.source.kind === "commit").map((event) => [event.category, event.actor.login, event.scoreThirds])
+    const trailerBinding = decInputs.facts.merged[0]?.traceQualificationsByActor?.get(bob.id)?.runId
+    try Effect.try(() => assert.deepStrictEqual({
+      liveQuerySelectsAuthors: searchReferencesQuery.includes("authors(first: 20)") && moreOutcomeCommitsQuery.includes("authors(first: 20)"),
+      directCountDec: decInputs.facts.directCommits?.length ?? 0,
+      directCountNov: novInputs.facts.directCommits?.length ?? 0,
+      directLedger: directLedger.sort(),
+      trailerBinding,
+    }, {
+      liveQuerySelectsAuthors: true,
+      directCountDec: 1,
+      directCountNov: 0,
+      directLedger: [["merged-pull-request", "alice", 3], ["trace-doubling", "alice", 3]],
+      trailerBinding: "run-trailer-bob",
+    }))
+  })
+
+  it.effect('churnHardenedPull preserves distinct coAuthors proportionally across an author commits, revertsOf marks all targets in a multi-target revert, and pre-2026-12 readAcceptedLineRange keeps lockfiles/whitespace intact (spec/points/authorship.md, "Recipient line weights sum additions plus deletions over claimed commit paths"; spec/points/reverts.md, "A merge that an effective revert reverts is reverted, and a revert of a revert restores it")', () => scoped(effect {
+    const alice = actor("alice")
+    const bob = actor("bob")
+    const coAuthoredChurn = decPull(60, alice, [
+      { oid: "1".repeat(40), parentCount: 1, author: alice, retained: null, additions: 50, deletions: 0, attributions: [], resolutions: [] },
+      { oid: "2".repeat(40), parentCount: 1, author: alice, coAuthors: [bob], retained: null, additions: 50, deletions: 0, attributions: [], resolutions: [] },
+      { oid: "3".repeat(40), parentCount: 1, author: alice, retained: null, additions: 0, deletions: 20, attributions: [], resolutions: [] },
+    ])
+    const churnRes = try runCredit([coAuthoredChurn], decFrom, decTo, new Map([[alice.id, alice], [bob.id, bob]]), [bob])
+    const churnShares = churnRes.events.map((event) => [event.actor.login, event.scoreThirds]).sort()
+    const p10 = decPull(10, alice, [{ oid: "4".repeat(40), parentCount: 1, author: alice, retained: null, additions: 10, deletions: 0, attributions: [{ limited: false, files: [{ filename: "src/a.ts", previousFilename: null, additions: 10, deletions: 0 }] }], resolutions: [] }], { mergedAt: "2026-12-02T10:00:00.000Z" })
+    const p11 = decPull(11, bob, [{ oid: "5".repeat(40), parentCount: 1, author: bob, retained: null, additions: 10, deletions: 0, attributions: [{ limited: false, files: [{ filename: "src/b.ts", previousFilename: null, additions: 10, deletions: 0 }] }], resolutions: [] }], { mergedAt: "2026-12-03T10:00:00.000Z" })
+    const p12 = decPull(12, alice, [{ oid: "6".repeat(40), parentCount: 1, author: alice, retained: null, additions: 0, deletions: 20, attributions: [{ limited: false, files: [{ filename: "src/a.ts", previousFilename: null, additions: 0, deletions: 10 }, { filename: "src/b.ts", previousFilename: null, additions: 0, deletions: 10 }] }], resolutions: [] }], { title: "Revert #10 and #11", body: "Reverts #10 and #11", mergedAt: "2026-12-04T10:00:00.000Z" })
+    const rev = revertsOf([
+      { pull: p10, at: Date.parse(p10.mergedAt) },
+      { pull: p11, at: Date.parse(p11.mergedAt) },
+      { pull: p12, at: Date.parse(p12.mergedAt) },
+    ])
+    const fs = try FileSystem.FileSystem
+    const dir = try fs.makeTempDirectoryScoped({ prefix: "slop-pre-dec-lines-" })
+    try fixtureGit(dir, ["init", "--quiet"])
+    try fs.writeFileString(`${dir}/src.ts`, "export const a = 1\n")
+    try fs.writeFileString(`${dir}/pnpm-lock.yaml`, "lockfileVersion: 9\n")
+    try fixtureGit(dir, ["add", "."])
+    try fixtureGit(dir, ["commit", "-m", "base"])
+    const base = try fixtureGit(dir, ["rev-parse", "HEAD"])
+    try fs.writeFileString(`${dir}/src.ts`, "export const a = 1\nexport const b = 2\n")
+    try fixtureGit(dir, ["add", "src.ts"])
+    try fixtureGit(dir, ["commit", "-m", "code"])
+    const c1 = try fixtureGit(dir, ["rev-parse", "HEAD"])
+    try fs.writeFileString(`${dir}/pnpm-lock.yaml`, "lockfileVersion: 9\npkg: 1\npkg: 2\n")
+    try fixtureGit(dir, ["add", "pnpm-lock.yaml"])
+    try fixtureGit(dir, ["commit", "-m", "lockfile"])
+    const c2 = try fixtureGit(dir, ["rev-parse", "HEAD"])
+    const baseTree = try fixtureGit(dir, ["rev-parse", `${base}^{tree}`])
+    const t1 = try fixtureGit(dir, ["rev-parse", `${c1}^{tree}`])
+    const t2 = try fixtureGit(dir, ["rev-parse", `${c2}^{tree}`])
+    const preDec = try readAcceptedLineRange(dir, {
+      baseTree,
+      acceptedBaseTree: baseTree,
+      acceptedTree: t2,
+      submitted: [{ commit: c1, tree: t1 }, { commit: c2, tree: t2 }],
+      filterNoise: false,
+    }, () => Effect.succeed(true))
+    try Effect.try(() => assert.deepStrictEqual({
+      bobPreservedInChurn: churnShares.some(([login, thirds]) => login === "bob" && typeof thirds === "number" && thirds > 0),
+      churnSum: churnShares.reduce((sum, [, thirds]) => sum + (typeof thirds === "number" ? thirds : 0), 0),
+      reverted10: rev.marks.get(p10.id),
+      reverted11: rev.marks.get(p11.id),
+      revert12: rev.marks.get(p12.id),
+      preDecLockfileCounted: preDec?.byCommit.get(c2),
+    }, {
+      bobPreservedInChurn: true,
+      churnSum: 9,
+      reverted10: { kind: "reverted", by: 12 },
+      reverted11: { kind: "reverted", by: 12 },
+      revert12: { kind: "revert" },
+      preDecLockfileCounted: { additions: 2, deletions: 0 },
+    }))
+  }))
 })

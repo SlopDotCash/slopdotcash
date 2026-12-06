@@ -672,6 +672,7 @@ const types: Record<string, ObjectType> = {
       changedFilesIfAvailable: scalar("Int", ({ commit, repo }) => counts(repo, commit).changed),
       parents: { type: "CommitConnection", resolve: ({ commit, repo }, args) => connection("Commit", commit.parents.map((sha) => commitObj(repo, sha)), args) },
       author: { type: "GitActor", resolve: ({ commit }) => new Obj("GitActor", commit) },
+      authors: { type: "GitActorConnection", resolve: ({ commit }, args) => connection("GitActor", [new Obj("GitActor", commit)], args) },
       committer: { type: "GitActor", resolve: ({ commit }) => new Obj("GitActor", commit) },
       tree: { type: "Tree", resolve: ({ commit }) => new Obj("Tree", { commit, prefix: "" }) },
       statusCheckRollup: {
@@ -993,7 +994,7 @@ const abstracts: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   StatusCheckRollupContext: {},
 };
 
-for (const node of ["PullRequest", "Issue", "Label", "User", "IssueComment", "PullRequestReview", "PullRequestReviewComment", "PullRequestReviewThread", "PullRequestChangedFile", "PullRequestCommit", "Commit", "Ref", "ReviewRequest", "SearchResultItem", "IssueTimelineItems", "PullRequestTimelineItems", "CheckSuite", "CheckRun", "StatusCheckRollupContext"]) {
+for (const node of ["PullRequest", "Issue", "Label", "User", "GitActor", "IssueComment", "PullRequestReview", "PullRequestReviewComment", "PullRequestReviewThread", "PullRequestChangedFile", "PullRequestCommit", "Commit", "Ref", "ReviewRequest", "SearchResultItem", "IssueTimelineItems", "PullRequestTimelineItems", "CheckSuite", "CheckRun", "StatusCheckRollupContext"]) {
   types[`${node}Connection`] = connectionType(node);
   types[`${node}Edge`] = edgeType(node);
 }

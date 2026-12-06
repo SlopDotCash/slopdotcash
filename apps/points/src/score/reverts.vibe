@@ -13,7 +13,7 @@ interface Timed {
 }
 
 const reference = String.raw`(?:#(\d+)|([\w.-]+)\/([\w.-]+)#(\d+)|https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+))`
-const revertsReference = new RegExp(String.raw`\breverts:?\s+${reference}`, "giu")
+const revertsList = new RegExp(String.raw`\breverts:?\s+${reference}(?!\w)(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*)${reference}(?!\w))*`, "giu")
 const closingList = new RegExp(String.raw`\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+${reference}(?!\w)(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*)${reference}(?!\w))*`, "giu")
 const shaHint = /\b[0-9a-f]{7,40}\b/giu
 
@@ -33,6 +33,10 @@ function numbersAfter(pattern: RegExp, body: string, names: ReadonlySet<string>)
     const number = referenced(match, names)
     return number === undefined || !Number.isSafeInteger(number) ? [] : [number]
   })
+}
+
+function revertsNumbers(body: string, names: ReadonlySet<string>) {
+  return [...body.matchAll(revertsList)].flatMap((match) => numbersAfter(new RegExp(reference, "giu"), match[0], names))
 }
 
 function closingNumbers(body: string, names: ReadonlySet<string>) {
@@ -90,28 +94,26 @@ export function revertEvidenceMatches(revert: MergedPull, target: MergedPull): b
   return true
 }
 
-function revertPull({ pull, at }: Timed, byNumber: ReadonlyMap<number, Timed>): { readonly record: RevertPull; readonly declaredRevert: boolean } {
+function revertPull({ pull, at }: Timed, byNumber: ReadonlyMap<number, Timed>): { readonly record: RevertPull; readonly declaredRevert: boolean; readonly verifiedNumbers: ReadonlyArray<number> } {
   const names = namesOf(pull)
   const body = pull.body ?? ""
   const revertTitle = pull.title.trim().toLowerCase().startsWith("revert")
-  const referencedNumbers = [...new Set(numbersAfter(revertsReference, body, names))].filter((number) => number > 0 && number !== pull.number)
+  const referencedNumbers = [...new Set(revertsNumbers(body, names))].filter((number) => number > 0 && number !== pull.number)
   const declaredRevert = revertTitle && referencedNumbers.length > 0
-  let verifiedNumber = 0
+  const matchedInWindow: number[] = []
+  const missingFromWindow: number[] = []
   if (revertTitle) {
     for (const candidate of referencedNumbers) {
       const target = byNumber.get(candidate)
-      if (target === undefined) {
-        if (verifiedNumber === 0) verifiedNumber = candidate
-        continue
-      }
-      if (revertEvidenceMatches(pull, target.pull)) {
-        verifiedNumber = candidate
-        break
-      }
+      if (target === undefined) missingFromWindow.push(candidate)
+      else if (revertEvidenceMatches(pull, target.pull)) matchedInWindow.push(candidate)
     }
   }
+  const verifiedNumbers = matchedInWindow.length > 0 ? matchedInWindow : missingFromWindow.slice(0, 1)
+  const verifiedNumber = verifiedNumbers[0] ?? 0
   return {
     declaredRevert,
+    verifiedNumbers,
     record: {
       number: pull.number,
       mergedAt: at,
@@ -132,13 +134,23 @@ export function revertsOf(timed: ReadonlyArray<Timed>): Reverts {
     const byNumber = new Map<number, Timed>(latestFirst.map((entry) => [entry.pull.number, entry] as const))
     const parsed = latestFirst.map((entry) => revertPull(entry, byNumber))
     const records = parsed.map((entry) => entry.record)
-    const reverted = revertedNumbers(records)
+    const hasMultiTarget = parsed.some((entry) => entry.verifiedNumbers.length > 1)
+    const reverted = hasMultiTarget ? new Set<number>() : new Set(revertedNumbers(records))
+    if (hasMultiTarget) {
+      for (const entry of parsed) {
+        if (!entry.record.revertTitle || reverted.has(entry.record.number)) continue
+        for (const targetNumber of entry.verifiedNumbers) {
+          const probe: RevertPull = { ...entry.record, revertsNumber: targetNumber }
+          if (records.some((target) => reverts(probe, target))) reverted.add(targetNumber)
+        }
+      }
+    }
     for (const [index, record] of records.entries()) {
       const id = latestFirst[index]?.pull.id ?? ""
       if (isRevert(record) || parsed[index]?.declaredRevert === true) marks.set(id, { kind: "revert" })
-      else if (reverted.includes(record.number)) {
-        const by = records.find((candidate) => !reverted.includes(candidate.number) && reverts(candidate, record))
-        if (by !== undefined) marks.set(id, { kind: "reverted", by: by.number })
+      else if (reverted.has(record.number)) {
+        const by = parsed.find((candidate) => !reverted.has(candidate.record.number) && candidate.verifiedNumbers.some((targetNumber) => reverts({ ...candidate.record, revertsNumber: targetNumber }, record)))
+        if (by !== undefined) marks.set(id, { kind: "reverted", by: by.record.number })
       }
       const fixes = laterFixedBy(records, record)
       if (fixes.length > 0) fixed.set(id, [...fixes].sort((left, right) => left - right))

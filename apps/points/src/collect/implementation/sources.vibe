@@ -13,6 +13,7 @@ export interface AcceptedImplementationSource {
 
 export interface AcceptedLineSource extends AcceptedImplementationSource {
   readonly submittedOids: ReadonlyArray<string>
+  readonly filterNoise?: boolean
 }
 
 export type Acceptance = AcceptedImplementationSource | "ineligible" | null
