@@ -3,10 +3,11 @@ pragma solidity 0.8.30;
 
 import {IERC20} from "../src/ProjectEscrow.sol";
 import {AwardRule, PrizeFactory, PrizeVault} from "../src/PrizeVault.sol";
-import {PrizeBindingBase} from "./PrizeBinding.t.sol";
+import {PrizeVaultHarness} from "./PrizeBinding.t.sol";
+import {PrizeSplitBase} from "./PrizeSplit.t.sol";
 
 /// @dev Regressions for the final whole-branch review (6 December 2026).
-contract PrizeFinalFixesTest is PrizeBindingBase {
+contract PrizeFinalFixesTest is PrizeSplitBase {
     constructor() {
         setUp();
     }
@@ -242,5 +243,110 @@ contract PrizeFinalFixesTest is PrizeBindingBase {
             AwardRule.Split,
             1
         );
+    }
+
+    uint256 internal constant SECP256K1_N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141;
+
+    // Coverage: a pending identity authority rotation lifts the cancel cap; nothing is counted meanwhile.
+    function test_cancelCap_liftedWhileAnIdentityRotationIsPending() public {
+        vm.warp(payoutDeadline);
+        commitAward(keccak256("legit"), ALICE, 500e6);
+        uint64 v = bindAs(ALICE);
+        vm.prank(sponsor);
+        vault.cancelBinding(ALICE, v);
+        for (uint256 i = 1; i < vault.MAX_CANCELS_BETWEEN_PAYMENTS(); i++) {
+            v = bindAs(ALICE);
+            vm.prank(sponsor);
+            vault.cancelBinding(ALICE, v);
+        }
+        v = bindAs(ALICE);
+        vm.prank(sponsor);
+        vm.expectRevert(PrizeVault.CancelLimit.selector);
+        vault.cancelBinding(ALICE, v);
+        vm.prank(registrar);
+        factory.proposeIdentityAuthority(address(0xA2));
+        vm.prank(sponsor);
+        vault.cancelBinding(ALICE, v);
+        v = bindAs(ALICE);
+        vm.warp(block.timestamp + vault.REBIND_DELAY());
+        vm.prank(sponsor);
+        vault.cancelBinding(ALICE, v);
+        assert(vault.cancelCount(ALICE) == vault.MAX_CANCELS_BETWEEN_PAYMENTS());
+    }
+
+    // Coverage: a payment resets the actor's cancel count.
+    function test_cancelCount_resetsOnPay() public {
+        vm.warp(payoutDeadline);
+        bytes32 id = commitAward(keccak256("legit"), ALICE, 500e6);
+        uint64 v = bindAs(ALICE);
+        vm.prank(sponsor);
+        vault.cancelBinding(ALICE, v);
+        v = bindAs(ALICE);
+        vm.prank(sponsor);
+        vault.cancelBinding(ALICE, v);
+        assert(vault.cancelCount(ALICE) == 2);
+        v = bindAs(ALICE);
+        vm.warp(block.timestamp + vault.REBIND_DELAY());
+        vault.pay(id, v);
+        assert(vault.cancelCount(ALICE) == 0);
+    }
+
+    function signedBinding(uint64 actor)
+        internal
+        view
+        returns (address dest, bytes32 claim, uint64 expiresAt, bytes32 digest)
+    {
+        dest = wallet();
+        claim = keccak256("claim");
+        expiresAt = uint64(block.timestamp) + 1 days;
+        digest = vault.bindingDigest(actor, dest, 0, claim, expiresAt);
+    }
+
+    // Coverage: a high-s twin of a valid wallet signature, and a v other than 27 or 28, are refused.
+    function test_bind_refusesHighSAndWrongV() public {
+        (address dest, bytes32 claim, uint64 expiresAt, bytes32 digest) = signedBinding(ALICE);
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(WALLET_KEY, digest);
+        bytes32 highS = bytes32(SECP256K1_N - uint256(s));
+        uint8 flipped = v == 27 ? 28 : 27;
+        assert(ecrecover(digest, flipped, r, highS) == dest);
+        vm.startPrank(authority);
+        vm.expectRevert(PrizeVault.InvalidWalletSignature.selector);
+        vault.bindDestination(ALICE, dest, 0, claim, expiresAt, abi.encodePacked(r, highS, flipped));
+        vm.expectRevert(PrizeVault.InvalidWalletSignature.selector);
+        vault.bindDestination(ALICE, dest, 0, claim, expiresAt, abi.encodePacked(r, s, v - 27));
+        vm.expectRevert(PrizeVault.InvalidWalletSignature.selector);
+        vault.bindDestination(ALICE, dest, 0, claim, expiresAt, abi.encodePacked(r, s, uint8(29)));
+        vault.bindDestination(ALICE, dest, 0, claim, expiresAt, abi.encodePacked(r, s, v));
+        vm.stopPrank();
+    }
+
+    // Coverage: the split signer's high-s twin is refused too.
+    function test_proposeSplit_refusesHighSAttestation() public {
+        afterWindow();
+        PrizeVault.PrizeAward[][] memory c = one(entries3());
+        (uint128 total, uint32 count) = totals(c);
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(SPLIT_KEY, vault.splitDigest(rootOf(vault, c), total, count, 1));
+        vm.expectRevert(PrizeVault.InvalidAttestation.selector);
+        vault.proposeSplit(c, abi.encodePacked(r, bytes32(SECP256K1_N - uint256(s)), v == 27 ? uint8(28) : uint8(27)));
+        vault.proposeSplit(c, abi.encodePacked(r, s, v));
+    }
+
+    // Coverage: a split attestation signed for one vault is refused by another.
+    function test_proposeSplit_crossVaultReplay_reverts() public {
+        vm.prank(address(factory.deployer()));
+        PrizeVaultHarness other = new PrizeVaultHarness(
+            factory, keccak256("other"), usdc, sponsor, windowStart, windowEnd, payoutDeadline, AwardRule.Split, 1
+        );
+        usdc.mint(depositor, 1000e6);
+        vm.startPrank(depositor);
+        usdc.approve(address(other), 1000e6);
+        other.deposit(1000e6);
+        vm.stopPrank();
+        afterWindow();
+        PrizeVault.PrizeAward[][] memory c = one(entries3());
+        bytes memory sig = attest(SPLIT_KEY, c, 1);
+        vm.expectRevert(PrizeVault.InvalidAttestation.selector);
+        other.proposeSplit(c, sig);
+        vault.proposeSplit(c, sig);
     }
 }
