@@ -160,29 +160,34 @@ pure def lawOnlyCarriersLeftOutAsPromotions(discovery: Discovery, acceptedAt: in
 pure val foundAtValues = Set(0, 1793491200, 1793491300)
 ```
 
-### A carrier merged later and too large to read whole is left out
+### A carrier too large to read whole is left out
 
 A carrier found through an accepted commit of a source is also left out of
-the group, whatever branch it merged into, when it was accepted after that
-source and has more commits than a group reads whole, such as a release or
-wave pull request that later merges a batch of already-merged work into the
-integration branch. As with a promotion into a release branch, every claim it
-shares with that source is credited to that source or an earlier one, so it
-could earn nothing for them; without this rule its size keeps every pull
-request it carried pending for good. The rule never applies to the
-request's own pull request. A carrier accepted no later than the
-source, and a later carrier small enough to read whole, still join (operator
-decision, 4 December 2026).
+the group, whatever branch it merged into and whenever it was accepted, when
+it has more commits than a group reads whole, such as a release or wave pull
+request that merges a batch of reviewed work into the integration branch. A
+carrier accepted after that source could earn nothing for the claims they
+share. A carrier accepted at the same moment or before it is the vehicle
+that merged the batch: GitHub marks each pull request it carries as merged
+seconds after it, and the work is the carried pull request's. Leaving it out
+values the carried pull request on its own commits; if the carrier is ever
+assessed as a request of its own, its group names every pull request it
+carried and the joint record supersedes theirs, so no claim is credited
+twice. Without this rule its size keeps every pull request it carried
+pending for good. The rule never applies to the request's own pull request,
+and a carrier small enough to read whole still joins (operator decision,
+4 December 2026 for a later carrier; operator decision, 6 December 2026 for
+any carrier: on 6 December about 2,370 pull requests waited behind carriers
+of 781 and 1,133 commits that merged four seconds to ten minutes before the
+pull requests they carried).
 
 ```quint
-pure def laterLargeCarrier(discovery: Discovery, acceptedAt: int, foundAt: int, readWhole: bool): bool =
-  discovery == ByCarrier and foundAt > 0 and acceptedAt > foundAt and not(readWhole)
-pure def lawEarlierLargeCarrierNeverLeftOut(discovery: Discovery, acceptedAt: int, foundAt: int, readWhole: bool): bool =
-  acceptedAt <= foundAt implies not(laterLargeCarrier(discovery, acceptedAt, foundAt, readWhole))
-pure def lawReadableCarrierNeverLeftOutForSize(discovery: Discovery, acceptedAt: int, foundAt: int): bool =
-  not(laterLargeCarrier(discovery, acceptedAt, foundAt, true))
-pure def lawOnlyCarriersLeftOutForSize(discovery: Discovery, acceptedAt: int, foundAt: int, readWhole: bool): bool =
-  discovery != ByCarrier implies not(laterLargeCarrier(discovery, acceptedAt, foundAt, readWhole))
+pure def largeCarrier(discovery: Discovery, readWhole: bool): bool =
+  discovery == ByCarrier and not(readWhole)
+pure def lawReadableCarrierNeverLeftOutForSize(discovery: Discovery): bool =
+  not(largeCarrier(discovery, true))
+pure def lawOnlyCarriersLeftOutForSize(discovery: Discovery, readWhole: bool): bool =
+  discovery != ByCarrier implies not(largeCarrier(discovery, readWhole))
 ```
 
 ### An octopus merge that merged the head groups none of its parents
@@ -217,7 +222,7 @@ its own evidence is incomplete. A pull request closed without a merge
 accepted none of the group's commits and is valued as not merged, so it
 earns no credit for any claim it shares; such candidates are mostly stale
 branches that carry thousands of already-merged commits. A merged candidate
-that cannot be read whole and is not left out by the later-carrier rule, and
+that cannot be read whole and is not left out as a carrier, and
 the request's own pull request, still keep the group pending. A candidate that is left out is not a source of the
 group (operator decision, 3 December 2026).
 
