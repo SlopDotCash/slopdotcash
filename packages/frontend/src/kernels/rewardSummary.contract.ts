@@ -34,6 +34,11 @@ const bountyOnly = (status: SecurityBounty["status"]): CardProject => ({
 
 const withBounty = (patch: Partial<SecurityBounty>): CardProject => ({ ...pointsProject, securityBounty: { ...criticalBounty, ...patch } });
 
+const bountyAt = (status: SecurityBounty["status"], closesAt: string | null): CardProject => ({
+  ...pointsProject,
+  securityBounty: Object.assign({}, criticalBounty, { status, closesAt }),
+});
+
 export const cardsNameASeparateBountyOnlyWhenItIsTheOpenOffer = vectors<CardProject, boolean>([
   [pointsProject, true],
   [withBounty({ status: "draft" }), false],
@@ -85,3 +90,14 @@ export const onlyBountyOnlyProgramsReplaceOrdinaryWork = vectors<CardProject, bo
   [pointsProject, false],
   [ethPool, false],
 ], hasBountyOverview);
+
+// spec/security/program.md, "Receipt terms come only from the open published revision"
+export const anOpenBountyPastItsCloseReadsClosed = vectors<CardProject, RewardSummary[]>([
+  [bountyAt("open", "2999-01-01T00:00:00.000Z"), [{ kind: "security-bounty", amount: "$10k", status: "open", eligibility: "critical-loss-of-funds" }]],
+  [bountyAt("open", null), [{ kind: "security-bounty", amount: "$10k", status: "open", eligibility: "critical-loss-of-funds" }]],
+  [bountyAt("open", "2000-01-01T00:00:00.000Z"), [{ kind: "security-bounty", amount: "$10k", status: "closed", eligibility: "critical-loss-of-funds" }]],
+  [bountyAt("paused", "2000-01-01T00:00:00.000Z"), [{ kind: "security-bounty", amount: "$10k", status: "paused", eligibility: "critical-loss-of-funds" }]],
+  [bountyAt("closed", "2000-01-01T00:00:00.000Z"), [{ kind: "security-bounty", amount: "$10k", status: "closed", eligibility: "critical-loss-of-funds" }]],
+  [bountyAt("draft", "2000-01-01T00:00:00.000Z"), [{ kind: "security-bounty", amount: "$10k", status: "draft", eligibility: "critical-loss-of-funds" }]],
+  [bountyAt("pending-approval", "2000-01-01T00:00:00.000Z"), [{ kind: "security-bounty", amount: "$10k", status: "pending-approval", eligibility: "critical-loss-of-funds" }]],
+], projectRewardSummaries);
