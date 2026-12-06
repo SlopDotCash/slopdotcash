@@ -8,7 +8,7 @@ import type { KeeperMode } from "../../gen/settlement__keeperLifecycle.effect.vi
 import type { Chain } from "../../gen/settlement__keeperRpc.effect.vibe"
 import { type Machine as ScanMachine, failureResult } from "../../gen/settlement__keeperScan.effect.vibe"
 import { decodeAddress, factoryGetter, evmAddress } from "../chain/evm/abi.ts"
-import { verifyFinalized } from "../payments/verify.vibe"
+import { finalizedVerifier } from "../payments/verify.vibe"
 import type { EvmPaymentDeployment, EventReference, FinalizedPaymentEvent, PaymentDeployment, SolanaPaymentDeployment } from "../payments/terms.vibe"
 import { scanEvmPayments } from "../scan/evm.vibe"
 import { scanSolanaPayments } from "../scan/solana.vibe"
@@ -102,12 +102,13 @@ function evidenceText(event: FinalizedPaymentEvent) {
 type IndexerServices = D1 | Journal | Experimental.Crypto.Crypto | HttpClient.HttpClient
 
 function keeperIndexer(target: PaymentDeployment, scope: string, scan: ScanMachine.Shape, services: Context.Context<IndexerServices>, classify: (error: unknown) => ClassifiedError) {
+  const verify = finalizedVerifier(target)
   return {
     index: (event) => Effect.mapError(Effect.provide(effect {
       try scan.send({ type: "beginReceipt" })
       const indexed = effect {
         const reference: EventReference = { kind: event.kind, transactionId: event.transactionId, eventIndex: event.eventIndex, obligationId: event.obligationId }
-        const evidence = try verifyFinalized(target, reference, event.kind === "paid" ? try reservedSource(scope, event.obligationId) : undefined)
+        const evidence = try verify(reference, event.kind === "paid" ? try reservedSource(scope, event.obligationId) : undefined)
         try scan.send({ type: "verifyReceipt", verified: true })
         if (event.kind === "reserved") try indexReserved(scope, event.obligationId, evidence.githubUserId, evidenceText(evidence))
         else if ((try indexPaid(scope, event.obligationId, evidenceText(evidence))) !== 1) throw new KeeperRefused({ message: "Finalized payment has no indexed funded award" })

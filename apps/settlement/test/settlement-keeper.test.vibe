@@ -5,7 +5,7 @@ import { secp256k1 } from "@noble/curves/secp256k1.js"
 import { sha256 } from "@noble/hashes/sha2.js"
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js"
 import type { Hex } from "@repo/platform/chain/evm"
-import { type Address, SYSTEM_PROGRAM, addressOf, base58Encode, base64Decode, base64Encode } from "@repo/platform/chain/solana"
+import { type Address, SYSTEM_PROGRAM, addressOf, base58Encode, base64Decode, base64Encode, isBlockhash } from "@repo/platform/chain/solana"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { decoded, sql } from "@repo/platform/d1"
 import { outbound } from "@repo/platform/http"
@@ -27,8 +27,10 @@ import { readSignedType2 } from "../src/chain/evm/transactions.ts"
 import { accountDiscriminator } from "../src/chain/solana/accounts.ts"
 import { type AllocationTree, type MonthlyEntry as SolanaEntry, solanaAllocationRoot } from "../src/chain/solana/allocationRoot.ts"
 import { type Digest, type U64, digestBytes, hex, i64, u64 } from "../src/chain/solana/bytes.ts"
+import { commitAward } from "../src/chain/solana/instructions.ts"
 import { solanaMonthlyMessage } from "../src/chain/solana/messages.ts"
 import { awardAddress, awardId as solanaAwardId, bindingAddress, configAddress, keyBytes, monthAddress, projectAddress, settledAddress, vaultAddress } from "../src/chain/solana/pda.ts"
+import { compileLegacy, transactionId, unsignedTransaction, withSignature } from "../src/chain/solana/transactions.ts"
 import { bindCalldata, bindingTypedData } from "../src/chain/evm/typedData.ts"
 import { type Period, formatPeriod, parsePeriod, periodContaining, periodEndSeconds } from "../src/kernels/calendar.ts"
 import { ordinaryFeeBase } from "../src/kernels/fees.ts"
@@ -943,10 +945,11 @@ interface SolanaChain {
   readonly landed: Map<string, Landed>
   readonly sent: Map<string, string>
   readonly broadcastBytes: string[]
-  readonly asked: string[]
+  readonly asked: RpcCall[]
   readonly blockTimeFaults: ("missing-block" | "null")[]
   dropNextSendReply: boolean
   listedPayment: string | undefined
+  listedReservation: { readonly signature: string; readonly wire: string } | undefined
   genesis: string
   chainTime: number
   blockhashes: number
@@ -982,7 +985,8 @@ const solanaOperator = walletOf(0x51)
 const identityWallet = walletOf(0x52)
 const payee = walletOf(0x53)
 const solanaProgram = walletOf(0x54).address
-const solanaOwner = walletOf(0x55).address
+const solanaOwnerWallet = walletOf(0x55)
+const solanaOwner = solanaOwnerWallet.address
 const solanaFeeRecipient = walletOf(0x56).address
 const rotationAuthority = walletOf(0x57).address
 const solanaProjectPda = projectAddress(solanaProgram, solanaOwner, registryProjectDigest(solanaProject), "Ordinary")
@@ -1018,11 +1022,12 @@ function programAccount(data: Uint8Array): FakeAccount {
   return { owner: solanaProgram, executable: false, data }
 }
 
-function awardAccount(paid: boolean): FakeAccount {
-  const fee = ordinaryFeeBase(payGross)
+function awardAccount(paid: boolean, { actor, gross, source }: { readonly actor: bigint; readonly gross: bigint; readonly source: Digest } = { actor: payActor, gross: payGross, source: paySource }): FakeAccount {
+  const fee = ordinaryFeeBase(gross)
+  const award = solanaAwardId(solanaProjectPda, source)
   return programAccount(anchored("Obligation", 145, [
-    [8, le64(payGross)], [16, digestBytes(paySource)], [48, keyBytes(solanaProjectPda)], [80, digestBytes(payAward)], [112, le64(payActor)],
-    [120, le64(payGross - fee)], [128, le64(fee)], [136, Uint8Array.of(paid ? 1 : 0)], [137, le64(CHAIN_START_AT - 10n)],
+    [8, le64(gross)], [16, digestBytes(source)], [48, keyBytes(solanaProjectPda)], [80, digestBytes(award)], [112, le64(actor)],
+    [120, le64(gross - fee)], [128, le64(fee)], [136, Uint8Array.of(paid ? 1 : 0)], [137, le64(CHAIN_START_AT - 10n)],
   ]))
 }
 
@@ -1079,7 +1084,7 @@ function chainAnswer(chain: SolanaChain, call: RpcCall): unknown {
     case "getMinimumBalanceForRentExemption": return Number(RENT)
     case "getBlock": return { blockhash: walletOf(0x58).address, previousBlockhash: walletOf(0x59).address, parentSlot: 9 }
     case "getSignaturesForAddress": {
-      const signature = chain.listedPayment
+      const signature = chain.listedReservation?.signature ?? chain.listedPayment
       if (signature === undefined || call.params[0] !== solanaProjectPda) return []
       return [{ signature, slot: 10, err: null }]
     }
@@ -1098,7 +1103,8 @@ function chainAnswer(chain: SolanaChain, call: RpcCall): unknown {
     case "getTransaction": {
       const signature = String(call.params[0])
       const landed = chain.landed.get(signature)
-      const raw = chain.sent.get(signature)
+      const listed = chain.listedReservation
+      const raw = chain.sent.get(signature) ?? (listed?.signature === signature ? listed.wire : undefined)
       if (landed === undefined || raw === undefined) return null
       return { slot: 10, blockTime: chain.chainTime, transaction: [raw, "base64"], meta: { err: landed.failed ? { InstructionError: [0, "Custom"] } : null, fee: Number(FEE), preBalances: [Number(PAYER_BALANCE)], postBalances: [Number(PAYER_BALANCE - landed.charge)] } }
     }
@@ -1119,14 +1125,12 @@ function solanaPolicy() {
 }
 
 const SolanaStarted = Layer.effect(SolanaBench, effect {
-  const chain: SolanaChain = { accounts: fixtureAccounts(try monthTree()), statuses: new Map(), landed: new Map(), sent: new Map(), broadcastBytes: [], asked: [], blockTimeFaults: [], dropNextSendReply: false, listedPayment: undefined, genesis: solanaGenesis, chainTime: CHAIN_START, blockhashes: 0, seedReads: 0 }
+  const chain: SolanaChain = { accounts: fixtureAccounts(try monthTree()), statuses: new Map(), landed: new Map(), sent: new Map(), broadcastBytes: [], asked: [], blockTimeFaults: [], dropNextSendReply: false, listedPayment: undefined, listedReservation: undefined, genesis: solanaGenesis, chainTime: CHAIN_START, blockhashes: 0, seedReads: 0 }
   const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } })
   const rpc = try acquireRelease(promise(() => serve(async (request) => {
     const call = await request.json() as RpcCall
     const [first] = call.params
-    if (call.method === "getSlot") chain.asked.push(`getSlot:${JSON.stringify(first)}`)
-    else if (call.method === "getAccountInfo" || call.method === "getBlockTime") chain.asked.push(`${call.method}:${String(first)}`)
-    else chain.asked.push(call.method)
+    chain.asked.push(call)
     if (call.method === "getBlockTime") {
       const fault = chain.blockTimeFaults.shift()
       if (fault === "missing-block") return json({ jsonrpc: "2.0", id: call.id, error: { code: -32004, message: `Block not available for slot ${String(first)}` } })
@@ -1201,6 +1205,68 @@ effect function solanaPaymentEvidence() {
     FROM awards WHERE id = ${payAward} AND payment IS NOT NULL`)))
 }
 
+effect function scanSharedSolanaReservationReceipt() {
+  const { chain } = try SolanaBench
+  const entries: ReadonlyArray<SolanaEntry> = [1n, 2n].map((index) => ({
+    actor: u64(700n + index) as U64,
+    gross: u64(1_000_000n + index * 1_000n) as U64,
+    source: bytesToHex(sha256(new TextEncoder().encode(`source:keeper-reserve-${index}`))) as Digest,
+  }))
+  const blockhash: string = walletOf(0x58).address
+  if (!isBlockhash(blockhash)) return try die(new Error("Invalid fixture blockhash"))
+  const instructions = entries.map((entry) => commitAward({ program: solanaProgram, project: solanaProjectPda, owner: solanaOwner, purpose: "Ordinary", ...entry }))
+  const compiled = compileLegacy({ payer: solanaOwner, blockhash, instructions })
+  const unsigned = compiled.kind === "compiled" ? unsignedTransaction(compiled.message) : undefined
+  if (compiled.kind !== "compiled" || unsigned === undefined) return try die(new Error("Could not compile the reservations"))
+  const signatureBytes = try Effect.try(() => ed25519.sign(compiled.bytes, hexToBytes(solanaOwnerWallet.seedHex)))
+  const raw = withSignature(unsigned, solanaOwner, signatureBytes)
+  const signature = raw === undefined ? undefined : transactionId(raw)
+  if (signature === undefined || raw === undefined) return try die(new Error("Could not sign the reservations"))
+  const awards = entries.map((entry) => ({ entry, id: solanaAwardId(solanaProjectPda, entry.source) }))
+  for (const { entry, id } of awards) chain.accounts.set(awardAddress(solanaProgram, solanaProjectPda, id), awardAccount(false, entry))
+  chain.statuses.set(signature, { failed: false, finalized: true })
+  chain.landed.set(signature, { failed: false, charge: FEE })
+  chain.listedReservation = { signature, wire: base64Encode(raw) }
+  const sent = chain.broadcastBytes.length
+  const transaction = (call: RpcCall) => call.method === "getTransaction" && call.params[0] === signature
+  try solanaRun(10)
+  let processed = try solanaRun(10)
+  if (!chain.asked.some(transaction)) processed = try solanaRun(10)
+  const expectedAccounts = awards.flatMap(({ id }) => [awardAddress(solanaProgram, solanaProjectPda, id), solanaProjectPda, solanaVault])
+  const tracked = new Set<string>(expectedAccounts)
+  const proofReads = chain.asked.slice(chain.asked.findIndex(transaction))
+    .filter((call) => call.method === "getAccountInfo" && tracked.has(String(call.params[0])))
+    .slice(0, expectedAccounts.length)
+    .map((call) => call.params)
+  const rows = try solanaJournal(inTransaction((tx) => tx.all(sql`SELECT id, actor,
+    json_extract(reserve, '$.transactionId') AS signature, json_extract(reserve, '$.eventIndex') AS eventIndex,
+    json_extract(reserve, '$.sourceDigest') AS source, json_extract(reserve, '$.gross') AS gross
+    FROM awards WHERE scope = ${`${solanaProject}:${solanaVault}`} AND json_extract(reserve, '$.transactionId') = ${signature}
+    ORDER BY eventIndex`)))
+  try same({
+    proofReads,
+    rows,
+    outcomes: awards.map(({ id }) => outcomeOf(processed, id)?.state),
+    broadcasts: chain.broadcastBytes.length - sent,
+  }, {
+    proofReads: expectedAccounts.map((account) => [account, { commitment: "finalized", encoding: "base64" }]),
+    rows: awards.map(({ entry, id }, eventIndex) => ({ id, actor: entry.actor.toString(), signature, eventIndex, source: entry.source, gross: entry.gross.toString() })),
+    outcomes: ["awaiting-wallet", "awaiting-wallet"],
+    broadcasts: 0,
+  })
+  try same({
+    transactions: chain.asked.filter(transaction).map((call) => call.params[1]),
+    statuses: chain.asked.filter((call) => call.method === "getSignatureStatuses" && Array.isArray(call.params[0]) && call.params[0].includes(signature)).length,
+    blocks: chain.asked.filter((call) => call.method === "getBlock").map((call) => call.params[0]),
+  }, {
+    transactions: Array.from({ length: 2 }, () => ({ commitment: "finalized", encoding: "base64", maxSupportedTransactionVersion: 0 })),
+    statuses: 1,
+    blocks: [10],
+  })
+  chain.listedReservation = undefined
+  try solanaRun(10)
+}
+
 effect function publishSolanaMonth() {
   const { published } = try SolanaBench
   const tree = try monthTree()
@@ -1231,9 +1297,9 @@ layer(Layer.mergeAll(Layer.provideMerge(SolanaStarted, Layer.merge(webCrypto, No
     const early = try solanaRun(10)
     const beforeMaturity = { award: outcomeOf(early, payAward)?.state, sent: chain.sent.size, seedReads: chain.seedReads }
     chain.chainTime = CHAIN_START + Number(BINDING_DELAY)
-    const confirmedSlotRead = 'getSlot:{"commitment":"confirmed"}'
-    const confirmedTimeReads = () => chain.asked.filter((call) => call === confirmedSlotRead || call.startsWith("getBlockTime:"))
-    const sameSlotRetry = [confirmedSlotRead, "getBlockTime:10", "getBlockTime:10"]
+    const confirmedTimeReads = () => chain.asked.filter((call) => call.method === "getBlockTime" || (call.method === "getSlot" && JSON.stringify(call.params[0]) === '{"commitment":"confirmed"}'))
+      .map((call) => [call.method, call.params])
+    const sameSlotRetry = [["getSlot", [{ commitment: "confirmed" }]], ["getBlockTime", [10]], ["getBlockTime", [10]]]
     chain.blockTimeFaults.push("missing-block", "null")
     const unavailableTime = try solanaRun(10)
     try same({
@@ -1270,9 +1336,9 @@ layer(Layer.mergeAll(Layer.provideMerge(SolanaStarted, Layer.merge(webCrypto, No
     chain.statuses.set(first, { failed: true, finalized: true })
     chain.landed.set(first, { failed: true, charge: FEE })
     const replaced = try solanaRun(10)
-    const statusAt = chain.asked.indexOf("getSignatureStatuses")
-    const rereadAt = chain.asked.lastIndexOf(`getAccountInfo:${payAwardAddress}`)
-    const sentAt = chain.asked.indexOf("sendTransaction")
+    const statusAt = chain.asked.findIndex((call) => call.method === "getSignatureStatuses")
+    const rereadAt = chain.asked.findLastIndex((call) => call.method === "getAccountInfo" && call.params[0] === payAwardAddress)
+    const sentAt = chain.asked.findIndex((call) => call.method === "sendTransaction")
     const second = [...chain.sent.keys()].find((signature) => signature !== first)
     const replacement = { award: outcomeOf(replaced, payAward)?.state, sent: chain.sent.size, reread: statusAt >= 0 && statusAt < rereadAt && rereadAt < sentAt }
     if (second === undefined) return try die(new Error("No Solana replacement after finalized failure"))
@@ -1289,6 +1355,7 @@ layer(Layer.mergeAll(Layer.provideMerge(SolanaStarted, Layer.merge(webCrypto, No
     try same(try solanaPaymentEvidence(), [{ signature: second, destination: payee.address, source: paySource, gross: payGross.toString(), fee: ordinaryFeeBase(payGross).toString() }])
     try same(chain.broadcastBytes.length, 3)
     chain.listedPayment = undefined
+    try scanSharedSolanaReservationReceipt()
     try publishSolanaMonth()
     const sentBefore = chain.sent.size
     const oneLeaf = try solanaRun(1)

@@ -1,6 +1,6 @@
 // spec/settlement/payment.md, "A reserved vault accepts an exact canonical scanner event"; spec/settlement/escrow.md, "Anyone may pay a matured award; net goes to the destination and the fee accrues"; spec/settlement/paymentDispatch.md, "A scanner receipt commits through the canonical financial owner"
 import { type Hex, EvmRpc, evmRpc } from "@repo/platform/chain/evm"
-import { type Address, type FetchedTransaction, SolanaRpc, address, base58Encode, isSignature, publicKey, solanaRpc } from "@repo/platform/chain/solana"
+import { type Address, type Blockhash, type FetchedTransaction, type Signature, SolanaRpc, address, base58Encode, isSignature, publicKey, solanaRpc } from "@repo/platform/chain/solana"
 import { evmAddress } from "../chain/evm/abi.ts"
 import { decodeEscrowLogs } from "../chain/evm/events.ts"
 import { type VaultAccount, decodeAward, decodeBinding, decodeProject, decodeVault } from "../chain/solana/accounts.ts"
@@ -149,7 +149,27 @@ effect function payee(fetched: FetchedTransaction, invocation: EscrowInvocation,
   return try tokenDestination(fetched, invocation, deployment, mint, net, paid)
 }
 
-effect function verifySolana(deployment: SolanaPaymentDeployment, reference: EventReference) {
+interface FinalizedSolanaTransaction {
+  readonly signature: Signature
+  readonly transaction: FetchedTransaction
+  readonly blockId: Blockhash
+}
+
+interface SolanaVerificationCache {
+  latest: FinalizedSolanaTransaction | undefined
+}
+
+effect function finalizedSolanaTransaction(rpc: SolanaRpc.Shape, signature: Signature) {
+  const [status] = try rpc.signatureStatuses([signature])
+  if (status === undefined || status.err || status.confirmationStatus !== "finalized") throw refused("Transaction not finalized")
+  const fetched = try rpc.transaction(signature, "finalized")
+  if (fetched === undefined) throw refused("Transaction not finalized")
+  const first = fetched.transaction.signatures[0]
+  if (fetched.meta.err || first === undefined || base58Encode(first) !== signature || fetched.slot !== status.slot) throw refused("Transaction mismatch")
+  return fetched
+}
+
+effect function verifySolana(deployment: SolanaPaymentDeployment, reference: EventReference, cache: SolanaVerificationCache) {
   try checkedReference(reference, solanaDigest)
   const signature = reference.transactionId
   const program = address(deployment.program)
@@ -158,14 +178,11 @@ effect function verifySolana(deployment: SolanaPaymentDeployment, reference: Eve
   const obligation = digest(reference.obligationId)
   if (!isSignature(signature) || program === undefined || project === undefined || mint === undefined || obligation === undefined) throw refused("Invalid chain event request")
   if (vaultAddress(program, project) !== deployment.vault) throw refused("Escrow vault does not match reviewed deployment")
+  const cached = cache.latest?.signature === signature ? cache.latest : undefined
+  cache.latest = cached
   provide solanaRpc({ urls: deployment.rpc, genesis: deployment.genesis }) {
     const rpc = try SolanaRpc
-    const [status] = try rpc.signatureStatuses([signature])
-    if (status === undefined || status.err || status.confirmationStatus !== "finalized") throw refused("Transaction not finalized")
-    const fetched = try rpc.transaction(signature, "finalized")
-    if (fetched === undefined) throw refused("Transaction not finalized")
-    const first = fetched.transaction.signatures[0]
-    if (fetched.meta.err || first === undefined || base58Encode(first) !== signature || fetched.slot !== status.slot) throw refused("Transaction mismatch")
+    const fetched = cached === undefined ? try finalizedSolanaTransaction(rpc, signature) : cached.transaction
     const invocations = escrowInvocations(fetched, program)
     if (invocations.kind !== "decoded") throw refused("Exact escrow instruction missing")
     const invocation = invocations.value.find((entry) => entry.position === reference.eventIndex)
@@ -200,14 +217,19 @@ effect function verifySolana(deployment: SolanaPaymentDeployment, reference: Eve
     }
     const version = call.name === "pay" || call.name === "pay_native" ? call.version : undefined
     const destination = reference.kind === "reserved" ? undefined : try payee(fetched, invocation, deployment, admitted, principal, { program, project, actor, version })
-    const block = try rpc.block(fetched.slot, "finalized")
-    if (block === undefined) throw refused("Finalized block missing")
+    let blockId = cached?.blockId
+    if (blockId === undefined) {
+      const block = try rpc.block(fetched.slot, "finalized")
+      if (block === undefined) throw refused("Finalized block missing")
+      blockId = block.blockhash
+      cache.latest = { signature, transaction: fetched, blockId }
+    }
     return {
       kind: reference.kind,
       transactionId: signature,
       eventIndex: reference.eventIndex,
       obligationId: obligation,
-      blockId: block.blockhash,
+      blockId,
       blockNumber: try orDie(Effect.try(() => BigInt(fetched.slot))),
       projectId: deployment.projectId,
       network: deployment.network,
@@ -225,6 +247,13 @@ effect function verifySolana(deployment: SolanaPaymentDeployment, reference: Eve
   }
 }
 
+export function finalizedVerifier(deployment: PaymentDeployment) {
+  const cache: SolanaVerificationCache = { latest: undefined }
+  return (reference: EventReference, storedSource: string | undefined) => effect {
+    return deployment.family === "evm" ? try verifyEvm(deployment, reference, storedSource) : try verifySolana(deployment, reference, cache)
+  }
+}
+
 export effect function verifyFinalized(deployment: PaymentDeployment, reference: EventReference, storedSource: string | undefined) {
-  return deployment.family === "evm" ? try verifyEvm(deployment, reference, storedSource) : try verifySolana(deployment, reference)
+  return try finalizedVerifier(deployment)(reference, storedSource)
 }
