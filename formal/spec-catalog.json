@@ -3,7 +3,7 @@
   "specs": [
     {
       "path": "spec/app/index.md",
-      "sha256": "32e5b9b5930db81fc73de2b88e99812adc1ca4e6c440cedc15c4fad6e74516c3",
+      "sha256": "7397b5112fb8c537d9ebf1e31bd0cb9a91220b1bccd65f4668aa5f65f8a2d2ff",
       "module": "app",
       "stories": [
         {
@@ -63,7 +63,7 @@
           ]
         },
         {
-          "heading": "Story: Open a page by its address / The record, receipts, deposit and terms addresses are unknown to the shell",
+          "heading": "Story: Open a page by its address / The record, receipts, earnings board, deposit and terms addresses are unknown to the shell",
           "line": 172,
           "definitions": [
             "frontendAddresses",
@@ -14228,26 +14228,30 @@
     },
     {
       "path": "spec/frontend/recordPages.md",
-      "sha256": "965d7692efccbfcc29ae86fab618d82d5a42be1160b029ad8e2dad6f9224ba75",
+      "sha256": "761911fb28a3f7c5063a3e06f649cd01813d903b4609064e3e4db7a0362be2a4",
       "module": "frontend__recordPages",
       "stories": [
         {
           "heading": "Story: Read the public record and published payout receipts without mistaking failure for an empty record",
-          "line": 25
+          "line": 26
         },
         {
           "heading": "Story: Find the pools with money this month and learn what an unverified authority asks of its owner",
-          "line": 84
+          "line": 87
         },
         {
           "heading": "Story: Read how every archived month ended, or what it still awaits",
-          "line": 195
+          "line": 198
+        },
+        {
+          "heading": "Story: See what members earned each month",
+          "line": 254
         }
       ],
       "rules": [
         {
           "heading": "Story: Read the public record and published payout receipts without mistaking failure for an empty record / A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers",
-          "line": 32,
+          "line": 33,
           "definitions": [
             "RecordRead",
             "RecordShown",
@@ -14280,7 +14284,7 @@
         },
         {
           "heading": "Story: Find the pools with money this month and learn what an unverified authority asks of its owner / The record lists the open pools Funded this month first, then every other registered project",
-          "line": 92,
+          "line": 95,
           "definitions": [
             "CurrentProject",
             "RegistryRow",
@@ -14304,7 +14308,7 @@
         },
         {
           "heading": "Story: Find the pools with money this month and learn what an unverified authority asks of its owner / An unverified authority links to what it means and the step its owner takes",
-          "line": 168,
+          "line": 171,
           "definitions": [
             "verifiedAuthorityLabel",
             "unverifiedAuthorityLabel",
@@ -14315,7 +14319,7 @@
         },
         {
           "heading": "Story: Read how every archived month ended, or what it still awaits / An archived pool that was never approved awaits the owner's close-out unless it committed nothing",
-          "line": 201,
+          "line": 204,
           "definitions": [
             "ArchivedCap",
             "ArchivedPool",
@@ -14326,6 +14330,45 @@
             "lawNothingOwedOnlyWhenTheCapIsKnownZero",
             "archivedValues"
           ]
+        },
+        {
+          "heading": "Story: See what members earned each month / A month's totals are the sums of its published receipts, per asset, and its people paid count each recipient once",
+          "line": 265,
+          "definitions": [
+            "BoardRecipient",
+            "BoardReceipt",
+            "BoardAmount",
+            "addAmount",
+            "addKey",
+            "receiptTotals",
+            "recipientKeys",
+            "boardMonths"
+          ]
+        },
+        {
+          "heading": "Story: See what members earned each month / A member's row shows their name only when they chose to be named, and every other row is unnamed and still counted",
+          "line": 282,
+          "definitions": [
+            "BoardMember",
+            "memberLogin",
+            "memberAmounts",
+            "boardMember",
+            "lawUnnamedRowsCarryNoName",
+            "keyValues",
+            "namedValues",
+            "publishedValues"
+          ]
+        },
+        {
+          "heading": "Story: See what members earned each month / Each month lists every member and every project with what they were paid",
+          "line": 306,
+          "definitions": [
+            "BoardProject",
+            "BoardMonth",
+            "projectIds",
+            "boardProject",
+            "boardMonth"
+          ]
         }
       ],
       "imports": [
@@ -14335,28 +14378,32 @@
       ],
       "references": [
         {
+          "target": "../settlement/publicRecords.md#story-name-a-paid-member-on-the-earnings-board-only-with-their-consent",
+          "line": 15
+        },
+        {
           "target": "../fees/feeReport.md",
-          "line": 16
+          "line": 17
         },
         {
           "target": "./poolListing.md",
-          "line": 98
+          "line": 101
         },
         {
           "target": "./projections.md",
-          "line": 100
+          "line": 103
         },
         {
           "target": "../settlement/monthly.md",
-          "line": 176
+          "line": 179
         },
         {
           "target": "../backend/projects.md",
-          "line": 183
+          "line": 186
         },
         {
           "target": "../settlement/monthly.md",
-          "line": 207
+          "line": 210
         }
       ]
     },
@@ -32566,12 +32613,16 @@
     },
     {
       "path": "spec/settlement/publicRecords.md",
-      "sha256": "eb8973e5eff54ad8a98827ca73e7d55f4047f5aa1d6d3d5cf5e7acb1de2f34dc",
+      "sha256": "935f9890e11fc7a586f509a5e2522dfaa08c05246f566d1f1dfe5974c5cf5ae1",
       "module": "settlement__publicRecords",
       "stories": [
         {
           "heading": "Story: Publish finalized payments without fabricating a total",
           "line": 14
+        },
+        {
+          "heading": "Story: Name a paid member on the earnings board only with their consent",
+          "line": 139
         }
       ],
       "rules": [
@@ -32631,6 +32682,23 @@
             "lawTestnetRowsOnlyOnStaging",
             "rValues"
           ]
+        },
+        {
+          "heading": "Story: Name a paid member on the earnings board only with their consent / A member is named on the earnings board only while their own saved choice is yes and their account is open and public",
+          "line": 149,
+          "definitions": [
+            "BoardNameChoice",
+            "BoardCandidate",
+            "BoardIdentity",
+            "BoardNames",
+            "boardNameBound",
+            "boardNameShown",
+            "boardNames",
+            "lawNoSavedChoiceNamesNobody",
+            "lawOnlyOpenPublicMembersAreNamed",
+            "mValues",
+            "choicesValues"
+          ]
         }
       ],
       "imports": [
@@ -32644,6 +32712,10 @@
         {
           "target": "../frontend/projections.md",
           "line": 11
+        },
+        {
+          "target": "../frontend/recordPages.md#story-see-what-members-earned-each-month",
+          "line": 142
         }
       ]
     },
