@@ -1,14 +1,16 @@
-// spec/contributor/publication.md, "Every artifact response is uncached, cross-origin readable, framed nowhere and has no body on HEAD"; spec/contributor/publication.md, "A restricted project's artifacts answer gone and an unlisted or retired project's answer not found"; spec/contributor/publication.md, "terms.json is served for every listed project, paused included, and carries only public program terms"; spec/contributor/publication.md, "Skill artifacts need published skill fields and current clearance, and an unverified clearance answers retry"; spec/contributor/publication.md, "Discovery lists one row per repository of each installable project with published generated skills"; spec/contributor/publication.md, "Discovery leaves out a monthly pool its vaults do not fund this month, a project paused at its intake cap or out of rotation, and a failed count or funding read leaves out nothing"; spec/contributor/publication.md, "The server renders only template files whose bytes match the index digest"; spec/contributor/skillAuthority.md, "A contributor also needs a fresh installable observation of the exact project"
+// spec/contributor/publication.md, "Every artifact response is uncached, cross-origin readable, framed nowhere and has no body on HEAD"; spec/contributor/publication.md, "A restricted project's artifacts answer gone and an unlisted or retired project's answer not found"; spec/contributor/publication.md, "terms.json is served for every listed project, paused included, and carries only public program terms"; spec/contributor/publication.md, "Skill artifacts need published skill fields and current clearance, and an unverified clearance answers retry"; spec/contributor/publication.md, "Discovery lists one row per repository of each installable project with published generated skills"; spec/contributor/publication.md, "Discovery leaves out a monthly pool its vaults do not fund this month, a project paused at its intake cap or out of rotation, and a failed count or funding read leaves out nothing"; spec/contributor/publication.md, "The agent-skills index keeps the three global skills first and appends each cleared project a contributor can be paid on with its pool state"; spec/contributor/publication.md, "The server renders only template files whose bytes match the index digest"; spec/contributor/skillAuthority.md, "A contributor also needs a fresh installable observation of the exact project"
 import { RowMismatch } from "@repo/platform/d1"
 import { type RegistryManifest, RegistryManifests } from "@repo/ports/backend"
-import { type Answer, type ArtifactFacts, type HttpMethod, type ArtifactRouteKind, artifactAnswer, canonicalArtifact, discoverable, discoveryRows, handled, respond } from "../../gen/contributor__publication.effect.vibe"
-import { type DiscoveryRow, artifactNames, discoveryPath } from "../client/publication.vibe"
+import { type Answer, type ArtifactFacts, type HttpMethod, type ArtifactRouteKind, artifactAnswer, canonicalArtifact, discoverable, discoveryRows, handled, inAgentSkillsIndex, respond } from "../../gen/contributor__publication.effect.vibe"
+import { type AgentSkillEntry, type AgentSkillPoolState, type DiscoveryRow, agentSkillsIndexPath, artifactNames, discoveryPath } from "../client/publication.vibe"
 import { getProjectsByIdByArtifact as rows } from "../client/refusals.vibe"
 import { publicSiteOrigin } from "../render/fields.ts"
 import { buildProjectPublication } from "../render/publication.ts"
+import { renderProjectSkill } from "../render/render.ts"
+import { sha256Hex, verifyTemplateFiles } from "../render/templateIndex.ts"
 import { type RestrictionState, clearanceOf, gateOf, manifestOf, optimistic, publicReadOf, restrictionStateOf } from "./gate.vibe"
-import { fundingRead, intakeListingFor, intakeRead, monthListingFor } from "./listing.vibe"
-import { passThrough, templateBytes, templateIndex } from "./templates.vibe"
+import { type ProjectPoolSummary, fundingRead, intakeListingFor, intakeRead, monthListingFor, projectPoolSummary } from "./listing.vibe"
+import { contributorTemplateBytes, globalAgentSkillsIndex, passThrough, templateBytes, templateIndex } from "./templates.vibe"
 
 schema ListedRepository { readonly id: string; readonly aliases?: ReadonlyArray<string> }
 schema GeneratedSkill { readonly id: string; readonly sourcePath: string }
@@ -17,6 +19,7 @@ schema DiscoveryFields { readonly repositories: ReadonlyArray<ListedRepository>;
 
 type Target =
   | { readonly kind: "discovery" }
+  | { readonly kind: "agent-skills-index" }
   | { readonly kind: "artifact"; readonly projectId: string; readonly path: string }
   | { readonly kind: "elsewhere" }
 
@@ -50,6 +53,7 @@ const artifactHeaders = {
 
 function targetOf(pathname: string): Target {
   if (pathname === discoveryPath) return { kind: "discovery" }
+  if (pathname === agentSkillsIndexPath) return { kind: "agent-skills-index" }
   const match = projectPath.exec(pathname)
   const id = match?.[1]
   const name = match?.[2]
@@ -59,6 +63,7 @@ function targetOf(pathname: string): Target {
 
 function routeOf(target: Target): ArtifactRouteKind {
   if (target.kind === "discovery") return "DiscoveryRoute"
+  if (target.kind === "agent-skills-index") return "AgentSkillsIndexRoute"
   if (target.kind === "elsewhere") return "NotArtifactRoute"
   return target.path === "terms.json" ? "TermsRoute" : "SkillArtifactRoute"
 }
@@ -174,6 +179,136 @@ interface ReadableProject {
   readonly facts: ArtifactFacts
 }
 
+interface IndexedCandidate extends ReadableProject {
+  readonly pool: ProjectPoolSummary
+}
+
+interface RankedSkillEntry {
+  readonly position: number
+  readonly rank: number
+  readonly capMinor: string | null
+  readonly entry: AgentSkillEntry
+}
+
+const minorDigitsPattern = /^\d+$/u
+
+function cleanText(value: unknown, limit: number): string {
+  if (typeof value !== "string") return ""
+  const collapsed = value.replace(/[<>]/gu, "").replace(/\s+/gu, " ").trim()
+  return collapsed.length > limit ? `${collapsed.slice(0, limit - 3).trimEnd()}...` : collapsed
+}
+
+function poolDescriptionSuffix(pool: ProjectPoolSummary): string {
+  if (pool.stateLabel === "funded") {
+    const amount = pool.monthlyCapDisplay !== null ? ` (${pool.monthlyCapDisplay}${pool.currency !== null ? ` ${pool.currency}` : ""})` : ""
+    return `Funded monthly pool${amount}.`
+  }
+  if (pool.stateLabel === "funding-unverified") return "Monthly pool (vault funding unverified)."
+  if (pool.stateLabel === "external-prize") return "External prize share."
+  if (pool.stateLabel === "security-bounty-only") return "Open private security bounty program."
+  return ""
+}
+
+function projectSkillDescription(projectId: string, manifest: unknown, pool: ProjectPoolSummary): string {
+  const name = cleanText(fieldOf(manifest, "name"), 64)
+  const headline = cleanText(fieldOf(manifest, "headline"), 140)
+  const base = headline !== "" ? `${name !== "" ? `${name}: ` : ""}${headline}` : `Contribute to ${name !== "" ? name : projectId} on Slop.`
+  const suffix = poolDescriptionSuffix(pool)
+  return suffix === "" ? base : `${base} ${suffix}`
+}
+
+function indexablePoolStateLabel(stateLabel: ProjectPoolSummary["stateLabel"]): AgentSkillPoolState | undefined {
+  return stateLabel === "points-only" ? undefined : stateLabel
+}
+
+function compareCapDescending(left: string | null, right: string | null): number {
+  const leftValid = left !== null && minorDigitsPattern.test(left)
+  const rightValid = right !== null && minorDigitsPattern.test(right)
+  if (!leftValid && !rightValid) return 0
+  if (!leftValid) return 1
+  if (!rightValid) return -1
+  if (left.length !== right.length) return left.length > right.length ? -1 : 1
+  return left === right ? 0 : left > right ? -1 : 1
+}
+
+effect function agentSkillsIndexReply(origin: string) {
+  const base = try globalAgentSkillsIndex(origin)
+  const projects = try (try RegistryManifests).current()
+  const counts = try intakeRead()
+  const funding = try fundingRead(projects)
+  const now = try Clock.currentTimeMillis
+  const candidates: IndexedCandidate[] = []
+  for concurrent(8) (const [position, project] of projects.entries()) {
+    const manifest = try manifestOf(project)
+    const pool = projectPoolSummary(funding, project, manifest, now)
+    const hopeful = optimistic(project, manifest, "Listed", monthListingFor(funding, project, manifest, now), intakeListingFor(counts, project, manifest, now))
+    if (inAgentSkillsIndex(hopeful, pool.state)) {
+      const facts = { ...hopeful, read: try publicReadOf(project, manifest) }
+      if (inAgentSkillsIndex(facts, pool.state)) candidates.push({ position, project, manifest, facts, pool })
+    }
+  }
+  if (candidates.length === 0) return servedJson({ $schema: base.$schema, skills: base.skills })
+  const index = templateIndex(origin) catch effect (failure) => {
+    try Effect.logError("agent-skills index template index unavailable", { reason: failure.reason })
+    return undefined
+  }
+  if (index === undefined) return servedJson({ $schema: base.$schema, skills: base.skills })
+  const verified = verifyTemplateFiles(index.contributor, try contributorTemplateBytes(origin, index))
+  if (verified.kind !== "verified") {
+    try Effect.logError("agent-skills index contributor template unavailable", { reason: verified.kind, path: verified.path })
+    return servedJson({ $schema: base.$schema, skills: base.skills })
+  }
+  const ranked: RankedSkillEntry[] = []
+  for concurrent(8) (const { position, project, manifest, facts, pool } of candidates) {
+    const known = { ...facts, clearance: try clearanceOf(project, index.templateSha256) }
+    const poolState = indexablePoolStateLabel(pool.stateLabel)
+    if (inAgentSkillsIndex(known, pool.state) && poolState !== undefined) {
+      const fields = try discoveryFieldsOf(project.projectId, manifest)
+      const rendered = renderProjectSkill({
+        role: "contributor",
+        templateFiles: verified.files,
+        manifest,
+        registry: { revision: project.revision, manifestSha256: project.manifestSha256 },
+      })
+      const skillFile = rendered.kind === "rendered" ? rendered.files.find((file) => file.path === "SKILL.md") : undefined
+      if (skillFile !== undefined) {
+        const repositories = fields.repositories.map((repository) => repository.aliases?.at(-1) ?? repository.id)
+        ranked.push({
+          position,
+          rank: pool.rank,
+          capMinor: pool.monthlyCapMinor,
+          entry: {
+            name: fields.skill.id,
+            type: "skill-md",
+            description: projectSkillDescription(project.projectId, manifest, pool),
+            url: `${publicSiteOrigin}/projects/${project.projectId}/SKILL.md`,
+            digest: `sha256:${sha256Hex(skillFile.bytes)}`,
+            project: {
+              id: project.projectId,
+              url: `${publicSiteOrigin}/projects/${project.projectId}/`,
+              repositories,
+              manifest: `${publicSiteOrigin}/projects/${project.projectId}/skill-manifest.json`,
+              wanted: `${publicSiteOrigin}/api/v1/projects/${project.projectId}/wanted`,
+            },
+            pool: {
+              state: poolState,
+              monthlyPool: pool.monthlyPool,
+              vaultFunded: pool.vaultFunded,
+              lockedByPledges: pool.lockedByPledges,
+              securityBountyOpen: pool.securityBountyOpen,
+              currency: pool.currency,
+              monthlyCapMinor: pool.monthlyCapMinor,
+              monthlyCapDisplay: pool.monthlyCapDisplay,
+            },
+          },
+        })
+      }
+    }
+  }
+  const ordered = ranked.sort((left, right) => left.rank - right.rank || compareCapDescending(left.capMinor, right.capMinor) || left.position - right.position)
+  return servedJson({ $schema: base.$schema, skills: [...base.skills, ...ordered.map((item) => item.entry)] })
+}
+
 effect function discoveryReply(origin: string) {
   const projects = try (try RegistryManifests).current()
   const counts = try intakeRead()
@@ -217,6 +352,7 @@ effect function discoveryReply(origin: string) {
 effect function replyTo(target: Target, origin: string) {
   switch (target.kind) {
     case "discovery": return try discoveryReply(origin)
+    case "agent-skills-index": return try agentSkillsIndexReply(origin)
     case "artifact": return try artifactReply(target.projectId, target.path, origin)
     case "elsewhere": return unavailable
   }
@@ -252,4 +388,6 @@ export const publicationRoutes = HttpRouter.addAll([
   ...artifactRoutes,
   HttpRouter.route("GET", discoveryPath, answerRequest()),
   HttpRouter.route("HEAD", discoveryPath, answerRequest()),
+  HttpRouter.route("GET", agentSkillsIndexPath, answerRequest()),
+  HttpRouter.route("HEAD", agentSkillsIndexPath, answerRequest()),
 ])

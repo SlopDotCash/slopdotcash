@@ -439,7 +439,7 @@ export function handleRaw<B, A, X extends Access, E, R>(route: Route<B, A, X>, f
 function corsPreflightHeaders(origin: string, route: AnyRoute, allowed: ReadonlyArray<string>) {
   return {
     "access-control-allow-origin": origin,
-    "access-control-allow-methods": route.method,
+    "access-control-allow-methods": route.method === "GET" ? "GET, HEAD" : route.method,
     "access-control-allow-headers": allowed.join(", "),
     vary: "Origin, Access-Control-Request-Method, Access-Control-Request-Headers",
     ...route.corsCredentials === true ? { "access-control-allow-credentials": "true" } : {},
@@ -449,7 +449,8 @@ function corsPreflightHeaders(origin: string, route: AnyRoute, allowed: Readonly
 effect function preflighted(group: ReadonlyArray<AnyRoute>) {
   const request = try HttpServerRequest.HttpServerRequest
   const origin = request.headers.origin
-  const route = group.find((candidate) => candidate.method === request.headers["access-control-request-method"])
+  const method = request.headers["access-control-request-method"]
+  const route = group.find((candidate) => candidate.method === method) ?? group.find((candidate) => method === "HEAD" && candidate.method === "GET")
   const headers = route?.refusalHeaders ?? group[0]?.refusalHeaders
   const fail = (refusal: Refusal) => refusedBy(headers === undefined ? refusal : { ...refusal, headers: { ...headers, ...refusal.headers } })
   if (route === undefined) throw fail(admission.corsMethod)

@@ -1,7 +1,7 @@
 // spec/contributor/traceServer.md, "The run, its intents, reservation, objects and events are separate records"; spec/contributor/sessionExchange.md, "A lost response preserves server registration without claiming local receipt"
 import type { Tier } from "@repo/platform/config"
 import { type AnyRoute, type TierOrigins, route } from "@repo/platform/route"
-import { StoredEventKind, StoredRunState, TraceContentType, TraceDoubling, TraceTermsVersion } from "../traces/codec.vibe"
+import { PullRequestOutcomeShown, StoredEventKind, StoredRunState, TraceContentType, TraceDoubling, TraceTermsVersion } from "../traces/codec.vibe"
 
 export const traceApiOrigins = {
   production: "https://api.slop.cash",
@@ -110,6 +110,7 @@ export schema TraceSummary {
   readonly termsVersion: TraceTermsVersion
   readonly doubling: TraceDoubling
   readonly pullRequestUrl: string | null
+  readonly pullRequest: PullRequestOutcomeShown | null
 }
 
 export schema TracesMeAnswer {

@@ -75,6 +75,16 @@ export const verifyLiveCommand = defineCommand({
     },
   },
   run: async ({ flags }, ctx) => {
+    for (const [name, value] of [
+      ["--stage", flags.stage],
+      ["--identity-url", flags["identity-url"]],
+      ["--manifest", flags.manifest],
+    ] as const) {
+      if (value !== undefined && value.trim() === "") {
+        return { ok: false, message: `${name} must not be empty.`, exitCode: 2 };
+      }
+    }
+
     const { resolveStage, verifyDeploymentEndpoints } = await import("vibestack/alchemy");
     const target = resolveStage({ stage: flags.stage, cwd: ctx.rootDir });
     const defaults = defaultOriginsForStage(target.kind === "production" ? "production" : target.kind === "staging" ? "staging" : target.stage);

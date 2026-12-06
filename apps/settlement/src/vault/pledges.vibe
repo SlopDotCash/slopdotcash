@@ -35,6 +35,7 @@ function outcomeOf(read: ChainPledges | undefined): PledgeOutcome {
     tag: "PledgesRead",
     openPledged: amountOfBigint(read.openPledgedGross),
     pledges: read.pledges.map((pledge) => ({ period: pledge.period, amount: amountOfBigint(pledge.amount), open: pledge.open })),
+    block: amountOfBigint(read.block),
   })
   return { read: accepted, failure: accepted.tag === "PledgesNotRead" ? "Invalid month pledges" : undefined }
 }

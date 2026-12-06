@@ -101,7 +101,7 @@ module node {
 }
 import { type Run, base64, python, removeDirectory, repositoryBytes, runNode, siteDirectory, skillAuthorityPython, treeFiles, urlPath } from node
 
-const frozenTemplateSha256 = "e25f5e2e582433197cbceeb88449e170b2fb553d5f7d40ea7195cd8a4923f00c"
+const frozenTemplateSha256 = "edf7fcdcec438a1ef29e4a268675f7ab965565b228995a0f997d3981056b924e"
 const pinnedCommit = "8660a61214a6427a4e66c540c7dc73d50cc7790b"
 const roles: ReadonlyArray<Role> = ["contributor", "reviewer"]
 const encoder = new TextEncoder()
@@ -964,7 +964,7 @@ const carriedOutputs: Readonly<Record<string, string>> = {
   "skill-templates/skills/project-contributor-template/references/session-log.md": "22b70a50a138cf2a4c846932f5eb9576f6f837cc931d9d06f0d613d591aa04e8",
   "skill-templates/skills/project-contributor-template/scripts/live-report.mjs": "d3cb489d78632699d123ffd730c207a97f602868c56e084d33cc3dc8b9f7895a",
   "skill-templates/skills/project-contributor-template/scripts/run-receipt.mjs": "2e0c641ebc082c6b9b9c7fa61bd98ed982f2dcc711796d8e2be22e0e3d7c9227",
-  "skill-templates/skills/project-contributor-template/scripts/session-export.mjs": "8323613be010406df8a633ed61daf6808f247c76e394cc0b0d857b85790383e2",
+  "skill-templates/skills/project-contributor-template/scripts/session-export.mjs": "b86d524b83c1f511bf6b0ac49b7bc5fa14dee9e02aeb0d6467988c1043babbf3",
   "skill-templates/skills/project-contributor-template/scripts/skill-authority.d.mts": "cbb5b0466305c37007951b25c7d1fcdc0557de690ff93e2d8db59ed4e1b0d8f0",
   "skill-templates/skills/project-contributor-template/scripts/skill-authority.mjs": "ae3fb3861657a4df365e6c12b6acb1607403bac4f3eedc0148f7b51840a64040",
   "skill-templates/skills/project-contributor-template/scripts/terms-preflight.mjs": "a87d8132d50324e0dc4ceedffc2d677980243065ec82def4847029d937acd8e5",
@@ -1005,7 +1005,7 @@ effect function globalOutputs() {
     $schema: "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
     skills: published.map(({ skill, url, description, digest }) => ({ name: skill.name, type: "skill-md", description, url, digest: `sha256:${digest}` })),
   }, null, 2)}\n`
-  const llms = `# Slop\n\n> Contribute to or maintain open source with your agent. GitHub remains the authority for repository work.\n\n## Agent onboarding\n\n${published.map(({ skill, url, description, digest }) => `- [${skill.label}](${url}): ${description} SHA-256: ${digest}. Source revision: ${pinnedCommit} (committed).`).join("\n")}\n- [Agent Skills discovery index](https://slop.cash/.well-known/agent-skills/index.json): Machine-readable v0.2 discovery and integrity metadata.\n- [Skill source manifest](https://slop.cash/skill-manifest.json): Source paths and revision status for each global skill.\n\nChecksums detect corruption; they do not prove source identity or grant authority. Skills never authorize credential, private-key, private trace, or raw conversation disclosure.\n`
+  const llms = `# Slop\n\n> Contribute to or maintain open source with your agent. GitHub remains the authority for repository work.\n\n## Agent onboarding\n\n${published.map(({ skill, url, description, digest }) => `- [${skill.label}](${url}): ${description} SHA-256: ${digest}. Source revision: ${pinnedCommit} (committed).`).join("\n")}\n- [Agent Skills discovery index](https://slop.cash/.well-known/agent-skills/index.json): Machine-readable v0.2 discovery and integrity metadata.\n- [Cleared projects discovery](https://slop.cash/.well-known/slop/projects.json): Live cleared project skills and repositories.\n- [Skill source manifest](https://slop.cash/skill-manifest.json): Source paths and revision status for each global skill.\n\nChecksums detect corruption; they do not prove source identity or grant authority. Skills never authorize credential, private-key, private trace, or raw conversation disclosure.\n`
   const manifest = `${JSON.stringify({
     schemaVersion: "1",
     name: null,
@@ -1381,11 +1381,29 @@ function discoveryRow(fixture: Fixture, repository: string) {
   }
 }
 
+const prizeProject: Fixture = {
+  id: "prize-project",
+  status: "active",
+  listingTier: "community",
+  contribution: true,
+  repositories: [{ id: "example/prize-project" }],
+  extra: { reward: { kind: "external-prize-share" } },
+}
+
 const Built = Layer.effect(Published, effect {
   const { index, text, fetched } = try frozenTemplates()
+  const globalEntries = [] as Array<{ readonly name: string; readonly type: "skill-md"; readonly description: string; readonly url: string; readonly digest: string }>
+  for (const skill of globalSkills) {
+    const bytes = try orDie(Effect.try(() => repositoryBytes(repoRoot, `skills/${skill.name}/SKILL.md`)))
+    const quoted = /^description:\s*(.+)$/mu.exec(decoder.decode(bytes))?.[1]?.trim() ?? ""
+    const description = try orDie(Effect.try(() => JSON.parse(quoted) as string))
+    globalEntries.push({ name: skill.name, type: "skill-md", description, url: `https://slop.cash/${skill.path}`, digest: `sha256:${sha256Hex(bytes)}` })
+  }
+  const agentSkillsBase = `${JSON.stringify({ $schema: "https://schemas.agentskills.io/discovery/0.2.0/schema.json", skills: globalEntries }, null, 2)}\n`
   const files = [
     { path: "skill-templates/index.json", bytes: encoder.encode(text) },
     ...[...fetched].map(([path, bytes]) => ({ path: `skill-templates/${path}`, bytes })),
+    { path: ".well-known/agent-skills/index.json", bytes: encoder.encode(agentSkillsBase) },
     { path: "projects/Alpha/skill.md", bytes: encoder.encode(passThroughPage) },
   ]
   const directory = try acquireRelease(Effect.try(() => siteDirectory(files)), (made) => sync(() => removeDirectory(made)))
@@ -1631,10 +1649,11 @@ effect function sessionHeader(endCommit: string | null) {
 
 const sessionWork = [{ kind: "user", text: "relay private trace" }, { kind: "assistant", text: "Fixing it." }, { kind: "tool_call", tool: "Bash", args: { command: "pnpm test" } }]
 
-effect function relayTrace(token: string, n: number, lines: ReadonlyArray<unknown>, termsVersion: string, pullRequest: { readonly opened: boolean } = { opened: true }) {
+effect function relayTrace(token: string, n: number, lines: ReadonlyArray<unknown>, termsVersion: string, pullRequest: { readonly opened?: boolean; readonly unlinkedLater?: string } = {}) {
   const runBody = { ...runFields, projectId: "relay", repository: "relay-org/relay", clientRunId: `run_01JRELAYJOURNEY0000000000${n}` }
   const runId = text(try call("/api/v1/runs", { json: runBody, headers: signed(token, `relay-run-key-000000000${n}`) }), "serverRunId")
-  if (pullRequest.opened) try call(`/api/v1/runs/${runId}/events`, { json: { kind: "pull_request_opened", occurredAt: try eventAt(0), source: "agent", githubObjectId: `PR_kwDOrelayCollected${n}`, githubUrl: `https://github.com/relay-org/relay/pull/${n}` }, headers: signed(token, `relay-event-key-0000000${n}`) })
+  if (pullRequest.opened ?? true) try call(`/api/v1/runs/${runId}/events`, { json: { kind: "pull_request_opened", occurredAt: try eventAt(0), source: "agent", githubObjectId: `PR_kwDOrelayCollected${n}`, githubUrl: `https://github.com/relay-org/relay/pull/${n}` }, headers: signed(token, `relay-event-key-0000000${n}`) })
+  if (pullRequest.unlinkedLater !== undefined) try call(`/api/v1/runs/${runId}/events`, { json: { kind: "pull_request_opened", occurredAt: try eventAt(1), source: "agent", githubObjectId: pullRequest.unlinkedLater }, headers: signed(token, `relay-event-key-1000000${n}`) })
   const trace = encoder.encode(lines.map((line) => JSON.stringify(line)).join("\n") + "\n")
   const digest = try digestOf(trace)
   const intent = try call(`/api/v1/runs/${runId}/trace-intents`, { json: { sha256: digest, sizeBytes: trace.length, contentType: "application/x-ndjson", termsVersion }, headers: signed(token, `relay-intent-key-000000${n}`) })
@@ -1660,6 +1679,12 @@ effect function runEvidence(pullRequest: { readonly repositoryId: string; readon
   return fields(answer).opened
 }
 
+effect function pullRequestOutcome(outcome: { readonly deliveryId: string; readonly pullRequestNodeId: string; readonly authorGithubId: string; readonly outcome: "merged" | "closed" | "reopened"; readonly occurredAt: string; readonly mergeCommitSha: string | null }) {
+  const answer = try call("/api/v1/test/pull-request-outcome", { json: outcome })
+  if (answer.status !== 200) return try Effect.die(new Error(`the pull request outcome probe answered ${answer.status}`))
+  return fields(answer).recorded
+}
+
 const banLedger = "trace-ban-ledger"
 const enforcementColumns = "id, project_id, sequence, action, state_after, appeal_after, reason, evidence_reference, repository_github_id, repository_keys, actor_github_id, actor_github_login, system_issuer, actor_role, decision_source, before_revision, before_manifest_sha256, after_revision, after_manifest_sha256, result, created_at"
 
@@ -1682,7 +1707,7 @@ effect function reinstate(githubId: string) {
 }
 
 layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
-  it.effect(`Serve each project's skills, terms and discovery row only while it is listed and cleared (spec/contributor/publication.md, "Story: Serve a project's skills only while it is listed and cleared"; spec/contributor/publication.md, "A restricted project's artifacts answer gone and an unlisted or retired project's answer not found"; spec/contributor/publication.md, "terms.json is served for every listed project, paused included, and carries only public program terms"; spec/contributor/publication.md, "Skill artifacts need published skill fields and current clearance, and an unverified clearance answers retry"; spec/contributor/publication.md, "Discovery lists one row per repository of each installable project with published generated skills"; spec/contributor/publication.md, "Discovery leaves out a monthly pool its vaults do not fund this month, a project paused at its intake cap or out of rotation, and a failed count or funding read leaves out nothing"; spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/frontend/poolListing.md, "A project left out of the lists still opens by direct link and says why"; spec/contributor/publication.md, "Every artifact response is uncached, cross-origin readable, framed nowhere and has no body on HEAD"; spec/contributor/publication.md, "The server renders only template files whose bytes match the index digest"; spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/frontend/projections.md, "Removed public evidence pages and downloads stay unavailable"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed")`, () => effect {
+  it.effect(`Serve each project's skills, terms and discovery row only while it is listed and cleared (spec/contributor/publication.md, "Story: Serve a project's skills only while it is listed and cleared"; spec/contributor/publication.md, "A restricted project's artifacts answer gone and an unlisted or retired project's answer not found"; spec/contributor/publication.md, "terms.json is served for every listed project, paused included, and carries only public program terms"; spec/contributor/publication.md, "Skill artifacts need published skill fields and current clearance, and an unverified clearance answers retry"; spec/contributor/publication.md, "Discovery lists one row per repository of each installable project with published generated skills"; spec/contributor/publication.md, "Discovery leaves out a monthly pool its vaults do not fund this month, a project paused at its intake cap or out of rotation, and a failed count or funding read leaves out nothing"; spec/contributor/publication.md, "The agent-skills index keeps the three global skills first and appends each cleared project a contributor can be paid on with its pool state"; spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/frontend/poolListing.md, "A monthly pool is listed only in a month its vaults fund, and a funding read that cannot be used lists it on its amount"; spec/frontend/poolListing.md, "A project left out of the lists still opens by direct link and says why"; spec/contributor/publication.md, "Every artifact response is uncached, cross-origin readable, framed nowhere and has no body on HEAD"; spec/contributor/publication.md, "The server renders only template files whose bytes match the index digest"; spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/frontend/projections.md, "Removed public evidence pages and downloads stay unavailable"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed")`, () => effect {
     const records = new Map<string, Stored>()
     for (const fixture of fixtures) records.set(fixture.id, try storeRevision(fixture, 1, manifestOf(fixture)))
     try secured(
@@ -1808,6 +1833,91 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       failed: { listed: open, unavailable: 1 },
     })
 
+    try storeRevision(prizeProject, 1, manifestOf(prizeProject))
+    try secured(
+      [{ projectId: "gamma", sourceProjectId: "gamma", restriction: "ModeratorBan" }, { projectId: "shared", sourceProjectId: "gamma", restriction: "ModeratorBan" }],
+      [cleared("alpha"), cleared("beta"), cleared(prizeProject.id), ...monthFixtures.map((fixture) => cleared(fixture.id))],
+    )
+    interface AgentSkillIndexBody {
+      readonly $schema: string
+      readonly skills: ReadonlyArray<{
+        readonly name: string
+        readonly type: string
+        readonly url: string
+        readonly digest: string
+        readonly project?: { readonly id: string; readonly repositories: ReadonlyArray<string> }
+        readonly pool?: { readonly state: string; readonly vaultFunded: boolean; readonly securityBountyOpen: boolean; readonly monthlyPool: boolean }
+      }>
+    }
+    effect function agentSkillsUnder(plan: FundingPlan, intakePlan: IntakePlan = intakeCounts("Counts")) {
+      try planFunding(plan)
+      try planIntake(intakePlan)
+      const answer = try call("/.well-known/agent-skills/index.json")
+      const body = answer.body as AgentSkillIndexBody
+      return { status: answer.status, headers: headersOf(answer), body }
+    }
+    const vaultedSkills = try agentSkillsUnder({ answer: "Facts", funded: ["lowered-pool", "next-pool"], unfunded: ["security-project"] })
+    const loweredSkillResponse = try call("/projects/lowered-pool/SKILL.md")
+    const loweredSkillDigest = `sha256:${sha256Hex(encoder.encode(String(loweredSkillResponse.body)))}`
+    const unvaultedSkills = try agentSkillsUnder({ answer: "Facts", funded: ["lowered-pool"], unfunded: ["next-pool", "security-project"] })
+    const failedFundingSkills = try agentSkillsUnder({ answer: "Fail", funded: [], unfunded: [] })
+    const backlogSkills = try agentSkillsUnder(
+      { answer: "Facts", funded: ["lowered-pool", "next-pool"], unfunded: [] },
+      intakeCounts("Counts", [], [{ waitingOutside: 50, hoursAgo: 1 }]),
+    )
+    const headAgentSkills = try call("/.well-known/agent-skills/index.json", { method: "HEAD" })
+    try planFunding({ answer: "Facts", funded: [], unfunded: [] })
+    try planIntake(intakeCounts("Counts"))
+    const summarizeIndex = (body: AgentSkillIndexBody) => body.skills.map((entry) => ({
+      name: entry.name,
+      url: entry.url,
+      poolState: entry.pool?.state ?? null,
+      vaultFunded: entry.pool?.vaultFunded ?? null,
+      securityBountyOpen: entry.pool?.securityBountyOpen ?? null,
+    }))
+    try same({
+      schema: vaultedSkills.body.$schema,
+      headers: vaultedSkills.headers,
+      head: { ...headersOf(headAgentSkills), body: headAgentSkills.body },
+      loweredDigestMatches: vaultedSkills.body.skills.find((entry) => entry.name === "contribute-to-lowered-pool")?.digest === loweredSkillDigest,
+      vaulted: summarizeIndex(vaultedSkills.body),
+      unvaulted: summarizeIndex(unvaultedSkills.body),
+      failedFunding: summarizeIndex(failedFundingSkills.body),
+      backlogOut: summarizeIndex(backlogSkills.body).map((entry) => entry.name),
+    }, {
+      schema: "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+      headers: artifactHeaders(200, json),
+      head: { ...artifactHeaders(200, json), body: "" },
+      loweredDigestMatches: true,
+      vaulted: [
+        { name: "slop", url: "https://slop.cash/SKILL.md", poolState: null, vaultFunded: null, securityBountyOpen: null },
+        { name: "slop-contributor", url: "https://slop.cash/contribute/SKILL.md", poolState: null, vaultFunded: null, securityBountyOpen: null },
+        { name: "slop-maintainer", url: "https://slop.cash/maintain/SKILL.md", poolState: null, vaultFunded: null, securityBountyOpen: null },
+        { name: "contribute-to-lowered-pool", url: "https://slop.cash/projects/lowered-pool/SKILL.md", poolState: "funded", vaultFunded: true, securityBountyOpen: false },
+        { name: "contribute-to-next-pool", url: "https://slop.cash/projects/next-pool/SKILL.md", poolState: "funded", vaultFunded: true, securityBountyOpen: false },
+        { name: "contribute-to-prize-project", url: "https://slop.cash/projects/prize-project/SKILL.md", poolState: "external-prize", vaultFunded: false, securityBountyOpen: false },
+        { name: "contribute-to-security-project", url: "https://slop.cash/projects/security-project/SKILL.md", poolState: "security-bounty-only", vaultFunded: false, securityBountyOpen: true },
+      ],
+      unvaulted: [
+        { name: "slop", url: "https://slop.cash/SKILL.md", poolState: null, vaultFunded: null, securityBountyOpen: null },
+        { name: "slop-contributor", url: "https://slop.cash/contribute/SKILL.md", poolState: null, vaultFunded: null, securityBountyOpen: null },
+        { name: "slop-maintainer", url: "https://slop.cash/maintain/SKILL.md", poolState: null, vaultFunded: null, securityBountyOpen: null },
+        { name: "contribute-to-lowered-pool", url: "https://slop.cash/projects/lowered-pool/SKILL.md", poolState: "funded", vaultFunded: true, securityBountyOpen: false },
+        { name: "contribute-to-prize-project", url: "https://slop.cash/projects/prize-project/SKILL.md", poolState: "external-prize", vaultFunded: false, securityBountyOpen: false },
+        { name: "contribute-to-security-project", url: "https://slop.cash/projects/security-project/SKILL.md", poolState: "security-bounty-only", vaultFunded: false, securityBountyOpen: true },
+      ],
+      failedFunding: [
+        { name: "slop", url: "https://slop.cash/SKILL.md", poolState: null, vaultFunded: null, securityBountyOpen: null },
+        { name: "slop-contributor", url: "https://slop.cash/contribute/SKILL.md", poolState: null, vaultFunded: null, securityBountyOpen: null },
+        { name: "slop-maintainer", url: "https://slop.cash/maintain/SKILL.md", poolState: null, vaultFunded: null, securityBountyOpen: null },
+        { name: "contribute-to-lowered-pool", url: "https://slop.cash/projects/lowered-pool/SKILL.md", poolState: "funding-unverified", vaultFunded: false, securityBountyOpen: false },
+        { name: "contribute-to-next-pool", url: "https://slop.cash/projects/next-pool/SKILL.md", poolState: "funding-unverified", vaultFunded: false, securityBountyOpen: false },
+        { name: "contribute-to-prize-project", url: "https://slop.cash/projects/prize-project/SKILL.md", poolState: "external-prize", vaultFunded: false, securityBountyOpen: false },
+        { name: "contribute-to-security-project", url: "https://slop.cash/projects/security-project/SKILL.md", poolState: "security-bounty-only", vaultFunded: false, securityBountyOpen: true },
+      ],
+      backlogOut: ["slop", "slop-contributor", "slop-maintainer", "contribute-to-next-pool", "contribute-to-prize-project", "contribute-to-security-project"],
+    })
+
     const direct = ["pool-project", "zero-pool", "capped-project"].flatMap((id) => ["skill.md", "skill-manifest.json", `downloads/contribute-to-${id}.skill`, "terms.json"].map((path) => `/projects/${id}/${path}`))
     const directly = (plan: IntakePlan) => underIntake(plan, Effect.forEach(direct, (path) => call(path)))
     const pausedDirect = try directly(intakeCounts("Counts", [{ openOutside: 45, hoursAgo: 1 }]))
@@ -1877,7 +1987,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
     })
   })
 
-  it.effect(`Install a listed project's skill, run it with a private trace and leave the pull request evidence the closure reads, through the composed contributor area (spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/contributor/publication.md, "A restricted project's artifacts answer gone and an unlisted or retired project's answer not found"; spec/contributor/publication.md, "terms.json is served for every listed project, paused included, and carries only public program terms"; spec/contributor/publication.md, "Discovery lists one row per repository of each installable project with published generated skills"; spec/contributor/traceServer.md, "Run creation is keyed by the authenticated actor and idempotency key"; spec/contributor/traceServer.md, "Finalization needs an attached trace and freezes the run"; spec/contributor/traceServer.md, "The author's own pull_request_opened event is the only closure run evidence"; spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check"; spec/contributor/traceLicensing.md, "After retirement nothing grants a licence or turns the setting on")`, () => effect {
+  it.effect(`Install a listed project's skill, run it with a private trace and leave the pull request evidence the closure reads, through the composed contributor area (spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/contributor/publication.md, "A restricted project's artifacts answer gone and an unlisted or retired project's answer not found"; spec/contributor/publication.md, "terms.json is served for every listed project, paused included, and carries only public program terms"; spec/contributor/publication.md, "Discovery lists one row per repository of each installable project with published generated skills"; spec/contributor/traceServer.md, "Run creation is keyed by the authenticated actor and idempotency key"; spec/contributor/traceServer.md, "Finalization needs an attached trace and freezes the run"; spec/contributor/traceServer.md, "The author's own pull_request_opened event is the only closure run evidence"; spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check"; spec/contributor/traceLicensing.md, "After retirement nothing grants a licence or turns the setting on"; spec/contributor/traceServer.md, "A pull request's merge or close reaches the runs that opened it from GitHub, never from the agent")`, () => effect {
     const relayRecord = try storeRevision(relay, 1, manifestOf(relay))
     for (const fixture of [relayQuarantined, relayPaused, relayRetired]) try storeRevision(fixture, 1, manifestOf(fixture))
     try secured(
@@ -1908,18 +2018,35 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
     const later = [
       try relayTrace(token, 2, [try sessionHeader(null), ...sessionWork], "private-trace-v4"),
       try relayTrace(token, 3, [try sessionHeader("b".repeat(40)), ...sessionWork], "private-trace-v3"),
-      try relayTrace(token, 4, [{ role: "user", text: "not a session record" }], "private-trace-v4"),
+      try relayTrace(token, 4, [{ role: "user", text: "not a session record" }], "private-trace-v4", { unlinkedLater: "PR_kwDOrelayUnlinked4" }),
     ]
     const [unjoinedId, unjoinedFinalized] = try relayTrace(token, 5, [try sessionHeader("c".repeat(40)), ...sessionWork], "private-trace-v4", { opened: false })
     const laterIds = [...later.map(([id]) => id), unjoinedId]
     const checkedIds = [runId, ...laterIds]
     const qualifiedLater = (fields(try call("/api/v1/trace-qualifications")) as { readonly qualifications?: ReadonlyArray<Body> }).qualifications?.filter((row) => laterIds.includes(String(row.runId))) ?? []
     const checked = (try dbRows("SELECT run_id, outcome, reason, validator_version FROM trace_qualifications")).filter((row) => checkedIds.includes(String(row.run_id))).sort((a, b) => checkedIds.indexOf(String(a.run_id)) - checkedIds.indexOf(String(b.run_id))).map(({ run_id: _id, ...row }) => row)
+    const mergeCommit = "c".repeat(40)
+    const outcomeOf = (n: number, outcome: "merged" | "closed" | "reopened", occurredAt: string, pullRequestNodeId = node) => ({ deliveryId: `relay-delivery-${n}`, pullRequestNodeId, authorGithubId: author.githubId, outcome, occurredAt, mergeCommitSha: outcome === "merged" ? mergeCommit : null })
+    const merged = outcomeOf(3, "merged", "2026-12-03T12:00:00Z")
+    const outcomes = {
+      closed: try pullRequestOutcome(outcomeOf(1, "closed", "2026-12-03T10:00:00Z")),
+      reopened: try pullRequestOutcome(outcomeOf(2, "reopened", "2026-12-03T11:00:00Z")),
+      merged: try pullRequestOutcome(merged),
+      redelivered: try pullRequestOutcome(merged),
+      closedAfterMerge: try pullRequestOutcome(outcomeOf(4, "closed", "2026-12-03T13:00:00Z")),
+      otherAuthor: try pullRequestOutcome({ ...merged, authorGithubId: other.githubId }),
+      unopened: try pullRequestOutcome({ ...merged, pullRequestNodeId: "PR_kwDOrelayJourney2" }),
+      noCommit: try pullRequestOutcome({ ...merged, mergeCommitSha: null }),
+      laterClosed: try pullRequestOutcome(outcomeOf(5, "closed", "2026-12-04T09:00:00Z", "PR_kwDOrelayCollected2")),
+      laterReopened: try pullRequestOutcome(outcomeOf(6, "reopened", "2026-12-04T09:00:00Z", "PR_kwDOrelayCollected3")),
+      unlinkedMerged: try pullRequestOutcome(outcomeOf(7, "merged", "2026-12-04T10:00:00Z", "PR_kwDOrelayUnlinked4")),
+    }
     const cookie = try memberCookie(author)
     const member = { cookie, "x-slop-expected-github-id": author.githubId }
     const listing = fields(try call("/api/v1/traces/me", { headers: member })) as { readonly totals?: Body; readonly traces?: ReadonlyArray<Body> }
     const listed = listing.traces ?? []
     const doubling = checkedIds.map((id) => listed.find((row) => row.runId === id)?.doubling)
+    const pullRequests = checkedIds.map((id) => listed.find((row) => row.runId === id)).map((row) => [row?.pullRequestUrl, row?.pullRequest])
     const totals = { traces: listed.length, eligible: listed.filter((row) => row.doubling === "eligible").length }
     const retired = [
       refusalOf(try call("/api/v1/traces/licensing", { method: "PUT", json: { enabled: true }, headers: { ...member, origin: "https://slop.test" } })),
@@ -1955,6 +2082,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       run: [created.status, text(created, "state"), opened.status, text(opened, "kind"), intent.status, uploaded.status, text(uploaded, "state"), finalized.status, text(finalized, "state"), text(finalized, "traceSha256")],
       evidence,
       qualification: { feed: feed.status, qualified, qualifiedLater, checked, later: later.map(([, status]) => status), doubling, totals: listing.totals, retired, unjoined, wrongMethod: [wrongMethod.status, wrongMethod.headers.allow ?? null, fields(wrongMethod).error ?? null], sealed },
+      outcomes: { recorded: outcomes, shown: pullRequests },
     }, {
       relay: relayBytes.wanted,
       closed: [gone("quarantined"), gone("quarantined"), notFound, notFound],
@@ -1984,6 +2112,16 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
         unjoined: { finalized: 200, events: [], licences: [] },
         wrongMethod: [405, "GET, HEAD", "method_not_allowed"],
         sealed: [true, true, true],
+      },
+      outcomes: {
+        recorded: { closed: 1, reopened: 1, merged: 1, redelivered: 0, closedAfterMerge: 1, otherAuthor: 0, unopened: 0, noCommit: 0, laterClosed: 1, laterReopened: 1, unlinkedMerged: 1 },
+        shown: [
+          ["https://github.com/relay-org/relay/pull/1", { outcome: "merged", at: "2026-12-03T12:00:00.000Z", mergeCommitSha: mergeCommit }],
+          ["https://github.com/relay-org/relay/pull/2", { outcome: "closed", at: "2026-12-04T09:00:00.000Z", mergeCommitSha: null }],
+          ["https://github.com/relay-org/relay/pull/3", null],
+          [null, { outcome: "merged", at: "2026-12-04T10:00:00.000Z", mergeCommitSha: mergeCommit }],
+          [null, null],
+        ],
       },
     })
   })

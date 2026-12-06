@@ -233,6 +233,10 @@ function provisionDataResources(ctx: StackContext) {
       ? `slop-traces-${ctx.stageTarget.stage}`
       : (pagesConfig.file.r2_buckets?.find((b) => b.binding === "PRIVATE_TRACES")?.bucket_name ??
         (ctx.isProduction ? "slop-private-traces" : "slop-staging-traces"));
+    const securityReportsBucketName = ctx.isLocal
+      ? `slop-security-reports-${ctx.stageTarget.stage}`
+      : (pagesConfig.file.r2_buckets?.find((b) => b.binding === "SECURITY_REPORTS")?.bucket_name ??
+        (ctx.isProduction ? "slop-security-reports" : "slop-staging-security-reports"));
     const evidenceBucketName = ctx.isLocal
       ? `slop-evidence-${ctx.stageTarget.stage}`
       : (pagesConfig.file.r2_buckets?.find((b) => b.binding === "VETTING_EVIDENCE")?.bucket_name ??
@@ -246,6 +250,9 @@ function provisionDataResources(ctx: StackContext) {
 
     const privateTraces = yield* Cloudflare.R2.Bucket("PrivateTraces", {
       name: tracesBucketName,
+    }).pipe(Alchemy.AdoptPolicy.adopt(true), Alchemy.RemovalPolicy.retain());
+    const securityReports = yield* Cloudflare.R2.Bucket("SecurityReports", {
+      name: securityReportsBucketName,
     }).pipe(Alchemy.AdoptPolicy.adopt(true), Alchemy.RemovalPolicy.retain());
     const vettingEvidence = yield* Cloudflare.R2.Bucket("VettingEvidence", {
       name: evidenceBucketName,
@@ -274,6 +281,7 @@ function provisionDataResources(ctx: StackContext) {
     return {
       slopDb,
       privateTraces,
+      securityReports,
       vettingEvidence,
       vettingEvidenceBackups,
       backupDlq,
@@ -532,6 +540,7 @@ export default Alchemy.Stack(
           ...workerVars(pagesConfig, { SLOP_ENVIRONMENT: "local" }),
           SLOP_DB: data.slopDb,
           PRIVATE_TRACES: data.privateTraces,
+          SECURITY_REPORTS: data.securityReports,
           VETTING_EVIDENCE: data.vettingEvidence,
           SLOP_IDENTITY: core.identityWorker,
           SLOPBOT: core.slopbotWorker,

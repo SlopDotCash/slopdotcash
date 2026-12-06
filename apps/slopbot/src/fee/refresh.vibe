@@ -10,7 +10,7 @@ import { scopeAllows } from "../publish/scope.vibe"
 import { observe } from "../scope/facts.vibe"
 import { type CommentFacts, type FeeOutcomeNote, feeNeededComment, feePaidComment } from "./comments.ts"
 import { type FeePullRead, type FeeTarget, feePullOf, publishedWays, readFeePull, releaseFee, scopedOf, stepped, storedFeeSetting, waysAt, writeFeeComment } from "./gate.vibe"
-import { itemByPull, setDueOutcome, slopbotCloseAppeal } from "./items.vibe"
+import { itemByPull, reopenKeptOnMerge, setDueOutcome, slopbotCloseAppeal } from "./items.vibe"
 import { type GateRow, SubmissionFeeMode, askLeaseMillis, claimCheck, feeNeededLabel, feeNeededReason, feePaidLabel, gateModel, gateRow, keepGate, secondsOf } from "./store.vibe"
 import { ensureKeepLabel, wantedLink } from "./wanted.vibe"
 
@@ -115,7 +115,15 @@ effect function paid(checked: Checked) {
   }
   let reason: string = item.outcome ?? "fee-paid"
   let nextCheckAt: string | null = null
-  if (item.outcome === null) {
+  let outcome = item.outcome
+  let sendRecorded = false
+  if (outcome === "kept_due" && pull.merged) {
+    const reopened = try reopenKeptOnMerge(feePullOf(target.pull), at)
+    sendRecorded = !reopened
+    if (reopened) outcome = null
+  }
+  if (outcome === "kept_due") nextCheckAt = try isoAt(checked.nowMillis + recheckSeconds * 1000)
+  if (outcome === null) {
     pull = try linkedPull(checked)
     const decided = settlementFor(model.feeItem.paidAt, pull, model.now)
     const note = outcomeNoteOf(decided.settlement, model.feeItem.paidAt, pull)
@@ -128,7 +136,7 @@ effect function paid(checked: Checked) {
       commentId = try writeFeeComment(target, commentId, feePaidComment({ ...paidFacts, outcome: note }))
     }
   }
-  try stepped(model, { type: "refreshPaid", facts, pull, commentId: commentId ?? 0 })
+  try stepped(model, { type: "refreshPaid", facts, pull, commentId: commentId ?? 0, sendRecorded })
   try keepGate(target.pull, { state: "paid", reason, commentId, nextCheckAt }, at)
   return done(gate.state === "paid" ? `submission fee: ${reason}` : "submission fee paid", review)
 }

@@ -3,13 +3,14 @@ import type { D1Database } from "@repo/platform/bindings"
 import { webCrypto } from "@repo/platform/crypto"
 import { D1, type Statement, d1, sql } from "@repo/platform/d1"
 import { bundle, database, migrate, startWorker } from "@repo/platform/testing"
+import { reply } from "@repo/platform/testing/github"
 import { migrationsDir, repoRoot } from "@repo/platform/testing/paths"
 import type { ProviderCall } from "@repo/platform/testing/providers"
 import { QualificationFailed, qualifyValueModels } from "../src/programs/qualify.vibe"
 import type { QueueMessage } from "@repo/platform/bindings"
 import type { Handled } from "../src/jobs/retry.vibe"
 import { settle } from "../src/jobs/retry.vibe"
-import type { Job } from "../src/jobs/job.vibe"
+import type { Job, ValueJob } from "../src/jobs/job.vibe"
 import { consumeValueJob } from "../src/value/inference/consumer.vibe"
 import { consumePendingValueRequests, dispatchedValueJobs } from "./support/valueJobs.vibe"
 import { type World, installed, qualificationProviders, repository, requested, revised, runOn, scripted, seeded, services, unresolvedVerdict } from "./support/inferenceWorker.vibe"
@@ -315,6 +316,138 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
         { id: "queued-91", state: "completed", outcome: "missing" },
         { id: "queued-92", state: "completed", outcome: "missing" },
         { id: "queued-93", state: "completed", outcome: "missing" },
+      ],
+    })
+  })
+
+  it.effect('A run claims only what an installation\'s GitHub allowance has room for, and a spent allowance or a rate-limit refusal pauses it until the reset (spec/slopbot/valueRequests.md, "A run claims for an installation only within its remaining GitHub allowance")', () => effect {
+    const { world } = try Journey
+    const ids = ["limit-94", "limit-95", "limit-96"]
+    try batch(ids.flatMap((id, index) => requested(id, 94 + index, `2026-11-12T00:0${index}:00.000Z`)))
+    const mine = (jobs: ReadonlyArray<ValueJob>) => jobs.filter((job) => ids.includes(job.deliveryId))
+    const now = try Clock.currentTimeMillis
+    const reset = Math.floor(now / 1000) + 1800
+    const left = (core: number) => orDie(Effect.try(() => world.github.alterNext("GET /rate_limit", () => reply(200, { resources: { core: { limit: 5000, remaining: core, reset }, graphql: { limit: 5000, remaining: 5000, reset } } }))))
+    const allowance = () => effect {
+      return try (try D1).all(sql`SELECT core_remaining, graphql_remaining, paused_until FROM slopbot_installation_allowance WHERE installation_id = 501`)
+    }
+    const states = () => effect {
+      return try (try D1).all(sql`SELECT delivery_id AS id, state, outcome, reason FROM slopbot_value_processing WHERE delivery_id LIKE 'limit-%' ORDER BY delivery_id`)
+    }
+    try left(1150)
+    const roomForOne = mine(try dispatchedValueJobs())
+    for (const job of roomForOne) try consumeValueJob(job)
+    const afterRoom = try allowance()
+    try left(900)
+    const spent = mine(try dispatchedValueJobs())
+    const afterSpent = try allowance()
+    const whilePaused = mine(try dispatchedValueJobs())
+    try batch([sql`UPDATE slopbot_installation_allowance SET paused_until = '2026-11-10T00:00:00.000Z'`])
+    const resumed = mine(try dispatchedValueJobs())
+    try orDie(Effect.try(() => world.github.failNext("GET /repos/ada/alpha", { rateLimit: { secondary: false, retryAfterSeconds: 1800 } })))
+    for (const job of resumed) try consumeValueJob(job)
+    const afterRefusal = try allowance()
+    const afterRefusalRun = mine(try dispatchedValueJobs())
+    const pausedUntil = (found: ReadonlyArray<Readonly<Record<string, unknown>>>) => {
+      const until = found[0]?.paused_until
+      return typeof until !== "string" ? "open" : Date.parse(until) > now + 60_000 && Date.parse(until) <= now + 3_960_000 ? "paused" : "out of bounds"
+    }
+    try same({
+      roomForOne: roomForOne.map((job) => job.deliveryId),
+      afterRoom: [afterRoom[0]?.core_remaining, afterRoom[0]?.graphql_remaining, pausedUntil(afterRoom)],
+      spent: spent.map((job) => job.deliveryId),
+      afterSpent: [afterSpent[0]?.core_remaining, pausedUntil(afterSpent)],
+      whilePaused: whilePaused.map((job) => job.deliveryId),
+      resumed: resumed.map((job) => job.deliveryId),
+      afterRefusal: pausedUntil(afterRefusal),
+      afterRefusalRun: afterRefusalRun.map((job) => job.deliveryId),
+      states: try states(),
+      samples: (try (try D1).all(sql`SELECT count(*) AS n FROM slopbot_installation_allowance_samples WHERE installation_id = 501 AND core_limit = 5000`))[0]?.n !== 0,
+    }, {
+      roomForOne: ["limit-94"],
+      afterRoom: [1150, 5000, "open"],
+      spent: [],
+      afterSpent: [900, "paused"],
+      whilePaused: [],
+      resumed: ["limit-95", "limit-96"],
+      afterRefusal: "paused",
+      afterRefusalRun: [],
+      states: [
+        { id: "limit-94", state: "completed", outcome: "missing", reason: null },
+        { id: "limit-95", state: "waiting", outcome: "retry", reason: "threw:RateLimited" },
+        { id: "limit-96", state: "completed", outcome: "missing", reason: null },
+      ],
+      samples: true,
+    })
+  })
+
+  it.effect('A paused installation\'s expired claim is skipped inside the run and its pause survives an allowance read with room (spec/slopbot/valueRequests.md, "A run claims for an installation only within its remaining GitHub allowance")', () => effect {
+    const { world, db } = try Journey
+    const ids = ["pause-97", "pause-98"]
+    try batch([sql`DELETE FROM slopbot_installation_allowance WHERE installation_id = 501`, ...ids.flatMap((id, index) => requested(id, 97 + index, `2026-11-12T01:0${index}:00.000Z`))])
+    const mine = (jobs: ReadonlyArray<ValueJob>) => jobs.filter((job) => ids.includes(job.deliveryId))
+    const now = try Clock.currentTimeMillis
+    const reset = Math.floor(now / 1000) + 1800
+    const left = (core: number) => orDie(Effect.try(() => world.github.alterNext("GET /rate_limit", () => reply(200, { resources: { core: { limit: 5000, remaining: core, reset }, graphql: { limit: 5000, remaining: 5000, reset } } }))))
+    try left(5000)
+    const first = mine(try dispatchedValueJobs())
+    try promise(() => db.prepare("UPDATE slopbot_value_processing SET lease_until = '2000-01-01T00:00:00.000Z' WHERE delivery_id = 'pause-98'").run())
+    try batch([sql`INSERT INTO slopbot_installation_allowance (installation_id, observed_at, core_remaining, graphql_remaining, paused_until) VALUES (501, '2026-11-12T01:00:00.000Z', NULL, NULL, '2999-01-01T00:00:00.000Z') ON CONFLICT(installation_id) DO UPDATE SET paused_until = excluded.paused_until`])
+    try left(5000)
+    const whilePaused = mine(try dispatchedValueJobs())
+    const allowance = try (try D1).all(sql`SELECT paused_until FROM slopbot_installation_allowance WHERE installation_id = 501`)
+    try same({
+      first: first.map((job) => job.deliveryId),
+      whilePaused: whilePaused.map((job) => job.deliveryId),
+      paused: allowance[0]?.paused_until === "2999-01-01T00:00:00.000Z",
+    }, {
+      first: ids,
+      whilePaused: [],
+      paused: true,
+    })
+  })
+
+  it.effect('A request claimed three times without an outcome ends as exhausted attempts even when its installation\'s allowance is spent (spec/slopbot/valueRequests.md, "A request claimed three times without an outcome ends as exhausted attempts"; spec/slopbot/valueRequests.md, "A run claims for an installation only within its remaining GitHub allowance")', () => effect {
+    const { world, db } = try Journey
+    const now = try Clock.currentTimeMillis
+    const reset = Math.floor(now / 1000) + 1800
+    const left = (core: number) => orDie(Effect.try(() => world.github.alterNext("GET /rate_limit", () => reply(200, { resources: { core: { limit: 5000, remaining: core, reset }, graphql: { limit: 5000, remaining: 5000, reset } } }))))
+    const mine = (jobs: ReadonlyArray<ValueJob>, id: string) => jobs.filter((job) => job.deliveryId === id)
+    const expire = (id: string) => promise(() => db.prepare(`UPDATE slopbot_value_processing SET lease_until = '2000-01-01T00:00:00.000Z' WHERE delivery_id = '${id}'`).run())
+    const claimThrice = (id: string) => effect {
+      let claims = 0
+      for (let round = 0; round < 8 && claims < 3; round += 1) {
+        try left(5000)
+        const sent = mine(try dispatchedValueJobs(), id)
+        if (sent.length > 0) {
+          claims += sent.length
+          try expire(id)
+        }
+      }
+      return claims
+    }
+    const states = () => effect {
+      return try (try D1).all(sql`SELECT delivery_id AS id, state, outcome, incomplete_since IS NOT NULL AS gap FROM slopbot_value_processing WHERE delivery_id LIKE 'spent-%' ORDER BY delivery_id`)
+    }
+    try batch([sql`DELETE FROM slopbot_installation_allowance WHERE installation_id = 501`, ...requested("spent-197", 197, "2026-11-12T02:00:00.000Z")])
+    const controlClaims = try claimThrice("spent-197")
+    try left(5000)
+    const controlRun = mine(try dispatchedValueJobs(), "spent-197")
+    try same({ controlClaims, controlRun: controlRun.map((job) => job.deliveryId), states: try states() }, {
+      controlClaims: 3,
+      controlRun: [],
+      states: [{ id: "spent-197", state: "completed", outcome: "attempts-exhausted", gap: 1 }],
+    })
+    try batch(requested("spent-198", 198, "2026-11-12T02:01:00.000Z"))
+    const symptomClaims = try claimThrice("spent-198")
+    try left(0)
+    const spentRun = mine(try dispatchedValueJobs(), "spent-198")
+    try same({ symptomClaims, spentRun: spentRun.map((job) => job.deliveryId), states: try states() }, {
+      symptomClaims: 3,
+      spentRun: [],
+      states: [
+        { id: "spent-197", state: "completed", outcome: "attempts-exhausted", gap: 1 },
+        { id: "spent-198", state: "completed", outcome: "attempts-exhausted", gap: 1 },
       ],
     })
   })

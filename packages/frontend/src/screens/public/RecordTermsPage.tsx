@@ -1,5 +1,6 @@
 // spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
 import { PageHeader } from "@repo/ui";
+import { type TermsPageName } from "../../app/extraRouteHead.ts";
 import { PageShell } from "../../app/PageShell.tsx";
 import { buyback } from "./terms/buyback.tsx";
 import { octoberAllocation } from "./terms/october-allocation.tsx";
@@ -16,9 +17,7 @@ export const TERMS_PAGES = {
   "sponsored-pools": sponsoredPools,
   privacy,
   "secure-your-repo": secureYourRepo,
-} satisfies Record<string, TermsPage>;
-
-export type TermsPageName = keyof typeof TERMS_PAGES;
+} satisfies Record<TermsPageName, TermsPage>;
 
 export function RecordTermsPage({ name }: { name: TermsPageName }) {
   const page = TERMS_PAGES[name];

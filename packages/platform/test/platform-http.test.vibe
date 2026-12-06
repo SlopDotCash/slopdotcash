@@ -63,11 +63,12 @@ const Started = Layer.effect(Http, effect {
     ask: (path, init = {}) => promise(async () => {
       const response = await mf.dispatchFetch(`https://platform.test${path}`, { method: init.method ?? "GET", headers: init.headers ?? {}, body: init.body, duplex: "half" })
       const type = response.headers.get("content-type") ?? ""
+      const headless = (init.method ?? "GET") === "HEAD"
       const headers = Object.fromEntries(shownHeaders.flatMap((name) => {
         const value = response.headers.get(name)
         return value === null ? [] : [[name, value]]
       }))
-      return { status: response.status, headers, body: type.startsWith("application/json") ? await response.json() : await response.text() }
+      return { status: response.status, headers, body: headless || !type.startsWith("application/json") ? await response.text() : await response.json() }
     }),
   }
 })
@@ -158,7 +159,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     }))
   })
 
-  it.effect('Raw bodies are bounded while they are read, and a cross-origin route answers only its listed origins and headers, with credentials only where it carries them (spec/slopbot/webhookDelivery.md, "Bounded bytes and strict object decoding are required"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/backend/identity.md, "A flow starts pending, carries its audience and mode, and expires after five minutes")', () => effect {
+  it.effect('Raw bodies are bounded while they are read, and a cross-origin route answers only its listed origins and headers, with credentials only where it carries them, and the preflight of a GET route admits the HEAD it serves (spec/slopbot/webhookDelivery.md, "Bounded bytes and strict object decoding are required"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/backend/identity.md, "A flow starts pending, carries its audience and mode, and expires after five minutes")', () => effect {
     const http = try Http
     const trace = (bytes: string | ReadableStream<Uint8Array>, type = "application/x-ndjson") => http.ask("/api/v1/fixture/traces/t1", { method: "PUT", headers: { "content-type": type }, body: bytes })
     const streamed = Stream.toReadableStream(Stream.make(new TextEncoder().encode("0123456789"), new TextEncoder().encode("0123456")))
@@ -185,7 +186,21 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       tierListed: try http.ask("/api/v1/fixture/tiered", { headers: { origin: "https://staging.slop.cash" } }),
       otherTier: try http.ask("/api/v1/fixture/tiered", { headers: { origin: "https://slop.cash" } }),
       tierPreflight: try http.ask("/api/v1/fixture/tiered", { method: "OPTIONS", headers: { origin: "https://staging.slop.cash", "access-control-request-method": "GET" } }),
+      tierHead: try http.ask("/api/v1/fixture/tiered", { method: "HEAD", headers: { origin: "https://staging.slop.cash" } }),
+      tierHeadPreflight: try http.ask("/api/v1/fixture/tiered", { method: "OPTIONS", headers: { origin: "https://staging.slop.cash", "access-control-request-method": "HEAD" } }),
       otherTierPreflight: try http.ask("/api/v1/fixture/tiered", { method: "OPTIONS", headers: { origin: "https://slop.cash", "access-control-request-method": "GET" } }),
+    }
+    const admittedPreflight = {
+      status: 204,
+      headers: {
+        "cache-control": "no-store",
+        "access-control-allow-origin": "https://staging.slop.cash",
+        "access-control-allow-methods": "GET, HEAD",
+        "access-control-allow-headers": "traceparent, tracestate, baggage, sentry-trace",
+        "access-control-allow-credentials": "true",
+        vary: "Origin, Access-Control-Request-Method, Access-Control-Request-Headers",
+      },
+      body: "",
     }
     try Effect.try(() => assert.deepStrictEqual(answers, {
       within: { status: 200, headers: { "cache-control": "public, max-age=60, must-revalidate" }, body: { id: "t1", bytes: 8 } },
@@ -233,18 +248,9 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       lowerCaseForged: refusal(401, "unauthorized", "Authentication failed", { "cache-control": "no-store", "access-control-allow-origin": "https://slop.cash", vary: "Origin", "www-authenticate": 'Bearer realm="slop.cash", error="invalid_token"' }),
       tierListed: { status: 200, headers: { "cache-control": "no-store", "access-control-allow-origin": "https://staging.slop.cash", "access-control-allow-credentials": "true", vary: "Origin" }, body: { id: "tiered", q: "" } },
       otherTier: refusal(403, "origin_not_allowed", "This origin may not call this route"),
-      tierPreflight: {
-        status: 204,
-        headers: {
-          "cache-control": "no-store",
-          "access-control-allow-origin": "https://staging.slop.cash",
-          "access-control-allow-methods": "GET",
-          "access-control-allow-headers": "traceparent, tracestate, baggage, sentry-trace",
-          "access-control-allow-credentials": "true",
-          vary: "Origin, Access-Control-Request-Method, Access-Control-Request-Headers",
-        },
-        body: "",
-      },
+      tierHead: { status: 200, headers: { "cache-control": "no-store", "access-control-allow-origin": "https://staging.slop.cash", "access-control-allow-credentials": "true", vary: "Origin" }, body: "" },
+      tierPreflight: admittedPreflight,
+      tierHeadPreflight: admittedPreflight,
       otherTierPreflight: refusal(403, "origin_not_allowed", "This origin may not call this route"),
     }))
   })
