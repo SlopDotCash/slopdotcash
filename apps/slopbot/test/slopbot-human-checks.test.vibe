@@ -141,7 +141,7 @@ it.effect('Human check opens a device test only with written steps and a named e
   })
 })
 
-it.effect('Opting out stops a member claiming new checks and never abandons the check they already claimed (spec/backend/checkerOptIn.md, "Story: Opt in to take paid checks"; spec/slopbot/humanChecks.md, "Only a member who takes the request\'s kind is offered it open, and the requester sees no checker before a claim")', () => effect {
+it.effect('Opting out stops a member claiming new checks and never abandons the check they already claimed (spec/backend/checkerOptIn.md, "Story: Opt in to take paid checks"; spec/slopbot/humanChecks.md, "Story: Only an independent, eligible human checker claims a check")', () => effect {
   const optedIn = { ...goodProfile, takes: ["ManualQa" as const] }
   const optedOut = { ...goodProfile, takes: [] }
   const held = try humanCheckSession()
