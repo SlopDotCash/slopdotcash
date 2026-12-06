@@ -25,8 +25,8 @@ program is `CS1Nf65yt1Sw8nNctYCxuVRgT84fPCxCk3K3b9jbnVjm`, deployed in
 transaction
 `3LCGiMxHoY9MVwEcUJEREhftrpHnUdSNcZ67cAKHhvH2dqwRqyQfkBef92fUr8nFkzMMcGJ4PULK4yCfcEBpe6CT`,
 its upgrade authority removed. It is a rehearsal and no Slop service reads it.
-Not rehearsed anywhere: step 3's pinned image, `solana-verify`, step 11, an
-interrupted upload, a priority fee, and a hardware wallet as signer. The
+The November rehearsal left the original pinned-image build, `solana-verify`,
+step 11, interrupted upload, priority fee and hardware signing untested. The
 devnet RPC faucet is closed, so a devnet deployer has to be funded by hand.
 
 One deployment on Solana mainnet. A deployment moves no tokens and activates
@@ -160,20 +160,23 @@ of its own; that is a random throwaway and is not the program key.
 
 ## 3. Build verifiably from the merged commit
 
-The same pinned image, tools and command as the `solana-verifiable` job of
-`.github/workflows/contracts.yml`:
+For a commit using the sBPFv3 workflow, use the pinned image, tools and
+command from the `solana-verifiable` job in `.github/workflows/contracts.yml`.
+To reproduce the November deployment, use the workflow at the commit in the
+[mainnet deployment record](../packages/contracts/DEPLOY-MAINNET.md#submission-fee-deposit-program-on-solana-26-november-2026).
 
 ```sh
 git clone https://github.com/SlopDotCash/slopdotcash.git && cd slopdotcash
 git checkout "$COMMIT"
-IMAGE=solanafoundation/anchor@sha256:facc4ebd0738ba7ebc1eb4ef000deab6b37e7747960d3f400c73c40c5421b5de
+IMAGE=solanafoundation/solana-verifiable-build@sha256:12fd4c0a0790f0fc41ef74b0cdb6bccc167ba6137eb1adb749bac649481c86bd
 docker pull --platform linux/amd64 "$IMAGE"
 docker run --rm --platform linux/amd64 \
   --mount "type=bind,source=$PWD/packages/contracts/solana,target=/workdir" --workdir /workdir \
   --env CARGO_TARGET_DIR=/workdir/docker-target "$IMAGE" \
   cargo build-sbf --manifest-path programs/slop-submission-deposits/Cargo.toml \
-    --tools-version v1.52 -- --locked
+    --arch v3 --tools-version v1.57 -- --locked
 SO=packages/contracts/solana/docker-target/deploy/slop_submission_deposits.so
+readelf --file-header "$SO"                # e_flags must be 0x3
 sha256sum "$SO"                          # REVIEWED_SO_SHA256
 solana-verify get-executable-hash "$SO"  # REVIEWED_EXECUTABLE_HASH
 ```
@@ -184,6 +187,9 @@ artifact from a successful `.github/workflows/contracts.yml` run at `$COMMIT`,
 whose `solana-verifiable` job built those exact bytes with the image, tools and
 command above. A pull request's artifact does not prove the build of `main`.
 Stop if the two differ.
+
+The CI Agave runtime job qualifies the escrow ELF. Submission-deposit
+lifecycle coverage uses the separate legacy harness in step 2.
 
 ## 4. Check the cluster and the address
 

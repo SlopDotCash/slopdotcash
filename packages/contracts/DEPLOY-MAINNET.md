@@ -648,59 +648,43 @@ Placeholders:
 
 ### 2. Verifiable build with the pinned toolchain
 
-Use Anchor CLI 0.32.1, the Docker image digest below, platform tools v1.52
-and the locked `Cargo.lock`. The image is linux/amd64 and contains Solana
-CLI 2.3.0.
+Use the official Solana 4.3.0 verifiable-build image for linux/amd64,
+`cargo-build-sbf` 4.3.0, platform tools v1.57 and the locked `Cargo.lock`.
+Anchor 0.32.3 provides the static syscall compatibility required by sBPFv3.
 
 ```bash
-git clone https://github.com/SlopDotCash/slopdotcash.git && cd slopdotcash
 git checkout "$COMMIT"
-cd contracts/solana
-IMAGE=solanafoundation/anchor@sha256:facc4ebd0738ba7ebc1eb4ef000deab6b37e7747960d3f400c73c40c5421b5de
-docker pull "$IMAGE"
-anchor build --verifiable --docker-image "$IMAGE" --no-idl -- --tools-version v1.52 -- --locked
-```
-
-Do not use the default `solana-verify build` image with this lockfile. Its
-Cargo 1.84.0 cannot build the edition-2024 dependency `block-buffer 0.12.1`.
-
-Anchor 0.32.1 extracts the IDL on the host after the Docker build. With these
-arguments, that later step exits with `unexpected argument '--tools-version'`.
-Accept that specific error only after the Docker build completed and wrote a
-new `target/verifiable/slop_escrow.so`. Any other error is a failed build.
-Record that program file as `$SO`.
-
-```bash
-sha256sum "$SO"                          # REVIEWED_SO_SHA256
-solana-verify get-executable-hash "$SO"  # REVIEWED_EXECUTABLE_HASH
+IMAGE=solanafoundation/solana-verifiable-build@sha256:12fd4c0a0790f0fc41ef74b0cdb6bccc167ba6137eb1adb749bac649481c86bd
+docker pull --platform linux/amd64 "$IMAGE"
+docker run --rm --platform linux/amd64 \
+  --mount "type=bind,source=$PWD/packages/contracts/solana,target=/workdir" \
+  --workdir /workdir --env CARGO_TARGET_DIR=/workdir/docker-target "$IMAGE" \
+  cargo build-sbf --manifest-path programs/slop-escrow/Cargo.toml --arch v3 --tools-version v1.57 -- --locked
+SO=packages/contracts/solana/docker-target/deploy/slop_escrow.so
+readelf --file-header "$SO"                # e_flags must be 0x3
+sha256sum "$SO"                            # REVIEWED_SO_SHA256
+solana-verify get-executable-hash "$SO"    # REVIEWED_EXECUTABLE_HASH
 ```
 
 Record the source commit, tool versions, image digest and both hashes in the
 release issue. A second operator or different machine is not required (owner
-decision, 25 October 2026; PRD section 11). This waiver is not a completed
-independent check. Qualify this exact artifact on the test network before the
-authorized mainnet upgrade. Steps 3 to 9 still verify the deployed bytes,
-executable hash and authority.
+decision, 25 October 2026, PRD section 11). Qualify these exact bytes on the
+test network before the authorized mainnet upgrade. Steps 3 to 9 verify the
+deployed bytes, executable hash and authority.
 
-The `solana-verifiable` job in `escrow-tests.yml` also builds this deployable
-program on native Linux x86-64 with the same pinned image, `/workdir`, target
-directory, platform tools and locked Cargo command that Anchor uses above.
-It retains `solana-verifiable-<source SHA>` with the ELF, SHA-256 checksum,
-tool versions and a manifest bound to the checked-out commit and Solana source
-tree. It calls the container build command directly and does not run the later
-host IDL extraction. Use a successful run at the exact reviewed commit; a PR
-artifact does not prove the final main build or authorize an upgrade. Download
-and verify its checksum before the isolated qualification and the steps below.
-The validator job downloads the same-run retained artifact before testing,
-verifies its source commit, Solana tree, image, run, size and hash, and loads
-those exact bytes for every lifecycle stage. It builds the host IDL separately;
-an independently compiled host program is not substituted for the candidate.
-The producer exports its immutable artifact ID and build attempt. A failed-job
-rerun reuses that exact producer artifact and verifies its original attempt,
-even when the consumer's attempt counter has advanced.
-It also compares the program byte for byte after testing and refuses a
-difference. Neither job uses a
-production signing key, performs a public deployment or proves mainnet acceptance.
+The `solana-verifiable` job in `contracts.yml` retains
+`solana-verifiable-<source SHA>` with each ELF, SHA-256 checksum, tool versions
+and a manifest bound to the checked-out commit, Solana source tree, and
+sBPFv3 build. Use the artifact from the exact reviewed main commit for a
+production upgrade. Download and verify its checksum before qualification.
+
+The `solana-runtime` job downloads the immutable artifact ID from its producer
+and verifies the original build attempt even on a failed-job rerun. It
+validates the source, architecture, size and hash, then loads the exact
+escrow bytes on an owned loopback Agave validator. It uses the committed IDL to
+exercise Config initialization, payout and the 332-to-340-byte migration, and
+compares the ELF after testing. Neither job uses a production signing key or
+deploys to a public network.
 
 ### 3. Record the current deployed program
 
