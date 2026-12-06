@@ -50,7 +50,7 @@ describe("project CLI", () => {
     };
     expect(helpPayload.ok).toBe(true);
     expect(helpPayload.command).toBe("help");
-    expect(helpPayload.data.commands.map((cmd) => cmd.name)).toEqual(["status", "deploy", "device", "verify-live", "publish-skill", "test-fingerprint", "pr-gate", "treasury-report", "usd-invoice", "season-table", "emulate", "qa"]);
+    expect(helpPayload.data.commands.map((cmd) => cmd.name)).toEqual(["status", "deploy", "device", "verify-live", "publish-skill", "test-fingerprint", "pr-gate", "review-fund", "treasury-report", "usd-invoice", "season-table", "emulate", "qa"]);
 
     const single = createRecorder();
     expect(await runCli({ argv: ["status", "--help", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: single.io })).toBe(0);
@@ -1398,6 +1398,141 @@ describe("project CLI", () => {
     } finally {
       fs.rmSync(symlinkRoot, { recursive: true, force: true });
       fs.rmSync(outsideDir, { recursive: true, force: true });
+    }
+  });
+
+  test('review-fund inspects and cryptographically verifies public giving reports and receipts (spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"; spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer\'s payouts")', async () => {
+    const kernel = await import("@repo/settlement/kernels/reviewFundReport");
+    const { ordinaryFeeBase } = await import("@repo/settlement/kernels/fees");
+    const fund = {
+      fundId: "pilot-fund",
+      projectId: "demo",
+      sponsorName: "Acme Foundation",
+      network: "base-sepolia",
+      chain: "base",
+      vault: "0x555555555555555555555555555555555555abcd",
+      assetAddress: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+      assetDecimals: 6,
+      createdAt: "2026-12-15T12:00:00.000Z",
+    } as const;
+    const period = "2027-01";
+    const makeReceipt = (entry: Omit<Parameters<typeof kernel.computeReceiptSha256>[2], "receiptSha256">) => {
+      const placeholder = { ...entry, receiptSha256: "0".repeat(64) };
+      return { ...entry, receiptSha256: kernel.computeReceiptSha256(fund, period, placeholder) };
+    };
+    const receipts = [
+      makeReceipt({ sequence: 1, repository: "acme/demo", pullNumber: 1, outcome: "merged", decidedAt: "2027-01-05T10:00:00.000Z", authorLogin: "ext1", deciderGithubId: "101", deciderLogin: "alice", status: "paid", amountBase: "25000000" }),
+      makeReceipt({ sequence: 2, repository: "acme/demo", pullNumber: 2, outcome: "closed", decidedAt: "2027-01-06T10:00:00.000Z", authorLogin: "ext2", deciderGithubId: "101", deciderLogin: "alice", status: "paid", amountBase: "25000000" }),
+      makeReceipt({ sequence: 3, repository: "acme/demo", pullNumber: 3, outcome: "closed", decidedAt: "2027-01-07T10:00:00.000Z", authorLogin: "ext3", deciderGithubId: "101", deciderLogin: "alice", status: "stopped_at_maintainer_cap", amountBase: "0" }),
+    ];
+    const baseReport = {
+      schemaVersion: "1" as const,
+      fund,
+      period,
+      termsSequence: 1,
+      feePerDecisionBase: "25000000",
+      maintainerCapBase: "50000000",
+      monthlyBudgetBase: "75000000",
+      totalPaidBase: "50000000",
+      counts: { counted: 3, paid: 2, stoppedAtMaintainerCap: 1, stoppedAtFundBudget: 0, excluded: 0 },
+      decisionsSha256: "b".repeat(64),
+      reportSha256: "0".repeat(64),
+      settledAt: "2027-02-01T12:00:00.000Z",
+      receipts,
+      nextAfter: null,
+      payouts: [],
+    };
+    const reportSha256 = kernel.computeReportSha256(baseReport);
+    const aliceFee = ordinaryFeeBase(50000000n);
+    const payouts = [{
+      githubUserId: "101",
+      githubLogin: "alice",
+      decisions: 3,
+      paidDecisions: 2,
+      grossBase: "50000000",
+      feeBase: aliceFee.toString(),
+      netBase: (50000000n - aliceFee).toString(),
+      sourceDigest: kernel.computePayoutSourceDigest(fund.fundId, period, "101", "50000000", reportSha256),
+      state: "paid" as const,
+      paidTransaction: "0xpaidtx01",
+    }];
+    const fullReport = { ...baseReport, reportSha256, payouts };
+    const secondReceipt = receipts[1];
+    if (secondReceipt === undefined) throw new Error("expected second receipt");
+    const tamperedReport = { ...fullReport, receipts: [receipts[0], { ...secondReceipt, amountBase: "1" }, receipts[2]] };
+
+    const server = createServer((req, res) => {
+      const url = new URL(req.url ?? "/", "http://127.0.0.1");
+      res.setHeader("content-type", "application/json");
+      if (url.pathname === "/api/v1/payments/projects/demo/review-funds") {
+        res.end(JSON.stringify({
+          schemaVersion: "1",
+          projectId: "demo",
+          funds: [{
+            fund,
+            currentTerms: { sequence: 1, feePerDecisionBase: "25000000", maintainerCapBase: "50000000", monthlyBudgetBase: "75000000", effectiveFromPeriod: "2027-01", createdAt: "2026-12-15T12:00:00.000Z" },
+            months: [{ period, feePerDecisionBase: "25000000", maintainerCapBase: "50000000", monthlyBudgetBase: "75000000", totalPaidBase: "50000000", countedDecisions: 3, paidDecisions: 2, cappedDecisions: 1, budgetStoppedDecisions: 0, excludedDecisions: 0, decisionsSha256: "b".repeat(64), reportSha256, settledAt: "2027-02-01T12:00:00.000Z" }],
+          }],
+        }));
+        return;
+      }
+      if (url.pathname === "/api/v1/payments/projects/demo/review-funds/pilot-fund/months/2027-01") {
+        const after = Number(url.searchParams.get("after") ?? "0");
+        if (after === 0) {
+          res.end(JSON.stringify({ ...fullReport, receipts: receipts.slice(0, 2), nextAfter: 2 }));
+        } else {
+          res.end(JSON.stringify({ ...fullReport, receipts: receipts.slice(2), nextAfter: null }));
+        }
+        return;
+      }
+      if (url.pathname === "/api/v1/payments/projects/demo/review-funds/tampered-fund/months/2027-01") {
+        res.end(JSON.stringify(tamperedReport));
+        return;
+      }
+      if (url.pathname === "/api/v1/payments/projects/demo/review-funds/pilot-fund/months/2027-01/receipts/2") {
+        res.end(JSON.stringify({ schemaVersion: "1", fund, period, reportSha256, receipt: receipts[1] }));
+        return;
+      }
+      res.statusCode = 404;
+      res.end(JSON.stringify({ error: "not_found" }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    if (address === null || typeof address === "string") throw new Error("expected tcp address");
+    const baseUrl = `http://127.0.0.1:${String(address.port)}`;
+    try {
+      const listed = createRecorder();
+      expect(await runCli({ argv: ["review-fund", "list", "--project", "demo", "--url", baseUrl, "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: listed.io })).toBe(0);
+      const listJson = parseJson(listed.out()) as { readonly ok: boolean; readonly data: { readonly funds: ReadonlyArray<{ readonly fund: { readonly fundId: string } }> } };
+      expect(listJson.ok).toBe(true);
+      expect(listJson.data.funds[0]?.fund.fundId).toBe("pilot-fund");
+
+      const reported = createRecorder();
+      expect(await runCli({ argv: ["review-fund", "report", "--project", "demo", "--fund", "pilot-fund", "--month", "2027-01", "--url", baseUrl, "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: reported.io })).toBe(0);
+      const reportJson = parseJson(reported.out()) as { readonly ok: boolean; readonly data: { readonly ok: boolean; readonly report: { readonly receipts: ReadonlyArray<unknown> } } };
+      expect(reportJson.ok).toBe(true);
+      expect(reportJson.data.ok).toBe(true);
+      expect(reportJson.data.report.receipts).toHaveLength(3);
+
+      const receipted = createRecorder();
+      expect(await runCli({ argv: ["review-fund", "receipt", "--project", "demo", "--fund", "pilot-fund", "--month", "2027-01", "--sequence", "2", "--url", baseUrl, "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: receipted.io })).toBe(0);
+      const receiptJson = parseJson(receipted.out()) as { readonly ok: boolean; readonly data: { readonly ok: boolean; readonly receipt: { readonly receipt: { readonly outcome: string; readonly amountBase: string } } } };
+      expect(receiptJson.ok).toBe(true);
+      expect(receiptJson.data.ok).toBe(true);
+      expect(receiptJson.data.receipt.receipt.outcome).toBe("closed");
+      expect(receiptJson.data.receipt.receipt.amountBase).toBe("25000000");
+
+      const tampered = createRecorder();
+      expect(await runCli({ argv: ["review-fund", "report", "--project", "demo", "--fund", "tampered-fund", "--month", "2027-01", "--url", baseUrl, "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: tampered.io })).toBe(1);
+      const tamperedJson = parseJson(tampered.out()) as { readonly ok: boolean; readonly data: { readonly ok: boolean; readonly violations: readonly string[] } };
+      expect(tamperedJson.ok).toBe(false);
+      expect(tamperedJson.data.ok).toBe(false);
+      expect(tamperedJson.data.violations.length).toBeGreaterThan(0);
+
+      const badArgs = createRecorder();
+      expect(await runCli({ argv: ["review-fund", "bad-subcmd", "--project", "demo", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: badArgs.io })).toBe(2);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
 

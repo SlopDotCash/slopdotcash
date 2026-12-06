@@ -5,15 +5,19 @@ import { webCrypto } from "@repo/platform/crypto"
 import { d1 } from "@repo/platform/d1"
 import { github } from "@repo/platform/github"
 import { githubApp } from "@repo/platform/github/app"
-import { Caller, Unauthenticated } from "@repo/platform/http"
+import { type Actor, Caller, Unauthenticated } from "@repo/platform/http"
+import { rolesFrom } from "@repo/platform/roles"
 import { database, migrate, startWorker } from "@repo/platform/testing"
 import { settableClock } from "@repo/platform/testing/clock"
 import { githubFake, reply } from "@repo/platform/testing/github"
 import { migrationsDir } from "@repo/platform/testing/paths"
 import { worker } from "@repo/platform/worker"
+import { RegistryManifests } from "@repo/ports/backend"
 import { parsePeriod } from "../src/kernels/calendar.ts"
 import { ordinaryFeeBase } from "../src/kernels/fees.ts"
+import { parseDecisionReceipt, verifyDecisionReceipt, verifyGivingReport, walkGivingReport } from "../src/kernels/reviewFundReport.ts"
 import { maintainerDecisions } from "../src/monthly/maintainerDecisions.vibe"
+import { settleReviewFundsWithReader } from "../src/programs/settleReviewFunds.vibe"
 import { reviewFundRoutes } from "../src/reviewFund/routes.vibe"
 import { createReviewFund, decisionReceipt, givingReport, listProjectReviewFunds, payoutPlan, settleReviewFundMonth, updateReviewFundTerms } from "../src/reviewFund/store.vibe"
 
@@ -26,8 +30,10 @@ service Journey {
 }
 
 const context: ExecutionContext = { waitUntil: () => undefined }
-const vault = `0x${"5".repeat(40)}`
-const usdc = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+const vaultMixed = "0x555555555555555555555555555555555555AbCd"
+const vault = vaultMixed.toLowerCase()
+const usdcMixed = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+const usdc = usdcMixed.toLowerCase()
 
 const Started = Layer.effect(Journey, effect {
   const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOP_DB: "review-fund" } })), (started) => promise(() => started.dispose()))
@@ -104,28 +110,23 @@ function readerLayer(appKey: string, answer: GraphAnswer) {
   return Layer.provide(maintainerDecisions, Layer.provideMerge(Layer.merge(gh, app), http))
 }
 
-const fixtureCaller = Layer.succeed(Caller, {
-  current: () => effect { throw new Unauthenticated() },
+let activeActor: Actor | undefined = undefined
+
+const dynamicCaller = Layer.succeed(Caller, {
+  current: () => effect {
+    if (activeActor === undefined) throw new Unauthenticated()
+    return activeActor
+  },
 })
 
-const site = worker({
-  services: (env: Env) => Layer.mergeAll(d1(env.SLOP_DB), fixtureCaller),
-  routes: reviewFundRoutes,
-})
-
-effect function ask(env: Env, path: string, method = "GET", headers: Readonly<Record<string, string>> = {}) {
-  const request = try orDie(Effect.try(() => new WebRequest(`https://slop.test${path}`, { method, headers })))
-  const response = try promise(() => site.fetch(request as unknown as globalThis.Request, env, context))
-  const text = try promise(() => response.text())
-  return { status: response.status, body: try orDie(Effect.try(() => JSON.parse(text) as unknown)) }
-}
+const operatorRoles = rolesFrom({ ADMIN_GITHUB_IDS: "2002", PROJECT_MODERATOR_GITHUB_IDS: "", OPERATOR_GITHUB_IDS: "9001" })
 
 effect function same(actual: unknown, expected: unknown) {
   try Effect.try(() => assert.deepStrictEqual(actual, expected))
 }
 
 layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
-  it.effect(`Sponsor-funded review fund pays identical flat fees for merge and reject, excludes own PRs and bots, stops cleanly at maintainer cap and fund budget, serves public giving-report receipts over HTTP, rejects abuse and retroactive changes, and reflects settlement payout rail status (spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"; spec/settlement/reviewFund.md, "Every qualifying outside pull request decision earns the same fixed flat fee regardless of verdict"; spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer's payouts"; spec/settlement/reviewFund.md, "Term changes start with the next UTC month, and a month settles once from a complete read")`, () => effect {
+  it.effect(`Sponsor-funded review fund pays identical flat fees for merge and reject, excludes own PRs and bots, stops cleanly at maintainer cap and fund budget, serves operator management and public giving-report receipts over HTTP, settles via workflow, rejects abuse and retroactive changes, and verifies cryptographic digests (spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"; spec/settlement/reviewFund.md, "Every qualifying outside pull request decision earns the same fixed flat fee regardless of verdict"; spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer's payouts"; spec/settlement/reviewFund.md, "Term changes start with the next UTC month, and a month settles once from a complete read")`, () => effect {
     const { env } = try Journey
     const clock = settableClock(Date.parse("2026-12-15T12:00:00.000Z"))
     const appKey = (try Effect.try(() => githubFake())).app.privateKeyPem
@@ -138,6 +139,22 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
     roles.bob = "write"
     roles.carol = "triage"
     roles.dana = "maintain"
+
+    const site = worker({
+      services: (bound: Env) => Layer.mergeAll(d1(bound.SLOP_DB), clock.layer, dynamicCaller, operatorRoles),
+      routes: reviewFundRoutes,
+    })
+
+    effect function ask(path: string, method = "GET", headers: Readonly<Record<string, string>> = {}, payload?: unknown) {
+      const request = try orDie(Effect.try(() => new WebRequest(`https://slop.test${path}`, {
+        method,
+        headers: payload === undefined ? headers : { "content-type": "application/json", ...headers },
+        ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
+      })))
+      const response = try promise(() => site.fetch(request as unknown as globalThis.Request, env, context))
+      const text = try promise(() => response.text())
+      return { status: response.status, body: try orDie(Effect.try(() => JSON.parse(text) as unknown)) }
+    }
 
     let allowRead = false
     const answer: GraphAnswer = () => {
@@ -154,9 +171,95 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
       ])
     }
 
-    const baseServices = Layer.mergeAll(d1(env.SLOP_DB), clock.layer, readerLayer(appKey, answer))
+    const demoManifest = JSON.stringify({
+      id: "demo",
+      status: "active",
+      authority: { state: "verified", repositoryId: "100", repositoryNodeId: "R_demo" },
+      repositories: [{ id: "acme/demo", githubId: "100", nodeId: "R_demo" }],
+      reward: {
+        kind: "monthly-pool",
+        payoutExclusions: [{ actorId: "104", relationship: "owner", fromCycle: "2026-12", untilCycle: null }],
+      },
+    })
+
+    const manifests = Layer.succeed(RegistryManifests, {
+      current: () => effect {
+        return [{ projectId: "demo", active: true, revision: 1, manifest: demoManifest, manifestSha256: "a".repeat(64), updatedAt: "2026-12-01T00:00:00.000Z" }]
+      },
+      project: (projectId: string) => effect {
+        return projectId === "demo"
+          ? { projectId: "demo", active: true, revision: 1, manifest: demoManifest, manifestSha256: "a".repeat(64), updatedAt: "2026-12-01T00:00:00.000Z" }
+          : undefined
+      },
+    })
+
+    const baseServices = Layer.mergeAll(d1(env.SLOP_DB), clock.layer, readerLayer(appKey, answer), manifests)
     const period202701 = parsePeriod("2027-01")!
     const period202612 = parsePeriod("2026-12")!
+
+    activeActor = undefined
+    const unauthOp = try ask("/api/v1/operator/review-funds")
+    try same(unauthOp.status, 401)
+
+    activeActor = { githubId: "2002", login: "regular-user", actorId: "github:2002" }
+    const nonOp = try ask("/api/v1/operator/review-funds", "POST", { origin: "https://slop.test" }, {})
+    try same(nonOp.status, 403)
+
+    activeActor = { githubId: "9001", login: "operator-user", actorId: "github:9001" }
+    const bearerDenied = try ask("/api/v1/operator/review-funds", "GET", { authorization: "Bearer token" })
+    try same(bearerDenied.status, 403)
+    const crossOriginDenied = try ask("/api/v1/operator/review-funds", "POST", { origin: "https://evil.example" }, {})
+    try same(crossOriginDenied.status, 403)
+
+    const zeroVault = try ask("/api/v1/operator/review-funds", "POST", { origin: "https://slop.test" }, {
+      fundId: "bad-vault-fund",
+      projectId: "demo",
+      sponsorName: "Acme Foundation",
+      network: "base-sepolia",
+      vault: "0x0000000000000000000000000000000000000000",
+      assetAddress: usdcMixed,
+      assetDecimals: 6,
+      feePerDecisionBase: "25000000",
+      maintainerCapBase: "50000000",
+      monthlyBudgetBase: "75000000",
+      effectiveFromPeriod: "2027-01",
+    })
+    try same(zeroVault.status, 400)
+
+    const createdViaHttp = try ask("/api/v1/operator/review-funds", "POST", { origin: "https://slop.test" }, {
+      fundId: "pilot-fund",
+      projectId: "demo",
+      sponsorName: "Acme Foundation",
+      network: "base-sepolia",
+      vault: vaultMixed,
+      assetAddress: usdcMixed,
+      assetDecimals: 6,
+      feePerDecisionBase: "25000000",
+      maintainerCapBase: "50000000",
+      monthlyBudgetBase: "75000000",
+      effectiveFromPeriod: "2027-01",
+    })
+    try same(createdViaHttp.status, 201)
+    const createdBody = createdViaHttp.body as { readonly fund: { readonly vault: string; readonly assetAddress: string; readonly sponsorName: string }; readonly terms: { readonly sequence: number } }
+    try same(createdBody.fund.sponsorName, "Acme Foundation")
+    try same(createdBody.fund.vault, vault)
+    try same(createdBody.fund.assetAddress, usdc)
+    try same(createdBody.terms.sequence, 1)
+
+    const duplicateViaHttp = try ask("/api/v1/operator/review-funds", "POST", { origin: "https://slop.test" }, {
+      fundId: "pilot-fund",
+      projectId: "demo",
+      sponsorName: "Acme Foundation",
+      network: "base-sepolia",
+      vault: vaultMixed,
+      assetAddress: usdcMixed,
+      assetDecimals: 6,
+      feePerDecisionBase: "25000000",
+      maintainerCapBase: "50000000",
+      monthlyBudgetBase: "75000000",
+      effectiveFromPeriod: "2027-01",
+    })
+    try same(duplicateViaHttp.status, 409)
 
     provide baseServices {
       const badTerms = createReviewFund({
@@ -175,23 +278,6 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
       }) catch (error) => (error._tag === "ReviewFundRefused" ? error.code : error._tag)
       try same(badTerms, "invalid_terms")
 
-      const created = try createReviewFund({
-        fundId: "pilot-fund",
-        projectId: "demo",
-        sponsorName: "Acme Foundation",
-        network: "base-sepolia",
-        vault,
-        assetAddress: usdc,
-        assetDecimals: 6,
-        feePerDecisionBase: "25000000",
-        maintainerCapBase: "50000000",
-        monthlyBudgetBase: "75000000",
-        effectiveFromPeriod: "2027-01",
-        actorId: "9001",
-      })
-      try same(created.fund.sponsorName, "Acme Foundation")
-      try same(created.terms.sequence, 1)
-
       const early = try settleReviewFundMonth({
         fundId: "pilot-fund",
         period: period202612,
@@ -199,6 +285,18 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
         exclusions: [],
       })
       try same(early.kind, "NotEffectiveYet")
+
+      clock.set(Date.parse("2027-01-15T12:00:00.000Z"))
+      const openMonthRefused = settleReviewFundMonth({
+        fundId: "pilot-fund",
+        period: period202701,
+        repositories: [{ id: "acme/demo", nodeId: "R_demo" }],
+        exclusions: [],
+      }) catch (error) => (error._tag === "ReviewFundRefused" ? error.code : error._tag)
+      try same(openMonthRefused, "month_not_closed")
+
+      const openWorkflowRefused = settleReviewFundsWithReader(["--cycle", "2027-01", "--fund", "pilot-fund"]) catch (error) => error._tag
+      try same(openWorkflowRefused, "ReviewFundArguments")
 
       clock.set(Date.parse("2027-02-01T12:00:00.000Z"))
 
@@ -211,34 +309,31 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
       try same(unread.kind, "Unread")
 
       allowRead = true
-      const settled = try settleReviewFundMonth({
-        fundId: "pilot-fund",
-        period: period202701,
-        repositories: [{ id: "acme/demo", nodeId: "R_demo" }],
-        exclusions: [{ actor: 104, relationship: "ProjectOwner", fromPeriod: 202612, untilPeriod: 0 }],
-      })
-      if (settled.kind !== "Settled") return try die(new Error(`expected Settled, got ${settled.kind}`))
+      try settleReviewFundsWithReader(["--cycle", "2027-01", "--fund", "pilot-fund"])
+
+      const settledReport = try givingReport("demo", "pilot-fund", "2027-01", 0, 100)
+      if (settledReport === undefined) return try die(new Error("expected giving report after workflow settlement"))
       try same({
-        totalPaidBase: settled.totalPaidBase,
-        countedDecisions: settled.countedDecisions,
-        paidDecisions: settled.paidDecisions,
-        cappedDecisions: settled.cappedDecisions,
-        budgetStoppedDecisions: settled.budgetStoppedDecisions,
-        excludedDecisions: settled.excludedDecisions,
+        totalPaidBase: settledReport.totalPaidBase,
+        termsSequence: settledReport.termsSequence,
+        counts: settledReport.counts,
       }, {
         totalPaidBase: "75000000",
-        countedDecisions: 6,
-        paidDecisions: 3,
-        cappedDecisions: 1,
-        budgetStoppedDecisions: 1,
-        excludedDecisions: 1,
+        termsSequence: 1,
+        counts: {
+          counted: 6,
+          paid: 3,
+          stoppedAtMaintainerCap: 1,
+          stoppedAtFundBudget: 1,
+          excluded: 1,
+        },
       })
 
       const aliceGross = 50000000n
       const bobGross = 25000000n
       const aliceFee = ordinaryFeeBase(aliceGross)
       const bobFee = ordinaryFeeBase(bobGross)
-      try same(settled.payouts.map((entry) => ({
+      try same(settledReport.payouts.map((entry) => ({
         githubUserId: entry.githubUserId,
         githubLogin: entry.githubLogin,
         decisions: entry.decisions,
@@ -258,7 +353,7 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
         repositories: [{ id: "acme/demo", nodeId: "R_demo" }],
         exclusions: [],
       })
-      try same(repeat, { kind: "AlreadySettled", fundId: "pilot-fund", period: "2027-01", reportSha256: settled.reportSha256 })
+      try same(repeat, { kind: "AlreadySettled", fundId: "pilot-fund", period: "2027-01", reportSha256: settledReport.reportSha256 })
 
       const retroactive = updateReviewFundTerms({
         fundId: "pilot-fund",
@@ -270,17 +365,32 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
       }) catch (error) => (error._tag === "ReviewFundRefused" ? error.code : error._tag)
       try same(retroactive, "retroactive_terms")
 
-      const nextTerms = try updateReviewFundTerms({
-        fundId: "pilot-fund",
+      const httpRetroactive = try ask("/api/v1/operator/review-funds/pilot-fund/terms", "POST", { origin: "https://slop.test" }, {
         feePerDecisionBase: "30000000",
         maintainerCapBase: "60000000",
         monthlyBudgetBase: "90000000",
-        effectiveFromPeriod: "2027-03",
-        actorId: "9001",
+        effectiveFromPeriod: "2027-02",
       })
-      try same(nextTerms.sequence, 2)
+      try same(httpRetroactive.status, 409)
 
-      const alicePayout = settled.payouts[0]!
+      const httpFutureTerms = try ask("/api/v1/operator/review-funds/pilot-fund/terms", "POST", { origin: "https://slop.test" }, {
+        feePerDecisionBase: "30000000",
+        maintainerCapBase: "60000000",
+        monthlyBudgetBase: "90000000",
+        effectiveFromPeriod: "2027-04",
+      })
+      try same(httpFutureTerms.status, 201)
+      try same((httpFutureTerms.body as { readonly terms: { readonly sequence: number } }).terms.sequence, 2)
+
+      const earlierThanScheduled = try ask("/api/v1/operator/review-funds/pilot-fund/terms", "POST", { origin: "https://slop.test" }, {
+        feePerDecisionBase: "20000000",
+        maintainerCapBase: "40000000",
+        monthlyBudgetBase: "60000000",
+        effectiveFromPeriod: "2027-03",
+      })
+      try same(earlierThanScheduled.status, 409)
+
+      const alicePayout = settledReport.payouts[0]!
       try promise(() => env.SLOP_DB.prepare("INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction) VALUES (?, 'demo', '101', 'base-sepolia', 'base', ?, ?, 6, ?, ?, ?, 'paid', '2027-02-02T00:00:00.000Z', '0xpaidtx01')")
         .bind("rf-obl-101", vault, usdc, alicePayout.grossBase, alicePayout.feeBase, alicePayout.sourceDigest).run())
 
@@ -289,6 +399,16 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
         { githubUserId: "101", state: "paid", paidTransaction: "0xpaidtx01" },
         { githubUserId: "102", state: "pending-reservation", paidTransaction: null },
       ])
+
+      const opList = try ask("/api/v1/operator/review-funds?projectId=demo")
+      try same(opList.status, 200)
+      const opListBody = opList.body as { readonly funds: ReadonlyArray<{ readonly termsHistory: ReadonlyArray<{ readonly sequence: number }> }> }
+      try same(opListBody.funds[0]?.termsHistory.map((item) => item.sequence), [1, 2])
+
+      const opPlan = try ask("/api/v1/operator/review-funds/pilot-fund/months/2027-01/payout-plan")
+      try same(opPlan.status, 200)
+      const opPlanBody = opPlan.body as { readonly payouts: ReadonlyArray<{ readonly githubUserId: string; readonly state: string }> }
+      try same(opPlanBody.payouts.map((entry) => [entry.githubUserId, entry.state]), [["101", "paid"], ["102", "pending-reservation"]])
 
       const listed = try listProjectReviewFunds("demo")
       try same(listed.funds.length, 1)
@@ -322,23 +442,60 @@ layer(Layer.mergeAll(Started, webCrypto), { excludeTestServices: true, timeout: 
     const deleteAborted = Effect.tryPromise(() => env.SLOP_DB.prepare("DELETE FROM review_fund_payouts WHERE github_user_id = '101'").run()) catch () => "aborted"
     try same(deleteAborted, "aborted")
 
-    const httpList = try ask(env, "/api/v1/payments/projects/demo/review-funds")
+    activeActor = undefined
+    const httpList = try ask("/api/v1/payments/projects/demo/review-funds")
     try same(httpList.status, 200)
-    const httpReport = try ask(env, "/api/v1/payments/projects/demo/review-funds/pilot-fund/months/2027-01?after=1&limit=2")
+    const httpReport = try ask("/api/v1/payments/projects/demo/review-funds/pilot-fund/months/2027-01?after=1&limit=2")
     try same(httpReport.status, 200)
     const reportBody = httpReport.body as { readonly receipts: ReadonlyArray<{ readonly sequence: number }>; readonly nextAfter: number | null; readonly payouts: ReadonlyArray<{ readonly state: string }> }
     try same(reportBody.receipts.map((entry) => entry.sequence), [2, 3])
     try same(reportBody.nextAfter, 3)
     try same(reportBody.payouts[0]?.state, "paid")
 
-    const httpReceipt = try ask(env, "/api/v1/payments/projects/demo/review-funds/pilot-fund/months/2027-01/receipts/1")
-    try same(httpReceipt.status, 200)
+    const walked = try promise(() => walkGivingReport({
+      projectId: "demo",
+      fundId: "pilot-fund",
+      period: "2027-01",
+      read: async (pathname) => {
+        const sep = pathname.includes("?") ? "&" : "?"
+        const pagePath = pathname.includes("limit=") ? pathname.replace("limit=100", "limit=2") : `${pathname}${sep}limit=2`
+        const req = new WebRequest(`https://slop.test${pagePath}`)
+        const res = await site.fetch(req as unknown as globalThis.Request, env, context)
+        return JSON.parse(await res.text()) as unknown
+      },
+    }))
+    const verifiedReport = try Effect.try(() => verifyGivingReport(walked))
+    try same(verifiedReport.ok, true)
+    try same(verifiedReport.checks, {
+      receiptHashes: true,
+      reportHash: true,
+      sequenceAndUniqueness: true,
+      noOwnPr: true,
+      verdictIndependence: true,
+      maintainerCap: true,
+      monthlyBudget: true,
+      conservation: true,
+      payouts: true,
+    })
 
-    const crossProject = try ask(env, "/api/v1/payments/projects/other-project/review-funds/pilot-fund/months/2027-01")
+    const tampered = try Effect.try(() => verifyGivingReport({
+      ...walked,
+      receipts: walked.receipts.map((entry, idx) => idx === 1 ? { ...entry, amountBase: "1" } : entry),
+    }))
+    try same(tampered.ok, false)
+    try same(tampered.checks.receiptHashes, false)
+    try same(tampered.checks.verdictIndependence, false)
+
+    const httpReceipt = try ask("/api/v1/payments/projects/demo/review-funds/pilot-fund/months/2027-01/receipts/2")
+    try same(httpReceipt.status, 200)
+    const verifiedReceipt = try Effect.try(() => verifyDecisionReceipt(parseDecisionReceipt(httpReceipt.body)))
+    try same(verifiedReceipt.ok, true)
+
+    const crossProject = try ask("/api/v1/payments/projects/other-project/review-funds/pilot-fund/months/2027-01")
     try same(crossProject.status, 404)
-    const badCursor = try ask(env, "/api/v1/payments/projects/demo/review-funds/pilot-fund/months/2027-01?limit=101")
+    const badCursor = try ask("/api/v1/payments/projects/demo/review-funds/pilot-fund/months/2027-01?limit=101")
     try same(badCursor.status, 400)
-    const badMethod = try ask(env, "/api/v1/payments/projects/demo/review-funds", "POST", { origin: "https://evil.example" })
+    const badMethod = try ask("/api/v1/payments/projects/demo/review-funds", "POST", { origin: "https://evil.example" })
     try same(badMethod.status, 403)
   })
 })

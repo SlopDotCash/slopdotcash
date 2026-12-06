@@ -3,6 +3,7 @@ import { deployCommand } from "./deploy.ts";
 import { deviceCommand } from "./device.ts";
 import { prGateCommand } from "./prGate.ts";
 import { publishSkillCommand } from "./publishSkill.ts";
+import { reviewFundCommand } from "./reviewFund.ts";
 import { seasonTableCommand } from "./seasonTable.ts";
 import { statusCommand } from "./status.ts";
 import { testFingerprintCommand } from "./testFingerprint.ts";
@@ -130,6 +131,7 @@ export const commands: readonly RegisteredCommand[] = [
   publishSkillCommand,
   testFingerprintCommand,
   prGateCommand,
+  reviewFundCommand,
   treasuryReportCommand,
   usdInvoiceCommand,
   seasonTableCommand,

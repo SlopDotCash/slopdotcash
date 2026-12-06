@@ -93,6 +93,7 @@ export schema ReviewFundGivingReport {
   readonly schemaVersion: "1"
   readonly fund: ReviewFundMetadata
   readonly period: string
+  readonly termsSequence: number
   readonly feePerDecisionBase: string
   readonly maintainerCapBase: string
   readonly monthlyBudgetBase: string
@@ -114,8 +115,60 @@ export schema ReviewFundDecisionReceipt {
   readonly receipt: ReviewFundReceiptView
 }
 
+export schema ReviewFundOperatorSummary {
+  readonly fund: ReviewFundMetadata
+  readonly termsHistory: ReadonlyArray<ReviewFundTermsView>
+  readonly months: ReadonlyArray<ReviewFundMonthSummary>
+}
+
+export schema OperatorReviewFunds {
+  readonly schemaVersion: "1"
+  readonly funds: ReadonlyArray<ReviewFundOperatorSummary>
+}
+
+export schema CreateReviewFundAnswer {
+  readonly schemaVersion: "1"
+  readonly fund: ReviewFundMetadata
+  readonly terms: ReviewFundTermsView
+}
+
+export schema UpdateReviewFundTermsAnswer {
+  readonly schemaVersion: "1"
+  readonly fundId: string
+  readonly terms: ReviewFundTermsView
+}
+
+export schema ReviewFundPayoutPlanEntry {
+  readonly fundId: string
+  readonly projectId: string
+  readonly period: string
+  readonly network: string
+  readonly chain: string
+  readonly vault: string
+  readonly assetAddress: string
+  readonly assetDecimals: number
+  readonly githubUserId: string
+  readonly githubLogin: string
+  readonly decisions: number
+  readonly paidDecisions: number
+  readonly grossBase: string
+  readonly feeBase: string
+  readonly netBase: string
+  readonly sourceDigest: string
+  readonly state: ReviewFundPayoutRailState
+  readonly paidTransaction: string | null
+}
+
+export schema ReviewFundPayoutPlanAnswer {
+  readonly schemaVersion: "1"
+  readonly fundId: string
+  readonly period: string
+  readonly payouts: ReadonlyArray<ReviewFundPayoutPlanEntry>
+}
+
 const privateNoStore = { "cache-control": "private, no-store" } as const
 const publicCache = { browserSeconds: 60, edgeSeconds: 60, staleSeconds: 600 } as const
+const UnknownBody = Schema.Record(Schema.String, Schema.Unknown)
 
 export const projectReviewFunds = route({
   method: "GET",
@@ -153,8 +206,68 @@ export const reviewFundDecisionReceipt = route({
   refusalHeaders: privateNoStore,
 })
 
-export const reviewFundApi: ReadonlyArray<AnyRoute> = [
+export const operatorReviewFundsList = route({
+  method: "GET",
+  path: "/api/v1/operator/review-funds",
+  access: "session",
+  limitKib: 1,
+  request: undefined,
+  answer: OperatorReviewFunds,
+  rejected: "review_fund_rejected",
+  cache: "no-store",
+  refusalHeaders: privateNoStore,
+})
+
+export const operatorReviewFundCreate = route({
+  method: "POST",
+  path: "/api/v1/operator/review-funds",
+  access: "sessionWrite",
+  limitKib: 16,
+  request: UnknownBody,
+  answer: CreateReviewFundAnswer,
+  rejected: "review_fund_rejected",
+  cache: "no-store",
+  refusalHeaders: privateNoStore,
+})
+
+export const operatorReviewFundTerms = route({
+  method: "POST",
+  path: "/api/v1/operator/review-funds/:fundId/terms",
+  access: "sessionWrite",
+  limitKib: 8,
+  request: UnknownBody,
+  answer: UpdateReviewFundTermsAnswer,
+  rejected: "review_fund_rejected",
+  cache: "no-store",
+  refusalHeaders: privateNoStore,
+})
+
+export const operatorReviewFundPayoutPlan = route({
+  method: "GET",
+  path: "/api/v1/operator/review-funds/:fundId/months/:period/payout-plan",
+  access: "session",
+  limitKib: 1,
+  request: undefined,
+  answer: ReviewFundPayoutPlanAnswer,
+  rejected: "review_fund_rejected",
+  cache: "no-store",
+  refusalHeaders: privateNoStore,
+})
+
+export const reviewFundPublicApi: ReadonlyArray<AnyRoute> = [
   projectReviewFunds,
   reviewFundGivingReport,
   reviewFundDecisionReceipt,
+]
+
+export const reviewFundOperatorApi: ReadonlyArray<AnyRoute> = [
+  operatorReviewFundsList,
+  operatorReviewFundCreate,
+  operatorReviewFundTerms,
+  operatorReviewFundPayoutPlan,
+]
+
+export const reviewFundApi: ReadonlyArray<AnyRoute> = [
+  ...reviewFundPublicApi,
+  ...reviewFundOperatorApi,
 ]

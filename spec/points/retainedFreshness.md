@@ -253,15 +253,16 @@ allows, so newer live data is never replaced.
 The rest of this rule is a composition obligation of the release workflow
 (`.github/workflows/deploy.yml` and the Points `data publish` program), not
 of this model: a data-only run does not compare its commit with the live
-`main`; it publishes its generation and only then imports the Points journal
-exactly as a release does; every production release whose Pages deployment
+`main`; it imports the Points journal first and only then publishes its
+generation, so the D1 checkpoint is never behind the served Points while a
+release is being built (operator decision, 6 December 2026); every production release whose Pages deployment
 is verified publishes its data directory as a generation right after that
 verification, before its intake renewal, evidence capture and journal
 import, so a release's own fresh data goes live by the same path;
 publishing, in a release or a data-only run, ends only once the site's
 domain serves every file of the live generation exactly and that generation
 is not older than the run's data; and when the live generation is newer than
-the run's data, the publisher logs it and publishes nothing, the run skips
+the run's data, the publisher logs it and publishes nothing, a release skips
 its journal import, and it goes on.
 
 ```quint

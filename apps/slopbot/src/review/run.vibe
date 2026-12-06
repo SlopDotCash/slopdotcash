@@ -1,28 +1,28 @@
-// spec/slopbot/review.md, "Story: Review registered work and preserve incomplete outcomes"; spec/slopbot/review.md, "A routed item is reviewed only with isolation and an exact bound source"; spec/slopbot/review.md, "A bound review of a new item over the month's free-review cap is skipped before any call"; spec/slopbot/reviewCap.md, "A review admits its item before any call, and a full month refuses only a new item"; spec/slopbot/review.md, "A closure needs a second, agreeing review, and limited coverage stays advisory"; spec/slopbot/review.md, "A failed review restarts on a new delivery, and a blocked one only after its reset"; spec/slopbot/closure.md, "Grounding and the duplicate relation are checked by the service, never taken from the model"; spec/slopbot/closure.md, "Review actions require the exact current source and effective repository scope"; spec/slopbot/closure.md, "The evidence finding names a field that the declared change types of a signed Slop submission require"; spec/slopbot/closure.md, "A certain finding that cannot close is labeled once; out-of-scope is label-only and a model's missing-evidence finding is a label"; spec/slopbot/review.md, "A bound review of a paused project's new outside pull request, or one whose submission fee is unpaid, is skipped before the monthly cap"; spec/slopbot/submissionFeeGate.md, "An ask that stops applying is taken back and its unpaid item removed"
+// spec/slopbot/review.md, "Story: Review registered work and preserve incomplete outcomes"; spec/slopbot/review.md, "A routed item is reviewed only with isolation and an exact bound source"; spec/slopbot/review.md, "A bound review of a new item over the month's free-review cap is skipped before any call"; spec/slopbot/reviewCap.md, "A review admits its item before any call, and a full month refuses only a new item"; spec/slopbot/review.md, "A closure needs a second, agreeing review, and limited coverage stays advisory"; spec/slopbot/review.md, "A failed review restarts on a new delivery, and a blocked one only after its reset"; spec/slopbot/closure.md, "Grounding and the duplicate relation are checked by the service, never taken from the model"; spec/slopbot/closure.md, "Review actions require the exact current source and effective repository scope"; spec/slopbot/closure.md, "The evidence finding names a field that the declared change types of a signed Slop submission require"; spec/slopbot/closure.md, "A certain finding that cannot close is labeled once; out-of-scope is label-only and a model's missing-evidence finding is a label"; spec/slopbot/review.md, "A bound review of a paused project's new outside pull request, or one whose submission fee is unpaid, is skipped before the monthly cap"; spec/slopbot/submissionFeeGate.md, "An ask that stops applying is taken back and its unpaid item removed"; spec/slopbot/marketplace.md, "A gate-only repository uses bounded submission fee settings and requires an active plan, active installation and no pool registration"; spec/slopbot/repositoryScope.md, "Gate-only mode applies only to an active Marketplace installation of an unregistered repository, with no pool or Points"
 import { randomId } from "@repo/platform/crypto"
 import { first, sql } from "@repo/platform/d1"
 import { Registry } from "@repo/ports/backend"
 import { securityCategory } from "../../gen/slopbot__categories.effect.vibe"
-import { type AssessedVerdict, type GroundingCheck, type RelatedItemCheck, type ReviewIdentity, type Verdict as ClosureVerdict, assess } from "../../gen/slopbot__closure.effect.vibe"
+import { type AssessedVerdict, type GroundingCheck, type RelatedItemCheck, type ReviewIdentity, type Verdict as ClosureVerdict, assess, initiallyUncertain } from "../../gen/slopbot__closure.effect.vibe"
 import { mayReview, slopbotScope } from "../../gen/slopbot__repositoryScope.effect.vibe"
 import { type CallKind, type Review, type Verdict as ModelVerdict, canAdmitMonthly, canSkipForFee, canSkipForIntake } from "../../gen/slopbot__review.effect.vibe"
 import { monthlyReviewCapReason } from "../../gen/slopbot__reviewCap.effect.vibe"
 import { type Route, reviews } from "../../gen/slopbot__routing.effect.vibe"
 import { rejectSlot } from "../closeCapacity/store.vibe"
 import { type ModeName } from "../context/policyFile.vibe"
-import { type RelatedOpenItem, type ReviewContext, type ReviewTarget, loadContext, matchingOpenItem, reviewKeyOf, reviewRowOf, sameEvidenceFast } from "../context/load.vibe"
+import { type RelatedOpenItem, type ReviewContext, type ReviewTarget, loadContext, loadGateOnlyContext, matchingOpenItem, reviewKeyOf, reviewRowOf, sameEvidenceFast, sameGateOnlyEvidenceFast } from "../context/load.vibe"
 import type { VibestackFinding } from "../context/vibestack.vibe"
-import { type FeeTarget, SubmissionFeeGateError, gateSubmissionFee, handleGateOnlyReview, releaseExemptFee } from "../fee/gate.vibe"
-import { feeNeededReason } from "../fee/store.vibe"
+import { type FeeTarget, type GateOnlyReviewOutcome, SubmissionFeeGateError, gateSubmissionFee, handleGateOnlyReview, releaseExemptFee, requireGateOnlyScope } from "../fee/gate.vibe"
+import { type PullRef, feeNeededReason } from "../fee/store.vibe"
 import { activeInstallation } from "../installation/store.vibe"
 import type { ReviewJob } from "../jobs/job.vibe"
 import { ReviewBusy } from "../jobs/retry.vibe"
-import { assertReviewClaim, leaseView } from "../lease/store.vibe"
+import { assertCallClaim, assertReviewClaim, leaseView } from "../lease/store.vibe"
 import type { FinishDetail } from "../lease/writes.vibe"
 import { recordAction } from "../publish/actions.vibe"
-import { type CommentTarget, type Reviewed, type VerifiedDefect, commentBody, failureBody, upsertComment } from "../publish/comment.vibe"
+import { type CommentTarget, type Reviewed, type VerifiedDefect, commentBody, failureBody, upsertComment, upsertGateOnlyComment } from "../publish/comment.vibe"
 import { type WriteScope, requireScope } from "../publish/scope.vibe"
-import { type CallRecord, runStructuredRoute, triageRoute } from "../route/route.vibe"
+import { type CallRecord, runRoute, runStructuredRoute, triageRoute } from "../route/route.vibe"
 import { type Routed, routeItem } from "../routing/route.vibe"
 import { type RepositoryRef, observe, unregistered } from "../scope/facts.vibe"
 import { admitMonth, monthlyReviewOpen } from "./cap.vibe"
@@ -162,7 +162,9 @@ export function reviewDetails(session: Session): Reviewed {
   return { revision: context.revision, policyDigest: context.policyDigest, limitations: context.limitations, scope: scopeOf(session), defects: session.quality }
 }
 
-export function identityOf(session: Session): ReviewIdentity {
+type ReviewSubject = Pick<Session, "target" | "context" | "related">
+
+export function identityOf(session: Pick<Session, "target" | "context">): ReviewIdentity {
   const { context, target } = session
   return {
     project: 1,
@@ -175,7 +177,7 @@ export function identityOf(session: Session): ReviewIdentity {
   }
 }
 
-function relatedCheck(session: Session): RelatedItemCheck {
+function relatedCheck(session: ReviewSubject): RelatedItemCheck {
   const { related } = session
   return {
     itemNode: session.context.issue.node_id,
@@ -186,7 +188,7 @@ function relatedCheck(session: Session): RelatedItemCheck {
   }
 }
 
-export function assessVerdict(session: Session, verdict: Verdict, callId: string, call: CallRecord | undefined, deterministic: boolean): Assessed {
+export function assessVerdict(session: ReviewSubject, verdict: Verdict, callId: string, call: CallRecord | undefined, deterministic: boolean): Assessed {
   const { context } = session
   const grounding: GroundingCheck = {
     callId,
@@ -539,6 +541,173 @@ export effect function confirmFinding(finding: Finding) {
   return try modelReview(finding.session, "Confirm")
 }
 
+effect function gateOnlyMayCall(claim: Attempt["claim"], pull: PullRef) {
+  try assertCallClaim(claim)
+  return Effect.as(requireGateOnlyScope(pull), true) catch effect (error) => {
+    if (error._tag === "GateOnlyScopeRefused") return false
+    throw error
+  }
+}
+
+effect function publishGateOnlyAdvisory(
+  target: ReviewTarget,
+  ref: RepositoryRef,
+  context: ReviewContext,
+  reviewKey: string,
+  attempt: Attempt,
+  settings: ReviewSettings,
+  related: RelatedOpenItem | undefined,
+  assessed: Assessed,
+  pullRef: PullRef,
+) {
+  if (!(try sameGateOnlyEvidenceFast(target, ref, context, related))) {
+    throw new ReviewFailed({ reason: "review source or authorization changed before publication" })
+  }
+  const limited = context.limitations.length > 0
+  const verdict: Verdict = limited
+    ? { ...assessed.verdict, objective_defect: null, limitations: [...context.limitations, ...assessed.verdict.limitations] }
+    : assessed.verdict
+  const category = verdict.category
+  const mode = modeOf(context, assessed, category)
+  if (!limited && category !== "none" && mode === "off") {
+    try finishAttempt(attempt, "completed", { verdict, action: "none" })
+    return settled(`gate-only no action (${category})`)
+  }
+  const appUser = Number(settings.appUserId)
+  const commentTarget: CommentTarget = {
+    ref,
+    projectId: target.projectId,
+    number: target.number,
+    itemNodeId: context.issue.node_id,
+    appUser: Number.isSafeInteger(appUser) && appUser > 0 ? appUser : 0,
+  }
+  const reviewed: Reviewed = {
+    revision: context.revision,
+    policyDigest: context.policyDigest,
+    limitations: context.limitations,
+    scope: "contributor",
+    defects: [],
+  }
+  const uncertain = initiallyUncertain(assessed.assessed)
+  const published: Verdict = limited && mode === "off" && category !== "none"
+    ? { ...verdict, category: "none", rule_refs: [], evidence: [], limitations: context.limitations, summary: incompleteSummary }
+    : !assessed.assessed.grounded && category !== "none"
+      ? { ...verdict, rule_refs: [], evidence: [] }
+      : verdict
+  const action = category === "none" || limited ? "comment" : "label"
+  const blockedClose = action === "comment"
+    ? null
+    : uncertain
+      ? "ungrounded or uncertain finding; maintainer decides (gate-only mode never closes pull requests)"
+      : "gate-only mode is advisory and never closes pull requests"
+  try upsertGateOnlyComment(
+    commentTarget,
+    commentBody({ verdict: published, action, blockedClose, reviewed, triage: assessed.call, confirm: undefined }),
+    attempt.claim,
+    () => Effect.asVoid(requireGateOnlyScope(pullRef)),
+  )
+  const detail = limited
+    ? "limited review"
+    : category === "none"
+      ? "no finding"
+      : uncertain
+        ? `uncertain advisory finding (${category})`
+        : `advisory finding (${category})`
+  try recordAction({ reviewKey, repositoryId: target.repositoryId, itemNodeId: context.issue.node_id, action: "comment", detail })
+  try finishAttempt(attempt, "completed", { verdict, action: "comment" })
+  return settled(
+    limited
+      ? "gate-only limited advisory review published"
+      : category === "none"
+        ? "gate-only review published (no finding)"
+        : uncertain
+          ? `gate-only uncertain advisory review published (${category})`
+          : `gate-only advisory review published (${category})`,
+  )
+}
+
+effect function executeGateOnlyReview(
+  target: ReviewTarget,
+  ref: RepositoryRef,
+  context: ReviewContext,
+  reviewKey: string,
+  attempt: Attempt,
+  settings: ReviewSettings,
+  pullRef: PullRef,
+) {
+  try assertReviewClaim(attempt.claim)
+  try requireGateOnlyScope(pullRef)
+  const admission = try admitMonth(target)
+  if (!admission.alreadyAdmitted) {
+    try finishAttempt(attempt, "skipped", { skipReason: monthlyReviewCapReason })
+    return settled(monthlyReviewCapReason)
+  }
+  const limited = context.limitations.length > 0
+  const filtered = limited ? vibestackVerdictOf(target, context) : prefilter(context) ?? vibestackVerdictOf(target, context)
+  const duplicate = limited || filtered !== undefined ? undefined : try duplicateOf(target, context)
+  const related = duplicate?.related
+  const subject: ReviewSubject = { target, context, related }
+  const deterministic = filtered ?? duplicate?.verdict
+  if (deterministic !== undefined) {
+    return try publishGateOnlyAdvisory(target, ref, context, reviewKey, attempt, settings, related, assessVerdict(subject, deterministic, "prefilter", undefined, true), pullRef)
+  }
+  const callId = `triage:${attempt.claim.token}`
+  const prompt = buildPrompt({
+    policy: context.policy,
+    quality: [],
+    itemText: context.itemText,
+    related,
+    limitations: context.limitations,
+    vibestack: context.vibestack,
+    recentPulls: context.recentPulls,
+    nonce: try randomId(),
+  }, target.itemKind)
+  const outcome = try runRoute(prompt, effortOf.Triage, { schema: verdictSchema, explain: explainVerdict, validate: validateVerdict }, () => gateOnlyMayCall(attempt.claim, pullRef))
+  try keepCalls(attempt, "Triage", outcome.calls)
+  if (outcome.kind === "budgetBlocked") return settled(`blocked: provider budget until ${try blockAttempt(attempt, outcome.denial)}`)
+  if (outcome.kind === "recheckFailed") throw outcome.failure
+  if (outcome.kind === "registryChanged") throw new ReviewFailed({ reason: "Model call blocked by gate-only scope" })
+  if (outcome.kind !== "answered") throw new ReviewFailed({ reason: "every model route step failed" })
+  return try publishGateOnlyAdvisory(target, ref, context, reviewKey, attempt, settings, related, assessVerdict(subject, outcome.verdict, callId, outcome.servedBy, false), pullRef)
+}
+
+effect function runGateOnlyReview(
+  job: ReviewJob,
+  ref: RepositoryRef,
+  settings: ReviewSettings,
+  gate: Extract<GateOnlyReviewOutcome, { readonly kind: "ready" }>,
+) {
+  const pullRef: PullRef = { installationId: job.installationId, repositoryId: job.repositoryId, owner: job.owner, repo: job.repo, number: job.number }
+  const target: ReviewTarget = {
+    projectId: gate.projectId,
+    installationId: job.installationId,
+    repositoryId: job.repositoryId,
+    itemKind: "pull_request",
+    number: job.number,
+    securityOnly: false,
+    consent: "Absent",
+    closureScope: "slop_only",
+  }
+  const context = try loadGateOnlyContext(target, ref)
+  if (context === undefined) return settled("item or repository not readable")
+  if (gate.exemption === "Exempt" && !context.config.reviewExempt) return settled("maintainer or member is exempt")
+  if (!context.config.pullRequests) return settled("pull request review disabled")
+  const reviewKey = try reviewKeyOf(context, target, settings.verifierKey, [], [])
+  if ((try leaseView(reviewKey)).lease.status === "Completed") return settled("already reviewed at this revision and policy")
+  const opened = try openAttempt(reviewRowOf(target, context, reviewKey), job, { token: try randomId(), route: "AdvisoryReview", history: undefined })
+  if (opened.kind === "blocked") return settled(`blocked: provider budget until ${opened.until}`)
+  if (opened.kind === "completed") return settled("review already completed")
+  if (opened.kind === "limited") return settled("daily review cap for new author reached")
+  const attempt = opened.attempt
+  return executeGateOnlyReview(target, ref, context, reviewKey, attempt, settings, pullRef) catch effect (error) => {
+    const _failed = finishAttempt(attempt, "failed", { skipReason: reasonOf(error).slice(0, reasonLimit) }) catch effect (finishError) => {
+      if (finishError._tag === "ReviewLeaseLost") return undefined
+      throw finishError
+    }
+    throw error
+  }
+}
+
 export effect function reviewItem<E, R>(job: ReviewJob, settings: ReviewSettings, hooks: ReviewHooks<E, R>) {
   const ref: RepositoryRef = { owner: job.owner, repo: job.repo, repositoryId: job.repositoryId }
   const observed = try observe(ref)
@@ -546,7 +715,9 @@ export effect function reviewItem<E, R>(job: ReviewJob, settings: ReviewSettings
   const projectId = observed.projectId
   if (projectId === undefined || !mayReview(scope)) {
     const gated = try handleGateOnlyReview(job, settings.appUserId)
-    return settled(gated ?? "repository is not registered in the Slop registry")
+    if (gated.kind === "unregistered") return settled("repository is not registered in the Slop registry")
+    if (gated.kind === "settled") return settled(gated.result)
+    return try runGateOnlyReview(job, ref, settings, gated)
   }
   if (!(try activeInstallation(job.installationId))) return settled("installation removed or suspended")
   const project = try (try Registry).project(projectId)

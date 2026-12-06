@@ -3,7 +3,7 @@ import { buttonVariants, ExternalLink } from "@repo/ui";
 import type { TermsPage } from "./terms.ts";
 
 const DOWNLOAD_URL = "https://github.com/SlopDotCash/sloperator/releases/latest/download/Sloperator.dmg";
-const BROWSER_URL = "https://app.slop.cash";
+const RELEASES_URL = "https://github.com/SlopDotCash/sloperator/releases";
 const SOURCE_URL = "https://github.com/SlopDotCash/sloperator";
 
 export const sloperator: TermsPage = {
@@ -14,16 +14,13 @@ export const sloperator: TermsPage = {
       <p>
         <strong>
           One Mac app that runs your coding agents across all your AI
-          subscriptions, your repositories and funded Slop Cash projects.
+          subscriptions, your repositories and funded slop.cash projects.
         </strong>
       </p>
-      <p className="mt-3 flex flex-wrap items-center gap-4">
+      <p className="mt-3">
         <a className={buttonVariants({ variant: "primary" })} href={DOWNLOAD_URL}>
           Download for macOS
         </a>
-        <ExternalLink className={buttonVariants({ variant: "link" })} href={BROWSER_URL}>
-          Try it in the browser
-        </ExternalLink>
       </p>
     </>
   ),
@@ -37,8 +34,9 @@ export const sloperator: TermsPage = {
           to the next account by itself.
         </li>
         <li>
-          <strong>GitHub accounts.</strong> Several at once, each project on
-          its own.
+          <strong>GitHub accounts.</strong> Keep several signed in and choose
+          which one Sloperator acts as, without changing your own{" "}
+          <code>gh</code> setup.
         </li>
         <li>
           <strong>Containers.</strong> Builds, tests and other people's code
@@ -49,25 +47,25 @@ export const sloperator: TermsPage = {
           on your repositories, and merges only what passes your rules.
         </li>
         <li>
-          <strong>Auto-contributor.</strong> Finds funded Slop Cash projects,
+          <strong>Auto-contributor.</strong> Finds funded slop.cash projects,
           picks work nobody else has in hand, and opens pull requests with
           proof.
         </li>
         <li>
           <strong>Traces.</strong> Every run's trace is kept on your Mac. With
-          the option on, a contribution's trace is cleaned and stored on Slop
-          Cash. A qualifying trace doubles your Points for that pull request.
-          Nothing is sold.
+          the option on, a contribution's trace is cleaned and stored on
+          slop.cash. A qualifying trace doubles your Points for that pull
+          request. Nothing is sold.
         </li>
       </ul>
 
       <h2>What you need</h2>
       <ul>
-        <li>macOS 13 or later, on Apple silicon or Intel.</li>
+        <li>macOS 14 or later, on Apple silicon or Intel.</li>
         <li>
-          The command-line tools it drives, installed separately: your AI
-          providers' own, GitHub's <code>gh</code>, and <code>boat</code> for
-          containers.
+          The command-line tools for the AI providers you use, plus{" "}
+          <code>git</code>. GitHub's <code>gh</code> and boat.dev's{" "}
+          <code>boat</code> are optional.
         </li>
       </ul>
 
@@ -81,8 +79,8 @@ export const sloperator: TermsPage = {
   links: (
     <>
       <a href="/">slop.cash</a> · <a href="/how-it-works">How it works</a> ·{" "}
-      <ExternalLink href={BROWSER_URL}>Try it in the browser</ExternalLink> ·{" "}
-      <ExternalLink href={SOURCE_URL}>Source</ExternalLink>
+      <ExternalLink href={RELEASES_URL}>Releases</ExternalLink> ·{" "}
+      <ExternalLink href={SOURCE_URL}>GitHub</ExternalLink>
     </>
   ),
 };
