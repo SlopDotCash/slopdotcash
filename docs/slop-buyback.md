@@ -9,14 +9,19 @@ owner decision replaces that burn: the quarter, less every burn committed,
 is the contributor share, computed for each closed UTC month by project
 weight and Points
 ([PRD section 6, "SLOP contributor distribution"](slop-product-requirements.md#slop-contributor-distribution)),
-and no new burn is signed. The three quarters stay treasury-held SLOP. The
+and no new burn is signed. The share never falls below zero. While committed
+burns stay within the quarter, the three quarters stay treasury-held SLOP;
+burns beyond the quarter are possible only under the half rule still running
+from `main`, and how they are attributed is an open owner decision. The
 distribution computes monthly filings only; storing and publishing them is a
 later reviewed change, and no SLOP moves until a distributor contract and a
 new signer power are approved. The deployed production Worker, released from
 `main`, keeps its released behaviour (the 10 November rule, including its
 burn of half of the acquired SLOP) until this change is promoted to `main`.
-On that release the release workflow sends the one-time `endBurns`
-transition; from then the Worker decides and signs no new burn. A burn signed
+The pool that release deploys starts with burns ended
+([the pool specification](../spec/fees/buybackPool.md) models that release
+boundary as `endBurns`; no workflow step sends it); from then the Worker
+decides and signs no new burn. A burn signed
 before that may still land and settles from its finalized receipt.
 [The buyback pool specification](../spec/fees/buybackPool.md) and the buyback
 distribution specification (`spec/fees/buybackDistribution.md`) define the
@@ -98,10 +103,12 @@ The #4066 share applies to cumulative income from the activation instant, so
 it also reaches income received before 5 December 2026 once its release
 ships; whether it should is an open owner decision (PRD section 9). Under
 the 6 December 2026 decision, a quarter of all acquired SLOP, less every burn
-committed, is the contributor share and the rest is treasury-held. The
+committed and never below zero, is the contributor share and the rest is
+treasury-held; how burns beyond the quarter under the half rule are
+attributed is an open owner decision. The
 5 December rule recorded a burn of a quarter; the 10 November rule burns
 half, and the deployed production Worker keeps that rule until this change is
-promoted to `main`, whose release sends `endBurns` once.
+promoted to `main`, whose released pool starts with burns ended.
 
 Every fee reaches a network fee wallet the same way: a vault's `claimFees`
 (EVM) or `claim_fees` (Solana) for ordinary and bounty vaults, or the fee leg
@@ -259,8 +266,9 @@ burn either, and it sends no SLOP to contributors: a distribution transfer
 needs a new owner-approved signer power. For a burn journaled earlier it signs
 only the same-nonce fee replacement, with unchanged content. Until this change
 is promoted to `main`, the deployed production Worker keeps its released burn
-(half of the acquired SLOP under the 10 November rule); its release sends
-`endBurns` once, after which no new burn is decided or signed. Pausing burning
+(half of the acquired SLOP under the 10 November rule); the pool that
+release deploys starts with burns ended, and no new burn is decided or
+signed. Pausing burning
 sooner is an open owner decision.
 
 ## State models
@@ -367,8 +375,10 @@ Still open:
 
 2. Whether the Worker should later be allowed to cancel unfilled orders. It is
    not, today.
-3. The contributor distribution's per-project cap (20% today), the weight of
-   token pools, the first distributed month, the SLOP acquired before it, the
+3. The contributor distribution's per-project cap (20% today; the owner sets
+   it and a change applies from the next month), the weight of token pools,
+   the first distributed month, the SLOP acquired before it, how burns beyond
+   the quarter under the half rule are attributed, the
    treatment of income received before 5 December 2026, whether to pause the
    deployed burn before the release that ends burns, the distributor contract and
    the key that funds it or posts its claim roots (PRD section 9).

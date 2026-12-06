@@ -88,9 +88,10 @@ alias only.
     deployed production Worker, released from `main`, keeps its released
     behaviour until this change is promoted to `main`: the 10 November rule
     including its transfer of half of the acquired SLOP to the burn address
-    `0x000000000000000000000000000000000000dEaD`. On that release the release
-    workflow sends the one-time `endBurns` transition, and the Worker decides
-    and signs no new burn. A burn signed before that may still land; it stays
+    `0x000000000000000000000000000000000000dEaD`. The pool that release
+    deploys starts with burns ended (`spec/fees/buybackPool.md` models that
+    release boundary as `endBurns`; no workflow step sends it), and the
+    Worker decides and signs no new burn. A burn signed before that may still land; it stays
     burned and is journaled. Pausing burning sooner needs a reviewed
     configuration change and is an open owner decision (PRD section 9). Every order
     names that fee wallet as receiver, order authority and refund beneficiary,
@@ -574,13 +575,16 @@ When the SLOP buyback is active (owner decisions of 10 November and
 5 December 2026), all verified fee income is bridged or swapped into SLOP as
 PRD section 6 describes. A quarter of the SLOP acquired is the monthly
 contributor share (owner decision, 6 December 2026), less every burn
-committed: projects weigh by the six-decimal reference stablecoin their vault
+committed and never below zero: projects weigh by the six-decimal reference stablecoin their vault
 reserved or paid that month, no project takes more than 20% of the month's
-amount, a quarter of each project's part goes to its maintainers by outside
+amount (the owner sets the cap; a change applies from the next month), a quarter of each project's part goes to its maintainers by outside
 pull requests decided and the rest by the project's verified closed-month
 Points; what a month cannot place carries to the next. It never changes
 Points or pool payments, and it is computed only until a distributor is
-approved. The other three quarters are treasury-held SLOP. No new burn is
+approved. While committed burns stay within the quarter, the other three
+quarters are treasury-held SLOP; how burns beyond it under the half rule
+still running from `main` are attributed is an open owner decision (PRD
+section 9). No new burn is
 signed under that decision once this change is promoted to `main`; until
 then the deployed production Worker keeps its released burn (PRD section 6
 signer table).
