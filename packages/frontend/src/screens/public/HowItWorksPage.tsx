@@ -329,7 +329,7 @@ export function HowItWorksPage() {
             </Answer>
             <Answer question="Does Slop buy back SLOP?">
               <p>
-                The buyback is configured live since 12 November 2026. Since 5 December 2026 all eligible fee income funds SLOP purchases on Robinhood Chain once minimum order sizes are met. The treasury keeps three quarters of the SLOP acquired. From 6 December 2026 the other quarter is set aside in the fee wallet for contributors instead of being burned; paying it out is not live yet. The first verified bridge fill and purchase are still pending. Funding comes from fees, not the treasury, and nothing is guaranteed.{" "}
+                The buyback is configured live since 12 November 2026. Since 5 December 2026 all eligible fee income funds SLOP purchases on Robinhood Chain once minimum order sizes are met. The treasury keeps three quarters of the SLOP acquired. The buyback no longer burns SLOP: the other quarter is set aside in the fee wallet for contributors, and paying it out is not live yet. The first verified bridge fill and purchase are still pending. Funding comes from fees, not the treasury, and nothing is guaranteed.{" "}
                 <a className={link} href="/buyback">
                   How the buyback works
                 </a>

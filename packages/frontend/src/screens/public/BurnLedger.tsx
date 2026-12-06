@@ -72,7 +72,7 @@ export function BurnLedger({ runtime, cursor }: { runtime: PageRuntime; cursor: 
         </ul>
       )}
       <p className="text-sm text-muted-foreground">
-        SLOP burned counts the buyback&apos;s burns from the fee wallet, which ended on 6 December 2026; the quarter that was burned now stays in the fee wallet for contributors. SLOP kept from submission and report deposits goes straight to the burn address and is not counted here.
+        SLOP burned counts the buyback&apos;s burns from the fee wallet. The buyback no longer burns SLOP: a quarter of what it acquires is set aside in the fee wallet for contributors, and paying it out is not live yet. SLOP kept from submission and report deposits goes straight to the burn address and is not counted here.
       </p>
       {ledger.entries.length === 0 ? (
         <p className="text-sm text-muted-foreground">{cursor === undefined ? "Nothing has been bought or burned yet." : "No older transactions."}</p>

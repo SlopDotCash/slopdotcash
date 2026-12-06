@@ -1,4 +1,4 @@
-// spec/fees/buybackPool.md, "The pool combines proven arrivals and the Robinhood fee share"; spec/fees/buybackPool.md, "Acquired SLOP is credited only from the finalized swap receipt"; spec/fees/buybackPool.md, "A quarter of all acquired SLOP is the contributor share, the treasury holds the rest, and no burn is signed from the owner's distribution decision"; spec/fees/buybackPool.md, "One run cap, one rolling cap and one contributor share bound the whole pool"
+// spec/fees/buybackPool.md, "The pool combines proven arrivals and the Robinhood fee share"; spec/fees/buybackPool.md, "Acquired SLOP is credited only from the finalized swap receipt"; spec/fees/buybackPool.md, "A quarter of all acquired SLOP is the contributor share, the treasury holds the rest, and no burn is decided or signed after the release that ends burns"; spec/fees/buybackPool.md, "One run cap, one rolling cap and one contributor share bound the whole pool"
 import { RowMismatch, type Statement, decoded, sql } from "@repo/platform/d1"
 import { millisOf } from "@repo/platform/clock"
 import type { Rows } from "@repo/platform/stored"
@@ -48,6 +48,7 @@ export interface PoolInstance {
   readonly slopFees: ReadonlyArray<IncomeEntry>
   readonly runs: number
   readonly runFrom: number
+  readonly burnsEnded: boolean
 }
 
 export type SendKind = "buyback" | "burn" | "approval"
@@ -258,6 +259,6 @@ export effect function decodePool(instance: PoolInstance, [sent, reserved, repla
     if (row.state === "unknown") state = loseSend(state, tx, "Worker")
     if (row.state === "finalized" || row.state === "failed") state = settleBurn(state, { tx, succeeded, finalized: true }, "Worker")
   }
-  const pool = try decodeState({ ...state, clock, runNumber: instance.runs, runSpent, decisions } satisfies Pool)
+  const pool = try decodeState({ ...state, clock, runNumber: instance.runs, runSpent, decisions, burnsEnded: instance.burnsEnded } satisfies Pool)
   return { state: pool, sends, purchases } satisfies Ledger
 }

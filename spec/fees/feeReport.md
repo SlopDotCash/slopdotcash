@@ -227,10 +227,11 @@ per network, leg and token, the count, exact input and output, the input in
 transit and the input refunded. SLOP bought sums the outputs of finalized
 purchases credited to the Robinhood Chain fee wallet. SLOP burned sums the
 finalized transfers from that wallet to the burn address. The fee wallet
-signs no burn from 6 December 2026 ([pool](./buybackPool.md)), so SLOP
-burned holds the burns journaled before then and never decreases; the
-quarter no longer burned stays in the fee wallet as the contributor share,
-and the ledger says so beside the total. With no send
+signs no new burn once the release that ends burns is deployed
+([pool](./buybackPool.md)), so SLOP burned counts only burns journaled
+before that release, which may still finalize, and never decreases; the
+quarter the buyback used to burn stays in the fee wallet as the contributor
+share, and the ledger says so beside the total. With no send
 yet, every total is zero and the first page is empty. Kept SLOP from
 submission and security-report deposits goes directly to the burn address
 and is outside these buyback totals.

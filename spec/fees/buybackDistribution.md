@@ -3,7 +3,10 @@
 The repository owner's request of 6 December 2026 replaces burning with
 distribution: the share of acquired SLOP that the [purchase
 pool](./buybackPool.md) used to burn is shared once a month among the
-contributors and maintainers of registered projects. This library computes one
+contributors and maintainers of registered projects. PRD section 6 ("SLOP
+buyback and burn", BUY-05 and its burn parameters) still describes the burn;
+it does not yet record this request, and the owner's recorded PRD update
+governs before this distribution is accepted. This library computes one
 closed UTC month's distribution. It moves nothing: a filing it produces is
 recorded and published, and transferring it, funding a distributor contract
 or posting a root is a later reviewed change that needs a deployed contract
@@ -18,11 +21,16 @@ or to [reward weights](../settlement/payoutExclusions.md).
 Amounts are SLOP base units in full-width Amount limbs
 ([money](../settlement/money.md)); there is no float and no price. A project's
 weight is the stablecoin its vault reserved or paid to contributors for the
-month, in USD micro-units: the frozen month total for which obligations were
-created, and only in a six-decimal reference stablecoin
-([public records](../settlement/publicRecords.md), `usdMicroAsset`). A pool in
-a project token, an unfunded month and a points-only month weigh zero, since
-Slop has no price for a project token.
+month, in USD micro-units: the frozen month total, counted only when
+obligations were created for it and only in a six-decimal reference
+stablecoin ([public records](../settlement/publicRecords.md),
+`usdMicroAsset`). A pool in a project token, an unfunded month and a
+points-only month weigh zero, since Slop has no price for a project token.
+
+The month's distributable amount is the pool's contributor share at the
+month's close less everything earlier filings placed (`outstanding`), so
+what a month carries is offered again the next month with the new share,
+and nothing is placed twice.
 
 ## Story: Share the month's contributor SLOP across projects and their members
 
@@ -42,30 +50,36 @@ until no project exceeds the cap. A project at the cap stays there. What no
 project can take, such as everything beyond five capped projects' worth, and
 the units lost to rounding down, is carried. A project with no weight
 receives nothing. A month whose amount is not a valid Amount, or whose
-projects repeat an identifier or carry an invalid weight, places nothing and
-carries everything.
+projects repeat an identifier, carry an invalid reserved amount, or list an
+account twice or with a weight that is not positive among their contributors
+or maintainers, is invalid: it places nothing and carries everything, and
+the filing refuses it rather than file a different distribution.
 
 ```quint
 import money as M from "../settlement/money"
 import allocation as A from "../settlement/allocation"
 import payoutExclusions as X from "../settlement/payoutExclusions"
-type ProjectMonth = { project: str, weight: M::Amount, exclusions: List[X::Exclusion], contributors: List[A::Weight],
-  maintainers: List[A::Weight] }
+type ProjectMonth = { project: str, reserved: M::Amount, usdMicro: bool, obligationsCreated: bool,
+  exclusions: List[X::Exclusion], contributors: List[A::Weight], maintainers: List[A::Weight] }
 pure val capBasisPoints = 2000
 pure def capOf(total: M::Amount): M::Amount =
   M::divideAmounts(M::multiplyAmounts(total, M::smallAmount(capBasisPoints)), M::smallAmount(M::basisPointsScale)).quotient
+pure def projectWeight(p: ProjectMonth): M::Amount = if (p.usdMicro and p.obligationsCreated) p.reserved else M::zero
+pure def distinctWeights(weights: List[A::Weight]): bool = weights.every(w => w.actor > 0 and M::validAmount(w.weight)
+  and M::positiveAmount(w.weight) and weights.select(o => o.actor == w.actor).length() == 1)
 pure def validMonth(total: M::Amount, projects: List[ProjectMonth]): bool = M::validAmount(total)
-  and projects.every(p => p.project != "" and M::validAmount(p.weight) and projects.select(o => o.project == p.project).length() == 1)
-pure def weightOf(projects: List[ProjectMonth]): M::Amount = projects.foldl(M::zero, (sum, p) => M::addAmounts(sum, p.weight))
+  and projects.every(p => p.project != "" and M::validAmount(p.reserved) and distinctWeights(p.contributors)
+    and distinctWeights(p.maintainers) and projects.select(o => o.project == p.project).length() == 1)
+pure def totalWeight(projects: List[ProjectMonth]): M::Amount = projects.foldl(M::zero, (sum, p) => M::addAmounts(sum, projectWeight(p)))
 pure def uncappedOf(projects: List[ProjectMonth], capped: List[str]): List[ProjectMonth] =
-  projects.select(p => M::positiveAmount(p.weight) and not(capped.includes(p.project)))
+  projects.select(p => M::positiveAmount(projectWeight(p)) and not(capped.includes(p.project)))
 pure def restAfterCaps(total: M::Amount, cap: M::Amount, capped: List[str]): M::Amount =
   M::subtractAmounts(total, M::multiplySmall(cap, capped.length()))
 pure def fillRound(total: M::Amount, cap: M::Amount, projects: List[ProjectMonth], capped: List[str]): List[str] =
   val uncapped = uncappedOf(projects, capped)
   val rest = restAfterCaps(total, cap, capped)
-  val uncappedWeight = weightOf(uncapped)
-  capped.concat(uncapped.select(p => M::compareAmounts(M::multiplyAmounts(rest, p.weight), M::multiplyAmounts(cap, uncappedWeight)) > 0)
+  val uncappedWeight = totalWeight(uncapped)
+  capped.concat(uncapped.select(p => M::compareAmounts(M::multiplyAmounts(rest, projectWeight(p)), M::multiplyAmounts(cap, uncappedWeight)) > 0)
     .listMap(p => p.project))
 pure def cappedProjects(total: M::Amount, projects: List[ProjectMonth]): List[str] =
   val cap = capOf(total)
@@ -77,11 +91,11 @@ pure def projectParts(total: M::Amount, projects: List[ProjectMonth]): List[Part
   val capped = if (admitted) cappedProjects(total, projects) else List()
   val uncapped = uncappedOf(projects, capped)
   val rest = restAfterCaps(total, cap, capped)
-  val uncappedWeight = weightOf(uncapped)
+  val uncappedWeight = totalWeight(uncapped)
   projects.listMap(p => { project: p.project, amount:
-    if (not(admitted) or not(M::positiveAmount(p.weight))) M::zero
+    if (not(admitted) or not(M::positiveAmount(projectWeight(p)))) M::zero
     else if (capped.includes(p.project)) cap
-    else M::divideAmounts(M::multiplyAmounts(rest, p.weight), uncappedWeight).quotient })
+    else M::divideAmounts(M::multiplyAmounts(rest, projectWeight(p)), uncappedWeight).quotient })
 pure def partIn(parts: List[Part], project: str): M::Amount =
   parts.foldl(M::zero, (found, part) => if (part.project == project) part.amount else found)
 pure def partOf(total: M::Amount, projects: List[ProjectMonth], project: str): M::Amount = partIn(projectParts(total, projects), project)
@@ -90,13 +104,13 @@ pure def partOf(total: M::Amount, projects: List[ProjectMonth], project: str): M
 ### Inside a project, maintainers take a quarter when a decision counted, and contributors share the rest by accepted work
 
 The maintainer part is 2,500 basis points (25%) of the project's part,
-rounded down. It is split among the accounts with counted decisions on
-outside pull requests that month ([maintainer
-share](../settlement/maintainerShare.md), `shareWeights`), in proportion to
-their decisions. When no decision counted, the maintainer part is zero and
-the whole part goes to contributors. The rest is split among contributors in
-proportion to the month's accepted-work Points ([reward
-weights](../settlement/payoutExclusions.md)). Both splits use the full-width
+rounded down. It is split among the accounts with decisions on outside pull
+requests that month, counted as the [maintainer
+share](../settlement/maintainerShare.md) counts them, in proportion to their
+decisions. When no decision counted, the maintainer part is zero and the
+whole part goes to contributors; a repeated or invalid maintainer row makes
+the month invalid instead. The rest is split among contributors in
+proportion to the closed month's accepted-work Points. Both splits use the full-width
 largest remainder of [allocation](../settlement/allocation.md), equal
 remainders going to the lower GitHub actor ID. An account on the project's
 payout exclusion list for the month is left out of both splits. A project
@@ -131,10 +145,12 @@ pure def projectEntries(period: int, p: ProjectMonth, part: M::Amount): List[Ent
 The distribution lists each project's part, every member's entry and the
 carry. The carry is the month's amount less everything placed: the units no
 project could take under the cap, the units lost to rounding down, and the
-whole part of each project without a contributor weight. The carry joins the
-next month's distributable amount, with the month's new contributor share of
-acquired SLOP; it is never burned and never given to a capped project in the
-month it was carried from.
+whole part of each project without a contributor weight. The month's amount
+is `outstanding`: the pool's contributor share less everything earlier
+filings placed. The carry is therefore part of the next month's amount,
+beside the month's new contributor share of acquired SLOP; it is never
+burned and never given to a capped project in the month it was carried
+from. A placed total above the share is invalid and files nothing.
 
 ```quint
 type ProjectShare = { project: str, part: M::Amount, placed: M::Amount }
@@ -148,7 +164,10 @@ pure def distribute(period: int, total: M::Amount, projects: List[ProjectMonth])
     placed: entriesTotal(entries.select(e => e.project == p.project)) })
   { period: period, total: total, projects: shares, entries: entries,
     carry: if (M::validAmount(total)) M::subtractAmounts(total, entriesTotal(entries)) else M::zero }
-pure def distributable(carried: M::Amount, fresh: M::Amount): M::Amount = M::addAmounts(carried, fresh)
+pure def outstanding(share: M::Amount, placedBefore: M::Amount): M::Amount =
+  if (M::validAmount(share) and M::validAmount(placedBefore) and M::compareAmounts(placedBefore, share) <= 0)
+    M::subtractAmounts(share, placedBefore)
+  else M::zero
 ```
 
 ### Laws of the month's distribution
@@ -158,7 +177,8 @@ and no project's placed total, exceeds the cap. The maintainer entries of a
 project never exceed a quarter of its part. A project with no weight and an
 excluded account receive nothing. Raising one project's weight never lowers
 its part. Listing the projects in another order changes no entry and no
-carry. Every amount is a valid whole number of base units.
+carry. Every amount is a valid whole number of base units. Everything placed
+over all months never exceeds the pool's contributor share.
 
 ```quint
 pure def maintainedIn(entries: List[Entry], project: str): M::Amount =
@@ -166,7 +186,7 @@ pure def maintainedIn(entries: List[Entry], project: str): M::Amount =
 pure def reversed(projects: List[ProjectMonth]): List[ProjectMonth] = projects.foldl(List(), (acc, p) => List(p).concat(acc))
 pure def sameEntries(a: List[Entry], b: List[Entry]): bool = a.length() == b.length() and a.every(e => b.includes(e)) and b.every(e => a.includes(e))
 pure def raised(projects: List[ProjectMonth], project: str, extra: M::Amount): List[ProjectMonth] =
-  projects.listMap(p => if (p.project == project) { ...p, weight: M::addAmounts(p.weight, extra) } else p)
+  projects.listMap(p => if (p.project == project) { ...p, reserved: M::addAmounts(p.reserved, extra) } else p)
 pure def lawDistributionConserves(period: int, total: M::Amount, projects: List[ProjectMonth]): bool =
   val d = distribute(period, total, projects)
   M::validAmount(total) implies (M::compareAmounts(entriesTotal(d.entries), total) <= 0
@@ -181,13 +201,14 @@ pure def lawMaintainersWithinAQuarter(period: int, total: M::Amount, projects: L
     M::multiplyAmounts(s.part, M::smallAmount(maintainerBasisPoints))) <= 0)
 pure def lawZeroWeightReceivesNothing(period: int, total: M::Amount, projects: List[ProjectMonth]): bool =
   val d = distribute(period, total, projects)
-  projects.every(p => not(M::positiveAmount(p.weight)) implies
+  projects.every(p => not(M::positiveAmount(projectWeight(p))) implies
     (d.projects.every(s => s.project == p.project implies s.part == M::zero) and d.entries.every(e => e.project != p.project)))
 pure def lawExcludedReceivesNothing(period: int, total: M::Amount, projects: List[ProjectMonth]): bool =
   val d = distribute(period, total, projects)
   projects.every(p => d.entries.every(e => (e.project == p.project) implies not(X::excludedIn(p.exclusions, e.actor, period))))
 pure def lawRaisingWeightNeverLowersPart(period: int, total: M::Amount, projects: List[ProjectMonth], extra: M::Amount): bool =
-  val first = projects.nthOr(0, { project: "", weight: M::zero, exclusions: List(), contributors: List(), maintainers: List() })
+  val first = projects.nthOr(0, { project: "", reserved: M::zero, usdMicro: true, obligationsCreated: true, exclusions: List(),
+    contributors: List(), maintainers: List() })
   M::validAmount(extra) implies
     M::compareAmounts(partOf(total, raised(projects, first.project, extra), first.project), partOf(total, projects, first.project)) >= 0
 pure def lawOrderIndependent(period: int, total: M::Amount, projects: List[ProjectMonth]): bool =
@@ -198,6 +219,10 @@ pure def lawAmountsWhole(period: int, total: M::Amount, projects: List[ProjectMo
   val d = distribute(period, total, projects)
   M::validAmount(total) implies (M::validAmount(d.carry) and d.entries.every(e => M::validAmount(e.amount) and M::positiveAmount(e.amount))
     and d.projects.every(s => M::validAmount(s.part) and M::validAmount(s.placed)))
+pure def lawPlacedWithinShare(period: int, share: M::Amount, placedBefore: M::Amount, projects: List[ProjectMonth]): bool =
+  val d = distribute(period, outstanding(share, placedBefore), projects)
+  (M::validAmount(share) and M::validAmount(placedBefore) and M::compareAmounts(placedBefore, share) <= 0) implies
+    M::compareAmounts(M::addAmounts(placedBefore, entriesTotal(d.entries)), share) <= 0
 ```
 
 ### Simulation samples
@@ -206,19 +231,23 @@ These sets bound simulation only.
 
 ```quint
 pure val sampleOwner: X::Exclusion = { actor: 3, relationship: X::ProjectOwner, fromPeriod: 202601, untilPeriod: 0 }
-pure val funded: ProjectMonth = { project: "a", weight: List(0, 0, 5), exclusions: List(),
+pure val funded: ProjectMonth = { project: "a", reserved: List(0, 0, 5), usdMicro: true, obligationsCreated: true, exclusions: List(),
   contributors: List({ actor: 1, weight: List(30) }, { actor: 2, weight: List(10) }, { actor: 3, weight: List(5) }),
   maintainers: List({ actor: 3, weight: List(2) }, { actor: 4, weight: List(1) }) }
 pure val periodValues = Set(202612)
 pure val totalValues = Set(List(0), List(7), List(0, 1), List(999, 999, 3))
 pure val extraValues = Set(List(1), List(0, 0, 9))
+pure val shareValues = Set(List(7), List(999, 999, 3))
+pure val placedBeforeValues = Set(List(0), List(3), List(0, 0, 4))
 pure val projectsValues = Set(
   List(),
   List(funded),
-  List(funded, { ...funded, project: "b", weight: List(0, 0, 1), maintainers: List() }),
-  List(funded, { ...funded, project: "b", weight: List(0) }, { ...funded, project: "c", weight: List(0, 0, 2), contributors: List() }),
-  List({ ...funded, exclusions: List(sampleOwner) }, { ...funded, project: "b" }, { ...funded, project: "c", weight: List(0, 2) },
-    { ...funded, project: "d", weight: List(500) }, { ...funded, project: "e", weight: List(0, 0, 1) },
-    { ...funded, project: "f", weight: List(0, 0, 1) }),
-  List(funded, funded))
+  List(funded, { ...funded, project: "b", reserved: List(0, 0, 1), maintainers: List() }),
+  List(funded, { ...funded, project: "b", reserved: List(0, 0, 9), usdMicro: false },
+    { ...funded, project: "c", reserved: List(0, 0, 2), contributors: List() }),
+  List({ ...funded, exclusions: List(sampleOwner) }, { ...funded, project: "b", obligationsCreated: false }, { ...funded, project: "c", reserved: List(0, 2) },
+    { ...funded, project: "d", reserved: List(500) }, { ...funded, project: "e", reserved: List(0, 0, 1) },
+    { ...funded, project: "f", reserved: List(0, 0, 1) }),
+  List(funded, funded),
+  List(funded, { ...funded, project: "b", maintainers: List({ actor: 3, weight: List(2) }, { actor: 3, weight: List(1) }) }))
 ```

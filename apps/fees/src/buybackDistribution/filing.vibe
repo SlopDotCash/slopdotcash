@@ -4,9 +4,9 @@ import type { ReadFailure } from "@repo/ports/backend"
 import { ClosedMonth } from "@repo/ports/points"
 import { fromAmount } from "@repo/settlement/kernels/amounts"
 import { type Period, formatPeriod } from "@repo/settlement/kernels/calendar"
-import { type ProjectMonth, distribute } from "../../gen/fees__buybackDistribution.effect.vibe"
+import { type ProjectMonth, distribute, outstanding } from "../../gen/fees__buybackDistribution.effect.vibe"
 import type { Weight } from "../../gen/settlement__allocation.ts"
-import { positiveAmount } from "../../gen/settlement__money.ts"
+import { compareAmounts, positiveAmount } from "../../gen/settlement__money.ts"
 import type { Exclusion } from "../../gen/settlement__payoutExclusions.ts"
 import { countAmount, decimalAmount } from "./amounts.ts"
 
@@ -18,11 +18,19 @@ export interface MaintainerDecisions {
 export interface DistributionProject {
   readonly projectId: string
   readonly reservedUsdMicro: string
+  readonly usdMicro: boolean
+  readonly obligationsCreated: boolean
   readonly exclusions: ReadonlyArray<Exclusion>
   readonly maintainers: ReadonlyArray<MaintainerDecisions>
 }
 
+export interface DistributionShare {
+  readonly contributorShare: string
+  readonly placedBefore: string
+}
+
 export service DistributionMonth {
+  share(period: string): DistributionShare!ReadFailure
   projects(period: string): ReadonlyArray<DistributionProject>!ReadFailure
 }
 
@@ -46,6 +54,8 @@ export interface FilingProject {
 export interface Filing {
   readonly period: string
   readonly sourceDigest: string
+  readonly contributorShare: string
+  readonly placedBefore: string
   readonly projects: ReadonlyArray<FilingProject>
   readonly entries: ReadonlyArray<FilingEntry>
   readonly carry: string
@@ -68,53 +78,70 @@ function actorOf(githubId: string): number | undefined {
 
 function weightsOf(rows: ReadonlyArray<{ readonly githubId: string; readonly count: number }>): Weight[] | undefined {
   const weights: Weight[] = []
+  const seen = new Set<number>()
   for (const row of rows) {
     const actor = actorOf(row.githubId)
     const weight = countAmount(row.count)
-    if (actor === undefined || weight === undefined) return undefined
+    if (actor === undefined || weight === undefined || seen.has(actor)) return undefined
+    seen.add(actor)
     if (positiveAmount(weight)) weights.push({ actor, weight })
   }
-  return weights
+  return weights.sort((a, b) => a.actor - b.actor)
+}
+
+function byText(a: string, b: string) {
+  return a < b ? -1 : a > b ? 1 : 0
+}
+
+function canonicalExclusions(exclusions: ReadonlyArray<Exclusion>): Exclusion[] {
+  return [...exclusions].sort((a, b) => a.actor - b.actor || byText(a.relationship, b.relationship) || a.fromPeriod - b.fromPeriod || a.untilPeriod - b.untilPeriod)
 }
 
 function invalid(projectId: string, issue: string): MonthFiling {
   return { kind: "Unfiled", reason: { kind: "InputInvalid", projectId, issue } }
 }
 
-export effect function fileMonth(period: Period, distributable: string) {
+export effect function fileMonth(period: Period) {
   const month = formatPeriod(period)
-  const total = decimalAmount(distributable)
-  if (total === undefined) return invalid("", "distributable")
-  const sources = try (try DistributionMonth).projects(month)
+  const source = try DistributionMonth
+  const pool = try source.share(month)
+  const share = decimalAmount(pool.contributorShare)
+  const placedBefore = decimalAmount(pool.placedBefore)
+  if (share === undefined || placedBefore === undefined || compareAmounts(placedBefore, share) > 0) return invalid("", "share")
+  const total = outstanding(share, placedBefore)
+  const sources = try source.projects(month)
   const ledgers = try ClosedMonth
   const inputs: ProjectMonth[] = []
   const projects: Array<{ readonly projectId: string; readonly weightUsdMicro: string; readonly ledgerSha256: string }> = []
-  for (const source of [...sources].sort((a, b) => a.projectId < b.projectId ? -1 : a.projectId > b.projectId ? 1 : 0)) {
-    if (source.projectId === "" || projects.some((project) => project.projectId === source.projectId)) return invalid(source.projectId, "project")
-    const weight = decimalAmount(source.reservedUsdMicro)
-    if (weight === undefined) return invalid(source.projectId, "weight")
-    const funded = positiveAmount(weight)
-    const ledger = funded ? try ledgers.ledger({ projectId: source.projectId, period: month }) : undefined
-    if (funded && ledger === undefined) return { kind: "Unfiled", reason: { kind: "LedgerMissing", projectId: source.projectId } } satisfies MonthFiling
-    if (ledger !== undefined && ledger.held.length > 0) return { kind: "Unfiled", reason: { kind: "LedgerHeld", projectId: source.projectId, pullRequests: ledger.held } } satisfies MonthFiling
+  for (const project of [...sources].sort((a, b) => byText(a.projectId, b.projectId))) {
+    if (project.projectId === "" || projects.some((seen) => seen.projectId === project.projectId)) return invalid(project.projectId, "project")
+    const reserved = decimalAmount(project.reservedUsdMicro)
+    if (reserved === undefined) return invalid(project.projectId, "weight")
+    const funded = project.usdMicro && project.obligationsCreated && positiveAmount(reserved)
+    const ledger = funded ? try ledgers.ledger({ projectId: project.projectId, period: month }) : undefined
+    if (funded && ledger === undefined) return { kind: "Unfiled", reason: { kind: "LedgerMissing", projectId: project.projectId } } satisfies MonthFiling
+    if (ledger !== undefined && ledger.held.length > 0) return { kind: "Unfiled", reason: { kind: "LedgerHeld", projectId: project.projectId, pullRequests: ledger.held } } satisfies MonthFiling
     const contributors = weightsOf((ledger?.weights ?? []).map((row) => ({ githubId: row.githubId, count: row.points })))
-    const maintainers = weightsOf(source.maintainers.map((row) => ({ githubId: row.githubId, count: row.decisions })))
-    if (contributors === undefined || maintainers === undefined) return invalid(source.projectId, "actor")
-    inputs.push({ project: source.projectId, weight, exclusions: [...source.exclusions], contributors, maintainers })
-    projects.push({ projectId: source.projectId, weightUsdMicro: source.reservedUsdMicro, ledgerSha256: ledger?.sha256 ?? "" })
+    const maintainers = weightsOf(project.maintainers.map((row) => ({ githubId: row.githubId, count: row.decisions })))
+    if (contributors === undefined || maintainers === undefined) return invalid(project.projectId, "actor")
+    inputs.push({ project: project.projectId, reserved, usdMicro: project.usdMicro, obligationsCreated: project.obligationsCreated, exclusions: canonicalExclusions(project.exclusions), contributors, maintainers })
+    projects.push({ projectId: project.projectId, weightUsdMicro: funded ? project.reservedUsdMicro : "0", ledgerSha256: ledger?.sha256 ?? "" })
   }
-  const sourceDigest = try sha256Hex(JSON.stringify({ period: month, total: distributable, projects, inputs }))
+  const totalText = fromAmount(total).toString()
+  const sourceDigest = try sha256Hex(JSON.stringify({ period: month, contributorShare: pool.contributorShare, placedBefore: pool.placedBefore, projects, inputs }))
   const result = distribute(period, total, inputs)
   const filing: Filing = {
     period: month,
     sourceDigest,
+    contributorShare: pool.contributorShare,
+    placedBefore: pool.placedBefore,
     projects: projects.map((project) => {
-      const share = result.projects.find((candidate) => candidate.project === project.projectId)
-      return { ...project, part: share === undefined ? "0" : fromAmount(share.part).toString(), placed: share === undefined ? "0" : fromAmount(share.placed).toString() }
+      const part = result.projects.find((candidate) => candidate.project === project.projectId)
+      return { ...project, part: part === undefined ? "0" : fromAmount(part.part).toString(), placed: part === undefined ? "0" : fromAmount(part.placed).toString() }
     }),
     entries: result.entries.map((entry) => ({ githubId: String(entry.actor), role: entry.role === "Maintainer" ? "maintainer" : "contributor", projectId: entry.project, amount: fromAmount(entry.amount).toString() })),
     carry: fromAmount(result.carry).toString(),
-    total: distributable,
+    total: totalText,
   }
   return { kind: "Filed", filing } satisfies MonthFiling
 }

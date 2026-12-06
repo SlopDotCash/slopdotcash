@@ -1851,8 +1851,14 @@
           "spec": "spec/fees/buybackPool.md",
           "rules": [
             "Story: Buy SLOP only within one set of caps and only from receipts",
-            "Story: Burn a quarter of everything acquired, once",
+            "Story: Keep a quarter of everything acquired for contributors",
             "Story: Credit each proven arrival and each Robinhood share once"
+          ]
+        },
+        {
+          "spec": "spec/fees/buybackDistribution.md",
+          "rules": [
+            "Story: Share the month's contributor SLOP across projects and their members"
           ]
         },
         {

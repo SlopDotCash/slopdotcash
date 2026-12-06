@@ -26,7 +26,7 @@ function instanceOf(at: number, named: GenerationNames): PoolInstance {
   const journalInstance = generationInstance(at, "Robinhood");
   return {
     scope: journalInstance.scope, offset: journalInstance.epoch, held: journalInstance.held, names: named, wallet: journalInstance.held.wallets[0] ?? "", journal: journalInstance,
-    assets: [robinhoodUsdg, secondAsset], arrivalEvidence: [], arrivals: [], feeEvidence: [], fees: [], reserved: [], slopEvidence: [], slopFees: [], runs: 0, runFrom: 0,
+    assets: [robinhoodUsdg, secondAsset], arrivalEvidence: [], arrivals: [], feeEvidence: [], fees: [], reserved: [], slopEvidence: [], slopFees: [], runs: 0, runFrom: 0, burnsEnded: false,
   };
 }
 
