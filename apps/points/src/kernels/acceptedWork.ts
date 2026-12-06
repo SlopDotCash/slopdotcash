@@ -9,7 +9,14 @@ export function reviewIdentityOf(url: string, repositoryId: (ownerRepo: string) 
   const parsed = URL.parse(url);
   if (parsed === null || parsed.protocol !== "https:" || parsed.hostname.toLowerCase() !== "github.com" || parsed.username !== "" ||
     parsed.password !== "" || parsed.port !== "" || parsed.search !== "") return undefined;
-  const path = reviewPath.exec(parsed.pathname);
+  let pathname: string;
+  try {
+    pathname = parsed.pathname.split("/").map((segment) => decodeURIComponent(segment)).join("/");
+  } catch {
+    return undefined;
+  }
+  if (pathname.includes("\\")) return undefined;
+  const path = reviewPath.exec(pathname);
   if (path === null || !reviewFragment.test(parsed.hash.toLowerCase())) return undefined;
   const ownerRepo = `${path[1] ?? ""}/${path[2] ?? ""}`;
   return `${(repositoryId(ownerRepo) ?? ownerRepo).toLowerCase()}/pull/${path[3] ?? ""}`;
