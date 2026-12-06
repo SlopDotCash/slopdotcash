@@ -216,6 +216,14 @@ export function batchReport(reported: unknown, scope?: BatchReceiptScope): Batch
   return { kind: "landed", hash: typeof last === "string" && hashPattern.test(last) ? last.toLowerCase() : undefined, ...(modern ? { confirmed: status === 200 } : {}) };
 }
 
+// spec/frontend/ownerMonthly.md, "An October award batch preserves every reviewed source and requires an exact finalized receipt"
+/** @throws {never} */
+export function atomicAwardBatchReport(reported: unknown, reference: string, chainId: bigint): BatchReport | AtomicBatchReceipts {
+  const reply = record(reported);
+  if (reply?.version !== "2.0.0" || reply.id !== reference || typeof reply.chainId !== "string") return { kind: "unrecognized" };
+  return batchReport(reply, { reference, chainId, maxReceipts: 1 });
+}
+
 /** @throws {never} */
 export function blockIndex(block: bigint): number {
   return block > 0n && block <= 9007199254740991n ? Number(block) : 0;

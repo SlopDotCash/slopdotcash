@@ -106,6 +106,7 @@ function AwardMonth({ project, period, account, githubId, loginHref, networkPays
                     vault={deployment.vault}
                     family={family}
                     githubUserId={selected}
+                    batchCount={view.awardReservationBatch?.awards.length ?? 0}
                     login={view.run?.awards.find((award) => award.githubUserId === selected)?.login}
                     onFinalized={(checked) => {
                       setReserved(checked);

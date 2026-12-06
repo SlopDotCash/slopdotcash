@@ -30,7 +30,7 @@ interface Answer {
 }
 
 const context: ExecutionContext = { waitUntil: () => undefined }
-const served = new Set(["base-sepolia"])
+const served = new Set(["base-sepolia", "base-mainnet"])
 const vaultDigits: Readonly<Record<string, string>> = { alpha: "1", bravo: "2", charlie: "3", delta: "4", echo: "7", foxtrot: "8", golf: "5", hotel: "a", india: "b", juliet: "c", november: "d", oscar: "e", papa: "f", quebec: "6" }
 const userStewarded = new Set(["golf", "quebec"])
 const listers: ReadonlyMap<string, string> = new Map([["oscar", "88"], ["quebec", "88"]])
@@ -55,6 +55,7 @@ function vaultOf(projectId: string) {
 }
 
 function manifestOf(projectId: string) {
+  const slop = projectId === "slopdotcash"
   return JSON.stringify({
     id: projectId,
     status: "active",
@@ -63,7 +64,7 @@ function manifestOf(projectId: string) {
     authority: { state: "verified" },
     terms: { receiptPolicy: { state: "active" } },
     reward: { kind: "monthly-pool", monthlyCapMinor: "1000000000", rewardStartAt: "2026-10-01T00:00:00.000Z" },
-    escrow: { chain: "base", effectiveCycle: "2026-11", feeMode: "deduct-from-gross", feeBasisPoints: 200, withdrawalFeeBasisPoints: 200, deployments: [{ network: "base-sepolia", vault: vaultOf(projectId), asset }] },
+    escrow: { chain: "base", effectiveCycle: slop ? "2026-10" : "2026-11", feeMode: "deduct-from-gross", feeBasisPoints: 200, withdrawalFeeBasisPoints: 200, deployments: [{ network: slop ? "base-mainnet" : "base-sepolia", vault: vaultOf(projectId), asset }] },
   })
 }
 
@@ -92,6 +93,33 @@ effect function proposed(env: Env, projectId: string, closeout = false, storedAt
   else try seed(env, "INSERT INTO monthly_reward_bases (project_id, period, manifest, manifest_sha256, source_snapshot_sha256, cap_base, recipient_count, created_at) VALUES (?, '2026-11', ?, ?, ?, '1000000000', 3, ?)", projectId, manifest, manifestSha256, "a".repeat(64), storedAt)
   for (const [actor, gross] of closeout ? closeoutShares : shares) try seed(env, "INSERT INTO monthly_reward_base_rows (project_id, period, github_user_id, github_login, gross_base, source_digest) VALUES (?, '2026-11', ?, ?, ?, ?)", projectId, actor, `user${actor}`, gross, try origin(projectId, actor))
   views.set(projectId, { projectId, revision: 1, manifestSha256, rowStatus: "Active", manifestStatus: "Active", listingTier: "Community", retirement: "NotRetired", stewardGithubId: steward, stewardAccount: userStewarded.has(projectId) ? "UserSteward" : "OrganizationSteward", listing: listers.has(projectId) ? { fromApplication: true, applicantGithubId: listers.get(projectId) } : { fromApplication: false }, repositories: [{ id: "9001", nodeId: "R_1", fullName: `slop/${projectId}`, integrationBranch: "main", aliases: [] }], closureConsent: false })
+}
+
+// spec/settlement/ownerTransactions.md, "Only the current Slop owner receives the complete funded October Base group"
+type OctoberFixtureIssue = "source" | "asset"
+
+effect function fundedSlopOctober(env: Env, issue?: OctoberFixtureIssue) {
+  const projectId = "slopdotcash"
+  const manifest = manifestOf(projectId)
+  const manifestSha256 = try sha256Hex(manifest)
+  const vault = vaultOf(projectId)
+  const awards = [
+    { githubUserId: "101", login: "one", grossBase: "400000000", feeBase: "8000000", netBase: "392000000", sourceDigest: "a".repeat(64) },
+    { githubUserId: "102", login: "two", grossBase: "600000000", feeBase: "12000000", netBase: "588000000", sourceDigest: "b".repeat(64) },
+  ]
+  const snapshot = JSON.stringify({ asset: issue === "asset" ? `0x${"7".repeat(40)}` : asset, awards })
+  const snapshotSha256 = try sha256Hex(snapshot)
+  try seed(env, "INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (?, 1, ?, ?, 'reviewed October scope', '2026-10-01T00:00:00.000Z')", projectId, manifest, manifestSha256)
+  try seed(env, "INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (?, 'active', 1, ?, ?, '2026-10-01T00:00:00.000Z', '2026-10-01T00:00:00.000Z')", projectId, manifest, manifestSha256)
+  try seed(env, "INSERT INTO monthly_reward_bases (project_id, period, manifest, manifest_sha256, source_snapshot_sha256, cap_base, recipient_count, created_at, reviewed_october) VALUES (?, '2026-10', ?, ?, ?, '1000000000', 2, '2026-12-01T00:00:00.000Z', 1)", projectId, manifest, manifestSha256, "c".repeat(64))
+  for (const award of awards) try seed(env, "INSERT INTO monthly_reward_base_rows (project_id, period, github_user_id, github_login, gross_base, source_digest) VALUES (?, '2026-10', ?, ?, ?, ?)", projectId, award.githubUserId, award.login, award.grossBase, award.sourceDigest)
+  try seed(env, "INSERT INTO monthly_payment_runs (project_id, period, trigger, actor_id, allocation_sequence, snapshot, snapshot_sha256, network, vault, total_gross_base, frozen_at, obligations_created_at) VALUES (?, '2026-10', 'owner', ?, 0, ?, ?, 'base-mainnet', ?, '1000000000', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')", projectId, steward, snapshot, snapshotSha256, vault)
+  for (const award of awards) {
+    const source = issue === "source" && award.githubUserId === "102" ? "e".repeat(64) : award.sourceDigest
+    try seed(env, "INSERT INTO monthly_payment_obligations (project_id, period, github_user_id, github_login, gross_base, fee_base, source_digest, network, vault, created_at) VALUES (?, '2026-10', ?, ?, ?, ?, ?, 'base-mainnet', ?, '2026-12-01T00:00:00.000Z')", projectId, award.githubUserId, award.login, award.grossBase, award.feeBase, source, vault)
+  }
+  views.set(projectId, { projectId, revision: 1, manifestSha256, rowStatus: "Active", manifestStatus: "Active", listingTier: "Community", retirement: "NotRetired", stewardGithubId: steward, stewardAccount: "OrganizationSteward", listing: { fromApplication: false }, repositories: [{ id: "9001", nodeId: "R_1", fullName: "slop/slopdotcash", integrationBranch: "main", aliases: [] }], closureConsent: false })
+  return awards
 }
 
 effect function snapshot(env: Env, projectId: string, free: string | null, observedAt: string, openPledged: string | null = null, blockTime: string = observedAt) {
@@ -197,7 +225,38 @@ effect function same(actual: unknown, expected: unknown) {
   try Effect.try(() => assert.deepStrictEqual(actual, expected))
 }
 
+effect function readMismatchedSlopOctober(path: string, issue: OctoberFixtureIssue) {
+  provide Layer.fresh(Started) {
+    const { env } = try Journey
+    try fundedSlopOctober(env, issue)
+    return try ask(env, path, { as: steward })
+  }
+}
+
 layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
+  // spec/settlement/ownerTransactions.md, "Only the current Slop owner receives the complete funded October Base group"
+  it.effect("only captures the authenticated complete Slop October group and keeps the read free of writes", () => effect {
+    const { env } = try Journey
+    const awards = try fundedSlopOctober(env)
+    const path = "/slopdotcash/monthly/2026-10"
+    const holder = try ask(env, path, { as: steward })
+    const reader = try ask(env, path, { as: maintainer })
+    assert.equal(holder.status, 200)
+    assert.equal(reader.status, 200)
+    assert.deepEqual((holder.body as { awardReservationBatch?: unknown }).awardReservationBatch, {
+      revision: 1,
+      awards: awards.map((award) => ({ githubUserId: award.githubUserId, login: award.login, sourceDigest: award.sourceDigest, gross: award.grossBase, fee: award.feeBase, net: award.netBase })),
+    })
+    assert.equal((reader.body as { awardReservationBatch?: unknown }).awardReservationBatch, undefined)
+    assert.equal(try count(env, "SELECT count(*) AS n FROM monthly_payment_obligations WHERE project_id = 'slopdotcash' AND period = '2026-10'"), 2)
+    const mismatches: ReadonlyArray<OctoberFixtureIssue> = ["source", "asset"]
+    for (const issue of mismatches) {
+      const refused = try readMismatchedSlopOctober(path, issue)
+      assert.equal(refused.status, 200)
+      assert.equal((refused.body as { awardReservationBatch?: unknown }).awardReservationBatch, undefined)
+    }
+  })
+
   it.effect(`Owner adjusts another recipient, never their own row, and a banned owner is refused (spec/settlement/monthly.md, "Only a current owner, steward or repository administrator changes another recipient's amount")`, () => effect {
     const { env } = try Journey
     clock.set(Date.parse("2026-12-02T12:00:00.000Z"))

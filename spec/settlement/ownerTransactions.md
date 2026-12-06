@@ -81,6 +81,25 @@ pure def review(r: OwnerRequest, kind: PlanKind, facts: ReviewFacts, message: st
   { ...r, kind: kind, phase: Reviewed, message: message }
 ```
 
+### Only the current Slop owner receives the complete funded October Base group
+
+The existing authenticated month read may include the Slop October Base
+award group after reviewed import and funding. The server checks current
+owner authority, project eligibility, and the registered Base vault against
+the frozen snapshot. Each pending award must match its funded obligation,
+including the frozen actor and source, gross, exact fee and net. If an
+obligation is missing, differs or conflicts with an on-chain award, the
+response omits the entire group. Previously reserved or paid awards remain
+in the month view and are left out of the group. The read does not reserve
+funds or change month settings.
+
+```quint
+pure def octoberBaseGroupEligible(project: str, period: int, network: str, owner: bool, active: bool,
+  reviewed: bool, funded: bool, sameVault: bool, conflict: bool): bool =
+  project == "slopdotcash" and period == 202610 and network == "base-mainnet"
+    and owner and active and reviewed and funded and sameVault and not(conflict)
+```
+
 ### The pending request is saved before the wallet call and recovered without resubmission
 
 Only the reviewed message with at most an allowed wallet prefix is accepted.
