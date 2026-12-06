@@ -1,4 +1,5 @@
 // spec/settlement/ownerTransactions.md, "A request is reviewed against current authority and becomes a fixed plan"; spec/settlement/ownerTransactions.md, "The pending request is saved before the wallet call and recovered without resubmission"
+import { isBlockhash } from "@repo/platform/chain/solana";
 import { Result, Schema } from "effect";
 
 const address = Schema.String.check(Schema.isPattern(/^0x[0-9a-f]{40}$/u));
@@ -6,7 +7,7 @@ const data = Schema.String.check(Schema.isPattern(/^0x(?:[0-9a-f]{2})*$/u));
 const quantity = Schema.String.check(Schema.isPattern(/^0x(?:0|[1-9a-f][0-9a-f]*)$/u));
 const hash = Schema.String.check(Schema.isPattern(/^(?:0x[0-9a-f]{64})?$/u));
 const units = Schema.String.check(Schema.isPattern(/^[1-9][0-9]{0,19}$/u));
-const blockhash = Schema.String.check(Schema.isPattern(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/u));
+const blockhash = Schema.String.check(Schema.isPattern(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/u)).check(Schema.makeFilter((text: string) => isBlockhash(text), { expected: "a base58 32-byte blockhash" }));
 
 export const PlannedCall = Schema.Struct({ to: address, data, value: quantity });
 
