@@ -407,12 +407,12 @@ effect function ownerStep(input: StepInput) {
   return { event, manifest }
 }
 
-function summaryOf(changes: { readonly presentation: ReadonlyArray<string>; readonly executable: ReadonlyArray<string>; readonly financial: ReadonlyArray<string> }, added: ReadonlyArray<Json>, scanRequired: boolean): string {
+function summaryOf(changes: { readonly presentation: ReadonlyArray<string>; readonly executable: ReadonlyArray<string>; readonly financial: ReadonlyArray<string> }, added: ReadonlyArray<Json>, scanRequired: boolean, prize: boolean): string {
   return [
     added.length > 0 ? `added ${added.length === 1 ? "repository" : "repositories"} ${added.map((entry) => String(entry.id)).join(", ")}` : null,
     changes.presentation.length > 0 ? `presentation (${changes.presentation.join(", ")}) published` : null,
     changes.executable.length > 0 ? `skill inputs (${changes.executable.join(", ")}) ${scanRequired ? "need a new scan" : "published under the existing admission clearance"}` : null,
-    changes.financial.length > 0 ? `financial policy (${changes.financial.join(", ")}) published; monthly amounts apply from the next UTC cycle and bounty terms apply to later reports` : null,
+    changes.financial.length === 0 ? null : prize ? "founder's pledge published; applies at once" : `financial policy (${changes.financial.join(", ")}) published; monthly amounts apply from the next UTC cycle and bounty terms apply to later reports`,
   ].filter((part) => part !== null).join("; ")
 }
 
@@ -473,7 +473,7 @@ effect function revise(projectId: string, actor: Actor, request: Revision, store
   if (prospective instanceof Refused) throw prospective
   const clearance = clearanceOf(state.security)
   const scanRequired = changes.executable.length > 0 && clearance !== "ClearanceRetained"
-  const summary = `Owner update by @${actor.login}: ${summaryOf(changes, added, scanRequired)}.${note === null ? "" : ` ${note}`}`
+  const summary = `Owner update by @${actor.login}: ${summaryOf(changes, added, scanRequired, objectOf(current.manifest.reward)?.kind === "external-prize-share")}.${note === null ? "" : ` ${note}`}`
   const authority = modelRead(checked, by, idOf(primaryOf(current.manifest).githubId))
   const counts = { presentation: ownerChanges.presentation.length, executable: ownerChanges.executable.length, financial: ownerChanges.financial.length, restricted: ownerChanges.restricted.length }
   const step = try ownerStep({ current: current.manifest, prospective, added, consent, consentChanged, changes: counts, stored: stored !== undefined, actor: accessActor(actor), projectId, now, by, expectedRevision, authority, fieldsComplete: try fieldsComplete(prospective), clearance })
