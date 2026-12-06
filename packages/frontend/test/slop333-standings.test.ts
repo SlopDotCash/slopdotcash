@@ -1,18 +1,18 @@
 // spec/points/journal.md, "Public totals are views of the latest revisions, with penalties bounded by the month's credit"; spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"
 import { describe, expect, it } from "vitest";
-import { type JournalRows, standingHistory, standingRows } from "../src/screens/points/standings.ts";
+import { type JournalRow, standingHistory, standingRows } from "../src/screens/points/standings.ts";
 
 const alice = { id: "U_alice", login: "alice" };
 const bob = { id: "U_bob", login: "bob" };
 const at = "2026-11-10T00:00:00.000Z";
-const row = (key: string, category: string, amount: number, extra: Record<string, unknown> = {}, actor = alice) => ({
+const row = (key: string, category: string, amount: number, extra: Partial<JournalRow["award"]> = {}, actor = alice): JournalRow => ({
   recordedAt: at,
   award: { key, actor, projectId: "slop", category, amount, occurredAt: at, ...extra },
 });
-const points = (revisions: unknown[]) =>
-  standingRows(standingHistory({ generatedAt: at, revisions } as unknown as JournalRows), "lifetime", Date.parse(at)).map((r) => [r.actor.login, r.points]);
-const monthPoints = (revisions: unknown[], now: string) =>
-  standingRows(standingHistory({ generatedAt: at, revisions } as unknown as JournalRows), "month", Date.parse(now)).map((r) => [r.actor.login, r.points]);
+const points = (revisions: ReadonlyArray<JournalRow>) =>
+  standingRows(standingHistory({ generatedAt: at, revisions }), "lifetime", Date.parse(at)).map((r) => [r.actor.login, r.points]);
+const monthPoints = (revisions: ReadonlyArray<JournalRow>, now: string) =>
+  standingRows(standingHistory({ generatedAt: at, revisions }), "month", Date.parse(now)).map((r) => [r.actor.login, r.points]);
 
 describe("slop333 standings counted totals", () => {
   it("a review with a positive evaluated award for the same pull request counts once (spec/points/journal.md, \"Public totals are views of the latest revisions, with penalties bounded by the month's credit\")", () => {
@@ -79,7 +79,7 @@ describe("slop333 standings counted totals", () => {
       december,
     ];
     expect(points(suppressed)).toEqual([["alice", 50]]);
-    expect(standingHistory({ generatedAt: at, revisions: suppressed } as unknown as JournalRows).members[0]?.awards.map((award) => award.amount)).toEqual([50, 60, -80]);
+    expect(standingHistory({ generatedAt: at, revisions: suppressed }).members[0]?.awards.map((award) => award.amount)).toEqual([50, 60, -80]);
     expect(points([
       row("k-r1", "substantive-review", 30, { sourceId: "PRR_1", sourceUrl: "https://github.com/SlopDotCash/slopdotcash/pull/1#pullrequestreview-1", workUnitId: "wu-r1", provisional: false }),
       row("k-r2", "substantive-review", 20, { sourceId: "PRR_2", sourceUrl: "https://github.com/SlopDotCash/slopdotcash/pull/1#pullrequestreview-2", workUnitId: "wu-r2", provisional: false }),
