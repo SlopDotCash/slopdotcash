@@ -16,7 +16,7 @@ import type { Memory } from "./cache.ts";
 import { lasting } from "./installed.ts";
 import { escapeRegex } from "./run.ts";
 import { plainText } from "./scan.ts";
-import { getTarget } from "./targets/index.ts";
+import { loadTarget } from "./targets/index.ts";
 import type { EmitContext, EvaluatedKindInstance } from "./targets/types.ts";
 import { codeDirOf, codeDirs, filesUnder, manifest, owner, readSrc, sha, SIMULATIONS, tsApi, writeWhole, type SrcFile } from "./util.ts";
 import { effectAdapterTs, everyKindsTs } from "./gen/effect-ts.ts";
@@ -118,11 +118,18 @@ function writeOracleBundle(root: string, staged: ReadonlyMap<string, string>, or
  * Write what a generation staged, only the files whose text changed, and return them. gen/traces, the simulations'
  * scratch (simulate.ts), is cleared only when a file changed: then a model may have, and what was simulated of it is stale.
  */
+function projectNeedsOracle(oracleRoot: string): boolean {
+  const cfg = loadConfig(oracleRoot);
+  if (!isPureTsFamilyOwner(cfg.rootOwner)) return true;
+  return Object.values(cfg.spec.ownerConfigs).some((ownerCfg) => !isPureTsFamilyOwner(ownerCfg));
+}
+
 export function publishGen(root: string, staged: ReadonlyMap<string, string>, clearTraces = true, oracleRoot = root): string[] {
   const changed = new Map<string, string | undefined>();
   const dir = path.join(root, "gen");
   const existed = fs.existsSync(dir);
   const skipRootTs = root === oracleRoot && !isTsFamilyOwner(ownerConfigFor(oracleRoot, ""));
+  const needsOracle = skipRootTs || projectNeedsOracle(oracleRoot);
   const diskKeys = new Set<string>();
   let undo: string | undefined;
   try {
@@ -143,7 +150,16 @@ export function publishGen(root: string, staged: ReadonlyMap<string, string>, cl
       changed.set(file, saved);
       writeWhole(file, text);
     }
-    const oracleChanged = writeOracleBundle(root, staged, oracleRoot);
+    let oracleChanged = false;
+    if (needsOracle) {
+      oracleChanged = writeOracleBundle(root, staged, oracleRoot);
+    } else {
+      const staleOracleDir = path.join(cacheDirectory(oracleRoot), "oracle");
+      if (fs.existsSync(staleOracleDir)) {
+        fs.rmSync(staleOracleDir, { recursive: true, force: true });
+        oracleChanged = true;
+      }
+    }
     if (clearTraces && (changed.size || oracleChanged)) fs.rmSync(path.join(root, SIMULATIONS), { recursive: true, force: true });
   } catch (error) {
     for (const [file, previous] of changed) {
@@ -494,7 +510,7 @@ export async function emitTargetOwners(
     let emittedAny = false;
     for (const targetLang of ownerCfg.targets) {
       if (targetLang === "specs-only") continue;
-      const backend = getTarget(targetLang);
+      const backend = await loadTarget(targetLang);
       if (!backend) continue;
       emittedAny = true;
       const targetOwner: ResolvedOwnerConfig = targetLang === ownerCfg.lang

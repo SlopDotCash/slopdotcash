@@ -770,6 +770,9 @@ with its `gen/`:
 - **The lint holds what types cannot.** `vibestackConfig` of
   `vibestack/eslint`, or `machineRules(files)` in a config written by hand,
   applies the `machine/*` rules; each one's message says what it refuses.
+  `vibestackConfig` also runs `vibestack/version` on `eslint.config.*` to
+  require the latest minor/point release (`pnpm exec vibestack upgrade`) and
+  warn on a newer major release (configurable via `versionCheck`).
 - **A proof or a sender belongs to its package.** Each package's copy of the
   runtime is its own, so a proof or a sender made through one package's
   `gen/` does not fit another's types, and `fileReceipt` throws on another's

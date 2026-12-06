@@ -155,7 +155,7 @@ effect function collected(world: Seeded, proofs: ProofReader, memo: Implementati
   return { collection, implementation: collection.implementation }
 }
 
-it.live('Native accepted lines determine both the first journal credit and a conserved recorded pool, including a line author whose first share rounds to zero (spec/points/journal.md, "A reallocation keeps the unit\'s whole value and changes only its recipients"; spec/points/allocation.md, "Largest remainder preserves the fixed pool and resolves equal remainders by actor ID")', () => effect {
+it.live(`Native accepted lines determine both the first journal credit and a conserved recorded pool, including a line author whose first share rounds to zero (spec/points/journal.md, "A reallocation keeps the unit's whole value and changes only its recipients"; spec/points/allocation.md, "Largest remainder preserves the fixed pool and resolves equal remainders by actor ID")`, () => effect {
   const world = try Effect.try(() => seeded())
   const githubWorld = world.fake.world
   const listed = try Effect.try(() => githubWorld.repo(repository))

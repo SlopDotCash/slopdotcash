@@ -437,7 +437,7 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     })
   })
 
-  it.effect('A whole-journal request answers a registered repository\'s records up to a fixed sequence in pages bounded by count and bytes (spec/slopbot/publicFeeds.md, "A whole-journal page serves one registered repository\'s records up to a through bound")', () => effect {
+  it.effect(`A whole-journal request answers a registered repository's records up to a fixed sequence in pages bounded by count and bytes (spec/slopbot/publicFeeds.md, "A whole-journal page serves one registered repository's records up to a through bound")`, () => effect {
     const db = (try History).db
     const stored = try count("SELECT MAX(sequence) AS n FROM slopbot_work_unit_journal")
     const open = try call(`${worker}/v1/work-unit-assessments?repository=ada/alpha&journal=1`)
@@ -529,7 +529,7 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
     ])
   })
 
-  it.effect('A collection decides the same from one copy of two repositories\' journals as from the pages the feed serves one pull request at a time (spec/slopbot/historyReadAhead.md, "A collection answers every history page from one copy of each repository\'s journals when the feed serves them")', () => effect {
+  it.effect(`A collection decides the same from one copy of two repositories' journals as from the pages the feed serves one pull request at a time (spec/slopbot/historyReadAhead.md, "A collection answers every history page from one copy of each repository's journals when the feed serves them")`, () => effect {
     const { db, feed } = try History
     const world = try evidenceWorld()
     const gadgetsNodeId = "R_gadgets02"

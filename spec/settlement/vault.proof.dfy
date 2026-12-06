@@ -1,4 +1,4 @@
-lemma reserve_ensures(v: Vault, amount: settlement__money_Amount, actor: int, obligation: int)
+lemma reserve_ensures(v: Vault, amount: seq<int>, actor: int, obligation: int)
   ensures (inv(v) ==> canReserve(v, amount, actor, obligation) ==> alwaysConserved(reserve(v, amount, actor, obligation)))
   ensures (inv(v) ==> canReserve(v, amount, actor, obligation) ==> alwaysValidAmounts(reserve(v, amount, actor, obligation)))
   ensures (inv(v) ==> canReserve(v, amount, actor, obligation) ==> alwaysReservationMatches(reserve(v, amount, actor, obligation)))
@@ -53,7 +53,7 @@ lemma reserve_ensures(v: Vault, amount: settlement__money_Amount, actor: int, ob
   }
 }
 
-lemma payReserved_ensures(v: Vault, amount: settlement__money_Amount, vault: string, asset: string, actor: int, recipient: string, obligation: int, receipt: int, finalizedHeight: int, transaction: string)
+lemma payReserved_ensures(v: Vault, amount: seq<int>, vault: string, asset: string, actor: int, recipient: string, obligation: int, receipt: int, finalizedHeight: int, transaction: string)
   ensures (inv(v) ==> canPayReserved(v, amount, vault, asset, actor, recipient, obligation, receipt, finalizedHeight, transaction) ==> alwaysConserved(payReserved(v, amount, vault, asset, actor, recipient, obligation, receipt, finalizedHeight, transaction)))
   ensures (inv(v) ==> canPayReserved(v, amount, vault, asset, actor, recipient, obligation, receipt, finalizedHeight, transaction) ==> alwaysValidAmounts(payReserved(v, amount, vault, asset, actor, recipient, obligation, receipt, finalizedHeight, transaction)))
   ensures (inv(v) ==> canPayReserved(v, amount, vault, asset, actor, recipient, obligation, receipt, finalizedHeight, transaction) ==> alwaysReservationMatches(payReserved(v, amount, vault, asset, actor, recipient, obligation, receipt, finalizedHeight, transaction)))
@@ -184,7 +184,7 @@ lemma NestedReservationFilter(p: Reservation -> bool, q: Reservation -> bool, xs
   }
 }
 
-lemma deposit_ensures(v: Vault, amount: settlement__money_Amount, asset: string, receipt: int, finalized: bool)
+lemma deposit_ensures(v: Vault, amount: seq<int>, asset: string, receipt: int, finalized: bool)
   ensures (inv(v) ==> canDeposit(v, amount, asset, receipt, finalized) ==> alwaysConserved(deposit(v, amount, asset, receipt, finalized)))
   ensures (inv(v) ==> canDeposit(v, amount, asset, receipt, finalized) ==> alwaysValidAmounts(deposit(v, amount, asset, receipt, finalized)))
   ensures (inv(v) ==> canDeposit(v, amount, asset, receipt, finalized) ==> alwaysReservationMatches(deposit(v, amount, asset, receipt, finalized)))
@@ -214,7 +214,7 @@ lemma deposit_ensures(v: Vault, amount: settlement__money_Amount, asset: string,
   }
 }
 
-lemma refund_ensures(v: Vault, amount: settlement__money_Amount, destination: string, receipt: int, finalizedHeight: int, by_: string)
+lemma refund_ensures(v: Vault, amount: seq<int>, destination: string, receipt: int, finalizedHeight: int, by_: string)
   ensures (inv(v) ==> canRefund(v, amount, destination, receipt, finalizedHeight, by_) ==> alwaysConserved(refund(v, amount, destination, receipt, finalizedHeight, by_)))
   ensures (inv(v) ==> canRefund(v, amount, destination, receipt, finalizedHeight, by_) ==> alwaysValidAmounts(refund(v, amount, destination, receipt, finalizedHeight, by_)))
   ensures (inv(v) ==> canRefund(v, amount, destination, receipt, finalizedHeight, by_) ==> alwaysReservationMatches(refund(v, amount, destination, receipt, finalizedHeight, by_)))

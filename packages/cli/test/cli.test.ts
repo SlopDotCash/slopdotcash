@@ -323,6 +323,14 @@ describe("project CLI", () => {
       git("commit", "-q", "-m", "repair");
       const brokenBase = await gate("HEAD~1");
       expect([brokenBase.code, brokenBase.unreadableBase?.startsWith("spec/machine.md: "), brokenBase.added?.map((item) => item.kind)]).toEqual([1, true, ["uncited", "dangling", "dangling", "unformalized"]]);
+      write("pnpm-workspace.yaml", "packages:\n  - \"pkgs/*\"\n");
+      write("pkgs/probe/spec/index.md", spec);
+      write("pkgs/probe/package.json", JSON.stringify({ name: "probe-pkg", private: true, scripts: { check: "node vibestack/spec.ts check" } }));
+      const withProbe = await gate("HEAD~1");
+      expect([withProbe.code, withProbe.added?.map((item) => item.kind)]).toEqual([1, ["uncited", "dangling", "dangling", "unformalized"]]);
+      write("pkgs/probe/package.json", "\"name\": \"probe-pkg\",");
+      const withBrokenProbe = await gate("HEAD~1");
+      expect([withBrokenProbe.code, withBrokenProbe.added?.map((item) => item.kind)]).toEqual([1, ["uncited", "dangling", "dangling", "unformalized"]]);
       expect(fs.existsSync(path.join(scratch, ".cache", "pr-gate"))).toBe(true);
       expect(fs.readdirSync(path.join(scratch, ".cache", "pr-gate"))).toEqual([]);
     } finally {
@@ -1256,6 +1264,15 @@ describe("project CLI", () => {
 
     const badPort = createRecorder();
     expect(await runCli({ argv: ["device", "--port", "99999", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: badPort.io })).toBe(2);
+
+    for (const blank of ["", " "]) {
+      const emptyApp = createRecorder();
+      expect(await runCli({ argv: ["device", "--app", blank, "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: emptyApp.io })).toBe(2);
+      expect(parseJson(emptyApp.out())).toEqual({ ok: false, command: "device", error: "--app must not be empty." });
+    }
+    const missingApp = createRecorder();
+    expect(await runCli({ argv: ["device", "--app", "apps/missing", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: missingApp.io })).toBe(1);
+    expect(parseJson(missingApp.out())).toEqual({ ok: false, command: "device", error: "App path \"apps/missing\" does not exist." });
 
     const ctx = { rootDir: templateRoot, cwd: templateRoot, json: true, io: createRecorder().io };
     const appRealPath = fs.realpathSync(path.join(templateRoot, "apps/app"));

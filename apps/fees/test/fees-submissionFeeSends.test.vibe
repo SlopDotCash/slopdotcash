@@ -583,7 +583,7 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
     }))
   })
 
-  it.effect('A closed Solana deposit settles only from a resolve that names its own deposit id (spec/fees/submissionFeeDeposits.md, "Final states and fee income follow the contract\'s finalized events")', () => effect {
+  it.effect(`A closed Solana deposit settles only from a resolve that names its own deposit id (spec/fees/submissionFeeDeposits.md, "Final states and fee income follow the contract's finalized events")`, () => effect {
     const world = try World
     const { solana } = world
     try ask(104, 104)

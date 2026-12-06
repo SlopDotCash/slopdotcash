@@ -1,5 +1,6 @@
 // spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/backend/accounts.md, "Public reads show only public open members and never publish anything"; spec/backend/xConnection.md, "The verified X ID is reserved forever to the first GitHub identity that links it"; spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"
 import { type PublicMember, type WalletClaimView, type XProfile, actorWalletClaim, pointsMe, xProfile } from "@repo/backend/client"
+import { isAddress } from "@repo/platform/chain/solana"
 import { millisOf } from "@repo/platform/clock"
 import type { PublicVaultPayment } from "@repo/settlement/client"
 import { Machine as ReadMachine } from "../../../gen/frontend__requests.effect.vibe"
@@ -22,7 +23,6 @@ export const contributorMessages = {
 } as const
 
 const claimId = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u
-const solanaAddress = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/u
 const login = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/u
 const xId = /^[0-9]{1,30}$/u
 const xUsername = /^[A-Za-z0-9_]{1,15}$/u
@@ -65,8 +65,8 @@ effect function loadMe() {
   return found
 }
 
-function claimValid(claim: WalletClaimView, githubId: string): boolean {
-  return claimId.test(claim.claimId) && claim.githubActorId === githubId && solanaAddress.test(claim.address)
+export function claimValid(claim: WalletClaimView, githubId: string): boolean {
+  return claimId.test(claim.claimId) && claim.githubActorId === githubId && isAddress(claim.address)
 }
 
 effect function loadWallet(githubId: string) {

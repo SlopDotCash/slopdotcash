@@ -1,7 +1,7 @@
 // Hints for the private award obligations that the solver does not find alone.
 
 // A deposit only raises the free amount the cover is compared with.
-lemma deposit_ensures(s: PrivateAward, amount: settlement__money_Amount, asset: string, receipt: int, finalized: bool)
+lemma deposit_ensures(s: PrivateAward, amount: seq<int>, asset: string, receipt: int, finalized: bool)
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysVaultAwardReserved(deposit(s, amount, asset, receipt, finalized)))
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysHoldsKeepCaseRules(deposit(s, amount, asset, receipt, finalized)))
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysFundsSnapshotObserved(deposit(s, amount, asset, receipt, finalized)))
@@ -743,7 +743,7 @@ lemma decide_ensures(s: PrivateAward, id: int, by_: int, checkedEpoch: int, vers
 }
 
 // A commitment adds the award to both reserved totals and takes it from the vault's free amount.
-lemma decideAward_ensures(s: PrivateAward, id: int, by_: int, checkedEpoch: int, amount: settlement__money_Amount)
+lemma decideAward_ensures(s: PrivateAward, id: int, by_: int, checkedEpoch: int, amount: seq<int>)
   ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysVaultAwardReserved(decideAward(s, id, by_, checkedEpoch, amount)))
   ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysHoldsKeepCaseRules(decideAward(s, id, by_, checkedEpoch, amount)))
   ensures (inv(s) ==> canDecideAward(s, id, by_, checkedEpoch, amount) ==> alwaysFundsSnapshotObserved(decideAward(s, id, by_, checkedEpoch, amount)))
@@ -1628,7 +1628,7 @@ lemma RecordPairPart2b(s: PrivateAward, pair: settlement__directBounty_ReceiptPa
 }
 
 // An unreceived case has unpaid terms and no award, so no amount can be shown for it; a shown amount is one the terms allow, split exactly.
-lemma showAmounts_ensures(s: PrivateAward, id: int, by_: int, checkedEpoch: int, gross: settlement__money_Amount)
+lemma showAmounts_ensures(s: PrivateAward, id: int, by_: int, checkedEpoch: int, gross: seq<int>)
   ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysVaultAwardReserved(showAmounts(s, id, by_, checkedEpoch, gross)))
   ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysHoldsKeepCaseRules(showAmounts(s, id, by_, checkedEpoch, gross)))
   ensures (inv(s) ==> canShowAmounts(s, id, by_, checkedEpoch, gross) ==> alwaysFundsSnapshotObserved(showAmounts(s, id, by_, checkedEpoch, gross)))

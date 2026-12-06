@@ -1,4 +1,4 @@
-lemma deposit_ensures(s: Settlement, amount: settlement__money_Amount, asset: string, receipt: int, finalized: bool)
+lemma deposit_ensures(s: Settlement, amount: seq<int>, asset: string, receipt: int, finalized: bool)
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysIdentityMatches(deposit(s, amount, asset, receipt, finalized)))
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysDispatchReserved(deposit(s, amount, asset, receipt, finalized)))
   ensures (inv(s) ==> canDeposit(s, amount, asset, receipt, finalized) ==> alwaysPaidConsumesReserve(deposit(s, amount, asset, receipt, finalized)))
@@ -12,7 +12,7 @@ lemma deposit_ensures(s: Settlement, amount: settlement__money_Amount, asset: st
   }
 }
 
-lemma configure_ensures(s: Settlement, purpose: settlement__payment_Purpose, rail: settlement__payment_PaymentRail, gross: settlement__money_Amount, target: settlement__paymentDispatch_Target)
+lemma configure_ensures(s: Settlement, purpose: settlement__payment_Purpose, rail: settlement__payment_PaymentRail, gross: seq<int>, target: settlement__paymentDispatch_Target)
   ensures (inv(s) ==> canConfigure(s, purpose, rail, gross, target) ==> alwaysIdentityMatches(configure(s, purpose, rail, gross, target)))
   ensures (inv(s) ==> canConfigure(s, purpose, rail, gross, target) ==> alwaysDispatchReserved(configure(s, purpose, rail, gross, target)))
   ensures (inv(s) ==> canConfigure(s, purpose, rail, gross, target) ==> alwaysPaidConsumesReserve(configure(s, purpose, rail, gross, target)))

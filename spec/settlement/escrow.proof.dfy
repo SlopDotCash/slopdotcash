@@ -2047,7 +2047,7 @@ lemma pay_ensures(e: Escrow, source: SourceKey, binding: PayableBinding, ev: Cha
 
 // ---- The generated obligations of the transitions proved here ----
 
-lemma deploy_ensures(e: Escrow, asset: AssetIdentity, mint: MintFacts, purpose: VaultPurpose, delay: int, cap: settlement__money_Amount, turnOn: bool)
+lemma deploy_ensures(e: Escrow, asset: AssetIdentity, mint: MintFacts, purpose: VaultPurpose, delay: int, cap: seq<int>, turnOn: bool)
   ensures (inv(e) ==> canDeploy(e, asset, mint, purpose, delay, cap, turnOn) ==> alwaysEvmReleaseWhole(deploy(e, asset, mint, purpose, delay, cap, turnOn)))
   ensures (inv(e) ==> canDeploy(e, asset, mint, purpose, delay, cap, turnOn) ==> alwaysTouchedMonthsShrink(deploy(e, asset, mint, purpose, delay, cap, turnOn)))
   ensures (inv(e) ==> canDeploy(e, asset, mint, purpose, delay, cap, turnOn) ==> alwaysReleaseWhole(deploy(e, asset, mint, purpose, delay, cap, turnOn)))
@@ -2170,7 +2170,7 @@ lemma observeAuthority_ensures(e: Escrow, authority: string, ev: ChainEvent)
   }
 }
 
-lemma setMonthly_ensures(e: Escrow, cap: settlement__money_Amount, turnOn: bool, ev: ChainEvent, by_: string)
+lemma setMonthly_ensures(e: Escrow, cap: seq<int>, turnOn: bool, ev: ChainEvent, by_: string)
   ensures (inv(e) ==> canSetMonthly(e, cap, turnOn, ev, by_) ==> alwaysEvmReleaseWhole(setMonthly(e, cap, turnOn, ev, by_)))
   ensures (inv(e) ==> canSetMonthly(e, cap, turnOn, ev, by_) ==> alwaysTouchedMonthsShrink(setMonthly(e, cap, turnOn, ev, by_)))
   ensures (inv(e) ==> canSetMonthly(e, cap, turnOn, ev, by_) ==> alwaysReleaseWhole(setMonthly(e, cap, turnOn, ev, by_)))
@@ -2217,7 +2217,7 @@ lemma EscSetMonthlyValid(e: Escrow, cap: seq<int>, turnOn: bool, ev: ChainEvent,
 {
 }
 
-lemma commitAward_ensures(e: Escrow, source: SourceKey, actor: int, gross: settlement__money_Amount, ev: ChainEvent, by_: string)
+lemma commitAward_ensures(e: Escrow, source: SourceKey, actor: int, gross: seq<int>, ev: ChainEvent, by_: string)
   ensures (inv(e) ==> canCommitAward(e, source, actor, gross, ev, by_) ==> alwaysEvmReleaseWhole(commitAward(e, source, actor, gross, ev, by_)))
   ensures (inv(e) ==> canCommitAward(e, source, actor, gross, ev, by_) ==> alwaysTouchedMonthsShrink(commitAward(e, source, actor, gross, ev, by_)))
   ensures (inv(e) ==> canCommitAward(e, source, actor, gross, ev, by_) ==> alwaysReleaseWhole(commitAward(e, source, actor, gross, ev, by_)))
@@ -2257,7 +2257,7 @@ lemma commitAward_ensures(e: Escrow, source: SourceKey, actor: int, gross: settl
   }
 }
 
-lemma commitSponsoredAward_ensures(e: Escrow, source: SourceKey, actor: int, accepted: settlement__money_Amount, ev: ChainEvent, by_: string)
+lemma commitSponsoredAward_ensures(e: Escrow, source: SourceKey, actor: int, accepted: seq<int>, ev: ChainEvent, by_: string)
   ensures (inv(e) ==> canCommitSponsoredAward(e, source, actor, accepted, ev, by_) ==> alwaysEvmReleaseWhole(commitSponsoredAward(e, source, actor, accepted, ev, by_)))
   ensures (inv(e) ==> canCommitSponsoredAward(e, source, actor, accepted, ev, by_) ==> alwaysTouchedMonthsShrink(commitSponsoredAward(e, source, actor, accepted, ev, by_)))
   ensures (inv(e) ==> canCommitSponsoredAward(e, source, actor, accepted, ev, by_) ==> alwaysReleaseWhole(commitSponsoredAward(e, source, actor, accepted, ev, by_)))
@@ -2419,7 +2419,7 @@ lemma deposit_ensures(e: Escrow, funds: Deposit, ev: ChainEvent)
   }
 }
 
-lemma withdraw_ensures(e: Escrow, gross: settlement__money_Amount, ev: ChainEvent, by_: string)
+lemma withdraw_ensures(e: Escrow, gross: seq<int>, ev: ChainEvent, by_: string)
   ensures (inv(e) ==> canWithdraw(e, gross, ev, by_) ==> alwaysEvmReleaseWhole(withdraw(e, gross, ev, by_)))
   ensures (inv(e) ==> canWithdraw(e, gross, ev, by_) ==> alwaysTouchedMonthsShrink(withdraw(e, gross, ev, by_)))
   ensures (inv(e) ==> canWithdraw(e, gross, ev, by_) ==> alwaysReleaseWhole(withdraw(e, gross, ev, by_)))
@@ -3144,7 +3144,7 @@ lemma EscPledgeMonthsIrrevocable(e: Escrow, fromPeriod: int, count: int, amount:
   }
 }
 
-lemma pledgeMonths_ensures(e: Escrow, fromPeriod: int, count: int, amount: settlement__money_Amount, ev: ChainEvent, by_: string)
+lemma pledgeMonths_ensures(e: Escrow, fromPeriod: int, count: int, amount: seq<int>, ev: ChainEvent, by_: string)
   ensures (inv(e) ==> canPledgeMonths(e, fromPeriod, count, amount, ev, by_) ==> alwaysEvmReleaseWhole(pledgeMonths(e, fromPeriod, count, amount, ev, by_)))
   ensures (inv(e) ==> canPledgeMonths(e, fromPeriod, count, amount, ev, by_) ==> alwaysTouchedMonthsShrink(pledgeMonths(e, fromPeriod, count, amount, ev, by_)))
   ensures (inv(e) ==> canPledgeMonths(e, fromPeriod, count, amount, ev, by_) ==> alwaysReleaseWhole(pledgeMonths(e, fromPeriod, count, amount, ev, by_)))

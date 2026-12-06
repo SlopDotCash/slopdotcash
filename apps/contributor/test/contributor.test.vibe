@@ -2036,7 +2036,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
     const finalized = try call(`/api/v1/runs/${runId}/finalize`, { method: "POST", headers: signed(token, "relay-finalize-key-00001") })
     const feed = try call("/api/v1/trace-qualifications")
     const feedBody = fields(feed) as { readonly qualifications?: ReadonlyArray<Body> }
-    const qualified = (feedBody.qualifications ?? []).filter((row) => row.runId === runId).map(({ finalizedAt: _at, ...row }) => row)
+    const qualified = (feedBody.qualifications ?? []).filter((row) => row.runId === runId).map(({ finalizedAt: _at, runCreatedAt: _created, sessionStartedAt: _started, sessionEndedAt: _ended, ...row }) => row)
     const later = [
       try relayTrace(token, 2, [try sessionHeader(null), ...sessionWork], "private-trace-v4"),
       try relayTrace(token, 3, [try sessionHeader("b".repeat(40)), ...sessionWork], "private-trace-v3"),
@@ -2046,7 +2046,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
     const laterIds = [...later.map(([id]) => id), unjoinedId]
     const checkedIds = [runId, ...laterIds]
     const qualifiedLater = (fields(try call("/api/v1/trace-qualifications")) as { readonly qualifications?: ReadonlyArray<Body> }).qualifications?.filter((row) => laterIds.includes(String(row.runId))) ?? []
-    const checked = (try dbRows("SELECT run_id, outcome, reason, validator_version FROM trace_qualifications")).filter((row) => checkedIds.includes(String(row.run_id))).sort((a, b) => checkedIds.indexOf(String(a.run_id)) - checkedIds.indexOf(String(b.run_id))).map(({ run_id: _id, ...row }) => row)
+    const checked = (try dbRows("SELECT run_id, outcome, reason, validator_version, end_commit, session_started_at, session_ended_at FROM trace_qualifications")).filter((row) => checkedIds.includes(String(row.run_id))).sort((a, b) => checkedIds.indexOf(String(a.run_id)) - checkedIds.indexOf(String(b.run_id))).map(({ run_id: _id, session_started_at: _started, session_ended_at: _ended, ...row }) => row)
     const mergeCommit = "c".repeat(40)
     const outcomeOf = (n: number, outcome: "merged" | "closed" | "reopened", occurredAt: string, pullRequestNodeId = node) => ({ deliveryId: `relay-delivery-${n}`, pullRequestNodeId, authorGithubId: author.githubId, outcome, occurredAt, mergeCommitSha: outcome === "merged" ? mergeCommit : null })
     const merged = outcomeOf(3, "merged", "2026-12-03T12:00:00Z")
@@ -2114,14 +2114,14 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       evidence: { exact: true, renamed: true, otherAuthor: false, otherPullRequest: false, otherProject: false, otherRepository: false },
       qualification: {
         feed: 200,
-        qualified: [{ runId, githubUserId: author.githubId, projectId: "relay", repository: "relay-org/relay", pullRequestNodeId: node, traceSha256: digest, termsVersion: "private-trace-v4", doubling: "eligible" }],
+        qualified: [{ runId, githubUserId: author.githubId, projectId: "relay", repository: "relay-org/relay", pullRequestNodeId: node, traceSha256: digest, termsVersion: "private-trace-v4", doubling: "eligible", endCommit: "a".repeat(40) }],
         qualifiedLater: [],
         checked: [
-          { outcome: "qualified", reason: "session_export", validator_version: "slop-trace-structure-2" },
-          { outcome: "unqualified", reason: "missing_commit", validator_version: "slop-trace-structure-2" },
-          { outcome: "qualified", reason: "session_export", validator_version: "slop-trace-structure-2" },
-          { outcome: "unqualified", reason: "not_session_export", validator_version: "slop-trace-structure-2" },
-          { outcome: "qualified", reason: "session_export", validator_version: "slop-trace-structure-2" },
+          { outcome: "qualified", reason: "session_export", validator_version: "slop-trace-structure-3", end_commit: "a".repeat(40) },
+          { outcome: "unqualified", reason: "missing_commit", validator_version: "slop-trace-structure-3", end_commit: null },
+          { outcome: "qualified", reason: "session_export", validator_version: "slop-trace-structure-3", end_commit: "b".repeat(40) },
+          { outcome: "unqualified", reason: "not_session_export", validator_version: "slop-trace-structure-3", end_commit: null },
+          { outcome: "qualified", reason: "session_export", validator_version: "slop-trace-structure-3", end_commit: "c".repeat(40) },
         ],
         later: [200, 200, 200],
         doubling: ["eligible", "missing_commit", "older_terms", "not_session_export", "no_pull_request"],
@@ -2856,7 +2856,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
     const token = text(forgedSession, "token")
     const rawPayload = fromBase64url(token.split(".")[1] ?? "")
     const decodedPayload = try orDie(Effect.try(() => JSON.parse(decoder.decode(rawPayload ?? new Uint8Array())) as { readonly githubId: string; readonly githubLogin: string; readonly roles: ReadonlyArray<string> }))
-    const tamperedSig = `${token.slice(0, -1)}${token.endsWith("A") ? "B" : "A"}`
+    const tamperedSig = `${token.slice(0, -2)}${token.at(-2) === "A" ? "B" : "A"}${token.at(-1) ?? ""}`
     const forgedOperatorPayload = base64url(encoder.encode(JSON.stringify({ ...decodedPayload, roles: ["operator"] })))
     const forgedOperatorToken = `v1.${forgedOperatorPayload}.${token.split(".")[2] ?? ""}`
     const runBody = { ...runFields, projectId: "relay", repository: "relay-org/relay", clientRunId: "run_01JSECURITYRACE0000000001" }

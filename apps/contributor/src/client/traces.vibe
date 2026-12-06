@@ -130,6 +130,10 @@ export schema TraceQualification {
   readonly finalizedAt: string
   readonly termsVersion: TraceTermsVersion
   readonly doubling: TraceDoubling
+  readonly endCommit: string | null
+  readonly sessionStartedAt: string | null
+  readonly sessionEndedAt: string | null
+  readonly runCreatedAt: string
 }
 
 export schema TraceQualificationsAnswer {

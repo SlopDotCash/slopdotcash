@@ -40,7 +40,9 @@ function record(value: unknown, field: string): Json {
 }
 
 function exactKeys(value: Json, keys: ReadonlyArray<string>, field: string): void {
-  if (Object.keys(value).sort().join("\0") !== [...keys].sort().join("\0")) fail(`${field} has unexpected or missing fields`);
+  const actual = Object.keys(value).sort();
+  const expected = [...keys].sort();
+  if (actual.length !== expected.length || actual.some((key, index) => key !== expected[index])) fail(`${field} has unexpected or missing fields`);
 }
 
 function list(value: unknown): ReadonlyArray<unknown> {

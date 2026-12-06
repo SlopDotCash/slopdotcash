@@ -1,0 +1,96 @@
+// spec/settlement/directTransfers.md, "An identical import is a no-op and a contradicting one fails the whole import"
+import { assert, describe, it } from "@effect/vitest"
+import { type DisclosureFile, DisclosuresRefused, importRows } from "../src/directTransfers/disclosures.vibe"
+
+const citation = 'spec/settlement/directTransfers.md, "An identical import is a no-op and a contradicting one fails the whole import"'
+const validRecipient = "7EcDhSYGxXyscszYEp35KHN8vvw3svAuLKTzXwCFLtV"
+const validSignature = "5".repeat(88)
+
+function disclosureFile(signature: string, recipient: string): DisclosureFile {
+  return {
+    name: "2026-09-eliza.json",
+    disclosure: {
+      schemaVersion: "1",
+      kind: "direct-payment-disclosure",
+      projectId: "eliza",
+      contributionMonth: "2026-09",
+      network: "solana-mainnet",
+      asset: "USDC",
+      preparation: {
+        path: "reviewed/eliza-2026-09.json",
+        sha256: "a".repeat(64),
+        totalWeight: "10",
+      },
+      reconstructedBasis: {
+        capMinor: "5000000",
+        denominatorWeight: "10",
+        rounding: "half-up",
+        allocatedMinor: "5000000",
+        overCapMinor: "0",
+      },
+      totals: {
+        rows: 1,
+        observedTransfers: 1,
+        observedAmountMinor: "5000000",
+        allocatedMinor: "5000000",
+        byState: { "paid-direct": { rows: 1, amountMinor: "5000000" } },
+      },
+      rows: [
+        {
+          actorId: "MDQ6VXNlcjEwMQ==",
+          login: "alice",
+          publishedWeight: "10",
+          effectiveWeight: "10",
+          entitlementMinor: "5000000",
+          wallet: recipient,
+          state: "paid-direct",
+          observed: {
+            signature,
+            slot: 123,
+            blockTime: "2026-10-01T00:00:00.000Z",
+            recipient,
+            amountMinor: "5000000",
+          },
+        },
+      ],
+    },
+  }
+}
+
+describe("Direct transfer disclosure Solana byte-length validation", () => {
+  it.effect(`rejects non-64-byte Solana transaction signatures in importRows (${citation})`, () => effect {
+    for (const badSignature of ["2".repeat(80), "z".repeat(88), "z".repeat(90), "1".repeat(65)]) {
+      const outcome = try exit(importRows([disclosureFile(badSignature, validRecipient)]))
+      assert.isTrue(Exit.isFailure(outcome))
+      const error = Exit.isFailure(outcome) ? Cause.squash(outcome.cause) : undefined
+      assert.instanceOf(error, DisclosuresRefused)
+      if (error instanceof DisclosuresRefused) {
+        assert.deepStrictEqual(error.failures, ["disclosures/2026-09-eliza.json: invalid observed transfer for alice"])
+      }
+    }
+  })
+
+  it.effect(`rejects non-32-byte Solana recipient addresses in importRows (${citation})`, () => effect {
+    for (const badRecipient of ["2".repeat(32), "1".repeat(33), "z".repeat(44)]) {
+      const outcome = try exit(importRows([disclosureFile(validSignature, badRecipient)]))
+      assert.isTrue(Exit.isFailure(outcome))
+      const error = Exit.isFailure(outcome) ? Cause.squash(outcome.cause) : undefined
+      assert.instanceOf(error, DisclosuresRefused)
+      if (error instanceof DisclosuresRefused) {
+        assert.deepStrictEqual(error.failures, ["disclosures/2026-09-eliza.json: invalid observed transfer for alice"])
+      }
+    }
+  })
+
+  it.effect(`accepts exact 64-byte Solana signatures and exact 32-byte recipients in importRows (${citation})`, () => effect {
+    for (const [signature, recipient] of [
+      [validSignature, validRecipient],
+      ["1".repeat(64), "1".repeat(32)],
+    ] as const) {
+      const rows = try importRows([disclosureFile(signature, recipient)])
+      assert.strictEqual(rows.length, 1)
+      assert.strictEqual(rows[0]?.transactionId, signature)
+      assert.strictEqual(rows[0]?.recipient, recipient)
+    }
+  })
+})

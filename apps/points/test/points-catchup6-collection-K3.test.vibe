@@ -312,7 +312,7 @@ describe('Publish one complete window with exact counts (spec/points/window.md, 
   })
 })
 
-describe('Collected data goes live without a code release (spec/points/retainedFreshness.md, "A retained leaderboard is listed in the current registry\'s order, with repositories active since added empty")', () => {
+describe(`Collected data goes live without a code release (spec/points/retainedFreshness.md, "A retained leaderboard is listed in the current registry's order, with repositories active since added empty")`, () => {
   it.live("a reordered registry lists the leaderboard in its order, and a dropped repository is left for publication to refuse", () => effect {
     provide webCrypto {
       const other: RegisteredRepository = { ...repository, id: "member-41/gadgets", name: "gadgets", displayName: "member-41/gadgets", githubUrl: "https://github.com/member-41/gadgets", projectId: "gadgets", nodeId: "R_9002" }

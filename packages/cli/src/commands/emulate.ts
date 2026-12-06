@@ -21,8 +21,20 @@ export async function runEmulate(
   { flags, positionals }: { readonly flags: EmulateFlags; readonly positionals: readonly string[] },
   ctx: CliContext,
 ): Promise<CommandResult> {
-  if (flags.manifest !== undefined && flags.manifest.trim() === "") {
-    return { ok: false, message: "--manifest must not be empty.", exitCode: 2 };
+  for (const [name, value] of [
+    ["--manifest", flags.manifest],
+    ["--service", flags.service],
+    ["--url", flags.url],
+    ["--method", flags.method],
+    ["--body", flags.body],
+    ["--out", flags.out],
+    ["--capture", flags.capture],
+    ["--emulator-url", flags["emulator-url"]],
+    ["--path", flags.path],
+  ] as const) {
+    if (value !== undefined && value.trim() === "") {
+      return { ok: false, message: `${name} must not be empty.`, exitCode: 2 };
+    }
   }
   const { runEmulateCommand } = await import("vibestack/emulate");
   const args = buildDelegatedArgs({

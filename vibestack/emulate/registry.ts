@@ -440,6 +440,7 @@ const KNOWN_HOST_TO_SERVICE: readonly [RegExp, string][] = [
   [/cartesia\.ai$/i, "cartesia"],
   [/maps\.googleapis\.com$/i, "google-maps"],
   [/maps\.google\.com$/i, "google-maps"],
+  [/connectivitycheck\.gstatic\.com$/i, "connectivity-check"],
   [/googleapis\.com$/i, "google"],
   [/twilio\.com$/i, "twilio"],
   [/resend\.com$/i, "resend"],
@@ -663,10 +664,12 @@ function inferServiceFromHost(hostname: string, pathname: string, ignoreHosts: r
 }
 
 function inferServiceFromEnv(envVar: string): string {
-  const stripped = envVar.replace(
-    /_(?:API_KEY|BASE_URL|API_URL|SECRET_KEY|WEBHOOK_SECRET|ACCESS_TOKEN|BOT_TOKEN)$/,
-    "",
-  );
+  const stripped = envVar
+    .replace(/^(?:VITE|NEXT_PUBLIC|PUBLIC)_/, "")
+    .replace(
+      /_(?:API_KEY|BASE_URL|API_URL|SECRET_KEY|WEBHOOK_SECRET|ACCESS_TOKEN|BOT_TOKEN)$/,
+      "",
+    );
   return normalizeServiceSlug(stripped);
 }
 

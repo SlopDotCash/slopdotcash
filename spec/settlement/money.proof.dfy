@@ -8,7 +8,7 @@ lemma FoldComparisonStable(f: (CompareFold, int) -> CompareFold, initial: Compar
   }
 }
 
-lemma lawEqualReflexive_ensures(a: Amount)
+lemma lawEqualReflexive_ensures(a: seq<int>)
   ensures (lawEqualReflexive(a) == true)
 {
   var f := (acc: CompareFold, ignored: int) => CompareFold(
@@ -36,7 +36,7 @@ lemma FoldCopiesDigits(f: (AddFold, int) -> AddFold, a: seq<int>, n: int)
   }
 }
 
-lemma lawZeroIdentity_ensures(a: Amount)
+lemma lawZeroIdentity_ensures(a: seq<int>)
   ensures (lawZeroIdentity(a) == true)
 {
   if validAmount(a) {
@@ -138,7 +138,7 @@ lemma ScaleByOne(a: seq<int>, factor: int)
   assert multiplySmall(a, factor) == a;
 }
 
-lemma lawMultiplyOne_ensures(a: Amount)
+lemma lawMultiplyOne_ensures(a: seq<int>)
   ensures (lawMultiplyOne(a) == true)
 {
   if validAmount(a) {
@@ -178,7 +178,7 @@ lemma AddValidDigits(f: (AddFold, int) -> AddFold, current: AddFold, xs: seq<int
   }
 }
 
-lemma lawAdditionValid_ensures(a: Amount, b: Amount)
+lemma lawAdditionValid_ensures(a: seq<int>, b: seq<int>)
   ensures (lawAdditionValid(a, b) == true)
 {
   if validAmount(a) && validAmount(b) {
@@ -220,7 +220,7 @@ lemma SubtractValidDigits(f: (SubtractFold, int) -> SubtractFold, current: Subtr
   }
 }
 
-lemma lawSubtractionValid_ensures(a: Amount, b: Amount)
+lemma lawSubtractionValid_ensures(a: seq<int>, b: seq<int>)
   ensures (lawSubtractionValid(a, b) == true)
 {
   if validAmount(a) && validAmount(b) {
@@ -331,7 +331,7 @@ lemma PaddedAmountLookup(a: seq<int>, b: seq<int>)
   }
 }
 
-lemma lawEqualSymmetric_ensures(a: Amount, b: Amount)
+lemma lawEqualSymmetric_ensures(a: seq<int>, b: seq<int>)
   ensures (lawEqualSymmetric(a, b) == true)
 {
   AmountEqualLimb(a, b);
@@ -366,7 +366,7 @@ lemma CompareOperandReplacement(a: seq<int>, b: seq<int>, c: seq<int>, d: seq<in
   assert compareAmounts(c, d) == Std.Collections.Seq.FoldLeft(g, CompareFold(0, 0), ys).comparison;
 }
 
-lemma lawEqualOrder_ensures(a: Amount, b: Amount, c: Amount)
+lemma lawEqualOrder_ensures(a: seq<int>, b: seq<int>, c: seq<int>)
   ensures (lawEqualOrder(a, b, c) == true)
 {
   if equalAmounts(a, b) {
@@ -376,7 +376,7 @@ lemma lawEqualOrder_ensures(a: Amount, b: Amount, c: Amount)
   }
 }
 
-lemma lawEqualSubstitution_ensures(a: Amount, b: Amount, c: Amount)
+lemma lawEqualSubstitution_ensures(a: seq<int>, b: seq<int>, c: seq<int>)
   ensures (lawEqualSubstitution(a, b, c) == true)
 {
   lawEqualOrder_ensures(a, b, c);
@@ -400,7 +400,7 @@ lemma CompareNonpositiveFold(f: (CompareFold, int) -> CompareFold, current: Comp
   if |xs| > 0 { CompareNonpositiveFold(f, f(current, xs[0]), xs[1..]); }
 }
 
-lemma lawZeroOrder_ensures(a: Amount)
+lemma lawZeroOrder_ensures(a: seq<int>)
   ensures (lawZeroOrder(a) == true)
 {
   if validAmount(a) {
@@ -424,7 +424,7 @@ lemma lawZeroOrder_ensures(a: Amount)
   }
 }
 
-lemma lawAddCommutative_ensures(a: Amount, b: Amount)
+lemma lawAddCommutative_ensures(a: seq<int>, b: seq<int>)
   ensures (lawAddCommutative(a, b) == true)
 {
   var f := (acc: AddFold, ignored: int) => AddFold((acc.index + 1), quotient_settlement__money(((nthOr0_settlement__money(a, acc.index, 0) + nthOr0_settlement__money(b, acc.index, 0)) + acc.carry), 1000), (acc.digits + [remainder_settlement__money(((nthOr0_settlement__money(a, acc.index, 0) + nthOr0_settlement__money(b, acc.index, 0)) + acc.carry), 1000)]));
@@ -490,7 +490,7 @@ lemma AddPositiveFold(f: (AddFold, int) -> AddFold, a: seq<int>, b: seq<int>, st
   }
 }
 
-lemma lawPositiveAddition_ensures(a: Amount, b: Amount)
+lemma lawPositiveAddition_ensures(a: seq<int>, b: seq<int>)
   ensures (lawPositiveAddition(a, b) == true)
 {
   if validAmount(a) && validAmount(b) {
@@ -535,7 +535,7 @@ lemma lawPositiveAddition_ensures(a: Amount, b: Amount)
   }
 }
 
-lemma lawMultiplySmallValid_ensures(a: Amount, factor: int)
+lemma lawMultiplySmallValid_ensures(a: seq<int>, factor: int)
   ensures (lawMultiplySmallValid(a, factor) == true)
 {
   if validAmount(a) && 0 <= factor < 1000 {
@@ -594,7 +594,7 @@ lemma ValidScaleFold(advance: (ScaleFold, int) -> ScaleFold, acc: ScaleFold, xs:
   }
 }
 
-lemma lawMultiplyValid_ensures(a: Amount, b: Amount)
+lemma lawMultiplyValid_ensures(a: seq<int>, b: seq<int>)
   ensures (lawMultiplyValid(a, b) == true)
 {
   if validAmount(a) && validAmount(b) {
@@ -624,7 +624,7 @@ lemma ValidProductFold(a: seq<int>, acc: ProductFold, xs: seq<int>)
   }
 }
 
-lemma lawDivisionValid_ensures(a: Amount, b: Amount)
+lemma lawDivisionValid_ensures(a: seq<int>, b: seq<int>)
   ensures (lawDivisionValid(a, b) == true)
 {
   if validAmount(a) && validAmount(b) && positiveAmount(b) {
@@ -729,7 +729,7 @@ lemma QuotientLimb(partial: seq<int>, divisor: seq<int>, digit: int, bits: seq<i
   }
 }
 
-lemma lawOrdinaryAmountsValid_ensures(a: Amount)
+lemma lawOrdinaryAmountsValid_ensures(a: seq<int>)
   ensures (lawOrdinaryAmountsValid(a) == true)
 {
   if validAmount(a) {
@@ -740,7 +740,7 @@ lemma lawOrdinaryAmountsValid_ensures(a: Amount)
   }
 }
 
-lemma lawPrivateAmountsValid_ensures(a: Amount)
+lemma lawPrivateAmountsValid_ensures(a: seq<int>)
   ensures (lawPrivateAmountsValid(a) == true)
 {
   if validAmount(a) {
@@ -1239,7 +1239,7 @@ lemma AmountValueSubtract(a: seq<int>, b: seq<int>)
   assert result.borrow * wa == 0;
 }
 
-lemma lawNumericOrderTotal_ensures(a: Amount, b: Amount)
+lemma lawNumericOrderTotal_ensures(a: seq<int>, b: seq<int>)
   ensures (lawNumericOrderTotal(a, b) == true)
 {
   if validAmount(a) && validAmount(b) {
@@ -1248,7 +1248,7 @@ lemma lawNumericOrderTotal_ensures(a: Amount, b: Amount)
   }
 }
 
-lemma lawNumericOrderTransitive_ensures(a: Amount, b: Amount, c: Amount)
+lemma lawNumericOrderTransitive_ensures(a: seq<int>, b: seq<int>, c: seq<int>)
   ensures (lawNumericOrderTransitive(a, b, c) == true)
 {
   if validAmount(a) && validAmount(b) && validAmount(c) {
@@ -1258,7 +1258,7 @@ lemma lawNumericOrderTransitive_ensures(a: Amount, b: Amount, c: Amount)
   }
 }
 
-lemma lawAddOrder_ensures(a: Amount, b: Amount, c: Amount)
+lemma lawAddOrder_ensures(a: seq<int>, b: seq<int>, c: seq<int>)
   ensures (lawAddOrder(a, b, c) == true)
 {
   if validAmount(a) && validAmount(b) && validAmount(c) {
@@ -1271,7 +1271,7 @@ lemma lawAddOrder_ensures(a: Amount, b: Amount, c: Amount)
   }
 }
 
-lemma lawAddMonotone_ensures(a: Amount, b: Amount)
+lemma lawAddMonotone_ensures(a: seq<int>, b: seq<int>)
   ensures (lawAddMonotone(a, b) == true)
 {
   if validAmount(a) && validAmount(b) {
@@ -1282,7 +1282,7 @@ lemma lawAddMonotone_ensures(a: Amount, b: Amount)
   }
 }
 
-lemma lawAddCongruence_ensures(a: Amount, b: Amount, c: Amount)
+lemma lawAddCongruence_ensures(a: seq<int>, b: seq<int>, c: seq<int>)
   ensures (lawAddCongruence(a, b, c) == true)
 {
   if validAmount(a) && validAmount(b) && validAmount(c) && equalAmounts(a,b) {
@@ -1292,7 +1292,7 @@ lemma lawAddCongruence_ensures(a: Amount, b: Amount, c: Amount)
   }
 }
 
-lemma lawAddAssociative_ensures(a: Amount, b: Amount, c: Amount)
+lemma lawAddAssociative_ensures(a: seq<int>, b: seq<int>, c: seq<int>)
   ensures (lawAddAssociative(a, b, c) == true)
 {
   if validAmount(a) && validAmount(b) && validAmount(c) {
@@ -1310,7 +1310,7 @@ lemma lawAddAssociative_ensures(a: Amount, b: Amount, c: Amount)
   }
 }
 
-lemma lawSubtractionReconstructs_ensures(a: Amount, b: Amount)
+lemma lawSubtractionReconstructs_ensures(a: seq<int>, b: seq<int>)
   ensures (lawSubtractionReconstructs(a, b) == true)
 {
   if validAmount(a) && validAmount(b) && compareAmounts(a,b) >= 0 {
@@ -1323,7 +1323,7 @@ lemma lawSubtractionReconstructs_ensures(a: Amount, b: Amount)
   }
 }
 
-lemma lawSubtractCongruence_ensures(a: Amount, b: Amount, c: Amount)
+lemma lawSubtractCongruence_ensures(a: seq<int>, b: seq<int>, c: seq<int>)
   ensures (lawSubtractCongruence(a, b, c) == true)
 {
   if validAmount(a) && validAmount(b) && validAmount(c) && equalAmounts(a,b) {
@@ -1346,7 +1346,7 @@ lemma lawSubtractCongruence_ensures(a: Amount, b: Amount, c: Amount)
   }
 }
 
-lemma lawSubtractionAtMost_ensures(a: Amount, b: Amount)
+lemma lawSubtractionAtMost_ensures(a: seq<int>, b: seq<int>)
   ensures (lawSubtractionAtMost(a, b) == true)
 {
   if validAmount(a) && validAmount(b) && compareAmounts(a,b) >= 0 {
@@ -1814,7 +1814,7 @@ lemma DivisionValue(a: seq<int>, b: seq<int>)
   ReverseAmountInvolution(result.quotient);
 }
 
-lemma lawDivisionRemainder_ensures(a: Amount, b: Amount)
+lemma lawDivisionRemainder_ensures(a: seq<int>, b: seq<int>)
   ensures (lawDivisionRemainder(a, b) == true)
 {
   if validAmount(a) && validAmount(b) && positiveAmount(b) {
@@ -1824,7 +1824,7 @@ lemma lawDivisionRemainder_ensures(a: Amount, b: Amount)
   }
 }
 
-lemma lawDivisionReconstructs_ensures(a: Amount, b: Amount)
+lemma lawDivisionReconstructs_ensures(a: seq<int>, b: seq<int>)
   ensures (lawDivisionReconstructs(a, b) == true)
 {
   if validAmount(a) && validAmount(b) && positiveAmount(b) {
@@ -1839,7 +1839,7 @@ lemma lawDivisionReconstructs_ensures(a: Amount, b: Amount)
     AmountValueOrder(addAmounts(product,result.remainder),a);
   }
 }
-lemma lawFullPrivateConservation_ensures(a: Amount)
+lemma lawFullPrivateConservation_ensures(a: seq<int>)
   ensures (lawFullPrivateConservation(a) == true)
 {
   if privateSplitPossible(a) {
@@ -1886,7 +1886,7 @@ lemma lawWithdrawalsChargeTheWithdrawalRate_ensures(scalarGross: int)
   FeeDivisorValues();
 }
 
-lemma lawFullOrdinaryConservation_ensures(a: Amount)
+lemma lawFullOrdinaryConservation_ensures(a: seq<int>)
   ensures (lawFullOrdinaryConservation(a) == true)
 {
   FeeDivisorValues();
@@ -1929,7 +1929,7 @@ lemma lawFullOrdinaryConservation_ensures(a: Amount)
     lawAddCommutative_ensures(fee,ordinaryNetAmount(a));
   }
 }
-lemma lawMultiplyCongruence_ensures(a: Amount, b: Amount, c: Amount)
+lemma lawMultiplyCongruence_ensures(a: seq<int>, b: seq<int>, c: seq<int>)
   ensures (lawMultiplyCongruence(a, b, c) == true)
 {
   if validAmount(a) && validAmount(b) && validAmount(c) && equalAmounts(a,b) {
@@ -1947,7 +1947,7 @@ lemma lawMultiplyCongruence_ensures(a: Amount, b: Amount, c: Amount)
   }
 }
 
-lemma lawMultiplyCommutative_ensures(a: Amount, b: Amount)
+lemma lawMultiplyCommutative_ensures(a: seq<int>, b: seq<int>)
   ensures (lawMultiplyCommutative(a, b) == true)
 {
   if validAmount(a) && validAmount(b) {
@@ -1959,7 +1959,7 @@ lemma lawMultiplyCommutative_ensures(a: Amount, b: Amount)
   }
 }
 
-lemma lawMultiplyAddition_ensures(a: Amount, b: Amount, c: Amount)
+lemma lawMultiplyAddition_ensures(a: seq<int>, b: seq<int>, c: seq<int>)
   ensures (lawMultiplyAddition(a, b, c) == true)
 {
   if validAmount(a) && validAmount(b) && validAmount(c) {
@@ -1980,7 +1980,7 @@ lemma lawMultiplyAddition_ensures(a: Amount, b: Amount, c: Amount)
   }
 }
 
-lemma lawMultiplyCancellation_ensures(a: Amount, b: Amount, c: Amount)
+lemma lawMultiplyCancellation_ensures(a: seq<int>, b: seq<int>, c: seq<int>)
   ensures (lawMultiplyCancellation(a, b, c) == true)
 {
   if validAmount(a) && validAmount(b) && validAmount(c) && positiveAmount(c) {
@@ -2001,7 +2001,7 @@ lemma lawMultiplyCancellation_ensures(a: Amount, b: Amount, c: Amount)
   }
 }
 
-lemma lawDivisionByOne_ensures(a: Amount)
+lemma lawDivisionByOne_ensures(a: seq<int>)
   ensures (lawDivisionByOne(a) == true)
 {
   if validAmount(a) {
@@ -2023,7 +2023,7 @@ lemma lawDivisionByOne_ensures(a: Amount)
   }
 }
 
-lemma lawMultiplyZero_ensures(a: Amount)
+lemma lawMultiplyZero_ensures(a: seq<int>)
   ensures (lawMultiplyZero(a) == true)
 {
   if validAmount(a) {
@@ -2039,7 +2039,7 @@ lemma lawMultiplyZero_ensures(a: Amount)
   }
 }
 
-lemma lawUnitGap_ensures(a: Amount, b: Amount)
+lemma lawUnitGap_ensures(a: seq<int>, b: seq<int>)
   ensures (lawUnitGap(a, b) == true)
 {
   if validAmount(a) && validAmount(b) && compareAmounts(a,b) < 0 {
@@ -2055,7 +2055,7 @@ lemma lawUnitGap_ensures(a: Amount, b: Amount)
   }
 }
 
-lemma lawLegacyFloorOneBelow_ensures(a: Amount)
+lemma lawLegacyFloorOneBelow_ensures(a: seq<int>)
   ensures (lawLegacyFloorOneBelow(a) == true)
 {
   assert historicalFeeDivisor == ordinaryFeeDivisor;
@@ -2150,7 +2150,7 @@ lemma SecurityFeeOnTopValue(a: seq<int>)
   }
 }
 
-lemma lawFullSecurityFeeOnTopRoundsUp_ensures(a: Amount)
+lemma lawFullSecurityFeeOnTopRoundsUp_ensures(a: seq<int>)
   ensures (lawFullSecurityFeeOnTopRoundsUp(a) == true)
 {
   if validAmount(a) {
@@ -2172,7 +2172,7 @@ lemma lawFullSecurityFeeOnTopRoundsUp_ensures(a: Amount)
   }
 }
 
-lemma lawFullSponsoredConservation_ensures(a: Amount)
+lemma lawFullSponsoredConservation_ensures(a: seq<int>)
   ensures (lawFullSponsoredConservation(a) == true)
 {
   if validAmount(a) {
@@ -2201,7 +2201,7 @@ lemma CeilingUnique(owed: int, f: int, g: int)
   }
 }
 
-lemma lawSponsoredSplitHolds_ensures(a: Amount)
+lemma lawSponsoredSplitHolds_ensures(a: seq<int>)
   ensures (lawSponsoredSplitHolds(a) == true)
 {
   if validAmount(a) && positiveAmount(a) {

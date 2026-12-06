@@ -1,13 +1,18 @@
 import { afterEach, describe, expect, it } from "@effect/vitest";
 import path from "node:path";
 import { loadConfig, ownerConfigFor, validateOwnerDir, type TargetLang } from "../../config.ts";
-import { createTempTracker, writeTestFiles } from "./_helpers.ts";
+import { createTempTracker, fixtureCitation, writeTestFiles } from "./_helpers.ts";
 import {
   allCodeExtensions,
   allIgnoreDirs,
   allTargets,
   detectOwnerLang,
+  ensureTargetsLoaded,
   getTarget,
+  hasTarget,
+  listTargets,
+  loadTarget,
+  REGISTERED_TARGET_LANGS,
   registerTarget,
   requireTarget,
   type TargetBackend,
@@ -377,11 +382,18 @@ describe("validateOwnerDir security and overlap checks", () => {
 });
 
 describe("target registry and detectOwnerLang", () => {
-  it("registers, retrieves, and enumerates target backends and extensions", () => {
+  it("registers, lazily loads, retrieves, and enumerates target backends and extensions", async () => {
+    expect(REGISTERED_TARGET_LANGS).toEqual(["vibelang", "ts", "rust", "python", "solidity", "solana", "swift", "kotlin"]);
+    expect(hasTarget("swift")).toBe(true);
+    expect(hasTarget("specs-only")).toBe(false);
+
+    await ensureTargetsLoaded(["swift", "kotlin"]);
     const prevSwift = requireTarget("swift");
     const kotlinBackend = requireTarget("kotlin");
     expect(prevSwift.id).toBe("swift");
     expect(kotlinBackend.id).toBe("kotlin");
+    expect(await loadTarget("swift")).toBe(prevSwift);
+    expect(await loadTarget("specs-only")).toBeUndefined();
 
     const stub: TargetBackend = {
       id: "swift",
@@ -399,6 +411,7 @@ describe("target registry and detectOwnerLang", () => {
       registerTarget(stub);
       expect(getTarget("swift")).toBe(stub);
       expect(requireTarget("swift")).toBe(stub);
+      expect(listTargets()).toContain(stub);
       expect(allTargets()).toContain(stub);
       expect(allTargets()).toContain(kotlinBackend);
       expect(allCodeExtensions().has(".swiftinterface")).toBe(true);
@@ -449,15 +462,15 @@ describe("polyglot workspace discovery, scanning, test paths, and citations", ()
       "spec/ml/index.md": "# ML\n",
       "spec/standalone/index.md": "# Standalone\n",
       "crates/api/Cargo.toml": '[package]\nname = "api"\n',
-      "crates/api/src/lib.rs": '// spec/api/index.md, "Rule"\n',
+      "crates/api/src/lib.rs": `// ${fixtureCitation("spec/api/index.md", "Rule")}\n`,
       "crates/api/target/debug/out.rs": "ignored\n",
       "crates/api/gen/lib.rs": "generated\n",
-      "contracts/src/Vault.sol": '// spec/vault/index.md, "Rule"\n',
+      "contracts/src/Vault.sol": `// ${fixtureCitation("spec/vault/index.md", "Rule")}\n`,
       "contracts/gen/IVault.sol": "generated\n",
       "contracts/cache/tmp.sol": "ignored\n",
       "contracts/broadcast/tx.sol": "ignored\n",
       "packages/ml/pyproject.toml": '[project]\nname = "ml"\n',
-      "packages/ml/src/app.py": '# spec/ml/index.md, "Rule"\n',
+      "packages/ml/src/app.py": `# ${fixtureCitation("spec/ml/index.md", "Rule")}\n`,
       "packages/ml/__pycache__/app.py": "ignored\n",
       "packages/ml/gen/app.py": "generated\n",
       "packages/standalone/Cargo.toml": '[package]\nname = "standalone"\n',
@@ -532,20 +545,20 @@ describe("polyglot workspace discovery, scanning, test paths, and citations", ()
       expect(isTestFile(nonTestPath)).toBe(false);
     }
 
-    expect(fileCitations("crates/api/src/lib.rs", '/// spec/api/order.md, "Orders never go negative"\npub fn ok() {}')).toEqual([
+    expect(fileCitations("crates/api/src/lib.rs", `/// ${fixtureCitation("spec/api/order.md", "Orders never go negative")}\npub fn ok() {}`)).toEqual([
       { at: "crates/api/src/lib.rs:1", spec: "spec/api/order.md", heading: "Orders never go negative" },
     ]);
-    expect(fileCitations("services/ml/app.py", '# spec/ml/index.md, "Score stays bounded"\n"""spec/ml/index.md, "Story: Score" """')).toEqual([
+    expect(fileCitations("services/ml/app.py", `# ${fixtureCitation("spec/ml/index.md", "Score stays bounded")}\n"""${fixtureCitation("spec/ml/index.md", "Story: Score")} """`)).toEqual([
       { at: "services/ml/app.py:1", spec: "spec/ml/index.md", heading: "Score stays bounded" },
       { at: "services/ml/app.py:2", spec: "spec/ml/index.md", heading: "Story: Score" },
     ]);
-    expect(fileCitations("contracts/src/Vault.sol", '/* spec/vault/index.md, "Withdraw requires balance" */')).toEqual([
+    expect(fileCitations("contracts/src/Vault.sol", `/* ${fixtureCitation("spec/vault/index.md", "Withdraw requires balance")} */`)).toEqual([
       { at: "contracts/src/Vault.sol:1", spec: "spec/vault/index.md", heading: "Withdraw requires balance" },
     ]);
-    expect(fileCitations("ios/Sources/App.swift", '// spec/ios/index.md, "Sync resumes offline"')).toEqual([
+    expect(fileCitations("ios/Sources/App.swift", `// ${fixtureCitation("spec/ios/index.md", "Sync resumes offline")}`)).toEqual([
       { at: "ios/Sources/App.swift:1", spec: "spec/ios/index.md", heading: "Sync resumes offline" },
     ]);
-    expect(fileCitations("android/src/main/App.kt", '// spec/android/index.md, "Backstack stays valid"')).toEqual([
+    expect(fileCitations("android/src/main/App.kt", `// ${fixtureCitation("spec/android/index.md", "Backstack stays valid")}`)).toEqual([
       { at: "android/src/main/App.kt:1", spec: "spec/android/index.md", heading: "Backstack stays valid" },
     ]);
   });

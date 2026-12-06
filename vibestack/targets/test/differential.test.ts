@@ -11,7 +11,10 @@ import type { Model } from "../../gen.ts";
 import { rustCrateName } from "../../gen/rust.ts";
 import type { Json } from "../../gen/types.ts";
 import { readSpecs, type Spec } from "../../parse.ts";
-import { allTargets, getTarget, pythonTarget, requireTarget, rustTarget, tsTarget, vibelangTarget } from "../index.ts";
+import { allTargets, ensureTargetsLoaded, getTarget, requireTarget } from "../index.ts";
+import { pythonTarget } from "../python.ts";
+import { rustTarget } from "../rust.ts";
+import { tsTarget, vibelangTarget } from "../ts.ts";
 import {
   canonicalWireJson,
   compileSpecsWithQuint,
@@ -572,18 +575,19 @@ function buildFuzzSpec(count: number, seed: number): { md: string; exprs: Genera
 }
 
 describe("TargetBackend registry registration", () => {
-  it("registers rustTarget and pythonTarget alongside vibelangTarget and tsTarget", () => {
-    expect(getTarget("vibelang")).toBe(vibelangTarget);
-    expect(getTarget("ts")).toBe(tsTarget);
-    expect(getTarget("rust")).toBe(rustTarget);
-    expect(getTarget("python")).toBe(pythonTarget);
+  it("registers rustTarget and pythonTarget alongside vibelangTarget and tsTarget", async () => {
+    const expected = [
+      ["vibelang", vibelangTarget],
+      ["ts", tsTarget],
+      ["rust", rustTarget],
+      ["python", pythonTarget],
+    ] as const;
+    await ensureTargetsLoaded(expected.map(([id]) => id));
+    for (const [id, target] of expected) expect(getTarget(id)).toBe(target);
     expect(requireTarget("rust")).toBe(rustTarget);
     expect(requireTarget("python")).toBe(pythonTarget);
     const ids = allTargets().map((t) => t.id);
-    expect(ids).toContain("vibelang");
-    expect(ids).toContain("ts");
-    expect(ids).toContain("rust");
-    expect(ids).toContain("python");
+    for (const [id] of expected) expect(ids).toContain(id);
   });
 });
 

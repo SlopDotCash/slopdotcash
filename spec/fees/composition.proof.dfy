@@ -99,12 +99,12 @@ lemma OutputForMember(xs: seq<Output>, id: int)
 }
 
 lemma EntryForMember(xs: seq<FeeEntry>, feeReceipt: int)
-  ensures var r := Std.Collections.Seq.FoldLeft((found: FeeEntry, e: FeeEntry) => (if (e.receipt == feeReceipt) then e else found), FeeEntry(typed0_fees__composition(FeeSource.PayoutFee), 0, 0, false, 0, 0, 0), xs);
+  ensures var r := Std.Collections.Seq.FoldLeft((found: FeeEntry, e: FeeEntry) => (if (e.receipt == feeReceipt) then e else found), FeeEntry(FeeSource.PayoutFee, 0, 0, false, 0, 0, 0), xs);
     r.receipt > 0 ==> r in xs && r.receipt == feeReceipt
   decreases |xs|
 {
   var f := (found: FeeEntry, e: FeeEntry) => (if (e.receipt == feeReceipt) then e else found);
-  var z := FeeEntry(typed0_fees__composition(FeeSource.PayoutFee), 0, 0, false, 0, 0, 0);
+  var z := FeeEntry(FeeSource.PayoutFee, 0, 0, false, 0, 0, 0);
   if |xs| > 0 {
     var init := xs[..|xs| - 1];
     var last := xs[|xs| - 1];

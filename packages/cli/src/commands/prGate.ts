@@ -79,7 +79,12 @@ function workspaceGlobs(rootDir: string): readonly string[] {
 function checkScript(dir: string): string | undefined {
   const file = path.join(dir, "package.json");
   if (!fs.existsSync(file)) return undefined;
-  const parsed: unknown = JSON.parse(fs.readFileSync(file, "utf8"));
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    return undefined;
+  }
   if (typeof parsed !== "object" || parsed === null || !("scripts" in parsed)) return undefined;
   const scripts: unknown = parsed.scripts;
   if (typeof scripts !== "object" || scripts === null || !("check" in scripts)) return undefined;
@@ -202,9 +207,13 @@ export const prGateCommand = defineCommand({
     base: { kind: "string", description: "Commit to compare with; defaults to the merge-base with origin/develop" },
   },
   run: ({ flags }, ctx) => {
+    if (flags.base !== undefined && flags.base.trim() === "") {
+      return { ok: false, exitCode: 2, message: "--base must not be empty. Pass a commit, tag or branch, or omit it to compare with the merge-base with origin/develop." };
+    }
+    const requested = flags.base?.trim();
     let base: string;
     try {
-      base = git(ctx.rootDir, ["rev-parse", "--verify", `${flags.base ?? git(ctx.rootDir, ["merge-base", "HEAD", "origin/develop"]).trim()}^{commit}`]).trim();
+      base = git(ctx.rootDir, ["rev-parse", "--verify", `${requested ?? git(ctx.rootDir, ["merge-base", "HEAD", "origin/develop"]).trim()}^{commit}`]).trim();
     } catch (error: unknown) {
       return { ok: false, exitCode: 2, message: `cannot resolve the base: ${error instanceof Error ? error.message : String(error)}` };
     }
