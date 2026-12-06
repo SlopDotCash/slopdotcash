@@ -97,13 +97,15 @@ export effect function verifiedNativeDistinctCarrier(request: NativeDistinctCarr
     }
     return undefined
   }
-  if (pull.base.sha !== firstParentSha || officialMerges.some(({ acceptedSha }) => acceptedSha === null)) {
+  const rebased = pull.base.sha !== firstParentSha
+  if (rebased !== (request.requireCanceledOrdinaryPrefix === true) || officialMerges.some(({ acceptedSha }) => acceptedSha === null)) {
     throw new CarrierLineProofUnavailable({ reason: "Distinct carrier first-parent census is incomplete" })
   }
   const earlier = [...request.earlierPositive.sources, ...request.earlierPositive.laterCandidates].filter(({ mergedAt }) => mergedAt <= carrier.carrier.mergedAt)
-  const proof = try acquire(repository, [...new Set([...nativeScope, ...earlier.map(({ acceptedSha }) => acceptedSha)])],
+  const proof = try acquire(repository, [...new Set([...nativeScope, pull.base.sha, ...earlier.map(({ acceptedSha }) => acceptedSha)])],
     (directory) => verifyDistinctCarrier(directory, {
       target: carrier, earlierPositive: request.earlierPositive,
+      submittedBaseSha: pull.base.sha,
       officialMerges: officialMerges.flatMap((row) => row.acceptedSha === null ? [] : [{ ...row, acceptedSha: row.acceptedSha }]),
       history: { baseSha: firstParentSha, headSha: pull.head.sha, commitCount: pull.commits,
         commits: commits.map(({ sha, parents, author }) => ({ sha, parents: parents.map((parent) => parent.sha),
