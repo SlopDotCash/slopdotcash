@@ -20,7 +20,7 @@ import { PaymentRpc } from "../vault/rpc.vibe"
 import { type KeeperScope, type SendContext, reasonOf } from "./attempts.vibe"
 import { reconcileGas, reconcileSolanaGas } from "./budget.vibe"
 import { type EvmKeeperConfig, type KeeperConfig, KeeperConfigInvalid, chainOfId, modeLabel } from "./config.vibe"
-import { DEPLOYMENT_MISSING, type KeeperResult, PROJECT_MISSING, causeLabel, classifyFailure, hasFailures, stageLabel } from "./diagnostics.vibe"
+import { DEPLOYMENT_MISSING, type KeeperResult, PROJECT_MISSING, causeLabel, classifyFailure, hasFailures, stageLabel, logReceiptTransportFailure } from "./diagnostics.vibe"
 import type { KeeperCore } from "./lifecycle.vibe"
 import { type Authorization, evmMonths, serveMonths } from "./monthly.vibe"
 import { type PayOutcome, readPermissionlessPayment, submitPermissionlessPayment } from "./pay.vibe"
@@ -116,6 +116,7 @@ function keeperIndexer(target: PaymentDeployment, scope: string, scan: ScanMachi
       }
       return indexed catch effect (error) => {
         try orDie(scan.send({ type: "recordFailure", classifiedError: classify(error) }))
+        if (target.family === "evm") try logReceiptTransportFailure(error)
         throw new IndexUnavailable({ reason: reasonOf(error) })
       }
     }, services), (error) => error instanceof IndexUnavailable ? error : new IndexUnavailable({ reason: reasonOf(error) })),

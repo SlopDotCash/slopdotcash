@@ -9,7 +9,7 @@ import { readTrustedSlopOctoberReplay } from "@repo/points/corrections"
 import { type SlopOctoberArchiveScope, type SlopOctoberAssessmentCounts, checkedSnapshot, currentPointsBatch, publishedOctoberWeights, repositoryRegistry, slopOctoberCensus, slopOctoberEvidence } from "@repo/points/live"
 import { Registry, Restrictions } from "@repo/ports/backend"
 import { EnforcementRowsLive } from "@repo/security/live"
-import { holdsAll, verifyCurrentOwner } from "../closeout/run.vibe"
+import { checkCurrentOwner, holdsAll, verifyCurrentOwner } from "../closeout/run.vibe"
 import { configuredEnforcementPorts } from "../jobs/services.vibe"
 import { type MonthlyManifest, manifestOf } from "../monthly/store.vibe"
 import { bindOctoberArchive } from "../october/archiveEvidence.ts"
@@ -73,6 +73,13 @@ effect function eligibleAccounts(manifest: MonthlyManifest, actors: Iterable<str
 
 export effect function octoberRewards<E>(args: ReadonlyArray<string>, seams: OctoberSeams<E>) {
   let stage = "trusted invocation"
+  effect function firstReviewOwner(manifest: string, reviewerGithubId: string) {
+    checkCurrentOwner(manifest, reviewerGithubId) catch effect (error) => {
+      const diagnostic = error.status === undefined ? error.check : `${error.check}, HTTP ${error.status}`
+      stage = `${stage} (${diagnostic})`
+      throw error
+    }
+  }
   const run = effect {
     const [registryPath, operation, expectedPoints, output, ...rest] = args
     const capture = operation === "capture"
@@ -122,7 +129,8 @@ export effect function octoberRewards<E>(args: ReadonlyArray<string>, seams: Oct
 
       stage = "current project owner authority"
       const reviewerGithubId = reviewed?.packet.reviewerGithubId ?? (try environment("GITHUB_ACTOR_ID"))
-      try verifyCurrentOwner(row.manifest, reviewerGithubId)
+      if (capture) try firstReviewOwner(row.manifest, reviewerGithubId)
+      else try verifyCurrentOwner(row.manifest, reviewerGithubId)
       const now = try isoNow()
       if (reviewed === undefined) {
         stage = "current public Points and private first-review eligibility"
@@ -137,7 +145,7 @@ export effect function octoberRewards<E>(args: ReadonlyArray<string>, seams: Oct
         const { eligible, guards } = try eligibleAccounts(manifest, weights.weights.keys())
         const scope = { id: projectId, period: octoberPeriod, revision: row.revision, manifestSha256: row.manifest_sha256, pointsBatch: expectedPoints, enforcementGeneration } as const
         stage = "first-review history and exact production state"
-        try verifyCurrentOwner(row.manifest, reviewerGithubId)
+        try firstReviewOwner(row.manifest, reviewerGithubId)
         if (!(try octoberFirstReviewCurrent(scope, row.manifest, guards))) throw new OctoberStopped({ message: "The October first review fails a live guard." })
         try currentMain(seams.checkout, source)
         const recipients = [...weights.weights].sort(([left], [right]) => left.localeCompare(right, "en"))

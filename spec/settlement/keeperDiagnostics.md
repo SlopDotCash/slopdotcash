@@ -51,6 +51,30 @@ pure def lawTypedUnavailableIsNotGenericRpcError(row: DiagnosticResult): bool =
     implies diagnosticKey(row).cause == RpcUnavailable
 ```
 
+### A failed EVM receipt read emits only an allowed method and status
+
+When an EVM keeper's receipt verifier returns a typed transport failure, its
+operator log reports the method only if it is one of the receipt reads below.
+It reports the non-success HTTP status when available. Otherwise it reports
+a generic transport failure. This observation adds no RPC call and does not
+change receipt acceptance, cursor progress or the scheduled failure result.
+
+```quint
+type ReceiptTransportObservation = { method: str, status: int }
+pure val receiptTransportMethods = Set("eth_chainId", "eth_getTransactionReceipt", "eth_getBlockByNumber",
+  "eth_getCode", "eth_getStorageAt", "eth_call")
+pure def failedHttpStatus(status: int): bool =
+  status >= 100 and status <= 599 and (status < 200 or status >= 300)
+pure def receiptTransportObservation(method: str, status: int): List[ReceiptTransportObservation] =
+  if (receiptTransportMethods.contains(method)) List({ method: method, status: if (failedHttpStatus(status)) status else 0 })
+  else List()
+pure def lawReceiptTransportObservationIsBounded(method: str, status: int): bool =
+  receiptTransportObservation(method, status).length() <= 1 and
+    receiptTransportObservation(method, status).every(observation =>
+      receiptTransportMethods.contains(observation.method) and
+      (observation.status == 0 or failedHttpStatus(observation.status)))
+```
+
 ### Failed results aggregate into positive counts with no output for healthy work
 
 Identical projected labels produce one group. Every group counts exactly its

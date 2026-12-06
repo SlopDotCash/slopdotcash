@@ -2,15 +2,23 @@
 import { boundedBytes } from "@repo/platform/browser"
 import { isoAt } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
-import { type Answer, type Exchange, defaultLimitBytes, exchanged, githubApi, githubFailureStatus, githubJson, manualRedirects, parsed } from "@repo/platform/github"
+import { type Answer, type Exchange, type GitHubFailure, defaultLimitBytes, exchanged, githubApi, githubFailureStatus, githubJson, manualRedirects, parsed } from "@repo/platform/github"
 import { GitHubApp, githubApp } from "@repo/platform/github/app"
 import { type Event, type MintOutcome, type QuotaReading, type QuotaWitness, initial, machineOver } from "../../gen/operations__slopbotQuotaWitness.effect.vibe"
 
 type QuotaProviderStep = "App authentication" | "App installation lookup" | "App token mint" | "quota reading" | "token revocation"
+type QuotaRead = "rate_limit" | "installation-repositories" | "reviewed-commit" | "repository-metadata" | "graphql"
+type QuotaReadFailureClass = "not-found" | "refused" | "rate-limited" | "unavailable" | "malformed"
+
+interface QuotaReadFailure {
+  readonly operation: QuotaRead
+  readonly classification: QuotaReadFailureClass
+}
 
 interface QuotaProviderDiagnostic {
   readonly step: QuotaProviderStep
   readonly status?: number
+  readonly read?: QuotaReadFailure
 }
 
 interface QuotaDiagnostics {
@@ -18,7 +26,7 @@ interface QuotaDiagnostics {
   cleanupFailure?: QuotaProviderDiagnostic
 }
 
-type RecordProviderFailure = (step: QuotaProviderStep, status?: number) => void
+type RecordProviderFailure = (step: QuotaProviderStep, status?: number, read?: QuotaReadFailure) => void
 
 export error QuotaWitnessRefused { phase: string; failure?: QuotaProviderDiagnostic; cleanupFailure?: QuotaProviderDiagnostic }
 
@@ -84,6 +92,13 @@ const minimumLifetimeMillis = 60_000
 const commitLimitBytes = 8 * 1024 * 1024
 const metadataOnly: Readonly<Record<string, string>> = { metadata: "read" }
 const metadataContents: Readonly<Record<string, string>> = { metadata: "read", contents: "read" }
+const quotaReadFailureClass = {
+  NotFound: "not-found",
+  GitHubRefused: "refused",
+  RateLimited: "rate-limited",
+  GitHubUnavailable: "unavailable",
+  GitHubMalformed: "malformed",
+} satisfies Record<GitHubFailure["_tag"], QuotaReadFailureClass>
 const unread: QuotaReading = { pageCount: 0, totalCount: 0, matched: false, coreResource: false, limitSame: false, resetDelta: 0, usedDelta: 0, remainingDelta: 0, graphqlValid: false, resetsFuture: false }
 
 function objectOf(value: unknown): Readonly<Record<string, unknown>> | undefined {
@@ -208,12 +223,16 @@ effect function minted(exchange: Exchange, jwt: Redacted.Redacted<string>, repos
   return { outcome, installationId, token: Redacted.make(token), expiresAt }
 }
 
-effect function graphFacts(answer: Answer, repository: Registered) {
+effect function graphFacts(answer: Answer, repository: Registered, record: RecordProviderFailure) {
   const body = try json(answer, "/graphql")
+  const errors = body?.errors
+  if (Array.isArray(errors) && errors.some((problem: unknown) => objectOf(problem)?.type === "RATE_LIMITED")) {
+    record("quota reading", answer.status, { operation: "graphql", classification: "rate-limited" })
+    return undefined
+  }
   const data = objectOf(body?.data)
   const node = objectOf(data?.repository)
   const limits = objectOf(data?.rateLimit)
-  const errors = body?.errors
   const cost = limits?.cost
   const limit = limits?.limit
   const remaining = limits?.remaining
@@ -224,29 +243,38 @@ effect function graphFacts(answer: Answer, repository: Registered) {
   return { cost, limit, remaining, resetAt } satisfies Graph
 }
 
-effect function reading(exchange: Exchange, token: Redacted.Redacted<string>, repository: Registered, commit: string | undefined) {
+effect function reading(exchange: Exchange, token: Redacted.Redacted<string>, repository: Registered, commit: string | undefined, record: RecordProviderFailure) {
+  effect function observe<A>(operation: QuotaRead, call: A!GitHubFailure): A!GitHubFailure {
+    return call catch effect (error) => {
+      record("quota reading", githubFailureStatus(error), { operation, classification: quotaReadFailureClass[error._tag] })
+      throw error
+    }
+  }
   const get = (path: string, limitBytes: number = defaultLimitBytes) => exchanged(exchange, { method: "GET", url: `${githubApi}${path}`, accept: githubJson, bearer: token, followRenamed: false }, limitBytes)
   const matches = (value: unknown) => {
     const listed = objectOf(value)
     return listed?.id === repository.repositoryId && listed.node_id === repository.nodeId && listed.private === false && sameName(listed.full_name, repository.path)
   }
-  const limits = try json(try get("/rate_limit"), "/rate_limit")
+  const limits = try observe("rate_limit", effect { return try json(try get("/rate_limit"), "/rate_limit") })
   const core = budget(objectOf(limits?.resources)?.core)
-  const page = try json(try get(pageOnePath), pageOnePath)
+  const page = try observe("installation-repositories", effect { return try json(try get(pageOnePath), pageOnePath) })
   const repositories = page?.repositories
   const listed: ReadonlyArray<unknown> = Array.isArray(repositories) ? repositories : []
   const total = page?.total_count
   const totalCount = count(total) ? total : 0
   const commitPath = commit === undefined ? undefined : `/repos/${repository.path}/commits/${commit}?per_page=100&page=1`
-  const commitAnswer = commitPath === undefined ? undefined : try get(commitPath, commitLimitBytes)
+  const commitAnswer = commitPath === undefined ? undefined : try observe("reviewed-commit", get(commitPath, commitLimitBytes))
   const repositoryPath = `/repos/${repository.path}`
-  const repositoryAnswer = try get(repositoryPath)
+  const repositoryAnswer = try observe("repository-metadata", get(repositoryPath))
   const probe = coreWindow(repositoryAnswer)
-  const read = try json(repositoryAnswer, repositoryPath)
+  const read = try observe("repository-metadata", json(repositoryAnswer, repositoryPath))
   const [owner, name] = repository.path.split("/")
-  const graph = try graphFacts(try exchanged(exchange, { method: "POST", url: `${githubApi}/graphql`, accept: githubJson, bearer: token, json: { query, variables: { owner, name } } }, defaultLimitBytes), repository)
+  const graph = try observe("graphql", effect {
+    const answer = try exchanged(exchange, { method: "POST", url: `${githubApi}/graphql`, accept: githubJson, bearer: token, json: { query, variables: { owner, name } } }, defaultLimitBytes)
+    return try graphFacts(answer, repository, record)
+  })
   const checkedAt = try Clock.currentTimeMillis
-  const commitBody = commitAnswer === undefined || commitPath === undefined ? undefined : try json(commitAnswer, commitPath)
+  const commitBody = commitAnswer === undefined || commitPath === undefined ? undefined : try observe("reviewed-commit", json(commitAnswer, commitPath))
   const commitWindow = commitAnswer === undefined ? undefined : coreWindow(commitAnswer)
   const files = commitBody?.files
   const exactCommit = commit !== undefined && commitAnswer?.status === 200 && commitBody?.sha === commit && Array.isArray(files) && files.length <= 100
@@ -312,8 +340,12 @@ export effect function witnessQuota(witness: Witness) {
     const app = try GitHubApp
     const exchange: Exchange = { client: manualRedirects(try HttpClient.HttpClient), authority: githubApi, userAgent, timeoutMs: requestMillis }
     const diagnostics: QuotaDiagnostics = {}
-    const record: RecordProviderFailure = (step, status) => {
-      const diagnostic = status !== undefined && Number.isInteger(status) && status >= 100 && status <= 599 ? { step, status } : { step }
+    const record: RecordProviderFailure = (step, status, read) => {
+      const diagnostic = {
+        step,
+        ...(status !== undefined && Number.isInteger(status) && status >= 100 && status <= 599 ? { status } : {}),
+        ...(read === undefined ? {} : { read }),
+      }
       if (step === "token revocation") diagnostics.cleanupFailure = diagnostic
       else diagnostics.failure ??= diagnostic
     }
@@ -323,7 +355,7 @@ export effect function witnessQuota(witness: Witness) {
     if (issued.phase === "Cleaning") throw refusal(try cleaned(witness, exchange, mint.token, record), diagnostics)
     if (issued.phase !== "Reading" || mint.token === undefined || mint.expiresAt === undefined) throw refusal(issued, diagnostics)
     const failed: Observed = { reading: unread, exactCommit: false, checkedAt: 0, pageCount: 0, totalCount: 0 }
-    const observed = reading(exchange, mint.token, repository, commit) catch (error) => {
+    const observed = reading(exchange, mint.token, repository, commit, record) catch (error) => {
       record("quota reading", githubFailureStatus(error))
       return failed
     }
