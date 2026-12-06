@@ -44,4 +44,82 @@ contract PrizeFinalFixesTest is PrizeBindingBase {
         }
         assert(vault.cancelCount(ALICE) == 0);
     }
+
+    event BindingVoided(uint64 indexed actorId, uint64 version);
+
+    function freezeVoidRotateUnfreeze(uint64 actor) internal {
+        vm.prank(registrar);
+        factory.freeze();
+        vm.prank(registrar);
+        vault.voidBinding(actor);
+        vm.prank(registrar);
+        factory.proposeIdentityAuthority(address(0xA2));
+        vm.warp(block.timestamp + 7 days);
+        factory.executeIdentityAuthorityRotation();
+        vm.prank(registrar);
+        factory.unfreeze();
+        authority = address(0xA2);
+    }
+
+    // I-2 (a): a first binding planted by a stolen identity key is voided during the freeze and never pays.
+    function test_voidBinding_plantedFirstBindingNeverPays() public {
+        uint64 evil = bindTo(ALICE, EVIL_KEY);
+        freezeVoidRotateUnfreeze(ALICE);
+        bytes32 id = commitAward(keccak256("legit"), ALICE, 500e6);
+        vm.warp(block.timestamp + BINDING_DELAY);
+        (, uint64 ver) = vault.payableBinding(ALICE);
+        assert(ver == 0);
+        vm.expectRevert(PrizeVault.InvalidBinding.selector);
+        vault.pay(id, evil);
+        uint64 honest = bindAs(ALICE);
+        vm.warp(block.timestamp + vault.REBIND_DELAY());
+        vault.pay(id, honest);
+        assert(usdc.balanceOf(wallet()) == 490e6 && usdc.balanceOf(vm.addr(EVIL_KEY)) == 0);
+    }
+
+    // I-2 (b): a replacement queued before the freeze is voided with the binding it replaced; the actor binds again.
+    function test_voidBinding_pendingReplacementQueuedBeforeFreezeNeverPays() public {
+        bindAs(ALICE);
+        bytes32 id = commitAward(keccak256("legit"), ALICE, 500e6);
+        uint64 evil = bindTo(ALICE, EVIL_KEY);
+        freezeVoidRotateUnfreeze(ALICE);
+        vm.expectRevert(PrizeVault.InvalidBinding.selector);
+        vault.pay(id, evil);
+        (, uint64 ver) = vault.payableBinding(ALICE);
+        assert(ver == 0);
+        (,, uint128 fee,,, bool paid) = vault.awards(id);
+        assert(!paid && fee == 10e6 && vault.reservedPrincipal() == 490e6);
+        uint64 honest = bindAs(ALICE);
+        vm.warp(block.timestamp + vault.REBIND_DELAY());
+        vault.pay(id, honest);
+        assert(usdc.balanceOf(wallet()) == 490e6 && usdc.balanceOf(vm.addr(EVIL_KEY)) == 0);
+    }
+
+    function test_voidBinding_onlyRegistrarOnlyFrozenOnlyWhenSomethingIsBound() public {
+        uint64 v = bindAs(ALICE);
+        vm.prank(registrar);
+        vm.expectRevert(PrizeVault.InvalidInput.selector);
+        vault.voidBinding(ALICE);
+        vm.prank(registrar);
+        factory.freeze();
+        vm.prank(sponsor);
+        vm.expectRevert(PrizeVault.Unauthorized.selector);
+        vault.voidBinding(ALICE);
+        vm.prank(authority);
+        vm.expectRevert(PrizeVault.Unauthorized.selector);
+        vault.voidBinding(ALICE);
+        vm.prank(registrar);
+        vm.expectRevert(PrizeVault.InvalidInput.selector);
+        vault.voidBinding(ALICE + 1);
+        vm.expectEmit(true, false, false, true, address(vault));
+        emit BindingVoided(ALICE, v);
+        vm.prank(registrar);
+        vault.voidBinding(ALICE);
+        vm.prank(registrar);
+        vm.expectRevert(PrizeVault.InvalidInput.selector);
+        vault.voidBinding(ALICE);
+        vm.prank(sponsor);
+        vm.expectRevert(PrizeVault.InvalidBinding.selector);
+        vault.cancelBinding(ALICE, v);
+    }
 }

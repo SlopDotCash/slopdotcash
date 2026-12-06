@@ -97,6 +97,7 @@ contract PrizeVault {
         uint64 indexed actorId, address indexed destination, uint64 version, bytes32 claimDigest, uint64 activatesAt
     );
     event BindingCancelled(uint64 indexed actorId, uint64 version);
+    event BindingVoided(uint64 indexed actorId, uint64 version);
     event SplitProposed(uint32 round, bytes32 root, uint128 total, uint32 count);
     event SplitObjectionRecorded(uint32 round);
     event SplitChunkCommitted(uint32 round, uint8 index);
@@ -366,6 +367,22 @@ contract PrizeVault {
         if (factory.pendingIdentityAuthority() != address(0)) return;
         if (cancelCount[actorId] >= MAX_CANCELS_BETWEEN_PAYMENTS) revert CancelLimit();
         cancelCount[actorId] += 1;
+    }
+
+    /// @notice While the factory is frozen, its registrar voids an actor's latest binding, active or waiting, and the
+    /// binding in force before it, so nothing is payable to the actor. Awards stay committed and unpaid. Once unfrozen
+    /// the actor binds again; that binding is a replacement and activates REBIND_DELAY later. For bindings a stolen
+    /// identity key wrote.
+    function voidBinding(uint64 actorId) external {
+        if (msg.sender != factory.registrar()) revert Unauthorized();
+        Binding storage binding = bindings[actorId];
+        if (!factory.frozen() || binding.version == 0 || (binding.cancelled && priorBindings[actorId].version == 0)) {
+            revert InvalidInput();
+        }
+        binding.cancelled = true;
+        binding.activatesAt = uint64(block.timestamp);
+        delete priorBindings[actorId];
+        emit BindingVoided(actorId, binding.version);
     }
 
     /// @notice The binding a payment to this actor would use now: the latest binding once active and
