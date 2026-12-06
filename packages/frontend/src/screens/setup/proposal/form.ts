@@ -238,12 +238,12 @@ export function fundingOf(proposal: Proposal): FundingChoice {
   };
 }
 
-/** The owner's honor-system promise as published: only a chosen promise on a monthly pool. @throws {never} */
+/** @throws {never} */
 export function honorSystemOf(proposal: Proposal): boolean {
   return honorSystemKept(proposal.fundingMode === "monthly", proposal.honorSystem === "true");
 }
 
-/** The closure consent, submission fee, wanted issues and report deposit the new listing publishes; a bounty-only listing takes no contributions. @throws {never} */
+/** @throws {never} */
 export function listingChoicesOf(proposal: Proposal): ListingChoices {
   return publishedChoices(proposal.fundingMode === "bounty", {
     closureConsent: proposal.automaticClosure === "true",

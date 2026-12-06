@@ -9,7 +9,6 @@ export type DepositEndShown = { readonly status: "loading" } | { readonly status
 
 export type DepositLineViewProps = {
   status: ReportDepositStatus;
-  /** The public record's answer for an ended deposit: the transaction that ended it, once read. */
   end: DepositEndShown;
 };
 
@@ -19,7 +18,6 @@ function ended(status: ReportDepositStatus): boolean {
   return status.state === "refunded" || status.state === "kept";
 }
 
-/** The reporter's deposit line: needed with the pay page, then recorded, then how it ended with the transaction that did it. */
 export function DepositLineView({ status, end }: DepositLineViewProps) {
   const text = reportDepositStatusText(status);
   if (status.state === "needed")
@@ -65,7 +63,6 @@ function EndedDeposit({ section, status, caseId }: { section: ProgramRuntime; st
   return <DepositLineView status={status} end={end} />;
 }
 
-/** The deposit line of one report; an ended deposit reads its public record once, without cache. */
 export function DepositLine({ section, status }: { section: ProgramRuntime; status: ReportDepositStatus }) {
   const caseId = status.payPath === null ? null : reportDepositPathCase(status.payPath);
   if (ended(status) && caseId !== null) return <EndedDeposit section={section} status={status} caseId={caseId} />;

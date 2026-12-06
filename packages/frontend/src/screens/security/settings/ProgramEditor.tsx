@@ -31,7 +31,6 @@ export type Publish = (manifest: Readonly<Record<string, unknown>>, bountyAmount
 export type ProgramEditorProps = {
   project: EditorProject;
   actor: { readonly githubId: string; readonly githubLogin: string };
-  /** Publishes the manifest with the new terms at the editor's revision, with the whole-unit award while the terms name an asset; answers why it was refused, or null once published. */
   onPublish: Publish;
 };
 
@@ -122,7 +121,6 @@ function openGroups(event: FormEvent) {
   }
 }
 
-/** The owner's public bounty terms: edited, reviewed, then published as a new revision against the current one. */
 export function ProgramEditor({ project, actor, onPublish }: ProgramEditorProps) {
   const [form, setForm] = useState<EditorForm>(() => initialForm(project));
   const [reviewing, setReviewing] = useState(false);

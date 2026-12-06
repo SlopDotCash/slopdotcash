@@ -43,7 +43,6 @@ function projectOf(route: Route, boot: RegistryBoot): RegistryProject | undefine
 const filled = (pattern: string, segments: Readonly<Record<string, string>>) =>
   pattern.replace(/:(\w+)/gu, (_, key: string) => encodeURIComponent(segments[key] ?? ""));
 
-/** The head of `route`, or undefined while a project route waits for the registry that names its project. */
 export function documentHead(route: Route, boot: RegistryBoot | undefined): DocumentHead | undefined {
   const record = route.kind === "Profile" ? { name: route.login, segments: { login: route.login } }
     : !recordKind(route.kind) ? undefined : boot === undefined ? null : projectRecord(route, projectOf(route, boot));
@@ -55,5 +54,4 @@ export function documentHead(route: Route, boot: RegistryBoot | undefined): Docu
   };
 }
 
-/** The domain the wordmark names: slop.tech where the page was served from it, slop.cash everywhere else. */
 export const domainOf = (hostname: string) => (publicDomain(hostname.toLowerCase().replace(/\.$/u, "")) === "SlopTech" ? "slop.tech" : "slop.cash");

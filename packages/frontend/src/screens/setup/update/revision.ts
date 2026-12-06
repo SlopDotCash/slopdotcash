@@ -168,7 +168,7 @@ function exactEntry(item: unknown): boolean {
   return isJson(item) && isJson(item.entry) && Object.keys(item.entry).sort().join(",") === addedKeys;
 }
 
-/** The repositories added in this edit, from the saved draft: anything that is not exactly an added entry drops the whole list. @throws {never} */
+/** @throws {never} */
 export function pendingRepositories(text: string): ReadonlyArray<PendingRepository> {
   if (text === "") return [];
   const value = parsed(text);
@@ -187,7 +187,7 @@ export function listedNames(manifest: ManagedManifest, added: ReadonlyArray<Pend
   return [...manifest.repositories.flatMap((entry) => [entry.id, ...(entry.aliases ?? [])]), ...added.map(({ entry }) => entry.id)].map((name) => name.toLowerCase());
 }
 
-/** Why a looked-up repository cannot be added, or undefined. @throws {never} */
+/** @throws {never} */
 export function additionRefusal(facts: RepositoryLookup, listed: ReadonlyArray<string>): string | undefined {
   if (facts.fork) return `${facts.repository} is a fork. Add the original repository instead.`;
   if (facts.archived) return `${facts.repository} is archived on GitHub.`;
@@ -218,7 +218,7 @@ function positive(minor: string | undefined): boolean {
   return minor !== undefined && baseUnitsText.test(minor) && BigInt(minor) > 0n;
 }
 
-/** A funded vault keeps its network and asset. @throws {never} */
+/** @throws {never} */
 export function isAssetFixed(manifest: ManagedManifest): boolean {
   const reward = manifest.reward;
   return reward.kind === "monthly-pool" && (reward.fundingState === "committed" || reward.paymentMode === "enabled" || positive(reward.committedMinor) || (manifest.escrow?.deployments.length ?? 0) > 0);
@@ -251,7 +251,7 @@ function feeText(minor: string): string {
 
 type FeeAmount = { readonly kind: "amount"; readonly minor: string } | { readonly kind: "invalid"; readonly error: string };
 
-/** The owner's typed fee as base units: at most two decimal places inside the allowed range; empty is the platform default. @throws {never} */
+/** @throws {never} */
 export function feeAmountOf(text: string): FeeAmount {
   const typed = text.trim().replace(/^\$/u, "").trim();
   if (typed === "") return { kind: "amount", minor: String(defaultMinor) };
@@ -341,7 +341,7 @@ function urlPath(url: string): string {
   return URL.canParse(url) ? new URL(url).pathname.replace(/^\/|\/$/gu, "") : "";
 }
 
-/** The primary repository as stored: its path, GitHub ids and integration branch. @throws {never} */
+/** @throws {never} */
 export function primaryRepository(manifest: ManagedManifest): StoredRepository | undefined {
   const entry = manifest.repositories[0];
   const authority = manifest.authority;
@@ -350,7 +350,7 @@ export function primaryRepository(manifest: ManagedManifest): StoredRepository |
   return { path, numericId: authority.repositoryId, nodeId: authority.repositoryNodeId, integrationBranch: entry.integrationBranch };
 }
 
-/** The form as the current revision fills it; closure consent is checked only by an exact saved yes. @throws {never} */
+/** @throws {never} */
 export function initialDraft(manifest: ManagedManifest, now: Date = new Date()): UpdateDraft {
   const capMinor = manifest.reward.kind === "monthly-pool" ? (manifest.reward.monthlyCapMinor ?? "0") : "0";
   const asset = manifest.rewardAsset;
@@ -553,7 +553,7 @@ const settingFields: Readonly<Partial<Record<ChangeField, SettingField>>> = {
   contributionGuide: "ContributionGuideField",
 };
 
-/** What publishing one changed field does, by the generated rule. @throws {never} */
+/** @throws {never} */
 export function effectOf(field: ChangeField, executableCleared: boolean): SettingEffect {
   return changeEffect(settingFields[field] ?? "OtherField", executableCleared);
 }
@@ -646,7 +646,7 @@ function touchedAsset(manifest: ManagedManifest, fields: Partial<UpdateDraft> | 
   return (!manifest.escrow && fields.fundingMode === "monthly") || assetFields.some((field) => fields[field] !== undefined && fields[field] !== initial[field]);
 }
 
-/** Everything the update form shows and publishes, from the current revision, the saved edit and the clock. @throws {never} */
+/** @throws {never} */
 export function reviewOf(managed: Managed, edit: Edit, now: Date, branch?: IntegrationBranchChoice): UpdateReview {
   const { manifest } = managed;
   const initial = initialDraft(manifest, now);
@@ -690,7 +690,7 @@ export function reviewOf(managed: Managed, edit: Edit, now: Date, branch?: Integ
   };
 }
 
-/** The edit left after a publish: cleared, unless it changed while the request ran, then kept on the new revision without what was published. @throws {never} */
+/** @throws {never} */
 export function afterPublish(latest: Edit, submitted: Edit, publishedIds: ReadonlyArray<string>, revision: number): Edit {
   if (editPayload(latest) === editPayload(submitted)) return untouched;
   const published = new Set(publishedIds.map((id) => id.toLowerCase()));

@@ -7769,7 +7769,7 @@
       "equivalence": "transition-level-comparison-required",
       "conformance": "pending-product-implementation",
       "candidateSuccessorSpecs": [],
-      "noSuccessor": "No candidate successor names its actions (upgrade) or cites its source (migrations/0076_fee_conversion_pending.sql, migrations/0078_fee_conversion_transaction_size.sql, migrations/0082_fee_claim_journal.sql, migrations/0087_fee_send_replacements.sql, migrations/0088_fee_approval_journal.sql); it models D1 schema migrations, which are carried byte for byte under migrations/. The mapping stays by domain until a transition-level comparison is reviewed. spec/fees/conversion.md is no longer listed as a candidate: since the spec changes of 17 November it uses the word \"upgrade\" only for the Solana mint's upgrade authority, not for a schema migration."
+      "noSuccessor": "No candidate successor names its actions (upgrade) or cites its source (migrations/0076_fee_conversion_pending.sql, migrations/0078_fee_conversion_transaction_size.sql, migrations/0082_fee_claim_journal.sql, migrations/0087_fee_send_replacements.sql, migrations/0088_fee_approval_journal.sql); it models D1 schema migrations, which are carried byte for byte under migrations/. Transition-level reconciliation is complete in formal/legacy-reconciliation.json (0 rule, 2 abstraction, 0 open gaps); noSuccessor remains recorded because the successor specs rename or abstract the legacy action identifiers. spec/fees/conversion.md is no longer listed as a candidate: since the spec changes of 17 November it uses the word \"upgrade\" only for the Solana mint's upgrade authority, not for a schema migration."
     },
     {
       "sourcePath": "formal/models/fees/fee_value_caps.qnt",
@@ -7940,7 +7940,7 @@
       "candidateSuccessorSpecs": [
         "spec/fees/conversion.md"
       ],
-      "noSuccessor": "No candidate successor names an action of its own (it has only init and step) or cites its source (src/lib/payments/contracts.ts); its behaviour is mapped to spec/fees/ by domain only. The mapping stays by domain until a transition-level comparison is reviewed."
+      "noSuccessor": "No candidate successor names an action of its own (it has only init and step) or cites its source (src/lib/payments/contracts.ts); its behaviour is mapped to spec/fees/ by domain only. Transition-level reconciliation is complete in formal/legacy-reconciliation.json (2 rule, 0 abstraction, 0 open gaps against spec/settlement/money.md); noSuccessor remains recorded because the successor specs rename or abstract the legacy action identifiers."
     },
     {
       "sourcePath": "formal/models/fees/solana_expiry.qnt",
@@ -8904,7 +8904,7 @@
         "spec/points/census.md",
         "spec/settlement/evmScan.md"
       ],
-      "noSuccessor": "No candidate successor names its actions (startA, startB, verifyA, verifyB, completeA, completeB, failedA, failedB, wrongChain, correctChain, refuseWrongChain). spec/settlement/evmScan.md cites its source but names none of those actions; its behaviour is mapped to spec/settlement/ by domain only. The mapping stays by domain until a transition-level comparison is reviewed."
+      "noSuccessor": "No candidate successor names its actions (startA, startB, verifyA, verifyB, completeA, completeB, failedA, failedB, wrongChain, correctChain, refuseWrongChain). spec/settlement/evmScan.md cites its source but names none of those actions; its behaviour is mapped to spec/settlement/ by domain only. Transition-level reconciliation is complete in formal/legacy-reconciliation.json (12 rule, 2 abstraction, 0 open gaps against spec/settlement/evmScan.md); noSuccessor remains recorded because the successor specs rename or abstract the legacy action identifiers."
     },
     {
       "sourcePath": "formal/models/payments/fresh_stack_admission.qnt",
@@ -10604,9 +10604,9 @@
         "spec/settlement/monthly.md",
         "spec/settlement/recovery.md",
         "spec/settlement/referrals.md",
-        "spec/settlement/money.md"
-      ],
-      "noSuccessor": "No candidate successor names its actions (trace, verify, choices) or cites its source (backend/security/direct-evm-balances.ts); its behaviour is mapped to spec/settlement/ by domain only. The mapping stays by domain until a transition-level comparison is reviewed."
+        "spec/settlement/money.md",
+        "spec/settlement/directBounty.md"
+      ]
     },
     {
       "sourcePath": "formal/models/payments/unsafe_destination_history.qnt",
@@ -10932,7 +10932,7 @@
         "spec/points/allocation.md",
         "spec/settlement/allocation.md"
       ],
-      "noSuccessor": "No candidate successor names its actions (choose, allocate, retry, chooseAny) or cites its source (src/lib/implementation-allocation.ts, src/lib/implementation-lines.ts, src/lib/score-units.ts, src/lib/commit-credit.ts, src/lib/leaderboard.ts, src/lib/points.ts); its behaviour is mapped to spec/points/ by domain only. The mapping stays by domain until a transition-level comparison is reviewed."
+      "noSuccessor": "No candidate successor names its actions (choose, allocate, retry, chooseAny) or cites its source (src/lib/implementation-allocation.ts, src/lib/implementation-lines.ts, src/lib/score-units.ts, src/lib/commit-credit.ts, src/lib/leaderboard.ts, src/lib/points.ts); its behaviour is mapped to spec/points/ by domain only. Transition-level reconciliation is complete in formal/legacy-reconciliation.json (8 rule, 2 abstraction, 0 open gaps against spec/points/allocation.md, spec/points/journal.md); noSuccessor remains recorded because the successor specs rename or abstract the legacy action identifiers."
     },
     {
       "sourcePath": "formal/models/points/implementation_credit.qnt",
@@ -12086,7 +12086,7 @@
         "spec/governance.md",
         "spec/operations/releaseCoverage.md"
       ],
-      "noSuccessor": "No candidate successor names its actions (chooseCoverage, initMainPush, initDevelopmentPush, initSolanaFixture, initModelSource). spec/operations/release.md, spec/operations/releaseCoverage.md cite its source but name none of those actions; it models the old CI and release scripts. The mapping stays by domain until a transition-level comparison is reviewed."
+      "noSuccessor": "No candidate successor names its actions (chooseCoverage, initMainPush, initDevelopmentPush, initSolanaFixture, initModelSource). spec/operations/release.md, spec/operations/releaseCoverage.md cite its source but name none of those actions; it models the old CI and release scripts. Transition-level reconciliation is complete in formal/legacy-reconciliation.json (5 rule, 4 abstraction, 0 open gaps against spec/operations/releaseCoverage.md); noSuccessor remains recorded because the successor specs rename or abstract the legacy action identifiers."
     },
     {
       "sourcePath": "formal/models/release/deployment_probe.qnt",
@@ -12344,7 +12344,7 @@
         "spec/operations/release.md",
         "spec/governance.md"
       ],
-      "noSuccessor": "No candidate successor names its actions (applyLabel, synchronize, invalidate) or cites its source (.github/workflows/release-label.yml); it models the old CI and release scripts. The mapping stays by domain until a transition-level comparison is reviewed."
+      "noSuccessor": "No candidate successor names its actions (applyLabel, synchronize, invalidate) or cites its source (.github/workflows/release-label.yml); it models the old CI and release scripts. Transition-level reconciliation is complete in formal/legacy-reconciliation.json (0 rule, 6 abstraction, 0 open gaps); noSuccessor remains recorded because the successor specs rename or abstract the legacy action identifiers."
     },
     {
       "sourcePath": "formal/models/release/release_proof_gate.qnt",
@@ -12752,7 +12752,7 @@
         "spec/settlement/monthly.md",
         "spec/points/rewardWeights.md"
       ],
-      "noSuccessor": "No candidate successor names its actions (aggregate, produce). spec/points/journal.md, spec/points/rewardWeights.md cite its source but name none of those actions; its behaviour is mapped to spec/points/, spec/settlement/monthly.md by domain only. The mapping stays by domain until a transition-level comparison is reviewed."
+      "noSuccessor": "No candidate successor names its actions (aggregate, produce). spec/points/journal.md, spec/points/rewardWeights.md cite its source but name none of those actions; its behaviour is mapped to spec/points/, spec/settlement/monthly.md by domain only. Transition-level reconciliation is complete in formal/legacy-reconciliation.json (6 rule, 1 abstraction, 0 open gaps against spec/points/journal.md, spec/points/penalties.md, spec/points/rewardWeights.md); noSuccessor remains recorded because the successor specs rename or abstract the legacy action identifiers."
     },
     {
       "sourcePath": "formal/models/rewards/contributor_allocation.qnt",
@@ -12998,7 +12998,7 @@
         "spec/settlement/monthly.md",
         "spec/points/evaluations.md"
       ],
-      "noSuccessor": "No candidate successor names its actions (admit). spec/points/evaluations.md cites its source but names none of those actions; its behaviour is mapped to spec/points/, spec/settlement/monthly.md by domain only. The mapping stays by domain until a transition-level comparison is reviewed."
+      "noSuccessor": "No candidate successor names its actions (admit). spec/points/evaluations.md cites its source but names none of those actions; its behaviour is mapped to spec/points/, spec/settlement/monthly.md by domain only. Transition-level reconciliation is complete in formal/legacy-reconciliation.json (4 rule, 0 abstraction, 0 open gaps against spec/points/evaluations.md); noSuccessor remains recorded because the successor specs rename or abstract the legacy action identifiers."
     },
     {
       "sourcePath": "formal/models/rewards/funding_routes.qnt",
@@ -13170,9 +13170,9 @@
       "candidateSuccessorSpecs": [
         "spec/settlement/monthly.md",
         "spec/points/allocation.md",
-        "spec/settlement/monthlyCommitment.md"
-      ],
-      "noSuccessor": "No candidate successor names its actions (initWith, pass, runPass, runPassOldestFirst, passAny, reattest, tick) or cites its source (workers/payments/index.ts, migrations/0083_monthly_execution_attempts.sql, workers/payment-executor/monthly.ts, workers/payment-executor/core.ts); its behaviour is mapped to spec/points/, spec/settlement/monthly.md by domain only. The mapping stays by domain until a transition-level comparison is reviewed."
+        "spec/settlement/monthlyCommitment.md",
+        "spec/settlement/monthlyExecution.md"
+      ]
     },
     {
       "sourcePath": "formal/models/rewards/monthly_coordinator.qnt",
@@ -13544,7 +13544,7 @@
         "spec/points/reviews.md",
         "spec/settlement/monthly.md"
       ],
-      "noSuccessor": "No candidate successor names its actions (inspect, classify) or cites its source (scripts/prior-cycle-accrual.ts); it models an operator or harness script of the old application. The mapping stays by domain until a transition-level comparison is reviewed."
+      "noSuccessor": "No candidate successor names its actions (inspect, classify) or cites its source (scripts/prior-cycle-accrual.ts); it models an operator or harness script of the old application. Transition-level reconciliation is complete in formal/legacy-reconciliation.json (0 rule, 6 abstraction, 0 open gaps); noSuccessor remains recorded because the successor specs rename or abstract the legacy action identifiers."
     },
     {
       "sourcePath": "formal/models/rewards/review_credit.qnt",
@@ -13589,7 +13589,7 @@
         "spec/points/census.md",
         "spec/points/scoringPolicy.md"
       ],
-      "noSuccessor": "No candidate successor names its actions (chooseSize, ingest, allocate, chooseAnySize, ingestAny, produce). spec/points/scoringPolicy.md cites its source but names none of those actions; its behaviour is mapped to spec/points/, spec/settlement/monthly.md by domain only. The mapping stays by domain until a transition-level comparison is reviewed."
+      "noSuccessor": "No candidate successor names its actions (chooseSize, ingest, allocate, chooseAnySize, ingestAny, produce). spec/points/scoringPolicy.md cites its source but names none of those actions; its behaviour is mapped to spec/points/, spec/settlement/monthly.md by domain only. Transition-level reconciliation is complete in formal/legacy-reconciliation.json (7 rule, 3 abstraction, 0 open gaps against spec/points/reviews.md); noSuccessor remains recorded because the successor specs rename or abstract the legacy action identifiers."
     },
     {
       "sourcePath": "formal/models/rewards/reward_metadata.qnt",
@@ -13670,7 +13670,7 @@
         "spec/slopbot/closure.md",
         "spec/slopbot/review.md"
       ],
-      "noSuccessor": "No candidate successor names its actions (prove, returnComplete) or cites its source (workers/slopbot/value-patch-replay.ts); its behaviour is mapped to spec/slopbot/ by domain only. The mapping stays by domain until a transition-level comparison is reviewed."
+      "noSuccessor": "No candidate successor names its actions (prove, returnComplete) or cites its source (workers/slopbot/value-patch-replay.ts); its behaviour is mapped to spec/slopbot/ by domain only. Transition-level reconciliation is complete in formal/legacy-reconciliation.json (5 rule, 0 abstraction, 0 open gaps against spec/slopbot/valueEvidence.md); noSuccessor remains recorded because the successor specs rename or abstract the legacy action identifiers."
     },
     {
       "sourcePath": "formal/models/slopbot/bot_accepted_census.qnt",
@@ -13711,7 +13711,7 @@
         "spec/points/census.md",
         "spec/slopbot/workUnits.md"
       ],
-      "noSuccessor": "No candidate successor names its actions (addLeft, addRight, finishLeft, finishRight, movingCount, combine). spec/slopbot/workUnits.md cites its source but names none of those actions; its behaviour is mapped to spec/slopbot/ by domain only. The mapping stays by domain until a transition-level comparison is reviewed."
+      "noSuccessor": "No candidate successor names its actions (addLeft, addRight, finishLeft, finishRight, movingCount, combine). spec/slopbot/workUnits.md cites its source but names none of those actions; its behaviour is mapped to spec/slopbot/ by domain only. Transition-level reconciliation is complete in formal/legacy-reconciliation.json (8 rule, 0 abstraction, 0 open gaps against spec/slopbot/valueEvidence.md); noSuccessor remains recorded because the successor specs rename or abstract the legacy action identifiers."
     },
     {
       "sourcePath": "formal/models/slopbot/bot_appeal.qnt",
@@ -14359,7 +14359,7 @@
         "spec/slopbot/workUnits.md",
         "spec/points/workUnits.md"
       ],
-      "noSuccessor": "No candidate successor names its actions (prepare, publish). spec/slopbot/workUnits.md, spec/points/workUnits.md cite its source but name none of those actions; its behaviour is mapped to spec/slopbot/ by domain only. The mapping stays by domain until a transition-level comparison is reviewed."
+      "noSuccessor": "No candidate successor names its actions (prepare, publish). spec/slopbot/workUnits.md, spec/points/workUnits.md cite its source but name none of those actions; its behaviour is mapped to spec/slopbot/ by domain only. Transition-level reconciliation is complete in formal/legacy-reconciliation.json (4 rule, 0 abstraction, 0 open gaps against spec/slopbot/workUnits.md); noSuccessor remains recorded because the successor specs rename or abstract the legacy action identifiers."
     },
     {
       "sourcePath": "formal/models/slopbot/bot_moderation.qnt",
@@ -14493,7 +14493,7 @@
         "spec/slopbot/closure.md",
         "spec/slopbot/review.md"
       ],
-      "noSuccessor": "No candidate successor names its actions (ambiguousParent, partialPatch, acceptedDrift, identicalRepeatedEdits, verify) or cites its source (workers/slopbot/value-patch.ts, workers/slopbot/value-patch-replay.ts, workers/slopbot/value-accepted-range.ts, workers/slopbot/value-manifest-identity.ts, workers/slopbot/git-object.ts); its behaviour is mapped to spec/slopbot/ by domain only. The mapping stays by domain until a transition-level comparison is reviewed."
+      "noSuccessor": "No candidate successor names its actions (ambiguousParent, partialPatch, acceptedDrift, identicalRepeatedEdits, verify) or cites its source (workers/slopbot/value-patch.ts, workers/slopbot/value-patch-replay.ts, workers/slopbot/value-accepted-range.ts, workers/slopbot/value-manifest-identity.ts, workers/slopbot/git-object.ts); its behaviour is mapped to spec/slopbot/ by domain only. Transition-level reconciliation is complete in formal/legacy-reconciliation.json (7 rule, 3 abstraction, 0 open gaps against spec/slopbot/valueEvidence.md); noSuccessor remains recorded because the successor specs rename or abstract the legacy action identifiers."
     },
     {
       "sourcePath": "formal/models/slopbot/bot_penalty_once.qnt",
@@ -14861,7 +14861,7 @@
         "spec/slopbot/closure.md",
         "spec/slopbot/review.md"
       ],
-      "noSuccessor": "No candidate successor names its actions (hint, observeRegisteredBranch, verifyAncestry, verifyRetainedTrees, original, classifyPromotion) or cites its source (workers/slopbot/verified-retained-binding.ts, workers/slopbot/value-retained-copy.ts, workers/slopbot/value-retained-reference.ts, workers/slopbot/value-indirect.ts, workers/slopbot/value-indirect-retention.ts, workers/slopbot/value-no-change-promotion.ts, workers/slopbot/value-branch-policy.ts, workers/slopbot/value-commit-hints.ts); its behaviour is mapped to spec/slopbot/ by domain only. The mapping stays by domain until a transition-level comparison is reviewed."
+      "noSuccessor": "No candidate successor names its actions (hint, observeRegisteredBranch, verifyAncestry, verifyRetainedTrees, original, classifyPromotion) or cites its source (workers/slopbot/verified-retained-binding.ts, workers/slopbot/value-retained-copy.ts, workers/slopbot/value-retained-reference.ts, workers/slopbot/value-indirect.ts, workers/slopbot/value-indirect-retention.ts, workers/slopbot/value-no-change-promotion.ts, workers/slopbot/value-branch-policy.ts, workers/slopbot/value-commit-hints.ts); its behaviour is mapped to spec/slopbot/ by domain only. Transition-level reconciliation is complete in formal/legacy-reconciliation.json (5 rule, 3 abstraction, 0 open gaps against spec/points/workUnits.md); noSuccessor remains recorded because the successor specs rename or abstract the legacy action identifiers."
     },
     {
       "sourcePath": "formal/models/slopbot/bot_review_admission.qnt",
@@ -14978,7 +14978,7 @@
         "spec/slopbot/review.md",
         "spec/slopbot/valueRequests.md"
       ],
-      "noSuccessor": "No candidate successor names its actions (startA, startB, claimA, claimB, publishA, publishB, tick). spec/slopbot/valueRequests.md cites its source but names none of those actions; its behaviour is mapped to spec/slopbot/ by domain only. The mapping stays by domain until a transition-level comparison is reviewed."
+      "noSuccessor": "No candidate successor names its actions (startA, startB, claimA, claimB, publishA, publishB, tick). spec/slopbot/valueRequests.md cites its source but names none of those actions; its behaviour is mapped to spec/slopbot/ by domain only. Transition-level reconciliation is complete in formal/legacy-reconciliation.json (10 rule, 0 abstraction, 0 open gaps against spec/slopbot/valueRequests.md); noSuccessor remains recorded because the successor specs rename or abstract the legacy action identifiers."
     },
     {
       "sourcePath": "formal/models/slopbot/bot_value_attempt_recovery.qnt",
@@ -15038,7 +15038,7 @@
         "spec/slopbot/valueInference.md",
         "spec/slopbot/valueRequests.md"
       ],
-      "noSuccessor": "No candidate successor names its actions (expireA, recordA, retainA, completeA, publishA, claimB, firstReadB, admitB, replyB, terminalReadB, reserveB, callB, publishB, dueB). spec/slopbot/valueRequests.md cites its source but names none of those actions; its behaviour is mapped to spec/slopbot/ by domain only. The mapping stays by domain until a transition-level comparison is reviewed."
+      "noSuccessor": "No candidate successor names its actions (expireA, recordA, retainA, completeA, publishA, claimB, firstReadB, admitB, replyB, terminalReadB, reserveB, callB, publishB, dueB). spec/slopbot/valueRequests.md cites its source but names none of those actions; its behaviour is mapped to spec/slopbot/ by domain only. Transition-level reconciliation is complete in formal/legacy-reconciliation.json (22 rule, 0 abstraction, 0 open gaps against spec/slopbot/valueInference.md, spec/slopbot/valueRequests.md); noSuccessor remains recorded because the successor specs rename or abstract the legacy action identifiers."
     },
     {
       "sourcePath": "formal/models/slopbot/bot_value_budget.qnt",
@@ -15534,7 +15534,7 @@
         "spec/slopbot/valueHistory.md",
         "spec/slopbot/valueRequests.md"
       ],
-      "noSuccessor": "No candidate successor names its actions (startA, startB, collectA, collectB, incompleteA, holdA, holdB, busyB, partitionA, partitionB, beginPreCallA, beginPreCallB, finishPreCallA, finishPreCallB, assessA, assessB, recordA, recordB, retainA, retainB, reuseA, reuseB, beginPublicationA, beginPublicationB, publishA, publishB, refuseA, refuseB, finishA, finishB, currentA, currentB, tick). spec/slopbot/workUnits.md, spec/slopbot/valueHistory.md, spec/slopbot/valueRequests.md cite its source but name none of those actions; its behaviour is mapped to spec/slopbot/ by domain only. The mapping stays by domain until a transition-level comparison is reviewed."
+      "noSuccessor": "No candidate successor names its actions (startA, startB, collectA, collectB, incompleteA, holdA, holdB, busyB, partitionA, partitionB, beginPreCallA, beginPreCallB, finishPreCallA, finishPreCallB, assessA, assessB, recordA, recordB, retainA, retainB, reuseA, reuseB, beginPublicationA, beginPublicationB, publishA, publishB, refuseA, refuseB, finishA, finishB, currentA, currentB, tick). spec/slopbot/workUnits.md, spec/slopbot/valueHistory.md, spec/slopbot/valueRequests.md cite its source but name none of those actions; its behaviour is mapped to spec/slopbot/ by domain only. Transition-level reconciliation is complete in formal/legacy-reconciliation.json (40 rule, 0 abstraction, 0 open gaps against spec/slopbot/valueInference.md, spec/slopbot/valueRequests.md, spec/slopbot/workUnits.md); noSuccessor remains recorded because the successor specs rename or abstract the legacy action identifiers."
     },
     {
       "sourcePath": "formal/models/slopbot/bot_value_precall_authority.qnt",
@@ -16264,7 +16264,7 @@
         "spec/slopbot/closure.md",
         "spec/slopbot/review.md"
       ],
-      "noSuccessor": "No candidate successor names its actions (migrate) or cites its source (migrations/0105_slopbot_value_terminal_states.sql, migrations/0103_slopbot_value_retry_attempts.sql, migrations/0052_slopbot_value_processing.sql); it models D1 schema migrations, which are carried byte for byte under migrations/. The mapping stays by domain until a transition-level comparison is reviewed."
+      "noSuccessor": "No candidate successor names its actions (migrate) or cites its source (migrations/0105_slopbot_value_terminal_states.sql, migrations/0103_slopbot_value_retry_attempts.sql, migrations/0052_slopbot_value_processing.sql); it models D1 schema migrations, which are carried byte for byte under migrations/. Transition-level reconciliation is complete in formal/legacy-reconciliation.json (0 rule, 2 abstraction, 0 open gaps); noSuccessor remains recorded because the successor specs rename or abstract the legacy action identifiers."
     },
     {
       "sourcePath": "formal/models/tooling/dev_identity_bridge.qnt",
@@ -16842,7 +16842,7 @@
         "spec/settlement/signer.md",
         "spec/governance.md"
       ],
-      "noSuccessor": "No candidate successor names its actions (prepareDatabase, startChain, seedWallets, startPages, requestWalletChange, apiResult, finishPages, setupFails, closeChain, removeDirectory, finish) or cites its source (scripts/run-e2e.mjs); it models development tooling of the old repository, not product state. The mapping stays by domain until a transition-level comparison is reviewed."
+      "noSuccessor": "No candidate successor names its actions (prepareDatabase, startChain, seedWallets, startPages, requestWalletChange, apiResult, finishPages, setupFails, closeChain, removeDirectory, finish) or cites its source (scripts/run-e2e.mjs); it models development tooling of the old repository, not product state. Transition-level reconciliation is complete in formal/legacy-reconciliation.json (0 rule, 20 abstraction, 0 open gaps); noSuccessor remains recorded because the successor specs rename or abstract the legacy action identifiers."
     },
     {
       "sourcePath": "formal/models/tooling/formal_process.qnt",
@@ -16985,7 +16985,7 @@
         "spec/operations/release.md",
         "spec/governance.md"
       ],
-      "noSuccessor": "No candidate successor names its actions (quote, slash, textChar, openBlock, closeBlock, openLine, newline, startFold, nestedLet, inToken, lambda, otherToken) or cites its source (scripts/quint-tla-normalization.mjs, scripts/quint-local-translator.mjs); it models development tooling of the old repository, not product state. The mapping stays by domain until a transition-level comparison is reviewed."
+      "noSuccessor": "No candidate successor names its actions (quote, slash, textChar, openBlock, closeBlock, openLine, newline, startFold, nestedLet, inToken, lambda, otherToken) or cites its source (scripts/quint-tla-normalization.mjs, scripts/quint-local-translator.mjs); it models development tooling of the old repository, not product state. Transition-level reconciliation is complete in formal/legacy-reconciliation.json (0 rule, 19 abstraction, 0 open gaps); noSuccessor remains recorded because the successor specs rename or abstract the legacy action identifiers."
     },
     {
       "sourcePath": "formal/models/tooling/formal_toolchain.qnt",
@@ -18013,7 +18013,7 @@
         "spec/frontend/drafts.md",
         "spec/frontend/composition.md"
       ],
-      "noSuccessor": "No candidate successor names its actions (grantRole, provideReason, preview, concurrentRevision, apply, conflict, revoke) or cites its source (src/Admin.tsx, src/AdminProjectEnforcement.tsx, src/AdminVetting.tsx); it models a component lifecycle of the old React pages (mounts, effects, replies and timers), which the new React shell owns over the spec-backed Machine service. The mapping stays by domain until a transition-level comparison is reviewed."
+      "noSuccessor": "No candidate successor names its actions (grantRole, provideReason, preview, concurrentRevision, apply, conflict, revoke) or cites its source (src/Admin.tsx, src/AdminProjectEnforcement.tsx, src/AdminVetting.tsx); it models a component lifecycle of the old React pages (mounts, effects, replies and timers), which the new React shell owns over the spec-backed Machine service. Transition-level reconciliation is complete in formal/legacy-reconciliation.json (8 rule, 2 abstraction, 0 open gaps against spec/backend/projects.md); noSuccessor remains recorded because the successor specs rename or abstract the legacy action identifiers."
     },
     {
       "sourcePath": "formal/models/ui/ui_admin_vetting_requests.qnt",
@@ -19226,7 +19226,7 @@
         "spec/settlement/signer.md",
         "spec/settlement/payoutExclusions.md"
       ],
-      "noSuccessor": "No candidate successor names its actions (addExclusion). spec/settlement/payoutExclusions.md cites its source but names none of those actions; it models a component lifecycle of the old React pages (mounts, effects, replies and timers), which the new React shell owns over the spec-backed Machine service. The mapping stays by domain until a transition-level comparison is reviewed."
+      "noSuccessor": "No candidate successor names its actions (addExclusion). spec/settlement/payoutExclusions.md cites its source but names none of those actions; it models a component lifecycle of the old React pages (mounts, effects, replies and timers), which the new React shell owns over the spec-backed Machine service. Transition-level reconciliation is complete in formal/legacy-reconciliation.json (4 rule, 0 abstraction, 0 open gaps against spec/settlement/payoutExclusions.md); noSuccessor remains recorded because the successor specs rename or abstract the legacy action identifiers."
     },
     {
       "sourcePath": "formal/models/ui/ui_explicit_signout.qnt",
@@ -19383,9 +19383,9 @@
         "spec/frontend/navigation.md",
         "spec/frontend/drafts.md",
         "spec/frontend/composition.md",
-        "spec/frontend/presentation.md"
-      ],
-      "noSuccessor": "No candidate successor names its actions (hashNavigate, targetArrives, align, readerTakeover, scroll, timeout, depart, trustedBack) or cites its source (src/Link.tsx, src/App.tsx); it models a component lifecycle of the old React pages (mounts, effects, replies and timers), which the new React shell owns over the spec-backed Machine service. The mapping stays by domain until a transition-level comparison is reviewed."
+        "spec/frontend/presentation.md",
+        "spec/frontend/routes.md"
+      ]
     },
     {
       "sourcePath": "formal/models/ui/ui_hero_animation.qnt",
@@ -19428,7 +19428,7 @@
         "spec/frontend/drafts.md",
         "spec/frontend/composition.md"
       ],
-      "noSuccessor": "No candidate successor names its actions (effect, fire, mediaChange, unmount) or cites its source (src/App.tsx); it models a component lifecycle of the old React pages (mounts, effects, replies and timers), which the new React shell owns over the spec-backed Machine service. The mapping stays by domain until a transition-level comparison is reviewed."
+      "noSuccessor": "No candidate successor names its actions (effect, fire, mediaChange, unmount) or cites its source (src/App.tsx); it models a component lifecycle of the old React pages (mounts, effects, replies and timers), which the new React shell owns over the spec-backed Machine service. Transition-level reconciliation is complete in formal/legacy-reconciliation.json (3 rule, 6 abstraction, 0 open gaps against spec/frontend/presentation.md); noSuccessor remains recorded because the successor specs rename or abstract the legacy action identifiers."
     },
     {
       "sourcePath": "formal/models/ui/ui_history_projection.qnt",
@@ -19976,9 +19976,9 @@
         "spec/frontend/requests.md",
         "spec/frontend/navigation.md",
         "spec/frontend/drafts.md",
-        "spec/frontend/composition.md"
-      ],
-      "noSuccessor": "No candidate successor names its actions (click, nativeClick, targetArrives, readerScroll, scrollTimer) or cites its source (src/Link.tsx, src/Points.tsx); it models a component lifecycle of the old React pages (mounts, effects, replies and timers), which the new React shell owns over the spec-backed Machine service. The mapping stays by domain until a transition-level comparison is reviewed."
+        "spec/frontend/composition.md",
+        "spec/frontend/routes.md"
+      ]
     },
     {
       "sourcePath": "formal/models/ui/ui_model_outcomes.qnt",
@@ -21077,7 +21077,7 @@
         "spec/settlement/payment.md",
         "spec/settlement/recovery.md"
       ],
-      "noSuccessor": "No candidate successor names its actions (openFirst, openSecond, closeFirst, closeSecond, accountChanges) or cites its source (src/SecurityBounty.tsx); it models a component lifecycle of the old React pages (mounts, effects, replies and timers), which the new React shell owns over the spec-backed Machine service. The mapping stays by domain until a transition-level comparison is reviewed."
+      "noSuccessor": "No candidate successor names its actions (openFirst, openSecond, closeFirst, closeSecond, accountChanges) or cites its source (src/SecurityBounty.tsx); it models a component lifecycle of the old React pages (mounts, effects, replies and timers), which the new React shell owns over the spec-backed Machine service. Transition-level reconciliation is complete in formal/legacy-reconciliation.json (8 rule, 0 abstraction, 0 open gaps against spec/frontend/composition.md, spec/frontend/reportDetails.md); noSuccessor remains recorded because the successor specs rename or abstract the legacy action identifiers."
     },
     {
       "sourcePath": "formal/models/ui/ui_private_report_projection.qnt",
@@ -21352,9 +21352,10 @@
       "equivalence": "transition-level-comparison-required",
       "conformance": "pending-product-implementation",
       "candidateSuccessorSpecs": [
-        "spec/backend/projects.md"
-      ],
-      "noSuccessor": "No candidate successor names its actions (cookieChanges, sessionObserved, focus, begin, dispatch, admit, response, recheck, changeProject, depart, remount) or cites its source (src/lib/project-api.ts, src/ProjectProposalPage.tsx, src/Presentation.tsx, src/EscrowFunding.tsx, backend/projects/handler.ts, backend/http.ts); it models a component lifecycle of the old React pages (mounts, effects, replies and timers), which the new React shell owns over the spec-backed Machine service. The mapping stays by domain until a transition-level comparison is reviewed."
+        "spec/backend/projects.md",
+        "spec/frontend/navigation.md",
+        "spec/frontend/requests.md"
+      ]
     },
     {
       "sourcePath": "formal/models/ui/ui_project_discovery.qnt",
@@ -21527,7 +21528,7 @@
         "spec/backend/projects.md",
         "spec/backend/projectRegistry.md"
       ],
-      "noSuccessor": "No candidate successor names its actions (activateUnverified, verifyAuthority, reviseTerms, omitReceiptBinding, rotate, rewriteHistory, closeWithoutSuccessor, identityDrift, admit) or cites its source (src/lib/project-policy.mjs, src/lib/project-schema.mjs, src/lib/project-revision-changes.ts, src/lib/repositories.mjs); it models a component lifecycle of the old React pages (mounts, effects, replies and timers), which the new React shell owns over the spec-backed Machine service. The mapping stays by domain until a transition-level comparison is reviewed."
+      "noSuccessor": "No candidate successor names its actions (activateUnverified, verifyAuthority, reviseTerms, omitReceiptBinding, rotate, rewriteHistory, closeWithoutSuccessor, identityDrift, admit) or cites its source (src/lib/project-policy.mjs, src/lib/project-schema.mjs, src/lib/project-revision-changes.ts, src/lib/repositories.mjs); it models a component lifecycle of the old React pages (mounts, effects, replies and timers), which the new React shell owns over the spec-backed Machine service. Transition-level reconciliation is complete in formal/legacy-reconciliation.json (9 rule, 6 abstraction, 0 open gaps against spec/backend/projects.md, spec/backend/revisionReceipts.md); noSuccessor remains recorded because the successor specs rename or abstract the legacy action identifiers."
     },
     {
       "sourcePath": "formal/models/ui/ui_project_publication_lifetime.qnt",
@@ -22024,7 +22025,7 @@
         "spec/frontend/referralSettings.md",
         "spec/frontend/walletAttempt.md"
       ],
-      "noSuccessor": "No candidate successor names its actions (unavailableLocks, storageFails, storageRecovers, restoreLegacy, restoreUnreadable, observe, requestLock, grantLock, beginSend, observePreflight, returnPreflight, dispatchWallet, requestWallet, preflightRefuses, depart, walletHash, walletDeclines, walletUnknown, terminate, reset, refuseBusyOrUnsupported, observeClaimed, clearVerified, externalReplacement, historicalPassiveRemoval). spec/frontend/referralSettings.md, spec/frontend/walletAttempt.md cite its source but name none of those actions; it models a component lifecycle of the old React pages (mounts, effects, replies and timers), which the new React shell owns over the spec-backed Machine service. The mapping stays by domain until a transition-level comparison is reviewed."
+      "noSuccessor": "No candidate successor names its actions (unavailableLocks, storageFails, storageRecovers, restoreLegacy, restoreUnreadable, observe, requestLock, grantLock, beginSend, observePreflight, returnPreflight, dispatchWallet, requestWallet, preflightRefuses, depart, walletHash, walletDeclines, walletUnknown, terminate, reset, refuseBusyOrUnsupported, observeClaimed, clearVerified, externalReplacement, historicalPassiveRemoval). spec/frontend/referralSettings.md, spec/frontend/walletAttempt.md cite its source but name none of those actions; it models a component lifecycle of the old React pages (mounts, effects, replies and timers), which the new React shell owns over the spec-backed Machine service. Transition-level reconciliation is complete in formal/legacy-reconciliation.json (0 rule, 51 abstraction, 0 open gaps); noSuccessor remains recorded because the successor specs rename or abstract the legacy action identifiers."
     },
     {
       "sourcePath": "formal/models/ui/ui_referral_read_ownership.qnt",
@@ -22758,9 +22759,10 @@
       "equivalence": "transition-level-comparison-required",
       "conformance": "pending-product-implementation",
       "candidateSuccessorSpecs": [
-        "spec/backend/projects.md"
-      ],
-      "noSuccessor": "No candidate successor names its actions (emptyInitial, cookieChanges, begin, preflight, dispatch, admit, response, recheck, depart, hide, reveal, remount, oldRevealWithoutAutomaticCheck) or cites its source (src/ProjectSetupStatus.tsx, src/App.tsx, src/PendingProjectApplications.tsx, src/ProjectProposalPage.tsx, src/lib/project-api.ts, backend/projects/handler.ts, backend/http.ts); it models a component lifecycle of the old React pages (mounts, effects, replies and timers), which the new React shell owns over the spec-backed Machine service. The mapping stays by domain until a transition-level comparison is reviewed."
+        "spec/backend/projects.md",
+        "spec/frontend/navigation.md",
+        "spec/frontend/requests.md"
+      ]
     },
     {
       "sourcePath": "formal/models/ui/ui_snapshot_cache.qnt",
@@ -24733,7 +24735,7 @@
         "spec/security/privacy.md",
         "spec/security/evidence.md"
       ],
-      "noSuccessor": "No candidate successor names its actions (admit, issue, tick, consume, auditAttempt, verifyBytes, auditRead, deliver). spec/security/privacy.md cites its source but names none of those actions; its behaviour is mapped to spec/security/ by domain only. The mapping stays by domain until a transition-level comparison is reviewed."
+      "noSuccessor": "No candidate successor names its actions (admit, issue, tick, consume, auditAttempt, verifyBytes, auditRead, deliver). spec/security/privacy.md cites its source but names none of those actions; its behaviour is mapped to spec/security/ by domain only. Transition-level reconciliation is complete in formal/legacy-reconciliation.json (13 rule, 4 abstraction, 0 open gaps against spec/security/privacy.md); noSuccessor remains recorded because the successor specs rename or abstract the legacy action identifiers."
     },
     {
       "sourcePath": "formal/models/vetting/vetting_evidence_delivery.qnt",

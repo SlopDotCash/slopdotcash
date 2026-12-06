@@ -1,6 +1,7 @@
-// spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
+// spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/frontend/composition.md, "Account changes erase drafts and preserve every child invariant"
 import { Cause, type Effect, Exit, type Fiber, type ManagedRuntime } from "effect";
 import { useRef, useState, useSyncExternalStore } from "react";
+import { watchAccountEviction } from "./runtime.vibe";
 
 export type Settled<A> =
   | { readonly status: "running" }
@@ -40,11 +41,23 @@ interface Entry {
 }
 
 const entries = new WeakMap<object, Map<string, Entry>>();
+const privateKeys = new WeakMap<object, Set<string>>();
+const watchedTargets = new WeakMap<object, WeakSet<object>>();
+
+function evictEntry(existing: Entry): void {
+  const active = existing.fiber;
+  existing.fiber = undefined;
+  existing.started = false;
+  existing.shown = { status: "running" };
+  active?.interruptUnsafe();
+  for (const listener of existing.listeners) listener();
+}
 
 function newEntry<A, E, R>(
   runtime: ManagedRuntime.ManagedRuntime<R, unknown>,
   work: () => Effect.Effect<A, E, R>,
   interruptOnUnsubscribe: boolean,
+  onSubscribe?: () => void,
 ): Entry {
   const notifyAll = () => {
     for (const listener of entry.listeners) listener();
@@ -71,6 +84,7 @@ function newEntry<A, E, R>(
     fiber: undefined,
     listeners: new Set(),
     subscribe: (notify) => {
+      onSubscribe?.();
       entry.listeners.add(notify);
       if (!entry.started) start();
       return () => {
@@ -102,6 +116,7 @@ function entryOf<A, E, R>(
   runtime: ManagedRuntime.ManagedRuntime<R, unknown>,
   key: string,
   work: () => Effect.Effect<A, E, R>,
+  onSubscribe?: () => void,
 ): Entry {
   let keyed = entries.get(runtime);
   if (keyed === undefined) {
@@ -118,11 +133,12 @@ function entryOf<A, E, R>(
     const oldest = keyed.keys().next().value;
     if (oldest !== undefined) {
       const evicted = keyed.get(oldest);
-      evicted?.fiber?.interruptUnsafe();
       keyed.delete(oldest);
+      privateKeys.get(runtime)?.delete(oldest);
+      if (evicted !== undefined) evictEntry(evicted);
     }
   }
-  const entry = newEntry(runtime, work, false);
+  const entry = newEntry(runtime, work, false, onSubscribe);
   keyed.set(key, entry);
   return entry;
 }
@@ -141,6 +157,50 @@ export function useOnce<A, E, R>(
 
 export function retryOnce(runtime: object, key: string): void {
   entries.get(runtime)?.get(key)?.restart();
+}
+
+function clearPrivateOnce(runtime: object): void {
+  const keys = privateKeys.get(runtime);
+  if (keys === undefined || keys.size === 0) return;
+  const keyed = entries.get(runtime);
+  const evicted: Entry[] = [];
+  for (const key of keys) {
+    const existing = keyed?.get(key);
+    if (existing !== undefined) evicted.push(existing);
+    keyed?.delete(key);
+  }
+  keys.clear();
+  for (const existing of evicted) evictEntry(existing);
+}
+
+function watchEviction<W>(watcher: ManagedRuntime.ManagedRuntime<W, unknown>, target: object): void {
+  let targets = watchedTargets.get(watcher);
+  if (targets === undefined) {
+    targets = new WeakSet<object>();
+    watchedTargets.set(watcher, targets);
+  }
+  if (targets.has(target)) return;
+  targets.add(target);
+  watcher.runFork(watchAccountEviction(() => clearPrivateOnce(target)));
+}
+
+export function usePrivateOnce<A, E, R, W = R>(
+  runtime: ManagedRuntime.ManagedRuntime<R, unknown>,
+  key: string,
+  work: () => Effect.Effect<A, E, R>,
+  watcher?: ManagedRuntime.ManagedRuntime<W, unknown>,
+): Settled<A> {
+  const register = () => {
+    let keys = privateKeys.get(runtime);
+    if (keys === undefined) {
+      keys = new Set<string>();
+      privateKeys.set(runtime, keys);
+    }
+    keys.add(key);
+    if (watcher !== undefined) watchEviction(watcher, runtime);
+    else watchEviction(runtime, runtime);
+  };
+  return useShown(entryOf(runtime, key, work, register));
 }
 
 export function useMounted<A, E, R>(

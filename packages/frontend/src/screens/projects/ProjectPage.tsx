@@ -23,7 +23,7 @@ import { retryOnce, type Settled, useMounted, useNow, useOnce } from "../../app/
 import { managementAccess } from "../security/settings/runtime.vibe";
 import { FundsAndAwards } from "./FundsAndAwards.tsx";
 import { useShownRead } from "./hooks.ts";
-import { clearanceOf, InstallPanel } from "./InstallPanel.tsx";
+import { clearanceOf, ProjectInstallPanel } from "./ProjectInstallPanel.tsx";
 import { MergeActivity } from "./MergeActivity.tsx";
 import { Participation } from "./Participation.tsx";
 import { PaymentHistory } from "./PaymentHistory.tsx";
@@ -37,9 +37,7 @@ import { RewardSummary } from "./RewardSummary.tsx";
 import { awardMonths, projectCycles, projectFunding, projectHeldOrOutOfRotation, projectListing, projectPromiseOf, type ShownWanted, suggestedWork, wantedReadOf } from "./summary.ts";
 
 export type ProjectPageProps = PageProps & {
-  /** Whether payments run on a network: only vaults on paying networks hold a pool's monthly amount. */
   networkPays: NetworkPays;
-  /** The repository registry the public snapshot is checked against, from the project registry. */
   repositoryRegistry: RepositoryRegistryOf;
 };
 
@@ -73,7 +71,6 @@ function Loading() {
   );
 }
 
-/** "Project not found" for an address that names no listed project; the page is noindex with no canonical while it is mounted. */
 export function ProjectNotFound() {
   return (
     <NotFound title="Project not found" className={pageClass}>
@@ -133,7 +130,7 @@ function Install({ runtime, project, reads, networkPays, nowMs }: Pick<Found, "r
   const merge = useShownRead(reads.merge, "all");
   const pool = useShownRead(reads.pool, "all");
   return (
-    <InstallPanel
+    <ProjectInstallPanel
       key={project.id}
       project={project}
       clearance={clearanceOf(discovery, project.id)}

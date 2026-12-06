@@ -36,7 +36,7 @@ const lifecycles: Readonly<Record<CycleIndexEntry["state"], ReminderLifecycle>> 
   "wound-up": "WoundUp",
 };
 
-/** The recorded state, or the live view's. @throws {never} */
+/** @throws {never} */
 export function lifecycleOf({ record, view }: Pick<CycleFacts, "record" | "view">): Lifecycle {
   return record?.state ?? (view?.cycle.status === "live" ? "live" : "closed");
 }
@@ -48,7 +48,7 @@ function reminderInput({ record, view, capMinor, to, nowMs }: CycleFacts): Remin
   return { monthlyPool, settled: (record?.settledAt ?? null) !== null, lifecycle, msSinceClose: nowMs - Date.parse(to), capPositive: cap > 0n };
 }
 
-/** The funding reminder, shown from seven days before close only for an unsettled monthly pool with a non-zero cap. @throws {never} */
+/** @throws {never} */
 export function reminderShown(facts: CycleFacts): boolean {
   return fundingReminderVisible(reminderInput(facts));
 }
@@ -83,7 +83,7 @@ function paymentDescription(facts: CycleFacts): string {
   }
 }
 
-/** The owner's monthly cutoff in milliseconds, for months from the first automatic period. @throws {never} */
+/** @throws {never} */
 export function ownerCutoffMs(period: Period): number | undefined {
   const seconds = automaticCutoffAt(period);
   return seconds === undefined ? undefined : seconds * 1000;
@@ -96,7 +96,7 @@ export function shownCutoffMs({ period, servedCutoffAt }: Pick<CycleFacts, "peri
   return Number.isFinite(served) ? served : calendar;
 }
 
-/** Contribution, owner changes (or review before the monthly cutoff began), approval and payment, and which of them is current. @throws {never} */
+/** @throws {never} */
 export function stagesOf(facts: CycleFacts): { readonly stages: ReadonlyArray<Stage>; readonly current: number } {
   const { record, from, to, nowMs } = facts;
   const reviewClosed = record ? awaitingApproval(record, nowMs) : false;
@@ -118,14 +118,14 @@ export function stagesOf(facts: CycleFacts): { readonly stages: ReadonlyArray<St
   };
 }
 
-/** The words for a record that ends without an ordinary payment; a cycle closed without awards has only its status. @throws {never} */
+/** @throws {never} */
 export function terminalMessage(record: CycleIndexEntry | undefined): string | undefined {
   if (record?.kind === "external-prize-share") return "External prize · not paid by Slop";
   if (record?.state === "wound-up") return "Vault returned · awards unfunded";
   return undefined;
 }
 
-/** A terminal cycle has no stage progress; its status names its state. @throws {never} */
+/** @throws {never} */
 export function cycleTerminal(record: CycleIndexEntry | undefined): boolean {
   return terminalMessage(record) !== undefined || record?.state === "closed-no-awards";
 }

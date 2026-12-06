@@ -22,7 +22,6 @@ function Frame({ children }: { children: ReactNode }) {
   );
 }
 
-/** Administration: projects and their enforcement, vetting, settings and skills, incomplete assessments, and the fee conversions; the server decides every read and action, this page only hides what the account cannot use. */
 export function AdminPage({ runtime }: PageProps) {
   const address = useAddress();
   const shown = useSession(runtime);

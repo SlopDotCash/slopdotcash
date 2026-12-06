@@ -4,10 +4,10 @@ import { randomUUID } from "node:crypto";
 import { access, mkdtemp, open, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { base58 } from "@scure/base";
+import { Duration, Effect } from "effect";
 import { childEnvironment, isList, isRecord, portsFree, rpc, supervised } from "./faults.ts";
 
 export const SOLANA_TEST_IMAGE = "docker.io/anzaxyz/agave@sha256:45eee2ce535d1c72e68637172ea506ac33a7178c86cd6453159e6d7cede13b6f";
@@ -62,6 +62,7 @@ interface Runner {
 }
 
 const exec = promisify(execFile);
+const sleep = (ms: number): Promise<void> => Effect.runPromise(Effect.sleep(Duration.millis(ms)));
 const ownerLabel = "org.slop.validator-fixture";
 const installHint = `install solana-test-validator ${SOLANA_TEST_VERSION} on PATH, or Docker with \`docker pull ${SOLANA_TEST_IMAGE}\``;
 const sbfTools = "v1.52";

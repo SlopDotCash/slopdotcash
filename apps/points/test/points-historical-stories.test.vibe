@@ -1,0 +1,140 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { november2026Start as nov2026Start, september2026Start as sep2026Start } from "../gen/points__periods.effect.vibe"
+import type { BandedWork } from "../gen/points__census.ts"
+import { reapplyCurrentBands } from "../src/census/collect.vibe"
+import { type ImportRecord, historicalHolds, holdsOf, publicationHeld } from "../src/historicalImport/hold.vibe"
+import { holdProtected } from "../src/journal/hold.vibe"
+import { storeOf } from "../src/journal/ledger.vibe"
+import type { Journal, Revision, RevisionBody } from "../src/kernels/records/canonical.ts"
+import { batchDigest, pointKey, pointRevisionId } from "../src/kernels/records/ids.vibe"
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function revisionOf(projectId: string, sourceId: string, occurredAt: string, amount: number, previous: string | null) {
+  const key = try pointKey({ projectId, actorId: "U_contrib", category: "merged-pull-request", sourceId })
+  const body: RevisionBody = {
+    previous,
+    recordedAt: "2026-11-10T00:00:00.000Z",
+    sourceDigest: "a".repeat(64),
+    sourceRule: "slop-score-v2",
+    award: {
+      key,
+      actor: { id: "U_contrib", login: "contrib" },
+      projectId,
+      category: "merged-pull-request",
+      amount,
+      occurredAt,
+      sourceId,
+      sourceUrl: `https://github.com/org/repo/pull/${sourceId}`,
+      workUnitId: sourceId,
+      provisional: false,
+    },
+  }
+  const id = try pointRevisionId(body)
+  return { id, ...body } satisfies Revision
+}
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('Band reapplication changes only eligible unpaid September and October 2026 work and keeps settled, frozen and out-of-window awards untouched (spec/points/census.md, "Story: Reapply the current bands to eligible unpaid September and October work only"; spec/points/census.md, "The band reapplication touches only eligible unpaid work from 1 September through 31 October 2026")', () => effect {
+    const cases: ReadonlyArray<BandedWork> = [
+      { source: 1, occurredAt: sep2026Start, eligible: true, stage: "UnpaidAward", points: 10 },
+      { source: 2, occurredAt: nov2026Start - 1, eligible: true, stage: "UnpaidAward", points: 10 },
+      { source: 3, occurredAt: sep2026Start - 1, eligible: true, stage: "UnpaidAward", points: 10 },
+      { source: 4, occurredAt: nov2026Start, eligible: true, stage: "UnpaidAward", points: 10 },
+      { source: 5, occurredAt: sep2026Start + 5, eligible: false, stage: "UnpaidAward", points: 10 },
+      { source: 6, occurredAt: sep2026Start + 5, eligible: true, stage: "ApprovedAward", points: 10 },
+      { source: 7, occurredAt: sep2026Start + 5, eligible: true, stage: "ScheduledAward", points: 10 },
+      { source: 8, occurredAt: sep2026Start + 5, eligible: true, stage: "PaidAward", points: 10 },
+      { source: 9, occurredAt: sep2026Start + 5, eligible: true, stage: "FrozenAward", points: 10 },
+    ]
+    const updated = reapplyCurrentBands(cases, 40)
+    try same(
+      updated.map(({ work, reapplied }) => [work.source, work.occurredAt, work.eligible, work.stage, work.points, reapplied]),
+      [
+        [1, sep2026Start, true, "UnpaidAward", 40, true],
+        [2, nov2026Start - 1, true, "UnpaidAward", 40, true],
+        [3, sep2026Start - 1, true, "UnpaidAward", 10, false],
+        [4, nov2026Start, true, "UnpaidAward", 10, false],
+        [5, sep2026Start + 5, false, "UnpaidAward", 10, false],
+        [6, sep2026Start + 5, true, "ApprovedAward", 10, false],
+        [7, sep2026Start + 5, true, "ScheduledAward", 10, false],
+        [8, sep2026Start + 5, true, "PaidAward", 10, false],
+        [9, sep2026Start + 5, true, "FrozenAward", 10, false],
+      ],
+    )
+
+    const frozenBase = try revisionOf("alpha", "10", "2026-09-15T00:00:00.000Z", 10, null)
+    const unpaidBase = try revisionOf("alpha", "11", "2026-10-15T00:00:00.000Z", 10, null)
+    const frozenReband = try revisionOf("alpha", "10", "2026-09-15T00:00:00.000Z", 40, frozenBase.id)
+    const unpaidReband = try revisionOf("alpha", "11", "2026-10-15T00:00:00.000Z", 40, unpaidBase.id)
+    const store = try storeOf("2026-11-10T00:00:00.000Z", [], [frozenBase, unpaidBase, frozenReband, unpaidReband])
+    const heldCount = try holdProtected(store, new Set([frozenBase.id, unpaidBase.id]), { months: [{ project: "alpha", period: 24320 }], everyMonthProjects: [] })
+    try same(
+      {
+        heldCount,
+        frozenAmount: store.latest.get(frozenBase.award.key)?.award.amount,
+        unpaidAmount: store.latest.get(unpaidBase.award.key)?.award.amount,
+      },
+      { heldCount: 1, frozenAmount: 10, unpaidAmount: 40 },
+    )
+  })
+
+  it.effect('Historical imports stay held per identity until every source is accounted for and reconciled against the current journal digest (spec/points/historicalImport.md, "Story: Release historical rescoring only after it reconciles"; spec/points/historicalImport.md, "Each import has its own hold and published rules stay prior until a release"; spec/points/historicalImport.md, "Every source is assessed or explicitly held before reconciliation"; spec/points/historicalImport.md, "Reconciliation binds the exact changes to the current journal and the release follows it")', () => effect {
+    const rev = try revisionOf("alpha", "1", "2026-10-05T00:00:00.000Z", 10, null)
+    const journal: Journal = {
+      schemaVersion: "1",
+      ruleVersion: "slop-points-v1",
+      generatedAt: "2026-11-10T00:00:00.000Z",
+      coverage: [],
+      revisions: [rev],
+    }
+    const digest = try batchDigest(journal)
+
+    const collectingOnly: ReadonlyArray<ImportRecord> = [{ id: 1, sources: ["PR_1", "PR_2"] }]
+    const heldInitial = try historicalHolds(journal, collectingOnly)
+    try same(publicationHeld(heldInitial), true)
+
+    const incompleteCoverage = try exit(holdsOf([{ id: 1, sources: ["PR_1", "PR_2"], completion: { assessed: 1, held: 0, coverageComplete: true } }], digest))
+    const unreleasedWithoutReconcile = try exit(holdsOf([{ id: 1, sources: ["PR_1"], completion: { assessed: 1, held: 0, coverageComplete: true }, released: true }], digest))
+    try same([Exit.isFailure(incompleteCoverage), Exit.isFailure(unreleasedWithoutReconcile)], [true, true])
+
+    const reconciledAndReleased = try historicalHolds(journal, [
+      {
+        id: 1,
+        sources: ["PR_1", "PR_2"],
+        completion: { assessed: 1, held: 1, coverageComplete: true },
+        reconciliation: { changesDigest: "changes-1", journalDigest: digest, duplicateChecked: true, fundedChecked: true },
+        released: true,
+      },
+    ])
+    try same([publicationHeld(reconciledAndReleased), reconciledAndReleased.state.released], [false, [1]])
+
+    const secondStillHeld = try historicalHolds(journal, [
+      {
+        id: 1,
+        sources: ["PR_1", "PR_2"],
+        completion: { assessed: 1, held: 1, coverageComplete: true },
+        reconciliation: { changesDigest: "changes-1", journalDigest: digest, duplicateChecked: true, fundedChecked: true },
+        released: true,
+      },
+      {
+        id: 2,
+        sources: ["PR_3"],
+        completion: { assessed: 1, held: 0, coverageComplete: true },
+        reconciliation: { changesDigest: "changes-2", journalDigest: "stale-journal-digest", duplicateChecked: true, fundedChecked: true },
+      },
+    ])
+    try same(
+      {
+        held: publicationHeld(secondStillHeld),
+        released: secondStillHeld.state.released,
+        secondPhase: secondStillHeld.state.imports[2]?.phase,
+        secondDigest: secondStillHeld.state.imports[2]?.journalDigest,
+      },
+      { held: true, released: [1], secondPhase: "Assessed", secondDigest: "" },
+    )
+  })
+})

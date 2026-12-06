@@ -10,12 +10,9 @@ import { SetupSummary } from "./SetupSummary.tsx";
 export type SetupStatusPanelProps = {
   runtime: PageRuntime;
   projectId: string;
-  /** The account the checks run for; a different signed-in account clears the status. */
   actorId: string;
   generation?: string;
-  /** A status the server already returned, shown without checking again. */
   initial?: SetupStatus;
-  /** Hears each status shown, and null when private access is lost. */
   onSetup?: (setup: SetupStatus | null) => void;
   showProjectLink?: boolean;
 };
@@ -51,7 +48,6 @@ function ActorSetup({ runtime, projectId, actorId, generation = "initial", initi
   return <SetupSummary projectId={projectId} view={shown} onCheck={check} showProjectLink={showProjectLink} />;
 }
 
-/** The project's setup status for one account, checked on arrival unless given, again on request, and again when the reader returns while it waits on them. If a check was interrupted, resume it without requesting another scan. */
 export function SetupStatusPanel(props: SetupStatusPanelProps) {
   return <ActorSetup key={`${props.projectId}:${props.actorId}:${props.generation ?? "initial"}`} {...props} />;
 }

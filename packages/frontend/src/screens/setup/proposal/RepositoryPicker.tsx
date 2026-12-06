@@ -14,7 +14,6 @@ export type RepositoryPickerProps = Omit<RepositoryChoiceProps, "list" | "onRetr
   loginHref: string;
 };
 
-/** The repository control of setup: sign-in first, then the account's repository list read from GitHub. */
 export function RepositoryPicker({ runtime, session, loginHref, ...choice }: RepositoryPickerProps) {
   const [attempt, setAttempt] = useState(0);
   const login = session.status === "signedIn" ? session.session.githubLogin : undefined;

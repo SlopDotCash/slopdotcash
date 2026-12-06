@@ -61,7 +61,6 @@ function OnOff({ on }: { on: boolean }) {
   );
 }
 
-/** The listing as it will be created: identity, Slopbot, rewards, referral and the repository facts it rests on. */
 export function ListingPreview({ proposal: p, pool, bounty, licenseKnown, referrer, onClearReferrer }: ListingPreviewProps) {
   const shares = bounty?.kind === "terms" ? bountyAmountPreview(bounty.terms.amount, p.monthlyPool) : undefined;
   const image = projectImage(p.image, ownerAvatar(p.stewardLogin));
@@ -165,7 +164,6 @@ export function ListingPreview({ proposal: p, pool, bounty, licenseKnown, referr
   );
 }
 
-/** Both generated skills for the draft manifest, bound to its digest as revision 1. */
 export function DraftSkills({ runtime, manifest }: { runtime: PageRuntime; manifest: unknown }) {
   const text = JSON.stringify(manifest);
   const read = useRun(runtime, `skills:${text}`, () => draftRegistry(text), "Could not prepare the skill preview. Reload and try again.");
@@ -180,7 +178,6 @@ export type SubmitProjectProps = {
   onSubmit: () => void;
 };
 
-/** Create with the signed-in account; the server checks authority again. */
 export function SubmitProject({ session, loginHref, submitting, onSubmit }: SubmitProjectProps) {
   if (session.status === "checking") return <Skeleton label="Checking sign-in" className="h-12 w-52" />;
   if (session.status !== "signedIn")

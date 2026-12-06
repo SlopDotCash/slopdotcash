@@ -10,12 +10,10 @@ import { SecurityOffer } from "./SecurityOffer.tsx";
 import type { ProgramTerms } from "./terms.schema.ts";
 
 export type ReportComposerProps = {
-  /** The signed-in reporter the tab's draft belongs to. */
   login: string;
   projectName: string;
   terms: ProgramTerms | undefined;
   draft: ReportDraft;
-  /** Whether this draft was sent once and its receipt is not confirmed: its key and content are fixed. */
   attempted: boolean;
   storageAvailable: boolean;
   phase: ComposerPhase;
@@ -69,7 +67,6 @@ function Reviewed({ draft, login, projectName, terms }: Pick<ReportComposerProps
   );
 }
 
-/** The tab's private report for one account and project: write, review, then send once; a retry sends the same report under the same key. */
 export function ReportComposer({ login, projectName, terms, draft, attempted, storageAvailable, phase, busy, error, onChange, onEdit, onSubmit }: ReportComposerProps) {
   const [invalid, setInvalid] = useState<{ readonly id: string; readonly message: string } | null>(null);
   if (phase.kind === "received")

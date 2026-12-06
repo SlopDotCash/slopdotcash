@@ -64,11 +64,8 @@ export const meta: ComponentMeta<VaultSetupProps> = {
     Bounty: { purpose: "security-bounty", address: owner, claimed: true },
     Pending: { summary, pending: { hash: walletHash, unclear: false }, notice: "Creation sent. Check registration once it is finalized." },
     Unclear: { summary, pending: { hash: "", unclear: true } },
-    Unavailable: { networks: [] },
-    Unreadable: { unreadable: true },
     ProvisionalDeposit: { summary, pending: { hash: walletHash, unclear: false }, notice: included, funding: <ProvisionalDeposit {...provisional} /> },
     ProvisionalUnsent: { summary, pending: { hash: walletHash, unclear: false }, funding: <ProvisionalDeposit {...provisional} review={undefined} pending={{ action: "Deposit", hash: "", sent: false }} onConfirmUnsent={onClearProvisional} /> },
-    ProvisionalApprovalPending: { summary, pending: { hash: walletHash, unclear: false }, funding: <ProvisionalDeposit {...provisional} review={undefined} pending={{ action: "Token approval", hash: walletHash, sent: true }} /> },
   },
   play: {
     // spec/frontend/provisionalVault.md, "Reviewed identity and current chain evidence govern the form"

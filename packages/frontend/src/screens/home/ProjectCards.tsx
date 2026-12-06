@@ -6,7 +6,7 @@ import { type CardReward, cardLines, cardReward, homeDescription, imageOf, type 
 
 export const sectionHeading = "mb-12 flex flex-wrap items-center justify-between gap-6";
 export const sectionTitle = "m-0 max-w-200 text-title font-extrabold tracking-tighter text-foreground uppercase lg:text-title-lg xl:text-title-xl";
-export const tierTitle = "mb-5 text-copy leading-page font-bold tracking-normal text-muted-foreground normal-case";
+export const tierTitle = "mb-5 text-copy leading-page font-bold text-muted-foreground normal-case";
 export const tierNote = "-mt-3 mb-5 text-sm text-muted-foreground";
 
 export const projectGrid = "grid grid-cols-[repeat(auto-fill,minmax(min(100%,21.25rem),1fr))] gap-5";

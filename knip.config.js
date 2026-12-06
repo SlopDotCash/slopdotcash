@@ -211,7 +211,6 @@ export default {
   compilers: { ts: compileTs, vibe: compileVibe, vibex: compileVibe },
   "ignore": [
     "vibestack/examples/**",
-    "prototype/**",
     "**/test/fixtures/**",
     "scripts/escrow-acceptance/**"
   ],
@@ -244,7 +243,6 @@ export default {
         "xz"
       ],
       "ignoreDependencies": [
-        "lemmascript",
         "@vitest/browser",
         "@repo/design-system"
       ]
@@ -291,8 +289,7 @@ export default {
         "test/**/*.{ts,vibe,vibex}"
       ],
       "ignoreBinaries": [
-        "forge",
-        "solana-test-validator"
+        "forge"
       ]
     },
     "vibestack/studio": {
@@ -346,6 +343,9 @@ export default {
       "project": [
         "src/**/*.{ts,tsx,vibe,vibex,css}",
         "test/**/*.{ts,tsx,vibe,vibex}"
+      ],
+      "ignoreBinaries": [
+        "openssl"
       ],
       "ignoreDependencies": [
         "tailwindcss"

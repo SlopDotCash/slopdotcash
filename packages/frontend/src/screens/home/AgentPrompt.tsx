@@ -3,21 +3,15 @@ import { AgentMark, CommandBlock, cn, focusRing } from "@repo/ui";
 import { agentLinks } from "./agentLinks.ts";
 
 export type AgentPromptProps = {
-  /** The exact prompt an agent is handed. */
   prompt: string;
-  /** The origin this site was reached at, which the shortcuts name the skill by. */
   origin: string;
-  /** Writes the prompt to the clipboard; a rejection is reported as a failed copy. */
   onCopy: (text: string) => Promise<void>;
-  /** Offers the agent shortcuts beside the prompt. */
   openIn?: boolean;
-  /** The skill address the shortcuts that take no prompt install, as a path on this site. */
   skillPath?: string;
 };
 
 const copyLabels = { ready: "Copy", copied: "Copied", failed: "Select text" } as const;
 
-/** The agent prompt, its copy control and, beside them, the shortcuts that open it in a named agent. */
 export function AgentPrompt({ prompt, origin, onCopy, openIn = false, skillPath }: AgentPromptProps) {
   const copyOnOpen = () => void onCopy(prompt).then(undefined, () => undefined);
   return (

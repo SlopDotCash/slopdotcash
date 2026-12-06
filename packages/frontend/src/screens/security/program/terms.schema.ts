@@ -62,7 +62,7 @@ export type ProgramProject = typeof ProgramProject.Type;
 
 const decodeProject = Schema.decodeUnknownResult(ProgramProject);
 
-/** The registry record as the program page shows it, or undefined when it is not one. @throws {never} */
+/** @throws {never} */
 export function programProjectOf(record: unknown): ProgramProject | undefined {
   const decoded = decodeProject(record);
   return Result.isSuccess(decoded) ? decoded.success : undefined;

@@ -1,0 +1,101 @@
+// spec/operations/upgradeVerification.md, "Story: Qualify an executed EVM upgrade from finalized evidence without signing"; spec/operations/upgradeVerification.md, "An EVM upgrade verification passes only when every preserved slot, award and later payment reconciles, and it never signs"
+import { type Event, type RpcMethod, type UpgradeEvidence, type UpgradeVerification, canConclude, canRequest, initial, machineOver, readOnly, upgradePreserved } from "../../../gen/operations__upgradeVerification.effect.vibe"
+
+export error UpgradeVerificationRefused {
+  readonly reason: string
+}
+
+const jsonRpcMap: Readonly<Record<string, RpcMethod>> = {
+  eth_chainId: "ChainIdRead",
+  eth_getBlockByNumber: "BlockRead",
+  eth_getTransactionReceipt: "ReceiptRead",
+  eth_getStorageAt: "StorageRead",
+  eth_getCode: "CodeRead",
+  eth_getLogs: "LogsRead",
+  eth_call: "CallRead",
+  eth_sendRawTransaction: "SendRawTransaction",
+  eth_sendTransaction: "SendTransaction",
+  eth_signTransaction: "SignTransaction",
+}
+
+export function classifyRpcMethod(method: string): RpcMethod | undefined {
+  return Object.hasOwn(jsonRpcMap, method) ? jsonRpcMap[method] : undefined
+}
+
+export interface UpgradeReportWriter {
+  readonly writeNew: (report: { readonly evidence: UpgradeEvidence; readonly forwarded: ReadonlyArray<RpcMethod> }) => void!UpgradeVerificationRefused
+}
+
+export interface UpgradeRpcClient {
+  readonly call: (method: RpcMethod) => unknown!UpgradeVerificationRefused
+}
+
+export effect function writeExclusiveReport(reportPath: string, payload: unknown) {
+  const fs = try FileSystem.FileSystem
+  const files = try Path.Path
+  fs.makeDirectory(files.dirname(reportPath), { recursive: true }) catch effect (error) => {
+    throw new UpgradeVerificationRefused({ reason: String(error) })
+  }
+  const text = `${JSON.stringify(payload, null, 2)}\n`
+  fs.writeFileString(reportPath, text, { flag: "wx" }) catch effect (error) => {
+    throw new UpgradeVerificationRefused({ reason: String(error) })
+  }
+}
+
+export effect function exclusiveReportWriter(reportPath: string) {
+  const fs = try FileSystem.FileSystem
+  const files = try Path.Path
+  return {
+    writeNew: (report) => effect {
+      fs.makeDirectory(files.dirname(reportPath), { recursive: true }) catch effect (error) => {
+        throw new UpgradeVerificationRefused({ reason: String(error) })
+      }
+      const text = `${JSON.stringify(report, null, 2)}\n`
+      fs.writeFileString(reportPath, text, { flag: "wx" }) catch effect (error) => {
+        throw new UpgradeVerificationRefused({ reason: String(error) })
+      }
+    },
+  } satisfies UpgradeReportWriter
+}
+
+export effect function openUpgradeVerifier(options: {
+  readonly rpc?: UpgradeRpcClient
+  readonly writer?: UpgradeReportWriter
+} = {}) {
+  const held = try Ref.make<UpgradeVerification>(initial)
+  const machine = try machineOver(() => Ref.get(held), (next) => Ref.set(held, next))
+  return {
+    effect state() {
+      return try machine.get()
+    },
+    effect send(event: Event) {
+      const current = try machine.get()
+      if (event.type === "request") {
+        if (canRequest(current, event.method) && readOnly(event.method) && options.rpc !== undefined) {
+          try options.rpc.call(event.method)
+        }
+        return try machine.send(event)
+      }
+      if (canConclude(current, event.evidence) && upgradePreserved(event.evidence) && options.writer !== undefined) {
+        try options.writer.writeNew({ evidence: event.evidence, forwarded: current.forwarded })
+      }
+      return try machine.send(event)
+    },
+    effect requestJsonRpc(jsonRpcMethod: string) {
+      const classified = classifyRpcMethod(jsonRpcMethod)
+      if (classified === undefined) {
+        throw new UpgradeVerificationRefused({ reason: `unsupported JSON-RPC method: ${jsonRpcMethod}` })
+      }
+      if (!readOnly(classified)) {
+        throw new UpgradeVerificationRefused({ reason: `non-read RPC method refused before network: ${jsonRpcMethod}` })
+      }
+      const current = try machine.get()
+      let result: unknown
+      if (canRequest(current, classified) && options.rpc !== undefined) {
+        result = try options.rpc.call(classified)
+      }
+      const next = try machine.send({ type: "request", method: classified })
+      return options.rpc !== undefined ? result : next
+    },
+  }
+}

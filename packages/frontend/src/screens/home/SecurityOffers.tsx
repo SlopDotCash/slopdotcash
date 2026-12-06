@@ -7,7 +7,6 @@ import { eligibilityWord, imageOf, type ListedProject, offerHref, openOffers, ty
 import { ListedRead, projectGrid, sectionHeading, sectionTitle, tierNote } from "./ProjectCards.tsx";
 
 export type SecurityOffersProps = {
-  /** The registry read the offers come from; a loading read shows no offer and a failed one says why. */
   projects: Shown<ReadonlyArray<ListedProject>>;
 };
 
@@ -35,7 +34,6 @@ function OfferCards({ offers }: { offers: ReadonlyArray<ListedProject> }) {
   );
 }
 
-/** Current paid security offers, before the project lists, and the private report path that needs none. */
 export function SecurityOffers({ projects }: SecurityOffersProps) {
   const offers = openOffers(projects.value ?? []);
   const empty = readShowsRows(projects.status) && offers.length === 0;

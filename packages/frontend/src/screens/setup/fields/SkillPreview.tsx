@@ -24,7 +24,6 @@ const roleOptions = [
 
 const isRole = (value: string): value is SkillRole => value === "contributor" || value === "reviewer";
 
-/** The exact contributor and reviewer skills a project revision publishes, rendered by the contributor renderer. */
 export function SkillPreview({ manifest, provenance, draft = false, collapsible = true, compact = false }: SkillPreviewProps) {
   const [role, setRole] = useState<SkillRole>("contributor");
   const [chosenPath, setChosenPath] = useState("SKILL.md");

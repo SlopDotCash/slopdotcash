@@ -32,25 +32,15 @@ import { amountText } from "./month.ts";
 export type ReleaseNotice = { readonly tone: "Neutral" | "Positive" | "Negative"; readonly spinner?: boolean; readonly text: string; readonly kept?: string };
 
 export type ReserveReleaseProps = {
-  /** The month's vault network, which names the explorer and the wallet family. */
   network: string;
-  /** The reserve the attester approved for release, already formatted; absent until the reserve was checked. */
   released?: string;
-  /** A saved release waits for its chain check, with its transaction hash when one is known. */
   pending?: { readonly hash: string; readonly unclear: boolean };
-  /** The saved release cannot be read. */
   unreadable?: boolean;
-  /** The last outcome to say. */
   notice?: ReleaseNotice;
-  /** The last action's error. */
   error?: string;
-  /** The connected owner wallet's address. */
   address?: string;
-  /** The EVM wallets the browser offers. */
   wallets: readonly WalletOption[];
-  /** A request is running. */
   busy?: boolean;
-  /** Opens the panel at first, as for a saved release. */
   defaultOpen?: boolean;
   onCheckReserve: () => void;
   onConnect: (wallet: WalletOption) => void;
@@ -61,7 +51,6 @@ export type ReserveReleaseProps = {
   onClearUnreadable: () => void;
 };
 
-/** "Repair reserve": the owner checks a wrong-total reserve, signs the approved release, then checks it on the finalized chain. */
 export function ReserveRelease({ network, released, pending, unreadable = false, notice, error, address, wallets, busy = false, defaultOpen, onCheckReserve, onConnect, onSign, onCheck, onEnterHash, onConfirmUnsent, onClearUnreadable }: ReserveReleaseProps) {
   return (
     <Disclosure summary="Repair reserve" defaultOpen={defaultOpen} className="flex flex-col gap-3">
@@ -126,17 +115,12 @@ export function ReserveRelease({ network, released, pending, unreadable = false,
 const live = new Set(["Awaiting", "Sent", "Unclear"]);
 
 export type OwnerReserveReleaseProps = {
-  /** The month's owner runtime. */
   runtime: AwardsRuntime;
-  /** The month as the server returned it to this viewer. */
   view: MonthlyOwnerView;
-  /** The signed-in account's GitHub id as a number. */
   account: number;
-  /** Called once a release is finalized, so the month is read again. */
   onReleased: () => void;
 };
 
-/** The month's reserve release for its current manager, or for whoever saved a release on this device. */
 export function OwnerReserveRelease({ runtime, view, account, onReleased }: OwnerReserveReleaseProps) {
   const monthly = useMonthly(runtime);
   const offers = useAwardOffers(runtime);

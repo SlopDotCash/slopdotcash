@@ -74,7 +74,6 @@ function Inventory({ runtime, actorId, lookup, attempt, onEdit, onRetry }: { run
   );
 }
 
-/** Private vetting evidence for a scanner operator: the inventory of one assessment run, and each object read or downloaded only through a fresh audited grant. */
 export function VettingEvidencePage({ runtime }: PageProps) {
   const address = useAddress();
   const shown = useSession(runtime);

@@ -8,28 +8,23 @@ import { type Clearance, clearanceFor } from "./history.ts";
 import type { ShownProject } from "./project.schema.ts";
 import { projectPrompt } from "./summary.ts";
 
-export type InstallPanelProps = {
-  /** The project an agent would contribute to. */
+export type ProjectInstallPanelProps = {
   project: Pick<ShownProject, "slug" | "repositories">;
-  /** Whether agent discovery lists the project as cleared. */
   clearance: Clearance;
-  /** This month's listing facts from the registry; a project with no amount this month is not listed, which is not a clearance problem. */
   listing: ListingFacts;
-  /** Whether the merge activity read shows the project held at its intake cap or out of rotation under the backlog rule. */
   held: boolean;
   origin: string;
-  /** Writes the prompt to the clipboard; a rejection is reported as a failed copy. */
   onCopy: (text: string) => Promise<void>;
 };
 
 const linkClass = "text-primary underline underline-offset-4 hover:decoration-2";
 
-/** Whether the discovery registry, read whole, lists the project as cleared for agents. @throws {never} */
+/** @throws {never} */
 export function clearanceOf(discovery: Shown<ReadonlySet<string>>, projectId: string): Clearance {
   return clearanceFor(discovery.status, discovery.value?.has(projectId) ?? false);
 }
 
-function ClearanceState({ project, clearance, listing, held }: Pick<InstallPanelProps, "project" | "clearance" | "listing" | "held">) {
+function ClearanceState({ project, clearance, listing, held }: Pick<ProjectInstallPanelProps, "project" | "clearance" | "listing" | "held">) {
   switch (clearance) {
     case "ready":
       return null;
@@ -66,7 +61,7 @@ function ClearanceState({ project, clearance, listing, held }: Pick<InstallPanel
   }
 }
 
-export function InstallPanel({ project, clearance, listing, held, origin, onCopy }: InstallPanelProps) {
+export function ProjectInstallPanel({ project, clearance, listing, held, origin, onCopy }: ProjectInstallPanelProps) {
   const ready = clearance === "ready";
   return (
     <div id="start" className="flex min-w-0 flex-col gap-2 pt-4">

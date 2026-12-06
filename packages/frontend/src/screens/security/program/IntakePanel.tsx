@@ -8,9 +8,7 @@ import { utc } from "./summary.ts";
 
 export type IntakePanelProps = {
   readiness: ReadinessShown;
-  /** The program's registry record, whose security settings decide the deposit notice. */
   project: unknown;
-  /** The report form, shown while Slop's private intake is on. */
   form: ReactNode;
   onCheck: () => void;
 };
@@ -77,7 +75,6 @@ function GitHubRoute({ readiness, onCheck }: Pick<IntakePanelProps, "readiness" 
   );
 }
 
-/** Where a private report goes: Slop's intake first, and GitHub's private route beside it. Never a public issue. */
 export function IntakePanel({ readiness, project, form, onCheck }: IntakePanelProps) {
   const stored = readiness.status === "checked" && readiness.value.storedIntake;
   const [open, setOpen] = useState<boolean | null>(null);

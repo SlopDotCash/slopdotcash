@@ -15,7 +15,6 @@ export const meta: ComponentMeta<SegmentedControlProps> = {
   },
   examples: { Choose: { onValueChange: chosen } },
   play: {
-    // Pressing the chosen segment keeps it; another one is offered.
     // spec/ui/controls.md, "Story: Act only when an action is available"
     Choose: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
       chosen.mockClear();

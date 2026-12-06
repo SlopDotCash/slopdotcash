@@ -36,7 +36,6 @@ import { WalletSignInSetting } from "./WalletSignInSetting.tsx";
 export const walletsAddress = "/account#wallets";
 export const notificationsAddress = "/account#notifications";
 
-/** Whether Settings renders at `address` for a visitor who is not signed in: only its wallet section does. */
 export function settingsShownSignedOut(address: string): boolean {
   return new URL(address, "https://slop.invalid").hash === "#wallets";
 }
@@ -164,7 +163,7 @@ export function SettingsPage({ runtime }: PageProps) {
       ) : null}
       {githubId !== undefined ? (
         <SettingsSection id={tangledLinkReturnFragment} title="Tangled account">
-          <TangledLink runtime={runtime} githubId={githubId} />
+          <TangledLink key={githubId} runtime={runtime} githubId={githubId} />
         </SettingsSection>
       ) : null}
     </SettingsView>

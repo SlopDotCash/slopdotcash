@@ -1,7 +1,6 @@
 import type { ComponentMeta } from "vibestack/stories";
 import type { NetworkMarkProps } from "./NetworkMark.tsx";
 
-// Each network once; a hidden name stays the accessible name.
 export const meta: ComponentMeta<NetworkMarkProps> = {
   args: { network: "Base" },
   examples: {

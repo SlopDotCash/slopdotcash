@@ -63,7 +63,7 @@ export function formatDate(iso: string): string {
   return dayFormat.format(new Date(iso));
 }
 
-/** "December 2026" for "2026-12". @throws {RangeError} */
+/** @throws {RangeError} */
 export function formatMonth(month: string): string {
   return monthFormat.format(new Date(`${month}-01T00:00:00.000Z`));
 }
@@ -74,7 +74,7 @@ export function capOf(project: Pick<ShownProject, "reward">, period: Period): bi
   return project.reward.cycleCaps.find((cap) => cap.cycleId === month)?.monthlyCapMinor ?? project.reward.monthlyCapMinor;
 }
 
-/** This month's pool funding as the vaults' cached finalized reads show it. @throws {RangeError} */
+/** @throws {RangeError} */
 export function projectFunding({ project, read, networkPays, nowMs }: { project: ShownProject; read: FundingVaults; networkPays: NetworkPays; nowMs: number }): PoolFunding {
   return poolFunding({
     pool: { monthlyPool: project.reward.kind === "monthly-pool", deployments: project.deployments, capFor: (period) => capOf(project, period) },
@@ -85,13 +85,13 @@ export function projectFunding({ project, read, networkPays, nowMs }: { project:
   });
 }
 
-/** The project page's listing facts this month: the configured amount of the UTC month and this month's pool funding. @throws {RangeError} */
+/** @throws {RangeError} */
 export function projectListing({ project, read, networkPays, nowMs }: { project: ShownProject; read: FundingVaults; networkPays: NetworkPays; nowMs: number }): ListingFacts {
   const funding = projectFunding({ project, read, networkPays, nowMs });
   return { securityOpen: project.securityBounty?.status === "open", pool: funding.facts };
 }
 
-/** The owner's Slopbot settings of an active project: the intake cap, zero while off, the catch-up pause's end date, and whether the wanted label is on. @throws {never} */
+/** @throws {never} */
 export function slopbotSettings(project: Pick<ShownProject, "status" | "record">): { readonly active: boolean; readonly intakeCap: number; readonly catchUpUntil: string | undefined; readonly wantedIssues: boolean } {
   const decoded = decodeSlopbot(project.record);
   const record = Result.isSuccess(decoded) ? decoded.success : undefined;
@@ -99,7 +99,7 @@ export function slopbotSettings(project: Pick<ShownProject, "status" | "record">
   return { active: project.status === "active", intakeCap: cap !== undefined && Number.isSafeInteger(cap) ? cap : 0, catchUpUntil: record?.slopbot?.catchUpUntil, wantedIssues: record?.slopbot?.wantedIssues === true };
 }
 
-/** One repository's stored count of open outside pull requests, in whole hours; a row read before the count existed holds nothing. @throws {never} */
+/** @throws {never} */
 function storedCount(row: MergeRepository): StoredCount {
   const observed = Date.parse(row.observedAt);
   return row.openOutside === null || !Number.isFinite(observed) ? { read: false, count: 0, observedAt: 0 } : { read: true, count: row.openOutside, observedAt: Math.floor(observed / hourMs) };
@@ -122,7 +122,7 @@ function wantedIssueValid(issue: WantedIssue, repository: string): boolean {
   return Number.isSafeInteger(issue.number) && issue.number > 0 && issue.url.toLowerCase() === `https://github.com/${repository}/issues/${issue.number}`.toLowerCase() && counted(issue.openPullRequests);
 }
 
-/** Whether every stored merge activity row is one the page may show: dated, counted in whole non-negative numbers, and each wanted issue an issue of its own repository. @throws {never} */
+/** @throws {never} */
 export function mergeIndexValid(index: MergeIndex): boolean {
   return [...index.values()].every((rows) =>
     rows.every(
@@ -181,7 +181,7 @@ function namesOf(repository: ShownProject["repositories"][number]): ReadonlySet<
   return new Set([repository.id, ...(repository.aliases ?? []), ...(path ? [path] : [])].map((name) => name.toLowerCase()));
 }
 
-/** The project's open wanted issues as the merge activity read supplies them, read only with the current label of an active project that turned it on, each listed repository's in the project's repository order. @throws {never} */
+/** @throws {never} */
 export function wantedReadOf(project: Pick<ShownProject, "id" | "status" | "record" | "repositories">, merge: Shown<MergeIndex>): { readonly read: WantedRead; readonly issues: ReadonlyArray<ShownWanted> } {
   const { active, wantedIssues } = slopbotSettings(project);
   if (!active || !wantedIssues) return { read: { tag: "WantedReady", issues: [] }, issues: [] };
@@ -207,7 +207,7 @@ function withMonthAmount(project: ShownProject, funding: PoolFunding): ShownProj
   return { ...project, reward: { ...project.reward, monthlyCapMinor: month, monthlyCapDisplay: formatRewardMinor(month, project.rewardAsset), cycleCaps: [] } };
 }
 
-/** The project as its reward summary may show it: a funded pool keeps this month's amount, an unfunded pool's cap reads as zero. @throws {RangeError} */
+/** @throws {RangeError} */
 function shownReward(project: ShownProject, funding: PoolFunding): ShownProject {
   const zeroed = zeroedPoolCap(
     { monthlyPool: project.reward.kind === "monthly-pool", monthlyCapMinor: project.reward.monthlyCapMinor, hasCycleCaps: project.reward.cycleCaps.length > 0, assetKind: project.rewardAsset?.kind },
@@ -217,18 +217,18 @@ function shownReward(project: ShownProject, funding: PoolFunding): ShownProject 
   return funding.display === "PoolFunded" && project.reward.kind === "monthly-pool" ? withMonthAmount(project, funding) : project;
 }
 
-/** The owner's honor-system facts this month, from the project's recorded paying vaults and the cached vault reads. @throws {never} */
+/** @throws {never} */
 export function projectPromiseOf({ project, funding, read, networkPays }: { project: ShownProject; funding: PoolFunding; read: FundingVaults; networkPays: NetworkPays }): PromiseFacts {
   return projectPromise({ pool: funding.facts, honorSystem: project.reward.honorSystem === true, deployments: project.deployments, vaults: read.vaults ?? [], networkPays });
 }
 
-/** The project as its reward line shows it: a funded or promised month keeps this month's amount, an unfunded pool otherwise reads as zero. @throws {RangeError} */
+/** @throws {RangeError} */
 export function shownPool(project: ShownProject, funding: PoolFunding, promise: PromiseFacts): ShownProject {
   if (promiseWarning(promise) === "NoPromise") return shownReward(project, funding);
   return withMonthAmount(project, funding);
 }
 
-/** The repository the prompt names: its current path after a transfer. @throws {never} */
+/** @throws {never} */
 export function contributionRepository(project: Pick<ShownProject, "repositories">): string | undefined {
   const target = project.repositories[0];
   return target?.aliases?.at(-1) ?? target?.id;
@@ -240,7 +240,7 @@ export function projectPrompt(project: Pick<ShownProject, "repositories">, origi
   return repository === undefined ? bootstrapPrompt(origin) : `Read ${siteOrigin(origin)}/SKILL.md and follow it to contribute to github.com/${repository}.`;
 }
 
-/** The snapshot's suggested work in the project's repositories that nothing blocks, without the wanted issues listed above it. @throws {never} */
+/** @throws {never} */
 export function suggestedWork(queue: WorkQueue, project: Pick<ShownProject, "repositories">, wanted: ReadonlyArray<Pick<WantedIssue, "url">>): ReadonlyArray<WorkItem> {
   const repositories = new Set(project.repositories.map(({ id }) => id));
   const candidates = [queue.issues, queue.pullRequests].flatMap((items) => items.filter((item) => repositories.has(item.repository) && item.selection.status === "candidate"));
@@ -248,7 +248,7 @@ export function suggestedWork(queue: WorkQueue, project: Pick<ShownProject, "rep
   return candidates.filter(({ url }) => kept.has(url.toLowerCase()));
 }
 
-/** Direct payments by contribution month, newest month first. @throws {never} */
+/** @throws {never} */
 export function directMonths(transfers: ReadonlyArray<DirectTransfer>): ReadonlyArray<DirectMonth> {
   const months = new Map<string, ReadonlyArray<DirectTransfer>>();
   for (const transfer of transfers) months.set(transfer.contributionMonth, [...(months.get(transfer.contributionMonth) ?? []), transfer]);
@@ -261,7 +261,7 @@ export function directMonths(transfers: ReadonlyArray<DirectTransfer>): Readonly
     .sort((left, right) => right.month.localeCompare(left.month));
 }
 
-/** Whether the cycle index is canonical: newest cycle first, each project cycle once, base-unit amounts, and no entry generated after the index. @throws {never} */
+/** @throws {never} */
 export function indexValid(index: CycleIndex): boolean {
   const seen = new Set<string>();
   const rows = index.cycles.map((current, position) => {
@@ -282,12 +282,12 @@ export function indexValid(index: CycleIndex): boolean {
   return Number.isFinite(generatedMs) && rowsValid(rows, generatedMs);
 }
 
-/** The project's published cycles, newest first. @throws {never} */
+/** @throws {never} */
 export function projectCycles(cycles: ReadonlyArray<CycleIndexEntry>, projectId: string): ReadonlyArray<CycleIndexEntry> {
   return cycles.filter((cycle) => cycle.projectId === projectId).sort((left, right) => right.cycleId.localeCompare(left.cycleId));
 }
 
-/** The months whose monthly-pool cycle lists contributors, for the owner's award review. @throws {never} */
+/** @throws {never} */
 export function awardMonths(cycles: ReadonlyArray<CycleIndexEntry>, projectId: string): ReadonlyArray<string> {
   return cycles.filter((cycle) => cycle.projectId === projectId && cycle.kind === "monthly-pool" && cycle.contributors.length > 0).map((cycle) => cycle.cycleId);
 }

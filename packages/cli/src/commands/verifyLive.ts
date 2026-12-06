@@ -35,10 +35,29 @@ export function normalizeOrigin(raw: string): string | undefined {
 
 const IDENTITY_REFUSALS: readonly string[] = ["invalid_request", "https_required"];
 
+function projectSessionCheck(): EndpointCheck {
+  return {
+    path: "/api/v1/project-session",
+    expectedStatus: 200,
+    expectedHeaders: {
+      "x-content-type-options": /^nosniff$/i,
+      "cache-control": /no-store/i,
+    },
+    expectJson: (parsed) =>
+      typeof parsed === "object" && parsed !== null && "session" in parsed
+        ? true
+        : `expected a project-session payload with a session key, got ${JSON.stringify(parsed).slice(0, 200)}`,
+  };
+}
+
 function identityCheck(): EndpointCheck {
   return {
     path: "/v1/oauth/authorize",
     expectedStatus: 400,
+    expectedHeaders: {
+      "x-content-type-options": /^nosniff$/i,
+      "cache-control": /no-store/i,
+    },
     expectJson: (parsed) =>
       typeof parsed === "object" &&
       parsed !== null &&
@@ -119,9 +138,10 @@ export const verifyLiveCommand = defineCommand({
     }
 
     const siteChecks: readonly EndpointCheck[] = [
-      { path: "/", expectedStatus: 200 },
-      { path: "/SKILL.md", expectedStatus: 200 },
-      { path: "/.well-known/agent-skills/index.json", expectedStatus: 200 },
+      { path: "/", expectedStatus: 200, expectedHeaders: { "x-content-type-options": /^nosniff$/i } },
+      { path: "/SKILL.md", expectedStatus: 200, expectedHeaders: { "x-content-type-options": /^nosniff$/i } },
+      { path: "/.well-known/agent-skills/index.json", expectedStatus: 200, expectedHeaders: { "x-content-type-options": /^nosniff$/i } },
+      projectSessionCheck(),
     ];
 
     const siteReceipt = await verifyDeploymentEndpoints(siteUrl, siteChecks, {

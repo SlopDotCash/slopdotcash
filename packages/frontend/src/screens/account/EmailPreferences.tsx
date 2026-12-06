@@ -5,19 +5,12 @@ import { type FormEvent, type ReactNode, useState } from "react";
 import { type ConsentField, type EmailPanel, type Enrollment, enrollmentOf } from "../../flows/account/email.vibe";
 
 export type EmailPreferencesProps = {
-  /** The email consent of the signed-in account, as the email flow publishes it. */
   panel: EmailPanel;
-  /** Where "Sign in with GitHub" goes once the session has expired. */
   signInHref: string;
-  /** The local backend's mailbox, only while signing in against a local backend. */
   localMailHref?: string;
-  /** Turns one consent category on or off. */
   onToggle: (field: ConsentField) => void;
-  /** Opens the address form, or records that its text changed. */
   onEdit: () => void;
-  /** Asks for a verification email to the address, with the consent to record once it is verified. */
   onRequest: (enrollment: Enrollment) => void;
-  /** Reads the preferences again. */
   onRetry: () => void;
 };
 
@@ -95,7 +88,6 @@ function EnrollmentForm({ initial, busy, blocked, editing, onEdit, onRequest, on
   );
 }
 
-/** Activity and security email consent for the signed-in account, and the verified address they are sent to. */
 export function EmailPreferences({ panel, signInHref, localMailHref, onToggle, onEdit, onRequest, onRetry }: EmailPreferencesProps) {
   const [cancelled, setCancelled] = useState(false);
   const { state, busy, checking, problem } = panel;

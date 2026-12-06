@@ -29,13 +29,11 @@ function DeliveryMark({ delivery }: { delivery: InboxNotice["emailDelivery"] }) 
 
 export type InboxItemProps = {
   notice: InboxNotice;
-  /** While an Inbox write is in flight no other write starts. */
   busy?: boolean;
   onMark: (eventKeys: ReadonlyArray<string>) => void;
   onAcknowledge: (notice: InboxNotice) => void;
 };
 
-/** One notice: what changed, where to act on it, when, whether it is unread, and a mark only when its email failed or is uncertain. */
 export function InboxItem({ notice, busy = false, onMark, onAcknowledge }: InboxItemProps) {
   const unread = notice.readAt === null;
   const { title, action } = noticePresentation(notice);
@@ -86,7 +84,6 @@ export function InboxItem({ notice, busy = false, onMark, onAcknowledge }: Inbox
 
 export type NoticesProps = Omit<InboxItemProps, "notice"> & { page: NotificationsPage };
 
-/** The notices of one Inbox page, with one control to mark the page's unread notices read. */
 export function Notices({ page, busy = false, onMark, onAcknowledge }: NoticesProps) {
   const pageUnread = unreadKeys(page);
   if (page.notifications.length === 0) return <EmptyState title="Nothing yet" icon={<Inbox className="size-5" />} />;

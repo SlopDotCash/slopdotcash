@@ -7,15 +7,12 @@ import { CaseFact } from "../cases/parts.tsx";
 import { requestDownload, requestSymbol, requestText, transferAmount } from "./request.ts";
 
 export type UnsignedRequestProps = {
-  /** The prepared request, parsed. */
   request: OwnerRequest;
-  /** The request exactly as the case carries it, which is what is copied and downloaded. */
   raw: unknown;
 };
 
 const roleNames = { researcher: "Researcher", fee: "Slop fee" } as const;
 
-/** The transfers still due, each with its exact amount and recipient, before any wallet is asked. */
 export function UnsignedRequest({ request, raw }: UnsignedRequestProps) {
   const symbol = requestSymbol(request);
   const [downloaded, setDownloaded] = useState(false);

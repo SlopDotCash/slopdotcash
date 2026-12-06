@@ -1,12 +1,13 @@
 // spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/frontend/recordPages.md, "Story: Read the public record and published payout receipts without mistaking failure for an empty record"; spec/frontend/recordPages.md, "A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers"; spec/frontend/recordPages.md, "The record lists the open pools Funded this month first, then every other registered project"; spec/frontend/recordPages.md, "An unverified authority links to what it means and the step its owner takes"; spec/frontend/recordPages.md, "An archived pool that was never approved awaits the owner's close-out unless it committed nothing"
 import { Alert, Button, ExternalLink, PageHeader, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
-import { retryOnce, useNow, useOnce } from "../../app/hooks.ts";
+import { useNow } from "../../app/hooks.ts";
 import { PageShell } from "../../app/PageShell.tsx";
 import type { PageRuntime } from "../../app/runtime.vibe";
 import type { PoolRead } from "../../../gen/frontend__projections.ts";
 import { archivedState, authorityExplained, authorityLabel, authorityNoteShown, poolsShown, type RegistryRow, type RegistrySection, registrySection } from "../../../gen/frontend__recordPages.ts";
 import type { ListedProject } from "../home/listing.ts";
-import { loadPublicRecord, type PublicRecord, RECORD_DATA_PATH, type RecordCyclePool, type RecordMonth, type RecordProject } from "../../reads/record.vibe";
+import { type PublicRecord, RECORD_DATA_PATH, type RecordCyclePool, type RecordMonth, type RecordProject } from "../../reads/record.vibe";
+import { usePublicRecord } from "./usePublicRecord.ts";
 
 const ARCHIVE = "https://github.com/SlopDotCash/slopdotcash/tree/109c7640298f9e0652eed9056e78705b776f79a6/";
 const ARCHIVE_BLOB = "https://github.com/SlopDotCash/slopdotcash/blob/109c7640298f9e0652eed9056e78705b776f79a6/";
@@ -383,8 +384,8 @@ function Sources() {
   );
 }
 
-export function RecordPage({ runtime, current, funding }: { runtime: PageRuntime; current: ReadonlyArray<ListedProject>; funding: PoolRead }) {
-  const state = useOnce(runtime, "public-record", () => loadPublicRecord());
+export function RecordPage({ runtime, current = [], funding = "PoolCurrent" }: { runtime: PageRuntime; current?: ReadonlyArray<ListedProject>; funding?: PoolRead }) {
+  const { state, retry } = usePublicRecord(runtime);
   const now = useNow();
   return (
     <PageShell width="lg" gap="8">
@@ -392,13 +393,13 @@ export function RecordPage({ runtime, current, funding }: { runtime: PageRuntime
       <p className="text-sm text-muted-foreground">
         Built from slop.cash&apos;s own public data and the public Slop repository on GitHub with every site release. Every number links back to its source.
       </p>
-      {state.status === "running" ? (
+      {state.status === "loading" ? (
         <div role="status" aria-label="Loading the record" className="flex flex-col gap-6">
           <Skeleton shape="metrics" count={4} />
           <Skeleton shape="table" />
         </div>
       ) : state.status === "failed" ? (
-        <Alert variant="destructive" action={<Button variant="outline" size="sm" onClick={() => retryOnce(runtime, "public-record")}>Try again</Button>}>
+        <Alert variant="destructive" action={<Button variant="outline" size="sm" onClick={retry}>Try again</Button>}>
           The public record could not be loaded. Please try again shortly.
         </Alert>
       ) : (

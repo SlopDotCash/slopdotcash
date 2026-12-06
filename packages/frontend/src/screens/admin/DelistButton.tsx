@@ -16,7 +16,6 @@ export type DelistButtonProps = {
   onDone: (note: string) => void;
 };
 
-/** Delisting keeps history: the project becomes paused and retired, asked for once and started only by the explicit confirm. */
 export function DelistButton({ runtime, project, actorId, onAccessLost, onDone }: DelistButtonProps) {
   const [confirmation, send] = useConfirmation();
   const [reason, setReason] = useState<string | null>(null);

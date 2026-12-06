@@ -4,7 +4,6 @@ import { Bot } from "lucide-react";
 import { badge, escalationLabels } from "./labels.ts";
 import { RetryButton, type RetryProps } from "./parts.tsx";
 
-/** Slopbot's first triage of an open appeal: a draft for the moderator who decides; it never decides the appeal. */
 export function AppealTriage({ record, busy, error, onRetry }: RetryProps) {
   const triage = record.appealTriage ?? null;
   const canRun = record.allowedActions.includes("triage-appeal");

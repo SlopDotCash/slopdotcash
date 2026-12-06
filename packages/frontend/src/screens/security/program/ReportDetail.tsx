@@ -21,7 +21,6 @@ export type ReportDetailProps = {
   submission: SubmissionView;
   headings: DetailHeadings;
   open: boolean;
-  /** The authorized reader opens or closes this report alone; its sibling reports stay as they are. */
   onOpenChange: (open: boolean) => void;
   detail: DetailRead;
   onRetry: () => void;
@@ -116,7 +115,6 @@ function Loaded({ submission, headings, detail, busy, onRetry, onRevise, onRevie
   );
 }
 
-/** The private report text, read only when its authorized reader opens it, with the revision and review it allows. */
 export function ReportDetail({ open, onOpenChange, detail, ...rest }: ReportDetailProps) {
   return (
     <Disclosure summary="Report" open={open} onOpenChange={onOpenChange}>

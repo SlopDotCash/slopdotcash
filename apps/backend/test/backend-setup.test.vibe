@@ -118,9 +118,6 @@ const Built = Layer.effect(World, effect {
   return { github, net, access, slopbot }
 })
 
-// The project routes need the security area's enforcement ports, so they are served by the composed backend and
-// security Worker that the points package builds (apps/points/test/support/backendRoutes); apps/backend's own
-// Worker entry serves only the account, binding and referral-code routes.
 const Backend = Layer.provideMerge(Layer.unwrap(effect {
   const world = try World
   const reader = try orDie(Effect.try(() => world.github.tokens.user("slop-reader")))
@@ -150,7 +147,6 @@ function outcome(answer: Answer) {
 effect function member(githubId: number) {
   const area = try Area
   const session = `setup-session-${githubId}-`.padEnd(48, "x")
-  // Each test of this file shares one database, so a member seeded by an earlier test is kept.
   try area.sql("INSERT OR IGNORE INTO points_members (actor_id, github_id, login, joined_at, public, welcome) VALUES (?, ?, ?, ?, 1, 5)", `actor-${githubId}`, String(githubId), `member-${githubId}`, "2026-11-01T00:00:00.000Z")
   try area.sql("INSERT OR IGNORE INTO points_sessions (token_hash, actor_id, expires_at) VALUES (?, ?, ?)", try sha256Hex(session), `actor-${githubId}`, "2099-01-01T00:00:00.000Z")
   return { cookie: `__Host-slop_points=${session}`, actorId: `actor-${githubId}`, githubId: String(githubId), login: `member-${githubId}` } satisfies Session
@@ -314,8 +310,6 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const latest = (try stored(id)).manifest
     const extra = `member-${stewardId}/extra`
     const appendedEntry = { id: extra, displayName: extra, githubUrl: `https://github.com/${extra}`, description: "Additional research tooling.", integrationBranch: "main", githubId: String(appendedId), nodeId: `R_${appendedId}`, countsFrom: nextMonthStart(try Clock.currentTimeMillis) }
-    // One save publishes everything it changes as one revision: there is no "one change at a time" refusal
-    // (spec/backend/projects.md, "Owner revisions publish at once against the expected revision").
     const appended = try revise(steward, id, { manifest: { ...latest, headline: "Combined change.", repositories: [...(latest.repositories as ReadonlyArray<unknown>), appendedEntry] }, expectedRevision: 4 })
     world.access.missing = [appendedId]
     const uninstalled = try area.request(`/api/v1/project-setup/${id}/check`, { json: {}, as: steward })

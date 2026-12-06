@@ -9,20 +9,25 @@ domain ownership, acceptance requirements and external evidence boundaries.
 
 ## Current phase
 
-The branch starts a new Git history from the Slop Vibestack template. It contains
-product specifications, Quint models, proof files and verification evidence.
-The template greeting application and examples demonstrate the toolchain.
-Application implementation follows specification review.
+This branch implements Slop across the workspace packages (`apps/*` and
+`packages/*`) against the 292-document specification tree (`280` active specs,
+`12` navigation-only indexes; `466` stories, `1,537` formal rules), backed by
+`174` Dafny proof files (`139` under `spec/`, `35` under `apps/` and
+`packages/`) and `90` `//@` verified TypeScript contracts.
 
-The [formal inventory](formal/README.md) maps the complete retained PRD and
-all 473 original models to the new spec tree. The pinned PRD is preserved in
+The [formal inventory](formal/README.md) maps all 67 PRD subsections and all
+473 original models to the active spec tree. The pinned PRD is preserved in
 [docs/slop-product-requirements.md](docs/slop-product-requirements.md).
-New project automatic-closure consent starts unchecked, as the owner confirmed
-for this migration.
+New project automatic-closure consent starts unchecked (13 November 2026
+decision), paid trace licensing is retired in favor of Collect traces under
+private trace contract v4 from reward month 2026-12 (30 November 2026
+decision), and reverted merges lose credit before month freeze (4 December 2026
+decision).
 
-The [verification record](formal/verification.md) links checked proofs,
-Quint replay evidence and remaining legacy equivalence and implementation
-checks. Specification review and acceptance remain open.
+The [verification record](formal/verification.md) tracks checked proofs, Quint
+replay evidence, `spec/lock.json` acceptance status (`284/292` specs signed
+off; `291` recorded, `8` specs / `16` items pending owner `pnpm accept`), and
+remaining legacy equivalence and external acceptance gates.
 
 ## Set up
 
@@ -47,7 +52,7 @@ framework and its examples. All commands below run from the repository root.
 | --- | --- |
 | `pnpm check` | Parse, typecheck, simulate, replay, prove and review the spec tree, then run applicable tests and conformance checks |
 | `pnpm gen` | Generate the core and machine adapters from the spec |
-| `pnpm dev` | Open Studio and the retained template application |
+| `pnpm dev` | Open Studio and run the Slop workspace dev servers |
 | `pnpm studio` | Open Studio for specification editing and review |
 | `pnpm verify` | Run the complete template engineering gate, including Knip, Madge and jscpd |
 | `pnpm accept` | Record the user's reviewed specification after every required check passes |
@@ -82,8 +87,8 @@ branch. Follow [CONTRIBUTING.md](CONTRIBUTING.md) and
 | `formal/` | Source provenance, coverage mappings and verification records |
 | `reference/slop-main/formal/` | Exact original Quint models and source inventories |
 | `docs/` | Migration and pinned product-policy sources |
-| `apps/app/` | The retained Vibestack greeting application |
-| `packages/` | The template's shared React components and design system |
+| `apps/` | Slop deployable applications (`app`, `backend`, `contributor`, `fees`, `operations`, `points`, `security`, `settlement`, `slopbot`) |
+| `packages/` | Shared Slop packages (`frontend`, `ui`, `design-system`, `contracts`, `platform`, `ports`, `cli`) |
 | `vibestack/` | The framework, Studio, examples and toolchain guide |
 
 Slop's license is retained at [LICENSE](LICENSE). The framework's license is

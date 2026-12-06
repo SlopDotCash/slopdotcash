@@ -468,7 +468,7 @@ function contributor(request: {
   };
 }
 
-/** The maintainer share in basis points the registry publishes for the month: the history entry that covers it, else the setting. @throws {RangeError} */
+/** @throws {RangeError} */
 export function shareBasisPoints(terms: Pick<MonthlyPoolTerms, "maintainerShare">, cycleId: string): number {
   const period = parsePeriod(cycleId);
   if (period === undefined) throw new RangeError("The cycle is not a UTC month");

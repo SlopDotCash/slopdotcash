@@ -8,23 +8,15 @@ import { CHAIN_NAMES, networkLabel } from "../../kernels/assetText.ts";
 export type ConsentFamily = "evm" | "solana";
 
 export type ConsentReviewProps = {
-  /** The reserved payout whose vault the consent binds. */
   payout: { readonly chain: Chain; readonly network: string; readonly vault: string };
-  /** The family of the payout's network. */
   family: ConsentFamily;
-  /** The authorized claim's address: the only wallet this consent binds; absent when a claim binds the wallet chosen below. */
   claimAddress?: string;
   claiming?: boolean;
-  /** The wallets the browser offers that can sign this consent. */
   wallets: ReadonlyArray<WalletOption>;
   empty?: ReactNode;
-  /** Why the last step stopped. */
   problem: string;
-  /** A wallet or server answer is awaited. */
   busy: boolean;
-  /** Connects the chosen wallet and signs the consent with it. */
   onSign: (wallet: WalletOption) => void;
-  /** Leaves without signing. */
   onCancel: () => void;
 };
 
@@ -33,7 +25,6 @@ function testNetwork(network: string): boolean {
   return isNetworkKey(network) && NETWORKS[network].testnet;
 }
 
-/** The payout consent before the signature prompt: which vault pays which address, then the wallet that signs. */
 export function ConsentReview({ payout, family, claimAddress, claiming = false, wallets, empty, problem, busy, onSign, onCancel }: ConsentReviewProps) {
   const name = networkLabel(payout.network);
   return (

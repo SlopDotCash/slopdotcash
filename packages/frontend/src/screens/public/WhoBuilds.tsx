@@ -126,15 +126,11 @@ function OutcomeRatesTable({
 }
 
 export type WhoBuildsProps = {
-  /** The committed snapshot, quoted only when its digest is the pinned one. */
   snapshot: WhoBuildsSnapshot;
-  /** The live leaderboard's footprint and model declarations. */
   live: Shown<LiveFootprint>;
-  /** The source branch the pinned files are linked on. */
   branch: string;
 };
 
-/** Where the leaderboard's contributors work outside Slop, from the pinned snapshot. */
 export function WhoBuilds({ snapshot, live, branch }: WhoBuildsProps) {
   const [requestedMonth, setRequestedMonth] = useState("");
   const [all] = snapshot.cohorts;
