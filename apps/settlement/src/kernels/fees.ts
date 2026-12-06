@@ -1,5 +1,5 @@
 //@ backend dafny
-// spec/settlement/money.md, "The ordinary payout fee rate is one named number of basis points that every fee reads"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division"; spec/settlement/money.md, "Full-width ordinary and private fee calculations conserve every base unit"; spec/settlement/money.md, "Contract amounts stay inside the unsigned integer range of their network"
+// spec/settlement/money.md, "Each fee rate is one named number of basis points"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division"; spec/settlement/money.md, "Full-width ordinary and private fee calculations conserve every base unit"; spec/settlement/money.md, "Contract amounts stay inside the unsigned integer range of their network"
 import { ordinaryFeeDivisor } from "../../gen/settlement__money.ts";
 
 /** @throws {never} */

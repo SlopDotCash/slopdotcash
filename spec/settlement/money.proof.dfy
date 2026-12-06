@@ -1864,9 +1864,19 @@ lemma lawFullPrivateConservation_ensures(a: seq<int>)
   }
 }
 
+lemma FeeDivisorValues()
+  ensures ordinaryFeeDivisor == basisPointsScale / payoutFeeBasisPoints
+  ensures historicalFeeDivisor == basisPointsScale / historicalFeeBasisPoints
+  ensures 0 < ordinaryFeeDivisor < 1000 && 0 < historicalFeeDivisor < 1000
+{
+  assert quotient_settlement__money(basisPointsScale, payoutFeeBasisPoints) == basisPointsScale / payoutFeeBasisPoints;
+  assert quotient_settlement__money(basisPointsScale, historicalFeeBasisPoints) == basisPointsScale / historicalFeeBasisPoints;
+}
+
 lemma lawFullOrdinaryConservation_ensures(a: seq<int>)
   ensures (lawFullOrdinaryConservation(a) == true)
 {
+  FeeDivisorValues();
   if validAmount(a) {
     var b := [ordinaryFeeDivisor];
     var h := (n: int, d: int) => 1000*n+d;
@@ -2035,5 +2045,6 @@ lemma lawUnitGap_ensures(a: seq<int>, b: seq<int>)
 lemma lawLegacyFloorOneBelow_ensures(a: seq<int>)
   ensures (lawLegacyFloorOneBelow(a) == true)
 {
+  assert historicalFeeDivisor == ordinaryFeeDivisor;
   lawEqualReflexive_ensures(ordinaryFeeAmount(a));
 }

@@ -1,4 +1,4 @@
-// spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/settlement/money.md, "The ordinary payout fee rate is one named number of basis points that every fee reads"
+// spec/frontend/presentation.md, "Setup presents Project, Rewards and Review with both skill previews"; spec/settlement/money.md, "Each fee rate is one named number of basis points"
 import { Checkbox, Label, Status } from "@repo/ui";
 import { ListChecks, type LucideIcon, Shield, Wallet } from "lucide-react";
 import { honorSystemEditable } from "../../../../gen/frontend__presentation.ts";
