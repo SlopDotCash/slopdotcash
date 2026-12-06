@@ -1336,6 +1336,13 @@
             "Story: Set up and fund a sponsor programme under recorded rules",
             "Story: Reallocate or refund unspent funds when a project falls out of rotation"
           ]
+        },
+        {
+          "spec": "spec/settlement/usdInvoices.md",
+          "rules": [
+            "Story: Record off-chain USD invoices, funding gaps, vault links and refunds",
+            "Story: Expose only vault-funded invoices in public \"Funded by\" receipts"
+          ]
         }
       ],
       "status": "source-preserved-domain-mapped",
@@ -1490,6 +1497,12 @@
           "rules": [
             "Story: Close ASI's November pool early from one reviewed import"
           ]
+        },
+        {
+          "spec": "spec/settlement/reviewFund.md",
+          "rules": [
+            "Story: Pay a flat fee for each qualifying review decision"
+          ]
         }
       ],
       "status": "source-preserved-domain-mapped",
@@ -1590,6 +1603,13 @@
           "rules": [
             "Story: Recover or refresh with exact finalized evidence",
             "Story: Keep each vault's first read of the month"
+          ]
+        },
+        {
+          "spec": "spec/settlement/payoutIdentityHold.md",
+          "rules": [
+            "Story: Configure thresholds, payer entities and private verification status",
+            "Story: Gate payouts above an active threshold until verified"
           ]
         }
       ],
@@ -2880,6 +2900,13 @@
           "spec": "spec/security/program.md",
           "rules": [
             "Story: Publish, pause and close an offer without changing received reports"
+          ]
+        },
+        {
+          "spec": "spec/security/fixPools.md",
+          "rules": [
+            "Story: Configure, fund and operate a fix pool or continuous monthly programme",
+            "Story: Keep known vulnerabilities private until an independently accepted fix ships"
           ]
         }
       ],

@@ -25836,6 +25836,174 @@
       "references": []
     },
     {
+      "path": "spec/security/fixPools.md",
+      "sha256": "406ad17100426361a1f7bb03d8b1f8b879e376e65a1427d9fe3e8fbdfb1cfb98",
+      "module": "security__fixPools",
+      "stories": [
+        {
+          "heading": "Story: Configure, fund and operate a fix pool or continuous monthly programme",
+          "line": 23
+        },
+        {
+          "heading": "Story: Keep known vulnerabilities private until an independently accepted fix ships",
+          "line": 141
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Configure, fund and operate a fix pool or continuous monthly programme / A programme configures immutable terms under the existing approved fee policy",
+          "line": 30,
+          "definitions": [
+            "SecretFinding",
+            "ProgrammeKind",
+            "PoolStatus",
+            "FeeMode",
+            "FixStage",
+            "FindingVisibility",
+            "FixSlot",
+            "FundingSnapshot",
+            "FixPayout",
+            "FixProgramme",
+            "fundingObserver",
+            "emptySlot",
+            "noFunds",
+            "initial",
+            "knownSlot",
+            "slotOf",
+            "putSlot",
+            "canConfigure",
+            "configure",
+            "alwaysApprovedFeeModeOnly"
+          ]
+        },
+        {
+          "heading": "Story: Configure, fund and operate a fix pool or continuous monthly programme / Opening and monthly rollovers require fresh finalized vault funds from the funding observer",
+          "line": 94,
+          "definitions": [
+            "fundsFresh",
+            "fundsCover",
+            "canAdvanceClock",
+            "advanceClock",
+            "canObserveFunding",
+            "observeFunding",
+            "canOpenProgramme",
+            "openProgramme",
+            "canPauseProgramme",
+            "pauseProgramme",
+            "canCloseProgramme",
+            "closeProgramme",
+            "canOpenMonth",
+            "openMonth",
+            "alwaysFundsObserved"
+          ]
+        },
+        {
+          "heading": "Story: Keep known vulnerabilities private until an independently accepted fix ships / Known vulnerabilities register privately and accept at most one independent fix within budget",
+          "line": 148,
+          "definitions": [
+            "canRegisterVulnerability",
+            "registerVulnerability",
+            "canSubmitFix",
+            "submitFix",
+            "canRejectFix",
+            "rejectFix",
+            "canAcceptFix",
+            "acceptFix"
+          ]
+        },
+        {
+          "heading": "Story: Keep known vulnerabilities private until an independently accepted fix ships / Shipping precedes disclosure, finalized payouts settle once, and undisclosed findings never declassify",
+          "line": 203,
+          "definitions": [
+            "canShipFix",
+            "shipFix",
+            "canDiscloseFinding",
+            "discloseFinding",
+            "canSettleFixPayout",
+            "settleFixPayout",
+            "declassifyPublishedFinding",
+            "lawUndisclosedFindingDeclassifiesEmpty",
+            "lawFixedAwardSplitConserved"
+          ]
+        },
+        {
+          "heading": "Story: Keep known vulnerabilities private until an independently accepted fix ships / Privacy, budget conservation, slot integrity and permanence hold in every reachable state",
+          "line": 248,
+          "definitions": [
+            "slotCommitted",
+            "slotOpenReserved",
+            "slotMonthCommitted",
+            "totalCommitted",
+            "totalOpenReserved",
+            "activeMonthCommitted",
+            "slotValid",
+            "alwaysFindingPrivateUntilFixShips",
+            "alwaysSlotsValid",
+            "alwaysBudgetConserved",
+            "alwaysPublishedTermsValid",
+            "slotAcceptedPreserved",
+            "stepNoRemovalAndImmutableTerms",
+            "stepAcceptedFixesPermanent",
+            "stepDisclosureNeedsShippedFix",
+            "sometimesFixPoolPaidAndDisclosed",
+            "sometimesContinuousSecondMonth",
+            "sometimesClosedKeepsShippedAndDisclosed"
+          ]
+        },
+        {
+          "heading": "Story: Keep known vulnerabilities private until an independently accepted fix ships / Simulation samples and witness journeys cover fix pools, continuous months, privacy and rejections",
+          "line": 339,
+          "definitions": [
+            "byValues",
+            "projectValues",
+            "assetValues",
+            "kindValues",
+            "feeModeValues",
+            "poolBudgetValues",
+            "defaultAwardValues",
+            "monthlyBudgetValues",
+            "monthlyPriceValues",
+            "awardValues",
+            "slotIdValues",
+            "findingValues",
+            "findingDigestValues",
+            "patchDigestValues",
+            "shippedDigestValues",
+            "approvedDigestValues",
+            "monthValues",
+            "nowMsValues",
+            "snapshotValues",
+            "payoutValues",
+            "slotValues",
+            "freshSnapshot",
+            "paidReceipt",
+            "eval_witness_sometimesFixPoolPaidAndDisclosed",
+            "eval_witness_sometimesContinuousSecondMonth",
+            "eval_witness_sometimesClosedKeepsShippedAndDisclosed",
+            "eval_witness_canRejectFix",
+            "eval_witness_canPauseProgramme"
+          ]
+        }
+      ],
+      "imports": [
+        "settlement__money"
+      ],
+      "references": [
+        {
+          "target": "./program.md",
+          "line": 3
+        },
+        {
+          "target": "./bounty.md",
+          "line": 4
+        },
+        {
+          "target": "../settlement/money.md",
+          "line": 17
+        }
+      ]
+    },
+    {
       "path": "spec/security/forwarding.md",
       "sha256": "7e205b7a4e344823068139d9198186f6c548c7bd5d5237f56eb151945b9d3bdf",
       "module": "security__forwarding",
@@ -26015,7 +26183,7 @@
     },
     {
       "path": "spec/security/index.md",
-      "sha256": "ef91afc654bd433f80d80996046b313bdec4b3fa0c805ddf943fb1bf6e262079",
+      "sha256": "a5a1cf999069a0027c0ef0d96302b37581d5e572609aa5d337dd6a5ca45b7309",
       "module": "security",
       "stories": [],
       "rules": [],
@@ -26082,32 +26250,36 @@
           "line": 21
         },
         {
-          "target": "./terms.md",
+          "target": "./fixPools.md",
           "line": 22
         },
         {
-          "target": "./assessment.md",
+          "target": "./terms.md",
           "line": 23
         },
         {
-          "target": "./journey.md",
+          "target": "./assessment.md",
           "line": 24
         },
         {
-          "target": "./reportNotices.md",
+          "target": "./journey.md",
           "line": 25
         },
         {
-          "target": "./continuity.md",
+          "target": "./reportNotices.md",
           "line": 26
         },
         {
-          "target": "./evidence.md",
+          "target": "./continuity.md",
           "line": 27
         },
         {
-          "target": "./privacy.md",
+          "target": "./evidence.md",
           "line": 28
+        },
+        {
+          "target": "./privacy.md",
+          "line": 29
         }
       ]
     },
@@ -29708,7 +29880,7 @@
     },
     {
       "path": "spec/settlement/index.md",
-      "sha256": "b8cd5df78799cf7f8cbce89bcfad4f917f82e66d5708dc30bf6c957dbe86ea89",
+      "sha256": "fb2e4e07b637698a48bf65e2e1d3badb28038a0a027879bcc59e2f64ade80689",
       "module": "settlement",
       "stories": [],
       "rules": [],
@@ -29767,164 +29939,176 @@
           "line": 17
         },
         {
-          "target": "./monthly.md",
+          "target": "./reviewFund.md",
           "line": 18
         },
         {
-          "target": "./monthlySettings.md",
+          "target": "./monthly.md",
           "line": 19
         },
         {
-          "target": "./monthlyCommitment.md",
+          "target": "./monthlySettings.md",
           "line": 20
         },
         {
-          "target": "./monthlySettlement.md",
+          "target": "./monthlyCommitment.md",
           "line": 21
         },
         {
-          "target": "./monthlyExecution.md",
+          "target": "./monthlySettlement.md",
           "line": 22
         },
         {
-          "target": "./executorJournal.md",
+          "target": "./monthlyExecution.md",
           "line": 23
         },
         {
-          "target": "./octoberImport.md",
+          "target": "./executorJournal.md",
           "line": 24
         },
         {
-          "target": "./asiNovemberCloseout.md",
+          "target": "./octoberImport.md",
           "line": 25
         },
         {
-          "target": "./unsafeDestinations.md",
+          "target": "./asiNovemberCloseout.md",
           "line": 26
         },
         {
-          "target": "./ownerTransactions.md",
+          "target": "./unsafeDestinations.md",
           "line": 27
         },
         {
-          "target": "./payment.md",
+          "target": "./ownerTransactions.md",
           "line": 28
         },
         {
-          "target": "./paymentDispatch.md",
+          "target": "./payment.md",
           "line": 29
         },
         {
-          "target": "./reservedAwardsFeed.md",
+          "target": "./paymentDispatch.md",
           "line": 30
         },
         {
-          "target": "./paymentInvestigation.md",
+          "target": "./reservedAwardsFeed.md",
           "line": 31
         },
         {
-          "target": "./evmScan.md",
+          "target": "./paymentInvestigation.md",
           "line": 32
         },
         {
-          "target": "./solanaScan.md",
+          "target": "./evmScan.md",
           "line": 33
         },
         {
-          "target": "./directTransfers.md",
+          "target": "./solanaScan.md",
           "line": 34
         },
         {
-          "target": "./publicRecords.md",
+          "target": "./directTransfers.md",
           "line": 35
         },
         {
-          "target": "./treasuryPools.md",
+          "target": "./usdInvoices.md",
           "line": 36
         },
         {
-          "target": "./composition.md",
+          "target": "./payoutIdentityHold.md",
           "line": 37
         },
         {
-          "target": "./directBounty.md",
+          "target": "./publicRecords.md",
           "line": 38
         },
         {
-          "target": "./privateAward.md",
+          "target": "./treasuryPools.md",
           "line": 39
         },
         {
-          "target": "./recovery.md",
+          "target": "./composition.md",
           "line": 40
         },
         {
-          "target": "./reserveRelease.md",
+          "target": "./directBounty.md",
           "line": 41
         },
         {
-          "target": "./signer.md",
+          "target": "./privateAward.md",
           "line": 42
         },
         {
-          "target": "./attesterActivation.md",
+          "target": "./recovery.md",
           "line": 43
         },
         {
-          "target": "./feeReplacement.md",
+          "target": "./reserveRelease.md",
           "line": 44
         },
         {
-          "target": "./keeperRpc.md",
+          "target": "./signer.md",
           "line": 45
         },
         {
-          "target": "./keeperScan.md",
+          "target": "./attesterActivation.md",
           "line": 46
         },
         {
-          "target": "./keeperLifecycle.md",
+          "target": "./feeReplacement.md",
           "line": 47
         },
         {
-          "target": "./keeperDiagnostics.md",
+          "target": "./keeperRpc.md",
           "line": 48
         },
         {
-          "target": "./contributorAllocation.md",
+          "target": "./keeperScan.md",
           "line": 49
         },
         {
-          "target": "./referrals.md",
+          "target": "./keeperLifecycle.md",
           "line": 50
         },
         {
-          "target": "./referralAccrual.md",
+          "target": "./keeperDiagnostics.md",
           "line": 51
         },
         {
-          "target": "./referralHolds.md",
+          "target": "./contributorAllocation.md",
           "line": 52
         },
         {
-          "target": "./referralFiles.md",
+          "target": "./referrals.md",
           "line": 53
         },
         {
-          "target": "./referralPublication.md",
+          "target": "./referralAccrual.md",
           "line": 54
         },
         {
-          "target": "./referralDistributor.md",
+          "target": "./referralHolds.md",
           "line": 55
         },
         {
-          "target": "./referralWatch.md",
+          "target": "./referralFiles.md",
           "line": 56
         },
         {
-          "target": "../fees/",
+          "target": "./referralPublication.md",
           "line": 57
+        },
+        {
+          "target": "./referralDistributor.md",
+          "line": 58
+        },
+        {
+          "target": "./referralWatch.md",
+          "line": 59
+        },
+        {
+          "target": "../fees/",
+          "line": 60
         }
       ]
     },
@@ -33088,6 +33272,128 @@
       "references": []
     },
     {
+      "path": "spec/settlement/payoutIdentityHold.md",
+      "sha256": "20a0d1a624db806924f5cedb06551b9477ae0ce901049cf433ed043ca97097aa",
+      "module": "settlement__payoutIdentityHold",
+      "stories": [
+        {
+          "heading": "Story: Configure thresholds, payer entities and private verification status",
+          "line": 11
+        },
+        {
+          "heading": "Story: Gate payouts above an active threshold until verified",
+          "line": 116
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Configure thresholds, payer entities and private verification status / Thresholds start disabled, payer entities start unassigned, and only operators change them or record verifications",
+          "line": 18,
+          "definitions": [
+            "HoldSender",
+            "ProgrammeKind",
+            "PayerEntity",
+            "TaxFormKind",
+            "VerificationStatus",
+            "HoldStatus",
+            "SecretTaxFormRef",
+            "Thresholds",
+            "PayerEntities",
+            "VerificationRecord",
+            "PayoutGateRecord",
+            "ThresholdDecision",
+            "PayerDecision",
+            "IdentityHoldLedger",
+            "noThresholds",
+            "noPayers",
+            "initial",
+            "thresholdFor",
+            "withThreshold",
+            "payerFor",
+            "withPayer",
+            "actorVerified",
+            "requiresHold",
+            "canObserveClock",
+            "observeClock",
+            "canSetThreshold",
+            "setThreshold",
+            "canSetPayerEntity",
+            "setPayerEntity",
+            "canRecordVerification",
+            "recordVerification",
+            "canRevokeVerification",
+            "revokeVerification"
+          ]
+        },
+        {
+          "heading": "Story: Gate payouts above an active threshold until verified / A payout above an active threshold waits in Held until cleared, and terminal decisions never change",
+          "line": 123,
+          "definitions": [
+            "isResolved",
+            "canEvaluatePayout",
+            "evaluatePayout",
+            "canReleaseHold",
+            "releaseHold",
+            "canCancelHold",
+            "cancelHold"
+          ]
+        },
+        {
+          "heading": "Story: Gate payouts above an active threshold until verified / Private identity checks and tax forms never appear in public reads",
+          "line": 168,
+          "definitions": [
+            "HoldViewer",
+            "PrivateAccess",
+            "PublicPayoutSummary",
+            "privateReadAccess",
+            "publicPayoutSummaries",
+            "lawOnlyOperatorReadsPrivateVerification",
+            "lawDisabledThresholdNeverHolds",
+            "lawBelowThresholdNeverHolds"
+          ]
+        },
+        {
+          "heading": "Story: Gate payouts above an active threshold until verified / Invariants and reachability",
+          "line": 199,
+          "definitions": [
+            "alwaysLedgerWellFormed",
+            "stepNoUnverifiedRelease",
+            "stepHistoryPermanent",
+            "sometimesClearedWhenDisabled",
+            "sometimesHeldAboveThreshold",
+            "sometimesReleasedAfterVerification",
+            "sometimesCancelledWhileHeld",
+            "sometimesRevokedAfterVerification"
+          ]
+        },
+        {
+          "heading": "Story: Gate payouts above an active threshold until verified / Simulation samples",
+          "line": 255,
+          "definitions": [
+            "byValues",
+            "nowValues",
+            "programmeValues",
+            "thresholdMicroValues",
+            "payerValues",
+            "actorValues",
+            "formKindValues",
+            "formRefValues",
+            "obligationValues",
+            "amountMicroValues",
+            "viewerValues",
+            "sValues",
+            "eval_refuse_canSetThreshold",
+            "eval_refuse_canSetPayerEntity",
+            "eval_refuse_canRecordVerification",
+            "eval_refuse_canEvaluatePayout",
+            "eval_witness_sometimesReleasedAfterVerification"
+          ]
+        }
+      ],
+      "imports": [],
+      "references": []
+    },
+    {
       "path": "spec/settlement/privateAward.md",
       "sha256": "ab19cc107660c984e0b6104c168368f9b8f36b738d85eec820c712e067f545e7",
       "module": "settlement__privateAward",
@@ -34586,6 +34892,133 @@
       ]
     },
     {
+      "path": "spec/settlement/reviewFund.md",
+      "sha256": "2be97373f9c3ed7f16d1860e655044b3b43859720d2830b84845ed13020a1401",
+      "module": "settlement__reviewFund",
+      "stories": [
+        {
+          "heading": "Story: Pay a flat fee for each qualifying review decision",
+          "line": 21
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Pay a flat fee for each qualifying review decision / Every qualifying outside pull request decision earns the same fixed flat fee regardless of verdict",
+          "line": 28,
+          "definitions": [
+            "FundTerms",
+            "ReceiptStatus",
+            "DecisionReceipt",
+            "MaintainerPayout",
+            "SettlementAcc",
+            "zeroTerms",
+            "validTerms",
+            "activeTerms",
+            "receiptTotal",
+            "actorPaidSoFar",
+            "payoutTotal",
+            "decideReceipt",
+            "lawMergeAndClosePaySameFee"
+          ]
+        },
+        {
+          "heading": "Story: Pay a flat fee for each qualifying review decision / Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer's payouts",
+          "line": 82,
+          "definitions": [
+            "applyDecision",
+            "settleDecisions",
+            "payoutForActor",
+            "maintainerPayouts",
+            "lawOwnPrGetsNoReceipt",
+            "lawInactiveTermsPayNothing"
+          ]
+        },
+        {
+          "heading": "Story: Pay a flat fee for each qualifying review decision / Term changes start with the next UTC month, and a month settles once from a complete read",
+          "line": 118,
+          "definitions": [
+            "ReviewFundPhase",
+            "ReviewFundMonth",
+            "operator",
+            "workflow",
+            "clock",
+            "initial",
+            "canSetTerms",
+            "setTerms",
+            "canCloseMonth",
+            "closeMonth",
+            "readPending",
+            "canReadFails",
+            "readFails",
+            "canReadCompletes",
+            "readCompletes",
+            "canSettleMonth",
+            "settleMonth",
+            "canNextMonth",
+            "nextMonth"
+          ]
+        },
+        {
+          "heading": "Story: Pay a flat fee for each qualifying review decision / Rules",
+          "line": 168,
+          "definitions": [
+            "alwaysTermsValid",
+            "stepTermsStartNextMonth",
+            "stepRevisionAfterCloseWaitsAMonth",
+            "alwaysTotalPaidValid",
+            "alwaysPaidWithinFundBudget",
+            "alwaysMaintainersWithinCap",
+            "alwaysPaidReceiptsExactFlatFee",
+            "alwaysNoOwnPrPaid",
+            "alwaysExcludedGetsNoPayment",
+            "alwaysTotalsConserved",
+            "alwaysSettledOnlyFromCompleteRead",
+            "alwaysCompleteReadIsTheMonth",
+            "alwaysReadOnlyWhenActive",
+            "sometimesMergeAndClosePaidEqually",
+            "sometimesStoppedAtMaintainerCap",
+            "sometimesStoppedAtFundBudget",
+            "sometimesExcludedDecisionUnpaid",
+            "sometimesHeldByFailedRead",
+            "sometimesChangeWaitsForNextMonth"
+          ]
+        },
+        {
+          "heading": "Story: Pay a flat fee for each qualifying review decision / Simulation samples",
+          "line": 232,
+          "definitions": [
+            "sampleDecision",
+            "sampleTermsCap",
+            "sampleTermsBudget",
+            "sampleTermsInvalid",
+            "termsValues",
+            "sampleRecord",
+            "sampleOwnRecord",
+            "recordValues",
+            "repositoriesValues",
+            "exclusionsValues",
+            "dValues",
+            "decisionsValues",
+            "receiptsSoFarValues",
+            "fundSpentSoFarValues",
+            "periodValues",
+            "byValues",
+            "weight_setTerms",
+            "weight_closeMonth",
+            "weight_readCompletes",
+            "weight_settleMonth",
+            "weight_nextMonth"
+          ]
+        }
+      ],
+      "imports": [
+        "settlement__money",
+        "settlement__payoutExclusions",
+        "settlement__maintainerShare"
+      ],
+      "references": []
+    },
+    {
       "path": "spec/settlement/signer.md",
       "sha256": "fb4ca0f84d1e85f2362f9805112d3fb46bf6cd1e3acf145bfa08bd5b3655ac5c",
       "module": "settlement__signer",
@@ -35166,6 +35599,109 @@
           "line": 12
         }
       ]
+    },
+    {
+      "path": "spec/settlement/usdInvoices.md",
+      "sha256": "3fe6fef58ecfc07eeee1d9a5cab6a019e4b83506ba9ff696df4f92a444cb16f3",
+      "module": "settlement__usdInvoices",
+      "stories": [
+        {
+          "heading": "Story: Record off-chain USD invoices, funding gaps, vault links and refunds",
+          "line": 12
+        },
+        {
+          "heading": "Story: Expose only vault-funded invoices in public \"Funded by\" receipts",
+          "line": 121
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Record off-chain USD invoices, funding gaps, vault links and refunds / Each invoice moves strictly forward across Issued, PaidAwaitingFunding, VaultFunded, RefundRequested, Refunded or Voided",
+          "line": 19,
+          "definitions": [
+            "InvoiceSender",
+            "InvoiceStatus",
+            "SecretPaymentRef",
+            "DepositLink",
+            "UsdInvoice",
+            "InvoiceLedger",
+            "PublicAttribution",
+            "noDeposit",
+            "emptyRef",
+            "initial",
+            "validDeposit",
+            "sameDeposit",
+            "isTerminal",
+            "withinFundingGap",
+            "isGapOverdue",
+            "depositAlreadyLinked",
+            "canObserveClock",
+            "observeClock",
+            "canIssueInvoice",
+            "issueInvoice",
+            "canVoidInvoice",
+            "voidInvoice",
+            "canRecordPayment",
+            "recordPayment",
+            "canRecordVaultFunding",
+            "recordVaultFunding",
+            "canRequestRefund",
+            "requestRefund",
+            "canCompleteRefund",
+            "completeRefund"
+          ]
+        },
+        {
+          "heading": "Story: Expose only vault-funded invoices in public \"Funded by\" receipts / Public attribution lists only VaultFunded invoices and omits all secret payment references",
+          "line": 127,
+          "definitions": [
+            "publicAttributions",
+            "lawOverdueGapCannotFund"
+          ]
+        },
+        {
+          "heading": "Story: Expose only vault-funded invoices in public \"Funded by\" receipts / Invariants and reachability",
+          "line": 145,
+          "definitions": [
+            "invoiceWellFormed",
+            "alwaysInvoicesWellFormed",
+            "stepInvoicesMonotonicAndFinal",
+            "sometimesVaultFunded",
+            "sometimesGapOverdueAndRefunded",
+            "sometimesVoided"
+          ]
+        },
+        {
+          "heading": "Story: Expose only vault-funded invoices in public \"Funded by\" receipts / Simulation samples",
+          "line": 195,
+          "definitions": [
+            "byValues",
+            "nowValues",
+            "idValues",
+            "projectValues",
+            "programmeValues",
+            "funderNameValues",
+            "amountCentsValues",
+            "gapLimitValues",
+            "paymentRefValues",
+            "refundRefValues",
+            "depositValues",
+            "invRecValues",
+            "weight_issueInvoice",
+            "weight_recordPayment",
+            "weight_recordVaultFunding",
+            "weight_requestRefund",
+            "weight_completeRefund",
+            "weight_voidInvoice",
+            "eval_refuse_canIssueInvoice",
+            "eval_witness_sometimesVaultFunded",
+            "eval_witness_sometimesGapOverdueAndRefunded",
+            "eval_witness_sometimesVoided"
+          ]
+        }
+      ],
+      "imports": [],
+      "references": []
     },
     {
       "path": "spec/settlement/vault.md",
