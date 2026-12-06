@@ -31,7 +31,7 @@ function Terms({ ways, solana }: { ways: readonly FeeWay[]; solana: SolanaFeeWay
       <h2 className={heading}>What happens to a deposit</h2>
       <ul className="flex list-disc flex-col gap-2 pl-5 text-muted-foreground">
         <li>It goes back to the wallet that paid it when this pull request is merged, or if no maintainer has merged or closed it {refundUndecidedDays} days after the deposit.</li>
-        <li>It is kept if the pull request is closed without a merge and stays closed for {keptAfterClosedDays} days: {kept}. If the pull request closes an issue labelled {wantedLabelName} before it was opened, it goes back instead, unless a maintainer adds {keepFeeLabel} in that time.</li>
+        <li>It is kept if the pull request is closed without a merge and stays closed for {keptAfterClosedDays} days: {kept}. If the pull request closes an issue labelled {wantedLabelName} before it was opened, or names a Slop wanted item of its project and repository that was open when it was opened, it goes back instead, unless a maintainer adds {keepFeeLabel} in that time.</li>
         <li>If nothing settles a deposit, the wallet that paid it can take it back from the deposit contract {reclaimDays} days after the deposit.</li>
         <li>A deposit of another token, or of less than the amount listed here, does not count.</li>
         <li>
