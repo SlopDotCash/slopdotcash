@@ -22747,7 +22747,7 @@
     },
     {
       "path": "spec/points/recovery.md",
-      "sha256": "59ec3e04f3c5c50a3ff907c9d72d210a66ed8889a4095d2c38156c4d9a62365b",
+      "sha256": "d2379f7d822a8e19b8cae448dbe54ef42922f418ed66c4b01a49cc365e557317",
       "module": "points__recovery",
       "stories": [
         {
@@ -22824,8 +22824,17 @@
           ]
         },
         {
-          "heading": "Story: Resume generation from the complete published journal / Coverage-only recovery and all refusal reasons can occur",
+          "heading": "Story: Resume generation from the complete published journal / Recover an already published payout-recognition suffix",
           "line": 157,
+          "definitions": [
+            "recognitionRepairExtends",
+            "lawRecognitionRepairOnlyExtends",
+            "lawRecognitionRepairPreservesCoverage"
+          ]
+        },
+        {
+          "heading": "Story: Resume generation from the complete published journal / Coverage-only recovery and all refusal reasons can occur",
+          "line": 189,
           "definitions": [
             "firstCoverage",
             "refreshedCoverage",

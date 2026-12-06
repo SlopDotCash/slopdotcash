@@ -91,6 +91,16 @@ effect function liveManifest(origin: string, token: Redacted.Redacted<string>) {
   }
 }
 
+// spec/points/recovery.md, "Recover an already published payout-recognition suffix"
+export effect function authenticatedPointsIndex(token: Redacted.Redacted<string>) {
+  const manifest = try liveManifest("https://slop.cash", token)
+  const [index, ...duplicates] = manifest.files.filter((file) => file.path === "/data/points.json")
+  if (manifest.format !== dataFormat || index === undefined || duplicates.length !== 0 || !/^[a-f0-9]{64}$/u.test(index.sha256)) {
+    throw refused("The authenticated data generation has no unique verified Points index")
+  }
+  return index.sha256
+}
+
 function identity(manifest: DataGeneration) {
   return JSON.stringify([manifest.format, manifest.leaderboardGeneratedAt, manifest.profilesGeneratedAt, manifest.files.map((file) => [file.path, file.size, file.sha256])])
 }

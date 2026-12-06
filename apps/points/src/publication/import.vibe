@@ -1,8 +1,9 @@
-// spec/points/publication.md, "An admissible candidate preserves every public record in exact order"; spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch"; spec/points/corrections.md, "The atomic import rechecks current protection, bans and the captured predecessor"; spec/points/publication.md, "Refusal and interruption leave the public history untouched"; spec/points/periods.md, "Direct transfers, owner allocation changes and unmapped legacy obligations also freeze their project-months"
-import { D1, type NonEmpty, type Statement, maxParameters, rows, sql } from "@repo/platform/d1"
+// spec/points/recovery.md, "Recover an already published payout-recognition suffix"; spec/points/publication.md, "An admissible candidate preserves every public record in exact order"; spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch"; spec/points/corrections.md, "The atomic import rechecks current protection, bans and the captured predecessor"; spec/points/publication.md, "Refusal and interruption leave the public history untouched"; spec/points/periods.md, "Direct transfers, owner allocation changes and unmapped legacy obligations also freeze their project-months"
+import { D1, type NonEmpty, type Statement, first, maxParameters, rows, sql } from "@repo/platform/d1"
 import { type Journal, coverageText, revisionText } from "../kernels/records/canonical.ts"
 import { batchDigest } from "../kernels/records/ids.vibe"
 import { octoberOriginalContributorReason, octoberReviewedAcceptedLinesReason, verifiedAllocationReason } from "../../gen/points__journal.effect.vibe"
+import { recognitionPoints } from "../../gen/points__payoutRecognition.effect.vibe"
 import { protectedAward } from "./protection.vibe"
 import type { AssemblyHold } from "../client/snapshot/schema.vibe"
 
@@ -21,6 +22,8 @@ export interface Imported {
 }
 
 schema RecordedBatch { revision_count: number; staged: number }
+schema PublishedDigest { digest: string }
+schema RecognitionHolds { matches: number }
 
 const importAttempts = 3
 const retryStepMs = 30_000
@@ -30,6 +33,7 @@ const encoder = new TextEncoder()
 
 const staged = sql`s.payload`
 const prior = sql`prior.payload`
+const latestBatch = sql`SELECT digest, revision_count FROM points_batches ORDER BY revision_count DESC, generated_at DESC, digest DESC LIMIT 1`
 
 function joined(parts: NonEmpty<Statement>) {
   const [head, ...rest] = parts
@@ -53,10 +57,10 @@ function grouped(texts: ReadonlyArray<string>) {
   return groups
 }
 
-function stagedRows(digest: string, texts: ReadonlyArray<string>, insert: (values: Statement) => Statement) {
+function stagedRows(digest: string, texts: ReadonlyArray<string>, insert: (values: Statement) => Statement, sequenceStart = 0) {
   return grouped(texts).map((group) => {
     const [head, ...rest] = group.texts
-    const row = (text: string, offset: number) => sql`(${digest}, ${group.start + offset}, ${text})`
+    const row = (text: string, offset: number) => sql`(${digest}, ${sequenceStart + group.start + offset}, ${text})`
     return insert(joined([row(head, 0), ...rest.map((text, offset) => row(text, offset + 1))]))
   })
 }
@@ -81,6 +85,10 @@ function heldStatements(digest: string, holds: ReadonlyArray<AssemblyHold>) {
   return statements
 }
 
+function activateBatch(digest: string, journal: Journal, condition: Statement = sql`1`) {
+  return sql`INSERT INTO points_batches(digest, generated_at, coverage, revision_count) SELECT ${digest}, ${journal.generatedAt}, (SELECT CASE WHEN COUNT(*)=${journal.coverage.length} AND NOT ${changesProtectedAwards(digest)} AND (${condition}) THEN json_group_array(json(entry)) END FROM (SELECT entry FROM points_coverage_staging WHERE batch_id=${digest} ORDER BY sequence)), ${journal.revisions.length} WHERE NOT EXISTS (SELECT 1 FROM points_batches WHERE digest=${digest})`
+}
+
 export function importStatements(digest: string, journal: Journal, holds: ReadonlyArray<AssemblyHold> = []) {
   const revisions = stagedRows(digest, journal.revisions.map(revisionText), (values) => sql`INSERT INTO points_staging(batch_id, sequence, payload) VALUES ${values} ON CONFLICT(batch_id, sequence) DO NOTHING`)
   const coverage = stagedRows(digest, journal.coverage.map(coverageText), (values) => sql`INSERT INTO points_coverage_staging(batch_id, sequence, entry) VALUES ${values} ON CONFLICT(batch_id, sequence) DO NOTHING`)
@@ -88,7 +96,7 @@ export function importStatements(digest: string, journal: Journal, holds: Readon
     ...revisions,
     ...coverage,
     ...heldStatements(digest, holds),
-    sql`INSERT INTO points_batches(digest, generated_at, coverage, revision_count) SELECT ${digest}, ${journal.generatedAt}, (SELECT CASE WHEN COUNT(*)=${journal.coverage.length} AND NOT ${changesProtectedAwards(digest)} THEN json_group_array(json(entry)) END FROM (SELECT entry FROM points_coverage_staging WHERE batch_id=${digest} ORDER BY sequence)), ${journal.revisions.length} WHERE NOT EXISTS (SELECT 1 FROM points_batches WHERE digest=${digest})`,
+    activateBatch(digest, journal),
     sql`DELETE FROM points_staging WHERE batch_id=${digest} AND EXISTS (SELECT 1 FROM points_batches WHERE digest=${digest})`,
     sql`DELETE FROM points_coverage_staging WHERE batch_id=${digest} AND EXISTS (SELECT 1 FROM points_batches WHERE digest=${digest})`,
   ]
@@ -117,4 +125,95 @@ export effect function importJournal(journal: Journal, options: ImportOptions) {
     if (attempt < importAttempts) try options.wait(attempt * retryStepMs)
   }
   throw new ImportFailed({ attempts: importAttempts, message: `Points import failed after ${importAttempts} attempts.` })
+}
+
+function missingRecognitionHolds(from: string, to: string) {
+  return sql`EXISTS (
+    SELECT pull_request_id, repository, occurred_at FROM points_assembly_holds WHERE batch_digest=${from}
+    EXCEPT
+    SELECT pull_request_id, repository, occurred_at FROM points_assembly_holds WHERE batch_digest=${to}
+  )`
+}
+
+function exactRecognitionHolds(baseline: string, candidate: string) {
+  return sql`NOT ${missingRecognitionHolds(baseline, candidate)} AND NOT ${missingRecognitionHolds(candidate, baseline)}`
+}
+
+export effect function recognitionHoldsMatch(baselineDigest: string, candidateDigest: string) {
+  const result = try first(RecognitionHolds, sql`SELECT (${exactRecognitionHolds(baselineDigest, candidateDigest)}) = 1 AS matches
+    FROM points_batches AS baseline, (${latestBatch}) AS candidate
+    WHERE baseline.digest=${baselineDigest} AND candidate.digest=${candidateDigest}`)
+  return result?.matches === 1
+}
+
+function unchangedPrefix<T>(prefix: ReadonlyArray<T>, records: ReadonlyArray<T>, text: (record: T) => string) {
+  return prefix.length <= records.length && prefix.every((record, index) => {
+    const current = records[index]
+    return current !== undefined && text(record) === text(current)
+  })
+}
+
+function recognitionSuffix(baseline: Journal, candidate: Journal) {
+  const suffix = candidate.revisions.slice(baseline.revisions.length)
+  const exactPrefix = unchangedPrefix(baseline.revisions, candidate.revisions, revisionText)
+  const exactCoverage = baseline.coverage.length === candidate.coverage.length && unchangedPrefix(baseline.coverage, candidate.coverage, coverageText)
+  const recognitionsOnly = suffix.every((row) => row.award.category === "payout-received" && row.award.amount === recognitionPoints && !row.award.provisional
+    && row.sourceRule === "verified-payout-v1" && row.previous === null && row.penalty === undefined && row.decision === undefined)
+  return suffix.length > 0 && exactPrefix && exactCoverage && recognitionsOnly
+    && baseline.schemaVersion === candidate.schemaVersion && baseline.ruleVersion === candidate.ruleVersion
+    && candidate.generatedAt >= baseline.generatedAt ? suffix.map(revisionText) : undefined
+}
+
+function recognitionRepairStatements(baseline: string, count: number, digest: string, candidate: Journal, suffix: ReadonlyArray<string>) {
+  const current = sql`EXISTS (SELECT 1 FROM (${latestBatch}) AS current WHERE digest=${baseline} AND revision_count=${count})`
+  const coverage = sql`NOT EXISTS (
+    SELECT 1 FROM json_each((SELECT coverage FROM points_batches WHERE digest=${baseline})) AS expected
+    LEFT JOIN points_coverage_staging AS found ON found.batch_id=${digest} AND found.sequence=CAST(expected.key AS INTEGER)
+    WHERE found.entry IS NULL OR json(found.entry) != json(expected.value)
+  )`
+  const recognitions = sql`NOT EXISTS (
+    SELECT 1 FROM json_each(${JSON.stringify(suffix)}) AS expected
+    LEFT JOIN points_staging AS found ON found.batch_id=${digest} AND found.sequence=${count}+CAST(expected.key AS INTEGER)
+    WHERE found.payload IS NULL OR found.payload != expected.value
+  )`
+  const holds = exactRecognitionHolds(baseline, digest)
+  const staging = [
+    sql`INSERT INTO points_staging(batch_id,sequence,payload)
+      SELECT ${digest}, row_number() OVER (ORDER BY rowid) - 1, payload FROM points_revisions
+      WHERE ${current}
+      ON CONFLICT(batch_id,sequence) DO NOTHING`,
+    sql`INSERT INTO points_coverage_staging(batch_id,sequence,entry)
+      SELECT ${digest}, CAST(entry.key AS INTEGER), json(entry.value)
+      FROM points_batches AS baseline, json_each(baseline.coverage) AS entry
+      WHERE baseline.digest=${baseline} AND ${current}
+      ON CONFLICT(batch_id,sequence) DO NOTHING`,
+    ...stagedRows(digest, suffix, (values) => sql`INSERT INTO points_staging(batch_id,sequence,payload) VALUES ${values} ON CONFLICT(batch_id,sequence) DO NOTHING`, count),
+    sql`INSERT INTO points_assembly_holds(batch_digest,pull_request_id,repository,occurred_at)
+      SELECT ${digest}, pull_request_id, repository, occurred_at FROM points_assembly_holds
+      WHERE batch_digest=${baseline} AND ${current} AND NOT EXISTS (SELECT 1 FROM points_batches WHERE digest=${digest})
+      ON CONFLICT DO NOTHING`,
+  ]
+  return { staging, activation: activateBatch(digest, candidate, sql`(${current}) AND (${coverage}) AND (${recognitions}) AND (${holds})`) }
+}
+
+export effect function repairRecognitionBatch<E, R>(baseline: Journal, candidate: Journal, beforeActivate: () => void!E!R) {
+  const suffix = recognitionSuffix(baseline, candidate)
+  if (suffix === undefined) throw new ImportFailed({ attempts: 0, message: "Points repair requires an exact prefix and only payout recognition additions" })
+  const baselineDigest = try batchDigest(baseline)
+  const digest = try batchDigest(candidate)
+  const revisions = candidate.revisions.length
+  const head = (try first(PublishedDigest, latestBatch))?.digest
+  if (head === digest && (try recognitionHoldsMatch(baselineDigest, digest))) {
+    return { digest, revisions, attempt: 0, recordedAfterError: false } satisfies Imported
+  }
+  if (head !== baselineDigest) throw new ImportFailed({ attempts: 0, message: "Points repair checkpoint changed" })
+  const { staging, activation } = recognitionRepairStatements(baselineDigest, baseline.revisions.length, digest, candidate, suffix)
+  const database = try D1
+  try applied(staging)
+  try beforeActivate()
+  const activated = database.run(activation) catch () => undefined
+  if (try recognitionHoldsMatch(baselineDigest, digest)) {
+    return { digest, revisions, attempt: 1, recordedAfterError: activated === undefined } satisfies Imported
+  }
+  throw new ImportFailed({ attempts: 1, message: "Points repair activation refused or its outcome could not be verified" })
 }

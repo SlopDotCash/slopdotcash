@@ -1,5 +1,6 @@
 // spec/frontend/ownerVault.md, "A flow sends only after storage saves its attempt"; spec/frontend/ownerMonthly.md, "Commitment, automatic-payment setting and reserve release each keep one recoverable attempt"; spec/frontend/walletAttempt.md, "A late wallet reply changes only the slot that still holds its own attempt"; spec/settlement/ownerTransactions.md, "The pending request is saved before the wallet call and recovered without resubmission"
 import { NETWORKS, chainFamily, isNetworkKey } from "@repo/settlement/kernels/networks";
+import { isSignature } from "@repo/platform/chain/solana";
 import type { Attempt } from "../../../gen/frontend__walletAttempt.ts";
 import type { SlotStorage } from "../core/slots.ts";
 import { type OwnerPlan, planOf, planText } from "./ownerPlans.schema.ts";
@@ -20,7 +21,6 @@ const evmAddressPattern = /^0x[0-9a-fA-F]{40}$/u;
 const settingCapPattern = /^(0|[1-9][0-9]{0,38})$/u;
 const attemptIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 const evmHashPattern = /^0x[0-9a-fA-F]{64}$/u;
-const solanaSignaturePattern = /^[1-9A-HJ-NP-Za-km-z]{86,88}$/u;
 
 /** @throws {never} */
 function optionalText(value: unknown): string | undefined {
@@ -41,7 +41,7 @@ function legacyAttempt(attemptId: unknown): string | undefined {
 /** @throws {never} */
 function legacyHash(hash: unknown, solana: boolean): string | undefined {
   if (hash === null) return "";
-  return typeof hash === "string" && (solana ? solanaSignaturePattern : evmHashPattern).test(hash) ? hash : undefined;
+  return typeof hash === "string" && (solana ? isSignature(hash) : evmHashPattern.test(hash)) ? hash : undefined;
 }
 
 /** @throws {never} */
@@ -86,7 +86,7 @@ function legacyEvmSetting(record: Readonly<Record<string, unknown>>): OwnedSlot 
 function legacyRelease(record: Readonly<Record<string, unknown>>): OwnedSlot | undefined {
   if (!Object.keys(record).every((key) => releaseKeys.includes(key)) || typeof record.planId !== "string") return undefined;
   const plan = planOf(planText({ kind: "evmRelease", planId: record.planId }));
-  const hash = record.hash === null ? "" : typeof record.hash === "string" && (evmHashPattern.test(record.hash) || solanaSignaturePattern.test(record.hash)) ? record.hash : undefined;
+  const hash = record.hash === null ? "" : typeof record.hash === "string" && (evmHashPattern.test(record.hash) || isSignature(record.hash)) ? record.hash : undefined;
   return legacySlot(record.attemptId, "release", plan, hash, false);
 }
 
