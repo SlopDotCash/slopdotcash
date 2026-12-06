@@ -38,6 +38,9 @@ export const seasonTableCommand = defineCommand({
     },
   },
   run: async ({ flags }, ctx) => {
+    if (flags.season !== undefined && flags.season.trim() === "") return { ok: false, message: "Pass --season <id>.", exitCode: 2 };
+    if (flags.seasons !== undefined && flags.seasons.trim() === "") return { ok: false, message: "--seasons must not be empty.", exitCode: 2 };
+    if (flags.leaderboard !== undefined && flags.leaderboard.trim() === "") return { ok: false, message: "--leaderboard must not be empty.", exitCode: 2 };
     const kernel = await import("@repo/points/kernels/seasons");
     const { clientKey, exactModelKey } = await import("@repo/frontend/projections/modelIdentity");
     const origin = normalizeOrigin(flags.url ?? "https://slop.cash");
