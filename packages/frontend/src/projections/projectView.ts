@@ -1,4 +1,4 @@
-// spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"; spec/settlement/allocation.md, "The largest remainders receive the remaining units exactly once"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division"; spec/frontend/projections.md, "A contributor's projected amount leaves out the month's published maintainer share"; spec/settlement/money.md, "Each fee rate is named once"
+// spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"; spec/settlement/allocation.md, "The largest remainders receive the remaining units exactly once"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division"; spec/frontend/projections.md, "A contributor's projected amount leaves out the month's published maintainer share"; spec/settlement/money.md, "Each fee rate is named once"; spec/frontend/projections.md, "An external prize's standing freezes at its deadline and gives its founder nothing"
 import { githubUserIdFromNodeId } from "@repo/backend/nodeId";
 import { eventThirds, type GitHubActor, type LeaderboardSnapshot, type ModelAttribution, penaltyDeductions, pointsOf, type RepositoryRegistry, registryOf, type RunReceipt, type ScoreEvent, type ScoreOpportunity, scoreCaps, type WorkItem } from "@repo/points/client";
 import { allocate } from "@repo/settlement/kernels/allocate";
@@ -6,7 +6,7 @@ import { fromAmount, toAmount } from "@repo/settlement/kernels/amounts";
 import { parsePeriod, periodEndSeconds, periodStartSeconds } from "@repo/settlement/kernels/calendar";
 import { ordinaryFeeBase } from "@repo/settlement/kernels/fees";
 import { monthShareOf, type ShareEntry } from "../../gen/backend__projects.ts";
-import { contributorPool, rankAt } from "../../gen/frontend__projections.ts";
+import { contributorPool, countsForPrize, earnsFromPrize, type PrizeLimits, pledgedPoolParts, rankAt } from "../../gen/frontend__projections.ts";
 import { unvaultedPoolFeeBasisPoints } from "../../gen/settlement__money.ts";
 
 export type ScoreCategory = "merged-pull-request" | "trace-doubling" | "resolved-issue" | "material-test-change" | "evidence" | "substantive-review" | "evaluated-contribution";
@@ -38,11 +38,18 @@ export interface MonthlyPoolTerms {
   readonly maintainerShare: { readonly setting: number; readonly history: ReadonlyArray<ShareEntry> };
 }
 
+export interface PrizeEvent {
+  readonly deadlineAt: string;
+  readonly founderGithubId: string;
+  readonly pledgeBasisPoints: number;
+}
+
 export interface ExternalPrizeTerms {
   readonly kind: "external-prize-share";
   readonly feeBasisPoints: number;
   readonly opportunityName?: string;
   readonly advertisedAmountDisplay?: string;
+  readonly event?: PrizeEvent;
 }
 
 export interface ProjectRepository {
@@ -409,13 +416,13 @@ function earnedWeight(cycleId: string, events: ReadonlyArray<ScoreEvent>, earned
   return events.reduce((total, event) => total + BigInt(pointsOf(eventThirds(event))) * BigInt(10_000 + (event.evidenceBonusBasisPoints ?? 0)), 0n) / 10n;
 }
 
-function contributor(request: { readonly project: ProjectTerms; readonly cycleId: string; readonly actor: GitHubActor; readonly events: ReadonlyArray<ScoreEvent>; readonly runs: ReadonlyArray<UniqueRun>; readonly penaltyThirds: number }): ProjectContributor {
-  const { project, cycleId, actor, events, runs } = request;
+function contributor(request: { readonly project: ProjectTerms; readonly cycleId: string; readonly actor: GitHubActor; readonly events: ReadonlyArray<ScoreEvent>; readonly runs: ReadonlyArray<UniqueRun>; readonly penaltyThirds: number; readonly prize: PrizeLimits | undefined }): ProjectContributor {
+  const { project, cycleId, actor, events, runs, prize } = request;
   const earnedPoints = events.reduce((total, event) => total + pointsOf(eventThirds(event)), 0);
   const penaltyPoints = pointsOf(request.penaltyThirds);
   const points = earnedPoints - penaltyPoints;
   const exactWeight = earnedWeight(cycleId, events, earnedPoints);
-  const payoutExclusion = payoutExclusionFor(project, cycleId, actor.id);
+  const payoutExclusion = prize !== undefined && !earnsFromPrize(prize, githubUserIdFromNodeId(actor.id).toString()) ? "owner" : payoutExclusionFor(project, cycleId, actor.id);
   const weighted = penaltyPoints === 0 ? exactWeight : (exactWeight * BigInt(points)) / BigInt(earnedPoints);
   const categoryPoints: Record<ScoreCategory, number> = { "merged-pull-request": 0, "trace-doubling": 0, "resolved-issue": 0, "material-test-change": 0, evidence: 0, "substantive-review": 0, "evaluated-contribution": 0 };
   for (const event of events) categoryPoints[event.category as ScoreCategory] += event.points;
@@ -446,8 +453,9 @@ export function shareBasisPoints(terms: Pick<MonthlyPoolTerms, "maintainerShare"
 function rewardOf(project: ProjectTerms, cycleId: string, funding: FundingBasis | undefined, leaders: ReadonlyArray<ProjectContributor>): RewardedLeaders {
   const terms = project.reward;
   if (terms.kind === "external-prize-share") {
-    const platformSharePartsPerMillion = (sharePartsPerMillion * terms.feeBasisPoints) / 10_000;
-    const shares = allocateByWeight(BigInt(sharePartsPerMillion - platformSharePartsPerMillion), leaders);
+    const pool = terms.event === undefined ? sharePartsPerMillion : pledgedPoolParts(terms.event.pledgeBasisPoints);
+    const platformSharePartsPerMillion = (pool * terms.feeBasisPoints) / 10_000;
+    const shares = allocateByWeight(BigInt(pool - platformSharePartsPerMillion), leaders);
     return {
       kind: "external-prize-share",
       leaders: leaders.map((leader, index) => ({ ...leader, projectedSharePartsPerMillion: shares[index] })),
@@ -502,15 +510,19 @@ export function projectCycleView(request: ProjectCycleRequest): ProjectCycleView
     return repositoryIds.has(record.repository) && at >= from && at < to;
   };
   const ledger = snapshot.ledger.filter(inCycle).sort((left, right) => Date.parse(right.occurredAt) - Date.parse(left.occurredAt) || left.id.localeCompare(right.id));
+  const prizeEvent = project.reward.kind === "external-prize-share" ? project.reward.event : undefined;
+  const prize = prizeEvent === undefined ? undefined : { deadline: Date.parse(prizeEvent.deadlineAt), founder: prizeEvent.founderGithubId };
+  const standing = (record: { readonly occurredAt: string }) => prize === undefined || countsForPrize(prize, Date.parse(record.occurredAt));
+  const standingLedger = ledger.filter(standing);
   const { conflicts, runs } = uniqueRuns(snapshot, project);
-  const eventsByActor = grouped(ledger, (event) => event.actor.id);
+  const eventsByActor = grouped(standingLedger, (event) => event.actor.id);
   const runsByActor = grouped(runs, (run) => run.attribution.actor?.id);
   const paymentView = snapshot.paymentReviewBasis !== undefined && cycleId >= paymentBasisFromCycle && project.reward.kind === "monthly-pool" ? paymentViewOf(request) : undefined;
-  const actors = new Map<string, GitHubActor>(ledger.map((event) => [event.actor.id, event.actor]));
+  const actors = new Map<string, GitHubActor>(standingLedger.map((event) => [event.actor.id, event.actor]));
   for (const leader of paymentView?.leaders ?? []) actors.set(leader.actor.id, leader.actor);
-  const deductions = penaltyDeductions(registryOf(registry), ledger, (snapshot.penalties ?? []).filter(inCycle)).byActor;
+  const deductions = penaltyDeductions(registryOf(registry), standingLedger, (snapshot.penalties ?? []).filter((penalty) => inCycle(penalty) && standing(penalty))).byActor;
   const unranked = [...actors.values()]
-    .map((actor) => contributor({ project, cycleId, actor, events: eventsByActor.get(actor.id) ?? [], runs: runsByActor.get(actor.id) ?? [], penaltyThirds: deductions.get(actor.id) ?? 0 }))
+    .map((actor) => contributor({ project, cycleId, actor, events: eventsByActor.get(actor.id) ?? [], runs: runsByActor.get(actor.id) ?? [], penaltyThirds: deductions.get(actor.id) ?? 0, prize }))
     .sort((left, right) => (left.weight === right.weight ? 0 : left.weight < right.weight ? 1 : -1) || Math.floor(right.points / 30) - Math.floor(left.points / 30) || compareActors(left.actor, right.actor));
   const totals = unranked.map((leader) => leader.points);
   const paymentWeights = paymentView === undefined ? undefined : new Map(paymentView.leaders.map((leader) => [leader.actor.id, leader.weight]));

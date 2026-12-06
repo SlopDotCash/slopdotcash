@@ -39,7 +39,8 @@ const corrections = {
 const packet = { projectId: "slopdotcash", sourceAudit, corrections, recipientCorrections: [correction] }
 const proof = { sourceSha256, claimIds, recipients: [{ actor, weight: "80" }] }
 
-function githubOf(moved: boolean, reads: string[], direct = false, omitFromConnection?: string) {
+function githubOf(moved: boolean, reads: string[], direct = false, omitFromConnection?: string,
+  identity = { repository, nodeId }) {
   const unsupported = () => die("Unexpected GitHub method")
   return Layer.succeed(GitHub, {
     json: unsupported, pages: unsupported, bytes: unsupported, send: unsupported, status: unsupported,
@@ -51,7 +52,7 @@ function githubOf(moved: boolean, reads: string[], direct = false, omitFromConne
           { ...carrier, headRefOid: carrier.headSha, mergeCommit: { oid: direct ? "9".repeat(40) : acceptedSha } },
         ].filter(({ id }) => id !== omitFromConnection)
         return try orDie(Schema.decodeUnknownEffect(schema)({
-          repository: { id: nodeId, nameWithOwner: repository, isPrivate: false, pullRequests: {
+          repository: { id: identity.nodeId, nameWithOwner: identity.repository, isPrivate: false, pullRequests: {
             totalCount: nodes.length, nodes, pageInfo: { hasNextPage: false, endCursor: null },
           } },
         }))
@@ -60,9 +61,9 @@ function githubOf(moved: boolean, reads: string[], direct = false, omitFromConne
         const row = id === original.id ? original : carrier
         reads.push(row.id)
         return {
-          id: row.id, number: row.number, url: "https://github.com/" + repository + "/pull/" + row.number,
+          id: row.id, number: row.number, url: "https://github.com/" + identity.repository + "/pull/" + row.number,
           state: "MERGED", mergedAt: row.mergedAt, headRefOid: moved && row.id === carrier.id ? "0".repeat(40) : row.headSha,
-          repository: { id: nodeId, databaseId: 123456, nameWithOwner: repository, isPrivate: false },
+          repository: { id: identity.nodeId, databaseId: 123456, nameWithOwner: identity.repository, isPrivate: false },
           mergeCommit: { oid: acceptedSha, parents: { totalCount: 2, nodes: [{ oid: baseSha }, { oid: direct ? row.headSha : carrier.headSha }] } },
         }
       })
@@ -411,4 +412,41 @@ it.effect('A distinct terminal keeps its retained predecessors only with an expl
     }
   }
   try Effect.try(() => assert.equal(requests.length, 2))
+})
+
+it.effect('An explicit Eliza distinct selector requires the canceled ordinary prefix proof (spec/points/reviewedHistory.md, "An owner recipient correction redistributes an unchanged October pool by the reviewed weights")', () => effect {
+  const identity = { repository: "elizaOS/eliza", nodeId: "R_kgDOMT5cIg" }
+  const projectId = "eliza"
+  const earlier = share(carrier, "1", "1", 30)
+  const context = { baselineDigest: baseline.baselineDigest, revisions: [{ ...earlier, award: {
+    ...earlier.award, projectId, sourceUrl: "https://github.com/" + identity.repository + "/pull/" + carrier.number,
+  } }] }
+  const ordinary = { ...correction, nativeCarrierSourceId: undefined }
+  const selected: PacketRecipientCorrection = { ...ordinary, nativeDistinctCarrier: { sha: acceptedSha } }
+  const reviewed = {
+    ...packet, projectId, sourceAudit: { ...sourceAudit, repository: identity.repository, repositoryNodeId: identity.nodeId },
+    baselineDigest: context.baselineDigest, baselineRevisionCount: context.revisions.length, recipientCorrections: [selected],
+  }
+  const retained = { ...proof, retainedSourceIds: [carrier.id] }
+  const requests: NativeDistinctCarrierRequest[] = []
+  const verify = (request: NativeDistinctCarrierRequest) => effect {
+    requests.push(request)
+    return retained
+  }
+  const read = (input: typeof reviewed) => verifyNativeCarrierRecipients(input, integrationBranch, undefined, undefined, context, verify)
+  provide githubOf(false, [], true, undefined, identity) {
+    const verified = try read(reviewed)
+    const wrongNode = read({ ...reviewed, sourceAudit: { ...reviewed.sourceAudit, repositoryNodeId: "R_other" } }) catch (error) => error._tag
+    const otherProject = read({ ...reviewed, projectId: "other" }) catch (error) => error._tag
+    const conflicting = read({ ...reviewed, recipientCorrections: [{ ...selected, nativeCarrierSourceId: carrier.id }] }) catch (error) => error._tag
+    const unmarked = try verifyNativeCarrierRecipients({ ...reviewed, recipientCorrections: [ordinary] }, integrationBranch, undefined, undefined, context, verify)
+    try Effect.try(() => {
+      assert.deepEqual([...verified], [[nativeCarrierCorrectionKey(selected), retained]])
+      assert.deepEqual([...unmarked], [])
+      assert.equal(requests.length, 1)
+      assert.equal(requests[0]?.mode, "verify")
+      assert.equal(requests[0]?.requireCanceledOrdinaryPrefix, true)
+      assert.deepEqual([wrongNode, otherProject, conflicting], Array(3).fill("ReviewedRefused"))
+    })
+  }
 })

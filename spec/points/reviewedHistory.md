@@ -82,6 +82,10 @@ packet previews; an apply run is admitted only when the packet applies. A
 preview writes the import statements but never imports them: only an apply
 run whose packet applies reaches the protected import.
 
+Owner authority refusals identify the check that stopped and the numeric HTTP
+status when a provider returned one. The runner keeps request paths, identities,
+credentials and provider error text private.
+
 Applying, unlike a preview, also needs the packet's replay qualification:
 the trusted receipt of the canonical main `replay-assessments` run at the
 same source commit (job `publish`, a receipt of at most 16 KiB in an
@@ -175,6 +179,20 @@ signed lines against the actual accepted diff and checks earlier positive
 accepted sources for competing edits. The result changes only the selected
 pool and preserves every component award. Before import, the runner rereads
 the current baseline and repeats the same source checks.
+
+For a held pool in the registered Eliza repository, an explicit distinct
+carrier selector can bind an acceptance whose declared base differs from
+and is an ancestor of the actual integration parent. The submitted range
+must begin with one independently rewarded ordinary acceptance and then
+revert that component. Both base ranges must contain the
+same complete submitted commits. The component's accepted object must be
+its exact submitted head, its parent must be the unique merge base
+of the submission and integration parent, and the rest of the submission
+must be a linear ordinary tail. The complete raw submitted and accepted
+path transitions must match, including file modes and blob identities.
+The rewarded component's own changed paths must be disjoint from the
+accepted paths. The verifier attributes only the accepted tail, checks for
+earlier competing edits, and retains the component's existing award.
 
 ```quint
 type RecipientCorrection = { uniqueUnit: bool, dossierBound: bool, claimsMatchProof: bool, octoberPool: bool,
