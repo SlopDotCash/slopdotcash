@@ -13,7 +13,6 @@ function historyOf(journal: JournalRows | undefined, projectId: string | undefin
   }
 }
 
-/** The journal read as standings of every project or of one; a journal whose months cannot be read is invalid, never an empty board. */
 export function useStandingHistory(journal: Shown<JournalRows>, projectId?: string): Shown<StandingHistory> {
   const value = useMemo(() => historyOf(journal.value, projectId), [journal.value, projectId]);
   const status = journal.value !== undefined && value === undefined ? "Invalid" : journal.status;

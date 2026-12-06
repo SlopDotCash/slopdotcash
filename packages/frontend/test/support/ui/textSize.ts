@@ -2,7 +2,11 @@
 import type { Locator } from "playwright";
 
 export async function enlargeText(root: Locator): Promise<() => Promise<void>> {
-  const settle = () => root.page().evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  const settle = () =>
+    root.page().evaluate(async () => {
+      await document.fonts.ready;
+      void document.documentElement.getBoundingClientRect();
+    });
   const originals = await root.evaluateHandle((element) => {
     const typography = [...element.querySelectorAll<HTMLElement>("*")]
       .filter((each) => each instanceof HTMLElement)

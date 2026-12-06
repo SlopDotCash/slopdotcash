@@ -12,7 +12,6 @@ export type FeeConversionsProps = {
   actorId: string;
 };
 
-/** The administrator's read-only fee conversion report; a report that does not read as one is an error with Retry. */
 export function FeeConversions({ runtime, actorId }: FeeConversionsProps) {
   const [attempt, setAttempt] = useState(0);
   const read = useRun(runtime, `fees:${actorId}:${attempt}`, () => feeConversionReport(actorId), adminReadMessages.fees);

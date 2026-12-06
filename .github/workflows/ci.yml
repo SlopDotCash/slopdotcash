@@ -30,7 +30,9 @@ jobs:
       TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
       TURBO_CACHE: ${{ secrets.TURBO_TOKEN != '' && (github.event_name == 'push' && 'local:rw,remote:rw' || 'local:rw,remote:r') || 'local:rw' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup
         with:
           job: test-deploy
@@ -46,14 +48,16 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup
         with:
           job: simulate-${{ matrix.shard }}
       - id: precompute
         run: node vibestack/spec.ts ci precompute-simulations --shard ${{ matrix.shard }} --shards 12
       - if: always() && steps.precompute.outputs.directory != ''
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: vibestack-simulation-receipts-${{ matrix.shard }}
           path: ${{ steps.precompute.outputs.directory }}
@@ -79,12 +83,15 @@ jobs:
           - { package: apps/settlement, slug: settlement, task: "@repo/settlement#test", solana: "true", workers: "2" }
           - { package: apps/slopbot, slug: slopbot, task: "@repo/slopbot#test" }
           - { package: packages/cli, slug: cli, task: "@repo/cli#test" }
+          - { package: packages/contracts, slug: contracts, task: "@repo/contracts#test" }
           - { package: packages/frontend, slug: frontend, task: "@repo/frontend#test" }
           - { package: packages/platform, slug: platform, task: "@repo/platform#test", solana: "true" }
           - { package: packages/ui, slug: ui, task: "@repo/ui#test", gen: "@repo/ui#gen" }
           - { package: vibestack/studio, slug: studio, task: "vibestack-studio#test" }
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup
         with:
           job: tests
@@ -105,7 +112,7 @@ jobs:
           receipt=$(jq -er '.data.receipt' <<< "$answer")
           printf 'fingerprint=%s\nreceipt=%s\nkey=%s-v2-%s-%s-%s\n' "$fingerprint" "$receipt" "$KIND" "$RUNNER_OS" "$SLUG" "$fingerprint" >> "$GITHUB_OUTPUT"
       - id: restored
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ steps.fingerprint.outputs.receipt }}
           key: ${{ steps.fingerprint.outputs.key }}
@@ -126,7 +133,7 @@ jobs:
             echo "::warning::The tests passed without a receipt for these inputs; the check job runs them again."
           fi
       - if: steps.written.outputs.valid == 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ steps.fingerprint.outputs.receipt }}
           key: ${{ steps.fingerprint.outputs.key }}
@@ -138,14 +145,14 @@ jobs:
           mkdir -p "$RUNNER_TEMP/receipts/$(dirname "$RECEIPT")"
           cp -- "$RECEIPT" "$RUNNER_TEMP/receipts/$RECEIPT"
       - if: steps.staged.conclusion == 'success'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: test-receipt-${{ matrix.slug }}
           path: ${{ runner.temp }}/receipts/
           include-hidden-files: true
           retention-days: 1
       - if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: failures-${{ matrix.slug }}
           path: |
@@ -172,7 +179,9 @@ jobs:
           - { package: packages/frontend, slug: frontend-rest, task: "@repo/frontend#test:browser", files: "--exclude test/frontend-ui-projects.browser.test.tsx --exclude test/frontend-ui-public.browser.test.tsx --exclude test/frontend-ui-security.browser.test.tsx --exclude test/frontend-ui-accounts.browser.test.tsx" }
           - { package: packages/ui, slug: ui, task: "@repo/ui#test:browser", gen: "@repo/ui#gen" }
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup
         with:
           job: browser
@@ -192,7 +201,7 @@ jobs:
           receipt=$(jq -er '.data.receipt' <<< "$answer")
           printf 'fingerprint=%s\nreceipt=%s\nkey=%s-v2-%s-%s-%s\n' "$fingerprint" "$receipt" "$KIND" "$RUNNER_OS" "$SLUG" "$fingerprint" >> "$GITHUB_OUTPUT"
       - id: restored
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/browser-pass
           key: ${{ steps.fingerprint.outputs.key }}
@@ -209,12 +218,12 @@ jobs:
           FINGERPRINT: ${{ steps.fingerprint.outputs.fingerprint }}
         run: printf '%s\n' "$FINGERPRINT" > "$RUNNER_TEMP/browser-pass"
       - if: steps.restored.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/browser-pass
           key: ${{ steps.fingerprint.outputs.key }}
       - if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: failures-browser-${{ matrix.slug }}
           path: |
@@ -229,14 +238,18 @@ jobs:
     timeout-minutes: 45
     steps:
       - run: touch "$RUNNER_TEMP/job-start"
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - id: setup
         uses: ./.github/actions/setup
         with:
           job: lint
       - env:
           TASKS: ${{ github.event_name == 'push' && 'typecheck //#lint:js //#lint:css //#analyze //#formal:check' || 'typecheck //#lint:js //#lint:css //#formal:check' }}
-        run: pnpm all $TASKS --concurrency=3 --continue=dependencies-successful --summarize --log-order=stream
+        run: |
+          read -ra tasks <<< "$TASKS"
+          pnpm all "${tasks[@]}" --concurrency=3 --continue=dependencies-successful --summarize --log-order=stream
       - id: verify-emulate-qa
         name: Verify emulate coverage and QA status
         run: |
@@ -266,14 +279,16 @@ jobs:
       TURBO_CACHE: ${{ secrets.TURBO_TOKEN != '' && (github.event_name == 'push' && 'local:rw,remote:rw' || 'local:rw,remote:r') || 'local:rw' }}
     steps:
       - run: touch "$RUNNER_TEMP/job-start"
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - id: setup
         uses: ./.github/actions/setup
         with:
           solana: "true"
       - name: Download precomputed simulation receipts
         continue-on-error: true
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
           pattern: vibestack-simulation-receipts-*
           path: ${{ runner.temp }}/simulation-receipts
@@ -412,7 +427,7 @@ jobs:
           fi
       - name: Download the receipts of the test jobs
         continue-on-error: true
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
         with:
           pattern: test-receipt-*
           merge-multiple: true
@@ -460,7 +475,7 @@ jobs:
       - if: >-
           always() && steps.setup.outputs.spec-cache-key != '' && steps.superseded-spec-cache.outputs.skip != 'true' &&
           (github.event_name == 'pull_request' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ steps.setup.outputs.spec-cache-path }}
           key: ${{ steps.setup.outputs.spec-cache-key }}
@@ -472,7 +487,7 @@ jobs:
           key: ${{ steps.setup.outputs.turbo-cache-key }}
           since: ${{ runner.temp }}/job-start
       - if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: proof
           path: |
@@ -480,7 +495,7 @@ jobs:
             vibestack/studio/gen/proof/
           if-no-files-found: ignore
       - if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: failures-check
           path: |

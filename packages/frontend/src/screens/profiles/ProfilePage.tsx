@@ -33,9 +33,7 @@ import { type JoinStatus, ProfilePoints } from "./ProfilePoints.tsx";
 import { currentActors, cycleShares, githubIdOf, type MembershipFacts, penaltyLabels, type ProjectTermsOf, shortAddress, type SnapshotStandings, snapshotStandings } from "./profile.ts";
 
 export type ProfilePageProps = PageProps & {
-  /** The repository registry the public snapshot is checked against, from the project registry. */
   repositoryRegistry: RepositoryRegistryOf;
-  /** Every registered project's reward terms, from the project registry. */
   projectTerms: ProjectTermsOf;
 };
 
@@ -607,7 +605,6 @@ function Sections({ props, section, contributor }: { props: ProfilePageProps; se
   );
 }
 
-/** `/contributors/:login`: the contributor once a current record confirms the login, their projects by name, pull requests, payments and penalties. */
 export function ProfilePage(props: ProfilePageProps) {
   return <Sections key={props.route.login.toLowerCase()} props={props} section={projectRuntime(props.runtime)} contributor={contributorRuntime(props.runtime)} />;
 }

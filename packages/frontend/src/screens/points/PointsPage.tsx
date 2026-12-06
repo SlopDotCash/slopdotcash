@@ -64,7 +64,6 @@ function bootOf(read: Settled<RegistryBoot>): RegistryBoot | undefined {
   return read.status === "done" && read.value.error === undefined ? read.value : undefined;
 }
 
-/** `/points`: the contributor directory, never a ranking, and the Points rules. */
 export function PointsPage({ runtime }: PageProps) {
   const section = contributorRuntime(runtime);
   const reads = useOnce(section, "reads", () => contributorReads());

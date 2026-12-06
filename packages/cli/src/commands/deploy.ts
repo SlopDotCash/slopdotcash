@@ -101,8 +101,15 @@ export const deployCommand = defineCommand({
       const receipt = await verifyDeploymentEndpoints(
         flags.url,
         [
-          { path: "/", expectedStatus: 200 },
-          { path: "/SKILL.md", expectedStatus: 200 },
+          { path: "/", expectedStatus: 200, expectedHeaders: { "x-content-type-options": /^nosniff$/i } },
+          { path: "/SKILL.md", expectedStatus: 200, expectedHeaders: { "x-content-type-options": /^nosniff$/i } },
+          { path: "/.well-known/agent-skills/index.json", expectedStatus: 200, expectedHeaders: { "x-content-type-options": /^nosniff$/i } },
+          {
+            path: "/api/v1/project-session",
+            expectedStatus: 200,
+            expectedHeaders: { "x-content-type-options": /^nosniff$/i, "cache-control": /no-store/i },
+            expectJson: (parsed) => (typeof parsed === "object" && parsed !== null && "session" in parsed ? true : "expected project-session payload"),
+          },
         ],
         { throwOnFailure: false },
       );
@@ -188,8 +195,15 @@ export const deployCommand = defineCommand({
       receipt = await verifyDeploymentEndpoints(
         detectedUrl,
         [
-          { path: "/", expectedStatus: 200 },
-          { path: "/SKILL.md", expectedStatus: 200 },
+          { path: "/", expectedStatus: 200, expectedHeaders: { "x-content-type-options": /^nosniff$/i } },
+          { path: "/SKILL.md", expectedStatus: 200, expectedHeaders: { "x-content-type-options": /^nosniff$/i } },
+          { path: "/.well-known/agent-skills/index.json", expectedStatus: 200, expectedHeaders: { "x-content-type-options": /^nosniff$/i } },
+          {
+            path: "/api/v1/project-session",
+            expectedStatus: 200,
+            expectedHeaders: { "x-content-type-options": /^nosniff$/i, "cache-control": /no-store/i },
+            expectJson: (parsed) => (typeof parsed === "object" && parsed !== null && "session" in parsed ? true : "expected project-session payload"),
+          },
         ],
         { throwOnFailure: false },
       );

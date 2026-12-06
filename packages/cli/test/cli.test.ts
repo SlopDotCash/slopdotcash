@@ -8,6 +8,7 @@ import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { createSkillRegistryEmulator } from "@repo/platform/testing/emulate/skillRegistry";
 import { commands, defineCommand, runCli, type CliIo } from "../src/index.ts";
+import { runDeviceWith, type DeviceOps } from "../src/commands/device.ts";
 
 const templateRoot = path.resolve(import.meta.dirname, "../../..");
 const mainPath = path.resolve(import.meta.dirname, "../src/main.ts");
@@ -49,7 +50,7 @@ describe("project CLI", () => {
     };
     expect(helpPayload.ok).toBe(true);
     expect(helpPayload.command).toBe("help");
-    expect(helpPayload.data.commands.map((cmd) => cmd.name)).toEqual(["status", "deploy", "verify-live", "publish-skill", "test-fingerprint", "treasury-report", "season-table", "emulate", "qa"]);
+    expect(helpPayload.data.commands.map((cmd) => cmd.name)).toEqual(["status", "deploy", "device", "verify-live", "publish-skill", "test-fingerprint", "treasury-report", "season-table", "emulate", "qa"]);
 
     const single = createRecorder();
     expect(await runCli({ argv: ["status", "--help", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: single.io })).toBe(0);
@@ -363,23 +364,34 @@ describe("project CLI", () => {
       });
     }
 
-    let identityAnswer: { readonly status: number; readonly body: unknown } = {
+    let identityAnswer: { readonly status: number; readonly body: unknown; readonly headers?: Readonly<Record<string, string>> } = {
       status: 400,
       body: { error: "invalid_request", message: "Invalid authorization link" },
+      headers: { "x-content-type-options": "nosniff", "cache-control": "no-store" },
+    };
+    let sessionAnswer: { readonly status: number; readonly body: unknown; readonly headers?: Readonly<Record<string, string>> } = {
+      status: 200,
+      body: { session: null },
+      headers: { "x-content-type-options": "nosniff", "cache-control": "no-store" },
     };
     const server = createServer((req, res) => {
       if (req.url === "/v1/oauth/authorize") {
-        res.writeHead(identityAnswer.status, { "content-type": "application/json" });
+        res.writeHead(identityAnswer.status, { "content-type": "application/json", ...identityAnswer.headers });
         res.end(JSON.stringify(identityAnswer.body));
         return;
       }
+      if (req.url === "/api/v1/project-session") {
+        res.writeHead(sessionAnswer.status, { "content-type": "application/json", ...sessionAnswer.headers });
+        res.end(JSON.stringify(sessionAnswer.body));
+        return;
+      }
       if (req.url === "/" || req.url === "/SKILL.md") {
-        res.writeHead(200, { "content-type": "text/plain" });
+        res.writeHead(200, { "content-type": "text/plain", "x-content-type-options": "nosniff" });
         res.end("slop.cash ok");
         return;
       }
       if (req.url === "/.well-known/agent-skills/index.json") {
-        res.writeHead(200, { "content-type": "application/json" });
+        res.writeHead(200, { "content-type": "application/json", "x-content-type-options": "nosniff" });
         res.end(JSON.stringify({ skills: [] }));
         return;
       }
@@ -410,7 +422,7 @@ describe("project CLI", () => {
       };
       expect(deployParsed.ok).toBe(true);
       expect(deployParsed.data.receipt.ok).toBe(true);
-      expect(deployParsed.data.receipt.probes).toHaveLength(2);
+      expect(deployParsed.data.receipt.probes).toHaveLength(4);
 
       const verifyLive = createRecorder();
       expect(
@@ -430,8 +442,8 @@ describe("project CLI", () => {
       expect(liveParsed.data.siteReceipt.ok).toBe(true);
       expect(liveParsed.data.identityReceipt.ok).toBe(true);
 
-      const verifyLiveWith = async (answer: { readonly status: number; readonly body: unknown }) => {
-        identityAnswer = answer;
+      const verifyLiveWith = async (answer: { readonly status: number; readonly body: unknown; readonly headers?: Readonly<Record<string, string>> }) => {
+        identityAnswer = { headers: { "x-content-type-options": "nosniff", "cache-control": "no-store" }, ...answer };
         const recorder = createRecorder();
         const exitCode = await runCli({
           argv: ["verify-live", "--url", baseUrl, "--identity-url", baseUrl, "--json"],
@@ -461,6 +473,19 @@ describe("project CLI", () => {
       expect(unrouted.parsed.data.siteReceipt.ok).toBe(true);
       expect(unrouted.parsed.data.identityReceipt.ok).toBe(false);
       expect(unrouted.parsed.data.identityReceipt.probes[0]?.error).toContain("expected HTTP 400, got 404");
+
+      identityAnswer = { status: 400, body: { error: "invalid_request" }, headers: { "x-content-type-options": "nosniff", "cache-control": "no-store" } };
+      sessionAnswer = { status: 200, body: { session: null }, headers: { "x-content-type-options": "nosniff", "cache-control": "public, max-age=60" } };
+      const badCache = createRecorder();
+      expect(
+        await runCli({
+          argv: ["verify-live", "--url", baseUrl, "--identity-url", baseUrl, "--json"],
+          commands,
+          rootDir: templateRoot,
+          cwd: templateRoot,
+          io: badCache.io,
+        }),
+      ).toBe(1);
     } finally {
       await new Promise<void>((resolve) => {
         server.close(() => resolve());
@@ -1078,5 +1103,154 @@ describe("project CLI", () => {
       await registry.stop();
       fs.rmSync(outDir, { recursive: true, force: true });
     }
+  });
+
+  test("device validates flags, reuses a running server, and drives iOS and Android targets", async () => {
+    const httpsIos = createRecorder();
+    expect(await runCli({ argv: ["device", "--https", "--ios", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: httpsIos.io })).toBe(2);
+    expect(parseJson(httpsIos.out())).toMatchObject({ ok: false, command: "device" });
+
+    const badPort = createRecorder();
+    expect(await runCli({ argv: ["device", "--port", "99999", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: badPort.io })).toBe(2);
+
+    const ctx = { rootDir: templateRoot, cwd: templateRoot, json: true, io: createRecorder().io };
+    const appRealPath = fs.realpathSync(path.join(templateRoot, "apps/app"));
+    const reversedCalls: Array<readonly [string, number]> = [];
+    const openedAndroid: Array<readonly [string, string]> = [];
+    const openedIos: Array<readonly [string, string]> = [];
+
+    const makeOps = (overrides: Partial<DeviceOps> = {}): DeviceOps => ({
+      platform: "darwin",
+      lanAddresses: () => ["192.168.1.42"],
+      probeAppDir: () => Promise.resolve(undefined),
+      listAndroidDevices: () => ["emulator-5554"],
+      adbReverse: (serial, port) => {
+        reversedCalls.push([serial, port]);
+        return { ok: true };
+      },
+      openAndroidUrl: (serial, url) => {
+        openedAndroid.push([serial, url]);
+        return { ok: true };
+      },
+      openIosUrl: (target, url) => {
+        openedIos.push([target, url]);
+        return { ok: true };
+      },
+      startServer: ({ port }) => Promise.resolve({ ok: true, port }),
+      ...overrides,
+    });
+
+    const lanResult = await runDeviceWith(
+      { flags: { app: undefined, host: undefined, port: "5173", https: false, ios: false, android: false, target: undefined, "dry-run": false } },
+      ctx,
+      makeOps(),
+    );
+    expect(lanResult.ok).toBe(true);
+    expect(lanResult.data).toMatchObject({
+      app: "apps/app",
+      protocol: "http",
+      port: 5173,
+      localUrl: "http://127.0.0.1:5173/",
+      networkUrls: ["http://192.168.1.42:5173/"],
+      reused: false,
+      adbReversed: ["emulator-5554"],
+    });
+    expect(reversedCalls).toEqual([["emulator-5554", 5173]]);
+
+    const multiAndroid = await runDeviceWith(
+      { flags: { app: undefined, host: "127.0.0.1", port: "5173", https: false, ios: false, android: true, target: undefined, "dry-run": false } },
+      ctx,
+      makeOps({ listAndroidDevices: () => ["emulator-5554", "emulator-5556"], probeAppDir: () => Promise.resolve(appRealPath) }),
+    );
+    expect(multiAndroid.ok).toBe(false);
+    if (!multiAndroid.ok) {
+      expect(multiAndroid.exitCode).toBe(2);
+      expect(multiAndroid.message).toContain("--target");
+    }
+
+    const targetedAndroid = await runDeviceWith(
+      { flags: { app: undefined, host: "127.0.0.1", port: "5173", https: false, ios: false, android: true, target: "emulator-5556", "dry-run": false } },
+      ctx,
+      makeOps({ listAndroidDevices: () => ["emulator-5554", "emulator-5556"], probeAppDir: () => Promise.resolve(appRealPath) }),
+    );
+    expect(targetedAndroid.ok).toBe(true);
+    expect(targetedAndroid.data).toMatchObject({ reused: true, openedOn: "android", target: "emulator-5556" });
+    expect(openedAndroid).toEqual([["emulator-5556", "http://127.0.0.1:5173/"]]);
+
+    const iosResult = await runDeviceWith(
+      { flags: { app: undefined, host: "127.0.0.1", port: "5173", https: false, ios: true, android: false, target: undefined, "dry-run": false } },
+      ctx,
+      makeOps({ probeAppDir: () => Promise.resolve(appRealPath) }),
+    );
+    expect(iosResult.ok).toBe(true);
+    expect(iosResult.data).toMatchObject({ reused: true, openedOn: "ios", target: "booted" });
+    expect(openedIos).toEqual([["booted", "http://127.0.0.1:5173/"]]);
+
+    const badHostFlag = await runDeviceWith(
+      { flags: { app: undefined, host: "--config=/tmp/evil.js", port: "5173", https: false, ios: false, android: false, target: undefined, "dry-run": true } },
+      ctx,
+      makeOps(),
+    );
+    expect(badHostFlag.ok).toBe(false);
+    if (!badHostFlag.ok) expect(badHostFlag.exitCode).toBe(2);
+
+    const badTargetFlag = await runDeviceWith(
+      { flags: { app: undefined, host: "127.0.0.1", port: "5173", https: false, ios: true, android: false, target: "-malicious", "dry-run": true } },
+      ctx,
+      makeOps(),
+    );
+    expect(badTargetFlag.ok).toBe(false);
+    if (!badTargetFlag.ok) expect(badTargetFlag.exitCode).toBe(2);
+
+    const badIosTarget = await runDeviceWith(
+      { flags: { app: undefined, host: "127.0.0.1", port: "5173", https: false, ios: true, android: false, target: "not-a-udid", "dry-run": true } },
+      ctx,
+      makeOps(),
+    );
+    expect(badIosTarget.ok).toBe(false);
+    if (!badIosTarget.ok) expect(badIosTarget.exitCode).toBe(2);
+
+    let stopped = false;
+    const failedOpen = await runDeviceWith(
+      { flags: { app: undefined, host: "127.0.0.1", port: "5173", https: false, ios: true, android: false, target: "booted", "dry-run": false } },
+      ctx,
+      makeOps({
+        startServer: ({ port }) => Promise.resolve({ ok: true, port, stop: () => { stopped = true; } }),
+        openIosUrl: () => ({ ok: false, error: "simulator unavailable" }),
+      }),
+    );
+    expect(failedOpen.ok).toBe(false);
+    expect(stopped).toBe(true);
+
+    const symlinkRoot = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-device-root-"));
+    const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-device-out-"));
+    try {
+      fs.writeFileSync(path.join(outsideDir, "package.json"), "{}\n", "utf8");
+      fs.symlinkSync(outsideDir, path.join(symlinkRoot, "escaped-app"));
+      const escaped = await runDeviceWith(
+        { flags: { app: "escaped-app", host: "127.0.0.1", port: "5173", https: false, ios: false, android: false, target: undefined, "dry-run": true } },
+        { ...ctx, rootDir: symlinkRoot, cwd: symlinkRoot },
+        makeOps(),
+      );
+      expect(escaped.ok).toBe(false);
+      if (!escaped.ok) expect(escaped.message).toContain("inside the workspace root");
+    } finally {
+      fs.rmSync(symlinkRoot, { recursive: true, force: true });
+      fs.rmSync(outsideDir, { recursive: true, force: true });
+    }
+  });
+
+  test("emulate and qa commands delegate structured JSON output cleanly", async () => {
+    const emulateStatus = createRecorder();
+    expect(await runCli({ argv: ["emulate", "status", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: emulateStatus.io })).toBe(0);
+    const emulateParsed = parseJson(emulateStatus.out()) as { readonly ok: boolean; readonly command: string };
+    expect(emulateParsed.ok).toBe(true);
+    expect(emulateParsed.command).toBe("emulate");
+
+    const qaStatus = createRecorder();
+    expect(await runCli({ argv: ["qa", "status", "--summary", "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: qaStatus.io })).toBe(0);
+    const qaParsed = parseJson(qaStatus.out()) as { readonly ok: boolean; readonly command: string };
+    expect(qaParsed.ok).toBe(true);
+    expect(qaParsed.command).toBe("qa");
   });
 });

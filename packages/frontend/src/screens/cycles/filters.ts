@@ -23,7 +23,7 @@ export interface ArchiveView {
   readonly offered: ReadonlyArray<FilterKey>;
 }
 
-/** The selections the query asks for; a value of the wrong shape is no selection. @throws {never} */
+/** @throws {never} */
 export function requestedFilter(params: URLSearchParams): ArchiveFilter {
   const read = (key: FilterKey) => {
     const value = params.get(key) ?? "";
@@ -42,12 +42,12 @@ function recordOf(cycle: CycleIndexEntry): CycleRecord {
   return { project: cycle.projectId, month: cycle.cycleId, cycleState: cycle.state };
 }
 
-/** Newest month first, then by project. @throws {never} */
+/** @throws {never} */
 export function archiveOrder(cycles: ReadonlyArray<CycleIndexEntry>): ReadonlyArray<CycleIndexEntry> {
   return [...cycles].sort((left, right) => right.cycleId.localeCompare(left.cycleId) || left.projectId.localeCompare(right.projectId));
 }
 
-/** The archive as the requested filters show it once the index is loaded: kept selections, the matching cycles and the filter controls offered. @throws {never} */
+/** @throws {never} */
 export function archiveView(all: ReadonlyArray<CycleIndexEntry> | undefined, requested: ArchiveFilter): ArchiveView {
   const cycles = all ?? [];
   const records = cycles.map(recordOf);
@@ -64,7 +64,7 @@ export function archiveView(all: ReadonlyArray<CycleIndexEntry> | undefined, req
   };
 }
 
-/** The filter as query parameters, an empty selection removing its key. @throws {never} */
+/** @throws {never} */
 export function filterQuery(filter: ArchiveFilter): Readonly<Record<FilterKey, string>> {
   return { project: filter.projectFilter, month: filter.monthFilter, state: filter.stateFilter };
 }

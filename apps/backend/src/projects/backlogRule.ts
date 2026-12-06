@@ -1,13 +1,13 @@
-// spec/backend/mergeActivity.md, "A bounded daily run reads due repositories of active projects"
-export const backlogWaitingLimit = 50;
-export const dormantAfterDays = 14;
-export const dormantWarningAfterDays = 10;
-export const catchUpMaxDays = 14;
-export const backlogRuleFrom = "2026-12-01T00:00:00.000Z";
-export const intakeCountMaxAgeMs = 72 * 60 * 60 * 1000;
+// spec/backend/mergeActivity.md, "A bounded daily run reads due repositories of active projects"; spec/backend/backlogRule.md, "Fifty or more waiting pull requests take a project out of rotation"; spec/backend/backlogRule.md, "Work waiting with no merge in fourteen days is dormant"
+import { type BacklogRead, catchUpMaxHours, dormantHeld, dormantHours, dormantWarningDue, overLimit, overLimitHeld, readMaxAgeHours, startsAtHours } from "../../gen/backend__backlogRule.ts";
+
+export const backlogWaitingLimit = overLimit;
+export const dormantAfterDays = dormantHours / 24;
+export const catchUpMaxDays = catchUpMaxHours / 24;
+export const intakeCountMaxAgeMs = readMaxAgeHours * 60 * 60 * 1000;
 
 const dayMs = 24 * 60 * 60 * 1000;
-const ruleFromMs = Date.parse(backlogRuleFrom);
+const ruleFromMs = startsAtHours * 3_600_000;
 const isoInstant = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u;
 
 export interface BacklogCountRow {
@@ -129,14 +129,21 @@ function daysSince(iso: string | null, nowMs: number): number | null {
   return iso === null ? null : Math.floor((nowMs - Date.parse(iso)) / dayMs);
 }
 
+function syntheticRead(figures: BacklogFigures, sinceMerge: number | null): { readonly read: BacklogRead; readonly now: number } {
+  const now = sinceMerge !== null && sinceMerge >= 0 ? sinceMerge * 24 + 1 : dormantHours + 1;
+  const lastMergedAt = sinceMerge === null ? 0 : sinceMerge < 0 ? now : 1;
+  return { read: { read: true, waiting: figures.waiting, lastMergedAt, observedAt: now }, now };
+}
+
 export function backlogState(project: BacklogProjectManifest | null | undefined, rows: ReadonlyArray<BacklogCountRow> | undefined, nowMs: number): BacklogState {
   const judged = backlogJudged(project, nowMs);
   const figures = judged ? backlogFigures(rows, nowMs) : null;
   const sinceMerge = figures === null ? null : daysSince(figures.lastMergedAt, nowMs);
   let reason: BacklogReason = null;
   if (figures !== null) {
-    if (figures.waiting >= backlogWaitingLimit) reason = "backlog";
-    else if (figures.waiting >= 1 && (sinceMerge === null || sinceMerge >= dormantAfterDays)) reason = "dormant";
+    const { read, now } = syntheticRead(figures, sinceMerge);
+    if (overLimitHeld([read], now)) reason = "backlog";
+    else if (dormantHeld([read], now)) reason = "dormant";
   }
   const catchingUpUntil = judged ? catchUpEnd(project, nowMs) : null;
   const wouldBeOut = reason !== null && catchingUpUntil === null;
@@ -154,16 +161,9 @@ export function backlogState(project: BacklogProjectManifest | null | undefined,
 }
 
 export function dormancyNear(state: BacklogState): boolean {
-  return (
-    state.judged
-    && state.reason === null
-    && state.catchingUpUntil === null
-    && state.figures !== null
-    && state.figures.waiting >= 1
-    && state.daysSinceMerge !== null
-    && state.daysSinceMerge >= dormantWarningAfterDays
-    && state.daysSinceMerge < dormantAfterDays
-  );
+  if (!state.judged || state.reason !== null || state.catchingUpUntil !== null || state.figures === null) return false;
+  const { read, now } = syntheticRead(state.figures, state.daysSinceMerge);
+  return dormantWarningDue([read], now);
 }
 
 function pullRequests(count: number): string {

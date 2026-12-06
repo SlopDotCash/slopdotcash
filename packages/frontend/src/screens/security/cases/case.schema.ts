@@ -130,13 +130,13 @@ export type CaseEvent = typeof CaseEvent.Type;
 const decodeCase = Schema.decodeUnknownResult(SecurityCase);
 const decodeList = Schema.decodeUnknownResult(CaseList);
 
-/** The case as its viewer may read it, or undefined when the answer is not one. @throws {never} */
+/** @throws {never} */
 export function caseOf(value: unknown): SecurityCase | undefined {
   const decoded = decodeCase(value);
   return Result.isSuccess(decoded) ? decoded.success : undefined;
 }
 
-/** The viewer's case list, or undefined when the answer is not one. @throws {never} */
+/** @throws {never} */
 export function caseListOf(value: unknown): CaseList | undefined {
   const decoded = decodeList(value);
   return Result.isSuccess(decoded) ? decoded.success : undefined;

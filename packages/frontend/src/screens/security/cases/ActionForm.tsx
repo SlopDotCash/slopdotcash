@@ -13,7 +13,6 @@ export type Sent = { readonly key: string | null; readonly error: string | null 
 export type ActionFormProps = {
   action: string;
   record: SecurityCase;
-  /** Sends the action with the request key a retry of this form keeps; answers the refusal's message, or null once saved. */
   onSend: (fields: Readonly<Record<string, unknown>>, key: string | null) => Promise<Sent>;
 };
 
@@ -118,7 +117,6 @@ function FormField({ field, record, values, set }: { field: FieldSpec; record: S
   }
 }
 
-/** One case action as a private form; the action's own answer, never a model, decides it. */
 export function ActionForm({ action, record, onSend }: ActionFormProps) {
   const spec = actionSpec(action, record);
   const [values, setValues] = useState<FieldValues>(() => (spec ? initialValues(spec) : {}));

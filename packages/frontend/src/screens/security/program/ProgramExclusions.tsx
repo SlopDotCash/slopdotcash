@@ -20,7 +20,6 @@ function ExclusionList({ id, title, lines }: { id: string; title: string; lines:
   );
 }
 
-/** Slop's default lines that never qualify, then the program owner's own lines when the terms list any. */
 export function ProgramExclusions({ scope }: ProgramExclusionsProps) {
   const owner = programExclusions(scope);
   return (

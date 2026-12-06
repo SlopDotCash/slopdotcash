@@ -1,6 +1,7 @@
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import * as Cloudflare from "@alchemy.run/cloudflare";
@@ -17,15 +18,20 @@ import {
 import { statements as splitSqlStatements } from "../packages/platform/src/testing.ts";
 import {
   assertSlopStageIsolation,
+  attesterLogicalId,
   findConfigIsolationIssue,
   findReviewedConfig,
+  findServiceBinding,
+  isServiceReleaseEnabled,
   loadPagesRoutes,
   loadReviewedConfigs,
   PINNED_MIGRATION_COUNT,
   PINNED_MIGRATION_LEDGER_SHA256,
   PUBLICATION_ORDER,
   resolveSlopStatePrefix,
+  selectAttesterConfigs,
   verifyPinnedMigrationLedger,
+  verifyReleaseManifest,
 } from "./catalog.ts";
 import { describeSlopStateBackend, resolveSlopStateLayer } from "./state.ts";
 
@@ -107,6 +113,41 @@ describe("slopdotcash Alchemy catalog and stage invariants", () => {
     expect(findConfigIsolationIssue(missingReportsBucketConfigs)).toContain(
       "must bind PRIVATE_TRACES and SECURITY_REPORTS to separate R2 buckets",
     );
+
+    expect(() =>
+      assertSlopStageIsolation(stagingTarget, reviewed, {
+        resourceIds: { WORKER: "slop-slopbot" },
+      }),
+    ).toThrow(StageGuardError);
+
+    expect(() =>
+      assertSlopStageIsolation(stagingTarget, reviewed, {
+        resourceIds: { QUEUE: "slopbot-jobs" },
+      }),
+    ).toThrow(StageGuardError);
+
+    const previewTarget = resolveStage({ stage: "pr-42", cwd: rootDir, env: {} });
+    expect(previewTarget.kind).toBe("preview");
+    expect(() => assertSlopStageIsolation(previewTarget, reviewed)).toThrow(/Unsupported preview stage/u);
+  });
+
+  it("verifies release manifest SHA-256 and environment parity", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "slop-manifest-test-"));
+    try {
+      const payload = JSON.stringify({ environment: "staging", sourceSha: "a".repeat(40) });
+      fs.writeFileSync(path.join(tmpDir, "release-manifest.json"), payload, "utf8");
+      const ok = verifyReleaseManifest(tmpDir, undefined, "staging");
+      expect(ok.environment).toBe("staging");
+      expect(verifyReleaseManifest(tmpDir, ok.sha256, "staging").sha256).toBe(ok.sha256);
+      expect(() => verifyReleaseManifest(tmpDir, ok.sha256, "production")).toThrow(
+        /Release manifest environment mismatch/u,
+      );
+      expect(() => verifyReleaseManifest(tmpDir, "0".repeat(64), "staging")).toThrow(
+        /Release manifest SHA-256 mismatch/u,
+      );
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 
   it("verifies the 164 pinned SQL migrations and Pages routes", () => {
@@ -173,6 +214,67 @@ describe("slopdotcash Alchemy catalog and stage invariants", () => {
     ).toEqual({ kind: "cloudflare", accountId: "acct-test" });
     expect(resolveSlopStateLayer(rootDir, {})).toBeDefined();
   });
+
+  it("wires sandbox, all 8 payment attesters, PUBLIC_DATA R2, queue consumers, and all service bindings across tiers", () => {
+    const reviewed = loadReviewedConfigs(rootDir);
+
+    for (const tier of ["Production", "Staging"] as const) {
+      expect(isServiceReleaseEnabled("PaymentAttesters", tier)).toBe(true);
+      const attesters = selectAttesterConfigs(reviewed, tier);
+      expect(attesters).toHaveLength(4);
+      const attesterNames = new Set(attesters.map((entry) => entry.file.name));
+      const logicalIds = new Set(attesters.map((entry) => attesterLogicalId(entry)));
+      expect(logicalIds.size).toBe(4);
+      for (const attester of attesters) {
+        expect(attester.file.durable_objects?.bindings).toEqual([
+          { name: "JOURNAL", class_name: "PaymentSignerJournal" },
+        ]);
+      }
+
+      const sandbox = findReviewedConfig(reviewed, "security", "sandbox", tier);
+      expect(sandbox.file.containers?.[0]?.class_name).toBe("OfflineSandbox");
+      expect(sandbox.file.durable_objects?.bindings?.[0]).toEqual({
+        name: "RUNNER",
+        class_name: "OfflineSandbox",
+      });
+
+      const pages = findReviewedConfig(reviewed, "app", "pages", tier);
+      expect(pages.file.r2_buckets?.some((b) => b.binding === "PUBLIC_DATA")).toBe(true);
+      expect(findServiceBinding(pages, "SLOPBOT_VALUE_IMPORT")?.entrypoint).toBe(
+        "HistoricalValuePublisher",
+      );
+      expect(findServiceBinding(pages, "VETTING_SANDBOX")?.service).toBe(sandbox.file.name);
+
+      const identity = findReviewedConfig(reviewed, "backend", "identity", tier);
+      expect(findServiceBinding(identity, "REPORTING_READINESS")?.entrypoint).toBe(
+        "ReportingReadinessRefresher",
+      );
+
+      const slopbot = findReviewedConfig(reviewed, "slopbot", "slopbot", tier);
+      expect(findServiceBinding(slopbot, "VALUE_MERGE_VERIFIER")).toEqual({
+        binding: "VALUE_MERGE_VERIFIER",
+        service: sandbox.file.name,
+        entrypoint: "MergeVerifier",
+      });
+      if (tier === "Production") {
+        expect(findServiceBinding(slopbot, "SLOP_NOTIFY")?.service).toBe("slop-notify");
+        expect(slopbot.file.queues?.consumers?.[0]?.queue).toBe("slopbot-jobs");
+        expect(slopbot.file.queues?.consumers?.[0]?.dead_letter_queue).toBe("slopbot-jobs-dlq");
+      }
+
+      const backup = findReviewedConfig(reviewed, "operations", "backup", tier);
+      expect(backup.file.queues?.consumers?.[0]?.queue).toBe(
+        backup.file.queues?.producers?.[0]?.queue,
+      );
+      expect(backup.file.queues?.consumers?.[0]?.dead_letter_queue).toBeTruthy();
+
+      const payments = findReviewedConfig(reviewed, "settlement", "payments", tier);
+      const evmExecutor = findServiceBinding(payments, "EVM_PAYMENT_EXECUTOR");
+      const solanaExecutor = findServiceBinding(payments, "SOLANA_PAYMENT_EXECUTOR");
+      expect(evmExecutor && attesterNames.has(evmExecutor.service)).toBe(true);
+      expect(solanaExecutor && attesterNames.has(solanaExecutor.service)).toBe(true);
+    }
+  });
 });
 
 const SlopWorkerdStack = Alchemy.Stack(
@@ -187,6 +289,7 @@ const SlopWorkerdStack = Alchemy.Stack(
     const identityConfig = findReviewedConfig(reviewed, "backend", "identity", "Staging");
     const notifyConfig = findReviewedConfig(reviewed, "operations", "notify", "Staging");
     const backupConfig = findReviewedConfig(reviewed, "operations", "backup", "Staging");
+    const sandboxConfig = findReviewedConfig(reviewed, "security", "sandbox", "Staging");
     const repoAccessConfig = findReviewedConfig(reviewed, "slopbot", "slopbot", "Staging");
 
     const scriptFor = (cfg: typeof identityConfig): string => {
@@ -201,6 +304,9 @@ const SlopWorkerdStack = Alchemy.Stack(
     const slopDb = yield* Cloudflare.D1.Database("TestSlopDb", {
       name: `slop-${testStage}`,
     });
+    const publicData = yield* Cloudflare.R2.Bucket("TestPublicData", {
+      name: `slop-public-data-${testStage}`,
+    });
     const privateTraces = yield* Cloudflare.R2.Bucket("TestPrivateTraces", {
       name: `slop-traces-${testStage}`,
     });
@@ -212,6 +318,9 @@ const SlopWorkerdStack = Alchemy.Stack(
     });
     const vettingBackups = yield* Cloudflare.R2.Bucket("TestVettingBackups", {
       name: `slop-backups-${testStage}`,
+    });
+    const backupDlq = yield* Cloudflare.Queues.Queue("TestBackupDlq", {
+      name: `slop-backup-dlq-${testStage}`,
     });
     const backupQueue = yield* Cloudflare.Queues.Queue("TestBackupQueue", {
       name: `slop-backup-${testStage}`,
@@ -233,6 +342,36 @@ const SlopWorkerdStack = Alchemy.Stack(
       },
     });
 
+    yield* Cloudflare.Queues.Consumer("TestBackupConsumer", {
+      queueId: backupQueue.queueId,
+      scriptName: backup.workerName,
+      deadLetterQueue: backupDlq.queueName,
+      settings: { batchSize: 1, maxRetries: 5, retryDelay: 60, maxConcurrency: 1 },
+    });
+
+    const sandboxScriptPath = sandboxConfig.file.main
+      ? path.resolve(rootDir, path.dirname(sandboxConfig.path), sandboxConfig.file.main)
+      : undefined;
+    const sandbox =
+      sandboxScriptPath && fs.existsSync(sandboxScriptPath)
+        ? yield* Cloudflare.Worker("TestSandbox", {
+            name: `slop-sandbox-${testStage}`,
+            main: sandboxScriptPath,
+            bundle: false,
+            workersDev: true,
+            compatibility: {
+              date: sandboxConfig.file.compatibility_date ?? "2026-07-30",
+              ...(sandboxConfig.file.compatibility_flags
+                ? { flags: [...sandboxConfig.file.compatibility_flags] }
+                : {}),
+            },
+            env: {
+              ...(sandboxConfig.file.vars ?? {}),
+              RUNNER: Cloudflare.DurableObject("OfflineSandbox", { storage: "sqlite" }),
+            },
+          })
+        : undefined;
+
     const repoAccess = yield* Cloudflare.Worker("TestRepoAccess", {
       name: `slop-repo-access-${testStage}`,
       main: scriptFor(repoAccessConfig),
@@ -242,6 +381,9 @@ const SlopWorkerdStack = Alchemy.Stack(
       env: {
         ...(repoAccessConfig.file.vars ?? {}),
         SLOPBOT_DB: slopDb,
+        ...(sandbox
+          ? { VALUE_MERGE_VERIFIER: Cloudflare.WorkerEntrypoint(sandbox, "MergeVerifier") }
+          : {}),
       },
     });
 
@@ -276,6 +418,10 @@ const SlopWorkerdStack = Alchemy.Stack(
         IDENTITY_STATE_KEY: Buffer.alloc(32, 1).toString("base64url"),
         IDENTITY_ASSERTION_KEY: Buffer.alloc(32, 2).toString("base64url"),
         IDENTITY_DB: slopDb,
+        REPORTING_READINESS: Cloudflare.WorkerEntrypoint(
+          repoAccess,
+          "ReportingReadinessRefresher",
+        ),
         SLOP_NOTIFY: notify,
         IDENTITY_START_LIMITER: Cloudflare.Workers.RateLimit("IDENTITY_START_LIMITER", {
           namespaceId: 81001,
@@ -306,11 +452,17 @@ const SlopWorkerdStack = Alchemy.Stack(
         ...(pagesConfig.file.vars ?? {}),
         SLOP_ENVIRONMENT: "local",
         SLOP_DB: slopDb,
+        PUBLIC_DATA: publicData,
         PRIVATE_TRACES: privateTraces,
         SECURITY_REPORTS: securityReports,
         VETTING_EVIDENCE: vettingEvidence,
         SLOP_IDENTITY: identity,
         SLOPBOT: repoAccess,
+        SLOPBOT_VALUE_IMPORT: Cloudflare.WorkerEntrypoint(
+          repoAccess,
+          "HistoricalValuePublisher",
+        ),
+        ...(sandbox ? { VETTING_SANDBOX: sandbox } : {}),
         SLOP_NOTIFY: notify,
       },
     });

@@ -17,7 +17,6 @@ export type ReviewShown =
 
 export type PointsDisputesProps = {
   shown: ReviewShown;
-  /** While a read or a write is in flight. */
   busy?: boolean;
   error?: string;
   onRetry: () => void;
@@ -155,7 +154,6 @@ function AwardRows({ list, busy, onOlder, onReview }: { list: AwardList; busy: b
   );
 }
 
-/** The recipient's Points records with their reviews: request one with a reason, follow it, and, as a moderator, decide it. */
 export function PointsDisputes({ shown, busy = false, error, onRetry, onOlder, onReview, onBack, onFile, onDecide, onRetryTriage }: PointsDisputesProps) {
   return (
     <section aria-label="Points review" className="flex flex-col gap-4">
@@ -217,7 +215,6 @@ function selectedDispute(): string | null {
   return new URLSearchParams(location.search).get("pointsDispute");
 }
 
-/** The Points review of `actor` inside the Inbox, opened by `?points` or `?pointsDispute=`. */
 export function PointsReview({ section, actor }: { section: InboxRuntime; actor: string }) {
   const [selected, setSelected] = useState<string | null>(selectedDispute);
   const [before, setBefore] = useState<string | null>(null);

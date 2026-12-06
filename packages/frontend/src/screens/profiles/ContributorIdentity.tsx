@@ -4,15 +4,12 @@ import { FolderGit2 } from "lucide-react";
 import type { ReactNode } from "react";
 
 export type ContributorIdentityProps = {
-  /** The contributor as a record confirms them; without `url` the login is only what the visitor typed. */
   actor: { readonly login: string; readonly avatarUrl?: string; readonly url?: string };
-  /** Links shown beside the GitHub profile, such as the wallet. */
   children?: ReactNode;
 };
 
 const linkClass = "inline-flex min-h-6 items-center gap-1.5 rounded-sm hover:text-foreground";
 
-/** One identity header for scored, historical and newly registered contributors; an unconfirmed login links to no GitHub profile. */
 export function ContributorIdentity({ actor, children }: ContributorIdentityProps) {
   return (
     <section className="flex items-center gap-3.5 pt-1 pb-5 md:gap-5.5">

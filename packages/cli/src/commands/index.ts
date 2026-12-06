@@ -1,5 +1,6 @@
 import { defineCommand, type RegisteredCommand } from "../runner.ts";
 import { deployCommand } from "./deploy.ts";
+import { deviceCommand } from "./device.ts";
 import { publishSkillCommand } from "./publishSkill.ts";
 import { seasonTableCommand } from "./seasonTable.ts";
 import { statusCommand } from "./status.ts";
@@ -122,6 +123,7 @@ const qaCommand = defineCommand({
 export const commands: readonly RegisteredCommand[] = [
   statusCommand,
   deployCommand,
+  deviceCommand,
   verifyLiveCommand,
   publishSkillCommand,
   testFingerprintCommand,

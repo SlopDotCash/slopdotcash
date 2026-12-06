@@ -3,8 +3,8 @@ import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
+import { Duration, Effect } from "effect";
 import { type Abi, type Address, type Hex, encodeDeployData, getAddress, isAddress, isHex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import type { Handler } from "../../testing.ts";
@@ -69,6 +69,7 @@ export interface ForgeOutput extends AsyncDisposable {
 }
 
 const run = promisify(execFile);
+const sleep = (ms: number): Promise<void> => Effect.runPromise(Effect.sleep(Duration.millis(ms)));
 const foundryHint = "install Foundry 1.7.1 (`foundryup --install 1.7.1`) so that `anvil` and `forge` are on PATH";
 const baseChainId = 8453;
 const baseGasPriceOracle = "0x420000000000000000000000000000000000000f";

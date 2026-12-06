@@ -1,9 +1,9 @@
 import { expect, screen } from "storybook/test";
 import type { ComponentMeta } from "vibestack/stories";
 import { copied, listing, origin, project, unlisted } from "./fixtures.ts";
-import type { InstallPanelProps } from "./InstallPanel.tsx";
+import type { ProjectInstallPanelProps } from "./ProjectInstallPanel.tsx";
 
-export const meta: ComponentMeta<InstallPanelProps> = {
+export const meta: ComponentMeta<ProjectInstallPanelProps> = {
   args: { project, clearance: "ready", listing, held: false, origin, onCopy: copied },
   examples: {
     Checking: { clearance: "loading" },

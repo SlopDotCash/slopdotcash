@@ -99,7 +99,7 @@ function manifestsOf(projects: ReadonlyArray<RegistryProject>): ReadonlyArray<{ 
   });
 }
 
-/** The repositories a public snapshot is checked against: every registered repository in history, and the active listed ones as collection targets, in registry order. @throws {never} */
+/** @throws {never} */
 export function repositoryRegistryOf(boot: RegistryBoot): RepositoryRegistry {
   const historical = manifestsOf(historicalProjects(boot));
   const targets = manifestsOf(listedProjects(boot)).filter(({ manifest }) => manifest.status === "active");
@@ -147,7 +147,7 @@ function termsOf(project: RegistryProject): ProjectTerms | undefined {
   };
 }
 
-/** Every registered project's reward terms, retired ones included so past cycles still resolve; a record that is not a valid manifest is left out. @throws {never} */
+/** @throws {never} */
 export function projectTermsOf(boot: RegistryBoot): ReadonlyArray<ProjectTerms> {
   return historicalProjects(boot).flatMap((project) => {
     const terms = termsOf(project);

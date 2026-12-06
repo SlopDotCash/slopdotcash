@@ -46,6 +46,8 @@ const thresholdGeneration = 6
 const assetGeneration = 7
 const keptGeneration = 8
 const minimumGeneration = 9
+const dailyBudgetGeneration = 10
+const unsettledHoldGeneration = 11
 const usdg = robinhoodUsdg as Address
 const other = "0x00000000000000000000000000000000000000e7" as Address
 const unvalued = "0x00000000000000000000000000000000000000e8" as Address
@@ -556,5 +558,108 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       ],
       wallet: (16_875_000n * usdgUnits).toString(),
     })
+  })
+
+  it.effect('A Robinhood pool refuses before signing when the daily native gas budget is exhausted (spec/fees/buybackBinding.md, "Every buyback send is a row of its network\'s fee journal and shares its lease, nonce floor and native reservation")', () => effect {
+    const { db, robinhood } = try Fixture
+    const world = try opened(dailyBudgetGeneration)
+    try step(world, { type: "setReleaseVariable", variable: true }, "Owner")
+    try step(world, { type: "publishWorker", config: { ...dryRun, buybackMode: "Live" } }, "ReleaseWorkflow")
+    try step(world, { type: "verifyReadiness" }, "Owner")
+    const runId = try leased(world)
+    try promise(() => robinhood.rpc("anvil_setBalance", [walletOf(dailyBudgetGeneration), word(10n ** 19n)]))
+    try promise(() => robinhood.rpc("anvil_setNonce", [walletOf(dailyBudgetGeneration), "0xa"]))
+    try stored(robinhood, router, word(0n), 0n)
+    try promise(() => robinhood.transact({ from: robinhood.accounts[0]?.address ?? walletOf(dailyBudgetGeneration), to: usdg, data: encodeFunctionData({ abi: tokenAbi, functionName: "mint", args: [walletOf(dailyBudgetGeneration), 1_000_000_000n] }) }))
+    try finalize(robinhood)
+    try instanceOf(world, [{ receipt: "g10-usdg-1", amount: 500_000_000n, chainTime: start + hour }], [])
+    const at = try isoAt(world.offset + start + hour)
+    const day = at.slice(0, 10)
+    try Effect.provide(effect {
+      for (let i = 0; i < 10; i++) {
+        const gasId = `g10-gas-${i}`
+        const convId = `g10-conv-${i}`
+        const txId = `0x${(i + 1).toString(16).padStart(64, "c")}`
+        const intentHash = `0x${(i + 1).toString(16).padStart(64, "d")}`
+        const seededToken = `0x${(i + 1).toString(16).padStart(40, "e")}`
+        try (try D1).run(sql`INSERT INTO fee_native_gas (id, run_id, network, fee_wallet, nonce, maximum_wei, per_transaction_wei, per_day_wei, state, purpose, created_at, intent_hash, imported)
+          VALUES (${gasId}, ${runId}, 'robinhood', ${walletOf(dailyBudgetGeneration)}, ${i}, ${robinhoodLimits.perTransaction.toString()}, ${robinhoodLimits.perTransaction.toString()}, ${robinhoodLimits.perDay.toString()}, 'reserved', 'fees', ${at}, ${intentHash}, 0)`)
+        try (try D1).run(sql`INSERT INTO fee_conversions (kind, id, run_id, network, mode, fee_wallet, token, target_token, amount_in, route, quote, approval_tx_id, tx_id, raw_tx, evm_nonce, state, created_at, updated_at, submitted_at, native_gas_id)
+          VALUES ('approval', ${convId}, ${runId}, 'robinhood', 'live', ${walletOf(dailyBudgetGeneration)}, ${seededToken}, ${slop}, '1', 'kyberswap', '{}', ${txId}, ${txId}, '0x01', ${i}, 'submitted', ${at}, ${at}, ${at}, ${gasId})`)
+        try (try D1).run(sql`UPDATE fee_conversions SET state = 'finalized', amount_out = '0', landed_tx_id = ${txId}, finalized_at = ${at}, updated_at = ${at} WHERE id = ${convId}`)
+        try (try D1).run(sql`UPDATE fee_native_gas SET actual_wei = ${robinhoodLimits.perTransaction.toString()}, settled_day = ${day} WHERE id = ${gasId}`)
+      }
+    }, d1(db))
+    const result = try ran(world, runId)
+    const nonce = try promise(() => robinhood.rpc("eth_getTransactionCount", [walletOf(dailyBudgetGeneration), "latest"]))
+    const failed = try Effect.provide(rows(AssetDecisionCheck, sql`SELECT token, state, reason, amount_in, quote_value_micro FROM fee_conversions WHERE network = 'robinhood' AND kind = 'buyback' AND substr(run_id, 1, ${world.instance.scope.length}) = ${world.instance.scope} ORDER BY rowid`), d1(db))
+    const signed = try Effect.provide(rows(AssetSendCheck, sql`SELECT kind, token, state, amount_in, quote_value_micro FROM fee_conversions WHERE network = 'robinhood' AND kind = 'buyback' AND tx_id IS NOT NULL AND substr(run_id, 1, ${world.instance.scope.length}) = ${world.instance.scope} ORDER BY rowid`), d1(db))
+    try same(
+      {
+        records: recorded(result),
+        nonce,
+        signed,
+        failed: failed.map((row) => [row.state, row.reason]),
+      },
+      {
+        records: ["beginRun", "failPreparation"],
+        nonce: "0xa",
+        signed: [],
+        failed: [["failed", "prepare: the Robinhood Chain native budget for today is reached"]],
+      },
+    )
+  })
+
+  it.effect('An unsettled nonce-0 reservation sums with a distinct-nonce pool send against the daily native gas cap instead of colliding in bucket 0 (spec/fees/buybackBinding.md, "Every buyback send is a row of its network\'s fee journal and shares its lease, nonce floor and native reservation")', () => effect {
+    const { db, robinhood } = try Fixture
+    const world = try opened(unsettledHoldGeneration)
+    try step(world, { type: "setReleaseVariable", variable: true }, "Owner")
+    try step(world, { type: "publishWorker", config: { ...dryRun, buybackMode: "Live" } }, "ReleaseWorkflow")
+    try step(world, { type: "verifyReadiness" }, "Owner")
+    const runId = try leased(world)
+    try promise(() => robinhood.rpc("anvil_setBalance", [walletOf(unsettledHoldGeneration), word(10n ** 19n)]))
+    try promise(() => robinhood.rpc("anvil_setNonce", [walletOf(unsettledHoldGeneration), "0xa"]))
+    try stored(robinhood, router, word(0n), 0n)
+    try promise(() => robinhood.transact({ from: robinhood.accounts[0]?.address ?? walletOf(unsettledHoldGeneration), to: usdg, data: encodeFunctionData({ abi: tokenAbi, functionName: "mint", args: [walletOf(unsettledHoldGeneration), 1_000_000_000n] }) }))
+    try finalize(robinhood)
+    try instanceOf(world, [{ receipt: "g11-usdg-1", amount: 500_000_000n, chainTime: start + hour }], [])
+    const at = try isoAt(world.offset + start + hour)
+    const day = at.slice(0, 10)
+    try Effect.provide(effect {
+      const openTx = `0x${"1".padStart(64, "e")}`
+      try (try D1).run(sql`INSERT INTO fee_native_gas (id, run_id, network, fee_wallet, nonce, maximum_wei, per_transaction_wei, per_day_wei, state, purpose, created_at, intent_hash, imported)
+        VALUES ('g11-gas-open-0', ${runId}, 'robinhood', ${walletOf(unsettledHoldGeneration)}, 0, ${robinhoodLimits.perTransaction.toString()}, ${robinhoodLimits.perTransaction.toString()}, ${robinhoodLimits.perDay.toString()}, 'reserved', 'fees', ${at}, ${`0x${"1".padStart(64, "f")}`}, 0)`)
+      try (try D1).run(sql`INSERT INTO fee_conversions (kind, id, run_id, network, mode, fee_wallet, token, target_token, amount_in, route, quote, approval_tx_id, tx_id, raw_tx, evm_nonce, state, created_at, updated_at, submitted_at, native_gas_id)
+        VALUES ('approval', 'g11-conv-open-0', ${runId}, 'robinhood', 'live', ${walletOf(unsettledHoldGeneration)}, ${`0x${"1".padStart(40, "d")}`}, ${slop}, '1', 'kyberswap', '{}', ${openTx}, ${openTx}, '0x01', 0, 'submitted', ${at}, ${at}, ${at}, 'g11-gas-open-0')`)
+      try (try D1).run(sql`UPDATE fee_conversions SET state = 'failed', reason = 'approval nonce consumed by another transaction', updated_at = ${at} WHERE id = 'g11-conv-open-0'`)
+      for (let i = 1; i < 10; i++) {
+        const gasId = `g11-gas-${i}`
+        const convId = `g11-conv-${i}`
+        const txId = `0x${(i + 1).toString(16).padStart(64, "e")}`
+        const intentHash = `0x${(i + 1).toString(16).padStart(64, "f")}`
+        const seededToken = `0x${(i + 1).toString(16).padStart(40, "d")}`
+        try (try D1).run(sql`INSERT INTO fee_native_gas (id, run_id, network, fee_wallet, nonce, maximum_wei, per_transaction_wei, per_day_wei, state, purpose, created_at, intent_hash, imported)
+          VALUES (${gasId}, ${runId}, 'robinhood', ${walletOf(unsettledHoldGeneration)}, ${i}, ${robinhoodLimits.perTransaction.toString()}, ${robinhoodLimits.perTransaction.toString()}, ${robinhoodLimits.perDay.toString()}, 'reserved', 'fees', ${at}, ${intentHash}, 0)`)
+        try (try D1).run(sql`INSERT INTO fee_conversions (kind, id, run_id, network, mode, fee_wallet, token, target_token, amount_in, route, quote, approval_tx_id, tx_id, raw_tx, evm_nonce, state, created_at, updated_at, submitted_at, native_gas_id)
+          VALUES ('approval', ${convId}, ${runId}, 'robinhood', 'live', ${walletOf(unsettledHoldGeneration)}, ${seededToken}, ${slop}, '1', 'kyberswap', '{}', ${txId}, ${txId}, '0x01', ${i}, 'submitted', ${at}, ${at}, ${at}, ${gasId})`)
+        try (try D1).run(sql`UPDATE fee_conversions SET state = 'finalized', amount_out = '0', landed_tx_id = ${txId}, finalized_at = ${at}, updated_at = ${at} WHERE id = ${convId}`)
+        try (try D1).run(sql`UPDATE fee_native_gas SET actual_wei = ${robinhoodLimits.perTransaction.toString()}, settled_day = ${day} WHERE id = ${gasId}`)
+      }
+    }, d1(db))
+    const result = try ran(world, runId)
+    const nonce = try promise(() => robinhood.rpc("eth_getTransactionCount", [walletOf(unsettledHoldGeneration), "latest"]))
+    const failed = try Effect.provide(rows(AssetDecisionCheck, sql`SELECT token, state, reason, amount_in, quote_value_micro FROM fee_conversions WHERE network = 'robinhood' AND kind = 'buyback' AND substr(run_id, 1, ${world.instance.scope.length}) = ${world.instance.scope} ORDER BY rowid`), d1(db))
+    try same(
+      {
+        records: recorded(result),
+        nonce,
+        failed: failed.map((row) => [row.state, row.reason]),
+      },
+      {
+        records: ["beginRun", "failPreparation"],
+        nonce: "0xa",
+        failed: [["failed", "prepare: the Robinhood Chain native budget for today is reached"]],
+      },
+    )
   })
 })

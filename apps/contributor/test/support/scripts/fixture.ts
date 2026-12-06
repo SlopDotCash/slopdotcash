@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
+import { Effect } from "effect";
 import { pathToFileURL } from "node:url";
 import { repoRoot } from "@repo/platform/testing/paths";
 import { usageAdapters } from "../../../src/render/fields.ts";
@@ -99,7 +99,7 @@ export async function until(condition: () => boolean): Promise<void> {
   const deadline = Date.now() + 10_000;
   while (!condition()) {
     if (Date.now() > deadline) throw new Error("fixture transition did not complete");
-    await sleep(20);
+    await Effect.runPromise(Effect.sleep(20));
   }
 }
 

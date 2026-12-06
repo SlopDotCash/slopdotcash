@@ -4,7 +4,7 @@ import type { CensusCommit } from "../../gen/points__corrections.effect.vibe"
 import { type PointShare, type Recipient, allocatePoints, canWriteAllocation, eligibleAllocation, lineTotal } from "../../gen/points__allocation.effect.vibe"
 import { periodOf } from "../../gen/points__periods.effect.vibe"
 import { type JointMembership, canWithholdJoint, holdsJointDecision, withheldMember } from "../../gen/points__scoringPolicy.effect.vibe"
-import { type Units, accept as acceptUnit, canAccept as canAcceptUnit, canForm, form, initial as unitsInitial } from "../../gen/points__workUnits.effect.vibe"
+import { type Event as UnitsEvent, Machine as UnitsMachine, type Units, canAccept as canAcceptUnit, canForm, initial as unitsInitial, machineOver as unitsOver } from "../../gen/points__workUnits.effect.vibe"
 import type { ImplementationAllocation } from "../client/snapshot/schema.vibe"
 import { implementationShares } from "../client/snapshot/shares.vibe"
 import { POINTS_PER_THIRD } from "../client/units/scoreUnits.ts"
@@ -543,6 +543,27 @@ function humanAuthor(pull: MergedPull): Actor | null {
   return pull.author !== null && pull.author.kind !== "Bot" ? pull.author : null
 }
 
+export effect function unitsRun(start: Units = unitsInitial) {
+  const held = try Ref.make(start)
+  return try unitsOver(() => Ref.get(held), (next) => Ref.set(held, next))
+}
+
+export function unitsLayer(start: Units = unitsInitial) {
+  return Layer.effect(UnitsMachine, unitsRun(start))
+}
+
+export effect function unitsSend(event: UnitsEvent) {
+  return try (try UnitsMachine).send(event)
+}
+
+export effect function unitsReceive(input: unknown) {
+  return try (try UnitsMachine).receive(input)
+}
+
+export effect function unitsState() {
+  return try (try UnitsMachine).get()
+}
+
 export effect function mergedCredit(input: MergeInput, actors: ActorIndex) {
   const history = input.implementation
   const rolling = history.mode === "rolling"
@@ -604,7 +625,7 @@ export effect function mergedCredit(input: MergeInput, actors: ActorIndex) {
   }
   const joint = new Map<string, JointReview>()
   const plans: Plan[] = []
-  let units: Units = unitsInitial
+  const unitsMachine = try unitsRun()
   for (const decision of activeDecisions) {
     const spans = (try spansPolicyStart(decision)) || jointSpansMonths(decision)
     if (spans) {
@@ -620,10 +641,7 @@ export effect function mergedCredit(input: MergeInput, actors: ActorIndex) {
     const unitActors = new Map([...lines].map(([workUnitId, unitLines]) => [workUnitId, unitLines.actors]))
     for (const member of decision.members) joint.set(member.pullId, { decision, member, spans, unitActors })
     const claimed = new Set(decision.units.flatMap((unit) => unit.claims.flatMap((claim) => [claim.commitOid, ...(claim.copy === null ? [] : [claim.copy.commitOid])])))
-    const members = decision.members.flatMap((member) => {
-      const pull = byId.get(member.pullId)
-      return pull === undefined ? [] : [pull]
-    })
+    const members = decision.members.flatMap((member) => { const pull = byId.get(member.pullId); return pull === undefined ? [] : [pull] })
     const bands = decision.units.flatMap((unit) => unit.tier === null ? [] : [valueTierBand(unit.tier)])
     const first = members[0]
     if (first === undefined) continue
@@ -636,20 +654,21 @@ export effect function mergedCredit(input: MergeInput, actors: ActorIndex) {
       digest: decision.digest,
       promotion: { tag: "NotPromotion" as const },
     }
-    if (!canForm(units, evidence)) {
+    if (!canForm(try unitsMachine.get(), evidence)) {
       hold(decision.members.map((member) => member.pullId), "unverified-group")
       continue
     }
-    units = form(units, evidence)
-    const unit = units.nextId - 1
+    const formed = try orDie(unitsMachine.send({ type: "form", g: evidence }))
+    const unit = formed.nextId - 1
     const latest = [...accepted.values()].sort((left, right) => left.millis - right.millis).at(-1)
     if (latest !== undefined) {
       const at = try instantAtIso(latest.at, latest.pull.id)
-      if (canAcceptUnit(units, unit, at)) units = acceptUnit(units, unit, at)
+      if (canAcceptUnit(formed, unit, at)) try orDie(unitsMachine.send({ type: "accept", unit, at }))
     }
     plans.push({ decision, unit, accepted, lines })
   }
-  const live = plans.filter((plan) => units.units.some((unit) => unit.id === plan.unit && !unit.superseded))
+  const currentUnits = (try unitsMachine.get()).units
+  const live = plans.filter((plan) => currentUnits.some((unit) => unit.id === plan.unit && !unit.superseded))
   for (const plan of plans) if (!live.includes(plan)) hold(plan.decision.members.map((member) => member.pullId), "unverified-group")
 
   const events: ScoreEvent[] = []

@@ -25,7 +25,6 @@ export interface SponsorsReads {
 }
 
 export type SponsorsViewProps = SponsorsReads & {
-  /** The source branch this deployment links its documents on. */
   branch: string;
 };
 
@@ -76,7 +75,6 @@ function SponsorCard({ project, mergeLine, networkPays }: { project: ListedProje
   );
 }
 
-/** Where to fund a project, its fees and custody, and who the money reaches. */
 export function SponsorsView({ projects, mergeLine, networkPays, whoBuilds, live, branch }: SponsorsViewProps) {
   const listed = projects.value ?? [];
   return (

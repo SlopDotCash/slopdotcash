@@ -21,7 +21,6 @@ export type Addition = { readonly state: "idle" | "loading" } | { readonly state
 export type UpdateFormProps = {
   review: UpdateReview;
   manifest: ManagedManifest;
-  /** The field's error once a publish was attempted. */
   shown: (field: string) => string | undefined;
   open: ReadonlySet<FormGroup>;
   onOpen: (group: FormGroup, open: boolean) => void;
@@ -66,7 +65,6 @@ function CatchUpField({ manifest, value, onChange }: { manifest: ManagedManifest
   );
 }
 
-/** The owner's edit of the current revision: listing and its links, the contribution settings, contribution rules with the ready label and intake cap, repositories with the integration branch, and monthly rewards with the maintainer share. */
 export function UpdateForm({ review, manifest, shown, open, onOpen, onChange, onPending, repository, addition, onRepository, onAdd, publishing, branch }: UpdateFormProps) {
   const { value, added, choice } = review;
   const group = (name: FormGroup, summary: string) => ({ summary, open: open.has(name), onOpenChange: (next: boolean) => onOpen(name, next) });

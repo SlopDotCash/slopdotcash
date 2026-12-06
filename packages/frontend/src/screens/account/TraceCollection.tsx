@@ -2,7 +2,7 @@
 import { Alert, Button, EmptyState, Skeleton, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
 import { Cause, Exit } from "effect";
 import { useState } from "react";
-import { retryOnce, useOnce } from "../../app/hooks.ts";
+import { retryOnce, usePrivateOnce } from "../../app/hooks.ts";
 import type { PageRuntime } from "../../app/runtime.vibe";
 import { loadTraceListing, type TraceDoubling, type TraceListing, type TraceRow, type TraceTermsVersion } from "../../flows/account/traceCollection.vibe";
 import { formatDate } from "../projects/summary.ts";
@@ -99,7 +99,7 @@ function TracesList({ listing, busy, onMore }: { listing: TraceListing; busy: bo
 
 export function TraceCollection({ runtime, githubId }: { runtime: PageRuntime; githubId: string }) {
   const key = `trace-collection:${githubId}`;
-  const loaded = useOnce(runtime, key, () => loadTraceListing(githubId));
+  const loaded = usePrivateOnce(runtime, key, () => loadTraceListing(githubId));
   const [more, setMore] = useState<TraceListing | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

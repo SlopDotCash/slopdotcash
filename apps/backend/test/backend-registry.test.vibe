@@ -25,8 +25,6 @@ service World {
   readonly net: Internet
 }
 
-// beta lists the same repository (9101) under its old path. Each repository path is claimed by one project
-// (project_repositories), so alpha carries no alias of beta's path; the shared restriction follows the repository ID.
 const alpha: Fixture = { id: "alpha", repository: "member-41/alpha", repositoryId: 9101, listingTier: "community", headline: "First tooling." }
 const beta: Fixture = { id: "beta", repository: "member-41/shared-tool", repositoryId: 9101, listingTier: "featured", headline: "Listed under the old path." }
 const gamma: Fixture = { id: "gamma", repository: "member-41/gamma", repositoryId: 9103, listingTier: "retired", headline: "Delisted tooling." }
@@ -49,9 +47,6 @@ const Built = Layer.effect(World, effect {
   return { github, net: internet({ github: github.handler }) }
 })
 
-// The project routes need the security area's enforcement ports, so they are served by the composed backend and
-// security Worker that the points package builds (apps/points/test/support/backendRoutes); apps/backend's own
-// Worker entry serves only the account, binding and referral-code routes.
 const Backend = Layer.provideMerge(Layer.unwrap(effect {
   const { github, net } = try World
   const root = new URL("..", import.meta.url).pathname
@@ -72,7 +67,6 @@ const Backend = Layer.provideMerge(Layer.unwrap(effect {
       },
     },
     internet: net,
-    // The local tier admits the site only at an allowed loopback origin (accounts/routes/admission.vibe).
     origin: "http://localhost:8788",
     identity: { origin: "http://localhost:8790" },
     workers: {
@@ -84,7 +78,6 @@ const Backend = Layer.provideMerge(Layer.unwrap(effect {
         ratelimits: { IDENTITY_START_LIMITER: { limit: 60, period: 60 }, IDENTITY_POLL_LIMITER: { limit: 600, period: 60 } },
         vars: {
           SLOP_ENVIRONMENT: "local",
-          // identity/config.vibe: the local tier serves identity only at an enabled loopback origin.
           IDENTITY_ALLOW_LOOPBACK: "1",
           IDENTITY_PUBLIC_ORIGIN: "http://localhost:8790",
           GITHUB_APP_CLIENT_ID: github.app.clientId,
@@ -126,7 +119,6 @@ function manifestOf(fixture: Fixture) {
     repositories: [{ id: repository, displayName: repository, githubUrl: `https://github.com/${repository}`, description: "Research tooling repository.", integrationBranch: "main" }],
     skill: { id: `contribute-to-${fixture.id}`, publishAtRoot: false, sourcePath: "skills/project-contributor-template", publicPath: `/projects/${fixture.id}/skill.md` },
     reviewSkill: { id: `review-${fixture.id}-contributions`, sourcePath: "skills/project-reviewer-template" },
-    // A stored reward asset carries its chain-read decimals (spec/backend/rewardAsset.md).
     rewardAsset: { network: "ethereum", kind: "stablecoin", address: "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48", symbol: "USDC", decimals: 6, chainId: "1", cluster: null, verifiedAt: "2026-11-01T00:00:00.000Z" },
     contribution: {
       approvedScope: "Bug fixes and documented features in the toolkit.",

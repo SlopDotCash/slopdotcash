@@ -43,7 +43,7 @@ export interface Served {
   readonly seen: ReadonlyArray<{ readonly url: string }>;
 }
 
-/** The registry, ban and penalty feeds answer from fixtures; GitHub answers from the seeded world. @throws {never} */
+/** @throws {never} */
 export function served(world: Seeded): Served {
   const feeds = scripted();
   feeds.reply(`${registryOrigin}/api/v1/projects`, { json: registryAnswer(world), headers: { "x-slop-project-api-contract": "1" } });

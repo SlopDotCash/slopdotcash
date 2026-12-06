@@ -9,12 +9,10 @@ function Caret() {
 }
 
 export type CampaignHeadingProps = {
-  /** The Home journey whose campaign is shown. */
   journey: HomeAudience;
   className?: string;
 };
 
-/** The home page's one heading: its accessible name stays whole while the visible action types and deletes. */
 export function CampaignHeading({ journey, className }: CampaignHeadingProps) {
   const campaign = campaignOf(journey);
   const motion = useMotion();

@@ -5,23 +5,14 @@ import { pageRows, usePages } from "./pages.ts";
 import { matching, type Period, type StandingHistory, type StandingRow, standingRows } from "./standings.ts";
 
 export type ContributorStandingsProps = {
-  /** The Points journal as standings, from its read. */
   history: Shown<StandingHistory>;
-  /** This month's standings or all of history. */
   period: Period;
-  /** Part of a login; only matching contributors are listed, keeping their ranks. */
   query: string;
-  /** The 1-based page asked for by the address. */
   page: number;
-  /** Hears the page moved to. */
   onPage?: (page: number) => void;
-  /** The short table of a project page: ten rows, a heading and points marked "pts". */
   compact?: boolean;
-  /** The section's name. */
   title?: string;
-  /** Where the full leaderboard is, shown beside a compact heading. */
   fullView?: string;
-  /** Now, in milliseconds, which decides this month. */
   nowMs: number;
 };
 
@@ -50,7 +41,6 @@ function Rows({ history, period, query, page, onPage, compact, nowMs }: Required
   );
 }
 
-/** Contributors ranked by the Points of the period, equal totals sharing a rank; the read's loading, failure and staleness are shown, never an empty board. */
 export function ContributorStandings({ history, period, query, page, onPage, compact = false, title = "Contributor standings", fullView, nowMs }: ContributorStandingsProps) {
   return (
     <section aria-label={title} className={cn("flex flex-col gap-4", compact && "gap-6 rounded-xl border border-border p-8 max-md:p-5")}>

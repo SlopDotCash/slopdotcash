@@ -5,7 +5,6 @@ import { type NetworkPays, paymentsOn } from "./funding.ts";
 
 export type FundingStatusProps = {
   project: ListedProject;
-  /** Whether payments run on a network: a test network always, a main network once reviewed. */
   networkPays: NetworkPays;
   className?: string;
 };
@@ -16,7 +15,6 @@ function vaultPresentation(project: ListedProject, networkPays: NetworkPays): St
   return paymentsOn(project, networkPays) ? { tone: "Positive", icon: "Lock", label: "Live" } : { tone: "Caution", icon: "Lock", label: "Payments off" };
 }
 
-/** One badge: a recorded vault that can pay, one whose payments are off, or none; nothing for an external prize. */
 export function FundingStatus({ project, networkPays, className }: FundingStatusProps) {
   if (project.reward.kind === "external-prize-share") return null;
   return (

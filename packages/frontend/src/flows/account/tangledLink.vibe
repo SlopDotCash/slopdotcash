@@ -20,8 +20,8 @@ export error TangledLinkError {
   readonly message: string
 }
 
-export effect function readTangledLink() {
-  const read = call(tangledLinkMine, {}, { limitBytes: tangledLimitBytes }) catch effect () => {
+export effect function readTangledLink(expectedActor?: string) {
+  const read = call(tangledLinkMine, {}, { limitBytes: tangledLimitBytes, ...(expectedActor === undefined ? {} : { expectedActor }) }) catch effect () => {
     throw new TangledLinkError({ message: tangledLinkMessages.readFailed })
   }
   return read.link

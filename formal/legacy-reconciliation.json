@@ -36602,9 +36602,14 @@
           "note": "A change written after both a competing change and the cutoff refuses with cutoff_passed, not allocations_changed: the refusal reason checks the cutoff before the read sequence, and the change itself is refused by changeAllowed."
         },
         "cutoffPrecedesFrozenMonthRefusalTest": {
-          "status": "gap",
+          "status": "rule",
           "spec": "spec/settlement/monthly.md",
-          "note": "The successor refuses the write but models no refusal reason, so the API contract that cutoff_passed takes precedence over allocations_changed for a frozen month is lost; add a typed adjust refusal reason with the development precedence (registry, project_changed, account_banned, cutoff_passed, allocations_changed)."
+          "defs": [
+            "changeRefusal",
+            "lawCutoffPrecedesStaleRead",
+            "changeAllowed"
+          ],
+          "note": "A change written after both freeze and cutoff refuses with cutoff_passed, not allocations_changed: changeRefusal checks the cutoff (ChangeAfterCutoff) before sequence or frozen-phase refusal, and changeAllowed refuses the write."
         },
         "delayedEnableCannotOvertakeOptOutTest": {
           "status": "rule",

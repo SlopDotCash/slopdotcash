@@ -4,11 +4,9 @@ import { AgentPrompt, type AgentPromptProps } from "./AgentPrompt.tsx";
 import { bootstrapPrompt } from "./agentLinks.ts";
 
 export type InstallPanelProps = Pick<AgentPromptProps, "origin" | "onCopy"> & {
-  /** The Home journey whose skill the prompt and every shortcut name. */
   journey: HomeAudience;
 };
 
-/** The generic agent setup for the chosen journey: one prompt that works whatever discovery shows. */
 export function InstallPanel({ origin, onCopy, journey }: InstallPanelProps) {
   const path = skillPath(journey);
   return (

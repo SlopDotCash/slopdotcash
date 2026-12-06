@@ -20,7 +20,6 @@ export type ReportFormProps = {
   project: ProgramProject;
 };
 
-/** The signed-in reporter's draft for this project, or sign-in in place for a visitor. */
 export function ReportForm({ runtime, section, project }: ReportFormProps) {
   const shown = useSession(runtime);
   useOnce(section, `compose:${project.id}`, () => followCompose(project.id));

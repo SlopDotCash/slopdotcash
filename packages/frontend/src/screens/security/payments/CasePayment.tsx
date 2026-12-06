@@ -35,7 +35,7 @@ interface Plan {
   readonly direct: boolean;
 }
 
-/** What the old case page offered the payer for this case: the rails its prepared request can use. @throws {never} */
+/** @throws {never} */
 export function paymentPlan(record: SecurityCase): Plan {
   const settlement = record.settlement;
   const request = ownerRequestOf(settlement?.ownerRequest);
@@ -86,12 +86,10 @@ function WithSolana(props: CasePaymentProps) {
   return <Body {...props} solana={opened.status === "done" ? { kind: "opened", opened: opened.value } : { kind: "failed", message: opened.message }} />;
 }
 
-/** The payer's wallet controls for one case: the kept payment notice, history recovery, cancellation, saved transactions, the transfers due and their wallet forms. */
 export function CasePayment(props: CasePaymentProps) {
   return paymentPlan(props.record).solana && canPay(props.record) ? <WithSolana {...props} /> : <Body {...props} solana={{ kind: "none" }} />;
 }
 
-/** The payment controls `SecurityCasesPage`, `SecurityInbox` and `CaseDetail` take for a case with a settlement. */
 export function casePayments(page: PageRuntime): PaymentSlot {
   const runtime = paymentsRuntime(page);
   return (record, hold) => <CasePayment runtime={runtime} record={record} hold={hold} />;

@@ -14,17 +14,13 @@ export type FundingFieldsProps = {
   choice: FundingChoice;
   onChange: (field: FundingField, value: string) => void;
   error: (field: "monthlyAmount" | "tokenAddress" | "tokenSymbol") => string | undefined;
-  /** A project with a vault keeps its network and asset. */
   networkFixed: boolean;
   compact?: boolean;
-  /** The private bounty is chosen in place of a monthly pool. */
   bounty?: boolean;
-  /** Offers the private bounty choice. */
   onBounty?: () => void;
   externalPrize?: boolean;
   onExternalPrize?: () => void;
   networkError?: string;
-  /** The owner's honor-system promise of a monthly pool. */
   promise?: { checked: boolean; onChange: (checked: boolean) => void };
 };
 
@@ -33,7 +29,6 @@ function positiveAmount(choice: FundingChoice, symbol: string): boolean {
   return monthlyPoolValue(choice.monthlyAmount, token).valid;
 }
 
-/** The one optional reward choice: points only, a monthly amount in one asset on one network, or a private bounty. */
 export function FundingFields({ choice, onChange, error, networkFixed, compact = false, bounty = false, onBounty, externalPrize = false, onExternalPrize, networkError, promise }: FundingFieldsProps) {
   const symbol = rewardSymbol(choice);
   const mode = bounty ? "bounty" : externalPrize ? "external-prize" : choice.mode;

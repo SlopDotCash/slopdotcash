@@ -470,6 +470,7 @@
         "@repo/app#build",
         "@repo/backend#build",
         "@repo/operations#build",
+        "@repo/security#build",
         "@repo/slopbot#build"
       ],
       "inputs": [

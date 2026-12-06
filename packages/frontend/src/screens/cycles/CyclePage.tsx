@@ -36,9 +36,7 @@ import { loadLiveCycle } from "./live.vibe";
 import { type CycleFacts, cycleTerminal, lifecycleOf, ownerCutoffMs, payDayMs, reminderShown, shownCutoffMs, stagesOf, terminalMessage } from "./stages.ts";
 
 export type CyclePageProps = PageProps & {
-  /** The repository registry the public snapshot is checked against, from the project registry. */
   repositoryRegistry: RepositoryRegistryOf;
-  /** Every registered project's reward terms, from the project registry. */
   projectTerms: ProjectTermsOf;
   networkPays?: NetworkPays;
 };
@@ -343,7 +341,6 @@ function Archived({ found }: { found: Found }) {
   return <CycleView found={found} record={undefined} view={live.view} index={index} snapshotAt={work.board.snapshot.generatedAt} freshness={freshness} />;
 }
 
-/** `/cycles/:project/:month`: the frozen cycle record when one is published, else the month's live projection from the public snapshot. */
 export function CyclePage(props: CyclePageProps) {
   const { runtime, route } = props;
   const section = projectRuntime(runtime);
