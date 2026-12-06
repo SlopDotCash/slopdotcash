@@ -13549,7 +13549,7 @@
     },
     {
       "path": "spec/frontend/projections.md",
-      "sha256": "8d87456a7e10a0dd571fdc252497f6745c2ecee4937d5cd75b2ec7987b38d495",
+      "sha256": "826edd58af7691ca8c068da43ec637fd1b8ddc44757dd17585098d50c4ba9746",
       "module": "frontend__projections",
       "stories": [
         {
@@ -13566,19 +13566,19 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it",
-          "line": 318
+          "line": 324
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness",
-          "line": 513
+          "line": 519
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded",
-          "line": 576
+          "line": 582
         },
         {
           "heading": "Story: See my contributor allocation on Payouts",
-          "line": 688
+          "line": 694
         }
       ],
       "rules": [
@@ -13704,12 +13704,14 @@
             "prizePointsShownIn",
             "pledgedPoolParts",
             "lawLateWorkLeavesThePrizeStanding",
+            "lawWorkDoesNotCountBeforeItsRepository",
             "lawFounderHasNoPrizeStanding",
             "lawEveryMonthOfAnEventShowsOneStanding",
             "lawPledgedPoolNeverExceedsThePrize",
             "limitsValues",
             "contributorValues",
             "lateValues",
+            "earlyValues",
             "prizeEntriesValues",
             "monthFromValues",
             "monthToValues",
@@ -13720,7 +13722,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / Pool funding is Funded, Withdrawn or points only",
-          "line": 320,
+          "line": 326,
           "definitions": [
             "PoolRead",
             "PoolDisplay",
@@ -13741,7 +13743,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / An owner's honor-system promise shows this month's amount as promised, never as vault-backed",
-          "line": 394,
+          "line": 400,
           "definitions": [
             "PromiseWarning",
             "PromiseFacts",
@@ -13757,7 +13759,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted",
-          "line": 440,
+          "line": 446,
           "definitions": [
             "FundingTag",
             "listedAmount",
@@ -13773,7 +13775,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / Slop's pages refuse a withdrawal below the promised amount",
-          "line": 480,
+          "line": 486,
           "definitions": [
             "withdrawalAllowedOnSlopPages",
             "lawWithdrawalKeepsPromise",
@@ -13786,7 +13788,7 @@
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness / The cycle page lists public cuts with distinct loading, error, empty and list states",
-          "line": 515,
+          "line": 521,
           "definitions": [
             "CutListView",
             "noCutsText",
@@ -13798,7 +13800,7 @@
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness / The merge line stays hidden until a repository is read, and a failed read shows its date",
-          "line": 541,
+          "line": 547,
           "definitions": [
             "MergeRow",
             "MergeLine",
@@ -13815,7 +13817,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / The public page offers only a deposit, after the no-refund disclosure",
-          "line": 582,
+          "line": 588,
           "definitions": [
             "SavedFunding",
             "PublicFunding",
@@ -13832,7 +13834,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / Free funds show how many whole months of the current amount they cover",
-          "line": 615,
+          "line": 621,
           "definitions": [
             "FreeRead",
             "Coverage",
@@ -13849,7 +13851,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / \"Funded by\" lists finalized deposits, naming a depositor only by a single public account",
-          "line": 652,
+          "line": 658,
           "definitions": [
             "FundersView",
             "noFundersText",
@@ -13861,7 +13863,7 @@
         },
         {
           "heading": "Story: See my contributor allocation on Payouts / Payouts shows only the signed-in account's allocation row, and a failed read is unavailable, never absent",
-          "line": 694,
+          "line": 700,
           "definitions": [
             "AllocationRecipient",
             "AllocationFile",
@@ -13884,7 +13886,7 @@
         },
         {
           "heading": "Story: See my contributor allocation on Payouts / The row is Sent with a transfer, Unclaimed after the final batch, Scheduled with a timely wallet, and otherwise Awaiting wallet until the deadline and Unclaimed from it",
-          "line": 753,
+          "line": 759,
           "definitions": [
             "timelyAllocationWallet",
             "allocationDisplay",
@@ -13937,51 +13939,51 @@
         },
         {
           "target": "../settlement/vaultSnapshots.md",
-          "line": 343
-        },
-        {
-          "target": "./vaultLocks.md",
           "line": 349
         },
         {
+          "target": "./vaultLocks.md",
+          "line": 355
+        },
+        {
           "target": "./presentation.md",
-          "line": 400
+          "line": 406
         },
         {
           "target": "./poolListing.md",
-          "line": 410
+          "line": 416
         },
         {
           "target": "./vaultLocks.md",
-          "line": 489
+          "line": 495
         },
         {
           "target": "../settlement/monthly.md",
-          "line": 517
+          "line": 523
         },
         {
           "target": "./requests.md",
-          "line": 520
+          "line": 526
         },
         {
           "target": "../backend/mergeActivity.md",
-          "line": 544
+          "line": 550
         },
         {
           "target": "../settlement/vaultDeposits.md",
-          "line": 654
+          "line": 660
         },
         {
           "target": "../settlement/vaultDeposits.md",
-          "line": 662
+          "line": 668
         },
         {
           "target": "../settlement/contributorAllocation.md",
-          "line": 706
+          "line": 712
         },
         {
           "target": "../ui/status.md",
-          "line": 763
+          "line": 769
         }
       ]
     },

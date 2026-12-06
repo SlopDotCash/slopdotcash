@@ -2378,7 +2378,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
       const read = try cache.read(cache.consumer(), registry, false)
       const payment = try validatePaymentSnapshot(read.snapshot, registry)
       const view = try Effect.try(() => projectCycleView({ snapshot: read.snapshot, payment, registry, project: terms, cycleId: "2026-10" }))
-      const published = { snapshot: read.snapshot, registry, projects: [terms], views: [view], cycles: [september] }
+      const publication = { snapshot: read.snapshot, registry, projects: [terms], views: [view], cycles: [september] }
       const prizeEvent = (rewardStartAt: string, deadlineAt: string): ProjectTerms => ({ ...terms, rewardStartAt, reward: { kind: "external-prize-share", feeBasisPoints: 1000, event: { deadlineAt, founderGithubId: "1002", pledgeBasisPoints: 5000 } } })
       const prizeTerms = prizeEvent("2026-09-28T00:00:00.000Z", "2026-10-20T12:00:00.000Z")
       const prizeAt = (project: ProjectTerms, cycleId?: string) => Effect.try(() => projectCycleView({ snapshot: read.snapshot, payment, registry, project, ...(cycleId === undefined ? {} : { cycleId }) }))
@@ -2389,9 +2389,31 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
       const outsideTheEvent = try Effect.try(() => projectCycleHasOpened(read.snapshot, prizeTerms, "2026-08"))
       const startBeforeTheCollection = try Effect.try(() => projectActivityCollected(read.snapshot, prizeEvent("2026-09-20T00:00:00.000Z", "2026-10-20T12:00:00.000Z"), "2026-10"))
       const standingOf = (shown: typeof prizeView) => shown.kind === "external-prize-share" ? { leaders: shown.leaders.map((entry) => [entry.actor.login, entry.points, entry.weight, entry.projectedSharePartsPerMillion]), reward: shown.reward } : undefined
-      const global = try Effect.try(() => globalStandings(published))
+      const appendedId = "SlopDotCash/season-prize-appended"
+      const appendedUrl = "https://github.com/SlopDotCash/season-prize-appended"
+      const countsFrom = "2026-10-01T00:00:00.000Z"
+      const appended = { ...published, id: appendedId, name: "season-prize-appended", githubUrl: appendedUrl, role: "member" }
+      const registered = { ...appended, nodeId: "R_kgDOslopAppended", aliases: [] }
+      const extendedRegistry = { ...registry, registered: [...registry.registered, registered], targets: [...registry.targets, registered] }
+      const extendedTerms = { ...prizeTerms, repositories: [...prizeTerms.repositories, { id: appendedId, countsFrom }] }
+      const appendedWork = (number: number, occurredAt: string) => ({
+        ...credit(`PR_${number}:merged:alice`, alice, "merged-pull-request", 9, occurredAt, { ...pull(number), url: `${appendedUrl}/pull/${number}` }),
+        repository: appendedId,
+      })
+      const extendedSnapshot = {
+        ...read.snapshot,
+        repositories: [...read.snapshot.repositories, appended],
+        ledger: [...read.snapshot.ledger, appendedWork(7, "2026-09-30T23:59:59.999Z"), appendedWork(8, countsFrom)],
+      }
+      const extendedPrizeAt = (cycleId: string) => Effect.try(() => projectCycleView({ snapshot: extendedSnapshot, registry: extendedRegistry, project: extendedTerms, cycleId }))
+      const extendedSeptember = try extendedPrizeAt("2026-09")
+      const extendedOctober = try extendedPrizeAt("2026-10")
+      const appendedLedger = (shown: typeof prizeView) => shown.ledger.filter((event) => event.repository === appendedId).map((event) => event.id)
+      const collectedBeforeEligibility = try Effect.try(() => projectActivityCollected({ ...read.snapshot, window: { ...read.snapshot.window, to: countsFrom } }, extendedTerms, "2026-09"))
+      const collectedAfterEligibility = try Effect.try(() => projectActivityCollected(read.snapshot, extendedTerms, "2026-10"))
+      const global = try Effect.try(() => globalStandings(publication))
       const profile = snapshotStandings(read.snapshot, read.payment, registry, [terms], [])
-      const history = try Effect.try(() => standingHistory(published))
+      const history = try Effect.try(() => standingHistory(publication))
       const reviewers = reviewerStandings(view.ledger)
       const standings = (period: number) => standingsFor(history.entries, period).map((entry) => [history.actors[entry.actor]?.login, entry.points, entry.rank])
       const sharedPool = try Effect.try(() => allocateByWeight(8n, [
@@ -2418,6 +2440,8 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
         prizeOneStanding: [standingOf(prizeSeptember), standingOf(prizeCurrent)].map((shown) => JSON.stringify(shown, (_, value) => typeof value === "bigint" ? String(value) : value) === JSON.stringify(standingOf(prizeView), (_, value) => typeof value === "bigint" ? String(value) : value)),
         prizeOutsideTheEvent: outsideTheEvent,
         prizeStartBeforeTheCollection: startBeforeTheCollection,
+        prizeAppendedRepository: [appendedLedger(extendedSeptember), appendedLedger(extendedOctober)],
+        prizeAppendedRepositoryCoverage: [collectedBeforeEligibility, collectedAfterEligibility],
         prizeLateWorkStillUsesCaps: earlyDeadline.kind === "external-prize-share" ? earlyDeadline.leaders.map((entry) => [entry.actor.login, entry.points, entry.capUsage.substantiveReviews]) : [],
       }, {
         requests: ["/data/leaderboard.json"],
@@ -2451,6 +2475,8 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
         prizeOneStanding: [true, true],
         prizeOutsideTheEvent: false,
         prizeStartBeforeTheCollection: false,
+        prizeAppendedRepository: [["PR_8:merged:alice"], ["PR_8:merged:alice"]],
+        prizeAppendedRepositoryCoverage: [true, false],
         prizeLateWorkStillUsesCaps: [["bob", 90, { used: 3, cap: 10 }]],
       })
     }, FetchHttpClient.Fetch, asFetch(serve)))

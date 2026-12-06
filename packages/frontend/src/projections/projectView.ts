@@ -1,4 +1,4 @@
-// spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"; spec/settlement/allocation.md, "The largest remainders receive the remaining units exactly once"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division"; spec/frontend/projections.md, "A contributor's projected amount leaves out the month's published maintainer share"; spec/settlement/money.md, "The ordinary payout fee rate is one named number of basis points that every fee reads"; spec/frontend/projections.md, "An external prize's standing freezes at its deadline and gives its founder nothing"
+// spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"; spec/settlement/allocation.md, "The largest remainders receive the remaining units exactly once"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division"; spec/frontend/projections.md, "A contributor's projected amount leaves out the month's published maintainer share"; spec/settlement/money.md, "The ordinary payout fee rate is one named number of basis points that every fee reads"; spec/frontend/projections.md, "An external prize's standing freezes at its deadline and gives its founder nothing"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"
 import { githubUserIdFromNodeId } from "@repo/backend/nodeId";
 import { eventThirds, type GitHubActor, type LeaderboardSnapshot, type ModelAttribution, penaltyDeductions, pointsOf, type RepositoryRegistry, registryOf, type RunReceipt, type ScoreEvent, type ScoreOpportunity, scoreCaps, type WorkItem } from "@repo/points/client";
 import { allocate } from "@repo/settlement/kernels/allocate";
@@ -245,8 +245,12 @@ function windowOf(snapshot: LeaderboardSnapshot, project: ProjectTerms, requeste
 
 /** @throws {RangeError} */
 export function countedRepositories(snapshot: LeaderboardSnapshot, project: ProjectTerms, cycleId?: string): ReadonlyArray<ProjectRepository> {
-  const monthStart = windowOf(snapshot, project, cycleId).repositoriesFrom;
-  return project.repositories.filter((repository) => repository.countsFrom === undefined || Date.parse(repository.countsFrom) <= monthStart);
+  const { prize, repositoriesFrom, to } = windowOf(snapshot, project, cycleId);
+  return project.repositories.filter((repository) => {
+    if (repository.countsFrom === undefined) return true;
+    const startsAt = Date.parse(repository.countsFrom);
+    return prize === undefined ? startsAt <= repositoriesFrom : startsAt < to;
+  });
 }
 
 /** @throws {RangeError} */
@@ -526,16 +530,26 @@ export function projectCycleView(request: ProjectCycleRequest): ProjectCycleView
   const { cycleId, standingCycle, from, to, prize } = bounds;
   if (to < from) throw new RangeError(`Cycle ${cycleId} does not overlap the available snapshot for ${project.id}`);
   const repositoryIds = new Set(countedRepositories(snapshot, project, request.cycleId).map((repository) => repository.id));
-  const inCycle = (record: { readonly repository: string; readonly occurredAt: string }) => {
+  const projectStartsAt = Date.parse(project.rewardStartAt);
+  const repositoryStarts = new Map(project.repositories.map((repository) => [
+    repository.id,
+    repository.countsFrom === undefined ? projectStartsAt : Date.parse(repository.countsFrom),
+  ]));
+  const standing = (record: { readonly repository: string; readonly occurredAt: string }) => {
     const at = Date.parse(record.occurredAt);
-    return repositoryIds.has(record.repository) && at >= from && at < to;
+    const startsAt = repositoryStarts.get(record.repository);
+    return startsAt !== undefined && repositoryIds.has(record.repository) && at >= from && at < to
+      && (prize === undefined || countsForPrize(prize, at, startsAt));
   };
-  const standing = (record: { readonly repository: string; readonly occurredAt: string }) => inCycle(record) && (prize === undefined || countsForPrize(prize, Date.parse(record.occurredAt)));
   const ledger = snapshot.ledger.filter(standing).sort((left, right) => Date.parse(right.occurredAt) - Date.parse(left.occurredAt) || left.id.localeCompare(right.id));
   const { conflicts, runs } = uniqueRuns(snapshot, project);
   const eventsByActor = grouped(ledger, (event) => event.actor.id);
   const monthEventsByActor = grouped(
-    snapshot.ledger.filter((record) => repositoryIds.has(record.repository) && Date.parse(record.occurredAt) >= Date.parse(project.rewardStartAt)),
+    snapshot.ledger.filter((record) => {
+      const startsAt = repositoryStarts.get(record.repository);
+      return startsAt !== undefined && (prize !== undefined || repositoryIds.has(record.repository))
+        && Date.parse(record.occurredAt) >= Math.max(projectStartsAt, startsAt);
+    }),
     (event) => event.actor.id,
   );
   const runsByActor = grouped(runs, (run) => run.attribution.actor?.id);
