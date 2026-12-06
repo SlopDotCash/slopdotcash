@@ -21,11 +21,11 @@ import { initialReadyDraft, nextReadyLabel, type ReadyField, readyErrors, readyF
 
 export type Json = Readonly<Record<string, unknown>>;
 
-export type UpdateField = "image" | "automaticClosure" | ReadyField | "submissionFee" | "submissionFeeAmount" | "standingDeposits" | "wantedIssues" | "reportDeposit" | "intakeCap" | "catchingUp" | "headline" | "goal" | "website" | "x" | "criteria" | SkillRuleField | "fundingMode" | "network" | "assetKind" | "tokenAddress" | "tokenSymbol" | "monthlyAmount" | "honorSystem" | "maintainerShare" | "repositories";
+export type UpdateField = "image" | "automaticClosure" | ReadyField | "submissionFee" | "submissionFeeAmount" | "standingDeposits" | "wantedIssues" | "seasons" | "reportDeposit" | "intakeCap" | "catchingUp" | "headline" | "goal" | "website" | "x" | "criteria" | SkillRuleField | "fundingMode" | "network" | "assetKind" | "tokenAddress" | "tokenSymbol" | "monthlyAmount" | "honorSystem" | "maintainerShare" | "repositories";
 
 export type UpdateDraft = Readonly<Record<UpdateField, string>>;
 
-export const updateFields: ReadonlyArray<UpdateField> = ["image", "automaticClosure", ...readyFields, "submissionFee", "submissionFeeAmount", "standingDeposits", "wantedIssues", "reportDeposit", "intakeCap", "catchingUp", "headline", "goal", "website", "x", "criteria", ...skillRuleFields, "fundingMode", "network", "assetKind", "tokenAddress", "tokenSymbol", "monthlyAmount", "honorSystem", "maintainerShare", "repositories"];
+export const updateFields: ReadonlyArray<UpdateField> = ["image", "automaticClosure", ...readyFields, "submissionFee", "submissionFeeAmount", "standingDeposits", "wantedIssues", "seasons", "reportDeposit", "intakeCap", "catchingUp", "headline", "goal", "website", "x", "criteria", ...skillRuleFields, "fundingMode", "network", "assetKind", "tokenAddress", "tokenSymbol", "monthlyAmount", "honorSystem", "maintainerShare", "repositories"];
 
 export interface Edit {
   readonly fields: Partial<UpdateDraft> | null;
@@ -38,7 +38,7 @@ export interface Managed {
   readonly manifest: ManagedManifest;
 }
 
-export type ChangeField = "vault" | "slopbot" | "readyLabel" | "intakeCap" | "catchUp" | "submissionFee" | "standingDeposits" | "wantedIssues" | "reportDeposit" | "image" | "integrationBranch" | "repositories" | "headline" | "description" | "website" | "x" | "approvedScope" | SkillRuleField | "monthly" | "honorSystem" | "maintainerShare";
+export type ChangeField = "vault" | "slopbot" | "readyLabel" | "intakeCap" | "catchUp" | "submissionFee" | "standingDeposits" | "wantedIssues" | "seasons" | "reportDeposit" | "image" | "integrationBranch" | "repositories" | "headline" | "description" | "website" | "x" | "approvedScope" | SkillRuleField | "monthly" | "honorSystem" | "maintainerShare";
 
 export interface BranchRequest {
   readonly integrationBranch: IntegrationBranchChoice;
@@ -358,6 +358,7 @@ export function initialDraft(manifest: ManagedManifest, now: Date = new Date()):
     submissionFeeAmount: feeText(typeof fee?.amountMinor === "string" ? fee.amountMinor : String(defaultMinor)),
     standingDeposits: String(fee?.standingDeposits !== false),
     wantedIssues: String(manifest.slopbot?.wantedIssues === true),
+    seasons: String(manifest.slopbot?.seasons === true),
     reportDeposit: String(reportDepositOn(manifest)),
     intakeCap: manifest.slopbot?.intakeCap === undefined ? "" : String(manifest.slopbot.intakeCap),
     catchingUp: String(catchUpEnd(manifest, now) !== null),
@@ -492,6 +493,7 @@ function slopbotOf(raw: Json, manifest: ManagedManifest, value: UpdateDraft, ent
     ...(rawSlopbot.catchUpHistory !== undefined ? { catchUpHistory: rawSlopbot.catchUpHistory } : {}),
     ...(entries.fee ? { submissionFee: entries.fee } : {}),
     ...(value.wantedIssues === "true" ? { wantedIssues: true } : {}),
+    ...(value.seasons === "true" ? { seasons: true } : {}),
   };
   return { slopbot: Object.keys(slopbot).length === 0 ? undefined : slopbot };
 }
@@ -532,6 +534,7 @@ const settingFields: Readonly<Partial<Record<ChangeField, SettingField>>> = {
   submissionFee: "SlopbotField",
   standingDeposits: "SlopbotField",
   wantedIssues: "SlopbotField",
+  seasons: "SlopbotField",
   reportDeposit: "ReportDepositField",
   image: "ImageField",
   headline: "HeadlineField",
@@ -580,6 +583,7 @@ function rowsOf({ managed: { raw, manifest }, funding: { choice, amount }, bount
   const promised = (reward: unknown) => (recordOf(reward).honorSystem === true ? "On" : "Off");
   const allowed = (slopbot: unknown) => (recordOf(slopbot).automaticClosure === true ? "Allowed" : "Not allowed");
   const wanted = (slopbot: unknown) => (recordOf(slopbot).wantedIssues === true ? `On: ${wantedLabelName}` : "Off");
+  const seasons = (slopbot: unknown) => (recordOf(slopbot).seasons === true ? "Taking part" : "Not taking part");
   const standing = (slopbot: unknown) => (standingDepositsAccepted(slopbot) ? "Accepted" : "Refused");
   const deposit = (project: unknown) => (reportDepositOn(project) ? "On" : "Off");
   const integrationBranch = primary?.integrationBranch ?? "";
@@ -613,6 +617,7 @@ function rowsOf({ managed: { raw, manifest }, funding: { choice, amount }, bount
     { field: "submissionFee", label: "Submission fee", current: feeSummary(raw.slopbot), proposed: feeSummary(next.slopbot) },
     { field: "standingDeposits", label: "Standing deposits", current: standing(raw.slopbot), proposed: standing(next.slopbot) },
     { field: "wantedIssues", label: "Wanted issues", current: wanted(raw.slopbot), proposed: wanted(next.slopbot) },
+    { field: "seasons", label: "Seasons", current: seasons(raw.slopbot), proposed: seasons(next.slopbot) },
     { field: "reportDeposit", label: "Report deposit", current: deposit(raw), proposed: deposit(next) },
     { field: "image", label: "Project image", current: text(raw.image), proposed: text(next.image) },
     { field: "integrationBranch", label: "Integration branch", current: integrationBranch, proposed: branch?.name ?? integrationBranch },

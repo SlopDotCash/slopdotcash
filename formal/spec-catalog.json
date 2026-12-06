@@ -1353,7 +1353,7 @@
     },
     {
       "path": "spec/backend/closureConsent.md",
-      "sha256": "11ec3d4447f1378f80d7b032aa4285b9d8f7ce3d5c006ebcda331f39eb308274",
+      "sha256": "55bccd5e735c1795f3497a9ed46ced432599bedcacb0f23db509870db4c52fba",
       "module": "backend__closureConsent",
       "stories": [
         {
@@ -1402,6 +1402,10 @@
         {
           "target": "../slopbot/closure.md",
           "line": 15
+        },
+        {
+          "target": "../points/seasons.md",
+          "line": 29
         }
       ]
     },
@@ -2801,7 +2805,7 @@
     },
     {
       "path": "spec/backend/projects.md",
-      "sha256": "fdc1574c62817d5dc4f680007a7e235ed3fa469471b3f2658ac22075593f033a",
+      "sha256": "64af23e24c08be192da03700de0aec47a79dacb4bb6c2c3531d7c0d4b4db4bcb",
       "module": "backend__projects",
       "stories": [
         {
@@ -3159,6 +3163,10 @@
         {
           "target": "./submissionFeeSettings.md",
           "line": 269
+        },
+        {
+          "target": "../points/seasons.md",
+          "line": 270
         },
         {
           "target": "./closureConsent.md",
@@ -20320,7 +20328,7 @@
     },
     {
       "path": "spec/points/index.md",
-      "sha256": "8e604fea2dd0018cf1663bed638884c50264457b256072968a04e731508ff77f",
+      "sha256": "f49051d50d4cb38667ee5038b2923025ec840ec9f7825fb85e4ccacf7206b595",
       "module": "points",
       "stories": [],
       "rules": [],
@@ -20419,52 +20427,56 @@
           "line": 34
         },
         {
-          "target": "./ingestion.md",
+          "target": "./seasons.md",
           "line": 35
         },
         {
-          "target": "./localGitObjects.md",
+          "target": "./ingestion.md",
           "line": 36
         },
         {
-          "target": "./keptNodeAnswers.md",
+          "target": "./localGitObjects.md",
           "line": 37
         },
         {
-          "target": "./collectionMemo.md",
+          "target": "./keptNodeAnswers.md",
           "line": 38
         },
         {
-          "target": "./collectorToken.md",
+          "target": "./collectionMemo.md",
           "line": 39
         },
         {
-          "target": "./recovery.md",
+          "target": "./collectorToken.md",
           "line": 40
         },
         {
-          "target": "./projectionTransport.md",
+          "target": "./recovery.md",
           "line": 41
         },
         {
-          "target": "./publication.md",
+          "target": "./projectionTransport.md",
           "line": 42
         },
         {
-          "target": "./protectedMonths.md",
+          "target": "./publication.md",
           "line": 43
         },
         {
-          "target": "./modelAttribution.md",
+          "target": "./protectedMonths.md",
           "line": 44
         },
         {
-          "target": "./profiles.md",
+          "target": "./modelAttribution.md",
           "line": 45
         },
         {
-          "target": "./retainedFreshness.md",
+          "target": "./profiles.md",
           "line": 46
+        },
+        {
+          "target": "./retainedFreshness.md",
+          "line": 47
         }
       ]
     },
@@ -23263,6 +23275,159 @@
         {
           "target": "./journal.md",
           "line": 26
+        }
+      ]
+    },
+    {
+      "path": "spec/points/seasons.md",
+      "sha256": "a8ec65132efb654a54c88d94f40e35fef73a9732ebd8a5ee064d1dab83d04e30",
+      "module": "points__seasons",
+      "stories": [
+        {
+          "heading": "Story: A project owner opts in to seasons",
+          "line": 39
+        },
+        {
+          "heading": "Story: Rank a season by accepted-work Points",
+          "line": 62
+        },
+        {
+          "heading": "Story: Compare models and clients over a season",
+          "line": 166
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: A project owner opts in to seasons / A project takes part in seasons only when its saved setting is exactly yes",
+          "line": 44,
+          "definitions": [
+            "SavedSeasons",
+            "seasonsOptedIn",
+            "savedSeasons",
+            "lawMissingOptInIsNo",
+            "lawUntouchedFormKeepsTheOptIn",
+            "lawCheckingOptsIn",
+            "savedValues",
+            "checkedValues"
+          ]
+        },
+        {
+          "heading": "Story: Rank a season by accepted-work Points / A season is a span of whole UTC months with a theme and the projects that opted in",
+          "line": 68,
+          "definitions": [
+            "SeasonProject",
+            "Season",
+            "wellFormedSeason",
+            "wellFormedSeasons",
+            "inSeason",
+            "season0",
+            "sValues",
+            "lawSeasonsNamedOnce",
+            "lawWellFormedSeasonHasItsMonths"
+          ]
+        },
+        {
+          "heading": "Story: Rank a season by accepted-work Points / A project counts in a season only when the season names it and the named revision opted in",
+          "line": 91,
+          "definitions": [
+            "Admission",
+            "counted",
+            "admissionsValues",
+            "projectValues",
+            "lawUnnamedProjectNeverCounts",
+            "revisionValues",
+            "lawRevisionWithoutOptInNeverCounts"
+          ]
+        },
+        {
+          "heading": "Story: Rank a season by accepted-work Points / A member's season Points are the accepted-work credit, less its bounded debits, of each counted project and month",
+          "line": 113,
+          "definitions": [
+            "Bucket",
+            "appliedDebit",
+            "bucketPoints",
+            "bucketCounts",
+            "seasonPoints",
+            "bucketSample",
+            "bucketsValues",
+            "memberValues",
+            "lawDebitNeverExceedsCredit",
+            "bValues",
+            "lawUncountedProjectAddsNothing",
+            "lawMonthOutsideTheSeasonAddsNothing"
+          ]
+        },
+        {
+          "heading": "Story: Rank a season by accepted-work Points / The season table ranks members by Points alone, and equal Points share a rank",
+          "line": 146,
+          "definitions": [
+            "seasonRank",
+            "listed",
+            "totalsValues",
+            "leftValues",
+            "rightValues",
+            "lawEqualPointsShareARank",
+            "lawMorePointsNeverRankLower"
+          ]
+        },
+        {
+          "heading": "Story: Compare models and clients over a season / The model and client table counts the season's pull requests of counted projects with the merge-rate rules and credits merged Points to the declared models and clients",
+          "line": 172,
+          "definitions": [
+            "PullState",
+            "SeasonPull",
+            "toolPulls",
+            "toolTally",
+            "toolPoints",
+            "toolShown",
+            "pullSample",
+            "pullsValues",
+            "toolValues",
+            "pValues",
+            "lawTallyKeepsOpenedAboveDecided",
+            "lawUncountedPullAddsNothing",
+            "lawUnmergedPullBringsNoPoints"
+          ]
+        },
+        {
+          "heading": "Story: Compare models and clients over a season / The model and client table says whether the snapshot covers the whole season",
+          "line": 215,
+          "definitions": [
+            "Coverage",
+            "outcomeCoverage",
+            "seasonStartValues",
+            "seasonEndValues",
+            "windowFromValues",
+            "windowToValues",
+            "presentValues",
+            "lawMissingOutcomesAreUnavailable",
+            "lawLateWindowIsPartial"
+          ]
+        }
+      ],
+      "imports": [
+        "frontend__views"
+      ],
+      "references": [
+        {
+          "target": "./rewardWeights.md",
+          "line": 5
+        },
+        {
+          "target": "../backend/projects.md",
+          "line": 16
+        },
+        {
+          "target": "../settlement/treasuryPools.md",
+          "line": 27
+        },
+        {
+          "target": "./penalties.md",
+          "line": 120
+        },
+        {
+          "target": "../frontend/views.md",
+          "line": 175
         }
       ]
     },

@@ -26,6 +26,7 @@ const settings = named("heading", "Settings", { level: 1 });
 const publish = named("button", "Publish changes");
 const closure = named("checkbox", "Slopbot may close Slop-skill PRs · authors can appeal");
 const readyLabel = named("checkbox", "Label pull requests that are ready to merge");
+const seasons = named("checkbox", "Take part in seasons");
 const field = (label: string): Target => ({ label });
 const text = (value: string, exact = false): Target => ({ text: value, exact });
 const within = (outer: Target, inner: Target): Target => ({ ...inner, within: outer });
@@ -321,6 +322,23 @@ describe("Maintain a live project with current GitHub authority", () => {
     await site.click(readyLabel);
     await publishRevision(id, 3);
     expect(parsed((await lastRevision(id))?.slopbot)).toMatchObject({ readyLabel: { enabled: false, approvals: 2, maxChangedLines: 400, maxChangedFiles: 20 } });
+  });
+
+  // spec/points/seasons.md, "A project takes part in seasons only when its saved setting is exactly yes"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"
+  it("the seasons opt-in starts off and only the owner's yes is published", async () => {
+    await site.allow(refusedLoads);
+    const fullName = await repository(users.sam, "seasons");
+    const id = await createProject(users.sam, fullName, "Seasons");
+    await shown(seasons).toMatchObject({ checked: false });
+    await site.click(seasons);
+    await publishRevision(id, 2);
+    expect(parsed((await lastRevision(id))?.slopbot)).toMatchObject({ seasons: true });
+
+    await manage(id);
+    await shown(seasons).toMatchObject({ checked: true });
+    await site.click(seasons);
+    await publishRevision(id, 3);
+    expect((parsed((await lastRevision(id))?.slopbot) as { readonly seasons?: boolean } | null)?.seasons).toBeUndefined();
   });
 
   // spec/backend/projects.md, "Automatic-closure consent changes only by an owner revision or an administrator exception"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"

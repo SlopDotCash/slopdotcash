@@ -47,6 +47,7 @@ export const ManagedManifest = Schema.Struct({
       catchUpHistory: Schema.optional(Schema.Array(Schema.Struct({ startedAt: Schema.String }))),
       submissionFee: Schema.optional(Schema.Unknown),
       wantedIssues: Schema.optional(Schema.Boolean),
+      seasons: Schema.optional(Schema.Boolean),
     }),
   ),
   security: Schema.optional(Schema.Struct({ reportDeposit: Schema.optional(Schema.Boolean) })),

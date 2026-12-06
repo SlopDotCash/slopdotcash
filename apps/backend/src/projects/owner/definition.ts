@@ -1,4 +1,4 @@
-// spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/projects.md, "An honor-system promise is the owner's opt-in on a positive monthly pool and changes no amount or payment"; spec/backend/projects.md, "The maintainer share is an owner setting whose history only the server writes"; spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"; spec/backend/backlogRule.md, "A catch-up pause keeps a project in rotation for at most fourteen days"
+// spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/projects.md, "An honor-system promise is the owner's opt-in on a positive monthly pool and changes no amount or payment"; spec/backend/projects.md, "The maintainer share is an owner setting whose history only the server writes"; spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"; spec/backend/backlogRule.md, "A catch-up pause keeps a project in rotation for at most fourteen days"; spec/points/seasons.md, "A project takes part in seasons only when its saved setting is exactly yes"
 import { catchUpCanMove, catchUpCanStart } from "../../../gen/backend__backlogRule.ts";
 import { maxCap, minCap } from "../../../gen/backend__intakeCap.ts";
 import { honorSystemValid, maxShareBasisPoints } from "../../../gen/backend__projects.ts";
@@ -742,7 +742,7 @@ interface DefinitionOptions {
 const projectKeys = ["authority", "description", "eyebrow", "funding", "headline", "id", "links", "listingTier", "modelPolicy", "name", "repositories", "reviewSkill", "reward", "schemaVersion", "skill", "slug", "status", "steward", "terms"];
 const optionalProjectKeys = ["image", "escrow", "participation", "rewardAsset", "contribution", "security", "securityBounty", "slopbot"];
 
-const slopbotSettings = ["catchUpUntil", "intakeCap", "readyLabel", "submissionFee", "wantedIssues"] as const;
+const slopbotSettings = ["catchUpUntil", "intakeCap", "readyLabel", "seasons", "submissionFee", "wantedIssues"] as const;
 const submissionFeeMinor = /^[1-9][0-9]{0,15}$/u;
 const submissionFeeMinMinor = 1_000_000n;
 const submissionFeeMaxMinor = 10_000_000n;
@@ -771,6 +771,7 @@ function validateSlopbot(value: unknown): void {
   if (intakeCap !== undefined && (typeof intakeCap !== "number" || !Number.isSafeInteger(intakeCap) || intakeCap < minCap || intakeCap > maxCap)) fail(`${field}.intakeCap must be a whole number from ${minCap} to ${maxCap}`);
   if (slopbot.submissionFee !== undefined) validateSubmissionFee(slopbot.submissionFee, `${field}.submissionFee`);
   if (slopbot.wantedIssues !== undefined && typeof slopbot.wantedIssues !== "boolean") fail(`${field}.wantedIssues must be a boolean`);
+  if (slopbot.seasons !== undefined && typeof slopbot.seasons !== "boolean") fail(`${field}.seasons must be a boolean`);
   if (slopbot.catchUpUntil!== undefined &&!isExactUtc(slopbot.catchUpUntil)) fail(`${field}.catchUpUntil is invalid`);
   if (slopbot.catchUpHistory!== undefined) {
     const catchUpHistory = slopbot.catchUpHistory;

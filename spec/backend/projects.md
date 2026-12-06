@@ -266,8 +266,8 @@ the [report deposit](../security/reportDeposit.md) setting
 `security.reportDeposit`, a boolean that is on unless it is `false`
 (`reportDepositOn`, `src/lib/security-report-deposit.mjs`), and every `slopbot` setting: the
 automatic-closure consent, the [ready label](./readyLabelSettings.md), the
-[intake cap](./intakeCap.md), the [submission fee](./submissionFeeSettings.md)
-and wanted issues, each published at once), executable skill inputs (appended
+[intake cap](./intakeCap.md), the [submission fee](./submissionFeeSettings.md),
+wanted issues and the [season opt-in](../points/seasons.md), each published at once), executable skill inputs (appended
 repositories and `contribution`) and financial policy (reward, among it the
 maintainer share below, reward asset, escrow, funding, security bounty). The
 registry parses each of those settings with development's limits and texts
