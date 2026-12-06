@@ -363,6 +363,7 @@ export effect function dispatchValueRequests() {
   const installations = [...new Set([...due.expired, ...due.fresh, ...due.oldest].map((request) => request.installationId))]
   const allowed = try allowancesOf(installations)
   const claims = new Map<number, number>()
+  const expiredIds = new Set(due.expired.map((request) => request.deliveryId))
   const taken = new Set<string>()
   const deferred = new Set<string>()
   const sent: ValueJob[] = []
@@ -373,6 +374,11 @@ export effect function dispatchValueRequests() {
     if (job === undefined) {
       if (!shared || deferred.size === 0) break
       shared = false
+      continue
+    }
+    if (expiredIds.has(job.deliveryId) && (try abandonUnfinished(job.deliveryId)) !== undefined) {
+      taken.add(pullOf(job))
+      abandoned += 1
       continue
     }
     if (pausedSet.has(job.installationId)) {
