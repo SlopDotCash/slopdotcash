@@ -94,10 +94,25 @@ effect function identityOf(facts: unknown) {
   return identity
 }
 
+export service GitHubAuthority {
+  readonly authority: string | undefined
+}
+
+export function githubAuthority(authority: string | undefined) {
+  const normalized = authority?.trim().replace(/\/+$/u, "")
+  return Layer.succeed(GitHubAuthority, { authority: normalized !== undefined && normalized.length > 0 ? normalized : undefined })
+}
+
+effect function configuredAuthority() {
+  const configured = try Effect.serviceOption(GitHubAuthority)
+  return Option.isSome(configured) ? configured.value.authority : undefined
+}
+
 effect function installationOf(request: AccessRequest) {
   const githubApp = try GitHubApp
+  const authority = try configuredAuthority()
   const jwt = Redacted.make(try githubApp.appJwt())
-  provide github({ token: jwt, userAgent, retry: defaultReadRetry }) {
+  provide github({ token: jwt, userAgent, retry: defaultReadRetry, ...(authority === undefined ? {} : { authority }) }) {
     const app = try GitHub
     const found = app.json(`/repos/${request.owner}/${request.repo}/installation`, Fields, { followRenamed: false }) catch effect (error) => match (error) {
       when NotFound: undefined;
@@ -134,7 +149,8 @@ effect function installationOf(request: AccessRequest) {
 }
 
 effect function installedFacts(request: AccessRequest, installationId: number, token: Redacted.Redacted<string>) {
-  provide github({ token, userAgent, retry: defaultReadRetry }) {
+  const authority = try configuredAuthority()
+  provide github({ token, userAgent, retry: defaultReadRetry, ...(authority === undefined ? {} : { authority }) }) {
     const reads = try GitHub
     const facts = try reads.json(`/repos/${request.owner}/${request.repo}`, Schema.Unknown)
     const fullName = fieldOf(facts, "full_name")

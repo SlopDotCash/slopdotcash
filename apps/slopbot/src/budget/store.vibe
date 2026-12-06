@@ -148,24 +148,24 @@ export effect function recordBudgetDispatch(reviewKey: string) {
   })
 }
 
-effect function claimBudgetDispatch(reviewKey: string) {
-  return try update(budget(reviewKey), (current) => effect {
-    try apply(current.state, { type: "sendResume" })
-    try apply(current.state, { type: "recordDispatch" })
-    const job = try parseJob(current.block?.job ?? "")
-    const blockId = current.block?.id ?? 0
-    const at = try isoAt(current.state.now)
-    return {
-      value: job,
-      writes: [sql`INSERT INTO slopbot_budget_dispatches (block_id, queued_at) SELECT ${blockId}, ${at} WHERE NOT EXISTS (SELECT 1 FROM slopbot_budget_dispatches WHERE block_id = ${blockId})`],
-    } satisfies Decision<typeof job>
-  })
-}
+const inFlightResumes = new Set<string>()
 
 effect function resumeOne(reviewKey: string) {
-  const job = try claimBudgetDispatch(reviewKey)
-  try send(job)
-  return 1
+  if (inFlightResumes.has(reviewKey)) return 0
+  inFlightResumes.add(reviewKey)
+  return try ensuring(
+    effect {
+      const { state, block } = (try load(budget(reviewKey))).state
+      try apply(state, { type: "sendResume" })
+      const job = try parseJob(block?.job ?? "")
+      try send(job)
+      try recordBudgetDispatch(reviewKey)
+      return 1
+    },
+    sync(() => {
+      inFlightResumes.delete(reviewKey)
+    }),
+  )
 }
 
 export effect function resumeBudgetBlocks() {

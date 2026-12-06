@@ -22,25 +22,27 @@ export function dueJobOf(appealKey: string, job: Omit<AppealDueJob, "kind" | "ap
 
 export effect function dispatchDueAppeals() {
   const { at, jobs } = try dueJobs("slopbot_appeals")
-  let dispatched = 0
-  for (const { key, job } of jobs) {
-    if (!key.startsWith(appealPrefix)) {
+  const dispatched = try Effect.forEach(
+    jobs,
+    ({ key, job }) => effect {
+      if (!key.startsWith(appealPrefix)) {
+        try send(job)
+        try markDispatched("slopbot_appeals", key, at)
+        return 1
+      }
+      if (job.kind !== "appeal_due") return 0
+      const loaded = Effect.map(loadAppeal(key), (each) => each.appeal) catch effect (error) => {
+        if (error._tag === "AppealClockBehind") return undefined
+        throw error
+      }
+      if (loaded === undefined || !canDispatchDue(loaded)) return 0
       try send(job)
-      try markDispatched("slopbot_appeals", key, at)
-      dispatched++
-      continue
-    }
-    if (job.kind !== "appeal_due") continue
-    const loaded = Effect.map(loadAppeal(key), (each) => each.appeal) catch effect (error) => {
-      if (error._tag === "AppealClockBehind") return undefined
-      throw error
-    }
-    if (loaded === undefined || !canDispatchDue(loaded)) continue
-    try send(job)
-    const marked = try commitAppeal(key, {}, () => [{ event: { type: "dispatchDue" }, by: 0, optional: true }])
-    if (marked.applied.length > 0) dispatched++
-  }
-  return dispatched
+      const marked = try commitAppeal(key, {}, () => [{ event: { type: "dispatchDue" }, by: 0, optional: true }])
+      return marked.applied.length > 0 ? 1 : 0
+    },
+    { concurrency: 4 },
+  )
+  return dispatched.reduce<number>((sum, count) => sum + count, 0)
 }
 
 effect function escalateOverdue(appealKey: string) {

@@ -304,6 +304,7 @@ effect function maybeRecordQualityShadow(finding: Finding, record: ClosureRecord
   const identity = identityFor(session.target, session.context)
   if (
     identity.kind !== "PullRequest"
+    || source.installation !== "InstallationActive"
     || source.scope !== "Active"
     || source.item !== "ItemOpen"
     || source.draft

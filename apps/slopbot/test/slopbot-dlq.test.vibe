@@ -1,7 +1,7 @@
 // spec/slopbot/jobQueue.md, "A dead-lettered job stays visible and has no recovery route until the owner decides one"; spec/slopbot/budgetBlocks.md, "A due block is sent once while its claim is still the failed current one"
 import { assert, it } from "@effect/vitest"
 import { Request as WebRequest } from "miniflare"
-import type { QueueMessage } from "@repo/platform/bindings"
+import type { Fetcher, QueueMessage } from "@repo/platform/bindings"
 import { isoAt } from "@repo/platform/clock"
 import { webCrypto } from "@repo/platform/crypto"
 import { D1, d1, sql } from "@repo/platform/d1"
@@ -9,8 +9,8 @@ import { openMemoryD1 } from "@repo/platform/sqliteD1"
 import { settableClock } from "@repo/platform/testing/clock"
 import { readMigrations } from "@repo/platform/testing/paths"
 import { resumeBudgetBlocks } from "../src/budget/store.vibe"
-import { DLQ_PATH, DLQ_SCHEMA, dlqRoutes, handleDeadLetter, listDeadLetters, recordDeadLetter, replayDeadLetter } from "../src/jobs/dlq.vibe"
-import { type Job, JobQueue } from "../src/jobs/job.vibe"
+import { DLQ_INTERNAL_REPLAY_PATH, DLQ_PATH, DLQ_SCHEMA, dlqReplayForwarder, dlqRoutes, handleDeadLetter, internalDlqReplayRoutes, listDeadLetters, recordDeadLetter, replayDeadLetter } from "../src/jobs/dlq.vibe"
+import { type Job, JobQueue, QueueUnavailable } from "../src/jobs/job.vibe"
 import { valueQueueAccess } from "../src/value/requests/operator.vibe"
 
 const operatorToken = "operator-dlq-test-token-secret-0123456789"
@@ -50,8 +50,13 @@ it.effect('Dead-lettered jobs persist idempotently in slopbot_dlq_jobs, stay vis
   })
   const baseLayer = Layer.mergeAll(d1(memory.database), webCrypto, settableClock(Date.parse("2026-12-06T12:00:00.000Z")).layer, valueQueueAccess(operatorToken))
   const fullLayer = Layer.mergeAll(baseLayer, queueLayer)
-  const web = HttpRouter.toWebHandler(Layer.provideMerge(dlqRoutes, fullLayer), { disableLogger: true })
+  const web = HttpRouter.toWebHandler(Layer.provideMerge(Layer.mergeAll(dlqRoutes, internalDlqReplayRoutes), fullLayer), { disableLogger: true })
   const webNoQueue = HttpRouter.toWebHandler(Layer.provideMerge(dlqRoutes, baseLayer), { disableLogger: true })
+  const slopbotBinding: Fetcher = {
+    fetch: (request) => web.handler(request as unknown as globalThis.Request) as unknown as ReturnType<Fetcher["fetch"]>,
+  }
+  const pagesLayer = Layer.mergeAll(baseLayer, dlqReplayForwarder(slopbotBinding))
+  const webPages = HttpRouter.toWebHandler(Layer.provideMerge(dlqRoutes, pagesLayer), { disableLogger: true })
   try ensuring(
     effect {
       provide fullLayer {
@@ -72,9 +77,15 @@ it.effect('Dead-lettered jobs persist idempotently in slopbot_dlq_jobs, stay vis
         const missingReplay = try promise(() => web.handler(new WebRequest(`https://slopbot.internal${DLQ_PATH}/999999/replay`, { method: "POST", headers: { authorization: `Bearer ${operatorToken}` } }) as unknown as globalThis.Request))
         const invalidReplay = try promise(() => web.handler(new WebRequest(`https://slopbot.internal${DLQ_PATH}/${poisonId}/replay`, { method: "POST", headers: { authorization: `Bearer ${operatorToken}` } }) as unknown as globalThis.Request))
         const noQueueReplay = try promise(() => webNoQueue.handler(new WebRequest(`https://slopbot.internal${DLQ_PATH}/${validId}/replay`, { method: "POST", headers: { authorization: `Bearer ${operatorToken}` } }) as unknown as globalThis.Request))
+        const publicInternalRejected = try promise(() => web.handler(new WebRequest(`https://slop.cash${DLQ_INTERNAL_REPLAY_PATH.replace(":id", String(validId))}`, { method: "POST" }) as unknown as globalThis.Request))
 
         const okReplay = try promise(() => web.handler(new WebRequest(`https://slopbot.internal${DLQ_PATH}/${validId}/replay`, { method: "POST", headers: { authorization: `Bearer ${operatorToken}` } }) as unknown as globalThis.Request))
         const okReplayBody = try promise(() => okReplay.json()) as { readonly schema: string; readonly status: string; readonly id: number; readonly deliveryId: string; readonly jobKind: string; readonly replayCount: number }
+
+        const pagesForwardedReplay = try promise(() => webPages.handler(new WebRequest(`https://slop.cash${DLQ_PATH}/${validId}/replay`, { method: "POST", headers: { authorization: `Bearer ${operatorToken}` } }) as unknown as globalThis.Request))
+        const pagesForwardedBody = try promise(() => pagesForwardedReplay.json()) as { readonly schema: string; readonly status: string; readonly id: number; readonly deliveryId: string; readonly jobKind: string; readonly replayCount: number }
+        const pagesForwardedMissing = try promise(() => webPages.handler(new WebRequest(`https://slop.cash${DLQ_PATH}/999999/replay`, { method: "POST", headers: { authorization: `Bearer ${operatorToken}` } }) as unknown as globalThis.Request))
+        const pagesForwardedInvalid = try promise(() => webPages.handler(new WebRequest(`https://slop.cash${DLQ_PATH}/${poisonId}/replay`, { method: "POST", headers: { authorization: `Bearer ${operatorToken}` } }) as unknown as globalThis.Request))
 
         const pendingAfter = try listDeadLetters(50, false)
         const allAfter = try listDeadLetters(50, true)
@@ -95,8 +106,13 @@ it.effect('Dead-lettered jobs persist idempotently in slopbot_dlq_jobs, stay vis
           missingReplayStatus: missingReplay.status,
           invalidReplayStatus: invalidReplay.status,
           noQueueReplayStatus: noQueueReplay.status,
+          publicInternalRejectedStatus: publicInternalRejected.status,
           okReplayStatus: okReplay.status,
           okReplaySummary: [okReplayBody.schema, okReplayBody.status, okReplayBody.id, okReplayBody.deliveryId, okReplayBody.jobKind, okReplayBody.replayCount],
+          pagesForwardedStatus: pagesForwardedReplay.status,
+          pagesForwardedSummary: [pagesForwardedBody.schema, pagesForwardedBody.status, pagesForwardedBody.id, pagesForwardedBody.deliveryId, pagesForwardedBody.jobKind, pagesForwardedBody.replayCount],
+          pagesForwardedMissingStatus: pagesForwardedMissing.status,
+          pagesForwardedInvalidStatus: pagesForwardedInvalid.status,
           pendingAfterIds: pendingAfter.map((entry) => entry.messageId),
           allAfterCount: allAfter.length,
           directReplayCount: directReplay.status === "replayed" ? directReplay.replayCount : -1,
@@ -116,12 +132,18 @@ it.effect('Dead-lettered jobs persist idempotently in slopbot_dlq_jobs, stay vis
           missingReplayStatus: 404,
           invalidReplayStatus: 422,
           noQueueReplayStatus: 503,
+          publicInternalRejectedStatus: 404,
           okReplayStatus: 200,
           okReplaySummary: [DLQ_SCHEMA, "replayed", validId, "dlq-delivery-1", "review", 1],
+          pagesForwardedStatus: 200,
+          pagesForwardedSummary: [DLQ_SCHEMA, "replayed", validId, "dlq-delivery-1", "review", 2],
+          pagesForwardedMissingStatus: 404,
+          pagesForwardedInvalidStatus: 422,
           pendingAfterIds: ["msg-poison"],
           allAfterCount: 2,
-          directReplayCount: 2,
+          directReplayCount: 3,
           replayedJobs: [
+            { job: sampleReviewJob, delaySeconds: 0 },
             { job: sampleReviewJob, delaySeconds: 0 },
             { job: sampleReviewJob, delaySeconds: 0 },
           ],
@@ -132,6 +154,7 @@ it.effect('Dead-lettered jobs persist idempotently in slopbot_dlq_jobs, stay vis
     effect {
       try promise(() => web.dispose())
       try promise(() => webNoQueue.dispose())
+      try promise(() => webPages.dispose())
       try sync(() => memory.close())
     },
   )
@@ -163,6 +186,57 @@ it.effect('Concurrent budget resume claims each due block once without duplicate
         const [firstRun, secondRun] = try.all [resumeBudgetBlocks(), resumeBudgetBlocks()]
         const dispatchRows = try db.all(sql`SELECT count(*) AS n FROM slopbot_budget_dispatches`)
         try same({ totalSent: firstRun + secondRun, queuedCount: sentJobs.length, dispatchRows }, { totalSent: 1, queuedCount: 1, dispatchRows: [{ n: 1 }] })
+      }
+    },
+    effect {
+      try sync(() => memory.close())
+    },
+  )
+})
+
+it.effect('A failed queue send during budget resume does not record a dispatch and retries cleanly on the next run (spec/slopbot/budgetBlocks.md, "A due block is sent once while its claim is still the failed current one")', () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  let failSend = true
+  const sentJobs: Job[] = []
+  const queueLayer = Layer.succeed(JobQueue, {
+    send: (job) => effect {
+      if (failSend) throw new QueueUnavailable({ kind: job.kind })
+      sentJobs.push(job)
+    },
+  })
+  const fullLayer = Layer.mergeAll(d1(memory.database), webCrypto, settableClock(Date.parse("2026-12-06T12:00:00.000Z")).layer, queueLayer)
+  try ensuring(
+    effect {
+      provide fullLayer {
+        const db = try D1
+        const now = try Clock.currentTimeMillis
+        const created = try isoAt(now - 60_000)
+        const leaseUntil = try isoAt(now + 600_000)
+        const dueAt = try isoAt(now - 1_000)
+        try db.run(sql`INSERT INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at)
+          VALUES (501, 100, 'ada', 'User', ${created}, 1)`)
+        try db.run(sql`INSERT INTO slopbot_reviews (review_key, installation_id, repository_id, item_kind, item_number, item_node_id, author_id, revision, content_digest, policy_digest, status, created_at, claim_token, lease_expires_at)
+          VALUES ('budget-retry-1', 501, 7001, 'pull_request', 42, 'PR_42', 77, 'head', 'c', 'p', 'running', ${created}, 'claim-retry-1', ${leaseUntil})`)
+        try db.run(sql`INSERT INTO slopbot_budget_blocks (review_key, claim_token, job_json, blocked_at, retry_at)
+          VALUES ('budget-retry-1', 'claim-retry-1', ${JSON.stringify(sampleReviewJob)}, ${created}, ${dueAt})`)
+        const firstAttempt = resumeBudgetBlocks() catch (error) => (error as { readonly _tag?: string })._tag ?? "failed"
+        const dispatchesAfterFailure = try db.all(sql`SELECT count(*) AS n FROM slopbot_budget_dispatches`)
+        failSend = false
+        const secondAttempt = try resumeBudgetBlocks()
+        const dispatchesAfterRecovery = try db.all(sql`SELECT count(*) AS n FROM slopbot_budget_dispatches`)
+        try same({
+          firstAttempt,
+          dispatchesAfterFailure,
+          secondAttempt,
+          sentCount: sentJobs.length,
+          dispatchesAfterRecovery,
+        }, {
+          firstAttempt: "QueueUnavailable",
+          dispatchesAfterFailure: [{ n: 0 }],
+          secondAttempt: 1,
+          sentCount: 1,
+          dispatchesAfterRecovery: [{ n: 1 }],
+        })
       }
     },
     effect {
