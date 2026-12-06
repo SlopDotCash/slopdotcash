@@ -1,0 +1,69 @@
+import fs from "node:fs";
+import path from "node:path";
+import { defineCommand } from "../runner.ts";
+import { inBatches, readJson, readText } from "./publicRead.ts";
+import { normalizeOrigin } from "./verifyLive.ts";
+
+const maxShardBytes = 8 * 1024 * 1024;
+const maxLeaderboardBytes = 64 * 1024 * 1024;
+
+function rate(bps: number | null): string {
+  return bps === null ? "no decided pull request" : `${(bps / 100).toFixed(2)}% merged`;
+}
+
+export const seasonTableCommand = defineCommand({
+  name: "season-table",
+  summary: "Rebuild a season's table by accepted-work Points, and by model and client, from slop.cash's public record",
+  usage: "pnpm cli season-table --season <id> [--url <origin>] [--seasons <path>] [--leaderboard <path>] [--json]",
+  flags: {
+    season: {
+      kind: "string",
+      short: "s",
+      description: "Id of the season in the seasons file",
+    },
+    url: {
+      kind: "string",
+      short: "u",
+      description: "Origin whose public record is read (defaults to https://slop.cash)",
+    },
+    seasons: {
+      kind: "string",
+      description: "Read the seasons from this file instead of <origin>/seasons.json",
+    },
+    leaderboard: {
+      kind: "string",
+      description: "Read a saved leaderboard snapshot from this file instead of <origin>/data/leaderboard.json",
+    },
+  },
+  run: async ({ flags }, ctx) => {
+    const kernel = await import("@repo/points/kernels/seasons");
+    const { clientKey, exactModelKey } = await import("@repo/frontend/projections/modelIdentity");
+    const origin = normalizeOrigin(flags.url ?? "https://slop.cash");
+    if (origin === undefined) return { ok: false, message: `Invalid origin "${flags.url ?? ""}".`, exitCode: 2 };
+    if (flags.season === undefined) return { ok: false, message: "Pass --season <id>.", exitCode: 2 };
+    const local = (file: string) => JSON.parse(fs.readFileSync(path.resolve(ctx.cwd, file), "utf8")) as unknown;
+    try {
+      const season = kernel.seasonNamed(kernel.parseSeasons(flags.seasons === undefined ? await readJson(origin, kernel.seasonsPath) : local(flags.seasons)), flags.season);
+      const admissions = await inBatches(season.projects, async (entry) => kernel.admissionOf(entry, await readJson(origin, kernel.revisionReceiptPath(entry))));
+      const index = kernel.journalIndex(await readJson(origin, kernel.journalIndexPath));
+      const revisions = await kernel.journalRevisions(index, await inBatches(index.shards, (shard) => readText(origin, shard.path, maxShardBytes)));
+      const snapshot = flags.leaderboard === undefined ? await readJson(origin, kernel.leaderboardPath, maxLeaderboardBytes) : local(flags.leaderboard);
+      const table = kernel.seasonTable({ season, admissions, index, revisions, outcomes: kernel.seasonOutcomes(snapshot, { model: exactModelKey, client: clientKey }) });
+      const tools = (title: string, rows: typeof table.tools.models) => [
+        `  ${title}:`,
+        ...rows.map((row) => `    ${String(row.rank)}. ${row.name} ${String(row.points)} Points, ${String(row.merged)} merged of ${String(row.decided)} decided (${rate(row.mergeRateBps)}), ${String(row.opened)} opened`),
+      ];
+      const lines = [
+        `Season ${table.season.id} "${table.season.theme}", ${table.season.fromMonth} to ${table.season.throughMonth}, Points journal of ${table.journal.generatedAt} (${String(table.journal.revisionCount)} revisions)`,
+        ...table.projects.map((project) => `  ${project.projectId} at revision ${String(project.revision)}: ${project.optedIn ? "opted in" : "NOT opted in, contributes nothing"}`),
+        ...table.members.map((member) => `  ${String(member.rank)}. ${member.actor.login} ${String(member.points)} Points`),
+        `  models and clients: ${table.tools.coverage.replace("Coverage", "").toLowerCase()}, snapshot ${table.tools.snapshotGeneratedAt} covering ${table.tools.window.from} to ${table.tools.window.to}`,
+        ...tools("models", table.tools.models),
+        ...tools("clients", table.tools.clients),
+      ];
+      return { ok: true, data: table, lines };
+    } catch (error) {
+      return { ok: false, message: error instanceof Error ? error.message : String(error), exitCode: 1 };
+    }
+  },
+});
