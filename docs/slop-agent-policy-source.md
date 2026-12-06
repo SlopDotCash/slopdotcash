@@ -79,9 +79,16 @@ alias only.
     sends USDC from Base, Ethereum or Solana to the Robinhood Chain fee wallet
     as USDG; and on Robinhood Chain, fee claims on reviewed vaults and an
     exact approval and a checked swap into SLOP with output to the same
-    wallet. They sign no burn and no distribution transfer: funding a
-    distributor or posting its claim roots needs a deployed contract and a
-    new owner-approved signer power, and no existing key has it. Every order
+    wallet. Under the 6 December decision they sign no burn and no
+    distribution transfer: funding a distributor or posting its claim roots
+    needs a deployed contract and a new owner-approved signer power, and no
+    existing key has it. Transitional: until a reviewed release implements the
+    5 and 6 December decisions, the deployed Worker signs only what its
+    release signs, which on production is the 10 November rule including its
+    transfer of half of the acquired SLOP to the burn address
+    `0x000000000000000000000000000000000000dEaD`. A burn it finalizes stays
+    burned and is journaled. Pausing that burn sooner needs a reviewed
+    configuration change and is an open owner decision (PRD section 9). Every order
     names that fee wallet as receiver, order authority and refund beneficiary,
     checked before signing. A fee the buyback cannot count keeps its earlier
     handling; on Robinhood Chain it stays unconverted. `BUYBACK_MODE` is live in the
@@ -567,8 +574,10 @@ stablecoin their vault reserved or paid that month, no project takes more
 than 20% of the month's amount, a quarter of each project's part goes to its
 maintainers by outside pull requests decided and the rest by that month's
 accepted-work Points. It never changes Points or pool payments, and it is
-filed only until a distributor is approved. The other three quarters are
-treasury-held SLOP. Nothing is burned.
+filed only until a distributor is approved. The other three quarters, and
+each month's rounding remainder, are treasury-held SLOP. Nothing is burned
+under that decision; the deployed Worker keeps its release's burn until a
+reviewed release ships (PRD section 6 signer table).
 Other networks without a verified USDC route keep the fee token pending.
 Conversion never blocks or touches a contributor payment. The approved keeper and
 fee-converter EVM replacement changes only fee fields, with the same nonce and

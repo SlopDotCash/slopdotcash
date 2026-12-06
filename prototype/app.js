@@ -357,7 +357,9 @@
       stopCampaignLoop();
     }
     render();
-    window.scrollTo(0, 0);
+    var anchor = state.route === "account" && state.params.section ? document.getElementById(state.params.section) : null;
+    if (anchor) anchor.scrollIntoView();
+    else window.scrollTo(0, 0);
   }
 
   // Campaign heading typewriter loop matching spec/frontend/presentation.md timings
@@ -492,7 +494,6 @@
             '<a class="menu-item" href="#contributors/' + esc(session.githubLogin) + '" data-proto-id="menu-profile">View profile</a>' +
             '<a class="menu-item" href="#inbox" data-proto-id="menu-inbox"><span>Inbox</span>' + (unread > 0 ? '<span class="chip chip-info">' + unread + "</span>" : "") + "</a>" +
             '<a class="menu-item" href="#earnings" data-proto-id="menu-payouts">Payouts</a>' +
-            (session.wallet ? "" : '<a class="menu-item" href="#checks" data-proto-id="menu-human-checks">Human checks</a>') +
             '<a class="menu-item" href="#account" data-proto-id="menu-settings">Settings</a>' +
             '<a class="menu-item" href="#security" data-proto-id="menu-security-cases">Security cases</a>' +
             (session.admin ? '<a class="menu-item" href="#admin" data-proto-id="menu-admin">Admin</a>' : "") +
@@ -1510,7 +1511,7 @@
             })
             .join("") +
           "</section>" +
-          renderSlopDistributionPayouts(session)) +
+          renderSlopDistributionPayouts()) +
       "</main>"
     );
   }
@@ -2311,7 +2312,7 @@
       "<dt>Month's amount</dt><dd class=\"mono\">" + slop(d.amount) + "</dd>" +
       "<dt>Cap per project (20%)</dt><dd class=\"mono\">" + slop(d.cap) + "</dd>" +
       "</dl>" +
-      '<div class="table-wrap"><table class="data-table" data-proto-id="distribution-example-table"><thead><tr><th>Project</th><th class="num-col">Weight (reserved or paid)</th><th>Cap</th><th class="num-col">Project part</th><th class="num-col">Maintainers (25%)</th><th class="num-col">Contributors</th></tr></thead><tbody>' +
+      '<div class="table-wrap"><table class="data-table" data-proto-id="distribution-example-table"><thead><tr><th>Project</th><th class="num-col">Weight (reserved or paid, whole stablecoin units)</th><th>Cap</th><th class="num-col">Project part</th><th class="num-col">Maintainers (25%)</th><th class="num-col">Contributors</th></tr></thead><tbody>' +
       d.rows
         .map(function (r) {
           var p = r.project;
@@ -2336,34 +2337,16 @@
       '<td class="num-col mono"><strong>' + contribTotal.toLocaleString("en-US") + "</strong></td></tr>" +
       "</tbody></table></div>" +
       '<p class="muted-text" style="margin:0" data-proto-id="distribution-example-check">Placed ' + slop(d.placed) + " + carried to the next month " + slop(d.carryOut) + " = " + slop(d.placed + d.carryOut) + ". Maintainers " + slop(maintTotal) + " + contributors " + slop(contribTotal) + " = " + slop(maintTotal + contribTotal) + ".</p>" +
-      '<p class="muted-text" style="margin:0;font-size:12px" data-proto-id="distribution-example-note">elizaOS goes over 20% first, then Slop, then Escrow Guard; what they cannot take is shared again by weight. Escrow Guard had no outside pull request decided, so its maintainer quarter goes to contributors. Each member then receives their share of the project\'s maintainer or contributor part. Computed, not yet claimable.</p>' +
+      '<p class="muted-text" style="margin:0;font-size:12px" data-proto-id="distribution-example-note">elizaOS goes over 20% first, then Slop, then Escrow Guard; what they cannot take is shared again by weight. Escrow Guard had no outside pull request decided, so its maintainer quarter goes to contributors. Each member then receives their share of the project\'s maintainer or contributor part. This is an illustration; no month is filed yet.</p>' +
       "</section>"
     );
   }
 
-  function renderSlopDistributionPayouts(session) {
-    var ex = DATA.slopDistribution;
-    var d = computeDistribution(ex);
-    var rows = ex.members[session.githubLogin] || [];
+  function renderSlopDistributionPayouts() {
     return (
       '<section class="card-panel" data-proto-id="payouts-slop-distribution">' +
       '<div class="row-between"><h2 class="section-h2">SLOP distribution</h2><a class="text-link" href="#buyback" data-proto-id="payouts-distribution-terms">How it is split</a></div>' +
-      (rows.length === 0
-        ? '<p class="muted-text" style="margin:0" data-proto-id="payouts-distribution-empty">No share in ' + esc(ex.month) + ".</p>"
-        : '<div class="table-wrap"><table class="data-table" data-proto-id="payouts-distribution-table"><thead><tr><th>Project</th><th>Month</th><th>Part</th><th>Basis</th><th class="num-col">Amount</th><th>Status</th></tr></thead><tbody>' +
-          rows
-            .map(function (m, idx) {
-              var row = d.rows.find(function (r) { return r.project.id === m.projectId; });
-              var partAmount = m.part === "maintainers" ? row.maintainers : row.contributors;
-              var amount = Math.floor((partAmount * m.numerator) / m.denominator);
-              return (
-                '<tr data-proto-id="payouts-distribution-row-' + idx + '"><td><strong>' + esc(row.project.name) + "</strong></td><td>" + esc(ex.month) + "</td>" +
-                "<td>" + (m.part === "maintainers" ? "Maintainers" : "Contributors") + " · " + partAmount.toLocaleString("en-US") + '</td><td class="muted-text">' + esc(m.basis) + "</td>" +
-                '<td class="num-col mono">' + slop(amount) + '</td><td><span class="chip chip-info">Computed · not yet claimable</span></td></tr>'
-              );
-            })
-            .join("") +
-          "</tbody></table></div>") +
+      '<p class="muted-text" style="margin:0" data-proto-id="payouts-distribution-empty">No month filed. Filings start with the first month the owner names. Each filed month then lists your share here as computed, not yet claimable.</p>' +
       '<p class="muted-text" style="margin:0;font-size:12px" data-proto-id="payouts-distribution-note">A quarter of the SLOP the buyback acquires each month is shared by project weight and Points. It changes no Points or pool payment. No SLOP moves until a distributor contract is approved.</p>' +
       "</section>"
     );
@@ -2401,9 +2384,6 @@
       '<h2 class="section-h2">Agent access</h2>' +
       '<p class="muted-text" style="margin:0">Your agent can find funded work, install a project\'s instructions, and read your own earnings and Points. The key is read only: it works only on <code>' + esc(originUrl() + acc.endpoint) + "</code> and never writes.</p>" +
       keyHtml +
-      '<div class="table-wrap"><table class="data-table" data-proto-id="agent-access-tools"><thead><tr><th>Tool</th><th>Who can call it</th></tr></thead><tbody>' +
-      acc.tools.map(function (t) { return '<tr data-proto-id="agent-tool-' + esc(t.name) + '"><td class="mono" style="font-size:12px">' + esc(t.name) + '</td><td class="muted-text">' + esc(t.access) + "</td></tr>"; }).join("") +
-      "</tbody></table></div>" +
       '<div style="display:flex;flex-direction:column;gap:0.5rem" data-proto-id="agent-access-setup">' +
       acc.setupLines
         .map(function (s, idx) {
@@ -2499,7 +2479,7 @@
           (!state.checksOptIn.enabled
             ? '<p class="muted-text" style="margin:0" data-proto-id="checks-open-optin">Taking paid checks is off. <a class="text-link" href="#account/paid-checks" data-proto-id="checks-open-settings-link">Turn it on in Settings</a> and choose the kinds you take.</p>'
             : kinds.length === 0
-            ? '<p class="muted-text" style="margin:0" data-proto-id="checks-open-nokinds">Choose the kinds you take in <a class="text-link" href="#account/paid-checks">Settings</a>.</p>'
+            ? '<p class="muted-text" style="margin:0" data-proto-id="checks-open-nokinds">Choose the kinds you take in <a class="text-link" href="#account/paid-checks" data-proto-id="checks-open-kinds-settings-link">Settings</a>.</p>'
             : open.length === 0 || state.dataMode === "empty"
             ? '<p class="muted-text" style="margin:0" data-proto-id="checks-open-empty">No open checks of the kinds you take.</p>'
             : '<div class="table-wrap"><table class="data-table">' + head + "<th>Action</th></tr></thead><tbody>" + open.map(function (c) { return renderCheckRow(c, me, true); }).join("") + "</tbody></table></div>") +
@@ -2586,7 +2566,7 @@
     var keeps = checkerMicro(c.feeMicro, c.shareBps);
     var isRequester = c.requester === me;
     var isChecker = c.checker === me;
-    var isModerator = session.admin && !isRequester && !isChecker;
+    var isModerator = session.moderator === true && !isRequester && !isChecker;
     var canClaim = c.phase === "Open" && !isRequester && state.checksOptIn.enabled && optedInKinds().indexOf(c.kind) >= 0;
     var dv = state.delivery;
     var actions = "";
@@ -2595,7 +2575,7 @@
     } else if (c.phase === "Open" && canClaim) {
       actions = '<div class="row-wrap"><button type="button" class="btn btn-sm" data-action="claim-check" data-id="' + esc(c.id) + '" data-proto-id="check-claim-btn">Claim this check</button><span class="muted-text" style="font-size:12px">You then have 24 hours to deliver.</span></div>';
     } else if (c.phase === "Open") {
-      actions = '<p class="muted-text" style="margin:0" data-proto-id="check-claim-optin">To claim, turn on paid checks for ' + esc(kind.label) + ' in <a class="text-link" href="#account/paid-checks">Settings</a>.</p>';
+      actions = '<p class="muted-text" style="margin:0" data-proto-id="check-claim-optin">To claim, turn on paid checks for ' + esc(kind.label) + ' in <a class="text-link" href="#account/paid-checks" data-proto-id="check-claim-optin-settings-link">Settings</a>.</p>';
     } else if (c.phase === "Claimed" && isChecker) {
       actions =
         '<div style="display:flex;flex-direction:column;gap:0.75rem" data-proto-id="check-delivery-form">' +
@@ -3167,7 +3147,7 @@
         hc.phase = "Cancelled";
         hc.resolution = "Cancelled by requester before a claim";
         showToast("Request cancelled. Fee refunded in full.");
-      } else if (action === "claim-check" && hc.phase === "Open" && hc.requester !== who) {
+      } else if (action === "claim-check" && hc.phase === "Open" && hc.requester !== who && state.checksOptIn.enabled && optedInKinds().indexOf(hc.kind) >= 0) {
         hc.phase = "Claimed";
         hc.checker = who;
         state.delivery = { verdict: "", notes: "", evidence: "", error: "" };
@@ -3206,7 +3186,7 @@
         state.disputeReason = "";
         state.disputeError = "";
         showToast("Disputed. The fee is held until a moderator decides.");
-      } else if (action === "resolve-check" && hc.phase === "Disputed" && currentSession().admin && hc.requester !== who && hc.checker !== who) {
+      } else if (action === "resolve-check" && hc.phase === "Disputed" && currentSession().moderator === true && hc.requester !== who && hc.checker !== who) {
         var uphold = el.getAttribute("data-uphold") === "true";
         hc.phase = uphold ? "Refunded" : "Released";
         hc.resolution = uphold ? "Dispute upheld by a moderator; one strike recorded against @" + hc.checker : "Dispute rejected by a moderator";

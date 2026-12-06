@@ -33,6 +33,7 @@ window.SLOP_DATA = {
       status: "signedIn",
       wallet: false,
       admin: true,
+      moderator: true,
       githubId: "18633264",
       githubLogin: "shawmakesmagic",
       avatarInitials: "SM",
@@ -581,12 +582,6 @@ window.SLOP_DATA = {
     rotatedPlaceholderKey: "slop_ag_EXAMPLE0ROTATED0NOT0A0REAL0KEY0q2m8",
     createdAt: "Dec 6, 2026",
     lastUsed: "Never",
-    tools: [
-      { name: "find_funded_work", access: "Public" },
-      { name: "get_project_skill", access: "Public" },
-      { name: "check_earnings", access: "Signed in, your account only" },
-      { name: "check_points", access: "Signed in, your account only" },
-    ],
     setupLines: [
       { client: "Claude Code", line: "claude mcp add --transport http slop https://slop.cash/mcp --header \"Authorization: Bearer <your agent key>\"" },
       { client: "Other MCP clients", line: "{\"mcpServers\":{\"slop\":{\"url\":\"https://slop.cash/mcp\",\"headers\":{\"Authorization\":\"Bearer <your agent key>\"}}}}" },
@@ -633,7 +628,7 @@ window.SLOP_DATA = {
   ],
 
   slopDistribution: {
-    month: "2026-12 (example)",
+    month: "Illustration, not a filing",
     quarterAcquired: 80000,
     carryIn: 20000,
     capBps: 2000,
@@ -646,15 +641,6 @@ window.SLOP_DATA = {
       { id: "sol-anchor-kit", name: "Sol Anchor Kit", asset: "USDC", weight: 500, maintainerDecisions: true },
       { id: "asi", name: "ASI", asset: "$CREDIT", weight: 0, maintainerDecisions: true, tokenPool: true },
     ],
-    members: {
-      octocat: [
-        { projectId: "eliza", part: "contributors", basis: "270 of 900 Points", numerator: 270, denominator: 900 },
-        { projectId: "slop", part: "contributors", basis: "140 of 1,000 Points", numerator: 140, denominator: 1000 },
-      ],
-      shawmakesmagic: [
-        { projectId: "slop", part: "maintainers", basis: "6 of 10 outside pull requests decided", numerator: 6, denominator: 10 },
-      ],
-    },
   },
 
   termsPages: {
@@ -717,14 +703,14 @@ window.SLOP_DATA = {
       stamp: "Terms set 12 November 2026. Changed 5 and 6 December 2026.",
       statusHtml:
         "<p><strong>Status: buyback live since 12 November 2026. Nothing bought yet.</strong> The first fees have come in from project payouts, but they are still below the minimum purchase size. The first purchase will be listed on this page with its transaction once it is confirmed on chain.</p>" +
-        "<p><strong>Contributor share: computed, not yet claimable.</strong> Each month's share is worked out and published. No SLOP moves to anyone until a distributor contract and the key that funds it are approved; until then the share stays in the Robinhood Chain fee wallet.</p>",
+        "<p><strong>Contributor share: computed, not yet claimable.</strong> Monthly filings start with the first month the owner names; none is filed yet. No SLOP moves to anyone until a distributor contract and the key that funds it are approved; until then the share stays in the Robinhood Chain fee wallet.</p>",
       bodyHtml:
         "<h2>What it is</h2>" +
         "<p>All of Slop's fee income buys SLOP on Robinhood Chain. Of the SLOP bought, a quarter is shared each month among the contributors and maintainers of funded projects, and three quarters stay with the treasury. Nothing is burned. It runs automatically. The money comes from Slop's fees, not from the treasury.</p>" +
         "<h2>Where the money comes from</h2>" +
         "<ul><li>Contributor rewards and returned unused funds: Slop's whole 2% fee goes to the buyback.</li>" +
         "<li>Private security bounties: Slop's whole 25% share goes to the buyback.</li>" +
-        "<li>Only fees received from 12 November 2026 00:00 UTC count.</li></ul>" +
+        "<li>Only fees received from 12 November 2026 00:00 UTC count. Whether fees received before 5 December 2026 count in full or at the earlier half is an open decision.</li></ul>" +
         "<h2>How it works</h2>" +
         "<ul><li>Fees arrive in Slop's fee wallet on each network: Base, Ethereum, Solana and Robinhood Chain.</li>" +
         "<li>From Base, Ethereum and Solana, the USDC fee income is moved to Robinhood Chain as USDG through deBridge.</li>" +
@@ -732,7 +718,7 @@ window.SLOP_DATA = {
         "<li>A quarter of the SLOP bought each month is that month's contributor share. The other three quarters stay in the Robinhood Chain fee wallet for the treasury.</li>" +
         "<li>Every amount is worked out from a running total of what has come in and what has already been bought or shared, so a retry can never take the same share twice.</li></ul>" +
         "<h2>How the monthly contributor share is split</h2>" +
-        "<ul><li>Projects are weighted by the stablecoin their vault reserved or paid to contributors that month. Bigger pools carry more weight. Project-token pools carry none for now.</li>" +
+        "<ul><li>Projects are weighted by the stablecoin their vault reserved or paid to contributors that month, counted in whole units of each stablecoin. Project-token pools carry none for now.</li>" +
         "<li>No project receives more than 20% of the month's amount. What a capped project cannot take is shared again among the others by weight; what nobody can take carries to the next month.</li>" +
         "<li>Inside a project, a quarter of its part goes to the maintainers who merged or closed outside pull requests that month, in proportion to how many each decided. With no such decision, it goes to contributors.</li>" +
         "<li>The rest goes to contributors in proportion to that month's accepted-work Points on the project.</li>" +
@@ -744,15 +730,15 @@ window.SLOP_DATA = {
         "<li>A purchase is refused if the price would move more than 3% or the result could come in more than 1% below the quote.</li></ul>" +
         "<h2>Addresses</h2>" +
         "<ul><li>SLOP token on Robinhood Chain: <code>0xfeb4E36FA4a2A494FF25ae4a63491e4c584A67AE</code></li>" +
-        "<li>Burn address: <code>0x000000000000000000000000000000000000dEaD</code>. Its SLOP balance is the public record of burns made before 6 December 2026.</li>" +
+        "<li>Burn address: <code>0x000000000000000000000000000000000000dEaD</code>. It also receives kept SLOP submission, report and standing deposits, so its balance is not only buyback burns; the fee journal records each buyback burn.</li>" +
         "<li>Fee wallet on Robinhood Chain, Base and Ethereum: <code>0x8f77C37D8650776bFe73c9b12B15209eE15D9b86</code></li>" +
         "<li>Fee wallet on Solana: <code>9EyxVhhnCJH4QL5bDsRyukrkHFyitFMuf45UDdLxm4BY</code></li></ul>" +
         "<h2>What to know</h2>" +
         "<ul><li>Nothing about the buyback or the contributor share is guaranteed. It buys only when fees come in, and there is no fixed amount or schedule.</li>" +
-        "<li>Until 6 December 2026 part of the SLOP bought was to be burned. Burns already made stay burned.</li>" +
-        "<li>Slop Cash holds the fee wallet keys. Software places each order within the limits above. The keys sign no burn and no contributor transfer.</li>" +
+        "<li>Until 6 December 2026 part of the SLOP bought was to be burned. Burns already made stay burned. The running software keeps its released rule until a reviewed change ships.</li>" +
+        "<li>Slop Cash holds the fee wallet keys. Software places each order within the limits above. The keys sign no contributor transfer.</li>" +
         "<li>The token's owner can pause the token. A pause stops purchases until it ends.</li>" +
-        "<li>The 20% cap, the weight of project-token pools, the first month shared and the distributor contract are open decisions. If any changes, this page says so first.</li></ul>" +
+        "<li>The 20% cap, the weight of project-token pools, the first month shared, the SLOP bought before it and the distributor contract are open decisions. If any changes, this page says so first.</li></ul>" +
         "<h2>Changes</h2>" +
         "<ul><li>12 November 2026: half of fee income bought SLOP, and half of what was bought was to be burned.</li>" +
         "<li>5 December 2026: all fee income buys SLOP; a quarter of what is bought was to be burned and three quarters held for the treasury.</li>" +

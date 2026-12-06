@@ -9,8 +9,8 @@
     "resolvedBranch": "main",
     "commit": "1ab0580604d66f57f662a6b47fab89b2a11e7da3",
     "path": "docs/slop-product-requirements.md",
-    "sha256": "4aea0fa5310352edbc085de52c4fd21f8b36d505a8f57c15aa23a81de51848e9",
-    "matchingMainCommit": "1ab0580604d66f57f662a6b47fab89b2a11e7da3"
+    "sha256": "f68e4383dcd37ae32a5af9062d5688203c78ab0b33eb24fa1e8107c7f740e14a",
+    "matchingMainCommit": null
   },
   "legacyModels": {
     "repository": "SlopDotCash/slopdotcash",
@@ -63,7 +63,7 @@
     {
       "date": "2026-12-06",
       "source": "Owner request (SLOP contributor distribution)",
-      "decision": "The quarter of acquired SLOP that the 5 December 2026 decision burned is instead the monthly contributor share: projects weighted by the stablecoin their vault reserved or paid that month, at most 20% of the month's amount per project (owner-adjustable), excess shared again and the rest carried, a quarter of each project's part to maintainers by outside pull requests decided (to contributors when none) and the rest by that month's accepted-work Points, excluded accounts nothing, no effect on Points or pool payments. Filings only: the fee wallet signs no burn and no distribution transfer until a distributor contract and a new signer power are approved. PRD section 6, \"SLOP contributor distribution\"."
+      "decision": "The quarter of acquired SLOP that the 5 December 2026 decision burned is instead the monthly contributor share: projects weighted by the stablecoin their vault reserved or paid that month, at most 20% of the month's amount per project (owner-adjustable), excess shared again and the rest carried, a quarter of each project's part to maintainers by outside pull requests decided (to contributors when none) and the rest by that month's accepted-work Points, excluded accounts nothing, no effect on Points or pool payments. Filings only: under the decision the fee wallet signs no burn and no distribution transfer until a distributor contract and a new signer power are approved; the deployed Worker keeps its release's burn until a reviewed release implements the decision. The cap value, token-pool weight, first month, treatment of SLOP acquired before it and of income received before 5 December 2026, and any earlier pause of the deployed burn remain owner decisions (PRD section 9). PRD section 6, \"SLOP contributor distribution\"."
     }
   ],
   "initialRequirements": {

@@ -82,20 +82,25 @@ success; prospective quotes and fork fills do not replace those checks.
 
 ## What the decision means in numbers
 
-| Fee                                      | Fee rate | Buyback share since 5 December 2026 | Before 5 December 2026 |
-| ---------------------------------------- | -------- | ----------------------------------- | ---------------------- |
-| Ordinary award or unused-fund withdrawal | 2%       | 2% of gross                         | 1% of gross            |
-| Private security bounty (75/25 split)    | 25%      | 25% of gross                        | 12.5% of gross         |
+| Fee                                      | Fee rate | Buyback share (#4066) | Under the 10 November rule |
+| ---------------------------------------- | -------- | --------------------- | -------------------------- |
+| Ordinary award or unused-fund withdrawal | 2%       | 2% of gross           | 1% of gross                |
+| Private security bounty (75/25 split)    | 25%      | 25% of gross          | 12.5% of gross             |
 
-Of the SLOP acquired, a quarter is the monthly contributor share and three
-quarters are treasury-held since 6 December 2026. From 5 to 6 December 2026
-the quarter was to be burned; before 5 December 2026 half was.
+The #4066 share applies to cumulative income from the activation instant, so
+it also reaches income received before 5 December 2026 once its release
+ships; whether it should is an open owner decision (PRD section 9). Under
+the 6 December 2026 decision, a quarter of each distributed month's acquired
+SLOP is that month's contributor share and the rest is treasury-held. The
+5 December rule recorded a burn of a quarter; the 10 November rule burns
+half, and the deployed production Worker keeps that rule until a reviewed
+release ships.
 
 Every fee reaches a network fee wallet the same way: a vault's `claimFees`
 (EVM) or `claim_fees` (Solana) for ordinary and bounty vaults, or the fee leg
 of a direct award. The contracts already take the right amount, so the buyback
-is one rule on what the fee wallet receives: all of it since 5 December 2026,
-half of it before.
+is one rule on what the fee wallet receives: all of it under #4066, half of it
+under the 10 November rule.
 
 ## Facts established before the design
 
@@ -171,11 +176,16 @@ Every amount is a share of a cumulative verified total, less what the journal
 has already committed:
 
 - Bridge: `income − bridged`, where bridged counts every signed order not
-  proven failed or refunded.
+  proven failed or refunded. Income is cumulative from the activation
+  instant, so under #4066 income received before 5 December 2026 also counts
+  in full; whether it should is an open owner decision (PRD section 9).
 - Purchase of one asset: `arrivals + fees − purchased`.
-- Contributor share of a month: `floor(acquired in the month × 25%)` plus the
-  previous month's carry. Treasury-held: everything acquired less the
-  contributor shares and the burns finalized before 6 December 2026.
+- Contributor share of a month, from the first distributed month:
+  `floor(acquired in the month × 25%)` plus the previous month's carry. The
+  rounding remainder is treasury-held. Treasury-held: everything acquired
+  less the contributor shares and the burns already finalized. How SLOP
+  acquired before the first distributed month is treated is an open owner
+  decision (PRD section 9); until it is made it joins no month.
 
 A retry, a restart or a repeated run therefore cannot take a share twice.
 Shares are read as shares of what the buyback acquired, not of the balance on
@@ -235,9 +245,12 @@ amount)` for exactly one purchase, the checked KyberSwap swap into SLOP with
    the fee wallet as receiver, and `transfer(0x…dEaD, amount)` on SLOP.
 
 The Worker does not cancel orders, sweep funds, or send SLOP anywhere but the
-burn address. Since the owner decision of 6 December 2026 it sends no burn
+burn address. Under the owner decision of 6 December 2026 it sends no burn
 either, and it sends no SLOP to contributors: a distribution transfer needs a
-new owner-approved signer power.
+new owner-approved signer power. Until a reviewed release implements that
+decision, the deployed Worker keeps its release's burn (on production, half
+of the acquired SLOP under the 10 November rule); pausing it sooner is an
+open owner decision.
 
 ## State models
 
@@ -344,7 +357,9 @@ Still open:
 2. Whether the Worker should later be allowed to cancel unfilled orders. It is
    not, today.
 3. The contributor distribution's per-project cap (20% today), the weight of
-   token pools, the first distributed month, the distributor contract and
+   token pools, the first distributed month, the SLOP acquired before it, the
+   treatment of income received before 5 December 2026, whether to pause the
+   deployed burn before the reviewed release, the distributor contract and
    the key that funds it or posts its claim roots (PRD section 9).
 
 ## Accepted risks
