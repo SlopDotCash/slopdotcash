@@ -14,6 +14,8 @@
     "/sloperator/",
     "/proving-ground",
     "/proving-ground/",
+    "/sponsor-programmes",
+    "/sponsor-programmes/*",
     "/sponsors",
     "/sponsors/",
     "/projects/*",

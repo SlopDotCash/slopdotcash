@@ -48,6 +48,9 @@
 /sloperator/ / 200
 /proving-ground / 200
 /proving-ground/ / 200
+/sponsor-programmes / 200
+/sponsor-programmes/ / 200
+/sponsor-programmes/* / 200
 /x-sec /secure-your-repo 302
 /x-sec/ /secure-your-repo 302
 /list/:owner/:repo https://slop.cash/projects/new 302

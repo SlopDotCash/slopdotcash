@@ -64,6 +64,8 @@ it.effect('Name each page in the served shell head (spec/frontend/routes.md, "Ea
   const secure = try servedShell("/secure-your-repo", "local")
   const sloperator = try servedShell("/sloperator", "local")
   const provingGround = try servedShell("/proving-ground", "local")
+  const sponsorProgrammes = try servedShell("/sponsor-programmes", "local")
+  const sponsorProgrammeDetail = try servedShell("/sponsor-programmes/acme-alpha-q1", "local")
   const source = try Effect.try(() => shellSource())
   try Effect.try(() => assert.deepStrictEqual(
     [count(points, 'href="https://slop.cash/"'), count(points, 'href="https://slop.cash/points"'), count(points, 'content="https://slop.cash/points"'),
@@ -78,8 +80,10 @@ it.effect('Name each page in the served shell head (spec/frontend/routes.md, "Ea
       count(referrals, 'href="https://slop.cash/referrals"'), count(buyback, 'href="https://slop.cash/buyback"'),
       count(october, 'href="https://slop.cash/october-allocation"'), count(sponsored, 'href="https://slop.cash/sponsored-pools"'),
       count(privacy, 'href="https://slop.cash/privacy"'),
-      count(sloperator, 'href="https://slop.cash/sloperator"'), sloperator.includes("<title>Sloperator for macOS · Slop</title>")],
-    [0, 1, 1, 1, true, 1, true, 0, 1, 1, 1, 1, true, true, true, true, 1, 1, true, 2, true, 1, 1, 1, 1, 1, 1, 1, 1, true],
+      count(sloperator, 'href="https://slop.cash/sloperator"'), sloperator.includes("<title>Sloperator for macOS · Slop</title>"),
+      count(sponsorProgrammes, 'href="https://slop.cash/sponsor-programmes"'), sponsorProgrammes.includes("<title>Sponsor programmes · Slop</title>"),
+      count(sponsorProgrammeDetail, 'href="https://slop.cash/sponsor-programmes/acme-alpha-q1"'), sponsorProgrammeDetail.includes("<title>Sponsor programme · Slop</title>")],
+    [0, 1, 1, 1, true, 1, true, 0, 1, 1, 1, 1, true, true, true, true, 1, 1, true, 2, true, 1, 1, 1, 1, 1, 1, 1, 1, true, 1, true, 1, true],
   ))
 })
 

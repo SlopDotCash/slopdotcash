@@ -1,9 +1,10 @@
 // spec/backend/sponsorProgrammes.md, "A programme binds its sponsor, project, months, fee rate, rules digest, and signed terms"; spec/backend/sponsorProgrammes.md, "The project owner can never withdraw or redirect a sponsor's balance"; spec/backend/sponsorProgrammes.md, "Only an out-of-rotation project unlocks a sponsor reallocation or refund intent"
 import { type AnyRoute, route } from "@repo/platform/route"
 import { maxProgrammeMonths, minProgrammeMonths, sponsorFeeBasisPoints } from "../../gen/backend__sponsorProgrammes.effect.vibe"
+import { SPONSOR_PROGRAMME_TERMS, sponsorAssetForNetwork } from "../sponsors/terms.ts"
 import { NoFields } from "./accounts.vibe"
 
-export { maxProgrammeMonths, minProgrammeMonths, sponsorFeeBasisPoints }
+export { SPONSOR_PROGRAMME_TERMS, maxProgrammeMonths, minProgrammeMonths, sponsorAssetForNetwork, sponsorFeeBasisPoints }
 
 export schema SponsorAsset = "USDC" | "USDG"
 export schema SponsorNetwork = "base" | "solana" | "robinhood" | "ethereum"
@@ -36,6 +37,7 @@ export schema SponsorProgrammeSummary {
   readonly rulesSha256: string
   readonly termsVersion: string
   readonly termsSha256: string
+  readonly termsAcceptedAt: string
   readonly feeBasisPoints: number
   readonly depositedMinor: string
   readonly spentMinor: string
@@ -114,6 +116,18 @@ export schema RecordSponsorDepositAnswer {
   readonly receipt: SponsorProgrammeReceipt
 }
 
+export schema RecordSponsorPayoutBody {
+  readonly amountMinor: string
+  readonly month: string
+  readonly txHash?: string | null
+  readonly note?: string
+}
+
+export schema RecordSponsorPayoutAnswer {
+  readonly programme: SponsorProgrammeSummary
+  readonly receipt: SponsorProgrammeReceipt
+}
+
 export schema CreateSponsorIntentBody {
   readonly kind: SponsorIntentKind
   readonly amountMinor: string
@@ -177,6 +191,17 @@ export const recordSponsorDeposit = route({
   cache: "private",
 })
 
+export const recordSponsorPayout = route({
+  method: "POST",
+  path: "/api/v1/sponsor-programmes/:id/payouts",
+  access: "sessionWrite",
+  limitKib: 4,
+  request: RecordSponsorPayoutBody,
+  answer: RecordSponsorPayoutAnswer,
+  rejected: "invalid_request",
+  cache: "private",
+})
+
 export const createSponsorIntent = route({
   method: "POST",
   path: "/api/v1/sponsor-programmes/:id/intents",
@@ -215,6 +240,7 @@ export const api: ReadonlyArray<AnyRoute> = [
   getSponsorProgramme,
   createSponsorProgramme,
   recordSponsorDeposit,
+  recordSponsorPayout,
   createSponsorIntent,
   cancelSponsorIntent,
   executeSponsorIntent,
