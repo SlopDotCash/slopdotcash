@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { DeploymentReceipt, StageTarget } from "vibestack/alchemy";
 import { defineCommand } from "../runner.ts";
+import { normalizeOrigin } from "./verifyLive.ts";
 
 interface DeploySummary {
   readonly action: "plan" | "deploy" | "destroy";
@@ -93,13 +94,18 @@ export const deployCommand = defineCommand({
     if (flags.url !== undefined && !flags.verify) {
       return { ok: false, message: "--url only takes effect with --verify.", exitCode: 2 };
     }
+
+    const verifyUrl = flags.url === undefined ? undefined : normalizeOrigin(flags.url);
+    if (flags.url !== undefined && verifyUrl === undefined) {
+      return { ok: false, message: `Invalid --url "${flags.url}".`, exitCode: 2 };
+    }
     const { resolveStage, verifyDeploymentEndpoints } = await import("vibestack/alchemy");
     const configPath = path.join(ctx.rootDir, "alchemy.run.ts");
     const target = resolveStage({ stage: flags.stage, cwd: ctx.rootDir });
 
-    if (flags.verify && flags.url && !flags.destroy && !flags["dry-run"]) {
+    if (flags.verify && verifyUrl !== undefined && !flags.destroy && !flags["dry-run"]) {
       const receipt = await verifyDeploymentEndpoints(
-        flags.url,
+        verifyUrl,
         [
           { path: "/", expectedStatus: 200 },
           { path: "/SKILL.md", expectedStatus: 200 },
@@ -113,12 +119,12 @@ export const deployCommand = defineCommand({
         config: path.relative(ctx.rootDir, configPath),
         adopt: Boolean(flags.adopt),
         exitCode: receipt.ok ? 0 : 1,
-        url: flags.url,
+        url: verifyUrl,
         receipt,
       };
       return receipt.ok
-        ? { ok: true, data, lines: [`verified ${flags.url} (${String(receipt.probes.length)} probe(s) ok)`] }
-        : { ok: false, message: `Verification failed for ${flags.url}.`, exitCode: 1, data };
+        ? { ok: true, data, lines: [`verified ${verifyUrl} (${String(receipt.probes.length)} probe(s) ok)`] }
+        : { ok: false, message: `Verification failed for ${verifyUrl}.`, exitCode: 1, data };
     }
 
     if (!fs.existsSync(configPath)) {
@@ -156,7 +162,7 @@ export const deployCommand = defineCommand({
 
     const exitCode = result.status ?? 1;
     const combinedOutput = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
-    const detectedUrl = flags.url ?? extractDeployedUrl(combinedOutput) ?? defaultUrlForStage(target);
+    const detectedUrl = verifyUrl ?? extractDeployedUrl(combinedOutput) ?? defaultUrlForStage(target);
 
     if (exitCode !== 0) {
       const data: DeploySummary = {
