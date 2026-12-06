@@ -10046,18 +10046,22 @@
     },
     {
       "path": "spec/fees/feeReport.md",
-      "sha256": "1a6f20780486fee34d728c96b0a9a43a89e42e0d4ae36877b92a14cf4e20f8ee",
+      "sha256": "3cad37957b41b41d72898d509db703f88102205b89f7b82669083ab35a98410a",
       "module": "fees__feeReport",
       "stories": [
         {
           "heading": "Story: Show administrators what the fee wallets did",
-          "line": 18
+          "line": 19
+        },
+        {
+          "heading": "Story: Publish the burn ledger",
+          "line": 183
         }
       ],
       "rules": [
         {
           "heading": "Story: Show administrators what the fee wallets did / Only an administrator reads the fee report, and it never contains a signed transaction or secret",
-          "line": 20,
+          "line": 21,
           "definitions": [
             "Method",
             "Viewer",
@@ -10075,7 +10079,7 @@
         },
         {
           "heading": "Story: Show administrators what the fee wallets did / The report shows the latest 100 rows, finalized live totals per token as decimal strings, 24-hour state counts and each network's target",
-          "line": 57,
+          "line": 59,
           "definitions": [
             "recentLimit",
             "reportDayMs",
@@ -10097,7 +10101,7 @@
         },
         {
           "heading": "Story: Show administrators what the fee wallets did / The buyback block shows the latest orders, purchases and burns with their outcomes and live totals",
-          "line": 101,
+          "line": 103,
           "definitions": [
             "LegTotal",
             "BuybackBlock",
@@ -10112,7 +10116,7 @@
         },
         {
           "heading": "Story: Show administrators what the fee wallets did / The claims block shows the latest 100 claim attempts, finalized live claim totals per network, fee wallet and token, and 24-hour claim state counts",
-          "line": 136,
+          "line": 138,
           "definitions": [
             "ClaimLine",
             "ClaimTotal",
@@ -10128,6 +10132,40 @@
             "claimStateCounts",
             "claimBlock"
           ]
+        },
+        {
+          "heading": "Story: Publish the burn ledger / Anyone reads the burn ledger, and it holds only live, finalized buyback sends and no private field",
+          "line": 189,
+          "definitions": [
+            "LedgerAccess",
+            "LedgerLine",
+            "ledgerAccess",
+            "ledgerLineOf"
+          ]
+        },
+        {
+          "heading": "Story: Publish the burn ledger / The ledger pages every finalized send and totals all finalized sends",
+          "line": 215,
+          "definitions": [
+            "LedgerWindow",
+            "BurnLedger",
+            "ledgerThrough",
+            "ledgerBefore",
+            "ledgerVisible",
+            "ledgerLines",
+            "lawLedgerCursorNeverRepeatsItself",
+            "slopBought",
+            "slopBurned",
+            "burnLedger"
+          ]
+        },
+        {
+          "heading": "Story: Publish the burn ledger / SLOP in the fee wallet names its verified finalized Robinhood block",
+          "line": 257,
+          "definitions": [
+            "maxFeeWalletBlockAgeMs",
+            "freshFeeWalletBlock"
+          ]
         }
       ],
       "imports": [
@@ -10137,19 +10175,19 @@
       "references": [
         {
           "target": "./conversion.md",
-          "line": 7
+          "line": 8
         },
         {
           "target": "./buyback.md",
-          "line": 8
+          "line": 9
         },
         {
           "target": "./buybackPool.md",
-          "line": 8
+          "line": 9
         },
         {
           "target": "./runtime.md",
-          "line": 10
+          "line": 11
         }
       ]
     },
@@ -14200,30 +14238,30 @@
     },
     {
       "path": "spec/frontend/recordPages.md",
-      "sha256": "eaaef04eb14897a6332d9733347cef28fbfa9bf33b0887702e81d4a092f256a6",
+      "sha256": "761911fb28a3f7c5063a3e06f649cd01813d903b4609064e3e4db7a0362be2a4",
       "module": "frontend__recordPages",
       "stories": [
         {
           "heading": "Story: Read the public record and published payout receipts without mistaking failure for an empty record",
-          "line": 17
+          "line": 26
         },
         {
           "heading": "Story: Find the pools with money this month and learn what an unverified authority asks of its owner",
-          "line": 77
+          "line": 87
         },
         {
           "heading": "Story: Read how every archived month ended, or what it still awaits",
-          "line": 188
+          "line": 198
         },
         {
           "heading": "Story: See what members earned each month",
-          "line": 244
+          "line": 254
         }
       ],
       "rules": [
         {
           "heading": "Story: Read the public record and published payout receipts without mistaking failure for an empty record / A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers",
-          "line": 23,
+          "line": 33,
           "definitions": [
             "RecordRead",
             "RecordShown",
@@ -14256,7 +14294,7 @@
         },
         {
           "heading": "Story: Find the pools with money this month and learn what an unverified authority asks of its owner / The record lists the open pools Funded this month first, then every other registered project",
-          "line": 85,
+          "line": 95,
           "definitions": [
             "CurrentProject",
             "RegistryRow",
@@ -14280,7 +14318,7 @@
         },
         {
           "heading": "Story: Find the pools with money this month and learn what an unverified authority asks of its owner / An unverified authority links to what it means and the step its owner takes",
-          "line": 161,
+          "line": 171,
           "definitions": [
             "verifiedAuthorityLabel",
             "unverifiedAuthorityLabel",
@@ -14291,7 +14329,7 @@
         },
         {
           "heading": "Story: Read how every archived month ended, or what it still awaits / An archived pool that was never approved awaits the owner's close-out unless it committed nothing",
-          "line": 194,
+          "line": 204,
           "definitions": [
             "ArchivedCap",
             "ArchivedPool",
@@ -14305,7 +14343,7 @@
         },
         {
           "heading": "Story: See what members earned each month / A month's totals are the sums of its published receipts, per asset, and its people paid count each recipient once",
-          "line": 255,
+          "line": 265,
           "definitions": [
             "BoardRecipient",
             "BoardReceipt",
@@ -14319,7 +14357,7 @@
         },
         {
           "heading": "Story: See what members earned each month / A member's row shows their name only when they chose to be named, and every other row is unnamed and still counted",
-          "line": 272,
+          "line": 282,
           "definitions": [
             "BoardMember",
             "memberLogin",
@@ -14333,7 +14371,7 @@
         },
         {
           "heading": "Story: See what members earned each month / Each month lists every member and every project with what they were paid",
-          "line": 296,
+          "line": 306,
           "definitions": [
             "BoardProject",
             "BoardMonth",
@@ -14354,24 +14392,28 @@
           "line": 15
         },
         {
+          "target": "../fees/feeReport.md",
+          "line": 17
+        },
+        {
           "target": "./poolListing.md",
-          "line": 91
+          "line": 101
         },
         {
           "target": "./projections.md",
-          "line": 93
+          "line": 103
         },
         {
           "target": "../settlement/monthly.md",
-          "line": 169
+          "line": 179
         },
         {
           "target": "../backend/projects.md",
-          "line": 176
+          "line": 186
         },
         {
           "target": "../settlement/monthly.md",
-          "line": 200
+          "line": 210
         }
       ]
     },

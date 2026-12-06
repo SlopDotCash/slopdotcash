@@ -14,18 +14,28 @@ when there are none. Leaving the page drops any pending answer (`life` counts
 mounts). `/earnings-board` also reads the public list of
 [members who chose to be named](../settlement/publicRecords.md#story-name-a-paid-member-on-the-earnings-board-only-with-their-consent).
 
+`/buyback` reads the public [burn ledger](../fees/feeReport.md) the same way,
+from `GET /api/v1/buyback/ledger` instead of the record file: a failed read
+shows the ledger as not available with Try again, never as zero bought or
+burned. A ready ledger shows its totals, verified fee-wallet balance or
+Unavailable, and one page of transactions. The Older transactions link
+opens the next page, with the original upper time carried by the public
+cursor. The Newest transactions link starts a new traversal. The buyback
+terms below the ledger do not wait on the read.
+
 ## Story: Read the public record and published payout receipts without mistaking failure for an empty record
 
 > As a visitor, I want `/record` and `/receipts` to load `/data/record.json`,
-> offer Try again when the read fails instead of showing zero amounts or an
-> empty record, and drop any in-flight answer when I leave the page.
+> and `/buyback` to load the burn ledger, offer Try again when the read fails
+> instead of showing zero amounts or an empty record, and drop any in-flight
+> answer when I leave the page.
 
 ### A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers
 
 Each mount starts a new lifetime (`life`) with a loading read (`pending` true,
 `read` `RecordLoading`). A valid answer settles `read` to `RecordReady` with
-its non-negative receipt count (`0` shows `ShownEmpty`, positive shows
-`ShownReceipts`); an invalid or failed answer settles `read` to `RecordFailed`
+its non-negative count of receipts, or of ledger sends on `/buyback` (`0`
+shows `ShownEmpty`, positive shows `ShownReceipts`); an invalid or failed answer settles `read` to `RecordFailed`
 with `receipts` `0` (`ShownUnavailable`) and enables `retry` up to three total
 loads. On `/earnings-board` the read is the record together with the list of
 named members, and either one failing fails it, so the board never shows a
