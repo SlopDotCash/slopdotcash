@@ -14082,18 +14082,22 @@
     },
     {
       "path": "spec/frontend/recordPages.md",
-      "sha256": "595f8bb6ee1cdcf81391c7d5b1146f1acf2f58ddbff0dd439f95215d7edabfbc",
+      "sha256": "467cd078c44a6e5892b7d0a14fc1932ec871c73379b7274aa227726a9e2aaacf",
       "module": "frontend__recordPages",
       "stories": [
         {
           "heading": "Story: Read the public record and published payout receipts without mistaking failure for an empty record",
-          "line": 14
+          "line": 16
+        },
+        {
+          "heading": "Story: Find the pools with money this month and learn what an unverified authority asks of its owner",
+          "line": 74
         }
       ],
       "rules": [
         {
           "heading": "Story: Read the public record and published payout receipts without mistaking failure for an empty record / A failed record read shows unavailable with retry and never empty receipts, and remount drops pending answers",
-          "line": 20,
+          "line": 22,
           "definitions": [
             "RecordRead",
             "RecordShown",
@@ -14123,10 +14127,66 @@
             "eval_witness_sometimesFailedReadRecoversOnRetry",
             "eval_witness_sometimesRemountDropsStaleAnswer"
           ]
+        },
+        {
+          "heading": "Story: Find the pools with money this month and learn what an unverified authority asks of its owner / The record lists the open pools Funded this month first, then every other registered project",
+          "line": 82,
+          "definitions": [
+            "CurrentProject",
+            "RegistryRow",
+            "RegistrySection",
+            "PoolsShown",
+            "fundedNow",
+            "registrySection",
+            "poolsShown",
+            "listedRow",
+            "lawFirstNeedsACurrentPositiveMonth",
+            "lawFirstIsListedThisMonth",
+            "lawPromiseNeverComesFirst",
+            "lawUnusableReadPutsNoProjectFirst",
+            "lawPausedProjectComesAfter",
+            "lawUnlistedProjectComesAfter",
+            "lawAuthorityNeverMovesAProject",
+            "poolValues",
+            "rowValues",
+            "promiseValues"
+          ]
+        },
+        {
+          "heading": "Story: Find the pools with money this month and learn what an unverified authority asks of its owner / An unverified authority links to what it means and the step its owner takes",
+          "line": 158,
+          "definitions": [
+            "verifiedAuthorityLabel",
+            "unverifiedAuthorityLabel",
+            "authorityExplained",
+            "authorityLabel",
+            "authorityNoteShown"
+          ]
         }
       ],
-      "imports": [],
-      "references": []
+      "imports": [
+        "frontend__projections",
+        "frontend__poolListing",
+        "settlement__money"
+      ],
+      "references": [
+        {
+          "target": "./poolListing.md",
+          "line": 88
+        },
+        {
+          "target": "./projections.md",
+          "line": 90
+        },
+        {
+          "target": "../settlement/monthly.md",
+          "line": 166
+        },
+        {
+          "target": "../backend/projects.md",
+          "line": 173
+        }
+      ]
     },
     {
       "path": "spec/frontend/referralSettings.md",
