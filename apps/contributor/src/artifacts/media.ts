@@ -374,7 +374,6 @@ function isoBmffVideoMetadata(bytes: Uint8Array, complete: boolean): Dimensions 
     const tracks = children.filter((box) => box.type === "trak");
     if (tracks.some((trak) => isoTrackIsVideo(bytes, trak))) return video;
   }
-  // A partial read may never observe the tracks, so the brand claim plus observed media payload is the provisional evidence.
   return hasVideoBrandClaim ? video : null;
 }
 
