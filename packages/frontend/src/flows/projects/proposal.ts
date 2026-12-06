@@ -1,4 +1,4 @@
-// spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/settlement/money.md, "The ordinary payout fee rate is one named number of basis points that every fee reads"
+// spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"; spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/settlement/money.md, "Each fee rate is named once"
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
 import { type Chain, EVM_NATIVE_ASSET, NETWORKS, SOLANA_NATIVE_ASSET } from "@repo/settlement/kernels/networks";
 import { payoutFeeBasisPoints, unvaultedPoolFeeBasisPoints, withdrawalFeeBasisPoints } from "../../../gen/settlement__money.ts";

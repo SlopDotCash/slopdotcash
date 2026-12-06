@@ -647,6 +647,16 @@ describe("project CLI", () => {
       expect(july.code).toBe(0);
       expect(july.payload.data).toMatchObject({ programmeMonth: 7, complete: false, unpricedTreasury: 1, treasuryMicro: 0, budget: "Unknown", teamShare: "Unknown", verdict: "Pending" });
 
+      for (const [argv, error] of [
+        [["--month", "2027-13"], "Pass --month as a month written YYYY-MM."],
+        [["--month", ""], "Pass --month as a month written YYYY-MM."],
+        [["--month", "2027-02", "--registry", ""], "--registry must not be empty."],
+      ] as const) {
+        const usage = createRecorder();
+        const code = await runCli({ argv: ["treasury-report", ...argv, "--url", baseUrl, "--json"], commands, rootDir: templateRoot, cwd: templateRoot, io: usage.io });
+        expect([code, parseJson(usage.out())]).toEqual([2, { ok: false, command: "treasury-report", error }]);
+      }
+
       const refused = createRecorder();
       const badRegistry = path.join(scratch, "treasury-pools.json");
       fs.writeFileSync(badRegistry, JSON.stringify({ schemaVersion: "1", firstMonth: null, treasury: [treasury], teamWallets: [], pools: [{ projectId: "alpha", team: false, basis: "none", fromMonth: "2027-01", throughMonth: null, insiders: [] }] }));

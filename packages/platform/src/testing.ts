@@ -1,6 +1,6 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { Schema } from "effect";
 import type { BuildEnvironment } from "vite";
 import { Miniflare, type MiniflareOptions, Request, Response } from "miniflare";
@@ -159,17 +159,28 @@ export async function bundle(root: string, { config = "vite.config.ts", entry }:
     ? built.length === 1 ? built[0] : undefined
     : built.find(({ file }) => file === `${entry}.js`);
   if (target === undefined) throw new Error(`${configFile} builds ${built.map(({ file }) => file).join(", ") || "no Worker"}; name one of them as the entry`);
-  const builder = await createBuilder({
-    root,
-    configFile,
-    logLevel: "error",
-    build: { outDir, emptyOutDir: false, sourcemap: false },
-    environments: { [target.name]: { build: { outDir, emptyOutDir: false, sourcemap: false } } },
-  });
-  const environment = builder.environments[target.name];
-  if (environment === undefined) throw new Error(`${configFile} lost its ${target.name} environment`);
-  await builder.build(environment);
-  return join(outDir, target.file);
+  mkdirSync(outDir, { recursive: true });
+  const stageDir = mkdtempSync(join(outDir, ".stage-"));
+  try {
+    const builder = await createBuilder({
+      root,
+      configFile,
+      logLevel: "error",
+      build: { outDir: stageDir, emptyOutDir: false, sourcemap: false },
+      environments: { [target.name]: { build: { outDir: stageDir, emptyOutDir: false, sourcemap: false } } },
+    });
+    const environment = builder.environments[target.name];
+    if (environment === undefined) throw new Error(`${configFile} lost its ${target.name} environment`);
+    await builder.build(environment);
+    const staged = join(stageDir, target.file);
+    const dest = join(outDir, target.file);
+    if (readFileSync(staged, "utf8").trim().length === 0) throw new Error(`${configFile} produced an empty bundle for ${target.file}`);
+    mkdirSync(dirname(dest), { recursive: true });
+    renameSync(staged, dest);
+    return dest;
+  } finally {
+    rmSync(stageDir, { recursive: true, force: true });
+  }
 }
 
 const migrator = `export default {
@@ -342,7 +353,10 @@ function workerConfig(name: string, source: string, options: Bindings, compatibi
 }
 
 function sourceOf(worker: { readonly script?: string; readonly module?: string }): string {
-  return worker.script !== undefined ? readFileSync(worker.script, "utf8") : worker.module ?? idle;
+  if (worker.script === undefined) return worker.module ?? idle;
+  const source = readFileSync(worker.script, "utf8");
+  if (source.trim().length === 0) throw new Error(`worker script ${worker.script} is empty`);
+  return source;
 }
 
 export function workerOptions(options: WorkerOptions, outboundErrors: string[]): MiniflareOptions {

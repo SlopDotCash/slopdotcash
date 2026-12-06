@@ -1,3 +1,4 @@
+import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, layer } from "@effect/vitest"
 import { Response } from "miniflare"
 import type { D1Database, R2Bucket } from "../src/bindings.ts"
@@ -46,7 +47,7 @@ const Started = Layer.effect(Platform, effect {
 
 const evidence = new TextEncoder().encode("exact trace bytes")
 
-layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+layer(Layer.mergeAll(Started, NodeServices.layer), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
   it.effect('Exact bytes are stored once under their digest in R2 (spec/contributor/evidence.md, "The server\'s retained digest is learned once and never replaced")', () => effect {
     const platform = try Platform
     const stored = try platform.request("/objects/trace-1?once=1", { method: "PUT", body: evidence })
@@ -105,5 +106,34 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       queue: ["ok", ["message-0"], ["message-1"]],
       text: "from the queue",
     }))
+  })
+
+  it.effect('Concurrent worker bundles publish atomically and empty scripts are refused (spec/operations/release.md, "Every required check binds the same source and built artifact")', () => effect {
+    const fs = try FileSystem.FileSystem
+    const path = try Path.Path
+    const root = new URL("..", import.meta.url).pathname
+    const paths = try promise(() => Promise.all([
+      bundle(root, { entry: "main" }),
+      bundle(root, { entry: "main" }),
+      bundle(root, { entry: "main" }),
+    ]))
+    const contents: string[] = []
+    for (const file of paths) contents.push(try fs.readFileString(file))
+    const scratch = try acquireRelease(fs.makeTempDirectory({ prefix: "platform-empty-script-" }), (dir) => orDie(fs.remove(dir, { recursive: true })))
+    const empty = path.join(scratch, "empty.js")
+    try fs.writeFileString(empty, "")
+    const refused = try Effect.try(() => {
+      try {
+        startWorker({ script: empty })
+        return "started"
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error)
+      }
+    })
+    try Effect.try(() => {
+      assert.strictEqual(new Set(paths).size, 1)
+      assert.isTrue(contents.every((text) => text.trim().length > 0))
+      assert.include(refused, "is empty")
+    })
   })
 })

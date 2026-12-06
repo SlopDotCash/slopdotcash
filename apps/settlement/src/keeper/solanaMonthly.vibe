@@ -1,4 +1,4 @@
-// spec/settlement/monthlyCommitment.md, "An admitted month stays resumable after opt-out or the window closes"; spec/settlement/escrow.md, "Anyone may admit an attester-signed root once per period inside its window"; spec/settlement/escrow.md, "On Solana an uncommittable leaf returns to free funds and a later hand commit strands it"; spec/settlement/keeperLifecycle.md, "Native fee liability and nonce become durable with the exact signed bytes"
+// spec/settlement/monthlyCommitment.md, "An admitted month stays resumable after opt-out or the window closes"; spec/settlement/escrow.md, "Anyone may admit an attester-signed root once per period inside its window"; spec/settlement/escrow.md, "On Solana an uncommittable leaf returns to free funds and a later hand commit strands it"; spec/settlement/keeperLifecycle.md, "Native fee liability and nonce become durable with the exact signed bytes"; spec/settlement/money.md, "Each fee rate is named once"
 import { hexToBytes } from "@noble/hashes/utils.js"
 import type { Address } from "@repo/platform/chain/solana"
 import { sha256Hex } from "@repo/platform/crypto"
