@@ -14419,7 +14419,7 @@
     },
     {
       "path": "spec/frontend/referralSettings.md",
-      "sha256": "a69600ecf4c0d7e5fb4d696232bc4fc6c8bccca3b5de3c73bdbcf5408899049c",
+      "sha256": "efaac8554806980fb0e396c2b5c25cd06b4f96b6ccc2fc6854514e55773b5709",
       "module": "frontend__referralSettings",
       "stories": [
         {
@@ -14492,7 +14492,7 @@
         },
         {
           "target": "../settlement/referrals.md",
-          "line": 88
+          "line": 89
         }
       ]
     },
