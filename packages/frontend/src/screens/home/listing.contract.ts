@@ -17,6 +17,13 @@ const named = (project: ListedProject, id: string, patch: Partial<ListedProject>
 
 const ids = (projects: ReadonlyArray<ListedProject>) => projects.map((project) => project.id);
 
+const fundedSeparateBounty = named(separateBounty("open"), "funded-separate-bounty", { funding: funded(5_000_000_000n), reward: pool.reward });
+
+const cycleCapSeparateBounty = named(separateBounty("open"), "cycle-cap-separate-bounty", {
+  funding: funded(250_000_000n),
+  reward: { ...pool.reward, monthlyCapMinor: 0n, monthlyCapDisplay: "0 USDC", cycleCaps: [{ cycleId: "2026-12", monthlyCapMinor: 250_000_000n }] },
+});
+
 export const cardsTagAPositiveMonthAndNameAnOpenOfferAPrizeOrPointsOnly = vectors<ListedProject, CardReward>([
   [pool, { amount: "$5k", unit: "/mo", tag: "Vaulted" }],
   [promised, { amount: "250 USDC", unit: "/mo", tag: "Promised", warning: "Not vaulted" }],
@@ -94,6 +101,14 @@ export const homeListsSettledListedPlacedProjectsWithoutBountyCards = vectors<Re
     ],
     ["slopdotcash", "prize-lab", "failed-read", "vaulted-token"],
   ],
+], (projects) => ids(homeProjects(projects)));
+
+export const homeKeepsAFundedPoolWithASeparateBounty = vectors<ReadonlyArray<ListedProject>, string[]>([
+  [[fundedSeparateBounty], ["funded-separate-bounty"]],
+], (projects) => ids(homeProjects(projects)));
+
+export const homeKeepsAFundedCycleCapPoolWithASeparateBounty = vectors<ReadonlyArray<ListedProject>, string[]>([
+  [[cycleCapSeparateBounty], ["cycle-cap-separate-bounty"]],
 ], (projects) => ids(homeProjects(projects)));
 
 const larger = named(pool, "larger", { listingTier: "community", funding: funded(9_000_000_000n), reward: { ...pool.reward, monthlyCapMinor: 9_000_000_000n } });

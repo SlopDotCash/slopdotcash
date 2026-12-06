@@ -60,10 +60,11 @@ function compactWhole(value: string): string {
 }
 
 /** @throws {never} */
-export function cardPolicy({ status, reward, securityBounty }: CardProject): CardPolicy {
+export function cardPolicy(project: CardProject, monthlyCapMinor: bigint = project.reward.monthlyCapMinor): CardPolicy {
+  const { status, reward, securityBounty } = project;
   return {
     reward: reward.kind === "external-prize-share" ? "ExternalPrizeShare" : "MonthlyPoolReward",
-    monthlyCapPositive: reward.monthlyCapMinor > 0n,
+    monthlyCapPositive: monthlyCapMinor > 0n,
     bounty: securityBounty ? bountyModes[securityBounty.rewardMode] : "NoBounty",
     bountyOpen: securityBounty?.status === "open",
     active: status === "active",
@@ -114,8 +115,8 @@ export function projectRewardSummaries(project: CardProject): RewardSummary[] {
 }
 
 /** @throws {never} */
-export function hasProjectCardBounty(project: CardProject): boolean {
-  return cardNamesBounty(cardPolicy(project));
+export function hasProjectCardBounty(project: CardProject, monthlyCapMinor?: bigint): boolean {
+  return cardNamesBounty(cardPolicy(project, monthlyCapMinor));
 }
 
 /** @throws {never} */
