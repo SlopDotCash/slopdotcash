@@ -9,6 +9,7 @@ import { readReviewLock } from "./review.ts";
 import { exec, writeWhole } from "./run.ts";
 import { GENERATED_AGENT_IGNORES, linkAgentHooks, linkProjectAgents, projectClaudeSettings, REGISTRY, resolvePackageAssets, setupProjectAgents, SKILL_ROOT, TOOL_IGNORE_DIRS, vibestackCommand, WORKTREE_DIR, type PackageAssets } from "./skill-links.ts";
 import { VITEST_CONFIG } from "./testing/check.ts";
+import { compareSemver, defaultVersionCachePath, detectProjectVibestack, parseSemver, readVersionCache, writeVersionCache } from "./version-check.ts";
 
 export const MANIFEST_PATH = ".agents/.vibestack-manifest.json";
 export const GITHUB_RELEASES_BASE = "https://github.com/lalalune/vibestack/releases";
@@ -49,7 +50,7 @@ export async function resolveReleaseSpec(version?: string): Promise<string> {
 
 const VIBELANG_DEPS = ["effect", "@effect/platform-node", "vibelang-runtime"] as const;
 const VIBELANG_DEV_DEPS = ["vibelang", "vibelang-vite", "vite", "vitest", "@effect/vitest", "@types/node", "@antithesishq/bombadil"] as const;
-const ALIGNED_PINS = ["effect", "@effect/platform-node", "@effect/vitest", "@antithesishq/bombadil", "vibelang", "vibelang-runtime", "vibelang-vite", "vite", "vitest"] as const;
+const ALIGNED_PINS = ["effect", "@effect/platform-node", "@effect/vitest", "@antithesishq/bombadil", "@vitest/browser-playwright", "playwright", "typescript", "vibelang", "vibelang-runtime", "vibelang-vite", "vite", "vitest"] as const;
 
 export const GITIGNORE_ENTRIES = [
   "node_modules/",
@@ -80,6 +81,8 @@ export interface UpgradeOptions {
   dryRun?: boolean;
   from?: string;
   force?: boolean;
+  finish?: boolean;
+  fromVersion?: string;
   warn?: (message: string) => void;
 }
 
@@ -87,6 +90,7 @@ export interface UpgradeResult {
   fromVersion?: string;
   toVersion: string;
   dryRun: boolean;
+  handedOff?: boolean;
   bumped: string[];
   added: string[];
   updated: string[];
@@ -849,6 +853,47 @@ function bumpVibestackSpec(root: string, targetSpec: string, dryRun: boolean, ad
 /** An override released with Effect at its version, which an upgrade keeps at the Effect it pins; the others are the project's to move. */
 const followsEffect = (pkg: string) => pkg.startsWith("@effect/");
 
+function bumpStudioSpecIfDeclared(root: string, targetVersion: string, dryRun: boolean, bumped: string[]) {
+  const bare = targetVersion.startsWith("v") ? targetVersion.slice(1) : targetVersion;
+  if (!RELEASE_VERSION.test(bare)) return;
+  const studioSpec = versionedReleaseTarballUrl("vibestack-studio", bare);
+  const manifests = [path.join(root, "package.json"), ...memberDirectories(root).map((member) => path.join(root, member, "package.json"))];
+  for (const pkgFile of manifests) {
+    if (!fs.existsSync(pkgFile)) continue;
+    const json = JSON.parse(fs.readFileSync(pkgFile, "utf8")) as Record<string, Record<string, string> | undefined>;
+    let changed = false;
+    for (const field of ["devDependencies", "dependencies"] as const) {
+      if (json[field] && "vibestack-studio" in json[field] && json[field]["vibestack-studio"] !== studioSpec) {
+        json[field]["vibestack-studio"] = studioSpec;
+        changed = true;
+        const rel = path.relative(root, pkgFile).split(path.sep).join("/");
+        bumped.push(`${rel} ${field}.vibestack-studio -> ${studioSpec}`);
+      }
+    }
+    if (changed && !dryRun) writeWhole(pkgFile, JSON.stringify(json, null, 2) + "\n");
+  }
+}
+
+function alignPackageJsonPins(root: string, pkgFile: string, pins: Record<string, string>, dryRun: boolean, pinned: string[]) {
+  if (!fs.existsSync(pkgFile)) return;
+  const json = JSON.parse(fs.readFileSync(pkgFile, "utf8")) as Record<string, any>;
+  const rel = path.relative(root, pkgFile).split(path.sep).join("/");
+  const prefix = rel === "package.json" ? "" : `${rel} `;
+  let modified = false;
+  for (const field of ["dependencies", "devDependencies"] as const) {
+    if (!json[field]) continue;
+    for (const pkg of ALIGNED_PINS) {
+      const cur = json[field][pkg];
+      if (cur && cur !== "catalog:" && pins[pkg] && cur !== pins[pkg]) {
+        json[field][pkg] = pins[pkg];
+        modified = true;
+        pinned.push(`${prefix}${field}.${pkg} -> ${pins[pkg]}`);
+      }
+    }
+  }
+  if (modified && !dryRun) writeWhole(pkgFile, JSON.stringify(json, null, 2) + "\n");
+}
+
 function alignToolchainPins(root: string, assets: PackageAssets, dryRun: boolean): string[] {
   const pins = toolchainPins(assets);
   const pinned: string[] = [];
@@ -875,22 +920,11 @@ function alignToolchainPins(root: string, assets: PackageAssets, dryRun: boolean
     }
     if (modified && !dryRun) writeWhole(wsFile, raw);
   }
-  const pkgFile = path.join(root, "package.json");
-  if (fs.existsSync(pkgFile)) {
-    const json = JSON.parse(fs.readFileSync(pkgFile, "utf8")) as Record<string, any>;
-    let modified = false;
-    for (const field of ["dependencies", "devDependencies"] as const) {
-      if (!json[field]) continue;
-      for (const pkg of ALIGNED_PINS) {
-        const cur = json[field][pkg];
-        if (cur && cur !== "catalog:" && pins[pkg] && cur !== pins[pkg]) {
-          json[field][pkg] = pins[pkg];
-          modified = true;
-          pinned.push(`${field}.${pkg} -> ${pins[pkg]}`);
-        }
-      }
+  alignPackageJsonPins(root, path.join(root, "package.json"), pins, dryRun, pinned);
+  if (fs.existsSync(wsFile)) {
+    for (const member of memberDirectories(root)) {
+      alignPackageJsonPins(root, path.join(root, member, "package.json"), pins, dryRun, pinned);
     }
-    if (modified && !dryRun) writeWhole(pkgFile, JSON.stringify(json, null, 2) + "\n");
   }
   return pinned;
 }
@@ -1084,36 +1118,83 @@ async function fetchAndExtractReleasePackage(root: string, version: string): Pro
   }
 }
 
+function readHandedOffList(envVar: string): string[] {
+  const raw = process.env[envVar];
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function resolveInstalledEntry(installedPkgDir: string): string | undefined {
+  for (const rel of ["dist/spec.js", "bin/spec.js", "src/spec.ts"]) {
+    const candidate = path.join(installedPkgDir, rel);
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return undefined;
+}
+
+function updateCachedLatestAfterUpgrade(version: string, upgradedToLatest: boolean) {
+  const parsed = parseSemver(version);
+  if (!parsed) return;
+  const cacheFile = defaultVersionCachePath();
+  const existing = readVersionCache(cacheFile);
+  const existingParsed = existing?.latest ? parseSemver(existing.latest) : undefined;
+  if (upgradedToLatest || !existingParsed || compareSemver(parsed, existingParsed) >= 0) {
+    writeVersionCache(cacheFile, { latest: parsed.raw, checkedAt: Date.now() });
+  }
+}
+
 export async function upgradeProject(root: string, options: UpgradeOptions = {}): Promise<UpgradeResult> {
   const dryRun = Boolean(options.dryRun);
   const force = Boolean(options.force);
+  const finish = Boolean(options.finish);
   const warn = options.warn ?? ((message: string) => console.warn(`note: ${message}`));
+  const detected = detectProjectVibestack(root);
+  if (detected.mode === "authoring") {
+    throw new Error("cannot run `vibestack upgrade` inside the Vibestack authoring repository itself");
+  }
+  if (detected.mode === "vendored") {
+    throw new Error("this repository vendors Vibestack under vibestack/ instead of installing the vibestack package; remove vibestack/, install the released vibestack tarball in package.json, and then run `pnpm exec vibestack upgrade`");
+  }
+
   const prevManifest = readManifest(root);
-  const bumped: string[] = [];
+  const fromVersion = options.fromVersion ?? prevManifest?.version;
+  const bumped: string[] = finish ? readHandedOffList("VIBESTACK_UPGRADE_BUMPED") : [];
+  const handedOffPreRepaired: string[] = finish ? readHandedOffList("VIBESTACK_UPGRADE_PRE_REPAIRED") : [];
   const nonJsLang = detectNonJsTarget(root);
   const isNonJs = nonJsLang !== undefined;
   const hasNode = hasNodeManifest(root);
+  const upgradedToLatest = !options.from && (!options.version || options.version === "latest");
 
   let localSourceDir: string | undefined;
   let tempExtractDir: string | undefined;
   try {
-    if (options.from) {
-      const local = resolveLocalPackage(root, options.from);
-      localSourceDir = local.dir;
-      if (hasNode) bumped.push(...bumpVibestackSpec(root, local.spec, dryRun, !isNonJs));
-    } else if (hasNode) {
-      bumped.push(...bumpVibestackSpec(root, await resolveReleaseSpec(options.version), dryRun, !isNonJs));
-    } else if (options.version) {
-      const fetched = await fetchAndExtractReleasePackage(root, options.version);
-      localSourceDir = fetched.dir;
-      tempExtractDir = fetched.tempDir;
+    if (!finish) {
+      if (options.from) {
+        const local = resolveLocalPackage(root, options.from);
+        localSourceDir = local.dir;
+        if (hasNode) bumped.push(...bumpVibestackSpec(root, local.spec, dryRun, !isNonJs));
+      } else if (hasNode) {
+        const spec = await resolveReleaseSpec(options.version);
+        bumped.push(...bumpVibestackSpec(root, spec, dryRun, !isNonJs));
+        const versionFromSpec = /\/vibestack-([^/]+)\.tgz$/.exec(spec)?.[1];
+        if (versionFromSpec) bumpStudioSpecIfDeclared(root, versionFromSpec, dryRun, bumped);
+      } else if (options.version) {
+        const fetched = await fetchAndExtractReleasePackage(root, options.version);
+        localSourceDir = fetched.dir;
+        tempExtractDir = fetched.tempDir;
+      }
     }
     const config = loadConfig(root);
-    const needsRepair = !isNonJs && hasNode && (!prevManifest || atMost(prevManifest.version, UNREPAIRED_THROUGH));
+    const needsRepair = !isNonJs && hasNode && (!fromVersion || atMost(fromVersion, UNREPAIRED_THROUGH));
     const preAssets = resolvePackageAssets(localSourceDir);
-    const preRepaired = needsRepair ? repairWorkspaceRoot(root, preAssets, config.mode, dryRun, warn) : [];
+    const preRepaired = finish ? handedOffPreRepaired : (needsRepair ? repairWorkspaceRoot(root, preAssets, config.mode, dryRun, warn) : []);
 
-    if (!dryRun && (bumped.length > 0 || preRepaired.length > 0)) {
+    if (!finish && !dryRun && (bumped.length > 0 || preRepaired.length > 0)) {
       const installed = await exec("pnpm", ["install"], root);
       if (installed.status !== 0 || installed.stopped) {
         throw new Error(`pnpm install failed: ${installed.stderr || installed.stdout || installed.stopped}`);
@@ -1121,6 +1202,47 @@ export async function upgradeProject(root: string, options: UpgradeOptions = {})
     }
 
     const installedPkgDir = path.join(root, "node_modules", "vibestack");
+    if (!finish && !dryRun && bumped.length > 0 && fs.existsSync(path.join(installedPkgDir, "package.json"))) {
+      const currentPkgDir = path.resolve(import.meta.dirname, "..");
+      const installedReal = fs.realpathSync(installedPkgDir);
+      const currentReal = fs.existsSync(currentPkgDir) ? fs.realpathSync(currentPkgDir) : currentPkgDir;
+      const installedEntry = installedReal !== currentReal ? resolveInstalledEntry(installedPkgDir) : undefined;
+      if (installedEntry) {
+        const finishArgs = [
+          installedEntry,
+          "upgrade",
+          "--finish",
+          ...(force ? ["--force"] : []),
+          ...(fromVersion ? ["--from-version", fromVersion] : []),
+        ];
+        const handoff = spawnSync(process.execPath, finishArgs, {
+          cwd: root,
+          stdio: "inherit",
+          env: {
+            ...process.env,
+            VIBESTACK_UPGRADE_BUMPED: JSON.stringify(bumped),
+            VIBESTACK_UPGRADE_PRE_REPAIRED: JSON.stringify(preRepaired),
+          },
+        });
+        if (handoff.error) throw handoff.error;
+        const installedPkg = JSON.parse(fs.readFileSync(path.join(installedPkgDir, "package.json"), "utf8")) as { version?: string };
+        return {
+          fromVersion,
+          toVersion: installedPkg.version ?? preAssets.version,
+          dryRun: false,
+          handedOff: true,
+          bumped,
+          added: [],
+          updated: [],
+          removed: [],
+          conflicts: [],
+          pinned: preRepaired,
+          linked: [],
+          doctor: (handoff.status ?? 1) === 0 ? undefined : { ok: false, checks: [] },
+        };
+      }
+    }
+
     const assetBase = localSourceDir ?? (fs.existsSync(path.join(installedPkgDir, "package.json")) ? installedPkgDir : undefined);
     const assets = resolvePackageAssets(assetBase);
     if (!hasNode && options.version && prevManifest?.version !== assets.version) {
@@ -1221,14 +1343,16 @@ export async function upgradeProject(root: string, options: UpgradeOptions = {})
       }
     }
 
-    const unchosen = !prevManifest || atMost(prevManifest.version, SIGN_OFF_NOTICE_THROUGH) ? recordsReviewsUnchosen(root) : [];
+    const unchosen = !fromVersion || atMost(fromVersion, SIGN_OFF_NOTICE_THROUGH) ? recordsReviewsUnchosen(root) : [];
     if (unchosen.length) warn(signOffNotice(unchosen));
+
+    if (!dryRun) updateCachedLatestAfterUpgrade(assets.version, upgradedToLatest);
 
     const linked = dryRun ? [] : linkProjectAgents(root, warn);
     const doctorReport = dryRun ? undefined : await doctor(root);
 
     return {
-      fromVersion: prevManifest?.version,
+      fromVersion,
       toVersion: assets.version,
       dryRun,
       bumped,

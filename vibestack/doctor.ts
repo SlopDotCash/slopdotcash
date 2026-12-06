@@ -9,6 +9,15 @@ import { cachedDafnyDir, exec, findBin, findDafny, onPath } from "./run.ts";
 import { GENERATED_AGENT_DIRECTORIES, vibestackCommand, worktreeHookStatus } from "./skill-links.ts";
 import { readDafnyVersionFast, resolveSolver } from "./toolchain.ts";
 import { fileDigest } from "./util.ts";
+import {
+  classifyVersionDrift,
+  defaultVersionCachePath,
+  detectProjectVibestack,
+  formatVersionDiagnostic,
+  parseSemver,
+  refreshVersionCache,
+  shouldSkipVersionCheck,
+} from "./version-check.ts";
 import { formatBytes, staleWorktrees } from "./worktrees.ts";
 
 export interface DoctorCheck {
@@ -499,7 +508,9 @@ function checkManifest(root: string, hasNode: boolean): DoctorCheck {
 }
 
 function hasAlchemyProject(root: string): boolean {
-  if (fs.existsSync(path.join(root, "alchemy.run.ts"))) return true;
+  const dirs = [root, ...workspaceMemberDirs(root).map((rel) => path.join(root, rel))];
+  if (dirs.some((dir) => fs.existsSync(path.join(dir, "alchemy.run.ts")))) return true;
+  if (fs.globSync("apps/*/alchemy.run.ts", { cwd: root }).length > 0) return true;
   const pkgPath = path.join(root, "package.json");
   if (!fs.existsSync(pkgPath)) return false;
   try {
@@ -1149,6 +1160,33 @@ export async function checkPolyglotToolchainExtras(root: string, options: Target
   return checks;
 }
 
+export async function checkVibestackVersion(
+  root: string,
+  options: { cacheFile?: string; env?: Readonly<Record<string, string | undefined>> } = {},
+): Promise<DoctorCheck | undefined> {
+  const env = options.env ?? process.env;
+  const info = detectProjectVibestack(root);
+  if (info.mode === "authoring" || info.mode === "none" || !info.version) return undefined;
+  if (info.isLocalLink && env.VIBESTACK_CHECK_VERSION !== "1" && !env.VIBESTACK_LATEST_VERSION) return undefined;
+  if (shouldSkipVersionCheck(env)) {
+    return { name: "version", status: "ok", detail: `v${info.version} (freshness check skipped)` };
+  }
+  const latest = env.VIBESTACK_LATEST_VERSION
+    ? parseSemver(env.VIBESTACK_LATEST_VERSION)?.raw
+    : await refreshVersionCache(options.cacheFile ?? defaultVersionCachePath(env), 3000);
+  if (!latest) {
+    return { name: "version", status: "ok", detail: `v${info.version} (offline; could not reach GitHub Releases)` };
+  }
+  const drift = classifyVersionDrift(info.version, latest, { movingLatestUrl: info.movingLatestUrl });
+  if (drift === "ok") {
+    return { name: "version", status: "ok", detail: `v${info.version} (latest)` };
+  }
+  if (drift === "major") {
+    return { name: "version", status: "warn", detail: formatVersionDiagnostic(drift, info, latest) };
+  }
+  return { name: "version", status: "warn", detail: formatVersionDiagnostic(drift, info, latest) };
+}
+
 export async function doctor(root: string, options: DoctorOptions = {}): Promise<DoctorReport> {
   const nodeMajor = Number(process.versions.node.split(".")[0]);
   const nodeCheck: DoctorCheck = nodeMajor >= MIN_NODE
@@ -1163,7 +1201,7 @@ export async function doctor(root: string, options: DoctorOptions = {}): Promise
   if (installAll) {
     await installPolyglotToolchains(root);
   }
-  const [pnpmCheck, dafnyCheck, quintCheck, chromiumCheck, targetChecks, polyglotExtras, worktreesCheck, initialSolverCheck] = await Promise.all([
+  const [pnpmCheck, dafnyCheck, quintCheck, chromiumCheck, targetChecks, polyglotExtras, worktreesCheck, initialSolverCheck, versionCheck] = await Promise.all([
     hasNode ? checkPnpm(root, true) : Promise.resolve(undefined),
     checkDafny(installDafny, hasNode),
     checkQuint(root, installAll, hasNode),
@@ -1172,6 +1210,7 @@ export async function doctor(root: string, options: DoctorOptions = {}): Promise
     checkPolyglotToolchainExtras(root, { includeOptionalNextest: false }),
     checkWorktrees(root, hasNode),
     installDafny ? Promise.resolve(undefined) : checkSolver(hasNode),
+    checkVibestackVersion(root),
   ]);
   const solverCheck = initialSolverCheck ?? await checkSolver(hasNode);
 
@@ -1179,6 +1218,7 @@ export async function doctor(root: string, options: DoctorOptions = {}): Promise
   const hookCheck = checkWorktreeHook(root);
   const checks: DoctorCheck[] = [
     nodeCheck,
+    ...(versionCheck ? [versionCheck] : []),
     ...(pnpmCheck ? [pnpmCheck] : []),
     dafnyCheck,
     solverCheck,

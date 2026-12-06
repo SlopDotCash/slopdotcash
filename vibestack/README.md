@@ -241,12 +241,14 @@ pnpm exec spec new
 pnpm check
 ```
 
-Upgrade an existing project to the latest release without clobbering custom edits:
+Upgrade an existing project to the latest release in one command without clobbering custom edits (`upgrade` installs the new release and re-execs it with `--finish` so new migrations, skills, hooks, and aligned toolchain pins apply immediately):
 
 ```bash
-pnpm vibestack upgrade                     # upgrade to latest release
+pnpm exec vibestack upgrade                # upgrade to latest release
 pnpm exec vibestack upgrade --dry-run      # preview managed file updates first
 ```
+
+`vibestackConfig` (`vibestack/eslint`) also runs `vibestack/version` on `eslint.config.*` (cached for 1h in `~/.cache/vibestack/latest-release.json`, fail-open offline, skipped in CI unless `VIBESTACK_CHECK_VERSION=1`), failing lint when behind on a minor/point release or pinned to the moving `/releases/latest/download/vibestack.tgz` URL and warning when behind on a major release. `pnpm exec vibestack doctor` surfaces the same version status.
 
 ## Configuration
 

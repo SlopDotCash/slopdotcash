@@ -1708,7 +1708,7 @@ lemma InitialPart2a()
   ensures alwaysShownCaseReceived(initialHolds())
 {
   hide *;
-  reveal initialHolds, initial, startingAward, noAmounts, alwaysShownAmountsExact, alwaysCommittedWithinTerms, alwaysShownCaseReceived, caseOf, security__bounty_initial, security__bounty_caseOf, security__bounty_caseIds, security__cases_initial, security__cases_alwaysApprovedWithinTerms, security__cases_committed, settlement__money_zero, settlement__money_equalAmounts, settlement__money_addAmounts, settlement__money_compareAmounts, settlement__money_nthOr0_settlement__money, settlement__money_quotient_settlement__money, settlement__money_remainder_settlement__money, Std.Collections.Seq.FoldLeft, JSFloorDiv, MathAbs;
+  reveal initialHolds, initial, startingAward, noAmounts, alwaysShownAmountsExact, alwaysCommittedWithinTerms, alwaysShownCaseReceived, caseOf, security__bounty_initial, security__bounty_caseOf, security__bounty_caseIds, security__cases_initial, security__cases_alwaysApprovedWithinTerms, security__cases_committed, settlement__money_zero, settlement__money_equalAmounts, settlement__money_addAmounts, settlement__money_compareAmounts, settlement__money_nthOr0_settlement__money, settlement__money_quotient_settlement__money, settlement__money_remainder_settlement__money, Std.Collections.Seq.FoldLeft;
 }
 
 lemma InitialPart2b()
