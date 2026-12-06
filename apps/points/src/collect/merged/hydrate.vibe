@@ -462,10 +462,11 @@ effect function completeIssue(node: IssueNode, path: string) {
       if (reference.source.__typename !== "Issue" && reference.source.__typename !== "PullRequest") throw new MergedRecordInvalid({ message: `${path}.timelineItems has an unsupported reference source` })
       if (reference.source.__typename === "PullRequest" && reference.source.id === undefined) throw new MergedRecordInvalid({ message: `${path}.timelineItems source.id must be a string` })
       if (reference.source.__typename === "PullRequest" && reference.source.state === undefined) throw new MergedRecordInvalid({ message: `${path}.timelineItems source.state must be a string` })
+      if (reference.source.__typename === "PullRequest" && reference.isCrossRepository === undefined) throw new MergedRecordInvalid({ message: `${path}.timelineItems isCrossRepository must be a boolean` })
     }
     const unique = try uniqueById(references)
     if (unique.length !== first.totalCount) throw new MergedRecordInvalid({ message: `Issue #${node.number} reference count is incomplete` })
-    referencedPullRequestIds = [...new Set(unique.flatMap((reference) => reference.source.__typename === "PullRequest" && reference.source.state === "OPEN" && reference.source.id !== undefined ? [reference.source.id] : []))]
+    referencedPullRequestIds = [...new Set(unique.flatMap((reference) => reference.source.__typename === "PullRequest" && reference.source.state === "OPEN" && reference.isCrossRepository === false && reference.source.id !== undefined ? [reference.source.id] : []))]
   }
   let commentsState = pageState(comments)
   while (commentsState.pageInfo.hasNextPage) {
