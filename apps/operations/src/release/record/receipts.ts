@@ -1,4 +1,5 @@
 // spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"; spec/frontend/recordPages.md, "A member's row shows their name only when they chose to be named, and every other row is unnamed and still counted"; spec/settlement/money.md, "Each fee rate is named once"
+import { isSignature } from "@repo/platform/chain/solanaWire";
 import { basisPointsScale, historicalFeeBasisPoints } from "../../../gen/settlement__money.ts";
 import type { JsonFetcher } from "./agg.ts";
 
@@ -59,7 +60,6 @@ const ACTOR = /^[1-9]\d{0,15}$/u;
 const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/u;
 const SYMBOL = /^[A-Za-z0-9]{1,12}$/u;
 const EVM_TX = /^0x[0-9a-f]{64}$/u;
-const SOL_TX = /^[1-9A-HJ-NP-Za-km-z]{64,90}$/u;
 const DIGITS = /^\d{1,40}$/u;
 
 interface RawRecord {
@@ -423,7 +423,7 @@ export async function chainFinal(rpcCall: RpcCaller, network: string, tx: string
   if (net === undefined) return false;
   try {
     if (net.kind === "solana") {
-      if (!SOL_TX.test(tx)) return false;
+      if (!isSignature(tx)) return false;
       const got = asRecord(await rpcCall(net.rpc, "getSignatureStatuses", [[tx], { searchTransactionHistory: true }]));
       const values = Array.isArray(got?.value) ? got.value : [];
       const status = asRecord(values[0]);
