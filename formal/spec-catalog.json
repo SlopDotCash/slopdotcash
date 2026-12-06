@@ -19029,7 +19029,7 @@
     },
     {
       "path": "spec/operations/slopbotQuotaWitness.md",
-      "sha256": "1408e0a66701add93824f2ef6c0529fe775fc6062d1591eac63b3892558b0816",
+      "sha256": "f32d58ffacf4d4df55046f82e131853ec93e6bca14fa7e1541724015a12da567",
       "module": "operations__slopbotQuotaWitness",
       "stories": [
         {
