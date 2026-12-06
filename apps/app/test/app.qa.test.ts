@@ -292,12 +292,20 @@ describe('Offline Emulated Browser QA across all routes, roles, stories, and fau
     }
   });
 
-  it('serves static agent skills and site metadata offline over loopback HTTP (spec/app/index.md, "Story: Open a page by its address")', async () => {
+  it('serves static agent skills and site metadata offline over loopback HTTP (spec/app/index.md, "Story: Open a page by its address"; spec/contributor/publication.md, "The agent-skills index keeps the three global skills first and appends each cleared project a contributor can be paid on with its pool state")', async () => {
     for (const endpoint of ["/SKILL.md", "/.well-known/agent-skills/index.json", "/robots.txt", "/llms.txt"]) {
       const response = await fetch(`${app.origin}${endpoint}`);
       expect(response.status, `${endpoint} status`).toBe(200);
       const text = await response.text();
       expect(text.length, `${endpoint} body`).toBeGreaterThan(20);
+      if (endpoint === "/.well-known/agent-skills/index.json") {
+        const parsed = JSON.parse(text) as {
+          readonly $schema: string;
+          readonly skills: readonly { readonly name: string; readonly type: string }[];
+        };
+        expect(parsed.$schema).toBe("https://schemas.agentskills.io/discovery/0.2.0/schema.json");
+        expect(parsed.skills.slice(0, 3).map((entry) => entry.name)).toEqual(["slop", "slop-contributor", "slop-maintainer"]);
+      }
     }
 
     const { context, page } = await openContext(browser, app);

@@ -6686,7 +6686,7 @@
     },
     {
       "path": "spec/contributor/publication.md",
-      "sha256": "d4fd447f013e055409575e5110da5468350e1e08a626c0db40cf2fa3b415dcd1",
+      "sha256": "068b3809314869677f60c50c6eff36e36b1c0c76d0093e430a19302657a144aa",
       "module": "contributor__publication",
       "stories": [
         {
@@ -6695,15 +6695,15 @@
         },
         {
           "heading": "Story: Publish the build's template index with exact provenance",
-          "line": 266
+          "line": 317
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source",
-          "line": 378
+          "line": 429
         },
         {
           "heading": "Story: Publish the sitemap from the route list, the registry and the cycle index",
-          "line": 621
+          "line": 672
         }
       ],
       "rules": [
@@ -6779,8 +6779,23 @@
           ]
         },
         {
-          "heading": "Story: Serve a project's skills only while it is listed and cleared / Every artifact response is uncached, cross-origin readable, framed nowhere and has no body on HEAD",
+          "heading": "Story: Serve a project's skills only while it is listed and cleared / The agent-skills index keeps the three global skills first and appends each cleared project a contributor can be paid on with its pool state",
           "line": 235,
+          "definitions": [
+            "IndexPoolState",
+            "indexPoolState",
+            "poolStateRank",
+            "inAgentSkillsIndex",
+            "lawUnpaidPointsOnlyLeftOutOfAgentSkillsIndex",
+            "lawFundedPoolRanksFirst",
+            "lawAgentSkillsIndexRequiresDiscoverable",
+            "lawUnfundedMonthlyPoolNeverClaimedFunded",
+            "poolValues"
+          ]
+        },
+        {
+          "heading": "Story: Serve a project's skills only while it is listed and cleared / Every artifact response is uncached, cross-origin readable, framed nowhere and has no body on HEAD",
+          "line": 286,
           "definitions": [
             "ArtifactResponse",
             "handled",
@@ -6792,7 +6807,7 @@
         },
         {
           "heading": "Story: Publish the build's template index with exact provenance / The template index binds templateSha256 to the template, renderer and accepted-revision digests",
-          "line": 277,
+          "line": 328,
           "definitions": [
             "RevisionStatus",
             "SourceFile",
@@ -6813,7 +6828,7 @@
         },
         {
           "heading": "Story: Publish the build's template index with exact provenance / Only bytes equal to the build commit's tracked tree are labelled committed",
-          "line": 326,
+          "line": 377,
           "definitions": [
             "sourceStatus",
             "groupStatus",
@@ -6825,7 +6840,7 @@
         },
         {
           "heading": "Story: Publish the build's template index with exact provenance / The server renders only template files whose bytes match the index digest",
-          "line": 354,
+          "line": 405,
           "definitions": [
             "ServedTemplateFile",
             "maxTemplateFileBytes",
@@ -6836,7 +6851,7 @@
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source / Each global skill, its discovery copy, its index entry and llms.txt carry the same digest",
-          "line": 385,
+          "line": 436,
           "definitions": [
             "GlobalRole",
             "GlobalSource",
@@ -6865,7 +6880,7 @@
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source / llms.txt and skill-manifest.json state the build commit and its committed or working-tree status",
-          "line": 467,
+          "line": 518,
           "definitions": [
             "manifestStatus",
             "lawGlobalStatusIsExact",
@@ -6874,7 +6889,7 @@
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source / The bootstrap's renderer contract names files that exist byte-identical at the build commit",
-          "line": 492,
+          "line": 543,
           "definitions": [
             "guideRendererPaths",
             "globalSetPublishable",
@@ -6886,7 +6901,7 @@
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source / Protocol documents are generated from their one maintained source and historical protocol links stay immutable",
-          "line": 522,
+          "line": 573,
           "definitions": [
             "ProtocolDocument",
             "DocumentSource",
@@ -6901,7 +6916,7 @@
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source / Simulation samples cover listed, paused, restricted and unverified projects and committed and working-tree builds",
-          "line": 569,
+          "line": 620,
           "definitions": [
             "servedFacts",
             "knownValues",
@@ -6933,7 +6948,7 @@
         },
         {
           "heading": "Story: Publish the sitemap from the route list, the registry and the cycle index / The sitemap lists every fixed indexed page, each listed project and each published cycle, and no private route",
-          "line": 630,
+          "line": 681,
           "definitions": [
             "SitemapProject",
             "PublishedCycle",
@@ -6957,6 +6972,7 @@
         "frontend__poolListing",
         "backend__intakeCap",
         "backend__backlogRule",
+        "settlement__money",
         "app",
         "frontend__routes"
       ],
@@ -7007,15 +7023,15 @@
         },
         {
           "target": "./skillAuthority.md",
-          "line": 334
+          "line": 385
         },
         {
           "target": "../app/index.md",
-          "line": 638
+          "line": 689
         },
         {
           "target": "../frontend/routes.md",
-          "line": 639
+          "line": 690
         }
       ]
     },
