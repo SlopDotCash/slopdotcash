@@ -27,6 +27,8 @@ Everything is built on [the stack](AGENTS.md#the-stack): Node 26, pnpm, VibeLang
 
 ## Pull requests
 
+Pull requests target `develop`.
+
 Open every pull request against `develop`, Slop's default
 branch. The proposed merge must fully implement and integrate the top-level
 stories and models in [spec/index.md](spec/index.md) and its linked specs.
@@ -53,6 +55,26 @@ required owner review.
   temporary artifacts. Satisfy all [Vibestack requirements](SPEC.md), the
   [repository rules](AGENTS.md#hard-rules) and the
   [TypeScript conventions](AGENTS.md#typescript-best-practices) before merging.
+
+## Evidence
+
+Include an `## Evidence` section in the pull request body (outside code fences)
+with one line per applicable field and inspectable results:
+
+- `Change types:` comma-separated list from `docs`, `non-ui`, `ui`,
+  `performance`, `hardware` (`docs` stands alone for documentation-only changes)
+- `Test results:` commands run (including `pnpm cli pr-gate` and
+  `pnpm verify --continue`) and concrete results
+- `Proof of change:` reproducible before-and-after result or owning spec
+  requirement and observed outcome
+- `Runtime logs:` concrete logs or checkable HTTPS link for `non-ui` changes
+- `UI video:` checkable HTTPS before-and-after video link for `ui` changes
+- `UI screenshots:` checkable HTTPS before-and-after screenshots for `ui`
+  changes
+- `Benchmarks:` matched base/head workload measurements for `performance`
+  changes
+- `On-device testing:` physical device, build and observed result for
+  `hardware` changes
 
 ## The monorepo
 

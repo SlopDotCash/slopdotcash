@@ -1,6 +1,9 @@
 // spec/slopbot/closure.md, "The evidence finding names a field that the declared change types of a signed Slop submission require"
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { hasSlopParticipationFooter, missingSubmissionEvidence, type PolicyText } from "../src/review/evidence.ts";
+import { declaredIntegrationBranch } from "../src/value/evidence/policy.ts";
 
 const guide: PolicyText = {
   path: "CONTRIBUTING.md",
@@ -99,5 +102,51 @@ describe("evidence markdown visibility with fenced code blocks and HTML comments
 
     expect(hasSlopParticipationFooter(hiddenByComment)).toBe(false);
     expect(hasSlopParticipationFooter(hiddenByFence)).toBe(false);
+  });
+
+  it("rejects repeated-word bypasses, placeholder phrases, and dummy or loopback URLs", () => {
+    const repeatedWords = [
+      "## Evidence",
+      "- Change types: non-ui",
+      "- Test results: ok ok ok ok ok",
+      "- Proof of change: will add proof after merge completes",
+      "- Runtime logs: https://127.0.0.1/runs/42",
+      "",
+      "Made via @slopdotcash",
+    ].join("\n");
+    const dummyLinks = [
+      "## Evidence",
+      "- Change types: ui",
+      "- Test results: pnpm test passed all forty retry cases",
+      "- Proof of change: https://sub.example.com/proof/1",
+      "- UI video: https://videos.slop.test/todo",
+      "",
+      "Made via @slopdotcash",
+    ].join("\n");
+
+    expect(missingSubmissionEvidence(repeatedWords, [guide])?.fields).toEqual([
+      "Test results",
+      "Proof of change",
+      "Runtime logs",
+    ]);
+    expect(missingSubmissionEvidence(dummyLinks, [guide])?.fields).toEqual([
+      "Proof of change",
+      "UI video",
+    ]);
+  });
+
+  it("activates deterministic evidence and integration branch checks on the root CONTRIBUTING.md within 64 KiB", () => {
+    const rootContributing = fs.readFileSync(path.resolve(import.meta.dirname, "../../../CONTRIBUTING.md"), "utf8");
+    const bytes = new TextEncoder().encode(rootContributing).length;
+    const rootPolicy: PolicyText = { path: "CONTRIBUTING.md", text: rootContributing, truncated: bytes > 65536 };
+
+    expect(bytes).toBeLessThan(65536);
+    expect(declaredIntegrationBranch(rootContributing)).toBe("develop");
+    expect(missingSubmissionEvidence("Fixes a bug.\n\nMade via @slopdotcash", [rootPolicy])?.fields).toEqual([
+      "Change types",
+      "Test results",
+      "Proof of change",
+    ]);
+    expect(missingSubmissionEvidence(completeEvidence, [rootPolicy])).toBeNull();
   });
 });
