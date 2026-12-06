@@ -79,7 +79,12 @@ function workspaceGlobs(rootDir: string): readonly string[] {
 function checkScript(dir: string): string | undefined {
   const file = path.join(dir, "package.json");
   if (!fs.existsSync(file)) return undefined;
-  const parsed: unknown = JSON.parse(fs.readFileSync(file, "utf8"));
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    return undefined;
+  }
   if (typeof parsed !== "object" || parsed === null || !("scripts" in parsed)) return undefined;
   const scripts: unknown = parsed.scripts;
   if (typeof scripts !== "object" || scripts === null || !("check" in scripts)) return undefined;
