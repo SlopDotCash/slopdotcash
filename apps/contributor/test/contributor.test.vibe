@@ -1372,7 +1372,7 @@ function termsOf(fixture: Fixture) {
   return { schemaVersion: "1", projectId: fixture.id, status: fixture.status, steward: manifest.steward, authority: manifest.authority, terms: manifest.terms, securityBounty: fixture.securityBounty ?? null }
 }
 
-function discoveryRow(fixture: Fixture, repository: string) {
+function discoveryRow(fixture: Fixture, repository: string, pool: { readonly pool_state: string; readonly monthly_pool: string | null } = { pool_state: "points-only", monthly_pool: null }) {
   return {
     project_id: fixture.id,
     project_url: `https://slop.cash/projects/${fixture.id}/`,
@@ -1382,6 +1382,7 @@ function discoveryRow(fixture: Fixture, repository: string) {
     skill: `contribute-to-${fixture.id}`,
     skill_source: "skills/project-contributor-template",
     wanted: `https://slop.cash/api/v1/projects/${fixture.id}/wanted`,
+    ...pool,
   }
 }
 
@@ -1540,8 +1541,9 @@ effect function discoveredFunding(plan: FundingPlan) {
   const answer = try call("/.well-known/slop/projects.json")
   const seen = try planIntake(intakeCounts("Counts"))
   try planFunding({ answer: "Facts", funded: [], unfunded: [] })
-  const body = answer.body as { readonly projects: ReadonlyArray<{ readonly project_id: string }> }
-  return { listed: body.projects.map((entry) => entry.project_id), unavailable: seen.logged.filter((line) => line === fundingUnavailable).length }
+  const body = answer.body as { readonly projects: ReadonlyArray<{ readonly project_id: string; readonly pool_state: string; readonly monthly_pool: string | null }> }
+  const paid = body.projects.filter((entry) => entry.pool_state !== "points-only").map((entry) => [entry.project_id, entry.pool_state, entry.monthly_pool])
+  return { listed: body.projects.map((entry) => entry.project_id), paid, unavailable: seen.logged.filter((line) => line === fundingUnavailable).length }
 }
 
 effect function discoveredUnder(plan: IntakePlan) {
@@ -1843,10 +1845,10 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       failed: try discoveredFunding({ answer: "Fail", funded: [], unfunded: ["lowered-pool", "next-pool"] }),
     }
     try same(funded, {
-      vaulted: { listed: open, unavailable: 0 },
-      unvaulted: { listed: open.filter((id) => id !== "next-pool"), unavailable: 0 },
-      noneVaulted: { listed: ["alpha", "alpha", "beta", "capped-project", "capped-project", "changed-pool", "security-project"], unavailable: 0 },
-      failed: { listed: open, unavailable: 1 },
+      vaulted: { listed: open, paid: [["changed-pool", "funding-unverified", null], ["lowered-pool", "funded", "$1,000"], ["next-pool", "funded", "$1,000"], ["security-project", "funded", "$1,000"]], unavailable: 0 },
+      unvaulted: { listed: open.filter((id) => id !== "next-pool"), paid: [["changed-pool", "funding-unverified", null], ["lowered-pool", "funded", "$1,000"], ["security-project", "security-bounty-only", null]], unavailable: 0 },
+      noneVaulted: { listed: ["alpha", "alpha", "beta", "capped-project", "capped-project", "changed-pool", "security-project"], paid: [["changed-pool", "funding-unverified", null], ["security-project", "security-bounty-only", null]], unavailable: 0 },
+      failed: { listed: open, paid: [["changed-pool", "funding-unverified", null], ["lowered-pool", "funding-unverified", null], ["next-pool", "funding-unverified", null], ["security-project", "security-bounty-only", null]], unavailable: 1 },
     })
 
     try storeRevision(prizeProject, 1, manifestOf(prizeProject))
@@ -2353,6 +2355,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
         rpc(foundWorkExtra).error?.code,
         rpc(foundWorkExtraWithMeta).error?.code,
         rpc(foundWorkUnknownParam).error?.code,
+        (rpc(foundWork).result?.structuredContent?.projects as ReadonlyArray<{ readonly project_id: string; readonly pool_state: string; readonly monthly_pool: string | null }> | undefined)?.map(({ project_id, pool_state, monthly_pool }) => [project_id, pool_state, monthly_pool]),
       ],
       skill: [
         gotSkill.status,
@@ -2423,6 +2426,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
         -32602,
         -32602,
         -32602,
+        [["mcp-project", "funded", null]],
       ],
       skill: [
         200,
