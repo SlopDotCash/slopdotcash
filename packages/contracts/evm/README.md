@@ -744,74 +744,107 @@ it is not an audit.
 ## Prize vaults
 
 `src/PrizeVault.sol` holds sponsor-funded prize pots: one `PrizeVault` per
-prize, created by a `PrizeFactory`. Neither contract has a proxy, an
-initializer or an upgrade path, so nobody, Slop included, can change a
-vault's rules once it exists; a fix ships as a new factory for new prizes.
-The one key a vault reads live is the identity authority (held by Slop; it
-attests splits and picks and binds wallets), which the factory's registrar
-can replace after 7 days' notice.
+prize, created by a `PrizeFactory` through its `PrizeVaultDeployer` (which
+holds the vault code so the factory fits the contract size limit). None of
+the three has a proxy, an initializer or an upgrade path, so nobody, Slop
+included, can change a vault's rules once it exists; a fix ships as a new
+factory for new prizes. A vault reads two keys live from its factory, both
+held by Slop: the identity authority, which only binds wallets, and the split
+signer, which only attests splits and batches of picks. The factory's
+registrar can replace either after 7 days' notice and can freeze the factory.
 The vault keeps `ProjectEscrow`'s binding, payment and fee functions under the
 same names (`bindDestination`, `cancelBinding`, `payableBinding`, `pay`,
 `withdrawUnused`, `claimFees`) and the same 2% fee, `EscrowMath.payoutFee`,
 charged once on each award and once on each withdrawal. Its EIP-712 domain is
 `SlopPrizeVault`, version `1`, the chain id and the vault's address.
 
-- The factory is deployed with a registrar, an identity authority and a fee
-  recipient, three different addresses, and a binding delay of at most 14
-  days. The fee recipient and the binding delay are immutable and copied into
-  every vault, so a vault's fees can never be redirected. The registrar
-  allows or disallows tokens for new prizes (an existing vault keeps its
-  token) and proposes a new identity authority, which anyone can make
-  effective 7 days later; the registrar can withdraw a pending proposal.
+- The factory is deployed with a registrar, an identity authority, a split
+  signer and a fee recipient, four different addresses, and a binding delay
+  of at most 14 days. The fee recipient and the binding delay are immutable
+  and copied into every vault, so a vault's fees can never be redirected. The
+  registrar allows or disallows tokens for new prizes (an existing vault
+  keeps its token) and proposes a new identity authority or split signer,
+  each in its own slot, which anyone can make effective 7 days later; the
+  registrar can withdraw a pending proposal. A replacement key differs from
+  every current and pending key.
+- **Freeze.** `freeze()` (registrar) stops `bindDestination`, `proposeSplit`,
+  `commitSplitChunk`, `commitPicks` and `pay` in every vault at once
+  (`Frozen`). Deposits, objections, binding cancellations, withdrawals,
+  reclaims and fee claims still work. `unfreeze()` is refused while either
+  rotation is pending. Every vault's payout deadline and backstop keep
+  running while frozen, so a long freeze lets a sponsor withdraw a split pot
+  at its backstop and reclaim awards unpaid for a year.
 - `createPrize(prizeId, token, windowStart, windowEnd, payoutDeadline, rule,
   statedAmount)` makes the caller the vault's owner (the sponsor). The token
   must be allowed, the window must end after it starts, the stated amount
   must be positive, and the payout deadline must fall 14 to 90 days after the
-  window ends. A prize id is used once. The rule is `Split` (divided among
-  accepted work by an attested split) or `SponsorPicks` (winners named by the
-  sponsor and co-signed by the identity authority).
+  window ends. Prize ids belong to their owner: `vaults(owner, prizeId)`
+  finds a vault, another account using the same id gets its own vault, and
+  an owner uses an id once. The rule is `Split` (divided among accepted work
+  by an attested split) or `SponsorPicks` (winners named by the sponsor and
+  co-signed by the split signer).
 - Anyone deposits an ERC-20 amount until the window ends, with an exact
   balance check, so fee-on-transfer tokens are refused. A depositor gets no
-  refund right. Tokens sent without `deposit` are not credited.
+  refund right. Tokens sent without `deposit` are not credited and cannot be
+  recovered.
 - **Lock.** The owner cannot withdraw before the payout deadline, cannot cancel
-  a binding before it, and nobody can commit an award before the window ends.
-  After the payout deadline the owner withdraws free funds less 2%, unless a
-  split is pending (proposed, not objected, not committed). From the window
-  end plus 90 days (`BACKSTOP`) the owner may withdraw free funds whatever is
-  pending, and no split can be proposed.
-- **Split.** After the window ends, anyone submits the identity authority's
-  signature over a Merkle root of up to 200 awards, their total and count, and
-  a round number. The total must fit the free balance. It becomes committable
-  72 hours later (`SPLIT_REVIEW`); anyone then commits it by presenting the
-  exact list. During those 72 hours the owner may object once per vault
+  an active binding before it, and nobody can commit an award before the
+  window ends. From the payout deadline the owner of a `SponsorPicks` vault
+  withdraws free funds less 2%; the owner of a `Split` vault does so only once
+  its split is committed (an objection or a missing proposal never opens it).
+  From the window end plus 90 days (`BACKSTOP`) the owner may withdraw free
+  funds whatever is pending.
+- **Split.** After the window ends and before the last 72 hours before the
+  backstop, anyone submits the whole split, 1 to 10 chunks of 1 to 50 awards,
+  with the split signer's signature over the root (keccak256 over the ordered
+  chunk roots, each `awardRoot` of its chunk), the total, the count and a
+  round number. `proposeSplit` checks every award (positive actor, gross and
+  source; sources strictly rising across the split and unused) and that the
+  total fits the free balance, so a proposal that could not commit is
+  refused. It becomes committable 72 hours later (`SPLIT_REVIEW`); anyone then
+  commits each chunk once with `commitSplitChunk(index, chunk)`, and the split
+  is committed when every chunk is (`SplitCommitted`). A 50-award chunk costs
+  about 4.8M gas. During the review the owner may object once per vault
   (`SplitObjectionRecorded`); an objected round never commits
-  (`SplitObjected`), and a new round may be proposed.
-- **Picks.** On a `SponsorPicks` vault the owner commits batches of up to 200
-  awards, each batch signed by the identity authority with its consecutive
-  batch number, after the window ends and before the payout deadline.
+  (`SplitObjected`), and a new round may be proposed. The split signer should
+  sign one list per vault and round: whichever valid attestation lands first
+  becomes the proposal.
+- **Picks.** On a `SponsorPicks` vault the owner commits batches of up to 50
+  awards, each batch signed by the split signer with its consecutive batch
+  number, after the window ends and before the payout deadline.
 - **Payment.** The identity authority binds a destination that co-signed the
-  exact binding; anyone pays a committed award to its actor's latest
-  uncancelled binding once the binding delay has passed. An award still
-  unpaid 365 days after its commit (`UNCLAIMED_AFTER`) can be returned to
-  free funds by the owner (`reclaimAward`); it is then never payable.
+  exact binding. An actor's first binding activates at once; a binding that
+  replaces an existing one activates 3 days later (`REBIND_DELAY`), and until
+  then the binding in force before it (`priorBindings`) stays payable. The
+  owner can cancel a replacement that has not activated at any time. Anyone
+  pays a committed award to its actor's payable binding once the binding
+  delay has passed. An award still unpaid 365 days after its commit
+  (`UNCLAIMED_AFTER`) can be returned to free funds by the owner
+  (`reclaimAward`); it is then never payable. Destinations must be wallets
+  that can sign (no contract accounts), as in `ProjectEscrow`.
 - `claimFees` sends accrued fees to the factory's fee recipient and is the
   only call that depends on it.
+- The owner is fixed. If the token issuer freezes the owner's address, or its
+  key is lost, free funds and reclaimable awards stay in the vault.
 
 `script/DeployPrizeFactory.s.sol` deploys a factory on Base (chain id 8453),
 allowing only USDC `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`, or on
 Robinhood Chain (chain id 4663), allowing only USDG
 `0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168`, and refuses every other chain.
-It reads `PRIZE_REGISTRAR`, `PRIZE_IDENTITY_AUTHORITY`, `PRIZE_FEE_RECIPIENT`
-and the optional `PRIZE_BINDING_DELAY` (seconds, default 0, at most 14 days),
+It reads `PRIZE_REGISTRAR`, `PRIZE_IDENTITY_AUTHORITY`, `PRIZE_SPLIT_SIGNER`,
+`PRIZE_FEE_RECIPIENT` and the optional `PRIZE_BINDING_DELAY` (seconds, default 0, at most 14 days),
 refuses the escrow factory's fee recipient
 `0x8f77C37D8650776bFe73c9b12B15209eE15D9b86` and missing or shared keys, and
 reads every value back after deploying. It moves no tokens.
 
 `test/PrizeVault.t.sol`, `test/PrizeBinding.t.sol`, `test/PrizeSplit.t.sol`,
-`test/PrizePicks.t.sol` and `test/PrizeLock.t.sol` cover each path and its
-refusals; `test/PrizeInvariant.t.sol` runs random sponsor, depositor,
-authority and passer-by sequences and checks that the vault holds exactly
-what it owes. `test/PrizeFactoryDeploy.t.sol` covers the deployment script
+`test/PrizePicks.t.sol`, `test/PrizeLock.t.sol` and `test/PrizeFreeze.t.sol`
+cover each path and its refusals; `test/PrizeInvariant.t.sol` runs random
+sponsor, depositor, authority, signer, registrar and passer-by sequences
+(freezes, replacements, chunked commits, rotations of both keys) and checks
+that the vault holds exactly what it owes, never pays while frozen, never
+pays a replacement early and never releases a split pot uncommitted before
+its backstop. `test/PrizeFactoryDeploy.t.sol` covers the deployment script
 and, with `BASE_RPC_URL` and `ROBINHOOD_RPC_URL` set, runs a whole prize on a
 fork of each chain with the real stablecoin (create, deposit, split, bind,
 pay, withdraw the rest, claim fees); without them those two tests are

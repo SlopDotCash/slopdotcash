@@ -267,8 +267,8 @@ Not deployed. `contracts/evm/script/DeployPrizeFactory.s.sol` deploys a
 non-upgradeable `PrizeFactory` (`contracts/evm/src/PrizeVault.sol`) on Base
 with USDC as its only token and on Robinhood Chain with USDG. Record here, for
 each network: the source commit, the deployment transaction, block and block
-time, the factory address, the registrar, the identity authority, the fee
-recipient (never `0x8f77C37D8650776bFe73c9b12B15209eE15D9b86`), the binding
+time, the factory address and its deployer's address, the registrar, the
+identity authority, the split signer, the fee recipient (never `0x8f77C37D8650776bFe73c9b12B15209eE15D9b86`), the binding
 delay, the allowed token, the runtime code hash, the deployer, and the
 Sourcify result.
 
