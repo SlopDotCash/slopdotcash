@@ -80,6 +80,7 @@ export const verifyLiveCommand = defineCommand({
   },
   run: async ({ flags }, ctx) => {
     for (const [name, value] of [
+      ["--url", flags.url],
       ["--stage", flags.stage],
       ["--identity-url", flags["identity-url"]],
       ["--manifest", flags.manifest],
