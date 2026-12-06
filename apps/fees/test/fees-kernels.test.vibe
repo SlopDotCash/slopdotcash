@@ -25,8 +25,8 @@ it.effect('Failure text keeps no RPC URL, no request body and at most 400 charac
 })
 
 it.effect('Failure text does not split a surrogate pair at the 400-character cap (spec/fees/conversion.md, "Each evaluation records one outcome from the pinned order of checks")', () => effect {
-  const out = errorText("a".repeat(399) + "\u{1F680}" + "b".repeat(10))
   try Effect.try(() => {
+    const out = errorText("a".repeat(399) + "\u{1F680}" + "b".repeat(10))
     assert.strictEqual(out.length, 399)
     assert.strictEqual(out.isWellFormed(), true)
   })
