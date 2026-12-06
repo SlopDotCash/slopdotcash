@@ -305,12 +305,13 @@ function isoChild(boxes: ReadonlyArray<IsoBox> | null, type: string): IsoBox | n
   return boxes?.find((box) => box.type === type) ?? null;
 }
 
-function isoAvailableChildren(bytes: Uint8Array, start: number, end: number): ReadonlyArray<IsoBox> {
+function isoAvailableChildren(bytes: Uint8Array, start: number, end: number): ReadonlyArray<IsoBox> | null {
   const boxes: IsoBox[] = [];
   let offset = start;
   while (offset + 8 <= end) {
     const box = isoBox(bytes, offset, end, false);
-    if (box === null || box.truncated) break;
+    if (box === null) return null;
+    if (box.truncated) break;
     boxes.push(box);
     offset = box.end;
   }
@@ -368,7 +369,9 @@ function isoBmffVideoMetadata(bytes: Uint8Array, complete: boolean): Dimensions 
   }
   if (complete) return null;
   if (moov !== null) {
-    const tracks = isoAvailableChildren(bytes, moov.payloadStart, moov.availableEnd).filter((box) => box.type === "trak");
+    const children = isoAvailableChildren(bytes, moov.payloadStart, moov.availableEnd);
+    if (children === null) return null;
+    const tracks = children.filter((box) => box.type === "trak");
     if (tracks.some((trak) => isoTrackIsVideo(bytes, trak))) return video;
   }
   return hasVideoBrandClaim ? video : null;
